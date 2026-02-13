@@ -10,7 +10,7 @@ import { dbDirect as db } from "$lib/server/db";
 const DEV_USERS = [
   {
     email: "alex@alexmorgan.example",
-    password: "testpassword123",
+    password: "dev-seed-password",
     name: "Rik Wanders",
     profileId: 1,
   },
