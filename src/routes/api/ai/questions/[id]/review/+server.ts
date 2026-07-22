@@ -24,7 +24,7 @@ import { QUESTION_PROFILE_FIELDS } from "$lib/server/ai-chat/application-questio
 import { reviewLetterSchema } from "$lib/server/schemas/ai-prompt-schemas";
 import { requireCredits } from "$lib/server/billing/require-credits";
 
-export const POST: RequestHandler = async ({ params, locals }) => {
+export const POST: RequestHandler = async ({ params, request, locals }) => {
   const user = requireAuth(locals);
   const questionId = parseIntParam(params.id, "question");
 
@@ -46,7 +46,20 @@ export const POST: RequestHandler = async ({ params, locals }) => {
     return json({ success: false, message: "Question not found" }, { status: 404 });
   }
 
-  if (!question.answer?.trim()) {
+  // Optional { draft } reviews live editor text without a forced save; absent
+  // or empty falls back to the saved answer (the list-page "Review" path).
+  let draftOverride: string | null = null;
+  try {
+    const body = await request.json();
+    if (body && typeof body.draft === "string" && body.draft.trim()) {
+      draftOverride = body.draft;
+    }
+  } catch {
+    // no body → review the saved answer
+  }
+
+  const answerToReview = draftOverride ?? question.answer;
+  if (!answerToReview?.trim()) {
     return json(
       { success: false, message: "Write an answer before requesting a review" },
       { status: 400 },
@@ -61,7 +74,7 @@ export const POST: RequestHandler = async ({ params, locals }) => {
     {
       jobDescription: question.application.job?.job_description || "",
       question: question.question,
-      answer: question.answer,
+      answer: answerToReview,
     },
     undefined,
     { profileDataFields: QUESTION_PROFILE_FIELDS },
