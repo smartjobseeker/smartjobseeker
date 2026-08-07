@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 68 commits since v0.8.0.
 
 ### Added
+
 - Standing per-application summary, kept up to date as you add to its history
 - AI assistant can compare an application against the rest of your pipeline,
   including offer terms and response deadlines
@@ -27,10 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in progress
 
 ### Changed
+
 - Activity record metadata now derived automatically from application content
 - Scraper's cookie/CMP dismissal handling improved with frame-aware autoconsent execution
 
 ### Fixed
+
 - Profile-only skills now correctly included in job matching
 - Add-skill popover no longer closes unexpectedly on open
 - High-severity dependency security vulnerabilities
@@ -42,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 44 commits since v0.7.2.
 
 ### Added
+
 - Upload multiple files on the documents tab
 - AI-assisted STAR story builder for interview preparation
 - Conversational AI editor in profile cheat sheets
@@ -52,12 +56,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Replay conversation turns in AI chat
 
 ### Changed
+
 - Profile side-project link now displays repository URL
 - Consolidated profile field definitions
 - Autosave sends only changed fields
 - AI uses unified context provider across all generations
 
 ### Fixed
+
 - AI answer assistant advises rather than drafts on "how do I" questions
 - STAR auto-drafting no longer triggers for advice questions
 - Job region misclassification and currency extraction
@@ -70,9 +76,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 10 commits since v0.7.1.
 
 ### Added
+
 - Unified texts composer with interactive interview records
 
 ### Fixed
+
 - Eliminated pre-hydration auth 405 errors with per-client rate limit bucketing
 - Resolved bootstrap restore and login flakiness in development environments
 
@@ -81,6 +89,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.7.0.
 
 ### Changed
+
 - Updated uuid to 14.0.0 and brace-expansion to 1.1.16
 
 ## [0.7.0] - 2026-07-27
@@ -88,12 +97,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 34 commits since v0.6.5.
 
 ### Added
+
 - Interviews tab to record and manage interview details for each application
 - Interview records are now incorporated as context when generating application materials
 - Ability to edit job descriptions with automatic re-parsing and score updates
 - Automated daily cleanup of old scraper telemetry and AI chat payloads
 
 ### Changed
+
 - Jobs now score immediately upon re-parsing instead of requiring a separate trigger
 - Matches are flagged for re-scoring rather than deleted, preserving data for recovery
 
@@ -102,8 +113,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 96 commits since v0.6.4.
 
 ### Added
+
 - Documents system: upload, extract, and summarize project documents; attach to projects and cite them in cover letters and AI answers
-- Semantic RAG project retrieval: AI matches your real projects to job requirements  
+- Semantic RAG project retrieval: AI matches your real projects to job requirements
 - Application Q&A editor with version history, grounding feedback, and intent-aware AI assistance
 - Unified message composer: ask the AI or write your own with context retention for better suggestions
 - Semantic skill matching with optimized embeddings
@@ -114,12 +126,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Document storage quotas enforced per plan
 
 ### Changed
+
 - AI answer calibration now tailors response length to question scope
 - Question editor unified with cover-letter timeline interface
 - Texts list is browse-only; editing moved to dedicated item page
 - Manually-added jobs now support enrichment and re-parsing
 
 ### Fixed
+
 - Revised answers now correctly become the live answer
 - Failed persist actions now surface to users instead of silently failing
 - AI letter feedback markdown sanitized to prevent XSS
@@ -133,9 +147,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.6.3.
 
 ### Added
+
 - Confirmation when overwriting resume translations
 
 ### Changed
+
 - Improved spellcheck language hints
 - Improved database performance by removing redundant indexes
 
@@ -144,6 +160,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.6.2.
 
 ### Changed
+
 - Improved database query performance by adding indexes to frequently-accessed query paths and foreign key cascades.
 
 ## [0.6.2] - 2026-07-14
@@ -159,6 +176,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 13 commits since v0.6.0.
 
 ### Added
+
 - Database-backed resume/CV templates with generic renderer
 - Acme CV template for modern resume design
 - Multi-language resume export with inline translation editing
@@ -169,6 +187,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support for separate LLM providers for translation and user-facing writing
 
 ### Fixed
+
 - Print layout white gaps in Acme CV template
 - Search form timeout handling when clickAt events occur during submission
 
@@ -177,6 +196,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.96.
 
 ### Added
+
 - Opt-in `npm run llm:smoke` test for real-API LLM validation across all features (email parser, scraper filter, resume parser, AI chat)
 
 ## [0.5.96] - 2026-07-11
@@ -184,6 +204,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.95.
 
 ### Fixed
+
 - Capped Groq reasoning effort for GPT-OSS to prevent empty JSON responses
 - Increased token budget for scraper filter-opener to support reasoning models
 
@@ -192,6 +213,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.94.
 
 ### Changed
+
 - Replaced deprecated Groq Llama-4-Scout model with Gpt-oss-120b
 
 ## [0.5.94] - 2026-07-10
@@ -199,6 +221,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.93.
 
 ### Fixed
+
 - Admin reconcile now successfully unjams the scraper queue
 - Added desktop worker watchdog to prevent tunnel hangs from jamming the queue
 
@@ -207,9 +230,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 4 commits since v0.5.92.
 
 ### Added
+
 - Version tags, cloning, and notes for skill categories
 
 ### Fixed
+
 - Work-location preference is now considered in match scoring
 - Stale profile snapshots are refreshed to maintain accuracy
 
@@ -218,6 +243,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.91.
 
 ### Fixed
+
 - Add button in interview empty state now opens the menu
 - Pre-deploy backups now rotate and are integrity-checked
 
@@ -226,6 +252,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.90.
 
 ### Added
+
 - Admin controls to reset per-user run limits and billing usage
 
 ## [0.5.90] - 2026-06-28
@@ -233,6 +260,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.89.
 
 ### Changed
+
 - Import search filters now distinguish between source-applied and local-only filters
 - Scraper now gates source filters and applies local experience filtering for better import performance
 
@@ -241,9 +269,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.88.
 
 ### Added
+
 - Staff archive and delete tools on job detail page
 
 ### Fixed
+
 - Auto-cancel runs stuck in queued state with no worker pickup
 
 ## [0.5.88] - 2026-06-27
@@ -251,6 +281,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.87.
 
 ### Fixed
+
 - Browser View now automatically displays when job imports are started externally
 - Tunnel form fields now maintain focus correctly during login attempts
 
@@ -259,9 +290,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.86.
 
 ### Added
+
 - Display intervention controls in a bottom bar below the import browser view
 
 ### Fixed
+
 - Fix OTP entry in scraper by properly focusing the target field
 
 ## [0.5.86] - 2026-06-27
@@ -269,6 +302,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.85.
 
 ### Fixed
+
 - Shared-credential tasks now correctly pin to owner device; fixed device coupling validation
 
 ## [0.5.85] - 2026-06-27
@@ -276,10 +310,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.84.
 
 ### Added
+
 - Demo scrapers can now use shared creator credentials
 - Demo mode now provides a read-only browser view
 
 ### Changed
+
 - Release image builds now run on the self-hosted runner
 
 ## [0.5.84] - 2026-06-27
@@ -287,9 +323,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.83.
 
 ### Added
+
 - Open Browser / Browser View button now displays based on import run state
 
 ### Fixed
+
 - Improved handling of provider rate limits by respecting retry-after headers
 
 ## [0.5.83] - 2026-06-27
@@ -297,6 +335,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.82.
 
 ### Fixed
+
 - Demo templates can be seeded via the admin UI; provisioning is hardened to self-heal
 
 ## [0.5.82] - 2026-06-27
@@ -304,6 +343,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 16 commits since v0.5.81.
 
 ### Added
+
 - Demo invite links with auto-login and device sharing
 - Seed demo templates via in-database profile cloning
 - Semantic skill-matching embedding layer (disabled by default)
@@ -311,10 +351,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hourly automatic demo-link cleanup in worker
 
 ### Changed
+
 - Move applications status box to top with one-tap quick updates
 - Matcher uses semantically-expanded profile skills for improved matching
 
 ### Fixed
+
 - Shorten profile-version relation keys to prevent PostgreSQL identifier truncation
 
 ## [0.5.81] - 2026-06-16
@@ -322,6 +364,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.80.
 
 ### Added
+
 - Job platform and view-details call-to-action per job in digest
 
 ## [0.5.80] - 2026-06-15
@@ -329,15 +372,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 14 commits since v0.5.79.
 
 ### Added
+
 - In-app user guide with contextual links to dashboard pages, accessible from the user menu
 - Top Matches as a first-class filter with infinite scroll (replacing hidden sort)
 - Collapsible device setup instructions
 - Ability to view which devices are shared with each contact
 
 ### Changed
+
 - Filter bar layout with improved spacing and control distribution
 
 ### Fixed
+
 - Device setup toggle refresh behavior
 
 ## [0.5.79] - 2026-06-15
@@ -345,11 +391,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 8 commits since v0.5.78.
 
 ### Added
+
 - Device connection wizard with live status for new API keys
 - One-link invites for sharing device keys
 - Per-device and per-sharee scrape rate budgets with device tracking
 
 ### Fixed
+
 - pdf-parse handling in Vite SSR builds
 
 ## [0.5.78] - 2026-06-13
@@ -357,13 +405,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 10 commits since v0.5.77.
 
 ### Added
+
 - Database-backed FX rates with day/month/year display on salary adjustments (auto-refreshed by worker)
 - Manual reordering for side-projects and work-experience lists (defaults to date order)
 
 ### Changed
+
 - Profile section renamed from "Account" to "Profile Settings"
 
 ### Fixed
+
 - PDF cache revalidation ensures regenerated exports serve immediately
 
 ## [0.5.77] - 2026-06-10
@@ -371,12 +422,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 19 commits since v0.5.76.
 
 ### Changed
+
 - Upgraded frontend dependencies: pdf-parse (2.4.5), Font Awesome icons (7.2.0), Marked markdown parser (18.0.5), and Svelte build tooling (7.1.2)
 - Upgraded backend dependencies: Commander (15.0.0), TypeScript (6.0.3), Node types (25.9.2), and GitHub Actions for Docker and Python
 - Updated Docker base image to Ubuntu 26.04 with enhanced CI build configuration
 - Multiple minor and patch version updates across both frontend and backend
 
 ### Fixed
+
 - Applied security patches to xmldom, underscore, and defu
 - Resolved remaining Dependabot security alerts in development tooling
 - Optimized CI workflow by skipping commitlint validation for Dependabot PRs
@@ -386,6 +439,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.75.
 
 ### Added
+
 - Age-decay ranking algorithm for Top Matches to prioritize recently-updated job postings
 - Debug and operations endpoints for match-stats data access
 
@@ -394,6 +448,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.74.
 
 ### Fixed
+
 - UI: Floating AI launcher no longer obscures page content
 
 ## [0.5.74] - 2026-06-08
@@ -401,6 +456,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.73.
 
 ### Fixed
+
 - Container image publishing now uses a single manifest instead of an OCI index with provenance
 
 ## [0.5.73] - 2026-06-07
@@ -408,6 +464,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 50 commits since v0.5.72.
 
 ### Added
+
 - Auto-generate import tasks from profile + preferences with plan-based scheduling
 - Auto-assign user's browser device to generated import tasks
 - Inline enable/disable for import tasks on overview page
@@ -419,16 +476,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI: PR description validation, general-checks workflow (yamllint, hadolint, lint-git), commitlint enforcement
 
 ### Changed
+
 - Import task UI: reordered active toggle first, improved pill layout
 - Digest: render job attributes (type, experience, location) as label pills
 - sjs-browser moved to submodule architecture
 
 ### Fixed
+
 - Docker security scan fatal-level exit handling
 - Release script: keep dev server available during release
 - Release: properly reflect manual :latest image promotion
 
 ### Removed
+
 - In-tree sjs-browser source and CI (replaced by submodule)
 
 ## [0.5.72] - 2026-06-06
@@ -436,6 +496,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 48 commits since v0.5.71.
 
 ### Added
+
 - Personal AI assistant with persistent conversation history
 - Manual application creation with linked job
 - Drag-and-drop reordering for achievements
@@ -443,6 +504,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Release and unit test CI workflows
 
 ### Fixed
+
 - Kysely 0.28.17 production build issues (direct dependency declaration, bundle externalization)
 - Docker base image reverted to Ubuntu 22.04
 - E2E test failures (stale routes, dynamic job heading, strict-mode tab locators)
@@ -451,6 +513,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Safe-markdown URL sanitizer scheme denylist bypass
 
 ### Changed
+
 - Node runtime upgraded from 22-slim to 26-slim
 - Resume/CV on-screen content widened to match PDF width
 - AgentChat panel grows while typing, collapses on Esc/outside-click
@@ -464,6 +527,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.70.
 
 ### Added
+
 - Per-credential Chrome profile directories on the NAS for improved session isolation
 
 ## [0.5.70] - 2026-05-28
@@ -471,9 +535,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.5.69.
 
 ### Added
+
 - Freelance vs employment income preview
 
 ### Changed
+
 - Tunnel now sends platform-profile ID to the client
 
 ## [0.5.69] - 2026-05-28
@@ -481,6 +547,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.68.
 
 ### Fixed
+
 - Prevented screenshot captures from being taken while input is active
 
 ## [0.5.68] - 2026-05-27
@@ -488,6 +555,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commits since v0.5.67.
 
 ### Changed
+
 - Moved WebSocket envelope traces to debug level to reduce cloud log verbosity
 
 ## [0.5.67] - 2026-05-27
@@ -495,9 +563,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.66.
 
 ### Fixed
+
 - Eliminated GlitchTip error monitoring noise from array casting and 404 scanner activity
 
 ### Changed
+
 - Completed job/profile column naming consistency in matcher module
 
 ## [0.5.66] - 2026-05-27
@@ -505,6 +575,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.65.
 
 ### Fixed
+
 - Client log forwarding now waits for authentication before sending
 - Email digest preferred hour no longer locks to a specific period
 
@@ -513,6 +584,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.64.
 
 ### Added
+
 - Enhanced scraper logs with steps, source, audience, step ID, and metadata columns; added cross-process tunnel log forwarding for improved run debugging
 
 ## [0.5.64] - 2026-05-27
@@ -520,9 +592,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 9 commits since v0.5.63.
 
 ### Added
+
 - Mid-senior aliases for the mid search filter
 
 ### Fixed
+
 - Search filters: hours_commitment now correctly opens employment-type and job-type popups
 - Form configuration: improved reliability with better popup detection, state verification, and timeout handling
 
@@ -531,6 +605,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 4 commits since v0.5.62.
 
 ### Fixed
+
 - Modal portal positioning to <body> and dim overlay cut-off
 - Chromium dependencies installation in production Docker image
 - Form commit URL change validation
@@ -540,6 +615,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.61.
 
 ### Added
+
 - Admin tool to clear unsupported_filters from the platform detail page
 
 ## [0.5.61] - 2026-05-26
@@ -547,6 +623,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.60.
 
 ### Fixed
+
 - Form configuration no longer marks openers as failed on transient click errors
 
 ## [0.5.60] - 2026-05-26
@@ -554,6 +631,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.59.
 
 ### Fixed
+
 - Form config now remembers and avoids previously failed LLM-suggested field openers
 
 ## [0.5.59] - 2026-05-26
@@ -561,6 +639,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.58.
 
 ### Fixed
+
 - Fixed excessive scanning time in form configuration direct-fallback mode
 
 ## [0.5.58] - 2026-05-26
@@ -568,6 +647,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.57.
 
 ### Fixed
+
 - Form configuration now correctly handles missing values in widgets during retry attempts
 
 ## [0.5.57] - 2026-05-26
@@ -575,6 +655,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.56.
 
 ### Changed
+
 - Display version information in the app header and debug API for preview and production environments
 
 ## [0.5.56] - 2026-05-26
@@ -582,6 +663,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.55.
 
 ### Fixed
+
 - Scraper screenshots are now properly mounted and accessible in production app and worker containers
 
 ## [0.5.55] - 2026-05-26
@@ -589,6 +671,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.54.
 
 ### Added
+
 - Debug API endpoint to retrieve scraper screenshots with debug-key authentication
 - Screenshot capture and storage for scraper debug runs
 
@@ -597,6 +680,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.53.
 
 ### Changed
+
 - Admin: search_page_url is now editable on the job platform detail page
 
 ## [0.5.53] - 2026-05-26
@@ -604,9 +688,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commits since v0.5.52.
 
 ### Added
+
 - Settings import and export functionality
 
 ### Changed
+
 - Refactored export endpoint from /export to /data
 
 ## [0.5.52] - 2026-05-25
@@ -614,9 +700,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 4 commits since v0.5.51.
 
 ### Added
+
 - Scraper automatically solves Cloudflare Turnstile "Verify you are human" challenges
 
 ### Fixed
+
 - Auto-save no longer creates feedback loops from internal property reads
 - Fallback-applied filters no longer incorrectly marked as unsupported
 - Scraper improved to prefer exact-name matches when resolving filters
@@ -626,6 +714,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.50.
 
 ### Fixed
+
 - Chrome process now automatically respawns if it exits unexpectedly
 
 ## [0.5.50] - 2026-05-25
@@ -633,6 +722,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 9 commits since v0.5.49.
 
 ### Added
+
 - Manual browser button and entrypoint for opening pages
 - Auto-selection of latest credentials when adding tasks
 - Optional platform_id filtering for suggestions with new suggest-task npm script
@@ -643,6 +733,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.48.
 
 ### Fixed
+
 - Recorder no longer falsely records values as missing for unsupported filters or heuristic-applied values
 
 ## [0.5.48] - 2026-05-25
@@ -650,9 +741,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.5.47.
 
 ### Changed
+
 - Job type filter split into separate hours commitment and employment type filters for more granular search control
 
 ### Fixed
+
 - Search form now waits for network idle after filter option clicks to improve stability
 
 ## [0.5.47] - 2026-05-24
@@ -669,6 +762,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.45.
 
 ### Changed
+
 - Improved realism of stealth mode by positioning input field clicks toward the center
 
 ## [0.5.45] - 2026-05-24
@@ -676,6 +770,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.44.
 
 ### Fixed
+
 - Search form now correctly handles Tab key submission without dismissing autocomplete suggestions
 
 ## [0.5.44] - 2026-05-24
@@ -683,6 +778,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.5.43.
 
 ### Changed
+
 - Import suggester: keywords now default to lowercase
 
 ## [0.5.43] - 2026-05-24
@@ -690,6 +786,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.42.
 
 ### Changed
+
 - Debug screenshot capture now uses X11 (scrot) instead of Chrome's CDP queue
 
 ## [0.5.42] - 2026-05-24
@@ -697,6 +794,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.5.41.
 
 ### Changed
+
 - Test suite runs in one-shot mode without waiting for input
 - sjs-browser watchdog now handles beta channel updates consistently with bootstrap
 - sjs-browser reverted persistent CDP WebSocket connections while maintaining /json dedup optimization
@@ -706,6 +804,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.40.
 
 ### Added
+
 - Tag-based beta channel — Docker images are now tagged with both `:latest` and `:beta` for easy beta testing
 
 ## [0.5.40] - 2026-05-24
@@ -713,6 +812,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.39.
 
 ### Changed
+
 - Faster release builds by skipping Docker image rebuilds when sources haven't changed
 
 ## [0.5.39] - 2026-05-24
@@ -720,6 +820,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.38.
 
 ### Fixed
+
 - Fixed search_page_url backfill migration ordering to execute in correct sequence
 
 ## [0.5.38] - 2026-05-24
@@ -727,23 +828,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 12 commits since v0.5.37.
 
 ### Added
+
 - Theme auto-mode syncs with OS theme changes
 - Scraper-agent accepts tasks driven by platform search_page_url
 - Profile filter in scraper-agent admin create form
 - Beta channel for sjs-browser bootstrap auto-updates
 
 ### Changed
+
 - Task detail logs wrap long messages to their own line on mobile with row dividers
 - Scraper-agent default system prompt refreshed for current scraper state
 - Search-form text-fallback parity and improved keyword matching
 - Scraper uses persistent CDP WebSocket connection through sjs-browser sessions
 
 ### Fixed
+
 - Scraper-agent admin list now correctly orders iterations
 - Search-form scraper click-target selection improved
 - Desktop scraper retries on Patchright CDP assertion crashes
 
 ### Removed
+
 - PLATFORM_FILTER_CARDINALITY override
 
 ## [0.5.37] - 2026-05-23
@@ -751,6 +856,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 79 commits since v0.5.36.
 
 ### Added
+
 - Task auto-save with undo functionality (replaces manual Save/Cancel)
 - Experience level filter for job search
 - Location URL and timezone fields in profile editor
@@ -759,6 +865,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Direct-apply chip filters (radio/checkbox support)
 
 ### Changed
+
 - Task URLs display as read-only in task detail (removed inline editing)
 - Suggest flow navigates to new tasks on accept instead of appending
 - Suggest task notes now show role/title instead of match explanation
@@ -770,6 +877,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Interview prep category pills more visually distinctive
 
 ### Fixed
+
 - Task runs no longer blocked when only platform_id is available
 - Upwork search context handling in filter interactions
 - CDP key-press race condition in tunnel text input
@@ -782,6 +890,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Search-form filter option scoping and click-to-expand detection robustness
 
 ### Removed
+
 - Manual Save/Cancel buttons from task editor
 - Inline URL editing capability from task detail
 - Login-URL detection logic (now uses platform.search_page_url)
@@ -792,6 +901,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.35.
 
 ### Fixed
+
 - Make database migration 0027 (Directus) idempotent to ensure safe re-application
 
 ## [0.5.35] - 2026-05-12
@@ -799,6 +909,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.34.
 
 ### Fixed
+
 - Fixed six pre-existing Drizzle-flavored type errors
 
 ## [0.5.34] - 2026-05-12
@@ -806,12 +917,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 50 commits since v0.5.33.
 
 ### Added
+
 - Platform Discovery: Admin feature to discover and configure platforms before running jobs, with login and cancellation support
 - Preset-driven job picker: Two-step flow (select platform → pick preset) replaces manual URL entry; includes custom URL option for any platform
 - Multi-select and structured filters in picker: Filter by sort_by, time_posted, work_location, job_type with multi-select support on matching platforms
 - Reusable Collapsible component for advanced filters with improved UX
 
 ### Changed
+
 - Discovery start flow moved to platform edit page
 - Job picker URL workflow: read-only display with edit toggle, per-field Save/Cancel buttons
 - Per-platform search presets now use curated multi-URL pools instead of single template
@@ -819,12 +932,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Admin menu now includes link to Platform Discovery
 
 ### Fixed
+
 - Zod dual-package issue in worker discovery
 - Under-configured suggestion-accept tasks
 - Platform discovery run cancellation flow
 - Configure-credentials link visibility in discovery UI
 
 ### Removed
+
 - Legacy Directus tables from schema
 
 ## [0.5.33] - 2026-05-10
@@ -832,6 +947,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 18 commits since v0.5.32.
 
 ### Added
+
 - Job Platforms admin section with platform list, edit pages, and complete audit history
 - Job Platforms navigation entry in the Admin sidebar
 - 7 new vetted platforms expanded in the suggestion pool and curated collection
@@ -843,12 +959,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Enhanced stealth mode — re-evaluate tracking on frame navigation events
 
 ### Changed
+
 - Job platform suggestion list now uses database-driven configuration for easier curation
 - Admin job-platforms list displays clickable platform names for direct editing
 - AI chat automatically backfills and populates collected_data on first use and during profile creation
 - Expanded AGENTS.md documentation for collected_data flow in AI features
 
 ### Fixed
+
 - SSR rendering and stale-state warnings on /home?created=true redirects
 - First-impression UX issues from preview audit
 - Release script robustness for interrupted releases and registry cleanup
@@ -858,6 +976,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.5.31.
 
 ### Added
+
 - Display matched skills in job import view
 - Identify logged-in users in analytics
 
@@ -866,6 +985,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.30.
 
 ### Changed
+
 - Tunnel relay APIs now resolve shared devices using the preferred device selection method
 
 ## [0.5.30] - 2026-05-08
@@ -890,10 +1010,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 4 commits since v0.5.27.
 
 ### Added
+
 - Bootstrap auto-update feature for sjs-browser with automatic watchdog monitoring
 - Devices UI now mentions bootstrap auto-update capability
 
 ### Changed
+
 - Build-version environment variables renamed
 - Minisign installation now uses upstream binaries instead of package manager
 
@@ -902,9 +1024,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 7 commits since v0.5.26.
 
 ### Added
+
 - Cryptographic signing for sjs-browser releases
 
 ### Changed
+
 - Match scores now trigger immediately upon import, appearing within seconds
 - Rebranded release artifacts from tunnel-client to sjs-browser
 
@@ -913,10 +1037,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.5.25.
 
 ### Fixed
+
 - Tunnel IPC no longer corrupts envelope types during response routing
 - Login error handling now properly surfaces automation failures
 
 ### Changed
+
 - Tunnel now uses coordinate-based clicking for improved site compatibility
 - Terms of Service classifier has been refined for better accuracy
 
@@ -925,6 +1051,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.24.
 
 ### Added
+
 - Debug run API now exposes `stripped_html` field for search tasks
 
 ## [0.5.24] - 2026-05-05
@@ -932,6 +1059,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.23.
 
 ### Fixed
+
 - LLM output-validation failures in scraper are now treated as non-fatal, improving resilience when processing task data with Groq and other LLM providers
 
 ## [0.5.23] - 2026-05-05
@@ -939,12 +1067,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 7 commits since v0.5.22.
 
 ### Fixed
+
 - Drizzle `date()` columns no longer wrapped in `new Date()` — fixes silent type/data mismatches in profile forms (education, side projects, work experience), application tracking, and job-import endpoints
 - ProfileDisplay now handles nullable strings and `unknown` jsonb values from Drizzle without crashing
 - Various queryRaw call sites returning correct array types
 - Schema circular-ref between profiles ↔ profile_versions resolved via explicit `PgTableExtraConfigValue[]` annotation
 
 ### Internal
+
 - svelte-check error count: 603 → 51 errors (multi-pass cleanup across types, queryRaw, schema/template alignment, Buffer/Icon/Sidebar imports)
 - `getEnv()` now uses TS overloads to narrow return type by call shape
 - ioredis import simplified (dropped obsolete CommonJS-ESM compat shim)
@@ -954,6 +1084,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.21.
 
 ### Changed
+
 - Middle-click interactions now route through tunnel for better OS-level focus handling, with Playwright fallback
 
 ## [0.5.21] - 2026-05-03
@@ -961,13 +1092,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 5 commits since v0.5.20.
 
 ### Added
+
 - Credential password editing
 
 ### Fixed
+
 - Multi-credential support and related test failures
 - Tunnel mode focus handling with xdotool for proper OS focus routing
 
 ### Changed
+
 - Device-connection widget styling with green status icon and Connected pill indicator
 
 ## [0.5.20] - 2026-05-03
@@ -975,6 +1109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.19.
 
 ### Fixed
+
 - Fixed 0011 journal migration to properly handle timestamps above 0010
 
 ## [0.5.19] - 2026-05-03
@@ -982,6 +1117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.5.18.
 
 ### Changed
+
 - Dashboard now restricts top matches to those scoring 70 or higher
 
 ## [0.5.18] - 2026-05-03
@@ -989,6 +1125,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 13 commits since v0.5.17.
 
 ### Added
+
 - Full job details on imported job rows
 - Tunnel device picker in new-task form
 - Contact-shared credentials in new-task form
@@ -996,9 +1133,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Scraper captures detail-page URLs for skipped/error run items
 
 ### Changed
+
 - Improved handling of slow multi-step logins with post-username polling
 
 ### Fixed
+
 - Profile export: corrected education relation naming
 - Pagination button search scoping in containers
 
@@ -1007,6 +1146,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.16.
 
 ### Fixed
+
 - Verification emails now correctly match to runs using the same credential
 
 ## [0.5.16] - 2026-05-02
@@ -1022,12 +1162,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.14.
 
 ### Added
+
 - Unit tests for credential and device coupling
 
 ### Fixed
+
 - Credential save for contacts
 
 ### Changed
+
 - Consolidated credential save buttons
 
 ## [0.5.14] - 2026-05-02
@@ -1035,16 +1178,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 21 commits since v0.5.13.
 
 ### Added
+
 - Credential sharing feature: users can share individual credentials with other accounts via a share modal with visual badges to indicate shared credentials
 - Credential-shares service with backend schema, API endpoints, and validation rules
 - Unit tests for credential-shares service
 - Backend support for platform_profile_id in search_tasks
 
 ### Changed
+
 - Centralized preferred-device rule for tunnel status
 - Hardened share-cascade error handling for credential shares
 
 ### Fixed
+
 - Restricted credential-share listing to owner (access control)
 - Fixed "My device" button not highlighting when selected
 - Fixed device-share notification links to point to /jobs/import/devices
@@ -1054,9 +1200,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 13 commits since v0.5.12.
 
 **Added**
+
 - `trigger-run` CLI command for queueing scrapes without authentication
 
 **Changed**
+
 - Improved scraper robustness with better click recovery and page state handling
 - Optimized page recovery by remapping titles instead of full reload
 - Enhanced click handler with button parameters and improved strategy dispatch
@@ -1064,6 +1212,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rebased production environment to use preview encryption keypair
 
 **Fixed**
+
 - Fixed platform detection for country-code subdomains
 - Fixed crash on page 2 with improved recovery handling
 - Fixed navigation preference in search results
@@ -1073,9 +1222,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.5.11.
 
 ### Added
+
 - Show devices shared with you on the /jobs/import/devices page
 
 ### Fixed
+
 - Fixed preview environment credentials encryption
 
 ## [0.5.11] - 2026-05-01
@@ -1083,6 +1234,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.10.
 
 ### Changed
+
 - Increased request body size limit to 10M for deployed environments
 
 ## [0.5.10] - 2026-05-01
@@ -1090,6 +1242,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 7 commits since v0.5.9.
 
 ### Changed
+
 - Tunnel operations now support device pinning for screencast, VNC, and keyboard input
 - Improved tunnel UI with better browser-view integration for search-task operations
 - Input operations (type/clear/submit) now use OS-level keystrokes for better reliability
@@ -1101,9 +1254,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.5.8.
 
 ### Added
+
 - New `/api/debug/queue` endpoint and `debug-queue` script for inspecting task queue and run state
 
 ### Fixed
+
 - Release cleanup no longer fails when no old images match the filter
 
 ## [0.5.8] - 2026-04-27
@@ -1111,6 +1266,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.5.7.
 
 ### Fixed
+
 - Fixed deployment cleanup failing when no old container images match
 
 ## [0.5.7] - 2026-04-27
@@ -1118,11 +1274,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 12 commits since v0.5.6.
 
 ### Added
+
 - Rich text editor with bubble menu for inline formatting in letters
 - Password change option in account settings
 - Linkify utility for notes
 
 ### Changed
+
 - Letter content now uses full-featured Tiptap markdown editor instead of plain textarea
 - Letter editor always displayed but read-only by default
 - Email digest job titles link to Smart Job Seeker detail pages
@@ -1131,9 +1289,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Application status system and notes interface redesigned
 
 ### Removed
+
 - Follow-up and thank-you letter types
 
 ### Fixed
+
 - Editor layout and spacing in read-only mode
 
 ## [0.5.6] - 2026-04-26
@@ -1141,9 +1301,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.5.5.
 
 ### Changed
+
 - Browser provider configuration option renamed from 'local' to 'tunnel' for clarity
 
 ### Fixed
+
 - Fixed Glitchtip debug script query: corrected org slug, sorting, and filtering
 
 ## [0.5.5] - 2026-04-26
@@ -1151,10 +1313,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 4 commits since v0.5.4.
 
 ### Added
+
 - Debug API endpoint and infrastructure for inspecting remote scraper runs
 - BuildKit cache cleanup in release and deploy scripts
 
 ### Fixed
+
 - Desktop scraper now retries on startup crash (up to 3 attempts)
 
 ## [0.5.4] - 2026-04-25
@@ -1162,6 +1326,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.5.3.
 
 ### Fixed
+
 - Worker now respects user profile timezone with proper fallback cascade
 
 ## [0.5.3] - 2026-04-25
@@ -1169,10 +1334,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 5 commits since v0.5.2.
 
 ### Changed
+
 - Dashboard home sections reordered with restyled import tasks and updated configuration headings
 - Docker builds now use BuildKit with --pull flag for improved performance and cache freshness
 
 ### Fixed
+
 - Fixed billing page overlay path following route restructuring
 
 ## [0.5.2] - 2026-04-25
@@ -1180,11 +1347,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 17 commits since v0.5.1.
 
 ### Added
+
 - Encrypt platform credentials at rest with SJS_CREDENTIALS_KEY environment variable
 - Configurable time format (12h/24h) with automatic timezone detection
 - Cheat sheet type for workbench
 
 ### Changed
+
 - Renamed "letters" to "texts" throughout the application
 - Renamed "Import Config" to "Job Import" and "Import Jobs" to "Import Tasks"
 - Restructured application and job detail pages with improved styling
@@ -1192,28 +1361,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Enhanced dashboard layout and timeline presentation
 
 ### Fixed
+
 - Improved scraper validation and data quality
 - Simplified scraper stop reason messages
 
 ### Removed
+
 - Reasoning field from job details and scraper matcher
 
 ## [0.5.1] - 2026-04-24
 
 ### Added
+
 - Live clock display in settings page
 
 ### Fixed
+
 - Timezone display on scheduling pages
 
 ## [0.5.0] - 2026-04-24
 
 ### Changed
+
 - Removed `/dashboard` prefix from all app routes for cleaner URLs
 - Renamed "API Key" to "Device Key" throughout the UI and error messages
 - Devices tab now uses a desktop icon
 
 ### Fixed
+
 - Resume version `?version` query param now works for logged-in profile owners
 - Public access checkboxes on resume version page now update correctly after saving
 - Feedback page 500 error (Prisma-to-Drizzle migration leftover)
@@ -1224,10 +1399,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 4 commits since v0.4.112.
 
 ### Changed
+
 - Improved import section icons, labels, and date formatting
 - Refactored scraper to use forked child processes for more robust job cancellation
 
 ### Fixed
+
 - Fixed scraper stop operations getting stuck
 
 ## [0.4.112] - 2026-04-23
@@ -1235,6 +1412,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.111.
 
 ### Changed
+
 - Worker container now receives email environment variables for proper email configuration
 
 ## [0.4.111] - 2026-04-23
@@ -1242,6 +1420,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.110.
 
 ### Added
+
 - Deploy script: interactive deployment picker, ~N syntax support, and improved Docker cleanup
 
 ## [0.4.110] - 2026-04-23
@@ -1249,6 +1428,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.109.
 
 ### Changed
+
 - Broadcast secret in preview environment configuration is now stored unencrypted
 
 ## [0.4.109] - 2026-04-23
@@ -1256,9 +1436,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.108.
 
 ### Fixed
+
 - Verification emails are now always stored in admin inbox, even for unknown tokens
 
 ### Changed
+
 - Broadcast targets are now stored unencrypted
 
 ## [0.4.108] - 2026-04-23
@@ -1266,6 +1448,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 4 commits since v0.4.107.
 
 ### Added
+
 - Email webhook broadcast system for event-driven delivery
 - Rich digest email template with send-now button and skill matching
 - Sent emails admin page with outbound email logging and audit trail
@@ -1276,6 +1459,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.106.
 
 ### Added
+
 - Display running task progress message on task list cards
 
 ## [0.4.106] - 2026-04-22
@@ -1283,6 +1467,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.105.
 
 ### Fixed
+
 - Runs stuck in stopping state now automatically recover after 2 minutes
 
 ## [0.4.105] - 2026-04-22
@@ -1290,12 +1475,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 4 commits since v0.4.104.
 
 ### Added
+
 - 15-second timeout to CDP connections to prevent indefinite hangs
 
 ### Changed
+
 - Import task display improvements: clock icon for queued status and schedule time in the status pill
 
 ### Fixed
+
 - Cancel checker now properly detects 'stopping' status
 
 ## [0.4.104] - 2026-04-22
@@ -1303,6 +1491,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.103.
 
 ### Added
+
 - Task list cards now display the next scheduled run time
 
 ## [0.4.103] - 2026-04-22
@@ -1310,6 +1499,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.4.102.
 
 ### Added
+
 - Preferred time and timezone support for search task scheduling
 
 ## [0.4.102] - 2026-04-22
@@ -1317,16 +1507,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 10 commits since v0.4.101.
 
 ### Added
+
 - Account settings page for managing email address and timezone
 - Email digest customization: set preferred send time, timezone, and recipient email
 - Database schema migrations for account settings and email digest features
 
 ### Changed
+
 - Email digest UI: improved schedule widget and layout
 - Release process: now aborts if database schema has unmigrated changes
 - Build optimization: free dev container resources during release builds
 
 ### Fixed
+
 - Docker build compatibility: removed --cpus flag that required buildx
 
 ## [0.4.101] - 2026-04-22
@@ -1334,6 +1527,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.100.
 
 ### Added
+
 - Email digest profile database migrations
 
 ## [0.4.100] - 2026-04-22
@@ -1341,9 +1535,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 4 commits since v0.4.99.
 
 ### Added
+
 - Email digest notifications for job matches with corresponding worker loop
 
 ### Changed
+
 - Import task scheduling now uses longer intervals (weekly and bi-weekly)
 
 ## [0.4.99] - 2026-04-22
@@ -1351,6 +1547,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.98.
 
 ### Added
+
 - Cloud billing overlays in the application
 
 ## [0.4.98] - 2026-04-21
@@ -1358,6 +1555,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.97.
 
 ### Fixed
+
 - VNC tab focus now correctly brought to front on new tabs in all modes
 
 ## [0.4.97] - 2026-04-21
@@ -1365,6 +1563,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.96.
 
 ### Fixed
+
 - Logs overlay scrolling and auto-scroll to bottom functionality restored
 
 ## [0.4.96] - 2026-04-21
@@ -1372,6 +1571,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.95.
 
 ### Changed
+
 - Improved browser view popup with copy feedback, transparent logs, and overlay controls
 
 ## [0.4.95] - 2026-04-21
@@ -1379,6 +1579,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.94.
 
 ### Fixed
+
 - OTP code submission now properly triggers input events and skips disabled buttons
 
 ## [0.4.94] - 2026-04-20
@@ -1386,6 +1587,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.93.
 
 ### Fixed
+
 - Cookie banner dismissal now requires exact match for short patterns
 
 ## [0.4.93] - 2026-04-20
@@ -1393,6 +1595,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.92.
 
 ### Fixed
+
 - Magic link detection now properly waits for SPA rendering and supports additional patterns
 
 ## [0.4.92] - 2026-04-20
@@ -1408,6 +1611,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.90.
 
 ### Fixed
+
 - Import task page UI: continue button, credential delete, and add button functionality
 - Auto-clear skip_first flag after successful scraper run
 
@@ -1416,6 +1620,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.89.
 
 ### Fixed
+
 - Fixed platform_id field references in login URL save and scheduler
 
 ## [0.4.89] - 2026-04-20
@@ -1431,6 +1636,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.87.
 
 ### Added
+
 - noVNC static files for tunnel VNC viewer
 
 ## [0.4.87] - 2026-04-20
@@ -1438,6 +1644,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.86.
 
 ### Added
+
 - Post-build verification for worker bundle
 
 ## [0.4.86] - 2026-04-20
@@ -1445,6 +1652,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.85.
 
 ### Fixed
+
 - Fixed worker crash related to Sentry build-time dependencies
 
 ## [0.4.85] - 2026-04-20
@@ -1452,9 +1660,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 5 commits since v0.4.84.
 
 ### Changed
+
 - Completed migration of scraper worker from Prisma to Drizzle ORM
 
 ### Fixed
+
 - Fixed duplicate key error and improved log loading behavior in browser popup
 - Fixed matcher toISOString crash when converting database query date strings
 - Resolved scraper Drizzle migration issues
@@ -1464,6 +1674,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.83.
 
 ### Fixed
+
 - Fixed Drizzle relation name mismatches in Svelte templates
 
 ## [0.4.83] - 2026-04-19
@@ -1487,6 +1698,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.80.
 
 ### Changed
+
 - Externalized @babel dependencies from worker build
 
 ## [0.4.80] - 2026-04-19
@@ -1494,6 +1706,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.79.
 
 ### Fixed
+
 - Fixed CJS/ESM conflicts in production builds
 
 ## [0.4.79] - 2026-04-19
@@ -1501,6 +1714,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.78.
 
 ### Fixed
+
 - Restore Docker build caching in release script to improve build performance
 
 ## [0.4.78] - 2026-04-19
@@ -1508,6 +1722,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.77.
 
 ### Fixed
+
 - CJS/ESM module conflicts in Docker builds and SSR bundle
 - Docker build caching performance
 
@@ -1516,9 +1731,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.76.
 
 ### Fixed
+
 - Sentry CJS/ESM conflict in production builds
 
 ### Changed
+
 - Externalized import-in-the-middle from SSR bundle
 
 ## [0.4.76] - 2026-04-19
@@ -1526,6 +1743,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.75.
 
 ### Fixed
+
 - Fixed CJS/ESM conflict with bullmq by externalizing it from the SSR bundle
 
 ## [0.4.75] - 2026-04-19
@@ -1533,6 +1751,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.74.
 
 ### Added
+
 - Drizzle migrations are now included in production Docker images
 
 ## [0.4.74] - 2026-04-19
@@ -1540,6 +1759,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.73.
 
 ### Fixed
+
 - Initial Drizzle migration failing on existing databases
 
 ## [0.4.73] - 2026-04-19
@@ -1547,6 +1767,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commits since v0.4.72.
 
 ### Fixed
+
 - Fixed environment variables not being passed to drizzle-kit migrations during deployment
 
 ## [0.4.72] - 2026-04-19
@@ -1554,6 +1775,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.71.
 
 ### Changed
+
 - Completed migration from Prisma to Drizzle ORM in frontend and removed Prisma from backend
 
 ## [0.4.71] - 2026-04-19
@@ -1561,6 +1783,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 6 commits since v0.4.70.
 
 ### Changed
+
 - Migrated database ORM from Prisma to Drizzle across frontend and backend, with all queries converted to native Drizzle
 
 ## [0.4.70] - 2026-04-18
@@ -1568,6 +1791,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.69.
 
 ### Changed
+
 - Externalize Prisma runtime from worker bundle for improved performance
 
 ## [0.4.69] - 2026-04-18
@@ -1575,6 +1799,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.68.
 
 ### Changed
+
 - Externalized cheerio from SSR bundle for improved performance
 
 ## [0.4.68] - 2026-04-18
@@ -1582,6 +1807,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.67.
 
 ### Changed
+
 - Bundled @prisma packages in worker build
 
 ## [0.4.67] - 2026-04-18
@@ -1589,6 +1815,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.66.
 
 ### Changed
+
 - Pin Prisma to exact versions for improved deployment consistency
 
 ## [0.4.66] - 2026-04-18
@@ -1596,6 +1823,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 4 commits since v0.4.65.
 
 ### Changed
+
 - Pinned Prisma packages to exact versions
 - Switched to pre-built Docker images from registry
 
@@ -1604,9 +1832,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.64.
 
 ### Changed
+
 - Deploy tag argument is now optional and defaults to the latest tag
 
 ### Fixed
+
 - Deploy now uses --no-cache to prevent stale Prisma client
 
 ## [0.4.64] - 2026-04-18
@@ -1614,9 +1844,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.63.
 
 ### Added
+
 - Reusable CopyButton component with clipboard feedback
 
 ### Changed
+
 - Improved devices page
 
 ## [0.4.63] - 2026-04-18
@@ -1624,14 +1856,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.4.62.
 
 ### Added
+
 - GlitchTip/Sentry error tracking across app, frontend, and worker
 
 ### Fixed
+
 - PDF generation loading indicator now reflects actual progress
 
 ## [0.4.62] - 2026-04-18
 
 ### Changed
+
 - Split requireCredits into separate module for clean OSS/cloud separation
 
 ## [0.4.61] - 2026-04-18
@@ -1639,6 +1874,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.60.
 
 ### Added
+
 - Billing implementation for cloud deployments with volume mount overlay support
 
 ## [0.4.60] - 2026-04-18
@@ -1646,6 +1882,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.59.
 
 ### Changed
+
 - Improved resume/CV page: always show regenerate button and group downloads
 
 ## [0.4.59] - 2026-04-18
@@ -1653,6 +1890,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.58.
 
 ### Added
+
 - Admin file browser page
 
 ## [0.4.58] - 2026-04-18
@@ -1660,12 +1898,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 6 commits since v0.4.57.
 
 ### Added
+
 - Adminer database management tool
 
 ### Changed
+
 - Renamed file storage references from `directus_files` to `files`
 
 ### Removed
+
 - Removed all Directus CMS integration
 
 ## [0.4.57] - 2026-04-17
@@ -1673,9 +1914,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.56.
 
 ### Removed
+
 - Title field from work experience achievements
 
 ### Added
+
 - Test commands
 
 ## [0.4.56] - 2026-04-17
@@ -1683,6 +1926,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.55.
 
 ### Fixed
+
 - Fixed Patchright chromium version mismatch in Docker builds
 
 ## [0.4.55] - 2026-04-17
@@ -1690,6 +1934,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.54.
 
 ### Changed
+
 - Renamed `job_matches.job` field to `job_id` across job matcher status, jobs page, and import progress
 
 ## [0.4.54] - 2026-04-17
@@ -1697,6 +1942,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.53.
 
 ### Fixed
+
 - Fixed Docker build by making BullMQ queue instances lazy
 
 ## [0.4.53] - 2026-04-17
@@ -1704,12 +1950,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.4.52.
 
 ### Added
+
 - Editable invite expiry dates with a 30-day default and revoke button
 
 ### Changed
+
 - Plan cards now display as a flat bullet list with monthly usage indicators
 
 ### Fixed
+
 - Fixed impersonation banner being hidden behind the fixed header
 
 ## [0.4.52] - 2026-04-17
@@ -1717,6 +1966,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.51.
 
 ### Changed
+
 - Column rename migration now runs automatically in production startup
 
 ## [0.4.51] - 2026-04-17
@@ -1724,9 +1974,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.4.50.
 
 ### Removed
+
 - Directus CMS integration
 
 ### Changed
+
 - File storage migrated to local filesystem
 - Foreign key columns renamed for consistency across frontend and backend
 
@@ -1735,9 +1987,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.4.49.
 
 ### Changed
+
 - Release script now atomically pushes changes with automatic rollback on failure
 
 ### Fixed
+
 - Fixed Docker build path issue in release script
 - Fixed changelog generation failing on empty commits
 
@@ -1746,6 +2000,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.48.
 
 ### Added
+
 - npm scripts for dotenvx environment variable management (`env:set`, `env:set:plain`, `env:get`)
 
 ## [0.4.48] - 2026-04-16
@@ -1753,12 +2008,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 5 commits since v0.4.47.
 
 ### Added
+
 - Umami analytics integration with environment configuration for observability
 
 ### Changed
+
 - Updated Caddy reverse proxy scripts for config/ → caddy/ directory rename
 
 ### Fixed
+
 - Test environment: excluded E2E tests from unit test suite and fixed generated file permissions
 - Local development: added localhost to trusted origins and fixed file ownership handling with HOST_UID/GID
 
@@ -1767,10 +2025,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 18 commits since v0.4.46.
 
 ### Added
+
 - Browser-based E2E test suite covering signup, password reset, applications, job details, profile operations, navigation, feedback, and theme switching—23 tests across all pages
 - Trusted origins support for local development testing
 
 ### Fixed
+
 - Cookie secure flag handling in production environments
 - 12 failing tests across 7 test suites
 
@@ -1779,17 +2039,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 10 commits since v0.4.45.
 
 ### Added
+
 - Adaptive favicon that switches between dark and light variants based on current theme
 - Inset mode for TabNav to enhance header background styling on tab pages
 - Pending invitations section on admin users page with collapsible layout
 - Support for accessing billing, contacts, and feedback pages without requiring a profile
 
 ### Changed
+
 - Improved multi-row tabs with better back link positioning and merged styleguides
 - Header dropdowns now fit content width on desktop
 - Unified overlay behavior for sidebar and header dropdowns via shared state
 
 ### Fixed
+
 - Fixed cookies.set() error that occurred after response generation
 - Fixed container restart to properly apply fresh environment variables
 
@@ -1798,6 +2061,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 63 commits since v0.4.44.
 
 ### Added
+
 - Feedback ticket system with replies, merging, and notifications
 - Interactive screenshot mode and raw browser input control via Chrome DevTools Protocol
 - Login mode setting for import tasks (auto/manual/none)
@@ -1809,6 +2073,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hard ceiling on total items processed per job (3x max_jobs)
 
 ### Changed
+
 - Dashboard layout optimized to reduce database round-trips
 - Device system redesigned with "My Devices" and connected device names
 - Contacts moved to user menu with API key management (rename/activate/delete)
@@ -1818,6 +2083,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Device status icon simplified and verification flow routing improved
 
 ### Fixed
+
 - Login mode toggle appearing twice in edit mode
 - Stale page frame reference after keepCdpConnected intervention
 - Verification code fallback after failed link navigation
@@ -1833,12 +2099,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3 commits since v0.4.43.
 
 ### Added
+
 - Claude session resume command display on scraper agent detail pages
 
 ### Changed
+
 - LLM job extraction validation now validates per-item instead of all-or-nothing
 
 ### Fixed
+
 - Scraper agent issues
 - Deploy script issues
 
@@ -1847,6 +2116,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.42.
 
 ### Added
+
 - Webhook verification tokens are now stored in the admin inbox
 
 ## [0.4.42] - 2026-04-11
@@ -1854,6 +2124,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.41.
 
 ### Fixed
+
 - Handle EmailConnect webhook verification requests
 
 ## [0.4.41] - 2026-04-11
@@ -1861,12 +2132,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2 commits since v0.4.40.
 
 ### Added
+
 - Admin inbox page for managing inbound emails
 
 ### Changed
+
 - Renamed verification emails to inbound emails throughout the application
 
 ### Fixed
+
 - Click handler issue in admin inbox
 
 ## [0.4.40] - 2026-04-11
@@ -1874,6 +2148,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 1 commit since v0.4.39.
 
 ### Fixed
+
 - Login page now properly waits for Cloudflare challenges to resolve before validating form submission
 
 ## [0.4.39] - 2026-04-11
@@ -1881,6 +2156,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 11 commits since v0.4.38.
 
 ### Added
+
 - Desktop app connection status check
 - Periodic auto-run scheduling for import tasks
 - Auto-create match configuration on first visit
@@ -1889,11 +2165,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - No-jobs-imported message when no jobs have been imported
 
 ### Changed
+
 - Getting started flow now requires skills and experience/education
 - Dashboard terminology clarified throughout interface
 - Mobile sidebar automatically closes when opening profile or account menu
 
 ### Fixed
+
 - SPA login detection reliability
 - Profile deletion redirect
 - Edit popup closes on back navigation
@@ -1906,6 +2184,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 **Dashboard UI Redesign**
+
 - Unified jobs page with filter tabs replacing separate pages, redesigned job cards with score badges and save/reject functionality
 - Job detail page with improved header layout and Browse All Jobs page with match scores
 - Redesigned homepage with dashboard styling and invite-only signup with admin approval
@@ -1915,6 +2194,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Card component migration across all dashboard pages
 
 **Job Card UX**
+
 - ScoreBadge component with color-coded match scores (green >75, blue 60-79)
 - Save/reject toggle with visual feedback and action buttons in card footer
 - Matched skills highlighting and skill match percentage display on job cards
@@ -1922,6 +2202,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Posted/imported date display on cards
 
 **Search Task & Scraper UI**
+
 - Live scraper status messages and log viewer with real-time SSE streaming
 - Browser view with CDP screencast for tunnel and desktop mode
 - Scraper options: skip existing, stop after duplicates, skip first N, max jobs
@@ -1932,6 +2213,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Admin scraper logs with copy button
 
 **Profile Management**
+
 - JSON Resume import support
 - PDF resume import with LLM extraction
 - Export/import data pages with media
@@ -1942,11 +2224,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Admin user impersonation
 
 **Authentication & Security**
+
 - Auth route group with enforced API auth in hooks
 - Magic link login support
 - Invite-only signup with admin approval flow
 
 **Infrastructure & DX**
+
 - Switch to Patchright from Playwright for browser automation
 - Switch from Resend to SMTP2GO for transactional email
 - Browser Control section with `SJS_LOCAL_BROWSER_ALLOWED` env var
@@ -1958,6 +2242,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - DRY refactor: shared utilities (2 rounds)
 
 **Testing**
+
 - DB layer tests (69 tests)
 - Queue management tests (24 tests)
 - Scraper logic tests (71 tests)
