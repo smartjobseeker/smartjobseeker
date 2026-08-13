@@ -43,8 +43,25 @@ export interface Candidate {
 	entityId: number;
 	/** What it belongs to — a bullet's role, a skill's category. Null if free-standing. */
 	parentId: number | null;
-	/** Human label, shown in the review diff. */
+	/** Human label, shown in the review diff. Short by design. */
 	label: string;
+	/**
+	 * What the item actually SAYS, for the ranker and the model. Falls back to
+	 * the label when an item's label is already its content.
+	 *
+	 * A bullet's label carries its text and a skill category's lists the skills
+	 * in it, so for those two the label has always been both. A side project's
+	 * label is its NAME — and the name is the least informative thing about it.
+	 * The consequence, measured on one real job: the model was handed the eight
+	 * characters "LitState" and asked whether they fit a web-components role,
+	 * answered "likely unrelated hobby project", and dropped the one item in the
+	 * profile written for exactly that rendering model. "Taskwise" — a Python
+	 * REST API package — went the same way against a Python/FastAPI/NoSQL post.
+	 *
+	 * The applicant cannot fix that from their side. A project has no bullets to
+	 * add; its summary IS the content, and the summary was the part nothing read.
+	 */
+	detail?: string;
 	/** Rough printed length, the currency L2 spends. */
 	chars: number;
 	/** Whether the version this one is built on already prints it. */
@@ -57,6 +74,37 @@ export interface Candidate {
 	 * about".
 	 */
 	parentVisible?: boolean;
+	/**
+	 * The entity type of that parent, so a decision can speak about IT — a role
+	 * brought back needs an include row of its own, or the row for the bullet
+	 * inside it is a claim about a document that will not print it.
+	 */
+	parentType?: string;
+	/**
+	 * Why the parent doesn't print, when it doesn't. One boolean could not tell
+	 * these apart, and they are not the same statement:
+	 *
+	 * - `template` — "CV only" on a resume. The applicant said not on this
+	 *   document.
+	 * - `profile` — off every document (`!resume` + `!cv`).
+	 * - `alternative` — a second write-up of a role that IS printing, held on
+	 *   another version. Bringing it back would put the same job on the page
+	 *   twice.
+	 * - `version` — hidden only because its whitelist names a version this
+	 *   document is not. That one is not a judgement about this document at all;
+	 *   it says "show it on X", and a job-tailored version is as entitled to it
+	 *   as X was.
+	 */
+	parentHeldBack?: 'template' | 'profile' | 'version' | 'alternative';
+	/**
+	 * Whether this item's OWN tags would print it once its parent printed.
+	 *
+	 * A hidden parent hides everything under it, so `visible` cannot answer
+	 * "what does this role bring with it". Restoring a role prints these for
+	 * free — the tags that hid them named the parent — so they have to enter the
+	 * page budget with everything else rather than appearing after it is spent.
+	 */
+	visibleIfParentShown?: boolean;
 	/**
 	 * How far back this item sits, 0 for current work and 1 for as far back as
 	 * this profile goes. Absent means unknown, which is treated as current:
@@ -137,6 +185,14 @@ export interface SelectionOptions {
 	surfacedReason?: (candidate: Candidate) => string;
 	/** Why a skill group was dropped whole. */
 	groupDropReason?: (candidate: Candidate) => string;
+	/** Why a hidden parent was brought back, given the item that earned it. */
+	restoredParentReason?: (child: Candidate) => string;
+	/**
+	 * How much better a promoted item must be than the one it displaces. Scale
+	 * depends on the ranker, so the caller — which knows which ran — supplies it,
+	 * exactly as it does for `floor`. See PROMOTION_MARGIN.
+	 */
+	promotionMargin: number;
 }
 
 /**
@@ -224,8 +280,38 @@ export const DEFAULT_SELECTION: Pick<SelectionOptions, 'minPerParent' | 'budgetC
 	budgetChars: PAGE_BUDGETS.two
 };
 
-/** How many items may be promoted within one group. Two lines, not twenty. */
-const MAX_PROMOTED = 2;
+/**
+ * How many items may be promoted within one group — two for a short role, more
+ * for a long one, never more than four.
+ *
+ * A flat two was the whole answer while the cap's job was keeping the diff
+ * reviewable. It reads differently against a role with eleven printed bullets:
+ * the third most relevant thing this applicant did there still lands fifth, and
+ * a reader who stops after the first few lines never reaches it. Scaling with
+ * the group keeps the same promise — a handful of rows, not a re-sort — at the
+ * size where a handful means something.
+ */
+export function promotionsFor(siblings: number): number {
+	return Math.min(2 + Math.floor(siblings / 6), 4);
+}
+
+/**
+ * How much better a promoted item must be than the one it displaces.
+ *
+ * Scaled per ranker, like the floor, because the two live on different numbers.
+ *
+ * - **semantic** — unrelated text sits near 0.4, the floor is 0.50, and the
+ *   median of what a resume shows measured 0.53-0.58 on real jobs, so the whole
+ *   meaningful range is a few hundredths wide and 0.02 is a real part of it.
+ *   Below that the bullets of one role are indistinguishable: they describe the
+ *   same job, so they embed close together, and sorting on the difference is
+ *   sorting on noise.
+ * - **lexical** — the fallback scores two points per matched word (title tokens
+ *   double, body tokens deduped against them), so a margin of 2 says "at least
+ *   one more word in common with this job" — the smallest difference that
+ *   exists at all.
+ */
+export const PROMOTION_MARGIN = { semantic: 0.02, lexical: 2 } as const;
 
 /**
  * There is no cap on how many hidden items a version may surface.
@@ -313,6 +399,23 @@ export const HOLD_BACK_PENALTY = { template: 0.25, profile: 0.5 } as const;
 export const RECENCY_GRACE = 0.35;
 
 /**
+ * Past this, a whole role is history rather than news, and the applicant's
+ * decision to keep it off a document stands unexamined.
+ *
+ * Age DISCOUNTS an item (D9, D10) — never vetoes one, because a job can be about
+ * exactly the old thing. A container is the case that argues the other way. "My
+ * resume covers the last decade" is a judgement about an era, not about one job,
+ * and re-opening it per application is the opposite of what a per-job feature is
+ * for. Measured against this profile: two roles that ended in 2011 and 2013,
+ * named for bullets like "promoted to mid-level developer" scoring against a
+ * Lead Software Engineer post on word overlap alone.
+ *
+ * 0.5 is half the applicant's own career, capped by OLD_YEARS in absolute terms
+ * — the same two-measures-must-agree scale everything else here uses.
+ */
+export const OLD_ENOUGH_TO_LEAVE_ALONE = 0.5;
+
+/**
  * Relevance as the surfacing decision reads it: discounted by age.
  *
  * Deliberately not applied to ranking or to trimming. An applicant who tagged
@@ -383,6 +486,60 @@ export function canSurface(candidate: Candidate): boolean {
 }
 
 /**
+ * Whether the GENERATOR could show it — a wider question than canSurface, and
+ * deliberately a different function.
+ *
+ * The two differ on one case: an item whose parent is hidden only because a
+ * whitelist names another version. A one-click include cannot show it, because
+ * an override on the item alone changes nothing while its parent is filtered
+ * out first — which is why the warning strip still asks canSurface. A tailoring
+ * RUN can, because it writes the parent's include in the same pass, so for it
+ * the tag means what it says: "show this on X", not "keep it off everything
+ * else".
+ *
+ * The three other reasons a parent can be hidden stay out. "CV only" and
+ * profile-only are the applicant saying not on this document, and a whole role
+ * is the shape of a history rather than its emphasis — that one is offered in
+ * words instead, next to a button that turns it on. An alternative write-up
+ * would put the same job on the page twice.
+ */
+export function canBringBack(candidate: Candidate): boolean {
+	return (
+		!candidate.visible &&
+		!candidate.pinned &&
+		isDroppable(candidate) &&
+		(candidate.parentVisible !== false || candidate.parentHeldBack === 'version')
+	);
+}
+
+/**
+ * Whether an item is past even a run's reach, and its container therefore worth
+ * naming to the applicant.
+ *
+ * The third member of the canSurface / canBringBack family, and the strictest,
+ * because it is the one that argues with a decision rather than filling a gap:
+ * "you keep this role off this document, and it holds work this job asks
+ * about". Three things it insists on that surfacing does not —
+ *
+ * - the hold must be the applicant's own (`template`/`profile`); a container
+ *   hidden by a version tag is reachable and gets brought back, not reported;
+ * - `bar`, the median of what the document prints, not the floor. The floor
+ *   means "somewhat about this job", which most of a career is, and this claim
+ *   cannot ask for less evidence than surfacing a single bullet does;
+ * - age vetoes. Everywhere else age is a discount (D9), because a job can be
+ *   about exactly the old thing. A role is the exception: which era a resume
+ *   covers is one judgement, not a per-job one.
+ */
+export function beyondReach(candidate: Candidate, floor: number, bar: number): boolean {
+	if (candidate.visible || canBringBack(candidate)) return false;
+	if (candidate.parentHeldBack !== 'template' && candidate.parentHeldBack !== 'profile') {
+		return false;
+	}
+	if ((candidate.age ?? 0) >= OLD_ENOUGH_TO_LEAVE_ALONE) return false;
+	return surfaceScore(candidate, floor) >= bar;
+}
+
+/**
  * Decide what this job's version shows, as a list of changes against what the
  * base version already prints.
  *
@@ -392,7 +549,7 @@ export function canSurface(candidate: Candidate): boolean {
  * differs from the order the applicant already has.
  */
 export function selectForJob(candidates: Candidate[], options: SelectionOptions): Decision[] {
-	const { floor, minPerParent, budgetChars } = options;
+	const { floor, minPerParent, budgetChars, promotionMargin } = options;
 	const decisions: Decision[] = [];
 	// Entity ids are per table, so the type has to be part of the key: bullet 12
 	// and side project 12 both exist.
@@ -443,13 +600,46 @@ export function selectForJob(candidates: Candidate[], options: SelectionOptions)
 	// reason to drop is how a role ends up showing two lines.
 	const surfaced = new Set<string>();
 	for (const candidate of candidates.filter(
-		(c) => canSurface(c) && surfaceScore(c, floor) >= floor
+		(c) => canBringBack(c) && surfaceScore(c, floor) >= floor
 	)) {
 		surfaced.add(dropKey(candidate));
 	}
 
+	// ── The parent comes back with it ──
+	//
+	// An include on a bullet whose role is filtered out is a row that changes
+	// nothing: the filter meets the role first and never asks about the bullet.
+	// That is why surfacing refused those items outright for a long time — the
+	// only alternative was to lie in the diff.
+	//
+	// It refuses fewer now, because a RUN can write both rows at once (see
+	// canBringBack), and one of the four reasons a role can be hidden is not a
+	// statement about this document: a whitelist naming another version. So the
+	// role is restored, and what it holds enters the page budget like anything
+	// else — including the siblings that print for free once it does, or the
+	// budget would be spent on a document smaller than the one that renders.
+	const restored = new Map<number, Candidate>();
+	for (const candidate of candidates) {
+		if (!surfaced.has(dropKey(candidate)) || candidate.parentId === null) continue;
+		if (candidate.parentVisible !== false) continue;
+		if (!restored.has(candidate.parentId)) restored.set(candidate.parentId, candidate);
+	}
+	const ridesAlong = new Set(
+		candidates
+			.filter(
+				(c) =>
+					c.parentId !== null &&
+					restored.has(c.parentId) &&
+					c.visibleIfParentShown === true &&
+					!surfaced.has(dropKey(c))
+			)
+			.map(dropKey)
+	);
+
 	// Everything the document would print once L0 has had its say.
-	const kept = candidates.filter((c) => c.visible || c.pinned || surfaced.has(dropKey(c)));
+	const kept = candidates.filter(
+		(c) => c.visible || c.pinned || surfaced.has(dropKey(c)) || ridesAlong.has(dropKey(c))
+	);
 	const droppable = kept.filter(isDroppable);
 
 	// How many droppable siblings each parent has, so a role cannot be emptied.
@@ -478,8 +668,10 @@ export function selectForJob(candidates: Candidate[], options: SelectionOptions)
 		dropped.add(dropKey(candidate));
 		keptPerParent.set(candidate.parentId, (keptPerParent.get(candidate.parentId) ?? 1) - 1);
 		// An item the base version doesn't print needs no exclusion row — it is
-		// already absent, and a row saying so would be noise in the diff.
-		if (!candidate.visible) return;
+		// already absent, and a row saying so would be noise in the diff. A
+		// ride-along is the exception: its role is being restored, so it WILL
+		// print unless this says otherwise.
+		if (!candidate.visible && !ridesAlong.has(dropKey(candidate))) return;
 		decisions.push({
 			entityType: candidate.entityType,
 			entityId: candidate.entityId,
@@ -553,6 +745,23 @@ export function selectForJob(candidates: Candidate[], options: SelectionOptions)
 		drop(candidate, trimReason(candidate));
 	}
 
+	// Same for a restored parent: written only if something under it survived the
+	// trim, and before the item rows so the diff reads top-down.
+	for (const [parentId, justifier] of restored) {
+		if (!justifier.parentType) continue;
+		const printsSomething = kept.some((c) => c.parentId === parentId && !dropped.has(dropKey(c)));
+		if (!printsSomething) continue;
+		decisions.push({
+			entityType: justifier.parentType,
+			entityId: parentId,
+			action: 'include',
+			sort: null,
+			reason:
+				options.restoredParentReason?.(justifier) ??
+				'shown for this job — it holds work this job asks about, and a bullet cannot print without it'
+		});
+	}
+
 	// The include rows for what was surfaced, written only now that the page has
 	// had its say: an item surfaced and then trimmed never reached the document,
 	// and a row announcing it was added would be a claim the applicant can check
@@ -596,18 +805,40 @@ export function selectForJob(candidates: Candidate[], options: SelectionOptions)
 		// ordering would be reshuffling on noise.
 		const leaders = [...siblings]
 			.sort((a, z) => z.score - a.score)
-			.slice(0, MAX_PROMOTED)
+			.slice(0, promotionsFor(siblings.length))
 			.filter((c) => c.score >= floor);
-		if (leaders.length === 0) continue;
-		if (leaders.every((c, i) => siblings[i]?.entityId === c.entityId)) continue;
 
-		leaders.forEach((candidate, index) => {
+		// Who each leader actually displaces — the first sibling not already at the
+		// front, not `siblings[index]`. The two differ the moment anything moves:
+		// promoting the third bullet to the top pushes the first down to position
+		// one, so measuring the second promotion against the original occupant of
+		// that slot compares it to an item that has already left.
+		const placed: Candidate[] = [];
+		for (const [index, candidate] of leaders.entries()) {
+			const incumbent = siblings.find((s) => !placed.some((p) => dropKey(p) === dropKey(s)));
+			if (!incumbent) break;
+			// Already where relevance would put it: no row, but it holds the slot,
+			// and the item behind it may still have something to say.
+			if (dropKey(incumbent) === dropKey(candidate)) {
+				placed.push(candidate);
+				continue;
+			}
+			// A move has to be worth the row it writes. The cap keeps the diff
+			// short; this keeps it TRUE — without it a bullet beating the one you
+			// put first by a thousandth is announced as "the most relevant thing
+			// you have for this job", which is a claim about a difference nobody
+			// could see. Below the margin the applicant's order stands, and the
+			// rest of this group stops here: the positions behind an unmoved item
+			// are the applicant's answer too.
+			if (candidate.score - incumbent.score < promotionMargin) break;
+			placed.push(candidate);
+
 			const existing = decisions.find(
 				(d) => d.entityType === candidate.entityType && d.entityId === candidate.entityId
 			);
 			if (existing) {
 				existing.sort = index;
-				return;
+				continue;
 			}
 			decisions.push({
 				entityType: candidate.entityType,
@@ -619,7 +850,7 @@ export function selectForJob(candidates: Candidate[], options: SelectionOptions)
 						? 'the most relevant thing you have for this job — moved to the top'
 						: 'also speaks to this job — moved up'
 			});
-		});
+		}
 	}
 
 	return decisions;
