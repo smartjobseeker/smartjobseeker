@@ -19,20 +19,27 @@
  * That is also why the pair is two calls rather than one convenient one. The
  * seam between them is the approval.
  *
- * ## Which kinds, and the two shapes they arrive in
+ * ## Which kinds, and the three shapes they arrive in
  *
  * `TEXT_CREATE_KIND_NAMES` carries the policy. Briefly: a story and a cheat
  * sheet are the applicant's own prep, a letter is a document started under an
- * application they already have, and a question stays out because its label is
- * what an employer asked and minting one asserts that they asked it.
+ * application they already have, and a question is what an employer asked on
+ * one, which an agent may copy onto it and never write.
  *
  * The letter is the one that made this file read a declaration rather than
  * assume a profile. Everything a create needs differs with what owns the row —
  * what it targets, what it authorizes against, which list it checks for a
  * duplicate — and what it decides differs too: two kinds take a title they
- * invent, one takes a type from a fixed pair. Both live in `TextCreateDef`
- * beside the columns they describe, so this file branches twice rather than
- * carrying a letter-shaped exception in five places.
+ * invent, one takes a type from a fixed pair, and one takes a question it
+ * copies. All of that lives in `TextCreateDef` beside the columns it
+ * describes, so this file branches on the declaration rather than carrying a
+ * letter-shaped exception in five places.
+ *
+ * The question's line is held by its contract, which is the same place every
+ * other "only what the applicant told you" is held: the field is the question
+ * as the employer worded it, and the contract says to copy it and nothing
+ * else. What the code adds is a duplicate check that compares the whole
+ * question, because the list's label is cut at a hundred characters.
  *
  * ## Tier, and why this is not a request
  *
@@ -46,6 +53,7 @@ import { readProfileApplication } from '$lib/server/applications/profile-applica
 import {
 	TEXT_CREATE_KIND_NAMES,
 	TEXT_KINDS,
+	shorten,
 	type CreatableTextKind,
 	type TextCreateDef
 } from '$lib/server/texts/profile-texts';
@@ -81,6 +89,32 @@ export function textCreateOwner(kind: CreatableTextKind): TextCreateDef['owner']
 }
 
 /**
+ * What a create of this kind starts, and what its text is called.
+ *
+ * The same word for three kinds: a letter's text is the letter. A question's
+ * is its answer, so `row` is the question the create makes and `text` is the
+ * answer the version verb writes under it, and `separate` says which case the
+ * prose is in. Read once here so no sentence has to know which kind it is in.
+ */
+function nounsOf(kind: CreatableTextKind): { row: string; text: string; separate: boolean } {
+	const def = TEXT_KINDS[kind];
+	const row = def.create.noun ?? def.noun;
+	return { row, text: def.noun, separate: row !== def.noun };
+}
+
+/**
+ * Whether two labels would read as the same row.
+ *
+ * Case and runs of whitespace do not make two of them different: "Freelance vs.
+ * permanent" twice is one subject however it was typed, and a question copied
+ * from a form arrives with whatever line breaks the form had.
+ */
+function sameLabel(a: string, b: string): boolean {
+	const flat = (value: string) => value.replace(/\s+/g, ' ').trim().toLowerCase();
+	return flat(a) === flat(b);
+}
+
+/**
  * The value to write, as `validate` accepts it, or null for one it refuses.
  *
  * Shared by the two, so the check and the write cannot disagree about what a
@@ -102,6 +136,10 @@ function normalize(create: TextCreateDef, raw: unknown): string | null {
  * applies when the row is read back. The two have to agree: this is what the
  * duplicate check compares, so a label computed differently here would refuse a
  * name the list would have shown as distinct, or allow one it would not.
+ *
+ * A question is the exception, and on purpose: it comes back whole, where the
+ * list cuts it to a line, because `current` hands the duplicate check whole
+ * questions to compare it with.
  */
 function labelFor(create: TextCreateDef, value: string, name?: string | null): string {
 	const named = name?.trim();
@@ -131,14 +169,24 @@ function nameSent(fields: Record<string, unknown>, field: string): string {
 function contractFor(kind: CreatableTextKind): string {
 	const def = TEXT_KINDS[kind];
 	const create = def.create;
-	const { noun, collection } = def;
+	const { collection } = def;
+	const { row: noun, text, separate } = nounsOf(kind);
 
+	// The prompt shape is the one whose field is not the agent's to compose, so
+	// its paragraph is where "copy it, never write it" is said.
 	const decides =
 		create.decides === 'title'
 			? `- "${create.field}" is what it will be called in the applicant's list and is REQUIRED.
   A short name for the subject, not a sentence and not the text itself: "Freelance
   vs. permanent", "Initech scaling story". At most ${create.maxLength} characters.`
-			: `- "${create.field}" is which kind of ${noun} to start and is REQUIRED. One of:
+			: create.decides === 'prompt'
+				? `- "${create.field}" is the ${noun} exactly as the employer asked it, and is REQUIRED.
+  Copy it word for word from where it came: a form, an email or a message the
+  applicant gave you, or the posting itself (read_job). Do not write one, and do
+  not reword, shorten, merge or translate one: this row says the employer asked
+  it, and the ${text} will be judged against its words. One ${noun} per call, so a
+  form with five is five calls. At most ${create.maxLength} characters.`
+				: `- "${create.field}" is which kind of ${noun} to start and is REQUIRED. One of:
 ${create.choices.map((choice) => `  ${choice.value} — listed as "${choice.label}"`).join('\n')}`;
 
 	const named = namedFieldOf(create);
@@ -164,30 +212,67 @@ if the role is not there at all, add_application first.\n`
 	const already = named
 		? `Check what that application already has, listed below, before adding. A second
 ${noun} reading the same in that list is not a proposal they can decline.`
-		: create.owner === 'application'
-			? `Check what that application already has, listed below, before adding. A second
+		: create.decides === 'prompt'
+			? `Check what that application already has, listed below, before adding. The same
+${noun} twice is not a proposal they can decline.`
+			: create.owner === 'application'
+				? `Check what that application already has, listed below, before adding. A second
 ${noun} of the same type is not a proposal they can decline.`
-			: `Check what they already have, listed below, before adding. A second ${noun} on a
+				: `Check what they already have, listed below, before adding. A second ${noun} on a
 subject already covered is not a proposal they can decline.`;
 
 	const instead = named
 		? `Add to the existing one instead, with add_${kind}_version, or give this one a
 name that says what it is for.`
-		: `Add to the existing one instead, with add_${kind}_version.`;
+		: separate
+			? `Write the ${text} on the existing one instead, with add_${kind}_version.`
+			: `Add to the existing one instead, with add_${kind}_version.`;
 
-	return `Start a new ${noun}, empty.
+	const decided =
+		create.decides === 'choice'
+			? named
+				? 'the type and the name'
+				: 'the type'
+			: create.decides === 'prompt'
+				? `the ${noun}`
+				: 'the title';
 
-${decides}${naming}
-
-**It is created empty.** This call decides ${create.decides === 'choice' ? (named ? 'the type and the name' : 'the type') : 'the title'} and nothing else. There
+	// Where the row and its text are one thing the version verb writes the row
+	// itself; a question's version verb writes the answer under it, and saying
+	// "write the question with add_question_version" would send the agent to
+	// rewrite what the employer asked.
+	const empty = separate
+		? `**It is created empty.** This call decides ${decided} and nothing else. There
+is no field here for the ${text}, and that is the point. Write the ${text} with
+add_${kind}_version afterwards, using the id this returns, and the applicant
+takes that version from the timeline the way they take every other one. Do not
+report the ${text} as written until you have made that second call.`
+		: `**It is created empty.** This call decides ${decided} and nothing else. There
 is no field here for the ${noun}'s text, and that is the point. Write the ${noun}
 itself with add_${kind}_version afterwards, using the id this returns, and the
 applicant takes that version from the timeline the way they take every other
-one. Do not report the ${noun} as written until you have made that second call.
-${owner}
-Create one when the applicant has asked for a ${noun} they named. Not to have
+one. Do not report the ${noun} as written until you have made that second call.`;
+
+	// A question is not the applicant's to ask for: the employer asked it or it
+	// is not one. The question an agent is most likely to invent is the one it
+	// expects in an interview, so the contract names where that one goes.
+	const when =
+		create.decides === 'prompt'
+			? `Create one for a ${noun} the employer actually asked. Not for one you expect
+them to be asked: practising for an interview is prep, and it goes in a cheat
+sheet or a story (add_cheat_sheet, add_story), not on the application as
+something the company said.`
+			: `Create one when the applicant has asked for a ${noun} they named. Not to have
 somewhere to put something you thought of: ${somewhere} that they
-have to read, understand and delete.
+have to read, understand and delete.`;
+
+	return `${separate ? `Start a new ${noun}, with no ${text} yet.` : `Start a new ${noun}, empty.`}
+
+${decides}${naming}
+
+${empty}
+${owner}
+${when}
 
 ${already} It is a duplicate they have to
 find. ${instead}`;
@@ -199,9 +284,11 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 	const field = create.field;
 	const owned = create.owner === 'application' ? 'on this application' : 'on this profile';
 	const named = namedFieldOf(create);
+	const nouns = nounsOf(kind);
+	const noun = nouns.row;
 
 	return {
-		title: `Start a new ${def.noun}`,
+		title: `Start a new ${noun}`,
 
 		// A profile-owned create takes the profile, never the row on the page,
 		// mirroring add_application and for its reason: a page about one text is
@@ -210,8 +297,9 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 		// page is about, which is the row add_activity_record files under.
 		//
 		// No route scope grants any of these today, so in practice only MCP
-		// resolves them — for a letter through `entities.ts`, which reads the id
-		// off the call, and for the other two through the null branch here.
+		// resolves them — for a letter or a question through `entities.ts`, which
+		// reads the id off the call, and for the other two through the null
+		// branch here.
 		resolve: async (entity, actor) => {
 			if (create.owner === 'profile') {
 				return entity ? null : { id: actor.profileId, label: `their ${def.collection.name}` };
@@ -245,12 +333,21 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 		// application for the kind that hangs off one — every letter on the profile
 		// would answer a question nobody asked, and half of them are on
 		// applications this call cannot touch.
+		//
+		// A question is listed whole rather than by its label. The list cuts a
+		// question at a hundred characters, so two that open the same way would
+		// collide on the cut, and a long one sent again would never match its own
+		// shortened label.
 		current: async (target, actor) => {
 			const existing = await def.list(actor.profileId, {
 				...(create.owner === 'application' ? { applicationId: target.id } : {}),
 				limit: EXISTING_SHOWN
 			});
-			return { existing: existing.map((row) => row.label) };
+			return {
+				existing: existing.map((row) =>
+					create.decides === 'prompt' ? (row.prompt ?? row.label) : row.label
+				)
+			};
 		},
 
 		// The name is a second field and never a second required one: a first
@@ -263,10 +360,12 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 
 		renderState: (state) => {
 			const existing = (state.existing as string[] | undefined) ?? [];
+			// One line per row whatever it holds: a question copied from a form keeps
+			// the form's line breaks, and the second line of one would read as a row.
 			return existing.length > 0
 				? `Already ${owned}. Do not start a second one of these:\n\n` +
-						`${existing.map((line) => `  - ${line}`).join('\n')}`
-				: `There are no ${def.noun}s ${owned} yet.`;
+						`${existing.map((line) => `  - ${line.replace(/\s+/g, ' ').trim()}`).join('\n')}`
+				: `There are no ${noun}s ${owned} yet.`;
 		},
 
 		validate: (fields, state) => {
@@ -278,9 +377,12 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 					ok: false,
 					error:
 						create.decides === 'choice'
-							? `A ${def.noun} needs a type. "${field}" is required, and is one of: ` +
+							? `A ${noun} needs a type. "${field}" is required, and is one of: ` +
 								`${create.choices.map((choice) => choice.value).join(', ')}.`
-							: `A ${def.noun} needs a title. "${field}" is required.`
+							: create.decides === 'prompt'
+								? `A ${noun} needs its wording. "${field}" is required: the ${noun} ` +
+									`exactly as the employer asked it.`
+								: `A ${noun} needs a title. "${field}" is required.`
 				};
 			}
 
@@ -289,14 +391,27 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 					ok: false,
 					error:
 						`That title is ${sent.length} characters and the column holds ` +
-						`${create.maxLength}. It names the ${def.noun} in a list; the content goes ` +
+						`${create.maxLength}. It names the ${noun} in a list; the content goes ` +
 						`in a version, not in here.`
+				};
+			}
+
+			// Not a column's limit, since the column has none: a bound on what one
+			// question is, so the call it refuses is one that holds more than one.
+			if (create.decides === 'prompt' && sent.length > create.maxLength) {
+				return {
+					ok: false,
+					error:
+						`That is ${sent.length} characters, and one ${noun} runs to at most ` +
+						`${create.maxLength} here. Send one ${noun} per call, as it was asked. If ` +
+						`this holds the ${nouns.text} as well, that goes in add_${kind}_version once ` +
+						`the ${noun} exists.`
 				};
 			}
 
 			const value = normalize(create, sent);
 			if (!value) {
-				// Only reachable for a choice: a title normalizes to itself.
+				// Only reachable for a choice: a title or a question normalizes to itself.
 				return {
 					ok: false,
 					error:
@@ -321,20 +436,25 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 			// What it compares is the LABEL, so a named kind is refused only where
 			// the list would read the same twice, and naming the second one is the
 			// way past it rather than a reason to write on top of the first.
+			//
+			// For a question it compares the whole question on both sides (see
+			// `current`), and the refusal quotes the one it ran into cut to a line:
+			// the agent has the rest of it in the call it just made.
 			const label = labelFor(create, value, name);
 			const existing = Array.isArray(state.existing) ? (state.existing as string[]) : [];
-			const clash = existing.find(
-				(entry) => String(entry).trim().toLowerCase() === label.toLowerCase()
-			);
+			const clash = existing.find((entry) => sameLabel(String(entry), label));
 			if (clash) {
 				return {
 					ok: false,
 					error: named
-						? `There is already a ${def.noun} called "${clash}" ${owned}. Send a ` +
+						? `There is already a ${noun} called "${clash}" ${owned}. Send a ` +
 							`"${named.field}" saying what this one is for, or write a new version of ` +
 							`that one with add_${kind}_version.`
-						: `There is already a ${def.noun} called "${clash}" ${owned}. Write a ` +
-							`new version of that one with add_${kind}_version rather than starting a second.`
+						: create.decides === 'prompt'
+							? `That ${noun} is already ${owned}: "${shorten(clash)}". Write the ` +
+								`${nouns.text} on it with add_${kind}_version rather than starting a second.`
+							: `There is already a ${noun} called "${clash}" ${owned}. Write a ` +
+								`new version of that one with add_${kind}_version rather than starting a second.`
 				};
 			}
 
@@ -399,16 +519,16 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 
 			if (row.committed && row.committed.trim()) {
 				throw new Error(
-					`This ${def.noun} has text on it now, and undoing the add would delete ` +
-						`that text with it. ${where}`
+					`This ${noun} has text on it now${nouns.separate ? ` (its ${nouns.text})` : ''}, ` +
+						`and undoing the add would delete that text with it. ${where}`
 				);
 			}
 
 			if ((await countVersions(def.versions, t.id)) > 0) {
 				throw new Error(
-					`This ${def.noun} has a version waiting in its timeline, which undoing ` +
+					`This ${noun} has a version waiting in its timeline, which undoing ` +
 						`the add would delete unread. Decide on that version first, or ` +
-						`delete the ${def.noun} from your ${def.collection.name} page.`
+						`delete the ${noun} from your ${def.collection.name} page.`
 				);
 			}
 
@@ -418,7 +538,7 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 			// cannot scope a statement to, so it refuses rather than widening one.
 			const owner = create.owner === 'application' ? row.applicationId : actor.profileId;
 			if (owner === null || owner === undefined) {
-				throw new Error(`add_${kind} could not be undone: that ${def.noun} names no application`);
+				throw new Error(`add_${kind} could not be undone: that ${noun} names no application`);
 			}
 
 			await create.remove(t.id, owner);
@@ -426,9 +546,12 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 
 		// The generic "remove it again from their … page" is true here, but it is
 		// not the thing the agent has to be told: it has made an empty row and its
-		// own job is half done.
+		// own job is half done. A question is not empty to look at, since it
+		// carries the employer's words, so the note says what it lacks instead.
 		appliedNote: (target, page) =>
-			`"${target.label}" exists now and is EMPTY. Write its text with ` +
+			`"${target.label}" exists now and ` +
+			`${nouns.separate ? `has no ${nouns.text} yet` : 'is EMPTY'}. ` +
+			`Write its ${nouns.separate ? nouns.text : 'text'} with ` +
 			`add_${kind}_version using id ${target.id}, which puts a version in its ` +
 			`timeline for the applicant to take` +
 			`${page ? `, and remove it again from ${page.path} if it was not wanted` : ''}.`
