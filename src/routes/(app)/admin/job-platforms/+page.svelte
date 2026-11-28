@@ -10,7 +10,6 @@
 		faExternalLinkAlt,
 		faPenToSquare,
 		faPlus,
-		faRss,
 		faTriangleExclamation
 	} from '@fortawesome/free-solid-svg-icons';
 
@@ -62,21 +61,13 @@
 </svelte:head>
 
 <div class="space-y-4">
-	<div class="flex items-center justify-between gap-3">
-		<h1 class="text-2xl font-semibold text-[var(--dash-text)]">Job Platforms</h1>
+	<div class="flex items-center justify-end gap-3">
 		<div class="flex items-center gap-3">
 			<p class="text-sm text-[var(--dash-text-secondary)]">
 				{data.platforms.length} total · {data.platforms.filter(
 					(p) => p.status === 'published' && (p.search_page_url !== null || p.fetch_mode === 'feed')
 				).length} suggestable
 			</p>
-			<a
-				href={resolve('/(app)/admin/job-platforms/feeds')}
-				class="inline-flex items-center gap-1.5 rounded border border-[var(--dash-border)] px-3 py-1.5 text-sm text-[var(--dash-text)] hover:bg-[var(--dash-bg)]"
-			>
-				<FontAwesomeIcon icon={faRss} class="h-3 w-3" />
-				Career-site feeds
-			</a>
 			{#if !showCreate}
 				<button
 					type="button"
@@ -96,7 +87,7 @@
 		manage presets, see signals, and review change history. The feeds' boards and sweeps are under
 		<a
 			href={resolve('/(app)/admin/job-platforms/feeds')}
-			class="text-[var(--dash-primary)] hover:underline">Career-site feeds</a
+			class="text-[var(--dash-primary)] hover:underline">Feeds</a
 		>.
 	</p>
 
