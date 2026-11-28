@@ -303,8 +303,8 @@
 					icon: faChartLine
 				},
 				{
-					label: 'Style Guide',
-					href: '/admin/style-guide',
+					label: 'Design',
+					href: '/admin/design',
 					icon: faPalette
 				}
 			]
