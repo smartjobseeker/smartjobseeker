@@ -26,6 +26,7 @@ export type EmailType =
 	| 'admin_notification'
 	| 'invite'
 	| 'purchase_confirmation'
+	| 'withdrawal_confirmation'
 	| 'support_forward';
 
 export async function sendEmail(options: {
