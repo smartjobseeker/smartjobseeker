@@ -4,9 +4,38 @@
 	import Card from '../../components/Card.svelte';
 	import DownloadButton from './DownloadButton.svelte';
 
-	const logoFiles: { file: AssetPath; label: string; dark: boolean }[] = [
-		{ file: 'brand/logo-indigo.svg', label: 'Logo, indigo', dark: false },
-		{ file: 'brand/logo-white.svg', label: 'Logo, white', dark: true }
+	/*
+	 * The SVG is the source. The PNGs and JPG are rendered from it by
+	 * scripts/render-brand-logos.ts, for upload forms that refuse SVG.
+	 */
+	const logoFiles: {
+		file: AssetPath;
+		label: string;
+		dark: boolean;
+		formats: { file: AssetPath; label: string }[];
+	}[] = [
+		{
+			file: 'brand/logo-indigo.svg',
+			label: 'Logo, indigo',
+			dark: false,
+			formats: [
+				{ file: 'brand/logo-indigo.svg', label: 'SVG' },
+				{ file: 'brand/logo-indigo-512.png', label: 'PNG 512' },
+				{ file: 'brand/logo-indigo-1024.png', label: 'PNG 1024' },
+				{ file: 'brand/logo-indigo-1024.jpg', label: 'JPG 1024' }
+			]
+		},
+		{
+			file: 'brand/logo-white.svg',
+			label: 'Logo, white',
+			dark: true,
+			formats: [
+				{ file: 'brand/logo-white.svg', label: 'SVG' },
+				{ file: 'brand/logo-white-512.png', label: 'PNG 512' },
+				{ file: 'brand/logo-white-1024.png', label: 'PNG 1024' },
+				{ file: 'brand/logo-white-1024.jpg', label: 'JPG 1024' }
+			]
+		}
 	];
 
 	const colorTokens = [
@@ -303,7 +332,7 @@
 
 		<!-- SVG assets -->
 		<Card padding="responsive">
-			<h3 class="mb-2 text-sm font-medium text-[var(--dash-text)]">SVG Assets</h3>
+			<h3 class="mb-2 text-sm font-medium text-[var(--dash-text)]">Logo Files</h3>
 			<div class="mt-2 flex flex-wrap gap-6">
 				{#each logoFiles as logo (logo.file)}
 					<div class="flex flex-col items-start gap-2">
@@ -315,13 +344,19 @@
 							<img src={asset(logo.file)} alt={logo.label} class="h-full w-full" />
 						</div>
 						<div class="font-mono text-xs text-[var(--dash-text-muted)]">/{logo.file}</div>
-						<DownloadButton href={asset(logo.file)} />
+						<div class="flex flex-wrap gap-1.5">
+							{#each logo.formats as format (format.file)}
+								<DownloadButton href={asset(format.file)} label={format.label} />
+							{/each}
+						</div>
 					</div>
 				{/each}
 			</div>
 			<p class="mt-3 text-xs text-[var(--dash-text-muted)]">
-				The icon only, with its colour written into the file (indigo #4f46e5, or white). The lockup
-				with the name exists only as markup above; the banner on the Media tab has it as an image.
+				The icon only, with its colour written into the file (indigo #4f46e5, or white). PNGs are
+				transparent, sized in pixels; the JPGs are filled squares (white behind indigo, indigo
+				behind white) with a margin, for forms that crop to a circle. The lockup with the name
+				exists only as markup above; the banner on the Media tab has it as an image.
 			</p>
 		</Card>
 	</section>
