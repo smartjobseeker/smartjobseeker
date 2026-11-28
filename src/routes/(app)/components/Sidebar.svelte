@@ -639,7 +639,7 @@
 						{#each adminItem.children as child, i (child.label)}
 							{#if child.group && child.group !== adminItem.children[i - 1]?.group}
 								<li
-									class="px-2.5 pt-2 pb-0.5 text-[10px] font-semibold tracking-wider text-amber-500/50 uppercase first:pt-0"
+									class="px-2.5 pt-4 pb-0.5 text-[10px] font-semibold tracking-wider text-amber-500/50 uppercase first:pt-0"
 								>
 									{child.group}
 								</li>
