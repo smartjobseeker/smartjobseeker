@@ -37,6 +37,8 @@
 		welcome: 'Welcome',
 		admin_notification: 'Admin',
 		invite: 'Invite',
+		purchase_confirmation: 'Purchase',
+		support_forward: 'Support',
 		unknown: 'Unknown'
 	};
 
@@ -48,6 +50,8 @@
 		welcome: 'bg-green-100 text-green-700',
 		admin_notification: 'bg-red-100 text-red-700',
 		invite: 'bg-teal-100 text-teal-700',
+		purchase_confirmation: 'bg-emerald-100 text-emerald-700',
+		support_forward: 'bg-indigo-100 text-indigo-700',
 		unknown: 'bg-gray-100 text-gray-600'
 	};
 

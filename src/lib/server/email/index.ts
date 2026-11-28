@@ -19,12 +19,15 @@ export type EmailType =
 	| 'welcome'
 	| 'admin_notification'
 	| 'invite'
-	| 'purchase_confirmation';
+	| 'purchase_confirmation'
+	| 'support_forward';
 
 export async function sendEmail(options: {
 	to: string;
 	subject: string;
 	html: string;
+	/** Where an answer goes, when that is not the sender. */
+	replyTo?: string;
 	type?: EmailType;
 	userId?: string;
 	metadata?: Record<string, unknown>;
@@ -51,7 +54,10 @@ export async function sendEmail(options: {
 				sender: fromEmail,
 				to: [options.to],
 				subject: options.subject,
-				html_body: options.html
+				html_body: options.html,
+				...(options.replyTo
+					? { custom_headers: [{ header: 'Reply-To', value: options.replyTo }] }
+					: {})
 			})
 		});
 

@@ -8,6 +8,8 @@
 
 import { db } from '#lib/server/db/index.ts';
 import { inbound_emails } from '#lib/server/db/schema.ts';
+import { sendOpsNotice } from '#lib/server/ops/notify.ts';
+import { forwardSupportEmail, isSupportRecipient } from './support-forward';
 import { extractTokenFromRecipient, processInboundEmail } from './verification-relay';
 
 export interface InboundEmail {
@@ -30,10 +32,18 @@ export interface RouteResult {
  *
  * Current routes:
  *   verify-{token}@  → verification relay (login code forwarding)
+ *   support@          → stored, and forwarded to the operator's mailbox
  *   noreply@          → stored and dropped
  *   *                 → stored and dropped (unknown recipient)
+ *
+ * `broadcast` marks a copy another instance passed on (see the inbound
+ * endpoint). The instance the provider posted to has already forwarded the
+ * message, so a copy is only stored.
  */
-export async function routeInboundEmail(email: InboundEmail): Promise<RouteResult> {
+export async function routeInboundEmail(
+	email: InboundEmail,
+	opts: { broadcast?: boolean } = {}
+): Promise<RouteResult> {
 	const localPart = email.recipient.split('@')[0]?.toLowerCase() || '';
 
 	// --- verify-{token}@ → verification relay ---
@@ -57,6 +67,38 @@ export async function routeInboundEmail(email: InboundEmail): Promise<RouteResul
 			extractedCode: result.extractedCode ? '***' : undefined,
 			hasLink: !!result.extractedLink
 		};
+	}
+
+	// --- support@ → forward to the operator ---
+	if (isSupportRecipient(email.recipient)) {
+		if (opts.broadcast) {
+			await storeEmail(email, 'support', 'received');
+			return { success: true, handler: 'support', message: 'Stored (broadcast copy)' };
+		}
+
+		const result = await forwardSupportEmail(email);
+		if (result.forwarded) {
+			await storeEmail(email, 'support', 'forwarded');
+			console.log(`[email/router] Support mail forwarded: from=${email.fromAddress}`);
+			return { success: true, handler: 'support', message: 'Forwarded to the operator' };
+		}
+
+		if (result.reason === 'send_failed') {
+			// Stored either way, so nothing is lost; the alert is what gets it read.
+			await storeEmail(email, 'support', 'failed');
+			console.error(`[email/router] Support mail not forwarded: ${result.error}`);
+			await sendOpsNotice({
+				subject: 'Support mail could not be forwarded',
+				body: `A message to ${email.recipient} is waiting in the admin inbox.\n\n${result.error}`
+			});
+			return { success: true, handler: 'support', message: 'Stored, forwarding failed' };
+		}
+
+		await storeEmail(email, 'support', 'received');
+		console.warn(
+			`[email/router] Support mail stored only (${result.reason}): set SJS_SUPPORT_FORWARD_TO to a mailbox that is read`
+		);
+		return { success: true, handler: 'support', message: `Stored only (${result.reason})` };
 	}
 
 	// --- noreply@ → store and drop ---
