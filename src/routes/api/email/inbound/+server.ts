@@ -71,6 +71,24 @@ export const POST: RequestHandler = async (event) => {
 			}
 		}
 
+		// Whether the provider is known to have sent this. Without a signing
+		// key or a shared secret anyone who knows the URL can post a message,
+		// so the router does not act on an unverified one beyond storing it
+		// (the relay is the exception: its address is itself the secret).
+		let verified = false;
+
+		// A secret in the webhook URL (?secret=…), for providers and plans that
+		// do not sign. Once it is set, a request without it is refused.
+		const inboundSecret = getEnv('SJS_EMAIL_INBOUND_SECRET', '');
+		if (inboundSecret && !isBroadcast) {
+			const provided = event.url.searchParams.get('secret') || '';
+			if (!provided || !safeEqual(inboundSecret, provided)) {
+				console.warn('[email/inbound] Missing or wrong inbound secret');
+				return json({ success: false, error: 'Invalid secret' }, { status: 403 });
+			}
+			verified = true;
+		}
+
 		// Rate limiting
 		if (!(await webhookRateLimiter.consume(event.request))) {
 			console.warn('[email/inbound] Rate limit exceeded');
@@ -118,6 +136,7 @@ export const POST: RequestHandler = async (event) => {
 					console.warn('[email/inbound] Invalid webhook signature');
 					return json({ success: false, error: 'Invalid signature' }, { status: 403 });
 				}
+				verified = true;
 			}
 
 			let body: Record<string, unknown>;
@@ -180,6 +199,7 @@ export const POST: RequestHandler = async (event) => {
 					console.warn(`[email/inbound] Stale Mailgun timestamp (${timestampAge}s old)`);
 					return json({ success: false, error: 'Stale request' }, { status: 403 });
 				}
+				verified = true;
 			}
 
 			recipient = (formData.get('recipient') as string) || '';
@@ -213,7 +233,7 @@ export const POST: RequestHandler = async (event) => {
 				bodyText,
 				bodyHtml
 			},
-			{ broadcast: isBroadcast }
+			{ broadcast: isBroadcast, verified }
 		);
 
 		// Broadcast to other environments (fire-and-forget, only if this is NOT a broadcast itself)
@@ -233,8 +253,10 @@ export const POST: RequestHandler = async (event) => {
  * Timing-safe string comparison to prevent timing attacks on secret comparison.
  */
 function safeEqual(a: string, b: string): boolean {
-	if (a.length !== b.length) return false;
-	return timingSafeEqual(Buffer.from(a), Buffer.from(b));
+	const bufA = Buffer.from(a);
+	const bufB = Buffer.from(b);
+	if (bufA.length !== bufB.length) return false;
+	return timingSafeEqual(bufA, bufB);
 }
 
 /**

@@ -39,10 +39,15 @@ export interface RouteResult {
  * `broadcast` marks a copy another instance passed on (see the inbound
  * endpoint). The instance the provider posted to has already forwarded the
  * message, so a copy is only stored.
+ *
+ * `verified` says the request provably came from the mail provider (a
+ * signature, or the secret in the webhook URL). Support mail is forwarded
+ * only then: otherwise anyone who knows the URL could have this instance
+ * send the operator mail, and use up the outbound quota doing it.
  */
 export async function routeInboundEmail(
 	email: InboundEmail,
-	opts: { broadcast?: boolean } = {}
+	opts: { broadcast?: boolean; verified?: boolean } = {}
 ): Promise<RouteResult> {
 	const localPart = email.recipient.split('@')[0]?.toLowerCase() || '';
 
@@ -74,6 +79,14 @@ export async function routeInboundEmail(
 		if (opts.broadcast) {
 			await storeEmail(email, 'support', 'received');
 			return { success: true, handler: 'support', message: 'Stored (broadcast copy)' };
+		}
+
+		if (!opts.verified) {
+			await storeEmail(email, 'support', 'received');
+			console.warn(
+				'[email/router] Support mail stored only: the request was not verified. Set SJS_EMAIL_INBOUND_SECRET (or a provider signing key) to have it forwarded'
+			);
+			return { success: true, handler: 'support', message: 'Stored only (unverified request)' };
 		}
 
 		const result = await forwardSupportEmail(email);

@@ -51,8 +51,10 @@ describe('support@ route', () => {
 			key === 'SJS_SUPPORT_FORWARD_TO' ? forwardTo : fallback) as typeof getEnv);
 	});
 
+	const verified = { verified: true };
+
 	it('forwards to the operator with the writer as Reply-To', async () => {
-		const result = await routeInboundEmail(mail);
+		const result = await routeInboundEmail(mail, verified);
 
 		expect(result).toMatchObject({ success: true, handler: 'support' });
 		expect(sendEmail).toHaveBeenCalledOnce();
@@ -66,12 +68,20 @@ describe('support@ route', () => {
 	});
 
 	it('matches the address whatever its case', async () => {
-		await routeInboundEmail({ ...mail, recipient: 'Support@Example.com' });
+		await routeInboundEmail({ ...mail, recipient: 'Support@Example.com' }, verified);
 		expect(sendEmail).toHaveBeenCalledOnce();
 	});
 
+	it('only stores a message whose request was not verified', async () => {
+		const result = await routeInboundEmail(mail);
+
+		expect(result.success).toBe(true);
+		expect(sendEmail).not.toHaveBeenCalled();
+		expect(stored).toMatchObject([{ handler: 'support', status: 'received' }]);
+	});
+
 	it('only stores a copy another instance passed on', async () => {
-		await routeInboundEmail(mail, { broadcast: true });
+		await routeInboundEmail(mail, { broadcast: true, verified: true });
 
 		expect(sendEmail).not.toHaveBeenCalled();
 		expect(stored).toMatchObject([{ handler: 'support', status: 'received' }]);
@@ -79,7 +89,7 @@ describe('support@ route', () => {
 
 	it('only stores when no mailbox is configured', async () => {
 		forwardTo = '';
-		const result = await routeInboundEmail(mail);
+		const result = await routeInboundEmail(mail, verified);
 
 		expect(result.success).toBe(true);
 		expect(sendEmail).not.toHaveBeenCalled();
@@ -88,7 +98,7 @@ describe('support@ route', () => {
 
 	it('does not forward to the support address itself', async () => {
 		forwardTo = 'SUPPORT@example.com';
-		await routeInboundEmail(mail);
+		await routeInboundEmail(mail, verified);
 
 		expect(sendEmail).not.toHaveBeenCalled();
 		expect(stored).toMatchObject([{ status: 'received' }]);
@@ -96,7 +106,7 @@ describe('support@ route', () => {
 
 	it('keeps the message and alerts the operator when sending fails', async () => {
 		sendEmail.mockRejectedValue(new Error('SMTP2GO API error (500)'));
-		const result = await routeInboundEmail(mail);
+		const result = await routeInboundEmail(mail, verified);
 
 		// Accepted, so the provider does not deliver it a second time.
 		expect(result.success).toBe(true);
@@ -106,7 +116,10 @@ describe('support@ route', () => {
 	});
 
 	it('leaves other addresses alone', async () => {
-		const result = await routeInboundEmail({ ...mail, recipient: 'supportive@example.com' });
+		const result = await routeInboundEmail(
+			{ ...mail, recipient: 'supportive@example.com' },
+			verified
+		);
 
 		expect(result.handler).toBe('unhandled');
 		expect(sendEmail).not.toHaveBeenCalled();
