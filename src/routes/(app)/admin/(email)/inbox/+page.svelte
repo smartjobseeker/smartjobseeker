@@ -42,11 +42,14 @@
 		received: 'bg-yellow-100 text-yellow-700',
 		matched: 'bg-blue-100 text-blue-700',
 		applied: 'bg-green-100 text-green-700',
-		dropped: 'bg-gray-100 text-gray-600'
+		dropped: 'bg-gray-100 text-gray-600',
+		forwarded: 'bg-green-100 text-green-700',
+		failed: 'bg-red-100 text-red-700'
 	};
 
 	const handlerLabels: Record<string, string> = {
 		'verification-relay': 'Verification',
+		support: 'Support',
 		noreply: 'Noreply',
 		unhandled: 'Unhandled'
 	};

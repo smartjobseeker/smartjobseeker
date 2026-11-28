@@ -205,13 +205,16 @@ export const POST: RequestHandler = async (event) => {
 		);
 
 		// Route the email based on recipient address
-		const result = await routeInboundEmail({
-			recipient,
-			fromAddress,
-			subject,
-			bodyText,
-			bodyHtml
-		});
+		const result = await routeInboundEmail(
+			{
+				recipient,
+				fromAddress,
+				subject,
+				bodyText,
+				bodyHtml
+			},
+			{ broadcast: isBroadcast }
+		);
 
 		// Broadcast to other environments (fire-and-forget, only if this is NOT a broadcast itself)
 		if (!isBroadcast) {
