@@ -5020,6 +5020,56 @@ export const credit_purchases = pgTable(
 	]
 );
 
+// A buyer's statement that they withdraw from a purchase inside the 14 days
+// EU consumer law gives them, made with the withdrawal button on the billing
+// page, and what was done about it. Only plans can be withdrawn from this way.
+export const purchase_withdrawals = pgTable(
+	'purchase_withdrawals',
+	{
+		id: serial().primaryKey().notNull(),
+		// Nulled rather than deleted when the account is erased, like the other
+		// payment records: the refund it led to has a statutory retention of its
+		// own. The name and address below are blanked at that point.
+		user_id: text(),
+		deleted_account_ref: varchar({ length: 64 }),
+		stripe_subscription_id: varchar({ length: 255 }).notNull(),
+		plan: varchar({ length: 50 }).notNull(),
+		purchased_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }).notNull(),
+		// The statement as the buyer confirmed it: their name, and the address
+		// the acknowledgement went to.
+		name: varchar({ length: 255 }),
+		email: varchar({ length: 255 }),
+		submitted_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' })
+			.defaultNow()
+			.notNull(),
+		// When the acknowledgement mail went out; null while it has not.
+		acknowledged_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
+		// When the subscription was ended in Stripe; null while that is still owed.
+		subscription_ended_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
+		// What is owed back, per payment: [{ paymentIntent, invoice, amount,
+		// currency }], amounts in the cents of the currency paid in. Null until
+		// it could be worked out, an empty list when nothing is owed.
+		refund: jsonb(),
+		// `open` (refund still owed) | `refunded` | `no_refund` (nothing was owed).
+		status: varchar({ length: 20 }).default('open').notNull(),
+		refunded_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
+		// When the operator was last reminded of a refund still owed.
+		reminded_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' })
+	},
+	(table) => [
+		index('purchase_withdrawals_user_id_idx').on(table.user_id),
+		// One withdrawal per purchase: a second click finds the first.
+		uniqueIndex('purchase_withdrawals_stripe_subscription_id_key').on(table.stripe_subscription_id),
+		foreignKey({
+			columns: [table.user_id],
+			foreignColumns: [users.id],
+			name: 'purchase_withdrawals_user_id_fkey'
+		})
+			.onUpdate('cascade')
+			.onDelete('set null')
+	]
+);
+
 export const usage_counters = pgTable(
 	'usage_counters',
 	{

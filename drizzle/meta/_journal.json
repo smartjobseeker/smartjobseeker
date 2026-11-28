@@ -827,6 +827,13 @@
       "when": 1794774772338,
       "tag": "0117_analytics_consent",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1795898351998,
+      "tag": "0118_purchase_withdrawals",
+      "breakpoints": true
     }
   ]
 }
