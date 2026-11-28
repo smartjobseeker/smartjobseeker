@@ -51,6 +51,7 @@ vi.mock('#lib/server/db/schema.ts', () => {
 		'mcp_keys',
 		'notifications',
 		'profiles',
+		'purchase_withdrawals',
 		'search_tasks',
 		'sent_emails',
 		'sessions',
@@ -224,6 +225,18 @@ describe('eraseAccount', () => {
 			// After the delete, `user_id` is null and the row can never be linked.
 			expect(i).toBeLessThan(indexOfOp('delete', 'users'));
 		}
+	});
+
+	it('keeps a withdrawal without the name and address in it', async () => {
+		await eraseAccount('u1');
+		const i = indexOfOp('update', 'purchase_withdrawals');
+		expect(i, 'purchase_withdrawals was never stamped').toBeGreaterThanOrEqual(0);
+		expect(ops[i].values).toEqual({
+			deleted_account_ref: accountRef('u1'),
+			name: null,
+			email: null
+		});
+		expect(i).toBeLessThan(indexOfOp('delete', 'users'));
 	});
 
 	it('deletes every profile through the path that also unlinks files', async () => {

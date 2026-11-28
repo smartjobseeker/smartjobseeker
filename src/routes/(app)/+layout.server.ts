@@ -18,8 +18,13 @@ export const load: LayoutServerLoad = async (event) => {
 
 	// Terms this account has not accepted yet (it predates them, or they
 	// changed). Deleting the account stays open: refusing the terms should
-	// not take away the way out.
-	if (mustAcceptTerms(user, !!adminUser) && !event.url.pathname.startsWith('/data/delete')) {
+	// not take away the way out. So does withdrawing from a purchase, a right
+	// the buyer has under the terms they bought on.
+	const openWithoutTerms = ['/data/delete', '/billing/withdraw'];
+	if (
+		mustAcceptTerms(user, !!adminUser) &&
+		!openWithoutTerms.some((p) => event.url.pathname.startsWith(p))
+	) {
 		const redirectTo = encodeURIComponent(event.url.pathname + event.url.search);
 		redirect(302, `/accept-terms?redirect=${redirectTo}`);
 	}

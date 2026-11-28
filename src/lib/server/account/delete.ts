@@ -40,6 +40,7 @@ import {
 	mcp_keys,
 	notifications,
 	profiles,
+	purchase_withdrawals,
 	search_tasks,
 	sent_emails,
 	sessions,
@@ -237,6 +238,12 @@ export async function eraseAccount(
 		.update(credit_purchases)
 		.set({ deleted_account_ref: ref })
 		.where(eq(credit_purchases.user_id, userId));
+	// A withdrawal is kept with the refund it led to, without the name and
+	// address its maker stated: Stripe's own records say who was paid back.
+	await db
+		.update(purchase_withdrawals)
+		.set({ deleted_account_ref: ref, name: null, email: null })
+		.where(eq(purchase_withdrawals.user_id, userId));
 
 	// 3 — the tables a `DELETE FROM users` silently leaves behind. Each of these
 	// carries a user_id with no FK, so nothing cascades and nothing complains.
