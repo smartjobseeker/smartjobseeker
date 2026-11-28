@@ -8,12 +8,11 @@
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
-		faPaperPlane,
 		faChevronDown,
 		faChevronUp,
 		faExclamationTriangle
 	} from '@fortawesome/free-solid-svg-icons';
-	import Card from '../../components/Card.svelte';
+	import Card from '../../../components/Card.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -24,7 +23,6 @@
 	let failedCount = $derived(data.failedCount);
 	let page = $derived(data.page);
 	let totalPages = $derived(data.totalPages);
-	let total = $derived(data.total);
 	let typeFilter = $derived(data.typeFilter);
 	let statusFilter = $derived(data.statusFilter);
 
@@ -100,12 +98,6 @@
 </script>
 
 <div class="space-y-6">
-	<div class="flex items-center gap-2">
-		<FontAwesomeIcon icon={faPaperPlane} class="h-5 w-5 text-[var(--dash-primary)]" />
-		<h1 class="text-lg font-semibold text-[var(--dash-text)]">Sent Emails</h1>
-		<span class="text-sm text-[var(--dash-text-muted)]">({total})</span>
-	</div>
-
 	<!-- Type filter tabs -->
 	<div class="flex flex-wrap gap-2">
 		{#each typeTabs as tab, i (i)}

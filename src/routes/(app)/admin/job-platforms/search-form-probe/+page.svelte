@@ -16,13 +16,13 @@
 	}
 </script>
 
-<div class="mx-auto max-w-4xl space-y-6 p-6">
+<div class="max-w-4xl space-y-6">
 	<header class="space-y-1">
-		<h1 class="text-2xl font-semibold text-[var(--dash-text)]">All discovery runs</h1>
+		<h2 class="text-lg font-semibold text-[var(--dash-text)]">All discovery runs</h2>
 		<p class="text-sm text-[var(--dash-text-muted)]">
 			Recent platform-discovery activity across all platforms. To start a new run, open the platform
-			on
-			<a href={resolve('admin/job-platforms')} class="underline">Job Platforms</a>
+			under
+			<a href={resolve('admin/job-platforms')} class="underline">Platforms</a>
 			and click "New discovery".
 		</p>
 	</header>

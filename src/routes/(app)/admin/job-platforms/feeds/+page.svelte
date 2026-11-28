@@ -12,7 +12,6 @@
 	} from '#lib/job-platforms/ats-boards.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
-		faArrowLeft,
 		faExternalLinkAlt,
 		faRotate,
 		faTriangleExclamation
@@ -57,15 +56,8 @@
 
 <div class="space-y-6">
 	<div>
-		<a
-			href={resolve('/(app)/admin/job-platforms')}
-			class="inline-flex items-center gap-1 text-sm text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]"
-		>
-			<FontAwesomeIcon icon={faArrowLeft} class="h-3 w-3" />
-			Job platforms
-		</a>
-		<div class="mt-2 flex flex-wrap items-center justify-between gap-3">
-			<h1 class="text-2xl font-semibold text-[var(--dash-text)]">Career-site feeds</h1>
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<h2 class="text-lg font-semibold text-[var(--dash-text)]">Career-site feeds</h2>
 			<p class="text-sm text-[var(--dash-text-secondary)] tabular-nums">
 				{fmt(totals.live)} live boards · {fmt(totals.open)} open postings · {fmt(totals.open30d)} posted
 				in the last 30 days
