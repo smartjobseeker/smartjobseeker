@@ -359,8 +359,9 @@
 				{#each data.isolated as c (c.id)}
 					<span
 						class="rounded-md border border-[var(--dash-border)] px-2 py-0.5 text-xs text-[var(--dash-text-secondary)]"
-						>{c.label}</span
 					>
+						{c.label}
+					</span>
 				{/each}
 			</div>
 		</div>

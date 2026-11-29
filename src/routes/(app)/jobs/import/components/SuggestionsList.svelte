@@ -145,32 +145,37 @@
 						{#if suggestion.relevance === 'high'}
 							<span
 								class="rounded-full bg-green-500/10 px-2 py-0.5 text-xs font-medium text-green-600 dark:text-green-400"
-								>Strong match</span
 							>
+								Strong match
+							</span>
 						{:else if suggestion.relevance === 'medium'}
 							<span
 								class="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400"
-								>Decent match</span
 							>
+								Decent match
+							</span>
 						{:else}
 							<span
 								class="rounded-full bg-[var(--dash-bg)] px-2 py-0.5 text-xs text-[var(--dash-text-muted)]"
-								>Generic</span
 							>
+								Generic
+							</span>
 						{/if}
 						{#if suggestion.fetch_mode === 'feed'}
 							<span
 								class="rounded-full bg-[var(--dash-bg)] px-2 py-0.5 text-xs text-[var(--dash-text-muted)]"
 								title="Searches the postings companies publish through this career-site system. No browser, device or sign-in."
-								>Career-site feed</span
 							>
+								Career-site feed
+							</span>
 						{/if}
 						{#if suggestion.needs_login}
 							<span
 								class="rounded-full bg-[var(--dash-bg)] px-2 py-0.5 text-xs text-[var(--dash-text-muted)]"
 								title="This site hides its jobs behind a sign-in. Add a login on the task page, or the run will stop and ask you to sign in yourself."
-								>Needs a sign-in</span
 							>
+								Needs a sign-in
+							</span>
 						{/if}
 						{#if trackRecord(suggestion)}
 							<span class="text-xs text-[var(--dash-text-muted)]">{trackRecord(suggestion)}</span>
@@ -199,8 +204,10 @@
 					<div>
 						<label
 							class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-							for="suggestion-keywords-{suggestion._key}">Search keywords</label
+							for="suggestion-keywords-{suggestion._key}"
 						>
+							Search keywords
+						</label>
 						<input
 							id="suggestion-keywords-{suggestion._key}"
 							type="text"
@@ -229,12 +236,13 @@
 						{#if activeFilterCount > 0}
 							<span
 								class="ml-1 rounded-full bg-[var(--dash-primary)]/10 px-1.5 py-0.5 text-[10px] text-[var(--dash-primary)]"
-								>{activeFilterCount} set</span
 							>
+								{activeFilterCount} set
+							</span>
 						{:else}
-							<span class="ml-1 font-normal text-[var(--dash-text-muted)]"
-								>(none set — scraper uses defaults)</span
-							>
+							<span class="ml-1 font-normal text-[var(--dash-text-muted)]">
+								(none set — scraper uses defaults)
+							</span>
 						{/if}
 					</button>
 					{#if isExpanded}

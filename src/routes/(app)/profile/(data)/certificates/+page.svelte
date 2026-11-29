@@ -452,9 +452,9 @@
 						>
 							<FontAwesomeIcon icon={faPaperclip} class="h-3 w-3 flex-shrink-0" />
 							<span class="truncate">{newFile.name}</span>
-							<span class="flex-shrink-0 text-xs text-[var(--dash-text-muted)]"
-								>{formatFileSize(newFile.size)}</span
-							>
+							<span class="flex-shrink-0 text-xs text-[var(--dash-text-muted)]">
+								{formatFileSize(newFile.size)}
+							</span>
 						</span>
 						<button
 							type="button"
@@ -601,8 +601,9 @@
 						{#if isExpired(cert.expiry_date)}
 							<span
 								class="ml-2 rounded-full bg-[var(--dash-warning-light)] px-2 py-0.5 align-middle text-xs font-medium text-[var(--dash-warning)]"
-								>Expired</span
 							>
+								Expired
+							</span>
 						{/if}
 						{#if tags.length > 0}
 							<span
@@ -623,20 +624,20 @@
 
 					{#snippet dateline()}
 						{#if cert.date}
-							<span class="text-sm text-[var(--dash-text-muted)]"
-								>Issued {formatDateForDisplay(cert.date)}</span
-							>
+							<span class="text-sm text-[var(--dash-text-muted)]">
+								Issued {formatDateForDisplay(cert.date)}
+							</span>
 						{/if}
 						{#if cert.expiry_date}
-							<span class="text-sm text-[var(--dash-text-muted)]"
-								>{cert.date ? ' · ' : ''}{isExpired(cert.expiry_date) ? 'Expired' : 'Expires'}
-								{formatDateForDisplay(cert.expiry_date)}</span
-							>
+							<span class="text-sm text-[var(--dash-text-muted)]">
+								{cert.date ? ' · ' : ''}{isExpired(cert.expiry_date) ? 'Expired' : 'Expires'}
+								{formatDateForDisplay(cert.expiry_date)}
+							</span>
 						{/if}
 						{#if cert.credential_id}
-							<span class="text-sm text-[var(--dash-text-muted)]"
-								>{cert.date || cert.expiry_date ? ' · ' : ''}ID {cert.credential_id}</span
-							>
+							<span class="text-sm text-[var(--dash-text-muted)]">
+								{cert.date || cert.expiry_date ? ' · ' : ''}ID {cert.credential_id}
+							</span>
 						{/if}
 						{#if cert.url}
 							<ExternalLink
@@ -644,8 +645,10 @@
 								target="_blank"
 								rel="noopener noreferrer"
 								onclick={(e) => e.stopPropagation()}
-								class="text-sm text-[var(--dash-primary)] hover:underline">{cert.url}</ExternalLink
+								class="text-sm text-[var(--dash-primary)] hover:underline"
 							>
+								{cert.url}
+							</ExternalLink>
 						{/if}
 						{#if cert.certificate_skills.length > 0}
 							<span class="mt-1 block text-sm text-[var(--dash-text-secondary)]">

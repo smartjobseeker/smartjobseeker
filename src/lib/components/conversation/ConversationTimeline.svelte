@@ -648,13 +648,13 @@
 						<FontAwesomeIcon icon={faRobot} class="h-2.5 w-2.5 {iconColor}" />
 					{/if}
 					Version {versionNum}{#if !userEntry}
-						<span class="font-normal normal-case"
-							>({versionNum === 1 ? 'AI assisted' : 'AI revised'})</span
-						>{/if}
+						<span class="font-normal normal-case">
+							({versionNum === 1 ? 'AI assisted' : 'AI revised'})
+						</span>{/if}
 					{#if entry.date}
-						<span class="font-normal text-[var(--dash-text-muted)] normal-case"
-							>&middot; {formatDate(entry.date)}</span
-						>
+						<span class="font-normal text-[var(--dash-text-muted)] normal-case">
+							&middot; {formatDate(entry.date)}
+						</span>
 					{/if}
 					{#if isEditingThis}
 						<span

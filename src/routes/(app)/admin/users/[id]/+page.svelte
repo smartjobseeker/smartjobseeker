@@ -103,54 +103,63 @@
 			{#if user.is_admin}
 				<span
 					class="rounded-full bg-purple-500/15 px-1.5 py-0.5 text-xs text-purple-600 dark:text-purple-400"
-					>Admin</span
 				>
+					Admin
+				</span>
 			{/if}
 			{#if user.is_staff}
 				<span
 					class="rounded-full bg-blue-500/15 px-1.5 py-0.5 text-xs text-blue-600 dark:text-blue-400"
-					>Staff</span
 				>
+					Staff
+				</span>
 			{/if}
 			{#if user.is_approved}
 				<span
 					class="rounded-full bg-green-500/15 px-1.5 py-0.5 text-xs text-green-600 dark:text-green-400"
-					>Approved</span
 				>
+					Approved
+				</span>
 			{:else}
 				<span
 					class="rounded-full bg-yellow-500/15 px-1.5 py-0.5 text-xs text-yellow-600 dark:text-yellow-400"
-					>Pending</span
 				>
+					Pending
+				</span>
 			{/if}
 			{#if user.emailVerified}
 				<span
 					class="rounded-full bg-green-500/15 px-1.5 py-0.5 text-xs text-green-600 dark:text-green-400"
-					>Email verified</span
 				>
+					Email verified
+				</span>
 			{:else}
 				<span
 					class="rounded-full bg-red-500/15 px-1.5 py-0.5 text-xs text-red-600 dark:text-red-400"
-					>Email unverified</span
 				>
+					Email unverified
+				</span>
 			{/if}
 			{#if user.deletion_requested_at}
 				<span
 					class="rounded-full bg-red-500/15 px-1.5 py-0.5 text-xs text-red-600 dark:text-red-400"
-					>Deletion pending</span
 				>
+					Deletion pending
+				</span>
 			{/if}
 			{#if user.suspended_at}
 				<span
 					class="rounded-full bg-red-500/15 px-1.5 py-0.5 text-xs text-red-600 dark:text-red-400"
-					>Suspended</span
 				>
+					Suspended
+				</span>
 			{/if}
 			{#if user.hasInvite}
 				<span
 					class="rounded-full bg-orange-500/15 px-1.5 py-0.5 text-xs text-orange-600 dark:text-orange-400"
-					>Invited</span
 				>
+					Invited
+				</span>
 			{/if}
 		</div>
 	</div>
@@ -194,16 +203,19 @@
 								type="submit"
 								class="rounded-md border px-3 py-1.5 text-sm font-medium"
 								style="border-color: var(--dash-border); color: var(--dash-text);"
-								>Mark email unverified</button
 							>
+								Mark email unverified
+							</button>
 						</form>
 					{:else}
 						<form method="POST" action="?/verify_email" use:enhance>
 							<button
 								type="submit"
 								class="rounded-md px-3 py-1.5 text-sm font-medium text-white"
-								style="background-color: var(--dash-primary);">Verify email address</button
+								style="background-color: var(--dash-primary);"
 							>
+								Verify email address
+							</button>
 						</form>
 					{/if}
 
@@ -212,8 +224,10 @@
 							<button
 								type="submit"
 								class="rounded-md px-3 py-1.5 text-sm font-medium text-white"
-								style="background-color: var(--dash-primary);">Cancel scheduled deletion</button
+								style="background-color: var(--dash-primary);"
 							>
+								Cancel scheduled deletion
+							</button>
 						</form>
 					{:else}
 						<form
@@ -228,8 +242,9 @@
 								type="submit"
 								class="rounded-md border px-3 py-1.5 text-sm font-medium"
 								style="border-color: var(--dash-error); color: var(--dash-error);"
-								>Schedule deletion</button
 							>
+								Schedule deletion
+							</button>
 						</form>
 					{/if}
 
@@ -239,8 +254,10 @@
 								type="submit"
 								class="rounded-md px-3 py-1.5 text-sm font-medium text-white"
 								style="background-color: var(--dash-primary);"
-								title={user.suspended_reason ?? undefined}>Lift suspension</button
+								title={user.suspended_reason ?? undefined}
 							>
+								Lift suspension
+							</button>
 						</form>
 					{:else}
 						<form
@@ -267,8 +284,10 @@
 							<button
 								type="submit"
 								class="rounded-md border px-3 py-1.5 text-sm font-medium"
-								style="border-color: var(--dash-error); color: var(--dash-error);">Suspend</button
+								style="border-color: var(--dash-error); color: var(--dash-error);"
 							>
+								Suspend
+							</button>
 						</form>
 					{/if}
 				</div>
@@ -287,9 +306,9 @@
 				>
 					<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 						<div>
-							<label for="edit-name" class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-								>Name</label
-							>
+							<label for="edit-name" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+								Name
+							</label>
 							<input
 								type="text"
 								id="edit-name"
@@ -299,9 +318,12 @@
 							/>
 						</div>
 						<div>
-							<label for="edit-email" class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-								>Email</label
+							<label
+								for="edit-email"
+								class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
 							>
+								Email
+							</label>
 							<input
 								type="email"
 								id="edit-email"
@@ -404,9 +426,9 @@
 				>
 					<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 						<div>
-							<label for="sub-plan" class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-								>Plan</label
-							>
+							<label for="sub-plan" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+								Plan
+							</label>
 							<select
 								id="sub-plan"
 								name="plan"
@@ -422,8 +444,10 @@
 							<div>
 								<label
 									for="sub-expires"
-									class="mb-1 block text-sm font-medium text-[var(--dash-text)]">Expires</label
+									class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
 								>
+									Expires
+								</label>
 								<input
 									type="date"
 									id="sub-expires"
@@ -503,12 +527,12 @@
 				<div class="space-y-1 text-xs">
 					{#each recentTransactions as tx (tx.id)}
 						<div class="flex justify-between">
-							<span class="text-[var(--dash-text-secondary)]"
-								>{tx.operation}{tx.description ? ` — ${tx.description}` : ''}</span
-							>
-							<span class={tx.amount > 0 ? 'text-green-600' : 'text-[var(--dash-text)]'}
-								>{tx.amount > 0 ? '+' : ''}{tx.amount}</span
-							>
+							<span class="text-[var(--dash-text-secondary)]">
+								{tx.operation}{tx.description ? ` — ${tx.description}` : ''}
+							</span>
+							<span class={tx.amount > 0 ? 'text-green-600' : 'text-[var(--dash-text)]'}>
+								{tx.amount > 0 ? '+' : ''}{tx.amount}
+							</span>
 						</div>
 					{/each}
 				</div>

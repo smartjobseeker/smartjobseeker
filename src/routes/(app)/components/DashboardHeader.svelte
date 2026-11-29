@@ -62,8 +62,9 @@
 			</svg>
 			<span
 				class="hidden font-semibold tracking-wide text-[var(--dash-chrome-text)] uppercase sm:block"
-				>Smart Job Seeker</span
 			>
+				Smart Job Seeker
+			</span>
 		</a>
 
 		<!-- Right side: Profile switcher + Notifications + User menu -->

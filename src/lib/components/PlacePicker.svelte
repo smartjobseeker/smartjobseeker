@@ -247,11 +247,13 @@
 				{disabled}
 				onclick={() => (open = true)}
 				class="flex-1 truncate text-left"
-				title="Change the place">{value ? value.label : text}</button
+				title="Change the place"
 			>
-			<span class="text-xs text-[var(--dash-text-muted)]"
-				>{value ? KIND_LABEL[value.kind] : 'As typed'}</span
-			>
+				{value ? value.label : text}
+			</button>
+			<span class="text-xs text-[var(--dash-text-muted)]">
+				{value ? KIND_LABEL[value.kind] : 'As typed'}
+			</span>
 			<button
 				type="button"
 				onclick={clear}
@@ -331,11 +333,14 @@
 			<div
 				class="border-t border-[var(--dash-border)] px-3 py-1 text-[10px] text-[var(--dash-text-muted)]"
 			>
-				Places from <ExternalLink href="https://www.geonames.org/" class="underline"
-					>GeoNames</ExternalLink
-				>, <ExternalLink href="https://creativecommons.org/licenses/by/4.0/" class="underline"
-					>CC BY 4.0</ExternalLink
+				Places from <ExternalLink href="https://www.geonames.org/" class="underline">
+					GeoNames
+				</ExternalLink>, <ExternalLink
+					href="https://creativecommons.org/licenses/by/4.0/"
+					class="underline"
 				>
+					CC BY 4.0
+				</ExternalLink>
 			</div>
 		</div>
 	{/if}

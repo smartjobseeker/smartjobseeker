@@ -206,9 +206,9 @@
 							class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-2 text-[var(--dash-text)]"
 						>
 							{#each BANNER_ALIGNMENTS as align (align)}
-								<option value={align}
-									>{align === 'center' ? 'in the middle' : `on the ${align}`}</option
-								>
+								<option value={align}>
+									{align === 'center' ? 'in the middle' : `on the ${align}`}
+								</option>
 							{/each}
 						</select>
 					</label>

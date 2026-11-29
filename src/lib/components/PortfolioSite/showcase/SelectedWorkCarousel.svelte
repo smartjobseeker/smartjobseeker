@@ -142,14 +142,16 @@
 				{#if count > 1}
 					<div class="flex items-center gap-3">
 						<p class="count mr-2" aria-live="polite">
-							<span aria-hidden="true"
-								><span class="text-(--pf-strong)">{pad(shown + 1)}</span><span
-									class="text-(--pf-muted)">{` / ${pad(count)}`}</span
-								></span
-							>
-							<span class="sr-only"
-								>{`Project ${shown + 1} of ${count}: ${slides[shown].name}`}</span
-							>
+							<span aria-hidden="true">
+								<span class="text-(--pf-strong)">{pad(shown + 1)}</span><span
+									class="text-(--pf-muted)"
+								>
+									{` / ${pad(count)}`}
+								</span>
+							</span>
+							<span class="sr-only">
+								{`Project ${shown + 1} of ${count}: ${slides[shown].name}`}
+							</span>
 						</p>
 						<button
 							type="button"
@@ -205,9 +207,9 @@
 							</p>
 							<h3 class="slide-name">
 								{#if s.link}
-									<ExternalLink href={s.link} class="hover:text-(--pf-accent-text)"
-										>{s.name}</ExternalLink
-									>
+									<ExternalLink href={s.link} class="hover:text-(--pf-accent-text)">
+										{s.name}
+									</ExternalLink>
 								{:else}
 									{s.name}
 								{/if}
@@ -351,8 +353,9 @@
 								<ExternalLink
 									href={s.link}
 									class="text-sm font-medium text-(--pf-accent-text) underline-offset-4 hover:underline"
-									>{s.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</ExternalLink
 								>
+									{s.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}
+								</ExternalLink>
 							{/if}
 						</div>
 					</article>

@@ -54,8 +54,9 @@
 						target="_blank"
 						rel="noopener"
 						class="text-[var(--dash-primary)] hover:underline"
-						>New to Smart Job Seeker? See how it works →</a
 					>
+						New to Smart Job Seeker? See how it works →
+					</a>
 				</p>
 			</div>
 
@@ -80,9 +81,9 @@
 				{:else}
 					<div class="space-y-4">
 						<div>
-							<label for="invite-email" class="block text-sm font-medium text-[var(--dash-text)]"
-								>Email</label
-							>
+							<label for="invite-email" class="block text-sm font-medium text-[var(--dash-text)]">
+								Email
+							</label>
 							<input
 								id="invite-email"
 								name="email"
@@ -95,9 +96,12 @@
 							/>
 						</div>
 						<div>
-							<label for="invite-password" class="block text-sm font-medium text-[var(--dash-text)]"
-								>Password</label
+							<label
+								for="invite-password"
+								class="block text-sm font-medium text-[var(--dash-text)]"
 							>
+								Password
+							</label>
 							<input
 								id="invite-password"
 								name="password"
@@ -113,8 +117,10 @@
 						<div>
 							<label
 								for="invite-confirm-password"
-								class="block text-sm font-medium text-[var(--dash-text)]">Confirm password</label
+								class="block text-sm font-medium text-[var(--dash-text)]"
 							>
+								Confirm password
+							</label>
 							<input
 								id="invite-confirm-password"
 								name="confirm_password"

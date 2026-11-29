@@ -203,8 +203,9 @@
 						<div class="min-w-0">
 							<span
 								class="font-medium text-[var(--dash-text)] {ps.matched ? 'font-mono text-sm' : ''}"
-								>{ps.label}</span
 							>
+								{ps.label}
+							</span>
 							{#if !ps.matched}
 								<span class="ml-1 text-xs text-[var(--dash-text-muted)]">(retired prompt)</span>
 							{/if}
@@ -236,9 +237,9 @@
 							<span class="w-6 text-right text-sm text-[var(--dash-text-muted)]">{i + 1}.</span>
 							<div>
 								<span class="font-medium text-[var(--dash-text)]">{user.name || user.email}</span>
-								<span class="ml-2 text-xs text-[var(--dash-text-muted)] capitalize"
-									>{user.plan}</span
-								>
+								<span class="ml-2 text-xs text-[var(--dash-text-muted)] capitalize">
+									{user.plan}
+								</span>
 							</div>
 						</div>
 						<div class="text-right">

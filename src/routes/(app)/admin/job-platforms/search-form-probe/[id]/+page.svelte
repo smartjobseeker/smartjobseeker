@@ -127,14 +127,16 @@
 					id: String(data.platform.id)
 				})}
 				class="text-xs text-[var(--dash-text-muted)] hover:text-[var(--dash-primary)]"
-				>← {data.platform.name} discovery</a
 			>
+				← {data.platform.name} discovery
+			</a>
 		{:else}
 			<a
 				href={resolve('admin/job-platforms/search-form-probe')}
 				class="text-xs text-[var(--dash-text-muted)] hover:text-[var(--dash-primary)]"
-				>← All discovery runs</a
 			>
+				← All discovery runs
+			</a>
 		{/if}
 		<h1 class="truncate text-xl font-semibold text-[var(--dash-text)]">
 			{data.platform?.name ?? '(deleted platform)'} — Run #{data.run.id}

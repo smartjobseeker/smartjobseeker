@@ -58,13 +58,16 @@
 					<li>
 						<a
 							href={resolve('/(app)/applications/[id]', { id: String(stale.applicationId) })}
-							class="font-medium text-[var(--dash-primary)] hover:underline">{stale.platform}</a
-						>: {stale.slot}, up since {stale.dateUploaded}. A newer version is
+							class="font-medium text-[var(--dash-primary)] hover:underline"
+						>
+							{stale.platform}
+						</a>: {stale.slot}, up since {stale.dateUploaded}. A newer version is
 						<a
 							href={resolve('/(app)/profile/media/[id]', { id: String(stale.newestItemId) })}
 							class="text-[var(--dash-primary)] hover:underline"
-							>{stale.newestLabel ?? 'in the library'}</a
-						>.
+						>
+							{stale.newestLabel ?? 'in the library'}
+						</a>.
 					</li>
 				{/each}
 			</ul>

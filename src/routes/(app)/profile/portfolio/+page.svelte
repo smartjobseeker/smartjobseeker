@@ -263,8 +263,10 @@
 						href={siteUrl}
 						target="_blank"
 						rel="noopener external"
-						class="text-[var(--dash-primary)] underline">{siteUrl}</a
+						class="text-[var(--dash-primary)] underline"
 					>
+						{siteUrl}
+					</a>
 					· showing <strong>{publishedTheme?.name ?? 'a theme'}</strong>
 					with version <strong>{publishedVersion?.name ?? '—'}</strong>
 				</p>
@@ -367,9 +369,9 @@
 					<ol class="mt-2 space-y-1.5">
 						{#each featuredOrder.items as item, i (item.key)}
 							<li class="flex items-center gap-3 text-sm">
-								<span class="w-5 shrink-0 text-right text-xs text-[var(--dash-text-muted)]"
-									>{i + 1}.</span
-								>
+								<span class="w-5 shrink-0 text-right text-xs text-[var(--dash-text-muted)]">
+									{i + 1}.
+								</span>
 								{@render featuredRow(item)}
 							</li>
 						{/each}
@@ -516,8 +518,10 @@
 								<button
 									type="button"
 									onclick={() => (renamingId = null)}
-									class="text-sm text-[var(--dash-text-secondary)]">Cancel</button
+									class="text-sm text-[var(--dash-text-secondary)]"
 								>
+									Cancel
+								</button>
 							</form>
 						{:else}
 							<h3 class="truncate font-medium text-[var(--dash-text)]">{theme.name}</h3>
@@ -593,25 +597,25 @@
 									/>
 								</label>
 								<label>
-									<span class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-										>Heading font</span
-									>
+									<span class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+										Heading font
+									</span>
 									<select
 										name="headingFont"
 										class="w-full rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-2 text-[var(--dash-text)]"
 									>
 										<option value="">Default</option>
 										{#each data.fonts as font (font)}
-											<option value={font} selected={fontOf(theme, 'heading') === font}
-												>{font}</option
-											>
+											<option value={font} selected={fontOf(theme, 'heading') === font}>
+												{font}
+											</option>
 										{/each}
 									</select>
 								</label>
 								<label>
-									<span class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-										>Body font</span
-									>
+									<span class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+										Body font
+									</span>
 									<select
 										name="bodyFont"
 										class="w-full rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-2 text-[var(--dash-text)]"
@@ -625,9 +629,9 @@
 							</div>
 
 							<fieldset>
-								<legend class="mb-2 text-sm font-medium text-[var(--dash-text)]"
-									>Colour scheme</legend
-								>
+								<legend class="mb-2 text-sm font-medium text-[var(--dash-text)]">
+									Colour scheme
+								</legend>
 								<div class="flex gap-4 text-sm text-[var(--dash-text-secondary)]">
 									{#each [['', "Visitor's system setting"], ['light', 'Light'], ['dark', 'Dark']] as [value, label] (value)}
 										<label class="flex items-center gap-2">
@@ -723,9 +727,9 @@
 										</select>
 									</label>
 									<label>
-										<span class="mb-1 block text-sm text-[var(--dash-text)]"
-											>Achievements per role</span
-										>
+										<span class="mb-1 block text-sm text-[var(--dash-text)]">
+											Achievements per role
+										</span>
 										<select
 											name="achievementsPerRole"
 											value={String(careerDetail(theme.config).achievementsPerRole)}
@@ -744,9 +748,9 @@
 							</fieldset>
 
 							<label class="block">
-								<span class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-									>Site address</span
-								>
+								<span class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+									Site address
+								</span>
 								<span class="mb-2 block text-xs text-[var(--dash-text-secondary)]">
 									Where the site lives when it has a domain of its own. Search engines and link
 									previews are pointed there. Leave it empty to use this app's address.
@@ -764,9 +768,9 @@
 								<input type="hidden" name="showcaseFields" value="1" />
 
 								<fieldset class="text-sm text-[var(--dash-text-secondary)]">
-									<legend class="mb-1 text-sm font-medium text-[var(--dash-text)]"
-										>Private CV page</legend
-									>
+									<legend class="mb-1 text-sm font-medium text-[var(--dash-text)]">
+										Private CV page
+									</legend>
 									<label class="flex items-start gap-2">
 										<input
 											type="checkbox"
@@ -775,8 +779,9 @@
 											class="mt-1"
 										/>
 										<span>
-											<span class="text-[var(--dash-text)]">Keep the full CV on a private page</span
-											>
+											<span class="text-[var(--dash-text)]">
+												Keep the full CV on a private page
+											</span>
 											<span class="mt-0.5 block text-xs">
 												The public page then shows your introduction, the quotes and Selected work,
 												as a carousel. The rest of your career moves to a page search engines are
@@ -813,8 +818,9 @@
 								</fieldset>
 
 								<fieldset class="flex flex-col gap-2 text-sm text-[var(--dash-text-secondary)]">
-									<legend class="mb-1 text-sm font-medium text-[var(--dash-text)]">Behaviour</legend
-									>
+									<legend class="mb-1 text-sm font-medium text-[var(--dash-text)]">
+										Behaviour
+									</legend>
 									<label class="flex items-center gap-2">
 										<input
 											type="checkbox"
@@ -842,9 +848,9 @@
 								</fieldset>
 
 								<label>
-									<span class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-										>Beside the header</span
-									>
+									<span class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+										Beside the header
+									</span>
 									<select
 										name="headerArt"
 										value={theme.config.headerArt ?? ''}
@@ -857,9 +863,9 @@
 								</label>
 
 								<label>
-									<span class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-										>Contact text</span
-									>
+									<span class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+										Contact text
+									</span>
 									<span class="mb-1 block text-xs text-[var(--dash-text-secondary)]">
 										Shown above your email and phone once a visitor opens "Get in touch". Those two
 										stay off the page until a Cloudflare check has passed.
@@ -875,9 +881,9 @@
 
 								<div class="grid gap-4 sm:grid-cols-2">
 									<label>
-										<span class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-											>Footer note</span
-										>
+										<span class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+											Footer note
+										</span>
 										<span class="mb-1 block text-xs text-[var(--dash-text-secondary)]">
 											Put [brackets] around the words the link goes on, or the whole note links.
 										</span>
@@ -890,9 +896,9 @@
 										/>
 									</label>
 									<label>
-										<span class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-											>Footer note link</span
-										>
+										<span class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+											Footer note link
+										</span>
 										<input
 											name="footerNoteUrl"
 											type="url"
@@ -911,9 +917,9 @@
 										class="mt-1"
 									/>
 									<span>
-										<span class="text-[var(--dash-text)]"
-											>Show your business details in the footer</span
-										>
+										<span class="text-[var(--dash-text)]">
+											Show your business details in the footer
+										</span>
 										<span class="mt-0.5 block text-xs">
 											The company name, address, VAT ID and registration number from Profile →
 											Business, in place of your name, title and location. They are public on this

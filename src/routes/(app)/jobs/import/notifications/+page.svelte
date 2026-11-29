@@ -347,18 +347,19 @@
 										disabled={resettingLastSent}
 										title="Reset last sent date"
 										class="ml-1.5 font-normal text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-primary)] disabled:opacity-50"
-										><FontAwesomeIcon
+									>
+										<FontAwesomeIcon
 											icon={faRotateLeft}
 											class="h-3 w-3 {resettingLastSent ? 'animate-spin' : ''}"
-										/></button
-									>
+										/>
+									</button>
 								</p>
 								<p class="text-[var(--dash-text)]">
 									{formatRelative(lastSentDate)}
 									{formatTime(lastSentDate)}
-									<span class="text-[var(--dash-text-secondary)]"
-										>({formatDateShort(lastSentDate)})</span
-									>
+									<span class="text-[var(--dash-text-secondary)]">
+										({formatDateShort(lastSentDate)})
+									</span>
 								</p>
 							</div>
 						</div>
@@ -374,9 +375,9 @@
 								<p class="text-[var(--dash-text)]">
 									{formatRelative(nextSendDate)}
 									{formatTime(nextSendDate)}
-									<span class="text-[var(--dash-text-secondary)]"
-										>({formatDateShort(nextSendDate)})</span
-									>
+									<span class="text-[var(--dash-text-secondary)]">
+										({formatDateShort(nextSendDate)})
+									</span>
 								</p>
 							</div>
 						</div>
@@ -530,8 +531,10 @@
 					Change this in
 					<a
 						href={resolve('/(app)/jobs/import/config')}
-						class="text-[var(--dash-primary)] hover:underline">Match Config</a
-					>.
+						class="text-[var(--dash-primary)] hover:underline"
+					>
+						Match Config
+					</a>.
 				</p>
 			</div>
 		{/if}

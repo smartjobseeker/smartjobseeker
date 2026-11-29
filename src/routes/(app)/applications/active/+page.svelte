@@ -307,9 +307,9 @@
 											<span class="h-2 w-2 rounded-full bg-[var(--dash-primary)]"></span>
 										{/if}
 									</span>
-									<span class="{getStatusColor(opt.value)} rounded-full px-1.5 py-0.5 text-xs"
-										>{opt.label}</span
-									>
+									<span class="{getStatusColor(opt.value)} rounded-full px-1.5 py-0.5 text-xs">
+										{opt.label}
+									</span>
 								</button>
 							{/each}
 						</div>
@@ -594,9 +594,9 @@
 										{#if job?.office_location}
 											<span class="flex items-center gap-1">
 												<FontAwesomeIcon icon={faMapMarkerAlt} class="h-3 w-3" />
-												<span class="max-w-[100px] truncate sm:max-w-none"
-													>{job.office_location}</span
-												>
+												<span class="max-w-[100px] truncate sm:max-w-none">
+													{job.office_location}
+												</span>
 											</span>
 										{/if}
 										{#if job?.job_platform}

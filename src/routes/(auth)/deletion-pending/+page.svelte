@@ -42,7 +42,8 @@
 		<a
 			href={resolve('logout')}
 			class="inline-block text-sm font-medium text-[var(--dash-primary)] hover:text-[var(--dash-primary-hover)]"
-			>Sign out</a
 		>
+			Sign out
+		</a>
 	</div>
 </div>

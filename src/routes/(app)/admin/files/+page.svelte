@@ -339,9 +339,9 @@
 													{#if log.user_email}
 														<span class="text-[var(--dash-text-muted)]">{log.user_email}</span>
 													{/if}
-													<span class="text-[var(--dash-text-muted)]"
-														>{formatDate(log.date_created)}</span
-													>
+													<span class="text-[var(--dash-text-muted)]">
+														{formatDate(log.date_created)}
+													</span>
 												</div>
 												{#if log.error}
 													<p class="mt-1 text-red-600 dark:text-red-400">{log.error}</p>

@@ -130,8 +130,10 @@
 						const id = blocking;
 						blocking = null;
 						if (id !== null) onblocked?.(id);
-					}}>Retire that one instead</button
+					}}
 				>
+					Retire that one instead
+				</button>
 			{/if}
 		</p>
 	{/if}

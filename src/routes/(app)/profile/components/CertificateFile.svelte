@@ -114,9 +114,9 @@
 			>
 				<FontAwesomeIcon icon={faPaperclip} class="h-3 w-3 flex-shrink-0" />
 				<span class="truncate">{file.name}</span>
-				<span class="flex-shrink-0 text-xs text-[var(--dash-text-muted)]"
-					>{formatFileSize(file.size)}</span
-				>
+				<span class="flex-shrink-0 text-xs text-[var(--dash-text-muted)]">
+					{formatFileSize(file.size)}
+				</span>
 			</a>
 		{/if}
 

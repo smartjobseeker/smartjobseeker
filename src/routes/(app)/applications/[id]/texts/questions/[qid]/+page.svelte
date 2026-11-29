@@ -200,9 +200,9 @@
 	<!-- Question text (saved independently of the answer) -->
 	<Card padding="md">
 		<form method="POST" action="?/saveQuestionText" use:enhance={handleQuestionSave}>
-			<label for="q-text" class="mb-1 block text-sm font-medium text-[var(--dash-text-secondary)]"
-				>Question</label
-			>
+			<label for="q-text" class="mb-1 block text-sm font-medium text-[var(--dash-text-secondary)]">
+				Question
+			</label>
 			<div class="flex items-start gap-2">
 				<AutoGrowTextarea
 					id="q-text"

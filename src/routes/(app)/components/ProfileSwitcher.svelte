@@ -60,9 +60,9 @@
 					? 'bg-[var(--dash-bg)]'
 					: ''}"
 			>
-				<span class="flex-1 truncate text-[var(--dash-text)]"
-					>{profile.name || 'Unnamed Profile'}</span
-				>
+				<span class="flex-1 truncate text-[var(--dash-text)]">
+					{profile.name || 'Unnamed Profile'}
+				</span>
 				{#if !isCreatePage && profile.id === selectedProfile.id}
 					<FontAwesomeIcon icon={faCheck} class="h-3 w-3 text-[var(--dash-primary)]" />
 				{/if}

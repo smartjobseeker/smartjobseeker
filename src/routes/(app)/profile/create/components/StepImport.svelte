@@ -230,8 +230,9 @@
 								{label}
 								<span
 									class="rounded-full bg-[var(--dash-primary)]/10 px-1 font-semibold text-[var(--dash-primary)] sm:px-1.5"
-									>{count}</span
 								>
+									{count}
+								</span>
 							</span>
 						{/each}
 					</div>

@@ -534,12 +534,12 @@
 								class="h-3.5 w-3.5 text-[var(--dash-text-muted)]"
 							/>
 							<span class="text-[var(--dash-text-muted)]">Posted</span>
-							<span class="text-[var(--dash-text)]"
-								>{timeAgo(job.date_posted || job.date_created)}</span
-							>
-							<span class="text-[var(--dash-text-muted)]/50"
-								>{formatDate(job.date_posted || job.date_created)}</span
-							>
+							<span class="text-[var(--dash-text)]">
+								{timeAgo(job.date_posted || job.date_created)}
+							</span>
+							<span class="text-[var(--dash-text-muted)]/50">
+								{formatDate(job.date_posted || job.date_created)}
+							</span>
 						</div>
 						{#if job.job_platform}
 							<div class="flex items-center gap-1.5">
@@ -1279,17 +1279,17 @@
 										<div class="text-[var(--dash-text)]">
 											<span class="font-medium">{entry.score}/100</span>
 											{#if entry.skill_match_percentage != null}
-												<span class="text-[var(--dash-text-muted)]"
-													>({entry.skill_match_percentage}% skills)</span
-												>
+												<span class="text-[var(--dash-text-muted)]">
+													({entry.skill_match_percentage}% skills)
+												</span>
 											{/if}
-											<span class="text-[var(--dash-text-muted)]"
-												>— {recommendationOf(entry).replace(/_/g, ' ')}</span
-											>
+											<span class="text-[var(--dash-text-muted)]">
+												— {recommendationOf(entry).replace(/_/g, ' ')}
+											</span>
 										</div>
-										<span class="shrink-0 whitespace-nowrap text-[var(--dash-text-muted)]"
-											>{formatDateTime(entry.date_created)}</span
-										>
+										<span class="shrink-0 whitespace-nowrap text-[var(--dash-text-muted)]">
+											{formatDateTime(entry.date_created)}
+										</span>
 									</li>
 								{/each}
 							</ul>
@@ -1319,8 +1319,10 @@
 									go on.
 									<a
 										href={resolve('/(app)/data/(transfer)/profile-import')}
-										class="text-[var(--dash-primary)] hover:underline">Add your CV</a
-									> to sharpen it.
+										class="text-[var(--dash-primary)] hover:underline"
+									>
+										Add your CV
+									</a> to sharpen it.
 								</p>
 							{/if}
 						</div>

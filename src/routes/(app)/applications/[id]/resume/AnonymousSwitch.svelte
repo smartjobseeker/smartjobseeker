@@ -96,8 +96,9 @@
 				{#if labelled}
 					<span class="font-medium text-[var(--dash-text)]">{LEAK_LABELS[hit.kind]}:</span>
 				{/if}
-				{before}<mark class="rounded bg-amber-500/20 px-0.5 text-[var(--dash-text)]">{found}</mark
-				>{after}
+				{before}<mark class="rounded bg-amber-500/20 px-0.5 text-[var(--dash-text)]">
+					{found}
+				</mark>{after}
 			</li>
 		{/each}
 	</ul>

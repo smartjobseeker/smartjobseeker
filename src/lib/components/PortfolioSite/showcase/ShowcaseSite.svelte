@@ -715,8 +715,9 @@
 																				target="_blank"
 																				rel="noopener"
 																				class="text-(--pf-accent-text) underline-offset-4 hover:underline"
-																				>{bare(roleSite)}</a
 																			>
+																				{bare(roleSite)}
+																			</a>
 																			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 																		</div>
 																	{/if}
@@ -727,12 +728,9 @@
 																			icon={faCalendarAlt}
 																			class="mr-2 h-3 w-3 flex-shrink-0"
 																		/>
-																		<span
-																			>{formatDateRangeVerbose(
-																				role.start_date,
-																				role.end_date
-																			)}</span
-																		>
+																		<span>
+																			{formatDateRangeVerbose(role.start_date, role.end_date)}
+																		</span>
 																	</div>
 																	{#if place}
 																		<div class="flex items-center">
@@ -779,9 +777,9 @@
 																	<summary
 																		class="cursor-pointer list-none text-sm font-medium text-(--pf-accent-text) underline-offset-4 hover:underline [&::-webkit-details-marker]:hidden"
 																	>
-																		<span class="group-open:hidden"
-																			>Show {split.more.length} more</span
-																		>
+																		<span class="group-open:hidden">
+																			Show {split.more.length} more
+																		</span>
 																		<span class="hidden group-open:inline">Show fewer</span>
 																	</summary>
 																	<div class="mt-4">
@@ -836,8 +834,10 @@
 																		href={projectUrl}
 																		target="_blank"
 																		rel="noopener"
-																		class="hover:text-(--pf-highlight)">{p.name}</a
+																		class="hover:text-(--pf-highlight)"
 																	>
+																		{p.name}
+																	</a>
 																	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 																{:else}
 																	{p.name}
@@ -949,9 +949,9 @@
 																			icon={faCalendarAlt}
 																			class="mr-1 h-3 w-3 flex-shrink-0"
 																		/>
-																		<span
-																			>{formatDateRangeVerbose(edu.start_date, edu.end_date)}</span
-																		>
+																		<span>
+																			{formatDateRangeVerbose(edu.start_date, edu.end_date)}
+																		</span>
 																	</li>
 																{/if}
 																{#if edu.study_type}
@@ -975,8 +975,9 @@
 																			target="_blank"
 																			rel="noopener"
 																			class="text-(--pf-accent-text) underline-offset-4 hover:underline"
-																			>{bare(eduUrl)}</a
 																		>
+																			{bare(eduUrl)}
+																		</a>
 																		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 																	</li>
 																{/if}
@@ -1095,8 +1096,9 @@
 																target="_blank"
 																rel="noopener"
 																class="text-(--pf-accent-text) underline-offset-4 hover:underline"
-																>{c.name}</a
 															>
+																{c.name}
+															</a>
 															<!-- eslint-enable svelte/no-navigation-without-resolve -->
 														{:else}
 															{c.name}
@@ -1225,9 +1227,9 @@
 						{@const note = footerNoteParts(config.footerNote)}
 						{@const href = web(config.footerNoteUrl)}
 						<div class="max-[420px]:mt-2">
-							{note.before}{#if href}<ExternalLink class="underline" {href} rel="noopener"
-									>{note.link}</ExternalLink
-								>{:else}{note.link}{/if}{note.after}
+							{note.before}{#if href}<ExternalLink class="underline" {href} rel="noopener">
+									{note.link}
+								</ExternalLink>{:else}{note.link}{/if}{note.after}
 						</div>
 					{/if}
 				</div>

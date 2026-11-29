@@ -49,10 +49,9 @@
 										<ExternalLink
 											href={entry.link}
 											class="text-(--pf-accent-text) underline-offset-4 hover:underline"
-											>{entry.link
-												.replace(/^https?:\/\/(www\.)?/, '')
-												.replace(/\/$/, '')}</ExternalLink
 										>
+											{entry.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}
+										</ExternalLink>
 									</p>
 								{/if}
 								<TechTags names={entry.technologies} />
@@ -71,8 +70,10 @@
 {#snippet line(entry: BriefEntry)}
 	<span>
 		<span class="font-semibold">{entry.name}</span>{#if entry.meta.length}<span
-				class="text-sm text-(--pf-muted)">{` · ${entry.meta.join(' · ')}`}</span
-			>{/if}
+				class="text-sm text-(--pf-muted)"
+			>
+				{` · ${entry.meta.join(' · ')}`}
+			</span>{/if}
 	</span>
 {/snippet}
 

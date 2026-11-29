@@ -50,8 +50,9 @@
 		{#if suffix}
 			<span
 				class="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-[var(--dash-text-muted)]"
-				>{suffix}</span
 			>
+				{suffix}
+			</span>
 		{/if}
 	</div>
 </div>

@@ -77,13 +77,17 @@
 				: 'bg-[var(--dash-bg)]'}"
 		>
 			<div class="relative pr-3">
-				<span class="invisible min-w-[3ch] text-sm whitespace-pre {isDeleted ? 'line-through' : ''}"
-					>{technologies[index] || itemLabel}</span
+				<span
+					class="invisible min-w-[3ch] text-sm whitespace-pre {isDeleted ? 'line-through' : ''}"
 				>
+					{technologies[index] || itemLabel}
+				</span>
 				{#if isDeleted}
-					<span class="absolute inset-0 pr-3 text-sm text-[var(--dash-text-secondary)] line-through"
-						>{technologies[index]}</span
+					<span
+						class="absolute inset-0 pr-3 text-sm text-[var(--dash-text-secondary)] line-through"
 					>
+						{technologies[index]}
+					</span>
 				{:else}
 					<input
 						type="text"
