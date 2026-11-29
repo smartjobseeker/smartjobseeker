@@ -8,15 +8,14 @@
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
-		faEnvelope,
 		faTrash,
 		faChevronDown,
 		faChevronUp,
 		faLink,
 		faKey
 	} from '@fortawesome/free-solid-svg-icons';
-	import Card from '../../components/Card.svelte';
-	import ConfirmModal from '../../profile/components/ConfirmModal.svelte';
+	import Card from '../../../components/Card.svelte';
+	import ConfirmModal from '../../../profile/components/ConfirmModal.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -24,7 +23,6 @@
 	let counts = $derived(data.counts);
 	let page = $derived(data.page);
 	let totalPages = $derived(data.totalPages);
-	let total = $derived(data.total);
 	let statusFilter = $derived(data.statusFilter);
 	let handlerFilter = $derived(data.handlerFilter);
 
@@ -44,11 +42,14 @@
 		received: 'bg-yellow-100 text-yellow-700',
 		matched: 'bg-blue-100 text-blue-700',
 		applied: 'bg-green-100 text-green-700',
-		dropped: 'bg-gray-100 text-gray-600'
+		dropped: 'bg-gray-100 text-gray-600',
+		forwarded: 'bg-green-100 text-green-700',
+		failed: 'bg-red-100 text-red-700'
 	};
 
 	const handlerLabels: Record<string, string> = {
 		'verification-relay': 'Verification',
+		support: 'Support',
 		noreply: 'Noreply',
 		unhandled: 'Unhandled'
 	};
@@ -84,12 +85,6 @@
 </script>
 
 <div class="space-y-6">
-	<div class="flex items-center gap-2">
-		<FontAwesomeIcon icon={faEnvelope} class="h-5 w-5 text-[var(--dash-primary)]" />
-		<h1 class="text-lg font-semibold text-[var(--dash-text)]">Inbound Email</h1>
-		<span class="text-sm text-[var(--dash-text-muted)]">({total})</span>
-	</div>
-
 	<!-- Status filter tabs -->
 	<div class="flex flex-wrap gap-2">
 		{#each statusTabs as tab (tab.value)}

@@ -9,7 +9,13 @@ import { getEnv } from '#lib/tools/get-env.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { sent_emails } from '#lib/server/db/schema.ts';
 
-const SMTP2GO_API_URL = 'https://api.smtp2go.com/v3/email/send';
+/**
+ * The global endpoint hands a request to the region nearest to where it came
+ * from. An operator who has promised where mail is processed pins the region
+ * with SJS_SMTP2GO_API_BASE instead (https://eu-api.smtp2go.com/v3, or the
+ * us- and au- ones).
+ */
+const SMTP2GO_API_BASE = 'https://api.smtp2go.com/v3';
 
 export type EmailType =
 	| 'digest'
@@ -19,12 +25,16 @@ export type EmailType =
 	| 'welcome'
 	| 'admin_notification'
 	| 'invite'
-	| 'purchase_confirmation';
+	| 'purchase_confirmation'
+	| 'withdrawal_confirmation'
+	| 'support_forward';
 
 export async function sendEmail(options: {
 	to: string;
 	subject: string;
 	html: string;
+	/** Where an answer goes, when that is not the sender. */
+	replyTo?: string;
 	type?: EmailType;
 	userId?: string;
 	metadata?: Record<string, unknown>;
@@ -37,11 +47,12 @@ export async function sendEmail(options: {
 	}
 
 	const fromEmail = getEnv('SJS_EMAIL_FROM', 'noreply@example.com') as string;
+	const apiBase = getEnv('SJS_SMTP2GO_API_BASE', SMTP2GO_API_BASE).replace(/\/+$/, '');
 
 	console.log(`[email] Sending "${options.subject}" to ${options.to}`);
 
 	try {
-		const response = await fetch(SMTP2GO_API_URL, {
+		const response = await fetch(`${apiBase}/email/send`, {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json',
@@ -51,7 +62,10 @@ export async function sendEmail(options: {
 				sender: fromEmail,
 				to: [options.to],
 				subject: options.subject,
-				html_body: options.html
+				html_body: options.html,
+				...(options.replyTo
+					? { custom_headers: [{ header: 'Reply-To', value: options.replyTo }] }
+					: {})
 			})
 		});
 

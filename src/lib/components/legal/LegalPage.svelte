@@ -22,7 +22,7 @@
 			<div
 				class="mt-6 rounded-md border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-[var(--dash-text)]"
 			>
-				<strong>Draft.</strong> This text is a placeholder and not yet in force.
+				<strong>Draft.</strong> This text is not final and not yet in force.
 			</div>
 		{/if}
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- the operator's own text -->
@@ -43,10 +43,46 @@
 		margin-top: 2rem;
 		margin-bottom: 0.75rem;
 	}
+	.legal-prose :global(h3) {
+		font-size: 1.05rem;
+		font-weight: 700;
+		margin-top: 1.5rem;
+		margin-bottom: 0.5rem;
+	}
 	.legal-prose :global(p),
-	.legal-prose :global(li) {
+	.legal-prose :global(li),
+	.legal-prose :global(td) {
 		color: var(--dash-text-secondary);
 		line-height: 1.7;
+	}
+	/* A block that scrolls sideways, so a three-column table fits a phone
+	   without widening the page. */
+	.legal-prose :global(table) {
+		display: block;
+		overflow-x: auto;
+		margin-bottom: 1rem;
+		border-collapse: collapse;
+		font-size: 0.925rem;
+	}
+	.legal-prose :global(th),
+	.legal-prose :global(td) {
+		border: 1px solid var(--dash-border);
+		padding: 0.5rem 0.75rem;
+		text-align: left;
+		vertical-align: top;
+		line-height: 1.5;
+	}
+	.legal-prose :global(th) {
+		color: var(--dash-text);
+		font-weight: 600;
+	}
+	.legal-prose :global(blockquote) {
+		margin: 0 0 1rem;
+		padding: 0.25rem 0 0.25rem 1rem;
+		border-left: 3px solid var(--dash-border);
+	}
+	.legal-prose :global(blockquote p:last-child) {
+		margin-bottom: 0;
 	}
 	.legal-prose :global(p) {
 		margin-bottom: 1rem;

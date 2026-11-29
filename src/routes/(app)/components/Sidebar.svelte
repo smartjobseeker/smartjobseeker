@@ -78,6 +78,8 @@
 		icon: IconDefinition;
 		children?: MenuItem[];
 		alsoActiveFor?: string[];
+		/** Admin only: the heading this link sits under. */
+		group?: string;
 	}
 
 	const baseMenuItems: MenuItem[] = [
@@ -226,87 +228,50 @@
 		}
 	];
 
+	// Grouped under headings rather than nested folders: Admin is already one
+	// collapsible level, and a second would put a click in front of every page.
+	// A page that is a view of another one (feeds and discovery of the
+	// platforms, sent beside received mail) is a tab there, not a link here.
 	const adminMenuItems: MenuItem[] = [
 		{
 			label: 'Admin',
 			href: '/admin',
 			icon: faShieldAlt,
 			children: [
+				{ group: 'People', label: 'Users', href: '/admin/users', icon: faUsers },
+				{ group: 'People', label: 'Demo Links', href: '/admin/demo-links', icon: faLink },
+				{ group: 'People', label: 'Feedback', href: '/admin/feedback', icon: faCommentDots },
 				{
-					label: 'Users',
-					href: '/admin/users',
-					icon: faUsers
-				},
-				{
-					label: 'Demo Links',
-					href: '/admin/demo-links',
-					icon: faLink
-				},
-				{
-					label: 'Scraper',
-					href: '/admin/scraper',
-					icon: faSearch
-				},
-				{
+					group: 'Job sourcing',
 					label: 'Job Platforms',
 					href: '/admin/job-platforms',
 					icon: faBriefcase
 				},
+				{ group: 'Job sourcing', label: 'Scraper', href: '/admin/scraper', icon: faSearch },
 				{
-					label: 'Platform Discovery',
-					href: '/admin/job-platforms/search-form-probe',
-					icon: faBinoculars
-				},
-				{
-					label: 'Matcher',
-					href: '/admin/matcher',
-					icon: faChartBar
-				},
-				{
-					label: 'Skill Ontology',
-					href: '/admin/skill-ontology',
-					icon: faDiagramProject
-				},
-				{
+					group: 'Job sourcing',
 					label: 'Scraper Agent',
 					href: '/admin/scraper-agent',
 					icon: faRobot
 				},
+				{ group: 'Matching', label: 'Matcher', href: '/admin/matcher', icon: faChartBar },
 				{
-					label: 'AI Chats',
-					href: '/admin/ai-chats',
-					icon: faComments
+					group: 'Matching',
+					label: 'Skill Ontology',
+					href: '/admin/skill-ontology',
+					icon: faDiagramProject
 				},
+				{ group: 'Records', label: 'AI Chats', href: '/admin/ai-chats', icon: faComments },
 				{
-					label: 'Feedback',
-					href: '/admin/feedback',
-					icon: faCommentDots
-				},
-				{
-					label: 'Files',
-					href: '/admin/files',
-					icon: faFileAlt
-				},
-				{
-					label: 'Inbox',
+					group: 'Records',
+					label: 'Email',
 					href: '/admin/inbox',
-					icon: faEnvelope
+					icon: faEnvelope,
+					alsoActiveFor: ['/admin/emails']
 				},
-				{
-					label: 'Emails',
-					href: '/admin/emails',
-					icon: faPaperPlane
-				},
-				{
-					label: 'Costs',
-					href: '/admin/costs',
-					icon: faChartLine
-				},
-				{
-					label: 'Style Guide',
-					href: '/admin/style-guide',
-					icon: faPalette
-				}
+				{ group: 'Records', label: 'Files', href: '/admin/files', icon: faFileAlt },
+				{ group: 'System', label: 'Costs', href: '/admin/costs', icon: faChartLine },
+				{ group: 'System', label: 'Design', href: '/admin/design', icon: faPalette }
 			]
 		}
 	];
@@ -671,7 +636,14 @@
 
 				{#if adminItem.children && expandedSections.has(adminItem.label)}
 					<ul class="mt-1 ml-4 space-y-1 border-l border-amber-500/30 pl-4">
-						{#each adminItem.children as child (child.label)}
+						{#each adminItem.children as child, i (child.label)}
+							{#if child.group && child.group !== adminItem.children[i - 1]?.group}
+								<li
+									class="px-2.5 pt-4 pb-0.5 text-[10px] font-semibold tracking-wider text-amber-500/50 uppercase"
+								>
+									{child.group}
+								</li>
+							{/if}
 							<li>
 								<!-- eslint-disable svelte/no-navigation-without-resolve -->
 								<a

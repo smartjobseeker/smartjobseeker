@@ -10,12 +10,14 @@ export interface PurchaseConfirmation {
 	item: string;
 	waiverVersion: string | null;
 	ref: string;
+	withdrawable?: boolean;
 }
 
 export function purchaseConfirmationHtml(
 	_item: string,
 	_waiver: { version: string; text: string | null } | null,
-	_baseUrl: string
+	_baseUrl: string,
+	_withdrawable = false
 ): string {
 	return '';
 }

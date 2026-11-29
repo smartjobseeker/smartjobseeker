@@ -253,7 +253,7 @@
 	<title>Discovery — {data.platform.name} — Admin</title>
 </svelte:head>
 
-<div class="mx-auto max-w-4xl space-y-6 p-6">
+<div class="max-w-4xl space-y-6">
 	<div class="space-y-1">
 		<a
 			href={resolve('/(app)/admin/job-platforms/[id]', { id: String(data.platform.id) })}

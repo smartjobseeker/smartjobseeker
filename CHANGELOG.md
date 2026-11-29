@@ -5,6 +5,42 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.52.0] - 2026-11-29
+
+22 commits since v0.51.0.
+
+### Added
+
+- Withdrawal button and a table of withdrawals on each purchase
+- Mail to support@ forwarded to the operator's mailbox, accepted only from verified webhook requests
+- Operators can pin the SMTP2GO mail region
+- Admin Design page with brand, media and components, and the logo offered as PNG and JPG
+- Admin menu grouped under headings, with related pages tabbed together
+- Terms, privacy policy and buy notice drafted in full, with operator details, support contact, and EU mail processing
+
+### Changed
+
+- Legal pages styled with tables, sub-headings and quotes
+
+### Fixed
+
+- Withdrawal alert error lines no longer include addresses
+
+## [0.51.0] - 2026-11-28
+
+9 commits since v0.50.0.
+
+### Added
+
+- Import tasks report a distinct password-required failure when a site asks for a password, instead of a generic error.
+- The scraper types your username before handing a sign-in page over to you.
+
+### Fixed
+
+- The scraper stops at a password box instead of waiting for an emailed code.
+- Newly created skill categories open by their name.
+- Headless browsers close when their session ends, so they no longer pile up.
+
 ## [0.50.0] - 2026-11-20
 
 13 commits since v0.49.0.
