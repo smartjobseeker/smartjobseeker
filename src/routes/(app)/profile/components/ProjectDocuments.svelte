@@ -507,8 +507,10 @@
 						<span
 							class="rounded border px-1.5 py-0.5 text-[10px] font-medium tracking-wide uppercase {statusClass(
 								doc.status
-							)}">{doc.status}</span
+							)}"
 						>
+							{doc.status}
+						</span>
 					</div>
 					<p class="mt-0.5 text-xs text-[var(--dash-text-secondary)]">
 						{#if isMedia(doc)}
@@ -538,8 +540,9 @@
 							{#each keywords as k, i (i)}
 								<span
 									class="rounded-full border border-[var(--dash-primary)]/20 bg-[var(--dash-primary)]/10 px-2 py-0.5 text-xs text-[var(--dash-primary)]"
-									>{k}</span
 								>
+									{k}
+								</span>
 							{/each}
 						</div>
 					{/if}

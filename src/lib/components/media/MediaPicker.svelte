@@ -205,9 +205,9 @@
 											class="h-full w-full object-contain"
 										/>
 									</span>
-									<span class="block truncate px-2 py-1 text-xs text-[var(--dash-text)]"
-										>{item.label ?? 'Untitled'}</span
-									>
+									<span class="block truncate px-2 py-1 text-xs text-[var(--dash-text)]">
+										{item.label ?? 'Untitled'}
+									</span>
 								</button>
 							</li>
 						{/each}

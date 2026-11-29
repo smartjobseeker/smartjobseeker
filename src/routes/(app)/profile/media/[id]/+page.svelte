@@ -109,8 +109,9 @@
 						Numbers from <ExternalLink
 							href={preset.sourceUrl}
 							class="text-[var(--dash-primary)] hover:underline"
-							>{new URL(preset.sourceUrl).hostname}</ExternalLink
-						>{preset.verifiedOn ? `, read ${preset.verifiedOn}` : ''}.
+						>
+							{new URL(preset.sourceUrl).hostname}
+						</ExternalLink>{preset.verifiedOn ? `, read ${preset.verifiedOn}` : ''}.
 					{:else}
 						No source recorded for these numbers.
 					{/if}
@@ -289,8 +290,9 @@
 						<a
 							href={resolve('/(app)/profile/media/banners')}
 							class="text-[var(--dash-primary)] hover:underline"
-							>the "{data.template.name}" banner</a
 						>
+							the "{data.template.name}" banner
+						</a>
 					</dd>
 				{/if}
 			</dl>
@@ -345,15 +347,17 @@
 						{#each slotUses as use (`${use.kind}-${use.href}-${use.label}`)}
 							<li>
 								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- built from a route id per kind in usage.ts -->
-								<a href={use.href} class="text-[var(--dash-primary)] hover:underline">{use.label}</a
-								>
+								<a href={use.href} class="text-[var(--dash-primary)] hover:underline">
+									{use.label}
+								</a>
 							</li>
 						{/each}
 						{#each recordUses as use (`${use.href}-${use.renditionId}-${use.dateUploaded}`)}
 							<li>
 								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an application's page, built in usage.ts -->
-								<a href={use.href} class="text-[var(--dash-primary)] hover:underline">{use.label}</a
-								>
+								<a href={use.href} class="text-[var(--dash-primary)] hover:underline">
+									{use.label}
+								</a>
 								<span class="text-[var(--dash-text-secondary)]">on {use.dateUploaded}</span>
 							</li>
 						{/each}
@@ -370,8 +374,9 @@
 							<a
 								href={resolve('/(app)/profile/media/[id]', { id: String(data.replaces.id) })}
 								class="text-[var(--dash-primary)] hover:underline"
-								>{data.replaces.label ?? 'an older picture'}</a
-							>.
+							>
+								{data.replaces.label ?? 'an older picture'}
+							</a>.
 						</p>
 						<form method="POST" action="?/useEverywhere" use:enhance>
 							<button
@@ -388,8 +393,9 @@
 							<a
 								href={resolve('/(app)/profile/media/[id]', { id: String(newer.id) })}
 								class="text-[var(--dash-primary)] hover:underline"
-								>{newer.label ?? 'a newer picture'}</a
-							>.
+							>
+								{newer.label ?? 'a newer picture'}
+							</a>.
 						</p>
 					{/each}
 					<form
@@ -568,8 +574,9 @@
 						{/each}
 					</fieldset>
 					<label class="sm:col-span-2">
-						<span class="mb-1 block text-[var(--dash-text)]">Where the numbers come from (URL)</span
-						>
+						<span class="mb-1 block text-[var(--dash-text)]">
+							Where the numbers come from (URL)
+						</span>
 						<input
 							name="sourceUrl"
 							type="url"

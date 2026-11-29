@@ -281,8 +281,9 @@
 					<a
 						href={resolve('profile/skills')}
 						class="mt-2 inline-flex rounded border border-[var(--dash-border)] px-2 py-0.5 text-xs whitespace-nowrap text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-bg)]"
-						>Edit skills</a
 					>
+						Edit skills
+					</a>
 				</div>
 			</div>
 		</div>
@@ -305,8 +306,9 @@
 						<a
 							href="{resolve('jobs')}?minScore=1"
 							class="inline-flex rounded border border-[var(--dash-border)] px-2 py-0.5 text-xs whitespace-nowrap text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-bg)]"
-							>View</a
 						>
+							View
+						</a>
 						<button
 							onclick={() => openRematchModal('matched')}
 							disabled={rematching}
@@ -339,8 +341,9 @@
 						<a
 							href="{resolve('jobs')}?minScore=0"
 							class="inline-flex rounded border border-[var(--dash-border)] px-2 py-0.5 text-xs whitespace-nowrap text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-bg)]"
-							>View</a
 						>
+							View
+						</a>
 						<button
 							onclick={() => openRematchModal('no_match')}
 							disabled={rematching}
@@ -365,8 +368,9 @@
 					<a
 						href="{resolve('jobs')}?minScore=unmatched"
 						class="mt-2 inline-flex rounded border border-[var(--dash-border)] px-2 py-0.5 text-xs whitespace-nowrap text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-bg)]"
-						>View</a
 					>
+						View
+					</a>
 				{/if}
 			</div>
 
@@ -377,8 +381,9 @@
 				<a
 					href={resolve('jobs')}
 					class="mt-2 inline-flex rounded border border-[var(--dash-border)] px-2 py-0.5 text-xs whitespace-nowrap text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-bg)]"
-					>View</a
 				>
+					View
+				</a>
 			</div>
 		</div>
 
@@ -489,9 +494,9 @@
 						></span>
 						<span class="relative inline-flex h-3 w-3 rounded-full bg-green-500"></span>
 					</span>
-					<span class="text-sm text-[var(--dash-text-secondary)]"
-						>Matcher is active, waiting for next cycle...</span
-					>
+					<span class="text-sm text-[var(--dash-text-secondary)]">
+						Matcher is active, waiting for next cycle...
+					</span>
 				</div>
 			{:else}
 				<div class="flex items-center gap-2">
@@ -521,8 +526,10 @@
 					</label>
 					<a
 						href={resolve('jobs/matches')}
-						class="text-xs text-[var(--dash-primary)] hover:underline">View all matches</a
+						class="text-xs text-[var(--dash-primary)] hover:underline"
 					>
+						View all matches
+					</a>
 				</div>
 			</div>
 

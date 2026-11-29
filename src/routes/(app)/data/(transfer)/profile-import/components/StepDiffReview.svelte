@@ -951,8 +951,9 @@
 				<div class="mt-3 space-y-3">
 					<!-- Detection -->
 					<div class="flex items-center gap-2">
-						<span class="text-xs font-medium text-[var(--dash-text-secondary)]">Document type:</span
-						>
+						<span class="text-xs font-medium text-[var(--dash-text-secondary)]">
+							Document type:
+						</span>
 						<span
 							class="rounded px-2 py-0.5 text-xs {isPartial
 								? 'border border-amber-500/30 bg-amber-500/15 text-amber-700'

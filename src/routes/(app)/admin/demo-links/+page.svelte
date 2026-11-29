@@ -62,9 +62,9 @@
 		<h2 class="text-lg font-medium text-[var(--dash-text)]">Demo template</h2>
 		<p class="text-sm text-[var(--dash-text-secondary)]">
 			The profile cloned into every demo user. {#if data.template.exists}
-				Currently: <span class="font-medium text-[var(--dash-text)]"
-					>{data.template.profileName ?? '(no profile)'}</span
-				>.
+				Currently: <span class="font-medium text-[var(--dash-text)]">
+					{data.template.profileName ?? '(no profile)'}
+				</span>.
 			{:else}
 				<span class="text-amber-600">Not set yet — demo links won't work until you set one.</span>
 			{/if}

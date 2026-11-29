@@ -350,9 +350,9 @@
 								{#if p.url}<a href={p.url} rel="noopener">{p.name}</a>{:else}{p.name}{/if}
 							</h3>
 							<p class="meta">
-								{meta}{#if p.repo_url}{meta ? ' · ' : ''}<a href={p.repo_url} rel="noopener"
-										>source</a
-									>{/if}
+								{meta}{#if p.repo_url}{meta ? ' · ' : ''}<a href={p.repo_url} rel="noopener">
+										source
+									</a>{/if}
 							</p>
 							{#if p.summary}<p class="prose">{p.summary}</p>{/if}
 							{#if p.side_project_achievements?.length}
@@ -478,9 +478,9 @@
 {/snippet}
 
 {#snippet briefLine(entry: BriefEntry)}
-	<strong>{entry.name}</strong>{#if entry.meta.length}<span class="meta-inline"
-			>{` · ${entry.meta.join(' · ')}`}</span
-		>{/if}
+	<strong>{entry.name}</strong>{#if entry.meta.length}<span class="meta-inline">
+			{` · ${entry.meta.join(' · ')}`}
+		</span>{/if}
 {/snippet}
 
 <style>

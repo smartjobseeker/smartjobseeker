@@ -387,8 +387,10 @@
 		this one.
 		<a
 			href={resolve('/guide/[slug]', { slug: 'interview-prep' })}
-			class="text-[var(--dash-primary)] hover:underline">Read the guide</a
-		>.
+			class="text-[var(--dash-primary)] hover:underline"
+		>
+			Read the guide
+		</a>.
 	</p>
 
 	<!-- Filter tabs -->
@@ -436,9 +438,9 @@
 		<!-- Reorder Mode -->
 		{#snippet reorderConfirmCancel()}
 			<div class="flex items-center justify-end gap-2">
-				<span class="text-xs text-[var(--dash-text-muted)]"
-					>Reorder {reorderType === 'cheatsheets' ? 'Interview Cheat Sheets' : 'Stories'}</span
-				>
+				<span class="text-xs text-[var(--dash-text-muted)]">
+					Reorder {reorderType === 'cheatsheets' ? 'Interview Cheat Sheets' : 'Stories'}
+				</span>
 				<button
 					type="button"
 					onclick={cancelReorder}

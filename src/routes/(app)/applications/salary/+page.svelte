@@ -162,8 +162,10 @@
 		leaves you. Every application measures its pay against these.
 		<a
 			href={resolve('/guide/[slug]', { slug: 'salary-prep' })}
-			class="text-[var(--dash-primary)] hover:underline">Read the guide</a
-		>.
+			class="text-[var(--dash-primary)] hover:underline"
+		>
+			Read the guide
+		</a>.
 	</p>
 
 	<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">

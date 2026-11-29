@@ -588,8 +588,9 @@
 							{#if selectedStatuses.size > 0}
 								<span
 									class="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--dash-primary)] text-[10px] leading-none text-white"
-									>{selectedStatuses.size}</span
 								>
+									{selectedStatuses.size}
+								</span>
 							{:else}
 								<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
 							{/if}
@@ -733,18 +734,24 @@
 										Compared with your ask on
 										<a
 											href={resolve('/(app)/applications/salary')}
-											class="text-[var(--dash-primary)] hover:underline">Salary Prep</a
-										>. Jobs that don't state pay always show. The default is in
+											class="text-[var(--dash-primary)] hover:underline"
+										>
+											Salary Prep
+										</a>. Jobs that don't state pay always show. The default is in
 										<a
 											href={resolve('/(app)/jobs/import/config')}
-											class="text-[var(--dash-primary)] hover:underline">Match Config</a
-										>.
+											class="text-[var(--dash-primary)] hover:underline"
+										>
+											Match Config
+										</a>.
 									{:else}
 										Set an ask on
 										<a
 											href={resolve('/(app)/applications/salary')}
-											class="text-[var(--dash-primary)] hover:underline">Salary Prep</a
-										> to use this.
+											class="text-[var(--dash-primary)] hover:underline"
+										>
+											Salary Prep
+										</a> to use this.
 									{/if}
 								</p>
 							</div>
@@ -768,8 +775,9 @@
 							{#if selectedJobTypes.size > 0}
 								<span
 									class="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--dash-primary)] text-[10px] leading-none text-white"
-									>{selectedJobTypes.size}</span
 								>
+									{selectedJobTypes.size}
+								</span>
 							{:else}
 								<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
 							{/if}
@@ -821,8 +829,9 @@
 							{#if selectedWorkLocations.size > 0}
 								<span
 									class="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--dash-primary)] text-[10px] leading-none text-white"
-									>{selectedWorkLocations.size}</span
 								>
+									{selectedWorkLocations.size}
+								</span>
 							{:else}
 								<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
 							{/if}
@@ -875,8 +884,9 @@
 								{#if selectedPlatforms.size > 0}
 									<span
 										class="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--dash-primary)] text-[10px] leading-none text-white"
-										>{selectedPlatforms.size}</span
 									>
+										{selectedPlatforms.size}
+									</span>
 								{:else}
 									<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
 								{/if}
@@ -929,8 +939,9 @@
 							{#if selectedImportedBy.size > 0}
 								<span
 									class="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--dash-primary)] text-[10px] leading-none text-white"
-									>{selectedImportedBy.size}</span
 								>
+									{selectedImportedBy.size}
+								</span>
 							{:else}
 								<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
 							{/if}
@@ -1111,16 +1122,20 @@
 				<button
 					type="button"
 					onclick={() => setPay('any')}
-					class="text-[var(--dash-primary)] hover:underline">Show them</button
+					class="text-[var(--dash-primary)] hover:underline"
 				>
+					Show them
+				</button>
 				{#if data.pay.isDefault}
-					<span class="text-[var(--dash-text-muted)]"
-						>(your default in
+					<span class="text-[var(--dash-text-muted)]">
+						(your default in
 						<a
 							href={resolve('/(app)/jobs/import/config')}
-							class="text-[var(--dash-primary)] hover:underline">Match Config</a
-						>)</span
-					>
+							class="text-[var(--dash-primary)] hover:underline"
+						>
+							Match Config
+						</a>)
+					</span>
 				{/if}
 			</p>
 		{/if}
@@ -1141,13 +1156,17 @@
 				matcher can see what you have done.
 				<a
 					href={resolve('/(app)/data/(transfer)/profile-import')}
-					class="text-[var(--dash-primary)] hover:underline">Add your CV</a
+					class="text-[var(--dash-primary)] hover:underline"
 				>
+					Add your CV
+				</a>
 				or
 				<a
 					href={resolve('/(app)/profile/(data)/work-experience')}
-					class="text-[var(--dash-primary)] hover:underline">your work history</a
-				>.
+					class="text-[var(--dash-primary)] hover:underline"
+				>
+					your work history
+				</a>.
 			</p>
 		</div>
 	{/if}

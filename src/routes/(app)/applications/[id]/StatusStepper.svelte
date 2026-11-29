@@ -365,8 +365,10 @@
 									<div>
 										<label
 											for="{uid}-date-{i}"
-											class="mb-1 block text-xs text-[var(--dash-text-muted)]">Date</label
+											class="mb-1 block text-xs text-[var(--dash-text-muted)]"
 										>
+											Date
+										</label>
 										<input
 											id="{uid}-date-{i}"
 											type="date"
@@ -377,8 +379,10 @@
 									<div>
 										<label
 											for="{uid}-time-{i}"
-											class="mb-1 block text-xs text-[var(--dash-text-muted)]">Time</label
+											class="mb-1 block text-xs text-[var(--dash-text-muted)]"
 										>
+											Time
+										</label>
 										<input
 											id="{uid}-time-{i}"
 											type="time"
@@ -390,8 +394,10 @@
 								<div>
 									<label
 										for="{uid}-with-{i}"
-										class="mb-1 block text-xs text-[var(--dash-text-muted)]">With</label
+										class="mb-1 block text-xs text-[var(--dash-text-muted)]"
 									>
+										With
+									</label>
 									<input
 										id="{uid}-with-{i}"
 										type="text"

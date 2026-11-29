@@ -231,8 +231,10 @@
 			Pick a concept above — {data.concepts.length} in the vocabulary — or
 			<a
 				class="text-[var(--dash-primary)] underline"
-				href={resolve('admin/skill-ontology/graph/all')}>see all of them at once</a
-			>.
+				href={resolve('admin/skill-ontology/graph/all')}
+			>
+				see all of them at once
+			</a>.
 		</div>
 	{:else if data.nodes.length <= 1}
 		<div
@@ -304,20 +306,24 @@
 						<button
 							type="button"
 							class="rounded-md border border-[var(--dash-border)] px-2.5 py-1 text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)]"
-							onclick={retire}>Retire</button
+							onclick={retire}
 						>
+							Retire
+						</button>
 						<button
 							type="button"
 							class="text-[var(--dash-text-secondary)] underline"
-							onclick={() => (retiring = null)}>Cancel</button
+							onclick={() => (retiring = null)}
 						>
-						<span class="text-[var(--dash-text-muted)]"
-							>It returns to the review queue, unapproved — not deleted.</span
-						>
+							Cancel
+						</button>
+						<span class="text-[var(--dash-text-muted)]">
+							It returns to the review queue, unapproved — not deleted.
+						</span>
 					{:else if from !== null}
-						<span class="text-[var(--dash-text)]"
-							>From <strong>{labelById[from]}</strong> — now pick a target, or</span
-						>
+						<span class="text-[var(--dash-text)]">
+							From <strong>{labelById[from]}</strong> — now pick a target, or
+						</span>
 						<input
 							list="all-concepts"
 							bind:value={farTarget}
@@ -328,13 +334,17 @@
 							type="button"
 							class="rounded-md border border-[var(--dash-border)] px-2.5 py-1 text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)] disabled:opacity-40"
 							disabled={!data.concepts.some((c) => c.label === farTarget)}
-							onclick={connectFar}>Connect</button
+							onclick={connectFar}
 						>
+							Connect
+						</button>
 						<button
 							type="button"
 							class="text-[var(--dash-text-secondary)] underline"
-							onclick={() => (from = null)}>Cancel</button
+							onclick={() => (from = null)}
 						>
+							Cancel
+						</button>
 					{:else}
 						<span class="text-[var(--dash-text-secondary)]">
 							Pick a concept to connect from, or click a line to retire it.
@@ -353,8 +363,10 @@
 						{#each layout.zones as z (z.label)}
 							<span
 								class="absolute text-center text-[11px] tracking-wide text-[var(--dash-text-muted)] uppercase"
-								style="left:{z.x}px; width:{z.w}px;">{z.label}</span
+								style="left:{z.x}px; width:{z.w}px;"
 							>
+								{z.label}
+							</span>
 						{/each}
 					</div>
 					<div class="relative" style="height:{layout.height}px;">

@@ -485,8 +485,10 @@
 						<p class="text-sm text-[var(--dash-text-secondary)]">
 							No contacts yet. <a
 								href={resolve('contacts')}
-								class="text-[var(--dash-primary)] hover:underline">Add contacts</a
-							> to share accounts.
+								class="text-[var(--dash-primary)] hover:underline"
+							>
+								Add contacts
+							</a> to share accounts.
 						</p>
 					</div>
 				{:else}

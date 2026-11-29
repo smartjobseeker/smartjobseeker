@@ -131,10 +131,10 @@
 			<FontAwesomeIcon icon={faInfoCircle} class="mt-0.5 h-5 w-5 text-[var(--dash-text-muted)]" />
 			<div class="space-y-2 text-sm text-[var(--dash-text-secondary)]">
 				<p>
-					Devices (self-hosted browser API keys) and platform credentials (logins) are <strong
-						>not</strong
-					> included — they are tied to the specific server and user account, so they need to be set up
-					manually on the target instance.
+					Devices (self-hosted browser API keys) and platform credentials (logins) are <strong>
+						not
+					</strong> included — they are tied to the specific server and user account, so they need to
+					be set up manually on the target instance.
 				</p>
 				<p>
 					On import, tasks auto-link to one of your existing credentials for the same platform

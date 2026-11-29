@@ -298,8 +298,9 @@
 				<label
 					for="skill-level-{uid}"
 					class="mb-1 block text-[10px] tracking-wide text-[var(--dash-text-muted)] uppercase"
-					>Level</label
 				>
+					Level
+				</label>
 				<select
 					id="skill-level-{uid}"
 					bind:value={level}
@@ -316,8 +317,9 @@
 				<label
 					for="skill-category-{uid}"
 					class="mb-1 block text-[10px] tracking-wide text-[var(--dash-text-muted)] uppercase"
-					>Category</label
 				>
+					Category
+				</label>
 				<select
 					id="skill-category-{uid}"
 					bind:value={categoryChoice}

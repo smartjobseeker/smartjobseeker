@@ -544,15 +544,19 @@
 							href={resolve('terms')}
 							target="_blank"
 							rel="noopener"
-							class="text-[var(--dash-primary)] hover:underline">Terms of service</a
+							class="text-[var(--dash-primary)] hover:underline"
 						>
+							Terms of service
+						</a>
 						<span class="text-[var(--dash-text-muted)]"> · </span>
 						<a
 							href={resolve('privacy')}
 							target="_blank"
 							rel="noopener"
-							class="text-[var(--dash-primary)] hover:underline">Privacy policy</a
+							class="text-[var(--dash-primary)] hover:underline"
 						>
+							Privacy policy
+						</a>
 					</p>
 					{#if data.legal.acceptedAt}
 						<p class="text-xs text-[var(--dash-text-muted)]">

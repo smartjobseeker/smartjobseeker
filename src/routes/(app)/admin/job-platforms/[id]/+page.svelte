@@ -155,8 +155,10 @@
 			<div>
 				<label
 					class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-					for="field-name">Name</label
+					for="field-name"
 				>
+					Name
+				</label>
 				<input
 					id="field-name"
 					name="name"
@@ -169,8 +171,10 @@
 			<div>
 				<label
 					class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-					for="field-key">Key</label
+					for="field-key"
 				>
+					Key
+				</label>
 				<input
 					id="field-key"
 					name="key"
@@ -183,8 +187,10 @@
 			<div class="md:col-span-2">
 				<label
 					class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-					for="field-url">Base URL</label
+					for="field-url"
 				>
+					Base URL
+				</label>
 				<div class="flex items-center gap-2">
 					<input
 						id="field-url"
@@ -208,8 +214,10 @@
 			<div>
 				<label
 					class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-					for="field-status">Status</label
+					for="field-status"
 				>
+					Status
+				</label>
 				<select
 					id="field-status"
 					name="status"
@@ -229,8 +237,10 @@
 			<div>
 				<label
 					class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-					for="field-type">Type</label
+					for="field-type"
 				>
+					Type
+				</label>
 				<select
 					id="field-type"
 					name="type"
@@ -246,8 +256,10 @@
 			<div class="md:col-span-2">
 				<label
 					class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-					for="field-login">Login page URL</label
+					for="field-login"
 				>
+					Login page URL
+				</label>
 				<input
 					id="field-login"
 					name="login_page_url"
@@ -260,8 +272,10 @@
 			<div class="md:col-span-2">
 				<label
 					class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-					for="field-search">Search page URL</label
+					for="field-search"
 				>
+					Search page URL
+				</label>
 				<div class="flex items-center gap-2">
 					<input
 						id="field-search"
@@ -332,8 +346,9 @@
 					id: String(data.platform.id)
 				})}
 				class="shrink-0 rounded bg-[var(--dash-primary)] px-4 py-2 text-sm whitespace-nowrap text-white hover:bg-[var(--dash-primary-hover)]"
-				>Open discovery</a
 			>
+				Open discovery
+			</a>
 		</div>
 	</div>
 
@@ -431,8 +446,9 @@
 					>
 						<span
 							class="rounded bg-[var(--dash-bg)] px-1.5 py-0.5 font-mono text-[var(--dash-text)]"
-							>{canonical}</span
 						>
+							{canonical}
+						</span>
 						<span class="min-w-0 flex-1 truncate text-[var(--dash-text-muted)]">
 							[{values.join(', ')}]
 						</span>
@@ -552,8 +568,9 @@
 						</span>
 						<span
 							class="rounded bg-[var(--dash-bg)] px-1.5 py-0.5 font-mono text-[var(--dash-text)]"
-							>{entry.field}</span
 						>
+							{entry.field}
+						</span>
 						<div class="min-w-0 flex-1">
 							<span class="text-red-600 line-through dark:text-red-400">
 								{truncate(entry.old_value, 80)}

@@ -245,8 +245,9 @@
 					{entry.row.data.name.trim() || 'Untitled project'}
 				</span>
 				{#if dateRange(entry.row.data)}
-					<span class="px-3 text-xs text-[var(--dash-text-muted)]">{dateRange(entry.row.data)}</span
-					>
+					<span class="px-3 text-xs text-[var(--dash-text-muted)]">
+						{dateRange(entry.row.data)}
+					</span>
 				{/if}
 			</div>
 		{/each}
@@ -306,8 +307,9 @@
 								{#if row.data.featured}
 									<span
 										class="ml-1.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 align-middle text-[10px] font-medium text-amber-600"
-										>Featured</span
 									>
+										Featured
+									</span>
 								{/if}
 							</span>
 							{#if summaryLine(row)}

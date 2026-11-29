@@ -175,9 +175,9 @@
 					/>
 				</div>
 				<div>
-					<label for="password" class="block text-sm font-medium text-[var(--dash-text)]"
-						>Password</label
-					>
+					<label for="password" class="block text-sm font-medium text-[var(--dash-text)]">
+						Password
+					</label>
 					<input
 						id="password"
 						name="password"
@@ -191,9 +191,9 @@
 					/>
 				</div>
 				<div>
-					<label for="confirm-password" class="block text-sm font-medium text-[var(--dash-text)]"
-						>Confirm password</label
-					>
+					<label for="confirm-password" class="block text-sm font-medium text-[var(--dash-text)]">
+						Confirm password
+					</label>
 					<input
 						id="confirm-password"
 						name="confirm-password"

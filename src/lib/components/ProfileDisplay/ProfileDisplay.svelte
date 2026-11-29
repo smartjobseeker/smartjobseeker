@@ -433,8 +433,9 @@
 						whitespace at the start of a block, which printed "Certificate—
 						Issuer".
 					-->
-					<span class="font-bold">{cert.name}</span
-					>{#if cert.issuer}{` — ${cert.issuer}`}{/if}{#if cert.date},
+					<span class="font-bold">
+						{cert.name}
+					</span>{#if cert.issuer}{` — ${cert.issuer}`}{/if}{#if cert.date},
 						{formatCertificateYears(cert.date, cert.expiry_date)}{/if}
 				</div>
 			{/each}

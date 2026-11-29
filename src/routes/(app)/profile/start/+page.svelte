@@ -110,8 +110,10 @@
 			<span class="font-medium text-[var(--dash-text)]">Have a CV?</span>
 			<a
 				href={resolve('/(app)/data/(transfer)/profile-import')}
-				class="text-[var(--dash-primary)] hover:underline">Add it to your profile</a
+				class="text-[var(--dash-primary)] hover:underline"
 			>
+				Add it to your profile
+			</a>
 			too. These answers are enough to find jobs; your work history is what makes their match scores mean
 			something.
 		</p>
@@ -291,8 +293,9 @@
 		<a
 			href="{resolve('home')}?profile={data.profileId}{data.created ? '&created=true' : ''}"
 			class="text-sm text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]"
-			>Skip for now</a
 		>
+			Skip for now
+		</a>
 		<button
 			type="submit"
 			disabled={!ready || saving}

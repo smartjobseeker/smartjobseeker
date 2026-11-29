@@ -358,9 +358,9 @@
 		</summary>
 
 		<p class="mt-3 text-[var(--dash-text-secondary)]">
-			One test decides all of them: <strong class="text-[var(--dash-text)]"
-				>if someone has the left skill, do they necessarily have the right one?</strong
-			>
+			One test decides all of them: <strong class="text-[var(--dash-text)]">
+				if someone has the left skill, do they necessarily have the right one?
+			</strong>
 			If yes it is a match relation and the sentence should read true out loud. If no, it belongs in the
 			picture only — <code>inDomain</code> or <code>related</code> — and the matcher will never walk it.
 		</p>
@@ -409,8 +409,9 @@
 			{#if pendingRelations.length > 0}
 				<span
 					class="ml-2 rounded-full bg-[var(--dash-bg-inset)] px-2 py-0.5 text-xs font-normal text-[var(--dash-text-secondary)]"
-					>{pendingRelations.length}</span
 				>
+					{pendingRelations.length}
+				</span>
 			{/if}
 		</h2>
 		{#if supersededRelations.length > 0}
@@ -451,8 +452,9 @@
 			{#if pendingAliases.length > 0}
 				<span
 					class="ml-2 rounded-full bg-[var(--dash-bg-inset)] px-2 py-0.5 text-xs font-normal text-[var(--dash-text-secondary)]"
-					>{pendingAliases.length}</span
 				>
+					{pendingAliases.length}
+				</span>
 			{/if}
 		</h2>
 		<p class="px-4 pt-3 text-xs text-[var(--dash-text-secondary)]">
@@ -540,9 +542,9 @@
 					<li
 						class="flex items-center gap-2 border-b border-[var(--dash-border)] px-4 py-1.5 last:border-0"
 					>
-						<span class="flex-1 text-sm text-[var(--dash-text-secondary)]"
-							>“{a.alias}” = {a.label}</span
-						>
+						<span class="flex-1 text-sm text-[var(--dash-text-secondary)]">
+							“{a.alias}” = {a.label}
+						</span>
 						{@render action('?/restoreAlias', a.id, 'Restore', 'no')}
 					</li>
 				{/each}

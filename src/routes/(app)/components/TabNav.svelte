@@ -170,8 +170,10 @@
 		<span
 			class="rounded-full px-2 py-0.5 text-xs tabular-nums {active
 				? 'bg-[var(--dash-primary)]/15 text-[var(--dash-primary)]'
-				: 'bg-[var(--dash-border)]/60 text-[var(--dash-text-secondary)]'}">{tab.count}</span
+				: 'bg-[var(--dash-border)]/60 text-[var(--dash-text-secondary)]'}"
 		>
+			{tab.count}
+		</span>
 	{/if}
 	<!-- Hidden from screen readers because the link's title already says it. -->
 	{#if tab.attention}
@@ -200,8 +202,10 @@
 			bind:this={heightProbe}
 			class="pointer-events-none invisible absolute flex items-center gap-1.5 rounded-t-lg border-x border-t border-transparent px-3 text-sm font-medium whitespace-nowrap"
 			style="padding-top: 6px; padding-bottom: 6px;"
-			aria-hidden="true">X</span
+			aria-hidden="true"
 		>
+			X
+		</span>
 
 		{#if !overflows}
 			<!-- Single row: standard underline tabs -->

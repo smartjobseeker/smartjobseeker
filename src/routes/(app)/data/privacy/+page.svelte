@@ -28,9 +28,9 @@
 		What the app stores on your device is your login and a few preferences. Page statistics are
 		collected on our own server without cookies and without knowing who you are. The one choice
 		below is whether those statistics may be linked to your account. The
-		<a href={resolve('privacy')} class="text-[var(--dash-primary)] hover:underline"
-			>privacy policy</a
-		> has the full picture.
+		<a href={resolve('privacy')} class="text-[var(--dash-primary)] hover:underline">
+			privacy policy
+		</a> has the full picture.
 	</p>
 
 	<form

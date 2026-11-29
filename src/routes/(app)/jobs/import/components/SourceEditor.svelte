@@ -76,9 +76,9 @@
 		<label
 			class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
 			for="edit-keywords-{taskId}"
-			>Search keywords <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span
-			></label
 		>
+			Search keywords <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span>
+		</label>
 		<input
 			id="edit-keywords-{taskId}"
 			type="text"

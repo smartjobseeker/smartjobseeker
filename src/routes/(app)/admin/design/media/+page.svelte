@@ -127,9 +127,9 @@
 							</div>
 							<div class="mt-0.5 text-[var(--dash-text-secondary)]">
 								Hosted on
-								<ExternalLink href={MEDIA_HOST} class="dash-link"
-									>media.smartjobseeker.com</ExternalLink
-								>, built from code in <code>sjs-ops/promovideos</code>. Poster copy:
+								<ExternalLink href={MEDIA_HOST} class="dash-link">
+									media.smartjobseeker.com
+								</ExternalLink>, built from code in <code>sjs-ops/promovideos</code>. Poster copy:
 								<code>/brand/promo-poster.jpg</code>.
 							</div>
 							<div class="mt-2 flex flex-wrap gap-2">
@@ -137,8 +137,9 @@
 								<ExternalLink
 									href="{MEDIA_HOST}/w/{PROMO_FILM}"
 									class="inline-flex items-center rounded-lg border border-[var(--dash-border)] px-2.5 py-1 text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-									>Film: watch or download</ExternalLink
 								>
+									Film: watch or download
+								</ExternalLink>
 							</div>
 						</figcaption>
 					</figure>

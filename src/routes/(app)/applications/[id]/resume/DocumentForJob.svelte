@@ -815,8 +815,8 @@
 									? ` · ${sentTemplateName}`
 									: ''}{sentLocaleName ? ` · ${sentLocaleName}` : ''}{choseTailored
 									? ' · tailored for this job'
-									: ''}</span
-							>
+									: ''}
+							</span>
 						</p>
 					</div>
 					<div class="flex flex-wrap items-center gap-3">
@@ -980,8 +980,9 @@
 						     built it. `baseWhy` is set only when the ranking overrode that
 						     default, which is the one time the choice is worth a word. -->
 							Based on
-							<strong class="font-medium">{baseName || `your plain ${docLabel}`}</strong
-							>{#if baseWhy}
+							<strong class="font-medium">
+								{baseName || `your plain ${docLabel}`}
+							</strong>{#if baseWhy}
 								— {baseWhy}{/if}.
 							{#if versions.length > 0}
 								<button
@@ -1359,9 +1360,9 @@
 								{#if creditedCarried.length > 0}
 									<p class="mt-2 text-[10px] text-[var(--dash-text-secondary)]">
 										Already on the page inside another skill:
-										{#each creditedCarried as c, i (c.skill)}<span
-												>{i > 0 ? ', ' : ''}<strong>{c.skill}</strong> in “{c.carriedBy}”</span
-											>{/each}. A keyword search finds
+										{#each creditedCarried as c, i (c.skill)}<span>
+												{i > 0 ? ', ' : ''}<strong>{c.skill}</strong> in “{c.carriedBy}”
+											</span>{/each}. A keyword search finds
 										{creditedCarried.length === 1 ? 'it' : 'them'} there; a reader may not.
 									</p>
 								{/if}
@@ -1494,9 +1495,9 @@
 							{#if carried.length > 0}
 								<p class="mt-2 text-[10px] text-[var(--dash-text-secondary)]">
 									Already on the page inside another skill:
-									{#each carried as skill, i (skill.id)}<span
-											>{i > 0 ? ', ' : ''}<strong>{skill.name}</strong> in “{skill.carriedBy}”</span
-										>{/each}. A keyword search finds
+									{#each carried as skill, i (skill.id)}<span>
+											{i > 0 ? ', ' : ''}<strong>{skill.name}</strong> in “{skill.carriedBy}”
+										</span>{/each}. A keyword search finds
 									{carried.length === 1 ? 'it' : 'them'} there; a reader may not.
 								</p>
 							{/if}

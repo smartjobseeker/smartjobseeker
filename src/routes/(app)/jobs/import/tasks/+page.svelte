@@ -443,8 +443,10 @@
 					{:else}
 						No device connected — <a
 							href={resolve('jobs/import/devices')}
-							class="underline hover:text-[var(--dash-primary)]">Setup guide</a
+							class="underline hover:text-[var(--dash-primary)]"
 						>
+							Setup guide
+						</a>
 					{/if}
 				</div>
 			{/if}
@@ -583,9 +585,9 @@
 								{search.job_platform?.name || 'Search task'}
 								{#if search.note}
 									<span class="font-normal text-[var(--dash-text-secondary)]">—</span>
-									<span class="text-sm font-normal text-[var(--dash-text-secondary)]"
-										>{search.note}</span
-									>
+									<span class="text-sm font-normal text-[var(--dash-text-secondary)]">
+										{search.note}
+									</span>
 								{/if}
 							</h3>
 							<!-- Status / control pills, on their own row below the title -->
@@ -753,9 +755,9 @@
 											icon={statusIcon.icon}
 											class="{statusIcon.iconSize} {statusIcon.colorClass}"
 										/>
-										<span class="text-[var(--dash-text-muted)]"
-											>{search.status_message || 'Cancelled'}</span
-										>
+										<span class="text-[var(--dash-text-muted)]">
+											{search.status_message || 'Cancelled'}
+										</span>
 									</div>
 								{:else if search.last_run}
 									<div class="flex items-center gap-1.5 text-[var(--dash-text-secondary)]">
@@ -764,11 +766,11 @@
 											class="{statusIcon.iconSize} {statusIcon.colorClass}"
 										/>
 										<span class="font-medium text-[var(--dash-text-secondary)]">Last run</span>
-										<span
-											>{formatRelativeTime(search.last_run)}{#if search.last_run_jobs_found}
+										<span>
+											{formatRelativeTime(search.last_run)}{#if search.last_run_jobs_found}
 												({search.last_run_jobs_found}
-												jobs){/if}</span
-										>
+												jobs){/if}
+										</span>
 									</div>
 								{:else}
 									<div class="text-[var(--dash-text-muted)]">Never run</div>

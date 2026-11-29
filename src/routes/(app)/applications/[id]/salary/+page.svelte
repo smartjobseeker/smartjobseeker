@@ -520,9 +520,9 @@
 								{@render companyPicker()}
 								{#each suggestions as suggestion (suggestion.mode)}
 									<div class="flex flex-wrap items-center gap-2">
-										<span class="w-36 text-xs text-[var(--dash-text-secondary)]"
-											>{suggestion.title}</span
-										>
+										<span class="w-36 text-xs text-[var(--dash-text-secondary)]">
+											{suggestion.title}
+										</span>
 										{#each suggestion.options as option (option.period)}
 											<button
 												type="button"
@@ -587,8 +587,10 @@
 							Choose what Salary Prep works out for this job, or <button
 								type="button"
 								onclick={startEdit}
-								class="text-[var(--dash-primary)] hover:underline">enter your own</button
-							>.
+								class="text-[var(--dash-primary)] hover:underline"
+							>
+								enter your own
+							</button>.
 						</p>
 						{@render companyPicker()}
 						{#each suggestions as suggestion (suggestion.mode)}
@@ -636,8 +638,10 @@
 							No ask recorded yet.
 							<a
 								href={resolve('applications/salary')}
-								class="text-[var(--dash-primary)] hover:underline">Set up Salary Prep</a
-							> to get one worked out for each job, or enter it yourself.
+								class="text-[var(--dash-primary)] hover:underline"
+							>
+								Set up Salary Prep
+							</a> to get one worked out for each job, or enter it yourself.
 						</p>
 						<button
 							type="button"

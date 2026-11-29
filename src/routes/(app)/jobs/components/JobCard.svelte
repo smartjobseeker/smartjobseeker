@@ -272,17 +272,19 @@
 										class="rounded px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap {PAY_BADGE_CLASSES[
 											match.pay.verdict
 										]}"
-										title={match.pay.detail}>{PAY_VERDICT_LABELS[match.pay.verdict]}</span
+										title={match.pay.detail}
 									>
+										{PAY_VERDICT_LABELS[match.pay.verdict]}
+									</span>
 								{/if}
 							{/if}
 							{#if job.date_posted || job.date_created}
 								<span class="flex items-center gap-1 text-[var(--dash-text-secondary)]">
 									<FontAwesomeIcon icon={faCalendar} class="h-3 w-3" />
 									{timeAgo(job.date_posted || job.date_created)}
-									<span class="opacity-50"
-										>{formatMonthDay(job.date_posted || job.date_created, { fallback: '' })}</span
-									>
+									<span class="opacity-50">
+										{formatMonthDay(job.date_posted || job.date_created, { fallback: '' })}
+									</span>
 								</span>
 							{/if}
 						</div>

@@ -198,9 +198,9 @@
 											>
 												<FontAwesomeIcon icon={faDownload} class="h-3 w-3" />
 												<span class="max-w-32 truncate">{fileRecord.file.filename_download}</span>
-												<span class="text-[var(--dash-text-muted)]"
-													>{formatFileSize(fileRecord.file.filesize)}</span
-												>
+												<span class="text-[var(--dash-text-muted)]">
+													{formatFileSize(fileRecord.file.filesize)}
+												</span>
 											</a>
 										{/if}
 									{/each}
@@ -235,9 +235,9 @@
 															{reply.user?.name || 'You'}
 														</span>
 													{/if}
-													<span class="text-xs text-[var(--dash-text-muted)]"
-														>{formatDate(reply.created_at)}</span
-													>
+													<span class="text-xs text-[var(--dash-text-muted)]">
+														{formatDate(reply.created_at)}
+													</span>
 												</div>
 												<p class="whitespace-pre-wrap text-[var(--dash-text)]">{reply.message}</p>
 											</div>

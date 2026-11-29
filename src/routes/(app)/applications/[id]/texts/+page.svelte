@@ -364,9 +364,9 @@
 				<h3 class="mb-3 font-medium text-[var(--dash-text)]">Add Question</h3>
 				<div class="space-y-3">
 					<div>
-						<label for="new-question" class="mb-1 block text-sm text-[var(--dash-text-secondary)]"
-							>Question</label
-						>
+						<label for="new-question" class="mb-1 block text-sm text-[var(--dash-text-secondary)]">
+							Question
+						</label>
 						<input
 							type="text"
 							id="new-question"
@@ -477,9 +477,9 @@
 					<span class="text-sm text-[var(--dash-text-secondary)]">{previewPairs.length} found</span>
 				</div>
 				<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
-					Edit anything that looks off. Pairs marked <span class="text-[var(--dash-warning)]"
-						>needs review</span
-					>
+					Edit anything that looks off. Pairs marked <span class="text-[var(--dash-warning)]">
+						needs review
+					</span>
 					had an unclear split. Questions <span class="text-[var(--dash-info)]">already added</span> to
 					this application are skipped by default — you can add them anyway or use a pasted answer to
 					fill an empty one.
@@ -523,8 +523,10 @@
 							<div>
 								<label
 									class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-									for="pair-q-{i}">Question</label
+									for="pair-q-{i}"
 								>
+									Question
+								</label>
 								<input
 									id="pair-q-{i}"
 									type="text"
@@ -538,8 +540,10 @@
 							<div>
 								<label
 									class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-									for="pair-a-{i}">Answer</label
+									for="pair-a-{i}"
 								>
+									Answer
+								</label>
 								<textarea
 									id="pair-a-{i}"
 									bind:value={pair.answer}
