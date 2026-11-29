@@ -135,9 +135,9 @@
 								fill="none"
 							/>
 						</svg>
-						<span class="font-semibold tracking-wide text-[var(--dash-text)] uppercase"
-							>Smart Job Seeker</span
-						>
+						<span class="font-semibold tracking-wide text-[var(--dash-text)] uppercase">
+							Smart Job Seeker
+						</span>
 					</div>
 					<span class="text-xs text-[var(--dash-text-muted)]">Light background</span>
 				</div>
@@ -417,9 +417,11 @@
 					</p>
 				</div>
 				<div>
-					<code class="rounded bg-[var(--dash-bg)] px-1.5 py-0.5 text-xs text-[var(--dash-primary)]"
-						>Inline code</code
+					<code
+						class="rounded bg-[var(--dash-bg)] px-1.5 py-0.5 text-xs text-[var(--dash-primary)]"
 					>
+						Inline code
+					</code>
 				</div>
 			</div>
 			<p class="mt-4 text-xs text-[var(--dash-text-muted)]">

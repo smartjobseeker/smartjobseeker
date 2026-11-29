@@ -71,9 +71,9 @@
 		<div
 			class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-[var(--dash-bg-inset)] px-3 py-2"
 		>
-			<label for="adj-{row.option}" class="w-36 flex-shrink-0 text-sm text-[var(--dash-text)]"
-				>{row.label}</label
-			>
+			<label for="adj-{row.option}" class="w-36 flex-shrink-0 text-sm text-[var(--dash-text)]">
+				{row.label}
+			</label>
 			<div class="relative w-24 flex-shrink-0">
 				<input
 					id="adj-{row.option}"
@@ -90,8 +90,9 @@
 				/>
 				<span
 					class="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-[var(--dash-text-muted)]"
-					>%</span
 				>
+					%
+				</span>
 			</div>
 			{#if pct != null && pct !== 0}
 				<span class="text-xs text-[var(--dash-text-muted)]">

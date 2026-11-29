@@ -27,8 +27,10 @@
 		Access stops immediately, the data goes after 30 days, and there is no self-service undo.
 		<a
 			href={resolve('/guide/[slug]', { slug: 'your-data' })}
-			class="text-[var(--dash-primary)] hover:underline">Read the guide</a
-		>.
+			class="text-[var(--dash-primary)] hover:underline"
+		>
+			Read the guide
+		</a>.
 	</p>
 
 	{#if data.isDemo}

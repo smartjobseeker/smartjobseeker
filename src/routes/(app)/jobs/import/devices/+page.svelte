@@ -523,8 +523,10 @@
 			href={resolve('/guide/[slug]', { slug: 'devices' })}
 			target="_blank"
 			rel="noopener"
-			class="text-[var(--dash-primary)] hover:underline">How devices &amp; sharing work →</a
+			class="text-[var(--dash-primary)] hover:underline"
 		>
+			How devices &amp; sharing work →
+		</a>
 	</p>
 
 	<!-- Connection Status -->
@@ -555,8 +557,9 @@
 							{#if staleImage(preferredDevice)}
 								&middot; <span
 									title="The container image is older than the app code. Pull a new image to update Chrome, Node and the base OS."
-									>image v{staleImage(preferredDevice)}</span
 								>
+									image v{staleImage(preferredDevice)}
+								</span>
 							{/if}
 							&middot; connected {formatRelativeTime(preferredDevice.connectedAt)}
 							{#if preferredDevice.isShared && preferredDevice.ownerLabel}
@@ -603,8 +606,9 @@
 				<li class="flex gap-3">
 					<span
 						class="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[var(--dash-primary-light)] text-xs font-semibold text-[var(--dash-primary)]"
-						>1</span
 					>
+						1
+					</span>
 					<div class="flex-1">
 						<p class="mb-2 text-[var(--dash-text)]">Install</p>
 
@@ -668,15 +672,19 @@
 											href="https://nodejs.org/"
 											target="_blank"
 											rel="noopener"
-											class="text-[var(--dash-primary)] hover:underline">Node.js 20+</a
+											class="text-[var(--dash-primary)] hover:underline"
 										>
+											Node.js 20+
+										</a>
 										and
 										<a
 											href="https://www.rust-lang.org/tools/install"
 											target="_blank"
 											rel="noopener"
-											class="text-[var(--dash-primary)] hover:underline">Rust</a
-										>. Clone the repo and build:
+											class="text-[var(--dash-primary)] hover:underline"
+										>
+											Rust
+										</a>. Clone the repo and build:
 									</p>
 									<div
 										class="space-y-0.5 rounded bg-[var(--dash-card)] p-2 font-mono text-[var(--dash-text-secondary)]"
@@ -687,9 +695,9 @@
 										<div>npm run tauri:build</div>
 									</div>
 									<p>
-										The installer will be in <code class="rounded bg-[var(--dash-card)] px-1"
-											>src-tauri/target/release/bundle/</code
-										>.
+										The installer will be in <code class="rounded bg-[var(--dash-card)] px-1">
+											src-tauri/target/release/bundle/
+										</code>.
 									</p>
 								</div>
 							{/if}
@@ -720,8 +728,9 @@
 										Docker Compose (recommended)
 									</p>
 									<p class="mb-2 text-xs text-[var(--dash-text-secondary)]">
-										Create a <code class="rounded bg-[var(--dash-bg)] px-1">docker-compose.yml</code
-										> file:
+										Create a <code class="rounded bg-[var(--dash-bg)] px-1">
+											docker-compose.yml
+										</code> file:
 									</p>
 									<div
 										class="overflow-x-auto rounded-lg bg-[var(--dash-bg)] p-3 font-mono text-xs text-[var(--dash-text-secondary)]"
@@ -746,9 +755,9 @@ volumes:
   chrome_data:</pre>
 									</div>
 									<p class="mt-2 text-xs text-[var(--dash-text-secondary)]">
-										Then run: <code class="rounded bg-[var(--dash-bg)] px-1"
-											>docker compose up -d</code
-										>
+										Then run: <code class="rounded bg-[var(--dash-bg)] px-1">
+											docker compose up -d
+										</code>
 									</p>
 								</div>
 
@@ -772,9 +781,9 @@ volumes:
 									<p class="mb-1 text-xs font-medium text-[var(--dash-text)]">TrueNAS Scale</p>
 									<p class="text-xs text-[var(--dash-text-secondary)]">
 										Use <strong>Custom App</strong> with image
-										<code class="rounded bg-[var(--dash-bg)] px-1"
-											>gitaarik036/sjs-browser:latest</code
-										>. Add environment variables
+										<code class="rounded bg-[var(--dash-bg)] px-1">
+											gitaarik036/sjs-browser:latest
+										</code>. Add environment variables
 										<code class="rounded bg-[var(--dash-bg)] px-1">SJS_SERVER_URL</code>
 										and <code class="rounded bg-[var(--dash-bg)] px-1">SJS_API_TOKEN</code>. Set
 										shared memory to 512 MB.
@@ -789,12 +798,15 @@ volumes:
 											href="https://github.com/gitaarik/sjs-browser/releases"
 											target="_blank"
 											rel="noopener"
-											class="underline">GitHub</a
+											class="underline"
 										>
+											GitHub
+										</a>
 										and verifies its signature against a public key baked into the image. To pin a specific
 										version: set
-										<code class="rounded bg-[var(--dash-bg)] px-1">SJS_BROWSER_CHANNEL=v0.5.27</code
-										>. To opt out entirely: set it to
+										<code class="rounded bg-[var(--dash-bg)] px-1">
+											SJS_BROWSER_CHANNEL=v0.5.27
+										</code>. To opt out entirely: set it to
 										<code class="rounded bg-[var(--dash-bg)] px-1">disabled</code>. Pull a new image
 										(<code class="rounded bg-[var(--dash-bg)] px-1">docker compose pull</code>)
 										every few months for Chrome and base-OS bumps.
@@ -814,8 +826,9 @@ volumes:
 				<li class="flex gap-3">
 					<span
 						class="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[var(--dash-primary-light)] text-xs font-semibold text-[var(--dash-primary)]"
-						>2</span
 					>
+						2
+					</span>
 					<div>
 						<p class="text-[var(--dash-text)]">Create a device key below</p>
 						<p>Each device needs its own key. The key name identifies the device.</p>
@@ -826,8 +839,9 @@ volumes:
 				<li class="flex gap-3">
 					<span
 						class="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[var(--dash-primary-light)] text-xs font-semibold text-[var(--dash-primary)]"
-						>3</span
 					>
+						3
+					</span>
 					<div>
 						<p class="text-[var(--dash-text)]">Connect the device</p>
 						{#if installTab === 'desktop'}
@@ -843,9 +857,9 @@ volumes:
 							</p>
 						{:else}
 							<p>
-								Replace <code class="rounded bg-[var(--dash-bg)] px-1 text-xs"
-									>your-api-key-here</code
-								> in the config with your device key and start the container.
+								Replace <code class="rounded bg-[var(--dash-bg)] px-1 text-xs">
+									your-api-key-here
+								</code> in the config with your device key and start the container.
 							</p>
 						{/if}
 					</div>
@@ -855,8 +869,9 @@ volumes:
 				<li class="flex gap-3">
 					<span
 						class="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[var(--dash-primary-light)] text-xs font-semibold text-[var(--dash-primary)]"
-						>4</span
 					>
+						4
+					</span>
 					<div>
 						<p class="text-[var(--dash-text)]">Start importing</p>
 						<p>
@@ -920,8 +935,9 @@ volumes:
 				<span class="text-[var(--dash-text-muted)]">Device key:</span>
 				<code
 					class="min-w-0 flex-1 truncate rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1 font-mono text-[var(--dash-text-secondary)]"
-					>{newlyCreatedKey}</code
 				>
+					{newlyCreatedKey}
+				</code>
 				<span class="shrink-0"><CopyButton text={newlyCreatedKey} /></span>
 			</div>
 
@@ -1114,8 +1130,9 @@ volumes:
 											{#if staleImage(deviceStatus)}
 												&middot; <span
 													title="The container image is older than the app code. Pull a new image to update Chrome, Node and the base OS."
-													>image v{staleImage(deviceStatus)}</span
 												>
+													image v{staleImage(deviceStatus)}
+												</span>
 											{/if}
 											&middot; connected {formatRelativeTime(deviceStatus.connectedAt)}
 										{:else}
@@ -1289,8 +1306,9 @@ volumes:
 									{#if staleImage(sharedStatus)}
 										&middot; <span
 											title="The container image is older than the app code. Pull a new image to update Chrome, Node and the base OS."
-											>image v{staleImage(sharedStatus)}</span
 										>
+											image v{staleImage(sharedStatus)}
+										</span>
 									{/if}
 									&middot; connected {formatRelativeTime(sharedStatus.connectedAt)}
 									&middot; shared by {ownerLabel}
@@ -1349,8 +1367,10 @@ volumes:
 						<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
 							No contacts yet — invite someone with a link below, or <a
 								href={resolve('contacts')}
-								class="text-[var(--dash-primary)] hover:underline">add a contact</a
-							> to share directly.
+								class="text-[var(--dash-primary)] hover:underline"
+							>
+								add a contact
+							</a> to share directly.
 						</p>
 					{:else}
 						<!-- Currently shared with -->
@@ -1372,9 +1392,9 @@ volumes:
 												>
 													{(share.user.name || share.user.email)[0].toUpperCase()}
 												</div>
-												<span class="text-sm text-[var(--dash-text)]"
-													>{share.user.name || share.user.email}</span
-												>
+												<span class="text-sm text-[var(--dash-text)]">
+													{share.user.name || share.user.email}
+												</span>
 											</div>
 											<button
 												type="button"
@@ -1411,9 +1431,9 @@ volumes:
 											>
 												{(contact.name || contact.email)[0].toUpperCase()}
 											</div>
-											<span class="text-sm text-[var(--dash-text)]"
-												>{contact.name || contact.email}</span
-											>
+											<span class="text-sm text-[var(--dash-text)]">
+												{contact.name || contact.email}
+											</span>
 										</button>
 									{/each}
 								</div>
@@ -1440,8 +1460,9 @@ volumes:
 							<div class="flex items-center gap-2">
 								<code
 									class="min-w-0 flex-1 truncate rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-1.5 font-mono text-xs text-[var(--dash-text-secondary)]"
-									>{inviteLink}</code
 								>
+									{inviteLink}
+								</code>
 								<span class="shrink-0"><CopyButton text={inviteLink} /></span>
 							</div>
 							<p class="mt-1.5 text-xs text-[var(--dash-text-muted)]">

@@ -354,9 +354,9 @@
 		{/each}
 	</div>
 	<div class="mt-4 flex items-center justify-end gap-2">
-		<span class="mr-auto text-xs text-[var(--dash-text-muted)]"
-			>Drag the chips to reorder, then save.</span
-		>
+		<span class="mr-auto text-xs text-[var(--dash-text-muted)]">
+			Drag the chips to reorder, then save.
+		</span>
 		<button
 			type="button"
 			onclick={cancelReorder}
@@ -384,15 +384,19 @@
 					<span
 						class={tech.field.status === 'error'
 							? 'text-[var(--dash-error)]'
-							: 'text-[var(--dash-text)]'}>{tech.data.name || 'Technology'}</span
+							: 'text-[var(--dash-text)]'}
 					>
+						{tech.data.name || 'Technology'}
+					</span>
 					<VisibilityMark tags={tech.data.tags} {templates} />
 					{#if showVersionTags && versionTags.length > 0}
 						<span
 							class="inline-flex items-center gap-1 rounded border border-teal-500/30 bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-medium text-teal-600"
 							title={versionTags.join(', ')}
-							><FontAwesomeIcon icon={faTags} class="h-2 w-2" /> {versionTags.length}</span
 						>
+							<FontAwesomeIcon icon={faTags} class="h-2 w-2" />
+							{versionTags.length}
+						</span>
 					{/if}
 				</button>
 
@@ -408,8 +412,9 @@
 							<label
 								for="{uid}-name"
 								class="mb-1 block text-[10px] tracking-wide text-[var(--dash-text-muted)] uppercase"
-								>Name</label
 							>
+								Name
+							</label>
 							<input
 								id="{uid}-name"
 								type="text"

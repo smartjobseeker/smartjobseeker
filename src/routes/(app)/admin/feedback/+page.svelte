@@ -129,8 +129,9 @@
 			class="rounded-full border px-2 py-0.5 text-xs transition-colors {!categoryFilter
 				? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
 				: 'border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:border-[var(--dash-text-muted)]'}"
-			>All categories</a
 		>
+			All categories
+		</a>
 		{#each Object.entries(categoryLabels) as [value, label] (value)}
 			<a
 				href="{resolve('admin/feedback')}?{statusFilter
@@ -139,8 +140,9 @@
 				class="rounded-full border px-2 py-0.5 text-xs transition-colors {categoryFilter === value
 					? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
 					: 'border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:border-[var(--dash-text-muted)]'}"
-				>{label}</a
 			>
+				{label}
+			</a>
 		{/each}
 	</div>
 
@@ -218,9 +220,9 @@
 										>
 											<FontAwesomeIcon icon={faDownload} class="h-3 w-3" />
 											<span class="max-w-32 truncate">{fileRecord.file.filename_download}</span>
-											<span class="text-[var(--dash-text-muted)]"
-												>{formatFileSize(fileRecord.file.filesize)}</span
-											>
+											<span class="text-[var(--dash-text-muted)]">
+												{formatFileSize(fileRecord.file.filesize)}
+											</span>
 										</a>
 									{/if}
 								{/each}
@@ -243,11 +245,9 @@
 								</ExternalLink>
 							{/if}
 							{#if entry.subscribers?.length > 0}
-								<span
-									>{entry.subscribers.length} subscriber{entry.subscribers.length !== 1
-										? 's'
-										: ''}</span
-								>
+								<span>
+									{entry.subscribers.length} subscriber{entry.subscribers.length !== 1 ? 's' : ''}
+								</span>
 							{/if}
 						</div>
 
@@ -273,9 +273,9 @@
 													{reply.user?.name || reply.user?.email || 'User'}
 												</span>
 											{/if}
-											<span class="text-xs text-[var(--dash-text-muted)]"
-												>{formatDate(reply.created_at)}</span
-											>
+											<span class="text-xs text-[var(--dash-text-muted)]">
+												{formatDate(reply.created_at)}
+											</span>
 										</div>
 										<p class="whitespace-pre-wrap text-[var(--dash-text)]">{reply.message}</p>
 									</div>
@@ -307,14 +307,16 @@
 									<button
 										type="submit"
 										class="rounded bg-[var(--dash-primary)] px-2 py-1 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
-										>Save</button
 									>
+										Save
+									</button>
 									<button
 										type="button"
 										onclick={() => (editingNoteId = null)}
 										class="rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)]"
-										>Cancel</button
 									>
+										Cancel
+									</button>
 								</div>
 							</form>
 						{:else if entry.admin_note}
@@ -325,16 +327,17 @@
 									icon={faStickyNote}
 									class="mt-0.5 h-3 w-3 flex-shrink-0 text-amber-500"
 								/>
-								<span class="text-[var(--dash-text-secondary)]"
-									><span class="font-medium text-amber-600 dark:text-amber-400">Internal:</span>
-									{entry.admin_note}</span
-								>
+								<span class="text-[var(--dash-text-secondary)]">
+									<span class="font-medium text-amber-600 dark:text-amber-400">Internal:</span>
+									{entry.admin_note}
+								</span>
 								<button
 									type="button"
 									onclick={() => startEditNote(entry.id, entry.admin_note)}
 									class="ml-auto flex-shrink-0 text-xs text-[var(--dash-text-muted)] hover:text-[var(--dash-primary)]"
-									>edit</button
 								>
+									edit
+								</button>
 							</div>
 						{/if}
 
@@ -363,14 +366,16 @@
 										type="submit"
 										disabled={!replyText.trim()}
 										class="rounded bg-blue-600 px-2 py-1 text-xs text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
-										>Reply</button
 									>
+										Reply
+									</button>
 									<button
 										type="button"
 										onclick={() => (replyingToId = null)}
 										class="rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)]"
-										>Cancel</button
 									>
+										Cancel
+									</button>
 								</div>
 							</form>
 						{/if}
@@ -402,14 +407,16 @@
 										type="submit"
 										disabled={!mergeTargetId}
 										class="rounded bg-[var(--dash-primary)] px-2 py-1 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50"
-										>Merge</button
 									>
+										Merge
+									</button>
 									<button
 										type="button"
 										onclick={() => (mergingId = null)}
 										class="rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)]"
-										>Cancel</button
 									>
+										Cancel
+									</button>
 								</div>
 							</form>
 						{/if}

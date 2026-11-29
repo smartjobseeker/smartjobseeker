@@ -238,8 +238,10 @@
 	<div>
 		<label
 			class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-			for="add-platform">Site</label
+			for="add-platform"
 		>
+			Site
+		</label>
 		<PlatformCombobox
 			id="add-platform"
 			{platforms}
@@ -263,8 +265,10 @@
 		<div>
 			<label
 				class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-				for="add-custom-url">Job search URL</label
+				for="add-custom-url"
 			>
+				Job search URL
+			</label>
 			<input
 				id="add-custom-url"
 				type="url"
@@ -290,8 +294,9 @@
 			<label
 				class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
 				for="add-custom-name"
-				>Site name <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span></label
 			>
+				Site name <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span>
+			</label>
 			<input
 				id="add-custom-name"
 				type="text"
@@ -312,9 +317,9 @@
 			<label
 				class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
 				for="add-keywords"
-				>Search keywords <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span
-				></label
 			>
+				Search keywords <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span>
+			</label>
 			<input
 				id="add-keywords"
 				type="text"
@@ -331,8 +336,9 @@
 				<label
 					class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
 					for="add-where"
-					>Where <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span></label
 				>
+					Where <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span>
+				</label>
 				<PlacePicker
 					id="add-where"
 					allowText
@@ -353,9 +359,9 @@
 
 	<div class="border-t border-[var(--dash-border)] pt-3">
 		<p class="mb-2 text-xs font-medium text-[var(--dash-text-secondary)]">
-			Filter preferences <span class="font-normal text-[var(--dash-text-muted)]"
-				>(optional — the scraper applies them per-platform)</span
-			>
+			Filter preferences <span class="font-normal text-[var(--dash-text-muted)]">
+				(optional — the scraper applies them per-platform)
+			</span>
 		</p>
 		<FilterPicker bind:filters compact={true} />
 		{#if !keywordsApply}
@@ -368,9 +374,9 @@
 	</div>
 
 	<div>
-		<label class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]" for="add-note"
-			>Note <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span></label
-		>
+		<label class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]" for="add-note">
+			Note <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span>
+		</label>
 		<input
 			id="add-note"
 			type="text"
@@ -399,8 +405,9 @@
 			<label
 				class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
 				for="add-countries"
-				>Where <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span></label
 			>
+				Where <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span>
+			</label>
 			<PlacePicker
 				id="add-countries"
 				multiple
@@ -413,9 +420,9 @@
 					bind:checked={feedRemote}
 					class="h-4 w-4 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
 				/>
-				<span class="text-sm text-[var(--dash-text-secondary)]"
-					>Also remote postings from any country</span
-				>
+				<span class="text-sm text-[var(--dash-text-secondary)]">
+					Also remote postings from any country
+				</span>
 			</label>
 			<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
 				A city or a province counts as its country, a region as all of its countries. Leave empty
@@ -467,14 +474,16 @@
 				type="button"
 				onclick={onCancel}
 				class="rounded-lg border border-[var(--dash-border)] px-4 py-2 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-				>Cancel</button
 			>
+				Cancel
+			</button>
 			<button
 				type="submit"
 				disabled={!canSubmit}
 				class="rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-60"
-				>{submitting ? 'Adding…' : 'Add Task'}</button
 			>
+				{submitting ? 'Adding…' : 'Add Task'}
+			</button>
 		</div>
 	</div>
 </form>

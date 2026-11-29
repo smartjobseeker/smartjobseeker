@@ -157,8 +157,10 @@
 	<p class="text-sm text-[var(--dash-text-secondary)]">
 		New to this? <a
 			href={resolve('/guide/[slug]', { slug: 'connected-apps' })}
-			class="text-[var(--dash-primary)] hover:underline">Connecting your own AI</a
-		> walks through it, and explains what each choice below actually costs you.
+			class="text-[var(--dash-primary)] hover:underline"
+		>
+			Connecting your own AI
+		</a> walks through it, and explains what each choice below actually costs you.
 	</p>
 
 	<div class="rounded-lg border border-[var(--dash-border)] p-4">
@@ -338,14 +340,14 @@
 							<p class="text-sm text-[var(--dash-text-secondary)]">
 								{#if key.lastUsed}
 									{client ? `${client} · last active` : 'Last active'}
-									<time datetime={key.lastUsed.toISOString()} title={exactly(key.lastUsed)}
-										>{timeAgo(key.lastUsed)}</time
-									>
+									<time datetime={key.lastUsed.toISOString()} title={exactly(key.lastUsed)}>
+										{timeAgo(key.lastUsed)}
+									</time>
 								{:else}
 									Created
-									<time datetime={key.createdAt.toISOString()} title={exactly(key.createdAt)}
-										>{timeAgo(key.createdAt)}</time
-									>
+									<time datetime={key.createdAt.toISOString()} title={exactly(key.createdAt)}>
+										{timeAgo(key.createdAt)}
+									</time>
 								{/if}
 							</p>
 						</div>

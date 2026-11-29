@@ -112,8 +112,9 @@
 					{#if app.job?.company}
 						<span
 							class="max-w-[45%] flex-shrink-0 truncate font-normal text-[var(--dash-text-secondary)]"
-							>{app.job.company}</span
 						>
+							{app.job.company}
+						</span>
 					{/if}
 				</h1>
 			{/if}

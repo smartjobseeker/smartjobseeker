@@ -149,20 +149,23 @@
 								{#if chat.request_type}
 									<span
 										class="rounded-full bg-blue-500/10 px-1.5 py-0.5 text-xs text-blue-600 dark:text-blue-400"
-										>{chat.request_type}</span
 									>
+										{chat.request_type}
+									</span>
 								{/if}
 								{#if chat.followup_to}
 									<span
 										class="rounded-full bg-orange-500/10 px-1.5 py-0.5 text-xs text-orange-600 dark:text-orange-400"
-										>followup to #{chat.followup_to}</span
 									>
+										followup to #{chat.followup_to}
+									</span>
 								{/if}
 								{#if chat.error}
 									<span
 										class="rounded-full bg-red-500/10 px-1.5 py-0.5 text-xs text-red-600 dark:text-red-400"
-										>error</span
 									>
+										error
+									</span>
 								{/if}
 							</div>
 							<div class="mt-1 flex items-center gap-3 text-xs text-[var(--dash-text-muted)]">
@@ -199,19 +202,23 @@
 							<div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--dash-text-muted)]">
 								<span><strong>ID:</strong> {expandedDetail.id}</span>
 								<span><strong>Profile:</strong> {expandedDetail.profile}</span>
-								{#if expandedDetail.provider}<span
-										><strong>Provider:</strong> {expandedDetail.provider}</span
-									>{/if}
-								{#if expandedDetail.model}<span><strong>Model:</strong> {expandedDetail.model}</span
-									>{/if}
-								{#if expandedDetail.followup_to}<span
-										><strong>Followup to:</strong> #{expandedDetail.followup_to}</span
-									>{/if}
+								{#if expandedDetail.provider}<span>
+										<strong>Provider:</strong>
+										{expandedDetail.provider}
+									</span>{/if}
+								{#if expandedDetail.model}<span>
+										<strong>Model:</strong>
+										{expandedDetail.model}
+									</span>{/if}
+								{#if expandedDetail.followup_to}<span>
+										<strong>Followup to:</strong> #{expandedDetail.followup_to}
+									</span>{/if}
 								{#if chat.trace_id && data.traceUrl}<ExternalLink
 										href={data.traceUrl + chat.trace_id}
 										class="text-[var(--dash-primary)] hover:underline"
-										>Trace in Langfuse</ExternalLink
-									>{/if}
+									>
+										Trace in Langfuse
+									</ExternalLink>{/if}
 							</div>
 
 							<!-- Expandable sections -->
@@ -230,9 +237,9 @@
 													: ''}"
 											/>
 											{section.label}
-											<span class="font-normal text-[var(--dash-text-muted)]"
-												>({section.value.length.toLocaleString()} chars)</span
-											>
+											<span class="font-normal text-[var(--dash-text-muted)]">
+												({section.value.length.toLocaleString()} chars)
+											</span>
 										</button>
 										{#if expandedSection === section.key}
 											<pre

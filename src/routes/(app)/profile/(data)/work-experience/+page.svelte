@@ -328,8 +328,9 @@
 										{#each exp.work_experience_technologies as tech (tech.id)}
 											<span
 												class="rounded bg-[var(--dash-bg)] px-2 py-1 text-xs text-[var(--dash-text)]"
-												>{tech.name}</span
 											>
+												{tech.name}
+											</span>
 										{/each}
 									</div>
 								</div>

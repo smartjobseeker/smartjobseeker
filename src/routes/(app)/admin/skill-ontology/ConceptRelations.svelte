@@ -178,15 +178,18 @@
 			<button
 				type="button"
 				class="underline decoration-dotted underline-offset-2 hover:text-[var(--dash-primary)]"
-				onclick={() => onpivot(far)}>{far.label}</button
+				onclick={() => onpivot(far)}
 			>
+				{far.label}
+			</button>
 		{:else}
 			<button
 				type="button"
 				class="underline decoration-dotted underline-offset-2 hover:text-[var(--dash-primary)]"
 				onclick={() => onpivot(far)}
-				>{r.relation === 'covers' ? `“${far.label}”` : far.label}</button
 			>
+				{r.relation === 'covers' ? `“${far.label}”` : far.label}
+			</button>
 			{verbFor(r.relation)}
 			<span>{concept.label}</span>
 		{/if}

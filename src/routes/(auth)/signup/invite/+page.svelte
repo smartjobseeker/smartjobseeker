@@ -68,9 +68,9 @@
 
 				<div class="space-y-4">
 					<div>
-						<label for="invite-name" class="block text-sm font-medium text-[var(--dash-text)]"
-							>Name</label
-						>
+						<label for="invite-name" class="block text-sm font-medium text-[var(--dash-text)]">
+							Name
+						</label>
 						<input
 							id="invite-name"
 							type="text"
@@ -80,9 +80,9 @@
 						/>
 					</div>
 					<div>
-						<label for="invite-email" class="block text-sm font-medium text-[var(--dash-text)]"
-							>Email</label
-						>
+						<label for="invite-email" class="block text-sm font-medium text-[var(--dash-text)]">
+							Email
+						</label>
 						<input
 							id="invite-email"
 							type="email"
@@ -92,9 +92,9 @@
 						/>
 					</div>
 					<div>
-						<label for="invite-password" class="block text-sm font-medium text-[var(--dash-text)]"
-							>Password</label
-						>
+						<label for="invite-password" class="block text-sm font-medium text-[var(--dash-text)]">
+							Password
+						</label>
 						<input
 							id="invite-password"
 							name="password"
@@ -110,8 +110,10 @@
 					<div>
 						<label
 							for="invite-confirm-password"
-							class="block text-sm font-medium text-[var(--dash-text)]">Confirm password</label
+							class="block text-sm font-medium text-[var(--dash-text)]"
 						>
+							Confirm password
+						</label>
 						<input
 							id="invite-confirm-password"
 							name="confirm_password"

@@ -192,8 +192,9 @@
 						{#if profile.matchCommunityJobs}
 							<span
 								class="rounded bg-[var(--dash-primary)]/10 px-1.5 py-0.5 text-xs text-[var(--dash-primary)]"
-								>community</span
 							>
+								community
+							</span>
 						{/if}
 					</div>
 					{#if matcherState?.lastUpdated}
@@ -268,9 +269,9 @@
 			<h3 class="mb-3 text-sm font-medium text-[var(--dash-text)]">
 				Recent Errors
 				{#if matcherState && matcherState.recentErrors?.length > 0}
-					<span class="font-normal text-[var(--dash-text-muted)]"
-						>({matcherState.recentErrors.length})</span
-					>
+					<span class="font-normal text-[var(--dash-text-muted)]">
+						({matcherState.recentErrors.length})
+					</span>
 				{/if}
 			</h3>
 

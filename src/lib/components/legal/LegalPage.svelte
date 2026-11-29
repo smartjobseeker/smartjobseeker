@@ -15,9 +15,9 @@
 
 <main class="min-h-screen bg-[var(--dash-bg)] px-6 py-16 text-[var(--dash-text)] transition-colors">
 	<div class="mx-auto max-w-3xl">
-		<a href={resolve('/(auth)')} class="text-sm text-[var(--dash-primary)] hover:underline"
-			>← Smart Job Seeker</a
-		>
+		<a href={resolve('/(auth)')} class="text-sm text-[var(--dash-primary)] hover:underline">
+			← Smart Job Seeker
+		</a>
 		{#if draft}
 			<div
 				class="mt-6 rounded-md border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-[var(--dash-text)]"

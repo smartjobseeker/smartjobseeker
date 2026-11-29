@@ -182,8 +182,10 @@
 		A version decides which parts of your profile a document prints — it is not a separate copy.
 		<a
 			href={resolve('/guide/[slug]', { slug: 'resumes-and-cvs' })}
-			class="text-[var(--dash-primary)] hover:underline">How versions work</a
-		>.
+			class="text-[var(--dash-primary)] hover:underline"
+		>
+			How versions work
+		</a>.
 	</p>
 
 	<!-- Language switcher: re-lenses every doc link + the generate button.
@@ -442,8 +444,10 @@
 													locale: selectedLocale
 												})}
 												target="_blank"
-												class="dash-link-ext">HTML</a
+												class="dash-link-ext"
 											>
+												HTML
+											</a>
 											<a
 												href={profileDocUrl({
 													profileSlug: ps,
@@ -455,8 +459,10 @@
 													locale: selectedLocale
 												})}
 												target="_blank"
-												class="dash-link-ext">PDF</a
+												class="dash-link-ext"
 											>
+												PDF
+											</a>
 											<!-- eslint-enable svelte/no-navigation-without-resolve -->
 										</div>
 									</div>
@@ -474,8 +480,10 @@
 													locale: selectedLocale
 												})}
 												target="_blank"
-												class="dash-link-ext">HTML</a
+												class="dash-link-ext"
 											>
+												HTML
+											</a>
 											<a
 												href={profileDocUrl({
 													profileSlug: ps,
@@ -487,8 +495,10 @@
 													locale: selectedLocale
 												})}
 												target="_blank"
-												class="dash-link-ext">PDF</a
+												class="dash-link-ext"
 											>
+												PDF
+											</a>
 											<!-- eslint-enable svelte/no-navigation-without-resolve -->
 										</div>
 									</div>

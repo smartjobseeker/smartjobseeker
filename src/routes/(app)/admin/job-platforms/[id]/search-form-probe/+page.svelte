@@ -283,8 +283,10 @@
 					Discovery requires login, so we need to know where the login form is.
 					<a
 						href={resolve('/(app)/admin/job-platforms/[id]', { id: String(data.platform.id) })}
-						class="font-medium underline">Set it on the platform</a
+						class="font-medium underline"
 					>
+						Set it on the platform
+					</a>
 					first, then come back here.
 				</p>
 			</div>
@@ -325,14 +327,14 @@
 				</p>
 				{#if featuredRun}
 					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-						Credential: <span class="text-[var(--dash-text)]"
-							>{credentialLabel(featuredRun.platform_credential_id)}</span
-						>
+						Credential: <span class="text-[var(--dash-text)]">
+							{credentialLabel(featuredRun.platform_credential_id)}
+						</span>
 						{#if featuredRun.sjsbrowser_api_key_id}
-							· Device: <span class="text-[var(--dash-text)]"
-								>{deviceLabel(featuredRun.sjsbrowser_api_key_id) ??
-									`#${featuredRun.sjsbrowser_api_key_id}`}</span
-							>
+							· Device: <span class="text-[var(--dash-text)]">
+								{deviceLabel(featuredRun.sjsbrowser_api_key_id) ??
+									`#${featuredRun.sjsbrowser_api_key_id}`}
+							</span>
 						{/if}
 					</p>
 				{/if}
@@ -412,8 +414,9 @@
 				<label
 					class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
 					for="discovery-device"
-					>Device <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span></label
 				>
+					Device <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span>
+				</label>
 				<select
 					id="discovery-device"
 					bind:value={selectedDeviceId}
@@ -436,8 +439,9 @@
 		<h2 class="text-xs font-medium tracking-wide text-[var(--dash-text-muted)] uppercase">
 			Run history <span
 				class="font-normal tracking-normal text-[var(--dash-text-muted)] normal-case"
-				>({data.runs.length})</span
 			>
+				({data.runs.length})
+			</span>
 		</h2>
 		{#if data.runs.length === 0}
 			<div
@@ -487,9 +491,9 @@
 									{/if}
 								</div>
 							</div>
-							<span class="text-xs font-medium {statusListColor(run.status)} shrink-0"
-								>{run.status}</span
-							>
+							<span class="text-xs font-medium {statusListColor(run.status)} shrink-0">
+								{run.status}
+							</span>
 						</button>
 						{#if expanded}
 							<div class="border-t border-[var(--dash-border)] px-4 pt-2 pb-4">
@@ -504,8 +508,10 @@
 										href={resolve('/(app)/admin/job-platforms/search-form-probe/[id]', {
 											id: String(run.id)
 										})}
-										class="underline hover:text-[var(--dash-primary)]">Open run page</a
+										class="underline hover:text-[var(--dash-primary)]"
 									>
+										Open run page
+									</a>
 									for a permalink to this run.
 								</p>
 							</div>

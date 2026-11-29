@@ -376,9 +376,9 @@
 									{:else}
 										<span class="h-2 w-2 flex-shrink-0 rounded-full {statusDot(run.status)}"></span>
 									{/if}
-									<span class="text-xs font-medium {statusColor(run.status)} uppercase"
-										>{run.status}</span
-									>
+									<span class="text-xs font-medium {statusColor(run.status)} uppercase">
+										{run.status}
+									</span>
 									<a
 										href={resolve('/(app)/jobs/import/tasks/[id]', {
 											id: String(run.searchTask.id)
@@ -411,11 +411,11 @@
 									class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--dash-text-muted)]"
 								>
 									<span>{formatTime(run.startedAt)}</span>
-									<span
-										>{formatDuration(run.startedAt, run.finishedAt)}{isActive(run.status)
+									<span>
+										{formatDuration(run.startedAt, run.finishedAt)}{isActive(run.status)
 											? ' (running)'
-											: ''}</span
-									>
+											: ''}
+									</span>
 									{#if run.jobsFound !== null}
 										<span>{run.jobsFound} jobs found</span>
 									{/if}

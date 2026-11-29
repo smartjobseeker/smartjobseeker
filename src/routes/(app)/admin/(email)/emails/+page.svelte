@@ -130,8 +130,9 @@
 				class="rounded-full border px-2 py-0.5 text-xs transition-colors {statusFilter === tab.value
 					? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
 					: 'border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:border-[var(--dash-text-muted)]'}"
-				>{tab.label} <span class="opacity-70">{tab.count}</span></a
 			>
+				{tab.label} <span class="opacity-70">{tab.count}</span>
+			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{/each}
 	</div>
@@ -218,16 +219,18 @@
 											class="rounded px-2 py-0.5 text-xs transition-colors {showHtml
 												? 'bg-[var(--dash-primary)]/10 font-medium text-[var(--dash-primary)]'
 												: 'text-[var(--dash-text-muted)] hover:text-[var(--dash-text-secondary)]'}"
-											>Preview</button
 										>
+											Preview
+										</button>
 										<button
 											type="button"
 											onclick={() => (showHtml = false)}
 											class="rounded px-2 py-0.5 text-xs transition-colors {!showHtml
 												? 'bg-[var(--dash-primary)]/10 font-medium text-[var(--dash-primary)]'
 												: 'text-[var(--dash-text-muted)] hover:text-[var(--dash-text-secondary)]'}"
-											>Source</button
 										>
+											Source
+										</button>
 									</div>
 									{#if showHtml}
 										<iframe
@@ -256,8 +259,9 @@
 					<a
 						href={filterUrl({ type: typeFilter, status: statusFilter, page: String(page - 1) })}
 						class="rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-sm text-[var(--dash-text-secondary)] transition-colors hover:border-[var(--dash-text-muted)]"
-						>Previous</a
 					>
+						Previous
+					</a>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				{/if}
 				<span class="text-sm text-[var(--dash-text-muted)]">
@@ -268,8 +272,9 @@
 					<a
 						href={filterUrl({ type: typeFilter, status: statusFilter, page: String(page + 1) })}
 						class="rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-sm text-[var(--dash-text-secondary)] transition-colors hover:border-[var(--dash-text-muted)]"
-						>Next</a
 					>
+						Next
+					</a>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				{/if}
 			</div>

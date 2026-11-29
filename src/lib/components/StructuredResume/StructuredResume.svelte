@@ -250,18 +250,18 @@
 	</div>
 	<table class="page">
 		<thead>
-			<tr
-				><td class="badge-cell">
+			<tr>
+				<td class="badge-cell">
 					{#if badgeUrl}<img class="badge" src={badgeUrl} alt="" />{/if}
-				</td></tr
-			>
+				</td>
+			</tr>
 		</thead>
 		<tfoot>
-			<tr
-				><td class="footer-cell">
+			<tr>
+				<td class="footer-cell">
 					{#if footerUrl}<img class="footer" src={footerUrl} alt="" />{/if}
-				</td></tr
-			>
+				</td>
+			</tr>
 		</tfoot>
 		<tbody>
 			<tr>

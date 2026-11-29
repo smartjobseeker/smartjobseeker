@@ -87,8 +87,10 @@
 		manage presets, see signals, and review change history. The feeds' boards and sweeps are under
 		<a
 			href={resolve('/(app)/admin/job-platforms/feeds')}
-			class="text-[var(--dash-primary)] hover:underline">Feeds</a
-		>.
+			class="text-[var(--dash-primary)] hover:underline"
+		>
+			Feeds
+		</a>.
 	</p>
 
 	{#if form?.error}
@@ -121,8 +123,10 @@
 				<div>
 					<label
 						class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-						for="new-name">Name</label
+						for="new-name"
 					>
+						Name
+					</label>
 					<input
 						id="new-name"
 						name="name"
@@ -139,8 +143,10 @@
 				<div>
 					<label
 						class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-						for="new-key">Key</label
+						for="new-key"
 					>
+						Key
+					</label>
 					<input
 						id="new-key"
 						name="key"
@@ -160,8 +166,10 @@
 				<div class="md:col-span-2">
 					<label
 						class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-						for="new-url">Base URL</label
+						for="new-url"
 					>
+						Base URL
+					</label>
 					<input
 						id="new-url"
 						name="url"
@@ -175,8 +183,10 @@
 				<div>
 					<label
 						class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-						for="new-status">Status</label
+						for="new-status"
 					>
+						Status
+					</label>
 					<select
 						id="new-status"
 						name="status"
@@ -194,8 +204,10 @@
 				<div>
 					<label
 						class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-						for="new-type">Type</label
+						for="new-type"
 					>
+						Type
+					</label>
 					<select
 						id="new-type"
 						name="type"
@@ -211,8 +223,10 @@
 				<div class="md:col-span-2">
 					<label
 						class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-						for="new-login">Login page URL</label
+						for="new-login"
 					>
+						Login page URL
+					</label>
 					<input
 						id="new-login"
 						name="login_page_url"
@@ -228,8 +242,10 @@
 				<div class="md:col-span-2">
 					<label
 						class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-						for="new-search">Search page URL</label
+						for="new-search"
 					>
+						Search page URL
+					</label>
 					<input
 						id="new-search"
 						name="search_page_url"
@@ -284,8 +300,10 @@
 						<td class="px-3 py-2 font-medium">
 							<a
 								href={resolve('/(app)/admin/job-platforms/[id]', { id: String(platform.id) })}
-								class="text-[var(--dash-primary)] hover:underline">{platform.name}</a
+								class="text-[var(--dash-primary)] hover:underline"
 							>
+								{platform.name}
+							</a>
 							<ExternalLink
 								href={platform.url}
 								target="_blank"
@@ -305,16 +323,19 @@
 								'published'
 									? 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300'
 									: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'}"
-								>{platform.status}</span
 							>
+								{platform.status}
+							</span>
 						</td>
 						<td class="px-3 py-2 text-xs whitespace-nowrap tabular-nums">
 							{#if platform.fetch_mode === 'feed'}
 								<a
 									href={resolve('/(app)/admin/job-platforms/feeds')}
 									class="text-[var(--dash-primary)] hover:underline"
-									title="A career-site feed: no search form, the worker sweeps the boards">feed</a
+									title="A career-site feed: no search form, the worker sweeps the boards"
 								>
+									feed
+								</a>
 							{:else if platform.search_page_url}
 								<span class="text-green-600 dark:text-green-400">configured</span>
 							{:else}
@@ -323,20 +344,20 @@
 						</td>
 						<td class="px-3 py-2 text-xs whitespace-nowrap tabular-nums">
 							{#if platform.success_count + platform.failure_count > 0}
-								<span class="text-green-600 dark:text-green-400" title="Successful runs"
-									>{platform.success_count}</span
-								>
+								<span class="text-green-600 dark:text-green-400" title="Successful runs">
+									{platform.success_count}
+								</span>
 								<span class="mx-0.5 text-[var(--dash-text-muted)]">/</span>
-								<span class="text-red-600 dark:text-red-400" title="Failed runs"
-									>{platform.failure_count}</span
-								>
+								<span class="text-red-600 dark:text-red-400" title="Failed runs">
+									{platform.failure_count}
+								</span>
 							{:else}
 								<span class="text-[var(--dash-text-muted)]">—</span>
 							{/if}
 						</td>
-						<td class="px-3 py-2 text-[var(--dash-text-secondary)] tabular-nums"
-							>{platform.change_count}</td
-						>
+						<td class="px-3 py-2 text-[var(--dash-text-secondary)] tabular-nums">
+							{platform.change_count}
+						</td>
 						<td class="px-3 py-2 text-right">
 							<a
 								href={resolve('/(app)/admin/job-platforms/[id]', { id: String(platform.id) })}

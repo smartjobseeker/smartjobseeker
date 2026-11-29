@@ -94,8 +94,10 @@
 									<a
 										href="{activityHref}#r{item.record_id}"
 										class="ml-1 text-xs whitespace-nowrap text-[var(--dash-text-muted)] underline transition-colors hover:text-[var(--dash-primary)]"
-										title="The entry this came from">source</a
+										title="The entry this came from"
 									>
+										source
+									</a>
 									<!-- eslint-enable svelte/no-navigation-without-resolve -->
 								{/if}
 								{#if correcting !== keyOf(item)}
@@ -106,8 +108,9 @@
 											correction = '';
 										}}
 										class="ml-1 text-xs whitespace-nowrap text-[var(--dash-text-muted)] underline opacity-60 transition-opacity group-hover:opacity-100 hover:text-[var(--dash-primary)] focus:opacity-100"
-										>not right?</button
 									>
+										not right?
+									</button>
 								{:else}
 									<form
 										method="POST"
@@ -173,8 +176,9 @@
 					<a
 						href={activityHref}
 						class="underline transition-colors hover:text-[var(--dash-primary)]"
-						>{entryCount} activity {entryCount === 1 ? 'entry' : 'entries'}</a
-					>{#if updatedAt}<span> {timeAgo(updatedAt)}</span>{/if}.
+					>
+						{entryCount} activity {entryCount === 1 ? 'entry' : 'entries'}
+					</a>{#if updatedAt}<span> {timeAgo(updatedAt)}</span>{/if}.
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 					Rebuilt whenever one changes.
 				</span>
@@ -186,9 +190,11 @@
 					<!-- eslint-disable svelte/no-navigation-without-resolve -->
 					<a
 						href={activityHref}
-						class="underline transition-colors hover:text-[var(--dash-primary)]">Activity</a
-					><!-- eslint-enable svelte/no-navigation-without-resolve -->: a pasted email, an uploaded
-					transcript or contract, a note. Nothing there yet.
+						class="underline transition-colors hover:text-[var(--dash-primary)]"
+					>
+						Activity
+					</a><!-- eslint-enable svelte/no-navigation-without-resolve -->: a pasted email, an
+					uploaded transcript or contract, a note. Nothing there yet.
 				{:else if !expected}
 					Your one entry is short enough to read as it is. Facts are picked out once there is more,
 					or a longer entry.

@@ -178,8 +178,10 @@
 			href={resolve('/guide/[slug]', { slug: 'how-it-works' })}
 			target="_blank"
 			rel="noopener"
-			class="text-[var(--dash-primary)] hover:underline">how Smart Job Seeker works</a
-		>.
+			class="text-[var(--dash-primary)] hover:underline"
+		>
+			how Smart Job Seeker works
+		</a>.
 	</p>
 
 	<form
@@ -304,8 +306,9 @@
 								{label}
 								<span
 									class="rounded-full bg-[var(--dash-primary)]/10 px-1 font-semibold text-[var(--dash-primary)] sm:px-1.5"
-									>{count}</span
 								>
+									{count}
+								</span>
 							</span>
 						{/each}
 					</div>

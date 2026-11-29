@@ -32,8 +32,9 @@
 	<label
 		for={id}
 		class="mb-1.5 block text-xs font-medium tracking-wide text-[var(--dash-text-muted)] uppercase"
-		>{label}</label
 	>
+		{label}
+	</label>
 	<div class="flex flex-wrap items-center gap-2">
 		<input
 			{id}

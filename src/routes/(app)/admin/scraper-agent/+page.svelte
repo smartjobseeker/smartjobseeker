@@ -272,9 +272,9 @@
 						class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
 					>
 						Goal
-						<span class="font-normal text-[var(--dash-text-muted)]"
-							>— what should the results look like?</span
-						>
+						<span class="font-normal text-[var(--dash-text-muted)]">
+							— what should the results look like?
+						</span>
 					</label>
 					<textarea
 						id="goal"
@@ -375,9 +375,9 @@
 							{:else}
 								<span class="h-2 w-2 flex-shrink-0 rounded-full {statusDot(session.status)}"></span>
 							{/if}
-							<span class="text-xs font-medium {statusColor(session.status)} uppercase"
-								>{session.status}</span
-							>
+							<span class="text-xs font-medium {statusColor(session.status)} uppercase">
+								{session.status}
+							</span>
 							<span class="truncate text-sm font-medium text-[var(--dash-text)]">
 								{session.searchTaskName}
 							</span>

@@ -110,8 +110,9 @@
 			class="rounded-full border px-2 py-0.5 text-xs transition-colors {!handlerFilter
 				? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
 				: 'border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:border-[var(--dash-text-muted)]'}"
-			>All handlers</a
 		>
+			All handlers
+		</a>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{#each Object.entries(handlerLabels) as [value, label] (value)}
 			<!-- eslint-disable svelte/no-navigation-without-resolve -->
@@ -120,8 +121,9 @@
 				class="rounded-full border px-2 py-0.5 text-xs transition-colors {handlerFilter === value
 					? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
 					: 'border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:border-[var(--dash-text-muted)]'}"
-				>{label}</a
 			>
+				{label}
+			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{/each}
 	</div>
@@ -195,16 +197,16 @@
 										{#if email.extracted_code}
 											<div class="flex items-center gap-2 text-xs">
 												<span class="font-medium text-[var(--dash-text-secondary)]">Code:</span>
-												<code class="rounded bg-green-50 px-1.5 py-0.5 font-mono text-green-700"
-													>{email.extracted_code}</code
-												>
+												<code class="rounded bg-green-50 px-1.5 py-0.5 font-mono text-green-700">
+													{email.extracted_code}
+												</code>
 											</div>
 										{/if}
 										{#if email.extracted_link}
 											<div class="flex items-start gap-2 text-xs">
-												<span class="flex-shrink-0 font-medium text-[var(--dash-text-secondary)]"
-													>Link:</span
-												>
+												<span class="flex-shrink-0 font-medium text-[var(--dash-text-secondary)]">
+													Link:
+												</span>
 												<ExternalLink
 													href={email.extracted_link}
 													target="_blank"
@@ -233,16 +235,18 @@
 											class="rounded px-2 py-0.5 text-xs transition-colors {!showHtml
 												? 'bg-[var(--dash-primary)]/10 font-medium text-[var(--dash-primary)]'
 												: 'text-[var(--dash-text-muted)] hover:text-[var(--dash-text-secondary)]'}"
-											>Text</button
 										>
+											Text
+										</button>
 										<button
 											type="button"
 											onclick={() => (showHtml = true)}
 											class="rounded px-2 py-0.5 text-xs transition-colors {showHtml
 												? 'bg-[var(--dash-primary)]/10 font-medium text-[var(--dash-primary)]'
 												: 'text-[var(--dash-text-muted)] hover:text-[var(--dash-text-secondary)]'}"
-											>HTML</button
 										>
+											HTML
+										</button>
 									</div>
 									{#if showHtml}
 										<!-- Rendered HTML in sandboxed iframe -->
@@ -293,8 +297,9 @@
 							page: String(page - 1)
 						})}
 						class="rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-sm text-[var(--dash-text-secondary)] transition-colors hover:border-[var(--dash-text-muted)]"
-						>Previous</a
 					>
+						Previous
+					</a>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				{/if}
 				<span class="text-sm text-[var(--dash-text-muted)]">
@@ -309,8 +314,9 @@
 							page: String(page + 1)
 						})}
 						class="rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-sm text-[var(--dash-text-secondary)] transition-colors hover:border-[var(--dash-text-muted)]"
-						>Next</a
 					>
+						Next
+					</a>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				{/if}
 			</div>

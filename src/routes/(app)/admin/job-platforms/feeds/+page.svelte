@@ -111,8 +111,10 @@
 							{#if p.platform_id !== null}
 								<a
 									href={resolve('/(app)/admin/job-platforms/[id]', { id: String(p.platform_id) })}
-									class="text-[var(--dash-primary)] hover:underline">{p.platform_name}</a
+									class="text-[var(--dash-primary)] hover:underline"
 								>
+									{p.platform_name}
+								</a>
 							{:else}
 								{p.provider}
 							{/if}
@@ -120,22 +122,22 @@
 						</td>
 						<td class="px-3 py-2 text-right tabular-nums">{fmt(p.live)}</td>
 						<td class="px-3 py-2 text-right tabular-nums">{fmt(p.throttled)}</td>
-						<td class="px-3 py-2 text-right text-[var(--dash-text-muted)] tabular-nums"
-							>{fmt(p.gone)}</td
-						>
-						<td class="px-3 py-2 text-right text-[var(--dash-text-muted)] tabular-nums"
-							>{fmt(p.closed)}</td
-						>
+						<td class="px-3 py-2 text-right text-[var(--dash-text-muted)] tabular-nums">
+							{fmt(p.gone)}
+						</td>
+						<td class="px-3 py-2 text-right text-[var(--dash-text-muted)] tabular-nums">
+							{fmt(p.closed)}
+						</td>
 						<td class="px-3 py-2 text-right tabular-nums">{fmt(p.open_postings)}</td>
 						<td class="px-3 py-2 text-right tabular-nums">{fmt(p.open_30d)}</td>
 						<td class="px-3 py-2 text-xs whitespace-nowrap text-[var(--dash-text-secondary)]">
 							{#if p.last_fetched_at}
-								<span title={new Date(p.last_fetched_at).toLocaleString()}
-									>{timeAgo(p.last_fetched_at)}</span
-								>
+								<span title={new Date(p.last_fetched_at).toLocaleString()}>
+									{timeAgo(p.last_fetched_at)}
+								</span>
 								<span class="text-[var(--dash-text-muted)]">
-									· {fmt(p.fetched_24h)} of {fmt(p.live + p.throttled)} in 24h</span
-								>
+									· {fmt(p.fetched_24h)} of {fmt(p.live + p.throttled)} in 24h
+								</span>
 							{:else}
 								<span class="text-[var(--dash-text-muted)]">never</span>
 							{/if}
@@ -238,23 +240,27 @@
 										href={resolve('/(app)/admin/job-platforms/feeds/[boardId]', {
 											boardId: String(b.id)
 										})}
-										class="text-[var(--dash-primary)] hover:underline">{b.provider}/{b.slug}</a
+										class="text-[var(--dash-primary)] hover:underline"
 									>
+										{b.provider}/{b.slug}
+									</a>
 								</td>
 								<td class="px-3 py-2">
 									<span
 										class="inline-flex items-center rounded px-2 py-0.5 text-xs {statusClass(
 											b.status
-										)}">{statusLabel(b.status)}</span
+										)}"
 									>
+										{statusLabel(b.status)}
+									</span>
 								</td>
 								<td class="px-3 py-2 text-right tabular-nums">{b.consecutive_failures}</td>
-								<td class="px-3 py-2 text-xs whitespace-nowrap text-[var(--dash-text-secondary)]"
-									>{timeAgo(b.last_fetched_at)}</td
-								>
-								<td class="px-3 py-2 font-mono text-xs text-[var(--dash-text-secondary)]"
-									>{b.last_error}</td
-								>
+								<td class="px-3 py-2 text-xs whitespace-nowrap text-[var(--dash-text-secondary)]">
+									{timeAgo(b.last_fetched_at)}
+								</td>
+								<td class="px-3 py-2 font-mono text-xs text-[var(--dash-text-secondary)]">
+									{b.last_error}
+								</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -268,9 +274,9 @@
 		<h2 class="text-lg font-medium text-[var(--dash-text)]">Boards</h2>
 		<form method="GET" class="flex flex-wrap items-end gap-2">
 			<div>
-				<label class="mb-1 block text-xs text-[var(--dash-text-secondary)]" for="q"
-					>Slug or company</label
-				>
+				<label class="mb-1 block text-xs text-[var(--dash-text-secondary)]" for="q">
+					Slug or company
+				</label>
 				<input
 					id="q"
 					name="q"
@@ -281,9 +287,9 @@
 				/>
 			</div>
 			<div>
-				<label class="mb-1 block text-xs text-[var(--dash-text-secondary)]" for="provider"
-					>Provider</label
-				>
+				<label class="mb-1 block text-xs text-[var(--dash-text-secondary)]" for="provider">
+					Provider
+				</label>
 				<select id="provider" name="provider" class={inputClass} value={data.filters.provider}>
 					<option value="">any</option>
 					{#each data.providers as p (p.provider)}
@@ -292,9 +298,9 @@
 				</select>
 			</div>
 			<div>
-				<label class="mb-1 block text-xs text-[var(--dash-text-secondary)]" for="status"
-					>Status</label
-				>
+				<label class="mb-1 block text-xs text-[var(--dash-text-secondary)]" for="status">
+					Status
+				</label>
 				<select id="status" name="status" class={inputClass} value={data.filters.status}>
 					<option value="">any</option>
 					{#each ATS_BOARD_STATUSES as s (s)}
@@ -332,8 +338,10 @@
 									href={resolve('/(app)/admin/job-platforms/feeds/[boardId]', {
 										boardId: String(b.id)
 									})}
-									class="text-[var(--dash-primary)] hover:underline">{b.provider}/{b.slug}</a
+									class="text-[var(--dash-primary)] hover:underline"
 								>
+									{b.provider}/{b.slug}
+								</a>
 								{#if atsCareersUrl(b.provider, b.slug)}
 									<ExternalLink
 										href={atsCareersUrl(b.provider, b.slug) ?? ''}
@@ -351,16 +359,19 @@
 								<span
 									class="inline-flex items-center rounded px-2 py-0.5 text-xs {statusClass(
 										b.status
-									)}">{statusLabel(b.status)}</span
+									)}"
 								>
+									{statusLabel(b.status)}
+								</span>
 							</td>
 							<td class="px-3 py-2 text-right tabular-nums">{fmt(b.posting_count)}</td>
 							<td class="px-3 py-2 text-xs whitespace-nowrap text-[var(--dash-text-secondary)]">
 								{#if b.last_fetched_at}
 									{timeAgo(b.last_fetched_at)}
 									{#if b.last_error}
-										<span class="text-red-600 dark:text-red-400" title={b.last_error}>· failed</span
-										>
+										<span class="text-red-600 dark:text-red-400" title={b.last_error}>
+											· failed
+										</span>
 									{/if}
 								{:else}
 									<span class="text-[var(--dash-text-muted)]">never</span>
@@ -371,9 +382,9 @@
 					{/each}
 					{#if data.boards.length === 0}
 						<tr class="border-t border-[var(--dash-border)]">
-							<td colspan="6" class="px-3 py-6 text-center text-[var(--dash-text-muted)]"
-								>No boards match.</td
-							>
+							<td colspan="6" class="px-3 py-6 text-center text-[var(--dash-text-muted)]">
+								No boards match.
+							</td>
 						</tr>
 					{/if}
 				</tbody>

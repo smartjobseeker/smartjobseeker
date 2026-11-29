@@ -231,8 +231,10 @@
 					<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
 						For trackable links with view limits and expiration, use <a
 							href={resolve('profile/share')}
-							class="text-[var(--dash-primary)] hover:underline">Share Links</a
-						>.
+							class="text-[var(--dash-primary)] hover:underline"
+						>
+							Share Links
+						</a>.
 					</p>
 					<div class="space-y-2">
 						<label class="flex cursor-pointer items-start gap-1.5 text-sm text-[var(--dash-text)]">
@@ -245,9 +247,9 @@
 							<span>
 								Use as public resume
 								{#if getReplacedPublicResumeName() && editPublicResume}
-									<span class="text-xs text-[var(--dash-warning)]"
-										>(replaces {getReplacedPublicResumeName()})</span
-									>
+									<span class="text-xs text-[var(--dash-warning)]">
+										(replaces {getReplacedPublicResumeName()})
+									</span>
 								{/if}
 							</span>
 						</label>
@@ -261,9 +263,9 @@
 							<span>
 								Use as public CV
 								{#if getReplacedPublicCvName() && editPublicCv}
-									<span class="text-xs text-[var(--dash-warning)]"
-										>(replaces {getReplacedPublicCvName()})</span
-									>
+									<span class="text-xs text-[var(--dash-warning)]">
+										(replaces {getReplacedPublicCvName()})
+									</span>
 								{/if}
 							</span>
 						</label>
@@ -364,8 +366,10 @@
 		{#if !hasTaggedItems}
 			<p class="text-sm text-[var(--dash-text-secondary)]">
 				No items are tagged with this version yet. Add the <code
-					class="rounded bg-[var(--dash-bg)] px-1.5 py-0.5 font-mono text-xs">{version.slug}</code
-				> tag to work experiences, education, or side projects to include them in this version.
+					class="rounded bg-[var(--dash-bg)] px-1.5 py-0.5 font-mono text-xs"
+				>
+					{version.slug}
+				</code> tag to work experiences, education, or side projects to include them in this version.
 			</p>
 		{:else}
 			<div class="tagged-items space-y-4">
@@ -378,8 +382,9 @@
 							/>
 							<span
 								class="text-xs font-medium tracking-wide text-[var(--dash-text-secondary)] uppercase"
-								>Work Experience</span
 							>
+								Work Experience
+							</span>
 						</div>
 						<div class="flex flex-wrap gap-2">
 							{#each tagUsage.workExperiences as item (item.id)}
@@ -387,8 +392,10 @@
 									href={resolve('/(app)/profile/(data)/work-experience/[id]', {
 										id: String(item.id)
 									})}
-									class="dash-link-ext">{item.name || 'Untitled'}</a
+									class="dash-link-ext"
 								>
+									{item.name || 'Untitled'}
+								</a>
 							{/each}
 						</div>
 					</div>
@@ -403,15 +410,18 @@
 							/>
 							<span
 								class="text-xs font-medium tracking-wide text-[var(--dash-text-secondary)] uppercase"
-								>Education</span
 							>
+								Education
+							</span>
 						</div>
 						<div class="flex flex-wrap gap-2">
 							{#each tagUsage.education as item (item.id)}
 								<a
 									href={resolve('/(app)/profile/(data)/education/[id]', { id: String(item.id) })}
-									class="dash-link-ext">{item.name || 'Untitled'}</a
+									class="dash-link-ext"
 								>
+									{item.name || 'Untitled'}
+								</a>
 							{/each}
 						</div>
 					</div>
@@ -426,8 +436,9 @@
 							/>
 							<span
 								class="text-xs font-medium tracking-wide text-[var(--dash-text-secondary)] uppercase"
-								>Side Projects</span
 							>
+								Side Projects
+							</span>
 						</div>
 						<div class="flex flex-wrap gap-2">
 							{#each tagUsage.sideProjects as item (item.id)}
@@ -435,8 +446,10 @@
 									href={resolve('/(app)/profile/(data)/side-projects/[id]', {
 										id: String(item.id)
 									})}
-									class="dash-link-ext">{item.name || 'Untitled'}</a
+									class="dash-link-ext"
 								>
+									{item.name || 'Untitled'}
+								</a>
 							{/each}
 						</div>
 					</div>
@@ -451,14 +464,15 @@
 							/>
 							<span
 								class="text-xs font-medium tracking-wide text-[var(--dash-text-secondary)] uppercase"
-								>Skills</span
 							>
+								Skills
+							</span>
 						</div>
 						<div class="flex flex-wrap gap-2">
 							{#each tagUsage.skills as item (item.id)}
-								<a href={resolve('profile/skills')} class="dash-link-ext"
-									>{item.name || 'Untitled'}</a
-								>
+								<a href={resolve('profile/skills')} class="dash-link-ext">
+									{item.name || 'Untitled'}
+								</a>
 							{/each}
 						</div>
 					</div>
@@ -473,8 +487,9 @@
 							/>
 							<span
 								class="text-xs font-medium tracking-wide text-[var(--dash-text-secondary)] uppercase"
-								>Achievements</span
 							>
+								Achievements
+							</span>
 						</div>
 						<div class="flex flex-wrap gap-2">
 							{#each tagUsage.achievements as item (item.id)}
@@ -482,8 +497,10 @@
 									href={resolve('/(app)/profile/(data)/work-experience/[id]', {
 										id: String(item.work_experience_id)
 									})}
-									class="dash-link-ext">{item.name || 'Untitled'}</a
+									class="dash-link-ext"
 								>
+									{item.name || 'Untitled'}
+								</a>
 							{/each}
 						</div>
 					</div>

@@ -93,8 +93,9 @@
 					<a
 						href={resolve('profile/edit')}
 						class="font-medium underline hover:text-green-900 dark:hover:text-green-100"
-						>profile data page</a
-					>.
+					>
+						profile data page
+					</a>.
 				</p>
 			</div>
 			<button

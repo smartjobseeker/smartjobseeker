@@ -430,9 +430,9 @@
 		{/each}
 	</div>
 	<div class="mt-3 flex items-center justify-end gap-2">
-		<span class="mr-auto text-xs text-[var(--dash-text-muted)]"
-			>Drag to reorder, then {onReorderSave ? 'save' : 'done'}.</span
-		>
+		<span class="mr-auto text-xs text-[var(--dash-text-muted)]">
+			Drag to reorder, then {onReorderSave ? 'save' : 'done'}.
+		</span>
 		<button
 			type="button"
 			onclick={cancelReorder}
@@ -464,9 +464,9 @@
 					: ''} {isDeleted ? 'bg-[var(--dash-bg)]/50 opacity-50' : ''}"
 			>
 				{#if isDeleted}
-					<span class="flex-1 px-4 py-3 text-[var(--dash-text-secondary)] line-through"
-						>{shown.text}</span
-					>
+					<span class="flex-1 px-4 py-3 text-[var(--dash-text-secondary)] line-through">
+						{shown.text}
+					</span>
 					<button
 						type="button"
 						onclick={() => onUndoRemove?.(index)}
@@ -594,8 +594,9 @@
 						<FontAwesomeIcon icon={faTags} class="h-3.5 w-3.5 text-[var(--dash-text-secondary)]" />
 						Resume / CV Versions
 						{#if !showVersionTags_popup && editTags.length > 0}
-							<span class="text-xs font-normal text-[var(--dash-primary)]">({editTags.length})</span
-							>
+							<span class="text-xs font-normal text-[var(--dash-primary)]">
+								({editTags.length})
+							</span>
 						{/if}
 					</button>
 

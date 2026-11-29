@@ -218,9 +218,9 @@
 							<span class="h-2.5 w-2.5 flex-shrink-0 rounded-full {statusDot(session.status)}"
 							></span>
 						{/if}
-						<span class="text-sm font-semibold {statusColor(session.status)} uppercase"
-							>{session.status}</span
-						>
+						<span class="text-sm font-semibold {statusColor(session.status)} uppercase">
+							{session.status}
+						</span>
 						{#if session.status === 'active' && latestStage && latestStage !== 'done'}
 							<span class="text-xs {stageColor(latestStage)}">
 								— {stageLabel(latestStage)}
@@ -490,8 +490,10 @@
 						<span class="font-medium text-[var(--dash-text-muted)]">Continue session:</span>
 						<code
 							class="ml-1 cursor-pointer rounded bg-[var(--dash-border)]/30 px-1.5 py-0.5 text-[10px] text-[var(--dash-text-secondary)] select-all"
-							title="Click to select, then copy">claude --resume {session.claudeSessionId}</code
+							title="Click to select, then copy"
 						>
+							claude --resume {session.claudeSessionId}
+						</code>
 					</div>
 				{/if}
 

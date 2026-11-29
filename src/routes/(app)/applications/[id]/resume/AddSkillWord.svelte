@@ -180,8 +180,9 @@
 					<label
 						for="word-group-{uid}"
 						class="mb-1 block text-[10px] tracking-wide text-[var(--dash-text-muted)] uppercase"
-						>Skill group</label
 					>
+						Skill group
+					</label>
 					<select
 						id="word-group-{uid}"
 						name="category_id"
@@ -198,8 +199,9 @@
 					<label
 						for="word-position-{uid}"
 						class="mb-1 block text-[10px] tracking-wide text-[var(--dash-text-muted)] uppercase"
-						>Position</label
 					>
+						Position
+					</label>
 					<select
 						id="word-position-{uid}"
 						name="before_skill_id"

@@ -36,8 +36,10 @@
 			aria-current={link.current ? 'page' : undefined}
 			class="rounded-3xl px-4 py-2 text-sm font-semibold transition-colors {link.current
 				? 'bg-(--pf-bright) text-white'
-				: 'text-(--pf-strong) hover:text-(--pf-accent-text)'}">{link.label}</a
+				: 'text-(--pf-strong) hover:text-(--pf-accent-text)'}"
 		>
+			{link.label}
+		</a>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	{/each}
 </nav>

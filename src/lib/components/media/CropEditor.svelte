@@ -310,12 +310,12 @@
 							class="mt-0.5 inline-block h-3 w-3 shrink-0 rounded-sm border
 								{zone.kind === 'covered' ? 'border-red-500 bg-red-500/30' : 'border-dashed border-yellow-400'}"
 						></span>
-						<span
-							>{zone.label ??
+						<span>
+							{zone.label ??
 								(zone.kind === 'covered'
 									? 'Covered by something else on the platform'
-									: 'Shown on every screen')}</span
-						>
+									: 'Shown on every screen')}
+						</span>
 					</li>
 				{/each}
 			</ul>

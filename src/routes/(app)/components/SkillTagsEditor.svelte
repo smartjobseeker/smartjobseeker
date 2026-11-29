@@ -485,22 +485,26 @@
 						<span
 							class="
                 rounded border px-1.5 py-0.5 text-[10px] font-medium {levelColors[item.skill.level]}
-              ">{getLevelLabel(item.skill.level)}</span
+              "
 						>
+							{getLevelLabel(item.skill.level)}
+						</span>
 					{/if}
 					{#if showExperience && item.skill.yearsExperience}
 						<span
 							class="rounded border border-purple-500/30 bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-medium text-purple-600"
-							>{item.skill.yearsExperience}y</span
 						>
+							{item.skill.yearsExperience}y
+						</span>
 					{/if}
 					{#if showVersionTags && versionTagCount(item.skill.tags) > 0}
 						<span
 							class="inline-flex items-center gap-1 rounded border border-teal-500/30 bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-medium text-teal-600"
 							title={item.skill.tags!.join(', ')}
-							><FontAwesomeIcon icon={faTags} class="h-2 w-2" />
-							{versionTagCount(item.skill.tags)}</span
 						>
+							<FontAwesomeIcon icon={faTags} class="h-2 w-2" />
+							{versionTagCount(item.skill.tags)}
+						</span>
 					{/if}
 				</div>
 			</div>
@@ -546,21 +550,26 @@
 						<span
 							class="
                 rounded border px-1.5 py-0.5 text-[10px] font-medium {levelColors[skill.level]}
-              ">{getLevelLabel(skill.level)}</span
+              "
 						>
+							{getLevelLabel(skill.level)}
+						</span>
 					{/if}
 					{#if showExperience && skill.yearsExperience}
 						<span
 							class="rounded border border-purple-500/30 bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-medium text-purple-600"
-							>{skill.yearsExperience}y</span
 						>
+							{skill.yearsExperience}y
+						</span>
 					{/if}
 					{#if showVersionTags && versionTagCount(skill.tags) > 0}
 						<span
 							class="inline-flex items-center gap-1 rounded border border-teal-500/30 bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-medium text-teal-600"
 							title={skill.tags!.join(', ')}
-							><FontAwesomeIcon icon={faTags} class="h-2 w-2" /> {versionTagCount(skill.tags)}</span
 						>
+							<FontAwesomeIcon icon={faTags} class="h-2 w-2" />
+							{versionTagCount(skill.tags)}
+						</span>
 					{/if}
 				</button>
 
@@ -576,8 +585,9 @@
 							<label
 								for="{uid}-{index}-name"
 								class="mb-1 block text-[10px] tracking-wide text-[var(--dash-text-muted)] uppercase"
-								>Name</label
 							>
+								Name
+							</label>
 							<input
 								id="{uid}-{index}-name"
 								type="text"
@@ -594,8 +604,9 @@
 							<label
 								for="{uid}-{index}-level"
 								class="mb-1 block text-[10px] tracking-wide text-[var(--dash-text-muted)] uppercase"
-								>Level</label
 							>
+								Level
+							</label>
 							<select
 								id="{uid}-{index}-level"
 								bind:value={skills[index].level}
@@ -611,8 +622,9 @@
 							<label
 								for="{uid}-{index}-years"
 								class="mb-1 block text-[10px] tracking-wide text-[var(--dash-text-muted)] uppercase"
-								>Years of experience</label
 							>
+								Years of experience
+							</label>
 							<input
 								id="{uid}-{index}-years"
 								type="number"

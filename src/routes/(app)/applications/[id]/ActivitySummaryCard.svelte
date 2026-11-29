@@ -76,8 +76,9 @@
 						<a
 							href={activityHref}
 							class="underline transition-colors hover:text-[var(--dash-primary)]"
-							>{entryCount} activity {entryCount === 1 ? 'entry' : 'entries'}</a
-						>{#if updatedAt}<span>, {timeAgo(updatedAt)}</span>{/if}
+						>
+							{entryCount} activity {entryCount === 1 ? 'entry' : 'entries'}
+						</a>{#if updatedAt}<span>, {timeAgo(updatedAt)}</span>{/if}
 						<!-- eslint-enable svelte/no-navigation-without-resolve -->
 					</span>
 				</p>
@@ -87,8 +88,10 @@
 					<!-- eslint-disable svelte/no-navigation-without-resolve -->
 					<a
 						href={activityHref}
-						class="underline transition-colors hover:text-[var(--dash-primary)]">activity entry</a
+						class="underline transition-colors hover:text-[var(--dash-primary)]"
 					>
+						activity entry
+					</a>
 					changes, so adding or editing one will produce it.
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				</p>

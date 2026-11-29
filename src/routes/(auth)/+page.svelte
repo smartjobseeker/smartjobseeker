@@ -63,19 +63,23 @@
 				href={resolve('signup')}
 				onclick={() => track('signup_cta_clicked', { from: 'frontpage' })}
 				class="inline-flex items-center justify-center rounded-lg bg-[var(--dash-primary)] px-8 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--dash-primary-hover)]"
-				>Join the waitlist</a
 			>
+				Join the waitlist
+			</a>
 			<a
 				href={resolve('login')}
 				class="inline-flex items-center justify-center rounded-lg border px-8 py-3 text-sm font-semibold transition-colors"
-				style="border-color: var(--dash-border); color: var(--dash-text);">Sign in</a
+				style="border-color: var(--dash-border); color: var(--dash-text);"
 			>
+				Sign in
+			</a>
 		{:else}
 			<a
 				href={resolve('login')}
 				class="inline-flex items-center justify-center rounded-lg bg-[var(--dash-primary)] px-8 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--dash-primary-hover)]"
-				>Sign in</a
 			>
+				Sign in
+			</a>
 		{/if}
 	</div>
 

@@ -234,8 +234,10 @@
 		A private link is for one recipient: it can expire, count its views, and be revoked.
 		<a
 			href={resolve('/guide/[slug]', { slug: 'sharing-your-cv' })}
-			class="text-[var(--dash-primary)] hover:underline">Read the guide</a
-		>.
+			class="text-[var(--dash-primary)] hover:underline"
+		>
+			Read the guide
+		</a>.
 	</p>
 
 	{#if form?.error}
@@ -565,9 +567,9 @@
 													class="w-full rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 												>
 													{#each versions as version (version.id)}
-														<option value={version.id.toString()}
-															>{version.name || version.slug || 'Untitled'}</option
-														>
+														<option value={version.id.toString()}>
+															{version.name || version.slug || 'Untitled'}
+														</option>
 													{/each}
 												</select>
 											</div>
@@ -607,9 +609,9 @@
 													class="w-full rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 												>
 													<option value="html">HTML (web page)</option>
-													<option value="pdf" disabled={!pdfAllowed(editFormat)}
-														>PDF (download)</option
-													>
+													<option value="pdf" disabled={!pdfAllowed(editFormat)}>
+														PDF (download)
+													</option>
 												</select>
 											</div>
 

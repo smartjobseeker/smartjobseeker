@@ -461,9 +461,9 @@
 				<FontAwesomeIcon icon={faTags} class="h-2.5 w-2.5" />
 				Resume / CV Versions
 				{#if !expanded && tags.length > 0}
-					<span class="text-[var(--dash-primary)] normal-case"
-						>({tags.map((t) => (t.startsWith('!') ? `not ${t.slice(1)}` : t)).join(', ')})</span
-					>
+					<span class="text-[var(--dash-primary)] normal-case">
+						({tags.map((t) => (t.startsWith('!') ? `not ${t.slice(1)}` : t)).join(', ')})
+					</span>
 				{/if}
 			</button>
 			{#if expanded}

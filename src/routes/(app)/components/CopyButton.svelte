@@ -47,8 +47,9 @@
 	{#if label}
 		<span
 			class="{size === 'sm' ? 'text-xs' : 'text-sm'} {copied ? 'text-[var(--dash-success)]' : ''}"
-			>{copied ? 'Copied!' : label}</span
 		>
+			{copied ? 'Copied!' : label}
+		</span>
 	{:else if copied}
 		<span class="{size === 'sm' ? 'text-xs' : 'text-sm'} text-[var(--dash-success)]">Copied!</span>
 	{/if}

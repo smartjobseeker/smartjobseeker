@@ -67,15 +67,15 @@
 				class="absolute block transition-[top] duration-250"
 				style:top={LABEL_OFFSET[preference]}
 			>
-				<span class="flex h-4 w-4 items-center justify-center"
-					><FontAwesomeIcon icon={faSun} class="h-3 w-3" /></span
-				>
-				<span class="flex h-4 w-4 items-center justify-center"
-					><FontAwesomeIcon icon={faMoon} class="h-3 w-3" /></span
-				>
-				<span class="flex h-4 w-4 items-center justify-center"
-					><FontAwesomeIcon icon={faCircleHalfStroke} class="h-3 w-3" /></span
-				>
+				<span class="flex h-4 w-4 items-center justify-center">
+					<FontAwesomeIcon icon={faSun} class="h-3 w-3" />
+				</span>
+				<span class="flex h-4 w-4 items-center justify-center">
+					<FontAwesomeIcon icon={faMoon} class="h-3 w-3" />
+				</span>
+				<span class="flex h-4 w-4 items-center justify-center">
+					<FontAwesomeIcon icon={faCircleHalfStroke} class="h-3 w-3" />
+				</span>
 			</span>
 		</div>
 		<span class="text-sm font-medium whitespace-nowrap">{label}</span>
@@ -89,15 +89,15 @@
 		onclick={toggle}
 	>
 		<span class="absolute block transition-[top] duration-250" style:top={OFFSET[preference]}>
-			<span class="flex h-10 w-10 items-center justify-center"
-				><FontAwesomeIcon icon={faSun} class="w-4" /></span
-			>
-			<span class="flex h-10 w-10 items-center justify-center"
-				><FontAwesomeIcon icon={faMoon} class="w-4" /></span
-			>
-			<span class="flex h-10 w-10 items-center justify-center"
-				><FontAwesomeIcon icon={faCircleHalfStroke} class="w-4" /></span
-			>
+			<span class="flex h-10 w-10 items-center justify-center">
+				<FontAwesomeIcon icon={faSun} class="w-4" />
+			</span>
+			<span class="flex h-10 w-10 items-center justify-center">
+				<FontAwesomeIcon icon={faMoon} class="w-4" />
+			</span>
+			<span class="flex h-10 w-10 items-center justify-center">
+				<FontAwesomeIcon icon={faCircleHalfStroke} class="w-4" />
+			</span>
 		</span>
 	</button>
 </div>

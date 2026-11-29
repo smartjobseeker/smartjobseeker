@@ -120,8 +120,10 @@
 			<div>
 				<label
 					class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
-					for="filter-{name}">{def.label}</label
+					for="filter-{name}"
 				>
+					{def.label}
+				</label>
 				<select
 					id="filter-{name}"
 					value={getSingle(name)}

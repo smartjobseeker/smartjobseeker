@@ -142,9 +142,9 @@
 					<span class="text-sm font-medium text-[var(--dash-success)]">Worker is running</span>
 				{:else}
 					<FontAwesomeIcon icon={faCircle} class="h-3 w-3 text-[var(--dash-text-muted)]" />
-					<span class="text-sm font-medium text-[var(--dash-text-secondary)]"
-						>Worker is not running</span
-					>
+					<span class="text-sm font-medium text-[var(--dash-text-secondary)]">
+						Worker is not running
+					</span>
 				{/if}
 				<span class="text-xs text-[var(--dash-text-muted)]">
 					{profiles.length} profile{profiles.length === 1 ? '' : 's'} with match config
@@ -206,8 +206,9 @@
 									{#if profile.matchCommunityJobs}
 										<span
 											class="rounded bg-[var(--dash-primary)]/10 px-1.5 py-0.5 text-xs text-[var(--dash-primary)]"
-											>community</span
 										>
+											community
+										</span>
 									{/if}
 								</div>
 								{#if state?.lastUpdated}
@@ -224,9 +225,9 @@
 								<span>{profile.totalJobs} jobs</span>
 								<span class="text-[var(--dash-success)]">{profile.matchedCount} matched</span>
 								<span class="text-[var(--dash-error)]">{profile.noMatchCount} no match</span>
-								<span class="text-[var(--dash-text-muted)]"
-									>{profile.unmatchedCount} unevaluated</span
-								>
+								<span class="text-[var(--dash-text-muted)]">
+									{profile.unmatchedCount} unevaluated
+								</span>
 							</div>
 
 							<!-- Progress bar -->

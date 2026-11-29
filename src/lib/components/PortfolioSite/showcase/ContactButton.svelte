@@ -124,9 +124,9 @@
 									Phone
 								</div>
 								<!-- eslint-disable svelte/no-navigation-without-resolve -- a tel: link, not a route -->
-								<a href={phoneHref} class="underline hover:text-(--pf-highlight)"
-									>{contact.details.phone}</a
-								>
+								<a href={phoneHref} class="underline hover:text-(--pf-highlight)">
+									{contact.details.phone}
+								</a>
 								<!-- eslint-enable svelte/no-navigation-without-resolve -->
 								{#if contact.details.timezone}
 									<p class="mt-2 text-sm">{contact.details.timezone}</p>
@@ -141,8 +141,10 @@
 								</div>
 								<a
 									href="mailto:{contact.details.email}"
-									class="underline hover:text-(--pf-highlight)">{contact.details.email}</a
+									class="underline hover:text-(--pf-highlight)"
 								>
+									{contact.details.email}
+								</a>
 							</div>
 						{/if}
 					</div>

@@ -186,11 +186,11 @@
 					<span>·</span>
 					<span>Started {new Date(run.started_at).toLocaleString()}</span>
 					<span>·</span>
-					<span
-						>Credential: <span class="text-[var(--dash-text)]"
-							>{credentialLabel(run.platform_credential_id)}</span
-						></span
-					>
+					<span>
+						Credential: <span class="text-[var(--dash-text)]">
+							{credentialLabel(run.platform_credential_id)}
+						</span>
+					</span>
 					{#if devName}
 						<span>·</span>
 						<span>Device: <span class="text-[var(--dash-text)]">{devName}</span></span>
@@ -221,8 +221,9 @@
 				onclick={cancelRun}
 				disabled={cancelling}
 				class="rounded border border-red-300 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-700 dark:text-red-400 dark:hover:bg-red-950"
-				>{cancelling ? 'Cancelling…' : 'Cancel run'}</button
 			>
+				{cancelling ? 'Cancelling…' : 'Cancel run'}
+			</button>
 		{/if}
 		{#if run.status === 'cancelling'}
 			<span class="text-xs text-amber-600 dark:text-amber-400">
@@ -278,8 +279,9 @@
 								target="_blank"
 								rel="noopener noreferrer"
 								class="font-mono text-xs break-all text-[var(--dash-primary)] hover:underline"
-								>{findings.search_page_url}</ExternalLink
 							>
+								{findings.search_page_url}
+							</ExternalLink>
 						</dd>
 					{/if}
 					{#if findings.post_submit_url}
@@ -287,9 +289,9 @@
 							After submit
 						</dt>
 						<dd class="min-w-0">
-							<code class="font-mono text-xs break-all text-[var(--dash-text)]"
-								>{findings.post_submit_url}</code
-							>
+							<code class="font-mono text-xs break-all text-[var(--dash-text)]">
+								{findings.post_submit_url}
+							</code>
 						</dd>
 					{/if}
 				</dl>

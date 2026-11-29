@@ -326,8 +326,10 @@
 		These are standing preferences, separate from the filters on any one Import Task.
 		<a
 			href={resolve('/guide/[slug]', { slug: 'matching' })}
-			class="text-[var(--dash-primary)] hover:underline">Read the guide</a
-		>.
+			class="text-[var(--dash-primary)] hover:underline"
+		>
+			Read the guide
+		</a>.
 	</p>
 
 	<!-- Job Types -->
@@ -604,8 +606,9 @@
 			<a
 				href={resolve('/(app)/applications/salary')}
 				class="text-[var(--dash-primary)] hover:underline"
-				>{asksText ? 'Change it on Salary Prep' : 'Set one on Salary Prep'}</a
-			>.
+			>
+				{asksText ? 'Change it on Salary Prep' : 'Set one on Salary Prep'}
+			</a>.
 		</p>
 		{#if hideBelowAsk}
 			<div class="mt-4 border-t border-[var(--dash-border)] pt-4">

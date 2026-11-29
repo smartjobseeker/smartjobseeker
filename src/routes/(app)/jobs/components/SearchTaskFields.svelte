@@ -858,15 +858,16 @@
 										icon={faEnvelope}
 										class="h-3.5 w-3.5 text-[var(--dash-text-muted)]"
 									/>
-									<span class="text-sm text-[var(--dash-text-secondary)]"
-										>Email verification relay</span
-									>
+									<span class="text-sm text-[var(--dash-text-secondary)]">
+										Email verification relay
+									</span>
 								</div>
 								<div class="flex items-center gap-2">
 									<code
 										class="flex-1 truncate rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1.5 font-mono text-xs text-[var(--dash-text)] select-all"
-										>{verificationEmailAddress}</code
 									>
+										{verificationEmailAddress}
+									</code>
 									<button
 										type="button"
 										onclick={copyVerificationEmail}
@@ -935,8 +936,10 @@
 							{:else}
 								No device connected — <a
 									href={resolve('jobs/import/devices')}
-									class="underline hover:text-amber-700">Setup guide</a
+									class="underline hover:text-amber-700"
 								>
+									Setup guide
+								</a>
 							{/if}
 						</div>
 					{/if}
@@ -965,9 +968,9 @@
 							}}
 							class="h-4 w-4 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
 						/>
-						<span class="text-sm whitespace-nowrap text-[var(--dash-text-secondary)]"
-							>Max jobs to process</span
-						>
+						<span class="text-sm whitespace-nowrap text-[var(--dash-text-secondary)]">
+							Max jobs to process
+						</span>
 					</label>
 					<input
 						type="number"
@@ -984,9 +987,9 @@
 
 				<!-- Duplicate jobs behavior -->
 				<div class="flex flex-wrap items-center gap-3">
-					<span class="text-sm whitespace-nowrap text-[var(--dash-text-secondary)]"
-						>Duplicate jobs</span
-					>
+					<span class="text-sm whitespace-nowrap text-[var(--dash-text-secondary)]">
+						Duplicate jobs
+					</span>
 					<div class="flex overflow-hidden rounded-md border border-[var(--dash-border)]">
 						<button
 							type="button"
@@ -1029,9 +1032,9 @@
 							}}
 							class="h-4 w-4 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
 						/>
-						<span class="text-sm whitespace-nowrap text-[var(--dash-text-secondary)]"
-							>Stop after</span
-						>
+						<span class="text-sm whitespace-nowrap text-[var(--dash-text-secondary)]">
+							Stop after
+						</span>
 					</label>
 					<input
 						type="number"
@@ -1045,8 +1048,10 @@
 					/>
 					<span
 						class="text-sm text-[var(--dash-text-secondary)]"
-						class:opacity-40={!stopAfterDuplicatesEnabled}>duplicates in a row</span
+						class:opacity-40={!stopAfterDuplicatesEnabled}
 					>
+						duplicates in a row
+					</span>
 					<AutoSaveIndicator field={stopAfterDuplicatesField} />
 				</div>
 
@@ -1061,9 +1066,9 @@
 							}}
 							class="h-4 w-4 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
 						/>
-						<span class="text-sm whitespace-nowrap text-[var(--dash-text-secondary)]"
-							>Skip first</span
-						>
+						<span class="text-sm whitespace-nowrap text-[var(--dash-text-secondary)]">
+							Skip first
+						</span>
 					</label>
 					<input
 						type="number"
@@ -1077,8 +1082,10 @@
 					/>
 					<span
 						class="text-sm text-[var(--dash-text-secondary)]"
-						class:opacity-40={!skipFirstEnabled}>jobs</span
+						class:opacity-40={!skipFirstEnabled}
 					>
+						jobs
+					</span>
 					<AutoSaveIndicator field={skipFirstField} />
 				</div>
 			</div>
@@ -1102,9 +1109,9 @@
 				{#if scheduleEnabled}
 					<div class="space-y-3 pl-6">
 						<div class="flex items-center gap-2">
-							<span class="text-sm whitespace-nowrap text-[var(--dash-text-secondary)]"
-								>Frequency</span
-							>
+							<span class="text-sm whitespace-nowrap text-[var(--dash-text-secondary)]">
+								Frequency
+							</span>
 							<select
 								bind:value={scheduleIntervalInput}
 								class="rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1 text-sm text-[var(--dash-text)]"
@@ -1115,9 +1122,9 @@
 							</select>
 						</div>
 						<div>
-							<span class="mb-1 block text-sm text-[var(--dash-text-secondary)]"
-								>Preferred time</span
-							>
+							<span class="mb-1 block text-sm text-[var(--dash-text-secondary)]">
+								Preferred time
+							</span>
 							<div class="flex items-center gap-2">
 								<select
 									bind:value={schedulePreferredHour}
@@ -1128,9 +1135,9 @@
 									{/each}
 								</select>
 								{#if userTimezone}
-									<span class="text-xs text-[var(--dash-text-muted)]"
-										>{userTimezone.split('/').pop()?.replace(/_/g, ' ')}</span
-									>
+									<span class="text-xs text-[var(--dash-text-muted)]">
+										{userTimezone.split('/').pop()?.replace(/_/g, ' ')}
+									</span>
 									<a
 										href="{resolve('settings')}#timezone"
 										class="text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-primary)]"
@@ -1142,8 +1149,9 @@
 									<a
 										href="{resolve('settings')}#timezone"
 										class="text-xs text-[var(--dash-text-muted)] underline hover:text-[var(--dash-primary)]"
-										>Set timezone</a
 									>
+										Set timezone
+									</a>
 								{/if}
 							</div>
 						</div>

@@ -337,8 +337,10 @@
 				<div>
 					<label
 						for="story-category"
-						class="mb-1 block text-sm font-medium text-[var(--dash-text-secondary)]">Category</label
+						class="mb-1 block text-sm font-medium text-[var(--dash-text-secondary)]"
 					>
+						Category
+					</label>
 					<select
 						id="story-category"
 						name="category"
@@ -389,9 +391,9 @@
 		</p>
 		<div class="space-y-4">
 			<div>
-				<label for="f-situation" class="mb-1 block text-sm font-semibold text-[var(--dash-text)]"
-					>Situation</label
-				>
+				<label for="f-situation" class="mb-1 block text-sm font-semibold text-[var(--dash-text)]">
+					Situation
+				</label>
 				<AutoGrowTextarea
 					id="f-situation"
 					bind:value={situation}
@@ -401,9 +403,9 @@
 				/>
 			</div>
 			<div>
-				<label for="f-task" class="mb-1 block text-sm font-semibold text-[var(--dash-text)]"
-					>Task</label
-				>
+				<label for="f-task" class="mb-1 block text-sm font-semibold text-[var(--dash-text)]">
+					Task
+				</label>
 				<AutoGrowTextarea
 					id="f-task"
 					bind:value={task}
@@ -413,9 +415,9 @@
 				/>
 			</div>
 			<div>
-				<label for="f-action" class="mb-1 block text-sm font-semibold text-[var(--dash-text)]"
-					>Action</label
-				>
+				<label for="f-action" class="mb-1 block text-sm font-semibold text-[var(--dash-text)]">
+					Action
+				</label>
 				<AutoGrowTextarea
 					id="f-action"
 					bind:value={action}
@@ -425,9 +427,9 @@
 				/>
 			</div>
 			<div>
-				<label for="f-result" class="mb-1 block text-sm font-semibold text-[var(--dash-text)]"
-					>Result</label
-				>
+				<label for="f-result" class="mb-1 block text-sm font-semibold text-[var(--dash-text)]">
+					Result
+				</label>
 				<AutoGrowTextarea
 					id="f-result"
 					bind:value={result}
@@ -437,10 +439,9 @@
 				/>
 			</div>
 			<div>
-				<label for="f-reflection" class="mb-1 block text-sm font-semibold text-[var(--dash-text)]"
-					>Reflection <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span
-					></label
-				>
+				<label for="f-reflection" class="mb-1 block text-sm font-semibold text-[var(--dash-text)]">
+					Reflection <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span>
+				</label>
 				<AutoGrowTextarea
 					id="f-reflection"
 					bind:value={reflection}

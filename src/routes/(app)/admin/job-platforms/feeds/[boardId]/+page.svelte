@@ -64,15 +64,16 @@
 		<div class="mt-2 flex flex-wrap items-center justify-between gap-3">
 			<h1 class="flex flex-wrap items-center gap-2 text-2xl font-semibold text-[var(--dash-text)]">
 				{data.board.company_name ?? data.board.slug}
-				<span class="font-mono text-base font-normal text-[var(--dash-text-muted)]"
-					>{data.board.provider}/{data.board.slug}</span
-				>
+				<span class="font-mono text-base font-normal text-[var(--dash-text-muted)]">
+					{data.board.provider}/{data.board.slug}
+				</span>
 				<span
 					class="inline-flex items-center rounded px-2 py-0.5 text-xs font-normal {statusClass(
 						data.board.status
 					)}"
-					>{ATS_BOARD_STATUS_LABEL[data.board.status as AtsBoardStatus] ?? data.board.status}</span
 				>
+					{ATS_BOARD_STATUS_LABEL[data.board.status as AtsBoardStatus] ?? data.board.status}
+				</span>
 			</h1>
 			<form
 				method="POST"
@@ -110,8 +111,10 @@
 			{#if data.platform}
 				<a
 					href={resolve('/(app)/admin/job-platforms/[id]', { id: String(data.platform.id) })}
-					class="hover:text-[var(--dash-primary)] hover:underline">Platform: {data.platform.name}</a
+					class="hover:text-[var(--dash-primary)] hover:underline"
 				>
+					Platform: {data.platform.name}
+				</a>
 			{/if}
 			<span>Source: {data.board.source}</span>
 		</div>
@@ -179,8 +182,10 @@
 									href={p.source_url}
 									target="_blank"
 									rel="noopener noreferrer"
-									class="text-[var(--dash-primary)] hover:underline">{p.title}</ExternalLink
+									class="text-[var(--dash-primary)] hover:underline"
 								>
+									{p.title}
+								</ExternalLink>
 							</td>
 							<td class="px-3 py-2 text-xs text-[var(--dash-text-secondary)]">
 								{p.location_text ?? ''}
@@ -191,30 +196,32 @@
 									<span class="text-[var(--dash-text-muted)]">· {p.work_location}</span>
 								{/if}
 							</td>
-							<td class="px-3 py-2 text-xs whitespace-nowrap text-[var(--dash-text-secondary)]"
-								>{p.published_at ? timeAgo(p.published_at) : ''}</td
-							>
-							<td class="px-3 py-2 text-xs whitespace-nowrap text-[var(--dash-text-secondary)]"
-								>{timeAgo(p.first_seen_at)}</td
-							>
-							<td class="px-3 py-2 text-xs whitespace-nowrap text-[var(--dash-text-secondary)]"
-								>{p.closed_at ? timeAgo(p.closed_at) : ''}</td
-							>
+							<td class="px-3 py-2 text-xs whitespace-nowrap text-[var(--dash-text-secondary)]">
+								{p.published_at ? timeAgo(p.published_at) : ''}
+							</td>
+							<td class="px-3 py-2 text-xs whitespace-nowrap text-[var(--dash-text-secondary)]">
+								{timeAgo(p.first_seen_at)}
+							</td>
+							<td class="px-3 py-2 text-xs whitespace-nowrap text-[var(--dash-text-secondary)]">
+								{p.closed_at ? timeAgo(p.closed_at) : ''}
+							</td>
 							<td class="px-3 py-2 text-xs whitespace-nowrap">
 								{#if p.job_id}
 									<a
 										href={resolve('/(app)/jobs/[id]', { id: String(p.job_id) })}
-										class="text-[var(--dash-primary)] hover:underline">#{p.job_id}</a
+										class="text-[var(--dash-primary)] hover:underline"
 									>
+										#{p.job_id}
+									</a>
 								{/if}
 							</td>
 						</tr>
 					{/each}
 					{#if data.postings.length === 0}
 						<tr class="border-t border-[var(--dash-border)]">
-							<td colspan="6" class="px-3 py-6 text-center text-[var(--dash-text-muted)]"
-								>No postings stored for this board.</td
-							>
+							<td colspan="6" class="px-3 py-6 text-center text-[var(--dash-text-muted)]">
+								No postings stored for this board.
+							</td>
 						</tr>
 					{/if}
 				</tbody>

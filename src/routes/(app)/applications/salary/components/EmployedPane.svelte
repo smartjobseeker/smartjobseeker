@@ -63,8 +63,9 @@
 				type="button"
 				onclick={onremove}
 				class="text-xs text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-error)]"
-				>Remove</button
 			>
+				Remove
+			</button>
 		{/if}
 	</div>
 	<p class="mt-1 mb-4 text-sm text-[var(--dash-text-secondary)]">
@@ -88,9 +89,9 @@
 			<div class="flex items-baseline justify-between gap-2">
 				<span class="text-sm text-[var(--dash-text-secondary)]">Take-home</span>
 				<span>
-					<span class="text-xl font-semibold text-[var(--dash-text)]"
-						>{money(year.takeHome / 12)}</span
-					>
+					<span class="text-xl font-semibold text-[var(--dash-text)]">
+						{money(year.takeHome / 12)}
+					</span>
 					<span class="text-xs text-[var(--dash-text-muted)]">a month</span>
 				</span>
 			</div>
@@ -170,8 +171,10 @@
 			class="cursor-pointer text-sm text-[var(--dash-text-secondary)] select-none hover:text-[var(--dash-text)]"
 		>
 			A different salary by region{#if regionCount > 0}<span
-					class="ml-1 text-xs text-[var(--dash-text-muted)]">{regionCount}</span
-				>{/if}
+					class="ml-1 text-xs text-[var(--dash-text-muted)]"
+				>
+					{regionCount}
+				</span>{/if}
 		</summary>
 		<div class="mt-3">
 			<RegionAsks

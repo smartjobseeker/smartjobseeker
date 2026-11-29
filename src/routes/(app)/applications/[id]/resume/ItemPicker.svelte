@@ -356,9 +356,9 @@
 									<span class="min-w-0 text-xs font-medium text-[var(--dash-text)]">
 										{roleTitle(group)}
 										{#if group.subtitle}
-											<span class="font-normal text-[var(--dash-text-secondary)]"
-												>· {group.subtitle}</span
-											>
+											<span class="font-normal text-[var(--dash-text-secondary)]">
+												· {group.subtitle}
+											</span>
 										{/if}
 									</span>
 								</button>
@@ -426,9 +426,9 @@
 							<div class="flex flex-wrap items-baseline justify-between gap-2">
 								<p class="min-w-0 text-xs font-medium text-[var(--dash-text)]">
 									{group.title}
-									<span class="font-normal text-[var(--dash-text-secondary)]"
-										>· {countOn(group.rows)} of {group.rows.length}</span
-									>
+									<span class="font-normal text-[var(--dash-text-secondary)]">
+										· {countOn(group.rows)} of {group.rows.length}
+									</span>
 								</p>
 								{@render groupSwitch(group, 'group')}
 							</div>

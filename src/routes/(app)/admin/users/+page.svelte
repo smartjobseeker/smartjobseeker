@@ -383,20 +383,22 @@
 						>
 							<div class="min-w-0">
 								<div class="flex flex-wrap items-center gap-2">
-									<span class="font-medium text-[var(--dash-text)]"
-										>{invite.name || invite.email}</span
-									>
+									<span class="font-medium text-[var(--dash-text)]">
+										{invite.name || invite.email}
+									</span>
 									{#if invite.is_admin}
 										<span
 											class="rounded-full bg-purple-500/15 px-1.5 py-0.5 text-xs text-purple-600 dark:text-purple-400"
-											>Admin</span
 										>
+											Admin
+										</span>
 									{/if}
 									{#if invite.is_staff}
 										<span
 											class="rounded-full bg-blue-500/15 px-1.5 py-0.5 text-xs text-blue-600 dark:text-blue-400"
-											>Staff</span
 										>
+											Staff
+										</span>
 									{/if}
 									{#if invite.plan && invite.plan !== 'explorer'}
 										<span
@@ -454,8 +456,9 @@
 								<button
 									type="submit"
 									class="text-xs text-[var(--dash-error)]/60 transition-colors hover:text-[var(--dash-error)]"
-									>Revoke</button
 								>
+									Revoke
+								</button>
 							</form>
 						</div>
 					{/each}
@@ -490,48 +493,54 @@
 										{#if user.is_admin}
 											<span
 												class="rounded-full bg-purple-500/15 px-1.5 py-0.5 text-xs text-purple-600 dark:text-purple-400"
-												>Admin</span
 											>
+												Admin
+											</span>
 										{/if}
 										{#if user.is_staff}
 											<span
 												class="rounded-full bg-blue-500/15 px-1.5 py-0.5 text-xs text-blue-600 dark:text-blue-400"
-												>Staff</span
 											>
+												Staff
+											</span>
 										{/if}
 										{#if user.is_approved}
 											<span
 												class="rounded-full bg-green-500/15 px-1.5 py-0.5 text-xs text-green-600 dark:text-green-400"
-												>Approved</span
 											>
+												Approved
+											</span>
 										{:else}
 											<span
 												class="rounded-full bg-yellow-500/15 px-1.5 py-0.5 text-xs text-yellow-600 dark:text-yellow-400"
-												>Pending</span
 											>
+												Pending
+											</span>
 										{/if}
 										{#if user.hasInvite}
 											<span
 												class="rounded-full bg-orange-500/15 px-1.5 py-0.5 text-xs text-orange-600 dark:text-orange-400"
-												>Invited</span
 											>
+												Invited
+											</span>
 										{/if}
 										<span
 											class="rounded-full px-1.5 py-0.5 text-xs capitalize {user.plan === 'free'
 												? 'bg-[var(--dash-text-muted)]/15 text-[var(--dash-text-muted)]'
 												: 'bg-[var(--dash-primary)]/15 text-[var(--dash-primary)]'}"
-											>{user.plan}</span
 										>
+											{user.plan}
+										</span>
 									</div>
 									<p class="mt-0.5 text-xs text-[var(--dash-text-secondary)] sm:text-sm">
 										{user.email}
 									</p>
 									<div class="mt-1 flex items-center gap-3 text-xs text-[var(--dash-text-muted)]">
 										<span>Joined {formatDate(user.createdAt)}</span>
-										<span
-											>{user.profileCount}
-											{user.profileCount === 1 ? 'profile' : 'profiles'}</span
-										>
+										<span>
+											{user.profileCount}
+											{user.profileCount === 1 ? 'profile' : 'profiles'}
+										</span>
 									</div>
 								</div>
 							</div>

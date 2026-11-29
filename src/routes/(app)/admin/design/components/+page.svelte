@@ -429,32 +429,37 @@
 				<button
 					type="button"
 					class="rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
-					>Primary</button
 				>
+					Primary
+				</button>
 				<button
 					type="button"
 					class="rounded-lg border border-[var(--dash-border)] px-4 py-2 text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-					>Secondary</button
 				>
+					Secondary
+				</button>
 				<button
 					type="button"
 					class="rounded-lg bg-[var(--dash-error)] px-4 py-2 text-sm text-white transition-colors hover:opacity-90"
-					>Danger</button
 				>
+					Danger
+				</button>
 				<button
 					type="button"
 					class="rounded-lg bg-[var(--dash-success)] px-4 py-2 text-sm text-white transition-colors hover:opacity-90"
-					>Success</button
 				>
-				<button type="button" class="text-sm text-[var(--dash-primary)] hover:underline"
-					>Text Link</button
-				>
+					Success
+				</button>
+				<button type="button" class="text-sm text-[var(--dash-primary)] hover:underline">
+					Text Link
+				</button>
 				<button
 					type="button"
 					disabled
 					class="cursor-not-allowed rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm text-white opacity-50"
-					>Disabled</button
 				>
+					Disabled
+				</button>
 			</div>
 
 			<div class="mt-4 flex flex-wrap items-center gap-3">
@@ -473,20 +478,24 @@
 				</button>
 				<span
 					class="rounded-full bg-[var(--dash-primary)]/10 px-2 py-1 text-xs text-[var(--dash-primary)]"
-					>Badge</span
 				>
+					Badge
+				</span>
 				<span
 					class="rounded-full bg-[var(--dash-success-light)] px-2 py-1 text-xs text-[var(--dash-success)]"
-					>Success badge</span
 				>
+					Success badge
+				</span>
 				<span
 					class="rounded-full bg-[var(--dash-error-light)] px-2 py-1 text-xs text-[var(--dash-error)]"
-					>Error badge</span
 				>
+					Error badge
+				</span>
 				<span
 					class="rounded-full bg-[var(--dash-warning-light)] px-2 py-1 text-xs text-[var(--dash-warning)]"
-					>Warning badge</span
 				>
+					Warning badge
+				</span>
 			</div>
 		</Card>
 	</section>
@@ -528,8 +537,9 @@
 					<div class="flex items-center gap-2">
 						<code
 							class="rounded bg-[var(--dash-bg)] px-2 py-1 font-mono text-xs text-[var(--dash-text-secondary)]"
-							>sk_live_abc123xyz</code
 						>
+							sk_live_abc123xyz
+						</code>
 						<CopyButton text="sk_live_abc123xyz" />
 					</div>
 				</div>
@@ -887,9 +897,9 @@
 			<!-- Work Location -->
 			<Card padding="responsive">
 				<h3 class="mb-3 text-sm font-medium text-[var(--dash-text)]">
-					Work Location <span class="text-xs font-normal text-[var(--dash-text-muted)]"
-						>— primary (blue)</span
-					>
+					Work Location <span class="text-xs font-normal text-[var(--dash-text-muted)]">
+						— primary (blue)
+					</span>
 				</h3>
 				<div class="flex flex-wrap gap-2">
 					{#each getAllIcons('work_location') as { value } (value)}
@@ -901,9 +911,9 @@
 			<!-- Experience Level -->
 			<Card padding="responsive">
 				<h3 class="mb-3 text-sm font-medium text-[var(--dash-text)]">
-					Experience Level <span class="text-xs font-normal text-[var(--dash-text-muted)]"
-						>— purple</span
-					>
+					Experience Level <span class="text-xs font-normal text-[var(--dash-text-muted)]">
+						— purple
+					</span>
 				</h3>
 				<div class="flex flex-wrap gap-2">
 					{#each getAllIcons('experience_level') as { value } (value)}
@@ -943,9 +953,9 @@
 				<div>
 					<h3 class="mb-3 text-sm font-medium text-[var(--dash-text)]">External Link Pills</h3>
 					<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
-						Use <code class="rounded bg-[var(--dash-bg)] px-1 py-0.5 text-[var(--dash-primary)]"
-							>.dash-link-ext</code
-						> for prominent action links that open externally (previews, exports, documents).
+						Use <code class="rounded bg-[var(--dash-bg)] px-1 py-0.5 text-[var(--dash-primary)]">
+							.dash-link-ext
+						</code> for prominent action links that open externally (previews, exports, documents).
 					</p>
 					<div class="flex flex-wrap gap-2">
 						<a href={resolve('/(app)/profile/resume')} class="dash-link-ext">Resume</a>
@@ -959,14 +969,17 @@
 					<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
 						For links within body text, use <code
 							class="rounded bg-[var(--dash-bg)] px-1 py-0.5 text-[var(--dash-primary)]"
-							>text-[var(--dash-primary)] hover:underline</code
-						>.
+						>
+							text-[var(--dash-primary)] hover:underline
+						</code>.
 					</p>
 					<p class="text-sm text-[var(--dash-text)]">
 						For trackable links with view limits, use <a
 							href={resolve('/(app)/profile/share')}
-							class="text-[var(--dash-primary)] hover:underline">Private Links</a
-						>.
+							class="text-[var(--dash-primary)] hover:underline"
+						>
+							Private Links
+						</a>.
 					</p>
 				</div>
 			</div>
@@ -1010,9 +1023,9 @@
 			<Card padding="responsive">
 				<div class="flex items-center justify-between">
 					<h3 class="text-sm font-medium text-[var(--dash-text)]">Card with action</h3>
-					<button type="button" class="text-xs text-[var(--dash-primary)] hover:underline"
-						>View all</button
-					>
+					<button type="button" class="text-xs text-[var(--dash-primary)] hover:underline">
+						View all
+					</button>
 				</div>
 			</Card>
 		</div>
@@ -1044,8 +1057,9 @@
 						icon={faExclamationTriangle}
 						class="h-3.5 w-3.5 text-[var(--dash-warning)]"
 					/>
-					<span class="text-sm text-[var(--dash-warning)]">Warning — something needs attention</span
-					>
+					<span class="text-sm text-[var(--dash-warning)]">
+						Warning — something needs attention
+					</span>
 				</div>
 			</div>
 			<div class="rounded-lg border border-[var(--dash-error)]/20 bg-[var(--dash-error-light)] p-3">

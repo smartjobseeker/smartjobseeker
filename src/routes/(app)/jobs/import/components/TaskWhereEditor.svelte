@@ -106,8 +106,9 @@
 	<label
 		class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
 		for="edit-where-{taskId}"
-		>Where <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span></label
 	>
+		Where <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span>
+	</label>
 	{#if feed}
 		{#if text}
 			<div class="mb-2">
@@ -146,9 +147,9 @@
 				bind:checked={remote}
 				class="h-4 w-4 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
 			/>
-			<span class="text-sm text-[var(--dash-text-secondary)]"
-				>Also remote postings from any country</span
-			>
+			<span class="text-sm text-[var(--dash-text-secondary)]">
+				Also remote postings from any country
+			</span>
 		</label>
 		<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
 			A city or a province counts as its country, a region as all of its countries. Empty means

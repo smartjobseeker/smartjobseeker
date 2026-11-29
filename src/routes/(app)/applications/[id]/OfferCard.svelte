@@ -111,9 +111,9 @@
 			<span>
 				Read by AI from your
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-				<a href={activityHref} class="underline transition-colors hover:text-[var(--dash-primary)]"
-					>activity entries</a
-				>{#if extractedAt}<span>, {timeAgo(extractedAt)}</span>{/if}
+				<a href={activityHref} class="underline transition-colors hover:text-[var(--dash-primary)]">
+					activity entries
+				</a>{#if extractedAt}<span>, {timeAgo(extractedAt)}</span>{/if}
 			</span>
 		</p>
 	</div>

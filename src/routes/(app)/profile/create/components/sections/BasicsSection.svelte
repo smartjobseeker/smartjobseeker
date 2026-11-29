@@ -65,9 +65,9 @@
 
 			<div class="grid gap-4 md:grid-cols-3">
 				<div>
-					<label for="{uid}-email" class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-						>Email</label
-					>
+					<label for="{uid}-email" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+						Email
+					</label>
 					<input
 						id="{uid}-email"
 						type="email"
@@ -77,9 +77,9 @@
 				</div>
 
 				<div>
-					<label for="{uid}-phone" class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-						>Phone</label
-					>
+					<label for="{uid}-phone" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+						Phone
+					</label>
 					<input
 						id="{uid}-phone"
 						type="tel"
@@ -89,9 +89,12 @@
 				</div>
 
 				<div>
-					<label for="{uid}-location" class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-						>Location</label
+					<label
+						for="{uid}-location"
+						class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
 					>
+						Location
+					</label>
 					<input
 						id="{uid}-location"
 						type="text"
@@ -103,9 +106,9 @@
 			</div>
 
 			<div>
-				<label for="{uid}-summary" class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-					>Summary</label
-				>
+				<label for="{uid}-summary" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+					Summary
+				</label>
 				<textarea
 					id="{uid}-summary"
 					bind:value={basics.summary}
@@ -116,9 +119,9 @@
 
 			<div class="grid gap-4 md:grid-cols-3">
 				<div>
-					<label for="{uid}-website" class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-						>Website</label
-					>
+					<label for="{uid}-website" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+						Website
+					</label>
 					<input
 						id="{uid}-website"
 						type="url"
@@ -128,9 +131,12 @@
 				</div>
 
 				<div>
-					<label for="{uid}-linkedin" class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-						>LinkedIn</label
+					<label
+						for="{uid}-linkedin"
+						class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
 					>
+						LinkedIn
+					</label>
 					<input
 						id="{uid}-linkedin"
 						type="text"
@@ -140,9 +146,9 @@
 				</div>
 
 				<div>
-					<label for="{uid}-github" class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-						>GitHub</label
-					>
+					<label for="{uid}-github" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+						GitHub
+					</label>
 					<input
 						id="{uid}-github"
 						type="text"

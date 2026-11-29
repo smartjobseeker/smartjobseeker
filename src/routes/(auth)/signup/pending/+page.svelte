@@ -70,8 +70,9 @@
 					Once you've clicked it, <a
 						href={resolve('login')}
 						class="font-medium text-[var(--dash-primary)] hover:text-[var(--dash-primary-hover)]"
-						>sign in</a
-					> and you're in.
+					>
+						sign in
+					</a> and you're in.
 				</p>
 			{/if}
 		</div>
@@ -79,7 +80,8 @@
 		<a
 			href={resolve('/(auth)')}
 			class="inline-block text-sm font-medium text-[var(--dash-primary)] hover:text-[var(--dash-primary-hover)]"
-			>Back to homepage</a
 		>
+			Back to homepage
+		</a>
 	</div>
 </div>

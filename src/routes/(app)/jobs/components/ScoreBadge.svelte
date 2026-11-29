@@ -46,8 +46,9 @@
 			: undefined}
 	>
 		<span class="font-bold {sizeClasses.score} leading-none">{score}%</span>
-		<span class="{sizeClasses.label} whitespace-nowrap opacity-60">{early ? 'Early' : 'Match'}</span
-		>
+		<span class="{sizeClasses.label} whitespace-nowrap opacity-60">
+			{early ? 'Early' : 'Match'}
+		</span>
 	</div>
 {:else if matched}
 	<!-- Matcher ran but no match -->

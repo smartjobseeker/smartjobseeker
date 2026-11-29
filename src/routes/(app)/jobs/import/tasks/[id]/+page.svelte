@@ -1658,42 +1658,42 @@
 					{#if runItems[run.id]?.stats}
 						{@const stats = runItems[run.id].stats}
 						<div class="flex gap-3 text-xs">
-							<span class="text-[var(--dash-text-muted)]"
-								>{stats.total}
-								total</span
-							>
+							<span class="text-[var(--dash-text-muted)]">
+								{stats.total}
+								total
+							</span>
 							{#if stats.new > 0}
 								<span class="text-[var(--dash-success)]">{stats.new} new</span>
 							{/if}
 							{#if stats.existing > 0}
-								<span class="text-[var(--dash-text-secondary)]"
-									>{stats.existing}
-									existing</span
-								>
+								<span class="text-[var(--dash-text-secondary)]">
+									{stats.existing}
+									existing
+								</span>
 							{/if}
 							{#if stats.processing > 0}
-								<span class="text-[var(--dash-primary)]"
-									>{stats.processing}
-									processing</span
-								>
+								<span class="text-[var(--dash-primary)]">
+									{stats.processing}
+									processing
+								</span>
 							{/if}
 							{#if stats.pending > 0}
-								<span class="text-[var(--dash-text-muted)]"
-									>{stats.pending}
-									pending</span
-								>
+								<span class="text-[var(--dash-text-muted)]">
+									{stats.pending}
+									pending
+								</span>
 							{/if}
 							{#if stats.skipped > 0}
-								<span class="text-[var(--dash-warning)]"
-									>{stats.skipped}
-									skipped</span
-								>
+								<span class="text-[var(--dash-warning)]">
+									{stats.skipped}
+									skipped
+								</span>
 							{/if}
 							{#if stats.error > 0}
-								<span class="text-[var(--dash-error)]"
-									>{stats.error}
-									errors</span
-								>
+								<span class="text-[var(--dash-error)]">
+									{stats.error}
+									errors
+								</span>
 							{/if}
 						</div>
 					{/if}
@@ -1849,9 +1849,9 @@
 														{#if salaryText}
 															<span class="flex items-center gap-1 text-[var(--dash-success)]">
 																<FontAwesomeIcon icon={faMoneyBillWave} class="h-3 w-3" />
-																<span class="max-w-[140px] truncate sm:max-w-none"
-																	>{salaryText}</span
-																>
+																<span class="max-w-[140px] truncate sm:max-w-none">
+																	{salaryText}
+																</span>
 															</span>
 														{/if}
 														{#if datePosted}
@@ -1860,9 +1860,9 @@
 															>
 																<FontAwesomeIcon icon={faCalendar} class="h-3 w-3" />
 																{timeAgo(datePosted)}
-																<span class="opacity-50"
-																	>{formatMonthDay(datePosted, { fallback: '' })}</span
-																>
+																<span class="opacity-50">
+																	{formatMonthDay(datePosted, { fallback: '' })}
+																</span>
 															</span>
 														{/if}
 													</div>
@@ -1981,9 +1981,9 @@
 														/>
 													{/each}
 													{#if job.skills_required.length > 12}
-														<span class="px-2 py-1 text-xs text-[var(--dash-text-muted)]"
-															>+{job.skills_required.length - 12} more</span
-														>
+														<span class="px-2 py-1 text-xs text-[var(--dash-text-muted)]">
+															+{job.skills_required.length - 12} more
+														</span>
 													{/if}
 												</div>
 											</div>
@@ -2010,9 +2010,9 @@
 														/>
 													{/each}
 													{#if job.skills_preferred.length > 12}
-														<span class="px-2 py-1 text-xs text-[var(--dash-text-muted)]"
-															>+{job.skills_preferred.length - 12} more</span
-														>
+														<span class="px-2 py-1 text-xs text-[var(--dash-text-muted)]">
+															+{job.skills_preferred.length - 12} more
+														</span>
 													{/if}
 												</div>
 											</div>
@@ -2165,9 +2165,9 @@
 			<div class="flex shrink-0 items-center gap-3">
 				{#if searchTask.job_platform}
 					<PlatformLogo platformUrl={searchTask.job_platform.url} size="w-5 h-5" />
-					<span class="text-lg font-medium text-[var(--dash-text)]"
-						>{searchTask.job_platform.name}</span
-					>
+					<span class="text-lg font-medium text-[var(--dash-text)]">
+						{searchTask.job_platform.name}
+					</span>
 				{/if}
 				{#if !isEditingNote && !searchTask.note}
 					<button
@@ -2313,9 +2313,9 @@
 								<span class="text-xs text-[var(--dash-text-secondary)]">
 									Or forward the verification email to:
 								</span>
-								<code class="font-mono text-xs break-all text-[var(--dash-primary)] select-all"
-									>{verificationEmailAddress}</code
-								>
+								<code class="font-mono text-xs break-all text-[var(--dash-primary)] select-all">
+									{verificationEmailAddress}
+								</code>
 								<button
 									onclick={copyVerificationEmail}
 									class="shrink-0 p-1 transition-colors {copiedVerifyEmail
@@ -2475,11 +2475,11 @@
 					<div class="space-y-1 text-xs text-[var(--dash-text-secondary)]">
 						<div class="flex items-center gap-2">
 							<FontAwesomeIcon icon={faCalendar} class="h-3 w-3" />
-							<span
-								>Auto-runs {freqLabel} at {h12}:00 {ampm}{data.userTimezone
+							<span>
+								Auto-runs {freqLabel} at {h12}:00 {ampm}{data.userTimezone
 									? ` (${data.userTimezone.split('/').pop()?.replace(/_/g, ' ')})`
-									: ''}</span
-							>
+									: ''}
+							</span>
 						</div>
 						{#if searchTask.next_scheduled_run}
 							{@const nextRun = new Date(searchTask.next_scheduled_run)}
@@ -2495,9 +2495,9 @@
 												? `in ${diffHours}h ${diffMins % 60}m`
 												: `in ${diffMins}m`}{/if}
 								</span>
-								<span class="text-[var(--dash-text-muted)]"
-									>{formatDate(searchTask.next_scheduled_run)}</span
-								>
+								<span class="text-[var(--dash-text-muted)]">
+									{formatDate(searchTask.next_scheduled_run)}
+								</span>
 							</div>
 						{/if}
 					</div>
@@ -2524,8 +2524,10 @@
 					{:else}
 						No device connected — <a
 							href={resolve('jobs/import/devices')}
-							class="underline hover:text-amber-700">Setup guide</a
+							class="underline hover:text-amber-700"
 						>
+							Setup guide
+						</a>
 					{/if}
 				</div>
 			{/if}
@@ -2827,9 +2829,9 @@
 										title="Interactive VNC mode"
 									>
 										<FontAwesomeIcon icon={faDesktop} class="h-3 w-3" />
-										<span class="hidden sm:inline"
-											>{vncConnecting ? 'Connecting...' : 'Interactive'}</span
-										>
+										<span class="hidden sm:inline">
+											{vncConnecting ? 'Connecting...' : 'Interactive'}
+										</span>
 									</button>
 								{/if}
 							</div>
@@ -3170,9 +3172,9 @@
 									<p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
 										<FontAwesomeIcon icon={faEnvelope} class="h-3 w-3 text-[var(--dash-primary)]" />
 										<span>Auto-verify: forward the email to</span>
-										<code class="font-mono text-[var(--dash-primary)] select-all"
-											>{verificationEmailAddress}</code
-										>
+										<code class="font-mono text-[var(--dash-primary)] select-all">
+											{verificationEmailAddress}
+										</code>
 										<button
 											onclick={copyVerificationEmail}
 											class="transition-colors {copiedVerifyEmail
