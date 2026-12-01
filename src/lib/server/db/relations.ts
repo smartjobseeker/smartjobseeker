@@ -14,6 +14,9 @@ import {
 	certificate_skills,
 	certificates,
 	cheat_sheets,
+	posts,
+	post_versions,
+	post_reports,
 	collected_data,
 	config,
 	contacts,
@@ -295,7 +298,8 @@ export const profilesRelations = relations(profiles, ({ one, many }) => ({
 	certificates: many(certificates),
 	field_variants: many(profile_field_variants),
 	media_items: many(media_items),
-	media_presets: many(media_presets)
+	media_presets: many(media_presets),
+	posts: many(posts)
 }));
 
 export const configRelations = relations(config, ({ one }) => ({
@@ -716,6 +720,49 @@ export const accountsRelations = relations(accounts, ({ one }) => ({
 	user: one(users, {
 		fields: [accounts.userId],
 		references: [users.id]
+	})
+}));
+
+export const postsRelations = relations(posts, ({ one, many }) => ({
+	profile: one(profiles, {
+		fields: [posts.profile_id],
+		references: [profiles.id]
+	}),
+	cover: one(media_renditions, {
+		fields: [posts.cover_id],
+		references: [media_renditions.id]
+	}),
+	work_experience: one(work_experiences, {
+		fields: [posts.work_experience_id],
+		references: [work_experiences.id]
+	}),
+	work_experience_project: one(work_experience_projects, {
+		fields: [posts.work_experience_project_id],
+		references: [work_experience_projects.id]
+	}),
+	side_project: one(side_projects, {
+		fields: [posts.side_project_id],
+		references: [side_projects.id]
+	}),
+	story: one(project_stories, {
+		fields: [posts.story_id],
+		references: [project_stories.id]
+	}),
+	versions: many(post_versions),
+	reports: many(post_reports)
+}));
+
+export const post_versionsRelations = relations(post_versions, ({ one }) => ({
+	post: one(posts, {
+		fields: [post_versions.post],
+		references: [posts.id]
+	})
+}));
+
+export const post_reportsRelations = relations(post_reports, ({ one }) => ({
+	post: one(posts, {
+		fields: [post_reports.post_id],
+		references: [posts.id]
 	})
 }));
 

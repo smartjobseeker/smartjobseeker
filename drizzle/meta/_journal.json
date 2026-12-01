@@ -834,6 +834,13 @@
       "when": 1795898351998,
       "tag": "0118_purchase_withdrawals",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1796107856355,
+      "tag": "0119_blog_posts",
+      "breakpoints": true
     }
   ]
 }
