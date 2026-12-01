@@ -32,6 +32,7 @@ import { hasPrivateCv, type PortfolioPage } from '#lib/portfolio-themes.ts';
 import { portfolioSeoUrls } from '#lib/portfolio-seo.ts';
 import { getBaseUrl } from '#lib/server/utils/export-url-builder.ts';
 import { blogTeasers } from '#lib/server/posts/public.ts';
+import { subjectLabels } from '#lib/server/posts/subject-labels.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url, locals, cookies, getClientAddress }) => {
@@ -73,7 +74,7 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, getCl
 		page === 'home' && holdsKey ? portfolioHrefs(profile.slug ?? slug, url, owner) : null;
 
 	// The blog's latest and featured posts, for the home page's Writing section.
-	const posts = await blogTeasers(profile.id, profile.user_id);
+	const posts = await blogTeasers(profile.id, profile.user_id, subjectLabels(visible, versionId));
 
 	return {
 		posts,

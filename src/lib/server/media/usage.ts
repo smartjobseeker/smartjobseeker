@@ -88,6 +88,11 @@ export async function mediaUsage(profileId: number, itemIds?: number[]): Promise
 		SELECT r.item_id, r.id::text, 'post', po.id, po.title::text, 'cover', NULL
 		  FROM r JOIN posts po ON po.cover_id = r.id
 		UNION ALL
+		SELECT r.item_id, r.id::text, 'post', po.id, po.title::text, 'body', NULL
+		  FROM r
+		  JOIN post_images pi ON pi.rendition_id = r.id
+		  JOIN posts po ON po.id = pi.post_id
+		UNION ALL
 		SELECT r.item_id, r.id::text, 'theme', t.id, t.name::text, a.key::text, NULL
 		  FROM r
 		  JOIN presentation_template_assets a ON a.rendition_id = r.id
@@ -137,7 +142,8 @@ function describe(row: UseRow): MediaUse {
 		case 'post':
 			return {
 				...base,
-				label: `Cover of the post "${name}"`,
+				label:
+					row.slot === 'body' ? `Picture in the post "${name}"` : `Cover of the post "${name}"`,
 				href: `/profile/posts/${row.entity_id}`
 			};
 		case 'theme':

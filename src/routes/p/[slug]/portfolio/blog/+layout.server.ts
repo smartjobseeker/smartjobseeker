@@ -8,7 +8,7 @@
  * link keeps it on every link inside the blog.
  */
 
-import { resolvePortfolioSite } from '#lib/server/profile/portfolio-site.ts';
+import { resolvePortfolioSite, siteSubjectLabels } from '#lib/server/profile/portfolio-site.ts';
 import { pageProfile } from '#lib/server/profile/page-profile.ts';
 import { getProfilePhotoUrl } from '#lib/utils/profile-photo-url.ts';
 import { getBaseUrl } from '#lib/server/utils/export-url-builder.ts';
@@ -48,6 +48,8 @@ export const load: LayoutServerLoad = async ({
 			sitePublic: !!profile.public_portfolio_theme_id && !!profile.public_portfolio_version_id,
 			appUrl: getBaseUrl().replace(/\/+$/, ''),
 			theme,
+			// What a post's "about" line may say: see server/posts/subject-labels.ts.
+			subjectLabels: siteSubjectLabels(site),
 			identity: {
 				name: (shown.name as string | null) ?? null,
 				title: (shown.title as string | null) ?? null,

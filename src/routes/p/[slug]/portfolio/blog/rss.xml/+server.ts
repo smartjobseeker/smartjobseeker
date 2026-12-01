@@ -8,7 +8,7 @@
  * listing, unless one of its posts may be indexed.
  */
 
-import { resolvePortfolioSite } from '#lib/server/profile/portfolio-site.ts';
+import { resolvePortfolioSite, siteSubjectLabels } from '#lib/server/profile/portfolio-site.ts';
 import { pageProfile } from '#lib/server/profile/page-profile.ts';
 import { listPublishedPosts } from '#lib/server/posts/public.ts';
 import { robotsValue } from '#lib/server/posts/indexing.ts';
@@ -40,7 +40,7 @@ export const GET: RequestHandler = async ({ params, url, locals, cookies, getCli
 	const base = getBaseUrl().replace(/\/+$/, '');
 	const blogUrl = `${base}/p/${slug}/portfolio/blog`;
 
-	const posts = await listPublishedPosts(profile.id, profile.user_id);
+	const posts = await listPublishedPosts(profile.id, profile.user_id, siteSubjectLabels(site));
 	const sitePublic = !!profile.public_portfolio_theme_id && !!profile.public_portfolio_version_id;
 	const indexable = sitePublic && posts.some((p) => p.indexable);
 	const language = posts.find((p) => p.language)?.language ?? null;

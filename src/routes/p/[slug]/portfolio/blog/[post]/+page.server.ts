@@ -18,7 +18,7 @@ import { robotsValue } from '#lib/server/posts/indexing.ts';
 import { fileReport, ReportError } from '#lib/server/posts/reports.ts';
 import { renderPostMarkdown } from '#lib/utils/post-markdown.ts';
 import { postReportRateLimiter } from '#lib/server/middleware/rate-limit.ts';
-import { getProfileByIdentifier } from '#lib/server/profile/default.ts';
+import { resolvePortfolioSite } from '#lib/server/profile/portfolio-site.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { posts } from '#lib/server/db/schema.ts';
 import { and, eq } from 'drizzle-orm';
@@ -27,7 +27,8 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ parent, params, setHeaders }) => {
 	const { blog } = await parent();
 	const post = await findPublicPost(blog.profileId, blog.ownerUserId, params.post, {
-		owner: blog.owner
+		owner: blog.owner,
+		labels: blog.subjectLabels
 	});
 	if (!post) throw error(404, 'Not found');
 
@@ -53,7 +54,7 @@ export const load: PageServerLoad = async ({ parent, params, setHeaders }) => {
 };
 
 export const actions: Actions = {
-	report: async ({ request, params, getClientAddress }) => {
+	report: async ({ request, params, url, locals, cookies, getClientAddress }) => {
 		if (!(await postReportRateLimiter.consumeKey(getClientAddress()))) {
 			return fail(429, { reportError: 'Too many reports from here. Please try again later.' });
 		}
@@ -61,11 +62,19 @@ export const actions: Actions = {
 		// A field people cannot see: a form filled in by a bot fills it in.
 		if (String(form.get('website') ?? '').trim()) return { reported: true };
 
-		const profile = await getProfileByIdentifier(params.slug);
-		if (!profile) throw error(404, 'Not found');
+		// Only someone who may read the post may report it: the same access the
+		// page itself asks for, so a report cannot confirm that a post exists on
+		// a site that is not published, or reach one by guessing its address.
+		const site = await resolvePortfolioSite({
+			slug: params.slug,
+			url,
+			locals,
+			cookies,
+			getClientAddress
+		});
 		const post = await db.query.posts.findFirst({
 			where: and(
-				eq(posts.profile_id, profile.id),
+				eq(posts.profile_id, site.profile.id),
 				eq(posts.slug, params.post),
 				eq(posts.status, 'published')
 			),

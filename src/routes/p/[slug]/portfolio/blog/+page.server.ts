@@ -12,7 +12,7 @@ import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent, setHeaders }) => {
 	const { blog } = await parent();
-	const posts = await listPublishedPosts(blog.profileId, blog.ownerUserId);
+	const posts = await listPublishedPosts(blog.profileId, blog.ownerUserId, blog.subjectLabels);
 	const indexable = blog.sitePublic && !blog.token && posts.some((p) => p.indexable);
 	setHeaders({ 'X-Robots-Tag': robotsValue(indexable) });
 	return {

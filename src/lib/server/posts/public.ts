@@ -13,6 +13,7 @@ import { posts } from '#lib/server/db/schema.ts';
 import { renditionUrl } from '#lib/media-library.ts';
 import { plainExcerpt } from '#lib/utils/post-markdown.ts';
 import { planAllowsIndexing, postIsIndexable } from './indexing';
+import { labelFor, type SubjectLabels } from './subject-labels';
 
 /** A post as a listing, the feed and the home page show it. */
 export interface PostTeaser {
@@ -30,34 +31,11 @@ export interface PostTeaser {
 	indexable: boolean;
 }
 
-const SUBJECT_COLUMNS = {
-	work_experience: { columns: { position: true, name: true } },
-	work_experience_project: { columns: { name: true } },
-	side_project: { columns: { name: true } }
-} as const;
-
-type SubjectRow = {
-	work_experience: { position: string; name: string } | null;
-	work_experience_project: { name: string | null } | null;
-	side_project: { name: string | null } | null;
-};
-
-/**
- * The subject as a reader sees it. A story is left out on purpose: it is
- * interview prep, private, and its title is not the applicant's to publish.
- */
-function subjectLabel(row: SubjectRow): string | null {
-	return (
-		row.work_experience_project?.name ||
-		row.side_project?.name ||
-		(row.work_experience
-			? [row.work_experience.position, row.work_experience.name].filter(Boolean).join(' at ')
-			: null) ||
-		null
-	);
-}
-
-function teaser(row: typeof posts.$inferSelect & SubjectRow, planAllows: boolean): PostTeaser {
+function teaser(
+	row: typeof posts.$inferSelect,
+	planAllows: boolean,
+	labels: SubjectLabels
+): PostTeaser {
 	return {
 		id: row.id,
 		title: row.title,
@@ -67,7 +45,7 @@ function teaser(row: typeof posts.$inferSelect & SubjectRow, planAllows: boolean
 		featured: row.featured,
 		coverUrl: renditionUrl(row.cover_id),
 		language: row.language,
-		subject: subjectLabel(row),
+		subject: labelFor(row, labels),
 		indexable: postIsIndexable(row, planAllows)
 	};
 }
@@ -75,26 +53,27 @@ function teaser(row: typeof posts.$inferSelect & SubjectRow, planAllows: boolean
 /** Every published post on the profile, newest first. */
 export async function listPublishedPosts(
 	profileId: number,
-	ownerUserId: string | null
+	ownerUserId: string | null,
+	labels: SubjectLabels
 ): Promise<PostTeaser[]> {
 	const [rows, planAllows] = await Promise.all([
 		db.query.posts.findMany({
 			where: and(eq(posts.profile_id, profileId), eq(posts.status, 'published')),
-			orderBy: desc(posts.published_at),
-			with: SUBJECT_COLUMNS
+			orderBy: desc(posts.published_at)
 		}),
 		planAllowsIndexing(ownerUserId)
 	]);
-	return rows.map((r) => teaser(r, planAllows));
+	return rows.map((r) => teaser(r, planAllows, labels));
 }
 
 /** The portfolio home's Writing section: featured posts first, then the latest. */
 export async function blogTeasers(
 	profileId: number,
 	ownerUserId: string | null,
+	labels: SubjectLabels,
 	limit = 3
 ): Promise<PostTeaser[]> {
-	const all = await listPublishedPosts(profileId, ownerUserId);
+	const all = await listPublishedPosts(profileId, ownerUserId, labels);
 	const featured = all.filter((p) => p.featured);
 	const rest = all.filter((p) => !p.featured);
 	return [...featured, ...rest].slice(0, limit);
@@ -119,18 +98,17 @@ export async function findPublicPost(
 	profileId: number,
 	ownerUserId: string | null,
 	slug: string,
-	opts: { owner: boolean }
+	opts: { owner: boolean; labels: SubjectLabels }
 ): Promise<PublicPost | null> {
 	const row = await db.query.posts.findFirst({
-		where: and(eq(posts.profile_id, profileId), eq(posts.slug, slug)),
-		with: SUBJECT_COLUMNS
+		where: and(eq(posts.profile_id, profileId), eq(posts.slug, slug))
 	});
 	if (!row) return null;
 	const published = row.status === 'published';
 	if (!published && !opts.owner) return null;
 	const planAllows = await planAllowsIndexing(ownerUserId);
 	return {
-		...teaser(row, planAllows),
+		...teaser(row, planAllows, opts.labels),
 		content: row.content ?? '',
 		canonicalUrl: row.canonical_url,
 		status: row.status,
