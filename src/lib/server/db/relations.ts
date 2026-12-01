@@ -17,6 +17,7 @@ import {
 	posts,
 	post_versions,
 	post_reports,
+	post_images,
 	collected_data,
 	config,
 	contacts,
@@ -749,13 +750,25 @@ export const postsRelations = relations(posts, ({ one, many }) => ({
 		references: [project_stories.id]
 	}),
 	versions: many(post_versions),
-	reports: many(post_reports)
+	reports: many(post_reports),
+	images: many(post_images)
 }));
 
 export const post_versionsRelations = relations(post_versions, ({ one }) => ({
 	post: one(posts, {
 		fields: [post_versions.post],
 		references: [posts.id]
+	})
+}));
+
+export const post_imagesRelations = relations(post_images, ({ one }) => ({
+	post: one(posts, {
+		fields: [post_images.post_id],
+		references: [posts.id]
+	}),
+	rendition: one(media_renditions, {
+		fields: [post_images.rendition_id],
+		references: [media_renditions.id]
 	})
 }));
 
