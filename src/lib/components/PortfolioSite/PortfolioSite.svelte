@@ -37,7 +37,8 @@
 	import type { PortfolioSeoUrls } from '#lib/portfolio-seo.ts';
 	import PortfolioSeo from './PortfolioSeo.svelte';
 	import BlogTeaserList from './BlogTeaserList.svelte';
-	import type { PostTeaser } from '#lib/server/posts/public.ts';
+	import ProjectPosts from './ProjectPosts.svelte';
+	import type { PostLink, PostTeaser } from '#lib/server/posts/public.ts';
 
 	interface Props {
 		// The profile tree from PROFILE_INCLUDE. Typed loosely for the same
@@ -53,6 +54,8 @@
 		posts?: PostTeaser[];
 		/** The blog's address, with the visitor's query. */
 		blogHref?: string | null;
+		/** Each shown project's posts, keyed `role_project:<id>` / `side_project:<id>`. */
+		projectPosts?: Record<string, PostLink[]>;
 	}
 
 	let {
@@ -61,7 +64,8 @@
 		versionId = null,
 		seo = null,
 		posts = [],
-		blogHref = null
+		blogHref = null,
+		projectPosts = {}
 	}: Props = $props();
 
 	const config = $derived(theme?.config ?? {});
@@ -349,6 +353,7 @@
 									{/each}
 								</ul>
 							{/if}
+							<ProjectPosts posts={projectPosts[`role_project:${p.id}`]} {blogHref} />
 						</article>
 					{/each}
 					{@render briefList(career.briefProjects.map((p) => briefRoleProject(p, show)))}
@@ -382,6 +387,7 @@
 									{/each}
 								</ul>
 							{/if}
+							<ProjectPosts posts={projectPosts[`side_project:${p.id}`]} {blogHref} />
 						</article>
 					{/each}
 					{@render briefList(career.briefSideProjects.map((p) => briefSideProject(p, show)))}

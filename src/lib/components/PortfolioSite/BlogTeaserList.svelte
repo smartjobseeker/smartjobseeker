@@ -6,6 +6,7 @@
 	 * (`currentColor`, and the link colour the frame sets).
 	 */
 	import type { PostTeaser } from '#lib/server/posts/public.ts';
+	import { postHref } from './post-links';
 
 	interface Props {
 		posts: PostTeaser[];
@@ -14,11 +15,6 @@
 	}
 
 	let { posts, blogHref }: Props = $props();
-
-	function postHref(slug: string): string {
-		const [path, query] = blogHref.split('?');
-		return `${path}/${encodeURIComponent(slug)}${query ? `?${query}` : ''}`;
-	}
 
 	function formatDate(value: Date | string | null): string {
 		if (!value) return '';
@@ -31,7 +27,7 @@
 <ul class="teasers">
 	{#each posts as post (post.id)}
 		<li lang={post.language ?? undefined}>
-			<a href={postHref(post.slug)} class="teaser-title">{post.title}</a>
+			<a href={postHref(blogHref, post.slug)} class="teaser-title">{post.title}</a>
 			<p class="teaser-meta">{formatDate(post.publishedAt)}</p>
 			{#if post.summary}<p class="teaser-summary">{post.summary}</p>{/if}
 		</li>

@@ -21,6 +21,7 @@
 		seo={data.seo}
 		posts={data.posts}
 		blogHref={data.blogHref}
+		projectPosts={data.projectPosts}
 	/>
 {:else}
 	<PortfolioSite
@@ -30,5 +31,6 @@
 		seo={data.seo}
 		posts={data.posts}
 		blogHref={data.blogHref}
+		projectPosts={data.projectPosts}
 	/>
 {/if}

@@ -91,7 +91,8 @@
 	import type { PortfolioSeoUrls } from '#lib/portfolio-seo.ts';
 	import BriefList from './BriefList.svelte';
 	import BlogTeaserList from '../BlogTeaserList.svelte';
-	import type { PostTeaser } from '#lib/server/posts/public.ts';
+	import ProjectPosts from '../ProjectPosts.svelte';
+	import type { PostLink, PostTeaser } from '#lib/server/posts/public.ts';
 	import ContactButton from './ContactButton.svelte';
 	import SchemeSwitcher from './SchemeSwitcher.svelte';
 	import { ContactState } from './contact-state.svelte';
@@ -122,6 +123,8 @@
 		posts?: PostTeaser[];
 		/** The blog's address, with the visitor's query. */
 		blogHref?: string | null;
+		/** Each shown project's posts, keyed `role_project:<id>` / `side_project:<id>`. */
+		projectPosts?: Record<string, PostLink[]>;
 	}
 
 	let {
@@ -136,7 +139,8 @@
 		cvHref = null,
 		seo = null,
 		posts = [],
-		blogHref = null
+		blogHref = null,
+		projectPosts = {}
 	}: Props = $props();
 
 	const config = $derived(theme.config);
@@ -899,6 +903,7 @@
 														{/if}
 														<TechTags names={technologies.map((t) => t.name)} />
 													</div>
+													<ProjectPosts posts={projectPosts[`role_project:${p.id}`]} {blogHref} />
 												</div>
 											{/each}
 										</div>
@@ -1078,6 +1083,7 @@
 														<TechTags names={technologies.map((t) => t.name)} />
 													</div>
 												{/if}
+												<ProjectPosts posts={projectPosts[`side_project:${p.id}`]} {blogHref} />
 											</div>
 											{#if i < career.fullSideProjects.length - 1}
 												<hr class="my-12 border-(--pf-line)" />

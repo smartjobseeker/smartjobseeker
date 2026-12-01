@@ -51,7 +51,9 @@ vi.mock('#lib/server/profile/page-profile.ts', () => ({
 	pageProfile: (profile: unknown) => profile
 }));
 vi.mock('#lib/server/posts/public.ts', () => ({
-	blogTeasers: async () => []
+	listPublishedPosts: async () => [],
+	pickTeasers: () => [],
+	postsByProject: () => ({})
 }));
 vi.mock('#lib/server/auth/turnstile.ts', () => ({
 	turnstileConfigured: () => false,
