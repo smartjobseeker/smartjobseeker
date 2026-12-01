@@ -42,7 +42,7 @@ vi.mock('#lib/server/export/index.ts', () => ({
 	importSettings: mockImportSettings
 }));
 
-import { cloneProfileInto, copyJobMatches } from '../provision';
+import { cloneProfileInto, copyJobMatches, copyPosts } from '../provision';
 
 function renderSql(query: SQL): { sql: string; params: unknown[] } {
 	const rendered = new PgDialect().sqlToQuery(query);
@@ -141,6 +141,7 @@ describe('cloneProfileInto', () => {
 		mockBuildSettingsExport.mockResolvedValueOnce({ tasks: [] });
 		mockImportSettings.mockResolvedValueOnce(undefined);
 		mockQueryRawDirect.mockResolvedValueOnce([{ id: 1 }]);
+		mockQueryRawDirect.mockResolvedValueOnce([{ id: 5 }]);
 
 		const profileId = await cloneProfileInto(7, 'user-1');
 
@@ -154,6 +155,48 @@ describe('cloneProfileInto', () => {
 		);
 		expect(mockQueryRawDirect.mock.invocationCallOrder[0]).toBeLessThan(
 			mockImportSettings.mock.invocationCallOrder[0]
+		);
+		// The profile export carries no posts; the clone copies them itself.
+		expect(renderSql(mockQueryRawDirect.mock.calls[1][0]).sql).toContain('INSERT INTO posts');
+	});
+});
+
+describe('copyPosts', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it('copies the source posts to the target with one INSERT…SELECT and returns the count', async () => {
+		mockQueryRawDirect.mockResolvedValueOnce([{ id: 1 }, { id: 2 }]);
+		expect(await copyPosts(7, 42)).toBe(2);
+		const { sql, params } = renderSql(mockQueryRawDirect.mock.calls[0][0]);
+		expect(sql).toMatch(/INSERT INTO posts/);
+		expect(sql).toMatch(/FROM posts src/);
+		expect(params).toEqual([42, 7]);
+	});
+
+	it('leaves taken-down posts behind and never copies a post as indexable', async () => {
+		mockQueryRawDirect.mockResolvedValueOnce([]);
+		await copyPosts(7, 42);
+		const { sql } = renderSql(mockQueryRawDirect.mock.calls[0][0]);
+		expect(sql).toMatch(/src\.takedown_reason IS NULL/);
+		expect(sql).toMatch(/src\.canonical_url, false, src\.featured/);
+	});
+
+	it('drops the cover and the subject links, which are ids in the source profile', async () => {
+		mockQueryRawDirect.mockResolvedValueOnce([]);
+		await copyPosts(7, 42);
+		const { sql } = renderSql(mockQueryRawDirect.mock.calls[0][0]);
+		for (const col of ['cover_id', 'work_experience_id', 'side_project_id', 'story_id']) {
+			expect(sql).not.toContain(col);
+		}
+	});
+
+	it('skips a slug the target already has, so an overwrite re-clone stays additive', async () => {
+		mockQueryRawDirect.mockResolvedValueOnce([]);
+		await copyPosts(7, 42);
+		expect(renderSql(mockQueryRawDirect.mock.calls[0][0]).sql).toMatch(
+			/ON CONFLICT \(profile_id, slug\) DO NOTHING/
 		);
 	});
 });

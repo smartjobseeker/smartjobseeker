@@ -198,7 +198,40 @@ export async function copyJobMatches(
 }
 
 /**
- * Clone a profile (+ its search tasks / match config / salary / job matches)
+ * Copy the source profile's blog posts to the target, keeping each one's
+ * status, so a demo user's portfolio has a blog to show (sjs-ops
+ * planning/BLOG.md). The profile export this clone runs on carries no posts:
+ * a profile import publishes nothing, which is right for someone's archive and
+ * wrong for a demo of the blog.
+ *
+ * Copied as text only. Covers point at renditions in the source's media
+ * library, which the clone does not copy, and the role, project and story
+ * links are ids in the source profile. A post taken down by an admin stays
+ * behind. `indexable` is cleared: every demo user carries the same posts, and
+ * a search engine should not find them once per demo. ON CONFLICT on the
+ * profile's slug makes an overwrite re-clone additive, as copyJobMatches is.
+ */
+export async function copyPosts(sourceProfileId: number, targetProfileId: number): Promise<number> {
+	const copied = await queryRawDirect<{ id: number }>(sql`
+		INSERT INTO posts (
+			profile_id, slug, title, summary, content, status, published_at,
+			date_created, date_updated, canonical_url, indexable, featured, language
+		)
+		SELECT
+			${targetProfileId}, src.slug, src.title, src.summary, src.content,
+			src.status, src.published_at, src.date_created, src.date_updated,
+			src.canonical_url, false, src.featured, src.language
+		FROM posts src
+		WHERE src.profile_id = ${sourceProfileId}
+			AND src.takedown_reason IS NULL
+		ON CONFLICT (profile_id, slug) DO NOTHING
+		RETURNING id
+	`);
+	return copied.length;
+}
+
+/**
+ * Clone a profile (+ its search tasks / match config / salary / job matches / posts)
  * into a target user, same-DB. Reused by demo provisioning (template → demo
  * user) and by the seed script (an existing profile → the template account).
  * Pass `overwriteProfileId` to re-key an existing profile in place (idempotent
@@ -219,6 +252,12 @@ export async function cloneProfileInto(
 	console.log(
 		`[Demo] Copied ${copiedMatches} job matches from profile ${sourceProfileId} to ${profileId}`
 	);
+	const copiedPosts = await copyPosts(sourceProfileId, profileId);
+	if (copiedPosts) {
+		console.log(
+			`[Demo] Copied ${copiedPosts} posts from profile ${sourceProfileId} to ${profileId}`
+		);
+	}
 
 	const settings = await buildSettingsExport(sourceProfileId);
 	await importSettings(profileId, targetUserId, settings, {
