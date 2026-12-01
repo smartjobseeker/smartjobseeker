@@ -5,6 +5,26 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+15 commits since v0.52.0.
+
+## [0.53.0] - 2026-12-01
+
+### Added
+
+- Blog posts on the portfolio site, with a project's posts listed under that project
+- Post body pictures chosen from your media library
+- Demo profiles get copies of their posts
+
+### Changed
+
+- Post indexing is gated on paid plans
+- Updated npm dependencies, including jsdom 31
+
+### Fixed
+
+- Post subjects are named as the site shows them, and post reports are gated
+- Blog access fixes
+
 ## [0.52.0] - 2026-11-29
 
 22 commits since v0.51.0.
