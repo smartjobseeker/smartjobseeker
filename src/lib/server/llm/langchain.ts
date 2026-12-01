@@ -20,6 +20,7 @@ import { z } from 'zod';
 import { getEnv } from '#lib/tools/get-env.ts';
 import { llmCache } from './cache.js';
 import { assertUnderDailyLimit, DailySpendLimitReached, recordSpend } from './spend-limit.js';
+import { recordProviderRefusal } from './provider-refusals.js';
 import { callName, recordSentMessages, traceAttempt, traceLlmCall } from './trace';
 import { DEFAULT_TEMPERATURE } from '#lib/server/ai-chat/prompt-templates.ts';
 import { promptRef } from '#lib/server/ai-chat/prompt-registry.ts';
@@ -198,13 +199,23 @@ function handleLLMError(error: unknown, provider: string, model: string): never 
 		originalMessage.length > 150 ? originalMessage.substring(0, 150) + '...' : originalMessage;
 	console.error(`[LLM Error] ${provider}/${model}: ${truncatedMessage}`);
 
-	// Check for quota/balance errors (402, insufficient balance, quota exceeded)
+	// Check for quota/balance errors (402, insufficient balance, quota exceeded,
+	// and the providers' own monthly caps). The caps need naming because neither
+	// looks like a quota error: Groq's spend limit answers 400 with code
+	// `blocked_api_access`, which would pass through as an unknown error and
+	// bench every job the matcher tries, and Gemini's spend cap and empty prepay
+	// balance answer 429, which the rate-limit branch below would take and fail
+	// over to the other provider. Checked before that branch for that reason.
 	if (
 		messageLower.includes('insufficient balance') ||
 		messageLower.includes('402') ||
 		messageLower.includes('quota exceeded') ||
-		messageLower.includes('out of credits')
+		messageLower.includes('out of credits') ||
+		messageLower.includes('blocked_api_access') ||
+		messageLower.includes('spending cap') ||
+		messageLower.includes('prepayment credits are depleted')
 	) {
+		void recordProviderRefusal(provider, originalMessage);
 		const enhancedMessage = `💳 Quota/balance exceeded for ${provider}/${model}. Please check your API credits and billing.`;
 		throw new LLMQuotaExceededError(enhancedMessage, provider, model);
 	}

@@ -148,6 +148,47 @@ describe('writing failover', () => {
 		expect(mockGroqInvoke).not.toHaveBeenCalled();
 	});
 
+	/**
+	 * The providers' own monthly caps. Neither reads as a quota error on its
+	 * face: Groq's is a 400 (it used to pass through unrecognised, so the
+	 * matcher benched every job it tried) and Gemini's a 429 (it used to read
+	 * as a rate limit and move the writing to Groq).
+	 */
+	it("treats Groq's spend limit as a quota error", async () => {
+		mockGroqInvoke.mockRejectedValueOnce(
+			new Error(
+				'400 {"error":{"message":"Your organization has reached its spend limit.","type":"invalid_request_error","code":"blocked_api_access"}}'
+			)
+		);
+
+		await expect(
+			generateChatCompletionTracked([{ role: 'user', content: 'letter 7' }], {
+				provider: 'groq',
+				model: 'openai/gpt-oss-120b',
+				fallback: { ...GEMINI }
+			})
+		).rejects.toThrow(LLMQuotaExceededError);
+
+		expect(mockGeminiInvoke).not.toHaveBeenCalled();
+	});
+
+	it("treats Gemini's spend cap as a quota error, not a rate limit to fail over on", async () => {
+		mockGeminiInvoke.mockRejectedValueOnce(
+			new Error(
+				'[GoogleGenerativeAI Error]: [429 Too Many Requests] Your project has exceeded its monthly spending cap.'
+			)
+		);
+
+		await expect(
+			generateChatCompletionTracked([{ role: 'user', content: 'letter 8' }], {
+				...GEMINI,
+				fallback: { provider: 'groq', model: 'openai/gpt-oss-120b' }
+			})
+		).rejects.toThrow(LLMQuotaExceededError);
+
+		expect(mockGroqInvoke).not.toHaveBeenCalled();
+	});
+
 	it('does not retry the pair that just failed', async () => {
 		mockGeminiInvoke.mockRejectedValueOnce(new Error('rate limit exceeded'));
 

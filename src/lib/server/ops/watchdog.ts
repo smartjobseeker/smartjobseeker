@@ -2,8 +2,9 @@
  * The operator's watchdog: looks at the things that break quietly and tells
  * someone. GlitchTip sees exceptions; it does not see a queue that stopped
  * moving, a run that has hung for three hours, every scheduled run failing on
- * our side, or the LLM bill heading for the daily cap. Those are what this
- * checks, every few minutes, from inside the worker.
+ * our side, the LLM bill heading for the daily cap, or a provider refusing
+ * calls over its own bill. Those are what this checks, every few minutes, from
+ * inside the worker.
  *
  * What it cannot see is itself: a dead worker, or a dead box, runs no
  * watchdog. That is /api/health's job, read by something outside (see
@@ -25,6 +26,7 @@ import { db } from '#lib/server/db/index.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
 import { config } from '#lib/server/config.ts';
 import { spentTodayUsd } from '#lib/server/llm/spend-limit.ts';
+import { recentProviderRefusals, type ProviderRefusal } from '#lib/server/llm/provider-refusals.ts';
 import { getDesktopQueue, getFeedQueue } from '#lib/server/queue/scraper-queue.ts';
 import { getAtsBoardQueue } from '#lib/server/queue/ats-board-queue.ts';
 import { getCorpusMatchQueue } from '#lib/server/queue/corpus-match-queue.ts';
@@ -58,6 +60,8 @@ export interface Signals {
 	 */
 	scheduledRuns: { finished: number; ourFailures: number; byKind: Record<string, number> };
 	llm: { spentUsd: number; limitUsd: number };
+	/** The latest billing refusal per provider inside the refusal window. */
+	providerRefusals: ProviderRefusal[];
 }
 
 export interface Thresholds {
@@ -68,6 +72,7 @@ export interface Thresholds {
 	failureMinCount: number;
 	failureRate: number;
 	llmSpendFraction: number;
+	providerRefusalWindowMin: number;
 }
 
 function numberEnv(name: string, fallback: number): number {
@@ -88,7 +93,11 @@ export function thresholdsFromEnv(): Thresholds {
 		failureWindowMin: numberEnv('SJS_ALERT_FAILURE_WINDOW_MIN', 180),
 		failureMinCount: numberEnv('SJS_ALERT_FAILURE_MIN_COUNT', 3),
 		failureRate: numberEnv('SJS_ALERT_FAILURE_RATE', 0.5),
-		llmSpendFraction: numberEnv('SJS_ALERT_LLM_SPEND_FRACTION', 0.8)
+		llmSpendFraction: numberEnv('SJS_ALERT_LLM_SPEND_FRACTION', 0.8),
+		// Three checks: long enough that a blocked provider, which the matcher
+		// retries every few minutes, keeps it firing; short enough that it clears
+		// soon after the limit is raised.
+		providerRefusalWindowMin: numberEnv('SJS_ALERT_PROVIDER_REFUSAL_WINDOW_MIN', 15)
 	};
 }
 
@@ -158,6 +167,14 @@ export function evaluateSignals(s: Signals, t: Thresholds): FiringAlert[] {
 				detail: `$${spentUsd.toFixed(2)} of $${limitUsd.toFixed(2)} spent today (UTC). At the limit every AI feature stops until midnight UTC.`
 			});
 		}
+	}
+
+	for (const r of s.providerRefusals) {
+		alerts.push({
+			key: `llm-provider-refused:${r.provider}`,
+			summary: `${r.provider} is refusing model calls over billing`,
+			detail: `The provider answered with a quota or spend-limit error (last at ${new Date(r.at).toISOString()}): ${r.message}\n\nCheck its spend limit and balance in the provider's console. Until then the matcher pauses and nothing fails over to another provider. This clears ${t.providerRefusalWindowMin} minutes after the last refusal, which can also mean nothing called that provider since.`
+		});
 	}
 
 	return alerts;
@@ -241,7 +258,8 @@ export async function collectSignals(t: Thresholds, now: number = Date.now()): P
 			oldestMin: stuckRow?.oldest_min == null ? null : Number(stuckRow.oldest_min)
 		},
 		scheduledRuns: { finished, ourFailures, byKind },
-		llm: { spentUsd: await spentTodayUsd(), limitUsd: config.llmDailyLimitUsd }
+		llm: { spentUsd: await spentTodayUsd(), limitUsd: config.llmDailyLimitUsd },
+		providerRefusals: await recentProviderRefusals(t.providerRefusalWindowMin * 60_000, now)
 	};
 }
 
