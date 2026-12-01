@@ -36,6 +36,8 @@
 	import { rolePlace } from '#lib/work-mode.ts';
 	import type { PortfolioSeoUrls } from '#lib/portfolio-seo.ts';
 	import PortfolioSeo from './PortfolioSeo.svelte';
+	import BlogTeaserList from './BlogTeaserList.svelte';
+	import type { PostTeaser } from '#lib/server/posts/public.ts';
 
 	interface Props {
 		// The profile tree from PROFILE_INCLUDE. Typed loosely for the same
@@ -47,9 +49,20 @@
 		versionId?: number | null;
 		/** The page's absolute addresses, for the head; see $lib/portfolio-seo.ts. */
 		seo?: PortfolioSeoUrls | null;
+		/** The blog's featured and latest posts, for the Writing section; empty prints none. */
+		posts?: PostTeaser[];
+		/** The blog's address, with the visitor's query. */
+		blogHref?: string | null;
 	}
 
-	let { profile, theme, versionId = null, seo = null }: Props = $props();
+	let {
+		profile,
+		theme,
+		versionId = null,
+		seo = null,
+		posts = [],
+		blogHref = null
+	}: Props = $props();
 
 	const config = $derived(theme?.config ?? {});
 	const sections = $derived(themeSections(config));
@@ -429,6 +442,12 @@
 			</section>
 		{/if}
 	{/each}
+	{#if posts.length && blogHref}
+		<section class="writing">
+			<h2>Writing</h2>
+			<BlogTeaserList {posts} {blogHref} />
+		</section>
+	{/if}
 </div>
 
 <!--
@@ -708,6 +727,9 @@
 	}
 
 	a:hover {
+		color: var(--accent);
+	}
+	.writing :global(a) {
 		color: var(--accent);
 	}
 </style>

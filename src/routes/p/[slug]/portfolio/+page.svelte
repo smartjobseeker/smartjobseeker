@@ -19,6 +19,8 @@
 		homeHref={data.homeHref}
 		cvHref={data.cvHref}
 		seo={data.seo}
+		posts={data.posts}
+		blogHref={data.blogHref}
 	/>
 {:else}
 	<PortfolioSite
@@ -26,5 +28,7 @@
 		theme={data.theme}
 		versionId={data.versionId}
 		seo={data.seo}
+		posts={data.posts}
+		blogHref={data.blogHref}
 	/>
 {/if}

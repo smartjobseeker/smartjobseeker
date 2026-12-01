@@ -5,7 +5,13 @@
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faArrowLeft, faBook, faCheck, faRobot } from '@fortawesome/free-solid-svg-icons';
+	import {
+		faArrowLeft,
+		faBook,
+		faCheck,
+		faNewspaper,
+		faRobot
+	} from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../../components/Card.svelte';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
@@ -268,7 +274,28 @@
 	<div class="flex items-center gap-3">
 		<FontAwesomeIcon icon={faBook} class="h-6 w-6 text-[var(--dash-primary)]" />
 		<h2 class="text-xl font-bold text-[var(--dash-text)]">Project story</h2>
+		<form method="POST" action="?/writePost" use:enhance class="ml-auto">
+			<button
+				type="submit"
+				class="flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-sm text-[var(--dash-text)] transition-colors hover:border-[var(--dash-primary)]"
+				title="Start a blog post for your portfolio from this story"
+			>
+				<FontAwesomeIcon icon={faNewspaper} class="h-3.5 w-3.5" /> Write a post from this story
+			</button>
+		</form>
 	</div>
+	{#if data.posts.length}
+		<p class="text-sm text-[var(--dash-text-secondary)]">
+			Posts from this story:
+			{#each data.posts as p, i (p.id)}{#if i > 0},
+				{/if}<a
+					href={resolve('/(app)/profile/posts/[id]', { id: String(p.id) })}
+					class="text-[var(--dash-primary)] underline"
+				>
+					{p.title}
+				</a>{/each}
+		</p>
+	{/if}
 
 	{#if form?.error}
 		<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-4">

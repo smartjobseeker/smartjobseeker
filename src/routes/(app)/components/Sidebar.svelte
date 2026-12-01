@@ -37,6 +37,7 @@
 		faImages,
 		faLink,
 		faListCheck,
+		faNewspaper,
 		faMoneyBillWave,
 		faPalette,
 		faPaperPlane,
@@ -168,6 +169,12 @@
 					href: '/profile/portfolio',
 					icon: faGlobe
 				},
+				// The portfolio's blog: the applicant's own writing about their work.
+				{
+					label: 'Posts',
+					href: '/profile/posts',
+					icon: faNewspaper
+				},
 				// Every picture the profile shows or a platform asks for, with its
 				// original: the slots on the profile pick from here.
 				{
@@ -241,6 +248,12 @@
 				{ group: 'People', label: 'Users', href: '/admin/users', icon: faUsers },
 				{ group: 'People', label: 'Demo Links', href: '/admin/demo-links', icon: faLink },
 				{ group: 'People', label: 'Feedback', href: '/admin/feedback', icon: faCommentDots },
+				{
+					group: 'People',
+					label: 'Post Reports',
+					href: '/admin/post-reports',
+					icon: faNewspaper
+				},
 				{
 					group: 'Job sourcing',
 					label: 'Job Platforms',

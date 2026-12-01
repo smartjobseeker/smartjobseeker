@@ -10,6 +10,7 @@ import {
 	certificates,
 	project_stories,
 	cheat_sheets,
+	posts,
 	tech_skill_categories,
 	tech_skills,
 	work_experiences,
@@ -24,6 +25,7 @@ import {
 	profile_version_extensions
 } from '#lib/server/db/schema.ts';
 import type { ExportedProfile } from './export-profile-json';
+import { freeSlug } from '#lib/server/posts/slug.ts';
 import { generateVersionPdfs } from './generate-version-pdfs';
 import { toDateString } from '#lib/tools/date-utils.ts';
 import { asWorkMode } from '#lib/work-mode.ts';
@@ -99,6 +101,7 @@ export async function importProfileFromJson(
 			.delete(project_stories)
 			.where(eq(project_stories.profile_id, overwriteProfileId));
 		await dbDirect.delete(cheat_sheets).where(eq(cheat_sheets.profile_id, overwriteProfileId));
+		await dbDirect.delete(posts).where(eq(posts.profile_id, overwriteProfileId));
 
 		// Delete tech skills (need to delete skills before categories)
 		const techCats = await dbDirect.query.tech_skill_categories.findMany({
@@ -394,6 +397,20 @@ export async function importProfileFromJson(
 			sort: cs.sort ?? null,
 			title: cs.title || null,
 			content: cs.content || null
+		});
+	}
+
+	// Blog posts, as drafts: an imported profile publishes nothing on its own.
+	for (const post of p.posts ?? []) {
+		if (!post.title?.trim()) continue;
+		await dbDirect.insert(posts).values({
+			profile_id: profileId,
+			title: post.title.trim().slice(0, 255),
+			slug: await freeSlug(profileId, post.slug || post.title),
+			summary: post.summary || null,
+			content: post.content || null,
+			language: post.language || null,
+			canonical_url: post.canonical_url || null
 		});
 	}
 

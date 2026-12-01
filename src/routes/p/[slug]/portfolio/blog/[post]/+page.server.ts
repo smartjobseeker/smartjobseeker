@@ -1,0 +1,88 @@
+/**
+ * One post on the portfolio's blog.
+ *
+ * Readable by anyone who may open the portfolio once it is published, and by
+ * the owner as a preview before then. Whether search engines are told they may
+ * index it is decided here, at request time, from the owner's switch and their
+ * plan (server/posts/indexing.ts); its links carry `ugc`, and `nofollow` too
+ * unless it may be indexed ($lib/utils/post-markdown.ts).
+ *
+ * The report form under every post posts to `?/report`. It is not under /api/,
+ * so the session gate in hooks.server.ts does not apply: reporting is open to
+ * anyone, which is why it is rate limited by address.
+ */
+
+import { error, fail } from '@sveltejs/kit';
+import { findPublicPost } from '#lib/server/posts/public.ts';
+import { robotsValue } from '#lib/server/posts/indexing.ts';
+import { fileReport, ReportError } from '#lib/server/posts/reports.ts';
+import { renderPostMarkdown } from '#lib/utils/post-markdown.ts';
+import { postReportRateLimiter } from '#lib/server/middleware/rate-limit.ts';
+import { getProfileByIdentifier } from '#lib/server/profile/default.ts';
+import { dbDirect as db } from '#lib/server/db/index.ts';
+import { posts } from '#lib/server/db/schema.ts';
+import { and, eq } from 'drizzle-orm';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ parent, params, setHeaders }) => {
+	const { blog } = await parent();
+	const post = await findPublicPost(blog.profileId, blog.ownerUserId, params.post, {
+		owner: blog.owner
+	});
+	if (!post) throw error(404, 'Not found');
+
+	const indexable = post.indexable && blog.sitePublic && !blog.token && !post.preview;
+	setHeaders({
+		'X-Robots-Tag': robotsValue(indexable),
+		// A preview is the owner's alone; a shared cache must never hand it on.
+		...(post.preview ? { 'Cache-Control': 'private, no-store' } : {})
+	});
+
+	const ownUrl = `${blog.appUrl}/p/${encodeURIComponent(blog.slug)}/portfolio/blog/${encodeURIComponent(post.slug)}`;
+	return {
+		post: {
+			...post,
+			// Rendered here so the page ships HTML, not a markdown parser.
+			html: renderPostMarkdown(post.content, { indexable })
+		},
+		robots: robotsValue(indexable),
+		// The address the post first appeared at wins: a cross-post points home.
+		canonicalUrl: post.canonicalUrl || ownUrl,
+		ogImage: post.coverUrl ? `${blog.appUrl}${post.coverUrl}` : null
+	};
+};
+
+export const actions: Actions = {
+	report: async ({ request, params, getClientAddress }) => {
+		if (!(await postReportRateLimiter.consumeKey(getClientAddress()))) {
+			return fail(429, { reportError: 'Too many reports from here. Please try again later.' });
+		}
+		const form = await request.formData();
+		// A field people cannot see: a form filled in by a bot fills it in.
+		if (String(form.get('website') ?? '').trim()) return { reported: true };
+
+		const profile = await getProfileByIdentifier(params.slug);
+		if (!profile) throw error(404, 'Not found');
+		const post = await db.query.posts.findFirst({
+			where: and(
+				eq(posts.profile_id, profile.id),
+				eq(posts.slug, params.post),
+				eq(posts.status, 'published')
+			),
+			columns: { id: true }
+		});
+		if (!post) throw error(404, 'Not found');
+
+		try {
+			await fileReport({
+				postId: post.id,
+				reason: String(form.get('reason') ?? ''),
+				email: String(form.get('email') ?? '')
+			});
+		} catch (e) {
+			if (e instanceof ReportError) return fail(400, { reportError: e.message });
+			throw e;
+		}
+		return { reported: true };
+	}
+};

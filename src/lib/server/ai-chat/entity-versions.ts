@@ -18,6 +18,7 @@ import {
 	ai_chats,
 	cheat_sheet_versions,
 	letter_versions,
+	post_versions,
 	question_versions,
 	story_versions
 } from '#lib/server/db/schema.ts';
@@ -99,7 +100,7 @@ export type VersionBinding = {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	id: any;
 	/** FK column property name, used to key the insert values object. */
-	fkName: 'letter' | 'question' | 'story' | 'cheat_sheet';
+	fkName: 'letter' | 'question' | 'story' | 'cheat_sheet' | 'post';
 };
 
 export const LETTER_VERSIONS: VersionBinding = {
@@ -128,6 +129,13 @@ export const CHEATSHEET_VERSIONS: VersionBinding = {
 	fk: cheat_sheet_versions.cheat_sheet,
 	id: cheat_sheet_versions.id,
 	fkName: 'cheat_sheet'
+};
+
+export const POST_VERSIONS: VersionBinding = {
+	table: post_versions,
+	fk: post_versions.post,
+	id: post_versions.id,
+	fkName: 'post'
 };
 
 /**

@@ -47,6 +47,7 @@
 		faLink,
 		faLaptopCode,
 		faMapMarkerAlt,
+		faNewspaper,
 		faStar,
 		faUserTie
 	} from '@fortawesome/free-solid-svg-icons';
@@ -89,6 +90,8 @@
 	import PortfolioSeo from '../PortfolioSeo.svelte';
 	import type { PortfolioSeoUrls } from '#lib/portfolio-seo.ts';
 	import BriefList from './BriefList.svelte';
+	import BlogTeaserList from '../BlogTeaserList.svelte';
+	import type { PostTeaser } from '#lib/server/posts/public.ts';
 	import ContactButton from './ContactButton.svelte';
 	import SchemeSwitcher from './SchemeSwitcher.svelte';
 	import { ContactState } from './contact-state.svelte';
@@ -115,6 +118,10 @@
 		cvHref?: string | null;
 		/** The page's absolute addresses; null on the private CV page, which is noindex. */
 		seo?: PortfolioSeoUrls | null;
+		/** The blog's featured and latest posts, for the Writing section; empty prints none. */
+		posts?: PostTeaser[];
+		/** The blog's address, with the visitor's query. */
+		blogHref?: string | null;
 	}
 
 	let {
@@ -127,7 +134,9 @@
 		page = 'site',
 		homeHref = null,
 		cvHref = null,
-		seo = null
+		seo = null,
+		posts = [],
+		blogHref = null
 	}: Props = $props();
 
 	const config = $derived(theme.config);
@@ -1125,6 +1134,18 @@
 					</div>
 				{/if}
 			{/each}
+
+			{#if posts.length && blogHref && page !== 'cv'}
+				<div class="w-full bg-(--pf-shade) transition-colors print:hidden">
+					<div class="mx-auto flex max-w-[885px] flex-col gap-8 px-4 py-16 min-[40rem]:px-10">
+						<Card title="Writing" icon={faNewspaper} {aos}>
+							<div class="[&_a]:text-(--pf-accent-text)">
+								<BlogTeaserList {posts} {blogHref} />
+							</div>
+						</Card>
+					</div>
+				</div>
+			{/if}
 
 			{#if closingContact && contactState}
 				<section

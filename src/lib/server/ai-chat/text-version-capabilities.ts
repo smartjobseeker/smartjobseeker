@@ -158,6 +158,14 @@ function subjectFor(kind: TextKind): string {
 				`is empty. Text under no heading is kept rather than dropped, but all of it ` +
 				`lands in Situation, which is rarely what you meant.`
 			);
+		case 'post':
+			return (
+				`One blog post for the applicant's portfolio site, in markdown and their ` +
+				`first-person voice. Write only from what they told you or what the post ` +
+				`already says: no events, results or opinions of your own. Leave out client ` +
+				`names, an employer's internal systems and confidential figures unless they ` +
+				`said these are public. A version does not publish it; that is theirs to do.`
+			);
 		case 'cheat_sheet':
 			return (
 				`One interview cheat sheet from Interview Prep. Not the letter whose type is ` +

@@ -737,13 +737,13 @@ application, and it is not one of the Interview Prep cheat sheets.`,
 				kind: {
 					type: 'string',
 					enum: TEXT_KIND_NAMES as unknown as string[],
-					description: 'Only this kind. Omit for all four.'
+					description: 'Only this kind. Omit for every kind.'
 				},
 				application_id: {
 					type: 'integer',
 					description:
 						'Only the texts on this application, by the id from list_applications. ' +
-						'Letters and answers only — stories and cheat sheets belong to the ' +
+						'Letters and answers only — stories, cheat sheets and posts belong to the ' +
 						'profile rather than to one application, so they are not returned.'
 				},
 				limit: {
@@ -1017,16 +1017,17 @@ export function instructionsFor(readScope: McpReadScope = 'documents'): string {
 			`When what they want is one of those, name it and say it is theirs to do, ` +
 			`rather than reporting that it cannot be done.`,
 
-		// The one place that list is not the whole truth. Three of those areas are
+		// The one place that list is not the whole truth. Four of those areas are
 		// partly reachable — enough that an agent told they are out of bounds would
 		// refuse work it can do, and little enough that one told they are in bounds
 		// would promise a tailored CV it cannot write.
-		`Three of those overlap with tools here. The versions on Resumes & CVs are ` +
+		`Four of those overlap with tools here. The versions on Resumes & CVs are ` +
 			`listed by list_resume_versions, and can be made, renamed, deleted or made ` +
 			`public with the *_resume_version tools; what prints on one is the tag_* ` +
 			`tools. Making one applies at once; the other three are requests. Templates ` +
 			`and PDF exports there are theirs to do. The letters and answers on an ` +
-			`application's texts tab, and the stories and cheat sheets in Interview Prep, ` +
+			`application's texts tab, the stories and cheat sheets in Interview Prep, and ` +
+			`the blog posts under Posts, ` +
 			`are readable with list_texts and read_text, and each can take a NEW VERSION ` +
 			`— which is a proposal in that text's timeline, not a change to the text. ` +
 			`Making one of those versions the text is a separate verb again ` +

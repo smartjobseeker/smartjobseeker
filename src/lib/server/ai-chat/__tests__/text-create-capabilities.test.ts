@@ -177,7 +177,8 @@ describe('which kinds may be started at all', () => {
 			'add_letter',
 			'add_question',
 			'add_story',
-			'add_cheat_sheet'
+			'add_cheat_sheet',
+			'add_post'
 		]);
 		expect(isTextCreateCapability('add_question')).toBe(true);
 

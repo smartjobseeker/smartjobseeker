@@ -49,11 +49,13 @@ import {
 	application_questions,
 	applications,
 	cheat_sheets,
+	posts,
 	project_stories
 } from '#lib/server/db/schema.ts';
 import {
 	CHEATSHEET_VERSIONS,
 	LETTER_VERSIONS,
+	POST_VERSIONS,
 	QUESTION_VERSIONS,
 	STORY_VERSIONS,
 	buildConversation,
@@ -67,6 +69,7 @@ import { LETTER_TYPE_LABELS, letterLabel } from '#lib/texts/letter-label.ts';
 import { LETTER_ORDER, QUESTION_ORDER } from '#lib/server/texts/text-order.ts';
 import { touchProfile } from '#lib/server/profile/touch-profile.ts';
 import { sameText } from '#lib/utils/same-text.ts';
+import { createPost } from '#lib/server/posts/posts.ts';
 
 /** How much of one text comes back in a single read. Same slice as a document. */
 export const TEXT_READ_CHARS = 60000;
@@ -94,7 +97,7 @@ export const QUESTION_MAX = 2000;
 export const TEXT_PAGE_DEFAULT = 20;
 export const TEXT_PAGE_MAX = 50;
 
-export const TEXT_KIND_NAMES = ['letter', 'question', 'story', 'cheat_sheet'] as const;
+export const TEXT_KIND_NAMES = ['letter', 'question', 'story', 'cheat_sheet', 'post'] as const;
 export type TextKind = (typeof TEXT_KIND_NAMES)[number];
 
 /**
@@ -132,8 +135,20 @@ export type TextKind = (typeof TEXT_KIND_NAMES)[number];
  * out cost was the common case. An applicant with a form in front of them typed
  * every question into the app by hand before an agent could write a word of an
  * answer.
+ *
+ * A POST (2026-12-01, planning/BLOG.md in sjs-ops) is here on the story's
+ * terms: it hangs off the profile, a create lands an empty draft nobody can
+ * see, and its words arrive as versions the applicant takes. Publishing it is
+ * not on this surface at all: putting writing in front of the public is the
+ * applicant's to do, from the post's own page.
  */
-export const TEXT_CREATE_KIND_NAMES = ['letter', 'question', 'story', 'cheat_sheet'] as const;
+export const TEXT_CREATE_KIND_NAMES = [
+	'letter',
+	'question',
+	'story',
+	'cheat_sheet',
+	'post'
+] as const;
 export type CreatableTextKind = (typeof TEXT_CREATE_KIND_NAMES)[number];
 
 export function isTextKind(value: unknown): value is TextKind {
@@ -771,12 +786,73 @@ const cheatSheetKind: CreatableKindDef = {
 	}
 };
 
+const NEWEST_POSTS = [desc(posts.id)];
+
+function postRow(row: { id: number; title: string; content: string | null; status: string }) {
+	return {
+		id: row.id,
+		// The status rides on the label: an agent asked about "my blog" needs to
+		// tell a published post from a draft without a second read.
+		label: row.status === 'published' ? row.title : `${row.title} (${row.status})`,
+		applicationId: null,
+		committed: row.content,
+		path: `/profile/posts/${row.id}`
+	};
+}
+
+const postKind: CreatableKindDef = {
+	kind: 'post',
+	noun: 'post',
+	collection: { name: 'Posts', path: '/profile/posts' },
+	versions: POST_VERSIONS,
+	list: async (profileId, opts) => {
+		const rows = await db.query.posts.findMany({
+			where: eq(posts.profile_id, profileId),
+			columns: { id: true, title: true, content: true, status: true },
+			orderBy: NEWEST_POSTS,
+			limit: opts.limit
+		});
+		return rows.map(postRow);
+	},
+	read: async (id, profileId) => {
+		const row = await db.query.posts.findFirst({
+			where: and(eq(posts.id, id), eq(posts.profile_id, profileId)),
+			columns: { id: true, title: true, content: true, status: true }
+		});
+		return row ? postRow(row) : null;
+	},
+	create: {
+		owner: 'profile',
+		field: 'post_title',
+		decides: 'title',
+		maxLength: TITLE_MAX,
+		insert: async (profileId, title) => {
+			// The posts module makes the address and checks the title; a draft
+			// starts empty like every create here.
+			const row = await createPost({ profileId, title });
+			return postRow(row);
+		},
+		remove: async (id, profileId) => {
+			await db.delete(posts).where(and(eq(posts.id, id), eq(posts.profile_id, profileId)));
+			await touchProfile(profileId);
+		}
+	},
+	setText: async (id, profileId, content) => {
+		await db
+			.update(posts)
+			.set({ content, date_updated: new Date() })
+			.where(and(eq(posts.id, id), eq(posts.profile_id, profileId)));
+		await touchProfile(profileId);
+	}
+};
+
 export const TEXT_KINDS: Record<TextKind, TextKindDef> &
 	Record<CreatableTextKind, CreatableKindDef> = {
 	letter: letterKind,
 	question: questionKind,
 	story: storyKind,
-	cheat_sheet: cheatSheetKind
+	cheat_sheet: cheatSheetKind,
+	post: postKind
 };
 
 /* ------------------------------------------------------------------ *

@@ -98,6 +98,16 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 		user_request: 'csv.ur',
 		ai_chat: 'csv.chat'
 	},
+	post_versions: {
+		post: 'pv.post',
+		id: 'pv.id',
+		date_created: 'pv.dc',
+		content: 'pv.content',
+		source: 'pv.source',
+		ai_feedback: 'pv.aif',
+		user_request: 'pv.ur',
+		ai_chat: 'pv.chat'
+	},
 	ai_chats: {
 		id: 'ac.id',
 		retrieval: 'ac.retrieval'

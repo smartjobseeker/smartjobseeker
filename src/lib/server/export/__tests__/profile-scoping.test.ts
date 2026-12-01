@@ -43,6 +43,7 @@ vi.mock('#lib/server/db/index.ts', () => {
 		'profiles',
 		'project_stories',
 		'cheat_sheets',
+		'posts',
 		'applications',
 		'profile_document_projects',
 		'presentation_templates',

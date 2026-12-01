@@ -88,6 +88,8 @@
 						});
 			case 'story':
 				return resolve('/(app)/applications/interview/stories/[id]', { id });
+			case 'post':
+				return resolve('/(app)/profile/posts/[id]', { id });
 			case 'app_letter':
 				return item.parentId === undefined
 					? undefined

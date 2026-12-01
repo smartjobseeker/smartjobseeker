@@ -105,6 +105,11 @@ export const APP_AREAS: readonly AppArea[] = [
 		what: 'what a rate or a salary would leave them, before they answer the question'
 	},
 	{
+		name: 'Posts',
+		path: '/profile/posts',
+		what: 'blog posts for their portfolio site'
+	},
+	{
 		name: 'Resumes & CVs',
 		path: '/profile/resume',
 		what: 'CV versions, templates and PDF export'

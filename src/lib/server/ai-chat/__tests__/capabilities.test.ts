@@ -162,6 +162,8 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 		id: 'cheat_sheet_versions.id',
 		cheat_sheet: 'cheat_sheet_versions.cheat_sheet'
 	},
+	posts: { id: 'posts.id' },
+	post_versions: { id: 'post_versions.id', post: 'post_versions.post' },
 	work_experiences: { id: 'work_experiences.id', sort: 'work_experiences.sort' },
 	education: { id: 'education.id', sort: 'education.sort' },
 	side_projects: { id: 'side_projects.id', sort: 'side_projects.sort' },
