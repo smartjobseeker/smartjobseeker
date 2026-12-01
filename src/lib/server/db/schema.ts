@@ -6428,6 +6428,36 @@ export const post_reports = pgTable(
 	]
 );
 
+/**
+ * The pictures a post's body shows, each a rendition in the profile's media
+ * library. The body links them as `/assets/<rendition id>`, which serves only
+ * a rendition a public reference points at; this row is that reference, and
+ * it keeps the rendition from being pruned as unused (sjs-ops planning/BLOG.md).
+ */
+export const post_images = pgTable(
+	'post_images',
+	{
+		id: serial().primaryKey().notNull(),
+		post_id: integer().notNull(),
+		rendition_id: uuid().notNull(),
+		date_created: timestamp({ withTimezone: true, mode: 'date' }).defaultNow()
+	},
+	(table) => [
+		uniqueIndex('post_images_post_rendition_unique').on(table.post_id, table.rendition_id),
+		index('post_images_rendition_idx').on(table.rendition_id),
+		foreignKey({
+			columns: [table.post_id],
+			foreignColumns: [posts.id],
+			name: 'post_images_post_foreign'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.rendition_id],
+			foreignColumns: [media_renditions.id],
+			name: 'post_images_rendition_foreign'
+		}).onDelete('cascade')
+	]
+);
+
 // Inferred select types for all application tables
 export type ProfileDocumentProjects = typeof profile_document_projects.$inferSelect;
 export type ProfileDocumentFiles = typeof profile_document_files.$inferSelect;
