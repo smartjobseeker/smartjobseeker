@@ -80,6 +80,7 @@ export async function buildFullExport(
 			// Blog posts
 			dbDirect.query.posts.findMany({
 				where: eq(posts.profile_id, profileId),
+				with: { images: { columns: { rendition_id: true } } },
 				columns: POST_COLUMNS,
 				orderBy: asc(posts.date_created)
 			}),
@@ -158,6 +159,7 @@ export async function buildFullExport(
 		published_at: p.published_at?.toISOString() ?? null,
 		date_created: p.date_created?.toISOString() ?? null,
 		cover: profileExport.media_library ? p.cover_id : null,
+		images: profileExport.media_library ? p.images.map((i) => i.rendition_id) : undefined,
 		canonical_url: p.canonical_url || undefined,
 		indexable: p.indexable,
 		featured: p.featured,

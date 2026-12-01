@@ -605,6 +605,12 @@ export interface ExportedPost {
 	date_created?: string | null;
 	/** A rendition in the archive's media library, by its source id. */
 	cover?: string | null;
+	/**
+	 * The pictures its body shows (`post_images`), renditions by source id as
+	 * `cover` is. The body links them as `/assets/<source id>`, which the
+	 * import rewrites to the new ids.
+	 */
+	images?: string[];
 	canonical_url?: string;
 	indexable?: boolean;
 	featured?: boolean;
