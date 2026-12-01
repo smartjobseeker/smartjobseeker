@@ -39,20 +39,27 @@ export function subjectLabels(tree: any, versionId: number | null): SubjectLabel
 	return labels;
 }
 
+interface PostSubjectIds {
+	work_experience_project_id: number | null;
+	side_project_id: number | null;
+	work_experience_id: number | null;
+}
+
+/**
+ * The key of a post's subject, `role_project:<id>` and so on, when the site
+ * shows that subject; null otherwise. The most specific subject wins. Pure.
+ */
+export function subjectKeyFor(post: PostSubjectIds, labels: SubjectLabels): string | null {
+	const keys = [
+		post.work_experience_project_id && `role_project:${post.work_experience_project_id}`,
+		post.side_project_id && `side_project:${post.side_project_id}`,
+		post.work_experience_id && `role:${post.work_experience_id}`
+	];
+	return keys.find((key): key is string => !!key && !!labels[key]) ?? null;
+}
+
 /** A post's subject as the site may name it, or null. Pure. */
-export function labelFor(
-	post: {
-		work_experience_project_id: number | null;
-		side_project_id: number | null;
-		work_experience_id: number | null;
-	},
-	labels: SubjectLabels
-): string | null {
-	return (
-		(post.work_experience_project_id &&
-			labels[`role_project:${post.work_experience_project_id}`]) ||
-		(post.side_project_id && labels[`side_project:${post.side_project_id}`]) ||
-		(post.work_experience_id && labels[`role:${post.work_experience_id}`]) ||
-		null
-	);
+export function labelFor(post: PostSubjectIds, labels: SubjectLabels): string | null {
+	const key = subjectKeyFor(post, labels);
+	return key ? labels[key] : null;
 }

@@ -14,4 +14,6 @@
 	page={data.page}
 	homeHref={data.homeHref}
 	cvHref={data.cvHref}
+	blogHref={data.blogHref}
+	projectPosts={data.projectPosts}
 />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { labelFor, subjectLabels } from '../subject-labels';
+import { labelFor, subjectKeyFor, subjectLabels } from '../subject-labels';
 
 const tree = {
 	profile_versions: [],
@@ -49,5 +49,31 @@ describe('labelFor', () => {
 	it('gives nothing for a subject the site does not show', () => {
 		expect(labelFor({ ...none, work_experience_id: 99 }, labels)).toBeNull();
 		expect(labelFor(none, labels)).toBeNull();
+	});
+});
+
+describe('subjectKeyFor', () => {
+	const labels = subjectLabels(tree, null);
+	const none = {
+		work_experience_project_id: null,
+		side_project_id: null,
+		work_experience_id: null
+	};
+
+	it('keys the subject labelFor names', () => {
+		expect(
+			subjectKeyFor({ ...none, work_experience_id: 1, work_experience_project_id: 10 }, labels)
+		).toBe('role_project:10');
+		expect(subjectKeyFor({ ...none, side_project_id: 20 }, labels)).toBe('side_project:20');
+	});
+
+	it('falls back to the role when the site does not show the project', () => {
+		expect(
+			subjectKeyFor({ ...none, work_experience_id: 1, work_experience_project_id: 99 }, labels)
+		).toBe('role:1');
+	});
+
+	it('gives nothing for a subject the site does not show', () => {
+		expect(subjectKeyFor({ ...none, side_project_id: 99 }, labels)).toBeNull();
 	});
 });

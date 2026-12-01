@@ -36,6 +36,8 @@ import { portfolioBusiness } from '#lib/server/profile/portfolio-business.ts';
 import { givePortfolioKey, readPortfolioKey } from '#lib/server/profile/portfolio-key.ts';
 import { portfolioHrefs } from '#lib/server/profile/portfolio-pages.ts';
 import { hasPrivateCv } from '#lib/portfolio-themes.ts';
+import { listPublishedPosts, postsByProject } from '#lib/server/posts/public.ts';
+import { subjectLabels } from '#lib/server/posts/subject-labels.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({
@@ -132,7 +134,19 @@ export const load: PageServerLoad = async ({
 	// the public page. A private CV page is always a showcase (hasPrivateCv).
 	const gated = withoutContact(pageProfile(profile, versionId, translator.locale));
 
+	// The posts about each project this page prints. The blog opens for this
+	// visitor on the key the page itself asks for, so its address needs no token.
+	const blogPosts = await listPublishedPosts(
+		profile.id,
+		profile.user_id,
+		subjectLabels(gated.profile, versionId)
+	);
+
 	return {
+		projectPosts: postsByProject(blogPosts),
+		blogHref: blogPosts.length
+			? `/p/${encodeURIComponent(profile.slug ?? params.slug)}/portfolio/blog`
+			: null,
 		profile: gated.profile,
 		contact: gated.contact,
 		business: portfolioBusiness(profile, theme),

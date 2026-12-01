@@ -31,7 +31,7 @@ import { homePageProfile, portfolioHrefs } from '#lib/server/profile/portfolio-p
 import { hasPrivateCv, type PortfolioPage } from '#lib/portfolio-themes.ts';
 import { portfolioSeoUrls } from '#lib/portfolio-seo.ts';
 import { getBaseUrl } from '#lib/server/utils/export-url-builder.ts';
-import { blogTeasers } from '#lib/server/posts/public.ts';
+import { listPublishedPosts, pickTeasers, postsByProject } from '#lib/server/posts/public.ts';
 import { subjectLabels } from '#lib/server/posts/subject-labels.ts';
 import type { PageServerLoad } from './$types';
 
@@ -73,11 +73,19 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, getCl
 	const hrefs =
 		page === 'home' && holdsKey ? portfolioHrefs(profile.slug ?? slug, url, owner) : null;
 
-	// The blog's latest and featured posts, for the home page's Writing section.
-	const posts = await blogTeasers(profile.id, profile.user_id, subjectLabels(visible, versionId));
+	// The blog's latest and featured posts, for the home page's Writing section,
+	// and each project's own, for its section. Subjects are named off the tree
+	// the page renders, so a link never names what the page leaves out.
+	const published = await listPublishedPosts(
+		profile.id,
+		profile.user_id,
+		subjectLabels(visible, versionId)
+	);
+	const posts = pickTeasers(published);
 
 	return {
 		posts,
+		projectPosts: postsByProject(published),
 		blogHref: posts.length
 			? `/p/${encodeURIComponent(profile.slug ?? slug)}/portfolio/blog` +
 				(accessResult.accessType === 'token' && token ? `?t=${encodeURIComponent(token)}` : '')

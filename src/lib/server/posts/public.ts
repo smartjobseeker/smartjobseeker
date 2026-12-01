@@ -13,7 +13,7 @@ import { posts } from '#lib/server/db/schema.ts';
 import { renditionUrl } from '#lib/media-library.ts';
 import { plainExcerpt } from '#lib/utils/post-markdown.ts';
 import { planAllowsIndexing, postIsIndexable } from './indexing';
-import { labelFor, type SubjectLabels } from './subject-labels';
+import { labelFor, subjectKeyFor, type SubjectLabels } from './subject-labels';
 
 /** A post as a listing, the feed and the home page show it. */
 export interface PostTeaser {
@@ -28,6 +28,8 @@ export interface PostTeaser {
 	language: string | null;
 	/** What it is about, named, when it names something. */
 	subject: string | null;
+	/** The same subject as a key (`role_project:<id>`), for the section that shows it. */
+	subjectKey: string | null;
 	indexable: boolean;
 }
 
@@ -46,6 +48,7 @@ function teaser(
 		coverUrl: renditionUrl(row.cover_id),
 		language: row.language,
 		subject: labelFor(row, labels),
+		subjectKey: subjectKeyFor(row, labels),
 		indexable: postIsIndexable(row, planAllows)
 	};
 }
@@ -66,17 +69,42 @@ export async function listPublishedPosts(
 	return rows.map((r) => teaser(r, planAllows, labels));
 }
 
-/** The portfolio home's Writing section: featured posts first, then the latest. */
+/** The portfolio home's Writing section: featured posts first, then the latest. Pure. */
+export function pickTeasers(all: PostTeaser[], limit = 3): PostTeaser[] {
+	const featured = all.filter((p) => p.featured);
+	const rest = all.filter((p) => !p.featured);
+	return [...featured, ...rest].slice(0, limit);
+}
+
 export async function blogTeasers(
 	profileId: number,
 	ownerUserId: string | null,
 	labels: SubjectLabels,
 	limit = 3
 ): Promise<PostTeaser[]> {
-	const all = await listPublishedPosts(profileId, ownerUserId, labels);
-	const featured = all.filter((p) => p.featured);
-	const rest = all.filter((p) => !p.featured);
-	return [...featured, ...rest].slice(0, limit);
+	return pickTeasers(await listPublishedPosts(profileId, ownerUserId, labels), limit);
+}
+
+/** A post as a project's section links it: just enough for the link. */
+export interface PostLink {
+	title: string;
+	slug: string;
+	language: string | null;
+}
+
+/**
+ * The published posts about each project the site shows, newest first, keyed
+ * as `subjectKey` is. Roles are left out: the plan lists posts under a
+ * project's section, and a role's are on the blog. Pure.
+ */
+export function postsByProject(all: PostTeaser[]): Record<string, PostLink[]> {
+	const grouped: Record<string, PostLink[]> = {};
+	for (const post of all) {
+		const key = post.subjectKey;
+		if (!key || key.startsWith('role:')) continue;
+		(grouped[key] ??= []).push({ title: post.title, slug: post.slug, language: post.language });
+	}
+	return grouped;
 }
 
 /** One post at its public address. */
