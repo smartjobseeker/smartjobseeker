@@ -19,19 +19,7 @@
  * visitor who holds the key.
  */
 
-import { error } from '@sveltejs/kit';
-import { getProfileByIdentifier } from '#lib/server/profile/default.ts';
-import {
-	checkProfileAccess,
-	getVersionIdBySlug,
-	type AccessControlResult
-} from '#lib/server/profile/access-control.ts';
-import { incrementTokenVisit, touchTokenVisit } from '#lib/server/auth/token-validation.ts';
-import {
-	getPortfolioThemeById,
-	getPortfolioTheme,
-	getPortfolioThemesForProfile
-} from '#lib/server/profile/portfolio-themes.ts';
+import { resolvePortfolioSite } from '#lib/server/profile/portfolio-site.ts';
 import { isKnownLocale } from '#lib/resume-translations.ts';
 import { applyTranslations, loadTranslator } from '#lib/server/profile/translations.ts';
 import { applyFieldVariants, loadFieldVariants } from '#lib/server/profile/field-variants.ts';
@@ -39,101 +27,20 @@ import { pageProfile } from '#lib/server/profile/page-profile.ts';
 import { applySkillWords, loadDocumentSkillWords } from '#lib/server/profile/skill-words.ts';
 import { gatesContact, withoutContact } from '#lib/server/profile/portfolio-contact.ts';
 import { portfolioBusiness } from '#lib/server/profile/portfolio-business.ts';
-import { givePortfolioKey, readPortfolioKey } from '#lib/server/profile/portfolio-key.ts';
 import { homePageProfile, portfolioHrefs } from '#lib/server/profile/portfolio-pages.ts';
 import { hasPrivateCv, type PortfolioPage } from '#lib/portfolio-themes.ts';
 import { portfolioSeoUrls } from '#lib/portfolio-seo.ts';
 import { getBaseUrl } from '#lib/server/utils/export-url-builder.ts';
+import { blogTeasers } from '#lib/server/posts/public.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url, locals, cookies, getClientAddress }) => {
 	const { slug } = params;
-	const token = url.searchParams.get('t');
-
-	const profile = await getProfileByIdentifier(slug);
-	if (!profile) {
-		throw error(404, `Profile not found: ${slug}`);
-	}
-
-	let accessResult: AccessControlResult = await checkProfileAccess({
-		profile,
-		token,
-		userId: locals.user?.id,
-		clientIp: getClientAddress(),
-		routeType: 'portfolio'
-	});
-	const owner = accessResult.accessType === 'owner';
-
-	// The key a portfolio link left in this browser, if it still opens the site.
-	const key = owner ? null : await readPortfolioKey(cookies, url, profile.id);
-
-	if (!accessResult.allowed) {
-		// A token in the URL that does not check out stays an error. Without one,
-		// a site that is not published yet is open to whoever holds its key, as
-		// it is to whoever holds the link.
-		if (token || !key) {
-			throw error(accessResult.statusCode, accessResult.message);
-		}
-		accessResult = {
-			allowed: true,
-			statusCode: 200,
-			message: 'Key access granted',
-			versionId: key.versionId,
-			tokenId: key.tokenId,
-			accessType: 'token'
-		};
-		await touchTokenVisit(key.tokenId, getClientAddress());
-	} else if (accessResult.accessType === 'token' && accessResult.tokenId) {
-		await incrementTokenVisit(accessResult.tokenId, getClientAddress());
-		// A portfolio link in the URL leaves its key too, so the way to the
-		// private CV page works for this visitor as it does after s/[token].
-		if (token && accessResult.tokenFormat === 'portfolio') {
-			givePortfolioKey(cookies, url, profile.id, token, accessResult.tokenExpiresAt);
-		}
-	}
-	const holdsKey = owner || !!key || accessResult.tokenFormat === 'portfolio';
-
-	// Which version feeds the site. An owner may preview any of them with
-	// `?version=`; everyone else gets the published one, which access control
-	// has already read off the profile.
-	let versionId = accessResult.versionId;
-	if (!versionId && owner) {
-		const versionSlug = url.searchParams.get('version');
-		versionId = versionSlug
-			? ((await getVersionIdBySlug(profile.id, versionSlug)) ?? undefined)
-			: (profile.public_portfolio_version_id ?? undefined);
-	}
-
-	// Which theme dresses it. `?theme=` is an owner-only preview by slug, for
-	// trying a theme before publishing it; everyone else sees the published
-	// one. Either way the loader pins kind=portfolio, so a CV template slug
-	// resolves to nothing rather than rendering as a site.
-	const themeSlug = url.searchParams.get('theme');
-	let theme =
-		themeSlug && owner
-			? await getPortfolioTheme(profile.id, themeSlug)
-			: profile.public_portfolio_theme_id
-				? await getPortfolioThemeById(profile.id, profile.public_portfolio_theme_id)
-				: null;
-	// A link may show the site before it is published, as s/[token] always
-	// could: with the profile's first theme then. See that route for why.
-	if (!theme && accessResult.accessType === 'token') {
-		theme = (await getPortfolioThemesForProfile(profile.id))[0] ?? null;
-	}
-
-	// Published means BOTH pointers, so a site missing either is not published
-	// — not a blank page, and not an undressed one. The half state is reachable
-	// (a theme deleted out from under a published site nulls its own pointer by
-	// foreign key), which is exactly why this is checked here rather than
-	// trusted from the access-control column alone.
-	if (!theme || !versionId) {
-		throw error(
-			404,
-			owner
-				? 'This portfolio is not published yet. Publish a theme from Profile → Portfolio Site.'
-				: 'Not found'
-		);
-	}
+	// Access, version and theme, as every page of the public site works them
+	// out; see server/profile/portfolio-site.ts.
+	const site = await resolvePortfolioSite({ slug, url, locals, cookies, getClientAddress });
+	const { profile, owner, holdsKey, token, versionId, theme } = site;
+	const accessResult = site.access;
 
 	// The same three overlays the documents apply, in the same order — see
 	// server/profile/field-variants.ts.
@@ -165,7 +72,15 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, getCl
 	const hrefs =
 		page === 'home' && holdsKey ? portfolioHrefs(profile.slug ?? slug, url, owner) : null;
 
+	// The blog's latest and featured posts, for the home page's Writing section.
+	const posts = await blogTeasers(profile.id, profile.user_id);
+
 	return {
+		posts,
+		blogHref: posts.length
+			? `/p/${encodeURIComponent(profile.slug ?? slug)}/portfolio/blog` +
+				(accessResult.accessType === 'token' && token ? `?t=${encodeURIComponent(token)}` : '')
+			: null,
 		profile: gated?.profile ?? visible,
 		contact: gated?.contact ?? null,
 		// Private columns the theme chose to print in its footer; read off the

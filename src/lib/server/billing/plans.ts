@@ -13,6 +13,7 @@ export interface PlanLimits {
 	maxDocumentProjects: number; // -1 = unlimited
 	maxDocumentBytes: number; // -1 = unlimited
 	maxMediaBytes: number; // media library originals; -1 = unlimited
+	indexablePosts: boolean; // a blog post may be offered to search engines
 }
 
 export interface PlanDefinition {
@@ -33,7 +34,8 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimits> = {
 		extraCredits: false,
 		maxDocumentProjects: -1,
 		maxDocumentBytes: -1,
-		maxMediaBytes: -1
+		maxMediaBytes: -1,
+		indexablePosts: true
 	},
 	seeker: {
 		profiles: -1,
@@ -42,7 +44,8 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimits> = {
 		extraCredits: false,
 		maxDocumentProjects: -1,
 		maxDocumentBytes: -1,
-		maxMediaBytes: -1
+		maxMediaBytes: -1,
+		indexablePosts: true
 	},
 	hunter: {
 		profiles: -1,
@@ -51,7 +54,8 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimits> = {
 		extraCredits: false,
 		maxDocumentProjects: -1,
 		maxDocumentBytes: -1,
-		maxMediaBytes: -1
+		maxMediaBytes: -1,
+		indexablePosts: true
 	},
 	contractor: {
 		profiles: -1,
@@ -60,7 +64,8 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimits> = {
 		extraCredits: false,
 		maxDocumentProjects: -1,
 		maxDocumentBytes: -1,
-		maxMediaBytes: -1
+		maxMediaBytes: -1,
+		indexablePosts: true
 	}
 };
 

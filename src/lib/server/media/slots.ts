@@ -41,14 +41,16 @@ const ENTITY_SLOT_COLUMNS: Record<string, Record<string, { column: string }>> = 
 		logo: { column: 'logo_id' },
 		image: { column: 'image_id' },
 		banner: { column: 'banner_id' }
-	}
+	},
+	post: { cover: { column: 'cover_id' } }
 };
 
 const ENTITY_TABLES: Record<string, string> = {
 	profile: 'profiles',
 	work_experience: 'work_experiences',
 	education: 'education',
-	side_project: 'side_projects'
+	side_project: 'side_projects',
+	post: 'posts'
 };
 
 /**

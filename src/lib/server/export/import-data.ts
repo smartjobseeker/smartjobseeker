@@ -3,6 +3,7 @@
  */
 
 import { eq, and, ne } from 'drizzle-orm';
+import { freeSlug } from '#lib/server/posts/slug.ts';
 import { dbDirect } from '#lib/server/db/index.ts';
 import {
 	profiles,
@@ -15,6 +16,7 @@ import {
 	certificates,
 	project_stories,
 	cheat_sheets,
+	posts,
 	tech_skill_categories,
 	tech_skills,
 	work_experiences,
@@ -293,6 +295,7 @@ async function deleteProfileChildren(profileId: number, scope: ExportData['scope
 	if (scope === 'full') {
 		await dbDirect.delete(project_stories).where(eq(project_stories.profile_id, profileId));
 		await dbDirect.delete(cheat_sheets).where(eq(cheat_sheets.profile_id, profileId));
+		await dbDirect.delete(posts).where(eq(posts.profile_id, profileId));
 	}
 	// The `salary_expectations` table was retired on 2026-09-22, finishing what the
 	// April 2026 salary overhaul started: that overhaul moved the salary payload to
@@ -947,6 +950,29 @@ async function importFullAccountEntities(
 			sort: cs.sort ?? null,
 			title: cs.title || null,
 			content: cs.content || null
+		});
+	}
+
+	// Blog posts, every one as a draft: an imported profile publishes nothing
+	// until its owner says so. The first publication date is kept, so
+	// publishing one again dates it as before. Addresses are made free on this
+	// profile, since the archive may come from a profile that still has them.
+	for (const p of data.posts ?? []) {
+		if (!p.title?.trim()) continue;
+		await dbDirect.insert(posts).values({
+			profile_id: profileId,
+			title: p.title.trim().slice(0, 255),
+			slug: await freeSlug(profileId, p.slug || p.title),
+			summary: p.summary || null,
+			content: p.content || null,
+			status: p.published_at ? 'unpublished' : 'draft',
+			published_at: p.published_at ? new Date(p.published_at) : null,
+			date_created: p.date_created ? new Date(p.date_created) : new Date(),
+			cover_id: p.cover ? (mediaMaps.renditions.get(p.cover) ?? null) : null,
+			canonical_url: p.canonical_url || null,
+			indexable: !!p.indexable,
+			featured: !!p.featured,
+			language: p.language || null
 		});
 	}
 

@@ -1,8 +1,9 @@
 import type { Actions, PageServerLoad } from './$types';
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
-import { project_stories } from '#lib/server/db/schema.ts';
+import { posts, project_stories } from '#lib/server/db/schema.ts';
+import { createPostFromStory, PostError } from '#lib/server/posts/posts.ts';
 import { getSelectedProfileId } from '#lib/server/profile/selected-profile.ts';
 import { touchProfile } from '#lib/server/profile/touch-profile.ts';
 import {
@@ -92,7 +93,12 @@ export const load: PageServerLoad = async ({ parent, params, locals }) => {
 		currentStar,
 		linkedProject,
 		profileId: selectedProfile.id,
-		generating: await isGenerating('story', storyId)
+		generating: await isGenerating('story', storyId),
+		// Blog posts started from this story, so the page can point at them.
+		posts: await db.query.posts.findMany({
+			where: and(eq(posts.story_id, storyId), eq(posts.profile_id, selectedProfile.id)),
+			columns: { id: true, title: true, status: true }
+		})
 	};
 };
 
@@ -138,6 +144,20 @@ async function loadOwnedStory(
 }
 
 export const actions: Actions = {
+	// Start a blog post from this story, and open it.
+	writePost: async ({ locals, cookies, params }) => {
+		const owned = await loadOwnedStory(locals, cookies, params.id);
+		if ('fail' in owned) return owned.fail;
+		let postId: number;
+		try {
+			postId = (await createPostFromStory(owned.storyId, owned.profileId)).id;
+		} catch (e) {
+			if (e instanceof PostError) return fail(e.status, { error: e.message });
+			throw e;
+		}
+		redirect(303, `/profile/posts/${postId}`);
+	},
+
 	// Commit STAR content as a new version and the live story. The timeline's
 	// version writer for manual edits + the composer's "save my version". AI turns
 	// append their own versions server-side.

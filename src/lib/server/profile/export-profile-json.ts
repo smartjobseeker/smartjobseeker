@@ -198,6 +198,15 @@ export interface ExportedProfile {
 			title?: string;
 			content?: string;
 		}>;
+		/** Blog posts' text and details; this file carries no pictures, so no cover. */
+		posts?: Array<{
+			title: string;
+			slug?: string;
+			summary?: string | null;
+			content?: string | null;
+			language?: string | null;
+			canonical_url?: string | null;
+		}>;
 	};
 }
 
@@ -415,6 +424,17 @@ export async function buildProfileJsonExport(
 			cheat_sheets: {
 				columns: { sort: true, title: true, content: true },
 				orderBy: (t, { asc }) => asc(t.sort)
+			},
+			posts: {
+				columns: {
+					title: true,
+					slug: true,
+					summary: true,
+					content: true,
+					language: true,
+					canonical_url: true
+				},
+				orderBy: (t, { asc }) => asc(t.date_created)
 			}
 		}
 	});
@@ -520,7 +540,8 @@ export async function buildProfileJsonExport(
 			references: baseProfile.references,
 			certificates: baseProfile.certificates,
 			project_stories: baseProfile.project_stories,
-			cheat_sheets: baseProfile.cheat_sheets
+			cheat_sheets: baseProfile.cheat_sheets,
+			posts: baseProfile.posts
 		}
 	} as ExportedProfile;
 

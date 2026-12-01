@@ -750,6 +750,35 @@ export const writeOrAdvisePrepSheetSchema = z.preprocess(
 );
 
 /**
+ * Schema for write_or_advise_post: a blog post on the portfolio site. Text is
+ * null whenever the model advised or asked for material instead of writing,
+ * which is what it must do when the applicant gave it nothing to write from.
+ */
+export const writeOrAdvisePostSchema = z.preprocess(
+	normalizeTextKey,
+	z.object({
+		text: z
+			.string()
+			.nullable()
+			.optional()
+			.describe(
+				"The complete post body as a single markdown string, written only from the applicant's own material. Null when they asked a question, wanted advice, or gave no material to write from: put your reply in feedback instead."
+			),
+		feedback: z
+			.string()
+			.optional()
+			.describe(
+				'Your reply. When you wrote the post: what you built it from and anything to check. Otherwise: your advice, or the questions whose answers would let them write it.'
+			),
+		title: z
+			.string()
+			.optional()
+			.nullable()
+			.describe('A short, specific title (≤70 chars). Only when you wrote the post.')
+	})
+);
+
+/**
  * Schema for suggest_import_tasks prompt
  *
  * The LLM returns ONE entry per suggestable platform, ranked high→low,
@@ -998,6 +1027,10 @@ export const aiPromptSchemas = {
 	write_or_advise_prep_sheet: writeOrAdvisePrepSheetSchema,
 	followup_prep_sheet: followupLetterSchema,
 	review_prep_sheet: reviewLetterSchema,
+	// Blog posts. advise_post returns plain markdown, like the other advise_*.
+	write_or_advise_post: writeOrAdvisePostSchema,
+	followup_post: followupLetterSchema,
+	review_post: reviewLetterSchema,
 	suggest_import_tasks: suggestImportTasksSchema,
 	extract_qa_pairs: extractQaPairsSchema,
 	revise_application_question: reviseAnswerSchema,

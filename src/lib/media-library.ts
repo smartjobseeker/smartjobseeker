@@ -198,6 +198,10 @@ export const ENTITY_MEDIA_SLOTS = {
 		logo: { label: 'Logo', kind: 'logo', maxEdge: 800 },
 		image: { label: 'Image', kind: 'other', maxEdge: 800 },
 		banner: { label: 'Banner', kind: 'banner', maxEdge: 1600 }
+	},
+	// A blog post's cover, the shape of a link preview so one picture does both.
+	post: {
+		cover: { label: 'Cover', kind: 'banner', maxEdge: 1600, aspect: 1200 / 630 }
 	}
 } as const satisfies Record<string, Record<string, MediaSlotSpec>>;
 

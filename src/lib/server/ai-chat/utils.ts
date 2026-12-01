@@ -90,6 +90,10 @@ const WRITING_PROMPT_KEYS = new Set<string>([
 	'advise_prep_sheet',
 	'review_prep_sheet',
 	'followup_prep_sheet',
+	'write_or_advise_post',
+	'advise_post',
+	'review_post',
+	'followup_post',
 	'followup',
 	'followup_letter'
 ]);

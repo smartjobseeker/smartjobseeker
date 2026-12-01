@@ -17,9 +17,9 @@
  * project ranker). See planning/SEMANTIC-MATCHING-AND-RAG.md § Feature 5.
  */
 
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { applications, project_stories } from '#lib/server/db/schema.ts';
+import { applications, posts, project_stories } from '#lib/server/db/schema.ts';
 import { config } from '#lib/server/config.ts';
 import { type ContentUnit, poolKey, semanticScoreUnits } from './content-embeddings';
 import type { RankerKind, RetrievalItem, RetrievedBlock } from './retrieval-record';
@@ -367,24 +367,113 @@ async function loadStoryUnits(profileId: number): Promise<RankableUnit[]> {
 	return dedupeUnits(units);
 }
 
+// ---------------------------------------------------------------------------
+// Source: blog posts. The public sibling of a story: first-hand writing about
+// real work, ranked in the same pool as the stories rather than as a source of
+// its own, so every writer that cites stories can cite a post without a prompt
+// learning a new placeholder. See planning/BLOG.md in sjs-ops.
+// ---------------------------------------------------------------------------
+
+/** The minimal post shape the loader needs. */
+export interface PostRow {
+	id: number;
+	title: string;
+	summary: string | null;
+	content: string | null;
+	status: string;
+	/** What the post is about, already named: a role, a project, a story. */
+	subject?: string | null;
+}
+
 /**
- * One-call convenience: the applicant's top-K STAR stories relevant to `query`,
- * as a ready-to-interpolate block ("" if none) plus the record of what it cites.
- * Mirrors relevantProjectsBlock.
+ * Build a rankable unit from a post, or null when it has no body to cite.
+ *
+ * Drafts count: they are still the applicant's own words. What the citation
+ * says is whether the post is public, so a letter links only to one a reader
+ * can open, and a draft is drawn on as notes rather than pointed at. Pure.
+ */
+export function buildPostUnit(p: PostRow): RankableUnit | null {
+	const title = p.title.trim();
+	const body = p.content?.trim() ?? '';
+	if (!title || !body) return null;
+	const published = p.status === 'published';
+	const summary = p.summary?.trim() ?? '';
+	const subject = p.subject?.trim() ?? '';
+	const state = published
+		? 'published on their portfolio, so it may be linked to'
+		: 'an unpublished draft: draw on it, never link to it';
+	return {
+		type: 'post',
+		id: p.id,
+		title,
+		context: subject ? `blog post about ${subject}` : 'blog post',
+		keywords: subject ? [subject] : [],
+		text: [summary, body].filter(Boolean).join('\n'),
+		citation: `(${state})\n` + clip([summary, body].filter(Boolean).join('\n'), 800),
+		embedText: clip([title, subject, summary, body].filter(Boolean).join('\n'), 8000)
+	};
+}
+
+/** Load a profile's posts as rankable units, leaving out the one being written. */
+async function loadPostUnits(profileId: number, excludePostId?: number): Promise<RankableUnit[]> {
+	const rows = await db.query.posts.findMany({
+		where: excludePostId
+			? and(eq(posts.profile_id, profileId), ne(posts.id, excludePostId))
+			: eq(posts.profile_id, profileId),
+		columns: { id: true, title: true, summary: true, content: true, status: true },
+		with: {
+			work_experience: { columns: { position: true, name: true } },
+			work_experience_project: { columns: { name: true } },
+			side_project: { columns: { name: true } },
+			story: { columns: { title: true } }
+		}
+	});
+	const units = rows
+		.map((r) =>
+			buildPostUnit({
+				...r,
+				subject:
+					r.work_experience_project?.name ??
+					r.side_project?.name ??
+					(r.work_experience
+						? [r.work_experience.position, r.work_experience.name].filter(Boolean).join(' at ')
+						: null) ??
+					r.story?.title ??
+					null
+			})
+		)
+		.filter((u): u is RankableUnit => u !== null);
+	return dedupeUnits(units);
+}
+
+/**
+ * One-call convenience: the applicant's top-K stories and posts relevant to
+ * `query`, as a ready-to-interpolate block ("" if none) plus the record of
+ * what it cites. Mirrors relevantProjectsBlock.
+ *
+ * `excludePostId` keeps a post from retrieving itself while it is the thing
+ * being written.
  */
 export async function relevantStoriesBlock(
 	profileId: number,
 	query: UnitQuery,
-	k = 3
+	k = 3,
+	excludePostId?: number
 ): Promise<RetrievedBlock> {
-	const units = await loadStoryUnits(profileId);
+	const [storyUnits, postUnits] = await Promise.all([
+		loadStoryUnits(profileId),
+		loadPostUnits(profileId, excludePostId)
+	]);
+	const units = [...storyUnits, ...postUnits];
 	const { ranked, ranker } = await rankedUnits(profileId, query, units, k);
 	const text = formatUnitCitations(ranked, {
-		header: 'Relevant interview stories the applicant has prepared',
+		header: 'Relevant stories and posts the applicant has written',
 		intro:
 			"These are the applicant's OWN prepared STAR stories (situation / task / " +
-			'action / result). Draw on the ones that fit this topic; ground every ' +
-			'claim only in the notes here, do not invent.'
+			'action / result) and blog posts about their work. Draw on the ones that ' +
+			'fit this topic; ground every claim only in the notes here, do not invent. ' +
+			'A post marked published may be named or linked as something they wrote; ' +
+			'a draft may not.'
 	});
 	return { text, ranker, items: unitItems('stories', ranked, ranker) };
 }

@@ -8,8 +8,10 @@ import {
 	applications as applicationsTable,
 	project_stories,
 	cheat_sheets,
+	posts,
 	profiles
 } from '#lib/server/db/schema.ts';
+import { POST_COLUMNS } from './export-columns';
 import { buildProfileExport } from './export-profile';
 import { normalizeAdjustments, storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
 import type {
@@ -20,6 +22,7 @@ import type {
 	FullExportData,
 	ExportedProjectStory,
 	ExportedCheatSheet,
+	ExportedPost,
 	ExportedSalarySettings,
 	ExportedApplication
 } from './types';
@@ -45,77 +48,86 @@ export async function buildFullExport(
 	} = await buildProfileExport(profileId, options);
 
 	// Fetch additional data
-	const [projectStoriesData, cheatSheetsData, profile, applications] = await Promise.all([
-		// Project stories
-		dbDirect.query.project_stories.findMany({
-			where: eq(project_stories.profile_id, profileId),
-			columns: {
-				sort: true,
-				title: true,
-				situation: true,
-				task: true,
-				action: true,
-				result: true,
-				reflection: true,
-				category: true
-			},
-			orderBy: asc(project_stories.sort)
-		}),
-
-		// Cheat sheets
-		dbDirect.query.cheat_sheets.findMany({
-			where: eq(cheat_sheets.profile_id, profileId),
-			columns: {
-				sort: true,
-				title: true,
-				content: true
-			},
-			orderBy: asc(cheat_sheets.sort)
-		}),
-
-		// Profile salary settings
-		dbDirect.query.profiles.findFirst({
-			where: eq(profiles.id, profileId),
-			columns: {
-				salary_employed: true,
-				salary_freelance: true,
-				salary_adjustments: true
-			}
-		}),
-
-		// Applications with related data
-		dbDirect.query.applications.findMany({
-			where: eq(applicationsTable.profile_id, profileId),
-			with: {
-				job: {
-					columns: {
-						title: true,
-						company: true,
-						source_url: true
-					}
+	const [projectStoriesData, cheatSheetsData, postsData, profile, applications] = await Promise.all(
+		[
+			// Project stories
+			dbDirect.query.project_stories.findMany({
+				where: eq(project_stories.profile_id, profileId),
+				columns: {
+					sort: true,
+					title: true,
+					situation: true,
+					task: true,
+					action: true,
+					result: true,
+					reflection: true,
+					category: true
 				},
-				application_letters: {
-					columns: {
-						letter_type: true,
-						title: true,
-						content: true
-					}
+				orderBy: asc(project_stories.sort)
+			}),
+
+			// Cheat sheets
+			dbDirect.query.cheat_sheets.findMany({
+				where: eq(cheat_sheets.profile_id, profileId),
+				columns: {
+					sort: true,
+					title: true,
+					content: true
 				},
-				application_questions: {
-					columns: {
-						question: true,
-						answer: true
-					}
-				},
-				// Which picture went up on this platform: the rendition travels in
-				// the media library, so a record is only worth carrying with it.
-				application_media: {
-					columns: { rendition_id: true, date_uploaded: true }
+				orderBy: asc(cheat_sheets.sort)
+			}),
+
+			// Blog posts
+			dbDirect.query.posts.findMany({
+				where: eq(posts.profile_id, profileId),
+				columns: POST_COLUMNS,
+				orderBy: asc(posts.date_created)
+			}),
+
+			// Profile salary settings
+			dbDirect.query.profiles.findFirst({
+				where: eq(profiles.id, profileId),
+				columns: {
+					salary_employed: true,
+					salary_freelance: true,
+					salary_adjustments: true
 				}
-			},
-			orderBy: (t, { desc }) => desc(t.date_created)
-		})
-	]);
+			}),
+
+			// Applications with related data
+			dbDirect.query.applications.findMany({
+				where: eq(applicationsTable.profile_id, profileId),
+				with: {
+					job: {
+						columns: {
+							title: true,
+							company: true,
+							source_url: true
+						}
+					},
+					application_letters: {
+						columns: {
+							letter_type: true,
+							title: true,
+							content: true
+						}
+					},
+					application_questions: {
+						columns: {
+							question: true,
+							answer: true
+						}
+					},
+					// Which picture went up on this platform: the rendition travels in
+					// the media library, so a record is only worth carrying with it.
+					application_media: {
+						columns: { rendition_id: true, date_uploaded: true }
+					}
+				},
+				orderBy: (t, { desc }) => desc(t.date_created)
+			})
+		]
+	);
 
 	// Transform project stories
 	const exportedProjectStories: ExportedProjectStory[] = projectStoriesData.map((ps) => ({
@@ -134,6 +146,22 @@ export async function buildFullExport(
 		sort: cs.sort,
 		title: cs.title || undefined,
 		content: cs.content || undefined
+	}));
+
+	// Transform posts. A cover travels only with the media library it is in.
+	const exportedPosts: ExportedPost[] = postsData.map((p) => ({
+		title: p.title,
+		slug: p.slug,
+		summary: p.summary || undefined,
+		content: p.content || undefined,
+		status: p.status,
+		published_at: p.published_at?.toISOString() ?? null,
+		date_created: p.date_created?.toISOString() ?? null,
+		cover: profileExport.media_library ? p.cover_id : null,
+		canonical_url: p.canonical_url || undefined,
+		indexable: p.indexable,
+		featured: p.featured,
+		language: p.language || undefined
 	}));
 
 	// Transform salary settings
@@ -189,6 +217,7 @@ export async function buildFullExport(
 		profile: profileExport.profile,
 		project_stories: exportedProjectStories,
 		cheat_sheets: exportedCheatSheets,
+		posts: exportedPosts,
 		salary_settings: exportedSalarySettings,
 		applications: exportedApplications
 	};

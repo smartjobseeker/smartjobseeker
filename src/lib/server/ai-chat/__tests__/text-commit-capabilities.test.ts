@@ -185,7 +185,8 @@ describe('what it asks for', () => {
 			'use_letter_version',
 			'use_question_version',
 			'use_story_version',
-			'use_cheat_sheet_version'
+			'use_cheat_sheet_version',
+			'use_post_version'
 		]);
 		expect(isTextCommitCapability('add_cheat_sheet_version')).toBe(false);
 	});

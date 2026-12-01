@@ -242,6 +242,18 @@ export const mcpRateLimiter = new RateLimiter({
 });
 
 /**
+ * Reports of a public blog post, keyed on the reporter's address by the
+ * caller. Anyone may report, signed in or not, which is what makes it worth
+ * a limit: a script filing reports in a loop would bury the real ones in the
+ * admin queue. Five at once, then one every two minutes.
+ */
+export const postReportRateLimiter = new RateLimiter({
+	name: 'post_report',
+	maxTokens: 5,
+	refillRate: 1 / 120
+});
+
+/**
  * Create a rate limit response
  */
 export function createRateLimitResponse(retryAfter: number = 60): Response {

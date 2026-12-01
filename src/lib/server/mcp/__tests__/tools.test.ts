@@ -261,12 +261,14 @@ describe('how a write names its row', () => {
 		// and `sectionFor` has no section to slice: "cheat_sheet" is not a profile
 		// resource, so the generic path answers null. A letter's answer comes from
 		// its targeting instead, which knows the application it was made under.
+		const PROFILE_PAGES: Record<string, { name: string; path: string }> = {
+			add_story: { name: 'Interview Prep', path: '/applications/interview' },
+			add_cheat_sheet: { name: 'Interview Prep', path: '/applications/interview' },
+			add_post: { name: 'Posts', path: '/profile/posts' }
+		};
 		for (const capability of TEXT_CREATE_CAPABILITY_NAMES) {
 			if (textCreateOwner(kindForTextCreateCapability(capability)) !== 'profile') continue;
-			expect(pageFor(capability), capability).toEqual({
-				name: 'Interview Prep',
-				path: '/applications/interview'
-			});
+			expect(pageFor(capability), capability).toEqual(PROFILE_PAGES[capability]);
 		}
 
 		expect(targetingFor('add_letter')!.page({ id: 74, label: 'x' })).toEqual({

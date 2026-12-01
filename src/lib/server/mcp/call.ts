@@ -99,7 +99,8 @@ import {
 	isTextKind,
 	listProfileTexts,
 	readProfileText,
-	TEXT_KIND_NAMES
+	TEXT_KIND_NAMES,
+	TEXT_KINDS
 } from '#lib/server/texts/profile-texts.ts';
 import { listProfileJobs, readProfileJob } from '#lib/server/jobs/profile-jobs.ts';
 import { recentDirectWrites } from './burst';
@@ -992,14 +993,14 @@ async function listTexts(args: Args, key: ReadActor): Promise<ToolResult> {
 		return fail('application_id must be the integer id from list_applications.');
 	}
 
-	// An application has letters and answers; stories and cheat sheets belong to
+	// An application has letters and answers; stories, cheat sheets and posts belong to
 	// the profile. Asking for one of those ON an application is a question with
 	// no answer, and an empty list would read as "they have written none" — the
 	// same empty-versus-never-looked confusion the activity manifest exists to
 	// stop. Refused with what to ask instead.
-	if (applicationId !== null && (kind === 'story' || kind === 'cheat_sheet')) {
+	if (applicationId !== null && (kind === 'story' || kind === 'cheat_sheet' || kind === 'post')) {
 		return fail(
-			`A ${kind === 'story' ? 'story' : 'cheat sheet'} belongs to the applicant rather ` +
+			`A ${TEXT_KINDS[kind].noun} belongs to the applicant rather ` +
 				`than to one application, so there are none "on" application ${applicationId}. ` +
 				`Call list_texts with kind "${kind}" and no application_id.`
 		);
@@ -1028,7 +1029,7 @@ async function listTexts(args: Args, key: ReadActor): Promise<ToolResult> {
 		return ok(
 			applicationId !== null
 				? `Nothing has been written on application ${applicationId} yet.`
-				: 'This applicant has not written any letters, answers, stories or cheat sheets yet.',
+				: 'This applicant has not written any letters, answers, stories, cheat sheets or posts yet.',
 			{ texts }
 		);
 	}

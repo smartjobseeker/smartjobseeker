@@ -259,6 +259,11 @@ export interface ContextRequest {
 	 * caller wants: you are never your own prior art.
 	 */
 	excludeApplicationId?: number;
+	/**
+	 * When the `stories` source is requested, skip this blog post: the post
+	 * being written is not evidence for itself. Ignored by other sources.
+	 */
+	excludePostId?: number;
 }
 
 /**
@@ -614,7 +619,12 @@ const SOURCES: Record<ContextSource, SourceDef> = {
 		looked: (req) => hasQuery(req),
 		render: async (req) => {
 			if (!hasQuery(req)) return '';
-			return relevantStoriesBlock(req.profileId, req.query!, req.perSourceK ?? 3);
+			return relevantStoriesBlock(
+				req.profileId,
+				req.query!,
+				req.perSourceK ?? 3,
+				req.excludePostId
+			);
 		}
 	},
 	application_texts: {
@@ -776,7 +786,7 @@ const SOURCE_LABELS: Record<ContextSource, string> = {
 	application_activity: 'the history recorded on this application',
 	application_pipeline: "the applicant's other applications",
 	projects: "the applicant's projects",
-	stories: "the applicant's prepared stories",
+	stories: "the applicant's prepared stories and posts",
 	application_texts: "the applicant's past application writing"
 };
 

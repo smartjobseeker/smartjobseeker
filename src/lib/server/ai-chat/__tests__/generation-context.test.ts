@@ -317,7 +317,24 @@ describe('assembleGenerationContext', () => {
 		expect(ctx.variables.relevantStories).toContain('interview stories');
 		expect(ctx.usedSources.sort()).toEqual(['projects', 'stories']);
 		// The stories source is keyed on the plain relevance query (no JobLike).
-		expect(mockRelevantStories).toHaveBeenCalledWith(1, { text: 'leadership under deadline' }, 3);
+		// No post is being written, so none is left out.
+		expect(mockRelevantStories).toHaveBeenCalledWith(
+			1,
+			{ text: 'leadership under deadline' },
+			3,
+			undefined
+		);
+	});
+
+	it('leaves the post being written out of its own evidence', async () => {
+		mockRelevantStories.mockResolvedValue(blk('## stories\n1. Bar'));
+		await assembleGenerationContext({
+			profileId: 1,
+			query: { text: 'queues' },
+			sources: ['stories'],
+			excludePostId: 42
+		});
+		expect(mockRelevantStories).toHaveBeenCalledWith(1, { text: 'queues' }, 3, 42);
 	});
 
 	it('skips retrieval for every source on an empty query (cost gate)', async () => {

@@ -31,6 +31,7 @@ const TABLES = [
 	'certificates',
 	'project_stories',
 	'cheat_sheets',
+	'posts',
 	'tech_skill_categories',
 	'tech_skills',
 	'tech_skill_types',
@@ -220,6 +221,7 @@ describe('overwrite import at profile scope', () => {
 		expect(deleted).not.toContain('application_questions');
 		expect(deleted).not.toContain('project_stories');
 		expect(deleted).not.toContain('cheat_sheets');
+		expect(deleted).not.toContain('posts');
 	});
 
 	it('still replaces the CV content it does carry', async () => {
@@ -247,7 +249,7 @@ describe('overwrite import at profile scope', () => {
 		await importExportData(fullExport(), 'u1', { overwriteProfileId: 1 });
 
 		expect(deleted).toEqual(
-			expect.arrayContaining(['applications', 'project_stories', 'cheat_sheets'])
+			expect.arrayContaining(['applications', 'project_stories', 'cheat_sheets', 'posts'])
 		);
 	});
 });

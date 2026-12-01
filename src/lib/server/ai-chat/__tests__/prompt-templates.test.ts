@@ -306,7 +306,11 @@ const ADDITIONAL_CONTEXT_SUPPLIED_BY: Record<string, string> = {
 	// is excluded (it runs through the followup path, which builds its own vars).
 	write_prep_sheet: 'profile-cheatsheet.ts',
 	write_or_advise_prep_sheet: 'profile-cheatsheet.ts',
-	advise_prep_sheet: 'profile-cheatsheet.ts'
+	advise_prep_sheet: 'profile-cheatsheet.ts',
+	// ai-chat/profile-post.ts — auto/generate and advice; review_post runs
+	// through the followup path, like the other reviews.
+	write_or_advise_post: 'profile-post.ts',
+	advise_post: 'profile-post.ts'
 };
 
 describe('{{additionalContext}} template ↔ caller wiring', () => {
@@ -375,7 +379,10 @@ const RELEVANT_PROJECTS_SUPPLIED_BY: Record<string, string> = {
 	write_or_advise_prep_sheet: 'profile-cheatsheet.ts',
 	// ai-chat/profile-story.ts — generate + auto, via the provider.
 	write_star_story: 'profile-story.ts',
-	write_or_advise_star_story: 'profile-story.ts'
+	write_or_advise_star_story: 'profile-story.ts',
+	// ai-chat/profile-post.ts — auto/generate, and its revision turns.
+	write_or_advise_post: 'profile-post.ts',
+	followup_post: 'profile-post-followup.ts'
 };
 
 describe('{{relevantProjects}} template ↔ caller wiring', () => {
@@ -431,7 +438,12 @@ const RELEVANT_STORIES_SUPPLIED_BY: Record<string, string> = {
 	write_or_advise_cheat_sheet: 'application-letter.ts',
 	// ai-chat/application-question.ts — generate + auto.
 	answer_application_question: 'application-question.ts',
-	write_or_advise_application_question: 'application-question.ts'
+	write_or_advise_application_question: 'application-question.ts',
+	// ai-chat/profile-post.ts — auto/generate and revisions. Unlike a story's
+	// followup a post may retrieve its siblings: excludePostId keeps it from
+	// retrieving itself.
+	write_or_advise_post: 'profile-post.ts',
+	followup_post: 'profile-post-followup.ts'
 };
 
 describe('{{relevantStories}} template ↔ caller wiring', () => {

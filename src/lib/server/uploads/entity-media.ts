@@ -11,7 +11,13 @@
 
 import { dbDirect } from '#lib/server/db/index.ts';
 import { eq, and } from 'drizzle-orm';
-import { profiles, work_experiences, education, side_projects } from '#lib/server/db/schema.ts';
+import {
+	profiles,
+	work_experiences,
+	education,
+	side_projects,
+	posts
+} from '#lib/server/db/schema.ts';
 import { getErrorMessage } from '#lib/server/utils/errors.ts';
 import type { Crop } from '#lib/media-library.ts';
 import { createMediaItem } from '#lib/server/media/items.ts';
@@ -33,7 +39,7 @@ interface UploadResult {
 	status?: number;
 }
 
-const ENTITY_TYPES = ['profile', 'work_experience', 'education', 'side_project'];
+const ENTITY_TYPES = ['profile', 'work_experience', 'education', 'side_project', 'post'];
 
 /**
  * Validate that user owns the entity via profile
@@ -72,6 +78,14 @@ export async function validateEntityOwnership(
 		case 'side_project': {
 			const entity = await dbDirect.query.side_projects.findFirst({
 				where: eq(side_projects.id, entityId),
+				columns: { profile_id: true }
+			});
+			profileId = entity?.profile_id ?? null;
+			break;
+		}
+		case 'post': {
+			const entity = await dbDirect.query.posts.findFirst({
+				where: eq(posts.id, entityId),
 				columns: { profile_id: true }
 			});
 			profileId = entity?.profile_id ?? null;

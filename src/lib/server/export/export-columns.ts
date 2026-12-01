@@ -36,6 +36,7 @@ import type {
 	media_items,
 	media_presets,
 	media_renditions,
+	posts,
 	profile_field_variants,
 	profile_versions,
 	profiles,
@@ -467,3 +468,42 @@ export const MEDIA_RENDITION_COLUMNS = {
 	// The drawn bytes travel in the archive, at the rendition's `archivePath`.
 	file_id: false
 } as const satisfies Decided<typeof media_renditions>;
+
+/**
+ * A blog post, in the full-account export (export-full.ts). Read whole except
+ * what names this instance's rows; the import writes every post back as a
+ * draft, because an imported profile publishes nothing until its owner says
+ * so (see PROFILE_COLUMNS).
+ */
+export const POST_COLUMNS = {
+	date_created: true,
+	date_updated: false,
+	id: false,
+	profile_id: false,
+	slug: true,
+	title: true,
+	summary: true,
+	content: true,
+	// Read so the import can keep a post's first publication date; it never
+	// comes back published (see above).
+	status: true,
+	published_at: true,
+	// An admin's takedown on this instance, not the post's own.
+	takedown_reason: false,
+	takedown_at: false,
+	// A media library rendition, by its source id, mapped like a profile photo.
+	cover_id: true,
+	canonical_url: true,
+	indexable: true,
+	featured: true,
+	language: true,
+	// What the post is about, by ids the import does not keep; the stories
+	// these hang off travel without theirs too.
+	work_experience_id: false,
+	work_experience_project_id: false,
+	side_project_id: false,
+	story_id: false,
+	// The live AI thread: this instance's chat rows.
+	ai_chat_id: false,
+	ai_chat_response: false
+} as const satisfies Decided<typeof posts>;

@@ -50,6 +50,9 @@ vi.mock('#lib/server/profile/skill-words.ts', () => ({
 vi.mock('#lib/server/profile/page-profile.ts', () => ({
 	pageProfile: (profile: unknown) => profile
 }));
+vi.mock('#lib/server/posts/public.ts', () => ({
+	blogTeasers: async () => []
+}));
 vi.mock('#lib/server/auth/turnstile.ts', () => ({
 	turnstileConfigured: () => false,
 	turnstileSiteKey: () => null

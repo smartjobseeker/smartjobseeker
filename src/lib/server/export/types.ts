@@ -593,6 +593,24 @@ export interface ExportedCheatSheet {
 	content?: string;
 }
 
+/** A blog post; see POST_COLUMNS for what is carried and why. */
+export interface ExportedPost {
+	title: string;
+	slug?: string;
+	summary?: string;
+	content?: string;
+	/** As it was on export; the import writes every post as a draft. */
+	status?: string;
+	published_at?: string | null;
+	date_created?: string | null;
+	/** A rendition in the archive's media library, by its source id. */
+	cover?: string | null;
+	canonical_url?: string;
+	indexable?: boolean;
+	featured?: boolean;
+	language?: string;
+}
+
 /**
  * A profile's salary asks, shaped as lib/salary/settings.ts shapes them.
  * Exports taken before 2026-10-05 carry one hourly `base_rate` and its
@@ -682,6 +700,8 @@ export interface FullExportData extends ExportEnvelope {
 	profile: ExportedProfileData;
 	project_stories: ExportedProjectStory[];
 	cheat_sheets: ExportedCheatSheet[];
+	/** Absent in an archive from before the blog. */
+	posts?: ExportedPost[];
 	salary_settings?: ExportedSalarySettings;
 	job_preferences?: ExportedJobPreferences;
 	saved_jobs?: ExportedSavedJob[];

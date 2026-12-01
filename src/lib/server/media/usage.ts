@@ -15,7 +15,7 @@ import { queryRawDirect } from '#lib/server/db/index.ts';
 export interface MediaUse {
 	itemId: number;
 	renditionId: string;
-	/** profile | work_experience | education | side_project | theme | application */
+	/** profile | work_experience | education | side_project | post | theme | application */
 	kind: string;
 	/** Where it shows, in words: "Profile photo", "Logo of Citrus". */
 	label: string;
@@ -85,6 +85,9 @@ export async function mediaUsage(profileId: number, itemIds?: number[]): Promise
 		SELECT r.item_id, r.id::text, 'side_project', s.id, s.name::text, 'banner', NULL
 		  FROM r JOIN side_projects s ON s.banner_id = r.id
 		UNION ALL
+		SELECT r.item_id, r.id::text, 'post', po.id, po.title::text, 'cover', NULL
+		  FROM r JOIN posts po ON po.cover_id = r.id
+		UNION ALL
 		SELECT r.item_id, r.id::text, 'theme', t.id, t.name::text, a.key::text, NULL
 		  FROM r
 		  JOIN presentation_template_assets a ON a.rendition_id = r.id
@@ -130,6 +133,12 @@ function describe(row: UseRow): MediaUse {
 				...base,
 				label: `${SLOT_WORDS[row.slot] ?? row.slot} of ${name}`,
 				href: `/profile/side-projects/${row.entity_id}`
+			};
+		case 'post':
+			return {
+				...base,
+				label: `Cover of the post "${name}"`,
+				href: `/profile/posts/${row.entity_id}`
 			};
 		case 'theme':
 			return { ...base, label: `${row.slot} on the "${name}" theme`, href: '/profile/portfolio' };

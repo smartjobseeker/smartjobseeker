@@ -12,7 +12,7 @@
  */
 import { Marked, type Tokens } from 'marked';
 
-function escapeHtml(value: unknown): string {
+export function escapeHtml(value: unknown): string {
 	return String(value)
 		.replace(/&/g, '&amp;')
 		.replace(/</g, '&lt;')
@@ -24,7 +24,7 @@ function escapeHtml(value: unknown): string {
 // used deliberately — see safeUrl.
 const SAFE_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
 
-function safeUrl(href: string | null | undefined): string | null {
+export function safeUrl(href: string | null | undefined): string | null {
 	if (!href) return null;
 	// Browsers strip embedded tabs/newlines/other control chars before parsing a
 	// URL, so a substring denylist is bypassable (e.g. "java\tscript:alert(1)"
