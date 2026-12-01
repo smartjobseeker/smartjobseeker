@@ -86,7 +86,12 @@
 			Report this post
 		</button>
 	{:else}
-		<form method="POST" action="?/report" use:enhance class="space-y-3">
+		<form
+			method="POST"
+			action={`?/report${data.blog.token ? `&t=${encodeURIComponent(data.blog.token)}` : ''}`}
+			use:enhance
+			class="space-y-3"
+		>
 			<p class="font-medium">Report this post</p>
 			<p class="opacity-75">
 				Tell us what is wrong with it: spam, something illegal, or someone else's content. We read

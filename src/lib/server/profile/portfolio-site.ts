@@ -27,7 +27,10 @@ import {
 	getPortfolioThemesForProfile
 } from '#lib/server/profile/portfolio-themes.ts';
 import { givePortfolioKey, readPortfolioKey } from '#lib/server/profile/portfolio-key.ts';
-import type { PortfolioTheme } from '#lib/portfolio-themes.ts';
+import { hasPrivateCv, type PortfolioTheme } from '#lib/portfolio-themes.ts';
+import { pageProfile } from '#lib/server/profile/page-profile.ts';
+import { homePageProfile } from '#lib/server/profile/portfolio-pages.ts';
+import { subjectLabels, type SubjectLabels } from '#lib/server/posts/subject-labels.ts';
 
 export interface PortfolioSiteRequest {
 	slug: string;
@@ -146,4 +149,16 @@ export async function resolvePortfolioSite(req: PortfolioSiteRequest): Promise<P
 	}
 
 	return { profile, owner, access, holdsKey, token, versionId, theme };
+}
+
+/**
+ * The names the blog may give a post's subject: only what the site's public
+ * page shows, as it shows it (anonymised, hidden rows gone, the career left
+ * out where the theme keeps it on a private CV page). See
+ * server/posts/subject-labels.ts.
+ */
+export function siteSubjectLabels(site: PortfolioSite): SubjectLabels {
+	const shown = pageProfile(site.profile, site.versionId);
+	const tree = hasPrivateCv(site.theme.config) ? homePageProfile(shown, site.versionId) : shown;
+	return subjectLabels(tree, site.versionId);
 }

@@ -41,6 +41,8 @@ export const PUBLIC_RENDITION_REFERENCES = [
 	// A post's cover. Public while the post is a draft too, like every slot
 	// here: the id is unguessable, and the post page is what publishes it.
 	'posts.cover_id',
+	// A picture in a post's body, which links it by id (server/posts/images.ts).
+	'post_images.rendition_id',
 	'presentation_template_assets.rendition_id'
 ] as const;
 
