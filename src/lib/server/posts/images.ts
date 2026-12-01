@@ -20,6 +20,7 @@ import { slotRendition } from '#lib/server/media/slots.ts';
 import { deleteUnusedRenditions } from '#lib/server/media/renditions.ts';
 import { publicRenditionCondition } from '#lib/server/media/references.ts';
 import { PostError } from './posts';
+import { bodyImageIds } from './image-links';
 
 /** A body picture is drawn whole unless cropped, at most this wide or tall. */
 export const POST_IMAGE_SPEC: MediaSlotSpec = { label: 'Picture', kind: 'photo', maxEdge: 1600 };
@@ -35,7 +36,7 @@ export interface PostImage {
 
 /** Alt text off an item's label: no brackets, which would end the Markdown. */
 function altText(label: string | null): string {
-	return (label ?? '').replace(/[[\]\n\r]/g, ' ').trim();
+	return (label ?? '').replace(/[[\]\s]+/g, ' ').trim();
 }
 
 export function imageMarkdown(renditionId: string, label: string | null): string {
@@ -111,16 +112,6 @@ export async function removePostImage(postId: number, renditionId: string): Prom
 	return removed.length > 0;
 }
 
-const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const BODY_IMAGE = new RegExp(`!\\[[^\\]]*\\]\\(\\s*/assets/(${UUID})`, 'gi');
-
-/** The rendition ids a body links as images, each once, in order. Pure. */
-export function bodyImageIds(content: string | null): string[] {
-	const ids = new Set<string>();
-	for (const m of (content ?? '').matchAll(BODY_IMAGE)) ids.add(m[1].toLowerCase());
-	return [...ids];
-}
-
 /** The pictures a body links that a reader would not see: nothing public points at them. */
 export async function hiddenImages(content: string | null): Promise<string[]> {
 	const ids = bodyImageIds(content);
@@ -135,4 +126,17 @@ export async function hiddenImages(content: string | null): Promise<string[]> {
 	`);
 	const visible = new Set(rows.filter((r) => r.is_public).map((r) => r.id));
 	return ids.filter((id) => !visible.has(id));
+}
+
+/** A crop from a form field, as JSON; null when absent or not one. Clamped where it is drawn. */
+export function parseCropField(raw: FormDataEntryValue | null): Crop | null {
+	if (typeof raw !== 'string' || !raw) return null;
+	try {
+		const { x, y, w, h } = JSON.parse(raw) as Record<string, unknown>;
+		return [x, y, w, h].every((n) => typeof n === 'number' && Number.isFinite(n))
+			? ({ x, y, w, h } as Crop)
+			: null;
+	} catch {
+		return null;
+	}
 }

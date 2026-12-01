@@ -4,6 +4,7 @@
 
 import { eq, and, ne } from 'drizzle-orm';
 import { freeSlug } from '#lib/server/posts/slug.ts';
+import { relinkPostImages } from '#lib/server/posts/image-links.ts';
 import { dbDirect } from '#lib/server/db/index.ts';
 import {
 	profiles,
@@ -17,6 +18,7 @@ import {
 	project_stories,
 	cheat_sheets,
 	posts,
+	post_images,
 	tech_skill_categories,
 	tech_skills,
 	work_experiences,
@@ -959,21 +961,35 @@ async function importFullAccountEntities(
 	// profile, since the archive may come from a profile that still has them.
 	for (const p of data.posts ?? []) {
 		if (!p.title?.trim()) continue;
-		await dbDirect.insert(posts).values({
-			profile_id: profileId,
-			title: p.title.trim().slice(0, 255),
-			slug: await freeSlug(profileId, p.slug || p.title),
-			summary: p.summary || null,
-			content: p.content || null,
-			status: p.published_at ? 'unpublished' : 'draft',
-			published_at: p.published_at ? new Date(p.published_at) : null,
-			date_created: p.date_created ? new Date(p.date_created) : new Date(),
-			cover_id: p.cover ? (mediaMaps.renditions.get(p.cover) ?? null) : null,
-			canonical_url: p.canonical_url || null,
-			indexable: !!p.indexable,
-			featured: !!p.featured,
-			language: p.language || null
+		// The body's pictures: the ones the library brought back, by new id.
+		const images = (p.images ?? []).flatMap((source) => {
+			const id = mediaMaps.renditions.get(source);
+			return id ? [{ source, id }] : [];
 		});
+		const [inserted] = await dbDirect
+			.insert(posts)
+			.values({
+				profile_id: profileId,
+				title: p.title.trim().slice(0, 255),
+				slug: await freeSlug(profileId, p.slug || p.title),
+				summary: p.summary || null,
+				content: relinkPostImages(p.content || null, images),
+				status: p.published_at ? 'unpublished' : 'draft',
+				published_at: p.published_at ? new Date(p.published_at) : null,
+				date_created: p.date_created ? new Date(p.date_created) : new Date(),
+				cover_id: p.cover ? (mediaMaps.renditions.get(p.cover) ?? null) : null,
+				canonical_url: p.canonical_url || null,
+				indexable: !!p.indexable,
+				featured: !!p.featured,
+				language: p.language || null
+			})
+			.returning({ id: posts.id });
+		if (images.length) {
+			await dbDirect
+				.insert(post_images)
+				.values(images.map((i) => ({ post_id: inserted.id, rendition_id: i.id })))
+				.onConflictDoNothing();
+		}
 	}
 
 	// Salary asks, in either shape: an export from before the salary split

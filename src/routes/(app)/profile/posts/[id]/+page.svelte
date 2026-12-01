@@ -15,6 +15,7 @@
 	import MediaUpload from '#lib/components/MediaUpload.svelte';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
 	import ConfirmModal from '../../components/ConfirmModal.svelte';
+	import PostImages from './PostImages.svelte';
 	import type { DeleteScope, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -312,6 +313,25 @@
 				</ul>
 			</div>
 		{/if}
+		{#if data.hiddenImages.length > 0}
+			<div
+				class="mt-4 rounded-md border border-[var(--dash-warning)] bg-[var(--dash-warning-light)] p-3"
+			>
+				<p class="flex items-center gap-1.5 text-sm font-medium text-[var(--dash-text)]">
+					<FontAwesomeIcon
+						icon={faTriangleExclamation}
+						class="h-3.5 w-3.5 text-[var(--dash-warning)]"
+					/>
+					{data.hiddenImages.length === 1
+						? "A picture readers won't see"
+						: `${data.hiddenImages.length} pictures readers won't see`}
+				</p>
+				<p class="mt-1 text-xs text-[var(--dash-text-secondary)]">
+					The text links a picture that isn't one of this post's pictures. Add it under Pictures in
+					the post and paste the line that copies.
+				</p>
+			</div>
+		{/if}
 	</Card>
 
 	<!-- Details -->
@@ -507,6 +527,10 @@
 			onUpload={() => refreshAll()}
 			onDelete={() => refreshAll()}
 		/>
+	</Card>
+
+	<Card padding="md">
+		<PostImages images={data.images} />
 	</Card>
 
 	<p class="text-sm text-[var(--dash-text-secondary)]">

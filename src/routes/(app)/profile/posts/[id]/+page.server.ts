@@ -6,7 +6,8 @@
  * ConversationTimeline editor, an AI thread behind it); the rest is the
  * post's own. Publishing is an explicit action, shown beside what the leak
  * check found (server/posts/leak-check.ts) and a link to the page as a reader
- * will see it.
+ * will see it. Pictures for the body come from the media library
+ * (server/posts/images.ts), which is what lets a reader's page show them.
  */
 
 import type { Actions, PageServerLoad } from './$types';
@@ -48,6 +49,14 @@ import {
 import { planAllowsIndexing } from '#lib/server/posts/indexing.ts';
 import { findLeaks, postLeakTerms } from '#lib/server/posts/leak-check.ts';
 import { renditionUrl } from '#lib/media-library.ts';
+import {
+	addPostImage,
+	hiddenImages,
+	listPostImages,
+	parseCropField,
+	removePostImage
+} from '#lib/server/posts/images.ts';
+import { deleteUnusedRenditions } from '#lib/server/media/renditions.ts';
 import { touchProfile } from '#lib/server/profile/touch-profile.ts';
 
 export const load: PageServerLoad = async ({ parent, params, locals }) => {
@@ -75,29 +84,32 @@ export const load: PageServerLoad = async ({ parent, params, locals }) => {
 	}
 
 	const profileId = selectedProfile.id;
-	const [roles, sideProjects, stories, profile, terms, canIndex] = await Promise.all([
-		db.query.work_experiences.findMany({
-			where: eq(work_experiences.profile_id, profileId),
-			columns: { id: true, position: true, name: true },
-			orderBy: asc(work_experiences.sort)
-		}),
-		db.query.side_projects.findMany({
-			where: eq(side_projects.profile_id, profileId),
-			columns: { id: true, name: true },
-			orderBy: asc(side_projects.sort)
-		}),
-		db.query.project_stories.findMany({
-			where: eq(project_stories.profile_id, profileId),
-			columns: { id: true, title: true },
-			orderBy: asc(project_stories.sort)
-		}),
-		db.query.profiles.findFirst({
-			where: eq(profiles.id, profileId),
-			columns: { slug: true, public_portfolio_theme_id: true, public_portfolio_version_id: true }
-		}),
-		postLeakTerms(profileId),
-		planAllowsIndexing(locals.user?.id ?? null)
-	]);
+	const [roles, sideProjects, stories, profile, terms, canIndex, images, hidden] =
+		await Promise.all([
+			db.query.work_experiences.findMany({
+				where: eq(work_experiences.profile_id, profileId),
+				columns: { id: true, position: true, name: true },
+				orderBy: asc(work_experiences.sort)
+			}),
+			db.query.side_projects.findMany({
+				where: eq(side_projects.profile_id, profileId),
+				columns: { id: true, name: true },
+				orderBy: asc(side_projects.sort)
+			}),
+			db.query.project_stories.findMany({
+				where: eq(project_stories.profile_id, profileId),
+				columns: { id: true, title: true },
+				orderBy: asc(project_stories.sort)
+			}),
+			db.query.profiles.findFirst({
+				where: eq(profiles.id, profileId),
+				columns: { slug: true, public_portfolio_theme_id: true, public_portfolio_version_id: true }
+			}),
+			postLeakTerms(profileId),
+			planAllowsIndexing(locals.user?.id ?? null),
+			listPostImages(postId),
+			hiddenImages(post.content)
+		]);
 	const roleProjects = roles.length
 		? await db.query.work_experience_projects.findMany({
 				where: inArray(
@@ -131,6 +143,8 @@ export const load: PageServerLoad = async ({ parent, params, locals }) => {
 			sideProjects: sideProjects.map((p) => ({ id: p.id, label: p.name || 'Untitled project' })),
 			stories: stories.map((s) => ({ id: s.id, label: s.title || 'Untitled story' }))
 		},
+		images,
+		hiddenImages: hidden,
 		leaks: findLeaks([post.title, post.summary ?? '', post.content ?? ''].join('\n\n'), terms),
 		canIndex,
 		profileSlug: profile?.slug ?? String(profileId),
@@ -273,10 +287,43 @@ export const actions: Actions = {
 		return { success: true, saved: 'unpublished' };
 	},
 
+	/** Draw a picture from the library for the body; the page hands back its Markdown. */
+	addImage: async ({ request, locals, cookies, params }) => {
+		const o = await owned(locals, cookies, params.id);
+		if ('fail' in o) return o.fail;
+		const form = await request.formData();
+		const itemId = intOrNull(form.get('itemId'));
+		if (!itemId) return fail(400, { error: 'Choose a picture' });
+		try {
+			const image = await addPostImage(
+				o.postId,
+				o.profileId,
+				itemId,
+				parseCropField(form.get('crop'))
+			);
+			return { success: true, image };
+		} catch (e) {
+			return asFail(e);
+		}
+	},
+
+	removeImage: async ({ request, locals, cookies, params }) => {
+		const o = await owned(locals, cookies, params.id);
+		if ('fail' in o) return o.fail;
+		const renditionId = String((await request.formData()).get('renditionId') ?? '');
+		if (!(await removePostImage(o.postId, renditionId))) {
+			return fail(404, { error: 'Picture not found' });
+		}
+		return { success: true };
+	},
+
 	delete: async ({ locals, cookies, params }) => {
 		const o = await owned(locals, cookies, params.id);
 		if ('fail' in o) return o.fail;
+		// The post's pictures go with it; their renditions too when nothing else uses them.
+		const images = await listPostImages(o.postId);
 		await deletePost(o.postId, o.profileId);
+		await deleteUnusedRenditions(images.map((i) => i.renditionId));
 		redirect(303, '/profile/posts');
 	}
 };
