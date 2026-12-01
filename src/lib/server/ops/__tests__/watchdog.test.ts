@@ -15,7 +15,8 @@ const t: Thresholds = {
 	failureWindowMin: 180,
 	failureMinCount: 3,
 	failureRate: 0.5,
-	llmSpendFraction: 0.8
+	llmSpendFraction: 0.8,
+	providerRefusalWindowMin: 15
 };
 
 function quiet(): Signals {
@@ -23,7 +24,8 @@ function quiet(): Signals {
 		queues: [{ name: 'feed-import', waiting: 0, oldestWaitingMin: null }],
 		stuckRuns: { count: 0, oldestMin: null },
 		scheduledRuns: { finished: 10, ourFailures: 0, byKind: {} },
-		llm: { spentUsd: 1, limitUsd: 25 }
+		llm: { spentUsd: 1, limitUsd: 25 },
+		providerRefusals: []
 	};
 }
 
@@ -73,6 +75,20 @@ describe('evaluateSignals', () => {
 		const s = quiet();
 		s.llm = { spentUsd: 500, limitUsd: 0 };
 		expect(keys(s)).toEqual([]);
+	});
+
+	it('fires once per provider that refused over billing', () => {
+		const s = quiet();
+		s.providerRefusals = [
+			{ provider: 'gemini', message: 'monthly spending cap', at: 0 },
+			{ provider: 'groq', message: '400 blocked_api_access', at: 0 }
+		];
+		const alerts = evaluateSignals(s, t);
+		expect(alerts.map((a) => a.key)).toEqual([
+			'llm-provider-refused:gemini',
+			'llm-provider-refused:groq'
+		]);
+		expect(alerts[1].detail).toContain('blocked_api_access');
 	});
 });
 
