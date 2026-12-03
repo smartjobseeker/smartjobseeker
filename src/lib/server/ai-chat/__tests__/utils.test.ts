@@ -127,12 +127,10 @@ describe('EXTRACTION_FALLBACK_PROMPT_KEYS', () => {
 	 * judgements for the same reason: what they return is an opinion, not a
 	 * reading of the page.
 	 */
-	it.each([
-		'score_job_match',
-		'extract_matched_skills',
-		'tailor_resume_selection',
-		'suggest_import_tasks'
-	])('never hands %s a second model', (key) => {
-		expect(EXTRACTION_FALLBACK_PROMPT_KEYS.has(key)).toBe(false);
-	});
+	it.each(['score_job_match', 'extract_matched_skills', 'tailor_resume_selection'])(
+		'never hands %s a second model',
+		(key) => {
+			expect(EXTRACTION_FALLBACK_PROMPT_KEYS.has(key)).toBe(false);
+		}
+	);
 });

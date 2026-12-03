@@ -5,9 +5,9 @@ flow is simple:
 
 1. **Build your profile once.** Your experience, skills, and preferences live in
    [your profile](/profile/edit) and power everything else.
-2. **Scrape job boards.** SJS even suggests searches based on your profile, then
-   runs them from [Job Import](/jobs/import) — a real browser pulls in matching
-   listings, automatically and on a schedule if you want.
+2. **Scrape job boards.** Set up the searches you want in
+   [Job Import](/jobs/import) and SJS runs them: a real browser pulls in
+   matching listings, automatically and on a schedule if you want.
 3. **Match with AI.** Each job is scored against your profile so the best fits
    rise to the top of your [Job Matches](/jobs?minScore=50).
 4. **Apply and track.** Generate tailored cover letters and answers with AI, and

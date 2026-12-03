@@ -126,8 +126,8 @@ export function promptRoute(promptKey: string): { provider: string; model: strin
  * fallback call looks exactly like a successful one.
  *
  * So the judgement prompts are absent on purpose and should stay absent:
- * score_job_match, extract_matched_skills, tailor_resume_selection,
- * suggest_import_tasks. So is anything whose
+ * score_job_match, extract_matched_skills, tailor_resume_selection. So is
+ * anything whose
  * output is prose a person reads — that belongs in WRITING_PROMPT_KEYS if it
  * belongs anywhere.
  *

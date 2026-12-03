@@ -6,14 +6,6 @@ Only if you want to run your own scraping device. If someone **shared a device
 with you**, you don't install anything — just pick their device when you run a
 search. See [Devices & sharing](/guide/devices).
 
-## Do I have to set up job searches from scratch?
-
-No. On the [Job Import](/jobs/import) page, **Suggest searches for me** proposes
-Import Tasks based on your profile and preferences. Accept the ones you want;
-for boards that need signing in, the first run stops at the sign-in page so you
-can log in once. See
-[Getting the best results](/guide/getting-the-best-results).
-
 ## Windows or macOS won't open the desktop app
 
 The app is not code-signed yet, so both warn the first time. On Windows, at

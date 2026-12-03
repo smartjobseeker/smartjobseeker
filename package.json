@@ -38,7 +38,6 @@
 		"host:demo:export-template": "npx vite-node scripts/demo-export-template.ts --",
 		"host:demo:seed-template": "npx vite-node scripts/demo-seed-template.ts",
 		"host:trigger-run": "npx vite-node scripts/trigger-run.ts --",
-		"host:suggest-task": "npx vite-node scripts/suggest-task.ts --",
 		"host:trigger-search-form-probe": "npx vite-node scripts/trigger-search-form-probe.ts --",
 		"host:match:jobs": "echo 'Moved to cloud — use npm run match:jobs from the cloud directory'",
 		"container:match:jobs": "echo 'Moved to cloud — use npm run match:jobs from the cloud directory'",

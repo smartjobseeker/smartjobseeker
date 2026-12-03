@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	ASSISTANT_PROFILE_FIELDS,
 	CORE_PROFILE_FIELDS,
-	LETTER_PROFILE_FIELDS,
-	SUGGEST_PROFILE_FIELDS
+	LETTER_PROFILE_FIELDS
 } from '../profile-fields';
 import {
 	EXPORTED_PROFILE_KEYS,
@@ -217,8 +216,7 @@ describe('profile field lists (composed from CORE)', () => {
 			['CHEATSHEET', CHEATSHEET_PROFILE_FIELDS],
 			['LETTER', LETTER_PROFILE_FIELDS],
 			['QUESTION', QUESTION_PROFILE_FIELDS],
-			['ASSISTANT', ASSISTANT_PROFILE_FIELDS],
-			['SUGGEST', SUGGEST_PROFILE_FIELDS]
+			['ASSISTANT', ASSISTANT_PROFILE_FIELDS]
 		] as const) {
 			const unknown = list.filter((f) => !exported.has(f));
 			expect(unknown, `${name} asks for keys exportProfile never writes`).toEqual([]);
