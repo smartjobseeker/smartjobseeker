@@ -779,44 +779,6 @@ export const writeOrAdvisePostSchema = z.preprocess(
 );
 
 /**
- * Schema for suggest_import_tasks prompt
- *
- * The LLM returns ONE entry per suggestable platform, ranked high→low,
- * SKIPPING any (platform, keywords) combination that already exists as a
- * task. It picks keywords, ranks fit, and writes a short note. Filters are
- * NOT in scope for the LLM — the server computes them deterministically
- * from the user's preferences (see preferences-to-filters.ts) and merges
- * them in after this response is parsed. The array can be empty when every
- * suggestable platform is already covered by an existing task.
- */
-export const suggestImportTasksSchema = z.object({
-	tasks: z.array(
-		z.object({
-			platform_id: z
-				.number()
-				.int()
-				.describe(
-					'ID of the job platform to use. MUST be one of the platform IDs from the platforms_list provided in the system prompt.'
-				),
-			keywords: z
-				.string()
-				.nullable()
-				.describe(
-					"Plain (NOT URL-encoded) keyword string the scraper will type into the platform's search input. Null when the platform is a curated single-page listing (no search box) and the user should import everything — pick this only when the platform's hint says so."
-				),
-			note: z
-				.string()
-				.describe(
-					"Short task label (≤60 chars) — the role/title this search is for, drawn from the profile's title/headline (e.g. 'Full-Stack Developer'). No explanation, no platform name."
-				),
-			relevance: z
-				.enum(['high', 'medium', 'low'])
-				.describe('How well this platform matches the profile.')
-		})
-	)
-});
-
-/**
  * Schema for extract_qa_pairs prompt
  *
  * The LLM splits a free-text blob the applicant pasted into discrete
@@ -1031,7 +993,6 @@ export const aiPromptSchemas = {
 	write_or_advise_post: writeOrAdvisePostSchema,
 	followup_post: followupLetterSchema,
 	review_post: reviewLetterSchema,
-	suggest_import_tasks: suggestImportTasksSchema,
 	extract_qa_pairs: extractQaPairsSchema,
 	revise_application_question: reviseAnswerSchema,
 	tailor_resume_selection: tailorResumeSelectionSchema

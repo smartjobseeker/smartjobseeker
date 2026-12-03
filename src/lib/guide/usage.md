@@ -58,10 +58,8 @@ Everything that isn't a browser run or a model call:
 - Exporting your data, and importing it
 - Applying a change the assistant suggested
 
-Asking for Import Task **suggestions** is a model call and is charged like the
-AI writing above, usually a single cent. Creating a task is free; running it is
-the step that starts using your plan, because that's the step that runs a
-browser.
+Creating an Import Task is free; running it is the step that starts using your
+plan, because that's the step that runs a browser.
 
 ## Using less
 

@@ -101,33 +101,3 @@ export const LETTER_PROFILE_FIELDS: ExportedProfileKey[] = [
 	'location',
 	'languages'
 ];
-
-/**
- * The import suggester, which proposes search tasks rather than writing
- * anything.
- *
- * Not composed from CORE, and narrower than it on purpose: picking platforms
- * and filters needs what the applicant does and where they can do it, not who
- * they are or what they achieved, so `name`, `highlights`, `side_projects` and
- * `educations` are all left out and `location` and `languages` added.
- *
- * Lived as a literal in the route, where no test reached it — which is how
- * `city`, `region`, `country_code` and `remote_start_year` sat in it, asking
- * the export for four keys it did not write. Resolved 2026-09-11 in both
- * directions: the first three went with the `profiles.city`/`region` columns,
- * and `remote_start_year` was added to the snapshot instead, because that one
- * was worth having rather than a leftover. The type on this line is what stops
- * the next one going unnoticed either way.
- */
-export const SUGGEST_PROFILE_FIELDS: ExportedProfileKey[] = [
-	'title',
-	'headline',
-	'subtitle',
-	'summary',
-	'core_stack',
-	'location',
-	'remote_start_year',
-	'tech_skill_categories',
-	'languages',
-	'work_experiences'
-];

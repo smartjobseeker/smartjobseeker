@@ -1,12 +1,6 @@
 <script lang="ts">
-	/*
-	 * goto(result.location) follows wherever the form action redirected to. The
-	 * server chose that target; the client has no route id to resolve.
-	 */
 	import type { ActionData, PageData } from './$types';
 	import { resolve } from '$app/paths';
-	import { deserialize } from '$app/forms';
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { onMount, untrack } from 'svelte';
@@ -15,7 +9,6 @@
 		faClock,
 		faDesktop,
 		faExclamationTriangle,
-		faMagicWandSparkles,
 		faPlus,
 		faSearch,
 		faSortAmountDown,
@@ -26,15 +19,12 @@
 	import Spinner from '#lib/components/Spinner.svelte';
 	import PlatformLogo from '#lib/components/PlatformLogo.svelte';
 	import SimplifiedAddTaskForm from '../components/SimplifiedAddTaskForm.svelte';
-	import SuggestionsList, { type Suggestion } from '../components/SuggestionsList.svelte';
 	import ImportTaskBlockerBadge from '../components/ImportTaskBlockerBadge.svelte';
 	import AuthBlockNotice from '../components/AuthBlockNotice.svelte';
 	import {
 		computeImportTaskBlockers,
 		providerRequiresDevice
 	} from '#lib/import-tasks/readiness.ts';
-	import { defaultLoginMode } from '#lib/import-tasks/sign-in.ts';
-	import { track } from '#lib/tools/analytics.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -224,143 +214,6 @@
 		showAddForm = false;
 	}
 
-	// ── Profile-tailored task suggestions ──
-	// After the URL-template flow was removed, suggestions reference a
-	// platform_id + a free-form keywords string. The scraper handles the
-	// search-form configuration at run time using the platform's
-	// `search_page_url`; no URL is constructed up-front.
-	let suggestions = $state<Suggestion[] | null>(null);
-	let loadingSuggestions = $state(false);
-	let suggestionsError = $state<string | null>(null);
-	// Non-error status message — e.g. "every platform already has a task".
-	// Separate from suggestionsError so we can render it neutrally instead of
-	// in the red error styling.
-	let suggestionsInfo = $state<string | null>(null);
-
-	async function getSuggestions() {
-		loadingSuggestions = true;
-		suggestionsError = null;
-		suggestionsInfo = null;
-		try {
-			const res = await fetch('/api/jobs/import/suggest', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: '{}'
-			});
-			const body = await res.json();
-			if (!res.ok || !body.success) {
-				suggestionsError =
-					body.message || "Couldn't generate suggestions. Try again or start blank.";
-				return;
-			}
-			suggestions = body.tasks.map((t: Suggestion, i: number) => ({
-				...t,
-				_key: i,
-				filters: t.filters ?? {}
-			}));
-			if (suggestions !== null && suggestions.length === 0 && body.message) {
-				suggestionsInfo = body.message;
-			}
-		} catch (err) {
-			suggestionsError = err instanceof Error ? err.message : 'Network error fetching suggestions';
-		} finally {
-			loadingSuggestions = false;
-		}
-	}
-
-	async function acceptSuggestion(suggestion: Suggestion) {
-		if (suggestion.submitting || suggestion.accepted) return;
-		suggestion.submitting = true;
-
-		const formData = new FormData();
-		if (suggestion.keywords) {
-			formData.append('search_term', suggestion.keywords);
-		}
-		formData.append('search_filters', JSON.stringify(suggestion.filters ?? {}));
-		// A career-site feed runs on the worker, with no browser: no device, and
-		// the suggester's "where" (the preferred places, texts that are no place
-		// yet, remote from anywhere), the fields the add form shows for a feed.
-		const isFeed = suggestion.fetch_mode === 'feed';
-		if (isFeed) {
-			if (suggestion.search_location)
-				formData.append('search_location', suggestion.search_location);
-			if (suggestion.search_places?.length)
-				formData.append('search_places', JSON.stringify(suggestion.search_places));
-			if (suggestion.search_remote_anywhere) formData.append('search_remote_anywhere', 'true');
-		}
-		// Where the task runs: the same rule as the add form. A connected
-		// device, own or shared, is pinned to the task; with none, an empty
-		// provider lets the create action apply the server's default rather
-		// than pinning the row to a provider forever.
-		if (preferredDevice && !isFeed) {
-			formData.append('browser_provider', 'tunnel');
-			formData.append('sjsbrowser_api_key', String(preferredDevice.apiKeyId));
-		} else {
-			formData.append('browser_provider', '');
-		}
-		// Same rule the add form uses: a suggestion for a gated board should be
-		// able to sign in, and pinning "none" here is what made suggested
-		// LinkedIn/Indeed tasks come back empty.
-		const suggestedPlatform = data.importablePlatforms.find((p) => p.id === suggestion.platform_id);
-		formData.append('login_mode', defaultLoginMode(!!suggestedPlatform?.login_page_url));
-		formData.append('note', suggestion.note);
-		// Pass the platform_id directly so getOrCreatePlatform can short-circuit
-		// the URL-based lookup. Without a platform_url getOrCreatePlatform would
-		// bail; we look up the platform's own url server-side from this id.
-		formData.append('platform_id', String(suggestion.platform_id));
-		// Match the defaults that SearchTaskFields fills in for the regular form
-		// path so suggestion-derived tasks behave the same on first run.
-		formData.append('max_jobs', String(data.defaultMaxJobs ?? 25));
-		formData.append('stop_after_duplicates', '5');
-		formData.append('skip_existing', 'true');
-		formData.append('keep_minimized', 'true');
-
-		try {
-			const res = await fetch('?/create', { method: 'POST', body: formData });
-			// SvelteKit form-action responses over raw fetch encode the action's
-			// return value in `data` as a devalue string; deserialize to get
-			// structured access to taskId / error.
-			const result = deserialize(await res.text()) as
-				| { type: 'success'; data?: { taskId?: number } }
-				| { type: 'failure'; data?: { error?: string } }
-				| { type: 'redirect'; location: string }
-				| { type: 'error'; error: { message?: string } };
-			if (result.type === 'redirect') {
-				// eslint-disable-next-line svelte/no-navigation-without-resolve
-				await goto(result.location);
-				return;
-			}
-			if (result.type === 'success' && result.data?.taskId) {
-				track('search_task_created');
-				track('suggestion_accepted');
-				// Land the user on the task's edit page (same as the manual-add
-				// flow) instead of appending to the list below — that "new task at
-				// the bottom" jump is disorienting after the suggestion card they
-				// were just looking at.
-				await goto(resolve('/(app)/jobs/import/tasks/[id]', { id: String(result.data.taskId) }));
-				return;
-			}
-			suggestionsError =
-				(result.type === 'failure' && result.data?.error) ||
-				"Couldn't add this suggestion. You can edit it and try again, or start blank.";
-			suggestion.submitting = false;
-		} catch (err) {
-			suggestionsError = err instanceof Error ? err.message : 'Network error';
-			suggestion.submitting = false;
-		}
-	}
-
-	function dismissSuggestion(suggestion: Suggestion) {
-		if (!suggestions) return;
-		suggestions = suggestions.filter((s) => s !== suggestion);
-	}
-
-	function clearSuggestions() {
-		suggestions = null;
-		suggestionsError = null;
-		suggestionsInfo = null;
-	}
-
 	function getStatusBgColor(search: (typeof searchTasks)[0]): string {
 		if (search.status === 'running' || search.status === 'queued') {
 			return 'bg-blue-500/10';
@@ -406,7 +259,7 @@
 	}
 
 	// Group the list so tasks that can run now sit above the ones that still
-	// need setup (suggestions to build on). Both derive from the same blocker
+	// need setup. Both derive from the same blocker
 	// computation as the per-row badge.
 	let readyTasks = $derived(sortedSearchTasks.filter((s) => blockersFor(s).length === 0));
 	let needsSetupTasks = $derived(sortedSearchTasks.filter((s) => blockersFor(s).length > 0));
@@ -501,7 +354,7 @@
 	{/if}
 
 	<!-- Job Searches List -->
-	{#if searchTasks.length === 0 && !showAddForm && (!suggestions || suggestions.length === 0)}
+	{#if searchTasks.length === 0 && !showAddForm}
 		<div
 			class="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-[var(--dash-border)] px-6 py-12"
 		>
@@ -510,34 +363,14 @@
 			</div>
 			<h3 class="mb-2 text-lg font-medium text-[var(--dash-text)]">No search tasks yet</h3>
 			<p class="mb-6 max-w-sm text-center text-[var(--dash-text-secondary)]">
-				Let AI suggest searches tailored to your profile, or start with a blank form.
+				Pick a job board and the search to run on it.
 			</p>
-
-			{#if suggestionsError}
-				<p class="mb-3 max-w-sm text-center text-xs text-red-600 dark:text-red-400">
-					{suggestionsError}
-				</p>
-			{/if}
 
 			<div class="flex flex-col gap-2 sm:flex-row">
 				<button
 					type="button"
-					onclick={getSuggestions}
-					disabled={loadingSuggestions}
-					class="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-60"
-				>
-					{#if loadingSuggestions}
-						<Spinner size="w-4 h-4" />
-						Analyzing your profile…
-					{:else}
-						<FontAwesomeIcon icon={faMagicWandSparkles} class="h-4 w-4" />
-						Suggest searches for me
-					{/if}
-				</button>
-				<button
-					type="button"
 					onclick={() => (showAddForm = true)}
-					class="inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--dash-border)] px-4 py-2 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
+					class="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
 				>
 					<FontAwesomeIcon icon={faPlus} class="h-4 w-4" />
 					Add custom search
@@ -560,7 +393,7 @@
 					<h2
 						class="px-1 pt-2 text-xs font-medium tracking-wide text-[var(--dash-text-secondary)] uppercase"
 					>
-						Suggestions — finish setup to start
+						Finish setup to start
 					</h2>
 				{/if}
 				<a
@@ -812,52 +645,6 @@
 					</div>
 				</a>
 			{/each}
-		</div>
-	{/if}
-
-	<!-- AI-suggested searches based on profile. Rendered below the task list
-       so they appear near the "Suggest more" trigger and don't push the
-       existing list out of view. -->
-	{#if !showAddForm && suggestions && suggestions.length > 0}
-		<SuggestionsList
-			{suggestions}
-			onAccept={acceptSuggestion}
-			onDismiss={dismissSuggestion}
-			onClearAll={clearSuggestions}
-		/>
-	{/if}
-
-	<!-- "Suggest more" entry point: stays at the bottom of the task list so
-       the user can ask for additional suggestions any time. Hidden while
-       suggestion cards are on screen (dismiss them first to re-trigger),
-       and hidden when there are no tasks yet — that case uses the
-       empty-state CTA above. -->
-	{#if !showAddForm && searchTasks.length > 0 && (!suggestions || suggestions.length === 0)}
-		<div class="flex flex-col items-center gap-2 pt-2">
-			{#if suggestionsInfo}
-				<p class="max-w-md text-center text-xs text-[var(--dash-text-secondary)]">
-					{suggestionsInfo}
-				</p>
-			{/if}
-			{#if suggestionsError}
-				<p class="max-w-md text-center text-xs text-red-600 dark:text-red-400">
-					{suggestionsError}
-				</p>
-			{/if}
-			<button
-				type="button"
-				onclick={getSuggestions}
-				disabled={loadingSuggestions}
-				class="inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:opacity-60"
-			>
-				{#if loadingSuggestions}
-					<Spinner size="w-3 h-3" />
-					Analyzing your profile…
-				{:else}
-					<FontAwesomeIcon icon={faMagicWandSparkles} class="h-3 w-3" />
-					Suggest more searches
-				{/if}
-			</button>
 		</div>
 	{/if}
 </div>

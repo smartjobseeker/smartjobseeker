@@ -63,14 +63,10 @@ needed.
 
 ## 2. Set up your Import Tasks
 
-An Import Task is a saved job-board search that SJS runs for you. You don't
-have to invent them: on the [Job Import](/jobs/import) page, **Suggest searches
-for me** reads your experience and match preferences and proposes a set of
-searches, each on a board that has actually produced jobs before. Accept the
-ones you want and each becomes a task — nothing is created until you do. The
-suggestion itself is a model call, so it uses a little of your plan like any
-other AI feature (see [Usage & costs](/guide/usage)); the tasks it proposes are
-free until you run them.
+An Import Task is a saved job-board search that SJS runs for you. Add them on
+the [Job Import](/jobs/import) page: pick the site, or paste a search URL from a
+board we don't have yet, and type the keywords you would search for there.
+Tasks are free until you run them.
 
 Two things decide whether a task runs well:
 
@@ -85,11 +81,10 @@ Two things decide whether a task runs well:
   scheduled runs? Save a login and switch the task to **Sign in
   automatically**. Public boards use **Don't sign in**.
 
-You're not limited to the suggestions — **refine** them (tighten filters,
-rename) or **add your own**: pick the site, or paste a search URL from a board
-we don't have yet, and a tight search beats a broad one every time. Put the
-tasks you rely on **on a schedule** so fresh jobs arrive without you lifting a
-finger. Only runs use your plan.
+A tight search beats a broad one every time, so **refine** a task when it
+brings in too much (tighten its filters, rename it). Put the tasks you rely on
+**on a schedule** so fresh jobs arrive without you lifting a finger. Only runs
+use your plan.
 
 ## 3. Let matching do the triage
 
