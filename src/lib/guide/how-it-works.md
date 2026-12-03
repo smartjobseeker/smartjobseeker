@@ -36,9 +36,6 @@ You have two options:
   you, you don't have to set up anything at all. Just pick their device when you
   run a search.
 
-That's the whole idea: one person can host a device and bring in others who'd
-never want to deal with the setup.
-
 ## Where to go next
 
 - New here? Read
