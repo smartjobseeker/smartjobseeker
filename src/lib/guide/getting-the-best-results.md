@@ -15,30 +15,16 @@ knows, the sharper the results:
 - You can keep **multiple profiles** for genuinely different directions (e.g.
   "backend" vs "engineering management") rather than one blurred one.
 
-### Profile-only skills
+### Where your skills show
 
-Every skill in your profile counts toward matching, whether or not your resume
-or CV shows it. You decide that per skill: click a skill to open it, and under
-**Show on** there is a switch each for **Resume**, **CV** and **Site**.
+Every skill counts toward matching. Switches on each skill decide where it
+shows: your resume, your CV, your portfolio site, or nowhere. A skill shown
+nowhere is **profile-only**: it still helps you match, which suits something
+you'd discuss in an interview but wouldn't headline. A skill can also show on
+just one resume or CV version ([Resumes & CVs](/guide/resumes-and-cvs)).
 
-Turn off Resume and CV and the skill becomes **profile-only**: matching still
-uses it, but no document prints it, and the AI won't write about it. That's the
-right home for something you'd happily discuss in an interview but wouldn't
-headline — picked up on the side, used once at a previous job, still rusty.
-
-The quickest way in: on a job page, click a skill you have that isn't matching
-and add it straight to your profile. It starts profile-only.
-
-If one turns out to be worth showing after all, you can put it on **all**
-documents, or on a single resume/CV version — useful when a skill belongs on
-your backend CV but not your frontend one. Versions, and the rest of what that
-switch is part of, are covered in
-**[Resumes & CVs](/guide/resumes-and-cvs)**.
-
-> Adding a skill doesn't re-score jobs you've already matched; it counts from
-> the next match onward. And if you add a skill and immediately run an AI
-> feature, give it a moment — the profile snapshot used by AI refreshes shortly
-> after you edit.
+Spot a skill you have on a job page? Add it to your profile from there in one
+click. A new skill counts for jobs matched from then on.
 
 ### Files and source code
 
