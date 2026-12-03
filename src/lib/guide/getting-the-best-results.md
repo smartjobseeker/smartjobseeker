@@ -17,13 +17,14 @@ knows, the sharper the results:
 
 ### Profile-only skills
 
-Every skill in your profile counts toward matching. Whether it appears on your
-resume/CV is a **separate** switch — **Show on CV**, on each skill.
+Every skill in your profile counts toward matching, whether or not your resume
+or CV shows it. You decide that per skill: click a skill to open it, and under
+**Show on** there is a switch each for **Resume**, **CV** and **Site**.
 
-Turn it off and the skill becomes **profile-only**: matching still uses it, but
-no document prints it, and the AI won't write about it. That's the right home
-for something you'd happily discuss in an interview but wouldn't headline —
-picked up on the side, used once at a previous job, still rusty.
+Turn off Resume and CV and the skill becomes **profile-only**: matching still
+uses it, but no document prints it, and the AI won't write about it. That's the
+right home for something you'd happily discuss in an interview but wouldn't
+headline — picked up on the side, used once at a previous job, still rusty.
 
 The quickest way in: on a job page, click a skill you have that isn't matching
 and add it straight to your profile. It starts profile-only.
