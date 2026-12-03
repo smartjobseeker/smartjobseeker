@@ -99,7 +99,7 @@ interface PersonaApplication {
  * (demo-seed-template.ts), so the same file can seed a template account.
  */
 interface PersonaFixture {
-	user: { email: string; name: string };
+	user: { email: string; name: string; browser_language: string; browser_timezone: string };
 	profile: ExportData;
 	settings: SettingsExportData;
 	applications: PersonaApplication[];
@@ -362,6 +362,17 @@ async function main() {
 		applySalary: true,
 		applyDirectives: false
 	});
+
+	// What the first sign-in would otherwise store. That write counts as a
+	// change to the profile, and a document made before it then says the
+	// profile has changed since.
+	await db
+		.update(profiles)
+		.set({
+			browser_language: fixture.user.browser_language,
+			browser_timezone: fixture.user.browser_timezone
+		})
+		.where(eq(profiles.id, profileId));
 
 	// What every AI call reads the profile from.
 	await exportProfile(profileId);
