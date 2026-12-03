@@ -1,4 +1,8 @@
 <script lang="ts">
+	/*
+	 * The guide's own frame inside the public site: its sections down the side,
+	 * the page next to them. The header and footer are the site layout's.
+	 */
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { guideSections } from '#lib/guide/index.ts';
@@ -8,51 +12,29 @@
 	let activeSlug = $derived(page.url.pathname.split('/')[2] ?? '');
 </script>
 
-<svelte:head>
-	<title>Guide — Smart Job Seeker</title>
-</svelte:head>
+<div class="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 md:flex-row">
+	<nav class="md:w-56 md:flex-shrink-0" aria-label="Guide">
+		<ul class="flex flex-wrap gap-1 md:flex-col">
+			{#each guideSections as section (section.slug)}
+				<li>
+					<a
+						href={resolve('/(site)/guide/[slug]', { slug: String(section.slug) })}
+						aria-current={activeSlug === section.slug ? 'page' : undefined}
+						class="block rounded-lg px-3 py-2 text-sm transition-colors {activeSlug === section.slug
+							? 'bg-[var(--dash-primary-light)] font-medium text-[var(--dash-primary)]'
+							: 'text-[var(--dash-text-secondary)] hover:bg-[var(--dash-bg-hover)] hover:text-[var(--dash-text)]'}"
+					>
+						{section.title}
+					</a>
+				</li>
+			{/each}
+		</ul>
+	</nav>
 
-<div class="min-h-screen bg-[var(--dash-bg)] text-[var(--dash-text)]">
-	<header
-		class="flex items-center justify-between border-b border-[var(--dash-border)] px-4 py-4 sm:px-6"
-	>
-		<a href={resolve('guide')} class="text-lg font-semibold text-[var(--dash-text)]">
-			Smart Job Seeker — Guide
-		</a>
-		<a
-			href={resolve('home')}
-			class="text-sm font-medium text-[var(--dash-primary)] hover:text-[var(--dash-primary-hover)]"
-		>
-			Back to app
-		</a>
-	</header>
-
-	<div class="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 md:flex-row">
-		<!-- Section nav -->
-		<nav class="md:w-56 md:flex-shrink-0">
-			<ul class="flex flex-wrap gap-1 md:flex-col">
-				{#each guideSections as section (section.slug)}
-					<li>
-						<a
-							href={resolve('/guide/[slug]', { slug: String(section.slug) })}
-							class="
-                block rounded-lg px-3 py-2 text-sm transition-colors {activeSlug === section.slug
-								? 'bg-[var(--dash-primary-light)] font-medium text-[var(--dash-primary)]'
-								: 'text-[var(--dash-text-secondary)] hover:bg-[var(--dash-bg-hover)] hover:text-[var(--dash-text)]'}
-              "
-						>
-							{section.title}
-						</a>
-					</li>
-				{/each}
-			</ul>
-		</nav>
-
-		<!-- Rendered markdown -->
-		<main class="guide-prose min-w-0 flex-1">
-			{@render children()}
-		</main>
-	</div>
+	<!-- Rendered markdown -->
+	<main class="guide-prose max-w-3xl min-w-0 flex-1">
+		{@render children()}
+	</main>
 </div>
 
 <style>

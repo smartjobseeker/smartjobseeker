@@ -386,7 +386,7 @@
 		Stories and cheat sheets belong to your profile, so they are ready for every interview, not just
 		this one.
 		<a
-			href={resolve('/guide/[slug]', { slug: 'interview-prep' })}
+			href={resolve('/(site)/guide/[slug]', { slug: 'interview-prep' })}
 			class="text-[var(--dash-primary)] hover:underline"
 		>
 			Read the guide

@@ -50,7 +50,7 @@
 				</p>
 				<p class="mt-2 text-center text-sm">
 					<a
-						href={resolve('/guide/[slug]', { slug: 'how-it-works' })}
+						href={resolve('/(site)/guide/[slug]', { slug: 'how-it-works' })}
 						target="_blank"
 						rel="noopener"
 						class="text-[var(--dash-primary)] hover:underline"

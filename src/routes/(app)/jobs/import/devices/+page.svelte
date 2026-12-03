@@ -28,7 +28,7 @@
 	import Card from '../../../components/Card.svelte';
 	import CopyButton from '../../../components/CopyButton.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
-	import DesktopDownloads from './DesktopDownloads.svelte';
+	import DesktopDownloads from '#lib/components/devices/DesktopDownloads.svelte';
 	import { portalToBody } from '#lib/actions/portal.ts';
 
 	let { data }: { data: PageData } = $props();
@@ -520,7 +520,7 @@
 		Connect a device to import jobs from your own IP address. Use the desktop app on your computer
 		or a self-hosted Docker container on a NAS or server.
 		<a
-			href={resolve('/guide/[slug]', { slug: 'devices' })}
+			href={resolve('/(site)/guide/[slug]', { slug: 'devices' })}
 			target="_blank"
 			rel="noopener"
 			class="text-[var(--dash-primary)] hover:underline"

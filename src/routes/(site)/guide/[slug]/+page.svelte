@@ -1,11 +1,10 @@
 <script lang="ts">
+	import SiteSeo from '#lib/components/site/SiteSeo.svelte';
 	import type { PageData } from './$types';
 	let { data }: { data: PageData } = $props();
 </script>
 
-<svelte:head>
-	<title>{data.title} — Guide — Smart Job Seeker</title>
-</svelte:head>
+<SiteSeo title={`${data.title} (Guide)`} description={data.description} />
 
 <!-- Trusted, authored markdown rendered to HTML in the load function. -->
 <!-- Repo-authored markdown from src/lib/guide/*.md, rendered in +page.ts. The -->

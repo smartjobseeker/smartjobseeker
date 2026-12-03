@@ -161,7 +161,7 @@
 		What you ask for a job and for freelance work, each in the unit it is quoted in, and what each
 		leaves you. Every application measures its pay against these.
 		<a
-			href={resolve('/guide/[slug]', { slug: 'salary-prep' })}
+			href={resolve('/(site)/guide/[slug]', { slug: 'salary-prep' })}
 			class="text-[var(--dash-primary)] hover:underline"
 		>
 			Read the guide

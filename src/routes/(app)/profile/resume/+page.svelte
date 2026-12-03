@@ -181,7 +181,7 @@
 	<p class="text-sm text-[var(--dash-text-secondary)]">
 		A version decides which parts of your profile a document prints — it is not a separate copy.
 		<a
-			href={resolve('/guide/[slug]', { slug: 'resumes-and-cvs' })}
+			href={resolve('/(site)/guide/[slug]', { slug: 'resumes-and-cvs' })}
 			class="text-[var(--dash-primary)] hover:underline"
 		>
 			How versions work
