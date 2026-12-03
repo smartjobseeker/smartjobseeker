@@ -97,6 +97,21 @@
 						profile data page
 					</a>.
 				</p>
+				{#if data.wantedPage}
+					<!-- A path the visitor clicked before they had an account, checked
+					     by safeRedirectPath: a runtime string, not a route id. -->
+					<!-- eslint-disable svelte/no-navigation-without-resolve -->
+					<a
+						href={data.wantedPage.href}
+						class="mt-3 inline-flex items-center gap-2 rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700 dark:bg-green-700 dark:hover:bg-green-600"
+					>
+						{data.wantedPage.title
+							? `Continue to ${data.wantedPage.title}`
+							: 'Continue to the page you opened'}
+						<FontAwesomeIcon icon={faArrowRight} class="h-3 w-3" />
+					</a>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				{/if}
 			</div>
 			<button
 				type="button"
