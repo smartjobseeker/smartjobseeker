@@ -26,6 +26,10 @@
  *
  *   docker compose exec app npm run host:seed:demo-persona
  *   docker compose exec app npm run host:seed:demo-persona -- --replace
+ *   docker compose exec app npm run host:seed:demo-persona -- --erase
+ *
+ * `--erase` removes the account and stops. The account is found by the
+ * fixture's email address, so erase before changing that.
  *
  * Set DEMO_PERSONA_PASSWORD to choose the password; without it one is
  * generated and printed once.
@@ -318,11 +322,13 @@ async function main() {
 		.limit(1);
 	let existing: { id: string } | undefined = found[0];
 
-	if (existing && process.argv.includes('--replace')) {
+	const eraseOnly = process.argv.includes('--erase');
+	if (existing && (eraseOnly || process.argv.includes('--replace'))) {
 		await erasePersona(existing.id);
 		console.log(`Erased the existing ${fixture.user.email}`);
 		existing = undefined;
 	}
+	if (eraseOnly) return;
 
 	let userId: string;
 	let password: string | null = null;
