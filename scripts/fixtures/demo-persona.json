@@ -1,0 +1,1036 @@
+{
+	"user": {
+		"email": "robin.dewit@example.com",
+		"name": "Robin de Wit"
+	},
+	"profile": {
+		"version": "2.0",
+		"exported_at": "2026-12-03T00:00:00.000Z",
+		"scope": "full",
+		"has_media": false,
+		"profile": {
+			"name": "Robin de Wit",
+			"title": "Senior Backend Engineer",
+			"location": "Utrecht, Netherlands",
+			"country_code": "NL",
+			"email_address": "robin.dewit@example.com",
+			"personal_website": "https://robindewit.example",
+			"subtitle": "Backend systems that keep working when the volume triples",
+			"core_stack": "Python, Django, FastAPI, PostgreSQL, Kafka, AWS",
+			"headline": "Senior backend engineer with ten years in logistics and energy data",
+			"summary": "Backend engineer with ten years of experience, the last five on a parcel platform that handles 1.4 million shipments a day in peak season. I like the unglamorous parts of a system: queues, retries, migrations and the dashboards that show whether they work. Comfortable leading a small team and still writing code most days.",
+			"about_me_text": "I started out building websites at an agency and moved towards the back end because that is where the hard questions were. Today I design and run services in Python on PostgreSQL and Kafka, and I care about how they behave on a bad day as much as on a good one.",
+			"nationality": "Dutch",
+			"dev_start_year": 2015,
+			"profile_versions": [
+				{
+					"status": "published",
+					"sort": 1,
+					"slug": "backend",
+					"name": "Backend engineer"
+				},
+				{
+					"status": "published",
+					"sort": 2,
+					"slug": "platform",
+					"name": "Platform engineer"
+				}
+			],
+			"highlights": [
+				{
+					"status": "published",
+					"sort": 1,
+					"type": "highlight",
+					"text": "Ten years of backend work in Python, five of them on a platform handling 1.4 million shipments a day"
+				},
+				{
+					"status": "published",
+					"sort": 2,
+					"type": "highlight",
+					"text": "Led a team of five through a move from one monolith to event-driven services without a freeze"
+				},
+				{
+					"status": "published",
+					"sort": 3,
+					"type": "highlight",
+					"text": "Cut label generation from 4 seconds to 300 ms, which removed the queue at every sorting belt"
+				}
+			],
+			"tech_skill_categories": [
+				{
+					"status": "published",
+					"sort": 1,
+					"name": "Backend",
+					"fa_icon": "fa-server",
+					"tech_skills": [
+						{
+							"status": "published",
+							"sort": 1,
+							"name": "Python",
+							"years_experience": "10",
+							"level": "expert"
+						},
+						{
+							"status": "published",
+							"sort": 2,
+							"name": "Django",
+							"years_experience": "8",
+							"level": "expert"
+						},
+						{
+							"status": "published",
+							"sort": 3,
+							"name": "FastAPI",
+							"years_experience": "4",
+							"level": "proficient"
+						},
+						{
+							"status": "published",
+							"sort": 4,
+							"name": "REST API design",
+							"years_experience": "9",
+							"level": "expert"
+						},
+						{
+							"status": "published",
+							"sort": 5,
+							"name": "Celery",
+							"years_experience": "6",
+							"level": "proficient"
+						},
+						{
+							"status": "published",
+							"sort": 6,
+							"name": "Go",
+							"years_experience": "2",
+							"level": "intermediate"
+						}
+					]
+				},
+				{
+					"status": "published",
+					"sort": 2,
+					"name": "Data and messaging",
+					"fa_icon": "fa-database",
+					"tech_skills": [
+						{
+							"status": "published",
+							"sort": 1,
+							"name": "PostgreSQL",
+							"years_experience": "9",
+							"level": "expert"
+						},
+						{
+							"status": "published",
+							"sort": 2,
+							"name": "Kafka",
+							"years_experience": "5",
+							"level": "proficient"
+						},
+						{
+							"status": "published",
+							"sort": 3,
+							"name": "Redis",
+							"years_experience": "7",
+							"level": "proficient"
+						},
+						{
+							"status": "published",
+							"sort": 4,
+							"name": "Elasticsearch",
+							"years_experience": "3",
+							"level": "intermediate"
+						},
+						{
+							"status": "published",
+							"sort": 5,
+							"name": "SQL",
+							"years_experience": "10",
+							"level": "expert"
+						}
+					]
+				},
+				{
+					"status": "published",
+					"sort": 3,
+					"name": "Cloud and infrastructure",
+					"fa_icon": "fa-cloud",
+					"tech_skills": [
+						{
+							"status": "published",
+							"sort": 1,
+							"name": "AWS",
+							"years_experience": "6",
+							"level": "proficient"
+						},
+						{
+							"status": "published",
+							"sort": 2,
+							"name": "Docker",
+							"years_experience": "8",
+							"level": "expert"
+						},
+						{
+							"status": "published",
+							"sort": 3,
+							"name": "Kubernetes",
+							"years_experience": "4",
+							"level": "proficient"
+						},
+						{
+							"status": "published",
+							"sort": 4,
+							"name": "Terraform",
+							"years_experience": "4",
+							"level": "proficient"
+						},
+						{
+							"status": "published",
+							"sort": 5,
+							"name": "GitHub Actions",
+							"years_experience": "5",
+							"level": "proficient"
+						}
+					]
+				},
+				{
+					"status": "published",
+					"sort": 4,
+					"name": "Quality and operations",
+					"fa_icon": "fa-check-circle",
+					"tech_skills": [
+						{
+							"status": "published",
+							"sort": 1,
+							"name": "pytest",
+							"years_experience": "8",
+							"level": "expert"
+						},
+						{
+							"status": "published",
+							"sort": 2,
+							"name": "Observability",
+							"years_experience": "5",
+							"level": "proficient"
+						},
+						{
+							"status": "published",
+							"sort": 3,
+							"name": "Grafana",
+							"years_experience": "5",
+							"level": "proficient"
+						},
+						{
+							"status": "published",
+							"sort": 4,
+							"name": "Incident response",
+							"years_experience": "5",
+							"level": "proficient"
+						}
+					]
+				},
+				{
+					"status": "published",
+					"sort": 5,
+					"name": "Frontend",
+					"fa_icon": "fa-code",
+					"tech_skills": [
+						{
+							"status": "published",
+							"sort": 1,
+							"name": "TypeScript",
+							"years_experience": "5",
+							"level": "intermediate"
+						},
+						{
+							"status": "published",
+							"sort": 2,
+							"name": "React",
+							"years_experience": "4",
+							"level": "intermediate"
+						},
+						{
+							"status": "published",
+							"sort": 3,
+							"name": "HTML and CSS",
+							"years_experience": "10",
+							"level": "proficient"
+						}
+					]
+				}
+			],
+			"work_experiences": [
+				{
+					"name": "Meridian Parcel",
+					"location": "Utrecht, Netherlands",
+					"work_mode": "hybrid",
+					"position": "Senior Backend Engineer",
+					"headline": "Routing and tracking for 1.4 million parcels a day",
+					"description": "Parcel carrier for web shops in the Benelux, with 14 sorting centres and its own delivery network.",
+					"summary": "Technical lead of the five-person team behind shipment tracking and label generation. I designed the move from a single Django application to event-driven services on Kafka, and I am on the on-call rota for the platform.",
+					"status": "published",
+					"sort": 1,
+					"start_date": "2021-03-01T00:00:00.000Z",
+					"end_date": null,
+					"achievements": [
+						{
+							"status": "published",
+							"sort": 1,
+							"title": "Label generation",
+							"description": "Cut label generation from 4 seconds to 300 ms by precomputing routes and caching carrier rules in Redis, which removed the queue at every sorting belt"
+						},
+						{
+							"status": "published",
+							"sort": 2,
+							"title": "Event-driven tracking",
+							"description": "Moved shipment tracking from nightly batch jobs to Kafka events, so a customer sees a scan within 5 seconds instead of the next morning"
+						},
+						{
+							"status": "published",
+							"sort": 3,
+							"title": "Peak season",
+							"description": "Prepared the platform for a peak of 1.4 million parcels a day, three times the normal volume, with load tests and no incident during the six busiest weeks"
+						},
+						{
+							"status": "published",
+							"sort": 4,
+							"title": "Zero-downtime migrations",
+							"description": "Introduced a way of working for schema changes on a 900 GB PostgreSQL database that has kept every release since 2022 free of downtime"
+						},
+						{
+							"status": "published",
+							"sort": 5,
+							"title": "Team",
+							"description": "Lead a team of five engineers, run the weekly design review and mentored two juniors to mid level"
+						}
+					],
+					"technologies": [
+						{
+							"status": "published",
+							"sort": 1,
+							"name": "Python"
+						},
+						{
+							"status": "published",
+							"sort": 2,
+							"name": "Django"
+						},
+						{
+							"status": "published",
+							"sort": 3,
+							"name": "FastAPI"
+						},
+						{
+							"status": "published",
+							"sort": 4,
+							"name": "PostgreSQL"
+						},
+						{
+							"status": "published",
+							"sort": 5,
+							"name": "Kafka"
+						},
+						{
+							"status": "published",
+							"sort": 6,
+							"name": "Redis"
+						},
+						{
+							"status": "published",
+							"sort": 7,
+							"name": "Kubernetes"
+						},
+						{
+							"status": "published",
+							"sort": 8,
+							"name": "AWS"
+						},
+						{
+							"status": "published",
+							"sort": 9,
+							"name": "Terraform"
+						}
+					],
+					"projects": [
+						{
+							"status": "published",
+							"sort": 1,
+							"name": "Tracking events platform",
+							"project_role": "Technical lead",
+							"start_date": "2022-01-01T00:00:00.000Z",
+							"end_date": "2023-06-30T00:00:00.000Z",
+							"description": "Replaced the nightly tracking batch with a stream of scan events on Kafka, consumed by the customer portal, the notification service and the data warehouse.",
+							"outcome": "Scans reach customers within 5 seconds. Questions to customer service about parcel location dropped by 30 percent.",
+							"technologies": [
+								{
+									"sort": 1,
+									"name": "Kafka"
+								},
+								{
+									"sort": 2,
+									"name": "FastAPI"
+								},
+								{
+									"sort": 3,
+									"name": "PostgreSQL"
+								}
+							]
+						},
+						{
+							"status": "published",
+							"sort": 2,
+							"name": "Label service",
+							"project_role": "Lead developer",
+							"start_date": "2023-09-01T00:00:00.000Z",
+							"end_date": "2024-03-31T00:00:00.000Z",
+							"description": "A separate service for shipping labels, taken out of the monolith so the sorting centres no longer depend on its releases.",
+							"outcome": "Label time went from 4 seconds to 300 ms and the belts no longer stop during a release.",
+							"technologies": [
+								{
+									"sort": 1,
+									"name": "Python"
+								},
+								{
+									"sort": 2,
+									"name": "Redis"
+								},
+								{
+									"sort": 3,
+									"name": "Kubernetes"
+								}
+							]
+						}
+					]
+				},
+				{
+					"name": "Brightwater Energy",
+					"location": "Amsterdam, Netherlands",
+					"work_mode": "hybrid",
+					"position": "Backend Engineer",
+					"headline": "Smart meter data for 600,000 households",
+					"description": "Energy supplier that bills households on the readings of their smart meters.",
+					"summary": "Built and ran the services that take in meter readings, check them and prepare them for billing. Joined as the third backend engineer and left a team of nine.",
+					"status": "published",
+					"sort": 2,
+					"start_date": "2018-02-01T00:00:00.000Z",
+					"end_date": "2021-02-28T00:00:00.000Z",
+					"achievements": [
+						{
+							"status": "published",
+							"sort": 1,
+							"title": "Readings pipeline",
+							"description": "Built the pipeline that takes in 58 million meter readings a day and flags gaps and outliers before they reach an invoice"
+						},
+						{
+							"status": "published",
+							"sort": 2,
+							"title": "Billing corrections",
+							"description": "Reduced corrected invoices by 40 percent by validating readings at intake instead of at the end of the month"
+						},
+						{
+							"status": "published",
+							"sort": 3,
+							"title": "Move to AWS",
+							"description": "Moved the data platform from two rented servers to AWS with Terraform, which cut the time to set up a test environment from a week to 20 minutes"
+						},
+						{
+							"status": "published",
+							"sort": 4,
+							"title": "API for partners",
+							"description": "Designed the REST API that three installation partners use to register new meters, with versioning and a test environment of their own"
+						}
+					],
+					"technologies": [
+						{
+							"status": "published",
+							"sort": 1,
+							"name": "Python"
+						},
+						{
+							"status": "published",
+							"sort": 2,
+							"name": "Django"
+						},
+						{
+							"status": "published",
+							"sort": 3,
+							"name": "PostgreSQL"
+						},
+						{
+							"status": "published",
+							"sort": 4,
+							"name": "Celery"
+						},
+						{
+							"status": "published",
+							"sort": 5,
+							"name": "AWS"
+						},
+						{
+							"status": "published",
+							"sort": 6,
+							"name": "Terraform"
+						},
+						{
+							"status": "published",
+							"sort": 7,
+							"name": "Docker"
+						}
+					],
+					"projects": []
+				},
+				{
+					"name": "Studio Kade",
+					"location": "Utrecht, Netherlands",
+					"work_mode": "onsite",
+					"position": "Web Developer",
+					"headline": "Websites and booking systems for local businesses",
+					"description": "Digital agency of twelve people building websites and web applications for businesses in and around Utrecht.",
+					"summary": "First job after graduating. Built websites and small web applications for clients, from the first conversation to going live, and moved towards the back end along the way.",
+					"status": "published",
+					"sort": 3,
+					"start_date": "2015-08-01T00:00:00.000Z",
+					"end_date": "2018-01-31T00:00:00.000Z",
+					"achievements": [
+						{
+							"status": "published",
+							"sort": 1,
+							"title": "Booking system",
+							"description": "Built a booking system for a chain of eight physiotherapy practices that replaced their paper diaries and is still in use"
+						},
+						{
+							"status": "published",
+							"sort": 2,
+							"title": "Shared project base",
+							"description": "Set up the Django project base and deployment scripts the agency used for every new client, which took a new site from three days of setup to an afternoon"
+						},
+						{
+							"status": "published",
+							"sort": 3,
+							"title": "Client work",
+							"description": "Delivered 14 client projects, most of them as the only developer"
+						}
+					],
+					"technologies": [
+						{
+							"status": "published",
+							"sort": 1,
+							"name": "Python"
+						},
+						{
+							"status": "published",
+							"sort": 2,
+							"name": "Django"
+						},
+						{
+							"status": "published",
+							"sort": 3,
+							"name": "JavaScript"
+						},
+						{
+							"status": "published",
+							"sort": 4,
+							"name": "PostgreSQL"
+						},
+						{
+							"status": "published",
+							"sort": 5,
+							"name": "HTML and CSS"
+						}
+					],
+					"projects": []
+				}
+			],
+			"side_projects": [
+				{
+					"status": "published",
+					"sort": 1,
+					"name": "pgpulse",
+					"project_role": "Author",
+					"start_date": "2023-02-01T00:00:00.000Z",
+					"end_date": null,
+					"summary": "Open-source command-line tool that reads PostgreSQL statistics and prints the ten queries worth fixing first, with the reason for each.",
+					"achievements": [
+						{
+							"description": "Used by the database team at my current employer for their weekly review",
+							"sort": 1
+						},
+						{
+							"description": "Written in Go, shipped as a single binary",
+							"sort": 2
+						}
+					],
+					"technologies": [
+						{
+							"sort": 1,
+							"name": "Go"
+						},
+						{
+							"sort": 2,
+							"name": "PostgreSQL"
+						}
+					]
+				},
+				{
+					"status": "published",
+					"sort": 2,
+					"name": "Fietsroute planner",
+					"project_role": "Author",
+					"start_date": "2020-04-01T00:00:00.000Z",
+					"end_date": "2021-09-30T00:00:00.000Z",
+					"summary": "A small web application that plans cycling routes along numbered junctions and exports them to a bike computer.",
+					"achievements": [
+						{
+							"description": "Built with FastAPI and React, hosted for about four euros a month",
+							"sort": 1
+						},
+						{
+							"description": "Around 900 routes planned by friends and their friends",
+							"sort": 2
+						}
+					],
+					"technologies": [
+						{
+							"sort": 1,
+							"name": "FastAPI"
+						},
+						{
+							"sort": 2,
+							"name": "React"
+						},
+						{
+							"sort": 3,
+							"name": "TypeScript"
+						}
+					]
+				}
+			],
+			"education": [
+				{
+					"status": "published",
+					"sort": 1,
+					"institution": "Rijnland University of Applied Sciences",
+					"location": "Utrecht, Netherlands",
+					"area": "Computer Science",
+					"study_type": "Bachelor of Science",
+					"graduation_year": 2015,
+					"start_date": "2011-09-01T00:00:00.000Z",
+					"end_date": "2015-07-31T00:00:00.000Z",
+					"summary": "Specialisation in software engineering. Graduation project: a scheduling system for a regional bus operator."
+				}
+			],
+			"languages": [
+				{
+					"status": "published",
+					"sort": 1,
+					"name": "Dutch",
+					"language_code": "nl",
+					"proficiency": "native"
+				},
+				{
+					"status": "published",
+					"sort": 2,
+					"name": "English",
+					"language_code": "en",
+					"proficiency": "fluent"
+				},
+				{
+					"status": "published",
+					"sort": 3,
+					"name": "German",
+					"language_code": "de",
+					"proficiency": "basic"
+				}
+			],
+			"references": [
+				{
+					"status": "published",
+					"sort": 1,
+					"author": "Maaike Postma",
+					"author_position": "Engineering Manager at Meridian Parcel",
+					"text": "Robin is the engineer I ask when something has to work on the busiest day of the year. Calm in an incident, clear in a design review, and generous with time for the people on the team."
+				},
+				{
+					"status": "published",
+					"sort": 2,
+					"author": "Jeroen Blok",
+					"author_position": "CTO at Brightwater Energy",
+					"text": "Robin built the part of our platform that we stopped worrying about. When Robin left, the documentation was good enough that the team simply carried on."
+				}
+			],
+			"certificates": [
+				{
+					"status": "published",
+					"sort": 1,
+					"name": "AWS Certified Solutions Architect, Associate",
+					"issuer": "Amazon Web Services",
+					"date": "2023-05-12",
+					"skills": [
+						{
+							"sort": 1,
+							"name": "AWS"
+						}
+					]
+				}
+			]
+		},
+		"project_stories": [
+			{
+				"sort": 1,
+				"title": "Label generation: from 4 seconds to 300 ms",
+				"category": "technical",
+				"situation": "At Meridian Parcel every parcel gets its label at the sorting belt. Generating one took about 4 seconds, so in busy hours parcels queued up in front of the printers and the belt had to slow down.",
+				"task": "As technical lead of the tracking team I was asked to get label time under one second before the next peak season, without changing the label itself.",
+				"action": "I measured first: most of the 4 seconds went to working out the route and looking up carrier rules for each parcel, again and again. I moved route calculation to the moment the shipment is announced, cached the carrier rules in Redis, and took label generation out of the monolith into a service of its own so it could scale apart from the rest. We ran both paths side by side for two weeks and compared every label.",
+				"result": "Label time went to 300 ms. The queue at the belts disappeared, and the sorting centres got through the next peak of 1.4 million parcels a day without slowing down.",
+				"reflection": "Measuring before building saved us from the rewrite everybody expected. Next time I would involve the people at the belt earlier: they knew where the time went before our dashboards did."
+			},
+			{
+				"sort": 2,
+				"title": "The duplicate scan events in peak season",
+				"category": "problem_solving",
+				"situation": "Three days into peak season, customers started getting the same delivery notification two and three times. Customer service was flooded within the hour.",
+				"task": "I was on call. The job was to stop the duplicates quickly and to find out why they happened, in that order.",
+				"action": "I paused the notification consumer so nothing more went out, and told customer service what to say. Then I traced one parcel through the logs: a scanner at one sorting centre retried on a slow connection, and our consumer did not recognise the retry as the same scan. I added a key per scan so a repeated event is ignored, replayed the paused events through the fixed consumer, and wrote the timeline up the same evening.",
+				"result": "Duplicates stopped within 40 minutes, no notification was lost, and the same fix went into the two other consumers that had the same gap.",
+				"reflection": "The system was built on the idea that an event arrives once. Since then every consumer we write has to cope with the same event arriving twice, and we test for it."
+			},
+			{
+				"sort": 3,
+				"title": "Disagreeing about the big rewrite",
+				"category": "conflict",
+				"situation": "A senior colleague wanted to rewrite the whole shipment application in one go. I thought that was too risky with peak season five months away, and the discussion in the team was getting sharp.",
+				"task": "As lead I had to get to a decision the team would stand behind, without overruling someone whose experience I respected.",
+				"action": "I asked both of us to write our plan on one page, with what could go wrong and how we would notice. We put them next to each other in the design review. His page made a good case for the end state, mine for the order of the steps. We agreed on his target and my route: one service at a time, starting with the part that hurt most.",
+				"result": "The first service went live in ten weeks and the rest followed over a year, without a freeze. The colleague led two of them.",
+				"reflection": "Writing it down took the heat out of it. We were arguing about the route and thought we were arguing about the destination."
+			}
+		],
+		"cheat_sheets": [
+			{
+				"sort": 1,
+				"title": "Northwind Logistics: final interview",
+				"content": "## Who\n\n- Henk Verbeek, CTO. Joined two years ago from a payments company.\n- Tim Aksoy, engineering manager, will sit in for the last half hour.\n\n## What they care about\n\n- Their route planner still runs as a nightly batch. They want it to react during the day.\n- Peak season: their volume doubles in November and December.\n- The team is growing from 6 to 10, so they look for someone who brings others along.\n\n## My three points\n\n1. Tracking at Meridian: from nightly batch to events within 5 seconds. Same shape as their route planner.\n2. Label generation from 4 s to 300 ms. Measure first, then build.\n3. Team of five, two juniors grown to mid level.\n\n## Questions to ask\n\n- What happens today when a truck breaks down at 10 in the morning?\n- Who decides what the platform team builds next quarter?\n- What would make you say after six months that this hire worked out?\n\n## Practical\n\n- Notice period: two months.\n- Ask about the on-call rota and how it is paid."
+			},
+			{
+				"sort": 2,
+				"title": "Talking about salary",
+				"content": "## My number\n\n- Now: 84,000 a year including holiday allowance.\n- Asking: 95,000 to 100,000. Not below 90,000.\n\n## How to say it\n\n- Name the range once, then stop talking.\n- If they ask what I earn now: \"I am looking at what this role is worth, and for a senior role with on-call that is 95 to 100.\"\n\n## What else counts\n\n- Days at the office: two a week is fine, four is not.\n- Training budget and time to use it.\n- Pension contribution: ask for the percentage, not the description."
+			}
+		]
+	},
+	"settings": {
+		"version": "1.0",
+		"exported_at": "2026-12-03T00:00:00.000Z",
+		"scope": "settings",
+		"match_config": {
+			"name": null,
+			"job_types": ["Full-time"],
+			"experience_levels": ["Senior", "Mid-level"],
+			"work_location": ["Hybrid", "Remote", "On-site"],
+			"locations": null,
+			"match_community_jobs": false,
+			"remote_only": false,
+			"community_max_age_days": 7,
+			"hide_below_ask": false,
+			"corpus_picks_enabled": false
+		}
+	},
+	"applications": [
+		{
+			"key": "cobalt",
+			"company": "Cobalt Mobility",
+			"role": "Backend Engineer",
+			"created": "2026-10-20",
+			"description": "Backend Engineer\nCobalt Mobility, Amsterdam (hybrid, three days at the office)\n\nAbout us\nCobalt Mobility runs shared electric cars in six Dutch cities. Our members open a car with their phone and pay by the minute. We are 80 people, 20 of them in engineering.\n\nThe role\nYou join the team that builds the booking and billing services behind the app. You will write services in Go and Python, work with product on new pricing models and share the on-call rota with five colleagues.\n\nWhat you will do\n- Build and maintain the services for bookings, trips and invoices\n- Improve how we take in data from the cars, about 900 messages a second\n- Take part in design reviews and code reviews\n- Join the on-call rota, one week in six\n\nWhat we ask\n- At least four years of experience as a backend engineer\n- Strong in Go, and at home in a second language such as Python\n- Experience with PostgreSQL and with message queues such as RabbitMQ or Kafka\n- Experience with payments or billing is a plus\n- Good spoken and written English\n\nWhat we offer\n- A salary between 70,000 and 85,000 euros a year, depending on experience\n- 27 days of leave\n- Free use of our cars in the weekend\n- A training budget of 2,000 euros a year",
+			"events": [
+				{
+					"at": "2026-10-22",
+					"sent": true,
+					"status": {
+						"status": "applying",
+						"status_step": "Applied",
+						"status_note": "Sent with the general CV"
+					}
+				},
+				{
+					"at": "2026-10-29",
+					"status": {
+						"status": "interviewing",
+						"round_kind": "Intro",
+						"round_date": "2026-11-03",
+						"round_time": "11:00",
+						"round_with": "Sara Koster, recruiter",
+						"status_note": "Invited for an intro call"
+					}
+				},
+				{
+					"at": "2026-11-03",
+					"record": {
+						"type": "interview_recap",
+						"title": "Intro call with Sara Koster",
+						"content": "Half an hour with Sara Koster, recruiter. Friendly call. The team works almost entirely in Go, Python is only used for a few data scripts. She asked how much Go I have written in production, and I said two years on the side and in one internal tool. Three days at the office in Amsterdam is fixed. She would talk to the hiring manager and come back within a week."
+					}
+				},
+				{
+					"at": "2026-11-06",
+					"record": {
+						"type": "feedback",
+						"title": "Not continuing: they want more Go experience",
+						"content": "Email from Sara Koster: they are going ahead with candidates who have worked in Go full time for several years. She said my background in logistics was a good fit otherwise and asked if she could keep my details for a Python role next year."
+					}
+				},
+				{
+					"at": "2026-11-06",
+					"status": {
+						"status": "rejected",
+						"status_note": "They want more Go experience"
+					}
+				}
+			]
+		},
+		{
+			"key": "fjord",
+			"company": "Fjord Analytics",
+			"role": "Senior Python Engineer",
+			"created": "2026-10-27",
+			"description": "Senior Python Engineer\nFjord Analytics, Zwolle (remote, with one day a month at the office)\n\nAbout us\nFjord Analytics makes planning software for water boards and municipalities. Our customers use it to decide where to maintain dikes, pumps and sewers first. We are 45 people and profitable.\n\nThe role\nYou become one of four senior engineers on the team that builds our data platform. The platform takes in measurements from sensors and inspections, and makes them available to our planning models.\n\nWhat you will do\n- Design and build data pipelines in Python\n- Look after our PostgreSQL databases, including the PostGIS parts\n- Improve our test coverage and our release process\n- Coach two junior engineers\n\nWhat we ask\n- Six years or more of experience with Python in production\n- Deep knowledge of PostgreSQL\n- Experience with data pipelines, for example with Airflow or Dagster\n- Experience with AWS and with infrastructure as code\n- Experience with geographical data (PostGIS) is a plus\n- You speak and write Dutch, since our customers do\n\nWhat we offer\n- A salary between 80,000 and 95,000 euros a year\n- A four-day week if you prefer one\n- 28 days of leave\n- A pension to which we contribute 10 percent\n- Work from home, with one day a month together in Zwolle",
+			"tailor": {
+				"doc_type": "resume",
+				"base": "backend"
+			},
+			"events": [
+				{
+					"at": "2026-10-28",
+					"sent": true,
+					"status": {
+						"status": "applying",
+						"status_step": "Applied",
+						"status_note": "Sent with a CV made for this posting"
+					}
+				},
+				{
+					"at": "2026-11-02",
+					"status": {
+						"status": "interviewing",
+						"round_kind": "Intro",
+						"round_date": "2026-11-05",
+						"round_time": "15:00",
+						"round_with": "Annelies Bos, head of engineering",
+						"status_note": "Annelies replied within the week"
+					}
+				},
+				{
+					"at": "2026-11-05",
+					"record": {
+						"type": "interview_recap",
+						"title": "First conversation with Annelies Bos",
+						"content": "An hour with Annelies Bos, head of engineering. The data platform takes in sensor measurements every 15 minutes and inspection reports by hand. Their pain is the release process: a release takes a full day and happens once a month. She liked the story about migrations without downtime. They use Dagster, which I have not used; she did not see that as a problem. Next step is a technical conversation with two engineers."
+					}
+				},
+				{
+					"at": "2026-11-09",
+					"status": {
+						"status": "interviewing",
+						"new_round": true,
+						"round_kind": "Technical",
+						"round_date": "2026-11-13",
+						"round_time": "10:00",
+						"round_with": "Pieter Smeets and Lian Tan, senior engineers",
+						"status_note": "Technical round booked"
+					}
+				},
+				{
+					"at": "2026-11-13",
+					"record": {
+						"type": "interview_recap",
+						"title": "Technical round with Pieter and Lian",
+						"content": "Ninety minutes with Pieter Smeets and Lian Tan. We went through one of their pipelines together and I was asked how I would make it safe to run twice. Then a design question: taking in readings from 40,000 sensors, and what to do when a sensor sends nonsense. That is close to what I built for meter readings, so it went well. Lian asked about PostGIS and I said honestly that I have only used it for simple distance queries. They want me to meet the director next."
+					}
+				},
+				{
+					"at": "2026-11-24",
+					"record": {
+						"type": "offer",
+						"title": "Offer from Fjord Analytics",
+						"content": "Annelies Bos called with an offer and sent it by email afterwards. 92,000 euros a year including holiday allowance, 28 days of leave, pension with a 10 percent employer contribution, a laptop of my choice and a training budget of 2,500 euros a year. Four-day week possible at 80 percent of the salary. Start on 1 February 2027. They would like an answer by 8 December."
+					}
+				},
+				{
+					"at": "2026-11-24",
+					"status": {
+						"status": "negotiating",
+						"status_step": "Offer received",
+						"status_note": "Offer by phone and email"
+					}
+				},
+				{
+					"at": "2026-11-25",
+					"record": {
+						"type": "note",
+						"title": "What I want to ask before answering",
+						"content": "Asked Annelies for time until after the final round at Northwind on 8 December; she agreed to 10 December. Open questions for Fjord: is the day in Zwolle fixed or can it move, and does the training budget carry over to the next year."
+					}
+				}
+			]
+		},
+		{
+			"key": "northwind",
+			"featured": true,
+			"company": "Northwind Logistics",
+			"role": "Senior Backend Engineer",
+			"created": "2026-11-10",
+			"description": "Senior Backend Engineer\nNorthwind Logistics, Utrecht (hybrid, two days a week at the office)\n\nAbout us\nNorthwind Logistics moves goods for 1,200 retailers between warehouses and shops in the Netherlands, Belgium and Germany. Every night our software plans the routes of 900 trucks. We are 300 people, and our platform team of six builds the systems the planners and drivers rely on.\n\nThe role\nOur route planner runs as a nightly batch. That was fine for years, and it is no longer enough: retailers want to change an order at ten in the morning and see the route adjust. We are looking for a senior backend engineer to lead that change, from batch to a platform that reacts to events during the day.\n\nWhat you will do\n- Design and build backend services in Python for planning, tracking and notifications\n- Lead the move from nightly batch jobs to event-driven processing on Kafka\n- Keep our PostgreSQL databases healthy as the volume grows\n- Prepare the platform for peak season, when our volume doubles\n- Review designs and code, and help the engineers around you grow\n- Take part in the on-call rota, one week in five\n\nWhat we ask\n- Seven years or more of experience building backend systems\n- Strong in Python, with Django or FastAPI\n- Solid experience with PostgreSQL on large tables\n- Experience with Kafka or another event streaming platform\n- Experience running services on Kubernetes at AWS\n- You have led a project or a small team before\n- Experience in logistics or with route planning is a plus\n- Terraform and a good eye for observability are a plus\n\nWhat we offer\n- A salary between 85,000 and 100,000 euros a year\n- 30 days of leave\n- Two days a week at our office next to Utrecht Centraal, the rest where you like\n- A training budget of 3,000 euros a year and the time to use it\n- An on-call allowance and time off after a night call",
+			"letters": [
+				{
+					"type": "cover_letter",
+					"content": "Dear Lotte Brouwer,\n\nYour posting describes the change I spent the last four years on: taking a nightly batch and turning it into something that reacts during the day.\n\nAt Meridian Parcel I lead the team behind shipment tracking. When I joined, a scan at a sorting centre reached the customer the next morning. We moved tracking to events on Kafka, one service at a time, and today a scan shows up within five seconds. We did it without a freeze and went through a peak of 1.4 million parcels a day without an incident.\n\nWhat I would bring to Northwind is the order of the steps. Which part to take out of the batch first, how to run old and new side by side until the numbers agree, and how to keep a large PostgreSQL database healthy while its tables are being changed underneath a running system.\n\nI live in Utrecht, twelve minutes by bike from your office, and I would be glad to tell you more in person.\n\nKind regards,\nRobin de Wit"
+				}
+			],
+			"questions": [
+				{
+					"question": "Why do you want to work at Northwind Logistics?",
+					"answer": "Because your route planner is at the point where our tracking was four years ago, and I know how much better the work of planners and drivers gets once the system reacts during the day. I would like to do that a second time, with what I learned the first time."
+				},
+				{
+					"question": "What is your notice period?",
+					"answer": "Two months."
+				}
+			],
+			"tailor": {
+				"doc_type": "resume",
+				"base": "backend"
+			},
+			"events": [
+				{
+					"at": "2026-11-12",
+					"sent": true,
+					"status": {
+						"status": "applying",
+						"status_step": "Applied",
+						"status_note": "Sent with the CV made for this posting and a letter"
+					}
+				},
+				{
+					"at": "2026-11-14",
+					"record": {
+						"type": "message",
+						"title": "Lotte Brouwer invites me for an intro call",
+						"content": "Email from Lotte Brouwer, talent partner at Northwind Logistics: \"Thank you for your application. Your experience with tracking at a parcel carrier is close to what our platform team is working on. Would you have half an hour next week for a first call? Tuesday or Wednesday morning would suit me.\" I replied with Wednesday at 10:00."
+					}
+				},
+				{
+					"at": "2026-11-14",
+					"status": {
+						"status": "interviewing",
+						"round_kind": "Intro",
+						"round_date": "2026-11-18",
+						"round_time": "10:00",
+						"round_with": "Lotte Brouwer, talent partner",
+						"status_note": "Intro call booked"
+					}
+				},
+				{
+					"at": "2026-11-18",
+					"record": {
+						"type": "interview_recap",
+						"title": "Intro call with Lotte Brouwer",
+						"content": "Half an hour with Lotte Brouwer. The platform team is six people and grows to ten next year. The route planner is the big project for 2027 and they want someone who has done a move from batch to events before. Two days at the office, Tuesday is the team day. Salary range is as in the posting; I said 95,000 to 100,000 and she noted it without comment. On-call is one week in five, with an allowance. Next step is a technical interview with the engineering manager and a staff engineer."
+					}
+				},
+				{
+					"at": "2026-11-20",
+					"status": {
+						"status": "interviewing",
+						"new_round": true,
+						"round_kind": "Technical",
+						"round_date": "2026-11-26",
+						"round_time": "14:00",
+						"round_with": "Tim Aksoy, engineering manager, and Iris Smit, staff engineer",
+						"status_note": "Through to the technical round"
+					}
+				},
+				{
+					"at": "2026-11-26",
+					"record": {
+						"type": "interview_recap",
+						"title": "Technical interview with Tim Aksoy and Iris Smit",
+						"content": "Ninety minutes at their office. Iris drew the current route planner on the whiteboard: one batch job that starts at 22:00, reads all orders from PostgreSQL and writes the routes back by 04:00. I was asked how I would let it react to a changed order during the day. I proposed keeping the nightly plan as the baseline and adding a stream of order events that re-plans only the routes that are affected, with both running side by side at first. Tim asked about the duplicate notifications incident and what we changed afterwards. Things I did not know: how their solver works inside, which is a library they bought. Both said they would recommend a final conversation with the CTO."
+					}
+				},
+				{
+					"at": "2026-11-27",
+					"record": {
+						"type": "feedback",
+						"title": "Feedback after the technical round",
+						"content": "Lotte Brouwer called. Tim and Iris were positive, in particular about the plan to run the batch and the events side by side. One point to prepare: Henk Verbeek, the CTO, will want to hear how I would bring the team along, since two of the engineers built the current planner. The final conversation is on 8 December at 13:30 at the office."
+					}
+				},
+				{
+					"at": "2026-11-27",
+					"status": {
+						"status": "interviewing",
+						"new_round": true,
+						"round_kind": "Final",
+						"round_date": "2026-12-08",
+						"round_time": "13:30",
+						"round_with": "Henk Verbeek, CTO",
+						"status_note": "Final conversation with the CTO"
+					}
+				},
+				{
+					"at": "2026-12-01",
+					"record": {
+						"type": "research",
+						"title": "What I found about their platform",
+						"content": "From two conference talks by their engineers and the careers page: Python and Django for most services, PostgreSQL with one very large orders table, Kafka introduced last year for tracking only, Kubernetes on AWS. The planner uses a commercial solver. They wrote that peak season in 2025 caused two nights where the batch did not finish before the trucks left."
+					}
+				}
+			]
+		},
+		{
+			"key": "harbor",
+			"company": "Harbor & Finch",
+			"role": "Platform Engineer",
+			"created": "2026-11-24",
+			"description": "Platform Engineer\nHarbor & Finch, remote within the EU\n\nAbout us\nHarbor & Finch makes accounting software for small hotels and restaurants in nine European countries. We are a remote company of 60 people, spread between Lisbon and Tallinn.\n\nThe role\nOur platform team of four looks after everything our product teams build on: the Kubernetes clusters, the deployment pipeline, the databases and the monitoring. We are looking for a fifth engineer.\n\nWhat you will do\n- Run and improve our Kubernetes clusters on AWS\n- Maintain our infrastructure as code in Terraform\n- Make deployments faster and safer for 30 developers\n- Look after our PostgreSQL databases together with the product teams\n- Improve our monitoring and alerting with Prometheus and Grafana\n- Share the on-call rota with the team\n\nWhat we ask\n- Five years or more of experience in platform, infrastructure or backend engineering\n- Strong experience with Kubernetes and AWS\n- Terraform, or another tool for infrastructure as code\n- Experience with CI/CD pipelines\n- You can write code, preferably Python or Go\n- You work in English every day\n\nWhat we offer\n- A salary that fits where you live, published in our handbook\n- 30 days of leave and your local public holidays\n- A budget for your home office\n- Two company weeks a year, somewhere in Europe",
+			"letters": [
+				{
+					"type": "cover_letter",
+					"content": "Dear platform team,\n\nI have been a backend engineer for ten years, and for the last five the part of the work I enjoyed most was the platform underneath: the clusters, the pipeline, and the database that has to stay up while it changes.\n\nAt Meridian Parcel I set up the way our team deploys to Kubernetes on AWS and how we change a 900 GB PostgreSQL database without downtime. Before that, at Brightwater Energy, I moved a data platform to AWS with Terraform, which took a new test environment from a week of work to twenty minutes.\n\nI have not carried the title platform engineer, and I would like to. A team of four that looks after everything thirty developers build on sounds like the right size to do that well.\n\nKind regards,\nRobin de Wit"
+				}
+			],
+			"tailor": {
+				"doc_type": "resume",
+				"base": "platform"
+			},
+			"events": [
+				{
+					"at": "2026-11-27",
+					"sent": true,
+					"status": {
+						"status": "applying",
+						"status_step": "Applied",
+						"status_note": "Sent with a CV that leads with the infrastructure work"
+					}
+				},
+				{
+					"at": "2026-11-27",
+					"record": {
+						"type": "message",
+						"title": "Confirmation that the application arrived",
+						"content": "Automatic reply from Harbor & Finch: the application has arrived, and they answer everyone within ten working days."
+					}
+				}
+			]
+		},
+		{
+			"key": "lumen",
+			"company": "Lumen Health",
+			"role": "Full-Stack Developer",
+			"created": "2026-12-01",
+			"description": "Full-Stack Developer\nLumen Health, Rotterdam (at the office)\n\nAbout us\nLumen Health builds the appointment and intake software used by 400 general practices. Patients book online and fill in their questions at home, so the doctor has more time in the consulting room.\n\nThe role\nYou join one of our two product teams as a full-stack developer. You will work on the patient-facing application in React and on the Django services behind it.\n\nWhat you will do\n- Build new features from the database to the screen\n- Work closely with a designer and with the doctors who test with us\n- Write tests and review the code of your colleagues\n- Help keep the application accessible for every patient\n\nWhat we ask\n- Three years or more of experience as a developer\n- Good knowledge of React and TypeScript\n- Experience with Python and Django\n- An eye for accessibility and for a good user experience\n- You speak Dutch, because our users and doctors do\n\nWhat we offer\n- A salary between 65,000 and 80,000 euros a year\n- 26 days of leave\n- A team of 25 colleagues at our office in the centre of Rotterdam\n- A public transport card for your commute",
+			"events": []
+		}
+	]
+}

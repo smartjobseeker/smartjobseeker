@@ -122,3 +122,17 @@ Create once after fresh DB, then back up so future restores include it:
 npm run docker:seed:test-user
 npm run docker:db:backup
 ```
+
+Demo persona (Robin de Wit, invented, for screenshots and demos). The test
+user above stays thin because the browser tests log in as it; this one has a
+full profile, five applications at invented employers with their timelines,
+CVs made for three of them, stories and cheat sheets. The seed goes through
+the app's own write paths and calls the model, so a run costs a few cents:
+
+```bash
+npm run docker:seed:demo-persona                # prints a generated password once
+npm run docker:seed:demo-persona -- --replace   # after changing scripts/fixtures/demo-persona.json
+```
+
+Its Job Matches list holds only its own invented postings. All Jobs shows the
+shared pool like any account, so don't take pictures there.
