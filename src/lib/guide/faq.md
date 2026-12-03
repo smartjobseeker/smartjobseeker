@@ -28,8 +28,8 @@ Privacy & Security**, scroll down and click **Open Anyway**. The
 ## A search I shared with someone got rate-limited. Why?
 
 Searches are limited per device and per person, so that one device does not ask
-a job board for more than a person reasonably would. Wait a few minutes and try again, spread heavy
-searches out, or — if you host many people — run a second device. See
+a job board for more than a person reasonably would. Wait a few minutes and try
+again, or spread heavy searches out. See
 [fair-use limits](/guide/devices#fair-use-limits).
 
 ## My matches aren't great.
