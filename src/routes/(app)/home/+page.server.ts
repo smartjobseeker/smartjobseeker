@@ -1,5 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail } from '@sveltejs/kit';
+import { takeWantedPage } from '#lib/server/auth/wanted-page.ts';
 import { dbDirect as db, queryRaw, sql } from '#lib/server/db/index.ts';
 import { eq, and, inArray, isNull, lte, or, desc } from 'drizzle-orm';
 import {
@@ -36,11 +37,14 @@ const TOP_MATCH_AGE_GRACE_DAYS = 14; // jobs this fresh rank on pure score
 const TOP_MATCH_AGE_HALFLIFE_DAYS = 21; // ~3-week soft decay after the grace window
 const TOP_MATCH_MAX_AGE_DAYS = 60; // hard floor: never surface jobs older than this (real age)
 
-export const load: PageServerLoad = async ({ parent }) => {
+export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 	const layoutData = await parent();
+	// Offered once, in the banner a new profile lands on (wanted-page.ts).
+	const wantedPage = url.searchParams.get('created') === 'true' ? takeWantedPage(cookies) : null;
 
 	if (!layoutData.selectedProfile) {
 		return {
+			wantedPage,
 			profileCompleteness: null,
 			matchConfig: null,
 			searchTasks: null,
@@ -305,6 +309,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 		}));
 
 	return {
+		wantedPage,
 		profileCompleteness,
 		matchConfig: matchConfig ?? null,
 		searchTasks,

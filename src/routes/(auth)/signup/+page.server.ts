@@ -4,6 +4,8 @@ import { redirectIfAuthenticated } from '#lib/server/auth/guards.ts';
 import { turnstileConfigured, turnstileSiteKey } from '#lib/server/auth/turnstile.ts';
 import { registrationOpen } from '#lib/server/auth/registration.ts';
 import { termsVersion } from '#lib/server/legal/texts.ts';
+import { featureTeaserFor, safeRedirectPath } from '#lib/feature-teasers.ts';
+import { rememberWantedPage } from '#lib/server/auth/wanted-page.ts';
 
 /**
  * Registration is open.
@@ -21,10 +23,17 @@ import { termsVersion } from '#lib/server/legal/texts.ts';
  * counts is on the endpoint, in `better-auth.ts`.
  */
 export const load: PageServerLoad = async (event) => {
-	redirectIfAuthenticated(event, '/home');
-	if (!registrationOpen()) redirect(302, '/login');
+	// The app page a signed-out visitor clicked on, passed on by the login page.
+	const wanted = safeRedirectPath(event.url.searchParams.get('redirect'));
+	redirectIfAuthenticated(event, wanted || '/home');
+	if (!registrationOpen()) {
+		redirect(302, wanted ? `/login?redirect=${encodeURIComponent(wanted)}` : '/login');
+	}
+	rememberWantedPage(event.cookies, wanted);
 
 	return {
+		wanted,
+		teaser: featureTeaserFor(wanted),
 		turnstileSiteKey: turnstileSiteKey(),
 		turnstileEnabled: turnstileConfigured(),
 		termsVersion: termsVersion()

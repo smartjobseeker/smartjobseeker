@@ -1,9 +1,24 @@
 import type { PageServerLoad } from './$types';
 import { redirectIfAuthenticated } from '#lib/server/auth/guards.ts';
+import { registrationOpen } from '#lib/server/auth/registration.ts';
+import { featureTeaserFor, safeRedirectPath } from '#lib/feature-teasers.ts';
 
 export const load: PageServerLoad = async (event) => {
-	// Get redirect URL from query params
-	const redirectTo = event.url.searchParams.get('redirect') || '/home';
+	// The page `requireAuth` sent the visitor here from. Only a path on this
+	// site: the value is put in the address bar by whoever wrote the link.
+	const wanted = safeRedirectPath(event.url.searchParams.get('redirect'));
+	const redirectTo = wanted || '/home';
 	redirectIfAuthenticated(event, redirectTo);
-	return { redirectTo };
+
+	return {
+		redirectTo,
+		// Only a page the visitor asked for: `/home` is where everyone lands.
+		wanted,
+		teaser: featureTeaserFor(wanted),
+		registrationOpen: registrationOpen(),
+		// The email confirmation link lands here (signup's `callbackURL`), and
+		// better-auth appends `error` to it when the token was bad.
+		verified: event.url.searchParams.has('verified'),
+		verifyError: event.url.searchParams.get('error')
+	};
 };
