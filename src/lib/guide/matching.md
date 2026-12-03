@@ -1,6 +1,6 @@
 # Matching & alerts
 
-Scraping brings jobs in. **Matching** decides which of them are worth your
+Importing brings jobs in. **Matching** decides which of them are worth your
 attention, by scoring each one against your profile.
 
 Two things shape what you end up looking at: the **filters** in
@@ -34,7 +34,7 @@ see in the list may have no score against it.
 ## Jobs other people imported
 
 **Also score jobs imported by other users** is the setting most worth
-understanding, because it's the one that gets you jobs you didn't pay to scrape.
+understanding, because it's the one that gets you jobs you didn't pay to import.
 
 Other people run their own searches on their own devices. With this on, the jobs
 they brought in are filtered and scored against your profile too. It costs less

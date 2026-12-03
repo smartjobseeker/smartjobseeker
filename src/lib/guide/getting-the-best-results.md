@@ -88,7 +88,7 @@ use your plan.
 
 ## 3. Let matching do the triage
 
-After a scrape, jobs are scored against your profile. Work from your
+After an import, jobs are scored against your profile. Work from your
 [top matches](/jobs?minScore=50) down instead of reading everything. Low scores
 are usually a sign the search is too broad — tighten the Import Task's filters.
 
@@ -96,14 +96,14 @@ Which jobs get scored at all is a separate set of preferences, in
 [Match Config](/jobs/import/config) — including whether jobs other people
 imported are scored for you too. See **[Matching & alerts](/guide/matching)**.
 
-## 4. Use AI for the writing, not the thinking
+## 4. Start from a suggestion, then make it yours
 
-For jobs you like, generate a **cover letter**, **application answers**, or a
-**follow-up** — then edit. (Choosing which resume to send, and tailoring one to
-a posting, is a separate thing and does not rewrite a word: see
-**[Resumes & CVs](/guide/resumes-and-cvs)**.) The output is a strong first draft tuned to your
-profile and that specific job; it's there to save you the blank page, not to
-send unread.
+For jobs you like, ask AI for a starting point for a **cover letter**,
+**application answers**, or a **follow-up**, then make it yours. (Choosing which
+resume to send, and tailoring one to a posting, is a separate thing and does not
+rewrite a word: see **[Resumes & CVs](/guide/resumes-and-cvs)**.) What you get
+is tuned to your profile and that specific job; it's there to save you the blank
+page, not to send unread.
 
 ## 5. Keep the tracker honest
 

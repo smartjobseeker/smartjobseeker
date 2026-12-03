@@ -2,8 +2,8 @@
 
 ## Do I need to install anything?
 
-Only if you want to run your own scraping device. If someone **shared a device
-with you**, you don't install anything — just pick their device when you run a
+Only if you want to run your own device for importing jobs. If someone **shared
+a device with you**, you don't install anything — just pick their device when you run a
 search. See [Devices & sharing](/guide/devices).
 
 ## Windows or macOS won't open the desktop app
@@ -27,8 +27,8 @@ Privacy & Security**, scroll down and click **Open Anyway**. The
 
 ## A search I shared with someone got rate-limited. Why?
 
-Scraping is rate-limited per device and per person to keep the device's IP from
-being flagged by job boards. Wait a few minutes and try again, spread heavy
+Searches are limited per device and per person, so that one device does not ask
+a job board for more than a person reasonably would. Wait a few minutes and try again, spread heavy
 searches out, or — if you host many people — run a second device. See
 [fair-use limits](/guide/devices#fair-use-limits).
 
@@ -44,8 +44,8 @@ Almost always one of two things:
 
 ## Is my data private?
 
-The scraping runs on **your** device (or the device shared with you), using that
-device's own IP — not a shared cloud pool. The device client is open source and
+Your searches run on **your** device (or the device shared with you), in a
+browser signed in as you, not on a pool of shared servers. The device client is open source and
 its releases are signed; you can read exactly what runs on your hardware.
 
 ## What uses my plan?

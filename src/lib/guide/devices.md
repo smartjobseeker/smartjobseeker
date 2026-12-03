@@ -1,8 +1,8 @@
 # Devices & sharing
 
-Scraping runs in a **real browser on a real device** — that's what makes it
-reliable. So scraping needs a device: either one you run, or one someone shared
-with you.
+Your saved searches run in a **real browser on a device of your own**, signed
+in as you. So importing jobs needs a device: either one you run, or one someone
+shared with you.
 
 ## Using a device shared with you
 
@@ -19,7 +19,7 @@ To use it:
 To switch a task to another device later, open the task and pick one under
 **Browser Control**.
 
-You can only scrape while their device is online — the **Devices** page shows
+You can only import jobs while their device is online — the **Devices** page shows
 its live status. If it's offline, ask the person who invited you.
 
 ## Running your own device
@@ -27,7 +27,7 @@ its live status. If it's offline, ask the person who invited you.
 Two ways, you only need one:
 
 - **Desktop app** — quickest. Download it, pick the server, paste a device
-  key, done. Good for scraping while your computer is on. The app is not
+  key, done. Good for importing while your computer is on. The app is not
   code-signed yet, so Windows and macOS warn the first time you open it; the
   Devices page shows how to get past that for your system.
 - **Docker on a NAS / home server** — always-on, and the right choice if you
@@ -57,7 +57,7 @@ their end:
 3. Send the link. It's **single-use** and expires in **7 days**.
 
 Whoever opens it signs in or creates an account right there and can immediately
-scrape through your device. You can revoke their access any time from the same
+run their searches through your device. You can revoke their access any time from the same
 dialog.
 
 ## Contacts
@@ -71,8 +71,8 @@ fine on its own. Contacts are for the people you'll share with more than once.
 
 ## Fair-use limits
 
-A device is a single IP address. If too many searches run through it too fast,
-job boards may flag it. To protect your device, scraping is rate-limited:
+A device is one browser on one connection. So that it does not ask a job board
+for more than a person reasonably would, searches are limited:
 
 - a short wait between runs and a **daily ceiling** for the device overall, and
 - a **smaller daily cap per person** you've invited, so no one person uses it
