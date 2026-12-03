@@ -2,31 +2,31 @@
 	/*
 	 * A published legal text (/terms, /privacy). The words are the
 	 * deployment's, read from its legal directory (server/legal/texts.ts);
-	 * this only lays them out.
+	 * this only lays them out, inside the public site's frame.
 	 */
-	import { resolve } from '$app/paths';
+	import SiteSeo from '#lib/components/site/SiteSeo.svelte';
 
-	let { title, html, draft }: { title: string; html: string; draft: boolean } = $props();
+	let {
+		title,
+		description,
+		html,
+		draft
+	}: { title: string; description: string; html: string; draft: boolean } = $props();
 </script>
 
-<svelte:head>
-	<title>{title} - Smart Job Seeker</title>
-</svelte:head>
+<SiteSeo {title} {description} />
 
-<main class="min-h-screen bg-[var(--dash-bg)] px-6 py-16 text-[var(--dash-text)] transition-colors">
+<main class="px-4 py-12 sm:px-6">
 	<div class="mx-auto max-w-3xl">
-		<a href={resolve('/(auth)')} class="text-sm text-[var(--dash-primary)] hover:underline">
-			← Smart Job Seeker
-		</a>
 		{#if draft}
 			<div
-				class="mt-6 rounded-md border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-[var(--dash-text)]"
+				class="mb-6 rounded-md border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-[var(--dash-text)]"
 			>
 				<strong>Draft.</strong> This text is not final and not yet in force.
 			</div>
 		{/if}
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- the operator's own text -->
-		<article class="legal-prose mt-6">{@html html}</article>
+		<article class="legal-prose">{@html html}</article>
 	</div>
 </main>
 

@@ -18,9 +18,19 @@
 
 	interface Props {
 		downloads: Promise<DesktopDownloads>;
+		/**
+		 * Page-sized type and buttons, for the public download page where this
+		 * is the page. The Devices page shows it inside a card, at the card's
+		 * small size.
+		 */
+		prominent?: boolean;
 	}
 
-	let { downloads }: Props = $props();
+	let { downloads, prominent = false }: Props = $props();
+
+	let buttonSize = $derived(prominent ? 'px-4 py-2.5 text-sm' : 'px-3 py-1.5 text-xs');
+	let tabSize = $derived(prominent ? 'px-4 py-2 text-sm' : 'px-3 py-1.5 text-xs');
+	let noteSize = $derived(prominent ? 'text-sm' : 'text-xs');
 
 	// Where a button goes while the lookup runs or after it failed. The same
 	// URL as DESKTOP_RELEASES_URL in $lib/server/desktop-release, which client
@@ -53,7 +63,7 @@
 	<ExternalLink
 		href={d?.url ?? releasesUrl}
 		target={d ? '_self' : '_blank'}
-		class="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors {primary
+		class="inline-flex items-center gap-2 rounded-md {buttonSize} font-medium transition-colors {primary
 			? 'bg-[var(--dash-primary)] text-white hover:opacity-90'
 			: 'border border-[var(--dash-border)] text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)]'}"
 	>
@@ -70,7 +80,7 @@
 			onclick={() => {
 				os = o.id;
 			}}
-			class="flex items-center gap-1.5 px-3 py-1.5 text-xs transition-colors {i > 0
+			class="flex items-center gap-1.5 {tabSize} transition-colors {i > 0
 				? 'border-l border-[var(--dash-border)]'
 				: ''} {os === o.id
 				? 'bg-[var(--dash-primary)] text-white'
@@ -101,12 +111,16 @@
 			{#if d.linuxRpm}{@render button(d.linuxRpm, '.rpm', false)}{/if}
 		{/if}
 		{#if d.version}
-			<span class="text-xs text-[var(--dash-text-muted)]">version {d.version}</span>
+			<span class="{noteSize} text-[var(--dash-text-muted)]">version {d.version}</span>
 		{/if}
 	</div>
 {/await}
 
-<div class="mt-3 rounded-lg bg-[var(--dash-bg)] p-3 text-xs text-[var(--dash-text-secondary)]">
+<div
+	class="mt-3 rounded-lg bg-[var(--dash-bg)] {prominent
+		? 'border border-[var(--dash-border)] p-4'
+		: 'p-3'} {noteSize} text-[var(--dash-text-secondary)]"
+>
 	<p class="mb-1.5 font-medium text-[var(--dash-text)]">First launch</p>
 	{#if os === 'windows'}
 		<p class="mb-1.5">

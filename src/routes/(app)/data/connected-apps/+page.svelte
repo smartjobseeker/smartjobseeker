@@ -156,7 +156,7 @@
 
 	<p class="text-sm text-[var(--dash-text-secondary)]">
 		New to this? <a
-			href={resolve('/guide/[slug]', { slug: 'connected-apps' })}
+			href={resolve('/(site)/guide/[slug]', { slug: 'connected-apps' })}
 			class="text-[var(--dash-primary)] hover:underline"
 		>
 			Connecting your own AI

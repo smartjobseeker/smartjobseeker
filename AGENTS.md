@@ -88,6 +88,8 @@ back up. New errors fail a PR; the existing backlog is tolerated.
 **A count taken in the dev app container is not the count CI sees.**
 `docker-compose.yml` bind-mounts cloud's billing overlay over OSS's stubs at
 `src/lib/server/billing`, `src/routes/api/billing` and `src/routes/(app)/billing`.
+It also mounts the hosted service's front page over `src/routes/(site)/(home)`,
+so the front door this repo ships is not the one the dev container serves.
 Any tool run inside that container reads the overlay; CI reads the stubs. This
 has now produced a wrong eslint baseline (1,508 vs 1,521 — the entire gap is
 those paths) and a prettier run that reported clean while 13 files were

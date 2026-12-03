@@ -53,3 +53,24 @@ export const guideSections: GuideSection[] = [
 export function getGuideSection(slug: string): GuideSection | undefined {
 	return guideSections.find((s) => s.slug === slug);
 }
+
+/**
+ * A section's opening paragraph as plain text, for its search result and link
+ * preview. Taken from the section itself, so the description cannot say
+ * something the page does not.
+ */
+export function guideDescription(markdown: string, max = 160): string {
+	const paragraph =
+		markdown
+			.split(/\n\s*\n/)
+			.map((block) => block.trim())
+			.find((block) => block && !/^(#|>|[-*] |\d+\. |\|)/.test(block)) ?? '';
+	const text = paragraph
+		.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+		.replace(/[*_`]/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
+	if (text.length <= max) return text;
+	const cut = text.slice(0, max);
+	return `${cut.slice(0, cut.lastIndexOf(' '))}…`;
+}

@@ -325,7 +325,7 @@
 	<p class="text-sm text-[var(--dash-text-secondary)]">
 		These are standing preferences, separate from the filters on any one Import Task.
 		<a
-			href={resolve('/guide/[slug]', { slug: 'matching' })}
+			href={resolve('/(site)/guide/[slug]', { slug: 'matching' })}
 			class="text-[var(--dash-primary)] hover:underline"
 		>
 			Read the guide

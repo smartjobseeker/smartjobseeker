@@ -175,7 +175,7 @@
 	</p>
 	<p class="mb-4 text-xs text-[var(--dash-text-muted)]">
 		New here? See <a
-			href={resolve('/guide/[slug]', { slug: 'how-it-works' })}
+			href={resolve('/(site)/guide/[slug]', { slug: 'how-it-works' })}
 			target="_blank"
 			rel="noopener"
 			class="text-[var(--dash-primary)] hover:underline"

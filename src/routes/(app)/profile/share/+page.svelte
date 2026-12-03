@@ -233,7 +233,7 @@
 	<p class="text-sm text-[var(--dash-text-secondary)]">
 		A private link is for one recipient: it can expire, count its views, and be revoked.
 		<a
-			href={resolve('/guide/[slug]', { slug: 'sharing-your-cv' })}
+			href={resolve('/(site)/guide/[slug]', { slug: 'sharing-your-cv' })}
 			class="text-[var(--dash-primary)] hover:underline"
 		>
 			Read the guide

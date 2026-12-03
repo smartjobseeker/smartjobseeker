@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import SiteSeo from '#lib/components/site/SiteSeo.svelte';
 	import { track } from '#lib/tools/analytics.ts';
 	import type { PageData } from './$types';
 
@@ -10,34 +11,36 @@
 	const limit = (n: number, unit: string) =>
 		n === -1 ? `Unlimited ${unit}` : `${n.toLocaleString()} ${unit}`;
 
-	const bytes = (n: number) =>
-		n === -1 ? 'Unlimited storage' : `${Math.round(n / 1024 / 1024)} MB of documents`;
+	const bytes = (n: number) => {
+		if (n === -1) return 'Unlimited storage';
+		const mb = n / 1024 / 1024;
+		return mb >= 1024
+			? `${Math.round(mb / 1024)} GB of documents`
+			: `${Math.round(mb)} MB of documents`;
+	};
 
 	// The plan people land on. With four plans the third is the intended
 	// default; with one (the self-hosted OSS build) there is nothing to feature.
 	const featured = $derived(data.plans.length > 2 ? data.plans[2].id : null);
 
 	// Where a plan's button leads. Signed in it is an upgrade; signed out it is
-	// the funnel's entry — the waitlist when registration is open.
+	// the funnel's entry: the signup form when registration is open.
 	const next = $derived<'billing' | 'signup' | 'login'>(
 		data.signedIn ? 'billing' : data.registrationOpen ? 'signup' : 'login'
 	);
 </script>
 
-<svelte:head>
-	<title>Pricing - Smart Job Seeker</title>
-	<meta
-		name="description"
-		content="Plans for finding, matching and applying to jobs — from free to unlimited."
-	/>
-</svelte:head>
+<SiteSeo
+	title="Pricing"
+	description="Plans for finding, matching and applying to jobs, from free to unlimited."
+/>
 
-<main class="min-h-screen bg-[var(--dash-bg)] px-6 py-16 text-[var(--dash-text)] transition-colors">
-	<div class="mx-auto max-w-6xl">
+<main class="py-12 sm:py-16">
+	<div class="mx-auto max-w-6xl px-4 sm:px-6">
 		<header class="text-center">
-			<h1 class="text-3xl font-bold sm:text-4xl">Pricing</h1>
+			<h1 class="site-display text-3xl font-semibold sm:text-4xl">Pricing</h1>
 			<p class="mx-auto mt-4 max-w-2xl text-[var(--dash-text-secondary)]">
-				Every plan includes the whole product — profiles, tailored CVs, application tracking,
+				Every plan includes the whole product: profiles, tailored CVs, application tracking,
 				interview prep. What differs is how much AI work you can put through it each month.
 			</p>
 		</header>
@@ -98,11 +101,7 @@
 							? 'background-color: var(--dash-primary); color: white;'
 							: 'border: 1px solid var(--dash-border); color: var(--dash-text);'}
 					>
-						{data.signedIn
-							? 'Choose plan'
-							: data.registrationOpen
-								? 'Join the waitlist'
-								: 'Sign in'}
+						{data.signedIn ? 'Choose plan' : data.registrationOpen ? 'Create account' : 'Sign in'}
 					</a>
 				</div>
 			{/each}
@@ -153,11 +152,11 @@
 			</section>
 		{/if}
 
-		<footer class="mt-16 border-t pt-8 text-center" style="border-color: var(--dash-border);">
-			<p class="text-sm text-[var(--dash-text-secondary)]">
-				Questions? <a class="underline" href={resolve('guide')}>Read the guide</a> or
-				<a class="underline" href={resolve('/(auth)')}>go back home</a>.
-			</p>
-		</footer>
+		<p class="mt-16 text-sm text-[var(--dash-text-secondary)]">
+			Questions about what a plan covers?
+			<a class="underline" href={resolve('/(site)/guide/[slug]', { slug: 'usage' })}>
+				Usage and costs
+			</a> in the guide goes through it.
+		</p>
 	</div>
 </main>

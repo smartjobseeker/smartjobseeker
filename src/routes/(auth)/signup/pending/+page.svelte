@@ -78,7 +78,7 @@
 		</div>
 
 		<a
-			href={resolve('/(auth)')}
+			href={resolve('/(site)/(home)')}
 			class="inline-block text-sm font-medium text-[var(--dash-primary)] hover:text-[var(--dash-primary-hover)]"
 		>
 			Back to homepage

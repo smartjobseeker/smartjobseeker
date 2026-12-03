@@ -5,7 +5,7 @@
 	import { track } from '#lib/tools/analytics.ts';
 
 	interface Props {
-		variant?: 'floating' | 'inline';
+		variant?: 'floating' | 'inline' | 'icon';
 	}
 
 	let { variant = 'floating' }: Props = $props();
@@ -112,6 +112,16 @@
 			<span>Theme</span>
 		</span>
 		<span class="text-[var(--dash-text-secondary)]">{getThemeDisplayName()}</span>
+	</button>
+{:else if variant === 'icon'}
+	<!-- Icon variant: a plain button that sits in a header's own row -->
+	<button
+		onclick={handleToggleTheme}
+		class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg-hover)] hover:text-[var(--dash-text)]"
+		aria-label={getAriaLabel()}
+		title={getAriaLabel()}
+	>
+		<FontAwesomeIcon icon={getCurrentIcon()} class="h-4 w-4" />
 	</button>
 {:else}
 	<!-- Floating variant (original) -->
