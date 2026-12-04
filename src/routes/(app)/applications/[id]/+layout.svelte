@@ -44,7 +44,7 @@
 	// application leaves Applying. Past that, a missing record is history
 	// rather than something to do.
 	const cvToRecord = $derived(
-		!app.cv_sent_through && (app.status === 'draft' || getStepperPhase(app.status) === 'applying')
+		!app.cv_type_sent && (app.status === 'draft' || getStepperPhase(app.status) === 'applying')
 	);
 
 	const tabs = $derived([

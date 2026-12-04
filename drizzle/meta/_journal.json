@@ -848,6 +848,13 @@
       "when": 1796111379605,
       "tag": "0120_post_images",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1796374510203,
+      "tag": "0121_application_cv_type_sent",
+      "breakpoints": true
     }
   ]
 }

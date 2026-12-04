@@ -3008,6 +3008,17 @@ export const applications = pgTable(
 		date_updated: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
 		job_id: integer(),
 		profile_id: integer().notNull(),
+		/**
+		 * The channel the application went through, in the applicant's or the
+		 * assistant's words: a job board's own apply button, the employer's site, a
+		 * recruiter. Free text, written by `edit_application_details`.
+		 *
+		 * Not the document that was sent, in spite of the `cv_` in the name. The
+		 * Resume tab stored "resume" or "cv" here from 2026-08 until that moved to
+		 * `cv_type_sent`: two writers with two meanings in one column, so a channel
+		 * read as "the plain resume was sent" and a recorded document read as a
+		 * channel called "resume".
+		 */
 		cv_sent_through: varchar({ length: 255 }),
 		cv_file_sent_id: uuid(),
 		application_sent_date: date(),
@@ -3065,6 +3076,12 @@ export const applications = pgTable(
 		snoozed_until: date(),
 		/** One line on why, shown beside the badge. Optional. */
 		snooze_reason: varchar({ length: 255 }),
+		/**
+		 * Which document was recorded as sent: "resume" or "cv", or null while
+		 * nothing is recorded. It is what says a record exists at all, because
+		 * `cv_version_sent` is null for the plain document as well.
+		 */
+		cv_type_sent: varchar({ length: 16 }),
 		cv_version_sent: varchar({ length: 255 }),
 		/**
 		 * Which presentation template and which language the document went out in.

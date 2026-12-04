@@ -82,7 +82,7 @@ async function recordedPdfLeaks(
 	app:
 		| {
 				anonymous?: boolean | null;
-				cv_sent_through?: string | null;
+				cv_type_sent?: string | null;
 				cv_version_sent?: string | null;
 				cv_template_sent?: string | null;
 				cv_locale_sent?: string | null;
@@ -93,7 +93,7 @@ async function recordedPdfLeaks(
 	if (!app?.anonymous || !app.cv_version_sent) return null;
 	try {
 		return await checkStoredPdf(profileId, {
-			type: app.cv_sent_through === 'cv' ? 'cv' : 'resume',
+			type: app.cv_type_sent === 'cv' ? 'cv' : 'resume',
 			version: app.cv_version_sent,
 			template: app.cv_template_sent ?? null,
 			locale: app.cv_locale_sent ?? null
@@ -421,12 +421,10 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 	 * recorded — the two flows the panel serves. With nothing recorded there is
 	 * no document to describe, and the panel stays out of the way.
 	 */
-	const panelType = layoutData.application?.cv_sent_through === 'cv' ? 'cv' : 'resume';
+	const panelType = layoutData.application?.cv_type_sent === 'cv' ? 'cv' : 'resume';
 	const panelSlug =
 		tailored?.slug ??
-		(layoutData.application?.cv_sent_through
-			? (layoutData.application?.cv_version_sent ?? '')
-			: null);
+		(layoutData.application?.cv_type_sent ? (layoutData.application?.cv_version_sent ?? '') : null);
 	const items =
 		panelSlug === null
 			? []
@@ -567,7 +565,7 @@ export const actions: Actions = {
 				.update(applications)
 				.set({
 					cv_version_sent: result.versionSlug,
-					cv_sent_through: docType,
+					cv_type_sent: docType,
 					cv_template_sent: as.template,
 					cv_locale_sent: as.locale,
 					date_updated: new Date()
@@ -773,7 +771,7 @@ export const actions: Actions = {
 					.update(applications)
 					.set({
 						cv_version_sent: result.versionSlug,
-						cv_sent_through: docType,
+						cv_type_sent: docType,
 						date_updated: new Date()
 					})
 					.where(and(eq(applications.id, appId), eq(applications.profile_id, profileId)));
@@ -844,7 +842,7 @@ export const actions: Actions = {
 					.update(applications)
 					.set({
 						cv_version_sent: result.versionSlug,
-						cv_sent_through: docType,
+						cv_type_sent: docType,
 						date_updated: new Date()
 					})
 					.where(and(eq(applications.id, appId), eq(applications.profile_id, profileId)));
@@ -901,7 +899,7 @@ export const actions: Actions = {
 					.update(applications)
 					.set({
 						cv_version_sent: result.versionSlug,
-						cv_sent_through: docType,
+						cv_type_sent: docType,
 						date_updated: new Date()
 					})
 					.where(and(eq(applications.id, appId), eq(applications.profile_id, profileId)));
@@ -994,7 +992,7 @@ export const actions: Actions = {
 				.update(applications)
 				.set({
 					cv_version_sent: null,
-					cv_sent_through: null,
+					cv_type_sent: null,
 					cv_template_sent: null,
 					cv_locale_sent: null,
 					date_updated: new Date()
@@ -1032,7 +1030,7 @@ export const actions: Actions = {
 			.update(applications)
 			.set({
 				cv_version_sent: null,
-				cv_sent_through: null,
+				cv_type_sent: null,
 				cv_template_sent: null,
 				cv_locale_sent: null,
 				date_updated: new Date()
@@ -1059,14 +1057,16 @@ export const actions: Actions = {
 
 		const formData = await request.formData();
 		const versionSlug = (formData.get('version_slug') as string) || null;
-		const cvSentThrough = (formData.get('cv_sent_through') as string) || null;
+		// One of the two documents, whatever the form carried: the column says
+		// that a record exists, so it never holds anything a reader has to guess at.
+		const typeSent = formData.get('cv_type_sent') === 'cv' ? 'cv' : 'resume';
 		const as = await readSentAs(profileId, formData);
 
 		await db
 			.update(applications)
 			.set({
 				cv_version_sent: versionSlug,
-				cv_sent_through: cvSentThrough,
+				cv_type_sent: typeSent,
 				cv_template_sent: as.template,
 				cv_locale_sent: as.locale,
 				date_updated: new Date()
@@ -1088,10 +1088,9 @@ export const actions: Actions = {
 		// inconsistency.
 		let pdfError: string | null = null;
 		if (versionSlug) {
-			const docType = cvSentThrough === 'cv' ? 'cv' : 'resume';
 			const existing = await getLatestExport({
 				profileId,
-				exportType: docType,
+				exportType: typeSent,
 				fileType: 'pdf',
 				exportFormat: versionSlug,
 				template: as.template,

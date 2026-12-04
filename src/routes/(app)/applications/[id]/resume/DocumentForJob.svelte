@@ -109,7 +109,7 @@
 		specWarning = null
 	}: {
 		app: {
-			cv_sent_through: string | null;
+			cv_type_sent: string | null;
 			cv_version_sent: string | null;
 			/** Template it goes out in; null is the built-in one. */
 			cv_template_sent?: string | null;
@@ -214,7 +214,7 @@
 	 * recorded, which took the version picker to do: the control this card
 	 * exists to stop needing.
 	 */
-	let docType = $state<DocType>(untrack(() => (app.cv_sent_through === 'cv' ? 'cv' : 'resume')));
+	let docType = $state<DocType>(untrack(() => (app.cv_type_sent === 'cv' ? 'cv' : 'resume')));
 	let docLabel = $derived(docType === 'cv' ? 'CV' : 'resume');
 
 	/** Everything selectable here: the library, plus this job's own version. */
@@ -223,7 +223,7 @@
 	);
 	let nameOf = (slug: string) => selectable.find((v) => v.slug === slug)?.name ?? '';
 
-	let recorded = $derived(!!app.cv_sent_through);
+	let recorded = $derived(!!app.cv_type_sent);
 	/** Whether what's recorded is this job's own tailored version. */
 	let choseTailored = $derived(!!tailored && app.cv_version_sent === tailored.slug);
 
@@ -251,7 +251,7 @@
 	 */
 	function initialVersionSlug(): string {
 		if (app.cv_version_sent) return app.cv_version_sent;
-		return app.cv_sent_through ? '' : (defaultBase?.[docType] ?? '');
+		return app.cv_type_sent ? '' : (defaultBase?.[docType] ?? '');
 	}
 	let versionSlug = $state<string>(initialVersionSlug());
 	/** Whether the picker has been touched this visit — see `describing`. */
@@ -305,7 +305,7 @@
 		!!app.cv_version_sent &&
 			pdfKeys.includes(
 				exportKey(
-					app.cv_sent_through ?? 'resume',
+					app.cv_type_sent ?? 'resume',
 					app.cv_version_sent,
 					app.cv_template_sent,
 					app.cv_locale_sent
@@ -530,9 +530,7 @@
 	 * record on the next save.
 	 */
 	let plainIsSendable = $derived(!(defaultBase?.[docType] ?? ''));
-	let plainWasRecorded = $derived(
-		recorded && !app.cv_version_sent && app.cv_sent_through === docType
-	);
+	let plainWasRecorded = $derived(recorded && !app.cv_version_sent && app.cv_type_sent === docType);
 	let offerPlain = $derived(plainIsSendable || plainWasRecorded);
 
 	let liftTarget = $derived(activeSlug ? nameOf(activeSlug) || activeSlug : 'all your documents');
@@ -562,7 +560,7 @@
 	let recordedLabel = $derived(
 		app.cv_version_sent
 			? nameOf(app.cv_version_sent) || app.cv_version_sent
-			: `the plain ${app.cv_sent_through === 'cv' ? 'CV' : 'resume'}`
+			: `the plain ${app.cv_type_sent === 'cv' ? 'CV' : 'resume'}`
 	);
 
 	/**
@@ -724,7 +722,7 @@
 
 	function cancelPicking() {
 		versionSlug = app.cv_version_sent || '';
-		docType = app.cv_sent_through === 'cv' ? 'cv' : 'resume';
+		docType = app.cv_type_sent === 'cv' ? 'cv' : 'resume';
 		templateSlug = app.cv_template_sent || DEFAULT_TEMPLATE_ID;
 		localeCode = app.cv_locale_sent || BASE_LOCALE;
 		picking = false;
@@ -811,7 +809,7 @@
 					<div class="min-w-0">
 						<p class="truncate text-sm font-medium text-[var(--dash-text)]">
 							{recordedLabel}<span class="font-normal text-[var(--dash-text-secondary)]">
-								· {app.cv_sent_through === 'cv' ? 'CV' : 'Resume'}{sentTemplateName
+								· {app.cv_type_sent === 'cv' ? 'CV' : 'Resume'}{sentTemplateName
 									? ` · ${sentTemplateName}`
 									: ''}{sentLocaleName ? ` · ${sentLocaleName}` : ''}{choseTailored
 									? ' · tailored for this job'
@@ -820,8 +818,8 @@
 						</p>
 					</div>
 					<div class="flex flex-wrap items-center gap-3">
-						{#if app.cv_version_sent && app.cv_sent_through && profileSlug}
-							{@const dt = app.cv_sent_through as DocType}
+						{#if app.cv_version_sent && app.cv_type_sent && profileSlug}
+							{@const dt = app.cv_type_sent as DocType}
 							<!-- eslint-disable svelte/no-navigation-without-resolve -->
 							<a
 								href={profileDocUrl({
@@ -1033,7 +1031,7 @@
 						</p>
 					{/if}
 					<form method="POST" action="?/setCvSent" use:enhance={handleCvSubmit}>
-						<input type="hidden" name="cv_sent_through" value={docType} />
+						<input type="hidden" name="cv_type_sent" value={docType} />
 						{@render presentationControls()}
 						<div class="flex flex-col gap-2 sm:flex-row">
 							<select
@@ -1123,7 +1121,7 @@
 					</p>
 					<div class="mt-2 flex flex-wrap items-center gap-3">
 						<form method="POST" action="?/setCvSent" use:enhance={handleCvSubmit}>
-							<input type="hidden" name="cv_sent_through" value={docType} />
+							<input type="hidden" name="cv_type_sent" value={docType} />
 							<input type="hidden" name="version_slug" value={tailored.slug} />
 							<!-- `setCvSent` writes the template and language from what it is
 						     given, so a form naming only the version would change the
