@@ -38,9 +38,11 @@ export const load: PageServerLoad = async ({ url }) => {
 	}
 
 	// Count by status
-	const [sentResult, failedResult] = await Promise.all([
+	const [sentResult, failedResult, skippedResult] = await Promise.all([
 		db.select({ count: count() }).from(sent_emails).where(eq(sent_emails.status, 'sent')),
-		db.select({ count: count() }).from(sent_emails).where(eq(sent_emails.status, 'failed'))
+		db.select({ count: count() }).from(sent_emails).where(eq(sent_emails.status, 'failed')),
+		// Held back by the sender: the address is a reserved one (`reserved-address.ts`).
+		db.select({ count: count() }).from(sent_emails).where(eq(sent_emails.status, 'skipped'))
 	]);
 
 	return {
@@ -54,6 +56,7 @@ export const load: PageServerLoad = async ({ url }) => {
 		typeCounts,
 		allCount,
 		sentCount: sentResult[0].count,
-		failedCount: failedResult[0].count
+		failedCount: failedResult[0].count,
+		skippedCount: skippedResult[0].count
 	};
 };

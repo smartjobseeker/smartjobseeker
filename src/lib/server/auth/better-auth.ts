@@ -13,6 +13,7 @@ import { eq } from 'drizzle-orm';
 import { legal_acceptances, users, verifications } from '#lib/server/db/schema.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
+import { isReservedAddress } from '#lib/server/email/reserved-address.ts';
 import { verificationMail } from '#lib/server/auth/verification-email.ts';
 import {
 	approvesOnSignup,
@@ -198,9 +199,11 @@ export const auth = betterAuth({
 						});
 					}
 
-					// Demo users get a synthetic, non-routable address — no welcome or
-					// admin-notification emails (see lib/server/demo).
-					if (user.email.endsWith('@demo.smartjobseeker.local')) return;
+					// No welcome and no notice to the admin for an address that cannot
+					// take mail: a demo copy (see lib/server/demo), a seeded user, a
+					// test account. The notice would go to a real inbox for each of
+					// them, on every seed run.
+					if (isReservedAddress(user.email)) return;
 
 					// Skip welcome/admin emails for invited users (they already got an invite email)
 					const invite = await db.query.verifications.findFirst({
