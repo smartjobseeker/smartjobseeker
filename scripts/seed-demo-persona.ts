@@ -307,7 +307,7 @@ async function tailorDocument(
 	await generateVersionPdfs(profileId, tailored.versionSlug);
 	await db
 		.update(applications)
-		.set({ cv_version_sent: tailored.versionSlug, cv_sent_through: tailor.doc_type })
+		.set({ cv_version_sent: tailored.versionSlug, cv_type_sent: tailor.doc_type })
 		.where(eq(applications.id, applicationId));
 }
 
