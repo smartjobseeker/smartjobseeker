@@ -107,6 +107,33 @@ describe('copyJobMatches', () => {
 		expect(sql).toMatch(/dst\.job_id = src\.job_id/);
 	});
 
+	it("replaces the target's rows in the same statement when asked to", async () => {
+		mockQueryRawDirect.mockResolvedValueOnce([{ id: 1 }]);
+
+		await copyJobMatches(5, 9, { replace: true });
+
+		// One statement: a configured profile whose rows are gone for a moment
+		// is work to the matcher.
+		expect(mockQueryRawDirect).toHaveBeenCalledTimes(1);
+		const { sql, params } = renderSql(mockQueryRawDirect.mock.calls[0][0]);
+		expect(sql).toMatch(/WITH cleared AS \(DELETE FROM job_matches WHERE profile_id = \$1\)/);
+		expect(sql).toMatch(/INSERT INTO job_matches/);
+		// The rows being deleted are still visible to the SELECT, so the guard
+		// would skip every job both profiles hold.
+		expect(sql).not.toMatch(/NOT EXISTS/);
+		// Target (DELETE), target (SELECT's profile_id), source (WHERE).
+		expect(params).toEqual([9, 9, 5]);
+	});
+
+	it('deletes nothing unless asked to', async () => {
+		mockQueryRawDirect.mockResolvedValueOnce([]);
+
+		await copyJobMatches(5, 9);
+
+		const { sql } = renderSql(mockQueryRawDirect.mock.calls[0][0]);
+		expect(sql).not.toMatch(/DELETE/);
+	});
+
 	it('folds duplicate source rows to the freshest per job', async () => {
 		mockQueryRawDirect.mockResolvedValueOnce([]);
 
@@ -199,6 +226,19 @@ describe('cloneProfileInto', () => {
 		expect(mockProfileSet.mock.invocationCallOrder[0]).toBeGreaterThan(
 			mockImportSettings.mock.invocationCallOrder[0]
 		);
+	});
+
+	it('replaces the matches of a profile it writes over, and only of that one', async () => {
+		// A template set again from another profile kept the first one's scores
+		// and explanations, and every demo got them beside the new name.
+		await cloneProfileInto(7, 'user-1', { overwriteProfileId: 42 });
+		await cloneProfileInto(7, 'user-1');
+
+		const over = renderSql(mockQueryRawDirect.mock.calls[0][0]);
+		expect(over.sql).toMatch(/DELETE FROM job_matches WHERE profile_id = \$1/);
+		expect(over.params).toEqual([42, 42, 7]);
+		const fresh = renderSql(mockQueryRawDirect.mock.calls[1][0]);
+		expect(fresh.sql).not.toMatch(/DELETE/);
 	});
 
 	it('copies the source matches to the imported profile before settings apply the match config', async () => {

@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 /**
- * Seed the demo-template account (DEV ONLY — needs the source tree, so it runs
- * under vite-node in the dev container; the prod image is a compiled build).
- * On prod, use the admin UI: /admin/demo-links → "Demo template".
+ * Seed the demo-template account. In the dev container it runs under
+ * vite-node; the production image carries a bundled copy, run inside the app
+ * container as `npx dotenvx run -- node dist-scripts/demo-seed-template.mjs`.
+ *
+ * The admin page (/admin/demo-links, "Demo template") does the same from a
+ * profile the admin owns. A profile that belongs to another account, such as
+ * the demo persona, can only be made the template from here.
  *
  * Modes:
  *   # Clone an existing profile on this DB into the template (no fixture, no PII
