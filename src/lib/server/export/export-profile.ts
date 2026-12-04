@@ -27,7 +27,11 @@ import {
 	VERSION_COLUMNS
 } from './export-columns';
 import { buildDocumentExport, type ProjectIndexMaps } from './export-documents';
-import { buildTranslationExport, emptyTranslationIndexMaps } from './export-translations';
+import {
+	buildTranslationExport,
+	emptyTranslationIndexMaps,
+	type TranslationIndexMaps
+} from './export-translations';
 import { buildTemplateExport } from './export-templates';
 import { buildMediaLibraryExport } from './export-media-library';
 import type {
@@ -52,6 +56,12 @@ export async function buildProfileExport(
 	templateAssets: TemplateAssetPayload[];
 	/** The media library's originals and drawn renditions (only with media). */
 	libraryFiles: ArchiveFilePayload[];
+	/**
+	 * Where each row sits in the payload, by its id here. Not part of the
+	 * payload: a same-database copy reads it beside the import's `createdIds`
+	 * to tell which new row stands for which old one (`entity-map.ts`).
+	 */
+	entityPositions: TranslationIndexMaps;
 }> {
 	const { includeMedia = false, includeDocuments = false } = options;
 	const profile = await dbDirect.query.profiles.findFirst({
@@ -208,6 +218,18 @@ export async function buildProfileExport(
 				achievement_index: achievementIndex
 			});
 		});
+		work.work_experience_technologies.forEach((technology, technologyIndex) => {
+			translationMaps.workExperienceTechnology.set(technology.id, {
+				work_experience_index: workIndex,
+				technology_index: technologyIndex
+			});
+		});
+		work.work_experience_projects.forEach((project, projectIndex) => {
+			translationMaps.workExperienceProject.set(project.id, {
+				work_experience_index: workIndex,
+				project_index: projectIndex
+			});
+		});
 	});
 
 	profile.side_projects.forEach((proj, projectIndex) => {
@@ -221,9 +243,12 @@ export async function buildProfileExport(
 	});
 
 	profile.educations.forEach((edu, index) => translationMaps.education.set(edu.id, index));
-	profile.tech_skill_categories.forEach((cat, index) =>
-		translationMaps.techSkillCategory.set(cat.id, index)
-	);
+	profile.tech_skill_categories.forEach((cat, index) => {
+		translationMaps.techSkillCategory.set(cat.id, index);
+		cat.tech_skills.forEach((skill, skillIndex) => {
+			translationMaps.techSkill.set(skill.id, { category_index: index, skill_index: skillIndex });
+		});
+	});
 	profile.languages.forEach((lang, index) => translationMaps.language.set(lang.id, index));
 	profile.references.forEach((ref, index) => translationMaps.reference.set(ref.id, index));
 	// Same positional treatment as everything else the overlay can name: the
@@ -487,7 +512,8 @@ export async function buildProfileExport(
 		data: exportData,
 		documentFiles,
 		templateAssets,
-		libraryFiles: hasLibrary ? (library?.files ?? []) : []
+		libraryFiles: hasLibrary ? (library?.files ?? []) : [],
+		entityPositions: translationMaps
 	};
 }
 
