@@ -18,7 +18,7 @@ whether it is.
 
 Go to **[Job Import → Devices](/jobs/import/devices)**, click **New Key**, and
 the wizard walks you through it. The full host setup is in the
-[Power User Guide](https://github.com/gitaarik/smart-job-seeker/blob/main/docs/POWER_USER_GUIDE.md)
+[Power User Guide](https://github.com/smartjobseeker/smartjobseeker/blob/main/docs/POWER_USER_GUIDE.md)
 on GitHub.
 
 ## Sharing your device with others
