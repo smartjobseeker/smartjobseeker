@@ -5,6 +5,19 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.54.1] - 2026-12-04
+
+9 commits since v0.54.0.
+
+### Fixed
+
+- Setting the demo template from another profile no longer keeps the old profile's job matches and imported postings: the template goes into a new profile and the old one is deleted.
+- The demo persona seed bundled into the production image finds its fixture.
+
+### Security
+
+- `cross-spawn` 7.1.2, a lint dependency, which closes two advisories that affect Windows only.
+
 ## [0.54.0] - 2026-12-04
 
 31 commits since v0.53.0.
