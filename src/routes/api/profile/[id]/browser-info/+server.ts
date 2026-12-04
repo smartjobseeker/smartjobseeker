@@ -43,11 +43,14 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
 		updateData.browser_timezone = String(body.browser_timezone).substring(0, 100);
 	}
 
+	// Not a change to the profile, so `date_updated` stays. That date says the
+	// content changed: the matcher rebuilds its snapshot of the profile on it,
+	// and a version made for a job reads it to say "your profile changed since
+	// this was built". This write happens on the first sign-in from a browser,
+	// and on a seeded or copied profile that is after its versions were made,
+	// so every one of them said so.
 	if (Object.keys(updateData).length > 0) {
-		await db
-			.update(profiles)
-			.set({ ...updateData, date_updated: new Date() })
-			.where(eq(profiles.id, profileId));
+		await db.update(profiles).set(updateData).where(eq(profiles.id, profileId));
 	}
 
 	return json({ success: true, updated: Object.keys(updateData) });

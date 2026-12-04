@@ -323,6 +323,26 @@ describe('PUT /api/profile/[id]/browser-info', () => {
 		expect(data.updated).toContain('browser_timezone');
 	});
 
+	it('does not count as a change to the profile', async () => {
+		mockFindFirst.mockResolvedValueOnce({
+			id: 1,
+			browser_language: null,
+			browser_timezone: null
+		});
+		await PUT(
+			createEvent({
+				method: 'PUT',
+				body: { browser_language: 'en-US', browser_timezone: 'America/Chicago' }
+			})
+		);
+		// Exactly the two fields: a `date_updated` beside them would mark every
+		// version made for a job as built on an older profile.
+		expect(mockUpdateSet).toHaveBeenCalledWith({
+			browser_language: 'en-US',
+			browser_timezone: 'America/Chicago'
+		});
+	});
+
 	it('overwrites all fields when force=true', async () => {
 		mockFindFirst.mockResolvedValueOnce({
 			id: 1,
