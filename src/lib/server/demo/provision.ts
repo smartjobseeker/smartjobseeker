@@ -163,14 +163,36 @@ async function mintDemoUser(link: DemoLinks): Promise<DemoCredentials> {
  * Timestamps ARE preserved so "matches since" reads (email digest, matcher
  * status) keep meaning recently-scored, not recently-minted. DISTINCT ON
  * folds duplicate (profile_id, job_id) rows — nothing enforces uniqueness on
- * that pair — and the NOT EXISTS guard makes overwrite re-clones additive
- * instead of duplicating.
+ * that pair — and the NOT EXISTS guard keeps a second copy from duplicating
+ * the first.
+ *
+ * `replace` is for a target that held a profile before: its old rows go and
+ * the source's come in, in one statement. Without it a template set again from
+ * another profile kept every score and explanation written about the first,
+ * and handed them to each demo beside the new person's name. One statement
+ * because of the matcher, above: a configured profile whose rows are gone for
+ * a moment is work to it.
  */
 export async function copyJobMatches(
 	sourceProfileId: number,
-	targetProfileId: number
+	targetProfileId: number,
+	opts: { replace?: boolean } = {}
 ): Promise<number> {
+	// Both halves read the table as it was before the statement, so the rows
+	// being deleted would still count as "already there": no guard on a replace.
+	const clearTarget = opts.replace
+		? sql`WITH cleared AS (DELETE FROM job_matches WHERE profile_id = ${targetProfileId})`
+		: sql``;
+	const skipExisting = opts.replace
+		? sql``
+		: sql`AND NOT EXISTS (
+				SELECT 1
+				FROM job_matches dst
+				WHERE dst.profile_id = ${targetProfileId}
+					AND dst.job_id = src.job_id
+			)`;
 	const copied = await queryRawDirect<{ id: number }>(sql`
+		${clearTarget}
 		INSERT INTO job_matches (
 			score, reasoning, skill_match_percentage, strengths, gaps,
 			skip_reason, job_date_updated_when_matched, date_created,
@@ -187,12 +209,7 @@ export async function copyJobMatches(
 			src.pay_ratio, src.pay_ask
 		FROM job_matches src
 		WHERE src.profile_id = ${sourceProfileId}
-			AND NOT EXISTS (
-				SELECT 1
-				FROM job_matches dst
-				WHERE dst.profile_id = ${targetProfileId}
-					AND dst.job_id = src.job_id
-			)
+			${skipExisting}
 		ORDER BY src.job_id, src.date_updated DESC NULLS LAST
 		RETURNING id
 	`);
@@ -250,7 +267,10 @@ export async function cloneProfileInto(
 	// Before importSettings applies the match config: the matcher treats a
 	// configured profile with missing match rows as work, so the rows must be
 	// in place first (on a first provision this closes the race entirely).
-	const copiedMatches = await copyJobMatches(sourceProfileId, profileId);
+	// A profile written over holds whatever its last source had: replace those.
+	const copiedMatches = await copyJobMatches(sourceProfileId, profileId, {
+		replace: opts.overwriteProfileId !== undefined
+	});
 	console.log(
 		`[Demo] Copied ${copiedMatches} job matches from profile ${sourceProfileId} to ${profileId}`
 	);
