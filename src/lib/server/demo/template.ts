@@ -6,7 +6,8 @@
  * every demo user. It's flagged `is_demo_template` so it's never a real login
  * and is excluded from metrics; provisioning finds it by that flag. Seeded by
  * cloning an existing profile on the same database — no fixture, no PII in any
- * repo. Used by the admin "set template" action and the dev CLI script.
+ * repo. Used by the admin "set template" action and by
+ * `scripts/demo-seed-template.ts`, which the production image bundles.
  */
 
 import { randomBytes } from 'node:crypto';
@@ -14,6 +15,7 @@ import { eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { profiles, users } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth/better-auth.ts';
+import { deleteProfile } from '#lib/server/profile/delete.ts';
 import { cloneProfileInto } from './provision';
 
 /** Synthetic, non-routable address (welcome/admin emails skip this domain). */
@@ -64,7 +66,15 @@ export async function getTemplateStatus(): Promise<{
 
 /**
  * (Re)seed the demo template by cloning an existing profile into the template
- * account. Idempotent — overwrites the template's existing profile in place.
+ * account. The copy goes into a new profile and the one the template held
+ * before is deleted afterwards.
+ *
+ * It used to write over the old profile, and what a clone does not carry
+ * stayed behind from the profile the template was made from before: its job
+ * matches, the postings it imported (which the matcher then scores for the
+ * new person), its model-call log, its slug. Set from another profile, the
+ * template was two people. The new profile comes first so provisioning, which
+ * takes the template's lowest profile id, always finds a whole one.
  */
 export async function seedDemoTemplateFromProfile(
 	sourceProfileId: number
@@ -76,14 +86,27 @@ export async function seedDemoTemplateFromProfile(
 		.set({ is_demo_template: true, emailVerified: true })
 		.where(eq(users.id, userId));
 
-	const existingProfile = await db.query.profiles.findFirst({
+	const before = await db.query.profiles.findMany({
 		where: eq(profiles.user_id, userId),
-		columns: { id: true },
-		orderBy: (p, { asc }) => asc(p.id)
+		columns: { id: true }
 	});
 
-	const profileId = await cloneProfileInto(sourceProfileId, userId, {
-		overwriteProfileId: existingProfile?.id
+	const profileId = await cloneProfileInto(sourceProfileId, userId);
+	for (const old of before) {
+		// The template's own profile as the source would be a refresh; the copy
+		// above is whole either way, so the old one can go.
+		await deleteProfile(old.id);
+	}
+
+	// An account's profiles get distinct names, so beside an old profile of the
+	// same name the copy was imported as "<name> 2", and every demo would carry
+	// the suffix. With the old one gone the source's own name is free again.
+	const source = await db.query.profiles.findFirst({
+		where: eq(profiles.id, sourceProfileId),
+		columns: { name: true }
 	});
+	if (source?.name) {
+		await db.update(profiles).set({ name: source.name }).where(eq(profiles.id, profileId));
+	}
 	return { userId, profileId };
 }
