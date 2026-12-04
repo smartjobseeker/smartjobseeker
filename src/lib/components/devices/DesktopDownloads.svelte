@@ -15,6 +15,7 @@
 	import { faDownload } from '@fortawesome/free-solid-svg-icons';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import type { DesktopDownload, DesktopDownloads } from '#lib/server/desktop-release.ts';
+	import { track } from '#lib/tools/analytics.ts';
 
 	interface Props {
 		downloads: Promise<DesktopDownloads>;
@@ -54,15 +55,30 @@
 		else if (/Linux/.test(ua) && !/Android/.test(ua)) os = 'linux';
 	});
 
+	/**
+	 * One funnel event per installer taken, so the download page's visits can
+	 * be set against what people went on to fetch, per system. `file` is the
+	 * kind of installer, and `releases` when the lookup gave none and the
+	 * button leads to the releases page instead.
+	 */
+	function trackDownload(d: DesktopDownload | null, file: string) {
+		track('download_clicked', {
+			os,
+			file: d ? file : 'releases',
+			from: prominent ? 'download' : 'devices'
+		});
+	}
+
 	function sizeLabel(d: DesktopDownload): string {
 		return `${Math.round(d.size / 1_000_000)} MB`;
 	}
 </script>
 
-{#snippet button(d: DesktopDownload | null, label: string, primary: boolean)}
+{#snippet button(d: DesktopDownload | null, file: string, label: string, primary: boolean)}
 	<ExternalLink
 		href={d?.url ?? releasesUrl}
 		target={d ? '_self' : '_blank'}
+		onclick={() => trackDownload(d, file)}
 		class="inline-flex items-center gap-2 rounded-md {buttonSize} font-medium transition-colors {primary
 			? 'bg-[var(--dash-primary)] text-white hover:opacity-90'
 			: 'border border-[var(--dash-border)] text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)]'}"
@@ -95,20 +111,20 @@
 
 {#await downloads}
 	<div class="flex flex-wrap gap-2">
-		{@render button(null, 'Download', true)}
+		{@render button(null, 'releases', 'Download', true)}
 	</div>
 {:then d}
 	<div class="flex flex-wrap items-center gap-2">
 		{#if os === 'windows'}
-			{@render button(d.windowsExe, 'Windows installer (.exe)', true)}
-			{#if d.windowsMsi}{@render button(d.windowsMsi, '.msi', false)}{/if}
+			{@render button(d.windowsExe, 'exe', 'Windows installer (.exe)', true)}
+			{#if d.windowsMsi}{@render button(d.windowsMsi, 'msi', '.msi', false)}{/if}
 		{:else if os === 'mac'}
-			{@render button(d.macArm, 'Apple Silicon (M1 or later)', true)}
-			{@render button(d.macIntel, 'Intel Mac', false)}
+			{@render button(d.macArm, 'dmg_arm', 'Apple Silicon (M1 or later)', true)}
+			{@render button(d.macIntel, 'dmg_intel', 'Intel Mac', false)}
 		{:else}
-			{@render button(d.linuxAppImage, 'AppImage', true)}
-			{#if d.linuxDeb}{@render button(d.linuxDeb, '.deb', false)}{/if}
-			{#if d.linuxRpm}{@render button(d.linuxRpm, '.rpm', false)}{/if}
+			{@render button(d.linuxAppImage, 'appimage', 'AppImage', true)}
+			{#if d.linuxDeb}{@render button(d.linuxDeb, 'deb', '.deb', false)}{/if}
+			{#if d.linuxRpm}{@render button(d.linuxRpm, 'rpm', '.rpm', false)}{/if}
 		{/if}
 		{#if d.version}
 			<span class="{noteSize} text-[var(--dash-text-muted)]">version {d.version}</span>
