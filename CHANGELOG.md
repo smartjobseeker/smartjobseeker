@@ -5,7 +5,35 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-15 commits since v0.52.0.
+## [0.54.0] - 2026-12-04
+
+31 commits since v0.53.0.
+
+### Added
+
+- Demo links now give a full account: the template's applications with their letters, answers and timeline, the versions made for a job, stories and cheat sheets are copied along.
+- A seed script for an invented demo persona with applications and timelines, with a mode that erases it again.
+- Public site now has one shared frame, a download page and a sitemap.
+- Hosted front page shows four product screenshots under its steps and lists international job postings.
+- The sign-in page shows what a page does when sign-in stands in front of it.
+- Installer buttons send a `download_clicked` event, so downloads show up in the analytics.
+
+### Changed
+
+- User guide cut down to what the app can do, and it says that AI helps with the writing.
+- Privacy FAQ says where your data is kept.
+- Device-sharing wording clarified in the guide.
+
+### Fixed
+
+- Your profile is no longer changed when a browser's language is stored.
+- No mail is sent to reserved addresses such as example.com or `.test`; the mail log shows them as not sent.
+- Sent applications keep the sent document's type separate from the channel it went through.
+- AI provider spend-cap errors are reported as quota errors instead of generic failures.
+
+### Removed
+
+- The "Suggest searches" button on import.
 
 ## [0.53.0] - 2026-12-01
 
