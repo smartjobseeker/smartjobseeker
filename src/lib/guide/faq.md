@@ -33,8 +33,21 @@ Usually your **profile is thin** or your **search is too broad**. See
 ## Is my data private?
 
 Your searches run on **your** device, or one shared with you, in a browser
-signed in as you. The device client is open source and its releases are signed,
-so you can read exactly what runs on your hardware.
+signed in as you. You sign in to job boards yourself in that browser, and Smart
+Job Seeker never holds your passwords for them.
+
+Your profile, your applications and the postings your searches import are kept
+on the server you signed in to. Other people see a CV of yours only when you
+make it public or make a link for it: see
+[Sharing your CV](/guide/sharing-your-cv). The AI features send the text they
+work on, such as a posting and the parts of your profile the task needs, to the
+AI provider that server uses. You can export everything or delete your account:
+see **[Your data](/guide/your-data)**.
+
+The device client is open source, so you can read what runs on your hardware,
+and it checks every update against a signature before installing it. That is
+not the certificate Windows and macOS look for, which the installers don't have
+yet, so both still warn on first launch.
 
 ## What uses my plan?
 
@@ -56,5 +69,5 @@ See [Connecting your own AI](/guide/connected-apps).
 ## Can I run the whole thing myself?
 
 Yes, the app is open source (GPLv3) and self-hosting is documented in the
-[repository](https://github.com/gitaarik/smart-job-seeker). Most people only
+[repository](https://github.com/smartjobseeker/smartjobseeker). Most people only
 need to run a **device**, not the whole platform.
