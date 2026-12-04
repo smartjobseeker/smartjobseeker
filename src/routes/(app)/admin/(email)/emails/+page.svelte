@@ -21,6 +21,7 @@
 	let allCount = $derived(data.allCount);
 	let sentCount = $derived(data.sentCount);
 	let failedCount = $derived(data.failedCount);
+	let skippedCount = $derived(data.skippedCount);
 	let page = $derived(data.page);
 	let totalPages = $derived(data.totalPages);
 	let typeFilter = $derived(data.typeFilter);
@@ -59,7 +60,8 @@
 
 	const statusColors: Record<string, string> = {
 		sent: 'bg-green-100 text-green-700',
-		failed: 'bg-red-100 text-red-700'
+		failed: 'bg-red-100 text-red-700',
+		skipped: 'bg-gray-100 text-gray-600'
 	};
 
 	let typeTabs = $derived([
@@ -123,7 +125,7 @@
 
 	<!-- Status filter -->
 	<div class="flex flex-wrap gap-1.5">
-		{#each [{ value: '', label: 'All statuses', count: allCount }, { value: 'sent', label: 'Sent', count: sentCount }, { value: 'failed', label: 'Failed', count: failedCount }] as tab (tab.value)}
+		{#each [{ value: '', label: 'All statuses', count: allCount }, { value: 'sent', label: 'Sent', count: sentCount }, { value: 'failed', label: 'Failed', count: failedCount }, { value: 'skipped', label: 'Not sent', count: skippedCount }] as tab (tab.value)}
 			<!-- eslint-disable svelte/no-navigation-without-resolve -->
 			<a
 				href={filterUrl({ type: typeFilter, status: tab.value })}
@@ -167,6 +169,13 @@
 										>
 											<FontAwesomeIcon icon={faExclamationTriangle} class="h-2.5 w-2.5" />
 											failed
+										</span>
+									{:else if email.status === 'skipped'}
+										<span
+											class="rounded px-1.5 py-0.5 text-xs {statusColors.skipped}"
+											title="The address is on a reserved name such as example.com, so nothing was sent."
+										>
+											not sent
 										</span>
 									{/if}
 								</div>

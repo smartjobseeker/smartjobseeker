@@ -8,6 +8,7 @@
 import { getEnv } from '#lib/tools/get-env.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { sent_emails } from '#lib/server/db/schema.ts';
+import { isReservedAddress } from './reserved-address.ts';
 
 /**
  * The global endpoint hands a request to the region nearest to where it came
@@ -39,6 +40,15 @@ export async function sendEmail(options: {
 	userId?: string;
 	metadata?: Record<string, unknown>;
 }) {
+	// Before the key check, so a seed runs on an instance with no mail set up.
+	// Still written to the log: it is where the sign-in or reset link of a test
+	// account can be read.
+	if (isReservedAddress(options.to)) {
+		console.log(`[email] Not sending "${options.subject}" to ${options.to}: a reserved address`);
+		await logEmail(options, 'skipped');
+		return { skipped: true };
+	}
+
 	const apiKey = getEnv('SJS_SMTP2GO_API_KEY', '');
 	if (!apiKey) {
 		throw new Error(
@@ -104,7 +114,7 @@ async function logEmail(
 		userId?: string;
 		metadata?: Record<string, unknown>;
 	},
-	status: 'sent' | 'failed',
+	status: 'sent' | 'failed' | 'skipped',
 	error?: string
 ) {
 	try {
