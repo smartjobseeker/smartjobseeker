@@ -2,7 +2,9 @@
 /**
  * Create the demo persona: an invented job seeker with a full profile, five
  * applications at invented employers, their timelines, letters, stories and
- * cheat sheets. DEV ONLY, like the other seeds: it needs the source tree.
+ * cheat sheets. Made for dev. The production image carries a bundled copy
+ * (`dist-scripts/seed-demo-persona.mjs`), which is how a hosted instance gets
+ * the persona its demo template is made from.
  *
  * The Alex Morgan test user is deliberately thin, since the browser tests log
  * in as it, and a real account shows real employers. This one exists to be
@@ -28,6 +30,10 @@
  *   docker compose exec app npm run host:seed:demo-persona -- --replace
  *   docker compose exec app npm run host:seed:demo-persona -- --erase
  *
+ * On a hosted instance, inside the app container:
+ *
+ *   npx dotenvx run -- node dist-scripts/seed-demo-persona.mjs
+ *
  * `--erase` removes the account and stops. The account is found by the
  * fixture's email address, so erase before changing that.
  *
@@ -36,7 +42,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { and, desc, eq, inArray } from 'drizzle-orm';
@@ -65,7 +71,14 @@ import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.t
 import { tailorVersionForApplication } from '#lib/server/profile/tailor-version.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const FIXTURE_PATH = join(__dirname, 'fixtures', 'demo-persona.json');
+/**
+ * Beside this file in the source tree. The bundled copy sits in
+ * `dist-scripts/`, and the image keeps the fixtures under `scripts/`.
+ */
+const FIXTURE_PATH =
+	[__dirname, join(__dirname, '..', 'scripts')]
+		.map((dir) => join(dir, 'fixtures', 'demo-persona.json'))
+		.find((path) => existsSync(path)) ?? join(__dirname, 'fixtures', 'demo-persona.json');
 
 /** One thing that happened on an application, on the day it happened. */
 interface PersonaEvent {
