@@ -26,6 +26,8 @@ import {
 import { auth } from '#lib/server/auth/better-auth.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
 import { insertDeviceShare } from '#lib/server/device-shares.ts';
+import { entityMap } from '#lib/server/export/entity-map.ts';
+import { copyApplicationsAndPrep } from './copy-applications.ts';
 import {
 	buildProfileExport,
 	buildSettingsExport,
@@ -231,8 +233,8 @@ export async function copyPosts(sourceProfileId: number, targetProfileId: number
 }
 
 /**
- * Clone a profile (+ its search tasks / match config / salary / job matches / posts)
- * into a target user, same-DB. Reused by demo provisioning (template → demo
+ * Clone a profile (+ its search tasks / match config / salary / job matches / posts
+ * / applications / stories / cheat sheets) into a target user, same-DB. Reused by demo provisioning (template → demo
  * user) and by the seed script (an existing profile → the template account).
  * Pass `overwriteProfileId` to re-key an existing profile in place (idempotent
  * seed). Returns the new/updated profile id.
@@ -242,8 +244,8 @@ export async function cloneProfileInto(
 	targetUserId: string,
 	opts: { overwriteProfileId?: number } = {}
 ): Promise<number> {
-	const { data } = await buildProfileExport(sourceProfileId);
-	const { profileId } = await importExportData(data, targetUserId, opts);
+	const { data, entityPositions } = await buildProfileExport(sourceProfileId);
+	const { profileId, createdIds } = await importExportData(data, targetUserId, opts);
 
 	// Before importSettings applies the match config: the matcher treats a
 	// configured profile with missing match rows as work, so the rows must be
@@ -259,6 +261,23 @@ export async function cloneProfileInto(
 		);
 	}
 
+	// What the export leaves behind: the applications with their timelines and
+	// the versions made for them, the stories and the cheat sheets. After the
+	// job matches, so an application's posting has its score beside it.
+	const work = await copyApplicationsAndPrep(
+		sourceProfileId,
+		profileId,
+		entityMap(entityPositions, createdIds)
+	);
+	console.log(
+		`[Demo] Copied ${work.applications} applications (${work.versions} versions made for a job), ` +
+			`${work.stories} stories and ${work.cheatSheets} cheat sheets from profile ` +
+			`${sourceProfileId} to ${profileId}` +
+			(work.droppedDecisions
+				? `; left out ${work.droppedDecisions} version decisions with no row to point at`
+				: '')
+	);
+
 	const settings = await buildSettingsExport(sourceProfileId);
 	await importSettings(profileId, targetUserId, settings, {
 		replaceExistingTasks: true,
@@ -269,6 +288,22 @@ export async function cloneProfileInto(
 		// demonstrated — a cloned "reply in Dutch" would greet every demo user in it.
 		applyDirectives: false
 	});
+
+	// Last, after every write above has stamped the profile as changed now: the
+	// copy holds what the source holds, so it last changed when the source did.
+	// A version made for a job compares its own date with this one, and with
+	// today's date every copied version would say the profile changed since it
+	// was built.
+	const source = await db.query.profiles.findFirst({
+		where: eq(profiles.id, sourceProfileId),
+		columns: { date_updated: true }
+	});
+	if (source?.date_updated) {
+		await db
+			.update(profiles)
+			.set({ date_updated: source.date_updated })
+			.where(eq(profiles.id, profileId));
+	}
 	return profileId;
 }
 

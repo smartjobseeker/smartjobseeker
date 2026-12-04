@@ -97,6 +97,12 @@ interface ImportResult {
 	translationsImported: number;
 	templatesImported: number;
 	applicationsImported: number;
+	/**
+	 * The id each imported row was given, by its position in the payload. Read
+	 * beside the export's `entityPositions` by a same-database copy
+	 * (`entity-map.ts`).
+	 */
+	createdIds: CreatedTranslationIds;
 }
 
 /**
@@ -263,7 +269,8 @@ export async function importExportData(
 		documentsImported,
 		translationsImported,
 		templatesImported,
-		applicationsImported
+		applicationsImported,
+		createdIds: translationIds
 	};
 }
 
@@ -616,17 +623,25 @@ async function importProfileEntities(
 
 		translated.techSkillCategoryIdByIndex[categoryIndex] = createdCat.id;
 
-		for (const skill of cat.tech_skills ?? []) {
-			await dbDirect.insert(tech_skills).values({
-				category_id: createdCat.id,
-				status: skill.status || 'draft',
-				sort: skill.sort ?? null,
-				name: skill.name || null,
-				years_experience: skill.years_experience ? parseInt(String(skill.years_experience)) : null,
-				level: skill.level || null,
-				tech_type_id: skill.tech_type ? (techTypeBySlug.get(skill.tech_type) ?? null) : null,
-				tags: toJsonValue(skill.tags)
-			});
+		const skillList = cat.tech_skills ?? [];
+		for (let skillIndex = 0; skillIndex < skillList.length; skillIndex++) {
+			const skill = skillList[skillIndex];
+			const [createdSkill] = await dbDirect
+				.insert(tech_skills)
+				.values({
+					category_id: createdCat.id,
+					status: skill.status || 'draft',
+					sort: skill.sort ?? null,
+					name: skill.name || null,
+					years_experience: skill.years_experience
+						? parseInt(String(skill.years_experience))
+						: null,
+					level: skill.level || null,
+					tech_type_id: skill.tech_type ? (techTypeBySlug.get(skill.tech_type) ?? null) : null,
+					tags: toJsonValue(skill.tags)
+				})
+				.returning({ id: tech_skills.id });
+			translated.techSkillIdByIndex.set(`${categoryIndex}:${skillIndex}`, createdSkill.id);
 		}
 	}
 
@@ -689,14 +704,23 @@ async function importProfileEntities(
 			);
 		}
 
-		for (const t of w.technologies ?? []) {
-			await dbDirect.insert(work_experience_technologies).values({
-				work_experience_id: createdWork.id,
-				status: t.status || 'draft',
-				sort: t.sort ?? null,
-				name: t.name || null,
-				tags: t.tags ?? null
-			});
+		const technologyList = w.technologies ?? [];
+		for (let technologyIndex = 0; technologyIndex < technologyList.length; technologyIndex++) {
+			const t = technologyList[technologyIndex];
+			const [createdTechnology] = await dbDirect
+				.insert(work_experience_technologies)
+				.values({
+					work_experience_id: createdWork.id,
+					status: t.status || 'draft',
+					sort: t.sort ?? null,
+					name: t.name || null,
+					tags: t.tags ?? null
+				})
+				.returning({ id: work_experience_technologies.id });
+			translated.workExperienceTechnologyIdByIndex.set(
+				`${workIndex}:${technologyIndex}`,
+				createdTechnology.id
+			);
 		}
 
 		const projectList = w.projects ?? [];
@@ -723,6 +747,7 @@ async function importProfileEntities(
 				.returning();
 
 			created.workExperienceProjectIdByIndex.set(`${workIndex}:${projectIndex}`, createdProj.id);
+			translated.workExperienceProjectIdByIndex.set(`${workIndex}:${projectIndex}`, createdProj.id);
 
 			for (const pt of proj.technologies ?? []) {
 				await dbDirect.insert(work_experience_project_technologies).values({

@@ -14,23 +14,43 @@ const {
 	mockBuildProfileExport,
 	mockImportExportData,
 	mockBuildSettingsExport,
-	mockImportSettings
+	mockImportSettings,
+	mockCopyApplicationsAndPrep,
+	mockEntityMap,
+	mockFindProfile,
+	mockProfileSet
 } = vi.hoisted(() => ({
 	mockQueryRawDirect: vi.fn(),
 	mockBuildProfileExport: vi.fn(),
 	mockImportExportData: vi.fn(),
 	mockBuildSettingsExport: vi.fn(),
-	mockImportSettings: vi.fn()
+	mockImportSettings: vi.fn(),
+	mockCopyApplicationsAndPrep: vi.fn(),
+	mockEntityMap: vi.fn(),
+	mockFindProfile: vi.fn(),
+	mockProfileSet: vi.fn()
 }));
 
 vi.mock('#lib/server/db/index.ts', async () => {
 	const { sql } = await import('drizzle-orm');
 	return {
-		dbDirect: {},
+		dbDirect: {
+			query: { profiles: { findFirst: mockFindProfile } },
+			update: () => ({
+				set: (values: unknown) => {
+					mockProfileSet(values);
+					return { where: () => Promise.resolve() };
+				}
+			})
+		},
 		queryRawDirect: mockQueryRawDirect,
 		sql
 	};
 });
+vi.mock('#lib/server/export/entity-map.ts', () => ({ entityMap: mockEntityMap }));
+vi.mock('../copy-applications.ts', () => ({
+	copyApplicationsAndPrep: mockCopyApplicationsAndPrep
+}));
 
 vi.mock('#lib/server/auth/better-auth.ts', () => ({ auth: { api: {} } }));
 vi.mock('#lib/tools/get-env.ts', () => ({ getEnv: vi.fn(() => 'test-secret') }));
@@ -131,15 +151,57 @@ describe('copyJobMatches', () => {
 });
 
 describe('cloneProfileInto', () => {
+	const sourceChanged = new Date('2026-03-01T10:00:00Z');
+	const mapEntity = () => null;
+
 	beforeEach(() => {
 		vi.clearAllMocks();
+		mockBuildProfileExport.mockResolvedValue({
+			data: { profile: {} },
+			entityPositions: 'positions'
+		});
+		mockImportExportData.mockResolvedValue({ profileId: 42, createdIds: 'created' });
+		mockBuildSettingsExport.mockResolvedValue({ tasks: [] });
+		mockImportSettings.mockResolvedValue(undefined);
+		mockQueryRawDirect.mockResolvedValue([]);
+		mockEntityMap.mockReturnValue(mapEntity);
+		mockCopyApplicationsAndPrep.mockResolvedValue({
+			applications: 2,
+			stories: 1,
+			cheatSheets: 1,
+			versions: 1,
+			droppedDecisions: 0
+		});
+		mockFindProfile.mockResolvedValue({ date_updated: sourceChanged });
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+	});
+
+	it('copies the applications and the interview preparation, mapped by what the import created', async () => {
+		await cloneProfileInto(7, 'user-1');
+
+		// The map is built from the two halves of this round trip and no other.
+		expect(mockEntityMap).toHaveBeenCalledWith('positions', 'created');
+		expect(mockCopyApplicationsAndPrep).toHaveBeenCalledWith(7, 42, mapEntity);
+		// After the profile exists, and after its job matches: an application's
+		// posting then has its score beside it.
+		expect(mockCopyApplicationsAndPrep.mock.invocationCallOrder[0]).toBeGreaterThan(
+			mockQueryRawDirect.mock.invocationCallOrder[0]
+		);
+	});
+
+	it('leaves the copy changed when its source last changed, not today', async () => {
+		await cloneProfileInto(7, 'user-1');
+
+		// A version made for a job says "your profile changed since this was
+		// built" when the profile's date is the later one. Every write of the
+		// clone stamps today, so the source's date goes on last.
+		expect(mockProfileSet).toHaveBeenCalledWith({ date_updated: sourceChanged });
+		expect(mockProfileSet.mock.invocationCallOrder[0]).toBeGreaterThan(
+			mockImportSettings.mock.invocationCallOrder[0]
+		);
 	});
 
 	it('copies the source matches to the imported profile before settings apply the match config', async () => {
-		mockBuildProfileExport.mockResolvedValueOnce({ data: { profile: {} } });
-		mockImportExportData.mockResolvedValueOnce({ profileId: 42 });
-		mockBuildSettingsExport.mockResolvedValueOnce({ tasks: [] });
-		mockImportSettings.mockResolvedValueOnce(undefined);
 		mockQueryRawDirect.mockResolvedValueOnce([{ id: 1 }]);
 		mockQueryRawDirect.mockResolvedValueOnce([{ id: 5 }]);
 

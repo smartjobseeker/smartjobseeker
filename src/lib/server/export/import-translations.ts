@@ -25,6 +25,15 @@ export interface CreatedTranslationIds {
 	languageIdByIndex: number[];
 	referenceIdByIndex: number[];
 	fieldVariantIdByIndex: number[];
+	/**
+	 * Rows no translation names, recorded for `entity-map.ts` (see
+	 * `TranslationIndexMaps`). Keyed `${categoryIndex}:${skillIndex}`,
+	 * `${workExperienceIndex}:${technologyIndex}` and
+	 * `${workExperienceIndex}:${projectIndex}`.
+	 */
+	techSkillIdByIndex: Map<string, number>;
+	workExperienceTechnologyIdByIndex: Map<string, number>;
+	workExperienceProjectIdByIndex: Map<string, number>;
 }
 
 export function emptyCreatedTranslationIds(profileId: number): CreatedTranslationIds {
@@ -38,7 +47,10 @@ export function emptyCreatedTranslationIds(profileId: number): CreatedTranslatio
 		techSkillCategoryIdByIndex: [],
 		languageIdByIndex: [],
 		referenceIdByIndex: [],
-		fieldVariantIdByIndex: []
+		fieldVariantIdByIndex: [],
+		techSkillIdByIndex: new Map(),
+		workExperienceTechnologyIdByIndex: new Map(),
+		workExperienceProjectIdByIndex: new Map()
 	};
 }
 

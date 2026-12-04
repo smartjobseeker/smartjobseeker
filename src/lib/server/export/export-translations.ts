@@ -31,6 +31,17 @@ export interface TranslationIndexMaps {
 	language: Map<number, number>;
 	reference: Map<number, number>;
 	fieldVariant: Map<number, number>;
+	/**
+	 * The last three carry no translation. They are numbered the same way for
+	 * `entity-map.ts`, which a same-database copy uses to re-point what names
+	 * these rows by id: a version's overrides, and a story's project.
+	 */
+	techSkill: Map<number, { category_index: number; skill_index: number }>;
+	workExperienceTechnology: Map<
+		number,
+		{ work_experience_index: number; technology_index: number }
+	>;
+	workExperienceProject: Map<number, { work_experience_index: number; project_index: number }>;
 }
 
 export function emptyTranslationIndexMaps(profileId: number): TranslationIndexMaps {
@@ -44,7 +55,10 @@ export function emptyTranslationIndexMaps(profileId: number): TranslationIndexMa
 		techSkillCategory: new Map(),
 		language: new Map(),
 		reference: new Map(),
-		fieldVariant: new Map()
+		fieldVariant: new Map(),
+		techSkill: new Map(),
+		workExperienceTechnology: new Map(),
+		workExperienceProject: new Map()
 	};
 }
 

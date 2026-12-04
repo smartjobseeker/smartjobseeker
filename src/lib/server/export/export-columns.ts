@@ -179,7 +179,9 @@ export const SKILL_CATEGORY_COLUMNS = {
 
 export const SKILL_COLUMNS = {
 	...STAMPS,
-	id: false,
+	// Numbers what a version made for one job says about this skill, for a
+	// same-database copy (`entity-map.ts`). Not written to the payload.
+	id: true,
 	category_id: false,
 	status: true,
 	sort: true,
@@ -233,7 +235,8 @@ export const ROLE_ACHIEVEMENT_COLUMNS = {
 
 export const ROLE_TECHNOLOGY_COLUMNS = {
 	...STAMPS,
-	id: false,
+	// As a skill's id: read for a same-database copy, not written to the payload.
+	id: true,
 	work_experience_id: false,
 	status: true,
 	sort: true,
