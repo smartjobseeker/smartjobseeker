@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { featuredKey, siteLists, type Row } from '#lib/components/PortfolioSite/site-lists.ts';
 import { keySkillLines } from '#lib/components/PortfolioSite/key-skills.ts';
-import { homePageProfile, portfolioHrefs } from './portfolio-pages';
+import { homePageProfile, portfolioHrefs, sitePageProfile } from './portfolio-pages';
 
 /**
  * The public half of a site with a private CV page carries only what it
@@ -273,5 +273,143 @@ describe('portfolioHrefs', () => {
 	test('never carries a token along', () => {
 		const url = new URL('https://x/p/alex/portfolio?t=secret');
 		expect(portfolioHrefs('alex', url, true).cv).toBe('/p/alex/portfolio/cv');
+	});
+});
+
+/**
+ * A page that prints the whole site carries the rows the site shows. The
+ * layout chooses the same rows again; what matters is that a row switched off
+ * the site is not in the page's data, which anyone can read.
+ */
+describe('sitePageProfile', () => {
+	const OFF = ['!portfolio'];
+
+	function site() {
+		return {
+			name: 'Alex Morgan',
+			profile_versions: [],
+			work_experiences: [
+				{
+					id: 1,
+					name: 'Acme Corp',
+					tags: [],
+					work_experience_achievements: [
+						{ id: 11, description: 'Shipped the thing', tags: [] },
+						{ id: 12, description: 'An achievement off the site', tags: OFF }
+					],
+					work_experience_technologies: [
+						{ id: 21, name: 'TypeScript', tags: [] },
+						{ id: 22, name: 'A technology off the site', tags: OFF }
+					],
+					work_experience_projects: [
+						{
+							id: 31,
+							name: 'Billing rewrite',
+							tags: [],
+							work_experience_project_technologies: [
+								{ id: 41, name: 'Postgres', tags: [] },
+								{ id: 42, name: 'A project technology off the site', tags: OFF }
+							]
+						},
+						{ id: 32, name: 'A project off the site', tags: OFF }
+					]
+				},
+				{ id: 2, name: 'A role off the site', tags: OFF }
+			],
+			side_projects: [
+				{
+					id: 1,
+					name: 'Open project',
+					tags: [],
+					side_project_technologies: [
+						{ id: 51, name: 'A side technology off the site', tags: OFF }
+					],
+					side_project_achievements: [{ id: 61, description: 'Printed as it is' }]
+				},
+				{ id: 2, name: 'A side project off the site', tags: OFF }
+			],
+			tech_skill_categories: [
+				{
+					id: 1,
+					name: 'Languages',
+					tags: [],
+					tech_skills: [
+						{ id: 71, name: 'Python', tags: [] },
+						{ id: 72, name: 'A skill off the site', tags: OFF }
+					]
+				},
+				{
+					id: 2,
+					name: 'A category with nothing shown',
+					tags: [],
+					tech_skills: [{ id: 73, name: 'Another skill off the site', tags: OFF }]
+				}
+			],
+			educations: [{ id: 1, name: 'A degree off the site', tags: OFF }],
+			certificates: [{ id: 1, name: 'A certificate off the site', tags: OFF }],
+			languages: [{ id: 1, name: 'English' }],
+			references: [{ id: 1, text: 'What a referee said' }],
+			highlights: [
+				{ id: 1, text: 'A highlight', tags: [] },
+				{ id: 2, text: 'A highlight off the site', tags: OFF }
+			]
+		};
+	}
+
+	test('keeps what the site shows', () => {
+		const page = JSON.stringify(sitePageProfile(site(), null));
+		for (const shown of [
+			'Acme Corp',
+			'Shipped the thing',
+			'TypeScript',
+			'Billing rewrite',
+			'Postgres',
+			'Open project',
+			'Printed as it is',
+			'Python',
+			'English',
+			'What a referee said',
+			'A highlight'
+		]) {
+			expect(page).toContain(shown);
+		}
+	});
+
+	test('carries no row the site leaves out', () => {
+		const page = JSON.stringify(sitePageProfile(site(), null));
+		expect(page).not.toContain('off the site');
+		expect(page).not.toContain('nothing shown');
+	});
+
+	// The same rows in the same order. Compared by id, since a kept row's own
+	// nested lists are shorter in the cut tree, which is the point.
+	test('chooses the rows the layout would: its lists hold the same rows either way', () => {
+		const whole = siteLists(site(), null);
+		const cut = siteLists(sitePageProfile(site(), null), null);
+		const ids = (list: Row[]) => list.map((row) => row.id);
+		for (const list of [
+			'work',
+			'roleProjects',
+			'sideProjects',
+			'skillCategories',
+			'educations',
+			'certificates',
+			'languages',
+			'references',
+			'highlights'
+		] as const) {
+			expect(ids(cut[list])).toEqual(ids(whole[list]));
+		}
+		expect(cut.skillCategories).toEqual(whole.skillCategories);
+		expect(ids(cut.show(cut.work[0].work_experience_achievements, 'achievement'))).toEqual(
+			ids(whole.show(whole.work[0].work_experience_achievements, 'achievement'))
+		);
+	});
+
+	test('leaves the tree it was given alone', () => {
+		const original = site();
+		sitePageProfile(original, null);
+		expect(original.work_experiences).toHaveLength(2);
+		expect(original.highlights).toHaveLength(2);
 	});
 });
