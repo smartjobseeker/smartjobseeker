@@ -44,7 +44,7 @@ export async function getOrCreateVerificationAddress(profileId: number): Promise
 	}
 
 	// Generate new token and address
-	const emailToken = randomBytes(4).toString('hex'); // 8 hex chars
+	const emailToken = newEmailToken();
 	const fullAddress = `verify-${emailToken}@${VERIFY_DOMAIN}`;
 
 	const [created] = await db
@@ -65,13 +65,26 @@ export async function getOrCreateVerificationAddress(profileId: number): Promise
 }
 
 /**
+ * The random part of a relay address.
+ *
+ * The address is the whole of the secret: mail sent to it is read for a code
+ * or a link, and a waiting import acts on what it finds. It used to be four
+ * random bytes, eight characters anyone could run through. Twelve bytes now.
+ * An address made before keeps working until its owner makes a new one, since
+ * it is on file at whichever job board they gave it to.
+ */
+function newEmailToken(): string {
+	return randomBytes(12).toString('hex');
+}
+
+/**
  * Regenerate a verification email address token (e.g., if compromised).
  */
 export async function regenerateVerificationAddress(profileId: number): Promise<{
 	fullAddress: string;
 	emailToken: string;
 }> {
-	const emailToken = randomBytes(4).toString('hex'); // 8 hex chars
+	const emailToken = newEmailToken();
 	const fullAddress = `verify-${emailToken}@${VERIFY_DOMAIN}`;
 
 	await db

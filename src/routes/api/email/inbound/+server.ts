@@ -26,15 +26,20 @@ export const GET: RequestHandler = async () => {
  * 2. Mailgun (fallback) — multipart/form-data with HMAC signature
  */
 export const POST: RequestHandler = async (event) => {
-	// Clone request so we can read the body for logging and still parse it
+	// A copy of the body, read once here so it can be parsed below and passed
+	// on to the other environments afterwards.
 	const clonedRequest = event.request.clone();
 	const rawBodyForLog = await clonedRequest.text();
 	const isBroadcast = event.request.headers.get('x-sjs-broadcast') === 'true';
+	// The size, never the text. This line used to print the first 2,000
+	// characters of every message, before anything had checked who sent it:
+	// a sign-in code a job board mails is in exactly those characters, and so
+	// is whatever a stranger chose to post here.
 	console.log('[email/inbound] POST received', {
 		contentType: event.request.headers.get('content-type'),
 		userAgent: event.request.headers.get('user-agent'),
 		broadcast: isBroadcast,
-		body: rawBodyForLog.slice(0, 2000)
+		bytes: rawBodyForLog.length
 	});
 
 	// Authenticate broadcast requests via shared secret
@@ -50,26 +55,6 @@ export const POST: RequestHandler = async (event) => {
 
 	try {
 		const contentType = event.request.headers.get('content-type') || '';
-
-		// --- EmailConnect webhook verification ---
-		if (contentType.includes('application/json')) {
-			const peekBody = JSON.parse(rawBodyForLog);
-			if (peekBody.type === 'webhook_verification' && peekBody.verification_token) {
-				console.log(
-					'[email/inbound] Webhook verification request, token:',
-					peekBody.verification_token
-				);
-				await db.insert(inbound_emails).values({
-					recipient: peekBody.webhook?.url || 'webhook-verification',
-					handler: 'webhook-verification',
-					from_address: event.request.headers.get('user-agent') || 'unknown',
-					subject: `Verification token: ${peekBody.verification_token}`,
-					body_text: rawBodyForLog,
-					status: 'received'
-				});
-				return json({ verification_token: peekBody.verification_token });
-			}
-		}
 
 		// Whether the provider is known to have sent this. Without a signing
 		// key or a shared secret anyone who knows the URL can post a message,
@@ -93,6 +78,43 @@ export const POST: RequestHandler = async (event) => {
 		if (!(await webhookRateLimiter.consume(event.request))) {
 			console.warn('[email/inbound] Rate limit exceeded');
 			return createRateLimitResponse();
+		}
+
+		// --- EmailConnect webhook verification ---
+		// The provider posts a token and expects it echoed. After the secret and
+		// the limit above, not before them: this branch writes a row, and it used
+		// to write one, with the whole body in it, for anyone who posted the
+		// right two fields. What it keeps is cut to what a person checking the
+		// setup would read.
+		if (contentType.includes('application/json')) {
+			let peekBody: {
+				type?: unknown;
+				verification_token?: unknown;
+				webhook?: { url?: unknown };
+			} | null = null;
+			try {
+				peekBody = JSON.parse(rawBodyForLog);
+			} catch {
+				// Not JSON after all; the branch below answers that.
+			}
+			if (
+				peekBody?.type === 'webhook_verification' &&
+				typeof peekBody.verification_token === 'string' &&
+				peekBody.verification_token.length <= 200
+			) {
+				console.log('[email/inbound] Webhook verification request');
+				const webhookUrl = peekBody.webhook?.url;
+				await db.insert(inbound_emails).values({
+					recipient:
+						typeof webhookUrl === 'string' ? webhookUrl.slice(0, 250) : 'webhook-verification',
+					handler: 'webhook-verification',
+					from_address: (event.request.headers.get('user-agent') || 'unknown').slice(0, 250),
+					subject: `Verification token: ${peekBody.verification_token}`,
+					body_text: rawBodyForLog.slice(0, 2000),
+					status: 'received'
+				});
+				return json({ verification_token: peekBody.verification_token });
+			}
 		}
 		let recipient: string;
 		let fromAddress: string;
@@ -132,7 +154,7 @@ export const POST: RequestHandler = async (event) => {
 					.digest('base64');
 
 				const signatures = webhookSignature.split(' ').map((s) => s.replace('v1,', ''));
-				if (!signatures.includes(expectedSignature)) {
+				if (!signatures.some((signature) => safeEqual(signature, expectedSignature))) {
 					console.warn('[email/inbound] Invalid webhook signature');
 					return json({ success: false, error: 'Invalid signature' }, { status: 403 });
 				}
@@ -189,7 +211,7 @@ export const POST: RequestHandler = async (event) => {
 				hmac.update(timestamp + token);
 				const expectedSignature = hmac.digest('hex');
 
-				if (expectedSignature !== signature) {
+				if (!safeEqual(expectedSignature, signature)) {
 					console.warn('[email/inbound] Invalid Mailgun signature');
 					return json({ success: false, error: 'Invalid signature' }, { status: 403 });
 				}
@@ -220,9 +242,9 @@ export const POST: RequestHandler = async (event) => {
 			);
 		}
 
-		console.log(
-			`[email/inbound] Received email to=${recipient} from=${fromAddress} subject="${subject || ''}"`
-		);
+		// Who to and who from. Not the subject: a sign-in code is as often there
+		// as in the body.
+		console.log(`[email/inbound] Received email to=${recipient} from=${fromAddress}`);
 
 		// Route the email based on recipient address
 		const result = await routeInboundEmail(
