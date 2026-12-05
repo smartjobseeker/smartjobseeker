@@ -6,11 +6,11 @@ Smart Job Seeker is a SvelteKit application that helps users manage their job
 search process. It uses Drizzle ORM for data management and LangChain with
 multiple LLM providers for generating personalized content.
 
-This repository is the open-source web app. It _orchestrates_ job scraping —
-managing search tasks, enqueueing runs, and ingesting results — but the actual
-scraping worker (browser-driven extraction) runs as a separate component and is
+This repository is the open-source web app. It _orchestrates_ job imports:
+it manages search tasks, enqueues runs and ingests results. The worker that
+runs an import (browser-driven extraction) is a separate component and is
 not part of this repo. The modules below (`browser/`, `scraper/`, `html/`) are
-the integration/helper glue, not the scraping engine itself.
+the integration/helper glue, not the import engine itself.
 
 ## Technology Stack
 
@@ -203,8 +203,8 @@ All configuration is centralized in `src/lib/server/config.ts`. Key settings:
 - **LLM**: Provider selection, API keys, model overrides, cache TTL, retry config
 - **Database**: PostgreSQL connection via `SJS_DATABASE_URL`
 - **Auth**: Better Auth with Drizzle adapter
-- **Browser**: Chrome path for PDF generation and scraping
-- **Scraping**: Cooldown and rate limits
+- **Browser**: Chrome path for PDF generation and job imports
+- **Imports**: Cooldown and rate limits
 - **Redis**: Host and port for job queues
 
 ## Testing Strategy

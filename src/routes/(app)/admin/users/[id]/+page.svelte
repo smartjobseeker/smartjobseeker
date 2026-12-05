@@ -677,7 +677,7 @@
 <ConfirmModal
 	isOpen={showResetRunLimitsConfirm}
 	title="Reset run limits"
-	message="This deletes this user's scrape-run history, which clears their device rate limit (incl. the 'shared device' daily cap), the min-spacing between runs, and the demo run cap. Run logs for these runs are also removed. No billing or credits are affected."
+	message="This deletes this user's import-run history, which clears their device rate limit (incl. the 'shared device' daily cap), the min-spacing between runs, and the demo run cap. Run logs for these runs are also removed. No billing or credits are affected."
 	confirmLabel="Reset run limits"
 	onCancel={() => (showResetRunLimitsConfirm = false)}
 	onConfirm={() => {

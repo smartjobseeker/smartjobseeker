@@ -186,7 +186,7 @@ Five rules are worth reading rather than counting:
   was marked, so **a new hit is now genuinely yours**: check you are not in one
   of the marked buckets before adding to it.
 
-  Where the marks went. 27 external URLs (a scraped posting, a platform's own
+  Where the marks went. 27 external URLs (an imported posting, a platform's own
   site, a tunnel live view, a link a user typed into their profile) moved to
   `lib/components/ExternalLink.svelte`, which carries one disable — use that
   component for a new external link rather than a bare `<a>`. The rest are
@@ -219,7 +219,7 @@ Five rules are worth reading rather than counting:
   `renderSafeMarkdown` escapes raw HTML tokens to inert text and allowlists
   http/https/mailto (stripping control characters first, so `java\tscript:`
   cannot slip through); `highlightHtml` escapes all five entities before it
-  injects its own `<span>`s, which is what makes rendering scraped page HTML
+  injects its own `<span>`s, which is what makes rendering imported page HTML
   safe; `linkify` escapes before wrapping http(s) matches. A new hit is an
   unreviewed HTML sink, not backlog, and `/p/[slug]` renders user-authored
   content publicly.

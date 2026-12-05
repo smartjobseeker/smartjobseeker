@@ -46,7 +46,7 @@ src/
       job/__tests__/                 # matching, URL normalization, validation, skill embeddings
       llm/__tests__/                 # embeddings
       profile/__tests__/             # access control, import
-      queue/__tests__/               # scraper / rescrape queues
+      queue/__tests__/               # import / re-import queues
       schemas/__tests__/             # AI prompt schemas
       utils/__tests__/               # slug generator
     import-tasks/readiness.test.ts   # colocated unit test
@@ -71,7 +71,7 @@ The test suite covers (over 580 tests across 45 files):
 2. **Authentication** - Token generation/validation, API key auth, auth guards
 3. **Job Processing** - Matching, URL normalization, validation, skill embeddings
 4. **Profile** - Access control, import, export
-5. **Queue** - Scraper queues, rescrape operations
+5. **Queue** - Import queues, re-import operations
 6. **HTML Processing** - Extraction, stripping
 7. **Browser** - Geo-utilities
 8. **Email** - Verification parsing/relay

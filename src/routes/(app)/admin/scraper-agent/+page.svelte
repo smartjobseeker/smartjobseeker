@@ -260,9 +260,9 @@
 						bind:checked={createRunFirst}
 						class="rounded border-[var(--dash-border)] text-[var(--dash-primary)]"
 					/>
-					<span class="text-xs text-[var(--dash-text-secondary)]"> Run initial scrape first </span>
+					<span class="text-xs text-[var(--dash-text-secondary)]"> Run an import first </span>
 					<span class="text-xs text-[var(--dash-text-muted)]">
-						— runs a baseline scrape before Claude starts analyzing
+						— runs a baseline import before Claude starts analyzing
 					</span>
 				</label>
 
@@ -280,7 +280,7 @@
 						id="goal"
 						bind:value={createGoal}
 						rows="4"
-						placeholder="e.g. focus on fixing the job description extraction, many jobs have empty descriptions. Also make sure pagination works to scrape at least 3 pages."
+						placeholder="e.g. focus on fixing the job description extraction, many jobs have empty descriptions. Also make sure pagination works to import at least 3 pages."
 						class="min-h-[6rem] w-full rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-2 text-sm text-[var(--dash-text)]"
 					></textarea>
 				</div>
@@ -345,7 +345,7 @@
 	{:else if sessions.length === 0}
 		<Card padding="responsive">
 			<p class="py-4 text-center text-sm text-[var(--dash-text-muted)]">
-				No scraper agent sessions yet. Create one to start improving a scraper automatically.
+				No sessions yet. Create one to start improving an import automatically.
 			</p>
 		</Card>
 	{:else}
