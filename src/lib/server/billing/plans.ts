@@ -111,3 +111,12 @@ export function allowanceAfterPlanChange(
 export function planFromPriceId(_priceId: string): PlanId | null {
 	return null;
 }
+
+export interface PlanPrice {
+	id: string;
+	product?: string | { id?: string; metadata?: Record<string, string> | null } | null;
+}
+
+export function planOfPrice(_price: PlanPrice): PlanId | null {
+	return null;
+}
