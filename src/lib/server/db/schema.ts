@@ -1338,10 +1338,9 @@ export const job_platforms = pgTable(
 		// Aggregated record of which canonical (filter, value_key) pairs the
 		// scraper has *tried* to apply on this platform but failed to find on
 		// the search form. Merged (union) on every run; never cleared
-		// automatically. The suggest endpoint feeds this to the LLM so it can
-		// soft-deprioritize platforms whose missing filters overlap the user's
-		// preferences. Keys are SearchFilterName, values are arrays of canonical
-		// value_keys observed-as-missing.
+		// automatically. A run leaves the listed values out of its form pass.
+		// Keys are SearchFilterName, values are arrays of canonical value_keys
+		// observed-as-missing.
 		unsupported_filters: jsonb().$type<Record<string, string[]>>().default({}).notNull(),
 		unsupported_filters_at: timestamp({ withTimezone: true, mode: 'date' }),
 		/** Who added this platform through the import-task form, null for the

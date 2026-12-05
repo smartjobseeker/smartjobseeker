@@ -4,10 +4,9 @@
  * Persisted on `job_platforms.unsupported_filters` and merged (union) on
  * every run — entries accumulate over time and aren't auto-cleared.
  *
- * Consumed by the suggest endpoint as a soft signal: when a user's
- * preference maps to a (filter, value_key) we know this platform has
- * historically failed to apply, the LLM is asked to deprioritize that
- * platform in its ranking.
+ * An import run reads the list before it fills the search form and leaves
+ * the listed values out, so a known gap in a site's form is not tried again
+ * on every run. Admins see and clear the list on the platform's admin page.
  */
 
 import { dbDirect as db } from '#lib/server/db/index.ts';
