@@ -13,7 +13,6 @@
 		type Profile,
 		type SearchTask,
 		type SessionSummary,
-		DEFAULT_SYSTEM_PROMPT,
 		statusColor,
 		statusDot,
 		stageLabel,
@@ -36,7 +35,7 @@
 	let createSearchTaskId = $state<number | null>(null);
 	let createMaxIterations = $state(10);
 	let createGoal = $state('');
-	let createSystemPrompt = $state(DEFAULT_SYSTEM_PROMPT);
+	let createSystemPrompt = $state('');
 	let createRunFirst = $state(false);
 	let creating = $state(false);
 
@@ -86,7 +85,7 @@
 					searchTaskId: createSearchTaskId,
 					maxIterations: createMaxIterations,
 					goal: createGoal,
-					systemPrompt: createSystemPrompt || undefined,
+					systemPrompt: createSystemPrompt.trim() || undefined,
 					runFirst: createRunFirst
 				})
 			});
@@ -130,7 +129,7 @@
 				createSearchTaskId = session.searchTaskId;
 				createMaxIterations = session.maxIterations;
 				createGoal = session.goal;
-				createSystemPrompt = session.systemPrompt || DEFAULT_SYSTEM_PROMPT;
+				createSystemPrompt = session.systemPrompt || '';
 				createRunFirst = session.runFirst;
 				showCreateForm = true;
 			}
@@ -292,13 +291,16 @@
 							class="block text-xs font-medium text-[var(--dash-text-secondary)]"
 						>
 							System Prompt
+							<span class="font-normal text-[var(--dash-text-muted)]">
+								— optional, replaces the agent's own
+							</span>
 						</label>
-						{#if createSystemPrompt !== DEFAULT_SYSTEM_PROMPT}
+						{#if createSystemPrompt.trim()}
 							<button
-								onclick={() => (createSystemPrompt = DEFAULT_SYSTEM_PROMPT)}
+								onclick={() => (createSystemPrompt = '')}
 								class="text-xs text-[var(--dash-primary)] hover:underline"
 							>
-								Reset to default
+								Use the default
 							</button>
 						{/if}
 					</div>
@@ -306,6 +308,7 @@
 						id="system-prompt"
 						bind:value={createSystemPrompt}
 						rows="10"
+						placeholder="Leave empty to run with the agent's default prompt."
 						class="min-h-[10rem] w-full rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-2 font-mono text-sm text-xs leading-relaxed text-[var(--dash-text)]"
 					></textarea>
 				</div>
