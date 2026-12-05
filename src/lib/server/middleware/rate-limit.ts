@@ -254,6 +254,18 @@ export const postReportRateLimiter = new RateLimiter({
 });
 
 /**
+ * Accounts made from a device invite, keyed on the caller's address. The form
+ * is open to anyone holding a link and answers whether an address already has
+ * an account, so it is not something to post to in a loop. Five at once, then
+ * one every ten minutes.
+ */
+export const inviteSignupRateLimiter = new RateLimiter({
+	name: 'invite_signup',
+	maxTokens: 5,
+	refillRate: 1 / 600
+});
+
+/**
  * Create a rate limit response
  */
 export function createRateLimitResponse(retryAfter: number = 60): Response {

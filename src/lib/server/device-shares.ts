@@ -370,6 +370,80 @@ export async function getDeviceInvite(token: string): Promise<DeviceInviteInfo |
 }
 
 /**
+ * A device invite taken out of circulation, for the one caller that makes an
+ * account with it.
+ *
+ * `acceptDeviceInvite` consumes the link after the share exists, which is
+ * fine for someone who is signed in: accepting twice shares once. The
+ * logged-out path creates an account first, and with the link still live
+ * until afterwards, several requests at once could each make one from a
+ * single invite. So that path claims the link before it creates anything,
+ * and puts it back if the account could not be made.
+ */
+export interface ClaimedDeviceInvite {
+	inviterId: string;
+	apiKeyId: number;
+	/** Make the link usable again, exactly as it was. */
+	putBack: () => Promise<void>;
+}
+
+/** Take a device invite out of circulation: one caller gets it, the rest get null. */
+export async function claimDeviceInvite(token: string): Promise<ClaimedDeviceInvite | null> {
+	const [row] = await db
+		.delete(verifications)
+		.where(
+			and(
+				eq(verifications.identifier, `${DEVICE_INVITE_PREFIX}${token}`),
+				gt(verifications.expiresAt, new Date())
+			)
+		)
+		.returning();
+	if (!row) return null;
+
+	let payload: DeviceInvitePayload;
+	try {
+		payload = JSON.parse(row.value);
+	} catch {
+		return null;
+	}
+	if (payload.kind !== 'device-share') return null;
+
+	return {
+		inviterId: payload.inviterId,
+		apiKeyId: payload.apiKeyId,
+		putBack: async () => {
+			await db.insert(verifications).values(row).onConflictDoNothing();
+		}
+	};
+}
+
+/** What `acceptDeviceInvite` does once it holds the invite: the contact and the share. */
+export async function shareClaimedDevice(
+	invite: Pick<ClaimedDeviceInvite, 'inviterId' | 'apiKeyId'>,
+	inviteeId: string
+): Promise<{ success: boolean; error?: string }> {
+	if (invite.inviterId === inviteeId) {
+		return { success: false, error: "You can't accept your own device invite." };
+	}
+	await ensureAcceptedContact(invite.inviterId, inviteeId);
+	const result = await insertDeviceShare(invite.apiKeyId, invite.inviterId, inviteeId);
+	// An already-existing share is fine on accept — treat as success.
+	if (!result.success && result.error !== 'Device is already shared with this contact') {
+		return result;
+	}
+	return { success: true };
+}
+
+/** Whether the account that sent an invite is an admin's. */
+export async function inviterIsAdmin(inviterId: string): Promise<boolean> {
+	const inviter = await db.query.users.findFirst({
+		where: eq(users.id, inviterId),
+		columns: { is_admin: true }
+	});
+	return !!inviter?.is_admin;
+}
+
+/**
  * Accept a device invite for `inviteeId`: make them an accepted contact of the
  * inviter and share the device, then consume the link. Idempotent w.r.t. an
  * already-existing share.
