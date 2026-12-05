@@ -1036,7 +1036,11 @@ export const job_matches = pgTable(
 	(table) => [
 		index('job_matches_ai_chat_scoring_idx').on(table.ai_chat_scoring),
 		index('job_matches_profile_score_idx').on(table.profile_id, table.score.desc()),
-		index('job_matches_profile_id_job_id_idx').using(
+		// One row per profile and job. Unique since 2026-12-05: until then two
+		// scorers racing on a pair could each insert a row, and nothing below the
+		// application stopped it (see cloud server/job/match-claim.ts for the
+		// race, and upsertJobMatch for the insert that now lands on this index).
+		uniqueIndex('job_matches_profile_id_job_id_key').using(
 			'btree',
 			table.profile_id.asc().nullsLast(),
 			table.job_id.asc().nullsLast()
