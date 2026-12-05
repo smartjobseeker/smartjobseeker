@@ -96,7 +96,7 @@ describe('checkDeviceRateBudget', () => {
 			isShared: true
 		});
 		expect(res.allowed).toBe(false);
-		expect(res.error).toMatch(/daily scrape limit/i);
+		expect(res.error).toMatch(/daily import limit/i);
 		// ceiling short-circuits before the sharee query runs
 		expect(selectCallCount).toBe(1);
 	});

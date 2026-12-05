@@ -360,7 +360,7 @@
 	<div class="border-t border-[var(--dash-border)] pt-3">
 		<p class="mb-2 text-xs font-medium text-[var(--dash-text-secondary)]">
 			Filter preferences <span class="font-normal text-[var(--dash-text-muted)]">
-				(optional — the scraper applies them per-platform)
+				(optional, the import applies them per platform)
 			</span>
 		</p>
 		<FilterPicker bind:filters compact={true} />

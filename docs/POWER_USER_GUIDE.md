@@ -1,9 +1,9 @@
 # Power User Guide — Host a Device & Invite Others
 
-Smart Job Seeker scrapes job boards through a **real browser running on a real
-device with a real residential IP** — yours. That's what makes it reliable
-against anti-bot systems, and it's why there's no "just sign up and go" cloud
-pool to fall back on: someone has to run a device.
+Smart Job Seeker imports job postings through a **browser on a device of your
+own**, signed in as you. The browser and the sign-ins stay yours, and no
+password for a job site is held on the server. It is also why there is no
+"just sign up and go" cloud pool to fall back on: someone has to run a device.
 
 If you're comfortable running a Docker container or installing a desktop app,
 **you can be that someone** — for yourself, and for less-technical friends who'd
@@ -12,7 +12,7 @@ link, with nothing to install on their end.
 
 This guide walks through hosting a device and inviting others. For the device
 client's internals and trust model, see
-[gitaarik/sjs-browser](https://github.com/gitaarik/sjs-browser). For running the
+[smartjobseeker/browser](https://github.com/smartjobseeker/browser). For running the
 whole platform yourself, see
 [Self-hosting](#advanced-self-host-the-whole-platform).
 
@@ -20,8 +20,8 @@ whole platform yourself, see
 
 ## Why host your own device
 
-- **It actually works.** Scraping from a residential IP in a real Chrome beats
-  shared cloud browsers that job boards fingerprint and block.
+- **It is your own browser.** Searches run in a Chrome on your device, with
+  your own sign-ins, opening the pages you would open yourself.
 - **Privacy.** Your searches run on your hardware; the browsing happens on your
   device, not a shared server.
 - **You can help others.** A device you host can be shared with people you trust
@@ -40,21 +40,21 @@ app.
 
 The Devices page (**Job Import → My Devices**) offers the installer for your
 OS, or take it from
-[sjs-desktop releases](https://github.com/gitaarik/sjs-desktop/releases/latest)
+[desktop releases](https://github.com/smartjobseeker/desktop/releases/latest)
 (`.dmg` / `.exe` / `.deb` / `.AppImage`). The installers are not code-signed
 yet: Windows SmartScreen wants **More info → Run anyway**, and macOS wants
 **System Settings → Privacy & Security → Open Anyway** on the first launch. A
 compatible browser is downloaded automatically on first launch. You'll paste a device key (next section) and pick
 your server.
 
-Best when: you just want to scrape for yourself and don't need 24/7 uptime.
+Best when: you just want to import jobs for yourself and don't need 24/7 uptime.
 
 ### B. Docker on a NAS / home server — always-on, good for hosting others
 
 Run the `sjs-browser` container on a NAS (TrueNAS, Synology, Unraid) or any box
 with Docker. It stays connected around the clock and auto-updates itself.
 
-Best when: you want to scrape on a schedule, or **share the device with other
+Best when: you want to import on a schedule, or **share the device with other
 people** (they can only use it while it's online).
 
 > The **Devices** page in the app generates a ready-to-run command with your
@@ -113,7 +113,7 @@ one shown on the Devices page.
 
 ---
 
-## Step 3 — Scrape jobs for yourself
+## Step 3 — Import jobs for yourself
 
 1. Create an **Import Task** (a saved job-board search).
 2. Choose **"My device"** as the browser and pick which device to use.
@@ -136,7 +136,7 @@ What they experience:
 - They open the link and see _"\<you\> invited you to use \<device\>."_
 - They **sign in** (one tap) or **create an account** right there (email +
   password).
-- They land in the app already able to scrape — your device shows up for them
+- They land in the app already able to import jobs — your device shows up for them
   under **"Shared with You"**, selectable in their own Import Tasks.
 
 Behind the scenes, accepting the link makes them a contact, grants them access
@@ -148,11 +148,10 @@ their access any time from the Share dialog.
 
 ---
 
-## Fair-use limits (so your device doesn't get blocked)
+## Fair-use limits
 
-A single device is a single IP. If many people hammer the same device, job
-boards notice and may flag it — exactly when sharing is working best. To protect
-your device, scraping is rate-limited:
+A device you share runs searches for several people. So that it doesn't ask a
+job board for more than a person reasonably would, imports are rate-limited:
 
 - **Per device:** at least a few minutes between runs, and a daily ceiling
   across everyone using it.
@@ -169,7 +168,7 @@ is only subject to the device-level limit, not the per-person cap.
 
 The model works best when a technical host looks after a small circle:
 
-- **Keep the device online.** People can only scrape while your device is
+- **Keep the device online.** People can only import jobs while your device is
   connected — the Devices page shows live status for both you and them.
 - **Help with the first search.** Setting up a good Import Task (the right
   board, search URL, filters) is the main learning curve; everything after is
@@ -188,7 +187,7 @@ and every few hours — no Watchtower needed. To pin or opt out:
 - Opt out of auto-update: `SJS_BROWSER_CHANNEL=disabled`
 
 Pull a new **image** occasionally (`docker compose pull`) for Chrome/base-OS
-bumps. See [sjs-browser](https://github.com/gitaarik/sjs-browser) for the
+bumps. See [sjs-browser](https://github.com/smartjobseeker/browser) for the
 release-signing and verification details.
 
 ---
@@ -197,12 +196,12 @@ release-signing and verification details.
 
 - The **client that runs on your device is open source** — Chrome flags, the
   tunnel connection, the CDP bridge, the VNC relay all live in
-  [sjs-browser/src](https://github.com/gitaarik/sjs-browser). You can read and
+  [sjs-browser/src](https://github.com/smartjobseeker/browser). You can read and
   diff it.
 - **Releases are signed**; the in-container bootstrap verifies the signature
   before running any update.
 - The browsing happens on **your** device with **your** IP. People you invite
-  scrape through your device — only invite people you're comfortable vouching
+  import jobs through your device — only invite people you're comfortable vouching
   for, and revoke access when they no longer need it.
 
 ---

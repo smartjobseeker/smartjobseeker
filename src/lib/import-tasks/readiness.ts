@@ -111,7 +111,7 @@ export function computeImportTaskBlockers(input: ImportTaskReadinessInput): Impo
 		blockers.push({
 			key: 'platform',
 			title: 'No platform selected',
-			detail: 'Choose the job platform this import should scrape.'
+			detail: 'Choose the job platform this import should search.'
 		});
 		// Without a platform the other checks have nothing to reason about.
 		return blockers;
@@ -139,7 +139,7 @@ export function computeImportTaskBlockers(input: ImportTaskReadinessInput): Impo
 			key: 'search_url',
 			title: 'No search URL',
 			detail:
-				'This platform has no search page configured and the task has no search URL, so the scraper has nowhere to start.'
+				'This platform has no search page configured and the task has no search URL, so the import has nowhere to start.'
 		});
 	}
 

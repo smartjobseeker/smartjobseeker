@@ -2,8 +2,8 @@
  * Browser utilities for Playwright
  * Provides Chrome detection and browser context creation
  *
- * Uses persistent browser sessions that look like a normal browser
- * to anti-bot systems.
+ * Uses persistent browser sessions, so sign-ins and cookies carry over
+ * between runs as they do in any browser.
  */
 
 import { existsSync } from 'fs';

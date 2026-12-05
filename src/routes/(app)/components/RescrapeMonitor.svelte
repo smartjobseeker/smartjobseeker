@@ -148,21 +148,21 @@
 
 			if (!response.ok) {
 				status = 'error';
-				message = result.error || 'Failed to start rescrape';
+				message = result.error || 'Failed to start the import';
 				addLogEntry(`Error: ${message}`);
 				return;
 			}
 
 			if (result.status === 'already_queued') {
-				addLogEntry('Already queued for rescrape');
+				addLogEntry('Already queued to be imported again');
 			} else {
-				addLogEntry('Queued for rescrape');
+				addLogEntry('Queued to be imported again');
 			}
 
 			startPolling();
 		} catch (err) {
 			status = 'error';
-			message = err instanceof Error ? err.message : 'Failed to start rescrape';
+			message = err instanceof Error ? err.message : 'Failed to start the import';
 			addLogEntry(`Error: ${message}`);
 		}
 	}
@@ -201,7 +201,7 @@
 				stopPolling();
 
 				if (result.status === 'completed') {
-					addLogEntry('Rescrape completed successfully');
+					addLogEntry('Imported again');
 					// Reload history
 					loadHistory();
 					if (oncomplete) {
@@ -213,7 +213,7 @@
 						{
 							id: ++logIdCounter,
 							level: 'error',
-							message: result.message || 'Rescrape failed',
+							message: result.message || 'The import failed',
 							timestamp: new Date().toISOString()
 						}
 					];
@@ -240,7 +240,7 @@
 	}
 
 	async function cancelRescrape() {
-		if (!confirm('Cancel this rescrape?')) return;
+		if (!confirm('Cancel this import?')) return;
 		isCancelling = true;
 		try {
 			const response = await fetch(`/api/jobs/${jobId}/rescrape`, {
@@ -312,7 +312,7 @@
 		<div class="flex items-center justify-between border-b border-[var(--dash-border)] p-4">
 			<div class="flex items-center gap-3">
 				<h2 class="text-lg font-semibold text-[var(--dash-text)]">
-					Rescrape Job #{jobId}
+					Import job #{jobId} again
 				</h2>
 				{#if isActive}
 					<Spinner size="w-4 h-4" color="var(--dash-primary)" />
@@ -436,7 +436,7 @@
 					{#if isActive}
 						<BrowserView
 							statusMessage={isActive
-								? 'Watch the rescrape progress. You may need to intervene if a CAPTCHA or login is required.'
+								? 'Watch the import run. You may need to step in if the page asks for a sign-in or a check.'
 								: ''}
 						/>
 					{/if}
@@ -510,7 +510,7 @@
 						class="flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
 					>
 						<FontAwesomeIcon icon={faPlay} class="h-3 w-3" />
-						Start Rescrape
+						Start import
 					</button>
 				</div>
 			{:else}
@@ -526,7 +526,7 @@
 							{:else}
 								<FontAwesomeIcon icon={faStop} class="h-3 w-3" />
 							{/if}
-							Cancel Rescrape
+							Cancel import
 						</button>
 					{/if}
 					<button

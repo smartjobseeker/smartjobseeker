@@ -13,7 +13,7 @@
  * page and the auto-updater agree on the version.
  */
 
-export const DESKTOP_REPO = 'gitaarik/sjs-desktop';
+export const DESKTOP_REPO = 'smartjobseeker/desktop';
 export const DESKTOP_RELEASES_URL = `https://github.com/${DESKTOP_REPO}/releases/latest`;
 
 export interface DesktopDownload {

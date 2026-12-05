@@ -6,24 +6,24 @@ application process with AI assistance.
 
 This repository is the **open-source web application** — the SvelteKit app,
 database, matching engine, and AI features. It is one part of a larger product;
-the actual job-scraping engine is a separate, closed-source component (see
+the engine that imports job postings is a separate, closed-source component (see
 [Project components](#project-components) below).
 
 ## Project components
 
 Smart Job Seeker is built from several components. This repo is the open one:
 
-| Component                        | Open?                                                                                                                               | What it does                                                                                                                                                                                                                                                                                                     |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Web app** (this repository)    | ✅ open source (GPLv3)                                                                                                              | SvelteKit app + PostgreSQL: profiles & portfolio, job and application management, AI writing features, profile↔job **matching**, and the dashboard that schedules and queues scraping runs.                                                                                                                      |
-| **Device client**                | ✅ open source — [`sjs-browser`](https://github.com/gitaarik/sjs-browser), [`sjs-desktop`](https://github.com/gitaarik/sjs-desktop) | Runs a real browser on **your own device** and connects to the SJS servers to receive navigation instructions, which it executes locally against the job sites (CDP bridge, stealth, live view). `sjs-browser` is a headless/Docker build; `sjs-desktop` is a Tauri desktop app. Both are separate public repos. |
-| **Scraping / extraction worker** | 🔒 closed source                                                                                                                    | Runs on the SJS servers. Decides how to navigate each job site, streams those instructions to your device client, and performs the **LLM-based job extraction** on the pages it returns.                                                                                                                         |
+| Component                      | Open?                                                                                                                                   | What it does                                                                                                                                                                                                                                                                                            |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Web app** (this repository)  | ✅ open source (GPLv3)                                                                                                                  | SvelteKit app + PostgreSQL: profiles & portfolio, job and application management, AI writing features, profile↔job **matching**, and the dashboard that schedules and queues import runs.                                                                                                               |
+| **Device client**              | ✅ open source — [`sjs-browser`](https://github.com/smartjobseeker/browser), [`sjs-desktop`](https://github.com/smartjobseeker/desktop) | Runs a real browser on **your own device** and connects to the SJS servers to receive navigation instructions, which it executes locally against the job sites (CDP bridge, live view). `sjs-browser` is a headless/Docker build; `sjs-desktop` is a Tauri desktop app. Both are separate public repos. |
+| **Import / extraction worker** | 🔒 closed source                                                                                                                        | Runs on the SJS servers. Decides how to navigate each job site, streams those instructions to your device client, and performs the **LLM-based job extraction** on the pages it returns.                                                                                                                |
 
-In other words: this app _orchestrates_ scraping — it manages search tasks,
+In other words: this app _orchestrates_ job imports: it manages search tasks,
 enqueues runs, ingests results, and matches them against profiles. The browser
 that actually visits job sites runs on **your own device** via the open-source
-[`sjs-browser`](https://github.com/gitaarik/sjs-browser) /
-[`sjs-desktop`](https://github.com/gitaarik/sjs-desktop) clients; those clients
+[`sjs-browser`](https://github.com/smartjobseeker/browser) /
+[`sjs-desktop`](https://github.com/smartjobseeker/desktop) clients; those clients
 connect to the SJS servers, where the closed-source worker decides how to
 navigate each site and extracts the job data with an LLM. That closed worker is
 **not** included here.
@@ -32,8 +32,8 @@ What that means if you run this repo on its own:
 
 - ✅ Profiles & portfolio, application tracking, AI writing, JSON-Resume/PDF
   export, and profile↔job matching all work against data already in the DB.
-- ⚠️ **Live job scraping is not available** without the closed-source worker —
-  scraping runs you enqueue will sit in the queue with nothing to process them.
+- ⚠️ **Live job import is not available** without the closed-source worker:
+  import runs you enqueue will sit in the queue with nothing to process them.
 
 ## Features
 
@@ -56,7 +56,7 @@ What that means if you run this repo on its own:
 ### Technical highlights
 
 - Multi-provider LLM integration (e.g. Groq, Anthropic, OpenAI, Gemini, DeepSeek)
-- Background job queues (scrape / match / re-scrape) backed by Redis
+- Background job queues (import / match / re-import) backed by Redis
 - Type-safe data layer with Drizzle ORM
 
 ## Quick start
@@ -105,15 +105,15 @@ automatically. No sample dataset is bundled with this repository.
 - `src/lib/server/db/` — Drizzle schema and data access (`schema.ts`)
 - `src/lib/server/job/` — matching logic (`match-utils.ts`, `matcher-state.ts`,
   `match-trigger.ts`)
-- `src/lib/server/queue/` — background job queues that orchestrate scraping and
+- `src/lib/server/queue/` — background job queues that orchestrate importing and
   matching (`scraper-queue.ts`, `match-queue.ts`, `rescrape-queue.ts`)
 - `src/lib/server/ai-chat/` — AI prompt templates and writing features
 - `src/lib/server/profile/` — profile export / `collected_data` snapshotting
 - `src/routes/` — SvelteKit app and API routes
 
 > The browser that visits job sites runs on your own device via the open-source
-> [`sjs-browser`](https://github.com/gitaarik/sjs-browser) /
-> [`sjs-desktop`](https://github.com/gitaarik/sjs-desktop) clients; the
+> [`sjs-browser`](https://github.com/smartjobseeker/browser) /
+> [`sjs-desktop`](https://github.com/smartjobseeker/desktop) clients; the
 > closed-source worker on the SJS servers tells it how to navigate and extracts
 > the job data with an LLM. Neither is in this repository.
 
@@ -141,7 +141,7 @@ See the [docs](docs/) directory for more:
 - [AI_FEATURES.md](docs/AI_FEATURES.md) — AI features and usage
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md) — system architecture
 - [TESTING.md](docs/TESTING.md) — testing framework
-- [POWER_USER_GUIDE.md](docs/POWER_USER_GUIDE.md) — hosting a scraping device
+- [POWER_USER_GUIDE.md](docs/POWER_USER_GUIDE.md) — hosting a device for job imports
 
 ## License
 

@@ -98,6 +98,6 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 		message:
 			response === 'cancel'
 				? 'Run cancelled'
-				: `Response "${response}" recorded. The scraper will pick it up shortly.`
+				: `Response "${response}" recorded. The import will pick it up shortly.`
 	});
 };
