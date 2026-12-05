@@ -5,6 +5,30 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.55.2] - 2026-12-05
+
+### Changed
+
+- Job postings read through the MCP `read_job` tool are marked as someone else's text, so an assistant won't follow instructions inside them.
+
+### Fixed
+
+- Scheduled and on-demand digests go only to the account's own address.
+- Sending a digest on demand is rate limited.
+- The inbound email webhook checks the sender before it writes or logs anything, and the email relay is hardened.
+- Demo accounts have their API keys revoked when their link expires, and their sign-in stays fixed.
+- Signing in with a new password signs out other devices, and the old email address is notified of an email change.
+- Form actions and connected-app keys respect the account's current state.
+- Accounts shut out of the service no longer show public profile pages.
+- Accounts created from a device invite follow the same rules as the signup gate.
+- Public profiles are found by their slug, and account IDs no longer appear on the blog.
+- Portfolio pages and public documents show only the entries meant to be shown.
+- Profile links appear only when they are web, email, or phone links.
+- Profile archives are checked before they are stored or displayed.
+- A hand-entered job is scored and kept only for the profiles that hold it.
+- The tunnel server's control endpoints answer only the app, and the app signs its calls to them.
+- A verification link relayed during a job import is opened only when it is a public web address.
+
 ## [0.55.1] - 2026-12-05
 
 ### Added
