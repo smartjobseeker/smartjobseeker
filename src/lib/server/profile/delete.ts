@@ -20,6 +20,7 @@
 import { eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { profiles } from '#lib/server/db/schema.ts';
+import { deleteUnheldManualJobs, soleManualJobIds } from '#lib/server/jobs/manual-jobs.ts';
 import { collectProfileFileRefs, reapFileRefs, type ReapResult } from '#lib/server/uploads/reap.ts';
 
 export interface DeleteProfileResult {
@@ -37,8 +38,13 @@ export interface DeleteProfileResult {
  */
 export async function deleteProfile(profileId: number): Promise<DeleteProfileResult> {
 	const refs = await collectProfileFileRefs(profileId);
+	// The jobs this profile typed in and nobody else holds. `jobs` has no owner
+	// column for a cascade to follow, so they used to stay behind for good,
+	// text and all (jobs/manual-jobs.ts).
+	const ownJobs = await soleManualJobIds(profileId);
 
 	await db.delete(profiles).where(eq(profiles.id, profileId));
+	await deleteUnheldManualJobs(ownJobs);
 
 	const reaped = await reapFileRefs(refs);
 

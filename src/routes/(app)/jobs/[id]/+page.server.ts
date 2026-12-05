@@ -20,6 +20,7 @@ import { getProfileSkillIndex } from '#lib/server/profile/skill-visibility.ts';
 import { addMatchJob } from '#lib/server/queue/match-queue.ts';
 import { getSelectedProfileId } from '../../profile/utils';
 import { isStaffViewer } from '#lib/server/auth/guards.ts';
+import { holdsManualJob } from '#lib/server/jobs/manual-jobs.ts';
 import { parseJobDescription } from '#lib/server/jobs/parse-job-description.ts';
 import { parseIntOrNull, strArrayOrNull, strOrNull } from '#lib/server/jobs/job-fields.ts';
 import {
@@ -208,6 +209,17 @@ export const load: PageServerLoad = async ({ parent, params, locals }) => {
 	});
 
 	if (!job) {
+		error(404, 'Job not found');
+	}
+
+	// A hand-entered job is its holders' alone: the account that entered it or
+	// applied to it, and staff. To anyone else it is not there. Every other job
+	// came from a board that shows it to the world (jobs/manual-jobs.ts).
+	if (
+		job.created_manually &&
+		!isStaffViewer(locals) &&
+		!(await holdsManualJob(jobId, layoutData.user.id))
+	) {
 		error(404, 'Job not found');
 	}
 
