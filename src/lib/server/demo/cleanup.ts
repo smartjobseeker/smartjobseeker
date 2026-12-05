@@ -3,8 +3,9 @@
  *
  * Safety-first: this cuts off the demo user's access — drops their sessions
  * (forces logout), removes their device shares (stops scraping on the host's
- * devices), de-approves the account (blocks the API), unenrols their profile
- * from community matching — then flips the link to `expired`. Hard-deleting the
+ * devices), de-approves the account (blocks the API), revokes the device and
+ * connected-app keys it made, unenrols their profile from community matching
+ * — then flips the link to `expired`. Hard-deleting the
  * demo user + cloned data is a deliberate follow-up (no tested cascade for
  * profiles yet); deactivation is what matters for protecting the host's devices
  * and credits.
@@ -30,10 +31,12 @@
 import { and, eq, inArray, lte, ne, or } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import {
+	api_keys,
 	credential_shares,
 	demo_links,
 	device_shares,
 	match_config,
+	mcp_keys,
 	profiles,
 	sessions,
 	users
@@ -72,6 +75,16 @@ export async function cleanupExpiredDemoLinks(): Promise<DemoCleanupResult> {
 			// Guard with is_demo so we never touch a real account by accident.
 			.where(and(inArray(users.id, demoUserIds), eq(users.is_demo, true)));
 		usersDeactivated = res.rowCount ?? 0;
+
+		// And the keys the demo account made while it could: a device key and a
+		// connected-app key authenticate on a bearer token and never see the
+		// session that was just dropped. Guarded on is_demo like the rest.
+		const demoUsers = db
+			.select({ id: users.id })
+			.from(users)
+			.where(and(inArray(users.id, demoUserIds), eq(users.is_demo, true)));
+		await db.update(api_keys).set({ revoked: true }).where(inArray(api_keys.user_id, demoUsers));
+		await db.update(mcp_keys).set({ revoked: true }).where(inArray(mcp_keys.user_id, demoUsers));
 
 		// Stop the matcher scoring new jobs for a demo nobody can reach. Scoped
 		// through profiles.user_id and guarded on is_demo the same way the
