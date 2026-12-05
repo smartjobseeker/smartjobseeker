@@ -28,8 +28,8 @@ import { scoreGeneration } from '#lib/server/monitoring/product-scores.ts';
  * One endpoint for every capability, rather than routing each through the page
  * action that would otherwise do the write. Three reasons that isn't laziness:
  *
- *  - the two pages that have a details form both call the action
- *    `?/updateDetails`, over different field sets;
+ *  - a job's details form has a page action (`?/updateDetails`), an
+ *    application's details have none;
  *  - "edit the job attached to this application" has no page action at all;
  *  - the chat is global, and a proposal made on one page can be applied after
  *    the user has navigated somewhere else.
