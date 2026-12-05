@@ -20,7 +20,7 @@ import { and, desc, eq, type SQL } from 'drizzle-orm';
 import { mcp_keys, profiles, users } from '#lib/server/db/schema.ts';
 import { decryptCredential, encryptCredential } from '#lib/server/auth/crypto.ts';
 import { recordSeen } from '#lib/server/account/last-seen.ts';
-import { accountBlock } from '#lib/server/auth/guards.ts';
+import { accountBlock } from '#lib/server/auth/account-block.ts';
 
 /**
  * Distinct from `sjs_` so the two kinds of credential are told apart before any

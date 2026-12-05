@@ -2,7 +2,7 @@ import type { Profiles } from '#lib/server/db/schema.ts';
 import { db } from '#lib/server/db/index.ts';
 import { eq, and } from 'drizzle-orm';
 import { profile_versions, users } from '#lib/server/db/schema.ts';
-import { accountBlock } from '#lib/server/auth/guards.ts';
+import { accountBlock } from '#lib/server/auth/account-block.ts';
 import { validateToken } from '../auth/token-validation';
 
 /**
