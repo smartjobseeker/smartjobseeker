@@ -16,8 +16,6 @@ export const load: PageServerLoad = async ({ parent }) => {
 				email_digest_min_score: true,
 				email_digest_last_sent_at: true,
 				email_digest_preferred_hour: true,
-				email_digest_send_to: true,
-				email_address: true,
 				location_timezone: true,
 				browser_timezone: true
 			}
@@ -53,9 +51,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 			frequency_days: profile?.email_digest_frequency_days ?? 7,
 			min_score: profile?.email_digest_min_score ?? 70,
 			preferred_hour: profile?.email_digest_preferred_hour ?? 9,
-			send_to: profile?.email_digest_send_to ?? 'profile',
 			last_sent_at: profile?.email_digest_last_sent_at?.toISOString() ?? null,
-			email_address: profile?.email_address ?? null,
 			timezone,
 			account_email: userRecord?.email ?? user.email
 		}
