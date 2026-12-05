@@ -1,5 +1,4 @@
 import { launchBrowser } from '#lib/server/browser/utils.ts';
-import { config } from '#lib/server/config.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq, inArray } from 'drizzle-orm';
 import { profile_exports, profiles } from '#lib/server/db/schema.ts';
@@ -7,6 +6,7 @@ import { createProfileExport } from '#lib/server/profile/exports.ts';
 import { isAnonymousVersion } from '#lib/server/profile/anonymity.ts';
 import { printKeepingEntriesWhole } from '#lib/server/profile/page-breaks.ts';
 import { buildExportUrl } from '#lib/server/utils/export-url-builder.ts';
+import { authenticateRenderPage } from '#lib/server/profile/render-auth.ts';
 
 const APP_INTERNAL_URL = 'http://localhost:5173';
 
@@ -133,11 +133,9 @@ export async function generateVersionPdfs(
 		const page = await context.newPage();
 		await page.setViewportSize({ width: 1200, height: 1600 });
 
-		// Set internal auth headers to bypass access control
-		await page.setExtraHTTPHeaders({
-			'x-internal-render-secret': config.internalRenderSecret,
-			'x-internal-user-id': profile.user_id
-		});
+		// The owner's view of the page, asked for with the internal render
+		// headers, which only requests to the app carry.
+		await authenticateRenderPage(page, APP_INTERNAL_URL, profile.user_id);
 
 		const templateQuery = template ? `&template=${template}` : '';
 		const templateLabel = template ? ` [${template}]` : '';

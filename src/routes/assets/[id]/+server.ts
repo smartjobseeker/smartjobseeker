@@ -96,6 +96,10 @@ export const GET: RequestHandler = async ({ params }) => {
 		throw error(404);
 	}
 	if (!file.filename_disk) throw error(404);
+	if (!file.type || !PICTURE_TYPES.has(file.type)) {
+		console.warn(`[assets] refused ${params.id}: ${file.type ?? 'no type'} is not a picture`);
+		throw error(404);
+	}
 
 	let buffer: Buffer;
 	try {
@@ -104,8 +108,17 @@ export const GET: RequestHandler = async ({ params }) => {
 		throw error(404);
 	}
 
-	return image(buffer, file.type || 'application/octet-stream');
+	return image(buffer, file.type);
 };
+
+/**
+ * What a template asset may be served as. A template's artwork is pictures,
+ * and a row's type comes from the name its file arrived under, which a profile
+ * import takes from the archive. Without this list an archive could name an
+ * asset `page.html` and have it served from the app's own origin, to anyone,
+ * as a page: script that runs with the reader's session.
+ */
+const PICTURE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 
 function image(buffer: Buffer, type: string): Response {
 	return new Response(new Uint8Array(buffer), {
@@ -115,6 +128,10 @@ function image(buffer: Buffer, type: string): Response {
 			// served as what they claim to be. Sniffing is how a stored blob on the
 			// app origin turns into a document the browser will execute.
 			'X-Content-Type-Options': 'nosniff',
+			// And this covers the address being opened as a page of its own, which
+			// matters for an SVG rendition: nothing in it loads or runs, and it has
+			// no origin to act with. A picture shown in an <img> is not affected.
+			'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
 			'Cache-Control': 'public, max-age=31536000, immutable'
 		}
 	});

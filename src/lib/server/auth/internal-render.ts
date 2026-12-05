@@ -22,7 +22,14 @@
  * The public edge additionally strips both headers from inbound requests (see
  * `caddy/sites/{dev,preview,prod}`), so this is the second of two locks, not
  * the only one.
+ *
+ * The renderer sends the pair to the app and to nothing else
+ * (`renderHeadersFor`, used by `profile/render-auth.ts`). It used to set them
+ * as the page's extra headers, which every request the page made carried: a
+ * picture or a stylesheet on another host was handed the secret.
  */
+
+import { timingSafeEqual } from 'node:crypto';
 
 /**
  * The default that shipped in the oss repo, and therefore a secret in name
@@ -56,7 +63,37 @@ export function internalRenderUserId(
 	// as `{ id: '' }`, which no lookup matches and every ownership check on a
 	// falsy id has to defend against separately.
 	if (!presented || !userId) return null;
-	if (presented !== configured) return null;
+	if (!sameSecret(presented, configured as string)) return null;
 
 	return userId;
+}
+
+/** Compared in constant time, so a wrong guess does not say how wrong it was. */
+function sameSecret(presented: string, configured: string): boolean {
+	const a = Buffer.from(presented);
+	const b = Buffer.from(configured);
+	return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * The bypass headers for one request the renderer's page makes, or `null`
+ * when that request does not go to the app.
+ *
+ * "The app" is an exact origin, scheme, host and port: the address the
+ * renderer itself opened. Anything else the page loads gets no secret.
+ */
+export function renderHeadersFor(
+	requestUrl: string,
+	appOrigin: string,
+	secret: string,
+	userId: string
+): Record<string, string> | null {
+	let origin: string;
+	try {
+		origin = new URL(requestUrl).origin;
+	} catch {
+		return null;
+	}
+	if (origin !== new URL(appOrigin).origin) return null;
+	return { 'x-internal-render-secret': secret, 'x-internal-user-id': userId };
 }

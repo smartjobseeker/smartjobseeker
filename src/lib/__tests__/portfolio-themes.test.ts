@@ -12,7 +12,9 @@ import {
 	PORTFOLIO_SECTIONS,
 	isPortfolioSection,
 	themeSections,
-	type PortfolioThemeConfig
+	type PortfolioThemeConfig,
+	paletteStyle,
+	resolvePalette
 } from '../portfolio-themes';
 
 describe('themeSections', () => {
@@ -53,5 +55,34 @@ describe('isPortfolioSection', () => {
 		expect(isPortfolioSection('testimonials')).toBe(false);
 		expect(isPortfolioSection('')).toBe(false);
 		expect(isPortfolioSection('Header')).toBe(false);
+	});
+});
+
+/**
+ * A palette goes into the page root's `style` attribute as it is, so a value
+ * that is not a hex colour is not used. The theme form refuses one; a config
+ * a profile import stored has been through no form.
+ */
+describe('resolvePalette', () => {
+	it("uses the theme's own hex colours and its accent", () => {
+		const palette = resolvePalette(
+			{ accent: '#ff0000', palette: { dark: { surface: '#010203' } } },
+			'dark'
+		);
+		expect(palette.surface).toBe('#010203');
+		expect(palette.bright).toBe('#ff0000');
+	});
+
+	it('takes the layout default over a value that is not a hex colour', () => {
+		const hostile = 'red; background: url(https://example.com/a)';
+		const defaults = resolvePalette({}, 'light');
+		const palette = resolvePalette(
+			{ accent: hostile, palette: { light: { text: hostile, line: 'url(x)' } } },
+			'light'
+		);
+		expect(palette).toEqual(defaults);
+		expect(paletteStyle({ accent: hostile, palette: { dark: { shade: hostile } } })).not.toContain(
+			'url('
+		);
 	});
 });

@@ -105,10 +105,37 @@ describe('a public asset', () => {
 		expect(res.status).toBe(200);
 	});
 
-	it('falls back to a generic content type when the row has none', async () => {
-		mockQuery.mockResolvedValue(row({ filename_disk: 'abc.bin', type: null }));
+	// A template's artwork is pictures. The type comes from the name a file
+	// arrived under, and a profile import used to take that from the archive:
+	// `page.html` was stored as text/html and served here, to anyone, as a page
+	// on the app's own origin.
+	it.each(['text/html', 'application/json', 'application/pdf', 'image/svg+xml', null])(
+		'404s a file stored as %s without reading it',
+		async (type) => {
+			mockQuery.mockResolvedValue(row({ filename_disk: 'abc.bin', type }));
+			await expect(get(UUID)).rejects.toMatchObject({ status: 404 });
+			expect(mockReadFile).not.toHaveBeenCalled();
+		}
+	);
+
+	it.each(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])('serves %s', async (type) => {
+		mockQuery.mockResolvedValue(row({ type }));
 		const res = await get(UUID);
-		expect(res.headers.get('Content-Type')).toBe('application/octet-stream');
+		expect(res.headers.get('Content-Type')).toBe(type);
+	});
+
+	// Opened as a page of its own, nothing in the response loads or runs. That
+	// is what makes an SVG rendition safe to serve from this origin.
+	it('sends a sandboxing policy with every picture', async () => {
+		const policy = (await get(UUID)).headers.get('Content-Security-Policy') ?? '';
+		expect(policy).toContain("default-src 'none'");
+		expect(policy).toContain('sandbox');
+
+		mockQuery.mockResolvedValue([]);
+		mockPublicRendition.mockResolvedValue({ bytes: Buffer.from('<svg/>'), type: 'image/svg+xml' });
+		const rendition = await get(UUID);
+		expect(rendition.headers.get('Content-Type')).toBe('image/svg+xml');
+		expect(rendition.headers.get('Content-Security-Policy')).toContain('sandbox');
 	});
 
 	it('404s when no file and no public rendition holds it', async () => {

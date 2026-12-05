@@ -36,7 +36,7 @@ export type {
 // Export functions
 export { buildProfileExport, getProfileName } from './export-profile';
 export { buildFullExport } from './export-full';
-export { createExportZip, parseExportZip } from './export-zip';
+export { createExportZip, ImportArchiveTooLargeError, parseExportZip } from './export-zip';
 
 // Import functions
 export { importExportData, validateExportData, isLegacyFormat } from './import-data';

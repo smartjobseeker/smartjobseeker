@@ -28,7 +28,7 @@ import { BASE_LOCALE } from '#lib/resume-translations.ts';
 import { templateForStorage } from '#lib/resume-templates.ts';
 import { pdfSettingsFor, settleForPrint } from '#lib/server/profile/generate-version-pdfs.ts';
 import { launchBrowser } from '#lib/server/browser/utils.ts';
-import { config } from '#lib/server/config.ts';
+import { authenticateRenderPage } from '#lib/server/profile/render-auth.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { profiles } from '#lib/server/db/schema.ts';
@@ -105,12 +105,10 @@ export async function countVersionPages(
 		context = await launchBrowser({ headless: true });
 		const page = await context.newPage();
 		await page.setViewportSize({ width: 1200, height: 1600 });
-		// The render routes are public but version-aware; these headers are how
-		// the PDF generator asks for the owner's view of one.
-		await page.setExtraHTTPHeaders({
-			'x-internal-render-secret': config.internalRenderSecret,
-			'x-internal-user-id': profile.user_id
-		});
+		// The render routes are public but version-aware; the internal render
+		// headers are how the PDF generator asks for the owner's view of one,
+		// and only requests to the app carry them.
+		await authenticateRenderPage(page, APP_INTERNAL_URL, profile.user_id);
 		let longest = 0;
 		for (const locale of locales.length > 0 ? locales : [null]) {
 			const route = renderRoute(profile.slug, docType, versionSlug, template, locale);

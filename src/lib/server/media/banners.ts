@@ -32,6 +32,7 @@ import { loadFieldVariants } from '#lib/server/profile/field-variants.ts';
 import { foldAssetsIntoConfig } from '#lib/server/profile/presentation-templates.ts';
 import { bannerAlignment, bannerLine, type BannerTemplateConfig } from '#lib/banner-templates.ts';
 import { resolvePalette, type PortfolioThemeConfig } from '#lib/portfolio-themes.ts';
+import { templateFont } from '#lib/presentation-templates.ts';
 import { presetName, type SafeZone } from '#lib/media-library.ts';
 import { createMediaItem } from './items';
 import { chooseFormat, ensureRendered, findOrCreateRendition } from './renditions';
@@ -291,8 +292,10 @@ export async function bannerSources(
 				text: colour(palette.highlight, '#f3f4f6'),
 				accent: colour(palette.bright, '#6366f1'),
 				muted: colour(palette.text, '#9ca3af'),
-				headingFont: themeConfig.fonts?.heading ?? 'Poppins',
-				bodyFont: themeConfig.fonts?.body ?? 'Noto Sans'
+				// One of the bundled families or the default: the page below is
+				// built as a string, and a font is written into its stylesheet.
+				headingFont: templateFont(themeConfig.fonts?.heading, 'Poppins'),
+				bodyFont: templateFont(themeConfig.fonts?.body, 'Noto Sans')
 			},
 			pictures: {
 				logo: showLogo ? await assetPicture(own.get('logo') ?? themeAssets.get('logo')) : null,
