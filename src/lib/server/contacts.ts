@@ -68,7 +68,7 @@ export async function listContacts(userId: string): Promise<ContactWithUser[]> {
 			id: c.id,
 			status: c.status,
 			date_created: c.date_created,
-			user: c.user_recipient_id,
+			user: c.status === 'accepted' ? c.user_recipient_id : addressOnly(c.user_recipient_id),
 			direction: 'sent' as const
 		})),
 		...received.map((c) => ({
@@ -79,6 +79,18 @@ export async function listContacts(userId: string): Promise<ContactWithUser[]> {
 			direction: 'received' as const
 		}))
 	];
+}
+
+/**
+ * The other person as the sender of a request sees them until it is accepted:
+ * the address they typed and nothing more.
+ *
+ * A request needs only an email address, so with the name and picture in the
+ * answer it was a lookup: type an address, read who it belongs to. The person
+ * shows up in full once they have said yes.
+ */
+function addressOnly<T extends { id: string; email: string }>(user: T) {
+	return { id: user.id, name: null, email: user.email, image: null };
 }
 
 /**
@@ -142,7 +154,7 @@ export async function sendContactRequest(
 					id: existing.id,
 					status: 'pending',
 					date_created: existing.date_created,
-					user: recipient,
+					user: addressOnly(recipient),
 					direction: 'sent'
 				}
 			};
@@ -176,7 +188,7 @@ export async function sendContactRequest(
 			id: created.id,
 			status: 'pending',
 			date_created: created.date_created,
-			user: recipient,
+			user: addressOnly(recipient),
 			direction: 'sent'
 		}
 	};

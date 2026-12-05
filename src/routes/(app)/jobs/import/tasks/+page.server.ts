@@ -1,6 +1,7 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
+import { platformOpenTo } from '#lib/server/job-platforms/access.ts';
 import { and, asc, desc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import {
 	api_keys,
@@ -172,7 +173,9 @@ async function getOrCreatePlatform(
 	isNew: boolean,
 	loginPageUrl: string | null = null,
 	createdByUserId: string | null = null,
-	searchPageUrl: string | null = null
+	searchPageUrl: string | null = null,
+	/** Who is asking, for the sites that are not everyone's (job-platforms/access.ts). */
+	asker: { profileId: number | null; isAdmin: boolean } = { profileId: null, isAdmin: false }
 ): Promise<ResolvedPlatform | null> {
 	// Fast path: existing platform_id, no creation needed (AI suggestions hit
 	// this — they pass platform_id directly without a URL).
@@ -189,6 +192,11 @@ async function getOrCreatePlatform(
 			}
 		});
 		if (!row) return null;
+		// A site this account may not pick reads as one that is not there: the
+		// id is a form field, and the form only ever offered the open ones.
+		if (!createdByUserId || !(await platformOpenTo(id, { userId: createdByUserId, ...asker }))) {
+			return null;
+		}
 		// Same fill-gaps-on-your-own-row rule the create branch below applies,
 		// and for the same reason: `job_platforms` is shared. This used to write
 		// whatever the form sent, unconditionally — and because an absent field
@@ -512,7 +520,8 @@ export const actions: Actions = {
 			platformIsNew,
 			loginPageUrl,
 			user.id,
-			searchPageUrl
+			searchPageUrl,
+			{ profileId, isAdmin: !!(user as { is_admin?: boolean }).is_admin }
 		);
 		const resolvedPlatformId = resolvedPlatform?.id ?? null;
 
@@ -734,7 +743,9 @@ export const actions: Actions = {
 			platformName,
 			platformIsNew,
 			loginPageUrl,
-			user.id
+			user.id,
+			null,
+			{ profileId, isAdmin: !!(user as { is_admin?: boolean }).is_admin }
 		);
 		const resolvedPlatformId = resolvedPlatform?.id ?? null;
 

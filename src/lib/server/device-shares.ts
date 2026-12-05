@@ -139,7 +139,21 @@ export async function unshareDevice(
 }
 
 /** List shares for a specific device (who it's shared with). */
-export async function listDeviceShares(apiKeyId: number) {
+/**
+ * Who a device is shared with, for its owner.
+ *
+ * `ownerId` is who is asking. The list is names, addresses and pictures of
+ * other people, so it is the owner's alone: for anyone else, and for a device
+ * that does not exist, it is empty. It used to take the device id on its own,
+ * and the endpoint passed whatever number the caller sent.
+ */
+export async function listDeviceShares(apiKeyId: number, ownerId: string) {
+	const owned = await db.query.api_keys.findFirst({
+		where: and(eq(api_keys.id, apiKeyId), eq(api_keys.user_id, ownerId)),
+		columns: { id: true }
+	});
+	if (!owned) return [];
+
 	return db.query.device_shares.findMany({
 		where: eq(device_shares.api_key_id, apiKeyId),
 		columns: {

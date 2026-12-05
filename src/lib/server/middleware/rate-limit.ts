@@ -266,6 +266,18 @@ export const inviteSignupRateLimiter = new RateLimiter({
 });
 
 /**
+ * Contact requests, keyed on the sender's account. A request is made by email
+ * address and its answer says whether that address has an account, which a
+ * loop over a list of addresses would turn into a membership test. Nobody
+ * adds contacts at that rate: five at once, then one every ten minutes.
+ */
+export const contactRequestRateLimiter = new RateLimiter({
+	name: 'contact_request',
+	maxTokens: 5,
+	refillRate: 1 / 600
+});
+
+/**
  * Create a rate limit response
  */
 export function createRateLimitResponse(retryAfter: number = 60): Response {
