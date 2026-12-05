@@ -136,7 +136,12 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, getCl
 	// Only what the page renders: the tree is serialised into it, and the rest
 	// of it is private. See server/profile/page-profile.ts.
 	return {
-		profile: pageProfile(profile, shownVersionId, translator.locale),
+		profile: pageProfile(
+			profile,
+			shownVersionId,
+			translator.locale,
+			format === 'cv' ? 'cv' : 'resume'
+		),
 		locale: translator.locale,
 		versionId: token.profile_version,
 		format

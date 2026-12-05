@@ -91,8 +91,9 @@ export const load: PageServerLoad = async ({ params, url, locals, getClientAddre
 	);
 
 	// Only what the page renders: the tree is serialised into it, and the rest
-	// of it is private. See server/profile/page-profile.ts.
-	const page = pageProfile(profile, shownVersionId, translator.locale);
+	// of it is private, the rows this document leaves out included. See
+	// server/profile/page-profile.ts.
+	const page = pageProfile(profile, shownVersionId, translator.locale, 'resume');
 
 	return {
 		profile: page,
