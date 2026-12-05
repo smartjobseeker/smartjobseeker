@@ -29,7 +29,36 @@ export function isTemplateKind(value: string): value is TemplateKind {
 }
 
 /** Font families the generic renderer bundles (config picks by family name). */
-export type TemplateFont = 'Poppins' | 'Carlito' | 'Noto Sans' | 'Instrument Sans';
+export const TEMPLATE_FONTS = ['Poppins', 'Carlito', 'Noto Sans', 'Instrument Sans'] as const;
+export type TemplateFont = (typeof TEMPLATE_FONTS)[number];
+
+/**
+ * A config's font, or the fallback when it is not one of the bundled families.
+ *
+ * A template config is JSON a profile import stores as it finds it, and every
+ * renderer writes the font into a stylesheet or a `style` attribute. So the
+ * value is checked here, where it is used, and not only in the editor's form:
+ * anything that is not a bundled family name could otherwise close the
+ * declaration and add its own, a `url()` among them, on a public page and in
+ * the headless browser that prints documents and draws banners.
+ */
+export function templateFont(value: unknown, fallback: TemplateFont): TemplateFont {
+	return TEMPLATE_FONTS.includes(value as TemplateFont) ? (value as TemplateFont) : fallback;
+}
+
+const HEX_COLOUR = /^#[0-9a-f]{3,8}$/i;
+
+/** Whether a value is a hex colour, the only form a template's colour takes. */
+export function isHexColour(value: unknown): value is string {
+	return typeof value === 'string' && HEX_COLOUR.test(value);
+}
+
+/** A config's colour, or the fallback when it is not a hex colour. See `templateFont`. */
+export function templateColour(value: unknown, fallback: string): string;
+export function templateColour(value: unknown, fallback: null): string | null;
+export function templateColour(value: unknown, fallback: string | null): string | null {
+	return isHexColour(value) ? value : fallback;
+}
 
 /**
  * The columns every kind has. `config` is deliberately unknown here: what it
@@ -43,7 +72,16 @@ export interface PresentationTemplateRow {
 	config: unknown;
 }
 
-/** URL for an uploaded asset file (served by the app's /assets/[uuid] route). */
+const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * URL for an uploaded asset file (served by the app's /assets/[uuid] route).
+ *
+ * Nothing for a value that is not a file id. An imported config can name
+ * anything in an asset slot, and the result goes into `src`, `href` and
+ * `url('…')`: a path with `..` in it would have the page request another
+ * route of the app, and a quote would end the `url()`.
+ */
 export function assetUrl(fileId: string | null | undefined): string | null {
-	return fileId ? `/assets/${fileId}` : null;
+	return typeof fileId === 'string' && FILE_ID.test(fileId) ? `/assets/${fileId}` : null;
 }

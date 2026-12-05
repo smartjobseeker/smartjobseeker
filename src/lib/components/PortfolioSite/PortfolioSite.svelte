@@ -31,7 +31,7 @@
 	} from './brief-entries';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import { themeSections, type PortfolioTheme } from '#lib/portfolio-themes.ts';
-	import { assetUrl } from '#lib/presentation-templates.ts';
+	import { assetUrl, templateColour, templateFont } from '#lib/presentation-templates.ts';
 	import { formatDateRangeVerbose } from '#lib/tools/date-utils.ts';
 	import { rolePlace } from '#lib/work-mode.ts';
 	import type { PortfolioSeoUrls } from '#lib/portfolio-seo.ts';
@@ -70,9 +70,10 @@
 
 	const config = $derived(theme?.config ?? {});
 	const sections = $derived(themeSections(config));
-	const accent = $derived(config.accent ?? '#2563eb');
-	const headingFont = $derived(config.fonts?.heading ?? 'Poppins');
-	const bodyFont = $derived(config.fonts?.body ?? 'Noto Sans');
+	// Checked, not trusted: these go into the root's `style` (see `templateFont`).
+	const accent = $derived(templateColour(config.accent, '#2563eb'));
+	const headingFont = $derived(templateFont(config.fonts?.heading, 'Poppins'));
+	const bodyFont = $derived(templateFont(config.fonts?.body, 'Noto Sans'));
 
 	const lists = $derived(siteLists(profile, versionId));
 	const show = $derived(lists.show);

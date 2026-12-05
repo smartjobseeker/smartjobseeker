@@ -12,7 +12,7 @@
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { paletteStyle, themeLayout, type PortfolioTheme } from '#lib/portfolio-themes.ts';
-	import { assetUrl } from '#lib/presentation-templates.ts';
+	import { assetUrl, templateColour, templateFont } from '#lib/presentation-templates.ts';
 
 	interface Props {
 		theme: PortfolioTheme;
@@ -27,10 +27,12 @@
 
 	const config = $derived(theme.config);
 	const scheme = $derived(config.colorScheme ?? 'auto');
-	const headingFont = $derived(config.fonts?.heading ?? 'Noto Sans');
-	const bodyFont = $derived(config.fonts?.body ?? 'Noto Sans');
+	const headingFont = $derived(templateFont(config.fonts?.heading, 'Noto Sans'));
+	const bodyFont = $derived(templateFont(config.fonts?.body, 'Noto Sans'));
 	// A basic theme's one colour is its accent; the showcase has a palette.
-	const accent = $derived(themeLayout(config) === 'basic' ? (config.accent ?? null) : null);
+	const accent = $derived(
+		themeLayout(config) === 'basic' ? templateColour(config.accent, null) : null
+	);
 	const query = $derived(token ? `?t=${encodeURIComponent(token)}` : '');
 	const siteHref = $derived(resolve('/p/[slug]/portfolio', { slug }) + query);
 	const blogHref = $derived(resolve('/p/[slug]/portfolio/blog', { slug }) + query);

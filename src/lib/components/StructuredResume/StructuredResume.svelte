@@ -10,6 +10,7 @@
 	import { isContactHidden } from '#lib/resume-contact-fields.ts';
 	import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 	import { assetUrl, documentSections, type ResumeTemplateConfig } from '#lib/resume-templates.ts';
+	import { templateColour, templateFont } from '#lib/presentation-templates.ts';
 	import { templateLabel } from '#lib/resume-template-labels.ts';
 	import { resumeDocumentDescription, resumeDocumentTitle } from '#lib/resume-head.ts';
 	import { headlineWithPlace } from '#lib/work-mode.ts';
@@ -93,9 +94,11 @@
 	// --- template config → local branding values ---
 	// Everything that reads the props is derived from them, so the document
 	// renders whatever profile and template it is given rather than the first.
-	const accent = $derived(config.accent ?? '#ffd400');
-	const headingFont = $derived(config.fonts?.heading ?? 'Poppins');
-	const bodyFont = $derived(config.fonts?.body ?? 'Carlito');
+	// Checked, not trusted: an imported config holds whatever its archive said,
+	// and these three go into the `style` attribute below.
+	const accent = $derived(templateColour(config.accent, '#ffd400'));
+	const headingFont = $derived(templateFont(config.fonts?.heading, 'Poppins'));
+	const bodyFont = $derived(templateFont(config.fonts?.body, 'Carlito'));
 	const A = $derived(config.assets ?? {});
 	const badgeUrl = $derived(assetUrl(A.badge));
 	const screenBgUrl = $derived(assetUrl(A.screenBackground));

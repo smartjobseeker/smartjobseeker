@@ -62,7 +62,7 @@ describe('personJsonLd', () => {
 					github_profile: 'github.com/jane',
 					personal_website: 'https://jane.example/'
 				},
-				{ assets: { photo: 'photo-id' } },
+				{ assets: { photo: '3f4a9c02-1b7e-4d51-9c8a-2e6f70b1d4aa' } },
 				urls
 			)
 		);
@@ -73,7 +73,7 @@ describe('personJsonLd', () => {
 			jobTitle: 'Engineer',
 			description: 'Builds things',
 			url: 'https://jane.example/',
-			image: 'https://dev.example.com/assets/photo-id',
+			image: 'https://dev.example.com/assets/3f4a9c02-1b7e-4d51-9c8a-2e6f70b1d4aa',
 			sameAs: ['https://www.linkedin.com/in/jane']
 		});
 	});

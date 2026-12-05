@@ -21,6 +21,74 @@ import type {
 const MAX_IMPORT_DOCUMENT_BYTES = 100 * 1024 * 1024;
 
 /**
+ * Ceiling on everything an import ZIP may inflate to, `data.json` included.
+ *
+ * The upload itself is capped at 100 MB, and what fills a real archive is
+ * pictures, which do not compress: an honest one inflates to little more than
+ * it weighs. Without a ceiling a few megabytes of zeros named as a picture
+ * inflated into the app's memory in full, and every entry the manifest named
+ * was held at once.
+ */
+export const MAX_IMPORT_INFLATED_BYTES = 400 * 1024 * 1024;
+
+/** Ceiling on the entries an import ZIP may hold. A profile has hundreds at most. */
+export const MAX_IMPORT_ENTRIES = 20_000;
+
+/** Thrown for an archive over one of the ceilings above; its message is for the person importing. */
+export class ImportArchiveTooLargeError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'ImportArchiveTooLargeError';
+	}
+}
+
+/** JSZip keeps the size the archive declares for an entry on its internal data object. */
+function declaredSize(file: JSZip.JSZipObject): number | null {
+	const data = (file as unknown as { _data?: { uncompressedSize?: number } })._data;
+	return typeof data?.uncompressedSize === 'number' ? data.uncompressedSize : null;
+}
+
+/**
+ * Reads entries against one shared allowance.
+ *
+ * An entry is refused on the size it declares, before anything is inflated,
+ * and read as a stream that stops once it passes what is left: the declared
+ * size is the archive's own word, and an archive can lie.
+ */
+function inflateWithin(limit: number) {
+	let used = 0;
+	const tooLarge = () =>
+		new ImportArchiveTooLargeError(
+			`This archive unpacks to more than ${Math.round(limit / (1024 * 1024))} MB, which is more than an import takes.`
+		);
+
+	return async function read(file: JSZip.JSZipObject): Promise<Buffer> {
+		const declared = declaredSize(file);
+		if (declared !== null && used + declared > limit) throw tooLarge();
+
+		const chunks: Buffer[] = [];
+		let size = 0;
+		await new Promise<void>((resolve, reject) => {
+			const stream = file.nodeStream('nodebuffer');
+			stream.on('data', (chunk: Buffer) => {
+				size += chunk.length;
+				if (used + size > limit) {
+					stream.pause();
+					stream.removeAllListeners('data');
+					reject(tooLarge());
+					return;
+				}
+				chunks.push(chunk);
+			});
+			stream.on('error', reject);
+			stream.on('end', resolve);
+		});
+		used += size;
+		return Buffer.concat(chunks, size);
+	};
+}
+
+/**
  * Create a ZIP file containing export data, media files and document text
  */
 export async function createExportZip(
@@ -62,7 +130,11 @@ export async function createExportZip(
 /**
  * Parse a ZIP export file
  */
-export async function parseExportZip(zipBuffer: Buffer): Promise<{
+export async function parseExportZip(
+	zipBuffer: Buffer,
+	/** The inflated ceiling, for a test that cannot build a 400 MB archive. */
+	maxInflatedBytes: number = MAX_IMPORT_INFLATED_BYTES
+): Promise<{
 	data: ExportData;
 	mediaFiles: Map<string, Buffer>;
 	documentTexts: Map<string, string>;
@@ -70,6 +142,12 @@ export async function parseExportZip(zipBuffer: Buffer): Promise<{
 	libraryFiles: Map<string, Buffer>;
 }> {
 	const zip = await JSZip.loadAsync(zipBuffer);
+	if (Object.keys(zip.files).length > MAX_IMPORT_ENTRIES) {
+		throw new ImportArchiveTooLargeError(
+			`This archive holds more than ${MAX_IMPORT_ENTRIES.toLocaleString('en-US')} files, which is more than an import takes.`
+		);
+	}
+	const read = inflateWithin(maxInflatedBytes);
 
 	// Read JSON data
 	const dataFile = zip.file('data.json');
@@ -77,7 +155,7 @@ export async function parseExportZip(zipBuffer: Buffer): Promise<{
 		throw new Error('Invalid export ZIP: missing data.json');
 	}
 
-	const dataJson = await dataFile.async('string');
+	const dataJson = (await read(dataFile)).toString('utf-8');
 	const data = JSON.parse(dataJson) as ExportData;
 
 	// Read media files
@@ -87,7 +165,7 @@ export async function parseExportZip(zipBuffer: Buffer): Promise<{
 		for (const mediaFile of data.media_files) {
 			const file = zip.file(mediaFile.archivePath);
 			if (file) {
-				const buffer = await file.async('nodebuffer');
+				const buffer = await read(file);
 				mediaFiles.set(mediaFile.path, buffer);
 			}
 		}
@@ -105,7 +183,7 @@ export async function parseExportZip(zipBuffer: Buffer): Promise<{
 				const file = zip.file(documentFile.archivePath);
 				if (!file) continue;
 
-				const text = await file.async('string');
+				const text = (await read(file)).toString('utf-8');
 				totalBytes += Buffer.byteLength(text, 'utf-8');
 
 				if (totalBytes > MAX_IMPORT_DOCUMENT_BYTES) {
@@ -126,7 +204,7 @@ export async function parseExportZip(zipBuffer: Buffer): Promise<{
 		for (const asset of template.assets ?? []) {
 			const file = zip.file(asset.archivePath);
 			if (file) {
-				templateAssets.set(asset.archivePath, await file.async('nodebuffer'));
+				templateAssets.set(asset.archivePath, await read(file));
 			}
 		}
 	}
@@ -141,7 +219,7 @@ export async function parseExportZip(zipBuffer: Buffer): Promise<{
 		].filter((path): path is string => typeof path === 'string' && path.length > 0);
 		for (const path of paths) {
 			const file = zip.file(path);
-			if (file) libraryFiles.set(path, await file.async('nodebuffer'));
+			if (file) libraryFiles.set(path, await read(file));
 		}
 	}
 

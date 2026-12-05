@@ -68,7 +68,7 @@
 		type PortfolioSection,
 		type PortfolioTheme
 	} from '#lib/portfolio-themes.ts';
-	import { assetUrl } from '#lib/presentation-templates.ts';
+	import { assetUrl, templateFont } from '#lib/presentation-templates.ts';
 	import { formatDateRangeVerbose } from '#lib/tools/date-utils.ts';
 	import { getProfilePhotoUrl } from '#lib/utils/profile-photo-url.ts';
 	import { getEducationLogoUrl, getWorkExperienceLogoUrl } from '#lib/utils/entity-media-url.ts';
@@ -145,9 +145,10 @@
 
 	const config = $derived(theme.config);
 	const sections = $derived(pageSections(config, page));
-	const headingFont = $derived(config.fonts?.heading ?? 'Noto Sans');
+	// Checked, not trusted: both fonts go into the root's `style` (see `templateFont`).
+	const headingFont = $derived(templateFont(config.fonts?.heading, 'Noto Sans'));
 	const headerArt = $derived(isHeaderArt(config.headerArt) ? config.headerArt : null);
-	const bodyFont = $derived(config.fonts?.body ?? 'Noto Sans');
+	const bodyFont = $derived(templateFont(config.fonts?.body, 'Noto Sans'));
 
 	const lists = $derived(siteLists(profile, versionId));
 	const show = $derived(lists.show);

@@ -17,7 +17,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	BURNED_RENDER_SECRET,
 	internalRenderEnabled,
-	internalRenderUserId
+	internalRenderUserId,
+	renderHeadersFor
 } from '../internal-render';
 
 const REAL = 'a-real-secret-nobody-else-has';
@@ -116,5 +117,35 @@ describe('internalRenderUserId', () => {
 
 	it('refuses a request carrying neither header', () => {
 		expect(internalRenderUserId(new Headers(), REAL)).toBeNull();
+	});
+});
+
+/**
+ * The other half: who the renderer shows the secret to. Its page loads
+ * whatever the document names, and for a while every one of those requests
+ * carried the pair.
+ */
+describe('renderHeadersFor', () => {
+	const APP = 'http://localhost:5173';
+
+	it('signs a request to the app', () => {
+		expect(renderHeadersFor(`${APP}/p/alex/resume?version=x`, APP, REAL, 'user-1')).toEqual({
+			'x-internal-render-secret': REAL,
+			'x-internal-user-id': 'user-1'
+		});
+		expect(renderHeadersFor(`${APP}/assets/abc`, `${APP}/`, REAL, 'user-1')).not.toBeNull();
+	});
+
+	it.each([
+		'https://example.com/pixel.png',
+		'http://localhost:5174/p/alex/resume',
+		'https://localhost:5173/p/alex/resume',
+		'http://localhost.example.com:5173/x',
+		'http://localhost:5173.example.com/x',
+		'http://127.0.0.1:5173/p/alex/resume',
+		'data:text/html,<p>x</p>',
+		'not a url'
+	])('leaves %s unsigned', (url) => {
+		expect(renderHeadersFor(url, APP, REAL, 'user-1')).toBeNull();
 	});
 });

@@ -11,6 +11,14 @@
  * its original ids and renders without those images, which beats losing the
  * layout, fonts and colours too.
  *
+ * An archive is whatever its sender made it, so two things are checked here.
+ * An asset is stored only when its bytes are a picture, under a name this file
+ * gives it: `/assets/[id]` serves template assets to anyone, and the archive's
+ * own name used to decide the type they were served as. And an asset row is
+ * written only for a file this import stored. A config can name any uuid, and
+ * a row for a file that was already there would have made someone else's
+ * upload a public asset of this template, and a part of its next export.
+ *
  * The rewritten ids are then lifted out of the config into
  * `presentation_template_assets`, where they live now. This happens on import
  * rather than in the archive format because an archive written before that table
@@ -22,13 +30,13 @@
 import { dbDirect } from '#lib/server/db/index.ts';
 import { eq, inArray } from 'drizzle-orm';
 import {
-	files,
 	media_renditions,
 	presentation_template_assets,
 	presentation_templates
 } from '#lib/server/db/schema.ts';
 import { uploadFile } from '#lib/server/files.ts';
-import { stripImageMetadata } from '#lib/server/uploads/public-image.ts';
+import { rasterFormat, stripImageMetadata } from '#lib/server/uploads/public-image.ts';
+import { FORMAT_EXTENSIONS, FORMAT_MIME_TYPES } from '#lib/server/media/originals.ts';
 import type { ExportedResumeTemplate } from './types';
 import { templateKey } from './import-media-library';
 import {
@@ -142,6 +150,8 @@ export async function importResumeTemplates(
 
 	for (const template of templates) {
 		const idMap = new Map<string, string>();
+		// The files this template's assets were stored as, just now.
+		const stored = new Set<string>();
 
 		for (const asset of template.assets ?? []) {
 			const rendition = asset.rendition ? renditionIds.get(asset.file_id) : undefined;
@@ -157,15 +167,34 @@ export async function importResumeTemplates(
 				continue;
 			}
 
+			const format = rasterFormat(buffer);
+			if (!format) {
+				console.warn(`[Import] Template asset is not a picture, skipped: ${asset.archivePath}`);
+				continue;
+			}
+
 			try {
+				// The name keeps the archive's stem for the admin file browser and
+				// takes its extension from the bytes, as the stored type does.
+				const stem =
+					String(asset.filename ?? '')
+						.split(/[\\/]/)
+						.pop()
+						?.replace(/\.[^.]*$/, '')
+						.replace(/[^\w .-]+/g, '')
+						.trim()
+						.slice(0, 100) || 'asset';
+				const filename = `${stem}${FORMAT_EXTENSIONS[format]}`;
 				const uploaded = await uploadFile({
 					// Template artwork is served publicly from `/assets/[id]`, so an
 					// image loses its EXIF on the way in (see public-image.ts).
 					buffer: await stripImageMetadata(buffer),
-					filename: asset.filename,
-					title: asset.filename
+					filename,
+					title: filename,
+					mimeType: FORMAT_MIME_TYPES[format]
 				});
 				idMap.set(asset.file_id, uploaded.id);
+				stored.add(uploaded.id);
 				assetsRestored++;
 			} catch (error) {
 				console.warn(`[Import] Could not restore template asset ${asset.filename}:`, error);
@@ -216,23 +245,14 @@ export async function importResumeTemplates(
 			.returning({ id: presentation_templates.id });
 		if (template.slug) templateIds.set(templateKey(kind, template.slug), row.id);
 
-		// `file_id` is a real foreign key, so an id the archive named but never
-		// restored (a missing asset, or an export from an instance whose file
-		// store had already lost it) would fail the insert and take the whole
-		// template with it. Only ids that exist become rows; the rest are dropped,
-		// which is what a broken reference was already worth.
+		// Only a file this import stored for this template becomes a row. An id
+		// the archive named but never restored (a missing asset, or an export
+		// from an instance whose file store had already lost it) is dropped,
+		// which is what a broken reference was already worth. So is an id that
+		// happens to be a file here already: that file is someone's upload, and
+		// a row would publish it.
 		if (assets.length > 0) {
-			const known = new Set(
-				(
-					await dbDirect.query.files.findMany({
-						where: inArray(
-							files.id,
-							assets.map((a) => a.fileId)
-						),
-						columns: { id: true }
-					})
-				).map((f) => f.id)
-			);
+			const known = stored;
 			const renditionAssets = assets.filter((a) => restoredRenditions.has(a.fileId));
 			const knownRenditions = new Set(
 				renditionAssets.length

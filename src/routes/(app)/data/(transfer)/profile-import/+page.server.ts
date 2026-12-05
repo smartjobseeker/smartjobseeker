@@ -7,6 +7,7 @@ import {
 	importExportData,
 	validateExportData,
 	isLegacyFormat,
+	ImportArchiveTooLargeError,
 	parseExportZip,
 	importMediaFiles,
 	type ExportData
@@ -222,6 +223,7 @@ export const actions: Actions = {
 			if (isRedirect(e)) {
 				throw e;
 			}
+			if (e instanceof ImportArchiveTooLargeError) return fail(413, { error: e.message });
 			console.error('Import failed:', e);
 			const message = e instanceof Error ? e.message : 'Import failed';
 			return fail(500, { error: message });

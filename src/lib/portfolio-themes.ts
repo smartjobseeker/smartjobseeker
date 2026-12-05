@@ -13,7 +13,7 @@
  * comment on `presentation_templates`.
  */
 
-import type { TemplateFont } from './presentation-templates';
+import { isHexColour, type TemplateFont } from './presentation-templates';
 
 /**
  * Sections a portfolio can show, in the order a fresh theme shows them.
@@ -169,12 +169,14 @@ export function resolvePalette(
 	scheme: PaletteScheme
 ): Record<PaletteRole, string> {
 	const own = config.palette?.[scheme] ?? {};
-	const accented: PortfolioPalette = config.accent
+	const accented: PortfolioPalette = isHexColour(config.accent)
 		? { bright: config.accent, highlight: config.accent }
 		: {};
 	const resolved = { ...DEFAULT_PALETTE[scheme] };
 	for (const role of PALETTE_ROLES) {
-		const value = own[role] ?? accented[role];
+		// Hex or nothing: these go into a `style` attribute and a banner's
+		// stylesheet as they are (see `templateFont`).
+		const value = isHexColour(own[role]) ? own[role] : accented[role];
 		if (value) resolved[role] = value;
 	}
 	return resolved;
