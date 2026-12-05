@@ -6,6 +6,10 @@ import { profiles, users } from '#lib/server/db/schema.ts';
 import { requireAuth, parseIntParam, requireProfileAccess } from '#lib/server/utils/api-helpers.ts';
 import { sendDigestEmail } from '#lib/server/email/digest.ts';
 import { loadDigestMatches } from '#lib/server/email/digest-matches.ts';
+import {
+	createRateLimitResponse,
+	digestSendNowRateLimiter
+} from '#lib/server/middleware/rate-limit.ts';
 
 const ALLOWED_FREQUENCIES = [1, 2, 3, 5, 7, 14];
 const ALLOWED_MIN_SCORES = [50, 60, 70, 80, 90];
@@ -167,6 +171,9 @@ export const POST: RequestHandler = async ({ params, locals, url }) => {
 	const user = requireAuth(locals);
 	const profileId = parseIntParam(params.id, 'profile');
 	await requireProfileAccess(profileId, user.id);
+	if (!(await digestSendNowRateLimiter.consumeKey(user.id))) {
+		return createRateLimitResponse(digestSendNowRateLimiter.retryAfterSeconds());
+	}
 
 	const profile = await db.query.profiles.findFirst({
 		where: eq(profiles.id, profileId),
