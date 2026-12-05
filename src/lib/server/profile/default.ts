@@ -4,7 +4,7 @@
  */
 
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import {
 	certificate_skills,
 	certificates,
@@ -235,6 +235,33 @@ export async function getProfileByIdentifier(identifier?: string | number) {
 
 	return db.query.profiles.findFirst({
 		where: eq(profiles.slug, String(identifier)),
+		with: PROFILE_INCLUDE
+	});
+}
+
+/**
+ * The profile a public address names: `/p/<slug>/…`.
+ *
+ * By slug. `getProfileByIdentifier` reads a number as a profile id first,
+ * which is right for the app's own callers and wrong for an address anyone
+ * can type: `/p/1/resume`, `/p/2/resume` and so on walked every profile with
+ * a published document, whatever its owner had named it.
+ *
+ * A number still finds a profile that has no slug at all, since that is the
+ * only address such a profile has (the posts pages link to it that way). A
+ * profile gets a slug when it is made; the ones without are copies and old
+ * imports.
+ */
+export async function getProfileForPublicPage(slug: string) {
+	const named = await db.query.profiles.findFirst({
+		where: eq(profiles.slug, slug),
+		with: PROFILE_INCLUDE
+	});
+	if (named) return named;
+
+	if (!/^[1-9]\d{0,14}$/.test(slug)) return undefined;
+	return db.query.profiles.findFirst({
+		where: and(eq(profiles.id, Number(slug)), isNull(profiles.slug)),
 		with: PROFILE_INCLUDE
 	});
 }

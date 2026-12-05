@@ -15,7 +15,7 @@ const mockThemeById = vi.fn();
 const mockThemes = vi.fn();
 
 vi.mock('#lib/server/profile/default.ts', () => ({
-	getProfileByIdentifier: () => mockProfile()
+	getProfileForPublicPage: () => mockProfile()
 }));
 vi.mock('#lib/server/db/index.ts', () => ({
 	db: {

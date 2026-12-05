@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { getProfileByIdentifier } from '#lib/server/profile/default.ts';
+import { getProfileForPublicPage } from '#lib/server/profile/default.ts';
 import { getLatestExportWithFile } from '#lib/server/profile/export-files.ts';
 import { checkProfileAccess, getVersionSlugById } from '#lib/server/profile/access-control.ts';
 import { incrementTokenVisit } from '#lib/server/auth/token-validation.ts';
@@ -25,7 +25,7 @@ export const GET: RequestHandler = async ({ params, url, locals, getClientAddres
 	const localeFilter = isKnownLocale(langParam) && langParam !== BASE_LOCALE ? langParam : null;
 
 	// Get profile by slug
-	const profile = await getProfileByIdentifier(slug);
+	const profile = await getProfileForPublicPage(slug);
 
 	if (!profile) {
 		throw error(404, `Profile not found: ${slug}`);
