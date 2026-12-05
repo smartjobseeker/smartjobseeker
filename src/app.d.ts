@@ -24,6 +24,12 @@ declare global {
 			 * The page hook writes it onto `<html lang>`, which app.html fixes at "en".
 			 */
 			documentLocale?: string;
+			/**
+			 * Whose blog this request reads, set by the blog's layout load for the
+			 * page loads under it. Kept here and not in the layout's data, which
+			 * is serialised into a public page.
+			 */
+			blogOwner?: { profileId: number; userId: string | null };
 		}
 		// interface PageData {}
 		// interface PageState {}

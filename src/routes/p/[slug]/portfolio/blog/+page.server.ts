@@ -6,13 +6,18 @@
  * (planning/BLOG.md, Decisions).
  */
 
+import { error } from '@sveltejs/kit';
 import { listPublishedPosts } from '#lib/server/posts/public.ts';
 import { robotsValue } from '#lib/server/posts/indexing.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ parent, setHeaders }) => {
+export const load: PageServerLoad = async ({ parent, locals, setHeaders }) => {
+	// The layout's load runs in this request before `parent()` returns, and
+	// leaves whose blog this is on `locals` (see its comment).
 	const { blog } = await parent();
-	const posts = await listPublishedPosts(blog.profileId, blog.ownerUserId, blog.subjectLabels);
+	const blogOwner = locals.blogOwner;
+	if (!blogOwner) throw error(500, 'The blog was not resolved');
+	const posts = await listPublishedPosts(blogOwner.profileId, blogOwner.userId, blog.subjectLabels);
 	const indexable = blog.sitePublic && !blog.token && posts.some((p) => p.indexable);
 	setHeaders({ 'X-Robots-Tag': robotsValue(indexable) });
 	return {

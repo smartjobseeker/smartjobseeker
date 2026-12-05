@@ -24,9 +24,13 @@ import { posts } from '#lib/server/db/schema.ts';
 import { and, eq } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ parent, params, setHeaders }) => {
+export const load: PageServerLoad = async ({ parent, params, locals, setHeaders }) => {
+	// The layout's load runs in this request before `parent()` returns, and
+	// leaves whose blog this is on `locals` (see its comment).
 	const { blog } = await parent();
-	const post = await findPublicPost(blog.profileId, blog.ownerUserId, params.post, {
+	const blogOwner = locals.blogOwner;
+	if (!blogOwner) throw error(500, 'The blog was not resolved');
+	const post = await findPublicPost(blogOwner.profileId, blogOwner.userId, params.post, {
 		owner: blog.owner,
 		labels: blog.subjectLabels
 	});

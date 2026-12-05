@@ -14,7 +14,7 @@
  */
 
 import { error, redirect } from '@sveltejs/kit';
-import { getProfileByIdentifier } from '#lib/server/profile/default.ts';
+import { getProfileForPublicPage } from '#lib/server/profile/default.ts';
 import { getVersionIdBySlug } from '#lib/server/profile/access-control.ts';
 import {
 	incrementTokenVisit,
@@ -53,7 +53,7 @@ export const load: PageServerLoad = async ({
 	// crawlers that read only the HTML.
 	setHeaders({ 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-store' });
 
-	const profile = await getProfileByIdentifier(params.slug);
+	const profile = await getProfileForPublicPage(params.slug);
 	if (!profile) throw error(404, 'Not found');
 
 	const owner = !!locals.user?.id && profile.user_id === locals.user.id;

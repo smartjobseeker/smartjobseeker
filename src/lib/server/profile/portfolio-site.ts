@@ -14,7 +14,7 @@
 
 import { error } from '@sveltejs/kit';
 import type { Cookies } from '@sveltejs/kit';
-import { getProfileByIdentifier } from '#lib/server/profile/default.ts';
+import { getProfileForPublicPage } from '#lib/server/profile/default.ts';
 import {
 	checkProfileAccess,
 	getVersionIdBySlug,
@@ -41,8 +41,8 @@ export interface PortfolioSiteRequest {
 }
 
 export interface PortfolioSite {
-	// The full profile row and tree, as getProfileByIdentifier returns it.
-	profile: NonNullable<Awaited<ReturnType<typeof getProfileByIdentifier>>>;
+	// The full profile row and tree, as getProfileForPublicPage returns it.
+	profile: NonNullable<Awaited<ReturnType<typeof getProfileForPublicPage>>>;
 	owner: boolean;
 	access: AccessControlResult;
 	/** May open the private CV page: the owner, or a portfolio link's key. */
@@ -63,7 +63,7 @@ export async function resolvePortfolioSite(req: PortfolioSiteRequest): Promise<P
 	const { slug, url, locals, cookies, getClientAddress } = req;
 	const token = url.searchParams.get('t');
 
-	const profile = await getProfileByIdentifier(slug);
+	const profile = await getProfileForPublicPage(slug);
 	if (!profile) {
 		throw error(404, `Profile not found: ${slug}`);
 	}

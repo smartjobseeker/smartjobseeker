@@ -19,7 +19,7 @@ const mockThemes = vi.fn();
 const mockVersionBySlug = vi.fn();
 
 vi.mock('#lib/server/profile/default.ts', () => ({
-	getProfileByIdentifier: () => mockProfile()
+	getProfileForPublicPage: () => mockProfile()
 }));
 vi.mock('#lib/server/profile/access-control.ts', () => ({
 	getVersionIdBySlug: (...a: unknown[]) => mockVersionBySlug(...a)

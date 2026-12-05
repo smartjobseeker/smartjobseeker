@@ -34,10 +34,13 @@ export const load: LayoutServerLoad = async ({
 	const shown = pageProfile(profile, versionId);
 	const slug = profile.slug ?? params.slug;
 
+	// For the page loads under this one, which read the posts. Not in the data
+	// below: that is written into the page, and a blog's readers have no use
+	// for its owner's account id or the profile's number.
+	locals.blogOwner = { profileId: profile.id, userId: profile.user_id };
+
 	return {
 		blog: {
-			profileId: profile.id,
-			ownerUserId: profile.user_id,
 			owner,
 			slug,
 			// A share link is kept on every link inside the blog, or the next

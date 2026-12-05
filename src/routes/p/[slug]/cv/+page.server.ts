@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { getProfileByIdentifier } from '#lib/server/profile/default.ts';
+import { getProfileForPublicPage } from '#lib/server/profile/default.ts';
 import { checkProfileAccess, getVersionIdBySlug } from '#lib/server/profile/access-control.ts';
 import { incrementTokenVisit } from '#lib/server/auth/token-validation.ts';
 import { getResumeTemplate } from '#lib/server/profile/resume-templates.ts';
@@ -21,7 +21,7 @@ export const load: PageServerLoad = async ({ params, url, locals, getClientAddre
 	const token = url.searchParams.get('t');
 
 	// Get profile by slug
-	const profile = await getProfileByIdentifier(slug);
+	const profile = await getProfileForPublicPage(slug);
 
 	if (!profile) {
 		throw error(404, `Profile not found: ${slug}`);

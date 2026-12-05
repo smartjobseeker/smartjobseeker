@@ -14,7 +14,7 @@
  */
 
 import { error, json } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { profile_versions, profiles } from '#lib/server/db/schema.ts';
 import {
@@ -46,10 +46,15 @@ export const POST: RequestHandler = async ({
 	const turnstileToken = typeof body?.turnstileToken === 'string' ? body.turnstileToken : null;
 	const accessToken = typeof body?.accessToken === 'string' ? body.accessToken : null;
 
-	const id = parseInt(params.slug, 10);
-	const profile = await db.query.profiles.findFirst({
-		where: isNaN(id) ? eq(profiles.slug, params.slug) : eq(profiles.id, id)
-	});
+	// By slug, and by number only for a profile that has no slug: see
+	// getProfileForPublicPage, which the page itself is found with.
+	const profile =
+		(await db.query.profiles.findFirst({ where: eq(profiles.slug, params.slug) })) ??
+		(/^[1-9]\d{0,14}$/.test(params.slug)
+			? await db.query.profiles.findFirst({
+					where: and(eq(profiles.id, Number(params.slug)), isNull(profiles.slug))
+				})
+			: undefined);
 	if (!profile) throw error(404, 'Not found');
 
 	let access: AccessControlResult = await checkProfileAccess({
