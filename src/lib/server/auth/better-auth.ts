@@ -6,7 +6,7 @@
 
 import { betterAuth } from 'better-auth';
 import { redisAuthRateLimitStorage } from '#lib/server/middleware/redis-rate-limit.ts';
-import { createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
@@ -84,11 +84,22 @@ export const auth = betterAuth({
 	hooks: {
 		before: createAuthMiddleware(async (ctx) => {
 			if (ctx.path === '/sign-up/email') await guardSignup(ctx);
-			else if (ctx.path === '/change-email') guardEmailChange(ctx);
+			// A demo account is a throwaway copy behind a link that expires. With
+			// an address and a password of the visitor's own it would be an account
+			// they could come back to by signing in, past the link.
+			if (ctx.path === '/change-email' || ctx.path === '/change-password') {
+				const session = await getSessionFromCtx(ctx);
+				if ((session?.user as { is_demo?: boolean } | undefined)?.is_demo) {
+					throw new APIError('FORBIDDEN', {
+						message: "A demo account's sign-in details cannot be changed."
+					});
+				}
+			}
+			if (ctx.path === '/change-email') guardEmailChange(ctx);
 			// A new password signs the other devices out, whatever the request
 			// said: the option is the caller's to send, and the one caller with a
 			// reason to send `false` is someone on a session they should not have.
-			else if (ctx.path === '/change-password' && ctx.body) {
+			if (ctx.path === '/change-password' && ctx.body) {
 				return { context: { ...ctx, body: { ...ctx.body, revokeOtherSessions: true } } };
 			}
 		})

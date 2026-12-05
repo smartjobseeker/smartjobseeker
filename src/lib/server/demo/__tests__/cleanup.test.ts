@@ -99,6 +99,21 @@ describe('cleanupExpiredDemoLinks', () => {
 		);
 	});
 
+	// A key authenticates on its own token, so dropping the sessions and
+	// de-approving the account left a demo's keys to be dealt with one by one.
+	it('revokes the device and connected-app keys the demo account made', async () => {
+		mockFindMany.mockResolvedValue([STALE_LINK]);
+
+		await cleanupExpiredDemoLinks();
+
+		for (const table of ['api_keys', 'mcp_keys']) {
+			const revoke = updates.find((u) => u.table === table);
+			expect(revoke?.values).toEqual({ revoked: true });
+			// Only a demo account's: the same guard the de-approval carries.
+			expect(revoke?.where).toContain('"is_demo"');
+		}
+	});
+
 	it('does nothing when no link is stale', async () => {
 		mockFindMany.mockResolvedValue([]);
 
