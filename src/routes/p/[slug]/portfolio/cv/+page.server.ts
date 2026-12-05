@@ -34,7 +34,7 @@ import { applySkillWords, loadDocumentSkillWords } from '#lib/server/profile/ski
 import { withoutContact } from '#lib/server/profile/portfolio-contact.ts';
 import { portfolioBusiness } from '#lib/server/profile/portfolio-business.ts';
 import { givePortfolioKey, readPortfolioKey } from '#lib/server/profile/portfolio-key.ts';
-import { portfolioHrefs } from '#lib/server/profile/portfolio-pages.ts';
+import { portfolioHrefs, sitePageProfile } from '#lib/server/profile/portfolio-pages.ts';
 import { hasPrivateCv } from '#lib/portfolio-themes.ts';
 import { listPublishedPosts, postsByProject } from '#lib/server/posts/public.ts';
 import { subjectLabels } from '#lib/server/posts/subject-labels.ts';
@@ -130,9 +130,11 @@ export const load: PageServerLoad = async ({
 		versionId
 	);
 
-	// The page's tree, its contact details behind the showcase's gate like on
-	// the public page. A private CV page is always a showcase (hasPrivateCv).
-	const gated = withoutContact(pageProfile(profile, versionId, translator.locale));
+	// The page's tree: the rows the site shows, its contact details behind the
+	// showcase's gate like on the public page. A private CV page is always a showcase (hasPrivateCv).
+	const gated = withoutContact(
+		sitePageProfile(pageProfile(profile, versionId, translator.locale), versionId ?? null)
+	);
 
 	// The posts about each project this page prints. The blog opens for this
 	// visitor on the key the page itself asks for, so its address needs no token.

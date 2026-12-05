@@ -27,7 +27,11 @@ import { pageProfile } from '#lib/server/profile/page-profile.ts';
 import { applySkillWords, loadDocumentSkillWords } from '#lib/server/profile/skill-words.ts';
 import { gatesContact, withoutContact } from '#lib/server/profile/portfolio-contact.ts';
 import { portfolioBusiness } from '#lib/server/profile/portfolio-business.ts';
-import { homePageProfile, portfolioHrefs } from '#lib/server/profile/portfolio-pages.ts';
+import {
+	homePageProfile,
+	portfolioHrefs,
+	sitePageProfile
+} from '#lib/server/profile/portfolio-pages.ts';
 import { hasPrivateCv, type PortfolioPage } from '#lib/portfolio-themes.ts';
 import { portfolioSeoUrls } from '#lib/portfolio-seo.ts';
 import { getBaseUrl } from '#lib/server/utils/export-url-builder.ts';
@@ -62,12 +66,14 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, getCl
 
 	// Only what the page renders: the tree is serialised into it, and the rest
 	// of it is private. See server/profile/page-profile.ts. The public half of
-	// a site with a private CV page carries none of the career (see
+	// a site with a private CV page carries none of the career, and a site on
+	// one page carries the rows it shows and no others (see
 	// server/profile/portfolio-pages.ts). A showcase keeps the contact details
 	// out as well, behind its Turnstile gate; see
 	// server/profile/portfolio-contact.ts.
 	const shown = pageProfile(profile, versionId, translator.locale);
-	const visible = page === 'home' ? homePageProfile(shown, versionId) : shown;
+	const visible =
+		page === 'home' ? homePageProfile(shown, versionId) : sitePageProfile(shown, versionId ?? null);
 	const gated = gatesContact(theme) ? withoutContact(visible) : null;
 
 	const hrefs =

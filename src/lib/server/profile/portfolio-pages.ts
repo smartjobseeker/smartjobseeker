@@ -152,6 +152,52 @@ export function homePageProfile<T extends Row>(page: T, versionId: number | null
 }
 
 /**
+ * The page tree for a page that prints the whole site: a site on one page,
+ * and the private CV page of one with two.
+ *
+ * The rows the site's filter keeps, and no others. This is `siteLists`, list
+ * by list and with the entity it names for each, made on the server first.
+ * The page makes the same choices again from what is left, so it prints what
+ * it printed; a row switched off the site, or tagged for another version, is
+ * no longer in the page's data for anyone who opens its source.
+ *
+ * A side project's achievements are not filtered here because the layouts
+ * print them all. A list a layout starts filtering has to be added here.
+ * Takes the tree `pageProfile` returned, like `homePageProfile`.
+ */
+export function sitePageProfile<T extends Row>(page: T, versionId: number | null): T {
+	const { show } = siteLists(page, versionId);
+	return {
+		...page,
+		work_experiences: show(page.work_experiences as Row[] | undefined, 'work_experience').map(
+			(role) => ({
+				...role,
+				work_experience_achievements: show(role.work_experience_achievements, 'achievement'),
+				work_experience_technologies: show(role.work_experience_technologies, 'technology'),
+				work_experience_projects: show(role.work_experience_projects as Row[] | undefined).map(
+					(project) => ({
+						...project,
+						work_experience_project_technologies: show(project.work_experience_project_technologies)
+					})
+				)
+			})
+		),
+		side_projects: show(page.side_projects as Row[] | undefined, 'side_project').map((project) => ({
+			...project,
+			side_project_technologies: show(project.side_project_technologies)
+		})),
+		tech_skill_categories: show(page.tech_skill_categories as Row[] | undefined, 'skill_category')
+			.map((group) => ({ ...group, tech_skills: show(group.tech_skills, 'skill') }))
+			.filter((group) => group.tech_skills.length > 0),
+		educations: show(page.educations as Row[] | undefined, 'education'),
+		certificates: show(page.certificates as Row[] | undefined),
+		languages: show(page.languages as Row[] | undefined),
+		references: show(page.references as Row[] | undefined),
+		highlights: show(page.highlights as Row[] | undefined)
+	};
+}
+
+/**
  * The site's two pages as links, keeping what the visitor's own URL chose:
  * the language for everyone, and for the owner the theme and version they are
  * previewing, so moving between the pages does not drop the preview.
