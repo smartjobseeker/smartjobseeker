@@ -600,8 +600,41 @@
 			"community_max_age_days": 7,
 			"hide_below_ask": false,
 			"corpus_picks_enabled": false
+		},
+		"salary": {
+			"employed": {
+				"amount": 155000,
+				"period": "year",
+				"currency": "USD",
+				"extraPayPct": 0,
+				"pensionPct": 4,
+				"benefitsPerYear": 9000,
+				"taxPct": 28,
+				"regions": { "uk": { "amount": 85000, "currency": "GBP" } }
+			},
+			"freelance": null,
+			"adjustments": { "work_arrangement": { "onsite": 10 } }
 		}
 	},
+	"share_links": [
+		{
+			"name": "Recruiter at Northwind Logistics",
+			"notes": "Sent with the reply to their first message.",
+			"version": "backend",
+			"format": "resume",
+			"view_mode": "html",
+			"created": "2026-11-12"
+		},
+		{
+			"name": "Platform meetup contacts",
+			"notes": "On the slide with my contact details.",
+			"version": "platform",
+			"format": "resume",
+			"view_mode": "pdf",
+			"visit_limit": 40,
+			"created": "2026-11-19"
+		}
+	],
 	"applications": [
 		{
 			"key": "cobalt",
