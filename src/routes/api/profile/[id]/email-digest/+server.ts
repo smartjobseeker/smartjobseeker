@@ -13,7 +13,19 @@ import {
 
 const ALLOWED_FREQUENCIES = [1, 2, 3, 5, 7, 14];
 const ALLOWED_MIN_SCORES = [50, 60, 70, 80, 90];
-const ALLOWED_SEND_TO = ['profile', 'account', 'both'];
+
+/*
+ * Who a digest goes to: the account's own address, and nobody else.
+ *
+ * It used to be a setting (`email_digest_send_to`: the profile's address, the
+ * account's, or both), and the profile's address is free text nobody ever
+ * confirmed. So any account could have the instance mail a list of jobs, on a
+ * schedule, to an address of its choosing. The account's address is the one
+ * that was verified at signup and that a change has to be confirmed from.
+ *
+ * The column is still there and still travels with a settings export; nothing
+ * reads it to decide a recipient. The worker's half is digestRecipients.
+ */
 
 /**
  * GET /api/profile/[id]/email-digest
@@ -33,8 +45,6 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 			email_digest_min_score: true,
 			email_digest_last_sent_at: true,
 			email_digest_preferred_hour: true,
-			email_digest_send_to: true,
-			email_address: true,
 			location_timezone: true,
 			browser_timezone: true
 		}
@@ -55,9 +65,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		frequency_days: profile.email_digest_frequency_days ?? 7,
 		min_score: profile.email_digest_min_score ?? 70,
 		preferred_hour: profile.email_digest_preferred_hour ?? 9,
-		send_to: profile.email_digest_send_to ?? 'profile',
 		last_sent_at: profile.email_digest_last_sent_at?.toISOString() ?? null,
-		email_address: profile.email_address ?? null,
 		timezone: userRecord?.timezone ?? profile.location_timezone ?? profile.browser_timezone ?? null,
 		account_email: user.email
 	});
@@ -78,20 +86,6 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 	const profileUpdate: Record<string, unknown> = {};
 
 	if (typeof body.enabled === 'boolean') {
-		// If enabling, verify the profile or account has an email address
-		if (body.enabled) {
-			const profile = await db.query.profiles.findFirst({
-				where: eq(profiles.id, profileId),
-				columns: { email_address: true }
-			});
-			const sendTo = body.send_to ?? 'profile';
-			if (sendTo !== 'account' && !profile?.email_address) {
-				throw error(
-					400,
-					'Profile must have an email address to enable email digests (or use account email)'
-				);
-			}
-		}
 		profileUpdate.email_digest_enabled = body.enabled;
 	}
 
@@ -115,13 +109,6 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 			throw error(400, 'preferred_hour must be an integer between 0 and 23');
 		}
 		profileUpdate.email_digest_preferred_hour = hour;
-	}
-
-	if (body.send_to !== undefined) {
-		if (!ALLOWED_SEND_TO.includes(body.send_to)) {
-			throw error(400, `send_to must be one of: ${ALLOWED_SEND_TO.join(', ')}`);
-		}
-		profileUpdate.email_digest_send_to = body.send_to;
 	}
 
 	// Reset last_sent_at to re-include the previous period's jobs
@@ -163,9 +150,9 @@ const DIGEST_MAX_JOBS = 20;
 /**
  * POST /api/profile/[id]/email-digest
  *
- * Send the digest email immediately (for testing). Uses the profile's
- * configured min_score and send_to settings, and includes matches since
- * last_sent_at (or the last frequency_days if never sent).
+ * Send the digest email immediately (for testing), to the account's own
+ * address. Uses the profile's configured min_score, and includes matches
+ * since last_sent_at (or the last frequency_days if never sent).
  */
 export const POST: RequestHandler = async ({ params, locals, url }) => {
 	const user = requireAuth(locals);
@@ -179,12 +166,9 @@ export const POST: RequestHandler = async ({ params, locals, url }) => {
 		where: eq(profiles.id, profileId),
 		columns: {
 			name: true,
-			email_address: true,
-			user_id: true,
 			email_digest_frequency_days: true,
 			email_digest_min_score: true,
-			email_digest_last_sent_at: true,
-			email_digest_send_to: true
+			email_digest_last_sent_at: true
 		}
 	});
 
@@ -192,21 +176,7 @@ export const POST: RequestHandler = async ({ params, locals, url }) => {
 
 	const minScore = profile.email_digest_min_score ?? 70;
 	const frequencyDays = profile.email_digest_frequency_days ?? 7;
-	const sendTo = profile.email_digest_send_to ?? 'profile';
-
-	// Determine recipients
-	const recipients: string[] = [];
-	if ((sendTo === 'profile' || sendTo === 'both') && profile.email_address) {
-		recipients.push(profile.email_address);
-	}
-	if (sendTo === 'account' || sendTo === 'both') {
-		recipients.push(user.email);
-	}
-	// Deduplicate
-	const uniqueRecipients = [...new Set(recipients)];
-	if (uniqueRecipients.length === 0) {
-		throw error(400, 'No email address configured for digest');
-	}
+	if (!user.email) throw error(400, 'This account has no email address');
 
 	// Cutoff: either last_sent_at or frequency_days ago
 	const since =
@@ -221,16 +191,14 @@ export const POST: RequestHandler = async ({ params, locals, url }) => {
 	const appUrl = url.origin;
 	const profileName = profile.name ?? 'Your profile';
 
-	for (const to of uniqueRecipients) {
-		await sendDigestEmail({
-			to,
-			profileName,
-			jobs: digestJobs,
-			minScore,
-			appUrl,
-			belowAsk
-		});
-	}
+	await sendDigestEmail({
+		to: user.email,
+		profileName,
+		jobs: digestJobs,
+		minScore,
+		appUrl,
+		belowAsk
+	});
 
 	// Update last_sent_at
 	await db
@@ -240,7 +208,7 @@ export const POST: RequestHandler = async ({ params, locals, url }) => {
 
 	return json({
 		ok: true,
-		sent_to: uniqueRecipients,
+		sent_to: [user.email],
 		job_count: digestJobs.length
 	});
 };

@@ -9,12 +9,10 @@
 	import {
 		faCalendarAlt,
 		faEnvelope,
-		faPencil,
 		faPenToSquare,
 		faRotateLeft
 	} from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../components/Card.svelte';
-	import Checkbox from '../../../components/Checkbox.svelte';
 	import ToggleSwitch from '../../../components/ToggleSwitch.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { autoSaveField, diffPayload, recordsEqual } from '#lib/components/auto-save.svelte.ts';
@@ -37,34 +35,11 @@
 	let digestFrequency = $state(digest.frequency_days);
 	let digestMinScore = $state(digest.min_score);
 	let digestPreferredHour = $state(digest.preferred_hour);
-	let sendToProfile = $state(digest.send_to === 'profile' || digest.send_to === 'both');
-	let sendToAccount = $state(digest.send_to === 'account' || digest.send_to === 'both');
 	let digestTimezone = $state(digest.timezone || '');
-	let sendToExpanded = $state(false);
 	let digestError = $state('');
 	let sendingNow = $state(false);
 	let sendNowResult = $state<{ sent_to: string[]; job_count: number } | null>(null);
 	let resettingLastSent = $state(false);
-
-	const hasEmail = $derived(!!data.emailDigest.email_address);
-	const hasAnyEmail = $derived(hasEmail || !!data.emailDigest.account_email);
-	const digestSendTo = $derived(
-		sendToProfile && sendToAccount ? 'both' : sendToAccount ? 'account' : 'profile'
-	);
-	const canEnable = $derived(
-		digestSendTo === 'account' ? !!data.emailDigest.account_email : hasEmail
-	);
-	const sendToSummary = $derived.by(() => {
-		const emails: string[] = [];
-		if (sendToProfile && data.emailDigest.email_address) {
-			emails.push(data.emailDigest.email_address);
-		}
-		if (sendToAccount && data.emailDigest.account_email) {
-			emails.push(data.emailDigest.account_email);
-		}
-		// deduplicate if same email
-		return [...new Set(emails)].join(', ') || 'No email selected';
-	});
 
 	const lastSentDate = $derived(
 		data.emailDigest.last_sent_at ? new Date(data.emailDigest.last_sent_at) : null
@@ -176,7 +151,6 @@
 		frequencyDays: number;
 		minScore: number;
 		preferredHour: number;
-		sendTo: string;
 		timezone: string;
 	};
 	/** Form state as the API expects it. Both sides of the diff go through here. */
@@ -186,7 +160,6 @@
 			frequency_days: v.frequencyDays,
 			min_score: v.minScore,
 			preferred_hour: v.preferredHour,
-			send_to: v.sendTo,
 			timezone: v.timezone || undefined
 		};
 	}
@@ -197,7 +170,6 @@
 			frequencyDays: digest.frequency_days,
 			minScore: digest.min_score,
 			preferredHour: digest.preferred_hour,
-			sendTo: digest.send_to,
 			timezone: digest.timezone || ''
 		},
 		save: async (v, prev) => {
@@ -220,8 +192,6 @@
 			digestMinScore = v.minScore;
 			digestPreferredHour = v.preferredHour;
 			digestTimezone = v.timezone;
-			sendToProfile = v.sendTo === 'profile' || v.sendTo === 'both';
-			sendToAccount = v.sendTo === 'account' || v.sendTo === 'both';
 		},
 		equal: recordsEqual
 	});
@@ -231,7 +201,6 @@
 			frequencyDays: digestFrequency,
 			minScore: digestMinScore,
 			preferredHour: digestPreferredHour,
-			sendTo: digestSendTo,
 			timezone: digestTimezone
 		})
 	);
@@ -307,23 +276,9 @@
 </svelte:head>
 
 <Card padding="lg">
-	{#if !hasAnyEmail}
-		<div
-			class="mb-4 rounded-lg border p-4"
-			style="background-color: var(--dash-warning-light); border-color: var(--dash-warning-border);"
-		>
-			<p class="text-sm" style="color: var(--dash-warning);">
-				No email address available. Add one in
-				<a href={resolve('profile/edit')} class="font-medium underline">Profile Data</a>
-				to enable email digests.
-			</p>
-		</div>
-	{/if}
-
 	<div class="space-y-5" style="max-width: 400px;" use:armOn={digestField.arm}>
 		<ToggleSwitch
 			bind:checked={digestEnabled}
-			disabled={!canEnable}
 			label="Email digest"
 			description="Send periodic emails with your top job matches"
 		/>
@@ -385,58 +340,24 @@
 				</div>
 			{/if}
 
-			<!-- Send to -->
+			<!-- Send to: the account's address and no other. A digest carries the
+			     applicant's matches, so it goes where the account was verified, not
+			     to an address typed into a profile. -->
 			<div>
 				<span class="mb-1.5 block text-sm font-medium text-[var(--dash-text)]">Send to</span>
-				<button
-					type="button"
-					onclick={() => (sendToExpanded = !sendToExpanded)}
-					class="inline-flex items-center gap-1.5 text-sm text-[var(--dash-text)] transition-colors hover:text-[var(--dash-primary)]"
-				>
-					<span>{sendToSummary}</span>
-					<FontAwesomeIcon icon={faPencil} class="h-3 w-3 opacity-50" />
-				</button>
-				{#if sendToExpanded}
-					<div class="mt-2 flex flex-col gap-2">
-						{#if data.emailDigest.email_address}
-							<div class="flex items-center gap-1.5">
-								<Checkbox
-									bind:checked={sendToProfile}
-									label="{data.emailDigest.email_address} (profile)"
-								/>
-								<a
-									href="{resolve('profile/edit')}#email_address"
-									class="text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-primary)]"
-									title="Edit profile email"
-								>
-									<FontAwesomeIcon icon={faPenToSquare} class="h-3 w-3" />
-								</a>
-							</div>
-						{/if}
-						{#if data.emailDigest.account_email}
-							<div class="flex items-center gap-1.5">
-								<Checkbox
-									bind:checked={sendToAccount}
-									label="{data.emailDigest.account_email} (account)"
-								/>
-								<a
-									href="{resolve('settings')}#account-email"
-									class="text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-primary)]"
-									title="Edit account email"
-								>
-									<FontAwesomeIcon icon={faPenToSquare} class="h-3 w-3" />
-								</a>
-							</div>
-						{/if}
-					</div>
-				{/if}
-				{#if digestSendTo === 'profile' && !hasEmail}
-					<p class="mt-1.5 text-xs" style="color: var(--dash-warning);">
-						This profile doesn't have an email address. Add one in
-						<a href={resolve('profile/edit')} class="underline">Profile Data</a>
-						or switch to account email.
-					</p>
-				{/if}
+				<p class="flex items-center gap-1.5 text-sm text-[var(--dash-text)]">
+					<span>{data.emailDigest.account_email}</span>
+					<a
+						href="{resolve('settings')}#account-email"
+						class="text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-primary)]"
+						title="Change your account's email address"
+					>
+						<FontAwesomeIcon icon={faPenToSquare} class="h-3 w-3" />
+					</a>
+				</p>
+				<p class="mt-1 text-xs text-[var(--dash-text-secondary)]">
+					The digest goes to your account's email address.
+				</p>
 			</div>
 
 			<!-- Frequency -->
