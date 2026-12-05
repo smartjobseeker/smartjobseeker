@@ -115,3 +115,125 @@ describe('pageProfile', () => {
 		expect(original.profile_versions).toHaveLength(3);
 	});
 });
+
+/**
+ * A document's page carries the rows that document prints. The renderer
+ * chooses the same rows again, so what matters here is what is left out: a
+ * row its owner tagged off the document must not be in the page at all, since
+ * the page's data is readable by anyone who opens its source.
+ */
+describe('pageProfile for a document', () => {
+	function career() {
+		return {
+			...tree(),
+			work_experiences: [
+				{
+					id: 1,
+					name: 'Acme Corp',
+					tags: [],
+					work_experience_achievements: [
+						{ id: 11, description: 'Shipped the thing', tags: [] },
+						{ id: 12, description: 'A line for the CV only', tags: ['cv'] },
+						{ id: 13, description: 'A line kept off every document', tags: ['!resume', '!cv'] }
+					],
+					work_experience_technologies: [
+						{ id: 21, name: 'TypeScript', tags: [] },
+						{ id: 22, name: 'A tool kept off the resume', tags: ['!resume'] }
+					],
+					work_experience_projects: [{ id: 31, name: 'A project only the site shows' }]
+				},
+				{ id: 2, name: 'A role kept off every document', tags: ['!resume', '!cv'] },
+				{ id: 3, name: 'A role for one version', tags: ['app-81'] }
+			],
+			tech_skill_categories: [
+				{
+					id: 1,
+					name: 'Languages',
+					tags: [],
+					tech_skills: [
+						{ id: 41, name: 'Python', tags: [] },
+						{ id: 42, name: 'A skill kept off every document', tags: ['!resume', '!cv'] }
+					]
+				},
+				{ id: 2, name: 'A category for the CV', tags: ['cv'], tech_skills: [] }
+			],
+			side_projects: [
+				{ id: 1, name: 'Open project', tags: [] },
+				{ id: 2, name: 'A side project kept off the resume', tags: ['!resume'] }
+			],
+			educations: [{ id: 1, name: 'A degree kept off the resume', tags: ['!resume'] }],
+			certificates: [{ id: 1, name: 'A certificate for the CV', tags: ['cv'] }],
+			references: [{ id: 1, name: 'A referee', text: 'What a referee said' }],
+			highlights: [{ id: 1, text: 'A line for the portfolio site' }],
+			languages: [{ id: 1, name: 'English' }]
+		};
+	}
+
+	const text = (page: unknown) => JSON.stringify(page);
+
+	it('carries no row the resume leaves out', () => {
+		const page = text(pageProfile(career(), null, null, 'resume'));
+		expect(page).toContain('Acme Corp');
+		expect(page).toContain('Shipped the thing');
+		expect(page).toContain('TypeScript');
+		expect(page).toContain('Python');
+		expect(page).toContain('Open project');
+		expect(page).toContain('English');
+		for (const hidden of [
+			'kept off every document',
+			'kept off the resume',
+			'for the CV',
+			'for one version',
+			// References print on the CV, not the resume.
+			'What a referee said',
+			// No document prints these two lists.
+			'only the site shows',
+			'for the portfolio site'
+		]) {
+			expect(page).not.toContain(hidden);
+		}
+	});
+
+	it('carries what the CV prints, and still not what is off every document', () => {
+		const page = text(pageProfile(career(), null, null, 'cv'));
+		for (const shown of [
+			'A line for the CV only',
+			'A tool kept off the resume',
+			'A category for the CV',
+			'A side project kept off the resume',
+			'A degree kept off the resume',
+			'A certificate for the CV',
+			'What a referee said'
+		]) {
+			expect(page).toContain(shown);
+		}
+		expect(page).not.toContain('kept off every document');
+		expect(page).not.toContain('for one version');
+	});
+
+	it('follows the version: its own tags and its per-item decisions', () => {
+		const withVersion = career();
+		// Version 12 is `app-81`: the role tagged for it comes in, and its
+		// override takes the first role out.
+		withVersion.profile_versions[2].overrides = [
+			{ id: 9, version_id: 12, entity_type: 'work_experience', entity_id: 1, action: 'exclude' }
+		];
+		const page = text(pageProfile(withVersion, 12, null, 'resume'));
+		expect(page).toContain('A role for one version');
+		expect(page).not.toContain('Acme Corp');
+	});
+
+	it('carries the whole tree for a page that names no document, as before', () => {
+		const page = text(pageProfile(career(), null));
+		expect(page).toContain('kept off every document');
+		expect(page).toContain('only the site shows');
+	});
+
+	it('leaves the tree it was given alone', () => {
+		const original = career();
+		pageProfile(original, null, null, 'resume');
+		expect(original.work_experiences).toHaveLength(3);
+		expect(original.work_experiences[0].work_experience_achievements).toHaveLength(3);
+		expect(original.highlights).toHaveLength(1);
+	});
+});

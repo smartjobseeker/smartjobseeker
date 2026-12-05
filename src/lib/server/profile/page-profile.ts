@@ -17,9 +17,19 @@
  * withoutFieldVariants was the same lesson learned once already, for the
  * wordings a version did not pick. This applies it and goes on from there, at
  * the one place every route hands the tree over.
+ *
+ * The rows were the third round (2026-12-05). The tree held every role, skill
+ * and reference of the profile, and the renderer chose which to print: on a
+ * dev profile the page carried nine roles where five printed, and references
+ * and highlights no document prints at all. A row tagged off a document is
+ * off it because its owner said so, and it was one "view source" away. A
+ * document route now names what it renders (`documentRows`), and the tree it
+ * hands over holds the rows that document prints and no others.
  */
 
+import { createProfileFilter } from '#lib/components/ProfileDisplay/profile-filter.ts';
 import { isAnonymous } from '#lib/resume-anonymity.ts';
+import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 import { anonymiseTree, identityOf } from '#lib/server/profile/anonymity.ts';
 import { withoutFieldVariants } from '#lib/server/profile/field-variants.ts';
 import { versionChain } from '#lib/server/profile/skill-words.ts';
@@ -182,6 +192,74 @@ export function pageIsAnonymous(page: { profile_versions: ReadonlyArray<{ toggle
 	return page.profile_versions.some((version) => isAnonymous(version.toggles));
 }
 
+/** The documents whose rows this module knows how to choose. */
+export type PageDocument = 'resume' | 'cv';
+
+type Row = Record<string, unknown>;
+
+const rows = (value: unknown): Row[] => (Array.isArray(value) ? (value as Row[]) : []);
+
+/**
+ * The rows a document prints, chosen with the renderers' own filter.
+ *
+ * This is ProfileDisplay's and StructuredResume's list of `filterOnTags`
+ * calls, made here first: the same filter, the same version chain, the same
+ * entity per list. The renderers still make them, and choosing twice chooses
+ * the same rows, so the page prints what it printed. What changes is what the
+ * page carries.
+ *
+ * A list is in here only when both renderers filter it that way. Languages
+ * are not: the default layout prints them all. Two lists no document prints
+ * go empty, a role's projects and the highlights, which belong to the
+ * portfolio site.
+ *
+ * A renderer that starts filtering another list has to add it here, or that
+ * list's hidden rows are on the page again. A renderer that starts printing
+ * one of the emptied lists gets nothing until it is taken out of here, which
+ * is the failure someone notices.
+ */
+function documentRows(
+	page: Row,
+	versions: PageVersion[],
+	document: PageDocument,
+	versionId: number | null | undefined
+): void {
+	const { filterOnTags, filterReferences } = createProfileFilter(
+		versions,
+		document,
+		versionId ?? null,
+		''
+	);
+
+	page.work_experiences = filterOnTags(
+		rows(page.work_experiences),
+		OVERRIDE_ENTITIES.workExperience
+	).map((role) => ({
+		...role,
+		work_experience_achievements: filterOnTags(
+			rows(role.work_experience_achievements),
+			OVERRIDE_ENTITIES.achievement
+		),
+		work_experience_technologies: filterOnTags(
+			rows(role.work_experience_technologies),
+			OVERRIDE_ENTITIES.technology
+		),
+		work_experience_projects: []
+	}));
+	page.tech_skill_categories = filterOnTags(
+		rows(page.tech_skill_categories),
+		OVERRIDE_ENTITIES.skillCategory
+	).map((category) => ({
+		...category,
+		tech_skills: filterOnTags(rows(category.tech_skills), OVERRIDE_ENTITIES.skill)
+	}));
+	page.side_projects = filterOnTags(rows(page.side_projects), OVERRIDE_ENTITIES.sideProject);
+	page.educations = filterOnTags(rows(page.educations), OVERRIDE_ENTITIES.education);
+	page.certificates = filterOnTags(rows(page.certificates));
+	page.references = filterReferences(rows(page.references));
+	page.highlights = [];
+}
+
 /**
  * The tree a document route returns for the page to render.
  *
@@ -189,11 +267,14 @@ export function pageIsAnonymous(page: { profile_versions: ReadonlyArray<{ toggle
  * resolved, or the `?version=` slug it falls back to (renderedVersionId).
  * Applied after the overlays, which need the whole tree. `locale` is the
  * document's, for the words an anonymous one prints in place of a name.
+ * `document` is the document the page renders, for a route that renders one:
+ * the tree then holds only the rows that document prints (`documentRows`).
  */
 export function pageProfile<T extends { profile_versions?: ReadonlyArray<TreeVersion> | null }>(
 	profile: T,
 	versionId: number | null | undefined,
-	locale: string | null = null
+	locale: string | null = null,
+	document: PageDocument | null = null
 ): PageProfile<T> {
 	// Read before the private columns go: the applicant's own company name is
 	// one of them, and it is how an anonymous page recognises their business.
@@ -202,6 +283,7 @@ export function pageProfile<T extends { profile_versions?: ReadonlyArray<TreeVer
 	for (const column of PRIVATE_PROFILE_COLUMNS) delete page[column];
 	const versions = pageVersions(profile.profile_versions ?? [], versionId);
 	page.profile_versions = versions;
+	if (document) documentRows(page, versions, document, versionId);
 	if (pageIsAnonymous({ profile_versions: versions })) anonymiseTree(page, identity, locale);
 	return page as PageProfile<T>;
 }
