@@ -19,6 +19,7 @@ import {
 	match_config
 } from '#lib/server/db/schema.ts';
 import { buildVisibilityScope } from '#lib/server/job/match-counts.ts';
+import { ownManualJobsOnly } from '#lib/server/jobs/manual-jobs.ts';
 import {
 	effectivePayMode,
 	parsePayFilterMode,
@@ -422,6 +423,7 @@ export async function listJobs(
       AND ${dateFilter}
       AND ${jsonFilter}
       AND ${importedByFilter}
+      ${ownManualJobsOnly(profileId)}
     `;
 		const jobRows = await queryRaw<{ id: number; cnt: bigint }>(sql`
       SELECT j.id, COUNT(*) OVER() as cnt

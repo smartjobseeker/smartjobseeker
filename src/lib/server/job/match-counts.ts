@@ -6,6 +6,7 @@
  * Uses the same visibility scope (match_community_jobs) as the matcher itself.
  */
 
+import { OWN_MANUAL_JOBS_ONLY } from '#lib/server/jobs/manual-jobs.ts';
 import { queryRaw, sql, sqlJoin } from '#lib/server/db/index.ts';
 import { buildEligibilityFilter } from '#lib/server/job/eligibility.ts';
 import { getExpandedProfileSkills } from '#lib/server/job/match-utils.ts';
@@ -133,6 +134,7 @@ export function buildVisibilityScope(
       LEFT JOIN job_importers ji ON j.id = ji.job_id AND ji.profile_id = ${profileId}`,
 		where: sql`
       WHERE j.status != 'archived'
+      ${OWN_MANUAL_JOBS_ONLY}
       ${ownershipFilter}
       ${ageFilter}`
 	};
