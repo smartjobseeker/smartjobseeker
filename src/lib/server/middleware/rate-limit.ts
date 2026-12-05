@@ -278,6 +278,18 @@ export const contactRequestRateLimiter = new RateLimiter({
 });
 
 /**
+ * "Send the digest now", keyed on the account. The digest goes to the address
+ * typed into the profile, which nothing verifies, so without a limit the
+ * button mailed any address as often as it was pressed. It is there to try
+ * the settings out: three at once, then one every ten minutes.
+ */
+export const digestSendNowRateLimiter = new RateLimiter({
+	name: 'digest_send_now',
+	maxTokens: 3,
+	refillRate: 1 / 600
+});
+
+/**
  * Create a rate limit response
  */
 export function createRateLimitResponse(retryAfter: number = 60): Response {
