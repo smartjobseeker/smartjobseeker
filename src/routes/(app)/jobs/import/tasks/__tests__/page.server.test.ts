@@ -72,6 +72,10 @@ vi.mock('#lib/server/config.ts', () => ({
 	config: { localBrowserAllowed: true, defaultBrowserProvider: null }
 }));
 vi.mock('#lib/server/auth/api-key.ts', () => ({ listApiKeys: vi.fn() }));
+const mockPlatformOpen = vi.fn();
+vi.mock('#lib/server/job-platforms/access.ts', () => ({
+	platformOpenTo: (...a: unknown[]) => mockPlatformOpen(...a)
+}));
 vi.mock('#lib/server/credential-shares.ts', () => ({
 	hasCredentialAccess: () => Promise.resolve(true)
 }));
@@ -126,6 +130,7 @@ describe('create action: device paired with a credential', () => {
 		});
 		mockCredentialFindFirst.mockResolvedValue({ id: 40 });
 		mockHasDeviceAccess.mockResolvedValue(true);
+		mockPlatformOpen.mockResolvedValue(true);
 	});
 
 	it('keeps a device that the shared credential’s owner owns', async () => {
@@ -155,5 +160,34 @@ describe('create action: device paired with a credential', () => {
 
 		expect(savedDevice()).toBe(DEVICE);
 		expect(mockApiKeyFindFirst).not.toHaveBeenCalled();
+	});
+});
+
+/**
+ * The site's id is a form field. The form offers the sites this account may
+ * pick; a post can name any other.
+ */
+describe('create action: a site this account may not pick', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockPlatformFindFirst.mockResolvedValue({
+			id: 7,
+			name: 'Someone else’s site',
+			search_page_url: 'https://jobs.example.com/',
+			login_page_url: null,
+			created_by_user_id: 'someone-else'
+		});
+		mockCredentialFindFirst.mockResolvedValue({ id: 40 });
+		mockHasDeviceAccess.mockResolvedValue(true);
+	});
+
+	it('is refused as a site that is not there, and nothing is saved', async () => {
+		mockPlatformOpen.mockResolvedValue(false);
+
+		const result = await actions.create!(createEvent());
+
+		expect(result).toMatchObject({ status: 400 });
+		expect(mockValues).not.toHaveBeenCalled();
+		expect(mockPlatformOpen).toHaveBeenCalledWith(7, expect.objectContaining({ userId: USER }));
 	});
 });

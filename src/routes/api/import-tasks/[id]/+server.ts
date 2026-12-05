@@ -12,6 +12,7 @@ import {
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { parseBody, searchTaskUpdateSchema } from '#lib/server/validation/api-schemas.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
+import { platformOpenTo } from '#lib/server/job-platforms/access.ts';
 import { hasCredentialAccess } from '#lib/server/credential-shares.ts';
 import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { config } from '#lib/server/config.ts';
@@ -116,6 +117,19 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
 		data.date_updated = new Date();
 	}
 	if (body.platform_id !== undefined) {
+		// Only a site this account may pick: a published one, its own, or one
+		// this profile's tasks already use (job-platforms/access.ts).
+		if (
+			body.platform_id !== null &&
+			body.platform_id !== searchTask.platform_id &&
+			!(await platformOpenTo(body.platform_id, {
+				userId: user.id,
+				profileId: searchTask.profile_id,
+				isAdmin: !!(user as { is_admin?: boolean }).is_admin
+			}))
+		) {
+			throw error(400, 'That site is not available.');
+		}
 		data.platform_id = body.platform_id;
 	}
 	if (body.max_jobs !== undefined) data.max_jobs = body.max_jobs;

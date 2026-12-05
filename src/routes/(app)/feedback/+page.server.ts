@@ -46,7 +46,11 @@ export const load: PageServerLoad = async ({ parent }) => {
 		}
 	});
 
-	// Get user info for reply authors
+	// The name each reply is signed with, and nothing else about its author. A
+	// ticket merged into another is read by everyone who reported it, so a
+	// reply here can be another user's or an admin's: the page prints a name,
+	// and this used to send that person's email address and account id along
+	// with it.
 	const replyUserIds = new Set<string>();
 	for (const f of feedback) {
 		for (const r of f.feedback_replies) {
@@ -57,17 +61,21 @@ export const load: PageServerLoad = async ({ parent }) => {
 		replyUserIds.size > 0
 			? await db.query.users.findMany({
 					where: inArray(usersTable.id, [...replyUserIds]),
-					columns: { id: true, name: true, email: true }
+					columns: { id: true, name: true }
 				})
 			: [];
-	const userMap = Object.fromEntries(users.map((u) => [u.id, u]));
+	const names = new Map(users.map((u) => [u.id, u.name]));
 
 	return {
 		feedback: feedback.map((f) => ({
 			...f,
 			feedback_replies: f.feedback_replies.map((r) => ({
-				...r,
-				user: userMap[r.user_id] || { name: null, email: r.user_id }
+				id: r.id,
+				feedback_id: r.feedback_id,
+				is_admin: r.is_admin,
+				message: r.message,
+				created_at: r.created_at,
+				user: { name: names.get(r.user_id) ?? null }
 			}))
 		}))
 	};

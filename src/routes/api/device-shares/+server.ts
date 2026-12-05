@@ -9,7 +9,7 @@ import {
 } from '#lib/server/device-shares.ts';
 
 /**
- * GET /api/device-shares?apiKeyId=123 — List shares for a device
+ * GET /api/device-shares?apiKeyId=123 — List shares for a device the caller owns
  * GET /api/device-shares?sharedWithMe=true — List devices shared with current user
  */
 export const GET: RequestHandler = async ({ locals, url }) => {
@@ -21,7 +21,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 	}
 
 	const apiKeyId = parseIntParam(url.searchParams.get('apiKeyId') ?? '', 'apiKeyId');
-	const shares = await listDeviceShares(apiKeyId);
+	const shares = await listDeviceShares(apiKeyId, user.id);
 	return json({ shares });
 };
 

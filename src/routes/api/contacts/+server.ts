@@ -2,6 +2,10 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { listContacts, sendContactRequest } from '#lib/server/contacts.ts';
+import {
+	contactRequestRateLimiter,
+	createRateLimitResponse
+} from '#lib/server/middleware/rate-limit.ts';
 
 /**
  * GET /api/contacts — List all contacts for the current user
@@ -18,6 +22,9 @@ export const GET: RequestHandler = async ({ locals }) => {
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
 	const user = requireAuth(locals);
+	if (!(await contactRequestRateLimiter.consumeKey(user.id))) {
+		return createRateLimitResponse(contactRequestRateLimiter.retryAfterSeconds());
+	}
 	const body = await request.json();
 
 	const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
