@@ -510,6 +510,11 @@
 							{session.systemPrompt}
 						</p>
 					</details>
+				{:else}
+					<div class="sm:col-span-2">
+						<span class="font-medium text-[var(--dash-text-muted)]">System prompt:</span>
+						<span class="ml-1 text-[var(--dash-text-secondary)]">the agent's default</span>
+					</div>
 				{/if}
 			</div>
 		</Card>
