@@ -6,6 +6,7 @@ import { search_tasks } from '#lib/server/db/schema.ts';
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { resolveTunnelDevice } from '#lib/server/sjs-browser-status.ts';
 import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
+import { tunnelControlFetch } from '#lib/server/tunnel-control.ts';
 
 /**
  * POST /api/import-tasks/[id]/open-browser
@@ -73,11 +74,8 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 		throw error(404, 'No connected tunnel device for this task');
 	}
 
-	const tunnelHost = process.env.SJS_TUNNEL_HOST || '127.0.0.1';
-	const tunnelPort = process.env.SJS_TUNNEL_PORT || '9333';
-
 	try {
-		const res = await fetch(`http://${tunnelHost}:${tunnelPort}/open-page/${device.apiKeyId}`, {
+		const res = await tunnelControlFetch(`/open-page/${device.apiKeyId}`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ url }),

@@ -2,6 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
+import { tunnelControlFetch } from '#lib/server/tunnel-control.ts';
 
 /**
  * POST /api/tunnel/vnc/:apiKeyId — Generate a short-lived VNC access token
@@ -25,11 +26,8 @@ export const POST: RequestHandler = async ({ locals, params }) => {
 		throw error(403, 'Not authorized for this device');
 	}
 
-	const sjsBrowserHost = process.env.SJS_TUNNEL_HOST || '127.0.0.1';
-	const sjsBrowserPort = process.env.SJS_TUNNEL_PORT || '9333';
-
 	try {
-		const res = await fetch(`http://${sjsBrowserHost}:${sjsBrowserPort}/vnc-token/${apiKeyId}`, {
+		const res = await tunnelControlFetch(`/vnc-token/${apiKeyId}`, {
 			method: 'POST',
 			signal: AbortSignal.timeout(5000)
 		});

@@ -13,6 +13,7 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { api_keys, device_shares, users } from '#lib/server/db/schema.ts';
+import { tunnelControlFetch } from '#lib/server/tunnel-control.ts';
 
 const TUNNEL_REQUEST_TIMEOUT_MS = 2000;
 
@@ -55,12 +56,9 @@ export interface PreferredDevice extends SjsBrowserDevice {
 /** Fetch live tunnel status for a user's own devices. */
 export async function fetchUserSjsBrowserStatus(userId: string): Promise<SjsBrowserStatus> {
 	try {
-		const sjsBrowserHost = process.env.SJS_TUNNEL_HOST || '127.0.0.1';
-		const sjsBrowserPort = process.env.SJS_TUNNEL_PORT || '9333';
-		const res = await fetch(
-			`http://${sjsBrowserHost}:${sjsBrowserPort}/status/${encodeURIComponent(userId)}`,
-			{ signal: AbortSignal.timeout(TUNNEL_REQUEST_TIMEOUT_MS) }
-		);
+		const res = await tunnelControlFetch(`/status/${encodeURIComponent(userId)}`, {
+			signal: AbortSignal.timeout(TUNNEL_REQUEST_TIMEOUT_MS)
+		});
 		if (res.ok) return await res.json();
 		return { connected: false, devices: [], status: 'unavailable' };
 	} catch {
