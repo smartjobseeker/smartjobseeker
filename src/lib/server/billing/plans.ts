@@ -99,6 +99,22 @@ export function getExtraUsage(): ExtraUsage | null {
 	return null;
 }
 
+/** Cloud gives an unpaid renewal a share of its allowance; OSS has no renewals. */
+export function unpaidPeriodAllowance(
+	planAllowance: number,
+	_graceDays: number,
+	_periodDays: number
+): number {
+	return planAllowance;
+}
+
+/** Cloud counts usage under a withdrawn plan against the next one; OSS sells none. */
+export function usageCarriedFromWithdrawal(_usedBefore: number, _newAllowance: number): number {
+	return 0;
+}
+
+export const CARRY_USAGE_DAYS = 30;
+
 /** Cloud prorates a mid-period upgrade's allowance; OSS has one plan. */
 export function allowanceAfterPlanChange(
 	_stored: number,

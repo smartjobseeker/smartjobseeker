@@ -5,6 +5,9 @@
 
 import type { PlanId } from './plans';
 
+/** Cloud's grace for a failed renewal; OSS has no renewals. */
+export const PAST_DUE_GRACE_DAYS = 7;
+
 export interface ActiveSubscription {
 	plan: PlanId;
 	status: string;
