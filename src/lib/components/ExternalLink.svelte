@@ -15,6 +15,7 @@
 	 */
 	import type { Snippet } from 'svelte';
 	import type { HTMLAnchorAttributes } from 'svelte/elements';
+	import { externalHref } from '#lib/utils/external-href.ts';
 
 	interface Props extends Omit<HTMLAnchorAttributes, 'href'> {
 		/**
@@ -31,33 +32,19 @@
 	let { href, children, target = '_blank', rel = 'noopener noreferrer', ...rest }: Props = $props();
 
 	/**
-	 * Schemes that are safe to put in an href we did not write.
+	 * The href to render, or `undefined` to render no href at all.
 	 *
 	 * Most of what reaches this component is typed by a user into their own
-	 * profile (a certificate link, an employer website) or scraped from a job
+	 * profile (a certificate link, an employer website) or imported from a job
 	 * board, and profile documents render on public pages. `javascript:` and
-	 * `data:` in an href both execute on click, so the scheme is checked here
-	 * rather than trusted at 27 call sites.
-	 */
-	const SAFE_SCHEMES = ['http:', 'https:', 'mailto:', 'tel:'];
-
-	/**
-	 * The href to render, or `undefined` to render no href at all.
+	 * `data:` in an href both execute on click, so the scheme is checked
+	 * (`externalHref`) rather than trusted at every call site.
 	 *
 	 * An unusable scheme degrades to inert text rather than to `#`: a link that
 	 * silently goes nowhere reads as a bug in the page, where plain text reads
 	 * as what it is, a URL we would not follow.
 	 */
-	const safeHref = $derived.by(() => {
-		if (!href) return undefined;
-		try {
-			return SAFE_SCHEMES.includes(new URL(href, 'https://invalid.example/').protocol)
-				? href
-				: undefined;
-		} catch {
-			return undefined;
-		}
-	});
+	const safeHref = $derived(externalHref(href));
 </script>
 
 <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->

@@ -32,6 +32,7 @@
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import { themeSections, type PortfolioTheme } from '#lib/portfolio-themes.ts';
 	import { assetUrl, templateColour, templateFont } from '#lib/presentation-templates.ts';
+	import { externalHref } from '#lib/utils/external-href.ts';
 	import { formatDateRangeVerbose } from '#lib/tools/date-utils.ts';
 	import { rolePlace } from '#lib/work-mode.ts';
 	import type { PortfolioSeoUrls } from '#lib/portfolio-seo.ts';
@@ -138,12 +139,16 @@
 
 	const visible = $derived(sections.filter(hasContent));
 
+	// The links below are the owner's own (a website, a project URL, a
+	// certificate): outside addresses, not routes, so there is nothing to
+	// resolve, and each element says so. `externalHref` is what decides that
+	// one is a link at all.
 	const contacts = $derived(
 		[
 			{ label: profile.email_address, href: `mailto:${profile.email_address}` },
-			{ label: profile.personal_website, href: profile.personal_website },
-			{ label: profile.github_profile, href: profile.github_profile },
-			{ label: profile.linkedin_profile, href: profile.linkedin_profile }
+			{ label: profile.personal_website, href: externalHref(profile.personal_website) },
+			{ label: profile.github_profile, href: externalHref(profile.github_profile) },
+			{ label: profile.linkedin_profile, href: externalHref(profile.linkedin_profile) }
 		].filter((c) => c.label)
 	);
 </script>
@@ -183,11 +188,13 @@
 					{#if profile.subtitle}<p class="subtitle">{profile.subtitle}</p>{/if}
 					{#if profile.headline}<p class="headline">{profile.headline}</p>{/if}
 					{#if contacts.length}
+						<!-- eslint-disable svelte/no-navigation-without-resolve -->
 						<ul class="contacts">
-							{#each contacts as c (c.href)}
+							{#each contacts as c (c.label)}
 								<li><a href={c.href} rel="me noopener">{c.label}</a></li>
 							{/each}
 						</ul>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
 					{/if}
 				</div>
 			</header>
@@ -336,12 +343,15 @@
 				{:else if section === 'projects'}
 					{#each career.fullProjects as p (p.id)}
 						{@const technologies = show(p.work_experience_project_technologies)}
+						{@const url = externalHref(p.url)}
 						<!-- A project's technologies print here and on no document, so
 						     the site is the one place their tags are read. -->
 						<article class="entry">
+							<!-- eslint-disable svelte/no-navigation-without-resolve -->
 							<h3>
-								{#if p.url}<a href={p.url} rel="noopener">{p.name}</a>{:else}{p.name}{/if}
+								{#if url}<a href={url} rel="noopener">{p.name}</a>{:else}{p.name}{/if}
 							</h3>
+							<!-- eslint-enable svelte/no-navigation-without-resolve -->
 							{#if p.project_role || p.company}
 								<p class="meta">{[p.project_role, p.company].filter(Boolean).join(' · ')}</p>
 							{/if}
@@ -364,15 +374,17 @@
 						{@const meta = [p.project_role, formatDateRangeVerbose(p.start_date, p.end_date)]
 							.filter(Boolean)
 							.join(' · ')}
+						{@const url = externalHref(p.url)}
+						{@const repo = externalHref(p.repo_url)}
 						<article class="entry">
+							<!-- eslint-disable svelte/no-navigation-without-resolve -->
 							<h3>
-								{#if p.url}<a href={p.url} rel="noopener">{p.name}</a>{:else}{p.name}{/if}
+								{#if url}<a href={url} rel="noopener">{p.name}</a>{:else}{p.name}{/if}
 							</h3>
 							<p class="meta">
-								{meta}{#if p.repo_url}{meta ? ' · ' : ''}<a href={p.repo_url} rel="noopener">
-										source
-									</a>{/if}
+								{meta}{#if repo}{meta ? ' · ' : ''}<a href={repo} rel="noopener">source</a>{/if}
 							</p>
+							<!-- eslint-enable svelte/no-navigation-without-resolve -->
 							{#if p.summary}<p class="prose">{p.summary}</p>{/if}
 							{#if p.side_project_achievements?.length}
 								<ul class="bullets">
@@ -420,10 +432,13 @@
 				{:else if section === 'certificates'}
 					<ul class="bullets">
 						{#each certificates as c (c.id)}
+							{@const url = externalHref(c.url)}
+							<!-- eslint-disable svelte/no-navigation-without-resolve -->
 							<li>
-								{#if c.url}<a href={c.url} rel="noopener">{c.name}</a>{:else}{c.name}{/if}
+								{#if url}<a href={url} rel="noopener">{c.name}</a>{:else}{c.name}{/if}
 								{#if c.issuer}<span class="meta"> · {c.issuer}</span>{/if}
 							</li>
+							<!-- eslint-enable svelte/no-navigation-without-resolve -->
 						{/each}
 					</ul>
 				{:else if section === 'languages'}
