@@ -19,7 +19,10 @@ import {
 import { suspendAccount, unsuspendAccount } from '#lib/server/account/suspend.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
-import { getActiveSubscription } from '#lib/server/billing/subscription.ts';
+import {
+	cancelSubscriptionsForAccount,
+	getActiveSubscription
+} from '#lib/server/billing/subscription.ts';
 import { getBalance, getRecentTransactions } from '#lib/server/billing/credits.ts';
 import { PLAN_LIMITS, type PlanId } from '#lib/server/billing/plans.ts';
 import {
@@ -247,6 +250,21 @@ export const actions: Actions = {
 		}
 
 		const userId = params.id;
+
+		// A plan set here replaces whatever the account has, and that includes a
+		// subscription the person pays for. Ended at the payment provider first:
+		// marking the row cancelled here and nowhere else left the card being
+		// charged for a subscription the app no longer knew about, and the way
+		// open to a second one. If the provider cannot be reached nothing is
+		// changed, since the override would hide a subscription that still bills.
+		try {
+			await cancelSubscriptionsForAccount(userId);
+		} catch (err) {
+			console.error('[admin] ending the paid subscription failed', err);
+			return fail(503, {
+				error: 'Could not end the paid subscription, so nothing was changed. Try again.'
+			});
+		}
 
 		if (plan === 'explorer') {
 			await cancelActiveSubscriptions(userId);

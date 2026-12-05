@@ -461,6 +461,12 @@
 					<p class="mt-2 text-xs text-[var(--dash-text-muted)]">
 						This is an admin override. No Stripe charge will be created.
 					</p>
+					{#if subscription.stripeSubscriptionId?.startsWith('sub_')}
+						<p class="mt-2 text-xs text-amber-500">
+							This account pays for its plan. Saving ends that subscription at Stripe now, with no
+							refund for the days left; refund those in Stripe if they are owed.
+						</p>
+					{/if}
 					<div class="mt-4 flex justify-end gap-2">
 						<button
 							type="button"
