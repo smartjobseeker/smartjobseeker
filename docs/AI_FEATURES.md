@@ -91,9 +91,9 @@ Two things it will not do:
   pauses a profile when its provider is unavailable, and semantic matching
   falls back to exact matching when embeddings are off.
 
-Extraction and scraping have a **second, separate** fallback,
+Extraction and importing have a **second, separate** fallback,
 `SJS_LLM_FALLBACK_PROVIDER`, for the prompts that read a page rather than judge
-one: the scrape helpers, job extraction, résumé and document parsing. It is
+one: the import helpers, job extraction, résumé and document parsing. It is
 **off unless set**, because the only provider that can serve those prompts
 without a schema error is Cerebras (everything else converts the Zod schema to
 JSON Schema, where `extract_job_data`'s salary coercion throws), and that

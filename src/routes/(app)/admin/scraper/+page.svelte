@@ -80,11 +80,11 @@
 				healthChecks = result.healthChecks || [];
 				errorMsg = '';
 			} else {
-				errorMsg = 'Failed to load scraper runs';
+				errorMsg = 'Failed to load import runs';
 			}
 		} catch (err) {
 			console.error('Failed to load admin scraper runs:', err);
-			errorMsg = 'Failed to load scraper runs';
+			errorMsg = 'Failed to load import runs';
 		} finally {
 			loading = false;
 		}
@@ -226,7 +226,7 @@
 </script>
 
 <div class="space-y-6">
-	<SectionHeader title="Scraper Runs" icon={faSearch} />
+	<SectionHeader title="Import Runs" icon={faSearch} />
 
 	{#if loading}
 		<div class="flex items-center justify-center py-12">
@@ -440,7 +440,7 @@
 										disabled={!!actionInProgress[run.id] || run.status === 'stopping'}
 										class="flex items-center gap-1.5 rounded-lg bg-[var(--dash-error)]/10 px-2.5 py-1.5 text-xs text-[var(--dash-error)] transition-colors hover:bg-[var(--dash-error)]/20 disabled:opacity-50"
 										title={run.status === 'stopping'
-											? 'Stop signal sent, waiting for scraper to finish'
+											? 'Stop signal sent, waiting for the run to finish'
 											: 'Stop this run'}
 									>
 										{#if actionInProgress[run.id] === 'stop' || run.status === 'stopping'}

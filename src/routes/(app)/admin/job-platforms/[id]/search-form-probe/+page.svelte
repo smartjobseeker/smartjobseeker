@@ -266,9 +266,9 @@
 			{data.platform.name} discovery
 		</h1>
 		<p class="text-sm text-[var(--dash-text-secondary)]">
-			Run the discovery scraper to auto-detect this platform's search URL template + filter
-			parameters. Discovery logs in first (so it can reach gated listings), then probes the search
-			form and filter widgets.
+			Run discovery to auto-detect this platform's search URL template + filter parameters.
+			Discovery logs in first (so it can reach gated listings), then probes the search form and
+			filter widgets.
 		</p>
 	</div>
 
@@ -391,7 +391,7 @@
 	<!-- Scraper options: credentials + device that the next run will use. -->
 	<section class="space-y-3">
 		<h2 class="text-xs font-medium tracking-wide text-[var(--dash-text-muted)] uppercase">
-			Scraper options
+			Import options
 		</h2>
 		<div class="space-y-4 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-4">
 			{#if data.profileId !== null}

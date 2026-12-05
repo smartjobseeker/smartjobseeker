@@ -298,7 +298,7 @@
 					{/if}
 				</div>
 				<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-					Entry page for the keyword + filter form. The scraper navigates here before identifying
+					Entry page for the keyword + filter form. The import navigates here before identifying
 					form fields. Falls back to the base URL when empty. Usually set by discovery — only edit
 					if discovery picked the wrong page.
 				</p>
@@ -322,9 +322,9 @@
 			<div>
 				<h3 class="text-sm font-medium text-[var(--dash-text)]">Discovery</h3>
 				<p class="mt-1 text-xs text-[var(--dash-text-secondary)]">
-					The discovery scraper auto-detects this platform's search URL template + filter parameters
-					by logging in, probing the search form, and clicking each filter option. Configure
-					credentials and start runs on the discovery page.
+					Discovery auto-detects this platform's search URL template + filter parameters by logging
+					in, probing the search form, and clicking each filter option. Configure credentials and
+					start runs on the discovery page.
 				</p>
 				{#if !data.platform.login_page_url}
 					<p class="mt-2 text-xs text-amber-600 dark:text-amber-400">
@@ -357,7 +357,7 @@
 		<div class="mb-3 flex items-center gap-2">
 			<FontAwesomeIcon icon={faChartLine} class="h-4 w-4 text-[var(--dash-text-secondary)]" />
 			<h3 class="text-sm font-medium text-[var(--dash-text)]">Platform-level signals</h3>
-			<span class="text-xs text-[var(--dash-text-muted)]">aggregate across all scrape runs</span>
+			<span class="text-xs text-[var(--dash-text-muted)]">aggregate across all import runs</span>
 		</div>
 		{#if totalRuns === 0}
 			<p class="text-sm text-[var(--dash-text-muted)]">No runs recorded for this platform yet.</p>
@@ -435,8 +435,8 @@
 			</p>
 		{:else}
 			<p class="mb-3 text-xs text-[var(--dash-text-muted)]">
-				Values this site's search form doesn't offer. The scraper doesn't try them and doesn't count
-				them as failed filters. Added below or by a search-form probe; clear one to let the scraper
+				Values this site's search form doesn't offer. The import doesn't try them and doesn't count
+				them as failed filters. Added below or by a search-form probe; clear one to let the import
 				try it again.
 			</p>
 			<ul class="space-y-1 text-sm">

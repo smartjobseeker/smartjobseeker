@@ -260,7 +260,7 @@
 					href: '/admin/job-platforms',
 					icon: faBriefcase
 				},
-				{ group: 'Job sourcing', label: 'Scraper', href: '/admin/scraper', icon: faSearch },
+				{ group: 'Job sourcing', label: 'Import Runs', href: '/admin/scraper', icon: faSearch },
 				{
 					group: 'Job sourcing',
 					label: 'Scraper Agent',
