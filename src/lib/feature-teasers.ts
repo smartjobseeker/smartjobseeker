@@ -28,6 +28,14 @@ export interface FeatureTeaser {
 	points: string[];
 	/** Guide section with the rest of the story. */
 	guide: string;
+	/**
+	 * A picture of the page, where there is one: a file pair in
+	 * `components/site/teaser-pictures/` (`<name>-light.webp`, `-dark.webp`)
+	 * and what it shows, for someone who cannot see it. The pictures are of an
+	 * invented account, and `npm run site:pictures -- --cards` in the cloud
+	 * repo retakes them. A page that is empty for a new account has none.
+	 */
+	picture?: { name: string; alt: string };
 }
 
 export const featureTeasers: FeatureTeaser[] = [
@@ -41,7 +49,11 @@ export const featureTeasers: FeatureTeaser[] = [
 			'Invited by a friend? Use their device, with nothing to install.',
 			'Share your own device with people you trust, and revoke it any time.'
 		],
-		guide: 'devices'
+		guide: 'devices',
+		picture: {
+			name: 'devices',
+			alt: 'The setup steps for a device: the desktop app or Docker, with downloads for Windows, macOS and Linux.'
+		}
 	},
 	{
 		path: '/jobs/import/config',
@@ -53,7 +65,11 @@ export const featureTeasers: FeatureTeaser[] = [
 			'Also score jobs other people imported, for less than importing them yourself.',
 			'Hide jobs that pay below your ask, whatever currency they are quoted in.'
 		],
-		guide: 'matching'
+		guide: 'matching',
+		picture: {
+			name: 'match-config',
+			alt: 'The match settings: job types and work locations, with full-time, remote, hybrid and on-site ticked.'
+		}
 	},
 	{
 		path: '/jobs/import/notifications',
@@ -88,7 +104,11 @@ export const featureTeasers: FeatureTeaser[] = [
 			'Spot a skill you have on a job? Add it to your profile in one click.',
 			'Ask the assistant what a posting really asks for, and where you fit.'
 		],
-		guide: 'matching'
+		guide: 'matching',
+		picture: {
+			name: 'job-matches',
+			alt: 'A posting for a senior backend engineer with a 97% match score, its company, location and salary.'
+		}
 	},
 	{
 		path: '/applications/interview',
@@ -100,7 +120,11 @@ export const featureTeasers: FeatureTeaser[] = [
 			'Cheat sheets for topics, questions to ask and numbers to remember.',
 			'AI suggests improvements, every version is kept, and you choose which one is yours.'
 		],
-		guide: 'interview-prep'
+		guide: 'interview-prep',
+		picture: {
+			name: 'interview-prep',
+			alt: 'A project story opened in Interview Prep, with its situation and task written out.'
+		}
 	},
 	{
 		path: '/applications/salary',
@@ -123,7 +147,11 @@ export const featureTeasers: FeatureTeaser[] = [
 			'Notes, transcripts and recruiter emails on each application, in order.',
 			'Record which CV you sent, so you know months later what the interviewer read.'
 		],
-		guide: 'how-it-works'
+		guide: 'how-it-works',
+		picture: {
+			name: 'applications',
+			alt: 'Two applications in the list: one with an offer to reply to, one with a final interview on a date.'
+		}
 	},
 	{
 		path: '/profile/resume',
@@ -135,7 +163,11 @@ export const featureTeasers: FeatureTeaser[] = [
 			'Tailored to a posting: it picks what to show, and never rewrites your words.',
 			'Switch templates and languages, and download any version as a PDF.'
 		],
-		guide: 'resumes-and-cvs'
+		guide: 'resumes-and-cvs',
+		picture: {
+			name: 'resumes',
+			alt: 'Two versions, Backend engineer and Platform engineer, each with a resume and a CV as HTML and PDF.'
+		}
 	},
 	{
 		path: '/profile/share',
@@ -158,7 +190,11 @@ export const featureTeasers: FeatureTeaser[] = [
 			'Work experience, projects, skills and education, in real detail.',
 			'Decide for each item which of your CVs it appears on.'
 		],
-		guide: 'getting-the-best-results'
+		guide: 'getting-the-best-results',
+		picture: {
+			name: 'profile',
+			alt: 'Three roles in the work experience of a profile, newest first.'
+		}
 	},
 	{
 		path: '/data/connected-apps',
@@ -170,7 +206,11 @@ export const featureTeasers: FeatureTeaser[] = [
 			'It can suggest changes, but rewriting what you wrote always waits for your approval.',
 			'Revoke a key any time, and it stops working at once.'
 		],
-		guide: 'connected-apps'
+		guide: 'connected-apps',
+		picture: {
+			name: 'connected-apps',
+			alt: 'The form that connects an app: its name, the profile, and what it may do.'
+		}
 	},
 	{
 		path: '/billing',

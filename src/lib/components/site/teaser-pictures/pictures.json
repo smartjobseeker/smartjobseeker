@@ -1,0 +1,42 @@
+{
+	"devices": {
+		"width": 382,
+		"height": 360,
+		"cut": true
+	},
+	"match-config": {
+		"width": 382,
+		"height": 360,
+		"cut": true
+	},
+	"job-matches": {
+		"width": 382,
+		"height": 360,
+		"cut": true
+	},
+	"interview-prep": {
+		"width": 382,
+		"height": 360,
+		"cut": true
+	},
+	"applications": {
+		"width": 382,
+		"height": 360,
+		"cut": true
+	},
+	"resumes": {
+		"width": 382,
+		"height": 360,
+		"cut": true
+	},
+	"profile": {
+		"width": 382,
+		"height": 354,
+		"cut": false
+	},
+	"connected-apps": {
+		"width": 382,
+		"height": 360,
+		"cut": true
+	}
+}
