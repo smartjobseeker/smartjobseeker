@@ -1,7 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RequestEvent } from '@sveltejs/kit';
 
-vi.mock('#lib/server/db/index.ts', () => ({ db: {} }));
+const insertedRows: Record<string, unknown>[] = [];
+vi.mock('#lib/server/db/index.ts', () => ({
+	db: {
+		insert: () => ({
+			values: async (row: Record<string, unknown>) => {
+				insertedRows.push(row);
+			}
+		})
+	}
+}));
 vi.mock('#lib/server/db/schema.ts', () => ({ inbound_emails: {} }));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	webhookRateLimiter: { consume: async () => true },
@@ -25,12 +34,12 @@ const payload = JSON.stringify({
 	}
 });
 
-function post(query = '', headers: Record<string, string> = {}) {
+function post(query = '', headers: Record<string, string> = {}, body: string = payload) {
 	const url = `https://app.example.com/api/email/inbound${query}`;
 	const request = new Request(url, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json', ...headers },
-		body: payload
+		body
 	});
 	return POST({ request, url: new URL(url) } as unknown as RequestEvent);
 }
@@ -42,6 +51,7 @@ describe('POST /api/email/inbound, who sent it', () => {
 
 	beforeEach(() => {
 		env = {};
+		insertedRows.length = 0;
 		routeInboundEmail.mockReset().mockResolvedValue({ success: true, handler: 'support' });
 		vi.mocked(getEnv).mockImplementation(
 			((key: string, fallback = '') => env[key] ?? fallback) as typeof getEnv
@@ -81,5 +91,48 @@ describe('POST /api/email/inbound, who sent it', () => {
 
 		expect(res.status).toBe(200);
 		expect(routeInboundEmail.mock.calls[0][1]).toEqual({ broadcast: true, verified: false });
+	});
+
+	// The provider's setup handshake: it posts a token and expects it back.
+	// This branch writes a row, so it comes after the secret, not before it.
+	describe('the provider’s verification handshake', () => {
+		const handshake = JSON.stringify({
+			type: 'webhook_verification',
+			verification_token: 'tok-123',
+			webhook: { url: 'https://app.example.com/api/email/inbound' },
+			padding: 'x'.repeat(5000)
+		});
+
+		it('echoes the token and keeps a short note of it', async () => {
+			const res = await post('', {}, handshake);
+
+			expect(await res.json()).toEqual({ verification_token: 'tok-123' });
+			expect(insertedRows).toHaveLength(1);
+			expect(String(insertedRows[0].body_text).length).toBeLessThanOrEqual(2000);
+			expect(routeInboundEmail).not.toHaveBeenCalled();
+		});
+
+		it('writes nothing for a caller without the secret once one is set', async () => {
+			env.SJS_EMAIL_INBOUND_SECRET = 'inbound-secret';
+
+			expect((await post('', {}, handshake)).status).toBe(403);
+			expect(insertedRows).toHaveLength(0);
+
+			expect((await post('?secret=inbound-secret', {}, handshake)).status).toBe(200);
+			expect(insertedRows).toHaveLength(1);
+		});
+	});
+
+	// Every message used to be printed to the log, 2,000 characters of it,
+	// before anything had checked who sent it. A sign-in code is in the first
+	// line of the mail that carries it.
+	it('logs that a message came in, and none of what it says', async () => {
+		const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+		await post('', {}, payload.replace('Hello', 'Your sign-in code is 481516'));
+
+		const logged = JSON.stringify(log.mock.calls);
+		expect(logged).toContain('POST received');
+		expect(logged).not.toContain('481516');
+		log.mockRestore();
 	});
 });
