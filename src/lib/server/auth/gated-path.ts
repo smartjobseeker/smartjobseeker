@@ -28,3 +28,17 @@ export function isAdminPath(path: string): boolean {
 export function isApiPath(path: string): boolean {
 	return path.startsWith('/api/');
 }
+
+/**
+ * Whether a request writes under the app's signed-in pages: a form action or
+ * an endpoint in the `(app)` group, with a method that is not a read.
+ *
+ * Read off the route id like the gates above, so it is the code about to run
+ * that decides, not the spelling of the URL. The pages an account is sent to
+ * when it is shut out (`/suspended`, `/deletion-pending`, `/signup/pending`)
+ * are in the `(auth)` group, so their own forms stay open.
+ */
+export function isAppWrite(routeId: string | null, method: string): boolean {
+	if (!routeId || !(routeId === '/(app)' || routeId.startsWith('/(app)/'))) return false;
+	return !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
+}

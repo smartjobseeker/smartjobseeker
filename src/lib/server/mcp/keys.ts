@@ -17,9 +17,10 @@
 import crypto from 'crypto';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, desc, eq, type SQL } from 'drizzle-orm';
-import { mcp_keys, profiles } from '#lib/server/db/schema.ts';
+import { mcp_keys, profiles, users } from '#lib/server/db/schema.ts';
 import { decryptCredential, encryptCredential } from '#lib/server/auth/crypto.ts';
 import { recordSeen } from '#lib/server/account/last-seen.ts';
+import { accountBlock } from '#lib/server/auth/guards.ts';
 
 /**
  * Distinct from `sjs_` so the two kinds of credential are told apart before any
@@ -148,10 +149,18 @@ async function findLiveKey(match: SQL): Promise<VerifiedMcpKey | null> {
 				// Joined rather than checked afterwards: a key bound to a profile that
 				// no longer belongs to its user must not authorize anything, and the
 				// cascade only covers deletion, not a profile that changed hands.
-				owner_id: profiles.user_id
+				owner_id: profiles.user_id,
+				// The account's own state, which closes the app to it: a key is the
+				// account acting through an agent, so it stops where the account does.
+				// A suspended account's keys used to keep reading and writing its
+				// record, and so did those of an account with an erasure pending.
+				is_approved: users.is_approved,
+				deletion_requested_at: users.deletion_requested_at,
+				suspended_at: users.suspended_at
 			})
 			.from(mcp_keys)
 			.leftJoin(profiles, eq(profiles.id, mcp_keys.profile_id))
+			.leftJoin(users, eq(users.id, mcp_keys.user_id))
 			.where(match)
 			.limit(1);
 
@@ -159,6 +168,7 @@ async function findLiveKey(match: SQL): Promise<VerifiedMcpKey | null> {
 		if (row.revoked) return null;
 		if (row.expires_at && new Date(row.expires_at) < new Date()) return null;
 		if (row.owner_id !== row.user_id) return null;
+		if (accountBlock(row, false)) return null;
 		if (!isMcpScope(row.scope)) return null;
 		// A read scope this build does not recognise is refused rather than
 		// narrowed to `record`. A value only gets into that column from a future

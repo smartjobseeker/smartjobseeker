@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { requireAuth, redirectIfAuthenticated } from '../guards';
+import { accountBlock, requireAuth, redirectIfAuthenticated } from '../guards';
 import type { Redirect, RequestEvent } from '@sveltejs/kit';
 
 function createMockEvent(
@@ -80,5 +80,45 @@ describe('redirectIfAuthenticated', () => {
 			expect(redirect.status).toBe(302);
 			expect(redirect.location).toBe('/home');
 		}
+	});
+});
+
+/**
+ * One answer for the pages, the API, the form actions and MCP keys. A door
+ * with its own copy of these checks is how the others stayed open.
+ */
+describe('accountBlock', () => {
+	const ok = { is_approved: true, deletion_requested_at: null, suspended_at: null };
+
+	it('lets an approved account through', () => {
+		expect(accountBlock(ok, false)).toBeNull();
+	});
+
+	it('names the page for each reason an account is shut out', () => {
+		expect(accountBlock({ ...ok, is_approved: false }, false)?.page).toBe('/signup/pending');
+		expect(accountBlock({ ...ok, deletion_requested_at: new Date() }, false)?.page).toBe(
+			'/deletion-pending'
+		);
+		expect(accountBlock({ ...ok, suspended_at: new Date() }, false)?.page).toBe('/suspended');
+	});
+
+	it('gives the reason in words for a caller that reads JSON', () => {
+		expect(accountBlock({ ...ok, suspended_at: new Date() }, false)?.message).toBe(
+			'Account suspended'
+		);
+	});
+
+	it('reads a missing approval as not approved', () => {
+		expect(accountBlock({}, false)?.page).toBe('/signup/pending');
+		expect(accountBlock({ is_approved: null }, false)?.page).toBe('/signup/pending');
+	});
+
+	it('lets an admin looking at the account keep their view', () => {
+		expect(accountBlock({ ...ok, suspended_at: new Date() }, true)).toBeNull();
+		expect(accountBlock({ is_approved: false }, true)).toBeNull();
+	});
+
+	it('has nothing to say about nobody', () => {
+		expect(accountBlock(null, false)).toBeNull();
 	});
 });

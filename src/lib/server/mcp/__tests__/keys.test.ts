@@ -17,15 +17,19 @@ const state = {
 };
 
 vi.mock('#lib/server/db/index.ts', () => {
+	// One join for the list, two for a key's verification (its profile, then
+	// its account), so a join hands back the same shape again.
+	const joined = {
+		leftJoin: () => joined,
+		where: () => ({
+			limit: () => Promise.resolve(state.rows),
+			orderBy: () => Promise.resolve(state.rows)
+		})
+	};
 	const dbMock = {
 		select: () => ({
 			from: () => ({
-				leftJoin: () => ({
-					where: () => ({
-						limit: () => Promise.resolve(state.rows),
-						orderBy: () => Promise.resolve(state.rows)
-					})
-				}),
+				...joined,
 				where: () => ({ limit: () => Promise.resolve(state.rows) })
 			})
 		}),
@@ -56,7 +60,13 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 		revoked: 'revoked',
 		date_created: 'date_created'
 	},
-	profiles: { id: 'profiles.id', user_id: 'profiles.user_id', name: 'profiles.name' }
+	profiles: { id: 'profiles.id', user_id: 'profiles.user_id', name: 'profiles.name' },
+	users: {
+		id: 'users.id',
+		is_approved: 'users.is_approved',
+		deletion_requested_at: 'users.deletion_requested_at',
+		suspended_at: 'users.suspended_at'
+	}
 }));
 
 vi.mock('#lib/server/auth/crypto.ts', () => ({
@@ -93,6 +103,9 @@ function keyRow(overrides: Record<string, unknown> = {}) {
 		revoked: false,
 		expires_at: null,
 		owner_id: 'user-1',
+		is_approved: true,
+		deletion_requested_at: null,
+		suspended_at: null,
 		...overrides
 	};
 }
@@ -155,6 +168,27 @@ describe('verifyMcpKey', () => {
 	it('refuses a key whose profile is gone', async () => {
 		// A left join with no match: `owner_id` is null and matches no user id.
 		state.rows = [keyRow({ owner_id: null })];
+		expect(await verifyMcpKey(`${MCP_KEY_PREFIX}abc`)).toBeNull();
+	});
+
+	// A key is the account acting through an agent, so it stops where the
+	// account does. Signing in still works for each of these, to read why; a
+	// key has nobody to tell.
+	it('refuses the key of a suspended account', async () => {
+		state.rows = [keyRow({ suspended_at: new Date('2026-12-01') })];
+		expect(await verifyMcpKey(`${MCP_KEY_PREFIX}abc`)).toBeNull();
+	});
+
+	it('refuses the key of an account with an erasure pending', async () => {
+		state.rows = [keyRow({ deletion_requested_at: new Date('2026-12-01') })];
+		expect(await verifyMcpKey(`${MCP_KEY_PREFIX}abc`)).toBeNull();
+	});
+
+	it('refuses the key of an account that is not approved, or is gone', async () => {
+		state.rows = [keyRow({ is_approved: false })];
+		expect(await verifyMcpKey(`${MCP_KEY_PREFIX}abc`)).toBeNull();
+		// A left join with no account behind the key.
+		state.rows = [keyRow({ is_approved: null })];
 		expect(await verifyMcpKey(`${MCP_KEY_PREFIX}abc`)).toBeNull();
 	});
 
