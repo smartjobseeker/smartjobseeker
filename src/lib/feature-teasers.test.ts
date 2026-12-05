@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { featureTeaserFor, featureTeasers, safeRedirectPath } from './feature-teasers.ts';
 import { getGuideSection } from './guide/index.ts';
@@ -49,5 +52,29 @@ describe('safeRedirectPath', () => {
 		expect(safeRedirectPath('/\u0000x')).toBeNull();
 		expect(safeRedirectPath('')).toBeNull();
 		expect(safeRedirectPath(null)).toBeNull();
+	});
+});
+
+describe('feature card pictures', () => {
+	const dir = join(dirname(fileURLToPath(import.meta.url)), 'components/site/teaser-pictures');
+	const sizes = JSON.parse(readFileSync(join(dir, 'pictures.json'), 'utf8')) as Record<
+		string,
+		{ width: number; height: number; cut: boolean }
+	>;
+
+	it('has both themes and a size for every picture a card names', () => {
+		const named = featureTeasers.flatMap((teaser) => (teaser.picture ? [teaser.picture] : []));
+		expect(named.length).toBeGreaterThan(0);
+		for (const picture of named) {
+			expect(sizes[picture.name], picture.name).toBeDefined();
+			expect(existsSync(join(dir, `${picture.name}-light.webp`)), picture.name).toBe(true);
+			expect(existsSync(join(dir, `${picture.name}-dark.webp`)), picture.name).toBe(true);
+			expect(picture.alt.length, picture.name).toBeGreaterThan(20);
+		}
+	});
+
+	it('keeps no picture that no card uses', () => {
+		const used = new Set(featureTeasers.map((teaser) => teaser.picture?.name));
+		for (const name of Object.keys(sizes)) expect(used.has(name), name).toBe(true);
 	});
 });

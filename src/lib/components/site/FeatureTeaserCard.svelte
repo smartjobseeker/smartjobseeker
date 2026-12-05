@@ -9,7 +9,22 @@
 	import type { FeatureTeaser } from '#lib/feature-teasers.ts';
 	import type { Snippet } from 'svelte';
 
+	import pictureSizes from './teaser-pictures/pictures.json';
+
 	let { teaser, children }: { teaser: FeatureTeaser; children?: Snippet } = $props();
+
+	const themes = ['light', 'dark'] as const;
+	const pictureFiles = import.meta.glob<string>('./teaser-pictures/*.webp', {
+		eager: true,
+		query: '?url',
+		import: 'default'
+	});
+	const sizes: Record<string, { width: number; height: number; cut: boolean }> = pictureSizes;
+	const picture = $derived(
+		teaser.picture && sizes[teaser.picture.name]
+			? { ...teaser.picture, ...sizes[teaser.picture.name] }
+			: null
+	);
 </script>
 
 <section
@@ -51,4 +66,55 @@
 			Read more in the guide
 		</a>
 	</p>
+
+	{#if picture}
+		<!-- From a tablet's width up: on a phone the form comes after this card,
+		     and a picture would push it a screen further down. One image per
+		     theme, and the stylesheet hides the other; a lazy image that is not
+		     displayed is not fetched. -->
+		<figure class="mt-8 hidden sm:block">
+			<div class="frame" class:cut={picture.cut}>
+				{#each themes as theme (theme)}
+					<img
+						class="theme-{theme}-only"
+						src={pictureFiles[`./teaser-pictures/${picture.name}-${theme}.webp`]}
+						width={picture.width}
+						height={picture.height}
+						alt={picture.alt}
+						loading="lazy"
+						decoding="async"
+					/>
+				{/each}
+			</div>
+			<figcaption class="mt-2 text-xs text-[var(--dash-text-muted)]">
+				The person and the employers in this picture are invented.
+			</figcaption>
+		</figure>
+	{/if}
 </section>
+
+<style>
+	/* A screenshot of the app at a phone's width, shown at its own size. */
+	.frame {
+		overflow: hidden;
+		max-width: 24rem;
+		border: 1px solid var(--dash-border);
+		border-radius: 0.75rem;
+	}
+	.frame img {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	:global(html.theme-dark) .theme-light-only,
+	:global(html:not(.theme-dark)) .theme-dark-only {
+		display: none;
+	}
+	/* A crop that stops in the middle of the page fades out instead of ending
+	   on a hard edge. */
+	.frame.cut {
+		border-bottom: 0;
+		border-radius: 0.75rem 0.75rem 0 0;
+		mask-image: linear-gradient(to bottom, #000 calc(100% - 4rem), transparent);
+	}
+</style>
