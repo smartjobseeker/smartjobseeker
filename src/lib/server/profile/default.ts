@@ -5,6 +5,7 @@
 
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import { publicPagesClosed } from '#lib/server/profile/access-control.ts';
 import {
 	certificate_skills,
 	certificates,
@@ -251,8 +252,19 @@ export async function getProfileByIdentifier(identifier?: string | number) {
  * only address such a profile has (the posts pages link to it that way). A
  * profile gets a slug when it is made; the ones without are copies and old
  * imports.
+ *
+ * Nothing is found for an account that is suspended, has an erasure pending
+ * or was never approved: its public pages are closed with it.
  */
 export async function getProfileForPublicPage(slug: string) {
+	const profile = await findPublicProfile(slug);
+	// Not found, as far as any visitor is concerned, while the account behind
+	// it is shut out (see publicPagesClosed).
+	if (!profile || (await publicPagesClosed(profile.user_id))) return undefined;
+	return profile;
+}
+
+async function findPublicProfile(slug: string) {
 	const named = await db.query.profiles.findFirst({
 		where: eq(profiles.slug, slug),
 		with: PROFILE_INCLUDE
