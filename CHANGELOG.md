@@ -5,6 +5,21 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.55.0] - 2026-12-05
+
+28 commits since v0.54.1.
+
+### Added
+
+- Eight of the feature cards on the sign-in page show a picture of their page, in the visitor's light or dark theme.
+
+### Changed
+
+- The app, the run log and the developer docs say "import" throughout.
+- A run's log says in plain words when a page asks for a human check and what happened next.
+- On the admin's agent form the system prompt box is optional and starts empty; an empty box runs the agent with its own prompt.
+- Dependencies are updated, including the flow diagram library (now v2) and the disposable-email domain list (now v2).
+
 ## [0.54.1] - 2026-12-04
 
 9 commits since v0.54.0.
