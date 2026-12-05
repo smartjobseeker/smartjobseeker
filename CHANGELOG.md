@@ -5,6 +5,18 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.55.1] - 2026-12-05
+
+### Added
+
+- The Salary Prep and Share Links cards show a picture.
+- The demo persona has a salary ask and two share links.
+
+### Fixed
+
+- The admin and API access checks follow the route a request matched, not the path as it was written.
+- The hosted service's deployed boxes no longer accept the test setup's extra origins, so a password-reset link only leads back to the instance and session cookies are Secure again. Signed-in users sign in once more.
+
 ## [0.55.0] - 2026-12-05
 
 28 commits since v0.54.1.
