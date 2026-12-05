@@ -65,6 +65,16 @@ export async function cancelSubscriptionsForAccount(
 	return { canceled: 0 };
 }
 
+/** Cloud asks Stripe what a customer is still billed for; OSS has no customers. */
+export async function syncLiveSubscriptions(_customerId: string): Promise<number> {
+	return 0;
+}
+
+/** Cloud closes a customer's open plan Checkout pages; OSS has none. */
+export async function expireOpenPlanCheckouts(_customerId: string): Promise<number> {
+	return 0;
+}
+
 export type PlanChangeResult =
 	| { kind: 'changed'; plan: PlanId; pending: boolean }
 	| { kind: 'scheduled'; plan: PlanId; effectiveAt: Date }
