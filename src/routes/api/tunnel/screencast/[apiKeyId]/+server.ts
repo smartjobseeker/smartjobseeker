@@ -2,9 +2,7 @@ import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
-
-const sjsBrowserHost = process.env.SJS_TUNNEL_HOST || '127.0.0.1';
-const sjsBrowserPort = process.env.SJS_TUNNEL_PORT || '9333';
+import { tunnelControlFetch } from '#lib/server/tunnel-control.ts';
 
 /**
  * GET /api/tunnel/screencast/:apiKeyId — on-demand screenshot from device.
@@ -21,10 +19,9 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	}
 
 	try {
-		const upstream = await fetch(
-			`http://${sjsBrowserHost}:${sjsBrowserPort}/screencast/${apiKeyId}/frame`,
-			{ signal: AbortSignal.timeout(10000) }
-		);
+		const upstream = await tunnelControlFetch(`/screencast/${apiKeyId}/frame`, {
+			signal: AbortSignal.timeout(10000)
+		});
 
 		if (upstream.status === 204 || !upstream.ok) {
 			return new Response(null, { status: 204 });
