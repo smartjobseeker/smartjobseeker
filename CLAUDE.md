@@ -261,8 +261,11 @@ npm run docker:db:backup
 Demo persona (Robin Hayes, invented, for screenshots and demos). The test
 user above stays thin because the browser tests log in as it; this one has a
 full profile, five applications at invented employers with their timelines,
-CVs made for three of them, stories and cheat sheets. The seed goes through
-the app's own write paths and calls the model, so a run costs a few cents:
+CVs made for three of them, stories and cheat sheets, a salary ask and two
+share links. The seed goes through the app's own write paths and calls the
+model, so a run costs a few cents. Run on an account that is already there,
+it costs nothing: it only adds the salary ask and the share links the account
+lacks:
 
 ```bash
 npm run docker:seed:demo-persona                # prints a generated password once

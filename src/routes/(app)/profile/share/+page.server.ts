@@ -10,15 +10,7 @@ import {
 	isValidFormat,
 	isValidViewMode
 } from '#lib/profile-tokens.ts';
-import crypto from 'crypto';
-
-function generateToken(): string {
-	return crypto.randomBytes(16).toString('hex');
-}
-
-function hashToken(token: string): string {
-	return crypto.createHash('sha256').update(token).digest('hex');
-}
+import { createShareLink } from '#lib/server/profile/share-links.ts';
 
 export const load: PageServerLoad = async ({ parent }) => {
 	const layoutData = await parent();
@@ -111,20 +103,14 @@ export const actions: Actions = {
 			return fail(400, { error: 'Invalid profile version' });
 		}
 
-		const token = generateToken();
-		const token_hash = hashToken(token);
-
-		await db.insert(profile_tokens).values({
-			token,
-			token_hash,
-			name: name?.trim() || null,
-			notes: notes?.trim() || null,
-			profile_version: parseInt(profile_version),
+		await createShareLink({
+			versionId: version.id,
+			name,
+			notes,
 			format,
-			view_mode,
-			visit_limit: visit_limit ? parseInt(visit_limit) : null,
-			expires_at: expires_at ? new Date(expires_at) : null,
-			date_created: new Date()
+			viewMode: view_mode,
+			visitLimit: visit_limit ? parseInt(visit_limit) : null,
+			expiresAt: expires_at ? new Date(expires_at) : null
 		});
 
 		return { success: true };

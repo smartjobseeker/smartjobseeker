@@ -23,8 +23,12 @@
  * afternoon.
  *
  * Idempotent the way seed-test-user is: an account that already has a profile
- * is left alone. After changing the fixture, `--replace` erases the account
- * and the postings typed in for it, and seeds it again.
+ * keeps everything it has. It is only given what the fixture carries that
+ * needs no model and that it lacks: the salary ask, when it has none, and
+ * the share links it does not have yet. So an account seeded from an older
+ * fixture catches up on those for free. After changing anything else in the
+ * fixture, `--replace` erases the account and the postings typed in for it,
+ * and seeds it again.
  *
  *   docker compose exec app npm run host:seed:demo-persona
  *   docker compose exec app npm run host:seed:demo-persona -- --replace
@@ -45,7 +49,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { eraseAccount } from '#lib/server/account/delete.ts';
 import { auth } from '#lib/server/auth/better-auth.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
@@ -57,6 +61,8 @@ import {
 	applications,
 	job_importers,
 	jobs,
+	profile_tokens,
+	profile_versions,
 	profiles,
 	subscriptions,
 	users
@@ -64,6 +70,8 @@ import {
 import { executeCapability } from '#lib/server/ai-chat/capabilities.ts';
 import type { Capability, CapabilityTarget } from '#lib/server/ai-chat/capabilities.ts';
 import { importExportData, importSettings } from '#lib/server/export/index.ts';
+import { createShareLink } from '#lib/server/profile/share-links.ts';
+import type { TokenFormat, TokenViewMode } from '#lib/profile-tokens.ts';
 import type { ExportData, SettingsExportData } from '#lib/server/export/index.ts';
 import { recordTermsAcceptance } from '#lib/server/legal/record.ts';
 import { exportProfile } from '#lib/server/profile/export.ts';
@@ -115,7 +123,20 @@ interface PersonaFixture {
 	user: { email: string; name: string; browser_language: string; browser_timezone: string };
 	profile: ExportData;
 	settings: SettingsExportData;
+	share_links?: PersonaShareLink[];
 	applications: PersonaApplication[];
+}
+
+/** A share link to one of the profile's library versions, named by its slug. */
+interface PersonaShareLink {
+	name: string;
+	notes?: string;
+	version: string;
+	format: TokenFormat;
+	view_mode: TokenViewMode;
+	visit_limit?: number;
+	/** The day it was made, YYYY-MM-DD. */
+	created: string;
 }
 
 /** The time of day a dated write gets: mid-morning, a minute apart, in order. */
@@ -186,6 +207,76 @@ async function erasePersona(userId: string): Promise<void> {
 			)
 		);
 	}
+}
+
+/**
+ * The fixture's share links the profile does not have yet, found by name. A
+ * link's token is random, so every instance gets links of its own.
+ */
+async function seedShareLinks(profileId: number, links: PersonaShareLink[]): Promise<number> {
+	if (links.length === 0) return 0;
+	const versions = await db
+		.select({ id: profile_versions.id, slug: profile_versions.slug })
+		.from(profile_versions)
+		.where(
+			and(eq(profile_versions.profile_id, profileId), isNull(profile_versions.application_id))
+		);
+	const present =
+		versions.length > 0
+			? await db
+					.select({ name: profile_tokens.name })
+					.from(profile_tokens)
+					.where(
+						inArray(
+							profile_tokens.profile_version,
+							versions.map((version) => version.id)
+						)
+					)
+			: [];
+	const names = new Set(present.map((row) => row.name));
+
+	let made = 0;
+	for (const [order, link] of links.entries()) {
+		if (names.has(link.name)) continue;
+		const version = versions.find((candidate) => candidate.slug === link.version);
+		if (!version) throw new Error(`Share link "${link.name}": no version "${link.version}"`);
+		await createShareLink({
+			versionId: version.id,
+			name: link.name,
+			notes: link.notes,
+			format: link.format,
+			viewMode: link.view_mode,
+			visitLimit: link.visit_limit,
+			createdAt: at(link.created, order)
+		});
+		made += 1;
+	}
+	return made;
+}
+
+/**
+ * What an account seeded from an older fixture lacks, where filling it in
+ * calls no model. The salary ask is only set when there is none, so one
+ * changed by hand stays.
+ */
+async function catchUp(profileId: number, userId: string, fixture: PersonaFixture): Promise<void> {
+	const [profile] = await db
+		.select({ employed: profiles.salary_employed, freelance: profiles.salary_freelance })
+		.from(profiles)
+		.where(eq(profiles.id, profileId))
+		.limit(1);
+	if (fixture.settings.salary && !profile?.employed && !profile?.freelance) {
+		await importSettings(profileId, userId, fixture.settings, {
+			replaceExistingTasks: false,
+			applyMatchConfig: false,
+			applyEmailDigest: false,
+			applySalary: true,
+			applyDirectives: false
+		});
+		console.log('  added the salary ask');
+	}
+	const made = await seedShareLinks(profileId, fixture.share_links ?? []);
+	if (made > 0) console.log(`  added ${made} share link(s)`);
 }
 
 async function seedApplication(profileId: number, app: PersonaApplication): Promise<number> {
@@ -355,6 +446,7 @@ async function main() {
 			.limit(1);
 		if (profile) {
 			console.log(`Already there: ${fixture.user.email}, profile ${profile.id} (${profile.name}).`);
+			await catchUp(profile.id, userId, fixture);
 			return;
 		}
 		console.log(`User ${fixture.user.email} exists without a profile; filling it in.`);
@@ -396,6 +488,9 @@ async function main() {
 		seeded.push({ id: applicationId, app });
 		console.log(`  application ${applicationId}: ${app.role} at ${app.company}`);
 	}
+
+	const links = await seedShareLinks(profileId, fixture.share_links ?? []);
+	if (links > 0) console.log(`  ${links} share link(s)`);
 
 	// The documents last. A tailored version says so when the profile has
 	// changed since its run, and the writes above count as changes.
