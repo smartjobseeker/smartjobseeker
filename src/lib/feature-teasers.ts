@@ -136,7 +136,11 @@ export const featureTeasers: FeatureTeaser[] = [
 			'A different ask per region, in its own currency.',
 			'Each application shows whether your ask sits within, above or below its range.'
 		],
-		guide: 'salary-prep'
+		guide: 'salary-prep',
+		picture: {
+			name: 'salary-prep',
+			alt: 'A salary ask of 155,000 dollars a year, and what it leaves a month after pension and tax.'
+		}
 	},
 	{
 		path: '/applications',
@@ -178,7 +182,11 @@ export const featureTeasers: FeatureTeaser[] = [
 			'Add a visit limit or an expiry date if you like.',
 			'Delete a link and it stops working at once.'
 		],
-		guide: 'sharing-your-cv'
+		guide: 'sharing-your-cv',
+		picture: {
+			name: 'share-links',
+			alt: 'Two share links, each to one version of a resume, with their view counts.'
+		}
 	},
 	{
 		path: '/profile',

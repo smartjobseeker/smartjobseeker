@@ -38,5 +38,15 @@
 		"width": 382,
 		"height": 360,
 		"cut": true
+	},
+	"salary-prep": {
+		"width": 382,
+		"height": 360,
+		"cut": true
+	},
+	"share-links": {
+		"width": 382,
+		"height": 248,
+		"cut": false
 	}
 }
