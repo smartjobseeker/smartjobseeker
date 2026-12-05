@@ -126,7 +126,7 @@
 		"@tiptap/pm": "^3.35.1",
 		"@tiptap/starter-kit": "^3.35.1",
 		"@types/pg": "^8.23.1",
-		"@xyflow/svelte": "^1.7.1",
+		"@xyflow/svelte": "^2.0.3",
 		"aos": "^2.3.4",
 		"bcryptjs": "^3.0.3",
 		"better-auth": "^1.7.29",
