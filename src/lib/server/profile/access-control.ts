@@ -1,8 +1,34 @@
 import type { Profiles } from '#lib/server/db/schema.ts';
 import { db } from '#lib/server/db/index.ts';
 import { eq, and } from 'drizzle-orm';
-import { profile_versions } from '#lib/server/db/schema.ts';
+import { profile_versions, users } from '#lib/server/db/schema.ts';
+import { accountBlock } from '#lib/server/auth/guards.ts';
 import { validateToken } from '../auth/token-validation';
+
+/**
+ * Whether an account's public pages are closed: its documents, share links
+ * and portfolio site.
+ *
+ * They are while the account is shut out of the app (`accountBlock`):
+ * suspended, an erasure pending, or never approved. A suspension that left
+ * the account's site and CV online suspended very little, and someone who has
+ * asked for their data to be erased has asked for it to stop being published
+ * first. The pages come back with the account: lifting a suspension or
+ * cancelling an erasure changes nothing else, so nothing has to be
+ * republished.
+ *
+ * Closed to everyone, the owner included, so no route has to work out who is
+ * asking before it knows the page exists. A profile with no account behind
+ * it is closed too.
+ */
+export async function publicPagesClosed(userId: string | null | undefined): Promise<boolean> {
+	if (!userId) return true;
+	const owner = await db.query.users.findFirst({
+		where: eq(users.id, userId),
+		columns: { is_approved: true, deletion_requested_at: true, suspended_at: true }
+	});
+	return !owner || accountBlock(owner, false) !== null;
+}
 
 export interface AccessControlOptions {
 	profile: Profiles;

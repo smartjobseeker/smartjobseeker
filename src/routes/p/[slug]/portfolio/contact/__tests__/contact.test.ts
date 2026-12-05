@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockProfile = vi.fn();
 const mockAccess = vi.fn();
+const mockClosed = vi.fn();
 const mockThemeById = vi.fn();
 const mockThemes = vi.fn();
 const mockVerify = vi.fn();
@@ -37,6 +38,7 @@ vi.mock('#lib/server/profile/anonymity.ts', async () => {
 });
 vi.mock('drizzle-orm', () => ({ eq: () => ({}) }));
 vi.mock('#lib/server/profile/access-control.ts', () => ({
+	publicPagesClosed: () => mockClosed(),
 	checkProfileAccess: (o: unknown) => mockAccess(o)
 }));
 vi.mock('#lib/server/profile/portfolio-themes.ts', () => ({
@@ -90,6 +92,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	mockProfile.mockResolvedValue(PROFILE);
 	mockAccess.mockResolvedValue({ allowed: true, accessType: 'public', versionId: 5 });
+	mockClosed.mockResolvedValue(false);
 	mockVersions.mockResolvedValue([{ id: 5, toggles: [], extension_links: [] }]);
 	mockThemeById.mockResolvedValue(SHOWCASE);
 	mockThemes.mockResolvedValue([SHOWCASE]);
@@ -118,6 +121,15 @@ describe('portfolio contact endpoint', () => {
 		mockProfile.mockResolvedValue({ ...PROFILE, public_portfolio_theme_id: null });
 		mockThemeById.mockResolvedValue(null);
 		expect((await post({ turnstileToken: 'good' })).status).toBe(404);
+		expect(mockVerify).not.toHaveBeenCalled();
+	});
+
+	// Suspended, an erasure pending, or never approved: the site is closed with
+	// the account, and so is the door to its owner's contact details.
+	it('refuses a site whose account is shut out, before asking Cloudflare', async () => {
+		mockClosed.mockResolvedValue(true);
+		expect((await post({ turnstileToken: 'good' })).status).toBe(404);
+		expect(mockAccess).not.toHaveBeenCalled();
 		expect(mockVerify).not.toHaveBeenCalled();
 	});
 

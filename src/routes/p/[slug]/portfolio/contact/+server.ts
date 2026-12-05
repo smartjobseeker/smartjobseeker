@@ -19,6 +19,7 @@ import { db } from '#lib/server/db/index.ts';
 import { profile_versions, profiles } from '#lib/server/db/schema.ts';
 import {
 	checkProfileAccess,
+	publicPagesClosed,
 	type AccessControlResult
 } from '#lib/server/profile/access-control.ts';
 import { readPortfolioKey } from '#lib/server/profile/portfolio-key.ts';
@@ -55,7 +56,7 @@ export const POST: RequestHandler = async ({
 					where: and(eq(profiles.id, Number(params.slug)), isNull(profiles.slug))
 				})
 			: undefined);
-	if (!profile) throw error(404, 'Not found');
+	if (!profile || (await publicPagesClosed(profile.user_id))) throw error(404, 'Not found');
 
 	let access: AccessControlResult = await checkProfileAccess({
 		profile,
