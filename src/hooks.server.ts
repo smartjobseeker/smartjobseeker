@@ -14,6 +14,7 @@ import { initTelemetry } from '#lib/server/monitoring/telemetry.ts';
 import { aiRateLimiter, createRateLimitResponse } from '#lib/server/middleware/rate-limit.ts';
 import { shapeHtmlShell } from '#lib/server/html-shell.ts';
 import { isPublicApiRoute } from '#lib/server/auth/public-api-routes.ts';
+import { gatedPath, isAdminPath, isApiPath } from '#lib/server/auth/gated-path.ts';
 import { recordSeen } from '#lib/server/account/last-seen.ts';
 
 initTelemetry('sveltekit');
@@ -73,7 +74,17 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// and deliberately a function of the headers alone — see
 	// $lib/server/auth/internal-render for what it refuses and why.
 	const internalUserId = internalRenderUserId(event.request.headers, config.internalRenderSecret);
+
+	// What the gates below decide on: the route that matched, not the URL as it
+	// was sent. See $lib/server/auth/gated-path for the request that showed why.
+	const gated = gatedPath(event.route.id, event.url.pathname);
+
 	if (internalUserId) {
+		// The renderer prints documents. It has no business under /admin, and this
+		// return comes before the admin gate, so say no here.
+		if (isAdminPath(gated)) {
+			return json({ error: 'Admin access required' }, { status: 403 });
+		}
 		event.locals.user = { id: internalUserId } as User;
 		event.locals.session = null;
 		return await resolve(event);
@@ -147,7 +158,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// be bypassed by calling the handler directly.
 	// better-auth's default basePath: the config never sets one, so the
 	// `auth.options.basePath` this used to read was always undefined.
-	if (pathname.startsWith('/api/auth')) {
+	if (pathname === '/api/auth' || pathname.startsWith('/api/auth/')) {
 		if (import.meta.env.DEV) {
 			return auth.handler(event.request);
 		}
@@ -164,7 +175,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// New API routes are secure automatically: only the routes in
 	// $lib/server/auth/public-api-routes skip this, and they check their callers
 	// themselves.
-	if (pathname.startsWith('/api/') && !isPublicApiRoute(pathname)) {
+	if (isApiPath(gated) && !isPublicApiRoute(gated)) {
 		if (!event.locals.user) {
 			return json({ error: 'Not authenticated' }, { status: 401 });
 		}
@@ -188,7 +199,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		// a new /api/ai route should be covered by default rather than by
 		// remembering. Reads are exempt — opening the assistant fetches a
 		// transcript, and that must not spend from the bucket its next turn needs.
-		if (pathname.startsWith('/api/ai/') && event.request.method !== 'GET') {
+		if (gated.startsWith('/api/ai/') && event.request.method !== 'GET') {
 			if (!(await aiRateLimiter.consumeKey(event.locals.user.id))) {
 				return createRateLimitResponse(aiRateLimiter.retryAfterSeconds());
 			}
@@ -206,7 +217,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// `?/rejectRelation` with the same cookie and gets 200 with the write
 	// applied. `admin/users` escaped it only because every one of its actions
 	// repeats the check inline; six other files do not.
-	if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+	if (isAdminPath(gated)) {
 		const asUser = event.locals.user as { is_admin?: boolean } | null;
 		const asAdmin = event.locals.adminUser as { is_admin?: boolean } | null;
 		if (!asUser?.is_admin && !asAdmin?.is_admin) {
