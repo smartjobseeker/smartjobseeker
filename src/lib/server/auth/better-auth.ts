@@ -14,7 +14,11 @@ import { legal_acceptances, users, verifications } from '#lib/server/db/schema.t
 import { getEnv } from '#lib/tools/get-env.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
 import { isReservedAddress } from '#lib/server/email/reserved-address.ts';
-import { verificationMail } from '#lib/server/auth/verification-email.ts';
+import {
+	emailChangeNotice,
+	escapeHtml,
+	verificationMail
+} from '#lib/server/auth/verification-email.ts';
 import {
 	approvesOnSignup,
 	guardEmailChange,
@@ -81,6 +85,12 @@ export const auth = betterAuth({
 		before: createAuthMiddleware(async (ctx) => {
 			if (ctx.path === '/sign-up/email') await guardSignup(ctx);
 			else if (ctx.path === '/change-email') guardEmailChange(ctx);
+			// A new password signs the other devices out, whatever the request
+			// said: the option is the caller's to send, and the one caller with a
+			// reason to send `false` is someone on a session they should not have.
+			else if (ctx.path === '/change-password' && ctx.body) {
+				return { context: { ...ctx, body: { ...ctx.body, revokeOtherSessions: true } } };
+			}
 		})
 	},
 
@@ -127,6 +137,13 @@ export const auth = betterAuth({
 				columns: { email: true }
 			});
 			await sendEmail(verificationMail(user, url, stored?.email ?? null));
+			// And a word to the address being left, which otherwise hears nothing.
+			const notice = emailChangeNotice(user, stored?.email ?? null);
+			if (notice) {
+				await sendEmail(notice).catch((err) =>
+					console.error('[auth] Failed to send the email change notice:', err)
+				);
+			}
 		}
 	},
 
@@ -145,6 +162,13 @@ export const auth = betterAuth({
 		 * address by hand from /admin/users/[id].
 		 */
 		requireEmailVerification: true,
+		/**
+		 * A reset signs every device out. Someone resets a password they have
+		 * lost, or one they think somebody else has, and in the second case the
+		 * sessions already open were the whole problem: they stayed signed in
+		 * for up to a week on the old password's strength.
+		 */
+		revokeSessionsOnPasswordReset: true,
 		sendResetPassword: async ({ user, url }) => {
 			await sendEmail({
 				to: user.email,
@@ -249,8 +273,8 @@ export const auth = betterAuth({
 							subject: `[${appName}] New signup: ${user.email}`,
 							html: `
                 <h2>New user signup</h2>
-                <p><strong>Name:</strong> ${user.name || '(not provided)'}</p>
-                <p><strong>Email:</strong> ${user.email}</p>
+                <p><strong>Name:</strong> ${escapeHtml(user.name || '(not provided)')}</p>
+                <p><strong>Email:</strong> ${escapeHtml(user.email)}</p>
                 <p>${approved ? 'Approved automatically (SJS_REGISTRATION_APPROVAL=auto).' : 'Log in to the admin panel to approve this user.'}</p>
               `,
 							type: 'admin_notification'

@@ -65,7 +65,36 @@ export function verificationMail(
 	};
 }
 
-function escapeHtml(str: string): string {
+/**
+ * The note the OLD address gets when a change is asked for, or null when this
+ * is not a change.
+ *
+ * The change itself is confirmed from the new address alone, so without this
+ * the person who reads the old one learns nothing until they can no longer
+ * sign in: someone at an unlocked laptop could move an account away in two
+ * clicks. The note carries no link. It says what was asked and what to do if
+ * it was not them, while their password still works.
+ */
+export function emailChangeNotice(
+	user: { id: string; email: string },
+	storedEmail: string | null
+): VerificationMail | null {
+	if (storedEmail === null || storedEmail.toLowerCase() === user.email.toLowerCase()) return null;
+	return {
+		to: storedEmail,
+		subject: 'A change of your email address was requested',
+		html: `
+          <h2>Your email address is being changed</h2>
+          <p>Someone signed in to your account asked to change its email address to <strong>${escapeHtml(user.email)}</strong>. The change happens when the link sent to that address is followed.</p>
+          <p>If this was you, there is nothing to do here.</p>
+          <p>If it was not, sign in and change your password now, which signs every other device out, and then check the address under Settings.</p>
+        `,
+		type: 'email_change',
+		userId: user.id
+	};
+}
+
+export function escapeHtml(str: string): string {
 	return str
 		.replace(/&/g, '&amp;')
 		.replace(/</g, '&lt;')

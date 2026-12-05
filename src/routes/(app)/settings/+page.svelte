@@ -184,7 +184,8 @@
 			const result = await authClient.changePassword({
 				currentPassword,
 				newPassword,
-				revokeOtherSessions: false
+				// Signs every other device out; the server does so whatever is sent.
+				revokeOtherSessions: true
 			});
 
 			if (result.error) {
