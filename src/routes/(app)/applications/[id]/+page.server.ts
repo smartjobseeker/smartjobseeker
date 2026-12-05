@@ -226,41 +226,6 @@ export const actions: Actions = {
 		return { success: true };
 	},
 
-	updateDetails: async ({ request, locals, cookies, params }) => {
-		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
-
-		const appId = parseInt(params.id);
-		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
-
-		const existing = await db.query.applications.findFirst({
-			where: and(eq(applications.id, appId), eq(applications.profile_id, profileId))
-		});
-		if (!existing) return fail(404, { error: 'Application not found' });
-
-		const formData = await request.formData();
-		const cv_sent_through = formData.get('cv_sent_through') as string;
-		const application_sent_date = formData.get('application_sent_date') as string;
-		const application_seen_date = formData.get('application_seen_date') as string;
-
-		await db
-			.update(applications)
-			.set({
-				cv_sent_through: cv_sent_through || null,
-				// HTML date inputs already yield YYYY-MM-DD; the columns are
-				// Drizzle `date()` (string mode), so pass the form value through.
-				application_sent_date: application_sent_date || null,
-				application_seen_date: application_seen_date || null,
-				date_updated: new Date()
-			})
-			.where(eq(applications.id, appId));
-
-		return { success: true };
-	},
-
 	delete: async ({ locals, cookies, params }) => {
 		const user = locals.user;
 		if (!user) return fail(401, { error: 'Not authenticated' });

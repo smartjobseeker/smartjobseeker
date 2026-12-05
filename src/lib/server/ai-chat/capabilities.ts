@@ -1087,7 +1087,7 @@ async function writeApplicationDetails(
 }
 
 /**
- * Deliberately the three fields the page's own `?/updateDetails` action covers.
+ * Deliberately three fields: where the CV went, when it was sent and when it was seen.
  * Status is not one of them: it writes an `application_status_log` row and
  * drives the pipeline view, so it has its own capability with its own contract
  * rather than riding along in a details edit — see `update_application_status`.
