@@ -3,8 +3,17 @@ import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { users } from '#lib/server/db/schema.ts';
-import { acceptDeviceInvite, getDeviceInvite } from '#lib/server/device-shares.ts';
+import {
+	acceptDeviceInvite,
+	claimDeviceInvite,
+	getDeviceInvite,
+	inviterIsAdmin,
+	shareClaimedDevice
+} from '#lib/server/device-shares.ts';
 import { createOrLinkAccount } from '#lib/server/auth/invite-account.ts';
+import { isDisposableEmail } from '#lib/server/auth/disposable-email.ts';
+import { registrationOpen } from '#lib/server/auth/registration.ts';
+import { inviteSignupRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 import { acceptedTermsField, recordTermsAcceptance } from '#lib/server/legal/record.ts';
 import { termsVersion } from '#lib/server/legal/texts.ts';
 
@@ -41,7 +50,12 @@ export const actions: Actions = {
 			redirect(303, '/jobs/import/devices');
 		}
 
-		// Logged-out: create a NEW account, then accept.
+		// Logged-out: create a NEW account, then accept. This is a way to an
+		// account that does not pass the signup endpoint's gate, so it keeps the
+		// parts of that gate an invite does not stand in for.
+		if (!(await inviteSignupRateLimiter.consumeKey(event.getClientAddress()))) {
+			return fail(429, { error: 'Too many attempts from here. Please try again later.' });
+		}
 		const formData = await event.request.formData();
 		const email = (formData.get('email') as string | null)?.trim() ?? '';
 		const password = formData.get('password') as string;
@@ -59,12 +73,28 @@ export const actions: Actions = {
 		if (!acceptedTermsField(formData)) {
 			return fail(400, { error: 'Please accept the terms of service and privacy policy.' });
 		}
+		if (isDisposableEmail(email)) {
+			return fail(400, {
+				error: "Please use an address you'll keep: disposable email addresses can't be used here."
+			});
+		}
 
 		// Validate the invite up front so we don't create an account for a dead link.
 		const invite = await getDeviceInvite(token);
 		if (!invite) {
 			return fail(400, {
 				error: 'This invite link is invalid or has expired.'
+			});
+		}
+
+		// While registration is closed, an invite makes an account only when an
+		// admin sent it. Any account can mint invites, so otherwise "closed" would
+		// mean "closed unless someone with an account passes a link on". Someone
+		// who has an account already can still accept: that is the branch above.
+		if (!registrationOpen() && !(await inviterIsAdmin(invite.inviterId))) {
+			return fail(403, {
+				error:
+					'New accounts cannot be made here at the moment. If you already have one, log in first, then open this link again to accept.'
 			});
 		}
 
@@ -82,6 +112,14 @@ export const actions: Actions = {
 			});
 		}
 
+		// One invite, one account: the link is taken before anything is made, so
+		// requests racing on the same link get one account between them, and it
+		// goes back if the account could not be made.
+		const claimed = await claimDeviceInvite(token);
+		if (!claimed) {
+			return fail(400, { error: 'This invite link is invalid or has expired.' });
+		}
+
 		let userId: string;
 		try {
 			// The host's invite is the approval in the shared-device model, so the
@@ -92,13 +130,14 @@ export const actions: Actions = {
 				flags: { is_approved: true }
 			}));
 		} catch (e: unknown) {
+			await claimed.putBack();
 			const message = e instanceof Error ? e.message : 'Failed to create account';
 			return fail(400, { error: message });
 		}
 
 		await recordTermsAcceptance(userId);
 
-		const result = await acceptDeviceInvite(token, userId);
+		const result = await shareClaimedDevice(claimed, userId);
 		if (!result.success) {
 			return fail(400, { error: result.error });
 		}
