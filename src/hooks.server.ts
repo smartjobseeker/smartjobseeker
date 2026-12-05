@@ -14,7 +14,8 @@ import { initTelemetry } from '#lib/server/monitoring/telemetry.ts';
 import { aiRateLimiter, createRateLimitResponse } from '#lib/server/middleware/rate-limit.ts';
 import { shapeHtmlShell } from '#lib/server/html-shell.ts';
 import { isPublicApiRoute } from '#lib/server/auth/public-api-routes.ts';
-import { gatedPath, isAdminPath, isApiPath } from '#lib/server/auth/gated-path.ts';
+import { gatedPath, isAdminPath, isApiPath, isAppWrite } from '#lib/server/auth/gated-path.ts';
+import { accountBlock, type AccountState } from '#lib/server/auth/guards.ts';
 import { recordSeen } from '#lib/server/account/last-seen.ts';
 
 initTelemetry('sveltekit');
@@ -179,21 +180,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 		if (!event.locals.user) {
 			return json({ error: 'Not authenticated' }, { status: 401 });
 		}
-		if (!(event.locals.user as { is_approved?: boolean }).is_approved && !event.locals.adminUser) {
-			return json({ error: 'Account pending approval' }, { status: 403 });
-		}
-		if (
-			(event.locals.user as { deletion_requested_at?: Date | null }).deletion_requested_at &&
-			!event.locals.adminUser
-		) {
-			return json({ error: 'Account scheduled for deletion' }, { status: 403 });
-		}
-		if (
-			(event.locals.user as { suspended_at?: Date | null }).suspended_at &&
-			!event.locals.adminUser
-		) {
-			return json({ error: 'Account suspended' }, { status: 403 });
-		}
+		const block = accountBlock(event.locals.user as AccountState, !!event.locals.adminUser);
+		if (block) return json({ error: block.message }, { status: 403 });
 
 		// Throttle AI writes, for the same reason the auth gate above is central:
 		// a new /api/ai route should be covered by default rather than by
@@ -203,6 +191,26 @@ export const handle: Handle = async ({ event, resolve }) => {
 			if (!(await aiRateLimiter.consumeKey(event.locals.user.id))) {
 				return createRateLimitResponse(aiRateLimiter.retryAfterSeconds());
 			}
+		}
+	}
+
+	// The same account check for everything that writes under the app's pages.
+	// `requireAuth` runs from the `(app)` layout's load, and SvelteKit runs a
+	// form action before any load, so the layout covered the page and none of
+	// its actions: a suspended account, one waiting for approval and one with
+	// an erasure pending could each still post every form in the app, a new
+	// connected-app key among them. None of the actions checks more than
+	// "signed in", which stays theirs to refuse.
+	if (isAppWrite(event.route.id, event.request.method)) {
+		const block = accountBlock(event.locals.user as AccountState | null, !!event.locals.adminUser);
+		if (block) {
+			// A form submitted through `use:enhance` reads an action result, and
+			// this one sends the person to the page that explains. Anything else
+			// gets a refusal, for the reason the admin gate below gives.
+			if (event.request.headers.get('x-sveltekit-action') === 'true') {
+				return json({ type: 'redirect', status: 303, location: block.page });
+			}
+			return json({ error: block.message }, { status: 403 });
 		}
 	}
 

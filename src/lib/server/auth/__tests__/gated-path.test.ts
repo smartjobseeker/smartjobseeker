@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gatedPath, isAdminPath, isApiPath } from '../gated-path';
+import { gatedPath, isAdminPath, isApiPath, isAppWrite } from '../gated-path';
 import { isPublicApiRoute } from '../public-api-routes';
 
 describe('gatedPath', () => {
@@ -49,5 +49,40 @@ describe('gatedPath', () => {
 	it('does not take a route that only starts with the same letters', () => {
 		expect(isAdminPath(gatedPath('/(app)/administration', '/x'))).toBe(false);
 		expect(isApiPath(gatedPath('/apix/thing', '/x'))).toBe(false);
+	});
+});
+
+/**
+ * A form action runs before any load, so the `(app)` layout's guard covers a
+ * page and none of its actions. The hook asks this to cover them.
+ */
+describe('isAppWrite', () => {
+	it('is a write under the app pages', () => {
+		expect(isAppWrite('/(app)/data/connected-apps', 'POST')).toBe(true);
+		expect(isAppWrite('/(app)/profile/(data)/edit', 'post')).toBe(true);
+		expect(isAppWrite('/(app)/applications/[id]/activity/download', 'PUT')).toBe(true);
+		expect(isAppWrite('/(app)/jobs/[id]', 'DELETE')).toBe(true);
+	});
+
+	it('is not a read', () => {
+		for (const method of ['GET', 'HEAD', 'OPTIONS']) {
+			expect(isAppWrite('/(app)/data/connected-apps', method)).toBe(false);
+		}
+	});
+
+	it('is not a write anywhere else', () => {
+		// The pages a shut-out account is sent to, sign-in, the public pages, and
+		// the API, which has its own gate.
+		for (const id of [
+			'/(auth)/suspended',
+			'/(auth)/accept-terms',
+			'/(auth)/login',
+			'/p/[slug]/portfolio/blog/[post]',
+			'/api/contacts',
+			'/(application)/x',
+			null
+		]) {
+			expect(isAppWrite(id, 'POST')).toBe(false);
+		}
 	});
 });
