@@ -728,8 +728,8 @@
 									class="w-full rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1 text-sm text-[var(--dash-text)] placeholder-[var(--dash-text-muted)]"
 								/>
 								<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-									For sites that don't support search in the URL. The scraper will type this into
-									the search field.
+									For sites that don't support search in the URL. The import types this into the
+									search field.
 								</p>
 								<div class="mt-2">
 									<AutoSaveIndicator field={searchTermField} />
@@ -953,7 +953,7 @@
 		<hr class="border-[var(--dash-border)] lg:hidden" />
 
 		<!-- Scraping Options -->
-		{@render sectionToggle('options', 'Scraping Options')}
+		{@render sectionToggle('options', 'Import Options')}
 
 		{#if sectionOpen.options}
 			<div class="space-y-3">
@@ -1185,7 +1185,7 @@
 							<AutoSaveIndicator field={keepMinimizedField} />
 						</div>
 						<p class="-mt-1 text-xs text-[var(--dash-text-muted)]">
-							When enabled, Chrome won't steal focus while the scraper runs. Disable to watch tab
+							When enabled, Chrome won't steal focus while the import runs. Disable to watch tab
 							switches in real-time via the browser view.
 						</p>
 					{/if}

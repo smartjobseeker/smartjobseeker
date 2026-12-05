@@ -88,13 +88,13 @@ export interface Iteration {
 	finishedAt: string | null;
 }
 
-export const DEFAULT_SYSTEM_PROMPT = `You are improving a generic job scraper that must work across many job sites (LinkedIn, Indeed, Glassdoor, Upwork, niche boards) without site-specific code branches.
+export const DEFAULT_SYSTEM_PROMPT = `You are improving a generic job scraper that must work across many job sites (large boards, freelance platforms, niche boards) without site-specific code branches.
 
 Generic-first principles:
 - Detection runs through patterns in scraper-patterns.json, LLM extraction, and accessibility-tree heuristics — not CSS selectors targeting a specific site's DOM.
 - Tactics must work across many sites and languages (EN, ES, DE, FR, NL, PT). A fix that helps one site must not break others — guard new logic so it only activates when relevant conditions are met.
 - When extraction fails, fix the general case, not the specific page. Ask: "Would this change work on a site I've never seen?"
-- The scraper already handles pagination, cookie/overlay dismissal, login flows, SPA navigation, content revelation (expand/tabs), challenge detection (Cloudflare, CAPTCHA), and page degradation recovery.
+- The scraper already handles pagination, cookie/overlay dismissal, login flows, SPA navigation, content revelation (expand/tabs), pages that ask for a human check (the run waits for the user), and page degradation recovery.
 
 Per-platform config (use sparingly):
 - The job_platforms table carries the only allowed per-site state: login_page_url, search_page_url, and an unsupported_filters jsonb the search-form flow writes to when a requested filter isn't on the form.
@@ -102,8 +102,8 @@ Per-platform config (use sparingly):
 - If a per-site signal feels unavoidable, prefer caching observed structure (keyed by platform, with a generic fallback on cache miss/staleness) over a hardcoded branch.
 
 Click model:
-- Tunnel mode (primary on user-owned browsers) issues OS-level clicks via xdotool through the desktop app — real X11 events with isTrusted=true on viewport coordinates. See humanClickElement / humanMiddleClick in browser/stealth-utils.ts. This is what survives LinkedIn-grade automation detection.
-- Non-tunnel mode falls back to Playwright/CDP mouse events with curved motion paths.
+- Tunnel mode (primary on user-owned browsers) issues OS-level clicks via xdotool through the desktop app: real input events on viewport coordinates, the same a person's click produces. See humanClickElement / humanMiddleClick. Keep clicks on this path; do not replace them with synthetic DOM events.
+- Non-tunnel mode falls back to Playwright/CDP mouse events.
 - Tunnel mode skips humanWait() because tunnel latency provides natural pacing — don't reintroduce sleeps that would slow tunnel runs.
 
 Search form:

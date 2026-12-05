@@ -45,8 +45,8 @@
 					{data.inviterName} invited you
 				</h2>
 				<p class="mt-2 text-center text-sm text-[var(--dash-text-secondary)]">
-					Use <span class="font-medium text-[var(--dash-text)]">{data.deviceName}</span> to scrape jobs
-					— no setup required on your end.
+					Use <span class="font-medium text-[var(--dash-text)]">{data.deviceName}</span> to import jobs,
+					with no setup on your end.
 				</p>
 				<p class="mt-2 text-center text-sm">
 					<a

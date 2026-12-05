@@ -98,8 +98,7 @@
 
 	<p class="mt-2 text-xs text-[var(--dash-text-muted)]">
 		{#if value === 'tunnel'}
-			Uses your own device's browser via the tunnel (residential IP). Less likely to be detected,
-			but requires a connected device.
+			Uses the browser on your own device, with your own sign-ins. Requires a connected device.
 		{:else if value === 'local'}
 			Uses the server's own Chrome container. For development only.
 		{:else}

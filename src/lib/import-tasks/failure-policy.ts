@@ -381,7 +381,7 @@ export function explainAuthBlock(kind: FailureKind, ctx: ExplainContext): Explan
 		// exists — for months these runs reported "Could not connect to
 		// platform", which blames the job site for a machine sitting at home.
 		case 'device_unavailable': {
-			const device = ctx.deviceLabel ? `“${ctx.deviceLabel}”` : 'the device it scrapes with';
+			const device = ctx.deviceLabel ? `“${ctx.deviceLabel}”` : 'the device it imports with';
 			return {
 				title: `${subject} can't reach your device`,
 				message: ctx.disabled
@@ -390,7 +390,7 @@ export function explainAuthBlock(kind: FailureKind, ctx: ExplainContext): Explan
 						`stopped retrying.
 
 ` +
-						`Scraping runs on your own machine, so nothing can happen while that machine ` +
+						`An import uses the browser on your own machine, so nothing can happen while that machine ` +
 						`is off, asleep, or disconnected. Bring it back online, check it still shows ` +
 						`as connected under Devices, then switch the task back on.`
 					: `${what} has waited for ${device} to come online on its last few scheduled runs ` +
@@ -398,7 +398,7 @@ export function explainAuthBlock(kind: FailureKind, ctx: ExplainContext): Explan
 						`nothing is lost.
 
 ` +
-						`Scraping runs on your own machine rather than on our servers, so a run can ` +
+						`An import uses the browser on your own machine, so a run can ` +
 						`only start while that machine is on and connected. Check it is awake and ` +
 						`that it still shows as connected under Devices — the next scheduled run ` +
 						`picks up by itself once it is, and there is nothing to re-enter.`,

@@ -1,14 +1,14 @@
 /**
- * Per-device / per-sharee scrape rate budget.
+ * Per-device / per-sharee import rate budget.
  *
- * Footprint guard for shared devices: when one residential device (IP) serves
- * many users, naive fan-out multiplies the scrape footprint and gets the device
- * flagged by job boards. This caps it at enqueue time:
+ * A shared device serves several users, and naive fan-out multiplies what it
+ * asks of a job board. This caps it at enqueue time, so one device does not ask
+ * for more than a person reasonably would:
  *
- *   - Device guard (protects the IP, applies to everyone using the device):
+ *   - Device guard (applies to everyone using the device):
  *       · minimum spacing between runs on the device
  *       · a daily run ceiling for the device
- *   - Per-sharee cap (fairness + limits borrowed-account footprint): a daily
+ *   - Per-sharee cap (fairness between the people sharing a device): a daily
  *       run cap for a non-owner sharee on a device shared with them.
  *
  * The owner running their own device is subject to the device guard but not the
@@ -62,7 +62,7 @@ export async function checkDeviceRateBudget(params: {
 	if (deviceRuns.length >= DEVICE_MAX_RUNS_PER_DAY) {
 		return {
 			allowed: false,
-			error: `This device has hit its daily scrape limit (${DEVICE_MAX_RUNS_PER_DAY}/day). Try again later.`
+			error: `This device has hit its daily import limit (${DEVICE_MAX_RUNS_PER_DAY}/day). Try again later.`
 		};
 	}
 
@@ -70,7 +70,7 @@ export async function checkDeviceRateBudget(params: {
 	if (lastRunAt && Date.now() - new Date(lastRunAt).getTime() < DEVICE_MIN_RUN_SPACING_MS) {
 		return {
 			allowed: false,
-			error: 'This device ran a scrape moments ago. Please wait a few minutes between runs.'
+			error: 'This device ran an import moments ago. Please wait a few minutes between runs.'
 		};
 	}
 

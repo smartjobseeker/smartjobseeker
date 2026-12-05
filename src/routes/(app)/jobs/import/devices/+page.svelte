@@ -689,8 +689,8 @@
 									<div
 										class="space-y-0.5 rounded bg-[var(--dash-card)] p-2 font-mono text-[var(--dash-text-secondary)]"
 									>
-										<div>git clone https://github.com/gitaarik/sjs-desktop.git</div>
-										<div>cd sjs-desktop</div>
+										<div>git clone https://github.com/smartjobseeker/desktop.git</div>
+										<div>cd desktop</div>
 										<div>npm install && npm run ui:install</div>
 										<div>npm run tauri:build</div>
 									</div>
@@ -705,7 +705,7 @@
 							<!-- Source code link -->
 							<p class="mt-2 text-xs text-[var(--dash-text-secondary)]">
 								<a
-									href="https://github.com/gitaarik/sjs-desktop"
+									href="https://github.com/smartjobseeker/desktop"
 									target="_blank"
 									rel="noopener"
 									class="inline-flex items-center gap-1 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
@@ -795,7 +795,7 @@ volumes:
 									<p class="text-xs text-[var(--dash-text-secondary)]">
 										On every container restart and every six hours, sjs-browser fetches the latest
 										signed release tarball from <a
-											href="https://github.com/gitaarik/sjs-browser/releases"
+											href="https://github.com/smartjobseeker/browser/releases"
 											target="_blank"
 											rel="noopener"
 											class="underline"
@@ -1453,7 +1453,7 @@ volumes:
 							Invite by link
 						</p>
 						<p class="mb-2 text-xs text-[var(--dash-text-secondary)]">
-							Anyone with this link can use this device to scrape jobs — no setup or install on
+							Anyone with this link can use this device to import jobs, with no setup or install on
 							their end. They create an account (or sign in) to accept.
 						</p>
 						{#if inviteLink}

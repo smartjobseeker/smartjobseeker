@@ -610,8 +610,8 @@ applied to. Not every job in the database — an id you did not get from here
 will not resolve.
 
 "editable" is the one field to read before planning a change. Only jobs the
-applicant typed in themselves can be edited at all; a scraped posting is a
-capture of someone else's page, and the next re-scrape would overwrite anything
+applicant typed in themselves can be edited at all; an imported posting is a
+capture of someone else's page, and the next import would overwrite anything
 written over it. Everything here can be READ.`,
 		inputSchema: {
 			type: 'object',

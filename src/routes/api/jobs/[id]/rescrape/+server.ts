@@ -72,11 +72,14 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 	}
 
 	if (!job.source_url) {
-		return json({ error: 'Job has no source URL - cannot rescrape' }, { status: 400 });
+		return json(
+			{ error: 'Job has no source URL, so it cannot be imported again' },
+			{ status: 400 }
+		);
 	}
 
 	if (!job.job_platform_id) {
-		return json({ error: 'Job has no platform - cannot rescrape' }, { status: 400 });
+		return json({ error: 'Job has no platform, so it cannot be imported again' }, { status: 400 });
 	}
 
 	// Check if already rescraping
@@ -84,7 +87,7 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 	if (alreadyRescraping) {
 		return json({
 			status: 'already_queued',
-			message: 'Job is already queued for rescrape'
+			message: 'Job is already queued to be imported again'
 		});
 	}
 
@@ -134,7 +137,7 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 
 	return json({
 		status: 'queued',
-		message: 'Job queued for rescrape',
+		message: 'Job queued to be imported again',
 		queueJobId: queueJob.id,
 		rescrapeRunId
 	});

@@ -269,7 +269,7 @@ export function formatAbilityManifest(areas: readonly AppArea[] = APP_AREAS): st
 	const lines = [
 		groups.job.length
 			? `- On a job's own page: ${groups.job.join(' · ')}. Only for a job they ` +
-				`entered by hand — a scraped posting is a capture of someone else's page, so ` +
+				`entered by hand — an imported posting is a capture of someone else's page, so ` +
 				`it is read-only and no capability for it appears.`
 			: '',
 		groups.application.length

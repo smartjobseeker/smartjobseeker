@@ -1058,7 +1058,7 @@
 								title="Re-fetch job data from source"
 							>
 								<FontAwesomeIcon icon={faSync} class="h-4 w-4" />
-								Rescrape
+								Import again
 							</button>
 						{/if}
 
@@ -1331,7 +1331,7 @@
 					<!-- Scrape History -->
 					{#if data.scrapeHistory.length > 0}
 						<div class="mt-4">
-							<p class="mb-2 text-sm text-[var(--dash-text-secondary)]">Scrape History</p>
+							<p class="mb-2 text-sm text-[var(--dash-text-secondary)]">Import history</p>
 							<ul class="space-y-1 text-sm text-[var(--dash-text)]">
 								{#each data.scrapeHistory as entry, i (i)}
 									<li>{formatDateTime(entry.processed_at)}</li>

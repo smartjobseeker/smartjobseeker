@@ -1122,7 +1122,7 @@
 			const result = await response.json();
 
 			if (!response.ok) {
-				errorMessage = result.message || 'Failed to start scrape';
+				errorMessage = result.message || 'Failed to start the import';
 				return;
 			}
 
@@ -1153,7 +1153,7 @@
 			// Start polling for status updates
 			startPolling();
 		} catch (err) {
-			errorMessage = 'Failed to start scrape';
+			errorMessage = 'Failed to start the import';
 			console.error(err);
 		} finally {
 			isStarting = false;
@@ -1254,7 +1254,7 @@
 	}
 
 	async function stopScrape() {
-		if (!confirm('Are you sure you want to stop the running scrape? This cannot be undone.')) {
+		if (!confirm('Are you sure you want to stop the running import? This cannot be undone.')) {
 			return;
 		}
 
@@ -1269,7 +1269,7 @@
 			const result = await response.json();
 
 			if (!response.ok) {
-				errorMessage = result.message || 'Failed to stop scrape';
+				errorMessage = result.message || 'Failed to stop the import';
 				return;
 			}
 
@@ -1290,7 +1290,7 @@
 				await loadRuns();
 			}
 		} catch (err) {
-			errorMessage = 'Failed to stop scrape';
+			errorMessage = 'Failed to stop the import';
 			console.error(err);
 		} finally {
 			isStopping = false;
@@ -2279,7 +2279,7 @@
 							{searchTask.status_message || 'Running...'}
 						</p>
 						<p class="text-sm text-[var(--dash-text-secondary)]">
-							Scraping jobs from {searchTask.job_platform?.name || 'platform'}
+							Importing jobs from {searchTask.job_platform?.name || 'platform'}
 						</p>
 					</div>
 				{:else if searchTask.status === 'blocked'}
@@ -2340,7 +2340,7 @@
 					<div class="min-w-0">
 						<p class="font-medium text-[var(--dash-text)]">Stopping...</p>
 						<p class="text-sm text-[var(--dash-text-secondary)]">
-							Waiting for the scraper to finish current action
+							Waiting for the current action to finish
 						</p>
 						{#if showForceStop}
 							<button
@@ -2592,7 +2592,7 @@
 						onclick={() => openBrowser()}
 						disabled={isOpeningBrowser || (!searchTask.platform_id && !searchTask.search_url)}
 						class="flex items-center justify-center gap-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg-hover)] disabled:cursor-not-allowed disabled:opacity-50 sm:justify-start"
-						title="Open the platform in your NAS Chrome for manual interaction (no scrape)"
+						title="Open the platform in your device's browser without starting an import"
 					>
 						{#if isOpeningBrowser}
 							<Spinner size="w-4 h-4" />
@@ -2647,7 +2647,7 @@
            drives the search form at runtime) or a legacy direct search_url. -->
 			{#if !searchTask.platform_id && !searchTask.search_url}
 				<p class="text-sm text-[var(--dash-warning)]">
-					No platform selected. Please select a platform to start scraping.
+					No platform selected. Please select a platform to start importing.
 				</p>
 			{/if}
 		</div>
@@ -2681,7 +2681,7 @@
 						<p class="text-sm text-[var(--dash-text-muted)]">Not set</p>
 					{/if}
 					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-						Page the scraper opens to find jobs.
+						Page the import opens to find jobs.
 					</p>
 				</div>
 
@@ -2724,8 +2724,8 @@
 			<div class="mt-6 border-t border-[var(--dash-border)] pt-4">
 				<h3 class="mb-1 text-sm font-medium text-[var(--dash-text)]">Filter preferences</h3>
 				<p class="mb-3 text-xs text-[var(--dash-text-muted)]">
-					The scraper applies these per-platform — translates each canonical option into the right
-					widget on the platform's filter UI.
+					The import applies these per platform: each option is set on the matching control of the
+					platform's own filters.
 				</p>
 				<FilterEditor
 					taskId={searchTask.id}
@@ -3237,7 +3237,7 @@
 								class="px-3 py-1.5 text-sm {isMagicLink
 									? 'bg-[var(--dash-primary)] text-white'
 									: 'border border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text)]'} rounded-lg transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-								title="Open URL in the scraper browser"
+								title="Open this URL in the browser the import uses"
 							>
 								{#if isNavigating}
 									<Spinner size="w-3 h-3" />

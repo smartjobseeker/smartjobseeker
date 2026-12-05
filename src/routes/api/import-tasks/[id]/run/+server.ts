@@ -64,7 +64,7 @@ export const POST: RequestHandler = async ({ params, locals }) => {
 	if ((user as { is_demo?: boolean }).is_demo) {
 		const cap = await checkDemoRunCap(user.id);
 		if (!cap.allowed) {
-			throw error(429, `This demo is limited to ${cap.max} scrape runs (used ${cap.used}).`);
+			throw error(429, `This demo is limited to ${cap.max} import runs (used ${cap.used}).`);
 		}
 	}
 
@@ -144,8 +144,8 @@ export const POST: RequestHandler = async ({ params, locals }) => {
 		throw error(400, blockers.map((b) => b.detail).join(' '));
 	}
 
-	// Per-device / per-sharee rate budget — anti-detection footprint guard for
-	// shared devices (one residential IP serving many users). Staff bypass.
+	// Per-device / per-sharee rate budget: a shared device serves several users,
+	// and this keeps what it asks of a job board to a person's pace. Staff bypass.
 	if (resolvedDevice && !isStaff) {
 		const budget = await checkDeviceRateBudget({
 			apiKeyId: resolvedDevice.apiKeyId,

@@ -150,8 +150,8 @@ const jobTargeting: EntityTargeting = {
 			return {
 				error:
 					`Job ${id} ("${jobLabel(job)}") cannot be changed. Only jobs the applicant ` +
-					`entered by hand are editable, because a scraped posting is a capture of ` +
-					`someone else's page and the next re-scrape would overwrite whatever you ` +
+					`entered by hand are editable, because an imported posting is a capture of ` +
+					`someone else's page and the next import would overwrite whatever you ` +
 					`wrote. Tell them what is wrong with it instead.`
 			};
 		}

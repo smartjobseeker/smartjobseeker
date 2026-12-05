@@ -36,7 +36,7 @@
 	// Where a button goes while the lookup runs or after it failed. The same
 	// URL as DESKTOP_RELEASES_URL in $lib/server/desktop-release, which client
 	// code cannot import.
-	const releasesUrl = 'https://github.com/gitaarik/sjs-desktop/releases/latest';
+	const releasesUrl = 'https://github.com/smartjobseeker/desktop/releases/latest';
 
 	type Os = 'windows' | 'mac' | 'linux';
 	const OSES: { id: Os; label: string; icon: typeof faApple }[] = [

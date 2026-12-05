@@ -318,7 +318,7 @@ describe('explainAuthBlock', () => {
 			expect(named.message).toContain('Home NAS');
 
 			const unnamed = explainAuthBlock('device_unavailable', ctx);
-			expect(unnamed.message).toContain('the device it scrapes with');
+			expect(unnamed.message).toContain('the device it imports with');
 		});
 
 		it('says nothing is lost while it retries, and what changes when it stops', () => {

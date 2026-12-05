@@ -101,6 +101,6 @@ export async function submitPendingAction(
 
 	return {
 		success: false,
-		message: 'Timed out waiting for scraper to execute the action'
+		message: 'Timed out waiting for the import to carry out the action'
 	};
 }

@@ -88,7 +88,7 @@
 			class="w-full rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1.5 text-sm text-[var(--dash-text)] disabled:opacity-60"
 		/>
 		<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-			Typed into the platform's search input at scrape time. Plain text — no URL encoding.
+			Typed into the platform's search input when the import runs. Plain text, no URL encoding.
 		</p>
 	</div>
 
