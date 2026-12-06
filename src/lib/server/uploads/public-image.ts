@@ -1,14 +1,14 @@
 /**
  * What an image loses on its way to being public: its metadata.
  *
- * Two routes serve images to anyone who asks. `/uploads/[...path]` serves
- * everything under `uploads/` except the private `files/` store, which is where
- * profile photos and the logos and banners of roles, education and side
- * projects lived before the media library. `/assets/[id]` serves any blob a
- * template or portfolio theme points at, and the library's renditions. Both
- * answer `immutable` for a year. A phone writes the place a
- * photo was taken into its EXIF, so an image that reaches either route with its
- * metadata intact publishes that place, to every cache that fetches it.
+ * One route serves images to anyone who asks: `/assets/[id]`, for any blob a
+ * template or portfolio theme points at and the media library's renditions.
+ * (A second, `/uploads/[...path]`, served the profile photos, logos and
+ * banners of before the media library, and went on 2026-12-06 when nothing
+ * named those files any more.) It answers `immutable` for a year. A phone
+ * writes the place a photo was taken into its EXIF, so an image that reaches
+ * the route with its metadata intact publishes that place, to every cache
+ * that fetches it.
  *
  * sharp drops metadata unless it is asked to keep it, and that is the whole
  * mechanism here: nothing in this file calls `withMetadata()`, `keepExif()` or

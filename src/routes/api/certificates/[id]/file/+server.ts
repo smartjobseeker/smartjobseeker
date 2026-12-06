@@ -7,8 +7,8 @@
  *   DELETE /api/certificates/[id]/file           take it off
  *
  * **This is the only door to these bytes.** They live under `uploads/files/`,
- * which the public `/uploads/[...path]` route refuses and `/assets/[id]` does
- * not know, so every read passes the ownership check below, the same one the
+ * which no route serves by path and `/assets/[id]` does not know, so every
+ * read passes the ownership check below, the same one the
  * certificate's own writes pass. The row is found by certificate id scoped to
  * the caller's profile, never by a file id the caller hands over.
  */

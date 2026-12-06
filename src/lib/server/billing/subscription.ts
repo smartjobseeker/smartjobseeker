@@ -68,6 +68,17 @@ export async function cancelSubscriptionsForAccount(
 	return { canceled: 0 };
 }
 
+/**
+ * Cloud takes the person out of the account's Stripe customer when the
+ * account is erased, and throws when it cannot; OSS has no customers.
+ */
+export async function forgetBillingCustomers(
+	_userId: string,
+	_accountRef: string
+): Promise<{ forgotten: number }> {
+	return { forgotten: 0 };
+}
+
 /** Cloud asks Stripe what a customer is still billed for; OSS has no customers. */
 export async function syncLiveSubscriptions(_customerId: string): Promise<number> {
 	return 0;

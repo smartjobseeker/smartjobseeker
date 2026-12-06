@@ -8,8 +8,8 @@
  * download is a browser navigation and the parent answers JSON.
  *
  * **This is the only door to these bytes.** They live under `uploads/files/`,
- * which the public `/uploads/[...path]` route deliberately refuses to serve —
- * so every read of a private attachment passes the profile check below. The
+ * which no route serves by path, so every read of a private attachment passes
+ * the profile check below. The
  * `files` table has no owner column; reachability is the only ownership signal
  * it has, which is why the row is looked up by document id *scoped to the
  * profile* rather than by the file id the caller hands us.

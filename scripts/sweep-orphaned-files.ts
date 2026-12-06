@@ -1,6 +1,8 @@
 #!/usr/bin/env npx tsx
 /**
  * Delete `files` rows nothing references any more, and the bytes under them.
+ * With `--unnamed`, the other half: bytes under `uploads/` that no row names
+ * at all (see `findUnnamedUploads`), which the daily sweep never looks for.
  *
  * Until `#lib/server/uploads/reap.ts` existed, deleting a profile cascaded the
  * rows that pointed at a file and left the `files` row and its blob behind.
@@ -27,15 +29,20 @@
  *   npm run db:sweep-orphaned-files                        # dry run
  *   npm run db:sweep-orphaned-files -- --min-age-days 30   # dry run, stricter
  *   npm run db:sweep-orphaned-files -- --apply
+ *   npm run db:sweep-orphaned-files -- --unnamed           # dry run, bytes no row names
+ *   npm run db:sweep-orphaned-files -- --unnamed --apply
  */
+import { deleteUpload } from '#lib/server/uploads/index.ts';
 import {
 	DEFAULT_ORPHAN_MIN_AGE_DAYS,
 	findOrphanedFiles,
+	findUnnamedUploads,
 	reapFileRefs
 } from '#lib/server/uploads/reap.ts';
 
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
+const unnamed = args.includes('--unnamed');
 const ageArg = args.indexOf('--min-age-days');
 const minAgeDays = ageArg >= 0 ? parseInt(args[ageArg + 1], 10) : DEFAULT_ORPHAN_MIN_AGE_DAYS;
 
@@ -51,7 +58,51 @@ function mb(bytes: number): string {
 	return `${(bytes / 1e6).toFixed(1)} MB`;
 }
 
+/** Bytes with no row: listed by folder, and unlinked with --apply. */
+async function sweepUnnamed() {
+	console.log(`Sweeping bytes under uploads/ that no row names, older than ${minAgeDays} days`);
+	console.log(`  mode:    ${apply ? 'APPLY' : 'dry run (pass --apply to write)'}`);
+	console.log('');
+
+	const found = await findUnnamedUploads({ minAgeDays });
+	if (found.length === 0) {
+		console.log('Every file under uploads/ is named by a row.');
+		return;
+	}
+
+	const byFolder = new Map<string, { count: number; bytes: number }>();
+	for (const file of found) {
+		const folder = file.path.includes('/') ? file.path.slice(0, file.path.indexOf('/')) : '.';
+		const sum = byFolder.get(folder) ?? { count: 0, bytes: 0 };
+		sum.count++;
+		sum.bytes += file.size;
+		byFolder.set(folder, sum);
+	}
+	for (const [folder, sum] of [...byFolder].sort()) {
+		console.log(
+			`  ${folder.padEnd(20)} ${String(sum.count).padStart(6)} file(s)  ${mb(sum.bytes)}`
+		);
+	}
+
+	if (!apply) {
+		console.log('\nDry run — no changes written.');
+		return;
+	}
+
+	let unlinked = 0;
+	for (const file of found) {
+		try {
+			await deleteUpload(file.path);
+			unlinked++;
+		} catch (err) {
+			console.log(`  ${file.path}: ${err instanceof Error ? err.message : String(err)}`);
+		}
+	}
+	console.log(`\n  unlinked ${unlinked} of ${found.length} file(s)`);
+}
+
 async function main() {
+	if (unnamed) return sweepUnnamed();
 	console.log(`Sweeping files rows nothing references, older than ${minAgeDays} days`);
 	console.log(`  mode:    ${apply ? 'APPLY' : 'dry run (pass --apply to write)'}`);
 	console.log('');

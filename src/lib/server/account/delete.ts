@@ -36,6 +36,7 @@ import {
 	credit_purchases,
 	demo_links,
 	device_shares,
+	feedback_replies,
 	import_logs,
 	mcp_keys,
 	notifications,
@@ -46,9 +47,13 @@ import {
 	sessions,
 	subscriptions,
 	user_feedback,
+	user_feedback_subscribers,
 	users
 } from '#lib/server/db/schema.ts';
-import { cancelSubscriptionsForAccount } from '#lib/server/billing/subscription.ts';
+import {
+	cancelSubscriptionsForAccount,
+	forgetBillingCustomers
+} from '#lib/server/billing/subscription.ts';
 import { deleteProfile } from '#lib/server/profile/delete.ts';
 import { disconnectDevice } from '#lib/server/tunnel-control.ts';
 import { collectUserFileRefs, reapFileRefs } from '#lib/server/uploads/reap.ts';
@@ -204,14 +209,31 @@ export interface ErasureResult {
  * 1. Read the file references while the rows that name them still exist.
  * 2. End any subscription still running (the request did this, but accounts
  *    whose request predates that, or whose subscription Stripe revived, have
- *    not had it), then stamp the billing carve-out **before** the delete, because the FK sets
- *    `user_id` to null on the way out and the link would otherwise be gone.
+ *    not had it), take the person out of the Stripe customer, then stamp the
+ *    billing carve-out **before** the delete, because the FK sets `user_id`
+ *    to null on the way out and the link would otherwise be gone.
  * 3. Clear the six tables that carry a `user_id` with no foreign key behind it
  *    — `DELETE FROM users` does not touch those, and nothing would say so.
  * 4. Delete profiles through `deleteProfile`, so per-profile bytes go too.
- * 5. Delete the user; the remaining 20 FKs cascade.
- * 6. Reap whatever files nothing references any more.
- * 7. Record that it happened, without recording who it happened to.
+ * 5. Reap whatever files nothing references any more (a first pass follows
+ *    step 3, for the files only the account named).
+ * 6. Record that it happened, without recording who it happened to.
+ * 7. Delete the user; the remaining 20 FKs cascade.
+ *
+ * **The user row goes last, so a run that is cut short can be run again.**
+ * Until 2026-12-06 the row went before the reap and the record. A restart
+ * between them left the account's files with nothing to find them by and no
+ * record that an erasure had happened, and the daily sweep, which looks for
+ * the user row, never came back. Now every step before the last can be
+ * repeated: the sweep finds the row still stamped and starts over, and a step
+ * that already ran finds nothing left to do.
+ *
+ * What a second run cannot see is a file whose row went in the first run and
+ * whose reap did not. So each reap follows its delete at once (after step 3
+ * here, and inside `deleteProfile`), which leaves a restart between two
+ * statements, not across the whole erasure. A file lost in that gap is one
+ * for `scripts/sweep-orphaned-files.ts`, which is run by hand on purpose
+ * (sjs-ops docs/MAINTENANCE.md says why it is not scheduled).
  */
 export async function eraseAccount(
 	userId: string,
@@ -230,6 +252,10 @@ export async function eraseAccount(
 	// 2 — nothing may keep charging once the row that links to it is gone. A
 	// failure throws and leaves the account whole; the daily sweep tries again.
 	await cancelSubscriptionsForAccount(userId);
+	// The payment provider's own record of the customer: kept, without the
+	// person in it. Before the stamps below, which is the last moment the
+	// customer can still be found by the account's id.
+	await forgetBillingCustomers(userId, ref);
 
 	// The payment carve-out (D1). Statutory retention outlives the right to
 	// erasure, so these rows stay; the FK nulls `user_id` and this is what keeps
@@ -262,6 +288,16 @@ export async function eraseAccount(
 	// user_feedback_files by FK; the file rows those pointed at are picked up by
 	// the reap below.
 	await db.delete(user_feedback).where(eq(user_feedback.user_id, userId));
+	// That cascade follows the ticket, so it takes what others wrote on this
+	// account's tickets and leaves what this account wrote on theirs: a reply,
+	// and the note that it wanted to hear about a ticket. Both name the account
+	// with no foreign key, and both stayed until 2026-12-06.
+	await db.delete(feedback_replies).where(eq(feedback_replies.user_id, userId));
+	await db.delete(user_feedback_subscribers).where(eq(user_feedback_subscribers.user_id, userId));
+	// The files those rows named, at once: after a restart they would have no
+	// row to find them by. A file a profile still names is kept by this pass,
+	// and goes with the profile below.
+	const early = await reapFileRefs(refs);
 
 	// 4 — profiles, one at a time, so each gets its own byte cleanup.
 	const owned = await db.query.profiles.findMany({
@@ -272,14 +308,17 @@ export async function eraseAccount(
 		await deleteProfile(p.id);
 	}
 
-	// 5 — the account itself.
-	await db.delete(users).where(eq(users.id, userId));
-
-	// 6 — anything the per-profile passes could not claim (account-scoped
-	// attachments, and files two records shared until one of them went).
+	// 5 — anything the per-profile passes could not claim (account-scoped
+	// attachments, and files two records shared until one of them went). The
+	// rows that named them went in steps 3 and 4.
 	const reaped = await reapFileRefs(refs);
+	reaped.filesDeleted += early.filesDeleted;
+	reaped.blobsUnlinked += early.blobsUnlinked;
+	reaped.mediaUnlinked += early.mediaUnlinked;
+	reaped.failures.push(...early.failures);
 
-	// 7 — the proof, with no PII in it.
+	// 6 — the proof, with no PII in it. Kept as first written if this is a
+	// second run: that one counted the files, and this one found them gone.
 	await db
 		.insert(account_deletions)
 		.values({
@@ -292,6 +331,18 @@ export async function eraseAccount(
 			unlink_failures: reaped.failures.length
 		})
 		.onConflictDoNothing();
+
+	// 7 — the account itself, last.
+	await db.delete(users).where(eq(users.id, userId));
+
+	// A file something under the user row still pointed at was kept by step 5.
+	// Nothing points at it now.
+	if (reaped.filesRetained > 0) {
+		const late = await reapFileRefs(refs);
+		reaped.filesDeleted += late.filesDeleted;
+		reaped.blobsUnlinked += late.blobsUnlinked;
+		reaped.failures.push(...late.failures);
+	}
 
 	if (reaped.failures.length > 0) {
 		console.error(
