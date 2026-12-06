@@ -274,6 +274,29 @@ npx deno fmt          # Format all code
 - **API Key Auth** - For programmatic access (`sjs_` prefix keys)
 - **Environment Variable Protection** - Sensitive credentials stored securely
 
+### Content Security Policy
+
+Every page is sent with a policy that the app writes itself, so an instance
+has one whether or not a proxy in front adds headers
+(`src/lib/server/net/content-security-policy.ts`).
+
+- Scripts run from the app's own files only. An inline `<script>` is refused
+  unless it carries the response's nonce: SvelteKit signs its own, and the one
+  in `src/app.html` has `nonce="%sveltekit.nonce%"`. Inline handlers written
+  as attributes (`onclick="..."` in a string of HTML) are refused too.
+- A new outside host (a script, an API the browser calls, an image host) has
+  to be named in `baseDirectives`. If it is a setting that differs per
+  instance, like the analytics server, it goes in `runtimeSources`, which the
+  request hook appends to the header.
+- SvelteKit's options live in `kitConfig()` in `vite.config.ts`, and
+  `vitest.config.ts` passes the same ones. Keep it that way, and keep
+  environment variables out of it: each run of the plugin rewrites
+  `.svelte-kit/generated`, which a running dev server reads, so a test run
+  with other options changes the dev server under it.
+- The browser tests fail a suite when a page violates the policy
+  (`e2e/browser.ts`). The page often still works without what was refused, so
+  nothing else would notice.
+
 ## Contributing
 
 When contributing:

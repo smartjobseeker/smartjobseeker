@@ -1,11 +1,13 @@
 import { defineConfig } from 'vitest/config';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { kitConfig } from './vite.config.ts';
 
 // Two test projects so we can run server-side tests in node and Svelte
 // component tests in jsdom (the latter need the `browser` resolve condition
 // so Svelte's client build, not its server build, is imported).
 export default defineConfig({
-	plugins: [sveltekit()],
+	// The dev server's own options, not a bare `sveltekit()`: see `kitConfig`.
+	plugins: [sveltekit(kitConfig())],
 	test: {
 		coverage: {
 			provider: 'v8',
