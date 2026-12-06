@@ -50,6 +50,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { cancelSubscriptionsForAccount } from '#lib/server/billing/subscription.ts';
 import { deleteProfile } from '#lib/server/profile/delete.ts';
+import { disconnectDevice } from '#lib/server/tunnel-control.ts';
 import { collectUserFileRefs, reapFileRefs } from '#lib/server/uploads/reap.ts';
 
 /** Days between the request and the row actually going. See D2. */
@@ -140,8 +141,15 @@ export async function revokeAccess(userId: string, at: Date): Promise<void> {
 
 	// Kill the credentials that bypass the session gate entirely — device keys
 	// and MCP keys authenticate on a bearer token and never reach `locals.user`.
-	await db.update(api_keys).set({ revoked: true }).where(eq(api_keys.user_id, userId));
+	const revokedKeys = await db
+		.update(api_keys)
+		.set({ revoked: true })
+		.where(eq(api_keys.user_id, userId))
+		.returning({ id: api_keys.id });
 	await db.update(mcp_keys).set({ revoked: true }).where(eq(mcp_keys.user_id, userId));
+	// A device key is checked when the device connects, so a device that is
+	// connected now stays usable on the revoked key until it is dropped.
+	for (const key of revokedKeys) await disconnectDevice(key.id);
 
 	// Stop granting other people access to this account's devices and logins.
 	await db.delete(device_shares).where(eq(device_shares.shared_with, userId));

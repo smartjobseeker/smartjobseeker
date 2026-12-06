@@ -58,3 +58,23 @@ export function tunnelControlFetch(path: string, init: RequestInit = {}): Promis
 	if (token) headers.set(TUNNEL_CONTROL_HEADER, token);
 	return fetch(tunnelControlUrl(path), { ...init, headers });
 }
+
+/**
+ * Tell the tunnel server to drop a device whose key was just revoked or
+ * deleted. A key is checked when its device connects and not again, so the
+ * connection it already has outlives the key unless it is closed here.
+ *
+ * Best effort and never throws: the revoke is already written, a tunnel
+ * server that is down has no connection to drop, and a new connection is
+ * refused at the key check either way.
+ */
+export async function disconnectDevice(apiKeyId: number): Promise<void> {
+	try {
+		await tunnelControlFetch(`/disconnect/${apiKeyId}`, {
+			method: 'POST',
+			signal: AbortSignal.timeout(5000)
+		});
+	} catch (err) {
+		console.warn(`[tunnel-control] Could not drop the connection of key ${apiKeyId}:`, err);
+	}
+}

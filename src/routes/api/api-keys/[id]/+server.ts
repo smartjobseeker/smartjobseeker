@@ -7,6 +7,7 @@ import {
 	renameApiKey,
 	revokeApiKey
 } from '#lib/server/auth/api-key.ts';
+import { disconnectDevice } from '#lib/server/tunnel-control.ts';
 
 /**
  * PATCH /api/api-keys/[id] — Update an API key (activate or rename).
@@ -51,6 +52,7 @@ export const DELETE: RequestHandler = async ({ params, locals, url }) => {
 		if (!deleted) {
 			throw error(404, 'Device key not found');
 		}
+		await disconnectDevice(keyId);
 		return json({ success: true });
 	}
 
@@ -58,6 +60,8 @@ export const DELETE: RequestHandler = async ({ params, locals, url }) => {
 	if (!revoked) {
 		throw error(404, 'Device key not found');
 	}
+	// The device is still connected on the key it presented earlier.
+	await disconnectDevice(keyId);
 
 	return json({ success: true });
 };
