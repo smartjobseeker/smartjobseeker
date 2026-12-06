@@ -59,7 +59,9 @@ services:
       # Encryption key for platform credentials at rest
       SJS_CREDENTIALS_KEY: ${SJS_CREDENTIALS_KEY:-}
   adminer:
-    image: adminer:latest
+    # A version, not `latest`: a database console should not change under you
+    # on the next pull.
+    image: adminer:5.4.2
     restart: unless-stopped
     ports:
       - 127.0.0.1:${SJS_ADMINER_PORT:-8080}:8080

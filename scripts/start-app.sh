@@ -66,19 +66,22 @@ if [ "$DB_RESET" = "true" ]; then
   echo "============================================"
 
 elif [ "$DB_RESTORE" = "true" ]; then
+  # Find the dump before dropping anything: with none in /db-dumps/ the drop
+  # used to run first and leave an empty database behind the error.
+  if [ -f /db-dumps/full.sql ]; then
+    RESTORE_FROM=/db-dumps/full.sql
+  elif [ -f /db-dumps/smart.sql ]; then
+    RESTORE_FROM=/db-dumps/smart.sql
+  else
+    echo "ERROR: No backup found in /db-dumps/. Cannot restore; the database was not touched."
+    exit 1
+  fi
+
   echo "=== Restore mode: dropping all tables ==="
   db_query -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 
-  if [ -f /db-dumps/full.sql ]; then
-    echo "=== Restoring from full backup ==="
-    db_query -f /db-dumps/full.sql
-  elif [ -f /db-dumps/smart.sql ]; then
-    echo "=== Restoring from smart backup ==="
-    db_query -f /db-dumps/smart.sql
-  else
-    echo "ERROR: No backup found in /db-dumps/. Cannot restore."
-    exit 1
-  fi
+  echo "=== Restoring from $RESTORE_FROM ==="
+  db_query -f "$RESTORE_FROM"
 
   echo ""
   echo "============================================"
