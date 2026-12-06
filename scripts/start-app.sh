@@ -54,7 +54,18 @@ if [ "$DB_RESET" = "true" ]; then
       exit 1
     fi
     echo "=== Loading dev seed (data) ==="
-    db_query -f /db-dumps/dev-seed.sql
+    # All of it or none of it. A seed written for an older schema names
+    # columns and tables that have gone; without these two flags psql skipped
+    # each statement that failed and carried on, and the reset came up with
+    # whatever happened to fit.
+    if ! db_query -v ON_ERROR_STOP=1 --single-transaction -f /db-dumps/dev-seed.sql; then
+      echo ""
+      echo "WARNING: dev-seed.sql does not fit the schema the migrations built,"
+      echo "so nothing of it was loaded. Seeding the test user instead. Once the"
+      echo "database holds what you want in the seed, regenerate it:"
+      echo "  npm run docker:db:create-dev-seed"
+      cd /app && npx vite-node scripts/seed-test-user.ts
+    fi
   else
     echo "=== No seed file found, seeding test user ==="
     cd /app && npx vite-node scripts/seed-test-user.ts
