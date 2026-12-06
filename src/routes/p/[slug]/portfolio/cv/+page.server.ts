@@ -40,14 +40,7 @@ import { listPublishedPosts, postsByProject } from '#lib/server/posts/public.ts'
 import { subjectLabels } from '#lib/server/posts/subject-labels.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({
-	params,
-	url,
-	locals,
-	cookies,
-	setHeaders,
-	getClientAddress
-}) => {
+export const load: PageServerLoad = async ({ params, url, locals, cookies, setHeaders }) => {
 	// Not for search engines, and not for a shared cache to hand to the next
 	// visitor. The page's own <meta name="robots"> says the first again for
 	// crawlers that read only the HTML.
@@ -67,7 +60,7 @@ export const load: PageServerLoad = async ({
 	if (token && !owner) {
 		const link = await validateToken(token, profile.id);
 		if (link.valid && link.format === 'portfolio' && link.tokenId) {
-			await incrementTokenVisit(link.tokenId, getClientAddress());
+			await incrementTokenVisit(link.tokenId);
 			givePortfolioKey(cookies, url, profile.id, token, link.expiresAt);
 			const clean = new URL(url);
 			clean.searchParams.delete('t');
@@ -81,7 +74,7 @@ export const load: PageServerLoad = async ({
 		throw error(404, 'Not found');
 	}
 	// Seen again, not counted again: the opening was counted when the link was.
-	if (key) await touchTokenVisit(key.tokenId, getClientAddress());
+	if (key) await touchTokenVisit(key.tokenId);
 
 	// The version the link was made for; the owner previews like on the public
 	// page, `?version=` or the published one.

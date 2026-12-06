@@ -100,7 +100,7 @@ describe('a portfolio share link', () => {
 		const res = await run('/p/alex/s/abc?lang=nl');
 		expect(res.status).toBe(303);
 		expect(res.location).toBe('/p/alex/portfolio/cv?lang=nl');
-		expect(mockIncrement).toHaveBeenCalledWith(3, '127.0.0.1');
+		expect(mockIncrement).toHaveBeenCalledWith(3);
 		expect(mockGiveKey).toHaveBeenCalledWith(expect.anything(), expect.any(URL), 1, 'abc', null);
 	});
 

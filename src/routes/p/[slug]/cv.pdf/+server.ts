@@ -46,7 +46,7 @@ export const GET: RequestHandler = async ({ params, url, locals, getClientAddres
 
 	// Increment visit counter if token was used
 	if (accessResult.accessType === 'token' && accessResult.tokenId) {
-		await incrementTokenVisit(accessResult.tokenId, getClientAddress());
+		await incrementTokenVisit(accessResult.tokenId);
 	}
 
 	// Determine version from access control, or from ?version= query param for owner access
