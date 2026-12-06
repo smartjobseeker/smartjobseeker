@@ -48,6 +48,11 @@ export interface CreditBalance {
 	periodEnd: Date;
 }
 
+/** Usage carried into a period after a withdrawal; OSS sells no plans. */
+export async function getCarriedUsage(_userId: string): Promise<number> {
+	return 0;
+}
+
 /** Get the user's current credit balance — always unlimited in OSS. */
 export async function getBalance(_userId: string): Promise<CreditBalance> {
 	const now = new Date();
