@@ -5,6 +5,42 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+67 commits since v0.55.2.
+
+## [0.56.0] - 2026-12-06
+
+### Added
+
+- The app sends its own Content Security Policy, limiting where scripts and content can load from.
+- A reverse proxy can ask the app whether a request comes from a signed-in administrator.
+- The full-account export now includes applications in full.
+- Job expiry can remove feed jobs their board has dropped (off by default).
+- Import runs say which device limit refused them.
+- The purchase confirmation is laid out as a receipt, and the billing page explains why a plan bought after a withdrawal starts used.
+- Device clients below a minimum version are refused when one is set.
+
+### Changed
+
+- Revoking a device key or a share link takes effect immediately.
+- Deleting a share link also deletes its version and keeps no visitor address.
+- A profile and a job have one match between them, and a job is scored once when the queue and the loop both want it.
+- Gemini defaults to a model that exists.
+
+### Fixed
+
+- Billing: a subscriber stays on their plan after a price change, and a second subscription can't start from Checkout.
+- Billing: a withdrawn or waiting downgrade is restored when an upgrade is refused or its payment is left unpaid.
+- Billing: a withdrawal or unpaid renewal no longer opens a full allowance, and Stripe requests give up after 15 seconds.
+- Billing: an admin plan change ends a paid subscription at the provider.
+- Account erasure finishes when it was cut short, erases what it had missed, and removes the person from the Stripe customer.
+- Admin pages and endpoints each enforce their own permission check.
+- Devices: a revoked device is dropped, and a reconnected device stays registered.
+- Job feeds: jobs their board lists again are reopened, dropped-out jobs are marked stale, and the sweep no longer brings back removed postings.
+- Import refuses demo accounts however the live browser is driven.
+- Worker: a restart, an offline device or a silent child no longer holds up runs.
+- Queries that wait 30 seconds for a database connection now fail.
+- Deploys migrate before the new version starts and check real health before finishing.
+
 ## [0.55.2] - 2026-12-05
 
 ### Changed
