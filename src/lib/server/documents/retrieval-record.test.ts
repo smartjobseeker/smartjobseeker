@@ -89,7 +89,7 @@ describe('lookedAndFoundNothing', () => {
 	});
 
 	it('is false when the picks existed and the budget ate them', () => {
-		// Measured on application 73: a 21.6k-char job description filled the 24k
+		// Measured on one application: a 21.6k-char job description filled the 24k
 		// evidence budget by itself and all three ranked sources were dropped
 		// after finding nine real matches. Calling that "nothing matched" states
 		// the opposite of what happened and sends the applicant off to write

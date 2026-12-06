@@ -5,7 +5,7 @@
  *
  * `assembleGenerationContext` gives every writing prompt a char budget and packs
  * the evidence into it. The job posting is the one block whose size nobody
- * chose: it is as long as the employer made it. Measured on application 73, a
+ * chose: it is as long as the employer made it. Measured on one application, a
  * 21,663-char description took a 24,000-char budget whole and the applicant's
  * projects, stories and past writing were all dropped after every one of them
  * had found real matches. `fitToBudget`'s ranked floor now guarantees retrieval

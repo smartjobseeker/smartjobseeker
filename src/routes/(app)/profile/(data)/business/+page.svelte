@@ -250,7 +250,7 @@
 					id="city"
 					bind:value={city}
 					autocomplete="off"
-					placeholder="e.g., Haarlem"
+					placeholder="e.g. Lisbon"
 					class={inputClass}
 				/>
 			</div>

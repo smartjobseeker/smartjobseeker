@@ -16,7 +16,7 @@
  * `TokenValidationOptions`).
  *
  * Path `/`, so the cookie still reaches the page when a custom domain serves
- * the site with its paths rewritten (the planned cut-over of rikwanders.tech
+ * the site with its paths rewritten (the planned cut-over of the owner's own site
  * in planning/PORTFOLIO-SHOWCASE-LAYOUT.md in sjs-ops). One cookie per
  * profile, named by id, which a renamed slug does not change.
  */

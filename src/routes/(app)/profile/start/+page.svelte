@@ -256,7 +256,7 @@
 		<span class="mt-1 mb-2 block text-sm text-[var(--dash-text-secondary)]">
 			Your city. Remote jobs are matched to its country.
 		</span>
-		<PlacePicker bind:value={place} onpick={onPlacePicked} placeholder="e.g. Haarlem" />
+		<PlacePicker bind:value={place} onpick={onPlacePicked} placeholder="e.g. Lisbon" />
 
 		{#if placeOnSite}
 			<span class="mt-4 block font-medium text-[var(--dash-text)]">Other places to work</span>

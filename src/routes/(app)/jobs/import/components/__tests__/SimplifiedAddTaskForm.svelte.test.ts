@@ -82,12 +82,12 @@ describe('SimplifiedAddTaskForm — where the task runs', () => {
 
 	test('uses a shared device the same way as an own one', () => {
 		const container = renderForm(
-			ownDevice({ apiKeyId: 7, apiKeyName: "Rik's NAS", isShared: true, ownerLabel: 'Rik' })
+			ownDevice({ apiKeyId: 7, apiKeyName: "Alex's NAS", isShared: true, ownerLabel: 'Alex' })
 		);
 
 		expect(hiddenValue(container, 'browser_provider')).toBe('tunnel');
 		expect(hiddenValue(container, 'sjsbrowser_api_key')).toBe('7');
-		expect(screen.getByText(/shared by Rik/)).toBeDefined();
+		expect(screen.getByText(/shared by Alex/)).toBeDefined();
 	});
 
 	test('names the device it will run on', () => {

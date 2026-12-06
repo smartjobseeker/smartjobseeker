@@ -1,7 +1,7 @@
 /**
  * Moving a split entry onto the next page, decided by printing.
  *
- * The case it was written for, the Acme resume of 2026-11-03: the second
+ * The case it was written for, a branded resume of 2026-11-03: the second
  * role opened at the foot of page 1 with its lead and one bullet, the third was
  * split over pages 2 and 3, and page 3 had room to spare. Moving the second role
  * keeps it whole and costs nothing; keeping every role whole the way CSS would
@@ -140,7 +140,7 @@ describe('entryLayout', () => {
 					{ page: 1, url: `${MARKER_URL}1/1`, rect: [0, 60, 100, 72] },
 					{ page: 2, url: `${MARKER_URL}1/2`, rect: [0, 780, 100, 792] },
 					// Not a marker, and a marker naming no entry: both ignored.
-					{ page: 2, url: 'https://github.com/gitaarik', rect: [0, 0, 100, 10] },
+					{ page: 2, url: 'https://github.com/amorgan-dev', rect: [0, 0, 100, 10] },
 					{ page: 2, url: `${MARKER_URL}7/0`, rect: [0, 0, 100, 10] }
 				]
 			},

@@ -521,7 +521,7 @@ function loadConfig(): AppConfig {
 		// not to prune a large candidate set.
 		//
 		// 0.50 measured 2026-07-26 against gemini-embedding-001 (768 working dims),
-		// profile 1 real projects: an AI role scored the AI-assessments project 0.66
+		// One profile's real projects: an AI role scored the AI-assessments project 0.66
 		// and AI-adjacent side projects 0.53-0.58, while an unrelated gardening role
 		// topped out at 0.49 across every software project. 0.50 cleanly admits the
 		// former and rejects the latter. N=1 profile — a knob, not a tuned constant;

@@ -118,7 +118,7 @@ describe('formatActivityManifest', () => {
 		expect(out).toContain('1 application(s) reached the interview stage');
 		expect(out).toContain('never discussed');
 
-		// Asserted on the block itself: application 28 appears in the index either
+		// Asserted on the block itself: one application appears in the index either
 		// way, under its own heading. What matters is that it is not named HERE.
 		const block = transcriptGaps([
 			app({ id: 27, company: 'Rabobank', everInterviewed: true, entries: [] }),

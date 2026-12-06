@@ -375,8 +375,8 @@ describe('versionDeleteImpact', () => {
 			const { sql } = render(query);
 			if (sql.includes('FROM side_projects\n')) {
 				return Promise.resolve([
-					{ label: 'Jazzchords', tags: ['fullstack-django'] },
-					{ label: 'TeleCoder', tags: ['fullstack-django', 'fullstack-django-svelte'] }
+					{ label: 'Chordbook', tags: ['fullstack-django'] },
+					{ label: 'Chat Relay', tags: ['fullstack-django', 'fullstack-django-svelte'] }
 				]);
 			}
 			if (sql.includes('FROM work_experience_achievements\n')) {
@@ -391,7 +391,7 @@ describe('versionDeleteImpact', () => {
 
 		expect(await versionDeleteImpact(1, 85)).toEqual({
 			onlyHere: [
-				{ kind: 'Side project', label: 'Jazzchords' },
+				{ kind: 'Side project', label: 'Chordbook' },
 				{ kind: 'Bullet', label: 'Facilitated market expansion' }
 			],
 			builtOnIt: 0,
@@ -699,7 +699,7 @@ describe('setWordingForApplication', () => {
 		find.profiles.findFirst.mockResolvedValue({ id: 1, title: 'Senior Full-Stack Engineer' });
 		find.applications.findFirst.mockResolvedValue({
 			id: 12,
-			job: { title: 'Senior Python Developer', company: 'Politie' }
+			job: { title: 'Senior Python Developer', company: 'Gemeente' }
 		});
 		find.profile_versions.findFirst.mockResolvedValue({ id: 5, slug: 'app-12' });
 		mockListVariants.mockResolvedValue([wording(1, 'Senior Python Engineer'), wording(2, 'x', 10)]);
@@ -767,7 +767,7 @@ describe('setWordingForApplication', () => {
 			field: 'position',
 			// Named after who it was written for, and filed under the kind of job:
 			// all that is known about when it applies, and what a later run matches.
-			label: 'Politie',
+			label: 'Gemeente',
 			value: 'Python Tech Lead',
 			note: 'roles like Senior Python Developer'
 		});
@@ -842,7 +842,7 @@ describe('setWordingForApplication', () => {
 		expect(inserts.find((w) => w.table === profile_versions)?.values).toMatchObject({
 			application_id: 12,
 			slug: 'app-12',
-			name: 'Senior Python Developer — Politie'
+			name: 'Senior Python Developer — Gemeente'
 		});
 		expect(lastSet()).toMatchObject({ versionId: 77 });
 	});
@@ -1479,7 +1479,7 @@ describe('describeOverrides', () => {
 				profile_id: 1,
 				work_experience_id: 9,
 				field: 'position',
-				label: 'Politie',
+				label: 'Gemeente',
 				value: 'Senior Python Engineer'
 			}
 		]);
@@ -1494,7 +1494,7 @@ describe('describeOverrides', () => {
 
 		expect(described.map((d) => d.label)).toEqual([
 			'Professional Summary — Backend-leaning',
-			'Position at Initech — Politie'
+			'Position at Initech — Gemeente'
 		]);
 		expect(described.map((d) => d.context)).toEqual([
 			'Backend engineer of long standing.',
@@ -1639,19 +1639,19 @@ describe('scoreCandidates', () => {
 		expect(mockLexical).not.toHaveBeenCalled();
 	});
 
-	// Asked to judge "LitState" against a web-components job the model called it
+	// Asked to judge "StateKit" against a web-components job the model called it
 	// an unrelated hobby project; its summary names Lit in the first six words.
 	it('embeds what an item says, not what it is called', async () => {
 		mockSemantic.mockResolvedValue(new Map());
 
 		await scoreCandidates(
 			1,
-			[candidate({ label: 'LitState', detail: 'LitState — state management for Lit' })],
+			[candidate({ label: 'StateKit', detail: 'StateKit — state management for Lit' })],
 			query
 		);
 
 		expect(mockSemantic.mock.calls[0][1]).toEqual([
-			expect.objectContaining({ embedText: 'LitState — state management for Lit' })
+			expect.objectContaining({ embedText: 'StateKit — state management for Lit' })
 		]);
 		expect(mockSemantic.mock.calls[0][2]).toBe('Backend engineer\nPython\nSQL');
 	});

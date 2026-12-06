@@ -134,7 +134,7 @@ describe('sampling', () => {
 describe('maskTraceData', () => {
 	it('replaces email addresses and phone numbers at any depth', () => {
 		const data = {
-			messages: [{ content: 'Mail rik@example.com, or call +31 6 1234 5678 or 06-12345678.' }]
+			messages: [{ content: 'Mail alex@example.com, or call +31 6 1234 5678 or 06-12345678.' }]
 		};
 		expect(maskTraceData(data)).toEqual({
 			messages: [{ content: 'Mail [email], or call [phone] or [phone].' }]
@@ -198,7 +198,7 @@ describe('sizeTraceData', () => {
 			{
 				role: 'assistant',
 				content: '',
-				toolCalls: [{ id: 'call_1', name: 'edit_profile', args: { name: 'Rik', years: 10 } }]
+				toolCalls: [{ id: 'call_1', name: 'edit_profile', args: { name: 'Alex', years: 10 } }]
 			},
 			{ role: 'tool', content: 'Saved.', toolCallId: 'call_1', name: 'edit_profile' }
 		];
@@ -209,7 +209,7 @@ describe('sizeTraceData', () => {
 				role: 'assistant',
 				content: '[0 chars]',
 				toolCalls: [
-					{ id: '[6 chars]', name: 'edit_profile', args: { name: '[3 chars]', years: 10 } }
+					{ id: '[6 chars]', name: 'edit_profile', args: { name: '[4 chars]', years: 10 } }
 				]
 			},
 			{ role: 'tool', content: '[6 chars]', toolCallId: '[6 chars]', name: '[12 chars]' }
@@ -229,7 +229,7 @@ describe('sizeTraceData', () => {
 describe('scrubStatus', () => {
 	const groq =
 		'400 {"error":{"message":"Failed to validate JSON.","code":"json_validate_failed",' +
-		'"failed_generation":"{\\"summary\\": \\"Rik, rik@example.com, diabetic\\"}"}}';
+		'"failed_generation":"{\\"summary\\": \\"Alex, alex@example.com, diabetic\\"}"}}';
 
 	it('takes the quoted answer out of an error and cuts a long one, when sending sizes', () => {
 		const said = scrubStatus(groq, 'sizes');
@@ -243,7 +243,7 @@ describe('scrubStatus', () => {
 		const said = scrubStatus(groq, 'full');
 		expect(said).toContain('diabetic');
 		expect(said).toContain('[email]');
-		expect(said).not.toContain('rik@example.com');
+		expect(said).not.toContain('alex@example.com');
 	});
 });
 
@@ -264,15 +264,15 @@ describe('what the processor sends', () => {
 		const span = own.getTracer('langfuse-sdk').startSpan('write_letter');
 		span.setAttribute(
 			'langfuse.observation.input',
-			JSON.stringify([{ role: 'user', content: 'Write to rik@example.com about my burnout.' }])
+			JSON.stringify([{ role: 'user', content: 'Write to alex@example.com about my burnout.' }])
 		);
-		span.setAttribute('langfuse.observation.output', 'Dear Rik, about your burnout.');
+		span.setAttribute('langfuse.observation.output', 'Dear Alex, about your burnout.');
 		span.setAttribute('langfuse.observation.metadata.cache', 'miss');
 		span.setAttribute(
 			'langfuse.observation.status_message',
-			'refused: "my burnout" at rik@example.com'
+			'refused: "my burnout" at alex@example.com'
 		);
-		span.setStatus({ code: SpanStatusCode.ERROR, message: 'mail rik@example.com' });
+		span.setStatus({ code: SpanStatusCode.ERROR, message: 'mail alex@example.com' });
 		span.end();
 		await own.forceFlush();
 		const [exported] = out.getFinishedSpans();
@@ -283,9 +283,9 @@ describe('what the processor sends', () => {
 	it('sends sizes: no text in the input or the output, metadata as it was', async () => {
 		const span = await sent('sizes');
 		expect(span.attributes['langfuse.observation.input']).toBe(
-			JSON.stringify([{ role: 'user', content: '[42 chars]' }])
+			JSON.stringify([{ role: 'user', content: '[43 chars]' }])
 		);
-		expect(span.attributes['langfuse.observation.output']).toBe('[29 chars]');
+		expect(span.attributes['langfuse.observation.output']).toBe('[30 chars]');
 		expect(span.attributes['langfuse.observation.metadata.cache']).toBe('miss');
 		expect(span.attributes['langfuse.observation.status_message']).toBe(
 			'refused: "my burnout" at [email]'
@@ -298,7 +298,7 @@ describe('what the processor sends', () => {
 		expect(span.attributes['langfuse.observation.input']).toBe(
 			JSON.stringify([{ role: 'user', content: 'Write to [email] about my burnout.' }])
 		);
-		expect(span.attributes['langfuse.observation.output']).toBe('Dear Rik, about your burnout.');
+		expect(span.attributes['langfuse.observation.output']).toBe('Dear Alex, about your burnout.');
 	});
 });
 

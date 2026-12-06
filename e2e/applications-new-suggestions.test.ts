@@ -32,7 +32,7 @@ const PARSE_RESPONSE = {
 	token: 'e2e-token',
 	fields: {
 		title: null,
-		company: 'Belastingdienst',
+		company: 'Havendienst',
 		job_poster: null,
 		office_location: null,
 		work_location: [],
@@ -83,7 +83,7 @@ describe('new application — suggested title and defaulted date', () => {
 		const date = b.page.locator('#na-posted');
 		await expect(title.inputValue()).resolves.toBe(SUGGESTED);
 		await expect(date.inputValue()).resolves.toBe(TODAY);
-		await expect(b.page.locator('#na-company').inputValue()).resolves.toBe('Belastingdienst');
+		await expect(b.page.locator('#na-company').inputValue()).resolves.toBe('Havendienst');
 
 		const titleNote = b.page.getByText(/Suggested from the description/);
 		const dateNote = b.page.getByText(/Set to today/);

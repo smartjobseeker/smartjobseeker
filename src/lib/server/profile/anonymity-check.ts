@@ -4,7 +4,7 @@
  *
  * anonymity.ts takes out what can be decided without reading prose: the
  * fields, the applicant's own business, links under their handles. What it
- * cannot take out is a sentence. A testimonial that begins "Rik moderniseerde
+ * cannot take out is a sentence. A testimonial that begins "Alex moderniseerde
  * de interfaces", a summary that mentions a home town, a project called after
  * its author: each sits in an ordinary field of an ordinary row, and on the
  * first anonymous CV made here those outnumbered the fields.
@@ -131,7 +131,7 @@ export function identityTerms(profile: object): IdentityTerm[] {
 
 /**
  * The document's text as one line, the way a reader runs through it: a word
- * the PDF broke across lines at a hyphen joined again ("rik-" / "wanders"),
+ * the PDF broke across lines at a hyphen joined again ("alex-" / "morgan"),
  * and every run of whitespace one space.
  */
 function readable(value: string): string {
@@ -186,7 +186,7 @@ export function findLeaks(content: string, terms: IdentityTerm[]): LeakHit[] {
 			return { kind: term.kind, start, end: start + match[0].length };
 		})
 	);
-	// The longest first, and nothing inside one already taken: "Rik Wanders
+	// The longest first, and nothing inside one already taken: "Alex Morgan
 	// Software" is one hit, not that plus the full name plus each half of it.
 	found.sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
 	const taken: typeof found = [];

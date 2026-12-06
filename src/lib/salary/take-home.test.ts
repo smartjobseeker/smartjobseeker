@@ -14,7 +14,7 @@ import {
 
 const RATES: FxRates = { EUR: 1, USD: 1.1463 };
 
-// Rik's asks as the migration converts them (see settings.test.ts).
+// A pair of asks as the migration converts them (see settings.test.ts).
 const employed = normalizeEmployed({ amount: 8700, taxPct: 40 });
 const freelance = normalizeFreelance({ amount: 83, taxPct: 45, costsPerYear: 0 });
 
@@ -89,7 +89,7 @@ describe('the two directions are inverses', () => {
 });
 
 describe('compareAsks', () => {
-	it("puts Rik's rate a few percent above what his salary is worth", () => {
+	it('puts the rate a few percent above what the salary is worth', () => {
 		const c = compareAsks(employed, freelance, RATES)!;
 		// 78,926.4 kept / 0.595 kept per euro of profit / 1,680 hours
 		expect(c.breakEvenRate).toBeCloseTo(78.96, 2);

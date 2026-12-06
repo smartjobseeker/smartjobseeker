@@ -20,7 +20,7 @@
  * The language is the same story a second time. A version has one selection
  * but prints in every language the profile has translations for, and a
  * translation usually runs longer. Measured on `app-78`: the English resume two
- * pages, the Dutch one three, both in Acme, while the fit only ever saw the
+ * pages, the Dutch one three, both in the branded template, while the fit only ever saw the
  * English.
  */
 

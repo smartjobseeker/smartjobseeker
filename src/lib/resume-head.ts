@@ -13,7 +13,7 @@ export interface ResumeHeadProfile {
 
 const clean = (value: string | null | undefined) => value?.trim() ?? '';
 
-/** "Rik Wanders — Senior Full-Stack Engineer"; the name alone when there is no title. */
+/** "Alex Morgan — Senior Full-Stack Engineer"; the name alone when there is no title. */
 export function resumeDocumentTitle(profile: ResumeHeadProfile): string {
 	return [clean(profile.name), clean(profile.title)].filter(Boolean).join(' — ');
 }

@@ -35,14 +35,14 @@ describe('describeLoggedChange', () => {
 	it('shows a translation right after the English it translates', () => {
 		const changes = describeLoggedChange(
 			entry(
-				{ 'reference.text.nl': 'Rik leidde.', 'reference.text': 'Rik led.' },
-				{ 'reference.text.nl': null, 'reference.text': 'Rik was there.' }
+				{ 'reference.text.nl': 'Alex leidde.', 'reference.text': 'Alex led.' },
+				{ 'reference.text.nl': null, 'reference.text': 'Alex was there.' }
 			)
 		);
 
 		expect(changes).toEqual([
-			{ field: 'text', label: 'Text', from: 'Rik was there.', to: 'Rik led.' },
-			{ field: 'text.nl', label: 'Text (Dutch)', from: '—', to: 'Rik leidde.' }
+			{ field: 'text', label: 'Text', from: 'Alex was there.', to: 'Alex led.' },
+			{ field: 'text.nl', label: 'Text (Dutch)', from: '—', to: 'Alex leidde.' }
 		]);
 	});
 
@@ -65,9 +65,9 @@ describe('describeLoggedChange', () => {
 	});
 
 	it('still describes a change the page made, which records bare columns', () => {
-		expect(describeLoggedChange(entry({ text: 'Rik led.' }, { text: 'Rik was there.' }))).toEqual([
-			{ field: 'text', label: 'Text', from: 'Rik was there.', to: 'Rik led.' }
-		]);
+		expect(describeLoggedChange(entry({ text: 'Alex led.' }, { text: 'Alex was there.' }))).toEqual(
+			[{ field: 'text', label: 'Text', from: 'Alex was there.', to: 'Alex led.' }]
+		);
 	});
 
 	it('shows a reorder an agent asked for as the list its card showed', () => {

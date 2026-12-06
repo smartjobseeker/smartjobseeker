@@ -1372,7 +1372,7 @@ describe('translations', () => {
 			profile_id: 12,
 			author: 'Eva Bakker',
 			author_position: 'Co-founder of Tulip Labs',
-			text: 'Rik demonstrated exceptional technical leadership.'
+			text: 'Alex demonstrated exceptional technical leadership.'
 		};
 	}
 
@@ -1460,7 +1460,7 @@ describe('translations', () => {
 			inDutch();
 			const current = await reference.current(REFERENCE, ACTOR);
 			expect(
-				reference.validate({ 'reference.text.nl': 'Rik toonde leiderschap.' }, current)
+				reference.validate({ 'reference.text.nl': 'Alex toonde leiderschap.' }, current)
 			).toEqual({
 				ok: true
 			});
@@ -1469,7 +1469,7 @@ describe('translations', () => {
 		it('refuses a language the profile has not started', async () => {
 			inDutch();
 			const current = await reference.current(REFERENCE, ACTOR);
-			const result = reference.validate({ 'reference.text.de': 'Rik zeigte Führung.' }, current);
+			const result = reference.validate({ 'reference.text.de': 'Alex zeigte Führung.' }, current);
 
 			expect(result.ok).toBe(false);
 			expect((result as { error: string }).error).toContain('no German version');
@@ -1528,27 +1528,27 @@ describe('translations', () => {
 		it('writes a translation without touching the row when that is all it changes', async () => {
 			await reference.apply(
 				REFERENCE,
-				{ 'reference.text.nl': 'Rik toonde leiderschap.' },
+				{ 'reference.text.nl': 'Alex toonde leiderschap.' },
 				{},
 				ACTOR
 			);
 
 			expect(state.updates).toHaveLength(0);
 			expect(translations.writes).toEqual([
-				{ name: 'reference', id: 13, values: { 'reference.text.nl': 'Rik toonde leiderschap.' } }
+				{ name: 'reference', id: 13, values: { 'reference.text.nl': 'Alex toonde leiderschap.' } }
 			]);
 		});
 
 		it('writes the English to the row and the translation beside it', async () => {
 			await reference.apply(
 				REFERENCE,
-				{ 'reference.text': 'Rik led.', 'reference.text.nl': 'Rik leidde.' },
+				{ 'reference.text': 'Alex led.', 'reference.text.nl': 'Alex leidde.' },
 				{},
 				ACTOR
 			);
 
-			expect(state.updates[0].values).toEqual({ text: 'Rik led.' });
-			expect(translations.writes[0].values).toEqual({ 'reference.text.nl': 'Rik leidde.' });
+			expect(state.updates[0].values).toEqual({ text: 'Alex led.' });
+			expect(translations.writes[0].values).toEqual({ 'reference.text.nl': 'Alex leidde.' });
 		});
 
 		it('leaves the translation alone when the English write is refused', async () => {
@@ -1557,7 +1557,7 @@ describe('translations', () => {
 			await expect(
 				reference.apply(
 					REFERENCE,
-					{ 'reference.text': 'Rik led.', 'reference.text.nl': 'Rik leidde.' },
+					{ 'reference.text': 'Alex led.', 'reference.text.nl': 'Alex leidde.' },
 					{},
 					ACTOR
 				)
@@ -1607,7 +1607,7 @@ describe('translations', () => {
 
 			expect(
 				addReference.validate(
-					{ 'reference.author': 'Noël de Vries', 'reference.text.nl': 'Rik moderniseerde.' },
+					{ 'reference.author': 'Noël de Vries', 'reference.text.nl': 'Alex moderniseerde.' },
 					current
 				).ok
 			).toBe(false);
@@ -1615,8 +1615,8 @@ describe('translations', () => {
 				addReference.validate(
 					{
 						'reference.author': 'Noël de Vries',
-						'reference.text': 'Rik modernized.',
-						'reference.text.nl': 'Rik moderniseerde.'
+						'reference.text': 'Alex modernized.',
+						'reference.text.nl': 'Alex moderniseerde.'
 					},
 					current
 				)
@@ -1632,8 +1632,8 @@ describe('translations', () => {
 				{ id: 12, label: 'x' },
 				{
 					'reference.author': 'Noël de Vries',
-					'reference.text': 'Rik modernized.',
-					'reference.text.nl': 'Rik moderniseerde.'
+					'reference.text': 'Alex modernized.',
+					'reference.text.nl': 'Alex moderniseerde.'
 				},
 				{},
 				ACTOR
@@ -1641,13 +1641,13 @@ describe('translations', () => {
 
 			expect(state.creates[0].values).toEqual({
 				author: 'Noël de Vries',
-				text: 'Rik modernized.'
+				text: 'Alex modernized.'
 			});
 			expect(target).toMatchObject({ id: 99 });
 			expect(translations.writes[0]).toEqual({
 				name: 'reference',
 				id: 99,
-				values: { 'reference.text.nl': 'Rik moderniseerde.' },
+				values: { 'reference.text.nl': 'Alex moderniseerde.' },
 				stamp: state.createdAt
 			});
 		});

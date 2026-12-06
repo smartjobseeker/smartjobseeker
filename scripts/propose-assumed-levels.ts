@@ -11,8 +11,8 @@
  *
  * ## Why
  *
- * Application 92 required "Version Control". The tailoring keeps the last
- * printed line naming each required skill, and the only one left was LitState,
+ * One application required "Version Control". The tailoring keeps the last
+ * printed line naming each required skill, and the only one left was StateKit,
  * whose summary says "open-sourced on GitHub" (GitHub requires Git, Git is
  * version control), so it cut the Smart Job Seeker project to keep it. For a
  * senior developer, Git needs no evidence at all.
@@ -38,7 +38,7 @@
  *
  * Runs on the writing model (Gemini 2.5 Pro where configured): this is a
  * judgement from general knowledge, the kind the extraction model got wrong on
- * application 92 ("GitHub presence demonstrates version-control experience").
+ * one application ("GitHub presence demonstrates version-control experience").
  */
 import { writeFileSync } from 'node:fs';
 import { sql } from 'drizzle-orm';

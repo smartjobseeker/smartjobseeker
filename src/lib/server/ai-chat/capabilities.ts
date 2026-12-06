@@ -2799,7 +2799,7 @@ the proposal is discarded rather than applied to something else.`;
  *
  * Raised again to 22,000 when the child collections became sections — a role's
  * projects, achievements and technologies. Measured with
- * `scripts/measure-capability-budget.ts` against profile 1's heaviest role
+ * `scripts/measure-capability-budget.ts` against one profile's heaviest role
  * (8 projects, 13 achievements, 22 technologies, 38 project technologies):
  *
  *  - **8,572** — the role's own three verbs. Never dropped.
@@ -2840,7 +2840,7 @@ the proposal is discarded rather than applied to something else.`;
  * 2,148 of which is the contract, and most of that is the stage and next-action
  * vocabulary — which is written out rather than described because the pipeline
  * groups on those labels and a model asked to pick a sensible one invents a new
- * one every turn. Measured at **16,984** on application 49, with the six live
+ * one every turn. Measured at **16,984** on one application, with the six live
  * and the posting inline. The arrangement that binds is still that page beside
  * a matched section, which the test above holds to the budget.
  *
@@ -2854,7 +2854,7 @@ the proposal is discarded rather than applied to something else.`;
  *
  * Held at 24,000 when translations joined (2026-09-23). A profile that writes
  * in another language is shown each row's translations, the translation rule
- * once per prompt, and a note on each listed row that has one. On profile 1,
+ * once per prompt, and a note on each listed row that has one. On one profile,
  * translated almost whole, the busiest role page went from 20,476 to **22,542**
  * with the same capabilities admitted. Most of that is the Dutch role summary
  * shown in full, which is deliberate: a model asked to fix a translation it

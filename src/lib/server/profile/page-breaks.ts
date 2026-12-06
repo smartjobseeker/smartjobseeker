@@ -48,7 +48,7 @@ export interface PlanOptions {
 }
 
 /**
- * A fifth of the page. On the Acme resume of 2026-11-03 the role that opened
+ * A fifth of the page. On a branded resume of 2026-11-03 the role that opened
  * at the foot of page 1 held a tenth of the page there and moves. The next one,
  * once that has moved, holds 23% of page 2 and carries on over page 3; moving
  * it too keeps three pages but leaves a third of page 2 empty, so it stays.
@@ -393,7 +393,7 @@ export async function printKeepingEntriesWhole<Settings>(
  * Vite serves static files `no-cache`, and now and then lays the page out
  * before they are back. With `font-display: block` that print draws no text at
  * all, and lays it out in the fallback font's metrics, so it also runs a page
- * longer. Measured 2026-11-03 on the Acme CV: about one print in six, none
+ * longer. Measured 2026-11-03 on a branded CV: about one print in six, none
  * of them the first after the page loaded, while a production build (preview)
  * refetched nothing and printed 24 of 24 with text. The export used to print
  * once, and none of the 400 PDFs it stored on dev in the two months before had

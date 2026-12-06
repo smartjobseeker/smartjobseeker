@@ -17,18 +17,18 @@ vi.mock('#lib/server/config.ts', () => ({ config: h.config }));
 
 describe('parseGitHubRepoUrl', () => {
 	it('accepts the forms that turn up in the repo URL field', () => {
-		const expected = { owner: 'gitaarik', repo: 'sjs-browser' };
+		const expected = { owner: 'amorgan-dev', repo: 'sjs-browser' };
 		for (const input of [
-			'https://github.com/gitaarik/sjs-browser',
-			'https://github.com/gitaarik/sjs-browser/',
-			'https://github.com/gitaarik/sjs-browser.git',
-			'http://github.com/gitaarik/sjs-browser',
-			'https://www.github.com/gitaarik/sjs-browser',
-			'github.com/gitaarik/sjs-browser',
-			'  https://github.com/gitaarik/sjs-browser  ',
-			'https://github.com/gitaarik/sjs-browser/tree/main/src',
-			'git@github.com:gitaarik/sjs-browser.git',
-			'ssh://git@github.com/gitaarik/sjs-browser.git'
+			'https://github.com/amorgan-dev/sjs-browser',
+			'https://github.com/amorgan-dev/sjs-browser/',
+			'https://github.com/amorgan-dev/sjs-browser.git',
+			'http://github.com/amorgan-dev/sjs-browser',
+			'https://www.github.com/amorgan-dev/sjs-browser',
+			'github.com/amorgan-dev/sjs-browser',
+			'  https://github.com/amorgan-dev/sjs-browser  ',
+			'https://github.com/amorgan-dev/sjs-browser/tree/main/src',
+			'git@github.com:amorgan-dev/sjs-browser.git',
+			'ssh://git@github.com/amorgan-dev/sjs-browser.git'
 		]) {
 			expect(parseGitHubRepoUrl(input), input).toEqual(expected);
 		}
@@ -39,10 +39,10 @@ describe('parseGitHubRepoUrl', () => {
 			'',
 			'   ',
 			'https://gitlab.com/owner/repo',
-			'https://example.com/gitaarik/sjs-browser',
+			'https://example.com/amorgan-dev/sjs-browser',
 			// A lookalike host — the check must be the hostname, not a substring.
 			'https://github.com.evil.example/owner/repo',
-			'https://github.com/gitaarik',
+			'https://github.com/amorgan-dev',
 			'https://github.com/',
 			'not a url at all',
 			// Invalid owner/repo names GitHub would 404 on anyway.
@@ -58,7 +58,7 @@ const apiBody = (overrides: Record<string, unknown> = {}) => ({
 	name: 'sjs-browser',
 	description: 'Self-hosted browser for Smart Job Seeker',
 	homepage: 'https://smartjobseeker.com',
-	html_url: 'https://github.com/gitaarik/sjs-browser',
+	html_url: 'https://github.com/amorgan-dev/sjs-browser',
 	stargazers_count: 42,
 	created_at: '2026-01-15T10:00:00Z',
 	pushed_at: '2026-08-14T09:30:00Z',
@@ -68,7 +68,7 @@ const apiBody = (overrides: Record<string, unknown> = {}) => ({
 	...overrides
 });
 
-const ref = { owner: 'gitaarik', repo: 'sjs-browser' };
+const ref = { owner: 'amorgan-dev', repo: 'sjs-browser' };
 
 function mockFetch(status: number, body: unknown, headers: Record<string, string> = {}) {
 	const response = {
@@ -92,7 +92,7 @@ describe('fetchRepoMetadata', () => {
 		vi.stubGlobal('fetch', mockFetch(200, apiBody()));
 		const meta = await fetchRepoMetadata(ref);
 		expect(meta).toMatchObject({
-			owner: 'gitaarik',
+			owner: 'amorgan-dev',
 			repo: 'sjs-browser',
 			name: 'sjs-browser',
 			description: 'Self-hosted browser for Smart Job Seeker',
@@ -115,7 +115,7 @@ describe('fetchRepoMetadata', () => {
 		expect(meta.homepage).toBeNull();
 		expect(meta.stars).toBe(0);
 		expect(meta.name).toBe('sjs-browser'); // falls back to the ref
-		expect(meta.htmlUrl).toBe('https://github.com/gitaarik/sjs-browser');
+		expect(meta.htmlUrl).toBe('https://github.com/amorgan-dev/sjs-browser');
 	});
 
 	it('sends the token only when one is configured', async () => {
@@ -152,12 +152,12 @@ describe('fetchRepoMetadata', () => {
 });
 
 const meta = (overrides: Partial<RepoMetadata> = {}): RepoMetadata => ({
-	owner: 'gitaarik',
+	owner: 'amorgan-dev',
 	repo: 'sjs-browser',
 	name: 'sjs-browser',
 	description: 'Self-hosted browser',
 	homepage: 'https://smartjobseeker.com',
-	htmlUrl: 'https://github.com/gitaarik/sjs-browser',
+	htmlUrl: 'https://github.com/amorgan-dev/sjs-browser',
 	stars: 42,
 	createdAt: '2026-01-15T10:00:00Z',
 	pushedAt: '2026-08-14T09:30:00Z',

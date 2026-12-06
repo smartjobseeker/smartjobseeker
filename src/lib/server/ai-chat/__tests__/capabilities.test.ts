@@ -2190,7 +2190,12 @@ describe('add_application', () => {
 
 	it('shows what it might duplicate, not a diff', async () => {
 		mockListApplications.mockResolvedValueOnce([
-			{ id: 1, job_title: 'Software Engineer', job_company: 'Acme Staffing B.V.', status: 'applying' }
+			{
+				id: 1,
+				job_title: 'Software Engineer',
+				job_company: 'Acme Staffing B.V.',
+				status: 'applying'
+			}
 		]);
 
 		const current = await def.current(PROFILE_TARGET, ACTOR);
@@ -2723,14 +2728,14 @@ describe('translations', () => {
 			profile_id: 12,
 			author: 'Eva Bakker',
 			author_position: 'Co-founder of Tulip Labs',
-			text: 'Rik demonstrated exceptional technical leadership.'
+			text: 'Alex demonstrated exceptional technical leadership.'
 		},
 		{
 			id: 14,
 			profile_id: 12,
 			author: 'Noël de Vries',
 			author_position: 'Founder of Northgate',
-			text: 'Rik modernized our client-facing interfaces.'
+			text: 'Alex modernized our client-facing interfaces.'
 		}
 	];
 
@@ -2751,7 +2756,7 @@ describe('translations', () => {
 					capability: 'edit_reference',
 					target_id: 13,
 					rationale: 'x',
-					changes: [{ field, value: 'Rik toonde leiderschap.' }]
+					changes: [{ field, value: 'Alex toonde leiderschap.' }]
 				}
 			]
 		};
@@ -2761,7 +2766,7 @@ describe('translations', () => {
 		const changes = describeProposalChanges(
 			'edit_reference',
 			{
-				'reference.text.nl': 'Rik toonde leiderschap.',
+				'reference.text.nl': 'Alex toonde leiderschap.',
 				'reference.author_position.nl': 'Oprichter'
 			},
 			{ 'reference.text.nl': null, 'reference.author_position.nl': 'Medeoprichter' }

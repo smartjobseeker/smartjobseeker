@@ -15,39 +15,39 @@ import { renderRoute } from '../page-fit';
 
 describe('renderRoute', () => {
 	it('asks for the version being fitted', () => {
-		expect(renderRoute('rik-wanders', 'resume', 'app-62')).toContain('?version=app-62');
+		expect(renderRoute('alex-morgan', 'resume', 'app-62')).toContain('?version=app-62');
 	});
 
 	it('carries the template, which is the whole point', () => {
-		expect(renderRoute('rik-wanders', 'resume', 'app-62', 'acme')).toContain('&template=acme');
+		expect(renderRoute('alex-morgan', 'resume', 'app-62', 'acme')).toContain('&template=acme');
 	});
 
 	it('leaves the plain renderer unnamed, as the export path does', () => {
 		for (const plain of [null, '', '   ', 'default']) {
-			expect(renderRoute('rik-wanders', 'resume', 'app-62', plain)).not.toContain('template=');
+			expect(renderRoute('alex-morgan', 'resume', 'app-62', plain)).not.toContain('template=');
 		}
 	});
 
 	it('carries the language, which runs longer than the English', () => {
-		expect(renderRoute('rik-wanders', 'resume', 'app-78', 'acme', 'nl')).toContain('&lang=nl');
+		expect(renderRoute('alex-morgan', 'resume', 'app-78', 'acme', 'nl')).toContain('&lang=nl');
 	});
 
 	it('leaves English unnamed, as the export path does', () => {
 		for (const english of [null, 'en']) {
-			expect(renderRoute('rik-wanders', 'resume', 'app-78', 'acme', english)).not.toContain(
+			expect(renderRoute('alex-morgan', 'resume', 'app-78', 'acme', english)).not.toContain(
 				'lang='
 			);
 		}
 	});
 
 	it('renders a CV from the cv route and everything else from resume', () => {
-		expect(renderRoute('rik', 'cv', 'v1')).toContain('/p/rik/cv?');
-		expect(renderRoute('rik', 'resume', 'v1')).toContain('/p/rik/resume?');
-		expect(renderRoute('rik', 'anything-else', 'v1')).toContain('/p/rik/resume?');
+		expect(renderRoute('alex', 'cv', 'v1')).toContain('/p/alex/cv?');
+		expect(renderRoute('alex', 'resume', 'v1')).toContain('/p/alex/resume?');
+		expect(renderRoute('alex', 'anything-else', 'v1')).toContain('/p/alex/resume?');
 	});
 
 	it('escapes slugs rather than letting them shape the query', () => {
-		const url = renderRoute('rik', 'resume', 'a&b=c', 'x y');
+		const url = renderRoute('alex', 'resume', 'a&b=c', 'x y');
 		expect(url).toContain('version=a%26b%3Dc');
 		expect(url).toContain('template=x%20y');
 	});

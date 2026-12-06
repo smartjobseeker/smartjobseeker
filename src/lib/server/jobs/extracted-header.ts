@@ -143,7 +143,7 @@ function clean(value: unknown, field: keyof ExtractedHeader): string | null {
 
 /**
  * Drop a name a headline tacked onto the title — "Senior Python Developer at
- * TSC", "Semantic AI Engineer – Northwind", "Data Engineer (Lisbon)" — but only
+ * NTC", "Semantic AI Engineer – Northwind", "Data Engineer (Lisbon)" — but only
  * when it is the very name the model extracted for that field, so nothing that
  * is genuinely part of the role ("Engineer, Platform") is touched.
  */

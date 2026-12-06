@@ -73,7 +73,7 @@ const record = {
 	id: 7,
 	title: 'You passed our annotation test',
 	record_type: 'message',
-	content: 'Hi Rik, you passed - welcome to the bench.',
+	content: 'Hi Alex, you passed - welcome to the bench.',
 	event_date: '2026-05-21',
 	extraction_status: 'none',
 	application: { id: 25, profile_id: 1, job: { title: 'Senior Code Reviewer', company: 'Globex' } },

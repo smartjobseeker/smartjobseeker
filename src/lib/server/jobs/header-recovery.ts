@@ -5,7 +5,7 @@
  * no labelled header the four the applicant sees first — title, company,
  * recruiter, location — are the ones it most often leaves null even when the
  * posting names them. "Opdrachten toegekend door het bestuursteam van de
- * Belastingdienst" names a company; the main pass returned null for it with
+ * Havendienst" names a company; the main pass returned null for it with
  * that very sentence quoted as an example in its prompt. Asked for only those
  * four, with the line each was read from, the same model answers them.
  *

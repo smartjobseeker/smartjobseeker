@@ -7,7 +7,7 @@ import { achievementFromAnswer, proposeFromCode, toFirstPerson } from './project
 
 const files = [{ path: 'README.md', text: 'A bot that does things.' }];
 const context = {
-	name: 'TeleCoder',
+	name: 'Chat Relay',
 	summary: 'Existing summary',
 	technologies: ['TypeScript', 'Node.js'],
 	achievements: ['Shipped it']
@@ -22,7 +22,7 @@ describe('proposeFromCode', () => {
 		const [profileId, key, vars] = h.run.mock.calls.at(-1)!;
 		expect(profileId).toBe(1);
 		expect(key).toBe('propose_project_from_code');
-		expect(vars.projectName).toBe('TeleCoder');
+		expect(vars.projectName).toBe('Chat Relay');
 		expect(vars.existingTechnologies).toBe('TypeScript, Node.js');
 		expect(vars.existingAchievements).toBe('- Shipped it');
 		expect(vars.document).toContain('A bot that does things.');

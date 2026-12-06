@@ -1,6 +1,6 @@
 /**
  * Stage the LLM-engineering vocabulary the graph was missing, found on
- * application 92 (2026-10-09).
+ * one application (2026-10-09).
  *
  *   docker compose exec -T worker npx dotenvx run --quiet -f .env -- \
  *     npx tsx oss/scripts/propose-llm-vocabulary.ts [--apply]

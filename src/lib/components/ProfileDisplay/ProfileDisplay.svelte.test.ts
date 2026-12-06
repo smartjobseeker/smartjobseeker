@@ -20,7 +20,7 @@ const references = [
 		id: 13,
 		author: 'Eva Bakker',
 		author_position: 'Co-founder of Tulip Labs',
-		text: 'Rik took ownership of our platform.'
+		text: 'Alex took ownership of our platform.'
 	},
 	{ id: 14, author: 'Noël de Vries', author_position: null, text: 'A pleasure to work with.' }
 ];
@@ -57,7 +57,7 @@ describe('ProfileDisplay — references', () => {
 	test('prints them all on a CV', () => {
 		render(ProfileDisplay, { props: { type: 'cv', versionId: 5, profile: profile() } });
 		expect(screen.getByText('REFERENCES')).toBeTruthy();
-		expect(screen.getByText('"Rik took ownership of our platform."')).toBeTruthy();
+		expect(screen.getByText('"Alex took ownership of our platform."')).toBeTruthy();
 		expect(screen.getByText('"A pleasure to work with."')).toBeTruthy();
 	});
 
@@ -70,7 +70,7 @@ describe('ProfileDisplay — references', () => {
 			}
 		});
 		expect(screen.getByText('REFERENCES')).toBeTruthy();
-		expect(screen.getByText('"Rik took ownership of our platform."')).toBeTruthy();
+		expect(screen.getByText('"Alex took ownership of our platform."')).toBeTruthy();
 		expect(screen.queryByText('"A pleasure to work with."')).toBeNull();
 		expect(screen.getByText('Contact details available upon request')).toBeTruthy();
 	});
@@ -178,19 +178,19 @@ describe('ProfileDisplay — side projects', () => {
 					...profile(),
 					references: [],
 					side_projects: [
-						{ ...project, name: 'LitState', project_role: 'Creator', start_date: '2020-04-01' },
-						{ ...project, name: 'Jazzchords', start_date: '2012-01-01' }
+						{ ...project, name: 'StateKit', project_role: 'Creator', start_date: '2020-04-01' },
+						{ ...project, name: 'Chordbook', start_date: '2012-01-01' }
 					]
 				}
 			}
 		});
 		const headers = [...container.querySelectorAll('div.font-bold')]
 			.map((el) => el.textContent?.replace(/\s+/g, ' ').trim() ?? '')
-			.filter((text) => /^(LitState|Jazzchords)/.test(text));
+			.filter((text) => /^(StateKit|Chordbook)/.test(text));
 
 		expect(headers).toHaveLength(2);
-		expect(headers[0]).toMatch(/^LitState \| Creator \| \d/);
-		expect(headers[1]).toMatch(/^Jazzchords \| \d/);
+		expect(headers[0]).toMatch(/^StateKit \| Creator \| \d/);
+		expect(headers[1]).toMatch(/^Chordbook \| \d/);
 	});
 });
 

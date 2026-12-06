@@ -291,8 +291,8 @@ export async function loadProfileData(
  *
  * Dropping the identity FIELDS is not the same as scrubbing identity, and this
  * does not claim to. A name still reaches the model wherever the applicant's
- * own prose carries it -- the dev profile has an eponymous employer, "Rik
- * Wanders Software", sitting in work_experiences where it belongs. This removes
+ * own prose carries it -- the dev profile has an eponymous employer, "Alex
+ * Morgan Software", sitting in work_experiences where it belongs. This removes
  * the fields that exist only to identify, not the ones that happen to.
  *
  * Expect existing scores to move when this lands. That is the point: they were

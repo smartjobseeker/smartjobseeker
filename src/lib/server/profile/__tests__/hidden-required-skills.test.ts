@@ -6,7 +6,7 @@ vi.mock('#lib/server/db/index.ts', () => ({
 			profile_versions: { findMany: vi.fn() },
 			tech_skill_categories: { findMany: vi.fn() },
 			work_experiences: { findMany: vi.fn() },
-			// A branded template that prints the tech line, as Acme does.
+			// A branded template that prints the tech line, as a branded template does.
 			presentation_templates: {
 				findFirst: vi.fn(async () => ({
 					id: 1,

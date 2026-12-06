@@ -179,7 +179,7 @@ describe('exportProfile', () => {
 				],
 				side_projects: [
 					{ name: 'Django', project_role: 'Contributor', summary: 'Fixes.' },
-					{ name: 'LitState', project_role: null, summary: 'Mine.' }
+					{ name: 'StateKit', project_role: null, summary: 'Mine.' }
 				],
 				tech_skill_categories: []
 			});
@@ -197,7 +197,7 @@ describe('exportProfile', () => {
 		]);
 		expect(written.side_projects).toEqual([
 			{ name: 'Django', project_role: 'Contributor', summary: 'Fixes.' },
-			{ name: 'LitState', summary: 'Mine.' }
+			{ name: 'StateKit', summary: 'Mine.' }
 		]);
 	});
 });

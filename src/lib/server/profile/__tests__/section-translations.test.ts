@@ -163,22 +163,22 @@ describe('languageList', () => {
 
 describe('translationRefusal', () => {
 	const current = {
-		'reference.text': 'Rik led.',
-		'reference.text.nl': 'Rik leidde.',
+		'reference.text': 'Alex led.',
+		'reference.text.nl': 'Alex leidde.',
 		'reference.author_position': null,
 		'reference.author_position.nl': null
 	};
 
 	it('passes a translation of English that exists, in a started language', () => {
 		expect(
-			translationRefusal('reference', { 'reference.text.nl': 'Rik gaf leiding.' }, current, ['nl'])
+			translationRefusal('reference', { 'reference.text.nl': 'Alex gaf leiding.' }, current, ['nl'])
 		).toBeNull();
 	});
 
 	it('refuses a language the profile has not started, and says which it has', () => {
 		const refusal = translationRefusal(
 			'reference',
-			{ 'reference.text.de': 'Rik führte.' },
+			{ 'reference.text.de': 'Alex führte.' },
 			current,
 			['nl']
 		);
@@ -230,14 +230,14 @@ describe('translationRefusal', () => {
 
 describe('staleTranslations', () => {
 	const current = {
-		'reference.text': 'Rik led.',
-		'reference.text.nl': 'Rik leidde.',
+		'reference.text': 'Alex led.',
+		'reference.text.nl': 'Alex leidde.',
 		'reference.author_position': 'Founder',
 		'reference.author_position.nl': null
 	};
 
 	it('names a translation left describing English that changed', () => {
-		expect(staleTranslations({ 'reference.text': 'Rik led the team.' }, current)).toEqual([
+		expect(staleTranslations({ 'reference.text': 'Alex led the team.' }, current)).toEqual([
 			'reference.text.nl'
 		]);
 	});
@@ -245,7 +245,7 @@ describe('staleTranslations', () => {
 	it('names none when the translation changes with it', () => {
 		expect(
 			staleTranslations(
-				{ 'reference.text': 'Rik led the team.', 'reference.text.nl': 'Rik leidde het team.' },
+				{ 'reference.text': 'Alex led the team.', 'reference.text.nl': 'Alex leidde het team.' },
 				current
 			)
 		).toEqual([]);
@@ -256,6 +256,6 @@ describe('staleTranslations', () => {
 	});
 
 	it('names none when the English was sent back unchanged', () => {
-		expect(staleTranslations({ 'reference.text': 'Rik led.' }, current)).toEqual([]);
+		expect(staleTranslations({ 'reference.text': 'Alex led.' }, current)).toEqual([]);
 	});
 });

@@ -10,9 +10,9 @@
  * the skill needs evidence like any other: a junior's Git line, or a
  * marketer's, says something a senior developer's does not.
  *
- * It started with application 92, which required "Version Control". The
+ * It started with one application, which required "Version Control". The
  * tailoring keeps the last printed line naming each required skill, the only
- * one left was LitState's "open-sourced on GitHub", and it cut the Smart Job
+ * one left was StateKit's "open-sourced on GitHub", and it cut the Smart Job
  * Seeker project to keep it.
  */
 

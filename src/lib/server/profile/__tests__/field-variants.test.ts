@@ -380,7 +380,7 @@ describe('describing a version’s wordings for a picker', () => {
 		label: 'Python-focused',
 		value: 'Senior Python Engineer'
 	});
-	const agency = ofRole(3, 9, { label: 'Politie', value: 'Senior Python Engineer' });
+	const agency = ofRole(3, 9, { label: 'Gemeente', value: 'Senior Python Engineer' });
 	const describe_ = (versionId: number | null, chain: number[], rows: WordingPickRow[]) =>
 		describeWordings({
 			profile: profile(),

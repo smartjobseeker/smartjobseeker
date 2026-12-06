@@ -68,7 +68,7 @@ export interface ResumeTemplateConfig {
  * tailoring run and its review all decide what a document shows, and each gets
  * a different right answer per template. A run that counted side projects
  * against the page of a template with no projects section trimmed real lines
- * to make room nothing used (application 92, 2026-10-11). Same lesson as
+ * to make room nothing used (one application, 2026-10-11). Same lesson as
  * `page-fit.ts`: a version fitted to two pages came out of a branded template
  * at three, because the promise was about a different document.
  *
@@ -90,7 +90,7 @@ export const BUILT_IN_SECTIONS: Readonly<DocumentSections> = {
 
 /**
  * What a template prints when its config does not say: every part the generic
- * renderer has (Rik, 2026-10-11: side projects are on for new templates).
+ * renderer has (the owner, 2026-10-11: side projects are on for new templates).
  * Templates made before then were made without a projects section; they say
  * so in their config (LEGACY_TEMPLATE_SECTIONS), which is why changing this
  * changed none of them. Change it again the same way.

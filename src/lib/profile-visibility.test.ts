@@ -243,8 +243,8 @@ describe('retiring a version tag', () => {
 	});
 
 	it('keeps it off every template rather than putting it on every version', () => {
-		// Jazzchords: tagged only for the Django version. Dropping the tag alone
-		// would have printed it on every document, the Acme CV included.
+		// Chordbook: tagged only for the Django version. Dropping the tag alone
+		// would have printed it on every document, a branded CV included.
 		expect(retireVersionTag(['fullstack-django'], 'fullstack-django')).toEqual([
 			'!resume',
 			'!cv',

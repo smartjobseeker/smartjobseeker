@@ -167,7 +167,7 @@ describe('the card', () => {
 		const current = {
 			'work_experience_project.name': 'Globex Assignment #1',
 			// What the edit verb offers beside the row, which is not part of it.
-			parents: ['AI Trainer at Globex', 'AI Engineer at Rik Wanders Software'],
+			parents: ['AI Trainer at Globex', 'AI Engineer at Alex Morgan Software'],
 			translationLocales: ['nl']
 		};
 
@@ -190,7 +190,12 @@ describe('the card', () => {
 		);
 
 		expect(changes).toEqual([
-			{ field: 'work_experience_project.name', label: 'Name', from: 'Globex Assignment #1', to: '—' },
+			{
+				field: 'work_experience_project.name',
+				label: 'Name',
+				from: 'Globex Assignment #1',
+				to: '—'
+			},
 			{
 				field: 'work_experience_project.description',
 				label: 'Description',

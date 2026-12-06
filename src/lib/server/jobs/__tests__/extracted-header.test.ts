@@ -63,7 +63,9 @@ describe('sanitizeExtractedHeader', () => {
 	});
 
 	it('strips "via" and "namens" from a recruiter', () => {
-		expect(sanitizeExtractedHeader({ job_poster: 'via Acme Staffing' }).job_poster).toBe('Acme Staffing');
+		expect(sanitizeExtractedHeader({ job_poster: 'via Acme Staffing' }).job_poster).toBe(
+			'Acme Staffing'
+		);
 		expect(sanitizeExtractedHeader({ job_poster: 'namens Voorwaarts / Hirexa' }).job_poster).toBe(
 			'Voorwaarts / Hirexa'
 		);
@@ -117,7 +119,7 @@ describe('sanitizeExtractedHeader', () => {
 
 	it('trims the company or location a headline tacked onto the title', () => {
 		expect(
-			sanitizeExtractedHeader({ title: 'Senior Python Developer at TSC', company: 'TSC' }).title
+			sanitizeExtractedHeader({ title: 'Senior Python Developer at NTC', company: 'NTC' }).title
 		).toBe('Senior Python Developer');
 		expect(
 			sanitizeExtractedHeader({ title: 'Semantic AI Engineer – Northwind', company: 'Northwind' })
@@ -178,7 +180,7 @@ describe('sanitizeExtractedHeader', () => {
 const POSTING = `Functie: Senior Python Developer
 Standplaats: Arnhem
 
-Het programma BZB werkt aan opdrachten toegekend door het bestuursteam van de Belastingdienst.
+Het programma BZB werkt aan opdrachten toegekend door het bestuursteam van de Havendienst.
 Als software/data engineer binnen het DataHub-team werk je aan pipelines.
 
 Met vriendelijke groet,
@@ -190,12 +192,12 @@ describe('groundedValue', () => {
 		expect(
 			groundedValue(
 				{
-					value: 'Belastingdienst',
-					quote: 'toegekend door het bestuursteam van de Belastingdienst'
+					value: 'Havendienst',
+					quote: 'toegekend door het bestuursteam van de Havendienst'
 				},
 				POSTING
 			)
-		).toBe('Belastingdienst');
+		).toBe('Havendienst');
 	});
 
 	it('matches loosely on case, punctuation and whitespace', () => {
@@ -216,7 +218,10 @@ describe('groundedValue', () => {
 	it('accepts a recruiter composed from two lines', () => {
 		expect(
 			groundedValue(
-				{ value: 'Sanne de Vries (Acme Staffing)', quote: 'Sanne de Vries\nRecruiter, Acme Staffing' },
+				{
+					value: 'Sanne de Vries (Acme Staffing)',
+					quote: 'Sanne de Vries\nRecruiter, Acme Staffing'
+				},
 				POSTING
 			)
 		).toBe('Sanne de Vries (Acme Staffing)');
@@ -232,15 +237,15 @@ describe('groundedValue', () => {
 	it('rejects a value the quote does not contain', () => {
 		expect(
 			groundedValue(
-				{ value: 'Google Cloud', quote: 'toegekend door het bestuursteam van de Belastingdienst' },
+				{ value: 'Google Cloud', quote: 'toegekend door het bestuursteam van de Havendienst' },
 				POSTING
 			)
 		).toBeNull();
 	});
 
 	it('rejects a value with no quote at all', () => {
-		expect(groundedValue({ value: 'Belastingdienst', quote: null }, POSTING)).toBeNull();
-		expect(groundedValue({ value: 'Belastingdienst' }, POSTING)).toBeNull();
+		expect(groundedValue({ value: 'Havendienst', quote: null }, POSTING)).toBeNull();
+		expect(groundedValue({ value: 'Havendienst' }, POSTING)).toBeNull();
 		expect(groundedValue(null, POSTING)).toBeNull();
 		expect(groundedValue(undefined, POSTING)).toBeNull();
 	});

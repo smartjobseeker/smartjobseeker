@@ -1117,7 +1117,9 @@ describe('a section owned two rows away', () => {
 	) {
 		state.rowsByTable.set(
 			work_experiences,
-			opts.roles ?? [{ id: 3, profile_id: 7, name: 'Initech', position: 'Senior Engineer', sort: 0 }]
+			opts.roles ?? [
+				{ id: 3, profile_id: 7, name: 'Initech', position: 'Senior Engineer', sort: 0 }
+			]
 		);
 		state.rowsByTable.set(
 			work_experience_projects,

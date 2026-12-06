@@ -115,7 +115,7 @@ describe('a delete request', () => {
 			{
 				name: 'Fullstack Django',
 				impact: {
-					onlyHere: [{ kind: 'Side project', label: 'Jazzchords' }],
+					onlyHere: [{ kind: 'Side project', label: 'Chordbook' }],
 					builtOnIt: 2,
 					sentWith: 1,
 					publicResume: true,
@@ -128,7 +128,7 @@ describe('a delete request', () => {
 		expect(lines.map((line) => [line.label, line.from, line.to])).toEqual([
 			['Version', 'Fullstack Django', 'Deleted'],
 			[
-				'Tagged for this version only: Jazzchords (side project)',
+				'Tagged for this version only: Chordbook (side project)',
 				'Only on Fullstack Django',
 				'On full-stack'
 			],

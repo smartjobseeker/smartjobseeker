@@ -8,7 +8,7 @@
  *
  * The canonical address is the theme's `siteUrl` when it has one, since the
  * same page is served under a custom domain as well as under /p/<slug>/portfolio
- * (rikwanders.tech, planning/PORTFOLIO-SHOWCASE-LAYOUT.md in sjs-ops). Without
+ * (the owner's own site, planning/PORTFOLIO-SHOWCASE-LAYOUT.md in sjs-ops). Without
  * it, the app's own public address of the page, never the request's: that
  * carries `?t=` share tokens and owner previews, and behind the proxy it reads
  * http.
