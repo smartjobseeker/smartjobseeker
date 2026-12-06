@@ -180,7 +180,10 @@ export interface AppConfig {
 function getModelForProvider(provider: string): string {
 	const hardcodedDefaults: Record<string, string> = {
 		groq: 'openai/gpt-oss-120b',
-		gemini: 'gemini-2.0-flash-exp',
+		// What the writing and tailoring routes below already name. The default
+		// here was gemini-2.0-flash-exp, which Google retired in June 2026, so a
+		// fresh install that set only the provider called a model that is gone.
+		gemini: 'gemini-3.8-flash',
 		openai: 'gpt-4o',
 		deepseek: 'deepseek-chat',
 		cerebras: 'llama-3.3-70b'
