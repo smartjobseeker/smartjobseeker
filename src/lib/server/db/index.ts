@@ -4,13 +4,18 @@ import { getEnv } from '#lib/tools/get-env.ts';
 import { isRunningInDocker } from '#lib/server/utils/docker.ts';
 import * as schema from './schema';
 import * as relations from './relations';
+import { logIdleClientError, poolOptions } from './pool-options';
 import type { SQL } from 'drizzle-orm';
 
 const allSchema = { ...schema, ...relations };
 
+// Sized and bounded in pool-options.ts: a query that cannot get a connection
+// fails after a wait instead of queueing without end.
 const pool = new pg.Pool({
-	connectionString: getEnv('SJS_DATABASE_URL')
+	connectionString: getEnv('SJS_DATABASE_URL'),
+	...poolOptions()
 });
+pool.on('error', logIdleClientError('pool'));
 export const db = drizzle(pool, { schema: allSchema });
 
 // Direct PostgreSQL connection for CLI scripts.
@@ -31,8 +36,10 @@ const postgresUrl = isRunningInDocker()
 	: getEnv('SJS_POSTGRES_URL_HOST');
 
 const directPool = new pg.Pool({
-	connectionString: postgresUrl
+	connectionString: postgresUrl,
+	...poolOptions()
 });
+directPool.on('error', logIdleClientError('direct pool'));
 export const dbDirect = drizzle(directPool, { schema: allSchema });
 
 /**
