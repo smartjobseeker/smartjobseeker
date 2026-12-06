@@ -142,7 +142,7 @@ smart-job-seeker/
 │   │   │   └── config.ts          # Centralized configuration
 │   │   ├── components/            # Reusable Svelte components
 │   │   ├── data/                  # Static data and config
-│   │   └── stores/                # Client-side stores (is-human, theme)
+│   │   └── stores/                # Client-side stores (theme, translations)
 │   ├── app.html                   # Root HTML template
 │   ├── app.css                    # Global styles
 │   └── hooks.server.ts            # Server hooks
