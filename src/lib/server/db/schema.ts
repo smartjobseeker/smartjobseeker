@@ -4986,6 +4986,12 @@ export const subscriptions = pgTable(
 		// nothing of them, so the sync from Stripe never writes them.
 		kept_plan: varchar({ length: 50 }),
 		kept_plan_until: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
+		// An upgrade made while a downgrade waits takes the downgrade off first.
+		// While that upgrade's payment is still open these remember it: the lower
+		// plan it was going to, and the plan the period was paid for. If the
+		// payment is left, Stripe drops the upgrade and the downgrade is put back.
+		held_downgrade_plan: varchar({ length: 50 }),
+		held_downgrade_from: varchar({ length: 50 }),
 		date_created: timestamp({ precision: 6, withTimezone: true, mode: 'date' }).defaultNow(),
 		date_updated: timestamp({ precision: 6, withTimezone: true, mode: 'date' })
 	},

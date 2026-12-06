@@ -869,6 +869,13 @@
       "when": 1796549270437,
       "tag": "0123_share_links_follow_version",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1796563467822,
+      "tag": "0124_subscriptions_held_downgrade",
+      "breakpoints": true
     }
   ]
 }
