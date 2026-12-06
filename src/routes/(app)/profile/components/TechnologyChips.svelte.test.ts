@@ -38,7 +38,7 @@ beforeEach(() => {
 	);
 	vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
 		if (url === '/api/profile-versions') {
-			return Promise.resolve(new Response(JSON.stringify(['citrus']), { status: 200 }));
+			return Promise.resolve(new Response(JSON.stringify(['acme']), { status: 200 }));
 		}
 		sent.push({
 			url,
@@ -77,7 +77,7 @@ function renderChips(initial: Initial) {
 			parentId: 232,
 			profileId: 1,
 			initial,
-			versionSlugs: ['citrus']
+			versionSlugs: ['acme']
 		}
 	});
 }
@@ -103,7 +103,7 @@ const patches = () => sent.filter((r) => r.method === 'PATCH');
 
 describe('TechnologyChips on a role', () => {
 	test('a switch writes the tags at once and keeps the version tags beside them', async () => {
-		renderChips([{ id: 7, name: 'Drizzle ORM', tags: ['!citrus'] }]);
+		renderChips([{ id: 7, name: 'Drizzle ORM', tags: ['!acme'] }]);
 
 		await fireEvent.click(chip('Drizzle ORM'));
 		expect(templateSwitch('Resume').getAttribute('aria-pressed')).toBe('true');
@@ -117,7 +117,7 @@ describe('TechnologyChips on a role', () => {
 			{
 				url: '/api/profile-section/work_experience_technology/7',
 				method: 'PATCH',
-				body: { tags: ['!resume', '!citrus'], expected: { tags: ['!citrus'] } }
+				body: { tags: ['!resume', '!acme'], expected: { tags: ['!acme'] } }
 			}
 		]);
 	});

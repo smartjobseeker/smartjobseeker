@@ -375,8 +375,8 @@ describe('versionDeleteImpact', () => {
 			const { sql } = render(query);
 			if (sql.includes('FROM side_projects\n')) {
 				return Promise.resolve([
-					{ label: 'Jazzchords', tags: ['fullstack-django'] },
-					{ label: 'TeleCoder', tags: ['fullstack-django', 'fullstack-django-svelte'] }
+					{ label: 'Chordbook', tags: ['fullstack-django'] },
+					{ label: 'Chat Relay', tags: ['fullstack-django', 'fullstack-django-svelte'] }
 				]);
 			}
 			if (sql.includes('FROM work_experience_achievements\n')) {
@@ -391,7 +391,7 @@ describe('versionDeleteImpact', () => {
 
 		expect(await versionDeleteImpact(1, 85)).toEqual({
 			onlyHere: [
-				{ kind: 'Side project', label: 'Jazzchords' },
+				{ kind: 'Side project', label: 'Chordbook' },
 				{ kind: 'Bullet', label: 'Facilitated market expansion' }
 			],
 			builtOnIt: 0,
@@ -699,7 +699,7 @@ describe('setWordingForApplication', () => {
 		find.profiles.findFirst.mockResolvedValue({ id: 1, title: 'Senior Full-Stack Engineer' });
 		find.applications.findFirst.mockResolvedValue({
 			id: 12,
-			job: { title: 'Senior Python Developer', company: 'Politie' }
+			job: { title: 'Senior Python Developer', company: 'Gemeente' }
 		});
 		find.profile_versions.findFirst.mockResolvedValue({ id: 5, slug: 'app-12' });
 		mockListVariants.mockResolvedValue([wording(1, 'Senior Python Engineer'), wording(2, 'x', 10)]);
@@ -767,7 +767,7 @@ describe('setWordingForApplication', () => {
 			field: 'position',
 			// Named after who it was written for, and filed under the kind of job:
 			// all that is known about when it applies, and what a later run matches.
-			label: 'Politie',
+			label: 'Gemeente',
 			value: 'Python Tech Lead',
 			note: 'roles like Senior Python Developer'
 		});
@@ -842,7 +842,7 @@ describe('setWordingForApplication', () => {
 		expect(inserts.find((w) => w.table === profile_versions)?.values).toMatchObject({
 			application_id: 12,
 			slug: 'app-12',
-			name: 'Senior Python Developer — Politie'
+			name: 'Senior Python Developer — Gemeente'
 		});
 		expect(lastSet()).toMatchObject({ versionId: 77 });
 	});
@@ -1154,7 +1154,7 @@ describe('versionItemStates', () => {
 		overrides: [{ entity_type: OVERRIDE_ENTITIES.skill, entity_id: 40, action: 'exclude' }]
 	});
 	const profile = profileFixture({
-		side_projects: [project(20, 'Monkful')],
+		side_projects: [project(20, 'Taskwise')],
 		tech_skill_categories: [
 			category(4, 'Backend', [skill(40, 'Python'), skill(41, 'Django', ['!resume', '!cv'])]),
 			category(6, 'Frontend', [skill(60, 'Vue')], ['!resume'])
@@ -1252,22 +1252,22 @@ describe('versionItemStates', () => {
 
 		find.applications.findFirst.mockResolvedValue({
 			id: 12,
-			cv_template_sent: 'citrus',
+			cv_template_sent: 'acme',
 			job: null
 		});
-		const citrus = (config: object) => ({ id: 1, name: 'Citrus', slug: 'citrus', config });
+		const acme = (config: object) => ({ id: 1, name: 'Acme', slug: 'acme', config });
 		find.presentation_templates.findFirst.mockResolvedValueOnce(
-			citrus({ sections: { technologies: true, sideProjects: false } })
+			acme({ sections: { technologies: true, sideProjects: false } })
 		);
 		const leftOut = group(await states(), 'side-projects');
 		expect(leftOut?.note).toMatch(/doesn't print side projects/);
 		expect(leftOut).toMatchObject({ on: false, rows: [] });
 
 		// The template's own config decides, and one that says nothing prints them.
-		find.presentation_templates.findFirst.mockResolvedValueOnce(citrus({}));
+		find.presentation_templates.findFirst.mockResolvedValueOnce(acme({}));
 		const printed = group(await states(), 'side-projects');
 		expect(printed).toMatchObject({ note: null, on: true });
-		expect(printed?.rows.map((r) => r.label)).toEqual(['Monkful']);
+		expect(printed?.rows.map((r) => r.label)).toEqual(['Taskwise']);
 	});
 
 	// The CV prints every reference and a resume none, unless this version put
@@ -1479,12 +1479,12 @@ describe('describeOverrides', () => {
 				profile_id: 1,
 				work_experience_id: 9,
 				field: 'position',
-				label: 'Politie',
+				label: 'Gemeente',
 				value: 'Senior Python Engineer'
 			}
 		]);
 		find.work_experiences.findMany.mockResolvedValue([
-			{ id: 9, position: 'Lead Engineer', name: 'Chipta' }
+			{ id: 9, position: 'Lead Engineer', name: 'Initech' }
 		]);
 
 		const described = await describeOverrides([
@@ -1494,7 +1494,7 @@ describe('describeOverrides', () => {
 
 		expect(described.map((d) => d.label)).toEqual([
 			'Professional Summary — Backend-leaning',
-			'Position at Chipta — Politie'
+			'Position at Initech — Gemeente'
 		]);
 		expect(described.map((d) => d.context)).toEqual([
 			'Backend engineer of long standing.',
@@ -1639,19 +1639,19 @@ describe('scoreCandidates', () => {
 		expect(mockLexical).not.toHaveBeenCalled();
 	});
 
-	// Asked to judge "LitState" against a web-components job the model called it
+	// Asked to judge "StateKit" against a web-components job the model called it
 	// an unrelated hobby project; its summary names Lit in the first six words.
 	it('embeds what an item says, not what it is called', async () => {
 		mockSemantic.mockResolvedValue(new Map());
 
 		await scoreCandidates(
 			1,
-			[candidate({ label: 'LitState', detail: 'LitState — state management for Lit' })],
+			[candidate({ label: 'StateKit', detail: 'StateKit — state management for Lit' })],
 			query
 		);
 
 		expect(mockSemantic.mock.calls[0][1]).toEqual([
-			expect.objectContaining({ embedText: 'LitState — state management for Lit' })
+			expect.objectContaining({ embedText: 'StateKit — state management for Lit' })
 		]);
 		expect(mockSemantic.mock.calls[0][2]).toBe('Backend engineer\nPython\nSQL');
 	});

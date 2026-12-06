@@ -125,7 +125,7 @@ async function ownerOf(
 
 	// Labelled from the enriched row, not the raw one. A parent that is itself
 	// parent-owned names ITS parent in its label — a project reads "the migration
-	// — Backend Developer at Chipta" — and that name is a joined column rather
+	// — Backend Developer at Initech" — and that name is a joined column rather
 	// than one this bare select returned. Labelling the raw row would produce
 	// "the migration" here and the long form in `readOwnedRows`, so a name
 	// resolved against one would not match a row read through the other.

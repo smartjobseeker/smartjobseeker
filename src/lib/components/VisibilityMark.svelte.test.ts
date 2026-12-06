@@ -16,13 +16,13 @@ describe('VisibilityMark', () => {
 		expect(markFor(null)).toBeNull();
 		expect(markFor([])).toBeNull();
 		// A version tag is the Versions badge's business, not this mark's.
-		expect(markFor(['!citrus', 'backend'])).toBeNull();
+		expect(markFor(['!acme', 'backend'])).toBeNull();
 	});
 
 	test('names what an item is held back from when it is off only some of them', () => {
 		expect(markFor(['!portfolio'])).toBe('Not on the site');
 		expect(markFor(['!cv'])).toBe('Not on the CV');
-		expect(markFor(['!resume', '!portfolio', '!citrus'])).toBe('Not on the resume or the site');
+		expect(markFor(['!resume', '!portfolio', '!acme'])).toBe('Not on the resume or the site');
 		// The whitelist form the old tag popup could write: on the CV and nowhere else.
 		expect(markFor(['cv'])).toBe('Not on the resume or the site');
 	});

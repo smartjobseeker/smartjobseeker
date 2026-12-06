@@ -4,7 +4,7 @@
  *
  * Its own column since 2026-11-03 (migration 0083). Before that the only place
  * to say a role was remote was its location, and a template that prints the
- * location inside a sentence then printed the arrangement as a place: Citrus
+ * location inside a sentence then printed the arrangement as a place: one branded template
  * appends " in {location}." to a role's headline, so a location of
  * "Remote (Austin, USA)" ended a lead line on "…reviewed by senior engineers in
  * Austin, USA (remote)." With the two apart, `location` is where the employer is
@@ -69,7 +69,7 @@ export function rolePlace(role: RoleWhere, locale?: string | null): string {
 
 /**
  * A role's headline with where it was done, for a template that prints the
- * place inside the sentence (Citrus: `rules.appendLocationToHeadline`).
+ * place inside the sentence (`rules.appendLocationToHeadline`).
  *
  * The place lands after whatever the headline ended on, so a bare " in " ties
  * it to the last noun: "…reviewed by senior engineers in Austin" puts the

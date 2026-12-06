@@ -1117,7 +1117,9 @@ describe('a section owned two rows away', () => {
 	) {
 		state.rowsByTable.set(
 			work_experiences,
-			opts.roles ?? [{ id: 3, profile_id: 7, name: 'Chipta', position: 'Senior Engineer', sort: 0 }]
+			opts.roles ?? [
+				{ id: 3, profile_id: 7, name: 'Initech', position: 'Senior Engineer', sort: 0 }
+			]
 		);
 		state.rowsByTable.set(
 			work_experience_projects,
@@ -1141,7 +1143,7 @@ describe('a section owned two rows away', () => {
 		// Two rows with no column saying whose they are. The role is the only place
 		// the answer exists, and it is two joins from the row being written.
 		givenProjectTechnologies({
-			roles: [{ id: 3, profile_id: 999, name: 'Chipta', position: 'Senior Engineer' }]
+			roles: [{ id: 3, profile_id: 999, name: 'Initech', position: 'Senior Engineer' }]
 		});
 
 		expect(await readOwnedRow('work_experience_project_technology', ACTOR, 11)).toBeNull();
@@ -1152,14 +1154,14 @@ describe('a section owned two rows away', () => {
 
 	it('names its parent the way its parent is named everywhere else', async () => {
 		// The parent's own label carries ITS parent — "the migration — Senior
-		// Engineer at Chipta" — and that is not a column the join returns. A short
+		// Engineer at Initech" — and that is not a column the join returns. A short
 		// form here would be a name the model is shown and cannot resolve, because
 		// `findParentNamed` matches against the long one.
 		givenProjectTechnologies();
 
 		const [row] = await readOwnedRows('work_experience_project_technology', ACTOR);
 
-		expect(row.work_experience_project).toBe('The migration — Senior Engineer at Chipta');
+		expect(row.work_experience_project).toBe('The migration — Senior Engineer at Initech');
 	});
 
 	it('files a create under the project it names, resolved through both levels', async () => {
@@ -1167,7 +1169,7 @@ describe('a section owned two rows away', () => {
 
 		const result = await createRow('work_experience_project_technology', ACTOR, {
 			name: 'Celery',
-			work_experience_project: 'the migration — senior engineer at chipta'
+			work_experience_project: 'the migration — senior engineer at initech'
 		});
 
 		expect(result.ok).toBe(true);
@@ -1187,7 +1189,7 @@ describe('a section owned two rows away', () => {
 
 		await createRow('work_experience_project_technology', ACTOR, {
 			name: 'Celery',
-			work_experience_project: 'The migration — Senior Engineer at Chipta'
+			work_experience_project: 'The migration — Senior Engineer at Initech'
 		});
 
 		expect(state.inserts[0].values).not.toHaveProperty('status');

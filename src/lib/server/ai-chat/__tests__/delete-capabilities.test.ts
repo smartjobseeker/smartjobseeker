@@ -65,7 +65,7 @@ const { PROFILE_RESOURCE_NAMES } = await import('#lib/server/profile/resources.t
 const { PROFILE_CAPABILITY_NAMES } = await import('../profile-capabilities');
 
 const ACTOR = { profileId: 12, isStaff: false };
-const PROJECT = { id: 336, label: 'G2i - Code review for AI model training' };
+const PROJECT = { id: 336, label: 'Globex - Code review for AI model training' };
 
 beforeEach(() => {
 	state.files = [];
@@ -165,14 +165,14 @@ describe('the card', () => {
 	it('records the entry as it reads now, and what goes with it', async () => {
 		state.counts = [{ resource: 'work_experience_project_technology', count: 1 }];
 		const current = {
-			'work_experience_project.name': 'G2i Assignment #1',
+			'work_experience_project.name': 'Globex Assignment #1',
 			// What the edit verb offers beside the row, which is not part of it.
-			parents: ['AI Trainer at G2i', 'AI Engineer at Rik Wanders Software'],
+			parents: ['AI Trainer at Globex', 'AI Engineer at Alex Morgan Software'],
 			translationLocales: ['nl']
 		};
 
 		expect(await def().beforeImage?.(PROJECT, current, ACTOR, {})).toEqual({
-			'work_experience_project.name': 'G2i Assignment #1',
+			'work_experience_project.name': 'Globex Assignment #1',
 			[DELETED_WITH]: ['1 role project technology']
 		});
 	});
@@ -181,8 +181,8 @@ describe('the card', () => {
 		const changes = def().describeChanges?.(
 			{},
 			{
-				'work_experience_project.name': 'G2i Assignment #1',
-				'work_experience_project.description': 'I signed up at G2i.',
+				'work_experience_project.name': 'Globex Assignment #1',
+				'work_experience_project.description': 'I signed up at Globex.',
 				'work_experience_project.description.nl': 'Ik meldde me aan.',
 				'work_experience_project.url': null,
 				[DELETED_WITH]: ['1 role project technology', '3 files: a, b, c']
@@ -190,11 +190,16 @@ describe('the card', () => {
 		);
 
 		expect(changes).toEqual([
-			{ field: 'work_experience_project.name', label: 'Name', from: 'G2i Assignment #1', to: '—' },
+			{
+				field: 'work_experience_project.name',
+				label: 'Name',
+				from: 'Globex Assignment #1',
+				to: '—'
+			},
 			{
 				field: 'work_experience_project.description',
 				label: 'Description',
-				from: 'I signed up at G2i.',
+				from: 'I signed up at Globex.',
 				to: '—'
 			},
 			{

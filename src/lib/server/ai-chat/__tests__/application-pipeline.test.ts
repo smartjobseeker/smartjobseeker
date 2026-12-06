@@ -158,8 +158,8 @@ describe('formatPipelineContext', () => {
 	});
 
 	it('names the agency a role came through', () => {
-		const out = formatPipelineContext([row({ company: 'Alliander', poster: 'Citrus-IT' })]);
-		expect(out).toContain('via Citrus-IT');
+		const out = formatPipelineContext([row({ company: 'Northwind', poster: 'Acme Staffing' })]);
+		expect(out).toContain('via Acme Staffing');
 	});
 
 	it('says nothing about an agency when the posting names none', () => {
@@ -167,8 +167,8 @@ describe('formatPipelineContext', () => {
 	});
 
 	it('does not repeat the company as its own agency', () => {
-		const out = formatPipelineContext([row({ company: 'Citrus-IT', poster: 'Citrus-IT' })]);
-		expect(out).not.toContain('via Citrus-IT');
+		const out = formatPipelineContext([row({ company: 'Acme Staffing', poster: 'Acme Staffing' })]);
+		expect(out).not.toContain('via Acme Staffing');
 	});
 
 	it('surfaces an offer prominently, since it changes every other answer', () => {

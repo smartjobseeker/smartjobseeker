@@ -117,7 +117,7 @@ describe('fitToBudget — the ranked floor', () => {
 	const sources = (kept: { source: string }[]) => kept.map((b) => b.source);
 
 	it('keeps retrieval alive when one scoped block would have taken everything', () => {
-		// Application 73, to the character: a 21,663-char job description against a
+		// One application, to the character: a 21,663-char job description against a
 		// 24,000 budget. Without the floor all three ranked sources were dropped
 		// after finding real matches, and the draft was written from the posting
 		// alone.
@@ -590,7 +590,7 @@ describe('scoped sources', () => {
 	});
 
 	it('keeps a full history whole when it is larger than the evidence budget', async () => {
-		// Application 88's interview cheat sheet, at its real sizes. The history
+		// One application's interview cheat sheet, at its real sizes. The history
 		// (21,962 chars, mostly one call transcript) had 16,000 to share with the
 		// job once retrieval's floor was held back, and the budgeter can only keep
 		// or drop a block, so it dropped the history whole. The sheet then said

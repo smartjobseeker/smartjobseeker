@@ -22,7 +22,7 @@ function title(over: Partial<WordingState> = {}): WordingState {
 		entityId: 9,
 		field: 'position',
 		label: 'Position',
-		context: 'Chipta',
+		context: 'Initech',
 		multiline: false,
 		rows: 3,
 		own: 'Lead Engineer',
@@ -53,7 +53,7 @@ describe('VersionWordings', () => {
 	test('names a role’s title by its employer, and shows the profile’s own as the choice', () => {
 		render(VersionWordings, { versionId: VERSION, wordings: [title()] });
 		// Two roles can both have a "Position"; the employer is what tells them apart.
-		expect(screen.getByText('Position — Chipta')).toBeTruthy();
+		expect(screen.getByText('Position — Initech')).toBeTruthy();
 		expect(radio(/Your own position/).checked).toBe(true);
 		expect(radio(/Python/).checked).toBe(false);
 		expect(screen.getByText('Use for: Python roles')).toBeTruthy();

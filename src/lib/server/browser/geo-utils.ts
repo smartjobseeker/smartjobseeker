@@ -2,7 +2,8 @@
  * Geo-location Utilities
  *
  * Derives browser timezone, locale, and language from a country code.
- * Used to configure anti-detect browser profiles with consistent geo settings.
+ * Used to give a browser profile a timezone, locale and language that agree
+ * with its country.
  *
  * NOTE: This is the shared source of truth. The cloud module (cloud/src/server/browser/geo-utils.ts)
  * re-exports from here.

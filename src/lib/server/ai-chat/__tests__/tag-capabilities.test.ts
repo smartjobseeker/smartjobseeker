@@ -49,7 +49,7 @@ const FIELD = 'work_experience_achievement.tags';
 
 beforeEach(() => {
 	state.tags = null;
-	state.versions = ['citrus', 'Fullstack-Django'];
+	state.versions = ['acme', 'Fullstack-Django'];
 	state.written = [];
 });
 
@@ -73,12 +73,12 @@ describe('where it is offered', () => {
 });
 
 describe('checkTags', () => {
-	const versions = ['citrus', 'Fullstack-Django'];
+	const versions = ['acme', 'Fullstack-Django'];
 
 	it('takes the page’s tags, with or without a "!", and writes them as the page does', () => {
-		expect(checkTags(['!Resume', 'cv', 'fullstack-django', '!CITRUS'], versions)).toEqual({
+		expect(checkTags(['!Resume', 'cv', 'fullstack-django', '!ACME'], versions)).toEqual({
 			ok: true,
-			tags: ['!resume', 'cv', 'Fullstack-Django', '!citrus']
+			tags: ['!resume', 'cv', 'Fullstack-Django', '!acme']
 		});
 	});
 
@@ -89,7 +89,7 @@ describe('checkTags', () => {
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
 		expect(result.error).toContain('"fullstack-djnago"');
-		expect(result.error).toContain('"citrus"');
+		expect(result.error).toContain('"acme"');
 		expect(result.error).toContain('"resume"');
 	});
 
@@ -139,9 +139,9 @@ describe('whereItPrints', () => {
 		[['!resume'], 'Not on the resume'],
 		[['!resume', '!cv'], 'Not on the resume or CV'],
 		[['cv'], 'Only on the CV'],
-		[['!resume', '!cv', 'citrus'], 'Not on the resume or CV, except in the citrus version'],
-		[['citrus'], 'Only in the citrus version'],
-		[['!citrus'], 'Never in the citrus version'],
+		[['!resume', '!cv', 'acme'], 'Not on the resume or CV, except in the acme version'],
+		[['acme'], 'Only in the acme version'],
+		[['!acme'], 'Never in the acme version'],
 		[['!portfolio'], 'Not on the site']
 	])('%j reads "%s"', (tags, sentence) => {
 		expect(whereItPrints(tags)).toBe(sentence);
@@ -150,13 +150,13 @@ describe('whereItPrints', () => {
 
 describe('validate', () => {
 	it('checks against the versions this profile has, read with the row', async () => {
-		expect(await validate(['!resume', 'citrus'])).toEqual({ ok: true });
+		expect(await validate(['!resume', 'acme'])).toEqual({ ok: true });
 		expect((await validate(['senior'])).ok).toBe(false);
 	});
 
 	it('refuses the list the entry already has, in any order or case', async () => {
-		state.tags = ['!resume', 'citrus'];
-		const result = await validate(['CITRUS', '!resume']);
+		state.tags = ['!resume', 'acme'];
+		const result = await validate(['ACME', '!resume']);
 		expect(result.ok).toBe(false);
 	});
 });
@@ -181,15 +181,15 @@ describe('writing', () => {
 
 	it('refuses at write time a version that went away while the request waited', async () => {
 		state.versions = ['Fullstack-Django'];
-		await expect(achievement.apply(ENTRY, { [FIELD]: ['citrus'] }, {}, ACTOR)).rejects.toThrow(
-			/citrus/
+		await expect(achievement.apply(ENTRY, { [FIELD]: ['acme'] }, {}, ACTOR)).rejects.toThrow(
+			/acme/
 		);
 		expect(state.written).toEqual([]);
 	});
 
 	it('puts the recorded tags back exactly on undo, and none when there were none', async () => {
-		await achievement.revert!(ENTRY, { tags: ['!cv', 'citrus'] }, ACTOR);
+		await achievement.revert!(ENTRY, { tags: ['!cv', 'acme'] }, ACTOR);
 		await achievement.revert!(ENTRY, { tags: null }, ACTOR);
-		expect(state.written.map((w) => w.tags)).toEqual([['!cv', 'citrus'], null]);
+		expect(state.written.map((w) => w.tags)).toEqual([['!cv', 'acme'], null]);
 	});
 });

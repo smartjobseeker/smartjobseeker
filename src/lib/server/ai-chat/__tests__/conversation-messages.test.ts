@@ -160,9 +160,9 @@ describe('turnsToMessages', () => {
 		const messages = await turnsToMessages(
 			[
 				turn({
-					user_request: 'Add the Chipta migration.',
+					user_request: 'Add the Initech migration.',
 					ai_feedback: 'Added.',
-					content: 'Older draft, with Chipta.'
+					content: 'Older draft, with Initech.'
 				}),
 				turn({
 					user_request: 'Shorter.',
@@ -173,7 +173,7 @@ describe('turnsToMessages', () => {
 			{ noun: 'letter', currentContent: 'Current draft.' }
 		);
 
-		expect(messages[1].content).toContain('Older draft, with Chipta.');
+		expect(messages[1].content).toContain('Older draft, with Initech.');
 		expect(messages[3].content).toContain('shown in full above');
 	});
 

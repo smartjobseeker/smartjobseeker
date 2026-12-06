@@ -145,11 +145,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Import tasks report a distinct password-required failure when a site asks for a password, instead of a generic error.
-- The scraper types your username before handing a sign-in page over to you.
+- The importer types your username before handing a sign-in page over to you.
 
 ### Fixed
 
-- The scraper stops at a password box instead of waiting for an emailed code.
+- The importer stops at a password box instead of waiting for an emailed code.
 - Newly created skill categories open by their name.
 - Headless browsers close when their session ends, so they no longer pile up.
 
@@ -182,7 +182,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The withdrawal notice appears under the buy buttons instead of as a checkbox.
-- Scraped job postings expire automatically each day, and expired sessions are pruned.
+- Imported job postings expire automatically each day, and expired sessions are pruned.
 - Auth and API rate limits are kept in Redis.
 - Dependency updates, including Stripe 23, Langfuse 6, SvelteKit 2.70, and routine minor bumps.
 
@@ -204,7 +204,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - A downgrade now waits for the renewal before it takes effect, and an upgrade prorates the extra-usage allowance.
-- Scrape charges cover the run's own time, not the time it waited in the queue.
+- Import charges cover the run's own time, not the time it waited in the queue.
 
 ### Fixed
 
@@ -215,8 +215,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A plan change uses Stripe's price as the paid plan unless a downgrade is pending.
 - Runs resume after a worker restart when their queue job is still there.
 - A queued run is cancelled only when its queue has been idle twice.
-- A stop request during a scraper retry backoff is honoured.
-- A scraper run clears its previous failure kind when it starts again.
+- A stop request during an importer retry backoff is honoured.
+- An importer run clears its previous failure kind when it starts again.
 - Startup no longer registers jobs after a shutdown has begun.
 - Tasks set to repeat every N days run every N days rather than N-1.
 - Tasks scheduled for a preferred hour keep that hour on the day the clocks change.
@@ -262,20 +262,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Job-site passwords are no longer stored; you sign in on the site and your browser remembers it.
-- Scraper runs that search without a location are flagged and skip their scrape fee.
+- Importer runs that search without a location are flagged and skip their import fee.
 - MCP tool calls count against a per-user billing allowance.
 - Telemetry sends sizes instead of text outside development.
 
 ### Fixed
 
 - Match settings: the remote-abroad and corpus-picks fields now save.
-- Scraper: location is searched after it is filled, the bare place name wins over a district, and the scrape fee is waived only when our own location fill failed.
+- Importer: location is searched after it is filled, the bare place name wins over a district, and the import fee is waived only when our own location fill failed.
 - Places: a lone location suggestion in another country is refused.
 - Search form: pressing Enter in the keywords box after a name change, and a lost location pick, are handled correctly.
 
 ### Removed
 
-- The GoLogin cloud browser and its leftover Browser-Use code are removed from the scraper.
+- The GoLogin cloud browser and its leftover Browser-Use code are removed from the importer.
 
 ## [0.45.0] - 2026-11-13
 
@@ -292,7 +292,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Job boards from Greenhouse, Lever, Ashby and Recruitee are swept nightly, and feed platforms support search tasks.
 - A daily spend ceiling for the whole instance.
 - A failed subscription renewal is flagged in the sidebar plan badge.
-- Desktop scrapes run in parallel, one at a time per device.
+- Desktop imports run in parallel, one at a time per device.
 - Portfolio showcase: a Services box, a Selected work order you can set, a Key skills box built from your Skills, business details and a get-in-touch section in the footer, and a plain-quotes option.
 
 ### Changed
@@ -307,7 +307,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The desktop app's server name is correct on every host.
-- Delayed scrape jobs count as pending.
+- Delayed import jobs count as pending.
 - Region-fenced remote postings are scored as out of reach, and fenced jobs are counted in corpus replays.
 - Settings imports cannot raise the corpus pick cap above 50.
 - Stripe credit packs are granted only once paid, with one purchase record per payment.
@@ -335,7 +335,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Portfolio site can feature roles and side projects, and side projects can have a logo on their Selected work slide
 - Portfolio keeps the full CV on a private page, with selected work shown as a carousel
 - MCP agents can ask to delete a profile entry, approved in two steps
-- Scraper logs in with a username-only login and waits for the emailed code
+- Importer logs in with a username-only login and waits for the emailed code
 
 ### Changed
 
@@ -350,8 +350,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Entries hidden from the site are kept out of the public portfolio data
 - Media budget checks and version links use the storage location of each item, and archive restores run inside the budget lock
 - Media usage is read through the caller's transaction in billing
-- Scraper carries on when a job tab redirects while it reads the page
-- Scraper keeps password fields out of its logs
+- Importer carries on when a job tab redirects while it reads the page
+- Importer keeps password fields out of its logs
 
 ## [0.43.0] - 2026-11-07
 
@@ -369,7 +369,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Scraper dismisses cookie banners before filling the search form, and only treats a dismissal as done once it has taken effect.
+- Importer dismisses cookie banners before filling the search form, and only treats a dismissal as done once it has taken effect.
 - Search-page extraction states what it returns when a page has no listings, instead of failing without explanation.
 
 ### Removed
@@ -546,7 +546,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Certificates: upload files, set expiry dates and credential IDs, link to skills
 - Direct timeline logging in AI chat with undo support
-- Langfuse telemetry for model calls, scrape runs, job matches, and worker sessions
+- Langfuse telemetry for model calls, import runs, job matches, and worker sessions
 - Langfuse golden set experiments with automated scoring dashboards
 - Form accessibility: bind labels to input fields
 
@@ -560,7 +560,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Certificate files no longer cached
-- Scraper child processes now trace correctly
+- Importer child processes now trace correctly
 - Profile creation/import errors display details
 - Admin skill graph search stays focused
 - Home page marks saved and passed jobs correctly
@@ -604,8 +604,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Assistant features: agent-driven section reordering and entry visibility control (show hidden, add already-hidden)
 - Before-and-after diff view for rewritten text changes
 - Work location translatable text and translation display alongside English on both surfaces
-- Scraper model helper charging to task owner; opt-in job_match_history pruning; LLM reasoning token pricing at output rate
-- Scraper repair loop on LangGraph with Postgres checkpoints; named prompts with fingerprints from OSS
+- Importer model helper charging to task owner; opt-in job_match_history pruning; LLM reasoning token pricing at output rate
+- Importer repair loop on LangGraph with Postgres checkpoints; named prompts with fingerprints from OSS
 
 ### Changed
 
@@ -620,10 +620,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Email verification mail now sent when user changes their email
 - Job page status label display on application button
 - Session type correctness and admin matcher page `state` variable shadowing
-- Filter picker now supports multi-select for hours and employment types; saved logins list restored in rescrape
+- Filter picker now supports multi-select for hours and employment types; saved logins list restored in re-import
 - Profile import legacy achievement title handling; email relay, debug API and Stripe webhook access past session gate
 - Chrome host-gateway mapping removed on deployed boxes; Docker containers run as node user instead of root
-- Scraper agent repair loop and CLI failure handling; prettier and eslint compliance in cloud's own code
+- Importer agent repair loop and CLI failure handling; prettier and eslint compliance in cloud's own code
 - Matcher job ID array handling and npm ci lockfile consistency
 
 ### Removed
@@ -641,7 +641,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AI chat tracks accepted applications in pipeline comparisons and preserves applicant decisions in summaries
 - Assistant can see applicant-provided directives, salary expectations, and now adjust match preferences
 - Changes feed shows request IDs, indicates which request approved each change, links to affected rows, and supports undo for text creations and adds
-- Scraper can apply filters to controls not visible in accessibility tree; offers direct LLM extraction fallback when templated extraction fails
+- Importer can apply filters to controls not visible in accessibility tree; offers direct LLM extraction fallback when templated extraction fails
 - LLM writing and extraction calls now failover to alternate provider if primary fails
 - Matcher reports when scoring is paused rather than just stopping
 - Skills golden set for validating extraction accuracy against hand-labelled data
@@ -661,7 +661,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Translated CVs tagged with their own language in metadata
 - E2E tests correctly expect directives on pages with limited permission grants
 - Golden baseline matcher handles independent repeats correctly
-- Scraper reports dropped filters caught at match time instead of as missing
+- Importer reports dropped filters caught at match time instead of as missing
 - Failed AI calls no longer mask as successful
 - Resume imports coerce numeric fields correctly
 - Dead /discover links repointed; navigation links resolved to typed routes
@@ -676,7 +676,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Admin feedback page: resolve attachment links and render attachments with merged badge and subscriber count
 - Skills editor: fix state management for category editors to key by category instead of position
 - Profile wizard: fix state management for section open rows to key by row instead of position
-- Jobs: prevent CountrySelect from crashing on Enter and secure rescrape endpoint behind authorization gate
+- Jobs: prevent CountrySelect from crashing on Enter and secure re-import endpoint behind authorization gate
 - Monitoring: warnings now reach Sentry as breadcrumbs
 - Profile export: download files named after the profile
 - Interview: report failed reorders instead of silently reverting
@@ -705,7 +705,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - AI: order prompt blocks for cache hits; display token savings
-- Scraper: hoist static prompt above page dump for performance
+- Importer: hoist static prompt above page dump for performance
 - Profile schema: remove unused city and region columns
 
 ### Fixed
@@ -719,7 +719,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Applications: preserve line breaks in activity entries
 - Account: gate metered work at account level
 - Text: don't treat line-ending changes as new versions
-- Worker: validate account access before matching/scraping
+- Worker: validate account access before matching/importing
 - Deployment: prevent empty backup directory from aborting deploy
 
 ## [0.31.0] - 2026-09-08
@@ -786,7 +786,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upload security: prevent directory traversal when sibling directory names share a prefix
 - Import suggestions now properly execute on the connected device
 - Removed four unused API endpoints (two unguarded) and restricted sign-in page configuration changes to site owners only
-- Scraper: prevent unattended runs from waiting indefinitely for human input
+- Importer: prevent unattended runs from waiting indefinitely for human input
 
 ## [0.28.0] - 2026-09-04
 
@@ -851,7 +851,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Scraper now recovers with Enter when a submit click leaves the query unapplied
+- Importer now recovers with Enter when a submit click leaves the query unapplied
 
 ## [0.26.0] - 2026-08-31
 
@@ -870,12 +870,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Import: validate browser_provider and reject non-public scraper URLs
+- Import: validate browser_provider and reject non-public importer URLs
 - Admin: preserve form values on save and use dropdown lists for status/type
 - Assets: serve only publicly referenced files
 - Scripts: discover ops scripts by their imports
-- Docker: Chrome can reach the app; scraper browser isolated from database
-- Scraper: honor task-specific search URLs over platform defaults
+- Docker: Chrome can reach the app; importer browser isolated from database
+- Importer: honor task-specific search URLs over platform defaults
 
 ## [0.25.2] - 2026-08-30
 
@@ -981,7 +981,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Silent failures in file reaper and render bypass
-- Escape blur, dismissal loop, and stale handle issues in scraper
+- Escape blur, dismissal loop, and stale handle issues in importer
 
 ## [0.23.0] - 2026-08-23
 
@@ -1033,7 +1033,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Scraper recovery now resumes by content instead of file position after interruptions
+- Importer recovery now resumes by content instead of file position after interruptions
 - Worker monitoring watches for silence instead of elapsed time
 - Run phases structured as steps rather than log prose
 - Prettier configuration now includes upload source files
@@ -1167,7 +1167,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Import tasks now back off and notify when stuck at a platform login screen
 - Jobs automatically age out stale entries
-- Scraper records a machine-readable failure cause for every failed run
+- Importer records a machine-readable failure cause for every failed run
 
 ### Fixed
 
@@ -1175,7 +1175,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Profile form accepts blank optional number fields
 - Trigger-run script uses the scheduler's search-URL fallback
 - Search form improved to prevent accidental filter application from misplaced clicks
-- Scraper now correctly reports runs as partial when it drops a requested filter
+- Importer now correctly reports runs as partial when it drops a requested filter
 
 ## [0.14.0] - 2026-08-16
 
@@ -1281,7 +1281,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Login now clearly indicates when a password is rejected and records unknown authentication blocks
-- Scraper counts input events during humanType interactions for improved tracking
+- Importer counts input events while typing, for improved tracking
 
 ## [0.10.9] - 2026-08-10
 
@@ -1294,7 +1294,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Scraper resilience for handling degenerate accessibility trees
+- Importer resilience for handling degenerate accessibility trees
 
 ## [0.10.8] - 2026-08-09
 
@@ -1322,11 +1322,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Scraper now uses V2 search-form identifier by default
+- Importer now uses V2 search-form identifier by default
 
 ### Fixed
 
-- Scraper no longer incorrectly reports successful overlay dismissals as failures
+- Importer no longer incorrectly reports successful overlay dismissals as failures
 
 ## [0.10.5] - 2026-08-09
 
@@ -1334,7 +1334,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Improved scraper reliability by dismissing overlays that obstruct click targets
+- Improved importer reliability by dismissing overlays that obstruct click targets
 
 ## [0.10.4] - 2026-08-09
 
@@ -1342,7 +1342,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Scraper now properly dismisses blocking overlays on the keywords-URL path
+- Importer now properly dismisses blocking overlays on the keywords-URL path
 
 ## [0.10.3] - 2026-08-09
 
@@ -1354,9 +1354,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Scraper no longer reports lost searches as successful runs
-- Scraper handles field value swaps and focus-based form submission
-- Scraper re-resolves targets when popup dismissal triggers re-renders
+- Importer no longer reports lost searches as successful runs
+- Importer handles field value swaps and focus-based form submission
+- Importer re-resolves targets when popup dismissal triggers re-renders
 
 ## [0.10.2] - 2026-08-08
 
@@ -1364,7 +1364,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Scraper now dismisses popups that intercept clicks
+- Importer now dismisses popups that intercept clicks
 - Tunnel tracks and traces upstream CDP response IDs for improved diagnostics
 
 ### Fixed
@@ -1428,7 +1428,7 @@ Approximately 70 commits since v0.9.0.
 - Deploy: script re-execution safety (runs from private copy)
 - Deploy: fetch failures now reported with details
 - Worker: production .env file correctly read
-- Scraper: work arrangement classification preserved
+- Importer: work arrangement classification preserved
 
 ### Removed
 
@@ -1459,7 +1459,7 @@ Approximately 70 commits since v0.9.0.
 ### Changed
 
 - Activity record metadata now derived automatically from application content
-- Scraper's cookie/CMP dismissal handling improved with frame-aware autoconsent execution
+- Importer's cookie/CMP dismissal handling improved with frame-aware autoconsent execution
 
 ### Fixed
 
@@ -1530,7 +1530,7 @@ Approximately 70 commits since v0.9.0.
 - Interviews tab to record and manage interview details for each application
 - Interview records are now incorporated as context when generating application materials
 - Ability to edit job descriptions with automatic re-parsing and score updates
-- Automated daily cleanup of old scraper telemetry and AI chat payloads
+- Automated daily cleanup of old importer telemetry and AI chat payloads
 
 ### Changed
 
@@ -1607,7 +1607,7 @@ Approximately 70 commits since v0.9.0.
 ### Added
 
 - Database-backed resume/CV templates with generic renderer
-- Citrus CV template for modern resume design
+- A branded CV template for modern resume design
 - Multi-language resume export with inline translation editing
 - AI-powered auto-translation for profile fields and resume content
 - Locale-aware PDF export and download
@@ -1617,7 +1617,7 @@ Approximately 70 commits since v0.9.0.
 
 ### Fixed
 
-- Print layout white gaps in Citrus CV template
+- Print layout white gaps in a branded CV template
 - Search form timeout handling when clickAt events occur during submission
 
 ## [0.6.0] - 2026-07-11
@@ -1626,7 +1626,7 @@ Approximately 70 commits since v0.9.0.
 
 ### Added
 
-- Opt-in `npm run llm:smoke` test for real-API LLM validation across all features (email parser, scraper filter, resume parser, AI chat)
+- Opt-in `npm run llm:smoke` test for real-API LLM validation across all features (email parser, importer filter, resume parser, AI chat)
 
 ## [0.5.96] - 2026-07-11
 
@@ -1635,7 +1635,7 @@ Approximately 70 commits since v0.9.0.
 ### Fixed
 
 - Capped Groq reasoning effort for GPT-OSS to prevent empty JSON responses
-- Increased token budget for scraper filter-opener to support reasoning models
+- Increased token budget for importer filter-opener to support reasoning models
 
 ## [0.5.95] - 2026-07-11
 
@@ -1651,7 +1651,7 @@ Approximately 70 commits since v0.9.0.
 
 ### Fixed
 
-- Admin reconcile now successfully unjams the scraper queue
+- Admin reconcile now successfully unjams the importer queue
 - Added desktop worker watchdog to prevent tunnel hangs from jamming the queue
 
 ## [0.5.93] - 2026-07-10
@@ -1691,7 +1691,7 @@ Approximately 70 commits since v0.9.0.
 ### Changed
 
 - Import search filters now distinguish between source-applied and local-only filters
-- Scraper now gates source filters and applies local experience filtering for better import performance
+- Importer now gates source filters and applies local experience filtering for better import performance
 
 ## [0.5.89] - 2026-06-28
 
@@ -1724,7 +1724,7 @@ Approximately 70 commits since v0.9.0.
 
 ### Fixed
 
-- Fix OTP entry in scraper by properly focusing the target field
+- Fix OTP entry in importer by properly focusing the target field
 
 ## [0.5.86] - 2026-06-27
 
@@ -1740,7 +1740,7 @@ Approximately 70 commits since v0.9.0.
 
 ### Added
 
-- Demo scrapers can now use shared creator credentials
+- Demo importers can now use shared creator credentials
 - Demo mode now provides a read-only browser view
 
 ### Changed
@@ -1823,7 +1823,7 @@ Approximately 70 commits since v0.9.0.
 
 - Device connection wizard with live status for new API keys
 - One-link invites for sharing device keys
-- Per-device and per-sharee scrape rate budgets with device tracking
+- Per-device and per-sharee import rate budgets with device tracking
 
 ### Fixed
 
@@ -1946,9 +1946,9 @@ Approximately 70 commits since v0.9.0.
 - Node runtime upgraded from 22-slim to 26-slim
 - Resume/CV on-screen content widened to match PDF width
 - AgentChat panel grows while typing, collapses on Esc/outside-click
-- Scraper refactored for better testability with new unit tests
+- Importer refactored for better testability with new unit tests
 - Search form refactored and simplified
-- Matcher and stealth modules refactored
+- Matcher and browser modules refactored
 - Multiple dependency updates (vite 6.4.1→8.0.16, vitest 2.1.9→4.1.0, langsmith 0.5.20→0.7.5, @fortawesome/free-brands-svg-icons 6.7.2→7.2.0, wait-on 8.0.5→9.0.10, plus 63 additional npm minor/patch updates)
 
 ## [0.5.71] - 2026-05-28
@@ -2014,7 +2014,7 @@ Approximately 70 commits since v0.9.0.
 
 ### Added
 
-- Enhanced scraper logs with steps, source, audience, step ID, and metadata columns; added cross-process tunnel log forwarding for improved run debugging
+- Enhanced importer logs with steps, source, audience, step ID, and metadata columns; added cross-process tunnel log forwarding for improved run debugging
 
 ## [0.5.64] - 2026-05-27
 
@@ -2093,7 +2093,7 @@ Approximately 70 commits since v0.9.0.
 
 ### Fixed
 
-- Scraper screenshots are now properly mounted and accessible in production app and worker containers
+- Importer screenshots are now properly mounted and accessible in production app and worker containers
 
 ## [0.5.55] - 2026-05-26
 
@@ -2101,8 +2101,8 @@ Approximately 70 commits since v0.9.0.
 
 ### Added
 
-- Debug API endpoint to retrieve scraper screenshots with debug-key authentication
-- Screenshot capture and storage for scraper debug runs
+- Debug API endpoint to retrieve importer screenshots with debug-key authentication
+- Screenshot capture and storage for importer debug runs
 
 ## [0.5.54] - 2026-05-26
 
@@ -2130,13 +2130,13 @@ Approximately 70 commits since v0.9.0.
 
 ### Added
 
-- Scraper automatically solves Cloudflare Turnstile "Verify you are human" challenges
+- Importer handles a site's verification page
 
 ### Fixed
 
 - Auto-save no longer creates feedback loops from internal property reads
 - Fallback-applied filters no longer incorrectly marked as unsupported
-- Scraper improved to prefer exact-name matches when resolving filters
+- Importer improved to prefer exact-name matches when resolving filters
 
 ## [0.5.51] - 2026-05-25
 
@@ -2183,8 +2183,8 @@ Approximately 70 commits since v0.9.0.
 
 ### Fixed
 
-- Scraper now falls back to the oldest api_key when no tunnel device is connected
-- Stealth mode now recovers from Proxy-timeout errors on type-focus clicks
+- Importer now falls back to the oldest api_key when no tunnel device is connected
+- Typing recovers from Proxy-timeout errors on focus clicks
 
 ## [0.5.46] - 2026-05-24
 
@@ -2192,7 +2192,7 @@ Approximately 70 commits since v0.9.0.
 
 ### Changed
 
-- Improved realism of stealth mode by positioning input field clicks toward the center
+- Input field clicks land toward the center of the field
 
 ## [0.5.45] - 2026-05-24
 
@@ -2259,22 +2259,22 @@ Approximately 70 commits since v0.9.0.
 ### Added
 
 - Theme auto-mode syncs with OS theme changes
-- Scraper-agent accepts tasks driven by platform search_page_url
-- Profile filter in scraper-agent admin create form
+- Importer-agent accepts tasks driven by platform search_page_url
+- Profile filter in importer-agent admin create form
 - Beta channel for sjs-browser bootstrap auto-updates
 
 ### Changed
 
 - Task detail logs wrap long messages to their own line on mobile with row dividers
-- Scraper-agent default system prompt refreshed for current scraper state
+- Importer-agent default system prompt refreshed for current importer state
 - Search-form text-fallback parity and improved keyword matching
-- Scraper uses persistent CDP WebSocket connection through sjs-browser sessions
+- Importer uses persistent CDP WebSocket connection through sjs-browser sessions
 
 ### Fixed
 
-- Scraper-agent admin list now correctly orders iterations
-- Search-form scraper click-target selection improved
-- Desktop scraper retries on Patchright CDP assertion crashes
+- Importer-agent admin list now correctly orders iterations
+- Search-form importer click-target selection improved
+- Desktop importer retries on Patchright CDP assertion crashes
 
 ### Removed
 
@@ -2301,7 +2301,7 @@ Approximately 70 commits since v0.9.0.
 - Profile lists ordered by sort field then start date
 - Search form now uses dynamic form-fill instead of URL-template synthesis
 - Search filters: split category and value aliases for clarity
-- Scraper now records unsupported filters instead of observed filters
+- Importer now records unsupported filters instead of observed filters
 - Theme Switcher spacing improved in inline variant
 - Interview prep category pills more visually distinctive
 
@@ -2310,8 +2310,8 @@ Approximately 70 commits since v0.9.0.
 - Task runs no longer blocked when only platform_id is available
 - Upwork search context handling in filter interactions
 - CDP key-press race condition in tunnel text input
-- Login flow CDP reconnection on humanType focus miss
-- humanType diagnostic crash on missing __name variable
+- Login flow CDP reconnection on a typing focus miss
+- Typing diagnostic crash on missing __name variable
 - LinkedIn password field focus miss recovery
 - AchievementsList svelte:window component placement
 - Full-time filter misclick option scoping
@@ -2385,7 +2385,7 @@ Approximately 70 commits since v0.9.0.
 - Platform signal collection (Phase 1) recorded on task import completion
 - Profile-aware AI suggestions tailored to first import tasks
 - "Try a sample search" feature with Cloud as the default platform option
-- Enhanced stealth mode — re-evaluate tracking on frame navigation events
+- Re-evaluate tracking on frame navigation events
 
 ### Changed
 
@@ -2423,7 +2423,7 @@ Approximately 70 commits since v0.9.0.
 
 ### Fixed
 
-- Scraper now automatically selects a shared device when a task has no pinned device assigned
+- Importer now automatically selects a shared device when a task has no pinned device assigned
 
 ## [0.5.29] - 2026-05-08
 
@@ -2431,7 +2431,7 @@ Approximately 70 commits since v0.9.0.
 
 ### Changed
 
-- Improved humanType task detection with polling and retry mechanism for better accuracy
+- Improved typing task detection with polling and retry
 - Enhanced database migration error handling during deployments with drizzle-orm migrator
 
 ## [0.5.28] - 2026-05-08
@@ -2489,7 +2489,7 @@ Approximately 70 commits since v0.9.0.
 
 ### Fixed
 
-- LLM output-validation failures in scraper are now treated as non-fatal, improving resilience when processing task data with Groq and other LLM providers
+- LLM output-validation failures in importer are now treated as non-fatal, improving resilience when processing task data with Groq and other LLM providers
 
 ## [0.5.23] - 2026-05-05
 
@@ -2559,7 +2559,7 @@ Approximately 70 commits since v0.9.0.
 - Tunnel device picker in new-task form
 - Contact-shared credentials in new-task form
 - Source URLs on skipped/error import items
-- Scraper captures detail-page URLs for skipped/error run items
+- Importer captures detail-page URLs for skipped/error run items
 
 ### Changed
 
@@ -2584,7 +2584,7 @@ Approximately 70 commits since v0.9.0.
 
 ### Fixed
 
-- Scraper now includes platform_profile_id when loading search tasks
+- Importer now includes platform_profile_id when loading search tasks
 
 ## [0.5.15] - 2026-05-02
 
@@ -2630,11 +2630,11 @@ Approximately 70 commits since v0.9.0.
 
 **Added**
 
-- `trigger-run` CLI command for queueing scrapes without authentication
+- `trigger-run` CLI command for queueing imports without authentication
 
 **Changed**
 
-- Improved scraper robustness with better click recovery and page state handling
+- Improved importer robustness with better click recovery and page state handling
 - Optimized page recovery by remapping titles instead of full reload
 - Enhanced click handler with button parameters and improved strategy dispatch
 - Refactored to use Playwright exclusively for middle-click operations
@@ -2675,7 +2675,7 @@ Approximately 70 commits since v0.9.0.
 - Tunnel operations now support device pinning for screencast, VNC, and keyboard input
 - Improved tunnel UI with better browser-view integration for search-task operations
 - Input operations (type/clear/submit) now use OS-level keystrokes for better reliability
-- Text input and URL navigation now route through the scraper for consistent behavior
+- Text input and URL navigation now route through the importer for consistent behavior
 - Worker now properly handles dashboard pending actions during intervention
 
 ## [0.5.9] - 2026-04-29
@@ -2743,12 +2743,12 @@ Approximately 70 commits since v0.9.0.
 
 ### Added
 
-- Debug API endpoint and infrastructure for inspecting remote scraper runs
+- Debug API endpoint and infrastructure for inspecting remote importer runs
 - BuildKit cache cleanup in release and deploy scripts
 
 ### Fixed
 
-- Desktop scraper now retries on startup crash (up to 3 attempts)
+- Desktop importer now retries on startup crash (up to 3 attempts)
 
 ## [0.5.4] - 2026-04-25
 
@@ -2791,12 +2791,12 @@ Approximately 70 commits since v0.9.0.
 
 ### Fixed
 
-- Improved scraper validation and data quality
-- Simplified scraper stop reason messages
+- Improved importer validation and data quality
+- Simplified importer stop reason messages
 
 ### Removed
 
-- Reasoning field from job details and scraper matcher
+- Reasoning field from job details and importer matcher
 
 ## [0.5.1] - 2026-04-24
 
@@ -2830,11 +2830,11 @@ Approximately 70 commits since v0.9.0.
 ### Changed
 
 - Improved import section icons, labels, and date formatting
-- Refactored scraper to use forked child processes for more robust job cancellation
+- Refactored importer to use forked child processes for more robust job cancellation
 
 ### Fixed
 
-- Fixed scraper stop operations getting stuck
+- Fixed importer stop operations getting stuck
 
 ## [0.4.112] - 2026-04-23
 
@@ -3042,7 +3042,7 @@ Approximately 70 commits since v0.9.0.
 ### Fixed
 
 - Import task page UI: continue button, credential delete, and add button functionality
-- Auto-clear skip_first flag after successful scraper run
+- Auto-clear skip_first flag after successful importer run
 
 ## [0.4.90] - 2026-04-20
 
@@ -3090,13 +3090,13 @@ Approximately 70 commits since v0.9.0.
 
 ### Changed
 
-- Completed migration of scraper worker from Prisma to Drizzle ORM
+- Completed migration of importer worker from Prisma to Drizzle ORM
 
 ### Fixed
 
 - Fixed duplicate key error and improved log loading behavior in browser popup
 - Fixed matcher toISOString crash when converting database query date strings
-- Resolved scraper Drizzle migration issues
+- Resolved importer Drizzle migration issues
 
 ## [0.4.84] - 2026-04-20
 
@@ -3518,7 +3518,7 @@ Approximately 70 commits since v0.9.0.
 - Verification code fallback after failed link navigation
 - Cookie banner dismissal on CookieFirst shadow DOM sites
 - Email verification misclassified as magic link
-- False CAPTCHA detection on Cloudflare-fronted sites and challenge pages
+- False verification-page detection on some sites
 - Auth block classification (email/2FA checks before security question)
 - Cookie banner selector fallback bugs
 - Login submit click detection and retry when click has no effect
@@ -3529,7 +3529,7 @@ Approximately 70 commits since v0.9.0.
 
 ### Added
 
-- Claude session resume command display on scraper agent detail pages
+- Claude session resume command display on importer agent detail pages
 
 ### Changed
 
@@ -3537,7 +3537,7 @@ Approximately 70 commits since v0.9.0.
 
 ### Fixed
 
-- Scraper agent issues
+- Importer agent issues
 - Deploy script issues
 
 ## [0.4.43] - 2026-04-11
@@ -3578,7 +3578,7 @@ Approximately 70 commits since v0.9.0.
 
 ### Fixed
 
-- Login page now properly waits for Cloudflare challenges to resolve before validating form submission
+- Login page waits for a site's verification page before validating form submission
 
 ## [0.4.39] - 2026-04-11
 
@@ -3590,7 +3590,7 @@ Approximately 70 commits since v0.9.0.
 - Periodic auto-run scheduling for import tasks
 - Auto-create match configuration on first visit
 - Dashboard success banner after profile creation
-- Live job scrape settings adjustment during active scrape
+- Live job import settings adjustment during active import
 - No-jobs-imported message when no jobs have been imported
 
 ### Changed
@@ -3630,16 +3630,16 @@ Approximately 70 commits since v0.9.0.
 - Match summary display with source link in expanded section
 - Posted/imported date display on cards
 
-**Search Task & Scraper UI**
+**Search Task & Importer UI**
 
-- Live scraper status messages and log viewer with real-time SSE streaming
+- Live importer status messages and log viewer with real-time SSE streaming
 - Browser view with CDP screencast for tunnel and desktop mode
-- Scraper options: skip existing, stop after duplicates, skip first N, max jobs
+- Importer options: skip existing, stop after duplicates, skip first N, max jobs
 - SearchTaskFields shared component for add/edit pages
 - Credential management and editable search/login URLs on search task detail page
 - Log level filter for search task logs
-- Rescrape monitor with browser view
-- Admin scraper logs with copy button
+- Re-import monitor with browser view
+- Admin importer logs with copy button
 
 **Profile Management**
 
@@ -3674,7 +3674,7 @@ Approximately 70 commits since v0.9.0.
 
 - DB layer tests (69 tests)
 - Queue management tests (24 tests)
-- Scraper logic tests (71 tests)
+- Importer logic tests (71 tests)
 - API route handler tests (69 tests)
 - Auth layer tests (47 tests)
 

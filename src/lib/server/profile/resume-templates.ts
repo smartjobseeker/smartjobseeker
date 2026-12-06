@@ -43,7 +43,7 @@ export async function getResumeTemplate(
  *
  * Read by slug, so the slug must be a `document` one. Since the portfolio kind
  * joined `presentation_templates` a slug no longer identifies a template on its
- * own: the unique key is (profile, kind, slug), and "citrus" may name a
+ * own: the unique key is (profile, kind, slug), and "acme" may name a
  * document template and a theme at once. Every caller reads it out of a
  * document-only column (`profile_exports.template`,
  * `applications.cv_template_sent`), which is a contract rather than something

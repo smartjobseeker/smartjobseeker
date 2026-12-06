@@ -14,7 +14,7 @@ const job = (job_poster: string | null, company: string | null, platform?: strin
 
 describe('jobRecruiter', () => {
 	it('names an agency or person presenting the role for a company', () => {
-		expect(jobRecruiter(job('Rafael (BetaIT)', 'Applause'))).toBe('Rafael (BetaIT)');
+		expect(jobRecruiter(job('Sam (DeltaIT)', 'Vandelay'))).toBe('Sam (DeltaIT)');
 		expect(jobRecruiter(job('Madelief Sibie', 'INTOS', 'LinkedIn'))).toBe('Madelief Sibie');
 	});
 
@@ -27,12 +27,12 @@ describe('jobRecruiter', () => {
 	});
 
 	it('skips a poster that is the company itself', () => {
-		expect(jobRecruiter(job('Mercor', 'Mercor', 'Mercor'))).toBeNull();
+		expect(jobRecruiter(job('Hooli', 'Hooli', 'Hooli'))).toBeNull();
 		expect(jobRecruiter(job('X-Team', 'X-Team'))).toBeNull();
 	});
 
 	it('skips an empty poster', () => {
-		expect(jobRecruiter(job(null, 'Applause'))).toBeNull();
-		expect(jobRecruiter(job('  ', 'Applause'))).toBeNull();
+		expect(jobRecruiter(job(null, 'Vandelay'))).toBeNull();
+		expect(jobRecruiter(job('  ', 'Vandelay'))).toBeNull();
 	});
 });

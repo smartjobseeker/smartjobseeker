@@ -574,7 +574,7 @@ export function collectTranslatable(profile: TreeNode | null | undefined): Trans
 	// One group for every alternative wording, labelled by the field it varies
 	// so the editor reads "Professional Summary — Backend-leaning" rather than
 	// four rows called "Wording". A role's wording names the employer too —
-	// "Position at Chipta — Agency" — since several roles can each have one of
+	// "Position at Initech — Agency" — since several roles can each have one of
 	// the same name.
 	const employerOf = new Map(
 		childrenOf(profile, 'work_experiences').map((we) => [

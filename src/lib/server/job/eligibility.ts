@@ -34,7 +34,7 @@ import { normalizeSkill } from '#lib/skills.ts';
  * ## Why the lenient rule won
  *
  * Making both sides strict is the tidier-looking fix and it is the wrong one.
- * Of profile 1's jobs that reach the LLM only because this clause let them
+ * Of one profile's jobs that reach the LLM only because this clause let them
  * past, 11 scored >= 70 and one scored 98. The exact-string gate has good
  * PRECISION (it vetoes a population 10-14x less likely to be a strong match,
  * for a profile whose vocabulary the corpus shares) and bad RECALL: 9,581 of
@@ -173,7 +173,7 @@ export function buildEligibilityFilter(
 	 * guessing.
 	 *
 	 * Measured on preview 2026-08-31: of the jobs rejected pre-LLM for nothing
-	 * but this clause, ALL 25 of profile 58's and 459 of profile 1's were the
+	 * but this clause, ALL 25 of another profile's and 459 of one profile's were the
 	 * applicant's own imports. Profiles matching mostly community jobs are
 	 * untouched, so the gate keeps doing the job it is actually good at.
 	 *
@@ -252,7 +252,7 @@ export function buildEligibilityFilter(
         -- normalizeSkill() in SQL, matching findExactSkillMatches() on the
         -- in-memory side. This used to be the jsonb any-key operator, which is
         -- raw byte equality: "Node.JS" did not answer "Node.js" here while it
-        -- did there. Only 23 of profile 1's 5,349 jobs turn on it, but a gate
+        -- did there. Only 23 of one profile's 5,349 jobs turn on it, but a gate
         -- that means two different things in two places is worth more than 23
         -- jobs. Both columns are arrays by this point, so the concatenation
         -- needs no guard of its own.

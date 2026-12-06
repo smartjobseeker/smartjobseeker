@@ -35,7 +35,7 @@ export interface MatchCounts {
  * Measured across preview's profiles on 2026-09-01, over the same expanded
  * skill list this function uses, it does not vary smoothly. It clusters:
  *
- *   profile 1   103 skills   reach 76%
+ *   profile 1    103 skills   reach 76%
  *   profile 55   59 skills   reach 73%
  *   profile 12   32 skills   reach 67%
  *   profile 48   11 skills   reach 67%
@@ -88,7 +88,7 @@ export interface MatchCounts {
  * ## What it deliberately does not do
  *
  * It does not feed the matcher. Standing the gate down for a low-reach profile
- * was the obvious next move and it is a trap: profile 58's eligible pool goes
+ * was the obvious next move and it is a trap: another profile's eligible pool goes
  * from ~95 to ~3,864 jobs, and since the matcher is bounded by credits rather
  * than by this gate, the effect is not "more matches" but "the same credits
  * spent on 40x more postings averaging a score of 30". The gate is doing

@@ -684,7 +684,7 @@ describe('edit_job_description', () => {
 		// fix the "About the company" blurb had nowhere to go, so the model wrote
 		// company text into the posting and then claimed it had removed details
 		// that were still sitting in the field it could not reach.
-		expect(def.validate({ company_description: 'About G2i…' }, {}).ok).toBe(true);
+		expect(def.validate({ company_description: 'About Globex…' }, {}).ok).toBe(true);
 	});
 
 	it('covers both long-form texts', () => {
@@ -694,9 +694,9 @@ describe('edit_job_description', () => {
 	it('writes only the text that was proposed', async () => {
 		// applyJobTexts leaves an omitted field alone, so rewriting one text must
 		// never blank the other.
-		await def.apply(target, { company_description: 'About G2i' }, {}, ACTOR);
+		await def.apply(target, { company_description: 'About Globex' }, {}, ACTOR);
 		expect(mockApplyJobTexts).toHaveBeenCalledWith(900, {
-			company_description: 'About G2i'
+			company_description: 'About Globex'
 		});
 		expect(mockApplyJobTexts.mock.calls[0][1]).not.toHaveProperty('job_description');
 	});
@@ -720,7 +720,7 @@ describe('edit_job_description', () => {
 	it('tells the model which field holds which subject', async () => {
 		// Without this the model routes a company correction into the posting —
 		// the exact failure that produced three rewrites of the wrong field.
-		jobRow = { id: 900, title: 'Evaluator', company: 'G2i' };
+		jobRow = { id: 900, title: 'Evaluator', company: 'Globex' };
 		const live = await resolveCapabilities(
 			['edit_job_description'],
 			{ type: 'job', id: 900 },
@@ -2110,15 +2110,15 @@ describe('add_application', () => {
 		});
 		// Whitespace is not a company.
 		expect(def.validate({ application_company: '   ' }, {})).toMatchObject({ ok: false });
-		expect(def.validate({ application_company: 'Citrus Flex B.V.' }, {})).toEqual({ ok: true });
+		expect(def.validate({ application_company: 'Acme Staffing B.V.' }, {})).toEqual({ ok: true });
 		expect(def.validate({ application_role: 'Software Engineer' }, {})).toEqual({ ok: true });
 	});
 
 	it('refuses a second application for a role already on the profile', () => {
-		const current = { existing: ['Software Engineer at Citrus Flex B.V. — Applying'] };
+		const current = { existing: ['Software Engineer at Acme Staffing B.V. — Applying'] };
 
 		const clash = def.validate(
-			{ application_role: 'software engineer', application_company: 'citrus flex b.v.' },
+			{ application_role: 'software engineer', application_company: 'acme staffing b.v.' },
 			current
 		);
 		expect(clash.ok).toBe(false);
@@ -2127,7 +2127,7 @@ describe('add_application', () => {
 		// A different role at the same company is a different application.
 		expect(
 			def.validate(
-				{ application_role: 'Tech Lead', application_company: 'Citrus Flex B.V.' },
+				{ application_role: 'Tech Lead', application_company: 'Acme Staffing B.V.' },
 				current
 			)
 		).toEqual({ ok: true });
@@ -2136,7 +2136,7 @@ describe('add_application', () => {
 	it('trims what it was sent and starts no job it was told nothing about', async () => {
 		await def.apply(
 			PROFILE_TARGET,
-			{ application_company: '  Citrus Flex B.V. ', application_role: ' Software Engineer ' },
+			{ application_company: '  Acme Staffing B.V. ', application_role: ' Software Engineer ' },
 			{},
 			ACTOR
 		);
@@ -2146,7 +2146,7 @@ describe('add_application', () => {
 			profileId: 12,
 			job: {
 				title: 'Software Engineer',
-				company: 'Citrus Flex B.V.',
+				company: 'Acme Staffing B.V.',
 				source_url: null,
 				job_description: null
 			},
@@ -2160,7 +2160,7 @@ describe('add_application', () => {
 		await def.apply(
 			PROFILE_TARGET,
 			{
-				application_company: 'Citrus Flex B.V.',
+				application_company: 'Acme Staffing B.V.',
 				application_job_description: 'a posting',
 				application_source_url: 'https://example.com/job'
 			},
@@ -2180,21 +2180,26 @@ describe('add_application', () => {
 	it('names the application it made, not the profile it was added to', async () => {
 		const made = await def.apply(
 			PROFILE_TARGET,
-			{ application_company: 'Citrus Flex B.V.', application_role: 'Software Engineer' },
+			{ application_company: 'Acme Staffing B.V.', application_role: 'Software Engineer' },
 			{},
 			ACTOR
 		);
 
-		expect(made).toEqual({ id: 501, label: 'Software Engineer at Citrus Flex B.V.' });
+		expect(made).toEqual({ id: 501, label: 'Software Engineer at Acme Staffing B.V.' });
 	});
 
 	it('shows what it might duplicate, not a diff', async () => {
 		mockListApplications.mockResolvedValueOnce([
-			{ id: 1, job_title: 'Software Engineer', job_company: 'Citrus Flex B.V.', status: 'applying' }
+			{
+				id: 1,
+				job_title: 'Software Engineer',
+				job_company: 'Acme Staffing B.V.',
+				status: 'applying'
+			}
 		]);
 
 		const current = await def.current(PROFILE_TARGET, ACTOR);
-		expect(current.existing).toEqual(['Software Engineer at Citrus Flex B.V. — Applying']);
+		expect(current.existing).toEqual(['Software Engineer at Acme Staffing B.V. — Applying']);
 		expect(renderCapabilityBlock('add_application', [PROFILE_TARGET], current)).toContain(
 			'Do not add a second'
 		);
@@ -2723,14 +2728,14 @@ describe('translations', () => {
 			profile_id: 12,
 			author: 'Eva Bakker',
 			author_position: 'Co-founder of Tulip Labs',
-			text: 'Rik demonstrated exceptional technical leadership.'
+			text: 'Alex demonstrated exceptional technical leadership.'
 		},
 		{
 			id: 14,
 			profile_id: 12,
 			author: 'Noël de Vries',
 			author_position: 'Founder of Northgate',
-			text: 'Rik modernized our client-facing interfaces.'
+			text: 'Alex modernized our client-facing interfaces.'
 		}
 	];
 
@@ -2751,7 +2756,7 @@ describe('translations', () => {
 					capability: 'edit_reference',
 					target_id: 13,
 					rationale: 'x',
-					changes: [{ field, value: 'Rik toonde leiderschap.' }]
+					changes: [{ field, value: 'Alex toonde leiderschap.' }]
 				}
 			]
 		};
@@ -2761,7 +2766,7 @@ describe('translations', () => {
 		const changes = describeProposalChanges(
 			'edit_reference',
 			{
-				'reference.text.nl': 'Rik toonde leiderschap.',
+				'reference.text.nl': 'Alex toonde leiderschap.',
 				'reference.author_position.nl': 'Oprichter'
 			},
 			{ 'reference.text.nl': null, 'reference.author_position.nl': 'Medeoprichter' }

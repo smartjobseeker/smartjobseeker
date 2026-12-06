@@ -320,7 +320,7 @@ describe('findOrphanedFiles', () => {
 			{
 				id: 'id-a',
 				filename_disk: 'a.pdf',
-				filename_download: 'Rik CV.pdf',
+				filename_download: 'Alex CV.pdf',
 				filesize: '1048576',
 				created_on: '2026-01-02T03:04:05.000Z'
 			},
@@ -339,7 +339,7 @@ describe('findOrphanedFiles', () => {
 		expect(a.createdOn).toBeInstanceOf(Date);
 		expect(a.createdOn.toISOString()).toBe('2026-01-02T03:04:05.000Z');
 		expect(a.filenameDisk).toBe('a.pdf');
-		expect(a.filenameDownload).toBe('Rik CV.pdf');
+		expect(a.filenameDownload).toBe('Alex CV.pdf');
 		expect(b.filesize).toBeNull();
 		expect(b.filenameDisk).toBeNull();
 		expect(b.createdOn).toBeInstanceOf(Date);

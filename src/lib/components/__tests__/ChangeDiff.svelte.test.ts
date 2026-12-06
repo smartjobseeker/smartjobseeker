@@ -8,11 +8,11 @@ const REWRITE = {
 	label: 'Summary (Dutch)',
 	from:
 		'Verbetering voor Django Admin die de navigatie tussen gerelateerde databaseobjecten ' +
-		'vereenvoudigt. Open-sourced op GitHub met 100+ sterren. Gebruikt in productie bij Chipta & Tender-it.',
+		'vereenvoudigt. Open-sourced op GitHub met 100+ sterren. Gebruikt in productie bij Initech & Hooli.',
 	to:
 		'Uitbreiding voor Django Admin die foreign keys en reverse relations omzet in klikbare links, ' +
 		'zodat admins met één klik naar gerelateerde objecten springen. 100+ GitHub-sterren, op PyPI, ' +
-		'in productie gebruikt bij Chipta & Tender-it.'
+		'in productie gebruikt bij Initech & Hooli.'
 };
 
 async function expand(changes: (typeof REWRITE)[]) {

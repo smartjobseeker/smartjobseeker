@@ -156,7 +156,7 @@ describe('wordRoot', () => {
 
 describe('carriesNameLoosely', () => {
 	it('finds a skill named in another form of the word', () => {
-		// Application 92: the posting lists Mentoring as a plus, and the line
+		// One application: the posting lists Mentoring as a plus, and the line
 		// that says so says "Mentored".
 		expect(carriesNameLoosely('Mentoring', 'Mentored junior & medior devs')).toBe(true);
 		expect(carriesNameLoosely('Testing', 'tested every release')).toBe(true);

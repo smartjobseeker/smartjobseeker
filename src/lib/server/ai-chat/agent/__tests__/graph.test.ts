@@ -323,7 +323,7 @@ describe('the turn', () => {
 			expect(claimsRead(denial)).toBe(true);
 			expect(claimsRead("I can't find anyone named William in your profile.")).toBe(true);
 			expect(claimsRead('There is no record of a call with him.')).toBe(true);
-			expect(claimsRead('Your summary could lead with the migration you ran at Chipta.')).toBe(
+			expect(claimsRead('Your summary could lead with the migration you ran at Initech.')).toBe(
 				false
 			);
 			expect(claimsRead('Did you have a conversation with him that we have not recorded?')).toBe(

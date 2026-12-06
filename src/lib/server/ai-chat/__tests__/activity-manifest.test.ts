@@ -118,7 +118,7 @@ describe('formatActivityManifest', () => {
 		expect(out).toContain('1 application(s) reached the interview stage');
 		expect(out).toContain('never discussed');
 
-		// Asserted on the block itself: application 28 appears in the index either
+		// Asserted on the block itself: one application appears in the index either
 		// way, under its own heading. What matters is that it is not named HERE.
 		const block = transcriptGaps([
 			app({ id: 27, company: 'Rabobank', everInterviewed: true, entries: [] }),
@@ -156,16 +156,16 @@ describe('formatActivityManifest', () => {
 
 	it('names the agency a role came through', () => {
 		const out = formatActivityManifest([
-			app({ id: 27, company: 'Alliander', poster: 'Citrus-IT' })
+			app({ id: 27, company: 'Northwind', poster: 'Acme Staffing' })
 		]);
-		expect(out).toContain('· via Citrus-IT');
+		expect(out).toContain('· via Acme Staffing');
 	});
 
 	it('does not repeat the company as its own agency', () => {
 		const out = formatActivityManifest([
-			app({ id: 27, company: 'Citrus-IT', poster: 'Citrus-IT' })
+			app({ id: 27, company: 'Acme Staffing', poster: 'Acme Staffing' })
 		]);
-		expect(out).not.toContain('via Citrus-IT');
+		expect(out).not.toContain('via Acme Staffing');
 	});
 
 	it('omits the dash when an application has no status', () => {

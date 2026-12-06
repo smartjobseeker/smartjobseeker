@@ -49,7 +49,7 @@ describe('rolePlace', () => {
 });
 
 /**
- * The lead line on a template that appends the place (Citrus). A remote role's
+ * The lead line on a template that appends the place. A remote role's
  * headline used to end "…reviewed by senior engineers in Austin, US (remote).",
  * which put the engineers in Austin.
  */

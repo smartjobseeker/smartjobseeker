@@ -63,7 +63,7 @@ export const ASSISTANT_AGENT_PROMPT = 'personal_agent_chat_agent';
  * What a page's tool definitions may come to, as the JSON the provider is
  * sent: the ratchet the prose block's 24,000 chars re-base to, recorded on
  * every turn (capabilityRecord.chars) and measured per page by
- * scripts/measure-capability-budget.ts. Measured 2026-10-17 on profile 1:
+ * scripts/measure-capability-budget.ts. Measured 2026-10-17 on one profile:
  * 28,812 on an application page with 18 tools, 21,294 to 25,685 on a job
  * page, and 39,569 on the busiest role page, where every parent-owned
  * tool (an achievement, a technology, a project under a role) repeats the

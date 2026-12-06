@@ -133,7 +133,7 @@ function profile() {
 		headline: 'Builds things that stay built',
 		summary: 'Engineer of long standing.',
 		work_experiences: [
-			{ id: 9, name: 'Chipta', position: 'Lead Engineer' },
+			{ id: 9, name: 'Initech', position: 'Lead Engineer' },
 			{ id: 10, name: 'TravelBird', position: 'Senior Full-Stack Engineer' }
 		]
 	};
@@ -380,7 +380,7 @@ describe('describing a version’s wordings for a picker', () => {
 		label: 'Python-focused',
 		value: 'Senior Python Engineer'
 	});
-	const agency = ofRole(3, 9, { label: 'Politie', value: 'Senior Python Engineer' });
+	const agency = ofRole(3, 9, { label: 'Gemeente', value: 'Senior Python Engineer' });
 	const describe_ = (versionId: number | null, chain: number[], rows: WordingPickRow[]) =>
 		describeWordings({
 			profile: profile(),
@@ -411,7 +411,7 @@ describe('describing a version’s wordings for a picker', () => {
 		]);
 		expect(find(states, roleKey(10)).options).toEqual([]);
 		// A role is told apart by its employer; the profile's fields need nothing.
-		expect(find(states, roleKey(9)).context).toBe('Chipta');
+		expect(find(states, roleKey(9)).context).toBe('Initech');
 		expect(find(states, titleKey).context).toBeNull();
 	});
 

@@ -43,7 +43,7 @@ set -euo pipefail
 # in these trees calls them; whether to map a key to a profile or delete them
 # is a decision, not a fix.
 #
-# 1 -> 0 on 2026-09-24: Rik chose delete. Both endpoints went with the two
+# 1 -> 0 on 2026-09-24: the owner chose delete. Both endpoints went with the two
 # modules only they used, and so did the '/api/jobs/import' entry in
 # hooks.server.ts's PUBLIC_API_ROUTES, which matched by prefix and so had also
 # been exempting /api/jobs/import/suggest from the approval check.

@@ -63,7 +63,7 @@ export const MANIFEST_BUDGET_CHARS = 6000;
  * entry and the line saying "6 entries on file, 1 listed here", two live
  * turns and the smoke case at temperature 0.2 all answered without a read;
  * shown the entry's title, the model reads it. So the agent gets an index
- * that lists nearly everything: profile 1's 109 entries over 41 applications
+ * that lists nearly everything: one profile's 109 entries over 41 applications
  * are about 14,000 chars, some 3,500 tokens, on a prefix the provider
  * caches across the turn's rounds. The trim note above still covers what a
  * busier profile does not fit.
@@ -135,7 +135,7 @@ export interface ManifestApplication {
 	 * is not the same as an application with no interviews, and the index has to
 	 * be able to tell the model which it is looking at.
 	 *
-	 * Neither signal is reliable alone — measured on dev profile 1, three
+	 * Neither signal is reliable alone — measured on one profile, three
 	 * applications reached `interviewing` with no transcript AND three carry
 	 * transcripts without ever being moved to it, because the status is not
 	 * always advanced. So this is evidence, not truth, and the note it drives

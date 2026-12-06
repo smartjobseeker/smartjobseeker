@@ -312,7 +312,7 @@ export function onlyOnVersion(tags: string[] | null | undefined, slug: string): 
  * Dropping the tag (renameTagSlug with null) is right for an item that names
  * other versions too. For one that named only this version it would widen the
  * item from one document to all of them: deleting the old Django version would
- * have put Jazzchords on the Citrus CV. Such an item moves to `moveTo` when one
+ * have put Chordbook on a branded CV. Such an item moves to `moveTo` when one
  * is given, and otherwise stays where it was, which is now nowhere: every base
  * template negated, and its base-template whitelist with it.
  */

@@ -41,7 +41,7 @@ export interface NewMediaItem {
 	templateId?: number | null;
 }
 
-/** `Rik photo 2026.HEIC` -> `Rik photo 2026`. */
+/** `Alex photo 2026.HEIC` -> `Alex photo 2026`. */
 export function filenameStem(filename: string): string {
 	const base = (filename.split(/[\\/]/).pop() ?? '').trim();
 	const dot = base.lastIndexOf('.');

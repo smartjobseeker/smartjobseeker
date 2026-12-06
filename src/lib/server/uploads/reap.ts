@@ -129,7 +129,7 @@ export async function collectProfileFileRefs(profileId: number): Promise<FileRef
 		-- the question here is only whether anything references them. The two
 		-- kinds sharing one table is what keeps this a single join — a separate
 		-- table per kind would need a second one here, and forgetting it is
-		-- exactly how the Citrus assets were deleted on 2026-08-23.
+		-- exactly how a template's assets were deleted on 2026-08-23.
 		SELECT a.file_id
 		  FROM presentation_template_assets a
 		  JOIN presentation_templates t ON t.id = a.template_id
@@ -210,7 +210,7 @@ async function referencingColumns(): Promise<{ table: string; column: string }[]
  *
  * `referencingColumns()` asks `pg_constraint`, which knows every real foreign
  * key and nothing else. These columns hold `files.id` values without one, and
- * the sweep of 2026-08-23 deleted the Citrus template's six assets through
+ * the sweep of 2026-08-23 deleted a template's six assets through
  * exactly that gap: `presentation_templates.config` named them in jsonb, no
  * constraint could see it, and "nothing references this" came back true. The
  * assets were restored from a profile export archive; the sweep also took the

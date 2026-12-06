@@ -940,7 +940,7 @@ describe('coverage — the last line naming a required skill', () => {
 		expect(dropped).toContain(2);
 		expect(dropped).not.toContain(3);
 		// And its reason does not claim it was the last: bullet 3 still names SQL.
-		// Application 92 had "the last line naming" on five lines for one skill.
+		// One application had "the last line naming" on five lines for one skill.
 		const reason = decisions.find((d) => d.entityId === 2)?.reason ?? '';
 		expect(reason).not.toContain('the last line');
 		expect(reason).toContain('another line still names SQL');
@@ -986,7 +986,7 @@ describe('coverage — the last line naming a required skill', () => {
 
 describe('roleFloorFor', () => {
 	it('keeps more of a long, recent role, up to five', () => {
-		// Chipta: nine and a half years, ended a year and a half ago.
+		// Initech: nine and a half years, ended a year and a half ago.
 		expect(roleFloorFor(9.5, 0.08)).toBe(5);
 		expect(roleFloorFor(4, 0)).toBe(3);
 		expect(roleFloorFor(25, 0)).toBe(5);
@@ -1019,7 +1019,7 @@ describe('what the review marked essential', () => {
 		ds.filter((d) => d.action === 'exclude').map((d) => d.entityId);
 
 	it('cuts an unmarked line before a marked one the ranker likes less', () => {
-		// Application 92: "Led a distributed development team" at 0.56 went for
+		// One application: "Led a distributed development team" at 0.56 went for
 		// space, on a job that lists team coaching as a plus.
 		const candidates = [
 			bullet(1, 10, 0.9),
@@ -1118,7 +1118,7 @@ describe('a role’s tech line', () => {
 	});
 
 	it('keeps the names that rank highest against the posting, after the first three', () => {
-		// Application 92: the AI names sat in the middle of the role's line, and
+		// One application: the AI names sat in the middle of the role's line, and
 		// the posting was about them.
 		const ranked = line(1, 12, 0).map((t, i) => ({ ...t, score: i < 3 ? 0.1 : 0.5 + i / 100 }));
 		// Twelve keep six: the first three, whatever they score, then the best three.
@@ -1203,7 +1203,7 @@ describe('a role’s tech line', () => {
 describe('what counts as evidence for a requirement', () => {
 	it('does not let a keyword list stand in for the line that proves it', () => {
 		// `covers` is set on anything whose words name a requirement, and a skill
-		// CATEGORY's label lists every skill in the group — so on application 65
+		// CATEGORY's label lists every skill in the group — so on one application
 		// all seven requirements had a non-prose candidate naming them and the
 		// last-evidence guarantee never fired once. A list is the claim; a bullet
 		// is the evidence.

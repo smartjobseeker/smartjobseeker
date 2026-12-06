@@ -75,7 +75,7 @@ describe('refFor', () => {
 	});
 
 	it('gives a role’s technology its own name, not the skills block’s', () => {
-		// They are different tables. Application 92's review was shown 28 of them
+		// They are different tables. One application's review was shown 28 of them
 		// as `skill:`, which also claimed a skills-block row that did not exist.
 		expect(refFor({ entityType: OVERRIDE_ENTITIES.technology, entityId: 7 })).toBe('tech:7');
 	});
@@ -291,7 +291,7 @@ describe('applyVerdictReasons', () => {
 	it('never argues the case for an item it removed', () => {
 		// The page budget re-selects after the model has spoken, so a "keep" can
 		// still lose its line. Quoting the model's defence beside the exclusion is
-		// the document arguing with itself — seen on application 27.
+		// the document arguing with itself — seen on one application.
 		const decisions = [decision('exclude', 1, 'trimmed to fit the page')];
 		applyVerdictReasons(
 			decisions,
@@ -354,7 +354,7 @@ describe('shortlistFor', () => {
 	});
 
 	it('says which line is the last on the page naming an asked skill, and by what word', () => {
-		// Application 92: LitState was held for "Version Control" on
+		// One application: StateKit was held for "Version Control" on
 		// "open-sourced on GitHub", and nothing told the review so.
 		const shortlist = shortlistFor(
 			[
@@ -447,8 +447,8 @@ describe('shortlistFor', () => {
 		// components. A project's name is the least informative thing about it.
 		const project = bullet(7, 0.5, {
 			entityType: OVERRIDE_ENTITIES.sideProject,
-			label: 'LitState',
-			detail: 'LitState — Reactive state management library for Lit Web Components.'
+			label: 'StateKit',
+			detail: 'StateKit — Reactive state management library for Lit Web Components.'
 		});
 		const line = shortlistFor([project], [], FLOOR).text;
 		expect(line).toContain('Lit Web Components');
@@ -496,7 +496,7 @@ describe('selectionPromptVariables', () => {
 		});
 
 	it('puts the whole posting in, its last line too', () => {
-		// The 4,000-character cut ended application 92's posting at "Je beschikt
+		// The 4,000-character cut ended one application's posting at "Je beschikt
 		// over: * Minimaal h", before everything the job asks for.
 		const posting = `${'Dit ga je doen. '.repeat(400)}\nErvaring met het coachen van ontwikkelteams is een pré.`;
 		const summary = fill({ text: posting, compacted: false })['job.summary'];
@@ -636,33 +636,33 @@ describe('buildCandidates: side projects', () => {
 		// embeds and the model reads. Before this, both were the name.
 		const [project] = buildCandidates(
 			profileWith([
-				{ id: 7, name: 'LitState', summary: 'State management for Lit Web Components.' }
+				{ id: 7, name: 'StateKit', summary: 'State management for Lit Web Components.' }
 			]),
 			'resume',
 			'base',
 			[]
 		).filter((c) => c.entityType === OVERRIDE_ENTITIES.sideProject);
-		expect(project.label).toBe('LitState');
-		expect(project.detail).toBe('LitState — State management for Lit Web Components.');
+		expect(project.label).toBe('StateKit');
+		expect(project.detail).toBe('StateKit — State management for Lit Web Components.');
 	});
 
 	it('falls back to the name when there is no summary', () => {
 		const [project] = buildCandidates(
-			profileWith([{ id: 7, name: 'LitState', summary: '' }]),
+			profileWith([{ id: 7, name: 'StateKit', summary: '' }]),
 			'resume',
 			'base',
 			[]
 		).filter((c) => c.entityType === OVERRIDE_ENTITIES.sideProject);
-		expect(project.detail).toBe('LitState');
+		expect(project.detail).toBe('StateKit');
 	});
 
 	// A project on a template with no projects section has no place on the page.
 	// As a candidate it took budget the page never spent, a slot in the review,
-	// and a turn in the fill pass (application 92, 2026-10-11).
+	// and a turn in the fill pass (one application, 2026-10-11).
 	it('offers none on a template that leaves them out, and all on one that prints them', () => {
 		const projects = (sections?: DocumentSections) =>
 			buildCandidates(
-				profileWith([{ id: 7, name: 'LitState', summary: 'State management.' }]),
+				profileWith([{ id: 7, name: 'StateKit', summary: 'State management.' }]),
 				'resume',
 				'base',
 				[],
@@ -1237,7 +1237,7 @@ describe('buildCandidates: a skill group the posting names', () => {
 		{ id: 182, name: 'Frontend', skills: ['React'] },
 		{ id: 9, name: 'Skills', skills: ['Jira'] }
 	];
-	// Application 92's posting, as far as this concerns it. Neither skill list
+	// One application's posting, as far as this concerns it. Neither skill list
 	// names a database: the extraction made "Full Stack Development" of it.
 	const POSTING = 'Je bouwt de hele keten. Van database tot scherm. De juiste skills.';
 	const pinned = (posting?: string) =>
@@ -1265,8 +1265,8 @@ describe('buildCandidates: how many bullets a role keeps', () => {
 	const profile = {
 		profile_versions: [{ id: 1, slug: 'base', extension_links: [], toggles: [], overrides: [] }],
 		work_experiences: [
-			// Chipta's shape: nine and a half years, ended a year and a half ago.
-			{ id: 8, position: 'Lead Engineer', name: 'Chipta', start: 11, end: 1.5 },
+			// Initech's shape: nine and a half years, ended a year and a half ago.
+			{ id: 8, position: 'Lead Engineer', name: 'Initech', start: 11, end: 1.5 },
 			{ id: 232, position: 'AI Engineer', name: 'Own company', start: 1.2, end: null },
 			{ id: 12, position: 'Developer', name: 'Old Co', start: 19, end: 15 }
 		].map((r) => ({
@@ -1420,7 +1420,7 @@ describe('markCoverage: what the applicant holds, and where it is written down',
 		vi.mocked(assumedLevels).mockResolvedValue(new Map());
 	});
 
-	// Application 92: the walk from RAG reaches LLM, and the job spells LLM
+	// One application: the walk from RAG reaches LLM, and the job spells LLM
 	// "Large Language Models", an approved alias of it.
 	const ragProfile = { tech_skill_categories: [{ tech_skills: [{ name: 'RAG' }] }] };
 	const llm = { id: 7, slug: 'llm', label: 'LLM' };
@@ -1463,7 +1463,7 @@ describe('markCoverage: what the applicant holds, and where it is written down',
 		vi.mocked(expandUpwardBySeed).mockResolvedValue(
 			new Map([['github', [{ slug: 'git' }, { slug: 'versioncontrol' }]]]) as never
 		);
-		const bullet = bulletSaying('LitState, open-sourced on GitHub with over 150 stars');
+		const bullet = bulletSaying('StateKit, open-sourced on GitHub with over 150 stars');
 		const holdsGitHub = { tech_skill_categories: [{ tech_skills: [{ name: 'GitHub' }] }] };
 		await markCoverage([bullet], holdsGitHub, ['Version Control']);
 		expect(bullet.coveredAs).toEqual({ 'Version Control': 'GitHub' });
@@ -1479,7 +1479,7 @@ describe('markCoverage: what the applicant holds, and where it is written down',
 	});
 
 	describe('a skill taken for granted', () => {
-		// Application 92: a senior developer's resume held LitState for "Version
+		// One application: a senior developer's resume held StateKit for "Version
 		// Control" because its summary says "open-sourced on GitHub".
 		const developer = (start: string) => ({
 			tech_skill_categories: [
@@ -1494,7 +1494,7 @@ describe('markCoverage: what the applicant holds, and where it is written down',
 			],
 			work_experiences: [{ start_date: start, end_date: null }]
 		});
-		const litState = () => bulletSaying('LitState, open-sourced on GitHub with over 150 stars');
+		const litState = () => bulletSaying('StateKit, open-sourced on GitHub with over 150 stars');
 		const takenFrom = (from: string, line: string) =>
 			vi
 				.mocked(assumedLevels)
@@ -1561,7 +1561,7 @@ describe('markCoverage: what the applicant holds, and where it is written down',
 	});
 
 	it('counts what the job lists as a plus, in any form of the word', async () => {
-		// Application 92 lists Mentoring as a plus; the only line about it says
+		// One application lists Mentoring as a plus; the only line about it says
 		// "Mentored", and the trim cut it.
 		const bullet = bulletSaying('Mentored junior & medior devs through code review');
 		await markCoverage([bullet], profile, ['Python'], ['Mentoring']);

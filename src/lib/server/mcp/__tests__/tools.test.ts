@@ -23,7 +23,7 @@ vi.mock('#lib/server/profile/section-translations.ts', async (importOriginal) =>
 // And two library versions, which is what a tag may name besides the documents.
 vi.mock('#lib/server/ai-chat/tag-capabilities.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/ai-chat/tag-capabilities.ts')>()),
-	libraryVersions: () => Promise.resolve(['citrus', 'fullstack-django'])
+	libraryVersions: () => Promise.resolve(['acme', 'fullstack-django'])
 }));
 import { CAPABILITIES } from '#lib/server/ai-chat/capabilities.ts';
 import { ENTITY_CAPABILITY_NAMES, targetingFor } from '../entities';
@@ -189,7 +189,7 @@ describe('how a write names its row', () => {
 		// agent can read them before it is refused for naming one wrong.
 		const tools = await toolsFor('write', 'documents', { profileId: 12 });
 		const find = (name: string) => tools.find((tool) => tool.name === name)!;
-		expect(find('tag_skill').description).toContain('  - citrus');
+		expect(find('tag_skill').description).toContain('  - acme');
 		expect(find('tag_skill').description).toContain('  - fullstack-django');
 		expect(find('edit_work_experience_achievement').description).toContain(
 			'tag_work_experience_achievement'

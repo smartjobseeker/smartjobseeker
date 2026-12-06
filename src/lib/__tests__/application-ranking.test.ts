@@ -350,7 +350,7 @@ describe('the tiers', () => {
 	});
 
 	it('sinks the quieter of two applications while nothing is owed', () => {
-		// Rik's case, on the near side of the threshold: nothing has happened on
+		// The owner's case, on the near side of the threshold: nothing has happened on
 		// either, neither is overdue a nudge yet, so the staler one goes down.
 		// Past the threshold this order inverts; see the quiet-tier tests.
 		const silent = quietFor(10);

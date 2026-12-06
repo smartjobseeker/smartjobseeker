@@ -19,14 +19,14 @@ describe('sanitizeExtractedHeader', () => {
 		expect(
 			sanitizeExtractedHeader({
 				title: 'Semantic AI Engineer',
-				company: 'Alliander',
-				job_poster: 'Citrus-IT',
+				company: 'Northwind',
+				job_poster: 'Acme Staffing',
 				location: 'Arnhem'
 			})
 		).toEqual({
 			title: 'Semantic AI Engineer',
-			company: 'Alliander',
-			job_poster: 'Citrus-IT',
+			company: 'Northwind',
+			job_poster: 'Acme Staffing',
 			location: 'Arnhem'
 		});
 	});
@@ -50,22 +50,24 @@ describe('sanitizeExtractedHeader', () => {
 		expect(
 			sanitizeExtractedHeader({
 				title: 'Functietitel: Semantic AI Engineer',
-				company: 'Opdrachtgever: Alliander',
+				company: 'Opdrachtgever: Northwind',
 				job_poster: 'Contactpersoon: Sanne de Vries',
 				location: 'Standplaats: Arnhem'
 			})
 		).toEqual({
 			title: 'Semantic AI Engineer',
-			company: 'Alliander',
+			company: 'Northwind',
 			job_poster: 'Sanne de Vries',
 			location: 'Arnhem'
 		});
 	});
 
 	it('strips "via" and "namens" from a recruiter', () => {
-		expect(sanitizeExtractedHeader({ job_poster: 'via Citrus-IT' }).job_poster).toBe('Citrus-IT');
-		expect(sanitizeExtractedHeader({ job_poster: 'namens Avance / Hirexa' }).job_poster).toBe(
-			'Avance / Hirexa'
+		expect(sanitizeExtractedHeader({ job_poster: 'via Acme Staffing' }).job_poster).toBe(
+			'Acme Staffing'
+		);
+		expect(sanitizeExtractedHeader({ job_poster: 'namens Voorwaarts / Hirexa' }).job_poster).toBe(
+			'Voorwaarts / Hirexa'
 		);
 	});
 
@@ -117,10 +119,10 @@ describe('sanitizeExtractedHeader', () => {
 
 	it('trims the company or location a headline tacked onto the title', () => {
 		expect(
-			sanitizeExtractedHeader({ title: 'Senior Python Developer at TSC', company: 'TSC' }).title
+			sanitizeExtractedHeader({ title: 'Senior Python Developer at NTC', company: 'NTC' }).title
 		).toBe('Senior Python Developer');
 		expect(
-			sanitizeExtractedHeader({ title: 'Semantic AI Engineer – Alliander', company: 'Alliander' })
+			sanitizeExtractedHeader({ title: 'Semantic AI Engineer – Northwind', company: 'Northwind' })
 				.title
 		).toBe('Semantic AI Engineer');
 		expect(
@@ -128,8 +130,8 @@ describe('sanitizeExtractedHeader', () => {
 		).toBe('Data Engineer');
 		expect(
 			sanitizeExtractedHeader({
-				title: 'Lead Engineer | Matrixian | Amsterdam',
-				company: 'Matrixian',
+				title: 'Lead Engineer | Datavia | Amsterdam',
+				company: 'Datavia',
 				location: 'Amsterdam'
 			}).title
 		).toBe('Lead Engineer');
@@ -145,9 +147,9 @@ describe('sanitizeExtractedHeader', () => {
 	});
 
 	it('nulls a title that is just the company again', () => {
-		expect(sanitizeExtractedHeader({ title: 'PwC', company: 'PwC' })).toMatchObject({
+		expect(sanitizeExtractedHeader({ title: 'KLP', company: 'KLP' })).toMatchObject({
 			title: null,
-			company: 'PwC'
+			company: 'KLP'
 		});
 	});
 
@@ -178,24 +180,24 @@ describe('sanitizeExtractedHeader', () => {
 const POSTING = `Functie: Senior Python Developer
 Standplaats: Arnhem
 
-Het programma BZB werkt aan opdrachten toegekend door het bestuursteam van de Belastingdienst.
+Het programma BZB werkt aan opdrachten toegekend door het bestuursteam van de Havendienst.
 Als software/data engineer binnen het DataHub-team werk je aan pipelines.
 
 Met vriendelijke groet,
 Sanne de Vries
-Recruiter, Citrus-IT`;
+Recruiter, Acme Staffing`;
 
 describe('groundedValue', () => {
 	it('keeps a value whose quote is in the posting and contains the value', () => {
 		expect(
 			groundedValue(
 				{
-					value: 'Belastingdienst',
-					quote: 'toegekend door het bestuursteam van de Belastingdienst'
+					value: 'Havendienst',
+					quote: 'toegekend door het bestuursteam van de Havendienst'
 				},
 				POSTING
 			)
-		).toBe('Belastingdienst');
+		).toBe('Havendienst');
 	});
 
 	it('matches loosely on case, punctuation and whitespace', () => {
@@ -216,10 +218,13 @@ describe('groundedValue', () => {
 	it('accepts a recruiter composed from two lines', () => {
 		expect(
 			groundedValue(
-				{ value: 'Sanne de Vries (Citrus-IT)', quote: 'Sanne de Vries\nRecruiter, Citrus-IT' },
+				{
+					value: 'Sanne de Vries (Acme Staffing)',
+					quote: 'Sanne de Vries\nRecruiter, Acme Staffing'
+				},
 				POSTING
 			)
-		).toBe('Sanne de Vries (Citrus-IT)');
+		).toBe('Sanne de Vries (Acme Staffing)');
 	});
 
 	// The whole point: no evidence in the posting, no value.
@@ -232,15 +237,15 @@ describe('groundedValue', () => {
 	it('rejects a value the quote does not contain', () => {
 		expect(
 			groundedValue(
-				{ value: 'Google Cloud', quote: 'toegekend door het bestuursteam van de Belastingdienst' },
+				{ value: 'Google Cloud', quote: 'toegekend door het bestuursteam van de Havendienst' },
 				POSTING
 			)
 		).toBeNull();
 	});
 
 	it('rejects a value with no quote at all', () => {
-		expect(groundedValue({ value: 'Belastingdienst', quote: null }, POSTING)).toBeNull();
-		expect(groundedValue({ value: 'Belastingdienst' }, POSTING)).toBeNull();
+		expect(groundedValue({ value: 'Havendienst', quote: null }, POSTING)).toBeNull();
+		expect(groundedValue({ value: 'Havendienst' }, POSTING)).toBeNull();
 		expect(groundedValue(null, POSTING)).toBeNull();
 		expect(groundedValue(undefined, POSTING)).toBeNull();
 	});

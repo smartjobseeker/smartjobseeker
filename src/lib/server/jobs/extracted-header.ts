@@ -35,7 +35,7 @@ const MAX_LENGTH: Record<keyof ExtractedHeader, number> = {
 const LABEL_PREFIX =
 	/^(?:job\s*title|title|position|role|function|functie(?:titel|naam)?|vacature|company|employer|organi[sz]ation|organisatie|opdrachtgever|eindklant|client|klant|location|locatie|standplaats|werklocatie|work\s*city|plaats|office|kantoor|recruiter|contact(?:persoon)?|intermediair|bemiddelaar|posted\s+by)\s*[:：]\s*/i;
 
-/** "via Citrus-IT", "namens Avance" — the relation, not the name. */
+/** "via Acme Staffing", "namens Voorwaarts" — the relation, not the name. */
 const POSTER_PREFIX = /^(?:via|namens|through|by)\s+/i;
 
 /** Separators and bullets left dangling at either end after a split. */
@@ -143,7 +143,7 @@ function clean(value: unknown, field: keyof ExtractedHeader): string | null {
 
 /**
  * Drop a name a headline tacked onto the title — "Senior Python Developer at
- * TSC", "Semantic AI Engineer – Alliander", "Data Engineer (Lisbon)" — but only
+ * NTC", "Semantic AI Engineer – Northwind", "Data Engineer (Lisbon)" — but only
  * when it is the very name the model extracted for that field, so nothing that
  * is genuinely part of the role ("Engineer, Platform") is touched.
  */
@@ -178,7 +178,7 @@ export function sanitizeExtractedHeader(raw: {
 
 	let title = clean(raw.title, 'title');
 	if (title) {
-		// "Lead Engineer | Matrixian | Amsterdam" sheds one name per pass; two
+		// "Lead Engineer | Datavia | Amsterdam" sheds one name per pass; two
 		// passes cover either order.
 		for (let pass = 0; pass < 2; pass++) {
 			title = stripTrailingName(stripTrailingName(title, location), company);
@@ -260,8 +260,8 @@ function loose(text: string): string {
  * posting, and every word of the value must appear in the quote.
  *
  * The second half is per word rather than whole-string because a recruiter is
- * composed from two lines ("Sanne de Vries" and "Recruiter, Citrus-IT" →
- * "Sanne de Vries (Citrus-IT)") and a title is Title-Cased from running text.
+ * composed from two lines ("Sanne de Vries" and "Recruiter, Acme Staffing" →
+ * "Sanne de Vries (Acme Staffing)") and a title is Title-Cased from running text.
  * A word the quote does not contain is a word the posting did not say.
  */
 export function groundedValue(

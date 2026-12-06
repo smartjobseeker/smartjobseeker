@@ -1,7 +1,7 @@
 /**
  * Moving a split entry onto the next page, decided by printing.
  *
- * The case it was written for, the Citrus resume of 2026-11-03: the second
+ * The case it was written for, a branded resume of 2026-11-03: the second
  * role opened at the foot of page 1 with its lead and one bullet, the third was
  * split over pages 2 and 3, and page 3 had room to spare. Moving the second role
  * keeps it whole and costs nothing; keeping every role whole the way CSS would
@@ -140,7 +140,7 @@ describe('entryLayout', () => {
 					{ page: 1, url: `${MARKER_URL}1/1`, rect: [0, 60, 100, 72] },
 					{ page: 2, url: `${MARKER_URL}1/2`, rect: [0, 780, 100, 792] },
 					// Not a marker, and a marker naming no entry: both ignored.
-					{ page: 2, url: 'https://github.com/gitaarik', rect: [0, 0, 100, 10] },
+					{ page: 2, url: 'https://github.com/amorgan-dev', rect: [0, 0, 100, 10] },
 					{ page: 2, url: `${MARKER_URL}7/0`, rect: [0, 0, 100, 10] }
 				]
 			},
@@ -335,13 +335,13 @@ function fakePage(
 const SETTINGS = { format: 'A4' };
 
 describe('printKeepingEntriesWhole', () => {
-	const citrus = {
+	const acme = {
 		'': layout(3, span(1), span(1, 2, 0.1), span(2, 3, 0.35), span(3)),
 		'1': layout(3, span(1), span(2), span(2, 3, 0.23), span(3))
 	};
 
 	it('measures, tries the move, and keeps a print without the marker links', async () => {
-		const { page, state } = fakePage([false, true, true, true], citrus);
+		const { page, state } = fakePage([false, true, true, true], acme);
 		const pdf = await printKeepingEntriesWhole(page, SETTINGS);
 		expect(state.prints).toEqual(['marked:', 'marked:1', 'clean:1']);
 		expect(readPdfLinks(pdf)).toMatchObject({ pages: 3, links: [] });
@@ -361,7 +361,7 @@ describe('printKeepingEntriesWhole', () => {
 	});
 
 	it('prints as before when the kept print comes out longer than the measured one', async () => {
-		const { page, state } = fakePage([false, true, true, true], citrus, { cleanPages: 4 });
+		const { page, state } = fakePage([false, true, true, true], acme, { cleanPages: 4 });
 		await printKeepingEntriesWhole(page, SETTINGS);
 		expect(state.prints).toEqual(['marked:', 'marked:1', 'clean:1', 'clean:']);
 		expect(state.starts).toEqual([]);
@@ -370,7 +370,7 @@ describe('printKeepingEntriesWhole', () => {
 	it('neither measures nor keeps a print that drew no text', async () => {
 		// The try and the kept print each come out blank once, as dev's refetched
 		// fonts made them (printWithText); each is printed again, and the move holds.
-		const { page, state } = fakePage([false, true, true, true], citrus, { textless: [2, 4] });
+		const { page, state } = fakePage([false, true, true, true], acme, { textless: [2, 4] });
 		const pdf = await printKeepingEntriesWhole(page, SETTINGS);
 		expect(state.prints).toEqual(['marked:', 'marked:1', 'marked:1', 'clean:1', 'clean:1']);
 		expect(state.starts).toEqual([1]);

@@ -39,7 +39,7 @@ export interface PreferredPlace extends Place {
 
 /**
  * How far from a picked city (or from home, when no place is picked) a hybrid
- * or on-site job may be. Rik's call, 2026-11-14, from Phase 4's measurement:
+ * or on-site job may be. The owner's call, 2026-11-14, from Phase 4's measurement:
  * from Haarlem it keeps Rotterdam (52 km), Amersfoort and Driebergen (57) and
  * leaves out Apeldoorn (93) and Eindhoven (119).
  */

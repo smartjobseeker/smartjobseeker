@@ -42,7 +42,7 @@ function parsed(overrides: Record<string, unknown> = {}) {
 	return {
 		title: 'Semantic AI Engineer',
 		suggested_title: null,
-		company: 'Alliander',
+		company: 'Northwind',
 		job_poster: null,
 		location: 'Arnhem',
 		remote: 'hybrid',
@@ -95,7 +95,7 @@ describe('POST /api/jobs/parse-description', () => {
 		expect(body).toMatchObject({
 			ok: true,
 			token: 'token-1',
-			fields: { title: 'Semantic AI Engineer', company: 'Alliander', office_location: 'Arnhem' },
+			fields: { title: 'Semantic AI Engineer', company: 'Northwind', office_location: 'Arnhem' },
 			suggestions: { title: null }
 		});
 		expect(mockRememberParse).toHaveBeenCalledWith('token-1', expect.objectContaining(parsed()));

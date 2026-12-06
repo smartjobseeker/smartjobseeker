@@ -2040,7 +2040,7 @@ export const profile_translations = pgTable(
  * on that day.
  *
  * It was one forced value per presentation template for a role's position
- * ("on Citrus this role is Senior Engineer"), applied last, over everything
+ * ("on this template this role is Senior Engineer"), applied last, over everything
  * else. A template is how a document looks, and what a title should say turned
  * out to depend on the job: every document sent in the one template that used
  * this had a version of its own, and all of them shared the one value, so
@@ -2885,7 +2885,7 @@ export const work_experiences = pgTable(
  * id is worth keeping single: the asset rows, the orphan reaper's join
  * (uploads/reap.ts) and the export/import pair.
  * A second table is a second chance to forget the reaper join, which is
- * precisely how the Citrus assets were deleted on 2026-08-23.
+ * precisely how a template's assets were deleted on 2026-08-23.
  *
  * Was `resume_templates` until the portfolio kind arrived; renamed in
  * migration 0044 because a table holding both could not keep that name.
@@ -2918,7 +2918,7 @@ export const presentation_templates = pgTable(
 		 * winner. Same defect `profile_versions` had, and the same fix.
 		 *
 		 * `kind` is in the key so a document template and a portfolio theme
-		 * may both be called "citrus", which is the point of them being
+		 * may both be called "acme", which is the point of them being
 		 * separate kinds.
 		 */
 		uniqueIndex('presentation_templates_profile_kind_slug_key').on(
@@ -2946,7 +2946,7 @@ export const presentation_templates = pgTable(
 //
 // It also cost real data. The sweep of 2026-08-23 asked "does anything
 // reference this file" of `pg_constraint`, which could not see jsonb, and
-// deleted the Citrus template's six assets; they were restored from a profile
+// deleted a template's six assets; they were restored from a profile
 // export archive, which happened to be the only copy.
 //
 // `key` rather than a column per asset, because the renderer's asset names are
@@ -2971,7 +2971,7 @@ export const presentation_template_assets = pgTable(
 		/**
 		 * The image, either as a plain file or as a media library rendition,
 		 * never both (the check below). CV template artwork stays a file: it
-		 * travels with its template, and seeds/ owns Citrus's. A portfolio
+		 * travels with its template, and seeds/ owns the branded template's. A portfolio
 		 * theme's images come from the library since 2026-11.
 		 */
 		file_id: uuid(),
@@ -6191,7 +6191,7 @@ export const ats_postings = pgTable(
 		/** The countries of a region a location text names ("Remote - EMEA"),
 		 *  kept apart from `country_codes` so an office and a fence stay apart:
 		 *  the feed filter and stage 1 count it for remote and unstated postings
-		 *  only (Rik, 2026-11-15; planning/STRUCTURED-LOCATIONS.md). */
+		 *  only (the owner, 2026-11-15; planning/STRUCTURED-LOCATIONS.md). */
 		region_countries: text().array().default([]).notNull(),
 		locations: jsonb().$type<AtsLocation[]>().default([]).notNull(),
 		work_location: varchar({ length: 16 }),

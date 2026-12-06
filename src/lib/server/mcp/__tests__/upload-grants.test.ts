@@ -28,7 +28,7 @@ describe('signUploadGrant / verifyUploadGrant', () => {
 
 	it('keeps a filename containing colons intact', () => {
 		// The payload is colon-delimited and the filename is last, so it is the one
-		// field that can contain the delimiter. Rik's own scans are named this way
+		// field that can contain the delimiter. Real scans are named this way
 		// ("7:42:24 PM"), so this is the realistic case rather than the clever one.
 		const name = 'Annotate v3 (6_25_2026 7:42:24 PM).html';
 		const token = signUploadGrant(GRANT, name, NOW);

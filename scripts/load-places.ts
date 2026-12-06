@@ -77,7 +77,7 @@ const LOCAL_ADMIN_NAMES = REGIONS.find((r) => r.name === 'Europe')!.countries;
 /**
  * Countries whose towns under 5,000 people are loaded too, for placing
  * postings: GeoNames lists many with population 0 (Rosmalen, Leidschendam),
- * which `cities5000` leaves out. The Netherlands only for now (Rik,
+ * which `cities5000` leaves out. The Netherlands only for now (the owner,
  * 2026-11-15): it placed 983 of 2,399 unplaced Dutch posting locations on dev;
  * add a country when users there need its radius.
  */

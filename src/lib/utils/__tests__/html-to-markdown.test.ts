@@ -23,7 +23,7 @@ describe('htmlToMarkdown', () => {
 
 	it('converts headings and paragraphs', () => {
 		expect(htmlToMarkdown('<h1>Me</h1><p>Some intro.</p>')).toBe('# Me\n\nSome intro.');
-		expect(htmlToMarkdown('<h3>Chipta</h3>')).toBe('### Chipta');
+		expect(htmlToMarkdown('<h3>Initech</h3>')).toBe('### Initech');
 	});
 
 	it('converts a flat bullet list', () => {

@@ -9,14 +9,14 @@ const base: PromotableRecord = {
 	content: 'Question 1: describe the bug.\nAnswer: the reducer mutated state.',
 	event_date: '2026-05-20',
 	filename: 'Annotate v3 (6_25_2026).html',
-	application: { id: 25, job: { title: 'Senior Code Reviewer', company: 'G2i' } }
+	application: { id: 25, job: { title: 'Senior Code Reviewer', company: 'Globex' } }
 };
 
 describe('describeRecordOrigin', () => {
 	it('names the entry, its kind, its date and the application it came from', () => {
 		expect(describeRecordOrigin(base)).toBe(
 			'Source: application entry "Annotate v3 — take-home form" (Assessment / assignment, 2026-05-20)' +
-				' — from the application for Senior Code Reviewer at G2i.'
+				' — from the application for Senior Code Reviewer at Globex.'
 		);
 	});
 
@@ -66,7 +66,7 @@ describe('buildRecordDocument', () => {
 			record_type: 'assessment',
 			filename: base.filename,
 			job_title: 'Senior Code Reviewer',
-			company: 'G2i'
+			company: 'Globex'
 		});
 	});
 

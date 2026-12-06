@@ -52,7 +52,7 @@ const PAGE_MARKERS_ONLY = Array.from({ length: 6 }, (_, i) => `-- ${i + 1} of 6 
 	'\n\n\n\n'
 );
 
-const SUMMARY = 'Signed an arbeidsovereenkomst with Citrus Flex B.V. on 6 July 2026.';
+const SUMMARY = 'Signed an arbeidsovereenkomst with Acme Staffing B.V. on 6 July 2026.';
 
 beforeEach(() => {
 	state.row = {

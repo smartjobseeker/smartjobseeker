@@ -81,7 +81,7 @@ import { type ProfileCapability, resourceForCapability, verbsFor } from './profi
  * drops a block whole, and activity (40) packs after job (50), so a 150k block
  * against a 32k budget was not a truncated history but no history at all. The
  * interview cheat sheet never got the same raise and lost its whole history to
- * the 24000 default (application 88, 2026-10-08). Full-detail activity is now
+ * the 24000 default (one application, 2026-10-08). Full-detail activity is now
  * outside the budget for every caller (`unbudgeted` in generation-context.ts),
  * so what this number rations is the job, the pipeline and retrieval, far less
  * than 250000. Re-measure before tightening it.

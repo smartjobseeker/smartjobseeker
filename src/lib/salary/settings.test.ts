@@ -163,8 +163,8 @@ describe('askForJob', () => {
 });
 
 describe('fromLegacySalarySettings', () => {
-	it("splits Rik's base rate into the salary it showed and the rate the premium made", () => {
-		// profile 1 on dev and preview, 2026-10-05
+	it('splits a base rate into the salary it showed and the rate the premium made', () => {
+		// a profile as it stood before the split
 		const converted = fromLegacySalarySettings({
 			base_rate: 50,
 			currency: 'EUR',

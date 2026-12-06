@@ -5,7 +5,7 @@
  * few lines of one page and carry on over the next. CSS alone cannot fix that
  * well: `break-inside: avoid` on every role is greedy. It moves each role that
  * does not fit, whatever that leaves behind or costs further down: on the
- * Citrus resume of 2026-11-03 it also moved the role that sat half on page 2
+ * Acme resume of 2026-11-03 it also moved the role that sat half on page 2
  * and half on page 3, leaving a third of page 2 empty, and on a fuller document
  * the same rule adds a page. The rule a person applies looking at the pages is
  * different: move a role when it then fits whole on the next page, little is
@@ -48,7 +48,7 @@ export interface PlanOptions {
 }
 
 /**
- * A fifth of the page. On the Citrus resume of 2026-11-03 the role that opened
+ * A fifth of the page. On a branded resume of 2026-11-03 the role that opened
  * at the foot of page 1 held a tenth of the page there and moves. The next one,
  * once that has moved, holds 23% of page 2 and carries on over page 3; moving
  * it too keeps three pages but leaves a third of page 2 empty, so it stays.
@@ -393,7 +393,7 @@ export async function printKeepingEntriesWhole<Settings>(
  * Vite serves static files `no-cache`, and now and then lays the page out
  * before they are back. With `font-display: block` that print draws no text at
  * all, and lays it out in the fallback font's metrics, so it also runs a page
- * longer. Measured 2026-11-03 on the Citrus CV: about one print in six, none
+ * longer. Measured 2026-11-03 on a branded CV: about one print in six, none
  * of them the first after the page loaded, while a production build (preview)
  * refetched nothing and printed 24 of 24 with text. The export used to print
  * once, and none of the 400 PDFs it stored on dev in the two months before had

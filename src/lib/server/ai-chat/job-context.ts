@@ -56,8 +56,8 @@ export function formatJobDetails(
 
 	// Both, when the posting names both, and in that order — they are different
 	// facts and picking one loses the other. This used to render the poster
-	// alone, so a job at Alliander advertised by a staffing firm reached the
-	// model as "Company/Organization: Citrus-IT (this is who the applicant is
+	// alone, so a job at Northwind advertised by a staffing firm reached the
+	// model as "Company/Organization: Acme Staffing (this is who the applicant is
 	// applying to)", naming the intermediary as the employer. The pipeline block
 	// preferred the opposite field, so the same job had two names depending on
 	// which block you read.

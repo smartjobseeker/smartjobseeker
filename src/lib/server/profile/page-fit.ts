@@ -14,13 +14,13 @@
  * above — what fits a page depends on the fixed height of the template — was
  * written here while this function always rendered the default one, so a version
  * fitted to two pages came out of a branded template at three. Measured on
- * `app-62`: two pages plain, three with `template=citrus`, same version, same
+ * `app-62`: two pages plain, three with `template=acme`, same version, same
  * content. Nothing errored; the promise was simply about a different document.
  *
  * The language is the same story a second time. A version has one selection
  * but prints in every language the profile has translations for, and a
  * translation usually runs longer. Measured on `app-78`: the English resume two
- * pages, the Dutch one three, both in Citrus, while the fit only ever saw the
+ * pages, the Dutch one three, both in the branded template, while the fit only ever saw the
  * English.
  */
 

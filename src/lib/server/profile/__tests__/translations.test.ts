@@ -218,7 +218,7 @@ describe('references in the translation layer', () => {
 		author_position: 'Co-founder of Tulip Labs',
 		author_email: 'eva@tuliplabs.example',
 		author_phone: '+31 6 1234 5678',
-		text: 'Rik built our entire platform from the ground up.'
+		text: 'Alex built our entire platform from the ground up.'
 	};
 
 	it('overlays the position and the quote', () => {
@@ -227,11 +227,11 @@ describe('references in the translation layer', () => {
 			p,
 			translator({
 				'reference:13:author_position': 'Medeoprichter van Tulip Labs',
-				'reference:13:text': 'Rik heeft ons hele platform vanaf nul gebouwd.'
+				'reference:13:text': 'Alex heeft ons hele platform vanaf nul gebouwd.'
 			})
 		);
 		expect(p.references[0].author_position).toBe('Medeoprichter van Tulip Labs');
-		expect(p.references[0].text).toBe('Rik heeft ons hele platform vanaf nul gebouwd.');
+		expect(p.references[0].text).toBe('Alex heeft ons hele platform vanaf nul gebouwd.');
 	});
 
 	// A name is a name in every language, and the contact fields are not prose.
@@ -361,14 +361,14 @@ describe('collectTranslatable — alternative wordings', () => {
 	it('labels a role’s wording with the field and the employer, as one line', () => {
 		const groups = collectTranslatable({
 			id: 1,
-			work_experiences: [{ id: 9, name: 'Chipta', position: 'Lead Engineer' }],
+			work_experiences: [{ id: 9, name: 'Initech', position: 'Lead Engineer' }],
 			field_variants: [
 				{ id: 5, work_experience_id: null, field: 'summary', label: 'Backend', value: 'Prose.' },
 				{
 					id: 6,
 					work_experience_id: 9,
 					field: 'position',
-					label: 'Politie',
+					label: 'Gemeente',
 					value: 'Senior Python Engineer'
 				}
 			]
@@ -376,7 +376,7 @@ describe('collectTranslatable — alternative wordings', () => {
 		const rows = groups.find((g) => g.key === 'field-variants')?.rows ?? [];
 		expect(rows.map((r) => [r.id, r.label, r.multiline])).toEqual([
 			[5, 'Professional Summary — Backend', true],
-			[6, 'Position at Chipta — Politie', false]
+			[6, 'Position at Initech — Gemeente', false]
 		]);
 		expect(rows.every((r) => r.entity === 'profile_field_variant' && r.field === 'value')).toBe(
 			true

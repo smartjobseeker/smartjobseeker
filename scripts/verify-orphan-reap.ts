@@ -216,7 +216,7 @@ async function main() {
 	check('the scan respects a limit', (await findOrphanedFiles({ limit: 1 })).length <= 1);
 
 	// A template's artwork used to be uuids inside `config`, which no foreign key
-	// could see: that is the gap the 2026-08-23 sweep deleted the Citrus assets
+	// could see: that is the gap the 2026-08-23 sweep deleted a template's assets
 	// through, and it was closed by hand-written ILIKE/regexp guards. The assets
 	// are rows with a real foreign key since 2026-08-31, so what this now proves
 	// is that the constraint reaches the catalog — `referencingColumns()` has to

@@ -13,9 +13,9 @@
 
 	let { children, data }: { children: Snippet; data: LayoutData } = $props();
 
-	// Auto-capture browser fingerprint (user agent, language, timezone) for the
-	// scraper's anti-detection profile. Runs once per session, only updates if
-	// the profile has no values stored yet.
+	// Remember this browser's user agent, language and timezone on the profile,
+	// for the import browser to use. Runs once per session, and only fills in
+	// what the profile does not have yet.
 	onMount(() => {
 		if (!data.selectedProfile?.id) return;
 		const profileId = data.selectedProfile.id;

@@ -149,7 +149,7 @@ const LEXICAL_FLOOR = 1;
 /**
  * How many shortlist lines the model is shown at most.
  *
- * It was 40, and on application 92 all 40 were proposed drops: 28 of them a
+ * It was 40, and on one application all 40 were proposed drops: 28 of them a
  * role's technologies, whose fate no verdict changes, and the rest the lines
  * already being cut. The skill group being dropped and every line staying on
  * the page were past the cut, so the review never saw the page it was
@@ -581,7 +581,7 @@ export function buildCandidates(
 		});
 		// A group whose area the posting names in its own words. The skill lists
 		// are what an extraction made of the posting, and "Van database tot
-		// scherm" became "Full Stack Development", so application 92's Databases
+		// scherm" became "Full Stack Development", so one application's Databases
 		// group held nothing either list named, scored 0.47 as a keyword list
 		// against the whole posting, and went, as it did again when the review
 		// was asked. The posting said "database" all along.
@@ -821,7 +821,7 @@ export async function scoreCandidates(
  * - **must** is the one a trim hears. It sets `vouched`, which defers the line
  *   until everything unmarked has gone (see selectForJob). It is the only way
  *   the review can keep a line the page would otherwise cut, and the reason it
- *   exists is application 92, where the two bullets about leading and mentoring
+ *   exists is one application, where the two bullets about leading and mentoring
  *   a team went for space against a job that asked for coaching.
  *
  * Only for the refs the model was shown (`shown`): an echoed or invented ref
@@ -953,7 +953,7 @@ const SHORTLIST_DETAIL_CHARS = 300;
  * What the review can change: the trimmable prose, and the skill groups the
  * group rule drops. Not a role's technologies, which the tech-line rule keeps or
  * drops on `covers` alone, so a verdict about one is read by nothing — on
- * application 92 they were 28 of the 40 lines shown, labelled `skill:`, and the
+ * one application they were 28 of the 40 lines shown, labelled `skill:`, and the
  * model's attention went on them. Not a pinned skill, which nothing removes.
  */
 const REVIEWED_ENTITIES = new Set<string>([...DROPPABLE_ENTITIES, OVERRIDE_ENTITIES.skillCategory]);
@@ -989,7 +989,7 @@ export interface Shortlist {
  * change, in the order the document prints them.
  *
  * "Can change" is narrower than "is a candidate", and the difference was most of
- * what the model was shown on application 92 — a role's technologies, decided
+ * what the model was shown on one application — a role's technologies, decided
  * by a rule that reads no score (see REVIEWED_ENTITIES). Hidden items the run
  * cannot surface are left out for the same reason; they used to be listed as
  * "keep", which told the model the page held lines it did not.
@@ -1055,7 +1055,7 @@ export function shortlistFor(
 	// asked for, which the selector's coverage guarantee holds whatever their
 	// score. The review is told, with the word the line says it in, because the
 	// guarantee cannot tell a line that shows a skill from one that mentions it.
-	// On application 92 it held LitState for "Version Control" on "open-sourced
+	// On one application it held StateKit for "Version Control" on "open-sourced
 	// on GitHub", and cut the Smart Job Seeker project to make room.
 	const printedEvidence = reviewed.filter(
 		(x) => x.prints && DROPPABLE_ENTITIES.includes(x.c.entityType)
@@ -1078,7 +1078,7 @@ export function shortlistFor(
 
 	const text = shown
 		.map(({ c, prints }) => {
-			// What it says, not what it is called. Asked to judge "LitState" against
+			// What it says, not what it is called. Asked to judge "StateKit" against
 			// a web-components job, the model called it a likely unrelated hobby
 			// project; its summary names Lit web components in the first six words.
 			const said = (c.detail || c.label).replace(/\s+/g, ' ');
@@ -1100,7 +1100,7 @@ export function shortlistFor(
  * What the review prompt is filled with.
  *
  * The posting goes in whole, or compacted when it is long, and never clipped.
- * It was cut at 4,000 characters, and application 92's posting ended at
+ * It was cut at 4,000 characters, and one application's posting ended at
  * "Je beschikt over: * Minimaal h": the list of what the job asks for, with the
  * line about coaching development teams in it, never reached the model.
  * promptJobDescription is how the writing prompts already handle a long posting:
@@ -1142,7 +1142,7 @@ export function selectionPromptVariables(opts: {
  * It does not have to agree. The page budget re-selects AFTER the model has
  * spoken, so a "keep" the model argued for can still lose its line for space,
  * and the row is then an exclusion carrying a sentence written to defend the
- * item. Measured on application 27: *"excluded — shows you ensured uptime and
+ * item. Measured on one application: *"excluded — shows you ensured uptime and
  * performance of critical services, relevant to scaling SaaS backends"*, which
  * reads as the document arguing with itself.
  *
@@ -1435,7 +1435,7 @@ export function reviewedSelection(prepared: PreparedSelection, answer: unknown):
 	// that claim: the line names the skill only in passing, or the skill needs
 	// no line for this job. So the skill is released, and no line is held for
 	// it. Freeing the line alone would hand the guarantee to the next line
-	// naming the skill the same way: on application 92, from LitState's
+	// naming the skill the same way: on one application, from StateKit's
 	// "open-sourced on GitHub" to the "100+ GitHub stars" of Django Admin
 	// Relation Links. A drop on any other line frees nothing; the model was
 	// not told it was the last.
@@ -1873,7 +1873,7 @@ async function conceptResolver(
  *
  * Both sides go through it. The walk resolves the applicant's aliases itself;
  * the job's are resolved here, or a requirement spelled as an alias meets
- * nothing. Application 92 asks for "Large Language Models", an approved alias
+ * nothing. One application asks for "Large Language Models", an approved alias
  * of LLM: the walk from RAG, LangChain and prompt caching reached `llm`, this
  * looked for `largelanguagemodels`, and four of its sixteen requirements had
  * no evidence on a resume full of it. The concept's own name answers as well,
@@ -1884,8 +1884,8 @@ async function conceptResolver(
  *
  * A skill taken for granted at the applicant's level in their line of work is
  * not evidence anyone reads, so it holds no line: Git for a senior developer.
- * Application 92 required "Version Control", the only line left naming it was
- * LitState's "open-sourced on GitHub", and keeping it cut the Smart Job Seeker
+ * One application required "Version Control", the only line left naming it was
+ * StateKit's "open-sourced on GitHub", and keeping it cut the Smart Job Seeker
  * project. Which skills those are is reviewed data on the concept
  * (assumed-levels.ts); the skill is still asked for, ranked against and pinned
  * in the skills block, only no line is kept on its account.
@@ -1905,7 +1905,7 @@ export async function markCoverage(
 	/**
 	 * The job's nice-to-haves, which count as evidence too. They were left out
 	 * on the reasoning that a bullet is kept for naming what the job cannot do
-	 * without (D24), and application 92 is what that cost: the posting lists
+	 * without (D24), and one application is what that cost: the posting lists
 	 * mentoring and coaching development teams as a plus, "Mentored junior &
 	 * medior devs" was the only line saying so, and the trim cut it at 0.55.
 	 * The guarantee still protects only the LAST line naming each skill, so a
@@ -2602,7 +2602,7 @@ export async function describeOverrides(
 		// The field it varies, then the applicant's name for this wording: "your
 		// Professional Summary, Backend-leaning". The label alone would be the
 		// name, which says nothing about what changed on the page. A role's title
-		// names the employer too — "Position at Chipta" — since several roles can
+		// names the employer too — "Position at Initech" — since several roles can
 		// each have a wording of the same name.
 		const employer = w.entity === 'work_experience' ? text(roleNames.get(w.entity_id)) : '';
 		const field = variantFieldLabel(w.entity, w.field);

@@ -17,13 +17,13 @@ vi.mock('#lib/server/db/index.ts', () => ({
 const { findLeaks, identityTerms } = await import('../anonymity-check');
 
 const row = {
-	name: 'Rik Wanders',
-	company_name: 'Rik Wanders Software',
-	email_address: 'rik@rikwanders.tech',
+	name: 'Alex Morgan',
+	company_name: 'Alex Morgan Software',
+	email_address: 'alex@alexmorgan.example',
 	phone_number: '+31687654321',
-	personal_website: 'https://www.rikwanders.tech/',
-	linkedin_profile: 'https://www.linkedin.com/in/rik-wanders-software',
-	github_profile: 'https://github.com/gitaarik',
+	personal_website: 'https://www.alexmorgan.example/',
+	linkedin_profile: 'https://www.linkedin.com/in/alex-morgan-software',
+	github_profile: 'https://github.com/amorgan-dev',
 	street_address: 'Voorbeeldstraat 12',
 	postal_code: '2011 AB',
 	city: 'Haarlem',
@@ -39,16 +39,16 @@ describe('identityTerms', () => {
 		const terms = identityTerms(row).map((t) => `${t.kind}:${t.term}`);
 		expect(terms).toEqual(
 			expect.arrayContaining([
-				'name:Rik Wanders',
-				'name:Rik',
-				'name:Wanders',
-				'business:Rik Wanders Software',
-				'email:rik@rikwanders.tech',
+				'name:Alex Morgan',
+				'name:Alex',
+				'name:Morgan',
+				'business:Alex Morgan Software',
+				'email:alex@alexmorgan.example',
 				'phone:687654321',
-				'handle:rik-wanders-software',
-				'handle:gitaarik',
-				'handle:rikwanders.tech',
-				'handle:rikwanders',
+				'handle:alex-morgan-software',
+				'handle:amorgan-dev',
+				'handle:alexmorgan.example',
+				'handle:alexmorgan',
 				'address:Voorbeeldstraat 12',
 				'address:2011 AB',
 				'registration:12345678',
@@ -84,27 +84,27 @@ describe('identityTerms', () => {
 
 describe('findLeaks', () => {
 	it('finds the name, once, where the heading prints it', () => {
-		const hits = findLeaks('Rik Wanders\nSenior Full-Stack AI Engineer', identityTerms(row));
+		const hits = findLeaks('Alex Morgan\nSenior Full-Stack AI Engineer', identityTerms(row));
 		expect(hits).toHaveLength(1);
-		expect(hits[0]).toMatchObject({ kind: 'name', term: 'Rik Wanders' });
+		expect(hits[0]).toMatchObject({ kind: 'name', term: 'Alex Morgan' });
 	});
 
 	it('takes an employer called after the applicant as one hit', () => {
-		expect(kinds('AI Engineer\nRik Wanders Software\n08/2025 - Heden')).toEqual(['business']);
+		expect(kinds('AI Engineer\nAlex Morgan Software\n08/2025 - Heden')).toEqual(['business']);
 	});
 
 	it('finds a first name in a sentence, without the case or accents mattering', () => {
 		const [hit] = findLeaks(
-			'“Rik moderniseerde de interfaces voor onze klanten”',
+			'“Alex moderniseerde de interfaces voor onze klanten”',
 			identityTerms(row)
 		);
-		expect(hit).toMatchObject({ kind: 'name', term: 'Rik' });
+		expect(hit).toMatchObject({ kind: 'name', term: 'Alex' });
 		expect(hit.context).toContain('moderniseerde');
-		expect(kinds('RIK toonde leiderschap')).toEqual(['name']);
+		expect(kinds('ALEX toonde leiderschap')).toEqual(['name']);
 	});
 
 	it('does not find a name inside another word', () => {
-		expect(kinds('Rikkert en Wandersman bouwden een Haarlemmermeer-app')).toEqual([]);
+		expect(kinds('Alexander en Morganson bouwden een Haarlemmermeer-app')).toEqual([]);
 	});
 
 	it('finds a phone number however it is written', () => {
@@ -115,7 +115,7 @@ describe('findLeaks', () => {
 	});
 
 	it('finds a handle the PDF broke across two lines', () => {
-		expect(kinds('https://www.linkedin.com/in/rik-\nwanders-software')).toEqual(['handle']);
+		expect(kinds('https://www.linkedin.com/in/alex-\nmorgan-software')).toEqual(['handle']);
 	});
 
 	it('finds the address, registrations and home town', () => {

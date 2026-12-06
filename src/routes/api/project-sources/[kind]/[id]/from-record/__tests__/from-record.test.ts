@@ -73,10 +73,10 @@ const record = {
 	id: 7,
 	title: 'You passed our annotation test',
 	record_type: 'message',
-	content: 'Hi Rik, you passed - welcome to the bench.',
+	content: 'Hi Alex, you passed - welcome to the bench.',
 	event_date: '2026-05-21',
 	extraction_status: 'none',
-	application: { id: 25, profile_id: 1, job: { title: 'Senior Code Reviewer', company: 'G2i' } },
+	application: { id: 25, profile_id: 1, job: { title: 'Senior Code Reviewer', company: 'Globex' } },
 	file: null
 };
 
@@ -213,7 +213,7 @@ describe('POST /api/project-sources/[kind]/[id]/from-record', () => {
 			filename: null,
 			source: { type: 'application_record', application_id: 25, record_id: 7 }
 		});
-		expect(extracted.files[0].text.split('\n')[0]).toContain('for Senior Code Reviewer at G2i');
+		expect(extracted.files[0].text.split('\n')[0]).toContain('for Senior Code Reviewer at Globex');
 		expect(mockSetSummary).toHaveBeenCalledWith(99, 'Passed the test.', ['code review']);
 		expect(body).toMatchObject({
 			success: true,

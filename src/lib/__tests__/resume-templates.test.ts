@@ -24,7 +24,7 @@ describe('documentSections', () => {
 	});
 
 	it('takes each part the config chooses, and the default for the rest', () => {
-		// Citrus, and every template made before a template could choose.
+		// The branded template, and every template made before a template could choose.
 		expect(documentSections({ config: { sections: { sideProjects: false } } })).toEqual({
 			technologies: true,
 			sideProjects: false

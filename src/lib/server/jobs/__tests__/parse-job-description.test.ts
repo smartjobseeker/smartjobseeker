@@ -95,24 +95,24 @@ describe('parseJobDescription — what the model is given', () => {
 describe('parseJobDescription — what is made of the answer', () => {
 	it('cleans the header fields', async () => {
 		respond({
-			title: 'Functietitel: Senior Python Developer at TSC',
-			company: 'TSC',
-			job_poster: 'TSC',
+			title: 'Functietitel: Senior Python Developer at NTC',
+			company: 'NTC',
+			job_poster: 'NTC',
 			location: 'Work City: Amsterdam'
 		});
 		const parsed = await parseJobDescription(PASTE, { profileId: 1 });
 		expect(parsed).toMatchObject({
 			title: 'Senior Python Developer',
-			company: 'TSC',
+			company: 'NTC',
 			job_poster: null,
 			location: 'Amsterdam'
 		});
 	});
 
 	it('nulls a section heading the model returned as the title', async () => {
-		respond({ title: 'Opdrachtomschrijving', company: 'Belastingdienst' });
+		respond({ title: 'Opdrachtomschrijving', company: 'Havendienst' });
 		const parsed = await parseJobDescription('Opdrachtomschrijving\n\nWerk.', { profileId: 1 });
-		expect(parsed).toMatchObject({ title: null, company: 'Belastingdienst' });
+		expect(parsed).toMatchObject({ title: null, company: 'Havendienst' });
 	});
 
 	it('leaves the other fields as the model gave them', async () => {
@@ -142,7 +142,7 @@ describe('parseJobDescription — what is made of the answer', () => {
 describe('parseJobDescription — the header pass', () => {
 	const BZB = `Opdrachtomschrijving
 
-Het programma BZB werkt aan opdrachten toegekend door het bestuursteam van de Belastingdienst.`;
+Het programma BZB werkt aan opdrachten toegekend door het bestuursteam van de Havendienst.`;
 
 	/** Main pass answers `main`; the header pass answers `header`. */
 	function respondByPrompt(main: Record<string, unknown>, header: Record<string, unknown>) {
@@ -162,8 +162,8 @@ Het programma BZB werkt aan opdrachten toegekend door het bestuursteam van de Be
 			{
 				title: { value: 'Automation Developer', quote: 'Het programma BZB werkt aan opdrachten' },
 				company: {
-					value: 'Belastingdienst',
-					quote: 'toegekend door het bestuursteam van de Belastingdienst'
+					value: 'Havendienst',
+					quote: 'toegekend door het bestuursteam van de Havendienst'
 				},
 				location: { value: 'Apeldoorn', quote: 'Standplaats: Apeldoorn' }
 			}
@@ -175,7 +175,7 @@ Het programma BZB werkt aan opdrachten toegekend door het bestuursteam van de Be
 		expect(parsed).toMatchObject({
 			// What the first pass found stands, even against a grounded alternative.
 			title: 'AI Engineer',
-			company: 'Belastingdienst',
+			company: 'Havendienst',
 			// A quote the posting does not contain grounds nothing.
 			location: null,
 			// The job row keeps the main pass as its extraction record.
@@ -187,8 +187,8 @@ Het programma BZB werkt aan opdrachten toegekend door het bestuursteam van de Be
 		respondByPrompt(
 			{
 				title: 'AI Engineer',
-				company: 'Belastingdienst',
-				job_poster: 'Citrus-IT',
+				company: 'Havendienst',
+				job_poster: 'Acme Staffing',
 				location: 'Apeldoorn'
 			},
 			{}
@@ -205,22 +205,22 @@ Het programma BZB werkt aan opdrachten toegekend door het bestuursteam van de Be
 
 	it('sanitizes what the header pass adds', async () => {
 		respondByPrompt(
-			{ title: null, company: 'Belastingdienst' },
+			{ title: null, company: 'Havendienst' },
 			{
 				title: { value: 'Opdrachtomschrijving', quote: 'Opdrachtomschrijving' },
-				job_poster: { value: 'Belastingdienst', quote: 'bestuursteam van de Belastingdienst' }
+				job_poster: { value: 'Havendienst', quote: 'bestuursteam van de Havendienst' }
 			}
 		);
 		const parsed = await parseJobDescription(BZB, { profileId: 1, recoverHeader: true });
 		// A heading is still not a title, and the company is still not its own recruiter.
-		expect(parsed).toMatchObject({ title: null, company: 'Belastingdienst', job_poster: null });
+		expect(parsed).toMatchObject({ title: null, company: 'Havendienst', job_poster: null });
 	});
 
 	const LONG_BZB = `${BZB}\n\n${'Ervaring met programmeren, AI en automatiseringstechnologieën. '.repeat(6)}`;
 
 	it('offers a suggested title only when no title could be found', async () => {
 		respondByPrompt(
-			{ title: null, company: 'Belastingdienst' },
+			{ title: null, company: 'Havendienst' },
 			{ title: null, suggested_title: 'Developer AI & procesautomatisering (BZB)' }
 		);
 		const parsed = await parseJobDescription(LONG_BZB, { profileId: 1, recoverHeader: true });

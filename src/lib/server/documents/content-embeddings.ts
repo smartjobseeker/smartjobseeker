@@ -234,7 +234,7 @@ export async function semanticScoreUnits(
  * of a posting rather than reading like all of it.
  *
  * Against a whole posting, a short unit scores on how much the posting is
- * about it overall. On application 92, "LLM evaluation (AI & LLM engineering)"
+ * about it overall. On one application, "LLM evaluation (AI & LLM engineering)"
  * scored 0.55 against the posting, below Playwright, and 0.73 against the one
  * line asking for "evaluatie en monitoring", the best on its role.
  *

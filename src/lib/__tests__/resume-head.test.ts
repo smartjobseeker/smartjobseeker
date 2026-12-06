@@ -2,19 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { resumeDocumentDescription, resumeDocumentTitle } from '../resume-head';
 
 const profile = {
-	name: 'Rik Wanders',
+	name: 'Alex Morgan',
 	title: 'Senior Full-Stack Engineer',
 	subtitle: 'Python / Node.js web applications at scale'
 };
 
 describe('resumeDocumentTitle', () => {
 	it('joins the name and the title', () => {
-		expect(resumeDocumentTitle(profile)).toBe('Rik Wanders — Senior Full-Stack Engineer');
+		expect(resumeDocumentTitle(profile)).toBe('Alex Morgan — Senior Full-Stack Engineer');
 	});
 
 	it('falls back to the name alone without a title', () => {
-		expect(resumeDocumentTitle({ ...profile, title: null })).toBe('Rik Wanders');
-		expect(resumeDocumentTitle({ ...profile, title: '  ' })).toBe('Rik Wanders');
+		expect(resumeDocumentTitle({ ...profile, title: null })).toBe('Alex Morgan');
+		expect(resumeDocumentTitle({ ...profile, title: '  ' })).toBe('Alex Morgan');
 	});
 });
 
@@ -36,7 +36,7 @@ describe('resumeDocumentDescription', () => {
 
 	it('falls back to the name when there is no headline', () => {
 		expect(resumeDocumentDescription({ ...profile, title: null, subtitle: null })).toBe(
-			'Rik Wanders'
+			'Alex Morgan'
 		);
 	});
 });

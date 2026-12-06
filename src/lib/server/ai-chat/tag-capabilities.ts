@@ -167,7 +167,7 @@ function theTemplates(tags: string[], joiner: 'or' | 'and'): string {
 	return `the ${listed}`;
 }
 
-/** "the citrus version", "the fullstack-django and citrus versions". */
+/** "the acme version", "the fullstack-django and acme versions". */
 function theVersions(slugs: string[]): string {
 	const listed =
 		slugs.length > 1 ? `${slugs.slice(0, -1).join(', ')} and ${slugs.at(-1)}` : slugs[0];

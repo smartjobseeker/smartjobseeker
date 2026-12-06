@@ -8,7 +8,7 @@
  *
  * The fields are the easy part. Most of what named the applicant on the first
  * anonymous CV made here was prose sitting in ordinary places: an employer
- * called "Rik Wanders Software", testimonials that begin with the applicant's
+ * called "Alex Morgan Software", testimonials that begin with the applicant's
  * first name, project links under their GitHub handle. The rules below take what can be
  * decided without reading prose (the applicant's own business, links that lead
  * to them, referees) and the leak check reads the PDF for the rest
@@ -151,7 +151,7 @@ export function foldText(value: string): string {
 
 /**
  * Whether an employer is the applicant's own business: the company name on
- * their profile, or a name that contains their full name ("Rik Wanders
+ * their profile, or a name that contains their full name ("Alex Morgan
  * Software"). Not their first or last name alone, which an unrelated company
  * can contain; the leak check reports those instead of this guessing.
  */
@@ -372,7 +372,7 @@ export const ANONYMOUS_WRITING_NOTE =
 /**
  * The template an anonymous document is dressed in: the same, without the
  * brand's contact points. They replace the applicant's own (a consultancy's
- * address for its consultant) and still name them: "rik@citrus-it.nl".
+ * address for its consultant) and still name them: "alex@acme-staffing.example".
  */
 export function anonymousTemplate<T extends ResumeTemplate | null>(template: T): T {
 	if (!template) return template;

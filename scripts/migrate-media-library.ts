@@ -17,7 +17,7 @@
  * that.
  *
  * CV template artwork stays as it is: it travels with its template, and
- * `seeds/` owns Citrus's (the plan's open question 2).
+ * `seeds/` owns the branded template's (the plan's open question 2).
  *
  * Readers fell back to the old paths until this had run. Migration 0091 drops
  * the path columns, and refuses while any row still holds one, so a database

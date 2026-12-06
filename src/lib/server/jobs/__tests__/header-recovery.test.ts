@@ -17,7 +17,7 @@ vi.mock('#lib/server/ai-chat/job-utils.ts', () => ({
 const { recoverPostingHeader } = await import('../header-recovery');
 
 const POSTING =
-	'Opdrachtomschrijving\n\nOpdrachten toegekend door het bestuursteam van de Belastingdienst.';
+	'Opdrachtomschrijving\n\nOpdrachten toegekend door het bestuursteam van de Havendienst.';
 const LONG_POSTING = `${POSTING}\n\n${'Ervaring met programmeren, AI en automatiseringstechnologieën. '.repeat(6)}`;
 
 const NONE = {
@@ -54,15 +54,15 @@ describe('recoverPostingHeader', () => {
 		respond({
 			title: null,
 			company: {
-				value: 'Belastingdienst',
-				quote: 'toegekend door het bestuursteam van de Belastingdienst'
+				value: 'Havendienst',
+				quote: 'toegekend door het bestuursteam van de Havendienst'
 			},
 			job_poster: { value: 'Tech Recruiters', quote: 'Posted by Tech Recruiters' },
 			location: null
 		});
 		expect(await recoverPostingHeader(POSTING, 7)).toEqual({
 			...NONE,
-			company: 'Belastingdienst'
+			company: 'Havendienst'
 			// job_poster's quote is not in the posting — the value goes with it.
 		});
 	});

@@ -100,7 +100,7 @@
 			     WRITES them to `cv_template_sent` / `cv_locale_sent`, so omitting
 			     them was not a missing default — it reset the record to the plain
 			     template in English on every regenerate, and rendered the PDF
-			     there. The Citrus/Dutch file the row above links stayed on disk,
+			     there. The branded Dutch file the row above links stayed on disk,
 			     untouched and now stale, which is exactly what "I pressed
 			     Regenerate and nothing happened" looks like. Empty is the storage
 			     form of both defaults, which is what the action expects. -->

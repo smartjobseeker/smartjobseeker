@@ -7,7 +7,7 @@
  * never touches them. This deterministic dictionary localizes them per render
  * locale, falling back to English. Both renderers read it: the DB-backed
  * templates (StructuredResume) and the built-in default (ProfileDisplay).
- * Dutch terms mirror the Citrus reference CV.
+ * Dutch terms mirror a branded template's reference CV.
  *
  * Every key carries every locale in `LOCALES` (resume-translations.ts); the
  * unit test enforces it so a new heading cannot ship half-English.

@@ -178,7 +178,7 @@ function contractFor(kind: CreatableTextKind): string {
 		create.decides === 'title'
 			? `- "${create.field}" is what it will be called in the applicant's list and is REQUIRED.
   A short name for the subject, not a sentence and not the text itself: "Freelance
-  vs. permanent", "Chipta scaling story". At most ${create.maxLength} characters.`
+  vs. permanent", "Initech scaling story". At most ${create.maxLength} characters.`
 			: create.decides === 'prompt'
 				? `- "${create.field}" is the ${noun} exactly as the employer asked it, and is REQUIRED.
   Copy it word for word from where it came: a form, an email or a message the

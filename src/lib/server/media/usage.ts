@@ -17,7 +17,7 @@ export interface MediaUse {
 	renditionId: string;
 	/** profile | work_experience | education | side_project | post | theme | application */
 	kind: string;
-	/** Where it shows, in words: "Profile photo", "Logo of Citrus". */
+	/** Where it shows, in words: "Profile photo", "Logo of Acme Corp". */
 	label: string;
 	href: string;
 	/** True for a record of an upload elsewhere, false for a slot on the profile. */

@@ -17,7 +17,7 @@ vi.mock('#lib/server/profile/section-translations.ts', async (importOriginal) =>
 }));
 vi.mock('#lib/server/ai-chat/tag-capabilities.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/ai-chat/tag-capabilities.ts')>()),
-	libraryVersions: () => Promise.resolve(['citrus'])
+	libraryVersions: () => Promise.resolve(['acme'])
 }));
 
 import {

@@ -17,18 +17,18 @@ import { exportKey, profileDocUrl } from '../profile-doc-url';
 
 describe('profileDocUrl', () => {
 	it('serves the plain document from the profile slug', () => {
-		expect(profileDocUrl({ profileSlug: 'rik', docType: 'resume' })).toBe('/p/rik/resume');
-		expect(profileDocUrl({ profileSlug: 'rik', docType: 'cv' })).toBe('/p/rik/cv');
+		expect(profileDocUrl({ profileSlug: 'alex', docType: 'resume' })).toBe('/p/alex/resume');
+		expect(profileDocUrl({ profileSlug: 'alex', docType: 'cv' })).toBe('/p/alex/cv');
 	});
 
 	it('asks for the PDF by extension, not by parameter', () => {
-		expect(profileDocUrl({ profileSlug: 'rik', docType: 'cv', pdf: true })).toBe('/p/rik/cv.pdf');
+		expect(profileDocUrl({ profileSlug: 'alex', docType: 'cv', pdf: true })).toBe('/p/alex/cv.pdf');
 	});
 
 	it('names a version', () => {
 		expect(
-			profileDocUrl({ profileSlug: 'rik', docType: 'resume', versionSlug: 'backend-2026' })
-		).toBe('/p/rik/resume?version=backend-2026');
+			profileDocUrl({ profileSlug: 'alex', docType: 'resume', versionSlug: 'backend-2026' })
+		).toBe('/p/alex/resume?version=backend-2026');
 	});
 
 	// The public version is what the bare URL already serves, so naming it would
@@ -36,48 +36,48 @@ describe('profileDocUrl', () => {
 	it('leaves the version off when it is the public one', () => {
 		expect(
 			profileDocUrl({
-				profileSlug: 'rik',
+				profileSlug: 'alex',
 				docType: 'resume',
 				versionSlug: 'backend-2026',
 				isPublicVersion: true
 			})
-		).toBe('/p/rik/resume');
+		).toBe('/p/alex/resume');
 	});
 
 	it('omits the default template and the base language', () => {
 		expect(
-			profileDocUrl({ profileSlug: 'rik', docType: 'cv', template: 'default', locale: 'en' })
-		).toBe('/p/rik/cv');
-		expect(profileDocUrl({ profileSlug: 'rik', docType: 'cv', template: null, locale: null })).toBe(
-			'/p/rik/cv'
-		);
+			profileDocUrl({ profileSlug: 'alex', docType: 'cv', template: 'default', locale: 'en' })
+		).toBe('/p/alex/cv');
+		expect(
+			profileDocUrl({ profileSlug: 'alex', docType: 'cv', template: null, locale: null })
+		).toBe('/p/alex/cv');
 	});
 
 	it('names a non-default template and a non-base language', () => {
-		expect(profileDocUrl({ profileSlug: 'rik', docType: 'cv', template: 'citrus' })).toBe(
-			'/p/rik/cv?template=citrus'
+		expect(profileDocUrl({ profileSlug: 'alex', docType: 'cv', template: 'acme' })).toBe(
+			'/p/alex/cv?template=acme'
 		);
-		expect(profileDocUrl({ profileSlug: 'rik', docType: 'cv', locale: 'nl' })).toBe(
-			'/p/rik/cv?lang=nl'
+		expect(profileDocUrl({ profileSlug: 'alex', docType: 'cv', locale: 'nl' })).toBe(
+			'/p/alex/cv?lang=nl'
 		);
 	});
 
 	it('carries all four lenses at once', () => {
 		expect(
 			profileDocUrl({
-				profileSlug: 'rik',
+				profileSlug: 'alex',
 				docType: 'cv',
 				versionSlug: 'backend-2026',
-				template: 'citrus',
+				template: 'acme',
 				locale: 'nl',
 				pdf: true
 			})
-		).toBe('/p/rik/cv.pdf?version=backend-2026&template=citrus&lang=nl');
+		).toBe('/p/alex/cv.pdf?version=backend-2026&template=acme&lang=nl');
 	});
 
 	it('escapes what it puts in the query string', () => {
-		expect(profileDocUrl({ profileSlug: 'rik', docType: 'cv', versionSlug: 'a b&c' })).toBe(
-			'/p/rik/cv?version=a+b%26c'
+		expect(profileDocUrl({ profileSlug: 'alex', docType: 'cv', versionSlug: 'a b&c' })).toBe(
+			'/p/alex/cv?version=a+b%26c'
 		);
 	});
 });
@@ -100,7 +100,7 @@ describe('exportKey', () => {
 		const base = exportKey('cv', 'backend-2026', null, null);
 		expect(exportKey('resume', 'backend-2026', null, null)).not.toBe(base);
 		expect(exportKey('cv', 'frontend-2026', null, null)).not.toBe(base);
-		expect(exportKey('cv', 'backend-2026', 'citrus', null)).not.toBe(base);
+		expect(exportKey('cv', 'backend-2026', 'acme', null)).not.toBe(base);
 		expect(exportKey('cv', 'backend-2026', null, 'nl')).not.toBe(base);
 	});
 
@@ -108,6 +108,6 @@ describe('exportKey', () => {
 	// export is not a "nl" template.
 	it('does not confuse one lens for another', () => {
 		expect(exportKey('cv', '', 'nl', null)).not.toBe(exportKey('cv', '', null, 'nl'));
-		expect(exportKey('cv', 'citrus', null, null)).not.toBe(exportKey('cv', '', 'citrus', null));
+		expect(exportKey('cv', 'acme', null, null)).not.toBe(exportKey('cv', '', 'acme', null));
 	});
 });

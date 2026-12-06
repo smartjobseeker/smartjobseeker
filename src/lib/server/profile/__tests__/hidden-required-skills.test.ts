@@ -6,12 +6,12 @@ vi.mock('#lib/server/db/index.ts', () => ({
 			profile_versions: { findMany: vi.fn() },
 			tech_skill_categories: { findMany: vi.fn() },
 			work_experiences: { findMany: vi.fn() },
-			// A branded template that prints the tech line, as Citrus does.
+			// A branded template that prints the tech line, as a branded template does.
 			presentation_templates: {
 				findFirst: vi.fn(async () => ({
 					id: 1,
-					name: 'Citrus',
-					slug: 'citrus',
+					name: 'Acme',
+					slug: 'acme',
 					config: { sections: { technologies: true, sideProjects: false } }
 				}))
 			}
@@ -260,7 +260,7 @@ describe('getVersionCoverage — a skill printed at a role', () => {
 		setup(HELD_BACK);
 		withRoles([{ id: 1, tech: [{ id: 500, name: 'Kubernetes' }] }]);
 
-		const coverage = await getVersionCoverage(1, ['Kubernetes'], { template: 'citrus' });
+		const coverage = await getVersionCoverage(1, ['Kubernetes'], { template: 'acme' });
 
 		expect(coverage[hiddenSkillsKey('resume', '')].hidden).toEqual([]);
 		expect(coverage[hiddenSkillsKey('resume', '')].shown).toEqual(['Kubernetes']);
@@ -287,7 +287,7 @@ describe('getVersionCoverage — a skill printed at a role', () => {
 			{ id: 2, tech: [{ id: 501, name: 'Kubernetes', tags: ['cv'] }] }
 		]);
 
-		const coverage = await getVersionCoverage(1, ['Kubernetes'], { template: 'citrus' });
+		const coverage = await getVersionCoverage(1, ['Kubernetes'], { template: 'acme' });
 
 		expect(names(coverage[hiddenSkillsKey('resume', '')].hidden)).toEqual(['Kubernetes']);
 		// Both hold-backs are about the resume; the CV prints it either way.
@@ -298,7 +298,7 @@ describe('getVersionCoverage — a skill printed at a role', () => {
 		setup(HELD_BACK);
 		withRoles([{ id: 1, tech: [{ id: 500, name: 'Kubernetes operators' }] }]);
 
-		const coverage = await getVersionCoverage(1, ['Kubernetes'], { template: 'citrus' });
+		const coverage = await getVersionCoverage(1, ['Kubernetes'], { template: 'acme' });
 
 		expect(coverage[hiddenSkillsKey('resume', '')].hidden[0]).toMatchObject({
 			name: 'Kubernetes',

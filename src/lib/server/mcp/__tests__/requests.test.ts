@@ -172,7 +172,7 @@ describe('approveRequest', () => {
 		const deleteRow = () =>
 			pendingRow({
 				capability: 'delete_work_experience_project',
-				target: { id: 336, label: 'G2i - Code review for AI model training' },
+				target: { id: 336, label: 'Globex - Code review for AI model training' },
 				fields: {},
 				previous: {}
 			});
@@ -198,7 +198,7 @@ describe('approveRequest', () => {
 			expect(outcome).toEqual({ ok: true, editId: 55 });
 			expect(executeCapability).toHaveBeenCalledWith(
 				'delete_work_experience_project',
-				{ id: 336, label: 'G2i - Code review for AI model training' },
+				{ id: 336, label: 'Globex - Code review for AI model training' },
 				ACTOR,
 				{},
 				'mcp'

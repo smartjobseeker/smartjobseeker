@@ -144,7 +144,7 @@ describe('StructuredResume — references', () => {
 			id: 13,
 			author: 'Eva Bakker',
 			author_position: 'Co-founder of Tulip Labs',
-			text: 'Rik took ownership of our platform.'
+			text: 'Alex took ownership of our platform.'
 		},
 		{ id: 14, author: 'Noël de Vries', author_position: null, text: 'A pleasure to work with.' }
 	];
@@ -168,7 +168,7 @@ describe('StructuredResume — references', () => {
 		});
 		expect(screen.getByText('References')).toBeTruthy();
 		expect(screen.getByText('Eva Bakker, Co-founder of Tulip Labs')).toBeTruthy();
-		expect(screen.getByText('“Rik took ownership of our platform.”')).toBeTruthy();
+		expect(screen.getByText('“Alex took ownership of our platform.”')).toBeTruthy();
 		// No position, no dangling comma.
 		expect(screen.getByText('Noël de Vries')).toBeTruthy();
 		expect(screen.getByText('Contact details available upon request')).toBeTruthy();
@@ -201,7 +201,7 @@ describe('StructuredResume — the parts a template prints', () => {
 		...profile([]),
 		work_experiences: [
 			{
-				name: 'Chipta',
+				name: 'Initech',
 				location: null,
 				position: 'Lead Engineer',
 				start_date: '2015-09-01',
@@ -214,15 +214,15 @@ describe('StructuredResume — the parts a template prints', () => {
 		],
 		side_projects: [
 			{
-				name: 'LitState',
-				url: 'https://github.com/gitaarik/lit-state',
+				name: 'StateKit',
+				url: 'https://github.com/amorgan-dev/state-lib',
 				start_date: '2020-04-01',
 				end_date: null,
 				summary: 'State management for Lit web components.',
 				tags: null
 			},
 			{
-				name: 'Jazzchords',
+				name: 'Chordbook',
 				url: null,
 				start_date: '2012-01-01',
 				end_date: '2013-01-01',
@@ -236,10 +236,10 @@ describe('StructuredResume — the parts a template prints', () => {
 		render(StructuredResume, { props: { config: {}, type: 'resume', profile: withWork() } });
 		expect(screen.getByText('Django, React')).toBeTruthy();
 		expect(screen.getByText('Side projects')).toBeTruthy();
-		expect(screen.getByText('LitState')).toBeTruthy();
+		expect(screen.getByText('StateKit')).toBeTruthy();
 	});
 
-	test('leaves the side projects off a template that says so, as Citrus does', () => {
+	test('leaves the side projects off a template that says so, as a branded template does', () => {
 		render(StructuredResume, {
 			props: {
 				config: { sections: { technologies: true, sideProjects: false } },
@@ -249,7 +249,7 @@ describe('StructuredResume — the parts a template prints', () => {
 		});
 		expect(screen.getByText('Django, React')).toBeTruthy();
 		expect(screen.queryByText('Side projects')).toBeNull();
-		expect(screen.queryByText('LitState')).toBeNull();
+		expect(screen.queryByText('StateKit')).toBeNull();
 	});
 
 	test('prints them through the same tags, in the document’s language', () => {
@@ -262,12 +262,12 @@ describe('StructuredResume — the parts a template prints', () => {
 			}
 		});
 		expect(screen.getByText('Nevenprojecten')).toBeTruthy();
-		expect(screen.getByText('LitState')).toBeTruthy();
+		expect(screen.getByText('StateKit')).toBeTruthy();
 		expect(screen.getByText('04/2020 - Heden')).toBeTruthy();
 		expect(screen.getByText('State management for Lit web components.')).toBeTruthy();
-		expect(screen.getByText('https://github.com/gitaarik/lit-state')).toBeTruthy();
+		expect(screen.getByText('https://github.com/amorgan-dev/state-lib')).toBeTruthy();
 		// Kept off resumes by its own tag, as the default layout keeps it off.
-		expect(screen.queryByText('Jazzchords')).toBeNull();
+		expect(screen.queryByText('Chordbook')).toBeNull();
 	});
 
 	test("prints a side project's role where a role's company goes, and nothing without one", () => {
@@ -286,7 +286,7 @@ describe('StructuredResume — the parts a template prints', () => {
 				}
 			}
 		});
-		expect(screen.getByText('Jazzchords')).toBeTruthy();
+		expect(screen.getByText('Chordbook')).toBeTruthy();
 		const projects = container.querySelector('.projects');
 		expect(
 			[...(projects?.querySelectorAll('.job-co') ?? [])].map((el) => el.textContent?.trim())
@@ -330,7 +330,7 @@ describe('StructuredResume — a document without a name', () => {
 });
 
 /**
- * A role's headline on a template that appends where it was done (Citrus).
+ * A role's headline on a template that appends where it was done.
  * Before `work_mode`, a remote role kept "remote" in its location, and the line
  * ended "…judged by senior engineers in Austin, US (remote).", which put the
  * engineers in Austin.
@@ -422,7 +422,7 @@ describe('StructuredResume — the entries the PDF export keeps whole', () => {
 					work_experiences: [role('Acme'), role('Globex')],
 					side_projects: [
 						{
-							name: 'LitState',
+							name: 'StateKit',
 							url: null,
 							start_date: '2020-04-01',
 							end_date: null,

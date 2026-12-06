@@ -374,7 +374,7 @@ interface SourceDef {
 	 * Marked here because the budget treats the two families differently: a
 	 * scoped block is as big as the thing it describes and nobody chose its size,
 	 * so without a floor one long job posting silently takes the whole budget and
-	 * every retrieved source is dropped. Measured on application 73: a
+	 * every retrieved source is dropped. Measured on one application: a
 	 * 21,663-char job description against a 24,000 budget dropped projects,
 	 * stories and past writing whole, after all three had found real matches.
 	 */
@@ -388,7 +388,7 @@ interface SourceDef {
 	 * it. Both already bound themselves (fitProfileToBudget, TOTALS in
 	 * application-activity.ts), and the budgeter can only keep a block or drop
 	 * it, so charging one that is larger than the budget does not shorten it. It
-	 * removes it. Measured on application 88: an interview cheat sheet asked for
+	 * removes it. Measured on one application: an interview cheat sheet asked for
 	 * the full history (21,962 chars, most of it one call transcript), the
 	 * default budget left 16,000 for it and the job together, and the sheet was
 	 * written with no history at all, under two headings that exist to carry it.
@@ -729,7 +729,7 @@ const totalChars = (blocks: RenderedBlock[]) => blocks.reduce((n, b) => n + b.te
  * comparable. A SCOPED block is as large as the thing it describes and nobody
  * chose its size; a RANKED block is a top-K the retriever deliberately kept
  * small. Straight priority therefore lets one long job posting take the entire
- * budget: measured on application 73, a 21,663-char description against a 24,000
+ * budget: measured on one application, a 21,663-char description against a 24,000
  * budget dropped projects (2.4k), stories (2.9k) and past writing (3.2k) whole,
  * after every one of them had found real matches. The draft was written from the
  * posting and the profile blob alone, and nothing said so.
@@ -799,7 +799,7 @@ const SOURCE_LABELS: Record<ContextSource, string> = {
  *
  * A document must not be told to say anything. There is nobody to ask, and the
  * model writes what the note tells it to say into the text: an interview cheat
- * sheet on application 88 put "Records of earlier conversations for this
+ * sheet on one application put "Records of earlier conversations for this
  * application exist but were not provided" under both of its record headings.
  * What was left out stays visible in the retrieval record instead.
  *

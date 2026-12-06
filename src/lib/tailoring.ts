@@ -53,9 +53,9 @@ export interface Candidate {
 	 * has always been both. A side project's label is its NAME — and the name is
 	 * the least informative thing about it.
 	 * The consequence, measured on one real job: the model was handed the eight
-	 * characters "LitState" and asked whether they fit a web-components role,
+	 * characters "StateKit" and asked whether they fit a web-components role,
 	 * answered "likely unrelated hobby project", and dropped the one item in the
-	 * profile written for exactly that rendering model. "Monkful" — a Python
+	 * profile written for exactly that rendering model. "Taskwise" — a Python
 	 * REST API package — went the same way against a Python/FastAPI/NoSQL post.
 	 *
 	 * The applicant cannot fix that from their side. A project has no bullets to
@@ -197,7 +197,7 @@ export interface Candidate {
 	 * This is how the review protects anything at all. Its "keep" only lifts a
 	 * score to the floor, and the page trim ranks everything above the floor by
 	 * score, so a keep changed nothing for a line already above it. Measured on
-	 * application 92: a job listing team coaching as a plus, and the two bullets
+	 * one application: a job listing team coaching as a plus, and the two bullets
 	 * about leading and mentoring a team were cut on cosine (0.56 and 0.55) by a
 	 * trim the model had no say in. Set by applyModelOpinions in tailor-version.ts.
 	 */
@@ -482,7 +482,7 @@ const MIN_TECH_PER_ROLE = 6;
  * three names always among them.
  *
  * It was six, filled first by the names the skill graph tied to the job's
- * skill lists. On application 92, an AI-heavy posting whose lists say "AI
+ * skill lists. On one application, an AI-heavy posting whose lists say "AI
  * Integration" and "Large Language Models", the graph tied seven of the AI
  * Engineer role's 28 names to "Back-end" or "Front-end Development" (Caddy,
  * Tailwind CSS, Groq among them), and nothing to RAG, Embeddings, MCP or LLM
@@ -564,9 +564,9 @@ export const RECENCY_GRACE = 0.35;
  *
  * The minimum was two for every role, and the page trim ranks every bullet
  * against every other, so a long role whose lines read less like a posting
- * than a newer role's went down to two. Application 92: twelve bullets for a
+ * than a newer role's went down to two. One application: twelve bullets for a
  * fourteen-month role and two for nine and a half years as Lead Engineer at
- * Chipta, the second most recent job on the page. A reader takes a resume a
+ * Initech, the second most recent job on the page. A reader takes a resume a
  * role at a time, and a long, recent role told in two lines reads as one that
  * did not matter.
  *
@@ -700,7 +700,7 @@ export function canSurface(candidate: Candidate): boolean {
  *
  * Priced instead (D13), it came back whenever it read as related, and a 2014
  * Django payments package reads as related to every Python posting: on the
- * tailoring golden set Adyengo and Monkful printed on six jobs whose labels
+ * tailoring golden set Adyengo and Taskwise printed on six jobs whose labels
  * said keep them off, three of them as "the last line naming" Flask or
  * Packages. A bullet is different: one held back is detail inside a role the
  * page already shows, and the CI-gate and security bullets come back that way
@@ -942,7 +942,7 @@ export function selectForJob(candidates: Candidate[], options: SelectionOptions)
 	// name is now scored with its skill group beside it ("RAG (AI & LLM
 	// engineering)"), against each line of the posting, keeping its best (see
 	// prepareSelection), and that ranks well enough to choose by. The lookup
-	// adds nothing to the rank: on application 92 its ties were what kept
+	// adds nothing to the rank: on one application its ties were what kept
 	// Tailwind CSS above RAG, a promotion margin being the whole difference.
 	//
 	// Kept, in this order: the applicant's first TECH_LINE.headline names, then
@@ -1046,7 +1046,7 @@ export function selectForJob(candidates: Candidate[], options: SelectionOptions)
 	 * candidate labelled `Python` names Python by definition, and a skill
 	 * CATEGORY's label lists every skill in the group — so `Backend: Python,
 	 * Django, Node.js, …` names most of a posting on its own. Measured on
-	 * application 65, all seven requirements had a non-prose candidate naming
+	 * one application, all seven requirements had a non-prose candidate naming
 	 * them, so this returned true for every item and the guarantee below never
 	 * once fired. A keyword list is the claim; a bullet is the evidence for it,
 	 * and only the second is what this protects.
@@ -1064,7 +1064,7 @@ export function selectForJob(candidates: Candidate[], options: SelectionOptions)
 	 * is true or false.
 	 *
 	 * "The last line naming SQL" used to be written on every trimmed line that
-	 * named a requirement, whether or not another line still did. Application 92
+	 * named a requirement, whether or not another line still did. One application
 	 * had it on five lines for the same requirement, which no reader can square.
 	 * And a line the review vetoed had its sunk score quoted as relevance:
 	 * "off-topic for this job (-1.00)" is the model's verdict wearing the

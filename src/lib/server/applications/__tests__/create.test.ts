@@ -93,11 +93,11 @@ describe('createApplication', () => {
 	it('links the job to the profile and enqueues its match', async () => {
 		const result = await createApplication({
 			profileId: 7,
-			job: { company: 'Citrus Flex B.V.', title: 'Software Engineer' }
+			job: { company: 'Acme Staffing B.V.', title: 'Software Engineer' }
 		});
 
 		expect(insertedInto(jobs)).toMatchObject({
-			company: 'Citrus Flex B.V.',
+			company: 'Acme Staffing B.V.',
 			title: 'Software Engineer',
 			created_manually: true
 		});
@@ -129,7 +129,7 @@ describe('createApplication', () => {
 	it('fills the blanks from the parse, without overwriting what was sent', async () => {
 		await createApplication({
 			profileId: 7,
-			job: { company: 'Citrus Flex B.V.', job_description: 'a posting' },
+			job: { company: 'Acme Staffing B.V.', job_description: 'a posting' },
 			parsed: {
 				title: 'Parsed Title',
 				company: 'Parsed Company',
@@ -140,7 +140,7 @@ describe('createApplication', () => {
 		const job = insertedInto(jobs);
 		expect(job).toMatchObject({
 			// Sent wins.
-			company: 'Citrus Flex B.V.',
+			company: 'Acme Staffing B.V.',
 			// Blank is filled.
 			title: 'Parsed Title',
 			// A structured field the caller has no way to send survives.
@@ -153,7 +153,7 @@ describe('createApplication', () => {
 	it('keeps a reviewed field cleared rather than resurrecting the parse', async () => {
 		await createApplication({
 			profileId: 7,
-			job: { company: 'Citrus Flex B.V.', title: null },
+			job: { company: 'Acme Staffing B.V.', title: null },
 			parsed: { title: 'Parsed Title' } as never,
 			reviewed: true
 		});

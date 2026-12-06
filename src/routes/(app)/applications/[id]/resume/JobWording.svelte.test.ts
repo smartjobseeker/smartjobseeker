@@ -26,12 +26,12 @@ function title(over: Partial<WordingState> = {}): WordingState {
 		entityId: 9,
 		field: 'position',
 		label: 'Position',
-		context: 'Chipta',
+		context: 'Initech',
 		multiline: false,
 		rows: 3,
 		own: 'Lead Engineer',
 		options: [
-			{ id: 1, label: 'Politie', value: 'Senior Python Engineer', note: 'roles like Python' },
+			{ id: 1, label: 'Gemeente', value: 'Senior Python Engineer', note: 'roles like Python' },
 			{ id: 2, label: 'Tech Lead', value: 'Tech Lead', note: null }
 		],
 		pickedId: null,
@@ -85,7 +85,7 @@ describe('JobWording', () => {
 		await open();
 
 		const own = screen.getByRole('button', { name: /Lead Engineer.*your own position/s });
-		const python = screen.getByRole('button', { name: /Senior Python Engineer.*Politie/s });
+		const python = screen.getByRole('button', { name: /Senior Python Engineer.*Gemeente/s });
 		const lead = screen.getByRole('button', { name: /^\s*Tech Lead\s*$/ });
 
 		// The one already printing is marked and cannot be chosen again.

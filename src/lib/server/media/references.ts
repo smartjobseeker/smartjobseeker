@@ -7,7 +7,7 @@
  *   every foreign key to `media_renditions`, read from the schema itself, so a
  *   column added next year is counted without anyone remembering this file.
  *   That is the lesson of the orphan sweep of 2026-08-23, which trusted a
- *   hand-kept list and deleted the Citrus template's artwork.
+ *   hand-kept list and deleted a template's artwork.
  * - **Is it public?** Asked by `/assets/[id]` on every request it cannot
  *   answer from a file. That one is an allowlist, written down, for the reason
  *   that route gives: forgetting a public slot costs an image that does not

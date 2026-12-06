@@ -290,7 +290,7 @@ describe('createFieldVariant', () => {
 			entity: 'work_experience',
 			entityId: 9,
 			field: 'position',
-			label: '  Politie ',
+			label: '  Gemeente ',
 			value: ' Senior Python Engineer ',
 			note: 'roles like Senior Python Developer'
 		});
@@ -298,7 +298,7 @@ describe('createFieldVariant', () => {
 			profile_id: PROFILE_ID,
 			work_experience_id: 9,
 			field: 'position',
-			label: 'Politie',
+			label: 'Gemeente',
 			value: 'Senior Python Engineer',
 			note: 'roles like Senior Python Developer',
 			// The role's own two are sorted 1 and 4; the title's 2 is not counted.

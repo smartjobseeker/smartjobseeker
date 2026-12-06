@@ -141,9 +141,9 @@ describe('versionsOf / setVersions', () => {
 
 describe('versionTagsOf', () => {
 	it('lists version tags in both forms and leaves the base templates to the switches', () => {
-		expect(versionTagsOf(['!resume', 'cv', '!portfolio', 'backend', '!citrus'])).toEqual([
+		expect(versionTagsOf(['!resume', 'cv', '!portfolio', 'backend', '!acme'])).toEqual([
 			'backend',
-			'!citrus'
+			'!acme'
 		]);
 		expect(versionTagsOf([' !CV '])).toEqual([]);
 		expect(versionTagsOf(null)).toEqual([]);
@@ -243,8 +243,8 @@ describe('retiring a version tag', () => {
 	});
 
 	it('keeps it off every template rather than putting it on every version', () => {
-		// Jazzchords: tagged only for the Django version. Dropping the tag alone
-		// would have printed it on every document, the Citrus CV included.
+		// Chordbook: tagged only for the Django version. Dropping the tag alone
+		// would have printed it on every document, a branded CV included.
 		expect(retireVersionTag(['fullstack-django'], 'fullstack-django')).toEqual([
 			'!resume',
 			'!cv',
