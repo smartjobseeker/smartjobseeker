@@ -6,7 +6,7 @@
  */
 
 import { db } from '#lib/server/db/index.ts';
-import { and, desc, eq, gt, inArray } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { api_keys, device_shares, users, verifications } from '#lib/server/db/schema.ts';
 import { areContacts, ensureAcceptedContact } from '#lib/server/contacts.ts';
 import { createNotification } from '#lib/server/notifications.ts';
@@ -129,6 +129,11 @@ export async function unshareDevice(
 		);
 
 	if ((result.rowCount ?? 0) > 0) {
+		// The sharee's tasks that were pinned to this device go back to
+		// "pick a device for me". The pin outlived the share, and a scheduled
+		// run took it without asking whether the share was still there.
+		await unpinTasksFromDevice(apiKeyId, sharedWithUserId);
+
 		// Drop any credentials this owner had shared with the contact if no
 		// other devices of theirs remain shared — credentials are unusable
 		// without a device of the owner to run on.
@@ -136,6 +141,20 @@ export async function unshareDevice(
 	}
 
 	return (result.rowCount ?? 0) > 0;
+}
+
+/**
+ * Clear a device from the tasks of one user's profiles. The run-time check in
+ * the worker (`resolveRunDevice`) ignores a pin its owner may no longer use,
+ * so this is the tidy half: the task page then shows what will happen.
+ */
+export async function unpinTasksFromDevice(apiKeyId: number, userId: string): Promise<number> {
+	const result = await db.execute(sql`
+		UPDATE search_tasks SET sjsbrowser_api_key = NULL
+		WHERE sjsbrowser_api_key = ${apiKeyId}
+		  AND profile_id IN (SELECT id FROM profiles WHERE user_id = ${userId})
+	`);
+	return result.rowCount ?? 0;
 }
 
 /** List shares for a specific device (who it's shared with). */
