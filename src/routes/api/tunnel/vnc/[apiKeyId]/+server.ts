@@ -1,6 +1,10 @@
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
+import {
+	parseIntParam,
+	refuseDemoBrowserControl,
+	requireAuth
+} from '#lib/server/utils/api-helpers.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
 import { tunnelControlFetch } from '#lib/server/tunnel-control.ts';
 
@@ -18,9 +22,7 @@ export const POST: RequestHandler = async ({ locals, params }) => {
 
 	// Demo users get a read-only browser view — never interactive control of the
 	// (shared, logged-in) browser. Defense in depth behind the hidden UI control.
-	if ((user as { is_demo?: boolean }).is_demo) {
-		throw error(403, "Interactive control isn't available in demo mode");
-	}
+	refuseDemoBrowserControl(user);
 
 	if (!(await hasDeviceAccess(apiKeyId, user.id))) {
 		throw error(403, 'Not authorized for this device');
