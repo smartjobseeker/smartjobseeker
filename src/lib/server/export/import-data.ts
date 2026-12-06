@@ -63,8 +63,23 @@ import {
 	type MediaLibraryIdMaps
 } from './import-media-library';
 import { legacyNoteEntries } from './legacy-notes';
+import { CHEAT_SHEET_COLUMNS, STORY_COLUMNS } from './export-columns';
+import { listOf, restored } from './export-rows';
+import { entityAtPosition } from './entity-map';
+import {
+	importApplication,
+	importTextHistory,
+	type AccountWorkContext
+} from './import-account-work';
 import { salaryFromExport, storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
-import type { ExportData, ExportedProfileData, FullExportData } from './types';
+import type {
+	ExportData,
+	ExportedApplication,
+	ExportedCheatSheet,
+	ExportedProfileData,
+	ExportedProjectStory,
+	FullExportData
+} from './types';
 import {
 	certificateFilesByName,
 	restoreCertificateFiles
@@ -85,6 +100,8 @@ interface ImportOptions {
 	templateAssets?: Map<string, Buffer>;
 	/** The media library's originals and renditions from the archive, keyed by archive path. */
 	libraryFiles?: Map<string, Buffer>;
+	/** What is attached to a full account's applications, keyed by archive path. */
+	applicationFiles?: Map<string, Buffer>;
 }
 
 interface ImportResult {
@@ -140,7 +157,8 @@ export async function importExportData(
 	userId: string,
 	options: ImportOptions = {}
 ): Promise<ImportResult> {
-	const { overwriteProfileId, documentTexts, templateAssets, libraryFiles } = options;
+	const { overwriteProfileId, documentTexts, templateAssets, libraryFiles, applicationFiles } =
+		options;
 	// The library comes back only with its files: rows without originals are
 	// nothing to restore.
 	const library = data.media_library && libraryFiles ? data.media_library : null;
@@ -231,7 +249,8 @@ export async function importExportData(
 		applicationsImported = await importFullAccountEntities(
 			profileId,
 			data as FullExportData,
-			mediaMaps
+			mediaMaps,
+			{ profileId, created: translationIds, files: applicationFiles }
 		);
 	}
 
@@ -953,31 +972,35 @@ function slotSources(
 async function importFullAccountEntities(
 	profileId: number,
 	data: FullExportData,
-	mediaMaps: MediaLibraryIdMaps
+	mediaMaps: MediaLibraryIdMaps,
+	work: AccountWorkContext
 ): Promise<number> {
-	// Project stories
-	for (const ps of data.project_stories ?? []) {
-		await dbDirect.insert(project_stories).values({
-			profile_id: profileId,
-			sort: ps.sort ?? null,
-			title: ps.title || null,
-			situation: ps.situation || null,
-			task: ps.task || null,
-			action: ps.action || null,
-			result: ps.result || null,
-			reflection: ps.reflection || null,
-			category: ps.category || null
-		});
+	// Project stories, each with the project it is about and its earlier versions.
+	for (const ps of listOf(data.project_stories) as ExportedProjectStory[]) {
+		const about = entityAtPosition(ps?.about, work.created);
+		const [story] = await dbDirect
+			.insert(project_stories)
+			.values({
+				...restored(project_stories, STORY_COLUMNS, ps),
+				profile_id: profileId,
+				work_experience_project_id:
+					about?.entity_type === 'work_experience_project' ? about.entity_id : null,
+				side_project_id: about?.entity_type === 'side_project' ? about.entity_id : null
+			} as typeof project_stories.$inferInsert)
+			.returning({ id: project_stories.id });
+		await importTextHistory('story', story.id, ps?.history);
 	}
 
 	// Cheat sheets
-	for (const cs of data.cheat_sheets ?? []) {
-		await dbDirect.insert(cheat_sheets).values({
-			profile_id: profileId,
-			sort: cs.sort ?? null,
-			title: cs.title || null,
-			content: cs.content || null
-		});
+	for (const cs of listOf(data.cheat_sheets) as ExportedCheatSheet[]) {
+		const [sheet] = await dbDirect
+			.insert(cheat_sheets)
+			.values({
+				...restored(cheat_sheets, CHEAT_SHEET_COLUMNS, cs),
+				profile_id: profileId
+			} as typeof cheat_sheets.$inferInsert)
+			.returning({ id: cheat_sheets.id });
+		await importTextHistory('cheat_sheet', sheet.id, cs?.history);
 	}
 
 	// Blog posts, every one as a draft: an imported profile publishes nothing
@@ -1015,6 +1038,7 @@ async function importFullAccountEntities(
 				.values(images.map((i) => ({ post_id: inserted.id, rendition_id: i.id })))
 				.onConflictDoNothing();
 		}
+		await importTextHistory('post', inserted.id, p.history);
 	}
 
 	// Salary asks, in either shape: an export from before the salary split
@@ -1046,24 +1070,32 @@ async function importFullAccountEntities(
 	// created_manually so it is not mistaken for a live scrape.
 	let applicationsImported = 0;
 
-	for (const app of data.applications ?? []) {
+	// The payload lists them newest first. Oldest first here, so their ids
+	// follow their age as they did where they came from.
+	for (const app of (listOf(data.applications) as ExportedApplication[]).reverse()) {
+		if (!app || typeof app !== 'object') continue;
 		let jobId: number | null = null;
+		// A payload is an uploaded file: only text is taken for these three.
+		const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
+		const sourceUrl = text(app.source_url);
+		const jobTitle = text(app.job_title);
+		const company = text(app.company);
 
-		if (app.source_url) {
+		if (sourceUrl) {
 			const existing = await dbDirect.query.jobs.findFirst({
-				where: eq(jobs.source_url, app.source_url),
+				where: eq(jobs.source_url, sourceUrl),
 				columns: { id: true }
 			});
 			jobId = existing?.id ?? null;
 		}
 
-		if (jobId === null && (app.job_title || app.company || app.source_url)) {
+		if (jobId === null && (jobTitle || company || sourceUrl)) {
 			const [createdJob] = await dbDirect
 				.insert(jobs)
 				.values({
-					title: app.job_title || null,
-					company: app.company || null,
-					source_url: app.source_url || null,
+					title: jobTitle,
+					company,
+					source_url: sourceUrl,
 					created_manually: true,
 					date_created: new Date()
 				})
@@ -1071,36 +1103,10 @@ async function importFullAccountEntities(
 			jobId = createdJob.id;
 		}
 
-		const [createdApp] = await dbDirect
-			.insert(applications)
-			.values({
-				profile_id: profileId,
-				job_id: jobId,
-				status: app.status || 'draft',
-				application_sent_date: toDateString(app.application_sent_date),
-				salary_expectation: app.salary_expectation?.toString() ?? null,
-				salary_currency: app.salary_currency || null,
-				salary_period: app.salary_period || null,
-				date_created: new Date()
-			})
-			.returning({ id: applications.id });
-
-		for (const letter of app.letters ?? []) {
-			await dbDirect.insert(application_letters).values({
-				application_id: createdApp.id,
-				letter_type: letter.type || 'cover_letter',
-				title: letter.title || null,
-				content: letter.content || null
-			});
-		}
-
-		for (const question of app.questions ?? []) {
-			await dbDirect.insert(application_questions).values({
-				application_id: createdApp.id,
-				question: question.question || '',
-				answer: question.answer || null
-			});
-		}
+		// The application and everything filed under it: letters and answers
+		// with their histories, the stage history, the timeline with its files,
+		// and the versions made for the job (import-account-work.ts).
+		const createdApp = { id: await importApplication(app, jobId, work) };
 
 		// Which picture went up on this platform, where the library came along.
 		for (const record of app.media ?? []) {

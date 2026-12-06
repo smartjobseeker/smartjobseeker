@@ -89,14 +89,14 @@ export const actions: Actions = {
 		try {
 			// Build export data
 			const options = { includeMedia: format === 'zip', includeDocuments };
-			const {
-				data: exportData,
-				documentFiles,
-				templateAssets,
-				libraryFiles
-			} = scope === 'full'
-				? await buildFullExport(profileId, options)
-				: await buildProfileExport(profileId, options);
+			const built =
+				scope === 'full'
+					? await buildFullExport(profileId, options)
+					: await buildProfileExport(profileId, options);
+			const { data: exportData, documentFiles, templateAssets, libraryFiles } = built;
+			// What is attached to the applications: the files on their timelines
+			// and the CVs that were sent. Only the full account has any.
+			const applicationFiles = 'applicationFiles' in built ? built.applicationFiles : [];
 
 			const profileName = await getProfileName(profileId);
 
@@ -105,7 +105,10 @@ export const actions: Actions = {
 			let fileType: 'zip' | 'json';
 
 			if (format === 'zip') {
-				buffer = await createExportZip(exportData, documentFiles, templateAssets, libraryFiles);
+				buffer = await createExportZip(exportData, documentFiles, templateAssets, [
+					...libraryFiles,
+					...applicationFiles
+				]);
 				filename = `${profileName}-${scope}.zip`;
 				fileType = 'zip';
 			} else {

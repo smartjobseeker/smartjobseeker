@@ -4,15 +4,16 @@
 
 import { dbDirect } from '#lib/server/db/index.ts';
 import { eq, asc } from 'drizzle-orm';
-import {
-	applications as applicationsTable,
-	project_stories,
-	cheat_sheets,
-	posts,
-	profiles
-} from '#lib/server/db/schema.ts';
-import { POST_COLUMNS } from './export-columns';
+import { project_stories, cheat_sheets, posts, profiles } from '#lib/server/db/schema.ts';
+import { CHEAT_SHEET_COLUMNS, POST_COLUMNS, STORY_COLUMNS } from './export-columns';
 import { buildProfileExport } from './export-profile';
+import {
+	buildApplicationExport,
+	buildConversationExport,
+	textHistory
+} from './export-account-work';
+import { entityPosition } from './entity-map';
+import { carried } from './export-rows';
 import { normalizeAdjustments, storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
 import type {
 	ArchiveFilePayload,
@@ -23,8 +24,7 @@ import type {
 	ExportedProjectStory,
 	ExportedCheatSheet,
 	ExportedPost,
-	ExportedSalarySettings,
-	ExportedApplication
+	ExportedSalarySettings
 } from './types';
 
 /**
@@ -38,50 +38,38 @@ export async function buildFullExport(
 	documentFiles: DocumentFilePayload[];
 	templateAssets: TemplateAssetPayload[];
 	libraryFiles: ArchiveFilePayload[];
+	/** What is attached to the applications; in the archive beside the library. */
+	applicationFiles: ArchiveFilePayload[];
 }> {
 	// Start with profile data
 	const {
 		data: profileExport,
 		documentFiles,
 		templateAssets,
-		libraryFiles
+		libraryFiles,
+		entityPositions
 	} = await buildProfileExport(profileId, options);
 
 	// Fetch additional data
-	const [projectStoriesData, cheatSheetsData, postsData, profile, applications] = await Promise.all(
-		[
+	const [projectStoriesData, cheatSheetsData, postsData, profile, work, conversations] =
+		await Promise.all([
 			// Project stories
 			dbDirect.query.project_stories.findMany({
 				where: eq(project_stories.profile_id, profileId),
-				columns: {
-					sort: true,
-					title: true,
-					situation: true,
-					task: true,
-					action: true,
-					result: true,
-					reflection: true,
-					category: true
-				},
 				orderBy: asc(project_stories.sort)
 			}),
 
 			// Cheat sheets
 			dbDirect.query.cheat_sheets.findMany({
 				where: eq(cheat_sheets.profile_id, profileId),
-				columns: {
-					sort: true,
-					title: true,
-					content: true
-				},
 				orderBy: asc(cheat_sheets.sort)
 			}),
 
-			// Blog posts
+			// Blog posts. The id is read for the history and stays out of the payload.
 			dbDirect.query.posts.findMany({
 				where: eq(posts.profile_id, profileId),
 				with: { images: { columns: { rendition_id: true } } },
-				columns: POST_COLUMNS,
+				columns: { ...POST_COLUMNS, id: true },
 				orderBy: asc(posts.date_created)
 			}),
 
@@ -95,59 +83,41 @@ export async function buildFullExport(
 				}
 			}),
 
-			// Applications with related data
-			dbDirect.query.applications.findMany({
-				where: eq(applicationsTable.profile_id, profileId),
-				with: {
-					job: {
-						columns: {
-							title: true,
-							company: true,
-							source_url: true
-						}
-					},
-					application_letters: {
-						columns: {
-							letter_type: true,
-							title: true,
-							content: true
-						}
-					},
-					application_questions: {
-						columns: {
-							question: true,
-							answer: true
-						}
-					},
-					// Which picture went up on this platform: the rendition travels in
-					// the media library, so a record is only worth carrying with it.
-					application_media: {
-						columns: { rendition_id: true, date_uploaded: true }
-					}
-				},
-				orderBy: (t, { desc }) => desc(t.date_created)
-			})
-		]
-	);
+			// Applications, with everything filed under them
+			buildApplicationExport(profileId, entityPositions, {
+				// The same switch the media library goes by: an archive, not data only.
+				withFiles: !!options.includeMedia,
+				withMediaLibrary: !!profileExport.media_library
+			}),
 
-	// Transform project stories
-	const exportedProjectStories: ExportedProjectStory[] = projectStoriesData.map((ps) => ({
-		sort: ps.sort,
-		title: ps.title || undefined,
-		situation: ps.situation || undefined,
-		task: ps.task || undefined,
-		action: ps.action || undefined,
-		result: ps.result || undefined,
-		reflection: ps.reflection || undefined,
-		category: ps.category || undefined
-	}));
+			buildConversationExport(profileId)
+		]);
 
-	// Transform cheat sheets
-	const exportedCheatSheets: ExportedCheatSheet[] = cheatSheetsData.map((cs) => ({
-		sort: cs.sort,
-		title: cs.title || undefined,
-		content: cs.content || undefined
-	}));
+	// Stories, each with the project it is about and its earlier versions.
+	const exportedProjectStories: ExportedProjectStory[] = [];
+	for (const story of projectStoriesData) {
+		const about = story.work_experience_project_id
+			? entityPosition('work_experience_project', story.work_experience_project_id, entityPositions)
+			: story.side_project_id
+				? entityPosition('side_project', story.side_project_id, entityPositions)
+				: null;
+		exportedProjectStories.push({
+			...carried(story, STORY_COLUMNS),
+			...(about ? { about } : {}),
+			history: await textHistory('story', story.id)
+		});
+	}
+
+	const exportedCheatSheets: ExportedCheatSheet[] = [];
+	for (const sheet of cheatSheetsData) {
+		exportedCheatSheets.push({
+			...carried(sheet, CHEAT_SHEET_COLUMNS),
+			history: await textHistory('cheat_sheet', sheet.id)
+		});
+	}
+
+	const postHistories = new Map<number, Awaited<ReturnType<typeof textHistory>>>();
+	for (const p of postsData) postHistories.set(p.id, await textHistory('post', p.id));
 
 	// Transform posts. A cover travels only with the media library it is in.
 	const exportedPosts: ExportedPost[] = postsData.map((p) => ({
@@ -163,7 +133,8 @@ export async function buildFullExport(
 		canonical_url: p.canonical_url || undefined,
 		indexable: p.indexable,
 		featured: p.featured,
-		language: p.language || undefined
+		language: p.language || undefined,
+		history: postHistories.get(p.id)
 	}));
 
 	// Transform salary settings
@@ -172,38 +143,6 @@ export async function buildFullExport(
 		freelance: storedFreelance(profile?.salary_freelance),
 		adjustments: normalizeAdjustments(profile?.salary_adjustments)
 	};
-
-	// Transform applications
-	const exportedApplications: ExportedApplication[] = applications.map((app) => ({
-		status: app.status || undefined,
-		job_title: app.job?.title || undefined,
-		company: app.job?.company || undefined,
-		source_url: app.job?.source_url || undefined,
-		// application_sent_date is a Drizzle date() column → already string YYYY-MM-DD.
-		application_sent_date: app.application_sent_date || undefined,
-		salary_expectation: app.salary_expectation ? Number(app.salary_expectation) : undefined,
-		salary_currency: app.salary_currency || undefined,
-		salary_period: app.salary_period || undefined,
-		letters: app.application_letters.map(
-			(l: { letter_type: string; title: string | null; content: string | null }) => ({
-				type: l.letter_type || undefined,
-				title: l.title || undefined,
-				content: l.content || undefined
-			})
-		),
-		questions: app.application_questions.map(
-			(q: { question: string | null; answer: string | null }) => ({
-				question: q.question || undefined,
-				answer: q.answer || undefined
-			})
-		),
-		media: profileExport.media_library
-			? app.application_media.map((m) => ({
-					rendition: m.rendition_id,
-					date_uploaded: m.date_uploaded
-				}))
-			: undefined
-	}));
 
 	// Build full export data
 	const exportData: FullExportData = {
@@ -221,8 +160,15 @@ export async function buildFullExport(
 		cheat_sheets: exportedCheatSheets,
 		posts: exportedPosts,
 		salary_settings: exportedSalarySettings,
-		applications: exportedApplications
+		applications: work.applications,
+		assistant_conversations: conversations
 	};
 
-	return { data: exportData, documentFiles, templateAssets, libraryFiles };
+	return {
+		data: exportData,
+		documentFiles,
+		templateAssets,
+		libraryFiles,
+		applicationFiles: work.files
+	};
 }

@@ -112,6 +112,18 @@ export type TranslationTarget =
 	| { kind: 'reference'; reference_index: number }
 	| { kind: 'field_variant'; field_variant_index: number };
 
+/**
+ * Where a row of the profile sits in the payload: the overlay's targets, and
+ * the three kinds no translation names. Written where a row outside the
+ * profile names one inside it (a decision of a version made for one job, a
+ * story's project); see entity-map.ts.
+ */
+export type EntityPosition =
+	| TranslationTarget
+	| { kind: 'tech_skill'; category_index: number; skill_index: number }
+	| { kind: 'work_experience_technology'; work_experience_index: number; technology_index: number }
+	| { kind: 'work_experience_project'; work_experience_index: number; project_index: number };
+
 export interface ExportedTranslation {
 	target: TranslationTarget;
 	field: string;
@@ -585,12 +597,36 @@ export interface ExportedProjectStory {
 	result?: string;
 	reflection?: string;
 	category?: string;
+	/** The project it is about, by its position in the profile. */
+	about?: EntityPosition;
+	/** Its earlier versions, oldest first. In no export before 2026-12-06. */
+	history?: ExportedTextVersion[];
 }
 
 export interface ExportedCheatSheet {
 	sort?: number | null;
 	title?: string;
 	content?: string;
+	history?: ExportedTextVersion[];
+}
+
+/** An earlier version of a text (TEXT_VERSION in export-columns.ts). */
+export interface ExportedTextVersion {
+	date_created?: string;
+	content?: string;
+	/** Who wrote it: the person, the assistant, a restore. */
+	source?: string;
+	ai_feedback?: string;
+	user_request?: string;
+}
+
+/** A file the archive carries beside `data.json`. */
+export interface ExportedArchiveFile {
+	/** What its uploader called it. */
+	name: string;
+	type?: string;
+	/** Absent in a data-only export, and for a file whose bytes were gone. */
+	archivePath?: string;
 }
 
 /** A blog post; see POST_COLUMNS for what is carried and why. */
@@ -615,6 +651,8 @@ export interface ExportedPost {
 	indexable?: boolean;
 	featured?: boolean;
 	language?: string;
+	/** Its earlier versions, oldest first. */
+	history?: ExportedTextVersion[];
 }
 
 /**
@@ -662,6 +700,14 @@ export interface ExportedJobMatch {
 	matched_at?: string;
 }
 
+/**
+ * An application, with everything filed under it.
+ *
+ * Until 2026-12-06 this was a status, a date, the salary ask and the current
+ * text of its letters and answers. The fields from `date_created` down are in
+ * no export before that. Each carried column keeps its column's name; see
+ * APPLICATION_COLUMNS in export-columns.ts for the list and the reasons.
+ */
 export interface ExportedApplication {
 	status?: string;
 	job_title?: string;
@@ -681,6 +727,38 @@ export interface ExportedApplication {
 	questions?: ExportedApplicationQuestion[];
 	/** Which picture went up on this platform and when, by rendition source id. */
 	media?: { rendition: string; date_uploaded: string }[];
+
+	date_created?: string;
+	status_step?: string;
+	application_seen_date?: string;
+	discontinued_reason?: string;
+	discontinued_note?: string;
+	snoozed_until?: string;
+	snooze_reason?: string;
+	/** `InterviewRound[]` of `#lib/application-status.ts`. */
+	interview_rounds?: unknown[];
+	anonymous?: boolean;
+	cv_sent_through?: string;
+	cv_type_sent?: string;
+	cv_version_sent?: string;
+	cv_template_sent?: string;
+	cv_locale_sent?: string;
+	/** The file that was sent. */
+	cv_sent_file?: ExportedArchiveFile;
+	/**
+	 * Written by a model from the timeline: the running summary, the terms of
+	 * an offer and the key facts. For reading. The import leaves them out and
+	 * they are written again from the timeline it brings back.
+	 */
+	context_summary?: string;
+	offer_terms?: unknown;
+	context_details?: unknown;
+	/** Every move from one stage to the next, oldest first. */
+	stage_history?: ExportedStageMove[];
+	/** The timeline, in the order its entries were added. */
+	timeline?: ExportedTimelineEntry[];
+	/** The versions of the CV made for this job. */
+	cv_versions?: ExportedTailoredVersion[];
 }
 
 export interface ExportedApplicationLetter {
@@ -688,11 +766,100 @@ export interface ExportedApplicationLetter {
 	/** What it is called where the type does not tell two of them apart. */
 	title?: string;
 	content?: string;
+	sort?: number;
+	status?: string;
+	history?: ExportedTextVersion[];
 }
 
 export interface ExportedApplicationQuestion {
 	question?: string;
 	answer?: string;
+	sort?: number;
+	history?: ExportedTextVersion[];
+}
+
+export interface ExportedStageMove {
+	date_created?: string;
+	from_status?: string;
+	to_status?: string;
+	description?: string;
+	step?: string;
+	action?: string;
+	action_date?: string;
+}
+
+export interface ExportedTimelineEntry {
+	record_type?: string;
+	title?: string;
+	content?: string;
+	event_date?: string;
+	step?: string;
+	sort?: number;
+	contacts?: unknown[];
+	source_meta?: unknown;
+	extraction_status?: string;
+	/** A model's short reading of the entry. For reading; not imported. */
+	digest?: unknown;
+	derived_at?: string;
+	date_created?: string;
+	date_updated?: string;
+	/** The move it was written at, by its position in `stage_history`. */
+	stage_move?: number;
+	attachment?: ExportedArchiveFile;
+}
+
+/** What a version made for one job decided about one row of the profile. */
+export interface ExportedVersionDecision {
+	target: EntityPosition;
+	action?: string;
+	sort?: number;
+	reason?: string;
+	source?: string;
+}
+
+/** A word the job uses for a skill, added to one group of the version. */
+export interface ExportedVersionSkillWord {
+	category_index: number;
+	name?: string;
+	reason?: string;
+	/** The skill it sits before; absent, it goes last. */
+	before?: { category_index: number; skill_index: number };
+}
+
+export interface ExportedTailoredVersion {
+	status?: string;
+	sort?: number;
+	slug?: string;
+	name?: string;
+	toggles?: unknown;
+	/**
+	 * Whether the slug is the one an application's own version gets, which
+	 * carries the application's id and is made again for the new one.
+	 */
+	own_slug?: boolean;
+	/** The library versions it is built on, by slug. */
+	extends_from?: string[];
+	decisions?: ExportedVersionDecision[];
+	skill_words?: ExportedVersionSkillWord[];
+}
+
+/**
+ * A conversation with the assistant. For reading: the import does not bring
+ * these back (see CONVERSATION_COLUMNS).
+ */
+export interface ExportedConversation {
+	title?: string;
+	date_created?: string;
+	last_message_at?: string;
+	messages: ExportedConversationMessage[];
+}
+
+export interface ExportedConversationMessage {
+	role?: string;
+	content?: string;
+	date_created?: string;
+	/** Changes the assistant proposed in this message, and what became of each. */
+	proposals?: Record<string, unknown>[];
 }
 
 // Complete export data structure
@@ -713,6 +880,8 @@ export interface FullExportData extends ExportEnvelope {
 	saved_jobs?: ExportedSavedJob[];
 	job_matches?: ExportedJobMatch[];
 	applications?: ExportedApplication[];
+	/** In no export before 2026-12-06. */
+	assistant_conversations?: ExportedConversation[];
 }
 
 export type ExportData = ProfileExportData | FullExportData;

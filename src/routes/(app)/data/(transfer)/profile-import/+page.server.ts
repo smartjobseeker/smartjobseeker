@@ -121,7 +121,7 @@ export const actions: Actions = {
 			if (isZip) {
 				// Handle ZIP import (v2.0 format with media)
 				const buffer = Buffer.from(await file.arrayBuffer());
-				const { data, mediaFiles, documentTexts, templateAssets, libraryFiles } =
+				const { data, mediaFiles, documentTexts, templateAssets, libraryFiles, applicationFiles } =
 					await parseExportZip(buffer);
 
 				if (!validateExportData(data)) {
@@ -154,7 +154,8 @@ export const actions: Actions = {
 					overwriteProfileId,
 					documentTexts,
 					templateAssets,
-					libraryFiles
+					libraryFiles,
+					applicationFiles
 				});
 
 				// Import media files if present
