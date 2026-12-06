@@ -40,9 +40,41 @@ describe('evaluateSignals', () => {
 		const s = quiet();
 		s.queues = [
 			{ name: 'feed-import', waiting: 50, oldestWaitingMin: 2 },
-			{ name: 'ats-board', waiting: 1, oldestWaitingMin: 46 }
+			{ name: 'rescrape', waiting: 1, oldestWaitingMin: 46 }
 		];
-		expect(keys(s)).toEqual(['queue-depth:feed-import', 'queue-age:ats-board']);
+		expect(keys(s)).toEqual(['queue-depth:feed-import', 'queue-age:rescrape']);
+	});
+
+	it('lets a nightly batch queue be deep and slow, and fires once it has stalled', () => {
+		const s = quiet();
+		// The sweep an hour in: thousands waiting, the oldest for an hour.
+		s.queues = [
+			{ name: 'ats-board', waiting: 12_200, oldestWaitingMin: 60 },
+			{ name: 'corpus-match', waiting: 300, oldestWaitingMin: 200 }
+		];
+		expect(keys(s)).toEqual([]);
+
+		s.queues = [
+			{ name: 'ats-board', waiting: 9_000, oldestWaitingMin: 240 },
+			{ name: 'corpus-match', waiting: 300, oldestWaitingMin: 360 }
+		];
+		expect(keys(s)).toEqual(['queue-age:ats-board', 'queue-age:corpus-match']);
+	});
+
+	it('fires when the matcher loop has gone silent or has no beat on record', () => {
+		const s = quiet();
+		s.matcherBeatMin = 3;
+		expect(keys(s)).toEqual([]);
+		s.matcherBeatMin = 15;
+		expect(keys(s)).toEqual(['matcher-silent']);
+		s.matcherBeatMin = null;
+		expect(keys(s)).toEqual(['matcher-silent']);
+		// A heartbeat that could not be read is not an alert.
+		s.matcherBeatMin = undefined;
+		expect(keys(s)).toEqual([]);
+		// The threshold is a setting.
+		s.matcherBeatMin = 20;
+		expect(evaluateSignals(s, { ...t, matcherSilentMin: 30 })).toEqual([]);
 	});
 
 	it('fires on a stuck run', () => {

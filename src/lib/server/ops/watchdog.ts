@@ -2,9 +2,9 @@
  * The operator's watchdog: looks at the things that break quietly and tells
  * someone. GlitchTip sees exceptions; it does not see a queue that stopped
  * moving, a run that has hung for three hours, every scheduled run failing on
- * our side, the LLM bill heading for the daily cap, or a provider refusing
- * calls over its own bill. Those are what this checks, every few minutes, from
- * inside the worker.
+ * our side, a matcher loop that stopped scoring, the LLM bill heading for the
+ * daily cap, or a provider refusing calls over its own bill. Those are what
+ * this checks, every few minutes, from inside the worker.
  *
  * What it cannot see is itself: a dead worker, or a dead box, runs no
  * watchdog. That is /api/health's job, read by something outside (see
@@ -32,6 +32,8 @@ import { getAtsBoardQueue } from '#lib/server/queue/ats-board-queue.ts';
 import { getCorpusMatchQueue } from '#lib/server/queue/corpus-match-queue.ts';
 import { getRescrapeQueue } from '#lib/server/queue/rescrape-queue.ts';
 import { getSearchFormProbeQueue } from '#lib/server/queue/search-form-probe-queue.ts';
+import { getMatchQueue } from '#lib/server/queue/match-queue.ts';
+import { matcherLastBeatAgeMs } from '#lib/server/job/matcher-state.ts';
 import { AUTH_SETUP_FAILURE_KINDS } from '#lib/import-tasks/failure-kinds.ts';
 import { sendOpsNotice, type OpsNotice } from './notify';
 
@@ -62,6 +64,11 @@ export interface Signals {
 	llm: { spentUsd: number; limitUsd: number };
 	/** The latest billing refusal per provider inside the refusal window. */
 	providerRefusals: ProviderRefusal[];
+	/**
+	 * Minutes since the matcher loop last beat; null when no beat is on record.
+	 * Left out (undefined) when it could not be read, which is not an alert.
+	 */
+	matcherBeatMin?: number | null;
 }
 
 export interface Thresholds {
@@ -73,7 +80,25 @@ export interface Thresholds {
 	failureRate: number;
 	llmSpendFraction: number;
 	providerRefusalWindowMin: number;
+	/** Optional so a caller's fixed set of thresholds keeps working; 15 when left out. */
+	matcherSilentMin?: number;
 }
+
+const DEFAULT_MATCHER_SILENT_MIN = 15;
+
+/**
+ * Queues that are filled in one go and worked off over hours. The nightly
+ * sweep puts every board (about 12,200) on `ats-board` and takes about an
+ * hour, and `corpus-match` gets one job per profile on a single lane, so the
+ * general limits (50 waiting, 45 minutes) fired every night on a queue doing
+ * exactly what it should. For these, depth is not a signal at all, and the
+ * oldest job may wait as long as a whole batch reasonably takes. Past that it
+ * has stalled.
+ */
+export const BATCH_QUEUE_AGE_MIN: Readonly<Record<string, number>> = {
+	'ats-board': 240,
+	'corpus-match': 360
+};
 
 function numberEnv(name: string, fallback: number): number {
 	const n = Number(getEnv(name, String(fallback)));
@@ -97,7 +122,10 @@ export function thresholdsFromEnv(): Thresholds {
 		// Three checks: long enough that a blocked provider, which the matcher
 		// retries every few minutes, keeps it firing; short enough that it clears
 		// soon after the limit is raised.
-		providerRefusalWindowMin: numberEnv('SJS_ALERT_PROVIDER_REFUSAL_WINDOW_MIN', 15)
+		providerRefusalWindowMin: numberEnv('SJS_ALERT_PROVIDER_REFUSAL_WINDOW_MIN', 15),
+		// The loop beats before every profile and every job, so a quarter of an
+		// hour of silence is a loop that stopped, not one busy with a backlog.
+		matcherSilentMin: numberEnv('SJS_ALERT_MATCHER_SILENT_MIN', DEFAULT_MATCHER_SILENT_MIN)
 	};
 }
 
@@ -115,20 +143,38 @@ export function evaluateSignals(s: Signals, t: Thresholds): FiringAlert[] {
 	const alerts: FiringAlert[] = [];
 
 	for (const q of s.queues) {
-		if (q.waiting >= t.queueWaiting) {
+		const batchAgeMin = BATCH_QUEUE_AGE_MIN[q.name];
+		const ageMin = batchAgeMin ?? t.queueAgeMin;
+		if (batchAgeMin === undefined && q.waiting >= t.queueWaiting) {
 			alerts.push({
 				key: `queue-depth:${q.name}`,
 				summary: `Queue ${q.name} has ${q.waiting} jobs waiting`,
 				detail: `${q.waiting} waiting (alert at ${t.queueWaiting}). Is its worker running and picking jobs up?`
 			});
 		}
-		if (q.oldestWaitingMin !== null && q.oldestWaitingMin >= t.queueAgeMin) {
+		if (q.oldestWaitingMin !== null && q.oldestWaitingMin >= ageMin) {
 			alerts.push({
 				key: `queue-age:${q.name}`,
 				summary: `Queue ${q.name}: oldest job waiting ${Math.round(q.oldestWaitingMin)} min`,
-				detail: `The oldest ready job in ${q.name} has waited ${Math.round(q.oldestWaitingMin)} minutes (alert at ${t.queueAgeMin}). A hung run can hold a queue; check the active jobs.`
+				detail: `The oldest ready job in ${q.name} has waited ${Math.round(q.oldestWaitingMin)} minutes (alert at ${ageMin}). A hung run can hold a queue; check the active jobs.`
 			});
 		}
+	}
+
+	const silentMin = t.matcherSilentMin ?? DEFAULT_MATCHER_SILENT_MIN;
+	if (
+		s.matcherBeatMin === null ||
+		(s.matcherBeatMin !== undefined && s.matcherBeatMin >= silentMin)
+	) {
+		const since =
+			s.matcherBeatMin === null
+				? 'has no heartbeat on record'
+				: `last beat ${Math.round(s.matcherBeatMin)} min ago`;
+		alerts.push({
+			key: 'matcher-silent',
+			summary: `The matcher loop ${since}`,
+			detail: `The loop that scores new jobs beats before every profile and every job, and ${since} (alert at ${silentMin} minutes). New imports are not being scored. Check the worker log for a matcher cycle that never returned.`
+		});
 	}
 
 	if (s.stuckRuns.count > 0) {
@@ -188,7 +234,9 @@ function watchedQueues(): Array<[string, () => Queue]> {
 		['ats-board', getAtsBoardQueue],
 		['corpus-match', getCorpusMatchQueue],
 		['rescrape', getRescrapeQueue],
-		['search-form-probe', getSearchFormProbeQueue]
+		['search-form-probe', getSearchFormProbeQueue],
+		// A person pressed "match this now" and is waiting on it.
+		['matcher', getMatchQueue]
 	] as Array<[string, () => Queue]>;
 }
 
@@ -250,9 +298,18 @@ export async function collectSignals(t: Thresholds, now: number = Date.now()): P
 		byKind[kind] = (byKind[kind] ?? 0) + n;
 	}
 
+	let matcherBeatMin: number | null | undefined;
+	try {
+		const age = await matcherLastBeatAgeMs(now);
+		matcherBeatMin = age === null ? null : age / 60_000;
+	} catch (err) {
+		console.warn('[Ops] Could not read the matcher heartbeat:', err);
+	}
+
 	const stuckRow = stuck.rows[0];
 	return {
 		queues,
+		matcherBeatMin,
 		stuckRuns: {
 			count: Number(stuckRow?.count ?? 0),
 			oldestMin: stuckRow?.oldest_min == null ? null : Number(stuckRow.oldest_min)
