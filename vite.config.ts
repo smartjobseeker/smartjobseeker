@@ -4,6 +4,30 @@ import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { sentrySvelteKit } from '@sentry/sveltekit/vite';
 import { defineConfig } from 'vite';
+import { baseDirectives, type KitOptions } from './src/lib/server/net/content-security-policy.ts';
+
+/**
+ * SvelteKit's own options (SvelteKit 3 takes them here; there is no
+ * svelte.config.js). `vitest.config.ts` passes the same ones: every run of the
+ * plugin writes them to `.svelte-kit/generated`, which a running dev server
+ * reads, so a test run with other options changes the server under it. With a
+ * bare `sveltekit()` there, the first unit test run switched the dev server's
+ * page policy off until its next restart.
+ *
+ * For the same reason nothing here may depend on the environment: a test run
+ * started with `docker compose exec` does not have the dev server's variables.
+ */
+export function kitConfig(): KitOptions {
+	return {
+		preprocess: vitePreprocess(),
+		adapter: adapter(),
+		// The page policy, see `content-security-policy.ts`. No 'unsafe-inline'
+		// for scripts, so SvelteKit signs its own inline script with a nonce per
+		// response; the request hook adds what the instance's settings name
+		// (analytics, error tracker).
+		csp: { mode: 'auto', directives: baseDirectives }
+	};
+}
 
 export default defineConfig({
 	plugins: [
@@ -13,11 +37,7 @@ export default defineConfig({
 		// second copy beside the external packages that import them. Nothing here
 		// records spans (tracesSampleRate 0), so it would buy nothing.
 		sentrySvelteKit({ autoInstrument: false, buildTimeInstrumentation: false }),
-		// SvelteKit 3 takes its config here; there is no svelte.config.js.
-		sveltekit({
-			preprocess: vitePreprocess(),
-			adapter: adapter()
-		})
+		sveltekit(kitConfig())
 	],
 	ssr: {
 		// Keep CJS packages external so Node loads them natively instead of

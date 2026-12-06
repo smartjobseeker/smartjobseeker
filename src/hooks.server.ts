@@ -13,6 +13,7 @@ import { Sentry } from '#lib/server/monitoring/sentry.ts';
 import { initTelemetry } from '#lib/server/monitoring/telemetry.ts';
 import { aiRateLimiter, createRateLimitResponse } from '#lib/server/middleware/rate-limit.ts';
 import { shapeHtmlShell } from '#lib/server/html-shell.ts';
+import { runtimeSources, withRuntimeSources } from '#lib/server/net/content-security-policy.ts';
 import { isPublicApiRoute } from '#lib/server/auth/public-api-routes.ts';
 import { gatedPath, isAdminPath, isApiPath, isAppWrite } from '#lib/server/auth/gated-path.ts';
 import { accountBlock, type AccountState } from '#lib/server/auth/guards.ts';
@@ -70,7 +71,27 @@ function getThemeFromRequest(request: Request): string {
 	return themePref;
 }
 
-export const handle: Handle = async ({ event, resolve }) => {
+/**
+ * What this instance adds to the page policy SvelteKit writes: its analytics
+ * server and its error tracker. See $lib/server/net/content-security-policy.
+ */
+const policySources = runtimeSources({
+	analyticsUrl: process.env.SJS_UMAMI_URL,
+	errorTrackerDsn: process.env.PUBLIC_SENTRY_DSN,
+	hotReloadHost: import.meta.env.DEV ? process.env.SJS_HOSTNAME : undefined
+});
+
+export const handle: Handle = async (input) => {
+	const response = await handleRequest(input);
+	// Only pages carry the header; an API answer or a redirect has none.
+	const policy = response.headers.get('content-security-policy');
+	if (policy) {
+		response.headers.set('content-security-policy', withRuntimeSources(policy, policySources));
+	}
+	return response;
+};
+
+const handleRequest: Handle = async ({ event, resolve }) => {
 	// Internal rendering bypass (for server-side PDF generation). Fail-closed,
 	// and deliberately a function of the headers alone — see
 	// $lib/server/auth/internal-render for what it refuses and why.
