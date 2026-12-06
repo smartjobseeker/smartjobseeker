@@ -69,6 +69,19 @@ describe('expirableJobsSql', () => {
 		expect(sql).toContain('AND NOT j.created_manually');
 	});
 
+	it('offers a feed posting only when asked, and only once its board stopped listing it', () => {
+		expect(flat(expirableJobsSql(cutoff)).sql).not.toContain('ats_postings');
+
+		const { sql, params } = flat(expirableJobsSql(cutoff, undefined, { feed: true }));
+		expect(sql).toContain(
+			"WHERE (p.fetch_mode = 'browser' OR (p.fetch_mode = 'feed' AND NOT EXISTS ( SELECT 1 FROM ats_postings ap WHERE ap.job_id = j.id AND ap.closed_at IS NULL )))"
+		);
+		// Every other condition still applies to both kinds.
+		expect(sql).toContain('AND NOT j.created_manually');
+		expect(sql).toContain('NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id)');
+		expect(params).toHaveLength(7);
+	});
+
 	it('never offers a posting someone applied to', () => {
 		const { sql } = flat(expirableJobsSql(cutoff));
 		expect(sql).toContain('NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id)');

@@ -26,6 +26,8 @@ import { inArray } from 'drizzle-orm';
 import { dbDirect as db, queryRawDirect } from '#lib/server/db/index.ts';
 import {
 	applications,
+	ats_boards,
+	ats_postings,
 	job_importers,
 	job_matches,
 	job_platforms,
@@ -51,6 +53,7 @@ function check(what: string, ok: boolean, detail: unknown = '') {
 const madePlatformIds: number[] = [];
 const madeProfileIds: number[] = [];
 const madeJobIds: number[] = [];
+const madeBoardIds: number[] = [];
 const tag = `verify-job-prune-${Date.now()}`;
 
 async function main() {
@@ -93,6 +96,22 @@ async function main() {
 
 	await job('untouched', { job_platform_id: browser.id });
 	await job('feed', { job_platform_id: feed.id });
+	// The same, but its board still lists the posting.
+	const feedOpen = await job('feed-open', { job_platform_id: feed.id });
+	const [board] = await db
+		.insert(ats_boards)
+		.values({ provider: 'greenhouse', slug: tag })
+		.returning({ id: ats_boards.id });
+	madeBoardIds.push(board.id);
+	await db.insert(ats_postings).values({
+		board_id: board.id,
+		external_id: tag,
+		title: tag,
+		content_text: tag,
+		source_url: 'https://example.invalid',
+		raw: {},
+		job_id: feedOpen
+	});
 	await job('manual', { job_platform_id: browser.id, created_manually: true });
 	await job('dateless', { job_platform_id: browser.id, date_created: null });
 	await job('rescraped', { job_platform_id: browser.id, last_scraped: RECENT });
@@ -140,6 +159,20 @@ async function main() {
 	check('a hand-entered posting is never offered', !offeredLabels.includes('manual'));
 	check('a dateless posting is never offered', !offeredLabels.includes('dateless'));
 
+	const withFeed = (
+		await queryRawDirect<{ id: number }>(expirableJobsSql(cutoff, undefined, { feed: true }))
+	)
+		.map((r) => Number(r.id))
+		.filter((id) => ours.has(id))
+		.map(label)
+		.sort();
+	check(
+		'with feed on, a feed posting its board dropped is offered as well',
+		JSON.stringify(withFeed) === JSON.stringify(['feed', 'old-match', 'untouched']),
+		withFeed.join(', ')
+	);
+	check('with feed on, a posting its board still lists is not', !withFeed.includes('feed-open'));
+
 	const batched = await queryRawDirect<{ id: number }>(expirableJobsSql(cutoff, 1));
 	check('LIMIT caps the batch', batched.length <= 1, batched.length);
 
@@ -165,6 +198,9 @@ main()
 	.finally(async () => {
 		// Deleting the jobs cascades matches, statuses, importers and resources;
 		// the application is nulled, so it is deleted with the profile.
+		// A board takes its postings with it.
+		if (madeBoardIds.length)
+			await db.delete(ats_boards).where(inArray(ats_boards.id, madeBoardIds));
 		if (madeJobIds.length) await db.delete(jobs).where(inArray(jobs.id, madeJobIds));
 		if (madeProfileIds.length)
 			await db.delete(profiles).where(inArray(profiles.id, madeProfileIds));
