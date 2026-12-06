@@ -5,8 +5,8 @@ Open-source SvelteKit (Svelte 5 + TypeScript) app with **Drizzle** ORM, PostgreS
 ## Database init
 
 - `npm run dev` — if DB has no `profiles` table, restore from `db-dumps/full.sql` or `db-dumps/smart.sql`; else run Drizzle migrations.
-- `npm run dev:reset` — drop all tables, load dev seed.
-- `npm run dev:restore` — drop all tables, restore from backup.
+- `npm run dev:reset` — drop all tables, load the dev seed (the reference tables and the test user below), or seed the test user alone when no seed fits.
+- `DB_RESTORE=true npm run dev` — drop all tables, restore from backup.
 
 See `package.json` for container-related scripts.
 

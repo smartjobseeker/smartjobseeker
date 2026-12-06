@@ -34,7 +34,6 @@
 		"host:build": "dotenvx run -- vite build",
 		"host:preview": "dotenvx run -- vite preview",
 		"host:export-profile-json": "npx vite-node scripts/export-profile-json.ts",
-		"host:migrate-location-to-json": "npx tsx scripts/migrate-location-to-json.ts",
 		"host:seed:test-user": "dotenvx run --quiet -f .env -- npx vite-node scripts/seed-test-user.ts",
 		"host:seed:demo-persona": "dotenvx run --quiet -f .env -- npx vite-node scripts/seed-demo-persona.ts --",
 		"host:demo:export-template": "npx vite-node scripts/demo-export-template.ts --",
