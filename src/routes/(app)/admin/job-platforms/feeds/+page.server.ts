@@ -9,7 +9,7 @@ import { fail } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, desc, eq, ilike, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import { ats_boards, job_platforms } from '#lib/server/db/schema.ts';
-import { requireAdmin } from '#lib/server/auth/guards.ts';
+import { requireAdmin, adminActions, adminLoad } from '#lib/server/auth/guards.ts';
 import {
 	enqueueAtsBoard,
 	enqueueAtsSweep,
@@ -36,7 +36,7 @@ export type ProviderSummary = {
 	open_30d: number;
 };
 
-export const load: PageServerLoad = async ({ url }) => {
+export const load: PageServerLoad = adminLoad(async ({ url }) => {
 	const q = url.searchParams.get('q')?.trim() ?? '';
 	const providerFilter = url.searchParams.get('provider')?.trim() ?? '';
 	const statusFilter = url.searchParams.get('status')?.trim() ?? '';
@@ -145,9 +145,9 @@ export const load: PageServerLoad = async ({ url }) => {
 		queue,
 		filters: { q, provider: providerFilter, status: statusFilter }
 	};
-};
+});
 
-export const actions: Actions = {
+export const actions: Actions = adminActions({
 	/** Ask the worker to sweep one provider, or every provider, now. */
 	sweep: async (event) => {
 		requireAdmin(event);
@@ -187,4 +187,4 @@ export const actions: Actions = {
 		}
 		return { message: `Queued ${board.provider}/${board.slug}.` };
 	}
-};
+});

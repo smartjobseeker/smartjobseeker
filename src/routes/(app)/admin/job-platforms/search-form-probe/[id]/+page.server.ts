@@ -9,8 +9,9 @@ import {
 	search_form_probe_debug
 } from '#lib/server/db/schema.ts';
 import { loadSearchFormProbeFormData } from '#lib/server/job-platforms/search-form-probe-form-data.ts';
+import { adminLoad } from '#lib/server/auth/guards.ts';
 
-export const load: PageServerLoad = async ({ params, locals }) => {
+export const load: PageServerLoad = adminLoad(async ({ params, locals }) => {
 	const id = parseInt(params.id, 10);
 	if (!Number.isInteger(id) || id <= 0) throw error(400, 'Invalid run id');
 
@@ -66,4 +67,4 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		devices: formData.devices,
 		profileId: formData.profileId
 	};
-};
+});

@@ -29,6 +29,7 @@ import { queryRawDirect } from '#lib/server/db/index.ts';
 import { GRAPH_RELATIONS } from '#lib/server/job/skill-ontology.ts';
 import { createRelation, retireRelation } from '#lib/server/job/skill-relation-edit.ts';
 import type { Actions, PageServerLoad } from './$types';
+import { adminActions, adminLoad } from '#lib/server/auth/guards.ts';
 
 export interface FullNode {
 	id: number;
@@ -51,7 +52,7 @@ function inList(values: readonly string[]) {
 	);
 }
 
-export const load: PageServerLoad = async () => {
+export const load: PageServerLoad = adminLoad(async () => {
 	const relations = sql`
 		SELECT id, from_id, to_id, relation FROM skill_relations
 		WHERE approved_at IS NOT NULL AND relation IN (${inList(GRAPH_RELATIONS)})
@@ -77,9 +78,9 @@ export const load: PageServerLoad = async () => {
 	]);
 
 	return { nodes, edges, isolated };
-};
+});
 
-export const actions: Actions = {
+export const actions: Actions = adminActions({
 	createRelation: async ({ request }) => {
 		const r = await createRelation(await request.formData());
 		return r.ok
@@ -90,4 +91,4 @@ export const actions: Actions = {
 		const r = await retireRelation(await request.formData());
 		return r.ok ? { success: true } : fail(r.refusal.status, { error: r.refusal.error });
 	}
-};
+});

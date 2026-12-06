@@ -11,8 +11,9 @@ import {
 	profile_exports,
 	import_logs
 } from '#lib/server/db/schema.ts';
+import { adminLoad } from '#lib/server/auth/guards.ts';
 
-export const load: PageServerLoad = async ({ url }) => {
+export const load: PageServerLoad = adminLoad(async ({ url }) => {
 	const typeFilter = url.searchParams.get('type') || '';
 	const usageFilter = url.searchParams.get('usage') || '';
 	const page = Math.max(1, parseInt(url.searchParams.get('page') || '1'));
@@ -151,4 +152,4 @@ export const load: PageServerLoad = async ({ url }) => {
 		typeFilter,
 		usageFilter
 	};
-};
+});

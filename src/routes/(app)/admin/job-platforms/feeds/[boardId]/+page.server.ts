@@ -4,12 +4,12 @@ import { error, fail } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { desc, eq, sql } from 'drizzle-orm';
 import { ats_boards, ats_postings, job_platforms } from '#lib/server/db/schema.ts';
-import { requireAdmin } from '#lib/server/auth/guards.ts';
+import { requireAdmin, adminActions, adminLoad } from '#lib/server/auth/guards.ts';
 import { enqueueAtsBoard } from '#lib/server/queue/index.ts';
 
 const POSTINGS_LIMIT = 50;
 
-export const load: PageServerLoad = async ({ params }) => {
+export const load: PageServerLoad = adminLoad(async ({ params }) => {
 	const boardId = parseInt(params.boardId, 10);
 	if (isNaN(boardId)) error(400, 'Invalid board id');
 
@@ -60,9 +60,9 @@ export const load: PageServerLoad = async ({ params }) => {
 		postingsLimit: POSTINGS_LIMIT,
 		platform: platform ?? null
 	};
-};
+});
 
-export const actions: Actions = {
+export const actions: Actions = adminActions({
 	sweep: async (event) => {
 		requireAdmin(event);
 		const boardId = parseInt(event.params.boardId, 10);
@@ -82,4 +82,4 @@ export const actions: Actions = {
 			message: `Queued ${board.provider}/${board.slug}. Reload in a few seconds to see the result.`
 		};
 	}
-};
+});

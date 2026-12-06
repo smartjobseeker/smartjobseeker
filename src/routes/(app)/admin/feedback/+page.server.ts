@@ -10,8 +10,9 @@ import {
 } from '#lib/server/db/schema.ts';
 import { deleteFile } from '#lib/server/files.ts';
 import { createNotifications } from '#lib/server/notifications.ts';
+import { adminActions, adminLoad } from '#lib/server/auth/guards.ts';
 
-export const load: PageServerLoad = async ({ url }) => {
+export const load: PageServerLoad = adminLoad(async ({ url }) => {
 	const statusFilter = url.searchParams.get('status') || '';
 	const categoryFilter = url.searchParams.get('category') || '';
 
@@ -117,9 +118,9 @@ export const load: PageServerLoad = async ({ url }) => {
 		statusFilter,
 		categoryFilter
 	};
-};
+});
 
-export const actions: Actions = {
+export const actions: Actions = adminActions({
 	updateStatus: async ({ request }) => {
 		const formData = await request.formData();
 		const id = parseInt(formData.get('id') as string);
@@ -269,4 +270,4 @@ export const actions: Actions = {
 		await db.delete(user_feedback).where(eq(user_feedback.id, id));
 		return { success: true };
 	}
-};
+});

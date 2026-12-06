@@ -68,3 +68,32 @@ export function redirectIfAuthenticated(event: RequestEvent, to = '/') {
 		redirect(302, to);
 	}
 }
+
+/**
+ * A load under `/admin` that refuses a non-admin itself.
+ *
+ * The hook already stops every `/admin` and `/api/admin` request
+ * (`hooks.server.ts`), and the admin layout's load stops the page. This is the
+ * third check and the only one that travels with the code: a load moved out
+ * from under the layout, or a path the hook's matcher does not know, is still
+ * refused. `admin-guards.test.ts` fails when an admin load, action or endpoint
+ * has no check of its own.
+ */
+export function adminLoad<E extends RequestEvent, R>(load: (event: E) => R): (event: E) => R {
+	return (event) => {
+		requireAdmin(event);
+		return load(event);
+	};
+}
+
+/** The same for a page's form actions: each one checks before it runs. */
+export function adminActions<A extends Record<string, (event: never) => unknown>>(actions: A): A {
+	const guarded: Record<string, (event: RequestEvent) => unknown> = {};
+	for (const [name, action] of Object.entries(actions)) {
+		guarded[name] = (event) => {
+			requireAdmin(event);
+			return (action as (event: RequestEvent) => unknown)(event);
+		};
+	}
+	return guarded as unknown as A;
+}

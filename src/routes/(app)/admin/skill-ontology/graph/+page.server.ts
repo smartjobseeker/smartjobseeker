@@ -37,6 +37,7 @@ import { fail } from '@sveltejs/kit';
 import { GRAPH_RELATIONS, MATCHING_RELATIONS, MAX_DEPTH } from '#lib/server/job/skill-ontology.ts';
 import { createRelation, retireRelation } from '#lib/server/job/skill-relation-edit.ts';
 import type { Actions, PageServerLoad } from './$types';
+import { adminActions, adminLoad } from '#lib/server/auth/guards.ts';
 
 export interface GraphNode {
 	id: number;
@@ -61,7 +62,7 @@ function inList(values: readonly string[]) {
 	);
 }
 
-export const load: PageServerLoad = async ({ url }) => {
+export const load: PageServerLoad = adminLoad(async ({ url }) => {
 	const concepts = await queryRawDirect<{ id: number; slug: string; label: string }>(sql`
 		SELECT id, slug, label FROM skill_concepts ORDER BY label
 	`);
@@ -125,9 +126,9 @@ export const load: PageServerLoad = async ({ url }) => {
 		: [];
 
 	return { concepts, root, nodes, edges };
-};
+});
 
-export const actions: Actions = {
+export const actions: Actions = adminActions({
 	createRelation: async ({ request }) => {
 		const r = await createRelation(await request.formData());
 		return r.ok
@@ -138,4 +139,4 @@ export const actions: Actions = {
 		const r = await retireRelation(await request.formData());
 		return r.ok ? { success: true } : fail(r.refusal.status, { error: r.refusal.error });
 	}
-};
+});
