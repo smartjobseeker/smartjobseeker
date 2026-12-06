@@ -47,6 +47,7 @@ vi.mock('#lib/server/db/schema.ts', () => {
 		'credit_purchases',
 		'demo_links',
 		'device_shares',
+		'feedback_replies',
 		'import_logs',
 		'mcp_keys',
 		'notifications',
@@ -57,6 +58,7 @@ vi.mock('#lib/server/db/schema.ts', () => {
 		'sessions',
 		'subscriptions',
 		'user_feedback',
+		'user_feedback_subscribers',
 		'users'
 	];
 	const out: Record<string, unknown> = {};
@@ -114,12 +116,20 @@ vi.mock('#lib/server/db/index.ts', () => {
 });
 
 let cancelFails = false;
+let forgetFails = false;
 vi.mock('#lib/server/billing/subscription.ts', () => ({
 	cancelSubscriptionsForAccount: (userId: string) => {
 		marks.push(`cancelSubscriptions:${userId}`);
 		return cancelFails
 			? Promise.reject(new Error('stripe is down'))
 			: Promise.resolve({ canceled: 1 });
+	},
+	forgetBillingCustomers: (userId: string, ref: string) => {
+		// With how many writes had been issued, to place it among them.
+		marks.push(`forgetCustomers:${userId}:${ref}:${ops.length}`);
+		return forgetFails
+			? Promise.reject(new Error('stripe is down'))
+			: Promise.resolve({ forgotten: 1 });
 	}
 }));
 
@@ -139,16 +149,21 @@ vi.mock('#lib/server/uploads/reap.ts', () => ({
 		return Promise.resolve({ fileIds: ['f1'], mediaPaths: ['profiles/a.jpg'] });
 	},
 	reapFileRefs: () => {
-		marks.push('reap');
+		// With whether the user row had gone yet, to place the reap around it.
+		const userGone = ops.some((o) => o.kind === 'delete' && o.table === 'users');
+		const profilesGone = marks.some((m) => m.startsWith('deleteProfile'));
+		marks.push(userGone ? 'reap:after-user' : profilesGone ? 'reap' : 'reap:early');
 		return Promise.resolve({
 			filesDeleted: 1,
-			filesRetained: 0,
+			filesRetained: userGone ? 0 : retainedOnFirstReap,
 			blobsUnlinked: 1,
 			mediaUnlinked: 1,
 			failures: []
 		});
 	}
 }));
+/** Files the first reap leaves because something under the user row names them. */
+let retainedOnFirstReap = 0;
 
 const {
 	accountRef,
@@ -163,6 +178,8 @@ beforeEach(() => {
 	ops.length = 0;
 	marks.length = 0;
 	cancelFails = false;
+	forgetFails = false;
+	retainedOnFirstReap = 0;
 	usersRow = { id: 'u1', deletion_requested_at: new Date('2026-07-01T00:00:00Z') };
 	ownedProfiles = [{ id: 11 }, { id: 12 }];
 	dueUsers = [];
@@ -216,9 +233,59 @@ describe('eraseAccount', () => {
 				'notifications',
 				'sent_emails',
 				'user_feedback',
+				// What the account wrote on someone else's ticket: the ticket's own
+				// cascade does not reach these.
+				'feedback_replies',
+				'user_feedback_subscribers',
 				'users'
 			])
 		);
+	});
+
+	it('takes the person out of the payment customer before any row is written', async () => {
+		await eraseAccount('u1');
+		expect(marks).toContain(`forgetCustomers:u1:${accountRef('u1')}:0`);
+		expect(marks.indexOf('cancelSubscriptions:u1')).toBeLessThan(
+			marks.findIndex((m) => m.startsWith('forgetCustomers'))
+		);
+	});
+
+	it('erases nothing when the payment customer cannot be emptied', async () => {
+		forgetFails = true;
+		await expect(eraseAccount('u1')).rejects.toThrow(/stripe is down/);
+		expect(ops).toHaveLength(0);
+		expect(marks).not.toContain('deleteProfile:11');
+	});
+
+	it('deletes the user row last, so a run cut short can be run again', async () => {
+		await eraseAccount('u1');
+		expect(ops.at(-1)).toMatchObject({ kind: 'delete', table: 'users' });
+		// The files are reaped and the erasure recorded while the row that the
+		// daily sweep looks for is still there.
+		expect(marks).toContain('reap');
+		expect(marks).not.toContain('reap:after-user');
+		expect(indexOfOp('insert', 'account_deletions')).toBeLessThan(indexOfOp('delete', 'users'));
+	});
+
+	it('reaps what only the account named as soon as those rows are gone', async () => {
+		await eraseAccount('u1');
+		// Straight after the last of the six tables, before the first profile:
+		// a restart in between would leave those files with no row to find them.
+		const early = marks.indexOf('reap:early');
+		expect(early).toBeGreaterThan(marks.indexOf('collect'));
+		expect(early).toBeLessThan(marks.indexOf('deleteProfile:11'));
+		expect(indexOfOp('delete', 'user_feedback_subscribers')).toBeGreaterThanOrEqual(0);
+	});
+
+	it('reaps once more for a file something under the user row still named', async () => {
+		retainedOnFirstReap = 1;
+		const result = await eraseAccount('u1');
+		expect(marks.filter((m) => m.startsWith('reap'))).toEqual([
+			'reap:early',
+			'reap',
+			'reap:after-user'
+		]);
+		expect(result.filesDeleted).toBe(3);
 	});
 
 	it('stamps the billing carve-out before the user row goes', async () => {

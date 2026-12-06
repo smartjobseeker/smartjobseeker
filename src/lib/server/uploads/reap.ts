@@ -26,6 +26,8 @@
  * *after* it (before, and the not-referenced check correctly refuses).
  */
 
+import { readdir, stat } from 'node:fs/promises';
+import { join, relative, sep } from 'node:path';
 import { sql, type SQL } from 'drizzle-orm';
 import { queryRawDirect } from '#lib/server/db/index.ts';
 import { deleteUpload } from './index';
@@ -375,4 +377,70 @@ export async function reapFileRefs(refs: FileRefs): Promise<ReapResult> {
 	}
 
 	return result;
+}
+
+/** Bytes under `uploads/` that no row names. */
+export interface UnnamedUpload {
+	/** Path under `uploads/`, as `deleteUpload` takes it. */
+	path: string;
+	size: number;
+	modified: Date;
+}
+
+const UPLOADS_ROOT = 'uploads';
+/** The store behind the `files` table: the one folder whose files a row names. */
+const FILES_SUBDIR = 'files';
+
+async function walk(dir: string): Promise<string[]> {
+	const out: string[] = [];
+	let entries;
+	try {
+		entries = await readdir(dir, { withFileTypes: true });
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException).code === 'ENOENT') return out;
+		throw err;
+	}
+	for (const entry of entries) {
+		const full = join(dir, entry.name);
+		if (entry.isDirectory()) out.push(...(await walk(full)));
+		else if (entry.isFile()) out.push(full);
+	}
+	return out;
+}
+
+/**
+ * The other half of the orphan question: bytes with no row at all.
+ *
+ * `findOrphanedFiles` starts from the rows. This starts from the disk, and
+ * finds what a row can never lead to. Two kinds exist. Under `uploads/files/`,
+ * a blob whose name is no row's `filename_disk`: a row deleted by hand, or an
+ * upload that wrote its bytes and never its row. Everywhere else under
+ * `uploads/`, every file: those folders held the profile photos, logos and
+ * banners of before the media library, no column has named one since
+ * migration 0091, and nothing writes there any more.
+ *
+ * A file younger than `minAgeDays` is skipped for the reason a young row is:
+ * `uploadFile()` writes the bytes first and the row after.
+ */
+export async function findUnnamedUploads(opts: OrphanScanOptions = {}): Promise<UnnamedUpload[]> {
+	const minAgeDays = opts.minAgeDays ?? DEFAULT_ORPHAN_MIN_AGE_DAYS;
+	const cutoff = Date.now() - minAgeDays * 24 * 60 * 60 * 1000;
+
+	const rows = await queryRawDirect<{ filename_disk: string }>(
+		sql`SELECT filename_disk FROM files WHERE filename_disk IS NOT NULL`
+	);
+	const named = new Set(rows.map((r) => r.filename_disk));
+
+	const found: UnnamedUpload[] = [];
+	for (const full of await walk(UPLOADS_ROOT)) {
+		const path = relative(UPLOADS_ROOT, full).split(sep).join('/');
+		if (path === '.gitkeep') continue;
+		const [top, ...rest] = path.split('/');
+		if (top === FILES_SUBDIR && rest.length === 1 && named.has(rest[0])) continue;
+		const info = await stat(full);
+		if (info.mtimeMs > cutoff) continue;
+		found.push({ path, size: info.size, modified: info.mtime });
+		if (opts.limit && found.length >= opts.limit) break;
+	}
+	return found.sort((a, b) => a.path.localeCompare(b.path));
 }

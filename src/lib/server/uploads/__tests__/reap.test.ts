@@ -29,12 +29,34 @@ vi.mock('../index', () => ({
 	deleteUpload: (p: string) => mockDeleteUpload(p)
 }));
 
+/** The disk under `uploads/`, as path -> age in days, for findUnnamedUploads. */
+let disk: Record<string, number> = {};
+vi.mock('node:fs/promises', () => {
+	const under = (dir: string) => Object.keys(disk).filter((p) => p.startsWith(`${dir}/`));
+	return {
+		readdir: (dir: string) => {
+			const names = new Set(under(dir).map((p) => p.slice(dir.length + 1).split('/')[0]));
+			return Promise.resolve(
+				[...names].map((name) => {
+					const isFile = `${dir}/${name}` in disk;
+					return { name, isFile: () => isFile, isDirectory: () => !isFile };
+				})
+			);
+		},
+		stat: (path: string) => {
+			const modified = new Date(Date.now() - disk[path] * 24 * 60 * 60 * 1000);
+			return Promise.resolve({ size: 100, mtime: modified, mtimeMs: modified.getTime() });
+		}
+	};
+});
+
 import {
 	collectProfileFileRefs,
 	collectUserFileRefs,
 	DEFAULT_ORPHAN_MIN_AGE_DAYS,
 	EMPTY_REFS,
 	findOrphanedFiles,
+	findUnnamedUploads,
 	reapFileRefs
 } from '../reap';
 
@@ -57,6 +79,7 @@ const FK_ROWS = [
 beforeEach(() => {
 	vi.clearAllMocks();
 	mockDeleteUpload.mockResolvedValue(undefined);
+	disk = {};
 });
 
 describe('reapFileRefs', () => {
@@ -482,5 +505,46 @@ describe('collectUserFileRefs', () => {
 		expect(sql).toContain('FROM import_logs');
 		expect(sql).toContain('user_id = $');
 		expect(params).toEqual(['user-1']);
+	});
+});
+
+// The other half: bytes on disk that no row can lead to.
+describe('findUnnamedUploads', () => {
+	it('lists a blob no row names and every file outside the files store', async () => {
+		disk = {
+			'uploads/.gitkeep': 400,
+			'uploads/files/named.pdf': 30,
+			'uploads/files/unnamed.pdf': 30,
+			'uploads/profiles/photo.jpg': 300,
+			'uploads/work-experiences/logo.png': 300
+		};
+		mockQuery.mockResolvedValueOnce([{ filename_disk: 'named.pdf' }]);
+
+		const found = await findUnnamedUploads();
+
+		expect(found.map((f) => f.path)).toEqual([
+			'files/unnamed.pdf',
+			'profiles/photo.jpg',
+			'work-experiences/logo.png'
+		]);
+		expect(found[0]).toMatchObject({ size: 100 });
+	});
+
+	// uploadFile() writes the bytes first and the row after.
+	it('leaves a file that is too young to judge', async () => {
+		disk = { 'uploads/files/in-flight.pdf': 0, 'uploads/files/old.pdf': 8 };
+		mockQuery.mockResolvedValueOnce([]);
+
+		expect((await findUnnamedUploads()).map((f) => f.path)).toEqual(['files/old.pdf']);
+	});
+
+	it('does not take a name in another folder for the row that names it', async () => {
+		disk = { 'uploads/profiles/named.pdf': 30, 'uploads/files/sub/named.pdf': 30 };
+		mockQuery.mockResolvedValueOnce([{ filename_disk: 'named.pdf' }]);
+
+		expect((await findUnnamedUploads()).map((f) => f.path)).toEqual([
+			'files/sub/named.pdf',
+			'profiles/named.pdf'
+		]);
 	});
 });
