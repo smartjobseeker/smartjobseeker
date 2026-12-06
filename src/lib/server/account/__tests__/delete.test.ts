@@ -81,7 +81,10 @@ vi.mock('#lib/server/db/index.ts', () => {
 				set: (v: Record<string, unknown>) => ({
 					where: () => {
 						ops.push({ kind: 'update', table: t.__table, values: v });
-						return Promise.resolve({ rowCount: 1 });
+						// Awaitable as it is, or through `.returning()` for the rows.
+						return Object.assign(Promise.resolve({ rowCount: 1 }), {
+							returning: () => Promise.resolve(t.__table === 'api_keys' ? [{ id: 7 }] : [])
+						});
 					}
 				})
 			}),
@@ -119,6 +122,9 @@ vi.mock('#lib/server/billing/subscription.ts', () => ({
 			: Promise.resolve({ canceled: 1 });
 	}
 }));
+
+const disconnectDevice = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/tunnel-control.ts', () => ({ disconnectDevice }));
 
 vi.mock('#lib/server/profile/delete.ts', () => ({
 	deleteProfile: (id: number) => {

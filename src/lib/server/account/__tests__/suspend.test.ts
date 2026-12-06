@@ -60,7 +60,11 @@ vi.mock('#lib/server/db/index.ts', () => ({
 			set: (v: Record<string, unknown>) => ({
 				where: () => {
 					ops.push({ kind: 'update', table: t.__table, values: v });
-					return Promise.resolve({ rowCount: t.__table === 'users' ? usersUpdated : 1 });
+					// Awaitable as it is, or through `.returning()` for the rows.
+					return Object.assign(
+						Promise.resolve({ rowCount: t.__table === 'users' ? usersUpdated : 1 }),
+						{ returning: () => Promise.resolve(t.__table === 'api_keys' ? [{ id: 7 }] : []) }
+					);
 				}
 			})
 		}),
@@ -73,6 +77,9 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	}
 }));
 
+const disconnectDevice = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/tunnel-control.ts', () => ({ disconnectDevice }));
+
 vi.mock('#lib/server/profile/delete.ts', () => ({ deleteProfile: vi.fn() }));
 vi.mock('#lib/server/uploads/reap.ts', () => ({
 	collectUserFileRefs: vi.fn(),
@@ -84,6 +91,7 @@ const { suspendAccount, unsuspendAccount } = await import('../suspend');
 beforeEach(() => {
 	ops.length = 0;
 	usersUpdated = 1;
+	disconnectDevice.mockClear();
 });
 
 describe('suspendAccount', () => {
@@ -104,6 +112,13 @@ describe('suspendAccount', () => {
 			'update:demo_links',
 			'update:search_tasks'
 		]);
+	});
+
+	it('drops the devices that are connected on the keys it revoked', async () => {
+		await suspendAccount('u1', 'abuse');
+		// The mock's api_keys update returns one revoked key, id 7.
+		expect(disconnectDevice).toHaveBeenCalledTimes(1);
+		expect(disconnectDevice).toHaveBeenCalledWith(7);
 	});
 
 	it('pauses searches at the suspension time', async () => {
