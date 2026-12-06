@@ -93,29 +93,30 @@ export async function validateToken(
 }
 
 /**
- * Record that a link's holder came back, without counting a visit: when and
- * from where, as the share links page shows it. For the portfolio's key, whose
- * visits are counted once, when the link itself is opened.
+ * Record that a link's holder came back, without counting a visit: when, as
+ * the share links page shows it. For the portfolio's key, whose visits are
+ * counted once, when the link itself is opened.
+ *
+ * Neither this nor the count keeps the visitor's address. A visit is a number
+ * and a time, which is what the privacy statement says of it.
  */
-export async function touchTokenVisit(tokenId: number, ipAddress?: string): Promise<void> {
+export async function touchTokenVisit(tokenId: number): Promise<void> {
 	await db
 		.update(profile_tokens)
-		.set({ last_accessed_at: new Date(), last_accessed_ip: ipAddress || null })
+		.set({ last_accessed_at: new Date() })
 		.where(eq(profile_tokens.id, tokenId));
 }
 
 /**
  * Increment the visit counter for a token (atomic operation)
  * @param tokenId The token ID to increment
- * @param ipAddress Optional IP address to log
  */
-export async function incrementTokenVisit(tokenId: number, ipAddress?: string): Promise<void> {
+export async function incrementTokenVisit(tokenId: number): Promise<void> {
 	await db
 		.update(profile_tokens)
 		.set({
 			visit_count: sql`${profile_tokens.visit_count} + 1`,
-			last_accessed_at: new Date(),
-			last_accessed_ip: ipAddress || null
+			last_accessed_at: new Date()
 		})
 		.where(eq(profile_tokens.id, tokenId));
 }

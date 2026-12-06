@@ -122,7 +122,7 @@ describe('the private CV page', () => {
 		expect(res.status).toBe(200);
 		expect(res.data).toMatchObject({ page: 'cv', versionId: 77, theme: SPLIT });
 		expect(res.headers['Cache-Control']).toBe('private, no-store');
-		expect(mockTouch).toHaveBeenCalledWith(3, '127.0.0.1');
+		expect(mockTouch).toHaveBeenCalledWith(3);
 		expect(mockIncrement).not.toHaveBeenCalled();
 	});
 
@@ -156,7 +156,7 @@ describe('the private CV page', () => {
 		const res = await run('/p/alex/portfolio/cv?t=abc&lang=nl');
 		expect(res.status).toBe(303);
 		expect(res.location).toBe('/p/alex/portfolio/cv?lang=nl');
-		expect(mockIncrement).toHaveBeenCalledWith(3, '127.0.0.1');
+		expect(mockIncrement).toHaveBeenCalledWith(3);
 		expect(mockGiveKey).toHaveBeenCalledWith(expect.anything(), expect.any(URL), 1, 'abc', null);
 	});
 

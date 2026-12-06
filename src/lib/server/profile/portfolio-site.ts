@@ -95,9 +95,9 @@ export async function resolvePortfolioSite(req: PortfolioSiteRequest): Promise<P
 			tokenId: key.tokenId,
 			accessType: 'token'
 		};
-		await touchTokenVisit(key.tokenId, getClientAddress());
+		await touchTokenVisit(key.tokenId);
 	} else if (access.accessType === 'token' && access.tokenId) {
-		await incrementTokenVisit(access.tokenId, getClientAddress());
+		await incrementTokenVisit(access.tokenId);
 		// A portfolio link in the URL leaves its key too, so the way to the
 		// private CV page works for this visitor as it does after s/[token].
 		if (token && access.tokenFormat === 'portfolio') {

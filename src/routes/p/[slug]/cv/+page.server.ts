@@ -42,7 +42,7 @@ export const load: PageServerLoad = async ({ params, url, locals, getClientAddre
 
 	// Increment visit counter if token was used
 	if (accessResult.accessType === 'token' && accessResult.tokenId) {
-		await incrementTokenVisit(accessResult.tokenId, getClientAddress());
+		await incrementTokenVisit(accessResult.tokenId);
 	}
 
 	// Resolve version: from access control, query param, or public version fallback

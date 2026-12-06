@@ -154,7 +154,7 @@ describe('the public page of a site with a private CV page', () => {
 		const { data, status } = await run();
 		expect(status).toBe(200);
 		expect(data).toMatchObject({ versionId: 77, theme: SPLIT, accessType: 'token' });
-		expect(mockTouch).toHaveBeenCalledWith(3, '127.0.0.1');
+		expect(mockTouch).toHaveBeenCalledWith(3);
 	});
 
 	it('stays closed to a visitor with neither', async () => {
@@ -180,7 +180,7 @@ describe('the public page of a site with a private CV page', () => {
 			tokenExpiresAt: null
 		});
 		const { data } = await run('/p/alex/portfolio?t=abc');
-		expect(mockIncrement).toHaveBeenCalledWith(3, '127.0.0.1');
+		expect(mockIncrement).toHaveBeenCalledWith(3);
 		expect(mockGiveKey).toHaveBeenCalledWith(expect.anything(), expect.any(URL), 1, 'abc', null);
 		expect(data?.cvHref).toBe('/p/alex/portfolio/cv');
 	});

@@ -24,7 +24,7 @@ import {
 } from '#lib/server/profile/skill-words.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, url, locals, cookies, getClientAddress }) => {
+export const load: PageServerLoad = async ({ params, url, locals, cookies }) => {
 	const { slug, token: tokenString } = params;
 
 	// Get profile by slug
@@ -86,7 +86,7 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, getCl
 	// first, because a link is how a site is shown to someone before it is
 	// published (see the portfolio route).
 	if (format === 'portfolio') {
-		await incrementTokenVisit(token.id, getClientAddress());
+		await incrementTokenVisit(token.id);
 		givePortfolioKey(cookies, url, profile.id, tokenString, token.expires_at);
 		const theme =
 			(profile.public_portfolio_theme_id
@@ -104,7 +104,7 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, getCl
 	}
 
 	// Increment visit counter (for HTML view - PDF view increments in its own route)
-	await incrementTokenVisit(token.id, getClientAddress());
+	await incrementTokenVisit(token.id);
 
 	// Overlay the locale's translations onto the profile tree (in place), as the
 	// public routes do, so ProfileDisplay stays language-agnostic.

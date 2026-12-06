@@ -183,14 +183,10 @@ describe('incrementTokenVisit', () => {
 		expect(mockUpdateWhere).toHaveBeenCalled();
 	});
 
-	it('stores IP address when provided', async () => {
-		await incrementTokenVisit(5, '192.168.1.1');
-		expect(mockUpdate).toHaveBeenCalled();
-		expect(mockUpdateSet).toHaveBeenCalledWith(
-			expect.objectContaining({
-				last_accessed_ip: '192.168.1.1'
-			})
-		);
+	it("keeps no visitor's address", async () => {
+		await incrementTokenVisit(5);
+		const set = mockUpdateSet.mock.calls[0][0];
+		expect(Object.keys(set).sort()).toEqual(['last_accessed_at', 'visit_count']);
 	});
 });
 
@@ -200,10 +196,10 @@ describe('touchTokenVisit', () => {
 		mockUpdateWhere.mockResolvedValue({});
 	});
 
-	it('records when and from where, without counting a visit', async () => {
-		await touchTokenVisit(5, '192.168.1.1');
+	it('records when, without counting a visit', async () => {
+		await touchTokenVisit(5);
 		const set = mockUpdateSet.mock.calls[0][0];
-		expect(set).toEqual({ last_accessed_at: expect.any(Date), last_accessed_ip: '192.168.1.1' });
+		expect(set).toEqual({ last_accessed_at: expect.any(Date) });
 		expect(set).not.toHaveProperty('visit_count');
 	});
 });

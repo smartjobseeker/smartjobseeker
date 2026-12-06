@@ -1558,7 +1558,6 @@ export const profile_tokens = pgTable(
 			withTimezone: true,
 			mode: 'date'
 		}),
-		last_accessed_ip: varchar({ length: 45 }),
 		format: varchar({ length: 20 }).default('resume').notNull(),
 		view_mode: varchar({ length: 10 }).default('html').notNull()
 	},
@@ -1567,7 +1566,15 @@ export const profile_tokens = pgTable(
 			'btree',
 			table.token_hash.asc().nullsLast()
 		),
-		uniqueIndex('profile_tokens_token_unique').using('btree', table.token.asc().nullsLast())
+		uniqueIndex('profile_tokens_token_unique').using('btree', table.token.asc().nullsLast()),
+		// A link goes with the version it opens. Until 0123 nothing tied the two
+		// together, so deleting a version, a profile or an account left its links
+		// behind, name and notes included.
+		foreignKey({
+			columns: [table.profile_version],
+			foreignColumns: [profile_versions.id],
+			name: 'profile_tokens_profile_version_foreign'
+		}).onDelete('cascade')
 	]
 );
 
