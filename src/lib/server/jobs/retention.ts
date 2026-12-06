@@ -22,11 +22,21 @@
  *
  * What stays: anything applied to, for as long as the application exists —
  * the posting is part of the applicant's record, and `applications.job_id`
- * would otherwise be nulled by the FK. Postings from `feed` platforms (public
- * ATS boards; the corpus has its own prune in ats/sweep) and hand-entered jobs
- * (`created_manually`, the applicant's own content) are never offered. A job
- * with no `date_created` is never offered either: an unknown age is not
- * provably outside the window.
+ * would otherwise be nulled by the FK. Hand-entered jobs (`created_manually`,
+ * the applicant's own content) are never offered. A job with no
+ * `date_created` is never offered either: an unknown age is not provably
+ * outside the window.
+ *
+ * Postings from `feed` platforms (public career-site boards) are offered only
+ * when the caller asks (`feed: true`). The corpus they come from has its own
+ * prune, but that prune removes corpus rows: a posting some profile matched
+ * was copied into `jobs`, and once its board stops listing it the corpus row
+ * goes and the `jobs` row had no path out at all. With `feed` on, such a job
+ * follows the rule above, where "still live" means its board still lists it:
+ * a job with an open corpus row is never offered, and closing one stamps
+ * `date_updated`, so the window starts when the posting left the board. Off
+ * by default, because the adopted policy left these out of scope and turning
+ * it on deletes rows people can see.
  *
  * Deleting a job cascades to its matches, statuses, match history, importers
  * and resources, and nulls `search_task_run_items.job_id`. Match history for
@@ -34,8 +44,10 @@
  * applicant's own record is the application, not the score.
  *
  * Deletion is NOT reversible. Idempotent — a repeat pass finds nothing. The
- * worker runs it daily with `SJS_JOB_RETENTION_DAYS` (default 90, 0 disables);
- * `scripts/prune-jobs.ts` counts or applies it by hand, dry run by default.
+ * worker runs it daily with `SJS_JOB_RETENTION_DAYS` (default 90, 0 disables)
+ * and includes feed jobs when `SJS_JOB_RETENTION_FEED=on`;
+ * `scripts/prune-jobs.ts` counts or applies it by hand, dry run by default,
+ * and takes `--feed`.
  */
 
 import { inArray, sql } from 'drizzle-orm';
@@ -57,6 +69,8 @@ export interface JobRetentionOptions {
 	 * caller's schedule catches up over subsequent passes.
 	 */
 	limit?: number;
+	/** Also expire jobs from feed platforms whose board no longer lists them. */
+	feed?: boolean;
 }
 
 /** The window planning/DATA-RETENTION.md publishes. */
@@ -68,11 +82,16 @@ export const DEFAULT_BATCH_LIMIT = 2_000;
  * The ids a pass would delete. Exported so the manual script can count exactly
  * what the job would remove rather than approximating it with its own SQL.
  */
-export function expirableJobsSql(cutoff: Date, limit?: number) {
+export function expirableJobsSql(cutoff: Date, limit?: number, opts: { feed?: boolean } = {}) {
+	const platform = opts.feed
+		? sql`(p.fetch_mode = 'browser' OR (p.fetch_mode = 'feed' AND NOT EXISTS (
+        SELECT 1 FROM ats_postings ap WHERE ap.job_id = j.id AND ap.closed_at IS NULL
+      )))`
+		: sql`p.fetch_mode = 'browser'`;
 	return sql`
     SELECT j.id FROM jobs j
     JOIN job_platforms p ON p.id = j.job_platform_id
-    WHERE p.fetch_mode = 'browser'
+    WHERE ${platform}
       AND NOT j.created_manually
       AND j.date_created < ${cutoff}
       AND (j.date_updated IS NULL OR j.date_updated < ${cutoff})
@@ -107,7 +126,9 @@ export async function pruneExpiredJobs(opts: JobRetentionOptions): Promise<JobRe
 	// no DELETE ... LIMIT. A job touched between the two statements is still
 	// deleted — the window is 90 days, and a race of seconds does not change
 	// what the policy says about it.
-	const batch = await queryRawDirect<{ id: number }>(expirableJobsSql(cutoff, limit));
+	const batch = await queryRawDirect<{ id: number }>(
+		expirableJobsSql(cutoff, limit, { feed: opts.feed })
+	);
 
 	if (batch.length === 0) return { rowsDeleted: 0, moreRemaining: false };
 
