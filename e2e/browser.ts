@@ -15,7 +15,7 @@
 
 import { chromium, type Browser, type BrowserContext, type Page } from 'patchright';
 import { execSync } from 'child_process';
-import { beforeAll, afterAll, afterEach } from 'vitest';
+import { beforeAll, afterAll, afterEach, expect } from 'vitest';
 
 const CDP_URL = process.env.SJS_CDP_URL || 'http://localhost:9222';
 
@@ -34,6 +34,24 @@ function resolveAppUrl(): string {
 	}
 
 	return 'http://app:5173';
+}
+
+/**
+ * Record what the app's Content Security Policy refuses on a page
+ * (src/lib/server/net/content-security-policy.ts). Read from the browser's own
+ * issue list over CDP rather than from the console, which this driver does
+ * not report.
+ */
+async function watchPagePolicy(context: BrowserContext, page: Page, found: string[]) {
+	const cdp = await context.newCDPSession(page);
+	cdp.on('Audits.issueAdded', ({ issue }) => {
+		if (issue.code !== 'ContentSecurityPolicyIssue') return;
+		const details = issue.details.contentSecurityPolicyIssueDetails;
+		found.push(
+			`${details?.violatedDirective} refused ${details?.blockedURL ?? 'inline code'} on ${page.url()}`
+		);
+	});
+	await cdp.send('Audits.enable');
 }
 
 let browser: Browser | null = null;
@@ -58,6 +76,7 @@ export function getAppUrl(): string {
 export function useBrowser() {
 	let context: BrowserContext;
 	let page: Page;
+	const policyViolations: string[] = [];
 
 	beforeAll(async () => {
 		const url = getAppUrl();
@@ -67,6 +86,14 @@ export function useBrowser() {
 			viewport: { width: 1280, height: 720 }
 		});
 		page = await context.newPage();
+		await watchPagePolicy(context, page, policyViolations);
+		// A page a test opens itself (a link in a new tab) is watched too.
+		context.on('page', (opened) => {
+			if (opened === page) return;
+			watchPagePolicy(context, opened, policyViolations).catch(() => {
+				/* the page closed before it could be watched */
+			});
+		});
 	});
 
 	afterEach(async () => {
@@ -75,6 +102,10 @@ export function useBrowser() {
 
 	afterAll(async () => {
 		await context?.close();
+		// Anything the page policy refused while the suite ran: an inline script,
+		// a host the policy does not name. The page often still works without
+		// it, so nothing else here would notice.
+		expect(policyViolations, 'Content Security Policy violations').toEqual([]);
 	});
 
 	return {
