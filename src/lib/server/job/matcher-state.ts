@@ -16,6 +16,9 @@ const MATCHER_STATE_PREFIX = 'matcher:state:';
 const MATCHER_STATE_TTL = 120; // seconds — auto-expire if worker dies
 const MATCHER_HEARTBEAT_KEY = 'matcher:heartbeat';
 const MATCHER_HEARTBEAT_TTL = 120; // seconds
+/** The same beat, kept for a day, so the watchdog can say how long ago it was. */
+const MATCHER_LAST_BEAT_KEY = 'matcher:last-beat';
+const MATCHER_LAST_BEAT_TTL = 24 * 60 * 60; // seconds
 
 export interface MatcherError {
 	jobId: number;
@@ -160,11 +163,26 @@ export async function getAllMatcherStates(): Promise<MatcherState[]> {
 }
 
 /**
- * Update matcher heartbeat (called from worker each cycle to signal liveness)
+ * Update matcher heartbeat. The worker calls it at the start of a cycle and
+ * again before each profile and each job, so a long pass over a backlog keeps
+ * beating: once a cycle it used to read as dead two minutes into any pass that
+ * took longer.
  */
 export async function setMatcherHeartbeat(): Promise<void> {
 	const redis = getRedisClient();
-	await redis.set(MATCHER_HEARTBEAT_KEY, Date.now().toString(), 'EX', MATCHER_HEARTBEAT_TTL);
+	const now = Date.now().toString();
+	await redis.set(MATCHER_HEARTBEAT_KEY, now, 'EX', MATCHER_HEARTBEAT_TTL);
+	await redis.set(MATCHER_LAST_BEAT_KEY, now, 'EX', MATCHER_LAST_BEAT_TTL);
+}
+
+/**
+ * Milliseconds since the matcher loop last beat, or null when there is no beat
+ * on record (none in the last day, or Redis was emptied).
+ */
+export async function matcherLastBeatAgeMs(now: number = Date.now()): Promise<number | null> {
+	const val = await getRedisClient().get(MATCHER_LAST_BEAT_KEY);
+	const at = val === null ? NaN : Number(val);
+	return Number.isFinite(at) ? Math.max(0, now - at) : null;
 }
 
 /**

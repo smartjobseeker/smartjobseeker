@@ -40,7 +40,7 @@ export interface MatchJobResult {
 let _matchQueue: Queue<MatchJobData, MatchJobResult> | null = null;
 let _matchQueueEvents: QueueEvents | null = null;
 
-function getMatchQueue() {
+export function getMatchQueue() {
 	if (!_matchQueue) {
 		_matchQueue = new Queue<MatchJobData, MatchJobResult>('matcher', {
 			connection: redisConnection,
