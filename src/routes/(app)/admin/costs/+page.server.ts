@@ -22,6 +22,7 @@ import {
 	LONG_CONTEXT_THRESHOLD_TOKENS
 } from '#lib/server/billing/provider-costs.ts';
 import { promptTemplates } from '#lib/server/ai-chat/prompt-templates.ts';
+import { adminLoad } from '#lib/server/auth/guards.ts';
 
 /** How much of a stored system prompt to group on. */
 const PROMPT_KEY_PREFIX = 120;
@@ -74,7 +75,7 @@ function priceRow(row: CostRow): number | null {
 	);
 }
 
-export const load: PageServerLoad = async ({ parent, url }) => {
+export const load: PageServerLoad = adminLoad(async ({ parent, url }) => {
 	await parent();
 
 	// Period filter: default to current month
@@ -387,4 +388,4 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 			failedCalls
 		}
 	};
-};
+});

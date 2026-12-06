@@ -9,13 +9,13 @@
 
 import type { Actions, PageServerLoad } from './$types';
 import { fail } from '@sveltejs/kit';
-import { requireAdmin } from '#lib/server/auth/guards.ts';
+import { requireAdmin, adminActions, adminLoad } from '#lib/server/auth/guards.ts';
 import { listOpenReports, ReportError, resolveReport } from '#lib/server/posts/reports.ts';
 
-export const load: PageServerLoad = async (event) => {
+export const load: PageServerLoad = adminLoad(async (event) => {
 	requireAdmin(event);
 	return { reports: await listOpenReports() };
-};
+});
 
 async function act(event: Parameters<Actions[string]>[0], action: 'unpublish' | 'dismiss') {
 	const admin = requireAdmin(event);
@@ -36,7 +36,7 @@ async function act(event: Parameters<Actions[string]>[0], action: 'unpublish' | 
 	return { done: action };
 }
 
-export const actions: Actions = {
+export const actions: Actions = adminActions({
 	unpublish: (event) => act(event, 'unpublish'),
 	dismiss: (event) => act(event, 'dismiss')
-};
+});

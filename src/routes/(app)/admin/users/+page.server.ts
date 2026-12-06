@@ -19,6 +19,7 @@ import {
 	parseInviteGrants
 } from '#lib/server/auth/invite-grants.ts';
 import crypto from 'crypto';
+import { adminActions, adminLoad } from '#lib/server/auth/guards.ts';
 
 /** Escape a value being dropped into the invite email's HTML body. */
 function escapeHtml(value: string): string {
@@ -29,7 +30,7 @@ function escapeHtml(value: string): string {
 		.replace(/"/g, '&quot;');
 }
 
-export const load: PageServerLoad = async ({ parent, locals }) => {
+export const load: PageServerLoad = adminLoad(async ({ parent, locals }) => {
 	await parent();
 
 	const users = await db.query.users.findMany({
@@ -137,9 +138,9 @@ export const load: PageServerLoad = async ({ parent, locals }) => {
 		planOptions: Object.keys(PLAN_LIMITS) as PlanId[],
 		planDurations: [...PLAN_DURATION_MONTHS]
 	};
-};
+});
 
-export const actions: Actions = {
+export const actions: Actions = adminActions({
 	create: async ({ request, locals }) => {
 		if (!locals.user?.is_admin) {
 			return fail(403, { error: 'Admin access required' });
@@ -345,4 +346,4 @@ export const actions: Actions = {
 		cookies.delete('sjs_impersonate', { path: '/' });
 		redirect(302, '/admin/users');
 	}
-};
+});

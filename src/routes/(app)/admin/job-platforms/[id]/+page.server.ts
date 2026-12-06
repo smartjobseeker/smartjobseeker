@@ -18,8 +18,9 @@ import {
 	mergeUnsupported,
 	type UnsupportedFilters
 } from '#lib/server/job-platforms/unsupported-filters.ts';
+import { adminActions, adminLoad } from '#lib/server/auth/guards.ts';
 
-export const load: PageServerLoad = async ({ params, locals }) => {
+export const load: PageServerLoad = adminLoad(async ({ params, locals }) => {
 	const platformId = parseInt(params.id, 10);
 	if (isNaN(platformId)) error(400, 'Invalid platform id');
 
@@ -51,7 +52,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		discoveryRuns,
 		references
 	};
-};
+});
 
 function parseString(raw: FormDataEntryValue | null): string {
 	return raw === null ? '' : String(raw);
@@ -63,7 +64,7 @@ function parseNullableString(raw: FormDataEntryValue | null): string | null {
 	return trimmed.length === 0 ? null : trimmed;
 }
 
-export const actions: Actions = {
+export const actions: Actions = adminActions({
 	/** Save platform-level fields (name, status, login URL, etc.) */
 	save: async ({ params, request, locals }) => {
 		const user = locals.user;
@@ -249,4 +250,4 @@ export const actions: Actions = {
 			});
 		}
 	}
-};
+});

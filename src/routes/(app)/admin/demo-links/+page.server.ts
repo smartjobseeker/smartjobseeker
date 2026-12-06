@@ -5,8 +5,9 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { api_keys, profiles } from '#lib/server/db/schema.ts';
 import { createDemoLink, listDemoLinks, revokeDemoLink } from '#lib/server/demo/links.ts';
 import { getTemplateStatus, seedDemoTemplateFromProfile } from '#lib/server/demo/template.ts';
+import { adminActions, adminLoad } from '#lib/server/auth/guards.ts';
 
-export const load: PageServerLoad = async (event) => {
+export const load: PageServerLoad = adminLoad(async (event) => {
 	const userId = event.locals.user!.id;
 
 	const [links, devices, myProfiles, template] = await Promise.all([
@@ -36,9 +37,9 @@ export const load: PageServerLoad = async (event) => {
 		template,
 		origin: event.url.origin
 	};
-};
+});
 
-export const actions: Actions = {
+export const actions: Actions = adminActions({
 	create: async (event) => {
 		const userId = event.locals.user!.id;
 		const form = await event.request.formData();
@@ -109,4 +110,4 @@ export const actions: Actions = {
 			});
 		}
 	}
-};
+});

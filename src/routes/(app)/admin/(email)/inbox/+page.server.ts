@@ -3,8 +3,9 @@ import { fail } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and, desc, count, type SQL } from 'drizzle-orm';
 import { inbound_emails } from '#lib/server/db/schema.ts';
+import { adminActions, adminLoad } from '#lib/server/auth/guards.ts';
 
-export const load: PageServerLoad = async ({ url }) => {
+export const load: PageServerLoad = adminLoad(async ({ url }) => {
 	const statusFilter = url.searchParams.get('status') || '';
 	const handlerFilter = url.searchParams.get('handler') || '';
 	const page = Math.max(1, parseInt(url.searchParams.get('page') || '1'));
@@ -93,9 +94,9 @@ export const load: PageServerLoad = async ({ url }) => {
 			handlerCountsRaw.map((h) => [h.handler || 'unknown', h.count])
 		)
 	};
-};
+});
 
-export const actions: Actions = {
+export const actions: Actions = adminActions({
 	delete: async ({ request }) => {
 		const formData = await request.formData();
 		const id = parseInt(formData.get('id') as string);
@@ -104,4 +105,4 @@ export const actions: Actions = {
 		await db.delete(inbound_emails).where(eq(inbound_emails.id, id));
 		return { success: true };
 	}
-};
+});

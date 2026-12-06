@@ -4,8 +4,9 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { desc, eq } from 'drizzle-orm';
 import { job_platforms, search_form_probe_runs } from '#lib/server/db/schema.ts';
 import { loadSearchFormProbeFormData } from '#lib/server/job-platforms/search-form-probe-form-data.ts';
+import { adminLoad } from '#lib/server/auth/guards.ts';
 
-export const load: PageServerLoad = async ({ params, locals }) => {
+export const load: PageServerLoad = adminLoad(async ({ params, locals }) => {
 	const platformId = parseInt(params.id, 10);
 	if (isNaN(platformId)) error(400, 'Invalid platform id');
 
@@ -35,4 +36,4 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	]);
 
 	return { platform, credentials, devices, profileId, runs };
-};
+});

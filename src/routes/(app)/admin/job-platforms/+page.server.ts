@@ -3,8 +3,9 @@ import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, sql } from 'drizzle-orm';
 import { job_platform_changes, job_platforms } from '#lib/server/db/schema.ts';
+import { adminActions, adminLoad } from '#lib/server/auth/guards.ts';
 
-export const load: PageServerLoad = async () => {
+export const load: PageServerLoad = adminLoad(async () => {
 	const [platforms, changeCounts] = await Promise.all([
 		db
 			.select({
@@ -45,7 +46,7 @@ export const load: PageServerLoad = async () => {
 			change_count: changeByPlatform.get(p.id) ?? 0
 		}))
 	};
-};
+});
 
 function parseNullableString(raw: FormDataEntryValue | null): string | null {
 	if (raw === null) return null;
@@ -76,7 +77,7 @@ const EMPTY_VALUES: CreateValues = {
 	search_page_url: null
 };
 
-export const actions: Actions = {
+export const actions: Actions = adminActions({
 	/**
 	 * Add a platform. Only the columns the detail page can edit are settable
 	 * here — signals and `unsupported_filters` are written by the scraper, and
@@ -157,4 +158,4 @@ export const actions: Actions = {
 		// live there, and a new platform needs at least one of them.
 		redirect(303, `/admin/job-platforms/${platformId}`);
 	}
-};
+});

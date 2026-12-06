@@ -2,8 +2,9 @@ import type { PageServerLoad } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, desc, count } from 'drizzle-orm';
 import { ai_chats } from '#lib/server/db/schema.ts';
+import { adminLoad } from '#lib/server/auth/guards.ts';
 
-export const load: PageServerLoad = async ({ parent, url }) => {
+export const load: PageServerLoad = adminLoad(async ({ parent, url }) => {
 	await parent();
 
 	const page = parseInt(url.searchParams.get('page') || '1');
@@ -59,7 +60,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 			.filter((r) => r.request_type)
 			.map((r) => ({ type: r.request_type!, count: r.count }))
 	};
-};
+});
 
 /** Where a row's `trace_id` opens in Langfuse, or null when this box sends no traces. */
 function traceUrlBase(): string | null {

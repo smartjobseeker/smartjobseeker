@@ -6,8 +6,9 @@ import {
 	search_tasks,
 	users as usersTable
 } from '#lib/server/db/schema.ts';
+import { adminLoad } from '#lib/server/auth/guards.ts';
 
-export const load: PageServerLoad = async () => {
+export const load: PageServerLoad = adminLoad(async () => {
 	// Pre-load search tasks with platform and user info. A task is runnable by
 	// the scraper agent if it has a platform AND either its own search_url
 	// (legacy) or a search_page_url on the platform (new search-form flow).
@@ -93,4 +94,4 @@ export const load: PageServerLoad = async () => {
 			name: u.name || u.email
 		}))
 	};
-};
+});

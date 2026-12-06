@@ -51,6 +51,7 @@ import {
 	type ImportPlan
 } from '#lib/server/job/ontology-transfer.ts';
 import type { Actions, PageServerLoad } from './$types';
+import { adminActions, adminLoad } from '#lib/server/auth/guards.ts';
 
 export interface PendingRelation {
 	id: number;
@@ -107,7 +108,7 @@ export interface PendingAlias {
 	rejected: boolean;
 }
 
-export const load: PageServerLoad = async () => {
+export const load: PageServerLoad = adminLoad(async () => {
 	const [relations, aliases, counts] = await Promise.all([
 		queryRawDirect<PendingRelation>(sql`
 			SELECT r.id, r.from_id, r.to_id, f.label AS from_label, t.label AS to_label,
@@ -160,14 +161,14 @@ export const load: PageServerLoad = async () => {
 		 */
 		matchingRelations: [...MATCHING_RELATIONS]
 	};
-};
+});
 
 function idFrom(form: FormData): number | null {
 	const id = parseInt(String(form.get('id') ?? ''), 10);
 	return Number.isInteger(id) ? id : null;
 }
 
-export const actions: Actions = {
+export const actions: Actions = adminActions({
 	/**
 	 * Approve a proposed edge, unless approving it would break the graph.
 	 *
@@ -363,7 +364,7 @@ export const actions: Actions = {
 			return fail(400, { importError: (err as Error).message });
 		}
 	}
-};
+});
 
 /**
  * The plan reduced to what a person needs to decide, plus a short sample of

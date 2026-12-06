@@ -3,8 +3,9 @@ import { error } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { scraper_agent_sessions } from '#lib/server/db/schema.ts';
+import { adminLoad } from '#lib/server/auth/guards.ts';
 
-export const load: PageServerLoad = async ({ params }) => {
+export const load: PageServerLoad = adminLoad(async ({ params }) => {
 	const sessionId = parseInt(params.id);
 	if (isNaN(sessionId)) throw error(400, 'Invalid session ID');
 
@@ -16,4 +17,4 @@ export const load: PageServerLoad = async ({ params }) => {
 	if (!session) throw error(404, 'Session not found');
 
 	return { sessionId: session.id };
-};
+});

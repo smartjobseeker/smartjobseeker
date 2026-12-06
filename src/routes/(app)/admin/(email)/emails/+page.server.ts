@@ -2,8 +2,9 @@ import type { PageServerLoad } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and, desc, count, type SQL } from 'drizzle-orm';
 import { sent_emails } from '#lib/server/db/schema.ts';
+import { adminLoad } from '#lib/server/auth/guards.ts';
 
-export const load: PageServerLoad = async ({ url }) => {
+export const load: PageServerLoad = adminLoad(async ({ url }) => {
 	const typeFilter = url.searchParams.get('type') || '';
 	const statusFilter = url.searchParams.get('status') || '';
 	const page = Math.max(1, parseInt(url.searchParams.get('page') || '1'));
@@ -59,4 +60,4 @@ export const load: PageServerLoad = async ({ url }) => {
 		failedCount: failedResult[0].count,
 		skippedCount: skippedResult[0].count
 	};
-};
+});

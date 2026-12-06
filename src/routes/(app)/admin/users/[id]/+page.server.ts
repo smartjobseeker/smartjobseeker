@@ -31,8 +31,9 @@ import {
 	insertAdminGrant
 } from '#lib/server/auth/invite-grants.ts';
 import crypto from 'crypto';
+import { adminActions, adminLoad } from '#lib/server/auth/guards.ts';
 
-export const load: PageServerLoad = async ({ params, parent }) => {
+export const load: PageServerLoad = adminLoad(async ({ params, parent }) => {
 	await parent();
 
 	const user = await db.query.users.findFirst({
@@ -73,9 +74,9 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		recentTransactions,
 		planOptions: Object.keys(PLAN_LIMITS) as PlanId[]
 	};
-};
+});
 
-export const actions: Actions = {
+export const actions: Actions = adminActions({
 	update: async ({ request, locals, params }) => {
 		if (!locals.user?.is_admin) {
 			return fail(403, { error: 'Admin access required' });
@@ -510,4 +511,4 @@ export const actions: Actions = {
 
 		redirect(302, '/admin/users');
 	}
-};
+});
