@@ -51,6 +51,20 @@ async function api(page: Page, path: string, method: string, body?: unknown) {
 	);
 }
 
+/**
+ * Wait until the page a link opened is interactive.
+ *
+ * These links load a whole page, and `waitForURL` returns when the address
+ * changes, which is before the page's script has attached a single handler.
+ * The server-rendered button or radio is already visible then, so a click
+ * landed on it and did nothing. That race was won by luck until the page
+ * policy made the dev server's scripts load a little later; then it was lost
+ * two runs in three.
+ */
+async function interactive(page: Page) {
+	await page.waitForLoadState('networkidle');
+}
+
 describe('alternative field wordings', () => {
 	const b = useBrowser();
 
@@ -120,6 +134,7 @@ describe('alternative field wordings', () => {
 			await b.page.waitForLoadState('networkidle');
 			await b.page.locator('a[href^="/profile/resume/"]').first().click();
 			await b.page.waitForURL('**/profile/resume/**');
+			await interactive(b.page);
 			const slug = new URL(b.page.url()).pathname.split('/').pop();
 			expect(slug, 'should have landed on a version page').toBeTruthy();
 
@@ -194,6 +209,7 @@ describe('alternative field wordings', () => {
 			await b.page.waitForLoadState('networkidle');
 			await b.page.locator('a[href^="/profile/work-experience/"]').first().click();
 			await b.page.waitForURL('**/profile/work-experience/*');
+			await interactive(b.page);
 			const roleId = Number(new URL(b.page.url()).pathname.split('/').pop());
 			expect(Number.isInteger(roleId), 'should have landed on a role page').toBe(true);
 
@@ -226,6 +242,7 @@ describe('alternative field wordings', () => {
 			await b.page.waitForLoadState('networkidle');
 			await b.page.locator('a[href^="/profile/resume/"]').first().click();
 			await b.page.waitForURL('**/profile/resume/**');
+			await interactive(b.page);
 			await b.page.getByRole('heading', { name: 'Wording' }).waitFor({ state: 'visible' });
 
 			const versionSlug = await b.page.locator('input[name="slug"]').inputValue();
