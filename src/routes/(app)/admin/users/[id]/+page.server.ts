@@ -31,7 +31,7 @@ import {
 	insertAdminGrant
 } from '#lib/server/auth/invite-grants.ts';
 import crypto from 'crypto';
-import { adminActions, adminLoad } from '#lib/server/auth/guards.ts';
+import { adminLoad } from '#lib/server/auth/guards.ts';
 
 export const load: PageServerLoad = adminLoad(async ({ params, parent }) => {
 	await parent();
@@ -76,7 +76,7 @@ export const load: PageServerLoad = adminLoad(async ({ params, parent }) => {
 	};
 });
 
-export const actions: Actions = adminActions({
+export const actions: Actions = {
 	update: async ({ request, locals, params }) => {
 		if (!locals.user?.is_admin) {
 			return fail(403, { error: 'Admin access required' });
@@ -511,4 +511,4 @@ export const actions: Actions = adminActions({
 
 		redirect(302, '/admin/users');
 	}
-});
+};

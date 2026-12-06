@@ -19,7 +19,7 @@ import {
 	parseInviteGrants
 } from '#lib/server/auth/invite-grants.ts';
 import crypto from 'crypto';
-import { adminActions, adminLoad } from '#lib/server/auth/guards.ts';
+import { adminLoad } from '#lib/server/auth/guards.ts';
 
 /** Escape a value being dropped into the invite email's HTML body. */
 function escapeHtml(value: string): string {
@@ -140,7 +140,7 @@ export const load: PageServerLoad = adminLoad(async ({ parent, locals }) => {
 	};
 });
 
-export const actions: Actions = adminActions({
+export const actions: Actions = {
 	create: async ({ request, locals }) => {
 		if (!locals.user?.is_admin) {
 			return fail(403, { error: 'Admin access required' });
@@ -346,4 +346,4 @@ export const actions: Actions = adminActions({
 		cookies.delete('sjs_impersonate', { path: '/' });
 		redirect(302, '/admin/users');
 	}
-});
+};
