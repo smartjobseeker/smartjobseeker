@@ -16,7 +16,16 @@ describe('import task site picker', () => {
 	beforeAll(async () => {
 		await loginViaUI(ctx.page);
 		await ctx.page.goto('/jobs/import/tasks');
-		await ctx.page.getByRole('button', { name: /Add Import/ }).click();
+
+		// The click can land before the page has hydrated, and an unhydrated
+		// button is a silent no-op: the same race `loginViaUI` retries around.
+		// It lost every time this file ran after another one, so the form never
+		// opened and all five cases timed out on a picker that was not there.
+		const site = ctx.page.getByRole('combobox', { name: 'Site' });
+		for (let attempt = 1; attempt <= 3 && !(await site.isVisible()); attempt++) {
+			await ctx.page.getByRole('button', { name: /Add Import/ }).click();
+			await site.waitFor({ timeout: 5000 }).catch(() => {});
+		}
 	});
 
 	it('opens the list and filters by what you type', async () => {
