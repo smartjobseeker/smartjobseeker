@@ -97,6 +97,7 @@ describe('checkDeviceRateBudget', () => {
 		});
 		expect(res.allowed).toBe(false);
 		expect(res.error).toMatch(/daily import limit/i);
+		expect(res.reason).toBe('device_daily');
 		// ceiling short-circuits before the sharee query runs
 		expect(selectCallCount).toBe(1);
 	});
@@ -110,6 +111,7 @@ describe('checkDeviceRateBudget', () => {
 		});
 		expect(res.allowed).toBe(false);
 		expect(res.error).toMatch(/wait a few minutes/i);
+		expect(res.reason).toBe('device_spacing');
 	});
 
 	it('blocks a sharee who reached their per-sharee daily cap', async () => {
@@ -124,6 +126,7 @@ describe('checkDeviceRateBudget', () => {
 		});
 		expect(res.allowed).toBe(false);
 		expect(res.error).toMatch(/daily limit on this shared device/i);
+		expect(res.reason).toBe('sharee_daily');
 	});
 
 	it('does not apply the per-sharee cap to the device owner', async () => {

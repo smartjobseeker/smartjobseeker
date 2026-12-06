@@ -15,7 +15,7 @@
  * per-sharee cap.
  *
  * Runs carry the resolved device on `search_task_runs.api_key_id` (set at
- * enqueue), so the per-device count is exact regardless of whether the task
+ * enqueue, by the run endpoint and by the scheduler alike), so the per-device count is exact regardless of whether the task
  * pinned a device or used the preferred-device fallback. The per-sharee count
  * joins run → task → profile to attribute the run to its triggering user (only
  * the profile owner can run a task, so that user is the sharee).
@@ -35,6 +35,12 @@ export const SHAREE_MAX_RUNS_PER_DAY = 10; // per non-owner sharee on a device
 export interface RateBudgetResult {
 	allowed: boolean;
 	error?: string;
+	/**
+	 * Which limit refused. A caller with no person to show `error` to (the
+	 * scheduler) decides from this: `device_spacing` passes in minutes, the two
+	 * daily limits do not.
+	 */
+	reason?: 'device_daily' | 'device_spacing' | 'sharee_daily';
 }
 
 /**
@@ -62,6 +68,7 @@ export async function checkDeviceRateBudget(params: {
 	if (deviceRuns.length >= DEVICE_MAX_RUNS_PER_DAY) {
 		return {
 			allowed: false,
+			reason: 'device_daily',
 			error: `This device has hit its daily import limit (${DEVICE_MAX_RUNS_PER_DAY}/day). Try again later.`
 		};
 	}
@@ -70,6 +77,7 @@ export async function checkDeviceRateBudget(params: {
 	if (lastRunAt && Date.now() - new Date(lastRunAt).getTime() < DEVICE_MIN_RUN_SPACING_MS) {
 		return {
 			allowed: false,
+			reason: 'device_spacing',
 			error: 'This device ran an import moments ago. Please wait a few minutes between runs.'
 		};
 	}
@@ -92,6 +100,7 @@ export async function checkDeviceRateBudget(params: {
 		if (shareeRuns.length >= SHAREE_MAX_RUNS_PER_DAY) {
 			return {
 				allowed: false,
+				reason: 'sharee_daily',
 				error: `You've reached your daily limit on this shared device (${SHAREE_MAX_RUNS_PER_DAY}/day). Try again tomorrow, or connect your own device.`
 			};
 		}
