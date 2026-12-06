@@ -90,7 +90,7 @@ export async function expireOpenPlanCheckouts(_customerId: string): Promise<numb
 }
 
 export type PlanChangeResult =
-	| { kind: 'changed'; plan: PlanId; pending: boolean; withdrew?: PlanId }
+	| { kind: 'changed'; plan: PlanId; pending: boolean; held?: PlanId }
 	| { kind: 'scheduled'; plan: PlanId; effectiveAt: Date }
 	| { kind: 'kept'; plan: PlanId }
 	| { kind: 'same_plan' }
