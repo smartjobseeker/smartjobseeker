@@ -3,7 +3,11 @@ import type { RequestHandler } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
 import { search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
-import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
+import {
+	parseIntParam,
+	refuseDemoBrowserControl,
+	requireAuth
+} from '#lib/server/utils/api-helpers.ts';
 import { submitPendingAction } from '#lib/server/scraper/pending-action.ts';
 
 /**
@@ -23,6 +27,7 @@ import { submitPendingAction } from '#lib/server/scraper/pending-action.ts';
  */
 export const POST: RequestHandler = async ({ params, locals, request }) => {
 	const user = requireAuth(locals);
+	refuseDemoBrowserControl(user);
 	const searchTaskId = parseIntParam(params.id, 'job search');
 	const runId = parseIntParam(params.runId, 'run');
 

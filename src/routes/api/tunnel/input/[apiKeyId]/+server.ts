@@ -1,6 +1,10 @@
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
+import {
+	parseIntParam,
+	refuseDemoBrowserControl,
+	requireAuth
+} from '#lib/server/utils/api-helpers.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
 import { tunnelControlFetch } from '#lib/server/tunnel-control.ts';
 
@@ -14,6 +18,9 @@ import { tunnelControlFetch } from '#lib/server/tunnel-control.ts';
 export const POST: RequestHandler = async ({ locals, params, request }) => {
 	const user = requireAuth(locals);
 	const apiKeyId = parseIntParam(params.apiKeyId, 'apiKeyId');
+
+	// Mouse and key events are the same control the live view gives.
+	refuseDemoBrowserControl(user);
 
 	if (!(await hasDeviceAccess(apiKeyId, user.id))) {
 		throw error(403, 'Not authorized for this device');

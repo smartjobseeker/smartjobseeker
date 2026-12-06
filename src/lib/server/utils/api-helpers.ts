@@ -20,6 +20,22 @@ export function requireAuth(locals: App.Locals): App.Locals['user'] & {} {
 }
 
 /**
+ * Refuse a demo account anything that drives the live browser, or throw 403.
+ *
+ * A demo runs on a device it does not own, in a browser that is signed in to
+ * somebody's job-site accounts. It may watch (the screencast); it may not
+ * click, type or steer. The page hides those controls, and the live-view
+ * token was the only endpoint that also refused: raw input, typed text and
+ * "go to this URL" took the same control by another door. Every endpoint
+ * that acts on the browser calls this.
+ */
+export function refuseDemoBrowserControl(user: object): void {
+	if ((user as { is_demo?: boolean }).is_demo) {
+		error(403, "Interactive control isn't available in demo mode");
+	}
+}
+
+/**
  * Require a staff (or admin) viewer, or throw 403.
  *
  * The API-side twin of `requireAdmin` in auth/guards.ts, for the endpoints

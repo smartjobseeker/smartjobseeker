@@ -3,7 +3,12 @@ import type { RequestHandler } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
 import { search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
-import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
+import {
+	parseIntParam,
+	refuseDemoBrowserControl,
+	requireAuth
+} from '#lib/server/utils/api-helpers.ts';
+import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { submitPendingAction } from '#lib/server/scraper/pending-action.ts';
 
 /**
@@ -18,6 +23,7 @@ import { submitPendingAction } from '#lib/server/scraper/pending-action.ts';
  */
 export const POST: RequestHandler = async ({ params, locals, request }) => {
 	const user = requireAuth(locals);
+	refuseDemoBrowserControl(user);
 	const searchTaskId = parseIntParam(params.id, 'job search');
 	const runId = parseIntParam(params.runId, 'run');
 
@@ -33,10 +39,12 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 		throw error(400, "Missing or invalid 'url' field");
 	}
 
-	try {
-		new URL(url);
-	} catch {
-		throw error(400, 'Invalid URL format');
+	// A navigation target for a real, signed-in browser: http(s) to a public
+	// host only, the check "Open Browser" applies. Without it this took
+	// `file:` paths, `chrome:` pages and addresses on the device's own network.
+	const verdict = checkPublicHttpUrl(url);
+	if (!verdict.ok) {
+		throw error(400, `That URL can't be opened: ${verdict.reason}`);
 	}
 
 	const searchTask = await db.query.search_tasks.findFirst({
