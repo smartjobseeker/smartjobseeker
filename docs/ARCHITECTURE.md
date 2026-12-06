@@ -67,8 +67,8 @@ smart-job-seeker/
 │   │   │   ├── validation/        # Request validation schemas
 │   │   │   └── config.ts          # Centralized configuration
 │   │   ├── stores/                # Client-side stores
-│   │   │   ├── is-human.svelte.ts # Bot detection
-│   │   │   └── theme.svelte.ts    # Theme management
+│   │   │   ├── theme.svelte.ts    # Theme management
+│   │   │   └── translations.svelte.ts # Interface language
 │   │   └── tools/                 # Shared utilities
 │   ├── routes/                    # SvelteKit file-based routing
 │   │   ├── api/                   # API endpoints
