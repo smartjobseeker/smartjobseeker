@@ -18,19 +18,25 @@ db_query() {
 # --- Database initialization (first deploy or restore) ---
 
 if [ "$DB_RESTORE" = "true" ]; then
+  # Find the dump before dropping anything. The drop used to come first, so
+  # DB_RESTORE=true with no dump in /db-dumps/ emptied the database and then
+  # reported that there was nothing to restore.
+  if [ -f /db-dumps/full.sql ]; then
+    RESTORE_FROM=/db-dumps/full.sql
+  elif [ -f /db-dumps/smart.sql ]; then
+    RESTORE_FROM=/db-dumps/smart.sql
+  else
+    echo "ERROR: No backup found in /db-dumps/. Cannot restore; the database was not touched."
+    exit 1
+  fi
+
   echo "=== Restore mode: dropping all tables ==="
   db_query -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 
-  if [ -f /db-dumps/full.sql ]; then
-    echo "=== Restoring from full backup ==="
-    db_query -f /db-dumps/full.sql
-  elif [ -f /db-dumps/smart.sql ]; then
-    echo "=== Restoring from smart backup ==="
-    db_query -f /db-dumps/smart.sql
-  else
-    echo "ERROR: No backup found in /db-dumps/. Cannot restore."
-    exit 1
-  fi
+  echo "=== Restoring from $RESTORE_FROM ==="
+  # ON_ERROR_STOP: psql otherwise carries on past a failed statement and exits
+  # 0, and the server would start on half a database.
+  db_query -v ON_ERROR_STOP=1 -f "$RESTORE_FROM"
 
   echo ""
   echo "============================================"
