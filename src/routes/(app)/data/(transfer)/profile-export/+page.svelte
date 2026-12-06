@@ -70,7 +70,7 @@
 
 	const exportDescription = $derived(
 		scope === 'full'
-			? 'Export your full account (profile + job tracking data)'
+			? 'Export everything this profile holds: the profile, your applications with their timelines and files, interview preparation, posts, salary settings and your conversations with the assistant'
 			: 'Export your profile data (resume/CV)'
 	);
 
@@ -194,7 +194,7 @@
 										Full Account
 									</div>
 									<div class="text-xs text-[var(--dash-text-secondary)]">
-										Profile + stories, notes, salary
+										Profile + applications, interview prep, posts, assistant chats
 									</div>
 								</div>
 							</button>

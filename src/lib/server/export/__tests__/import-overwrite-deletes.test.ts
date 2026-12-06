@@ -119,6 +119,12 @@ vi.mock('../import-templates', () => ({
 	deleteProfilePresentationTemplates: () => Promise.resolve(),
 	importResumeTemplates: () => Promise.resolve(0)
 }));
+// What is filed under an application has a test of its own
+// (account-work-round-trip.test.ts); the payloads here carry none.
+vi.mock('../import-account-work', () => ({
+	importApplication: () => Promise.resolve(1),
+	importTextHistory: () => Promise.resolve()
+}));
 
 /** Awaitable query builder: every step returns itself, awaiting yields `result`. */
 function chain(result: unknown) {

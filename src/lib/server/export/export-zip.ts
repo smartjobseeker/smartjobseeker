@@ -140,6 +140,7 @@ export async function parseExportZip(
 	documentTexts: Map<string, string>;
 	templateAssets: Map<string, Buffer>;
 	libraryFiles: Map<string, Buffer>;
+	applicationFiles: Map<string, Buffer>;
 }> {
 	const zip = await JSZip.loadAsync(zipBuffer);
 	if (Object.keys(zip.files).length > MAX_IMPORT_ENTRIES) {
@@ -223,5 +224,23 @@ export async function parseExportZip(
 		}
 	}
 
-	return { data, mediaFiles, documentTexts, templateAssets, libraryFiles };
+	// What is attached to the applications of a full-account archive: the files
+	// on their timelines and the CVs that were sent, by the paths the rows name.
+	const applicationFiles = new Map<string, Buffer>();
+	const applications = data.scope === 'full' ? data.applications : undefined;
+	if (Array.isArray(applications)) {
+		const paths = applications.flatMap((app) => [
+			app?.cv_sent_file?.archivePath,
+			...(Array.isArray(app?.timeline) ? app.timeline : []).map(
+				(entry) => entry?.attachment?.archivePath
+			)
+		]);
+		for (const path of paths) {
+			if (typeof path !== 'string' || !path.startsWith('applications/')) continue;
+			const file = zip.file(path);
+			if (file) applicationFiles.set(path, await read(file));
+		}
+	}
+
+	return { data, mediaFiles, documentTexts, templateAssets, libraryFiles, applicationFiles };
 }

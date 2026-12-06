@@ -28,22 +28,39 @@
  * version's, is a lookup rather than something carried, and is not listed.
  */
 import type {
+	agent_conversations,
+	agent_message_proposals,
+	agent_messages,
+	application_letters,
+	application_questions,
+	application_records,
+	application_status_log,
+	applications,
 	certificate_skills,
 	certificates,
+	cheat_sheet_versions,
+	cheat_sheets,
 	education,
 	highlights,
 	languages,
+	letter_versions,
 	media_items,
 	media_presets,
 	media_renditions,
+	post_versions,
 	posts,
 	profile_field_variants,
+	profile_version_overrides,
+	profile_version_skill_words,
 	profile_versions,
 	profiles,
+	project_stories,
+	question_versions,
 	references,
 	side_project_achievements,
 	side_project_technologies,
 	side_projects,
+	story_versions,
 	tech_skill_categories,
 	tech_skills,
 	work_experience_achievements,
@@ -510,3 +527,270 @@ export const POST_COLUMNS = {
 	ai_chat_id: false,
 	ai_chat_response: false
 } as const satisfies Decided<typeof posts>;
+
+/*
+ * The rest of an account, in the full-account export (export-account-work.ts):
+ * applications with everything filed under them, the texts of interview
+ * preparation, and the conversations with the assistant.
+ *
+ * These lists work differently from the ones above in one way. The payload
+ * names each carried column by the column's own name, and both directions go
+ * through the list (`carried` and `restored` in export-rows.ts), so there is
+ * no hand-written mapping for a column to fall out of. Until 2026-12-06 that
+ * mapping existed and carried an application as a status, a date and its
+ * letters: the timeline, the stage history, the interview rounds, the versions
+ * made for a job and every text's history stayed behind, in a file offered as
+ * the whole account.
+ */
+
+/**
+ * An application. Its job travels as a title, a company and an address, the
+ * way it always has: a posting is shared, and the import finds or makes one.
+ */
+export const APPLICATION_COLUMNS = {
+	id: false,
+	profile_id: false,
+	job_id: false,
+	date_created: true,
+	date_updated: false,
+	status: true,
+	status_step: true,
+	application_sent_date: true,
+	application_seen_date: true,
+	discontinued_reason: true,
+	discontinued_note: true,
+	snoozed_until: true,
+	snooze_reason: true,
+	salary_expectation: true,
+	salary_currency: true,
+	salary_period: true,
+	interview_rounds: true,
+	anonymous: true,
+	// What was sent: the words, and beside them the file itself, which the
+	// archive carries as `cv_sent_file`.
+	cv_sent_through: true,
+	cv_type_sent: true,
+	cv_version_sent: true,
+	cv_template_sent: true,
+	cv_locale_sent: true,
+	cv_file_sent_id: false,
+	// Written by a model from the timeline. Carried for reading and never
+	// imported (APPLICATION_DERIVED): the import brings the timeline back, and
+	// these are written again from it.
+	context_summary: true,
+	offer_terms: true,
+	context_details: true,
+	context_summary_hash: false,
+	context_summary_at: false
+} as const satisfies Decided<typeof applications>;
+
+/** Carried for the reader, written again from the timeline on this side. */
+export const APPLICATION_DERIVED = ['context_summary', 'offer_terms', 'context_details'] as const;
+
+export const APPLICATION_LETTER_COLUMNS = {
+	...STAMPS,
+	id: false,
+	application_id: false,
+	sort: true,
+	letter_type: true,
+	title: true,
+	content: true,
+	status: true,
+	// The live AI thread: this instance's chat rows.
+	ai_chat_id: false,
+	ai_chat_response: false
+} as const satisfies Decided<typeof application_letters>;
+
+export const APPLICATION_QUESTION_COLUMNS = {
+	...STAMPS,
+	id: false,
+	application_id: false,
+	sort: true,
+	question: true,
+	answer: true,
+	ai_chat_id: false,
+	ai_chat_response: false
+} as const satisfies Decided<typeof application_questions>;
+
+/** A move from one stage to the next. */
+export const STAGE_MOVE_COLUMNS = {
+	id: false,
+	application: false,
+	date_created: true,
+	from_status: true,
+	to_status: true,
+	description: true,
+	step: true,
+	action: true,
+	action_date: true
+} as const satisfies Decided<typeof application_status_log>;
+
+/** An entry on an application's timeline. */
+export const TIMELINE_ENTRY_COLUMNS = {
+	id: false,
+	application_id: false,
+	date_created: true,
+	date_updated: true,
+	record_type: true,
+	title: true,
+	content: true,
+	event_date: true,
+	step: true,
+	sort: true,
+	contacts: true,
+	// Where an entry came from (a forwarded email's sender and date, say).
+	source_meta: true,
+	// The move it was written at, by its position in `stage_history`.
+	status_log: false,
+	// The attached file, which the archive carries as `attachment`.
+	file_id: false,
+	// Whether the file's text was read into `content`. The import keeps a
+	// finished state and starts anything else again.
+	extraction_status: true,
+	extraction_error: false,
+	date_extracted: false,
+	// A model's short reading of the entry: carried for reading, written again
+	// on this side (TIMELINE_ENTRY_DERIVED).
+	digest: true,
+	digest_hash: false,
+	digest_at: false,
+	// When its title, kind, date and contacts were last read from its text.
+	// Carried, so an entry already read is not read again and its edited title
+	// written over (record-derivation.ts compares this with date_updated).
+	derived_at: true
+} as const satisfies Decided<typeof application_records>;
+
+export const TIMELINE_ENTRY_DERIVED = ['digest'] as const;
+
+/**
+ * An earlier version of a text. The five history tables have the same columns
+ * apart from the one naming their parent, so one list is held to all five.
+ */
+const TEXT_VERSION = {
+	id: false,
+	date_created: true,
+	content: true,
+	source: true,
+	ai_feedback: true,
+	user_request: true,
+	// The model call behind a version: this instance's chat rows.
+	ai_chat: false
+} as const;
+export const LETTER_VERSION_COLUMNS = {
+	...TEXT_VERSION,
+	letter: false
+} as const satisfies Decided<typeof letter_versions>;
+export const QUESTION_VERSION_COLUMNS = {
+	...TEXT_VERSION,
+	question: false
+} as const satisfies Decided<typeof question_versions>;
+export const STORY_VERSION_COLUMNS = {
+	...TEXT_VERSION,
+	story: false
+} as const satisfies Decided<typeof story_versions>;
+export const CHEAT_SHEET_VERSION_COLUMNS = {
+	...TEXT_VERSION,
+	cheat_sheet: false
+} as const satisfies Decided<typeof cheat_sheet_versions>;
+export const POST_VERSION_COLUMNS = {
+	...TEXT_VERSION,
+	post: false
+} as const satisfies Decided<typeof post_versions>;
+
+export const STORY_COLUMNS = {
+	...STAMPS,
+	id: false,
+	profile_id: false,
+	sort: true,
+	title: true,
+	situation: true,
+	task: true,
+	action: true,
+	result: true,
+	reflection: true,
+	category: true,
+	// The project a story is about, by its position in the profile (`about`).
+	work_experience_project_id: false,
+	side_project_id: false,
+	ai_chat_id: false,
+	ai_chat_response: false
+} as const satisfies Decided<typeof project_stories>;
+
+export const CHEAT_SHEET_COLUMNS = {
+	...STAMPS,
+	id: false,
+	profile_id: false,
+	sort: true,
+	title: true,
+	content: true,
+	ai_chat_id: false,
+	ai_chat_response: false
+} as const satisfies Decided<typeof cheat_sheets>;
+
+/** What a version made for one job decided about one row of the profile. */
+export const VERSION_DECISION_COLUMNS = {
+	...STAMPS,
+	id: false,
+	version_id: false,
+	// The row, by its position in the profile (`target`).
+	entity_type: false,
+	entity_id: false,
+	action: true,
+	sort: true,
+	reason: true,
+	source: true
+} as const satisfies Decided<typeof profile_version_overrides>;
+
+/** A word the job uses for a skill, added to one group of one version. */
+export const VERSION_SKILL_WORD_COLUMNS = {
+	...STAMPS,
+	id: false,
+	version_id: false,
+	name: true,
+	reason: true,
+	// The group, and the skill it sits before, by position.
+	category_id: false,
+	before_skill_id: false
+} as const satisfies Decided<typeof profile_version_skill_words>;
+
+/*
+ * Conversations with the assistant. Written out for the account's owner to
+ * read and keep. The import does not bring them back: a proposal in one names
+ * rows of the source by id, and a conversation that offers to apply a change
+ * to a row that is not there is worse than none.
+ */
+export const CONVERSATION_COLUMNS = {
+	id: false,
+	user_id: false,
+	profile_id: false,
+	title: true,
+	date_created: true,
+	last_message_at: true
+} as const satisfies Decided<typeof agent_conversations>;
+
+export const CONVERSATION_MESSAGE_COLUMNS = {
+	id: false,
+	conversation_id: false,
+	role: true,
+	content: true,
+	date_created: true,
+	// Which profile was selected when it was sent: an id of this instance.
+	profile_id: false,
+	ai_chat_id: false
+} as const satisfies Decided<typeof agent_messages>;
+
+export const CONVERSATION_PROPOSAL_COLUMNS = {
+	id: false,
+	message_id: false,
+	capability: true,
+	rationale: true,
+	// What it proposed to write, and what was there before.
+	fields: true,
+	previous: true,
+	// The row it was about, with its label. The id is this instance's.
+	target: true,
+	created_row: true,
+	applied_at: true,
+	disposition: true,
+	date_created: true
+} as const satisfies Decided<typeof agent_message_proposals>;
