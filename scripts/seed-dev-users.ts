@@ -8,10 +8,7 @@
  *
  *   docker compose exec app node dist-scripts/seed-dev-users.mjs
  *
- * Passwords come from the environment where set. The defaults are development
- * values that have been in this repo's public history since 2026-02, so treat
- * them as known: they are fine for a throwaway local database and must never be
- * reused anywhere that matters.
+ * Which logins, and why none of them is written here: scripts/dev-users.ts.
  */
 
 import { auth } from '#lib/server/auth/better-auth.ts';
@@ -19,21 +16,9 @@ import { recordTermsAcceptance } from '#lib/server/legal/record.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { profiles, users } from '#lib/server/db/schema.ts';
 import { eq } from 'drizzle-orm';
+import { devUsers } from './dev-users.ts';
 
-const DEV_USERS = [
-	{
-		email: 'rik@rikwanders.tech',
-		password: process.env.SJS_DEV_SEED_PASSWORD ?? 'waterpijp',
-		name: 'Rik Wanders',
-		profileId: 1
-	},
-	{
-		email: 'alex.morgan@example.com',
-		password: process.env.SJS_TEST_USER_PASSWORD ?? 'testpassword123',
-		name: 'Alex Morgan',
-		profileId: 12
-	}
-];
+const DEV_USERS = devUsers();
 
 async function seedDevUsers() {
 	console.log('Creating dev users and linking to profiles...\n');

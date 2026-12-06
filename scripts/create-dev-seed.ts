@@ -17,6 +17,7 @@ import { profiles, users } from '#lib/server/db/schema.ts';
 import { execFileSync } from 'child_process';
 import { dirname, join } from 'path';
 import { fileURLToPath, URL } from 'url';
+import { TEST_USER } from './dev-users.ts';
 import { writeFileSync, statSync, mkdirSync } from 'fs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -41,20 +42,9 @@ const pgEnv = { ...process.env, PGPASSWORD: DB_PASSWORD };
 // Dev Users
 // ============================================================================
 
-const DEV_USERS = [
-	{
-		email: 'rik@rikwanders.tech',
-		password: 'waterpijp',
-		name: 'Rik Wanders',
-		profileId: 1
-	},
-	{
-		email: 'alex.morgan@example.com',
-		password: 'testpassword123',
-		name: 'Alex Morgan',
-		profileId: 12
-	}
-];
+// Only the invented test user: a developer's own login and profile never go
+// into a file that is committed (scripts/dev-users.ts).
+const DEV_USERS = [TEST_USER];
 
 async function seedDevUsers() {
 	console.log('[1/3] Seeding dev users...');
@@ -123,8 +113,8 @@ async function seedDevUsers() {
  */
 const SEED_TABLES = {
 	/** Reference data: the same for every install, not anyone's. */
-	reference: ['job_platforms', 'ai_chat_templates', 'tech_skill_types'],
-	/** The dev logins. Scoped to DEV_USERS — their passwords are in this file. */
+	reference: ['job_platforms', 'tech_skill_types'],
+	/** The dev logins. Scoped to DEV_USERS, whose password is public (dev-users.ts). */
 	auth: ['users', 'accounts'],
 	/** Profile data, scoped to the dev profiles. */
 	profile: [
@@ -145,6 +135,10 @@ const SEED_TABLES = {
 		'education',
 		'languages',
 		'highlights',
+		'references',
+		'certificates',
+		'certificate_skills',
+		'profile_field_variants',
 		'project_stories',
 		'cheat_sheets',
 		'platform_profiles'
@@ -165,6 +159,13 @@ const SEED_TABLES = {
  *   `files` — per-environment.
  */
 const ALL_SEED_TABLES = [...SEED_TABLES.reference, ...SEED_TABLES.auth, ...SEED_TABLES.profile];
+
+/**
+ * Tables a migration may already have rows in when the seed is loaded. The
+ * seed clears them first and brings its own, or the load would stop on the
+ * first row both have.
+ */
+const PREFILLED: readonly string[] = SEED_TABLES.reference;
 
 /** A scratch database, so scoping happens on a copy and never on dev. */
 const BUILD_DB = 'sjs_seed_build';
@@ -217,7 +218,21 @@ function buildScopedCopy() {
        WHERE table_schema = 'public' AND table_name = '${table}'`
 		]).trim();
 
-		const rows = psqlOn(DB_NAME, ['-q', '-c', `\\copy ${table} (${columns}) TO STDOUT`]);
+		const rows = psqlOn(DB_NAME, ['-q', '-c', `\\copy "${table}" (${columns}) TO STDOUT`]);
+		// A migration may have put rows in the table already (0092 adds the feed
+		// platforms). This database's rows replace them, here and in the seed:
+		// the header below clears the same tables before it loads its own.
+		if (PREFILLED.includes(table)) {
+			psqlOn(BUILD_DB, [
+				'-q',
+				'-v',
+				'ON_ERROR_STOP=1',
+				'-c',
+				"SET session_replication_role = 'replica'",
+				'-c',
+				`DELETE FROM ${table}`
+			]);
+		}
 		// Triggers off for the load: the tables arrive in list order, not in
 		// dependency order, so a child can land before its parent.
 		// Two -c flags, not one statement: psql refuses to parse SQL and a
@@ -232,7 +247,7 @@ function buildScopedCopy() {
 				'-c',
 				"SET session_replication_role = 'replica'",
 				'-c',
-				`\\copy ${table} (${columns}) FROM STDIN`
+				`\\copy "${table}" (${columns}) FROM STDIN`
 			],
 			rows
 		);
@@ -250,7 +265,13 @@ function buildScopedCopy() {
 		'-c',
 		`SET session_replication_role = 'origin';
      DELETE FROM profiles WHERE id NOT IN (${profileIds});
-     DELETE FROM users WHERE email NOT IN (${emails});`
+     DELETE FROM users WHERE email NOT IN (${emails});
+     -- What the cascades leave: a version made for an application, which the
+     -- seed does not carry, and the links of versions that just went (their
+     -- foreign keys null the link instead of deleting it).
+     DELETE FROM profile_versions WHERE application_id IS NOT NULL;
+     DELETE FROM profile_version_extensions
+      WHERE extender_id IS NULL OR extended_id IS NULL;`
 	]);
 
 	const kept = psqlOn(BUILD_DB, [
@@ -282,6 +303,10 @@ function createDump() {
 
 -- Disable FK constraint triggers during restore
 SET session_replication_role = 'replica';
+
+-- Reference tables a migration may have filled already: this seed's rows
+-- replace them.
+${PREFILLED.map((table) => `DELETE FROM public.${table};`).join('\n')}
 
 `;
 
