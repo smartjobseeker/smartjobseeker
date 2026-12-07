@@ -1,0 +1,1 @@
+ALTER TABLE "profiles" ADD COLUMN "printed_updated" timestamp with time zone;
