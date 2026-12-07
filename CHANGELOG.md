@@ -5,6 +5,15 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.57.1] - 2026-12-07
+
+2 commits since v0.57.0.
+
+### Fixed
+
+- Fixed the match pair index being dropped under either of its names in the database.
+- Fixed deploys picking the wrong "latest" release, which now uses the tag fetch to decide.
+
 ## [0.57.0] - 2026-12-07
 
 9 commits since v0.56.0.
