@@ -4268,6 +4268,11 @@ export const profiles = pgTable(
 		id: serial().primaryKey().notNull(),
 		date_created: timestamp({ withTimezone: true, mode: 'date' }),
 		date_updated: timestamp({ withTimezone: true, mode: 'date' }),
+		// When something a resume or CV prints last changed. Narrower than
+		// date_updated, which posts, letters, stories and cheat sheets bump too:
+		// the Resumes & CVs page compares a stored PDF against this to say it is
+		// out of date. Null until the first such change after it was added.
+		printed_updated: timestamp({ withTimezone: true, mode: 'date' }),
 		name: varchar({ length: 255 }),
 		title: varchar({ length: 255 }),
 		phone_number: varchar({ length: 255 }),
