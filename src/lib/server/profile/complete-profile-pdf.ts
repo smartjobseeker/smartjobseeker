@@ -1,0 +1,38 @@
+/**
+ * The complete profile as a PDF: its page, printed the way every document is.
+ *
+ * Printed on request rather than stored with the version exports. It belongs
+ * to no version, so the Resumes & CVs exports, which are listed and kept fresh
+ * per version, have no place for it, and it is asked for rarely: when an
+ * agency wants everything.
+ */
+
+import { launchBrowser } from '#lib/server/browser/utils.ts';
+import { pdfSettingsFor, settleForPrint } from '#lib/server/profile/generate-version-pdfs.ts';
+import { printKeepingEntriesWhole } from '#lib/server/profile/page-breaks.ts';
+import { authenticateRenderPage } from '#lib/server/profile/render-auth.ts';
+import type { CompleteProfile } from '#lib/server/profile/complete-profile.ts';
+
+const APP_INTERNAL_URL = 'http://localhost:5173';
+
+/** Print the complete profile page as its owner sees it. */
+export async function completeProfilePdf(
+	complete: Pick<CompleteProfile, 'slug' | 'userId' | 'locale'>
+): Promise<Buffer> {
+	const context = await launchBrowser({ headless: true });
+	try {
+		const page = await context.newPage();
+		await page.setViewportSize({ width: 1200, height: 1600 });
+		await authenticateRenderPage(page, APP_INTERNAL_URL, complete.userId);
+
+		const lang = complete.locale ? `?lang=${encodeURIComponent(complete.locale)}` : '';
+		const route = `/p/${encodeURIComponent(complete.slug)}/complete${lang}`;
+		await page.goto(`${APP_INTERNAL_URL}${route}`, { waitUntil: 'networkidle', timeout: 30000 });
+		await settleForPrint(page);
+
+		// The default renderer's margins: this page is the plain layout too.
+		return await printKeepingEntriesWhole(page, pdfSettingsFor(null));
+	} finally {
+		await context.close();
+	}
+}

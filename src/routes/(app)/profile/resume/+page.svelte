@@ -588,4 +588,27 @@
 			{/each}
 		</div>
 	{/if}
+
+	<!-- The complete profile: no version, every row (#lib/complete-profile.ts).
+	     Its own block rather than a version's, because it is the one document no
+	     version decides. Only its owner can open it. -->
+	{#if data.selectedProfile?.slug}
+		{@const lang = selectedLocale === 'en' ? '' : `?lang=${selectedLocale}`}
+		{@const base = resolve('/p/[slug]/complete', { slug: data.selectedProfile.slug })}
+		<div class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-4">
+			<p class="text-sm font-medium text-[var(--dash-text)]">Complete profile{localeLabel}</p>
+			<p class="mt-1 mb-3 text-xs text-[var(--dash-text-muted)]">
+				Everything on your profile in one document: every role, achievement, project, skill and
+				course, including what you kept off your resumes and CVs. For an agency that tailors your CV
+				in its own template. Only you can open it.
+			</p>
+			<div class="flex flex-wrap items-center gap-1.5">
+				<!-- eslint-disable svelte/no-navigation-without-resolve -->
+				<a href="{base}{lang}" target="_blank" class="dash-link-ext">HTML</a>
+				<a href="{base}.pdf{lang}" data-sveltekit-reload class="dash-link-ext">PDF</a>
+				<a href="{base}.docx{lang}" data-sveltekit-reload class="dash-link-ext">Word</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			</div>
+		</div>
+	{/if}
 </div>
