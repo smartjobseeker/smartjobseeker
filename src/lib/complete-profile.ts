@@ -179,9 +179,18 @@ function link(label: string, value: Text, href?: string): CompleteLink[] {
 	return [{ label, text, href: externalHref(href ?? text) }];
 }
 
+/**
+ * A text as the paragraphs its owner typed: one per line. Neither the page nor
+ * the Word file keeps a newline inside a paragraph, so a description written
+ * in three paragraphs would otherwise print as one block. A label goes on the
+ * first only.
+ */
 function paragraph(text: Text, extra: Omit<CompleteParagraph, 'text'> = {}): CompleteParagraph[] {
-	const value = clean(text);
-	return value ? [{ ...extra, text: value }] : [];
+	const { label, ...rest } = extra;
+	return clean(text)
+		.split(/\s*\n\s*/)
+		.filter(Boolean)
+		.map((line, index) => ({ ...rest, ...(index === 0 && label ? { label } : {}), text: line }));
 }
 
 function fact(label: string, text: string): CompleteFact[] {
@@ -342,7 +351,7 @@ export function completeProfileDocument(
 		{
 			key: 'summary',
 			heading: t('summary'),
-			entries: summary ? [entry({ title: '', paragraphs: [{ text: summary }] })] : []
+			entries: summary ? [entry({ title: '', paragraphs: paragraph(summary) })] : []
 		},
 		{ key: 'workExperience', heading: t('workExperience'), entries: roles },
 		{
