@@ -188,7 +188,8 @@ function link(label: string, value: Text, href?: string): CompleteLink[] {
 function paragraph(text: Text, extra: Omit<CompleteParagraph, 'text'> = {}): CompleteParagraph[] {
 	const { label, ...rest } = extra;
 	return clean(text)
-		.split(/\s*\n\s*/)
+		.split('\n')
+		.map((line) => line.trim())
 		.filter(Boolean)
 		.map((line, index) => ({ ...rest, ...(index === 0 && label ? { label } : {}), text: line }));
 }
