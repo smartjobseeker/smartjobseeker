@@ -106,6 +106,10 @@ export interface CompleteProfileTree {
 		start_date?: Day;
 		end_date?: Day;
 		note?: Text;
+		/** The employer blurb: who they are, not what the applicant did there. */
+		description?: Text;
+		/** What the applicant did in the role. */
+		summary?: Text;
 		work_experience_achievements?: Array<{ description?: Text }>;
 		work_experience_technologies?: Array<{ name?: Text }>;
 		work_experience_projects?: Array<{
@@ -232,6 +236,7 @@ export function completeProfileDocument(
 				' | '
 			),
 			note: clean(role.note) || undefined,
+			paragraphs: [...paragraph(role.description, { italic: true }), ...paragraph(role.summary)],
 			bullets: (role.work_experience_achievements ?? [])
 				.map((a) => clean(a.description))
 				.filter(Boolean)
