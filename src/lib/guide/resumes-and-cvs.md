@@ -44,3 +44,13 @@ click.
 Record which document you sent: months later you can see what the interviewer
 read, and the page warns you when a document leaves out something the job asks
 for.
+
+## Your complete profile
+
+Some readers want everything rather than a selection: an agency that places
+you with its own clients often asks for all you ever did, to tailor it in its
+own template. Under the versions, **Complete profile** is that document: every
+role, achievement and project, every skill and course, including what you kept
+off your resumes and CVs. Open it in the browser, or download it as a PDF or as
+a Word file they can edit. It is in the language you selected, and only you can
+open it, so send the file rather than a link.

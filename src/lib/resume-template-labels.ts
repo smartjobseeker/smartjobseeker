@@ -36,7 +36,12 @@ export type TemplateLabelKey =
 	| 'referencesOnRequest'
 	| 'ownBusiness'
 	| 'inPlace'
-	| 'forEmployer';
+	| 'forEmployer'
+	| 'projects'
+	| 'technologies'
+	| 'outcome'
+	| 'repository'
+	| 'completeProfile';
 
 export const TEMPLATE_LABELS: Readonly<Record<TemplateLabelKey, Readonly<Record<string, string>>>> =
 	{
@@ -192,6 +197,43 @@ export const TEMPLATE_LABELS: Readonly<Record<TemplateLabelKey, Readonly<Record<
 			de: 'für',
 			fr: 'pour',
 			es: 'para'
+		},
+		// The complete profile's own words (#lib/complete-profile.ts): the parts
+		// of a role no resume or CV prints, and the document's name.
+		projects: {
+			en: 'Projects',
+			nl: 'Projecten',
+			de: 'Projekte',
+			fr: 'Projets',
+			es: 'Proyectos'
+		},
+		technologies: {
+			en: 'Technologies',
+			nl: 'Technologieën',
+			de: 'Technologien',
+			fr: 'Technologies',
+			es: 'Tecnologías'
+		},
+		outcome: {
+			en: 'Outcome',
+			nl: 'Resultaat',
+			de: 'Ergebnis',
+			fr: 'Résultat',
+			es: 'Resultado'
+		},
+		repository: {
+			en: 'Repository',
+			nl: 'Repository',
+			de: 'Repository',
+			fr: 'Dépôt',
+			es: 'Repositorio'
+		},
+		completeProfile: {
+			en: 'Complete profile',
+			nl: 'Volledig profiel',
+			de: 'Vollständiges Profil',
+			fr: 'Profil complet',
+			es: 'Perfil completo'
 		}
 	};
 
