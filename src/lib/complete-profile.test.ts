@@ -25,6 +25,8 @@ const tree = {
 			position: 'Lead Engineer',
 			start_date: '2019-03-01',
 			end_date: null,
+			description: 'Online retailer',
+			summary: 'Led the platform team.',
 			// Off every document, and on this one.
 			tags: ['!resume', '!cv'],
 			work_experience_achievements: [
@@ -73,6 +75,10 @@ describe('completeProfileDocument', () => {
 	it('prints rows tagged off every document', () => {
 		const role = section('workExperience')!.entries[0];
 		expect(role.title).toBe('Acme Corp | Austin, US (remote) | Lead Engineer | 03/2019 - Present');
+		expect(role.paragraphs).toEqual([
+			{ italic: true, text: 'Online retailer' },
+			{ text: 'Led the platform team.' }
+		]);
 		expect(role.bullets.map((b) => b.text)).toEqual(['Shipped the checkout.', 'Kept off the CV.']);
 		expect(role.facts).toEqual([{ label: 'Technologies', text: 'Python, Postgres' }]);
 	});
