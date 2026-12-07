@@ -182,6 +182,7 @@ export async function importProfileFromJson(
 		await dbDirect
 			.update(profiles)
 			.set({
+				printed_updated: new Date(),
 				name: finalName,
 				title: p.title || null,
 				location: p.location || null,

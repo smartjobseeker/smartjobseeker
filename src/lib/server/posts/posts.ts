@@ -195,7 +195,7 @@ export async function createPost(input: NewPost): Promise<Post> {
 			source: input.source ?? 'manual_edit'
 		});
 	}
-	await touchProfile(input.profileId);
+	await touchProfile(input.profileId, { printed: false });
 	return post;
 }
 
@@ -300,7 +300,7 @@ export async function updatePostDetails(
 	await checkSubject(profileId, subject);
 
 	const [updated] = await db.update(posts).set(set).where(eq(posts.id, postId)).returning();
-	await touchProfile(profileId);
+	await touchProfile(profileId, { printed: false });
 	return updated;
 }
 
@@ -331,7 +331,7 @@ export async function setPostText(
 			source: opts.record.source
 		});
 	}
-	await touchProfile(profileId);
+	await touchProfile(profileId, { printed: false });
 }
 
 /**
@@ -357,7 +357,7 @@ export async function publishPost(postId: number, profileId: number): Promise<Po
 		})
 		.where(eq(posts.id, postId))
 		.returning();
-	await touchProfile(profileId);
+	await touchProfile(profileId, { printed: false });
 	return updated;
 }
 
@@ -370,7 +370,7 @@ export async function unpublishPost(postId: number, profileId: number): Promise<
 		.set({ status: 'unpublished', date_updated: new Date() })
 		.where(eq(posts.id, postId))
 		.returning();
-	await touchProfile(profileId);
+	await touchProfile(profileId, { printed: false });
 	return updated;
 }
 
@@ -379,5 +379,5 @@ export async function deletePost(postId: number, profileId: number): Promise<voi
 	const post = await findProfilePost(postId, profileId);
 	if (!post) throw new PostError('Post not found', 404);
 	await db.delete(posts).where(eq(posts.id, postId));
-	await touchProfile(profileId);
+	await touchProfile(profileId, { printed: false });
 }

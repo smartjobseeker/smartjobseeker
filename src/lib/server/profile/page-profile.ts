@@ -116,7 +116,8 @@ export const PRIVATE_PROFILE_COLUMNS = [
 	'email_digest_min_score',
 	'email_digest_last_sent_at',
 	'email_digest_preferred_hour',
-	'email_digest_send_to'
+	'email_digest_send_to',
+	'printed_updated'
 ] as const;
 
 type PrivateColumn = (typeof PRIVATE_PROFILE_COLUMNS)[number];

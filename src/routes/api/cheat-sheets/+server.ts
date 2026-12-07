@@ -41,7 +41,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		})
 		.returning();
 
-	await touchProfile(profile_id);
+	await touchProfile(profile_id, { printed: false });
 
 	return json({ success: true, sheet });
 };
@@ -80,7 +80,7 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
 		.where(eq(cheat_sheets.id, id))
 		.returning();
 
-	await touchProfile(profile_id);
+	await touchProfile(profile_id, { printed: false });
 
 	return json({ success: true, sheet });
 };
@@ -107,7 +107,7 @@ export const PATCH: RequestHandler = async ({ request, locals }) => {
 		)
 	);
 
-	await touchProfile(profile_id);
+	await touchProfile(profile_id, { printed: false });
 
 	return json({ success: true });
 };
@@ -135,7 +135,7 @@ export const DELETE: RequestHandler = async ({ request, locals }) => {
 
 	await db.delete(cheat_sheets).where(eq(cheat_sheets.id, id));
 
-	await touchProfile(profile_id);
+	await touchProfile(profile_id, { printed: false });
 
 	return json({ success: true });
 };

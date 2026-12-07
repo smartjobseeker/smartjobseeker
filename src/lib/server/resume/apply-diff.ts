@@ -231,7 +231,10 @@ export async function applyDiffToProfile(
 
 	// --- Apply basics ---
 	if (payload.basics && Object.keys(payload.basics).length > 0) {
-		const updateData: Record<string, unknown> = { date_updated: new Date() };
+		const updateData: Record<string, unknown> = {
+			date_updated: new Date(),
+			printed_updated: new Date()
+		};
 		for (const [field, value] of Object.entries(payload.basics)) {
 			const dbField = basicsFieldMap[field];
 			if (dbField) {

@@ -60,6 +60,6 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
 		})
 		.where(eq(project_stories.id, storyId));
 
-	await touchProfile(profile_id);
+	await touchProfile(profile_id, { printed: false });
 	return json({ success: true });
 };

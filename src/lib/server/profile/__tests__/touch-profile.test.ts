@@ -46,6 +46,20 @@ describe('touchProfile', () => {
 		);
 	});
 
+	it('marks printed data changed by default', async () => {
+		await touchProfile(42);
+		const set = mockSet.mock.calls[0][0];
+		expect(set.printed_updated).toBeInstanceOf(Date);
+		expect(set.printed_updated).toBe(set.date_updated);
+	});
+
+	it('leaves printed_updated alone for a change that never prints', async () => {
+		await touchProfile(42, { printed: false });
+		const set = mockSet.mock.calls[0][0];
+		expect(set.date_updated).toBeInstanceOf(Date);
+		expect(set).not.toHaveProperty('printed_updated');
+	});
+
 	it('scopes the update to the given profile id', async () => {
 		await touchProfile(7);
 		// Our eq() mock returns its value arg, so where() receives the profile id.

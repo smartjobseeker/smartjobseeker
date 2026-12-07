@@ -206,7 +206,7 @@ export const actions: Actions = {
 			source
 		});
 
-		await touchProfile(profileId);
+		await touchProfile(profileId, { printed: false });
 		return { success: true };
 	},
 
@@ -261,7 +261,7 @@ export const actions: Actions = {
 			})
 			.where(eq(project_stories.id, storyId));
 
-		await touchProfile(profileId);
+		await touchProfile(profileId, { printed: false });
 		return { success: true };
 	},
 
@@ -285,7 +285,7 @@ export const actions: Actions = {
 			})
 			.where(eq(project_stories.id, storyId));
 
-		await touchProfile(profileId);
+		await touchProfile(profileId, { printed: false });
 		return { success: true };
 	}
 };

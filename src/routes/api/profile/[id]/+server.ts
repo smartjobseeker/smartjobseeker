@@ -105,7 +105,10 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 		.set({
 			...coerced.values,
 			...(place !== undefined ? { place: place as Place | null } : {}),
-			date_updated: new Date()
+			date_updated: new Date(),
+			// Most of these fields print; the few that do not (the slug) cost one
+			// "out of date" too many on the Resumes & CVs page, not a missed one.
+			printed_updated: new Date()
 		})
 		.where(eq(profiles.id, profileId));
 

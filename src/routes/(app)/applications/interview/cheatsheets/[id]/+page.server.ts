@@ -149,7 +149,7 @@ export const actions: Actions = {
 			source
 		});
 
-		await touchProfile(profileId);
+		await touchProfile(profileId, { printed: false });
 		return { success: true };
 	},
 
@@ -204,7 +204,7 @@ export const actions: Actions = {
 			})
 			.where(eq(cheat_sheets.id, cheatSheetId));
 
-		await touchProfile(profileId);
+		await touchProfile(profileId, { printed: false });
 		return { success: true };
 	},
 
@@ -226,7 +226,7 @@ export const actions: Actions = {
 			})
 			.where(eq(cheat_sheets.id, cheatSheetId));
 
-		await touchProfile(profileId);
+		await touchProfile(profileId, { printed: false });
 		return { success: true };
 	}
 };

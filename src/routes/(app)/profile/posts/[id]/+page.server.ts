@@ -235,7 +235,7 @@ export const actions: Actions = {
 				...(rewind ? { content: liveContent, date_updated: new Date() } : {})
 			})
 			.where(eq(posts.id, o.postId));
-		await touchProfile(o.profileId);
+		await touchProfile(o.profileId, { printed: false });
 		return { success: true };
 	},
 
