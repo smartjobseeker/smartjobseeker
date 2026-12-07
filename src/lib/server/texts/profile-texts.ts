@@ -661,7 +661,7 @@ const storyKind: CreatableKindDef = {
 				})
 				.returning({ id: project_stories.id, title: project_stories.title });
 
-			await touchProfile(profileId);
+			await touchProfile(profileId, { printed: false });
 
 			return {
 				id: row.id,
@@ -680,7 +680,7 @@ const storyKind: CreatableKindDef = {
 				.delete(project_stories)
 				.where(and(eq(project_stories.id, id), eq(project_stories.profile_id, profileId)));
 
-			await touchProfile(profileId);
+			await touchProfile(profileId, { printed: false });
 		}
 	},
 
@@ -701,7 +701,7 @@ const storyKind: CreatableKindDef = {
 			})
 			.where(eq(project_stories.id, id));
 
-		await touchProfile(profileId);
+		await touchProfile(profileId, { printed: false });
 	}
 };
 
@@ -756,7 +756,7 @@ const cheatSheetKind: CreatableKindDef = {
 				})
 				.returning({ id: cheat_sheets.id, title: cheat_sheets.title });
 
-			await touchProfile(profileId);
+			await touchProfile(profileId, { printed: false });
 
 			return {
 				id: row.id,
@@ -772,7 +772,7 @@ const cheatSheetKind: CreatableKindDef = {
 				.delete(cheat_sheets)
 				.where(and(eq(cheat_sheets.id, id), eq(cheat_sheets.profile_id, profileId)));
 
-			await touchProfile(profileId);
+			await touchProfile(profileId, { printed: false });
 		}
 	},
 
@@ -782,7 +782,7 @@ const cheatSheetKind: CreatableKindDef = {
 			.set({ content, date_updated: new Date() })
 			.where(eq(cheat_sheets.id, id));
 
-		await touchProfile(profileId);
+		await touchProfile(profileId, { printed: false });
 	}
 };
 
@@ -834,7 +834,7 @@ const postKind: CreatableKindDef = {
 		},
 		remove: async (id, profileId) => {
 			await db.delete(posts).where(and(eq(posts.id, id), eq(posts.profile_id, profileId)));
-			await touchProfile(profileId);
+			await touchProfile(profileId, { printed: false });
 		}
 	},
 	setText: async (id, profileId, content) => {
@@ -842,7 +842,7 @@ const postKind: CreatableKindDef = {
 			.update(posts)
 			.set({ content, date_updated: new Date() })
 			.where(and(eq(posts.id, id), eq(posts.profile_id, profileId)));
-		await touchProfile(profileId);
+		await touchProfile(profileId, { printed: false });
 	}
 };
 

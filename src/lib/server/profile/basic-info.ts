@@ -93,6 +93,6 @@ export async function writeBasicInfo(
 
 	await db
 		.update(profiles)
-		.set({ ...patch, date_updated: new Date() })
+		.set({ ...patch, date_updated: new Date(), printed_updated: new Date() })
 		.where(eq(profiles.id, profileId));
 }

@@ -196,7 +196,8 @@ export async function importExportData(
 		// Update the profile
 		await dbDirect
 			.update(profiles)
-			.set(buildProfileUpdateData(p, finalName))
+			// An overwrite replaces what every stored PDF printed.
+			.set({ ...buildProfileUpdateData(p, finalName), printed_updated: new Date() })
 			.where(eq(profiles.id, overwriteProfileId));
 
 		profileId = overwriteProfileId;

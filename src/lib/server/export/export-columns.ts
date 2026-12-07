@@ -151,7 +151,10 @@ export const PROFILE_COLUMNS = {
 	email_digest_min_score: false,
 	email_digest_preferred_hour: false,
 	email_digest_send_to: false,
-	email_digest_last_sent_at: false
+	email_digest_last_sent_at: false,
+	// Bookkeeping for the Resumes & CVs page: the stored PDFs it compares against
+	// do not travel in an export either.
+	printed_updated: false
 } as const satisfies Decided<typeof profiles>;
 
 export const VERSION_COLUMNS = {

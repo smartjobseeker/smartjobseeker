@@ -17,6 +17,11 @@ import { DEFAULT_TEMPLATE_ID, templateForStorage } from '#lib/resume-templates.t
 import { getResumeTemplatesForProfile } from '#lib/server/profile/resume-templates.ts';
 import { BASE_LOCALE, isKnownLocale, LOCALES } from '#lib/resume-translations.ts';
 import { createVersion, VersionError } from '#lib/server/profile/versions.ts';
+import {
+	lastPrintedChange,
+	pdfsOutOfDate,
+	type VersionStamp
+} from '#lib/server/profile/pdf-freshness.ts';
 
 export const load: PageServerLoad = async ({ parent, url }) => {
 	const layoutData = await parent();
@@ -30,7 +35,8 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 			where: eq(profiles.id, layoutData.selectedProfile.id),
 			columns: {
 				public_resume_version_id: true,
-				public_cv_version_id: true
+				public_cv_version_id: true,
+				printed_updated: true
 			}
 		}),
 		db.query.profile_versions.findMany({
@@ -61,7 +67,8 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 				export_type: true,
 				export_format: true,
 				template: true,
-				locale: true
+				locale: true,
+				date_created: true
 			}
 		}),
 		getResumeTemplatesForProfile(layoutData.selectedProfile.id),
@@ -110,18 +117,45 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		(e.locale ?? null) === localeFilter &&
 		(e.export_format === slug || (!!slug && !!e.description?.includes(`(${slug})`)));
 
-	const mapped = versions.map(({ extension_links: exts, ...v }) => {
-		const hasResumePdf = profileExports.some(
-			(e) => e.export_type === 'resume' && matchesVersionTemplate(e, v.slug)
-		);
-		const hasCvPdf = profileExports.some(
-			(e) => e.export_type === 'cv' && matchesVersionTemplate(e, v.slug)
-		);
+	const stamps = new Map<number, VersionStamp>(
+		versions.map((v) => [
+			v.id,
+			{
+				id: v.id,
+				date_updated: v.date_updated,
+				extendsIds:
+					v.extension_links?.map((e) => e.extended_id).filter((id): id is number => id !== null) ??
+					[]
+			}
+		])
+	);
+	const printedUpdated = profile?.printed_updated ?? null;
+
+	// The newest stored PDF of one kind for a version in the selected lens; null
+	// when there is none.
+	const latestPdf = (type: 'resume' | 'cv', slug: string | null): Date | null => {
+		let latest: Date | null = null;
+		for (const e of profileExports) {
+			if (e.export_type !== type || !matchesVersionTemplate(e, slug)) continue;
+			// A legacy row without a date counts as made long ago.
+			const made = e.date_created ?? new Date(0);
+			if (!latest || made > latest) latest = made;
+		}
+		return latest;
+	};
+
+	const mapped = versions.map(({ extension_links: _exts, ...v }) => {
+		const resumeMadeAt = latestPdf('resume', v.slug);
+		const cvMadeAt = latestPdf('cv', v.slug);
 		return {
 			...v,
-			extendsIds: exts?.map((e) => e.extended_id).filter((id): id is number => id !== null) ?? [],
-			hasResumePdf,
-			hasCvPdf
+			extendsIds: stamps.get(v.id)!.extendsIds,
+			hasResumePdf: resumeMadeAt !== null,
+			hasCvPdf: cvMadeAt !== null,
+			pdfsOutOfDate: pdfsOutOfDate(
+				{ resume: resumeMadeAt, cv: cvMadeAt },
+				lastPrintedChange(v.id, stamps, printedUpdated)
+			)
 		};
 	});
 

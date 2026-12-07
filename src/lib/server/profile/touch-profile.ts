@@ -10,7 +10,20 @@ import { profiles } from '#lib/server/db/schema.ts';
  * keys off `profiles.date_updated`, so without this a child edit would keep
  * scoring against a stale profile snapshot. Call after any successful
  * child-record mutation.
+ *
+ * It bumps `printed_updated` too, which says a stored resume or CV PDF may no
+ * longer match what the profile prints. A caller whose change never prints
+ * (posts, letters, answers, stories, cheat sheets) passes `printed: false`.
+ * The default is the safe side: a new caller that forgets marks PDFs out of
+ * date once too often, rather than never.
  */
-export async function touchProfile(profileId: number): Promise<void> {
-	await db.update(profiles).set({ date_updated: new Date() }).where(eq(profiles.id, profileId));
+export async function touchProfile(
+	profileId: number,
+	{ printed = true }: { printed?: boolean } = {}
+): Promise<void> {
+	const now = new Date();
+	await db
+		.update(profiles)
+		.set(printed ? { date_updated: now, printed_updated: now } : { date_updated: now })
+		.where(eq(profiles.id, profileId));
 }

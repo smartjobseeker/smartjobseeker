@@ -543,6 +543,7 @@
 									</span>
 								{:else}
 									{@const hasPdfs = version.hasResumePdf && version.hasCvPdf}
+									{@const current = hasPdfs && !version.pdfsOutOfDate}
 									<form
 										method="POST"
 										action="?/generateExports"
@@ -554,11 +555,15 @@
 										<input type="hidden" name="locale" value={selectedLocale} />
 										<button
 											type="submit"
-											class="dash-link-ext border border-[var(--dash-border)] {hasPdfs
+											title={version.pdfsOutOfDate
+												? 'Your profile or this version changed after these PDFs were made'
+												: undefined}
+											class="dash-link-ext border border-[var(--dash-border)] {current
 												? '!bg-[var(--dash-bg)] !text-[var(--dash-text-secondary)] hover:!bg-[var(--dash-primary)]/10 hover:!text-[var(--dash-primary)]'
 												: '!bg-amber-500/10 !text-amber-600 hover:!bg-amber-500/20'}"
 										>
 											<FontAwesomeIcon icon={hasPdfs ? faSync : faFilePdf} class="h-3 w-3" />
+											{#if version.pdfsOutOfDate}Out of date ·{/if}
 											{hasPdfs
 												? `Regenerate ${templateLabel} PDFs`
 												: `Generate ${templateLabel} PDFs`}{localeLabel}
