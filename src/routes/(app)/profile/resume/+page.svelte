@@ -54,6 +54,7 @@
 		const u = new URL(page.url.href);
 		if (id === DEFAULT_TEMPLATE_ID) u.searchParams.delete('template');
 		else u.searchParams.set('template', id);
+		clearGenerated();
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
 		goto(u.pathname + u.search, { reset: false, refreshAll: true });
 	}
@@ -73,6 +74,7 @@
 		const u = new URL(page.url.href);
 		if (code === 'en') u.searchParams.delete('lang');
 		else u.searchParams.set('lang', code);
+		clearGenerated();
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
 		goto(u.pathname + u.search, { reset: false, refreshAll: true });
 	}
@@ -142,15 +144,41 @@
 		};
 	}
 
+	// "PDFs generated" is a confirmation, not a state: it shows for a few seconds
+	// and then the button comes back, so a later profile edit or a template or
+	// language switch never leaves it claiming PDFs that are not current. Whether
+	// a PDF exists for the current lens is the loader's hasResumePdf/hasCvPdf.
+	const GENERATED_NOTICE_MS = 4000;
+	let generatedTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function clearGenerated() {
+		clearTimeout(generatedTimer);
+		generatedSlug = null;
+	}
+
 	function handleGenerateSubmit(slug: string) {
 		generatingSlug = slug;
-		return async ({ result }: { result: { type: string }; update: () => Promise<void> }) => {
+		const lens = `${selectedTemplate}|${selectedLocale}`;
+		return async ({
+			result,
+			update
+		}: {
+			result: { type: string };
+			update: () => Promise<void>;
+		}) => {
+			// Reload so hasResumePdf/hasCvPdf turn the button into "Regenerate".
+			await update();
 			generatingSlug = null;
-			if (result.type === 'success') {
-				generatedSlug = slug;
-			}
+			// Switched template or language while it ran: the PDFs made are not
+			// the ones on screen now.
+			if (result.type !== 'success' || lens !== `${selectedTemplate}|${selectedLocale}`) return;
+			clearGenerated();
+			generatedSlug = slug;
+			generatedTimer = setTimeout(clearGenerated, GENERATED_NOTICE_MS);
 		};
 	}
+
+	$effect(() => () => clearTimeout(generatedTimer));
 
 	function isPublicResume(versionId: number): boolean {
 		return publicResumeVersionId === versionId;
