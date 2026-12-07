@@ -96,6 +96,38 @@ describe('completeProfileDocument', () => {
 		expect(project.facts).toEqual([{ label: 'Technologies', text: 'Django' }]);
 	});
 
+	it('prints each line of a text as a paragraph of its own', () => {
+		const role = tree.work_experiences[0];
+		const project = role.work_experience_projects[0];
+		const lined = completeProfileDocument({
+			...tree,
+			summary: 'Ten years of web work.\n\nMostly backend.',
+			work_experiences: [
+				{
+					...role,
+					work_experience_projects: [
+						{
+							...project,
+							description: 'Rebuilt the checkout.\n\nThen the cart. \r\n',
+							outcome: 'Twice as fast.\nHalf the bugs.'
+						}
+					]
+				}
+			]
+		});
+		const at = (key: string) => lined.sections.find((s) => s.key === key)!;
+		expect(at('summary').entries[0].paragraphs).toEqual([
+			{ text: 'Ten years of web work.' },
+			{ text: 'Mostly backend.' }
+		]);
+		expect(at('workExperience').entries[0].projects[0].paragraphs).toEqual([
+			{ text: 'Rebuilt the checkout.' },
+			{ text: 'Then the cart.' },
+			{ label: 'Outcome', text: 'Twice as fast.' },
+			{ text: 'Half the bugs.' }
+		]);
+	});
+
 	it('leaves out empty sections and empty skill groups', () => {
 		expect(section('sideProjects')).toBeUndefined();
 		expect(section('nationality')).toBeUndefined();
