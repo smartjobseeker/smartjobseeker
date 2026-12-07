@@ -5,7 +5,23 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-67 commits since v0.55.2.
+## [0.57.0] - 2026-12-07
+
+9 commits since v0.56.0.
+
+### Added
+
+- Complete profile document: each role now prints its employer description and summary, available as a page, PDF and Word file
+
+### Changed
+
+- Job matching is decided by TypeSafe's Jev model in production, with its own key
+- Stored resume PDFs are marked out of date after a printed profile change
+
+### Fixed
+
+- The "PDFs generated" notice resets when you switch resume template or language
+- Live view browser refuses `file:` addresses typed on the keyboard and matches the browser image's loopback policy
 
 ## [0.56.0] - 2026-12-06
 
