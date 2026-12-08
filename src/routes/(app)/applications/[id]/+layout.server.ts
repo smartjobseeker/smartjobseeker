@@ -98,7 +98,8 @@ export const load: LayoutServerLoad = async ({ parent, params }) => {
 							id: true,
 							filename_download: true,
 							type: true,
-							title: true
+							title: true,
+							filesize: true
 						}
 					}
 				}
