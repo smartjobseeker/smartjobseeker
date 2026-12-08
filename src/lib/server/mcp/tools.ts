@@ -732,7 +732,9 @@ Two fields decide what is worth doing:
 Ids are per kind. Letter 12, question 12 and story 12 are three unrelated
 things, so an id is only ever usable with the kind it came back under. Note
 also that a letter's own type can be "cheat sheet" — that is a letter on an
-application, and it is not one of the Interview Prep cheat sheets.`,
+application, and it is not one of the Interview Prep cheat sheets. A cheat sheet
+for one application lives there, as a letter; Interview Prep holds only the
+ones that serve every application alike.`,
 		inputSchema: {
 			type: 'object',
 			properties: {

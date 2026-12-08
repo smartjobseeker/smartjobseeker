@@ -191,6 +191,36 @@ describe('which kinds may be started at all', () => {
 	});
 });
 
+describe('which of the two cheat sheets a create starts', () => {
+	it('sends a cheat sheet for one application to the application, from both tools', () => {
+		// Two tools start something the applicant calls a cheat sheet. An agent
+		// asked for one about a single company picked add_cheat_sheet, the tool
+		// named after the thing, and the sheet landed in Interview Prep among the
+		// ones meant for every application. Each contract has to say where the
+		// other kind goes, near the top, where a model choosing a tool reads.
+		const general = TEXT_CREATE_CAPABILITIES.add_cheat_sheet.contract;
+		const onApplication = TEXT_CREATE_CAPABILITIES.add_letter.contract;
+
+		expect(general).toContain('more than one application');
+		expect(general).toContain('add_letter');
+		expect(general).toMatch(/letter_type\s+cheat_sheet/);
+		expect(onApplication).toContain('ONE application');
+		expect(onApplication).toContain('add_cheat_sheet');
+
+		// Before the field rules, not after them.
+		expect(general.indexOf('add_letter')).toBeLessThan(general.indexOf('"cheat_sheet_title"'));
+		expect(onApplication.indexOf('add_cheat_sheet')).toBeLessThan(
+			onApplication.indexOf('"letter_type" is which kind')
+		);
+	});
+
+	it('offers no company-named title as an example of a general cheat sheet', () => {
+		// The shared example pair once included "Initech scaling story", which on
+		// the cheat sheet's contract taught exactly the placement it now forbids.
+		expect(TEXT_CREATE_CAPABILITIES.add_cheat_sheet.contract).not.toContain('Initech');
+	});
+});
+
 describe('what a create is allowed to decide', () => {
 	it('takes naming fields and offers nowhere to put the text', () => {
 		// The whole design in one assertion. A content field here would make the
