@@ -61,43 +61,85 @@ function align(oldWords: string[], newWords: string[]): AlignedWord[] {
 }
 
 export function computeDiff(oldText: string, newText: string): DiffSegment[] {
-	return inlineSegments(align(wordsOf(oldText), wordsOf(newText)), newText);
+	return inlineSegments(align(wordsOf(oldText), wordsOf(newText)), oldText, newText);
 }
 
-/** The alignment as one marked text, in the new text's whitespace. */
-function inlineSegments(raw: AlignedWord[], newText: string): DiffSegment[] {
-	// Build whitespace map from new text: whitespace before each word
-	const newParts = newText.split(/(\s+)/);
-	const newSpaces: string[] = [];
+/**
+ * The whitespace before each word of a text, and after the last one: entry `k`
+ * is the gap in front of word `k`, entry `words.length` the text's tail.
+ */
+function spacesOf(text: string): string[] {
+	const spaces: string[] = [];
 	let ws = '';
-	for (const part of newParts) {
+	for (const part of text.split(/(\s+)/)) {
 		if (/^\s*$/.test(part)) ws += part;
 		else {
-			newSpaces.push(ws);
+			spaces.push(ws);
 			ws = '';
 		}
 	}
+	spaces.push(ws);
+	return spaces;
+}
 
-	// Merge consecutive same-type words with new text's whitespace
+const breaks = (space: string | undefined) => !!space && space.includes('\n');
+
+/**
+ * The alignment as one marked text. Kept and added words sit in the new text's
+ * whitespace, so those runs joined are exactly the new text; a removed run is
+ * set in among them.
+ *
+ * Where it goes matters at a line break. A run removed from the start of a
+ * paragraph sits between the last word of the paragraph before and the first
+ * word of its own, and the break between those two is the new text's, attached
+ * to the word after it. Left there, the run printed at the end of the previous
+ * paragraph: a sentence opening reworded in paragraph two showed as words
+ * struck from paragraph one. So when the run began a line in the old text and
+ * the new text breaks at the same place, the break goes in front of it.
+ */
+function inlineSegments(raw: AlignedWord[], oldText: string, newText: string): DiffSegment[] {
+	const oldSpaces = spacesOf(oldText);
+	const newSpaces = spacesOf(newText);
+
 	const segments: DiffSegment[] = [];
-	let nIdx = 0; // position in new text words
-	for (const seg of raw) {
-		// Use new text's whitespace for added/same words; simple space for removed
-		let space: string;
-		if (seg.type === 'removed') {
-			space = segments.length > 0 ? ' ' : '';
-		} else {
-			space = nIdx > 0 ? newSpaces[nIdx] || ' ' : newSpaces[0] || '';
-			nIdx++;
+	const append = (type: DiffSegment['type'], text: string) => {
+		const last = segments[segments.length - 1];
+		if (last && last.type === type) last.text += text;
+		else segments.push({ type, text });
+	};
+
+	let o = 0; // next word of the old text
+	let n = 0; // next word of the new text
+	// The gap before the next kept or added word, when a removed run took it.
+	let taken = false;
+
+	for (let k = 0; k < raw.length;) {
+		if (raw[k].type !== 'removed') {
+			const space = taken ? '' : segments.length > 0 ? newSpaces[n] || ' ' : '';
+			append(raw[k].type, space + raw[k].text);
+			if (raw[k].type === 'same') o++;
+			n++;
+			taken = false;
+			k++;
+			continue;
 		}
 
-		if (segments.length > 0 && segments[segments.length - 1].type === seg.type) {
-			segments[segments.length - 1].text += space + seg.text;
+		// A whole removed run, in the old text's own spacing.
+		const start = o;
+		let text = '';
+		for (; k < raw.length && raw[k].type === 'removed'; k++, o++) {
+			text += (o > start ? oldSpaces[o] : '') + raw[k].text;
+		}
+
+		const nextKept = k < raw.length;
+		if (segments.length > 0 && nextKept && breaks(oldSpaces[start]) && breaks(newSpaces[n])) {
+			// It opened a line, and the new text breaks here too: break before it.
+			segments[segments.length - 1].text += newSpaces[n];
+			const after = oldSpaces[o];
+			append('removed', text + (breaks(after) ? after : ' '));
+			taken = true;
 		} else {
-			segments.push({
-				type: seg.type,
-				text: (segments.length > 0 ? space : '') + seg.text
-			});
+			append('removed', (segments.length > 0 ? ' ' : '') + text);
 		}
 	}
 	return segments;
@@ -135,7 +177,7 @@ export function diffBothWays(
 	newText: string
 ): { inline: DiffSegment[] } & SplitDiff {
 	const raw = align(wordsOf(oldText), wordsOf(newText));
-	return { inline: inlineSegments(raw, newText), ...splitSegments(raw, oldText, newText) };
+	return { inline: inlineSegments(raw, oldText, newText), ...splitSegments(raw, oldText, newText) };
 }
 
 function splitSegments(raw: AlignedWord[], oldText: string, newText: string): SplitDiff {
