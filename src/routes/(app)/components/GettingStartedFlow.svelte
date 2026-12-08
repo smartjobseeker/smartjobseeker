@@ -7,6 +7,8 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faArrowRight, faCheck } from '@fortawesome/free-solid-svg-icons';
 	import Card from './Card.svelte';
+	import DeviceSetupWalk from './DeviceSetupWalk.svelte';
+	import type { DesktopDownloads } from '#lib/server/desktop-release.ts';
 	import {
 		MIN_SKILLS_FOR_MATCHING,
 		isProfileReadyForMatching,
@@ -18,9 +20,11 @@
 		hasDevice: boolean;
 		hasSearchTasks: boolean;
 		hasMatches: boolean;
+		/** The installers, for the device step's walk; null once a device is there. */
+		desktopDownloads: Promise<DesktopDownloads> | null;
 	}
 
-	let { completeness, hasDevice, hasSearchTasks, hasMatches }: Props = $props();
+	let { completeness, hasDevice, hasSearchTasks, hasMatches, desktopDownloads }: Props = $props();
 
 	const enoughSkills = $derived(completeness.skillCount >= MIN_SKILLS_FOR_MATCHING);
 	const profileComplete = $derived(isProfileReadyForMatching(completeness));
@@ -79,12 +83,14 @@
 			// Searches run in a browser on the user's own computer, not on our
 			// servers. Without a device step a new account reached "Set up job
 			// searches", saved a task and waited for a run that could never start
-			// (GO-LIVE.md, the 2026-11-13 stranger walk).
+			// (GO-LIVE.md, the 2026-11-13 stranger walk). While it is the step to
+			// do, DeviceSetupWalk walks the install under it.
 			description:
-				'Job searches run in a browser on your own computer. Install the desktop app (or the browser container) and connect it with a device key. The app is not code-signed yet, so Windows and macOS warn on first launch; the Devices page shows how to get past that.',
+				'Job searches run in a browser on your own computer, not on our servers. Install the desktop app and connect it:',
+			walk: true,
 			done: hasDevice,
 			href: '/jobs/import/devices',
-			actionLabel: 'Connect Device'
+			actionLabel: 'Devices'
 		},
 		{
 			number: 4,
@@ -117,6 +123,7 @@
 		{#each steps as step, index (step.number)}
 			{@const isActive = index === activeStepIndex}
 			{@const isFuture = index > activeStepIndex && activeStepIndex >= 0}
+			{@const walkDownloads = isActive && 'walk' in step ? desktopDownloads : null}
 
 			<div
 				class="flex gap-3 rounded-lg p-2.5 transition-colors {isActive
@@ -167,7 +174,7 @@
 							{/if}
 						</div>
 
-						{#if isActive}
+						{#if isActive && !walkDownloads}
 							<!-- eslint-disable svelte/no-navigation-without-resolve -->
 							<a
 								href={step.href}
@@ -179,6 +186,9 @@
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
 						{/if}
 					</div>
+					{#if walkDownloads}
+						<DeviceSetupWalk downloads={walkDownloads} />
+					{/if}
 				</div>
 			</div>
 		{/each}

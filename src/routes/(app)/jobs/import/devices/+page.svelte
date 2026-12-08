@@ -30,6 +30,7 @@
 	import Spinner from '#lib/components/Spinner.svelte';
 	import DesktopDownloads from '#lib/components/devices/DesktopDownloads.svelte';
 	import { portalToBody } from '#lib/actions/portal.ts';
+	import { desktopServerFor, tunnelUrlFor } from '#lib/devices/connect-target.ts';
 
 	let { data }: { data: PageData } = $props();
 
@@ -163,26 +164,10 @@
 	let sjsBrowserStatus = $state<string>('checking');
 	let statusPollInterval: ReturnType<typeof setInterval> | null = null;
 
-	// Derive tunnel URL from current host. The server-side fallback is only
-	// what renders before hydration; www is the host the tunnel is served on.
-	let sjsBrowserUrl = $derived(
-		typeof window !== 'undefined'
-			? `wss://${window.location.host}/tunnel`
-			: 'wss://www.smartjobseeker.com/tunnel'
-	);
-
-	// Which choice in the desktop app's server picker is this instance. The app
-	// lists "Smart Job Seeker" (production), Preview, Dev and Custom; anything
-	// else, a self-hosted instance included, is Custom with this page's URL.
-	let desktopServer = $derived.by(() => {
-		const host = typeof window !== 'undefined' ? window.location.host : 'www.smartjobseeker.com';
-		if (host === 'smartjobseeker.com' || host === 'www.smartjobseeker.com') {
-			return 'Smart Job Seeker';
-		}
-		if (host === 'preview.smartjobseeker.com') return 'Preview';
-		if (host === 'dev.smartjobseeker.com') return 'Dev';
-		return null;
-	});
+	// What the device is told to reach this instance with (connect-target.ts).
+	const host = () => (typeof window !== 'undefined' ? window.location.host : null);
+	let sjsBrowserUrl = $derived(tunnelUrlFor(host()));
+	let desktopServer = $derived(desktopServerFor(host()));
 
 	// Live wiring for the just-created device key: the tunnel poll surfaces the
 	// device the instant it connects, so the setup wizard can confirm it.
