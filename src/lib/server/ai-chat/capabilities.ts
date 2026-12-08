@@ -440,6 +440,20 @@ export interface CapabilityDef {
 		fields: Record<string, unknown>
 	): Promise<Record<string, unknown>>;
 	/**
+	 * The keys of this capability's `beforeImage` that hold what its write
+	 * REPLACES, which approving a stored request checks have not moved since it
+	 * was asked for (see `changedSince`).
+	 *
+	 * Without a `beforeImage` there is nothing to declare: the default image is
+	 * the written fields' old values, and every key of it is checked. With one,
+	 * only the keys named here are, because the rest of an image is often not a
+	 * before at all — `use_<kind>_version` stores the version's text, which is
+	 * the after, and a reorder stores display names that a rename would change
+	 * without making the order wrong. A capability with a `beforeImage` and no
+	 * list is not checked.
+	 */
+	guardedKeys?: readonly string[];
+	/**
 	 * The before and after this write should be REVIEWED as, where its fields are
 	 * not it.
 	 *
@@ -2351,7 +2365,11 @@ export function capabilityFieldSchema(capability: Capability) {
 }
 
 /** Why a write was refused, for a caller to map onto its own error shape. */
-export type CapabilityRefusal = 'unauthorized' | 'empty' | 'invalid';
+/**
+ * `stale`: a stored request whose before-image no longer matches the row, so
+ * writing it would overwrite whatever changed since it was asked for.
+ */
+export type CapabilityRefusal = 'unauthorized' | 'empty' | 'invalid' | 'stale';
 
 export type CapabilityOutcome =
 	/**
@@ -2385,6 +2403,97 @@ export type CapabilityOutcome =
 	  }
 	| { ok: false; reason: CapabilityRefusal; error: string };
 
+/** What `executeCapability` records as a write's before-image. See CapabilityDef.beforeImage. */
+async function beforeImageOf(
+	capability: Capability,
+	target: CapabilityTarget,
+	current: Record<string, unknown>,
+	actor: CapabilityActor,
+	fields: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+	const def = CAPABILITIES[capability];
+	if (def.beforeImage) return def.beforeImage(target, current, actor, fields);
+	return Object.fromEntries(
+		Object.keys(fields)
+			.filter((key) => key in current)
+			.map((key) => [key, current[key]])
+	);
+}
+
+/**
+ * A value as it reads back out of a jsonb column, keys in one order.
+ *
+ * A stored before-image went through JSON on the way in — a Date became its
+ * ISO string, an undefined dropped out, and jsonb reorders object keys — so the
+ * fresh image is put through the same trip before the two are compared.
+ */
+function canonical(value: unknown): string {
+	const plain: unknown = JSON.parse(JSON.stringify(value ?? null));
+	const sort = (v: unknown): unknown =>
+		Array.isArray(v)
+			? v.map(sort)
+			: v && typeof v === 'object'
+				? Object.fromEntries(
+						Object.keys(v)
+							.sort()
+							.map((k) => [k, sort((v as Record<string, unknown>)[k])])
+					)
+				: v;
+	return JSON.stringify(sort(plain));
+}
+
+/**
+ * The guarded keys whose value has moved between a stored before-image and a
+ * fresh one: what was there when a request was asked for, and what is there
+ * now. Empty when nothing it would replace has changed.
+ *
+ * The case it exists for is two requests for the same field. Each writes the
+ * whole field, so approving the older one after the newer would quietly put
+ * the older text back; the stored image is what says the request was written
+ * against something that is no longer there.
+ */
+export function changedSince(
+	capability: Capability,
+	stored: Record<string, unknown>,
+	fresh: Record<string, unknown>
+): string[] {
+	const def = CAPABILITIES[capability];
+	if (!def) return [];
+	const keys = def.beforeImage ? (def.guardedKeys ?? []) : Object.keys(stored);
+	return keys.filter((key) => key in stored && canonical(stored[key]) !== canonical(fresh[key]));
+}
+
+function staleError(moved: string[]): string {
+	const named = moved.map((key) => labelFor(key).toLowerCase()).join(', ');
+	return (
+		`This was asked for against an earlier version (${named}), which has changed since. ` +
+		`Applying it would overwrite that change, so discard it and ask for a new one.`
+	);
+}
+
+/**
+ * The same question for a request on a page, before anyone presses Apply: read
+ * the row now and compare. Empty when the row cannot be read, which leaves the
+ * answer to `executeCapability` at approval rather than breaking the page.
+ */
+export async function staleKeys(
+	capability: Capability,
+	target: CapabilityTarget,
+	actor: CapabilityActor,
+	rawFields: Record<string, unknown>,
+	stored: Record<string, unknown>
+): Promise<string[]> {
+	if (!CAPABILITIES[capability]) return [];
+	try {
+		const current = await CAPABILITIES[capability].current(target, actor);
+		const fields = pickCapabilityFields(capability, rawFields);
+		const fresh = await beforeImageOf(capability, target, current, actor, fields);
+		return changedSince(capability, stored, fresh);
+	} catch {
+		return [];
+	}
+}
+
 /**
  * Authorize, re-read, coerce, validate, write — the whole of a capability's
  * write path, with nothing HTTP in it.
@@ -2408,7 +2517,16 @@ export async function executeCapability(
 	target: CapabilityTarget,
 	actor: CapabilityActor,
 	rawFields: Record<string, unknown>,
-	source: EditSource
+	source: EditSource,
+	options: {
+		/**
+		 * The before-image a stored request was recorded with. When given, the
+		 * write is refused (`stale`) if the guarded part of it no longer matches
+		 * the row: approving a request written against older text would otherwise
+		 * put that text's replacement over whatever changed since.
+		 */
+		expected?: Record<string, unknown>;
+	} = {}
 ): Promise<CapabilityOutcome> {
 	const def = CAPABILITIES[capability];
 
@@ -2453,13 +2571,15 @@ export async function executeCapability(
 	// A capability whose write is not a field patch overrides this: `hide_*`
 	// carries no fields, so the narrowing would give `{}` and an undo would have
 	// nothing to put back. See CapabilityDef.beforeImage.
-	const previous = def.beforeImage
-		? await def.beforeImage(target, current, actor, fields)
-		: Object.fromEntries(
-				Object.keys(fields)
-					.filter((key) => key in current)
-					.map((key) => [key, current[key]])
-			);
+	const previous = await beforeImageOf(capability, target, current, actor, fields);
+
+	// Against the image read just now, inside the same call as the write, so
+	// the window between the check and the write is this function's and not a
+	// page's.
+	if (options.expected) {
+		const moved = changedSince(capability, options.expected, previous);
+		if (moved.length > 0) return { ok: false, reason: 'stale', error: staleError(moved) };
+	}
 
 	// An add hands back the row it made; everything else writes to the target it
 	// was given and returns nothing. See CapabilityDef.apply.

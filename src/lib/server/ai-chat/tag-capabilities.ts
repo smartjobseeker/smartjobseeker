@@ -292,6 +292,9 @@ document.${resource.hideNote ? `\n\n${resource.hideNote}` : ''}`,
 			const row = await readOwnedRow(name, { profileId: actor.profileId }, t.id);
 			return { tags: (row?.tags as string[] | null) ?? null };
 		},
+		// The write sets the whole list, so one asked for against other tags
+		// would undo whatever changed them since.
+		guardedKeys: ['tags'],
 
 		// A request carries its before-image; a chat proposal would carry `current`.
 		// Both are read, so neither shape renders as a change from nothing.

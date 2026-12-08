@@ -303,6 +303,9 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 				version_id: versionId
 			};
 		},
+		// Only `text`: the other two are the version's, which does not change.
+		// The text does, when they edit it by hand after this was asked for.
+		guardedKeys: ['text'],
 
 		describeChanges: (_fields, previous): ProposedChange[] => {
 			const from = typeof previous.text === 'string' ? previous.text : '';

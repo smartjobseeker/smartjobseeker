@@ -19,12 +19,23 @@
  *
  * A request that expires silently is a request the applicant never answered and
  * was never told about. Staleness is handled where it actually matters — at
- * approval, where `previous` is re-read and the diff shown is current — rather
- * than by deleting the evidence on a timer.
+ * approval, which refuses a request whose `previous` no longer matches the row
+ * (see `changedSince`) — rather than by deleting the evidence on a timer.
+ *
+ * ## One request per thing asked for
+ *
+ * An app that asks again for the same entry, with the same verb, is revising
+ * its own request: the applicant asked for different wording, and the new one
+ * is the wording. `replacePending` withdraws the old one as `replaced` and
+ * points it at the new one, so the applicant reads one card and not a pile of
+ * drafts, and approving a draft cannot put back the wording they asked to
+ * change. Only requests the new one fully covers are replaced: one that also
+ * writes a field the new one leaves alone still asks for something nothing
+ * else does.
  */
 
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { and, count, desc, eq, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { capability_requests } from '#lib/server/db/schema.ts';
 import {
 	CAPABILITIES,
@@ -35,7 +46,7 @@ import {
 } from '#lib/server/ai-chat/capabilities.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
 
-export type RequestStatus = 'pending' | 'approved' | 'rejected';
+export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'replaced';
 
 export interface CapabilityRequest {
 	id: number;
@@ -51,6 +62,8 @@ export interface CapabilityRequest {
 	createdAt: Date;
 	decidedAt: Date | null;
 	editId: number | null;
+	/** The request that took this one's place, when it was `replaced`. */
+	replacedBy: number | null;
 }
 
 /** Where the applicant goes to decide. Absolute path, for a link an agent hands over. */
@@ -104,6 +117,113 @@ export async function createRequest(opts: {
 	return row.id;
 }
 
+/**
+ * Withdraw what a new request revises, and name what it leaves waiting.
+ *
+ * Revised: the same app's pending requests for the same verb on the same
+ * entry, whose fields the new request all writes too. They become `replaced`,
+ * pointing at the new one, and so does anything that pointed at them, so every
+ * old link leads to the version still waiting.
+ *
+ * Overlapping: the same app's pending requests on the same entry and verb that
+ * share a field with the new one but write another as well. Those stay, because
+ * they still ask for something; the caller says so, since only one of the two
+ * can be applied (the second would be written against text the first changed).
+ */
+export async function replacePending(opts: {
+	profileId: number;
+	mcpKeyId: number;
+	capability: Capability;
+	targetId: number;
+	fields: Record<string, unknown>;
+	by: number;
+}): Promise<{ replaced: number[]; overlapping: number[] }> {
+	// An add names the list it adds to, not a row: two of them on one profile
+	// are two new entries, never a draft and its revision.
+	if (opts.capability.startsWith('add_')) return { replaced: [], overlapping: [] };
+
+	const rows = await db
+		.select({ id: capability_requests.id, fields: capability_requests.fields })
+		.from(capability_requests)
+		.where(
+			and(
+				eq(capability_requests.profile_id, opts.profileId),
+				eq(capability_requests.mcp_key_id, opts.mcpKeyId),
+				eq(capability_requests.capability, opts.capability),
+				eq(capability_requests.status, 'pending'),
+				ne(capability_requests.id, opts.by),
+				sql`(${capability_requests.target} ->> 'id')::int = ${opts.targetId}`
+			)
+		);
+
+	const writes = new Set(Object.keys(opts.fields));
+	const replaced: number[] = [];
+	const overlapping: number[] = [];
+	for (const row of rows) {
+		const names = Object.keys(row.fields);
+		if (names.every((name) => writes.has(name))) replaced.push(row.id);
+		else if (names.some((name) => writes.has(name))) overlapping.push(row.id);
+	}
+
+	if (replaced.length > 0) {
+		await db
+			.update(capability_requests)
+			.set({ status: 'replaced', decided_at: new Date(), replaced_by: opts.by })
+			.where(
+				and(
+					eq(capability_requests.profile_id, opts.profileId),
+					eq(capability_requests.status, 'pending'),
+					inArray(capability_requests.id, replaced)
+				)
+			);
+		// Earlier drafts of the ones just replaced follow them to the newest.
+		await db
+			.update(capability_requests)
+			.set({ replaced_by: opts.by })
+			.where(
+				and(
+					eq(capability_requests.profile_id, opts.profileId),
+					inArray(capability_requests.replaced_by, replaced)
+				)
+			);
+	}
+
+	return {
+		replaced: replaced.sort((a, b) => a - b),
+		overlapping: overlapping.sort((a, b) => a - b)
+	};
+}
+
+/**
+ * The earlier drafts of each of these requests, oldest first: what the page
+ * lists on a card as what it replaced, and the ids an old link arrives with.
+ */
+export async function readReplaced(
+	profileId: number,
+	requestIds: number[]
+): Promise<Map<number, number[]>> {
+	if (requestIds.length === 0) return new Map();
+
+	const rows = await db
+		.select({ id: capability_requests.id, replacedBy: capability_requests.replaced_by })
+		.from(capability_requests)
+		.where(
+			and(
+				eq(capability_requests.profile_id, profileId),
+				eq(capability_requests.status, 'replaced'),
+				inArray(capability_requests.replaced_by, requestIds)
+			)
+		)
+		.orderBy(capability_requests.id);
+
+	const drafts = new Map<number, number[]>();
+	for (const row of rows) {
+		if (row.replacedBy === null) continue;
+		drafts.set(row.replacedBy, [...(drafts.get(row.replacedBy) ?? []), row.id]);
+	}
+	return drafts;
+}
+
 function toRequest(row: typeof capability_requests.$inferSelect): CapabilityRequest {
 	const capability = row.capability as Capability;
 	return {
@@ -121,7 +241,8 @@ function toRequest(row: typeof capability_requests.$inferSelect): CapabilityRequ
 		status: row.status as RequestStatus,
 		createdAt: row.date_created,
 		decidedAt: row.decided_at,
-		editId: row.edit_id
+		editId: row.edit_id,
+		replacedBy: row.replaced_by
 	};
 }
 
@@ -211,7 +332,7 @@ export async function countRequests(
 	return Number(row?.value ?? 0);
 }
 
-export type DecisionRefusal = 'not_found' | 'already_decided' | 'failed' | 'unconfirmed';
+export type DecisionRefusal = 'not_found' | 'already_decided' | 'failed' | 'unconfirmed' | 'stale';
 
 export type DecisionOutcome =
 	{ ok: true; editId: number | null } | { ok: false; reason: DecisionRefusal; error: string };
@@ -263,6 +384,8 @@ export async function rejectRequest(
  * Do what was asked, through the ordinary write path.
  *
  * On a refusal the request goes back to pending rather than staying claimed.
+ * That includes `stale`: the page marks it as written against an earlier
+ * version, and Discard is what is left to do with it.
  * The alternative is a change the applicant approved, that did not happen, and
  * that they can no longer approve — which reads from the feed as though it
  * went through.
@@ -309,11 +432,20 @@ export async function approveRequest(
 	// recording, and every row in this table was approved by a person — that is
 	// what the table is for. A source of `approval` would erase the only
 	// distinction the column exists to draw.
-	const outcome = await executeCapability(capability, row.target, actor, row.fields, 'mcp');
+	//
+	// `expected` is what the card was drawn from. A request written against text
+	// that has changed since is refused rather than applied over the change.
+	const outcome = await executeCapability(capability, row.target, actor, row.fields, 'mcp', {
+		expected: row.previous
+	});
 
 	if (!outcome.ok) {
 		await release(requestId);
-		return { ok: false, reason: 'failed', error: outcome.error };
+		return {
+			ok: false,
+			reason: outcome.reason === 'stale' ? 'stale' : 'failed',
+			error: outcome.error
+		};
 	}
 
 	await db

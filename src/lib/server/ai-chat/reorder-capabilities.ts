@@ -242,6 +242,8 @@ It always waits for their approval, and they can undo it afterwards.`,
 				...(parent ? { groups: groupsOf(rows) } : {})
 			};
 		},
+		// The order alone. A rename moves `names` and leaves the order right.
+		guardedKeys: ['order'],
 
 		describeChanges: (fields, previous): ProposedChange[] => {
 			const names = (previous.names ?? {}) as Record<string, string>;

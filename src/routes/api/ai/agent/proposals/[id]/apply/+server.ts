@@ -126,7 +126,9 @@ export const POST: RequestHandler = async ({ locals, params }) => {
 			// which that happens.
 			unauthorized: 403,
 			empty: 400,
-			invalid: 400
+			invalid: 400,
+			// Not reached: this button sends no `expected`. Listed so the map stays total.
+			stale: 409
 		};
 		return json(
 			{ success: false, message: outcome.error },
