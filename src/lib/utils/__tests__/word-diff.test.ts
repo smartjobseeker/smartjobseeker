@@ -41,6 +41,35 @@ describe('computeDiff', () => {
 		expect(reconstructNew(segs)).toBe('line one\n\nline two');
 	});
 
+	it('marks words removed from the start of a paragraph in that paragraph', () => {
+		// The paragraph break belongs before the struck words, not after them: left
+		// with the next word, it printed them at the end of the paragraph above.
+		const before = 'I built a tool for a team.\n\nThe first part is a parser that reads logs.';
+		const after = 'I built a tool for a team.\n\nA parser reads logs.';
+		const segs = computeDiff(before, after);
+		expect(reconstructNew(segs)).toBe(after);
+		const removed = segs.find((s) => s.type === 'removed' && s.text.includes('first'));
+		expect(removed?.text.startsWith('The first part is a')).toBe(true);
+		const at = segs.indexOf(removed!);
+		expect(segs[at - 1].text.endsWith('team.\n\n')).toBe(true);
+	});
+
+	it('keeps words removed from the end of a paragraph in that paragraph', () => {
+		const segs = computeDiff('one two three\n\nfour', 'one two\n\nfour');
+		expect(segs).toEqual([
+			{ type: 'same', text: 'one two' },
+			{ type: 'removed', text: ' three' },
+			{ type: 'same', text: '\n\nfour' }
+		]);
+	});
+
+	it('shows a removed paragraph as a paragraph of its own', () => {
+		const after = 'first.\n\nthird.';
+		const segs = computeDiff('first.\n\nsecond one.\n\nthird.', after);
+		expect(reconstructNew(segs)).toBe(after);
+		expect(segs.map((s) => s.text).join('')).toBe('first.\n\nsecond one.\n\nthird.');
+	});
+
 	it('treats going to empty as all-removed', () => {
 		const segs = computeDiff('some words here', '');
 		expect(segs.every((s) => s.type === 'removed')).toBe(true);
