@@ -519,6 +519,7 @@
 										label="Reference Text"
 										multiline
 										rows={4}
+										maxRows={12}
 										bind:value={editText}
 									/>
 								</div>
