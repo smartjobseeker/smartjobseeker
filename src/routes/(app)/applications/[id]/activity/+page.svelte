@@ -14,9 +14,17 @@
 		faChevronUp,
 		faDownload,
 		faEllipsisVertical,
+		faFile,
+		faFileArrowUp,
+		faFileImage,
+		faFileLines,
+		faFilePdf,
+		faFileWord,
 		faFolderPlus,
 		faPaperclip,
 		faPencil,
+		faPenToSquare,
+		faPlus,
 		faStream,
 		faTimes,
 		faTrash,
@@ -34,6 +42,7 @@
 	} from '#lib/application-records.ts';
 	import { formatRoundWhen, getStatusBgColor, getStatusLabel } from '#lib/application-status.ts';
 	import { formatDate as fmtDate } from '#lib/format-date.ts';
+	import { formatBytes } from '#lib/media-library.ts';
 	import { renderSafeMarkdown } from '#lib/utils/safe-markdown.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -57,7 +66,8 @@
 				step: string | null;
 				contacts: { name: string; role: string | null }[];
 				fileId: string | null;
-				fromFile: boolean;
+				/** The attached file as it was uploaded, for its own row on the card. */
+				file: { name: string; type: string | null; size: number | null } | null;
 				/** "pending" while the attached file is still being read. */
 				extractionStatus: string;
 		  }
@@ -91,7 +101,9 @@
 			step: r.step,
 			contacts: (r.contacts ?? []) as { name: string; role: string | null }[],
 			fileId: r.file_id ?? null,
-			fromFile: !!r.file_id,
+			file: r.file
+				? { name: r.file.filename_download, type: r.file.type, size: r.file.filesize }
+				: null,
 			extractionStatus: r.extraction_status
 		}))
 	);
@@ -166,11 +178,23 @@
 	// Composer
 	// ---------------------------------------------------------------------
 
+	/*
+	 * A file and a note are two equal ways in, not a note with an optional
+	 * attachment. Most entries are a file alone (a transcript, a contract, a
+	 * screenshot) that speaks for itself, so the composer opens on a choice
+	 * between the two, and a staged file needs no text to be saved. A note can
+	 * still be added to a file, and a file to a note.
+	 */
 	let composerText = $state('');
 	let stagedFile = $state<File | null>(null);
+	let noteOpen = $state(false);
 	let saving = $state(false);
 	let dragging = $state(false);
 	let fileInput = $state<HTMLInputElement | null>(null);
+	let noteInput = $state<HTMLTextAreaElement | null>(null);
+	let submitButton = $state<HTMLButtonElement | null>(null);
+
+	const composerOpen = $derived(!!stagedFile || noteOpen);
 
 	/**
 	 * Route a File into the hidden input so the ordinary form submission carries
@@ -184,6 +208,8 @@
 		dt.items.add(file);
 		fileInput.files = dt.files;
 		stagedFile = file;
+		// A file alone is a complete entry: Enter saves it.
+		if (!noteOpen) setTimeout(() => submitButton?.focus());
 	}
 
 	function clearFile() {
@@ -191,17 +217,68 @@
 		stagedFile = null;
 	}
 
+	function openNote(text = '') {
+		noteOpen = true;
+		if (text) composerText = composerText ? `${composerText}\n\n${text}` : text;
+		setTimeout(() => noteInput?.focus());
+	}
+
+	function resetComposer() {
+		composerText = '';
+		noteOpen = false;
+		clearFile();
+	}
+
 	/**
-	 * One handler for every input method. `clipboardData` carries both files and
-	 * text on the same event, so Ctrl+V covers an email body, a chat message, a
-	 * screenshot and a PDF without the user choosing a mode first — which is the
-	 * whole point of merging the two tabs.
+	 * Paste into the note: a file on the clipboard (a screenshot, a copied PDF)
+	 * is staged rather than pasted as its name; text pastes normally.
 	 */
 	function onPaste(event: ClipboardEvent) {
 		const file = event.clipboardData?.files?.[0];
 		if (!file) return; // plain text: let the textarea handle it normally
 		event.preventDefault();
 		stageFile(file);
+	}
+
+	const isTypingTarget = (el: EventTarget | null) =>
+		el instanceof HTMLElement &&
+		(el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+
+	/**
+	 * Ctrl+V anywhere on the page, with nothing else focused, still works the
+	 * way it did when the composer was a bare textarea: a file is staged, and
+	 * text (an email, a chat message) opens a note holding it.
+	 */
+	function onWindowPaste(event: ClipboardEvent) {
+		if (event.defaultPrevented || isTypingTarget(event.target)) return;
+		const file = event.clipboardData?.files?.[0];
+		if (file) {
+			event.preventDefault();
+			stageFile(file);
+			return;
+		}
+		const text = event.clipboardData?.getData('text/plain')?.trim();
+		if (text) {
+			event.preventDefault();
+			openNote(text);
+		}
+	}
+
+	function fileIcon(type: string | null | undefined, name = '') {
+		const ext = name.split('.').pop()?.toLowerCase() ?? '';
+		if (type === 'application/pdf' || ext === 'pdf') return faFilePdf;
+		if (type?.startsWith('image/')) return faFileImage;
+		if (type?.includes('wordprocessingml') || type === 'application/msword' || ext === 'docx')
+			return faFileWord;
+		if (type?.startsWith('text/') || ['txt', 'md', 'eml', 'vtt', 'srt'].includes(ext))
+			return faFileLines;
+		return faFile;
+	}
+
+	/** "PDF · 1.2 MB": the extension reads better than a MIME type. */
+	function fileFacts(name: string, size: number | null | undefined): string {
+		const ext = name.includes('.') ? name.split('.').pop()!.toUpperCase() : '';
+		return [ext, size ? formatBytes(size) : ''].filter(Boolean).join(' · ');
 	}
 
 	function onDrop(event: DragEvent) {
@@ -224,8 +301,7 @@
 			saving = false;
 			if (result.type !== 'success') return;
 
-			composerText = '';
-			clearFile();
+			resetComposer();
 
 			// The entry is already written and on screen. Reading the file is a
 			// second request so a large PDF never holds the composer open — see the
@@ -360,6 +436,7 @@
 	onclick={() => {
 		if (menuOpenId !== null) menuOpenId = null;
 	}}
+	onpaste={onWindowPaste}
 />
 
 <div class="space-y-5">
@@ -404,6 +481,10 @@
     just added should appear directly beneath it. There is no type picker, no
     stage picker, no date field and no title field: every one of those is
     derived and stays editable afterwards.
+
+    It opens on two equal choices, a file or a note, because most entries are a
+    file that needs no words of its own. Dropping or pasting a file anywhere on
+    the page skips the choice.
   -->
 	<form method="POST" action="?/create" enctype="multipart/form-data" use:enhance={handleCreate}>
 		<div
@@ -418,31 +499,7 @@
 				? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/5'
 				: 'border-[var(--dash-border)] bg-[var(--dash-card)]'}"
 		>
-			{#if stagedFile}
-				<div class="flex items-center gap-2 px-3 pt-2.5 text-xs text-[var(--dash-text-secondary)]">
-					<FontAwesomeIcon icon={faPaperclip} class="h-3 w-3 shrink-0" />
-					<span class="truncate">{stagedFile.name}</span>
-					<button
-						type="button"
-						onclick={clearFile}
-						class="ml-auto shrink-0 p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-error)]"
-						aria-label="Remove attachment"
-					>
-						<FontAwesomeIcon icon={faTimes} class="h-3 w-3" />
-					</button>
-				</div>
-			{/if}
-
-			<textarea
-				name="content"
-				bind:value={composerText}
-				onpaste={onPaste}
-				rows={composerText || stagedFile ? 4 : 2}
-				placeholder="Paste an email, drop a file, or write an update…"
-				class="w-full resize-y bg-transparent px-3 py-2.5 text-sm text-[var(--dash-text)] placeholder:text-[var(--dash-text-muted)] focus:outline-none"
-			></textarea>
-
-			<!-- Carries a pasted or dropped File into the ordinary form submission. -->
+			<!-- Carries a chosen, pasted or dropped File into the ordinary form submission. -->
 			<input
 				bind:this={fileInput}
 				type="file"
@@ -450,32 +507,138 @@
 				class="hidden"
 				onchange={(e) => {
 					const f = (e.currentTarget as HTMLInputElement).files?.[0];
-					if (f) stagedFile = f;
+					if (!f) return;
+					stagedFile = f;
+					if (!noteOpen) setTimeout(() => submitButton?.focus());
 				}}
 			/>
 
-			<div
-				class="flex items-center justify-between gap-2 border-t border-[var(--dash-border)] px-3 pt-2 pb-2.5"
-			>
-				<button
-					type="button"
-					onclick={() => fileInput?.click()}
-					class="flex items-center gap-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
+			{#if !composerOpen}
+				<div class="grid gap-2 p-2 sm:grid-cols-2">
+					<button
+						type="button"
+						onclick={() => fileInput?.click()}
+						class="flex items-center gap-3 rounded-md border border-dashed px-3 py-3 text-left transition-colors hover:border-[var(--dash-primary)] hover:bg-[var(--dash-primary)]/5 {dragging
+							? 'border-[var(--dash-primary)]'
+							: 'border-[var(--dash-border)]'}"
+					>
+						<FontAwesomeIcon
+							icon={faFileArrowUp}
+							class="h-5 w-5 shrink-0 text-[var(--dash-primary)]"
+						/>
+						<span class="min-w-0">
+							<span class="block text-sm font-medium text-[var(--dash-text)]">
+								{dragging ? 'Drop to add it' : 'Add a file'}
+							</span>
+							<span class="block text-xs text-[var(--dash-text-muted)]">
+								A transcript, contract, email or screenshot. Drop or paste it here.
+							</span>
+						</span>
+					</button>
+					<button
+						type="button"
+						onclick={() => openNote()}
+						class="flex items-center gap-3 rounded-md border border-dashed border-[var(--dash-border)] px-3 py-3 text-left transition-colors hover:border-[var(--dash-primary)] hover:bg-[var(--dash-primary)]/5"
+					>
+						<FontAwesomeIcon
+							icon={faPenToSquare}
+							class="h-5 w-5 shrink-0 text-[var(--dash-primary)]"
+						/>
+						<span class="min-w-0">
+							<span class="block text-sm font-medium text-[var(--dash-text)]">Write a note</span>
+							<span class="block text-xs text-[var(--dash-text-muted)]">
+								An update in your own words, or a pasted message.
+							</span>
+						</span>
+					</button>
+				</div>
+			{:else}
+				{#if stagedFile}
+					<div class="flex items-center gap-3 px-3 pt-3">
+						<FontAwesomeIcon
+							icon={fileIcon(stagedFile.type, stagedFile.name)}
+							class="h-6 w-6 shrink-0 text-[var(--dash-primary)]"
+						/>
+						<span class="min-w-0 flex-1">
+							<span class="block truncate text-sm font-medium text-[var(--dash-text)]">
+								{stagedFile.name}
+							</span>
+							<span class="block text-xs text-[var(--dash-text-muted)]">
+								{fileFacts(stagedFile.name, stagedFile.size)}
+							</span>
+						</span>
+						<button
+							type="button"
+							onclick={clearFile}
+							class="shrink-0 p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-error)]"
+							aria-label="Remove file"
+						>
+							<FontAwesomeIcon icon={faTimes} class="h-3.5 w-3.5" />
+						</button>
+					</div>
+				{/if}
+
+				{#if noteOpen}
+					<textarea
+						bind:this={noteInput}
+						name="content"
+						bind:value={composerText}
+						onpaste={onPaste}
+						rows={4}
+						placeholder={stagedFile
+							? 'A note about this file (optional)'
+							: 'Write an update, or paste an email or message…'}
+						class="w-full resize-y bg-transparent px-3 py-2.5 text-sm text-[var(--dash-text)] placeholder:text-[var(--dash-text-muted)] focus:outline-none"
+					></textarea>
+				{/if}
+
+				<div
+					class="mt-2 flex items-center justify-between gap-2 border-t border-[var(--dash-border)] px-3 pt-2 pb-2.5"
 				>
-					<FontAwesomeIcon icon={faPaperclip} class="h-3 w-3" />
-					Attach a file
-				</button>
-				<button
-					type="submit"
-					disabled={saving || (!composerText.trim() && !stagedFile)}
-					class="flex items-center gap-1.5 rounded-md bg-[var(--dash-primary)] px-3 py-1.5 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50"
-				>
-					{#if saving}
-						<Spinner size="w-3 h-3" />
+					{#if !noteOpen}
+						<button
+							type="button"
+							onclick={() => openNote()}
+							class="flex items-center gap-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
+						>
+							<FontAwesomeIcon icon={faPlus} class="h-3 w-3" />
+							Add a note
+						</button>
+					{:else if !stagedFile}
+						<button
+							type="button"
+							onclick={() => fileInput?.click()}
+							class="flex items-center gap-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
+						>
+							<FontAwesomeIcon icon={faPaperclip} class="h-3 w-3" />
+							Attach a file
+						</button>
+					{:else}
+						<span></span>
 					{/if}
-					{saving ? 'Saving…' : 'Save'}
-				</button>
-			</div>
+					<div class="flex items-center gap-2">
+						<button
+							type="button"
+							onclick={resetComposer}
+							disabled={saving}
+							class="rounded-md border border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)] disabled:opacity-50"
+						>
+							Cancel
+						</button>
+						<button
+							bind:this={submitButton}
+							type="submit"
+							disabled={saving || (!composerText.trim() && !stagedFile)}
+							class="flex items-center gap-1.5 rounded-md bg-[var(--dash-primary)] px-3 py-1.5 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50"
+						>
+							{#if saving}
+								<Spinner size="w-3 h-3" />
+							{/if}
+							{saving ? 'Saving…' : stagedFile && !composerText.trim() ? 'Add file' : 'Save'}
+						</button>
+					</div>
+				</div>
+			{/if}
 		</div>
 	</form>
 
@@ -627,7 +790,7 @@
 								{/if}
 							</div>
 
-							{#if entry.contacts.length > 0 || entry.fromFile || entry.step}
+							{#if entry.contacts.length > 0 || entry.step}
 								<div
 									class="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-[var(--dash-text-muted)]"
 								>
@@ -637,19 +800,38 @@
 									{#if entry.step}
 										<span class="italic">{entry.step}</span>
 									{/if}
-									{#if entry.fromFile && entry.fileId}
-										<!-- eslint-disable svelte/no-navigation-without-resolve -->
-										<a
-											href="{basePath}/activity/download?fileId={entry.fileId}"
-											class="inline-flex items-center gap-1 transition-colors hover:text-[var(--dash-primary)]"
-										>
-											<FontAwesomeIcon icon={faPaperclip} class="h-2.5 w-2.5" />
-											Attached file
-											<FontAwesomeIcon icon={faDownload} class="h-2.5 w-2.5" />
-										</a>
-										<!-- eslint-enable svelte/no-navigation-without-resolve -->
-									{/if}
 								</div>
+							{/if}
+
+							{#if entry.fileId}
+								<!--
+                The file is what the entry is, most of the time, so it gets a
+                row of its own rather than a mention in the metadata line.
+              -->
+								<!-- eslint-disable svelte/no-navigation-without-resolve -->
+								<a
+									href="{basePath}/activity/download?fileId={entry.fileId}"
+									class="group mt-2 flex items-center gap-2.5 rounded-md border border-[var(--dash-border)] px-2.5 py-2 transition-colors hover:border-[var(--dash-primary)]"
+									title="Download"
+								>
+									<FontAwesomeIcon
+										icon={fileIcon(entry.file?.type, entry.file?.name)}
+										class="h-4 w-4 shrink-0 text-[var(--dash-primary)]"
+									/>
+									<span class="min-w-0 flex-1 truncate text-xs text-[var(--dash-text)]">
+										{entry.file?.name ?? 'Attached file'}
+									</span>
+									{#if entry.file}
+										<span class="shrink-0 text-[11px] text-[var(--dash-text-muted)]">
+											{fileFacts(entry.file.name, entry.file.size)}
+										</span>
+									{/if}
+									<FontAwesomeIcon
+										icon={faDownload}
+										class="h-3 w-3 shrink-0 text-[var(--dash-text-muted)] transition-colors group-hover:text-[var(--dash-primary)]"
+									/>
+								</a>
+								<!-- eslint-enable svelte/no-navigation-without-resolve -->
 							{/if}
 
 							{#if promotingId === entry.id}
@@ -842,7 +1024,11 @@
 										icon={expanded[entry.id] ? faChevronUp : faChevronDown}
 										class="h-2.5 w-2.5"
 									/>
-									{expanded[entry.id] ? 'Show less' : 'Show full text'}
+									{expanded[entry.id]
+										? 'Show less'
+										: entry.fileId
+											? 'Show the text read from it'
+											: 'Show full text'}
 								</button>
 							{/if}
 						</Card>
