@@ -218,6 +218,18 @@ export type TextCreateDef = {
 	/** The wire field carrying that decision. Prefixed, as every field here is. */
 	field: string;
 	/**
+	 * Where a text of this kind belongs, and where a look-alike goes instead.
+	 *
+	 * Two creates start something the applicant calls a cheat sheet: this
+	 * profile's Interview Prep sheet and a letter of type `cheat_sheet` on one
+	 * application. An agent asked for "a cheat sheet for the call with Acme"
+	 * reaches for the tool named after the thing, so the sheet landed in
+	 * Interview Prep, among the ones meant for every application, more than once.
+	 * Said near the top of the contract, on both sides, because that is the part
+	 * a model choosing between tools reads.
+	 */
+	placement?: string;
+	/**
 	 * Make the empty row under `ownerId`, and return it as any read would.
 	 *
 	 * `name` is the second decision a `named` choice carries. Undefined for every
@@ -238,7 +250,16 @@ export type TextCreateDef = {
 	 */
 	remove(id: number, ownerId: number): Promise<void>;
 } & (
-	| { decides: 'title'; maxLength: number }
+	| {
+			decides: 'title';
+			maxLength: number;
+			/**
+			 * Two titles the contract offers as examples. Per kind, because a shared
+			 * pair named a company for the cheat sheet too, which taught the
+			 * opposite of where a company's own sheet belongs.
+			 */
+			examples: readonly [string, string];
+	  }
 	| { decides: 'prompt'; maxLength: number }
 	| {
 			decides: 'choice';
@@ -436,6 +457,11 @@ const letterKind: CreatableKindDef = {
 	create: {
 		owner: 'application',
 		field: 'letter_type',
+		placement: `A cheat sheet for ONE application is started here, as letter_type
+cheat_sheet: prep for an interview, a call or a negotiation with that company,
+or anything that names its people, its contract or its role. Not with
+add_cheat_sheet, which is for Interview Prep sheets that serve every
+application alike.`,
 		decides: 'choice',
 		choices: LETTER_TYPE_CHOICES,
 		named: { field: 'letter_title', maxLength: TITLE_MAX },
@@ -650,6 +676,7 @@ const storyKind: CreatableKindDef = {
 		field: 'story_title',
 		decides: 'title',
 		maxLength: TITLE_MAX,
+		examples: ['Scaling the billing service', 'Leading a team through a reorg'],
 		insert: async (profileId, title) => {
 			const [row] = await db
 				.insert(project_stories)
@@ -742,8 +769,16 @@ const cheatSheetKind: CreatableKindDef = {
 	create: {
 		owner: 'profile',
 		field: 'cheat_sheet_title',
+		placement: `Only for a cheat sheet that serves more than one application: general
+prep that holds whichever company is asking. A cheat sheet for one
+application (an interview, a call or a negotiation with one company, or
+anything naming its people, its contract or its role) goes ON that
+application instead: add_letter with its application_id and letter_type
+cheat_sheet. If the applicant names a company, an application or a meeting
+with one, it is that kind.`,
 		decides: 'title',
 		maxLength: TITLE_MAX,
+		examples: ['Freelance vs. permanent', 'Strengths and weaknesses'],
 		insert: async (profileId, title) => {
 			const [row] = await db
 				.insert(cheat_sheets)
@@ -826,6 +861,7 @@ const postKind: CreatableKindDef = {
 		field: 'post_title',
 		decides: 'title',
 		maxLength: TITLE_MAX,
+		examples: ['What a golden set taught me', 'Why I left a stable job'],
 		insert: async (profileId, title) => {
 			// The posts module makes the address and checks the title; a draft
 			// starts empty like every create here.

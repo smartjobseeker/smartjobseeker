@@ -177,8 +177,8 @@ function contractFor(kind: CreatableTextKind): string {
 	const decides =
 		create.decides === 'title'
 			? `- "${create.field}" is what it will be called in the applicant's list and is REQUIRED.
-  A short name for the subject, not a sentence and not the text itself: "Freelance
-  vs. permanent", "Initech scaling story". At most ${create.maxLength} characters.`
+  A short name for the subject, not a sentence and not the text itself:
+  "${create.examples[0]}", "${create.examples[1]}". At most ${create.maxLength} characters.`
 			: create.decides === 'prompt'
 				? `- "${create.field}" is the ${noun} exactly as the employer asked it, and is REQUIRED.
   Copy it word for word from where it came: a form, an email or a message the
@@ -266,8 +266,10 @@ something the company said.`
 somewhere to put something you thought of: ${somewhere} that they
 have to read, understand and delete.`;
 
-	return `${separate ? `Start a new ${noun}, with no ${text} yet.` : `Start a new ${noun}, empty.`}
+	const placement = create.placement ? `\n${create.placement}\n` : '';
 
+	return `${separate ? `Start a new ${noun}, with no ${text} yet.` : `Start a new ${noun}, empty.`}
+${placement}
 ${decides}${naming}
 
 ${empty}
