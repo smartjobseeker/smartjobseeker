@@ -299,6 +299,7 @@ import {
 	TARGET_LIST_CAP,
 	type Capability,
 	capabilityFieldSchema,
+	changedSince,
 	describeProposalChanges,
 	executeCapability,
 	fieldsFromChanges,
@@ -2469,6 +2470,88 @@ describe('executeCapability', () => {
 
 		expect(outcome).toMatchObject({ ok: false, reason: 'invalid' });
 		expect(mockRecordInsert).not.toHaveBeenCalled();
+	});
+
+	describe('a stored request, approved later', () => {
+		// Each edit writes the whole field, so a request approved after the field
+		// changed would put its own value over the change. `expected` is the
+		// before-image the request was recorded with.
+		const JOB = { id: 3818, label: 'Data Engineer at Acme' };
+
+		it('writes when the field still holds what the request saw', async () => {
+			jobRow = { id: 3818, title: 'Data Engineer', company: 'Acme', salary_min: 55000 };
+
+			const outcome = await executeCapability(
+				'edit_job_details',
+				JOB,
+				ACTOR,
+				{ salary_min: 75000 },
+				'mcp',
+				{ expected: { salary_min: 55000 } }
+			);
+
+			expect(outcome.ok).toBe(true);
+			expect(mockApplyJobFields).toHaveBeenCalled();
+		});
+
+		it('refuses, writing nothing, when the field has changed since', async () => {
+			jobRow = { id: 3818, title: 'Data Engineer', company: 'Acme', salary_min: 60000 };
+
+			const outcome = await executeCapability(
+				'edit_job_details',
+				JOB,
+				ACTOR,
+				{ salary_min: 75000 },
+				'mcp',
+				{ expected: { salary_min: 55000 } }
+			);
+
+			expect(outcome).toMatchObject({ ok: false, reason: 'stale' });
+			expect((outcome as { error: string }).error).toContain('changed since');
+			expect(mockApplyJobFields).not.toHaveBeenCalled();
+			expect(mockEditLogInsert).not.toHaveBeenCalled();
+		});
+	});
+});
+
+describe('changedSince', () => {
+	it('compares a fresh value the way the stored one came back out of jsonb', () => {
+		// A Date went in as its ISO string, and jsonb reorders object keys. Neither
+		// is a change, and treating them as one would refuse every approval of a
+		// date field.
+		const day = new Date('2024-03-01T00:00:00.000Z');
+		expect(
+			changedSince(
+				'edit_job_details',
+				{ salary_min: 55000, posted: day.toISOString(), meta: { b: 1, a: 2 } },
+				{ salary_min: 55000, posted: day, meta: { a: 2, b: 1 } }
+			)
+		).toEqual([]);
+	});
+
+	it('names the keys that moved', () => {
+		expect(
+			changedSince(
+				'edit_job_details',
+				{ salary_min: 55000, salary_max: 70000 },
+				{ salary_min: 55000, salary_max: 80000 }
+			)
+		).toEqual(['salary_max']);
+	});
+
+	it('checks only the declared keys of a custom before-image', () => {
+		// A reorder stores display names beside the order; a rename moves the names
+		// and leaves the order right.
+		expect(
+			changedSince(
+				'reorder_work_experience',
+				{ order: [5, 6], names: { 5: 'Engineer' } },
+				{ order: [5, 6], names: { 5: 'Senior Engineer' } }
+			)
+		).toEqual([]);
+		expect(changedSince('reorder_work_experience', { order: [5, 6] }, { order: [6, 5] })).toEqual([
+			'order'
+		]);
 	});
 });
 

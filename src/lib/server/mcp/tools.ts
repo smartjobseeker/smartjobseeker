@@ -931,9 +931,10 @@ as "before → after" — enough for the applicant to decide from without openin
 anything. A value longer than 200 characters is cut and says its true length;
 the card at "review_at" has both sides in full.
 
-There is no tool that approves one, and asking again does not help — a second
-request for the same thing is a second thing for them to read. If something you
-asked for is still pending, say so and move on.
+There is no tool that approves one. If they want one changed before deciding,
+call the same tool on the same entry with the new values: that replaces the one
+waiting rather than adding a second, and the result names what it replaced.
+Otherwise, say it is still waiting and move on.
 
 Only the newest are returned, but the count is always the true one: when it says
 more are waiting than it showed, the ones it did not show were still asked for.
@@ -1000,8 +1001,10 @@ export function instructionsFor(readScope: McpReadScope = 'documents'): string {
 			`hidden one, change where one prints, reorder a section or delete an entry are ` +
 			`not applied by you. They are recorded ` +
 			`and the applicant approves them in their own app. There is no tool that ` +
-			`approves one, and asking again will not help — say it is waiting, give ` +
-			`them the "review_at" URL that came back with it, and carry on. That link ` +
+			`approves one: say it is waiting, give ` +
+			`them the "review_at" URL that came back with it, and carry on. To adjust ` +
+			`one before they decide, call the same tool on the same entry again; that ` +
+			`revises the waiting request instead of adding one. That link ` +
 			`is the whole of what they have to act on, and it is dropped most often ` +
 			`when several proposals are summarised at the end rather than reported as ` +
 			`they happen. An entry they want off their CVs from the start is not a ` +

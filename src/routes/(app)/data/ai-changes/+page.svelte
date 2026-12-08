@@ -215,10 +215,26 @@
 									{@render targetName(request.target.label, request.link)}
 									· asked {when(request.createdAt)} · by a connected app
 								</p>
+								{#if request.replaces.length > 0}
+									<!--
+										The app revised its own request, so the drafts are gone from the
+										list. Each draft's id is an anchor here: the link handed over for it
+										still finds the version that is waiting.
+									-->
+									<p class="text-sm text-[var(--dash-text-secondary)]">
+										{#each request.replaces as draft (draft)}
+											<span id="request-{draft}"></span>
+										{/each}
+										Revised: replaces {request.replaces.length > 1 ? 'requests' : 'request'}
+										{request.replaces.join(', ')}.
+									</p>
+								{/if}
 							</div>
 
 							<div class="flex gap-2">
-								{#if request.deletes}
+								{#if request.staleFields.length > 0}
+									<!-- Approval would be refused; see the note under the header. -->
+								{:else if request.deletes}
 									{@const deletes = request.deletes}
 									<!-- Not a submit: the confirmation below sends the approval. -->
 									<button
@@ -260,6 +276,18 @@
 								</form>
 							</div>
 						</div>
+
+						{#if request.staleFields.length > 0}
+							<p
+								class="mt-3 rounded-md border p-2 text-sm"
+								style="border-color: var(--dash-warning, var(--dash-border));"
+							>
+								This was asked for against an earlier version of
+								{request.staleFields.join(', ').toLowerCase()}, which has changed since. Applying it
+								would overwrite that change, so it can only be discarded. Ask for a new one if you
+								still want it.
+							</p>
+						{/if}
 
 						{#if request.rationale}
 							<!--

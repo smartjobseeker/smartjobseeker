@@ -30,7 +30,10 @@ vi.mock('#lib/server/db/index.ts', () => {
 				// Thenable as well as chainable: `readRequests` orders and limits
 				// before awaiting, and the edit-id lookup awaits this directly.
 				where: () => ({
-					orderBy: () => ({ limit: () => Promise.resolve([]) }),
+					orderBy: () => ({
+						limit: () => Promise.resolve([]),
+						then: (resolve: (v: unknown) => void) => resolve(state.rows)
+					}),
 					then: (resolve: (v: unknown) => void) => resolve(state.rows)
 				})
 			})
@@ -57,7 +60,12 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 		profile_id: 'profile_id',
 		status: 'status',
 		edit_id: 'edit_id',
-		date_created: 'date_created'
+		date_created: 'date_created',
+		mcp_key_id: 'mcp_key_id',
+		capability: 'capability',
+		target: 'target',
+		fields: 'fields',
+		replaced_by: 'replaced_by'
 	}
 }));
 
@@ -71,8 +79,15 @@ vi.mock('#lib/server/ai-chat/capabilities.ts', () => ({
 	executeCapability: (...args: unknown[]) => executeCapability(...args)
 }));
 
-const { approveRequest, rejectRequest, requestIdsByEdit, requestPath, requestUrl } =
-	await import('../requests');
+const {
+	approveRequest,
+	readReplaced,
+	rejectRequest,
+	replacePending,
+	requestIdsByEdit,
+	requestPath,
+	requestUrl
+} = await import('../requests');
 
 const ACTOR = { profileId: 12, isStaff: false };
 
@@ -116,7 +131,9 @@ describe('approveRequest', () => {
 			{ id: 5, label: 'Engineer at Acme' },
 			ACTOR,
 			{ 'work_experience.summary': 'new' },
-			'mcp'
+			'mcp',
+			// What the card was drawn from, so a write against changed text is refused.
+			{ expected: { 'work_experience.summary': 'old' } }
 		);
 	});
 
@@ -157,6 +174,22 @@ describe('approveRequest', () => {
 
 		expect(outcome).toMatchObject({ ok: false, reason: 'failed' });
 		expect(state.updates.some((u) => u.status === 'pending')).toBe(true);
+	});
+
+	it('refuses a request written against text that has changed since, and keeps it', async () => {
+		// Two requests for one field: approving the older after the newer would put
+		// the older wording back. The write path says the before-image moved.
+		executeCapability.mockResolvedValue({
+			ok: false,
+			reason: 'stale',
+			error: 'This was asked for against an earlier version (summary), which has changed since.'
+		});
+
+		const outcome = await approveRequest(101, ACTOR);
+
+		expect(outcome).toMatchObject({ ok: false, reason: 'stale' });
+		expect(state.updates.some((u) => u.status === 'pending')).toBe(true);
+		expect(state.updates.some((u) => 'edit_id' in u)).toBe(false);
 	});
 
 	it('refuses a capability the registry no longer has', async () => {
@@ -201,7 +234,8 @@ describe('approveRequest', () => {
 				{ id: 336, label: 'Globex - Code review for AI model training' },
 				ACTOR,
 				{},
-				'mcp'
+				'mcp',
+				{ expected: {} }
 			);
 		});
 	});
@@ -282,5 +316,93 @@ describe('which request produced a change', () => {
 		state.rows = [{ id: 110, editId: 1110 }];
 
 		expect(await requestIdsByEdit(12, [])).toEqual(new Map());
+	});
+});
+
+/**
+ * An app asking again for the same entry is revising its request: the
+ * applicant asked for other wording before deciding.
+ */
+describe('replacePending', () => {
+	const ask = (fields: Record<string, unknown>) =>
+		replacePending({
+			profileId: 12,
+			mcpKeyId: 3,
+			capability: 'edit_work_experience',
+			targetId: 5,
+			fields,
+			by: 102
+		});
+
+	it('replaces a draft whose fields the new request all writes', async () => {
+		state.rows = [{ id: 100, fields: { 'work_experience.summary': 'first draft' } }];
+
+		const result = await ask({ 'work_experience.summary': 'second draft' });
+
+		expect(result).toEqual({ replaced: [100], overlapping: [] });
+		expect(state.updates).toContainEqual(
+			expect.objectContaining({ status: 'replaced', replaced_by: 102 })
+		);
+		// Earlier drafts follow, so every old link finds the newest.
+		expect(state.updates).toContainEqual({ replaced_by: 102 });
+	});
+
+	it('keeps one that also writes a field the new request leaves alone', async () => {
+		// It still asks for something nothing else does; the caller says that only
+		// one of the two can be applied.
+		state.rows = [
+			{ id: 100, fields: { 'work_experience.summary': 'a', 'work_experience.title': 'b' } }
+		];
+
+		const result = await ask({ 'work_experience.summary': 'c' });
+
+		expect(result).toEqual({ replaced: [], overlapping: [100] });
+		expect(state.updates).toEqual([]);
+	});
+
+	it('never treats two adds as a draft and its revision', async () => {
+		// An add's target is the list it adds to, so two languages asked for in a
+		// burst share a target and fields and are still two entries.
+		state.rows = [{ id: 100, fields: { 'language.name': 'Spanish' } }];
+
+		const result = await replacePending({
+			profileId: 12,
+			mcpKeyId: 3,
+			capability: 'add_language',
+			targetId: 12,
+			fields: { 'language.name': 'Portuguese' },
+			by: 102
+		});
+
+		expect(result).toEqual({ replaced: [], overlapping: [] });
+		expect(state.updates).toEqual([]);
+	});
+
+	it('leaves alone one that shares no field', async () => {
+		state.rows = [{ id: 100, fields: { 'work_experience.title': 'b' } }];
+		expect(await ask({ 'work_experience.summary': 'c' })).toEqual({
+			replaced: [],
+			overlapping: []
+		});
+		expect(state.updates).toEqual([]);
+	});
+});
+
+describe('readReplaced', () => {
+	it('groups the drafts under the request that replaced them, oldest first', async () => {
+		state.rows = [
+			{ id: 98, replacedBy: 101 },
+			{ id: 99, replacedBy: 101 },
+			{ id: 100, replacedBy: 104 }
+		];
+
+		const drafts = await readReplaced(12, [101, 104]);
+
+		expect(drafts.get(101)).toEqual([98, 99]);
+		expect(drafts.get(104)).toEqual([100]);
+	});
+
+	it('asks nothing for no requests', async () => {
+		expect((await readReplaced(12, [])).size).toBe(0);
 	});
 });

@@ -1,10 +1,16 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { getSelectedProfileId } from '../../profile/utils';
-import { CAPABILITIES, describeProposalChanges } from '#lib/server/ai-chat/capabilities.ts';
+import {
+	CAPABILITIES,
+	describeProposalChanges,
+	staleKeys
+} from '#lib/server/ai-chat/capabilities.ts';
+import { labelFor } from '#lib/server/ai-chat/field-changes.ts';
 import { describeLoggedChange, readEditLog, revertEdit } from '#lib/server/ai-chat/edit-log.ts';
 import {
 	approveRequest,
+	readReplaced,
 	readRequests,
 	rejectRequest,
 	requestIdsByEdit
@@ -170,9 +176,22 @@ export const load: PageServerLoad = async ({ parent, locals }) => {
 	// Together as well, and for a similar reason: a role project's page is
 	// under its role, which only the project's row knows. A section with no
 	// row pages resolves without a query (see `rowPagePath`).
-	const [requestLinks, entryLinks] = await Promise.all([
+	//
+	// The staleness of each request is asked here too, before anyone presses
+	// Apply: one written against text that has changed since would be refused
+	// at approval, and a button that can only fail is worse than saying why.
+	const [requestLinks, entryLinks, stale, drafts] = await Promise.all([
 		Promise.all(pending.map((request) => linkFor({ ...request, applied: false }, actor))),
-		Promise.all(entries.map((entry) => linkFor({ ...entry, applied: true }, actor)))
+		Promise.all(entries.map((entry) => linkFor({ ...entry, applied: true }, actor))),
+		Promise.all(
+			pending.map((request) =>
+				staleKeys(request.capability, request.target, actor, request.fields, request.previous)
+			)
+		),
+		readReplaced(
+			selectedProfile.id,
+			pending.map((request) => request.id)
+		)
 	]);
 
 	return {
@@ -195,7 +214,13 @@ export const load: PageServerLoad = async ({ parent, locals }) => {
 			// and what goes with the entry. `approveRequest` refuses one without it.
 			deletes: CAPABILITIES[request.capability]?.irreversible
 				? { with: deletedWithChange(request.previous)[0]?.from ?? null }
-				: null
+				: null,
+			// The drafts this one replaced, when the app revised its request. Their
+			// ids are anchors on this card, so a link to a draft lands here.
+			replaces: drafts.get(request.id) ?? [],
+			// What changed under it since it was asked for, by label. Non-empty means
+			// approving it would overwrite that change, so the card offers Discard only.
+			staleFields: stale[i].map((key) => labelFor(key))
 		})),
 		entries: entries.map((entry, i) => ({
 			id: entry.id,

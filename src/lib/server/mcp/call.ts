@@ -105,7 +105,14 @@ import {
 import { listProfileJobs, readProfileJob } from '#lib/server/jobs/profile-jobs.ts';
 import { recentDirectWrites } from './burst';
 import { targetingFor } from './entities';
-import { countRequests, createRequest, readRequests, requestPath, requestUrl } from './requests';
+import {
+	countRequests,
+	createRequest,
+	readRequests,
+	replacePending,
+	requestPath,
+	requestUrl
+} from './requests';
 import { dispositionFor, isUnchanged, tierForWrite } from './tiers';
 import {
 	DOCUMENT_TOOLS,
@@ -1349,7 +1356,20 @@ async function runWrite(
 			rationale
 		});
 
-		await notifyRequest(key, capability, target, requestId);
+		// Asking again for the same entry is revising: the applicant asked for
+		// other wording, and this is it. See `replacePending`.
+		const { replaced, overlapping } = await replacePending({
+			profileId: key.profileId,
+			mcpKeyId: key.keyId,
+			capability,
+			targetId: target.id,
+			fields,
+			by: requestId
+		});
+
+		// A revision they asked for in the conversation is not news, and the
+		// notification for the first draft already leads to this one.
+		if (replaced.length === 0) await notifyRequest(key, capability, target, requestId);
 
 		const { text, diff } = renderDiff(previous, fields);
 		const link = requestUrl(requestId);
@@ -1358,6 +1378,7 @@ async function runWrite(
 			`Not applied — this needs the applicant's approval. ${decision.reason}\n\n` +
 				`Asked to ${def.title.toLowerCase()} on "${target.label}".\n` +
 				(text ? `\n${text}\n` : '') +
+				revisionNote(replaced, overlapping) +
 				`\nThey decide at ${link}. There is no way for you to approve it; ` +
 				`tell them it is waiting and carry on.` +
 				staleNote,
@@ -1368,6 +1389,8 @@ async function runWrite(
 				reason: decision.reason,
 				target: target.label,
 				diff,
+				...(replaced.length > 0 ? { replaces: replaced } : {}),
+				...(overlapping.length > 0 ? { also_pending: overlapping } : {}),
 				...staleData
 			}
 		);
@@ -1497,6 +1520,40 @@ async function notify(
 	} catch (e) {
 		console.error('[mcp] change recorded but the applicant was not notified', e);
 	}
+}
+
+/** Plural-aware "request 12" / "requests 12 and 14". */
+function requestList(ids: number[]): string {
+	const words = ids.map(String);
+	const joined =
+		words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words[0];
+	return `${ids.length > 1 ? 'requests' : 'request'} ${joined}`;
+}
+
+/**
+ * What a request did to the ones already waiting, for the agent's result.
+ *
+ * Replaced: said so it reports one link and not two, and does not tell them to
+ * reject a draft that is already gone. Overlapping: said because only one of
+ * the two can be applied, and the agent is the one who can explain why.
+ */
+function revisionNote(replaced: number[], overlapping: number[]): string {
+	const notes: string[] = [];
+	if (replaced.length > 0) {
+		notes.push(
+			`This replaces ${requestList(replaced)}, which no longer wait: the applicant ` +
+				`sees only this one, and the old link leads here.`
+		);
+	}
+	if (overlapping.length > 0) {
+		notes.push(
+			`${requestList(overlapping)} also ${overlapping.length > 1 ? 'change' : 'changes'} ` +
+				`some of these fields and ${overlapping.length > 1 ? 'are' : 'is'} still waiting. ` +
+				`Once one is applied the other cannot be, because it was written against the ` +
+				`old values; tell them which to apply.`
+		);
+	}
+	return notes.length > 0 ? `\n${notes.join('\n')}\n` : '';
 }
 
 function notifyRequest(

@@ -48,6 +48,7 @@ const createNotification = vi.fn();
 const recentDirectWrites = vi.fn();
 const readRequests = vi.fn();
 const countRequests = vi.fn();
+const replacePending = vi.fn();
 
 vi.mock('#lib/server/profile/write.ts', () => ({
 	readOwnedRows: (name: string) => Promise.resolve(ROWS[name] ?? []),
@@ -97,7 +98,8 @@ vi.mock('../requests', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../requests')>()),
 	createRequest: (...args: unknown[]) => createRequest(...args),
 	readRequests: (...args: unknown[]) => readRequests(...args),
-	countRequests: (...args: unknown[]) => countRequests(...args)
+	countRequests: (...args: unknown[]) => countRequests(...args),
+	replacePending: (...args: unknown[]) => replacePending(...args)
 }));
 
 vi.mock('#lib/server/notifications.ts', () => ({
@@ -430,6 +432,7 @@ beforeEach(() => {
 	executeCapability.mockResolvedValue({ ok: true, previous: {}, editId: 55 });
 	readRequests.mockResolvedValue([]);
 	countRequests.mockResolvedValue(0);
+	replacePending.mockResolvedValue({ replaced: [], overlapping: [] });
 });
 
 /** `n` pending requests, newest first, as `readRequests` returns them. */
@@ -1186,6 +1189,66 @@ describe('tier 2 — nothing is written', () => {
 		expect(createNotification).toHaveBeenCalledWith(
 			expect.objectContaining({ userId: 'user-1', link: '/data/ai-changes#request-101' })
 		);
+	});
+
+	describe('asking again for the same entry', () => {
+		// The applicant asked for other wording before deciding. The new request is
+		// that wording, and the one it revises should not still be waiting beside it.
+		const revise = () =>
+			callTool(
+				'edit_work_experience',
+				{
+					profile_id: 12,
+					entry_id: 5,
+					'work_experience.summary': 'The wording they asked for.',
+					rationale: 'Adjusted as they asked.'
+				},
+				KEY
+			);
+
+		it('replaces the request it revises, by this key, verb and entry', async () => {
+			replacePending.mockResolvedValue({ replaced: [100], overlapping: [] });
+
+			const result = await revise();
+
+			expect(replacePending).toHaveBeenCalledWith({
+				profileId: 12,
+				mcpKeyId: 3,
+				capability: 'edit_work_experience',
+				targetId: 5,
+				fields: { 'work_experience.summary': 'The wording they asked for.' },
+				by: 101
+			});
+			expect(result.structuredContent).toMatchObject({ request_id: 101, replaces: [100] });
+			const text = result.content[0].text;
+			expect(text).toContain('This replaces request 100');
+			expect(text).toContain('/data/ai-changes#request-101');
+		});
+
+		it('does not notify again for a revision', async () => {
+			// They asked for it in the conversation, and the first notification's link
+			// already leads to the version that is waiting.
+			replacePending.mockResolvedValue({ replaced: [100], overlapping: [] });
+			await revise();
+			expect(createNotification).not.toHaveBeenCalled();
+		});
+
+		it('says so when another request still waits on one of the same fields', async () => {
+			replacePending.mockResolvedValue({ replaced: [], overlapping: [98, 99] });
+
+			const result = await revise();
+
+			expect(result.structuredContent).toMatchObject({ also_pending: [98, 99] });
+			expect(result.structuredContent).not.toHaveProperty('replaces');
+			expect(result.content[0].text).toContain('requests 98 and 99 also change');
+			expect(createNotification).toHaveBeenCalled();
+		});
+
+		it('says nothing about revising on a first request', async () => {
+			const result = await revise();
+			expect(result.structuredContent).not.toHaveProperty('replaces');
+			expect(result.content[0].text).not.toContain('replaces');
+		});
 	});
 
 	it('names the credential rather than quoting the agent in the notification', async () => {

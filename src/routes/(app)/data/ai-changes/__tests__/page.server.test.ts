@@ -20,13 +20,19 @@ const state = {
 	entries: [] as Record<string, unknown>[],
 	/** Each row `rowPagePath` was asked about, as `section id`. */
 	rowReads: [] as string[],
-	rowPages: new Map<string, string>()
+	rowPages: new Map<string, string>(),
+	/** What `staleKeys` answers, by target id. */
+	stale: new Map<number, string[]>(),
+	/** What `readReplaced` answers. */
+	drafts: new Map<number, number[]>()
 };
 
 vi.mock('../../../profile/utils', () => ({ getSelectedProfileId: vi.fn() }));
 vi.mock('#lib/server/ai-chat/capabilities.ts', () => ({
 	CAPABILITIES: {},
-	describeProposalChanges: () => []
+	describeProposalChanges: () => [],
+	staleKeys: (_capability: string, target: { id: number }) =>
+		Promise.resolve(state.stale.get(target.id) ?? [])
 }));
 vi.mock('#lib/server/ai-chat/edit-log.ts', () => ({
 	readEditLog: () => Promise.resolve(state.entries),
@@ -36,6 +42,7 @@ vi.mock('#lib/server/ai-chat/edit-log.ts', () => ({
 vi.mock('#lib/server/mcp/requests.ts', () => ({
 	readRequests: () => Promise.resolve(state.pending),
 	requestIdsByEdit: () => Promise.resolve(new Map()),
+	readReplaced: () => Promise.resolve(state.drafts),
 	approveRequest: vi.fn(),
 	rejectRequest: vi.fn()
 }));
@@ -120,6 +127,8 @@ async function links(): Promise<{ pending: (string | null)[]; entries: (string |
 }
 
 beforeEach(() => {
+	state.stale = new Map();
+	state.drafts = new Map();
 	state.pending = [];
 	state.entries = [];
 	state.rowReads = [];
@@ -247,5 +256,39 @@ describe('approving a delete', () => {
 			{ confirmedDelete: true }
 		]);
 		expect((await approve({ id: '7' }))?.[2]).toEqual({ confirmedDelete: false });
+	});
+});
+
+describe('a request on the card', () => {
+	async function cards() {
+		const data = (await load({
+			parent: async () => ({ selectedProfile: { id: 12 } }),
+			locals: { user: { id: 'user-1' } }
+		} as unknown as Parameters<typeof load>[0])) as {
+			pending: { id: number; replaces: number[]; staleFields: string[] }[];
+		};
+		return data.pending;
+	}
+
+	it('lists the drafts it replaced, so their links land on it', async () => {
+		const revised = request('edit_work_experience', { id: 5, label: 'Engineer at Acme' });
+		state.pending = [revised];
+		state.drafts = new Map([[revised.id, [revised.id - 2, revised.id - 1]]]);
+
+		expect((await cards())[0].replaces).toEqual([revised.id - 2, revised.id - 1]);
+	});
+
+	it('says which fields changed under one written against an earlier version', async () => {
+		// Approval would refuse it, so the card says why instead of offering Apply.
+		state.pending = [
+			request('edit_work_experience', { id: 5, label: 'Engineer at Acme' }),
+			request('edit_work_experience', { id: 6, label: 'Intern at Globex' })
+		];
+		state.stale = new Map([[5, ['work_experience.summary']]]);
+
+		const [stale, current] = await cards();
+		expect(stale.staleFields).toEqual(['Summary']);
+		expect(current.staleFields).toEqual([]);
+		expect(current.replaces).toEqual([]);
 	});
 });
