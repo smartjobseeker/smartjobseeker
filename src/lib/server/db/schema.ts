@@ -4081,11 +4081,17 @@ export const capability_requests = pgTable(
 		previous: jsonb().$type<Record<string, unknown>>().notNull(),
 		/** The agent's own account of why, shown to the human deciding. Untrusted text. */
 		rationale: text().default('').notNull(),
-		/** `pending` | `approved` | `rejected`. */
+		/** `pending` | `approved` | `rejected` | `replaced`. */
 		status: varchar({ length: 16 }).default('pending').notNull(),
 		decided_at: timestamp({ withTimezone: true, mode: 'date' }),
 		/** The `capability_edits` row an approval produced, when it produced one. */
 		edit_id: integer(),
+		/**
+		 * The request that took this one's place, when status is `replaced`: the
+		 * same app asking again for the same entry, as a revision of this one.
+		 * Always the newest, so an old link finds the version still waiting.
+		 */
+		replaced_by: integer(),
 		date_created: timestamp({ withTimezone: true, mode: 'date' })
 			.default(sql`CURRENT_TIMESTAMP`)
 			.notNull()
