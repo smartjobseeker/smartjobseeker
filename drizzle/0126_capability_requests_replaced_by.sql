@@ -1,0 +1,1 @@
+ALTER TABLE "capability_requests" ADD COLUMN "replaced_by" integer;
