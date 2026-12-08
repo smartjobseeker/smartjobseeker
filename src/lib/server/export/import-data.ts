@@ -1083,8 +1083,11 @@ async function importFullAccountEntities(
 		const company = text(app.company);
 
 		if (sourceUrl) {
+			// A posting from a board, never someone's hand-entered job: an
+			// application on one would make its profile a holder, able to open
+			// a job that is its author's alone (jobs/manual-jobs.ts).
 			const existing = await dbDirect.query.jobs.findFirst({
-				where: eq(jobs.source_url, sourceUrl),
+				where: and(eq(jobs.source_url, sourceUrl), eq(jobs.created_manually, false)),
 				columns: { id: true }
 			});
 			jobId = existing?.id ?? null;

@@ -132,7 +132,9 @@ async function main() {
 			date_updated: new Date()
 		})
 		.returning({ id: jobs.id });
-	await db.insert(job_importers).values({ job_id: job.id, profile_id: profileId });
+	await db
+		.insert(job_importers)
+		.values({ job_id: job.id, profile_id: profileId, source: 'manual' });
 
 	const [application] = await db
 		.insert(applications)
