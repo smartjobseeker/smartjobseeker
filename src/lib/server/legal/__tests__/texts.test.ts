@@ -14,7 +14,8 @@ vi.mock('#lib/tools/get-env.ts', () => ({
 	getEnv: (name: string, fallback = '') => env[name] ?? fallback
 }));
 
-const { loadLegalPage, readLegalMeta, readLegalPage, termsVersion } = await import('../texts');
+const { loadLegalPage, loadLegalSection, readLegalMeta, readLegalPage, termsVersion } =
+	await import('../texts');
 
 let dir: string;
 beforeEach(() => {
@@ -62,5 +63,25 @@ describe('loadLegalPage', () => {
 		expect(page?.draft).toBe(true);
 		expect(page?.html).toContain('<h1>Privacy</h1>');
 		expect(await loadLegalPage('terms')).toBeNull();
+	});
+});
+
+describe('loadLegalSection', () => {
+	it('renders one section, up to the next heading at its level or above', async () => {
+		writeFileSync(
+			join(dir, 'terms.md'),
+			'# Terms\n\n## Paying\n\n### Your right to cancel\n\nWithin **14 days**.\n\n#### Details\n\nKept.\n\n## Fair use\n\nNot this.'
+		);
+		const html = await loadLegalSection('terms', 'Your right to cancel');
+		expect(html).toContain('<strong>14 days</strong>');
+		expect(html).toContain('Kept.');
+		expect(html).not.toContain('Your right to cancel');
+		expect(html).not.toContain('Not this.');
+	});
+
+	it('is null when the page or the heading is missing', async () => {
+		expect(await loadLegalSection('terms', 'Your right to cancel')).toBeNull();
+		writeFileSync(join(dir, 'terms.md'), '# Terms\n\nHello.');
+		expect(await loadLegalSection('terms', 'Your right to cancel')).toBeNull();
 	});
 });
