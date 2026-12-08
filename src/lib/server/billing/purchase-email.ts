@@ -8,17 +8,24 @@
 export interface PurchaseConfirmation {
 	userId: string;
 	item: string;
+	amountCents?: number;
+	perMonth?: boolean;
 	waiverVersion: string | null;
 	ref: string;
 	withdrawable?: boolean;
 }
 
-export function purchaseConfirmationHtml(
-	_item: string,
-	_waiver: { version: string; text: string | null } | null,
-	_baseUrl: string,
-	_withdrawable = false
-): string {
+export interface PurchaseConfirmationContent {
+	item: string;
+	amount?: string;
+	waiver: { version: string; text: string | null } | null;
+	baseUrl: string;
+	withdrawable?: boolean;
+	cancellation?: { html: string; termsVersion: string } | null;
+	at?: Date;
+}
+
+export function purchaseConfirmationHtml(_content: PurchaseConfirmationContent): string {
 	return '';
 }
 

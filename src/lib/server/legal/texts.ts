@@ -94,3 +94,39 @@ export async function loadLegalPage(
 		draft: readLegalMeta()?.draft ?? true
 	};
 }
+
+/**
+ * One section of a page as HTML: from the heading whose text is `heading` to
+ * the next heading at its level or above, without the heading itself. Null
+ * when the page or the heading is missing.
+ *
+ * For a text that has to travel with something else, as the right to cancel
+ * does with a purchase confirmation: the buyer should keep the words they
+ * bought under, not only a link to a page that may change.
+ */
+export async function loadLegalSection(page: LegalPage, heading: string): Promise<string | null> {
+	const markdown = readLegalPage(page);
+	if (markdown === null) return null;
+	const lines = markdown.split('\n');
+	const start = lines.findIndex(
+		(l) => /^#{1,6}\s/.test(l) && l.replace(/^#+\s+/, '').trim() === heading
+	);
+	if (start === -1) return null;
+	const level = lines[start].match(/^#+/)![0].length;
+	let end = lines.length;
+	for (let i = start + 1; i < lines.length; i++) {
+		const m = lines[i].match(/^(#{1,6})\s/);
+		if (m && m[1].length <= level) {
+			end = i;
+			break;
+		}
+	}
+	const { marked } = await import('marked');
+	return marked.parse(
+		lines
+			.slice(start + 1, end)
+			.join('\n')
+			.trim(),
+		{ async: false }
+	);
+}
