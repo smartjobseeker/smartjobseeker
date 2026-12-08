@@ -25,8 +25,9 @@ on GitHub.
 
 From the **⋮** menu on your device, send someone you trust a single-use invite
 link. They can run their searches through your device with nothing to set up,
-and you can revoke that any time. People you share with often can become
-**[Contacts](/contacts)**, so you can share without a link.
+and you can revoke that any time. Anyone who accepts your invite becomes one of
+your **[Contacts](/contacts)**, so next time you can share another device with
+them straight from the list, without a link.
 
 ## Fair-use limits
 
