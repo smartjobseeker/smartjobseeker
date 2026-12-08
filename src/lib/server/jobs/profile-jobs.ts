@@ -27,7 +27,7 @@
  * ## Reading is wider than writing, deliberately
  *
  * `editable` mirrors `canEditJobContent` exactly — hand-created, and created by
- * this profile — so a job can be readable here and still refuse every write.
+ * this profile (its importer row says `manual`) — so a job can be readable here and still refuse every write.
  * That is the same shape the UI has, where the job page renders for everyone
  * and its edit form appears for one. Nothing infers a write right from a read:
  * every write goes through the capability's own `authorize`, which asks
@@ -80,10 +80,14 @@ export async function listProfileJobs(
 	const limit = Math.min(Math.max(opts.limit ?? JOB_PAGE_DEFAULT, 1), JOB_PAGE_MAX);
 	const imported = sql`EXISTS (SELECT 1 FROM job_importers ji WHERE ji.job_id = j.id AND ji.profile_id = ${profileId})`;
 	const applied = sql`EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND a.profile_id = ${profileId})`;
+	// Typed in by this profile: its importer row says `manual`, as
+	// canEditJobContent asks. Any importer row would let a scrape that matched
+	// someone's hand-typed job, or a corpus pick, count as having made it.
+	const createdHere = sql`EXISTS (SELECT 1 FROM job_importers ji WHERE ji.job_id = j.id AND ji.profile_id = ${profileId} AND ji.source = 'manual')`;
 	// The editable set is a subset of the imported one, so it needs no separate
 	// membership clause — only the two conditions canEditJobContent asks for.
 	const scope = opts.editableOnly
-		? sql`j.created_manually AND ${imported}`
+		? sql`j.created_manually AND ${createdHere}`
 		: sql`(${imported} OR ${applied})`;
 
 	const rows = await queryRaw<{
@@ -95,10 +99,12 @@ export async function listProfileJobs(
 		created_manually: boolean;
 		imported: boolean;
 		applied: boolean;
+		created_here: boolean;
 	}>(sql`
 		SELECT j.id, j.title, j.company, j.date_posted, j.source_url, j.created_manually,
 		       ${imported} AS imported,
-		       ${applied} AS applied
+		       ${applied} AS applied,
+		       ${createdHere} AS created_here
 		FROM jobs j
 		WHERE ${scope}
 		ORDER BY j.date_created DESC NULLS LAST, j.id DESC
@@ -113,7 +119,7 @@ export async function listProfileJobs(
 		source_url: row.source_url,
 		imported: row.imported,
 		applied: row.applied,
-		editable: row.created_manually && row.imported
+		editable: row.created_manually && row.created_here
 	}));
 }
 
@@ -143,7 +149,7 @@ export async function readProfileJob(
 
 	const importer = await db.query.job_importers.findFirst({
 		where: and(eq(job_importers.job_id, jobId), eq(job_importers.profile_id, profileId)),
-		columns: { job_id: true }
+		columns: { job_id: true, source: true }
 	});
 	const application = await db.query.applications.findFirst({
 		where: and(eq(applications.job_id, jobId), eq(applications.profile_id, profileId)),
@@ -159,6 +165,6 @@ export async function readProfileJob(
 		source_url: job.source_url,
 		imported: !!importer,
 		applied: !!application,
-		editable: job.created_manually && !!importer
+		editable: job.created_manually && importer?.source === 'manual'
 	};
 }

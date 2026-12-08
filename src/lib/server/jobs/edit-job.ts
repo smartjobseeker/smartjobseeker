@@ -69,8 +69,18 @@ export async function canEditJobContent(
 	if (!createdManually) return false;
 	if (isStaff) return true;
 
+	// The importer row that says this profile typed it in, not any importer
+	// row. A hand-created job can gain others: a scrape whose content matched
+	// it, or the nightly corpus pick putting it in another list. Until
+	// 2026-12-08 any of those made it editable by that profile too, which under
+	// open registration is a stranger rewriting text another applicant's
+	// prompts read.
 	const importer = await db.query.job_importers.findFirst({
-		where: and(eq(job_importers.job_id, jobId), eq(job_importers.profile_id, profileId)),
+		where: and(
+			eq(job_importers.job_id, jobId),
+			eq(job_importers.profile_id, profileId),
+			eq(job_importers.source, 'manual')
+		),
 		columns: { job_id: true }
 	});
 	return !!importer;
