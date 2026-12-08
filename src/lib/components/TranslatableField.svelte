@@ -13,7 +13,11 @@
 		multiline?: boolean;
 		/** Minimum visible rows; multiline fields grow past this as you type. */
 		rows?: number;
-		/** Cap the growth so a long value can't push the save button off-screen. */
+		/**
+		 * Cap the growth, then scroll. Unbounded by default: most of these
+		 * fields save as you type, so there is no button below them to keep
+		 * on screen. A form that has one sets its own cap.
+		 */
 		maxRows?: number;
 		placeholder?: string;
 		/** Forwarded to the text inputs, e.g. "off" to stop browser autofill. */
@@ -39,7 +43,7 @@
 		value = $bindable(),
 		multiline = false,
 		rows = 3,
-		maxRows = 12,
+		maxRows,
 		placeholder,
 		autocomplete,
 		hint,
