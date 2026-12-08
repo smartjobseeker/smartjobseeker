@@ -20,6 +20,7 @@ import { saveJob, unsaveJob, rejectJob, unrejectJob } from '#lib/server/job/job-
 import { getSelectedProfileId } from '../profile/utils';
 import { payFilterSql } from '#lib/server/salary/pay-fit-store.ts';
 import { payBadge } from '#lib/salary/pay-fit.ts';
+import { getDesktopDownloads } from '#lib/server/desktop-release.ts';
 
 // Top Matches ranking: the stored jm.score is pure relevance and ignores how
 // old a posting is, so without a decay a 90-day-old job outranks a fresher,
@@ -52,7 +53,8 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 			topMatches: null,
 			profileSkillLevels: {},
 			activeApplications: [],
-			hasDevice: false
+			hasDevice: false,
+			desktopDownloads: null
 		};
 	}
 
@@ -318,6 +320,10 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		profileSkillLevels,
 		activeApplications,
 		hasDevice: deviceRow?.has_device ?? false,
+		// For Getting Started's install walk, while there is no device yet. Not
+		// awaited: SvelteKit streams it, so a slow GitHub never holds up the home
+		// page, and the buttons link the release page until it lands.
+		desktopDownloads: deviceRow?.has_device ? null : getDesktopDownloads(),
 		// The server's day, so the nudge a card draws and the ranking that placed
 		// it there cannot disagree because the browser sits in another timezone.
 		today: today()

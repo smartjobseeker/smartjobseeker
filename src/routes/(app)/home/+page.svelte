@@ -141,6 +141,7 @@
 		<GettingStartedFlow
 			{completeness}
 			hasDevice={data.hasDevice}
+			desktopDownloads={data.desktopDownloads}
 			hasSearchTasks={(searchTasks?.totalCount ?? 0) > 0}
 			{hasMatches}
 		/>
