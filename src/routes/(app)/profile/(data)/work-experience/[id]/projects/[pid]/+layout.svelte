@@ -76,8 +76,12 @@
 
 <div class="space-y-6">
 	<div>
+		<!-- Back to the role, landing on this project's row rather than the top of
+		     the page: the next thing you do there is usually open a sibling project,
+		     and the list sits below the role's details. The row carries the matching
+		     id (WorkExperienceProjects), and SvelteKit scrolls to it. -->
 		<a
-			href={rolePath}
+			href="{rolePath}#project-{data.project.id}"
 			class="inline-flex items-center gap-2 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
 		>
 			<FontAwesomeIcon icon={faArrowLeft} class="h-4 w-4" />
