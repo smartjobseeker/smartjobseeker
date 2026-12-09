@@ -81,6 +81,9 @@
 
 	let showAddForm = $state(false);
 	let showAddAdvanced = $state(false);
+	// A version's slug, or COMPLETE for the complete profile's files. A slug
+	// cannot be it: slugs keep only letters, digits and dashes.
+	const COMPLETE = '#complete';
 	let generatingSlug = $state<string | null>(null);
 	let generatedSlug = $state<string | null>(null);
 
@@ -605,9 +608,45 @@
 			<div class="flex flex-wrap items-center gap-1.5">
 				<!-- eslint-disable svelte/no-navigation-without-resolve -->
 				<a href="{base}{lang}" target="_blank" class="dash-link-ext">HTML</a>
-				<a href="{base}.pdf{lang}" data-sveltekit-reload class="dash-link-ext">PDF</a>
-				<a href="{base}.docx{lang}" data-sveltekit-reload class="dash-link-ext">Word</a>
+				{#if data.completeExports.stored}
+					<a href="{base}.pdf{lang}" data-sveltekit-reload class="dash-link-ext">PDF</a>
+					<a href="{base}.docx{lang}" data-sveltekit-reload class="dash-link-ext">Word</a>
+				{/if}
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				{#if generatingSlug === COMPLETE}
+					<span class="dash-link-ext pointer-events-none !bg-amber-500/10 !text-amber-600">
+						<FontAwesomeIcon icon={faCog} class="h-3 w-3 animate-spin" />
+						Generating...
+					</span>
+				{:else if generatedSlug === COMPLETE}
+					<span class="dash-link-ext pointer-events-none !bg-green-500/10 !text-green-600">
+						<FontAwesomeIcon icon={faCheckCircle} class="h-3 w-3" />
+						PDF and Word generated
+					</span>
+				{:else}
+					{@const { stored, outOfDate } = data.completeExports}
+					<form
+						method="POST"
+						action="?/generateComplete"
+						use:enhance={() => handleGenerateSubmit(COMPLETE)}
+						class="inline"
+					>
+						<input type="hidden" name="locale" value={selectedLocale} />
+						<button
+							type="submit"
+							disabled={generatingSlug !== null}
+							title={outOfDate ? 'Your profile changed after these files were made' : undefined}
+							class="dash-link-ext border border-[var(--dash-border)] disabled:opacity-50 {stored &&
+							!outOfDate
+								? '!bg-[var(--dash-bg)] !text-[var(--dash-text-secondary)] hover:!bg-[var(--dash-primary)]/10 hover:!text-[var(--dash-primary)]'
+								: '!bg-amber-500/10 !text-amber-600 hover:!bg-amber-500/20'}"
+						>
+							<FontAwesomeIcon icon={stored ? faSync : faFilePdf} class="h-3 w-3" />
+							{#if outOfDate}Out of date ·{/if}
+							{stored ? 'Regenerate PDF and Word' : 'Generate PDF and Word'}
+						</button>
+					</form>
+				{/if}
 			</div>
 		</div>
 	{/if}

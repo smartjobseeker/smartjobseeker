@@ -1,10 +1,8 @@
 /**
  * The complete profile as a PDF: its page, printed the way every document is.
  *
- * Printed on request rather than stored with the version exports. It belongs
- * to no version, so the Resumes & CVs exports, which are listed and kept fresh
- * per version, have no place for it, and it is asked for rarely: when an
- * agency wants everything.
+ * Printing takes a browser and several seconds, so the result is stored and
+ * served from there (complete-profile-exports.ts), not printed per download.
  */
 
 import { launchBrowser } from '#lib/server/browser/utils.ts';
