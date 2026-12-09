@@ -8,7 +8,7 @@ interface CreateExportOptions {
 	fileBuffer: Buffer;
 	filename: string;
 	fileType: 'pdf' | 'html' | 'json' | 'txt' | 'docx' | 'zip';
-	exportType: 'resume' | 'cv' | 'structured_data';
+	exportType: 'resume' | 'cv' | 'structured_data' | 'complete';
 	exportFormat?: string;
 	template?: string | null;
 	/** Locale the export was rendered in; null/undefined = base English. */

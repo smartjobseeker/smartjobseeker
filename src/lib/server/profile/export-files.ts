@@ -13,7 +13,7 @@ import { getFile } from '#lib/server/files.ts';
  */
 interface ExportQuery {
 	profileId: number;
-	exportType: 'resume' | 'cv' | 'structured_data';
+	exportType: 'resume' | 'cv' | 'structured_data' | 'complete';
 	fileType: 'pdf' | 'html' | 'json' | 'txt' | 'docx';
 	exportFormat?: string; // Optional version/variant filter
 	// Presentation template filter. `null`/undefined selects the default-template

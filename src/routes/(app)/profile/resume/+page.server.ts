@@ -18,10 +18,16 @@ import { getResumeTemplatesForProfile } from '#lib/server/profile/resume-templat
 import { BASE_LOCALE, isKnownLocale, LOCALES } from '#lib/resume-translations.ts';
 import { createVersion, VersionError } from '#lib/server/profile/versions.ts';
 import {
+	filesOutOfDate,
 	lastPrintedChange,
 	pdfsOutOfDate,
 	type VersionStamp
 } from '#lib/server/profile/pdf-freshness.ts';
+import { loadCompleteProfile } from '#lib/server/profile/complete-profile.ts';
+import {
+	COMPLETE_EXPORT_TYPE,
+	generateCompleteProfileExports
+} from '#lib/server/profile/complete-profile-exports.ts';
 
 export const load: PageServerLoad = async ({ parent, url }) => {
 	const layoutData = await parent();
@@ -60,12 +66,13 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 			where: and(
 				eq(profile_exports.profile_id, layoutData.selectedProfile.id),
 				eq(profile_exports.status, 'published'),
-				inArray(profile_exports.export_type, ['resume', 'cv'])
+				inArray(profile_exports.export_type, ['resume', 'cv', COMPLETE_EXPORT_TYPE])
 			),
 			columns: {
 				description: true,
 				export_type: true,
 				export_format: true,
+				file_type: true,
 				template: true,
 				locale: true,
 				date_created: true
@@ -131,6 +138,25 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	);
 	const printedUpdated = profile?.printed_updated ?? null;
 
+	// The complete profile's stored files in the selected language: they belong
+	// to no version and no template (complete-profile-exports.ts).
+	const completeMadeAt = (fileType: 'pdf' | 'docx'): Date | null => {
+		let latest: Date | null = null;
+		for (const e of profileExports) {
+			if (e.export_type !== COMPLETE_EXPORT_TYPE || e.file_type !== fileType) continue;
+			if ((e.locale ?? null) !== localeFilter) continue;
+			const made = e.date_created ?? new Date(0);
+			if (!latest || made > latest) latest = made;
+		}
+		return latest;
+	};
+	const completePdfAt = completeMadeAt('pdf');
+	const completeDocxAt = completeMadeAt('docx');
+	const completeExports = {
+		stored: completePdfAt !== null && completeDocxAt !== null,
+		outOfDate: filesOutOfDate([completePdfAt, completeDocxAt], printedUpdated)
+	};
+
 	// The newest stored PDF of one kind for a version in the selected lens; null
 	// when there is none.
 	const latestPdf = (type: 'resume' | 'cv', slug: string | null): Date | null => {
@@ -177,7 +203,8 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		templates,
 		selectedTemplate,
 		availableLocales,
-		selectedLocale
+		selectedLocale,
+		completeExports
 	};
 };
 
@@ -263,5 +290,28 @@ export const actions: Actions = {
 		await generateVersionPdfs(profileId, slug, templateForStorage(templateId), locale);
 
 		return { success: true, generatedSlug: slug, template: templateId, locale };
+	},
+
+	/** Make and store the complete profile's PDF and Word file in one language. */
+	generateComplete: async ({ request, locals, cookies }) => {
+		const user = locals.user;
+		if (!user) return fail(401, { error: 'Not authenticated' });
+
+		const profileId = await getSelectedProfileId(cookies, user.id);
+		if (!profileId) return fail(400, { error: 'No profile selected' });
+
+		const profile = await db.query.profiles.findFirst({
+			where: eq(profiles.id, profileId),
+			columns: { slug: true }
+		});
+		if (!profile?.slug) return fail(400, { error: 'This profile has no address yet' });
+
+		const formData = await request.formData();
+		const rawLocale = (formData.get('locale') as string) || '';
+		// loadCompleteProfile checks ownership and resolves the language.
+		const complete = await loadCompleteProfile(profile.slug, user.id, rawLocale || null);
+		await generateCompleteProfileExports(complete);
+
+		return { success: true, generatedSlug: COMPLETE_EXPORT_TYPE };
 	}
 };

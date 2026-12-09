@@ -55,6 +55,14 @@ export function pdfsOutOfDate(
 	madeAt: { resume: Date | null; cv: Date | null },
 	lastChange: Date | null
 ): boolean {
-	if (!madeAt.resume || !madeAt.cv || !lastChange) return false;
-	return Math.min(madeAt.resume.getTime(), madeAt.cv.getTime()) < lastChange.getTime();
+	return filesOutOfDate([madeAt.resume, madeAt.cv], lastChange);
+}
+
+/**
+ * The same rule for any files made together, such as the complete profile's
+ * PDF and Word file, whose last change is `printed_updated` alone.
+ */
+export function filesOutOfDate(madeAt: (Date | null)[], lastChange: Date | null): boolean {
+	if (!lastChange || madeAt.length === 0 || madeAt.some((d) => !d)) return false;
+	return Math.min(...madeAt.map((d) => d!.getTime())) < lastChange.getTime();
 }
