@@ -285,8 +285,12 @@
 	{:else}
 		<div class="space-y-2">
 			{#each store.rows as row (row.key)}
+				<!-- The project page's back link targets this id. The scroll margin lands
+				     the row a third of the way down rather than flush with the top, so
+				     the projects around it stay in view. -->
 				<div
-					class="flex items-center rounded-lg border border-[var(--dash-border)] transition-colors hover:border-[var(--dash-primary)]/40"
+					id={row.id ? `project-${row.id}` : undefined}
+					class="flex scroll-mt-[30vh] items-center rounded-lg border border-[var(--dash-border)] transition-colors hover:border-[var(--dash-primary)]/40"
 				>
 					<a
 						href={resolve('/(app)/profile/(data)/work-experience/[id]/projects/[pid]', {
