@@ -9,6 +9,7 @@ import type {
 	ExportData,
 	TemplateAssetPayload
 } from './types';
+import { declaredSize, inflateEntry, InflateLimitError } from '../utils/zip-inflate';
 
 /**
  * Ceiling on decompressed document text accepted from an import ZIP.
@@ -42,12 +43,6 @@ export class ImportArchiveTooLargeError extends Error {
 	}
 }
 
-/** JSZip keeps the size the archive declares for an entry on its internal data object. */
-function declaredSize(file: JSZip.JSZipObject): number | null {
-	const data = (file as unknown as { _data?: { uncompressedSize?: number } })._data;
-	return typeof data?.uncompressedSize === 'number' ? data.uncompressedSize : null;
-}
-
 /**
  * Reads entries against one shared allowance.
  *
@@ -66,25 +61,14 @@ function inflateWithin(limit: number) {
 		const declared = declaredSize(file);
 		if (declared !== null && used + declared > limit) throw tooLarge();
 
-		const chunks: Buffer[] = [];
-		let size = 0;
-		await new Promise<void>((resolve, reject) => {
-			const stream = file.nodeStream('nodebuffer');
-			stream.on('data', (chunk: Buffer) => {
-				size += chunk.length;
-				if (used + size > limit) {
-					stream.pause();
-					stream.removeAllListeners('data');
-					reject(tooLarge());
-					return;
-				}
-				chunks.push(chunk);
-			});
-			stream.on('error', reject);
-			stream.on('end', resolve);
-		});
-		used += size;
-		return Buffer.concat(chunks, size);
+		let bytes: Buffer;
+		try {
+			bytes = await inflateEntry(file, limit - used);
+		} catch (err) {
+			throw err instanceof InflateLimitError ? tooLarge() : err;
+		}
+		used += bytes.length;
+		return bytes;
 	};
 }
 

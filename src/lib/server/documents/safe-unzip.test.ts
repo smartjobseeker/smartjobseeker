@@ -8,6 +8,7 @@ import {
 	type SafeUnzipLimits,
 	sanitizeEntryPath
 } from './safe-unzip';
+import { withDeclaredSize } from './fixtures/build';
 
 const baseLimits = (overrides: Partial<SafeUnzipLimits> = {}): SafeUnzipLimits => ({
 	maxEntries: 5000,
@@ -180,6 +181,33 @@ describe('safeUnzip', () => {
 		});
 		await expect(safeUnzip(buf, baseLimits({ maxTotalUncompressed: 100 }))).rejects.toBeInstanceOf(
 			SafeUnzipError
+		);
+	});
+
+	it('refuses an archive whose entry is larger than it declares', async () => {
+		// 30 MB behind a header that says 10 bytes. The declared size passes the
+		// 25 MB cap, and read whole the entry would be inflated before anything
+		// compared the two.
+		const zip = new JSZip();
+		zip.file('ok.md', '# hello');
+		zip.file('big.txt', 'a'.repeat(30 * 1024 * 1024));
+		const honest = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+		const lying = withDeclaredSize(honest, 'big.txt', 10);
+
+		await expect(safeUnzip(lying, baseLimits())).rejects.toThrow(
+			'The archive is damaged: "big.txt" is larger than the archive says.'
+		);
+	});
+
+	it('refuses an archive with an entry that cannot be inflated', async () => {
+		const zip = new JSZip();
+		zip.file('notes.md', 'some text that compresses, '.repeat(200));
+		const honest = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+		// Shorter than it declares: JSZip reports the mismatch at the end.
+		const lying = withDeclaredSize(honest, 'notes.md', 6000);
+
+		await expect(safeUnzip(lying, baseLimits())).rejects.toThrow(
+			'The archive is damaged: "notes.md" could not be read.'
 		);
 	});
 
