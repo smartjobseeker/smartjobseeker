@@ -179,6 +179,35 @@ function link(label: string, value: Text, href?: string): CompleteLink[] {
 	return [{ label, text, href: externalHref(href ?? text) }];
 }
 
+/** A URL compared loosely: scheme, `www.`, case and a trailing slash don't make it another address. */
+function sameAddress(a: string, b: string): boolean {
+	const key = (url: string) =>
+		url
+			.trim()
+			.toLowerCase()
+			.replace(/^[a-z]+:\/\//, '')
+			.replace(/^www\./, '')
+			.replace(/\/+$/, '');
+	return key(a) === key(b);
+}
+
+/**
+ * A project's website and repository. An open-source project often has its
+ * repository as its website too, and the same address twice is noise: then
+ * only the website prints.
+ */
+function projectLinks(
+	t: (key: TemplateLabelKey) => string,
+	project: { url?: Text; repo_url?: Text }
+): CompleteLink[] {
+	const website = link(t('contactWebsite'), project.url);
+	const repository = link(t('repository'), project.repo_url);
+	if (website.length && repository.length && sameAddress(website[0].text, repository[0].text)) {
+		return website;
+	}
+	return [...website, ...repository];
+}
+
 /**
  * A text as the paragraphs its owner typed: one per line. Neither the page nor
  * the Word file keeps a newline inside a paragraph, so a description written
@@ -258,10 +287,7 @@ export function completeProfileDocument(
 						[project.name, project.project_role, dates(project.start_date, project.end_date)],
 						' | '
 					),
-					links: [
-						...link(t('contactWebsite'), project.url),
-						...link(t('repository'), project.repo_url)
-					],
+					links: projectLinks(t, project),
 					paragraphs: [
 						...paragraph(project.description),
 						...paragraph(project.outcome, { label: t('outcome') })
@@ -288,10 +314,7 @@ export function completeProfileDocument(
 				[project.name, project.project_role, dates(project.start_date, project.end_date)],
 				' | '
 			),
-			links: [
-				...link(t('contactWebsite'), project.url),
-				...link(t('repository'), project.repo_url)
-			],
+			links: projectLinks(t, project),
 			paragraphs: paragraph(project.summary),
 			bullets: (project.side_project_achievements ?? [])
 				.map((a) => clean(a.description))

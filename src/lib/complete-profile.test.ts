@@ -96,6 +96,26 @@ describe('completeProfileDocument', () => {
 		expect(project.facts).toEqual([{ label: 'Technologies', text: 'Django' }]);
 	});
 
+	it("prints a project's repository only when it is not its website", () => {
+		const links = (url: string | null, repo_url: string | null) =>
+			completeProfileDocument({
+				...tree,
+				side_projects: [{ name: 'Tool', url, repo_url }]
+			}).sections.find((s) => s.key === 'sideProjects')!.entries[0].links;
+
+		expect(links('https://github.com/alex/tool', 'http://www.github.com/alex/tool/')).toEqual([
+			{
+				label: 'Website',
+				text: 'https://github.com/alex/tool',
+				href: 'https://github.com/alex/tool'
+			}
+		]);
+		expect(
+			links('https://tool.example.com', 'https://github.com/alex/tool').map((l) => l.label)
+		).toEqual(['Website', 'Repository']);
+		expect(links(null, 'https://github.com/alex/tool').map((l) => l.label)).toEqual(['Repository']);
+	});
+
 	it('prints each line of a text as a paragraph of its own', () => {
 		const role = tree.work_experiences[0];
 		const project = role.work_experience_projects[0];
