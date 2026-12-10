@@ -21,10 +21,10 @@ import {
 	SafeUnzipError,
 	type SafeUnzipLimits
 } from './safe-unzip';
-import { extractTextFromFile } from '../resume/text-extractor';
+import { extractTextWithStatus } from '../resume/text-extractor';
 import { parseEmailToText } from './extract-email';
 import { redactSecrets } from './scan-secrets';
-import { extOf, MEDIA_EXTENSIONS, sniffUploadKind } from './sniff';
+import { extOf, MEDIA_EXTENSIONS, sniffUploadKind, type UploadKind } from './sniff';
 
 export interface ExtractedFile {
 	/** Basename for a loose file; sanitized archive-relative path for members. */
@@ -64,12 +64,22 @@ export const DEFAULT_EXTRACT_LIMITS: SafeUnzipLimits = {
 	ignoreGlobs: DEFAULT_IGNORE_GLOBS
 };
 
-const RICH_DOC_MIME: Record<string, string> = {
-	pdf: 'application/pdf',
-	docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-	html: 'text/html',
-	htm: 'text/html'
-};
+const PDF_MIME = 'application/pdf';
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+/**
+ * The parser a loose file goes to, or null for one that is decoded as text.
+ *
+ * Decided by what the bytes are, not by the name: a PDF sent without an
+ * extension is still a PDF, and reading its bytes as text stored the raw file
+ * as if it were prose.
+ */
+function richDocMime(kind: UploadKind, ext: string): string | null {
+	if (kind === 'pdf') return PDF_MIME;
+	if (kind === 'docx') return DOCX_MIME;
+	if (ext === 'html' || ext === 'htm') return 'text/html';
+	return null;
+}
 
 function decodeText(bytes: Uint8Array): string {
 	// Non-fatal so a stray invalid byte doesn't abort a whole source file.
@@ -83,7 +93,11 @@ function decodeText(bytes: Uint8Array): string {
 }
 
 function finalize(raw: string): { text: string; secretsRedacted: number } {
-	const { text, count } = redactSecrets(raw);
+	// Every path ends here, so this is where a NUL goes: PostgreSQL refuses one
+	// in a text column, and a PDF's text layer, a mail part or an HTML `&#0;`
+	// can each carry one past the checks made on the raw bytes.
+	// eslint-disable-next-line no-control-regex -- matching the control char is the point
+	const { text, count } = redactSecrets(raw.replace(/\u0000/g, ''));
 	return { text: text.trim(), secretsRedacted: count };
 }
 
@@ -119,7 +133,7 @@ export async function extractUpload(
 		);
 	}
 	if (kind === 'zip') return extractArchive(input.bytes, limits);
-	return extractLooseFile(input.filename, input.bytes);
+	return extractLooseFile(input.filename, input.bytes, kind);
 }
 
 /** Cap on one pasted note. Longer than this is a document, and documents upload. */
@@ -224,18 +238,25 @@ export function extractNote(input: { title: string; text: string }): ExtractedPr
 	return extractText({ path: notePath(input.title), ext: 'md', text: raw });
 }
 
-async function extractLooseFile(filename: string, bytes: Uint8Array): Promise<ExtractedProject> {
-	const ext = extOf(filename);
+async function extractLooseFile(
+	filename: string,
+	bytes: Uint8Array,
+	kind: UploadKind
+): Promise<ExtractedProject> {
+	// A PDF sent without an extension is filed as one.
+	const ext = extOf(filename) || (kind === 'pdf' ? 'pdf' : '');
+	const mime = richDocMime(kind, ext);
 	let raw: string;
-	if (ext === 'eml') {
+	let truncated = false;
+	if (kind === 'email') {
 		try {
 			raw = await parseEmailToText(bytes);
 		} catch (err) {
 			throw new DocumentExtractError((err as Error).message);
 		}
-	} else if (RICH_DOC_MIME[ext]) {
+	} else if (mime) {
 		try {
-			raw = await extractTextFromFile(Buffer.from(bytes), RICH_DOC_MIME[ext]);
+			({ text: raw, truncated } = await extractTextWithStatus(Buffer.from(bytes), mime));
 		} catch (err) {
 			throw new DocumentExtractError((err as Error).message);
 		}
@@ -259,7 +280,9 @@ async function extractLooseFile(filename: string, bytes: Uint8Array): Promise<Ex
 		kind: 'file',
 		files: [file],
 		skipped: [],
-		truncated: false,
+		// Only a PDF past its page, character or time limit: what was read up to
+		// there is kept, and the row says it is part of the file.
+		truncated,
 		totalChars: file.chars,
 		totalBytes: Buffer.byteLength(text, 'utf8'),
 		secretsRedacted

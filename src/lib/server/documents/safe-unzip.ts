@@ -6,8 +6,12 @@
  *
  *  - zip-slip / path traversal  → entries escaping the root are skipped
  *  - zip bombs                  → cumulative + per-file uncompressed caps,
- *                                 checked BEFORE decompressing where possible;
- *                                 blowing the cumulative cap aborts the archive
+ *                                 checked on the declared size BEFORE
+ *                                 decompressing, and enforced while
+ *                                 decompressing, since the declared size is the
+ *                                 archive's own word; blowing the cumulative
+ *                                 cap, or an entry larger than it declares,
+ *                                 aborts the archive
  *  - symlink entries            → rejected (can point outside the sandbox)
  *  - junk (node_modules, .git,  → ignore-globs applied FIRST, before counting
  *    build output, lockfiles)     or reading, so we never even decompress them
@@ -18,6 +22,7 @@
  */
 
 import JSZip from 'jszip';
+import { declaredSize, inflateEntry, InflateLimitError } from '../utils/zip-inflate';
 
 export interface SafeUnzipLimits {
 	/** Max archive entries to consider (files + dirs). */
@@ -208,12 +213,6 @@ function extOf(path: string): string {
 	return base.slice(dot + 1).toLowerCase();
 }
 
-/** JSZip stores the declared uncompressed size on the internal data object. */
-function declaredUncompressedSize(file: JSZip.JSZipObject): number | null {
-	const data = (file as unknown as { _data?: { uncompressedSize?: number } })._data;
-	return typeof data?.uncompressedSize === 'number' ? data.uncompressedSize : null;
-}
-
 /** JSZip exposes unix mode bits; symlinks have file-type bits 0o120000. */
 function isSymlink(file: JSZip.JSZipObject): boolean {
 	const perms = (file as unknown as { unixPermissions?: number | null }).unixPermissions;
@@ -243,6 +242,8 @@ export async function safeUnzip(
 	let cumulative = 0;
 
 	const skip = (path: string, reason: SkipReason) => skipped.push({ path, reason });
+	const tooLargeInTotal = () =>
+		new SafeUnzipError('Archive exceeds the maximum total uncompressed size (possible zip bomb).');
 
 	// JSZip.files preserves central-directory order; iterate deterministically.
 	for (const rawName of Object.keys(zip.files)) {
@@ -289,30 +290,37 @@ export async function safeUnzip(
 		}
 
 		// Pre-check the declared size to avoid decompressing an obvious bomb.
-		const declared = declaredUncompressedSize(file);
+		const declared = declaredSize(file);
 		if (declared !== null && declared > limits.maxFileUncompressed) {
 			skip(path, 'oversize');
 			continue;
 		}
-		if (declared !== null && cumulative + declared > limits.maxTotalUncompressed) {
-			throw new SafeUnzipError(
-				'Archive exceeds the maximum total uncompressed size (possible zip bomb).'
-			);
-		}
+		const remaining = limits.maxTotalUncompressed - cumulative;
+		if (declared !== null && declared > remaining) throw tooLargeInTotal();
 
-		const bytes = await file.async('uint8array');
-
-		// Re-verify against the actual size in case the header lied.
-		if (bytes.length > limits.maxFileUncompressed) {
+		// Read as a stream that stops at a ceiling, because the header can lie
+		// and `file.async()` would inflate the whole entry before comparing. An
+		// entry that declares its size gets exactly that much: an honest archive
+		// never holds more, so one that does is refused whole instead of being
+		// inflated up to the cap once for each of its entries.
+		const ceiling = Math.min(declared ?? limits.maxFileUncompressed, remaining);
+		let bytes: Buffer;
+		try {
+			bytes = await inflateEntry(file, ceiling);
+		} catch (err) {
+			if (!(err instanceof InflateLimitError)) {
+				throw new SafeUnzipError(`The archive is damaged: "${path}" could not be read.`);
+			}
+			if (declared !== null) {
+				throw new SafeUnzipError(
+					`The archive is damaged: "${path}" is larger than the archive says.`
+				);
+			}
+			if (ceiling === remaining) throw tooLargeInTotal();
 			skip(path, 'oversize');
 			continue;
 		}
 		cumulative += bytes.length;
-		if (cumulative > limits.maxTotalUncompressed) {
-			throw new SafeUnzipError(
-				'Archive exceeds the maximum total uncompressed size (possible zip bomb).'
-			);
-		}
 
 		entries.push({ path, ext, bytes });
 	}
