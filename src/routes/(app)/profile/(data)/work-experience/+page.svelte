@@ -188,7 +188,7 @@
 						for="new-description"
 						class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
 					>
-						Description
+						Company description
 					</label>
 					<textarea
 						id="new-description"
