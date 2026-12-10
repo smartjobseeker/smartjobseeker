@@ -175,3 +175,30 @@ describe('htmlToText', () => {
 		).toBe('One\nTwo\n& three');
 	});
 });
+
+/**
+ * Anyone can write to the support address, and both of these took time that
+ * grew with the square of the length: ten seconds for 100 KB of "<" in a body,
+ * nine for 80 KB of one letter in a sender header.
+ */
+describe('input made to be slow', () => {
+	const MB2 = 2 * 1024 * 1024;
+
+	it.each([
+		['opening brackets', '<'.repeat(MB2)],
+		['scripts that never close', '<script>'.repeat(MB2 / 8)]
+	])('reads a 2 MB body of %s quickly', (_name, body) => {
+		const started = performance.now();
+		htmlToText(body);
+		expect(performance.now() - started).toBeLessThan(5000);
+	});
+
+	it('reads a 2 MB sender header quickly, and still finds an address at its start', () => {
+		const started = performance.now();
+		expect(replyAddress('a'.repeat(MB2))).toBeNull();
+		expect(replyAddress(`Alex Morgan <alex.morgan@example.com>${' '.repeat(MB2)}`)).toBe(
+			'alex.morgan@example.com'
+		);
+		expect(performance.now() - started).toBeLessThan(5000);
+	});
+});
