@@ -13,6 +13,7 @@
 
 import { getEnv } from '#lib/tools/get-env.ts';
 import { sendEmail } from './index';
+import { htmlToPlainText } from '../html/to-text';
 
 export interface SupportEmail {
 	recipient: string;
@@ -39,29 +40,47 @@ function escapeHtml(s: string): string {
 		.replace(/"/g, '&quot;');
 }
 
+/** How much of a sender header is read for its address. */
+const MAX_FROM_CHARS = 1000;
+
 /**
  * The address inside "Name <a@b.c>", or the value itself when it is a bare
  * address. Anything else gives null, so a sender we can't read never ends up
  * in a header.
  */
 export function replyAddress(from: string): string | null {
-	const match = from.match(/[^\s<>"',;:()]+@[^\s<>"',;:()]+\.[^\s<>"',;:()]+/);
+	// The sender's header is theirs to write, and the search below starts over
+	// at every character of a long run without an "@": 80 KB of one letter took
+	// nine seconds. No address is longer than 320 characters, so a header far
+	// past that is cut before it is read.
+	const match = from
+		.slice(0, MAX_FROM_CHARS)
+		.match(/[^\s<>"',;:()]+@[^\s<>"',;:()]+\.[^\s<>"',;:()]+/);
 	return match ? match[0] : null;
 }
 
-/** Text of an HTML-only message, keeping its line breaks. */
+const LINE_ENDING_TAGS: ReadonlySet<string> = new Set([
+	'p',
+	'div',
+	'tr',
+	'li',
+	'h1',
+	'h2',
+	'h3',
+	'h4',
+	'h5',
+	'h6'
+]);
+
+/**
+ * Text of an HTML-only message, keeping its line breaks.
+ *
+ * Anyone can write to the support address, so the body is read in one pass
+ * (`html/to-text.ts`): the chain of patterns that stood here took ten seconds
+ * over 100 KB of `<` characters, and four times that for twice as much.
+ */
 export function htmlToText(html: string): string {
-	return html
-		.replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/gi, '')
-		.replace(/<br\s*\/?>/gi, '\n')
-		.replace(/<\/(p|div|tr|li|h[1-6])>/gi, '\n')
-		.replace(/<[^>]+>/g, '')
-		.replace(/&nbsp;/g, ' ')
-		.replace(/&lt;/g, '<')
-		.replace(/&gt;/g, '>')
-		.replace(/&quot;/g, '"')
-		.replace(/&#39;/g, "'")
-		.replace(/&amp;/g, '&')
+	return htmlToPlainText(html, { lineEndingTags: LINE_ENDING_TAGS, tagReplacement: '' })
 		.replace(/[ \t]+/g, ' ')
 		.replace(/ ?\n ?/g, '\n')
 		.replace(/\n{3,}/g, '\n\n')

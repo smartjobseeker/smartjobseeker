@@ -6,6 +6,7 @@
  */
 
 import * as cheerio from 'cheerio';
+import { htmlToPlainText } from '../html/to-text';
 
 export interface ParsedVerification {
 	code?: string;
@@ -14,17 +15,67 @@ export interface ParsedVerification {
 }
 
 /**
- * Known verification link URL patterns.
- * Order matters — more specific patterns first.
+ * How much of a message the patterns below read.
+ *
+ * A relay address takes mail from anyone who knows it, and a body can be as
+ * large as the webhook's request. A message that carries a sign-in code is a
+ * few thousand characters of text, with the code near the top, so the text is
+ * cut at a length no real one reaches before any pattern runs over it. The
+ * patterns were written for such messages, and several took time that grew
+ * with the square of a long run of spaces or of `http://`.
  */
-const VERIFICATION_LINK_PATTERNS = [
+const MAX_PATTERN_CHARS = 20_000;
+const MAX_HTML_CHARS = 1_000_000;
+const MAX_SUBJECT_CHARS = 500;
+
+/** One address as it stands in text: from its scheme to the next space, quote or bracket. */
+const URL_RUN = /https?:\/\/[^\s"'<>]+/gi;
+
+/**
+ * Known verification link URL patterns, each tried on one address at a time.
+ * Order matters: more specific patterns first.
+ *
+ * A third pattern stood beside these, for addresses in angle brackets. It
+ * never produced a link, because what it matched kept its brackets and so
+ * never parsed as a URL; `extractCtaLink` is where bracketed addresses are
+ * read.
+ *
+ * They are anchored and run on a single address (`URL_RUN`), not searched
+ * through the whole text. Searched, each started over at every `http://` of a
+ * text without spaces and read to its end every time.
+ */
+const VERIFICATION_URL_PATTERNS = [
 	// Common verification/auth URL patterns
-	/https?:\/\/[^\s"'<>]+(?:verify|confirm|validate|activate|auth|token|magic|login|signin|sign-in|one-time|otp|sso|callback)[^\s"'<>]*/gi,
+	/^https?:\/\/[^\s"'<>]+(?:verify|confirm|validate|activate|auth|token|magic|login|signin|sign-in|one-time|otp|sso|callback)[^\s"'<>]*/i,
 	// URLs with typical verification query params
-	/https?:\/\/[^\s"'<>]+[?&](?:code|token|key|otp|nonce|hash|signature|verify|confirm)=[^\s"'<>&]+/gi,
-	// URLs wrapped in angle brackets (common in plain text emails): <https://...>
-	/<(https?:\/\/[^>]+)>/gi
+	/^https?:\/\/[^\s"'<>]+[?&](?:code|token|key|otp|nonce|hash|signature|verify|confirm)=[^\s"'<>&]+/i
 ];
+
+/**
+ * Addresses wrapped in angle brackets (common in plain text emails):
+ * `<https://...>`. Read with a search for each closing bracket instead of the
+ * pattern `<(https?://[^>]+)>`: when no bracket is left, none of the later
+ * openings can close either, and the reading stops.
+ */
+function angleBracketUrls(text: string): string[] {
+	const urls: string[] = [];
+	const opening = /<https?:\/\//gi;
+	let open: RegExpExecArray | null;
+	while ((open = opening.exec(text))) {
+		const close = text.indexOf('>', opening.lastIndex);
+		if (close === -1) break;
+		if (close > opening.lastIndex) urls.push(text.slice(open.index + 1, close));
+		opening.lastIndex = close + 1;
+	}
+	return urls;
+}
+
+/** A URL without the sentence punctuation that followed it. */
+function trimTrailingPunctuation(url: string): string {
+	let end = url.length;
+	while (end > 0 && '.,;:!?)'.includes(url[end - 1])) end--;
+	return url.slice(0, end);
+}
 
 /**
  * Patterns that indicate a URL is NOT a verification link
@@ -53,16 +104,19 @@ const LINK_EXCLUDE_PATTERNS = [
  * Each pattern has a named capture group `code`.
  */
 const CODE_PATTERNS = [
+	// Between a label and its code stands one run of colons and whitespace,
+	// written as one `[:\s]*`. As `\s*[:\s]*` the two halves shared every
+	// space of a long run between them, in every possible way.
 	// "Your verification code is: 123456" / "code: 123456"
-	/(?:verification|security|login|sign.?in|one.?time|otp|2fa|two.?factor)\s*(?:code|pin|number)\s*(?:is|:)\s*[:\s]*(?<code>\d{4,8})/i,
+	/(?:verification|security|login|sign.?in|one.?time|otp|2fa|two.?factor)\s*(?:code|pin|number)\s*(?:is|:)[:\s]*(?<code>\d{4,8})/i,
 	// "Enter code 123456" / "Use code: 123456"
-	/(?:enter|use|type|input|submit)\s+(?:the\s+)?(?:code|pin|number)\s*[:\s]*(?<code>\d{4,8})/i,
+	/(?:enter|use|type|input|submit)\s+(?:the\s+)?(?:code|pin|number)[:\s]*(?<code>\d{4,8})/i,
 	// "123456 is your verification code"
 	/(?<code>\d{4,8})\s+is\s+your\s+(?:verification|security|login|one.?time)\s*(?:code|pin)/i,
 	// "Code: 123456" (standalone)
-	/^(?:code|pin|otp)\s*[:\s]+(?<code>\d{4,8})\s*$/im,
+	/^(?:code|pin|otp)[:\s]+(?<code>\d{4,8})\s*$/im,
 	// Alphanumeric codes like "A1B-2C3" or "ABC123"
-	/(?:verification|security|login)\s*(?:code|pin)\s*(?:is|:)\s*[:\s]*(?<code>[A-Z0-9]{3,4}[-\s]?[A-Z0-9]{3,4})/i,
+	/(?:verification|security|login)\s*(?:code|pin)\s*(?:is|:)[:\s]*(?<code>[A-Z0-9]{3,4}[-\s]?[A-Z0-9]{3,4})/i,
 	// Standalone prominent number (6 digits, likely OTP) — lower confidence
 	/\b(?<code>\d{6})\b/
 ];
@@ -97,15 +151,17 @@ function parseWithPatterns(
 	bodyText: string | null,
 	bodyHtml: string | null
 ): ParsedVerification | null {
+	subject = subject?.slice(0, MAX_SUBJECT_CHARS) ?? null;
+
 	// Try plain text body first (cleaner, easier to parse)
 	if (bodyText) {
-		const result = extractFromText(bodyText, subject);
+		const result = extractFromText(bodyText.slice(0, MAX_PATTERN_CHARS), subject);
 		if (result) return result;
 	}
 
 	// Fall back to HTML body (strip tags, then parse)
 	if (bodyHtml) {
-		const result = extractFromHtml(bodyHtml, subject);
+		const result = extractFromHtml(bodyHtml.slice(0, MAX_HTML_CHARS), subject);
 		if (result) return result;
 	}
 
@@ -129,7 +185,7 @@ async function parseWithLLM(
 		// Build a clean text representation (prefer plain text, fall back to stripped HTML)
 		let emailContent = bodyText;
 		if (!emailContent && bodyHtml) {
-			emailContent = stripHtml(bodyHtml);
+			emailContent = stripHtml(bodyHtml.slice(0, MAX_HTML_CHARS));
 		}
 		if (!emailContent) return null;
 
@@ -229,7 +285,7 @@ function extractFromHtml(html: string, subject: string | null): ParsedVerificati
 	);
 
 	// Strip HTML to get text content for code extraction
-	const text = stripHtml(html);
+	const text = stripHtml(html).slice(0, MAX_PATTERN_CHARS);
 	const combinedText = subject ? `${subject}\n${text}` : text;
 	const code = extractCode(combinedText);
 
@@ -268,15 +324,13 @@ function extractCode(text: string): string | null {
  * Extract a verification link from text.
  */
 function extractLink(text: string): string | null {
-	for (const pattern of VERIFICATION_LINK_PATTERNS) {
-		// Reset regex state (global flag)
-		pattern.lastIndex = 0;
-		const matches = text.matchAll(pattern);
-		for (const match of matches) {
-			const url = match[0].replace(/[.,;:!?)]+$/, ''); // Trim trailing punctuation
-			if (isValidUrl(url) && isVerificationUrl(url) && !isExcludedUrl(url)) {
-				return url;
-			}
+	const runs = text.match(URL_RUN) ?? [];
+	for (const pattern of VERIFICATION_URL_PATTERNS) {
+		for (const run of runs) {
+			const match = pattern.exec(run);
+			if (!match) continue;
+			const url = trimTrailingPunctuation(match[0]);
+			if (isValidUrl(url) && isVerificationUrl(url) && !isExcludedUrl(url)) return url;
 		}
 	}
 	return null;
@@ -289,17 +343,14 @@ function extractLink(text: string): string | null {
  * non-excluded one.
  */
 function extractCtaLink(text: string): string | null {
-	const angleBracketUrls = [...text.matchAll(/<(https?:\/\/[^>]+)>/gi)];
-	for (const match of angleBracketUrls) {
-		const url = match[1];
+	for (const url of angleBracketUrls(text)) {
 		if (isValidUrl(url) && !isExcludedUrl(url)) {
 			return url;
 		}
 	}
 	// Also try bare URLs
-	const bareUrls = [...text.matchAll(/https?:\/\/[^\s"'<>]+/gi)];
-	for (const match of bareUrls) {
-		const url = match[0].replace(/[.,;:!?)]+$/, '');
+	for (const run of text.match(URL_RUN) ?? []) {
+		const url = trimTrailingPunctuation(run);
 		if (isValidUrl(url) && !isExcludedUrl(url)) {
 			return url;
 		}
@@ -474,23 +525,16 @@ function isVerificationContext(text: string): boolean {
 	return contextKeywords.some((kw) => lower.includes(kw));
 }
 
+const LINE_ENDING_TAGS: ReadonlySet<string> = new Set(['p', 'div']);
+
 /**
  * Strip HTML tags to get plain text.
  */
 function stripHtml(html: string): string {
-	return html
-		.replace(/<br\s*\/?>/gi, '\n')
-		.replace(/<\/p>/gi, '\n')
-		.replace(/<\/div>/gi, '\n')
-		.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
-		.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/&nbsp;/g, ' ')
-		.replace(/&amp;/g, '&')
-		.replace(/&lt;/g, '<')
-		.replace(/&gt;/g, '>')
-		.replace(/&quot;/g, '"')
-		.replace(/&#39;/g, "'")
+	// One pass over the text (`html/to-text.ts`). This reads mail from anyone
+	// who knows a relay address, and the chain of patterns that stood here took
+	// time that grew with the square of a body made to defeat them.
+	return htmlToPlainText(html, { lineEndingTags: LINE_ENDING_TAGS, tagReplacement: ' ' })
 		.replace(/\s+/g, ' ')
 		.trim();
 }
