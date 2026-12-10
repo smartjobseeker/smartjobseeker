@@ -83,6 +83,7 @@
 	let editLocation = $state(loadedBasics.location);
 	let editWorkMode = $state(loadedBasics.workMode);
 	let editWebsite = $state(loadedBasics.website);
+	let editDescription = $state(loadedBasics.description);
 	let editHeadline = $state(loadedBasics.headline);
 	let editSummary = $state(loadedBasics.summary);
 	let editStartDate = $state(loadedBasics.startDate);
@@ -234,6 +235,8 @@
 		/** '' when not said; the select's empty option. */
 		workMode: string;
 		website: string;
+		/** One line about the company, printed in italics under the role (complete profile, portfolio site). */
+		description: string;
 		headline: string;
 		summary: string;
 		startDate: string;
@@ -247,6 +250,7 @@
 			location: e.location || '',
 			workMode: e.work_mode || '',
 			website: e.website || '',
+			description: e.description || '',
 			headline: e.headline || '',
 			summary: e.summary || '',
 			startDate: formatDate(e.start_date),
@@ -261,6 +265,7 @@
 			location: v.location,
 			work_mode: v.workMode || null,
 			website: v.website,
+			description: v.description,
 			headline: v.headline,
 			summary: v.summary,
 			start_date: v.startDate || null,
@@ -290,6 +295,7 @@
 			editLocation = v.location;
 			editWorkMode = v.workMode;
 			editWebsite = v.website;
+			editDescription = v.description;
 			editHeadline = v.headline;
 			editSummary = v.summary;
 			editStartDate = v.startDate;
@@ -305,6 +311,7 @@
 			location: editLocation,
 			workMode: editWorkMode,
 			website: editWebsite,
+			description: editDescription,
 			headline: editHeadline,
 			summary: editSummary,
 			startDate: editStartDate,
@@ -512,15 +519,30 @@
 					</div>
 				</div>
 
-				<div>
-					<label for="edit-website" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-						Website
-					</label>
-					<input
-						type="url"
-						id="edit-website"
-						bind:value={editWebsite}
-						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
+				<!-- The company itself, stacked like the location and work mode beside it. -->
+				<div class="space-y-3">
+					<div>
+						<label
+							for="edit-website"
+							class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
+						>
+							Website
+						</label>
+						<input
+							type="url"
+							id="edit-website"
+							bind:value={editWebsite}
+							class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
+						/>
+					</div>
+					<TranslatableField
+						entity="work_experience"
+						id={experience.id}
+						field="description"
+						label="Company description"
+						bind:value={editDescription}
+						placeholder="e.g. Ticketing platform"
+						hint="A few words about the company, printed under the role"
 					/>
 				</div>
 
