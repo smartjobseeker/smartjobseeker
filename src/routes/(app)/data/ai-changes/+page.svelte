@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { ActionData, PageData } from './$types';
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faCheck,
@@ -13,6 +14,7 @@
 	import ConfirmModal from '../../profile/components/ConfirmModal.svelte';
 	import ChangeDiff from '#lib/components/ChangeDiff.svelte';
 	import DiffSegments from '#lib/components/DiffSegments.svelte';
+	import Spinner from '#lib/components/Spinner.svelte';
 	import {
 		inlineDiff,
 		shrinkage,
@@ -37,6 +39,37 @@
 	 */
 	let confirmingDelete = $state<{ id: number; label: string; with: string | null } | null>(null);
 	let confirmForm: HTMLFormElement | undefined = $state();
+
+	type Verb = 'approve' | 'reject' | 'revert';
+
+	/**
+	 * The submits still in flight, as `verb:id`. Applying a change can take a
+	 * moment (a delete takes its children with it), and until the reload that
+	 * follows lands the card looks exactly as it did before the click, so it
+	 * reads as a button that did nothing and gets pressed again.
+	 *
+	 * Held until `update()` resolves, which is after the page data reloads: the
+	 * spinner stays until the card has gone, not just until the server answered.
+	 * The id comes from the form data rather than the card, because the delete
+	 * confirmation submits a form that lives outside every card.
+	 */
+	const busy = new SvelteSet<string>();
+
+	function track(verb: Verb): SubmitFunction {
+		return ({ formData }) => {
+			const key = `${verb}:${formData.get('id')}`;
+			busy.add(key);
+			return async ({ update }) => {
+				try {
+					await update();
+				} finally {
+					busy.delete(key);
+				}
+			};
+		};
+	}
+
+	const isBusy = (verb: Verb, id: number) => busy.has(`${verb}:${id}`);
 
 	function when(date: Date | string): string {
 		return new Date(date).toLocaleString(undefined, {
@@ -201,6 +234,8 @@
 			<h2 class="text-lg font-semibold">Waiting for you</h2>
 			<ul class="space-y-4">
 				{#each data.pending as request (request.id)}
+					{@const applying = isBusy('approve', request.id)}
+					{@const discarding = isBusy('reject', request.id)}
 					<li
 						id="request-{request.id}"
 						class="rounded-lg border p-4"
@@ -239,8 +274,10 @@
 									<!-- Not a submit: the confirmation below sends the approval. -->
 									<button
 										type="button"
-										class="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm text-white"
+										class="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm text-white disabled:cursor-wait disabled:opacity-70"
 										style="background-color: var(--dash-error);"
+										disabled={applying || discarding}
+										aria-busy={applying}
 										onclick={() =>
 											(confirmingDelete = {
 												id: request.id,
@@ -248,30 +285,49 @@
 												with: deletes.with
 											})}
 									>
-										<FontAwesomeIcon icon={faTrash} class="h-3.5 w-3.5" />
-										Delete
+										{#if applying}
+											<Spinner size="h-3.5 w-3.5" />
+											Deleting…
+										{:else}
+											<FontAwesomeIcon icon={faTrash} class="h-3.5 w-3.5" />
+											Delete
+										{/if}
 									</button>
 								{:else}
-									<form method="POST" action="?/approve" use:enhance>
+									<form method="POST" action="?/approve" use:enhance={track('approve')}>
 										<input type="hidden" name="id" value={request.id} />
 										<button
 											type="submit"
-											class="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm text-white"
+											class="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm text-white disabled:cursor-wait disabled:opacity-70"
 											style="background-color: var(--dash-primary);"
+											disabled={applying || discarding}
+											aria-busy={applying}
 										>
-											<FontAwesomeIcon icon={faCheck} class="h-3.5 w-3.5" />
-											Apply
+											{#if applying}
+												<Spinner size="h-3.5 w-3.5" />
+												Applying…
+											{:else}
+												<FontAwesomeIcon icon={faCheck} class="h-3.5 w-3.5" />
+												Apply
+											{/if}
 										</button>
 									</form>
 								{/if}
-								<form method="POST" action="?/reject" use:enhance>
+								<form method="POST" action="?/reject" use:enhance={track('reject')}>
 									<input type="hidden" name="id" value={request.id} />
 									<button
 										type="submit"
-										class="flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-3 py-1.5 text-sm hover:bg-[var(--dash-surface-hover)]"
+										class="flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-3 py-1.5 text-sm hover:bg-[var(--dash-surface-hover)] disabled:cursor-wait disabled:opacity-70"
+										disabled={applying || discarding}
+										aria-busy={discarding}
 									>
-										<FontAwesomeIcon icon={faXmark} class="h-3.5 w-3.5" />
-										Discard
+										{#if discarding}
+											<Spinner size="h-3.5 w-3.5" />
+											Discarding…
+										{:else}
+											<FontAwesomeIcon icon={faXmark} class="h-3.5 w-3.5" />
+											Discard
+										{/if}
 									</button>
 								</form>
 							</div>
@@ -378,14 +434,22 @@
 								Undo “{entry.blockedBy}” above first
 							</span>
 						{:else if entry.revertible}
-							<form method="POST" action="?/revert" use:enhance>
+							{@const undoing = isBusy('revert', entry.id)}
+							<form method="POST" action="?/revert" use:enhance={track('revert')}>
 								<input type="hidden" name="id" value={entry.id} />
 								<button
 									type="submit"
-									class="flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-3 py-1.5 text-sm hover:bg-[var(--dash-surface-hover)]"
+									class="flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-3 py-1.5 text-sm hover:bg-[var(--dash-surface-hover)] disabled:cursor-wait disabled:opacity-70"
+									disabled={undoing}
+									aria-busy={undoing}
 								>
-									<FontAwesomeIcon icon={faRotateLeft} class="h-3.5 w-3.5" />
-									Undo
+									{#if undoing}
+										<Spinner size="h-3.5 w-3.5" />
+										Undoing…
+									{:else}
+										<FontAwesomeIcon icon={faRotateLeft} class="h-3.5 w-3.5" />
+										Undo
+									{/if}
 								</button>
 							</form>
 						{:else if entry.applicantNote}
@@ -434,7 +498,13 @@
 </div>
 
 <!-- The second step of approving a delete. Its id is set when the dialog opens. -->
-<form method="POST" action="?/approve" use:enhance bind:this={confirmForm} hidden>
+<form
+	method="POST"
+	action="?/approve"
+	use:enhance={track('approve')}
+	bind:this={confirmForm}
+	hidden
+>
 	<input type="hidden" name="id" value={confirmingDelete?.id ?? ''} />
 	<input type="hidden" name="confirm" value="delete" />
 </form>
