@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { LOCALES } from '../resume-translations';
 import {
 	PROFICIENCY_LABELS,
+	SKILL_LEVEL_LABELS,
 	TEMPLATE_LABELS,
+	YEARS_LABELS,
 	localizeLanguageName,
 	proficiencyLabel,
-	templateLabel
+	skillLevelLabel,
+	templateLabel,
+	yearsLabel
 } from '../resume-template-labels';
 
 // The dictionary falls back to English per key, which is the right behaviour
@@ -51,6 +55,39 @@ describe('proficiencyLabel', () => {
 		expect(proficiencyLabel('C1', 'de')).toBe('C1');
 		expect(proficiencyLabel('', 'nl')).toBe('');
 		expect(proficiencyLabel(null, 'nl')).toBe('');
+	});
+});
+
+describe('skillLevelLabel and yearsLabel', () => {
+	it('carry every offered locale for every level and for both counts of years', () => {
+		for (const [key, entry] of [
+			...Object.entries(SKILL_LEVEL_LABELS),
+			...Object.entries(YEARS_LABELS)
+		]) {
+			for (const { code } of LOCALES) {
+				expect(entry[code], `${key}.${code}`).toBeTruthy();
+			}
+		}
+	});
+
+	it('localizes a stored level and prints another value as typed', () => {
+		expect(skillLevelLabel('proficient', 'nl')).toBe('gevorderd');
+		expect(skillLevelLabel(' Expert ', null)).toBe('expert');
+		expect(skillLevelLabel('beginner', 'xx')).toBe('beginner');
+		expect(skillLevelLabel('guru', 'nl')).toBe('guru');
+		expect(skillLevelLabel('', 'nl')).toBe('');
+		expect(skillLevelLabel(null, 'nl')).toBe('');
+	});
+
+	it('counts years in the document language, and says nothing for none', () => {
+		expect(yearsLabel(12, null)).toBe('12 yrs');
+		expect(yearsLabel(1, 'en')).toBe('1 yr');
+		expect(yearsLabel(1, 'de')).toBe('1 Jahr');
+		expect(yearsLabel(3, 'de')).toBe('3 Jahre');
+		expect(yearsLabel(5, 'nl')).toBe('5 jaar');
+		expect(yearsLabel(0, 'en')).toBe('');
+		expect(yearsLabel(null, 'en')).toBe('');
+		expect(yearsLabel(undefined, 'en')).toBe('');
 	});
 });
 

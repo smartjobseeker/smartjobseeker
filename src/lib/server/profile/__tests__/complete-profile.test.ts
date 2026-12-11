@@ -32,6 +32,16 @@ const profile = {
 			tags: ['!resume', '!cv'],
 			work_experience_achievements: [{ description: 'Shipped the checkout.' }],
 			work_experience_projects: [{ name: 'Checkout rewrite', description: 'Rebuilt it.' }]
+		},
+		{
+			name: 'Example Labs',
+			position: 'Engineer',
+			start_date: '2015-01-01',
+			end_date: '2019-02-28',
+			work_experience_achievements: [
+				{ description: 'Built the importer.' },
+				{ description: 'Ran the office network.', tags: ['!resume', '!cv'] }
+			]
 		}
 	]
 };
@@ -46,7 +56,12 @@ describe('loadCompleteProfile', () => {
 		const complete = await loadCompleteProfile('alex-morgan', 'owner-1', null);
 		expect(complete.profileId).toBe(7);
 		expect(complete.locale).toBeNull();
-		expect(complete.document.sections[0].entries[0].projects).toHaveLength(1);
+		// The role kept off the documents is in it, after the one that is on them.
+		const [work] = complete.document.sections;
+		expect(work.entries.map((e) => e.title)).toEqual([
+			'Example Labs | Engineer | 01/2015 - 02/2019'
+		]);
+		expect(work.heldBackEntries[0].projects).toHaveLength(1);
 	});
 
 	it.each([
@@ -85,9 +100,20 @@ describe('completeProfileDocx', () => {
 			'Alex Morgan',
 			'Shipped the checkout.',
 			'Checkout rewrite',
-			'Rebuilt it.'
+			'Rebuilt it.',
+			'Built the importer.',
+			'Ran the office network.'
 		]) {
 			expect(xml).toContain(text);
 		}
+		// What is kept off the documents comes after its heading: the bullet
+		// inside its role, the whole role at the end of its section.
+		const at = (text: string) => xml.indexOf(text);
+		const bulletHeading = at('Not on my standard CV:');
+		const roleHeading = xml.lastIndexOf('Not on my standard CV');
+		expect(bulletHeading).toBeGreaterThan(at('Built the importer.'));
+		expect(at('Ran the office network.')).toBeGreaterThan(bulletHeading);
+		expect(roleHeading).toBeGreaterThan(at('Ran the office network.'));
+		expect(at('Acme Corp')).toBeGreaterThan(roleHeading);
 	});
 });

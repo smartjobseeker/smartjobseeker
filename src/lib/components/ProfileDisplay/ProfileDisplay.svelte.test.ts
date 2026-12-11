@@ -133,6 +133,25 @@ describe('ProfileDisplay — certificates', () => {
 		});
 		expect(screen.queryByText('CERTIFICATES')).toBeNull();
 	});
+
+	test('prints name, issuer and year as one comma-separated line', () => {
+		render(ProfileDisplay, {
+			props: {
+				type: 'resume',
+				profile: {
+					...withCertificates(null),
+					certificates: [
+						{ name: 'Cloud Practitioner', issuer: 'Example Cloud', date: '2021-05-01', url: null },
+						{ name: 'PRINCE2 Foundation', issuer: null, date: '2019-06-01', url: null }
+					]
+				}
+			}
+		});
+		const line = (name: string) =>
+			screen.getByText(name).parentElement!.textContent!.replace(/\s+/g, ' ').trim();
+		expect(line('Cloud Practitioner')).toBe('Cloud Practitioner, Example Cloud, 2021');
+		expect(line('PRINCE2 Foundation')).toBe('PRINCE2 Foundation, 2019');
+	});
 });
 
 describe('ProfileDisplay — a document without a name', () => {
