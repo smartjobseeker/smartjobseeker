@@ -25,6 +25,7 @@ import {
 	work_experiences,
 	work_experience_achievements,
 	work_experience_projects,
+	work_experience_project_technologies,
 	work_experience_technologies
 } from '#lib/server/db/schema.ts';
 
@@ -70,17 +71,27 @@ const PROFILE_INCLUDE = {
 		with: {
 			work_experience_achievements: { orderBy: asc(work_experience_achievements.sort) },
 			work_experience_technologies: { orderBy: asc(work_experience_technologies.sort) },
-			// Nothing renders a role's projects yet, but their name/description/
-			// outcome are translatable — and both the overlay resolver and the
-			// auto-translate endpoint walk the tree this include builds, so a
-			// project left out here is a field the user can never translate.
+			// A role's projects print on the complete profile and on the portfolio,
+			// and their name/description/outcome are translatable — both the overlay
+			// resolver and the auto-translate endpoint walk the tree this include
+			// builds, so a project left out here is a field the user can never
+			// translate.
 			//
 			// Their technologies are skill names like any other, and the tailoring
 			// run reads them as part of what the applicant holds: a requirement
 			// answered only by a project's stack was answered by nothing while the
 			// skills block was the sole inventory.
+			//
+			// In the applicant's own order, like every other list here. They came
+			// back unordered while nothing printed them, and a line that read
+			// "Python, Django, Celery" on the project's page then printed in
+			// whatever order the database returned the rows.
 			work_experience_projects: {
-				with: { work_experience_project_technologies: true },
+				with: {
+					work_experience_project_technologies: {
+						orderBy: asc(work_experience_project_technologies.sort)
+					}
+				},
 				orderBy: asc(work_experience_projects.sort)
 			}
 		},
