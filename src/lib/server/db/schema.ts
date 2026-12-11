@@ -2288,7 +2288,13 @@ export const work_experience_projects = pgTable(
 		// Its place in Selected work when the applicant has ordered it by hand,
 		// shared with featured roles and side projects. Null everywhere is
 		// career order; see site-lists.ts.
-		featured_sort: integer()
+		featured_sort: integer(),
+		// The featured card's own two lines, written for the site: what the
+		// work is in one sentence, and what came of it. Empty, the card takes
+		// the first sentence of the description and of the outcome. Shared with
+		// featured roles and side projects; see work-slides.ts.
+		featured_summary: text(),
+		featured_result: text()
 	},
 	(table) => [
 		foreignKey({
@@ -2468,6 +2474,9 @@ export const side_projects = pgTable(
 		featured: boolean().default(false).notNull(),
 		/** Its place in Selected work; see work_experience_projects.featured_sort. */
 		featured_sort: integer(),
+		/** The featured card's two lines; see work_experience_projects.featured_summary. */
+		featured_summary: text(),
+		featured_result: text(),
 		/** Media library renditions (see `media_renditions`). */
 		image_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' }),
 		banner_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' }),
@@ -2855,6 +2864,9 @@ export const work_experiences = pgTable(
 		featured: boolean().default(false).notNull(),
 		/** Its place in Selected work; see work_experience_projects.featured_sort. */
 		featured_sort: integer(),
+		/** The featured card's two lines; see work_experience_projects.featured_summary. */
+		featured_summary: text(),
+		featured_result: text(),
 		/** Media library renditions (see `media_renditions`). */
 		logo_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' }),
 		banner_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' })
