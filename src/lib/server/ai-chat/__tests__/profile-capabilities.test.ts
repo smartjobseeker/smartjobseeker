@@ -1032,6 +1032,81 @@ describe('a section owned through its parent', () => {
 		});
 	});
 
+	/**
+	 * What a request that waits for approval keeps of the group it named: the
+	 * row, so a rename before it is approved does not leave it naming nothing.
+	 */
+	describe('the group a waiting request holds on to', () => {
+		const NAMED = { 'skill.name': 'Redis', 'skill.category': 'Backend' };
+
+		it('finds the row a name means, however the name was written', async () => {
+			state.rowsByResource.skill_category = [
+				{ id: 1, name: 'Backend', note: 'Python / Django' },
+				{ id: 2, name: 'Frontend' }
+			];
+
+			// The heading alone, the label in full, and the wrong case: the three a
+			// caller sends, and `validate` accepts each of them.
+			expect(await add.parent?.resolve(NAMED, ACTOR)).toBe(1);
+			expect(
+				await add.parent?.resolve(
+					{ ...NAMED, 'skill.category': 'backend (python / django)' },
+					ACTOR
+				)
+			).toBe(1);
+			expect(await edit.parent?.resolve({ 'skill.category': 'Frontend' }, ACTOR)).toBe(2);
+		});
+
+		it('finds none for a name two groups answer to, a name none does, or no name', async () => {
+			state.rowsByResource.skill_category = [
+				{ id: 1, name: 'Backend', note: 'Python / Django' },
+				{ id: 2, name: 'Backend', note: 'TypeScript / React' }
+			];
+
+			expect(await add.parent?.resolve(NAMED, ACTOR)).toBeNull();
+			expect(
+				await add.parent?.resolve({ ...NAMED, 'skill.category': 'Databases' }, ACTOR)
+			).toBeNull();
+			expect(await edit.parent?.resolve({ 'skill.level': 'expert' }, ACTOR)).toBeNull();
+		});
+
+		it('names the row as it is called now, and leaves the other fields alone', async () => {
+			// Renamed since the request was made. The label in full, so the write
+			// layer reads it as that row and no other.
+			state.row = { id: 1, name: 'Back end', note: 'Python / Django' };
+
+			expect(await add.parent?.follow(NAMED, 1, ACTOR)).toEqual({
+				ok: true,
+				fields: { 'skill.name': 'Redis', 'skill.category': 'Back end (Python / Django)' }
+			});
+		});
+
+		it('refuses when the row is gone, in words for the verb', async () => {
+			state.row = null;
+
+			expect(await add.parent?.follow(NAMED, 1, ACTOR)).toEqual({
+				ok: false,
+				error: 'The skill category this was to be added to is no longer there.'
+			});
+			expect(await edit.parent?.follow({ 'skill.category': 'Backend' }, 1, ACTOR)).toEqual({
+				ok: false,
+				error: 'The skill category this was to be moved to is no longer there.'
+			});
+		});
+
+		it('follows nothing for a request that never named a group', async () => {
+			state.row = null;
+			const fields = { 'skill.level': 'expert' };
+
+			expect(await edit.parent?.follow(fields, 1, ACTOR)).toEqual({ ok: true, fields });
+		});
+
+		it('is absent for a section that is filed under nothing', () => {
+			expect(PROFILE_CAPABILITIES.add_work_experience.parent).toBeUndefined();
+			expect(PROFILE_CAPABILITIES.edit_work_experience.parent).toBeUndefined();
+		});
+	});
+
 	it('shows the group a skill is in, and the ones it could move to', async () => {
 		state.row = { id: 5, name: 'PostgreSQL', category: 'Backend' };
 

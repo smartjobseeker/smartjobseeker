@@ -309,7 +309,8 @@ import {
 	pickCapabilityFields,
 	renderCapabilityBlock,
 	renderCapabilityPrompt,
-	resolveCapabilities
+	resolveCapabilities,
+	writeRefusal
 } from '../capabilities';
 import { geminiResponseSchema } from '#lib/server/llm/gemini-schema.ts';
 
@@ -2511,6 +2512,90 @@ describe('executeCapability', () => {
 			expect(mockApplyJobFields).not.toHaveBeenCalled();
 			expect(mockEditLogInsert).not.toHaveBeenCalled();
 		});
+	});
+});
+
+/**
+ * The question `executeCapability` asks before it writes, asked on its own: a
+ * request on a page is asked it before anyone can press Apply.
+ */
+describe('writeRefusal', () => {
+	const JOB = { id: 3818, label: 'Data Engineer at Acme' };
+
+	beforeEach(() => {
+		jobRow = { id: 3818, title: 'Data Engineer', company: 'Acme', salary_min: 55000 };
+	});
+
+	it('answers nothing for a write that would go through, and writes nothing', async () => {
+		expect(
+			await writeRefusal(
+				'edit_job_details',
+				JOB,
+				ACTOR,
+				{ salary_min: 75000 },
+				{ salary_min: 55000 }
+			)
+		).toBeNull();
+
+		expect(mockApplyJobFields).not.toHaveBeenCalled();
+		expect(mockEditLogInsert).not.toHaveBeenCalled();
+	});
+
+	it('names the fields that moved under one written against an earlier version', async () => {
+		jobRow = { id: 3818, title: 'Data Engineer', company: 'Acme', salary_min: 60000 };
+
+		const refusal = await writeRefusal(
+			'edit_job_details',
+			JOB,
+			ACTOR,
+			{ salary_min: 75000 },
+			{ salary_min: 55000 }
+		);
+
+		expect(refusal).toMatchObject({ reason: 'stale', moved: ['salary_min'] });
+		expect(refusal?.error).toContain('changed since');
+	});
+
+	it('gives the same refusal the write would, for a reason that is not staleness', async () => {
+		// The two cannot drift: both are the one function, up to the write.
+		mockCanEditJob.mockResolvedValue(false);
+
+		const asked = await writeRefusal('edit_job_details', JOB, ACTOR, { salary_min: 75000 }, {});
+		const written = await executeCapability(
+			'edit_job_details',
+			JOB,
+			ACTOR,
+			{ salary_min: 75000 },
+			'mcp',
+			{ expected: {} }
+		);
+
+		expect(asked).toEqual({
+			reason: 'unauthorized',
+			error: 'You can no longer make this change.',
+			moved: []
+		});
+		expect(written).toEqual({ ok: false, reason: asked?.reason, error: asked?.error });
+	});
+
+	it('refuses what validate refuses, before anything is read to compare', async () => {
+		applicationRow = {
+			id: 42,
+			profile_id: 12,
+			status_step: 'screening',
+			job: { title: 'Staff Engineer', company: 'Acme' }
+		};
+
+		expect(
+			await writeRefusal(
+				'add_activity_record',
+				{ id: 42, label: 'Staff Engineer at Acme' },
+				ACTOR,
+				{ entry_content: 'x', entry_type: 'phone' },
+				{}
+			)
+		).toMatchObject({ reason: 'invalid', moved: [] });
+		expect(mockRecordInsert).not.toHaveBeenCalled();
 	});
 });
 

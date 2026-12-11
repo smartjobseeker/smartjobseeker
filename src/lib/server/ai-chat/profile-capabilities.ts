@@ -301,6 +301,69 @@ function checkParent(
 }
 
 /**
+ * How a stored request keeps hold of the parent its fields name, for a section
+ * filed under one. Undefined for the sections that are not. See
+ * `CapabilityDef.parent` for why a name alone is not enough.
+ *
+ * `resolve` is the third reader of "which row does this name mean", after
+ * `checkParent` above and the write layer's own. All three match through
+ * `matchParentName` against the parent's `rowLabel`, so the row remembered here
+ * is the row the write would have reached.
+ *
+ * `follow` hands the name back as the row's label in full, which the matcher
+ * reads as an exact hit. Two parents with the same label are still refused
+ * there, and rightly: the id says which one was meant, but nothing downstream
+ * of a name can tell them apart, and the refusal says so.
+ *
+ * `verb` finishes "the role this was to be …": an add is added to its parent,
+ * an edit is moved to it.
+ */
+function parentHold(
+	name: ProfileResourceName,
+	verb: 'added to' | 'moved to'
+): CapabilityDef['parent'] {
+	const resource = PROFILE_RESOURCES[name];
+	if (resource.owner.via !== 'parent') return undefined;
+
+	const parentName = resource.owner.parent;
+	const parent = PROFILE_RESOURCES[parentName];
+	const field = wireName(name, resource.owner.nameField);
+
+	return {
+		resolve: async (fields, actor) => {
+			const named = fields[field];
+			if (typeof named !== 'string' || named.trim() === '') return null;
+
+			const rows = await readOwnedRows(parentName, { profileId: actor.profileId });
+			const labelled = rows.map((row) => ({ id: Number(row.id), label: parent.rowLabel(row) }));
+			const match = matchParentName(
+				labelled.map((entry) => entry.label),
+				named
+			);
+			if (match.kind !== 'found') return null;
+
+			return labelled.find((entry) => entry.label === match.label)?.id ?? null;
+		},
+
+		follow: async (fields, parentId, actor) => {
+			// A request that never named a parent has none to follow.
+			if (!(field in fields)) return { ok: true, fields };
+
+			// Read against the actor, like every other row here: the id came out of
+			// a stored request, and a stored request is not trusted on the way back.
+			const row = await readOwnedRow(parentName, { profileId: actor.profileId }, parentId);
+			if (!row) {
+				return {
+					ok: false,
+					error: `The ${parent.label} this was to be ${verb} is no longer there.`
+				};
+			}
+			return { ok: true, fields: { ...fields, [field]: parent.rowLabel(row) } };
+		}
+	};
+}
+
+/**
  * Refuse an add of an entry the model was just shown it already has.
  *
  * ## Why prose was not enough
@@ -876,6 +939,9 @@ function editCapability(name: ProfileResourceName): CapabilityDef {
 			return checked.ok ? { ok: true } : { ok: false, error: checked.error };
 		},
 
+		// An edit that names a parent moves the row there.
+		parent: parentHold(name, 'moved to'),
+
 		translations: (targets, actor) => sectionTranslations(name, targets, actor, true),
 
 		/**
@@ -974,6 +1040,8 @@ function addCapability(name: ProfileResourceName): CapabilityDef {
 				: { id: actor.profileId, label: `their ${resource.title.toLowerCase()}` },
 
 		authorize: async (t, actor) => t.id === actor.profileId,
+
+		parent: parentHold(name, 'added to'),
 
 		// The languages only: an add names no row, so there is nothing to note.
 		translations: (targets, actor) => sectionTranslations(name, targets, actor, false),

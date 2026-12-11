@@ -21,18 +21,31 @@ const state = {
 	/** Each row `rowPagePath` was asked about, as `section id`. */
 	rowReads: [] as string[],
 	rowPages: new Map<string, string>(),
-	/** What `staleKeys` answers, by target id. */
-	stale: new Map<number, string[]>(),
+	/**
+	 * What `requestStanding` answers, by target id: why approving the request
+	 * would be refused, and the fields it would write where those differ from
+	 * the ones it was asked with. A request not listed here stands.
+	 */
+	standing: new Map<
+		number,
+		{ refusal?: { error: string; moved: string[] }; fields?: Record<string, unknown> }
+	>(),
 	/** What `readReplaced` answers. */
 	drafts: new Map<number, number[]>()
 };
 
 vi.mock('../../../profile/utils', () => ({ getSelectedProfileId: vi.fn() }));
+// The card's changes are the fields it was handed, one line each, so a test can
+// see which fields the page drew it from.
 vi.mock('#lib/server/ai-chat/capabilities.ts', () => ({
 	CAPABILITIES: {},
-	describeProposalChanges: () => [],
-	staleKeys: (_capability: string, target: { id: number }) =>
-		Promise.resolve(state.stale.get(target.id) ?? [])
+	describeProposalChanges: (_capability: string, fields: Record<string, unknown>) =>
+		Object.entries(fields).map(([field, value]) => ({
+			field,
+			label: field,
+			from: '—',
+			to: String(value)
+		}))
 }));
 vi.mock('#lib/server/ai-chat/edit-log.ts', () => ({
 	readEditLog: () => Promise.resolve(state.entries),
@@ -43,6 +56,13 @@ vi.mock('#lib/server/mcp/requests.ts', () => ({
 	readRequests: () => Promise.resolve(state.pending),
 	requestIdsByEdit: () => Promise.resolve(new Map()),
 	readReplaced: () => Promise.resolve(state.drafts),
+	requestStanding: (request: { target: { id: number }; fields: Record<string, unknown> }) => {
+		const answer = state.standing.get(request.target.id);
+		return Promise.resolve({
+			fields: answer?.fields ?? request.fields,
+			refusal: answer?.refusal ?? null
+		});
+	},
 	approveRequest: vi.fn(),
 	rejectRequest: vi.fn()
 }));
@@ -84,7 +104,7 @@ function request(capability: string, target: Target) {
 		title: capability,
 		source: 'mcp',
 		target,
-		fields: {},
+		fields: {} as Record<string, unknown>,
 		previous: {},
 		rationale: '',
 		status: 'pending',
@@ -127,7 +147,7 @@ async function links(): Promise<{ pending: (string | null)[]; entries: (string |
 }
 
 beforeEach(() => {
-	state.stale = new Map();
+	state.standing = new Map();
 	state.drafts = new Map();
 	state.pending = [];
 	state.entries = [];
@@ -265,7 +285,13 @@ describe('a request on the card', () => {
 			parent: async () => ({ selectedProfile: { id: 12 } }),
 			locals: { user: { id: 'user-1' } }
 		} as unknown as Parameters<typeof load>[0])) as {
-			pending: { id: number; replaces: number[]; staleFields: string[] }[];
+			pending: {
+				id: number;
+				replaces: number[];
+				staleFields: string[];
+				refusal: string | null;
+				changes: { field: string; to: string }[];
+			}[];
 		};
 		return data.pending;
 	}
@@ -284,11 +310,58 @@ describe('a request on the card', () => {
 			request('edit_work_experience', { id: 5, label: 'Engineer at Acme' }),
 			request('edit_work_experience', { id: 6, label: 'Intern at Globex' })
 		];
-		state.stale = new Map([[5, ['work_experience.summary']]]);
+		state.standing = new Map([
+			[5, { refusal: { error: 'Changed since.', moved: ['work_experience.summary'] } }]
+		]);
 
 		const [stale, current] = await cards();
 		expect(stale.staleFields).toEqual(['Summary']);
+		// The card has its own sentence for this, built from the fields that moved.
+		expect(stale.refusal).toBeNull();
 		expect(current.staleFields).toEqual([]);
+		expect(current.refusal).toBeNull();
 		expect(current.replaces).toEqual([]);
+	});
+
+	it('says why one that approval would refuse for any other reason cannot be applied', async () => {
+		// The entry it adds is already there, or the row it was about is gone. The
+		// card used to offer Apply all the same, and pressing it could only fail.
+		state.pending = [
+			request('add_work_experience_technology', { id: 12, label: 'their role technologies' }),
+			request('edit_work_experience', { id: 6, label: 'Intern at Globex' })
+		];
+		state.standing = new Map([
+			[12, { refusal: { error: '"Python" is already a role technology', moved: [] } }],
+			[6, { refusal: { error: 'You can no longer make this change.', moved: [] } }]
+		]);
+
+		const [duplicate, gone] = await cards();
+		// A refusal written without its full stop is closed, so it reads as a sentence.
+		expect(duplicate.refusal).toBe('"Python" is already a role technology.');
+		expect(duplicate.staleFields).toEqual([]);
+		expect(gone.refusal).toBe('You can no longer make this change.');
+	});
+
+	it('draws the card from the fields approval would write', async () => {
+		// An addition names the entry it goes under, and that entry may have been
+		// renamed since. The card says where it will land now.
+		const add = request('add_work_experience_technology', {
+			id: 12,
+			label: 'their role technologies'
+		});
+		add.fields = { 'work_experience_technology.work_experience': 'Engineer at Acme' };
+		state.pending = [add];
+		state.standing = new Map([
+			[
+				12,
+				{
+					fields: { 'work_experience_technology.work_experience': 'Senior Engineer at Acme' }
+				}
+			]
+		]);
+
+		expect((await cards())[0].changes.map((change) => change.to)).toEqual([
+			'Senior Engineer at Acme'
+		]);
 	});
 });

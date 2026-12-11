@@ -171,6 +171,16 @@ export interface CapabilityTarget {
 	 * again by a caller that has already paid for the read.
 	 */
 	path?: string;
+	/**
+	 * On a stored request whose fields name a parent row: the id of the row the
+	 * name meant when the request was made.
+	 *
+	 * Only a request carries it, and only for a capability that declares
+	 * `CapabilityDef.parent`. It is read back when the request is approved, so
+	 * the entry lands under that row whatever the row is called by then. See
+	 * `mcp/requests.ts`.
+	 */
+	parentId?: number;
 }
 
 /** Who is asking. Passed to authorize; never taken from the client. */
@@ -453,6 +463,40 @@ export interface CapabilityDef {
 	 * list is not checked.
 	 */
 	guardedKeys?: readonly string[];
+	/**
+	 * For a capability whose fields name a parent row (the role a project is
+	 * filed under, the category a skill is in): how a stored request keeps hold
+	 * of that row.
+	 *
+	 * The fields name it by label, because a label is what a model can be shown
+	 * and a wrong label is a refusal that lists the right ones. A label is also
+	 * what the applicant edits. A request that waited while its parent was
+	 * renamed named something no row answered to any more, so approving it was
+	 * refused, and approving the rename first was enough to do that to every
+	 * addition waiting under it.
+	 *
+	 * So a request also records which row the name meant when it was asked for
+	 * (`resolve`, kept as `CapabilityTarget.parentId`), and approval names that
+	 * row as it is called by then (`follow`). The name still goes through
+	 * `validate` and the write layer like any other, which is what keeps the
+	 * duplicate check and the ownership check on the parent where they were.
+	 */
+	parent?: {
+		/**
+		 * The row the fields' parent name means right now. Null when they name
+		 * none, or the name reaches no row or more than one.
+		 */
+		resolve(fields: Record<string, unknown>, actor: CapabilityActor): Promise<number | null>;
+		/**
+		 * The fields with their parent named as row `parentId` is called now.
+		 * Refused when that row is gone: there is nothing left to file under.
+		 */
+		follow(
+			fields: Record<string, unknown>,
+			parentId: number,
+			actor: CapabilityActor
+		): Promise<{ ok: true; fields: Record<string, unknown> } | { ok: false; error: string }>;
+	};
 	/**
 	 * The before and after this write should be REVIEWED as, where its fields are
 	 * not it.
@@ -2471,63 +2515,37 @@ function staleError(moved: string[]): string {
 	);
 }
 
-/**
- * The same question for a request on a page, before anyone presses Apply: read
- * the row now and compare. Empty when the row cannot be read, which leaves the
- * answer to `executeCapability` at approval rather than breaking the page.
- */
-export async function staleKeys(
-	capability: Capability,
-	target: CapabilityTarget,
-	actor: CapabilityActor,
-	rawFields: Record<string, unknown>,
-	stored: Record<string, unknown>
-): Promise<string[]> {
-	if (!CAPABILITIES[capability]) return [];
-	try {
-		const current = await CAPABILITIES[capability].current(target, actor);
-		const fields = pickCapabilityFields(capability, rawFields);
-		const fresh = await beforeImageOf(capability, target, current, actor, fields);
-		return changedSince(capability, stored, fresh);
-	} catch {
-		return [];
-	}
-}
+/** A write as it stands once everything that can refuse it has been asked. */
+type PreparedWrite =
+	| {
+			ok: true;
+			current: Record<string, unknown>;
+			fields: Record<string, unknown>;
+			previous: Record<string, unknown>;
+	  }
+	| {
+			ok: false;
+			reason: CapabilityRefusal;
+			error: string;
+			/** The guarded keys that moved, for a `stale` refusal. */
+			moved?: string[];
+	  };
 
 /**
- * Authorize, re-read, coerce, validate, write — the whole of a capability's
- * write path, with nothing HTTP in it.
+ * Everything `executeCapability` asks before it writes, and nothing it does
+ * after: authorize, re-read, coerce, validate, and the before-image.
  *
- * Extracted so the proposal endpoint is not the only way to reach `apply`. It is
- * the only *caller* today; it should not also be the only place the order of
- * these five steps is written down. An MCP server exposing capabilities as tools
- * resolves a target through `CAPABILITIES[c].resolve` and then calls this, and
- * gets re-authorization and re-validation because they are here rather than in a
- * route it does not share.
- *
- * Everything is re-derived from the database on the way through. Whatever the
- * caller holds — a stored proposal, a tool call, a form post — came from a model
- * or a client and is treated as a request, not as fact. In particular
- * `authorize` runs again here even when the caller has already asked: a proposal
- * can sit in a resumable thread for twelve hours, and rights are lost inside
- * that window, not only outside it.
+ * Its own function so the question can be asked without the write. A request
+ * waiting on a page is asked it before anyone presses Apply (`writeRefusal`),
+ * and the page and the approval cannot answer differently while both are this.
  */
-export async function executeCapability(
+async function prepareWrite(
 	capability: Capability,
 	target: CapabilityTarget,
 	actor: CapabilityActor,
 	rawFields: Record<string, unknown>,
-	source: EditSource,
-	options: {
-		/**
-		 * The before-image a stored request was recorded with. When given, the
-		 * write is refused (`stale`) if the guarded part of it no longer matches
-		 * the row: approving a request written against older text would otherwise
-		 * put that text's replacement over whatever changed since.
-		 */
-		expected?: Record<string, unknown>;
-	} = {}
-): Promise<CapabilityOutcome> {
+	expected?: Record<string, unknown>
+): Promise<PreparedWrite> {
 	const def = CAPABILITIES[capability];
 
 	if (!(await def.authorize(target, actor))) {
@@ -2573,13 +2591,83 @@ export async function executeCapability(
 	// nothing to put back. See CapabilityDef.beforeImage.
 	const previous = await beforeImageOf(capability, target, current, actor, fields);
 
-	// Against the image read just now, inside the same call as the write, so
-	// the window between the check and the write is this function's and not a
-	// page's.
-	if (options.expected) {
-		const moved = changedSince(capability, options.expected, previous);
-		if (moved.length > 0) return { ok: false, reason: 'stale', error: staleError(moved) };
+	// Against the image read just now. When a write follows, it follows inside
+	// the same call, so the window between this check and the write is
+	// `executeCapability`'s and not a page's.
+	if (expected) {
+		const moved = changedSince(capability, expected, previous);
+		if (moved.length > 0) {
+			return { ok: false, reason: 'stale', error: staleError(moved), moved };
+		}
 	}
+
+	return { ok: true, current, fields, previous };
+}
+
+/**
+ * Why this write would be refused right now, without making it. Null when
+ * `executeCapability` would go on to write.
+ *
+ * For a stored request on a page, before anyone presses Apply: approval would
+ * refuse one whose row is gone, whose text has changed since, or whose entry
+ * has been added in the meantime, and a button that can only fail is worse
+ * than saying why. `expected` is the before-image the request was recorded
+ * with, as it is for the write itself.
+ *
+ * It writes nothing. A read that throws is the caller's to handle.
+ */
+export async function writeRefusal(
+	capability: Capability,
+	target: CapabilityTarget,
+	actor: CapabilityActor,
+	rawFields: Record<string, unknown>,
+	expected: Record<string, unknown>
+): Promise<{ reason: CapabilityRefusal; error: string; moved: string[] } | null> {
+	const prepared = await prepareWrite(capability, target, actor, rawFields, expected);
+	if (prepared.ok) return null;
+	return { reason: prepared.reason, error: prepared.error, moved: prepared.moved ?? [] };
+}
+
+/**
+ * Authorize, re-read, coerce, validate, write — the whole of a capability's
+ * write path, with nothing HTTP in it.
+ *
+ * Extracted so the proposal endpoint is not the only way to reach `apply`. It is
+ * the only *caller* today; it should not also be the only place the order of
+ * these five steps is written down. An MCP server exposing capabilities as tools
+ * resolves a target through `CAPABILITIES[c].resolve` and then calls this, and
+ * gets re-authorization and re-validation because they are here rather than in a
+ * route it does not share.
+ *
+ * Everything is re-derived from the database on the way through. Whatever the
+ * caller holds — a stored proposal, a tool call, a form post — came from a model
+ * or a client and is treated as a request, not as fact. In particular
+ * `authorize` runs again here even when the caller has already asked: a proposal
+ * can sit in a resumable thread for twelve hours, and rights are lost inside
+ * that window, not only outside it.
+ */
+export async function executeCapability(
+	capability: Capability,
+	target: CapabilityTarget,
+	actor: CapabilityActor,
+	rawFields: Record<string, unknown>,
+	source: EditSource,
+	options: {
+		/**
+		 * The before-image a stored request was recorded with. When given, the
+		 * write is refused (`stale`) if the guarded part of it no longer matches
+		 * the row: approving a request written against older text would otherwise
+		 * put that text's replacement over whatever changed since.
+		 */
+		expected?: Record<string, unknown>;
+	} = {}
+): Promise<CapabilityOutcome> {
+	const def = CAPABILITIES[capability];
+
+	// Every refusal there is comes out of this one call. See `prepareWrite`.
+	const prepared = await prepareWrite(capability, target, actor, rawFields, options.expected);
+	if (!prepared.ok) return { ok: false, reason: prepared.reason, error: prepared.error };
+	const { current, fields, previous } = prepared;
 
 	// An add hands back the row it made; everything else writes to the target it
 	// was given and returns nothing. See CapabilityDef.apply.

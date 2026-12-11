@@ -267,7 +267,7 @@
 							</div>
 
 							<div class="flex gap-2">
-								{#if request.staleFields.length > 0}
+								{#if request.staleFields.length > 0 || request.refusal}
 									<!-- Approval would be refused; see the note under the header. -->
 								{:else if request.deletes}
 									{@const deletes = request.deletes}
@@ -343,6 +343,22 @@
 								would overwrite that change, so it can only be discarded. Ask for a new one if you
 								still want it.
 							</p>
+						{:else if request.refusal}
+							<!--
+								Every other way approval would refuse it: the entry it was about is
+								gone, or what it adds is there already. The reason is the refusal's own,
+								the same words a press of Apply would have come back with.
+							-->
+							<div
+								class="mt-3 rounded-md border p-2 text-sm"
+								style="border-color: var(--dash-warning, var(--dash-border));"
+							>
+								<p>
+									This can no longer be applied, so it can only be discarded. Ask for a new one if
+									you still want it.
+								</p>
+								<p class="mt-1 text-[var(--dash-text-secondary)]">{request.refusal}</p>
+							</div>
 						{/if}
 
 						{#if request.rationale}
