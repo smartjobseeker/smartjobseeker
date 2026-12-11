@@ -602,8 +602,9 @@
 			<p class="text-sm font-medium text-[var(--dash-text)]">Complete profile{localeLabel}</p>
 			<p class="mt-1 mb-3 text-xs text-[var(--dash-text-muted)]">
 				Everything on your profile in one document: every role, achievement, project, skill and
-				course, including what you kept off your resumes and CVs. For an agency that tailors your CV
-				in its own template. Only you can open it.
+				course. What you kept off your resumes and CVs is in it under a heading of its own, and each
+				skill prints with its level and years. For an agency that tailors your CV in its own
+				template. Only you can open it.
 			</p>
 			<div class="flex flex-wrap items-center gap-1.5">
 				<!-- eslint-disable svelte/no-navigation-without-resolve -->

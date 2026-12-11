@@ -41,7 +41,9 @@ export type TemplateLabelKey =
 	| 'technologies'
 	| 'outcome'
 	| 'repository'
-	| 'completeProfile';
+	| 'completeProfile'
+	| 'alsoWorkedWith'
+	| 'notOnStandardCv';
 
 export const TEMPLATE_LABELS: Readonly<Record<TemplateLabelKey, Readonly<Record<string, string>>>> =
 	{
@@ -234,6 +236,23 @@ export const TEMPLATE_LABELS: Readonly<Record<TemplateLabelKey, Readonly<Record<
 			de: 'Vollständiges Profil',
 			fr: 'Profil complet',
 			es: 'Perfil completo'
+		},
+		// The two headings the complete profile puts over what the applicant
+		// keeps off the resume and the CV: skills and technologies under the
+		// first, whole entries and achievements under the second.
+		alsoWorkedWith: {
+			en: 'Also worked with',
+			nl: 'Ook mee gewerkt',
+			de: 'Auch gearbeitet mit',
+			fr: 'Également pratiqué',
+			es: 'También con experiencia en'
+		},
+		notOnStandardCv: {
+			en: 'Not on my standard CV',
+			nl: 'Niet op mijn standaard-cv',
+			de: 'Nicht in meinem Standard-Lebenslauf',
+			fr: 'Hors de mon CV standard',
+			es: 'Fuera de mi CV estándar'
 		}
 	};
 
@@ -324,6 +343,69 @@ export function proficiencyLabel(
 	const entry = PROFICIENCY_LABELS[raw.toLowerCase()];
 	if (entry) return entry[locale ?? 'en'] ?? entry.en;
 	return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
+/**
+ * A skill's level is a stored keyword too (`expert`, `proficient`,
+ * `intermediate`, `beginner`). Only the complete profile prints it, in brackets
+ * after the skill, so the labels are lowercase where the language allows.
+ */
+export const SKILL_LEVEL_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+	beginner: {
+		en: 'beginner',
+		nl: 'basis',
+		de: 'Grundkenntnisse',
+		fr: 'débutant',
+		es: 'básico'
+	},
+	intermediate: {
+		en: 'intermediate',
+		nl: 'gemiddeld',
+		de: 'gute Kenntnisse',
+		fr: 'intermédiaire',
+		es: 'intermedio'
+	},
+	proficient: {
+		en: 'proficient',
+		nl: 'gevorderd',
+		de: 'sehr gute Kenntnisse',
+		fr: 'avancé',
+		es: 'avanzado'
+	},
+	expert: {
+		en: 'expert',
+		nl: 'expert',
+		de: 'Experte',
+		fr: 'expert',
+		es: 'experto'
+	}
+};
+
+/** Localized skill level. A value outside the vocabulary prints as typed; empty stays empty. */
+export function skillLevelLabel(
+	value: string | null | undefined,
+	locale: string | null | undefined
+): string {
+	const raw = (value ?? '').trim();
+	if (!raw) return '';
+	const entry = SKILL_LEVEL_LABELS[raw.toLowerCase()];
+	return entry ? (entry[locale ?? 'en'] ?? entry.en) : raw;
+}
+
+/** The word after a number of years of experience, for one year and for more. */
+export const YEARS_LABELS: Readonly<Record<'one' | 'other', Readonly<Record<string, string>>>> = {
+	one: { en: 'yr', nl: 'jaar', de: 'Jahr', fr: 'an', es: 'año' },
+	other: { en: 'yrs', nl: 'jaar', de: 'Jahre', fr: 'ans', es: 'años' }
+};
+
+/** "12 yrs", "1 jaar": years of experience as a document prints them; empty for none. */
+export function yearsLabel(
+	count: number | null | undefined,
+	locale: string | null | undefined
+): string {
+	if (typeof count !== 'number' || !Number.isFinite(count) || count <= 0) return '';
+	const entry = YEARS_LABELS[count === 1 ? 'one' : 'other'];
+	return `${count} ${entry[locale ?? 'en'] ?? entry.en}`;
 }
 
 /**

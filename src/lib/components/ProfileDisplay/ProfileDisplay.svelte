@@ -429,13 +429,13 @@
 			{#each certificates as cert, index (index)}
 				<div>
 					<!--
-						The dash and its spaces live inside the expression: Svelte drops
-						whitespace at the start of a block, which printed "Certificate—
-						Issuer".
+						Name, issuer and years as one comma-separated line. Each comma
+						hugs the tag before it and lives with its space inside an
+						expression: Svelte drops whitespace at the start of a block.
 					-->
 					<span class="font-bold">
 						{cert.name}
-					</span>{#if cert.issuer}{` — ${cert.issuer}`}{/if}{#if cert.date},
+					</span>{#if cert.issuer}{`, ${cert.issuer}`}{/if}{#if cert.date},
 						{formatCertificateYears(cert.date, cert.expiry_date)}{/if}
 				</div>
 			{/each}

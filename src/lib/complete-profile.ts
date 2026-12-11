@@ -6,7 +6,14 @@
  * they are material for tailoring rather than for a reader. Some readers want
  * the opposite. An agency that places candidates with its own clients asks for
  * "everything you did, ever" and tailors it in its own template. That is this
- * document: no version, no tag, no override, every row of every list.
+ * document: no version, no override, every row of every list.
+ *
+ * Tags take nothing off it, but they are not ignored either. What the applicant
+ * keeps off both the resume and the CV prints under a heading of its own, and a
+ * skill prints with its level and years. Without that, a reader who matches on
+ * keywords cannot tell a skill the applicant leads with from one they once
+ * touched, and the applicant's own selection is lost in the one document that
+ * goes to someone who makes selections for them.
  *
  * It is built here as a plain model, and two renderers read the model: the page
  * at /p/[slug]/complete (which the PDF prints) and the Word file
@@ -19,9 +26,12 @@
  */
 
 import { formatCertificateYears, formatDateRangeCompact } from '#lib/tools/date-utils.ts';
+import { isHiddenFromDocuments } from '#lib/profile-visibility.ts';
 import {
 	proficiencyLabel,
+	skillLevelLabel,
 	templateLabel,
+	yearsLabel,
 	type TemplateLabelKey
 } from '#lib/resume-template-labels.ts';
 import { externalHref } from '#lib/utils/external-href.ts';
@@ -53,6 +63,8 @@ export interface CompleteEntry {
 	links: CompleteLink[];
 	paragraphs: CompleteParagraph[];
 	bullets: CompleteFact[];
+	/** Bullets kept off the resume and the CV, printed after the others under the document's heading for them. */
+	heldBackBullets: CompleteFact[];
 	facts: CompleteFact[];
 	/** A role's projects, printed under it with their own lead lines. */
 	projects: CompleteEntry[];
@@ -62,6 +74,8 @@ export interface CompleteSection {
 	key: string;
 	heading: string;
 	entries: CompleteEntry[];
+	/** Entries kept off the resume and the CV, printed after the others under the document's heading for them. */
+	heldBackEntries: CompleteEntry[];
 	/** A line after the last entry, like the references' "on request". */
 	footer?: string;
 }
@@ -74,11 +88,18 @@ export interface CompleteDocument {
 	sections: CompleteSection[];
 	/** The heading over a role's projects, in the document's language. */
 	projectsHeading: string;
+	/** The heading over entries and bullets kept off the resume and the CV. */
+	heldBackHeading: string;
 	locale: string | null;
 }
 
 type Text = string | null | undefined;
 type Day = string | Date | null | undefined;
+/**
+ * A row's version tags, which say where it prints (profile-visibility.ts). The
+ * column is jsonb, so the tree carries them untyped and `heldBack` reads them.
+ */
+type Tags = unknown;
 
 /** What the model reads of the profile tree (server/profile/default.ts PROFILE_INCLUDE). */
 export interface CompleteProfileTree {
@@ -110,8 +131,9 @@ export interface CompleteProfileTree {
 		description?: Text;
 		/** What the applicant did in the role. */
 		summary?: Text;
-		work_experience_achievements?: Array<{ description?: Text }>;
-		work_experience_technologies?: Array<{ name?: Text }>;
+		tags?: Tags;
+		work_experience_achievements?: Array<{ description?: Text; tags?: Tags }>;
+		work_experience_technologies?: Array<{ name?: Text; tags?: Tags }>;
 		work_experience_projects?: Array<{
 			name?: Text;
 			project_role?: Text;
@@ -121,10 +143,19 @@ export interface CompleteProfileTree {
 			end_date?: Day;
 			description?: Text;
 			outcome?: Text;
-			work_experience_project_technologies?: Array<{ name?: Text }>;
+			work_experience_project_technologies?: Array<{ name?: Text; tags?: Tags }>;
 		}>;
 	}>;
-	tech_skill_categories?: Array<{ name?: Text; tech_skills?: Array<{ name?: Text }> }>;
+	tech_skill_categories?: Array<{
+		name?: Text;
+		tags?: Tags;
+		tech_skills?: Array<{
+			name?: Text;
+			level?: Text;
+			years_experience?: number | null;
+			tags?: Tags;
+		}>;
+	}>;
 	side_projects?: Array<{
 		name?: Text;
 		project_role?: Text;
@@ -133,8 +164,9 @@ export interface CompleteProfileTree {
 		start_date?: Day;
 		end_date?: Day;
 		summary?: Text;
+		tags?: Tags;
 		side_project_achievements?: Array<{ description?: Text }>;
-		side_project_technologies?: Array<{ name?: Text }>;
+		side_project_technologies?: Array<{ name?: Text; tags?: Tags }>;
 	}>;
 	educations?: Array<{
 		area?: Text;
@@ -145,6 +177,7 @@ export interface CompleteProfileTree {
 		start_date?: Day;
 		end_date?: Day;
 		graduation_year?: number | null;
+		tags?: Tags;
 	}>;
 	certificates?: Array<{
 		name?: Text;
@@ -152,6 +185,7 @@ export interface CompleteProfileTree {
 		date?: Day;
 		expiry_date?: Day;
 		url?: Text;
+		tags?: Tags;
 	}>;
 	languages?: Array<{ name?: Text; proficiency?: Text }>;
 	references?: Array<{ author?: Text; author_position?: Text; text?: Text }>;
@@ -170,7 +204,43 @@ const names = (rows: Array<{ name?: Text }> | undefined): string =>
 		.join(', ');
 
 function entry(fields: Partial<CompleteEntry> & { title: string }): CompleteEntry {
-	return { links: [], paragraphs: [], bullets: [], facts: [], projects: [], ...fields };
+	return {
+		links: [],
+		paragraphs: [],
+		bullets: [],
+		heldBackBullets: [],
+		facts: [],
+		projects: [],
+		...fields
+	};
+}
+
+/** Whether these tags keep a row off both the resume and the CV. */
+function heldBack(tags: Tags): boolean {
+	const list = Array.isArray(tags) ? tags.filter((tag) => typeof tag === 'string') : null;
+	return isHiddenFromDocuments(list);
+}
+
+/**
+ * The rows the applicant prints somewhere, and the ones kept off both the
+ * resume and the CV. The same question the profile's own switches ask
+ * (isHiddenFromDocuments): a row on the CV alone, or on one version, is shown.
+ */
+function split<Row extends { tags?: Tags }>(
+	rows: Row[] | undefined
+): { shown: Row[]; held: Row[] } {
+	const shown: Row[] = [];
+	const held: Row[] = [];
+	for (const row of rows ?? []) (heldBack(row.tags) ? held : shown).push(row);
+	return { shown, held };
+}
+
+/** Each description as a bullet, the blank ones left out. */
+function bulletsOf(rows: Array<{ description?: Text }>): CompleteFact[] {
+	return rows
+		.map((row) => clean(row.description))
+		.filter(Boolean)
+		.map((text) => ({ text }));
 }
 
 function link(label: string, value: Text, href?: string): CompleteLink[] {
@@ -268,19 +338,35 @@ export function completeProfileDocument(
 		...link('PyPI', profile.pypi_profile)
 	];
 
-	const roles = (profile.work_experiences ?? []).map((role) =>
-		entry({
+	/**
+	 * A list of technologies: the ones the applicant prints, and after them the
+	 * ones kept off the documents. `whole` is for a list inside an entry that is
+	 * itself kept off them, where setting some apart again would say nothing.
+	 */
+	const technologies = (
+		rows: Array<{ name?: Text; tags?: Tags }> | undefined,
+		whole = false
+	): CompleteFact[] => {
+		if (whole) return fact(t('technologies'), names(rows));
+		const { shown, held } = split(rows);
+		return [...fact(t('technologies'), names(shown)), ...fact(t('alsoWorkedWith'), names(held))];
+	};
+
+	type Role = NonNullable<CompleteProfileTree['work_experiences']>[number];
+	const roleEntry = (role: Role, whole: boolean): CompleteEntry => {
+		const achievements = split(role.work_experience_achievements);
+		return entry({
 			title: joined(
 				[role.name, rolePlace(role, locale), role.position, dates(role.start_date, role.end_date)],
 				' | '
 			),
 			note: clean(role.note) || undefined,
 			paragraphs: [...paragraph(role.description, { italic: true }), ...paragraph(role.summary)],
-			bullets: (role.work_experience_achievements ?? [])
-				.map((a) => clean(a.description))
-				.filter(Boolean)
-				.map((text) => ({ text })),
-			facts: fact(t('technologies'), names(role.work_experience_technologies)),
+			bullets: bulletsOf(whole ? (role.work_experience_achievements ?? []) : achievements.shown),
+			heldBackBullets: whole ? [] : bulletsOf(achievements.held),
+			facts: technologies(role.work_experience_technologies, whole),
+			// A role's projects print on no document, so nothing of theirs is held
+			// back from one: each prints here whole, technologies included.
 			projects: (role.work_experience_projects ?? []).map((project) =>
 				entry({
 					title: joined(
@@ -292,23 +378,40 @@ export function completeProfileDocument(
 						...paragraph(project.description),
 						...paragraph(project.outcome, { label: t('outcome') })
 					],
-					facts: fact(t('technologies'), names(project.work_experience_project_technologies))
+					facts: technologies(project.work_experience_project_technologies, true)
 				})
 			)
-		})
-	);
+		});
+	};
+	const roles = split(profile.work_experiences);
 
-	const skills = (profile.tech_skill_categories ?? [])
-		.map((category) => ({
-			label: clean(category.name) || undefined,
-			text: (category.tech_skills ?? [])
-				.map((skill) => clean(skill.name))
-				.filter(Boolean)
-				.join(' | ')
-		}))
-		.filter((line) => line.text);
+	/** "Python (expert, 12 yrs)": the level and years when the profile holds them. */
+	const skillText = (skill: { name?: Text; level?: Text; years_experience?: number | null }) => {
+		const name = clean(skill.name);
+		const detail = joined(
+			[skillLevelLabel(skill.level, locale), yearsLabel(skill.years_experience, locale)],
+			', '
+		);
+		return name && detail ? `${name} (${detail})` : name;
+	};
+	/** One line per category that has a skill on this side of the split. */
+	const skillLines = (side: 'shown' | 'held'): CompleteFact[] =>
+		(profile.tech_skill_categories ?? [])
+			.map((category) => {
+				// A category kept off the documents takes its skills with it.
+				const all = category.tech_skills ?? [];
+				const rows = heldBack(category.tags) ? (side === 'held' ? all : []) : split(all)[side];
+				return {
+					label: clean(category.name) || undefined,
+					text: rows.map(skillText).filter(Boolean).join(' | ')
+				};
+			})
+			.filter((line) => line.text);
+	const shownSkills = skillLines('shown');
+	const heldSkills = skillLines('held');
 
-	const sideProjects = (profile.side_projects ?? []).map((project) =>
+	type SideProject = NonNullable<CompleteProfileTree['side_projects']>[number];
+	const sideProjectEntry = (project: SideProject, whole: boolean): CompleteEntry =>
 		entry({
 			title: joined(
 				[project.name, project.project_role, dates(project.start_date, project.end_date)],
@@ -316,15 +419,13 @@ export function completeProfileDocument(
 			),
 			links: projectLinks(t, project),
 			paragraphs: paragraph(project.summary),
-			bullets: (project.side_project_achievements ?? [])
-				.map((a) => clean(a.description))
-				.filter(Boolean)
-				.map((text) => ({ text })),
-			facts: fact(t('technologies'), names(project.side_project_technologies))
-		})
-	);
+			bullets: bulletsOf(project.side_project_achievements ?? []),
+			facts: technologies(project.side_project_technologies, whole)
+		});
+	const sideProjects = split(profile.side_projects);
 
-	const educations = (profile.educations ?? []).map((education) => {
+	type Education = NonNullable<CompleteProfileTree['educations']>[number];
+	const educationEntry = (education: Education): CompleteEntry => {
 		const when = education.graduation_year
 			? `${t('graduationYear')} ${education.graduation_year}`
 			: dates(education.start_date, education.end_date);
@@ -338,20 +439,24 @@ export function completeProfileDocument(
 			),
 			paragraphs: paragraph(education.summary)
 		});
-	});
+	};
+	const educations = split(profile.educations);
 
-	const certificates = (profile.certificates ?? []).map((certificate) =>
+	type Certificate = NonNullable<CompleteProfileTree['certificates']>[number];
+	const certificateEntry = (certificate: Certificate): CompleteEntry =>
 		entry({
+			// Name, issuer and years as one comma-separated line.
 			title: joined(
 				[
-					joined([certificate.name, certificate.issuer], ' — '),
+					certificate.name,
+					certificate.issuer,
 					formatCertificateYears(certificate.date ?? null, certificate.expiry_date ?? null)
 				],
 				', '
 			),
 			links: link(t('contactWebsite'), certificate.url)
-		})
-	);
+		});
+	const certificates = split(profile.certificates);
 
 	const languages = (profile.languages ?? [])
 		.filter((language) => clean(language.name))
@@ -371,37 +476,53 @@ export function completeProfileDocument(
 
 	const summary = clean(profile.summary);
 	const nationality = clean(profile.nationality);
+	const section = (
+		key: string,
+		heading: TemplateLabelKey,
+		entries: CompleteEntry[],
+		rest: Partial<CompleteSection> = {}
+	): CompleteSection => ({ key, heading: t(heading), entries, heldBackEntries: [], ...rest });
 	const sections: CompleteSection[] = [
-		{
-			key: 'summary',
-			heading: t('summary'),
-			entries: summary ? [entry({ title: '', paragraphs: paragraph(summary) })] : []
-		},
-		{ key: 'workExperience', heading: t('workExperience'), entries: roles },
-		{
-			key: 'skills',
-			heading: t('skills'),
-			entries: skills.length ? [entry({ title: '', bullets: skills })] : []
-		},
-		{ key: 'sideProjects', heading: t('sideProjects'), entries: sideProjects },
-		{ key: 'education', heading: t('education'), entries: educations },
-		{ key: 'certificates', heading: t('certificates'), entries: certificates },
-		{
-			key: 'languages',
-			heading: t('languages'),
-			entries: languages.length ? [entry({ title: '', facts: languages })] : []
-		},
-		{
-			key: 'nationality',
-			heading: t('nationality'),
-			entries: nationality ? [entry({ title: '', paragraphs: [{ text: nationality }] })] : []
-		},
-		{
-			key: 'references',
-			heading: t('references'),
-			entries: references,
-			footer: t('referencesOnRequest')
-		}
+		section(
+			'summary',
+			'summary',
+			summary ? [entry({ title: '', paragraphs: paragraph(summary) })] : []
+		),
+		section(
+			'workExperience',
+			'workExperience',
+			roles.shown.map((role) => roleEntry(role, false)),
+			{ heldBackEntries: roles.held.map((role) => roleEntry(role, true)) }
+		),
+		// Skills have one heading of their own for what is kept off the
+		// documents, worded for a list of names rather than for an entry.
+		section('skills', 'skills', [
+			...(shownSkills.length ? [entry({ title: '', bullets: shownSkills })] : []),
+			...(heldSkills.length ? [entry({ title: t('alsoWorkedWith'), bullets: heldSkills })] : [])
+		]),
+		section(
+			'sideProjects',
+			'sideProjects',
+			sideProjects.shown.map((project) => sideProjectEntry(project, false)),
+			{ heldBackEntries: sideProjects.held.map((project) => sideProjectEntry(project, true)) }
+		),
+		section('education', 'education', educations.shown.map(educationEntry), {
+			heldBackEntries: educations.held.map(educationEntry)
+		}),
+		section('certificates', 'certificates', certificates.shown.map(certificateEntry), {
+			heldBackEntries: certificates.held.map(certificateEntry)
+		}),
+		section(
+			'languages',
+			'languages',
+			languages.length ? [entry({ title: '', facts: languages })] : []
+		),
+		section(
+			'nationality',
+			'nationality',
+			nationality ? [entry({ title: '', paragraphs: [{ text: nationality }] })] : []
+		),
+		section('references', 'references', references, { footer: t('referencesOnRequest') })
 	];
 
 	return {
@@ -409,8 +530,9 @@ export function completeProfileDocument(
 		title: clean(profile.title),
 		subtitle: clean(profile.subtitle),
 		contact,
-		sections: sections.filter((section) => section.entries.length > 0),
+		sections: sections.filter((s) => s.entries.length > 0 || s.heldBackEntries.length > 0),
 		projectsHeading: t('projects'),
+		heldBackHeading: t('notOnStandardCv'),
 		locale
 	};
 }

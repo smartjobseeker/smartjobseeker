@@ -4,7 +4,13 @@
 	 * (#lib/complete-profile.ts) and decides nothing about what is in it; the
 	 * Word file renders the same model.
 	 */
-	import type { CompleteDocument, CompleteEntry, CompleteLink } from '#lib/complete-profile.ts';
+	import type {
+		CompleteDocument,
+		CompleteEntry,
+		CompleteFact,
+		CompleteLink,
+		CompleteParagraph
+	} from '#lib/complete-profile.ts';
 	import { templateLabel } from '#lib/resume-template-labels.ts';
 
 	interface Props {
@@ -12,6 +18,17 @@
 	}
 
 	let { document }: Props = $props();
+
+	/**
+	 * How many of an entry's paragraphs belong to its opening: the first one,
+	 * and the one after it when the first is an italic opener (the employer's
+	 * one line over what the applicant did there).
+	 */
+	function openingParagraphs(entry: CompleteEntry): number {
+		const [first, second] = entry.paragraphs;
+		if (!first) return 0;
+		return first.italic && second ? 2 : 1;
+	}
 
 	const headTitle = $derived(
 		[document.name || document.title, templateLabel('completeProfile', document.locale)]
@@ -26,7 +43,7 @@
 </svelte:head>
 
 {#snippet linkLine(item: CompleteLink)}
-	<div>
+	<div class="break-after-avoid">
 		<span class="font-bold">{item.label}:</span>
 		{#if item.href}
 			<!-- The href is the profile's own link, passed through externalHref
@@ -41,38 +58,80 @@
 	</div>
 {/snippet}
 
+{#snippet bulletList(items: CompleteFact[])}
+	<ul class="mt-1 ml-4 list-disc">
+		{#each items as item, index (index)}
+			<li>
+				{#if item.label}<span class="font-bold">{item.label}:</span>{/if}
+				{item.text}
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+
+{#snippet paragraphLine(item: CompleteParagraph)}
+	<p class={['mt-1', item.italic && 'italic']}>
+		{#if item.label}<span class="font-bold not-italic">{item.label}:</span>{/if}
+		{item.text}
+	</p>
+{/snippet}
+
 {#snippet entryBody(entry: CompleteEntry, nested: boolean)}
-	{#if entry.title}
-		<div class={['font-bold', nested && 'italic']}>{entry.title}</div>
-	{/if}
-	{#if entry.note}
-		<p class="italic">{entry.note}</p>
-	{/if}
-	{#each entry.links as item, index (index)}
-		{@render linkLine(item)}
-	{/each}
-	{#each entry.paragraphs as item, index (index)}
-		<p class={['mt-1', item.italic && 'italic']}>
-			{#if item.label}<span class="font-bold not-italic">{item.label}:</span>{/if}
-			{item.text}
-		</p>
+	{@const opening = openingParagraphs(entry)}
+	<!-- An entry opens as one piece that no page break splits: its lead line,
+	     note, links and first paragraph. So a page never ends on a lead line with
+	     nothing said under it yet. Where bullets follow the lead line directly,
+	     break-after-avoid keeps it with the first of them. -->
+	<div class="break-inside-avoid">
+		{#if entry.title}
+			<div class={['break-after-avoid font-bold', nested && 'italic']}>{entry.title}</div>
+		{/if}
+		{#if entry.note}
+			<p class="break-after-avoid italic">{entry.note}</p>
+		{/if}
+		{#each entry.links as item, index (index)}
+			{@render linkLine(item)}
+		{/each}
+		{#each entry.paragraphs.slice(0, opening) as item, index (index)}
+			{@render paragraphLine(item)}
+		{/each}
+	</div>
+	{#each entry.paragraphs.slice(opening) as item, index (index)}
+		{@render paragraphLine(item)}
 	{/each}
 	{#if entry.bullets.length > 0}
-		<ul class="mt-1 ml-4 list-disc">
-			{#each entry.bullets as item, index (index)}
-				<li>
-					{#if item.label}<span class="font-bold">{item.label}:</span>{/if}
-					{item.text}
-				</li>
-			{/each}
-		</ul>
+		{@render bulletList(entry.bullets)}
 	{/if}
+	{#if entry.heldBackBullets.length > 0}
+		<div class="mt-1 break-after-avoid font-bold">{document.heldBackHeading}:</div>
+		{@render bulletList(entry.heldBackBullets)}
+	{/if}
+	<!-- The closing line (an entry's technologies) does not open a page alone. -->
 	{#each entry.facts as item, index (index)}
-		<div class="mt-1">
+		<div class="mt-1 break-before-avoid">
 			{#if item.label}<span class="font-bold">{item.label}:</span>{/if}
 			{item.text}
 		</div>
 	{/each}
+{/snippet}
+
+{#snippet entryBlock(entry: CompleteEntry)}
+	<!-- A role keeps its lead line, bullets and stack together, and each
+	     project is a block of its own: a role with ten projects runs over
+	     pages, and only its parts can move whole (page-breaks.ts). -->
+	<div class="mb-3" data-keep-whole>
+		{@render entryBody(entry, false)}
+	</div>
+	{#if entry.projects.length > 0}
+		<div class="mb-3 ml-4 border-l border-slate-300 pl-3">
+			<div class="mb-1 break-after-avoid font-bold underline">{document.projectsHeading}</div>
+			{#each entry.projects as project, projectIndex (projectIndex)}
+				<div class="mb-2" data-keep-whole>
+					{@render entryBody(project, true)}
+				</div>
+			{/each}
+		</div>
+	{/if}
 {/snippet}
 
 <article
@@ -97,27 +156,25 @@
 
 	{#each document.sections as section (section.key)}
 		<section class="mt-5">
-			<h2 class="text-sm font-bold">{section.heading.toUpperCase()}</h2>
-			<hr class="mt-1 mb-2" />
+			<!-- A heading never ends a page: it, its rule and each lead line stay with
+			     what follows them (break-after-avoid). page-breaks.ts moves whole
+			     entries where that costs nothing, but it cannot move the first entry
+			     under a heading, nor one that follows a block of projects. -->
+			<h2 class="break-after-avoid text-sm font-bold">{section.heading.toUpperCase()}</h2>
+			<hr class="mt-1 mb-2 break-after-avoid" />
 
 			{#each section.entries as entry, index (index)}
-				<!-- A role keeps its lead line, bullets and stack together, and each
-				     project is a block of its own: a role with ten projects runs over
-				     pages, and only its parts can move whole (page-breaks.ts). -->
-				<div class="mb-3" data-keep-whole>
-					{@render entryBody(entry, false)}
-				</div>
-				{#if entry.projects.length > 0}
-					<div class="mb-3 ml-4 border-l border-slate-300 pl-3">
-						<div class="mb-1 font-bold underline">{document.projectsHeading}</div>
-						{#each entry.projects as project, projectIndex (projectIndex)}
-							<div class="mb-2" data-keep-whole>
-								{@render entryBody(project, true)}
-							</div>
-						{/each}
-					</div>
-				{/if}
+				{@render entryBlock(entry)}
 			{/each}
+
+			{#if section.heldBackEntries.length > 0}
+				<div class="mt-4 mb-2 break-after-avoid font-bold underline">
+					{document.heldBackHeading}
+				</div>
+				{#each section.heldBackEntries as entry, index (index)}
+					{@render entryBlock(entry)}
+				{/each}
+			{/if}
 
 			{#if section.footer}
 				<p class="mt-2 font-semibold">{section.footer}</p>

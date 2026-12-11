@@ -54,3 +54,10 @@ role, achievement and project, every skill and course, including what you kept
 off your resumes and CVs. Open it in the browser, or download it as a PDF or as
 a Word file they can edit. It is in the language you selected, and only you can
 open it, so send the file rather than a link.
+
+What you kept off both your resume and your CV comes under a heading of its
+own: **Not on my standard CV** for roles, achievements, projects and courses,
+and **Also worked with** for skills and technologies. So the reader still sees
+what you lead with. Each skill prints with its level and years of experience
+where you filled them in, like "Python (expert, 12 yrs)". Read your levels once
+before you send it: every one of them is a claim the reader may quote.
