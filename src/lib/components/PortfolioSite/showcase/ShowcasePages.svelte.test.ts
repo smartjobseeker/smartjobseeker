@@ -1,21 +1,17 @@
 import { describe, expect, test, vi } from 'vitest';
-import { fireEvent, render } from '@testing-library/svelte';
-import { tick } from 'svelte';
+import { render } from '@testing-library/svelte';
 
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/p/alex/portfolio') } }));
 
 import ShowcaseSite from './ShowcaseSite.svelte';
 import type { PortfolioPage } from '#lib/portfolio-themes.ts';
 
-// jsdom has no matchMedia, and no scrolling: the layout reads the first on
-// mount, and the carousel moves with the other two.
+// jsdom has no matchMedia, which the layout reads on mount.
 vi.stubGlobal('matchMedia', () => ({
 	matches: false,
 	addEventListener: () => {},
 	removeEventListener: () => {}
 }));
-Element.prototype.scrollTo = vi.fn();
-Element.prototype.scrollIntoView = vi.fn();
 
 /**
  * A showcase with a private CV page draws two pages from one layout: the
@@ -24,7 +20,12 @@ Element.prototype.scrollIntoView = vi.fn();
  * checks what each draws, and the menu between them.
  */
 
-function site(page: PortfolioPage, hrefs: { homeHref?: string; cvHref?: string } = {}) {
+function site(
+	page: PortfolioPage,
+	hrefs: { homeHref?: string; cvHref?: string } = {},
+	extra: Record<string, unknown> = {},
+	project: Record<string, unknown> = {}
+) {
 	const profile = {
 		name: 'Alex Morgan',
 		slug: 'alex',
@@ -49,7 +50,8 @@ function site(page: PortfolioPage, hrefs: { homeHref?: string; cvHref?: string }
 						description: 'Rewrote the payments.',
 						outcome: 'Checkout got faster.',
 						featured: true,
-						work_experience_project_technologies: []
+						work_experience_project_technologies: [],
+						...project
 					},
 					{ id: 11, name: 'Admin cleanup', description: 'Tidied the admin.' }
 				]
@@ -66,7 +68,14 @@ function site(page: PortfolioPage, hrefs: { homeHref?: string; cvHref?: string }
 		config: { layout: 'showcase' as const, privateCv: true }
 	};
 	return render(ShowcaseSite, {
-		props: { profile, theme, contact: { available: false, siteKey: null }, page, ...hrefs }
+		props: {
+			profile,
+			theme,
+			contact: { available: false, siteKey: null },
+			page,
+			...hrefs,
+			...extra
+		}
 	}).container;
 }
 
@@ -125,21 +134,63 @@ describe('ShowcaseSite pages', () => {
 	});
 });
 
-describe('Selected work carousel', () => {
-	test('opens the story of the slide in view, and closes it again', async () => {
-		const c = site('home');
-		const story = c.querySelector('.story');
-		const open = c.querySelector<HTMLButtonElement>('.slide.is-active .slide-more');
-		expect(open?.getAttribute('aria-expanded')).toBe('false');
+describe('Selected work cards', () => {
+	test("a card per featured work, its title the link to the work's own page", () => {
+		const c = site('home', {}, { workQuery: '?t=abc' });
+		const cards = c.querySelectorAll('.work-card');
+		expect(cards).toHaveLength(1);
+		const link = cards[0].querySelector<HTMLAnchorElement>('h3 a');
+		expect(link?.textContent).toBe('Payments rewrite');
+		expect(link?.getAttribute('href')).toBe(
+			'/p/alex/portfolio/work/role-10-payments-rewrite?t=abc'
+		);
+	});
 
-		await fireEvent.click(open!);
-		await tick();
-		expect(story?.hasAttribute('hidden')).toBe(false);
-		expect(open?.getAttribute('aria-expanded')).toBe('true');
-		expect(open?.textContent).toContain('Close the story');
+	test('without its own lines, a card takes the first sentence of the story and the outcome', () => {
+		const c = site('home', {}, {}, { description: 'Rewrote the payments. All of them.' });
+		expect(c.querySelector('.card-summary')?.textContent).toBe('Rewrote the payments.');
+		expect(c.querySelector('.card-result')?.textContent).toBe('Checkout got faster.');
+	});
 
-		await fireEvent.click(open!);
-		await tick();
-		expect(story?.hasAttribute('hidden')).toBe(true);
+	test('the lines written for the card win over the story', () => {
+		const c = site(
+			'home',
+			{},
+			{},
+			{ featured_summary: 'A new payment flow.', featured_result: 'Checkout 2x faster.' }
+		);
+		expect(c.querySelector('.card-summary')?.textContent).toBe('A new payment flow.');
+		expect(c.querySelector('.card-result')?.textContent).toBe('Checkout 2x faster.');
+	});
+});
+
+describe("A featured work's own page", () => {
+	const work = {
+		key: 'role-10',
+		context: 'NowCorp',
+		logo: null,
+		name: 'Payments rewrite',
+		link: null,
+		role: null,
+		period: 'Jan 2024 - Present',
+		story: ['Rewrote the payments.', 'Then the refunds.'],
+		outcome: ['Checkout got faster.'],
+		points: [],
+		technologies: ['Python'],
+		summary: 'Rewrote the payments.',
+		result: 'Checkout got faster.',
+		slug: 'role-10-payments-rewrite'
+	};
+
+	test('prints the whole story in the frame, instead of the sections', () => {
+		const c = site('home', {}, { work, backHref: '/p/alex/portfolio#pf-featured' });
+		expect(c.querySelector('h1')?.textContent).toBe('Payments rewrite');
+		expect(c.textContent).toContain('Then the refunds.');
+		expect(c.textContent).toContain('Outcome');
+		expect(headings(c)).not.toContain('About me');
+		expect(c.querySelector('.work-band')).toBeNull();
+		expect(c.querySelector('a.work-back')?.getAttribute('href')).toBe(
+			'/p/alex/portfolio#pf-featured'
+		);
 	});
 });

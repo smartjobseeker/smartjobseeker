@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { siteLists, type Row } from '../site-lists';
-import { hasStory, paragraphs, SLIDE_TECHNOLOGIES, workSlides } from './work-slides';
+import {
+	cardTitle,
+	firstSentence,
+	paragraphs,
+	parseWorkSlug,
+	workSlides,
+	workSlug
+} from './work-slides';
 
 /** What a featured project holds once it is a slide, whichever list it came from. */
 
@@ -93,7 +100,6 @@ describe('workSlides', () => {
 			technologies: ['Python']
 		});
 		expect(slide.period).toContain('2026');
-		expect(hasStory(slide)).toBe(true);
 	});
 
 	test('a side project says so, links its repository and lists its highlights', () => {
@@ -146,30 +152,92 @@ describe('workSlides', () => {
 	});
 });
 
-describe('hasStory', () => {
-	const bare = {
-		key: 'k',
-		context: '',
-		logo: null,
-		name: 'X',
-		link: null,
-		role: null,
-		period: null,
-		story: [],
-		outcome: [],
-		points: [],
-		technologies: []
-	};
-
-	test('any write-up opens a story, since the teaser clips it', () => {
-		expect(hasStory({ ...bare, story: ['One line.'] })).toBe(true);
-		expect(hasStory({ ...bare, outcome: ['Done.'] })).toBe(true);
+describe('card lines', () => {
+	const role = (project: Row) => ({
+		work_experiences: [
+			{
+				id: 1,
+				name: 'NowCorp',
+				work_experience_projects: [
+					{
+						id: 10,
+						name: 'Payments rewrite (Django, Stripe)',
+						featured: true,
+						description: 'Rewrote the payments in 0.2 seconds. Then more.',
+						outcome: 'Checkout got faster. And cheaper.',
+						...project
+					}
+				]
+			}
+		]
 	});
 
-	test('a name and a short stack have nothing more to tell', () => {
-		expect(hasStory({ ...bare, technologies: ['Go'] })).toBe(false);
-		const long = Array.from({ length: SLIDE_TECHNOLOGIES + 1 }, (_, i) => `T${i}`);
-		expect(hasStory({ ...bare, technologies: long })).toBe(true);
+	test('without its own, a card takes the first sentence of the story and of the outcome', () => {
+		const [slide] = slidesFor(role({}));
+		expect(slide.summary).toBe('Rewrote the payments in 0.2 seconds.');
+		expect(slide.result).toBe('Checkout got faster.');
+	});
+
+	test('its own lines win', () => {
+		const [slide] = slidesFor(
+			role({ featured_summary: ' A new payment flow. ', featured_result: 'Twice as fast.' })
+		);
+		expect(slide.summary).toBe('A new payment flow.');
+		expect(slide.result).toBe('Twice as fast.');
+	});
+
+	test('a role with no outcome takes its first highlight as the result', () => {
+		const [slide] = slidesFor({
+			work_experiences: [
+				{
+					id: 3,
+					name: 'Acme Corp',
+					position: 'Reviewer',
+					featured: true,
+					summary: 'Reviews code.',
+					work_experience_achievements: [{ id: 1, description: 'Graded 500 changes.' }]
+				}
+			]
+		});
+		expect(slide).toMatchObject({
+			summary: 'Reviews code.',
+			result: 'Graded 500 changes.',
+			slug: 'experience-3-acme-corp-reviewer'
+		});
+	});
+
+	test('the address names the key, then the name; only the key is read back', () => {
+		const [slide] = slidesFor(role({}));
+		expect(slide.slug).toBe('role-10-payments-rewrite-django-stripe');
+		expect(parseWorkSlug(slide.slug)).toBe('role-10');
+		expect(parseWorkSlug('side-7')).toBe('side-7');
+		expect(parseWorkSlug('role-10x')).toBeNull();
+		expect(parseWorkSlug('admin-1')).toBeNull();
+		expect(workSlug('side-7', 'Café ☕ Tools')).toBe('side-7-cafe-tools');
+		expect(
+			workSlug('role-1', 'Scaled the ticket shop to support up to 3,500 tickets per minute')
+		).toBe('role-1-scaled-the-ticket-shop-to-support-up-to-3-500-tickets-per');
+	});
+});
+
+describe('firstSentence', () => {
+	test('ends at a full stop that ends a sentence', () => {
+		expect(firstSentence('Runs at www.example.com daily. More.')).toBe(
+			'Runs at www.example.com daily.'
+		);
+		expect(firstSentence('No full stop here')).toBe('No full stop here');
+		expect(firstSentence('  ')).toBeNull();
+		expect(firstSentence(undefined)).toBeNull();
+	});
+});
+
+describe('cardTitle', () => {
+	test('drops a closing stack in brackets, and nothing else', () => {
+		expect(cardTitle('Created a ticket shop SPA (Lit / Web Components)')).toBe(
+			'Created a ticket shop SPA'
+		);
+		expect(cardTitle('Built (and ran) a shop')).toBe('Built (and ran) a shop');
+		expect(cardTitle('(Lit)')).toBe('(Lit)');
 	});
 });
 

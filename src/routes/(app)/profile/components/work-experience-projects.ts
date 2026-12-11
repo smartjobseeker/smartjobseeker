@@ -20,6 +20,9 @@ export interface ProjectData extends Record<string, unknown> {
 	tags: string[];
 	/** On the site's Selected work. */
 	featured: boolean;
+	/** Its Selected work card's two lines; see FeaturedCardFields.svelte. */
+	featured_summary: string;
+	featured_result: string;
 }
 
 /** A date column as the editor needs it: the day, with no timezone in it. */
@@ -46,6 +49,8 @@ export type LoadedProject = {
 	outcome: string | null;
 	tags?: unknown;
 	featured?: boolean | null;
+	featured_summary?: string | null;
+	featured_result?: string | null;
 };
 
 /** One loaded project row as the editor's own shape. */
@@ -60,7 +65,9 @@ export function toProjectData(row: LoadedProject): ProjectData {
 		description: row.description ?? '',
 		outcome: row.outcome ?? '',
 		tags: Array.isArray(row.tags) ? row.tags.filter((t): t is string => typeof t === 'string') : [],
-		featured: row.featured === true
+		featured: row.featured === true,
+		featured_summary: row.featured_summary ?? '',
+		featured_result: row.featured_result ?? ''
 	};
 }
 
@@ -75,7 +82,9 @@ export function blankProject(): ProjectData {
 		description: '',
 		outcome: '',
 		tags: [],
-		featured: false
+		featured: false,
+		featured_summary: '',
+		featured_result: ''
 	};
 }
 
@@ -91,7 +100,9 @@ export function projectBody(v: ProjectData): Record<string, unknown> {
 		description: v.description.trim() || null,
 		outcome: v.outcome.trim() || null,
 		tags: v.tags.length > 0 ? v.tags : null,
-		featured: v.featured
+		featured: v.featured,
+		featured_summary: v.featured_summary.trim() || null,
+		featured_result: v.featured_result.trim() || null
 	};
 }
 

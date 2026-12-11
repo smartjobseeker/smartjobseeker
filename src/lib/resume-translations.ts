@@ -92,6 +92,9 @@ export const TRANSLATABLE_FIELDS: TranslatableField[] = [
 	{ entity: 'work_experience', field: 'headline', label: 'Headline' },
 	{ entity: 'work_experience', field: 'summary', label: 'Summary' },
 	{ entity: 'work_experience', field: 'description', label: 'Description' },
+	// The two lines of its card when it is featured on the site.
+	{ entity: 'work_experience', field: 'featured_summary', label: 'Card summary' },
+	{ entity: 'work_experience', field: 'featured_result', label: 'Card result' },
 
 	{
 		entity: 'work_experience_achievement',
@@ -103,6 +106,8 @@ export const TRANSLATABLE_FIELDS: TranslatableField[] = [
 	{ entity: 'work_experience_project', field: 'project_role', label: 'Your role' },
 	{ entity: 'work_experience_project', field: 'description', label: 'Description' },
 	{ entity: 'work_experience_project', field: 'outcome', label: 'Outcome' },
+	{ entity: 'work_experience_project', field: 'featured_summary', label: 'Card summary' },
+	{ entity: 'work_experience_project', field: 'featured_result', label: 'Card result' },
 
 	{ entity: 'tech_skill_category', field: 'name', label: 'Category name' },
 
@@ -113,6 +118,8 @@ export const TRANSLATABLE_FIELDS: TranslatableField[] = [
 	{ entity: 'side_project', field: 'name', label: 'Name' },
 	{ entity: 'side_project', field: 'project_role', label: 'Your role' },
 	{ entity: 'side_project', field: 'summary', label: 'Summary' },
+	{ entity: 'side_project', field: 'featured_summary', label: 'Card summary' },
+	{ entity: 'side_project', field: 'featured_result', label: 'Card result' },
 
 	{
 		entity: 'side_project_achievement',

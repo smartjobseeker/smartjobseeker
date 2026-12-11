@@ -348,7 +348,7 @@
 				<p class="mb-3 text-sm text-[var(--dash-text-secondary)]">
 					{featuredOrder.ordering === 'manual'
 						? 'In the order you chose. Anything you feature later goes after these, in career order.'
-						: 'In career order: newest role first, each with its projects, then side projects. Reorder to choose what opens the carousel.'}
+						: 'In career order: newest role first, each with its projects, then side projects. Reorder to choose which card comes first.'}
 				</p>
 				<ReorderableList
 					bind:reorderMode={reorderingFeatured}
@@ -784,9 +784,9 @@
 											</span>
 											<span class="mt-0.5 block text-xs">
 												The public page then shows your introduction, the quotes and Selected work,
-												as a carousel. The rest of your career moves to a page search engines are
-												told to skip and only your portfolio share links open. A link leaves a
-												cookie, so whoever opened it finds the page again from a menu at the top.
+												as cards. The rest of your career moves to a page search engines are told to
+												skip and only your portfolio share links open. A link leaves a cookie, so
+												whoever opened it finds the page again from a menu at the top.
 											</span>
 										</span>
 									</label>

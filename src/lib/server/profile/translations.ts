@@ -173,14 +173,29 @@ export function applyTranslations(
 	}
 
 	for (const we of childrenOf(profile, 'work_experiences')) {
-		for (const f of ['position', 'location', 'headline', 'summary', 'description']) {
+		for (const f of [
+			'position',
+			'location',
+			'headline',
+			'summary',
+			'description',
+			'featured_summary',
+			'featured_result'
+		]) {
 			overlay(tr, 'work_experience', we, f);
 		}
 		for (const a of childrenOf(we, 'work_experience_achievements')) {
 			overlay(tr, 'work_experience_achievement', a, 'description');
 		}
 		for (const p of childrenOf(we, 'work_experience_projects')) {
-			for (const f of ['name', 'project_role', 'description', 'outcome']) {
+			for (const f of [
+				'name',
+				'project_role',
+				'description',
+				'outcome',
+				'featured_summary',
+				'featured_result'
+			]) {
 				overlay(tr, 'work_experience_project', p, f);
 			}
 		}
@@ -197,7 +212,7 @@ export function applyTranslations(
 	}
 
 	for (const sp of childrenOf(profile, 'side_projects')) {
-		for (const f of ['name', 'project_role', 'summary']) {
+		for (const f of ['name', 'project_role', 'summary', 'featured_summary', 'featured_result']) {
 			overlay(tr, 'side_project', sp, f);
 		}
 		for (const a of childrenOf(sp, 'side_project_achievements')) {

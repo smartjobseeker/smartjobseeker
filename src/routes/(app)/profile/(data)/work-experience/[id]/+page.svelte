@@ -18,6 +18,8 @@
 	import TechnologyChips from '../../../components/TechnologyChips.svelte';
 	import VersionTags from '#lib/components/VersionTags.svelte';
 	import FeaturedSwitch from '#lib/components/FeaturedSwitch.svelte';
+	import FeaturedCardFields from '#lib/components/FeaturedCardFields.svelte';
+	import { firstSentence } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
 	import { shownOnTemplate } from '#lib/profile-visibility.ts';
 	import ConfirmModal from '../../../components/ConfirmModal.svelte';
 	import Card from '../../../../components/Card.svelte';
@@ -117,6 +119,43 @@
 		} catch (e) {
 			editFeatured = before;
 			featuredError = e instanceof Error ? e.message : 'Could not save that';
+		}
+	}
+
+	// The card's two lines, saved when a field is left, through the same
+	// PATCH and the same stale-tab check as the switch above.
+	let editCardSummary = $state(String(loaded.experience.featured_summary ?? ''));
+	let editCardResult = $state(String(loaded.experience.featured_result ?? ''));
+	let cardError = $state<string | null>(null);
+
+	async function saveCard(patch: {
+		featured_summary?: string | null;
+		featured_result?: string | null;
+	}) {
+		const before = {
+			featured_summary: editCardSummary || null,
+			featured_result: editCardResult || null
+		};
+		const expected = Object.fromEntries(
+			Object.keys(patch).map((k) => [k, before[k as keyof typeof before]])
+		);
+		if ('featured_summary' in patch) editCardSummary = patch.featured_summary ?? '';
+		if ('featured_result' in patch) editCardResult = patch.featured_result ?? '';
+		cardError = null;
+		try {
+			const response = await fetch(`/api/work-experience/${experience.id}`, {
+				method: 'PATCH',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ section: 'basic', ...patch, expected })
+			});
+			if (!response.ok) {
+				const failed = await response.json().catch(() => ({}));
+				throw new Error(failed.message || failed.error || `Save failed (${response.status})`);
+			}
+		} catch (e) {
+			editCardSummary = before.featured_summary ?? '';
+			editCardResult = before.featured_result ?? '';
+			cardError = e instanceof Error ? e.message : 'Could not save that';
 		}
 	}
 
@@ -693,6 +732,16 @@
 			/>
 			{#if featuredError}
 				<p class="mt-1 text-xs text-red-500">{featuredError}</p>
+			{/if}
+			{#if editFeatured}
+				<FeaturedCardFields
+					summary={editCardSummary}
+					result={editCardResult}
+					fallbackSummary={firstSentence(String(editSummary ?? ''))}
+					fallbackResult={firstSentence(String(editAchievements[0]?.description ?? ''))}
+					onsave={saveCard}
+					error={cardError}
+				/>
 			{/if}
 		</div>
 	</Card>

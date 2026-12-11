@@ -236,6 +236,8 @@ export const ROLE_COLUMNS = {
 	tags: true,
 	featured: true,
 	featured_sort: true,
+	featured_summary: true,
+	featured_result: true,
 	// Renditions by source id, mapped on import like `profile_photo_id`.
 	logo_id: true,
 	banner_id: true
@@ -281,7 +283,9 @@ export const ROLE_PROJECT_COLUMNS = {
 	outcome: true,
 	tags: true,
 	featured: true,
-	featured_sort: true
+	featured_sort: true,
+	featured_summary: true,
+	featured_result: true
 } as const satisfies Decided<typeof work_experience_projects>;
 
 export const ROLE_PROJECT_TECHNOLOGY_COLUMNS = {
@@ -311,6 +315,8 @@ export const SIDE_PROJECT_COLUMNS = {
 	tags: true,
 	featured: true,
 	featured_sort: true,
+	featured_summary: true,
+	featured_result: true,
 	// Renditions by source id, mapped on import like `profile_photo_id`.
 	image_id: true,
 	banner_id: true,

@@ -1,19 +1,23 @@
 /**
  * What the applicant featured as the showcase's Selected work shows it: one
- * slide each, a teaser on the slide and the whole write-up in the story under
- * the carousel (SelectedWorkCarousel.svelte).
+ * card each (SelectedWorkGrid.svelte), and the whole write-up on a page of its
+ * own (the portfolio's `work/[work]` route, WorkStory.svelte).
  *
- * Kept apart from the markup so what a slide holds is testable without a
+ * Kept apart from the markup so what a card holds is testable without a
  * browser, and so a role project, a side project and a role, which hold
- * different fields, read the same once they are slides.
+ * different fields, read the same once they are cards. That last part is why
+ * a card has two lines of its own (`featured_summary`, `featured_result`):
+ * cutting the first lines off whatever each kind holds made one card a
+ * paragraph cut mid-sentence, the next a single line and the third a job
+ * title with bullets.
  */
 
 import { formatDateRangeVerbose } from '#lib/tools/date-utils.ts';
 import { getSideProjectLogoUrl, getWorkExperienceLogoUrl } from '#lib/utils/entity-media-url.ts';
 import { featuredKey, type FeaturedWork, type Row, type SiteLists } from '../site-lists';
 
-/** How many technologies a slide names before "+N"; the story names them all. */
-export const SLIDE_TECHNOLOGIES = 6;
+/** How many technologies a card names before "+N"; the story names them all. */
+export const SLIDE_TECHNOLOGIES = 4;
 
 export interface WorkSlide {
 	key: string;
@@ -37,6 +41,12 @@ export interface WorkSlide {
 	/** A side project's highlights. */
 	points: string[];
 	technologies: string[];
+	/** The card's sentence: what the work is. The applicant's own, else the story's first. */
+	summary: string | null;
+	/** The card's result line. The applicant's own, else the outcome's or a highlight's first sentence. */
+	result: string | null;
+	/** The last part of its page's address: the key, then the name for whoever reads the link. */
+	slug: string;
 }
 
 /** Paragraphs as the applicant typed them: split on blank lines. */
@@ -49,16 +59,77 @@ export function paragraphs(text: unknown): string[] {
 }
 
 /**
- * Whether a slide has a story to open. The teaser clips its text to a few
- * lines, and how much that hides depends on the width it is read at, so any
- * write-up at all gets one; a project that is only a name and a stack has a
- * story only when the slide cannot name its whole stack.
+ * A text's first sentence: up to the first full stop, question or exclamation
+ * mark that ends a sentence, so "0.2 seconds" and "www.example.com" do not
+ * end one. The whole text when it has no such mark.
  */
-export function hasStory(slide: WorkSlide): boolean {
-	return (
-		slide.story.length + slide.outcome.length + slide.points.length > 0 ||
-		slide.technologies.length > SLIDE_TECHNOLOGIES
-	);
+export function firstSentence(text: string | undefined): string | null {
+	const t = text?.trim();
+	if (!t) return null;
+	const m = t.match(/^[\s\S]*?[.!?](?=\s|$)/);
+	return (m ? m[0] : t).trim();
+}
+
+const own = (value: unknown): string | null =>
+	typeof value === 'string' && value.trim() ? value.trim() : null;
+
+/**
+ * The card's two lines: the applicant's own where they wrote them, else the
+ * first sentence of the story, and of the outcome or the first highlight.
+ */
+function cardLines(
+	row: Row,
+	story: string[],
+	outcome: string[],
+	points: string[]
+): Pick<WorkSlide, 'summary' | 'result'> {
+	return {
+		summary: own(row.featured_summary) ?? firstSentence(story[0]),
+		result: own(row.featured_result) ?? firstSentence(outcome[0] ?? points[0])
+	};
+}
+
+/**
+ * A name as a card's title: without a closing "(Lit / Web Components)", which
+ * names the stack the card's technologies name anyway and made a title of
+ * four lines. The page keeps the whole name.
+ */
+export function cardTitle(name: string): string {
+	const short = name.replace(/\s*\([^()]*\)\s*$/, '').trim();
+	return short || name;
+}
+
+/** Words for an address: lower case, letters and digits, hyphens between. */
+function slugWords(name: string): string {
+	return name
+		.normalize('NFKD')
+		.replace(/[\u0300-\u036f]/g, '')
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-+|-+$/g, '');
+}
+
+/** At most `max` characters, cut between words rather than inside one. */
+function clipWords(words: string, max: number): string {
+	if (words.length <= max) return words;
+	const cut = words.slice(0, max + 1);
+	const end = cut.lastIndexOf('-');
+	return end > 0 ? cut.slice(0, end) : words.slice(0, max);
+}
+
+/**
+ * A work page's address part: `role-267-scaled-the-ticket-shop`. Only the key
+ * is read back (`parseWorkSlug`), so renaming the work keeps old links working.
+ */
+export function workSlug(key: string, name: string): string {
+	const words = clipWords(slugWords(name), 60);
+	return words ? `${key}-${words}` : key;
+}
+
+/** The featured key at the start of a work page's address, or null. */
+export function parseWorkSlug(slug: string): string | null {
+	const m = slug.match(/^((?:role|side|experience)-\d+)(?:-|$)/);
+	return m ? m[1] : null;
 }
 
 /**
@@ -72,22 +143,29 @@ function roleSlide(
 	show: SiteLists['show']
 ): WorkSlide {
 	const { role } = item;
+	const key = featuredKey(item);
+	const name = String(role.position || role.name || '');
+	const story = paragraphs(role.summary);
+	const points = show(role.work_experience_achievements as Row[] | undefined, 'achievement')
+		.map((a) => a.description)
+		.filter((d): d is string => typeof d === 'string' && d.trim() !== '');
 	return {
-		key: featuredKey(item),
+		key,
 		context: String(role.name ?? ''),
 		logo: getWorkExperienceLogoUrl(role),
-		name: String(role.position || role.name || ''),
+		name,
 		link: null,
 		role: null,
 		period: role.start_date ? formatDateRangeVerbose(role.start_date, role.end_date) : null,
-		story: paragraphs(role.summary),
+		story,
 		outcome: [],
-		points: show(role.work_experience_achievements as Row[] | undefined, 'achievement')
-			.map((a) => a.description)
-			.filter((d): d is string => typeof d === 'string' && d.trim() !== ''),
+		points,
 		technologies: show(role.work_experience_technologies as Row[] | undefined, 'technology')
 			.map((t) => t.name)
-			.filter((name): name is string => typeof name === 'string' && name.trim() !== '')
+			.filter((name): name is string => typeof name === 'string' && name.trim() !== ''),
+		...cardLines(role, story, [], points),
+		// The employer as well: "ai-trainer" alone says nothing in a link.
+		slug: workSlug(key, `${role.name ?? ''} ${name}`)
 	};
 }
 
@@ -112,24 +190,31 @@ export function workSlides(
 		)
 			.map((t) => t.name)
 			.filter((name): name is string => typeof name === 'string' && name.trim() !== '');
+		const key = featuredKey(item);
+		const name = String(p.name ?? '');
+		const story = paragraphs(kind === 'role' ? p.description : p.summary);
+		const outcome = kind === 'role' ? paragraphs(p.outcome) : [];
+		const points =
+			kind === 'side'
+				? ((p.side_project_achievements ?? []) as Row[])
+						.map((a) => a.description)
+						.filter((d): d is string => typeof d === 'string' && d.trim() !== '')
+				: [];
 		return {
-			key: featuredKey(item),
+			key,
 			context: kind === 'role' ? String(p.company ?? '') : sideLabel,
 			logo:
 				kind === 'side' ? getSideProjectLogoUrl(p) : role ? getWorkExperienceLogoUrl(role) : null,
-			name: String(p.name ?? ''),
+			name,
 			link: p.url || (kind === 'side' ? p.repo_url : null) || null,
 			role: p.project_role || null,
 			period: p.start_date ? formatDateRangeVerbose(p.start_date, p.end_date) : null,
-			story: paragraphs(kind === 'role' ? p.description : p.summary),
-			outcome: kind === 'role' ? paragraphs(p.outcome) : [],
-			points:
-				kind === 'side'
-					? ((p.side_project_achievements ?? []) as Row[])
-							.map((a) => a.description)
-							.filter((d): d is string => typeof d === 'string' && d.trim() !== '')
-					: [],
-			technologies
+			story,
+			outcome,
+			points,
+			technologies,
+			...cardLines(p, story, outcome, points),
+			slug: workSlug(key, name)
 		};
 	});
 }

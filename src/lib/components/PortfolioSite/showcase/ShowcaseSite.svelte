@@ -84,8 +84,9 @@
 	import CodeMinimap from './CodeMinimap.svelte';
 	import InfoBoxes from './InfoBoxes.svelte';
 	import TechTags from './TechTags.svelte';
-	import SelectedWorkCarousel from './SelectedWorkCarousel.svelte';
-	import { workSlides } from './work-slides';
+	import SelectedWorkGrid from './SelectedWorkGrid.svelte';
+	import WorkStory from './WorkStory.svelte';
+	import { workSlides, type WorkSlide } from './work-slides';
 	import PortfolioNav from './PortfolioNav.svelte';
 	import PortfolioSeo from '../PortfolioSeo.svelte';
 	import type { PortfolioSeoUrls } from '#lib/portfolio-seo.ts';
@@ -125,6 +126,17 @@
 		blogHref?: string | null;
 		/** Each shown project's posts, keyed `role_project:<id>` / `side_project:<id>`. */
 		projectPosts?: Record<string, PostLink[]>;
+		/** What a link to a featured work's own page carries: the share token, the language. */
+		workQuery?: string;
+		/**
+		 * One featured work's own page (the `work/[work]` route): the frame
+		 * prints its story in place of the site's sections.
+		 */
+		work?: WorkSlide | null;
+		/** Whether that page may be indexed; the load says, from how it was reached. */
+		workIndexable?: boolean;
+		/** From that page back to Selected work. */
+		backHref?: string | null;
 	}
 
 	let {
@@ -140,7 +152,11 @@
 		seo = null,
 		posts = [],
 		blogHref = null,
-		projectPosts = {}
+		projectPosts = {},
+		workQuery = '',
+		work = null,
+		workIndexable = false,
+		backHref = null
 	}: Props = $props();
 
 	const config = $derived(theme.config);
@@ -155,6 +171,9 @@
 	// What the career prints in full and what it lists briefly; see site-lists.ts.
 	const career = $derived(careerView(lists, config, new Date(), page));
 	const slides = $derived(workSlides(lists.featured, show, lists.work, 'Side project'));
+	const workHref = (slide: WorkSlide) =>
+		resolve('/p/[slug]/portfolio/work/[work]', { slug: String(profile.slug), work: slide.slug }) +
+		workQuery;
 
 	// The career card, and the two boxes beside the About me: Key skills from
 	// the Skills (key-skills.ts), Services from its own highlight rows.
@@ -272,6 +291,8 @@
 	// The work and the quotes come after the About me's button, so the page
 	// ends on one of its own, unless the About me is already the last thing.
 	const closingContact = $derived.by(() => {
+		// A work's own page prints none of the sections, so it always closes with the offer.
+		if (work) return !!contactState;
 		const last = blocks[blocks.length - 1];
 		return !!contactState && !(last?.kind === 'band' && last.section === 'about');
 	});
@@ -358,9 +379,13 @@
 
 	const year = new Date().getFullYear();
 	const metaTitle = $derived(
-		[profile.name, page === 'cv' ? 'Full CV' : profile.title].filter(Boolean).join(' - ')
+		[work?.name ?? null, profile.name, work ? null : page === 'cv' ? 'Full CV' : profile.title]
+			.filter(Boolean)
+			.join(' - ')
 	);
-	const metaDescription = $derived(profile.headline ?? profile.summary ?? '');
+	const metaDescription = $derived(
+		work ? (work.summary ?? '') : (profile.headline ?? profile.summary ?? '')
+	);
 
 	const aboutBoxes = $derived(
 		[
@@ -395,7 +420,7 @@
 
 <svelte:head>
 	<title>{metaTitle || 'Portfolio'}</title>
-	{#if page === 'cv'}
+	{#if page === 'cv' || (work && !workIndexable)}
 		<!-- The private page: the load sends X-Robots-Tag too, this is for crawlers that read only the HTML. -->
 		<meta name="robots" content="noindex, nofollow" />
 	{:else}
@@ -410,7 +435,7 @@
 		<link rel="icon" href={assetUrl(config.assets.favicon)} />
 	{/if}
 </svelte:head>
-{#if seo && page !== 'cv'}
+{#if seo && page !== 'cv' && !work}
 	<PortfolioSeo {profile} {config} urls={seo} />
 {/if}
 
@@ -450,7 +475,11 @@
 					</div>
 				</header>
 			{/if}
-			{#each blocks as block, b (b)}
+			{#if work}
+				<WorkStory {work} {backHref} />
+			{/if}
+			<!-- A work's own page prints its story instead of the sections. -->
+			{#each work ? [] : blocks as block, b (b)}
 				{#if block.kind === 'band' && block.section === 'header'}
 					<header
 						class="hero transition-colors"
@@ -604,9 +633,10 @@
 						{/if}
 					</section>
 				{:else if block.kind === 'band' && block.section === 'featured'}
-					<SelectedWorkCarousel
+					<SelectedWorkGrid
 						{slides}
 						title={title('featured')}
+						hrefFor={workHref}
 						{aos}
 						moreHref={page === 'home' ? cvHref : null}
 					/>
@@ -1142,7 +1172,7 @@
 				{/if}
 			{/each}
 
-			{#if posts.length && blogHref && page !== 'cv'}
+			{#if posts.length && blogHref && page !== 'cv' && !work}
 				<div class="w-full bg-(--pf-shade) transition-colors print:hidden">
 					<div class="mx-auto flex max-w-[885px] flex-col gap-8 px-4 py-16 min-[40rem]:px-10">
 						<Card title="Writing" icon={faNewspaper} {aos}>
