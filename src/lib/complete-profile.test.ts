@@ -2,8 +2,8 @@
  * The complete profile prints every row the profile holds: the ones tagged off
  * every document, a role's projects that no document prints, and each list in
  * full. What it leaves out is only what is empty. What the applicant keeps off
- * the resume and the CV prints under a heading of its own, and a skill prints
- * with its level and years.
+ * the resume and the CV prints after what they show, skills and technologies
+ * under a heading of their own, and a skill prints with its level and years.
  */
 import { describe, expect, it } from 'vitest';
 import { completeProfileDocument } from './complete-profile';
@@ -33,8 +33,9 @@ const tree = {
 			// On the CV alone: still a row the applicant prints.
 			tags: ['cv'],
 			work_experience_achievements: [
-				{ description: 'Shipped the checkout.', tags: [] },
+				// First in the applicant's order, last on the page.
 				{ description: 'Kept off the CV.', tags: OFF_DOCUMENTS },
+				{ description: 'Shipped the checkout.', tags: [] },
 				{ description: '   ', tags: [] }
 			],
 			work_experience_technologies: [
@@ -109,30 +110,28 @@ describe('completeProfileDocument', () => {
 	const doc = completeProfileDocument(tree);
 	const section = (key: string) => doc.sections.find((s) => s.key === key);
 
-	it('prints a role, with what the applicant keeps off the documents set apart', () => {
+	it('prints a role, with what the applicant keeps off the documents last', () => {
 		const role = section('workExperience')!.entries[0];
 		expect(role.title).toBe('Acme Corp | Austin, US (remote) | Lead Engineer | 03/2019 - Present');
 		expect(role.paragraphs).toEqual([
 			{ italic: true, text: 'Online retailer' },
 			{ text: 'Led the platform team.' }
 		]);
-		expect(role.bullets.map((b) => b.text)).toEqual(['Shipped the checkout.']);
-		expect(role.heldBackBullets.map((b) => b.text)).toEqual(['Kept off the CV.']);
+		// No heading sets the second bullet apart: its place says it.
+		expect(role.bullets.map((b) => b.text)).toEqual(['Shipped the checkout.', 'Kept off the CV.']);
 		expect(role.facts).toEqual([
 			{ label: 'Technologies', text: 'Python, Postgres' },
 			{ label: 'Also worked with', text: 'Ansible' }
 		]);
-		expect(doc.heldBackHeading).toBe('Not on my standard CV');
 	});
 
 	it('prints a role tagged off every document after the others, whole', () => {
 		const work = section('workExperience')!;
-		expect(work.entries).toHaveLength(1);
-		const [role] = work.heldBackEntries;
+		expect(work.entries).toHaveLength(2);
+		const role = work.entries[1];
 		expect(role.title).toBe('Example Studio | Intern | 02/2009 - 07/2009');
-		// Nothing inside it is set apart a second time.
+		// Nothing inside it is set apart or moved: none of it is on a document.
 		expect(role.bullets.map((b) => b.text)).toEqual(['Fixed bugs.', 'Wrote a forum.']);
-		expect(role.heldBackBullets).toEqual([]);
 		expect(role.facts).toEqual([{ label: 'Technologies', text: 'PHP, jQuery' }]);
 	});
 
@@ -141,8 +140,7 @@ describe('completeProfileDocument', () => {
 			certificates: [{ name: 'Typing Diploma', tags: OFF_DOCUMENTS }]
 		});
 		expect(only.sections.map((s) => s.key)).toEqual(['certificates']);
-		expect(only.sections[0].entries).toEqual([]);
-		expect(only.sections[0].heldBackEntries[0].title).toBe('Typing Diploma');
+		expect(only.sections[0].entries.map((e) => e.title)).toEqual(['Typing Diploma']);
 	});
 
 	it("prints a role's projects, which no resume or CV does", () => {
@@ -250,10 +248,8 @@ describe('completeProfileDocument', () => {
 		expect(section('education')!.entries[0].title).toBe(
 			'Computer Science, BSc, Graduation Year 2012 | Example University, Austin'
 		);
-		expect(section('certificates')!.entries[0].title).toBe(
-			'Cloud Practitioner, Example Cloud, 2021'
-		);
-		expect(section('certificates')!.heldBackEntries.map((e) => e.title)).toEqual([
+		expect(section('certificates')!.entries.map((e) => e.title)).toEqual([
+			'Cloud Practitioner, Example Cloud, 2021',
 			'Typing Diploma, 2001'
 		]);
 		expect(section('languages')!.entries[0].facts).toEqual([{ label: 'English', text: 'Native' }]);
@@ -268,6 +264,6 @@ describe('completeProfileDocument', () => {
 		expect(nl.projectsHeading).toBe('Projecten');
 		expect(nl.sections.find((s) => s.key === 'workExperience')!.heading).toBe('Werkervaring');
 		expect(nl.sections[1].entries[0].projects[0].paragraphs[1].label).toBe('Resultaat');
-		expect(nl.heldBackHeading).toBe('Niet op mijn standaard-cv');
+		expect(nl.sections[1].entries[0].facts[1].label).toBe('Ook mee gewerkt');
 	});
 });

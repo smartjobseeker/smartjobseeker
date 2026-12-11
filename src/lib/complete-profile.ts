@@ -9,11 +9,16 @@
  * document: no version, no override, every row of every list.
  *
  * Tags take nothing off it, but they are not ignored either. What the applicant
- * keeps off both the resume and the CV prints under a heading of its own, and a
- * skill prints with its level and years. Without that, a reader who matches on
- * keywords cannot tell a skill the applicant leads with from one they once
- * touched, and the applicant's own selection is lost in the one document that
- * goes to someone who makes selections for them.
+ * keeps off both the resume and the CV prints after what they show: a role's
+ * held-back bullets after its others, a held-back role, project or course last
+ * in its section. Skills and technologies kept off the documents also get a
+ * heading, "Also worked with", and a skill prints with its level and years.
+ * Without that, a reader who matches on keywords cannot tell a skill the
+ * applicant leads with from one they once touched.
+ *
+ * Bullets and entries get no heading. They had one ("Not on my standard CV"),
+ * and it told the reader that something was left out without saying why, which
+ * made a strong line read as a doubtful one. The order says enough.
  *
  * It is built here as a plain model, and two renderers read the model: the page
  * at /p/[slug]/complete (which the PDF prints) and the Word file
@@ -62,9 +67,8 @@ export interface CompleteEntry {
 	note?: string;
 	links: CompleteLink[];
 	paragraphs: CompleteParagraph[];
+	/** The bullets on the resume or the CV first, then the ones kept off both. */
 	bullets: CompleteFact[];
-	/** Bullets kept off the resume and the CV, printed after the others under the document's heading for them. */
-	heldBackBullets: CompleteFact[];
 	facts: CompleteFact[];
 	/** A role's projects, printed under it with their own lead lines. */
 	projects: CompleteEntry[];
@@ -73,9 +77,8 @@ export interface CompleteEntry {
 export interface CompleteSection {
 	key: string;
 	heading: string;
+	/** The entries on the resume or the CV first, then the ones kept off both. */
 	entries: CompleteEntry[];
-	/** Entries kept off the resume and the CV, printed after the others under the document's heading for them. */
-	heldBackEntries: CompleteEntry[];
 	/** A line after the last entry, like the references' "on request". */
 	footer?: string;
 }
@@ -88,8 +91,6 @@ export interface CompleteDocument {
 	sections: CompleteSection[];
 	/** The heading over a role's projects, in the document's language. */
 	projectsHeading: string;
-	/** The heading over entries and bullets kept off the resume and the CV. */
-	heldBackHeading: string;
 	locale: string | null;
 }
 
@@ -208,7 +209,6 @@ function entry(fields: Partial<CompleteEntry> & { title: string }): CompleteEntr
 		links: [],
 		paragraphs: [],
 		bullets: [],
-		heldBackBullets: [],
 		facts: [],
 		projects: [],
 		...fields
@@ -341,7 +341,8 @@ export function completeProfileDocument(
 	/**
 	 * A list of technologies: the ones the applicant prints, and after them the
 	 * ones kept off the documents. `whole` is for a list inside an entry that is
-	 * itself kept off them, where setting some apart again would say nothing.
+	 * itself kept off them, where none of it prints on a document and setting
+	 * some apart would say nothing.
 	 */
 	const technologies = (
 		rows: Array<{ name?: Text; tags?: Tags }> | undefined,
@@ -362,8 +363,12 @@ export function completeProfileDocument(
 			),
 			note: clean(role.note) || undefined,
 			paragraphs: [...paragraph(role.description, { italic: true }), ...paragraph(role.summary)],
-			bullets: bulletsOf(whole ? (role.work_experience_achievements ?? []) : achievements.shown),
-			heldBackBullets: whole ? [] : bulletsOf(achievements.held),
+			// A role kept off the documents keeps its bullets in their own order.
+			bullets: bulletsOf(
+				whole
+					? (role.work_experience_achievements ?? [])
+					: [...achievements.shown, ...achievements.held]
+			),
 			facts: technologies(role.work_experience_technologies, whole),
 			// A role's projects print on no document, so nothing of theirs is held
 			// back from one: each prints here whole, technologies included.
@@ -481,37 +486,37 @@ export function completeProfileDocument(
 		heading: TemplateLabelKey,
 		entries: CompleteEntry[],
 		rest: Partial<CompleteSection> = {}
-	): CompleteSection => ({ key, heading: t(heading), entries, heldBackEntries: [], ...rest });
+	): CompleteSection => ({ key, heading: t(heading), entries, ...rest });
 	const sections: CompleteSection[] = [
 		section(
 			'summary',
 			'summary',
 			summary ? [entry({ title: '', paragraphs: paragraph(summary) })] : []
 		),
-		section(
-			'workExperience',
-			'workExperience',
-			roles.shown.map((role) => roleEntry(role, false)),
-			{ heldBackEntries: roles.held.map((role) => roleEntry(role, true)) }
-		),
-		// Skills have one heading of their own for what is kept off the
-		// documents, worded for a list of names rather than for an entry.
+		section('workExperience', 'workExperience', [
+			...roles.shown.map((role) => roleEntry(role, false)),
+			...roles.held.map((role) => roleEntry(role, true))
+		]),
+		// Skills are the one list with a heading for what is kept off the
+		// documents: a name alone cannot show where it stands.
 		section('skills', 'skills', [
 			...(shownSkills.length ? [entry({ title: '', bullets: shownSkills })] : []),
 			...(heldSkills.length ? [entry({ title: t('alsoWorkedWith'), bullets: heldSkills })] : [])
 		]),
+		section('sideProjects', 'sideProjects', [
+			...sideProjects.shown.map((project) => sideProjectEntry(project, false)),
+			...sideProjects.held.map((project) => sideProjectEntry(project, true))
+		]),
 		section(
-			'sideProjects',
-			'sideProjects',
-			sideProjects.shown.map((project) => sideProjectEntry(project, false)),
-			{ heldBackEntries: sideProjects.held.map((project) => sideProjectEntry(project, true)) }
+			'education',
+			'education',
+			[...educations.shown, ...educations.held].map(educationEntry)
 		),
-		section('education', 'education', educations.shown.map(educationEntry), {
-			heldBackEntries: educations.held.map(educationEntry)
-		}),
-		section('certificates', 'certificates', certificates.shown.map(certificateEntry), {
-			heldBackEntries: certificates.held.map(certificateEntry)
-		}),
+		section(
+			'certificates',
+			'certificates',
+			[...certificates.shown, ...certificates.held].map(certificateEntry)
+		),
 		section(
 			'languages',
 			'languages',
@@ -530,9 +535,8 @@ export function completeProfileDocument(
 		title: clean(profile.title),
 		subtitle: clean(profile.subtitle),
 		contact,
-		sections: sections.filter((s) => s.entries.length > 0 || s.heldBackEntries.length > 0),
+		sections: sections.filter((s) => s.entries.length > 0),
 		projectsHeading: t('projects'),
-		heldBackHeading: t('notOnStandardCv'),
 		locale
 	};
 }

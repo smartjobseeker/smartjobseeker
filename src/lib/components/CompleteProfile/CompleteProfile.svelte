@@ -102,10 +102,6 @@
 	{#if entry.bullets.length > 0}
 		{@render bulletList(entry.bullets)}
 	{/if}
-	{#if entry.heldBackBullets.length > 0}
-		<div class="mt-1 break-after-avoid font-bold">{document.heldBackHeading}:</div>
-		{@render bulletList(entry.heldBackBullets)}
-	{/if}
 	<!-- The closing line (an entry's technologies) does not open a page alone. -->
 	{#each entry.facts as item, index (index)}
 		<div class="mt-1 break-before-avoid">
@@ -166,15 +162,6 @@
 			{#each section.entries as entry, index (index)}
 				{@render entryBlock(entry)}
 			{/each}
-
-			{#if section.heldBackEntries.length > 0}
-				<div class="mt-4 mb-2 break-after-avoid font-bold underline">
-					{document.heldBackHeading}
-				</div>
-				{#each section.heldBackEntries as entry, index (index)}
-					{@render entryBlock(entry)}
-				{/each}
-			{/if}
 
 			{#if section.footer}
 				<p class="mt-2 font-semibold">{section.footer}</p>
