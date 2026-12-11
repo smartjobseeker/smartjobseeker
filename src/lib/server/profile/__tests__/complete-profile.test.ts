@@ -58,10 +58,9 @@ describe('loadCompleteProfile', () => {
 		expect(complete.locale).toBeNull();
 		// The role kept off the documents is in it, after the one that is on them.
 		const [work] = complete.document.sections;
-		expect(work.entries.map((e) => e.title)).toEqual([
-			'Example Labs | Engineer | 01/2015 - 02/2019'
-		]);
-		expect(work.heldBackEntries[0].projects).toHaveLength(1);
+		expect(work.entries[0].title).toBe('Example Labs | Engineer | 01/2015 - 02/2019');
+		expect(work.entries).toHaveLength(2);
+		expect(work.entries[1].projects).toHaveLength(1);
 	});
 
 	it.each([
@@ -106,14 +105,11 @@ describe('completeProfileDocx', () => {
 		]) {
 			expect(xml).toContain(text);
 		}
-		// What is kept off the documents comes after its heading: the bullet
-		// inside its role, the whole role at the end of its section.
+		// What is kept off the documents comes last, with no heading over it:
+		// the bullet inside its role, the whole role at the end of its section.
 		const at = (text: string) => xml.indexOf(text);
-		const bulletHeading = at('Not on my standard CV:');
-		const roleHeading = xml.lastIndexOf('Not on my standard CV');
-		expect(bulletHeading).toBeGreaterThan(at('Built the importer.'));
-		expect(at('Ran the office network.')).toBeGreaterThan(bulletHeading);
-		expect(roleHeading).toBeGreaterThan(at('Ran the office network.'));
-		expect(at('Acme Corp')).toBeGreaterThan(roleHeading);
+		expect(at('Ran the office network.')).toBeGreaterThan(at('Built the importer.'));
+		expect(at('Acme Corp')).toBeGreaterThan(at('Ran the office network.'));
+		expect(xml).not.toContain('standard CV');
 	});
 });

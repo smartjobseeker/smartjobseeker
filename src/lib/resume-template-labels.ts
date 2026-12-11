@@ -42,8 +42,7 @@ export type TemplateLabelKey =
 	| 'outcome'
 	| 'repository'
 	| 'completeProfile'
-	| 'alsoWorkedWith'
-	| 'notOnStandardCv';
+	| 'alsoWorkedWith';
 
 export const TEMPLATE_LABELS: Readonly<Record<TemplateLabelKey, Readonly<Record<string, string>>>> =
 	{
@@ -237,22 +236,14 @@ export const TEMPLATE_LABELS: Readonly<Record<TemplateLabelKey, Readonly<Record<
 			fr: 'Profil complet',
 			es: 'Perfil completo'
 		},
-		// The two headings the complete profile puts over what the applicant
-		// keeps off the resume and the CV: skills and technologies under the
-		// first, whole entries and achievements under the second.
+		// The heading the complete profile puts over the skills and technologies
+		// the applicant keeps off the resume and the CV.
 		alsoWorkedWith: {
 			en: 'Also worked with',
 			nl: 'Ook mee gewerkt',
 			de: 'Auch gearbeitet mit',
 			fr: 'Également pratiqué',
 			es: 'También con experiencia en'
-		},
-		notOnStandardCv: {
-			en: 'Not on my standard CV',
-			nl: 'Niet op mijn standaard-cv',
-			de: 'Nicht in meinem Standard-Lebenslauf',
-			fr: 'Hors de mon CV standard',
-			es: 'Fuera de mi CV estándar'
 		}
 	};
 

@@ -56,14 +56,14 @@ function linkLines(links: CompleteLink[]): Paragraph[] {
 }
 
 /** The document's own headings, which an entry prints inside itself. */
-type Headings = Pick<CompleteDocument, 'projectsHeading' | 'heldBackHeading'>;
+type Headings = Pick<CompleteDocument, 'projectsHeading'>;
 
 /** A bold line over a group inside a section or an entry, kept with what follows it. */
-function groupHeading(text: string, before: number, underline = true): Paragraph {
+function groupHeading(text: string, before: number): Paragraph {
 	return new Paragraph({
 		keepNext: true,
 		spacing: { before },
-		children: [new TextRun({ text, bold: true, ...(underline ? { underline: {} } : {}) })]
+		children: [new TextRun({ text, bold: true, underline: {} })]
 	});
 }
 
@@ -95,12 +95,6 @@ function entryParagraphs(entry: CompleteEntry, level: 0 | 1, headings: Headings)
 	}
 	for (const item of entry.bullets) {
 		out.push(new Paragraph({ bullet: { level: 0 }, children: labelled(item) }));
-	}
-	if (entry.heldBackBullets.length > 0) {
-		out.push(groupHeading(`${headings.heldBackHeading}:`, 60, false));
-		for (const item of entry.heldBackBullets) {
-			out.push(new Paragraph({ bullet: { level: 0 }, children: labelled(item) }));
-		}
 	}
 	for (const item of entry.facts) {
 		out.push(new Paragraph({ children: labelled(item) }));
@@ -150,12 +144,6 @@ export async function completeProfileDocx(document: CompleteDocument): Promise<B
 		);
 		for (const entry of section.entries) {
 			children.push(...entryParagraphs(entry, 0, document));
-		}
-		if (section.heldBackEntries.length > 0) {
-			children.push(groupHeading(document.heldBackHeading, 200));
-			for (const entry of section.heldBackEntries) {
-				children.push(...entryParagraphs(entry, 0, document));
-			}
 		}
 		if (section.footer) {
 			children.push(
