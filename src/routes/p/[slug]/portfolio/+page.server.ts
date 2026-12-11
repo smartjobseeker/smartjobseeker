@@ -30,6 +30,7 @@ import { portfolioBusiness } from '#lib/server/profile/portfolio-business.ts';
 import {
 	homePageProfile,
 	portfolioHrefs,
+	portfolioQuery,
 	sitePageProfile
 } from '#lib/server/profile/portfolio-pages.ts';
 import { hasPrivateCv, type PortfolioPage } from '#lib/portfolio-themes.ts';
@@ -109,6 +110,8 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, getCl
 		page,
 		homeHref: hrefs?.home ?? null,
 		cvHref: hrefs?.cv ?? null,
+		// What a link to a featured work's own page carries: see work/[work].
+		workQuery: portfolioQuery(url, owner, accessResult.accessType === 'token' ? token : null),
 		seo: portfolioSeoUrls(theme.config, getBaseUrl(), profile.slug ?? slug)
 	};
 };

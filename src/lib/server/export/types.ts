@@ -436,6 +436,9 @@ export interface ExportedWorkExperience {
 	featured?: boolean;
 	/** Its place in Selected work when ordered by hand. In no export before 2026-11-11. */
 	featured_sort?: number | null;
+	/** Its Selected work card's own two lines. In no export before 2026-12-11. */
+	featured_summary?: string | null;
+	featured_result?: string | null;
 	/** Files under `media/`, in an archive from before the media library. */
 	logo_path?: string;
 	banner_path?: string;
@@ -480,6 +483,9 @@ export interface ExportedWorkExperienceProject {
 	featured?: boolean;
 	/** Its place in Selected work when ordered by hand. In no export before 2026-11-11. */
 	featured_sort?: number | null;
+	/** Its Selected work card's own two lines. In no export before 2026-12-11. */
+	featured_summary?: string | null;
+	featured_result?: string | null;
 	technologies: ExportedWorkExperienceProjectTechnology[];
 }
 
@@ -513,6 +519,9 @@ export interface ExportedSideProject {
 	featured?: boolean;
 	/** Its place in Selected work when ordered by hand. In no export before 2026-11-11. */
 	featured_sort?: number | null;
+	/** Its Selected work card's own two lines. In no export before 2026-12-11. */
+	featured_summary?: string | null;
+	featured_result?: string | null;
 	achievements: ExportedSideProjectAchievement[];
 	technologies: ExportedSideProjectTechnology[];
 }

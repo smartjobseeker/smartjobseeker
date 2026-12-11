@@ -24,7 +24,7 @@ const ROLE_COLUMNS = ['id', 'name', 'sort', 'tags', 'logo_id'] as const;
 
 /**
  * What a featured role adds to those for its own slide (work-slides.ts
- * `roleSlide`): its title, dates and summary. Its achievements and
+ * `roleSlide`): its title, dates, summary and card lines. Its achievements and
  * technologies come through `shownRows`.
  */
 const FEATURED_ROLE_COLUMNS = [
@@ -34,7 +34,9 @@ const FEATURED_ROLE_COLUMNS = [
 	'position',
 	'start_date',
 	'end_date',
-	'summary'
+	'summary',
+	'featured_summary',
+	'featured_result'
 ] as const;
 
 const pick = (row: Row, columns: readonly string[]): Row =>
@@ -207,12 +209,22 @@ export function portfolioHrefs(
 	url: URL,
 	owner: boolean
 ): { home: string; cv: string } {
+	const query = portfolioQuery(url, owner);
+	const base = `/p/${encodeURIComponent(slug)}/portfolio`;
+	return { home: `${base}${query}`, cv: `${base}/cv${query}` };
+}
+
+/**
+ * The query a link to another page of the site carries, as `portfolioHrefs`
+ * keeps it, plus a share link's token when the visitor came in with one, which
+ * the next page needs to open at all (`?t=`, see portfolio-site.ts).
+ */
+export function portfolioQuery(url: URL, owner: boolean, token: string | null = null): string {
 	const keep = new URLSearchParams();
 	for (const name of owner ? ['lang', 'theme', 'version'] : ['lang']) {
 		const value = url.searchParams.get(name);
 		if (value) keep.set(name, value);
 	}
-	const query = keep.toString() ? `?${keep}` : '';
-	const base = `/p/${encodeURIComponent(slug)}/portfolio`;
-	return { home: `${base}${query}`, cv: `${base}/cv${query}` };
+	if (token) keep.set('t', token);
+	return keep.toString() ? `?${keep}` : '';
 }

@@ -20,6 +20,8 @@
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import ShowOnSwitches from '#lib/components/ShowOnSwitches.svelte';
 	import FeaturedSwitch from '#lib/components/FeaturedSwitch.svelte';
+	import FeaturedCardFields from '#lib/components/FeaturedCardFields.svelte';
+	import { firstSentence } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import ProjectRepoFetch from '#lib/components/ProjectRepoFetch.svelte';
 	import ProjectSuggestions from '#lib/components/ProjectSuggestions.svelte';
@@ -244,6 +246,25 @@
 					row.field.flush();
 				}}
 			/>
+			{#if row.data.featured}
+				<FeaturedCardFields
+					summary={row.data.featured_summary}
+					result={row.data.featured_result}
+					fallbackSummary={firstSentence(row.data.description)}
+					fallbackResult={firstSentence(row.data.outcome)}
+					onsave={(patch) => {
+						set({
+							...('featured_summary' in patch
+								? { featured_summary: patch.featured_summary ?? '' }
+								: {}),
+							...('featured_result' in patch
+								? { featured_result: patch.featured_result ?? '' }
+								: {})
+						});
+						row.field.flush();
+					}}
+				/>
+			{/if}
 		</div>
 
 		<ProjectSourcesPointer count={data.sourceCount} href={sourcesHref} />

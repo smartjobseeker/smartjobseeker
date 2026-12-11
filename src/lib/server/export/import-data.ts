@@ -687,7 +687,9 @@ async function importProfileEntities(
 				website: w.website || null,
 				tags: toJsonValue(w.tags),
 				featured: w.featured === true,
-				featured_sort: w.featured_sort ?? null
+				featured_sort: w.featured_sort ?? null,
+				featured_summary: w.featured_summary || null,
+				featured_result: w.featured_result || null
 				// Its logo and banner slots are filled later, like the profile photo.
 			})
 			.returning();
@@ -762,7 +764,9 @@ async function importProfileEntities(
 					outcome: proj.outcome || null,
 					tags: proj.tags ?? null,
 					featured: proj.featured === true,
-					featured_sort: proj.featured_sort ?? null
+					featured_sort: proj.featured_sort ?? null,
+					featured_summary: proj.featured_summary || null,
+					featured_result: proj.featured_result || null
 				})
 				.returning();
 
@@ -832,7 +836,9 @@ async function importProfileEntities(
 				repo_url: sp.repo_url || null,
 				tags: toJsonValue(sp.tags),
 				featured: sp.featured === true,
-				featured_sort: sp.featured_sort ?? null
+				featured_sort: sp.featured_sort ?? null,
+				featured_summary: sp.featured_summary || null,
+				featured_result: sp.featured_result || null
 				// Its image and banner slots are filled later, like the profile photo.
 			})
 			.returning();

@@ -374,6 +374,8 @@ export async function buildProfileExport(
 			tags: work.tags,
 			featured: work.featured || undefined,
 			featured_sort: work.featured_sort ?? undefined,
+			featured_summary: work.featured_summary || undefined,
+			featured_result: work.featured_result || undefined,
 			logo_id: work.logo_id || undefined,
 			banner_id: work.banner_id || undefined,
 			achievements: work.work_experience_achievements.map((a) => ({
@@ -403,6 +405,8 @@ export async function buildProfileExport(
 				tags: p.tags,
 				featured: p.featured || undefined,
 				featured_sort: p.featured_sort ?? undefined,
+				featured_summary: p.featured_summary || undefined,
+				featured_result: p.featured_result || undefined,
 				technologies: p.work_experience_project_technologies.map((t) => ({
 					sort: t.sort,
 					name: t.name || undefined,
@@ -428,6 +432,8 @@ export async function buildProfileExport(
 			tags: proj.tags,
 			featured: proj.featured || undefined,
 			featured_sort: proj.featured_sort ?? undefined,
+			featured_summary: proj.featured_summary || undefined,
+			featured_result: proj.featured_result || undefined,
 			achievements: proj.side_project_achievements.map((a) => ({
 				description: a.description || undefined,
 				sort: a.sort

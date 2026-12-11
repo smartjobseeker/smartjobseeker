@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FEATURED_RESULT_MAX, FEATURED_SUMMARY_MAX } from '#lib/featured-card.ts';
 import { LOGIN_MODES } from '#lib/import-tasks/sign-in.ts';
 import { TASK_BROWSER_PROVIDERS } from '#lib/import-tasks/readiness.ts';
 import { MAX_BELOW_ASK_TOLERANCE_PCT } from '#lib/salary/pay-fit.ts';
@@ -413,6 +414,15 @@ export const educationUpdateSchema = z.object({
 
 // Work experience update
 
+/**
+ * A featured card's own two lines (work-slides.ts): a sentence saying what the
+ * work is, and a short line saying what came of it. Limits: featured-card.ts.
+ */
+const featuredCardFields = {
+	featured_summary: optionalTrimmedString(FEATURED_SUMMARY_MAX),
+	featured_result: optionalTrimmedString(FEATURED_RESULT_MAX)
+};
+
 export const workExperienceBasicSchema = z.object({
 	section: z.literal('basic').optional(),
 	name: requiredTrimmedString('Company name').optional(),
@@ -433,7 +443,8 @@ export const workExperienceBasicSchema = z.object({
 	start_date: z.string().optional().nullable(),
 	end_date: z.string().optional().nullable(),
 	tags: z.array(z.string()).optional().nullable(),
-	featured: z.boolean().optional()
+	featured: z.boolean().optional(),
+	...featuredCardFields
 });
 
 /**
@@ -468,7 +479,8 @@ export const workExperienceProjectBasicSchema = z.object({
 	description: optionalTrimmedString(10000),
 	outcome: optionalTrimmedString(10000),
 	tags: z.array(z.string()).optional().nullable(),
-	featured: z.boolean().optional()
+	featured: z.boolean().optional(),
+	...featuredCardFields
 });
 
 export const workExperienceAchievementBasicSchema = z.object({
@@ -514,7 +526,8 @@ export const sideProjectBasicSchema = z.object({
 	start_date: z.string().optional().nullable(),
 	end_date: z.string().optional().nullable(),
 	tags: z.array(z.string()).optional().nullable(),
-	featured: z.boolean().optional()
+	featured: z.boolean().optional(),
+	...featuredCardFields
 });
 
 /*

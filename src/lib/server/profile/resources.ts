@@ -564,6 +564,18 @@ const VERSION_SLUGS =
 const SITE_PICK =
 	'Which roles and projects the public site shows first, a choice the applicant makes with the Featured switch on the role or project page. It says nothing about the work, so it would only spend contract budget.';
 
+/** A featured card's two lines, the same on a role, a role project and a side project. */
+const FEATURED_CARD = {
+	featured_summary: {
+		kind: 'string',
+		note: 'its site card: what it is, one sentence'
+	},
+	featured_result: {
+		kind: 'string',
+		note: 'its site card: what came of it, one line'
+	}
+} as const;
+
 export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 	work_experience: {
 		table: work_experiences,
@@ -608,7 +620,8 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 			start_date: { kind: 'date' },
 			end_date: { kind: 'date', note: 'empty means they are still there' },
 			tags: { kind: 'stringArray', notForAssistant: VERSION_SLUGS },
-			featured: { kind: 'boolean', notForAssistant: SITE_PICK }
+			featured: { kind: 'boolean', notForAssistant: SITE_PICK },
+			...FEATURED_CARD
 		},
 		required: ['name', 'position'],
 		insertDefaults: {},
@@ -681,7 +694,8 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 			},
 			outcome: { kind: 'string', note: 'what it changed — the result, not the work' },
 			tags: { kind: 'stringArray', notForAssistant: VERSION_SLUGS },
-			featured: { kind: 'boolean', notForAssistant: SITE_PICK }
+			featured: { kind: 'boolean', notForAssistant: SITE_PICK },
+			...FEATURED_CARD
 		},
 		required: ['name', 'work_experience'],
 		insertDefaults: {},
@@ -913,7 +927,8 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 			start_date: { kind: 'date' },
 			end_date: { kind: 'date' },
 			tags: { kind: 'stringArray', notForAssistant: VERSION_SLUGS },
-			featured: { kind: 'boolean', notForAssistant: SITE_PICK }
+			featured: { kind: 'boolean', notForAssistant: SITE_PICK },
+			...FEATURED_CARD
 		},
 		required: ['name'],
 		insertDefaults: {},
