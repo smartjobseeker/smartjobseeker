@@ -936,6 +936,11 @@ call the same tool on the same entry with the new values: that replaces the one
 waiting rather than adding a second, and the result names what it replaced.
 Otherwise, say it is still waiting and move on.
 
+One that says it can no longer be applied ("blocked" gives the reason: its entry
+is gone, its text changed since, what it adds is already there) is not waiting
+on a decision. They can only discard it. Tell them, and ask again for the change
+if it is still wanted.
+
 Only the newest are returned, but the count is always the true one: when it says
 more are waiting than it showed, the ones it did not show were still asked for.
 Raise "limit" before concluding that something is missing from the queue.`,

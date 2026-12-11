@@ -70,22 +70,29 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 }));
 
 const executeCapability = vi.fn();
+const writeRefusal = vi.fn();
+/** How the one capability here that names a parent row keeps hold of it. */
+const parent = { resolve: vi.fn(), follow: vi.fn() };
 
 vi.mock('#lib/server/ai-chat/capabilities.ts', () => ({
 	CAPABILITIES: {
 		edit_work_experience: { title: 'Correct this work experience' },
-		delete_work_experience_project: { title: 'Delete this role project', irreversible: true }
+		delete_work_experience_project: { title: 'Delete this role project', irreversible: true },
+		add_work_experience_technology: { title: 'Add a role technology', parent }
 	},
-	executeCapability: (...args: unknown[]) => executeCapability(...args)
+	executeCapability: (...args: unknown[]) => executeCapability(...args),
+	writeRefusal: (...args: unknown[]) => writeRefusal(...args)
 }));
 
 const {
 	approveRequest,
+	createRequest,
 	readReplaced,
 	rejectRequest,
 	replacePending,
 	requestIdsByEdit,
 	requestPath,
+	requestStanding,
 	requestUrl
 } = await import('../requests');
 
@@ -117,6 +124,11 @@ beforeEach(() => {
 	state.inserts = [];
 	state.rows = [];
 	executeCapability.mockResolvedValue({ ok: true, previous: {}, editId: 55 });
+	writeRefusal.mockResolvedValue(null);
+	parent.resolve.mockResolvedValue(null);
+	parent.follow.mockImplementation((fields: Record<string, unknown>) =>
+		Promise.resolve({ ok: true, fields })
+	);
 });
 
 describe('approveRequest', () => {
@@ -243,6 +255,237 @@ describe('approveRequest', () => {
 	it('needs no confirmation for a change that can be undone', async () => {
 		const outcome = await approveRequest(101, ACTOR, { confirmedDelete: false });
 		expect(outcome).toEqual({ ok: true, editId: 55 });
+	});
+});
+
+/**
+ * An addition names the entry it goes under by that entry's label, and a label
+ * is what the applicant edits. Approving a rename first used to leave every
+ * addition waiting under the old name pointing at nothing: each was refused,
+ * and could only be discarded and asked for again.
+ */
+describe('a request that names a parent row', () => {
+	const TARGET = { id: 12, label: 'their role technologies' };
+	const FIELDS = {
+		'work_experience_technology.name': 'Python',
+		'work_experience_technology.work_experience': 'Engineer at Acme'
+	};
+	const RENAMED = {
+		...FIELDS,
+		'work_experience_technology.work_experience': 'Senior Engineer at Acme'
+	};
+
+	const ask = (capability: string, fields: Record<string, unknown>) =>
+		createRequest({
+			profileId: 12,
+			source: 'mcp',
+			mcpKeyId: 3,
+			capability: capability as never,
+			target: TARGET,
+			fields,
+			previous: {},
+			rationale: 'They used it there.'
+		});
+
+	const waiting = (target: Record<string, unknown>) =>
+		pendingRow({
+			capability: 'add_work_experience_technology',
+			target,
+			fields: FIELDS,
+			previous: {}
+		});
+
+	it('keeps the row the name meant when it was asked for', async () => {
+		parent.resolve.mockResolvedValue(8);
+
+		await ask('add_work_experience_technology', FIELDS);
+
+		expect(parent.resolve).toHaveBeenCalledWith(FIELDS, { profileId: 12, isStaff: false });
+		expect(state.inserts[0].target).toEqual({ ...TARGET, parentId: 8 });
+		// The name stays as it was asked: it is what the card shows until the row
+		// is called something else.
+		expect(state.inserts[0].fields).toEqual(FIELDS);
+	});
+
+	it('keeps none for a name that reaches no single row, or a capability that names none', async () => {
+		await ask('add_work_experience_technology', FIELDS);
+		await ask('edit_work_experience', { 'work_experience.summary': 'new' });
+
+		expect(state.inserts.map((insert) => insert.target)).toEqual([TARGET, TARGET]);
+	});
+
+	it('files it under that row as it is called by the time it is approved', async () => {
+		state.claimed = [waiting({ ...TARGET, parentId: 8 })];
+		parent.follow.mockResolvedValue({ ok: true, fields: RENAMED });
+
+		const outcome = await approveRequest(101, ACTOR);
+
+		expect(outcome).toEqual({ ok: true, editId: 55 });
+		expect(parent.follow).toHaveBeenCalledWith(FIELDS, 8, ACTOR);
+		expect(executeCapability).toHaveBeenCalledWith(
+			'add_work_experience_technology',
+			// Without the id that rode on it: an edit's target goes into the history.
+			TARGET,
+			ACTOR,
+			RENAMED,
+			'mcp',
+			{ expected: {} }
+		);
+	});
+
+	it('refuses, and keeps the request, when the row is gone', async () => {
+		state.claimed = [waiting({ ...TARGET, parentId: 8 })];
+		parent.follow.mockResolvedValue({
+			ok: false,
+			error: 'The work experience this was to be added to is no longer there.'
+		});
+
+		const outcome = await approveRequest(101, ACTOR);
+
+		expect(outcome).toEqual({
+			ok: false,
+			reason: 'failed',
+			error: 'The work experience this was to be added to is no longer there.'
+		});
+		expect(executeCapability).not.toHaveBeenCalled();
+		expect(state.updates.some((u) => u.status === 'pending')).toBe(true);
+	});
+
+	it('keeps the request when the row could not be read at all', async () => {
+		// Nothing has been written at that point, so a request left claimed would
+		// read as approved with no change behind it.
+		state.claimed = [waiting({ ...TARGET, parentId: 8 })];
+		parent.follow.mockRejectedValue(new Error('connection lost'));
+
+		await expect(approveRequest(101, ACTOR)).rejects.toThrow('connection lost');
+
+		expect(executeCapability).not.toHaveBeenCalled();
+		expect(state.updates.some((u) => u.status === 'pending')).toBe(true);
+	});
+
+	it('applies one made before requests kept the row exactly as it was stored', async () => {
+		state.claimed = [waiting(TARGET)];
+
+		await approveRequest(101, ACTOR);
+
+		expect(parent.follow).not.toHaveBeenCalled();
+		expect(executeCapability).toHaveBeenCalledWith(
+			'add_work_experience_technology',
+			TARGET,
+			ACTOR,
+			FIELDS,
+			'mcp',
+			{ expected: {} }
+		);
+	});
+});
+
+/**
+ * The page asks where each waiting request stands before it draws an Apply
+ * button, because a button that can only fail is worse than saying why.
+ */
+describe('requestStanding', () => {
+	const REQUEST = {
+		id: 101,
+		capability: 'edit_work_experience' as const,
+		target: { id: 5, label: 'Engineer at Acme' },
+		fields: { 'work_experience.summary': 'new' },
+		previous: { 'work_experience.summary': 'old' }
+	};
+
+	it('stands when approval would go through, asked with what approval would ask', async () => {
+		expect(await requestStanding(REQUEST, ACTOR)).toEqual({
+			fields: REQUEST.fields,
+			refusal: null
+		});
+		expect(writeRefusal).toHaveBeenCalledWith(
+			'edit_work_experience',
+			REQUEST.target,
+			ACTOR,
+			REQUEST.fields,
+			// The before-image, so one written against changed text is caught too.
+			REQUEST.previous
+		);
+		expect(executeCapability).not.toHaveBeenCalled();
+	});
+
+	it('says why approval would refuse, and which fields moved under a stale one', async () => {
+		writeRefusal.mockResolvedValue({
+			reason: 'stale',
+			error: 'This was asked for against an earlier version (summary).',
+			moved: ['work_experience.summary']
+		});
+
+		expect((await requestStanding(REQUEST, ACTOR)).refusal).toEqual({
+			error: 'This was asked for against an earlier version (summary).',
+			moved: ['work_experience.summary']
+		});
+	});
+
+	it('says so for a capability the registry no longer has, without asking it anything', async () => {
+		const standing = await requestStanding(
+			{ ...REQUEST, capability: 'hide_language' as never },
+			ACTOR
+		);
+
+		expect(standing.refusal).toEqual({
+			error: 'That kind of change is no longer supported.',
+			moved: []
+		});
+		expect(writeRefusal).not.toHaveBeenCalled();
+	});
+
+	describe('for a request that names a parent row', () => {
+		const ADD = {
+			id: 102,
+			capability: 'add_work_experience_technology' as never,
+			target: { id: 12, label: 'their role technologies', parentId: 8 },
+			fields: { 'work_experience_technology.work_experience': 'Engineer at Acme' },
+			previous: {}
+		};
+		const RENAMED = { 'work_experience_technology.work_experience': 'Senior Engineer at Acme' };
+
+		it('answers with the fields under the name the row has now', async () => {
+			parent.follow.mockResolvedValue({ ok: true, fields: RENAMED });
+
+			expect(await requestStanding(ADD, ACTOR)).toEqual({ fields: RENAMED, refusal: null });
+			expect(writeRefusal).toHaveBeenCalledWith(
+				'add_work_experience_technology',
+				{ id: 12, label: 'their role technologies' },
+				ACTOR,
+				RENAMED,
+				{}
+			);
+		});
+
+		it('says the row is gone, and shows the request as it was asked', async () => {
+			parent.follow.mockResolvedValue({
+				ok: false,
+				error: 'The work experience this was to be added to is no longer there.'
+			});
+
+			expect(await requestStanding(ADD, ACTOR)).toEqual({
+				fields: ADD.fields,
+				refusal: {
+					error: 'The work experience this was to be added to is no longer there.',
+					moved: []
+				}
+			});
+			expect(writeRefusal).not.toHaveBeenCalled();
+		});
+	});
+
+	it('leaves the answer to approval when the request cannot be read', async () => {
+		// One unreadable request must not take the page down with it.
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		writeRefusal.mockRejectedValue(new Error('connection lost'));
+
+		expect(await requestStanding(REQUEST, ACTOR)).toEqual({
+			fields: REQUEST.fields,
+			refusal: null
+		});
+		expect(logged).toHaveBeenCalled();
+		logged.mockRestore();
 	});
 });
 

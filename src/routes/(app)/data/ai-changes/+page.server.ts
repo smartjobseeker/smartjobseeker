@@ -1,11 +1,7 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { getSelectedProfileId } from '../../profile/utils';
-import {
-	CAPABILITIES,
-	describeProposalChanges,
-	staleKeys
-} from '#lib/server/ai-chat/capabilities.ts';
+import { CAPABILITIES, describeProposalChanges } from '#lib/server/ai-chat/capabilities.ts';
 import { labelFor } from '#lib/server/ai-chat/field-changes.ts';
 import { describeLoggedChange, readEditLog, revertEdit } from '#lib/server/ai-chat/edit-log.ts';
 import {
@@ -13,7 +9,8 @@ import {
 	readReplaced,
 	readRequests,
 	rejectRequest,
-	requestIdsByEdit
+	requestIdsByEdit,
+	requestStanding
 } from '#lib/server/mcp/requests.ts';
 import { targetingFor } from '#lib/server/mcp/entities.ts';
 import type { Capability, CapabilityActor } from '#lib/server/ai-chat/capabilities.ts';
@@ -130,6 +127,21 @@ async function noteFor(
 	return def.applicantNote(entry.target, pageOf(entry.capability), actor, entry.fields);
 }
 
+/**
+ * Why a waiting request cannot be applied, as a sentence for its card.
+ *
+ * The refusal's own words, which are also what a press of Apply would have
+ * answered with. Some end without a full stop, because the surface they were
+ * first written for adds one, so this closes the sentence. Null for a request
+ * that stands, and for one that is only stale: the card names the fields that
+ * moved instead.
+ */
+function refusalFor(refusal: { error: string; moved: string[] } | null): string | null {
+	if (!refusal || refusal.moved.length > 0) return null;
+	const text = refusal.error.trim();
+	return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
 export const load: PageServerLoad = async ({ parent, locals }) => {
 	const { selectedProfile } = await parent();
 	if (!selectedProfile) redirect(302, '/home');
@@ -177,17 +189,14 @@ export const load: PageServerLoad = async ({ parent, locals }) => {
 	// under its role, which only the project's row knows. A section with no
 	// row pages resolves without a query (see `rowPagePath`).
 	//
-	// The staleness of each request is asked here too, before anyone presses
-	// Apply: one written against text that has changed since would be refused
-	// at approval, and a button that can only fail is worse than saying why.
-	const [requestLinks, entryLinks, stale, drafts] = await Promise.all([
+	// Where each request stands is asked here too, before anyone presses Apply:
+	// one that approval would refuse (its text changed since, its row is gone,
+	// the entry it adds is already there) gets a card that says why, because a
+	// button that can only fail is worse than saying so.
+	const [requestLinks, entryLinks, standing, drafts] = await Promise.all([
 		Promise.all(pending.map((request) => linkFor({ ...request, applied: false }, actor))),
 		Promise.all(entries.map((entry) => linkFor({ ...entry, applied: true }, actor))),
-		Promise.all(
-			pending.map((request) =>
-				staleKeys(request.capability, request.target, actor, request.fields, request.previous)
-			)
-		),
+		Promise.all(pending.map((request) => requestStanding(request, actor))),
 		readReplaced(
 			selectedProfile.id,
 			pending.map((request) => request.id)
@@ -208,7 +217,9 @@ export const load: PageServerLoad = async ({ parent, locals }) => {
 			// it was authored outside this application, by a model that may have been
 			// reading a document a stranger wrote.
 			rationale: request.rationale,
-			changes: describeProposalChanges(request.capability, request.fields, request.previous),
+			// From the fields as they would be written now, so an entry filed under
+			// a parent that has been renamed since reads under its present name.
+			changes: describeProposalChanges(request.capability, standing[i].fields, request.previous),
 			whereInstead: pageFor(request.capability),
 			// A delete is approved in two steps, the second saying it cannot be undone
 			// and what goes with the entry. `approveRequest` refuses one without it.
@@ -220,7 +231,11 @@ export const load: PageServerLoad = async ({ parent, locals }) => {
 			replaces: drafts.get(request.id) ?? [],
 			// What changed under it since it was asked for, by label. Non-empty means
 			// approving it would overwrite that change, so the card offers Discard only.
-			staleFields: stale[i].map((key) => labelFor(key))
+			staleFields: (standing[i].refusal?.moved ?? []).map((key) => labelFor(key)),
+			// Any other reason approving it would be refused, in the refusal's own
+			// words. The card offers Discard only for these too. Null beside
+			// `staleFields`, which has a sentence of its own on the card.
+			refusal: refusalFor(standing[i].refusal)
 		})),
 		entries: entries.map((entry, i) => ({
 			id: entry.id,

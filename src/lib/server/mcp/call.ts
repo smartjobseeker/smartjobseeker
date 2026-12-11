@@ -111,6 +111,7 @@ import {
 	readRequests,
 	replacePending,
 	requestPath,
+	requestStanding,
 	requestUrl
 } from './requests';
 import { dispositionFor, isUnchanged, tierForWrite } from './tiers';
@@ -553,18 +554,33 @@ async function listPendingChanges(args: Args, key: ReadActor): Promise<ToolResul
 		countRequests(key.profileId, ['pending'])
 	]);
 
-	const requests = pending.map((r) => {
+	// Where each one stands, asked the way the approval page asks it. Told only
+	// that a request is waiting, an agent goes on saying so about one that can
+	// never be applied (its entry was deleted, its text changed underneath it)
+	// and never asks again for what it wanted.
+	const actor: CapabilityActor = { profileId: key.profileId, isStaff: false };
+	const standing = await Promise.all(pending.map((r) => requestStanding(r, actor)));
+
+	const requests = pending.map((r, i) => {
 		// Same fallback as `toRequest`, and for the same reason: a capability can
 		// leave the registry while a request naming it is still sitting in this
 		// queue. Rendering a raw name beats a read tool that throws on one stale
 		// row and takes the other thirty-seven with it.
 		const known = r.capability in CAPABILITIES;
-		const changes = known ? describeProposalChanges(r.capability, r.fields, r.previous) : [];
+		// From the fields as approval would write them, so an entry filed under a
+		// parent that was renamed since reads under the name it has now.
+		const changes = known
+			? describeProposalChanges(r.capability, standing[i].fields, r.previous)
+			: [];
 		return {
 			request_id: r.id,
 			capability: r.capability,
 			title: known ? CAPABILITIES[r.capability].title : r.capability,
 			supported: known,
+			// Why approving it would be refused right now, or null when it would go
+			// through. The applicant's page shows the same reason and offers Discard
+			// only.
+			blocked: standing[i].refusal?.error ?? null,
 			target: r.target.label,
 			rationale: r.rationale,
 			// The structured half is excerpted because it is bulk — twenty requests
@@ -600,7 +616,16 @@ async function listPendingChanges(args: Args, key: ReadActor): Promise<ToolResul
 			: r.lines.length > 0
 				? r.lines.map((line) => `\n    ${line}`).join('')
 				: '\n    (no fields — naming the entry is the whole change)';
-		return `- [${r.request_id}] ${r.title} on "${r.target}"\n    why: ${r.rationale}${changes}`;
+		// After the diff, so what was asked for is still readable: that is what an
+		// agent asks again with.
+		const blocked =
+			r.supported && r.blocked
+				? `\n    (can no longer be applied, so they can only discard it: ${r.blocked})`
+				: '';
+		return (
+			`- [${r.request_id}] ${r.title} on "${r.target}"\n` +
+			`    why: ${r.rationale}${changes}${blocked}`
+		);
 	});
 
 	return ok(`${heading}\n\n${lines.join('\n')}`, {

@@ -32,6 +32,21 @@
  * change. Only requests the new one fully covers are replaced: one that also
  * writes a field the new one leaves alone still asks for something nothing
  * else does.
+ *
+ * ## A request holds on to the parent it named
+ *
+ * A request to add something under a parent row names that row by its label,
+ * and a label is what the applicant edits. Approving a rename first used to
+ * leave every addition waiting under the old name pointing at nothing. So the
+ * row the name meant is kept on the request's target (`parentId`), and
+ * `settle` names it as it is called now before anything is checked or written.
+ *
+ * ## A request that can no longer be applied says so
+ *
+ * `requestStanding` asks, for a request on the page, the question approval
+ * would ask: would this be refused? One whose row is gone, whose text has
+ * changed, or whose entry already exists gets a card that says why and offers
+ * Discard only.
  */
 
 import { dbDirect as db } from '#lib/server/db/index.ts';
@@ -40,6 +55,7 @@ import { capability_requests } from '#lib/server/db/schema.ts';
 import {
 	CAPABILITIES,
 	executeCapability,
+	writeRefusal,
 	type Capability,
 	type CapabilityActor,
 	type CapabilityTarget
@@ -100,6 +116,15 @@ export async function createRequest(opts: {
 	previous: Record<string, unknown>;
 	rationale: string;
 }): Promise<number> {
+	// The parent row the fields name, kept by id beside the name. Asked here,
+	// when the request is made, because that is the one moment the name is known
+	// to mean exactly one row: the caller's `validate` has just passed it.
+	const parentId =
+		(await CAPABILITIES[opts.capability]?.parent?.resolve(opts.fields, {
+			profileId: opts.profileId,
+			isStaff: false
+		})) ?? null;
+
 	const [row] = await db
 		.insert(capability_requests)
 		.values({
@@ -107,7 +132,7 @@ export async function createRequest(opts: {
 			source: opts.source,
 			mcp_key_id: opts.mcpKeyId,
 			capability: opts.capability,
-			target: opts.target,
+			target: parentId === null ? opts.target : { ...opts.target, parentId },
 			fields: opts.fields,
 			previous: opts.previous,
 			rationale: opts.rationale
@@ -337,6 +362,88 @@ export type DecisionRefusal = 'not_found' | 'already_decided' | 'failed' | 'unco
 export type DecisionOutcome =
 	{ ok: true; editId: number | null } | { ok: false; reason: DecisionRefusal; error: string };
 
+const UNSUPPORTED = 'That kind of change is no longer supported.';
+
+/**
+ * A stored request as it reads today: its target without the parent id that
+ * rode on it, and its fields with that parent named as the row is called now.
+ *
+ * The target loses the id because it goes on to `executeCapability`, which logs
+ * the target of an edit as the history's own. Unchanged for a request that
+ * holds no parent, which is every one made before requests did.
+ */
+async function settle(
+	capability: Capability,
+	stored: CapabilityTarget,
+	fields: Record<string, unknown>,
+	actor: CapabilityActor
+): Promise<
+	| { ok: true; target: CapabilityTarget; fields: Record<string, unknown> }
+	| { ok: false; error: string }
+> {
+	const { parentId, ...target } = stored;
+	const parent = CAPABILITIES[capability]?.parent;
+	if (parentId === undefined || !parent) return { ok: true, target, fields };
+
+	const followed = await parent.follow(fields, parentId, actor);
+	return followed.ok ? { ok: true, target, fields: followed.fields } : followed;
+}
+
+export interface RequestStanding {
+	/**
+	 * What approving would write: the fields as asked for, with the parent they
+	 * name called what that row is called now. The card is drawn from these, so
+	 * it says where the entry will land rather than where it would have.
+	 */
+	fields: Record<string, unknown>;
+	/**
+	 * Why approving would be refused right now, or null when it would go
+	 * through. `moved` names the fields that changed under a request written
+	 * against an earlier version, and is empty for every other reason.
+	 */
+	refusal: { error: string; moved: string[] } | null;
+}
+
+/**
+ * Where a waiting request stands, for the page to say before anyone presses
+ * Apply. The same steps approval takes, without the claim and without the
+ * write: `settle`, then everything `executeCapability` asks first.
+ *
+ * A delete's missing confirmation is not a refusal here. The page asks for it
+ * as the second step of approving one.
+ *
+ * A read that throws says nothing about the request, so it is reported as
+ * standing and left for approval to answer: one request that cannot be read
+ * must not take the page down with it.
+ */
+export async function requestStanding(
+	request: Pick<CapabilityRequest, 'id' | 'capability' | 'target' | 'fields' | 'previous'>,
+	actor: CapabilityActor
+): Promise<RequestStanding> {
+	const { capability, fields } = request;
+	if (!CAPABILITIES[capability]) return { fields, refusal: { error: UNSUPPORTED, moved: [] } };
+
+	try {
+		const settled = await settle(capability, request.target, fields, actor);
+		if (!settled.ok) return { fields, refusal: { error: settled.error, moved: [] } };
+
+		const refusal = await writeRefusal(
+			capability,
+			settled.target,
+			actor,
+			settled.fields,
+			request.previous
+		);
+		return {
+			fields: settled.fields,
+			refusal: refusal ? { error: refusal.error, moved: refusal.moved } : null
+		};
+	} catch (e) {
+		console.error(`[requests] could not tell where request ${request.id} stands`, e);
+		return { fields, refusal: null };
+	}
+}
+
 /**
  * Claim a pending request, so two clicks cannot both act on it.
  *
@@ -412,11 +519,7 @@ export async function approveRequest(
 	const capability = row.capability as Capability;
 	if (!CAPABILITIES[capability]) {
 		await release(requestId);
-		return {
-			ok: false,
-			reason: 'failed',
-			error: 'That kind of change is no longer supported.'
-		};
+		return { ok: false, reason: 'failed', error: UNSUPPORTED };
 	}
 
 	if (CAPABILITIES[capability].irreversible && !options.confirmedDelete) {
@@ -428,6 +531,20 @@ export async function approveRequest(
 		};
 	}
 
+	// The parent it named, as that row is called now. Refused when the row is
+	// gone, since there is nothing left to put the entry under. Nothing has been
+	// written yet, so a read that throws here puts the request back as well.
+	const settled = await settle(capability, row.target, row.fields, actor).catch(
+		async (e: unknown) => {
+			await release(requestId);
+			throw e;
+		}
+	);
+	if (!settled.ok) {
+		await release(requestId);
+		return { ok: false, reason: 'failed', error: settled.error };
+	}
+
 	// `mcp` and not `approval`: the surface that asked is the fact worth
 	// recording, and every row in this table was approved by a person — that is
 	// what the table is for. A source of `approval` would erase the only
@@ -435,9 +552,14 @@ export async function approveRequest(
 	//
 	// `expected` is what the card was drawn from. A request written against text
 	// that has changed since is refused rather than applied over the change.
-	const outcome = await executeCapability(capability, row.target, actor, row.fields, 'mcp', {
-		expected: row.previous
-	});
+	const outcome = await executeCapability(
+		capability,
+		settled.target,
+		actor,
+		settled.fields,
+		'mcp',
+		{ expected: row.previous }
+	);
 
 	if (!outcome.ok) {
 		await release(requestId);

@@ -49,6 +49,7 @@ const recentDirectWrites = vi.fn();
 const readRequests = vi.fn();
 const countRequests = vi.fn();
 const replacePending = vi.fn();
+const requestStanding = vi.fn();
 
 vi.mock('#lib/server/profile/write.ts', () => ({
 	readOwnedRows: (name: string) => Promise.resolve(ROWS[name] ?? []),
@@ -99,7 +100,8 @@ vi.mock('../requests', async (importOriginal) => ({
 	createRequest: (...args: unknown[]) => createRequest(...args),
 	readRequests: (...args: unknown[]) => readRequests(...args),
 	countRequests: (...args: unknown[]) => countRequests(...args),
-	replacePending: (...args: unknown[]) => replacePending(...args)
+	replacePending: (...args: unknown[]) => replacePending(...args),
+	requestStanding: (...args: unknown[]) => requestStanding(...args)
 }));
 
 vi.mock('#lib/server/notifications.ts', () => ({
@@ -433,6 +435,10 @@ beforeEach(() => {
 	readRequests.mockResolvedValue([]);
 	countRequests.mockResolvedValue(0);
 	replacePending.mockResolvedValue({ replaced: [], overlapping: [] });
+	// Every waiting request stands, unless a test says one does not.
+	requestStanding.mockImplementation((request: { fields: Record<string, unknown> }) =>
+		Promise.resolve({ fields: request.fields, refusal: null })
+	);
 });
 
 /** `n` pending requests, newest first, as `readRequests` returns them. */
@@ -826,6 +832,48 @@ describe('list_pending_changes', () => {
 			false
 		);
 		expect(result.content[0].text).toContain('no longer supported');
+	});
+
+	it('says which request can no longer be applied, and why', async () => {
+		// Told only that it is waiting, an agent goes on saying so about a request
+		// nobody can approve, and never asks again for what it wanted.
+		readRequests.mockResolvedValue(pendingRequests(2));
+		countRequests.mockResolvedValue(2);
+		requestStanding.mockImplementation((request: { id: number; fields: Record<string, unknown> }) =>
+			Promise.resolve({
+				fields: request.fields,
+				refusal:
+					request.id === 500 ? { error: 'You can no longer make this change.', moved: [] } : null
+			})
+		);
+
+		const result = await callTool('list_pending_changes', { profile_id: 12 }, KEY);
+		const [gone, waiting] = result.structuredContent?.requests as { blocked: string | null }[];
+
+		expect(gone.blocked).toBe('You can no longer make this change.');
+		expect(waiting.blocked).toBeNull();
+		expect(result.content[0].text).toContain(
+			'(can no longer be applied, so they can only discard it: You can no longer make this change.)'
+		);
+		// What was asked for is still there to ask again with.
+		expect(result.content[0].text).toContain('Name: Nederlands → Dutch');
+		// Asked as the key's own profile, never as staff.
+		expect(requestStanding).toHaveBeenCalledWith(expect.objectContaining({ id: 500 }), {
+			profileId: 12,
+			isStaff: false
+		});
+	});
+
+	it('shows each change as approval would write it', async () => {
+		// An addition names the entry it goes under, and that entry may have been
+		// renamed since: the queue reads the same as the card the applicant sees.
+		readRequests.mockResolvedValue(pendingRequests(1));
+		countRequests.mockResolvedValue(1);
+		requestStanding.mockResolvedValue({ fields: { 'language.name': 'Frisian' }, refusal: null });
+
+		const result = await callTool('list_pending_changes', { profile_id: 12 }, KEY);
+
+		expect(result.content[0].text).toContain('Name: Nederlands → Frisian');
 	});
 
 	it('clamps a limit past the ceiling, and a nonsense one', async () => {
