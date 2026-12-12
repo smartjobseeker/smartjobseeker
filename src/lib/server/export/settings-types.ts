@@ -51,9 +51,9 @@ export interface ExportedMatchConfig {
 	locations: unknown;
 	/** Preferred Locations as picked. Absent in files exported before 2026-11-13. */
 	places?: unknown;
-	match_community_jobs: boolean;
+	// Files exported before 2026-12-12 also carry `match_community_jobs` and
+	// `community_max_age_days`, a setting that is gone. They are ignored.
 	remote_only: boolean;
-	community_max_age_days: number | null;
 	/** Absent in files exported before the pay setting existed. */
 	hide_below_ask?: boolean;
 	below_ask_tolerance_pct?: number;

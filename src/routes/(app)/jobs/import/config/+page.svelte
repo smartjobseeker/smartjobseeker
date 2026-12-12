@@ -7,7 +7,6 @@
 	import { faCheck } from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../components/Card.svelte';
 	import ToggleSwitch from '../../../components/ToggleSwitch.svelte';
-	import Spinner from '#lib/components/Spinner.svelte';
 	import { resolve } from '$app/paths';
 	import { autoSaveField, diffPayload, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
@@ -137,47 +136,7 @@
 	});
 	$effect(() => placesField.set({ places: [...places], texts: [...unplacedTexts] }));
 
-	// Toggle + time window travel together: turning the toggle off clears the
-	// window server-side, so they have to be one PATCH.
-	type CommunityConfig = { enabled: boolean; maxAgeDays: number | null };
-	let matchCommunityJobs = $state<boolean>(loaded.config.match_community_jobs ?? false);
-	let communityMaxAgeDays = $state<number | null>(loaded.config.community_max_age_days ?? 30);
-	const communityField = autoSaveField<CommunityConfig>({
-		armOnInteraction: true,
-		initial: {
-			enabled: loaded.config.match_community_jobs ?? false,
-			maxAgeDays: loaded.config.match_community_jobs
-				? (loaded.config.community_max_age_days ?? 30)
-				: null
-		},
-		save: (v, prev) => {
-			const changed = diffPayload(
-				{
-					match_community_jobs: v.enabled,
-					community_max_age_days: v.maxAgeDays
-				},
-				{
-					match_community_jobs: prev.enabled,
-					community_max_age_days: prev.maxAgeDays
-				}
-			);
-			if (Object.keys(changed).length === 0) return Promise.resolve();
-			return patchConfig(changed);
-		},
-		onSaved: (v) => {
-			matchCommunityJobs = v.enabled;
-			if (v.enabled) communityMaxAgeDays = v.maxAgeDays;
-		},
-		equal: recordsEqual
-	});
-	$effect(() =>
-		communityField.set({
-			enabled: matchCommunityJobs,
-			maxAgeDays: matchCommunityJobs ? communityMaxAgeDays : null
-		})
-	);
-
-	// The pay switch and its tolerance save as one PATCH, like the community pair.
+	// The pay switch and its tolerance save as one PATCH.
 	type PayConfig = { enabled: boolean; tolerancePct: number };
 	let hideBelowAsk = $state<boolean>(loaded.config.hide_below_ask);
 	let belowAskTolerance = $state<number>(loaded.config.below_ask_tolerance_pct);
@@ -246,54 +205,6 @@
 			.join(', ')
 	);
 
-	// String proxy for RadioGroup binding
-	let communityMaxAgeDaysStr = $derived(
-		communityMaxAgeDays === null ? 'all' : String(communityMaxAgeDays)
-	);
-
-	// Community job counts per time window
-	let communityCounts = $state<Record<string, number> | null>(null);
-	let communityCountsLoading = $state(false);
-
-	// Community time window options
-	let communityTimeOptions = $derived([
-		{
-			value: '7',
-			label: communityCounts ? `7 days (${communityCounts['7'] ?? 0})` : '7 days'
-		},
-		{
-			value: '30',
-			label: communityCounts ? `30 days (${communityCounts['30'] ?? 0})` : '30 days'
-		},
-		{
-			value: '90',
-			label: communityCounts ? `90 days (${communityCounts['90'] ?? 0})` : '90 days'
-		},
-		{
-			value: 'all',
-			label: communityCounts ? `All time (${communityCounts['all'] ?? 0})` : 'All time'
-		}
-	]);
-
-	async function fetchCommunityCounts() {
-		communityCountsLoading = true;
-		try {
-			const res = await fetch(`/api/matcher/community-counts?profileId=${data.profileId}`);
-			if (res.ok) {
-				communityCounts = await res.json();
-			}
-		} finally {
-			communityCountsLoading = false;
-		}
-	}
-
-	// Fetch counts when community toggle is turned on
-	$effect(() => {
-		if (matchCommunityJobs && !communityCounts && !communityCountsLoading) {
-			fetchCommunityCounts();
-		}
-	});
-
 	function toggleArrayValue(arr: string[], value: string): string[] {
 		return arr.includes(value) ? arr.filter((v) => v !== value) : [...arr, value];
 	}
@@ -311,7 +222,6 @@
 		remoteAbroadField.arm();
 		experienceLevelsField.arm();
 		placesField.arm();
-		communityField.arm();
 		payField.arm();
 		picksField.arm();
 	}}
@@ -651,66 +561,6 @@
 		{#if payField.status !== 'idle'}
 			<div class="mt-3">
 				<AutoSaveIndicator field={payField} />
-			</div>
-		{/if}
-	</Card>
-
-	<!-- Community Jobs -->
-	<Card padding="responsive">
-		<ToggleSwitch
-			bind:checked={matchCommunityJobs}
-			label="Also score career-site jobs found for other users"
-			description="Scores the openings from company career sites that other people's searches and nightly picks brought in, next to your own jobs. Only jobs that pass your filters are scored by the AI, and scoring uses less usage per job than importing. Your own jobs are always scored first. Jobs someone imported with their own browser stay theirs and are never included."
-		/>
-		{#if matchCommunityJobs}
-			<div class="mt-4 border-t border-[var(--dash-border)] pt-4">
-				<p class="mb-2 text-xs text-[var(--dash-text-muted)]">
-					Include career-site jobs from the last:
-				</p>
-				<div class="flex flex-wrap gap-2">
-					{#each communityTimeOptions as opt (opt.value)}
-						<button
-							type="button"
-							onclick={() =>
-								(communityMaxAgeDays = opt.value === 'all' ? null : parseInt(opt.value))}
-							class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors {communityMaxAgeDaysStr ===
-							opt.value
-								? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
-								: 'border-[var(--dash-border)] text-[var(--dash-text-secondary)] hover:border-[var(--dash-text-muted)]'}"
-						>
-							<span
-								class="flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center rounded-full border {communityMaxAgeDaysStr ===
-								opt.value
-									? 'border-[var(--dash-primary)]'
-									: 'border-[var(--dash-border)]'}"
-							>
-								{#if communityMaxAgeDaysStr === opt.value}
-									<span class="h-2 w-2 rounded-full bg-[var(--dash-primary)]"></span>
-								{/if}
-							</span>
-							{opt.label}
-						</button>
-					{/each}
-				</div>
-				{#if communityCountsLoading}
-					<p class="mt-2 flex items-center gap-1 text-xs text-[var(--dash-text-muted)]">
-						<Spinner size="w-3 h-3" /> Loading job counts…
-					</p>
-				{:else if communityCounts}
-					{@const selectedKey = communityMaxAgeDays === null ? 'all' : String(communityMaxAgeDays)}
-					{@const count = communityCounts[selectedKey] ?? 0}
-					<p class="mt-2 text-xs text-[var(--dash-text-muted)]">
-						{count} unscored community {count === 1 ? 'job' : 'jobs'} to process
-						{#if count > 0}
-							(≈{count}–{count * 2} usage)
-						{/if}
-					</p>
-				{/if}
-			</div>
-		{/if}
-		{#if communityField.status !== 'idle'}
-			<div class="mt-3">
-				<AutoSaveIndicator field={communityField} />
 			</div>
 		{/if}
 	</Card>

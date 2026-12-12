@@ -595,9 +595,7 @@
 			"experience_levels": ["Senior", "Mid-level"],
 			"work_location": ["Hybrid", "Remote", "On-site"],
 			"locations": null,
-			"match_community_jobs": false,
 			"remote_only": false,
-			"community_max_age_days": 7,
 			"hide_below_ask": false,
 			"corpus_picks_enabled": false
 		},

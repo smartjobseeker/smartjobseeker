@@ -29,7 +29,6 @@
 	interface ProfileInfo {
 		id: number;
 		name: string;
-		matchCommunityJobs: boolean;
 		totalJobs: number;
 		matchedCount: number;
 		noMatchCount: number;
@@ -203,13 +202,6 @@
 									{/if}
 									<span class="text-sm font-medium text-[var(--dash-text)]">{profile.name}</span>
 									<span class="text-xs text-[var(--dash-text-muted)]">ID: {profile.id}</span>
-									{#if profile.matchCommunityJobs}
-										<span
-											class="rounded bg-[var(--dash-primary)]/10 px-1.5 py-0.5 text-xs text-[var(--dash-primary)]"
-										>
-											community
-										</span>
-									{/if}
 								</div>
 								{#if state?.lastUpdated}
 									<span class="text-xs text-[var(--dash-text-muted)]">

@@ -45,11 +45,6 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 		where: eq(match_config.profile_id, profileId)
 	});
 
-	const matchCommunityJobs = matchConfigRecord?.match_community_jobs ?? false;
-	const communityMaxAgeDays =
-		((matchConfigRecord as Record<string, unknown> | null)?.community_max_age_days as
-			number | null) ?? null;
-
 	// Build where condition for recent matches
 	// Only matches on jobs the profile may see (jobs/job-access.ts): a match
 	// row alone is not a pass.
@@ -64,14 +59,8 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 
 	// Run all queries in parallel
 	const [counts, eligibleUnmatched, matcherState, matcherAlive, recentMatches] = await Promise.all([
-		getMatchCounts(profileId, matchCommunityJobs, communityMaxAgeDays),
-		getEligibleUnmatchedCount(
-			profileId,
-			matchCommunityJobs,
-			matchConfigRecord
-				? { ...matchConfigRecord, community_max_age_days: communityMaxAgeDays }
-				: null
-		),
+		getMatchCounts(profileId),
+		getEligibleUnmatchedCount(profileId, matchConfigRecord ?? null),
 		getMatcherState(profileId),
 		isMatcherAlive(),
 		db.query.job_matches.findMany({

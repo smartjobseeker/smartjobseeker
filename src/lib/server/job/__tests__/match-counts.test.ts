@@ -44,7 +44,7 @@ describe('getSkillVocabularyReach', () => {
 		getExpandedProfileSkills.mockResolvedValue(['Python', 'SQL']);
 		queryRaw.mockResolvedValue([{ with_skills: 5700, reached: 4317 }]);
 
-		expect(await getSkillVocabularyReach(1, true)).toEqual({
+		expect(await getSkillVocabularyReach(1)).toEqual({
 			jobsWithSkills: 5700,
 			reachedJobs: 4317,
 			percentage: 76,
@@ -59,7 +59,7 @@ describe('getSkillVocabularyReach', () => {
 		getExpandedProfileSkills.mockResolvedValue(['Sustainable Trade']);
 		queryRaw.mockResolvedValue([{ with_skills: 5700, reached: 0 }]);
 
-		const reach = await getSkillVocabularyReach(52, true);
+		const reach = await getSkillVocabularyReach(52);
 		expect(reach.percentage).toBe(0);
 		expect(reach.reachedJobs).toBe(0);
 	});
@@ -68,7 +68,7 @@ describe('getSkillVocabularyReach', () => {
 		getExpandedProfileSkills.mockResolvedValue(['Python']);
 		queryRaw.mockResolvedValue([{ with_skills: 0, reached: 0 }]);
 
-		expect((await getSkillVocabularyReach(1, false)).percentage).toBeNull();
+		expect((await getSkillVocabularyReach(1)).percentage).toBeNull();
 	});
 
 	// A profile with no skills cannot be told its vocabulary is the problem, and
@@ -76,7 +76,7 @@ describe('getSkillVocabularyReach', () => {
 	it('short-circuits a profile with no skills without querying', async () => {
 		getExpandedProfileSkills.mockResolvedValue([]);
 
-		expect(await getSkillVocabularyReach(9, true)).toEqual({
+		expect(await getSkillVocabularyReach(9)).toEqual({
 			jobsWithSkills: 0,
 			reachedJobs: 0,
 			percentage: null,
@@ -90,20 +90,20 @@ describe('getSkillVocabularyReach', () => {
 	// empty, which would report near-total reach for a profile of punctuation.
 	it('drops skills that normalize to nothing, and short-circuits if all do', async () => {
 		getExpandedProfileSkills.mockResolvedValue(['---', '!!']);
-		expect((await getSkillVocabularyReach(9, true)).profileSkillCount).toBe(0);
+		expect((await getSkillVocabularyReach(9)).profileSkillCount).toBe(0);
 		expect(queryRaw).not.toHaveBeenCalled();
 
 		getExpandedProfileSkills.mockResolvedValue(['---', 'Python', 'python']);
 		queryRaw.mockResolvedValue([{ with_skills: 10, reached: 5 }]);
 		// "Python" and "python" are one skill; "---" is none.
-		expect((await getSkillVocabularyReach(9, true)).profileSkillCount).toBe(1);
+		expect((await getSkillVocabularyReach(9)).profileSkillCount).toBe(1);
 	});
 
 	it('survives a query that returns no row', async () => {
 		getExpandedProfileSkills.mockResolvedValue(['Python']);
 		queryRaw.mockResolvedValue([]);
 
-		expect(await getSkillVocabularyReach(1, true)).toMatchObject({
+		expect(await getSkillVocabularyReach(1)).toMatchObject({
 			jobsWithSkills: 0,
 			reachedJobs: 0,
 			percentage: null

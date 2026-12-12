@@ -3,10 +3,10 @@
  *
  * SINGLE SOURCE OF TRUTH for job match statistics.
  * Used by the matcher status API and the match progress page.
- * Uses the same visibility scope (match_community_jobs) as the matcher itself.
+ * Uses the same scope as the matcher itself: the profile's own imports.
  */
 
-import { FROM_FEED, matchScope } from '#lib/server/jobs/job-access.ts';
+import { OWN_IMPORTS_ONLY } from '#lib/server/jobs/job-access.ts';
 import { queryRaw, sql, sqlJoin } from '#lib/server/db/index.ts';
 import { buildEligibilityFilter } from '#lib/server/job/eligibility.ts';
 import { getExpandedProfileSkills } from '#lib/server/job/match-utils.ts';
@@ -66,7 +66,7 @@ export interface MatchCounts {
  * ## The scope is the point, and it is counter-intuitive
  *
  * Those figures are the COMMUNITY pool. Measured instead in each profile's real
- * scope — honouring match_community_jobs, as this function does — profile 58
+ * scope — honouring match_community_jobs, as this function then did — profile 58
  * reads 58%, not 7%: 143 of the 245 jobs she imported herself name a skill she
  * lists. Her vocabulary is fine against the postings she actually matches
  * against, because she chose them. It collapses only against the community pool,
@@ -81,9 +81,14 @@ export interface MatchCounts {
  * community matching on, which is exactly when the 7% becomes a fact about her
  * results.
  *
- * On preview it fires for three profiles, all with community matching on and
- * near-zero reach — including profile 52, which cannot receive a single
- * community match and is told nothing today.
+ * On preview it fired for three profiles, all with community matching on and
+ * near-zero reach — including profile 52, which could not receive a single
+ * community match and was told nothing.
+ *
+ * Community matching is gone since 2026-12-12 (jobs/job-access.ts), so the
+ * scope is now always the profile's own imports and the figures above are
+ * history. The measure stays for the case it still catches: a profile whose
+ * own imports, feed picks included, name none of its skills.
  *
  * ## What it deliberately does not do
  *
@@ -108,34 +113,19 @@ export interface SkillVocabularyReach {
 }
 
 /**
- * Build FROM + WHERE fragments for the jobs a profile is matched on.
- * Its own imports always. With match_community_jobs on, the career-site
- * postings other profiles brought in as well (jobs/job-access.ts): never
- * another profile's browser import or hand-entered job.
- * When community_max_age_days is set, community jobs older than that are excluded
- * (own-imported jobs are always included regardless of age).
+ * Build FROM + WHERE fragments for the jobs a profile is matched on: the ones
+ * it imported (jobs/job-access.ts). There used to be a second scope, the
+ * "community" pool of everything other profiles had imported, chosen by a
+ * setting that is gone since 2026-12-12.
  */
-export function buildVisibilityScope(
-	profileId: number,
-	matchCommunityJobs: boolean,
-	communityMaxAgeDays?: number | null
-) {
-	// When community matching is on with an age limit, with:
-	// - all own-imported jobs (ji.id IS NOT NULL), regardless of age
-	// - community jobs only if created within the age window
-	const ageFilter =
-		matchCommunityJobs && communityMaxAgeDays
-			? sql`AND (ji.id IS NOT NULL OR j.date_created >= NOW() - MAKE_INTERVAL(days => ${communityMaxAgeDays}))`
-			: sql``;
-
+export function buildVisibilityScope(profileId: number) {
 	return {
 		from: sql`
       FROM jobs j
       LEFT JOIN job_importers ji ON j.id = ji.job_id AND ji.profile_id = ${profileId}`,
 		where: sql`
       WHERE j.status != 'archived'
-      ${matchScope(matchCommunityJobs)}
-      ${ageFilter}`
+      ${OWN_IMPORTS_ONLY}`
 	};
 }
 
@@ -149,12 +139,8 @@ export function buildVisibilityScope(
  * the card it sits under. The second left out a job that failed the check on a
  * match queued for one job (`filtered_out`).
  */
-export async function getMatchCounts(
-	profileId: number,
-	matchCommunityJobs: boolean,
-	communityMaxAgeDays?: number | null
-): Promise<MatchCounts> {
-	const { from, where } = buildVisibilityScope(profileId, matchCommunityJobs, communityMaxAgeDays);
+export async function getMatchCounts(profileId: number): Promise<MatchCounts> {
+	const { from, where } = buildVisibilityScope(profileId);
 
 	const result = await queryRaw<{
 		total: number;
@@ -194,12 +180,10 @@ export async function getMatchCounts(
  */
 export async function getEligibleUnmatchedCount(
 	profileId: number,
-	matchCommunityJobs: boolean,
 	matchConfig: {
 		work_location: unknown;
 		job_types: unknown;
 		experience_levels?: unknown;
-		community_max_age_days?: number | null;
 	} | null
 ): Promise<number> {
 	const workLocations = matchConfig?.work_location as string[] | null;
@@ -211,11 +195,7 @@ export async function getEligibleUnmatchedCount(
 		return 0;
 	}
 
-	const { from, where } = buildVisibilityScope(
-		profileId,
-		matchCommunityJobs,
-		matchConfig?.community_max_age_days
-	);
+	const { from, where } = buildVisibilityScope(profileId);
 	// profileId so the count exempts the applicant's own imports exactly as the
 	// matcher does. Without it this over-reports nothing and under-reports the
 	// own-imported jobs the matcher will in fact score.
@@ -243,16 +223,12 @@ export async function getEligibleUnmatchedCount(
  * See SkillVocabularyReach for what the number means and why it is not wired
  * into the matcher.
  *
- * Scoped by match_community_jobs like every other count here, so an applicant
- * who only matches their own imports is measured against their own imports.
+ * Scoped like every other count here: measured against the applicant's own
+ * imports, which are what they are matched on.
  * Uses getExpandedProfileSkills, and normalizes both sides exactly as the gate
  * does, so the figure describes the real gate rather than an idealised one.
  */
-export async function getSkillVocabularyReach(
-	profileId: number,
-	matchCommunityJobs: boolean,
-	communityMaxAgeDays?: number | null
-): Promise<SkillVocabularyReach> {
+export async function getSkillVocabularyReach(profileId: number): Promise<SkillVocabularyReach> {
 	const profileSkills = await getExpandedProfileSkills(profileId);
 	const normalized = [...new Set(profileSkills.map(normalizeSkill).filter((s) => s.length > 0))];
 
@@ -260,7 +236,7 @@ export async function getSkillVocabularyReach(
 		return { jobsWithSkills: 0, reachedJobs: 0, percentage: null, profileSkillCount: 0 };
 	}
 
-	const { from, where } = buildVisibilityScope(profileId, matchCommunityJobs, communityMaxAgeDays);
+	const { from, where } = buildVisibilityScope(profileId);
 
 	// CASE rather than an OR/AND chain around jsonb_array_length for the reason
 	// spelled out in eligibility.ts: it raises on JSON null, 17 preview rows
@@ -297,37 +273,4 @@ export async function getSkillVocabularyReach(
 		percentage: jobsWithSkills > 0 ? Math.round((reachedJobs / jobsWithSkills) * 100) : null,
 		profileSkillCount: normalized.length
 	};
-}
-
-/**
- * Count unmatched community jobs for multiple time windows at once.
- * Returns a map of { days: count } for the given windows, plus null for "all time".
- * Only counts community jobs: career-site postings other profiles brought in,
- * which are the only jobs that setting adds (jobs/job-access.ts).
- */
-export async function getCommunityJobCountsByWindow(
-	profileId: number,
-	windows: (number | null)[]
-): Promise<Map<number | null, number>> {
-	const result = await queryRaw<{ days: number | null; cnt: number }>(sql`
-    SELECT
-      w.days,
-      COUNT(DISTINCT j.id)::int AS cnt
-    FROM UNNEST(ARRAY[${sqlJoin(windows.map((w) => w ?? -1))}]::int[]) AS w(days)
-    LEFT JOIN jobs j ON j.status != 'archived'
-      AND ${FROM_FEED}
-      AND j.id NOT IN (SELECT ji.job_id FROM job_importers ji WHERE ji.profile_id = ${profileId})
-      AND (w.days = -1 OR j.date_created >= NOW() - MAKE_INTERVAL(days => w.days))
-    LEFT JOIN job_matches jm ON j.id = jm.job_id AND jm.profile_id = ${profileId}
-    WHERE jm.id IS NULL
-    GROUP BY w.days
-    ORDER BY w.days
-  `);
-
-	const map = new Map<number | null, number>();
-	for (const row of result) {
-		const key = row.days === -1 ? null : row.days;
-		map.set(key, row.cnt);
-	}
-	return map;
 }

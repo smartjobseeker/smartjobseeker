@@ -22,7 +22,7 @@
  * Hand-entered jobs were the first to be kept this way (`manual-jobs.ts`,
  * which still owns their deletion). Browser imports followed on 2026-12-12;
  * before that they were one pool that every account could browse, and be
- * scored against with "community" matching on.
+ * scored against with "community" matching on, a setting that went with it.
  *
  * "From a feed" is read from the corpus as it stands: a posting row points at
  * the job. When the feed drops the posting and the sweep prunes it, the job
@@ -80,16 +80,13 @@ export function visibleJobsOnly(profileId: number) {
 /**
  * Which jobs a profile is scored against, for a query that already left-joins
  * `job_importers ji` on that profile (the matcher's candidate queries and the
- * counts that mirror them). Its own imports always. With `includeFeedPool`,
- * which is the profile's "also score career-site jobs found for others"
- * setting, the feed postings other profiles' searches and picks brought in as
- * well. Never another profile's browser import or hand-entered job.
+ * counts that mirror them): the ones it imported. A feed's posting reaches a
+ * profile the same way, as the import a feed task or the nightly pick makes
+ * for it, so being visible is not being scored. Until 2026-12-12 a profile
+ * could ask to be scored against everything other profiles had imported as
+ * well ("community" matching); that setting is gone.
  */
-export function matchScope(includeFeedPool: boolean) {
-	return includeFeedPool
-		? sql`AND (ji.id IS NOT NULL OR ${FROM_FEED})`
-		: sql`AND ji.id IS NOT NULL`;
-}
+export const OWN_IMPORTS_ONLY = sql`AND ji.id IS NOT NULL`;
 
 /** One of the account's profiles holds the job. */
 function heldByAccount(userId: string, jobId: SQL) {

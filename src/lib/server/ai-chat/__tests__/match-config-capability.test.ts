@@ -37,8 +37,6 @@ const stored = {
 	locations: [] as string[],
 	places: [] as PreferredPlace[],
 	remote_only: false,
-	match_community_jobs: true,
-	community_max_age_days: null as number | null,
 	hide_below_ask: false,
 	below_ask_tolerance_pct: 10
 };
@@ -129,12 +127,6 @@ describe('validate', () => {
 		}
 	});
 
-	it('refuses an out-of-range community age', () => {
-		expect(def.validate({ 'match.community_max_age_days': 0 }, {}).ok).toBe(false);
-		expect(def.validate({ 'match.community_max_age_days': 400 }, {}).ok).toBe(false);
-		expect(def.validate({ 'match.community_max_age_days': 30 }, {}).ok).toBe(true);
-	});
-
 	it('refuses a tolerance outside none to half the ask', () => {
 		expect(def.validate({ 'match.below_ask_tolerance_pct': -1 }, {}).ok).toBe(false);
 		expect(def.validate({ 'match.below_ask_tolerance_pct': 60 }, {}).ok).toBe(false);
@@ -158,8 +150,8 @@ describe('apply', () => {
 	});
 
 	it('keeps false as a value rather than dropping it as empty', async () => {
-		await def.apply(TARGET, { 'match.match_community_jobs': false }, {}, ACTOR);
-		expect(written[0]).toEqual({ profileId: 3, values: { match_community_jobs: false } });
+		await def.apply(TARGET, { 'match.hide_below_ask': false }, {}, ACTOR);
+		expect(written[0]).toEqual({ profileId: 3, values: { hide_below_ask: false } });
 	});
 
 	it('ignores a boolean the model sent as something unreadable', async () => {

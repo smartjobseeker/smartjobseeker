@@ -61,7 +61,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 
 	const profileId = layoutData.selectedProfile.id;
 
-	// Fetch match config first — needed for visibility scope in getMatchCounts
+	// Fetch match config first: the pay filter below reads it
 	const matchConfig = await db.query.match_config.findFirst({
 		where: eq(match_config.profile_id, profileId),
 		columns: {
@@ -71,13 +71,10 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 			work_location: true,
 			locations: true,
 			places: true,
-			match_community_jobs: true,
 			hide_below_ask: true,
 			below_ask_tolerance_pct: true
 		}
 	});
-
-	const matchCommunityJobs = matchConfig?.match_community_jobs ?? false;
 
 	// The tiles link into the job list and the top five stand for its top, so
 	// both leave out what the list leaves out by default: jobs paying below the
@@ -129,7 +126,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		// Match stats — "total" uses shared getMatchCounts (same as Match Progress page)
 		// while strong/saved/newUnreviewed still need job_statuses join
 		Promise.all([
-			getMatchCounts(profileId, matchCommunityJobs),
+			getMatchCounts(profileId),
 			queryRaw<{ strong80: bigint; strong70: bigint; saved: bigint; new_unreviewed: bigint }>(sql`
         SELECT
           COUNT(*) FILTER (WHERE jm.score >= 80 AND COALESCE(js.status, 'new') != 'rejected' AND ${payShown}) as strong80,

@@ -15,8 +15,7 @@ import {
 	job_importers,
 	job_matches,
 	job_statuses,
-	jobs as jobsTable,
-	match_config
+	jobs as jobsTable
 } from '#lib/server/db/schema.ts';
 import { buildVisibilityScope } from '#lib/server/job/match-counts.ts';
 import { visibleJobsOnly } from '#lib/server/jobs/job-access.ts';
@@ -273,14 +272,7 @@ export async function listJobs(
 
 	if (isUnmatched) {
 		// "Not yet matched" — jobs with no job_matches row for this profile.
-		const matchConfig = await db.query.match_config.findFirst({
-			where: eq(match_config.profile_id, profileId),
-			columns: { match_community_jobs: true }
-		});
-		const { from, where } = buildVisibilityScope(
-			profileId,
-			matchConfig?.match_community_jobs ?? false
-		);
+		const { from, where } = buildVisibilityScope(profileId);
 
 		const jobRows = await queryRaw<{ id: number; cnt: bigint }>(sql`
       SELECT j.id, COUNT(*) OVER() as cnt
