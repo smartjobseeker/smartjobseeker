@@ -904,6 +904,13 @@
       "when": 1797084318396,
       "tag": "0128_drop_community_matching",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1797087525445,
+      "tag": "0129_drop_account_sharing",
+      "breakpoints": true
     }
   ]
 }
