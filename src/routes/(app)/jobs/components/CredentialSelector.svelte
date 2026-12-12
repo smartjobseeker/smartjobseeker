@@ -1,16 +1,7 @@
 <script lang="ts">
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { resolve } from '$app/paths';
-	import {
-		faAt,
-		faPlus,
-		faShareAlt,
-		faTimes,
-		faTrash,
-		faUserMinus
-	} from '@fortawesome/free-solid-svg-icons';
+	import { faAt, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
-	import { portalToBody } from '#lib/actions/portal.ts';
 	import LoginModeChooser from './LoginModeChooser.svelte';
 	import { toLoginMode } from '#lib/import-tasks/sign-in.ts';
 
@@ -23,22 +14,15 @@
 	interface CredentialEntry {
 		id: number;
 		username: string | null;
-		/** True when the credential is owned by another user and shared with the current user */
+		/**
+		 * True when the account is another user's. Only a demo link makes one:
+		 * its visitor runs on the link creator's device, signed in as the creator
+		 * (server demo/provision.ts). Nobody can share an account with a contact.
+		 */
 		shared?: boolean;
 		owner_user_id?: string | null;
 		owner_label?: string | null;
 	}
-	interface ContactUser {
-		id: string;
-		name: string | null;
-		email: string;
-	}
-	interface CredentialShare {
-		id: number;
-		date_created: Date | null;
-		user: ContactUser & { image: string | null };
-	}
-
 	interface Props {
 		credentials: CredentialEntry[];
 		selectedId: string;
@@ -88,86 +72,6 @@
 	let showAddForm = $state(false);
 	let newUsername = $state('');
 	let isDeletingId = $state<number | null>(null);
-
-	// Share-config modal state
-	let sharingCredentialId = $state<number | null>(null);
-	let sharingContacts = $state<ContactUser[]>([]);
-	let sharingExisting = $state<CredentialShare[]>([]);
-	let sharingLoading = $state(false);
-	let sharingError = $state<string | null>(null);
-
-	async function openShareModal(credId: number) {
-		sharingCredentialId = credId;
-		sharingLoading = true;
-		sharingError = null;
-		try {
-			const [contactsRes, sharesRes] = await Promise.all([
-				fetch('/api/contacts'),
-				fetch(`/api/credential-shares?platformCredentialId=${credId}`)
-			]);
-			const contactsData = await contactsRes.json();
-			const sharesData = await sharesRes.json();
-			sharingContacts = (contactsData.contacts || [])
-				.filter((c: { status: string }) => c.status === 'accepted')
-				.map((c: { user: ContactUser }) => c.user);
-			sharingExisting = sharesData.shares || [];
-		} catch {
-			sharingError = 'Failed to load sharing data';
-			sharingCredentialId = null;
-		} finally {
-			sharingLoading = false;
-		}
-	}
-
-	function isSharedWith(userId: string): boolean {
-		return sharingExisting.some((s) => s.user.id === userId);
-	}
-
-	async function shareWithContact(userId: string) {
-		if (sharingCredentialId === null) return;
-		sharingError = null;
-		try {
-			const res = await fetch('/api/credential-shares', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					platformCredentialId: sharingCredentialId,
-					userId
-				})
-			});
-			if (res.ok) {
-				await openShareModal(sharingCredentialId);
-			} else {
-				const data = await res.json();
-				sharingError = data.error || 'Failed to share credential';
-			}
-		} catch {
-			sharingError = 'Failed to share credential';
-		}
-	}
-
-	async function unshareFromContact(userId: string) {
-		if (sharingCredentialId === null) return;
-		sharingError = null;
-		try {
-			const res = await fetch('/api/credential-shares', {
-				method: 'DELETE',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					platformCredentialId: sharingCredentialId,
-					userId
-				})
-			});
-			if (res.ok) {
-				await openShareModal(sharingCredentialId);
-			} else {
-				const data = await res.json().catch(() => ({}));
-				sharingError = data.error || 'Failed to unshare credential';
-			}
-		} catch {
-			sharingError = 'Failed to unshare credential';
-		}
-	}
 
 	function select(id: string) {
 		if (disabled) return;
@@ -339,14 +243,6 @@
 						{#if !disabled && !cred.shared}
 							<button
 								type="button"
-								onclick={() => openShareModal(cred.id)}
-								class="p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-primary)]"
-								title="Share with a contact"
-							>
-								<FontAwesomeIcon icon={faShareAlt} class="h-3 w-3" />
-							</button>
-							<button
-								type="button"
 								onclick={() => deleteCredential(cred.id)}
 								disabled={isDeletingId === cred.id}
 								class="p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-error)]"
@@ -425,143 +321,3 @@
 		{/if}
 	{/if}
 </div>
-
-<!-- Share Credential Modal -->
-{#if sharingCredentialId !== null}
-	{@const sharingCred = credentials.find((c) => c.id === sharingCredentialId)}
-	<div
-		use:portalToBody={{
-			onClose: () => {
-				sharingCredentialId = null;
-				sharingError = null;
-			}
-		}}
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 sm:p-4"
-	>
-		<div
-			class="flex max-h-full w-full max-w-md flex-col rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] shadow-xl sm:max-h-[90vh]"
-		>
-			<div class="flex items-center justify-between border-b border-[var(--dash-border)] p-4">
-				<div>
-					<h3 class="font-medium text-[var(--dash-text)]">Share account</h3>
-					<p class="mt-0.5 text-xs text-[var(--dash-text-muted)]">
-						{sharingCred?.username ?? 'account'}
-						{platformName ? `· ${platformName}` : ''}
-					</p>
-				</div>
-				<button
-					type="button"
-					onclick={() => {
-						sharingCredentialId = null;
-						sharingError = null;
-					}}
-					class="p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
-				>
-					<FontAwesomeIcon icon={faTimes} class="h-4 w-4" />
-				</button>
-			</div>
-
-			<div class="overflow-y-auto p-4">
-				<p class="mb-3 text-xs text-[var(--dash-text-muted)]">
-					Contacts you share this account with can pick it on their import tasks. They can only run
-					it on devices you've also shared with them, where your browser is signed in. No password
-					is involved.
-				</p>
-
-				{#if sharingError}
-					<div
-						class="mb-3 rounded border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-2 text-xs text-[var(--dash-error)]"
-					>
-						{sharingError}
-					</div>
-				{/if}
-
-				{#if sharingLoading}
-					<div class="flex items-center justify-center py-8">
-						<Spinner size="w-6 h-6" />
-					</div>
-				{:else if sharingContacts.length === 0}
-					<div class="py-6 text-center">
-						<p class="text-sm text-[var(--dash-text-secondary)]">
-							No contacts yet. <a
-								href={resolve('contacts')}
-								class="text-[var(--dash-primary)] hover:underline"
-							>
-								Add contacts
-							</a> to share accounts.
-						</p>
-					</div>
-				{:else}
-					{#if sharingExisting.length > 0}
-						<div class="mb-4">
-							<p
-								class="mb-2 text-xs font-medium tracking-wide text-[var(--dash-text-secondary)] uppercase"
-							>
-								Shared with
-							</p>
-							<div class="space-y-2">
-								{#each sharingExisting as share (share.id)}
-									<div
-										class="flex items-center justify-between rounded-lg border border-[var(--dash-primary)]/20 bg-[var(--dash-primary)]/5 px-3 py-2"
-									>
-										<div class="flex items-center gap-2">
-											<div
-												class="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--dash-primary)]/20 text-xs font-medium text-[var(--dash-primary)]"
-											>
-												{(share.user.name || share.user.email)[0].toUpperCase()}
-											</div>
-											<span class="text-sm text-[var(--dash-text)]">
-												{share.user.name || share.user.email}
-											</span>
-										</div>
-										<button
-											type="button"
-											onclick={() => unshareFromContact(share.user.id)}
-											class="p-1 text-[var(--dash-text-muted)] transition-colors hover:text-red-400"
-											title="Remove access"
-										>
-											<FontAwesomeIcon icon={faUserMinus} class="h-3.5 w-3.5" />
-										</button>
-									</div>
-								{/each}
-							</div>
-						</div>
-					{/if}
-
-					{@const unsharedContacts = sharingContacts.filter((c) => !isSharedWith(c.id))}
-					{#if unsharedContacts.length > 0}
-						<div>
-							<p
-								class="mb-2 text-xs font-medium tracking-wide text-[var(--dash-text-secondary)] uppercase"
-							>
-								Your contacts
-							</p>
-							<div class="space-y-1">
-								{#each unsharedContacts as contact (contact.id)}
-									<button
-										type="button"
-										onclick={() => shareWithContact(contact.id)}
-										class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-[var(--dash-bg)]"
-									>
-										<div
-											class="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--dash-text-muted)]/20 text-xs font-medium text-[var(--dash-text-muted)]"
-										>
-											{(contact.name || contact.email)[0].toUpperCase()}
-										</div>
-										<span class="text-sm text-[var(--dash-text)]">
-											{contact.name || contact.email}
-										</span>
-									</button>
-								{/each}
-							</div>
-						</div>
-					{:else if sharingExisting.length > 0}
-						<p class="py-2 text-center text-sm text-[var(--dash-text-secondary)]">
-							Shared with all your contacts.
-						</p>
-					{/if}
-				{/if}
-			</div>
-		</div>
-	</div>
-{/if}

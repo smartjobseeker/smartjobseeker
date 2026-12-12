@@ -1,19 +1,24 @@
 /**
- * Credential sharing service — share platform_credentials (the username of
- * an account on a job platform; the server holds no platform passwords since
- * 2026-11-14) with contacts.
+ * Another user's account on a job platform, usable on a task.
  *
- * Constraint: a contact who has a credential shared with them can use it on
- * an import task ONLY in combination with one of the credential owner's
- * devices that has also been shared with them. That device's browser is
- * where the owner signed in, so the shared row is only useful there.
+ * A `credential_shares` row lets one user pick another user's
+ * `platform_credentials` row (the username of an account on a job platform;
+ * the server holds no platform passwords since 2026-11-14) on an import task.
+ *
+ * Only a demo link writes one (`demo/provision.ts`): its visitor runs on the
+ * link creator's device, and the row lets the run sign in again as the
+ * creator when the session there has lapsed. Until 2026-12-12 a user could
+ * also share an account with a contact. That went: a person's searches run
+ * under their own account on a job site, not under someone else's. Sharing a
+ * device stays (`device-shares.ts`). What is left here is reading the rows
+ * and removing them.
+ *
+ * Constraint: such an account can be used on a task ONLY in combination with
+ * one of its owner's devices that is shared with the same user. That device's
+ * browser is where the owner signed in, so the row is only useful there.
  *
  * Credentials are user-wide (owned via `platform_credentials.user_id`), so
- * intra-user "sharing" doesn't exist as a row in this table — every profile
- * of the owner already sees the credential. This table handles cross-user
- * sharing only.
- *
- * Mirrors device-shares.ts.
+ * every profile of the owner already sees the credential without a row here.
  */
 
 import { db } from '#lib/server/db/index.ts';
@@ -25,8 +30,6 @@ import {
 	platform_credentials,
 	users
 } from '#lib/server/db/schema.ts';
-import { areContacts } from '#lib/server/contacts.ts';
-import { createNotification } from '#lib/server/notifications.ts';
 
 /** Resolve all platform_credential ids owned by a user. */
 async function ownedCredentialIds(ownerId: string): Promise<number[]> {
@@ -44,111 +47,6 @@ async function ownedApiKeyIds(ownerId: string): Promise<number[]> {
 		columns: { id: true }
 	});
 	return keys.map((k) => k.id);
-}
-
-/**
- * Share a credential with a contact.
- */
-export async function shareCredential(
-	platformCredentialId: number,
-	ownerId: string,
-	sharedWithUserId: string
-): Promise<{ success: boolean; error?: string }> {
-	const credential = await db.query.platform_credentials.findFirst({
-		where: and(
-			eq(platform_credentials.id, platformCredentialId),
-			eq(platform_credentials.user_id, ownerId)
-		),
-		columns: { id: true, username: true, platform_id: true }
-	});
-
-	if (!credential) {
-		return { success: false, error: 'Credential not found' };
-	}
-
-	if (!(await areContacts(ownerId, sharedWithUserId))) {
-		return {
-			success: false,
-			error: 'You can only share credentials with your contacts'
-		};
-	}
-
-	const existing = await db.query.credential_shares.findFirst({
-		where: and(
-			eq(credential_shares.platform_credential_id, platformCredentialId),
-			eq(credential_shares.shared_with, sharedWithUserId)
-		)
-	});
-	if (existing) {
-		return {
-			success: false,
-			error: 'Credential is already shared with this contact'
-		};
-	}
-
-	await db.insert(credential_shares).values({
-		platform_credential_id: platformCredentialId,
-		shared_with: sharedWithUserId
-	});
-
-	const ownerUser = await db.query.users.findFirst({
-		where: eq(users.id, ownerId),
-		columns: { name: true, email: true }
-	});
-	const ownerName = ownerUser?.name || ownerUser?.email || 'Someone';
-	await createNotification({
-		userId: sharedWithUserId,
-		type: 'credential_share',
-		title: `${ownerName} shared a login with you`,
-		link: '/jobs/import/devices'
-	}).catch(() => {});
-
-	return { success: true };
-}
-
-/**
- * Unshare a credential from a contact.
- */
-export async function unshareCredential(
-	platformCredentialId: number,
-	ownerId: string,
-	sharedWithUserId: string
-): Promise<boolean> {
-	const credential = await db.query.platform_credentials.findFirst({
-		where: and(
-			eq(platform_credentials.id, platformCredentialId),
-			eq(platform_credentials.user_id, ownerId)
-		),
-		columns: { id: true }
-	});
-	if (!credential) return false;
-
-	const result = await db
-		.delete(credential_shares)
-		.where(
-			and(
-				eq(credential_shares.platform_credential_id, platformCredentialId),
-				eq(credential_shares.shared_with, sharedWithUserId)
-			)
-		);
-	return (result.rowCount ?? 0) > 0;
-}
-
-/**
- * List shares for a specific credential (who it's shared with).
- */
-export async function listCredentialShares(platformCredentialId: number) {
-	return db.query.credential_shares.findMany({
-		where: eq(credential_shares.platform_credential_id, platformCredentialId),
-		columns: {
-			id: true,
-			date_created: true
-		},
-		with: {
-			user: { columns: { id: true, name: true, email: true, image: true } }
-		},
-		orderBy: desc(credential_shares.date_created)
-	});
 }
 
 /**
