@@ -4,6 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // each test sets what the next findFirst calls resolve to.
 let applicationRow: unknown = null;
 let jobRow: unknown = null;
+// Whether the profile may see the job the route names (jobs/job-access.ts).
+// A job that is there is one it may see, unless a test says otherwise.
+let jobHidden = false;
 
 vi.mock('#lib/server/db/index.ts', () => ({
 	db: {
@@ -12,6 +15,10 @@ vi.mock('#lib/server/db/index.ts', () => ({
 			jobs: { findFirst: () => Promise.resolve(jobRow) }
 		}
 	}
+}));
+
+vi.mock('#lib/server/jobs/job-access.ts', () => ({
+	profileMaySeeJob: () => Promise.resolve(jobRow !== null && !jobHidden)
 }));
 
 // The registry has its own tests. What matters here is which capabilities a
@@ -58,6 +65,7 @@ import {
 beforeEach(() => {
 	applicationRow = null;
 	jobRow = null;
+	jobHidden = false;
 	sectionRow = null;
 	sectionRows = {};
 	mockResolveCapabilities.mockReset();
@@ -310,6 +318,22 @@ describe('resolveChatContext', () => {
 
 		expect(ctx.entity).toEqual({ type: 'job', id: 5 });
 		expect(ctx.query?.skills).toEqual(['Rust']);
+	});
+
+	it('does not resolve a job the profile may not see', async () => {
+		// The route and its id come from the request body: someone else's
+		// import, named by its number, must not reach the prompt.
+		jobRow = { id: 5, title: 'Backend Engineer', skills_required: ['Rust'] };
+		jobHidden = true;
+
+		const { context: ctx } = await resolveChatContext({
+			...base,
+			routeId: '/(app)/jobs/[id]',
+			params: { id: '5' }
+		});
+
+		expect(ctx.entity).toBeUndefined();
+		expect(ctx.query?.skills).toBeUndefined();
 	});
 });
 

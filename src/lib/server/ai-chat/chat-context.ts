@@ -37,6 +37,7 @@ import { buildCapabilityRecord, type CapabilityRecord } from './capability-recor
 import { chatQuery } from './relevance-queries';
 import { matchProfileSections } from './profile-matching';
 import { readOwnedRow } from '#lib/server/profile/write.ts';
+import { profileMaySeeJob } from '#lib/server/jobs/job-access.ts';
 import {
 	PROFILE_RESOURCE_NAMES,
 	PROFILE_RESOURCES,
@@ -578,9 +579,11 @@ export function scopeForRoute(routeId: string | null | undefined): RouteScope {
  * unusable, or access is denied — the chat then degrades to profile-only
  * context rather than failing the message.
  *
- * Jobs are deliberately not profile-scoped: the jobs table is a shared corpus
- * and /jobs/[id] renders any job to any signed-in user, so scoping here would
- * be stricter than the page the user is looking at.
+ * A job resolves when the profile may see it: it holds the job, or the
+ * posting came from a career-site feed (jobs/job-access.ts). The route and its
+ * id arrive in the request body, so without this the assistant would read any
+ * posting's text into its prompt for whoever named its number, which is the
+ * one thing the job page refuses.
  */
 async function resolveEntity(
 	scope: RouteScope,
@@ -608,11 +611,7 @@ async function resolveEntity(
 		return row ? { type: 'profile_section', resource: scope.entity, id } : null;
 	}
 
-	const exists = await db.query.jobs.findFirst({
-		where: eq(jobs.id, id),
-		columns: { id: true }
-	});
-	return exists ? { type: 'job', id } : null;
+	return (await profileMaySeeJob(id, profileId)) ? { type: 'job', id } : null;
 }
 
 /**

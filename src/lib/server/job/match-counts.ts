@@ -6,7 +6,7 @@
  * Uses the same visibility scope (match_community_jobs) as the matcher itself.
  */
 
-import { OWN_MANUAL_JOBS_ONLY } from '#lib/server/jobs/manual-jobs.ts';
+import { FROM_FEED, matchScope } from '#lib/server/jobs/job-access.ts';
 import { queryRaw, sql, sqlJoin } from '#lib/server/db/index.ts';
 import { buildEligibilityFilter } from '#lib/server/job/eligibility.ts';
 import { getExpandedProfileSkills } from '#lib/server/job/match-utils.ts';
@@ -108,8 +108,10 @@ export interface SkillVocabularyReach {
 }
 
 /**
- * Build FROM + WHERE fragments scoped by match_community_jobs setting.
- * When match_community_jobs is off, only jobs imported by this profile are visible.
+ * Build FROM + WHERE fragments for the jobs a profile is matched on.
+ * Its own imports always. With match_community_jobs on, the career-site
+ * postings other profiles brought in as well (jobs/job-access.ts): never
+ * another profile's browser import or hand-entered job.
  * When community_max_age_days is set, community jobs older than that are excluded
  * (own-imported jobs are always included regardless of age).
  */
@@ -118,8 +120,6 @@ export function buildVisibilityScope(
 	matchCommunityJobs: boolean,
 	communityMaxAgeDays?: number | null
 ) {
-	const ownershipFilter = matchCommunityJobs ? sql`` : sql`AND ji.id IS NOT NULL`;
-
 	// When community matching is on with an age limit, with:
 	// - all own-imported jobs (ji.id IS NOT NULL), regardless of age
 	// - community jobs only if created within the age window
@@ -134,8 +134,7 @@ export function buildVisibilityScope(
       LEFT JOIN job_importers ji ON j.id = ji.job_id AND ji.profile_id = ${profileId}`,
 		where: sql`
       WHERE j.status != 'archived'
-      ${OWN_MANUAL_JOBS_ONLY}
-      ${ownershipFilter}
+      ${matchScope(matchCommunityJobs)}
       ${ageFilter}`
 	};
 }
@@ -303,7 +302,8 @@ export async function getSkillVocabularyReach(
 /**
  * Count unmatched community jobs for multiple time windows at once.
  * Returns a map of { days: count } for the given windows, plus null for "all time".
- * Only counts community jobs (excludes own-imported jobs from the count).
+ * Only counts community jobs: career-site postings other profiles brought in,
+ * which are the only jobs that setting adds (jobs/job-access.ts).
  */
 export async function getCommunityJobCountsByWindow(
 	profileId: number,
@@ -315,6 +315,7 @@ export async function getCommunityJobCountsByWindow(
       COUNT(DISTINCT j.id)::int AS cnt
     FROM UNNEST(ARRAY[${sqlJoin(windows.map((w) => w ?? -1))}]::int[]) AS w(days)
     LEFT JOIN jobs j ON j.status != 'archived'
+      AND ${FROM_FEED}
       AND j.id NOT IN (SELECT ji.job_id FROM job_importers ji WHERE ji.profile_id = ${profileId})
       AND (w.days = -1 OR j.date_created >= NOW() - MAKE_INTERVAL(days => w.days))
     LEFT JOIN job_matches jm ON j.id = jm.job_id AND jm.profile_id = ${profileId}

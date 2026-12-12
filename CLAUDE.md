@@ -273,5 +273,6 @@ npm run docker:seed:demo-persona -- --replace   # after changing scripts/fixture
 npm run docker:seed:demo-persona -- --erase     # remove it; do this before changing its email address
 ```
 
-Its Job Matches list holds only its own invented postings. All Jobs shows the
-shared pool like any account, so don't take pictures there.
+Its Job Matches list holds only its own invented postings. All Jobs adds the
+real postings from company career sites, the only jobs every account sees
+(`src/lib/server/jobs/job-access.ts`), so don't take pictures there.

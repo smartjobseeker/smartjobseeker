@@ -20,7 +20,7 @@ import { getProfileSkillIndex } from '#lib/server/profile/skill-visibility.ts';
 import { addMatchJob } from '#lib/server/queue/match-queue.ts';
 import { getSelectedProfileId } from '../../profile/utils';
 import { isStaffViewer } from '#lib/server/auth/guards.ts';
-import { holdsManualJob } from '#lib/server/jobs/manual-jobs.ts';
+import { accountMaySeeJob } from '#lib/server/jobs/job-access.ts';
 import { parseJobDescription } from '#lib/server/jobs/parse-job-description.ts';
 import { parseIntOrNull, strArrayOrNull, strOrNull } from '#lib/server/jobs/job-fields.ts';
 import {
@@ -212,14 +212,10 @@ export const load: PageServerLoad = async ({ parent, params, locals }) => {
 		error(404, 'Job not found');
 	}
 
-	// A hand-entered job is its holders' alone: the account that entered it or
-	// applied to it, and staff. To anyone else it is not there. Every other job
-	// came from a board that shows it to the world (jobs/manual-jobs.ts).
-	if (
-		job.created_manually &&
-		!isStaffViewer(locals) &&
-		!(await holdsManualJob(jobId, layoutData.user.id))
-	) {
+	// A job is its holders' alone unless it came from a career-site feed: the
+	// account that imported it, entered it or applied to it, and staff. To
+	// anyone else it is not there (jobs/job-access.ts).
+	if (!isStaffViewer(locals) && !(await accountMaySeeJob(jobId, layoutData.user.id))) {
 		error(404, 'Job not found');
 	}
 
@@ -427,6 +423,16 @@ export const load: PageServerLoad = async ({ parent, params, locals }) => {
 	};
 };
 
+/**
+ * Whether an action may touch this job: the load's own rule, asked again
+ * because an action is posted to directly and never runs the load. Without it
+ * "start an application" on a job's number made the profile a holder of a job
+ * it could not see, and so let it in (jobs/job-access.ts).
+ */
+async function mayActOnJob(locals: App.Locals, jobId: number, userId: string): Promise<boolean> {
+	return isStaffViewer(locals) || (await accountMaySeeJob(jobId, userId));
+}
+
 export const actions: Actions = {
 	saveJob: async ({ locals, cookies, params }) => {
 		const user = locals.user;
@@ -445,9 +451,10 @@ export const actions: Actions = {
 		}
 
 		const job = await db.query.jobs.findFirst({
-			where: eq(jobsTable.id, jobId)
+			where: eq(jobsTable.id, jobId),
+			columns: { id: true }
 		});
-		if (!job) {
+		if (!job || !(await mayActOnJob(locals, jobId, user.id))) {
 			return fail(404, { error: 'Job not found' });
 		}
 
@@ -510,6 +517,9 @@ export const actions: Actions = {
 				.delete(job_statuses)
 				.where(and(eq(job_statuses.profile_id, profileId), eq(job_statuses.job_id, jobId)));
 		} else {
+			if (!(await mayActOnJob(locals, jobId, user.id))) {
+				return fail(404, { error: 'Job not found' });
+			}
 			const now = new Date();
 			await queryRaw(sql`
         INSERT INTO job_statuses (profile_id, job_id, status, date_created, date_updated)
@@ -546,6 +556,12 @@ export const actions: Actions = {
 
 		if (existing) {
 			redirect(302, `/applications/${existing.id}`);
+		}
+
+		// An application makes its profile a holder of the job, so it can only
+		// be started on a job the account may already see.
+		if (!(await mayActOnJob(locals, jobId, user.id))) {
+			return fail(404, { error: 'Job not found' });
 		}
 
 		// Create new application

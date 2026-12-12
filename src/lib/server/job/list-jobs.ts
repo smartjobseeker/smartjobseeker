@@ -19,7 +19,7 @@ import {
 	match_config
 } from '#lib/server/db/schema.ts';
 import { buildVisibilityScope } from '#lib/server/job/match-counts.ts';
-import { ownManualJobsOnly } from '#lib/server/jobs/manual-jobs.ts';
+import { visibleJobsOnly } from '#lib/server/jobs/job-access.ts';
 import {
 	effectivePayMode,
 	parsePayFilterMode,
@@ -344,6 +344,7 @@ export async function listJobs(
       AND ${dateFilter}
       AND ${jsonFilter}
       AND ${importedByFilter}
+      ${visibleJobsOnly(profileId)}
     `;
 		const matchRows = await queryRaw<{ id: number; cnt: bigint }>(sql`
       SELECT jm.id, COUNT(*) OVER() as cnt
@@ -423,7 +424,7 @@ export async function listJobs(
       AND ${dateFilter}
       AND ${jsonFilter}
       AND ${importedByFilter}
-      ${ownManualJobsOnly(profileId)}
+      ${visibleJobsOnly(profileId)}
     `;
 		const jobRows = await queryRaw<{ id: number; cnt: bigint }>(sql`
       SELECT j.id, COUNT(*) OVER() as cnt

@@ -15,6 +15,7 @@ import { sortApplications } from '#lib/application-ranking.ts';
 import { attachLastActivity } from '#lib/server/applications/activity.ts';
 import { today } from '#lib/application-records.ts';
 import { getMatchCounts } from '#lib/server/job/match-counts.ts';
+import { jobVisibleTo, visibleJobsOnly } from '#lib/server/jobs/job-access.ts';
 import { getProfileSkillLevels } from '#lib/server/job/match-utils.ts';
 import { saveJob, unsaveJob, rejectJob, unrejectJob } from '#lib/server/job/job-actions.ts';
 import { getSelectedProfileId } from '../profile/utils';
@@ -138,6 +139,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
         FROM job_matches jm
         LEFT JOIN job_statuses js ON js.profile_id = jm.profile_id AND js.job_id = jm.job_id
         WHERE jm.profile_id = ${profileId}
+        AND ${jobVisibleTo(profileId, sql`jm.job_id`)}
       `)
 		]),
 
@@ -160,6 +162,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
         AND jm.score >= 70
         AND COALESCE(js.status, 'new') != 'rejected'
         AND ${payShown}
+        ${visibleJobsOnly(profileId)}
       ) ranked
       WHERE age_days <= ${TOP_MATCH_MAX_AGE_DAYS}
       ORDER BY score * exp(-GREATEST(0, age_days - ${TOP_MATCH_AGE_GRACE_DAYS}) / ${TOP_MATCH_AGE_HALFLIFE_DAYS}) DESC

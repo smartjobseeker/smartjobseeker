@@ -14,9 +14,9 @@
  * An **application** carries `profile_id`. Naming one is a WHERE clause, and
  * the row is either this profile's or it does not exist.
  *
- * A **job** does not. The row is shared between everyone the posting matched,
- * so "job 4213" is a global address and reading it by id is a table an agent
- * could walk. `jobs/profile-jobs.ts` is where that is answered: the profile's
+ * A **job** does not. The row is one for every profile that holds the
+ * posting, so "job 4213" is a global address and reading it by id is a table
+ * an agent could walk. `jobs/profile-jobs.ts` is where that is answered: the profile's
  * own scope, with an id outside it indistinguishable from one that was never
  * there.
  *

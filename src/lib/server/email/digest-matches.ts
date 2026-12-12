@@ -13,6 +13,7 @@ import { and, count, desc, eq, gte, sql } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { job_matches, job_platforms, jobs } from '#lib/server/db/schema.ts';
 import { payFilterSql, readPayFilter } from '#lib/server/salary/pay-fit-store.ts';
+import { jobVisibleTo } from '#lib/server/jobs/job-access.ts';
 import { payVerdict } from '#lib/salary/pay-fit.ts';
 import type { DigestJob } from './digest';
 
@@ -23,10 +24,13 @@ export async function loadDigestMatches(
 	const pay = await readPayFilter(profileId);
 	const mode = pay.hideBelowAsk ? 'fit' : 'any';
 	const ratio = sql`${job_matches.pay_ratio}`;
+	// Only matches on jobs the profile may see (jobs/job-access.ts). A match
+	// row alone is not a pass, and an email cannot be taken back.
 	const recent = and(
 		eq(job_matches.profile_id, profileId),
 		gte(job_matches.score, opts.minScore),
-		gte(job_matches.date_created, opts.since)
+		gte(job_matches.date_created, opts.since),
+		jobVisibleTo(profileId, sql`${job_matches.job_id}`)
 	);
 
 	const rows = await db

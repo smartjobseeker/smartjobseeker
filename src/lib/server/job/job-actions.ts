@@ -1,16 +1,20 @@
 import { fail } from '@sveltejs/kit';
 import { dbDirect as db, queryRaw, sql } from '#lib/server/db/index.ts';
 import { eq, and } from 'drizzle-orm';
-import { jobs, job_statuses } from '#lib/server/db/schema.ts';
+import { job_statuses } from '#lib/server/db/schema.ts';
+import { profileMaySeeJob } from '#lib/server/jobs/job-access.ts';
 
 /**
  * Shared form action handlers for save/unsave/reject/unreject job statuses.
  * Uses the job_statuses table (separate from AI match scoring in job_matches).
+ *
+ * The job id is a form field, so saving and dismissing ask what every list
+ * asks: may this profile see the job (jobs/job-access.ts). A job it may not
+ * see answers like one that is not there.
  */
 
 export async function saveJob(profileId: number, jobId: number) {
-	const job = await db.query.jobs.findFirst({ where: eq(jobs.id, jobId) });
-	if (!job) return fail(404, { error: 'Job not found' });
+	if (!(await profileMaySeeJob(jobId, profileId))) return fail(404, { error: 'Job not found' });
 
 	const now = new Date();
 	await queryRaw(sql`
@@ -32,8 +36,7 @@ export async function unsaveJob(profileId: number, jobId: number) {
 }
 
 export async function rejectJob(profileId: number, jobId: number) {
-	const job = await db.query.jobs.findFirst({ where: eq(jobs.id, jobId) });
-	if (!job) return fail(404, { error: 'Job not found' });
+	if (!(await profileMaySeeJob(jobId, profileId))) return fail(404, { error: 'Job not found' });
 
 	const now = new Date();
 	await queryRaw(sql`

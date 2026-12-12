@@ -28,6 +28,7 @@ import { getEnv } from '#lib/tools/get-env.ts';
 import { insertDeviceShare } from '#lib/server/device-shares.ts';
 import { entityMap } from '#lib/server/export/entity-map.ts';
 import { copyApplicationsAndPrep } from './copy-applications.ts';
+import { fromFeed } from '#lib/server/jobs/job-access.ts';
 import {
 	buildProfileExport,
 	buildSettingsExport,
@@ -166,6 +167,12 @@ async function mintDemoUser(link: DemoLinks): Promise<DemoCredentials> {
  * that pair — and the NOT EXISTS guard keeps a second copy from duplicating
  * the first.
  *
+ * Only the matches the clone will be able to see (jobs/job-access.ts): on a
+ * posting from a career-site feed, which everyone sees, and on a job the
+ * source applied to, which the clone comes to hold when the applications are
+ * copied after this. A posting the source's own browser read stays the
+ * source's: its score would be a row about a job the clone cannot open.
+ *
  * `replace` is for a target that held a profile before: its old rows go and
  * the source's come in, in one statement. Without it a template set again from
  * another profile kept every score and explanation written about the first,
@@ -209,6 +216,13 @@ export async function copyJobMatches(
 			src.pay_ratio, src.pay_ask
 		FROM job_matches src
 		WHERE src.profile_id = ${sourceProfileId}
+			AND (
+				${fromFeed(sql`src.job_id`)}
+				OR EXISTS (
+					SELECT 1 FROM applications applied
+					WHERE applied.job_id = src.job_id AND applied.profile_id = ${sourceProfileId}
+				)
+			)
 			${skipExisting}
 		ORDER BY src.job_id, src.date_updated DESC NULLS LAST
 		RETURNING id
