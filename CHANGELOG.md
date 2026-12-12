@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Words removed from the start of a paragraph are marked in that paragraph in diffs.
 - A one-application cheat sheet is sent to the application.
 - Hand-entered jobs keep edit rights for the profile that typed them.
-- A scraped posting is never merged into a hand-entered job.
+- An imported posting is never merged into a hand-entered job.
 - Inbound email is read in linear time.
 - Uploaded documents are read within time and memory limits.
 - Translatable text fields grow without a cap.
