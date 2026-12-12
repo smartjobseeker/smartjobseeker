@@ -11,11 +11,12 @@ if it fits those and shares at least one skill with your profile, which is why
 some jobs in your list have no score. Locations are matched as words, not on a
 map, so write the place names you'd expect to see in a posting.
 
-## Jobs other people imported
+## Jobs found for you
 
-Turn on **Also score jobs imported by other users** and the jobs other people
-brought in are scored for you too. That's more jobs for less than importing them
-yourself, and your own are always scored first.
+Turn on **Find jobs for me from company career sites** and each night SJS looks
+through the openings on company career sites for ones that fit your profile and
+these settings. It adds the best to your jobs and scores them. That needs no
+Import Task and doesn't use your plan.
 
 ## Pay
 

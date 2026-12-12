@@ -62,7 +62,7 @@ export const featureTeasers: FeatureTeaser[] = [
 			'Say once what you are looking for, and every job that comes in is scored against it and your profile.',
 		points: [
 			'Job types, remote, hybrid or on-site, locations and experience levels.',
-			'Also score jobs other people imported, for less than importing them yourself.',
+			'Have jobs from company career sites found for you each night.',
 			'Hide jobs that pay below your ask, whatever currency they are quoted in.'
 		],
 		guide: 'matching',

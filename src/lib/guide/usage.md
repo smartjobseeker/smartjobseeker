@@ -39,7 +39,7 @@ assistant suggested, and creating Import Tasks. Only running one costs.
 
 - **Tighten your searches.** A search that returns 200 jobs costs €2 in job
   charges alone, and you'll read maybe five of them.
-- **Turn on jobs imported by others** in [Match Config](/jobs/import/config).
-  Scoring those costs a fraction of importing them yourself.
+- **Let SJS find jobs for you** in [Match Config](/jobs/import/config). The
+  jobs it picks from company career sites each night don't use your plan.
 - **Keep your profile good.** The expensive part of a bad cover letter is asking
   for it three times.
