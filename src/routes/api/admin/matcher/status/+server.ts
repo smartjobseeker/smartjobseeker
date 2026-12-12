@@ -23,10 +23,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 	const [states, configs, matcherAlive] = await Promise.all([
 		getAllMatcherStates(),
 		db.query.match_config.findMany({
-			columns: {
-				profile_id: true,
-				match_community_jobs: true
-			}
+			columns: { profile_id: true }
 		}),
 		isMatcherAlive()
 	]);
@@ -39,16 +36,13 @@ export const GET: RequestHandler = async ({ locals }) => {
 	});
 
 	// Get per-profile match stats using shared match counting
-	const configMap = new Map(configs.map((c) => [c.profile_id, c]));
 	const profileStats = await Promise.all(
 		profileList.map(async (p) => {
-			const matchCommunityJobs = configMap.get(p.id)?.match_community_jobs ?? false;
-			const counts = await getMatchCounts(p.id, matchCommunityJobs);
+			const counts = await getMatchCounts(p.id);
 
 			return {
 				id: p.id,
 				name: p.name ?? `Profile ${p.id}`,
-				matchCommunityJobs,
 				...counts
 			};
 		})

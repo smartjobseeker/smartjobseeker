@@ -885,9 +885,7 @@ export const match_config = pgTable(
 		places: jsonb().$type<PreferredPlace[]>(),
 		profile_id: integer().notNull(),
 		name: varchar({ length: 255 }),
-		match_community_jobs: boolean().default(false).notNull(),
 		remote_only: boolean().default(false).notNull(),
-		community_max_age_days: integer(),
 		/**
 		 * Leave out jobs whose posted pay is below their Salary Prep ask, by more
 		 * than `below_ask_tolerance_pct`: from the job list unless it says

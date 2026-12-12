@@ -264,9 +264,7 @@ export async function importSettings(
 						experience_levels: mc.experience_levels,
 						work_location: mc.work_location,
 						locations: mc.locations,
-						match_community_jobs: mc.match_community_jobs,
 						remote_only: mc.remote_only,
-						community_max_age_days: mc.community_max_age_days,
 						...pay
 					})
 					.where(eq(match_config.profile_id, profileId));
@@ -280,9 +278,7 @@ export async function importSettings(
 					experience_levels: mc.experience_levels,
 					work_location: mc.work_location,
 					locations: mc.locations,
-					match_community_jobs: mc.match_community_jobs,
 					remote_only: mc.remote_only,
-					community_max_age_days: mc.community_max_age_days,
 					...pay
 				});
 			}

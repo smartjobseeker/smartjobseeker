@@ -43,8 +43,6 @@ export interface MatchPreferenceValues {
 	locations?: string[] | null;
 	places?: PreferredPlace[] | null;
 	remote_only?: boolean;
-	match_community_jobs?: boolean;
-	community_max_age_days?: number | null;
 	hide_below_ask?: boolean;
 	below_ask_tolerance_pct?: number;
 	corpus_picks_enabled?: boolean;
@@ -61,8 +59,6 @@ export interface MatchPreferences {
 	locations: string[];
 	places: PreferredPlace[];
 	remote_only: boolean;
-	match_community_jobs: boolean;
-	community_max_age_days: number | null;
 	hide_below_ask: boolean;
 	below_ask_tolerance_pct: number;
 	corpus_picks_enabled: boolean;
@@ -79,8 +75,6 @@ function shape(row: typeof match_config.$inferSelect): MatchPreferences {
 		locations: (row.locations as string[] | null) ?? [],
 		places: row.places ?? [],
 		remote_only: row.remote_only,
-		match_community_jobs: row.match_community_jobs,
-		community_max_age_days: row.community_max_age_days ?? null,
 		hide_below_ask: row.hide_below_ask,
 		below_ask_tolerance_pct: row.below_ask_tolerance_pct,
 		corpus_picks_enabled: row.corpus_picks_enabled,
@@ -142,8 +136,6 @@ export async function writeMatchPreferences(
 	}
 	for (const key of [
 		'remote_only',
-		'match_community_jobs',
-		'community_max_age_days',
 		'hide_below_ask',
 		'below_ask_tolerance_pct',
 		'corpus_picks_enabled',

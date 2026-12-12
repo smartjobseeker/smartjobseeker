@@ -4,26 +4,21 @@
  * Safety-first: this cuts off the demo user's access — drops their sessions
  * (forces logout), removes their device shares (stops scraping on the host's
  * devices), de-approves the account (blocks the API), revokes the device and
- * connected-app keys it made, unenrols their profile from community matching
- * — then flips the link to `expired`. Hard-deleting the
+ * connected-app keys it made, then flips the link to `expired`. Hard-deleting the
  * demo user + cloned data is a deliberate follow-up (no tested cascade for
  * profiles yet); deactivation is what matters for protecting the host's devices
  * and credits.
  *
- * ## Why the matching gets turned off too
+ * ## What stops the spend
  *
- * Cutting access is not the same as cutting spend, and for a while this only
- * did the first. The matcher works off PROFILES and never reads
- * `users.is_approved`, so a demo nobody can log into any more went on being
- * scored against every new job in the shared pool, twice per job, forever.
- * Measured on preview 2026-09-08: a demo whose link expired six weeks earlier
- * had spent 899 LLM calls and 12.3M input tokens in the first eight days of
- * September alone, reproducing matches no one could see.
- *
- * `match_community_jobs = false` leaves the profile and its existing matches
- * exactly where they are — it only stops NEW jobs being scored for it, which is
- * the whole of the ongoing cost. It is also reversible in one UPDATE, which is
- * why it can live here while the hard delete stays a follow-up.
+ * Cutting access is not the same as cutting spend. The matcher works off
+ * PROFILES, so a demo nobody could log into any more went on being scored
+ * for six weeks (preview, 2026-09-08: 899 LLM calls and 12.3M input tokens in
+ * eight days). De-approving the account is what stops that now: the matcher
+ * cycle, the scheduler and the nightly picks all ask
+ * `account/spend-eligibility.ts`, which refuses an account that is not
+ * approved. This sweep used to switch the profile's "community" matching off
+ * as well; that setting is gone since 2026-12-12 (jobs/job-access.ts).
  *
  * Run periodically from the worker. Idempotent.
  */
@@ -35,9 +30,7 @@ import {
 	credential_shares,
 	demo_links,
 	device_shares,
-	match_config,
 	mcp_keys,
-	profiles,
 	sessions,
 	users
 } from '#lib/server/db/schema.ts';
@@ -45,8 +38,6 @@ import {
 export interface DemoCleanupResult {
 	linksExpired: number;
 	usersDeactivated: number;
-	/** Profiles unenrolled from community matching, i.e. stopped costing money. */
-	profilesUnenrolled: number;
 }
 
 export async function cleanupExpiredDemoLinks(): Promise<DemoCleanupResult> {
@@ -58,12 +49,11 @@ export async function cleanupExpiredDemoLinks(): Promise<DemoCleanupResult> {
 			eq(demo_links.status, 'revoked')
 		)
 	});
-	if (stale.length === 0) return { linksExpired: 0, usersDeactivated: 0, profilesUnenrolled: 0 };
+	if (stale.length === 0) return { linksExpired: 0, usersDeactivated: 0 };
 
 	const demoUserIds = stale.map((l) => l.demo_user_id).filter((id): id is string => id !== null);
 
 	let usersDeactivated = 0;
-	let profilesUnenrolled = 0;
 	if (demoUserIds.length > 0) {
 		// Force logout + stop scraping + block API for the minted demo users.
 		await db.delete(sessions).where(inArray(sessions.userId, demoUserIds));
@@ -85,28 +75,6 @@ export async function cleanupExpiredDemoLinks(): Promise<DemoCleanupResult> {
 			.where(and(inArray(users.id, demoUserIds), eq(users.is_demo, true)));
 		await db.update(api_keys).set({ revoked: true }).where(inArray(api_keys.user_id, demoUsers));
 		await db.update(mcp_keys).set({ revoked: true }).where(inArray(mcp_keys.user_id, demoUsers));
-
-		// Stop the matcher scoring new jobs for a demo nobody can reach. Scoped
-		// through profiles.user_id and guarded on is_demo the same way the
-		// deactivation above is, so a real account is never unenrolled from its
-		// own matching by a demo sweep.
-		const unenrolled = await db
-			.update(match_config)
-			.set({ match_community_jobs: false })
-			.where(
-				and(
-					eq(match_config.match_community_jobs, true),
-					inArray(
-						match_config.profile_id,
-						db
-							.select({ id: profiles.id })
-							.from(profiles)
-							.innerJoin(users, eq(users.id, profiles.user_id))
-							.where(and(inArray(users.id, demoUserIds), eq(users.is_demo, true)))
-					)
-				)
-			);
-		profilesUnenrolled = unenrolled.rowCount ?? 0;
 	}
 
 	// Mark revoked links that were already expired-by-time as 'expired' too, and
@@ -124,5 +92,5 @@ export async function cleanupExpiredDemoLinks(): Promise<DemoCleanupResult> {
 			)
 		);
 
-	return { linksExpired: res.rowCount ?? 0, usersDeactivated, profilesUnenrolled };
+	return { linksExpired: res.rowCount ?? 0, usersDeactivated };
 }

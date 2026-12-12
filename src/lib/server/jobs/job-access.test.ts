@@ -22,7 +22,7 @@ const {
 	accountMaySeeJob,
 	foreignJobRowsSql,
 	FROM_FEED,
-	matchScope,
+	OWN_IMPORTS_ONLY,
 	profileMaySeeJob,
 	seeableJobByUrl,
 	visibleJobsOnly
@@ -54,12 +54,8 @@ describe('a list of jobs', () => {
 });
 
 describe('what a profile is scored against', () => {
-	it('is its own imports and nothing else by default', () => {
-		expect(render(matchScope(false))).toBe('AND ji.id IS NOT NULL');
-	});
-
-	it('adds the feed postings, and only those, when the profile asks for them', () => {
-		expect(render(matchScope(true))).toBe(`AND (ji.id IS NOT NULL OR ${FEED})`);
+	it('is its own imports and nothing else', () => {
+		expect(render(OWN_IMPORTS_ONLY)).toBe('AND ji.id IS NOT NULL');
 	});
 });
 

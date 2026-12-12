@@ -64,8 +64,6 @@ const FIELD = {
 	workLocation: 'match.work_location',
 	locations: 'match.locations',
 	remoteOnly: 'match.remote_only',
-	communityJobs: 'match.match_community_jobs',
-	communityMaxAge: 'match.community_max_age_days',
 	hideBelowAsk: 'match.hide_below_ask',
 	belowAskTolerance: 'match.below_ask_tolerance_pct'
 } as const;
@@ -133,8 +131,6 @@ const editMatchConfig: CapabilityDef = {
 			[FIELD.workLocation]: config.work_location,
 			[FIELD.locations]: preferredLocationTexts(config.places, config.locations),
 			[FIELD.remoteOnly]: config.remote_only,
-			[FIELD.communityJobs]: config.match_community_jobs,
-			[FIELD.communityMaxAge]: config.community_max_age_days,
 			[FIELD.hideBelowAsk]: config.hide_below_ask,
 			[FIELD.belowAskTolerance]: config.below_ask_tolerance_pct
 		};
@@ -153,8 +149,6 @@ const editMatchConfig: CapabilityDef = {
 		[FIELD.workLocation]: 'stringArray',
 		[FIELD.locations]: 'stringArray',
 		[FIELD.remoteOnly]: 'boolean',
-		[FIELD.communityJobs]: 'boolean',
-		[FIELD.communityMaxAge]: 'int',
 		[FIELD.hideBelowAsk]: 'boolean',
 		[FIELD.belowAskTolerance]: 'int'
 	},
@@ -175,11 +169,6 @@ about one posting.
   they are. Each is looked up as a real place; one that is not found is kept as
   text and shown to them to pick again. Empty means the country they live in.
 - "${FIELD.remoteOnly}" — true keeps only fully remote postings.
-- "${FIELD.communityJobs}" — true also matches the company career-site
-  openings found for other users, not just the jobs their own searches and
-  picks found. It never adds a job someone else imported with their browser.
-- "${FIELD.communityMaxAge}" — how many days old such a career-site job may
-  be. Only meaningful while the one above is true.
 - "${FIELD.hideBelowAsk}" — true hides jobs paying below their ask, which is
   set on Salary Prep (/applications/salary), not here: for a figure, propose
   this and send them there.
@@ -213,11 +202,6 @@ somewhere — there is nowhere.`,
 			offList(FIELD.workLocation, fields[FIELD.workLocation], WORK_LOCATION_OPTIONS)
 		].filter(Boolean);
 		if (checks.length > 0) return { ok: false, error: checks.join(' ') };
-
-		const age = fields[FIELD.communityMaxAge];
-		if (age !== undefined && age !== null && (Number(age) < 1 || Number(age) > 365)) {
-			return { ok: false, error: `${FIELD.communityMaxAge} must be between 1 and 365 days` };
-		}
 
 		const tolerance = fields[FIELD.belowAskTolerance];
 		if (
@@ -297,13 +281,6 @@ function patchFrom(fields: Record<string, unknown>): MatchPreferenceValues {
 	// something unreadable, which is "no opinion", not "turn it off".
 	if (typeof fields[FIELD.remoteOnly] === 'boolean') {
 		patch.remote_only = fields[FIELD.remoteOnly] as boolean;
-	}
-	if (typeof fields[FIELD.communityJobs] === 'boolean') {
-		patch.match_community_jobs = fields[FIELD.communityJobs] as boolean;
-	}
-	if (FIELD.communityMaxAge in fields) {
-		const age = fields[FIELD.communityMaxAge];
-		patch.community_max_age_days = age === null || age === undefined ? null : Number(age);
 	}
 	if (typeof fields[FIELD.hideBelowAsk] === 'boolean') {
 		patch.hide_below_ask = fields[FIELD.hideBelowAsk] as boolean;

@@ -3,12 +3,12 @@
  * costing money rather than the half that stops it being reachable.
  *
  * Cutting access and cutting spend are separate things here: the matcher works
- * off profiles and never reads `users.is_approved`, so for a while a demo
- * nobody could log into went on being scored against every new job. The
- * assertions below are on rendered SQL, like provision.test.ts, so they pin
- * what would actually be sent — above all the `is_demo` guard, since the
- * failure mode of getting that wrong is unenrolling a real user from their own
- * matching.
+ * off profiles, so for a while a demo nobody could log into went on being
+ * scored against every new job. What stops that is the de-approval, which
+ * `account/spend-eligibility.ts` reads. The assertions below are on rendered
+ * SQL, like provision.test.ts, so they pin what would actually be sent, above
+ * all the `is_demo` guard, since the failure mode of getting that wrong is
+ * switching a real account off.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { PgDialect, QueryBuilder } from 'drizzle-orm/pg-core';
@@ -64,39 +64,18 @@ describe('cleanupExpiredDemoLinks', () => {
 		updateRowCount = 1;
 	});
 
-	it('unenrols the expired demo profile from community matching', async () => {
+	it('de-approves the demo account, which is what stops the spend', async () => {
 		mockFindMany.mockResolvedValue([STALE_LINK]);
 
 		const result = await cleanupExpiredDemoLinks();
 
-		const unenrol = updates.find((u) => u.table === 'match_config');
-		expect(unenrol).toBeDefined();
-		expect(unenrol!.values).toEqual({ match_community_jobs: false });
-		expect(result.profilesUnenrolled).toBe(1);
-	});
-
-	it('scopes the unenrol to demo accounts only', async () => {
-		mockFindMany.mockResolvedValue([STALE_LINK]);
-
-		await cleanupExpiredDemoLinks();
-
-		// The guard that keeps a demo sweep away from a real user's own matching.
-		// Without it this statement reaches every profile in the subquery.
-		const where = updates.find((u) => u.table === 'match_config')!.where;
-		expect(where).toContain('"is_demo"');
-		expect(where).toContain('"profiles"');
-	});
-
-	it('only touches profiles that are still enrolled', async () => {
-		mockFindMany.mockResolvedValue([STALE_LINK]);
-
-		await cleanupExpiredDemoLinks();
-
-		// Idempotence is the point: the sweep runs hourly and must not rewrite
-		// rows it already switched off.
-		expect(updates.find((u) => u.table === 'match_config')!.where).toContain(
-			'"match_community_jobs"'
-		);
+		const deapprove = updates.find((u) => u.table === 'users');
+		expect(deapprove?.values).toEqual({ is_approved: false });
+		// Only a demo account: a real one is never switched off by a demo sweep.
+		expect(deapprove?.where).toContain('"is_demo"');
+		expect(result.usersDeactivated).toBe(1);
+		// The match settings are left as they are.
+		expect(updates.find((u) => u.table === 'match_config')).toBeUndefined();
 	});
 
 	// A key authenticates on its own token, so dropping the sessions and
@@ -120,17 +99,6 @@ describe('cleanupExpiredDemoLinks', () => {
 		const result = await cleanupExpiredDemoLinks();
 
 		expect(updates).toHaveLength(0);
-		expect(result).toEqual({ linksExpired: 0, usersDeactivated: 0, profilesUnenrolled: 0 });
-	});
-
-	it('reports the unenrol even when the link was expired long ago', async () => {
-		// The interesting sweep: the link flipped to `expired` weeks back, so
-		// linksExpired is 0, but the profile was still being scored until now.
-		mockFindMany.mockResolvedValue([{ ...STALE_LINK, status: 'revoked' }]);
-		updateRowCount = 1;
-
-		const result = await cleanupExpiredDemoLinks();
-
-		expect(result.profilesUnenrolled).toBe(1);
+		expect(result).toEqual({ linksExpired: 0, usersDeactivated: 0 });
 	});
 });

@@ -1,7 +1,4 @@
 import type { PageServerLoad } from './$types';
-import { dbDirect as db } from '#lib/server/db/index.ts';
-import { eq } from 'drizzle-orm';
-import { match_config } from '#lib/server/db/schema.ts';
 import { getSkillVocabularyReach } from '#lib/server/job/match-counts.ts';
 
 /**
@@ -23,18 +20,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 	const { profileId } = await parent();
 
 	try {
-		const config = await db.query.match_config.findFirst({
-			where: eq(match_config.profile_id, profileId),
-			columns: { match_community_jobs: true, community_max_age_days: true }
-		});
-
-		return {
-			skillReach: await getSkillVocabularyReach(
-				profileId,
-				config?.match_community_jobs ?? false,
-				config?.community_max_age_days ?? null
-			)
-		};
+		return { skillReach: await getSkillVocabularyReach(profileId) };
 	} catch (err) {
 		console.warn('[progress] skill reach unavailable:', err);
 		return { skillReach: null };
