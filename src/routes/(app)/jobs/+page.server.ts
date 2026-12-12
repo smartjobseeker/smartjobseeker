@@ -7,6 +7,7 @@ import { PLATFORM_PAUSED } from '#lib/job-platforms/taxonomy.ts';
 import { getProfileSkillLevels } from '#lib/server/job/match-utils.ts';
 import { getSelectedProfileId } from '../profile/utils';
 import { rejectJob, saveJob, unrejectJob, unsaveJob } from '#lib/server/job/job-actions.ts';
+import { visibleJobsOnly } from '#lib/server/jobs/job-access.ts';
 import {
 	buildJsonFilters,
 	buildScoreFilter,
@@ -189,6 +190,7 @@ async function countMatchingJobs(profileId: number, url: URL): Promise<number> {
     AND ${dateFilter}
     AND ${jsonFilter}
     AND ${importedByFilter}
+    ${visibleJobsOnly(profileId)}
   `);
 
 	return Number(result[0]?.cnt ?? 0);

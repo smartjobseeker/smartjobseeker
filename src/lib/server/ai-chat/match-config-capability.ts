@@ -175,10 +175,11 @@ about one posting.
   they are. Each is looked up as a real place; one that is not found is kept as
   text and shown to them to pick again. Empty means the country they live in.
 - "${FIELD.remoteOnly}" — true keeps only fully remote postings.
-- "${FIELD.communityJobs}" — true also matches jobs other users imported, not
-  just the ones their own searches found.
-- "${FIELD.communityMaxAge}" — how many days old a community job may be. Only
-  meaningful while the one above is true.
+- "${FIELD.communityJobs}" — true also matches the company career-site
+  openings found for other users, not just the jobs their own searches and
+  picks found. It never adds a job someone else imported with their browser.
+- "${FIELD.communityMaxAge}" — how many days old such a career-site job may
+  be. Only meaningful while the one above is true.
 - "${FIELD.hideBelowAsk}" — true hides jobs paying below their ask, which is
   set on Salary Prep (/applications/salary), not here: for a figure, propose
   this and send them there.

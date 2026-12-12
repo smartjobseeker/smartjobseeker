@@ -6,6 +6,7 @@ import { eq, and, ne } from 'drizzle-orm';
 import { freeSlug } from '#lib/server/posts/slug.ts';
 import { relinkPostImages } from '#lib/server/posts/image-links.ts';
 import { dbDirect } from '#lib/server/db/index.ts';
+import { seeableJobByUrl } from '#lib/server/jobs/job-access.ts';
 import {
 	profiles,
 	highlights,
@@ -249,6 +250,7 @@ export async function importExportData(
 	if (data.scope === 'full') {
 		applicationsImported = await importFullAccountEntities(
 			profileId,
+			userId,
 			data as FullExportData,
 			mediaMaps,
 			{ profileId, created: translationIds, files: applicationFiles }
@@ -978,6 +980,7 @@ function slotSources(
 
 async function importFullAccountEntities(
 	profileId: number,
+	userId: string,
 	data: FullExportData,
 	mediaMaps: MediaLibraryIdMaps,
 	work: AccountWorkContext
@@ -1089,14 +1092,12 @@ async function importFullAccountEntities(
 		const company = text(app.company);
 
 		if (sourceUrl) {
-			// A posting from a board, never someone's hand-entered job: an
-			// application on one would make its profile a holder, able to open
-			// a job that is its author's alone (jobs/manual-jobs.ts).
-			const existing = await dbDirect.query.jobs.findFirst({
-				where: and(eq(jobs.source_url, sourceUrl), eq(jobs.created_manually, false)),
-				columns: { id: true }
-			});
-			jobId = existing?.id ?? null;
+			// Only a posting this account may already see: one from a career-site
+			// feed, or one of its own profiles holds. An application makes its
+			// profile a holder, so reusing any row with this URL would let an
+			// uploaded file open a job that is someone else's alone
+			// (jobs/job-access.ts). Never a hand-entered job either way.
+			jobId = await seeableJobByUrl(sourceUrl, userId);
 		}
 
 		if (jobId === null && (jobTitle || company || sourceUrl)) {

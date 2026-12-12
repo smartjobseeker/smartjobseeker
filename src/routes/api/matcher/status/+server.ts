@@ -11,11 +11,12 @@
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { eq, and, desc, isNull, ne, or } from 'drizzle-orm';
+import { eq, and, desc, isNull, ne, or, sql } from 'drizzle-orm';
 import { profiles, match_config, job_matches } from '#lib/server/db/schema.ts';
 import { getMatcherState, isMatcherAlive } from '#lib/server/job/matcher-state.ts';
 import { getMatchCounts, getEligibleUnmatchedCount } from '#lib/server/job/match-counts.ts';
 import { recommendationOf } from '#lib/match-recommendation.ts';
+import { jobVisibleTo } from '#lib/server/jobs/job-access.ts';
 
 export const GET: RequestHandler = async ({ url, locals }) => {
 	const user = locals.user;
@@ -50,10 +51,14 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 			number | null) ?? null;
 
 	// Build where condition for recent matches
+	// Only matches on jobs the profile may see (jobs/job-access.ts): a match
+	// row alone is not a pass.
+	const visible = jobVisibleTo(profileId, sql`${job_matches.job_id}`);
 	const recentMatchesWhere = includeIneligible
-		? eq(job_matches.profile_id, profileId)
+		? and(eq(job_matches.profile_id, profileId), visible)
 		: and(
 				eq(job_matches.profile_id, profileId),
+				visible,
 				or(isNull(job_matches.skip_reason), ne(job_matches.skip_reason, 'ineligible'))
 			);
 

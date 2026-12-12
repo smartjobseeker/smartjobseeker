@@ -85,9 +85,23 @@ describe('copyJobMatches', () => {
 		expect(sql).toMatch(/INSERT INTO job_matches/);
 		expect(sql).toMatch(/FROM job_matches src/);
 		expect(sql).toMatch(/RETURNING id/);
-		// Placeholder order: target (SELECT's profile_id), source (WHERE),
-		// target again (NOT EXISTS) — a swap here would copy the wrong way.
-		expect(params).toEqual([9, 5, 9]);
+		// Placeholder order: target (SELECT's profile_id), source (WHERE), source
+		// again (the jobs it applied to), target again (NOT EXISTS) — a swap here
+		// would copy the wrong way.
+		expect(params).toEqual([9, 5, 5, 9]);
+	});
+
+	it('copies only matches on jobs the clone will be able to see', async () => {
+		mockQueryRawDirect.mockResolvedValueOnce([]);
+
+		await copyJobMatches(5, 9);
+
+		// A feed's posting, or a job the source applied to, which the clone
+		// holds once the applications are copied. Never a posting only the
+		// source's own browser read.
+		const { sql } = renderSql(mockQueryRawDirect.mock.calls[0][0]);
+		expect(sql).toMatch(/ats_postings feed WHERE feed\.job_id = src\.job_id/);
+		expect(sql).toMatch(/applications applied\s+WHERE applied\.job_id = src\.job_id/);
 	});
 
 	it('returns 0 when the source has no matches (or all pairs already exist)', async () => {
@@ -121,8 +135,9 @@ describe('copyJobMatches', () => {
 		// The rows being deleted are still visible to the SELECT, so the guard
 		// would skip every job both profiles hold.
 		expect(sql).not.toMatch(/NOT EXISTS/);
-		// Target (DELETE), target (SELECT's profile_id), source (WHERE).
-		expect(params).toEqual([9, 9, 5]);
+		// Target (DELETE), target (SELECT's profile_id), source (WHERE), source
+		// again (the jobs it applied to).
+		expect(params).toEqual([9, 9, 5, 5]);
 	});
 
 	it('deletes nothing unless asked to', async () => {
@@ -236,7 +251,7 @@ describe('cloneProfileInto', () => {
 
 		const over = renderSql(mockQueryRawDirect.mock.calls[0][0]);
 		expect(over.sql).toMatch(/DELETE FROM job_matches WHERE profile_id = \$1/);
-		expect(over.params).toEqual([42, 42, 7]);
+		expect(over.params).toEqual([42, 42, 7, 7]);
 		const fresh = renderSql(mockQueryRawDirect.mock.calls[1][0]);
 		expect(fresh.sql).not.toMatch(/DELETE/);
 	});
@@ -249,7 +264,7 @@ describe('cloneProfileInto', () => {
 
 		expect(profileId).toBe(42);
 		const { params } = renderSql(mockQueryRawDirect.mock.calls[0][0]);
-		expect(params).toEqual([42, 7, 42]);
+		expect(params).toEqual([42, 7, 7, 42]);
 		// The matcher treats a configured profile with missing rows as work, so
 		// the copy must land between the profile import and the settings import.
 		expect(mockQueryRawDirect.mock.invocationCallOrder[0]).toBeGreaterThan(

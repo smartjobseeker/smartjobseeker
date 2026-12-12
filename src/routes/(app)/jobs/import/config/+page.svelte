@@ -659,13 +659,13 @@
 	<Card padding="responsive">
 		<ToggleSwitch
 			bind:checked={matchCommunityJobs}
-			label="Also score jobs imported by other users"
-			description="When enabled, community jobs will also be filtered and scored against your profile. Only jobs that pass your filters are scored by the AI — scoring uses less usage per job than importing. Your own jobs are always scored first."
+			label="Also score career-site jobs found for other users"
+			description="Scores the openings from company career sites that other people's searches and nightly picks brought in, next to your own jobs. Only jobs that pass your filters are scored by the AI, and scoring uses less usage per job than importing. Your own jobs are always scored first. Jobs someone imported with their own browser stay theirs and are never included."
 		/>
 		{#if matchCommunityJobs}
 			<div class="mt-4 border-t border-[var(--dash-border)] pt-4">
 				<p class="mb-2 text-xs text-[var(--dash-text-muted)]">
-					Include community jobs from the last:
+					Include career-site jobs from the last:
 				</p>
 				<div class="flex flex-wrap gap-2">
 					{#each communityTimeOptions as opt (opt.value)}

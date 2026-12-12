@@ -1,63 +1,23 @@
 /**
- * Hand-entered jobs belong to whoever entered them.
+ * Hand-entered jobs: deleting the ones nobody holds any more.
  *
- * `jobs` is one pool: a posting imported from a job board is the same row for
- * everyone it matches, which is right for something a board already shows the
- * world. A job someone typed or pasted in is not that. It can be a role a
- * recruiter described in confidence, a lead from their own network, or a note
- * to themselves, and it sat in the same pool under the same rules: any
- * account could open it by its number, the matcher scored it for other
- * profiles and listed it among their matches, and nothing ever deleted it,
- * not even the erasure of the account that wrote it.
+ * A job someone typed or pasted in can be a role a recruiter described in
+ * confidence, a lead from their own network, or a note to themselves. It is
+ * its holders' alone: the profiles with a `job_importers` row for it
+ * (entering a job makes one) and the profiles that applied to it. Who may
+ * see a job, hand-entered or not, is decided in `job-access.ts`, where that
+ * rule grew to cover every job a feed did not bring in.
  *
- * The rule here: a hand-entered job is its holders' alone. Holders are the
- * profiles with a `job_importers` row for it (entering a job makes one) and
- * the profiles that applied to it. This module answers the three questions
- * that follow from that: may this account see it, which jobs does only this
- * profile hold, and delete the ones nobody holds any more.
- *
- * The matcher's side of the rule is in the cloud tree (`job/matcher.ts`) and
- * in `job/match-counts.ts`, as one extra condition on the candidate query.
+ * What is left here is the part only hand-entered jobs have. A posting from
+ * a job site ages out with the data-retention prune. A hand-entered job was
+ * never on a site, so nothing would ever delete it, not even the erasure of
+ * the account that wrote it. This module finds the ones only one profile
+ * holds and deletes the ones nobody holds.
  */
 
 import { inArray, sql } from 'drizzle-orm';
 import { dbDirect as db, queryRawDirect } from '#lib/server/db/index.ts';
 import { jobs } from '#lib/server/db/schema.ts';
-
-/**
- * The condition every query over the pool carries: a hand-entered job only
- * where this profile holds it. For a query that already left-joins
- * `job_importers ji` on this profile, as the matcher and the lists do, so
- * "holds it" is "that join found a row".
- */
-export const OWN_MANUAL_JOBS_ONLY = sql`AND (NOT j.created_manually OR ji.id IS NOT NULL)`;
-
-/** The same condition for a query with no such join. */
-export function ownManualJobsOnly(profileId: number) {
-	return sql`AND (NOT j.created_manually OR EXISTS (
-    SELECT 1 FROM job_importers held WHERE held.job_id = j.id AND held.profile_id = ${profileId}
-  ))`;
-}
-
-/**
- * Whether an account may see a hand-entered job: one of its profiles entered
- * it or applied to it. Asked of the account, not the selected profile, so
- * switching profiles does not hide a job from the person who wrote it.
- */
-export async function holdsManualJob(jobId: number, userId: string): Promise<boolean> {
-	const rows = await queryRawDirect<{ held: boolean }>(sql`
-    SELECT EXISTS (
-      SELECT 1 FROM job_importers i
-        JOIN profiles p ON p.id = i.profile_id
-       WHERE i.job_id = ${jobId} AND p.user_id = ${userId}
-    ) OR EXISTS (
-      SELECT 1 FROM applications a
-        JOIN profiles p ON p.id = a.profile_id
-       WHERE a.job_id = ${jobId} AND p.user_id = ${userId}
-    ) AS held
-  `);
-	return rows[0]?.held === true;
-}
 
 /**
  * The hand-entered jobs only this profile holds: nobody else entered them and
@@ -113,23 +73,4 @@ export async function deleteUnheldManualJobs(ids: number[]): Promise<number> {
 		)
 	);
 	return res.rowCount ?? unheld.length;
-}
-
-/**
- * The match rows hand-entered jobs have for profiles that do not hold them:
- * what the matcher made before it stopped scoring those jobs for everyone.
- */
-export function foreignManualJobMatchesSql() {
-	return sql`
-    SELECT m.id FROM job_matches m
-      JOIN jobs j ON j.id = m.job_id
-     WHERE j.created_manually
-       AND NOT EXISTS (
-         SELECT 1 FROM job_importers i WHERE i.job_id = m.job_id AND i.profile_id = m.profile_id
-       )
-       AND NOT EXISTS (
-         SELECT 1 FROM applications a WHERE a.job_id = m.job_id AND a.profile_id = m.profile_id
-       )
-     ORDER BY m.id
-  `;
 }

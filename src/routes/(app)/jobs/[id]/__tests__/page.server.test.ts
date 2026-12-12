@@ -65,7 +65,7 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 }));
 
 vi.mock('#lib/server/job/match-utils.ts', () => ({ getProfileSkillLevels: vi.fn() }));
-vi.mock('#lib/server/jobs/manual-jobs.ts', () => ({ holdsManualJob: async () => true }));
+vi.mock('#lib/server/jobs/job-access.ts', () => ({ accountMaySeeJob: async () => true }));
 vi.mock('#lib/server/queue/match-queue.ts', () => ({
 	addMatchJob: (...a: unknown[]) => mockAddMatchJob(...a)
 }));

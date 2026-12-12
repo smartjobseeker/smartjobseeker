@@ -11,6 +11,7 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { job_matches, search_task_run_items, search_task_runs } from '#lib/server/db/schema.ts';
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
+import { visibleJobIds } from '#lib/server/jobs/job-access.ts';
 
 export const GET: RequestHandler = async ({ params, locals }) => {
 	const user = requireAuth(locals);
@@ -89,7 +90,15 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	// Attach the current profile's match (if any) to each item that has a job_id.
 	// A missing match → still pending (or no matching configured), shown as "New".
 	// A match with score 0 → "No Match". Score > 0 → percentage badge.
-	const jobIds = items.map((i) => i.job_id).filter((id): id is number => id !== null);
+	//
+	// Only for a job the run's profile may see (jobs/job-access.ts). A run used
+	// to mark a posting that already existed as "already imported" with the id
+	// of whoever's row that was, so an older run's item can point at a job that
+	// is another profile's alone. Such an item keeps what the run read on the
+	// results page and loses the job.
+	const linkedJobIds = items.map((i) => i.job_id).filter((id): id is number => id !== null);
+	const visible = await visibleJobIds(profileId, linkedJobIds);
+	const jobIds = linkedJobIds.filter((id) => visible.has(id));
 	const matches =
 		jobIds.length === 0
 			? []
@@ -104,10 +113,15 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 					}
 				});
 	const matchByJobId = new Map(matches.map((m) => [m.job_id, m]));
-	const itemsWithMatch = items.map((item) => ({
-		...item,
-		match: item.job_id ? (matchByJobId.get(item.job_id) ?? null) : null
-	}));
+	const itemsWithMatch = items.map((item) => {
+		const mayPoint = item.job_id !== null && visible.has(item.job_id);
+		return {
+			...item,
+			job_id: mayPoint ? item.job_id : null,
+			job: mayPoint ? item.job : null,
+			match: mayPoint ? (matchByJobId.get(item.job_id!) ?? null) : null
+		};
+	});
 
 	// Get summary stats
 	const statusCounts = items.reduce(

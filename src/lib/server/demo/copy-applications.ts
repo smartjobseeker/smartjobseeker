@@ -22,11 +22,12 @@
  *   its media library, the model calls that wrote a text. The copy holds the
  *   text and not the reference. A file shared between two accounts would be
  *   deleted with the first of them.
- * - Jobs. A posting is one row for everyone it matched, and `copyJobMatches`
- *   already relies on that, so an application here points at the same job as
- *   its source. That includes a posting the source typed in by hand: the copy
- *   can read it and cannot edit it, and it is gone for every copy when the
- *   source deletes it.
+ * - Jobs. A posting is one row however many profiles hold it, so an
+ *   application here points at the same job as its source, and the copy
+ *   comes to hold that job by having applied to it (jobs/job-access.ts).
+ *   That includes a posting the source typed in by hand: the copy can read
+ *   it and cannot edit it, and it is gone for every copy when the source
+ *   deletes it.
  *
  * Rows are read whole and written whole rather than column by column, so a
  * column added to one of these tables later is copied without anyone having
