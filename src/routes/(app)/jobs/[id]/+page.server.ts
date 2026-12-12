@@ -212,9 +212,9 @@ export const load: PageServerLoad = async ({ parent, params, locals }) => {
 		error(404, 'Job not found');
 	}
 
-	// A job is its holders' alone unless it came from a career-site feed: the
-	// account that imported it, entered it or applied to it, and staff. To
-	// anyone else it is not there (jobs/job-access.ts).
+	// A job is its holders' alone, a posting from a career-site feed
+	// included: the account that imported it, entered it or applied to it,
+	// and staff. To anyone else it is not there (jobs/job-access.ts).
 	if (!isStaffViewer(locals) && !(await accountMaySeeJob(jobId, layoutData.user.id))) {
 		error(404, 'Job not found');
 	}

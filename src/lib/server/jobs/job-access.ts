@@ -3,31 +3,30 @@
  *
  * `jobs` holds one row per posting, however many profiles it reached. That is
  * how postings are stored. It does not decide who sees one. A profile sees a
- * job in two cases:
+ * job when it **holds** it: it has a `job_importers` row for it (its own
+ * search read the posting, its feed task or the nightly pick brought it in,
+ * or the person typed it in), or it applied to it.
  *
- * - It **holds** the job: it has a `job_importers` row for it (its own search
- *   read the posting, the nightly pick chose it, or the person typed it in),
- *   or it applied to it.
- * - The posting came from a **career-site feed** (`ats_postings`): the
- *   service fetched it itself, from an endpoint the employer publishes for
- *   that purpose, so nobody's browser and nobody's sign-in is behind it and
- *   it is the same posting for everyone.
- *
- * Every other job is its holders' alone. A posting someone's own browser read
- * on a job site is theirs: another account does not find it in a list, cannot
- * open it by its number and is not scored against it, until its own search
- * reads the same posting. The service passes a person's own finds back to
- * that person, and does not hand them on to the next one.
+ * Every job is its holders' alone. Another account does not find it in a
+ * list, cannot open it by its number and is not scored against it, until an
+ * import of its own brings in the same posting. The service passes a person's
+ * own finds back to that person, and does not hand them on to the next one.
  *
  * Hand-entered jobs were the first to be kept this way (`manual-jobs.ts`,
  * which still owns their deletion). Browser imports followed on 2026-12-12;
  * before that they were one pool that every account could browse, and be
  * scored against with "community" matching on, a setting that went with it.
+ * Postings from a career-site feed (`ats_postings`) were the last exception:
+ * the service fetches those itself, so one that any profile's import had
+ * brought into `jobs` stayed open to every account. That went the same day.
+ * A feed's posting reaches a profile as an import like any other, so the
+ * rule has no second case, and it no longer depends on the corpus row still
+ * being there.
  *
- * "From a feed" is read from the corpus as it stands: a posting row points at
- * the job. When the feed drops the posting and the sweep prunes it, the job
- * goes back to its holders, so a link that is missing hides and never shows.
- * The import side keeps the two kinds apart, so a row a feed points at never
+ * `fromFeed` stays for the one caller that asks where a posting came from
+ * and not who may see it: a demo copy takes over the feed postings its
+ * source holds, and never one a browser read (`demo/provision.ts`). The
+ * import side keeps the two kinds apart, so a row a feed points at never
  * carries what a browser read (cloud `scrapers/job-data.ts`).
  *
  * The fragments are for a query whose `jobs` alias is `j`, unless they are
@@ -40,15 +39,14 @@ import { queryRawDirect } from '#lib/server/db/index.ts';
 const J_ID = sql`j.id`;
 
 /**
- * The posting is in the career-site corpus: shared with every profile.
- * `jobId` as in `jobVisibleTo`.
+ * The posting is in the career-site corpus: the service fetched it itself.
+ * Where a posting came from, not who may see it. `jobId` as in
+ * `jobVisibleTo`. Read from the corpus as it stands, so it is false again
+ * once the feed drops the posting and the sweep prunes its row.
  */
 export function fromFeed(jobId: SQL = J_ID) {
 	return sql`EXISTS (SELECT 1 FROM ats_postings feed WHERE feed.job_id = ${jobId})`;
 }
-
-/** The same, for a query whose `jobs` alias is `j`. */
-export const FROM_FEED = fromFeed();
 
 /** This profile holds the job: it imported it, or applied to it. */
 function heldBy(profileId: number, jobId: SQL) {
@@ -59,12 +57,12 @@ function heldBy(profileId: number, jobId: SQL) {
 }
 
 /**
- * Whether this profile may see a job: it holds it, or a feed brought it in.
- * `jobId` is the column that names the job, for a query that has no `j`: a
- * query over `job_matches` alone passes its `job_id`.
+ * Whether this profile may see a job: it holds it. `jobId` is the column
+ * that names the job, for a query that has no `j`: a query over
+ * `job_matches` alone passes its `job_id`.
  */
 export function jobVisibleTo(profileId: number, jobId: SQL = J_ID) {
-	return sql`(${heldBy(profileId, jobId)} OR ${fromFeed(jobId)})`;
+	return heldBy(profileId, jobId);
 }
 
 /**
@@ -80,9 +78,8 @@ export function visibleJobsOnly(profileId: number) {
 /**
  * Which jobs a profile is scored against, for a query that already left-joins
  * `job_importers ji` on that profile (the matcher's candidate queries and the
- * counts that mirror them): the ones it imported. A feed's posting reaches a
- * profile the same way, as the import a feed task or the nightly pick makes
- * for it, so being visible is not being scored. Until 2026-12-12 a profile
+ * counts that mirror them): the ones it imported. Narrower than what it may
+ * see by the jobs it applied to and did not import. Until 2026-12-12 a profile
  * could ask to be scored against everything other profiles had imported as
  * well ("community" matching); that setting is gone.
  */
@@ -104,15 +101,14 @@ function heldByAccount(userId: string, jobId: SQL) {
 }
 
 /**
- * Whether an account may open a job: it came from a feed, or one of the
- * account's profiles imported it or applied to it. Asked of the account, not
- * the selected profile, so switching profiles does not hide a job from the
- * person who found it.
+ * Whether an account may open a job: one of its profiles imported it or
+ * applied to it. Asked of the account, not the selected profile, so
+ * switching profiles does not hide a job from the person who found it.
  */
 export async function accountMaySeeJob(jobId: number, userId: string): Promise<boolean> {
 	const id = sql`${jobId}`;
 	const rows = await queryRawDirect<{ may: boolean }>(sql`
-    SELECT (${fromFeed(id)} OR ${heldByAccount(userId, id)}) AS may
+    SELECT ${heldByAccount(userId, id)} AS may
   `);
 	return rows[0]?.may === true;
 }
@@ -122,15 +118,15 @@ export async function accountMaySeeJob(jobId: number, userId: string): Promise<b
  * is one. For a caller about to attach something of the account's to a job it
  * names by URL, as a profile import does with an application: an application
  * makes its profile a holder, so taking any row with the URL would let an
- * uploaded file open a job that is someone else's alone. Never a hand-entered
- * job, whoever holds it.
+ * uploaded file open a job that is someone else's alone. That holds for a
+ * posting from a feed too. Never a hand-entered job, whoever holds it.
  */
 export async function seeableJobByUrl(sourceUrl: string, userId: string): Promise<number | null> {
 	const rows = await queryRawDirect<{ id: number }>(sql`
     SELECT j.id FROM jobs j
      WHERE j.source_url = ${sourceUrl}
        AND NOT j.created_manually
-       AND (${FROM_FEED} OR ${heldByAccount(userId, J_ID)})
+       AND ${heldByAccount(userId, J_ID)}
      ORDER BY j.id
      LIMIT 1
   `);
@@ -170,16 +166,15 @@ export async function visibleJobIds(profileId: number, jobIds: number[]): Promis
 
 /**
  * What the shared pool left behind: match rows, and the saved or dismissed
- * marks beside them, that a profile has on a job it may no longer see. The
- * job is not from a feed, and the profile neither imported it nor applied.
- * `table` is `job_matches` or `job_statuses`; both key on job and profile.
+ * marks beside them, that a profile has on a job it may no longer see,
+ * because it neither imported it nor applied. A posting from a feed counts
+ * like any other. `table` is `job_matches` or `job_statuses`; both key on
+ * job and profile.
  */
 export function foreignJobRowsSql(table: 'job_matches' | 'job_statuses') {
 	return sql`
     SELECT r.id FROM ${sql.identifier(table)} r
-      JOIN jobs j ON j.id = r.job_id
-     WHERE NOT ${FROM_FEED}
-       AND NOT EXISTS (
+     WHERE NOT EXISTS (
          SELECT 1 FROM job_importers i WHERE i.job_id = r.job_id AND i.profile_id = r.profile_id
        )
        AND NOT EXISTS (

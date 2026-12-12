@@ -36,7 +36,6 @@ export interface JobListFilters {
 	jobType: string;
 	minScore: string;
 	datePosted: string;
-	importedBy: string;
 	sort: string;
 	/** `any`, `fit` or `below`; empty follows the profile's Match Config. */
 	pay: string;
@@ -96,7 +95,6 @@ export function parseJobListFilters(url: URL): JobListFilters {
 		jobType: url.searchParams.get('jobType') || '',
 		minScore: url.searchParams.get('minScore') || '',
 		datePosted: url.searchParams.get('datePosted') || '',
-		importedBy: url.searchParams.get('importedBy') || '',
 		sort: url.searchParams.get('sort') || '',
 		pay: url.searchParams.get('pay') || ''
 	};
@@ -243,21 +241,6 @@ export async function listJobs(
 		dateFilter = sql`j.date_posted >= ${cutoffDate}`;
 	}
 
-	let importedByFilter = sql`TRUE`;
-	if (filters.importedBy) {
-		const values = filters.importedBy
-			.split(',')
-			.map((v) => v.trim())
-			.filter(Boolean);
-		const hasMe = values.includes('me');
-		const hasOthers = values.includes('others');
-		if (hasMe && !hasOthers) {
-			importedByFilter = sql`EXISTS (SELECT 1 FROM job_importers ji WHERE ji.job_id = j.id AND ji.profile_id = ${profileId})`;
-		} else if (hasOthers && !hasMe) {
-			importedByFilter = sql`EXISTS (SELECT 1 FROM job_importers ji WHERE ji.job_id = j.id AND ji.profile_id != ${profileId})`;
-		}
-	}
-
 	const statusValues = filters.status
 		? filters.status
 				.split(',')
@@ -284,7 +267,6 @@ export async function listJobs(
       AND ${platformFilter}
       AND ${dateFilter}
       AND ${jsonFilter}
-      AND ${importedByFilter}
       ORDER BY ${DATE_ORDER}
       LIMIT ${limit}
       OFFSET ${offset}
@@ -335,7 +317,6 @@ export async function listJobs(
       AND ${platformFilter}
       AND ${dateFilter}
       AND ${jsonFilter}
-      AND ${importedByFilter}
       ${visibleJobsOnly(profileId)}
     `;
 		const matchRows = await queryRaw<{ id: number; cnt: bigint }>(sql`
@@ -415,7 +396,6 @@ export async function listJobs(
       AND ${platformFilter}
       AND ${dateFilter}
       AND ${jsonFilter}
-      AND ${importedByFilter}
       ${visibleJobsOnly(profileId)}
     `;
 		const jobRows = await queryRaw<{ id: number; cnt: bigint }>(sql`

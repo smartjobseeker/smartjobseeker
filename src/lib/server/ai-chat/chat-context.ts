@@ -579,8 +579,8 @@ export function scopeForRoute(routeId: string | null | undefined): RouteScope {
  * unusable, or access is denied — the chat then degrades to profile-only
  * context rather than failing the message.
  *
- * A job resolves when the profile may see it: it holds the job, or the
- * posting came from a career-site feed (jobs/job-access.ts). The route and its
+ * A job resolves when the profile may see it, which is when it holds the
+ * job (jobs/job-access.ts). The route and its
  * id arrive in the request body, so without this the assistant would read any
  * posting's text into its prompt for whoever named its number, which is the
  * one thing the job page refuses.

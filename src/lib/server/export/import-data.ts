@@ -1092,8 +1092,8 @@ async function importFullAccountEntities(
 		const company = text(app.company);
 
 		if (sourceUrl) {
-			// Only a posting this account may already see: one from a career-site
-			// feed, or one of its own profiles holds. An application makes its
+			// Only a posting this account may already see: one that one of its
+			// own profiles holds. An application makes its
 			// profile a holder, so reusing any row with this URL would let an
 			// uploaded file open a job that is someone else's alone
 			// (jobs/job-access.ts). Never a hand-entered job either way.

@@ -27,8 +27,7 @@
 		faSitemap,
 		faSync,
 		faTag,
-		faTimes,
-		faUser
+		faTimes
 	} from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import SectionHeader from '../profile/components/SectionHeader.svelte';
@@ -185,7 +184,6 @@
 	let selectedPlatforms = $state<Set<string>>(new Set());
 	let selectedWorkLocations = $state<Set<string>>(new Set());
 	let selectedJobTypes = $state<Set<string>>(new Set());
-	let selectedImportedBy = $state<Set<string>>(new Set());
 	let minScoreFilter = $state('');
 	let datePostedFilter = $state('');
 	let sortFilter = $state('');
@@ -201,7 +199,6 @@
 		selectedPlatforms = new Set(filters.platform ? filters.platform.split(',') : []);
 		selectedWorkLocations = new Set(filters.workLocation ? filters.workLocation.split(',') : []);
 		selectedJobTypes = new Set(filters.jobType ? filters.jobType.split(',') : []);
-		selectedImportedBy = new Set(filters.importedBy ? filters.importedBy.split(',') : []);
 		minScoreFilter = filters.minScore;
 		datePostedFilter = filters.datePosted;
 		sortFilter = filters.sort;
@@ -235,7 +232,6 @@
 	let workLocationString = $derived([...selectedWorkLocations].join(','));
 	let jobTypeString = $derived([...selectedJobTypes].join(','));
 	let statusString = $derived([...selectedStatuses].join(','));
-	let importedByString = $derived([...selectedImportedBy].join(','));
 
 	function buildUrl(overrides: Record<string, string | undefined> = {}) {
 		const params = new SvelteURLSearchParams();
@@ -246,7 +242,6 @@
 		const jt = overrides.jobType ?? jobTypeString;
 		const ms = overrides.minScore ?? minScoreFilter;
 		const dp = overrides.datePosted ?? datePostedFilter;
-		const ib = overrides.importedBy ?? importedByString;
 		const srt = overrides.sort ?? sortFilter;
 		const pay = overrides.pay ?? payFilter;
 		const pg = overrides.page ?? '1';
@@ -258,7 +253,6 @@
 		if (jt) params.set('jobType', jt);
 		if (ms) params.set('minScore', ms);
 		if (dp) params.set('datePosted', dp);
-		if (ib) params.set('importedBy', ib);
 		if (srt) params.set('sort', srt);
 		if (pay) params.set('pay', pay);
 		if (pg !== '1') params.set('page', pg);
@@ -315,12 +309,6 @@
 		goto(buildUrl({ jobType: [...selectedJobTypes].join(','), page: '1' }));
 	}
 
-	function toggleImportedBy(value: string) {
-		selectedImportedBy = toggleSetValue(selectedImportedBy, value);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		goto(buildUrl({ importedBy: [...selectedImportedBy].join(','), page: '1' }));
-	}
-
 	function setMinScore(value: string) {
 		minScoreFilter = value;
 		// Picking an explicit threshold switches off the top-matches ranking.
@@ -367,7 +355,6 @@
 		selectedPlatforms = new Set();
 		selectedWorkLocations = new Set();
 		selectedJobTypes = new Set();
-		selectedImportedBy = new Set();
 		minScoreFilter = '';
 		datePostedFilter = '';
 		sortFilter = '';
@@ -382,7 +369,6 @@
 				jobType: '',
 				minScore: '',
 				datePosted: '',
-				importedBy: '',
 				sort: '',
 				pay: '',
 				page: '1'
@@ -422,7 +408,6 @@
 			filters.jobType ||
 			filters.minScore ||
 			filters.datePosted ||
-			filters.importedBy ||
 			filters.sort ||
 			filters.pay
 	);
@@ -921,60 +906,6 @@
 							{/if}
 						</div>
 					{/if}
-
-					<!-- Imported by multi-select -->
-					<div class="relative" data-dropdown="importedBy">
-						<button
-							type="button"
-							onclick={() => toggleDropdown('importedBy')}
-							class="
-                flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors {selectedImportedBy.size >
-							0
-								? 'border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
-								: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text)] hover:bg-[var(--dash-border)]'}
-              "
-						>
-							<FontAwesomeIcon icon={faUser} class="h-3 w-3 opacity-60" />
-							Imported by
-							{#if selectedImportedBy.size > 0}
-								<span
-									class="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--dash-primary)] text-[10px] leading-none text-white"
-								>
-									{selectedImportedBy.size}
-								</span>
-							{:else}
-								<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
-							{/if}
-						</button>
-						{#if openDropdown === 'importedBy'}
-							<div
-								class="absolute top-full left-0 z-20 mt-1 min-w-[140px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
-							>
-								{#each [{ value: 'me', label: 'Me' }, { value: 'others', label: 'Others' }] as opt (opt.value)}
-									<button
-										type="button"
-										onclick={() => toggleImportedBy(opt.value)}
-										class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[var(--dash-bg)]"
-									>
-										<span
-											class="
-                        flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border {selectedImportedBy.has(
-												opt.value
-											)
-												? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]'
-												: 'border-[var(--dash-border)]'}
-                      "
-										>
-											{#if selectedImportedBy.has(opt.value)}
-												<FontAwesomeIcon icon={faCheck} class="h-2 w-2 text-white" />
-											{/if}
-										</span>
-										<span class="text-[var(--dash-text)]">{opt.label}</span>
-									</button>
-								{/each}
-							</div>
-						{/if}
-					</div>
 
 					{#if hasActiveFilters}
 						<button
