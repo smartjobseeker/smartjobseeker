@@ -1,8 +1,9 @@
 /**
- * Tests for credential sharing service.
+ * Tests for what is left of account sharing: reading the rows a demo link
+ * makes, and removing them. Nobody can share an account with a contact any
+ * more, so there is no share or unshare to test.
  *
  * Focus is on the security invariants:
- *   - shareCredential refuses non-owners and non-contacts
  *   - listSharedCredentialsWithMe never exposes the password column
  *   - hasCredentialAccess accepts owner OR shared recipient, refuses everyone else
  *   - revokeOrphanedCredentialShares only fires when no devices remain shared
@@ -82,23 +83,11 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 	users: { id: 'users.id' }
 }));
 
-const mockAreContacts = vi.fn();
-vi.mock('#lib/server/contacts.ts', () => ({
-	areContacts: (...a: unknown[]) => mockAreContacts(...a)
-}));
-
-const mockCreateNotification = vi.fn().mockResolvedValue(undefined);
-vi.mock('#lib/server/notifications.ts', () => ({
-	createNotification: (...a: unknown[]) => mockCreateNotification(...a)
-}));
-
 import {
 	hasCredentialAccess,
 	listSharedCredentialsWithMe,
 	revokeAllSharesBetweenContacts,
-	revokeOrphanedCredentialShares,
-	shareCredential,
-	unshareCredential
+	revokeOrphanedCredentialShares
 } from '../credential-shares';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -111,104 +100,6 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	mockDeleteWhere.mockResolvedValue({ rowCount: 0 });
 	mockInsertValues.mockResolvedValue({});
-});
-
-// ── shareCredential ────────────────────────────────────────────────────────
-describe('shareCredential', () => {
-	it("refuses to share a credential the caller doesn't own", async () => {
-		// findFirst is scoped to (id + user_id = OWNER); a credential owned by
-		// STRANGER won't match, so the query returns null.
-		mockPlatformCredentialsFindFirst.mockResolvedValue(null);
-
-		const result = await shareCredential(CRED_ID, OWNER, CONTACT);
-
-		expect(result.success).toBe(false);
-		expect(result.error).toBe('Credential not found');
-		expect(mockInsertFn).not.toHaveBeenCalled();
-	});
-
-	it("refuses to share with someone who isn't an accepted contact", async () => {
-		mockPlatformCredentialsFindFirst.mockResolvedValue({
-			id: CRED_ID,
-			username: 'alice@site',
-			platform_id: 5
-		});
-		mockAreContacts.mockResolvedValue(false);
-
-		const result = await shareCredential(CRED_ID, OWNER, CONTACT);
-
-		expect(result.success).toBe(false);
-		expect(result.error).toMatch(/contacts/i);
-		expect(mockInsertFn).not.toHaveBeenCalled();
-	});
-
-	it('is idempotent — refuses a duplicate share', async () => {
-		mockPlatformCredentialsFindFirst.mockResolvedValue({
-			id: CRED_ID,
-			username: 'alice@site',
-			platform_id: 5
-		});
-		mockAreContacts.mockResolvedValue(true);
-		mockCredentialSharesFindFirst.mockResolvedValue({ id: 1 });
-
-		const result = await shareCredential(CRED_ID, OWNER, CONTACT);
-
-		expect(result.success).toBe(false);
-		expect(result.error).toMatch(/already shared/i);
-		expect(mockInsertFn).not.toHaveBeenCalled();
-	});
-
-	it('inserts the share and notifies the recipient on the happy path', async () => {
-		mockPlatformCredentialsFindFirst.mockResolvedValue({
-			id: CRED_ID,
-			username: 'alice@site',
-			platform_id: 5
-		});
-		mockAreContacts.mockResolvedValue(true);
-		mockCredentialSharesFindFirst.mockResolvedValue(null);
-		mockUsersFindFirst.mockResolvedValue({
-			name: 'Alice',
-			email: 'alice@example.com'
-		});
-
-		const result = await shareCredential(CRED_ID, OWNER, CONTACT);
-
-		expect(result.success).toBe(true);
-		expect(mockInsertFn).toHaveBeenCalledTimes(1);
-		expect(mockInsertValues).toHaveBeenCalledWith({
-			platform_credential_id: CRED_ID,
-			shared_with: CONTACT
-		});
-		expect(mockCreateNotification).toHaveBeenCalledWith(
-			expect.objectContaining({
-				userId: CONTACT,
-				type: 'credential_share',
-				link: '/jobs/import/devices'
-			})
-		);
-	});
-});
-
-// ── unshareCredential ──────────────────────────────────────────────────────
-describe('unshareCredential', () => {
-	it("returns false when the caller doesn't own the credential", async () => {
-		mockPlatformCredentialsFindFirst.mockResolvedValue(null);
-
-		const result = await unshareCredential(CRED_ID, OWNER, CONTACT);
-
-		expect(result).toBe(false);
-		expect(mockDeleteFn).not.toHaveBeenCalled();
-	});
-
-	it('deletes the share row when the caller owns the credential', async () => {
-		mockPlatformCredentialsFindFirst.mockResolvedValue({ id: CRED_ID });
-		mockDeleteWhere.mockResolvedValue({ rowCount: 1 });
-
-		const result = await unshareCredential(CRED_ID, OWNER, CONTACT);
-
-		expect(result).toBe(true);
-		expect(mockDeleteFn).toHaveBeenCalledTimes(1);
-	});
 });
 
 // ── hasCredentialAccess ────────────────────────────────────────────────────
