@@ -79,7 +79,6 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 			jobType: filters.jobType,
 			minScore: filters.minScore,
 			datePosted: filters.datePosted,
-			importedBy: filters.importedBy,
 			sort: filters.sort,
 			pay: filters.pay
 		}
@@ -105,7 +104,6 @@ async function countMatchingJobs(profileId: number, url: URL): Promise<number> {
 	const jobType = url.searchParams.get('jobType') || '';
 	const minScore = url.searchParams.get('minScore') || '';
 	const datePosted = url.searchParams.get('datePosted') || '';
-	const importedBy = url.searchParams.get('importedBy') || '';
 	const status = url.searchParams.get('status') || '';
 
 	const jsonFilter = buildJsonFilters(workLocation, jobType);
@@ -142,21 +140,6 @@ async function countMatchingJobs(profileId: number, url: URL): Promise<number> {
 		dateFilter = sql`j.date_posted >= ${cutoffDate}`;
 	}
 
-	let importedByFilter = sql`TRUE`;
-	if (importedBy) {
-		const values = importedBy
-			.split(',')
-			.map((v) => v.trim())
-			.filter(Boolean);
-		const hasMe = values.includes('me');
-		const hasOthers = values.includes('others');
-		if (hasMe && !hasOthers) {
-			importedByFilter = sql`EXISTS (SELECT 1 FROM job_importers ji WHERE ji.job_id = j.id AND ji.profile_id = ${profileId})`;
-		} else if (hasOthers && !hasMe) {
-			importedByFilter = sql`EXISTS (SELECT 1 FROM job_importers ji WHERE ji.job_id = j.id AND ji.profile_id != ${profileId})`;
-		}
-	}
-
 	const statusValues = status
 		? status
 				.split(',')
@@ -189,7 +172,6 @@ async function countMatchingJobs(profileId: number, url: URL): Promise<number> {
     AND ${platformFilter}
     AND ${dateFilter}
     AND ${jsonFilter}
-    AND ${importedByFilter}
     ${visibleJobsOnly(profileId)}
   `);
 
@@ -250,7 +232,6 @@ export const actions: Actions = {
 		const jobType = url.searchParams.get('jobType') || '';
 		const minScore = url.searchParams.get('minScore') || '';
 		const datePosted = url.searchParams.get('datePosted') || '';
-		const importedBy = url.searchParams.get('importedBy') || '';
 		const status = url.searchParams.get('status') || '';
 
 		const jsonFilter = buildJsonFilters(workLocation, jobType);
@@ -287,21 +268,6 @@ export const actions: Actions = {
 			dateFilter = sql`j.date_posted >= ${cutoffDate}`;
 		}
 
-		let importedByFilter = sql`TRUE`;
-		if (importedBy) {
-			const values = importedBy
-				.split(',')
-				.map((v) => v.trim())
-				.filter(Boolean);
-			const hasMe = values.includes('me');
-			const hasOthers = values.includes('others');
-			if (hasMe && !hasOthers) {
-				importedByFilter = sql`EXISTS (SELECT 1 FROM job_importers ji WHERE ji.job_id = j.id AND ji.profile_id = ${profileId})`;
-			} else if (hasOthers && !hasMe) {
-				importedByFilter = sql`EXISTS (SELECT 1 FROM job_importers ji WHERE ji.job_id = j.id AND ji.profile_id != ${profileId})`;
-			}
-		}
-
 		const statusValues = status
 			? status
 					.split(',')
@@ -336,7 +302,6 @@ export const actions: Actions = {
       AND ${platformFilter}
       AND ${dateFilter}
       AND ${jsonFilter}
-      AND ${importedByFilter}
     `);
 
 		return { success: true, action: 'clearMatchData', clearedCount: count };

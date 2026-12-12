@@ -2,11 +2,12 @@
  * Clean up after the time when imported jobs were one pool for every account.
  *
  * A job is now seen by the profiles that hold it (they imported it or applied
- * to it), and by everyone only when it came from a career-site feed
- * (src/lib/server/jobs/job-access.ts). Before that, any account could browse
- * every imported posting, and a profile with "community" matching on was
- * scored against postings other people's browsers had read. The code no
- * longer does either, and the lists already leave those rows out. This
+ * to it) and by nobody else (src/lib/server/jobs/job-access.ts). Before
+ * that, any account could browse every imported posting, and a profile with
+ * "community" matching on was scored against postings other people's
+ * browsers had read. A posting from a career-site feed stayed open to every
+ * account a little longer and is counted here like any other. The code no
+ * longer does any of it, and the lists already leave those rows out. This
  * removes what the old behaviour left behind:
  *
  * 1. match rows a profile has on a job it may no longer see,

@@ -9,7 +9,7 @@
  */
 
 import { createHmac } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, type SQL } from 'drizzle-orm';
 import { dbDirect as db, queryRawDirect, sql } from '#lib/server/db/index.ts';
 import {
 	credential_shares,
@@ -167,11 +167,17 @@ async function mintDemoUser(link: DemoLinks): Promise<DemoCredentials> {
  * that pair — and the NOT EXISTS guard keeps a second copy from duplicating
  * the first.
  *
- * Only the matches the clone will be able to see (jobs/job-access.ts): on a
- * posting from a career-site feed, which everyone sees, and on a job the
- * source applied to, which the clone comes to hold when the applications are
- * copied after this. A posting the source's own browser read stays the
- * source's: its score would be a row about a job the clone cannot open.
+ * Only the matches the clone will be able to see (jobs/job-access.ts), which
+ * is the jobs it holds. Two kinds come over. A job the source applied to,
+ * which the clone comes to hold when the applications are copied after this.
+ * And a posting from a career-site feed that the source holds and has a row
+ * for: the service fetched that posting itself, so the clone is given the
+ * source's import of it (`job_importers`, with its date and its kind) in the
+ * same statement, and holds it too. A posting the source's own browser read
+ * stays the source's: its score would be a row about a job the clone cannot
+ * open, and handing over the import would pass one person's find to another.
+ * A feed posting the source holds and has no row for stays behind as well:
+ * the import alone would be work for the matcher, once per demo.
  *
  * `replace` is for a target that held a profile before: its old rows go and
  * the source's come in, in one statement. Without it a template set again from
@@ -188,7 +194,7 @@ export async function copyJobMatches(
 	// Both halves read the table as it was before the statement, so the rows
 	// being deleted would still count as "already there": no guard on a replace.
 	const clearTarget = opts.replace
-		? sql`WITH cleared AS (DELETE FROM job_matches WHERE profile_id = ${targetProfileId})`
+		? sql`cleared AS (DELETE FROM job_matches WHERE profile_id = ${targetProfileId}),`
 		: sql``;
 	const skipExisting = opts.replace
 		? sql``
@@ -198,8 +204,32 @@ export async function copyJobMatches(
 				WHERE dst.profile_id = ${targetProfileId}
 					AND dst.job_id = src.job_id
 			)`;
+	// The feed postings the source holds. `heldFeedJob` is asked of a row that
+	// names the job; both halves below use it, so the imports that come over
+	// and the scores that come over are for the same jobs.
+	const heldFeedJob = (jobId: SQL) => sql`(
+		${fromFeed(jobId)}
+		AND EXISTS (
+			SELECT 1 FROM job_importers held
+			WHERE held.job_id = ${jobId} AND held.profile_id = ${sourceProfileId}
+		)
+	)`;
+	// An import the target already has is left as it is, so a second copy adds
+	// nothing. `shown_at` is not carried: the clone has been shown nothing yet.
+	const takeFeedImports = sql`taken AS (
+		INSERT INTO job_importers (date_created, job_id, profile_id, source)
+		SELECT own.date_created, own.job_id, ${targetProfileId}, own.source
+		FROM job_importers own
+		WHERE own.profile_id = ${sourceProfileId}
+			AND ${fromFeed(sql`own.job_id`)}
+			AND EXISTS (
+				SELECT 1 FROM job_matches scored
+				WHERE scored.job_id = own.job_id AND scored.profile_id = ${sourceProfileId}
+			)
+		ON CONFLICT (job_id, profile_id) DO NOTHING
+	)`;
 	const copied = await queryRawDirect<{ id: number }>(sql`
-		${clearTarget}
+		WITH ${clearTarget} ${takeFeedImports}
 		INSERT INTO job_matches (
 			score, reasoning, skill_match_percentage, strengths, gaps,
 			skip_reason, job_date_updated_when_matched, date_created,
@@ -217,7 +247,7 @@ export async function copyJobMatches(
 		FROM job_matches src
 		WHERE src.profile_id = ${sourceProfileId}
 			AND (
-				${fromFeed(sql`src.job_id`)}
+				${heldFeedJob(sql`src.job_id`)}
 				OR EXISTS (
 					SELECT 1 FROM applications applied
 					WHERE applied.job_id = src.job_id AND applied.profile_id = ${sourceProfileId}
