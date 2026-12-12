@@ -5,6 +5,47 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+37 commits since v0.57.1.
+
+## [0.58.0] - 2026-12-12
+
+### Added
+
+- Complete profile is stored as a PDF and Word file alongside each resume.
+- Portfolio selected work appears as cards that each open their own page, and a featured card can carry its own summary and result columns.
+- Roles have an editable company description on their own page.
+- Getting Started walks through installing the device app.
+- Activity lets you add a file as an equal choice beside writing a note.
+- Legal pages can be read one section at a time.
+
+### Changed
+
+- Imported and career-site jobs show only to the profiles that hold them, and matching scores a profile against its own imports only.
+- Browser imports stay with the profiles whose browser read them.
+- Complete profile skips a project's repository when it is the project's website, and sets apart what is kept off the documents.
+- Pending MCP capability requests are revised in place instead of adding duplicates, and stale approvals are refused.
+- MCP approvals follow a renamed parent, and a waiting request that cannot be applied says so.
+- Returning from a project page goes back to the project's row.
+- AI changes show a spinner while apply, discard or undo is running.
+- The purchase email states the amount and the right to cancel.
+
+### Fixed
+
+- Complete profile keeps paragraph breaks and prints without a stray heading.
+- A role project's technologies print in the applicant's own order.
+- Words removed from the start of a paragraph are marked in that paragraph in diffs.
+- A one-application cheat sheet is sent to the application.
+- Hand-entered jobs keep edit rights for the profile that typed them.
+- A scraped posting is never merged into a hand-entered job.
+- Inbound email is read in linear time.
+- Uploaded documents are read within time and memory limits.
+- Translatable text fields grow without a cap.
+
+### Removed
+
+- Sharing an account on a job site with a contact, and account shares between users.
+- Community matching.
+
 ## [0.57.1] - 2026-12-07
 
 2 commits since v0.57.0.
