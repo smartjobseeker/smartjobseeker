@@ -51,8 +51,6 @@ export const MESSAGES_PER_TICKET_PER_DAY = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const SUBJECT_TAG = /\[#(\d{1,9})\]/;
-
 function cleanSubject(subject: string | null): string | null {
 	const s = (subject ?? '').replace(/[\r\n]+/g, ' ').trim();
 	return s ? s.slice(0, 500) : null;
@@ -81,34 +79,18 @@ async function followMerges(ticket: Ticket): Promise<Ticket> {
 }
 
 /**
- * The ticket a mail continues: by the token in the address it was sent to,
- * or else by the "[#12]" in its subject when it comes from that ticket's own
- * contact. An id alone is guessable; with the sender it is a reply that lost
- * its Reply-To.
+ * The ticket a mail continues, by the token in the address it was sent to.
+ * Only the token: the "[#12]" in a subject, with the sender's address, is
+ * all public or guessable, and a forged From line would put a stranger's
+ * words inside a real conversation. A reply that lost its Reply-To opens a
+ * new ticket, which an admin can merge.
  */
-async function findTicket(
-	token: string | null,
-	subject: string | null,
-	sender: string
-): Promise<Ticket | undefined> {
-	if (token) {
-		const byToken = await db.query.user_feedback.findFirst({
-			where: eq(user_feedback.reply_token, token)
-		});
-		if (byToken) return followMerges(byToken);
-	}
-	const tag = subject?.slice(0, 1000).match(SUBJECT_TAG);
-	if (tag) {
-		const byTag = await db.query.user_feedback.findFirst({
-			where: and(
-				eq(user_feedback.id, Number(tag[1])),
-				eq(user_feedback.channel, 'email'),
-				sql`lower(${user_feedback.contact_email}) = ${sender}`
-			)
-		});
-		if (byTag) return followMerges(byTag);
-	}
-	return undefined;
+async function findTicket(token: string | null): Promise<Ticket | undefined> {
+	if (!token) return undefined;
+	const byToken = await db.query.user_feedback.findFirst({
+		where: eq(user_feedback.reply_token, token)
+	});
+	return byToken ? followMerges(byToken) : undefined;
 }
 
 /**
@@ -126,7 +108,7 @@ export async function receiveSupportMail(mail: SupportMail): Promise<ReceiveResu
 		return { outcome: 'ignored', reason: 'automated' };
 	}
 
-	const existing = await findTicket(recipient.token, mail.subject, sender);
+	const existing = await findTicket(recipient.token);
 	if (existing) return addToTicket(existing, mail, sender);
 
 	const since = new Date(Date.now() - DAY_MS);
