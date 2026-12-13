@@ -126,6 +126,12 @@ function expectCarried(
 }
 
 const APP_ID = 45;
+const JOB = {
+	title: 'Engineer',
+	company: 'Acme Corp',
+	source_url: 'https://example.com/job',
+	job_description: 'Build the thing.'
+};
 const rows = {
 	application: fullRow(schema.applications, {
 		id: APP_ID,
@@ -154,9 +160,6 @@ beforeEach(() => {
 	nextId = 1000;
 	stored.clear();
 	stored.set('applications', [rows.application]);
-	stored.set('jobs', [
-		{ title: 'Engineer', company: 'Acme Corp', source_url: 'https://example.com/job' }
-	]);
 	stored.set('files', [{ name: 'notes.txt', type: 'text/plain' }]);
 	stored.set('application_letters', [rows.letter]);
 	stored.set('letter_versions', [rows.letterVersion]);
@@ -178,7 +181,9 @@ async function roundTrip(withFiles = true) {
 
 	const { applications, files } = await buildApplicationExport(1, positions, {
 		withFiles,
-		withMediaLibrary: false
+		withMediaLibrary: false,
+		// The application's job, as export-jobs.ts writes it (jobs-round-trip.test.ts).
+		jobs: new Map([[9, JOB]])
 	});
 	// Through JSON, as a payload travels.
 	const payload = JSON.parse(JSON.stringify(applications[0]));
@@ -215,7 +220,13 @@ describe('an application, exported and imported again', () => {
 		expect(payload.context_summary).toBe(rows.application.context_summary);
 		expect(payload.context_details).toEqual(rows.application.context_details);
 		expect(payload.offer_terms).toEqual(rows.application.offer_terms);
-		expect(payload).toMatchObject({ job_title: 'Engineer', company: 'Acme Corp' });
+		// The job whole, and the three fields an importer from before that reads.
+		expect(payload.job).toEqual(JOB);
+		expect(payload).toMatchObject({
+			job_title: 'Engineer',
+			company: 'Acme Corp',
+			source_url: 'https://example.com/job'
+		});
 		expect(payload.salary_expectation).toBe(5000);
 	});
 

@@ -12,6 +12,7 @@ import {
 	buildConversationExport,
 	textHistory
 } from './export-account-work';
+import { buildJobsExport } from './export-jobs';
 import { entityPosition } from './entity-map';
 import { carried } from './export-rows';
 import { normalizeAdjustments, storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
@@ -50,6 +51,10 @@ export async function buildFullExport(
 		entityPositions
 	} = await buildProfileExport(profileId, options);
 
+	// The jobs: the ones applied to travel with their applications, the rest as
+	// the person chose (export-jobs.ts).
+	const jobs = await buildJobsExport(profileId, options.jobs);
+
 	// Fetch additional data
 	const [projectStoriesData, cheatSheetsData, postsData, profile, work, conversations] =
 		await Promise.all([
@@ -87,7 +92,8 @@ export async function buildFullExport(
 			buildApplicationExport(profileId, entityPositions, {
 				// The same switch the media library goes by: an archive, not data only.
 				withFiles: !!options.includeMedia,
-				withMediaLibrary: !!profileExport.media_library
+				withMediaLibrary: !!profileExport.media_library,
+				jobs: jobs.forApplications
 			}),
 
 			buildConversationExport(profileId)
@@ -161,6 +167,7 @@ export async function buildFullExport(
 		posts: exportedPosts,
 		salary_settings: exportedSalarySettings,
 		applications: work.applications,
+		jobs: jobs.others,
 		assistant_conversations: conversations
 	};
 

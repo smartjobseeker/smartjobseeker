@@ -134,6 +134,30 @@ export async function seeableJobByUrl(sourceUrl: string, userId: string): Promis
 }
 
 /**
+ * The job with this address that was made for this profile alone, if there is
+ * one: entered by hand, or made by an import (`created_manually` either way).
+ * `seeableJobByUrl` never returns such a job, because one is edited by the
+ * profile that holds it and another profile's text must not change under it.
+ * The profile's own is the exception: an import that runs again over the
+ * same profile finds the job its last run made, instead of making it twice.
+ */
+export async function ownManualJobByUrl(
+	sourceUrl: string,
+	profileId: number
+): Promise<number | null> {
+	const rows = await queryRawDirect<{ id: number }>(sql`
+    SELECT j.id FROM jobs j
+      JOIN job_importers ji ON ji.job_id = j.id
+     WHERE j.source_url = ${sourceUrl}
+       AND j.created_manually
+       AND ji.profile_id = ${profileId}
+     ORDER BY j.id
+     LIMIT 1
+  `);
+	return rows[0] ? Number(rows[0].id) : null;
+}
+
+/**
  * The same question for one profile, where the caller acts for a profile and
  * not for an account (an API key, the assistant, a background job).
  */

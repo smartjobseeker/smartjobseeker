@@ -177,7 +177,7 @@ export const actions: Actions = {
 					`[Import] Archive restored into profile ${result.profileId}: ` +
 						`${data.media_files?.length ?? 0} media, ${result.documentsImported} documents, ` +
 						`${result.translationsImported} translations, ${result.templatesImported} templates, ` +
-						`${result.applicationsImported} applications`
+						`${result.applicationsImported} applications, ${result.jobsImported} other jobs`
 				);
 
 				redirect(302, `/home?profile=${result.profileId}`);

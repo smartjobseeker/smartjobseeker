@@ -28,6 +28,8 @@ export interface ExportContentOptions {
 	includeMedia?: boolean;
 	/** Extracted text of documents uploaded to work/side projects */
 	includeDocuments?: boolean;
+	/** The full account only: which jobs travel beside the applied ones. Default `kept`. */
+	jobs?: ExportJobsChoice;
 }
 
 // A slot's picture in an archive from before the media library, filed under
@@ -681,33 +683,39 @@ export interface ExportedSalarySettings {
 	region_overrides?: Record<string, unknown>;
 }
 
-export interface ExportedJobPreferences {
-	// Job matching preferences
-	preferred_roles?: string[];
-	preferred_locations?: string[];
-	remote_preference?: string;
-	salary_min?: number;
-	salary_max?: number;
-	salary_currency?: string;
-	// Add more as needed based on actual schema
-}
-
-export interface ExportedSavedJob {
-	job_id: number;
-	source_url?: string;
+/**
+ * A job, as an application carries it and as the list of other jobs does.
+ *
+ * In no export before 2026-12-13: an application carried its job as a title,
+ * a company and an address, and no other job travelled. Each carried column
+ * keeps its column's name; see JOB_COLUMNS in export-columns.ts.
+ */
+export interface ExportedJob {
 	title?: string;
 	company?: string;
-	saved_at?: string;
+	source_url?: string;
+	job_description?: string;
+	[column: string]: unknown;
+	/** The job platform's name, looked up by name on the importing side. */
+	platform?: string;
+	/**
+	 * How the profile came to hold it, where it held it by more than applying:
+	 * `manual` when the person added it, `task` when a search found it,
+	 * `corpus` for the nightly pick.
+	 */
+	added?: 'manual' | 'task' | 'corpus';
+	/** What the person marked it. */
+	mark?: 'saved' | 'rejected';
 }
 
-export interface ExportedJobMatch {
-	job_id: number;
-	source_url?: string;
-	title?: string;
-	company?: string;
-	match_score?: number;
-	matched_at?: string;
-}
+/**
+ * Which jobs the full-account export carries beside the ones applied to,
+ * which always travel with their applications:
+ * - `applied`: no others;
+ * - `kept`: the ones the person added or saved;
+ * - `all`: every job in their list, whatever found it.
+ */
+export type ExportJobsChoice = 'applied' | 'kept' | 'all';
 
 /**
  * An application, with everything filed under it.
@@ -719,9 +727,12 @@ export interface ExportedJobMatch {
  */
 export interface ExportedApplication {
 	status?: string;
+	/** The job's title, company and address, as every export has carried them. */
 	job_title?: string;
 	company?: string;
 	source_url?: string;
+	/** The job whole. In no export before 2026-12-13. */
+	job?: ExportedJob;
 	application_sent_date?: string;
 	/**
 	 * The list of notes an application kept before they moved to its timeline
@@ -885,10 +896,9 @@ export interface FullExportData extends ExportEnvelope {
 	/** Absent in an archive from before the blog. */
 	posts?: ExportedPost[];
 	salary_settings?: ExportedSalarySettings;
-	job_preferences?: ExportedJobPreferences;
-	saved_jobs?: ExportedSavedJob[];
-	job_matches?: ExportedJobMatch[];
 	applications?: ExportedApplication[];
+	/** Jobs not applied to (`ExportJobsChoice`). In no export before 2026-12-13. */
+	jobs?: ExportedJob[];
 	/** In no export before 2026-12-06. */
 	assistant_conversations?: ExportedConversation[];
 }

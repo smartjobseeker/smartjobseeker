@@ -13,6 +13,10 @@ import {
 	getProfileName,
 	type ExportScope
 } from '#lib/server/export/index.ts';
+import { countExportableJobs } from '#lib/server/export/export-jobs.ts';
+import type { ExportJobsChoice } from '#lib/server/export/types.ts';
+
+const JOBS_CHOICES: readonly ExportJobsChoice[] = ['applied', 'kept', 'all'];
 
 /**
  * What the archive will actually contain, so the page can say so before the
@@ -20,20 +24,24 @@ import {
  * uploaded documents went unnoticed as a gap in the export for so long.
  */
 async function summarizeExportContents(profileId: number) {
-	const [documents, library] = await Promise.all([
+	const [documents, library, jobs] = await Promise.all([
 		db
 			.select({ value: count(), bytes: sum(profile_document_projects.total_bytes) })
 			.from(profile_document_projects)
 			.where(eq(profile_document_projects.profile_id, profileId)),
 		// The media library: every picture in it travels, original and all.
-		db.select({ value: count() }).from(media_items).where(eq(media_items.profile_id, profileId))
+		db.select({ value: count() }).from(media_items).where(eq(media_items.profile_id, profileId)),
+		// The jobs beside the applied ones, under each choice the page offers.
+		countExportableJobs(profileId)
 	]);
 
 	return {
 		mediaCount: library[0]?.value ?? 0,
 		documentCount: documents[0]?.value ?? 0,
 		// Extracted text bytes — the uncompressed size documents add to the ZIP.
-		documentBytes: Number(documents[0]?.bytes ?? 0)
+		documentBytes: Number(documents[0]?.bytes ?? 0),
+		keptJobCount: jobs.kept,
+		allJobCount: jobs.all
 	};
 }
 
@@ -85,10 +93,14 @@ export const actions: Actions = {
 		const format = formData.get('format') === 'json' ? 'json' : 'zip';
 		// Documents can be large, so they are the one thing worth opting out of.
 		const includeDocuments = format === 'zip' && formData.get('includeDocuments') !== 'false';
+		// Which jobs travel beside the applied ones; the ones added or saved unless
+		// the person chose otherwise.
+		const asked = formData.get('jobs');
+		const jobs = JOBS_CHOICES.find((choice) => choice === asked) ?? 'kept';
 
 		try {
 			// Build export data
-			const options = { includeMedia: format === 'zip', includeDocuments };
+			const options = { includeMedia: format === 'zip', includeDocuments, jobs };
 			const built =
 				scope === 'full'
 					? await buildFullExport(profileId, options)

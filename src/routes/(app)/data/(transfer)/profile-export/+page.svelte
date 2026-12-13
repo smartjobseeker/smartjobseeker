@@ -7,6 +7,7 @@
 		faDatabase,
 		faDownload,
 		faFileLines,
+		faBriefcase,
 		faUser,
 		faLayerGroup
 	} from '@fortawesome/free-solid-svg-icons';
@@ -22,6 +23,27 @@
 	// Export options
 	let scope = $state<'profile' | 'full'>('profile');
 	let includeDocuments = $state(true);
+	// Which jobs travel beside the ones applied to (export-jobs.ts).
+	let jobs = $state<'applied' | 'kept' | 'all'>('kept');
+
+	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+	const jobChoices = $derived([
+		{
+			value: 'applied' as const,
+			label: 'Only the jobs you applied to',
+			hint: 'Each application takes its job along'
+		},
+		{
+			value: 'kept' as const,
+			label: `Also the jobs you added or saved (${contents.keptJobCount})`,
+			hint: 'Jobs you entered yourself, and the ones you saved from your list'
+		},
+		{
+			value: 'all' as const,
+			label: `Every job in your list (${contents.allJobCount})`,
+			hint: 'Also what your searches found. Where you import it, each one is matched again, which takes a while for many'
+		}
+	]);
 
 	function formatDate(date: Date | string | null): string {
 		if (!date) return '';
@@ -70,7 +92,7 @@
 
 	const exportDescription = $derived(
 		scope === 'full'
-			? 'Export everything this profile holds: the profile, your applications with their timelines and files, interview preparation, posts, salary settings and your conversations with the assistant'
+			? 'Export everything this profile holds: the profile, your applications with their jobs, timelines and files, interview preparation, posts, salary settings and your conversations with the assistant'
 			: 'Export your profile data (resume/CV)'
 	);
 
@@ -89,6 +111,10 @@
 				`${contents.documentCount} uploaded document${contents.documentCount === 1 ? '' : 's'}` +
 					(contents.documentBytes ? ` (${formatFileSize(contents.documentBytes)})` : '')
 			);
+		}
+		if (scope === 'full' && jobs !== 'applied') {
+			const extra = jobs === 'all' ? contents.allJobCount : contents.keptJobCount;
+			parts.push(`${plural(extra, 'job')} you did not apply to`);
 		}
 		return `Includes ${parts.join(', ')}.`;
 	});
@@ -130,6 +156,7 @@
 				<form method="POST" action="?/export" use:enhance={handleExport}>
 					<input type="hidden" name="scope" value={scope} />
 					<input type="hidden" name="includeDocuments" value={includeDocuments.toString()} />
+					<input type="hidden" name="jobs" value={jobs} />
 
 					<!-- Scope Selection -->
 					<div class="mb-4">
@@ -200,6 +227,48 @@
 							</button>
 						</div>
 					</div>
+
+					<!-- Jobs, for the full account. The ones applied to always travel with
+					     their applications; the rest are the person's choice. -->
+					{#if scope === 'full'}
+						<fieldset class="mb-4">
+							<legend class="mb-2 block text-sm font-medium text-[var(--dash-text)]">
+								<FontAwesomeIcon
+									icon={faBriefcase}
+									class="mr-1 h-4 w-4 text-[var(--dash-text-muted)]"
+								/>
+								Which jobs to take along
+							</legend>
+							<div class="flex flex-col gap-2">
+								{#each jobChoices as choice (choice.value)}
+									<label
+										class="flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors {jobs ===
+										choice.value
+											? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/5'
+											: 'border-[var(--dash-border)] hover:border-[var(--dash-primary)]/50'}"
+									>
+										<input
+											type="radio"
+											name="jobs-choice"
+											value={choice.value}
+											bind:group={jobs}
+											class="mt-0.5 h-4 w-4 border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
+										/>
+										<div>
+											<div
+												class="font-medium {jobs === choice.value
+													? 'text-[var(--dash-primary)]'
+													: 'text-[var(--dash-text)]'}"
+											>
+												{choice.label}
+											</div>
+											<div class="text-xs text-[var(--dash-text-secondary)]">{choice.hint}</div>
+										</div>
+									</label>
+								{/each}
+							</div>
+						</fieldset>
+					{/if}
 
 					<!-- Documents option. Everything else always ships; documents are the
 					     one category big enough to be worth declining. -->

@@ -64,6 +64,7 @@ import {
 	type MediaLibraryIdMaps
 } from './import-media-library';
 import { legacyNoteEntries } from './legacy-notes';
+import { importJob, newJobImportContext } from './import-jobs';
 import { CHEAT_SHEET_COLUMNS, STORY_COLUMNS } from './export-columns';
 import { listOf, restored } from './export-rows';
 import { entityAtPosition } from './entity-map';
@@ -115,6 +116,8 @@ interface ImportResult {
 	translationsImported: number;
 	templatesImported: number;
 	applicationsImported: number;
+	/** Jobs not applied to that the payload carried (`jobs`). */
+	jobsImported: number;
 	/**
 	 * The id each imported row was given, by its position in the payload. Read
 	 * beside the export's `entityPositions` by a same-database copy
@@ -247,14 +250,15 @@ export async function importExportData(
 
 	// Import full account data if scope is "full"
 	let applicationsImported = 0;
+	let jobsImported = 0;
 	if (data.scope === 'full') {
-		applicationsImported = await importFullAccountEntities(
+		({ applicationsImported, jobsImported } = await importFullAccountEntities(
 			profileId,
 			userId,
 			data as FullExportData,
 			mediaMaps,
 			{ profileId, created: translationIds, files: applicationFiles }
-		);
+		));
 	}
 
 	// Uploaded documents. Their text lives in the archive, so a JSON-only import
@@ -292,6 +296,7 @@ export async function importExportData(
 		translationsImported,
 		templatesImported,
 		applicationsImported,
+		jobsImported,
 		createdIds: translationIds
 	};
 }
@@ -984,7 +989,7 @@ async function importFullAccountEntities(
 	data: FullExportData,
 	mediaMaps: MediaLibraryIdMaps,
 	work: AccountWorkContext
-): Promise<number> {
+): Promise<{ applicationsImported: number; jobsImported: number }> {
 	// Project stories, each with the project it is about and its earlier versions.
 	for (const ps of listOf(data.project_stories) as ExportedProjectStory[]) {
 		const about = entityAtPosition(ps?.about, work.created);
@@ -1073,11 +1078,11 @@ async function importFullAccountEntities(
 			.where(eq(profiles.id, profileId));
 	}
 
-	// Applications. These hang off `jobs`, which is global rather than
-	// profile-scoped, so an imported application has to be pointed at a job row:
-	// reuse one matching the source URL if the target database already scraped
-	// it, otherwise recreate a minimal one from what the export carried. Marked
-	// created_manually so it is not mistaken for a live scrape.
+	// Applications. Each points at a job: the one the payload carries whole
+	// (import-jobs.ts), or for a payload from before that, one found by its
+	// address or made from a title, a company and the address. Either is
+	// marked created_manually when made, so it is not mistaken for a live scrape.
+	const jobContext = newJobImportContext(profileId, userId);
 	let applicationsImported = 0;
 
 	// The payload lists them newest first. Oldest first here, so their ids
@@ -1091,7 +1096,9 @@ async function importFullAccountEntities(
 		const jobTitle = text(app.job_title);
 		const company = text(app.company);
 
-		if (sourceUrl) {
+		if (app.job && typeof app.job === 'object') {
+			jobId = await importJob(app.job, jobContext);
+		} else if (sourceUrl) {
 			// Only a posting this account may already see: one that one of its
 			// own profiles holds. An application makes its
 			// profile a holder, so reusing any row with this URL would let an
@@ -1145,7 +1152,13 @@ async function importFullAccountEntities(
 		applicationsImported++;
 	}
 
-	return applicationsImported;
+	// The jobs not applied to that the person chose to take along.
+	let jobsImported = 0;
+	for (const job of listOf(data.jobs)) {
+		if ((await importJob(job, jobContext)) !== null) jobsImported++;
+	}
+
+	return { applicationsImported, jobsImported };
 }
 
 /**

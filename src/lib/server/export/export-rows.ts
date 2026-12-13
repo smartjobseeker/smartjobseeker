@@ -53,7 +53,11 @@ function coerce(
 			return typeof value === 'boolean' ? value : undefined;
 		case 'number': {
 			const n = typeof value === 'string' ? Number(value) : value;
-			return typeof n === 'number' && Number.isFinite(n) ? Math.trunc(n) : undefined;
+			if (typeof n !== 'number' || !Number.isFinite(n)) return undefined;
+			// A whole-number column refuses a fraction; a double keeps it.
+			return column.columnType === 'PgDoublePrecision' || column.columnType === 'PgReal'
+				? n
+				: Math.trunc(n);
 		}
 		case 'json':
 			return typeof value === 'object' ? value : undefined;

@@ -42,6 +42,7 @@ import type {
 	cheat_sheets,
 	education,
 	highlights,
+	jobs,
 	languages,
 	letter_versions,
 	media_items,
@@ -553,8 +554,61 @@ export const POST_COLUMNS = {
  */
 
 /**
- * An application. Its job travels as a title, a company and an address, the
- * way it always has: a posting is shared, and the import finds or makes one.
+ * A job: the posting as it was read, so an application that moves to another
+ * instance still has what was asked for, and the CVs, cheat sheets and
+ * interview prep made from it still have their source. The import never
+ * writes these over a posting it finds there (import-jobs.ts).
+ */
+export const JOB_COLUMNS = {
+	...STAMPS,
+	id: false,
+	status: true,
+	source_url: true,
+	title: true,
+	company: true,
+	job_description: true,
+	job_poster: true,
+	company_description: true,
+	date_posted: true,
+	salary_min: true,
+	salary_max: true,
+	salary_currency: true,
+	salary_period: true,
+	salary_duration_weeks: true,
+	office_location: true,
+	region: true,
+	job_types: true,
+	experience_levels: true,
+	work_location: true,
+	skills_required: true,
+	skills_preferred: true,
+	responsibilities: true,
+	soft_skills: true,
+	// Travels by the platform's name (`platform`), looked up on the other side.
+	job_platform_id: false,
+	// The import marks every job it makes as one, whoever made the original:
+	// a row from a file is the account's own and never a live scrape.
+	created_manually: false,
+	// This instance's bookkeeping of reading the page: its errors, counts,
+	// the model call that read it and the page text itself. The description
+	// is what was read from the page.
+	import_error: false,
+	last_scraped: false,
+	scrape_count: false,
+	rescrape_status: false,
+	rescrape_message: false,
+	source_html_stripped: false,
+	ai_chat_extraction: false,
+	// Written from the description on demand, and again on the other side.
+	description_compact: false,
+	description_compact_hash: false,
+	description_compact_status: false
+} as const satisfies Decided<typeof jobs>;
+
+/**
+ * An application. Its job travels beside it as `job` (JOB_COLUMNS), and as a
+ * title, a company and an address the way it always has, for an importer
+ * written before the job did.
  */
 export const APPLICATION_COLUMNS = {
 	id: false,

@@ -19,6 +19,8 @@
  *
  * Files travel in the archive, under `applications/`, when the export is one
  * (`withFiles`). A data-only export names them and carries no bytes.
+ *
+ * An application's job travels whole beside it (export-jobs.ts).
  */
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { dbDirect } from '#lib/server/db/index.ts';
@@ -34,7 +36,6 @@ import {
 	applications,
 	cheat_sheet_versions,
 	files,
-	jobs,
 	letter_versions,
 	post_versions,
 	profile_version_extensions,
@@ -75,6 +76,7 @@ import type {
 	ExportedArchiveFile,
 	ExportedConversation,
 	ExportedConversationMessage,
+	ExportedJob,
 	ExportedStageMove,
 	ExportedTailoredVersion,
 	ExportedTextVersion,
@@ -232,6 +234,8 @@ export interface ApplicationExportOptions {
 	withFiles: boolean;
 	/** Whether the media library travels, and with it the renditions a record names. */
 	withMediaLibrary: boolean;
+	/** The jobs the applications point at, by job id (`buildJobsExport`). */
+	jobs: Map<number, ExportedJob>;
 }
 
 /** Every application of a profile, newest first, with everything filed under it. */
@@ -256,15 +260,13 @@ export async function buildApplicationExport(
 		// A number in every export so far; the column is numeric, which reads as text.
 		if (app.salary_expectation !== null) out.salary_expectation = Number(app.salary_expectation);
 
-		if (app.job_id !== null) {
-			const [job] = await dbDirect
-				.select({ title: jobs.title, company: jobs.company, source_url: jobs.source_url })
-				.from(jobs)
-				.where(eq(jobs.id, app.job_id))
-				.limit(1);
-			if (job?.title) out.job_title = job.title;
-			if (job?.company) out.company = job.company;
-			if (job?.source_url) out.source_url = job.source_url;
+		const job = app.job_id !== null ? options.jobs.get(app.job_id) : undefined;
+		if (job) {
+			out.job = job;
+			// The three fields an importer from before `job` reads.
+			if (job.title) out.job_title = job.title;
+			if (job.company) out.company = job.company;
+			if (job.source_url) out.source_url = job.source_url;
 		}
 
 		out.cv_sent_file = await archiveFile(
