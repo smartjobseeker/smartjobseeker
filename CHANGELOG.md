@@ -5,9 +5,17 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-37 commits since v0.57.1.
+## [0.59.0] - 2026-12-13
+
+7 commits since v0.58.0.
+
+### Added
+
+- Email to the support address becomes a ticket in admin > Support and is answered from there by email. Email tickets are deleted a year after their last message, spam after 30 days.
 
 ## [0.58.0] - 2026-12-12
+
+37 commits since v0.57.1.
 
 ### Added
 
