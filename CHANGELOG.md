@@ -5,6 +5,20 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.59.2] - 2026-12-13
+
+4 commits since v0.59.1.
+
+### Changed
+
+- Data export now includes each application's job in full; other jobs are included by choice.
+- Terms now state what invoices keep, what the export holds, and how usage carries over.
+- Terms and privacy policy name Smart Job Seeker as a registered trade name.
+
+### Fixed
+
+- Pressing Send again while a support answer is going out no longer mails it twice.
+
 ## [0.59.1] - 2026-12-13
 
 1 commit since v0.59.0.
