@@ -26,7 +26,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { and, eq, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import {
 	account_deletions,
@@ -243,7 +243,7 @@ export async function eraseAccount(
 
 	const existing = await db.query.users.findFirst({
 		where: eq(users.id, userId),
-		columns: { id: true, deletion_requested_at: true }
+		columns: { id: true, email: true, deletion_requested_at: true }
 	});
 	if (!existing) throw new Error(`No such user: ${userId}`);
 
@@ -288,6 +288,20 @@ export async function eraseAccount(
 	// user_feedback_files by FK; the file rows those pointed at are picked up by
 	// the reap below.
 	await db.delete(user_feedback).where(eq(user_feedback.user_id, userId));
+	// Support mail from the account's address, or matched to the account when
+	// it came in. These have no user_id (support/tickets.ts) and would
+	// otherwise wait out the support retention window.
+	await db
+		.delete(user_feedback)
+		.where(
+			and(
+				eq(user_feedback.channel, 'email'),
+				or(
+					eq(user_feedback.account_user_id, userId),
+					sql`lower(${user_feedback.contact_email}) = ${existing.email.toLowerCase()}`
+				)
+			)
+		);
 	// That cascade follows the ticket, so it takes what others wrote on this
 	// account's tickets and leaves what this account wrote on theirs: a reply,
 	// and the note that it wanted to hear about a ticket. Both name the account

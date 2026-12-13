@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { user_feedback, user_feedback_files } from '#lib/server/db/schema.ts';
 import { uploadFile } from '#lib/server/files.ts';
+import { notifySupportTeam } from '#lib/server/support/notify.ts';
 import { Buffer } from 'buffer';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
@@ -27,7 +28,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			category,
 			message,
 			page_url: pageUrl,
-			date_created: new Date()
+			date_created: new Date(),
+			last_message_at: new Date()
 		})
 		.returning();
 
@@ -51,6 +53,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			file_id: uploaded.id
 		});
 	}
+
+	await notifySupportTeam(feedback.id, 'new', 'app');
 
 	return json({ success: true, id: feedback.id });
 };

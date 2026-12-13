@@ -6,13 +6,15 @@
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import type { PageData } from './$types';
 	import { resolve } from '$app/paths';
+	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faTrash,
 		faChevronDown,
 		faChevronUp,
 		faLink,
-		faKey
+		faKey,
+		faTicket
 	} from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../components/Card.svelte';
 	import ConfirmModal from '../../../profile/components/ConfirmModal.svelte';
@@ -44,6 +46,11 @@
 		applied: 'bg-green-100 text-green-700',
 		dropped: 'bg-gray-100 text-gray-600',
 		forwarded: 'bg-green-100 text-green-700',
+		ticket: 'bg-green-100 text-green-700',
+		automated: 'bg-gray-100 text-gray-600',
+		rate_limited: 'bg-orange-100 text-orange-700',
+		own_address: 'bg-gray-100 text-gray-600',
+		no_sender: 'bg-gray-100 text-gray-600',
 		failed: 'bg-red-100 text-red-700'
 	};
 
@@ -269,6 +276,20 @@
 
 								<!-- Actions -->
 								<div class="flex items-center gap-2 border-t border-[var(--dash-border)] pt-1">
+									{#if email.handler === 'support' && email.status !== 'ticket'}
+										<!-- Support mail the webhook only stored: unverified, a broadcast
+										     copy, an auto-reply or over the limit. -->
+										<form method="POST" action="?/openTicket" use:enhance>
+											<input type="hidden" name="id" value={email.id} />
+											<button
+												type="submit"
+												class="flex items-center gap-1 text-xs text-[var(--dash-primary)] hover:underline"
+											>
+												<FontAwesomeIcon icon={faTicket} class="h-3 w-3" />
+												Open as ticket
+											</button>
+										</form>
+									{/if}
 									<button
 										type="button"
 										onclick={() => (deleteId = email.id)}

@@ -25,7 +25,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** Every write the module issues, in order. */
-type Op = { kind: 'update' | 'delete' | 'insert'; table: string; values?: Record<string, unknown> };
+type Op = {
+	kind: 'update' | 'delete' | 'insert';
+	table: string;
+	values?: Record<string, unknown>;
+	where?: unknown;
+};
 const ops: Op[] = [];
 /** Non-write calls whose ordering matters. */
 const marks: string[] = [];
@@ -33,6 +38,7 @@ const marks: string[] = [];
 vi.mock('drizzle-orm', () => ({
 	eq: (a: unknown, b: unknown) => ({ op: 'eq', a, b }),
 	and: (...a: unknown[]) => ({ op: 'and', a }),
+	or: (...a: unknown[]) => ({ op: 'or', a }),
 	isNotNull: (a: unknown) => ({ op: 'isNotNull', a }),
 	lte: (a: unknown, b: unknown) => ({ op: 'lte', a, b }),
 	sql: Object.assign(() => ({ op: 'sql' }), { raw: () => ({ op: 'raw' }) })
@@ -72,7 +78,11 @@ vi.mock('#lib/server/db/schema.ts', () => {
 	return out;
 });
 
-let usersRow: Record<string, unknown> | undefined = { id: 'u1', deletion_requested_at: null };
+let usersRow: Record<string, unknown> | undefined = {
+	id: 'u1',
+	email: 'alex.morgan@example.com',
+	deletion_requested_at: null
+};
 let ownedProfiles: { id: number }[] = [{ id: 11 }, { id: 12 }];
 let dueUsers: { id: string }[] = [];
 
@@ -91,8 +101,8 @@ vi.mock('#lib/server/db/index.ts', () => {
 				})
 			}),
 			delete: (t: { __table: string }) => ({
-				where: () => {
-					ops.push({ kind: 'delete', table: t.__table });
+				where: (w: unknown) => {
+					ops.push({ kind: 'delete', table: t.__table, where: w });
 					return Promise.resolve({ rowCount: 1 });
 				}
 			}),
@@ -180,7 +190,11 @@ beforeEach(() => {
 	cancelFails = false;
 	forgetFails = false;
 	retainedOnFirstReap = 0;
-	usersRow = { id: 'u1', deletion_requested_at: new Date('2026-07-01T00:00:00Z') };
+	usersRow = {
+		id: 'u1',
+		email: 'alex.morgan@example.com',
+		deletion_requested_at: new Date('2026-07-01T00:00:00Z')
+	};
 	ownedProfiles = [{ id: 11 }, { id: 12 }];
 	dueUsers = [];
 });
@@ -240,6 +254,14 @@ describe('eraseAccount', () => {
 				'users'
 			])
 		);
+	});
+
+	it('deletes the support mail the account sent, which has no user_id', async () => {
+		await eraseAccount('u1');
+		const feedbackDeletes = ops.filter((o) => o.kind === 'delete' && o.table === 'user_feedback');
+		// One for the feedback written in the app, one for mail from its address.
+		expect(feedbackDeletes).toHaveLength(2);
+		expect(JSON.stringify(feedbackDeletes[1].where)).toContain('"op":"or"');
 	});
 
 	it('takes the person out of the payment customer before any row is written', async () => {

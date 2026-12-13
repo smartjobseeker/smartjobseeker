@@ -24,8 +24,21 @@ export const load: PageServerLoad = async ({ parent }) => {
 		orConditions.push(inArray(user_feedback.id, subscribedIds));
 	}
 
+	// Only what was written in the app. A ticket that came by mail belongs to
+	// its sender's address, not to an account (support/tickets.ts).
 	const feedback = await db.query.user_feedback.findMany({
-		where: and(isNull(user_feedback.merged_into_id), or(...orConditions)),
+		where: and(
+			eq(user_feedback.channel, 'app'),
+			isNull(user_feedback.merged_into_id),
+			or(...orConditions)
+		),
+		columns: {
+			contact_email: false,
+			contact_name: false,
+			account_user_id: false,
+			reply_token: false,
+			admin_note: false
+		},
 		orderBy: desc(user_feedback.date_updated),
 		with: {
 			feedback_replies: {
@@ -54,7 +67,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 	const replyUserIds = new Set<string>();
 	for (const f of feedback) {
 		for (const r of f.feedback_replies) {
-			replyUserIds.add(r.user_id);
+			if (r.user_id) replyUserIds.add(r.user_id);
 		}
 	}
 	const users =
@@ -75,7 +88,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 				is_admin: r.is_admin,
 				message: r.message,
 				created_at: r.created_at,
-				user: { name: names.get(r.user_id) ?? null }
+				user: { name: (r.user_id && names.get(r.user_id)) || null }
 			}))
 		}))
 	};

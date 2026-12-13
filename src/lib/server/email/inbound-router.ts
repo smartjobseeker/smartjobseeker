@@ -9,7 +9,8 @@
 import { db } from '#lib/server/db/index.ts';
 import { inbound_emails } from '#lib/server/db/schema.ts';
 import { sendOpsNotice } from '#lib/server/ops/notify.ts';
-import { forwardSupportEmail, isSupportRecipient } from './support-forward';
+import { parseSupportRecipient } from '#lib/server/support/address.ts';
+import { receiveSupportMail } from '#lib/server/support/tickets.ts';
 import { extractTokenFromRecipient, processInboundEmail } from './verification-relay';
 
 export interface InboundEmail {
@@ -18,6 +19,8 @@ export interface InboundEmail {
 	subject: string | null;
 	bodyText: string | null;
 	bodyHtml: string | null;
+	/** Headers the provider passed on, names lowercased. Often none. */
+	headers?: Record<string, string>;
 }
 
 export interface RouteResult {
@@ -32,18 +35,20 @@ export interface RouteResult {
  *
  * Current routes:
  *   verify-{token}@  → verification relay (login code forwarding)
- *   support@          → stored, and forwarded to the operator's mailbox
+ *   support@          → a support ticket (support/tickets.ts)
+ *   support+{token}@  → a reply, added to that ticket
  *   noreply@          → stored and dropped
  *   *                 → stored and dropped (unknown recipient)
  *
  * `broadcast` marks a copy another instance passed on (see the inbound
- * endpoint). The instance the provider posted to has already forwarded the
+ * endpoint). The instance the provider posted to has already filed the
  * message, so a copy is only stored.
  *
  * `verified` says the request provably came from the mail provider (a
- * signature, or the secret in the webhook URL). Support mail is forwarded
- * only then: otherwise anyone who knows the URL could have this instance
- * send the operator mail, and use up the outbound quota doing it.
+ * signature, or the secret in the webhook URL). Support mail becomes a ticket
+ * only then: otherwise anyone who knows the URL could fill the admins' list
+ * and have their alerts fire. An unverified one is stored, and an admin can
+ * still open a ticket for it from the inbox.
  */
 export async function routeInboundEmail(
 	email: InboundEmail,
@@ -74,8 +79,8 @@ export async function routeInboundEmail(
 		};
 	}
 
-	// --- support@ → forward to the operator ---
-	if (isSupportRecipient(email.recipient)) {
+	// --- support@ and support+{token}@ → a ticket ---
+	if (parseSupportRecipient(email.recipient)) {
 		if (opts.broadcast) {
 			await storeEmail(email, 'support', 'received');
 			return { success: true, handler: 'support', message: 'Stored (broadcast copy)' };
@@ -84,34 +89,41 @@ export async function routeInboundEmail(
 		if (!opts.verified) {
 			await storeEmail(email, 'support', 'received');
 			console.warn(
-				'[email/router] Support mail stored only: the request was not verified. Set SJS_EMAIL_INBOUND_SECRET (or a provider signing key) to have it forwarded'
+				'[email/router] Support mail stored only: the request was not verified. Set SJS_EMAIL_INBOUND_SECRET (or a provider signing key) to have it filed as a ticket'
 			);
 			return { success: true, handler: 'support', message: 'Stored only (unverified request)' };
 		}
 
-		const result = await forwardSupportEmail(email);
-		if (result.forwarded) {
-			await storeEmail(email, 'support', 'forwarded');
-			console.log(`[email/router] Support mail forwarded: from=${email.fromAddress}`);
-			return { success: true, handler: 'support', message: 'Forwarded to the operator' };
-		}
-
-		if (result.reason === 'send_failed') {
-			// Stored either way, so nothing is lost; the alert is what gets it read.
+		try {
+			const result = await receiveSupportMail(email);
+			if (result.outcome !== 'ignored') {
+				// The ticket holds the text; the log keeps who and when.
+				await storeEmail({ ...email, bodyText: null, bodyHtml: null }, 'support', 'ticket');
+				console.log(
+					`[email/router] Support mail ${result.outcome === 'created' ? 'opened' : 'added to'} ticket #${result.ticketId}`
+				);
+				return {
+					success: true,
+					handler: 'support',
+					message: `${result.outcome === 'created' ? 'Opened' : 'Added to'} ticket #${result.ticketId}`
+				};
+			}
+			// Kept in the log, where an admin can still make a ticket of it.
+			await storeEmail(email, 'support', result.reason);
+			console.log(`[email/router] Support mail not filed: ${result.reason}`);
+			return { success: true, handler: 'support', message: `Not filed (${result.reason})` };
+		} catch (err) {
+			// Accepted all the same, so the provider does not send it again; the
+			// stored copy and the alert are what get it read.
+			const message = err instanceof Error ? err.message : String(err);
 			await storeEmail(email, 'support', 'failed');
-			console.error(`[email/router] Support mail not forwarded: ${result.error}`);
+			console.error(`[email/router] Support mail could not be filed: ${message}`);
 			await sendOpsNotice({
-				subject: 'Support mail could not be forwarded',
-				body: `A message to ${email.recipient} is waiting in the admin inbox.\n\n${result.error}`
+				subject: 'Support mail could not be filed',
+				body: `A message to ${email.recipient} is waiting in the admin inbox.\n\n${message}`
 			});
-			return { success: true, handler: 'support', message: 'Stored, forwarding failed' };
+			return { success: true, handler: 'support', message: 'Stored, filing failed' };
 		}
-
-		await storeEmail(email, 'support', 'received');
-		console.warn(
-			`[email/router] Support mail stored only (${result.reason}): set SJS_SUPPORT_FORWARD_TO to a mailbox that is read`
-		);
-		return { success: true, handler: 'support', message: `Stored only (${result.reason})` };
 	}
 
 	// --- noreply@ → store and drop ---

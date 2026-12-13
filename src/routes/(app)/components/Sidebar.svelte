@@ -247,7 +247,7 @@
 			children: [
 				{ group: 'People', label: 'Users', href: '/admin/users', icon: faUsers },
 				{ group: 'People', label: 'Demo Links', href: '/admin/demo-links', icon: faLink },
-				{ group: 'People', label: 'Feedback', href: '/admin/feedback', icon: faCommentDots },
+				{ group: 'People', label: 'Support', href: '/admin/feedback', icon: faCommentDots },
 				{
 					group: 'People',
 					label: 'Post Reports',

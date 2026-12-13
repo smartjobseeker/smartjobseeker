@@ -28,7 +28,7 @@ export type EmailType =
 	| 'invite'
 	| 'purchase_confirmation'
 	| 'withdrawal_confirmation'
-	| 'support_forward';
+	| 'support_reply';
 
 export async function sendEmail(options: {
 	to: string;
@@ -36,6 +36,10 @@ export async function sendEmail(options: {
 	html: string;
 	/** Where an answer goes, when that is not the sender. */
 	replyTo?: string;
+	/** The sender, when it is not SJS_EMAIL_FROM: "Name <address>" or an address. */
+	from?: string;
+	/** Further headers (In-Reply-To, References, Auto-Submitted). */
+	headers?: Record<string, string>;
 	type?: EmailType;
 	userId?: string;
 	metadata?: Record<string, unknown>;
@@ -56,7 +60,7 @@ export async function sendEmail(options: {
 		);
 	}
 
-	const fromEmail = getEnv('SJS_EMAIL_FROM', 'noreply@example.com') as string;
+	const fromEmail = options.from || (getEnv('SJS_EMAIL_FROM', 'noreply@example.com') as string);
 	const apiBase = getEnv('SJS_SMTP2GO_API_BASE', SMTP2GO_API_BASE).replace(/\/+$/, '');
 
 	console.log(`[email] Sending "${options.subject}" to ${options.to}`);
@@ -73,9 +77,7 @@ export async function sendEmail(options: {
 				to: [options.to],
 				subject: options.subject,
 				html_body: options.html,
-				...(options.replyTo
-					? { custom_headers: [{ header: 'Reply-To', value: options.replyTo }] }
-					: {})
+				...customHeaders(options)
 			})
 		});
 
@@ -103,6 +105,18 @@ export async function sendEmail(options: {
 		await logEmail(options, 'failed', err instanceof Error ? err.message : String(err));
 		throw err;
 	}
+}
+
+function customHeaders(options: { replyTo?: string; headers?: Record<string, string> }) {
+	const list = [
+		...(options.replyTo ? [{ header: 'Reply-To', value: options.replyTo }] : []),
+		...Object.entries(options.headers ?? {}).map(([header, value]) => ({
+			header,
+			// A header value is one line; a line break in one would start another.
+			value: value.replace(/[\r\n]+/g, ' ')
+		}))
+	];
+	return list.length > 0 ? { custom_headers: list } : {};
 }
 
 async function logEmail(

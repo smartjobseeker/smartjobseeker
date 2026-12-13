@@ -1,9 +1,12 @@
 import type { Actions, PageServerLoad } from './$types';
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and, desc, count, type SQL } from 'drizzle-orm';
 import { inbound_emails } from '#lib/server/db/schema.ts';
 import { adminActions, adminLoad } from '#lib/server/auth/guards.ts';
+import { replyAddress } from '#lib/server/support/address.ts';
+import { openTicket } from '#lib/server/support/tickets.ts';
+import { ticketLink } from '#lib/server/support/notify.ts';
 
 export const load: PageServerLoad = adminLoad(async ({ url }) => {
 	const statusFilter = url.searchParams.get('status') || '';
@@ -97,6 +100,37 @@ export const load: PageServerLoad = adminLoad(async ({ url }) => {
 });
 
 export const actions: Actions = adminActions({
+	// A support message the webhook only stored becomes a ticket after all.
+	// The ticket takes the text, so the log row keeps only who and when.
+	openTicket: async ({ request }) => {
+		const formData = await request.formData();
+		const id = parseInt(formData.get('id') as string);
+		if (isNaN(id)) return fail(400, { error: 'Invalid request' });
+
+		const row = await db.query.inbound_emails.findFirst({ where: eq(inbound_emails.id, id) });
+		if (!row || row.handler !== 'support' || row.status === 'ticket') {
+			return fail(400, { error: 'Not a stored support message' });
+		}
+		const sender = replyAddress(row.from_address);
+		if (!sender) return fail(400, { error: 'The sender has no address to answer' });
+
+		const ticketId = await openTicket(
+			{
+				recipient: row.recipient,
+				fromAddress: row.from_address,
+				subject: row.subject,
+				bodyText: row.body_text,
+				bodyHtml: row.body_html
+			},
+			sender
+		);
+		await db
+			.update(inbound_emails)
+			.set({ status: 'ticket', body_text: null, body_html: null })
+			.where(eq(inbound_emails.id, id));
+		redirect(303, ticketLink(ticketId));
+	},
+
 	delete: async ({ request }) => {
 		const formData = await request.formData();
 		const id = parseInt(formData.get('id') as string);

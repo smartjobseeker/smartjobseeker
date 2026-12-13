@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { user_feedback, feedback_replies } from '#lib/server/db/schema.ts';
+import { notifySupportTeam } from '#lib/server/support/notify.ts';
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const user = locals.user;
@@ -45,7 +46,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	let newStatus: string | undefined;
 	if (isAdmin && feedback.status === 'new') {
 		newStatus = 'reviewed';
-	} else if (!isAdmin && feedback.status === 'waiting') {
+	} else if (!isAdmin && (feedback.status === 'waiting' || feedback.status === 'resolved')) {
 		newStatus = 'reviewed';
 	}
 
@@ -53,9 +54,13 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		.update(user_feedback)
 		.set({
 			date_updated: new Date(),
+			last_message_at: new Date(),
 			...(newStatus ? { status: newStatus } : {})
 		})
 		.where(eq(user_feedback.id, feedbackId));
+
+	// The writer answering brings a ticket back to the admins.
+	if (!isAdmin && newStatus) await notifySupportTeam(feedbackId, 'reply', 'app');
 
 	return json({ success: true });
 };

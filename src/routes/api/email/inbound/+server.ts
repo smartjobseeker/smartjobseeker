@@ -4,6 +4,7 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import { getEnv } from '#lib/tools/get-env.ts';
 import { createRateLimitResponse, webhookRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 import { routeInboundEmail } from '#lib/server/email/inbound-router.ts';
+import { normalizeHeaders } from '#lib/server/email/headers.ts';
 import { db } from '#lib/server/db/index.ts';
 import { inbound_emails } from '#lib/server/db/schema.ts';
 
@@ -121,6 +122,7 @@ export const POST: RequestHandler = async (event) => {
 		let subject: string | null;
 		let bodyText: string | null;
 		let bodyHtml: string | null;
+		let headers: Record<string, string> | undefined;
 
 		if (contentType.includes('application/json')) {
 			// --- EmailConnect.eu format (JSON + optional Standard Webhooks signature) ---
@@ -180,6 +182,7 @@ export const POST: RequestHandler = async (event) => {
 			subject = String(message.subject || '') || null;
 			bodyText = String(content.text || '') || null;
 			bodyHtml = String(content.html || '') || null;
+			headers = normalizeHeaders(message.headers ?? body.headers);
 
 			// Fallback: also support flat/generic JSON format
 			if (!recipient) {
@@ -231,6 +234,7 @@ export const POST: RequestHandler = async (event) => {
 				(formData.get('body-plain') as string) || (formData.get('stripped-text') as string) || null;
 			bodyHtml =
 				(formData.get('body-html') as string) || (formData.get('stripped-html') as string) || null;
+			headers = normalizeHeaders(formData.get('message-headers'));
 		} else {
 			return json({ success: false, error: 'Unsupported content type' }, { status: 415 });
 		}
@@ -253,7 +257,8 @@ export const POST: RequestHandler = async (event) => {
 				fromAddress,
 				subject,
 				bodyText,
-				bodyHtml
+				bodyHtml,
+				headers
 			},
 			{ broadcast: isBroadcast, verified }
 		);

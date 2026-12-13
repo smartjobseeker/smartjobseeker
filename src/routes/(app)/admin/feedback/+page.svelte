@@ -1,7 +1,13 @@
 <script lang="ts">
+	/*
+	 * The filter and paging links come from filterUrl(), which calls
+	 * resolve('admin/feedback') itself and appends the query. The rule does not
+	 * follow a function call, so it reports the call site even though the route
+	 * is resolved.
+	 */
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import type { PageData } from './$types';
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
@@ -12,7 +18,11 @@
 		faStickyNote,
 		faReply,
 		faShieldAlt,
-		faCodeBranch
+		faCodeBranch,
+		faEnvelope,
+		faRotateRight,
+		faTriangleExclamation,
+		faCheck
 	} from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../components/Card.svelte';
 	import ConfirmModal from '../../profile/components/ConfirmModal.svelte';
@@ -23,6 +33,9 @@
 	let counts = $derived(data.counts);
 	let statusFilter = $derived(data.statusFilter);
 	let categoryFilter = $derived(data.categoryFilter);
+	let channelFilter = $derived(data.channelFilter);
+	let ticketFilter = $derived(data.ticketFilter);
+	let actionError = $state<string | null>(null);
 
 	let deleteId = $state<number | null>(null);
 	let editingNoteId = $state<number | null>(null);
@@ -37,8 +50,39 @@
 		{ value: 'new', label: 'New', count: counts.new },
 		{ value: 'reviewed', label: 'Reviewed', count: counts.reviewed },
 		{ value: 'waiting', label: 'Waiting', count: counts.waiting },
-		{ value: 'resolved', label: 'Resolved', count: counts.resolved }
+		{ value: 'resolved', label: 'Resolved', count: counts.resolved },
+		{ value: 'spam', label: 'Spam', count: counts.spam }
 	]);
+
+	let channelTabs = $derived([
+		{ value: '', label: 'All channels', count: counts.all },
+		{ value: 'app', label: 'In-app', count: counts.app },
+		{ value: 'email', label: 'Email', count: counts.email }
+	]);
+
+	function filterUrl(params: Record<string, string | number | null | undefined>): string {
+		const merged: Record<string, string | number | null | undefined> = {
+			status: statusFilter,
+			category: categoryFilter,
+			channel: channelFilter,
+			...params
+		};
+		const parts = Object.entries(merged)
+			.filter(([, v]) => v)
+			.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`);
+		return `${resolve('admin/feedback')}${parts.length ? '?' + parts.join('&') : ''}`;
+	}
+
+	/** Keeps the page and shows a failed action's reason instead of reloading it away. */
+	const withError: SubmitFunction = () => {
+		actionError = null;
+		return async ({ result, update }) => {
+			if (result.type === 'failure') {
+				actionError = (result.data?.error as string) || 'That did not work';
+			}
+			await update();
+		};
+	};
 
 	const categoryLabels: Record<string, string> = {
 		bug: 'Bug',
@@ -60,7 +104,16 @@
 		new: 'bg-yellow-100 text-yellow-700',
 		reviewed: 'bg-blue-100 text-blue-700',
 		waiting: 'bg-orange-100 text-orange-700',
-		resolved: 'bg-green-100 text-green-700'
+		resolved: 'bg-green-100 text-green-700',
+		spam: 'bg-gray-200 text-gray-600'
+	};
+
+	const statusActions: Record<string, string> = {
+		new: 'Reopen',
+		reviewed: 'Mark reviewed',
+		waiting: 'Set waiting',
+		resolved: 'Resolve',
+		spam: 'Spam'
 	};
 
 	function formatDate(date: string | Date | null): string {
@@ -102,54 +155,95 @@
 <div class="space-y-6">
 	<div class="flex items-center gap-2">
 		<FontAwesomeIcon icon={faCommentDots} class="h-5 w-5 text-[var(--dash-primary)]" />
-		<h1 class="text-lg font-semibold text-[var(--dash-text)]">User Feedback</h1>
+		<h1 class="text-lg font-semibold text-[var(--dash-text)]">Support</h1>
+		<span class="text-xs text-[var(--dash-text-muted)]">
+			Feedback from the app and mail to the support address
+		</span>
 	</div>
 
-	<!-- Status filter tabs -->
-	<div class="flex flex-wrap gap-2">
-		{#each statusTabs as tab (tab.value)}
-			<a
-				href="{resolve('admin/feedback')}{tab.value ? `?status=${tab.value}` : ''}{categoryFilter
-					? `${tab.value ? '&' : '?'}category=${categoryFilter}`
-					: ''}"
-				class="rounded-lg border px-3 py-1.5 text-sm transition-colors {statusFilter === tab.value
-					? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 font-medium text-[var(--dash-primary)]'
-					: 'border-[var(--dash-border)] text-[var(--dash-text-secondary)] hover:border-[var(--dash-text-muted)]'}"
-			>
-				{tab.label}
-				<span class="ml-1 text-xs opacity-70">{tab.count}</span>
-			</a>
-		{/each}
-	</div>
-
-	<!-- Category filter -->
-	<div class="flex flex-wrap gap-1.5">
-		<a
-			href="{resolve('admin/feedback')}{statusFilter ? `?status=${statusFilter}` : ''}"
-			class="rounded-full border px-2 py-0.5 text-xs transition-colors {!categoryFilter
-				? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
-				: 'border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:border-[var(--dash-text-muted)]'}"
+	{#if actionError}
+		<div
+			class="flex items-start gap-2 rounded border border-red-200 bg-red-50 p-2 text-sm text-red-700 dark:border-red-800/40 dark:bg-red-950/30 dark:text-red-300"
 		>
-			All categories
-		</a>
-		{#each Object.entries(categoryLabels) as [value, label] (value)}
+			<FontAwesomeIcon icon={faTriangleExclamation} class="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+			<span class="flex-1">{actionError}</span>
+			<button type="button" class="text-xs underline" onclick={() => (actionError = null)}>
+				dismiss
+			</button>
+		</div>
+	{/if}
+
+	{#if ticketFilter !== null}
+		<div class="text-sm text-[var(--dash-text-secondary)]">
+			Showing ticket #{ticketFilter}.
+			<a href={resolve('admin/feedback')} class="text-[var(--dash-primary)] hover:underline">
+				Show all
+			</a>
+		</div>
+	{:else}
+		<!-- Status filter tabs -->
+		<div class="flex flex-wrap gap-2">
+			{#each statusTabs as tab (tab.value)}
+				<!-- eslint-disable svelte/no-navigation-without-resolve -->
+				<a
+					href={filterUrl({ status: tab.value })}
+					class="rounded-lg border px-3 py-1.5 text-sm transition-colors {statusFilter === tab.value
+						? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 font-medium text-[var(--dash-primary)]'
+						: 'border-[var(--dash-border)] text-[var(--dash-text-secondary)] hover:border-[var(--dash-text-muted)]'}"
+				>
+					{tab.label}
+					<span class="ml-1 text-xs opacity-70">{tab.count}</span>
+				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{/each}
+		</div>
+
+		<!-- Channel and category filters -->
+		<div class="flex flex-wrap items-center gap-1.5">
+			{#each channelTabs as tab (tab.value)}
+				<!-- eslint-disable svelte/no-navigation-without-resolve -->
+				<a
+					href={filterUrl({ channel: tab.value })}
+					class="rounded-full border px-2 py-0.5 text-xs transition-colors {channelFilter ===
+					tab.value
+						? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
+						: 'border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:border-[var(--dash-text-muted)]'}"
+				>
+					{tab.label}
+					<span class="opacity-70">{tab.count}</span>
+				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{/each}
+			<span class="mx-1 h-4 w-px bg-[var(--dash-border)]"></span>
+			<!-- eslint-disable svelte/no-navigation-without-resolve -->
 			<a
-				href="{resolve('admin/feedback')}?{statusFilter
-					? `status=${statusFilter}&`
-					: ''}category={value}"
-				class="rounded-full border px-2 py-0.5 text-xs transition-colors {categoryFilter === value
+				href={filterUrl({ category: '' })}
+				class="rounded-full border px-2 py-0.5 text-xs transition-colors {!categoryFilter
 					? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
 					: 'border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:border-[var(--dash-text-muted)]'}"
 			>
-				{label}
+				All categories
 			</a>
-		{/each}
-	</div>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{#each Object.entries(categoryLabels) as [value, label] (value)}
+				<!-- eslint-disable svelte/no-navigation-without-resolve -->
+				<a
+					href={filterUrl({ category: value })}
+					class="rounded-full border px-2 py-0.5 text-xs transition-colors {categoryFilter === value
+						? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
+						: 'border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:border-[var(--dash-text-muted)]'}"
+				>
+					{label}
+				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{/each}
+		</div>
+	{/if}
 
 	<!-- Feedback list -->
 	{#if feedback.length === 0}
 		<Card padding="lg">
-			<p class="py-8 text-center text-sm text-[var(--dash-text-muted)]">No feedback yet.</p>
+			<p class="py-8 text-center text-sm text-[var(--dash-text-muted)]">Nothing here.</p>
 		</Card>
 	{:else}
 		<div class="space-y-3">
@@ -159,6 +253,14 @@
 						<!-- Header row -->
 						<div class="flex items-start justify-between gap-3">
 							<div class="flex min-w-0 flex-wrap items-center gap-2">
+								{#if entry.channel === 'email'}
+									<span
+										class="flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-xs text-indigo-700"
+									>
+										<FontAwesomeIcon icon={faEnvelope} class="h-2.5 w-2.5" />
+										Email
+									</span>
+								{/if}
 								<span
 									class="rounded-full px-2 py-0.5 text-xs {categoryColors[entry.category] ||
 										categoryColors.other}"
@@ -206,6 +308,9 @@
 						</div>
 
 						<!-- Message -->
+						{#if entry.subject}
+							<p class="text-sm font-medium text-[var(--dash-text)]">{entry.subject}</p>
+						{/if}
 						<p class="text-sm whitespace-pre-wrap text-[var(--dash-text)]">{entry.message}</p>
 
 						<!-- Attachments -->
@@ -233,7 +338,28 @@
 						<div
 							class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--dash-text-muted)]"
 						>
-							<span>{entry.user?.name || entry.user?.email}</span>
+							{#if entry.channel === 'email'}
+								<span>
+									{entry.contact_name
+										? `${entry.contact_name} <${entry.contact_email}>`
+										: entry.contact_email}
+								</span>
+								{#if entry.account}
+									<!-- eslint-disable svelte/no-navigation-without-resolve -->
+									<a
+										href={resolve('/(app)/admin/users/[id]', { id: entry.account_user_id! })}
+										class="text-[var(--dash-primary)] hover:underline"
+										title="The address belongs to this account. Mail can claim any sender, so treat it as a hint."
+									>
+										account: {entry.account.name || entry.account.email}
+									</a>
+									<!-- eslint-enable svelte/no-navigation-without-resolve -->
+								{:else}
+									<span>no account with this address</span>
+								{/if}
+							{:else}
+								<span>{entry.user?.name || entry.user?.email}</span>
+							{/if}
 							<span>{formatDate(entry.date_created)}</span>
 							{#if entry.page_url}
 								<ExternalLink
@@ -276,6 +402,38 @@
 											<span class="text-xs text-[var(--dash-text-muted)]">
 												{formatDate(reply.created_at)}
 											</span>
+											{#if reply.channel === 'email'}
+												{#if !reply.is_admin}
+													<span class="text-xs text-[var(--dash-text-muted)]">by email</span>
+												{:else if reply.email_status === 'sent'}
+													<span class="flex items-center gap-1 text-xs text-green-600">
+														<FontAwesomeIcon icon={faCheck} class="h-2.5 w-2.5" />
+														emailed
+													</span>
+												{:else if reply.email_status === 'skipped'}
+													<span class="text-xs text-[var(--dash-text-muted)]">
+														not emailed (reserved address)
+													</span>
+												{:else}
+													<span
+														class="flex items-center gap-1 text-xs text-red-600"
+														title={reply.email_error || ''}
+													>
+														<FontAwesomeIcon icon={faTriangleExclamation} class="h-2.5 w-2.5" />
+														{reply.email_status === 'failed' ? 'not sent' : 'sending…'}
+													</span>
+													<form method="POST" action="?/retryEmail" use:enhance={withError}>
+														<input type="hidden" name="replyId" value={reply.id} />
+														<button
+															type="submit"
+															class="flex items-center gap-1 text-xs text-blue-600 hover:underline"
+														>
+															<FontAwesomeIcon icon={faRotateRight} class="h-2.5 w-2.5" />
+															Retry
+														</button>
+													</form>
+												{/if}
+											{/if}
 										</div>
 										<p class="whitespace-pre-wrap text-[var(--dash-text)]">{reply.message}</p>
 									</div>
@@ -347,27 +505,50 @@
 								method="POST"
 								action="?/reply"
 								use:enhance={() => {
-									return async ({ update }) => {
-										replyingToId = null;
-										replyText = '';
-										await update();
+									actionError = null;
+									return async ({ result, update }) => {
+										if (result.type === 'failure') {
+											actionError = (result.data?.error as string) || 'The reply was not sent';
+										} else {
+											replyingToId = null;
+											replyText = '';
+										}
+										await update({ reset: result.type !== 'failure' });
 									};
 								}}
+								class="space-y-2"
 							>
 								<input type="hidden" name="id" value={entry.id} />
+								<p class="text-xs text-[var(--dash-text-muted)]">
+									{#if entry.channel === 'email'}
+										Emailed to {entry.contact_email} from the support address. They can answer by replying.
+									{:else}
+										Shown to the user in the app, with a notification.
+									{/if}
+								</p>
+								<textarea
+									name="message"
+									bind:value={replyText}
+									rows="5"
+									placeholder={entry.channel === 'email' ? 'Your answer…' : 'Reply to user…'}
+									class="w-full rounded border border-blue-300 bg-blue-50/50 px-2 py-1.5 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none dark:border-blue-700 dark:bg-blue-950/20"
+								></textarea>
 								<div class="flex gap-2">
-									<input
-										name="message"
-										bind:value={replyText}
-										placeholder="Reply to user (they will see this)..."
-										class="flex-1 rounded border border-blue-300 bg-blue-50/50 px-2 py-1 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none dark:border-blue-700 dark:bg-blue-950/20"
-									/>
 									<button
 										type="submit"
 										disabled={!replyText.trim()}
-										class="rounded bg-blue-600 px-2 py-1 text-xs text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+										class="rounded bg-blue-600 px-3 py-1 text-xs text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
 									>
-										Reply
+										{entry.channel === 'email' ? 'Send' : 'Reply'}
+									</button>
+									<button
+										type="submit"
+										name="then"
+										value="resolved"
+										disabled={!replyText.trim()}
+										class="rounded border border-blue-300 px-3 py-1 text-xs text-blue-700 transition-colors hover:bg-blue-50 disabled:opacity-50 dark:border-blue-700 dark:text-blue-300"
+									>
+										{entry.channel === 'email' ? 'Send and resolve' : 'Reply and resolve'}
 									</button>
 									<button
 										type="button"
@@ -423,22 +604,21 @@
 
 						<!-- Actions -->
 						<div class="flex items-center gap-2 border-t border-[var(--dash-border)] pt-1">
-							{#each ['new', 'reviewed', 'waiting', 'resolved'] as s (s)}
-								{#if entry.status !== s}
-									<form method="POST" action="?/updateStatus" use:enhance class="inline">
+							{#each Object.keys(statusActions) as s (s)}
+								{#if entry.status !== s && (s !== 'spam' || entry.channel === 'email')}
+									<form
+										method="POST"
+										action="?/updateStatus"
+										use:enhance={withError}
+										class="inline"
+									>
 										<input type="hidden" name="id" value={entry.id} />
 										<input type="hidden" name="status" value={s} />
 										<button
 											type="submit"
-											class="text-xs text-[var(--dash-text-secondary)] capitalize transition-colors hover:text-[var(--dash-primary)]"
+											class="text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
 										>
-											{s === 'new'
-												? 'Reopen'
-												: s === 'reviewed'
-													? 'Mark reviewed'
-													: s === 'waiting'
-														? 'Set waiting'
-														: 'Resolve'}
+											{statusActions[s]}
 										</button>
 									</form>
 								{/if}
@@ -478,13 +658,39 @@
 			{/each}
 		</div>
 	{/if}
+
+	{#if data.totalPages > 1}
+		<div class="flex items-center justify-center gap-3 text-sm">
+			{#if data.page > 1}
+				<!-- eslint-disable svelte/no-navigation-without-resolve -->
+				<a
+					href={filterUrl({ page: data.page - 1 })}
+					class="text-[var(--dash-primary)] hover:underline"
+				>
+					Newer
+				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{/if}
+			<span class="text-[var(--dash-text-muted)]">Page {data.page} of {data.totalPages}</span>
+			{#if data.page < data.totalPages}
+				<!-- eslint-disable svelte/no-navigation-without-resolve -->
+				<a
+					href={filterUrl({ page: data.page + 1 })}
+					class="text-[var(--dash-primary)] hover:underline"
+				>
+					Older
+				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{/if}
+		</div>
+	{/if}
 </div>
 
 <!-- Delete Confirmation -->
 <ConfirmModal
 	isOpen={deleteId !== null}
-	title="Delete Feedback"
-	message="Delete this feedback entry and its attachments? This cannot be undone."
+	title="Delete ticket"
+	message="Delete this ticket, its replies and its attachments? This cannot be undone."
 	onCancel={() => (deleteId = null)}
 	onConfirm={() => {
 		if (deleteId !== null) {
