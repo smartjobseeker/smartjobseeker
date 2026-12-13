@@ -408,7 +408,7 @@
                   h-12 w-12 rounded-lg {getStatusBgColor(search)} flex items-center justify-center
                 "
 							>
-								<PlatformLogo platformUrl={search.job_platform?.url} size="w-7 h-7" />
+								<PlatformLogo platformId={search.job_platform?.id} size="w-7 h-7" />
 							</div>
 						</div>
 
@@ -639,7 +639,7 @@
                   h-10 w-10 rounded-lg {getStatusBgColor(search)} flex items-center justify-center
                 "
 							>
-								<PlatformLogo platformUrl={search.job_platform?.url} size="w-6 h-6" />
+								<PlatformLogo platformId={search.job_platform?.id} size="w-6 h-6" />
 							</div>
 						</div>
 					</div>

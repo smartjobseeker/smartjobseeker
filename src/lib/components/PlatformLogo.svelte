@@ -3,34 +3,24 @@
 	import { faGlobe } from '@fortawesome/free-solid-svg-icons';
 
 	interface Props {
-		platformUrl: string | null | undefined;
+		/** The job_platforms row. Its logo is served by our own server, so the
+		 *  browser never asks a third party for it. */
+		platformId: number | null | undefined;
 		size?: string; // Tailwind size class like "w-5 h-5"
 		class?: string;
 	}
 
-	let { platformUrl, size = 'w-5 h-5', class: className = '' }: Props = $props();
+	let { platformId, size = 'w-5 h-5', class: className = '' }: Props = $props();
 
-	let imgFailed = $state(false);
-
-	let faviconUrl = $derived.by(() => {
-		if (!platformUrl) return null;
-		try {
-			const parsed = new URL(
-				platformUrl.startsWith('http') ? platformUrl : `https://${platformUrl}`
-			);
-			return `https://www.google.com/s2/favicons?domain=${parsed.hostname}&sz=128`;
-		} catch {
-			return null;
-		}
-	});
+	let failedFor = $state<number | null>(null);
 </script>
 
-{#if faviconUrl && !imgFailed}
+{#if platformId && failedFor !== platformId}
 	<img
-		src={faviconUrl}
+		src="/api/platforms/{platformId}/logo"
 		alt=""
 		class="{size} {className} rounded-sm object-contain"
-		onerror={() => (imgFailed = true)}
+		onerror={() => (failedFor = platformId ?? null)}
 	/>
 {:else}
 	<FontAwesomeIcon icon={faGlobe} class="{size} {className} text-[var(--dash-text-muted)]" />

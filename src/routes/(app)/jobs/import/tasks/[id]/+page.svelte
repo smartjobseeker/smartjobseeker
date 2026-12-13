@@ -2164,7 +2164,7 @@
 		<div class="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
 			<div class="flex shrink-0 items-center gap-3">
 				{#if searchTask.job_platform}
-					<PlatformLogo platformUrl={searchTask.job_platform.url} size="w-5 h-5" />
+					<PlatformLogo platformId={searchTask.job_platform.id} size="w-5 h-5" />
 					<span class="text-lg font-medium text-[var(--dash-text)]">
 						{searchTask.job_platform.name}
 					</span>

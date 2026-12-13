@@ -51,8 +51,10 @@ export const baseDirectives = {
 	'script-src': ['self', CAPTCHA],
 	'script-src-attr': ['unsafe-hashes', SVELTE_EVENT_CAPTURE_HASH],
 	'connect-src': ['self', CAPTCHA],
-	// Platform logos come from a public favicon service; uploads preview as blob: and data:.
-	'img-src': ['self', 'https://www.google.com', 'https://*.gstatic.com', 'data:', 'blob:'],
+	// Our own origin only: platform logos are fetched by our server
+	// (`platform-logo.ts`), so no visitor's browser calls a third party for an
+	// image. Uploads preview as blob: and data:.
+	'img-src': ['self', 'data:', 'blob:'],
 	'style-src': ['self', 'unsafe-inline', CAPTCHA],
 	'frame-src': ['self', CAPTCHA],
 	'font-src': ['self'],
