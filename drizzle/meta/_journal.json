@@ -911,6 +911,13 @@
       "when": 1797087525445,
       "tag": "0129_drop_account_sharing",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1797154198814,
+      "tag": "0130_support_email_tickets",
+      "breakpoints": true
     }
   ]
 }
