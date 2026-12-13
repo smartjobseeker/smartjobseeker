@@ -4957,14 +4957,8 @@ export const user_feedback = pgTable(
 	(table) => [
 		index('user_feedback_channel_idx').using('btree', table.channel.asc().nullsLast()),
 		index('user_feedback_contact_email_idx').using('btree', sql`lower(${table.contact_email})`),
-		index('user_feedback_account_user_idx').using(
-			'btree',
-			table.account_user_id.asc().nullsLast()
-		),
-		index('user_feedback_last_message_idx').using(
-			'btree',
-			table.last_message_at.asc().nullsLast()
-		),
+		index('user_feedback_account_user_idx').using('btree', table.account_user_id.asc().nullsLast()),
+		index('user_feedback_last_message_idx').using('btree', table.last_message_at.asc().nullsLast()),
 		unique('user_feedback_reply_token_key').on(table.reply_token),
 		foreignKey({
 			columns: [table.account_user_id],
