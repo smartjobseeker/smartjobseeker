@@ -42,6 +42,8 @@
 	let noteText = $state('');
 	let replyingToId = $state<number | null>(null);
 	let replyText = $state('');
+	// An answer can take seconds to mail; until it has, a second press would send it twice.
+	let sendingReply = $state(false);
 	let mergingId = $state<number | null>(null);
 	let mergeTargetId = $state('');
 
@@ -504,16 +506,25 @@
 							<form
 								method="POST"
 								action="?/reply"
-								use:enhance={() => {
+								use:enhance={({ cancel }) => {
+									if (sendingReply) {
+										cancel();
+										return;
+									}
+									sendingReply = true;
 									actionError = null;
 									return async ({ result, update }) => {
-										if (result.type === 'failure') {
-											actionError = (result.data?.error as string) || 'The reply was not sent';
-										} else {
-											replyingToId = null;
-											replyText = '';
+										try {
+											if (result.type === 'failure') {
+												actionError = (result.data?.error as string) || 'The reply was not sent';
+											} else {
+												replyingToId = null;
+												replyText = '';
+											}
+											await update({ reset: result.type !== 'failure' });
+										} finally {
+											sendingReply = false;
 										}
-										await update({ reset: result.type !== 'failure' });
 									};
 								}}
 								class="space-y-2"
@@ -529,6 +540,7 @@
 								<textarea
 									name="message"
 									bind:value={replyText}
+									readonly={sendingReply}
 									rows="5"
 									placeholder={entry.channel === 'email' ? 'Your answer…' : 'Reply to user…'}
 									class="w-full rounded border border-blue-300 bg-blue-50/50 px-2 py-1.5 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none dark:border-blue-700 dark:bg-blue-950/20"
@@ -536,22 +548,27 @@
 								<div class="flex gap-2">
 									<button
 										type="submit"
-										disabled={!replyText.trim()}
+										disabled={sendingReply || !replyText.trim()}
 										class="rounded bg-blue-600 px-3 py-1 text-xs text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
 									>
-										{entry.channel === 'email' ? 'Send' : 'Reply'}
+										{#if sendingReply}
+											{entry.channel === 'email' ? 'Sending…' : 'Saving…'}
+										{:else}
+											{entry.channel === 'email' ? 'Send' : 'Reply'}
+										{/if}
 									</button>
 									<button
 										type="submit"
 										name="then"
 										value="resolved"
-										disabled={!replyText.trim()}
+										disabled={sendingReply || !replyText.trim()}
 										class="rounded border border-blue-300 px-3 py-1 text-xs text-blue-700 transition-colors hover:bg-blue-50 disabled:opacity-50 dark:border-blue-700 dark:text-blue-300"
 									>
 										{entry.channel === 'email' ? 'Send and resolve' : 'Reply and resolve'}
 									</button>
 									<button
 										type="button"
+										disabled={sendingReply}
 										onclick={() => (replyingToId = null)}
 										class="rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)]"
 									>

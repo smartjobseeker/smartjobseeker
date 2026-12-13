@@ -50,6 +50,8 @@ export const NEW_TICKETS_PER_SENDER_PER_DAY = 5;
 export const MESSAGES_PER_TICKET_PER_DAY = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long the same answer on the same ticket counts as a repeated press of Send. */
+const REPEAT_ANSWER_MS = 60 * 1000;
 
 function cleanSubject(subject: string | null): string | null {
 	const s = (subject ?? '').replace(/[\r\n]+/g, ' ').trim();
@@ -273,7 +275,27 @@ export async function answerTicket(opts: {
 		return { ok: false, error: 'This ticket has no address to answer' };
 	}
 
+	// The same answer again within a minute is a second press of Send, not a
+	// second answer: report the first one instead of mailing the writer twice.
 	const now = new Date();
+	const [repeat] = await db
+		.select({ id: feedback_replies.id, emailStatus: feedback_replies.email_status })
+		.from(feedback_replies)
+		.where(
+			and(
+				eq(feedback_replies.feedback_id, ticket.id),
+				eq(feedback_replies.is_admin, true),
+				eq(feedback_replies.message, opts.message),
+				gt(feedback_replies.created_at, new Date(now.getTime() - REPEAT_ANSWER_MS))
+			)
+		)
+		.limit(1);
+	if (repeat) {
+		return repeat.emailStatus === 'failed'
+			? { ok: false, error: 'This answer was saved already; retry it from the thread' }
+			: { ok: true, replyId: repeat.id, emailStatus: 'sent' };
+	}
+
 	const [reply] = await db
 		.insert(feedback_replies)
 		.values({
