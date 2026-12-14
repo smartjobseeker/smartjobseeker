@@ -14,19 +14,12 @@ import { getProfilePhotoUrl } from '#lib/utils/profile-photo-url.ts';
 import { getBaseUrl } from '#lib/server/utils/export-url-builder.ts';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({
-	params,
-	url,
-	locals,
-	cookies,
-	getClientAddress
-}) => {
+export const load: LayoutServerLoad = async ({ params, url, locals, cookies }) => {
 	const site = await resolvePortfolioSite({
 		slug: params.slug,
 		url,
 		locals,
-		cookies,
-		getClientAddress
+		cookies
 	});
 	const { profile, owner, token, versionId, theme } = site;
 	// Name, title and photo as the site prints them: an anonymous version

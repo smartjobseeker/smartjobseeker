@@ -16,6 +16,7 @@ import { registrationOpen } from '#lib/server/auth/registration.ts';
 import { inviteSignupRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 import { acceptedTermsField, recordTermsAcceptance } from '#lib/server/legal/record.ts';
 import { termsVersion } from '#lib/server/legal/texts.ts';
+import { clientAddress } from '#lib/server/net/forwarded-address.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const token = event.params.token;
@@ -53,7 +54,7 @@ export const actions: Actions = {
 		// Logged-out: create a NEW account, then accept. This is a way to an
 		// account that does not pass the signup endpoint's gate, so it keeps the
 		// parts of that gate an invite does not stand in for.
-		if (!(await inviteSignupRateLimiter.consumeKey(event.getClientAddress()))) {
+		if (!(await inviteSignupRateLimiter.consumeKey(clientAddress(event) ?? 'unknown'))) {
 			return fail(429, { error: 'Too many attempts from here. Please try again later.' });
 		}
 		const formData = await event.request.formData();

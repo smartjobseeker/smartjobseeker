@@ -37,7 +37,6 @@ export interface PortfolioSiteRequest {
 	url: URL;
 	locals: App.Locals;
 	cookies: Cookies;
-	getClientAddress: () => string;
 }
 
 export interface PortfolioSite {
@@ -60,7 +59,7 @@ export interface PortfolioSite {
  * portfolio page always did, so whichever page a link names behaves the same.
  */
 export async function resolvePortfolioSite(req: PortfolioSiteRequest): Promise<PortfolioSite> {
-	const { slug, url, locals, cookies, getClientAddress } = req;
+	const { slug, url, locals, cookies } = req;
 	const token = url.searchParams.get('t');
 
 	const profile = await getProfileForPublicPage(slug);
@@ -72,7 +71,6 @@ export async function resolvePortfolioSite(req: PortfolioSiteRequest): Promise<P
 		profile,
 		token,
 		userId: locals.user?.id,
-		clientIp: getClientAddress(),
 		routeType: 'portfolio'
 	});
 	const owner = access.accessType === 'owner';

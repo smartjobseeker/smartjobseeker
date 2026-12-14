@@ -40,11 +40,11 @@ import { listPublishedPosts, pickTeasers, postsByProject } from '#lib/server/pos
 import { subjectLabels } from '#lib/server/posts/subject-labels.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, url, locals, cookies, getClientAddress }) => {
+export const load: PageServerLoad = async ({ params, url, locals, cookies }) => {
 	const { slug } = params;
 	// Access, version and theme, as every page of the public site works them
 	// out; see server/profile/portfolio-site.ts.
-	const site = await resolvePortfolioSite({ slug, url, locals, cookies, getClientAddress });
+	const site = await resolvePortfolioSite({ slug, url, locals, cookies });
 	const { profile, owner, holdsKey, token, versionId, theme } = site;
 	const accessResult = site.access;
 

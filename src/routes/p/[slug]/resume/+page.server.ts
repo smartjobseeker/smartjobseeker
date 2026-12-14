@@ -16,7 +16,7 @@ import {
 } from '#lib/server/profile/skill-words.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, url, locals, getClientAddress }) => {
+export const load: PageServerLoad = async ({ params, url, locals }) => {
 	const { slug } = params;
 	const token = url.searchParams.get('t');
 
@@ -32,7 +32,6 @@ export const load: PageServerLoad = async ({ params, url, locals, getClientAddre
 		profile,
 		token,
 		userId: locals.user?.id,
-		clientIp: getClientAddress(),
 		routeType: 'resume'
 	});
 

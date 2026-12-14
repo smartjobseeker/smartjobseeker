@@ -31,15 +31,10 @@ import {
 import { gatesContact, type PortfolioContact } from '#lib/server/profile/portfolio-contact.ts';
 import { verifyTurnstileToken } from '#lib/server/auth/turnstile.ts';
 import type { RequestHandler } from './$types';
+import { clientAddress } from '#lib/server/net/forwarded-address.ts';
 
-export const POST: RequestHandler = async ({
-	params,
-	request,
-	url,
-	locals,
-	cookies,
-	getClientAddress
-}) => {
+export const POST: RequestHandler = async (event) => {
+	const { params, request, url, locals, cookies } = event;
 	const body = (await request.json().catch(() => null)) as {
 		turnstileToken?: unknown;
 		accessToken?: unknown;
@@ -62,7 +57,6 @@ export const POST: RequestHandler = async ({
 		profile,
 		token: accessToken,
 		userId: locals.user?.id,
-		clientIp: getClientAddress(),
 		routeType: 'portfolio'
 	});
 	// A page opened by the key a portfolio link left (a site not published yet,
@@ -108,7 +102,7 @@ export const POST: RequestHandler = async ({
 	const theme = published ?? (await getPortfolioThemesForProfile(profile.id))[0] ?? null;
 	if (access.accessType !== 'owner' && !gatesContact(theme)) throw error(404, 'Not found');
 
-	const verdict = await verifyTurnstileToken(turnstileToken, getClientAddress());
+	const verdict = await verifyTurnstileToken(turnstileToken, clientAddress(event));
 	if (!verdict.success) {
 		console.warn('[portfolio-contact] Turnstile refused:', verdict.errorCodes);
 		throw error(403, 'Human verification failed');

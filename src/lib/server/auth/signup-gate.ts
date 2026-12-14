@@ -13,6 +13,7 @@
 
 import { APIError } from 'better-auth/api';
 import { verifyTurnstileToken } from '#lib/server/auth/turnstile.ts';
+import { forwardedAddress } from '#lib/server/net/forwarded-address.ts';
 import { autoApproveSignups, registrationOpen } from '#lib/server/auth/registration.ts';
 import { isDisposableEmail } from '#lib/server/auth/disposable-email.ts';
 import { termsVersion } from '#lib/server/legal/texts.ts';
@@ -95,7 +96,10 @@ export async function guardSignup(ctx: SignupGateContext): Promise<void> {
 	// Skipped entirely when no secret is configured; see `turnstile.ts` for why
 	// that is a deliberate open rather than an oversight.
 	const token = ctx.headers?.get('x-turnstile-token');
-	const ip = ctx.headers?.get('cf-connecting-ip') || ctx.headers?.get('x-real-ip') || undefined;
+	// What the proxy reported, read past our own hops. Neither header this
+	// read before is set by Caddy, which passes them on as the caller wrote
+	// them, so the bot check was handed whatever the caller liked, or nothing.
+	const ip = ctx.headers ? forwardedAddress(ctx.headers) : null;
 
 	const result = await verifyTurnstileToken(token, ip);
 	if (!result.success) {

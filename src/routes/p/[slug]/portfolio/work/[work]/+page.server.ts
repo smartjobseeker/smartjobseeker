@@ -33,14 +33,7 @@ import { featuredKey, siteLists } from '#lib/components/PortfolioSite/site-lists
 import { parseWorkSlug, workSlides } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({
-	params,
-	url,
-	locals,
-	cookies,
-	getClientAddress,
-	setHeaders
-}) => {
+export const load: PageServerLoad = async ({ params, url, locals, cookies, setHeaders }) => {
 	const key = parseWorkSlug(params.work);
 	if (!key) throw error(404, 'Not found');
 
@@ -48,8 +41,7 @@ export const load: PageServerLoad = async ({
 		slug: params.slug,
 		url,
 		locals,
-		cookies,
-		getClientAddress
+		cookies
 	});
 	const { profile, owner, holdsKey, token, versionId, theme } = site;
 	// Only the showcase prints its featured work as cards; the basic layout

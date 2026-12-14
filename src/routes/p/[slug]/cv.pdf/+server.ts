@@ -17,7 +17,7 @@ function transformVersionToExportFormat(versionSlug: string, docType: 'Resume' |
 	return `${docType} (${formatted})`;
 }
 
-export const GET: RequestHandler = async ({ params, url, locals, getClientAddress, request }) => {
+export const GET: RequestHandler = async ({ params, url, locals, request }) => {
 	const { slug } = params;
 	const token = url.searchParams.get('t');
 	const templateFilter = templateForStorage(url.searchParams.get('template'));
@@ -36,7 +36,6 @@ export const GET: RequestHandler = async ({ params, url, locals, getClientAddres
 		profile,
 		token,
 		userId: locals.user?.id,
-		clientIp: getClientAddress(),
 		routeType: 'cv'
 	});
 

@@ -34,7 +34,6 @@ export interface AccessControlOptions {
 	profile: Profiles;
 	token?: string | null;
 	userId?: string | null;
-	clientIp?: string;
 	routeType: 'cv' | 'resume' | 'portfolio';
 }
 

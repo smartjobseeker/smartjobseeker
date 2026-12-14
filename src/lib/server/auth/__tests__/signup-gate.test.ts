@@ -91,10 +91,17 @@ describe('guardSignup', () => {
 
 		it('reads the token from the header, not the body', async () => {
 			await guardSignup(fromHttp({ 'x-turnstile-token': 'tok' }));
-			expect(verifyTurnstileToken).toHaveBeenCalledWith('tok', undefined);
+			expect(verifyTurnstileToken).toHaveBeenCalledWith('tok', null);
 		});
 
-		it('prefers cf-connecting-ip over x-real-ip', async () => {
+		it('hands the bot check the address the proxy reported', async () => {
+			await guardSignup(
+				fromHttp({ 'x-turnstile-token': 'tok', 'x-forwarded-for': '198.51.100.4, 203.0.113.7' })
+			);
+			expect(verifyTurnstileToken).toHaveBeenCalledWith('tok', '203.0.113.7');
+		});
+
+		it('does not take an address the caller wrote in a header the proxy passes on', async () => {
 			await guardSignup(
 				fromHttp({
 					'x-turnstile-token': 'tok',
@@ -102,12 +109,7 @@ describe('guardSignup', () => {
 					'x-real-ip': '2.2.2.2'
 				})
 			);
-			expect(verifyTurnstileToken).toHaveBeenCalledWith('tok', '1.1.1.1');
-		});
-
-		it('falls back to x-real-ip', async () => {
-			await guardSignup(fromHttp({ 'x-turnstile-token': 'tok', 'x-real-ip': '2.2.2.2' }));
-			expect(verifyTurnstileToken).toHaveBeenCalledWith('tok', '2.2.2.2');
+			expect(verifyTurnstileToken).toHaveBeenCalledWith('tok', null);
 		});
 	});
 

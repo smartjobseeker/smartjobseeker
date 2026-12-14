@@ -10,6 +10,7 @@
  */
 
 import { consumeTokenBucket } from './redis-rate-limit';
+import { forwardedAddress } from '#lib/server/net/forwarded-address.ts';
 
 interface TokenBucket {
 	tokens: number;
@@ -50,21 +51,14 @@ class RateLimiter {
 	}
 
 	/**
-	 * Extract client IP from request
+	 * The visitor's address as the proxy reported it, read from the right past
+	 * our own hops (net/forwarded-address). This took the leftmost entry
+	 * before, which behind Caddy is the visitor only because Caddy drops the
+	 * header a caller sends; X-Real-IP, its fallback, Caddy passes on as the
+	 * caller wrote it, so a caller could pick a fresh bucket per request.
 	 */
 	private getClientIP(request: Request): string | null {
-		// Check common headers for client IP
-		const forwardedFor = request.headers.get('x-forwarded-for');
-		if (forwardedFor) {
-			return forwardedFor.split(',')[0].trim();
-		}
-
-		const realIP = request.headers.get('x-real-ip');
-		if (realIP) {
-			return realIP;
-		}
-
-		return null;
+		return forwardedAddress(request.headers);
 	}
 
 	/**

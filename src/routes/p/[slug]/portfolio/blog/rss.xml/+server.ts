@@ -25,13 +25,12 @@ function xml(value: string): string {
 		.replace(/'/g, '&apos;');
 }
 
-export const GET: RequestHandler = async ({ params, url, locals, cookies, getClientAddress }) => {
+export const GET: RequestHandler = async ({ params, url, locals, cookies }) => {
 	const site = await resolvePortfolioSite({
 		slug: params.slug,
 		url,
 		locals,
-		cookies,
-		getClientAddress
+		cookies
 	});
 	const { profile, versionId } = site;
 	const shown = pageProfile(profile, versionId);

@@ -23,6 +23,7 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { posts } from '#lib/server/db/schema.ts';
 import { and, eq } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
+import { clientAddress } from '#lib/server/net/forwarded-address.ts';
 
 export const load: PageServerLoad = async ({ parent, params, locals, setHeaders }) => {
 	// The layout's load runs in this request before `parent()` returns, and
@@ -58,8 +59,11 @@ export const load: PageServerLoad = async ({ parent, params, locals, setHeaders 
 };
 
 export const actions: Actions = {
-	report: async ({ request, params, url, locals, cookies, getClientAddress }) => {
-		if (!(await postReportRateLimiter.consumeKey(getClientAddress()))) {
+	report: async (event) => {
+		const { request, params, url, locals, cookies } = event;
+		// The visitor's address, not the socket's: behind the proxy that is the
+		// proxy's own, one bucket for everybody (PRE-LAUNCH-REVIEW 2.28).
+		if (!(await postReportRateLimiter.consumeKey(clientAddress(event) ?? 'unknown'))) {
 			return fail(429, { reportError: 'Too many reports from here. Please try again later.' });
 		}
 		const form = await request.formData();
@@ -73,8 +77,7 @@ export const actions: Actions = {
 			slug: params.slug,
 			url,
 			locals,
-			cookies,
-			getClientAddress
+			cookies
 		});
 		const post = await db.query.posts.findFirst({
 			where: and(

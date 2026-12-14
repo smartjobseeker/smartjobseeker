@@ -102,3 +102,21 @@ export function requestAddress(
 	}
 	return forwardedAddress(headers, trusted) ?? socket;
 }
+
+/**
+ * `requestAddress` for a SvelteKit event: where to key a limit on a visitor,
+ * or what to hand a bot check. Null only when neither the socket nor the
+ * proxy says anything, which a server-side render of a PDF can be.
+ */
+export function clientAddress(event: {
+	request: Request;
+	getClientAddress: () => string;
+}): string | null {
+	let socketAddress: string | null = null;
+	try {
+		socketAddress = event.getClientAddress();
+	} catch {
+		// No socket to read (a prerender, a test): the proxy's word, if any.
+	}
+	return requestAddress(event.request.headers, socketAddress);
+}

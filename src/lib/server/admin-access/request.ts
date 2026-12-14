@@ -9,7 +9,7 @@ import { isAdminArea } from '#lib/server/auth/gated-path.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { user_feedback } from '#lib/server/db/schema.ts';
 import { accountMaySeeJob } from '#lib/server/jobs/job-access.ts';
-import { requestAddress } from '#lib/server/net/forwarded-address.ts';
+import { clientAddress } from '#lib/server/net/forwarded-address.ts';
 import { recordableQuery, writeAdminAccess, type AdminAccessEntry } from './log.ts';
 
 type AccessEvent = Pick<
@@ -23,14 +23,10 @@ type AccessEvent = Pick<
  * a proxy is the proxy's own for everyone (net/forwarded-address).
  */
 function origin(event: Pick<RequestEvent, 'request' | 'getClientAddress'>) {
-	let socketAddress: string | null = null;
-	try {
-		socketAddress = event.getClientAddress();
-	} catch {
-		// No address to read (a prerender, a test). The row is still worth having.
-	}
 	return {
-		ipAddress: requestAddress(event.request.headers, socketAddress),
+		// Null when there is no address to read (a prerender, a test). The
+		// row is still worth having.
+		ipAddress: clientAddress(event),
 		userAgent: event.request.headers.get('user-agent')
 	};
 }

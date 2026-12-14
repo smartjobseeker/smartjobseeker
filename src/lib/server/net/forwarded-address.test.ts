@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forwardedAddress, requestAddress } from './forwarded-address';
+import { clientAddress, forwardedAddress, requestAddress } from './forwarded-address';
 
 const TRUSTED = ['127.0.0.1/32', '::1/128', '172.16.0.0/12'];
 const xff = (value?: string) =>
@@ -60,5 +60,27 @@ describe('requestAddress', () => {
 
 	it('is null when there is nothing to read', () => {
 		expect(requestAddress(xff(), null, TRUSTED)).toBeNull();
+	});
+});
+
+describe('clientAddress', () => {
+	const request = (value?: string) => new Request('http://localhost/', { headers: xff(value) });
+
+	it("gives each visitor behind the proxy their own address, not the proxy's", () => {
+		// The case behind PRE-LAUNCH-REVIEW 2.28: one rate-limit bucket for all.
+		const viaProxy = (visitor: string) =>
+			clientAddress({ request: request(visitor), getClientAddress: () => '172.18.0.1' });
+		expect(viaProxy('203.0.113.7')).toBe('203.0.113.7');
+		expect(viaProxy('198.51.100.4')).toBe('198.51.100.4');
+	});
+
+	it('still answers when SvelteKit has no address to give', () => {
+		const event = {
+			request: request('203.0.113.7'),
+			getClientAddress: () => {
+				throw new Error('Could not determine clientAddress');
+			}
+		};
+		expect(clientAddress(event)).toBe('203.0.113.7');
 	});
 });
