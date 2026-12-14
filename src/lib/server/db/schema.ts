@@ -2379,7 +2379,13 @@ export const users = pgTable('users', {
 	// statistics and nothing ties them to a person. Set and cleared from
 	// /data/privacy; the link itself is removed from Umami after 30 days
 	// (sjs-ops umami/prune.sh), so withdrawing is also forgetting.
-	analytics_consented_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' })
+	analytics_consented_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
+	// Two-step sign-in is on: after the password, signing in asks for a code
+	// from the account's authenticator app (`two_factors` holds the secret).
+	// Written by better-auth's two-factor plugin, hence its spelling. An admin
+	// or staff flag counts only on an account that has it on
+	// ($lib/server/auth/second-factor).
+	twoFactorEnabled: boolean().default(false)
 });
 
 /**
@@ -2637,6 +2643,42 @@ export const tech_skills = pgTable(
 			foreignColumns: [tech_skill_types.id],
 			name: 'tech_skills_tech_type_foreign'
 		})
+	]
+);
+
+/**
+ * The second step of signing in, for an account that has turned it on: the
+ * secret its authenticator app counts from, and the backup codes for when the
+ * app is gone. One row per account.
+ *
+ * better-auth's two-factor plugin owns this table and its column names. Both
+ * `secret` and `backupCodes` are encrypted with the instance's auth secret
+ * (`SJS_AUTH_SECRET`), so a copy of the database alone does not hand out
+ * working codes, and so a change of that secret makes every row here
+ * unreadable: see `scripts/reset-two-factor.ts`.
+ *
+ * `verified` is false between asking for a secret and proving the app shows
+ * the right code; the account only counts as protected once it is true. The
+ * last two columns are the plugin's own lockout, ten wrong codes in a row.
+ */
+export const two_factors = pgTable(
+	'two_factors',
+	{
+		id: text().primaryKey().notNull(),
+		userId: text().notNull(),
+		secret: text().notNull(),
+		backupCodes: text().notNull(),
+		verified: boolean().default(true),
+		failedVerificationCount: integer().default(0),
+		lockedUntil: timestamp({ precision: 6, withTimezone: true, mode: 'date' })
+	},
+	(table) => [
+		uniqueIndex('two_factors_user_unique').on(table.userId),
+		foreignKey({
+			columns: [table.userId],
+			foreignColumns: [users.id],
+			name: 'two_factors_userid_foreign'
+		}).onDelete('cascade')
 	]
 );
 
