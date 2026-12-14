@@ -12,7 +12,7 @@
 	import { isContactHidden } from '#lib/resume-contact-fields.ts';
 	import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 	import { resumeDocumentDescription, resumeDocumentTitle } from '#lib/resume-head.ts';
-	import { rolePlace } from '#lib/work-mode.ts';
+	import { hidesRemotePlace, rolePlace } from '#lib/work-mode.ts';
 
 	interface Profile {
 		name: string | null;
@@ -304,7 +304,7 @@
 					<div class="mb-1 text-xs font-bold">
 						{[
 							job.name,
-							rolePlace(job, locale),
+							rolePlace(job, locale, { hideRemotePlace: hidesRemotePlace(toggles) }),
 							job.position,
 							formatDateRangeCompact(job.start_date, job.end_date, presentLabel)
 						]

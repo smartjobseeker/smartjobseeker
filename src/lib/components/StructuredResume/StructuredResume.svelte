@@ -13,7 +13,7 @@
 	import { templateColour, templateFont } from '#lib/presentation-templates.ts';
 	import { templateLabel } from '#lib/resume-template-labels.ts';
 	import { resumeDocumentDescription, resumeDocumentTitle } from '#lib/resume-head.ts';
-	import { headlineWithPlace } from '#lib/work-mode.ts';
+	import { headlineWithPlace, hidesRemotePlace } from '#lib/work-mode.ts';
 
 	interface WorkExperience {
 		name: string | null;
@@ -163,7 +163,8 @@
 	function lead(job: WorkExperience): string {
 		const base = (job.headline ?? '').trim();
 		if (!base) return '';
-		if (appendLocation) return headlineWithPlace(base, job, locale);
+		if (appendLocation)
+			return headlineWithPlace(base, job, locale, { hideRemotePlace: hidesRemotePlace(toggles) });
 		return base.endsWith('.') ? base : base + '.';
 	}
 	function tech(job: WorkExperience): string {

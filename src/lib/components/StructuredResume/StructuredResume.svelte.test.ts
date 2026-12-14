@@ -388,6 +388,25 @@ describe('StructuredResume — the lead line on a template that appends the plac
 		).toBeTruthy();
 	});
 
+	test('ends on the employer on a version that leaves remote places out', () => {
+		render(StructuredResume, {
+			props: {
+				config,
+				type: 'cv',
+				versionId: 5,
+				profile: {
+					...withRole({ work_mode: 'remote' }),
+					profile_versions: [
+						{ id: 5, slug: 'local', toggles: ['remote-without-place'], extension_links: [] }
+					]
+				}
+			}
+		});
+		expect(
+			screen.getByText('Reviews code changes judged by senior engineers, remote for Acme.')
+		).toBeTruthy();
+	});
+
 	test('prints no place on a template that does not append it', () => {
 		render(StructuredResume, {
 			props: { config: {}, type: 'cv', profile: withRole({ work_mode: 'remote' }) }

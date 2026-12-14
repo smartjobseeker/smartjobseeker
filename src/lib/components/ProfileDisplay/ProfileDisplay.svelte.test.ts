@@ -246,6 +246,37 @@ describe('ProfileDisplay — where a role was done', () => {
 		render(ProfileDisplay, { props: { type: 'cv', profile: withRole({ location: '' }) } });
 		expect(screen.getByText(/^Acme \| Code Reviewer \| /)).toBeTruthy();
 	});
+
+	test('prints a remote role as "Remote" on a version that leaves remote places out', () => {
+		// Set on the version this one builds on: toggles are read across the chain.
+		const versions = [
+			{ id: 5, slug: 'local', toggles: ['remote-without-place'], extension_links: [] },
+			{
+				id: 6,
+				slug: 'app-91',
+				toggles: [],
+				extension_links: [{ id: 1, extended_id: 5, extender_id: 6 }]
+			}
+		];
+		const { unmount } = render(ProfileDisplay, {
+			props: {
+				type: 'cv',
+				versionId: 6,
+				profile: { ...withRole({ work_mode: 'remote' }), profile_versions: versions }
+			}
+		});
+		expect(screen.getByText(/^Acme \| Remote \| Code Reviewer \| /)).toBeTruthy();
+		unmount();
+
+		render(ProfileDisplay, {
+			props: {
+				type: 'cv',
+				versionId: 6,
+				profile: { ...withRole({ work_mode: 'hybrid' }), profile_versions: versions }
+			}
+		});
+		expect(screen.getByText(/^Acme \| Austin, US \(hybrid\) \| Code Reviewer \| /)).toBeTruthy();
+	});
 });
 
 /**

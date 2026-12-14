@@ -18,6 +18,7 @@
 	import ConfirmModal from '../../components/ConfirmModal.svelte';
 	import { CONTACT_FIELDS, isContactHidden } from '#lib/resume-contact-fields.ts';
 	import { ANONYMOUS_DESCRIPTION, isAnonymous } from '#lib/resume-anonymity.ts';
+	import { hidesRemotePlace } from '#lib/work-mode.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -50,6 +51,7 @@
 	}
 	let editContactVisible = $derived(contactState(data.version.toggles));
 	let editAnonymous = $derived(isAnonymous(data.version.toggles));
+	let editRemoteWithoutPlace = $derived(hidesRemotePlace(data.version.toggles));
 
 	function slugify(text: string): string {
 		return text
@@ -298,6 +300,31 @@
 							</label>
 						{/each}
 					</div>
+				</div>
+
+				<!-- Remote roles: whether their employer's place helps depends on who
+				     reads this version (REMOTE_WITHOUT_PLACE_TOGGLE in work-mode.ts). -->
+				<div>
+					<h3 class="mb-1 text-sm font-semibold tracking-wide text-[var(--dash-text)] uppercase">
+						Remote roles
+					</h3>
+					<label class="flex cursor-pointer items-start gap-1.5 text-sm text-[var(--dash-text)]">
+						<input
+							type="checkbox"
+							name="remoteWithoutPlace"
+							checked={editRemoteWithoutPlace}
+							onchange={(e) => (editRemoteWithoutPlace = e.currentTarget.checked)}
+							class="mt-0.5 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
+						/>
+						<span>
+							Print "Remote" without the employer's place
+							<span class="block text-xs text-[var(--dash-text-secondary)]">
+								A remote role then reads "Remote" instead of "Austin, US (remote)". Useful for a
+								reader nearby, to whom a city abroad says nothing. The role keeps its location on
+								your profile. Versions built on this one do the same.
+							</span>
+						</span>
+					</label>
 				</div>
 
 				<!-- Anonymous: what this version says about who the applicant is, the

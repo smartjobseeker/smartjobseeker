@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { LOCALES } from '../resume-translations';
 import { WORK_MODE_LABELS } from '../resume-template-labels';
-import { WORK_MODES, asWorkMode, headlineWithPlace, rolePlace } from '../work-mode';
+import {
+	REMOTE_WITHOUT_PLACE_TOGGLE,
+	WORK_MODES,
+	asWorkMode,
+	headlineWithPlace,
+	hidesRemotePlace,
+	rolePlace,
+	withRemotePlaceHidden
+} from '../work-mode';
 
 describe('work mode labels', () => {
 	// The same rule as the chrome: a Dutch document must not print "Hybrid"
@@ -116,3 +124,66 @@ describe('headlineWithPlace', () => {
 		).toBe('');
 	});
 });
+
+/**
+ * A version that prints remote roles without their employer's place: for a
+ * reader nearby, "Austin, US (remote)" is a city to discount.
+ */
+describe('remote roles without a place', () => {
+	const hide = { hideRemotePlace: true };
+	const remote = { name: 'Acme', location: 'Austin, US', work_mode: 'remote' };
+
+	it('prints a remote role as the mode alone', () => {
+		expect(rolePlace(remote, null, hide)).toBe('Remote');
+		expect(rolePlace({ ...remote, location: 'Austin, VS' }, 'nl', hide)).toBe(
+			workModeLabelFor('nl')
+		);
+	});
+
+	it('leaves hybrid and on-site roles their place', () => {
+		expect(rolePlace({ location: 'Utrecht, NL', work_mode: 'hybrid' }, null, hide)).toBe(
+			'Utrecht, NL (hybrid)'
+		);
+		expect(rolePlace({ location: 'Utrecht, NL', work_mode: 'onsite' }, null, hide)).toBe(
+			'Utrecht, NL'
+		);
+		expect(rolePlace({ location: 'Utrecht, NL' }, null, hide)).toBe('Utrecht, NL');
+	});
+
+	it('ends a remote lead line on the employer', () => {
+		expect(headlineWithPlace('Reviews code changes', remote, null, hide)).toBe(
+			'Reviews code changes, remote for Acme.'
+		);
+		expect(headlineWithPlace('Reviews code changes', { ...remote, name: '' }, null, hide)).toBe(
+			'Reviews code changes (remote).'
+		);
+		expect(headlineWithPlace('Led the team', { ...remote, work_mode: 'hybrid' }, null, hide)).toBe(
+			'Led the team in Austin, US (hybrid).'
+		);
+	});
+
+	it("is read from a version's toggles and set without touching the rest", () => {
+		expect(hidesRemotePlace([REMOTE_WITHOUT_PLACE_TOGGLE])).toBe(true);
+		expect(hidesRemotePlace(['hide:email'])).toBe(false);
+		expect(hidesRemotePlace(null)).toBe(false);
+		expect(hidesRemotePlace('remote-without-place')).toBe(false);
+
+		expect(withRemotePlaceHidden(['hide:email', 'anonymous'], true)).toEqual([
+			'hide:email',
+			'anonymous',
+			REMOTE_WITHOUT_PLACE_TOGGLE
+		]);
+		expect(withRemotePlaceHidden([REMOTE_WITHOUT_PLACE_TOGGLE, 'nationality'], false)).toEqual([
+			'nationality'
+		]);
+		// Set twice, stored once.
+		expect(withRemotePlaceHidden([REMOTE_WITHOUT_PLACE_TOGGLE], true)).toEqual([
+			REMOTE_WITHOUT_PLACE_TOGGLE
+		]);
+		expect(withRemotePlaceHidden(null, false)).toEqual([]);
+	});
+});
+
+function workModeLabelFor(locale: string): string {
+	return WORK_MODE_LABELS.remote[locale] ?? WORK_MODE_LABELS.remote.en;
+}

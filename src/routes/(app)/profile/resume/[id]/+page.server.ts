@@ -16,6 +16,7 @@ import { requireCredits } from '#lib/server/billing/require-credits.ts';
 import { buildToggles } from '#lib/resume-contact-fields.ts';
 import { isAnonymous, withAnonymous } from '#lib/resume-anonymity.ts';
 import { isTailoredSlug } from '#lib/version-overrides.ts';
+import { withRemotePlaceHidden } from '#lib/work-mode.ts';
 import { wordingStatesFor } from '#lib/server/profile/field-variants.ts';
 
 export const load: PageServerLoad = async ({ params, parent }) => {
@@ -206,7 +207,10 @@ export const actions: Actions = {
 		const visibleContacts = formData.getAll('contactVisible').map(String);
 		const anonymous = formData.get('anonymous') === 'on';
 		const anonymityChanged = anonymous !== isAnonymous(existing.toggles);
-		const toggles = withAnonymous(buildToggles(visibleContacts, existing.toggles), anonymous);
+		const toggles = withRemotePlaceHidden(
+			withAnonymous(buildToggles(visibleContacts, existing.toggles), anonymous),
+			formData.get('remoteWithoutPlace') === 'on'
+		);
 
 		// Name and slug through the rules every caller keeps (renameVersion): a slug
 		// unique on the profile, never one a tag would read as a base template, and
