@@ -952,6 +952,48 @@ export const writeAchievementFromAnswerSchema = z
 	})
 	.passthrough();
 
+/**
+ * A list of interview questions, as both project-interview prompts return them.
+ *
+ * Plain on purpose, like every schema a writing prompt sends: these go to
+ * Gemini as its `responseSchema`, which cannot represent a transform, so a
+ * `preprocess` here fails every call. The lenient reading (a bare string for a
+ * question, a missing field) is `cleanQuestions` and `cleanDraft` in
+ * profile/project-interview.ts.
+ */
+const interviewQuestionsField = z.array(
+	z.object({
+		question: z.string(),
+		why: z.string().optional().describe('What the answer would fill, in a few words')
+	})
+);
+
+/** Schema for ask_project_interview_questions. */
+export const askProjectInterviewQuestionsSchema = z.object({
+	questions: interviewQuestionsField.describe('The next questions to ask, with what each fills')
+});
+
+/**
+ * Schema for write_project_from_interview.
+ *
+ * Every text field is optional: an empty outcome is the correct answer when
+ * the applicant gave none, and must not fail the draft.
+ */
+export const writeProjectFromInterviewSchema = z.object({
+	name: z.string().optional().describe('Past-tense project name, at most 60 characters'),
+	project_role: z.string().optional().describe('Their role on the project, or ""'),
+	description: z.string().optional().describe('First person, what it was and what they did'),
+	outcome: z.string().optional().describe('What changed, only from their answers'),
+	technologies: z.array(z.string()).optional().describe('Technologies they named for this project'),
+	outcomeFrom: z
+		.string()
+		.optional()
+		.describe('Verbatim quote of their answer the outcome rests on'),
+	followUps: interviewQuestionsField
+		.optional()
+		.describe('At most two questions for what the draft left out')
+});
+
 export const aiPromptSchemas = {
 	extract_job_data: extractJobDataSchema,
 	extract_job_header: extractJobHeaderSchema,
@@ -961,6 +1003,8 @@ export const aiPromptSchemas = {
 	extract_document: extractDocumentSchema,
 	propose_project_from_code: proposeProjectFromCodeSchema,
 	write_achievement_from_answer: writeAchievementFromAnswerSchema,
+	ask_project_interview_questions: askProjectInterviewQuestionsSchema,
+	write_project_from_interview: writeProjectFromInterviewSchema,
 	extract_jobs_from_search_page: extractJobsFromSearchPageSchema,
 	score_job_match: scoreJobMatchSchema,
 	explain_job_match: explainJobMatchSchema,

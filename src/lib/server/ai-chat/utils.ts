@@ -81,6 +81,8 @@ const WRITING_PROMPT_KEYS = new Set<string>([
 	'revise_application_question',
 	'followup_application_question',
 	'write_star_story',
+	'ask_project_interview_questions',
+	'write_project_from_interview',
 	'write_or_advise_star_story',
 	'advise_star_story',
 	'review_star_story',

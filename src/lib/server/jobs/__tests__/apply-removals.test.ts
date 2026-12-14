@@ -195,7 +195,9 @@ const USERS_OWN: Record<string, string[]> = {
 	"the user's own documents, code and profile": [
 		'extract_document',
 		'propose_project_from_code',
-		'write_achievement_from_answer'
+		'write_achievement_from_answer',
+		'ask_project_interview_questions',
+		'write_project_from_interview'
 	]
 };
 

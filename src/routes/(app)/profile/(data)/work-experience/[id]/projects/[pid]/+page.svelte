@@ -25,6 +25,7 @@
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import ProjectRepoFetch from '#lib/components/ProjectRepoFetch.svelte';
 	import ProjectSuggestions from '#lib/components/ProjectSuggestions.svelte';
+	import ProjectInterview from '#lib/components/ProjectInterview.svelte';
 	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
 	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { SITE_TEMPLATE_TAGS, setShownOn, shownOnTemplate } from '#lib/profile-visibility.ts';
@@ -294,6 +295,22 @@
 				set({ repo_url: v });
 				row.field.flush();
 			}}
+		/>
+		<ProjectInterview
+			projectId={data.project.id}
+			current={{
+				name: row.data.name ?? '',
+				project_role: row.data.project_role ?? '',
+				description: row.data.description ?? '',
+				outcome: row.data.outcome ?? ''
+			}}
+			currentTechnologies={technologies.map((t) => t.name ?? '').filter(Boolean)}
+			onApply={(values) => {
+				set(values);
+				row.field.flush();
+			}}
+			onApplyTechnologies={(names) => technologiesRef?.addTechnologies(names)}
+			onNoteSaved={refresh}
 		/>
 		<ProjectSuggestions
 			kind="work_experience_project"
