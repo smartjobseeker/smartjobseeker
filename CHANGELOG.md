@@ -5,6 +5,25 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.61.0] - 2026-12-14
+
+10 commits since v0.60.0.
+
+### Added
+
+- Published a security policy and `security.txt`, with a named security contact
+
+### Changed
+
+- Web access logs are now kept for 14 days
+
+### Fixed
+
+- Agent turns whose connection dropped mid-stream now finish and save their results
+- AI chat handles the agent's capabilities correctly when its tool set is large
+- AI chat offers a role's achievements before its projects
+- Public rate limits and the bot check now apply per visitor address
+
 ## [0.60.0] - 2026-12-14
 
 43 commits since v0.59.2.
