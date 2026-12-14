@@ -5,6 +5,30 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.60.0] - 2026-12-14
+
+43 commits since v0.59.2.
+
+### Added
+
+- Two-step sign-in, with admin rights held behind it.
+- Removal list for people named in job postings: they are taken out of postings and kept out of future imports, with every field of an import checked against the list.
+- Record of admin access, plus a record of changes to admin and staff rights.
+- Operator commands to email every account and to sign everyone out and end their keys.
+
+### Changed
+
+- Job-site logos are served from our own server.
+- Admin access record ends after its retention window.
+- Privacy policy now names the processors' own uses of data and describes how people named in postings are removed.
+
+### Fixed
+
+- A failed removal pass is retried after an hour instead of immediately.
+- Three gaps in the record of admin access are closed.
+- The admin page now explains what counts as a repeated read.
+- Import cleans the text sent to the model, and every stored field.
+
 ## [0.59.2] - 2026-12-13
 
 4 commits since v0.59.1.
