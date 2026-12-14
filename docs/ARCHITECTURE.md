@@ -225,6 +225,10 @@ See [TESTING.md](TESTING.md) for the full testing guide.
 - **Record of admin access** - Every request made with admin or staff rights
   leaves a row before it runs, shown on admin > Admin Access and kept a year
   (`src/lib/server/admin-access/`)
+- **People named in job postings** - Someone a posting names (a recruiter, a
+  contact) can ask to be taken out. An admin enters their details on admin >
+  Removal Requests, and they are taken out of the stored postings and of
+  every posting imported afterwards (`src/lib/server/jobs/person-removal.ts`)
 - **API Key Auth** - For programmatic access (`sjs_` prefix keys)
 - **Rate Limiting** - Per-IP token bucket
 - **Zod Validation** - All inputs validated at runtime
