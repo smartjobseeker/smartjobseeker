@@ -2416,6 +2416,57 @@ export const account_deletions = pgTable(
 );
 
 /**
+ * What an admin opened, and what staff rights were used for outside the admin
+ * pages: one row per request, written before the request is answered.
+ *
+ * An admin can open any account as its user, read stored mail and AI answers
+ * and download any file, and until this table nothing said that it had
+ * happened. $lib/server/admin/access-log writes it and says what a row is.
+ *
+ * Append-only: no code changes a row, and the only delete is the prune that
+ * ends the window (`SJS_ADMIN_ACCESS_LOG_DAYS`, a year unless set).
+ *
+ * Neither account column is a foreign key, because the record has to outlive
+ * the accounts it names. An erasure replaces the account's id with the same
+ * opaque reference `account_deletions` keeps (`erased:<sha256>`), so the row
+ * still says that an account was opened and no longer says whose.
+ */
+export const admin_access_log = pgTable(
+	'admin_access_log',
+	{
+		id: serial().primaryKey().notNull(),
+		created_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' })
+			.defaultNow()
+			.notNull(),
+		// `admin` | `as_user` | `staff`; see ADMIN_ACCESS_KINDS.
+		kind: varchar({ length: 16 }).notNull(),
+		// The signed-in account whose rights were used.
+		admin_user_id: text().notNull(),
+		// The account whose data the request was about, where the request names
+		// one: the account opened as its user, or the user an admin page is for.
+		target_user_id: text(),
+		method: varchar({ length: 8 }).notNull(),
+		// The route that ran (`/(app)/admin/users/[id]`), and the path as sent.
+		route: text(),
+		path: text().notNull(),
+		// The query string with only the values that name a record or a filter
+		// kept; anything typed into a search box is left out.
+		query: text(),
+		// The form action a POST named (`impersonate`, `suspend_account`).
+		action: varchar({ length: 64 }),
+		// What was opened, when a handler says so itself: `job:123`.
+		subject: varchar({ length: 64 }),
+		ip_address: varchar({ length: 64 }),
+		user_agent: varchar({ length: 255 })
+	},
+	(table) => [
+		index('admin_access_log_created_idx').on(table.created_at),
+		index('admin_access_log_target_idx').on(table.target_user_id, table.created_at),
+		index('admin_access_log_admin_idx').on(table.admin_user_id, table.created_at)
+	]
+);
+
+/**
  * Every time someone agreed to a legal text: the terms at signup, and the
  * waiver of the 14-day withdrawal right before a purchase starts the service.
  *
