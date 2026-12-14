@@ -84,7 +84,8 @@
 			made while an account was open as its user, and staff rights used on a job, a support ticket
 			or an import that was not the viewer's own. A row is written before the request runs. Nothing
 			here can be changed or removed{#if data.retentionDays > 0}; a row is deleted after {data.retentionDays}
-				days{/if}. The same read repeated within five minutes is one row.
+				days{/if}. The same read repeated within five minutes, from the same address and browser, is
+			one row.
 		</p>
 	</div>
 
