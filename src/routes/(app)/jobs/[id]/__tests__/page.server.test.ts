@@ -75,6 +75,13 @@ vi.mock('../../../profile/utils', () => ({
 vi.mock('#lib/server/jobs/parse-job-description.ts', () => ({
 	parseJobDescription: (...a: unknown[]) => mockParseJobDescription(...a)
 }));
+// The list of people who asked to be taken out of postings: one person on it.
+vi.mock('#lib/server/jobs/posting-removals.ts', async () => {
+	const { buildRemover } = await import('#lib/server/jobs/person-removal.ts');
+	return {
+		currentRemover: async () => buildRemover([{ names: ['Dana Reyes'], emails: [], phones: [] }])
+	};
+});
 vi.mock('#lib/server/jobs/job-fields.ts', async (importOriginal) => ({
 	// Only the platform lookup touches the DB; the coercion helpers are pure and
 	// are exactly what these tests are checking the action wires up correctly.
@@ -456,6 +463,71 @@ describe('updateDescription action', () => {
 			expect.any(Number)
 		);
 		expect(res).toMatchObject({ success: true, action: 'descriptionReparsed' });
+	});
+
+	it('does not write a removed person back as the poster of an imported posting', async () => {
+		mockJobFindFirst.mockResolvedValueOnce({ created_manually: true }).mockResolvedValueOnce({
+			source_html_stripped: 'New description',
+			job_description: 'New description',
+			source_url: null,
+			title: 'Old Title',
+			company: 'Old Co',
+			created_manually: false
+		});
+		mockParseJobDescription.mockResolvedValueOnce(
+			parsedStub({
+				title: 'Assistant to Dana Reyes',
+				job_poster: 'Dana Reyes (Lead Recruiter)',
+				company_description: 'Acme Corp. Ask Dana Reyes about the team.'
+			})
+		);
+
+		await actions.updateDescription!(createEvent({ description: 'New description', reparse: '1' }));
+
+		expect(mockUpdateSet).toHaveBeenCalledWith(
+			expect.objectContaining({
+				title: 'Assistant to [removed]',
+				job_poster: null,
+				company_description: 'Acme Corp. Ask [removed] about the team.'
+			})
+		);
+	});
+
+	// The stored text was cleaned before, so the parser reads the mark.
+	it('does not take the mark left for a removed person as the poster', async () => {
+		mockJobFindFirst.mockResolvedValueOnce({ created_manually: true }).mockResolvedValueOnce({
+			source_html_stripped: 'New description',
+			job_description: 'New description',
+			source_url: null,
+			title: 'Old Title',
+			company: 'Old Co',
+			created_manually: false
+		});
+		mockParseJobDescription.mockResolvedValueOnce(
+			parsedStub({ job_poster: '[removed] (Lead Recruiter)' })
+		);
+
+		await actions.updateDescription!(createEvent({ description: 'New description', reparse: '1' }));
+
+		expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ job_poster: null }));
+	});
+
+	it('leaves a posting someone typed in as the parser read it', async () => {
+		mockJobFindFirst.mockResolvedValueOnce({ created_manually: true }).mockResolvedValueOnce({
+			source_html_stripped: 'New description',
+			job_description: 'New description',
+			source_url: null,
+			title: 'Old Title',
+			company: 'Old Co',
+			created_manually: true
+		});
+		mockParseJobDescription.mockResolvedValueOnce(parsedStub({ job_poster: 'Dana Reyes' }));
+
+		await actions.updateDescription!(createEvent({ description: 'New description', reparse: '1' }));
+
+		expect(mockUpdateSet).toHaveBeenCalledWith(
+			expect.objectContaining({ job_poster: 'Dana Reyes' })
+		);
 	});
 
 	it('still reports success when the inline re-score fails', async () => {

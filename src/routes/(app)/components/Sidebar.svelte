@@ -49,6 +49,7 @@
 		faTimes,
 		faTriangleExclamation,
 		faUser,
+		faUserSlash,
 		faUsers,
 		faUserTie,
 		faWrench
@@ -253,6 +254,12 @@
 					label: 'Post Reports',
 					href: '/admin/post-reports',
 					icon: faNewspaper
+				},
+				{
+					group: 'People',
+					label: 'Removal Requests',
+					href: '/admin/removals',
+					icon: faUserSlash
 				},
 				{
 					group: 'Job sourcing',
