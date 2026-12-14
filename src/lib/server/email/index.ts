@@ -29,7 +29,8 @@ export type EmailType =
 	| 'purchase_confirmation'
 	| 'withdrawal_confirmation'
 	| 'support_reply'
-	| 'security_notice';
+	| 'security_notice'
+	| 'service_notice';
 
 export async function sendEmail(options: {
 	to: string;

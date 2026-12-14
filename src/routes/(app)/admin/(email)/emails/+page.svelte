@@ -43,6 +43,7 @@
 		support_forward: 'Support (forward)',
 		support_reply: 'Support',
 		security_notice: 'Security',
+		service_notice: 'To everyone',
 		unknown: 'Unknown'
 	};
 
@@ -59,6 +60,7 @@
 		support_forward: 'bg-indigo-100 text-indigo-700',
 		support_reply: 'bg-indigo-100 text-indigo-700',
 		security_notice: 'bg-rose-100 text-rose-700',
+		service_notice: 'bg-red-100 text-red-700',
 		unknown: 'bg-gray-100 text-gray-600'
 	};
 
