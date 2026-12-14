@@ -14,6 +14,7 @@ import {
 	validateJsonResume
 } from '#lib/server/resume/index.ts';
 import { getFile } from '#lib/server/files.ts';
+import { recordStaffAccess } from '#lib/server/admin-access/request.ts';
 import { logImportEvent } from '#lib/server/import-log.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
@@ -47,13 +48,16 @@ async function getLogWithFile(logId: number) {
 }
 
 /** GET — Download original file */
-export const GET: RequestHandler = async ({ url, locals }) => {
+export const GET: RequestHandler = async (event) => {
+	const { url, locals } = event;
 	requireAdmin(locals);
 
 	const logId = parseInt(url.searchParams.get('logId') || '', 10);
 	if (!logId) error(400, 'logId query parameter is required');
 
 	const log = await getLogWithFile(logId);
+	// The file is whatever that person uploaded, and this hands it over.
+	await recordStaffAccess(event, { subject: `import_log:${logId}`, targetUserId: log.user_id });
 
 	let buffer: Buffer;
 	try {
@@ -75,7 +79,8 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 };
 
 /** POST — Re-parse file through LLM */
-export const POST: RequestHandler = async ({ request, locals }) => {
+export const POST: RequestHandler = async (event) => {
+	const { request, locals } = event;
 	const user = requireAdmin(locals);
 
 	const body = await request.json();
@@ -83,6 +88,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!logId) error(400, 'logId is required');
 
 	const log = await getLogWithFile(logId);
+	// The answer carries what the model read out of that person's file.
+	await recordStaffAccess(event, { subject: `import_log:${logId}`, targetUserId: log.user_id });
 
 	let buffer: Buffer;
 	try {

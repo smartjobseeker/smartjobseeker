@@ -54,6 +54,7 @@ import {
 	cancelSubscriptionsForAccount,
 	forgetBillingCustomers
 } from '#lib/server/billing/subscription.ts';
+import { forgetAccountInAccessLog } from '#lib/server/admin-access/log.ts';
 import { deleteProfile } from '#lib/server/profile/delete.ts';
 import { disconnectDevice } from '#lib/server/tunnel-control.ts';
 import { collectUserFileRefs, reapFileRefs } from '#lib/server/uploads/reap.ts';
@@ -214,6 +215,8 @@ export interface ErasureResult {
  *    to null on the way out and the link would otherwise be gone.
  * 3. Clear the six tables that carry a `user_id` with no foreign key behind it
  *    — `DELETE FROM users` does not touch those, and nothing would say so.
+ *    A seventh, the record of admin access, keeps its rows and has the
+ *    account's id replaced in them.
  * 4. Delete profiles through `deleteProfile`, so per-profile bytes go too.
  * 5. Reap whatever files nothing references any more (a first pass follows
  *    step 3, for the files only the account named).
@@ -308,6 +311,10 @@ export async function eraseAccount(
 	// with no foreign key, and both stayed until 2026-12-06.
 	await db.delete(feedback_replies).where(eq(feedback_replies.user_id, userId));
 	await db.delete(user_feedback_subscribers).where(eq(user_feedback_subscribers.user_id, userId));
+	// The record of admin access is the one table here that keeps its rows:
+	// that an admin opened this account stays on record, without the id that
+	// says whose account it was (admin-access/log.ts).
+	await forgetAccountInAccessLog(userId, ref);
 	// The files those rows named, at once: after a restart they would have no
 	// row to find them by. A file a profile still names is kept by this pass,
 	// and goes with the profile below.

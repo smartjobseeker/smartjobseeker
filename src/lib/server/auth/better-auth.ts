@@ -26,6 +26,7 @@ import {
 	signupTermsFields
 } from '#lib/server/auth/signup-gate.ts';
 import { userAdditionalFields } from '#lib/server/auth/user-fields.ts';
+import { trustedProxies } from '#lib/server/net/forwarded-address.ts';
 
 export const auth = betterAuth({
 	database: drizzleAdapter(db, { provider: 'pg' }),
@@ -55,12 +56,11 @@ export const auth = betterAuth({
 			 * LEFT of that and are ignored.
 			 *
 			 * Defaults cover a Caddy on the same host proxying into Docker. Override
-			 * per environment when the topology differs (e.g. a CDN in front).
+			 * per environment when the topology differs (e.g. a CDN in front). The
+			 * list is read in net/forwarded-address, which resolves the address
+			 * for the record of admin access the same way.
 			 */
-			trustedProxies: getEnv('SJS_TRUSTED_PROXIES', '127.0.0.1/32,::1/128,172.16.0.0/12')
-				.split(',')
-				.map((c) => c.trim())
-				.filter(Boolean)
+			trustedProxies: trustedProxies()
 		}
 	},
 

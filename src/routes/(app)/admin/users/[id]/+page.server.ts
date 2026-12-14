@@ -12,10 +12,12 @@ import {
 	verifications
 } from '#lib/server/db/schema.ts';
 import {
+	accountRef,
 	cancelAccountDeletion,
 	requestAccountDeletion,
 	SubscriptionCancelError
 } from '#lib/server/account/delete.ts';
+import { forgetAccountInAccessLog } from '#lib/server/admin-access/log.ts';
 import { suspendAccount, unsuspendAccount } from '#lib/server/account/suspend.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
@@ -505,6 +507,9 @@ export const actions: Actions = {
 			return fail(404, { error: 'User not found' });
 		}
 
+		// The record of admin access keeps its rows, this delete's own among
+		// them, without the id of an account that no longer exists.
+		await forgetAccountInAccessLog(params.id, accountRef(params.id));
 		await db.delete(sessions).where(eq(sessions.userId, params.id));
 		await db.delete(accounts).where(eq(accounts.userId, params.id));
 		await db.delete(usersTable).where(eq(usersTable.id, params.id));

@@ -29,6 +29,16 @@ export function isApiPath(path: string): boolean {
 	return path.startsWith('/api/');
 }
 
+/** The endpoints behind the admin pages. Each also checks for an admin itself. */
+export function isAdminApiPath(path: string): boolean {
+	return path === '/api/admin' || path.startsWith('/api/admin/');
+}
+
+/** The admin pages and their endpoints: what only an admin may ask for. */
+export function isAdminArea(path: string): boolean {
+	return isAdminPath(path) || isAdminApiPath(path);
+}
+
 /**
  * Whether a request writes under the app's signed-in pages: a form action or
  * an endpoint in the `(app)` group, with a method that is not a read.

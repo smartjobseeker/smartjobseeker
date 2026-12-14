@@ -17,13 +17,14 @@ import type { ExportedProfile } from '#lib/server/profile/export-profile-json.ts
 import { getProfileAsResumeData } from '#lib/server/resume/profile-to-resume-data.ts';
 import { applyDiffToProfile, type DiffApplyPayload } from '#lib/server/resume/apply-diff.ts';
 import { logImportEvent } from '#lib/server/import-log.ts';
+import { recordStaffAccess } from '#lib/server/admin-access/request.ts';
 import { profileQuotaFailure } from '#lib/server/profile/quota.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { desc } from 'drizzle-orm';
 import { import_logs } from '#lib/server/db/schema.ts';
 
-export const load: PageServerLoad = async ({ parent }) => {
-	const layoutData = await parent();
+export const load: PageServerLoad = async (event) => {
+	const layoutData = await event.parent();
 	const profile = layoutData.selectedProfile;
 	const user = layoutData.user;
 
@@ -55,6 +56,10 @@ export const load: PageServerLoad = async ({ parent }) => {
 	}> = [];
 
 	if (isAdmin) {
+		// Everyone's recent imports, with what was read out of each file: said
+		// in the record of admin access, since this page is outside the admin
+		// area and the hook does not know it shows them.
+		await recordStaffAccess(event, { subject: 'import_logs' });
 		try {
 			const logs = await db.query.import_logs.findMany({
 				orderBy: desc(import_logs.date_created),

@@ -15,9 +15,16 @@ import { aiRateLimiter, createRateLimitResponse } from '#lib/server/middleware/r
 import { shapeHtmlShell } from '#lib/server/html-shell.ts';
 import { runtimeSources, withRuntimeSources } from '#lib/server/net/content-security-policy.ts';
 import { isPublicApiRoute } from '#lib/server/auth/public-api-routes.ts';
-import { gatedPath, isAdminPath, isApiPath, isAppWrite } from '#lib/server/auth/gated-path.ts';
+import {
+	gatedPath,
+	isAdminArea,
+	isAdminPath,
+	isApiPath,
+	isAppWrite
+} from '#lib/server/auth/gated-path.ts';
 import { accountBlock, type AccountState } from '#lib/server/auth/guards.ts';
 import { recordSeen } from '#lib/server/account/last-seen.ts';
+import { recordOrRefuse } from '#lib/server/admin-access/request.ts';
 
 initTelemetry('sveltekit');
 
@@ -246,20 +253,38 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 	// `?/rejectRelation` with the same cookie and gets 200 with the write
 	// applied. `admin/users` escaped it only because every one of its actions
 	// repeats the check inline; six other files do not.
-	if (isAdminPath(gated)) {
+	//
+	// The endpoints behind those pages (`/api/admin/*`) are held to the same
+	// rule here. Each of them checks for an admin itself, and a test holds them
+	// to that, but this gate is the one place that decides what the record
+	// below calls the admin area, so the two cannot drift apart.
+	if (isAdminArea(gated)) {
 		const asUser = event.locals.user as { is_admin?: boolean } | null;
 		const asAdmin = event.locals.adminUser as { is_admin?: boolean } | null;
 		if (!asUser?.is_admin && !asAdmin?.is_admin) {
-			// A GET keeps the redirect the layout would have given, so nothing about
-			// browsing changes. Anything that writes gets a refusal instead: a 302
-			// on a POST is indistinguishable from success to a caller that does not
-			// follow it, which is exactly how this went unnoticed.
-			if (event.request.method === 'GET' || event.request.method === 'HEAD') {
+			// A GET of a page keeps the redirect the layout would have given, so
+			// nothing about browsing changes. Anything that writes gets a refusal
+			// instead: a 302 on a POST is indistinguishable from success to a
+			// caller that does not follow it, which is exactly how this went
+			// unnoticed. An endpoint is refused whatever the method: the proxy
+			// that asks `/api/admin/session` reads the status, not a redirect.
+			const reads = event.request.method === 'GET' || event.request.method === 'HEAD';
+			if (reads && isAdminPath(gated)) {
 				redirect(302, '/home');
 			}
 			return json({ error: 'Admin access required' }, { status: 403 });
 		}
 	}
+
+	// Write down what is about to be done with admin rights, before it is done:
+	// a request to the admin area, every request made while an account is open
+	// as its user, and staff rights reaching past the viewer's own data on the
+	// pages where they do. A request that cannot be written down is refused
+	// ($lib/server/admin-access/log).
+	const unrecorded = await recordOrRefuse(event, gated, (cause) => {
+		if (process.env.SENTRY_DSN) Sentry.captureException(cause);
+	});
+	if (unrecorded) return unrecorded;
 
 	// Apply theme, and the language of a public document (`/p/[slug]/resume?lang=nl`).
 	// Its load sets `documentLocale`, and loads run inside resolve, so it is read

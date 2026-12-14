@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { forwardedAddress, requestAddress } from './forwarded-address';
+
+const TRUSTED = ['127.0.0.1/32', '::1/128', '172.16.0.0/12'];
+const xff = (value?: string) =>
+	new Headers(value === undefined ? {} : { 'x-forwarded-for': value });
+
+describe('forwardedAddress', () => {
+	it('takes the address the proxy heard from', () => {
+		expect(forwardedAddress(xff('203.0.113.7'), TRUSTED)).toBe('203.0.113.7');
+	});
+
+	it('ignores what the caller wrote in front of it', () => {
+		// The caller sent `1.2.3.4`; the proxy added the address it saw.
+		expect(forwardedAddress(xff('1.2.3.4, 203.0.113.7'), TRUSTED)).toBe('203.0.113.7');
+	});
+
+	it('steps over our own proxies from the right', () => {
+		expect(forwardedAddress(xff('203.0.113.7, 172.20.0.3, 127.0.0.1'), TRUSTED)).toBe(
+			'203.0.113.7'
+		);
+	});
+
+	it('reads an IPv6 address, and an IPv4 one written as IPv6', () => {
+		expect(forwardedAddress(xff('2001:db8::7'), TRUSTED)).toBe('2001:db8::7');
+		expect(forwardedAddress(xff('::ffff:203.0.113.7'), TRUSTED)).toBe('203.0.113.7');
+		expect(forwardedAddress(xff('203.0.113.7, ::ffff:172.20.0.3'), TRUSTED)).toBe('203.0.113.7');
+	});
+
+	it('is null without the header, or when it names only our proxies', () => {
+		expect(forwardedAddress(xff(), TRUSTED)).toBeNull();
+		expect(forwardedAddress(xff('172.20.0.3, 127.0.0.1'), TRUSTED)).toBeNull();
+	});
+
+	it('is null when the hop it reaches is not an address', () => {
+		expect(forwardedAddress(xff('203.0.113.7, not-an-address'), TRUSTED)).toBeNull();
+		expect(forwardedAddress(xff('<script>'), TRUSTED)).toBeNull();
+	});
+
+	it('trusts nothing through a malformed entry', () => {
+		expect(forwardedAddress(xff('203.0.113.7, 172.20.0.3'), ['172.16.0.0/99', 'nonsense'])).toBe(
+			'172.20.0.3'
+		);
+	});
+});
+
+describe('requestAddress', () => {
+	it('takes the forwarded address when the socket is one of our proxies', () => {
+		expect(requestAddress(xff('203.0.113.7'), '::ffff:172.26.0.1', TRUSTED)).toBe('203.0.113.7');
+	});
+
+	it('takes the socket when the request did not come through a proxy of ours', () => {
+		// Reached directly, the header is whatever the caller wrote.
+		expect(requestAddress(xff('1.2.3.4'), '198.51.100.9', TRUSTED)).toBe('198.51.100.9');
+	});
+
+	it('falls back to the proxy address when it reported nothing', () => {
+		expect(requestAddress(xff(), '::ffff:172.26.0.1', TRUSTED)).toBe('172.26.0.1');
+	});
+
+	it('is null when there is nothing to read', () => {
+		expect(requestAddress(xff(), null, TRUSTED)).toBeNull();
+	});
+});

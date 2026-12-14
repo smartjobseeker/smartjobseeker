@@ -146,6 +146,15 @@ vi.mock('#lib/server/billing/subscription.ts', () => ({
 const disconnectDevice = vi.hoisted(() => vi.fn());
 vi.mock('#lib/server/tunnel-control.ts', () => ({ disconnectDevice }));
 
+vi.mock('#lib/server/admin-access/log.ts', () => ({
+	forgetAccountInAccessLog: (userId: string, ref: string) => {
+		// With whether the user row had gone yet: it has to run before.
+		const userGone = ops.some((o) => o.kind === 'delete' && o.table === 'users');
+		marks.push(`forgetInAccessLog:${userId}:${ref}:${userGone ? 'after-user' : 'before-user'}`);
+		return Promise.resolve();
+	}
+}));
+
 vi.mock('#lib/server/profile/delete.ts', () => ({
 	deleteProfile: (id: number) => {
 		marks.push(`deleteProfile:${id}`);
@@ -254,6 +263,14 @@ describe('eraseAccount', () => {
 				'users'
 			])
 		);
+	});
+
+	it('takes the id out of the record of admin access, and keeps the record', async () => {
+		await eraseAccount('u1');
+		// Replaced, not deleted: that an admin opened the account stays on
+		// record. Before the user row goes, so a run cut short finds it again.
+		expect(marks).toContain(`forgetInAccessLog:u1:${accountRef('u1')}:before-user`);
+		expect(tablesTouched('delete')).not.toContain('admin_access_log');
 	});
 
 	it('deletes the support mail the account sent, which has no user_id', async () => {

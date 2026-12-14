@@ -283,6 +283,12 @@
 					alsoActiveFor: ['/admin/emails']
 				},
 				{ group: 'Records', label: 'Files', href: '/admin/files', icon: faFileAlt },
+				{
+					group: 'Records',
+					label: 'Admin Access',
+					href: '/admin/access-log',
+					icon: faClipboardList
+				},
 				{ group: 'System', label: 'Costs', href: '/admin/costs', icon: faChartLine },
 				{ group: 'System', label: 'Design', href: '/admin/design', icon: faPalette }
 			]

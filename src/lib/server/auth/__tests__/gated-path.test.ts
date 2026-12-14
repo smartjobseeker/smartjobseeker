@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { gatedPath, isAdminPath, isApiPath, isAppWrite } from '../gated-path';
+import {
+	gatedPath,
+	isAdminApiPath,
+	isAdminArea,
+	isAdminPath,
+	isApiPath,
+	isAppWrite
+} from '../gated-path';
 import { isPublicApiRoute } from '../public-api-routes';
 
 describe('gatedPath', () => {
@@ -49,6 +56,26 @@ describe('gatedPath', () => {
 	it('does not take a route that only starts with the same letters', () => {
 		expect(isAdminPath(gatedPath('/(app)/administration', '/x'))).toBe(false);
 		expect(isApiPath(gatedPath('/apix/thing', '/x'))).toBe(false);
+		expect(isAdminApiPath(gatedPath('/api/administration', '/x'))).toBe(false);
+	});
+
+	// The admin area is the pages and the endpoints behind them: one answer
+	// for the gate and for the record of admin access.
+	it.each([
+		['/(app)/admin/users/[id]', true],
+		['/(app)/admin/(email)/inbox', true],
+		['/api/admin/session', true],
+		['/api/admin/scraper-agent/[id]/hint', true],
+		['/api/contacts/[id]', false],
+		['/(app)/jobs/[id]', false],
+		['/p/[slug]/resume', false]
+	])('counts %s as the admin area: %s', (routeId, expected) => {
+		expect(isAdminArea(gatedPath(routeId, '/whatever/was/sent'))).toBe(expected);
+	});
+
+	it('sees the admin endpoint behind a path spelled to hide it', () => {
+		expect(isAdminArea('/api/%61dmin/session')).toBe(false);
+		expect(isAdminArea(gatedPath('/api/admin/session', '/api/%61dmin/session'))).toBe(true);
 	});
 });
 
