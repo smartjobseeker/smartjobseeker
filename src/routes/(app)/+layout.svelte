@@ -3,8 +3,6 @@
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
-	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
 	import { flushPendingSaves, hasPendingSaves } from '#lib/components/auto-save.svelte.ts';
 	import { appliedChangeEpoch } from '#lib/components/applied-change.svelte.ts';
 	import DashboardHeader from './components/DashboardHeader.svelte';
@@ -90,6 +88,7 @@
 		profiles={data.profiles}
 		selectedProfile={data.selectedProfile}
 		unreadNotifications={data.unreadNotifications}
+		rightsWithheld={data.rightsWithheld}
 	/>
 	<!-- Spacer for fixed header + optional impersonation banner -->
 	<div style="height: calc(65px + var(--imp-offset))"></div>
@@ -113,20 +112,6 @@
 
 	<main class="overflow-x-clip px-4 py-5 pb-24 text-sm lg:pb-20 lg:pl-60">
 		<div class="mx-auto max-w-5xl">
-			<!-- An admin or staff flag counts only with two-step sign-in. Without it
-			     the admin menu is simply gone, so this says why and where to go
-			     (auth/second-factor.ts). Not on Settings itself, where the card
-			     says the same next to the button. -->
-			{#if data.rightsWithheld && !page.url.pathname.startsWith('/settings')}
-				<div
-					class="mb-4 rounded-md border border-[var(--dash-warning-border)] bg-[var(--dash-warning-light)] px-4 py-3 text-sm text-[var(--dash-text)]"
-				>
-					Your admin and staff rights are off until this account signs in with two steps.
-					<a href="{resolve('/(app)/settings')}#two-step" class="font-medium underline">
-						Turn on two-step sign-in
-					</a>
-				</div>
-			{/if}
 			<!-- An editor that seeds itself from `data` once is mounted again after
 			     the assistant's change is applied; see remountOnAppliedChange. -->
 			{#key appliedChangeEpoch()}

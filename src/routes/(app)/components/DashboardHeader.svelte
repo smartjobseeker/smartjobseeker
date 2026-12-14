@@ -12,9 +12,16 @@
 		profiles: ProfileSummary[];
 		selectedProfile: ProfileSummary | null;
 		unreadNotifications?: number;
+		rightsWithheld?: boolean;
 	}
 
-	let { user, profiles, selectedProfile, unreadNotifications = 0 }: Props = $props();
+	let {
+		user,
+		profiles,
+		selectedProfile,
+		unreadNotifications = 0,
+		rightsWithheld = false
+	}: Props = $props();
 
 	function handleLogoClick(e: MouseEvent) {
 		if (window.innerWidth < 1024) {
@@ -72,7 +79,7 @@
 			{#if profiles.length > 0 && selectedProfile}
 				<ProfileSwitcher {profiles} {selectedProfile} />
 			{/if}
-			<NotificationBell unreadCount={unreadNotifications} />
+			<NotificationBell unreadCount={unreadNotifications} {rightsWithheld} />
 			<UserMenu {user} />
 		</div>
 	</div>

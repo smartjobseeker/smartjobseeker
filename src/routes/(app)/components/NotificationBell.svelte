@@ -3,15 +3,23 @@
 	 * The link is stored on the notification row, written when it was created.
 	 * This component only renders what it is handed, so the rule has nothing
 	 * to check.
+	 *
+	 * One entry is not a row: while an admin or staff flag is withheld for want
+	 * of two-step sign-in (auth/second-factor.ts), a pinned entry says so. It is
+	 * a state of the account rather than something that happened, so it has no
+	 * read state, counts on the badge until two-step is on, and "Mark all read"
+	 * leaves it be. Nothing stores it, so nothing has to clear it.
 	 */
 	import { refreshAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faBell,
 		faCheck,
 		faCommentDots,
 		faDesktop,
-		faAddressBook
+		faAddressBook,
+		faShieldHalved
 	} from '@fortawesome/free-solid-svg-icons';
 	import HeaderDropdown from './HeaderDropdown.svelte';
 
@@ -25,7 +33,10 @@
 		created_at: string;
 	}
 
-	let { unreadCount = 0 }: { unreadCount?: number } = $props();
+	let {
+		unreadCount = 0,
+		rightsWithheld = false
+	}: { unreadCount?: number; rightsWithheld?: boolean } = $props();
 
 	let dropdown: HeaderDropdown;
 	let notifications = $state<Notification[]>([]);
@@ -34,6 +45,7 @@
 	// read) stand until the server's count changes on navigation, which re-syncs
 	// it.
 	let localUnread = $derived(unreadCount);
+	let badgeCount = $derived(localUnread + (rightsWithheld ? 1 : 0));
 
 	async function loadNotifications() {
 		loading = true;
@@ -99,11 +111,11 @@
 	{#snippet trigger()}
 		<div class="relative rounded-lg p-2 transition-colors hover:bg-white/10">
 			<FontAwesomeIcon icon={faBell} class="h-5 w-5 text-[var(--dash-chrome-text)]" />
-			{#if localUnread > 0}
+			{#if badgeCount > 0}
 				<span
 					class="absolute -top-0.5 -right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white"
 				>
-					{localUnread > 99 ? '99+' : localUnread}
+					{badgeCount > 99 ? '99+' : badgeCount}
 				</span>
 			{/if}
 		</div>
@@ -126,9 +138,26 @@
 
 	<!-- Notification list -->
 	<div class="max-h-80 overflow-y-auto">
+		{#if rightsWithheld}
+			<a
+				href="{resolve('/(app)/settings')}#two-step"
+				onclick={() => dropdown.close()}
+				class="flex items-start gap-3 border-b border-[var(--dash-warning-border)] bg-[var(--dash-warning-light)] px-4 py-3 transition-colors"
+			>
+				<div class="mt-0.5 flex-shrink-0">
+					<FontAwesomeIcon icon={faShieldHalved} class="h-4 w-4 text-[var(--dash-warning)]" />
+				</div>
+				<div class="min-w-0 flex-1">
+					<p class="text-sm font-medium text-[var(--dash-text)]">Turn on two-step sign-in</p>
+					<p class="mt-0.5 text-xs text-[var(--dash-text-muted)]">
+						Your admin and staff rights are off until this account signs in with two steps.
+					</p>
+				</div>
+			</a>
+		{/if}
 		{#if loading}
 			<div class="px-4 py-8 text-center text-sm text-[var(--dash-text-muted)]">Loading...</div>
-		{:else if notifications.length === 0}
+		{:else if notifications.length === 0 && !rightsWithheld}
 			<div class="px-4 py-8 text-center text-sm text-[var(--dash-text-muted)]">
 				No notifications
 			</div>
