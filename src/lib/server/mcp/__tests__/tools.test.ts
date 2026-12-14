@@ -319,13 +319,18 @@ describe('translation fields', () => {
 		expect(Object.keys(await referenceProperties())).not.toContain('reference.author.nl');
 	});
 
-	it('say what they are and that they go stale, on the property itself', async () => {
-		// A tool has no preamble to explain them in, so the property has to.
-		const property = (await referenceProperties())['reference.text.nl'] as {
+	it('say what they are on the property, and that they go stale once on the tool', async () => {
+		// A tool has no preamble to explain them in, so the tool has to; once,
+		// because the same rule on every field was most of a busy tool's size.
+		const tools = await toolsFor('write', 'documents', { profileId: 12 });
+		const tool = tools.find((t) => t.name === 'edit_reference')!;
+		const property = tool.inputSchema.properties?.['reference.text.nl'] as {
 			description: string;
 		};
 		expect(property.description).toContain('Dutch CV');
-		expect(property.description).toContain('change this too');
+		expect(tool.description).toContain('".nl" (Dutch)');
+		expect(tool.description).toContain('change its translation too');
+		expect(tool.description.match(/keeps the old text/g)).toHaveLength(1);
 	});
 
 	it('are not offered without a profile to ask', () => {

@@ -11,7 +11,12 @@
  * shape the provider layer binds (llm/langchain.ts ToolDefinition).
  */
 import type { ToolDefinition } from '#lib/server/llm/index.ts';
-import type { CapabilityActor, LiveCapability } from '#lib/server/ai-chat/capabilities.ts';
+import type {
+	Capability,
+	CapabilityActor,
+	LiveCapability
+} from '#lib/server/ai-chat/capabilities.ts';
+import type { AdmissionMeasure } from '#lib/server/ai-chat/chat-context.ts';
 import {
 	chatReadTools,
 	withoutProfileId,
@@ -25,6 +30,32 @@ import {
  * in the turn's context and is paid for again on every round after it.
  */
 export const CHAT_SLICE_CHARS = 6000;
+
+/**
+ * What a page's tool definitions may come to, as the JSON the provider is
+ * sent: the budget the prose block's 24,000 chars re-base to, recorded on
+ * every turn (capabilityRecord.chars) and measured per page by
+ * scripts/measure-capability-budget.ts. Measured 2026-10-17 on one profile:
+ * 28,812 on an application page with 18 tools, 21,294 to 25,685 on a job
+ * page, and 39,569 on the busiest role page, where every parent-owned
+ * tool (an achievement, a technology, a project under a role) repeats the
+ * list of roles its parent field may name, which the prose block printed
+ * once.
+ *
+ * 41,500 since 2026-10-24, when a project's own role took that page from
+ * 39,745 to 40,967. The field's note is the smaller part of that: a column
+ * that prints in other languages also gets a property per language the
+ * profile translates into, on every tool that writes it.
+ *
+ * A cap since 2026-12-14 (`agentAdmission`), where it had only been recorded:
+ * admission measured the prose block it no longer sent. Held at 41,500,
+ * because at that size it admits about what the prose block did. Measured on
+ * one profile's nine roles: every role page keeps the role, its achievements
+ * and one or two of its other three sections, as before (a role's whole page
+ * is 58,832 as tools), and every other profile page keeps all it declares,
+ * the largest at 29,515.
+ */
+export const TOOL_DEFINITIONS_BUDGET_CHARS = 41_500;
 
 export interface ChatTools {
 	definitions: ToolDefinition[];
@@ -67,5 +98,47 @@ export async function chatToolSet(
 		definitions: [...reads, ...writes].map(toolDefinition),
 		reads: reads.map((tool) => tool.name),
 		writes: capabilities
+	};
+}
+
+/**
+ * Admission for a turn that is sent tools: candidates sized as the
+ * definitions `chatToolSet` would bind, against TOOL_DEFINITIONS_BUDGET_CHARS.
+ *
+ * The prose block is what admission measured before, and the agent is never
+ * sent it. The two disagree most where it matters: on one role page the prose
+ * came to 32,451 characters and the tools to 61,372, so a page could admit a
+ * section whose tools did not fit, or drop one whose tools did.
+ *
+ * Every write tool is built once, for every candidate, before any is admitted:
+ * a tool reads its parents and the profile's languages, and admission tries
+ * each group in turn. A tool's definition depends on its capability and the
+ * profile, so the size of a set is the size of its members. The one exception
+ * only ever overcounts: an edit names its section's tag verb when that verb is
+ * offered too, and the chat offers none. Sized with every read, the anonymous
+ * turn's one missing read included: a turn is never admitted more than fits.
+ */
+export function agentAdmission(actor: CapabilityActor): AdmissionMeasure {
+	return {
+		budgetChars: TOOL_DEFINITIONS_BUDGET_CHARS,
+		async sizer(candidates: Capability[]) {
+			const reads = chatReadTools(CHAT_SLICE_CHARS).map(toolDefinition);
+			const writes = await writeToolsFor([...new Set(candidates)], {
+				profileId: actor.profileId,
+				isStaff: actor.isStaff
+			});
+			const byName = new Map(
+				writes.map((tool) => [tool.name, toolDefinition(withoutProfileId(tool))])
+			);
+			return (live: LiveCapability[]) =>
+				JSON.stringify([
+					...reads,
+					...live.map((c) => {
+						const definition = byName.get(c.capability);
+						if (!definition) throw new Error(`${c.capability} was not a candidate`);
+						return definition;
+					})
+				]).length;
+		}
 	};
 }

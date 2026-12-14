@@ -23,6 +23,8 @@ import type { RequestHandler } from './$types';
 import { requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { resolveChatContext } from '#lib/server/ai-chat/chat-context.ts';
 import { CAPABILITIES } from '#lib/server/ai-chat/capabilities.ts';
+import { agentAdmission } from '#lib/server/ai-chat/agent/tools.ts';
+import { config } from '#lib/server/config.ts';
 import { isStaffUser, requireConversationProfile } from '../scope';
 
 /**
@@ -52,11 +54,14 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 	const user = requireAuth(locals);
 	const profileId = await requireConversationProfile(url, user.id);
 
+	const actor = { profileId, isStaff: isStaffUser(user) };
 	const { capabilities } = await resolveChatContext({
 		routeId: url.searchParams.get('route'),
 		params: readParams(url.searchParams.get('params')),
-		profileId,
-		isStaff: isStaffUser(user),
+		...actor,
+		// Sized as the chat that will answer is sent them, so the list is the one
+		// its turn admits: tools for the agent, the prose block for the JSON chat.
+		admission: config.assistantAgent ? agentAdmission(actor) : undefined,
 		// No message: this runs before the user has typed one. The only thing it
 		// costs is the section matcher, which narrows a long list to the rows a
 		// message named — with nothing named, a page keeps its own capabilities

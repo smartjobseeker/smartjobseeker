@@ -1766,6 +1766,16 @@ describe('the registry as a whole', () => {
 			expect(fitted).toEqual(granted);
 		});
 
+		it('sizes candidates the way it is told to, for a turn sent tools', () => {
+			// The agent is sent tool definitions, not this block, and a set that
+			// fits as prose can be twice the size as tools (agent/tools.ts).
+			const granted = section('language');
+			const byCount = (live: LiveCapability[]) => live.length;
+
+			expect(fitMatchedCapabilities(granted, [section('reference')], 3, byCount)).toEqual(granted);
+			expect(fitMatchedCapabilities(granted, [section('reference')], 4, byCount)).toHaveLength(4);
+		});
+
 		it('never drops what the page itself granted', () => {
 			// A page that silently stops offering its own edit is the failure the
 			// whole layer exists to avoid: the user is standing on the thing.

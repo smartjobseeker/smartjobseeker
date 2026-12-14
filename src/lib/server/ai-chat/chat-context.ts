@@ -868,6 +868,20 @@ async function matchedCapabilities(
  * re-derived server-side. That is why capabilities are resolved here, against
  * the entity this function authorized, and not trusted from the payload.
  */
+/**
+ * How a turn's candidates are sized for admission, and against what.
+ *
+ * The JSON chat is sent the prose block, and without one of these admission
+ * measures that against CAPABILITY_PROMPT_BUDGET_CHARS. The agent is sent
+ * tool definitions instead (agent/tools.ts agentAdmission). `sizer` is given
+ * every candidate once, so the slow part of sizing (a tool reads its parents
+ * from the database) happens once per turn rather than once per group tried.
+ */
+export interface AdmissionMeasure {
+	budgetChars: number;
+	sizer: (candidates: Capability[]) => Promise<(live: LiveCapability[]) => number>;
+}
+
 export async function resolveChatContext(opts: {
 	routeId: string | null | undefined;
 	params: Record<string, string>;
@@ -875,6 +889,8 @@ export async function resolveChatContext(opts: {
 	isStaff: boolean;
 	message: string;
 	history?: string[];
+	/** Sized as the prose block when absent; see AdmissionMeasure. */
+	admission?: AdmissionMeasure;
 }): Promise<{
 	context: GenerationContextOption;
 	capabilities: LiveCapability[];
@@ -932,9 +948,16 @@ export async function resolveChatContext(opts: {
 	// message that names three sections. See `admissionOrder` for the one verb
 	// that waits behind all of it.
 	const matched = await matchedCapabilities(scope, [...(opts.history ?? []), opts.message], actor);
+	const candidates = [subject, always, ...children, ...matched].flat();
+	const size = opts.admission
+		? await opts.admission.sizer(candidates.map((c) => c.capability))
+		: (live: LiveCapability[]) => renderCapabilityPrompt(live).length;
+	const budgetChars = opts.admission?.budgetChars ?? CAPABILITY_PROMPT_BUDGET_CHARS;
 	const capabilities = fitMatchedCapabilities(
 		[...subject, ...always],
-		admissionOrder(children, matched)
+		admissionOrder(children, matched),
+		budgetChars,
+		size
 	);
 
 	return {
@@ -944,11 +967,11 @@ export async function resolveChatContext(opts: {
 			children,
 			matched,
 			admitted: capabilities,
-			// Rendered again rather than threaded back from the caller: the block is
+			// Sized again rather than threaded back from the caller: the block is
 			// at most the budget, the turn it belongs to is an LLM call, and the
 			// alternative is the route knowing how the record is assembled.
-			chars: capabilities.length > 0 ? renderCapabilityPrompt(capabilities).length : 0,
-			budgetChars: CAPABILITY_PROMPT_BUDGET_CHARS
+			chars: capabilities.length > 0 ? size(capabilities) : 0,
+			budgetChars
 		}),
 		context: {
 			query,

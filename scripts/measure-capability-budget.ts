@@ -23,7 +23,7 @@ import {
 } from '#lib/server/ai-chat/capabilities.ts';
 import { CAPABILITY_PROMPT_BUDGET_CHARS } from '#lib/server/ai-chat/capabilities.ts';
 import { chatToolSet } from '#lib/server/ai-chat/agent/tools.ts';
-import { TOOL_DEFINITIONS_BUDGET_CHARS } from '#lib/server/ai-chat/agent/turn.ts';
+import { agentAdmission, TOOL_DEFINITIONS_BUDGET_CHARS } from '#lib/server/ai-chat/agent/tools.ts';
 import {
 	admissionOrder,
 	scopeForRoute,
@@ -130,14 +130,32 @@ async function main() {
 						: ''
 				}`
 		);
-		// The same page as the agent binds it: the definitions the provider is
-		// sent, against their own ratchet (planning/ASSISTANT-AGENT.md § The prompt).
-		const asTools = await chatToolSet(admitted, { profileId, isStaff: false });
+		// The same page as the agent admits and binds it: sized as the definitions
+		// the provider is sent, against their own budget (agentAdmission).
+		const actor = { profileId, isStaff: false };
+		const sized = await agentAdmission(actor).sizer(live.map((c) => c.capability));
+		const asAgent = fitMatchedCapabilities(
+			subject,
+			admissionOrder(children, []),
+			TOOL_DEFINITIONS_BUDGET_CHARS,
+			sized
+		);
+		const asTools = await chatToolSet(asAgent, actor);
 		const toolChars = JSON.stringify(asTools.definitions).length;
+		const agentKept = new Set(asAgent.map((c) => c.capability));
 		console.log(
-			`${''.padEnd(34)}     as tool definitions: ${toolChars} chars of ` +
-				`${TOOL_DEFINITIONS_BUDGET_CHARS}, ${asTools.writes.length} write tools` +
-				`${toolChars > TOOL_DEFINITIONS_BUDGET_CHARS ? '  OVER' : ''}`
+			`${''.padEnd(34)}     as tools: ${asAgent.length}/${live.length} live, ${toolChars} chars of ` +
+				`${TOOL_DEFINITIONS_BUDGET_CHARS} (all ${sized(live)})` +
+				`${toolChars > TOOL_DEFINITIONS_BUDGET_CHARS ? '  OVER' : ''}` +
+				`${
+					asAgent.length < live.length
+						? '\n     dropped for budget: ' +
+							live
+								.filter((c) => !agentKept.has(c.capability))
+								.map((c) => c.capability)
+								.join(', ')
+						: ''
+				}`
 		);
 		// Incremental, not standalone: a section's rows are printed once for all
 		// its verbs, so a verb measured alone would count a list the section is

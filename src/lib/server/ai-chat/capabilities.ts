@@ -3089,14 +3089,17 @@ export const CAPABILITY_PROMPT_BUDGET_CHARS = 24000;
 export function fitMatchedCapabilities(
 	granted: LiveCapability[],
 	matched: LiveCapability[][],
-	budgetChars = CAPABILITY_PROMPT_BUDGET_CHARS
+	budgetChars = CAPABILITY_PROMPT_BUDGET_CHARS,
+	// What the turn is sent, sized: this block by default, the tool definitions
+	// for a turn sent tools (agent/tools.ts agentAdmission).
+	size: (live: LiveCapability[]) => number = (live) => renderCapabilityPrompt(live).length
 ): LiveCapability[] {
 	const admitted = [...granted];
 
 	for (const group of matched) {
 		if (group.length === 0) continue;
 		const candidate = [...admitted, ...group];
-		if (renderCapabilityPrompt(candidate).length > budgetChars) continue;
+		if (size(candidate) > budgetChars) continue;
 		admitted.push(...group);
 	}
 

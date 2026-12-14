@@ -29,7 +29,13 @@ import {
 	writeToolsFor
 } from '#lib/server/mcp/tools.ts';
 import { CAPABILITIES, type Capability } from '#lib/server/ai-chat/capabilities.ts';
-import { CHAT_SLICE_CHARS, chatToolSet, toolDefinition } from '../tools';
+import {
+	agentAdmission,
+	CHAT_SLICE_CHARS,
+	chatToolSet,
+	TOOL_DEFINITIONS_BUDGET_CHARS,
+	toolDefinition
+} from '../tools';
 
 const actor = { profileId: 12, isStaff: false };
 const live = (capability: string, id: number, label: string) => ({
@@ -121,9 +127,44 @@ describe("the turn's tool set", () => {
 		expect(set.writes).toEqual([]);
 	});
 
+	it('points no edit at a tag tool the chat does not bind', async () => {
+		// Over MCP an edit names its section's tag verb. The chat binds none, and
+		// sent every edit to a tool it did not have.
+		const set = await chatToolSet(
+			[live('edit_work_experience_achievement', 3, 'Shipped it')],
+			actor
+		);
+		expect(
+			set.definitions.find((d) => d.name === 'edit_work_experience_achievement')!.description
+		).not.toContain('tag_');
+	});
+
 	it('binds nothing a page did not make live', async () => {
 		const set = await chatToolSet([], actor);
 		expect(set.definitions.map((d) => d.name)).toEqual(set.reads);
+	});
+});
+
+describe('agentAdmission', () => {
+	it('sizes a set as exactly what chatToolSet sends for it', async () => {
+		const admission = agentAdmission(actor);
+		const size = await admission.sizer([
+			'edit_language',
+			'edit_work_experience_achievement',
+			'edit_job_details'
+		]);
+		const set = [
+			live('edit_language', 9, 'Dutch'),
+			live('edit_work_experience_achievement', 3, 'Shipped it')
+		];
+		expect(size(set)).toBe(JSON.stringify((await chatToolSet(set, actor)).definitions).length);
+		expect(size([])).toBe(JSON.stringify((await chatToolSet([], actor)).definitions).length);
+		expect(admission.budgetChars).toBe(TOOL_DEFINITIONS_BUDGET_CHARS);
+	});
+
+	it('refuses to size a capability it was not given as a candidate', async () => {
+		const size = await agentAdmission(actor).sizer(['edit_language']);
+		expect(() => size([live('edit_job_details', 100, 'Data Engineer')])).toThrow(/not a candidate/);
 	});
 });
 

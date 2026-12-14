@@ -430,34 +430,53 @@ function renderVersions(versions: string[]): string {
  * they still say to send the applicant to the page for their tags. Over this
  * server there is a tool for it, and without this line an agent reads the
  * contract's refusal as the last word.
+ *
+ * Only when that tool is in the same list. The chat builds its tools here too,
+ * and printed this line under every edit while binding no tag verb at all:
+ * an agent told to call a tool it does not have.
  */
-function tagHintFor(capability: Capability): string | undefined {
+function tagHintFor(capability: Capability, offered: Capability[]): string | undefined {
 	if (!capability.startsWith('edit_')) return undefined;
 	const verb = `tag_${sectionFor(capability)}`;
-	return isTagCapability(verb)
+	return isTagCapability(verb) && offered.includes(verb)
 		? `Over this server "tags" does have a tool of its own: ${verb}, which asks for ` +
 				`their approval.`
 		: undefined;
 }
 
 /**
- * A translation field, described where an agent reads it: on the property.
+ * A translation field, described where an agent reads it: on the property, and
+ * once on the tool.
  *
  * The chat explains these once, in its preamble. A tool has no preamble — this
- * server renders `contract` alone — so the rule travels with the field, and only
+ * server renders `contract` alone — so the rule travels with the tool, and only
  * to a profile that writes in the language, since the property is not listed
  * for anyone else.
+ *
+ * Once per tool rather than once per field. The whole rule on every property
+ * came to 370 characters a field, six times on a project's tools, and the chat
+ * sends every tool on the page each round: on one role page that repetition was
+ * 8,000 characters of a 61,000-character tool list, and the list's size is what
+ * decides which of the page's sections the agent is offered at all.
  */
 function translationProperty(base: string, locale: string): Record<string, unknown> {
 	const language = localeLabel(locale);
 	return {
 		type: 'string',
-		description:
-			`"${base}" in ${language}: what their ${language} CV prints in its place. When you ` +
-			`change "${base}", change this too, or that CV keeps the old text. Write it as it ` +
-			`would be written in ${language} rather than word for word, keeping names and ` +
-			`technical terms. null removes it, and the English prints there instead.`
+		description: `"${base}" as their ${language} CV prints it. null removes it.`
 	};
+}
+
+/** The rule every translation field on one tool shares; see `translationProperty`. */
+function translationRule(locales: string[]): string {
+	const suffixes = locales.map((locale) => `".${locale}" (${localeLabel(locale)})`).join(' or ');
+	return (
+		`The fields ending in ${suffixes} are what their CV in that language prints in ` +
+		`place of the field of the same name. When you change a field, change its ` +
+		`translation too, or that CV keeps the old text. Write it as it would be written ` +
+		`in that language rather than word for word, keeping names and technical terms. ` +
+		`null removes one, and the English prints there instead.`
+	);
 }
 
 export function writeTool(
@@ -505,11 +524,13 @@ export function writeTool(
 		required.push('entry_id');
 	}
 
+	const translated = new Set<string>();
 	for (const [name, kind] of Object.entries(def.fields)) {
 		const translation = parseTranslationField(name);
 		if (!translation) properties[name] = jsonType(kind);
 		else if (languages.includes(translation.locale)) {
 			properties[name] = translationProperty(translation.base, translation.locale);
+			translated.add(translation.locale);
 		}
 	}
 
@@ -522,9 +543,14 @@ export function writeTool(
 
 	return {
 		name: capability,
-		description: parents
-			? `${def.title}.\n\n${def.contract}\n\n${parents}`
-			: `${def.title}.\n\n${def.contract}`,
+		description: [
+			`${def.title}.`,
+			def.contract,
+			translated.size > 0 ? translationRule([...translated]) : undefined,
+			parents
+		]
+			.filter(Boolean)
+			.join('\n\n'),
 		inputSchema: {
 			type: 'object',
 			properties,
@@ -1177,7 +1203,7 @@ export async function writeToolsFor(
 		[
 			parents?.get(c) ?? inventoryHintFor(c),
 			versions && isTagCapability(c) ? renderVersions(versions) : undefined,
-			tagHintFor(c)
+			tagHintFor(c, capabilities)
 		]
 			.filter(Boolean)
 			.join('\n\n') || undefined;
