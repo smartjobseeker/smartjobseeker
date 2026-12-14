@@ -136,3 +136,70 @@ describe('POST /api/email/inbound, who sent it', () => {
 		log.mockRestore();
 	});
 });
+
+describe('POST /api/email/inbound, what is passed on to other instances', () => {
+	let env: Record<string, string> = {};
+	const fetchMock = vi.fn();
+
+	beforeEach(() => {
+		env = {
+			SJS_EMAIL_BROADCAST_TARGETS: 'https://dev.example.com/api/email/inbound',
+			SJS_EMAIL_BROADCAST_SECRET: 'peer-secret'
+		};
+		fetchMock.mockReset().mockResolvedValue(new Response(null, { status: 200 }));
+		vi.stubGlobal('fetch', fetchMock);
+		vi.mocked(getEnv).mockImplementation(
+			((key: string, fallback = '') => env[key] ?? fallback) as typeof getEnv
+		);
+	});
+
+	it('passes on relay mail whose token no profile here has', async () => {
+		routeInboundEmail.mockReset().mockResolvedValue({
+			success: false,
+			handler: 'verification-relay',
+			message: 'Unknown verification email token',
+			unknownToken: true
+		});
+
+		await post();
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const [url, init] = fetchMock.mock.calls[0];
+		expect(url).toBe('https://dev.example.com/api/email/inbound');
+		expect(init.headers['x-sjs-broadcast']).toBe('true');
+		expect(init.headers['x-sjs-broadcast-secret']).toBe('peer-secret');
+	});
+
+	it.each([
+		['support mail', { success: true, handler: 'support', message: 'Opened ticket #3' }],
+		[
+			'relay mail for a profile here',
+			{
+				success: true,
+				handler: 'verification-relay',
+				message: 'Email stored but no active blocked run found for this profile',
+				unknownToken: false
+			}
+		],
+		['mail to an unknown recipient', { success: true, handler: 'unhandled', message: 'x' }]
+	])('keeps %s here', async (_label, result) => {
+		routeInboundEmail.mockReset().mockResolvedValue(result);
+
+		await post();
+
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it('never passes on a copy it was given', async () => {
+		routeInboundEmail.mockReset().mockResolvedValue({
+			success: false,
+			handler: 'verification-relay',
+			message: 'Unknown verification email token',
+			unknownToken: true
+		});
+
+		await post('', { 'x-sjs-broadcast': 'true', 'x-sjs-broadcast-secret': 'peer-secret' });
+
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+});

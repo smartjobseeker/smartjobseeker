@@ -263,8 +263,13 @@ export const POST: RequestHandler = async (event) => {
 			{ broadcast: isBroadcast, verified }
 		);
 
-		// Broadcast to other environments (fire-and-forget, only if this is NOT a broadcast itself)
-		if (!isBroadcast) {
+		// Passed on to the other instances (SJS_EMAIL_BROADCAST_TARGETS) only
+		// when it is a relay address no profile here has: such a mail is
+		// another instance's, so nobody of this one is in it. Everything else
+		// stays here, support mail and this instance's own relay mail above
+		// all, so production's mail never reaches a dev box (ops
+		// cloud/legal/operator-tooling.md). A copy is never passed on again.
+		if (!isBroadcast && result.unknownToken === true) {
 			broadcastToTargets(rawBodyForLog, event.request.headers);
 		}
 
@@ -287,8 +292,8 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 /**
- * Broadcast the raw webhook payload to configured target environments.
- * Fire-and-forget — errors are logged but don't affect the response.
+ * Pass the raw webhook payload on to the configured target instances.
+ * Fire-and-forget: errors are logged but don't affect the response.
  */
 function broadcastToTargets(rawBody: string, originalHeaders: Headers): void {
 	const targets = getEnv('SJS_EMAIL_BROADCAST_TARGETS', '');

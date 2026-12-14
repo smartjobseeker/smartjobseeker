@@ -72,6 +72,7 @@ export async function routeInboundEmail(
 			success: result.success,
 			handler: 'verification-relay',
 			message: result.message,
+			unknownToken: result.unknownToken === true,
 			profileId: result.profileId,
 			runId: result.runId,
 			extractedCode: result.extractedCode ? '***' : undefined,

@@ -123,6 +123,8 @@ export async function processInboundEmail(params: {
 }): Promise<{
 	success: boolean;
 	message: string;
+	/** No address here has this token: the mail belongs to another instance, if any. */
+	unknownToken?: boolean;
 	profileId?: number;
 	runId?: number;
 	extractedCode?: string;
@@ -149,7 +151,7 @@ export async function processInboundEmail(params: {
 			status: 'dropped'
 		});
 		console.log(`[verification-relay] Unknown token ${recipientToken} from ${fromAddress}`);
-		return { success: false, message: 'Unknown verification email token' };
+		return { success: false, message: 'Unknown verification email token', unknownToken: true };
 	}
 
 	if (!verifyAddr.is_active) {
