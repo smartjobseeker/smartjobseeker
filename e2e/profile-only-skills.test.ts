@@ -39,7 +39,8 @@ describe('profile-only skills popover', () => {
 	// which redirects away once authenticated — leaving it waiting on an #email
 	// field that never appears.
 	/**
-	 * One job made for the suite and deleted after it. It requires the unheld
+	 * One job made for the suite and deleted after it, held by the selected
+	 * profile as if its own search had found it. It requires the unheld
 	 * skills above and a few the selected profile does hold, and it has no
 	 * stored match at all, so the page has to tell the two apart from profile
 	 * data alone: the matcher's view and the profile's disagree all the time,
@@ -86,6 +87,10 @@ describe('profile-only skills popover', () => {
 			RETURNING id
 		`);
 		jobId = Number(id);
+		// The profile has to hold the job to see it: a job nobody imported is a
+		// 404 since jobs became their holders' alone (jobs/job-access.ts). The
+		// row goes with the job when that is deleted.
+		sql(`INSERT INTO job_importers (job_id, profile_id) VALUES (${jobId}, ${profileId})`);
 	});
 
 	afterAll(() => {

@@ -626,9 +626,11 @@ describe('job detail page', () => {
 		const saveBtn = b.page.getByRole('button', { name: /^save$/i });
 		expect(await saveBtn.isVisible()).toBe(true);
 
-		// Job detail should have substantial content
+		// The posting itself, not an error page or an empty shell. The test
+		// user sees only the jobs its profile holds, and those are short made-up
+		// postings: the bar is what tells a rendered job from a page without one.
 		const mainText = await b.page.locator('main').textContent();
-		expect(mainText!.length).toBeGreaterThan(500);
+		expect(mainText!.length).toBeGreaterThan(300);
 	});
 });
 
