@@ -20,6 +20,12 @@ declare global {
 			session: Session['session'] | null;
 			adminUser: User | null;
 			/**
+			 * The account has an admin or staff flag that does not count, because
+			 * it has no two-step sign-in. `user` then carries neither flag. Set by
+			 * the hook; see $lib/server/auth/second-factor.
+			 */
+			rightsWithheld?: boolean;
+			/**
 			 * The language a public document renders in, set by its load function.
 			 * The page hook writes it onto `<html lang>`, which app.html fixes at "en".
 			 */

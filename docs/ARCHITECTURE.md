@@ -218,6 +218,13 @@ See [TESTING.md](TESTING.md) for the full testing guide.
 ## Security
 
 - **Better Auth** - Email/password authentication with session management
+- **Two-step sign-in** - Any account can add a code from an authenticator
+  app (TOTP) with backup codes, under Settings. An admin or staff flag
+  counts only on an account that has it on, unless `SJS_ADMIN_TWO_FACTOR=off`
+  (`src/lib/server/auth/second-factor.ts`)
+- **Record of admin access** - Every request made with admin or staff rights
+  leaves a row before it runs, shown on admin > Admin Access and kept a year
+  (`src/lib/server/admin-access/`)
 - **API Key Auth** - For programmatic access (`sjs_` prefix keys)
 - **Rate Limiting** - Per-IP token bucket
 - **Zod Validation** - All inputs validated at runtime

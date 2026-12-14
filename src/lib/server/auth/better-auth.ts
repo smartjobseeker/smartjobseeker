@@ -8,6 +8,7 @@ import { betterAuth } from 'better-auth';
 import { redisAuthRateLimitStorage } from '#lib/server/middleware/redis-rate-limit.ts';
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { twoFactor } from 'better-auth/plugins/two-factor';
 import { db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { legal_acceptances, users, verifications } from '#lib/server/db/schema.ts';
@@ -26,6 +27,11 @@ import {
 	signupTermsFields
 } from '#lib/server/auth/signup-gate.ts';
 import { userAdditionalFields } from '#lib/server/auth/user-fields.ts';
+import {
+	secondFactorChangeOn,
+	secondFactorNotice,
+	withoutTrustDevice
+} from '#lib/server/auth/second-factor.ts';
 import { trustedProxies } from '#lib/server/net/forwarded-address.ts';
 
 export const auth = betterAuth({
@@ -86,8 +92,15 @@ export const auth = betterAuth({
 			if (ctx.path === '/sign-up/email') await guardSignup(ctx);
 			// A demo account is a throwaway copy behind a link that expires. With
 			// an address and a password of the visitor's own it would be an account
-			// they could come back to by signing in, past the link.
-			if (ctx.path === '/change-email' || ctx.path === '/change-password') {
+			// they could come back to by signing in, past the link. Two-step
+			// sign-in belongs to the same list: the link signs a visitor in with
+			// the copy's password alone (demo/session.ts), and could not once a
+			// second step stood behind it.
+			if (
+				ctx.path === '/change-email' ||
+				ctx.path === '/change-password' ||
+				ctx.path === '/two-factor/enable'
+			) {
 				const session = await getSessionFromCtx(ctx);
 				if ((session?.user as { is_demo?: boolean } | undefined)?.is_demo) {
 					throw new APIError('FORBIDDEN', {
@@ -96,6 +109,10 @@ export const auth = betterAuth({
 				}
 			}
 			if (ctx.path === '/change-email') guardEmailChange(ctx);
+			// No remembered devices: a code check never sets the cookie that would
+			// let a browser skip the second step (second-factor.ts says why).
+			const untrusting = withoutTrustDevice(ctx);
+			if (untrusting) return { context: { ...ctx, body: untrusting } };
 			// A new password signs the other devices out, whatever the request
 			// said: the option is the caller's to send, and the one caller with a
 			// reason to send `false` is someone on a session they should not have.
@@ -104,6 +121,22 @@ export const auth = betterAuth({
 			}
 		})
 	},
+
+	/**
+	 * Two-step sign-in: a code from an authenticator app after the password,
+	 * with ten backup codes, for any account that turns it on under Settings.
+	 * An admin or staff flag counts only on an account that has it on
+	 * (./second-factor.ts).
+	 *
+	 * Codes by mail are deliberately not offered (`otpOptions` is unset, and
+	 * the plugin then refuses that method): the mailbox already resets the
+	 * password, so a code sent there would make it both steps.
+	 *
+	 * The plugin limits its own endpoints (three requests in ten seconds), ends
+	 * a sign-in after five wrong codes and locks the second step for fifteen
+	 * minutes after ten in a row. Those are its defaults and are left alone.
+	 */
+	plugins: [twoFactor({ issuer: 'Smart Job Seeker', twoFactorTable: 'two_factors' })],
 
 	rateLimit: {
 		customStorage: redisAuthRateLimitStorage,
@@ -205,6 +238,20 @@ export const auth = betterAuth({
 
 	databaseHooks: {
 		user: {
+			update: {
+				// Tell the account when its two-step sign-in is turned on or off, so
+				// that neither happens without its owner hearing of it.
+				after: async (user, ctx) => {
+					const change = secondFactorChangeOn(
+						ctx?.path,
+						!!(user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled
+					);
+					if (!change) return;
+					await sendEmail(secondFactorNotice(user, change)).catch((err) =>
+						console.error('[auth] Failed to send the two-step sign-in notice:', err)
+					);
+				}
+			},
 			create: {
 				// Where `SJS_REGISTRATION_APPROVAL=auto`, a stranger's signup starts
 				// approved; the email verification still stands in front of it.

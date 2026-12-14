@@ -105,6 +105,8 @@ const FLAG_USES: Record<string, string> = {
 
 	// Not a use of the flag to open anything.
 	'(app)/+layout.server.ts': 'hands the page who the admin is while an account is open',
+	'(app)/settings/+page.server.ts':
+		'tells the two-step sign-in card whether the account itself holds rights',
 	'(auth)/accept-terms/+page.server.ts':
 		'an admin with an account open is not asked to accept its terms for it',
 	'(auth)/signup/invite/+page.server.ts': 'gives a new account the flags its invitation carries'

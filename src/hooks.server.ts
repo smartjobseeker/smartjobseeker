@@ -25,6 +25,10 @@ import {
 import { accountBlock, type AccountState } from '#lib/server/auth/guards.ts';
 import { recordSeen } from '#lib/server/account/last-seen.ts';
 import { recordOrRefuse } from '#lib/server/admin-access/request.ts';
+import {
+	SECOND_FACTOR_SETTINGS_PATH,
+	withoutUnprotectedRights
+} from '#lib/server/auth/second-factor.ts';
 
 initTelemetry('sveltekit');
 
@@ -137,6 +141,17 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 		// Invalid/expired session - clear locals and let the page handle auth
 		event.locals.user = null;
 		event.locals.session = null;
+	}
+
+	// An admin or staff flag counts only on an account with two-step sign-in
+	// ($lib/server/auth/second-factor). Done here, before anything reads the
+	// flags, so every check further on (the gates below, each action's own,
+	// opening an account as its user) answers for the same user.
+	event.locals.rightsWithheld = false;
+	if (event.locals.user) {
+		const held = withoutUnprotectedRights(event.locals.user);
+		event.locals.user = held.user;
+		event.locals.rightsWithheld = held.withheld;
 	}
 
 	// Admin impersonation
@@ -269,10 +284,21 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 			// unnoticed. An endpoint is refused whatever the method: the proxy
 			// that asks `/api/admin/session` reads the status, not a redirect.
 			const reads = event.request.method === 'GET' || event.request.method === 'HEAD';
+			// An admin whose flag is held back for want of two-step sign-in is
+			// sent to where it is turned on, and told so, in place of a redirect
+			// home that explains nothing.
+			const withheld = event.locals.rightsWithheld;
 			if (reads && isAdminPath(gated)) {
-				redirect(302, '/home');
+				redirect(302, withheld ? SECOND_FACTOR_SETTINGS_PATH : '/home');
 			}
-			return json({ error: 'Admin access required' }, { status: 403 });
+			return json(
+				{
+					error: withheld
+						? 'Admin access needs two-step sign-in. Turn it on under Settings.'
+						: 'Admin access required'
+				},
+				{ status: 403 }
+			);
 		}
 	}
 

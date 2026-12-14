@@ -140,6 +140,20 @@
 					Email unverified
 				</span>
 			{/if}
+			{#if user.twoFactorEnabled}
+				<span
+					class="rounded-full bg-green-500/15 px-1.5 py-0.5 text-xs text-green-600 dark:text-green-400"
+				>
+					Two-step sign-in
+				</span>
+			{:else if data.rightsNeedSecondFactor && (user.is_admin || user.is_staff)}
+				<span
+					class="rounded-full bg-red-500/15 px-1.5 py-0.5 text-xs text-red-600 dark:text-red-400"
+					title="An admin or staff flag counts only on an account with two-step sign-in"
+				>
+					Rights off: no two-step sign-in
+				</span>
+			{/if}
 			{#if user.deletion_requested_at}
 				<span
 					class="rounded-full bg-red-500/15 px-1.5 py-0.5 text-xs text-red-600 dark:text-red-400"
@@ -215,6 +229,19 @@
 								style="background-color: var(--dash-primary);"
 							>
 								Verify email address
+							</button>
+						</form>
+					{/if}
+
+					{#if user.twoFactorEnabled}
+						<form method="POST" action="?/reset_two_factor" use:enhance>
+							<button
+								type="submit"
+								class="rounded-md border px-3 py-1.5 text-sm font-medium"
+								style="border-color: var(--dash-border); color: var(--dash-text);"
+								title="For someone who has lost their authenticator app and their backup codes. Signs the account out everywhere and tells its address."
+							>
+								Reset two-step sign-in
 							</button>
 						</form>
 					{/if}

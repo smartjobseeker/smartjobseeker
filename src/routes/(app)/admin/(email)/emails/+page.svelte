@@ -42,6 +42,7 @@
 		withdrawal_confirmation: 'Withdrawal',
 		support_forward: 'Support (forward)',
 		support_reply: 'Support',
+		security_notice: 'Security',
 		unknown: 'Unknown'
 	};
 
@@ -57,6 +58,7 @@
 		withdrawal_confirmation: 'bg-amber-100 text-amber-700',
 		support_forward: 'bg-indigo-100 text-indigo-700',
 		support_reply: 'bg-indigo-100 text-indigo-700',
+		security_notice: 'bg-rose-100 text-rose-700',
 		unknown: 'bg-gray-100 text-gray-600'
 	};
 

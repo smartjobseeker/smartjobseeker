@@ -2,6 +2,7 @@ import type { PageServerLoad } from './$types';
 import { redirectIfAuthenticated } from '#lib/server/auth/guards.ts';
 import { registrationOpen } from '#lib/server/auth/registration.ts';
 import { featureTeaserFor, safeRedirectPath } from '#lib/feature-teasers.ts';
+import { supportAddress } from '#lib/server/support/address.ts';
 
 export const load: PageServerLoad = async (event) => {
 	// The page `requireAuth` sent the visitor here from. Only a path on this
@@ -19,6 +20,10 @@ export const load: PageServerLoad = async (event) => {
 		// The email confirmation link lands here (signup's `callbackURL`), and
 		// better-auth appends `error` to it when the token was bad.
 		verified: event.url.searchParams.has('verified'),
-		verifyError: event.url.searchParams.get('error')
+		verifyError: event.url.searchParams.get('error'),
+		// Where someone locked out of two-step sign-in writes to. The support
+		// address only: this page is public, and an operator's own address is
+		// not ours to print on it.
+		supportEmail: supportAddress()
 	};
 };

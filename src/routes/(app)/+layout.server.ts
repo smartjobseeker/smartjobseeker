@@ -50,6 +50,7 @@ export const load: LayoutServerLoad = async (event) => {
 			profiles: [],
 			selectedProfile: null,
 			adminUser,
+			rightsWithheld: event.locals.rightsWithheld ?? false,
 			creditBalance: undefined,
 			paymentIssue: null,
 			unreadNotifications: 0,
@@ -117,6 +118,9 @@ export const load: LayoutServerLoad = async (event) => {
 		profiles,
 		selectedProfile,
 		adminUser,
+		// The account's admin or staff rights are off until it turns two-step
+		// sign-in on: the layout says so, since the admin menu is simply gone.
+		rightsWithheld: event.locals.rightsWithheld ?? false,
 		creditBalance,
 		paymentIssue,
 		unreadNotifications,

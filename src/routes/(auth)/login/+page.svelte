@@ -21,6 +21,51 @@
 	let error = $state('');
 	let loading = $state(false);
 
+	// Two-step sign-in. The password was right and the account asks for a
+	// second step: the server answers `twoFactorRedirect` and keeps the sign-in
+	// open for ten minutes, waiting for a code from the authenticator app or
+	// one of the backup codes.
+	let step = $state<'password' | 'code'>('password');
+	let code = $state('');
+	let useBackupCode = $state(false);
+
+	/** What the server says about a code, in words, and whether it ends the sign-in. */
+	const CODE_ERRORS: Record<string, { message: string; startOver?: boolean }> = {
+		INVALID_CODE: {
+			message: 'That code is not right. Codes change every 30 seconds: enter the one showing now.'
+		},
+		INVALID_BACKUP_CODE: { message: 'That is not one of your unused backup codes.' },
+		TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE: {
+			message: 'Too many wrong codes. Sign in again to try once more.',
+			startOver: true
+		},
+		ACCOUNT_TEMPORARILY_LOCKED: {
+			message: 'Too many wrong codes. Signing in to this account is locked for 15 minutes.',
+			startOver: true
+		},
+		INVALID_TWO_FACTOR_COOKIE: {
+			message: 'That took longer than ten minutes. Sign in again.',
+			startOver: true
+		}
+	};
+
+	function startOver() {
+		step = 'password';
+		password = '';
+		code = '';
+		useBackupCode = false;
+	}
+
+	function signedIn() {
+		track('login_succeeded');
+
+		// Redirect to the intended page or dashboard
+		// The fallback is resolved; `redirectTo` is the ?redirect= param the login
+		// page was reached with, so it is a runtime string and not a route id.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
+		goto(data.redirectTo || resolve('home'));
+	}
+
 	// Sign-in runs entirely in the client (better-auth has no server action
 	// here), so before hydration the submit button has no handler. A click that
 	// landed in that window triggered the browser's own form submission — a
@@ -52,13 +97,47 @@
 				return;
 			}
 
-			track('login_succeeded');
+			// Not signed in yet: the account has two-step sign-in on.
+			if ((result.data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
+				step = 'code';
+				code = '';
+				return;
+			}
 
-			// Redirect to the intended page or dashboard
-			// The fallback is resolved; `redirectTo` is the ?redirect= param the login
-			// page was reached with, so it is a runtime string and not a route id.
-			// eslint-disable-next-line svelte/no-navigation-without-resolve
-			goto(data.redirectTo || resolve('home'));
+			signedIn();
+		} catch (err) {
+			error = err instanceof Error ? err.message : 'An error occurred';
+		} finally {
+			loading = false;
+		}
+	}
+
+	async function handleCode(e: Event) {
+		e.preventDefault();
+		error = '';
+		loading = true;
+
+		try {
+			// Typed with the spaces an app shows it in, or without the dash a
+			// backup code is printed with: both are the same code.
+			const entered = code.replace(/\s+/g, '');
+			const result = useBackupCode
+				? await authClient.twoFactor.verifyBackupCode({
+						code: /^[A-Za-z0-9]{10}$/.test(entered)
+							? `${entered.slice(0, 5)}-${entered.slice(5)}`
+							: entered
+					})
+				: await authClient.twoFactor.verifyTotp({ code: entered });
+
+			if (result.error) {
+				const known = CODE_ERRORS[result.error.code ?? ''];
+				error = known?.message ?? result.error.message ?? 'That did not work. Try again.';
+				if (known?.startOver) startOver();
+				else code = '';
+				return;
+			}
+
+			signedIn();
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'An error occurred';
 		} finally {
@@ -112,13 +191,29 @@
 						? 'lg:text-left lg:text-2xl'
 						: 'mt-6'}"
 				>
-					{#if data.teaser}
+					{#if step === 'code'}
+						Enter your code
+					{:else if data.teaser}
 						{data.verified ? 'Sign in to continue' : 'Already have an account?'}
 					{:else}
 						Sign in to your account
 					{/if}
 				</h2>
-				{#if data.teaser}
+				{#if step === 'code'}
+					<p
+						class="mt-2 text-center text-sm text-[var(--dash-text-secondary)] {data.teaser
+							? 'lg:text-left'
+							: ''}"
+					>
+						{#if useBackupCode}
+							Enter one of the backup codes you saved when you turned two-step sign-in on. Each
+							works once.
+						{:else}
+							This account has two-step sign-in on. Open your authenticator app and enter the
+							six-digit code it shows for Smart Job Seeker.
+						{/if}
+					</p>
+				{:else if data.teaser}
 					<p class="mt-2 text-center text-sm text-[var(--dash-text-secondary)] lg:text-left">
 						Sign in and you'll go straight to {data.teaser.title}.
 					</p>
@@ -139,71 +234,154 @@
 					</p>
 				</div>
 			{/if}
-			<!-- No method="POST": submission is handled in JS, and a native POST here
-	         would only ever 405. Without it a stray submit re-renders the page. -->
-			<form class="mt-8 space-y-6" onsubmit={handleSubmit}>
-				{#if error}
-					<div class="rounded-md bg-red-50 p-4">
-						<p class="text-sm text-red-700">{error}</p>
-					</div>
-				{/if}
+			{#if step === 'code'}
+				<form class="mt-8 space-y-6" onsubmit={handleCode}>
+					{#if error}
+						<div class="rounded-md bg-red-50 p-4">
+							<p class="text-sm text-red-700">{error}</p>
+						</div>
+					{/if}
 
-				<div class="-space-y-px rounded-md shadow-sm">
 					<div>
-						<label for="email" class="sr-only">Email address</label>
+						<label for="sign-in-code" class="sr-only">
+							{useBackupCode ? 'Backup code' : 'Code from your authenticator app'}
+						</label>
+						<!-- The one field of a step the person has just been moved to. -->
+						<!-- svelte-ignore a11y_autofocus -->
 						<input
-							id="email"
-							type="email"
-							autocomplete="email"
-							bind:value={email}
+							id="sign-in-code"
+							type="text"
+							inputmode={useBackupCode ? 'text' : 'numeric'}
+							autocomplete="one-time-code"
+							autocapitalize="off"
+							spellcheck="false"
+							autofocus
+							bind:value={code}
 							required
-							class="relative block w-full appearance-none rounded-none rounded-t-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] placeholder-[var(--dash-text-muted)] transition-colors focus:z-10 focus:border-[var(--dash-primary)] focus:ring-[var(--dash-primary)] focus:outline-none sm:text-sm"
-							placeholder="Email address"
+							class="relative block w-full appearance-none rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-center font-mono text-lg tracking-widest text-[var(--dash-text)] placeholder-[var(--dash-text-muted)] transition-colors focus:z-10 focus:border-[var(--dash-primary)] focus:ring-[var(--dash-primary)] focus:outline-none"
+							placeholder={useBackupCode ? 'xxxxx-xxxxx' : '000000'}
 						/>
 					</div>
-					<div>
-						<label for="password" class="sr-only">Password</label>
-						<input
-							id="password"
-							type="password"
-							autocomplete="current-password"
-							bind:value={password}
-							required
-							class="relative block w-full appearance-none rounded-none rounded-b-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] placeholder-[var(--dash-text-muted)] transition-colors focus:z-10 focus:border-[var(--dash-primary)] focus:ring-[var(--dash-primary)] focus:outline-none sm:text-sm"
-							placeholder="Password"
-						/>
-					</div>
-				</div>
 
-				<div class="flex items-center justify-between">
-					<div class="text-sm">
-						<a
-							href={resolve('forgot-password')}
+					<div>
+						<button
+							type="submit"
+							disabled={loading || !code.trim()}
+							class="group relative flex w-full justify-center rounded-md border border-transparent bg-[var(--dash-primary)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] focus:ring-2 focus:ring-[var(--dash-primary)] focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							{#if loading}
+								<Spinner size="w-4 h-4" class="mr-2" />
+								Checking...
+							{:else}
+								Sign in
+							{/if}
+						</button>
+					</div>
+
+					<div class="flex items-center justify-between text-sm">
+						<button
+							type="button"
+							onclick={() => {
+								useBackupCode = !useBackupCode;
+								code = '';
+								error = '';
+							}}
 							class="font-medium text-[var(--dash-primary)] hover:opacity-80"
 						>
-							Forgot your password?
-						</a>
+							{useBackupCode ? 'Use the app instead' : 'Use a backup code'}
+						</button>
+						<button
+							type="button"
+							onclick={() => {
+								error = '';
+								startOver();
+							}}
+							class="text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
+						>
+							Start over
+						</button>
 					</div>
-				</div>
 
-				<div>
-					<button
-						type="submit"
-						disabled={loading || !hydrated}
-						class="group relative flex w-full justify-center rounded-md border border-transparent bg-[var(--dash-primary)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] focus:ring-2 focus:ring-[var(--dash-primary)] focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-					>
-						{#if loading}
-							<Spinner size="w-4 h-4" class="mr-2" />
-							Signing in...
+					<p class="text-center text-xs text-[var(--dash-text-muted)]">
+						No app and no backup codes left?
+						{#if data.supportEmail}
+							Write to <a class="underline" href="mailto:{data.supportEmail}">
+								{data.supportEmail}
+							</a> from this account's address and we will help you back in.
 						{:else}
-							Sign in
+							Ask whoever runs this site to reset two-step sign-in for your account.
 						{/if}
-					</button>
-				</div>
-			</form>
+					</p>
+				</form>
+			{:else}
+				<!-- No method="POST": submission is handled in JS, and a native POST here
+	         would only ever 405. Without it a stray submit re-renders the page. -->
+				<form class="mt-8 space-y-6" onsubmit={handleSubmit}>
+					{#if error}
+						<div class="rounded-md bg-red-50 p-4">
+							<p class="text-sm text-red-700">{error}</p>
+						</div>
+					{/if}
+
+					<div class="-space-y-px rounded-md shadow-sm">
+						<div>
+							<label for="email" class="sr-only">Email address</label>
+							<input
+								id="email"
+								type="email"
+								autocomplete="email"
+								bind:value={email}
+								required
+								class="relative block w-full appearance-none rounded-none rounded-t-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] placeholder-[var(--dash-text-muted)] transition-colors focus:z-10 focus:border-[var(--dash-primary)] focus:ring-[var(--dash-primary)] focus:outline-none sm:text-sm"
+								placeholder="Email address"
+							/>
+						</div>
+						<div>
+							<label for="password" class="sr-only">Password</label>
+							<input
+								id="password"
+								type="password"
+								autocomplete="current-password"
+								bind:value={password}
+								required
+								class="relative block w-full appearance-none rounded-none rounded-b-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] placeholder-[var(--dash-text-muted)] transition-colors focus:z-10 focus:border-[var(--dash-primary)] focus:ring-[var(--dash-primary)] focus:outline-none sm:text-sm"
+								placeholder="Password"
+							/>
+						</div>
+					</div>
+
+					<div class="flex items-center justify-between">
+						<div class="text-sm">
+							<a
+								href={resolve('forgot-password')}
+								class="font-medium text-[var(--dash-primary)] hover:opacity-80"
+							>
+								Forgot your password?
+							</a>
+						</div>
+					</div>
+
+					<div>
+						<button
+							type="submit"
+							disabled={loading || !hydrated}
+							class="group relative flex w-full justify-center rounded-md border border-transparent bg-[var(--dash-primary)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] focus:ring-2 focus:ring-[var(--dash-primary)] focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							{#if loading}
+								<Spinner size="w-4 h-4" class="mr-2" />
+								Signing in...
+							{:else}
+								Sign in
+							{/if}
+						</button>
+					</div>
+				</form>
+			{/if}
 
 			<p class="text-center text-sm text-[var(--dash-text-muted)]">
-				{#if offerSignup}
+				{#if step === 'code'}
+					<!-- Nothing to offer here: the person is halfway through signing in. -->
+				{:else if offerSignup}
 					New here?
 					{@render signupLink(
 						'Create an account',

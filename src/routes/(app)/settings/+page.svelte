@@ -15,6 +15,7 @@
 	import { resolve } from '$app/paths';
 	import { authClient } from '#lib/auth-client.ts';
 	import Card from '../components/Card.svelte';
+	import TwoStepSignIn from './TwoStepSignIn.svelte';
 	import SectionHeader from '../profile/components/SectionHeader.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { autoSaveField, diffPayload, recordsEqual } from '#lib/components/auto-save.svelte.ts';
@@ -436,6 +437,16 @@
 			{/if}
 		</div>
 	</Card>
+
+	<!-- The id is where the admin gate sends an admin whose rights are held
+	     back for want of this (auth/second-factor.ts). -->
+	{#if data.secondFactor}
+		<div id="two-step">
+			<Card padding="lg">
+				<TwoStepSignIn {...data.secondFactor} />
+			</Card>
+		</div>
+	{/if}
 
 	<div id="timezone">
 		<Card padding="lg">

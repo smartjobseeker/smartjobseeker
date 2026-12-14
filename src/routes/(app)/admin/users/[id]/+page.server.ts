@@ -18,6 +18,11 @@ import {
 	SubscriptionCancelError
 } from '#lib/server/account/delete.ts';
 import { forgetAccountInAccessLog } from '#lib/server/admin-access/log.ts';
+import {
+	resetSecondFactor,
+	rightsNeedSecondFactor,
+	secondFactorNotice
+} from '#lib/server/auth/second-factor.ts';
 import { suspendAccount, unsuspendAccount } from '#lib/server/account/suspend.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
@@ -74,7 +79,9 @@ export const load: PageServerLoad = adminLoad(async ({ params, parent }) => {
 		subscription,
 		creditBalance,
 		recentTransactions,
-		planOptions: Object.keys(PLAN_LIMITS) as PlanId[]
+		planOptions: Object.keys(PLAN_LIMITS) as PlanId[],
+		// Whether a flag without two-step sign-in is a flag that does not count.
+		rightsNeedSecondFactor: rightsNeedSecondFactor()
 	};
 });
 
@@ -156,6 +163,41 @@ export const actions: Actions = {
 			.set({ emailVerified: false, updatedAt: new Date() })
 			.where(eq(usersTable.id, params.id));
 		return { success: true, message: 'Email address marked as unverified.' };
+	},
+
+	/**
+	 * Take two-step sign-in off an account whose owner has lost both the
+	 * authenticator app and the backup codes, which is the one case nobody can
+	 * get out of alone. Signs the account out everywhere and tells its address,
+	 * so a reset the owner did not ask for does not pass unseen.
+	 *
+	 * Not for the admin's own account: that goes through Settings, with the
+	 * password. It gives nobody a way in, since the password is still needed,
+	 * and an admin whose second step is reset loses the admin pages until it
+	 * is on again (auth/second-factor.ts).
+	 */
+	reset_two_factor: async ({ locals, params }) => {
+		if (!locals.user?.is_admin) {
+			return fail(403, { error: 'Admin access required' });
+		}
+		if (params.id === locals.user.id) {
+			return fail(400, { error: 'Turn your own off under Settings, with your password' });
+		}
+		const target = await db.query.users.findFirst({
+			where: eq(usersTable.id, params.id),
+			columns: { id: true, email: true }
+		});
+		if (!target) return fail(404, { error: 'User not found' });
+		if (!(await resetSecondFactor(target.id))) {
+			return fail(400, { error: 'Two-step sign-in is not on for this account' });
+		}
+		await sendEmail(secondFactorNotice(target, 'reset')).catch((err) =>
+			console.error('[admin] Failed to send the two-step reset notice:', err)
+		);
+		return {
+			success: true,
+			message: 'Two-step sign-in is off for this account, and it is signed out everywhere.'
+		};
 	},
 
 	/**

@@ -28,7 +28,8 @@ export type EmailType =
 	| 'invite'
 	| 'purchase_confirmation'
 	| 'withdrawal_confirmation'
-	| 'support_reply';
+	| 'support_reply'
+	| 'security_notice';
 
 export async function sendEmail(options: {
 	to: string;
