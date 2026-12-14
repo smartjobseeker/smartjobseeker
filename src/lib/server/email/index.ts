@@ -9,6 +9,7 @@ import { getEnv } from '#lib/tools/get-env.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { sent_emails } from '#lib/server/db/schema.ts';
 import { isReservedAddress } from './reserved-address.ts';
+import { htmlToText } from './plain-text.ts';
 
 /**
  * The global endpoint hands a request to the region nearest to where it came
@@ -36,6 +37,11 @@ export async function sendEmail(options: {
 	to: string;
 	subject: string;
 	html: string;
+	/**
+	 * The plain text part. Left out, it is read off `html`
+	 * (`plain-text.ts`); a mail written as text in the first place passes it.
+	 */
+	text?: string;
 	/** Where an answer goes, when that is not the sender. */
 	replyTo?: string;
 	/** The sender, when it is not SJS_EMAIL_FROM: "Name <address>" or an address. */
@@ -79,6 +85,7 @@ export async function sendEmail(options: {
 				to: [options.to],
 				subject: options.subject,
 				html_body: options.html,
+				text_body: options.text ?? htmlToText(options.html),
 				...customHeaders(options)
 			})
 		});

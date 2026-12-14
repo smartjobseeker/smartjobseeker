@@ -60,4 +60,27 @@ describe('sendEmail', () => {
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(logged).toEqual([expect.objectContaining({ to: 'alex@acme.io', status: 'sent' })]);
 	});
+
+	it('sends a text part with the HTML, read off it unless one is given', async () => {
+		const body = (call: number) =>
+			JSON.parse((fetchMock.mock.calls[call] as unknown as [string, { body: string }])[1].body);
+
+		await sendEmail({
+			to: 'alex@acme.io',
+			subject: 'Reset your password',
+			html: '<p>Follow <a href="https://sjs.example/reset/t0k?cb=%2F&amp;x=1">this link</a>.</p>'
+		});
+		await sendEmail({
+			to: 'alex@acme.io',
+			subject: 'Notice',
+			html: '<p>Hello</p>',
+			text: 'Hello, as written'
+		});
+
+		expect(body(0)).toMatchObject({
+			html_body: expect.stringContaining('<a href='),
+			text_body: 'Follow this link (https://sjs.example/reset/t0k?cb=%2F&x=1).'
+		});
+		expect(body(1).text_body).toBe('Hello, as written');
+	});
 });

@@ -143,6 +143,7 @@ export async function sendNotice(
 		to: recipient.email,
 		subject: message.subject,
 		html: noticeHtml(message.text),
+		text: message.text.replace(/\r\n?/g, '\n').trim(),
 		from: supportSender() ?? undefined,
 		replyTo: supportAddress() ?? undefined,
 		type: 'service_notice',

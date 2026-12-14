@@ -126,12 +126,14 @@ describe('sendNotice', () => {
 	it('sends from support, with the answer going there, and marks the mail', async () => {
 		await sendNotice(
 			{ id: 'u1', email: 'a@acme.io', unconfirmed: false },
-			{ subject: 'Subject', text: 'Hello\n\nBye', fingerprint: 'abc' }
+			{ subject: 'Subject', text: 'Hello\r\n\r\nBye\n', fingerprint: 'abc' }
 		);
 		expect(mockSend).toHaveBeenCalledWith({
 			to: 'a@acme.io',
 			subject: 'Subject',
 			html: '<p>Hello</p>\n<p>Bye</p>',
+			// The text it was written as, not one read back off the HTML.
+			text: 'Hello\n\nBye',
 			from: 'Smart Job Seeker Support <support@sjs.example>',
 			replyTo: 'support@sjs.example',
 			type: 'service_notice',
