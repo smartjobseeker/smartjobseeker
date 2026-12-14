@@ -2433,9 +2433,11 @@ export const account_deletions = pgTable(
  * ends the window (`SJS_ADMIN_ACCESS_LOG_DAYS`, a year unless set).
  *
  * Neither account column is a foreign key, because the record has to outlive
- * the accounts it names. An erasure replaces the account's id with the same
- * opaque reference `account_deletions` keeps (`erased:<sha256>`), so the row
- * still says that an account was opened and no longer says whose.
+ * the accounts it names. An erasure replaces the id of the account that was
+ * looked at with the same opaque reference `account_deletions` keeps
+ * (`erased:<sha256>`), so the row still says that an account was opened and
+ * no longer says whose. The id of the account whose rights were used is
+ * never replaced.
  */
 export const admin_access_log = pgTable(
 	'admin_access_log',

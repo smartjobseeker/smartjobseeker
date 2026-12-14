@@ -19,7 +19,7 @@ export interface AccessAccount {
 	id: string;
 	name: string | null;
 	email: string | null;
-	/** The account was erased; the row keeps an opaque reference in its place. */
+	/** The account no longer exists. The row keeps an id or an opaque reference. */
 	erased: boolean;
 }
 
@@ -81,7 +81,9 @@ export async function listAdminAccess(
 		id,
 		name: byId.get(id)?.name ?? null,
 		email: byId.get(id)?.email ?? null,
-		erased: id.startsWith('erased:')
+		// Marked as erased, or an id nothing answers to any more: the account
+		// behind an admin's own id is gone the same way, without a mark.
+		erased: id.startsWith('erased:') || !byId.has(id)
 	});
 
 	return {

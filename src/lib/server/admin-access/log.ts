@@ -139,9 +139,9 @@ export function recordableQuery(search: URLSearchParams): {
  * Some pages ask the same thing again every few seconds while they are open:
  * a status that refreshes, and on the dev box the live view, whose every file
  * asks `/api/admin/session` first. One row per repeat would bury the rows that
- * say something. A repeat within the window is the same person looking at the
- * same thing, so it adds nothing. Only reads are held back: every write is its
- * own row.
+ * say something. A repeat within the window, from the same address and the
+ * same browser, is the same person looking at the same thing, so it adds
+ * nothing. Only reads are held back: every write is its own row.
  */
 export const REPEAT_WINDOW_MS = 5 * 60 * 1000;
 const REPEAT_KEYS_MAX = 5000;
@@ -156,7 +156,12 @@ function repeatKey(entry: AdminAccessEntry): string {
 		entry.targetUserId ?? '',
 		entry.path,
 		entry.query ?? '',
-		entry.subject ?? ''
+		entry.subject ?? '',
+		// Where it came from is part of what a repeat is. The same read from
+		// another address or another browser is the thing the record most needs
+		// to show: someone else on the admin's session.
+		entry.ipAddress ?? '',
+		entry.userAgent ?? ''
 	].join('|');
 }
 
@@ -219,14 +224,23 @@ export function erasedAccountMark(accountRef: string): string {
 }
 
 /**
- * Take an erased account's id out of the record, and keep the record.
+ * Take an erased account out of the record as the one who was looked at, and
+ * keep the record.
  *
  * The rows stay, because "an admin opened this account on that day" is what
  * the record is for and an erasure does not make it untrue. What goes is the
- * id: it is replaced with the opaque reference `account_deletions` keeps, in
- * the account columns and wherever the path or the query carried it. Someone
- * who still holds the id can find the rows by hashing it. Nobody else can tell
- * whose they were.
+ * id of the account that was opened: it is replaced with the opaque reference
+ * `account_deletions` keeps, in `target_user_id` and wherever the path or the
+ * query carried it. Someone who still holds the id can find the rows by
+ * hashing it. Nobody else can tell whose they were.
+ *
+ * **`admin_user_id` is never rewritten.** That column says whose rights were
+ * used, and it is the half of a row an erasure must not be able to blur: if
+ * deleting an account also took its id off what it had done as an admin,
+ * deleting the account would be the way to cover the tracks. An account that
+ * was an admin and is erased therefore leaves its id here, pointing at no
+ * account, until the rows reach the end of their window. The one place it is
+ * replaced is a path that names it as the account being looked at.
  *
  * Runs before the user row is deleted and can be run again: a second pass
  * finds nothing left to replace.
@@ -238,14 +252,12 @@ export async function forgetAccountInAccessLog(userId: string, accountRef: strin
 	await db
 		.update(admin_access_log)
 		.set({
-			admin_user_id: sql`CASE WHEN ${admin_access_log.admin_user_id} = ${userId} THEN ${mark} ELSE ${admin_access_log.admin_user_id} END`,
 			target_user_id: sql`CASE WHEN ${admin_access_log.target_user_id} = ${userId} THEN ${mark} ELSE ${admin_access_log.target_user_id} END`,
 			path: sql`replace(${admin_access_log.path}, ${userId}, 'erased')`,
 			query: sql`replace(${admin_access_log.query}, ${userId}, 'erased')`
 		})
 		.where(
 			or(
-				eq(admin_access_log.admin_user_id, userId),
 				eq(admin_access_log.target_user_id, userId),
 				sql`strpos(${admin_access_log.path}, ${userId}) > 0`,
 				sql`strpos(coalesce(${admin_access_log.query}, ''), ${userId}) > 0`

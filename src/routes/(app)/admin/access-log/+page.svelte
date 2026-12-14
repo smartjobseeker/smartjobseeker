@@ -67,7 +67,7 @@
 		erased: boolean;
 		id: string;
 	}) {
-		if (account.erased) return 'an erased account';
+		if (account.erased) return `a deleted account (${account.id.slice(0, 14)})`;
 		return account.name || account.email || `account ${account.id.slice(0, 8)}`;
 	}
 </script>

@@ -108,6 +108,26 @@ interface StaffReach {
 }
 
 /**
+ * A route parameter that is a number written the plain way, or null.
+ *
+ * The handlers behind these routes each read the parameter their own way
+ * (`parseInt`, with and without a radix), and those take `123abc` for 123 and
+ * `0x7b` for 123 too. A stricter reading here would call such a path "not a
+ * number" and leave no row, while the handler went on to open job 123. So
+ * only plain digits are looked up, and anything else is written down as it
+ * was sent (`unreadSubject`): the record errs towards one row too many.
+ */
+function plainId(raw: string | undefined): number | null {
+	if (!raw || !/^\d{1,15}$/.test(raw)) return null;
+	return Number(raw);
+}
+
+/** The subject for a parameter that was not a plain number: `job:?123abc`. */
+function unreadSubject(type: string, raw: string | undefined): string {
+	return `${type}:?${(raw ?? '').replace(/[^\w.:-]/g, '_').slice(0, 40)}`;
+}
+
+/**
  * The routes outside the admin area where staff rights reach what is not the
  * viewer's own, for the ones with too many handlers to say so one by one: a
  * job's page has a dozen actions, and every one of them works on any job for
@@ -123,8 +143,8 @@ export const STAFF_REACH: StaffReach[] = [
 		// the endpoints under it). A job the account holds is its own.
 		routes: ['/(app)/jobs/[id]', '/api/jobs/[id]'],
 		opens: async (event, viewer) => {
-			const jobId = Number(event.params.id);
-			if (!Number.isInteger(jobId)) return null;
+			const jobId = plainId(event.params.id);
+			if (jobId === null) return { subject: unreadSubject('job', event.params.id) };
 			if (await accountMaySeeJob(jobId, viewer.id)) return null;
 			return { subject: `job:${jobId}` };
 		}
@@ -134,8 +154,8 @@ export const STAFF_REACH: StaffReach[] = [
 		routes: ['/api/feedback/[id]'],
 		opens: async (event, viewer) => {
 			if (!viewer.is_admin) return null;
-			const ticketId = Number(event.params.id);
-			if (!Number.isInteger(ticketId)) return null;
+			const ticketId = plainId(event.params.id);
+			if (ticketId === null) return { subject: unreadSubject('ticket', event.params.id) };
 			const ticket = await db.query.user_feedback.findFirst({
 				where: eq(user_feedback.id, ticketId),
 				columns: { user_id: true, account_user_id: true }

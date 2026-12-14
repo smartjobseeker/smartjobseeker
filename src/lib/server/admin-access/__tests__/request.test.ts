@@ -188,6 +188,36 @@ describe('staffReachEntry', () => {
 		expect(mockHolds).toHaveBeenCalledWith(123, 'staff-1');
 	});
 
+	it.each(['123abc', '0x7b', '1e2', '12 ', '-5', ''])(
+		'writes the path down as sent when the job number is %j, which a handler may still read',
+		async (raw) => {
+			// `parseInt('123abc')` is 123: a stricter reading here would leave no
+			// row for a job the page went on to open.
+			const e = event({
+				routeId: '/(app)/jobs/[id]',
+				path: '/jobs/x',
+				params: { id: raw },
+				user: STAFF
+			});
+			const entry = await staffReachEntry(e);
+			expect(entry).toMatchObject({ kind: 'staff' });
+			expect(entry?.subject).toMatch(/^job:\?[\w.:-]*$/);
+			expect(mockHolds).not.toHaveBeenCalled();
+		}
+	);
+
+	it('does the same for a ticket number that is not plain digits', async () => {
+		const e = event({
+			routeId: '/api/feedback/[id]/reply',
+			path: '/api/feedback/45x/reply',
+			method: 'POST',
+			params: { id: '45x' },
+			user: ADMIN
+		});
+		expect(await staffReachEntry(e)).toMatchObject({ kind: 'staff', subject: 'ticket:?45x' });
+		expect(mockTicket).not.toHaveBeenCalled();
+	});
+
 	it('leaves no row for a job the account holds', async () => {
 		mockHolds.mockResolvedValue(true);
 		expect(await staffReachEntry(job(STAFF))).toBeNull();

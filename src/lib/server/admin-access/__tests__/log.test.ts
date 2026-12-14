@@ -130,7 +130,10 @@ describe('writeAdminAccess', () => {
 		['another account', { targetUserId: 'user-2' }],
 		['another path', { path: '/admin/files' }],
 		['another record on the same page', { query: 'fileId=abc' }],
-		['another kind', { kind: 'as_user' as const }]
+		['another kind', { kind: 'as_user' as const }],
+		// Someone else on the admin's session is what the record is for.
+		['the same read from another address', { ipAddress: '198.51.100.9' }],
+		['the same read from another browser', { userAgent: 'other' }]
 	])('does not take %s for a repeat', async (_label, over) => {
 		await writeAdminAccess(entry(), 1);
 		await writeAdminAccess(entry(over), 2);
@@ -159,17 +162,23 @@ describe('writeAdminAccess', () => {
 });
 
 describe('forgetAccountInAccessLog', () => {
-	it('replaces the id and keeps the rows', async () => {
+	it('replaces the id of the account that was looked at, and keeps the rows', async () => {
 		await forgetAccountInAccessLog('user-9', 'abc123');
 
 		expect(mockUpdate).toHaveBeenCalledTimes(1);
 		expect(Object.keys(mockSet.mock.calls[0][0]).sort()).toEqual([
-			'admin_user_id',
 			'path',
 			'query',
 			'target_user_id'
 		]);
 		expect(erasedAccountMark('abc123')).toBe('erased:abc123');
+	});
+
+	it('never rewrites whose rights were used', async () => {
+		// Deleting an account must not be a way to take its name off what it
+		// did as an admin.
+		await forgetAccountInAccessLog('admin-1', 'abc123');
+		expect(mockSet.mock.calls[0][0]).not.toHaveProperty('admin_user_id');
 	});
 
 	it('does nothing for an empty id, which every path would match', async () => {
