@@ -12,6 +12,7 @@ import {
 	buildRemover,
 	cleanEntry,
 	entryProblem,
+	importWithoutListedPeople,
 	isEmptyEntry,
 	redactJson,
 	REMOVED_MARK,
@@ -391,10 +392,60 @@ describe('redactJson', () => {
 		expect(record.id).toBe(700900123);
 	});
 
+	it('hands back a date, or anything else that is not a plain record, as it was', () => {
+		const posted = new Date('2026-12-01T00:00:00Z');
+		const bytes = Buffer.from('Dana Reyes');
+		const result = redactJson({ poster: 'Dana Reyes', posted, bytes }, remover);
+		expect(result.value.poster).toBe(REMOVED_MARK);
+		expect(result.value.posted).toBe(posted);
+		expect(result.value.bytes).toBe(bytes);
+	});
+
 	it('hands back the same object when nothing matched', () => {
 		const record = { company: 'Acme Corp', tags: ['python'] };
 		expect(redactJson(record, remover).value).toBe(record);
 		expect(redactJson(record, buildRemover([])).value).toBe(record);
+	});
+});
+
+describe('importWithoutListedPeople', () => {
+	const remover = buildRemover([entry({ names: ['Dana Reyes'] })]);
+	const read = {
+		title: 'Assistant to Dana Reyes',
+		job_poster: 'Dana Reyes (Lead Recruiter)' as string | null,
+		location: 'Office of Dana Reyes, Lisbon',
+		responsibilities: ['Report to Dana Reyes', 'Build services'],
+		salary_min: 60000,
+		date_posted: new Date('2026-12-01T00:00:00Z')
+	};
+
+	// A name can stand in any field an import fills, so none is left out.
+	it('takes them out of every text an import read, and empties the poster', () => {
+		expect(importWithoutListedPeople(read, remover)).toEqual({
+			value: {
+				title: `Assistant to ${REMOVED_MARK}`,
+				job_poster: null,
+				location: `Office of ${REMOVED_MARK}, Lisbon`,
+				responsibilities: [`Report to ${REMOVED_MARK}`, 'Build services'],
+				salary_min: 60000,
+				date_posted: read.date_posted
+			},
+			removed: 4
+		});
+	});
+
+	it('empties a poster that carries the mark, also when nobody is on the list', () => {
+		const marked = { ...read, title: 'Engineer', job_poster: `${REMOVED_MARK} (Lead Recruiter)` };
+		const result = importWithoutListedPeople(marked, buildRemover([]));
+		expect(result.value.job_poster).toBeNull();
+		expect(result.value.title).toBe('Engineer');
+		expect(result.removed).toBe(1);
+	});
+
+	it('hands back what it was given when it names nobody', () => {
+		const other = { title: 'Engineer', job_poster: 'Acme Corp' as string | null };
+		expect(importWithoutListedPeople(other, remover)).toEqual({ value: other, removed: 0 });
+		expect(importWithoutListedPeople(other, remover).value).toBe(other);
 	});
 });
 
@@ -432,6 +483,9 @@ describe('withoutListedPeople', () => {
 			title: `Assistant to ${REMOVED_MARK}`,
 			company: `${REMOVED_MARK} Recruitment`
 		});
+		expect(
+			withoutListedPeople({ office_location: 'Office of Dana Reyes, Lisbon' }, remover)?.changes
+		).toEqual({ office_location: `Office of ${REMOVED_MARK}, Lisbon` });
 	});
 
 	// A page cleaned before a model read it comes back with the mark where the

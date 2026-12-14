@@ -302,8 +302,8 @@ export function buildRemover(entries: Partial<RemovalEntry>[]): Remover {
  *
  * For the copies of a posting that are kept as structure and not as text: a
  * feed's own record of it, the fields a model read out of it. Only string
- * values are touched, so the structure stays what it was. The same object is
- * returned when nothing in it matched.
+ * values are touched, so the structure stays what it was, dates and numbers
+ * included. The same object is returned when nothing in it matched.
  */
 export function redactJson<T>(value: T, remover: Remover): { value: T; removed: number } {
 	if (remover.empty) return { value, removed: 0 };
@@ -315,7 +315,10 @@ export function redactJson<T>(value: T, remover: Remover): { value: T; removed: 
 			return result.text;
 		}
 		if (Array.isArray(node)) return node.map(walk);
-		if (node && typeof node === 'object') {
+		// A plain record is walked. Anything else that is an object (a date, a
+		// buffer) is not text, and is handed back as it is.
+		const kind = node && typeof node === 'object' ? Object.getPrototypeOf(node) : undefined;
+		if (kind === Object.prototype || kind === null) {
 			return Object.fromEntries(
 				Object.entries(node as Record<string, unknown>).map(([key, child]) => [key, walk(child)])
 			);
@@ -335,6 +338,7 @@ export interface PostingText {
 	description_compact?: string | null;
 	source_html_stripped?: string | null;
 	company_description?: string | null;
+	office_location?: string | null;
 }
 
 const TEXT_FIELDS = [
@@ -343,7 +347,8 @@ const TEXT_FIELDS = [
 	'job_description',
 	'description_compact',
 	'source_html_stripped',
-	'company_description'
+	'company_description',
+	'office_location'
 ] as const;
 
 /** What `withoutListedPeople` changed: the poster is emptied, a text is rewritten. */
@@ -388,4 +393,23 @@ export function withoutListedPeople(
 		}
 	}
 	return removed > 0 ? { changes, removed } : null;
+}
+
+/**
+ * Everything an import read out of a posting, with the listed details taken
+ * out of every text in it, whatever the field: a name can stand in a location
+ * or in a list of responsibilities as well as in the description. This is
+ * for what an import is about to match and store, where `withoutListedPeople`
+ * is for a row that is stored already, column by column.
+ *
+ * The poster is emptied when it named a listed person, or carries the mark
+ * left for one, for the reason given there.
+ */
+export function importWithoutListedPeople<T extends { job_poster?: string | null }>(
+	fields: T,
+	remover: Remover
+): { value: T; removed: number } {
+	const cleaned = redactJson(fields, remover);
+	if (!cleaned.value.job_poster?.includes(REMOVED_MARK)) return cleaned;
+	return { value: { ...cleaned.value, job_poster: null }, removed: Math.max(cleaned.removed, 1) };
 }

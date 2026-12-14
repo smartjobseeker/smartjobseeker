@@ -21,7 +21,7 @@ import { addMatchJob } from '#lib/server/queue/match-queue.ts';
 import { getSelectedProfileId } from '../../profile/utils';
 import { isStaffViewer } from '#lib/server/auth/guards.ts';
 import { accountMaySeeJob } from '#lib/server/jobs/job-access.ts';
-import { withoutListedPeople } from '#lib/server/jobs/person-removal.ts';
+import { importWithoutListedPeople } from '#lib/server/jobs/person-removal.ts';
 import { currentRemover } from '#lib/server/jobs/posting-removals.ts';
 import { parseJobDescription } from '#lib/server/jobs/parse-job-description.ts';
 import { parseIntOrNull, strArrayOrNull, strOrNull } from '#lib/server/jobs/job-fields.ts';
@@ -101,19 +101,28 @@ async function reparseAndRescore(
 		};
 	}
 
-	const parsed = await parseJobDescription(text, {
+	const read = await parseJobDescription(text, {
 		profileId,
 		sourceUrl: job.source_url,
 		// The header pass is for pastes; a scraped page has its header in markup.
 		recoverHeader: !!job.created_manually
 	});
-	if (!parsed) {
+	if (!read) {
 		return {
 			ok: false,
 			status: 502,
 			error: 'Re-parse failed — the extraction LLM returned no result'
 		};
 	}
+
+	// An imported posting stays without the people who asked to be taken out
+	// of postings, also when it is read again from its stored text
+	// (jobs/person-removal.ts). That text was cleaned already, so what the
+	// parser finds of them is the mark left in their place, which is not a
+	// poster. A posting someone typed in is theirs and is left as they wrote it.
+	const parsed = job.created_manually
+		? read
+		: importWithoutListedPeople(read, await currentRemover()).value;
 
 	// Wholesale re-extraction: overwrite parser-owned fields. Title/company are
 	// coalesced to the existing values so a partial extraction can't wipe the
@@ -123,28 +132,13 @@ async function reparseAndRescore(
 	const rawLocation = parsed.location ?? null;
 	const effectiveLocation = rawLocation && normalizeWorkLocation(rawLocation) ? null : rawLocation;
 
-	// An imported posting stays without the people who asked to be taken out
-	// of postings, also when it is read again from its stored text
-	// (jobs/person-removal.ts). That text was cleaned already, so what the
-	// parser finds of them is the mark left in their place, which is not a
-	// poster. A posting someone typed in is theirs and is left as they wrote it.
-	const fields = {
-		title: parsed.title,
-		company: parsed.company,
-		job_poster: parsed.job_poster,
-		company_description: parsed.company_description
-	};
-	if (!job.created_manually) {
-		Object.assign(fields, withoutListedPeople(fields, await currentRemover())?.changes);
-	}
-
 	await db
 		.update(jobsTable)
 		.set({
-			title: fields.title ?? job.title,
-			company: fields.company ?? job.company,
-			company_description: fields.company_description,
-			job_poster: fields.job_poster,
+			title: parsed.title ?? job.title,
+			company: parsed.company ?? job.company,
+			company_description: parsed.company_description,
+			job_poster: parsed.job_poster,
 			office_location: effectiveLocation,
 			region: classifyRegion(effectiveLocation),
 			salary_min: parsed.salary_min,

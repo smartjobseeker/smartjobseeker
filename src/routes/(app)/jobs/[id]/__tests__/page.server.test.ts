@@ -478,7 +478,11 @@ describe('updateDescription action', () => {
 			parsedStub({
 				title: 'Assistant to Dana Reyes',
 				job_poster: 'Dana Reyes (Lead Recruiter)',
-				company_description: 'Acme Corp. Ask Dana Reyes about the team.'
+				company_description: 'Acme Corp. Ask Dana Reyes about the team.',
+				// Any field the parser fills, not a chosen few.
+				location: 'Office of Dana Reyes, Lisbon',
+				responsibilities: ['Report to Dana Reyes'],
+				date_posted: new Date('2026-12-01T00:00:00Z')
 			})
 		);
 
@@ -488,7 +492,11 @@ describe('updateDescription action', () => {
 			expect.objectContaining({
 				title: 'Assistant to [removed]',
 				job_poster: null,
-				company_description: 'Acme Corp. Ask [removed] about the team.'
+				company_description: 'Acme Corp. Ask [removed] about the team.',
+				office_location: 'Office of [removed], Lisbon',
+				responsibilities: ['Report to [removed]'],
+				// A date is not text: it comes through as the date it was.
+				date_posted: '2026-12-01'
 			})
 		);
 	});

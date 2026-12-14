@@ -13,14 +13,15 @@
  *
  * What a pass cleans:
  *
- * - `jobs`: the title, company, poster and texts of every imported posting,
- *   with what hangs on it: what the matcher wrote about it (`job_matches`,
- *   `job_match_history`) and the search vectors of its text
- *   (`content_embeddings`), which are deleted and made again on use. A
- *   posting a user typed in themselves is theirs and is left alone, like
- *   everything else users wrote. The shortened description is dropped and
- *   made again from the cleaned text when it is next needed.
- * - `ats_postings`: the feed's copy of a posting, text and record.
+ * - `jobs`: every text of an imported posting (title, company, poster,
+ *   location, description, the stored page), with what hangs on it: what the
+ *   matcher wrote about it (`job_matches`, `job_match_history`) and the
+ *   search vectors of its text (`content_embeddings`), which are deleted and
+ *   made again on use. A posting a user typed in themselves is theirs and is
+ *   left alone, like everything else users wrote. The shortened description
+ *   is dropped and made again from the cleaned text when it is next needed.
+ * - `ats_postings`: the feed's copy of a posting, its texts and the board's
+ *   own record of it.
  * - `search_tasks`: the last results page a search read, and what was read
  *   out of it.
  * - `ai_chats`: the stored requests and answers of the calls that READ a
@@ -339,6 +340,7 @@ async function cleanJobs(
 				description_compact: jobs.description_compact,
 				source_html_stripped: jobs.source_html_stripped,
 				company_description: jobs.company_description,
+				office_location: jobs.office_location,
 				rescrape_message: jobs.rescrape_message,
 				responsibilities: jobs.responsibilities
 			})
@@ -356,6 +358,7 @@ async function cleanJobs(
 						sql`${jobs.description_compact}`,
 						sql`${jobs.source_html_stripped}`,
 						sql`${jobs.company_description}`,
+						sql`${jobs.office_location}`,
 						sql`${jobs.rescrape_message}`,
 						sql`${jobs.responsibilities}::text`
 					])
@@ -427,6 +430,9 @@ async function cleanFeedPostings(
 				id: ats_postings.id,
 				title: ats_postings.title,
 				company_name: ats_postings.company_name,
+				location_text: ats_postings.location_text,
+				locations: ats_postings.locations,
+				department: ats_postings.department,
 				content_text: ats_postings.content_text,
 				raw: ats_postings.raw
 			})
@@ -437,6 +443,9 @@ async function cleanFeedPostings(
 					anyMatches(pattern, [
 						sql`${ats_postings.title}`,
 						sql`${ats_postings.company_name}`,
+						sql`${ats_postings.location_text}`,
+						sql`${ats_postings.locations}::text`,
+						sql`${ats_postings.department}`,
 						sql`${ats_postings.content_text}`,
 						sql`${ats_postings.raw}::text`
 					])
@@ -448,7 +457,15 @@ async function cleanFeedPostings(
 		for (const row of rows) {
 			const { changes, removed } = cleanedColumns(
 				row,
-				['title', 'company_name', 'content_text', 'raw'],
+				[
+					'title',
+					'company_name',
+					'location_text',
+					'locations',
+					'department',
+					'content_text',
+					'raw'
+				],
 				remover
 			);
 			if (removed === 0) continue;
