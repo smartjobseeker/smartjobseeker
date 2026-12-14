@@ -99,8 +99,8 @@ import {
 
 export type ProfileResourceName =
 	| 'work_experience'
-	| 'work_experience_project'
 	| 'work_experience_achievement'
+	| 'work_experience_project'
 	| 'work_experience_technology'
 	| 'work_experience_project_technology'
 	| 'education'
@@ -635,6 +635,66 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 	},
 
 	/**
+	 * The bullet points under a role — what the applicant actually achieved there.
+	 *
+	 * Listed before the role's projects on purpose. A role page offers its child
+	 * collections in this order while they fit (`tieredCapabilities` in
+	 * ai-chat/chat-context.ts), and on a busy role they do not all fit: the
+	 * bullets are what a CV prints and what people come to the page to reword,
+	 * while projects print on no document. With projects first, a role page
+	 * offered the projects and dropped the bullets, and the assistant told the
+	 * user to edit them on the page they were already on.
+	 */
+	work_experience_achievement: {
+		table: work_experience_achievements,
+		owner: {
+			via: 'parent',
+			parent: 'work_experience',
+			column: work_experience_achievements.work_experience_id,
+			key: 'work_experience_id',
+			nameField: 'work_experience'
+		},
+		title: 'Role achievements',
+		label: 'role achievement',
+		page: {
+			path: '/profile/work-experience',
+			name: 'Work experience'
+		},
+		aliases: ['achievement at a job', 'achievement in a role', 'what they achieved'],
+		// The whole row is one sentence, so the label is the row cut short.
+		rowLabel: (row) =>
+			joined([short(row.description), row.work_experience], ' — ') || 'Untitled achievement',
+		shortLabel: (row) => short(row.description) || 'Untitled achievement',
+		fields: {
+			description: {
+				kind: 'string',
+				note: 'one achievement, as one sentence — at most 255 characters'
+			},
+			work_experience: {
+				kind: 'string',
+				note: 'the role it belongs to, named exactly as one of the roles listed below'
+			},
+			fa_icon: {
+				kind: 'string',
+				notForAssistant:
+					'A Font Awesome identifier such as faRocket. A name that does not exist renders nothing, and the applicant sees a gap rather than an error.'
+			},
+			tags: { kind: 'stringArray', notForAssistant: VERSION_SLUGS }
+		},
+		required: ['description', 'work_experience'],
+		insertDefaults: {},
+		notNullColumns: [],
+		newRowPlacement: 'append',
+		orderBy: [
+			asc(work_experiences.sort),
+			desc(work_experiences.start_date),
+			asc(work_experience_achievements.sort)
+		],
+		schema: workExperienceAchievementBasicSchema,
+		translationEntity: 'work_experience_achievement'
+	},
+
+	/**
 	 * The projects inside one role, and the first section that renders on no
 	 * document at all.
 	 *
@@ -712,56 +772,6 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 		],
 		schema: workExperienceProjectBasicSchema,
 		translationEntity: 'work_experience_project'
-	},
-
-	/** The bullet points under a role — what the applicant actually achieved there. */
-	work_experience_achievement: {
-		table: work_experience_achievements,
-		owner: {
-			via: 'parent',
-			parent: 'work_experience',
-			column: work_experience_achievements.work_experience_id,
-			key: 'work_experience_id',
-			nameField: 'work_experience'
-		},
-		title: 'Role achievements',
-		label: 'role achievement',
-		page: {
-			path: '/profile/work-experience',
-			name: 'Work experience'
-		},
-		aliases: ['achievement at a job', 'achievement in a role', 'what they achieved'],
-		// The whole row is one sentence, so the label is the row cut short.
-		rowLabel: (row) =>
-			joined([short(row.description), row.work_experience], ' — ') || 'Untitled achievement',
-		shortLabel: (row) => short(row.description) || 'Untitled achievement',
-		fields: {
-			description: {
-				kind: 'string',
-				note: 'one achievement, as one sentence — at most 255 characters'
-			},
-			work_experience: {
-				kind: 'string',
-				note: 'the role it belongs to, named exactly as one of the roles listed below'
-			},
-			fa_icon: {
-				kind: 'string',
-				notForAssistant:
-					'A Font Awesome identifier such as faRocket. A name that does not exist renders nothing, and the applicant sees a gap rather than an error.'
-			},
-			tags: { kind: 'stringArray', notForAssistant: VERSION_SLUGS }
-		},
-		required: ['description', 'work_experience'],
-		insertDefaults: {},
-		notNullColumns: [],
-		newRowPlacement: 'append',
-		orderBy: [
-			asc(work_experiences.sort),
-			desc(work_experiences.start_date),
-			asc(work_experience_achievements.sort)
-		],
-		schema: workExperienceAchievementBasicSchema,
-		translationEntity: 'work_experience_achievement'
 	},
 
 	/** What one role was worked in — the stack listed under the job. */

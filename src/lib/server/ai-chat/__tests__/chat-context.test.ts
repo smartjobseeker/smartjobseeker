@@ -50,6 +50,8 @@ vi.mock('#lib/server/profile/write.ts', () => ({
 import {
 	admissionOrder,
 	CHAT_BUDGET_CHARS,
+	droppedChildrenNote,
+	namedChildrenFirst,
 	normalizeRouteId,
 	resolveChatContext,
 	scopeForRoute,
@@ -737,12 +739,12 @@ describe('profile section pages', () => {
 		);
 
 		expect(children.flat()).toEqual([
-			'edit_work_experience_project',
-			'add_work_experience_project',
 			'edit_work_experience_achievement',
 			'add_work_experience_achievement',
 			'hide_work_experience_achievement',
 			'show_work_experience_achievement',
+			'edit_work_experience_project',
+			'add_work_experience_project',
 			'edit_work_experience_technology',
 			'add_work_experience_technology',
 			'hide_work_experience_technology',
@@ -754,19 +756,105 @@ describe('profile section pages', () => {
 
 	it('orders the children by what should survive the budget', () => {
 		// Groups are admitted in this order and dropped from the end, so the order
-		// IS the decision about what a busy role keeps. Projects and achievements
-		// carry prose the assistant can actually improve; the technology lists are
-		// single names, and they are what goes.
+		// IS the decision about what a busy role keeps. Achievements first: they
+		// are the bullets a CV prints, and a busy role that kept its projects
+		// instead could not reword one. Projects carry prose too; the technology
+		// lists are single names, and they are what goes.
 		const { children } = tieredCapabilities(
 			scopeForRoute('/(app)/profile/(data)/work-experience/[id]')
 		);
 
 		expect(children.map((group) => group[0])).toEqual([
-			'edit_work_experience_project',
 			'edit_work_experience_achievement',
+			'edit_work_experience_project',
 			'edit_work_experience_technology',
 			'edit_work_experience_project_technology'
 		]);
+	});
+
+	describe('children the conversation names', () => {
+		const roleChildren = () =>
+			tieredCapabilities(scopeForRoute('/(app)/profile/(data)/work-experience/[id]')).children;
+		const firsts = (groups: Capability[][]) => groups.map((group) => group[0]);
+
+		it('keeps the declared order when nothing is named', () => {
+			expect(firsts(namedChildrenFirst(roleChildren(), ['make the summary shorter']))).toEqual(
+				firsts(roleChildren())
+			);
+		});
+
+		it('moves a child named by its bare noun to the front', () => {
+			// Nobody on a role's page says "role project": the section matcher's
+			// terms would miss this message entirely.
+			expect(firsts(namedChildrenFirst(roleChildren(), ['can you tighten the projects?']))).toEqual(
+				[
+					'edit_work_experience_project',
+					'edit_work_experience_achievement',
+					'edit_work_experience_technology',
+					'edit_work_experience_project_technology'
+				]
+			);
+		});
+
+		it('ranks the newest mention first and remembers an older one', () => {
+			// The case it was built for: the bullets were named two messages back,
+			// and the newest message ("#1") names nothing.
+			const order = firsts(
+				namedChildrenFirst(roleChildren(), [
+					'which project was that?',
+					'compare with the lengths of all other achievements on my cv',
+					'#1'
+				])
+			);
+			expect(order.slice(0, 2)).toEqual([
+				'edit_work_experience_achievement',
+				'edit_work_experience_project'
+			]);
+		});
+
+		it('takes the plural of a noun ending in y', () => {
+			expect(firsts(namedChildrenFirst(roleChildren(), ['drop two of the technologies']))).toEqual([
+				'edit_work_experience_technology',
+				'edit_work_experience_project_technology',
+				'edit_work_experience_achievement',
+				'edit_work_experience_project'
+			]);
+		});
+	});
+
+	describe('droppedChildrenNote', () => {
+		const entry = (capability: string, tier: string, admitted: boolean) =>
+			({ capability, tier, admitted, targets: 1 }) as never;
+
+		it('names a child section that lost the budget race, and says it is on this page', () => {
+			const note = droppedChildrenNote({
+				entries: [
+					entry('edit_work_experience', 'subject', true),
+					entry('edit_work_experience_project', 'child', true),
+					entry('edit_work_experience_achievement', 'child', false),
+					entry('add_work_experience_achievement', 'child', false)
+				],
+				chars: 0,
+				budgetChars: 0
+			});
+			expect(note).toContain('role achievements');
+			expect(note).not.toContain('role projects');
+			expect(note).toContain('never send the user to another page');
+		});
+
+		it('says nothing when every child fit, or when only a show verb was left out', () => {
+			expect(
+				droppedChildrenNote({
+					entries: [
+						entry('edit_work_experience_achievement', 'child', true),
+						entry('show_work_experience_achievement', 'child', false),
+						entry('edit_skill', 'matched', false)
+					],
+					chars: 0,
+					budgetChars: 0
+				})
+			).toBe('');
+		});
 	});
 
 	it('leaves the section LIST pages without a capability', () => {

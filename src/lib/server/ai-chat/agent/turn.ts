@@ -22,7 +22,7 @@ import {
 	type ProposedChange
 } from '#lib/server/ai-chat/capabilities.ts';
 import type { CapabilityRecord } from '#lib/server/ai-chat/capability-record.ts';
-import { resolveChatContext } from '#lib/server/ai-chat/chat-context.ts';
+import { droppedChildrenNote, resolveChatContext } from '#lib/server/ai-chat/chat-context.ts';
 import { type DirectLogOutcome, logReportedEvents } from '#lib/server/ai-chat/direct-log.ts';
 import {
 	AGENT_MANIFEST_BUDGET_CHARS,
@@ -244,7 +244,17 @@ export function assistantTurnDeps(): AssistantTurnDeps<TurnInput, TurnOutcome, A
 			const assembled = await assembleGeneration(
 				input.profileId,
 				ASSISTANT_AGENT_PROMPT,
-				{ message: input.message, pageIds: pageIdsLine(context.entity, capabilities) },
+				{
+					message: input.message,
+					// The page's ids, and the page's own sections that lost this turn's
+					// budget race: said beside the ids because both are about this page.
+					pageIds: [
+						pageIdsLine(context.entity, capabilities),
+						droppedChildrenNote(capabilityRecord)
+					]
+						.filter(Boolean)
+						.join('\n\n')
+				},
 				{
 					profileDataFields: ASSISTANT_PROFILE_FIELDS,
 					context: {
