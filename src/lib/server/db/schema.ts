@@ -2482,8 +2482,9 @@ export const admin_access_log = pgTable(
  * anything here and can ask for their details to be removed. Removing them
  * once does not hold: the next import and the nightly feed sweep read the
  * same posting again. So the request is kept as a short list of names,
- * addresses and numbers, and every posting is checked against it on its way
- * in ($lib/server/jobs/person-removal says how they are matched).
+ * addresses, numbers and whatever else points at the person, and every
+ * posting is checked against it on its way in
+ * ($lib/server/jobs/person-removal says how they are matched).
  *
  * The row holds the very details the person asked to have removed, because
  * nothing else can recognise them the next time they arrive. It is the only
@@ -2501,6 +2502,8 @@ export const posting_removals = pgTable('posting_removals', {
 	names: jsonb().$type<string[]>().default([]).notNull(),
 	emails: jsonb().$type<string[]>().default([]).notNull(),
 	phones: jsonb().$type<string[]>().default([]).notNull(),
+	// Anything else that points at them, as it is written: a profile link, a handle.
+	texts: jsonb().$type<string[]>().default([]).notNull(),
 	note: text(),
 	// The last pass over what is stored, and how many postings it changed.
 	last_applied_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),

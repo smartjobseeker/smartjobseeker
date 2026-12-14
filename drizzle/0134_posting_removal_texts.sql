@@ -1,0 +1,1 @@
+ALTER TABLE "posting_removals" ADD COLUMN "texts" jsonb DEFAULT '[]'::jsonb NOT NULL;

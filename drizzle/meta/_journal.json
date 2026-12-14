@@ -939,6 +939,13 @@
       "when": 1797239191079,
       "tag": "0133_posting_removals",
       "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1797241559854,
+      "tag": "0134_posting_removal_texts",
+      "breakpoints": true
     }
   ]
 }
