@@ -138,11 +138,25 @@ export async function respondWithAgent(req: AgentRequest): Promise<Response> {
 		}
 	}
 
+	// The turn outlives the stream. A reader that goes away mid-turn (the page
+	// navigated, the tab closed) cancels the stream, and an event enqueued after
+	// that throws; thrown from inside the graph's event handler, it aborted the
+	// model call in flight and failed the turn, so neither the message nor the
+	// reply already written was stored. Events after a cancel are dropped
+	// instead: the turn finishes and stores both, and the thread shows them when
+	// it is opened again.
 	const encoder = new TextEncoder();
+	let open = true;
 	const stream = new ReadableStream<Uint8Array>({
 		async start(controller) {
-			const send = (event: TurnEvent) =>
-				controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+			const send = (event: TurnEvent) => {
+				if (!open) return;
+				try {
+					controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+				} catch {
+					open = false;
+				}
+			};
 			try {
 				const outcome = await traced(() => streamTurn(input, send));
 				send({ type: 'reply', ...payload(outcome, req.isStaff) });
@@ -150,8 +164,14 @@ export async function respondWithAgent(req: AgentRequest): Promise<Response> {
 				report(error);
 				send({ type: 'error', message: failureMessage(error) });
 			} finally {
-				controller.close();
+				if (open) {
+					open = false;
+					controller.close();
+				}
 			}
+		},
+		cancel() {
+			open = false;
 		}
 	});
 	return new Response(stream, {

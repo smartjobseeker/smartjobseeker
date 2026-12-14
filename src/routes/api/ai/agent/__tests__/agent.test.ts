@@ -12,6 +12,7 @@
  * type system or the test suite noticed.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { errorTracker } from '#lib/server/monitoring/error-tracker.ts';
 
 const mockCreateAndGenerate = vi.fn();
 const mockResolveChatContext = vi.fn();
@@ -913,6 +914,37 @@ describe('with the agent on', () => {
 		const frames = await framesOf(res);
 		expect(frames.map((f) => f.type)).toEqual(['step', 'error']);
 		expect(frames[1].message).toBe('The assistant could not respond.');
+	});
+
+	it('finishes the turn when the reader goes away mid-stream', async () => {
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		let finished!: (value: unknown) => void;
+		const done = new Promise((resolve) => (finished = resolve));
+		mockStreamTurn.mockImplementation(
+			async (_input: unknown, onEvent: (event: unknown) => void) => {
+				onEvent({ type: 'step', node: 'prepare' });
+				await gate;
+				// The page has navigated: these would throw on a cancelled stream.
+				onEvent({ type: 'step', node: 'agent' });
+				onEvent({ type: 'tool', name: 'read_job', label: 'Reading job 3818', status: 'done' });
+				finished(outcome);
+				return outcome;
+			}
+		);
+
+		const logError = vi.spyOn(errorTracker, 'logError');
+		const res = await POST(event('x', {}, { accept: 'text/event-stream' }));
+		const reader = res.body!.getReader();
+		await reader.read();
+		await reader.cancel();
+		release();
+
+		expect(await done).toBe(outcome);
+		// The reply event and the close after the cancel throw nothing either.
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(logError).not.toHaveBeenCalled();
+		logError.mockRestore();
 	});
 
 	it('answers a failed turn with 422 and the same words as before', async () => {
