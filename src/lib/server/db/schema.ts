@@ -2292,13 +2292,51 @@ export const work_experience_projects = pgTable(
 		// the first sentence of the description and of the outcome. Shared with
 		// featured roles and side projects; see work-slides.ts.
 		featured_summary: text(),
-		featured_result: text()
+		featured_result: text(),
+		/**
+		 * Its pictures, as a side project has them (media library renditions).
+		 * The site's slide takes the project's logo over its employer's.
+		 */
+		logo_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' }),
+		image_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' }),
+		banner_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' })
 	},
 	(table) => [
+		index('work_experience_projects_logo_idx').on(table.logo_id),
+		index('work_experience_projects_image_idx').on(table.image_id),
+		index('work_experience_projects_banner_idx').on(table.banner_id),
 		foreignKey({
 			columns: [table.work_experience_id],
 			foreignColumns: [work_experiences.id],
 			name: 'work_experience_projects_work_experience_foreign'
+		}).onDelete('cascade')
+	]
+);
+
+/**
+ * The points under a role's project: what came of it, one per row, as a side
+ * project's achievements are. They replaced the project's single `outcome`
+ * field (planning/ROLE-PROJECT-PARITY.md), whose values were paragraphs, so
+ * the column is text rather than a side project's 255 characters.
+ */
+export const work_experience_project_achievements = pgTable(
+	'work_experience_project_achievements',
+	{
+		id: serial().primaryKey().notNull(),
+		sort: integer(),
+		date_created: timestamp({ withTimezone: true, mode: 'date' }),
+		date_updated: timestamp({ withTimezone: true, mode: 'date' }),
+		description: text(),
+		work_experience_project_id: integer().notNull()
+	},
+	(table) => [
+		index('work_experience_project_achievements_project_idx').on(
+			table.work_experience_project_id
+		),
+		foreignKey({
+			columns: [table.work_experience_project_id],
+			foreignColumns: [work_experience_projects.id],
+			name: 'work_experience_project_achievements_project_foreign'
 		}).onDelete('cascade')
 	]
 );
