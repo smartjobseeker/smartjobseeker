@@ -109,14 +109,14 @@
 
 					<div>
 						<label for="new-url" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-							URL
+							Website URL
 						</label>
 						<input
 							type="url"
 							id="new-url"
 							name="url"
 							bind:value={newUrl}
-							placeholder="https://github.com/user/project"
+							placeholder="https://example.com"
 							class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 						/>
 					</div>
@@ -133,7 +133,7 @@
 							id="new-repo-url"
 							name="repo_url"
 							bind:value={newRepoUrl}
-							placeholder="e.g., https://github.com/you/project"
+							placeholder="https://github.com/you/project"
 							class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 						/>
 					</div>
