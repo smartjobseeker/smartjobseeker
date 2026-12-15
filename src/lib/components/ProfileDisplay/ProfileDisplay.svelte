@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DocumentSheet from '#lib/components/DocumentSheet.svelte';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import { page } from '$app/state';
 	import { formatCertificateYears, formatDateRangeCompact } from '#lib/tools/date-utils.ts';
@@ -136,7 +137,7 @@
 	// Derived, like everything below that reads the props, so the document renders
 	// whatever profile it is given rather than the first.
 	const versionFromUrl: string = $derived(page.url.searchParams.get('version') || '');
-	const { filterOnTags, filterReferences, toggles } = $derived(
+	const { filterOnTags, filterReferences, filterSkillCategories, toggles } = $derived(
 		createProfileFilter(profile.profile_versions, type, versionId, versionFromUrl)
 	);
 
@@ -149,18 +150,10 @@
 	// Their own tags only: tailoring decides nothing about a certificate, so
 	// there is no override entity to pass.
 	const certificates = $derived(filterOnTags(profile.certificates ?? []));
+	const sideProjects = $derived(filterOnTags(profile.side_projects, OVERRIDE_ENTITIES.sideProject));
+	const educations = $derived(filterOnTags(profile.educations, OVERRIDE_ENTITIES.education));
 
-	// Resolve visible skills per category up front: a category whose skills are
-	// all hidden (all profile-only, say) must not print an empty bullet — nor
-	// keep the SKILLS heading alive when it's the only category left.
-	const skillGroups = $derived(
-		filterOnTags(profile.tech_skill_categories ?? [], OVERRIDE_ENTITIES.skillCategory)
-			.map((group) => ({
-				name: group.name,
-				skills: filterOnTags(group.tech_skills ?? [], OVERRIDE_ENTITIES.skill)
-			}))
-			.filter((group) => group.skills.length > 0)
-	);
+	const skillGroups = $derived(filterSkillCategories(profile.tech_skill_categories ?? []));
 
 	// Contact fields show when set and not hidden by a `hide:<key>` version toggle.
 	const showContact = (key: string, value: string | null | undefined) =>
@@ -188,9 +181,7 @@
 	<meta property="og:description" content={headDescription} />
 </svelte:head>
 
-<article
-	class="mx-auto w-[782px] bg-white px-8 py-8 text-xs leading-relaxed text-black print:w-[initial] print:px-0 print:py-0"
->
+<DocumentSheet>
 	<!-- Header Section -->
 	<header>
 		<!-- An anonymous document has no name to lead with (server/profile/
@@ -325,9 +316,10 @@
 							<!-- On screen the bullets get 2px of the sheet's right padding
 							     (-mr-0.5). A bullet written to fill exactly one line of the PDF
 							     can fit with a fraction of a pixel to spare, and another
-							     browser, or the wide-screen zoom (ResumeScreenScale), rounds
-							     the text a hair wider and wraps it. Firefox did that at
-							     zoom 1.2 with 0.4px of slack. Print keeps the exact column. -->
+							     browser, or the wide-screen zoom (routes/p/[slug]/(document)/
+							     +layout.svelte), rounds the text a hair wider and wraps it.
+							     Firefox did that at zoom 1.2 with 0.4px of slack. Print keeps
+							     the exact column. -->
 							<ul
 								class="-mr-0.5 ml-3 list-disc print:mr-0 print:ml-[18px] print:[&>li]:[text-indent:-6px]"
 							>
@@ -355,7 +347,7 @@
 					<li>
 						<span class="mr-1 font-bold">{skillGroup.name}:</span>
 						<span class="text-xs">
-							{skillGroup.skills.map((s: { name: string | null }) => s.name ?? '').join(' | ')}
+							{skillGroup.tech_skills.map((s) => s.name ?? '').join(' | ')}
 						</span>
 					</li>
 				{/each}
@@ -365,13 +357,13 @@
 	{/if}
 
 	<!-- Side Projects -->
-	{#if filterOnTags(profile.side_projects, OVERRIDE_ENTITIES.sideProject).length > 0}
+	{#if sideProjects.length > 0}
 		<section class="my-4 break-inside-avoid">
 			<h2 class="h-5 text-sm font-bold">{heading('sideProjects')}<br /><br /></h2>
 
 			<hr class="mt-1 mb-2" />
 
-			{#each filterOnTags(profile.side_projects, OVERRIDE_ENTITIES.sideProject) as project, index (index)}
+			{#each sideProjects as project, index (index)}
 				<div class="mb-3">
 					<div class="mb-0 text-xs font-bold">
 						{project.name}{#if project.project_role}{` | ${project.project_role}`}{/if} | {formatDateRangeCompact(
@@ -398,13 +390,13 @@
 	{/if}
 
 	<!-- Education -->
-	{#if filterOnTags(profile.educations, OVERRIDE_ENTITIES.education).length > 0}
+	{#if educations.length > 0}
 		<section class="my-3 mb-[-45px] break-inside-avoid">
 			<h2 class="h-5 text-sm font-bold">{heading('education')}<br /><br /></h2>
 
 			<hr class="mt-1 mb-2" />
 
-			{#each filterOnTags(profile.educations, OVERRIDE_ENTITIES.education) as education, index (index)}
+			{#each educations as education, index (index)}
 				<div class="mb-2">
 					<div class="font-bold">
 						{education.area}, {education.study_type}{#if type === 'cv'},
@@ -503,4 +495,4 @@
 			<p class="mt-2 font-semibold">{t('referencesOnRequest')}</p>
 		</section>
 	{/if}
-</article>
+</DocumentSheet>

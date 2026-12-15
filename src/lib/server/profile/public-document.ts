@@ -1,3 +1,9 @@
+/**
+ * The load of the public resume and CV pages (/p/[slug]/resume and /cv). The
+ * two differ only in which document they are, so they share this rather than
+ * keep two copies that drift apart.
+ */
+
 import { error } from '@sveltejs/kit';
 import { getProfileForPublicPage } from '#lib/server/profile/default.ts';
 import { checkProfileAccess, getVersionIdBySlug } from '#lib/server/profile/access-control.ts';
@@ -7,34 +13,42 @@ import { DEFAULT_TEMPLATE_ID } from '#lib/resume-templates.ts';
 import { isKnownLocale } from '#lib/resume-translations.ts';
 import { applyTranslations, loadTranslator } from '#lib/server/profile/translations.ts';
 import { applyFieldVariants, loadFieldVariants } from '#lib/server/profile/field-variants.ts';
-import { pageIsAnonymous, pageProfile } from '#lib/server/profile/page-profile.ts';
+import {
+	pageIsAnonymous,
+	pageProfile,
+	type PageDocument
+} from '#lib/server/profile/page-profile.ts';
 import { anonymousTemplate } from '#lib/server/profile/anonymity.ts';
 import {
 	applySkillWords,
 	loadDocumentSkillWords,
 	renderedVersionId
 } from '#lib/server/profile/skill-words.ts';
-import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, url, locals }) => {
+interface PublicDocumentEvent {
+	params: { slug: string };
+	url: URL;
+	locals: Pick<App.Locals, 'user' | 'documentLocale'>;
+}
+
+export async function loadPublicDocument(
+	{ params, url, locals }: PublicDocumentEvent,
+	document: PageDocument
+) {
 	const { slug } = params;
 	const token = url.searchParams.get('t');
 
-	// Get profile by slug
 	const profile = await getProfileForPublicPage(slug);
-
 	if (!profile) {
 		throw error(404, `Profile not found: ${slug}`);
 	}
 
-	// Check access control
 	const accessResult = await checkProfileAccess({
 		profile,
 		token,
 		userId: locals.user?.id,
-		routeType: 'cv'
+		routeType: document
 	});
-
 	if (!accessResult.allowed) {
 		throw error(accessResult.statusCode, accessResult.message);
 	}
@@ -48,14 +62,18 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 	let versionId = accessResult.versionId;
 	if (!versionId && accessResult.accessType === 'owner') {
 		const versionSlug = url.searchParams.get('version');
+		const publicVersionId =
+			document === 'cv' ? profile.public_cv_version_id : profile.public_resume_version_id;
 		if (versionSlug) {
 			versionId = (await getVersionIdBySlug(profile.id, versionSlug)) ?? undefined;
-		} else if (profile.public_cv_version_id) {
+		} else if (publicVersionId) {
 			// Fall back to public version when no specific version requested
-			versionId = profile.public_cv_version_id;
+			versionId = publicVersionId;
 		}
 	}
 
+	// Resolve the selected presentation template (a DB-backed template config),
+	// or null for the built-in default renderer.
 	const templateSlug = url.searchParams.get('template');
 	const template =
 		templateSlug && templateSlug !== DEFAULT_TEMPLATE_ID
@@ -83,15 +101,17 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 	applySkillWords(
 		profile,
 		await loadDocumentSkillWords(profile, shownVersionId),
-		'cv',
+		document,
 		shownVersionId
 	);
 
 	// Only what the page renders: the tree is serialised into it, and the rest
-	// of it is private. See server/profile/page-profile.ts.
-	const page = pageProfile(profile, shownVersionId, translator.locale, 'cv');
+	// of it is private, the rows this document leaves out included. See
+	// server/profile/page-profile.ts.
+	const page = pageProfile(profile, shownVersionId, translator.locale, document);
 
 	return {
+		document,
 		profile: page,
 		locale: translator.locale,
 		versionId,
@@ -100,4 +120,4 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 		// they stand in for the applicant's own and name them too.
 		template: pageIsAnonymous(page) ? anonymousTemplate(template) : template
 	};
-};
+}

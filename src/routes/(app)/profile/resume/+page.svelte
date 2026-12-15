@@ -597,7 +597,7 @@
 	     version decides. Only its owner can open it. -->
 	{#if data.selectedProfile?.slug}
 		{@const lang = selectedLocale === 'en' ? '' : `?lang=${selectedLocale}`}
-		{@const base = resolve('/p/[slug]/complete', { slug: data.selectedProfile.slug })}
+		{@const base = resolve('/p/[slug]/(document)/complete', { slug: data.selectedProfile.slug })}
 		<div class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-4">
 			<p class="text-sm font-medium text-[var(--dash-text)]">Complete profile{localeLabel}</p>
 			<p class="mt-1 mb-3 text-xs text-[var(--dash-text-muted)]">

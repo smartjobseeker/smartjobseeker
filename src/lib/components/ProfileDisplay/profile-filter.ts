@@ -61,6 +61,14 @@ export interface ProfileFilter {
 	 * overrides decide from there.
 	 */
 	filterReferences: <T extends object>(references: T[]) => T[];
+	/**
+	 * The skill categories this document prints, each holding only the skills
+	 * it prints. A category left with none drops out, so it prints no empty
+	 * line, nor keeps the SKILLS heading alive when it is the only one left.
+	 */
+	filterSkillCategories: <C extends { tech_skills?: object[] | null }>(
+		categories: C[]
+	) => Array<C & { tech_skills: NonNullable<C['tech_skills']> }>;
 	versionSlugs: string[];
 	toggles: string[];
 }
@@ -203,5 +211,19 @@ export function createProfileFilter(
 		return filterWith(references, OVERRIDE_ENTITIES.reference, () => REFERENCE_TAGS);
 	}
 
-	return { filterOnTags, filterReferences, versionSlugs, toggles };
+	function filterSkillCategories<C extends { tech_skills?: object[] | null }>(
+		categories: C[]
+	): Array<C & { tech_skills: NonNullable<C['tech_skills']> }> {
+		return filterOnTags(categories, OVERRIDE_ENTITIES.skillCategory)
+			.map((category) => ({
+				...category,
+				tech_skills: filterOnTags(
+					category.tech_skills ?? [],
+					OVERRIDE_ENTITIES.skill
+				) as NonNullable<C['tech_skills']>
+			}))
+			.filter((category) => category.tech_skills.length > 0);
+	}
+
+	return { filterOnTags, filterReferences, filterSkillCategories, versionSlugs, toggles };
 }

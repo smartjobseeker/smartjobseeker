@@ -12,6 +12,7 @@
 		CompleteParagraph
 	} from '#lib/complete-profile.ts';
 	import { templateLabel } from '#lib/resume-template-labels.ts';
+	import DocumentSheet from '#lib/components/DocumentSheet.svelte';
 
 	interface Props {
 		document: CompleteDocument;
@@ -130,9 +131,7 @@
 	{/if}
 {/snippet}
 
-<article
-	class="mx-auto w-[782px] bg-white px-8 py-8 text-xs leading-relaxed text-black print:w-[initial] print:px-0 print:py-0"
->
+<DocumentSheet>
 	<header class="mb-4">
 		<h1 class="text-2xl font-bold">{document.name || document.title}</h1>
 		{#if document.name && document.title}
@@ -168,4 +167,4 @@
 			{/if}
 		</section>
 	{/each}
-</article>
+</DocumentSheet>

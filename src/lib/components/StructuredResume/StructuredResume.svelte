@@ -122,20 +122,11 @@
 	);
 
 	const versionFromUrl = $derived(page.url.searchParams.get('version') || '');
-	const { filterOnTags, filterReferences, toggles } = $derived(
+	const { filterOnTags, filterReferences, filterSkillCategories, toggles } = $derived(
 		createProfileFilter(profile.profile_versions, type, versionId, versionFromUrl)
 	);
 
-	// Categories whose skills are all hidden (all profile-only, say) drop out
-	// entirely, so neither an empty category nor a lone heading gets printed.
-	const skills = $derived(
-		filterOnTags(profile.tech_skill_categories ?? [], OVERRIDE_ENTITIES.skillCategory)
-			.map((cat) => ({
-				...cat,
-				tech_skills: filterOnTags(cat.tech_skills ?? [], OVERRIDE_ENTITIES.skill)
-			}))
-			.filter((cat) => cat.tech_skills.length > 0)
-	);
+	const skills = $derived(filterSkillCategories(profile.tech_skill_categories ?? []));
 	const work = $derived(
 		filterOnTags(profile.work_experiences ?? [], OVERRIDE_ENTITIES.workExperience)
 	);

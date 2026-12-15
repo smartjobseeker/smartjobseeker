@@ -222,6 +222,40 @@ describe('filterOnTags — profile-only skills', () => {
 	});
 });
 
+describe('filterSkillCategories', () => {
+	type Category = Item & { tech_skills: Item[] | null };
+	const categories: Category[] = [
+		{
+			name: 'Languages',
+			tags: [],
+			tech_skills: [
+				{ name: 'Python', tags: [] },
+				{ name: 'Perl', tags: ['!resume'] }
+			]
+		},
+		// Every skill in it is profile-only, so the category has nothing to print.
+		{
+			name: 'Infrastructure',
+			tags: [],
+			tech_skills: [{ name: 'Kubernetes', tags: ['!resume', '!cv'] }]
+		},
+		{ name: 'For the CV', tags: ['cv'], tech_skills: [{ name: 'Rust', tags: [] }] },
+		{ name: 'No skills listed', tags: [], tech_skills: null }
+	];
+	const printed = (type: string) =>
+		createProfileFilter(VERSIONS, type, null, '')
+			.filterSkillCategories(categories)
+			.map((category) => [category.name, category.tech_skills.map((skill) => skill.name)]);
+
+	it('keeps the skills the document prints and drops a category left with none', () => {
+		expect(printed('resume')).toEqual([['Languages', ['Python']]]);
+		expect(printed('cv')).toEqual([
+			['Languages', ['Python', 'Perl']],
+			['For the CV', ['Rust']]
+		]);
+	});
+});
+
 // ── Per-version overrides (job-tailored versions) ──
 //
 // Tags are the applicant's general rule; an override is one application's
