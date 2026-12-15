@@ -10,6 +10,11 @@
 
 	Nothing here saves the entry. The draft is applied through the editor's own
 	callbacks, the same way a suggestion is, and the fields save as typed ones do.
+
+	An interview in progress (questions, answers, draft) is kept in the tab's
+	sessionStorage, so a refresh doesn't lose what was typed. Applying ends it:
+	by then the answers are a note on the project. sessionStorage rather than
+	localStorage, so the answers don't outlive the tab on a shared computer.
 -->
 <script lang="ts">
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -19,8 +24,10 @@
 		faDownload,
 		faPenNib
 	} from '@fortawesome/free-solid-svg-icons';
+	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { normalizeSkill } from '#lib/skills.ts';
+	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
 
 	interface Asked {
 		question: string;
@@ -79,6 +86,94 @@
 	let noteStatus = $state<string | null>(null);
 
 	const answered = $derived(asked.filter((a) => a.answer.trim()));
+
+	// --- Kept across a refresh -------------------------------------------
+
+	interface Kept {
+		v: 1;
+		open: boolean;
+		asked: Asked[];
+		enough: boolean;
+		draft: Draft | null;
+		fields: DraftField[];
+		tech: string[];
+	}
+
+	const storageKey = $derived(`sjs:project-interview:work_experience_project:${projectId}`);
+	/** Off until the stored interview is read back, so the first save can't wipe it. */
+	let restored = $state(false);
+
+	function readKept(key: string): Kept | null {
+		try {
+			const raw = sessionStorage.getItem(key);
+			if (!raw) return null;
+			const kept = JSON.parse(raw) as Kept;
+			return kept?.v === 1 && Array.isArray(kept.asked) ? kept : null;
+		} catch {
+			return null;
+		}
+	}
+
+	// On mount, and again when the page moves to another project without
+	// remounting: that project's interview, or none.
+	$effect(() => {
+		const key = storageKey;
+		untrack(() => {
+			reset();
+			applied = false;
+			noteStatus = null;
+			error = null;
+			const kept = readKept(key);
+			if (kept) {
+				asked = kept.asked;
+				enough = kept.enough;
+				draft = kept.draft;
+				for (const field of kept.fields ?? []) selectedFields.add(field);
+				for (const tech of kept.tech ?? []) selectedTech.add(tech);
+				open = kept.open;
+			}
+			restored = true;
+		});
+	});
+
+	$effect(() => {
+		if (!restored) return;
+		const kept: Kept = {
+			v: 1,
+			open,
+			asked,
+			enough,
+			draft,
+			fields: [...selectedFields],
+			tech: [...selectedTech]
+		};
+		// Stringifying reads every answer, so a keystroke saves too.
+		const raw = JSON.stringify(kept);
+		try {
+			if (asked.length === 0 && !draft) sessionStorage.removeItem(storageKey);
+			else sessionStorage.setItem(storageKey, raw);
+		} catch {
+			// Storage full or blocked: the interview still works, it just won't survive a refresh.
+		}
+	});
+
+	/** Drop the interview: after it was applied, or when asked to. */
+	function reset() {
+		open = false;
+		asked = [];
+		enough = false;
+		draft = null;
+		selectedFields.clear();
+		selectedTech.clear();
+	}
+
+	function startOver() {
+		if (answered.length > 0 && !confirm('Discard this interview and your answers?')) return;
+		reset();
+		applied = false;
+		noteStatus = null;
+		error = null;
+	}
 	const selectedCount = $derived(selectedFields.size + selectedTech.size);
 
 	async function post(step: 'questions' | 'write' | 'save') {
@@ -190,14 +285,16 @@
 				? `Your answers are kept as a note on the Files & code tab ("${body.note.title}").`
 				: null;
 			onNoteSaved?.();
+			// The answers live in the note now; a new interview starts from it.
+			reset();
 		} catch (err) {
 			noteStatus = `Your answers were not kept: ${(err as Error).message}`;
 		}
 	}
 
+	/** Hides the interview; "Continue the interview" brings it back as it was. */
 	function close() {
 		open = false;
-		draft = null;
 	}
 
 	const buttonClass =
@@ -207,12 +304,21 @@
 <div class="mt-3">
 	{#if !open}
 		<div class="flex flex-wrap items-center gap-3">
-			<button type="button" onclick={ask} disabled={asking} class={buttonClass}>
+			<button
+				type="button"
+				onclick={() => (asked.length > 0 ? (open = true) : ask())}
+				disabled={asking}
+				class={buttonClass}
+			>
 				<FontAwesomeIcon
 					icon={asking ? faCircleNotch : faComments}
 					class="h-4 w-4 {asking ? 'animate-spin' : ''}"
 				/>
-				{asking ? 'Thinking of questions…' : 'Interview me about it'}
+				{asking
+					? 'Thinking of questions…'
+					: asked.length > 0
+						? 'Continue the interview'
+						: 'Interview me about it'}
 			</button>
 			<span class="text-sm text-[var(--dash-text-secondary)]">
 				A few questions about this project, then a draft written from your answers.
@@ -255,13 +361,13 @@
 								For: {item.why}
 							</span>
 						{/if}
-						<textarea
+						<AutoGrowTextarea
 							id="interview-{projectId}-{i}"
-							rows="3"
+							minRows={3}
 							bind:value={item.answer}
 							placeholder="In your own words"
 							class="mt-2 w-full rounded-md border border-[var(--dash-border)] px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-						></textarea>
+						/>
 					</li>
 				{/each}
 			</ol>
@@ -302,6 +408,13 @@
 					class="text-sm text-[var(--dash-text-secondary)] hover:underline"
 				>
 					Close
+				</button>
+				<button
+					type="button"
+					onclick={startOver}
+					class="text-sm text-[var(--dash-text-secondary)] hover:underline"
+				>
+					Start over
 				</button>
 			</div>
 
