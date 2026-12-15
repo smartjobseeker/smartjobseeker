@@ -12,7 +12,11 @@
 		CompleteParagraph
 	} from '#lib/complete-profile.ts';
 	import { templateLabel } from '#lib/resume-template-labels.ts';
-	import DocumentSheet, { SHEET_BULLETS, SHEET_PROSE } from '#lib/components/DocumentSheet.svelte';
+	import DocumentSheet, {
+		SHEET_BULLETS,
+		SHEET_LEAD,
+		SHEET_PROSE
+	} from '#lib/components/DocumentSheet.svelte';
 
 	interface Props {
 		document: CompleteDocument;
@@ -32,7 +36,8 @@
 	}
 
 	/**
-	 * The sections whose paragraphs and lead lines set tight (SHEET_PROSE), as
+	 * The sections whose paragraphs and lead lines set tighter (SHEET_PROSE,
+	 * SHEET_LEAD), as
 	 * the plain resume sets the same sections, so the two read alike. The rest
 	 * keep the sheet's looser line, as there.
 	 */
@@ -92,7 +97,7 @@
 	     break-after-avoid keeps it with the first of them. -->
 	<div class="break-inside-avoid">
 		{#if entry.title}
-			<div class={['break-after-avoid font-bold', prose && SHEET_PROSE, nested && 'italic']}>
+			<div class={['break-after-avoid font-bold', prose && SHEET_LEAD, nested && 'italic']}>
 				{entry.title}
 			</div>
 		{/if}
@@ -147,7 +152,7 @@
 			<h2 class="text-sm font-semibold">{document.title}</h2>
 		{/if}
 		{#if document.subtitle}
-			<p class={['mt-1', SHEET_PROSE]}>{document.subtitle}</p>
+			<p class={['mt-1', SHEET_LEAD]}>{document.subtitle}</p>
 		{/if}
 		{#if document.contact.length > 0}
 			<div class="mt-2">

@@ -15,13 +15,27 @@
 		'-mr-0.5 ml-3 list-disc print:mr-0 print:ml-[18px] print:[&>li]:[text-indent:-6px]';
 
 	/**
-	 * Running text and an entry's lead line: a 16px line, tighter than the
-	 * sheet's 19.5px (leading-relaxed), which its lists and short lines keep.
-	 * The plain resume's summary, role lines and side projects have always
-	 * printed at 16px, and its page fit is tuned to that; the complete profile
-	 * sets the same sections so (PROSE_SECTIONS), so the two read alike.
+	 * Running text: an 18px line, between the 16px it had and the sheet's
+	 * 19.5px (leading-relaxed), which its lists and short lines keep. The
+	 * plain resume sets its summary and side projects so, and the complete
+	 * profile the same sections (PROSE_SECTIONS), so the two read alike.
+	 *
+	 * A full resume page can have only a few pixels to spare, and every line
+	 * of a summary above a role costs this much more than it did: going from
+	 * 16px to 18px pushed the last bullet of a full first page onto the next,
+	 * until its summary lost a line. Check a two-page resume's page break
+	 * before raising it. A side project's summary ends in line breaks that a
+	 * negative margin takes back (ProfileDisplay): change this and that margin
+	 * moves with it.
 	 */
-	export const SHEET_PROSE = 'leading-4';
+	export const SHEET_PROSE = 'leading-4.5';
+
+	/**
+	 * An entry's lead line in those sections (a role, a side project): 16px.
+	 * Each is one line, so this sets only the gap around it, and it counts once
+	 * per entry, which is why it stays tight.
+	 */
+	export const SHEET_LEAD = 'leading-4';
 </script>
 
 <script lang="ts">
