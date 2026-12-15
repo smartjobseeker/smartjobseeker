@@ -1,5 +1,5 @@
 <script lang="ts">
-	import DocumentSheet, { SHEET_BULLETS } from '#lib/components/DocumentSheet.svelte';
+	import DocumentSheet, { SHEET_BULLETS, SHEET_PROSE } from '#lib/components/DocumentSheet.svelte';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import { page } from '$app/state';
 	import { formatCertificateYears, formatDateRangeCompact } from '#lib/tools/date-utils.ts';
@@ -275,7 +275,7 @@
 
 			<hr class="mt-1 mb-2" />
 
-			<p class="mt-1 mb-[-30px] text-xs">{profile.summary}<br /><br /><br /></p>
+			<p class={['mt-1 mb-[-30px]', SHEET_PROSE]}>{profile.summary}<br /><br /><br /></p>
 		</section>
 	{/if}
 
@@ -292,7 +292,7 @@
 				<div class="mb-[-10px]" data-keep-whole>
 					<!-- Joined, so a role with no place prints no empty "| |" between
 					     the bars. -->
-					<div class="mb-1 text-xs font-bold">
+					<div class={['mb-1 font-bold', SHEET_PROSE]}>
 						{[
 							job.name,
 							rolePlace(job, locale, { hideRemotePlace: hidesRemotePlace(toggles) }),
@@ -356,7 +356,7 @@
 
 			{#each sideProjects as project, index (index)}
 				<div class="mb-3">
-					<div class="mb-0 text-xs font-bold">
+					<div class={['mb-0 font-bold', SHEET_PROSE]}>
 						{project.name}{#if project.project_role}{` | ${project.project_role}`}{/if} | {formatDateRangeCompact(
 							project.start_date,
 							project.end_date,
@@ -374,7 +374,7 @@
 						</ExternalLink>
 					</div>
 
-					<div class="mb-[-31px] text-xs">{project.summary}<br /><br /><br /></div>
+					<div class={['mb-[-31px]', SHEET_PROSE]}>{project.summary}<br /><br /><br /></div>
 				</div>
 			{/each}
 		</section>

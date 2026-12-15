@@ -12,7 +12,7 @@
 		CompleteParagraph
 	} from '#lib/complete-profile.ts';
 	import { templateLabel } from '#lib/resume-template-labels.ts';
-	import DocumentSheet, { SHEET_BULLETS } from '#lib/components/DocumentSheet.svelte';
+	import DocumentSheet, { SHEET_BULLETS, SHEET_PROSE } from '#lib/components/DocumentSheet.svelte';
 
 	interface Props {
 		document: CompleteDocument;
@@ -30,6 +30,13 @@
 		if (!first) return 0;
 		return first.italic && second ? 2 : 1;
 	}
+
+	/**
+	 * The sections whose paragraphs and lead lines set tight (SHEET_PROSE), as
+	 * the plain resume sets the same sections, so the two read alike. The rest
+	 * keep the sheet's looser line, as there.
+	 */
+	const PROSE_SECTIONS = new Set(['summary', 'workExperience', 'sideProjects']);
 
 	const headTitle = $derived(
 		[document.name || document.title, templateLabel('completeProfile', document.locale)]
@@ -70,14 +77,14 @@
 	</ul>
 {/snippet}
 
-{#snippet paragraphLine(item: CompleteParagraph)}
-	<p class={['mt-1', item.italic && 'italic']}>
+{#snippet paragraphLine(item: CompleteParagraph, prose: boolean)}
+	<p class={['mt-1', prose && SHEET_PROSE, item.italic && 'italic']}>
 		{#if item.label}<span class="font-bold not-italic">{item.label}:</span>{/if}
 		{item.text}
 	</p>
 {/snippet}
 
-{#snippet entryBody(entry: CompleteEntry, nested: boolean)}
+{#snippet entryBody(entry: CompleteEntry, nested: boolean, prose: boolean)}
 	{@const opening = openingParagraphs(entry)}
 	<!-- An entry opens as one piece that no page break splits: its lead line,
 	     note, links and first paragraph. So a page never ends on a lead line with
@@ -85,7 +92,9 @@
 	     break-after-avoid keeps it with the first of them. -->
 	<div class="break-inside-avoid">
 		{#if entry.title}
-			<div class={['break-after-avoid font-bold', nested && 'italic']}>{entry.title}</div>
+			<div class={['break-after-avoid font-bold', prose && SHEET_PROSE, nested && 'italic']}>
+				{entry.title}
+			</div>
 		{/if}
 		{#if entry.note}
 			<p class="break-after-avoid italic">{entry.note}</p>
@@ -94,37 +103,37 @@
 			{@render linkLine(item)}
 		{/each}
 		{#each entry.paragraphs.slice(0, opening) as item, index (index)}
-			{@render paragraphLine(item)}
+			{@render paragraphLine(item, prose)}
 		{/each}
 	</div>
 	{#each entry.paragraphs.slice(opening) as item, index (index)}
-		{@render paragraphLine(item)}
+		{@render paragraphLine(item, prose)}
 	{/each}
 	{#if entry.bullets.length > 0}
 		{@render bulletList(entry.bullets)}
 	{/if}
 	<!-- The closing line (an entry's technologies) does not open a page alone. -->
 	{#each entry.facts as item, index (index)}
-		<div class="mt-1 break-before-avoid">
+		<div class={['mt-1 break-before-avoid', prose && SHEET_PROSE]}>
 			{#if item.label}<span class="font-bold">{item.label}:</span>{/if}
 			{item.text}
 		</div>
 	{/each}
 {/snippet}
 
-{#snippet entryBlock(entry: CompleteEntry)}
+{#snippet entryBlock(entry: CompleteEntry, prose: boolean)}
 	<!-- A role keeps its lead line, bullets and stack together, and each
 	     project is a block of its own: a role with ten projects runs over
 	     pages, and only its parts can move whole (page-breaks.ts). -->
 	<div class="mb-3" data-keep-whole>
-		{@render entryBody(entry, false)}
+		{@render entryBody(entry, false, prose)}
 	</div>
 	{#if entry.projects.length > 0}
 		<div class="mb-3 ml-4 border-l border-slate-300 pl-3">
 			<div class="mb-1 break-after-avoid font-bold underline">{document.projectsHeading}</div>
 			{#each entry.projects as project, projectIndex (projectIndex)}
 				<div class="mb-2" data-keep-whole>
-					{@render entryBody(project, true)}
+					{@render entryBody(project, true, prose)}
 				</div>
 			{/each}
 		</div>
@@ -138,7 +147,7 @@
 			<h2 class="text-sm font-semibold">{document.title}</h2>
 		{/if}
 		{#if document.subtitle}
-			<p class="mt-1">{document.subtitle}</p>
+			<p class={['mt-1', SHEET_PROSE]}>{document.subtitle}</p>
 		{/if}
 		{#if document.contact.length > 0}
 			<div class="mt-2">
@@ -159,7 +168,7 @@
 			<hr class="mt-1 mb-2 break-after-avoid" />
 
 			{#each section.entries as entry, index (index)}
-				{@render entryBlock(entry)}
+				{@render entryBlock(entry, PROSE_SECTIONS.has(section.key))}
 			{/each}
 
 			{#if section.footer}

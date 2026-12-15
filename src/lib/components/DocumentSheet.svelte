@@ -13,6 +13,15 @@
 	 */
 	export const SHEET_BULLETS =
 		'-mr-0.5 ml-3 list-disc print:mr-0 print:ml-[18px] print:[&>li]:[text-indent:-6px]';
+
+	/**
+	 * Running text and an entry's lead line: a 16px line, tighter than the
+	 * sheet's 19.5px (leading-relaxed), which its lists and short lines keep.
+	 * The plain resume's summary, role lines and side projects have always
+	 * printed at 16px, and its page fit is tuned to that; the complete profile
+	 * sets the same sections so (PROSE_SECTIONS), so the two read alike.
+	 */
+	export const SHEET_PROSE = 'leading-4';
 </script>
 
 <script lang="ts">
