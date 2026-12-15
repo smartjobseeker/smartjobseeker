@@ -12,7 +12,7 @@
 		CompleteParagraph
 	} from '#lib/complete-profile.ts';
 	import { templateLabel } from '#lib/resume-template-labels.ts';
-	import DocumentSheet from '#lib/components/DocumentSheet.svelte';
+	import DocumentSheet, { SHEET_BULLETS } from '#lib/components/DocumentSheet.svelte';
 
 	interface Props {
 		document: CompleteDocument;
@@ -60,7 +60,7 @@
 {/snippet}
 
 {#snippet bulletList(items: CompleteFact[])}
-	<ul class="mt-1 ml-4 list-disc">
+	<ul class={['mt-1', SHEET_BULLETS]}>
 		{#each items as item, index (index)}
 			<li>
 				{#if item.label}<span class="font-bold">{item.label}:</span>{/if}

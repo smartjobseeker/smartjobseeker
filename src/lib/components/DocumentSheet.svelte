@@ -1,3 +1,20 @@
+<script lang="ts" module>
+	/**
+	 * A bulleted list's classes on the sheet: the role bullets of the plain
+	 * resume and CV, and every bulleted list of the complete profile, so a
+	 * bullet written to fill one line of the resume fills one line there too.
+	 *
+	 * On screen the bullets get 2px of the sheet's right padding (-mr-0.5). A
+	 * bullet written to fill exactly one line of the PDF can fit with a fraction
+	 * of a pixel to spare, and another browser, or the wide-screen zoom
+	 * (routes/p/[slug]/(document)/+layout.svelte), rounds the text a hair wider
+	 * and wraps it. Firefox did that at zoom 1.2 with 0.4px of slack. Print
+	 * keeps the exact column.
+	 */
+	export const SHEET_BULLETS =
+		'-mr-0.5 ml-3 list-disc print:mr-0 print:ml-[18px] print:[&>li]:[text-indent:-6px]';
+</script>
+
 <script lang="ts">
 	/*
 	 * The paper the built-in documents print on: the plain resume and CV

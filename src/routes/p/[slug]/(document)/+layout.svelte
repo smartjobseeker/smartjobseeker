@@ -17,12 +17,22 @@
 	`zoom` scales layout and text together, so lines wrap where they do at 1×
 	and the page looks the same, only larger. Screen only: the PDF export and
 	the browser's print dialog render print media and never see it.
+
+	On screen the sheet lies on a gray desk, so it reads as the page the PDF
+	prints. The templates (StructuredResume) set the same gray for themselves;
+	until this layout did it, the plain resume got it only because its route
+	also loads the template's stylesheet, and the complete profile stayed white.
 -->
 <div class="document-screen-scale">
 	{@render children()}
 </div>
 
 <style>
+	@media screen {
+		:global(html) {
+			background: #e9e9ec;
+		}
+	}
 	@media screen and (min-width: 1100px) {
 		.document-screen-scale {
 			zoom: 1.1;
