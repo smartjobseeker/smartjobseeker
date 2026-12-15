@@ -35,6 +35,7 @@ import {
 	tech_skill_categories,
 	tech_skills,
 	work_experience_achievements,
+	work_experience_projects,
 	work_experience_technologies,
 	work_experiences
 } from '#lib/server/db/schema.ts';
@@ -433,6 +434,44 @@ export function buildCandidates(
 				roleFloor,
 				templateHeldBack: heldBackByTemplate(asStringArray(achievement.tags), docType),
 				profileOnly: isHiddenFromDocuments(asStringArray(achievement.tags)),
+				pinned: false,
+				score: 0
+			});
+		}
+
+		// The role's projects, which print under its bullets as a block each:
+		// a line naming the project, its description and its achievements. One
+		// candidate per project, because the block prints whole or not at all.
+		if (!sections.roleProjects) continue;
+		const visibleRoleProjects = new Set(
+			filterOnTags(role.work_experience_projects ?? [], OVERRIDE_ENTITIES.roleProject).map(
+				(p) => p.id
+			)
+		);
+		for (const project of role.work_experience_projects ?? []) {
+			const name = text(project.name) || `project ${project.id}`;
+			const description = text(project.description);
+			const achievements = (project.achievements ?? [])
+				.map((a) => text(a.description))
+				.filter(Boolean);
+			const body = [description, ...achievements].filter(Boolean).join(' ');
+			candidates.push({
+				entityType: OVERRIDE_ENTITIES.roleProject,
+				entityId: project.id,
+				parentId: role.id,
+				label: `${roleLabel}: ${name}`,
+				detail: [`${roleLabel}: ${name}`, body].filter(Boolean).join(' — '),
+				chars: name.length + body.length,
+				visible: visibleRoles.has(role.id) && visibleRoleProjects.has(project.id),
+				parentVisible: visibleRoles.has(role.id),
+				parentType: OVERRIDE_ENTITIES.workExperience,
+				parentHeldBack,
+				visibleIfParentShown: visibleRoleProjects.has(project.id),
+				// Its own dates when it has them; an open end inside a role that
+				// ended means it ended with the role.
+				age: ageOf(project.end_date || role.end_date),
+				templateHeldBack: heldBackByTemplate(asStringArray(project.tags), docType),
+				profileOnly: isHiddenFromDocuments(asStringArray(project.tags)),
 				pinned: false,
 				score: 0
 			});
@@ -931,14 +970,16 @@ export function refFor(candidate: Pick<Candidate, 'entityType' | 'entityId'>): s
 			? 'bullet'
 			: candidate.entityType === OVERRIDE_ENTITIES.sideProject
 				? 'project'
-				: candidate.entityType === OVERRIDE_ENTITIES.skillCategory
-					? 'skillgroup'
-					: // Its own name: a role's technology is a different table from the
-						// skills block, and the two share id space no more than a bullet and
-						// a project do.
-						candidate.entityType === OVERRIDE_ENTITIES.technology
-						? 'tech'
-						: 'skill';
+				: candidate.entityType === OVERRIDE_ENTITIES.roleProject
+					? 'roleproject'
+					: candidate.entityType === OVERRIDE_ENTITIES.skillCategory
+						? 'skillgroup'
+						: // Its own name: a role's technology is a different table from the
+							// skills block, and the two share id space no more than a bullet and
+							// a project do.
+							candidate.entityType === OVERRIDE_ENTITIES.technology
+							? 'tech'
+							: 'skill';
 	return `${short}:${candidate.entityId}`;
 }
 
@@ -2467,67 +2508,82 @@ export async function describeOverrides(
 	const idsOf = (type: string) =>
 		rows.filter((r) => r.entity_type === type).map((r) => r.entity_id);
 
-	const [achievements, projects, skills, groups, technologies, wordings, schooling, referees] =
-		await Promise.all([
-			idsOf(OVERRIDE_ENTITIES.achievement).length
-				? db.query.work_experience_achievements.findMany({
-						where: inArray(work_experience_achievements.id, idsOf(OVERRIDE_ENTITIES.achievement)),
-						columns: { id: true, description: true, work_experience_id: true }
-					})
-				: [],
-			idsOf(OVERRIDE_ENTITIES.sideProject).length
-				? db.query.side_projects.findMany({
-						where: inArray(side_projects.id, idsOf(OVERRIDE_ENTITIES.sideProject)),
-						columns: { id: true, name: true }
-					})
-				: [],
-			idsOf(OVERRIDE_ENTITIES.skill).length
-				? db.query.tech_skills.findMany({
-						where: inArray(tech_skills.id, idsOf(OVERRIDE_ENTITIES.skill)),
-						columns: { id: true, name: true }
-					})
-				: [],
-			idsOf(OVERRIDE_ENTITIES.skillCategory).length
-				? db.query.tech_skill_categories.findMany({
-						where: inArray(tech_skill_categories.id, idsOf(OVERRIDE_ENTITIES.skillCategory)),
-						columns: { id: true, name: true },
-						with: { tech_skills: { columns: { name: true } } }
-					})
-				: [],
-			idsOf(OVERRIDE_ENTITIES.technology).length
-				? db.query.work_experience_technologies.findMany({
-						where: inArray(work_experience_technologies.id, idsOf(OVERRIDE_ENTITIES.technology)),
-						columns: { id: true, name: true, work_experience_id: true }
-					})
-				: [],
-			idsOf(OVERRIDE_ENTITIES.fieldVariant).length
-				? db.query.profile_field_variants.findMany({
-						where: inArray(profile_field_variants.id, idsOf(OVERRIDE_ENTITIES.fieldVariant)),
-						columns: {
-							id: true,
-							profile_id: true,
-							work_experience_id: true,
-							field: true,
-							label: true,
-							value: true
-						}
-					})
-				: [],
-			// Reachable from the item panel now, so a toggle on one has to be
-			// reviewable: a row with no label is dropped below.
-			idsOf(OVERRIDE_ENTITIES.education).length
-				? db.query.education.findMany({
-						where: inArray(education.id, idsOf(OVERRIDE_ENTITIES.education)),
-						columns: { id: true, area: true, study_type: true, institution: true }
-					})
-				: [],
-			idsOf(OVERRIDE_ENTITIES.reference).length
-				? db.query.references.findMany({
-						where: inArray(references.id, idsOf(OVERRIDE_ENTITIES.reference)),
-						columns: { id: true, author: true, author_position: true }
-					})
-				: []
-		]);
+	const [
+		achievements,
+		projects,
+		roleProjects,
+		skills,
+		groups,
+		technologies,
+		wordings,
+		schooling,
+		referees
+	] = await Promise.all([
+		idsOf(OVERRIDE_ENTITIES.achievement).length
+			? db.query.work_experience_achievements.findMany({
+					where: inArray(work_experience_achievements.id, idsOf(OVERRIDE_ENTITIES.achievement)),
+					columns: { id: true, description: true, work_experience_id: true }
+				})
+			: [],
+		idsOf(OVERRIDE_ENTITIES.sideProject).length
+			? db.query.side_projects.findMany({
+					where: inArray(side_projects.id, idsOf(OVERRIDE_ENTITIES.sideProject)),
+					columns: { id: true, name: true }
+				})
+			: [],
+		idsOf(OVERRIDE_ENTITIES.roleProject).length
+			? db.query.work_experience_projects.findMany({
+					where: inArray(work_experience_projects.id, idsOf(OVERRIDE_ENTITIES.roleProject)),
+					columns: { id: true, name: true, work_experience_id: true }
+				})
+			: [],
+		idsOf(OVERRIDE_ENTITIES.skill).length
+			? db.query.tech_skills.findMany({
+					where: inArray(tech_skills.id, idsOf(OVERRIDE_ENTITIES.skill)),
+					columns: { id: true, name: true }
+				})
+			: [],
+		idsOf(OVERRIDE_ENTITIES.skillCategory).length
+			? db.query.tech_skill_categories.findMany({
+					where: inArray(tech_skill_categories.id, idsOf(OVERRIDE_ENTITIES.skillCategory)),
+					columns: { id: true, name: true },
+					with: { tech_skills: { columns: { name: true } } }
+				})
+			: [],
+		idsOf(OVERRIDE_ENTITIES.technology).length
+			? db.query.work_experience_technologies.findMany({
+					where: inArray(work_experience_technologies.id, idsOf(OVERRIDE_ENTITIES.technology)),
+					columns: { id: true, name: true, work_experience_id: true }
+				})
+			: [],
+		idsOf(OVERRIDE_ENTITIES.fieldVariant).length
+			? db.query.profile_field_variants.findMany({
+					where: inArray(profile_field_variants.id, idsOf(OVERRIDE_ENTITIES.fieldVariant)),
+					columns: {
+						id: true,
+						profile_id: true,
+						work_experience_id: true,
+						field: true,
+						label: true,
+						value: true
+					}
+				})
+			: [],
+		// Reachable from the item panel now, so a toggle on one has to be
+		// reviewable: a row with no label is dropped below.
+		idsOf(OVERRIDE_ENTITIES.education).length
+			? db.query.education.findMany({
+					where: inArray(education.id, idsOf(OVERRIDE_ENTITIES.education)),
+					columns: { id: true, area: true, study_type: true, institution: true }
+				})
+			: [],
+		idsOf(OVERRIDE_ENTITIES.reference).length
+			? db.query.references.findMany({
+					where: inArray(references.id, idsOf(OVERRIDE_ENTITIES.reference)),
+					columns: { id: true, author: true, author_position: true }
+				})
+			: []
+	]);
 
 	// One more round-trip, for the roles: a bullet needs the role it sits under
 	// to be identifiable, and a run can now decide about a role itself — the
@@ -2536,6 +2592,7 @@ export async function describeOverrides(
 	const roleIds = [
 		...new Set([
 			...achievements.map((a) => a.work_experience_id).filter(Boolean),
+			...roleProjects.map((p) => p.work_experience_id).filter(Boolean),
 			// A dropped technology is one word, and the word alone does not say
 			// which line it left — a profile can list Docker under three roles.
 			...technologies.map((t) => t.work_experience_id).filter(Boolean),
@@ -2568,6 +2625,11 @@ export async function describeOverrides(
 	}
 	for (const p of projects) {
 		labels.set(`${OVERRIDE_ENTITIES.sideProject}:${p.id}`, text(p.name));
+	}
+	for (const p of roleProjects) {
+		labels.set(`${OVERRIDE_ENTITIES.roleProject}:${p.id}`, text(p.name) || `project ${p.id}`);
+		const role = p.work_experience_id === null ? undefined : roleLabels.get(p.work_experience_id);
+		if (role) contexts.set(`${OVERRIDE_ENTITIES.roleProject}:${p.id}`, role);
 	}
 	for (const s of skills) {
 		labels.set(`${OVERRIDE_ENTITIES.skill}:${s.id}`, text(s.name));
@@ -3220,7 +3282,11 @@ export async function versionItemStates(opts: {
 	// item nobody can reach is one whose only fix is editing the shared profile,
 	// which changes every job that uses this version.
 	const byParent = new Map<number, Candidate[]>();
-	const roleParts = [OVERRIDE_ENTITIES.achievement, OVERRIDE_ENTITIES.technology];
+	const roleParts = [
+		OVERRIDE_ENTITIES.achievement,
+		OVERRIDE_ENTITIES.roleProject,
+		OVERRIDE_ENTITIES.technology
+	];
 	for (const type of roleParts) {
 		for (const candidate of built) {
 			if (candidate.entityType !== type) continue;
@@ -3405,6 +3471,8 @@ function profileHoldsItem(profile: ProfileRow, entityType: string, entityId: num
 			return roles.some((role) => holds(role.work_experience_achievements));
 		case OVERRIDE_ENTITIES.technology:
 			return roles.some((role) => holds(role.work_experience_technologies));
+		case OVERRIDE_ENTITIES.roleProject:
+			return roles.some((role) => holds(role.work_experience_projects));
 		case OVERRIDE_ENTITIES.sideProject:
 			return holds(profile.side_projects);
 		case OVERRIDE_ENTITIES.skillCategory:

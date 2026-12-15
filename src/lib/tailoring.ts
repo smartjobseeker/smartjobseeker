@@ -20,8 +20,8 @@
  * L1 (semantic relevance) arrives as a score per candidate, and L3 (the model)
  * only ever re-decides what this file short-listed; both live server-side.
  *
- * The rule that shapes the whole thing: only ACHIEVEMENTS and SIDE PROJECTS can
- * be dropped. Roles and education are not droppable — omitting a job
+ * The rule that shapes the whole thing: only ACHIEVEMENTS and PROJECTS (side
+ * projects, and the projects printed under a role) can be dropped. Roles and education are not droppable — omitting a job
  * misrepresents a history rather than focusing it, and that is the line between
  * a tailored resume and a dishonest one. Enforcing it by leaving them out of
  * the droppable set is stronger than checking for it afterwards. Skills are
@@ -34,8 +34,21 @@ import { OVERRIDE_ENTITIES, type OverrideAction } from '#lib/version-overrides.t
 /** Entities a selection may drop. Everything else can only be added. */
 export const DROPPABLE_ENTITIES: string[] = [
 	OVERRIDE_ENTITIES.achievement,
-	OVERRIDE_ENTITIES.sideProject
+	OVERRIDE_ENTITIES.sideProject,
+	OVERRIDE_ENTITIES.roleProject
 ];
+
+/**
+ * Which items count as siblings, for the per-parent minimum and for promotion.
+ *
+ * A role holds two kinds of droppable item, its bullets and its projects, and
+ * both carry the role's id as their parent. Counted together, a role could keep
+ * its minimum with one project and no bullets, and promoting a project would
+ * write a sort index into the bullets' order. So the kind is part of the key.
+ */
+export function siblingKey(candidate: Pick<Candidate, 'entityType' | 'parentId'>): string {
+	return `${candidate.entityType}:${candidate.parentId ?? ''}`;
+}
 
 export interface Candidate {
 	/** An $lib/version-overrides entity type. */
@@ -707,10 +720,16 @@ export function canSurface(candidate: Candidate): boolean {
  * on the jobs that ask for them. A whole entry the applicant left off their
  * resume needs someone to judge that this job is about it, which is the
  * review's call rather than an embedding's. Without a review, it stays off.
+ *
+ * A role's project is the same kind of entry: a block of its own under the
+ * role, not a line inside it, and the projects a profile already had were all
+ * put off documents when they could first print (2026-12). Pricing would have
+ * brought them back on every job they read like, which is most of them.
  */
 export function waitsForMust(candidate: Candidate): boolean {
 	return (
-		candidate.entityType === OVERRIDE_ENTITIES.sideProject &&
+		(candidate.entityType === OVERRIDE_ENTITIES.sideProject ||
+			candidate.entityType === OVERRIDE_ENTITIES.roleProject) &&
 		(candidate.templateHeldBack === true || candidate.profileOnly === true)
 	);
 }
@@ -855,9 +874,10 @@ export function selectForJob(candidates: Candidate[], options: SelectionOptions)
 	const droppable = kept.filter(isDroppable);
 
 	// How many droppable siblings each parent has, so a role cannot be emptied.
-	const keptPerParent = new Map<number | null, number>();
+	const keptPerParent = new Map<string, number>();
 	for (const candidate of droppable) {
-		keptPerParent.set(candidate.parentId, (keptPerParent.get(candidate.parentId) ?? 0) + 1);
+		const group = siblingKey(candidate);
+		keptPerParent.set(group, (keptPerParent.get(group) ?? 0) + 1);
 	}
 
 	const dropped = new Set<string>();
@@ -869,18 +889,25 @@ export function selectForJob(candidates: Candidate[], options: SelectionOptions)
 		// document gutted to fit its own extras. They compete like everything
 		// else, and one that loses simply never gets an include row.
 		if (candidate.pinned) return false;
-		const siblings = keptPerParent.get(candidate.parentId) ?? 0;
+		const siblings = keptPerParent.get(siblingKey(candidate)) ?? 0;
 		// A free-standing group (side projects share a null parent) keeps one, so
-		// the section does not silently disappear; a role keeps minPerParent, or
-		// more when it is long and recent (roleFloorFor).
+		// the section does not silently disappear; a role keeps minPerParent
+		// bullets, or more when it is long and recent (roleFloorFor). A role's
+		// projects keep none: the bullets already say what the role was, and a
+		// project is detail under it.
 		const floorForParent =
-			candidate.parentId === null ? 1 : Math.max(minPerParent, candidate.roleFloor ?? 0);
+			candidate.entityType === OVERRIDE_ENTITIES.roleProject
+				? 0
+				: candidate.parentId === null
+					? 1
+					: Math.max(minPerParent, candidate.roleFloor ?? 0);
 		return siblings > floorForParent;
 	}
 
 	function drop(candidate: Candidate, reason: string) {
 		dropped.add(dropKey(candidate));
-		keptPerParent.set(candidate.parentId, (keptPerParent.get(candidate.parentId) ?? 1) - 1);
+		const group = siblingKey(candidate);
+		keptPerParent.set(group, (keptPerParent.get(group) ?? 1) - 1);
 		// An item the base version doesn't print needs no exclusion row — it is
 		// already absent, and a row saying so would be noise in the diff. A
 		// ride-along is the exception: its role is being restored, so it WILL
@@ -1163,11 +1190,12 @@ export function selectForJob(candidates: Candidate[], options: SelectionOptions)
 	const survivors = kept.filter(
 		(c) => isDroppable(c) && !dropped.has(dropKey(c)) && !surfaced.has(dropKey(c))
 	);
-	const byParent = new Map<number | null, Candidate[]>();
+	const byParent = new Map<string, Candidate[]>();
 	for (const candidate of survivors) {
-		const list = byParent.get(candidate.parentId) ?? [];
+		const group = siblingKey(candidate);
+		const list = byParent.get(group) ?? [];
 		list.push(candidate);
-		byParent.set(candidate.parentId, list);
+		byParent.set(group, list);
 	}
 	for (const [, siblings] of byParent) {
 		if (siblings.length < 2) continue;

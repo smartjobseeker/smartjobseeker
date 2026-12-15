@@ -19,6 +19,7 @@ import {
 	surfaceBar,
 	keptAsBase,
 	undoneDecision,
+	waitsForMust,
 	type Candidate,
 	type ItemGroup
 } from './tailoring';
@@ -1011,6 +1012,52 @@ describe('a role’s floor', () => {
 		const dropped = excluded(selectForJob([...long, ...short], { ...OPTS, budgetChars: 700 }));
 		expect(dropped.filter((id) => id < 10)).toEqual([1]);
 		expect(dropped.filter((id) => id > 10)).toEqual([11, 12]);
+	});
+});
+
+describe('a role’s projects', () => {
+	const project = (id: number, roleId: number, score: number, over: Partial<Candidate> = {}) =>
+		bullet(id, roleId, score, { entityType: OVERRIDE_ENTITIES.roleProject, ...over });
+	const excluded = (ds: ReturnType<typeof selectForJob>, type: string) =>
+		ds.filter((d) => d.action === 'exclude' && d.entityType === type).map((d) => d.entityId);
+
+	it('can all go, while the bullets beside them keep the role’s minimum', () => {
+		// Two bullets and two projects on one role, and room for two items. Counted
+		// together the role would keep its two by keeping whichever scored best;
+		// counted apart the projects go and the bullets stay.
+		const candidates = [
+			bullet(1, 10, 0.4),
+			bullet(2, 10, 0.4),
+			project(1, 10, 0.9),
+			project(2, 10, 0.8)
+		];
+		const decisions = selectForJob(candidates, { ...OPTS, budgetChars: 200 });
+		expect(excluded(decisions, OVERRIDE_ENTITIES.roleProject)).toEqual([2, 1]);
+		expect(excluded(decisions, OVERRIDE_ENTITIES.achievement)).toEqual([]);
+	});
+
+	it('is promoted among the role’s projects, not into its bullets', () => {
+		const candidates = [
+			bullet(1, 10, 0.5),
+			bullet(2, 10, 0.5),
+			project(3, 10, 0.5),
+			project(4, 10, 0.9)
+		];
+		const moved = selectForJob(candidates, OPTS).filter((d) => d.sort !== null);
+		expect(moved).toEqual([
+			expect.objectContaining({ entityType: OVERRIDE_ENTITIES.roleProject, entityId: 4, sort: 0 })
+		]);
+	});
+
+	it('waits for the review’s must when the applicant keeps it off documents', () => {
+		expect(waitsForMust(project(1, 10, 0.9, { visible: false, profileOnly: true }))).toBe(true);
+		expect(waitsForMust(project(1, 10, 0.9, { visible: false }))).toBe(false);
+		const held = project(1, 10, 0.9, { visible: false, profileOnly: true });
+		const room = { ...OPTS, budgetChars: 10_000 };
+		expect(selectForJob([bullet(1, 10, 0.5), held], room)).toEqual([]);
+		expect(selectForJob([bullet(1, 10, 0.5), { ...held, vouched: true }], room)).toEqual([
+			expect.objectContaining({ entityType: OVERRIDE_ENTITIES.roleProject, action: 'include' })
+		]);
 	});
 });
 

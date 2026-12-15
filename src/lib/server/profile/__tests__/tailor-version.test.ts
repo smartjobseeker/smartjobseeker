@@ -678,6 +678,65 @@ describe('buildCandidates: side projects', () => {
 	});
 });
 
+describe('buildCandidates: a role’s projects', () => {
+	const profileWith = (tags: string[] | null) =>
+		({
+			profile_versions: [{ id: 1, slug: 'base', extension_links: [], toggles: [], overrides: [] }],
+			work_experiences: [
+				{
+					id: 1,
+					position: 'Engineer',
+					name: 'Acme',
+					tags: null,
+					start_date: '2020-01-01',
+					end_date: null,
+					work_experience_achievements: [],
+					work_experience_projects: [
+						{
+							id: 40,
+							name: 'Checkout rewrite',
+							description: 'Rebuilt the checkout in SvelteKit.',
+							tags,
+							end_date: null,
+							achievements: [{ id: 1, description: 'Cut checkout time by half.' }]
+						}
+					]
+				}
+			],
+			side_projects: [],
+			tech_skill_categories: []
+		}) as unknown as Parameters<typeof buildCandidates>[0];
+	const projects = (tags: string[] | null, sections?: DocumentSections) =>
+		buildCandidates(profileWith(tags), 'resume', 'base', [], undefined, sections).filter(
+			(c) => c.entityType === OVERRIDE_ENTITIES.roleProject
+		);
+
+	it('is one candidate under its role, read with its description and achievements', () => {
+		const [project] = projects(null);
+		expect(project).toMatchObject({
+			entityId: 40,
+			parentId: 1,
+			parentType: OVERRIDE_ENTITIES.workExperience,
+			label: 'Engineer at Acme: Checkout rewrite',
+			detail:
+				'Engineer at Acme: Checkout rewrite — Rebuilt the checkout in SvelteKit. Cut checkout time by half.',
+			visible: true
+		});
+		expect(refFor(project)).toBe('roleproject:40');
+	});
+
+	it('is off the page and profile-only when the applicant keeps it off documents', () => {
+		const [project] = projects(['!resume', '!cv']);
+		expect(project).toMatchObject({ visible: false, profileOnly: true });
+	});
+
+	it('offers none on a template that leaves them out', () => {
+		expect(
+			projects(null, documentSections({ config: { sections: { roleProjects: false } } }))
+		).toEqual([]);
+	});
+});
+
 describe('buildCandidates: bullets', () => {
 	// Longer than the 80 characters a label keeps, with its technologies at the
 	// end, which is where a bullet usually names them. The label was the only
