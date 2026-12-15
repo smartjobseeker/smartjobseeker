@@ -61,6 +61,7 @@ import {
 	type CapabilityTarget
 } from '#lib/server/ai-chat/capabilities.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
+import { markReadByLinks } from '#lib/server/notifications.ts';
 
 export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'replaced';
 
@@ -505,7 +506,32 @@ export async function rejectRequest(
 			error: 'That request is no longer waiting for a decision.'
 		};
 	}
+	await settleNotifications(actor.profileId, requestId);
 	return { ok: true, editId: null };
+}
+
+/**
+ * Mark read the notification that asked the applicant to decide this request,
+ * once they have.
+ *
+ * The drafts it replaced count too: a revision sends no notification of its
+ * own (see `runWrite` in `call.ts`), so the one waiting in the bell names the first
+ * draft, and it is answered when the version that replaced it is.
+ *
+ * Best-effort, like sending it was: the decision is made and recorded, and a
+ * badge left on is not a reason to report it as failed.
+ */
+async function settleNotifications(profileId: number, requestId: number): Promise<void> {
+	try {
+		const drafts = (await readReplaced(profileId, [requestId])).get(requestId) ?? [];
+		await markReadByLinks(
+			profileId,
+			'capability_request',
+			[requestId, ...drafts].map((id) => requestPath(id))
+		);
+	} catch (e) {
+		console.error('[mcp] request decided but its notification was left unread', e);
+	}
 }
 
 /**
@@ -596,6 +622,7 @@ export async function approveRequest(
 		.set({ edit_id: outcome.editId })
 		.where(eq(capability_requests.id, requestId));
 
+	await settleNotifications(actor.profileId, requestId);
 	return { ok: true, editId: outcome.editId };
 }
 

@@ -69,6 +69,11 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 	}
 }));
 
+const markReadByLinks = vi.fn();
+vi.mock('#lib/server/notifications.ts', () => ({
+	markReadByLinks: (...args: unknown[]) => markReadByLinks(...args)
+}));
+
 const executeCapability = vi.fn();
 const writeRefusal = vi.fn();
 /** How the one capability here that names a parent row keeps hold of it. */
@@ -498,6 +503,39 @@ describe('rejectRequest', () => {
 	it('refuses one that was already decided', async () => {
 		state.claimed = [];
 		expect(await rejectRequest(101, ACTOR)).toMatchObject({ ok: false });
+	});
+});
+
+describe('the notification that asked for a decision', () => {
+	it('is read once the request is discarded, with the drafts it replaced', async () => {
+		// A revision sends no notification of its own, so the one in the bell
+		// names the first draft.
+		state.rows = [{ id: 90, replacedBy: 101 }];
+		await rejectRequest(101, ACTOR);
+		expect(markReadByLinks).toHaveBeenCalledWith(12, 'capability_request', [
+			'/data/ai-changes#request-101',
+			'/data/ai-changes#request-90'
+		]);
+	});
+
+	it('is read once the request is applied', async () => {
+		await approveRequest(101, ACTOR);
+		expect(markReadByLinks).toHaveBeenCalledWith(12, 'capability_request', [
+			'/data/ai-changes#request-101'
+		]);
+	});
+
+	it('stays unread when applying it was refused, since it still waits', async () => {
+		executeCapability.mockResolvedValue({ ok: false, reason: 'failed', error: 'No.' });
+		await approveRequest(101, ACTOR);
+		expect(markReadByLinks).not.toHaveBeenCalled();
+	});
+
+	it('does not fail a decision that is already made', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		markReadByLinks.mockRejectedValueOnce(new Error('connection reset'));
+		expect(await rejectRequest(101, ACTOR)).toEqual({ ok: true, editId: null });
+		logged.mockRestore();
 	});
 });
 

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { ActionData, PageData } from './$types';
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { invalidate } from '$app/navigation';
+	import { live, watchLive, announceChange } from '#lib/components/live-updates.svelte.ts';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
@@ -62,6 +64,8 @@
 			return async ({ update }) => {
 				try {
 					await update();
+					// Other tabs with this page or the bell open follow at once.
+					void announceChange();
 				} finally {
 					busy.delete(key);
 				}
@@ -70,6 +74,22 @@
 	}
 
 	const isBusy = (verb: Verb, id: number) => busy.has(`${verb}:${id}`);
+
+	/*
+	 * The feed is usually open beside the agent filing into it, so it follows
+	 * new requests and decisions made elsewhere without a reload: it asks often
+	 * while open, and reloads its data when the answer moves. The first answer
+	 * only sets the mark, since the data was loaded with the page.
+	 */
+	watchLive();
+	let seenChanges: string | null | undefined;
+	$effect(() => {
+		const stamp = live.stamp;
+		if (!stamp) return;
+		const moved = seenChanges !== undefined && stamp.changes !== seenChanges;
+		seenChanges = stamp.changes;
+		if (moved) void invalidate('app:ai-changes');
+	});
 
 	function when(date: Date | string): string {
 		return new Date(date).toLocaleString(undefined, {

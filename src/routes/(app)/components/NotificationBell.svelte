@@ -10,7 +10,7 @@
 	 * read state, counts on the badge until two-step is on, and "Mark all read"
 	 * leaves it be. Nothing stores it, so nothing has to clear it.
 	 */
-	import { refreshAll } from '$app/navigation';
+	import { live, announceChange } from '#lib/components/live-updates.svelte.ts';
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
@@ -41,19 +41,36 @@
 	let dropdown: HeaderDropdown;
 	let notifications = $state<Notification[]>([]);
 	let loading = $state(false);
-	// Assignable $derived: the optimistic writes below (mark read / mark all
-	// read) stand until the server's count changes on navigation, which re-syncs
-	// it.
+	// Two sources say how many are unread: the layout, on every navigation, and
+	// the live poll, while the page sits open (another tab read one, or an agent
+	// filed a request). Whichever answered last stands. The optimistic writes
+	// below hold until the next of either.
 	let localUnread = $derived(unreadCount);
+	$effect(() => {
+		if (live.stamp) localUnread = live.stamp.unread;
+	});
 	let badgeCount = $derived(localUnread + (rightsWithheld ? 1 : 0));
 
-	async function loadNotifications() {
-		loading = true;
+	// A list already opened follows too, so a dropdown left open in this tab
+	// does not go on showing as unread what another tab has read.
+	let listed = false;
+	let seenStamp: string | undefined;
+	$effect(() => {
+		const stamp = live.stamp?.notifications;
+		if (stamp === undefined) return;
+		const moved = seenStamp !== undefined && stamp !== seenStamp;
+		seenStamp = stamp;
+		if (moved && listed) void loadNotifications(true);
+	});
+
+	async function loadNotifications(quietly = false) {
+		if (!quietly) loading = true;
 		try {
 			const res = await fetch('/api/notifications');
 			if (res.ok) {
 				const data = await res.json();
 				notifications = data.notifications;
+				listed = true;
 			}
 		} catch {
 			// silent
@@ -70,7 +87,7 @@
 		});
 		notifications = notifications.map((n) => ({ ...n, read_at: new Date().toISOString() }));
 		localUnread = 0;
-		await refreshAll();
+		await announceChange();
 	}
 
 	async function markRead(id: number) {
@@ -83,7 +100,7 @@
 			n.id === id ? { ...n, read_at: new Date().toISOString() } : n
 		);
 		localUnread = Math.max(0, localUnread - 1);
-		await refreshAll();
+		await announceChange();
 	}
 
 	function formatTime(date: string): string {
@@ -107,7 +124,7 @@
 	};
 </script>
 
-<HeaderDropdown bind:this={dropdown} width="w-80" onopen={loadNotifications}>
+<HeaderDropdown bind:this={dropdown} width="w-80" onopen={() => loadNotifications()}>
 	{#snippet trigger()}
 		<div class="relative rounded-lg p-2 transition-colors hover:bg-white/10">
 			<FontAwesomeIcon icon={faBell} class="h-5 w-5 text-[var(--dash-chrome-text)]" />

@@ -142,7 +142,10 @@ function refusalFor(refusal: { error: string; moved: string[] } | null): string 
 	return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
-export const load: PageServerLoad = async ({ parent, locals }) => {
+export const load: PageServerLoad = async ({ parent, locals, depends }) => {
+	// Reloaded by the page when the live poll says the feed moved: an agent
+	// filed a request, or another tab decided one.
+	depends('app:ai-changes');
 	const { selectedProfile } = await parent();
 	if (!selectedProfile) redirect(302, '/home');
 

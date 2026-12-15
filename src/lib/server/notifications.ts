@@ -1,6 +1,6 @@
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { eq, and, isNull, count, desc } from 'drizzle-orm';
-import { notifications } from '#lib/server/db/schema.ts';
+import { eq, and, isNull, count, desc, inArray } from 'drizzle-orm';
+import { notifications, profiles } from '#lib/server/db/schema.ts';
 
 export interface CreateNotification {
 	userId: string;
@@ -73,6 +73,32 @@ export async function markAsRead(notificationId: number, userId: string) {
 		.update(notifications)
 		.set({ read_at: new Date() })
 		.where(and(eq(notifications.id, notificationId), eq(notifications.user_id, userId)));
+}
+
+/**
+ * Mark read the notifications of one type that lead to these links, for
+ * whoever owns the profile.
+ *
+ * For a notification about something that has since been dealt with: a
+ * request the applicant approved or discarded has nothing left to look at, and
+ * an unread badge that outlives it is a prompt to go and find nothing.
+ */
+export async function markReadByLinks(profileId: number, type: string, links: string[]) {
+	if (links.length === 0) return;
+	await db
+		.update(notifications)
+		.set({ read_at: new Date() })
+		.where(
+			and(
+				inArray(
+					notifications.user_id,
+					db.select({ id: profiles.user_id }).from(profiles).where(eq(profiles.id, profileId))
+				),
+				eq(notifications.type, type),
+				inArray(notifications.link, links),
+				isNull(notifications.read_at)
+			)
+		);
 }
 
 /**

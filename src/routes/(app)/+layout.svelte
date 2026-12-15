@@ -5,6 +5,7 @@
 	import { beforeNavigate } from '$app/navigation';
 	import { flushPendingSaves, hasPendingSaves } from '#lib/components/auto-save.svelte.ts';
 	import { appliedChangeEpoch } from '#lib/components/applied-change.svelte.ts';
+	import { startLiveUpdates } from '#lib/components/live-updates.svelte.ts';
 	import DashboardHeader from './components/DashboardHeader.svelte';
 	import Sidebar from './components/Sidebar.svelte';
 	import FeedbackWidget from './components/FeedbackWidget.svelte';
@@ -34,6 +35,10 @@
 			body: JSON.stringify(browserInfo)
 		}).catch(() => {});
 	});
+
+	// Notifications and the changes feed, kept current while the tab is open
+	// (see live-updates.svelte.ts).
+	onMount(startLiveUpdates);
 
 	// Auto-saved fields debounce their PATCH, so a click on the sidebar can land
 	// inside that window — client-side nav doesn't blur the input first, which is

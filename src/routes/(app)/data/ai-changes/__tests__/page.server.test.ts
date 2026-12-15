@@ -135,7 +135,8 @@ function entry(capability: string, target: Target) {
 async function links(): Promise<{ pending: (string | null)[]; entries: (string | null)[] }> {
 	const data = (await load({
 		parent: async () => ({ selectedProfile: { id: 12 } }),
-		locals: { user: { id: 'user-1' } }
+		locals: { user: { id: 'user-1' } },
+		depends: () => {}
 	} as unknown as Parameters<typeof load>[0])) as {
 		pending: { link: string | null }[];
 		entries: { link: string | null }[];
@@ -261,7 +262,8 @@ describe('approving a delete', () => {
 				body
 			}),
 			cookies: {},
-			locals: { user: { id: 'user-1' } }
+			locals: { user: { id: 'user-1' } },
+			depends: () => {}
 		} as unknown as Parameters<typeof actions.approve>[0]);
 
 		return vi.mocked(approveRequest).mock.calls.at(-1);
@@ -283,7 +285,8 @@ describe('a request on the card', () => {
 	async function cards() {
 		const data = (await load({
 			parent: async () => ({ selectedProfile: { id: 12 } }),
-			locals: { user: { id: 'user-1' } }
+			locals: { user: { id: 'user-1' } },
+			depends: () => {}
 		} as unknown as Parameters<typeof load>[0])) as {
 			pending: {
 				id: number;
