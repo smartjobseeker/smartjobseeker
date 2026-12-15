@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import type { ResolvedPathname } from '$app/types';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -20,6 +21,7 @@
 	} from '@fortawesome/free-solid-svg-icons';
 	import { faGithub } from '@fortawesome/free-brands-svg-icons';
 	import ConfirmModal from './ConfirmModal.svelte';
+	import SpecialCategoriesCheckbox from '#lib/components/legal/SpecialCategoriesCheckbox.svelte';
 	import { type ApplicationRecordSource, applicationRecordSource } from '#lib/document-sources.ts';
 
 	interface DocRow {
@@ -60,6 +62,12 @@
 	} = $props();
 
 	let uploading = $state(false);
+	// Asked once, before the first upload (legal/special-categories.ts). A note
+	// is typed, not uploaded, and does not ask. The layout reloads with
+	// refreshAll() after an upload, which takes the box away.
+	const consent = $derived(page.data.specialCategoriesConsent ?? null);
+	let consentTicked = $state(false);
+	let needsTick = $derived(!!consent && !consentTicked);
 	let error = $state<string | null>(null);
 	let isDragging = $state(false);
 	let deleteId = $state<number | null>(null);
@@ -249,11 +257,16 @@
 	async function uploadFiles(files: FileList | File[]) {
 		const list = Array.from(files);
 		if (list.length === 0 || uploading) return;
+		if (needsTick) {
+			error = 'Tick the box about sensitive details first.';
+			return;
+		}
 		uploading = true;
 		error = null;
 		try {
 			const fd = new FormData();
 			for (const f of list) fd.append('files', f);
+			if (consent) fd.append('special_categories_consent', consent.version);
 			if (workExperienceProjectId != null) {
 				fd.append('work_experience_project_id', String(workExperienceProjectId));
 			}
@@ -352,6 +365,8 @@
 </script>
 
 <div class="space-y-3">
+	<SpecialCategoriesCheckbox {consent} bind:checked={consentTicked} required={false} />
+
 	<!-- Upload -->
 	<div
 		role="button"
@@ -383,7 +398,7 @@
 		<input
 			type="file"
 			multiple
-			disabled={uploading}
+			disabled={uploading || needsTick}
 			onchange={(e) => {
 				const el = e.currentTarget as HTMLInputElement;
 				if (el.files?.length) uploadFiles(el.files);

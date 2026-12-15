@@ -3,6 +3,7 @@
 	import type { PageData } from './$types';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { page } from '$app/state';
+	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faCheck,
@@ -579,6 +580,45 @@
 								They have changed since; the current version is {data.legal.currentVersion}.
 							{/if}
 						</p>
+					{/if}
+					{#if data.specialCategories}
+						<div class="mt-3 space-y-2 border-t border-[var(--dash-border)] pt-3">
+							<p class="text-sm font-medium text-[var(--dash-text)]">
+								Sensitive details in your documents
+							</p>
+							<p class="text-xs text-[var(--dash-text-secondary)]">{data.specialCategories.text}</p>
+							{#if data.specialCategories.givenAt}
+								<p class="text-xs text-[var(--dash-text-muted)]">
+									You agreed on {formatDate(data.specialCategories.givenAt, {
+										timezone: timezone || null
+									})}. If you take it back, uploading a CV or a document asks again. What you
+									already uploaded stays until you delete it, since nothing can tell which files
+									hold such details.
+								</p>
+								<form method="POST" action="?/withdrawSpecialCategories" use:enhance>
+									<button
+										type="submit"
+										class="text-xs font-medium text-[var(--dash-primary)] hover:underline"
+									>
+										Take it back
+									</button>
+								</form>
+							{:else}
+								<p class="text-xs text-[var(--dash-text-muted)]">
+									{data.specialCategories.withdrawn
+										? 'You took it back. Uploading a CV or a document asks first.'
+										: 'Not given yet. Uploading a CV or a document asks first, or you can agree here.'}
+								</p>
+								<form method="POST" action="?/giveSpecialCategories" use:enhance>
+									<button
+										type="submit"
+										class="text-xs font-medium text-[var(--dash-primary)] hover:underline"
+									>
+										I agree
+									</button>
+								</form>
+							{/if}
+						</div>
 					{/if}
 				</div>
 			</div>

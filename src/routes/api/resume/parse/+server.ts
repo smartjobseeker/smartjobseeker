@@ -18,6 +18,7 @@ import {
 import { uploadFile } from '#lib/server/files.ts';
 import { logImportEvent } from '#lib/server/import-log.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
+import { checkSpecialCategoriesConsent } from '#lib/server/legal/special-categories.ts';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
 	const user = requireAuth(locals);
@@ -30,6 +31,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!file || file.size === 0) {
 		error(400, 'Please select a file to upload');
 	}
+
+	// Before anything reads or stores the file (legal/special-categories.ts).
+	const noConsent = await checkSpecialCategoriesConsent(user.id, !!locals.adminUser, formData);
+	if (noConsent) error(403, noConsent);
 
 	const MAX_SIZE = 10 * 1024 * 1024;
 	if (file.size > MAX_SIZE) {

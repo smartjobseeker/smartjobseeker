@@ -8,7 +8,8 @@
  * `SJS_LEGAL_DIR` points elsewhere. The directory holds:
  *
  * - `meta.json`: `{ "draft": bool, "terms": "<version>",
- *   "withdrawalWaiver": { "version": "<version>", "text": "<sentence>" } }`
+ *   "withdrawalWaiver": { "version": "<version>", "text": "<sentence>" },
+ *   "specialCategories": { "version": "<version>", "text": "<sentence>" } }`
  * - `terms.md`, `privacy.md`: the pages, as markdown.
  *
  * A version is the date the text last changed in substance; bump it when
@@ -31,6 +32,12 @@ export interface LegalMeta {
 	draft: boolean;
 	terms: string;
 	withdrawalWaiver: { version: string; text: string } | null;
+	/**
+	 * The explicit consent (GDPR Art. 9(2)(a)) asked for before the first CV
+	 * or document upload, for the health, beliefs and the like a CV can show.
+	 * Null: this instance asks for none (`legal/special-categories.ts`).
+	 */
+	specialCategories: { version: string; text: string } | null;
 }
 
 export type LegalPage = 'terms' | 'privacy';
@@ -64,7 +71,16 @@ export function readLegalMeta(): LegalMeta | null {
 	if (waiver && (typeof waiver.version !== 'string' || typeof waiver.text !== 'string')) {
 		throw new Error(`${legalDir()}/meta.json has a malformed "withdrawalWaiver"`);
 	}
-	return { draft: meta.draft !== false, terms: meta.terms, withdrawalWaiver: waiver ?? null };
+	const special = meta.specialCategories;
+	if (special && (typeof special.version !== 'string' || typeof special.text !== 'string')) {
+		throw new Error(`${legalDir()}/meta.json has a malformed "specialCategories"`);
+	}
+	return {
+		draft: meta.draft !== false,
+		terms: meta.terms,
+		withdrawalWaiver: waiver ?? null,
+		specialCategories: special ?? null
+	};
 }
 
 /** The terms version a new account must accept, or null when there are none. */

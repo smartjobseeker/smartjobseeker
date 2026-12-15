@@ -2524,7 +2524,9 @@ export const legal_acceptances = pgTable(
 	{
 		id: serial().primaryKey().notNull(),
 		user_id: text().notNull(),
-		// `terms` | `withdrawal_waiver`; see $lib/legal.
+		// `terms` | `withdrawal_waiver` | `special_categories`; see
+		// $lib/server/legal. A special-category row with `detail.withdrawn` is
+		// the consent taken back.
 		document: varchar({ length: 32 }).notNull(),
 		version: varchar({ length: 32 }).notNull(),
 		accepted_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' })

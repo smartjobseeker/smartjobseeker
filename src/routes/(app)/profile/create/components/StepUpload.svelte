@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faArrowRight,
@@ -9,6 +10,7 @@
 		faTimes
 	} from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
+	import SpecialCategoriesCheckbox from '#lib/components/legal/SpecialCategoriesCheckbox.svelte';
 	import type { ExportedProfile } from '#lib/server/profile/export-profile-json.ts';
 	import type { ResumeData } from '#lib/server/resume/types.ts';
 	import { convertExportToResumeData } from '../lib/convert-export';
@@ -47,6 +49,8 @@
 	let parseError = $state<string | null>(null);
 
 	let isSjsExport = $derived(!!exportPreview);
+	// Asked once, before the first CV upload (legal/special-categories.ts).
+	const consent = $derived(page.data.specialCategoriesConsent ?? null);
 	const displayError = $derived(error || parseError);
 
 	async function detectSjsExport(file: File) {
@@ -316,6 +320,10 @@
 					<p class="text-xs text-[var(--dash-text-muted)] sm:text-sm">No data found in export</p>
 				{/if}
 			</div>
+		{/if}
+
+		{#if !isSjsExport}
+			<SpecialCategoriesCheckbox {consent} />
 		{/if}
 
 		<div class="flex justify-end gap-2">

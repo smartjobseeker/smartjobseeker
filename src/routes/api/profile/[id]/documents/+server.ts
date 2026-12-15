@@ -28,6 +28,7 @@ import { profile_document_projects, work_experiences } from '#lib/server/db/sche
 import { projectBelongsToProfile } from '#lib/server/profile/project-ownership.ts';
 import type { ProjectKind } from '#lib/server/documents/project-corpus.ts';
 import { parseIntParam, requireAuth, requireProfileAccess } from '#lib/server/utils/api-helpers.ts';
+import { checkSpecialCategoriesConsent } from '#lib/server/legal/special-categories.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 import { requireDocumentQuota } from '#lib/server/billing/require-document-quota.ts';
 import {
@@ -90,6 +91,12 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	if (single instanceof File && single.size > 0) uploads.push(single);
 	const noteText = ((form.get('text') as string | null) ?? '').trim();
 	if (uploads.length === 0 && !noteText) error(400, 'Nothing to save: add a file or write a note');
+	// A file needs the special-category consent first; a typed note does not
+	// (legal/special-categories.ts).
+	if (uploads.length > 0) {
+		const noConsent = await checkSpecialCategoriesConsent(user.id, !!locals.adminUser, form);
+		if (noConsent) error(403, noConsent);
+	}
 
 	const title = (form.get('title') as string | null)?.trim() || null;
 	const workExperienceId = parseOptionalId(form.get('work_experience_id'));

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faArrowRight,
@@ -8,6 +9,7 @@
 		faTimes
 	} from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
+	import SpecialCategoriesCheckbox from '#lib/components/legal/SpecialCategoriesCheckbox.svelte';
 	import type { ExportedProfile } from '#lib/server/profile/export-profile-json.ts';
 	import type { ResumeData } from '#lib/server/resume/types.ts';
 	import { convertExportToResumeData } from '#lib/resume/convert-export.ts';
@@ -44,6 +46,9 @@
 	} | null>(null);
 
 	let isSjsExport = $derived(!!exportPreview);
+	// Asked once, before the first CV upload (legal/special-categories.ts).
+	const consent = $derived(page.data.specialCategoriesConsent ?? null);
+	let consentTicked = $state(false);
 	const displayError = $derived(error || parseError);
 
 	async function detectFormat(file: File) {
@@ -166,6 +171,9 @@
 		try {
 			const formData = new FormData();
 			formData.append('file', selectedFile);
+			if (consent && consentTicked) {
+				formData.append('special_categories_consent', consent.version);
+			}
 
 			const response = await fetch('/api/resume/parse', {
 				method: 'POST',
@@ -385,6 +393,10 @@
 			</div>
 		{/if}
 
+		{#if !isZipFile && !isSjsExport}
+			<SpecialCategoriesCheckbox {consent} bind:checked={consentTicked} required={false} />
+		{/if}
+
 		<div class="flex justify-end">
 			{#if isZipFile}
 				<button
@@ -414,7 +426,7 @@
 				<button
 					type="button"
 					onclick={handleUpload}
-					disabled={!selectedFile || isLoading}
+					disabled={!selectedFile || isLoading || (!!consent && !consentTicked)}
 					class="flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
 				>
 					{#if isLoading}

@@ -10,6 +10,7 @@ import { eq } from 'drizzle-orm';
 import { users } from '#lib/server/db/schema.ts';
 import { resolveTimeFormat } from '#lib/format-date.ts';
 import { mustAcceptTerms } from '#lib/server/legal/gate.ts';
+import { specialCategoriesToAsk } from '#lib/server/legal/special-categories.ts';
 
 export const load: LayoutServerLoad = async (event) => {
 	// Require authentication - redirects to /login?redirect=<current-path>
@@ -29,7 +30,12 @@ export const load: LayoutServerLoad = async (event) => {
 		redirect(302, `/accept-terms?redirect=${redirectTo}`);
 	}
 
-	const profiles = await getProfilesByUserId(user.id);
+	const [profiles, specialCategoriesConsent] = await Promise.all([
+		getProfilesByUserId(user.id),
+		// The consent the CV and document uploads ask for, until it is given
+		// (legal/special-categories.ts). Null when there is nothing to ask.
+		specialCategoriesToAsk(user.id)
+	]);
 
 	// If user has no profiles, redirect to create page
 	// But allow certain pages that don't require a profile
@@ -54,6 +60,7 @@ export const load: LayoutServerLoad = async (event) => {
 			creditBalance: undefined,
 			paymentIssue: null,
 			unreadNotifications: 0,
+			specialCategoriesConsent,
 			userTimezone: userRecord?.timezone ?? null,
 			timeFormat: resolveTimeFormat(userRecord?.time_format ?? null, userRecord?.timezone ?? null)
 		};
@@ -124,6 +131,7 @@ export const load: LayoutServerLoad = async (event) => {
 		creditBalance,
 		paymentIssue,
 		unreadNotifications,
+		specialCategoriesConsent,
 		userTimezone: userRecord?.timezone ?? null,
 		timeFormat: resolveTimeFormat(userRecord?.time_format ?? null, userRecord?.timezone ?? null)
 	};

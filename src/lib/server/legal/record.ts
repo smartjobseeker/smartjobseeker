@@ -14,7 +14,7 @@ import { legal_acceptances, users } from '#lib/server/db/schema.ts';
 import { termsVersion } from './texts';
 
 /** The `legal_acceptances.document` values. */
-export type LegalDocument = 'terms' | 'withdrawal_waiver';
+export type LegalDocument = 'terms' | 'withdrawal_waiver' | 'special_categories';
 
 /** Append one acceptance to the log. */
 export async function recordLegalAcceptance(

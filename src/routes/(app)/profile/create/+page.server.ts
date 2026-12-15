@@ -4,6 +4,7 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { profile_versions, profiles } from '#lib/server/db/schema.ts';
 import { deleteFile, uploadFile } from '#lib/server/files.ts';
+import { checkSpecialCategoriesConsent } from '#lib/server/legal/special-categories.ts';
 import {
 	createProfileFromResume,
 	extractTextFromFile,
@@ -45,6 +46,10 @@ export const actions: Actions = {
 		if (!file || file.size === 0) {
 			return fail(400, { error: 'Please select a file to upload' });
 		}
+
+		// Before anything reads or stores the file (legal/special-categories.ts).
+		const noConsent = await checkSpecialCategoriesConsent(user.id, !!locals.adminUser, formData);
+		if (noConsent) return fail(403, { error: noConsent });
 
 		// Validate file size (10MB max)
 		const MAX_SIZE = 10 * 1024 * 1024;

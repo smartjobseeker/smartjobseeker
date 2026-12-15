@@ -38,10 +38,22 @@ describe('readLegalMeta', () => {
 		expect(readLegalMeta()).toEqual({
 			draft: true,
 			terms: '2026-11-13',
-			withdrawalWaiver: { version: '2026-11-14', text: 'Start now.' }
+			withdrawalWaiver: { version: '2026-11-14', text: 'Start now.' },
+			specialCategories: null
 		});
 		meta({ terms: '2026-11-13', draft: false });
-		expect(readLegalMeta()).toMatchObject({ draft: false, withdrawalWaiver: null });
+		expect(readLegalMeta()).toMatchObject({
+			draft: false,
+			withdrawalWaiver: null,
+			specialCategories: null
+		});
+	});
+
+	it('reads the special-category consent, and throws on a malformed one', () => {
+		meta({ terms: '2026-11-13', specialCategories: { version: '2026-12-15', text: 'I agree.' } });
+		expect(readLegalMeta()?.specialCategories).toEqual({ version: '2026-12-15', text: 'I agree.' });
+		meta({ terms: '2026-11-13', specialCategories: { text: 'I agree.' } });
+		expect(() => readLegalMeta()).toThrow('specialCategories');
 	});
 
 	it('throws on a meta.json without a terms version rather than asking for nothing', () => {
