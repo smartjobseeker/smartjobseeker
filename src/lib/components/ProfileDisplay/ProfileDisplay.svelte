@@ -18,6 +18,11 @@
 	import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 	import { resumeDocumentDescription, resumeDocumentTitle } from '#lib/resume-head.ts';
 	import { hidesRemotePlace, rolePlace } from '#lib/work-mode.ts';
+	import {
+		roleProjectBullets,
+		roleProjectLine,
+		type DocumentRoleProject
+	} from '#lib/document-role-projects.ts';
 
 	interface Profile {
 		name: string | null;
@@ -46,6 +51,7 @@
 				description: string | null;
 				tags: string[] | unknown;
 			}>;
+			work_experience_projects?: DocumentRoleProject[];
 			// Drizzle `json()` columns surface as `unknown` until validated; the
 			// template uses filterOnTags() which accepts both shapes.
 			tags: string[] | unknown;
@@ -324,6 +330,26 @@
 							</ul>
 						{/if}
 					{/if}
+
+					<!-- The role's projects, under it: see document-role-projects.ts. -->
+					{#each filterOnTags(job.work_experience_projects ?? [], OVERRIDE_ENTITIES.roleProject) as project, pi (pi)}
+						{@const bullets = roleProjectBullets(project)}
+						<div class="mt-2">
+							<div class={['font-semibold', SHEET_LEAD]}>
+								{roleProjectLine(project, presentLabel)}
+							</div>
+							{#if project.description}
+								<p class={['whitespace-pre-line', SHEET_PROSE]}>{project.description}</p>
+							{/if}
+							{#if bullets.length > 0}
+								<ul class={SHEET_BULLETS}>
+									{#each bullets as bullet, bi (bi)}
+										<li>{bullet}</li>
+									{/each}
+								</ul>
+							{/if}
+						</div>
+					{/each}
 					<br />
 				</div>
 			{/each}

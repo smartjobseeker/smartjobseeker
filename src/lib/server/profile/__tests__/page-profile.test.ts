@@ -140,7 +140,10 @@ describe('pageProfile for a document', () => {
 						{ id: 21, name: 'TypeScript', tags: [] },
 						{ id: 22, name: 'A tool kept off the resume', tags: ['!resume'] }
 					],
-					work_experience_projects: [{ id: 31, name: 'A project only the site shows' }]
+					work_experience_projects: [
+						{ id: 31, name: 'A project under the role', tags: [] },
+						{ id: 32, name: 'A project kept off every document', tags: ['!resume', '!cv'] }
+					]
 				},
 				{ id: 2, name: 'A role kept off every document', tags: ['!resume', '!cv'] },
 				{ id: 3, name: 'A role for one version', tags: ['app-81'] }
@@ -178,6 +181,7 @@ describe('pageProfile for a document', () => {
 		expect(page).toContain('TypeScript');
 		expect(page).toContain('Python');
 		expect(page).toContain('Open project');
+		expect(page).toContain('A project under the role');
 		expect(page).toContain('English');
 		for (const hidden of [
 			'kept off every document',
@@ -186,8 +190,7 @@ describe('pageProfile for a document', () => {
 			'for one version',
 			// References print on the CV, not the resume.
 			'What a referee said',
-			// No document prints these two lists.
-			'only the site shows',
+			// No document prints the highlights.
 			'for the portfolio site'
 		]) {
 			expect(page).not.toContain(hidden);
@@ -226,7 +229,7 @@ describe('pageProfile for a document', () => {
 	it('carries the whole tree for a page that names no document, as before', () => {
 		const page = text(pageProfile(career(), null));
 		expect(page).toContain('kept off every document');
-		expect(page).toContain('only the site shows');
+		expect(page).toContain('for the portfolio site');
 	});
 
 	it('leaves the tree it was given alone', () => {

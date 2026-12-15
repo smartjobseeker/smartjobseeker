@@ -210,9 +210,8 @@ const rows = (value: unknown): Row[] => (Array.isArray(value) ? (value as Row[])
  * page carries.
  *
  * A list is in here only when both renderers filter it that way. Languages
- * are not: the default layout prints them all. Two lists no document prints
- * go empty, a role's projects and the highlights, which belong to the
- * portfolio site.
+ * are not: the default layout prints them all. The one list no document
+ * prints goes empty: the highlights, which belong to the portfolio site.
  *
  * A renderer that starts filtering another list has to add it here, or that
  * list's hidden rows are on the page again. A renderer that starts printing
@@ -245,7 +244,12 @@ function documentRows(
 			rows(role.work_experience_technologies),
 			OVERRIDE_ENTITIES.technology
 		),
-		work_experience_projects: []
+		// Printed under the role since 2026-12, each by its own Resume and CV
+		// switches; see document-role-projects.ts.
+		work_experience_projects: filterOnTags(
+			rows(role.work_experience_projects),
+			OVERRIDE_ENTITIES.roleProject
+		)
 	}));
 	page.tech_skill_categories = filterOnTags(
 		rows(page.tech_skill_categories),

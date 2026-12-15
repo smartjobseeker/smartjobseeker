@@ -12,6 +12,11 @@
 	import { assetUrl, documentSections, type ResumeTemplateConfig } from '#lib/resume-templates.ts';
 	import { templateColour, templateFont } from '#lib/presentation-templates.ts';
 	import { templateLabel } from '#lib/resume-template-labels.ts';
+	import {
+		roleProjectBullets,
+		roleProjectLine,
+		type DocumentRoleProject
+	} from '#lib/document-role-projects.ts';
 	import { resumeDocumentDescription, resumeDocumentTitle } from '#lib/resume-head.ts';
 	import { headlineWithPlace, hidesRemotePlace } from '#lib/work-mode.ts';
 
@@ -26,6 +31,7 @@
 		tags: string[] | unknown;
 		work_experience_achievements?: Array<{ description: string | null; tags: string[] | unknown }>;
 		work_experience_technologies?: Array<{ name: string | null }>;
+		work_experience_projects?: DocumentRoleProject[];
 	}
 	interface SkillCategory {
 		name: string | null;
@@ -164,6 +170,11 @@
 			.map((t) => t.name ?? '')
 			.filter(Boolean)
 			.join(', ');
+	}
+	// A role's projects, under the role, on a template that prints them.
+	function roleProjects(job: WorkExperience): DocumentRoleProject[] {
+		if (!sections.roleProjects) return [];
+		return filterOnTags(job.work_experience_projects ?? [], OVERRIDE_ENTITIES.roleProject);
 	}
 	function eduLine(e: Education): string {
 		const head = [e.area, e.study_type].filter(Boolean).join(', ');
@@ -360,6 +371,20 @@
 										{#if techLine}
 											<p class="tech"><span>TECH:</span> {techLine}</p>
 										{/if}
+										{#each roleProjects(job) as project, rpi (rpi)}
+											{@const bullets = roleProjectBullets(project)}
+											<div class="role-project">
+												<h3>{roleProjectLine(project, templateLabel('present', locale))}</h3>
+												{#if project.description}<p>{project.description}</p>{/if}
+												{#if bullets.length > 0}
+													<ul>
+														{#each bullets as bullet, bi (bi)}
+															<li>{bullet}</li>
+														{/each}
+													</ul>
+												{/if}
+											</div>
+										{/each}
 									</div>
 								</div>
 								{#if i < work.length - 1}<hr class="jdiv" />{/if}
@@ -688,6 +713,21 @@
 	.tech span {
 		font-weight: 700;
 		color: #111;
+	}
+	/* A role's project, inside the role's body: its line in the weight of a job
+	   title, then its description and bullets as the role's own. */
+	.role-project {
+		margin-top: 7px;
+	}
+	.role-project h3 {
+		margin: 0 0 2px;
+		font-size: 9.1pt;
+		font-weight: 700;
+		color: #111;
+	}
+	.role-project p {
+		margin: 0 0 3px;
+		white-space: pre-line;
 	}
 	.jdiv {
 		border: 0;

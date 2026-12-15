@@ -80,12 +80,21 @@ export interface DocumentSections {
 	technologies: boolean;
 	/** The side projects: name, dates, link and summary. */
 	sideProjects: boolean;
+	/**
+	 * A role's projects, under the role: name, dates, description and
+	 * achievements. On in every answer below: which projects print is decided
+	 * per project, by its Resume and CV switches, and every project from before
+	 * documents printed them was switched off (migration 0135), so turning the
+	 * section on changed no document.
+	 */
+	roleProjects: boolean;
 }
 
 /** What the built-in layout (ProfileDisplay) prints. It has no config to change it. */
 export const BUILT_IN_SECTIONS: Readonly<DocumentSections> = {
 	technologies: false,
-	sideProjects: true
+	sideProjects: true,
+	roleProjects: true
 };
 
 /**
@@ -97,7 +106,8 @@ export const BUILT_IN_SECTIONS: Readonly<DocumentSections> = {
  */
 export const TEMPLATE_DEFAULT_SECTIONS: Readonly<DocumentSections> = {
 	technologies: true,
-	sideProjects: true
+	sideProjects: true,
+	roleProjects: true
 };
 
 /**
@@ -108,7 +118,8 @@ export const TEMPLATE_DEFAULT_SECTIONS: Readonly<DocumentSections> = {
  */
 export const LEGACY_TEMPLATE_SECTIONS: Readonly<DocumentSections> = {
 	technologies: true,
-	sideProjects: false
+	sideProjects: false,
+	roleProjects: true
 };
 
 /**
@@ -147,7 +158,11 @@ export function documentSections(
 		const value = chosen[key];
 		return typeof value === 'boolean' ? value : TEMPLATE_DEFAULT_SECTIONS[key];
 	};
-	return { technologies: pick('technologies'), sideProjects: pick('sideProjects') };
+	return {
+		technologies: pick('technologies'),
+		sideProjects: pick('sideProjects'),
+		roleProjects: pick('roleProjects')
+	};
 }
 
 export interface ResumeTemplate {

@@ -14,12 +14,20 @@ import {
  */
 describe('documentSections', () => {
 	it('answers for the built-in layout when there is no template', () => {
-		expect(documentSections(null)).toEqual({ technologies: false, sideProjects: true });
+		expect(documentSections(null)).toEqual({
+			technologies: false,
+			sideProjects: true,
+			roleProjects: true
+		});
 		expect(documentSections(undefined)).toEqual(BUILT_IN_SECTIONS);
 	});
 
 	it('gives a template that says nothing every part, side projects included', () => {
-		expect(documentSections({ config: {} })).toEqual({ technologies: true, sideProjects: true });
+		expect(documentSections({ config: {} })).toEqual({
+			technologies: true,
+			sideProjects: true,
+			roleProjects: true
+		});
 		expect(documentSections({ config: null })).toEqual(TEMPLATE_DEFAULT_SECTIONS);
 	});
 
@@ -27,11 +35,13 @@ describe('documentSections', () => {
 		// The branded template, and every template made before a template could choose.
 		expect(documentSections({ config: { sections: { sideProjects: false } } })).toEqual({
 			technologies: true,
-			sideProjects: false
+			sideProjects: false,
+			roleProjects: true
 		});
 		expect(documentSections({ config: { sections: { technologies: false } } })).toEqual({
 			technologies: false,
-			sideProjects: true
+			sideProjects: true,
+			roleProjects: true
 		});
 	});
 
@@ -60,7 +70,7 @@ describe('withSections', () => {
 	it('brings an old archive’s template back printing what it printed then', () => {
 		expect(imported({ accent: '#FFD400' })).toEqual({
 			accent: '#FFD400',
-			sections: { technologies: true, sideProjects: false }
+			sections: { technologies: true, sideProjects: false, roleProjects: true }
 		});
 		expect(imported(null)).toEqual({ sections: LEGACY_TEMPLATE_SECTIONS });
 	});
@@ -69,11 +79,12 @@ describe('withSections', () => {
 		const archived = exported({ accent: '#2a9d8f' });
 		expect(archived).toEqual({
 			accent: '#2a9d8f',
-			sections: { technologies: true, sideProjects: true }
+			sections: { technologies: true, sideProjects: true, roleProjects: true }
 		});
 		expect(documentSections({ config: imported(archived) as never })).toEqual({
 			technologies: true,
-			sideProjects: true
+			sideProjects: true,
+			roleProjects: true
 		});
 	});
 
