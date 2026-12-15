@@ -108,13 +108,6 @@ export function unpaidPeriodAllowance(
 	return planAllowance;
 }
 
-/** Cloud counts usage under a withdrawn plan against the next one; OSS sells none. */
-export function usageCarriedFromWithdrawal(_usedBefore: number, _newAllowance: number): number {
-	return 0;
-}
-
-export const CARRY_USAGE_DAYS = 30;
-
 /** Cloud prorates a mid-period upgrade's allowance; OSS has one plan. */
 export function allowanceAfterPlanChange(
 	_stored: number,
