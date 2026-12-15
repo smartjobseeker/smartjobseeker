@@ -152,5 +152,5 @@ GNU General Public License v3.0 — see [LICENSE](LICENSE).
 Built by **Rik Wanders**, Senior Full Stack Developer.
 
 - **Website:** https://www.rikwanders.tech/
-- **GitHub:** https://github.com/gitaarik
+- **GitHub:** https://github.com/rikwandersdev
 - **LinkedIn:** https://www.linkedin.com/in/rik-wanders-software
