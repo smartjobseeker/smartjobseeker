@@ -141,7 +141,7 @@
 				/>
 				<div>
 					<label for="proj-url" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-						URL
+						Website URL
 					</label>
 					<input
 						id="proj-url"
@@ -150,7 +150,7 @@
 						autocomplete="off"
 						oninput={(e) => set({ url: e.currentTarget.value })}
 						onblur={row.field.flush}
-						placeholder="https://…"
+						placeholder="https://example.com"
 						class={inputClass}
 					/>
 				</div>
@@ -165,7 +165,7 @@
 						autocomplete="off"
 						oninput={(e) => set({ repo_url: e.currentTarget.value })}
 						onblur={row.field.flush}
-						placeholder="https://github.com/…"
+						placeholder="https://github.com/you/project"
 						class={inputClass}
 					/>
 				</div>
