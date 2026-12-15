@@ -21,12 +21,12 @@
 <style>
 	@media screen and (min-width: 1100px) {
 		.resume-screen-scale {
-			zoom: 1.2;
+			zoom: 1.1;
 		}
 	}
 	@media screen and (min-width: 1500px) {
 		.resume-screen-scale {
-			zoom: 1.35;
+			zoom: 1.2;
 		}
 	}
 </style>
