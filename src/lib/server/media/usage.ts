@@ -15,7 +15,10 @@ import { queryRawDirect } from '#lib/server/db/index.ts';
 export interface MediaUse {
 	itemId: number;
 	renditionId: string;
-	/** profile | work_experience | education | side_project | post | theme | application */
+	/**
+	 * profile | work_experience | education | side_project |
+	 * work_experience_project | post | theme | application
+	 */
 	kind: string;
 	/** Where it shows, in words: "Profile photo", "Logo of Acme Corp". */
 	label: string;
@@ -34,6 +37,8 @@ interface UseRow {
 	name: string | null;
 	slot: string;
 	date_uploaded: string | null;
+	/** The row's parent, where its page is under it: a role project's role. */
+	parent_id: number | null;
 }
 
 const SLOT_WORDS: Record<string, string> = {
@@ -61,45 +66,57 @@ export async function mediaUsage(profileId: number, itemIds?: number[]): Promise
 			 WHERE i.profile_id = ${profileId} ${itemFilter}
 		)
 		SELECT r.item_id, r.id::text AS rendition_id, 'profile' AS kind, p.id AS entity_id,
-		       p.name::text AS name, 'photo' AS slot, NULL::text AS date_uploaded
+		       p.name::text AS name, 'photo' AS slot, NULL::text AS date_uploaded,
+		       NULL::int AS parent_id
 		  FROM r JOIN profiles p ON p.profile_photo_id = r.id
 		UNION ALL
-		SELECT r.item_id, r.id::text, 'work_experience', w.id, w.name::text, 'logo', NULL
+		SELECT r.item_id, r.id::text, 'work_experience', w.id, w.name::text, 'logo', NULL, NULL
 		  FROM r JOIN work_experiences w ON w.logo_id = r.id
 		UNION ALL
-		SELECT r.item_id, r.id::text, 'work_experience', w.id, w.name::text, 'banner', NULL
+		SELECT r.item_id, r.id::text, 'work_experience', w.id, w.name::text, 'banner', NULL, NULL
 		  FROM r JOIN work_experiences w ON w.banner_id = r.id
 		UNION ALL
-		SELECT r.item_id, r.id::text, 'education', e.id, e.institution::text, 'logo', NULL
+		SELECT r.item_id, r.id::text, 'education', e.id, e.institution::text, 'logo', NULL, NULL
 		  FROM r JOIN education e ON e.logo_id = r.id
 		UNION ALL
-		SELECT r.item_id, r.id::text, 'education', e.id, e.institution::text, 'banner', NULL
+		SELECT r.item_id, r.id::text, 'education', e.id, e.institution::text, 'banner', NULL, NULL
 		  FROM r JOIN education e ON e.banner_id = r.id
 		UNION ALL
-		SELECT r.item_id, r.id::text, 'side_project', s.id, s.name::text, 'logo', NULL
+		SELECT r.item_id, r.id::text, 'side_project', s.id, s.name::text, 'logo', NULL, NULL
 		  FROM r JOIN side_projects s ON s.logo_id = r.id
 		UNION ALL
-		SELECT r.item_id, r.id::text, 'side_project', s.id, s.name::text, 'image', NULL
+		SELECT r.item_id, r.id::text, 'side_project', s.id, s.name::text, 'image', NULL, NULL
 		  FROM r JOIN side_projects s ON s.image_id = r.id
 		UNION ALL
-		SELECT r.item_id, r.id::text, 'side_project', s.id, s.name::text, 'banner', NULL
+		SELECT r.item_id, r.id::text, 'side_project', s.id, s.name::text, 'banner', NULL, NULL
 		  FROM r JOIN side_projects s ON s.banner_id = r.id
 		UNION ALL
-		SELECT r.item_id, r.id::text, 'post', po.id, po.title::text, 'cover', NULL
+		SELECT r.item_id, r.id::text, 'work_experience_project', wp.id, wp.name::text, slot.name,
+		       NULL, wp.work_experience_id
+		  FROM r
+		  JOIN work_experience_projects wp
+		    ON r.id IN (wp.logo_id, wp.image_id, wp.banner_id)
+		 CROSS JOIN LATERAL (
+		       VALUES ('logo', wp.logo_id), ('image', wp.image_id), ('banner', wp.banner_id)
+		 ) AS slot(name, rendition)
+		 WHERE slot.rendition = r.id
+		UNION ALL
+		SELECT r.item_id, r.id::text, 'post', po.id, po.title::text, 'cover', NULL, NULL
 		  FROM r JOIN posts po ON po.cover_id = r.id
 		UNION ALL
-		SELECT r.item_id, r.id::text, 'post', po.id, po.title::text, 'body', NULL
+		SELECT r.item_id, r.id::text, 'post', po.id, po.title::text, 'body', NULL, NULL
 		  FROM r
 		  JOIN post_images pi ON pi.rendition_id = r.id
 		  JOIN posts po ON po.id = pi.post_id
 		UNION ALL
-		SELECT r.item_id, r.id::text, 'theme', t.id, t.name::text, a.key::text, NULL
+		SELECT r.item_id, r.id::text, 'theme', t.id, t.name::text, a.key::text, NULL, NULL
 		  FROM r
 		  JOIN presentation_template_assets a ON a.rendition_id = r.id
 		  JOIN presentation_templates t ON t.id = a.template_id
 		UNION ALL
 		SELECT r.item_id, r.id::text, 'application', ap.id,
-		       COALESCE(NULLIF(j.company, ''), j.title)::text, 'upload', am.date_uploaded::text
+		       COALESCE(NULLIF(j.company, ''), j.title)::text, 'upload', am.date_uploaded::text,
+		       NULL
 		  FROM r
 		  JOIN application_media am ON am.rendition_id = r.id
 		  JOIN applications ap ON ap.id = am.application_id
@@ -138,6 +155,12 @@ function describe(row: UseRow): MediaUse {
 				...base,
 				label: `${SLOT_WORDS[row.slot] ?? row.slot} of ${name}`,
 				href: `/profile/side-projects/${row.entity_id}`
+			};
+		case 'work_experience_project':
+			return {
+				...base,
+				label: `${SLOT_WORDS[row.slot] ?? row.slot} of ${name}`,
+				href: `/profile/work-experience/${row.parent_id}/projects/${row.entity_id}`
 			};
 		case 'post':
 			return {

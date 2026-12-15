@@ -256,7 +256,7 @@
 							]
 								.filter(Boolean)
 								.join(' · ')}
-							{@const link = p.url || (kind === 'side' ? p.repo_url : null)}
+							{@const link = p.url || p.repo_url}
 							<article class="entry featured">
 								<h3>
 									{#if link}<ExternalLink href={link}>{p.name}</ExternalLink>{:else}{p.name}{/if}
@@ -264,7 +264,9 @@
 								{#if meta}<p class="meta">{meta}</p>{/if}
 								{#if kind === 'role'}
 									{#if p.description}<p class="prose">{p.description}</p>{/if}
-									{#if p.outcome}<p class="prose outcome">{p.outcome}</p>{/if}
+									{#each p.achievements ?? [] as a (a.id)}
+										<p class="prose outcome">{a.description}</p>
+									{/each}
 								{:else}
 									{#if p.summary}<p class="prose">{p.summary}</p>{/if}
 									{#if p.side_project_achievements?.length}
@@ -356,7 +358,9 @@
 								<p class="meta">{[p.project_role, p.company].filter(Boolean).join(' · ')}</p>
 							{/if}
 							{#if p.description}<p class="prose">{p.description}</p>{/if}
-							{#if p.outcome}<p class="prose outcome">{p.outcome}</p>{/if}
+							{#each p.achievements ?? [] as a (a.id)}
+								<p class="prose outcome">{a.description}</p>
+							{/each}
 							{#if technologies.length}
 								<ul class="tags">
 									{#each technologies as t (t.id)}

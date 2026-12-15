@@ -2271,12 +2271,13 @@ export const work_experience_projects = pgTable(
 		start_date: date(),
 		end_date: date(),
 		description: text(),
-		outcome: text(),
-		// Where the project is shown. Only the public site lists role projects,
-		// so this carries the Site switch (`!portfolio`) and a version's tags,
-		// the way a project's technologies do (migration 0078). The documents
-		// never print a project, so the `!resume` + `!cv` pair means nothing
-		// here and the section stays out of HIDEABLE_RESOURCES.
+		// What came of it is its achievements (work_experience_project_achievements),
+		// which replaced an `outcome` field in migrations 0135 and 0136.
+		//
+		// Where the project is shown: the Resume, CV and Site switches and a
+		// version's tags, as on a side project. The documents print a role's
+		// projects since 2026-12, and every project from before was written off
+		// them (`!resume` + `!cv`) so that no document changed.
 		tags: json(),
 		// Shown in full under the site's Selected work, the applicant's pick of
 		// their best. A column rather than a tag: a tag that is not a base
@@ -2289,8 +2290,8 @@ export const work_experience_projects = pgTable(
 		featured_sort: integer(),
 		// The featured card's own two lines, written for the site: what the
 		// work is in one sentence, and what came of it. Empty, the card takes
-		// the first sentence of the description and of the outcome. Shared with
-		// featured roles and side projects; see work-slides.ts.
+		// the first sentence of the description and of the first achievement.
+		// Shared with featured roles and side projects; see work-slides.ts.
 		featured_summary: text(),
 		featured_result: text(),
 		/**
@@ -2330,9 +2331,7 @@ export const work_experience_project_achievements = pgTable(
 		work_experience_project_id: integer().notNull()
 	},
 	(table) => [
-		index('work_experience_project_achievements_project_idx').on(
-			table.work_experience_project_id
-		),
+		index('work_experience_project_achievements_project_idx').on(table.work_experience_project_id),
 		foreignKey({
 			columns: [table.work_experience_project_id],
 			foreignColumns: [work_experience_projects.id],

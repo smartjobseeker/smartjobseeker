@@ -17,6 +17,7 @@ import {
 	work_experience_achievements,
 	work_experience_technologies,
 	work_experience_projects,
+	work_experience_project_achievements,
 	work_experience_project_technologies,
 	side_projects,
 	side_project_achievements,
@@ -28,6 +29,7 @@ import type { ExportedProfile } from './export-profile-json';
 import { freeSlug } from '#lib/server/posts/slug.ts';
 import { generateVersionPdfs } from './generate-version-pdfs';
 import { toDateString } from '#lib/tools/date-utils.ts';
+import { achievementParagraphs } from '#lib/project-achievements.ts';
 import { asWorkMode } from '#lib/work-mode.ts';
 import {
 	certificateFilesByName,
@@ -502,10 +504,28 @@ export async function importProfileFromJson(
 					start_date: toDateString(proj.start_date),
 					end_date: toDateString(proj.end_date),
 					description: proj.description || null,
-					outcome: proj.outcome || null,
 					tags: proj.tags ?? null
 				})
 				.returning();
+
+			// An export from before achievements replaced a project's outcome
+			// carries the outcome instead, and it arrives the way migration 0135
+			// moved the stored ones: one achievement per paragraph.
+			const legacyOutcome = (proj as { outcome?: string | null }).outcome;
+			const achievements = proj.achievements?.length
+				? proj.achievements
+				: achievementParagraphs(legacyOutcome).map((description, i) => ({
+						sort: i + 1,
+						description
+					}));
+			for (const pa of achievements) {
+				if (!pa.description?.trim()) continue;
+				await dbDirect.insert(work_experience_project_achievements).values({
+					work_experience_project_id: createdProj.id,
+					sort: pa.sort ?? null,
+					description: pa.description
+				});
+			}
 
 			for (const pt of proj.work_experience_project_technologies ?? []) {
 				await dbDirect.insert(work_experience_project_technologies).values({

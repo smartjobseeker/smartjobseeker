@@ -38,10 +38,6 @@ export function entityPosition(
 			const at = from.workExperienceTechnology.get(entityId);
 			return at ? { kind: 'work_experience_technology', ...at } : null;
 		}
-		case 'work_experience_project': {
-			const at = from.workExperienceProject.get(entityId);
-			return at ? { kind: 'work_experience_project', ...at } : null;
-		}
 		default:
 			return resolveTranslationTarget(entityType, entityId, from);
 	}
@@ -76,13 +72,6 @@ export function entityAtPosition(
 				'work_experience_technology',
 				to.workExperienceTechnologyIdByIndex.get(
 					`${String(at.work_experience_index)}:${String(at.technology_index)}`
-				)
-			);
-		case 'work_experience_project':
-			return found(
-				'work_experience_project',
-				to.workExperienceProjectIdByIndex.get(
-					`${String(at.work_experience_index)}:${String(at.project_index)}`
 				)
 			);
 		default: {

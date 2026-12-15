@@ -14,13 +14,10 @@
 	 */
 	import type { PageData } from './$types';
 	import { untrack } from 'svelte';
-	import { invalidate } from '$app/navigation';
+	import { invalidate, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { projectDetailDep } from '#lib/project-detail.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
-	import ShowOnSwitches from '#lib/components/ShowOnSwitches.svelte';
-	import FeaturedSwitch from '#lib/components/FeaturedSwitch.svelte';
-	import FeaturedCardFields from '#lib/components/FeaturedCardFields.svelte';
 	import { firstSentence } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import ProjectRepoFetch from '#lib/components/ProjectRepoFetch.svelte';
@@ -28,10 +25,15 @@
 	import ProjectInterview from '#lib/components/ProjectInterview.svelte';
 	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
 	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
-	import { SITE_TEMPLATE_TAGS, setShownOn, shownOnTemplate } from '#lib/profile-visibility.ts';
+	import { SITE_TEMPLATE_TAGS } from '#lib/profile-visibility.ts';
 	import Card from '../../../../../../components/Card.svelte';
 	import TechnologyChips from '../../../../../components/TechnologyChips.svelte';
 	import ProjectSourcesPointer from '../../../../../components/ProjectSourcesPointer.svelte';
+	import ProjectLinkFields from '../../../../../components/ProjectLinkFields.svelte';
+	import ProjectAchievements from '../../../../../components/ProjectAchievements.svelte';
+	import ProjectImages from '../../../../../components/ProjectImages.svelte';
+	import ProjectVisibility from '../../../../../components/ProjectVisibility.svelte';
+	import { achievementParagraphs } from '#lib/project-achievements.ts';
 	import {
 		blankProject,
 		projectBody,
@@ -84,9 +86,6 @@
 	const row = $derived(store.rows[0]);
 	const technologies = $derived(data.project.work_experience_project_technologies ?? []);
 
-	const inputClass =
-		'w-full px-3 py-2 border border-[var(--dash-border)] rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--dash-primary)] focus:border-transparent';
-
 	function set(patch: Partial<ProjectData>) {
 		store.update(row, patch);
 	}
@@ -94,16 +93,26 @@
 	/** The chips component owns its own store, so proposals reach it by ref. */
 	let technologiesRef = $state<{ addTechnologies: (names: string[]) => void } | null>(null);
 
+	let logoUrl = $state(loaded.logoUrl);
+	let imageUrl = $state(loaded.imageUrl);
+	let bannerUrl = $state(loaded.bannerUrl);
+
+	let achievements = $state<{ add: (text: string) => void; first: () => string } | null>(null);
+
 	/**
-	 * An answered question lands in `outcome`, whose placeholder is literally
-	 * "What changed because of it?" — this table has no achievement rows, and
-	 * that field is the same idea in singular form. Appended rather than
-	 * replaced: a role's project can have more than one thing worth saying, and
-	 * silently overwriting what is there would be the worse failure.
+	 * Drafted text that says what came of the project (a suggestion, the
+	 * interview's outcome, a repo proposal) becomes new achievements, one per
+	 * paragraph. Added rather than replacing: a project can have more than one
+	 * thing worth saying, and overwriting what is there would be the worse
+	 * failure.
 	 */
-	function applyDraftedAchievement(achievement: string) {
-		const current = (row.data.outcome ?? '').trim();
-		set({ outcome: current ? `${current}\n${achievement}` : achievement });
+	function applyDraftedAchievement(text: string) {
+		for (const paragraph of achievementParagraphs(text)) achievements?.add(paragraph);
+	}
+
+	/** Write the tags through the row's own save, and wait for it to land. */
+	async function saveTags(tags: string[]) {
+		set({ tags });
 		row.field.flush();
 	}
 </script>
@@ -139,62 +148,14 @@
 					placeholder="e.g. Tech lead"
 					hint="Leave empty if it's the same as your job title."
 				/>
-				<div>
-					<label for="proj-url" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-						Website URL
-					</label>
-					<input
-						id="proj-url"
-						type="url"
-						value={row.data.url}
-						autocomplete="off"
-						oninput={(e) => set({ url: e.currentTarget.value })}
-						onblur={row.field.flush}
-						placeholder="https://example.com"
-						class={inputClass}
-					/>
-				</div>
-				<div>
-					<label for="proj-repo" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-						Repo URL
-					</label>
-					<input
-						id="proj-repo"
-						type="url"
-						value={row.data.repo_url}
-						autocomplete="off"
-						oninput={(e) => set({ repo_url: e.currentTarget.value })}
-						onblur={row.field.flush}
-						placeholder="https://github.com/you/project"
-						class={inputClass}
-					/>
-				</div>
-				<div class="grid grid-cols-2 gap-4">
-					<div>
-						<label for="proj-start" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-							Start Date
-						</label>
-						<input
-							id="proj-start"
-							type="date"
-							value={row.data.start_date}
-							onchange={(e) => set({ start_date: e.currentTarget.value })}
-							class={inputClass}
-						/>
-					</div>
-					<div>
-						<label for="proj-end" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-							End Date
-						</label>
-						<input
-							id="proj-end"
-							type="date"
-							value={row.data.end_date}
-							onchange={(e) => set({ end_date: e.currentTarget.value })}
-							class={inputClass}
-						/>
-					</div>
-				</div>
+				<ProjectLinkFields
+					idPrefix="proj"
+					bind:url={() => row.data.url, (v) => set({ url: v })}
+					bind:repoUrl={() => row.data.repo_url, (v) => set({ repo_url: v })}
+					bind:startDate={() => row.data.start_date, (v) => set({ start_date: v })}
+					bind:endDate={() => row.data.end_date, (v) => set({ end_date: v })}
+					onblur={row.field.flush}
+				/>
 			</div>
 
 			<TranslatableField
@@ -209,63 +170,6 @@
 				onblur={row.field.flush}
 				placeholder="What was the project, and what did you do on it?"
 			/>
-
-			<TranslatableField
-				entity="work_experience_project"
-				id={row.id ?? 0}
-				field="outcome"
-				autocomplete="off"
-				label="Outcome"
-				multiline
-				rows={3}
-				bind:value={() => row.data.outcome, (v) => set({ outcome: v })}
-				onblur={row.field.flush}
-				placeholder="What changed because of it?"
-			/>
-		</div>
-
-		<!--
-			Only the site lists a role's projects, so this is the one switch a
-			project has; the documents' switches would move nothing. Flushed at
-			once, like a technology's: the row's auto-save otherwise waits for the
-			next keystroke, and a switch has no next keystroke.
-		-->
-		<div class="mt-6 max-w-xs">
-			<ShowOnSwitches
-				tags={row.data.tags}
-				ontoggle={(template, shown) => {
-					set({ tags: setShownOn(row.data.tags, template, shown) });
-					row.field.flush();
-				}}
-				templates={SITE_TEMPLATE_TAGS}
-			/>
-			<FeaturedSwitch
-				featured={row.data.featured}
-				onSite={shownOnTemplate(row.data.tags, 'portfolio')}
-				ontoggle={(featured) => {
-					set({ featured });
-					row.field.flush();
-				}}
-			/>
-			{#if row.data.featured}
-				<FeaturedCardFields
-					summary={row.data.featured_summary}
-					result={row.data.featured_result}
-					fallbackSummary={firstSentence(row.data.description)}
-					fallbackResult={firstSentence(row.data.outcome)}
-					onsave={(patch) => {
-						set({
-							...('featured_summary' in patch
-								? { featured_summary: patch.featured_summary ?? '' }
-								: {}),
-							...('featured_result' in patch
-								? { featured_result: patch.featured_result ?? '' }
-								: {})
-						});
-						row.field.flush();
-					}}
-				/>
-			{/if}
 		</div>
 
 		<ProjectSourcesPointer count={data.sourceCount} href={sourcesHref} />
@@ -302,12 +206,14 @@
 				name: row.data.name ?? '',
 				project_role: row.data.project_role ?? '',
 				description: row.data.description ?? '',
-				outcome: row.data.outcome ?? ''
+				// Added to the achievements rather than replacing anything.
+				outcome: ''
 			}}
 			currentTechnologies={technologies.map((t) => t.name ?? '').filter(Boolean)}
-			onApply={(values) => {
+			onApply={({ outcome, ...values }) => {
 				set(values);
 				row.field.flush();
+				if (outcome) applyDraftedAchievement(outcome);
 			}}
 			onApplyTechnologies={(names) => technologiesRef?.addTechnologies(names)}
 			onNoteSaved={refresh}
@@ -317,9 +223,8 @@
 			projectId={data.project.id}
 			currentSummary={row.data.description ?? ''}
 			currentTechnologies={technologies.map((t) => t.name ?? '').filter(Boolean)}
-			currentAchievement={row.data.outcome ?? ''}
+			currentAchievement={achievements?.first() ?? ''}
 			summaryLabel="Description"
-			achievementLabel="Outcome"
 			onApplySummary={(v) => {
 				set({ description: v });
 				row.field.flush();
@@ -341,4 +246,49 @@
 			onChanged={refresh}
 		/>
 	</Card>
+
+	<ProjectAchievements
+		bind:this={achievements}
+		resource="work_experience_project_achievement"
+		parentKey="work_experience_project_id"
+		parentId={loaded.project.id}
+		profileId={loaded.profileId}
+		initial={loaded.project.achievements}
+		onChanged={refresh}
+	/>
+
+	<ProjectImages
+		entityType="work_experience_project"
+		entityId={data.project.id}
+		bind:logoUrl
+		bind:imageUrl
+		bind:bannerUrl
+		logoNote="The logo goes on the project's slide when it is featured on your site, in place of the employer's."
+		onChanged={() => void refreshAll()}
+	/>
+
+	<!--
+		Written through the row's own save, like every field above, and flushed
+		at once: a switch has no next keystroke to carry it.
+	-->
+	<ProjectVisibility
+		tags={row.data.tags}
+		onTags={saveTags}
+		featured={row.data.featured}
+		onFeatured={(featured) => {
+			set({ featured });
+			row.field.flush();
+		}}
+		cardSummary={row.data.featured_summary}
+		cardResult={row.data.featured_result}
+		fallbackSummary={firstSentence(row.data.description)}
+		fallbackResult={firstSentence(achievements?.first() ?? '')}
+		onCard={(patch) => {
+			set({
+				...('featured_summary' in patch ? { featured_summary: patch.featured_summary ?? '' } : {}),
+				...('featured_result' in patch ? { featured_result: patch.featured_result ?? '' } : {})
+			});
+			row.field.flush();
+		}}
+	/>
 </div>

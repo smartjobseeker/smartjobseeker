@@ -7,23 +7,21 @@
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faTrash } from '@fortawesome/free-solid-svg-icons';
-	import MediaUpload from '#lib/components/MediaUpload.svelte';
 	import { autoSaveField, patchBody, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
-	import AchievementsList, { type AchievementItem } from '#lib/components/AchievementsList.svelte';
 	import { projectDetailDep } from '#lib/project-detail.ts';
-	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
-	import { SITE_TEMPLATE_TAGS, shownOnTemplate } from '#lib/profile-visibility.ts';
-	import FeaturedSwitch from '#lib/components/FeaturedSwitch.svelte';
-	import FeaturedCardFields from '#lib/components/FeaturedCardFields.svelte';
+	import { SITE_TEMPLATE_TAGS } from '#lib/profile-visibility.ts';
 	import { firstSentence } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
 	import ProjectRepoFetch from '#lib/components/ProjectRepoFetch.svelte';
 	import ProjectSuggestions from '#lib/components/ProjectSuggestions.svelte';
-	import VersionTags from '#lib/components/VersionTags.svelte';
 	import ConfirmModal from '../../../components/ConfirmModal.svelte';
 	import ProjectSourcesPointer from '../../../components/ProjectSourcesPointer.svelte';
 	import TechnologyChips from '../../../components/TechnologyChips.svelte';
+	import ProjectLinkFields from '../../../components/ProjectLinkFields.svelte';
+	import ProjectAchievements from '../../../components/ProjectAchievements.svelte';
+	import ProjectImages from '../../../components/ProjectImages.svelte';
+	import ProjectVisibility from '../../../components/ProjectVisibility.svelte';
 	import Card from '../../../../components/Card.svelte';
 
 	let { data }: { data: PageData } = $props();
@@ -57,11 +55,10 @@
 		void invalidate(projectDetailDep('side_project', project.id));
 	}
 
-	// Both child collections save as you type now, through `sectionRows` and
-	// `/api/profile-section/…` (the technologies in TechnologyChips). The
-	// staged-removal sets that used to require a commit are gone with them: a
-	// chip goes immediately, and an achievement — a sentence nothing can retype
-	// for the applicant — asks first.
+	// Both child collections save as you type, through `sectionRows` and
+	// `/api/profile-section/…`: the technologies in TechnologyChips, the
+	// achievements in ProjectAchievements, the components a role project's page
+	// uses too.
 
 	// Form states
 	const loadedBasics = basicsOf(loaded.project);
@@ -77,7 +74,6 @@
 		Array.isArray(loaded.project.tags) ? (loaded.project.tags as string[]) : []
 	);
 	let showDeleteConfirm = $state(false);
-	let childError = $state<string | null>(null);
 
 	// Saved the moment it flips, like the Site switch it pairs with, and put
 	// back if the write fails, so the switch never shows a state that is not
@@ -143,61 +139,6 @@
 			editCardResult = before.featured_result ?? '';
 			cardError = e instanceof Error ? e.message : 'Could not save that';
 		}
-	}
-
-	const achievementStore = sectionRows({
-		resource: 'side_project_achievement',
-		parentKey: 'side_project_id',
-		parentId: loaded.project.id,
-		profileId: loaded.profileId,
-		initial: loaded.project.side_project_achievements,
-		toData: (a) => ({ description: a.description ?? '' }),
-		blank: () => ({ description: '' }),
-		toBody: (v: { description: string }) => ({ description: v.description.trim() }),
-		canCreate: (v: { description: string }) => v.description.trim().length > 0,
-		onChanged: refresh
-	});
-
-	/**
-	 * What the achievements list renders, kept in step with its store.
-	 *
-	 * The list owns an array and reports by index; the store owns the saves.
-	 * Achievements can be reordered, so their entries carry a `key` and are
-	 * matched by it.
-	 */
-	let editAchievements = $state<AchievementItem[]>(
-		achievementStore.rows.map((row) => ({
-			key: row.key,
-			id: row.id ?? undefined,
-			description: row.data.description,
-			tags: null
-		}))
-	);
-	let confirmingAchievement = $state<number | null>(null);
-
-	/**
-	 * Store → list: ids arrive late for a row that started as a draft, and
-	 * translations need them; text can change under the list's feet when an
-	 * Undo reverts the row through the store. The list's own edits go the other
-	 * way, through `changeAchievement`, before this runs.
-	 */
-	$effect(() => {
-		const rows = new Map(achievementStore.rows.map((row) => [row.key, row]));
-		let changed = false;
-		const next = editAchievements.map((item) => {
-			const row = item.key === undefined ? undefined : rows.get(item.key);
-			if (!row) return item;
-			const id = row.id ?? undefined;
-			const description = row.data.description;
-			if (id === item.id && description === item.description) return item;
-			changed = true;
-			return { ...item, id, description };
-		});
-		if (changed) editAchievements = next;
-	});
-
-	function achievementRow(key: number | undefined) {
-		return key === undefined ? undefined : achievementStore.rows.find((r) => r.key === key);
 	}
 
 	function formatDate(date: Date | string | null): string {
@@ -294,14 +235,11 @@
 	 * `$effect` → `basicsField` autosave picks the change up and writes it — the
 	 * fetch needs no save path of its own.
 	 */
+	let achievements = $state<{ add: (text: string) => void; first: () => string } | null>(null);
+
 	/** An answered question, drafted into a bullet, saved like any typed one. */
 	function applyDraftedAchievement(achievement: string) {
-		const row = achievementStore.add();
-		editAchievements = [
-			...editAchievements,
-			{ key: row.key, description: achievement, tags: null }
-		];
-		achievementStore.update(row, { description: achievement });
+		achievements?.add(achievement);
 	}
 
 	/** The chips component owns its own store, so ticked technologies reach it by ref. */
@@ -329,67 +267,31 @@
 		if (values.end_date !== undefined) editEndDate = values.end_date;
 	}
 
-	let lastAddedAchievementIndex = $state<number | null>(null);
-
-	function addAchievement() {
-		const row = achievementStore.add();
-		editAchievements = [...editAchievements, { key: row.key, description: '', tags: null }];
-		lastAddedAchievementIndex = editAchievements.length - 1;
-	}
-
-	/** The popup edited an entry, as it is typed: write it through. */
-	function changeAchievement(index: number, item: AchievementItem) {
-		const row = achievementRow(item.key);
-		if (row) achievementStore.update(row, { description: item.description });
-	}
-
-	/** The popup's field blurred or the popup closed: push a pending save out now. */
-	function flushAchievement(index: number) {
-		achievementRow(editAchievements[index]?.key)?.field.flush();
-	}
+	let tagsError = $state<string | null>(null);
 
 	/**
-	 * Remove an achievement — for good, and after asking unless it is empty.
-	 *
-	 * There is no soft delete any more because there is no commit to stage it
-	 * against, and an achievement is a sentence nothing can retype for the
-	 * applicant. A row they added and never filled in has nothing to lose.
+	 * The switches' and the version tags' one write, against the tags this page
+	 * last saw so a stale tab is refused rather than dropping a tag.
 	 */
-	function removeAchievement(index: number) {
-		if (!editAchievements[index]?.description.trim()) {
-			void dropAchievement(index);
-			return;
+	async function saveTags(next: string[]) {
+		const before = editTags;
+		tagsError = null;
+		const response = await fetch(`/api/side-project/${project.id}`, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				section: 'basic',
+				tags: next.length > 0 ? next : null,
+				expected: { tags: before.length > 0 ? before : null }
+			})
+		});
+		if (!response.ok) {
+			const failed = await response.json().catch(() => ({}));
+			tagsError = failed.message || failed.error || `Save failed (${response.status})`;
+			throw new Error(tagsError ?? 'Save failed');
 		}
-		confirmingAchievement = index;
-	}
-
-	async function dropAchievement(index: number) {
-		const row = achievementRow(editAchievements[index]?.key);
-		try {
-			if (row) await achievementStore.remove(row);
-			editAchievements = editAchievements.filter((_, i) => i !== index);
-			if (lastAddedAchievementIndex === index) lastAddedAchievementIndex = null;
-		} catch (e) {
-			childError = e instanceof Error ? e.message : 'Could not delete that achievement';
-		}
-	}
-
-	async function confirmRemoveAchievement() {
-		const index = confirmingAchievement;
-		confirmingAchievement = null;
-		if (index !== null) await dropAchievement(index);
-	}
-
-	/** The list has already written the new order; turn it into one call. */
-	async function saveAchievementsReorder() {
-		lastAddedAchievementIndex = null;
-		try {
-			await achievementStore.reorder(
-				editAchievements.map((item) => achievementRow(item.key)).filter((row) => row !== undefined)
-			);
-		} catch (e) {
-			childError = e instanceof Error ? e.message : 'Could not save that order';
-		}
+		editTags = next;
+		refresh();
 	}
 </script>
 
@@ -420,54 +322,13 @@
 					hint="Leave empty if it's your own project."
 				/>
 
-				<div>
-					<label for="edit-url" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-						Website URL
-					</label>
-					<input
-						type="url"
-						id="edit-url"
-						bind:value={editUrl}
-						placeholder="https://example.com"
-						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-					/>
-				</div>
-
-				<TranslatableField
-					entity="side_project"
-					id={project.id}
-					field="repo_url"
-					label="Repo URL"
-					bind:value={editRepoUrl}
-					placeholder="https://github.com/you/project"
+				<ProjectLinkFields
+					idPrefix="edit"
+					bind:url={editUrl}
+					bind:repoUrl={editRepoUrl}
+					bind:startDate={editStartDate}
+					bind:endDate={editEndDate}
 				/>
-
-				<div>
-					<label
-						for="edit-start-date"
-						class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-					>
-						Start Date
-					</label>
-					<input
-						type="date"
-						id="edit-start-date"
-						bind:value={editStartDate}
-						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-					/>
-				</div>
-
-				<div>
-					<label for="edit-end-date" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-						End Date
-					</label>
-					<input
-						type="date"
-						id="edit-end-date"
-						bind:value={editEndDate}
-						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-					/>
-				</div>
 
 				<div>
 					<label for="edit-stars" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
@@ -540,123 +401,37 @@
 		/>
 	</Card>
 
-	<!-- Achievements -->
-	<Card padding="lg">
-		<div class="mb-4 flex items-center gap-3">
-			<h2 class="text-lg font-semibold text-[var(--dash-text)]">Achievements</h2>
-			<AutoSaveIndicator field={achievementStore.summary} idleLabel="Saves as you type" />
-		</div>
+	<ProjectAchievements
+		bind:this={achievements}
+		resource="side_project_achievement"
+		parentKey="side_project_id"
+		parentId={loaded.project.id}
+		profileId={loaded.profileId}
+		initial={loaded.project.side_project_achievements}
+		onChanged={refresh}
+	/>
 
-		<AchievementsList
-			bind:achievements={editAchievements}
-			lastAddedIndex={lastAddedAchievementIndex}
-			entity="side_project_achievement"
-			onAdd={addAchievement}
-			onRemove={removeAchievement}
-			onItemChange={changeAchievement}
-			onItemBlur={flushAchievement}
-			statusFor={(item) => achievementRow(item.key)?.field}
-			onReorderSave={saveAchievementsReorder}
-			onFocused={() => (lastAddedAchievementIndex = null)}
-		/>
-		{#if childError}
-			<p class="mt-3 text-sm text-[var(--dash-error)]">{childError}</p>
-		{/if}
-	</Card>
+	<ProjectImages
+		entityType="side_project"
+		entityId={project.id}
+		bind:logoUrl
+		bind:imageUrl
+		bind:bannerUrl
+		logoNote="The logo goes on the project's slide when it is featured on your site."
+		onChanged={() => void refreshAll()}
+	/>
 
-	<!-- Portfolio Images -->
-	<Card padding="lg">
-		<h2 class="mb-2 text-lg font-semibold text-[var(--dash-text)]">Portfolio Images</h2>
-		<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
-			These images are used for your portfolio display. They are not required for job search or
-			scoring. The logo goes on the project's slide when it is featured on your site.
-		</p>
-		<div class="flex flex-wrap gap-6">
-			<div class="max-w-xs">
-				<MediaUpload
-					entityType="side_project"
-					entityId={project.id}
-					field="logo"
-					currentUrl={logoUrl}
-					label="Project Logo"
-					showHint={false}
-					onUpload={(url) => {
-						logoUrl = url;
-						// The header shows this too, from layout data.
-						void refreshAll();
-					}}
-					onDelete={() => {
-						logoUrl = null;
-						void refreshAll();
-					}}
-				/>
-			</div>
-			<div class="max-w-xs">
-				<MediaUpload
-					entityType="side_project"
-					entityId={project.id}
-					field="image"
-					currentUrl={imageUrl}
-					label="Project Image"
-					showHint={false}
-					onUpload={(url) => {
-						imageUrl = url;
-						// The header shows this too, from layout data.
-						void refreshAll();
-					}}
-					onDelete={() => {
-						imageUrl = null;
-						void refreshAll();
-					}}
-				/>
-			</div>
-			<div class="flex-1">
-				<MediaUpload
-					entityType="side_project"
-					entityId={project.id}
-					field="banner"
-					currentUrl={bannerUrl}
-					label="Project Banner"
-					showHint={false}
-					onUpload={(url) => (bannerUrl = url)}
-					onDelete={() => (bannerUrl = null)}
-				/>
-			</div>
-		</div>
-		<p class="mt-3 text-xs text-[var(--dash-text-secondary)]">JPEG, PNG, WebP, or GIF. Max 5MB.</p>
-	</Card>
-
-	<!-- Featured on the site -->
-	<Card padding="lg">
-		<h2 class="mb-1 text-lg font-semibold text-[var(--dash-text)]">On your site</h2>
-		<div class="max-w-xs">
-			<FeaturedSwitch
-				featured={editFeatured}
-				onSite={shownOnTemplate(editTags, 'portfolio')}
-				ontoggle={saveFeatured}
-			/>
-			{#if featuredError}
-				<p class="mt-1 text-xs text-red-500">{featuredError}</p>
-			{/if}
-			{#if editFeatured}
-				<FeaturedCardFields
-					summary={editCardSummary}
-					result={editCardResult}
-					fallbackSummary={firstSentence(String(editSummary ?? ''))}
-					fallbackResult={firstSentence(String(achievementStore.rows[0]?.data.description ?? ''))}
-					onsave={saveCard}
-					error={cardError}
-				/>
-			{/if}
-		</div>
-	</Card>
-
-	<!-- Version Tags -->
-	<VersionTags
-		bind:tags={editTags}
-		apiUrl={`/api/side-project/${project.id}`}
-		section="basic"
-		onSaved={refresh}
+	<ProjectVisibility
+		tags={editTags}
+		onTags={saveTags}
+		featured={editFeatured}
+		onFeatured={saveFeatured}
+		cardSummary={editCardSummary}
+		cardResult={editCardResult}
+		fallbackSummary={firstSentence(String(editSummary ?? ''))}
+		fallbackResult={firstSentence(achievements?.first() ?? '')}
+		onCard={saveCard}
+		error={featuredError ?? cardError ?? tagsError}
 	/>
 
 	<!-- Danger Zone -->
@@ -684,15 +459,6 @@
 		</div>
 	</Card>
 </div>
-
-<ConfirmModal
-	isOpen={confirmingAchievement !== null}
-	title="Delete achievement"
-	message={`Delete “${(confirmingAchievement !== null && editAchievements[confirmingAchievement]?.description) || ''}”? This cannot be undone.`}
-	confirmLabel="Delete"
-	onCancel={() => (confirmingAchievement = null)}
-	onConfirm={confirmRemoveAchievement}
-/>
 
 <ConfirmModal
 	isOpen={showDeleteConfirm}

@@ -24,8 +24,8 @@ export interface WorkSlide {
 	/** Where the work was done: the employer, or the layout's word for a side project. */
 	context: string;
 	/**
-	 * The employer's logo, for a role or a role project whose role has one; a
-	 * side project's own.
+	 * The project's own logo; for a role project without one, and for a role,
+	 * the employer's.
 	 */
 	logo: string | null;
 	name: string;
@@ -36,7 +36,11 @@ export interface WorkSlide {
 	period: string | null;
 	/** The write-up, one entry per paragraph: a role project's description, a side project's summary. */
 	story: string[];
-	/** A role project's outcome, per paragraph. */
+	/**
+	 * What came of a role project: its achievements, one paragraph each. They
+	 * replaced a single outcome field written as paragraphs (migration 0135),
+	 * so they read as the paragraphs they were.
+	 */
 	outcome: string[];
 	/** A side project's highlights. */
 	points: string[];
@@ -193,20 +197,22 @@ export function workSlides(
 		const key = featuredKey(item);
 		const name = String(p.name ?? '');
 		const story = paragraphs(kind === 'role' ? p.description : p.summary);
-		const outcome = kind === 'role' ? paragraphs(p.outcome) : [];
-		const points =
-			kind === 'side'
-				? ((p.side_project_achievements ?? []) as Row[])
-						.map((a) => a.description)
-						.filter((d): d is string => typeof d === 'string' && d.trim() !== '')
-				: [];
+		const achievements = ((kind === 'role' ? p.achievements : p.side_project_achievements) ??
+			[]) as Row[];
+		const texts = achievements
+			.map((a) => a.description)
+			.filter((d): d is string => typeof d === 'string' && d.trim() !== '')
+			.map((d) => d.trim());
+		const outcome = kind === 'role' ? texts : [];
+		const points = kind === 'side' ? texts : [];
 		return {
 			key,
 			context: kind === 'role' ? String(p.company ?? '') : sideLabel,
 			logo:
-				kind === 'side' ? getSideProjectLogoUrl(p) : role ? getWorkExperienceLogoUrl(role) : null,
+				getSideProjectLogoUrl(p) ??
+				(kind === 'role' && role ? getWorkExperienceLogoUrl(role) : null),
 			name,
-			link: p.url || (kind === 'side' ? p.repo_url : null) || null,
+			link: p.url || p.repo_url || null,
 			role: p.project_role || null,
 			period: p.start_date ? formatDateRangeVerbose(p.start_date, p.end_date) : null,
 			story,

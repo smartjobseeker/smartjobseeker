@@ -42,6 +42,11 @@ const ENTITY_SLOT_COLUMNS: Record<string, Record<string, { column: string }>> = 
 		image: { column: 'image_id' },
 		banner: { column: 'banner_id' }
 	},
+	work_experience_project: {
+		logo: { column: 'logo_id' },
+		image: { column: 'image_id' },
+		banner: { column: 'banner_id' }
+	},
 	post: { cover: { column: 'cover_id' } }
 };
 
@@ -50,6 +55,7 @@ const ENTITY_TABLES: Record<string, string> = {
 	work_experience: 'work_experiences',
 	education: 'education',
 	side_project: 'side_projects',
+	work_experience_project: 'work_experience_projects',
 	post: 'posts'
 };
 
@@ -95,17 +101,27 @@ interface SlotState {
 }
 
 async function readSlot(slot: EntitySlot, entityId: number): Promise<SlotState | null> {
-	const profileColumn =
-		slot.table === 'profiles' ? sql.identifier('id') : sql.identifier('profile_id');
 	const rows = await queryRawDirect<{
 		profile_id: number;
 		rendition_id: string | null;
-	}>(sql`
-		SELECT ${profileColumn} AS profile_id,
+	}>(
+		slot.table === 'work_experience_projects'
+			? // The one slot table without a profile column: a role's project
+				// reaches its profile through the role.
+				sql`
+		SELECT w.profile_id,
+		       p.${sql.identifier(slot.column)}::text AS rendition_id
+		  FROM work_experience_projects p
+		  JOIN work_experiences w ON w.id = p.work_experience_id
+		 WHERE p.id = ${entityId}
+	`
+			: sql`
+		SELECT ${slot.table === 'profiles' ? sql.identifier('id') : sql.identifier('profile_id')} AS profile_id,
 		       ${sql.identifier(slot.column)}::text AS rendition_id
 		  FROM ${sql.identifier(slot.table)}
 		 WHERE id = ${entityId}
-	`);
+	`
+	);
 	const row = rows[0];
 	return row ? { profileId: row.profile_id, renditionId: row.rendition_id } : null;
 }

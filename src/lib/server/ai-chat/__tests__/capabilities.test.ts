@@ -198,6 +198,11 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 		sort: 'work_experience_project_technologies.sort',
 		work_experience_project_id: 'work_experience_project_technologies.work_experience_project_id'
 	},
+	work_experience_project_achievements: {
+		id: 'work_experience_project_achievements.id',
+		sort: 'work_experience_project_achievements.sort',
+		work_experience_project_id: 'work_experience_project_achievements.work_experience_project_id'
+	},
 	work_experience_achievements: {
 		id: 'work_experience_achievements.id',
 		sort: 'work_experience_achievements.sort',

@@ -159,10 +159,13 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 							url: true,
 							start_date: true,
 							end_date: true,
-							description: true,
-							outcome: true
+							description: true
 						},
 						with: {
+							achievements: {
+								columns: { sort: true, description: true },
+								orderBy: (t, { asc }) => asc(t.sort)
+							},
 							work_experience_project_technologies: {
 								columns: { sort: true, name: true, tags: true },
 								orderBy: (t, { asc }) => asc(t.sort)

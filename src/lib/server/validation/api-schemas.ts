@@ -473,7 +473,6 @@ export const workExperienceProjectBasicSchema = z.object({
 	start_date: z.string().optional().nullable(),
 	end_date: z.string().optional().nullable(),
 	description: optionalTrimmedString(10000),
-	outcome: optionalTrimmedString(10000),
 	tags: z.array(z.string()).optional().nullable(),
 	featured: z.boolean().optional(),
 	...featuredCardFields
@@ -496,6 +495,11 @@ export const workExperienceProjectTechnologyBasicSchema = z.object({
 	name: requiredTrimmedString('Technology name').optional(),
 	work_experience_project: requiredTrimmedString('Project').optional(),
 	tags: z.array(z.string()).optional().nullable()
+});
+
+export const workExperienceProjectAchievementBasicSchema = z.object({
+	description: requiredTrimmedString('Achievement', 10000).optional(),
+	work_experience_project: requiredTrimmedString('Project').optional()
 });
 
 export const sideProjectAchievementBasicSchema = z.object({

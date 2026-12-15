@@ -17,6 +17,10 @@ export interface CreatedTranslationIds {
 	workExperienceIdByIndex: number[];
 	/** Keyed `${workExperienceIndex}:${achievementIndex}` */
 	workExperienceAchievementIdByIndex: Map<string, number>;
+	/** Keyed `${workExperienceIndex}:${projectIndex}` */
+	workExperienceProjectIdByIndex: Map<string, number>;
+	/** Keyed `${workExperienceIndex}:${projectIndex}:${achievementIndex}` */
+	workExperienceProjectAchievementIdByIndex: Map<string, number>;
 	sideProjectIdByIndex: number[];
 	/** Keyed `${sideProjectIndex}:${achievementIndex}` */
 	sideProjectAchievementIdByIndex: Map<string, number>;
@@ -27,13 +31,11 @@ export interface CreatedTranslationIds {
 	fieldVariantIdByIndex: number[];
 	/**
 	 * Rows no translation names, recorded for `entity-map.ts` (see
-	 * `TranslationIndexMaps`). Keyed `${categoryIndex}:${skillIndex}`,
-	 * `${workExperienceIndex}:${technologyIndex}` and
-	 * `${workExperienceIndex}:${projectIndex}`.
+	 * `TranslationIndexMaps`). Keyed `${categoryIndex}:${skillIndex}` and
+	 * `${workExperienceIndex}:${technologyIndex}`.
 	 */
 	techSkillIdByIndex: Map<string, number>;
 	workExperienceTechnologyIdByIndex: Map<string, number>;
-	workExperienceProjectIdByIndex: Map<string, number>;
 }
 
 export function emptyCreatedTranslationIds(profileId: number): CreatedTranslationIds {
@@ -41,6 +43,8 @@ export function emptyCreatedTranslationIds(profileId: number): CreatedTranslatio
 		profileId,
 		workExperienceIdByIndex: [],
 		workExperienceAchievementIdByIndex: new Map(),
+		workExperienceProjectIdByIndex: new Map(),
+		workExperienceProjectAchievementIdByIndex: new Map(),
 		sideProjectIdByIndex: [],
 		sideProjectAchievementIdByIndex: new Map(),
 		educationIdByIndex: [],
@@ -49,8 +53,7 @@ export function emptyCreatedTranslationIds(profileId: number): CreatedTranslatio
 		referenceIdByIndex: [],
 		fieldVariantIdByIndex: [],
 		techSkillIdByIndex: new Map(),
-		workExperienceTechnologyIdByIndex: new Map(),
-		workExperienceProjectIdByIndex: new Map()
+		workExperienceTechnologyIdByIndex: new Map()
 	};
 }
 
@@ -76,6 +79,20 @@ export function resolveTranslationEntity(
 			return id === undefined
 				? null
 				: { entity_type: 'work_experience_achievement', entity_id: id };
+		}
+
+		case 'work_experience_project': {
+			const key = `${target.work_experience_index}:${target.project_index}`;
+			const id = created.workExperienceProjectIdByIndex.get(key);
+			return id === undefined ? null : { entity_type: 'work_experience_project', entity_id: id };
+		}
+
+		case 'work_experience_project_achievement': {
+			const key = `${target.work_experience_index}:${target.project_index}:${target.achievement_index}`;
+			const id = created.workExperienceProjectAchievementIdByIndex.get(key);
+			return id === undefined
+				? null
+				: { entity_type: 'work_experience_project_achievement', entity_id: id };
 		}
 
 		case 'side_project': {

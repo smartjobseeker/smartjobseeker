@@ -9,11 +9,18 @@
 		tags = $bindable([]),
 		apiUrl,
 		section,
+		onSave,
 		onSaved
 	}: {
 		tags: string[];
-		apiUrl: string;
+		/** The PATCH that writes `tags`, unless `onSave` writes them instead. */
+		apiUrl?: string;
 		section?: string;
+		/**
+		 * Writes the tags through the caller's own save, for an editor whose row
+		 * already has one (a role project's `sectionRows`). Rejects to fail.
+		 */
+		onSave?: (tags: string[]) => Promise<void>;
 		/**
 		 * Called after the tags are written. For a page whose copy of the entry
 		 * came from a *layout* load, which SvelteKit keeps across a move between
@@ -75,6 +82,20 @@
 
 	async function save() {
 		saveState = 'saving';
+		if (onSave) {
+			try {
+				await onSave([...tags]);
+				savedTags = [...tags];
+				saveState = 'saved';
+				setTimeout(() => (saveState = 'idle'), 2000);
+				onSaved?.();
+			} catch {
+				saveState = 'error';
+				setTimeout(() => (saveState = 'idle'), 3000);
+			}
+			return;
+		}
+		if (!apiUrl) return;
 		try {
 			// `savedTags` is this component's copy of the server, taken when the page
 			// loaded — so the tags it is about to write are written against a belief

@@ -27,6 +27,7 @@ import {
 	work_experience_technologies,
 	work_experience_projects,
 	work_experience_project_technologies,
+	work_experience_project_achievements,
 	side_projects,
 	side_project_achievements,
 	side_project_technologies,
@@ -39,6 +40,7 @@ import {
 	application_records,
 	jobs
 } from '#lib/server/db/schema.ts';
+import { achievementParagraphs } from '#lib/project-achievements.ts';
 import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
 import { toDateString } from '#lib/tools/date-utils.ts';
 import { asWorkMode } from '#lib/work-mode.ts';
@@ -768,7 +770,6 @@ async function importProfileEntities(
 					start_date: toDateString(proj.start_date),
 					end_date: toDateString(proj.end_date),
 					description: proj.description || null,
-					outcome: proj.outcome || null,
 					tags: proj.tags ?? null,
 					featured: proj.featured === true,
 					featured_sort: proj.featured_sort ?? null,
@@ -779,6 +780,36 @@ async function importProfileEntities(
 
 			created.workExperienceProjectIdByIndex.set(`${workIndex}:${projectIndex}`, createdProj.id);
 			translated.workExperienceProjectIdByIndex.set(`${workIndex}:${projectIndex}`, createdProj.id);
+
+			// An archive from before 2026-12-15 has the project's outcome in one
+			// block instead, made one achievement per paragraph as migration 0135
+			// did. Its translation of that block has nowhere to land, as a field
+			// that no longer exists never does.
+			const projectAchievements =
+				proj.achievements ??
+				achievementParagraphs(proj.outcome).map((description, i) => ({
+					sort: i + 1,
+					description
+				}));
+			for (
+				let achievementIndex = 0;
+				achievementIndex < projectAchievements.length;
+				achievementIndex++
+			) {
+				const a = projectAchievements[achievementIndex];
+				const [createdAchievement] = await dbDirect
+					.insert(work_experience_project_achievements)
+					.values({
+						work_experience_project_id: createdProj.id,
+						sort: a.sort ?? null,
+						description: a.description || null
+					})
+					.returning({ id: work_experience_project_achievements.id });
+				translated.workExperienceProjectAchievementIdByIndex.set(
+					`${workIndex}:${projectIndex}:${achievementIndex}`,
+					createdAchievement.id
+				);
+			}
 
 			for (const pt of proj.technologies ?? []) {
 				await dbDirect.insert(work_experience_project_technologies).values({
@@ -955,6 +986,7 @@ function slotSources(
 	profileId: number,
 	ids: {
 		workExperienceIdByIndex: number[];
+		workExperienceProjectIdByIndex: Map<string, number>;
 		educationIdByIndex: number[];
 		sideProjectIdByIndex: number[];
 	}
@@ -966,6 +998,18 @@ function slotSources(
 		if (!id) return;
 		slots.push({ table: 'work_experiences', column: 'logo_id', id, source: w.logo_id });
 		slots.push({ table: 'work_experiences', column: 'banner_id', id, source: w.banner_id });
+		(w.projects ?? []).forEach((proj, j) => {
+			const projectId = ids.workExperienceProjectIdByIndex.get(`${i}:${j}`);
+			if (!projectId) return;
+			for (const column of ['logo_id', 'image_id', 'banner_id'] as const) {
+				slots.push({
+					table: 'work_experience_projects',
+					column,
+					id: projectId,
+					source: proj[column]
+				});
+			}
+		});
 	});
 	(p.education ?? []).forEach((e, i) => {
 		const id = ids.educationIdByIndex[i];

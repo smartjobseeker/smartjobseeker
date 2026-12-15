@@ -48,25 +48,26 @@ const project = {
 	url: 'https://acme.example/payments',
 	start_date: '2024-01-01',
 	description: 'Replaced the payment provider.',
-	outcome: 'Checkout got a second faster.'
+	achievements: [{ id: 7, description: 'Checkout got a second faster.' }]
 };
 
 describe('applyTranslations — work experience projects', () => {
-	it('overlays name, description and outcome', () => {
+	it('overlays name, description and the achievements', () => {
 		const profile = profileWithProject({ ...project });
 		applyTranslations(
 			profile,
 			translator({
 				'work_experience_project:4:name': 'Herbouw betalingen',
 				'work_experience_project:4:description': 'De betaalprovider vervangen.',
-				'work_experience_project:4:outcome': 'Afrekenen werd een seconde sneller.'
+				'work_experience_project_achievement:7:description': 'Afrekenen werd een seconde sneller.'
 			})
 		);
 
 		const p = profile.work_experiences[0].work_experience_projects[0];
 		expect(p.name).toBe('Herbouw betalingen');
 		expect(p.description).toBe('De betaalprovider vervangen.');
-		expect(p.outcome).toBe('Afrekenen werd een seconde sneller.');
+		const [achievement] = p.achievements as { description: string }[];
+		expect(achievement.description).toBe('Afrekenen werd een seconde sneller.');
 	});
 
 	it('leaves the URL and the dates alone, and falls back per field', () => {
@@ -98,10 +99,14 @@ describe('collectTranslatable — work experience projects', () => {
 
 		expect(projectRows.map((r) => [r.field, r.label, r.multiline])).toEqual([
 			['name', 'Payments rewrite — Project name', false],
-			['description', 'Payments rewrite — Description', true],
-			['outcome', 'Payments rewrite — Outcome', true]
+			['description', 'Payments rewrite — Description', true]
 		]);
 		expect(projectRows.every((r) => r.id === 4)).toBe(true);
+		expect(
+			rows
+				.filter((r) => r.entity === 'work_experience_project_achievement')
+				.map((r) => [r.id, r.label])
+		).toEqual([[7, 'Payments rewrite — Achievement 1']]);
 	});
 
 	it('lists the role after the name, on one line', () => {
@@ -115,14 +120,13 @@ describe('collectTranslatable — work experience projects', () => {
 		expect(projectRows.map((r) => [r.field, r.label, r.multiline])).toEqual([
 			['name', 'Payments rewrite — Project name', false],
 			['project_role', 'Payments rewrite — Your role', false],
-			['description', 'Payments rewrite — Description', true],
-			['outcome', 'Payments rewrite — Outcome', true]
+			['description', 'Payments rewrite — Description', true]
 		]);
 	});
 
 	it('skips empty fields and falls back to a positional label', () => {
 		const groups = collectTranslatable(
-			profileWithProject({ id: 4, name: '', description: 'Something', outcome: '' })
+			profileWithProject({ id: 4, name: '', description: 'Something' })
 		);
 		const projectRows = (groups.find((g) => g.key === 'we-9')?.rows ?? []).filter(
 			(r) => r.entity === 'work_experience_project'
@@ -298,7 +302,8 @@ describe('applyTranslations — the whole vocabulary', () => {
 		side_project_achievement: 8,
 		reference: 9,
 		profile_field_variant: 10,
-		language: 11
+		language: 11,
+		work_experience_project_achievement: 12
 	};
 
 	it('overlays every field TRANSLATABLE_FIELDS lists, on the entity it names', () => {
@@ -320,7 +325,11 @@ describe('applyTranslations — the whole vocabulary', () => {
 			work_experiences: [
 				Object.assign(nodes.work_experience, {
 					work_experience_achievements: [nodes.work_experience_achievement],
-					work_experience_projects: [nodes.work_experience_project]
+					work_experience_projects: [
+						Object.assign(nodes.work_experience_project, {
+							achievements: [nodes.work_experience_project_achievement]
+						})
+					]
 				})
 			],
 			tech_skill_categories: [nodes.tech_skill_category],

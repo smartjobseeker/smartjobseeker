@@ -15,7 +15,6 @@ export interface ProjectData extends Record<string, unknown> {
 	start_date: string;
 	end_date: string;
 	description: string;
-	outcome: string;
 	/** As stored: the Site switch and any version tags. `[]` is the editor's null. */
 	tags: string[];
 	/** On the site's Selected work. */
@@ -46,7 +45,6 @@ export type LoadedProject = {
 	start_date: string | Date | null;
 	end_date: string | Date | null;
 	description: string | null;
-	outcome: string | null;
 	tags?: unknown;
 	featured?: boolean | null;
 	featured_summary?: string | null;
@@ -63,7 +61,6 @@ export function toProjectData(row: LoadedProject): ProjectData {
 		start_date: dateInputValue(row.start_date),
 		end_date: dateInputValue(row.end_date),
 		description: row.description ?? '',
-		outcome: row.outcome ?? '',
 		tags: Array.isArray(row.tags) ? row.tags.filter((t): t is string => typeof t === 'string') : [],
 		featured: row.featured === true,
 		featured_summary: row.featured_summary ?? '',
@@ -80,7 +77,6 @@ export function blankProject(): ProjectData {
 		start_date: '',
 		end_date: '',
 		description: '',
-		outcome: '',
 		tags: [],
 		featured: false,
 		featured_summary: '',
@@ -98,7 +94,6 @@ export function projectBody(v: ProjectData): Record<string, unknown> {
 		start_date: v.start_date || null,
 		end_date: v.end_date || null,
 		description: v.description.trim() || null,
-		outcome: v.outcome.trim() || null,
 		tags: v.tags.length > 0 ? v.tags : null,
 		featured: v.featured,
 		featured_summary: v.featured_summary.trim() || null,

@@ -29,8 +29,14 @@ export async function readPostSubject(postId: number): Promise<PostSubjectView> 
 		with: {
 			work_experience: { columns: { position: true, name: true, summary: true } },
 			work_experience_project: {
-				columns: { name: true, description: true, outcome: true },
-				with: { work_experience: { columns: { name: true } } }
+				columns: { name: true, description: true },
+				with: {
+					work_experience: { columns: { name: true } },
+					achievements: {
+						columns: { description: true },
+						orderBy: (t, { asc }) => asc(t.sort)
+					}
+				}
 			},
 			side_project: { columns: { name: true, summary: true } },
 			story: {
@@ -59,7 +65,9 @@ export async function readPostSubject(postId: number): Promise<PostSubjectView> 
 	if (project?.name) {
 		const at = project.work_experience?.name;
 		labels.push(at ? `${project.name} at ${at}` : project.name);
-		const text = [project.description, project.outcome].filter((t) => t?.trim()).join('\n\n');
+		const text = [project.description, ...project.achievements.map((a) => a.description)]
+			.filter((t) => t?.trim())
+			.join('\n\n');
 		if (text) material.push(`### Their notes on the project "${project.name}"\n\n${text}`);
 	}
 	if (row.side_project?.name) {

@@ -125,6 +125,7 @@ function profileWithEverything(): Row {
 		work_experience_technologies: [row(COLUMNS.ROLE_TECHNOLOGY_COLUMNS)],
 		work_experience_projects: [
 			row(COLUMNS.ROLE_PROJECT_COLUMNS, {
+				achievements: [row(COLUMNS.ROLE_PROJECT_ACHIEVEMENT_COLUMNS)],
 				work_experience_project_technologies: [row(COLUMNS.ROLE_PROJECT_TECHNOLOGY_COLUMNS)]
 			})
 		]
@@ -165,7 +166,8 @@ const SET_AFTER_INSERT: Record<string, string[]> = {
 	profiles: ['profile_photo_id'],
 	work_experiences: ['logo_id', 'banner_id'],
 	education: ['logo_id', 'banner_id'],
-	side_projects: ['image_id', 'banner_id', 'logo_id']
+	side_projects: ['image_id', 'banner_id', 'logo_id'],
+	work_experience_projects: ['logo_id', 'image_id', 'banner_id']
 };
 
 /** Carried under another name in the payload. */
@@ -223,6 +225,11 @@ const TABLES: { table: string; columns: Columns; inPayload: (p: Row) => Row }[] 
 			table: 'work_experience_project_technologies',
 			columns: COLUMNS.ROLE_PROJECT_TECHNOLOGY_COLUMNS,
 			inPayload: (p) => first(project(p), 'technologies')
+		},
+		{
+			table: 'work_experience_project_achievements',
+			columns: COLUMNS.ROLE_PROJECT_ACHIEVEMENT_COLUMNS,
+			inPayload: (p) => first(project(p), 'achievements')
 		},
 		{ table: 'side_projects', columns: COLUMNS.SIDE_PROJECT_COLUMNS, inPayload: sideProject },
 		{

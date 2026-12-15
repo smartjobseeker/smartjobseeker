@@ -36,6 +36,8 @@ export const OVERRIDE_ENTITIES = {
 	skillCategory: 'tech_skill_category',
 	skill: 'tech_skill',
 	sideProject: 'side_project',
+	/** A role's project, printed under its role since 2026-12. */
+	roleProject: 'work_experience_project',
 	education: 'education',
 	/**
 	 * Not an item the document includes or excludes — a choice of WORDING for
@@ -89,6 +91,7 @@ export const OVERRIDE_ENTITY_LABELS: Record<OverrideEntity, string> = {
 	[OVERRIDE_ENTITIES.skillCategory]: 'Skill category',
 	[OVERRIDE_ENTITIES.skill]: 'Skill',
 	[OVERRIDE_ENTITIES.sideProject]: 'Side project',
+	[OVERRIDE_ENTITIES.roleProject]: 'Role project',
 	[OVERRIDE_ENTITIES.education]: 'Education',
 	[OVERRIDE_ENTITIES.fieldVariant]: 'Wording',
 	[OVERRIDE_ENTITIES.reference]: 'Reference'

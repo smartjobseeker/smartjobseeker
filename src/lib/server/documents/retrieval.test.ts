@@ -200,7 +200,7 @@ describe("rankedProfileProjects: a project's heading carries the applicant's rol
 						name: 'Scan app',
 						project_role: 'Architect',
 						description: '',
-						outcome: '',
+						achievements: [],
 						work_experience_project_technologies: [{ name: 'Svelte' }],
 						profile_document_projects: []
 					}

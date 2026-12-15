@@ -143,7 +143,8 @@ export interface CompleteProfileTree {
 			start_date?: Day;
 			end_date?: Day;
 			description?: Text;
-			outcome?: Text;
+			tags?: Tags;
+			achievements?: Array<{ description?: Text }>;
 			work_experience_project_technologies?: Array<{ name?: Text; tags?: Tags }>;
 		}>;
 	}>;
@@ -370,8 +371,9 @@ export function completeProfileDocument(
 					: [...achievements.shown, ...achievements.held]
 			),
 			facts: technologies(role.work_experience_technologies, whole),
-			// A role's projects print on no document, so nothing of theirs is held
-			// back from one: each prints here whole, technologies included.
+			// A role's projects print whole under their role, even one kept off
+			// the documents: moved to the held-back part it would be cut off from
+			// the role that explains it.
 			projects: (role.work_experience_projects ?? []).map((project) =>
 				entry({
 					title: joined(
@@ -379,10 +381,8 @@ export function completeProfileDocument(
 						' | '
 					),
 					links: projectLinks(t, project),
-					paragraphs: [
-						...paragraph(project.description),
-						...paragraph(project.outcome, { label: t('outcome') })
-					],
+					paragraphs: paragraph(project.description),
+					bullets: bulletsOf(project.achievements ?? []),
 					facts: technologies(project.work_experience_project_technologies, true)
 				})
 			)

@@ -4,7 +4,7 @@
  * Ranks the applicant's ACTUAL projects — their work-experience projects and
  * side (personal) projects — against a job, so a cover letter / application
  * answer cites only the ones that fit. Each project is scored on BOTH what the
- * user typed (name, description, outcome, technologies, achievements) AND what
+ * user typed (name, description, technologies, achievements) AND what
  * any attached source/docs revealed (the uploaded documents' summary +
  * keywords). This unifies the two signals instead of ranking uploaded files as
  * a separate list.
@@ -363,10 +363,13 @@ export async function loadRankableProjects(
 						id: true,
 						name: true,
 						project_role: true,
-						description: true,
-						outcome: true
+						description: true
 					},
 					with: {
+						achievements: {
+							columns: { description: true },
+							orderBy: (t, { asc }) => asc(t.sort)
+						},
 						work_experience_project_technologies: { columns: { name: true } },
 						profile_document_projects: { columns: docCols }
 					}
@@ -446,7 +449,8 @@ export async function loadRankableProjects(
 			const techs = wep.work_experience_project_technologies
 				.map((t) => t.name ?? '')
 				.filter(Boolean);
-			const description = [wep.description ?? '', wep.outcome ?? ''].filter(Boolean).join(' ');
+			const achievements = wep.achievements.map((a) => a.description ?? '').filter(Boolean);
+			const description = [wep.description ?? '', ...achievements].filter(Boolean).join(' ');
 			addProject(
 				'work_experience_project',
 				wep.id,

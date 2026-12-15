@@ -87,9 +87,19 @@
 			<FontAwesomeIcon icon={faArrowLeft} class="h-4 w-4" />
 			<span class="text-sm">{roleName}</span>
 		</a>
-		<h1 class="mt-1 text-xl font-semibold text-[var(--dash-text)]">
-			{data.project.name || 'Untitled project'}
-		</h1>
+		<div class="mt-1 flex items-center gap-3">
+			<!-- The project's own picture where it has one, as a side project's page shows. -->
+			{#if data.logoUrl ?? data.imageUrl}
+				<img
+					src={data.logoUrl ?? data.imageUrl}
+					alt="{data.project.name} {data.logoUrl ? 'logo' : 'image'}"
+					class="h-10 w-10 rounded-lg object-cover"
+				/>
+			{/if}
+			<h1 class="min-w-0 truncate text-xl font-semibold text-[var(--dash-text)]">
+				{data.project.name || 'Untitled project'}
+			</h1>
+		</div>
 	</div>
 
 	<TabNav {tabs} isActive={isTabActive}>

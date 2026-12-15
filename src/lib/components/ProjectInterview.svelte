@@ -69,7 +69,9 @@
 		{ key: 'name', label: 'Project name' },
 		{ key: 'project_role', label: 'Your role' },
 		{ key: 'description', label: 'Description' },
-		{ key: 'outcome', label: 'Outcome' }
+		// What it changed. Added to the project's achievements, one per
+		// paragraph, rather than replacing anything (see the editor's onApply).
+		{ key: 'outcome', label: 'New achievement' }
 	];
 
 	let open = $state(false);
@@ -440,7 +442,7 @@
 											</span>
 										{/if}
 									{/if}
-									{#if current[key].trim()}
+									{#if key !== 'outcome' && current[key].trim()}
 										<span class="mt-0.5 block text-xs text-amber-500">
 											Replaces what you have written.
 										</span>
@@ -451,7 +453,7 @@
 					{/each}
 					{#if !draft.outcome}
 						<p class="mt-2 text-xs text-amber-500">
-							No outcome in your answers, so none was written.
+							No result in your answers, so no achievement was written.
 						</p>
 					{/if}
 

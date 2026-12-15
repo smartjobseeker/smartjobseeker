@@ -39,7 +39,6 @@ export type TemplateLabelKey =
 	| 'forEmployer'
 	| 'projects'
 	| 'technologies'
-	| 'outcome'
 	| 'repository'
 	| 'completeProfile'
 	| 'alsoWorkedWith';
@@ -214,13 +213,6 @@ export const TEMPLATE_LABELS: Readonly<Record<TemplateLabelKey, Readonly<Record<
 			de: 'Technologien',
 			fr: 'Technologies',
 			es: 'Tecnologías'
-		},
-		outcome: {
-			en: 'Outcome',
-			nl: 'Resultaat',
-			de: 'Ergebnis',
-			fr: 'Résultat',
-			es: 'Resultado'
 		},
 		repository: {
 			en: 'Repository',

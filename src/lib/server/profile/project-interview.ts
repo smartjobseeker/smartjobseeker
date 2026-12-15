@@ -109,6 +109,10 @@ export async function loadInterviewContext(projectId: number): Promise<Interview
 				orderBy: asc(work_experience_project_technologies.sort),
 				columns: { name: true }
 			},
+			achievements: {
+				columns: { description: true },
+				orderBy: (t, { asc }) => asc(t.sort)
+			},
 			work_experience: {
 				with: {
 					work_experience_achievements: {
@@ -132,7 +136,13 @@ export async function loadInterviewContext(projectId: number): Promise<Interview
 			ne(work_experience_projects.id, project.id)
 		),
 		orderBy: asc(work_experience_projects.sort),
-		columns: { name: true, description: true, outcome: true }
+		columns: { name: true, description: true },
+		with: {
+			achievements: {
+				columns: { description: true },
+				orderBy: (t, { asc }) => asc(t.sort)
+			}
+		}
 	});
 
 	const attached = await db.query.profile_document_projects.findMany({
@@ -153,7 +163,7 @@ export async function loadInterviewContext(projectId: number): Promise<Interview
 			start_date: day(project.start_date),
 			end_date: day(project.end_date),
 			description: project.description ?? '',
-			outcome: project.outcome ?? '',
+			outcome: outcomeOf(project.achievements),
 			technologies: names(project.work_experience_project_technologies)
 		},
 		role: {
@@ -172,12 +182,24 @@ export async function loadInterviewContext(projectId: number): Promise<Interview
 		otherProjects: siblings.map((s) => ({
 			name: s.name ?? '',
 			description: s.description ?? '',
-			outcome: s.outcome ?? ''
+			outcome: outcomeOf(s.achievements)
 		})),
 		sources: attached
 			.map((a) => [a.title?.trim(), a.summary?.trim()].filter(Boolean).join(': '))
 			.filter(Boolean)
 	};
+}
+
+/**
+ * A project's achievements as the one block of prose the prompts call its
+ * outcome, one paragraph each: the shape it had before achievements replaced
+ * the field (planning/ROLE-PROJECT-PARITY.md), so the prompts read the same.
+ */
+function outcomeOf(achievements: { description: string | null }[]): string {
+	return achievements
+		.map((a) => a.description?.trim() ?? '')
+		.filter(Boolean)
+		.join('\n\n');
 }
 
 const orNone = (text: string) => text.trim() || '(none yet)';

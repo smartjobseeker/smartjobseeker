@@ -1,6 +1,7 @@
 /**
  * The image slots on profile rows: a profile's photo, the logos and banners of
- * roles and education, a side project's logo, image and banner.
+ * roles and education, a project's logo, image and banner (a side project's
+ * and a role's).
  *
  * Since 2026-11 a slot points at a media library rendition rather than holding
  * its own shrunk copy (see planning/MEDIA-LIBRARY.md and server/media/). An
@@ -16,6 +17,7 @@ import {
 	work_experiences,
 	education,
 	side_projects,
+	work_experience_projects,
 	posts
 } from '#lib/server/db/schema.ts';
 import { getErrorMessage } from '#lib/server/utils/errors.ts';
@@ -39,7 +41,14 @@ interface UploadResult {
 	status?: number;
 }
 
-const ENTITY_TYPES = ['profile', 'work_experience', 'education', 'side_project', 'post'];
+const ENTITY_TYPES = [
+	'profile',
+	'work_experience',
+	'education',
+	'side_project',
+	'work_experience_project',
+	'post'
+];
 
 /**
  * Validate that user owns the entity via profile
@@ -80,6 +89,19 @@ export async function validateEntityOwnership(
 				where: eq(side_projects.id, entityId),
 				columns: { profile_id: true }
 			});
+			profileId = entity?.profile_id ?? null;
+			break;
+		}
+		case 'work_experience_project': {
+			const [entity] = await dbDirect
+				.select({ profile_id: work_experiences.profile_id })
+				.from(work_experience_projects)
+				.innerJoin(
+					work_experiences,
+					eq(work_experience_projects.work_experience_id, work_experiences.id)
+				)
+				.where(eq(work_experience_projects.id, entityId))
+				.limit(1);
 			profileId = entity?.profile_id ?? null;
 			break;
 		}

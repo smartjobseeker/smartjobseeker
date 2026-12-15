@@ -69,6 +69,7 @@ import {
 	tech_skill_categories,
 	tech_skills,
 	work_experience_achievements,
+	work_experience_project_achievements,
 	work_experience_project_technologies,
 	work_experience_projects,
 	work_experience_technologies,
@@ -92,6 +93,7 @@ import {
 	techSkillCategoryBasicSchema,
 	workExperienceAchievementBasicSchema,
 	workExperienceBasicSchema,
+	workExperienceProjectAchievementBasicSchema,
 	workExperienceProjectBasicSchema,
 	workExperienceProjectTechnologyBasicSchema,
 	workExperienceTechnologyBasicSchema
@@ -103,6 +105,7 @@ export type ProfileResourceName =
 	| 'work_experience_project'
 	| 'work_experience_technology'
 	| 'work_experience_project_technology'
+	| 'work_experience_project_achievement'
 	| 'education'
 	| 'side_project'
 	| 'side_project_achievement'
@@ -483,13 +486,15 @@ export interface ProfileResource {
  *  - **Role technologies** have `tags`, are filtered in `StructuredResume`, and
  *    are not printed by `ProfileDisplay` at all — nothing to filter is not the
  *    same failure as printing them unfiltered, so they hide too.
- *  - **Side-project achievements** have no `tags` column.
- *  - **Role projects, project technologies and side-project technologies**
- *    carry `tags` (migrations 0078 and 0082), but only the public site lists
- *    them; no document prints a role project, which feeds the generation
- *    context instead. A hide writes the document pair, which would leave them
- *    exactly where they were, so they stay out; the Site switch on a project's
- *    page and on the chips is how they come off the site.
+ *  - **Role projects** print under their role on both renderers since
+ *    2026-12 (planning/ROLE-PROJECT-PARITY.md), through `filterOnTags` with
+ *    `OVERRIDE_ENTITIES.roleProject`, so they hide.
+ *  - **Side-project and role-project achievements** have no `tags` column.
+ *  - **Project technologies and side-project technologies** carry `tags`
+ *    (migrations 0078 and 0082), but only the public site lists them. A hide
+ *    writes the document pair, which would leave them exactly where they
+ *    were, so they stay out; the Site switch on the chips is how they come off
+ *    the site.
  *
  * The public portfolio at /p/[slug]/portfolio reads the same tags, with
  * `portfolio` as its base template, so the site has a switch of its own beside
@@ -521,6 +526,7 @@ export const HIDEABLE_RESOURCES = [
 	'work_experience',
 	'work_experience_achievement',
 	'work_experience_technology',
+	'work_experience_project',
 	'education',
 	'side_project',
 	'skill',
@@ -695,18 +701,14 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 	},
 
 	/**
-	 * The projects inside one role, and the first section that renders on no
-	 * document at all.
+	 * The projects inside one role.
 	 *
-	 * That is not an oversight to fix here. Neither `ProfileDisplay` nor
-	 * `StructuredResume` prints them; what reads them is the generation context —
-	 * `assembleGenerationContext`'s `projects` source ranks them against the job
-	 * being written for, and a cover letter or an interview answer is built out
-	 * of the two or three that fit. So they are the applicant's evidence rather
-	 * than their layout, and the consequence for this file is `hide`: no document
-	 * to take a project off, so it does not get the verb (see HIDEABLE_RESOURCES).
-	 * The public portfolio site does list them, and for that a project's page has
-	 * a Site switch, written through `tags` the way a technology's is.
+	 * They are the applicant's evidence first: the generation context's
+	 * `projects` source ranks them against the job being written for, and a
+	 * cover letter or an interview answer is built out of the two or three that
+	 * fit. Since 2026-12 the documents print them too, under their role, so they
+	 * hide like a side project (see HIDEABLE_RESOURCES); every project that
+	 * existed before that was written hidden, so no document changed on deploy.
 	 */
 	work_experience_project: {
 		table: work_experience_projects,
@@ -752,7 +754,6 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 				kind: 'string',
 				note: 'what the project was and what the applicant did on it'
 			},
-			outcome: { kind: 'string', note: 'what it changed — the result, not the work' },
 			tags: { kind: 'stringArray', notForAssistant: VERSION_SLUGS },
 			featured: { kind: 'boolean', notForAssistant: SITE_PICK },
 			...FEATURED_CARD
@@ -772,6 +773,49 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 		],
 		schema: workExperienceProjectBasicSchema,
 		translationEntity: 'work_experience_project'
+	},
+
+	/**
+	 * What came of a role's project, one point per row: the result, not the
+	 * work. A grandchild like the project's technologies, so its read joins the
+	 * project and no further.
+	 */
+	work_experience_project_achievement: {
+		table: work_experience_project_achievements,
+		owner: {
+			via: 'parent',
+			parent: 'work_experience_project',
+			column: work_experience_project_achievements.work_experience_project_id,
+			key: 'work_experience_project_id',
+			nameField: 'work_experience_project'
+		},
+		title: 'Role project achievements',
+		label: 'role project achievement',
+		page: {
+			path: '/profile/work-experience',
+			name: 'Work experience'
+		},
+		rowLabel: (row) =>
+			joined([short(row.description), row.work_experience_project], ' — ') ||
+			'Untitled achievement',
+		shortLabel: (row) => short(row.description) || 'Untitled achievement',
+		fields: {
+			description: {
+				kind: 'string',
+				note: 'one thing the project changed, the result rather than the work'
+			},
+			work_experience_project: {
+				kind: 'string',
+				note: 'the project it belongs to, named exactly as one of the projects listed below'
+			}
+		},
+		required: ['description', 'work_experience_project'],
+		insertDefaults: {},
+		notNullColumns: [],
+		newRowPlacement: 'append',
+		orderBy: [asc(work_experience_projects.sort), asc(work_experience_project_achievements.sort)],
+		schema: workExperienceProjectAchievementBasicSchema,
+		translationEntity: 'work_experience_project_achievement'
 	},
 
 	/** What one role was worked in — the stack listed under the job. */

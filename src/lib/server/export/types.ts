@@ -106,6 +106,13 @@ export type TranslationTarget =
 			work_experience_index: number;
 			achievement_index: number;
 	  }
+	| { kind: 'work_experience_project'; work_experience_index: number; project_index: number }
+	| {
+			kind: 'work_experience_project_achievement';
+			work_experience_index: number;
+			project_index: number;
+			achievement_index: number;
+	  }
 	| { kind: 'side_project'; side_project_index: number }
 	| { kind: 'side_project_achievement'; side_project_index: number; achievement_index: number }
 	| { kind: 'education'; education_index: number }
@@ -116,15 +123,14 @@ export type TranslationTarget =
 
 /**
  * Where a row of the profile sits in the payload: the overlay's targets, and
- * the three kinds no translation names. Written where a row outside the
+ * the two kinds no translation names. Written where a row outside the
  * profile names one inside it (a decision of a version made for one job, a
  * story's project); see entity-map.ts.
  */
 export type EntityPosition =
 	| TranslationTarget
 	| { kind: 'tech_skill'; category_index: number; skill_index: number }
-	| { kind: 'work_experience_technology'; work_experience_index: number; technology_index: number }
-	| { kind: 'work_experience_project'; work_experience_index: number; project_index: number };
+	| { kind: 'work_experience_technology'; work_experience_index: number; technology_index: number };
 
 export interface ExportedTranslation {
 	target: TranslationTarget;
@@ -479,6 +485,10 @@ export interface ExportedWorkExperienceProject {
 	start_date?: string | null;
 	end_date?: string | null;
 	description?: string;
+	/**
+	 * What came of it, in one block, in an export from before 2026-12-15. An
+	 * import makes it one achievement per paragraph, as migration 0135 did.
+	 */
 	outcome?: string;
 	tags?: unknown;
 	/** On the site's Selected work. In no export before 2026-11-09. */
@@ -488,7 +498,18 @@ export interface ExportedWorkExperienceProject {
 	/** Its Selected work card's own two lines. In no export before 2026-12-11. */
 	featured_summary?: string | null;
 	featured_result?: string | null;
+	/** Renditions by source id (see media_library). In no export before 2026-12-15. */
+	logo_id?: string;
+	image_id?: string;
+	banner_id?: string;
+	/** In no export before 2026-12-15; see `outcome`. */
+	achievements?: ExportedWorkExperienceProjectAchievement[];
 	technologies: ExportedWorkExperienceProjectTechnology[];
+}
+
+export interface ExportedWorkExperienceProjectAchievement {
+	sort?: number | null;
+	description?: string;
 }
 
 export interface ExportedWorkExperienceProjectTechnology {

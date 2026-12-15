@@ -24,6 +24,11 @@ export interface TranslationIndexMaps {
 		number,
 		{ work_experience_index: number; achievement_index: number }
 	>;
+	workExperienceProject: Map<number, { work_experience_index: number; project_index: number }>;
+	workExperienceProjectAchievement: Map<
+		number,
+		{ work_experience_index: number; project_index: number; achievement_index: number }
+	>;
 	sideProject: Map<number, number>;
 	sideProjectAchievement: Map<number, { side_project_index: number; achievement_index: number }>;
 	education: Map<number, number>;
@@ -32,7 +37,7 @@ export interface TranslationIndexMaps {
 	reference: Map<number, number>;
 	fieldVariant: Map<number, number>;
 	/**
-	 * The last three carry no translation. They are numbered the same way for
+	 * The last two carry no translation. They are numbered the same way for
 	 * `entity-map.ts`, which a same-database copy uses to re-point what names
 	 * these rows by id: a version's overrides, and a story's project.
 	 */
@@ -41,7 +46,6 @@ export interface TranslationIndexMaps {
 		number,
 		{ work_experience_index: number; technology_index: number }
 	>;
-	workExperienceProject: Map<number, { work_experience_index: number; project_index: number }>;
 }
 
 export function emptyTranslationIndexMaps(profileId: number): TranslationIndexMaps {
@@ -49,6 +53,8 @@ export function emptyTranslationIndexMaps(profileId: number): TranslationIndexMa
 		profileId,
 		workExperience: new Map(),
 		workExperienceAchievement: new Map(),
+		workExperienceProject: new Map(),
+		workExperienceProjectAchievement: new Map(),
 		sideProject: new Map(),
 		sideProjectAchievement: new Map(),
 		education: new Map(),
@@ -57,8 +63,7 @@ export function emptyTranslationIndexMaps(profileId: number): TranslationIndexMa
 		reference: new Map(),
 		fieldVariant: new Map(),
 		techSkill: new Map(),
-		workExperienceTechnology: new Map(),
-		workExperienceProject: new Map()
+		workExperienceTechnology: new Map()
 	};
 }
 
@@ -80,6 +85,16 @@ export function resolveTranslationTarget(
 		case 'work_experience_achievement': {
 			const position = maps.workExperienceAchievement.get(entityId);
 			return position ? { kind: 'work_experience_achievement', ...position } : null;
+		}
+
+		case 'work_experience_project': {
+			const position = maps.workExperienceProject.get(entityId);
+			return position ? { kind: 'work_experience_project', ...position } : null;
+		}
+
+		case 'work_experience_project_achievement': {
+			const position = maps.workExperienceProjectAchievement.get(entityId);
+			return position ? { kind: 'work_experience_project_achievement', ...position } : null;
 		}
 
 		case 'side_project': {

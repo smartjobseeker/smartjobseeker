@@ -130,8 +130,8 @@ describe('how a write names its row', () => {
 	});
 
 	it('makes a delete name the entry, carry nothing else, and say it needs approving', () => {
-		// Every section has one, a role project included, which has no hide.
-		for (const capability of ['delete_work_experience_project', 'delete_skill']) {
+		// Every section has one, a language included, which has no hide.
+		for (const capability of ['delete_work_experience_project', 'delete_language']) {
 			const tool = byName.get(capability);
 			expect(tool, capability).toBeDefined();
 			expect(tool!.inputSchema.required).toEqual(['profile_id', 'entry_id', 'rationale']);
@@ -149,7 +149,10 @@ describe('how a write names its row', () => {
 		const project = byName.get('delete_work_experience_project')!.description;
 		expect(project).toContain('cannot be undone');
 		expect(project).toContain('files attached to it');
-		expect(project).toContain('no hide');
+		expect(project).toContain('hide_work_experience_project');
+
+		const language = byName.get('delete_language')!.description;
+		expect(language).toContain('no hide');
 
 		const skill = byName.get('delete_skill')!.description;
 		expect(skill).toContain('hide_skill');

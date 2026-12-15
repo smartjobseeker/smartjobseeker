@@ -51,7 +51,7 @@ const tree = {
 					start_date: '2020-01-01',
 					end_date: '2020-06-30',
 					description: 'Rebuilt the checkout.',
-					outcome: 'Twice as fast.',
+					achievements: [{ description: 'Twice as fast.' }],
 					repo_url: 'https://example.com/repo',
 					work_experience_project_technologies: [
 						{ name: 'Django' },
@@ -143,17 +143,15 @@ describe('completeProfileDocument', () => {
 		expect(only.sections[0].entries.map((e) => e.title)).toEqual(['Typing Diploma']);
 	});
 
-	it("prints a role's projects, which no resume or CV does", () => {
+	it("prints a role's projects whole, with their achievements", () => {
 		const [project] = section('workExperience')!.entries[0].projects;
 		expect(project.title).toBe('Checkout rewrite | Architect | 01/2020 - 06/2020');
-		expect(project.paragraphs).toEqual([
-			{ text: 'Rebuilt the checkout.' },
-			{ label: 'Outcome', text: 'Twice as fast.' }
-		]);
+		expect(project.paragraphs).toEqual([{ text: 'Rebuilt the checkout.' }]);
+		expect(project.bullets).toEqual([{ text: 'Twice as fast.' }]);
 		expect(project.links).toEqual([
 			{ label: 'Repository', text: 'https://example.com/repo', href: 'https://example.com/repo' }
 		]);
-		// No document prints a project, so none of its stack is off one.
+		// A project prints whole here, so none of its stack is held back.
 		expect(project.facts).toEqual([{ label: 'Technologies', text: 'Django, Celery' }]);
 	});
 
@@ -189,8 +187,7 @@ describe('completeProfileDocument', () => {
 					work_experience_projects: [
 						{
 							...project,
-							description: 'Rebuilt the checkout.\n\nThen the cart. \r\n',
-							outcome: 'Twice as fast.\nHalf the bugs.'
+							description: 'Rebuilt the checkout.\n\nThen the cart. \r\n'
 						}
 					]
 				}
@@ -203,9 +200,7 @@ describe('completeProfileDocument', () => {
 		]);
 		expect(at('workExperience').entries[0].projects[0].paragraphs).toEqual([
 			{ text: 'Rebuilt the checkout.' },
-			{ text: 'Then the cart.' },
-			{ label: 'Outcome', text: 'Twice as fast.' },
-			{ text: 'Half the bugs.' }
+			{ text: 'Then the cart.' }
 		]);
 	});
 
@@ -263,7 +258,6 @@ describe('completeProfileDocument', () => {
 		const nl = completeProfileDocument(tree, 'nl');
 		expect(nl.projectsHeading).toBe('Projecten');
 		expect(nl.sections.find((s) => s.key === 'workExperience')!.heading).toBe('Werkervaring');
-		expect(nl.sections[1].entries[0].projects[0].paragraphs[1].label).toBe('Resultaat');
 		expect(nl.sections[1].entries[0].facts[1].label).toBe('Ook mee gewerkt');
 	});
 });
