@@ -322,7 +322,15 @@
 							OVERRIDE_ENTITIES.achievement
 						)}
 						{#if filteredHighlights.length > 0}
-							<ul class="ml-3 list-disc print:ml-[18px] print:[&>li]:[text-indent:-6px]">
+							<!-- On screen the bullets get 2px of the sheet's right padding
+							     (-mr-0.5). A bullet written to fill exactly one line of the PDF
+							     can fit with a fraction of a pixel to spare, and another
+							     browser, or the wide-screen zoom (ResumeScreenScale), rounds
+							     the text a hair wider and wraps it. Firefox did that at
+							     zoom 1.2 with 0.4px of slack. Print keeps the exact column. -->
+							<ul
+								class="-mr-0.5 ml-3 list-disc print:mr-0 print:ml-[18px] print:[&>li]:[text-indent:-6px]"
+							>
 								{#each filteredHighlights as highlight, index (index)}
 									<li>{highlight.description}</li>
 								{/each}
