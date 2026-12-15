@@ -1033,7 +1033,10 @@ export function instructionsFor(readScope: McpReadScope = 'documents'): string {
 			`not applied by you. They are recorded ` +
 			`and the applicant approves them in their own app. There is no tool that ` +
 			`approves one: say it is waiting, give ` +
-			`them the "review_at" URL that came back with it, and carry on. To adjust ` +
+			`them the "review_at" URL that came back with it, and carry on. They ` +
+			`decide in their app and you are not told, so do not say later that ` +
+			`one is still waiting from memory: each request's result lists what is ` +
+			`waiting at that moment, and list_pending_changes says so now. To adjust ` +
 			`one before they decide, call the same tool on the same entry again; that ` +
 			`revises the waiting request instead of adding one. That link ` +
 			`is the whole of what they have to act on, and it is dropped most often ` +

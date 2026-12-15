@@ -48,6 +48,7 @@ const createNotification = vi.fn();
 const recentDirectWrites = vi.fn();
 const readRequests = vi.fn();
 const countRequests = vi.fn();
+const pendingRequestIds = vi.fn();
 const replacePending = vi.fn();
 const requestStanding = vi.fn();
 
@@ -100,6 +101,7 @@ vi.mock('../requests', async (importOriginal) => ({
 	createRequest: (...args: unknown[]) => createRequest(...args),
 	readRequests: (...args: unknown[]) => readRequests(...args),
 	countRequests: (...args: unknown[]) => countRequests(...args),
+	pendingRequestIds: (...args: unknown[]) => pendingRequestIds(...args),
 	replacePending: (...args: unknown[]) => replacePending(...args),
 	requestStanding: (...args: unknown[]) => requestStanding(...args)
 }));
@@ -434,6 +436,7 @@ beforeEach(() => {
 	executeCapability.mockResolvedValue({ ok: true, previous: {}, editId: 55 });
 	readRequests.mockResolvedValue([]);
 	countRequests.mockResolvedValue(0);
+	pendingRequestIds.mockResolvedValue([]);
 	replacePending.mockResolvedValue({ replaced: [], overlapping: [] });
 	// Every waiting request stands, unless a test says one does not.
 	requestStanding.mockImplementation((request: { fields: Record<string, unknown> }) =>
@@ -1220,6 +1223,51 @@ describe('tier 2 — nothing is written', () => {
 				previous: { tags: ['!resume', '!cv', 'senior'] }
 			})
 		);
+	});
+
+	describe('the queue as it stands', () => {
+		// The applicant approves in their own app and the agent is never told. An
+		// agent that filed several requests kept its own list of them and went on
+		// reporting approved ones as waiting. Each result now carries the queue.
+		const ask = () =>
+			callTool(
+				'edit_work_experience',
+				{
+					profile_id: 12,
+					entry_id: 5,
+					'work_experience.summary': 'A punchier version.',
+					rationale: 'Reads better.'
+				},
+				KEY
+			);
+
+		it('lists what is waiting now, so an earlier request missing from it was decided', async () => {
+			pendingRequestIds.mockResolvedValue([101, 97]);
+			countRequests.mockResolvedValue(2);
+
+			const result = await ask();
+
+			expect(pendingRequestIds).toHaveBeenCalledWith(12, 20);
+			expect(countRequests).toHaveBeenCalledWith(12, ['pending']);
+			expect(result.structuredContent).toMatchObject({
+				waiting: { total: 2, request_ids: [101, 97] }
+			});
+			const text = result.content[0].text;
+			expect(text).toContain('Waiting on the applicant right now: requests 101 and 97.');
+			expect(text).toContain('list_pending_changes');
+		});
+
+		it('counts the ones past the list instead of dropping them', async () => {
+			pendingRequestIds.mockResolvedValue([101]);
+			countRequests.mockResolvedValue(24);
+
+			const result = await ask();
+
+			expect(result.content[0].text).toContain('request 101, and 23 older.');
+			expect(result.structuredContent).toMatchObject({
+				waiting: { total: 24, request_ids: [101] }
+			});
+		});
 	});
 
 	it('notifies the applicant that something is waiting', async () => {

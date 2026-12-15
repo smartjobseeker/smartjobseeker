@@ -108,6 +108,7 @@ import { targetingFor } from './entities';
 import {
 	countRequests,
 	createRequest,
+	pendingRequestIds,
 	readRequests,
 	replacePending,
 	requestPath,
@@ -1399,6 +1400,13 @@ async function runWrite(
 		const { text, diff } = renderDiff(previous, fields);
 		const link = requestUrl(requestId);
 
+		// The queue as it stands, read after the revision above withdrew what it
+		// replaced. See `waitingNote`.
+		const [waitingIds, waitingTotal] = await Promise.all([
+			pendingRequestIds(key.profileId, WAITING_IDS_SHOWN),
+			countRequests(key.profileId, ['pending'])
+		]);
+
 		return ok(
 			`Not applied — this needs the applicant's approval. ${decision.reason}\n\n` +
 				`Asked to ${def.title.toLowerCase()} on "${target.label}".\n` +
@@ -1406,6 +1414,7 @@ async function runWrite(
 				revisionNote(replaced, overlapping) +
 				`\nThey decide at ${link}. There is no way for you to approve it; ` +
 				`tell them it is waiting and carry on.` +
+				waitingNote(waitingIds, waitingTotal) +
 				staleNote,
 			{
 				applied: false,
@@ -1416,6 +1425,7 @@ async function runWrite(
 				diff,
 				...(replaced.length > 0 ? { replaces: replaced } : {}),
 				...(overlapping.length > 0 ? { also_pending: overlapping } : {}),
+				waiting: { total: waitingTotal, request_ids: waitingIds },
 				...staleData
 			}
 		);
@@ -1579,6 +1589,30 @@ function revisionNote(replaced: number[], overlapping: number[]): string {
 		);
 	}
 	return notes.length > 0 ? `\n${notes.join('\n')}\n` : '';
+}
+
+/** How many waiting ids a new request's result lists before it only counts. */
+const WAITING_IDS_SHOWN = 20;
+
+/**
+ * Everything still waiting, for the result of a new request.
+ *
+ * The applicant approves in their own app and nothing tells the agent, so an
+ * agent that files several proposals in one conversation tends to keep its own
+ * list of them and repeat it as "still waiting" long after they were applied.
+ * Every request result therefore carries the queue as it is now: an earlier
+ * request missing from it has been decided. It is the whole queue, not only
+ * this key's, because the applicant has one queue to work through.
+ */
+function waitingNote(ids: number[], total: number): string {
+	if (total === 0) return '';
+	const more = total > ids.length ? `, and ${total - ids.length} older` : '';
+	return (
+		`\nWaiting on the applicant right now: ${requestList(ids)}${more}. ` +
+		`Any earlier request not listed has been decided, so do not report it as ` +
+		`waiting. To check again later, call list_pending_changes rather than ` +
+		`repeating a list from memory.`
+	);
 }
 
 function notifyRequest(

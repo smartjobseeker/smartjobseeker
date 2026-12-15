@@ -330,6 +330,27 @@ export async function requestIdsByEdit(
 }
 
 /**
+ * The ids of the newest pending requests, and nothing else.
+ *
+ * For the result of a new request, which reports the whole queue as it stands
+ * so the agent never has to remember it. `readRequests` would do, but it reads
+ * every field of every row, and a waiting description can run to thousands of
+ * characters that this caller drops.
+ */
+export async function pendingRequestIds(profileId: number, limit = 20): Promise<number[]> {
+	const rows = await db
+		.select({ id: capability_requests.id })
+		.from(capability_requests)
+		.where(
+			and(eq(capability_requests.profile_id, profileId), eq(capability_requests.status, 'pending'))
+		)
+		.orderBy(desc(capability_requests.date_created), desc(capability_requests.id))
+		.limit(limit);
+
+	return rows.map((row) => row.id);
+}
+
+/**
  * How many there are, as opposed to how many were returned.
  *
  * Only worth a query because of what `list_pending_changes` promises. That tool
