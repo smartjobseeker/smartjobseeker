@@ -152,6 +152,14 @@ export function hasPendingSaves(): boolean {
 	return false;
 }
 
+/** True when a live field's last save was refused and its value is not stored. */
+export function hasFailedSaves(): boolean {
+	for (const field of liveFields) {
+		if (field.status === 'error') return true;
+	}
+	return false;
+}
+
 /**
  * `equal` for a record-shaped field (a section saved as one PATCH). The $effect
  * that feeds such a field rebuilds the object every run, so identity comparison

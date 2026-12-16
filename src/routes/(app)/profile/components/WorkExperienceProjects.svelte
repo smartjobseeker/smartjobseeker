@@ -79,6 +79,15 @@
 		canCreate: projectIsWorthCreating
 	});
 
+	/**
+	 * Whether the loaded projects (the `projects` prop, which follows the page's
+	 * `data`) differ from what this list last saved, for a page following
+	 * changes made elsewhere (`remountOnAppliedChange`).
+	 */
+	export function behind(): boolean {
+		return store.behind(initial);
+	}
+
 	/** Counts shown on a row, by project id — what the row can say without opening it. */
 	const counts: Record<number, { technologies: number; sources: number }> = Object.fromEntries(
 		seed.initial.map((p) => [

@@ -414,4 +414,63 @@ describe('sectionRows', () => {
 		await settle();
 		expect(store.busy).toBe(false);
 	});
+
+	/**
+	 * What an open editor asks once an agent's change approved somewhere else
+	 * has been loaded: does the server now hold something it has not seen?
+	 */
+	describe('behind', () => {
+		it('is not behind the rows it was loaded from', () => {
+			const store = makeStore([
+				{ id: 1, name: 'A' },
+				{ id: 2, name: 'B' }
+			]);
+			expect(
+				store.behind([
+					{ id: 1, name: 'A' },
+					{ id: 2, name: 'B' }
+				])
+			).toBe(false);
+		});
+
+		it('is behind a row changed on the server', () => {
+			const store = makeStore([{ id: 1, name: 'A' }]);
+			expect(store.behind([{ id: 1, name: 'A, rewritten' }])).toBe(true);
+		});
+
+		it('is behind a row added, deleted or moved on the server', () => {
+			const store = makeStore([
+				{ id: 1, name: 'A' },
+				{ id: 2, name: 'B' }
+			]);
+			expect(
+				store.behind([
+					{ id: 1, name: 'A' },
+					{ id: 2, name: 'B' },
+					{ id: 3, name: 'C' }
+				])
+			).toBe(true);
+			expect(store.behind([{ id: 1, name: 'A' }])).toBe(true);
+			expect(
+				store.behind([
+					{ id: 2, name: 'B' },
+					{ id: 1, name: 'A' }
+				])
+			).toBe(true);
+		});
+
+		it('counts its own saves, and not what the server normalised', async () => {
+			const store = makeStore([{ id: 1, name: 'A' }]);
+			store.update(store.rows[0], { name: 'A, my edit ' });
+			await settle();
+			// Stored trimmed: the same value as far as a PATCH is concerned.
+			expect(store.behind([{ id: 1, name: 'A, my edit' }])).toBe(false);
+		});
+
+		it('leaves out a draft the server has never heard of', () => {
+			const store = makeStore([{ id: 1, name: 'A' }]);
+			store.add();
+			expect(store.behind([{ id: 1, name: 'A' }])).toBe(false);
+		});
+	});
 });

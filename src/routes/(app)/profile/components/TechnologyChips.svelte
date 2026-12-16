@@ -129,6 +129,15 @@
 	);
 
 	/**
+	 * Whether the loaded technologies (`initial`, which follows the page's
+	 * `data`) differ from what these chips last saved, for a page following
+	 * changes made elsewhere (`remountOnAppliedChange`).
+	 */
+	export function behind(): boolean {
+		return store.behind(initial);
+	}
+
+	/**
 	 * Add chips from outside: the technologies a repo scan or a suggestion
 	 * offered and the applicant ticked. The store is created in here (see
 	 * above), so a parent reaches it through this, via `bind:this`. A blank

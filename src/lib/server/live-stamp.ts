@@ -28,10 +28,19 @@ export interface LiveStamp {
 	notifications: string;
 	/** Moves when a request or a logged change on the selected profile does. Null without one. */
 	changes: string | null;
+	/**
+	 * Moves only when an agent's change lands on the selected profile (one the
+	 * assistant or an MCP client made, approved or not) or a change is undone:
+	 * not when a proposal is merely filed, which leaves every record as it was,
+	 * and not when the user types, whose page already shows what it saved.
+	 * An open editor follows this one (`applied-change.svelte.ts`). Null without
+	 * a profile.
+	 */
+	applied: string | null;
 }
 
 export async function readLiveStamp(userId: string, profileId: number | null): Promise<LiveStamp> {
-	const [bell, changes] = await Promise.all([
+	const [bell, feed] = await Promise.all([
 		db
 			.select({
 				unread: sql<number>`count(*) filter (where ${notifications.read_at} is null)::int`,
@@ -46,7 +55,8 @@ export async function readLiveStamp(userId: string, profileId: number | null): P
 	return {
 		unread,
 		notifications: `${unread}:${bell[0]?.last ?? 0}`,
-		changes
+		changes: feed?.changes ?? null,
+		applied: feed?.applied ?? null
 	};
 }
 
@@ -56,7 +66,10 @@ export async function readLiveStamp(userId: string, profileId: number | null): P
  * The profile id comes from a cookie, so ownership is part of the query rather
  * than a lookup ahead of it: a profile that is not theirs reads as empty.
  */
-async function readChanges(userId: string, profileId: number): Promise<string> {
+async function readChanges(
+	userId: string,
+	profileId: number
+): Promise<{ changes: string; applied: string }> {
 	const owned = db
 		.select({ id: profiles.id })
 		.from(profiles)
@@ -74,6 +87,12 @@ async function readChanges(userId: string, profileId: number): Promise<string> {
 		db
 			.select({
 				last: sql<number | null>`max(${capability_edits.id})`,
+				// The agents' alone: the page's own saves are logged too (`write.ts`
+				// records every write), and following those would reload an editor
+				// after each of its own keystrokes reached the server.
+				lastByAgent: sql<
+					number | null
+				>`max(${capability_edits.id}) filter (where ${capability_edits.source} <> 'ui')`,
 				reverted: sql<string | null>`max(${capability_edits.reverted_at})::text`
 			})
 			.from(capability_edits)
@@ -82,7 +101,9 @@ async function readChanges(userId: string, profileId: number): Promise<string> {
 
 	const r = requests[0];
 	const e = edits[0];
-	return [profileId, r?.pending, r?.last, r?.decided, e?.last, e?.reverted]
-		.map((part) => part ?? '')
-		.join(':');
+	const join = (parts: unknown[]) => parts.map((part) => part ?? '').join(':');
+	return {
+		changes: join([profileId, r?.pending, r?.last, r?.decided, e?.last, e?.reverted]),
+		applied: join([profileId, e?.lastByAgent, e?.reverted])
+	};
 }

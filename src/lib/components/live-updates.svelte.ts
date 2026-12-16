@@ -25,6 +25,7 @@ export interface LiveStamp {
 	unread: number;
 	notifications: string;
 	changes: string | null;
+	applied: string | null;
 }
 
 /** The last answer. Null until the first one, so a reader knows to wait. */
@@ -61,7 +62,8 @@ export function refreshLive(): Promise<void> {
 				!prev ||
 				prev.unread !== next.unread ||
 				prev.notifications !== next.notifications ||
-				prev.changes !== next.changes
+				prev.changes !== next.changes ||
+				prev.applied !== next.applied
 			) {
 				live.stamp = next;
 			}

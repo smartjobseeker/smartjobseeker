@@ -30,9 +30,31 @@
 	// Everything below that starts from `data` does so once, at mount: the
 	// fields, their auto-save baselines and the row stores are the page's own
 	// from then on. The one thing that changes a role under an open editor is a
-	// proposal applied from the chat panel, and that mounts the page again.
-	remountOnAppliedChange();
+	// change applied by an agent, and that mounts the page again: from the chat
+	// panel at once, from anywhere else once `behindData` says this page is
+	// behind it.
+	remountOnAppliedChange(() => behindData());
 	const loaded = untrack(() => data);
+
+	let technologiesRef = $state<{ behind: () => boolean } | null>(null);
+	let projectsRef = $state<{ behind: () => boolean } | null>(null);
+
+	/** What this page last saved, against the role as it was just loaded. */
+	function behindData(): boolean {
+		const role = data.experience;
+		const tags = Array.isArray(role.tags) ? (role.tags as string[]) : [];
+		return (
+			patchBody(basicsBody(basicsOf(role)), basicsBody(basicsField.saved)) !== null ||
+			achievementStore.behind(role.work_experience_achievements) ||
+			(technologiesRef?.behind() ?? false) ||
+			(projectsRef?.behind() ?? false) ||
+			tags.length !== editTags.length ||
+			tags.some((t, i) => t !== editTags[i]) ||
+			(role.featured === true) !== editFeatured ||
+			String(role.featured_summary ?? '') !== editCardSummary ||
+			String(role.featured_result ?? '') !== editCardResult
+		);
+	}
 
 	let logoUrl = $state(loaded.logoUrl);
 	let bannerUrl = $state(loaded.bannerUrl);
@@ -634,6 +656,7 @@
 	<Card padding="lg">
 		{#key experience.id}
 			<TechnologyChips
+				bind:this={technologiesRef}
 				resource="work_experience_technology"
 				parentKey="work_experience_id"
 				parentId={experience.id}
@@ -678,6 +701,7 @@
 			page, with its details, technologies and any source or notes you attach to it.
 		</p>
 		<WorkExperienceProjects
+			bind:this={projectsRef}
 			workExperienceId={experience.id}
 			projects={experience.work_experience_projects}
 			profileId={data.profileId}

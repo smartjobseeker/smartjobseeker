@@ -91,7 +91,7 @@ export interface SectionRowsOptions<T, R extends { id: number }> {
 	debounceMs?: number;
 }
 
-export interface SectionRows<T> {
+export interface SectionRows<T, R extends { id: number } = { id: number }> {
 	readonly rows: SectionRow<T>[];
 	/** Append a draft and return it, so the caller can expand or focus it. */
 	add: () => SectionRow<T>;
@@ -114,6 +114,18 @@ export interface SectionRows<T> {
 	 * answering. Shaped as a `SaveStatus` so the same indicator renders it.
 	 */
 	readonly summary: SaveStatus;
+	/**
+	 * Whether the server's rows say something this store has not seen: a row
+	 * whose stored values differ from what it last saved, a row added or
+	 * deleted, or a new order.
+	 *
+	 * For an editor following changes made elsewhere (an agent's, approved in
+	 * another tab; see `remountOnAppliedChange`). Compared through `toBody`, the
+	 * shape a PATCH is diffed in, so a value the server normalised (a trimmed
+	 * name, an empty tag list stored as null) is not news. Drafts are left out:
+	 * the server has never heard of them.
+	 */
+	behind: (server: readonly R[]) => boolean;
 }
 
 /** The message a failed request should show, preferring what the server said. */
@@ -161,7 +173,7 @@ function valuesEqual<T extends Record<string, unknown>>(a: T, b: T): boolean {
 
 export function sectionRows<T extends Record<string, unknown>, R extends { id: number }>(
 	opts: SectionRowsOptions<T, R>
-): SectionRows<T> {
+): SectionRows<T, R> {
 	const base = `/api/profile-section/${opts.resource}`;
 	let keySeq = 0;
 
@@ -341,6 +353,16 @@ export function sectionRows<T extends Record<string, unknown>, R extends { id: n
 			return entries.some((e) => e.field.dirty || e.field.status === 'saving');
 		},
 		summary,
+		behind(server) {
+			const held = entries.filter((e) => e.id !== null);
+			if (held.length !== server.length) return true;
+			return server.some((row, i) => {
+				const entry = held[i];
+				if (entry.id !== row.id) return true;
+				const stored = opts.toBody(opts.toData(row));
+				return Object.keys(changedOnly(stored, opts.toBody(entry.field.saved))).length > 0;
+			});
+		},
 		add() {
 			return view(makeEntry(null, opts.blank()));
 		},

@@ -62,10 +62,13 @@
 	}
 
 	// The store (and the technologies list below) start from `data` once, at
-	// mount, and own the row from then on. A proposal applied from the chat
-	// panel is the one thing that changes it under an open editor, and that
-	// mounts the page again.
-	remountOnAppliedChange();
+	// mount, and own the row from then on. A change applied by an agent is the
+	// one thing that changes it under an open editor, and that mounts the page
+	// again: from the chat panel at once, from anywhere else once this page is
+	// behind it.
+	remountOnAppliedChange(
+		() => store.behind([data.project]) || (technologiesRef?.behind() ?? false)
+	);
 	const loaded = untrack(() => data);
 
 	const store = sectionRows({
@@ -89,7 +92,10 @@
 	}
 
 	/** The chips component owns its own store, so proposals reach it by ref. */
-	let technologiesRef = $state<{ addTechnologies: (names: string[]) => void } | null>(null);
+	let technologiesRef = $state<{
+		addTechnologies: (names: string[]) => void;
+		behind: () => boolean;
+	} | null>(null);
 
 	let logoUrl = $state(loaded.logoUrl);
 	let imageUrl = $state(loaded.imageUrl);

@@ -3,9 +3,19 @@
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
-	import { flushPendingSaves, hasPendingSaves } from '#lib/components/auto-save.svelte.ts';
-	import { appliedChangeEpoch } from '#lib/components/applied-change.svelte.ts';
-	import { startLiveUpdates } from '#lib/components/live-updates.svelte.ts';
+	import {
+		flushPendingSaves,
+		hasFailedSaves,
+		hasPendingSaves
+	} from '#lib/components/auto-save.svelte.ts';
+	import {
+		appliedChangeEpoch,
+		appliedChangeWaiting,
+		followAppliedChange,
+		followsAppliedChanges,
+		remountForAppliedChange
+	} from '#lib/components/applied-change.svelte.ts';
+	import { live, refreshLive, startLiveUpdates } from '#lib/components/live-updates.svelte.ts';
 	import DashboardHeader from './components/DashboardHeader.svelte';
 	import Sidebar from './components/Sidebar.svelte';
 	import FeedbackWidget from './components/FeedbackWidget.svelte';
@@ -40,6 +50,38 @@
 	// (see live-updates.svelte.ts).
 	onMount(startLiveUpdates);
 
+	// An agent's change approved somewhere else (another tab, a phone) reaches
+	// an open editor through the stamp's `applied` part, and the editor is
+	// mounted again once nothing on it is saving. See remountOnAppliedChange.
+	let seenApplied: string | null | undefined;
+	$effect(() => {
+		const applied = live.stamp?.applied;
+		if (applied === undefined) return;
+		const moved = seenApplied !== undefined && applied !== seenApplied;
+		seenApplied = applied;
+		if (moved) void followAppliedChange();
+	});
+	$effect(() => {
+		if (appliedChangeWaiting() && !hasPendingSaves() && !hasFailedSaves()) {
+			void remountForAppliedChange();
+		}
+	});
+	// A refused save is never remounted over: that would drop what was typed.
+	let changeBlockedBySave = $derived(appliedChangeWaiting() && hasFailedSaves());
+
+	// The tab asks for the stamp every thirty seconds, so a change approved on a
+	// phone could still be on its way when a field here is clicked. Ask at the
+	// moment an edit starts, which is when an old value would do harm.
+	let lastFocusCheck = 0;
+	function checkOnFocus(event: FocusEvent) {
+		const target = event.target;
+		if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
+		if (!target.closest('main') || !followsAppliedChanges()) return;
+		if (Date.now() - lastFocusCheck < 5_000) return;
+		lastFocusCheck = Date.now();
+		void refreshLive();
+	}
+
 	// Auto-saved fields debounce their PATCH, so a click on the sidebar can land
 	// inside that window — client-side nav doesn't blur the input first, which is
 	// what normally flushes. Push everything out before the route tears down.
@@ -62,6 +104,7 @@
 </script>
 
 <svelte:window onbeforeunload={handleBeforeUnload} />
+<svelte:document onfocusin={checkOnFocus} />
 
 <svelte:head>
 	<title>Dashboard - Smart Job Seeker</title>
@@ -117,6 +160,24 @@
 
 	<main class="overflow-x-clip px-4 py-5 pb-24 text-sm lg:pb-20 lg:pl-60">
 		<div class="mx-auto max-w-5xl">
+			{#if changeBlockedBySave}
+				<div
+					role="status"
+					class="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--dash-warning-border)] bg-[var(--dash-warning-light)] px-4 py-2.5 text-[var(--dash-text)]"
+				>
+					<span class="flex-1">
+						A change you approved updated this page while you were editing it, so your edit
+						here was not saved.
+					</span>
+					<button
+						type="button"
+						class="rounded-md border border-[var(--dash-warning-border)] px-3 py-1 font-medium hover:bg-[var(--dash-bg)]"
+						onclick={() => void remountForAppliedChange()}
+					>
+						Show the current version
+					</button>
+				</div>
+			{/if}
 			<!-- An editor that seeds itself from `data` once is mounted again after
 			     the assistant's change is applied; see remountOnAppliedChange. -->
 			{#key appliedChangeEpoch()}
