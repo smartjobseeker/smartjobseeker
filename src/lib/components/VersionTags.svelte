@@ -10,7 +10,8 @@
 		apiUrl,
 		section,
 		onSave,
-		onSaved
+		onSaved,
+		embedded = false
 	}: {
 		tags: string[];
 		/** The PATCH that writes `tags`, unless `onSave` writes them instead. */
@@ -27,6 +28,12 @@
 		 * that layout's tabs — see `projectDetailDep`.
 		 */
 		onSaved?: () => void;
+		/**
+		 * Render as the last part of the caller's card, under a rule, rather
+		 * than as a card of its own: for an editor whose card already says
+		 * where the entry shows (FeaturedSwitch, ShowOnSwitches).
+		 */
+		embedded?: boolean;
 	} = $props();
 
 	let savedTags = $state<string[]>([...tags]);
@@ -131,11 +138,19 @@
 </script>
 
 {#if loaded && versionSlugs.length > 0}
-	<div class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-6">
-		<h2 class="mb-1 text-lg font-semibold text-[var(--dash-text)]">
-			<FontAwesomeIcon icon={faTags} class="mr-1.5 h-4 w-4 text-[var(--dash-text-secondary)]" />
-			Resume / CV Versions
-		</h2>
+	<div
+		class={embedded
+			? 'mt-5 border-t border-[var(--dash-border)] pt-5'
+			: 'rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-6'}
+	>
+		{#if embedded}
+			<h3 class="mb-1 text-sm font-semibold text-[var(--dash-text)]">Resume / CV versions</h3>
+		{:else}
+			<h2 class="mb-1 text-lg font-semibold text-[var(--dash-text)]">
+				<FontAwesomeIcon icon={faTags} class="mr-1.5 h-4 w-4 text-[var(--dash-text-secondary)]" />
+				Resume / CV Versions
+			</h2>
+		{/if}
 		<p class="mb-3 text-sm text-[var(--dash-text-secondary)]">
 			Control which versions of your CV or resume include this item. No tags means it appears in all
 			versions.

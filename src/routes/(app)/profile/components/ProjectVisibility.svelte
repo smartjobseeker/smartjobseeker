@@ -75,8 +75,7 @@
 			/>
 		{/if}
 	</div>
+	{#key savedKey}
+		<VersionTags tags={[...tags]} onSave={onTags} embedded />
+	{/key}
 </Card>
-
-{#key savedKey}
-	<VersionTags tags={[...tags]} onSave={onTags} />
-{/key}

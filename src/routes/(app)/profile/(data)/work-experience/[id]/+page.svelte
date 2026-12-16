@@ -709,9 +709,10 @@
 		<p class="mt-3 text-xs text-[var(--dash-text-secondary)]">JPEG, PNG, WebP, or GIF. Max 5MB.</p>
 	</Card>
 
-	<!-- Featured on the site -->
+	<!-- Where the role shows: featured on the site, and the CV versions it
+	     prints on. -->
 	<Card padding="lg">
-		<h2 class="mb-1 text-lg font-semibold text-[var(--dash-text)]">On your site</h2>
+		<h2 class="mb-1 text-lg font-semibold text-[var(--dash-text)]">Where it shows</h2>
 		<div class="max-w-xs">
 			<FeaturedSwitch
 				featured={editFeatured}
@@ -733,14 +734,13 @@
 				/>
 			{/if}
 		</div>
+		<VersionTags
+			bind:tags={editTags}
+			apiUrl={`/api/work-experience/${experience.id}`}
+			section="basic"
+			embedded
+		/>
 	</Card>
-
-	<!-- Version Tags -->
-	<VersionTags
-		bind:tags={editTags}
-		apiUrl={`/api/work-experience/${experience.id}`}
-		section="basic"
-	/>
 
 	<!-- Danger Zone -->
 	<Card padding="lg">
