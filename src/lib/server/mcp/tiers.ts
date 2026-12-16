@@ -151,7 +151,14 @@ export function tierForWrite(opts: {
 	// their documents meets first. `add_*` is the other generated verb that
 	// fills nothing and replaces nothing, which is why this is said before it.
 	if (capability.startsWith('reorder_')) {
-		return { tier: 2, reason: 'Reordering changes what their documents lead with.' };
+		// Always Tier 2; a reorder of something other than a document's list
+		// (a project's screenshots) says in its own words what it changes.
+		return {
+			tier: 2,
+			reason:
+				def?.tierFor?.(fields, current)?.reason ??
+				'Reordering changes what their documents lead with.'
+		};
 	}
 
 	// A tag decides which documents print the entry: it is a hide or a show aimed

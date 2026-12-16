@@ -67,18 +67,40 @@ import {
 } from '#lib/server/ai-chat/text-create-capabilities.ts';
 
 import { listLibraryVersions } from '#lib/server/profile/versions.ts';
+import {
+	PROJECT_IMAGE_CAPABILITY_NAMES,
+	sectionForProjectImageCapability,
+	type ProjectImageCapability
+} from '#lib/server/ai-chat/project-image-capabilities.ts';
+import { PROFILE_RESOURCES } from '#lib/server/profile/resources.ts';
+import { readOwnedRow } from '#lib/server/profile/write.ts';
+import { rowPagePath } from '#lib/server/profile/row-page.ts';
 
 /** A resolved row, or the sentence to hand back to the agent instead. */
 export type EntityResolution = { target: CapabilityTarget } | { error: string };
 
 export interface EntityTargeting {
-	entity: 'job' | 'application' | 'resume_version' | TextKind;
-	/** The argument that names the row. Domain-named, because it is one. */
-	arg: 'job_id' | 'application_id' | 'text_id' | 'version_id';
+	entity:
+		| 'job'
+		| 'application'
+		| 'resume_version'
+		| TextKind
+		| 'side_project'
+		| 'work_experience_project';
+	/**
+	 * The argument that names the row. Domain-named, because it is one; a
+	 * project is a profile row, so it is named the way every profile row is.
+	 */
+	arg: 'job_id' | 'application_id' | 'text_id' | 'version_id' | 'entry_id';
 	/** The schema description for that argument. */
 	argDescription: string;
 	/** The tool that hands out ids, named in every refusal that needs one. */
-	listTool: 'list_jobs' | 'list_applications' | 'list_texts' | 'list_resume_versions';
+	listTool:
+		| 'list_jobs'
+		| 'list_applications'
+		| 'list_texts'
+		| 'list_resume_versions'
+		| 'read_profile_section';
 	resolve(id: number, actor: CapabilityActor): Promise<EntityResolution>;
 	/**
 	 * Where a person changes this by hand — for a result that has to say so.
@@ -302,6 +324,46 @@ const TEXT_CREATE_TARGETING = Object.fromEntries(
  * Every other `add_*` on this server takes no id at all, because the profile is
  * implied by the key. An application is not.
  */
+/**
+ * A project, for the verbs that change its pictures. A project is a profile
+ * row, which the generated verbs reach by `entry_id` without any of this; the
+ * picture verbs come here because one of them is an add that still names a
+ * row, the shape `add_activity_record` already has, and because the history
+ * then links each change to the project's own page.
+ */
+function projectTargeting(section: 'side_project' | 'work_experience_project'): EntityTargeting {
+	const resource = PROFILE_RESOURCES[section];
+	return {
+		entity: section,
+		arg: 'entry_id',
+		argDescription: `Which ${resource.label}, by the id returned from read_profile_section for "${section}".`,
+		listTool: 'read_profile_section',
+		page: (target) => ({ name: resource.label, path: target.path ?? resource.page.path }),
+		collection: { name: resource.page.name, path: resource.page.path },
+		resolve: async (id, actor) => {
+			const row = await readOwnedRow(section, { profileId: actor.profileId }, id);
+			if (!row) {
+				return {
+					error:
+						`There is no entry ${id} in ${section} on this profile. Call ` +
+						`read_profile_section for the current ids.`
+				};
+			}
+			const path = await rowPagePath(section, { profileId: actor.profileId }, id);
+			return {
+				target: { id, label: resource.rowLabel(row), ...(path ? { path } : {}) }
+			};
+		}
+	};
+}
+
+const PROJECT_IMAGE_TARGETING = Object.fromEntries(
+	PROJECT_IMAGE_CAPABILITY_NAMES.map((capability) => [
+		capability,
+		projectTargeting(sectionForProjectImageCapability(capability))
+	])
+) as Record<ProjectImageCapability, EntityTargeting>;
+
 export const ENTITY_TARGETING: Partial<Record<Capability, EntityTargeting>> = {
 	edit_job_details: jobTargeting,
 	edit_job_description: jobTargeting,
@@ -320,7 +382,9 @@ export const ENTITY_TARGETING: Partial<Record<Capability, EntityTargeting>> = {
 	// The version verbs that name an existing version. Making one names none.
 	rename_resume_version: versionTargeting,
 	delete_resume_version: versionTargeting,
-	set_public_resume_version: versionTargeting
+	set_public_resume_version: versionTargeting,
+	// A project's screenshots and logo, named by the project's entry id.
+	...PROJECT_IMAGE_TARGETING
 };
 
 export const ENTITY_CAPABILITY_NAMES = Object.keys(ENTITY_TARGETING) as Capability[];

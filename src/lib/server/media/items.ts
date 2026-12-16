@@ -39,6 +39,8 @@ export interface NewMediaItem {
 	replacesId?: number | null;
 	/** Set when the original was rendered from a banner template. */
 	templateId?: number | null;
+	/** The id the original's file is stored under; see `uploadFile`. */
+	fileId?: string;
 }
 
 /** `Alex photo 2026.HEIC` -> `Alex photo 2026`. */
@@ -91,6 +93,7 @@ export async function createMediaItem(input: NewMediaItem): Promise<MediaItemRow
 	const prepared = await prepareOriginal(input.bytes);
 	const stem = filenameStem(input.filename) || 'image';
 	const stored = await uploadFile({
+		id: input.fileId,
 		filename: `${stem}${FORMAT_EXTENSIONS[prepared.format]}`,
 		buffer: prepared.bytes,
 		title: input.label || stem,

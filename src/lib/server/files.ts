@@ -17,6 +17,13 @@ const UPLOADS_DIR = join(process.cwd(), 'uploads', 'files');
 interface UploadFileOptions {
 	filename: string;
 	buffer: Buffer;
+	/**
+	 * The id to store it under, when the caller has one already. A grant for a
+	 * library upload carries the id its file will get, which is what makes the
+	 * grant single use (`mcp/upload-grants.ts`): a second store under the same
+	 * id is refused rather than written over the first.
+	 */
+	id?: string;
 	title?: string;
 	description?: string;
 	/**
@@ -95,25 +102,33 @@ export function contentDisposition(name: string | null | undefined, inline = fal
 }
 
 export async function uploadFile(options: UploadFileOptions): Promise<UploadedFile> {
-	const id = randomUUID();
+	const id = options.id ?? randomUUID();
 	const ext = extname(options.filename).toLowerCase();
 	const diskName = `${id}${ext}`;
 	const filePath = join(UPLOADS_DIR, diskName);
 	const mimeType = options.mimeType ?? getMimeType(options.filename);
 
 	await mkdir(UPLOADS_DIR, { recursive: true });
-	await writeFile(filePath, options.buffer);
+	// `wx` with a caller's id: a file already there under it is a second use of
+	// the same id, and refusing beats writing over the first.
+	await writeFile(filePath, options.buffer, options.id ? { flag: 'wx' } : undefined);
 
-	await db.insert(files).values({
-		id,
-		storage: 'local',
-		filename_disk: diskName,
-		filename_download: options.filename,
-		title: options.title || options.filename,
-		type: mimeType,
-		// schema is bigint({ mode: "number" }), so pass the raw byte count.
-		filesize: options.buffer.length
-	});
+	try {
+		await db.insert(files).values({
+			id,
+			storage: 'local',
+			filename_disk: diskName,
+			filename_download: options.filename,
+			title: options.title || options.filename,
+			type: mimeType,
+			// schema is bigint({ mode: "number" }), so pass the raw byte count.
+			filesize: options.buffer.length
+		});
+	} catch (err) {
+		// No row, so nothing would ever find these bytes again.
+		await unlink(filePath).catch(() => {});
+		throw err;
+	}
 
 	return {
 		id,

@@ -9,7 +9,13 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { getEnv } from '#lib/tools/get-env.ts';
-import { GRANT_MAX_AGE_MS, signUploadGrant, verifyUploadGrant } from '../upload-grants';
+import {
+	GRANT_MAX_AGE_MS,
+	signMediaGrant,
+	signUploadGrant,
+	verifyMediaGrant,
+	verifyUploadGrant
+} from '../upload-grants';
 
 // The key id differs from every other number, so a field read from the wrong
 // position shows up as a wrong value rather than passing by coincidence.
@@ -99,5 +105,41 @@ describe('signUploadGrant / verifyUploadGrant', () => {
 		expect(
 			verifyUploadGrant(`${Buffer.from(payload).toString('base64url')}.${signature}`, NOW)
 		).toBeNull();
+	});
+});
+
+describe('signMediaGrant / verifyMediaGrant', () => {
+	const MEDIA = {
+		keyId: 9,
+		profileId: 1,
+		kind: 'other',
+		fileId: '0f8fad5b-d9cb-469f-a165-70867728950e'
+	};
+
+	it('round-trips, filename colons and all', () => {
+		const token = signMediaGrant(MEDIA, 'Screenshot 7:42:24 PM.png', NOW);
+		expect(verifyMediaGrant(token, NOW + 1000)).toEqual({
+			...MEDIA,
+			filename: 'Screenshot 7:42:24 PM.png'
+		});
+	});
+
+	it('does not take the other kind of grant, either way round', () => {
+		// The two share a secret and an endpoint, so a link for one must never
+		// be spendable as the other.
+		const media = signMediaGrant(MEDIA, 'shot.png', NOW);
+		const entry = signUploadGrant(GRANT, 'shot.png', NOW);
+		expect(verifyUploadGrant(media, NOW)).toBeNull();
+		expect(verifyMediaGrant(entry, NOW)).toBeNull();
+	});
+
+	it('refuses a stale link and an edited one', () => {
+		const token = signMediaGrant(MEDIA, 'shot.png', NOW);
+		expect(verifyMediaGrant(token, NOW + GRANT_MAX_AGE_MS + 1)).toBeNull();
+
+		const [encoded, signature] = token.split('.');
+		const payload = Buffer.from(encoded, 'base64url').toString('utf8');
+		const edited = Buffer.from(payload.replace(':1:other:', ':2:other:')).toString('base64url');
+		expect(verifyMediaGrant(`${edited}.${signature}`, NOW)).toBeNull();
 	});
 });

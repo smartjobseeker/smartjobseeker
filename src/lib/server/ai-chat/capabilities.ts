@@ -100,6 +100,10 @@ import { REORDER_CAPABILITIES, type ReorderCapability } from './reorder-capabili
 import { DELETE_CAPABILITIES, type DeleteCapability } from './delete-capabilities';
 import { TAG_CAPABILITIES, type TagCapability } from './tag-capabilities';
 import { VERSION_CAPABILITIES, type VersionCapability } from './version-capabilities';
+import {
+	PROJECT_IMAGE_CAPABILITIES,
+	type ProjectImageCapability
+} from './project-image-capabilities';
 import type { EditSource } from './edit-log';
 import type { TierDecision } from '#lib/server/mcp/tiers.ts';
 import { createApplication, parseForNewApplication } from '#lib/server/applications/create.ts';
@@ -142,7 +146,8 @@ export type Capability =
 	| ReorderCapability
 	| DeleteCapability
 	| TagCapability
-	| VersionCapability;
+	| VersionCapability
+	| ProjectImageCapability;
 
 /** The concrete row a capability acts on, once resolved from the page entity. */
 export interface CapabilityTarget {
@@ -2129,7 +2134,8 @@ export const CAPABILITIES: Record<Capability, CapabilityDef> = {
 	...REORDER_CAPABILITIES,
 	...DELETE_CAPABILITIES,
 	...TAG_CAPABILITIES,
-	...VERSION_CAPABILITIES
+	...VERSION_CAPABILITIES,
+	...PROJECT_IMAGE_CAPABILITIES
 };
 
 /** A capability that resolved and authorized for this turn. */

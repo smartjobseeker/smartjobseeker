@@ -110,10 +110,14 @@ describe('how a write names its row', () => {
 
 			expect(tool, `${capability} is not exposed`).toBeDefined();
 			expect(tool!.inputSchema.required).toContain(targeting.arg);
-			// Never the profile-section spelling: `entry_id` on add_activity_record
-			// would read as the entry being added rather than the application it is
-			// filed under, which is the one thing about that tool worth getting right.
-			expect(tool!.inputSchema.required).not.toContain('entry_id');
+			// Never the profile-section spelling for a job or an application:
+			// `entry_id` on add_activity_record would read as the entry being added
+			// rather than the application it is filed under, which is the one thing
+			// about that tool worth getting right. A project's picture verbs name a
+			// profile row, so they spell it the way every profile row is spelled.
+			if (targeting.arg !== 'entry_id') {
+				expect(tool!.inputSchema.required).not.toContain('entry_id');
+			}
 		}
 	});
 

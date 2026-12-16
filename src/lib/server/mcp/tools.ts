@@ -61,6 +61,7 @@ import {
 } from './entities';
 import { isVersionCapability } from '#lib/server/ai-chat/version-capabilities.ts';
 import { isTextCommitCapability } from '#lib/server/ai-chat/text-commit-capabilities.ts';
+import { projectImageAlwaysAsks } from '#lib/server/ai-chat/project-image-capabilities.ts';
 import {
 	TEXT_CREATE_CAPABILITY_NAMES,
 	isTextCreateCapability,
@@ -94,6 +95,7 @@ import {
 	translatedLocales
 } from '#lib/server/profile/section-translations.ts';
 import { localeLabel } from '#lib/resume-translations.ts';
+import { MEDIA_KINDS } from '#lib/media-library.ts';
 import type { FieldKind } from '#lib/server/utils/field-kinds.ts';
 import { MATCH_CONFIG_CAPABILITY_NAMES } from '#lib/server/ai-chat/match-config-capability.ts';
 import {
@@ -155,7 +157,8 @@ export const READ_TOOLS = [
 	'list_documents',
 	'read_document',
 	'list_changes',
-	'list_pending_changes'
+	'list_pending_changes',
+	'list_media'
 ] as const;
 export type ReadTool = (typeof READ_TOOLS)[number];
 
@@ -502,6 +505,7 @@ export function writeTool(
 		isReorderCapability(capability) ||
 		isDeleteCapability(capability) ||
 		isTextCommitCapability(capability) ||
+		projectImageAlwaysAsks(capability) ||
 		(isVersionCapability(capability) && capability !== 'add_resume_version');
 
 	const properties: Record<string, unknown> = { profile_id: PROFILE_ID_PROPERTY };
@@ -637,6 +641,25 @@ them.`,
 			additionalProperties: false
 		},
 		annotations: readToolAnnotations('Read one section')
+	},
+	list_media: {
+		name: 'list_media',
+		description: `The pictures in the applicant's media library: each one's id, name, kind
+and size, and where it shows on their profile now.
+
+A project's screenshots and its logo are pictures from this library. The id
+here is the "media_id" that add_side_project_screenshot,
+add_work_experience_project_screenshot and the set_<project>_logo tools take.
+A picture that is not here yet goes in with request_image_upload.
+
+The name is the picture's description for screen readers wherever it shows.`,
+		inputSchema: {
+			type: 'object',
+			properties: { profile_id: PROFILE_ID_PROPERTY },
+			required: ['profile_id'],
+			additionalProperties: false
+		},
+		annotations: readToolAnnotations('List their media library')
 	},
 	list_jobs: {
 		name: 'list_jobs',
@@ -1164,6 +1187,63 @@ simply no text in it to extract.`,
 };
 
 /**
+ * The second write-side tool that is not a capability, for the same reason as
+ * the first: it hands back a URL, and `/api/mcp/upload` writes the picture.
+ * What it writes is a library picture nothing shows yet, so there is nothing
+ * to grade; the verb that puts it on a project is graded as it runs.
+ */
+export const IMAGE_UPLOAD_TOOL = 'request_image_upload';
+
+const imageUploadTool: McpTool = {
+	name: IMAGE_UPLOAD_TOOL,
+	description: `Get a link for putting a PICTURE into the applicant's media library, to use
+as a project's screenshot or logo.
+
+Three steps:
+1. Call this with the "filename" you will send.
+2. PUT the file's bytes to the "upload_url" this returns, as the raw body:
+   curl -X PUT --data-binary @<path> "<upload_url>"
+   The link carries the permission, so no key or authorization header goes
+   with it.
+3. The reply carries the picture's "media_id". Nothing shows it yet: pass that
+   to add_side_project_screenshot or add_work_experience_project_screenshot,
+   or to set_side_project_logo or set_work_experience_project_logo.
+
+The link is good for 15 minutes, once, up to 10MB. JPEG, PNG, WebP, GIF, SVG,
+AVIF and TIFF are taken; HEIC is not, so convert one first. The file's name without its extension becomes
+the picture's name in the library, which is its description for screen
+readers, so name it for what it shows.`,
+	inputSchema: {
+		type: 'object',
+		properties: {
+			profile_id: PROFILE_ID_PROPERTY,
+			filename: {
+				type: 'string',
+				description:
+					'The name to store it under, with its extension. The part before the ' +
+					'extension becomes its name in the library.'
+			},
+			kind: {
+				type: 'string',
+				enum: [...MEDIA_KINDS],
+				description:
+					'How the library files it: "logo" for a logo, "other" (the default) for ' +
+					'a screenshot.'
+			}
+		},
+		required: ['profile_id', 'filename'],
+		additionalProperties: false
+	},
+	annotations: {
+		title: 'Get an image-upload link',
+		readOnlyHint: false,
+		destructiveHint: false,
+		idempotentHint: true,
+		openWorldHint: false
+	}
+};
+
+/**
  * The tool list, filtered by what the credential may do.
  *
  * A `read` key is not shown the write tools at all. Listing a tool that always
@@ -1182,7 +1262,7 @@ export async function toolsFor(
 
 	if (scope === 'read') return tools;
 
-	return [...tools, uploadTool, ...(await writeToolsFor(MCP_CAPABILITIES, actor))];
+	return [...tools, uploadTool, imageUploadTool, ...(await writeToolsFor(MCP_CAPABILITIES, actor))];
 }
 
 /**
@@ -1231,7 +1311,10 @@ export async function writeToolsFor(
 export const CHAT_HELD_BACK_READS = [
 	'list_profile_sections',
 	'list_changes',
-	'list_pending_changes'
+	'list_pending_changes',
+	// The library is read to name a picture to a project's picture verbs, and
+	// the chat is offered none of them (project-image-capabilities.ts).
+	'list_media'
 ] as const;
 
 /**
@@ -1253,7 +1336,7 @@ export function withoutProfileId(tool: McpTool): McpTool {
 }
 
 /**
- * The read tools as the chat binds them: eleven of the fourteen, without
+ * The read tools as the chat binds them: eleven of the fifteen, without
  * `profile_id`, and naming the size the chat reads at where a description
  * names the server's, so the model expects the slice it gets.
  */

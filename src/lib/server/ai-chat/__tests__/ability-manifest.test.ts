@@ -26,6 +26,10 @@ import { REORDER_CAPABILITY_NAMES, isReorderCapability } from '../reorder-capabi
 import { isDeleteCapability } from '../delete-capabilities';
 import { TAG_CAPABILITY_NAMES, isTagCapability } from '../tag-capabilities';
 import { isVersionCapability } from '../version-capabilities';
+import {
+	PROJECT_IMAGE_CAPABILITY_NAMES,
+	isProjectImageCapability
+} from '../project-image-capabilities';
 import { PROFILE_RESOURCES, PROFILE_RESOURCE_NAMES } from '#lib/server/profile/resources.ts';
 
 const TEXT = formatAbilityManifest();
@@ -77,6 +81,7 @@ describe('formatAbilityManifest', () => {
 			if (isDeleteCapability(capability)) continue;
 			if (isTextCreateCapability(capability)) continue;
 			if (isTagCapability(capability) || isVersionCapability(capability)) continue;
+			if (isProjectImageCapability(capability)) continue;
 			expect(TEXT, capability).toContain(CAPABILITIES[capability].title);
 		}
 	});
@@ -104,6 +109,12 @@ describe('formatAbilityManifest', () => {
 		// The reorder verbs the same way, and more strictly: they exist only on the
 		// MCP server, because in the app a person drags. See reorder-capabilities.ts.
 		for (const capability of REORDER_CAPABILITY_NAMES) {
+			expect(TEXT, capability).not.toContain(CAPABILITIES[capability].title);
+		}
+
+		// And a project's picture verbs, for the same reason: in the app they are
+		// a drag or a button on the project's page. See project-image-capabilities.ts.
+		for (const capability of PROJECT_IMAGE_CAPABILITY_NAMES) {
 			expect(TEXT, capability).not.toContain(CAPABILITIES[capability].title);
 		}
 

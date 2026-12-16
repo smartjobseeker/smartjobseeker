@@ -125,9 +125,21 @@ import {
 	type ReadTool,
 	sectionFor,
 	MCP_CAPABILITIES,
-	UPLOAD_TOOL
+	UPLOAD_TOOL,
+	IMAGE_UPLOAD_TOOL
 } from './tools';
-import { GRANT_MAX_AGE_MS, MAX_UPLOAD_BYTES, signUploadGrant } from './upload-grants';
+import {
+	GRANT_MAX_AGE_MS,
+	MAX_UPLOAD_BYTES,
+	signMediaGrant,
+	signUploadGrant
+} from './upload-grants';
+import { randomUUID } from 'node:crypto';
+import { listMediaItems } from '#lib/server/media/items.ts';
+import { mediaUsage, usesByItem } from '#lib/server/media/usage.ts';
+import { galleryPictures, projectLogo } from '#lib/server/media/gallery.ts';
+import { isMediaKind, renditionUrl } from '#lib/media-library.ts';
+import { PROJECT_IMAGE_SECTIONS } from '#lib/server/ai-chat/project-image-capabilities.ts';
 import { isSupportedUpload, SUPPORTED_UPLOAD_EXTENSIONS } from '#lib/server/files.ts';
 import { findAttachableRecord } from '#lib/server/applications/record-files.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
@@ -372,6 +384,24 @@ async function readProfileRow(key: ReadActor): Promise<ToolResult> {
 	);
 }
 
+/** A project's pictures in a line, for the text of read_profile_section. */
+function picturesLine(entry: Record<string, unknown>): string {
+	const screenshots = entry.screenshots as { name: string }[] | undefined;
+	if (!screenshots) return '';
+	const logo = entry.logo as { name: string } | null;
+	const shots =
+		screenshots.length === 0
+			? 'no screenshots'
+			: `${screenshots.length} ${screenshots.length === 1 ? 'screenshot' : 'screenshots'}, ` +
+				`cover "${screenshots[0].name}"`;
+	return ` — ${shots}${logo ? `, logo "${logo.name}"` : ''}`;
+}
+
+const PICTURES_NOTE =
+	`\n\nEach project's "screenshots" are in order, and the first is its cover; ` +
+	`"logo" is null for most. Their "image_id" is what remove_<project>_screenshot ` +
+	`and reorder_<project>_screenshots take, and "url" shows the picture.`;
+
 async function readProfileSection(args: Args, key: ReadActor): Promise<ToolResult> {
 	const section = args.section;
 	if (section === PROFILE_ROW) return readProfileRow(key);
@@ -432,6 +462,19 @@ async function readProfileSection(args: Args, key: ReadActor): Promise<ToolResul
 		return entry;
 	});
 
+	// A project's pictures are not fields: they have verbs of their own
+	// (project-image-capabilities.ts), and those name them by these ids.
+	const pictured = (PROJECT_IMAGE_SECTIONS as readonly string[]).includes(name)
+		? (name as (typeof PROJECT_IMAGE_SECTIONS)[number])
+		: null;
+	if (pictured) {
+		await Promise.all(
+			entries.map(async (entry) => {
+				Object.assign(entry, await projectPictures(pictured, Number(entry.entry_id)));
+			})
+		);
+	}
+
 	if (entries.length === 0) {
 		return ok(`No ${resource.page.name.toLowerCase()} yet. Use add_${name} to create one.`, {
 			section: name,
@@ -469,9 +512,13 @@ async function readProfileSection(args: Args, key: ReadActor): Promise<ToolResul
 				.map((e) => {
 					const tags =
 						Array.isArray(e.tags) && e.tags.length > 0 ? ` (tags: ${e.tags.join(', ')})` : '';
-					return `- [${e.entry_id}] ${e.label}${e.hidden === true ? ' — hidden' : ''}${tags}`;
+					return (
+						`- [${e.entry_id}] ${e.label}${e.hidden === true ? ' — hidden' : ''}${tags}` +
+						picturesLine(e)
+					);
 				})
 				.join('\n') +
+			(pictured ? PICTURES_NOTE : '') +
 			note +
 			translated,
 		{ section: name, hideable, entries }
@@ -1753,6 +1800,107 @@ async function requestFileUpload(args: Args, key: VerifiedMcpKey): Promise<ToolR
 	);
 }
 
+/** An absolute address for a picture, which an agent can fetch to look at it. */
+function absoluteUrl(path: string): string {
+	return `${getEnv('SJS_APP_URL_HOST', 'http://localhost:5173').replace(/\/$/, '')}${path}`;
+}
+
+async function requestImageUpload(args: Args, key: VerifiedMcpKey): Promise<ToolResult> {
+	if (key.scope === 'read') {
+		return fail(
+			`This key is read-only, so it cannot upload anything. Its scope is set on ` +
+				`the applicant's MCP keys page.`
+		);
+	}
+
+	const filename = typeof args.filename === 'string' ? args.filename.trim() : '';
+	if (!filename) return fail('filename is required, with its extension.');
+	if (filename.includes('/') || filename.includes('\\') || filename.includes('..')) {
+		return fail('filename must be a plain name, with no path in it.');
+	}
+
+	const kind = args.kind === undefined || args.kind === null ? 'other' : String(args.kind);
+	if (!isMediaKind(kind)) return fail(`kind must be one of: photo, banner, logo, icon, other.`);
+
+	const grant = signMediaGrant(
+		{ keyId: key.keyId, profileId: key.profileId, kind, fileId: randomUUID() },
+		filename
+	);
+	const uploadUrl = absoluteUrl(`/api/mcp/upload?grant=${encodeURIComponent(grant)}`);
+
+	return ok(
+		`Ready for "${filename}", into their media library.\n\n` +
+			`PUT the raw bytes to:\n${uploadUrl}\n\n` +
+			`No authorization header is needed: the link carries the permission, so keep ` +
+			`it to yourself until it is used. It is good for ${Math.round(GRANT_MAX_AGE_MS / 60000)} ` +
+			`minutes, once, up to ${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))}MB. The reply ` +
+			`carries the picture's media_id, which the screenshot and logo tools take.`,
+		{
+			upload_url: uploadUrl,
+			method: 'PUT',
+			expires_in_seconds: Math.round(GRANT_MAX_AGE_MS / 1000),
+			max_bytes: MAX_UPLOAD_BYTES,
+			filename,
+			kind
+		}
+	);
+}
+
+async function listMedia(key: ReadActor): Promise<ToolResult> {
+	const [items, uses] = await Promise.all([
+		listMediaItems(key.profileId),
+		mediaUsage(key.profileId)
+	]);
+	if (items.length === 0) {
+		return ok(`Their media library is empty. request_image_upload puts a picture into it.`, {
+			media: []
+		});
+	}
+
+	const byItem = usesByItem(uses);
+	const media = items.map((item) => ({
+		media_id: item.id,
+		name: item.label?.trim() || `Image ${item.id}`,
+		kind: item.kind,
+		width: item.width,
+		height: item.height,
+		used_on: (byItem.get(item.id) ?? []).map((use) => use.label)
+	}));
+
+	return ok(
+		`${media.length} ${media.length === 1 ? 'picture' : 'pictures'} in their media library:\n\n` +
+			media
+				.map(
+					(m) =>
+						`- [${m.media_id}] ${m.name} (${m.kind}, ${m.width}×${m.height})` +
+						(m.used_on.length > 0 ? ` — ${m.used_on.join('; ')}` : ' — not used')
+				)
+				.join('\n'),
+		{ media }
+	);
+}
+
+/**
+ * A project's screenshots and logo, as read_profile_section returns them. The
+ * image ids are what the remove and reorder verbs take; the media ids say
+ * which library picture each one is.
+ */
+async function projectPictures(section: 'side_project' | 'work_experience_project', id: number) {
+	const [pictures, logo] = await Promise.all([
+		galleryPictures(section, id),
+		projectLogo(section, id)
+	]);
+	const view = (p: (typeof pictures)[number]) => ({
+		image_id: p.renditionId,
+		media_id: p.itemId,
+		name: p.name,
+		width: p.width,
+		height: p.height,
+		url: absoluteUrl(renditionUrl(p.renditionId)!)
+	});
+	return { screenshots: pictures.map(view), logo: logo ? view(logo) : null };
+}
+
 export async function callTool(name: string, args: Args, key: VerifiedMcpKey): Promise<ToolResult> {
 	if (name === 'list_profile_sections') {
 		// The only tool that does not take a profile_id, because it is how an agent
@@ -1766,6 +1914,7 @@ export async function callTool(name: string, args: Args, key: VerifiedMcpKey): P
 	if (isReadTool(name)) return readTool(name, args, key);
 
 	if (name === UPLOAD_TOOL) return requestFileUpload(args, key);
+	if (name === IMAGE_UPLOAD_TOOL) return requestImageUpload(args, key);
 
 	if (!isMcpCapability(name)) {
 		return fail(`No tool named "${name}".`);
@@ -1828,6 +1977,8 @@ export async function readTool(name: ReadTool, args: Args, key: ReadActor): Prom
 			return readDocument(args, key);
 		case 'list_changes':
 			return listChanges(args, key);
+		case 'list_media':
+			return listMedia(key);
 		default:
 			return listPendingChanges(args, key);
 	}

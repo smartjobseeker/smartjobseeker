@@ -14,7 +14,13 @@
 
 import { and, asc, eq, max } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { media_items, media_renditions, project_images } from '#lib/server/db/schema.ts';
+import {
+	media_items,
+	media_renditions,
+	project_images,
+	side_projects,
+	work_experience_projects
+} from '#lib/server/db/schema.ts';
 import {
 	GALLERY_ENTITY_TYPES,
 	PROJECT_IMAGE_SPEC,
@@ -76,6 +82,87 @@ export async function listGallery(
 		height: row.height,
 		alt: row.label?.trim() ?? ''
 	}));
+}
+
+/**
+ * One picture on a project as the agent tools see it: which library item it
+ * was drawn from and with what crop, which is what it takes to draw it again
+ * when a removal or a new logo is undone.
+ */
+export interface ProjectPicture {
+	renditionId: string;
+	itemId: number;
+	/** The library item's label: its name to the applicant and its alt text. */
+	name: string;
+	crop: Crop;
+	width: number;
+	height: number;
+}
+
+// A function rather than a constant, so importing this module reads no
+// schema column: the capability registry imports it, and the registry's tests
+// mock the schema with only the tables they use.
+const pictureColumns = () => ({
+	renditionId: media_renditions.id,
+	itemId: media_items.id,
+	label: media_items.label,
+	x: media_renditions.crop_x,
+	y: media_renditions.crop_y,
+	w: media_renditions.crop_w,
+	h: media_renditions.crop_h,
+	width: media_renditions.width,
+	height: media_renditions.height
+});
+
+function toPicture(row: {
+	renditionId: string;
+	itemId: number;
+	label: string | null;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	width: number;
+	height: number;
+}): ProjectPicture {
+	return {
+		renditionId: row.renditionId,
+		itemId: row.itemId,
+		name: row.label?.trim() || `Image ${row.itemId}`,
+		crop: { x: row.x, y: row.y, w: row.w, h: row.h },
+		width: row.width,
+		height: row.height
+	};
+}
+
+/** A project's screenshots in order, with the item and crop each came from. */
+export async function galleryPictures(
+	entityType: GalleryEntityType,
+	entityId: number
+): Promise<ProjectPicture[]> {
+	const rows = await db
+		.select(pictureColumns())
+		.from(project_images)
+		.innerJoin(media_renditions, eq(media_renditions.id, project_images.rendition_id))
+		.innerJoin(media_items, eq(media_items.id, media_renditions.item_id))
+		.where(eq(projectColumn(entityType), entityId))
+		.orderBy(asc(project_images.sort), asc(project_images.id));
+	return rows.map(toPicture);
+}
+
+/** A project's logo, with the item and crop it came from, or null for none. */
+export async function projectLogo(
+	entityType: GalleryEntityType,
+	entityId: number
+): Promise<ProjectPicture | null> {
+	const table = entityType === 'side_project' ? side_projects : work_experience_projects;
+	const [row] = await db
+		.select(pictureColumns())
+		.from(table)
+		.innerJoin(media_renditions, eq(media_renditions.id, table.logo_id))
+		.innerJoin(media_items, eq(media_items.id, media_renditions.item_id))
+		.where(eq(table.id, entityId));
+	return row ? toPicture(row) : null;
 }
 
 /**

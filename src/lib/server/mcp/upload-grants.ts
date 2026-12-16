@@ -136,3 +136,71 @@ export function verifyUploadGrant(token: string, nowMs = Date.now()): VerifiedGr
 
 	return { keyId, profileId, applicationId, recordId, filename };
 }
+
+/**
+ * Permission to put one picture into a profile's media library.
+ *
+ * The same link-is-the-credential trade as the grant above, for the library
+ * rather than an activity entry: a project's screenshot or logo is a library
+ * picture first, and `add_<project>_screenshot` or `set_<project>_logo` then
+ * names it by the id the upload returns.
+ *
+ * ## Single use
+ *
+ * The entry grant is spent by the entry's file slot filling. A library has no
+ * slot to fill, so this grant carries one instead: a fresh uuid that becomes
+ * the id of the original's stored file. A second PUT on the same link finds
+ * that id taken and is refused, and still no table had to remember anything.
+ *
+ * Its payload starts with `media`, so neither verifier accepts the other's
+ * grant: the entry grant's first field is a timestamp.
+ */
+export interface MediaGrant {
+	keyId: number;
+	profileId: number;
+	/** The library kind it is filed under (`MEDIA_KINDS`). */
+	kind: string;
+	/** Becomes the original's file id, which is what makes the link single use. */
+	fileId: string;
+}
+
+const MEDIA_GRANT = 'media';
+
+export function signMediaGrant(grant: MediaGrant, filename: string, nowMs = Date.now()): string {
+	const { keyId, profileId, kind, fileId } = grant;
+	const payload = [MEDIA_GRANT, nowMs, keyId, profileId, kind, fileId, filename].join(':');
+	return `${Buffer.from(payload).toString('base64url')}.${sign(payload)}`;
+}
+
+export interface VerifiedMediaGrant extends MediaGrant {
+	filename: string;
+}
+
+/** The media grant this token carries, or null if it is forged, malformed, stale or another kind. */
+export function verifyMediaGrant(token: string, nowMs = Date.now()): VerifiedMediaGrant | null {
+	const [encoded, signature] = token.split('.');
+	if (!encoded || !signature) return null;
+
+	let payload: string;
+	try {
+		payload = Buffer.from(encoded, 'base64url').toString('utf8');
+	} catch {
+		return null;
+	}
+
+	const a = Buffer.from(signature);
+	const b = Buffer.from(sign(payload));
+	if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+
+	const parts = payload.split(':');
+	if (parts.length < 7 || parts[0] !== MEDIA_GRANT) return null;
+	const [issued, keyId, profileId] = parts.slice(1, 4).map(Number);
+	const [kind, fileId] = parts.slice(4, 6);
+	const filename = parts.slice(6).join(':');
+
+	if (!Number.isFinite(issued) || nowMs - issued > GRANT_MAX_AGE_MS || issued > nowMs) return null;
+	if (![keyId, profileId].every(Number.isInteger)) return null;
+	if (!kind || !/^[0-9a-f-]{36}$/.test(fileId ?? '') || !filename) return null;
+
+	return { keyId, profileId, kind, fileId, filename };
+}
