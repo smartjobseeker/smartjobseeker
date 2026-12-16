@@ -2296,17 +2296,14 @@ export const work_experience_projects = pgTable(
 		featured_summary: text(),
 		featured_result: text(),
 		/**
-		 * Its pictures, as a side project has them (media library renditions).
-		 * The site's slide takes the project's logo over its employer's.
+		 * Its logo, as a side project has one (a media library rendition). The
+		 * site's slide takes the project's logo over its employer's. Its
+		 * screenshots are `project_images`.
 		 */
-		logo_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' }),
-		image_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' }),
-		banner_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' })
+		logo_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' })
 	},
 	(table) => [
 		index('work_experience_projects_logo_idx').on(table.logo_id),
-		index('work_experience_projects_image_idx').on(table.image_id),
-		index('work_experience_projects_banner_idx').on(table.banner_id),
 		foreignKey({
 			columns: [table.work_experience_id],
 			foreignColumns: [work_experiences.id],
@@ -2584,19 +2581,14 @@ export const side_projects = pgTable(
 		/** The featured card's two lines; see work_experience_projects.featured_summary. */
 		featured_summary: text(),
 		featured_result: text(),
-		/** Media library renditions (see `media_renditions`). */
-		image_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' }),
-		banner_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' }),
 		/**
 		 * The project's mark, where a role has its employer's: the site's Selected
-		 * work prints it on the project's slide. Newer than the library, so it
-		 * has no `*_path` column to fall back to.
+		 * work prints it on the project's slide (a media library rendition). Its
+		 * screenshots are `project_images`.
 		 */
 		logo_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' })
 	},
 	(table) => [
-		index('side_projects_image_idx').on(table.image_id),
-		index('side_projects_banner_idx').on(table.banner_id),
 		index('side_projects_logo_idx').on(table.logo_id),
 		foreignKey({
 			columns: [table.profile_id],
@@ -6693,6 +6685,55 @@ export const post_images = pgTable(
 			columns: [table.rendition_id],
 			foreignColumns: [media_renditions.id],
 			name: 'post_images_rendition_foreign'
+		}).onDelete('cascade')
+	]
+);
+
+/**
+ * A project's screenshots, in order; the first is its cover
+ * (sjs-ops planning/PROJECT-GALLERY.md). A row is a public reference to its
+ * rendition, as a post's `post_images` are: `/assets/<id>` serves it while
+ * the row exists. It belongs to a side project or a role's project, exactly
+ * one, as `project_stories` links to either.
+ */
+export const project_images = pgTable(
+	'project_images',
+	{
+		id: serial().primaryKey().notNull(),
+		side_project_id: integer(),
+		work_experience_project_id: integer(),
+		rendition_id: uuid().notNull(),
+		sort: integer().default(0).notNull(),
+		date_created: timestamp({ withTimezone: true, mode: 'date' }).defaultNow()
+	},
+	(table) => [
+		uniqueIndex('project_images_side_project_rendition_unique').on(
+			table.side_project_id,
+			table.rendition_id
+		),
+		uniqueIndex('project_images_work_experience_project_rendition_unique').on(
+			table.work_experience_project_id,
+			table.rendition_id
+		),
+		index('project_images_rendition_idx').on(table.rendition_id),
+		check(
+			'project_images_one_project',
+			sql`num_nonnulls(${table.side_project_id}, ${table.work_experience_project_id}) = 1`
+		),
+		foreignKey({
+			columns: [table.side_project_id],
+			foreignColumns: [side_projects.id],
+			name: 'project_images_side_project_foreign'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.work_experience_project_id],
+			foreignColumns: [work_experience_projects.id],
+			name: 'project_images_work_experience_project_foreign'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.rendition_id],
+			foreignColumns: [media_renditions.id],
+			name: 'project_images_rendition_foreign'
 		}).onDelete('cascade')
 	]
 );

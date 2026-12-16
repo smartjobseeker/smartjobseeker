@@ -18,6 +18,7 @@ import {
 	post_versions,
 	post_reports,
 	post_images,
+	project_images,
 	collected_data,
 	config,
 	contacts,
@@ -613,7 +614,8 @@ export const side_projectsRelations = relations(side_projects, ({ one, many }) =
 	}),
 	side_project_achievements: many(side_project_achievements),
 	profile_document_projects: many(profile_document_projects),
-	project_stories: many(project_stories)
+	project_stories: many(project_stories),
+	project_images: many(project_images)
 }));
 
 export const work_experience_achievementsRelations = relations(
@@ -670,7 +672,8 @@ export const work_experience_projectsRelations = relations(
 		}),
 		work_experience_project_technologies: many(work_experience_project_technologies),
 		profile_document_projects: many(profile_document_projects),
-		project_stories: many(project_stories)
+		project_stories: many(project_stories),
+		project_images: many(project_images)
 	})
 );
 
@@ -768,6 +771,21 @@ export const post_imagesRelations = relations(post_images, ({ one }) => ({
 	}),
 	rendition: one(media_renditions, {
 		fields: [post_images.rendition_id],
+		references: [media_renditions.id]
+	})
+}));
+
+export const project_imagesRelations = relations(project_images, ({ one }) => ({
+	side_project: one(side_projects, {
+		fields: [project_images.side_project_id],
+		references: [side_projects.id]
+	}),
+	work_experience_project: one(work_experience_projects, {
+		fields: [project_images.work_experience_project_id],
+		references: [work_experience_projects.id]
+	}),
+	rendition: one(media_renditions, {
+		fields: [project_images.rendition_id],
 		references: [media_renditions.id]
 	})
 }));
