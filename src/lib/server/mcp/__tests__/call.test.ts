@@ -25,6 +25,7 @@ const ROWS: Record<string, Record<string, unknown>[]> = {
 			company: 'Acme',
 			summary: 'What the applicant wrote themselves.',
 			location: null,
+			website: 'https://acme.example.com',
 			tags: null
 		},
 		// Hidden, and re-admitted on one version — the shape that distinguishes
@@ -1462,6 +1463,68 @@ describe('refusals the agent can act on', () => {
 		expect(result.isError).toBe(true);
 		expect(result.content[0].text).toContain('&amp;');
 		expect(createRequest).not.toHaveBeenCalled();
+	});
+
+	it('refuses the text "null" and says how to clear a field', async () => {
+		// What a client sends for "clear this" when the schema offers no null.
+		// Taken at its word it became a project's link.
+		for (const field of ['work_experience.website', 'work_experience.summary']) {
+			const result = await callTool(
+				'edit_work_experience',
+				{ profile_id: 12, entry_id: 5, [field]: 'null', rationale: 'Clear it.' },
+				KEY
+			);
+
+			expect(result.isError, field).toBe(true);
+			expect(result.content[0].text).toContain('send null (not in quotes) or an empty string');
+		}
+		expect(createRequest).not.toHaveBeenCalled();
+		expect(executeCapability).not.toHaveBeenCalled();
+	});
+
+	it('refuses a web address that is not one, rather than clearing the field', async () => {
+		const result = await callTool(
+			'edit_work_experience',
+			{ profile_id: 12, entry_id: 5, 'work_experience.website': 'not a url', rationale: 'y' },
+			KEY
+		);
+
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain('is not a web address');
+		expect(createRequest).not.toHaveBeenCalled();
+	});
+
+	it('refuses a date it cannot read, rather than clearing the field', async () => {
+		const result = await callTool(
+			'edit_work_experience',
+			{
+				profile_id: 12,
+				entry_id: 5,
+				'work_experience.start_date': 'sometime in 2019',
+				rationale: 'y'
+			},
+			KEY
+		);
+
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain('is not a date');
+		expect(createRequest).not.toHaveBeenCalled();
+	});
+
+	it('clears a field sent as a real null, and as an empty string', async () => {
+		for (const blank of [null, '']) {
+			createRequest.mockClear();
+			const result = await callTool(
+				'edit_work_experience',
+				{ profile_id: 12, entry_id: 5, 'work_experience.website': blank, rationale: 'Gone.' },
+				KEY
+			);
+
+			expect(result.isError, String(blank)).toBeFalsy();
+			expect(createRequest).toHaveBeenCalledWith(
+				expect.objectContaining({ fields: { 'work_experience.website': null } })
+			);
+		}
 	});
 
 	it('refuses a tool that does not exist', async () => {

@@ -65,13 +65,37 @@ export interface ChatTools {
 	writes: string[];
 }
 
-/** An MCP tool as the provider layer binds it. */
+/**
+ * An MCP tool as the provider layer binds it.
+ *
+ * With each property's type narrowed to one. The server's schemas say a field
+ * may be null (`["string", "null"]`), because that is how a client clears one.
+ * Gemini's binding sends the schema as its `parameters`, whose `type` takes a
+ * single value, so the list would fail every turn it is bound to. The chat
+ * does not need it: its writes go through `pickCapabilityFields`, which reads
+ * a blank as a clear, and the narrower schema is also what the tool budget
+ * above was measured on.
+ */
 export function toolDefinition(tool: McpTool): ToolDefinition {
+	const schema = tool.inputSchema as unknown as Record<string, unknown>;
+	const properties = schema.properties as Record<string, Record<string, unknown>> | undefined;
 	return {
 		name: tool.name,
 		description: tool.description,
-		parameters: tool.inputSchema as unknown as Record<string, unknown>
+		parameters: properties
+			? {
+					...schema,
+					properties: Object.fromEntries(
+						Object.entries(properties).map(([name, property]) => [name, singleType(property)])
+					)
+				}
+			: schema
 	};
+}
+
+function singleType(property: Record<string, unknown>): Record<string, unknown> {
+	if (!Array.isArray(property.type)) return property;
+	return { ...property, type: property.type.find((type) => type !== 'null') };
 }
 
 /**

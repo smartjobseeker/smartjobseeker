@@ -48,6 +48,7 @@ import {
 	type ProposedChange
 } from '#lib/server/ai-chat/capabilities.ts';
 import { profileEditCounts } from '#lib/server/ai-chat/profile-edit-manifest.ts';
+import { coerceField } from '#lib/server/utils/field-kinds.ts';
 import {
 	DIRECTIVE_TOPIC_NAMES,
 	DIRECTIVE_TOPICS,
@@ -1265,6 +1266,35 @@ function renderDiff(
 	return { text: lines.join('\n'), diff };
 }
 
+/**
+ * A value this call cannot write as sent, and what to send instead.
+ *
+ * `pickCapabilityFields` is lenient on purpose: in the chat, a model that writes
+ * "sometime in 2019" into a date proposes nothing, and the value becomes null.
+ * Over this server that null is a CLEAR, and the agent that sent it is right
+ * there to be told and to retry, so it is told: a date, number, yes/no or web
+ * address that does not read as one is refused, and the row is left alone.
+ *
+ * The text "null" is refused in any field. It is what a client sends for
+ * "clear this" when the schema offers it no null, and it was stored as a
+ * project's link four times before the schemas said a field may be null.
+ */
+function unreadableField(capability: Capability, args: Args): string | null {
+	const kinds = CAPABILITIES[capability].fields;
+	for (const [name, value] of Object.entries(args)) {
+		if (!(name in kinds)) continue;
+		if (typeof value === 'string' && /^\s*(null|undefined)\s*$/i.test(value)) {
+			return (
+				`${name} is the text "${value.trim()}". To clear a field, send null ` +
+				`(not in quotes) or an empty string. Nothing was written.`
+			);
+		}
+		const result = coerceField(kinds[name], value);
+		if (!result.ok) return `${name}: ${result.error}. Nothing was written.`;
+	}
+	return null;
+}
+
 async function runWrite(
 	capability: Capability,
 	args: Args,
@@ -1276,6 +1306,9 @@ async function runWrite(
 	const resolved = await resolveTarget(capability, args, actor);
 	if ('error' in resolved) return fail(resolved.error);
 	const { target } = resolved;
+
+	const unreadable = unreadableField(capability, args);
+	if (unreadable) return fail(unreadable);
 
 	const current = await def.current(target, actor);
 	const sent = pickCapabilityFields(capability, args);

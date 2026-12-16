@@ -33,7 +33,7 @@ import { z } from 'zod';
  * names rows rather than describing one (a section's new order). No form posts
  * it, and no model in the chat is offered it.
  */
-export type FieldKind = 'string' | 'int' | 'date' | 'boolean' | 'stringArray' | 'intArray';
+export type FieldKind = 'string' | 'url' | 'int' | 'date' | 'boolean' | 'stringArray' | 'intArray';
 
 /**
  * The types sent to an LLM provider.
@@ -48,6 +48,7 @@ export type FieldKind = 'string' | 'int' | 'date' | 'boolean' | 'stringArray' | 
  */
 export const WIRE_TYPES: Record<FieldKind, z.ZodTypeAny> = {
 	string: z.union([z.string(), z.number()]).nullish(),
+	url: z.string().nullish(),
 	int: z.union([z.number(), z.string()]).nullish(),
 	date: z.string().nullish(),
 	// Models answer a yes/no field with the word, and an HTML checkbox posts
@@ -71,6 +72,8 @@ const DATE_ONLY = /^(\d{4}-\d{2}-\d{2})/;
  */
 export function coerceField(kind: FieldKind, value: unknown): CoerceResult {
 	if (value === null || value === undefined || value === '') return { ok: true, value: null };
+
+	if (kind === 'url') return coerceUrl(String(value));
 
 	if (kind === 'int') {
 		// Models quote their numbers and add separators despite being told not to,
@@ -136,6 +139,41 @@ export function coerceField(kind: FieldKind, value: unknown): CoerceResult {
 
 	const trimmed = String(value).trim();
 	return { ok: true, value: trimmed === '' ? null : trimmed };
+}
+
+/**
+ * A web address a document can link to, or why this is not one.
+ *
+ * A bare host ("example.com/work") gets `https://` in front, since that is how
+ * people type one into a form and what the link needs to work. Anything else
+ * that is not http(s) with a dotted host is refused: before this kind existed
+ * these columns took any text, and an agent clearing one with the JSON string
+ * "null" stored those four letters as the project's link.
+ */
+function coerceUrl(raw: string): CoerceResult {
+	const text = raw.trim();
+	if (text === '') return { ok: true, value: null };
+	const refusal: CoerceResult = {
+		ok: false,
+		error: `"${text}" is not a web address (expected one starting with https://)`
+	};
+	if (/\s/.test(text)) return refusal;
+
+	const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(text);
+	// "example.com:8080/x" parses as a scheme of "example.com", so a host-shaped
+	// start is checked before the scheme is believed.
+	const bareHost = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?([/?#]|$)/i.test(text);
+	const candidate = hasScheme && !bareHost ? text : `https://${text}`;
+
+	let parsed: URL;
+	try {
+		parsed = new URL(candidate);
+	} catch {
+		return refusal;
+	}
+	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return refusal;
+	if (!parsed.hostname.includes('.') && parsed.hostname !== 'localhost') return refusal;
+	return { ok: true, value: candidate };
 }
 
 /**

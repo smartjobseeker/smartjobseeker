@@ -195,3 +195,46 @@ describe('coerceField — boolean', () => {
 		expect(coerceValue('boolean', 'maybe')).toBe(null);
 	});
 });
+
+describe('url', () => {
+	it('keeps an http(s) address as written', () => {
+		for (const url of [
+			'https://example.com',
+			'http://example.com/a?b=1#c',
+			'https://github.com/alex-morgan/project'
+		]) {
+			expect(coerceField('url', url), url).toEqual({ ok: true, value: url });
+		}
+	});
+
+	it('puts https:// in front of a bare host', () => {
+		expect(coerceField('url', ' example.com/work ')).toEqual({
+			ok: true,
+			value: 'https://example.com/work'
+		});
+		expect(coerceField('url', 'example.com:8080')).toEqual({
+			ok: true,
+			value: 'https://example.com:8080'
+		});
+	});
+
+	it('clears on empty', () => {
+		expect(coerceField('url', '')).toEqual({ ok: true, value: null });
+		expect(coerceField('url', null)).toEqual({ ok: true, value: null });
+	});
+
+	it('refuses what is not a web address', () => {
+		// "null" is the case that made this kind: an agent clearing a link with
+		// the JSON string instead of null.
+		for (const bad of [
+			'null',
+			'not a url',
+			'javascript:alert(1)',
+			'mailto:a@example.com',
+			'ftp://example.com',
+			'https://localhostx'
+		]) {
+			expect(coerceField('url', bad), bad).toMatchObject({ ok: false });
+		}
+	});
+});

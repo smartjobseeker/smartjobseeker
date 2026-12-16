@@ -222,20 +222,23 @@ export function isMcpCapability(name: string): name is Capability {
 	return (MCP_CAPABILITIES as string[]).includes(name);
 }
 
-function jsonType(kind: FieldKind): Record<string, unknown> {
+function jsonType(kind: FieldKind, clearable = true): Record<string, unknown> {
+	const type = (base: string) => (clearable ? [base, 'null'] : base);
 	switch (kind) {
 		case 'int':
-			return { type: 'integer' };
+			return { type: type('integer') };
 		case 'stringArray':
-			return { type: 'array', items: { type: 'string' } };
+			return { type: type('array'), items: { type: 'string' } };
 		case 'intArray':
-			return { type: 'array', items: { type: 'integer' } };
+			return { type: type('array'), items: { type: 'integer' } };
 		case 'date':
-			return { type: 'string', description: 'YYYY-MM-DD' };
+			return { type: type('string'), description: 'YYYY-MM-DD' };
+		case 'url':
+			return { type: type('string'), description: 'An http(s) address' };
 		case 'boolean':
-			return { type: 'boolean' };
+			return { type: type('boolean') };
 		default:
-			return { type: 'string' };
+			return { type: type('string') };
 	}
 }
 
@@ -462,7 +465,7 @@ function tagHintFor(capability: Capability, offered: Capability[]): string | und
 function translationProperty(base: string, locale: string): Record<string, unknown> {
 	const language = localeLabel(locale);
 	return {
-		type: 'string',
+		type: ['string', 'null'],
 		description: `"${base}" as their ${language} CV prints it. null removes it.`
 	};
 }
@@ -527,8 +530,14 @@ export function writeTool(
 	const translated = new Set<string>();
 	for (const [name, kind] of Object.entries(def.fields)) {
 		const translation = parseTranslationField(name);
-		if (!translation) properties[name] = jsonType(kind);
-		else if (languages.includes(translation.locale)) {
+		// Every field the tool does not require takes null, which clears it
+		// (`coerceField`), and the schema has to say so. One that allowed only a
+		// string left a client nothing to send for "clear this" but the text
+		// "null", and that is what got stored as a project's link. A required
+		// field cannot be cleared, so it does not offer null.
+		if (!translation) {
+			properties[name] = jsonType(kind, !def.requiredFields?.includes(name));
+		} else if (languages.includes(translation.locale)) {
 			properties[name] = translationProperty(translation.base, translation.locale);
 			translated.add(translation.locale);
 		}

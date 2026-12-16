@@ -614,7 +614,7 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 				note: 'where the employer is, a place: never "remote", which is work_mode'
 			},
 			work_mode: { kind: 'string', allowed: [...WORK_MODES] },
-			website: { kind: 'string', note: "the employer's site" },
+			website: { kind: 'url', note: "the employer's site" },
 			headline: { kind: 'string', note: 'a one-line framing of the role, shown above the summary' },
 			description: {
 				kind: 'string',
@@ -744,8 +744,8 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 				kind: 'string',
 				note: 'their own part in it, such as tech lead; empty when it was their job title'
 			},
-			url: { kind: 'string', note: 'where it can be seen, if anywhere' },
-			repo_url: { kind: 'string', note: 'where its source lives, if it is public' },
+			url: { kind: 'url', note: 'where it can be seen, if anywhere' },
+			repo_url: { kind: 'url', note: 'where its source lives, if it is public' },
 			start_date: { kind: 'date' },
 			end_date: { kind: 'date' },
 			description: {
@@ -894,7 +894,7 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 			area: { kind: 'string', note: 'the field of study' },
 			study_type: { kind: 'string', note: 'the qualification, such as BSc or Minor' },
 			location: { kind: 'string' },
-			url: { kind: 'string' },
+			url: { kind: 'url' },
 			graduation_year: { kind: 'int' },
 			start_date: { kind: 'date' },
 			end_date: { kind: 'date' },
@@ -930,8 +930,8 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 				kind: 'string',
 				note: 'their part in it, such as contributor; empty when the project is their own'
 			},
-			url: { kind: 'string', note: 'where the project can be seen running' },
-			repo_url: { kind: 'string', note: 'where its source lives' },
+			url: { kind: 'url', note: 'where the project can be seen running' },
+			repo_url: { kind: 'url', note: 'where its source lives' },
 			summary: { kind: 'string', note: 'what it is and what the applicant built' },
 			stars: { kind: 'int', note: 'GitHub stars — a count, not a rating' },
 			start_date: { kind: 'date' },
@@ -1109,7 +1109,7 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 				note: 'when it lapses; empty for a certificate that does not expire'
 			},
 			credential_id: { kind: 'string', note: 'the number the issuer verifies it by' },
-			url: { kind: 'string', note: 'where it can be verified' },
+			url: { kind: 'url', note: 'where it can be verified' },
 			tags: { kind: 'stringArray', notForAssistant: VERSION_SLUGS }
 		},
 		required: ['name'],

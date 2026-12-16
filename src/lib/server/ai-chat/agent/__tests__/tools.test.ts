@@ -192,6 +192,22 @@ describe('the tool definitions, as JSON', () => {
 	});
 });
 
+describe('the types a provider is sent', () => {
+	it('names one type per property, though the server offers null', async () => {
+		// Gemini's binding sends these as `parameters`, whose `type` takes one
+		// value: a ["string", "null"] there fails the turn.
+		for (const capability of Object.keys(CAPABILITIES) as Capability[]) {
+			const [tool] = await writeToolsFor([capability]);
+			const { properties } = toolDefinition(withoutProfileId(tool)).parameters as {
+				properties: Record<string, { type?: unknown }>;
+			};
+			for (const [name, property] of Object.entries(properties)) {
+				expect(Array.isArray(property.type), `${capability} ${name}`).toBe(false);
+			}
+		}
+	});
+});
+
 describe('withoutProfileId', () => {
 	it('leaves a tool without one as it is', () => {
 		const tool = {

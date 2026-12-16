@@ -171,6 +171,22 @@ describe('how a write names its row', () => {
 		expect(tool!.annotations.title).toContain('needs your approval');
 	});
 
+	it('lets every field a tool does not require be sent as null, which clears it', () => {
+		// A schema that allowed only a string left a client nothing to send for
+		// "clear this" but the text "null", and that was stored as a link.
+		const tool = byName.get('edit_side_project')!;
+		const props = tool.inputSchema.properties as Record<string, { type: unknown }>;
+		expect(props['side_project.url']).toEqual({
+			type: ['string', 'null'],
+			description: 'An http(s) address'
+		});
+		expect(props['side_project.stars'].type).toEqual(['integer', 'null']);
+		expect(props['side_project.start_date'].type).toEqual(['string', 'null']);
+		// The fields that are the call itself are not clearable.
+		expect(props.entry_id.type).toBe('integer');
+		expect(props.rationale.type).toBe('string');
+	});
+
 	it('makes a tag change name the entry and its whole new list, and say it needs approving', () => {
 		const tool = byName.get('tag_work_experience_achievement');
 		expect(tool).toBeDefined();
