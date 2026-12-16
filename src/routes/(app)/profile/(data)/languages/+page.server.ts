@@ -24,5 +24,5 @@ export const load: PageServerLoad = async ({ parent }) => {
 };
 
 export const actions: Actions = sectionActions('language', {
-	include: ['create', 'update', 'delete']
+	include: ['create', 'delete']
 });

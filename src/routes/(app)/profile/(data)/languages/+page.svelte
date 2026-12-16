@@ -6,9 +6,7 @@
 		faArrowsUpDown,
 		faCircleNotch,
 		faGlobe,
-		faGripVertical,
-		faPencil,
-		faTrash
+		faGripVertical
 	} from '@fortawesome/free-solid-svg-icons';
 	import { dragHandleZone, dragHandle } from 'svelte-dnd-action';
 	import { flip } from 'svelte/animate';
@@ -16,26 +14,18 @@
 	import SectionHeader from '../../components/SectionHeader.svelte';
 	import EmptyState from '../../components/EmptyState.svelte';
 	import ConfirmModal from '../../components/ConfirmModal.svelte';
-	import ItemCard from '../../components/ItemCard.svelte';
+	import LanguageRow from './LanguageRow.svelte';
 	import Card from '../../../components/Card.svelte';
-	import TranslatableField from '#lib/components/TranslatableField.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	let languages = $derived(data.languages);
-	let expandedId = $state<number | null>(null);
 	let showAddForm = $state(false);
 	let deleteId = $state<number | null>(null);
 
 	// Form states
 	let newName = $state('');
 	let newProficiency = $state('');
-
-	let editName = $state('');
-	let editProficiency = $state('');
-	let originalName = $state('');
-	let originalProficiency = $state('');
-	let showDiscardConfirm = $state(false);
 
 	const proficiencyOptions = [
 		{ value: 'native', label: 'Native' },
@@ -44,34 +34,6 @@
 		{ value: 'conversational', label: 'Conversational' },
 		{ value: 'basic', label: 'Basic' }
 	];
-
-	function isEditDirty(): boolean {
-		return editName !== originalName || editProficiency !== originalProficiency;
-	}
-
-	function toggleExpand(id: number) {
-		if (expandedId === id) {
-			if (isEditDirty()) {
-				showDiscardConfirm = true;
-			} else {
-				expandedId = null;
-			}
-		} else {
-			expandedId = id;
-			const lang = languages.find((l) => l.id === id);
-			if (lang) {
-				editName = lang.name || '';
-				editProficiency = lang.proficiency || '';
-				originalName = editName;
-				originalProficiency = editProficiency;
-			}
-		}
-	}
-
-	function confirmDiscard() {
-		expandedId = null;
-		showDiscardConfirm = false;
-	}
 
 	function resetAddForm() {
 		showAddForm = false;
@@ -90,21 +52,6 @@
 			await update();
 			if (result.type === 'success') {
 				resetAddForm();
-			}
-		};
-	}
-
-	function handleEditSubmit() {
-		return async ({
-			result,
-			update
-		}: {
-			result: { type: string };
-			update: () => Promise<void>;
-		}) => {
-			await update();
-			if (result.type === 'success') {
-				expandedId = null;
 			}
 		};
 	}
@@ -330,98 +277,7 @@
 	{:else}
 		<div class="space-y-3">
 			{#each languages as lang (lang.id)}
-				<ItemCard id={lang.id} {expandedId} onToggle={toggleExpand} icon={faGlobe}>
-					{#snippet title()}
-						{lang.name}
-					{/snippet}
-
-					{#snippet subtitle()}
-						{getProficiencyLabel(lang.proficiency)}
-					{/snippet}
-
-					{#snippet headerActions()}
-						<button
-							type="button"
-							onclick={(e) => {
-								e.stopPropagation();
-								if (expandedId !== lang.id) toggleExpand(lang.id);
-							}}
-							class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-							aria-label="Edit"
-						>
-							<FontAwesomeIcon icon={faPencil} class="h-4 w-4" />
-						</button>
-					{/snippet}
-
-					{#snippet expandedContent()}
-						<form method="POST" action="?/update" use:enhance={handleEditSubmit}>
-							<input type="hidden" name="id" value={lang.id} />
-							<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-								<div>
-									<!-- The form posts the English name; the translation tabs save on their own. -->
-									<input type="hidden" name="name" value={editName} />
-									<TranslatableField
-										entity="language"
-										id={lang.id}
-										field="name"
-										label="Language"
-										required
-										bind:value={editName}
-										hint="Resumes in other languages localize this name automatically; a translation here overrides it."
-									/>
-								</div>
-
-								<div>
-									<label
-										for="edit-proficiency-{lang.id}"
-										class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-									>
-										Proficiency
-									</label>
-									<select
-										id="edit-proficiency-{lang.id}"
-										name="proficiency"
-										bind:value={editProficiency}
-										class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-									>
-										<option value="">Select proficiency</option>
-										{#each proficiencyOptions as option (option.value)}
-											<option value={option.value}>{option.label}</option>
-										{/each}
-									</select>
-								</div>
-							</div>
-
-							<div class="mt-4 flex items-center">
-								<button
-									type="button"
-									onclick={() => {
-										expandedId = null;
-										deleteId = lang.id;
-									}}
-									class="flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/20"
-								>
-									<FontAwesomeIcon icon={faTrash} class="h-3 w-3" /> Delete
-								</button>
-								<div class="ml-auto flex gap-2">
-									<button
-										type="button"
-										onclick={() => (expandedId = null)}
-										class="rounded-lg border border-[var(--dash-border)] px-4 py-2 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-									>
-										Cancel
-									</button>
-									<button
-										type="submit"
-										class="rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
-									>
-										Save
-									</button>
-								</div>
-							</div>
-						</form>
-					{/snippet}
-				</ItemCard>
+				<LanguageRow language={lang} {proficiencyOptions} onDelete={(id) => (deleteId = id)} />
 			{/each}
 		</div>
 	{/if}
@@ -447,12 +303,4 @@
 			form.submit();
 		}
 	}}
-/>
-
-<ConfirmModal
-	isOpen={showDiscardConfirm}
-	title="Discard Changes"
-	message="You have unsaved changes. Are you sure you want to discard them?"
-	onCancel={() => (showDiscardConfirm = false)}
-	onConfirm={confirmDiscard}
 />
