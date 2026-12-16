@@ -6,6 +6,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
+		faArrowRight,
 		faCheck,
 		faHistory,
 		faRotateLeft,
@@ -18,10 +19,15 @@
 	import DiffSegments from '#lib/components/DiffSegments.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import ImageLightbox from '#lib/components/media/ImageLightbox.svelte';
+	import { timeAgo } from '#lib/format.ts';
 	import {
+		analyseChanges,
+		asText,
 		inlineDiff,
+		isLong,
 		shrinkage,
 		summarizeValue,
+		type AnalysedChange,
 		type ChangePicture,
 		type FieldChange,
 		type OrderGroup
@@ -35,6 +41,23 @@
 		mcp: 'a connected app',
 		ui: 'you'
 	};
+
+	/**
+	 * The longest text a waiting request shows its diff for without a click,
+	 * per side. A request is decided from its card, so a rewritten description
+	 * is shown as the rewrite and not as "325 characters → 445 characters".
+	 * Past this the word diff gets expensive to run for every card on load (see
+	 * `analyseChanges`), and a text that long is a document, read on demand.
+	 */
+	const OPEN_DIFF_MAX_CHARS = 10_000;
+
+	/** A long change shown whole on the card, rather than behind "View full text". */
+	const opensInPlace = (change: FieldChange) =>
+		!change.order &&
+		!change.pictures &&
+		isLong(change) &&
+		change.from.length <= OPEN_DIFF_MAX_CHARS &&
+		change.to.length <= OPEN_DIFF_MAX_CHARS;
 
 	/**
 	 * The delete request being confirmed. Approving a delete takes two steps,
@@ -112,13 +135,32 @@
 	What one change did, as its fields. Rendered for a pending request and for a
 	history entry from the same definition: they are the same list of the same
 	shape, and the two copies this replaced had already drifted from the chat's
-	proposal card — see the `from` branch below for the drift that was visible.
+	proposal card. See the `from` branch below for the drift that was visible.
+
+	`open` is for a waiting request, which is decided from this card: a long text
+	is shown as its diff in place instead of as two character counts and a
+	"View full text" toggle, so nobody has to open the entry's page to see what
+	Apply would write. The history keeps the toggle, since it is a log to scan.
 -->
-{#snippet changeList(changes: FieldChange[])}
-	<dl class="mt-3 space-y-2 text-sm">
+{#snippet changeList(changes: FieldChange[], open: boolean)}
+	{@const inPlace = open ? changes.filter(opensInPlace) : []}
+	{@const toggled = changes.filter((change) => !inPlace.includes(change))}
+	<dl class="mt-4 space-y-4 text-sm">
 		{#each changes as change (change.field)}
 			<div>
-				<dt class="text-[var(--dash-text-secondary)]">{change.label}</dt>
+				<dt class="mb-1 text-xs font-medium text-[var(--dash-text-secondary)]">
+					{change.label}
+					{#if shrinkage(change) > 0}
+						<!--
+							A replacement shorter than what it replaces is the one shape of edit
+							whose loss is invisible: the new text reads perfectly well, and nothing
+							about it says what used to be there.
+						-->
+						<span class="ml-1 font-normal text-amber-600 dark:text-amber-400">
+							{shrinkage(change).toLocaleString()} characters shorter
+						</span>
+					{/if}
+				</dt>
 				<dd class="break-words">
 					{#if change.pictures}
 						<!-- Pictures are seen, not read: their names alone say little about which. -->
@@ -126,12 +168,14 @@
 					{:else if change.order}
 						<!-- A reorder adds and removes nothing, so it reads as its list. -->
 						{@render orderList(change.order)}
+					{:else if inPlace.includes(change)}
+						{@render textDiff(analyseChanges([change])[0])}
 					{:else}
 						{@const segments = inlineDiff(change)}
 						<!--
 							A small edit reads as a diff: the word that changed is marked, instead of
 							left for the eye to find between two near-identical lines. A rewrite, a
-							value being set or cleared, and anything long fall back to old → new — the
+							value being set or cleared, and anything long fall back to old → new; the
 							long ones get their full diff from ChangeDiff below.
 						-->
 						{#if segments}
@@ -140,7 +184,7 @@
 							<!--
 								No arrow when nothing is being replaced. An add creates a row, so every
 								`from` arrives as "—", and "empty → Smart Job Seeker" reads as a field
-								that used to hold something and was cleared — on the row's own parent,
+								that used to hold something and was cleared, on the row's own parent,
 								where it reads as the project itself having been emptied. What the add
 								is saying is just "Side project: Smart Job Seeker". Same branch as the
 								chat's ProposalCard, which has had it since it started showing creates.
@@ -151,24 +195,49 @@
 							{/if}
 							<span>{summarizeValue(change.to)}</span>
 						{/if}
-						<!--
-							A replacement shorter than what it replaces is the one shape of edit whose
-							loss is invisible — the new text reads perfectly well, and nothing about it
-							says what used to be there.
-						-->
-						{#if shrinkage(change) > 0}
-							<span class="text-[11px] text-amber-600 dark:text-amber-400">
-								−{shrinkage(change).toLocaleString()}
-							</span>
-						{/if}
 					{/if}
 				</dd>
 			</div>
 		{/each}
 	</dl>
-	<div class="mt-2">
-		<ChangeDiff {changes} />
-	</div>
+	{#if toggled.length > 0}
+		<div class="mt-2">
+			<ChangeDiff changes={toggled} />
+		</div>
+	{/if}
+{/snippet}
+
+<!--
+	A long text change, whole, in the form that reads: an edit as one text with
+	what went and what arrived marked in it, a rewrite as the old and the new
+	text side by side, and a text where there was none as itself. The same
+	analysis as ChangeDiff's panel, laid out for a page that has the width.
+-->
+{#snippet textDiff({ change, segments, split }: AnalysedChange)}
+	{@const box =
+		'max-h-96 overflow-y-auto rounded-md border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-2 leading-relaxed whitespace-pre-wrap'}
+	{#if split}
+		<div class="grid gap-3 md:grid-cols-2">
+			<div>
+				<p class="mb-1 text-xs text-[var(--dash-text-muted)]">Before</p>
+				<div class={box}><DiffSegments segments={split.before} strike={false} /></div>
+			</div>
+			<div>
+				<p class="mb-1 text-xs text-[var(--dash-text-muted)]">After</p>
+				<div class={box}>
+					{#if split.after.length > 0}<DiffSegments segments={split.after} />{:else}<span
+							class="text-[var(--dash-text-muted)]"
+						>
+							Empty
+						</span>{/if}
+				</div>
+			</div>
+		</div>
+	{:else if segments}
+		<div class={box}><DiffSegments {segments} /></div>
+	{:else}
+		<div class={box}>{asText(change.to) || 'Empty'}</div>
+	{/if}
 {/snippet}
 
 <!--
@@ -289,24 +358,45 @@
 {/snippet}
 
 <!--
-	What a change is about, named. The name of the thing is where you would click
-	to go and look at it, so it is the link rather than a second one beside it.
-	Absent for a change whose target has no page at all, which is why this
-	branches instead of always linking. Shared by a request and a history entry,
-	so a change goes to the same place before it is applied and after.
+	The top of a card: what the change does, and under it the entry it does it
+	to. The title is the capability's, written for the chat, where "Correct this
+	side project" sits on that project's page; here "this" is the line below it,
+	so the entry is a line of its own and not one item in a row of details.
+
+	The name of the thing is where you would click to go and look at it, so it
+	is the link rather than a second one beside it. Absent for a change whose
+	target has no page at all, which is why this branches instead of always
+	linking. Shared by a request and a history entry, so a change goes to the
+	same place before it is applied and after.
 
 	The path is built on the server out of ids this profile owns, and never taken
 	from the URL. Not `resolve()`: it is overloaded per literal route, so a route
 	id in a variable satisfies no overload, and the paths here span several route
 	trees.
 -->
-{#snippet targetName(label: string, link: string | null)}
-	{#if link}
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-		<a class="underline hover:no-underline" href={link}>{label}</a>
-	{:else}
-		{label}
-	{/if}
+{#snippet cardHeading(title: string, label: string, link: string | null)}
+	<h3 class="font-semibold">{title}</h3>
+	<p class="mt-0.5 text-sm">
+		{#if link}
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+			<a class="group font-medium text-[var(--dash-primary)] hover:underline" href={link}>
+				{label}
+				<FontAwesomeIcon
+					icon={faArrowRight}
+					class="ml-0.5 h-3 w-3 transition-transform group-hover:translate-x-0.5"
+				/>
+			</a>
+		{:else}
+			<span class="font-medium">{label}</span>
+		{/if}
+	</p>
+{/snippet}
+
+<!--
+	When, as it is mostly asked: how long ago. The date itself on hover.
+-->
+{#snippet stamp(date: Date | string)}
+	<time datetime={new Date(date).toISOString()} title={when(date)}>{timeAgo(date)}</time>
 {/snippet}
 
 <div class="space-y-6">
@@ -345,29 +435,17 @@
 						class="rounded-lg border p-4"
 						style="border-color: var(--dash-warning, var(--dash-border));"
 					>
-						<div class="flex flex-wrap items-baseline justify-between gap-2">
-							<div>
-								<h3 class="font-semibold">{request.title}</h3>
-								<p class="text-sm text-[var(--dash-text-secondary)]">
-									<!-- `request_id`, as the agent's own unapplied result reports it. -->
-									<span class="font-mono">Request {request.id}</span> ·
-									{@render targetName(request.target.label, request.link)}
-									· asked {when(request.createdAt)} · by a connected app
-								</p>
-								{#if request.replaces.length > 0}
-									<!--
-										The app revised its own request, so the drafts are gone from the
-										list. Each draft's id is an anchor here: the link handed over for it
-										still finds the version that is waiting.
-									-->
-									<p class="text-sm text-[var(--dash-text-secondary)]">
-										{#each request.replaces as draft (draft)}
-											<span id="request-{draft}"></span>
-										{/each}
-										Revised: replaces {request.replaces.length > 1 ? 'requests' : 'request'}
-										{request.replaces.join(', ')}.
-									</p>
-								{/if}
+						<!--
+							The app revised its own request, so the drafts are gone from the list.
+							Each draft's id is an anchor here: the link handed over for it still
+							finds the version that is waiting.
+						-->
+						{#each request.replaces as draft (draft)}
+							<span id="request-{draft}"></span>
+						{/each}
+						<div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+							<div class="min-w-0">
+								{@render cardHeading(request.title, request.target.label, request.link)}
 							</div>
 
 							<div class="flex gap-2">
@@ -467,24 +545,37 @@
 
 						{#if request.rationale}
 							<!--
-								The app's own account of why, quoted as text. It was written
-								outside this application by a model that may have been reading a
-								document a stranger wrote, so it is shown as a claim and never
-								as instructions or markup.
+								The app's own account of why, as plain text. It was written outside
+								this application by a model that may have been reading a document a
+								stranger wrote, so it is never rendered as markup. Labelled, not
+								quoted: in quotes and italics it read as something the applicant had
+								said.
 							-->
-							<p class="mt-3 text-sm text-[var(--dash-text-secondary)] italic">
-								“{request.rationale}”
+							<p class="mt-3 text-sm">
+								<span class="font-medium text-[var(--dash-text-secondary)]">Why:</span>
+								{request.rationale}
 							</p>
 						{/if}
 
 						{#if request.changes.length > 0}
-							{@render changeList(request.changes)}
+							{@render changeList(request.changes, true)}
 						{:else if request.whereInstead}
 							<p class="mt-3 text-sm text-[var(--dash-text-secondary)]">
 								This would take the entry off your CVs and exports. It stays on your
 								{request.whereInstead} page, and you can put it back there.
 							</p>
 						{/if}
+
+						<!--
+							Who asked, when, and under which number: what an agent reports back
+							(`request_id`), for matching this card to a chat. Needed for that and
+							not for deciding, so it closes the card rather than heading it.
+						-->
+						<p class="mt-4 text-xs text-[var(--dash-text-muted)]">
+							Asked by a connected app · {@render stamp(request.createdAt)} · Request {request.id}{#if request.replaces.length > 0}
+								· revises {request.replaces.length > 1 ? 'requests' : 'request'}
+								{request.replaces.join(', ')}{/if}
+						</p>
 					</li>
 				{/each}
 			</ul>
@@ -509,33 +600,9 @@
 					share a prefix.
 				-->
 				<li id="change-{entry.id}" class="rounded-lg border border-[var(--dash-border)] p-4">
-					<div class="flex flex-wrap items-baseline justify-between gap-2">
-						<div>
-							<h3 class="font-semibold">{entry.title}</h3>
-							<p class="text-sm text-[var(--dash-text-secondary)]">
-								<!--
-									What an agent calls this when it reports one back: `change_id`
-									in the applied result, `request_id` in the tier 2 one. Shown so
-									that "change 1116" in a chat and a row on this page are visibly
-									the same thing, which is the whole reason it is here.
-								-->
-								<span class="font-mono">Change {entry.id}</span>
-								<!--
-									And the number it was approved under, where it was approved at
-									all. The two run on separate sequences, so a change and a
-									request whose numbers are close are not related — change 1110
-									really did come from request 110, and change 1111 came from no
-									request at all. Printing only one of them is what made that
-									pair unreadable.
-								-->
-								{#if entry.fromRequest}
-									<span class="font-mono">· from Request {entry.fromRequest}</span>
-								{/if} ·
-								{@render targetName(entry.target.label, entry.link)}
-								· {when(entry.createdAt)} · by {entry.direct
-									? 'the assistant, without asking'
-									: (SOURCE_LABELS[entry.source] ?? entry.source)}
-							</p>
+					<div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+						<div class="min-w-0">
+							{@render cardHeading(entry.title, entry.target.label, entry.link)}
 						</div>
 
 						{#if entry.revertedAt}
@@ -609,8 +676,28 @@
 					</div>
 
 					{#if entry.changes.length > 0}
-						{@render changeList(entry.changes)}
+						{@render changeList(entry.changes, false)}
 					{/if}
+
+					<p class="mt-4 text-xs text-[var(--dash-text-muted)]">
+						Made by {entry.direct
+							? 'the assistant, without asking'
+							: (SOURCE_LABELS[entry.source] ?? entry.source)}
+						· {@render stamp(entry.createdAt)}
+						<!--
+							What an agent calls this when it reports one back: `change_id` in the
+							applied result, `request_id` in the tier 2 one. Shown so that "change
+							1116" in a chat and a row on this page are visibly the same thing,
+							which is the whole reason it is here.
+
+							And the number it was approved under, where it was approved at all.
+							The two run on separate sequences, so a change and a request whose
+							numbers are close are not related: change 1110 really did come from
+							request 110, and change 1111 came from no request at all. Printing
+							only one of them is what made that pair unreadable.
+						-->
+						· Change {entry.id}{#if entry.fromRequest}, from Request {entry.fromRequest}{/if}
+					</p>
 				</li>
 			{/each}
 		</ul>
