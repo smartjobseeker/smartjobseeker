@@ -5,8 +5,6 @@
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { invalidate, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faTrash } from '@fortawesome/free-solid-svg-icons';
 	import { autoSaveField, patchBody, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
@@ -16,6 +14,7 @@
 	import ProjectRepoFetch from '#lib/components/ProjectRepoFetch.svelte';
 	import ProjectSuggestions from '#lib/components/ProjectSuggestions.svelte';
 	import ConfirmModal from '../../../components/ConfirmModal.svelte';
+	import DeleteEntry from '../../../components/DeleteEntry.svelte';
 	import ProjectSourcesPointer from '../../../components/ProjectSourcesPointer.svelte';
 	import TechnologyChips from '../../../components/TechnologyChips.svelte';
 	import ProjectLinkFields from '../../../components/ProjectLinkFields.svelte';
@@ -436,36 +435,17 @@
 		error={featuredError ?? cardError ?? tagsError}
 	/>
 
-	<!-- Danger Zone -->
-	<Card padding="lg">
-		<div class="space-y-3">
-			<div class="mb-2 flex items-center gap-2">
-				<FontAwesomeIcon icon={faTrash} class="h-4 w-4 text-[var(--dash-text-secondary)]" />
-				<h2 class="text-sm font-semibold tracking-wide text-[var(--dash-text)] uppercase">
-					Danger Zone
-				</h2>
-			</div>
-
-			<p class="text-sm text-[var(--dash-text-secondary)]">
-				Permanently remove this side project and all associated data.
-			</p>
-
-			<button
-				type="button"
-				onclick={() => (showDeleteConfirm = true)}
-				class="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/20"
-			>
-				<FontAwesomeIcon icon={faTrash} class="h-3 w-3" />
-				Delete Side Project
-			</button>
-		</div>
-	</Card>
+	<DeleteEntry
+		what="this side project"
+		consequence="Its achievements, technologies and screenshots go with it. Its stories and files are kept. This cannot be undone."
+		onclick={() => (showDeleteConfirm = true)}
+	/>
 </div>
 
 <ConfirmModal
 	isOpen={showDeleteConfirm}
 	title="Delete Side Project"
-	message="Are you sure you want to permanently delete this side project? All achievements and technologies will also be deleted. This action cannot be undone."
+	message="Are you sure you want to permanently delete this side project? Its achievements, technologies and screenshots will also be deleted; its stories and files are kept. This action cannot be undone."
 	confirmLabel="Delete"
 	onCancel={() => (showDeleteConfirm = false)}
 	onConfirm={() => {

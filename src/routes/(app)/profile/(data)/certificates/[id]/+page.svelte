@@ -6,10 +6,11 @@
 	import { invalidate } from '$app/navigation';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faArrowLeft, faCertificate, faTrash } from '@fortawesome/free-solid-svg-icons';
+	import { faArrowLeft, faCertificate } from '@fortawesome/free-solid-svg-icons';
 	import { autoSaveField, patchBody, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import ConfirmModal from '../../../components/ConfirmModal.svelte';
+	import DeleteEntry from '../../../components/DeleteEntry.svelte';
 	import CertificateSkills from '../../../components/CertificateSkills.svelte';
 	import CertificateFile from '../../../components/CertificateFile.svelte';
 	import CertificateVersions from '../../../components/CertificateVersions.svelte';
@@ -276,27 +277,11 @@
 		/>
 	</Card>
 
-	<Card padding="lg">
-		<div class="space-y-3">
-			<div class="mb-2 flex items-center gap-2">
-				<FontAwesomeIcon icon={faTrash} class="h-4 w-4 text-[var(--dash-text-secondary)]" />
-				<h2 class="text-sm font-semibold tracking-wide text-[var(--dash-text)] uppercase">
-					Danger Zone
-				</h2>
-			</div>
-			<p class="text-sm text-[var(--dash-text-secondary)]">
-				Permanently remove this certificate, its skills and its file.
-			</p>
-			<button
-				type="button"
-				onclick={() => (showDeleteConfirm = true)}
-				class="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/20"
-			>
-				<FontAwesomeIcon icon={faTrash} class="h-3 w-3" />
-				Delete Certificate
-			</button>
-		</div>
-	</Card>
+	<DeleteEntry
+		what="this certificate"
+		consequence="Its skills and its file go with it. This cannot be undone."
+		onclick={() => (showDeleteConfirm = true)}
+	/>
 </div>
 
 <ConfirmModal
