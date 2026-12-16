@@ -21,7 +21,6 @@
 	} from '@fortawesome/free-solid-svg-icons';
 	import SectionHeader from '../components/SectionHeader.svelte';
 	import EmptyState from '../components/EmptyState.svelte';
-	import ItemCard from '../components/ItemCard.svelte';
 	import { profileDocUrl } from '#lib/utils/profile-doc-url.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -193,13 +192,61 @@
 	function getDisplayName(version: (typeof versions)[0]): string {
 		return version.name || version.slug || 'Untitled Version';
 	}
+
+	// A version's document in the selected template and language.
+	function docUrl(version: (typeof versions)[0], docType: 'resume' | 'cv', pdf = false): string {
+		return profileDocUrl({
+			profileSlug: data.selectedProfile?.slug ?? '',
+			docType,
+			versionSlug: version.slug ?? '',
+			isPublicVersion: docType === 'resume' ? isPublicResume(version.id) : isPublicCv(version.id),
+			pdf,
+			template: selectedTemplate,
+			locale: selectedLocale
+		});
+	}
+
+	// The toolbar shows a lens only when there is a choice to make.
+	let showLocales = $derived(availableLocales.length > 1);
+	let showTemplates = $derived(data.templates.length > 0);
 </script>
 
 <svelte:head>
 	<title>Resumes & CVs - Smart Job Seeker</title>
 </svelte:head>
 
-<div class="space-y-6">
+<!-- One snippet for a row's PDF button, shared by the versions and the
+     complete profile: what it says depends only on what is stored. -->
+{#snippet pdfButton(key: string, stored: boolean, outOfDate: boolean, what: string)}
+	{#if generatingSlug === key}
+		<span class="pdf-btn pointer-events-none text-amber-600">
+			<FontAwesomeIcon icon={faCog} class="h-3 w-3 animate-spin" />
+			Generating…
+		</span>
+	{:else if generatedSlug === key}
+		<span class="pdf-btn pointer-events-none text-green-600">
+			<FontAwesomeIcon icon={faCheckCircle} class="h-3 w-3" />
+			Done
+		</span>
+	{:else}
+		<button
+			type="submit"
+			disabled={generatingSlug !== null}
+			title={outOfDate
+				? `Your profile changed after these files were made. Regenerate ${what}.`
+				: `${stored ? 'Regenerate' : 'Generate'} ${what}`}
+			class="pdf-btn cursor-pointer disabled:cursor-default disabled:opacity-50 {stored &&
+			!outOfDate
+				? 'text-[var(--dash-text-secondary)] hover:border-[var(--dash-primary)] hover:text-[var(--dash-primary)]'
+				: 'border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400'}"
+		>
+			<FontAwesomeIcon icon={stored ? faSync : faFilePdf} class="h-3 w-3" />
+			{#if outOfDate}Out of date{:else if stored}Regenerate{:else}Generate{/if}
+		</button>
+	{/if}
+{/snippet}
+
+<div class="space-y-5">
 	<SectionHeader
 		title="Resumes & CVs"
 		icon={faFileAlt}
@@ -208,7 +255,7 @@
 		onAdd={() => (showAddForm = true)}
 	/>
 
-	<p class="text-sm text-[var(--dash-text-secondary)]">
+	<p class="-mt-2 text-sm text-[var(--dash-text-secondary)]">
 		A version decides which parts of your profile a document prints — it is not a separate copy.
 		<a
 			href={resolve('/(site)/guide/[slug]', { slug: 'resumes-and-cvs' })}
@@ -218,81 +265,73 @@
 		</a>.
 	</p>
 
-	<!-- Language switcher: re-lenses every doc link + the generate button.
-       Shown only when the profile has translations in another language. -->
-	{#if versions.length > 0 && availableLocales.length > 1}
-		<div class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-4">
-			<p class="mb-3 text-sm font-medium text-[var(--dash-text)]">Language</p>
-			<div class="flex flex-wrap gap-2">
-				{#each availableLocales as l (l.code)}
-					{@const active = selectedLocale === l.code}
-					<button
-						type="button"
-						onclick={() => selectLocale(l.code)}
-						aria-pressed={active}
-						class="cursor-pointer rounded-full border px-3 py-1.5 text-sm font-medium transition-colors {active
-							? 'border-transparent bg-[var(--dash-primary)] text-white'
-							: 'border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text)] hover:border-[var(--dash-primary)]'}"
-					>
-						{l.nativeLabel}
-					</button>
-				{/each}
-			</div>
-			<p class="mt-2 text-xs text-[var(--dash-text-muted)]">
-				Preview, download and generate PDFs in the selected language. Untranslated fields fall back
-				to English.
-			</p>
-		</div>
-	{/if}
-
-	<!-- Template switcher: re-lenses every doc link + the generate button.
-       Shown only when the profile has custom (DB-backed) templates. -->
-	{#if versions.length > 0 && data.templates.length > 0}
-		<div class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-4">
-			<p class="mb-3 text-sm font-medium text-[var(--dash-text)]">Template</p>
-			<div class="flex flex-wrap gap-3">
-				{#each templateTiles as t (t.id)}
-					{@const active = selectedTemplate === t.id}
-					<button
-						type="button"
-						onclick={() => selectTemplate(t.id)}
-						aria-pressed={active}
-						class="cursor-pointer rounded-lg border-2 p-1.5 text-left transition-colors {active
-							? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/5'
-							: 'border-[var(--dash-border)] hover:border-[var(--dash-primary)]/50'}"
-					>
-						{#if t.thumb}
-							<img
-								src={t.thumb}
-								alt="{t.label} template preview"
-								class="h-40 w-28 rounded border border-[var(--dash-border)] bg-white object-cover object-top"
-							/>
-						{:else}
-							<div
-								class="flex h-40 w-28 items-center justify-center rounded border border-[var(--dash-border)] bg-white"
+	<!-- The page's two lenses, template (?template=) and language (?lang=): they
+	     re-lens every document link and PDF button below. Each shows only when
+	     there is a choice. -->
+	{#if versions.length > 0 && (showTemplates || showLocales)}
+		<div
+			class="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-4 py-2.5"
+		>
+			{#if showTemplates}
+				<div class="flex items-center gap-2.5">
+					<span class="text-xs font-medium tracking-wide text-[var(--dash-text-muted)] uppercase">
+						Template
+					</span>
+					<div class="segmented" role="group" aria-label="Template">
+						{#each templateTiles as t (t.id)}
+							{@const active = selectedTemplate === t.id}
+							<button
+								type="button"
+								onclick={() => selectTemplate(t.id)}
+								aria-pressed={active}
+								title={t.description || undefined}
+								class:active
 							>
-								<FontAwesomeIcon icon={faFileAlt} class="h-8 w-8 text-[var(--dash-text-muted)]" />
-							</div>
-						{/if}
-						<div class="mt-1.5 px-0.5">
-							<div class="flex items-center gap-1.5 text-sm font-medium text-[var(--dash-text)]">
-								{t.label}
-								{#if active}
-									<FontAwesomeIcon
-										icon={faCheckCircle}
-										class="h-3 w-3 text-[var(--dash-primary)]"
+								{#if t.thumb}
+									<img
+										src={t.thumb}
+										alt=""
+										class="h-6 w-[18px] rounded-sm border border-[var(--dash-border)] bg-white object-cover object-top"
 									/>
+								{:else}
+									<span
+										class="flex h-6 w-[18px] items-center justify-center rounded-sm border border-[var(--dash-border)] bg-white"
+									>
+										<FontAwesomeIcon icon={faFileAlt} class="h-2.5 w-2.5 text-gray-400" />
+									</span>
 								{/if}
-							</div>
-							{#if t.description}
-								<div class="text-xs text-[var(--dash-text-muted)]">
-									{t.description}
-								</div>
-							{/if}
-						</div>
-					</button>
-				{/each}
-			</div>
+								{t.label}
+							</button>
+						{/each}
+					</div>
+				</div>
+			{/if}
+
+			{#if showLocales}
+				<div class="flex items-center gap-2.5">
+					<span class="text-xs font-medium tracking-wide text-[var(--dash-text-muted)] uppercase">
+						Language
+					</span>
+					<div class="segmented" role="group" aria-label="Language">
+						{#each availableLocales as l (l.code)}
+							{@const active = selectedLocale === l.code}
+							<button
+								type="button"
+								onclick={() => selectLocale(l.code)}
+								aria-pressed={active}
+								class:active
+							>
+								{l.nativeLabel}
+							</button>
+						{/each}
+					</div>
+					{#if selectedLocale !== 'en'}
+						<span class="text-xs text-[var(--dash-text-muted)]">
+							Untranslated fields fall back to English.
+						</span>
+					{/if}
+				</div>
+			{/if}
 		</div>
 	{/if}
 
@@ -310,8 +349,8 @@
 			use:enhance={handleAddSubmit}
 			class="rounded-lg border border-[var(--dash-primary)] bg-[var(--dash-card)] p-4"
 		>
-			<h3 class="mb-4 font-medium text-[var(--dash-text)]">Add New Version</h3>
-			<div class="space-y-4">
+			<h3 class="mb-3 font-medium text-[var(--dash-text)]">Add New Version</h3>
+			<div class="space-y-3">
 				<div>
 					<label for="new-name" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
 						Name
@@ -412,7 +451,8 @@
 		</form>
 	{/if}
 
-	<!-- Versions List -->
+	<!-- Versions: one row each. The name opens the version's page; the row
+	     itself is not a link, because it holds links and a form of its own. -->
 	{#if versions.length === 0 && !showAddForm}
 		<EmptyState
 			icon={faFileAlt}
@@ -421,167 +461,81 @@
 			actionLabel="Add First Version"
 			onAction={() => (showAddForm = true)}
 		/>
-	{:else}
-		<div class="space-y-3">
+	{:else if versions.length > 0}
+		<div
+			class="divide-y divide-[var(--dash-border)] overflow-hidden rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)]"
+		>
+			<div
+				class="doc-row doc-row-head bg-[var(--dash-bg)] text-xs font-medium tracking-wide text-[var(--dash-text-muted)] uppercase"
+			>
+				<span>Version</span>
+				<span>Resume</span>
+				<span>CV</span>
+				<span class="text-right">PDFs</span>
+			</div>
 			{#each versions as version (version.id)}
-				<ItemCard
-					id={version.id}
-					href={resolve('/(app)/profile/resume/[id]', { id: String(version.id) })}
-					icon={faFileAlt}
-					iconColor="text-indigo-600"
-				>
-					{#snippet title()}
-						{getDisplayName(version)}
-					{/snippet}
-
-					{#snippet badges()}
-						{#if isPublicResume(version.id)}
-							<span
-								class="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--dash-info-light)] px-2 py-0.5 align-middle text-xs text-[var(--dash-info)]"
+				<div class="doc-row">
+					<div class="min-w-0">
+						<div class="flex min-w-0 items-center gap-2">
+							<a
+								href={resolve('/(app)/profile/resume/[id]', { id: String(version.id) })}
+								class="truncate text-sm font-medium text-[var(--dash-text)] hover:text-[var(--dash-primary)] hover:underline"
+								title={getDisplayName(version)}
 							>
-								<FontAwesomeIcon icon={faGlobe} class="h-3 w-3" />
-								Public Resume
-							</span>
-						{/if}
-						{#if isPublicCv(version.id)}
-							<span
-								class="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--dash-info-light)] px-2 py-0.5 align-middle text-xs text-[var(--dash-info)]"
-							>
-								<FontAwesomeIcon icon={faGlobe} class="h-3 w-3" />
-								Public CV
-							</span>
-						{/if}
-					{/snippet}
-
-					{#snippet subtitle()}
+								{getDisplayName(version)}
+							</a>
+							{#if isPublicResume(version.id)}
+								<span class="public-badge" title="Shown as your public resume">
+									<FontAwesomeIcon icon={faGlobe} class="h-2.5 w-2.5" />
+									Resume
+								</span>
+							{/if}
+							{#if isPublicCv(version.id)}
+								<span class="public-badge" title="Shown as your public CV">
+									<FontAwesomeIcon icon={faGlobe} class="h-2.5 w-2.5" />
+									CV
+								</span>
+							{/if}
+						</div>
 						{#if version.date_created}
-							Created {formatDate(version.date_created)}
-						{/if}
-					{/snippet}
-
-					<!-- Below the card's link: it holds links and buttons of its own. -->
-					{#snippet footer()}
-						{#if data.selectedProfile?.slug}
-							{@const ps = data.selectedProfile.slug}
-							{@const vs = version.slug ?? ''}
-							<div class="space-y-3">
-								<div class="flex gap-3">
-									<div class="rounded-lg border border-[var(--dash-border)] px-4 py-3 text-center">
-										<p class="mb-2 text-sm font-semibold text-[var(--dash-text)]">Resume</p>
-										<div class="flex items-center justify-center gap-1.5">
-											<!-- eslint-disable svelte/no-navigation-without-resolve -->
-											<a
-												href={profileDocUrl({
-													profileSlug: ps,
-													docType: 'resume',
-													versionSlug: vs,
-													isPublicVersion: isPublicResume(version.id),
-													template: selectedTemplate,
-													locale: selectedLocale
-												})}
-												target="_blank"
-												class="dash-link-ext"
-											>
-												HTML
-											</a>
-											<a
-												href={profileDocUrl({
-													profileSlug: ps,
-													docType: 'resume',
-													versionSlug: vs,
-													isPublicVersion: isPublicResume(version.id),
-													pdf: true,
-													template: selectedTemplate,
-													locale: selectedLocale
-												})}
-												target="_blank"
-												class="dash-link-ext"
-											>
-												PDF
-											</a>
-											<!-- eslint-enable svelte/no-navigation-without-resolve -->
-										</div>
-									</div>
-									<div class="rounded-lg border border-[var(--dash-border)] px-4 py-3 text-center">
-										<p class="mb-2 text-sm font-semibold text-[var(--dash-text)]">CV</p>
-										<div class="flex items-center justify-center gap-1.5">
-											<!-- eslint-disable svelte/no-navigation-without-resolve -->
-											<a
-												href={profileDocUrl({
-													profileSlug: ps,
-													docType: 'cv',
-													versionSlug: vs,
-													isPublicVersion: isPublicCv(version.id),
-													template: selectedTemplate,
-													locale: selectedLocale
-												})}
-												target="_blank"
-												class="dash-link-ext"
-											>
-												HTML
-											</a>
-											<a
-												href={profileDocUrl({
-													profileSlug: ps,
-													docType: 'cv',
-													versionSlug: vs,
-													isPublicVersion: isPublicCv(version.id),
-													pdf: true,
-													template: selectedTemplate,
-													locale: selectedLocale
-												})}
-												target="_blank"
-												class="dash-link-ext"
-											>
-												PDF
-											</a>
-											<!-- eslint-enable svelte/no-navigation-without-resolve -->
-										</div>
-									</div>
-								</div>
-								{#if generatingSlug === version.slug}
-									<span class="dash-link-ext pointer-events-none !bg-amber-500/10 !text-amber-600">
-										<FontAwesomeIcon icon={faCog} class="h-3 w-3 animate-spin" />
-										Generating...
-									</span>
-								{:else if generatedSlug === version.slug}
-									<span class="dash-link-ext pointer-events-none !bg-green-500/10 !text-green-600">
-										<FontAwesomeIcon icon={faCheckCircle} class="h-3 w-3" />
-										PDFs generated
-									</span>
-								{:else}
-									{@const hasPdfs = version.hasResumePdf && version.hasCvPdf}
-									{@const current = hasPdfs && !version.pdfsOutOfDate}
-									<form
-										method="POST"
-										action="?/generateExports"
-										use:enhance={() => handleGenerateSubmit(version.slug ?? '')}
-										class="inline"
-									>
-										<input type="hidden" name="slug" value={version.slug} />
-										<input type="hidden" name="template" value={selectedTemplate} />
-										<input type="hidden" name="locale" value={selectedLocale} />
-										<button
-											type="submit"
-											title={version.pdfsOutOfDate
-												? 'Your profile or this version changed after these PDFs were made'
-												: undefined}
-											class="dash-link-ext border border-[var(--dash-border)] {current
-												? '!bg-[var(--dash-bg)] !text-[var(--dash-text-secondary)] hover:!bg-[var(--dash-primary)]/10 hover:!text-[var(--dash-primary)]'
-												: '!bg-amber-500/10 !text-amber-600 hover:!bg-amber-500/20'}"
-										>
-											<FontAwesomeIcon icon={hasPdfs ? faSync : faFilePdf} class="h-3 w-3" />
-											{#if version.pdfsOutOfDate}Out of date ·{/if}
-											{hasPdfs
-												? `Regenerate ${templateLabel} PDFs`
-												: `Generate ${templateLabel} PDFs`}{localeLabel}
-										</button>
-									</form>
-								{/if}
+							<div class="mt-0.5 text-xs text-[var(--dash-text-muted)]">
+								Created {formatDate(version.date_created)}
 							</div>
 						{/if}
-					{/snippet}
-				</ItemCard>
+					</div>
+
+					{#if data.selectedProfile?.slug}
+						<!-- eslint-disable svelte/no-navigation-without-resolve -->
+						{#each ['resume', 'cv'] as const as docType (docType)}
+							<div class="doc-links">
+								<span class="w-14 text-xs text-[var(--dash-text-muted)] sm:hidden">
+									{docType === 'resume' ? 'Resume' : 'CV'}
+								</span>
+								<a href={docUrl(version, docType)} target="_blank">HTML</a>
+								<span class="text-[var(--dash-border)]">·</span>
+								<a href={docUrl(version, docType, true)} target="_blank">PDF</a>
+							</div>
+						{/each}
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
+
+						<form
+							method="POST"
+							action="?/generateExports"
+							use:enhance={() => handleGenerateSubmit(version.slug ?? '')}
+							class="sm:text-right"
+						>
+							<input type="hidden" name="slug" value={version.slug} />
+							<input type="hidden" name="template" value={selectedTemplate} />
+							<input type="hidden" name="locale" value={selectedLocale} />
+							{@render pdfButton(
+								version.slug ?? '',
+								version.hasResumePdf && version.hasCvPdf,
+								version.pdfsOutOfDate,
+								`the ${templateLabel} resume and CV PDFs${localeLabel}`
+							)}
+						</form>
+					{/if}
+				</div>
 			{/each}
 		</div>
 	{/if}
@@ -592,57 +546,142 @@
 	{#if data.selectedProfile?.slug}
 		{@const lang = selectedLocale === 'en' ? '' : `?lang=${selectedLocale}`}
 		{@const base = resolve('/p/[slug]/(document)/complete', { slug: data.selectedProfile.slug })}
-		<div class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-4">
-			<p class="text-sm font-medium text-[var(--dash-text)]">Complete profile{localeLabel}</p>
-			<p class="mt-1 mb-3 text-xs text-[var(--dash-text-muted)]">
-				Everything on your profile in one document: every role, achievement, project, skill and
-				course. What you kept off your resumes and CVs comes after what you show, and each skill
-				prints with its level and years. For an agency that tailors your CV in its own template.
-				Only you can open it.
-			</p>
-			<div class="flex flex-wrap items-center gap-1.5">
+		{@const { stored, outOfDate } = data.completeExports}
+		<div class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)]">
+			<div class="doc-row doc-row-complete">
+				<div class="min-w-0">
+					<div class="text-sm font-medium text-[var(--dash-text)]">
+						Complete profile{localeLabel}
+					</div>
+					<p class="mt-0.5 text-xs text-[var(--dash-text-muted)]">
+						Every role, achievement, project, skill and course in one document, with what you keep
+						off your resumes and CVs after what you show and each skill's level and years. For an
+						agency that tailors your CV in its own template. Only you can open it.
+					</p>
+				</div>
 				<!-- eslint-disable svelte/no-navigation-without-resolve -->
-				<a href="{base}{lang}" target="_blank" class="dash-link-ext">HTML</a>
-				{#if data.completeExports.stored}
-					<a href="{base}.pdf{lang}" data-sveltekit-reload class="dash-link-ext">PDF</a>
-					<a href="{base}.docx{lang}" data-sveltekit-reload class="dash-link-ext">Word</a>
-				{/if}
+				<div class="doc-links">
+					<a href="{base}{lang}" target="_blank">HTML</a>
+					{#if stored}
+						<span class="text-[var(--dash-border)]">·</span>
+						<a href="{base}.pdf{lang}" data-sveltekit-reload>PDF</a>
+						<span class="text-[var(--dash-border)]">·</span>
+						<a href="{base}.docx{lang}" data-sveltekit-reload>Word</a>
+					{/if}
+				</div>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				{#if generatingSlug === COMPLETE}
-					<span class="dash-link-ext pointer-events-none !bg-amber-500/10 !text-amber-600">
-						<FontAwesomeIcon icon={faCog} class="h-3 w-3 animate-spin" />
-						Generating...
-					</span>
-				{:else if generatedSlug === COMPLETE}
-					<span class="dash-link-ext pointer-events-none !bg-green-500/10 !text-green-600">
-						<FontAwesomeIcon icon={faCheckCircle} class="h-3 w-3" />
-						PDF and Word generated
-					</span>
-				{:else}
-					{@const { stored, outOfDate } = data.completeExports}
-					<form
-						method="POST"
-						action="?/generateComplete"
-						use:enhance={() => handleGenerateSubmit(COMPLETE)}
-						class="inline"
-					>
-						<input type="hidden" name="locale" value={selectedLocale} />
-						<button
-							type="submit"
-							disabled={generatingSlug !== null}
-							title={outOfDate ? 'Your profile changed after these files were made' : undefined}
-							class="dash-link-ext border border-[var(--dash-border)] disabled:opacity-50 {stored &&
-							!outOfDate
-								? '!bg-[var(--dash-bg)] !text-[var(--dash-text-secondary)] hover:!bg-[var(--dash-primary)]/10 hover:!text-[var(--dash-primary)]'
-								: '!bg-amber-500/10 !text-amber-600 hover:!bg-amber-500/20'}"
-						>
-							<FontAwesomeIcon icon={stored ? faSync : faFilePdf} class="h-3 w-3" />
-							{#if outOfDate}Out of date ·{/if}
-							{stored ? 'Regenerate PDF and Word' : 'Generate PDF and Word'}
-						</button>
-					</form>
-				{/if}
+				<form
+					method="POST"
+					action="?/generateComplete"
+					use:enhance={() => handleGenerateSubmit(COMPLETE)}
+					class="sm:text-right"
+				>
+					<input type="hidden" name="locale" value={selectedLocale} />
+					{@render pdfButton(COMPLETE, stored, outOfDate, `the PDF and Word files${localeLabel}`)}
+				</form>
 			</div>
 		</div>
 	{/if}
 </div>
+
+<style>
+	/* A version row: name, resume links, CV links, PDF button. Stacks on mobile. */
+	.doc-row {
+		display: flex;
+		flex-direction: column;
+		gap: 0.375rem;
+		padding: 0.75rem 1rem;
+	}
+	/* Column labels; on mobile each cell labels itself instead. */
+	.doc-row-head {
+		display: none;
+		padding-top: 0.5rem;
+		padding-bottom: 0.5rem;
+	}
+	@media (min-width: 640px) {
+		.doc-row {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) 7.5rem 7.5rem 9.5rem;
+			align-items: center;
+			gap: 1rem;
+		}
+		/* The complete profile has one links column, spanning resume and CV. */
+		.doc-row-complete {
+			grid-template-columns: minmax(0, 1fr) 16rem 9.5rem;
+		}
+	}
+
+	.doc-links {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+		font-size: 0.875rem;
+	}
+	.doc-links a {
+		color: var(--dash-primary);
+	}
+	.doc-links a:hover {
+		text-decoration: underline;
+	}
+
+	.public-badge {
+		display: inline-flex;
+		flex-shrink: 0;
+		align-items: center;
+		gap: 0.25rem;
+		border-radius: 9999px;
+		background: var(--dash-info-light);
+		color: var(--dash-info);
+		padding: 0.0625rem 0.5rem;
+		font-size: 0.6875rem;
+		font-weight: 500;
+	}
+
+	.pdf-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+		border: 1px solid var(--dash-border);
+		border-radius: 0.375rem;
+		padding: 0.25rem 0.625rem;
+		font-size: 0.75rem;
+		font-weight: 500;
+		white-space: nowrap;
+		transition:
+			color 0.15s,
+			background-color 0.15s,
+			border-color 0.15s;
+	}
+
+	.segmented {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 0.125rem;
+		border: 1px solid var(--dash-border);
+		border-radius: 0.5rem;
+		background: var(--dash-bg);
+		padding: 0.125rem;
+	}
+	.segmented button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+		cursor: pointer;
+		border-radius: 0.375rem;
+		padding: 0.25rem 0.625rem;
+		font-size: 0.875rem;
+		color: var(--dash-text-secondary);
+		transition:
+			color 0.15s,
+			background-color 0.15s;
+	}
+	.segmented button:hover {
+		color: var(--dash-text);
+	}
+	.segmented button.active {
+		background: var(--dash-card);
+		color: var(--dash-text);
+		font-weight: 500;
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+	}
+</style>
