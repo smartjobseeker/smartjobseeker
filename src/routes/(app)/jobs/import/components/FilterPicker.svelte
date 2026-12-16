@@ -86,31 +86,45 @@
 	}
 </script>
 
-<!-- Non-compact: 2-column grid on wide screens so the short single-select
-     dropdowns pair up; multi-select checkbox rows span both columns since
-     they can have many chips. Compact mode (inline use in the add form's
-     suggestion cards) stays single-column. -->
-<div class={compact ? 'space-y-3' : 'grid grid-cols-1 gap-x-6 gap-y-3 lg:grid-cols-2'}>
+<!-- Two columns on wider screens either way. Non-compact (the task page's
+     own section) lets the multi-select rows span both columns, since it has
+     the room; compact (the add form) keeps every group to one column, so the
+     block stays about as tall as the search fields above it. Multi-select
+     values are pill toggles rather than bare checkboxes: they read as "pick
+     any of these" at a glance and take a third of the width. -->
+<div
+	class={compact
+		? 'grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2'
+		: 'grid grid-cols-1 gap-x-6 gap-y-3 lg:grid-cols-2'}
+>
 	{#each SEARCH_FILTER_NAMES as name (name)}
 		{@const def = SEARCH_FILTER_DEFINITIONS[name]}
 		{#if MULTI_SELECT.has(name)}
-			<div class={compact ? '' : 'lg:col-span-2'}>
-				<p class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]">
+			<div class={compact ? '' : 'lg:col-span-2'} role="group" aria-label={def.label}>
+				<p class="mb-1.5 block text-xs font-medium text-[var(--dash-text-secondary)]">
 					{def.label} <span class="font-normal text-[var(--dash-text-muted)]">(any of)</span>
 				</p>
-				<div class="flex flex-wrap gap-{compact ? '2' : '3'}">
+				<div class="flex flex-wrap gap-1.5">
 					{#each Object.entries(def.values) as [valueKey, label] (valueKey)}
 						{#if valueKey !== 'any'}
-							<label
-								class="inline-flex cursor-pointer items-center gap-1.5 text-sm text-[var(--dash-text)]"
-							>
+							<label class="cursor-pointer">
 								<input
 									type="checkbox"
 									checked={isChecked(name, valueKey)}
 									onchange={(e) => toggleChecked(name, valueKey, e.currentTarget.checked)}
-									class="rounded border-[var(--dash-border)]"
+									class="peer sr-only"
 								/>
-								{label}
+								<span
+									class="
+										inline-block rounded-full border border-[var(--dash-border)] px-3 py-1 text-xs
+										text-[var(--dash-text-secondary)] transition-colors select-none
+										peer-checked:border-[var(--dash-primary)] peer-checked:bg-[var(--dash-primary)]
+										peer-checked:text-white peer-focus-visible:ring-2
+										peer-focus-visible:ring-[var(--dash-primary)] hover:border-[var(--dash-primary)]
+									"
+								>
+									{label}
+								</span>
 							</label>
 						{/if}
 					{/each}

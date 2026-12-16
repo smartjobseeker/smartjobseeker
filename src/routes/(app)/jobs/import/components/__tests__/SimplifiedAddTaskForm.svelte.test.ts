@@ -132,7 +132,7 @@ describe('SimplifiedAddTaskForm — adding a site we do not have yet', () => {
 
 		expect((screen.getByLabelText('Site') as HTMLInputElement).value).toBe('');
 		expect(hiddenValue(container, 'platform_id')).toBeNull();
-		expect((screen.getByRole('button', { name: /Add Task/ }) as HTMLButtonElement).disabled).toBe(
+		expect((screen.getByRole('button', { name: /Add task/ }) as HTMLButtonElement).disabled).toBe(
 			true
 		);
 	});
@@ -144,7 +144,7 @@ describe('SimplifiedAddTaskForm — adding a site we do not have yet', () => {
 		expect(screen.getByLabelText(/Job search URL/)).toBeDefined();
 		// The keyword box used to be hidden for custom sites, on the assumption
 		// that a pasted URL already carried the search.
-		expect(screen.getByLabelText(/Search keywords/)).toBeDefined();
+		expect(screen.getByLabelText(/Keywords/)).toBeDefined();
 		// The login-page field was the wrong question at the wrong time: on its
 		// own it does nothing, and at add time the user rarely knows the answer.
 		expect(screen.queryByLabelText(/Login page URL/)).toBeNull();
@@ -154,7 +154,7 @@ describe('SimplifiedAddTaskForm — adding a site we do not have yet', () => {
 		const container = renderForm(null);
 		await pickOtherSite(container);
 		await fill(/Job search URL/, 'https://acme.example.com/jobs');
-		await fill(/Search keywords/, 'python developer');
+		await fill(/Keywords/, 'python developer');
 
 		expect(hiddenValue(container, 'platform_is_new')).toBe('true');
 		expect(hiddenValue(container, 'platform_url')).toBe('https://acme.example.com');
@@ -207,7 +207,7 @@ describe('SimplifiedAddTaskForm — adding a site we do not have yet', () => {
 		await fill(/Job search URL/, 'acme.example.com/jobs');
 
 		expect(screen.getByText(/Enter a full URL including https/)).toBeDefined();
-		const submit = screen.getByRole('button', { name: /Add Task/ }) as HTMLButtonElement;
+		const submit = screen.getByRole('button', { name: /Add task/ }) as HTMLButtonElement;
 		expect(submit.disabled).toBe(true);
 	});
 });
