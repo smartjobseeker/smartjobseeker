@@ -24,6 +24,7 @@
 import { prepareJobTextForLlm } from './posting-text';
 import { type ExtractedHeader, sanitizeExtractedHeader } from './extracted-header';
 import { recoverPostingHeader } from './header-recovery';
+import { closingDateOrNull } from './closing-date';
 import { profileOwnerId, runProfileAiChat } from '#lib/server/ai-chat/job-utils.ts';
 import {
 	glance,
@@ -61,6 +62,8 @@ export interface ParsedJobDescription {
 	company: string | null;
 	job_poster: string | null;
 	date_posted: Date | null;
+	/** The last day to apply, YYYY-MM-DD, when the posting states one. */
+	closes_on: string | null;
 	location: string | null;
 	remote: string | null;
 	experience_levels: string[] | null;
@@ -87,6 +90,7 @@ type ExtractJobDataResponse = {
 	company?: string | null;
 	job_poster?: string | null;
 	date_posted?: string | null;
+	closes_on?: string | null;
 	location?: string | null;
 	remote?: string | null;
 	experience_levels?: string[] | null;
@@ -278,6 +282,7 @@ async function extractJob(text: string, opts: JobParseOptions): Promise<JobParse
 		company: header.company,
 		job_poster: header.job_poster,
 		date_posted: finalDatePosted,
+		closes_on: closingDateOrNull(data.closes_on),
 		location: header.location,
 		remote: data.remote ?? null,
 		experience_levels: data.experience_levels ?? null,

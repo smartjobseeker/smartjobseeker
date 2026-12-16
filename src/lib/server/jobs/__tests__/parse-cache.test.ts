@@ -11,6 +11,7 @@ function makeParsed(title: string): ParsedJobDescription {
 		company: null,
 		job_poster: null,
 		date_posted: null,
+		closes_on: null,
 		location: null,
 		remote: null,
 		experience_levels: null,

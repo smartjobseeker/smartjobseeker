@@ -38,6 +38,7 @@ export interface JobFieldValues {
 	office_location: string | null;
 	source_url: string | null;
 	date_posted: string | null;
+	closes_on: string | null;
 	salary_min: number | null;
 	salary_max: number | null;
 	salary_currency: string | null;
@@ -154,6 +155,7 @@ export async function applyJobFields(jobId: number, fields: JobFieldValues): Pro
 			source_url: fields.source_url,
 			job_platform_id: await detectPlatformId(fields.source_url),
 			date_posted: datePostedOrNull(fields.date_posted),
+			closes_on: datePostedOrNull(fields.closes_on),
 			salary_min: fields.salary_min,
 			salary_max: fields.salary_max,
 			salary_currency: fields.salary_currency,

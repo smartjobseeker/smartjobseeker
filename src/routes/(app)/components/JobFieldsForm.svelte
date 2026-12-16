@@ -14,6 +14,7 @@
 		office_location: string;
 		source_url: string;
 		date_posted: string;
+		closes_on: string;
 		salary_min: string;
 		salary_max: string;
 		salary_currency: string;
@@ -31,6 +32,7 @@
 			office_location: '',
 			source_url: '',
 			date_posted: '',
+			closes_on: '',
 			salary_min: '',
 			salary_max: '',
 			salary_currency: '',
@@ -175,19 +177,32 @@
 					class={inputClass}
 				/>
 			</div>
-			<div>
-				<label for="{idPrefix}-posted" class={labelClass}>Date posted</label>
-				<input
-					id="{idPrefix}-posted"
-					name="date_posted"
-					type="date"
-					{disabled}
-					bind:value={fields.date_posted}
-					class={inputClass}
-				/>
-				{#if datePostedHint}
-					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">{datePostedHint}</p>
-				{/if}
+			<div class="grid grid-cols-2 gap-4">
+				<div>
+					<label for="{idPrefix}-posted" class={labelClass}>Date posted</label>
+					<input
+						id="{idPrefix}-posted"
+						name="date_posted"
+						type="date"
+						{disabled}
+						bind:value={fields.date_posted}
+						class={inputClass}
+					/>
+					{#if datePostedHint}
+						<p class="mt-1 text-xs text-[var(--dash-text-muted)]">{datePostedHint}</p>
+					{/if}
+				</div>
+				<div>
+					<label for="{idPrefix}-closes" class={labelClass}>Applications close</label>
+					<input
+						id="{idPrefix}-closes"
+						name="closes_on"
+						type="date"
+						{disabled}
+						bind:value={fields.closes_on}
+						class={inputClass}
+					/>
+				</div>
 			</div>
 		</div>
 		<div>

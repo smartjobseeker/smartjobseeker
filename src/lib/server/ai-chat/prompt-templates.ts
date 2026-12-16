@@ -1332,6 +1332,12 @@ Extract the following fields:
   * Do NOT calculate or convert dates - return the raw text exactly as it appears
   * Common locations: near the title, in metadata sections, at the bottom of the posting (but separate from similar jobs section)
   * If no date is visible anywhere for the main job, return null
+- closes_on: The last day applications are accepted for the MAIN job, when the posting states one
+  * Labels: "Apply by", "Closing date", "Deadline", "Applications close", "Respond before", "Sluitingsdatum", "Reageren voor", "Reageren kan tot", "Bewerbungsfrist", "Date limite"
+  * Return it as "YYYY-MM-DD" ("Closing date: 14 March 2027" → "2027-03-14", "Reageren voor 5 februari 2027" → "2027-02-05")
+  * When the posting gives a day and month but no year, return "MM-DD" ("Apply by 14 March" → "03-14"). Never guess a year
+  * A start date, a contract end date or an interview date is NOT a closing date. "ASAP", "rolling" or "until filled" → null
+  * If no closing date is stated, return null
 - location: Physical office location - extract EXACTLY as written in the posting, preserving the original text verbatim. Do NOT normalize, expand abbreviations, or reformat location names.
   * Labels: "Location", "Locatie", "Standplaats", "Werklocatie", "Plaats", "Regio", "Work City", "Based in", "Office", "Kantoor"
   * Also capture office cities mentioned inline in the description, not just in a dedicated location field ("we are hiring a data engineer in Lisbon" → "Lisbon"; "remote-first with the option to work from offices in Mannheim or Madrid" → "Mannheim or Madrid")
@@ -1580,6 +1586,39 @@ Return only JSON: {"title": {...}|null, "company": {...}|null, "job_poster": {..
 {{posting}}
 
 Return the header as JSON.`
+	},
+
+	split_job_postings: {
+		// Where each posting starts and ends, not the postings themselves: the
+		// app cuts the text at these lines, so what is stored is what the user
+		// gave, never the model's copy of it. A judgement about structure, so
+		// temperature 0 like the other extraction prompts.
+		//
+		// The cases it is held to are the `split-job-postings` llm:smoke cases:
+		// a broker mail listing several assignments, a document of openings, a
+		// single long posting followed by "similar jobs" (must stay one), a
+		// Dutch posting, and a mail thread quoting the same posting twice.
+		temperature: 0,
+		system_prompt: `You find the separate job postings in a text a job seeker pasted or uploaded: a recruiter's or broker's mail, a document listing open positions, a copied vacancy page. Each line of the text is numbered ("12| ...").
+
+A posting is one opening: one role someone could apply to, with whatever the text says about it (the client, the work, requirements, rate, location, dates). Return where each posting starts and ends, by line number.
+
+Rules:
+- Several openings listed one after another (a broker's weekly overview, "we have these assignments for you", a table of contents followed by each role) are several postings, one per opening.
+- ONE posting that ends with "similar jobs", "related vacancies", "people also viewed", "more jobs at this company" or a list of other roles is ONE posting. Leave the list out of its range; never return the listed roles as postings of their own. The same goes for a list of other openings in a footer or sidebar.
+- Text that only quotes an earlier mail ("> ...", "On Monday ... wrote:", "Van: ... Verzonden: ...") may contain the same posting again. Return each opening ONCE, using the most complete copy.
+- Greetings, the sender's introduction, signatures, unsubscribe footers and legal disclaimers belong to no posting. Leave them out.
+- A section of a posting is not a posting: "Requirements", "About us", "What we offer", "Functie-eisen", "Wat bieden wij" are parts of the posting around them.
+- The text can be in any language. Judge by structure and meaning, not by English words.
+- Ranges are in order and do not overlap. start_line is the posting's first line (usually its title), end_line its last.
+- title is the role as the text names it, copied as written. null when the text does not name one.
+- If the text contains no job posting at all, return an empty list.
+
+Return only JSON: {"postings": [{"start_line": 1, "end_line": 40, "title": "..."}]}.`,
+		user_prompt: `TEXT:
+{{numberedText}}
+
+Return the postings as JSON.`
 	},
 
 	compact_job_description: {

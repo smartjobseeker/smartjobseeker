@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mockGetSelectedProfileId = vi.hoisted(() => vi.fn());
 const mockParseJobDescription = vi.hoisted(() => vi.fn());
 const mockRememberParse = vi.hoisted(() => vi.fn());
+const mockFindHeldDuplicate = vi.hoisted(() => vi.fn());
 
 vi.mock('#lib/server/profile/selected-profile.ts', () => ({
 	getSelectedProfileId: mockGetSelectedProfileId
@@ -21,6 +22,10 @@ vi.mock('#lib/server/jobs/parse-job-description.ts', () => ({
 vi.mock('#lib/server/jobs/parse-cache.ts', () => ({
 	parseCacheKey: vi.fn(() => 'token-1'),
 	rememberParse: mockRememberParse
+}));
+
+vi.mock('#lib/server/jobs/held-duplicate.ts', () => ({
+	findHeldDuplicate: mockFindHeldDuplicate
 }));
 
 const { POST } = await import('../+server');
@@ -50,6 +55,7 @@ function parsed(overrides: Record<string, unknown> = {}) {
 		experience_levels: ['senior'],
 		source_url: null,
 		date_posted: null,
+		closes_on: null,
 		salary_min: null,
 		salary_max: null,
 		salary_currency: null,
@@ -66,6 +72,7 @@ function parsed(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
 	vi.clearAllMocks();
 	mockGetSelectedProfileId.mockResolvedValue(12);
+	mockFindHeldDuplicate.mockResolvedValue(null);
 });
 
 describe('POST /api/jobs/parse-description', () => {
@@ -108,6 +115,30 @@ describe('POST /api/jobs/parse-description', () => {
 		const body = await (await POST(createEvent({ description: 'a posting' }))).json();
 		expect(body.fields.title).toBeNull();
 		expect(body.suggestions).toEqual({ title: 'Developer AI & procesautomatisering (BZB)' });
+	});
+
+	it('returns the closing date it read', async () => {
+		mockParseJobDescription.mockResolvedValue(parsed({ closes_on: '2027-03-14' }));
+		const body = await (await POST(createEvent({ description: 'a posting' }))).json();
+		expect(body.fields.closes_on).toBe('2027-03-14');
+	});
+
+	it('names a job the profile already holds that this looks like', async () => {
+		mockParseJobDescription.mockResolvedValue(parsed());
+		mockFindHeldDuplicate.mockResolvedValue({
+			id: 7,
+			title: 'Semantic AI Engineer',
+			company: 'Northwind'
+		});
+		const body = await (
+			await POST(createEvent({ description: 'a posting', source_url: 'https://x.example/1' }))
+		).json();
+		expect(mockFindHeldDuplicate).toHaveBeenCalledWith(12, {
+			source_url: 'https://x.example/1',
+			title: 'Semantic AI Engineer',
+			company: 'Northwind'
+		});
+		expect(body.duplicate).toEqual({ id: 7, title: 'Semantic AI Engineer', company: 'Northwind' });
 	});
 
 	it('degrades to ok:false when extraction returns nothing', async () => {

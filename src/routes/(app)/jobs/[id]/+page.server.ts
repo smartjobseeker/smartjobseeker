@@ -155,6 +155,7 @@ async function reparseAndRescore(
 			soft_skills: parsed.soft_skills,
 			// date_posted is a Drizzle date() column (string mode).
 			date_posted: parsed.date_posted ? parsed.date_posted.toISOString().split('T')[0] : null,
+			closes_on: parsed.closes_on,
 			ai_chat_extraction: parsed.ai_chat_extraction,
 			date_updated: new Date()
 		})
@@ -721,6 +722,7 @@ export const actions: Actions = {
 			office_location: strOrNull(formData.get('office_location')),
 			source_url: strOrNull(formData.get('source_url')),
 			date_posted: strOrNull(formData.get('date_posted')),
+			closes_on: strOrNull(formData.get('closes_on')),
 			salary_min: parseIntOrNull(formData.get('salary_min')),
 			salary_max: parseIntOrNull(formData.get('salary_max')),
 			salary_currency: strOrNull(formData.get('salary_currency')),

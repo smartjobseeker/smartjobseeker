@@ -105,7 +105,9 @@ describe('createApplication', () => {
 		expect(insertedInto(job_importers)).toEqual({
 			job_id: result.jobId,
 			profile_id: 7,
-			source: 'manual'
+			source: 'manual',
+			// An application adds one job; only an upload of several has a batch.
+			batch_id: null
 		});
 		expect(mockTriggerMatch).toHaveBeenCalledWith(7, result.jobId);
 		expect(insertedInto(applications)).toMatchObject({ job_id: result.jobId });

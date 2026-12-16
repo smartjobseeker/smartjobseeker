@@ -18,6 +18,7 @@ import { requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { getSelectedProfileId } from '#lib/server/profile/selected-profile.ts';
 import { parseJobDescription } from '#lib/server/jobs/parse-job-description.ts';
 import { parseCacheKey, rememberParse } from '#lib/server/jobs/parse-cache.ts';
+import { findHeldDuplicate } from '#lib/server/jobs/held-duplicate.ts';
 import {
 	normalizeExperienceLevels,
 	normalizeJobType,
@@ -72,9 +73,18 @@ export const POST: RequestHandler = async ({ locals, cookies, request }) => {
 	// city — mirrors the split in createApplication and upsertJob.
 	const officeLocation = rawLocation && normalizeWorkLocation(rawLocation) ? null : rawLocation;
 
+	// A job the profile already holds that this looks like. The list of
+	// several postings unticks it; the single form asks again when it is sent.
+	const duplicate = await findHeldDuplicate(profileId, {
+		source_url: sourceUrl ?? parsed.source_url,
+		title: parsed.title,
+		company: parsed.company
+	});
+
 	return json({
 		ok: true,
 		token,
+		duplicate,
 		// Fields the review form exposes as editable inputs.
 		fields: {
 			title: parsed.title,
@@ -86,6 +96,7 @@ export const POST: RequestHandler = async ({ locals, cookies, request }) => {
 			experience_levels: normalizeExperienceLevels(parsed.experience_levels ?? null) ?? [],
 			source_url: parsed.source_url,
 			date_posted: parsed.date_posted ? parsed.date_posted.toISOString().split('T')[0] : null,
+			closes_on: parsed.closes_on,
 			salary_min: parsed.salary_min,
 			salary_max: parsed.salary_max,
 			salary_currency: parsed.salary_currency,

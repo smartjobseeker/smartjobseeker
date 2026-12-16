@@ -39,7 +39,8 @@ export function readManualJobFields(formData: FormData): ManualJobInput {
 		work_location: strArrayOrNull(formData.getAll('work_location')),
 		job_types: strArrayOrNull(formData.getAll('job_types')),
 		experience_levels: strArrayOrNull(formData.getAll('experience_levels')),
-		date_posted: strOrNull(formData.get('date_posted'))
+		date_posted: strOrNull(formData.get('date_posted')),
+		closes_on: strOrNull(formData.get('closes_on'))
 	};
 }
 
@@ -61,7 +62,8 @@ function describesTheJob(job: ManualJobInput): boolean {
 		job.work_location ||
 		job.job_types ||
 		job.experience_levels ||
-		job.date_posted
+		job.date_posted ||
+		job.closes_on
 	);
 }
 

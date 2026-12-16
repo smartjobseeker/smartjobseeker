@@ -16,6 +16,7 @@ const mockParseCacheKey = vi.fn();
 const mockRecallParse = vi.fn();
 const mockInsertManualJob = vi.fn();
 const mockFindHeldDuplicate = vi.fn();
+const mockAddJobBatch = vi.fn();
 
 vi.mock('../../../../profile/utils', () => ({
 	getSelectedProfileId: (...a: unknown[]) => mockGetSelectedProfileId(...a)
@@ -33,6 +34,9 @@ vi.mock('#lib/server/jobs/add-manual-job.ts', async (importOriginal) => ({
 }));
 vi.mock('#lib/server/jobs/held-duplicate.ts', () => ({
 	findHeldDuplicate: (...a: unknown[]) => mockFindHeldDuplicate(...a)
+}));
+vi.mock('#lib/server/jobs/add-job-batch.ts', () => ({
+	addJobBatch: (...a: unknown[]) => mockAddJobBatch(...a)
 }));
 vi.mock('#lib/server/db/index.ts', () => ({ db: {}, dbDirect: {} }));
 
@@ -149,5 +153,77 @@ describe('add-job action', () => {
 			company: null
 		});
 		expect(mockParseJobDescription).not.toHaveBeenCalled();
+	});
+});
+
+describe('add-job action, several postings', () => {
+	const BATCH = '0b6c6c0e-6d0f-4a43-9d8e-1f0f3f1d2a10';
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockGetSelectedProfileId.mockResolvedValue(12);
+		mockAddJobBatch.mockResolvedValue({ batchId: BATCH, jobIds: [1, 2] });
+	});
+
+	it('writes the ticked postings as one batch and goes to it', async () => {
+		const postings = [
+			{
+				title: ' Data Engineer ',
+				company: 'Acme Corp',
+				office_location: '',
+				closes_on: '2027-03-14',
+				source_url: 'https://jobs.example/1',
+				job_description: 'Data Engineer\nAcme Corp',
+				parse_token: 'tok-1',
+				parse_failed: false
+			},
+			{
+				title: 'x'.repeat(300),
+				company: null,
+				closes_on: '14 March',
+				job_description: 'Something\n',
+				parse_token: null,
+				parse_failed: true
+			}
+		];
+		const { redirect } = await run(createEvent({ postings: JSON.stringify(postings) }));
+		expect(redirect).toMatchObject({ status: 303, location: `/jobs/import/add/${BATCH}` });
+		expect(mockAddJobBatch).toHaveBeenCalledWith(12, [
+			{
+				job: {
+					title: 'Data Engineer',
+					company: 'Acme Corp',
+					office_location: null,
+					source_url: 'https://jobs.example/1',
+					closes_on: '2027-03-14',
+					job_description: 'Data Engineer\nAcme Corp'
+				},
+				parseToken: 'tok-1',
+				parseFailed: false
+			},
+			{
+				job: {
+					title: 'x'.repeat(255),
+					company: null,
+					office_location: null,
+					source_url: null,
+					// Not a date the column takes.
+					closes_on: null,
+					// Untrimmed: the parse token is a hash of this exact text.
+					job_description: 'Something\n'
+				},
+				parseToken: null,
+				parseFailed: true
+			}
+		]);
+		expect(mockInsertManualJob).not.toHaveBeenCalled();
+	});
+
+	it('refuses nothing ticked, a list that is not one, and more than fifty', async () => {
+		for (const postings of ['[]', '{"a":1}', 'not json', JSON.stringify(Array(51).fill({}))]) {
+			const { result } = await run(createEvent({ postings }));
+			expect(result).toMatchObject({ status: 400 });
+		}
+		expect(mockAddJobBatch).not.toHaveBeenCalled();
 	});
 });

@@ -12,6 +12,7 @@
 		faBriefcase,
 		faBuilding,
 		faCalendar,
+		faHourglassHalf,
 		faCheck,
 		faExternalLinkAlt,
 		faGlobe,
@@ -54,6 +55,7 @@
 	import CategoryPill from '#lib/components/CategoryPill.svelte';
 	import { page } from '$app/state';
 	import { formatDateLong, formatDateTime as fmtDateTime } from '#lib/format-date.ts';
+	import { jobClosing } from '#lib/job-closing.ts';
 	import type { TimeFormat } from '#lib/format-date.ts';
 	import { adjacentFor, provenanceFor } from '#lib/match-provenance.ts';
 	import { recommendationOf } from '#lib/match-recommendation.ts';
@@ -73,6 +75,7 @@
 		return live;
 	}
 	let job = $derived(jobState(data.job));
+	let closing = $derived(jobClosing(job.closes_on));
 	let recruiter = $derived(jobRecruiter(job));
 	let match = $derived(data.match);
 	// The server's, overridden by a form action's result until the reload lands.
@@ -164,6 +167,7 @@
 			// `date_posted` is a Drizzle date() column in string mode, so it already
 			// arrives as the YYYY-MM-DD that <input type="date"> wants.
 			date_posted: str(job.date_posted),
+			closes_on: str(job.closes_on),
 			salary_min: str(job.salary_min),
 			salary_max: str(job.salary_max),
 			salary_currency: str(job.salary_currency),
@@ -541,6 +545,21 @@
 								{formatDate(job.date_posted || job.date_created)}
 							</span>
 						</div>
+						{#if closing}
+							<div class="flex items-center gap-1.5">
+								<FontAwesomeIcon
+									icon={faHourglassHalf}
+									class="h-3.5 w-3.5 text-[var(--dash-text-muted)]"
+								/>
+								<span
+									class={closing.tone === 'soon'
+										? 'font-medium text-yellow-600 dark:text-yellow-400'
+										: 'text-[var(--dash-text)]'}
+								>
+									{closing.text}
+								</span>
+							</div>
+						{/if}
 						{#if job.job_platform}
 							<div class="flex items-center gap-1.5">
 								<FontAwesomeIcon icon={faGlobe} class="h-3.5 w-3.5 text-[var(--dash-text-muted)]" />

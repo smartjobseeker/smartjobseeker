@@ -68,6 +68,9 @@ export const extractJobDataSchema = z
 			'Name of recruiter, recruitment agency, or person who posted the job (NOT the hiring company)'
 		),
 		date_posted: optionalNullableString().describe('Date the job was posted (ISO 8601 format)'),
+		closes_on: optionalNullableString().describe(
+			'Last day to apply, as YYYY-MM-DD, or MM-DD when the posting gives no year'
+		),
 		location: optionalNullableString().describe('Physical office location (city, region, country)'),
 		remote: optionalNullableString().describe('Work location type (remote, hybrid, or onsite)'),
 		experience_levels: optionalNullableArray().describe(
@@ -145,6 +148,27 @@ export const extractJobHeaderSchema = z
 		suggested_title: optionalNullableString().describe(
 			'When the posting names no role: a short description of the work, for the applicant to keep or replace'
 		)
+	})
+	.passthrough();
+
+/**
+ * Schema for split_job_postings — where each posting in a pasted text or file
+ * starts and ends, by line number (see jobs/split-postings.ts). Lines, not
+ * text: the app cuts the input itself, so a posting is stored as given.
+ */
+export const splitJobPostingsSchema = z
+	.object({
+		postings: z
+			.array(
+				z
+					.object({
+						start_line: z.number().describe("The posting's first line"),
+						end_line: z.number().describe("The posting's last line"),
+						title: optionalNullableString().describe('The role as the text names it')
+					})
+					.passthrough()
+			)
+			.describe('Each opening in the text, in order, once')
 	})
 	.passthrough();
 
@@ -996,6 +1020,7 @@ export const writeProjectFromInterviewSchema = z.object({
 
 export const aiPromptSchemas = {
 	extract_job_data: extractJobDataSchema,
+	split_job_postings: splitJobPostingsSchema,
 	extract_job_header: extractJobHeaderSchema,
 	derive_record_metadata: deriveRecordMetadataSchema,
 	digest_activity_entry: digestActivityEntrySchema,

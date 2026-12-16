@@ -15,6 +15,7 @@
 		salary_period: string | null;
 		skills_required: unknown;
 		date_posted: Date | string | null;
+		closes_on?: string | null;
 		date_created: Date | string | null;
 		job_platform?: { name: string } | null;
 	}

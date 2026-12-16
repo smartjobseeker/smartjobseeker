@@ -704,6 +704,7 @@ async function currentJobFields(target: CapabilityTarget): Promise<Record<string
 		office_location: job.office_location,
 		source_url: job.source_url,
 		date_posted: job.date_posted,
+		closes_on: job.closes_on,
 		salary_min: job.salary_min,
 		salary_max: job.salary_max,
 		salary_currency: job.salary_currency,
@@ -726,6 +727,7 @@ const editJobDetails: CapabilityDef = {
 		office_location: 'string',
 		source_url: 'string',
 		date_posted: 'string',
+		closes_on: 'string',
 		salary_min: 'int',
 		salary_max: 'int',
 		salary_currency: 'string',
@@ -745,7 +747,7 @@ Field rules, all of which are enforced after you answer:
   other at its old value, which reads as a salary band nobody offered.
 - "salary_currency" is a 3-letter code such as EUR, USD, GBP.
 - "salary_period" is exactly one of: year, month, week, day, hour, project.
-- "date_posted" is YYYY-MM-DD.
+- "date_posted" and "closes_on" (apply-by date): YYYY-MM-DD.
 - "work_location" is a JSON array drawn from: remote, hybrid, onsite.
 - "job_types" is a JSON array drawn from: full_time, part_time, contract, internship.
 - "experience_levels" is a JSON array drawn from: entry, junior, mid, mid_senior,
@@ -775,8 +777,8 @@ Field rules, all of which are enforced after you answer:
 	 * Put the replaced values back, through the same authoritative write.
 	 *
 	 * Merged over a fresh read for exactly the reason `apply` is: the before-image
-	 * holds only the fields that changed, and applyJobFields writes all thirteen.
-	 * Passing it through alone would undo one correction by clearing twelve
+	 * holds only the fields that changed, and applyJobFields writes them all.
+	 * Passing it through alone would undo one correction by clearing the
 	 * columns nobody touched.
 	 *
 	 * Ownership is not re-checked here because `revertEdit` has already asked

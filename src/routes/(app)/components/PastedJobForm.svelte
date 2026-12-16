@@ -1,3 +1,12 @@
+<script lang="ts" module>
+	/** What /api/jobs/split answers, as handed to `onSeveral`. */
+	export interface FoundPostings {
+		postings: { text: string; title: string | null }[];
+		/** Found past the cap of one upload, and left out. */
+		dropped: number;
+	}
+</script>
+
 <script lang="ts">
 	/*
 	 * backHref and cancelHref are the caller's routes, resolved where they
@@ -10,6 +19,7 @@
 		faArrowLeft,
 		faCircleCheck,
 		faExclamationTriangle,
+		faFileArrowUp,
 		faListCheck,
 		faPlus,
 		faSpinner,
@@ -30,6 +40,12 @@
 	 *
 	 * Used by /applications/new (the job behind a new application) and
 	 * /jobs/import/add (a job on its own).
+	 *
+	 * With `onSeveral`, the paste is first asked how many postings it holds
+	 * (/api/jobs/split), and a file can be uploaded as well as pasted. One
+	 * posting carries on here as before; several are handed to the caller,
+	 * which lists them (the add page's `PostingList.svelte`). An application
+	 * is for one job, so /applications/new leaves it out.
 	 */
 	interface Props {
 		/** The heading of the paste step. */
@@ -49,6 +65,8 @@
 		 * "you already have this job").
 		 */
 		notice?: Snippet;
+		/** Several postings found in the paste or file: the caller lists them. */
+		onSeveral?: (found: FoundPostings) => void;
 	}
 
 	let {
@@ -60,7 +78,8 @@
 		submitLabel,
 		submittingLabel,
 		error = null,
-		notice
+		notice,
+		onSeveral
 	}: Props = $props();
 
 	type ParsedFields = {
@@ -73,6 +92,7 @@
 		experience_levels: string[];
 		source_url: string | null;
 		date_posted: string | null;
+		closes_on: string | null;
 		salary_min: number | null;
 		salary_max: number | null;
 		salary_currency: string | null;
@@ -98,6 +118,10 @@
 	let parseToken = $state('');
 	let didParse = $state(false);
 	let creating = $state(false);
+	/** Said in the paste step when a paste or file could not be used. */
+	let pasteNote = $state<string | null>(null);
+	let uploading = $state(false);
+	let fileInput = $state<HTMLInputElement | undefined>();
 
 	// Review-step form values. The shared field set lives in `fields`; the
 	// description is ours alone (it drives the parse, so it sits above the form
@@ -152,6 +176,81 @@
 			: []
 	);
 
+	/**
+	 * Ask how many postings the text or file holds. Several go to the caller;
+	 * one is carried on with here, as the whole text, so a recruiter named only
+	 * in the signature is still read. Returns the text to parse, or null when
+	 * there is nothing to carry on with.
+	 */
+	async function split(body: { text: string } | { file: File }): Promise<string | null> {
+		const res =
+			'file' in body
+				? await fetch('/api/jobs/split', { method: 'POST', body: fileForm(body.file) })
+				: await fetch('/api/jobs/split', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify(body)
+					});
+		const answer = await res.json().catch(() => null);
+		if (!res.ok) {
+			pasteNote = answer?.message ?? "We couldn't read that. Try pasting the text instead.";
+			return null;
+		}
+		if (answer.postings.length === 0) {
+			pasteNote =
+				"We couldn't find a job posting in that. If there is one, paste just the posting, or use Enter the details manually.";
+			return null;
+		}
+		if (answer.postings.length > 1 && onSeveral) {
+			onSeveral({ postings: answer.postings, dropped: answer.dropped ?? 0 });
+			return null;
+		}
+		return 'text' in body ? body.text : (answer.text ?? answer.postings[0].text);
+	}
+
+	function fileForm(file: File): FormData {
+		const form = new FormData();
+		form.append('file', file);
+		return form;
+	}
+
+	async function runExtract() {
+		if (!fDescription.trim() || parsing) return;
+		pasteNote = null;
+		if (!onSeveral) return runParse();
+		parsing = true;
+		let text: string | null;
+		try {
+			text = await split({ text: fDescription.trim() });
+		} catch {
+			// The split is a convenience; one posting is still the common case.
+			text = fDescription;
+		}
+		parsing = false;
+		if (text !== null) await runParse();
+	}
+
+	async function uploadFile(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file || uploading || parsing) return;
+		pasteNote = null;
+		uploading = true;
+		try {
+			const text = await split({ file });
+			if (text !== null) {
+				fDescription = text;
+				uploading = false;
+				await runParse();
+			}
+		} catch {
+			pasteNote = "We couldn't read that file. Try pasting the text instead.";
+		} finally {
+			uploading = false;
+		}
+	}
+
 	async function runParse() {
 		if (!fDescription.trim() || parsing) return;
 		parsing = true;
@@ -205,6 +304,7 @@
 			office_location: str(parsedFields.office_location),
 			source_url: fields.source_url || str(parsedFields.source_url),
 			date_posted: str(parsedFields.date_posted),
+			closes_on: str(parsedFields.closes_on),
 			salary_min: str(parsedFields.salary_min),
 			salary_max: str(parsedFields.salary_max),
 			salary_currency: str(parsedFields.salary_currency),
@@ -262,8 +362,39 @@
 						rows="16"
 						autofocus
 						bind:value={fDescription}
-						placeholder="Paste the full posting here…"
+						placeholder={onSeveral
+							? 'Paste the full posting here, or a mail or list with several…'
+							: 'Paste the full posting here…'}
 						class="{inputClass} resize-y"></textarea>
+					{#if onSeveral}
+						<div class="mt-2 flex flex-wrap items-center gap-2">
+							<input
+								bind:this={fileInput}
+								type="file"
+								accept=".pdf,.docx,.eml,.txt,.md,.html,.htm"
+								onchange={uploadFile}
+								class="hidden"
+							/>
+							<button
+								type="button"
+								onclick={() => fileInput?.click()}
+								disabled={uploading || parsing}
+								class="flex items-center gap-1.5 rounded-md border border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)] disabled:opacity-60"
+							>
+								<FontAwesomeIcon
+									icon={uploading ? faSpinner : faFileArrowUp}
+									class="h-3 w-3 {uploading ? 'animate-spin' : ''}"
+								/>
+								{uploading ? 'Reading the file…' : 'Or upload a file'}
+							</button>
+							<span class="text-xs text-[var(--dash-text-muted)]">
+								PDF, Word, a saved mail or text. One posting or many.
+							</span>
+						</div>
+					{/if}
+					{#if pasteNote}
+						<p class="mt-2 text-sm text-[var(--dash-error)]">{pasteNote}</p>
+					{/if}
 				</div>
 				<div>
 					<label for="na-paste-url" class={labelClass}>
@@ -303,8 +434,8 @@
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				<button
 					type="button"
-					onclick={runParse}
-					disabled={parsing || !fDescription.trim()}
+					onclick={runExtract}
+					disabled={parsing || uploading || !fDescription.trim()}
 					class="flex items-center gap-2 rounded-md bg-[var(--dash-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-60"
 				>
 					<FontAwesomeIcon

@@ -17,6 +17,8 @@
  * the applicant chose it, so leaving it unscored would read as a failed add.
  *
  * planning/ADD-JOBS-BY-HAND.md in the ops repo is the plan this is Phase 1 of.
+ * Phase 2 (several postings from one paste or file) writes through it too,
+ * from `add-job-batch.ts`, with a batch id so the upload can be undone.
  */
 
 import { db } from '#lib/server/db/index.ts';
@@ -55,6 +57,7 @@ export interface ManualJobInput {
 	job_types?: string[] | null;
 	experience_levels?: string[] | null;
 	date_posted?: string | null;
+	closes_on?: string | null;
 }
 
 /**
@@ -91,7 +94,8 @@ export async function insertManualJob(
 	job: ManualJobInput,
 	parsed: ParsedJobDescription | null,
 	reviewed: boolean,
-	now: Date = new Date()
+	now: Date = new Date(),
+	batchId: string | null = null
 ): Promise<number> {
 	const pick = <T>(sent: T | null | undefined, parsedValue: T | null): T | null =>
 		reviewed ? (sent ?? null) : (sent ?? parsedValue);
@@ -154,6 +158,7 @@ export async function insertManualJob(
 			responsibilities: parsed?.responsibilities ?? null,
 			soft_skills: parsed?.soft_skills ?? null,
 			date_posted: pick(datePosted, parsedDatePosted),
+			closes_on: pick(datePostedOrNull(job.closes_on ?? null), parsed?.closes_on ?? null),
 			source_html_stripped: parsed?.source_html_stripped ?? null,
 			ai_chat_extraction: parsed?.ai_chat_extraction ?? null,
 			job_platform_id: platformId,
@@ -166,7 +171,7 @@ export async function insertManualJob(
 
 	await db
 		.insert(job_importers)
-		.values({ job_id: created.id, profile_id: profileId, source: 'manual' });
+		.values({ job_id: created.id, profile_id: profileId, source: 'manual', batch_id: batchId });
 	await triggerMatchForImport(profileId, created.id);
 
 	return created.id;

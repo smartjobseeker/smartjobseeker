@@ -161,6 +161,7 @@ describe('{{applicationActivity}} template \u2194 caller wiring', () => {
 			'extract_qa_pairs',
 			'extract_job_data',
 			'extract_job_header',
+			'split_job_postings',
 			'extract_matched_skills',
 			'score_job_match',
 			'find_next_page_button'

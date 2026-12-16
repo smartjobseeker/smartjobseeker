@@ -20,6 +20,7 @@
 	import SkillPill from './SkillPill.svelte';
 	import { formatSalaryRange, timeAgo } from '#lib/format.ts';
 	import { formatMonthDay } from '#lib/format-date.ts';
+	import { jobClosing } from '#lib/job-closing.ts';
 	import { adjacentFor, provenanceFor } from '#lib/match-provenance.ts';
 	import { PAY_VERDICT_LABELS, type PayBadge, type PayVerdict } from '#lib/salary/pay-fit.ts';
 
@@ -38,6 +39,8 @@
 		job_types?: unknown; // JsonValue - string[]
 		experience_levels?: unknown; // JsonValue - string[]
 		date_posted: Date | string | null;
+		/** The last day to apply, when the posting says (YYYY-MM-DD). */
+		closes_on?: string | null;
 		date_created: Date | string | null;
 		job_platform?: { name: string; url?: string } | null;
 	}
@@ -100,6 +103,7 @@
 		borderless = false
 	}: Props = $props();
 
+	let closing = $derived(jobClosing(job.closes_on));
 	let saving = $state(false);
 	let rejecting = $state(false);
 
@@ -285,6 +289,15 @@
 									<span class="opacity-50">
 										{formatMonthDay(job.date_posted || job.date_created, { fallback: '' })}
 									</span>
+								</span>
+							{/if}
+							{#if closing}
+								<span
+									class="whitespace-nowrap {closing.tone === 'soon'
+										? 'font-medium text-yellow-600 dark:text-yellow-400'
+										: 'text-[var(--dash-text-secondary)]'}"
+								>
+									{closing.text}
 								</span>
 							{/if}
 						</div>

@@ -139,6 +139,7 @@ export function promptRoute(promptKey: string): { provider: string; model: strin
 export const EXTRACTION_FALLBACK_PROMPT_KEYS = new Set<string>([
 	'extract_job_data',
 	'extract_job_header',
+	'split_job_postings',
 	'extract_jobs_from_search_page',
 	'find_next_page_button',
 	'compact_job_description',
