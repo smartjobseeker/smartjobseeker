@@ -23,7 +23,7 @@ import { buildConversationMessages } from './conversation-messages';
 import { ensureBaselineVersion, recordVersion, STORY_VERSIONS } from './entity-versions';
 import { buildStoryContext, STORY_PROFILE_FIELDS } from './profile-story';
 import { parseStarMarkdown, serializeStarMarkdown, type StarFields } from '#lib/interview/star.ts';
-import { pinnedProjectForStory } from '#lib/server/profile/project-stories.ts';
+import { pinnedProjectForStory, storySubjectLine } from '#lib/server/profile/project-stories.ts';
 
 /** Parse a structured `{ text, feedback }` revision response. */
 function parseStoryResponse(response: string | null): {
@@ -78,7 +78,11 @@ export async function createProfileStoryFollowup(
 			const currentStar = serializeStarMarkdown(story);
 			// Preserve any pre-AI manual content as a baseline before this turn.
 			await ensureBaselineVersion(STORY_VERSIONS, storyId, currentStar || null);
-			const storyContext = buildStoryContext(story.title, story.category);
+			const storyContext = buildStoryContext(
+				story.title,
+				story.category,
+				await storySubjectLine(story)
+			);
 
 			// The thread so far, replayed as real turns — for review as well as
 			// revision, so a review doesn't re-suggest what was already settled.

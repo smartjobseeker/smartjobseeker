@@ -1,17 +1,16 @@
 <script lang="ts">
 	/**
-	 * The interview stories written about one project.
+	 * The interview stories written about one role or project.
 	 *
-	 * The stories themselves are edited where they always have been — the STAR
-	 * editor under interview prep, with its conversation timeline and version
-	 * trail. Nothing about that is duplicated here. What this adds is the link
-	 * that was missing: `project_stories` is *called* project stories and had no
-	 * way to name a project, so a story floated free of the work it described and
-	 * the generator had to guess the subject from the title.
+	 * The stories themselves are edited in the STAR editor under the profile's
+	 * Stories tab, with its conversation timeline and version trail. Nothing about
+	 * that is duplicated here. What this adds is the link: a story names what it
+	 * is about, so it lives under that entry rather than floating free of it.
 	 *
-	 * Naming it is worth more than the list: a linked story pins its project into
-	 * the generation context, so the model writes about the project the applicant
-	 * chose rather than whichever one the ranker surfaced.
+	 * Naming it is worth more than the list: a story linked to a project pins that
+	 * project into the generation context, and one linked to a role names the
+	 * role, so the model writes about what the applicant chose rather than
+	 * whatever the ranker surfaced.
 	 */
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -22,27 +21,36 @@
 		id: number;
 		title: string | null;
 		category: string | null;
-		/** Where it is linked now, when that is somewhere other than this project. */
+		/** Where it is linked now, when that is somewhere other than here. */
 		linkedElsewhere?: string | null;
 	}
 
 	let {
 		profileId,
 		kind,
-		projectId,
-		projectName,
+		subjectId,
+		subjectName,
 		stories,
 		candidates
 	}: {
 		profileId: number;
-		kind: 'work_experience_project' | 'side_project';
-		projectId: number;
-		projectName: string;
-		/** Stories linked to this project. */
+		kind: 'work_experience' | 'work_experience_project' | 'side_project';
+		subjectId: number;
+		subjectName: string;
+		/** Stories linked here. */
 		stories: StoryRow[];
 		/** The profile's other stories, offered for linking. */
 		candidates: StoryRow[];
 	} = $props();
+
+	let noun = $derived(kind === 'work_experience' ? 'role' : 'project');
+
+	/** The create call's field for this kind of subject. */
+	const CREATE_FIELD = {
+		work_experience: 'work_experience_id',
+		work_experience_project: 'work_experience_project_id',
+		side_project: 'side_project_id'
+	} as const;
 
 	let error = $state<string | null>(null);
 
@@ -64,7 +72,7 @@
 				body: JSON.stringify({
 					profile_id: profileId,
 					title,
-					[kind === 'side_project' ? 'side_project_id' : 'work_experience_project_id']: projectId
+					[CREATE_FIELD[kind]]: subjectId
 				})
 			});
 			const body = await res.json().catch(() => null);
@@ -72,9 +80,7 @@
 				error = body?.error ?? 'Could not create that story.';
 				return;
 			}
-			await goto(
-				resolve('/(app)/applications/interview/stories/[id]', { id: String(body.story.id) })
-			);
+			await goto(resolve('/(app)/profile/(data)/stories/[id]', { id: String(body.story.id) }));
 		} catch {
 			error = 'Could not create that story.';
 		} finally {
@@ -98,7 +104,7 @@
 				body: JSON.stringify({
 					profile_id: profileId,
 					kind: link ? kind : null,
-					project_id: link ? projectId : null
+					project_id: link ? subjectId : null
 				})
 			});
 			if (!res.ok) {
@@ -120,13 +126,21 @@
 <div>
 	<h2 class="mb-1 text-lg font-semibold text-[var(--dash-text)]">Interview stories</h2>
 	<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
-		STAR stories about this project, for behavioural interviews. A story linked here knows what it
-		is about, so the AI writes from this project's details, technologies and attached notes instead
-		of guessing which project you meant.
+		{#if kind === 'work_experience'}
+			STAR stories from this role, for behavioural interviews: working with the team, a hard call,
+			something that went wrong. A story about one of its projects goes on that project. The AI
+			writes a story linked here from this role's details.
+		{:else}
+			STAR stories about this project, for behavioural interviews. A story linked here knows what it
+			is about, so the AI writes from this project's details, technologies and attached notes
+			instead of guessing which project you meant.
+		{/if}
+		All your stories are under
+		<a href={resolve('/(app)/profile/(data)/stories')} class="dash-link">Stories</a>.
 	</p>
 
 	{#if stories.length === 0}
-		<p class="text-sm text-[var(--dash-text-secondary)]">No stories about this project yet.</p>
+		<p class="text-sm text-[var(--dash-text-secondary)]">No stories about this {noun} yet.</p>
 	{:else}
 		<div class="space-y-2">
 			{#each stories as story (story.id)}
@@ -134,7 +148,7 @@
 					class="flex items-center rounded-lg border border-[var(--dash-border)] transition-colors hover:border-[var(--dash-primary)]/40"
 				>
 					<a
-						href={resolve('/(app)/applications/interview/stories/[id]', { id: String(story.id) })}
+						href={resolve('/(app)/profile/(data)/stories/[id]', { id: String(story.id) })}
 						class="flex min-w-0 flex-1 items-center gap-3 px-4 py-3"
 					>
 						<span class="min-w-0 flex-1">
@@ -157,7 +171,7 @@
 						onclick={() => setLink(story.id, false)}
 						disabled={busyId === story.id}
 						class="px-3 py-3 text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)] disabled:opacity-50"
-						title="Keep the story, but stop saying it is about this project"
+						title="Keep the story, but stop saying it is about this {noun}"
 					>
 						Unlink
 					</button>
@@ -215,7 +229,7 @@
 				disabled={!chosen || busyId !== null}
 				class="rounded-md bg-[var(--dash-primary)] px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
 			>
-				Link to {projectName || 'this project'}
+				Link to {subjectName || `this ${noun}`}
 			</button>
 			<button
 				type="button"
@@ -240,7 +254,7 @@
 				class="flex items-center gap-1 text-sm text-[var(--dash-primary)] hover:text-[var(--dash-primary-hover)]"
 			>
 				<FontAwesomeIcon icon={faPlus} class="h-3 w-3" />
-				Write a story about this project
+				Write a story about this {noun}
 			</button>
 			{#if candidates.length > 0}
 				<button

@@ -770,8 +770,8 @@ questions — is not here. That is list_texts, with this application_id.`,
 	list_texts: {
 		name: 'list_texts',
 		description: `The texts the applicant is drafting with the app's own AI editors: cover
-letters and answers to application questions, and — from Interview Prep — STAR
-stories and interview cheat sheets.
+letters and answers to application questions, STAR stories (on the profile's
+Stories page), and interview cheat sheets (from Interview Prep).
 
 Each is a text with an append-only timeline of versions beside it. The
 applicant uses the version they want from that timeline and the others stay as
@@ -1091,16 +1091,17 @@ export function instructionsFor(readScope: McpReadScope = 'documents'): string {
 			`When what they want is one of those, name it and say it is theirs to do, ` +
 			`rather than reporting that it cannot be done.`,
 
-		// The one place that list is not the whole truth. Four of those areas are
+		// The one place that list is not the whole truth. Five of those areas are
 		// partly reachable — enough that an agent told they are out of bounds would
 		// refuse work it can do, and little enough that one told they are in bounds
 		// would promise a tailored CV it cannot write.
-		`Four of those overlap with tools here. The versions on Resumes & CVs are ` +
+		`Five of those overlap with tools here. The versions on Resumes & CVs are ` +
 			`listed by list_resume_versions, and can be made, renamed, deleted or made ` +
 			`public with the *_resume_version tools; what prints on one is the tag_* ` +
 			`tools. Making one applies at once; the other three are requests. Templates ` +
 			`and PDF exports there are theirs to do. The letters and answers on an ` +
-			`application's texts tab, the stories and cheat sheets in Interview Prep, and ` +
+			`application's texts tab, the stories under Stories, the cheat sheets in ` +
+			`Interview Prep, and ` +
 			`the blog posts under Posts, ` +
 			`are readable with list_texts and read_text, and each can take a NEW VERSION ` +
 			`— which is a proposal in that text's timeline, not a change to the text. ` +

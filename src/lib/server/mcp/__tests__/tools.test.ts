@@ -285,7 +285,7 @@ describe('how a write names its row', () => {
 		// resource, so the generic path answers null. A letter's answer comes from
 		// its targeting instead, which knows the application it was made under.
 		const PROFILE_PAGES: Record<string, { name: string; path: string }> = {
-			add_story: { name: 'Interview Prep', path: '/applications/interview' },
+			add_story: { name: 'Stories', path: '/profile/stories' },
 			add_cheat_sheet: { name: 'Interview Prep', path: '/applications/interview' },
 			add_post: { name: 'Posts', path: '/profile/posts' }
 		};

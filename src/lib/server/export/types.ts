@@ -630,7 +630,7 @@ export interface ExportedProjectStory {
 	result?: string;
 	reflection?: string;
 	category?: string;
-	/** The project it is about, by its position in the profile. */
+	/** The role or project it is about, by its position in the profile. */
 	about?: EntityPosition;
 	/** Its earlier versions, oldest first. In no export before 2026-12-06. */
 	history?: ExportedTextVersion[];

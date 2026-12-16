@@ -574,6 +574,7 @@ export const JOB_COLUMNS = {
 	job_poster: true,
 	company_description: true,
 	date_posted: true,
+	closes_on: true,
 	salary_min: true,
 	salary_max: true,
 	salary_currency: true,
@@ -776,9 +777,10 @@ export const STORY_COLUMNS = {
 	result: true,
 	reflection: true,
 	category: true,
-	// The project a story is about, by its position in the profile (`about`).
+	// The role or project a story is about, by its position in the profile (`about`).
 	work_experience_project_id: false,
 	side_project_id: false,
+	work_experience_id: false,
 	ai_chat_id: false,
 	ai_chat_response: false
 } as const satisfies Decided<typeof project_stories>;

@@ -106,7 +106,9 @@ export async function buildFullExport(
 			? entityPosition('work_experience_project', story.work_experience_project_id, entityPositions)
 			: story.side_project_id
 				? entityPosition('side_project', story.side_project_id, entityPositions)
-				: null;
+				: story.work_experience_id
+					? entityPosition('work_experience', story.work_experience_id, entityPositions)
+					: null;
 		exportedProjectStories.push({
 			...carried(story, STORY_COLUMNS),
 			...(about ? { about } : {}),

@@ -1080,7 +1080,8 @@ async function importFullAccountEntities(
 				profile_id: profileId,
 				work_experience_project_id:
 					about?.entity_type === 'work_experience_project' ? about.entity_id : null,
-				side_project_id: about?.entity_type === 'side_project' ? about.entity_id : null
+				side_project_id: about?.entity_type === 'side_project' ? about.entity_id : null,
+				work_experience_id: about?.entity_type === 'work_experience' ? about.entity_id : null
 			} as typeof project_stories.$inferInsert)
 			.returning({ id: project_stories.id });
 		await importTextHistory('story', story.id, ps?.history);

@@ -55,7 +55,10 @@ vi.mock('../profile-cheatsheet', () => ({
 	buildSheetContext: () => '',
 	CHEATSHEET_PROFILE_FIELDS: []
 }));
-vi.mock('#lib/server/profile/project-stories.ts', () => ({ pinnedProjectForStory: () => null }));
+vi.mock('#lib/server/profile/project-stories.ts', () => ({
+	pinnedProjectForStory: () => null,
+	storySubjectLine: async () => null
+}));
 vi.mock('../create-followup', () => ({ createFollowupAiChat: vi.fn() }));
 // Hand the reply straight to the module's updateEntity, as the real
 // createEntityFollowup does once the model has answered. Errors are left to

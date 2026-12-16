@@ -13,8 +13,8 @@
  * `jobs/profile-jobs.ts`: the MCP layer should not be assembling queries of its
  * own. What is new here is that the four kinds are addressed together, because
  * an agent asked to "sharpen the answers on this application" should not have
- * to know that two of them live under /applications and two under
- * /applications/interview.
+ * to know that two of them live under /applications, the stories under
+ * /profile/stories and the cheat sheets under /applications/interview.
  *
  * Each kind still writes its own query rather than being generated from a table
  * binding. `entity-versions.ts` records what generating over Drizzle table
@@ -624,7 +624,7 @@ const questionKind: CreatableKindDef = {
 const storyKind: CreatableKindDef = {
 	kind: 'story',
 	noun: 'story',
-	collection: { name: 'Interview Prep', path: '/applications/interview' },
+	collection: { name: 'Stories', path: '/profile/stories' },
 	versions: STORY_VERSIONS,
 	list: async (profileId, opts) => {
 		const rows = await db.query.project_stories.findMany({
@@ -646,7 +646,7 @@ const storyKind: CreatableKindDef = {
 			label: row.title || 'Untitled story',
 			applicationId: null,
 			committed: serializeStarMarkdown(row) || null,
-			path: `/applications/interview/stories/${row.id}`
+			path: `/profile/stories/${row.id}`
 		}));
 	},
 	read: async (id, profileId) => {
@@ -668,7 +668,7 @@ const storyKind: CreatableKindDef = {
 			label: row.title || 'Untitled story',
 			applicationId: null,
 			committed: serializeStarMarkdown(row) || null,
-			path: `/applications/interview/stories/${row.id}`
+			path: `/profile/stories/${row.id}`
 		};
 	},
 	create: {
@@ -698,7 +698,7 @@ const storyKind: CreatableKindDef = {
 				// rather than "" for the same reason the reads use it: it is what an
 				// unwritten text holds, and `currentText` compares against it.
 				committed: null,
-				path: `/applications/interview/stories/${row.id}`
+				path: `/profile/stories/${row.id}`
 			};
 		},
 

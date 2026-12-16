@@ -87,7 +87,7 @@
 							pid: id
 						});
 			case 'story':
-				return resolve('/(app)/applications/interview/stories/[id]', { id });
+				return resolve('/(app)/profile/(data)/stories/[id]', { id });
 			case 'post':
 				return resolve('/(app)/profile/posts/[id]', { id });
 			case 'app_letter':

@@ -13,6 +13,7 @@
 	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
 	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import WorkExperienceProjects from '../../../components/WorkExperienceProjects.svelte';
+	import StoriesPanel from '../../../components/StoriesPanel.svelte';
 	import DeleteEntry from '../../../components/DeleteEntry.svelte';
 	import TechnologyChips from '../../../components/TechnologyChips.svelte';
 	import VersionTags from '#lib/components/VersionTags.svelte';
@@ -636,6 +637,19 @@
 			workExperienceId={experience.id}
 			projects={experience.work_experience_projects}
 			profileId={data.profileId}
+		/>
+	</Card>
+
+	<!-- Stories from this role: team and behavioural ones, which belong to the
+	     role rather than one project in it. -->
+	<Card padding="lg">
+		<StoriesPanel
+			profileId={data.profileId}
+			kind="work_experience"
+			subjectId={experience.id}
+			subjectName={experience.position || experience.name || ''}
+			stories={data.roleStories.stories}
+			candidates={data.roleStories.candidates}
 		/>
 	</Card>
 

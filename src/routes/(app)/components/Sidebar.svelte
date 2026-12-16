@@ -154,6 +154,7 @@
 						'/profile/education',
 						'/profile/skills',
 						'/profile/side-projects',
+						'/profile/stories',
 						'/profile/languages',
 						'/profile/references'
 					]

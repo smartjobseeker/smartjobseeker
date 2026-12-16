@@ -215,7 +215,9 @@ describe('formatAbilityManifest', () => {
 		// the sixth, Basic Info's texts, which measured 3,035. Its "not their name
 		// or contact details" is 35 of those: without it a request to change an
 		// email address is answered with a page to go and ask on. Raised to 3,050
-		// when role projects joined the hideable sections, at 3,049.
-		expect(TEXT.length).toBeLessThanOrEqual(3050);
+		// when role projects joined the hideable sections, at 3,049. Raised to
+		// 3,110 when stories moved to the profile and became an area of their own
+		// beside Interview Prep's cheat sheets, at 3,107.
+		expect(TEXT.length).toBeLessThanOrEqual(3110);
 	});
 });

@@ -53,21 +53,33 @@ export const interviewStoryCreateSchema = z.object({
 	action: optionalTrimmedString(10000),
 	result: optionalTrimmedString(10000),
 	reflection: optionalTrimmedString(10000),
-	// The project this story is about, when it is started from that project's
-	// page. Both optional and at most one of them means something — the route
-	// checks the named project belongs to this profile before writing either.
+	// The role or project this story is about, when it is started from that
+	// page. All optional and at most one of them means something: the route
+	// checks the named row belongs to this profile before writing it.
 	work_experience_project_id: positiveInt().optional(),
-	side_project_id: positiveInt().optional()
+	side_project_id: positiveInt().optional(),
+	work_experience_id: positiveInt().optional()
 });
 
 export const interviewStoryUpdateSchema = interviewStoryCreateSchema.extend({
 	id: positiveInt()
 });
 
-/** Link a story to a project, or (with a null id) unlink it. */
+/** What a story can be about: a role, a project in one, or a side project. */
+export const STORY_SUBJECT_KINDS = [
+	'work_experience',
+	'work_experience_project',
+	'side_project'
+] as const;
+
+/**
+ * Link a story to a role or project, or (with a null kind) unlink it.
+ * `project_id` is the id of the row `kind` names, a role's id included: the
+ * name is older than the role link.
+ */
 export const interviewStoryLinkSchema = z.object({
 	profile_id: positiveInt(),
-	kind: z.enum(['work_experience_project', 'side_project']).nullable(),
+	kind: z.enum(STORY_SUBJECT_KINDS).nullable(),
 	project_id: positiveInt().nullable()
 });
 

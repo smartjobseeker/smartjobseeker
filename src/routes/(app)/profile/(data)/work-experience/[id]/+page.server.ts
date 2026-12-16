@@ -13,6 +13,7 @@ import {
 	getWorkExperienceBannerUrl,
 	getWorkExperienceLogoUrl
 } from '#lib/utils/entity-media-url.ts';
+import { storiesAbout } from '#lib/server/profile/project-stories.ts';
 
 export const load: PageServerLoad = async ({ params, parent }) => {
 	const layoutData = await parent();
@@ -63,6 +64,9 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		experience,
 		logoUrl,
 		bannerUrl,
-		profileId: layoutData.selectedProfile.id
+		profileId: layoutData.selectedProfile.id,
+		// The interview stories about this role (not its projects': those are on
+		// each project's page), and the others that could be linked to it.
+		roleStories: await storiesAbout('work_experience', experience.id, layoutData.selectedProfile.id)
 	};
 };

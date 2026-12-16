@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
+		faBook,
 		faBriefcase,
 		faBuilding,
 		faCertificate,
@@ -24,6 +25,7 @@
 		{ label: 'Skills', href: '/profile/skills', icon: faWrench },
 		{ label: 'Experience', href: '/profile/work-experience', icon: faBriefcase },
 		{ label: 'Side Projects', href: '/profile/side-projects', icon: faCode },
+		{ label: 'Stories', href: '/profile/stories', icon: faBook },
 		{ label: 'Education', href: '/profile/education', icon: faGraduationCap },
 		{ label: 'Certificates', href: '/profile/certificates', icon: faCertificate },
 		{ label: 'Languages', href: '/profile/languages', icon: faGlobe },

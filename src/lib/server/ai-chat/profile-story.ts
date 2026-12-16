@@ -19,7 +19,7 @@ import { parseStarMarkdown, serializeStarMarkdown, type StarFields } from '#lib/
 import type { GenerationContextOption } from './generation-context';
 import { CORE_PROFILE_FIELDS } from './profile-fields';
 import type { ExportedProfileKey } from '#lib/server/profile/export.ts';
-import { pinnedProjectForStory } from '#lib/server/profile/project-stories.ts';
+import { pinnedProjectForStory, storySubjectLine } from '#lib/server/profile/project-stories.ts';
 
 /** Profile data fields relevant for building a behavioural STAR story. */
 export const STORY_PROFILE_FIELDS: ExportedProfileKey[] = [
@@ -63,12 +63,18 @@ function storyColumns(fields: StarFields) {
  * `${storyContext}`. Blank title → tell the model to pick the most compelling
  * story from the profile itself.
  */
-export function buildStoryContext(title: string | null, category: string | null): string {
+export function buildStoryContext(
+	title: string | null,
+	category: string | null,
+	/** The role the story is about, from storySubjectLine, when it names one. */
+	subject?: string | null
+): string {
 	const lines: string[] = [];
 	if (title?.trim()) lines.push(`Working title: ${title.trim()}`);
 	if (category?.trim()) {
 		lines.push(`Theme / category: ${category.trim().replace(/_/g, ' ')}`);
 	}
+	if (subject?.trim()) lines.push(subject.trim());
 	if (lines.length === 0) {
 		return "The applicant hasn't named this story yet — choose the single most compelling story from their real experience for a behavioural interview.";
 	}
@@ -111,8 +117,10 @@ export async function generateProfileStory(
 	const profileId = story.profile_id;
 	const currentStar = serializeStarMarkdown(story);
 
+	// A story about a role names it; one about a project pins the project below.
+	const subject = await storySubjectLine(story);
 	const variables: Record<string, unknown> = {
-		storyContext: buildStoryContext(story.title, story.category)
+		storyContext: buildStoryContext(story.title, story.category, subject)
 	};
 	if (mode === 'review') {
 		variables.currentStar = currentStar || "(The applicant hasn't written anything yet.)";
@@ -139,7 +147,7 @@ export async function generateProfileStory(
 		const pinned = pinnedProjectForStory(story);
 		context = {
 			query: {
-				text: [topic, story.category ?? '', instructions ?? '', currentStar ?? '']
+				text: [topic, story.category ?? '', subject ?? '', instructions ?? '', currentStar ?? '']
 					.filter(Boolean)
 					.join('\n')
 			},

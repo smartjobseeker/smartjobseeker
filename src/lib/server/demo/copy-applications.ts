@@ -125,6 +125,9 @@ async function copyStories(
 					: null,
 				side_project_id: story.side_project_id
 					? mapEntity('side_project', story.side_project_id)
+					: null,
+				work_experience_id: story.work_experience_id
+					? mapEntity('work_experience', story.work_experience_id)
 					: null
 			})
 			.returning({ id: project_stories.id });

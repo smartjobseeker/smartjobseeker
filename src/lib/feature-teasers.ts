@@ -116,14 +116,14 @@ export const featureTeasers: FeatureTeaser[] = [
 		pitch:
 			'Most interview questions are not new. Write your answers once, and keep them for every interview after.',
 		points: [
-			'Project stories in the STAR shape, linked to what you actually built.',
+			'STAR stories on your profile, under the role or project they are about.',
 			'Cheat sheets for topics, questions to ask and numbers to remember.',
 			'AI suggests improvements, every version is kept, and you choose which one is yours.'
 		],
 		guide: 'interview-prep',
 		picture: {
 			name: 'interview-prep',
-			alt: 'A project story opened in Interview Prep, with its situation and task written out.'
+			alt: 'A STAR story opened in its editor, with its situation and task written out.'
 		}
 	},
 	{

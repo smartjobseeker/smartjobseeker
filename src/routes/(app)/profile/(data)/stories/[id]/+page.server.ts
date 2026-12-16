@@ -22,6 +22,7 @@ import { parseStarMarkdown, serializeStarMarkdown } from '#lib/interview/star.ts
 import { isGenerating } from '#lib/server/ai-chat/ai-generation-status.ts';
 import { isStaffViewer } from '#lib/server/auth/guards.ts';
 import { TEXT_KINDS } from '#lib/server/texts/profile-texts.ts';
+import { storySubjectOptions, type StorySubjectKind } from '#lib/server/profile/project-stories.ts';
 
 export const load: PageServerLoad = async ({ parent, params, locals }) => {
 	const { selectedProfile } = await parent();
@@ -33,14 +34,11 @@ export const load: PageServerLoad = async ({ parent, params, locals }) => {
 	const story = await db.query.project_stories.findFirst({
 		where: and(eq(project_stories.id, storyId), eq(project_stories.profile_id, selectedProfile.id)),
 		with: {
-			// What the story is about, when the applicant has said. Named here so the
-			// editor can show it and link back, and so the two halves of the link are
-			// visible from both ends rather than only from the project's page.
+			// Which role a linked project sits in, for the link to its page.
 			work_experience_project: {
-				columns: { id: true, name: true },
-				with: { work_experience: { columns: { id: true, name: true } } }
-			},
-			side_project: { columns: { id: true, name: true } }
+				columns: { id: true },
+				with: { work_experience: { columns: { id: true } } }
+			}
 		}
 	});
 	if (!story) error(404, 'Story not found');
@@ -66,32 +64,29 @@ export const load: PageServerLoad = async ({ parent, params, locals }) => {
 		conversation = [initial];
 	}
 
-	// The project this story is about, as the ids the page needs to link to it.
+	// What the story is about, as the ids the page needs to show and link to it.
 	// Not a built URL: `resolve()` belongs at the href, where it can be checked
 	// against the route it names.
-	const linkedProject = story.work_experience_project
-		? {
-				kind: 'work_experience_project' as const,
-				id: story.work_experience_project.id,
-				workExperienceId: story.work_experience_project.work_experience?.id ?? null,
-				name: story.work_experience_project.name ?? 'Untitled project',
-				context: story.work_experience_project.work_experience?.name ?? null
-			}
-		: story.side_project
-			? {
-					kind: 'side_project' as const,
-					id: story.side_project.id,
-					workExperienceId: null,
-					name: story.side_project.name ?? 'Untitled project',
-					context: null
-				}
-			: null;
+	const subject: { kind: StorySubjectKind; id: number; roleId: number | null } | null =
+		story.work_experience_id
+			? { kind: 'work_experience', id: story.work_experience_id, roleId: null }
+			: story.work_experience_project_id
+				? {
+						kind: 'work_experience_project',
+						id: story.work_experience_project_id,
+						roleId: story.work_experience_project?.work_experience?.id ?? null
+					}
+				: story.side_project_id
+					? { kind: 'side_project', id: story.side_project_id, roleId: null }
+					: null;
 
 	return {
 		story,
 		conversation,
 		currentStar,
-		linkedProject,
+		subject,
+		// Everything it could be about, for the "This story is about" picker.
+		subjectOptions: await storySubjectOptions(selectedProfile.id),
 		profileId: selectedProfile.id,
 		generating: await isGenerating('story', storyId),
 		// Blog posts started from this story, so the page can point at them.

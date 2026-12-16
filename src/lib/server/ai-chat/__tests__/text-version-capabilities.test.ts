@@ -34,7 +34,7 @@ const ROWS: Record<string, Record<string, unknown>> = {
 		label: 'The migration',
 		applicationId: null,
 		committed: serializeStarMarkdown({ situation: 'It was slow.', task: 'Speed it up.' }),
-		path: '/applications/interview/stories/8'
+		path: '/profile/stories/8'
 	}
 };
 
@@ -67,7 +67,7 @@ const { tierForWrite } = await import('#lib/server/mcp/tiers.ts');
 
 const ACTOR = { profileId: 12, isStaff: false };
 const LETTER = { id: 3, label: 'Cover letter', path: '/applications/44/texts/3' };
-const STORY = { id: 8, label: 'The migration', path: '/applications/interview/stories/8' };
+const STORY = { id: 8, label: 'The migration', path: '/profile/stories/8' };
 /** What the feed hands a note: the collection, named the way the sidebar does. */
 const PAGE = { name: 'Applications', path: '/applications' };
 

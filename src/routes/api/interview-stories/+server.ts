@@ -11,7 +11,10 @@ import {
 	interviewStoryReorderSchema,
 	parseBody
 } from '#lib/server/validation/api-schemas.ts';
-import { projectBelongsToProfile } from '#lib/server/profile/project-ownership.ts';
+import {
+	projectBelongsToProfile,
+	roleBelongsToProfile
+} from '#lib/server/profile/project-ownership.ts';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
 	const user = requireAuth(locals);
@@ -26,7 +29,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		result,
 		reflection,
 		work_experience_project_id,
-		side_project_id
+		side_project_id,
+		work_experience_id
 	} = parseBody(interviewStoryCreateSchema, await request.json());
 
 	// Verify the profile belongs to this user
@@ -38,7 +42,15 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return json({ error: 'Profile not found' }, { status: 404 });
 	}
 
-	// A story started from a project's page names that project. The id comes from
+	// One subject at most, as the link endpoint keeps it.
+	const named = [work_experience_project_id, side_project_id, work_experience_id].filter(
+		(id) => id !== undefined
+	);
+	if (named.length > 1) {
+		return json({ error: 'A story is about one role or project at most' }, { status: 400 });
+	}
+
+	// A story started from a role's or project's page names it. The id comes from
 	// the client like any other, so it is checked against the profile before it is
 	// written — a link nobody verified would put another applicant's project on
 	// this story's page and into its prompt.
@@ -53,6 +65,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (side_project_id !== undefined) {
 		const owned = await projectBelongsToProfile('side_project', side_project_id, profile_id);
 		if (!owned) return json({ error: 'Project not found on this profile' }, { status: 400 });
+	}
+	if (work_experience_id !== undefined) {
+		const owned = await roleBelongsToProfile(work_experience_id, profile_id);
+		if (!owned) return json({ error: 'Role not found on this profile' }, { status: 400 });
 	}
 
 	// Get the highest sort value
@@ -74,6 +90,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			profile_id: profile_id,
 			work_experience_project_id: work_experience_project_id ?? null,
 			side_project_id: side_project_id ?? null,
+			work_experience_id: work_experience_id ?? null,
 			sort: (lastItem?.sort ?? -1) + 1,
 			date_created: new Date()
 		})

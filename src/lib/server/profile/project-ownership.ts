@@ -10,7 +10,11 @@
 
 import { and, eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { side_projects, work_experience_projects } from '#lib/server/db/schema.ts';
+import {
+	side_projects,
+	work_experience_projects,
+	work_experiences
+} from '#lib/server/db/schema.ts';
 import type { ProjectKind } from '#lib/server/documents/project-corpus.ts';
 
 export async function projectBelongsToProfile(
@@ -32,4 +36,16 @@ export async function projectBelongsToProfile(
 		with: { work_experience: { columns: { profile_id: true } } }
 	});
 	return row?.work_experience?.profile_id === profileId;
+}
+
+/**
+ * Does this role belong to this profile? For a story linked to the role
+ * itself; the id arrives from the client like a project's.
+ */
+export async function roleBelongsToProfile(roleId: number, profileId: number): Promise<boolean> {
+	const row = await db.query.work_experiences.findFirst({
+		where: and(eq(work_experiences.id, roleId), eq(work_experiences.profile_id, profileId)),
+		columns: { id: true }
+	});
+	return !!row;
 }

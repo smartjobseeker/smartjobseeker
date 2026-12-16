@@ -90,8 +90,8 @@
 			</button>
 		</form>
 		<p class="mt-2 text-xs text-[var(--dash-text-secondary)]">
-			Or start from a STAR story: open it under Interview Prep and choose "Write a post from this
-			story".
+			Or start from a STAR story: open it under Profile Data, Stories, and choose "Write a post from
+			this story".
 		</p>
 	</Card>
 

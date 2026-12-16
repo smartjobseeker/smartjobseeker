@@ -202,7 +202,7 @@ export async function createPost(input: NewPost): Promise<Post> {
 /**
  * Start a post from a STAR story: "Write a post from this story".
  *
- * Interview Prep holds polished stories nobody outside sees, which makes one
+ * The profile's Stories hold polished ones nobody outside sees, which makes one
  * the shortest path to a first post. The draft starts as the story itself,
  * in the applicant's own words, linked to the story and to the project the
  * story is about, so the portfolio lists the post with that project and the

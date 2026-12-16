@@ -17,6 +17,7 @@
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
 	import type { DeleteScope, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
 	import { serializeStarMarkdown } from '#lib/interview/star.ts';
+	import { STORY_CATEGORIES } from '#lib/interview/story-categories.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -89,16 +90,7 @@
 		serializeStarMarkdown({ situation, task, action, result, reflection })
 	);
 
-	const categories = [
-		{ value: 'leadership', label: 'Leadership' },
-		{ value: 'problem_solving', label: 'Problem Solving' },
-		{ value: 'teamwork', label: 'Teamwork' },
-		{ value: 'technical', label: 'Technical Challenge' },
-		{ value: 'conflict', label: 'Conflict Resolution' },
-		{ value: 'innovation', label: 'Innovation' },
-		{ value: 'failure', label: 'Learning from Failure' },
-		{ value: 'achievement', label: 'Achievement' }
-	];
+	const categories = STORY_CATEGORIES;
 
 	const STORY_LABELS: TurnLabels = {
 		manual_edit: 'Your edit',
@@ -147,7 +139,7 @@
 	// POST a form action and throw if it didn't succeed, so callers (wrapped in the
 	// timeline's run()) surface the failure instead of silently doing nothing.
 	async function postAction(action: string, fd: FormData) {
-		const res = await fetch(`/applications/interview/stories/${storyId}?/${action}`, {
+		const res = await fetch(`/profile/stories/${storyId}?/${action}`, {
 			method: 'POST',
 			headers: { 'x-sveltekit-action': 'true' },
 			body: fd
@@ -254,26 +246,59 @@
 		};
 	}
 
+	// ---- What the story is about ----
+	// Saved as soon as it is picked, through the link endpoint the role and
+	// project pages use: it is one column, separate from the STAR versioning.
+	let subjectValue = $derived(data.subject ? `${data.subject.kind}:${data.subject.id}` : '');
+	let savingSubject = $state(false);
+	let subjectError = $state<string | null>(null);
+	async function setSubject(value: string) {
+		if (savingSubject) return;
+		savingSubject = true;
+		subjectError = null;
+		const [kind, id] = value ? value.split(':') : [null, null];
+		try {
+			const res = await fetch(`/api/interview-stories/${storyId}/project`, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					profile_id: data.profileId,
+					kind,
+					project_id: id ? Number(id) : null
+				})
+			});
+			if (!res.ok) {
+				const body = await res.json().catch(() => null);
+				subjectError = body?.error ?? "Couldn't change what this story is about.";
+			}
+			await refreshAll();
+		} catch {
+			subjectError = "Couldn't change what this story is about.";
+		} finally {
+			savingSubject = false;
+		}
+	}
+
 	// Height is managed by AutoGrowTextarea (resize:none) — no resize-y / min-h here.
 	const fieldClass =
 		'w-full px-3 py-2 border border-[var(--dash-border)] rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--dash-primary)] focus:border-transparent';
 </script>
 
 <svelte:head>
-	<title>Project story - Smart Job Seeker</title>
+	<title>Story - Smart Job Seeker</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl space-y-6">
 	<a
-		href={resolve('applications/interview')}
+		href={resolve('/(app)/profile/(data)/stories')}
 		class="inline-flex items-center gap-2 text-sm text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
 	>
-		<FontAwesomeIcon icon={faArrowLeft} class="h-3.5 w-3.5" /> Back to interview prep
+		<FontAwesomeIcon icon={faArrowLeft} class="h-3.5 w-3.5" /> All stories
 	</a>
 
 	<div class="flex items-center gap-3">
 		<FontAwesomeIcon icon={faBook} class="h-6 w-6 text-[var(--dash-primary)]" />
-		<h2 class="text-xl font-bold text-[var(--dash-text)]">Project story</h2>
+		<h2 class="text-xl font-bold text-[var(--dash-text)]">Story</h2>
 		<form method="POST" action="?/writePost" use:enhance class="ml-auto">
 			<button
 				type="submit"
@@ -304,43 +329,79 @@
 	{/if}
 
 	<!--
-		What the story is about, when it says so.
+		What the story is about: a role, a project, a side project, or nothing.
 
-		Read-only here, and linked: the link is set from the project's page, which
-		is where the applicant is when they know the answer. Showing it on this end
-		too is what makes it a relationship rather than a hidden column — and it
-		tells them why the AI has this project's details when they never mentioned
-		it in the conversation.
+		Settable here as well as from the role's or project's page, so a story
+		started on its own ("a time I failed") can be filed once the applicant
+		knows where it belongs. Optional: an unlinked story still reads fine. When
+		it is set, the AI writes from that role's or project's details, which is
+		why the line says so.
 	-->
-	{#if data.linkedProject}
-		{@const linked = data.linkedProject}
-		<p class="text-sm text-[var(--dash-text-secondary)]">
-			About
-			{#if linked.kind === 'work_experience_project' && linked.workExperienceId !== null}
-				<a
-					href={resolve('/(app)/profile/(data)/work-experience/[id]/projects/[pid]/stories', {
-						id: String(linked.workExperienceId),
-						pid: String(linked.id)
-					})}
-					class="dash-link"
-				>
-					{linked.name}{linked.context ? ` (${linked.context})` : ''}
-				</a>
-			{:else if linked.kind === 'side_project'}
-				<a
-					href={resolve('/(app)/profile/(data)/side-projects/[id]/stories', {
-						id: String(linked.id)
-					})}
-					class="dash-link"
-				>
-					{linked.name}
-				</a>
-			{:else}
-				<span class="text-[var(--dash-text)]">{linked.name}</span>
+	<Card padding="md">
+		<label
+			for="story-subject"
+			class="mb-1 block text-sm font-medium text-[var(--dash-text-secondary)]"
+		>
+			This story is about
+		</label>
+		<div class="flex flex-wrap items-center gap-3">
+			<select
+				id="story-subject"
+				value={subjectValue}
+				disabled={savingSubject}
+				onchange={(e) => setSubject(e.currentTarget.value)}
+				class="min-w-0 flex-1 rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none disabled:opacity-60"
+			>
+				<option value="">Nothing in particular</option>
+				{#each data.subjectOptions as option (`${option.kind}:${option.id}`)}
+					<option value={`${option.kind}:${option.id}`}>
+						{option.kind === 'side_project' ? `Side project: ${option.label}` : option.label}
+					</option>
+				{/each}
+			</select>
+			{#if data.subject}
+				{@const subject = data.subject}
+				{#if subject.kind === 'work_experience'}
+					<a
+						href={resolve('/(app)/profile/(data)/work-experience/[id]', {
+							id: String(subject.id)
+						})}
+						class="dash-link text-sm"
+					>
+						Open the role
+					</a>
+				{:else if subject.kind === 'work_experience_project' && subject.roleId !== null}
+					<a
+						href={resolve('/(app)/profile/(data)/work-experience/[id]/projects/[pid]', {
+							id: String(subject.roleId),
+							pid: String(subject.id)
+						})}
+						class="dash-link text-sm"
+					>
+						Open the project
+					</a>
+				{:else if subject.kind === 'side_project'}
+					<a
+						href={resolve('/(app)/profile/(data)/side-projects/[id]', { id: String(subject.id) })}
+						class="dash-link text-sm"
+					>
+						Open the project
+					</a>
+				{/if}
 			{/if}
-			— the AI writes this story from that project's details and attached notes.
-		</p>
-	{/if}
+		</div>
+		{#if subjectError}
+			<p class="mt-2 text-sm text-[var(--dash-error)]">{subjectError}</p>
+		{:else if data.subject}
+			<p class="mt-2 text-xs text-[var(--dash-text-muted)]">
+				The AI writes this story from that {data.subject.kind === 'work_experience'
+					? 'role'
+					: 'project'}'s details{data.subject.kind === 'work_experience'
+					? ''
+					: ' and attached notes'}.
+			</p>
+		{/if}
+	</Card>
 
 	<!-- Title + category (saved independently of the STAR versioning) -->
 	<Card padding="md">

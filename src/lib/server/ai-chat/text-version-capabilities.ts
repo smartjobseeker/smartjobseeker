@@ -152,7 +152,7 @@ function subjectFor(kind: TextKind): string {
 			);
 		case 'story':
 			return (
-				`One STAR story from Interview Prep. Its sections are headed "## Situation", ` +
+				`One STAR story from the profile's Stories. Its sections are headed "## Situation", ` +
 				`"## Task", "## Action", "## Result" and "## Reflection" — write the whole ` +
 				`document with those headings, in that order, omitting a heading whose section ` +
 				`is empty. Text under no heading is kept rather than dropped, but all of it ` +

@@ -96,9 +96,14 @@ export const APP_AREAS: readonly AppArea[] = [
 		what: "tailored CVs and cover letters, written by the app on an application's own tabs"
 	},
 	{
+		name: 'Stories',
+		path: '/profile/stories',
+		what: 'STAR interview stories, each with its own AI editor'
+	},
+	{
 		name: 'Interview Prep',
 		path: '/applications/interview',
-		what: 'STAR stories and cheat sheets, each with its own AI editor'
+		what: 'cheat sheets for every interview'
 	},
 	{
 		name: 'Salary Prep',
