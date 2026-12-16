@@ -140,6 +140,26 @@ export function inlineDiff(change: { from: string; to: string }): DiffSegment[] 
 	return isSmallDiff(segments, SHORT_DIFF_MAX_CHANGED) ? segments : null;
 }
 
+/**
+ * A short rewrite as its two texts, each marked with its half of the diff: the
+ * words that go in red in the old one, the words that arrive in green in the
+ * new one. For the short change `inlineDiff` declines because too much of it
+ * changed, and only where there is an old value to set the new one against.
+ *
+ * This replaces "old struck through → new" on one line. Two sentences of a
+ * hundred-odd characters each ran together into one paragraph, the arrow lost
+ * somewhere in the middle, and the old one could not be read for the line
+ * through it, though reading it is how a reviewer sees what the rewrite drops.
+ */
+export function shortSplit(change: { from: string; to: string }): SplitDiff | null {
+	if (isLong(change)) return null;
+	const from = asText(change.from);
+	const to = asText(change.to);
+	if (!from || !to) return null;
+	const { before, after } = diffBothWays(from, to);
+	return { before, after };
+}
+
 /** A value as it reads in a one-line list: itself, or its shape. */
 export function summarizeValue(value: string): string {
 	if (value === '—' || value === '') return 'empty';

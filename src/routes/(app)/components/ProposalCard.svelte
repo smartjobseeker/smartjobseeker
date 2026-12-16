@@ -34,7 +34,7 @@
 	import Spinner from '#lib/components/Spinner.svelte';
 	import ChangeDiff from '#lib/components/ChangeDiff.svelte';
 	import DiffSegments from '#lib/components/DiffSegments.svelte';
-	import { inlineDiff, shrinkage, summarizeValue } from '#lib/utils/change-analysis.ts';
+	import { inlineDiff, shortSplit, shrinkage, summarizeValue } from '#lib/utils/change-analysis.ts';
 
 	/**
 	 * The consent step between what the assistant suggests and what happens.
@@ -168,6 +168,7 @@
 			<dl class="space-y-1.5">
 				{#each proposal.changes as change (change.field)}
 					{@const segments = inlineDiff(change)}
+					{@const split = segments ? null : shortSplit(change)}
 					<div class="text-xs">
 						<dt class="text-[var(--dash-text-muted)]">{change.label}</dt>
 						<dd class="flex items-start gap-1.5 text-[var(--dash-text)]">
@@ -189,6 +190,22 @@
 							{#if segments}
 								<!-- A small edit, marked in place; see the approvals page for the why. -->
 								<span class="break-words"><DiffSegments {segments} /></span>
+							{:else if split}
+								<!--
+                  A short rewrite, as the old text over the new one, each marked
+                  with its half of the diff. The old one is not struck through:
+                  what it says is what the rewrite drops. See `shortSplit`.
+                -->
+								<span
+									class="grid min-w-0 flex-1 grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 break-words"
+								>
+									<span class="text-[var(--dash-text-muted)]">Before</span>
+									<span class="text-[var(--dash-text-muted)]">
+										<DiffSegments segments={split.before} strike={false} />
+									</span>
+									<span class="text-[var(--dash-text-muted)]">After</span>
+									<span class="font-medium"><DiffSegments segments={split.after} /></span>
+								</span>
 							{:else}
 								{#if change.from !== '—'}
 									<span class="break-words text-[var(--dash-text-muted)] line-through">

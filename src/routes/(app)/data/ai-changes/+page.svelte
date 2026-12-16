@@ -25,6 +25,7 @@
 		asText,
 		inlineDiff,
 		isLong,
+		shortSplit,
 		shrinkage,
 		summarizeValue,
 		type AnalysedChange,
@@ -32,6 +33,7 @@
 		type FieldChange,
 		type OrderGroup
 	} from '#lib/utils/change-analysis.ts';
+	import type { SplitDiff } from '#lib/utils/word-diff.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -198,14 +200,18 @@
 						{@render textDiff(analyseChanges([change])[0])}
 					{:else}
 						{@const segments = inlineDiff(change)}
+						{@const split = segments ? null : shortSplit(change)}
 						<!--
 							A small edit reads as a diff: the word that changed is marked, instead of
-							left for the eye to find between two near-identical lines. A rewrite, a
-							value being set or cleared, and anything long fall back to old → new; the
-							long ones get their full diff from ChangeDiff below.
+							left for the eye to find between two near-identical lines. A short rewrite
+							reads as its two texts, one under the other, each marked with its half of
+							the diff. A value being set or cleared, and anything long, fall back to
+							old → new; the long ones get their full diff from ChangeDiff below.
 						-->
 						{#if segments}
 							<DiffSegments {segments} />
+						{:else if split}
+							{@render shortRewrite(split)}
 						{:else}
 							<!--
 								No arrow when nothing is being replaced. An add creates a row, so every
@@ -231,6 +237,21 @@
 			<ChangeDiff changes={toggled} />
 		</div>
 	{/if}
+{/snippet}
+
+<!--
+	A short rewrite, as the old text over the new one. The old one is not struck
+	through: what it says is what the rewrite drops, so it has to be readable.
+-->
+{#snippet shortRewrite(split: SplitDiff)}
+	<div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 leading-relaxed">
+		<span class="pt-0.5 text-xs text-[var(--dash-text-muted)]">Before</span>
+		<span class="text-[var(--dash-text-secondary)]">
+			<DiffSegments segments={split.before} strike={false} />
+		</span>
+		<span class="pt-0.5 text-xs text-[var(--dash-text-muted)]">After</span>
+		<span><DiffSegments segments={split.after} /></span>
+	</div>
 {/snippet}
 
 <!--

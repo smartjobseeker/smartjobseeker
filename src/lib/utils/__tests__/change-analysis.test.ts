@@ -5,7 +5,8 @@ import {
 	LONG_VALUE_CHARS,
 	shrinkage,
 	summarizeValue,
-	inlineDiff
+	inlineDiff,
+	shortSplit
 } from '../change-analysis';
 
 const long = (word: string, times: number) => Array(times).fill(word).join(' ');
@@ -144,5 +145,31 @@ describe('inlineDiff', () => {
 	it('has nothing to compare when a value is set or cleared', () => {
 		expect(inlineDiff({ from: '—', to: 'Haarlem, NL' })).toBeNull();
 		expect(inlineDiff({ from: 'Haarlem, NL', to: '' })).toBeNull();
+	});
+});
+
+describe('shortSplit', () => {
+	it('marks each half of a short rewrite in its own text', () => {
+		const split = shortSplit({
+			from: 'Built map websites for three towns with a custom PHP CMS.',
+			to: 'Built map websites for three towns on a GIS platform, still in use today.'
+		});
+		expect(split).not.toBeNull();
+		const text = (segments: { text: string }[]) => segments.map((seg) => seg.text).join('');
+		expect(text(split!.before)).toBe('Built map websites for three towns with a custom PHP CMS.');
+		expect(text(split!.after)).toBe(
+			'Built map websites for three towns on a GIS platform, still in use today.'
+		);
+		expect(split!.before.some((seg) => seg.type === 'added')).toBe(false);
+		expect(split!.after.some((seg) => seg.type === 'removed')).toBe(false);
+		expect(split!.before.some((seg) => seg.type === 'removed' && seg.text.includes('PHP'))).toBe(
+			true
+		);
+	});
+
+	it('has nothing to split for a long value, or one being set or cleared', () => {
+		expect(shortSplit({ from: long('word', 40), to: 'short' })).toBeNull();
+		expect(shortSplit({ from: '—', to: 'Remote' })).toBeNull();
+		expect(shortSplit({ from: 'Remote', to: '' })).toBeNull();
 	});
 });
