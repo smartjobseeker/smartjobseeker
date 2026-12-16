@@ -15,6 +15,7 @@ import {
 	pgEnum,
 	pgSequence,
 	pgTable,
+	primaryKey,
 	type PgTableExtraConfigValue,
 	serial,
 	smallint,
@@ -3076,6 +3077,48 @@ export const presentation_templates = pgTable(
 			columns: [table.profile_id],
 			foreignColumns: [profiles.id],
 			name: 'presentation_templates_profile_foreign'
+		}).onDelete('cascade')
+	]
+);
+
+/**
+ * A wording a document template uses by default: "the Short summary in the
+ * one-page template". One row per (wording, template); at most one wording per
+ * field per template, which the write path keeps
+ * (setWordingTemplates in server/profile/field-variants.ts).
+ *
+ * Holds no text. Text per wording per language per template would be a third
+ * copy of every field to keep up to date, and the forced value per template
+ * this replaces (`profile_template_overrides`) printed the same thing on every
+ * document in that template whatever the job. A default fills only what the
+ * version leaves alone: a version's own pick, an inherited one, or "the
+ * field's own text" chosen on the version, all come first.
+ *
+ * Both are real foreign keys, so deleting the wording or the template takes
+ * the row with it.
+ */
+export const profile_field_variant_templates = pgTable(
+	'profile_field_variant_templates',
+	{
+		variant_id: integer().notNull(),
+		template_id: integer().notNull(),
+		date_created: timestamp({ withTimezone: true, mode: 'date' })
+	},
+	(table): PgTableExtraConfigValue[] => [
+		primaryKey({
+			columns: [table.variant_id, table.template_id],
+			name: 'profile_field_variant_templates_pkey'
+		}),
+		index('profile_field_variant_templates_template_idx').on(table.template_id),
+		foreignKey({
+			columns: [table.variant_id],
+			foreignColumns: [profile_field_variants.id],
+			name: 'profile_field_variant_templates_variant_foreign'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.template_id],
+			foreignColumns: [presentation_templates.id],
+			name: 'profile_field_variant_templates_template_foreign'
 		}).onDelete('cascade')
 	]
 );
