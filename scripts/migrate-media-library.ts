@@ -117,7 +117,9 @@ const ENTITY_JOBS: EntitySlotJob[] = [
 		legacy: `${slot}_path`,
 		nameColumn: 'name',
 		slot,
-		kind: ENTITY_MEDIA_SLOTS.side_project[slot].kind,
+		// The project slots for these two became a gallery (PROJECT_IMAGE_SPEC),
+		// so their kinds are written out as they were when this ran.
+		kind: slot === 'banner' ? ('banner' as const) : ('other' as const),
 		profileColumn: 'profile_id'
 	}))
 ];
