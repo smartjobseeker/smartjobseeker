@@ -91,10 +91,11 @@ export interface TranslatableField {
  * existing rows, so treat this as an append-only vocabulary.
  */
 export const TRANSLATABLE_FIELDS: TranslatableField[] = [
-	{ entity: 'profile', field: 'summary', label: 'Summary' },
-	{ entity: 'profile', field: 'headline', label: 'Headline' },
-	{ entity: 'profile', field: 'subtitle', label: 'Subtitle' },
+	// In the order the profile page and a document show them.
 	{ entity: 'profile', field: 'title', label: 'Title' },
+	{ entity: 'profile', field: 'subtitle', label: 'Subtitle' },
+	{ entity: 'profile', field: 'headline', label: 'Headline' },
+	{ entity: 'profile', field: 'summary', label: 'Summary' },
 	{ entity: 'profile', field: 'about_me_text', label: 'About me' },
 	{ entity: 'profile', field: 'location', label: 'Location' },
 	// What the applicant's business does. No document prints it, but its homes
@@ -175,6 +176,23 @@ export function isTranslatable(entity: string, field: string): boolean {
 
 export function fieldsForEntity(entity: string): TranslatableField[] {
 	return TRANSLATABLE_FIELDS.filter((f) => f.entity === entity);
+}
+
+/** Longer fields get a textarea in the editor; the rest a single-line input. */
+const MULTILINE_FIELDS = new Set([
+	'summary',
+	'description',
+	'outcome',
+	'note',
+	'about_me_text',
+	'business_activities',
+	// A reference is a paragraph someone else wrote; `text` is translatable on
+	// no other entity, so this does not widen anything else.
+	'text'
+]);
+
+export function isMultilineField(field: string): boolean {
+	return MULTILINE_FIELDS.has(field);
 }
 
 /** One editable field row in the translations editor (base + metadata). */

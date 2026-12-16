@@ -26,22 +26,24 @@
  */
 
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import {
 	profile_field_variants,
 	profile_version_overrides,
 	profile_versions,
-	profiles,
-	work_experiences
+	profiles
 } from '#lib/server/db/schema.ts';
+import { PROFILE_INCLUDE } from '#lib/server/profile/default.ts';
+import { isEntityOwned } from '#lib/server/profile/translations.ts';
+import { forEachTextField, type TextNode } from '#lib/profile-text-fields.ts';
 import {
 	FIELD_VARIANT_ENTITY,
 	FIELD_VARIANT_VALUE,
 	describeWordings,
+	isVariantField,
 	resolveWordings,
 	toFieldVariant,
 	variantFieldLabel,
-	variantFieldsFor,
 	variantTargetKey,
 	variantsForTarget,
 	type FieldVariant,
@@ -75,7 +77,8 @@ export const NO_FIELD_VARIANTS: FieldVariants = {
 const VARIANT_COLUMNS = {
 	id: profile_field_variants.id,
 	profile_id: profile_field_variants.profile_id,
-	work_experience_id: profile_field_variants.work_experience_id,
+	entity_type: profile_field_variants.entity_type,
+	entity_id: profile_field_variants.entity_id,
 	field: profile_field_variants.field,
 	label: profile_field_variants.label,
 	value: profile_field_variants.value,
@@ -220,25 +223,20 @@ export async function loadFieldVariants(
 }
 
 /**
- * Every printed target of a profile, with what one version says for each — the
- * list both pickers render (the version page and the job's document panel).
+ * Every printed target of a profile worth listing, with what one version says
+ * for each — the list both pickers render (the version page and the job's
+ * document panel).
  *
- * `versionId` null describes the plain, version-less document. The rows come
- * whole from `profiles` and `work_experiences` rather than by named column, so
- * that a field added to the vocabulary is read here without this query being
- * told about it.
+ * `versionId` null describes the plain, version-less document. The profile is
+ * loaded whole (PROFILE_INCLUDE), the tree the documents render, because a
+ * wording can be on any of its rows and the pickers say which row each is on.
  */
 export async function wordingStatesFor(
 	profileId: number,
 	versionId: number | null
 ): Promise<WordingState[]> {
-	const [profile, roles, variants] = await Promise.all([
-		db.query.profiles.findFirst({ where: eq(profiles.id, profileId) }),
-		db.query.work_experiences.findMany({
-			where: eq(work_experiences.profile_id, profileId),
-			// The order the documents list roles in (see PROFILE_INCLUDE).
-			orderBy: [asc(work_experiences.sort), desc(work_experiences.start_date)]
-		}),
+	const [profile, variants] = await Promise.all([
+		db.query.profiles.findFirst({ where: eq(profiles.id, profileId), with: PROFILE_INCLUDE }),
 		listFieldVariants(profileId)
 	]);
 	if (!profile) return [];
@@ -258,8 +256,7 @@ export async function wordingStatesFor(
 			: [];
 
 	return describeWordings({
-		profile,
-		roles,
+		profile: profile as unknown as TextNode,
 		variants,
 		versionId,
 		chain,
@@ -268,36 +265,23 @@ export async function wordingStatesFor(
 	});
 }
 
-function textOf(value: unknown): string | null {
-	return typeof value === 'string' ? value : null;
-}
-
 /**
  * Apply a version's picked wordings to a loaded profile tree, mutating it in
- * place. Driven by the vocabulary, so adding a field of the profile or of a
- * role to VARIANT_FIELDS is the whole change here; a new KIND of item needs its
- * own walk below, since this is the one function that knows where in the tree
- * each kind lives.
+ * place. Every field that can have a wording is visited where
+ * $lib/profile-text-fields.ts says it sits, so a new kind of row needs nothing
+ * here.
  */
 export function applyFieldVariants<T>(profile: T, variants: FieldVariants): T {
 	if (variants.isEmpty || !profile) return profile;
 
 	// Generic in the tree it is handed so call sites keep their own profile
 	// type. One cast here, none at the routes that call it.
-	const tree = profile as Record<string, unknown>;
-	const profileId = Number(tree.id);
-	for (const f of variantFieldsFor('profile')) {
-		tree[f.field] = variants.value('profile', profileId, f.field, textOf(tree[f.field]));
-	}
-
-	const roles = Array.isArray(tree.work_experiences) ? tree.work_experiences : [];
-	const roleFields = variantFieldsFor('work_experience');
-	for (const role of roles as Record<string, unknown>[]) {
-		if (!role || typeof role.id !== 'number') continue;
-		for (const f of roleFields) {
-			role[f.field] = variants.value('work_experience', role.id, f.field, textOf(role[f.field]));
-		}
-	}
+	forEachTextField(profile as unknown as TextNode, ({ entity, id, field, row }) => {
+		const entityId = Number(id);
+		if (!Number.isInteger(entityId) || !isVariantField(entity, field)) return;
+		const base = row[field];
+		row[field] = variants.value(entity, entityId, field, typeof base === 'string' ? base : null);
+	});
 	return profile;
 }
 
@@ -348,20 +332,40 @@ export async function isVariantOwned(variantId: number, profileId: number): Prom
  * Confirm the row a wording is being written for belongs to a profile.
  *
  * The target's id comes from the client like every other id here. A field of
- * the profile is addressed by the profile's own id; a role's by the role's.
+ * the profile is addressed by the profile's own id; any other row by its own.
+ * The same check a translation's write makes, since a wording can be on any
+ * row a translation can.
  */
 export async function isVariantTargetOwned(
 	profileId: number,
 	entity: VariantEntity,
 	entityId: number
 ): Promise<boolean> {
-	if (entity === 'profile') return entityId === profileId;
-	const row = await db
-		.select({ id: work_experiences.id })
-		.from(work_experiences)
-		.where(and(eq(work_experiences.id, entityId), eq(work_experiences.profile_id, profileId)))
-		.limit(1);
-	return row.length > 0;
+	return isEntityOwned(entity, entityId, profileId);
+}
+
+/**
+ * The text a field of one of the profile's rows holds now, or null when the
+ * profile has no such row. Read off the loaded tree, so any row a wording can
+ * be on is found the same way and the profile check comes with it.
+ */
+export async function ownFieldText(
+	profileId: number,
+	entity: VariantEntity,
+	entityId: number,
+	field: string
+): Promise<string | null> {
+	const profile = await db.query.profiles.findFirst({
+		where: eq(profiles.id, profileId),
+		with: PROFILE_INCLUDE
+	});
+	let found: string | null = null;
+	forEachTextField(profile as unknown as TextNode, (site) => {
+		if (site.entity !== entity || Number(site.id) !== entityId || site.field !== field) return;
+		const value = site.row[field];
+		found = typeof value === 'string' ? value : '';
+	});
+	return found;
 }
 
 /**
@@ -393,9 +397,8 @@ export async function createFieldVariant(opts: {
 		.insert(profile_field_variants)
 		.values({
 			profile_id: profileId,
-			// Which row it belongs to. One nullable column per kind of item, so
-			// the database can take a role's wordings with the role.
-			work_experience_id: entity === 'work_experience' ? entityId : null,
+			entity_type: entity,
+			entity_id: entityId,
 			field,
 			label: opts.label.trim() || 'Alternative',
 			value: opts.value.trim(),

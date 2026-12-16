@@ -1,10 +1,11 @@
 <!--
 	Which wording one version uses for each field that has alternatives: the
-	profile's title, subtitle, headline and summary, and each role's position.
+	profile's title or summary, a role's position, any field the applicant wrote
+	another wording of.
 
 	This is where an alternative reaches a library version. The alternatives
-	themselves are edited on a tab of the field they belong to (WordedField.svelte,
-	on Basic Info and on a role's page); here they are only chosen between,
+	themselves are edited in the field they belong to (the wording switch and
+	the ⚙ menu of TranslatableField.svelte); here they are only chosen between,
 	which is why there is no way to add or edit one from this screen: a version
 	picking a wording and a wording existing are different decisions, and mixing
 	them makes it unclear which documents an edit is about to change.

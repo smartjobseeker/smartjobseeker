@@ -127,6 +127,7 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	queryRaw: (query: SQL) => mockQueryRaw(query)
 }));
 vi.mock('#lib/server/profile/default.ts', () => ({
+	PROFILE_INCLUDE: {},
 	getProfileByIdentifier: (...args: unknown[]) => mockGetProfile(...args)
 }));
 vi.mock('#lib/server/ai-chat/utils.ts', () => ({ createAndGenerateAiChat: vi.fn() }));
@@ -695,8 +696,12 @@ describe('setWordingForApplication', () => {
 	const lastSet = () => mockSetVersionWording.mock.calls.at(-1)?.[0];
 
 	beforeEach(() => {
-		find.work_experiences.findFirst.mockResolvedValue({ id: 9, position: 'Lead Engineer' });
-		find.profiles.findFirst.mockResolvedValue({ id: 1, title: 'Senior Full-Stack Engineer' });
+		// The profile tree the field's own value is read off.
+		find.profiles.findFirst.mockResolvedValue({
+			id: 1,
+			title: 'Senior Full-Stack Engineer',
+			work_experiences: [{ id: 9, position: 'Lead Engineer' }]
+		});
 		find.applications.findFirst.mockResolvedValue({
 			id: 12,
 			job: { title: 'Senior Python Developer', company: 'Gemeente' }
@@ -706,7 +711,7 @@ describe('setWordingForApplication', () => {
 	});
 
 	it('refuses a role that is not this profile’s, and a field no document prints', async () => {
-		find.work_experiences.findFirst.mockResolvedValue(undefined);
+		find.profiles.findFirst.mockResolvedValue({ id: 1, title: 'x', work_experiences: [] });
 		await expect(setTitle(1)).rejects.toThrow('Item not found');
 		// The profile's id is the only id a field of the profile answers to.
 		await expect(
@@ -1469,7 +1474,8 @@ describe('describeOverrides', () => {
 			{
 				id: 5,
 				profile_id: 1,
-				work_experience_id: null,
+				entity_type: 'profile',
+				entity_id: 1,
 				field: 'summary',
 				label: 'Backend-leaning',
 				value: 'Backend engineer of long standing.'
@@ -1477,7 +1483,8 @@ describe('describeOverrides', () => {
 			{
 				id: 6,
 				profile_id: 1,
-				work_experience_id: 9,
+				entity_type: 'work_experience',
+				entity_id: 9,
 				field: 'position',
 				label: 'Gemeente',
 				value: 'Senior Python Engineer'

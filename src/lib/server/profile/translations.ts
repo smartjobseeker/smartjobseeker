@@ -29,11 +29,13 @@ import {
 	BASE_LOCALE,
 	fieldsForEntity,
 	isKnownLocale,
+	isMultilineField,
 	type TranslatableGroup,
 	type TranslatableRow,
 	translationKey
 } from '#lib/resume-translations.ts';
 import { localizeLanguageName } from '#lib/resume-template-labels.ts';
+import { forEachTextField } from '#lib/profile-text-fields.ts';
 import { variantFieldLabel } from '#lib/field-variants.ts';
 
 export interface Translator {
@@ -131,22 +133,10 @@ function childrenOf(node: TreeNode | null | undefined, key: string): TreeNode[] 
 	return Array.isArray(value) ? (value as TreeNode[]) : [];
 }
 
-/** Overwrite one field on a row when an overlay exists (no-op for the base). */
-function overlay(
-	tr: Translator,
-	entity: string,
-	row: TreeNode | null | undefined,
-	field: string
-): void {
-	const id = row?.id;
-	if (!row || (typeof id !== 'number' && typeof id !== 'string')) return;
-	const base = row[field];
-	row[field] = tr.t(entity, id, field, base == null ? null : String(base));
-}
-
 /**
  * Apply the locale's overlays to a loaded profile tree, mutating it in place.
- * The entity/field pairs mirror TRANSLATABLE_FIELDS in resume-translations.ts.
+ * The fields are TRANSLATABLE_FIELDS in resume-translations.ts, found where
+ * $lib/profile-text-fields.ts says each kind of row sits.
  */
 export function applyTranslations(
 	profile: TreeNode | null | undefined,
@@ -157,82 +147,18 @@ export function applyTranslations(
 	// Profile-level fields key on the profile id itself. Without one there is
 	// nothing to look an overlay up by, so the tree goes back untranslated
 	// rather than every field being keyed on `undefined`.
-	const profileId = profile.id;
-	if (profileId === undefined) return profile;
-	for (const f of [
-		'summary',
-		'headline',
-		'subtitle',
-		'title',
-		'about_me_text',
-		'location',
-		'business_activities'
-	]) {
-		const base = profile[f];
-		profile[f] = tr.t('profile', profileId, f, base == null ? null : String(base));
-	}
-
-	for (const we of childrenOf(profile, 'work_experiences')) {
-		for (const f of [
-			'position',
-			'location',
-			'headline',
-			'summary',
-			'description',
-			'featured_summary',
-			'featured_result'
-		]) {
-			overlay(tr, 'work_experience', we, f);
-		}
-		for (const a of childrenOf(we, 'work_experience_achievements')) {
-			overlay(tr, 'work_experience_achievement', a, 'description');
-		}
-		for (const p of childrenOf(we, 'work_experience_projects')) {
-			for (const f of [
-				'name',
-				'project_role',
-				'description',
-				'outcome',
-				'featured_summary',
-				'featured_result'
-			]) {
-				overlay(tr, 'work_experience_project', p, f);
-			}
-		}
-	}
-
-	for (const cat of childrenOf(profile, 'tech_skill_categories')) {
-		overlay(tr, 'tech_skill_category', cat, 'name');
-	}
-
-	for (const edu of childrenOf(profile, 'educations')) {
-		for (const f of ['area', 'study_type', 'summary']) {
-			overlay(tr, 'education', edu, f);
-		}
-	}
-
-	for (const sp of childrenOf(profile, 'side_projects')) {
-		for (const f of ['name', 'project_role', 'summary', 'featured_summary', 'featured_result']) {
-			overlay(tr, 'side_project', sp, f);
-		}
-		for (const a of childrenOf(sp, 'side_project_achievements')) {
-			overlay(tr, 'side_project_achievement', a, 'description');
-		}
-	}
-
-	for (const ref of childrenOf(profile, 'references')) {
-		for (const f of ['author_position', 'text']) {
-			overlay(tr, 'reference', ref, f);
-		}
-	}
-
-	// A variant's wording is translated on its OWN key, not on the field it can
-	// stand in for — the field's key holds the translation of the default. See
-	// server/profile/field-variants.ts for why replacing one has to bring its
-	// own language with it.
-	for (const v of childrenOf(profile, 'field_variants')) {
-		overlay(tr, 'profile_field_variant', v, 'value');
-	}
+	//
+	// A variant's wording is visited too, on its OWN key, not on the field it
+	// can stand in for — the field's key holds the translation of the default.
+	// See server/profile/field-variants.ts for why replacing one has to bring
+	// its own language with it.
+	if (profile.id === undefined) return profile;
+	forEachTextField(profile, ({ entity, id, field, row }) => {
+		// A language's name has its own rule, below.
+		if (entity === 'language') return;
+		const base = row[field];
+		row[field] = tr.t(entity, id, field, base == null ? null : String(base));
+	});
 
 	// A language's name has a second source: ICU knows "English" in every
 	// locale, so a row without an overlay is still localized — from its ISO
@@ -456,19 +382,6 @@ export async function loadOwnedEntityIds(profileId: number): Promise<Record<stri
 	};
 }
 
-/** Longer fields get a textarea in the editor; the rest a single-line input. */
-const MULTILINE_FIELDS = new Set([
-	'summary',
-	'description',
-	'outcome',
-	'note',
-	'about_me_text',
-	'business_activities',
-	// A reference is a paragraph someone else wrote; `text` is translatable on
-	// no other entity, so this does not widen anything else.
-	'text'
-]);
-
 /** Append a registered entity's non-empty fields as editor rows. */
 function pushRows(
 	rows: TranslatableRow[],
@@ -487,7 +400,7 @@ function pushRows(
 			field: f.field,
 			label: labelPrefix ? `${labelPrefix} — ${f.label}` : f.label,
 			base,
-			multiline: MULTILINE_FIELDS.has(f.field)
+			multiline: isMultilineField(f.field)
 		});
 	}
 }
@@ -591,30 +504,25 @@ export function collectTranslatable(profile: TreeNode | null | undefined): Trans
 	// four rows called "Wording". A role's wording names the employer too —
 	// "Position at Initech — Agency" — since several roles can each have one of
 	// the same name.
-	const employerOf = new Map(
-		childrenOf(profile, 'work_experiences').map((we) => [
-			we.id,
-			typeof we.name === 'string' ? we.name : ''
-		])
-	);
 	const variantRows: TranslatableRow[] = [];
+	const contextOf = new Map<string, string[]>();
+	forEachTextField(profile, ({ entity, id, field, context }) =>
+		contextOf.set(translationKey(entity, id, field), context)
+	);
 	for (const v of childrenOf(profile, 'field_variants')) {
 		const base = String(v?.value ?? '');
 		if (!base.trim() || v.id === undefined) continue;
-		const roleId = typeof v.work_experience_id === 'number' ? v.work_experience_id : null;
-		const field = variantFieldLabel(
-			roleId === null ? 'profile' : 'work_experience',
-			String(v.field ?? '')
-		);
-		const employer = roleId === null ? '' : (employerOf.get(roleId) ?? '');
+		const entity = String(v.entity_type ?? '');
+		const field = String(v.field ?? '');
+		const where = contextOf.get(translationKey(entity, Number(v.entity_id), field)) ?? [];
+		const what = variantFieldLabel(entity, field);
 		variantRows.push({
 			entity: 'profile_field_variant',
 			id: v.id,
 			field: 'value',
-			label: `${employer ? `${field} at ${employer}` : field} — ${v.label || 'Alternative'}`,
+			label: `${where.length ? `${what} · ${where.join(' · ')}` : what} — ${v.label || 'Alternative'}`,
 			base,
-			// A title is one line; the profile's prose fields are not.
-			multiline: roleId === null
+			multiline: isMultilineField(field)
 		});
 	}
 	if (variantRows.length) {

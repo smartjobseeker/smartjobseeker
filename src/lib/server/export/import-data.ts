@@ -52,6 +52,7 @@ import {
 	deleteProfileTranslations,
 	emptyCreatedTranslationIds,
 	importTranslations,
+	resolveTranslationEntity,
 	type CreatedTranslationIds
 } from './import-translations';
 import { deleteProfilePresentationTemplates, importResumeTemplates } from './import-templates';
@@ -794,38 +795,6 @@ async function importProfileEntities(
 		}
 	}
 
-	// Alternative wordings. Their positions feed the translation overlay, so
-	// they are inserted in export order and indexed as they land — a variant
-	// whose translation cannot find it would print English on a Dutch document.
-	//
-	// After the roles, because a role's wording names the role it belongs to by
-	// its position in the payload, and that role has to exist to be named. One
-	// that names a role this payload does not hold is skipped: without the role
-	// it would land as a field of the profile, and print nowhere.
-	for (const [variantIndex, v] of (p.field_variants ?? []).entries()) {
-		if (!v?.field || !v?.value) continue;
-		const ofRole = typeof v.work_experience_index === 'number';
-		const roleId = ofRole
-			? translated.workExperienceIdByIndex[v.work_experience_index as number]
-			: null;
-		if (ofRole && roleId === undefined) continue;
-		const [createdVariant] = await dbDirect
-			.insert(profile_field_variants)
-			.values({
-				profile_id: profileId,
-				work_experience_id: roleId ?? null,
-				field: v.field,
-				label: v.label || 'Alternative',
-				value: v.value,
-				note: v.note || null,
-				sort: v.sort ?? variantIndex,
-				date_created: new Date(),
-				date_updated: new Date()
-			})
-			.returning({ id: profile_field_variants.id });
-		translated.fieldVariantIdByIndex[variantIndex] = createdVariant.id;
-	}
-
 	// Side projects + children
 	const sideProjectList = p.side_projects ?? [];
 	for (let sideIndex = 0; sideIndex < sideProjectList.length; sideIndex++) {
@@ -890,6 +859,44 @@ async function importProfileEntities(
 				tags: t.tags ?? null
 			});
 		}
+	}
+
+	// Alternative wordings. Their positions feed the translation overlay, so
+	// they are inserted in export order and indexed as they land — a variant
+	// whose translation cannot find it would print English on a Dutch document.
+	//
+	// After every row a wording can be on, because each names its row by its
+	// position in the payload, and that row has to exist to be named. One that
+	// names a row this payload does not hold is skipped rather than landing on
+	// the profile, where it would print nowhere. An archive written before any
+	// row could have wordings says `work_experience_index` for a role's, and
+	// nothing for the profile's.
+	for (const [variantIndex, v] of (p.field_variants ?? []).entries()) {
+		if (!v?.field || !v?.value) continue;
+		const target =
+			v.target ??
+			(typeof v.work_experience_index === 'number'
+				? { kind: 'work_experience' as const, work_experience_index: v.work_experience_index }
+				: { kind: 'profile' as const });
+		if (target.kind === 'field_variant') continue;
+		const row = resolveTranslationEntity(target, translated);
+		if (!row) continue;
+		const [createdVariant] = await dbDirect
+			.insert(profile_field_variants)
+			.values({
+				profile_id: profileId,
+				entity_type: row.entity_type,
+				entity_id: row.entity_id,
+				field: v.field,
+				label: v.label || 'Alternative',
+				value: v.value,
+				note: v.note || null,
+				sort: v.sort ?? variantIndex,
+				date_created: new Date(),
+				date_updated: new Date()
+			})
+			.returning({ id: profile_field_variants.id });
+		translated.fieldVariantIdByIndex[variantIndex] = createdVariant.id;
 	}
 
 	// Profile versions + extensions

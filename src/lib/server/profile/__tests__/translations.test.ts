@@ -363,10 +363,18 @@ describe('collectTranslatable — alternative wordings', () => {
 			id: 1,
 			work_experiences: [{ id: 9, name: 'Initech', position: 'Lead Engineer' }],
 			field_variants: [
-				{ id: 5, work_experience_id: null, field: 'summary', label: 'Backend', value: 'Prose.' },
+				{
+					id: 5,
+					entity_type: 'profile',
+					entity_id: 1,
+					field: 'summary',
+					label: 'Backend',
+					value: 'Prose.'
+				},
 				{
 					id: 6,
-					work_experience_id: 9,
+					entity_type: 'work_experience',
+					entity_id: 9,
 					field: 'position',
 					label: 'Gemeente',
 					value: 'Senior Python Engineer'
@@ -376,7 +384,7 @@ describe('collectTranslatable — alternative wordings', () => {
 		const rows = groups.find((g) => g.key === 'field-variants')?.rows ?? [];
 		expect(rows.map((r) => [r.id, r.label, r.multiline])).toEqual([
 			[5, 'Professional Summary — Backend', true],
-			[6, 'Position at Initech — Gemeente', false]
+			[6, 'Position · Initech — Gemeente', false]
 		]);
 		expect(rows.every((r) => r.entity === 'profile_field_variant' && r.field === 'value')).toBe(
 			true

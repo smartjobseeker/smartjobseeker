@@ -20,6 +20,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TRANSLATABLE_FIELDS } from '#lib/resume-translations.ts';
 import {
 	PRINTED_VARIANT_FIELDS,
 	VARIANT_FIELDS,
@@ -61,7 +62,7 @@ vi.mock('../field-variants', async (importOriginal) => ({
 const { applyFieldVariants, NO_FIELD_VARIANTS } = await import('../field-variants');
 const { applyTranslations } = await import('../translations');
 const {
-	choicesForPrintedRoles,
+	choicesForPrintedItems,
 	chooseFieldVariants,
 	defaultUnitType,
 	variantDecisions,
@@ -133,7 +134,14 @@ function profile() {
 		headline: 'Builds things that stay built',
 		summary: 'Engineer of long standing.',
 		work_experiences: [
-			{ id: 9, name: 'Initech', position: 'Lead Engineer' },
+			{
+				id: 9,
+				name: 'Initech',
+				position: 'Lead Engineer',
+				work_experience_achievements: [
+					{ id: 77, description: 'Cut deploy times from hours to minutes for twelve teams' }
+				]
+			},
 			{ id: 10, name: 'TravelBird', position: 'Senior Full-Stack Engineer' }
 		]
 	};
@@ -144,15 +152,26 @@ beforeEach(() => {
 });
 
 describe('the vocabulary', () => {
-	it('names the fields that hold one value, on the profile and on a role', () => {
-		expect(VARIANT_FIELDS.map((f) => `${f.entity}.${f.field}`)).toEqual([
-			'profile.title',
-			'profile.subtitle',
-			'profile.headline',
-			'profile.summary',
-			'profile.about_me_text',
-			'work_experience.position'
-		]);
+	it('lets a translatable field have alternatives, unless it is a fact or not the applicant’s', () => {
+		// A field that can be written in two languages can usually be written two
+		// ways. A wording of a wording would be a row whose target is itself
+		// still being edited; a place, a degree and a language only change
+		// language; and a referee's words are theirs.
+		const left = [
+			'profile_field_variant.value',
+			'profile.location',
+			'work_experience.location',
+			'education.study_type',
+			'language.name',
+			'reference.author_position',
+			'reference.text'
+		];
+		const expected = TRANSLATABLE_FIELDS.map((f) => `${f.entity}.${f.field}`).filter(
+			(name) => !left.includes(name)
+		);
+		expect(VARIANT_FIELDS.map((f) => `${f.entity}.${f.field}`)).toEqual(expected);
+		expect(isVariantField('profile_field_variant', 'value')).toBe(false);
+		expect(isVariantField('reference', 'text')).toBe(false);
 	});
 
 	it('offers a version only the fields a document prints', () => {
@@ -162,30 +181,41 @@ describe('the vocabulary', () => {
 		// nothing to decide and the tailoring run has nothing to score. Both
 		// wrong answers here are silent: a picker whose choice never reaches a
 		// document, or a printed field the run stops considering.
-		expect(PRINTED_VARIANT_FIELDS.map((f) => `${f.entity}.${f.field}`)).toEqual([
+		const printed = PRINTED_VARIANT_FIELDS.map((f) => `${f.entity}.${f.field}`);
+		expect(printed).not.toContain('profile.about_me_text');
+		expect(printed).not.toContain('profile.business_activities');
+		expect(printed).toContain('profile.summary');
+		expect(printed).toContain('work_experience.position');
+		expect(printed).toContain('work_experience_achievement.description');
+	});
+
+	it('suggests the fields a job most often wants said differently', () => {
+		expect(VARIANT_FIELDS.filter((f) => f.suggested).map((f) => `${f.entity}.${f.field}`)).toEqual([
 			'profile.title',
 			'profile.subtitle',
 			'profile.headline',
 			'profile.summary',
 			'work_experience.position'
 		]);
-		expect(VARIANT_FIELDS.every((f) => typeof f.printed === 'boolean')).toBe(true);
 	});
 
-	it('knows a field by the part of the profile it is on', () => {
+	it('knows a field by the kind of row it is on', () => {
 		expect(isVariantField('profile', 'summary')).toBe(true);
 		// Unprinted is still a variant field — the editor stores alternatives for
 		// it, so the write API must accept the name that the picker declines.
 		expect(isVariantField('profile', 'about_me_text')).toBe(true);
 		expect(isVariantField('work_experience', 'position')).toBe(true);
-		// The same name on the wrong part is not a field: a wording stored as the
-		// profile's "position" would be a row nothing prints.
+		expect(isVariantField('work_experience', 'summary')).toBe(true);
+		// The same name on the wrong kind of row is not a field: a wording stored
+		// as the profile's "position" would be a row nothing prints.
 		expect(isVariantField('profile', 'position')).toBe(false);
-		expect(isVariantField('work_experience', 'summary')).toBe(false);
+		expect(isVariantField('work_experience', 'start_date')).toBe(false);
 		expect(isVariantField('profile', '')).toBe(false);
 		expect(isVariantField(null, 'summary')).toBe(false);
 		expect(isVariantEntity('work_experience')).toBe(true);
-		expect(isVariantEntity('side_project')).toBe(false);
+		expect(isVariantEntity('side_project')).toBe(true);
+		expect(isVariantEntity('profile_field_variant')).toBe(false);
+		expect(isVariantEntity('certificate')).toBe(false);
 	});
 
 	it('separates storing a variant from picking one', () => {
@@ -203,7 +233,7 @@ describe('the vocabulary', () => {
 	});
 
 	it('keeps every default unit type inside content_embeddings.unit_type', () => {
-		// varchar(32). A longer name added to VARIANT_FIELDS would otherwise fail
+		// varchar(32). A longer name would otherwise fail
 		// at an insert during a tailoring run, on the profiles that have variants
 		// — which is nowhere near where the change was made.
 		for (const f of VARIANT_FIELDS) {
@@ -225,10 +255,11 @@ describe('the vocabulary', () => {
 		// Embeddings are cached by unit type. Renaming these would re-embed every
 		// profile's defaults on its next run for nothing.
 		expect(defaultUnitType('profile', 'summary')).toBe('field_default_summary');
+		expect(defaultUnitType('work_experience', 'position')).toBe('fd_work_experience_position');
 	});
 
 	it('gives every field an editor spec, printed or not', () => {
-		// FieldVariants reads multiline/rows off the spec to render the control,
+		// The editor reads multiline/rows off the spec to render the control,
 		// and falls back to a single-line input when it finds none. A multi-
 		// paragraph bio in a one-line box is usable enough that nobody would file
 		// it, and unpleasant enough that nobody would use the field.
@@ -239,16 +270,14 @@ describe('the vocabulary', () => {
 });
 
 describe('rows, grouping and preview', () => {
-	it('reads whose field a stored row is from the column that says so', () => {
+	it('reads whose field a stored row is from the columns that say so', () => {
 		const stored = { id: 1, profile_id: PROFILE_ID, field: 'title', label: 'a', value: 'b' };
-		expect(toFieldVariant({ ...stored, work_experience_id: null })).toMatchObject({
-			entity: 'profile',
-			entity_id: PROFILE_ID
-		});
-		expect(toFieldVariant({ ...stored, field: 'position', work_experience_id: 9 })).toMatchObject({
-			entity: 'work_experience',
-			entity_id: 9
-		});
+		expect(
+			toFieldVariant({ ...stored, entity_type: 'profile', entity_id: PROFILE_ID })
+		).toMatchObject({ entity: 'profile', entity_id: PROFILE_ID });
+		expect(
+			toFieldVariant({ ...stored, field: 'position', entity_type: 'work_experience', entity_id: 9 })
+		).toMatchObject({ entity: 'work_experience', entity_id: 9 });
 	});
 
 	it('groups by target, each in sort order', () => {
@@ -380,12 +409,17 @@ describe('describing a version’s wordings for a picker', () => {
 		label: 'Python-focused',
 		value: 'Senior Python Engineer'
 	});
-	const agency = ofRole(3, 9, { label: 'Gemeente', value: 'Senior Python Engineer' });
+	const agency = ofRole(3, 9, { label: 'Agency', value: 'Senior Python Engineer' });
+	const achievementWording: FieldVariant = {
+		...ofRole(4, 77),
+		entity: 'work_experience_achievement',
+		field: 'description',
+		value: 'Cut deploys to minutes'
+	};
 	const describe_ = (versionId: number | null, chain: number[], rows: WordingPickRow[]) =>
 		describeWordings({
 			profile: profile(),
-			roles: profile().work_experiences,
-			variants: [python, agency],
+			variants: [python, agency, achievementWording],
 			versionId,
 			chain,
 			rows,
@@ -397,21 +431,30 @@ describe('describing a version’s wordings for a picker', () => {
 		return state;
 	};
 
-	it('lists every printed field, with or without alternatives', () => {
-		// The job's panel offers "something else for this job" on a field that
-		// has no alternatives yet, so those have to be in the list too.
+	it('lists the suggested fields, and any other that has an alternative', () => {
+		// The job's panel offers "something else for this job" on a suggested
+		// field that has no alternatives yet, so those have to be in the list
+		// too. Any other field is listed once it has one, in document order.
 		const states = describe_(null, [], []);
+		const achievementKey = variantTargetKey('work_experience_achievement', 77, 'description');
 		expect(states.map((s) => s.key)).toEqual([
 			variantTargetKey('profile', PROFILE_ID, 'title'),
 			variantTargetKey('profile', PROFILE_ID, 'subtitle'),
 			variantTargetKey('profile', PROFILE_ID, 'headline'),
 			variantTargetKey('profile', PROFILE_ID, 'summary'),
 			roleKey(9),
+			achievementKey,
 			roleKey(10)
 		]);
 		expect(find(states, roleKey(10)).options).toEqual([]);
-		// A role is told apart by its employer; the profile's fields need nothing.
+		// A row is told apart by what it is; the profile's fields need nothing.
 		expect(find(states, roleKey(9)).context).toBe('Initech');
+		expect(find(states, achievementKey).context).toBe(
+			'Initech · Cut deploy times from hours to minutes for…'
+		);
+		expect(find(states, achievementKey).own).toBe(
+			'Cut deploy times from hours to minutes for twelve teams'
+		);
 		expect(find(states, titleKey).context).toBeNull();
 	});
 
@@ -639,14 +682,36 @@ describe('the tailoring run’s choice', () => {
 			defaultScore: 0,
 			replaces: null
 		});
-		const kept = choicesForPrintedRoles(
-			[choice('profile', PROFILE_ID), choice('work_experience', 9), choice('work_experience', 10)],
-			new Set([10])
+		const achievement = (id: number) => ({
+			...choice('work_experience', id),
+			entity: 'work_experience_achievement',
+			field: 'description'
+		});
+		const kept = choicesForPrintedItems(
+			[
+				choice('profile', PROFILE_ID),
+				choice('work_experience', 9),
+				choice('work_experience', 10),
+				achievement(77),
+				achievement(78)
+			],
+			new Set([10]),
+			[
+				{
+					entityType: 'work_experience_achievement',
+					entityId: 78,
+					action: 'exclude',
+					sort: null,
+					reason: 'not this one'
+				}
+			]
 		);
-		// The profile's own fields always print; a role's title only with the role.
+		// The profile's own fields always print; a role's title only with the
+		// role; any other row unless the selection leaves it off.
 		expect(kept.map((c) => `${c.entity}:${c.entityId}`)).toEqual([
 			`profile:${PROFILE_ID}`,
-			'work_experience:10'
+			'work_experience:10',
+			'work_experience_achievement:77'
 		]);
 	});
 });

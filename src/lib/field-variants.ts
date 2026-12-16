@@ -29,21 +29,49 @@
  * server/profile/field-variants.ts.
  */
 
-/** The parts of a profile whose fields can carry alternatives. */
-export type VariantEntity = 'profile' | 'work_experience';
+import {
+	TRANSLATABLE_FIELDS,
+	fieldsForEntity,
+	isMultilineField,
+	isTranslatable
+} from '#lib/resume-translations.ts';
+import { forEachTextField, type TextNode } from '#lib/profile-text-fields.ts';
 
-const VARIANT_ENTITIES: string[] = ['profile', 'work_experience'] satisfies VariantEntity[];
+/**
+ * Entity type these rows are named by elsewhere — in
+ * `profile_version_overrides.entity_type` when a version picks one, and in
+ * `profile_translations.entity_type` when one is translated.
+ *
+ * Duplicated as a literal in $lib/version-overrides.ts and
+ * $lib/resume-translations.ts rather than imported from here, because those two
+ * are vocabulary lists whose whole point is that every entry is readable in
+ * place. Changing it means changing all three, which is why it is written down
+ * in each of them.
+ */
+export const FIELD_VARIANT_ENTITY = 'profile_field_variant';
 
+/** The translated (or not) column on a variant row. One field, so it has a name. */
+export const FIELD_VARIANT_VALUE = 'value';
+
+/**
+ * The kind of row a field is on, as `profile_translations.entity_type` names
+ * it: 'profile', 'work_experience', 'work_experience_achievement'…
+ */
+export type VariantEntity = string;
+
+/** Whether rows of this kind have fields that can carry alternatives. */
 export function isVariantEntity(value: unknown): value is VariantEntity {
-	return typeof value === 'string' && VARIANT_ENTITIES.includes(value);
+	return (
+		typeof value === 'string' && value !== FIELD_VARIANT_ENTITY && fieldsForEntity(value).length > 0
+	);
 }
 
 /** A field that may carry alternatives. */
 export interface VariantField {
 	/**
-	 * Which part of the profile holds the field. The strings match the entity
-	 * names the translations and the version overrides already use for the same
-	 * rows, so a field is called one thing everywhere.
+	 * Which kind of row holds the field. The strings match the entity names the
+	 * translations and the version overrides already use for the same rows, so
+	 * a field is called one thing everywhere.
 	 */
 	entity: VariantEntity;
 	/** Column on that entity's table, persisted in profile_field_variants.field. */
@@ -58,101 +86,130 @@ export interface VariantField {
 	 * wherever the prose is; only a printed field gets the version picker and a
 	 * tailoring decision, because those choose which wording a DOCUMENT uses and
 	 * there is nothing to choose for a field no document renders.
-	 *
-	 * Required rather than defaulted: the wrong answer is silent either way (a
-	 * picker over a field that never prints, or a printed field the tailoring run
-	 * skips), so the next field added has to say which it is.
 	 */
 	printed: boolean;
+	/**
+	 * Whether the job's document panel offers to write a wording for this field
+	 * before it has any. The rest are listed once they have one.
+	 */
+	suggested: boolean;
 	/** Rendered as a textarea, and how tall. */
-	multiline?: boolean;
-	rows?: number;
+	multiline: boolean;
+	rows: number;
 	placeholder?: string;
 }
 
 /**
- * Every field that may have variants, in editor order.
+ * Which fields can have alternatives: every field that can be translated
+ * (`TRANSLATABLE_FIELDS`), except a wording's own text.
  *
- * Deliberately short. These are all equally true statements about the same
- * person, so the limit is not honesty but usefulness: an alternative wording is
- * worth having where the emphasis is genuinely a choice.
+ * It was a short list once, six fields, on the argument that an alternative
+ * is worth having only where the emphasis is a choice. That argument still
+ * holds, but the applicant is the one who knows where that is, and a field
+ * nobody adds an alternative to costs nothing: it looks as it always did, no
+ * picker lists it and no tailoring run scores it. What decides the cost is
+ * the alternatives written, not the fields that could have them.
  *
- * That is what rules out most of the profile. A role's dates and an employer's
- * name are facts, not emphases; a role's achievements are already tailorable by
- * picking which of them print.
- *
- * A role's `position` is here because the same job is honestly called more
- * than one thing — a lead who wrote most of the Python was a Lead Engineer and
- * a Senior Python Engineer — and which of them a document should say depends on
- * who reads it. It is the applicant who writes every alternative, so each one
- * is a title they are prepared to defend.
- *
- * `about_me_text` is the one entry no document prints. It is the long bio a
- * profile SITE wants — a LinkedIn About, a portfolio page — which is prose
- * about the applicant in exactly the sense above, and having two of them (one
- * for a network that shows five lines, one for a page with room) is the same
- * need the others have. What it does not have is a document to be chosen by,
- * so it carries `printed: false` and the version picker and the tailoring run
- * both skip it. Whoever re-enables /p/[slug] should flip that flag.
- *
- * The `entity` and `field` strings are persisted, so renaming one orphans
- * rows. Append-only. A new ENTITY also needs a column on
- * `profile_field_variants` to say which row a variant belongs to (see the
- * table's comment in schema.ts), a walk in `applyFieldVariants`, and a place in
- * the export.
+ * Facts stay out: most because they are not translatable either (dates, an
+ * employer's name, a URL), the rest by `NOT_WORDABLE`.
  */
-export const VARIANT_FIELDS: VariantField[] = [
-	{
-		entity: 'profile',
-		field: 'title',
-		label: 'Professional Title',
-		printed: true,
-		placeholder: 'e.g., Senior Software Engineer'
-	},
-	{
-		entity: 'profile',
-		field: 'subtitle',
-		label: 'Subtitle',
-		printed: true,
-		multiline: true,
-		rows: 2,
-		placeholder: 'e.g., Full-Stack Developer'
-	},
-	{
-		entity: 'profile',
-		field: 'headline',
-		label: 'Headline',
-		printed: true,
-		multiline: true,
-		rows: 2,
-		placeholder: 'A short tagline about yourself'
-	},
-	{
-		entity: 'profile',
-		field: 'summary',
-		label: 'Professional Summary',
-		printed: true,
-		multiline: true,
-		rows: 4,
-		placeholder: 'Write a brief professional summary...'
-	},
-	{
-		entity: 'profile',
-		field: 'about_me_text',
-		label: 'About Me',
-		printed: false,
-		multiline: true,
-		rows: 8,
-		placeholder: 'The longer bio you use on LinkedIn, a portfolio site, a personal page...'
-	},
-	{
-		entity: 'work_experience',
-		field: 'position',
-		label: 'Position',
-		printed: true,
-		placeholder: 'e.g., Senior Software Engineer'
-	}
-];
+function isWordable(entity: string, field: string): boolean {
+	return (
+		entity !== FIELD_VARIANT_ENTITY &&
+		!NOT_WORDABLE.has(fieldKey(entity, field)) &&
+		isTranslatable(entity, field)
+	);
+}
+
+/**
+ * Translatable, but not the applicant's emphasis to choose. A place, a degree
+ * and a language are facts that only change language. A reference is somebody
+ * else's words: a second wording of a referee's quote would be putting words
+ * in their mouth, and their position is what they held.
+ */
+const NOT_WORDABLE = new Set([
+	'profile:location',
+	'work_experience:location',
+	'education:study_type',
+	'language:name',
+	'reference:author_position',
+	'reference:text'
+]);
+
+/**
+ * Fields no document prints. About Me is the long bio a profile SITE wants
+ * (a LinkedIn About, a portfolio page), and the business activities are for a
+ * register or a contract; both are prose worth keeping two of, and neither
+ * has a document to be chosen by, so the version picker and the tailoring run
+ * skip them.
+ */
+const NOT_PRINTED = new Set(['profile:about_me_text', 'profile:business_activities']);
+
+/**
+ * The fields the job's document panel offers "write one for this job" on
+ * before any alternative exists: the ones a job most often wants said
+ * differently. A role's position is here because the same job is honestly
+ * called more than one thing — a lead who wrote most of the Python was a Lead
+ * Engineer and a Senior Python Engineer — and which of them a document should
+ * say depends on who reads it.
+ */
+const SUGGESTED = new Set([
+	'profile:title',
+	'profile:subtitle',
+	'profile:headline',
+	'profile:summary',
+	'work_experience:position'
+]);
+
+/** The profile editor's own headings, where they say more than the translation label. */
+const LABELS: Record<string, string> = {
+	'profile:title': 'Professional Title',
+	'profile:summary': 'Professional Summary',
+	'profile:about_me_text': 'About Me'
+};
+
+const PLACEHOLDERS: Record<string, string> = {
+	'profile:title': 'e.g., Senior Software Engineer',
+	'profile:subtitle': 'e.g., Full-Stack Developer',
+	'profile:headline': 'A short tagline about yourself',
+	'profile:summary': 'Write a brief professional summary...',
+	'profile:about_me_text':
+		'The longer bio you use on LinkedIn, a portfolio site, a personal page...',
+	'work_experience:position': 'e.g., Senior Software Engineer'
+};
+
+const ROWS: Record<string, number> = {
+	'profile:subtitle': 2,
+	'profile:headline': 2,
+	'profile:summary': 4,
+	'profile:about_me_text': 8
+};
+
+const fieldKey = (entity: string, field: string) => `${entity}:${field}`;
+
+/**
+ * Every field that may have variants, in the order `TRANSLATABLE_FIELDS`
+ * lists them. The `entity` and `field` strings are persisted, so renaming one
+ * orphans rows: the same append-only rule as the translations.
+ */
+export const VARIANT_FIELDS: VariantField[] = TRANSLATABLE_FIELDS.filter((f) =>
+	isWordable(f.entity, f.field)
+).map((f) => {
+	const key = fieldKey(f.entity, f.field);
+	// The profile's subtitle and headline are short, but two lines rather
+	// than one.
+	const multiline = isMultilineField(f.field) || key in ROWS;
+	return {
+		entity: f.entity,
+		field: f.field,
+		label: LABELS[key] ?? f.label,
+		printed: !NOT_PRINTED.has(key),
+		suggested: SUGGESTED.has(key),
+		multiline,
+		rows: ROWS[key] ?? (multiline ? 3 : 1),
+		placeholder: PLACEHOLDERS[key]
+	};
+});
 
 /**
  * The subset a document version can pick a wording for.
@@ -166,10 +223,9 @@ export const VARIANT_FIELDS: VariantField[] = [
  */
 export const PRINTED_VARIANT_FIELDS: VariantField[] = VARIANT_FIELDS.filter((f) => f.printed);
 
-const fieldKey = (entity: string, field: string) => `${entity}:${field}`;
 const BY_FIELD = new Map(VARIANT_FIELDS.map((f) => [fieldKey(f.entity, f.field), f]));
 
-/** The fields of one part of the profile, in editor order. */
+/** The fields of one kind of row, in editor order. */
 export function variantFieldsFor(entity: VariantEntity): VariantField[] {
 	return VARIANT_FIELDS.filter((f) => f.entity === entity);
 }
@@ -205,22 +261,6 @@ export function variantFieldLabel(entity: string, field: string): string {
 }
 
 /**
- * Entity type these rows are named by elsewhere — in
- * `profile_version_overrides.entity_type` when a version picks one, and in
- * `profile_translations.entity_type` when one is translated.
- *
- * Duplicated as a literal in $lib/version-overrides.ts and
- * $lib/resume-translations.ts rather than imported from here, because those two
- * are vocabulary lists whose whole point is that every entry is readable in
- * place. Changing it means changing all three, which is why it is written down
- * in each of them.
- */
-export const FIELD_VARIANT_ENTITY = 'profile_field_variant';
-
-/** The translated (or not) column on a variant row. One field, so it has a name. */
-export const FIELD_VARIANT_VALUE = 'value';
-
-/**
  * One field of one item: what a set of variants are alternatives for, and what
  * a version picks one wording for.
  *
@@ -242,9 +282,9 @@ export function variantTargetKey(entity: string, entityId: number, field: string
 /** One variant, as everything outside the table reads it. */
 export interface FieldVariant {
 	id: number;
-	/** Which part of the profile its field is on. */
+	/** Which kind of row its field is on. */
 	entity: VariantEntity;
-	/** The row it belongs to: the profile's id, or a role's. */
+	/** The row it belongs to: the profile's id, a role's, an achievement's. */
 	entity_id: number;
 	field: string;
 	label: string;
@@ -254,18 +294,12 @@ export interface FieldVariant {
 	sort?: number | null;
 }
 
-/**
- * A variant as the table holds it, and as the loaded profile tree carries it.
- *
- * The table says which row a variant belongs to with one nullable column per
- * kind of item, because those are real foreign keys (see schema.ts). Everything
- * else wants the answer as an (entity, id) pair, and this is the one place the
- * two are translated.
- */
+/** A variant as the table holds it, and as the loaded profile tree carries it. */
 export interface FieldVariantRow {
 	id: number;
 	profile_id: number;
-	work_experience_id?: number | null;
+	entity_type: string;
+	entity_id: number;
 	field: string;
 	label: string;
 	value: string;
@@ -274,11 +308,10 @@ export interface FieldVariantRow {
 }
 
 export function toFieldVariant(row: FieldVariantRow): FieldVariant {
-	const onRole = typeof row.work_experience_id === 'number';
 	return {
 		id: row.id,
-		entity: onRole ? 'work_experience' : 'profile',
-		entity_id: onRole ? (row.work_experience_id as number) : row.profile_id,
+		entity: row.entity_type,
+		entity_id: row.entity_id,
 		field: row.field,
 		label: row.label,
 		value: row.value,
@@ -461,7 +494,10 @@ export interface WordingState {
 	field: string;
 	/** The field's own heading: "Professional Title", "Position". */
 	label: string;
-	/** Which row it is on, when the label alone does not say: a role's employer. */
+	/**
+	 * Which row it is on, when the label alone does not say: a role's employer,
+	 * or the role and then the achievement's opening words.
+	 */
 	context: string | null;
 	multiline: boolean;
 	rows: number;
@@ -493,25 +529,28 @@ function ownText(value: unknown): string {
 }
 
 /**
- * Every printed target of a profile, with what one version says for each.
+ * Every printed target of a profile worth listing, with what one version says
+ * for each.
  *
  * One list for every picker — the version page and the job's document panel —
  * so they cannot disagree about which wording a version prints, and so both
  * read it through `resolveWordings`, the rule the renderer applies.
  *
- * Every printed field is listed, whether or not it has alternatives yet: the
- * job's panel offers "write another one for this job" on a field that has
- * none. A caller that only chooses between existing ones filters on
- * `options.length`.
+ * Listed: every target that has an alternative, and every suggested field
+ * (`VariantField.suggested`) whether or not it has one yet, because the job's
+ * panel offers "write another one for this job" on those. A caller that only
+ * chooses between existing ones filters on `options.length`. In document
+ * order, the order `forEachTextField` visits the tree in.
  *
  * `versionId` null describes the plain, version-less document: nothing is
  * picked and every target says the profile's own value.
  */
 export function describeWordings(input: {
-	/** The profile row: its id and its own value for each field. */
-	profile: { id: number; [field: string]: unknown };
-	/** The profile's roles, in the order the document lists them. */
-	roles: { id: number; name?: unknown; [field: string]: unknown }[];
+	/**
+	 * The loaded profile tree (PROFILE_INCLUDE): the profile's own value for
+	 * each field, and every row a wording can be on.
+	 */
+	profile: TextNode;
 	variants: FieldVariant[];
 	versionId: number | null;
 	/** `versionId` and what it builds on, nearest first (server/profile/skill-words.ts → versionChain). */
@@ -521,25 +560,30 @@ export function describeWordings(input: {
 	/** Names of the versions in the chain, for "from <the version it builds on>". */
 	versionNames?: Map<number, string>;
 }): WordingState[] {
-	const { profile, roles, variants, versionId, chain, rows } = input;
+	const { profile, variants, versionId, chain, rows } = input;
 	const picks = resolveWordings(chain, rows, variants);
 	const grouped = groupVariantsByTarget(variants);
 	const variantTarget = new Map(variants.map((v) => [v.id, targetKeyOf(v)]));
 
 	const states: WordingState[] = [];
-	const add = (spec: VariantField, entityId: number, own: string, context: string | null): void => {
-		const key = variantTargetKey(spec.entity, entityId, spec.field);
+	forEachTextField(profile, ({ entity, id, field, row, context }) => {
+		const spec = variantField(entity, field);
+		const entityId = Number(id);
+		if (!spec?.printed || !Number.isInteger(entityId)) return;
+		const key = variantTargetKey(entity, entityId, field);
+		if (!spec.suggested && !grouped.has(key)) return;
+
 		const pick = picks.get(key) ?? null;
 		const state: WordingState = {
 			key,
-			entity: spec.entity,
+			entity,
 			entityId,
-			field: spec.field,
+			field,
 			label: spec.label,
-			context,
-			multiline: spec.multiline ?? false,
-			rows: spec.rows ?? 3,
-			own,
+			context: context.length ? context.join(' · ') : null,
+			multiline: spec.multiline,
+			rows: spec.rows,
+			own: ownText(row[field]),
 			options: (grouped.get(key) ?? []).map((v) => ({
 				id: v.id,
 				label: v.label,
@@ -571,16 +615,6 @@ export function describeWordings(input: {
 			}
 		}
 		states.push(state);
-	};
-
-	for (const spec of PRINTED_VARIANT_FIELDS) {
-		if (spec.entity === 'profile') add(spec, profile.id, ownText(profile[spec.field]), null);
-	}
-	for (const role of roles) {
-		for (const spec of PRINTED_VARIANT_FIELDS) {
-			if (spec.entity !== 'work_experience') continue;
-			add(spec, role.id, ownText(role[spec.field]), ownText(role.name) || null);
-		}
-	}
+	});
 	return states;
 }

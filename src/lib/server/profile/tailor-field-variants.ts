@@ -1,7 +1,7 @@
 /**
- * Choosing which wording a tailored version uses for the fields that hold one
- * value — the profile's title, subtitle, headline and summary, and each role's
- * position.
+ * Choosing which wording a tailored version uses for a field that has
+ * alternatives — the profile's title or summary, a role's position, any text
+ * field the applicant wrote more than one wording of.
  *
  * This is the one part of tailoring that CHOOSES rather than filters. Every
  * other layer decides whether an item prints; there is only one summary and a
@@ -56,8 +56,8 @@
  */
 
 import {
-	PRINTED_VARIANT_FIELDS,
 	groupVariantsByTarget,
+	isPrintedVariantField,
 	variantFieldLabel,
 	variantTargetKey,
 	type FieldVariant,
@@ -72,6 +72,7 @@ import {
 } from '#lib/server/documents/content-embeddings.ts';
 import { scoreUnitAgainstQuery } from '#lib/server/documents/content-retrieval.ts';
 import { listFieldVariants } from '#lib/server/profile/field-variants.ts';
+import { forEachTextField, type TextNode } from '#lib/profile-text-fields.ts';
 
 /**
  * How much better a variant must score than the standing answer before it
@@ -141,14 +142,29 @@ function matchTextFor(variant: { value: string; note?: string | null }): {
  * profile's own fields keep the type they have always had, so the embeddings
  * already cached for them are still found.
  *
- * `content_embeddings.unit_type` is varchar(32), which this has to fit inside;
- * the prefixes are kept short for the headroom, and a test asserts the fit so a
- * longer name added to VARIANT_FIELDS fails there rather than at an insert.
+ * `content_embeddings.unit_type` is varchar(32), which this has to fit inside.
+ * The profile's and a role's fields keep the readable names they were cached
+ * under; a longer pair (an achievement's description is 41 characters spelled
+ * out) is named by a short hash of the pair instead, which is still one type
+ * per field and stable between runs.
  */
 export const DEFAULT_UNIT_PREFIX = 'field_default_';
 
+const UNIT_TYPE_MAX = 32;
+
+/** FNV-1a, 32 bits, as hex: short, stable, and no dependency. */
+function shortHash(value: string): string {
+	let hash = 0x811c9dc5;
+	for (let i = 0; i < value.length; i++) {
+		hash ^= value.charCodeAt(i);
+		hash = Math.imul(hash, 0x01000193);
+	}
+	return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
 export function defaultUnitType(entity: string, field: string): string {
-	return entity === 'profile' ? `${DEFAULT_UNIT_PREFIX}${field}` : `fd_${entity}_${field}`;
+	const spelled = entity === 'profile' ? `${DEFAULT_UNIT_PREFIX}${field}` : `fd_${entity}_${field}`;
+	return spelled.length <= UNIT_TYPE_MAX ? spelled : `fd_${shortHash(`${entity}:${field}`)}`;
 }
 
 function defaultUnit(entity: string, entityId: number, field: string, text: string): ContentUnit {
@@ -177,8 +193,8 @@ function ownText(value: unknown): string {
 }
 
 /**
- * Every printed target the profile tree holds: the profile's own fields, and
- * each role's.
+ * Every printed target the profile tree holds: each field a document prints
+ * that can have a wording, on every row.
  *
  * Read off the loaded tree rather than queried, so the values compared are the
  * ones the rest of the run is looking at. A variant whose target is not in the
@@ -186,30 +202,11 @@ function ownText(value: unknown): string {
  */
 function targetsOf(profile: Record<string, unknown>): Target[] {
 	const targets: Target[] = [];
-	const profileId = Number(profile.id);
-	const roles = Array.isArray(profile.work_experiences)
-		? (profile.work_experiences as Record<string, unknown>[])
-		: [];
-	for (const f of PRINTED_VARIANT_FIELDS) {
-		if (f.entity === 'profile') {
-			targets.push({
-				entity: 'profile',
-				entityId: profileId,
-				field: f.field,
-				own: ownText(profile[f.field])
-			});
-			continue;
-		}
-		for (const role of roles) {
-			if (typeof role?.id !== 'number') continue;
-			targets.push({
-				entity: 'work_experience',
-				entityId: role.id,
-				field: f.field,
-				own: ownText(role[f.field])
-			});
-		}
-	}
+	forEachTextField(profile as TextNode, ({ entity, id, field, row }) => {
+		const entityId = Number(id);
+		if (!Number.isInteger(entityId) || !isPrintedVariantField(entity, field)) return;
+		targets.push({ entity, entityId, field, own: ownText(row[field]) });
+	});
 	return targets;
 }
 
@@ -319,17 +316,29 @@ export async function chooseFieldVariants(opts: {
 /**
  * The choices for what a document actually prints.
  *
- * A wording for a role the document leaves off decides nothing a reader will
- * see, and in the review it reads as a change to the page. Which roles print
+ * A wording for a row the document leaves off decides nothing a reader will
+ * see, and in the review it reads as a change to the page. Which rows print
  * is settled by the selection, and a selection is made more than once per run
  * (the fit pass re-selects against tighter budgets), so the choices are made
- * once for every role and narrowed per selection.
+ * once for every row and narrowed per selection.
+ *
+ * Roles are known exactly (`printedRoleIds`). Any other row is dropped when
+ * the selection leaves it off; one it says nothing about stays, since the
+ * filter prints it.
  */
-export function choicesForPrintedRoles(
+export function choicesForPrintedItems(
 	choices: VariantChoice[],
-	printedRoleIds: Set<number>
+	printedRoleIds: Set<number>,
+	selection: Decision[]
 ): VariantChoice[] {
-	return choices.filter((c) => c.entity !== 'work_experience' || printedRoleIds.has(c.entityId));
+	const excluded = new Set(
+		selection.filter((d) => d.action === 'exclude').map((d) => `${d.entityType}:${d.entityId}`)
+	);
+	return choices.filter((c) =>
+		c.entity === 'work_experience'
+			? printedRoleIds.has(c.entityId)
+			: !excluded.has(`${c.entity}:${c.entityId}`)
+	);
 }
 
 /**

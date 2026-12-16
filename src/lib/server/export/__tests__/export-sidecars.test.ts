@@ -196,39 +196,70 @@ describe('template assets across the archive boundary', () => {
 });
 
 describe('alternative wordings in the payload', () => {
-	const variant = (id: number, work_experience_id: number | null) => ({
+	const variant = (id: number, entity_type: string, entity_id: number) => ({
 		id,
-		work_experience_id,
-		field: work_experience_id === null ? 'title' : 'position',
+		entity_type,
+		entity_id,
+		field: entity_type === 'profile' ? 'title' : 'position',
 		label: `wording ${id}`,
 		value: `value ${id}`,
 		note: null,
 		sort: id
 	});
-	// Role 100 is first in the payload and role 101 second.
-	const roles = new Map([
-		[100, 0],
-		[101, 1]
-	]);
+	// Profile 7; role 100 is first in the payload and role 101 second; role
+	// 100's third achievement is 200.
+	function positions() {
+		const maps = emptyTranslationIndexMaps(7);
+		maps.workExperience.set(100, 0);
+		maps.workExperience.set(101, 1);
+		maps.workExperienceAchievement.set(200, { work_experience_index: 0, achievement_index: 2 });
+		return maps;
+	}
 
-	it('names a role’s wording by the role’s position, and the profile’s by nothing', () => {
-		const exported = exportFieldVariants([variant(1, null), variant(2, 101)], roles);
-		expect(exported.map((e) => e.exported.work_experience_index)).toEqual([undefined, 1]);
-		// No database id travels: the role is found again by where it sits.
+	it('names each wording’s row by position, the way a translation does', () => {
+		const exported = exportFieldVariants(
+			[
+				variant(1, 'profile', 7),
+				variant(2, 'work_experience', 101),
+				variant(3, 'work_experience_achievement', 200)
+			],
+			positions()
+		);
+		expect(exported.map((e) => e.exported.target)).toEqual([
+			{ kind: 'profile' },
+			{ kind: 'work_experience', work_experience_index: 1 },
+			{ kind: 'work_experience_achievement', work_experience_index: 0, achievement_index: 2 }
+		]);
+		// No database id travels: the row is found again by where it sits.
 		expect(exported[1].exported).not.toHaveProperty('id');
-		expect(exported[1].exported).not.toHaveProperty('work_experience_id');
+		expect(exported[1].exported).not.toHaveProperty('entity_id');
 	});
 
-	// Read back without a role it would be taken for a field of the profile. And
-	// it has to go BEFORE positions are handed out: the translation overlay is
-	// numbered by this order, so a gap would shift every later wording's
-	// translation onto its neighbour.
-	it('leaves out a wording whose role is not in the payload, without leaving a gap', () => {
+	// Read back without its row it would have nowhere to land. And it has to
+	// go BEFORE positions are handed out: the translation overlay is numbered
+	// by this order, so a gap would shift every later wording's translation
+	// onto its neighbour.
+	it('leaves out a wording whose row is not in the payload, without leaving a gap', () => {
 		const exported = exportFieldVariants(
-			[variant(1, null), variant(2, 999), variant(3, 100)],
-			roles
+			[
+				variant(1, 'profile', 7),
+				variant(2, 'work_experience', 999),
+				variant(3, 'profile', 8),
+				variant(4, 'work_experience', 100)
+			],
+			positions()
 		);
-		expect(exported.map((e) => e.id)).toEqual([1, 3]);
-		expect(exported.map((e) => e.exported.value)).toEqual(['value 1', 'value 3']);
+		expect(exported.map((e) => e.id)).toEqual([1, 4]);
+		expect(exported.map((e) => e.exported.value)).toEqual(['value 1', 'value 4']);
+	});
+
+	it('reads an older archive’s role position back as the same row', () => {
+		// Archives written before any row but a role could have wordings say
+		// `work_experience_index`, and nothing for the profile's own fields.
+		const created = emptyCreatedTranslationIds(7);
+		created.workExperienceIdByIndex[1] = 55;
+		expect(
+			resolveTranslationEntity({ kind: 'work_experience', work_experience_index: 1 }, created)
+		).toEqual({ entity_type: 'work_experience', entity_id: 55 });
 	});
 });

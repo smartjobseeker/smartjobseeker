@@ -1,0 +1,240 @@
+/**
+ * Client-side store behind the wording switch on every <TranslatableField>.
+ *
+ * The alternatives of the selected profile, fetched once for the whole page
+ * the way the translations are, so any field can show its own without the
+ * page knowing it has any. Which wording a field is showing is kept per field
+ * here too: a field that is re-created (a list reordered, a tab switched)
+ * keeps showing the wording it was on.
+ *
+ * Edits are drafts held here and saved a moment after they stop changing,
+ * like the rest of the profile's fields. Browser-only: never mutated during
+ * SSR.
+ */
+
+import { browser } from '$app/env';
+import { variantTargetKey, type FieldVariant } from '#lib/field-variants.ts';
+
+export interface WordingDraft {
+	label: string;
+	value: string;
+	note: string;
+}
+
+export type WordingSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
+const SAVE_DEBOUNCE_MS = 700;
+
+/**
+ * How long a fetched list is trusted. Other pages write wordings too (a job's
+ * document panel writes one for that job), and this store outlives a
+ * navigation, so a field mounting after this long fetches again rather than
+ * showing the list as it was when the session started.
+ */
+const STALE_AFTER_MS = 30_000;
+
+const bySort = (a: FieldVariant, b: FieldVariant) => (a.sort ?? 0) - (b.sort ?? 0) || a.id - b.id;
+
+class WordingStore {
+	/** Every alternative the profile holds. */
+	list = $state<FieldVariant[]>([]);
+	loaded = $state(false);
+	/** The wording each field shows, by target key; absent or null is the field's own text. */
+	selected = $state<Record<string, number | null>>({});
+	/** What is being typed, per alternative, once its wording has been opened. */
+	drafts = $state<Record<number, WordingDraft>>({});
+	status = $state<Record<number, WordingSaveStatus>>({});
+
+	#loadPromise: Promise<void> | null = null;
+	#loadedAt = 0;
+	#timers: Record<number, ReturnType<typeof setTimeout>> = {};
+
+	/**
+	 * Fetch the profile's alternatives; calls while one fetch is out, or soon
+	 * after it, reuse it. A stale list is not fetched again while an edit is
+	 * waiting to save, so a refresh cannot land under a draft.
+	 */
+	ensureLoaded(): Promise<void> {
+		if (!browser) return Promise.resolve();
+		const stale = Date.now() - this.#loadedAt > STALE_AFTER_MS;
+		if (this.loaded && stale && Object.keys(this.#timers).length === 0) {
+			this.#loadPromise = null;
+		}
+		if (!this.#loadPromise) {
+			this.#loadPromise = (async () => {
+				try {
+					const res = await fetch('/api/field-variants');
+					if (res.ok) {
+						this.list = ((await res.json()).variants ?? []) as FieldVariant[];
+						// Drafts of rows that are gone go with them; the rest stay, since
+						// they are what the applicant last typed.
+						for (const id of Object.keys(this.drafts)) {
+							if (!this.list.some((v) => v.id === Number(id))) delete this.drafts[Number(id)];
+						}
+					}
+				} finally {
+					this.loaded = true;
+					this.#loadedAt = Date.now();
+				}
+			})();
+		}
+		return this.#loadPromise;
+	}
+
+	/** Fetch again, after something else wrote wordings (a job's page, an import). */
+	async reload(): Promise<void> {
+		this.#loadPromise = null;
+		await this.ensureLoaded();
+	}
+
+	/** One field's alternatives, in the applicant's order. */
+	for(entity: string, id: number, field: string): FieldVariant[] {
+		return this.list
+			.filter((v) => v.entity === entity && v.entity_id === id && v.field === field)
+			.sort(bySort);
+	}
+
+	/** The alternative a field shows, or null for its own text. */
+	current(entity: string, id: number, field: string): FieldVariant | null {
+		const chosen = this.selected[variantTargetKey(entity, id, field)];
+		if (chosen == null) return null;
+		return this.list.find((v) => v.id === chosen) ?? null;
+	}
+
+	/** Show one of a field's alternatives, or its own text (null). */
+	select(entity: string, id: number, field: string, variantId: number | null): void {
+		if (variantId !== null) this.draft(variantId);
+		this.selected[variantTargetKey(entity, id, field)] = variantId;
+	}
+
+	/**
+	 * The draft of one alternative, made from the row the first time. Owned
+	 * here from then on: the row is refreshed by saves, and re-seeding from it
+	 * would put back what was there a keystroke ago.
+	 */
+	draft(variantId: number): WordingDraft | null {
+		if (!this.drafts[variantId]) {
+			const v = this.list.find((row) => row.id === variantId);
+			if (!v) return null;
+			this.drafts[variantId] = { label: v.label, value: v.value, note: v.note ?? '' };
+		}
+		return this.drafts[variantId];
+	}
+
+	/** The name a wording is listed by: what is being typed, or the row's. */
+	nameOf(v: FieldVariant): string {
+		return this.drafts[v.id]?.label.trim() || v.label;
+	}
+
+	statusOf(variantId: number): WordingSaveStatus {
+		return this.status[variantId] ?? 'idle';
+	}
+
+	/** Change a draft and save it a moment after it stops changing. */
+	edit(variantId: number, patch: Partial<WordingDraft>): void {
+		const d = this.draft(variantId);
+		if (!d) return;
+		Object.assign(d, patch);
+		if (this.#timers[variantId]) clearTimeout(this.#timers[variantId]);
+		this.#timers[variantId] = setTimeout(() => void this.#save(variantId), SAVE_DEBOUNCE_MS);
+	}
+
+	/** Save now what is still waiting (on blur, on leaving the page). */
+	flush(variantId: number): void {
+		if (!this.#timers[variantId]) return;
+		clearTimeout(this.#timers[variantId]);
+		void this.#save(variantId);
+	}
+
+	flushAll(): void {
+		for (const id of Object.keys(this.#timers)) this.flush(Number(id));
+	}
+
+	async #save(variantId: number): Promise<void> {
+		delete this.#timers[variantId];
+		const d = this.drafts[variantId];
+		// The server refuses an empty wording (the way to say "use my own
+		// text" is to pick none), so an emptied box waits for text instead.
+		if (!d || !d.value.trim()) return;
+		this.status[variantId] = 'saving';
+		try {
+			const res = await fetch('/api/field-variants', {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ id: variantId, label: d.label, value: d.value, note: d.note })
+			});
+			this.status[variantId] = res.ok ? 'saved' : 'error';
+			if (res.ok) {
+				const row = this.list.find((v) => v.id === variantId);
+				if (row) {
+					row.label = d.label.trim() || 'Alternative';
+					row.value = d.value.trim();
+					row.note = d.note.trim() || null;
+				}
+			}
+		} catch {
+			this.status[variantId] = 'error';
+		}
+		if (this.status[variantId] === 'saved') {
+			setTimeout(() => {
+				if (this.status[variantId] === 'saved') this.status[variantId] = 'idle';
+			}, 1500);
+		}
+	}
+
+	/**
+	 * Add an alternative to a field, as a copy of the text it has now, and show
+	 * it. A copy because an alternative is almost always an edit of the field
+	 * rather than a blank page. Returns an error to show, or null.
+	 */
+	async add(entity: string, id: number, field: string, from: string): Promise<string | null> {
+		if (!from.trim()) return 'Write the field first: an alternative starts as a copy of it.';
+		try {
+			const res = await fetch('/api/field-variants', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					entity,
+					entityId: id,
+					field,
+					label: `Alternative ${this.for(entity, id, field).length + 1}`,
+					value: from
+				})
+			});
+			if (!res.ok) return (await res.text().catch(() => '')) || 'Could not add an alternative';
+			const variant = (await res.json()).variant as FieldVariant;
+			this.list.push(variant);
+			this.select(entity, id, field, variant.id);
+			return null;
+		} catch {
+			return 'Could not add an alternative';
+		}
+	}
+
+	/**
+	 * Delete one. Its picks and translations go with it on the server, and
+	 * every version that used it prints the field's own text again. Returns an
+	 * error to show, or null.
+	 */
+	async remove(variant: FieldVariant): Promise<string | null> {
+		if (this.#timers[variant.id]) clearTimeout(this.#timers[variant.id]);
+		delete this.#timers[variant.id];
+		try {
+			const res = await fetch('/api/field-variants', {
+				method: 'DELETE',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ id: variant.id })
+			});
+			if (!res.ok) return 'Could not delete';
+		} catch {
+			return 'Could not delete';
+		}
+		this.list = this.list.filter((v) => v.id !== variant.id);
+		delete this.drafts[variant.id];
+		const key = variantTargetKey(variant.entity, variant.entity_id, variant.field);
+		if (this.selected[key] === variant.id) this.selected[key] = null;
+		return null;
+	}
+}
+
+export const wordings = new WordingStore();

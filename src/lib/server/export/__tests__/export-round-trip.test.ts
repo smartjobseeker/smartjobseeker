@@ -149,7 +149,9 @@ function profileWithEverything(): Row {
 		educations: [row(COLUMNS.EDUCATION_COLUMNS)],
 		languages: [row(COLUMNS.LANGUAGE_COLUMNS)],
 		// A role's wording, so its role travels as a position.
-		field_variants: [row(COLUMNS.FIELD_VARIANT_COLUMNS, { work_experience_id: role.id })],
+		field_variants: [
+			row(COLUMNS.FIELD_VARIANT_COLUMNS, { entity_type: 'work_experience', entity_id: role.id })
+		],
 		references: [row(COLUMNS.REFERENCE_COLUMNS)],
 		certificates: [
 			row(COLUMNS.CERTIFICATE_COLUMNS, {
@@ -173,7 +175,7 @@ const SET_AFTER_INSERT: Record<string, string[]> = {
 
 /** Carried under another name in the payload. */
 const PAYLOAD_NAME: Record<string, Record<string, string>> = {
-	profile_field_variants: { work_experience_id: 'work_experience_index' }
+	profile_field_variants: { entity_type: 'target', entity_id: 'target' }
 };
 
 /** Each table the export reads: its list, and where its first row sits in the payload. */

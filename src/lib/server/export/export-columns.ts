@@ -383,8 +383,10 @@ export const FIELD_VARIANT_COLUMNS = {
 	// Numbers the translation overlay.
 	id: true,
 	profile_id: false,
-	// Carried as the role's position in the payload (exportFieldVariants).
-	work_experience_id: true,
+	// Carried as the row's position in the payload, the target a translation
+	// uses (exportFieldVariants).
+	entity_type: true,
+	entity_id: true,
 	field: true,
 	label: true,
 	value: true,

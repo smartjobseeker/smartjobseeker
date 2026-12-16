@@ -1,9 +1,48 @@
+<!--
+	A profile text field with one bar for what it shows:
+
+	    Summary                      [Default ▾]  EN | NL  ⚙
+
+	Two switches, of two kinds, because they switch different things. The
+	language tabs pick the language every field on the page shows (one choice,
+	in the translations store). The wording dropdown picks which wording THIS
+	field edits: its own text ("Default") or one of its alternatives, and it is
+	there only once the field has one. The ⚙ menu holds the languages you write
+	in and, under them, the alternative wordings of this field, with the button
+	that adds one.
+
+	A wording has its own translations (keyed on its row, FIELD_VARIANT_ENTITY),
+	so the Dutch of an alternative is the NL tab while that alternative is
+	shown. One row of `EN | NL | Backend` could not say which language the
+	Backend tab shows, which is why the two are different controls.
+
+	Any field a translation can be on can carry alternatives
+	($lib/field-variants.ts), so every field that has a language switch has the
+	wording switch too, with nothing for the page to wire up: the wordings come
+	from a store that fetches the profile's once. A field with none looks as it
+	always did.
+
+	An alternative edits the LIBRARY, not a document. A wording reaches a
+	resume when a version picks it, or when a tailored version chooses it, and
+	the line under an open alternative says so, because "add an alternative
+	summary" otherwise reads as "change my summary".
+-->
 <script lang="ts">
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
 	import type { Snippet } from 'svelte';
+	import { faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
+	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import LocaleTabs from '#lib/components/LocaleTabs.svelte';
 	import { BASE_LOCALE } from '#lib/resume-translations.ts';
 	import { translations } from '#lib/stores/translations.svelte.ts';
+	import { wordings } from '#lib/stores/wordings.svelte.ts';
+	import {
+		FIELD_VARIANT_ENTITY,
+		FIELD_VARIANT_VALUE,
+		isVariantField,
+		variantField,
+		type FieldVariant
+	} from '#lib/field-variants.ts';
 
 	interface Props {
 		entity: string;
@@ -30,16 +69,20 @@
 		/** Passed through to the base (English) input, e.g. Enter/Escape handling. */
 		onkeydown?: (e: KeyboardEvent) => void;
 		/**
-		 * Passed through to the base (English) input. The translation tab keeps its
-		 * own blur handler — that one flushes the overlay, this one is the parent's
-		 * business (flushing a debounced save of the base value, typically).
+		 * Passed through to the base (English) input of the field's own text. The
+		 * other inputs keep their own blur handlers — those flush their own saves,
+		 * this one is the parent's business (flushing a debounced save of the
+		 * base value, typically).
 		 */
 		onblur?: (e: FocusEvent) => void;
 		/**
-		 * A row between the label and the input, for a control that switches
-		 * what the field edits (the alternative wordings, in WordedField).
+		 * Whether the field offers alternative wordings. On by default for every
+		 * field that can have them; a form that is not the profile's own editor
+		 * (a quick-add row, say) turns it off.
 		 */
-		toolbar?: Snippet;
+		wordings?: boolean;
+		/** Shown under the field's own text only: it is about that text. */
+		children?: Snippet;
 	}
 
 	let {
@@ -57,38 +100,82 @@
 		required = false,
 		onkeydown,
 		onblur,
-		toolbar
+		wordings: offerWordings = true,
+		children
 	}: Props = $props();
 
 	// A translation needs a persisted row id; disable tabs until the entity is
-	// saved (e.g. on a freshly-created record).
+	// saved (e.g. on a freshly-created record). A wording needs one too.
 	const canTranslate = $derived(Number.isInteger(id) && id > 0);
+	const canWord = $derived(
+		canTranslate &&
+			offerWordings &&
+			entity !== FIELD_VARIANT_ENTITY &&
+			isVariantField(entity, field)
+	);
 
 	$effect(() => {
 		if (canTranslate) void translations.ensureLoaded();
 	});
+	$effect(() => {
+		if (canWord) void wordings.ensureLoaded();
+	});
+
+	const alternatives = $derived(canWord ? wordings.for(entity, id, field) : []);
+	const current = $derived(canWord ? wordings.current(entity, id, field) : null);
+	const draft = $derived(current ? (wordings.drafts[current.id] ?? null) : null);
 
 	const active = $derived(translations.activeLocale);
 	const onBase = $derived(active === BASE_LOCALE);
 
+	// What the translation tab edits: the open alternative's own text, or the
+	// field's. Never the field's while an alternative is open — its translation
+	// is the translation of the default, not of the wording on screen.
+	const target = $derived(
+		current
+			? { entity: FIELD_VARIANT_ENTITY, id: current.id, field: FIELD_VARIANT_VALUE }
+			: { entity, id, field }
+	);
+	// The field's own placeholder, or the registry's, so an alternative's box
+	// says what goes in it even where the page's field has none (a role's title).
+	const hintText = $derived(placeholder ?? variantField(entity, field)?.placeholder);
+
+	/** The English text on screen: the open alternative's, or the field's. */
+	const baseText = $derived(draft ? draft.value : value);
+
 	const inputClass =
 		'w-full px-3 py-2 border border-[var(--dash-border)] rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--dash-primary)] focus:border-transparent';
+	const smallInputClass =
+		'w-full px-2.5 py-1.5 text-sm border border-[var(--dash-border)] rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--dash-primary)] focus:border-transparent';
 
-	const status = $derived(canTranslate ? translations.statusFor(entity, id, field) : 'idle');
+	const status = $derived(
+		canTranslate ? translations.statusFor(target.entity, target.id, target.field) : 'idle'
+	);
+	const wordingStatus = $derived(current ? wordings.statusOf(current.id) : 'idle');
 
 	function editTranslation(v: string) {
-		translations.edit(entity, id, field, v);
+		translations.edit(target.entity, target.id, target.field, v);
 	}
-	function flush() {
-		translations.flush(entity, id, field);
+	function flushTranslation() {
+		translations.flush(target.entity, target.id, target.field);
+	}
+
+	function editBase(v: string) {
+		if (current) wordings.edit(current.id, { value: v });
+		else value = v;
+	}
+	function blurBase(e: FocusEvent) {
+		if (current) wordings.flush(current.id);
+		else onblur?.(e);
 	}
 
 	let aiBusy = $state(false);
 	async function aiTranslate() {
 		if (aiBusy) return;
+		const { entity: e, id: i, field: f } = target;
 		// Don't silently clobber an existing translation — confirm first.
 		if (
-			translations.get(entity, id, field).trim() &&
+			translations.get(e, i, f).trim() &&
 			!confirm('Replace the current translation with a new AI translation?')
 		) {
 			return;
@@ -98,12 +185,12 @@
 			const res = await fetch('/api/translations/auto', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ entity, id, field, locale: active })
+				body: JSON.stringify({ entity: e, id: i, field: f, locale: active })
 			});
 			if (res.ok) {
 				const data = await res.json();
 				const v = data.translations?.[0]?.value;
-				if (typeof v === 'string') translations.setLocal(entity, id, field, v);
+				if (typeof v === 'string') translations.setLocal(e, i, f, v);
 			}
 		} catch {
 			// best-effort; the field just stays as-is
@@ -111,81 +198,107 @@
 			aiBusy = false;
 		}
 	}
+
+	let wordingError = $state('');
+	let wordingBusy = $state(false);
+
+	function show(variantId: number | null) {
+		wordingError = '';
+		if (current) wordings.flush(current.id);
+		wordings.select(entity, id, field, variantId);
+	}
+
+	async function addWording(close: () => void) {
+		wordingError = '';
+		wordingBusy = true;
+		try {
+			const failed = await wordings.add(entity, id, field, baseText);
+			if (failed) wordingError = failed;
+			else close();
+		} finally {
+			wordingBusy = false;
+		}
+	}
+
+	async function removeWording(v: FieldVariant) {
+		if (
+			!confirm(
+				`Delete the “${wordings.nameOf(v)}” wording? Any version using it goes back to the field's own text.`
+			)
+		) {
+			return;
+		}
+		wordingError = '';
+		wordingBusy = true;
+		try {
+			const failed = await wordings.remove(v);
+			if (failed) wordingError = failed;
+		} finally {
+			wordingBusy = false;
+		}
+	}
 </script>
 
-<div>
+<!--
+	Which field this is, as an attribute rather than a position: the e2e test
+	once reached the summary's editor with `.last()` and drove About Me for ten
+	days after it was added below. A control repeated once per field needs to be
+	addressable by that field.
+-->
+<div data-field-variants={canWord ? field : undefined}>
 	<div class="mb-1 flex items-center justify-between gap-2">
 		{#if label}
 			<span class="block text-sm font-medium text-[var(--dash-text)]">
 				{label}{#if required}<span class="text-[var(--dash-error)]">*</span>{/if}
 			</span>
 		{/if}
-		{#if canTranslate}
-			<LocaleTabs />
-		{/if}
+		<div class="ml-auto flex min-w-0 items-center gap-1.5">
+			{#if alternatives.length > 0}
+				<select
+					aria-label={label ? `${label}: wording` : 'Wording'}
+					title="Which wording of this field you are editing"
+					value={current ? String(current.id) : ''}
+					onchange={(e) => show(e.currentTarget.value ? Number(e.currentTarget.value) : null)}
+					class="max-w-40 truncate rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] py-0.5 pr-6 pl-2 text-[11px] text-[var(--dash-text)] focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
+				>
+					<option value="">Default</option>
+					{#each alternatives as v (v.id)}
+						<option value={String(v.id)}>{wordings.nameOf(v)}</option>
+					{/each}
+				</select>
+			{/if}
+			{#if canTranslate}
+				<LocaleTabs fieldSettings={canWord ? wordingSettings : undefined} />
+			{/if}
+		</div>
 	</div>
-	{@render toolbar?.()}
 
 	{#if onBase || !canTranslate}
-		{#if multiline}
-			<AutoGrowTextarea
-				minRows={rows}
-				{maxRows}
-				{required}
-				{placeholder}
-				{onkeydown}
-				{onblur}
-				{autocomplete}
-				lang={BASE_LOCALE}
-				bind:value
-				class={inputClass}
-			/>
-		{:else}
-			<input
-				type="text"
-				{required}
-				{placeholder}
-				{onkeydown}
-				{onblur}
-				{autocomplete}
-				lang={BASE_LOCALE}
-				bind:value
-				class={inputClass}
-			/>
-		{/if}
+		{@render box({
+			text: baseText,
+			lang: BASE_LOCALE,
+			placeholder: hintText,
+			oninput: editBase,
+			onblur: blurBase,
+			own: !current
+		})}
 	{:else}
 		<!-- English source, shown while translating so you don't have to look it up. -->
-		{#if value}
+		{#if baseText}
 			<p
 				class="mb-1.5 rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1.5 text-xs whitespace-pre-wrap text-[var(--dash-text-muted)]"
 			>
-				{value}
+				{baseText}
 			</p>
 		{/if}
-		{#if multiline}
-			<AutoGrowTextarea
-				minRows={rows}
-				{maxRows}
-				placeholder="Translation…"
-				lang={active}
-				{autocomplete}
-				value={translations.get(entity, id, field)}
-				oninput={(e) => editTranslation(e.currentTarget.value)}
-				onblur={flush}
-				class={inputClass}
-			/>
-		{:else}
-			<input
-				type="text"
-				placeholder="Translation…"
-				lang={active}
-				{autocomplete}
-				value={translations.get(entity, id, field)}
-				oninput={(e) => editTranslation(e.currentTarget.value)}
-				onblur={flush}
-				class={inputClass}
-			/>
-		{/if}
+		{@render box({
+			text: translations.get(target.entity, target.id, target.field),
+			lang: active,
+			placeholder: 'Translation…',
+			oninput: editTranslation,
+			onblur: flushTranslation,
+			own: false
+		})}
 	{/if}
 
 	<div class="mt-1 flex items-center justify-between gap-2">
@@ -200,7 +313,7 @@
 					{aiBusy ? 'Translating…' : '✨ Auto-translate'}
 				</button>
 			{/if}
-			{#if hint}
+			{#if hint && !current}
 				<p class="truncate text-xs text-[var(--dash-text-muted)]">{hint}</p>
 			{/if}
 		</div>
@@ -220,4 +333,160 @@
 			</span>
 		{/if}
 	</div>
+
+	{#if current && draft}
+		<div class="mt-1.5 grid gap-1.5 sm:grid-cols-2">
+			<label class="block">
+				<span class="mb-0.5 block text-xs text-[var(--dash-text-secondary)]">Name</span>
+				<input
+					type="text"
+					value={draft.label}
+					oninput={(e) => wordings.edit(current.id, { label: e.currentTarget.value })}
+					onblur={() => wordings.flush(current.id)}
+					placeholder="e.g. “Backend-leaning”"
+					class={smallInputClass}
+				/>
+			</label>
+			<label class="block">
+				<span class="mb-0.5 block text-xs text-[var(--dash-text-secondary)]">Use it for</span>
+				<input
+					type="text"
+					value={draft.note}
+					oninput={(e) => wordings.edit(current.id, { note: e.currentTarget.value })}
+					onblur={() => wordings.flush(current.id)}
+					placeholder="e.g. “agency and consultancy roles”"
+					class={smallInputClass}
+				/>
+			</label>
+		</div>
+		<div class="mt-1.5 flex items-start justify-between gap-3">
+			<p class="text-[11px] text-[var(--dash-text-secondary)]">
+				This wording changes no document on its own: pick it on a resume version, or let a tailored
+				version choose it. “Use it for” is what tailoring matches against the job.
+			</p>
+			<span class="flex shrink-0 items-center gap-2">
+				<span
+					class="text-xs {wordingStatus === 'error'
+						? 'text-[var(--dash-error)]'
+						: 'text-[var(--dash-text-muted)]'}"
+				>
+					{#if !draft.value.trim()}
+						Needs some text
+					{:else if wordingStatus === 'saving'}
+						Saving…
+					{:else if wordingStatus === 'error'}
+						Save failed
+					{:else if wordingStatus === 'saved'}
+						Saved
+					{/if}
+				</span>
+				<button
+					type="button"
+					onclick={() => removeWording(current)}
+					disabled={wordingBusy}
+					class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-[var(--dash-text-muted)] hover:text-[var(--dash-error)] disabled:opacity-50"
+				>
+					<FontAwesomeIcon icon={faTrash} class="h-2.5 w-2.5" /> Delete
+				</button>
+			</span>
+		</div>
+	{:else}
+		{@render children?.()}
+	{/if}
+	{#if wordingError}
+		<p class="mt-1 text-xs text-[var(--dash-error)]">{wordingError}</p>
+	{/if}
 </div>
+
+{#snippet box(opts: {
+	text: string;
+	lang: string;
+	placeholder: string | undefined;
+	oninput: (v: string) => void;
+	onblur: (e: FocusEvent) => void;
+	/** The field's own base text: the parent's required/keydown apply. */
+	own: boolean;
+})}
+	{#if multiline}
+		<AutoGrowTextarea
+			minRows={rows}
+			{maxRows}
+			required={opts.own && required}
+			placeholder={opts.placeholder}
+			onkeydown={opts.own ? onkeydown : undefined}
+			lang={opts.lang}
+			{autocomplete}
+			value={opts.text}
+			oninput={(e) => opts.oninput(e.currentTarget.value)}
+			onblur={opts.onblur}
+			class={inputClass}
+		/>
+	{:else}
+		<input
+			type="text"
+			required={opts.own && required}
+			placeholder={opts.placeholder}
+			onkeydown={opts.own ? onkeydown : undefined}
+			lang={opts.lang}
+			{autocomplete}
+			value={opts.text}
+			oninput={(e) => opts.oninput(e.currentTarget.value)}
+			onblur={opts.onblur}
+			class={inputClass}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet wordingSettings({ close }: { close: () => void })}
+	<p class="mb-1 text-xs font-semibold text-[var(--dash-text-secondary)]">
+		Alternative wordings{label ? ` of ${label}` : ''}
+	</p>
+	<p class="mb-2 text-[11px] text-[var(--dash-text-secondary)]">
+		Another way to say this field, for a kind of job. A resume version picks one, or tailoring
+		chooses it; on its own it changes no document.
+	</p>
+	{#if alternatives.length > 0}
+		<ul class="mb-2 space-y-0.5">
+			<li>
+				<button
+					type="button"
+					onclick={() => {
+						show(null);
+						close();
+					}}
+					class="w-full truncate rounded px-1.5 py-0.5 text-left text-sm hover:bg-[var(--dash-bg)]
+						{current ? 'text-[var(--dash-text)]' : 'font-semibold text-[var(--dash-primary)]'}"
+				>
+					Default
+				</button>
+			</li>
+			{#each alternatives as v (v.id)}
+				<li>
+					<button
+						type="button"
+						title={v.note ? `Use for: ${v.note}` : undefined}
+						onclick={() => {
+							show(v.id);
+							close();
+						}}
+						class="w-full truncate rounded px-1.5 py-0.5 text-left text-sm hover:bg-[var(--dash-bg)]
+							{current?.id === v.id ? 'font-semibold text-[var(--dash-primary)]' : 'text-[var(--dash-text)]'}"
+					>
+						{wordings.nameOf(v)}
+					</button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	<button
+		type="button"
+		onclick={() => addWording(close)}
+		disabled={wordingBusy}
+		class="inline-flex items-center gap-1 text-xs text-[var(--dash-primary)] hover:underline disabled:opacity-50"
+	>
+		<FontAwesomeIcon icon={faPlus} class="h-2.5 w-2.5" /> Add an alternative wording
+	</button>
+	{#if wordingError}
+		<p class="mt-1 text-xs text-[var(--dash-error)]">{wordingError}</p>
+	{/if}
+{/snippet}

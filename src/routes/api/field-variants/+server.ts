@@ -48,9 +48,10 @@ export const GET: RequestHandler = async ({ locals, cookies, url }) => {
 /**
  * Add one alternative wording for a field.
  *
- * `entity` and `entityId` say whose field: a role's, by the role's id. Left
- * out, it is a field of the profile itself, which is all this endpoint took
- * before a role's position could have wordings.
+ * `entity` and `entityId` say whose field, named as a translation names it:
+ * a role's position is (`work_experience`, the role's id). Left out, it is a
+ * field of the profile itself, which is all this endpoint took before other
+ * rows could have wordings.
  */
 export const POST: RequestHandler = async ({ locals, cookies, request }) => {
 	const user = requireAuth(locals);

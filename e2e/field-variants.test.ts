@@ -28,7 +28,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAppUrl, loginViaUI, useBrowser } from './browser';
-import type { Page } from 'patchright';
+import type { Locator, Page } from 'patchright';
 
 /** Distinctive enough that finding it in the HTML means only one thing. */
 const LABEL = 'E2E-variant';
@@ -125,6 +125,18 @@ async function interactive(page: Page) {
 	await page.waitForLoadState('networkidle');
 }
 
+/**
+ * Add an alternative to the field in `block` through its ⚙ menu, which is
+ * where the button lives: the field shows no wording control until it has one.
+ */
+async function addWording(block: Locator) {
+	await block.getByRole('button', { name: 'Languages and wordings' }).click();
+	await block
+		.getByRole('dialog', { name: 'Languages and wordings' })
+		.getByRole('button', { name: 'Add an alternative wording' })
+		.click();
+}
+
 describe('alternative field wordings', () => {
 	const b = useBrowser();
 
@@ -142,15 +154,15 @@ describe('alternative field wordings', () => {
 			// last of them; About Me then added a fifth below it, and the test
 			// spent ten days filling one editor and asserting about another —
 			// failing on a timeout that said nothing about which field it was on.
-			// That the control starts collapsed is itself part of the design: an
-			// advanced affordance on a page whose job is the basics.
+			// That the control starts in the ⚙ menu is itself part of the design:
+			// an advanced affordance on a page whose job is the basics.
 			const block = b.page.locator('[data-field-variants="summary"]');
 			const before = await variantIds(b.page, '/api/field-variants');
-			await block.getByRole('button', { name: '+ Add an alternative wording' }).click();
+			await addWording(block);
 			variantId = await addedVariantId(b.page, '/api/field-variants', before);
 
 			// Adding writes the alternative at once, as a copy of the summary, and
-			// opens its tab; everything after that saves as it is typed.
+			// shows it; everything after that saves as it is typed.
 			await block.getByPlaceholder('e.g. “Backend-leaning”').fill(LABEL);
 			// The value box is seeded from the profile's own summary, so this
 			// replaces rather than appends. Scoped to the block because the
@@ -172,10 +184,10 @@ describe('alternative field wordings', () => {
 			// sentinel straight into the applicant's own summary and leaves it
 			// there, and both assertions further down then pass for the wrong
 			// reason: a summary containing the sentinel is indistinguishable from a
-			// wording that reached the document. The Default tab shows the
-			// profile's own value. Checked here rather than in `finally`, where it
-			// would mask whatever actually failed.
-			await block.getByRole('tab', { name: 'Default' }).click();
+			// wording that reached the document. Default shows the profile's own
+			// value. Checked here rather than in `finally`, where it would mask
+			// whatever actually failed.
+			await block.getByRole('combobox').selectOption({ label: 'Default' });
 			const ownSummary = await block
 				.getByPlaceholder('Write a brief professional summary...')
 				.inputValue();
@@ -270,7 +282,7 @@ describe('alternative field wordings', () => {
 			const block = b.page.locator('[data-field-variants="position"]');
 			const rolePath = `/api/field-variants?entity=work_experience&entityId=${roleId}`;
 			const before = await variantIds(b.page, rolePath);
-			await block.getByRole('button', { name: '+ Add an alternative wording' }).click();
+			await addWording(block);
 			variantId = await addedVariantId(b.page, rolePath, before);
 			await block.getByPlaceholder('e.g. “Backend-leaning”').fill(ROLE_LABEL);
 			// Seeded from the role's own title, so this replaces rather than appends.

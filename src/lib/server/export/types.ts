@@ -141,10 +141,15 @@ export interface ExportedFieldVariant {
 	note?: string;
 	sort?: number | null;
 	/**
+	 * The row whose field this varies, by position, as a translation names its
+	 * row. Absent in archives written before any row could have wordings; those
+	 * say `work_experience_index` for a role's, and nothing for the profile's.
+	 * A wording's own translation is never a target here.
+	 */
+	target?: TranslationTarget;
+	/**
 	 * The role whose field this varies, by its position in `work_experiences`.
-	 * Positional, like every other reference in this payload: no database ids
-	 * travel. Absent for a field of the profile itself, which is every variant
-	 * an export written before a role could have wordings holds.
+	 * Written by older versions only; read when `target` is absent.
 	 */
 	work_experience_index?: number;
 }

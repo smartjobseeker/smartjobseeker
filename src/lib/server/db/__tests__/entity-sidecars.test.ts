@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { getTableName } from 'drizzle-orm';
-import { FIELD_VARIANT_ENTITY } from '#lib/field-variants.ts';
+import { FIELD_VARIANT_ENTITY, VARIANT_FIELDS } from '#lib/field-variants.ts';
 import { OVERRIDE_ENTITY_TYPES } from '#lib/version-overrides.ts';
 import { PROFILE_RESOURCES } from '#lib/server/profile/resources.ts';
 import { profile_field_variants } from '../schema';
@@ -53,5 +53,28 @@ describe('entity sidecar delete triggers', () => {
 			expect(triggers.get(resource.translationEntity), name).toBe(getTableName(resource.table));
 		}
 		expect(triggers.get(FIELD_VARIANT_ENTITY)).toBe(getTableName(profile_field_variants));
+	});
+
+	it('covers every row an alternative wording can be on', () => {
+		// A wording names its row as a translation does, so the trigger is what
+		// takes it with the row. The profile's own go with the profile through
+		// the foreign key on profile_id.
+		for (const { entity } of VARIANT_FIELDS) {
+			if (entity === 'profile') continue;
+			expect(triggers.has(entity), entity).toBe(true);
+		}
+	});
+
+	it('takes a deleted row’s wordings, in the function’s latest definition', () => {
+		const dir = fileURLToPath(new URL('../../../../../drizzle/', import.meta.url));
+		const definitions = readdirSync(dir)
+			.filter((name) => name.endsWith('.sql'))
+			.sort()
+			.map((file) => readFileSync(dir + file, 'utf8'))
+			.flatMap((sql) => sql.split('--> statement-breakpoint'))
+			.filter((statement) =>
+				statement.includes('FUNCTION delete_entity_sidecars() RETURNS trigger')
+			);
+		expect(definitions.at(-1)).toContain('DELETE FROM profile_field_variants');
 	});
 });

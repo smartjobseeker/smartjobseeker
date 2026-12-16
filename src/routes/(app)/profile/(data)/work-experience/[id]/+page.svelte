@@ -9,8 +9,6 @@
 	import { autoSaveField, patchBody, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
-	import WordedField from '#lib/components/WordedField.svelte';
-	import type { FieldVariant } from '#lib/field-variants.ts';
 	import AchievementsList, { type AchievementItem } from '#lib/components/AchievementsList.svelte';
 	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
 	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
@@ -61,31 +59,6 @@
 	let bannerUrl = $state(loaded.bannerUrl);
 
 	let experience = $derived(data.experience);
-
-	// Other titles this role can go by on a document: the same job called what a
-	// particular reader calls it. Fetched here rather than loaded with the page,
-	// like the profile's own on Basic Info, so adding one does not re-run a load
-	// this auto-saving editor seeds itself from.
-	let positionWordings = $state<FieldVariant[]>([]);
-	async function loadPositionWordings(roleId: number = experience.id) {
-		try {
-			const res = await fetch(`/api/field-variants?entity=work_experience&entityId=${roleId}`);
-			// A slow answer for the role just left must not land on this one.
-			if (res.ok && roleId === experience.id) {
-				positionWordings = ((await res.json()).variants ?? []).filter(
-					(v: FieldVariant) => v.field === 'position'
-				);
-			}
-		} catch {
-			// The field still works without them; the control just stays empty.
-		}
-	}
-	$effect(() => {
-		// Read here so the list follows the role when only the id in the URL changes.
-		const roleId = experience.id;
-		positionWordings = [];
-		void loadPositionWordings(roleId);
-	});
 
 	let pageTitle = $derived(experience.position || experience.name || 'Experience');
 
@@ -509,22 +482,14 @@
 				<input type="text" id="edit-name" bind:value={editName} required class={inputClass} />
 			</div>
 
-			<!-- Keyed on the role: the editor is one route, so moving from one
-			     role to the next swaps the props under a component that is never
-			     torn down, and an open alternative would be the first role's
-			     wording under the second role's field. -->
-			{#key experience.id}
-				<WordedField
-					entity="work_experience"
-					id={experience.id}
-					field="position"
-					label="Position"
-					required
-					bind:value={editPosition}
-					variants={positionWordings}
-					onchange={() => loadPositionWordings()}
-				/>
-			{/key}
+			<TranslatableField
+				entity="work_experience"
+				id={experience.id}
+				field="position"
+				label="Position"
+				required
+				bind:value={editPosition}
+			/>
 
 			<div class="grid grid-cols-2 gap-4 md:col-span-2 md:grid-cols-3">
 				<div>

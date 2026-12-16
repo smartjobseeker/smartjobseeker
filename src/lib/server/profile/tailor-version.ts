@@ -96,6 +96,7 @@ import {
 	createFieldVariant,
 	isVariantOwned,
 	listFieldVariants,
+	ownFieldText,
 	setVersionWording,
 	versionChainFor,
 	wordingRowsFor
@@ -131,7 +132,7 @@ import { scoreUnitAgainstQuery } from '#lib/server/documents/content-retrieval.t
 import { countVersionPages } from '#lib/server/profile/page-fit.ts';
 import { translatedLocales } from '#lib/server/profile/translations.ts';
 import {
-	choicesForPrintedRoles,
+	choicesForPrintedItems,
 	chooseFieldVariants,
 	variantDecisions
 } from '#lib/server/profile/tailor-field-variants.ts';
@@ -1656,7 +1657,7 @@ export async function tailorVersionForApplication(opts: {
 			if (on) printed.add(roleId);
 			else printed.delete(roleId);
 		}
-		return variantDecisions(choicesForPrintedRoles(variantChoices, printed));
+		return variantDecisions(choicesForPrintedItems(variantChoices, printed, selection));
 	};
 	decisions = [...decisions, ...variantPicksFor(decisions)];
 
@@ -2573,7 +2574,8 @@ export async function describeOverrides(
 					columns: {
 						id: true,
 						profile_id: true,
-						work_experience_id: true,
+						entity_type: true,
+						entity_id: true,
 						field: true,
 						label: true,
 						value: true
@@ -2608,7 +2610,7 @@ export async function describeOverrides(
 			// which line it left — a profile can list Docker under three roles.
 			...technologies.map((t) => t.work_experience_id).filter(Boolean),
 			// A wording for a role's title says nothing about which role without it.
-			...wordings.map((w) => w.work_experience_id).filter(Boolean),
+			...wordings.filter((w) => w.entity_type === 'work_experience').map((w) => w.entity_id),
 			...idsOf(OVERRIDE_ENTITIES.workExperience)
 		])
 	];
@@ -3603,7 +3605,7 @@ export async function setItemStateForApplication(opts: {
 
 /**
  * Set what this application's document says for one field that has wordings —
- * the profile's title, a role's position — creating the job's version if it
+ * the profile's title, a role's position, any field with alternatives — creating the job's version if it
  * does not exist yet, as a toggle does.
  *
  * `choice` is one of the field's existing wordings, the profile's own value, or
@@ -3640,15 +3642,8 @@ export async function setWordingForApplication(opts: {
 
 	// The row whose field this is: confirms it belongs to the profile, and gives
 	// the field's own value to compare written text against.
-	const owner: Record<string, unknown> | undefined =
-		entity === 'profile'
-			? entityId === profileId
-				? await db.query.profiles.findFirst({ where: eq(profiles.id, profileId) })
-				: undefined
-			: await db.query.work_experiences.findFirst({
-					where: and(eq(work_experiences.id, entityId), eq(work_experiences.profile_id, profileId))
-				});
-	if (!owner) throw new Error('Item not found');
+	const own = await ownFieldText(profileId, entity, entityId, field);
+	if (own === null) throw new Error('Item not found');
 
 	const application = await db.query.applications.findFirst({
 		where: and(eq(applications.id, applicationId), eq(applications.profile_id, profileId)),
@@ -3673,7 +3668,7 @@ export async function setWordingForApplication(opts: {
 		const written = choice.text.trim();
 		if (!written) throw new Error('Write the wording first.');
 		const existing = options.find((v) => sameWording(v.value, written));
-		if (sameWording(text(owner[field]), written)) {
+		if (sameWording(own, written)) {
 			variantId = null;
 			reason = `you chose your own ${what} for this job`;
 		} else if (existing) {

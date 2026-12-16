@@ -128,7 +128,8 @@ const LIBRARY = 20;
 const ofRole = (id: number, roleId: number, value = `value ${id}`) => ({
 	id,
 	profile_id: PROFILE_ID,
-	work_experience_id: roleId,
+	entity_type: 'work_experience',
+	entity_id: roleId,
 	field: 'position',
 	label: `wording ${id}`,
 	value,
@@ -139,7 +140,8 @@ const ofRole = (id: number, roleId: number, value = `value ${id}`) => ({
 const ofTitle = (id: number, value = `value ${id}`) => ({
 	id,
 	profile_id: PROFILE_ID,
-	work_experience_id: null,
+	entity_type: 'profile',
+	entity_id: PROFILE_ID,
 	field: 'title',
 	label: `wording ${id}`,
 	value,
@@ -296,7 +298,8 @@ describe('createFieldVariant', () => {
 		});
 		expect(inserts[0].values).toMatchObject({
 			profile_id: PROFILE_ID,
-			work_experience_id: 9,
+			entity_type: 'work_experience',
+			entity_id: 9,
 			field: 'position',
 			label: 'Gemeente',
 			value: 'Senior Python Engineer',
@@ -307,7 +310,7 @@ describe('createFieldVariant', () => {
 		expect(created).toMatchObject({ entity: 'work_experience', entity_id: 9 });
 	});
 
-	it('files a wording of the profile’s own field under no role', async () => {
+	it('files a wording of the profile’s own field under the profile', async () => {
 		const created = await createFieldVariant({
 			profileId: PROFILE_ID,
 			entity: 'profile',
@@ -317,7 +320,8 @@ describe('createFieldVariant', () => {
 			value: 'Senior Python Engineer'
 		});
 		expect(inserts[0].values).toMatchObject({
-			work_experience_id: null,
+			entity_type: 'profile',
+			entity_id: PROFILE_ID,
 			// An unnamed wording still needs something to be listed by.
 			label: 'Alternative',
 			note: null,
