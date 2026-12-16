@@ -17,7 +17,8 @@ const openPreview = async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'View full image' }));
 };
 
-const preview = () => screen.queryByRole('dialog', { name: 'Image preview' });
+// ImageLightbox names its dialog after the picture's alt text.
+const preview = () => screen.queryByRole('dialog', { name: 'Full preview' });
 
 describe('MediaUpload preview', () => {
 	test('a click on the image leaves it open', async () => {
