@@ -11,8 +11,8 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faTimes, faImage, faExpand, faCheck } from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
-	import { portalToBody } from '#lib/actions/portal.ts';
 	import MediaPicker from '#lib/components/media/MediaPicker.svelte';
+	import ImageLightbox from '#lib/components/media/ImageLightbox.svelte';
 	import { entitySlotSpec, type Crop } from '#lib/media-library.ts';
 
 	interface Props {
@@ -272,34 +272,5 @@
 
 <!-- Full preview modal -->
 {#if showFullPreview && previewUrl}
-	<!-- Backdrop: a click anywhere but the image closes, as Escape does. -->
-	<button
-		type="button"
-		use:portalToBody
-		class="fixed inset-0 z-40 bg-black/80"
-		onclick={() => (showFullPreview = false)}
-		tabindex="-1"
-		aria-label="Close preview"
-	></button>
-	<div
-		use:portalToBody={{ onClose: () => (showFullPreview = false) }}
-		role="dialog"
-		aria-modal="true"
-		aria-label="Image preview"
-		class="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4"
-	>
-		<button
-			type="button"
-			onclick={() => (showFullPreview = false)}
-			class="pointer-events-auto absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 transition-colors hover:bg-white/20"
-			aria-label="Close preview"
-		>
-			<FontAwesomeIcon icon={faTimes} class="h-5 w-5 text-white" />
-		</button>
-		<img
-			src={previewUrl}
-			alt="Full preview"
-			class="pointer-events-auto max-h-full max-w-full rounded-lg object-contain"
-		/>
-	</div>
+	<ImageLightbox src={previewUrl} alt="Full preview" onclose={() => (showFullPreview = false)} />
 {/if}

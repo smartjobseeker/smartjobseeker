@@ -25,8 +25,8 @@
 	} from '@fortawesome/free-solid-svg-icons';
 	import MediaUpload from '#lib/components/MediaUpload.svelte';
 	import MediaPicker from '#lib/components/media/MediaPicker.svelte';
+	import ImageLightbox from '#lib/components/media/ImageLightbox.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
-	import { portalToBody } from '#lib/actions/portal.ts';
 	import { PROJECT_IMAGE_SPEC, type Crop, type ProjectImageView } from '#lib/media-library.ts';
 	import Card from '../../components/Card.svelte';
 
@@ -346,34 +346,9 @@
 {/if}
 
 {#if preview}
-	<!-- Backdrop: a click anywhere but the image closes, as Escape does. -->
-	<button
-		type="button"
-		use:portalToBody
-		class="fixed inset-0 z-40 bg-black/80"
-		onclick={() => (preview = null)}
-		tabindex="-1"
-		aria-label="Close preview"
-	></button>
-	<div
-		use:portalToBody={{ onClose: () => (preview = null) }}
-		role="dialog"
-		aria-modal="true"
-		aria-label="Screenshot"
-		class="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4"
-	>
-		<button
-			type="button"
-			onclick={() => (preview = null)}
-			class="pointer-events-auto absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 transition-colors hover:bg-white/20"
-			aria-label="Close preview"
-		>
-			<FontAwesomeIcon icon={faTimes} class="h-5 w-5 text-white" />
-		</button>
-		<img
-			src={preview.url}
-			alt={preview.alt || 'Screenshot'}
-			class="pointer-events-auto max-h-full max-w-full rounded-lg object-contain"
-		/>
-	</div>
+	<ImageLightbox
+		src={preview.url}
+		alt={preview.alt || 'Screenshot'}
+		onclose={() => (preview = null)}
+	/>
 {/if}

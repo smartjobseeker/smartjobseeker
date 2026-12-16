@@ -266,3 +266,56 @@ describe('set_<project>_logo', () => {
 		expect(state.calls.at(-1)).toEqual(['clear', expect.anything(), 64]);
 	});
 });
+
+describe('the pictures a card shows', () => {
+	const shown = (list: { name: string; thumb: string; cover?: boolean; changed?: boolean }[]) =>
+		list.map(({ name, thumb, cover, changed }) => ({ name, thumb, cover, changed }));
+
+	it('marks the screenshot an add puts on, drawn from its library item', async () => {
+		const { previous } = await prepare(add, { 'side_project.screenshot_media_id': 3 });
+		const [change] = add.describeChanges!({}, previous!);
+		expect(shown(change.pictures!.from).map((p) => p.thumb)).toEqual([
+			'/api/media/items/1/preview?w=360',
+			'/api/media/items/2/preview?w=360'
+		]);
+		expect(shown(change.pictures!.to).at(-1)).toEqual({
+			name: 'Login screen',
+			thumb: '/api/media/items/3/preview?w=360',
+			cover: false,
+			changed: true
+		});
+	});
+
+	it('marks what a removal takes off, and the cover that follows', async () => {
+		const { previous } = await prepare(remove, { 'side_project.screenshot_image_id': 'r-a' });
+		const [change] = remove.describeChanges!({}, previous!);
+		expect(shown(change.pictures!.from)).toEqual([
+			{
+				name: 'Dashboard',
+				thumb: '/api/media/items/1/preview?w=360',
+				cover: true,
+				changed: true
+			},
+			{ name: 'Settings', thumb: '/api/media/items/2/preview?w=360', cover: false, changed: false }
+		]);
+		expect(shown(change.pictures!.to)).toEqual([
+			{ name: 'Settings', thumb: '/api/media/items/2/preview?w=360', cover: true, changed: false }
+		]);
+	});
+
+	it("draws an older add's screenshots from their renditions, which is all it recorded", () => {
+		const [change] = add.describeChanges!(
+			{},
+			{ order: ['r-a'], names: { 'r-a': 'Dashboard' }, adding: { media_id: 3, name: 'Login' } }
+		);
+		expect(change.pictures!.from.map((p) => p.thumb)).toEqual(['/assets/r-a']);
+	});
+
+	it("shows a logo's old and new picture", async () => {
+		state.logo = picture('r-logo', 2, 'Settings');
+		const { previous } = await prepare(logo, { 'side_project.logo_media_id': 3 });
+		const [change] = logo.describeChanges!({}, previous!);
+		expect(change.pictures!.from.map((p) => p.name)).toEqual(['Settings']);
+		expect(change.pictures!.to.map((p) => p.full)).toEqual(['/api/media/items/3/preview?w=2000']);
+	});
+});

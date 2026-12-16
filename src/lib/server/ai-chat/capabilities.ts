@@ -46,7 +46,7 @@ import {
 } from '#lib/server/profile/section-translations.ts';
 import { localeLabel } from '#lib/resume-translations.ts';
 import { describeFieldChanges, labelFor, renderValue } from './field-changes';
-import type { OrderGroup } from '#lib/utils/change-analysis.ts';
+import type { ChangePicture, OrderGroup } from '#lib/utils/change-analysis.ts';
 import { TEXT_CAPABILITIES, type TextCapability } from './text-version-capabilities';
 import { rowsNamedInMessage } from './profile-matching';
 import {
@@ -2830,6 +2830,8 @@ export interface ProposedChange {
 	to: string;
 	/** A reorder's lists, read as lists rather than diffed. See `FieldChange.order`. */
 	order?: OrderGroup[];
+	/** The pictures before and after, shown rather than named. See `FieldChange.pictures`. */
+	pictures?: { from: ChangePicture[]; to: ChangePicture[] };
 }
 
 /**

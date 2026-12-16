@@ -44,7 +44,13 @@ import {
 import { listMediaItems } from '#lib/server/media/items.ts';
 import { assignEntitySlot, clearEntitySlot, resolveEntitySlot } from '#lib/server/media/slots.ts';
 import { PROFILE_RESOURCES } from '#lib/server/profile/resources.ts';
-import type { Crop, GalleryEntityType } from '#lib/media-library.ts';
+import {
+	itemPreviewUrl,
+	renditionUrl,
+	type Crop,
+	type GalleryEntityType
+} from '#lib/media-library.ts';
+import type { ChangePicture } from '#lib/utils/change-analysis.ts';
 import { PROFILE_CAPABILITIES } from './profile-capabilities';
 import type { CapabilityDef, CapabilityTarget, ProposedChange } from './capabilities';
 
@@ -141,6 +147,36 @@ function namedList(order: unknown, names: Record<string, string>): string {
 
 function namesOf(pictures: ProjectPicture[]): Record<string, string> {
 	return Object.fromEntries(pictures.map((picture) => [picture.renditionId, picture.name]));
+}
+
+/**
+ * A recorded picture as a card shows it.
+ *
+ * Drawn from its library item where the record names one, because that outlasts
+ * the rendition: a screenshot taken off lets its rendition go, and the change
+ * that took it off is still in the history. An older record names only the
+ * rendition, and is drawn from that while it lasts.
+ */
+function shown(name: string, mediaId: unknown, imageId: unknown): ChangePicture | null {
+	if (typeof mediaId === 'number') {
+		return { name, thumb: itemPreviewUrl(mediaId, 360), full: itemPreviewUrl(mediaId, 2000) };
+	}
+	const url = renditionUrl(typeof imageId === 'string' ? imageId : null);
+	return url ? { name, thumb: url, full: url } : null;
+}
+
+/** A recorded order as pictures, the first the cover, and `changed` where it says. */
+function shownOrder(
+	order: string[],
+	previous: Record<string, unknown>,
+	changed: (id: string) => boolean = () => false
+): ChangePicture[] {
+	const names = (previous.names ?? {}) as Record<string, string>;
+	const items = (previous.items ?? {}) as Record<string, number>;
+	return order.flatMap((id, i) => {
+		const picture = shown(names[id] ?? 'Screenshot', items[id], id);
+		return picture ? [{ ...picture, cover: i === 0, changed: changed(id) }] : [];
+	});
 }
 
 /** The order a before-image records, with the library picture behind each screenshot. */
@@ -259,10 +295,8 @@ Its name in the library is its description for screen readers.`,
 		},
 
 		beforeImage: async (_t, current, _actor, fields) => {
-			const pictures = picturesOf(current);
 			return {
-				order: pictures.map((picture) => picture.renditionId),
-				names: namesOf(pictures),
+				...orderImage(picturesOf(current)),
 				adding: {
 					media_id: fields[SCREENSHOT_MEDIA],
 					name: nameIn(current, fields[SCREENSHOT_MEDIA])
@@ -273,14 +307,22 @@ Its name in the library is its description for screen readers.`,
 
 		describeChanges: (_fields, previous): ProposedChange[] => {
 			const names = (previous.names ?? {}) as Record<string, string>;
-			const adding = (previous.adding ?? {}) as { name?: string };
+			const adding = (previous.adding ?? {}) as { name?: string; media_id?: number };
 			const order = Array.isArray(previous.order) ? (previous.order as string[]) : [];
+			const before = shownOrder(order, previous);
+			const added = shown(adding.name ?? 'New screenshot', adding.media_id, null);
 			return [
 				{
 					field: SCREENSHOT_MEDIA,
 					label: 'Screenshots',
 					from: namedList(order, names),
-					to: namedList([...order, '+'], { ...names, '+': adding.name ?? 'New screenshot' })
+					to: namedList([...order, '+'], { ...names, '+': adding.name ?? 'New screenshot' }),
+					pictures: {
+						from: before,
+						to: added
+							? [...before, { ...added, cover: before.length === 0, changed: true }]
+							: before
+					}
 				}
 			];
 		},
@@ -341,15 +383,23 @@ It always waits for their approval, and they can undo it afterwards.`,
 			const names = (previous.names ?? {}) as Record<string, string>;
 			const order = Array.isArray(previous.order) ? (previous.order as string[]) : [];
 			const removed = previous.removed as RecordedPicture | null;
+			const after = order.filter((id) => id !== removed?.image_id);
+			// The removed one by its own record, which names its library item
+			// whatever the order's record does.
+			const items = removed
+				? { ...((previous.items ?? {}) as object), [removed.image_id]: removed.media_id }
+				: previous.items;
+			const withRemoved = { ...previous, items };
 			return [
 				{
 					field: SCREENSHOT_IMAGE,
 					label: 'Screenshots',
 					from: namedList(order, names),
-					to: namedList(
-						order.filter((id) => id !== removed?.image_id),
-						names
-					)
+					to: namedList(after, names),
+					pictures: {
+						from: shownOrder(order, withRemoved, (id) => id === removed?.image_id),
+						to: shownOrder(after, withRemoved)
+					}
 				}
 			];
 		},
@@ -432,6 +482,7 @@ order is theirs. It always waits for their approval, and they can undo it.`,
 					label: 'Order',
 					from: namedList(before, names),
 					to: namedList(after, names),
+					pictures: { from: shownOrder(before, previous), to: shownOrder(after, previous) },
 					order: [
 						{
 							name: null,
@@ -513,13 +564,19 @@ once; replacing or clearing one waits for their approval.`,
 
 		describeChanges: (_fields, previous): ProposedChange[] => {
 			const now = previous.logo as RecordedPicture | null;
-			const setting = previous.setting as { name?: string } | null;
+			const setting = previous.setting as { name?: string; media_id?: number } | null;
+			const before = now ? shown(now.name, now.media_id, now.image_id) : null;
+			const after = setting ? shown(setting.name ?? 'Logo', setting.media_id, null) : null;
 			return [
 				{
 					field: LOGO_MEDIA,
 					label: 'Logo',
 					from: now?.name ?? '—',
-					to: setting?.name ?? '—'
+					to: setting?.name ?? '—',
+					pictures: {
+						from: before ? [{ ...before, changed: true }] : [],
+						to: after ? [{ ...after, changed: true }] : []
+					}
 				}
 			];
 		},

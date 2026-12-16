@@ -49,6 +49,26 @@ export interface FieldChange {
 	 * does not know this shape.
 	 */
 	order?: OrderGroup[];
+	/**
+	 * The pictures a change adds, takes off or moves, before and after, for a
+	 * reader that can show them. A screenshot named "Screenshot 3" says nothing
+	 * about which one it is. `from` and `to` still carry the names, for a reader
+	 * that does not know this shape.
+	 */
+	pictures?: { from: ChangePicture[]; to: ChangePicture[] };
+}
+
+/** One picture in a change's before or after. */
+export interface ChangePicture {
+	name: string;
+	/** A small copy, for the card. */
+	thumb: string;
+	/** A large one, for when it is clicked. */
+	full: string;
+	/** The first of a project's screenshots, which stands for the project. */
+	cover?: boolean;
+	/** What the change adds (in `to`) or takes off (in `from`). */
+	changed?: boolean;
 }
 
 /** One list a reorder changes, in its new order. */

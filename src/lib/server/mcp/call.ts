@@ -576,7 +576,9 @@ function excerpt(value: string): string {
 		: value;
 }
 
-function excerptChange(change: ProposedChange): ProposedChange {
+function excerptChange({ pictures: _pictures, ...change }: ProposedChange): ProposedChange {
+	// Without its pictures: their links are this app's own pages, for a person
+	// looking at the card, and the names in `from` and `to` already say which.
 	return { ...change, from: excerpt(change.from), to: excerpt(change.to) };
 }
 

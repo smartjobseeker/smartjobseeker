@@ -17,10 +17,12 @@
 	import ChangeDiff from '#lib/components/ChangeDiff.svelte';
 	import DiffSegments from '#lib/components/DiffSegments.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
+	import ImageLightbox from '#lib/components/media/ImageLightbox.svelte';
 	import {
 		inlineDiff,
 		shrinkage,
 		summarizeValue,
+		type ChangePicture,
 		type FieldChange,
 		type OrderGroup
 	} from '#lib/utils/change-analysis.ts';
@@ -91,6 +93,9 @@
 		if (moved) void invalidate('app:ai-changes');
 	});
 
+	/** The picture a change card shows full size, while it is open. */
+	let viewing = $state<ChangePicture | null>(null);
+
 	function when(date: Date | string): string {
 		return new Date(date).toLocaleString(undefined, {
 			dateStyle: 'medium',
@@ -115,7 +120,10 @@
 			<div>
 				<dt class="text-[var(--dash-text-secondary)]">{change.label}</dt>
 				<dd class="break-words">
-					{#if change.order}
+					{#if change.pictures}
+						<!-- Pictures are seen, not read: their names alone say little about which. -->
+						{@render pictureRows(change.pictures)}
+					{:else if change.order}
 						<!-- A reorder adds and removes nothing, so it reads as its list. -->
 						{@render orderList(change.order)}
 					{:else}
@@ -175,6 +183,72 @@
 	quieter, but it would pick one of several equally short explanations, and
 	not always the one the agent gave.
 -->
+<!--
+	A change to a project's pictures, as the pictures: what it had and what it
+	will have, each small and opening full size on a click. What the change adds
+	is outlined in green after, and what it takes off in red before; a reorder
+	marks nothing and reads as the two rows. The name stays under each, because
+	it is the picture's description and the only thing that tells two similar
+	screenshots apart.
+-->
+{#snippet pictureRows(pictures: { from: ChangePicture[]; to: ChangePicture[] })}
+	<div class="mt-1 space-y-2">
+		{#if pictures.from.length > 0}
+			{@render pictureRow('Before', pictures.from, 'from')}
+		{/if}
+		{@render pictureRow('After', pictures.to, 'to')}
+	</div>
+{/snippet}
+
+{#snippet pictureRow(label: string, list: ChangePicture[], side: 'from' | 'to')}
+	<div class="flex items-start gap-3">
+		<span class="w-10 shrink-0 pt-1 text-xs text-[var(--dash-text-muted)]">{label}</span>
+		{#if list.length === 0}
+			<span class="text-[var(--dash-text-secondary)]">None</span>
+		{:else}
+			<ul class="flex flex-wrap gap-2">
+				{#each list as picture, i (i)}
+					<li class="w-28">
+						<button
+							type="button"
+							class="relative block cursor-zoom-in"
+							onclick={() => (viewing = picture)}
+							aria-label="View {picture.name} full size"
+							title={picture.name}
+						>
+							<img
+								src={picture.thumb}
+								alt={picture.name}
+								loading="lazy"
+								class="h-[4.5rem] w-28 rounded-md border-2 bg-[var(--dash-surface-hover)] object-contain {picture.changed
+									? side === 'to'
+										? 'border-[var(--dash-success)]'
+										: 'border-[var(--dash-error)] opacity-60'
+									: 'border-[var(--dash-border)]'}"
+							/>
+							{#if picture.cover}
+								<span
+									class="absolute top-1 left-1 rounded bg-[var(--dash-primary)] px-1 text-[10px] font-semibold text-white"
+								>
+									Cover
+								</span>
+							{/if}
+						</button>
+						<p
+							class="mt-0.5 line-clamp-2 text-[11px] leading-tight text-[var(--dash-text-secondary)] {picture.changed &&
+							side === 'from'
+								? 'line-through'
+								: ''}"
+						>
+							{picture.name}
+						</p>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</div>
+{/snippet}
+
 {#snippet orderList(groups: OrderGroup[])}
 	<div class="mt-1 space-y-2">
 		{#each groups as group, g (g)}
@@ -532,6 +606,15 @@
 		</ul>
 	{/if}
 </div>
+
+{#if viewing}
+	<ImageLightbox
+		src={viewing.full}
+		alt={viewing.name}
+		caption={viewing.name}
+		onclose={() => (viewing = null)}
+	/>
+{/if}
 
 <!-- The second step of approving a delete. Its id is set when the dialog opens. -->
 <form
