@@ -2082,8 +2082,9 @@ export const profile_template_overrides = pgTable(
 );
 
 /**
- * Alternative wordings for a field that holds one value: the profile's title,
- * subtitle, headline and summary, and a role's position.
+ * Alternative wordings for a text field: the profile's summary, a role's
+ * position, a project's description, an achievement. Any field that can be
+ * translated can carry them ($lib/field-variants.ts).
  *
  * Every other kind of tailoring this product does is a filter: an item's `tags`
  * decide which documents it belongs on, and `profile_version_overrides` decide
@@ -2108,23 +2109,26 @@ export const profile_template_overrides = pgTable(
  * what the applicant is; the note says when to reach for it ("agency and
  * consultancy roles"), which is the part a job description can be compared to.
  *
- * `work_experience_id` says whose field it is: null for a field of the profile
- * itself, a role's id for a field of that role. A real foreign key rather than
- * the (entity_type, entity_id) pair the other sidecars use, because these rows
- * are content the applicant wrote, and a wording that outlived its role would
- * be offered, translated, exported and scored against jobs for a role that is
- * gone. Every path that deletes a role would have had to remember them; the
- * cascade cannot forget. The next kind of item to get wordings gets a column of
- * its own beside this one.
+ * Whose field it is: (`entity_type`, `entity_id`, `field`), named exactly as
+ * `profile_translations` names the same field. It was one foreign key column
+ * per kind of item until migration 0139, for the cascade: a wording that
+ * outlived its role would be offered, translated, exported and scored against
+ * jobs for a role that is gone. The sidecar trigger (`delete_entity_sidecars`,
+ * migration 0076) gives soft references the same guarantee, so a deleted row
+ * takes its wordings with it, and the wordings' own trigger then takes their
+ * picks and translations. A field of the profile is (`profile`, profile id),
+ * and goes with the profile through `profile_id`.
  */
 export const profile_field_variants = pgTable(
 	'profile_field_variants',
 	{
 		id: serial().primaryKey().notNull(),
 		profile_id: integer().notNull(),
-		/** The role whose field this varies; null for a field of the profile. */
-		work_experience_id: integer(),
-		/** The column this varies. Vocabulary: $lib/field-variants.ts. */
+		/** The kind of row whose field this varies, as `profile_translations.entity_type`. */
+		entity_type: varchar({ length: 64 }).notNull(),
+		/** That row's id; the profile's own id for a field of the profile. */
+		entity_id: integer().notNull(),
+		/** The column this varies. Vocabulary: $lib/resume-translations.ts. */
 		field: varchar({ length: 64 }).notNull(),
 		/** What the applicant calls it in the picker ("Backend-leaning"). */
 		label: varchar({ length: 255 }).notNull(),
@@ -2137,16 +2141,11 @@ export const profile_field_variants = pgTable(
 	},
 	(table): PgTableExtraConfigValue[] => [
 		index('profile_field_variants_lookup').on(table.profile_id, table.field),
-		index('profile_field_variants_work_experience_idx').on(table.work_experience_id),
+		index('profile_field_variants_entity_idx').on(table.entity_type, table.entity_id),
 		foreignKey({
 			columns: [table.profile_id],
 			foreignColumns: [profiles.id],
 			name: 'profile_field_variants_profile_foreign'
-		}).onDelete('cascade'),
-		foreignKey({
-			columns: [table.work_experience_id],
-			foreignColumns: [work_experiences.id],
-			name: 'profile_field_variants_work_experience_foreign'
 		}).onDelete('cascade')
 	]
 );
