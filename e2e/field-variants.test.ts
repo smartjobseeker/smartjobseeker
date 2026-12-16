@@ -51,6 +51,66 @@ async function api(page: Page, path: string, method: string, body?: unknown) {
 	);
 }
 
+interface ListedVariant {
+	id: number;
+	entity: string;
+	entity_id: number;
+	field: string;
+	label: string;
+	value: string;
+	note: string | null;
+}
+
+/**
+ * The alternative the editor has saved, once it has: the editor saves as you
+ * type, so there is no button whose click means "done", only the row on the
+ * server catching up with what was typed.
+ */
+async function savedVariant(
+	page: Page,
+	path: string,
+	match: (v: ListedVariant) => boolean
+): Promise<ListedVariant> {
+	let found: ListedVariant | undefined;
+	await expect
+		.poll(
+			async () => {
+				const res = await api(page, path, 'GET');
+				if (res.status !== 200) return false;
+				found = (JSON.parse(res.body).variants as ListedVariant[]).find(match);
+				return !!found;
+			},
+			{ timeout: 15000, message: 'the alternative typed into the editor should be saved' }
+		)
+		.toBe(true);
+	return found!;
+}
+
+/** The ids of the alternatives a list holds now. */
+async function variantIds(page: Page, path: string): Promise<Set<number>> {
+	const res = await api(page, path, 'GET');
+	return new Set((JSON.parse(res.body).variants as ListedVariant[]).map((v) => v.id));
+}
+
+/**
+ * The id of the alternative the "+" just wrote. Taken before anything is typed
+ * into it, so `finally` can remove it even when a later step fails: adding
+ * writes the row at once, and a leftover changes what other suites read.
+ */
+async function addedVariantId(page: Page, path: string, before: Set<number>): Promise<number> {
+	let id: number | undefined;
+	await expect
+		.poll(
+			async () => {
+				id = [...(await variantIds(page, path))].find((i) => !before.has(i));
+				return id !== undefined;
+			},
+			{ timeout: 15000, message: 'adding an alternative should write it' }
+		)
+		.toBe(true);
+	return id!;
+}
+
 /**
  * Wait until the page a link opened is interactive.
  *
@@ -85,49 +145,43 @@ describe('alternative field wordings', () => {
 			// That the control starts collapsed is itself part of the design: an
 			// advanced affordance on a page whose job is the basics.
 			const block = b.page.locator('[data-field-variants="summary"]');
+			const before = await variantIds(b.page, '/api/field-variants');
 			await block.getByRole('button', { name: '+ Add an alternative wording' }).click();
+			variantId = await addedVariantId(b.page, '/api/field-variants', before);
 
-			await block.getByPlaceholder('Name it — e.g. “Backend-leaning”').fill(LABEL);
+			// Adding writes the alternative at once, as a copy of the summary, and
+			// opens its tab; everything after that saves as it is typed.
+			await block.getByPlaceholder('e.g. “Backend-leaning”').fill(LABEL);
 			// The value box is seeded from the profile's own summary, so this
-			// replaces rather than appends. Scoped to the block for the same
-			// reason as the rest: the page's own summary field carries this
-			// placeholder too, and it is not the one being edited here.
+			// replaces rather than appends. Scoped to the block because the
+			// alternative's box carries the summary's placeholder too.
 			await block.getByPlaceholder('Write a brief professional summary...').fill(WORDING);
-			await block
-				.getByPlaceholder('When to use it — e.g. “agency and consultancy roles”')
-				.fill(NOTE);
-			await block.getByRole('button', { name: 'Save' }).click();
+			await block.getByPlaceholder('e.g. “agency and consultancy roles”').fill(NOTE);
 
-			// Saved means it is listed, not that a request went out.
-			await block.getByText(`Use for: ${NOTE}`).waitFor({ state: 'visible', timeout: 15000 });
+			// Saved means the server holds it, not that a request went out.
+			const mine = await savedVariant(
+				b.page,
+				'/api/field-variants',
+				(v) => v.label === LABEL && v.note === NOTE && v.value === WORDING
+			);
+			expect(mine.id).toBe(variantId);
+			expect(mine.field).toBe('summary');
 
 			// The wording went into the variant, NOT into the profile. This page
-			// autosaves, so a selector that drifts off the editor writes the
+			// autosaves, so a selector that drifts off the alternative writes the
 			// sentinel straight into the applicant's own summary and leaves it
-			// there — which is exactly what happened when `.last()` started
-			// resolving to About Me. Both assertions further down still passed
-			// afterwards for the wrong reason, because a summary containing the
-			// sentinel is indistinguishable from a wording that reached the
-			// document, so the damage read as "the clear is broken" for ten days.
-			// Checked here rather than in `finally`, where it would mask whatever
-			// actually failed.
-			const ownSummary = await b.page
+			// there, and both assertions further down then pass for the wrong
+			// reason: a summary containing the sentinel is indistinguishable from a
+			// wording that reached the document. The Default tab shows the
+			// profile's own value. Checked here rather than in `finally`, where it
+			// would mask whatever actually failed.
+			await block.getByRole('tab', { name: 'Default' }).click();
+			const ownSummary = await block
 				.getByPlaceholder('Write a brief professional summary...')
-				.first()
 				.inputValue();
 			expect(ownSummary, 'the profile summary must not have been overwritten').not.toContain(
 				SENTINEL
 			);
-
-			const listed = await api(b.page, '/api/field-variants', 'GET');
-			expect(listed.status).toBe(200);
-			const mine = JSON.parse(listed.body).variants.find(
-				(v: { label: string }) => v.label === LABEL
-			);
-			expect(mine, 'the wording the editor just saved should be listed').toBeTruthy();
-			variantId = mine.id;
-			expect(mine.field).toBe('summary');
-			expect(mine.note).toBe(NOTE);
 
 			// ── picked on a version ──
 			await b.page.goto('/profile/resume');
@@ -214,25 +268,21 @@ describe('alternative field wordings', () => {
 			expect(Number.isInteger(roleId), 'should have landed on a role page').toBe(true);
 
 			const block = b.page.locator('[data-field-variants="position"]');
+			const rolePath = `/api/field-variants?entity=work_experience&entityId=${roleId}`;
+			const before = await variantIds(b.page, rolePath);
 			await block.getByRole('button', { name: '+ Add an alternative wording' }).click();
-			await block.getByPlaceholder('Name it — e.g. “Backend-leaning”').fill(ROLE_LABEL);
+			variantId = await addedVariantId(b.page, rolePath, before);
+			await block.getByPlaceholder('e.g. “Backend-leaning”').fill(ROLE_LABEL);
 			// Seeded from the role's own title, so this replaces rather than appends.
 			await block.getByPlaceholder('e.g., Senior Software Engineer').fill(TITLE);
-			await block.getByRole('button', { name: 'Save' }).click();
-			await block.getByText(ROLE_LABEL).waitFor({ state: 'visible', timeout: 15000 });
 
 			// Filed under this role, and not as a field of the profile.
-			const listed = await api(
+			const mine = await savedVariant(
 				b.page,
-				`/api/field-variants?entity=work_experience&entityId=${roleId}`,
-				'GET'
+				rolePath,
+				(v) => v.label === ROLE_LABEL && v.value === TITLE
 			);
-			expect(listed.status).toBe(200);
-			const mine = JSON.parse(listed.body).variants.find(
-				(v: { label: string }) => v.label === ROLE_LABEL
-			);
-			expect(mine, 'the wording the editor just saved should be listed for the role').toBeTruthy();
-			variantId = mine.id;
+			expect(mine.id).toBe(variantId);
 			expect(mine.entity).toBe('work_experience');
 			expect(mine.entity_id).toBe(roleId);
 			expect(mine.field).toBe('position');

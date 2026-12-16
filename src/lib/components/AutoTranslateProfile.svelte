@@ -22,6 +22,9 @@
 			if (res.ok) {
 				const data = await res.json();
 				await translations.reload();
+				// A whole profile translated into a language whose tab is hidden
+				// would leave nowhere to review it.
+				await translations.showLanguage(locale);
 				translations.setActive(locale);
 				message =
 					data.count > 0

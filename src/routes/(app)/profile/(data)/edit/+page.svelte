@@ -27,7 +27,7 @@
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import AutoTranslateProfile from '#lib/components/AutoTranslateProfile.svelte';
-	import FieldVariants from '#lib/components/FieldVariants.svelte';
+	import WordedField from '#lib/components/WordedField.svelte';
 	import { variantsForTarget, type FieldVariant } from '#lib/field-variants.ts';
 	import CountrySelect from '../../../jobs/components/CountrySelect.svelte';
 	import PlacePicker from '#lib/components/PlacePicker.svelte';
@@ -315,7 +315,7 @@
 			</div>
 
 			<div>
-				<TranslatableField
+				<WordedField
 					entity="profile"
 					id={profile.id}
 					field="title"
@@ -323,17 +323,13 @@
 					label="Professional Title"
 					bind:value={title}
 					placeholder="e.g., Senior Software Engineer"
-				/>
-				<FieldVariants
-					field="title"
 					variants={wordingsFor('title')}
-					defaultValue={title}
 					onchange={loadVariants}
 				/>
 			</div>
 
 			<div>
-				<TranslatableField
+				<WordedField
 					entity="profile"
 					id={profile.id}
 					field="subtitle"
@@ -344,17 +340,13 @@
 					bind:value={subtitle}
 					placeholder="e.g., Full-Stack Developer"
 					hint="One sentence describing your role or specialty"
-				/>
-				<FieldVariants
-					field="subtitle"
 					variants={wordingsFor('subtitle')}
-					defaultValue={subtitle}
 					onchange={loadVariants}
 				/>
 			</div>
 
 			<div>
-				<TranslatableField
+				<WordedField
 					entity="profile"
 					id={profile.id}
 					field="headline"
@@ -365,17 +357,13 @@
 					bind:value={headline}
 					placeholder="A short tagline about yourself"
 					hint="One sentence summarizing your professional focus"
-				/>
-				<FieldVariants
-					field="headline"
 					variants={wordingsFor('headline')}
-					defaultValue={headline}
 					onchange={loadVariants}
 				/>
 			</div>
 
 			<div class="md:col-span-2">
-				<TranslatableField
+				<WordedField
 					entity="profile"
 					id={profile.id}
 					field="summary"
@@ -385,11 +373,7 @@
 					rows={4}
 					bind:value={summary}
 					placeholder="Write a brief professional summary..."
-				/>
-				<FieldVariants
-					field="summary"
 					variants={wordingsFor('summary')}
-					defaultValue={summary}
 					onchange={loadVariants}
 				/>
 			</div>
@@ -404,7 +388,7 @@
 				a limit and none of them tell you before you paste.
 			-->
 			<div class="md:col-span-2">
-				<TranslatableField
+				<WordedField
 					entity="profile"
 					id={profile.id}
 					field="about_me_text"
@@ -416,21 +400,18 @@
 					bind:value={about_me_text}
 					placeholder="The longer bio you use on LinkedIn, a portfolio site, a personal page..."
 					hint="A few paragraphs about you, for profile pages rather than resumes. Not printed on any resume or CV."
-				/>
-				{#if about_me_text.trim()}
-					<div class="mt-1 flex items-center justify-between gap-3">
-						<span class="text-xs text-[var(--dash-text-secondary)]">
-							{about_me_text.length.toLocaleString()} characters
-						</span>
-						<CopyButton text={about_me_text} size="sm" label="Copy" title="Copy the About text" />
-					</div>
-				{/if}
-				<FieldVariants
-					field="about_me_text"
 					variants={wordingsFor('about_me_text')}
-					defaultValue={about_me_text}
 					onchange={loadVariants}
-				/>
+				>
+					{#if about_me_text.trim()}
+						<div class="mt-1 flex items-center justify-between gap-3">
+							<span class="text-xs text-[var(--dash-text-secondary)]">
+								{about_me_text.length.toLocaleString()} characters
+							</span>
+							<CopyButton text={about_me_text} size="sm" label="Copy" title="Copy the About text" />
+						</div>
+					{/if}
+				</WordedField>
 			</div>
 		</div>
 

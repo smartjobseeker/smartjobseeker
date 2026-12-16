@@ -9,7 +9,7 @@
 	import { autoSaveField, patchBody, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
-	import FieldVariants from '#lib/components/FieldVariants.svelte';
+	import WordedField from '#lib/components/WordedField.svelte';
 	import type { FieldVariant } from '#lib/field-variants.ts';
 	import AchievementsList, { type AchievementItem } from '#lib/components/AchievementsList.svelte';
 	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
@@ -518,32 +518,22 @@
 					/>
 				</div>
 
-				<TranslatableField
-					entity="work_experience"
-					id={experience.id}
-					field="position"
-					label="Position"
-					required
-					bind:value={editPosition}
-				/>
-
-				<!-- Column 2, under the Position field these are alternatives to, not
-				     spanning both. Keyed on the role: the editor is one route, so moving
-				     from one role to the next swaps the props under a component that is
-				     never torn down, and an editor left open would be editing the first
-				     role's wording under the second role's field. -->
-				<div class="md:col-start-2">
-					{#key experience.id}
-						<FieldVariants
-							entity="work_experience"
-							entityId={experience.id}
-							field="position"
-							variants={positionWordings}
-							defaultValue={editPosition}
-							onchange={() => loadPositionWordings()}
-						/>
-					{/key}
-				</div>
+				<!-- Keyed on the role: the editor is one route, so moving from one
+				     role to the next swaps the props under a component that is never
+				     torn down, and an open alternative would be the first role's
+				     wording under the second role's field. -->
+				{#key experience.id}
+					<WordedField
+						entity="work_experience"
+						id={experience.id}
+						field="position"
+						label="Position"
+						required
+						bind:value={editPosition}
+						variants={positionWordings}
+						onchange={() => loadPositionWordings()}
+					/>
+				{/key}
 
 				<!-- Where the company is, and how the work was done, apart: a
 				     template that prints the place inside a sentence words the

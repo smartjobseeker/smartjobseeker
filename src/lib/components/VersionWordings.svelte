@@ -3,7 +3,7 @@
 	profile's title, subtitle, headline and summary, and each role's position.
 
 	This is where an alternative reaches a library version. The alternatives
-	themselves are edited under the field they belong to (FieldVariants.svelte,
+	themselves are edited on a tab of the field they belong to (WordedField.svelte,
 	on Basic Info and on a role's page); here they are only chosen between,
 	which is why there is no way to add or edit one from this screen: a version
 	picking a wording and a wording existing are different decisions, and mixing

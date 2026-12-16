@@ -43,6 +43,33 @@ export const TRANSLATION_LOCALES: string[] = LOCALES.filter((l) => l.code !== BA
 	(l) => l.code
 );
 
+/**
+ * The languages a profile edits in: the tabs every translatable field shows.
+ *
+ * A display choice and nothing more. A language left out keeps its
+ * translations, and a resume set to that language still prints them; only the
+ * tab goes. Most people write in one or two languages, and five tabs on every
+ * field said the opposite.
+ *
+ * `chosen` is what the applicant picked (kept in `ui_preferences`), and wins
+ * when it is a list. Until they pick, the answer is the base plus every
+ * language the profile already holds a translation in, so nobody loses a tab
+ * they were using and somebody who never translated sees none.
+ *
+ * Always starts with the base, then the rest in `LOCALES` order, whatever
+ * order they came in: the tabs should not move about with the clicks that
+ * made them.
+ */
+export function editingLocales(chosen: unknown, translated: Iterable<string>): string[] {
+	const wanted = new Set<string>(
+		Array.isArray(chosen) ? chosen.filter((c): c is string => typeof c === 'string') : translated
+	);
+	return LOCALES.filter((l) => l.code === BASE_LOCALE || wanted.has(l.code)).map((l) => l.code);
+}
+
+/** Key in `profiles.ui_preferences` holding the applicant's pick for `editingLocales`. */
+export const EDITING_LOCALES_PREF = 'editing_locales';
+
 /** A language's English name, for prose that has to say which one: "Dutch". */
 export function localeLabel(code: string): string {
 	return LOCALES.find((l) => l.code === code)?.label ?? code;

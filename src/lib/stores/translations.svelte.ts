@@ -8,7 +8,7 @@
  */
 
 import { browser } from '$app/env';
-import { BASE_LOCALE, translationKey } from '#lib/resume-translations.ts';
+import { BASE_LOCALE, editingLocales, translationKey } from '#lib/resume-translations.ts';
 
 export type TranslationSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -25,6 +25,12 @@ const SAVE_DEBOUNCE_MS = 600;
 class TranslationStore {
 	/** Language shown across all inline fields; "en" edits the base columns. */
 	activeLocale = $state(BASE_LOCALE);
+	/**
+	 * The languages a field shows a tab for, base first (`editingLocales`).
+	 * Only the base until the load says otherwise, so a page never flashes
+	 * five tabs and then takes three away.
+	 */
+	languages = $state<string[]>([BASE_LOCALE]);
 	/** `${entity}:${id}:${field}:${locale}` → translated value. */
 	values = $state<Record<string, string>>({});
 	/** Per-field save feedback, same key space as `values`. */
@@ -52,6 +58,8 @@ class TranslationStore {
 							map[`${translationKey(r.entity_type, r.entity_id, r.field)}:${r.locale}`] = r.value;
 						}
 						this.values = map;
+						if (Array.isArray(data.languages)) this.languages = editingLocales(data.languages, []);
+						if (!this.languages.includes(this.activeLocale)) this.activeLocale = BASE_LOCALE;
 					}
 				} finally {
 					this.loaded = true;
@@ -63,6 +71,34 @@ class TranslationStore {
 
 	setActive(locale: string): void {
 		this.activeLocale = locale;
+	}
+
+	/**
+	 * Choose the languages the fields show, and save the choice. Shown at once;
+	 * put back if the save fails. A tab being hidden while it is the one in
+	 * use falls back to the base, which every field has.
+	 */
+	async setLanguages(codes: string[]): Promise<boolean> {
+		const previous = this.languages;
+		this.languages = editingLocales(codes, []);
+		if (!this.languages.includes(this.activeLocale)) this.activeLocale = BASE_LOCALE;
+		try {
+			const res = await fetch('/api/translations/languages', {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ languages: this.languages })
+			});
+			if (res.ok) return true;
+		} catch {
+			// fall through to the rollback
+		}
+		this.languages = previous;
+		return false;
+	}
+
+	/** Show a language's tab if it is not shown yet (after translating into it, say). */
+	async showLanguage(code: string): Promise<void> {
+		if (!this.languages.includes(code)) await this.setLanguages([...this.languages, code]);
 	}
 
 	/** Reflect a value that the server already persisted (no re-save). */

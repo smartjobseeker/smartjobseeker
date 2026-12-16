@@ -1,6 +1,8 @@
 <script lang="ts">
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
-	import { LOCALES, BASE_LOCALE } from '#lib/resume-translations.ts';
+	import type { Snippet } from 'svelte';
+	import LocaleTabs from '#lib/components/LocaleTabs.svelte';
+	import { BASE_LOCALE } from '#lib/resume-translations.ts';
 	import { translations } from '#lib/stores/translations.svelte.ts';
 
 	interface Props {
@@ -33,6 +35,11 @@
 		 * business (flushing a debounced save of the base value, typically).
 		 */
 		onblur?: (e: FocusEvent) => void;
+		/**
+		 * A row between the label and the input, for a control that switches
+		 * what the field edits (the alternative wordings, in WordedField).
+		 */
+		toolbar?: Snippet;
 	}
 
 	let {
@@ -49,7 +56,8 @@
 		hint,
 		required = false,
 		onkeydown,
-		onblur
+		onblur,
+		toolbar
 	}: Props = $props();
 
 	// A translation needs a persisted row id; disable tabs until the entity is
@@ -113,28 +121,10 @@
 			</span>
 		{/if}
 		{#if canTranslate}
-			<div
-				class="inline-flex shrink-0 overflow-hidden rounded-md border border-[var(--dash-border)]"
-				role="tablist"
-			>
-				{#each LOCALES as loc (loc.code)}
-					<button
-						type="button"
-						role="tab"
-						aria-selected={active === loc.code}
-						title={loc.label}
-						onclick={() => translations.setActive(loc.code)}
-						class="px-2 py-0.5 text-[11px] font-semibold tracking-wide uppercase transition-colors
-              {active === loc.code
-							? 'bg-[var(--dash-primary)] text-white'
-							: 'text-[var(--dash-text-muted)] hover:bg-[var(--dash-bg)]'}"
-					>
-						{loc.code}
-					</button>
-				{/each}
-			</div>
+			<LocaleTabs />
 		{/if}
 	</div>
+	{@render toolbar?.()}
 
 	{#if onBase || !canTranslate}
 		{#if multiline}

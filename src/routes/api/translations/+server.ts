@@ -2,14 +2,23 @@ import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
-import { profile_translations } from '#lib/server/db/schema.ts';
+import { profile_translations, profiles } from '#lib/server/db/schema.ts';
 import { requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { getSelectedProfileId } from '#lib/server/profile/selected-profile.ts';
 import { isEntityOwned } from '#lib/server/profile/translations.ts';
 import { touchProfile } from '#lib/server/profile/touch-profile.ts';
-import { BASE_LOCALE, isKnownLocale, isTranslatable } from '#lib/resume-translations.ts';
+import {
+	BASE_LOCALE,
+	EDITING_LOCALES_PREF,
+	editingLocales,
+	isKnownLocale,
+	isTranslatable
+} from '#lib/resume-translations.ts';
 
-/** All translation overlays for the caller's selected profile. */
+/**
+ * All translation overlays for the caller's selected profile, and the
+ * languages its fields show a tab for (see `editingLocales`).
+ */
 export const GET: RequestHandler = async ({ locals, cookies }) => {
 	const user = requireAuth(locals);
 	const profileId = await getSelectedProfileId(cookies, user.id);
@@ -26,7 +35,17 @@ export const GET: RequestHandler = async ({ locals, cookies }) => {
 		.from(profile_translations)
 		.where(eq(profile_translations.profile_id, profileId));
 
-	return json({ translations: rows });
+	const profile = await db.query.profiles.findFirst({
+		where: eq(profiles.id, profileId),
+		columns: { ui_preferences: true }
+	});
+	const prefs = (profile?.ui_preferences ?? {}) as Record<string, unknown>;
+	const languages = editingLocales(
+		prefs[EDITING_LOCALES_PREF],
+		rows.map((r) => r.locale)
+	);
+
+	return json({ translations: rows, languages });
 };
 
 /** Upsert one field's translation, or delete it when the value is emptied. */
