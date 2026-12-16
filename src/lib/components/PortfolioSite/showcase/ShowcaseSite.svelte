@@ -493,14 +493,16 @@
 						{/if}
 
 						<div class="hero-body">
-							<div {...aos}>
+							<!-- Not AOS: its stylesheet hides the element from the first paint
+							     until the script has loaded, so the first screen looked blank. -->
+							<div class:hero-in={config.animations}>
 								{#if profile.title}<p class="hero-kicker">{profile.title}</p>{/if}
 								<h1 id="pf-name" class="hero-name">{profile.name}</h1>
 								{#if profile.subtitle}<p class="hero-lede">{profile.subtitle}</p>{/if}
 							</div>
 
 							{#if contactState}
-								<div {...aos} class="mt-10 flex w-full">
+								<div class="hero-in-late mt-10 flex w-full" class:hero-in={config.animations}>
 									<ContactButton
 										state={contactState}
 										intro={config.contactIntro}
@@ -1481,6 +1483,28 @@
 	.hero.with-art .hero-body {
 		justify-content: flex-start;
 		padding-top: 10rem;
+	}
+
+	/* The first screen fades in with CSS, from the first paint, so it never waits
+	   for the page's script the way the AOS sections further down do. */
+	.hero-in {
+		animation: hero-in 0.35s ease-out both;
+	}
+
+	.hero-in.hero-in-late {
+		animation-delay: 0.1s;
+	}
+
+	@keyframes hero-in {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.hero-in {
+			animation: none;
+		}
 	}
 
 	.hero-kicker {
