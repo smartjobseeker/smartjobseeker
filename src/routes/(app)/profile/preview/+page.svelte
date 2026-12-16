@@ -4,7 +4,16 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { live, watchLive } from '#lib/components/live-updates.svelte.ts';
-	import { previewQuery, type PreviewChoice, type PreviewDoc } from '#lib/cv-preview.ts';
+	import {
+		documentFingerprint,
+		previewQuery,
+		unchangedNotice,
+		type PreviewChoice,
+		type PreviewDoc,
+		type UnchangedNotice
+	} from '#lib/cv-preview.ts';
+	import { DEFAULT_TEMPLATE_ID } from '#lib/resume-templates.ts';
+	import { BASE_LOCALE } from '#lib/resume-translations.ts';
 
 	let { data }: { data: PageData } = $props();
 
@@ -34,14 +43,35 @@
 		id: number;
 		src: string;
 		ready: boolean;
+		/** A reload of the document on screen, rather than another document. */
 		keepScroll: boolean;
+		/** Loaded because the profile changed: worth saying when nothing on it did. */
+		afterChange: boolean;
 	}
 	let frames = $state<Frame[]>([]);
 	const elements: Record<number, HTMLIFrameElement | undefined> = {};
 	let seq = 0;
 
-	function open(src: string, keepScroll: boolean) {
-		frames.push({ id: ++seq, src, ready: false, keepScroll });
+	function open(src: string, keepScroll: boolean, afterChange = false) {
+		frames.push({ id: ++seq, src, ready: false, keepScroll, afterChange });
+	}
+
+	/*
+	 * Saving an edit to a row this document holds back reloads it and changes
+	 * nothing, which looks just like a save that failed. When a reload the
+	 * profile caused leaves the page as it was, say so and say why it can be.
+	 */
+	let notice = $state<UnchangedNotice | null>(null);
+	const fingerprints: Record<number, string> = {};
+
+	function fingerprintOf(id: number): string | null {
+		try {
+			const doc = elements[id]?.contentDocument;
+			return doc ? documentFingerprint(doc) : null;
+		} catch {
+			// Not readable (an error page from elsewhere): no comparison then.
+			return null;
+		}
 	}
 
 	function loaded(frame: Frame) {
@@ -50,9 +80,35 @@
 			const y = elements[shown.id]?.contentWindow?.scrollY ?? 0;
 			elements[frame.id]?.contentWindow?.scrollTo(0, y);
 		}
+		const print = fingerprintOf(frame.id);
+		if (print !== null) fingerprints[frame.id] = print;
+		const before = shown ? fingerprints[shown.id] : undefined;
+		notice =
+			frame.afterChange && print !== null && before !== undefined && print === before
+				? unchangedNotice(shownNames())
+				: null;
 		frame.ready = true;
 		// Older frames are done with, a slower one still loading included.
 		frames = frames.filter((f) => f.id >= frame.id);
+		for (const id of Object.keys(fingerprints).map(Number)) {
+			if (id < frame.id) delete fingerprints[id];
+		}
+	}
+
+	/** The names of what is on screen, as the notice says them. */
+	function shownNames() {
+		const { doc, version, template, lang } = data.choice;
+		const isDocument = doc !== 'complete';
+		return {
+			doc,
+			version: isDocument ? (data.versions.find((v) => v.slug === version)?.name ?? version) : null,
+			template:
+				isDocument && template !== DEFAULT_TEMPLATE_ID
+					? (data.templates.find((t) => t.slug === template)?.name ?? template)
+					: null,
+			language:
+				lang === BASE_LOCALE ? null : (data.locales.find((l) => l.code === lang)?.label ?? lang)
+		};
 	}
 
 	// Another document picked: show it from the top.
@@ -68,7 +124,7 @@
 		if (printed === undefined) return;
 		const moved = seenPrinted !== undefined && printed !== seenPrinted;
 		seenPrinted = printed;
-		if (moved) untrack(() => open(data.documentUrl, true));
+		if (moved) untrack(() => open(data.documentUrl, true, true));
 	});
 
 	function versionLabel(v: PageData['versions'][number]): string {
@@ -174,6 +230,30 @@
 		Updates by itself a few seconds after you save a change to your profile, here or in another tab.
 		Keep it open beside the editor.
 	</p>
+
+	{#if notice}
+		<div
+			role="status"
+			class="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-[var(--dash-text)]"
+		>
+			<div class="min-w-0 flex-1">
+				<p class="font-medium">{notice.title}</p>
+				<p class="mt-1 text-xs text-[var(--dash-text-secondary)]">Possible reasons:</p>
+				<ul class="mt-0.5 list-disc pl-5 text-xs text-[var(--dash-text-secondary)]">
+					{#each notice.reasons as reason (reason)}
+						<li>{reason}</li>
+					{/each}
+				</ul>
+			</div>
+			<button
+				type="button"
+				class="cursor-pointer text-xs text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
+				onclick={() => (notice = null)}
+			>
+				Dismiss
+			</button>
+		</div>
+	{/if}
 
 	<div
 		class="relative overflow-hidden rounded-lg border border-[var(--dash-border)] bg-[#e9e9ec]"

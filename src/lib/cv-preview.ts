@@ -140,3 +140,78 @@ export function previewDocumentUrl(profileSlug: string, choice: PreviewChoice): 
 		locale: choice.lang
 	});
 }
+
+/**
+ * What a framed document shows, as one string: its text, and the links and
+ * pictures in it. Two loads of the same document compare equal exactly when a
+ * reader would see no difference between them.
+ *
+ * Scripts are left out because the page's hydration data carries the whole
+ * profile, rows this document holds back included: an edit to one of those
+ * changes the data and leaves the page as it was, which is the case this is
+ * for.
+ */
+export function documentFingerprint(doc: Document): string {
+	if (!doc.body) return '';
+	const body = doc.body.cloneNode(true) as HTMLElement;
+	body.querySelectorAll('script, style, template, noscript').forEach((el) => el.remove());
+	const refs = [...body.querySelectorAll('a[href], img[src]')].map(
+		(el) => el.getAttribute('href') ?? el.getAttribute('src')
+	);
+	const text = (body.textContent ?? '').replace(/\s+/g, ' ').trim();
+	return [text, ...refs].join('\n');
+}
+
+export interface UnchangedNotice {
+	title: string;
+	/** Why an edit can leave this document as it was, likeliest first. */
+	reasons: string[];
+}
+
+/**
+ * What the preview says when a change to the profile reloaded the document and
+ * nothing on it changed: an edit to a row this document holds back looks
+ * exactly like an edit that did not save, unless something says which.
+ */
+export function unchangedNotice(shown: {
+	doc: PreviewDoc;
+	/** The version's name, for a resume or CV. */
+	version: string | null;
+	/** The template's name, null for the standard one. */
+	template: string | null;
+	/** The language's name, null for the base language. */
+	language: string | null;
+}): UnchangedNotice {
+	const noun = { resume: 'resume', cv: 'CV', complete: 'complete profile' }[shown.doc];
+	const where = [
+		shown.version && `version “${shown.version}”`,
+		shown.template && `template “${shown.template}”`,
+		shown.language && `in ${shown.language}`
+	].filter(Boolean);
+	const title =
+		`The last change to your profile doesn't show on this ${noun}` +
+		(where.length ? ` (${where.join(', ')}).` : '.');
+
+	const reasons: string[] = [];
+	if (shown.doc !== 'complete') {
+		reasons.push(
+			`The entry is switched off for the ${noun}, under Show on in its editor.`,
+			shown.version
+				? `The entry is kept off “${shown.version}”, or shown only on other versions.`
+				: 'The entry is shown only on certain versions.'
+		);
+	}
+	if (shown.language) {
+		reasons.push(
+			`The change was made in another language, and this shows the ${shown.language} text.`
+		);
+	}
+	reasons.push(
+		shown.doc === 'complete'
+			? 'What changed is a setting no document prints.'
+			: shown.template
+				? `The “${shown.template}” template doesn't print that part, or what changed is a setting no document prints.`
+				: "This template doesn't print that part, or what changed is a setting no document prints."
+	);
+	return { title, reasons };
+}
