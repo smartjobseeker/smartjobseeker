@@ -1466,6 +1466,14 @@ export const jobs = pgTable(
 		job_poster: varchar({ length: 255 }),
 		company_description: text(),
 		date_posted: date(),
+		/**
+		 * The last day applications are taken, when the posting says. Read by
+		 * `extract_job_data` from the posting itself (agency overviews nearly
+		 * always carry one); null when it names none. Nothing acts on it yet:
+		 * the reminder before it passes is BACKLOG's "Openings that close on a
+		 * date" (sjs-ops planning/ADD-JOBS-BY-HAND.md, Phase 2).
+		 */
+		closes_on: date(),
 		salary_min: integer(),
 		salary_max: integer(),
 		salary_currency: varchar({ length: 255 }),
@@ -5064,10 +5072,19 @@ export const job_importers = pgTable(
 		 * moved: a re-ranker trained on behaviour needs what was shown and
 		 * ignored, and that cannot be backfilled.
 		 */
-		shown_at: timestamp({ withTimezone: true, mode: 'date' })
+		shown_at: timestamp({ withTimezone: true, mode: 'date' }),
+		/**
+		 * The upload that brought the job in, for jobs added several at once
+		 * from one paste or file (`jobs/add-job-batch.ts`), so the whole upload
+		 * can be undone in one go. Null for everything else.
+		 */
+		batch_id: uuid()
 	},
 	(table) => [
 		index('job_importers_profile_job_idx').on(table.profile_id, table.job_id),
+		index('job_importers_batch_idx')
+			.on(table.batch_id)
+			.where(sql`${table.batch_id} IS NOT NULL`),
 		index('job_importers_profile_source_idx').on(
 			table.profile_id,
 			table.source,

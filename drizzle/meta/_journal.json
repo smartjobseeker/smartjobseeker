@@ -1009,6 +1009,13 @@
       "when": 1797459348644,
       "tag": "0143_story_role_link",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1797459771041,
+      "tag": "0144_job_closes_on_and_import_batch",
+      "breakpoints": true
     }
   ]
 }
