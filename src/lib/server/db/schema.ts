@@ -999,6 +999,17 @@ export const job_matches = pgTable(
 		 */
 		score_factors: jsonb(),
 		/**
+		 * The preferences a job the applicant added by hand falls outside of
+		 * (work arrangement, employment type, experience level), one sentence
+		 * each, as `checkEligibility` words them. Null for every other job.
+		 *
+		 * A job from an import task that misses a preference is filtered out
+		 * before scoring. One the applicant added themselves is scored anyway,
+		 * since they chose it, and the job page shows these next to the score
+		 * (planning/ADD-JOBS-BY-HAND.md in the ops repo).
+		 */
+		preference_misses: jsonb().$type<string[]>(),
+		/**
 		 * Set when this score is deliberately invalidated (rescrape changed the
 		 * job's skills, user hit re-match, staff re-parsed it). The matcher treats
 		 * such a row as work; `upsertJobMatch` clears it after re-scoring.
