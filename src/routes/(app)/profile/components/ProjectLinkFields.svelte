@@ -61,10 +61,10 @@
 	/>
 </div>
 <div>
-	<label for="{idPrefix}-start" class={labelClass}>Start Date</label>
+	<label for="{idPrefix}-start" class={labelClass}>Start date</label>
 	<input id="{idPrefix}-start" type="date" bind:value={startDate} {onblur} class={inputClass} />
 </div>
 <div>
-	<label for="{idPrefix}-end" class={labelClass}>End Date</label>
+	<label for="{idPrefix}-end" class={labelClass}>End date</label>
 	<input id="{idPrefix}-end" type="date" bind:value={endDate} {onblur} class={inputClass} />
 </div>

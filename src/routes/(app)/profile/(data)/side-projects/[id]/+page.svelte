@@ -298,58 +298,62 @@
 	<!-- Basic Info -->
 	<Card padding="lg">
 		<h2 class="mb-4 text-lg font-semibold text-[var(--dash-text)]">Basic Information</h2>
-		<div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-			<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-				<div>
-					<TranslatableField
-						entity="side_project"
-						id={project.id}
-						field="name"
-						label="Project Name"
-						required
-						bind:value={editName}
-					/>
-				</div>
+		<!-- The short fields share rows, the summary takes the full width, as on
+		     a role. Six columns so the last row can hold three: the first four
+		     cells (name, role and ProjectLinkFields' two links) take half each,
+		     and the dates and the stars a third. -->
+		<div
+			class="grid grid-cols-1 gap-x-4 gap-y-5 md:grid-cols-6 md:[&>*]:col-span-3 md:[&>*:nth-child(n+5)]:col-span-2"
+		>
+			<TranslatableField
+				entity="side_project"
+				id={project.id}
+				field="name"
+				label="Project name"
+				required
+				bind:value={editName}
+			/>
 
-				<TranslatableField
-					entity="side_project"
-					id={project.id}
-					field="project_role"
-					label="Your role"
-					bind:value={editRole}
-					placeholder="e.g. Contributor, Co-founder"
-					hint="Leave empty if it's your own project."
+			<TranslatableField
+				entity="side_project"
+				id={project.id}
+				field="project_role"
+				label="Your role"
+				bind:value={editRole}
+				placeholder="e.g. Contributor, Co-founder"
+				hint="Leave empty if it's your own project."
+			/>
+
+			<ProjectLinkFields
+				idPrefix="edit"
+				bind:url={editUrl}
+				bind:repoUrl={editRepoUrl}
+				bind:startDate={editStartDate}
+				bind:endDate={editEndDate}
+			/>
+
+			<div>
+				<label for="edit-stars" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+					GitHub stars
+				</label>
+				<input
+					type="number"
+					id="edit-stars"
+					bind:value={editStars}
+					min="0"
+					class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 				/>
-
-				<ProjectLinkFields
-					idPrefix="edit"
-					bind:url={editUrl}
-					bind:repoUrl={editRepoUrl}
-					bind:startDate={editStartDate}
-					bind:endDate={editEndDate}
-				/>
-
-				<div>
-					<label for="edit-stars" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-						GitHub Stars
-					</label>
-					<input
-						type="number"
-						id="edit-stars"
-						bind:value={editStars}
-						min="0"
-						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-					/>
-				</div>
 			</div>
+		</div>
 
+		<div class="mt-5">
 			<TranslatableField
 				entity="side_project"
 				id={project.id}
 				field="summary"
 				label="Summary"
 				multiline
-				rows={5}
+				rows={4}
 				bind:value={editSummary}
 				placeholder="Brief description of the project..."
 			/>
