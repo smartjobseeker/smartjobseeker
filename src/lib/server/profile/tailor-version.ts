@@ -344,7 +344,9 @@ export function buildCandidates(
 	 * group loop below). Only the run that writes decisions passes it, for the
 	 * same reason as `preferredSkills`.
 	 */
-	posting = ''
+	posting = '',
+	/** The job's title, which can name the skill group a CV should lead with. */
+	title = ''
 ): Candidate[] {
 	const { filterOnTags } = createProfileFilter(
 		(profile.profile_versions ?? []) as never,
@@ -628,6 +630,12 @@ export function buildCandidates(
 		const named =
 			!!posting &&
 			[...groupNameTerms(text(category.name)), ...names].some((term) => mentions(posting, term));
+		// The word in the title that names the group, if one does: "Senior Python
+		// Developer" is a backend job whatever else its skill lists say, and
+		// "Applied AI Engineer" is an AI job whose lists may say only FastAPI.
+		const titledAs = title
+			? [...groupNameTerms(text(category.name)), ...names].find((term) => mentions(title, term))
+			: undefined;
 		candidates.push({
 			entityType: OVERRIDE_ENTITIES.skillCategory,
 			entityId: category.id,
@@ -645,7 +653,8 @@ export function buildCandidates(
 			// posting names: the rule that drops a group says "this job asks for
 			// none of these", and the review cannot overrule a posting that does.
 			pinned: holdsRequired || named,
-			score: holdsRequired || named ? 1 : 0
+			score: holdsRequired || named ? 1 : 0,
+			...(titledAs ? { titledAs } : {})
 		});
 	}
 
@@ -1306,7 +1315,8 @@ export async function prepareSelection(inputs: {
 		await conceptResolver(profile, querySkills),
 		sections,
 		preferredSkills,
-		query.text
+		query.text,
+		text(job.title)
 	);
 	const takenForGranted = await markCoverage(built, profile, requiredSkills, preferredSkills);
 	const scored = await scoreCandidates(profileId, built, query);

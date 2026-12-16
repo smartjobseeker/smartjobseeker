@@ -834,6 +834,116 @@ describe('skill groups', () => {
 			selectForJob(groups, { ...OPTS, budgetChars: 10_000 })
 		);
 	});
+
+	describe('the group that leads', () => {
+		const asks = (...skills: string[]) => ({ covers: skills, pinned: skills.length > 0 });
+		const moves = (decisions: ReturnType<typeof selectForJob>) =>
+			decisions.filter((d) => d.sort !== null);
+
+		it('moves the group holding clearly more of the job to the front', () => {
+			// An AI group listed first, and a Python role that asks for none of it.
+			const decisions = selectForJob(
+				[group(1, 1, asks()), group(2, 1, asks('Python', 'Django', 'REST APIs')), group(3, 0.6)],
+				OPTS
+			);
+			expect(moves(decisions)).toEqual([
+				expect.objectContaining({
+					entityType: OVERRIDE_ENTITIES.skillCategory,
+					entityId: 2,
+					action: 'include',
+					sort: 0,
+					reason: expect.stringContaining('holds 3 of the skills this job asks for, against 0')
+				})
+			]);
+		});
+
+		it('leaves the applicant order alone over a gap of one skill', () => {
+			const decisions = selectForJob(
+				[group(1, 1, asks('Python')), group(2, 1, asks('Django', 'REST APIs')), group(3, 0.6)],
+				OPTS
+			);
+			expect(moves(decisions)).toEqual([]);
+		});
+
+		it('leaves it alone when the first group already leads, or ties', () => {
+			const leads = selectForJob(
+				[group(1, 1, asks('LLM', 'RAG', 'Python')), group(2, 1, asks('Python')), group(3, 0.6)],
+				OPTS
+			);
+			expect(moves(leads)).toEqual([]);
+			// Two groups level with each other: the earlier of them is the one
+			// that would move, never a reshuffle on a tie.
+			const tied = selectForJob(
+				[group(1, 0.6), group(2, 1, asks('a', 'b')), group(3, 1, asks('c', 'd'))],
+				OPTS
+			);
+			expect(moves(tied).map((d) => d.entityId)).toEqual([2]);
+		});
+
+		it('puts the group the job title names first', () => {
+			// "Senior Python Developer": the title says what the job is, even where
+			// another group holds one more of its listed skills.
+			const decisions = selectForJob(
+				[
+					group(1, 1, asks()),
+					group(2, 1, { ...asks('Python'), titledAs: 'Python' }),
+					group(3, 1, asks('AWS', 'Linux'))
+				],
+				OPTS
+			);
+			expect(moves(decisions)).toEqual([
+				expect.objectContaining({
+					entityId: 2,
+					sort: 0,
+					reason: expect.stringContaining('the job title names it (“Python”)')
+				})
+			]);
+		});
+
+		it('keeps a first group the title names, whatever the counts say', () => {
+			// "Applied AI Engineer" whose skill lists name only web frameworks.
+			const decisions = selectForJob(
+				[
+					group(1, 1, { ...asks('AI Agents'), titledAs: 'AI' }),
+					group(2, 1, asks('FastAPI', 'Django', 'Flask', 'SQL'))
+				],
+				OPTS
+			);
+			expect(moves(decisions)).toEqual([]);
+		});
+
+		it('does not let the title lift a group the first one outholds', () => {
+			const decisions = selectForJob(
+				[group(1, 1, asks('a', 'b', 'c')), group(2, 1, { ...asks('d'), titledAs: 'd' })],
+				OPTS
+			);
+			expect(moves(decisions)).toEqual([]);
+		});
+
+		it('does nothing when the run has no job skills to count', () => {
+			const decisions = selectForJob([group(1, 0.9), group(2, 0.9), group(3, 0.9)], OPTS);
+			expect(moves(decisions)).toEqual([]);
+		});
+
+		it('measures against the first group that still prints', () => {
+			// Group 1 is dropped for this job, so group 2 is what leads the block
+			// already, and nothing has to move in front of it.
+			const decisions = selectForJob(
+				[group(1, 0.05), group(2, 1, asks('a', 'b', 'c')), group(3, 0.6), group(4, 0.6)],
+				OPTS
+			);
+			expect(decisions).toContainEqual(expect.objectContaining({ entityId: 1, action: 'exclude' }));
+			expect(moves(decisions)).toEqual([]);
+		});
+
+		it('ignores a group held back from the document', () => {
+			const decisions = selectForJob(
+				[group(1, 0.9), group(2, 0.9, { ...asks('a', 'b', 'c'), visible: false })],
+				OPTS
+			);
+			expect(moves(decisions)).toEqual([]);
+		});
+	});
 });
 
 describe('chooseBudget', () => {

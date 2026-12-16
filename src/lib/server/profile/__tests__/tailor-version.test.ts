@@ -897,6 +897,31 @@ describe('buildCandidates: skills', () => {
 			(c) => c.entityType === OVERRIDE_ENTITIES.skill
 		);
 
+	it('marks the skill group the job title names, by its name or a skill it prints', () => {
+		const profile = profileWith([
+			{ id: 1, skills: [{ id: 10, name: 'RAG' }] },
+			{ id: 2, skills: [{ id: 20, name: 'Python' }] }
+		]);
+		(profile.tech_skill_categories as { name?: string }[])[0].name = 'AI & LLM engineering';
+		(profile.tech_skill_categories as { name?: string }[])[1].name = 'Backend';
+		const titled = (title: string) =>
+			buildCandidates(profile, 'resume', 'base', [], undefined, undefined, [], '', title)
+				.filter((c) => c.entityType === OVERRIDE_ENTITIES.skillCategory)
+				.map((c) => [c.entityId, c.titledAs ?? null]);
+		expect(titled('Senior Python Developer')).toEqual([
+			[1, null],
+			[2, 'Python']
+		]);
+		expect(titled('Applied AI Engineer')).toEqual([
+			[1, 'AI'],
+			[2, null]
+		]);
+		expect(titled('Engineering Manager')).toEqual([
+			[1, null],
+			[2, null]
+		]);
+	});
+
 	it('reads visibility by name, not by row', () => {
 		// The same skill in two categories — one per version — is a real shape,
 		// and a reader sees the word, not which row printed it. Asking per row

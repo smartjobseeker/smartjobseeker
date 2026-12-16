@@ -236,6 +236,13 @@ export interface Candidate {
 	 * decision still stands, it just gets to say the case against itself.
 	 */
 	carriedBy?: string | null;
+	/**
+	 * For a skill group: the word in the job's title that names it, the group's
+	 * own name ("AI") or a skill it prints ("Python"). The title is the one line
+	 * of a posting that says what the job IS, so it decides which group leads
+	 * the skills block before any count does (see leadingGroup).
+	 */
+	titledAs?: string;
 }
 
 export interface Decision {
@@ -1251,7 +1258,89 @@ export function selectForJob(candidates: Candidate[], options: SelectionOptions)
 		}
 	}
 
+	// ── The skills block: the group this job is about goes first ──
+	//
+	// The groups print in the applicant's order on every document, and that
+	// order is a single answer for every job. The first line of the block is
+	// the one a reader takes in, so a profile that leads with its AI group
+	// leads with it for a Python role that asks for none of it. Same promise
+	// as the promotion above: one row at most, and only when the gap is plain.
+	const lead = leadingGroup(candidates, decisions);
+	if (lead) {
+		decisions.push({
+			entityType: lead.group.entityType,
+			entityId: lead.group.entityId,
+			action: 'include',
+			sort: 0,
+			reason: lead.reason
+		});
+	}
+
 	return decisions;
+}
+
+/**
+ * How many more of the job's skills a group must hold than the group printed
+ * first, before it takes the front of the skills block.
+ *
+ * Counted in skills the job named, not in cosine. A group's embedding text is a
+ * list of names, and a list of names scores close to every posting in the same
+ * trade, so the difference between two groups is mostly noise. And the group
+ * scores the selector carries are flattened at 1 for any group holding a
+ * required skill, which in a developer's profile is most of them. A count is
+ * also what the reason line can say.
+ *
+ * Two, because one is a single word: a posting naming "Docker" in passing does
+ * not make the DevOps line the headline of a backend CV.
+ */
+export const GROUP_LEAD_MARGIN = 2;
+
+/**
+ * The skill group to move to the front of the block, if any, and why.
+ *
+ * The job's title goes first. A first group the title names stays first; a
+ * group the title names takes the front from one it does not, unless the first
+ * holds more of the job's skills. Short of that, the group holding the most of
+ * the job's skills moves, when it clears the first printed group by
+ * GROUP_LEAD_MARGIN. Ties go to the applicant's order. A group this run drops is
+ * out of it, and a run with nothing to count (no title word, `covers` unset
+ * everywhere) moves nothing.
+ */
+function leadingGroup(
+	candidates: Candidate[],
+	decisions: Decision[]
+): { group: Candidate; reason: string } | null {
+	const dropped = new Set(
+		decisions
+			.filter((d) => d.entityType === OVERRIDE_ENTITIES.skillCategory && d.action === 'exclude')
+			.map((d) => d.entityId)
+	);
+	const groups = candidates.filter(
+		(c) => c.entityType === OVERRIDE_ENTITIES.skillCategory && c.visible && !dropped.has(c.entityId)
+	);
+	if (groups.length < 2) return null;
+	const first = groups[0];
+	if (first.titledAs) return null;
+
+	const held = (c: Candidate) => c.covers?.length ?? 0;
+	const most = (list: Candidate[]) => list.reduce((top, c) => (held(c) > held(top) ? c : top));
+
+	const titled = groups.filter((c) => c.titledAs);
+	if (titled.length > 0) {
+		const best = most(titled);
+		if (held(best) < held(first)) return null;
+		return {
+			group: best,
+			reason: `the job title names it (“${best.titledAs}”): moved to the front`
+		};
+	}
+
+	const best = most(groups);
+	if (best === first || held(best) - held(first) < GROUP_LEAD_MARGIN) return null;
+	return {
+		group: best,
+		reason: `holds ${held(best)} of the skills this job asks for, against ${held(first)} in the group you list first: moved to the front`
+	};
 }
 
 /**
