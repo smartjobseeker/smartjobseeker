@@ -13,6 +13,7 @@ import {
 	education,
 	languages,
 	profile_field_variants,
+	profile_field_variant_templates,
 	references,
 	certificate_skills,
 	certificates,
@@ -61,6 +62,7 @@ import {
 	emptyMediaLibraryIdMaps,
 	importMediaLibrary,
 	restoreItemTemplates,
+	templateKey,
 	restoreProjectGalleries,
 	restoreSlotRenditions,
 	type GallerySource,
@@ -289,6 +291,23 @@ export async function importExportData(
 		);
 		templatesImported = result.imported;
 		await restoreItemTemplates(mediaMaps, result.templateIds);
+
+		// The wordings each document template uses by default. Both ends exist
+		// only now: the wordings were made with the profile, the templates just
+		// above, and each is named by where it sits in the payload.
+		const defaults = (p.field_variants ?? []).flatMap((v, index) => {
+			const variantId = translationIds.fieldVariantIdByIndex[index];
+			if (variantId === undefined) return [];
+			return (v?.default_in ?? []).flatMap((slug) => {
+				const templateId = result.templateIds.get(templateKey('document', slug));
+				return templateId === undefined
+					? []
+					: [{ variant_id: variantId, template_id: templateId, date_created: new Date() }];
+			});
+		});
+		if (defaults.length > 0) {
+			await dbDirect.insert(profile_field_variant_templates).values(defaults).onConflictDoNothing();
+		}
 	}
 
 	return {

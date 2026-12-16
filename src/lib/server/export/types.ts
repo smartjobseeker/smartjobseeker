@@ -152,6 +152,11 @@ export interface ExportedFieldVariant {
 	 * Written by older versions only; read when `target` is absent.
 	 */
 	work_experience_index?: number;
+	/**
+	 * The document templates that use this wording by default, by slug, as
+	 * `resume_templates` carries them. Absent when there are none.
+	 */
+	default_in?: string[];
 }
 
 // --- Presentation templates (`presentation_templates`) ---

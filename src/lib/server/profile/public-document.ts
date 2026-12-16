@@ -87,11 +87,15 @@ export async function loadPublicDocument(
 	applyTranslations(profile, translator);
 	locals.documentLocale = translator.locale;
 
-	// Then the wording this version prints for the fields that have alternatives
-	// — the profile's title and summary, a role's position — if it or a version
-	// it builds on picked any. After the translations, whose language a wording
-	// has to match. See server/profile/field-variants.ts for the order.
-	applyFieldVariants(profile, await loadFieldVariants(profile.id, versionId, translator));
+	// Then the wording this document prints for the fields that have
+	// alternatives — the profile's title and summary, a role's position — if
+	// the version or one it builds on picked any, or the template uses one by
+	// default. After the translations, whose language a wording has to match.
+	// See server/profile/field-variants.ts for the order.
+	applyFieldVariants(
+		profile,
+		await loadFieldVariants(profile.id, versionId, translator, template?.id ?? null)
+	);
 
 	// Then the skill words this version carries: a job's own word for something
 	// the profile holds under another name, printed on this document only. See

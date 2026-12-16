@@ -19,6 +19,11 @@
 	picks its own, as it prints that version's items. So an inherited pick is
 	shown selected, with where it comes from, and choosing anything here —
 	including the profile's own value — is this version's own decision.
+
+	A field the version picks nothing for prints what the document's template
+	uses by default, if it has one. Then nothing is selected, and the line above
+	the choices says what each template prints: "your own" is a choice of its
+	own then, the one that beats every template.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -86,6 +91,10 @@
 	<div class="space-y-4">
 		{#each wordings as w (w.key)}
 			{@const inherited = w.from === 'inherited' && !chosenHere.includes(w.key)}
+			{@const templateDecides =
+				(picks[w.key] ?? null) === null &&
+				!chosenHere.includes(w.key) &&
+				w.templateDefaults.length > 0}
 			<fieldset data-wording={w.key}>
 				<legend class="mb-1.5 text-sm font-medium text-[var(--dash-text)]">
 					{heading(w)}
@@ -94,6 +103,13 @@
 					{/if}
 				</legend>
 
+				{#if templateDecides}
+					<p class="mb-1.5 text-xs text-[var(--dash-text-secondary)]">
+						Nothing chosen here yet, so the template decides: {w.templateDefaults
+							.map((d) => `${d.template} prints “${d.label}”`)
+							.join(', ')}, and any other template your own.
+					</p>
+				{/if}
 				{#if inherited}
 					<p class="mb-1.5 text-xs text-[var(--dash-text-secondary)]">
 						Chosen on {w.inheritedFrom ? `“${w.inheritedFrom}”` : 'a version'}, which this version
@@ -104,14 +120,14 @@
 				<div class="space-y-1">
 					<label
 						class="flex cursor-pointer items-start gap-2 rounded-md border p-2 transition-colors
-							{(picks[w.key] ?? null) === null
+							{(picks[w.key] ?? null) === null && !templateDecides
 							? 'border-[var(--dash-primary)] bg-[var(--dash-bg)]'
 							: 'border-[var(--dash-border)] hover:bg-[var(--dash-bg)]'}"
 					>
 						<input
 							type="radio"
 							name={`wording-${w.key}`}
-							checked={(picks[w.key] ?? null) === null}
+							checked={(picks[w.key] ?? null) === null && !templateDecides}
 							onchange={() => pick(w, null)}
 							class="mt-0.5 accent-[var(--dash-primary)]"
 						/>
@@ -140,7 +156,14 @@
 								class="mt-0.5 accent-[var(--dash-primary)]"
 							/>
 							<span class="min-w-0 flex-1">
-								<span class="block text-xs font-medium text-[var(--dash-text)]">{v.label}</span>
+								<span class="block text-xs font-medium text-[var(--dash-text)]">
+									{v.label}
+									{#if v.templates.length > 0}
+										<span class="ml-1 font-normal text-[var(--dash-text-muted)]">
+											· default in {v.templates.join(', ')}
+										</span>
+									{/if}
+								</span>
 								<span class="block text-xs text-[var(--dash-text-muted)]">
 									{variantPreview(v.value)}
 								</span>

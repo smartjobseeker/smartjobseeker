@@ -220,6 +220,14 @@
 		}
 	}
 
+	async function setDefaultIn(v: FieldVariant, templateId: number, on: boolean) {
+		wordingError = '';
+		const now = wordings.templatesOf(v.id);
+		const next = on ? [...now, templateId] : now.filter((id) => id !== templateId);
+		const failed = await wordings.setTemplates(v, next);
+		if (failed) wordingError = failed;
+	}
+
 	async function removeWording(v: FieldVariant) {
 		if (
 			!confirm(
@@ -359,10 +367,34 @@
 				/>
 			</label>
 		</div>
+		{#if wordings.templates.length > 0}
+			{@const inTemplates = wordings.templatesOf(current.id)}
+			<div class="mt-1.5 flex flex-wrap items-center gap-1" role="group" aria-label="Default in">
+				<span class="mr-0.5 text-xs text-[var(--dash-text-secondary)]">Default in</span>
+				{#each wordings.templates as t (t.id)}
+					{@const on = inTemplates.includes(t.id)}
+					<button
+						type="button"
+						aria-pressed={on}
+						title={on
+							? `A document in ${t.name} uses this wording unless its version picks another`
+							: `Use this wording in ${t.name} when the version picks none`}
+						onclick={() => setDefaultIn(current, t.id, !on)}
+						class="rounded-full border px-2 py-0.5 text-[11px] transition-colors
+							{on
+							? 'border-[var(--dash-primary)] bg-[var(--dash-primary)] text-white'
+							: 'border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:border-[var(--dash-primary)]'}"
+					>
+						{t.name}
+					</button>
+				{/each}
+			</div>
+		{/if}
 		<div class="mt-1.5 flex items-start justify-between gap-3">
 			<p class="text-[11px] text-[var(--dash-text-secondary)]">
-				This wording changes no document on its own: pick it on a resume version, or let a tailored
-				version choose it. “Use it for” is what tailoring matches against the job.
+				A resume version picks this wording, a tailored version chooses it, or a template you make
+				it the default in uses it when the version picks none. “Use it for” is what tailoring
+				matches against the job.
 			</p>
 			<span class="flex shrink-0 items-center gap-2">
 				<span

@@ -31,14 +31,21 @@ function title(over: Partial<WordingState> = {}): WordingState {
 		rows: 3,
 		own: 'Lead Engineer',
 		options: [
-			{ id: 1, label: 'Gemeente', value: 'Senior Python Engineer', note: 'roles like Python' },
-			{ id: 2, label: 'Tech Lead', value: 'Tech Lead', note: null }
+			{
+				id: 1,
+				label: 'Gemeente',
+				value: 'Senior Python Engineer',
+				note: 'roles like Python',
+				templates: []
+			},
+			{ id: 2, label: 'Tech Lead', value: 'Tech Lead', note: null, templates: [] }
 		],
 		pickedId: null,
 		from: 'own',
 		inheritedFrom: null,
 		source: 'base',
 		reason: null,
+		templateDefaults: [],
 		...over
 	};
 }

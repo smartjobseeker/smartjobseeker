@@ -27,14 +27,21 @@ function title(over: Partial<WordingState> = {}): WordingState {
 		rows: 3,
 		own: 'Lead Engineer',
 		options: [
-			{ id: 1, label: 'Python', value: 'Senior Python Engineer', note: 'Python roles' },
-			{ id: 2, label: 'Agency', value: 'Senior Engineer', note: null }
+			{
+				id: 1,
+				label: 'Python',
+				value: 'Senior Python Engineer',
+				note: 'Python roles',
+				templates: []
+			},
+			{ id: 2, label: 'Agency', value: 'Senior Engineer', note: null, templates: [] }
 		],
 		pickedId: null,
 		from: 'own',
 		inheritedFrom: null,
 		source: 'base',
 		reason: null,
+		templateDefaults: [],
 		...over
 	};
 }
@@ -128,7 +135,7 @@ describe('VersionWordings', () => {
 			context: null,
 			multiline: true,
 			own: 'Engineer of long standing.',
-			options: [{ id: 5, label: 'Backend', value: 'Backend engineer.', note: null }]
+			options: [{ id: 5, label: 'Backend', value: 'Backend engineer.', note: null, templates: [] }]
 		};
 		render(VersionWordings, { versionId: VERSION, wordings: [summary, title()] });
 		await fireEvent.click(radio(/Backend/));
@@ -142,5 +149,19 @@ describe('VersionWordings', () => {
 		// The role's title is a separate group of radios and is left as it was.
 		expect(radio(/Your own position/).checked).toBe(true);
 		expect(radio(/Your own professional summary/).checked).toBe(false);
+	});
+
+	test('says what each template prints while the version picks nothing, with nothing selected', async () => {
+		render(VersionWordings, {
+			versionId: VERSION,
+			wordings: [title({ templateDefaults: [{ template: 'One page', label: 'Agency' }] })]
+		});
+		expect(screen.getByText(/the template decides: One page prints “Agency”/)).toBeTruthy();
+		// "Your own" is a choice of its own then: the one that beats every template.
+		const own = radio(/Your own position/);
+		expect(own.checked).toBe(false);
+		await fireEvent.click(own);
+		await vi.waitFor(() => expect(sent()).toMatchObject({ variantId: null }));
+		expect(own.checked).toBe(true);
 	});
 });

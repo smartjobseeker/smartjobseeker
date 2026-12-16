@@ -35,6 +35,7 @@ import {
 	variantPreview,
 	variantTargetKey,
 	variantsForTarget,
+	withTemplateDefaults,
 	wordingText,
 	type FieldVariant,
 	type WordingPickRow
@@ -399,6 +400,67 @@ describe('which wording a version prints', () => {
 		// version this one does not build on.
 		const picked = resolveWordings([JOB], [row(JOB, 999), row(LIBRARY, python.id)], all);
 		expect(picked.size).toBe(0);
+	});
+});
+
+describe('a template’s default wording', () => {
+	const JOB = 30;
+	const LIBRARY = 20;
+	const short = ofProfile(1, 'summary', { label: 'Short' });
+	const long = ofProfile(2, 'summary', { label: 'Long' });
+	const roleTitle = ofRole(3, 9);
+	const picksOf = (resolved: ReturnType<typeof resolveWordings>) =>
+		new Map([...resolved].map(([key, pick]) => [key, pick.variant]));
+	const summaryKey = variantTargetKey('profile', PROFILE_ID, 'summary');
+
+	it('fills a field the version leaves alone', () => {
+		const picked = withTemplateDefaults(new Map(), [short], [JOB], []);
+		expect(picked.get(summaryKey)?.id).toBe(short.id);
+	});
+
+	it('gives way to a wording the version picks, its own or inherited', () => {
+		const rows = [row(LIBRARY, long.id)];
+		const resolved = picksOf(resolveWordings([JOB, LIBRARY], rows, [short, long]));
+		const picked = withTemplateDefaults(resolved, [short], [JOB, LIBRARY], rows);
+		expect(picked.get(summaryKey)?.id).toBe(long.id);
+	});
+
+	it('gives way to the field’s own text chosen on the version', () => {
+		// Written as "not this one" about the default, as an inherited pick is
+		// taken back off.
+		const rows = [row(JOB, short.id, 'exclude')];
+		const picked = withTemplateDefaults(new Map(), [short], [JOB], rows);
+		expect(picked.has(summaryKey)).toBe(false);
+	});
+
+	it('is the template’s only where it is the template’s: no defaults, no change', () => {
+		const resolved = new Map([[roleKey(9), roleTitle]]);
+		expect(withTemplateDefaults(resolved, [], [JOB], [])).toBe(resolved);
+	});
+
+	it('tells the picker what each template prints while the version picks nothing', () => {
+		const states = describeWordings({
+			profile: profile(),
+			variants: [short, long],
+			versionId: JOB,
+			chain: [JOB],
+			rows: [],
+			templateDefaults: [{ variant_id: short.id, template: 'One page' }]
+		});
+		const summary = states.find((st) => st.key === summaryKey);
+		expect(summary?.templateDefaults).toEqual([{ template: 'One page', label: 'Short' }]);
+		expect(summary?.options.find((o) => o.id === short.id)?.templates).toEqual(['One page']);
+
+		// Once the version chooses, no template decides.
+		const chosen = describeWordings({
+			profile: profile(),
+			variants: [short, long],
+			versionId: JOB,
+			chain: [JOB],
+			rows: [row(JOB, short.id, 'exclude')],
+			templateDefaults: [{ variant_id: short.id, template: 'One page' }]
+		}).find((st) => st.key === summaryKey);
+		expect(chosen?.templateDefaults).toEqual([]);
 	});
 });
 

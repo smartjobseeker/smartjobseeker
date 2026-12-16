@@ -20,14 +20,17 @@
  * the English one printed the variant, and nothing would report it.
  *
  * There was a third overlay after these two, a value per presentation template
- * that beat both. It is gone: what a field says is the version's decision
- * alone, and a template only decides how the document looks. See
+ * that beat both. It is gone: what a field says is the version's decision,
+ * and a template can only name one of the field's own wordings as its
+ * default for a field the version leaves alone (`withTemplateDefaults`). See
  * $lib/field-variants.ts for the vocabulary and for the rule that picks.
  */
 
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import {
+	presentation_templates,
+	profile_field_variant_templates,
 	profile_field_variants,
 	profile_version_overrides,
 	profile_versions,
@@ -46,6 +49,7 @@ import {
 	variantFieldLabel,
 	variantTargetKey,
 	variantsForTarget,
+	withTemplateDefaults,
 	type FieldVariant,
 	type VariantEntity,
 	type WordingPickRow,
@@ -138,13 +142,59 @@ export async function wordingRowsFor(versionIds: number[]): Promise<WordingPickR
 }
 
 /**
- * Load the wordings one version prints into an in-memory resolver.
+ * The wordings a document template uses by default, of this profile.
+ *
+ * Joined to the wordings so the profile check comes with the read: the
+ * template id is the URL's, and a template of another profile names nothing
+ * here.
+ */
+export async function templateDefaultVariants(
+	profileId: number,
+	templateId: number
+): Promise<FieldVariant[]> {
+	const rows = await db
+		.select(VARIANT_COLUMNS)
+		.from(profile_field_variant_templates)
+		.innerJoin(
+			profile_field_variants,
+			eq(profile_field_variant_templates.variant_id, profile_field_variants.id)
+		)
+		.where(
+			and(
+				eq(profile_field_variant_templates.template_id, templateId),
+				eq(profile_field_variants.profile_id, profileId)
+			)
+		);
+	return rows.map(toFieldVariant);
+}
+
+/** Every (wording, template) default of a profile, for the editor. */
+export async function listTemplateDefaults(
+	profileId: number
+): Promise<{ variant_id: number; template_id: number }[]> {
+	return db
+		.select({
+			variant_id: profile_field_variant_templates.variant_id,
+			template_id: profile_field_variant_templates.template_id
+		})
+		.from(profile_field_variant_templates)
+		.innerJoin(
+			profile_field_variants,
+			eq(profile_field_variant_templates.variant_id, profile_field_variants.id)
+		)
+		.where(eq(profile_field_variants.profile_id, profileId));
+}
+
+/**
+ * Load the wordings one document prints into an in-memory resolver.
  *
  * The version's own picks and the ones it inherits: a job's version built on a
  * library version prints the title that library version picked unless it picks
  * one itself, which is what its items have always done (see
  * ProfileDisplay/profile-filter.ts). Which of several decisions stands is
- * `resolveWordings` in $lib/field-variants.ts.
+ * `resolveWordings` in $lib/field-variants.ts. Then, for a field the version
+ * left alone, the wording the document's template uses by default
+ * (`withTemplateDefaults`); the built-in template, `templateId` null, has none.
  *
  * `profileId` is not decoration: the picks are ids supplied by whatever wrote
  * the override rows, so the variant query is scoped to the profile as well.
@@ -158,55 +208,65 @@ export async function wordingRowsFor(versionIds: number[]): Promise<WordingPickR
 export async function loadFieldVariants(
 	profileId: number,
 	versionId: number | null | undefined,
-	translator?: Translator
+	translator?: Translator,
+	templateId?: number | null
 ): Promise<FieldVariants> {
-	if (!versionId) return NO_FIELD_VARIANTS;
+	if (!versionId && !templateId) return NO_FIELD_VARIANTS;
 
 	// Every wording decision on any of this profile's versions, before the
 	// chain is known. Most profiles have none, and this way a document that uses
 	// no wordings costs one query here, as it did before versions inherited.
-	const everyRow = await db
-		.select({
-			id: profile_version_overrides.id,
-			version_id: profile_version_overrides.version_id,
-			entity_id: profile_version_overrides.entity_id,
-			action: profile_version_overrides.action,
-			source: profile_version_overrides.source,
-			reason: profile_version_overrides.reason
-		})
-		.from(profile_version_overrides)
-		.innerJoin(profile_versions, eq(profile_version_overrides.version_id, profile_versions.id))
-		.where(
-			and(
-				eq(profile_versions.profile_id, profileId),
-				eq(profile_version_overrides.entity_type, OVERRIDE_ENTITIES.fieldVariant)
-			)
-		);
-	if (everyRow.length === 0) return NO_FIELD_VARIANTS;
-
-	const chain = await versionChainFor(profileId, versionId);
-	const rows = everyRow.filter((r) => chain.includes(r.version_id));
-	if (rows.length === 0) return NO_FIELD_VARIANTS;
-
-	const variants = (
-		await db
-			.select(VARIANT_COLUMNS)
-			.from(profile_field_variants)
-			.where(
-				and(
-					eq(profile_field_variants.profile_id, profileId),
-					inArray(profile_field_variants.id, [...new Set(rows.map((r) => r.entity_id))])
+	const everyRow = versionId
+		? await db
+				.select({
+					id: profile_version_overrides.id,
+					version_id: profile_version_overrides.version_id,
+					entity_id: profile_version_overrides.entity_id,
+					action: profile_version_overrides.action,
+					source: profile_version_overrides.source,
+					reason: profile_version_overrides.reason
+				})
+				.from(profile_version_overrides)
+				.innerJoin(profile_versions, eq(profile_version_overrides.version_id, profile_versions.id))
+				.where(
+					and(
+						eq(profile_versions.profile_id, profileId),
+						eq(profile_version_overrides.entity_type, OVERRIDE_ENTITIES.fieldVariant)
+					)
 				)
-			)
-	).map(toFieldVariant);
-	if (variants.length === 0) return NO_FIELD_VARIANTS;
+		: [];
+	const defaults = templateId ? await templateDefaultVariants(profileId, templateId) : [];
+	if (everyRow.length === 0 && defaults.length === 0) return NO_FIELD_VARIANTS;
+
+	const chain = versionId && everyRow.length > 0 ? await versionChainFor(profileId, versionId) : [];
+	const rows = everyRow.filter((r) => chain.includes(r.version_id));
+
+	const variants =
+		rows.length > 0
+			? (
+					await db
+						.select(VARIANT_COLUMNS)
+						.from(profile_field_variants)
+						.where(
+							and(
+								eq(profile_field_variants.profile_id, profileId),
+								inArray(profile_field_variants.id, [...new Set(rows.map((r) => r.entity_id))])
+							)
+						)
+				).map(toFieldVariant)
+			: [];
 
 	const resolved = resolveWordings(chain, rows, variants);
-	if (resolved.size === 0) return NO_FIELD_VARIANTS;
+	const picked = withTemplateDefaults(
+		new Map([...resolved].map(([key, pick]) => [key, pick.variant])),
+		defaults,
+		chain,
+		rows
+	);
+	if (picked.size === 0) return NO_FIELD_VARIANTS;
 
-	const picked = new Map([...resolved].map(([key, pick]) => [key, pick.variant]));
 	return {
-		versionId,
+		versionId: versionId ?? null,
 		isEmpty: false,
 		value: (entity, entityId, field, base) => {
 			const variant = picked.get(variantTargetKey(entity, entityId, field));
@@ -255,13 +315,27 @@ export async function wordingStatesFor(
 					)
 			: [];
 
+	const templateDefaults = await db
+		.select({
+			variant_id: profile_field_variant_templates.variant_id,
+			template: presentation_templates.name
+		})
+		.from(profile_field_variant_templates)
+		.innerJoin(
+			presentation_templates,
+			eq(profile_field_variant_templates.template_id, presentation_templates.id)
+		)
+		.where(eq(presentation_templates.profile_id, profileId))
+		.orderBy(asc(presentation_templates.sort), asc(presentation_templates.name));
+
 	return describeWordings({
 		profile: profile as unknown as TextNode,
 		variants,
 		versionId,
 		chain,
 		rows,
-		versionNames: new Map(named.map((v) => [v.id, v.name ?? 'another version']))
+		versionNames: new Map(named.map((v) => [v.id, v.name ?? 'another version'])),
+		templateDefaults
 	});
 }
 
@@ -420,10 +494,11 @@ export async function createFieldVariant(opts: {
  * wording REPLACES whatever this version had said about the target.
  *
  * `variantId: null` means the profile's own value. On a version that builds on
- * nothing, that is the absence of a row, as it always was. On one whose base
- * picks a wording for the target, saying nothing would inherit that pick, so
- * each wording the base picks is taken back off here with an exclude — the
- * same row "hide this item on this job" writes about an item the base prints.
+ * nothing, and a field no template has a default for, that is the absence of
+ * a row, as it always was. Otherwise saying nothing would print the inherited
+ * pick or the template's default, so each of those is taken back off here
+ * with an exclude — the same row "hide this item on this job" writes about an
+ * item the base prints.
  *
  * Written as the applicant's own decision ('user'), so a regeneration of a
  * tailored version leaves it standing.
@@ -489,20 +564,98 @@ export async function setVersionWording(opts: {
 		return true;
 	}
 
+	if (targetIds.length === 0) return true;
+	// Everything that would otherwise speak for the field on this version: a
+	// wording a version it builds on picked, and one a template uses by
+	// default. Each gets "not this one here".
 	const inherited = (await versionChainFor(profileId, versionId)).slice(1);
-	if (inherited.length === 0 || targetIds.length === 0) return true;
-	const pickedAbove = new Set(
-		(await wordingRowsFor(inherited))
-			.filter((r) => r.action === 'include' && targetIds.includes(r.entity_id))
-			.map((r) => r.entity_id)
-	);
-	if (pickedAbove.size === 0) return true;
+	const pickedAbove =
+		inherited.length > 0
+			? (await wordingRowsFor(inherited))
+					.filter((r) => r.action === 'include' && targetIds.includes(r.entity_id))
+					.map((r) => r.entity_id)
+			: [];
+	const templateDefaults = (
+		await db
+			.select({ id: profile_field_variant_templates.variant_id })
+			.from(profile_field_variant_templates)
+			.where(inArray(profile_field_variant_templates.variant_id, targetIds))
+	).map((r) => r.id);
+	const silenced = new Set([...pickedAbove, ...templateDefaults]);
+	if (silenced.size === 0) return true;
 	await db
 		.insert(profile_version_overrides)
 		.values(
-			[...pickedAbove].map((id) =>
+			[...silenced].map((id) =>
 				row(id, 'exclude', opts.reason ?? `you chose your own ${what} for this version`)
 			)
+		);
+	return true;
+}
+
+/**
+ * Set the templates a wording is the default in, replacing the ones it was.
+ *
+ * A field holds one value, so a template has at most one default per field:
+ * naming this wording for a template takes the template off any other wording
+ * of the same field. Only the profile's own document templates are accepted;
+ * a portfolio theme is not a document, and the ids are the client's.
+ *
+ * Returns false without writing when the wording is not this profile's.
+ */
+export async function setWordingTemplates(opts: {
+	profileId: number;
+	variantId: number;
+	templateIds: number[];
+}): Promise<boolean> {
+	const { profileId, variantId } = opts;
+	const all = await listFieldVariants(profileId);
+	const variant = all.find((v) => v.id === variantId);
+	if (!variant) return false;
+
+	const wanted = [...new Set(opts.templateIds)];
+	const owned = wanted.length
+		? (
+				await db
+					.select({ id: presentation_templates.id })
+					.from(presentation_templates)
+					.where(
+						and(
+							eq(presentation_templates.profile_id, profileId),
+							eq(presentation_templates.kind, 'document'),
+							inArray(presentation_templates.id, wanted)
+						)
+					)
+			).map((t) => t.id)
+		: [];
+
+	await db
+		.delete(profile_field_variant_templates)
+		.where(eq(profile_field_variant_templates.variant_id, variantId));
+	if (owned.length === 0) return true;
+
+	const siblings = variantsForTarget(all, variant.entity, variant.entity_id, variant.field)
+		.map((v) => v.id)
+		.filter((id) => id !== variantId);
+	if (siblings.length > 0) {
+		await db
+			.delete(profile_field_variant_templates)
+			.where(
+				and(
+					inArray(profile_field_variant_templates.variant_id, siblings),
+					inArray(profile_field_variant_templates.template_id, owned)
+				)
+			);
+	}
+	const now = new Date();
+	await db
+		.insert(profile_field_variant_templates)
+		.values(
+			owned.map((templateId) => ({
+				variant_id: variantId,
+				template_id: templateId,
+				date_created: now
+			}))
 		);
 	return true;
 }

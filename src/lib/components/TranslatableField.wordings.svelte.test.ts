@@ -33,9 +33,16 @@ const ALT: FieldVariant = {
 type Call = { url: string; method: string; body: Record<string, unknown> | null };
 let calls: Call[];
 let stored: FieldVariant[];
+let templates: { id: number; name: string }[] = [];
+let defaults: { variant_id: number; template_id: number }[] = [];
 
-async function given(list: FieldVariant[]) {
+async function given(
+	list: FieldVariant[],
+	more: { templates?: typeof templates; defaults?: typeof defaults } = {}
+) {
 	stored = list;
+	templates = more.templates ?? [];
+	defaults = more.defaults ?? [];
 	wordings.selected = {};
 	wordings.drafts = {};
 	await wordings.reload();
@@ -50,7 +57,9 @@ beforeEach(async () => {
 			const body = init?.body ? JSON.parse(String(init.body)) : null;
 			calls.push({ url, method, body });
 			if (url === '/api/field-variants' && method === 'GET') {
-				return new Response(JSON.stringify({ variants: stored }), { status: 200 });
+				return new Response(JSON.stringify({ variants: stored, templates, defaults }), {
+					status: 200
+				});
 			}
 			if (url === '/api/field-variants' && method === 'POST') {
 				return new Response(
@@ -171,5 +180,39 @@ describe('TranslatableField wordings', () => {
 		await vi.waitFor(() =>
 			expect(screen.getByRole('combobox', { name: 'Achievement: wording' })).toBeTruthy()
 		);
+	});
+
+	test('an alternative can be made the default in a template, which takes it off the other', async () => {
+		const other: FieldVariant = { ...ALT, id: 42, label: 'Short' };
+		await given([ALT, other], {
+			templates: [
+				{ id: 5, name: 'One page' },
+				{ id: 6, name: 'Classic' }
+			],
+			defaults: [{ variant_id: 42, template_id: 5 }]
+		});
+		render(TranslatableField, { ...base, value: 'Engineer' });
+		await fireEvent.change(wordingSwitch()!, { target: { value: '41' } });
+
+		const onePage = screen.getByRole('button', { name: 'One page' });
+		expect(onePage.getAttribute('aria-pressed')).toBe('false');
+		await fireEvent.click(onePage);
+
+		await vi.waitFor(() =>
+			expect(calls.find((c) => c.url === '/api/field-variants/templates')?.body).toEqual({
+				id: 41,
+				templateIds: [5]
+			})
+		);
+		expect(onePage.getAttribute('aria-pressed')).toBe('true');
+		// A template has one default per field.
+		expect(wordings.templatesOf(42)).toEqual([]);
+	});
+
+	test('no templates, no chips', async () => {
+		await given([ALT]);
+		render(TranslatableField, { ...base, value: 'Engineer' });
+		await fireEvent.change(wordingSwitch()!, { target: { value: '41' } });
+		expect(screen.queryByRole('group', { name: 'Default in' })).toBeNull();
 	});
 });

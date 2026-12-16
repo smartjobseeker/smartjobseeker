@@ -28,6 +28,8 @@ function chain(result: unknown) {
 	const obj: Record<string, unknown> = {};
 	const self = () => obj;
 	Object.assign(obj, {
+		from: self,
+		innerJoin: self,
 		where: self,
 		set: self,
 		returning: () => Promise.resolve(result),
@@ -54,6 +56,8 @@ vi.mock('#lib/server/db/index.ts', () => ({
 				return chain([{ id: nextId++ }]);
 			}
 		}),
+		// The templates each wording is the default in: none here.
+		select: () => chain([]),
 		update: () => chain([]),
 		delete: () => chain([])
 	}

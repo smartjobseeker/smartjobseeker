@@ -253,6 +253,16 @@ describe('alternative wordings in the payload', () => {
 		expect(exported.map((e) => e.exported.value)).toEqual(['value 1', 'value 4']);
 	});
 
+	it('carries the templates a wording is the default in, by slug', () => {
+		const exported = exportFieldVariants(
+			[variant(1, 'profile', 7), variant(2, 'profile', 7)],
+			positions(),
+			new Map([[2, ['one-page']]])
+		);
+		expect(exported[0].exported).not.toHaveProperty('default_in');
+		expect(exported[1].exported.default_in).toEqual(['one-page']);
+	});
+
 	it('reads an older archive’s role position back as the same row', () => {
 		// Archives written before any row but a role could have wordings say
 		// `work_experience_index`, and nothing for the profile's own fields.

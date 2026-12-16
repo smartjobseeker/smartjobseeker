@@ -1,6 +1,6 @@
 /**
  * The fields that can hold alternative wordings, the helpers for reading a set
- * of them, and the rule for which one a document version prints.
+ * of them, and the rule for which one a document prints.
  *
  * Everything else a document tailors, it tailors by choosing: an item's `tags`
  * say which documents it belongs on, and a version's overrides say which of
@@ -21,9 +21,13 @@
  * - what one document DOES say is the version's: a pick per field, its own or
  *   the one it inherits from the version it builds on (`resolveWordings`);
  * - how the document LOOKS is the presentation template's, and a template
- *   decides nothing about wording. It did once, for a role's position, as one
+ *   holds no wording of its own. It did once, for a role's position, as one
  *   forced value per template; what a title should say turned out to depend on
  *   the job, and every document sent in that template shared the one value.
+ *   What a template may do is name one of the field's wordings as its
+ *   default, used where the version picks nothing (`withTemplateDefaults`):
+ *   the version still decides, and a one-page template can still ask for the
+ *   short summary.
  *
  * Client-safe: pure data + helpers, no DB. The loader lives server-side in
  * server/profile/field-variants.ts.
@@ -474,12 +478,70 @@ export function resolveWordings<T extends FieldVariant>(
 	return picked;
 }
 
+/**
+ * Fill in a template's default wordings where the version left a field alone.
+ *
+ * `picked` is what `resolveWordings` decided, by target. A default (one of
+ * the wordings the template uses by default, `profile_field_variant_templates`)
+ * is used for its target when nothing in the chain picked a wording for that
+ * target, and the nearest decision about the default itself is not "not this
+ * one". That second rule is how "the field's own text" chosen on a version
+ * beats a template default: `setVersionWording` writes it as an exclude of
+ * every wording a template uses by default, as it does for an inherited pick.
+ *
+ * A template holds no text of its own, so a default is always one of the
+ * applicant's wordings and carries its own translations.
+ */
+export function withTemplateDefaults<T extends FieldVariant>(
+	picked: Map<string, T>,
+	defaults: T[],
+	chain: number[],
+	rows: WordingPickRow[]
+): Map<string, T> {
+	if (defaults.length === 0) return picked;
+	const nearest = nearestDecisions(chain, rows);
+	const result = new Map(picked);
+	for (const d of [...defaults].sort((a, b) => a.id - b.id)) {
+		const key = targetKeyOf(d);
+		if (result.has(key)) continue;
+		if (nearest.get(d.id)?.action === 'exclude') continue;
+		result.set(key, d);
+	}
+	return result;
+}
+
+/**
+ * The decision that stands about each wording: the nearest version's, the
+ * applicant's before a generated one, the newest first. The order
+ * `resolveWordings` reads rows in.
+ */
+function nearestDecisions(chain: number[], rows: WordingPickRow[]): Map<number, WordingPickRow> {
+	const depth = new Map<number, number>();
+	chain.forEach((id, index) => {
+		if (!depth.has(id)) depth.set(id, index);
+	});
+	const nearest = new Map<number, WordingPickRow>();
+	for (const row of rows
+		.filter((r) => depth.has(r.version_id))
+		.sort(
+			(a, b) =>
+				(depth.get(a.version_id) ?? 0) - (depth.get(b.version_id) ?? 0) ||
+				Number(b.source === 'user') - Number(a.source === 'user') ||
+				b.id - a.id
+		)) {
+		if (!nearest.has(row.entity_id)) nearest.set(row.entity_id, row);
+	}
+	return nearest;
+}
+
 /** One alternative as a picker lists it. */
 export interface WordingOption {
 	id: number;
 	label: string;
 	value: string;
 	note: string | null;
+	/** The templates that use it by default, by name. */
+	templates: string[];
 }
 
 /**
@@ -517,6 +579,13 @@ export interface WordingState {
 	/** Who made the decision that stands on this version: nobody, a tailoring run, or the applicant. */
 	source: 'base' | 'tailoring' | 'user';
 	reason: string | null;
+	/**
+	 * What a template prints for the field because this version picks nothing
+	 * for it: each template whose default wording nothing in the version's
+	 * chain has taken back off. Empty when the version picks a wording, and
+	 * when it chose the field's own text, which beats every template.
+	 */
+	templateDefaults: { template: string; label: string }[];
 }
 
 /** The text a state's version prints for its target. */
@@ -559,9 +628,14 @@ export function describeWordings(input: {
 	rows: WordingPickRow[];
 	/** Names of the versions in the chain, for "from <the version it builds on>". */
 	versionNames?: Map<number, string>;
+	/** Which wordings each template uses by default, by template name. */
+	templateDefaults?: { variant_id: number; template: string }[];
 }): WordingState[] {
 	const { profile, variants, versionId, chain, rows } = input;
 	const picks = resolveWordings(chain, rows, variants);
+	const nearest = nearestDecisions(chain, rows);
+	const templatesOf = (variantId: number) =>
+		(input.templateDefaults ?? []).filter((d) => d.variant_id === variantId).map((d) => d.template);
 	const grouped = groupVariantsByTarget(variants);
 	const variantTarget = new Map(variants.map((v) => [v.id, targetKeyOf(v)]));
 
@@ -588,7 +662,8 @@ export function describeWordings(input: {
 				id: v.id,
 				label: v.label,
 				value: v.value,
-				note: v.note ?? null
+				note: v.note ?? null,
+				templates: templatesOf(v.id)
 			})),
 			pickedId: pick?.variant.id ?? null,
 			from: !pick ? 'own' : pick.versionId === versionId ? 'this' : 'inherited',
@@ -597,7 +672,12 @@ export function describeWordings(input: {
 					? (input.versionNames?.get(pick.versionId) ?? null)
 					: null,
 			source: 'base',
-			reason: null
+			reason: null,
+			templateDefaults: pick
+				? []
+				: (grouped.get(key) ?? [])
+						.filter((v) => nearest.get(v.id)?.action !== 'exclude')
+						.flatMap((v) => templatesOf(v.id).map((template) => ({ template, label: v.label })))
 		};
 		if (pick && pick.versionId === versionId) {
 			state.source = pick.source === 'user' ? 'user' : 'tailoring';

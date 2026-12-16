@@ -38,6 +38,10 @@ const bySort = (a: FieldVariant, b: FieldVariant) => (a.sort ?? 0) - (b.sort ?? 
 class WordingStore {
 	/** Every alternative the profile holds. */
 	list = $state<FieldVariant[]>([]);
+	/** The profile's document templates, which a wording can be the default in. */
+	templates = $state<{ id: number; name: string }[]>([]);
+	/** Which wording each template uses by default, as (wording, template) pairs. */
+	defaults = $state<{ variant_id: number; template_id: number }[]>([]);
 	loaded = $state(false);
 	/** The wording each field shows, by target key; absent or null is the field's own text. */
 	selected = $state<Record<string, number | null>>({});
@@ -65,7 +69,10 @@ class WordingStore {
 				try {
 					const res = await fetch('/api/field-variants');
 					if (res.ok) {
-						this.list = ((await res.json()).variants ?? []) as FieldVariant[];
+						const data = await res.json();
+						this.list = (data.variants ?? []) as FieldVariant[];
+						this.templates = Array.isArray(data.templates) ? data.templates : [];
+						this.defaults = Array.isArray(data.defaults) ? data.defaults : [];
 						// Drafts of rows that are gone go with them; the rest stay, since
 						// they are what the applicant last typed.
 						for (const id of Object.keys(this.drafts)) {
@@ -182,6 +189,44 @@ class WordingStore {
 		}
 	}
 
+	/** The templates a wording is the default in. */
+	templatesOf(variantId: number): number[] {
+		return this.defaults.filter((d) => d.variant_id === variantId).map((d) => d.template_id);
+	}
+
+	/**
+	 * Make a wording the default in these templates, and in no others. A
+	 * template has one default per field, so the field's other wordings lose
+	 * these templates, here as on the server. Shown at once; put back if the
+	 * save fails. Returns an error to show, or null.
+	 */
+	async setTemplates(variant: FieldVariant, templateIds: number[]): Promise<string | null> {
+		const previous = this.defaults;
+		const siblings = new Set(
+			this.for(variant.entity, variant.entity_id, variant.field).map((v) => v.id)
+		);
+		this.defaults = [
+			...this.defaults.filter(
+				(d) =>
+					d.variant_id !== variant.id &&
+					!(siblings.has(d.variant_id) && templateIds.includes(d.template_id))
+			),
+			...templateIds.map((template_id) => ({ variant_id: variant.id, template_id }))
+		];
+		try {
+			const res = await fetch('/api/field-variants/templates', {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ id: variant.id, templateIds })
+			});
+			if (res.ok) return null;
+		} catch {
+			// fall through to the rollback
+		}
+		this.defaults = previous;
+		return 'Could not save the templates';
+	}
+
 	/**
 	 * Add an alternative to a field, as a copy of the text it has now, and show
 	 * it. A copy because an alternative is almost always an edit of the field
@@ -230,6 +275,7 @@ class WordingStore {
 			return 'Could not delete';
 		}
 		this.list = this.list.filter((v) => v.id !== variant.id);
+		this.defaults = this.defaults.filter((d) => d.variant_id !== variant.id);
 		delete this.drafts[variant.id];
 		const key = variantTargetKey(variant.entity, variant.entity_id, variant.field);
 		if (this.selected[key] === variant.id) this.selected[key] = null;

@@ -21,11 +21,14 @@ import {
 	createFieldVariant,
 	isVariantOwned,
 	isVariantTargetOwned,
-	listFieldVariants
+	listFieldVariants,
+	listTemplateDefaults
 } from '#lib/server/profile/field-variants.ts';
+import { getResumeTemplatesForProfile } from '#lib/server/profile/resume-templates.ts';
 
 /**
- * Every variant this profile holds, for the editor.
+ * Every variant this profile holds, for the editor, with the document
+ * templates and the defaults each wording is in.
  *
  * `?entity=work_experience&entityId=10` narrows it to one row's: a role's page
  * edits that role's wordings and has no use for the rest of the list.
@@ -37,7 +40,19 @@ export const GET: RequestHandler = async ({ locals, cookies, url }) => {
 
 	const variants = await listFieldVariants(profileId);
 	const entity = url.searchParams.get('entity');
-	if (!entity) return json({ variants });
+	if (!entity) {
+		// The editor's whole picture: the wordings, the document templates a
+		// wording can be the default in, and which it is the default in.
+		const [templates, defaults] = await Promise.all([
+			getResumeTemplatesForProfile(profileId),
+			listTemplateDefaults(profileId)
+		]);
+		return json({
+			variants,
+			templates: templates.map((t) => ({ id: t.id, name: t.name })),
+			defaults
+		});
+	}
 
 	const entityId = Number(url.searchParams.get('entityId'));
 	return json({

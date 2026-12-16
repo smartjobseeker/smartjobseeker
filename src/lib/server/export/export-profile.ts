@@ -3,8 +3,13 @@
  */
 
 import { dbDirect } from '#lib/server/db/index.ts';
-import { asc, eq } from 'drizzle-orm';
-import { profile_field_variants, profiles } from '#lib/server/db/schema.ts';
+import { and, asc, eq } from 'drizzle-orm';
+import {
+	presentation_templates,
+	profile_field_variant_templates,
+	profile_field_variants,
+	profiles
+} from '#lib/server/db/schema.ts';
 import {
 	CERTIFICATE_COLUMNS,
 	CERTIFICATE_SKILL_COLUMNS,
@@ -268,7 +273,32 @@ export async function buildProfileExport(
 	// Same positional treatment as everything else the overlay can name: the
 	// variant's translated wording has to survive the round trip, or a
 	// re-imported profile prints English on every translated document.
-	const exportedVariants = exportFieldVariants(profile.field_variants ?? [], translationMaps);
+	// Which document templates use a wording by default travels by slug, the
+	// way the templates themselves do.
+	const defaultIn = new Map<number, string[]>();
+	for (const d of await dbDirect
+		.select({
+			variant_id: profile_field_variant_templates.variant_id,
+			slug: presentation_templates.slug
+		})
+		.from(profile_field_variant_templates)
+		.innerJoin(
+			presentation_templates,
+			eq(profile_field_variant_templates.template_id, presentation_templates.id)
+		)
+		.where(
+			and(
+				eq(presentation_templates.profile_id, profileId),
+				eq(presentation_templates.kind, 'document')
+			)
+		)) {
+		defaultIn.set(d.variant_id, [...(defaultIn.get(d.variant_id) ?? []), d.slug]);
+	}
+	const exportedVariants = exportFieldVariants(
+		profile.field_variants ?? [],
+		translationMaps,
+		defaultIn
+	);
 	exportedVariants.forEach(({ id }, index) => translationMaps.fieldVariant.set(id, index));
 
 	const translations = await buildTranslationExport(profileId, translationMaps);
@@ -568,7 +598,9 @@ export function exportFieldVariants(
 		sort: number | null;
 	}[],
 	/** Where each exported row sits in the payload, by its id (the overlay's maps). */
-	positions: TranslationIndexMaps
+	positions: TranslationIndexMaps,
+	/** The slugs of the document templates each wording is the default in, by its id. */
+	defaultIn: Map<number, string[]> = new Map()
 ): { id: number; exported: ExportedFieldVariant }[] {
 	return variants.flatMap((v) => {
 		// A wording of a wording is not a thing; its target would be read back
@@ -585,7 +617,8 @@ export function exportFieldVariants(
 					value: v.value,
 					note: v.note || undefined,
 					sort: v.sort,
-					target
+					target,
+					...(defaultIn.get(v.id)?.length ? { default_in: defaultIn.get(v.id) } : {})
 				}
 			}
 		];
