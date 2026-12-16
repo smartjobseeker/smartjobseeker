@@ -19,7 +19,6 @@ import {
 	profile_translations,
 	references,
 	side_project_achievements,
-	work_experience_project_achievements,
 	side_projects,
 	tech_skill_categories,
 	work_experience_achievements,
@@ -193,13 +192,11 @@ export function applyTranslations(
 				'name',
 				'project_role',
 				'description',
+				'outcome',
 				'featured_summary',
 				'featured_result'
 			]) {
 				overlay(tr, 'work_experience_project', p, f);
-			}
-			for (const a of childrenOf(p, 'achievements')) {
-				overlay(tr, 'work_experience_project_achievement', a, 'description');
 			}
 		}
 	}
@@ -360,32 +357,6 @@ export async function isEntityOwned(
 						.limit(1)
 				).length > 0
 			);
-		case 'work_experience_project_achievement':
-			return (
-				(
-					await db
-						.select({ id: work_experience_project_achievements.id })
-						.from(work_experience_project_achievements)
-						.innerJoin(
-							work_experience_projects,
-							eq(
-								work_experience_project_achievements.work_experience_project_id,
-								work_experience_projects.id
-							)
-						)
-						.innerJoin(
-							work_experiences,
-							eq(work_experience_projects.work_experience_id, work_experiences.id)
-						)
-						.where(
-							and(
-								eq(work_experience_project_achievements.id, id),
-								eq(work_experiences.profile_id, profileId)
-							)
-						)
-						.limit(1)
-				).length > 0
-			);
 		case 'side_project_achievement':
 			return (
 				(
@@ -433,7 +404,7 @@ export async function isEntityOwned(
  * Used by the overview page which writes many fields at once.
  */
 export async function loadOwnedEntityIds(profileId: number): Promise<Record<string, Set<number>>> {
-	const [we, wea, wep, wepa, cats, edu, sp, spa, langs, refs] = await Promise.all([
+	const [we, wea, wep, cats, edu, sp, spa, langs, refs] = await Promise.all([
 		db
 			.select({ id: work_experiences.id })
 			.from(work_experiences)
@@ -449,21 +420,6 @@ export async function loadOwnedEntityIds(profileId: number): Promise<Record<stri
 		db
 			.select({ id: work_experience_projects.id })
 			.from(work_experience_projects)
-			.innerJoin(
-				work_experiences,
-				eq(work_experience_projects.work_experience_id, work_experiences.id)
-			)
-			.where(eq(work_experiences.profile_id, profileId)),
-		db
-			.select({ id: work_experience_project_achievements.id })
-			.from(work_experience_project_achievements)
-			.innerJoin(
-				work_experience_projects,
-				eq(
-					work_experience_project_achievements.work_experience_project_id,
-					work_experience_projects.id
-				)
-			)
 			.innerJoin(
 				work_experiences,
 				eq(work_experience_projects.work_experience_id, work_experiences.id)
@@ -491,7 +447,6 @@ export async function loadOwnedEntityIds(profileId: number): Promise<Record<stri
 		work_experience: new Set(we.map((r) => r.id)),
 		work_experience_achievement: new Set(wea.map((r) => r.id)),
 		work_experience_project: new Set(wep.map((r) => r.id)),
-		work_experience_project_achievement: new Set(wepa.map((r) => r.id)),
 		tech_skill_category: new Set(cats.map((r) => r.id)),
 		education: new Set(edu.map((r) => r.id)),
 		side_project: new Set(sp.map((r) => r.id)),
@@ -505,6 +460,7 @@ export async function loadOwnedEntityIds(profileId: number): Promise<Record<stri
 const MULTILINE_FIELDS = new Set([
 	'summary',
 	'description',
+	'outcome',
 	'note',
 	'about_me_text',
 	'business_activities',
@@ -569,20 +525,7 @@ export function collectTranslatable(profile: TreeNode | null | undefined): Trans
 		const projects = childrenOf(we, 'work_experience_projects');
 		projects.forEach((p, i) => {
 			const name = typeof p.name === 'string' ? p.name.trim() : '';
-			const projectLabel = name || `Project ${i + 1}`;
-			pushRows(rows, 'work_experience_project', Number(p.id), p, projectLabel);
-			childrenOf(p, 'achievements').forEach((a, j) => {
-				const base = String(a?.description ?? '');
-				if (!base.trim() || a.id === undefined) return;
-				rows.push({
-					entity: 'work_experience_project_achievement',
-					id: a.id,
-					field: 'description',
-					label: `${projectLabel} — Achievement ${j + 1}`,
-					base,
-					multiline: true
-				});
-			});
+			pushRows(rows, 'work_experience_project', Number(p.id), p, name || `Project ${i + 1}`);
 		});
 		if (rows.length) {
 			groups.push({

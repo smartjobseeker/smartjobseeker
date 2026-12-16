@@ -66,8 +66,7 @@ describe('formatProfileEditManifest', () => {
 		// 150 went, and one more line when certificates got their skills. A line
 		// is the whole cost of a section here: this block is counts and page
 		// names, never contents. Raised to 1,490 for the profile row's own texts,
-		// a line with no count, which measured 1,490, and to 1,565 for a role
-		// project's achievements, a section of their own, at 1,562.
-		expect(formatProfileEditManifest(ALL).length).toBeLessThanOrEqual(1565);
+		// a line with no count, which measured 1,490.
+		expect(formatProfileEditManifest(ALL).length).toBeLessThanOrEqual(1490);
 	});
 });

@@ -125,7 +125,6 @@ function profileWithEverything(): Row {
 		work_experience_technologies: [row(COLUMNS.ROLE_TECHNOLOGY_COLUMNS)],
 		work_experience_projects: [
 			row(COLUMNS.ROLE_PROJECT_COLUMNS, {
-				achievements: [row(COLUMNS.ROLE_PROJECT_ACHIEVEMENT_COLUMNS)],
 				work_experience_project_technologies: [row(COLUMNS.ROLE_PROJECT_TECHNOLOGY_COLUMNS)]
 			})
 		]
@@ -225,11 +224,6 @@ const TABLES: { table: string; columns: Columns; inPayload: (p: Row) => Row }[] 
 			table: 'work_experience_project_technologies',
 			columns: COLUMNS.ROLE_PROJECT_TECHNOLOGY_COLUMNS,
 			inPayload: (p) => first(project(p), 'technologies')
-		},
-		{
-			table: 'work_experience_project_achievements',
-			columns: COLUMNS.ROLE_PROJECT_ACHIEVEMENT_COLUMNS,
-			inPayload: (p) => first(project(p), 'achievements')
 		},
 		{ table: 'side_projects', columns: COLUMNS.SIDE_PROJECT_COLUMNS, inPayload: sideProject },
 		{

@@ -25,10 +25,6 @@ export interface TranslationIndexMaps {
 		{ work_experience_index: number; achievement_index: number }
 	>;
 	workExperienceProject: Map<number, { work_experience_index: number; project_index: number }>;
-	workExperienceProjectAchievement: Map<
-		number,
-		{ work_experience_index: number; project_index: number; achievement_index: number }
-	>;
 	sideProject: Map<number, number>;
 	sideProjectAchievement: Map<number, { side_project_index: number; achievement_index: number }>;
 	education: Map<number, number>;
@@ -54,7 +50,6 @@ export function emptyTranslationIndexMaps(profileId: number): TranslationIndexMa
 		workExperience: new Map(),
 		workExperienceAchievement: new Map(),
 		workExperienceProject: new Map(),
-		workExperienceProjectAchievement: new Map(),
 		sideProject: new Map(),
 		sideProjectAchievement: new Map(),
 		education: new Map(),
@@ -90,11 +85,6 @@ export function resolveTranslationTarget(
 		case 'work_experience_project': {
 			const position = maps.workExperienceProject.get(entityId);
 			return position ? { kind: 'work_experience_project', ...position } : null;
-		}
-
-		case 'work_experience_project_achievement': {
-			const position = maps.workExperienceProjectAchievement.get(entityId);
-			return position ? { kind: 'work_experience_project_achievement', ...position } : null;
 		}
 
 		case 'side_project': {

@@ -325,13 +325,7 @@
 							"start_date": "2022-01-01T00:00:00.000Z",
 							"end_date": "2023-06-30T00:00:00.000Z",
 							"description": "Replaced the nightly tracking batch with a stream of scan events on Kafka, consumed by the customer portal, the notification service and the data warehouse.",
-							"achievements": [
-								{ "sort": 1, "description": "Scans reach customers within 5 seconds." },
-								{
-									"sort": 2,
-									"description": "Questions to customer service about parcel location dropped by 30 percent."
-								}
-							],
+							"outcome": "Scans reach customers within 5 seconds. Questions to customer service about parcel location dropped by 30 percent.",
 							"technologies": [
 								{ "sort": 1, "name": "Kafka" },
 								{ "sort": 2, "name": "FastAPI" },
@@ -346,10 +340,7 @@
 							"start_date": "2023-09-01T00:00:00.000Z",
 							"end_date": "2024-03-31T00:00:00.000Z",
 							"description": "A separate service for shipping labels, taken out of the monolith so the sorting centers no longer depend on its releases.",
-							"achievements": [
-								{ "sort": 1, "description": "Label time went from 4 seconds to 300 ms." },
-								{ "sort": 2, "description": "The belts no longer stop during a release." }
-							],
+							"outcome": "Label time went from 4 seconds to 300 ms and the belts no longer stop during a release.",
 							"technologies": [
 								{ "sort": 1, "name": "Python" },
 								{ "sort": 2, "name": "Redis" },

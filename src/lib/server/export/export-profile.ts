@@ -18,7 +18,6 @@ import {
 	ROLE_COLUMNS,
 	ROLE_PROJECT_COLUMNS,
 	ROLE_PROJECT_TECHNOLOGY_COLUMNS,
-	ROLE_PROJECT_ACHIEVEMENT_COLUMNS,
 	ROLE_TECHNOLOGY_COLUMNS,
 	SIDE_PROJECT_ACHIEVEMENT_COLUMNS,
 	SIDE_PROJECT_COLUMNS,
@@ -119,10 +118,6 @@ export async function buildProfileExport(
 					work_experience_projects: {
 						columns: ROLE_PROJECT_COLUMNS,
 						with: {
-							achievements: {
-								columns: ROLE_PROJECT_ACHIEVEMENT_COLUMNS,
-								orderBy: (t, { asc }) => asc(t.sort)
-							},
 							work_experience_project_technologies: {
 								columns: ROLE_PROJECT_TECHNOLOGY_COLUMNS,
 								orderBy: (t, { asc }) => asc(t.sort)
@@ -233,13 +228,6 @@ export async function buildProfileExport(
 			translationMaps.workExperienceProject.set(project.id, {
 				work_experience_index: workIndex,
 				project_index: projectIndex
-			});
-			project.achievements.forEach((achievement, achievementIndex) => {
-				translationMaps.workExperienceProjectAchievement.set(achievement.id, {
-					work_experience_index: workIndex,
-					project_index: projectIndex,
-					achievement_index: achievementIndex
-				});
 			});
 		});
 	});
@@ -413,6 +401,7 @@ export async function buildProfileExport(
 				start_date: formatDate(p.start_date),
 				end_date: formatDate(p.end_date),
 				description: p.description || undefined,
+				outcome: p.outcome || undefined,
 				tags: p.tags,
 				featured: p.featured || undefined,
 				featured_sort: p.featured_sort ?? undefined,
@@ -421,10 +410,6 @@ export async function buildProfileExport(
 				logo_id: p.logo_id || undefined,
 				image_id: p.image_id || undefined,
 				banner_id: p.banner_id || undefined,
-				achievements: p.achievements.map((a) => ({
-					sort: a.sort,
-					description: a.description || undefined
-				})),
 				technologies: p.work_experience_project_technologies.map((t) => ({
 					sort: t.sort,
 					name: t.name || undefined,

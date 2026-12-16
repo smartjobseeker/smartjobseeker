@@ -143,8 +143,8 @@ export interface CompleteProfileTree {
 			start_date?: Day;
 			end_date?: Day;
 			description?: Text;
+			outcome?: Text;
 			tags?: Tags;
-			achievements?: Array<{ description?: Text }>;
 			work_experience_project_technologies?: Array<{ name?: Text; tags?: Tags }>;
 		}>;
 	}>;
@@ -381,8 +381,10 @@ export function completeProfileDocument(
 						' | '
 					),
 					links: projectLinks(t, project),
-					paragraphs: paragraph(project.description),
-					bullets: bulletsOf(project.achievements ?? []),
+					paragraphs: [
+						...paragraph(project.description),
+						...paragraph(project.outcome, { label: t('outcome') })
+					],
 					facts: technologies(project.work_experience_project_technologies, true)
 				})
 			)

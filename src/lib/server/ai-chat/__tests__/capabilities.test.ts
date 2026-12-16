@@ -198,11 +198,6 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 		sort: 'work_experience_project_technologies.sort',
 		work_experience_project_id: 'work_experience_project_technologies.work_experience_project_id'
 	},
-	work_experience_project_achievements: {
-		id: 'work_experience_project_achievements.id',
-		sort: 'work_experience_project_achievements.sort',
-		work_experience_project_id: 'work_experience_project_achievements.work_experience_project_id'
-	},
 	work_experience_achievements: {
 		id: 'work_experience_achievements.id',
 		sort: 'work_experience_achievements.sort',
@@ -1837,7 +1832,11 @@ describe('the registry as a whole', () => {
 		// one took it from 3,351 characters to 3,025 — which every capability
 		// pays, on every capable turn. It left add_activity_record at 5,657, and
 		// 17 characters of headroom was not a budget, it was a coincidence.
-		const PER_CAPABILITY_CHARS = 5700;
+		//
+		// Raised to 5,800 when role projects became hideable (a paragraph on
+		// adding one hidden) and kept their Outcome field, which took
+		// add_work_experience_project to 5,780.
+		const PER_CAPABILITY_CHARS = 5800;
 
 		for (const capability of Object.keys(CAPABILITIES) as Capability[]) {
 			const rendered = renderCapabilityPrompt([

@@ -107,12 +107,6 @@ export type TranslationTarget =
 			achievement_index: number;
 	  }
 	| { kind: 'work_experience_project'; work_experience_index: number; project_index: number }
-	| {
-			kind: 'work_experience_project_achievement';
-			work_experience_index: number;
-			project_index: number;
-			achievement_index: number;
-	  }
 	| { kind: 'side_project'; side_project_index: number }
 	| { kind: 'side_project_achievement'; side_project_index: number; achievement_index: number }
 	| { kind: 'education'; education_index: number }
@@ -485,10 +479,6 @@ export interface ExportedWorkExperienceProject {
 	start_date?: string | null;
 	end_date?: string | null;
 	description?: string;
-	/**
-	 * What came of it, in one block, in an export from before 2026-12-15. An
-	 * import makes it one achievement per paragraph, as migration 0135 did.
-	 */
 	outcome?: string;
 	tags?: unknown;
 	/** On the site's Selected work. In no export before 2026-11-09. */
@@ -502,14 +492,7 @@ export interface ExportedWorkExperienceProject {
 	logo_id?: string;
 	image_id?: string;
 	banner_id?: string;
-	/** In no export before 2026-12-15; see `outcome`. */
-	achievements?: ExportedWorkExperienceProjectAchievement[];
 	technologies: ExportedWorkExperienceProjectTechnology[];
-}
-
-export interface ExportedWorkExperienceProjectAchievement {
-	sort?: number | null;
-	description?: string;
 }
 
 export interface ExportedWorkExperienceProjectTechnology {

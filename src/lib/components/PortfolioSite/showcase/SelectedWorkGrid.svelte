@@ -6,7 +6,7 @@
 	 *
 	 * It replaced a carousel (2026-12-11), which showed one piece of work at a
 	 * time behind arrows, and filled each slide with whatever the entry held:
-	 * a role project's description and achievements cut mid-sentence, a side
+	 * a role project's description and outcome cut mid-sentence, a side
 	 * project's one paragraph, a role's title and bullets. A card now holds
 	 * the same five things in the same order, and its two lines of text are
 	 * written for it (`featured_summary`, `featured_result`; see work-slides.ts).

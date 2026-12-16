@@ -17,7 +17,6 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, asc, count, eq } from 'drizzle-orm';
 import {
 	profile_document_projects,
-	work_experience_project_achievements,
 	work_experience_project_technologies,
 	work_experience_projects
 } from '#lib/server/db/schema.ts';
@@ -56,9 +55,6 @@ export const load: LayoutServerLoad = async ({ params, parent, depends }) => {
 			},
 			work_experience_project_technologies: {
 				orderBy: asc(work_experience_project_technologies.sort)
-			},
-			achievements: {
-				orderBy: asc(work_experience_project_achievements.sort)
 			}
 		}
 	});

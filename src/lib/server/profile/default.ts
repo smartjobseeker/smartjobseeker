@@ -25,7 +25,6 @@ import {
 	work_experiences,
 	work_experience_achievements,
 	work_experience_projects,
-	work_experience_project_achievements,
 	work_experience_project_technologies,
 	work_experience_technologies
 } from '#lib/server/db/schema.ts';
@@ -91,9 +90,6 @@ const PROFILE_INCLUDE = {
 				with: {
 					work_experience_project_technologies: {
 						orderBy: asc(work_experience_project_technologies.sort)
-					},
-					achievements: {
-						orderBy: asc(work_experience_project_achievements.sort)
 					}
 				},
 				orderBy: asc(work_experience_projects.sort)

@@ -36,11 +36,7 @@ export interface WorkSlide {
 	period: string | null;
 	/** The write-up, one entry per paragraph: a role project's description, a side project's summary. */
 	story: string[];
-	/**
-	 * What came of a role project: its achievements, one paragraph each. They
-	 * replaced a single outcome field written as paragraphs (migration 0135),
-	 * so they read as the paragraphs they were.
-	 */
+	/** A role project's outcome, per paragraph. */
 	outcome: string[];
 	/** A side project's highlights. */
 	points: string[];
@@ -197,14 +193,13 @@ export function workSlides(
 		const key = featuredKey(item);
 		const name = String(p.name ?? '');
 		const story = paragraphs(kind === 'role' ? p.description : p.summary);
-		const achievements = ((kind === 'role' ? p.achievements : p.side_project_achievements) ??
-			[]) as Row[];
-		const texts = achievements
-			.map((a) => a.description)
-			.filter((d): d is string => typeof d === 'string' && d.trim() !== '')
-			.map((d) => d.trim());
-		const outcome = kind === 'role' ? texts : [];
-		const points = kind === 'side' ? texts : [];
+		const outcome = kind === 'role' ? paragraphs(p.outcome) : [];
+		const points =
+			kind === 'side'
+				? ((p.side_project_achievements ?? []) as Row[])
+						.map((a) => a.description)
+						.filter((d): d is string => typeof d === 'string' && d.trim() !== '')
+				: [];
 		return {
 			key,
 			context: kind === 'role' ? String(p.company ?? '') : sideLabel,

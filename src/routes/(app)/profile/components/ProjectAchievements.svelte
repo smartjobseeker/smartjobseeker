@@ -1,10 +1,8 @@
 <script lang="ts">
 	/**
-	 * A project's achievements card: the points under a side project or a role's
-	 * project, each saved as it is typed.
-	 *
-	 * Shared by both project editors, which grew apart while each had its own
-	 * copy (planning/ROLE-PROJECT-PARITY.md). The rows save through `sectionRows`
+	 * A side project's achievements card: its points, each saved as it is
+	 * typed. A role's project keeps what came of it as one Outcome text instead
+	 * (planning/ROLE-PROJECT-PARITY.md). The rows save through `sectionRows`
 	 * and `/api/profile-section/…`, one at a time; removing one asks first unless
 	 * it is empty, since an achievement is a sentence nothing can retype for the
 	 * applicant.
@@ -20,8 +18,8 @@
 	import ConfirmModal from './ConfirmModal.svelte';
 
 	interface Props {
-		resource: 'side_project_achievement' | 'work_experience_project_achievement';
-		parentKey: 'side_project_id' | 'work_experience_project_id';
+		resource: 'side_project_achievement';
+		parentKey: 'side_project_id';
 		parentId: number;
 		profileId: number;
 		/** The rows as loaded, read once: the card owns them from then on. */

@@ -65,7 +65,6 @@ import type {
 	tech_skill_categories,
 	tech_skills,
 	work_experience_achievements,
-	work_experience_project_achievements,
 	work_experience_project_technologies,
 	work_experience_projects,
 	work_experience_technologies,
@@ -282,6 +281,7 @@ export const ROLE_PROJECT_COLUMNS = {
 	start_date: true,
 	end_date: true,
 	description: true,
+	outcome: true,
 	tags: true,
 	featured: true,
 	featured_sort: true,
@@ -292,15 +292,6 @@ export const ROLE_PROJECT_COLUMNS = {
 	image_id: true,
 	banner_id: true
 } as const satisfies Decided<typeof work_experience_projects>;
-
-export const ROLE_PROJECT_ACHIEVEMENT_COLUMNS = {
-	...STAMPS,
-	// Numbers the translation overlay.
-	id: true,
-	work_experience_project_id: false,
-	sort: true,
-	description: true
-} as const satisfies Decided<typeof work_experience_project_achievements>;
 
 export const ROLE_PROJECT_TECHNOLOGY_COLUMNS = {
 	...STAMPS,

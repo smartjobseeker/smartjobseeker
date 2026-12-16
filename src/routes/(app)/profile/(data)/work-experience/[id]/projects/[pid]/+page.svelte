@@ -30,10 +30,8 @@
 	import TechnologyChips from '../../../../../components/TechnologyChips.svelte';
 	import ProjectSourcesPointer from '../../../../../components/ProjectSourcesPointer.svelte';
 	import ProjectLinkFields from '../../../../../components/ProjectLinkFields.svelte';
-	import ProjectAchievements from '../../../../../components/ProjectAchievements.svelte';
 	import ProjectImages from '../../../../../components/ProjectImages.svelte';
 	import ProjectVisibility from '../../../../../components/ProjectVisibility.svelte';
-	import { achievementParagraphs } from '#lib/project-achievements.ts';
 	import {
 		blankProject,
 		projectBody,
@@ -97,17 +95,18 @@
 	let imageUrl = $state(loaded.imageUrl);
 	let bannerUrl = $state(loaded.bannerUrl);
 
-	let achievements = $state<{ add: (text: string) => void; first: () => string } | null>(null);
-
 	/**
-	 * Drafted text that says what came of the project (a suggestion, the
-	 * interview's outcome, a repo proposal) becomes new achievements, one per
-	 * paragraph. Added rather than replacing: a project can have more than one
-	 * thing worth saying, and overwriting what is there would be the worse
-	 * failure.
+	 * An answered question lands in `outcome`, whose placeholder is literally
+	 * "What changed because of it?": a role project keeps its result as one
+	 * text, and that field is the same idea as a side project's achievements.
+	 * Appended rather than replaced: a role's project can have more than one
+	 * thing worth saying, and silently overwriting what is there would be the
+	 * worse failure.
 	 */
-	function applyDraftedAchievement(text: string) {
-		for (const paragraph of achievementParagraphs(text)) achievements?.add(paragraph);
+	function applyDraftedAchievement(achievement: string) {
+		const current = (row.data.outcome ?? '').trim();
+		set({ outcome: current ? `${current}\n${achievement}` : achievement });
+		row.field.flush();
 	}
 
 	/** Write the tags through the row's own save, and wait for it to land. */
@@ -170,6 +169,19 @@
 				onblur={row.field.flush}
 				placeholder="What was the project, and what did you do on it?"
 			/>
+
+			<TranslatableField
+				entity="work_experience_project"
+				id={row.id ?? 0}
+				field="outcome"
+				autocomplete="off"
+				label="Outcome"
+				multiline
+				rows={3}
+				bind:value={() => row.data.outcome, (v) => set({ outcome: v })}
+				onblur={row.field.flush}
+				placeholder="What changed because of it?"
+			/>
 		</div>
 
 		<ProjectSourcesPointer count={data.sourceCount} href={sourcesHref} />
@@ -206,14 +218,12 @@
 				name: row.data.name ?? '',
 				project_role: row.data.project_role ?? '',
 				description: row.data.description ?? '',
-				// Added to the achievements rather than replacing anything.
-				outcome: ''
+				outcome: row.data.outcome ?? ''
 			}}
 			currentTechnologies={technologies.map((t) => t.name ?? '').filter(Boolean)}
-			onApply={({ outcome, ...values }) => {
+			onApply={(values) => {
 				set(values);
 				row.field.flush();
-				if (outcome) applyDraftedAchievement(outcome);
 			}}
 			onApplyTechnologies={(names) => technologiesRef?.addTechnologies(names)}
 			onNoteSaved={refresh}
@@ -223,8 +233,9 @@
 			projectId={data.project.id}
 			currentSummary={row.data.description ?? ''}
 			currentTechnologies={technologies.map((t) => t.name ?? '').filter(Boolean)}
-			currentAchievement={achievements?.first() ?? ''}
+			currentAchievement={row.data.outcome ?? ''}
 			summaryLabel="Description"
+			achievementLabel="Outcome"
 			onApplySummary={(v) => {
 				set({ description: v });
 				row.field.flush();
@@ -246,16 +257,6 @@
 			onChanged={refresh}
 		/>
 	</Card>
-
-	<ProjectAchievements
-		bind:this={achievements}
-		resource="work_experience_project_achievement"
-		parentKey="work_experience_project_id"
-		parentId={loaded.project.id}
-		profileId={loaded.profileId}
-		initial={loaded.project.achievements}
-		onChanged={refresh}
-	/>
 
 	<ProjectImages
 		entityType="work_experience_project"
@@ -282,7 +283,7 @@
 		cardSummary={row.data.featured_summary}
 		cardResult={row.data.featured_result}
 		fallbackSummary={firstSentence(row.data.description)}
-		fallbackResult={firstSentence(achievements?.first() ?? '')}
+		fallbackResult={firstSentence(row.data.outcome)}
 		onCard={(patch) => {
 			set({
 				...('featured_summary' in patch ? { featured_summary: patch.featured_summary ?? '' } : {}),

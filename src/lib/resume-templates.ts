@@ -82,7 +82,7 @@ export interface DocumentSections {
 	sideProjects: boolean;
 	/**
 	 * A role's projects, under the role: name, dates, description and
-	 * achievements. On in every answer below: which projects print is decided
+	 * outcome. On in every answer below: which projects print is decided
 	 * per project, by its Resume and CV switches, and every project from before
 	 * documents printed them was switched off (migration 0135), so turning the
 	 * section on changed no document.

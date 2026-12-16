@@ -57,8 +57,9 @@
 
 	// Both child collections save as you type, through `sectionRows` and
 	// `/api/profile-section/…`: the technologies in TechnologyChips, the
-	// achievements in ProjectAchievements, the components a role project's page
-	// uses too.
+	// achievements in ProjectAchievements. A role project's page shares the
+	// technologies, links, images and visibility parts, not the achievements:
+	// it keeps what came of the project as one Outcome text.
 
 	// Form states
 	const loadedBasics = basicsOf(loaded.project);

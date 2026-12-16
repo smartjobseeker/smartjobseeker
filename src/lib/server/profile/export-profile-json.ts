@@ -108,11 +108,8 @@ export interface ExportedProfile {
 				start_date?: Date | null;
 				end_date?: Date | null;
 				description?: string;
+				outcome?: string;
 				tags?: unknown;
-				achievements: Array<{
-					sort?: number | null;
-					description?: string | null;
-				}>;
 				work_experience_project_technologies: Array<{
 					sort?: number | null;
 					name?: string;
@@ -314,13 +311,10 @@ export async function buildProfileJsonExport(
 							start_date: true,
 							end_date: true,
 							description: true,
+							outcome: true,
 							tags: true
 						},
 						with: {
-							achievements: {
-								columns: { sort: true, description: true },
-								orderBy: (t, { asc }) => asc(t.sort)
-							},
 							work_experience_project_technologies: {
 								columns: { sort: true, name: true, tags: true },
 								orderBy: (t, { asc }) => asc(t.sort)

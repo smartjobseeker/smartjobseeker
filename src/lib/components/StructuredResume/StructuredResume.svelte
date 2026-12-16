@@ -13,7 +13,7 @@
 	import { templateColour, templateFont } from '#lib/presentation-templates.ts';
 	import { templateLabel } from '#lib/resume-template-labels.ts';
 	import {
-		roleProjectBullets,
+		roleProjectOutcome,
 		roleProjectLine,
 		type DocumentRoleProject
 	} from '#lib/document-role-projects.ts';
@@ -372,17 +372,11 @@
 											<p class="tech"><span>TECH:</span> {techLine}</p>
 										{/if}
 										{#each roleProjects(job) as project, rpi (rpi)}
-											{@const bullets = roleProjectBullets(project)}
+											{@const outcome = roleProjectOutcome(project)}
 											<div class="role-project">
 												<h3>{roleProjectLine(project, templateLabel('present', locale))}</h3>
 												{#if project.description}<p>{project.description}</p>{/if}
-												{#if bullets.length > 0}
-													<ul>
-														{#each bullets as bullet, bi (bi)}
-															<li>{bullet}</li>
-														{/each}
-													</ul>
-												{/if}
+												{#if outcome}<p>{outcome}</p>{/if}
 											</div>
 										{/each}
 									</div>
@@ -715,7 +709,7 @@
 		color: #111;
 	}
 	/* A role's project, inside the role's body: its line in the weight of a job
-	   title, then its description and bullets as the role's own. */
+	   title, then its description and outcome as paragraphs. */
 	.role-project {
 		margin-top: 7px;
 	}

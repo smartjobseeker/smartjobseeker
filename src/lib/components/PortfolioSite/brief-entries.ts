@@ -67,10 +67,7 @@ export function briefRoleProject(project: Row, show: SiteLists['show']): BriefEn
 			project.project_role,
 			formatDateRangeVerbose(project.start_date, project.end_date)
 		),
-		paragraphs: texts(
-			project.description,
-			...(project.achievements ?? []).map((a: Row) => a.description)
-		),
+		paragraphs: texts(project.description, project.outcome),
 		bullets: [],
 		technologies: texts(...show(project.work_experience_project_technologies).map((t) => t.name)),
 		link: project.url || project.repo_url || null

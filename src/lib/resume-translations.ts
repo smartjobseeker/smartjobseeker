@@ -105,13 +105,9 @@ export const TRANSLATABLE_FIELDS: TranslatableField[] = [
 	{ entity: 'work_experience_project', field: 'name', label: 'Project name' },
 	{ entity: 'work_experience_project', field: 'project_role', label: 'Your role' },
 	{ entity: 'work_experience_project', field: 'description', label: 'Description' },
+	{ entity: 'work_experience_project', field: 'outcome', label: 'Outcome' },
 	{ entity: 'work_experience_project', field: 'featured_summary', label: 'Card summary' },
 	{ entity: 'work_experience_project', field: 'featured_result', label: 'Card result' },
-	{
-		entity: 'work_experience_project_achievement',
-		field: 'description',
-		label: 'Achievement'
-	},
 
 	{ entity: 'tech_skill_category', field: 'name', label: 'Category name' },
 

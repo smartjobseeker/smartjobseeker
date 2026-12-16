@@ -264,9 +264,7 @@
 								{#if meta}<p class="meta">{meta}</p>{/if}
 								{#if kind === 'role'}
 									{#if p.description}<p class="prose">{p.description}</p>{/if}
-									{#each p.achievements ?? [] as a (a.id)}
-										<p class="prose outcome">{a.description}</p>
-									{/each}
+									{#if p.outcome}<p class="prose outcome">{p.outcome}</p>{/if}
 								{:else}
 									{#if p.summary}<p class="prose">{p.summary}</p>{/if}
 									{#if p.side_project_achievements?.length}
@@ -358,9 +356,7 @@
 								<p class="meta">{[p.project_role, p.company].filter(Boolean).join(' · ')}</p>
 							{/if}
 							{#if p.description}<p class="prose">{p.description}</p>{/if}
-							{#each p.achievements ?? [] as a (a.id)}
-								<p class="prose outcome">{a.description}</p>
-							{/each}
+							{#if p.outcome}<p class="prose outcome">{p.outcome}</p>{/if}
 							{#if technologies.length}
 								<ul class="tags">
 									{#each technologies as t (t.id)}

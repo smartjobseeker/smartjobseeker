@@ -40,7 +40,6 @@ const TABLES = [
 	'work_experience_technologies',
 	'work_experience_projects',
 	'work_experience_project_technologies',
-	'work_experience_project_achievements',
 	'side_projects',
 	'side_project_achievements',
 	'side_project_technologies',

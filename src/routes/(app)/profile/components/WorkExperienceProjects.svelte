@@ -47,6 +47,7 @@
 		start_date: string | Date | null;
 		end_date: string | Date | null;
 		description: string | null;
+		outcome: string | null;
 		tags?: unknown;
 		work_experience_project_technologies: { id: number; name: string | null }[];
 		profile_document_projects: { id: number }[];

@@ -19,8 +19,6 @@ export interface CreatedTranslationIds {
 	workExperienceAchievementIdByIndex: Map<string, number>;
 	/** Keyed `${workExperienceIndex}:${projectIndex}` */
 	workExperienceProjectIdByIndex: Map<string, number>;
-	/** Keyed `${workExperienceIndex}:${projectIndex}:${achievementIndex}` */
-	workExperienceProjectAchievementIdByIndex: Map<string, number>;
 	sideProjectIdByIndex: number[];
 	/** Keyed `${sideProjectIndex}:${achievementIndex}` */
 	sideProjectAchievementIdByIndex: Map<string, number>;
@@ -44,7 +42,6 @@ export function emptyCreatedTranslationIds(profileId: number): CreatedTranslatio
 		workExperienceIdByIndex: [],
 		workExperienceAchievementIdByIndex: new Map(),
 		workExperienceProjectIdByIndex: new Map(),
-		workExperienceProjectAchievementIdByIndex: new Map(),
 		sideProjectIdByIndex: [],
 		sideProjectAchievementIdByIndex: new Map(),
 		educationIdByIndex: [],
@@ -85,14 +82,6 @@ export function resolveTranslationEntity(
 			const key = `${target.work_experience_index}:${target.project_index}`;
 			const id = created.workExperienceProjectIdByIndex.get(key);
 			return id === undefined ? null : { entity_type: 'work_experience_project', entity_id: id };
-		}
-
-		case 'work_experience_project_achievement': {
-			const key = `${target.work_experience_index}:${target.project_index}:${target.achievement_index}`;
-			const id = created.workExperienceProjectAchievementIdByIndex.get(key);
-			return id === undefined
-				? null
-				: { entity_type: 'work_experience_project_achievement', entity_id: id };
 		}
 
 		case 'side_project': {

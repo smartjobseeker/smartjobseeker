@@ -7,9 +7,8 @@
  * editor, which applies what the applicant ticks through its own save path,
  * and only then asks for the note.
  *
- * Role projects only for now: the questions and the draft are about work done
- * in a role, with the role's own entry as context. The draft's `outcome` is
- * prose the editor adds as achievements, one per paragraph.
+ * Role projects only for now. A side project has achievement rows where a
+ * role project has one outcome, so its draft needs a shape of its own.
  */
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';

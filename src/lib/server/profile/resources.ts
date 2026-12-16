@@ -69,7 +69,6 @@ import {
 	tech_skill_categories,
 	tech_skills,
 	work_experience_achievements,
-	work_experience_project_achievements,
 	work_experience_project_technologies,
 	work_experience_projects,
 	work_experience_technologies,
@@ -93,7 +92,6 @@ import {
 	techSkillCategoryBasicSchema,
 	workExperienceAchievementBasicSchema,
 	workExperienceBasicSchema,
-	workExperienceProjectAchievementBasicSchema,
 	workExperienceProjectBasicSchema,
 	workExperienceProjectTechnologyBasicSchema,
 	workExperienceTechnologyBasicSchema
@@ -105,7 +103,6 @@ export type ProfileResourceName =
 	| 'work_experience_project'
 	| 'work_experience_technology'
 	| 'work_experience_project_technology'
-	| 'work_experience_project_achievement'
 	| 'education'
 	| 'side_project'
 	| 'side_project_achievement'
@@ -489,7 +486,7 @@ export interface ProfileResource {
  *  - **Role projects** print under their role on both renderers since
  *    2026-12 (planning/ROLE-PROJECT-PARITY.md), through `filterOnTags` with
  *    `OVERRIDE_ENTITIES.roleProject`, so they hide.
- *  - **Side-project and role-project achievements** have no `tags` column.
+ *  - **Side-project achievements** have no `tags` column.
  *  - **Project technologies and side-project technologies** carry `tags`
  *    (migrations 0078 and 0082), but only the public site lists them. A hide
  *    writes the document pair, which would leave them exactly where they
@@ -754,6 +751,7 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 				kind: 'string',
 				note: 'what the project was and what the applicant did on it'
 			},
+			outcome: { kind: 'string', note: 'what it changed — the result, not the work' },
 			tags: { kind: 'stringArray', notForAssistant: VERSION_SLUGS },
 			featured: { kind: 'boolean', notForAssistant: SITE_PICK },
 			...FEATURED_CARD
@@ -773,49 +771,6 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 		],
 		schema: workExperienceProjectBasicSchema,
 		translationEntity: 'work_experience_project'
-	},
-
-	/**
-	 * What came of a role's project, one point per row: the result, not the
-	 * work. A grandchild like the project's technologies, so its read joins the
-	 * project and no further.
-	 */
-	work_experience_project_achievement: {
-		table: work_experience_project_achievements,
-		owner: {
-			via: 'parent',
-			parent: 'work_experience_project',
-			column: work_experience_project_achievements.work_experience_project_id,
-			key: 'work_experience_project_id',
-			nameField: 'work_experience_project'
-		},
-		title: 'Role project achievements',
-		label: 'role project achievement',
-		page: {
-			path: '/profile/work-experience',
-			name: 'Work experience'
-		},
-		rowLabel: (row) =>
-			joined([short(row.description), row.work_experience_project], ' — ') ||
-			'Untitled achievement',
-		shortLabel: (row) => short(row.description) || 'Untitled achievement',
-		fields: {
-			description: {
-				kind: 'string',
-				note: 'one thing the project changed, the result rather than the work'
-			},
-			work_experience_project: {
-				kind: 'string',
-				note: 'the project it belongs to, named exactly as one of the projects listed below'
-			}
-		},
-		required: ['description', 'work_experience_project'],
-		insertDefaults: {},
-		notNullColumns: [],
-		newRowPlacement: 'append',
-		orderBy: [asc(work_experience_projects.sort), asc(work_experience_project_achievements.sort)],
-		schema: workExperienceProjectAchievementBasicSchema,
-		translationEntity: 'work_experience_project_achievement'
 	},
 
 	/** What one role was worked in — the stack listed under the job. */

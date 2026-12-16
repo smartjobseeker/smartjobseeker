@@ -698,7 +698,7 @@ describe('buildCandidates: a role’s projects', () => {
 							description: 'Rebuilt the checkout in SvelteKit.',
 							tags,
 							end_date: null,
-							achievements: [{ id: 1, description: 'Cut checkout time by half.' }]
+							outcome: 'Cut checkout time by half.'
 						}
 					]
 				}
@@ -711,7 +711,7 @@ describe('buildCandidates: a role’s projects', () => {
 			(c) => c.entityType === OVERRIDE_ENTITIES.roleProject
 		);
 
-	it('is one candidate under its role, read with its description and achievements', () => {
+	it('is one candidate under its role, read with its description and outcome', () => {
 		const [project] = projects(null);
 		expect(project).toMatchObject({
 			entityId: 40,

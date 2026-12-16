@@ -920,7 +920,7 @@
 																<p class="leading-relaxed whitespace-pre-line">{p.description}</p>
 															</div>
 														{/if}
-														{#if p.achievements?.length}
+														{#if p.outcome}
 															<div>
 																<h4 class="mb-3 flex items-center text-lg font-semibold">
 																	<FontAwesomeIcon
@@ -929,13 +929,7 @@
 																	/>
 																	Outcome & Impact
 																</h4>
-																<div class="space-y-3">
-																	{#each p.achievements as a (a.id)}
-																		<p class="leading-relaxed whitespace-pre-line">
-																			{a.description}
-																		</p>
-																	{/each}
-																</div>
+																<p class="leading-relaxed whitespace-pre-line">{p.outcome}</p>
 															</div>
 														{/if}
 														<TechTags names={technologies.map((t) => t.name)} />

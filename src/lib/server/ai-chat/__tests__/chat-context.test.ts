@@ -747,8 +747,6 @@ describe('profile section pages', () => {
 			'add_work_experience_project',
 			'hide_work_experience_project',
 			'show_work_experience_project',
-			'edit_work_experience_project_achievement',
-			'add_work_experience_project_achievement',
 			'edit_work_experience_technology',
 			'add_work_experience_technology',
 			'hide_work_experience_technology',
@@ -762,9 +760,8 @@ describe('profile section pages', () => {
 		// Groups are admitted in this order and dropped from the end, so the order
 		// IS the decision about what a busy role keeps. Achievements first: they
 		// are the bullets a CV prints, and a busy role that kept its projects
-		// instead could not reword one. Projects and their achievements carry
-		// prose too; the technology lists are single names, and they are what
-		// goes.
+		// instead could not reword one. Projects carry prose too; the technology
+		// lists are single names, and they are what goes.
 		const { children } = tieredCapabilities(
 			scopeForRoute('/(app)/profile/(data)/work-experience/[id]')
 		);
@@ -772,7 +769,6 @@ describe('profile section pages', () => {
 		expect(children.map((group) => group[0])).toEqual([
 			'edit_work_experience_achievement',
 			'edit_work_experience_project',
-			'edit_work_experience_project_achievement',
 			'edit_work_experience_technology',
 			'edit_work_experience_project_technology'
 		]);
@@ -796,7 +792,6 @@ describe('profile section pages', () => {
 				[
 					'edit_work_experience_project',
 					'edit_work_experience_achievement',
-					'edit_work_experience_project_achievement',
 					'edit_work_experience_technology',
 					'edit_work_experience_project_technology'
 				]
@@ -813,10 +808,8 @@ describe('profile section pages', () => {
 					'#1'
 				])
 			);
-			// "achievements" names a role's and its projects' alike.
-			expect(order.slice(0, 3)).toEqual([
+			expect(order.slice(0, 2)).toEqual([
 				'edit_work_experience_achievement',
-				'edit_work_experience_project_achievement',
 				'edit_work_experience_project'
 			]);
 		});
@@ -826,8 +819,7 @@ describe('profile section pages', () => {
 				'edit_work_experience_technology',
 				'edit_work_experience_project_technology',
 				'edit_work_experience_achievement',
-				'edit_work_experience_project',
-				'edit_work_experience_project_achievement'
+				'edit_work_experience_project'
 			]);
 		});
 	});

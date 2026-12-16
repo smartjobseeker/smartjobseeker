@@ -33,7 +33,7 @@ describe('workSlides', () => {
 							project_role: 'Lead',
 							start_date: '2024-01-01',
 							description: 'First part.\n\nSecond part.',
-							achievements: [{ id: 1, description: 'Faster checkout.' }],
+							outcome: 'Faster checkout.',
 							work_experience_project_technologies: [
 								{ id: 1, name: 'Django' },
 								{ id: 2, name: 'Hidden', tags: ['!portfolio'] }
@@ -164,7 +164,7 @@ describe('card lines', () => {
 						name: 'Payments rewrite (Django, Stripe)',
 						featured: true,
 						description: 'Rewrote the payments in 0.2 seconds. Then more.',
-						achievements: [{ id: 1, description: 'Checkout got faster. And cheaper.' }],
+						outcome: 'Checkout got faster. And cheaper.',
 						...project
 					}
 				]

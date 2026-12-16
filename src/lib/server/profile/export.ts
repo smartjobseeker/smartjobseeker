@@ -139,11 +139,16 @@ const PROFILE_SCHEMA_MAPPING = {
 						fields: ['name']
 					},
 					work_experience_projects: {
-						fields: ['name', 'project_role', 'url', 'start_date', 'end_date', 'description'],
+						fields: [
+							'name',
+							'project_role',
+							'url',
+							'start_date',
+							'end_date',
+							'description',
+							'outcome'
+						],
 						relations: {
-							achievements: {
-								fields: ['description']
-							},
 							work_experience_project_technologies: {
 								fields: ['name']
 							}
@@ -463,13 +468,10 @@ async function fetchProfileData(profileId: number) {
 							url: true,
 							start_date: true,
 							end_date: true,
-							description: true
+							description: true,
+							outcome: true
 						},
 						with: {
-							achievements: {
-								columns: { description: true },
-								orderBy: (t, { asc }) => asc(t.sort)
-							},
 							work_experience_project_technologies: {
 								columns: { name: true },
 								orderBy: (t, { asc }) => asc(t.sort)

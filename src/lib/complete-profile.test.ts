@@ -51,7 +51,7 @@ const tree = {
 					start_date: '2020-01-01',
 					end_date: '2020-06-30',
 					description: 'Rebuilt the checkout.',
-					achievements: [{ description: 'Twice as fast.' }],
+					outcome: 'Twice as fast.',
 					repo_url: 'https://example.com/repo',
 					work_experience_project_technologies: [
 						{ name: 'Django' },
@@ -143,11 +143,13 @@ describe('completeProfileDocument', () => {
 		expect(only.sections[0].entries.map((e) => e.title)).toEqual(['Typing Diploma']);
 	});
 
-	it("prints a role's projects whole, with their achievements", () => {
+	it("prints a role's projects whole, with their outcome", () => {
 		const [project] = section('workExperience')!.entries[0].projects;
 		expect(project.title).toBe('Checkout rewrite | Architect | 01/2020 - 06/2020');
-		expect(project.paragraphs).toEqual([{ text: 'Rebuilt the checkout.' }]);
-		expect(project.bullets).toEqual([{ text: 'Twice as fast.' }]);
+		expect(project.paragraphs).toEqual([
+			{ text: 'Rebuilt the checkout.' },
+			{ label: 'Outcome', text: 'Twice as fast.' }
+		]);
 		expect(project.links).toEqual([
 			{ label: 'Repository', text: 'https://example.com/repo', href: 'https://example.com/repo' }
 		]);
@@ -187,7 +189,8 @@ describe('completeProfileDocument', () => {
 					work_experience_projects: [
 						{
 							...project,
-							description: 'Rebuilt the checkout.\n\nThen the cart. \r\n'
+							description: 'Rebuilt the checkout.\n\nThen the cart. \r\n',
+							outcome: 'Twice as fast.\nHalf the bugs.'
 						}
 					]
 				}
@@ -200,7 +203,9 @@ describe('completeProfileDocument', () => {
 		]);
 		expect(at('workExperience').entries[0].projects[0].paragraphs).toEqual([
 			{ text: 'Rebuilt the checkout.' },
-			{ text: 'Then the cart.' }
+			{ text: 'Then the cart.' },
+			{ label: 'Outcome', text: 'Twice as fast.' },
+			{ text: 'Half the bugs.' }
 		]);
 	});
 
@@ -258,6 +263,7 @@ describe('completeProfileDocument', () => {
 		const nl = completeProfileDocument(tree, 'nl');
 		expect(nl.projectsHeading).toBe('Projecten');
 		expect(nl.sections.find((s) => s.key === 'workExperience')!.heading).toBe('Werkervaring');
+		expect(nl.sections[1].entries[0].projects[0].paragraphs[1].label).toBe('Resultaat');
 		expect(nl.sections[1].entries[0].facts[1].label).toBe('Ook mee gewerkt');
 	});
 });

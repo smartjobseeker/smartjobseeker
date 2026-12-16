@@ -259,7 +259,7 @@ function toEntry(row: typeof capability_edits.$inferSelect): EditLogEntry {
  * ## The two sources spell their fields differently
  *
  * A capability records what the model proposed, and the model is given
- * namespaced names — `work_experience_project.description` — because one proposal
+ * namespaced names — `work_experience_project.outcome` — because one proposal
  * schema carries every live capability's fields and several sections have a
  * `summary`. `write.ts` records columns, because that is what it wrote. Same
  * action, same undo, two key shapes, and describing one with the other's field
@@ -335,7 +335,7 @@ function sectionOf(action: string): [string, ProfileResourceName] | null {
 		: null;
 }
 
-/** `work_experience_project.description` -> `description`, and a column left alone. */
+/** `work_experience_project.outcome` -> `outcome`, and a column left alone. */
 function byColumn(values: Record<string, unknown>): Record<string, unknown> {
 	return Object.fromEntries(
 		Object.entries(values).map(([key, value]) => [key.slice(key.indexOf('.') + 1), value])

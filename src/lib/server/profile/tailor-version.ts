@@ -440,7 +440,7 @@ export function buildCandidates(
 		}
 
 		// The role's projects, which print under its bullets as a block each:
-		// a line naming the project, its description and its achievements. One
+		// a line naming the project, its description and its outcome. One
 		// candidate per project, because the block prints whole or not at all.
 		if (!sections.roleProjects) continue;
 		const visibleRoleProjects = new Set(
@@ -451,10 +451,11 @@ export function buildCandidates(
 		for (const project of role.work_experience_projects ?? []) {
 			const name = text(project.name) || `project ${project.id}`;
 			const description = text(project.description);
-			const achievements = (project.achievements ?? [])
-				.map((a) => text(a.description))
-				.filter(Boolean);
-			const body = [description, ...achievements].filter(Boolean).join(' ');
+			// The outcome's paragraphs run on as one line, as the review reads it.
+			const outcome = text(project.outcome)
+				.split(/\n[ \t]*\n/)
+				.map((paragraph) => paragraph.trim());
+			const body = [description, ...outcome].filter(Boolean).join(' ');
 			candidates.push({
 				entityType: OVERRIDE_ENTITIES.roleProject,
 				entityId: project.id,

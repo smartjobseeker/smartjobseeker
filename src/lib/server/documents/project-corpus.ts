@@ -87,24 +87,20 @@ export async function loadProjectContext(
 
 	const row = await db.query.work_experience_projects.findFirst({
 		where: eq(work_experience_projects.id, id),
-		columns: { id: true, name: true, description: true, repo_url: true },
+		columns: { id: true, name: true, description: true, outcome: true, repo_url: true },
 		with: {
 			work_experience: { columns: { profile_id: true } },
-			work_experience_project_technologies: { columns: { name: true } },
-			achievements: {
-				columns: { description: true },
-				orderBy: (t, { asc }) => asc(t.sort)
-			}
+			work_experience_project_technologies: { columns: { name: true } }
 		}
 	});
 	if (!row?.work_experience) return null;
 	return {
 		profileId: row.work_experience.profile_id,
 		name: row.name ?? '',
-		// `description` is this table's summary.
+		// `description` is this table's summary; `outcome` is its one achievement.
 		summary: row.description ?? '',
 		technologies: row.work_experience_project_technologies.map((t) => t.name ?? '').filter(Boolean),
-		achievements: row.achievements.map((a) => a.description?.trim() ?? '').filter(Boolean),
+		achievements: row.outcome?.trim() ? [row.outcome.trim()] : [],
 		repoUrl: row.repo_url?.trim() ?? ''
 	};
 }

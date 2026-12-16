@@ -42,7 +42,7 @@ function site(config: Record<string, unknown> = {}) {
 						id: 10,
 						name: 'Payments rewrite',
 						description: 'Rewrote the payments.',
-						achievements: [{ id: 1, description: 'Checkout got faster.' }],
+						outcome: 'Checkout got faster.',
 						featured: true,
 						work_experience_project_technologies: []
 					},
