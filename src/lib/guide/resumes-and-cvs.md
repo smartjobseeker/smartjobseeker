@@ -55,6 +55,10 @@ off your resumes and CVs. Open it in the browser, or download it as a PDF or as
 a Word file they can edit. It is in the language you selected, and only you can
 open it, so send the file rather than a link.
 
+Your versions come as PDF only, because what they offer is the template's
+design, and a Word copy would lose it. The complete profile has no design of
+its own: it is the raw material someone else lays out, so it comes in Word too.
+
 What you kept off both your resume and your CV comes after what you show: a
 role's held-back achievements follow its others, and a held-back role, project
 or course comes last in its section. Skills and technologies you kept off them

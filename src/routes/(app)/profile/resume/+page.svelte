@@ -566,7 +566,7 @@
 						<span class="text-[var(--dash-border)]">·</span>
 						<a href="{base}.pdf{lang}" data-sveltekit-reload>PDF</a>
 						<span class="text-[var(--dash-border)]">·</span>
-						<a href="{base}.docx{lang}" data-sveltekit-reload>Word</a>
+						<a href="{base}.docx{lang}" data-sveltekit-reload>Editable Word</a>
 					{/if}
 				</div>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
