@@ -35,5 +35,5 @@ export const load: PageServerLoad = async ({ parent, depends }) => {
 };
 
 export const actions: Actions = sectionActions('certificate', {
-	include: ['create', 'update', 'delete']
+	include: ['create', 'delete']
 });

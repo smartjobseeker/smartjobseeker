@@ -669,6 +669,31 @@ describe('resolveChatContext — capabilities', () => {
 	});
 });
 
+describe('certificate and reference pages', () => {
+	// Edited on their lists until they got pages of their own; the list's verbs
+	// moved here with the editing. A reference cannot be hidden (nothing filters
+	// one on a document), and a certificate's skills are edited on its page.
+	it('puts a certificate and its skills on its page', () => {
+		const scope = scopeForRoute('/(app)/profile/(data)/certificates/[id]');
+		expect(scope.entity).toBe('certificate');
+		expect(scope.param).toBe('id');
+		expect(scope.capabilities).toEqual([
+			'edit_certificate',
+			'add_certificate',
+			'hide_certificate',
+			'show_certificate',
+			'edit_certificate_skill',
+			'add_certificate_skill'
+		]);
+	});
+
+	it('puts a reference on its page', () => {
+		const scope = scopeForRoute('/(app)/profile/(data)/references/[id]');
+		expect(scope.entity).toBe('reference');
+		expect(scope.capabilities).toEqual(['edit_reference', 'add_reference']);
+	});
+});
+
 describe('profile section pages', () => {
 	const SECTIONS = [
 		['/(app)/profile/(data)/work-experience/[id]', 'work_experience', 'edit_work_experience'],
@@ -948,8 +973,6 @@ describe('profile section pages', () => {
 describe('profile section list pages', () => {
 	const LISTS = [
 		['/(app)/profile/(data)/languages', 'edit_language'],
-		['/(app)/profile/(data)/references', 'edit_reference'],
-		['/(app)/profile/(data)/certificates', 'edit_certificate'],
 		['/(app)/profile/(data)/highlights', 'edit_highlight']
 	] as const;
 
@@ -967,24 +990,12 @@ describe('profile section list pages', () => {
 	});
 
 	it('grants its own sections and no more', () => {
-		// Two verbs a section, not four: languages, references and highlights
-		// cannot be hidden — nothing filters them on a document. See
-		// HIDEABLE_RESOURCES. Certificates can, since they carry tags, so their
-		// page also grants hide and show. They carry a second section too, their
-		// skills, edited in the same cards, so that page grants both.
-		const extra: Partial<Record<string, string[]>> = {
-			'/(app)/profile/(data)/certificates': [
-				'hide_certificate',
-				'show_certificate',
-				'edit_certificate_skill',
-				'add_certificate_skill'
-			]
-		};
+		// Two verbs a section, not four: languages and highlights cannot be
+		// hidden — nothing filters them on a document. See HIDEABLE_RESOURCES.
 		for (const [route, capability] of LISTS) {
 			expect(scopeForRoute(route).capabilities, route).toEqual([
 				capability,
-				capability.replace(/^edit_/, 'add_'),
-				...(extra[route] ?? [])
+				capability.replace(/^edit_/, 'add_')
 			]);
 		}
 	});
@@ -996,7 +1007,9 @@ describe('profile section list pages', () => {
 		for (const route of [
 			'/(app)/profile/(data)/work-experience',
 			'/(app)/profile/(data)/education',
-			'/(app)/profile/(data)/side-projects'
+			'/(app)/profile/(data)/side-projects',
+			'/(app)/profile/(data)/references',
+			'/(app)/profile/(data)/certificates'
 		]) {
 			expect(scopeForRoute(route).capabilities, route).toBeUndefined();
 		}

@@ -1,31 +1,26 @@
 <script lang="ts">
 	import type { ActionData, PageData } from './$types';
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faArrowsUpDown,
 		faCircleNotch,
 		faGripVertical,
-		faPencil,
-		faQuoteLeft,
-		faTrash
+		faQuoteLeft
 	} from '@fortawesome/free-solid-svg-icons';
 	import { dragHandleZone, dragHandle } from 'svelte-dnd-action';
 	import { flip } from 'svelte/animate';
 	import { refreshAll } from '$app/navigation';
 	import SectionHeader from '../../components/SectionHeader.svelte';
 	import EmptyState from '../../components/EmptyState.svelte';
-	import ConfirmModal from '../../components/ConfirmModal.svelte';
 	import ItemCard from '../../components/ItemCard.svelte';
 	import Card from '../../../components/Card.svelte';
-	import TranslatableField from '#lib/components/TranslatableField.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	let references = $derived(data.references);
-	let expandedId = $state<number | null>(null);
 	let showAddForm = $state(false);
-	let deleteId = $state<number | null>(null);
 
 	// Form states
 	let newAuthor = $state('');
@@ -33,58 +28,6 @@
 	let newAuthorEmail = $state('');
 	let newAuthorPhone = $state('');
 	let newText = $state('');
-
-	let editAuthor = $state('');
-	let editAuthorPosition = $state('');
-	let editAuthorEmail = $state('');
-	let editAuthorPhone = $state('');
-	let editText = $state('');
-	let originalAuthor = $state('');
-	let originalAuthorPosition = $state('');
-	let originalAuthorEmail = $state('');
-	let originalAuthorPhone = $state('');
-	let originalText = $state('');
-	let showDiscardConfirm = $state(false);
-
-	function isEditDirty(): boolean {
-		return (
-			editAuthor !== originalAuthor ||
-			editAuthorPosition !== originalAuthorPosition ||
-			editAuthorEmail !== originalAuthorEmail ||
-			editAuthorPhone !== originalAuthorPhone ||
-			editText !== originalText
-		);
-	}
-
-	function toggleExpand(id: number) {
-		if (expandedId === id) {
-			if (isEditDirty()) {
-				showDiscardConfirm = true;
-			} else {
-				expandedId = null;
-			}
-		} else {
-			expandedId = id;
-			const ref = references.find((r) => r.id === id);
-			if (ref) {
-				editAuthor = ref.author || '';
-				editAuthorPosition = ref.author_position || '';
-				editAuthorEmail = ref.author_email || '';
-				editAuthorPhone = ref.author_phone || '';
-				editText = ref.text || '';
-				originalAuthor = editAuthor;
-				originalAuthorPosition = editAuthorPosition;
-				originalAuthorEmail = editAuthorEmail;
-				originalAuthorPhone = editAuthorPhone;
-				originalText = editText;
-			}
-		}
-	}
-
-	function confirmDiscard() {
-		expandedId = null;
-		showDiscardConfirm = false;
-	}
 
 	function resetAddForm() {
 		showAddForm = false;
@@ -106,21 +49,6 @@
 			await update();
 			if (result.type === 'success') {
 				resetAddForm();
-			}
-		};
-	}
-
-	function handleEditSubmit() {
-		return async ({
-			result,
-			update
-		}: {
-			result: { type: string };
-			update: () => Promise<void>;
-		}) => {
-			await update();
-			if (result.type === 'success') {
-				expandedId = null;
 			}
 		};
 	}
@@ -395,7 +323,11 @@
 	{:else}
 		<div class="space-y-4">
 			{#each references as ref (ref.id)}
-				<ItemCard id={ref.id} {expandedId} onToggle={toggleExpand} icon={faQuoteLeft}>
+				<ItemCard
+					id={ref.id}
+					href={resolve('/(app)/profile/(data)/references/[id]', { id: String(ref.id) })}
+					icon={faQuoteLeft}
+				>
 					{#snippet title()}
 						{ref.author}
 					{/snippet}
@@ -413,179 +345,11 @@
 
 					{#snippet dateline()}
 						{#if ref.text}
-							<span class="text-sm text-[var(--dash-text)] italic">"{ref.text}"</span>
+							<span class="line-clamp-2 text-sm text-[var(--dash-text)] italic">"{ref.text}"</span>
 						{/if}
-					{/snippet}
-
-					{#snippet headerActions()}
-						<button
-							type="button"
-							onclick={(e) => {
-								e.stopPropagation();
-								if (expandedId !== ref.id) toggleExpand(ref.id);
-							}}
-							class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-							aria-label="Edit"
-						>
-							<FontAwesomeIcon icon={faPencil} class="h-4 w-4" />
-						</button>
-					{/snippet}
-
-					{#snippet expandedContent()}
-						<form method="POST" action="?/update" use:enhance={handleEditSubmit}>
-							<input type="hidden" name="id" value={ref.id} />
-							<div class="space-y-4">
-								<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-									<div>
-										<label
-											for="edit-author-{ref.id}"
-											class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-										>
-											Author Name <span class="text-[var(--dash-error)]">*</span>
-										</label>
-										<input
-											type="text"
-											id="edit-author-{ref.id}"
-											name="author"
-											bind:value={editAuthor}
-											required
-											class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-										/>
-									</div>
-
-									<div>
-										<!-- The form posts the English value; the translation tabs save on their own. -->
-										<input type="hidden" name="author_position" value={editAuthorPosition} />
-										<TranslatableField
-											entity="reference"
-											id={ref.id}
-											field="author_position"
-											label="Position"
-											bind:value={editAuthorPosition}
-											placeholder="e.g., CTO at Company Inc."
-										/>
-									</div>
-								</div>
-
-								<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-									<div>
-										<label
-											for="edit-email-{ref.id}"
-											class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-										>
-											Email Address
-										</label>
-										<input
-											type="email"
-											id="edit-email-{ref.id}"
-											name="author_email"
-											bind:value={editAuthorEmail}
-											placeholder="e.g., john@company.com"
-											autocomplete="off"
-											class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-										/>
-									</div>
-
-									<div>
-										<label
-											for="edit-phone-{ref.id}"
-											class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-										>
-											Phone Number
-										</label>
-										<input
-											type="tel"
-											id="edit-phone-{ref.id}"
-											name="author_phone"
-											bind:value={editAuthorPhone}
-											placeholder="e.g., +31 6 1234 5678"
-											autocomplete="off"
-											class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-										/>
-									</div>
-								</div>
-
-								<p class="text-xs text-[var(--dash-text-muted)]">
-									Contact details are for you to hand to a recruiter who asks for references. They
-									are never shown on a shared CV or resume.
-								</p>
-
-								<div>
-									<input type="hidden" name="text" value={editText} />
-									<TranslatableField
-										entity="reference"
-										id={ref.id}
-										field="text"
-										label="Reference Text"
-										multiline
-										rows={4}
-										maxRows={12}
-										bind:value={editText}
-									/>
-								</div>
-							</div>
-
-							<div class="mt-4 flex items-center">
-								<button
-									type="button"
-									onclick={() => {
-										expandedId = null;
-										deleteId = ref.id;
-									}}
-									class="flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/20"
-								>
-									<FontAwesomeIcon icon={faTrash} class="h-3 w-3" /> Delete
-								</button>
-								<div class="ml-auto flex gap-2">
-									<button
-										type="button"
-										onclick={() => (expandedId = null)}
-										class="rounded-lg border border-[var(--dash-border)] px-4 py-2 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-									>
-										Cancel
-									</button>
-									<button
-										type="submit"
-										class="rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
-									>
-										Save
-									</button>
-								</div>
-							</div>
-						</form>
 					{/snippet}
 				</ItemCard>
 			{/each}
 		</div>
 	{/if}
 </div>
-
-<!-- Delete Confirmation Modal -->
-<ConfirmModal
-	isOpen={deleteId !== null}
-	title="Delete Reference"
-	message="Are you sure you want to delete this reference? This action cannot be undone."
-	onCancel={() => (deleteId = null)}
-	onConfirm={() => {
-		if (deleteId !== null) {
-			const form = document.createElement('form');
-			form.method = 'POST';
-			form.action = '?/delete';
-			const input = document.createElement('input');
-			input.type = 'hidden';
-			input.name = 'id';
-			input.value = String(deleteId);
-			form.appendChild(input);
-			document.body.appendChild(form);
-			form.submit();
-		}
-	}}
-/>
-
-<ConfirmModal
-	isOpen={showDiscardConfirm}
-	title="Discard Changes"
-	message="You have unsaved changes. Are you sure you want to discard them?"
-	onCancel={() => (showDiscardConfirm = false)}
-	onConfirm={confirmDiscard}
-/>

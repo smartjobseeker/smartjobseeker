@@ -2,18 +2,10 @@
 	import type { ActionData, PageData } from './$types';
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import {
-		faCheck,
-		faCopy,
-		faEye,
-		faLink,
-		faPencil,
-		faTrash
-	} from '@fortawesome/free-solid-svg-icons';
+	import { faCheck, faCopy, faEye, faLink } from '@fortawesome/free-solid-svg-icons';
 	import SectionHeader from '../components/SectionHeader.svelte';
 	import { resolve } from '$app/paths';
 	import EmptyState from '../components/EmptyState.svelte';
-	import ConfirmModal from '../components/ConfirmModal.svelte';
 	import ItemCard from '../components/ItemCard.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -36,16 +28,10 @@
 	$effect(() => {
 		if (!pdfAllowed(newFormat) && newViewMode === 'pdf') newViewMode = 'html';
 	});
-	$effect(() => {
-		if (!pdfAllowed(editFormat) && editViewMode === 'pdf') editViewMode = 'html';
-	});
 
 	let tokens = $derived(data.tokens);
 	let versions = $derived(data.versions);
-	let expandedId = $state<number | null>(null);
-	let editingId = $state<number | null>(null);
 	let showAddForm = $state(false);
-	let deleteId = $state<number | null>(null);
 	let copiedId = $state<number | null>(null);
 
 	// Form states for new entry
@@ -56,38 +42,6 @@
 	let newViewMode = $state('html');
 	let newVisitLimit = $state('');
 	let newExpiresAt = $state('');
-
-	// Form states for editing
-	let editName = $state('');
-	let editNotes = $state('');
-	let editVersion = $state('');
-	let editFormat = $state('');
-	let editViewMode = $state('');
-	let editVisitLimit = $state('');
-	let editExpiresAt = $state('');
-	let editStatus = $state('');
-
-	function formatDate(date: Date | string | null): string {
-		if (!date) return '';
-		const d = typeof date === 'string' ? new Date(date) : date;
-		return d.toLocaleDateString('en-US', {
-			month: 'short',
-			day: 'numeric',
-			year: 'numeric'
-		});
-	}
-
-	function formatDateTime(date: Date | string | null): string {
-		if (!date) return 'Never';
-		const d = typeof date === 'string' ? new Date(date) : date;
-		return d.toLocaleDateString('en-US', {
-			month: 'short',
-			day: 'numeric',
-			year: 'numeric',
-			hour: '2-digit',
-			minute: '2-digit'
-		});
-	}
 
 	function getPrivateLinkUrl(token: string): string {
 		return `${window.location.origin}/p/${data.profileSlug}/s/${token}`;
@@ -109,70 +63,6 @@
 		if (!expiresAt) return false;
 		const d = typeof expiresAt === 'string' ? new Date(expiresAt) : expiresAt;
 		return d < new Date();
-	}
-
-	// Dirty checking
-	let originalValues = $state<Record<string, string>>({});
-	let showDiscardConfirm = $state(false);
-
-	function isEditDirty(): boolean {
-		if (!editingId) return false;
-		return (
-			editName !== originalValues.name ||
-			editNotes !== originalValues.notes ||
-			editVersion !== originalValues.version ||
-			editFormat !== originalValues.format ||
-			editViewMode !== originalValues.viewMode ||
-			editVisitLimit !== originalValues.visitLimit ||
-			editExpiresAt !== originalValues.expiresAt ||
-			editStatus !== originalValues.status
-		);
-	}
-
-	function toggleExpand(id: number) {
-		if (editingId === id) {
-			if (isEditDirty()) {
-				showDiscardConfirm = true;
-			} else {
-				editingId = null;
-				expandedId = null;
-			}
-			return;
-		}
-		expandedId = expandedId === id ? null : id;
-	}
-
-	function confirmDiscard() {
-		editingId = null;
-		expandedId = null;
-		showDiscardConfirm = false;
-	}
-
-	function startEdit(token: (typeof tokens)[0]) {
-		editingId = token.id;
-		expandedId = token.id;
-		editName = token.name || '';
-		editNotes = token.notes || '';
-		editVersion = token.profile_version?.toString() || '';
-		editFormat = token.format || 'resume';
-		editViewMode = token.view_mode || 'html';
-		editVisitLimit = token.visit_limit?.toString() || '';
-		editExpiresAt = token.expires_at ? new Date(token.expires_at).toISOString().split('T')[0] : '';
-		editStatus = token.status || 'published';
-		originalValues = {
-			name: editName,
-			notes: editNotes,
-			version: editVersion,
-			format: editFormat,
-			viewMode: editViewMode,
-			visitLimit: editVisitLimit,
-			expiresAt: editExpiresAt,
-			status: editStatus
-		};
-	}
-
-	function cancelEdit() {
-		editingId = null;
 	}
 
 	function resetAddForm() {
@@ -197,21 +87,6 @@
 			await update();
 			if (result.type === 'success') {
 				resetAddForm();
-			}
-		};
-	}
-
-	function handleEditSubmit() {
-		return async ({
-			result,
-			update
-		}: {
-			result: { type: string };
-			update: () => Promise<void>;
-		}) => {
-			await update();
-			if (result.type === 'success') {
-				editingId = null;
 			}
 		};
 	}
@@ -435,10 +310,9 @@
 					{@const limitReached = token.visit_limit && token.visit_count >= token.visit_limit}
 					<ItemCard
 						id={token.id}
-						{expandedId}
-						onToggle={toggleExpand}
+						href={resolve('/(app)/profile/share/[id]', { id: String(token.id) })}
 						icon={faLink}
-						iconColor={expired || limitReached
+						iconColor={token.status === 'archived' || expired || limitReached
 							? 'text-[var(--dash-text-muted)]'
 							: 'text-[var(--dash-success)]'}
 					>
@@ -447,7 +321,13 @@
 						{/snippet}
 
 						{#snippet badges()}
-							{#if expired}
+							{#if token.status === 'archived'}
+								<span
+									class="rounded-full bg-[var(--dash-bg)] px-2 py-0.5 text-xs text-[var(--dash-text-muted)]"
+								>
+									Disabled
+								</span>
+							{:else if expired}
 								<span
 									class="rounded-full bg-[var(--dash-error-light)] px-2 py-0.5 text-xs text-[var(--dash-error)]"
 								>
@@ -485,10 +365,7 @@
 						{#snippet headerActions()}
 							<button
 								type="button"
-								onclick={(e) => {
-									e.stopPropagation();
-									copyToClipboard(token.token, token.id);
-								}}
+								onclick={() => copyToClipboard(token.token, token.id)}
 								class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
 								aria-label="Copy link"
 							>
@@ -497,269 +374,6 @@
 									class="h-4 w-4 {copiedId === token.id ? 'text-green-600' : ''}"
 								/>
 							</button>
-							<button
-								type="button"
-								onclick={(e) => {
-									e.stopPropagation();
-									startEdit(token);
-								}}
-								class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-								aria-label="Edit"
-							>
-								<FontAwesomeIcon icon={faPencil} class="h-4 w-4" />
-							</button>
-						{/snippet}
-
-						{#snippet expandedContent()}
-							{#if editingId === token.id}
-								<!-- Edit Mode -->
-								<form method="POST" action="?/update" use:enhance={handleEditSubmit}>
-									<input type="hidden" name="id" value={token.id} />
-									<div class="space-y-4">
-										<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-											<div>
-												<label
-													for="edit-name-{token.id}"
-													class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-												>
-													Name
-												</label>
-												<input
-													type="text"
-													id="edit-name-{token.id}"
-													name="name"
-													bind:value={editName}
-													class="w-full rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-												/>
-											</div>
-
-											<div>
-												<label
-													for="edit-status-{token.id}"
-													class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-												>
-													Status
-												</label>
-												<select
-													id="edit-status-{token.id}"
-													name="status"
-													bind:value={editStatus}
-													class="w-full rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-												>
-													<option value="published">Active</option>
-													<option value="archived">Disabled</option>
-												</select>
-											</div>
-										</div>
-
-										<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-											<div>
-												<label
-													for="edit-version-{token.id}"
-													class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-												>
-													Version
-												</label>
-												<select
-													id="edit-version-{token.id}"
-													name="profile_version"
-													bind:value={editVersion}
-													class="w-full rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-												>
-													{#each versions as version (version.id)}
-														<option value={version.id.toString()}>
-															{version.name || version.slug || 'Untitled'}
-														</option>
-													{/each}
-												</select>
-											</div>
-
-											<div>
-												<label
-													for="edit-format-{token.id}"
-													class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-												>
-													Format
-												</label>
-												<select
-													id="edit-format-{token.id}"
-													name="format"
-													bind:value={editFormat}
-													class="w-full rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-												>
-													<option value="resume">Resume (compact)</option>
-													<option value="cv">CV (full)</option>
-													<option value="portfolio">Portfolio (site)</option>
-												</select>
-											</div>
-										</div>
-
-										<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-											<div>
-												<label
-													for="edit-view-mode-{token.id}"
-													class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-												>
-													View Mode
-												</label>
-												<select
-													id="edit-view-mode-{token.id}"
-													name="view_mode"
-													bind:value={editViewMode}
-													class="w-full rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-												>
-													<option value="html">HTML (web page)</option>
-													<option value="pdf" disabled={!pdfAllowed(editFormat)}>
-														PDF (download)
-													</option>
-												</select>
-											</div>
-
-											<div>
-												<label
-													for="edit-visit-limit-{token.id}"
-													class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-												>
-													Visit Limit
-												</label>
-												<input
-													type="number"
-													id="edit-visit-limit-{token.id}"
-													name="visit_limit"
-													bind:value={editVisitLimit}
-													min="1"
-													placeholder="Unlimited"
-													class="w-full rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-												/>
-											</div>
-
-											<div>
-												<label
-													for="edit-expires-at-{token.id}"
-													class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-												>
-													Expires On
-												</label>
-												<input
-													type="date"
-													id="edit-expires-at-{token.id}"
-													name="expires_at"
-													bind:value={editExpiresAt}
-													class="w-full rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-												/>
-											</div>
-										</div>
-
-										<div>
-											<label
-												for="edit-notes-{token.id}"
-												class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-											>
-												Notes
-											</label>
-											<textarea
-												id="edit-notes-{token.id}"
-												name="notes"
-												bind:value={editNotes}
-												rows={2}
-												class="w-full resize-y rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-											></textarea>
-										</div>
-									</div>
-
-									<div class="mt-4 flex items-center">
-										<button
-											type="button"
-											onclick={() => {
-												editingId = null;
-												deleteId = token.id;
-											}}
-											class="flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/20"
-										>
-											<FontAwesomeIcon icon={faTrash} class="h-3 w-3" /> Delete
-										</button>
-										<div class="ml-auto flex gap-2">
-											<button
-												type="button"
-												onclick={cancelEdit}
-												class="rounded-lg border border-[var(--dash-border)] px-4 py-2 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-											>
-												Cancel
-											</button>
-											<button
-												type="submit"
-												class="rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
-											>
-												Save
-											</button>
-										</div>
-									</div>
-								</form>
-							{:else}
-								<!-- View Mode -->
-								<div class="space-y-4">
-									<!-- Share URL -->
-									<div>
-										<p class="mb-1 text-sm font-medium text-[var(--dash-text-secondary)]">
-											Share URL
-										</p>
-										<div class="flex items-center gap-2 rounded-lg bg-[var(--dash-bg)] p-2">
-											<code class="flex-1 truncate text-sm text-[var(--dash-text)]">
-												{getPrivateLinkUrl(token.token)}
-											</code>
-											<button
-												type="button"
-												onclick={() => copyToClipboard(token.token, token.id)}
-												class="rounded bg-[var(--dash-primary)] px-3 py-1 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
-											>
-												{copiedId === token.id ? 'Copied!' : 'Copy'}
-											</button>
-										</div>
-									</div>
-
-									<!-- Stats -->
-									<div class="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
-										<div>
-											<p class="text-[var(--dash-text-secondary)]">Views</p>
-											<p class="font-medium text-[var(--dash-text)]">
-												{token.visit_count}
-												{#if token.visit_limit}
-													/ {token.visit_limit}
-												{/if}
-											</p>
-										</div>
-										<div>
-											<p class="text-[var(--dash-text-secondary)]">Created</p>
-											<p class="font-medium text-[var(--dash-text)]">
-												{formatDate(token.date_created)}
-											</p>
-										</div>
-										<div>
-											<p class="text-[var(--dash-text-secondary)]">Expires</p>
-											<p class="font-medium text-[var(--dash-text)]">
-												{token.expires_at ? formatDate(token.expires_at) : 'Never'}
-											</p>
-										</div>
-										<div>
-											<p class="text-[var(--dash-text-secondary)]">Last Accessed</p>
-											<p class="font-medium text-[var(--dash-text)]">
-												{formatDateTime(token.last_accessed_at)}
-											</p>
-										</div>
-									</div>
-
-									{#if token.notes}
-										<div>
-											<p class="mb-1 text-sm font-medium text-[var(--dash-text-secondary)]">
-												Notes
-											</p>
-											<p class="text-sm text-[var(--dash-text)]">
-												{token.notes}
-											</p>
-										</div>
-									{/if}
-								</div>
-							{/if}
 						{/snippet}
 					</ItemCard>
 				{/each}
@@ -767,33 +381,3 @@
 		{/if}
 	{/if}
 </div>
-
-<!-- Delete Confirmation Modal -->
-<ConfirmModal
-	isOpen={deleteId !== null}
-	title="Delete Private Link"
-	message="Are you sure you want to delete this private link? Anyone with the link will no longer be able to access your resume. This action cannot be undone."
-	onCancel={() => (deleteId = null)}
-	onConfirm={() => {
-		if (deleteId !== null) {
-			const form = document.createElement('form');
-			form.method = 'POST';
-			form.action = '?/delete';
-			const input = document.createElement('input');
-			input.type = 'hidden';
-			input.name = 'id';
-			input.value = String(deleteId);
-			form.appendChild(input);
-			document.body.appendChild(form);
-			form.submit();
-		}
-	}}
-/>
-
-<ConfirmModal
-	isOpen={showDiscardConfirm}
-	title="Discard Changes"
-	message="You have unsaved changes. Are you sure you want to discard them?"
-	onCancel={() => (showDiscardConfirm = false)}
-	onConfirm={confirmDiscard}
-/>

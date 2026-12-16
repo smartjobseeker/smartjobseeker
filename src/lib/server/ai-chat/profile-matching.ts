@@ -41,9 +41,10 @@
  * **The message names a row and no section** ("make my Spanish fluent"). This
  * one has nothing establishing it, so it is strict: the row's *whole* label has
  * to appear in the message. And it is tried only for the sections edited inline
- * on their list — language, reference, certificate, highlight — because those
- * are the ones whose labels are short enough for a whole-label match to ever
- * fire. "Senior Engineer at Acme Corp" will not appear verbatim in a sentence,
+ * on their list — language and highlight — because those are the ones whose
+ * labels are short enough for a whole-label match to ever fire. (References and
+ * certificates were here until they got pages of their own; "Jane Smith, CTO at
+ * Northwind" was never going to appear whole in a sentence either.) "Senior Engineer at Acme Corp" will not appear verbatim in a sentence,
  * so looking for it would cost a read of the applicant's entire work history on
  * every turn to find nothing.
  *

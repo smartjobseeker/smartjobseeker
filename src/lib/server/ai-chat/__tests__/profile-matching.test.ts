@@ -215,12 +215,7 @@ describe('naming a row and no section', () => {
 		// turns about a job posting. They declare that themselves — see
 		// `rowNamesAreAmbiguous` — rather than this file keeping a list.
 		await match('some message naming nothing at all');
-		expect(readRows.mock.calls.map(([name]) => name).sort()).toEqual([
-			'certificate',
-			'highlight',
-			'language',
-			'reference'
-		]);
+		expect(readRows.mock.calls.map(([name]) => name).sort()).toEqual(['highlight', 'language']);
 	});
 
 	it('does not reach for skills because a message named a technology', async () => {

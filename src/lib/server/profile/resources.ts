@@ -309,8 +309,9 @@ export interface ProfileResource {
 	};
 	/**
 	 * The row's own page, for the sections that have one. Its absence is what
-	 * says the section is edited inline on its list, which is why those four are
-	 * the ones the assistant reaches by naming a row rather than by URL.
+	 * says the section is edited inline on its list, which is why those (languages,
+	 * highlights, skills) are the ones the assistant reaches by naming a row
+	 * rather than by URL.
 	 */
 	detailPath?: (id: number) => string;
 	/**
@@ -1068,6 +1069,7 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 			path: '/profile/references',
 			name: 'References'
 		},
+		detailPath: (id) => `/profile/references/${id}`,
 		aliases: ['referee', 'recommendation', 'testimonial', 'referral'],
 		rowLabel: (row) => joined([row.author, row.author_position], ', ') || 'Untitled reference',
 		fields: {
@@ -1095,6 +1097,7 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 			path: '/profile/certificates',
 			name: 'Certificates'
 		},
+		detailPath: (id) => `/profile/certificates/${id}`,
 		aliases: ['certification', 'certified', 'accreditation', 'credential', 'qualification'],
 		rowLabel: (row) => joined([row.name, row.issuer], ' — ') || 'Untitled certificate',
 		fields: {

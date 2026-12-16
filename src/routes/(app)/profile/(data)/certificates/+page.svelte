@@ -1,5 +1,4 @@
 <script lang="ts">
-	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import TechnologyTagsEditor from '#lib/components/TechnologyTagsEditor.svelte';
 	import { resolve } from '$app/paths';
 	import type { ResolvedPathname } from '$app/types';
@@ -18,45 +17,21 @@
 		faFileArrowUp,
 		faGripVertical,
 		faPaperclip,
-		faPencil,
 		faTags,
-		faTrash,
 		faXmark
 	} from '@fortawesome/free-solid-svg-icons';
 	import { dragHandleZone, dragHandle } from 'svelte-dnd-action';
 	import { flip } from 'svelte/animate';
-	import { invalidate, refreshAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
 	import SectionHeader from '../../components/SectionHeader.svelte';
 	import EmptyState from '../../components/EmptyState.svelte';
-	import ConfirmModal from '../../components/ConfirmModal.svelte';
 	import ItemCard from '../../components/ItemCard.svelte';
-	import CertificateSkills from '../../components/CertificateSkills.svelte';
-	import CertificateFile from '../../components/CertificateFile.svelte';
-	import CertificateVersions from '../../components/CertificateVersions.svelte';
 	import Card from '../../../components/Card.svelte';
-	import { CERTIFICATES_DEP } from './certificates-dep';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	let certificates = $derived(data.certificates);
-	let expandedId = $state<number | null>(null);
 	let showAddForm = $state(false);
-	let deleteId = $state<number | null>(null);
-
-	// The library versions a certificate's tags can name, for its tags popup.
-	let versionSlugs = $state<string[]>([]);
-	let versionSlugsLoaded = $state(false);
-	$effect(() => {
-		if (versionSlugsLoaded) return;
-		versionSlugsLoaded = true;
-
-		fetch('/api/profile-versions')
-			.then((res) => (res.ok ? res.json() : []))
-			.then((slugs: string[]) => {
-				versionSlugs = slugs;
-			})
-			.catch(() => {});
-	});
 
 	/** A row's tags as a list, whatever the json column holds. */
 	function tagsOf(tags: unknown): string[] {
@@ -75,20 +50,6 @@
 	let newFileError = $state<string | null>(null);
 	let followUpError = $state<string | null>(null);
 
-	let editName = $state('');
-	let editIssuer = $state('');
-	let editDate = $state('');
-	let editExpiryDate = $state('');
-	let editCredentialId = $state('');
-	let editUrl = $state('');
-	let originalName = $state('');
-	let originalIssuer = $state('');
-	let originalDate = $state('');
-	let originalExpiryDate = $state('');
-	let originalCredentialId = $state('');
-	let originalUrl = $state('');
-	let showDiscardConfirm = $state(false);
-
 	function formatDateForInput(date: Date | string | null): string {
 		if (!date) return '';
 		const d = new Date(date);
@@ -106,49 +67,6 @@
 	/** Past its expiry date. No expiry date means it does not expire. */
 	function isExpired(expiry: Date | string | null): boolean {
 		return !!expiry && formatDateForInput(expiry) < new Date().toISOString().slice(0, 10);
-	}
-
-	function isEditDirty(): boolean {
-		return (
-			editName !== originalName ||
-			editIssuer !== originalIssuer ||
-			editDate !== originalDate ||
-			editExpiryDate !== originalExpiryDate ||
-			editCredentialId !== originalCredentialId ||
-			editUrl !== originalUrl
-		);
-	}
-
-	function toggleExpand(id: number) {
-		if (expandedId === id) {
-			if (isEditDirty()) {
-				showDiscardConfirm = true;
-			} else {
-				expandedId = null;
-			}
-		} else {
-			expandedId = id;
-			const cert = certificates.find((c) => c.id === id);
-			if (cert) {
-				editName = cert.name || '';
-				editIssuer = cert.issuer || '';
-				editDate = formatDateForInput(cert.date);
-				editExpiryDate = formatDateForInput(cert.expiry_date);
-				editCredentialId = cert.credential_id || '';
-				editUrl = cert.url || '';
-				originalName = editName;
-				originalIssuer = editIssuer;
-				originalDate = editDate;
-				originalExpiryDate = editExpiryDate;
-				originalCredentialId = editCredentialId;
-				originalUrl = editUrl;
-			}
-		}
-	}
-
-	function confirmDiscard() {
-		expandedId = null;
-		showDiscardConfirm = false;
 	}
 
 	function resetAddForm() {
@@ -235,15 +153,6 @@
 			await update();
 			if (result.type === 'success') {
 				resetAddForm();
-			}
-		};
-	};
-
-	const handleEditSubmit: SubmitFunction = () => {
-		return async ({ result, update }) => {
-			await update();
-			if (result.type === 'success') {
-				expandedId = null;
 			}
 		};
 	};
@@ -591,7 +500,11 @@
 	{:else}
 		<div class="space-y-4">
 			{#each certificates as cert (cert.id)}
-				<ItemCard id={cert.id} {expandedId} onToggle={toggleExpand} icon={faCertificate}>
+				<ItemCard
+					id={cert.id}
+					href={resolve('/(app)/profile/(data)/certificates/[id]', { id: String(cert.id) })}
+					icon={faCertificate}
+				>
 					{#snippet title()}
 						{cert.name}
 					{/snippet}
@@ -639,17 +552,6 @@
 								{cert.date || cert.expiry_date ? ' · ' : ''}ID {cert.credential_id}
 							</span>
 						{/if}
-						{#if cert.url}
-							<ExternalLink
-								href={cert.url}
-								target="_blank"
-								rel="noopener noreferrer"
-								onclick={(e) => e.stopPropagation()}
-								class="text-sm text-[var(--dash-primary)] hover:underline"
-							>
-								{cert.url}
-							</ExternalLink>
-						{/if}
 						{#if cert.certificate_skills.length > 0}
 							<span class="mt-1 block text-sm text-[var(--dash-text-secondary)]">
 								{cert.certificate_skills.map((s) => s.name).join(', ')}
@@ -664,7 +566,6 @@
 								href={fileHref(cert.id, image)}
 								target={image ? '_blank' : undefined}
 								rel={image ? 'noopener' : undefined}
-								onclick={(e) => e.stopPropagation()}
 								class="p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
 								aria-label="Open the certificate file"
 								title={cert.file.filename_download}
@@ -672,231 +573,9 @@
 								<FontAwesomeIcon icon={faPaperclip} class="h-4 w-4" />
 							</a>
 						{/if}
-						<button
-							type="button"
-							onclick={(e) => {
-								e.stopPropagation();
-								if (expandedId !== cert.id) toggleExpand(cert.id);
-							}}
-							class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-							aria-label="Edit"
-						>
-							<FontAwesomeIcon icon={faPencil} class="h-4 w-4" />
-						</button>
-					{/snippet}
-
-					{#snippet expandedContent()}
-						<form
-							id="edit-certificate-{cert.id}"
-							method="POST"
-							action="?/update"
-							use:enhance={handleEditSubmit}
-						>
-							<input type="hidden" name="id" value={cert.id} />
-							<div class="space-y-4">
-								<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-									<div>
-										<label
-											for="edit-name-{cert.id}"
-											class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-										>
-											Certificate Name <span class="text-[var(--dash-error)]">*</span>
-										</label>
-										<input
-											type="text"
-											id="edit-name-{cert.id}"
-											name="name"
-											bind:value={editName}
-											required
-											class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-										/>
-									</div>
-
-									<div>
-										<label
-											for="edit-issuer-{cert.id}"
-											class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-										>
-											Issuer
-										</label>
-										<input
-											type="text"
-											id="edit-issuer-{cert.id}"
-											name="issuer"
-											bind:value={editIssuer}
-											class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-										/>
-									</div>
-								</div>
-
-								<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-									<div>
-										<label
-											for="edit-date-{cert.id}"
-											class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-										>
-											Issue Date
-										</label>
-										<input
-											type="date"
-											id="edit-date-{cert.id}"
-											name="date"
-											bind:value={editDate}
-											class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-										/>
-									</div>
-
-									<div>
-										<label
-											for="edit-expiry-date-{cert.id}"
-											class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-										>
-											Expiration Date
-										</label>
-										<input
-											type="date"
-											id="edit-expiry-date-{cert.id}"
-											name="expiry_date"
-											bind:value={editExpiryDate}
-											min={editDate || undefined}
-											aria-describedby="edit-expiry-date-hint-{cert.id}"
-											class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-										/>
-										<p
-											id="edit-expiry-date-hint-{cert.id}"
-											class="mt-1 text-xs text-[var(--dash-text-muted)]"
-										>
-											Leave empty if it does not expire.
-										</p>
-									</div>
-								</div>
-
-								<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-									<div>
-										<label
-											for="edit-credential-id-{cert.id}"
-											class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-										>
-											Credential ID
-										</label>
-										<input
-											type="text"
-											id="edit-credential-id-{cert.id}"
-											name="credential_id"
-											bind:value={editCredentialId}
-											class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-										/>
-									</div>
-
-									<div>
-										<label
-											for="edit-url-{cert.id}"
-											class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-										>
-											Credential URL
-										</label>
-										<input
-											type="url"
-											id="edit-url-{cert.id}"
-											name="url"
-											bind:value={editUrl}
-											placeholder="e.g., https://www.credly.com/..."
-											class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-										/>
-									</div>
-								</div>
-							</div>
-						</form>
-
-						<!-- Outside the form: the chips save themselves, and Enter in one must not submit it. -->
-						<CertificateSkills
-							certificateId={cert.id}
-							profileId={data.profileId}
-							skills={cert.certificate_skills}
-							onChanged={() => invalidate(CERTIFICATES_DEP)}
-						/>
-
-						<CertificateFile
-							certificateId={cert.id}
-							file={cert.file
-								? {
-										name: cert.file.filename_download,
-										type: cert.file.type,
-										size: cert.file.filesize
-									}
-								: null}
-							onChanged={() => invalidate(CERTIFICATES_DEP)}
-						/>
-
-						<CertificateVersions
-							certificateId={cert.id}
-							name={cert.name}
-							tags={cert.tags}
-							{versionSlugs}
-							onChanged={() => invalidate(CERTIFICATES_DEP)}
-						/>
-
-						<div class="flex items-center">
-							<button
-								type="button"
-								onclick={() => {
-									expandedId = null;
-									deleteId = cert.id;
-								}}
-								class="flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/20"
-							>
-								<FontAwesomeIcon icon={faTrash} class="h-3 w-3" /> Delete
-							</button>
-							<div class="ml-auto flex gap-2">
-								<button
-									type="button"
-									onclick={() => (expandedId = null)}
-									class="rounded-lg border border-[var(--dash-border)] px-4 py-2 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-								>
-									Cancel
-								</button>
-								<button
-									type="submit"
-									form="edit-certificate-{cert.id}"
-									class="rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
-								>
-									Save
-								</button>
-							</div>
-						</div>
 					{/snippet}
 				</ItemCard>
 			{/each}
 		</div>
 	{/if}
 </div>
-
-<!-- Delete Confirmation Modal -->
-<ConfirmModal
-	isOpen={deleteId !== null}
-	title="Delete Certificate"
-	message="Are you sure you want to delete this certificate, its skills and its file? This action cannot be undone."
-	onCancel={() => (deleteId = null)}
-	onConfirm={() => {
-		if (deleteId !== null) {
-			const form = document.createElement('form');
-			form.method = 'POST';
-			form.action = '?/delete';
-			const input = document.createElement('input');
-			input.type = 'hidden';
-			input.name = 'id';
-			input.value = String(deleteId);
-			form.appendChild(input);
-			document.body.appendChild(form);
-			form.submit();
-		}
-	}}
-/>
-
-<ConfirmModal
-	isOpen={showDiscardConfirm}
-	title="Discard Changes"
-	message="You have unsaved changes. Are you sure you want to discard them?"
-	onCancel={() => (showDiscardConfirm = false)}
-	onConfirm={confirmDiscard}
-/>
