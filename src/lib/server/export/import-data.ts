@@ -60,7 +60,9 @@ import {
 	emptyMediaLibraryIdMaps,
 	importMediaLibrary,
 	restoreItemTemplates,
+	restoreProjectGalleries,
 	restoreSlotRenditions,
+	type GallerySource,
 	type MediaLibraryIdMaps
 } from './import-media-library';
 import { legacyNoteEntries } from './legacy-notes';
@@ -246,6 +248,7 @@ export async function importExportData(
 			mediaMaps,
 			slotSources(p, profileId, translationIds)
 		);
+		await restoreProjectGalleries(mediaMaps, gallerySources(p, translationIds));
 	}
 
 	// Import full account data if scope is "full"
@@ -970,14 +973,12 @@ function slotSources(
 		(w.projects ?? []).forEach((proj, j) => {
 			const projectId = ids.workExperienceProjectIdByIndex.get(`${i}:${j}`);
 			if (!projectId) return;
-			for (const column of ['logo_id', 'image_id', 'banner_id'] as const) {
-				slots.push({
-					table: 'work_experience_projects',
-					column,
-					id: projectId,
-					source: proj[column]
-				});
-			}
+			slots.push({
+				table: 'work_experience_projects',
+				column: 'logo_id',
+				id: projectId,
+				source: proj.logo_id
+			});
 		});
 	});
 	(p.education ?? []).forEach((e, i) => {
@@ -989,11 +990,51 @@ function slotSources(
 	(p.side_projects ?? []).forEach((sp, i) => {
 		const id = ids.sideProjectIdByIndex[i];
 		if (!id) return;
-		slots.push({ table: 'side_projects', column: 'image_id', id, source: sp.image_id });
-		slots.push({ table: 'side_projects', column: 'banner_id', id, source: sp.banner_id });
 		slots.push({ table: 'side_projects', column: 'logo_id', id, source: sp.logo_id });
 	});
 	return slots;
+}
+
+/**
+ * A project's screenshots as the archive lists them. An archive from before
+ * the gallery has an image and a banner instead, which become its first two,
+ * as migration 0138 moved them.
+ */
+function screenshotSources(project: {
+	images?: string[];
+	image_id?: string;
+	banner_id?: string;
+}): (string | undefined)[] {
+	return project.images ?? [project.image_id, project.banner_id];
+}
+
+/** Each restored project's screenshots, for `restoreProjectGalleries`. */
+function gallerySources(
+	p: ExportedProfileData,
+	ids: {
+		workExperienceIdByIndex: number[];
+		workExperienceProjectIdByIndex: Map<string, number>;
+		sideProjectIdByIndex: number[];
+	}
+): GallerySource[] {
+	const galleries: GallerySource[] = [];
+	(p.work_experiences ?? []).forEach((w, i) => {
+		(w.projects ?? []).forEach((proj, j) => {
+			const id = ids.workExperienceProjectIdByIndex.get(`${i}:${j}`);
+			if (id) {
+				galleries.push({
+					entityType: 'work_experience_project',
+					id,
+					sources: screenshotSources(proj)
+				});
+			}
+		});
+	});
+	(p.side_projects ?? []).forEach((sp, i) => {
+		const id = ids.sideProjectIdByIndex[i];
+		if (id) galleries.push({ entityType: 'side_project', id, sources: screenshotSources(sp) });
+	});
+	return galleries;
 }
 
 async function importFullAccountEntities(

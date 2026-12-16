@@ -5,7 +5,8 @@
 	 *
 	 * What its card only teases: the full write-up, the outcome, the
 	 * highlights, every technology and the work's own link, with the card's
-	 * result line up top as the thing to remember.
+	 * result line up top as the thing to remember. A project's screenshots
+	 * frame the text: the cover above it, the rest after it, in its order.
 	 */
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faArrowLeft, faCircleCheck } from '@fortawesome/free-solid-svg-icons';
@@ -20,6 +21,9 @@
 	}
 
 	let { work, backHref }: Props = $props();
+
+	const cover = $derived(work.images[0] ?? null);
+	const shots = $derived(work.images.slice(1));
 
 	const linkText = $derived(
 		work.link ? work.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : null
@@ -58,6 +62,11 @@
 	class="flex w-full justify-center bg-(--pf-surface) px-5 py-16 transition-colors min-[40rem]:px-10 min-[50rem]:py-20"
 >
 	<div class="w-full max-w-[885px]">
+		{#if cover}
+			<figure class="work-cover">
+				<img src={cover} alt="{work.name}, screenshot" />
+			</figure>
+		{/if}
 		<div class="story-text">
 			{#each work.story as paragraph, j (j)}
 				<p>{paragraph}</p>
@@ -84,6 +93,15 @@
 		{#if work.technologies.length}
 			<div class="mt-10">
 				<TechTags names={work.technologies} />
+			</div>
+		{/if}
+		{#if shots.length}
+			<div class="work-shots">
+				{#each shots as shot, j (shot)}
+					<figure>
+						<img src={shot} alt="{work.name}, screenshot {j + 2}" loading="lazy" />
+					</figure>
+				{/each}
 			</div>
 		{/if}
 		{#if work.link && linkText}
@@ -198,6 +216,30 @@
 	}
 	.story-text {
 		max-width: 68ch;
+	}
+	/* Screenshots at the column's width, framed like the logo: a hairline, not a shadow. */
+	.work-cover,
+	.work-shots figure {
+		margin: 0;
+	}
+	.work-cover img,
+	.work-shots img {
+		display: block;
+		width: 100%;
+		height: auto;
+		border-radius: 4px;
+		box-shadow: 0 0 0 1px var(--pf-line);
+	}
+	.work-cover {
+		margin-bottom: 3rem;
+	}
+	.work-cover + .story-text p:first-child {
+		margin-top: 0;
+	}
+	.work-shots {
+		display: grid;
+		gap: 2rem;
+		margin-top: 3rem;
 	}
 	.story-text p {
 		margin-top: 1.25rem;

@@ -11,7 +11,13 @@
 import { isHttpError } from '@sveltejs/kit';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { dbDirect, queryRawDirect } from '#lib/server/db/index.ts';
-import { media_items, media_presets, media_renditions, profiles } from '#lib/server/db/schema.ts';
+import {
+	media_items,
+	media_presets,
+	media_renditions,
+	profiles,
+	project_images
+} from '#lib/server/db/schema.ts';
 import { deleteFile, uploadFile } from '#lib/server/files.ts';
 import { reapFileRefs } from '#lib/server/uploads/reap.ts';
 import {
@@ -288,6 +294,44 @@ export async function restoreSlotRenditions(
 		restored.add(slotKey(slot.table, slot.id, slot.column));
 	}
 	return restored;
+}
+
+/** A restored project's screenshots as the archive names them: source rendition ids, in order. */
+export interface GallerySource {
+	entityType: 'side_project' | 'work_experience_project';
+	id: number;
+	sources: (string | null | undefined)[];
+}
+
+/**
+ * Give the restored projects their screenshots back, in the archive's order,
+ * each pointing at its restored rendition. A picture the library did not bring
+ * back is left out rather than leaving a gap.
+ */
+export async function restoreProjectGalleries(
+	maps: MediaLibraryIdMaps,
+	galleries: GallerySource[]
+): Promise<void> {
+	for (const gallery of galleries) {
+		const renditions = [
+			...new Set(
+				gallery.sources.flatMap((source) => {
+					const id = source ? maps.renditions.get(source) : undefined;
+					return id ? [id] : [];
+				})
+			)
+		];
+		if (renditions.length === 0) continue;
+		await dbDirect.insert(project_images).values(
+			renditions.map((rendition_id, sort) => ({
+				...(gallery.entityType === 'side_project'
+					? { side_project_id: gallery.id }
+					: { work_experience_project_id: gallery.id }),
+				rendition_id,
+				sort
+			}))
+		);
+	}
 }
 
 /** A slot as `restoreSlotRenditions` reports it: table, row and column. */

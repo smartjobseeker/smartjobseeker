@@ -1,13 +1,13 @@
 /**
  * One image slot on a profile row: the profile photo, a role's or a school's
- * logo and banner, a side project's logo, image and banner.
+ * logo and banner, a project's logo. A project's screenshots are `../gallery`.
  *
  * - POST a file: it goes into the profile's media library, and the slot shows
  *   all of it.
  * - PUT `{ itemId, crop? }`: show an image already in the library, cropped.
  * - DELETE: empty the slot. The image stays in the library.
  *
- * `field` is the slot's name (`photo`, `logo`, `banner`, `image`); the old
+ * `field` is the slot's name (`photo`, `logo`, `banner`); the old
  * column names (`logo_path` and the rest) are still understood.
  */
 

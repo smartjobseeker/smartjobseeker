@@ -13,6 +13,7 @@
  */
 
 import { formatDateRangeVerbose } from '#lib/tools/date-utils.ts';
+import { renditionUrl } from '#lib/media-library.ts';
 import { getSideProjectLogoUrl, getWorkExperienceLogoUrl } from '#lib/utils/entity-media-url.ts';
 import { featuredKey, type FeaturedWork, type Row, type SiteLists } from '../site-lists';
 
@@ -40,6 +41,11 @@ export interface WorkSlide {
 	outcome: string[];
 	/** A side project's highlights. */
 	points: string[];
+	/**
+	 * A project's screenshots, the first its cover (sjs-ops
+	 * planning/PROJECT-GALLERY.md). Its page shows them; the card does not.
+	 */
+	images: string[];
 	technologies: string[];
 	/** The card's sentence: what the work is. The applicant's own, else the story's first. */
 	summary: string | null;
@@ -47,6 +53,13 @@ export interface WorkSlide {
 	result: string | null;
 	/** The last part of its page's address: the key, then the name for whoever reads the link. */
 	slug: string;
+}
+
+/** A project's screenshots as links, in the applicant's order. */
+function projectImages(project: Row): string[] {
+	return ((project.project_images ?? []) as Row[])
+		.map((image) => renditionUrl(image.rendition_id as string | null))
+		.filter((url): url is string => url !== null);
 }
 
 /** Paragraphs as the applicant typed them: split on blank lines. */
@@ -160,6 +173,7 @@ function roleSlide(
 		story,
 		outcome: [],
 		points,
+		images: [],
 		technologies: show(role.work_experience_technologies as Row[] | undefined, 'technology')
 			.map((t) => t.name)
 			.filter((name): name is string => typeof name === 'string' && name.trim() !== ''),
@@ -213,6 +227,7 @@ export function workSlides(
 			story,
 			outcome,
 			points,
+			images: projectImages(p),
 			technologies,
 			...cardLines(p, story, outcome, points),
 			slug: workSlug(key, name)

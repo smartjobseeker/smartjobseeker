@@ -37,16 +37,9 @@ const ENTITY_SLOT_COLUMNS: Record<string, Record<string, { column: string }>> = 
 		logo: { column: 'logo_id' },
 		banner: { column: 'banner_id' }
 	},
-	side_project: {
-		logo: { column: 'logo_id' },
-		image: { column: 'image_id' },
-		banner: { column: 'banner_id' }
-	},
-	work_experience_project: {
-		logo: { column: 'logo_id' },
-		image: { column: 'image_id' },
-		banner: { column: 'banner_id' }
-	},
+	// A project's screenshots are a list, not a slot: server/media/gallery.ts.
+	side_project: { logo: { column: 'logo_id' } },
+	work_experience_project: { logo: { column: 'logo_id' } },
 	post: { cover: { column: 'cover_id' } }
 };
 

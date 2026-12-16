@@ -13,6 +13,7 @@
 import type { LayoutServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
 import { projectDetailDep } from '#lib/project-detail.ts';
+import { listGallery } from '#lib/server/media/gallery.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, asc, count, eq } from 'drizzle-orm';
 import {
@@ -77,7 +78,6 @@ export const load: LayoutServerLoad = async ({ params, parent, depends }) => {
 		profileId: layoutData.selectedProfile.id,
 		sourceCount,
 		logoUrl: getEntityMediaUrl(project.logo_id),
-		imageUrl: getEntityMediaUrl(project.image_id),
-		bannerUrl: getEntityMediaUrl(project.banner_id)
+		images: await listGallery('work_experience_project', project.id)
 	};
 };

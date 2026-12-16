@@ -129,12 +129,11 @@ describe('workSlides', () => {
 		});
 	});
 
-	test("a side project's slide shows its own logo, and never its image", () => {
+	test("a side project's slide shows its own logo, and never a screenshot as one", () => {
 		const project = {
 			name: 'Side B',
 			featured: true,
-			// The image is a screenshot more often than not: no logo is better than that.
-			image_id: 'uuid-image',
+			project_images: [{ rendition_id: 'uuid-shot' }],
 			side_project_achievements: [],
 			side_project_technologies: []
 		};
@@ -142,13 +141,31 @@ describe('workSlides', () => {
 			work_experiences: [],
 			side_projects: [{ ...project, id: 41, logo_id: 'uuid-logo' }]
 		});
-		const [withImageOnly] = slidesFor({
+		const [withScreenshotOnly] = slidesFor({
 			work_experiences: [],
 			side_projects: [{ ...project, id: 42 }]
 		});
 
 		expect(withLogo.logo).toBe('/assets/uuid-logo');
-		expect(withImageOnly.logo).toBeNull();
+		expect(withScreenshotOnly.logo).toBeNull();
+	});
+
+	test("a project's screenshots reach its page in their order, the cover first", () => {
+		const [slide] = slidesFor({
+			work_experiences: [],
+			side_projects: [
+				{
+					id: 43,
+					name: 'Side C',
+					featured: true,
+					project_images: [{ rendition_id: 'uuid-cover' }, { rendition_id: 'uuid-second' }],
+					side_project_achievements: [],
+					side_project_technologies: []
+				}
+			]
+		});
+
+		expect(slide.images).toEqual(['/assets/uuid-cover', '/assets/uuid-second']);
 	});
 });
 

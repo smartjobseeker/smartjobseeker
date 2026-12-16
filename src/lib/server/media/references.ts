@@ -35,12 +35,10 @@ export const PUBLIC_RENDITION_REFERENCES = [
 	'work_experiences.banner_id',
 	'education.logo_id',
 	'education.banner_id',
-	'side_projects.image_id',
-	'side_projects.banner_id',
 	'side_projects.logo_id',
 	'work_experience_projects.logo_id',
-	'work_experience_projects.image_id',
-	'work_experience_projects.banner_id',
+	// A project's screenshots (server/media/gallery.ts).
+	'project_images.rendition_id',
 	// A post's cover. Public while the post is a draft too, like every slot
 	// here: the id is unguessable, and the post page is what publishes it.
 	'posts.cover_id',

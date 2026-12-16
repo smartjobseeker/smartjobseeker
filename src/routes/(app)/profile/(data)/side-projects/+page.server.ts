@@ -4,7 +4,7 @@ import { PROFILE_RESOURCES } from '#lib/server/profile/resources.ts';
 import { redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, asc } from 'drizzle-orm';
-import { side_projects, side_project_technologies } from '#lib/server/db/schema.ts';
+import { project_images, side_projects, side_project_technologies } from '#lib/server/db/schema.ts';
 
 export const load: PageServerLoad = async ({ parent }) => {
 	const layoutData = await parent();
@@ -21,6 +21,12 @@ export const load: PageServerLoad = async ({ parent }) => {
 		with: {
 			// Only counted, on the line under each card's dates.
 			side_project_achievements: { columns: { id: true } },
+			// The cover, the card's picture when the project has no logo.
+			project_images: {
+				columns: { rendition_id: true },
+				orderBy: [asc(project_images.sort), asc(project_images.id)],
+				limit: 1
+			},
 			side_project_technologies: {
 				orderBy: asc(side_project_technologies.sort)
 			}

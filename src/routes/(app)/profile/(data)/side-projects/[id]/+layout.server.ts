@@ -17,11 +17,8 @@ import {
 	side_project_technologies,
 	side_projects
 } from '#lib/server/db/schema.ts';
-import {
-	getSideProjectBannerUrl,
-	getSideProjectImageUrl,
-	getSideProjectLogoUrl
-} from '#lib/utils/entity-media-url.ts';
+import { getSideProjectLogoUrl } from '#lib/utils/entity-media-url.ts';
+import { listGallery } from '#lib/server/media/gallery.ts';
 
 export const load: LayoutServerLoad = async ({ params, parent, depends }) => {
 	const layoutData = await parent();
@@ -69,15 +66,13 @@ export const load: LayoutServerLoad = async ({ params, parent, depends }) => {
 		.where(eq(profile_document_projects.side_project_id, project.id));
 
 	const logoUrl = getSideProjectLogoUrl(project);
-	const imageUrl = getSideProjectImageUrl(project);
-	const bannerUrl = getSideProjectBannerUrl(project);
+	const images = await listGallery('side_project', project.id);
 
 	return {
 		project,
 		profileId: layoutData.selectedProfile.id,
 		sourceCount,
 		logoUrl,
-		imageUrl,
-		bannerUrl
+		images
 	};
 };

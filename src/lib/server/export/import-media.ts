@@ -11,7 +11,12 @@
 
 import { createMediaItem } from '#lib/server/media/items.ts';
 import { assignEntitySlot, resolveEntitySlot } from '#lib/server/media/slots.ts';
+import { addItemToGallery, isGalleryEntityType } from '#lib/server/media/gallery.ts';
+import { PROJECT_IMAGE_SPEC } from '#lib/media-library.ts';
 import { slotKey } from './import-media-library';
+
+/** A project's old slots that are screenshots now, as an archive names them. */
+const LEGACY_SCREENSHOT_FIELDS = new Set(['image_path', 'banner_path', 'image', 'banner']);
 import type { MediaFile } from './types';
 
 interface MediaImportResult {
@@ -73,6 +78,24 @@ export async function importMediaFiles(
 			if (!entityInfo) {
 				result.failed++;
 				result.errors.push(`No entity mapping for: ${manifest.path}`);
+				continue;
+			}
+
+			// A project's image and banner were slots in those archives; they are
+			// its first screenshots now, as migration 0138 made them.
+			if (
+				isGalleryEntityType(entityInfo.entityType) &&
+				LEGACY_SCREENSHOT_FIELDS.has(entityInfo.field)
+			) {
+				const item = await createMediaItem({
+					profileId,
+					kind: PROJECT_IMAGE_SPEC.kind,
+					label: null,
+					filename: manifest.path.split('/').pop() ?? 'image',
+					bytes: buffer
+				});
+				await addItemToGallery(entityInfo.entityType, entityInfo.entityId, item.id);
+				result.imported++;
 				continue;
 			}
 

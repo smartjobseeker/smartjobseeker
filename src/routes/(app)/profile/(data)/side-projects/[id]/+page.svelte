@@ -34,8 +34,6 @@
 	const loaded = untrack(() => data);
 
 	let logoUrl = $state(loaded.logoUrl);
-	let imageUrl = $state(loaded.imageUrl);
-	let bannerUrl = $state(loaded.bannerUrl);
 
 	let project = $derived(data.project);
 
@@ -416,8 +414,7 @@
 		entityType="side_project"
 		entityId={project.id}
 		bind:logoUrl
-		bind:imageUrl
-		bind:bannerUrl
+		images={data.images}
 		logoNote="The logo goes on the project's slide when it is featured on your site."
 		onChanged={() => void refreshAll()}
 	/>

@@ -84,7 +84,12 @@ vi.mock('#lib/server/files.ts', () => ({
 
 const COLUMNS = await import('../export-columns');
 const { buildMediaLibraryExport } = await import('../export-media-library');
-const { importMediaLibrary, restoreSlotRenditions } = await import('../import-media-library');
+const {
+	emptyMediaLibraryIdMaps,
+	importMediaLibrary,
+	restoreProjectGalleries,
+	restoreSlotRenditions
+} = await import('../import-media-library');
 
 type Row = Record<string, unknown>;
 
@@ -249,6 +254,23 @@ describe('the media library, exported and imported again', () => {
 		// One write: the unknown source and the empty one change nothing.
 		expect(updated).toHaveLength(1);
 		expect(updated[0].sql).toContain('profile_photo_id');
+	});
+
+	it('gives a project its screenshots back in order, without the ones it lost', async () => {
+		const maps = emptyMediaLibraryIdMaps();
+		maps.renditions.set('cover', 'new-cover');
+		maps.renditions.set('second', 'new-second');
+		inserted.length = 0;
+		await restoreProjectGalleries(maps, [
+			{ entityType: 'side_project', id: 5, sources: ['cover', 'gone', 'second', 'cover'] },
+			{ entityType: 'work_experience_project', id: 6, sources: [undefined, 'gone'] }
+		]);
+		// One insert: the project whose pictures all failed to come back gets none.
+		expect(inserted.map((row) => row.table)).toEqual(['project_images']);
+		expect(inserted[0].values).toEqual([
+			{ side_project_id: 5, rendition_id: 'new-cover', sort: 0 },
+			{ side_project_id: 5, rendition_id: 'new-second', sort: 1 }
+		]);
 	});
 
 	it('keeps a rendition whose shared preset this database lacks, as a free crop', async () => {

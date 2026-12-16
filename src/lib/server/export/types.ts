@@ -490,6 +490,9 @@ export interface ExportedWorkExperienceProject {
 	featured_result?: string | null;
 	/** Renditions by source id (see media_library). In no export before 2026-12-15. */
 	logo_id?: string;
+	/** Its screenshots, by source rendition id, the first its cover. In no export before 2026-12-16. */
+	images?: string[];
+	/** Its image and banner, in an export of 2026-12-15 only: the gallery's first two on import. */
 	image_id?: string;
 	banner_id?: string;
 	technologies: ExportedWorkExperienceProjectTechnology[];
@@ -515,11 +518,16 @@ export interface ExportedSideProject {
 	/** Files under `media/`, in an archive from before the media library. */
 	image_path?: string;
 	banner_path?: string;
-	/** Renditions by source id (see media_library). */
+	/**
+	 * Its image and banner by source rendition id, in an export from before
+	 * 2026-12-16: they become the first two screenshots on import.
+	 */
 	image_id?: string;
 	banner_id?: string;
 	/** In no export before 2026-11-10. */
 	logo_id?: string;
+	/** Its screenshots, by source rendition id, the first its cover. In no export before 2026-12-16. */
+	images?: string[];
 	tags?: unknown;
 	/** On the site's Selected work. In no export before 2026-11-09. */
 	featured?: boolean;

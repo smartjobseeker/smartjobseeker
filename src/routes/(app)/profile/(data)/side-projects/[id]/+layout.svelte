@@ -79,10 +79,10 @@
 		</a>
 		<div class="mt-2 flex items-center gap-3">
 			<!-- The logo where there is one, as a role's page shows its employer's. -->
-			{#if data.logoUrl ?? data.imageUrl}
+			{#if data.logoUrl ?? data.images[0]?.url}
 				<img
-					src={data.logoUrl ?? data.imageUrl}
-					alt="{data.project.name} {data.logoUrl ? 'logo' : 'image'}"
+					src={data.logoUrl ?? data.images[0]?.url}
+					alt="{data.project.name} {data.logoUrl ? 'logo' : 'screenshot'}"
 					class="h-10 w-10 rounded-lg object-cover"
 				/>
 			{:else}

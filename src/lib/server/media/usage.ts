@@ -45,7 +45,7 @@ const SLOT_WORDS: Record<string, string> = {
 	photo: 'Profile photo',
 	logo: 'Logo',
 	banner: 'Banner',
-	image: 'Image'
+	screenshot: 'Screenshot'
 };
 
 /** Every use of every item of a profile, or of the given items only. */
@@ -85,21 +85,20 @@ export async function mediaUsage(profileId: number, itemIds?: number[]): Promise
 		SELECT r.item_id, r.id::text, 'side_project', s.id, s.name::text, 'logo', NULL, NULL
 		  FROM r JOIN side_projects s ON s.logo_id = r.id
 		UNION ALL
-		SELECT r.item_id, r.id::text, 'side_project', s.id, s.name::text, 'image', NULL, NULL
-		  FROM r JOIN side_projects s ON s.image_id = r.id
+		SELECT r.item_id, r.id::text, 'side_project', s.id, s.name::text, 'screenshot', NULL, NULL
+		  FROM r
+		  JOIN project_images pi ON pi.rendition_id = r.id
+		  JOIN side_projects s ON s.id = pi.side_project_id
 		UNION ALL
-		SELECT r.item_id, r.id::text, 'side_project', s.id, s.name::text, 'banner', NULL, NULL
-		  FROM r JOIN side_projects s ON s.banner_id = r.id
+		SELECT r.item_id, r.id::text, 'work_experience_project', wp.id, wp.name::text, 'logo',
+		       NULL, wp.work_experience_id
+		  FROM r JOIN work_experience_projects wp ON wp.logo_id = r.id
 		UNION ALL
-		SELECT r.item_id, r.id::text, 'work_experience_project', wp.id, wp.name::text, slot.name,
+		SELECT r.item_id, r.id::text, 'work_experience_project', wp.id, wp.name::text, 'screenshot',
 		       NULL, wp.work_experience_id
 		  FROM r
-		  JOIN work_experience_projects wp
-		    ON r.id IN (wp.logo_id, wp.image_id, wp.banner_id)
-		 CROSS JOIN LATERAL (
-		       VALUES ('logo', wp.logo_id), ('image', wp.image_id), ('banner', wp.banner_id)
-		 ) AS slot(name, rendition)
-		 WHERE slot.rendition = r.id
+		  JOIN project_images pi ON pi.rendition_id = r.id
+		  JOIN work_experience_projects wp ON wp.id = pi.work_experience_project_id
 		UNION ALL
 		SELECT r.item_id, r.id::text, 'post', po.id, po.title::text, 'cover', NULL, NULL
 		  FROM r JOIN posts po ON po.cover_id = r.id

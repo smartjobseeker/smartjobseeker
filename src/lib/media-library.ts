@@ -194,21 +194,43 @@ export const ENTITY_MEDIA_SLOTS = {
 		logo: { label: 'Logo', kind: 'logo', maxEdge: 800 },
 		banner: { label: 'Banner', kind: 'banner', maxEdge: 1600 }
 	},
+	// A project's screenshots are a list rather than a slot: PROJECT_IMAGE_SPEC.
 	side_project: {
-		logo: { label: 'Logo', kind: 'logo', maxEdge: 800 },
-		image: { label: 'Image', kind: 'other', maxEdge: 800 },
-		banner: { label: 'Banner', kind: 'banner', maxEdge: 1600 }
+		logo: { label: 'Logo', kind: 'logo', maxEdge: 800 }
 	},
 	work_experience_project: {
-		logo: { label: 'Logo', kind: 'logo', maxEdge: 800 },
-		image: { label: 'Image', kind: 'other', maxEdge: 800 },
-		banner: { label: 'Banner', kind: 'banner', maxEdge: 1600 }
+		logo: { label: 'Logo', kind: 'logo', maxEdge: 800 }
 	},
 	// A blog post's cover, the shape of a link preview so one picture does both.
 	post: {
 		cover: { label: 'Cover', kind: 'banner', maxEdge: 1600, aspect: 1200 / 630 }
 	}
 } as const satisfies Record<string, Record<string, MediaSlotSpec>>;
+
+/**
+ * A screenshot in a project's gallery (sjs-ops planning/PROJECT-GALLERY.md):
+ * drawn whole, as wide as a post's body picture. The site crops the cover to
+ * its frame, so the first picture needs no crop of its own.
+ */
+export const PROJECT_IMAGE_SPEC: MediaSlotSpec = {
+	label: 'Screenshot',
+	kind: 'other',
+	maxEdge: 1600
+};
+
+/** The entity types that have a gallery of screenshots. */
+export const GALLERY_ENTITY_TYPES = ['side_project', 'work_experience_project'] as const;
+export type GalleryEntityType = (typeof GALLERY_ENTITY_TYPES)[number];
+
+/** One screenshot of a project, as the editor and the site show it. */
+export interface ProjectImageView {
+	renditionId: string;
+	url: string;
+	width: number;
+	height: number;
+	/** The library item's label, the picture's alt text. */
+	alt: string;
+}
 
 export type MediaEntityType = keyof typeof ENTITY_MEDIA_SLOTS;
 

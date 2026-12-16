@@ -287,10 +287,9 @@ export const ROLE_PROJECT_COLUMNS = {
 	featured_sort: true,
 	featured_summary: true,
 	featured_result: true,
-	// Renditions by source id, mapped on import like `profile_photo_id`.
-	logo_id: true,
-	image_id: true,
-	banner_id: true
+	// A rendition by source id, mapped on import like `profile_photo_id`. Its
+	// screenshots are `project_images`, exported as the project's `images`.
+	logo_id: true
 } as const satisfies Decided<typeof work_experience_projects>;
 
 export const ROLE_PROJECT_TECHNOLOGY_COLUMNS = {
@@ -322,9 +321,8 @@ export const SIDE_PROJECT_COLUMNS = {
 	featured_sort: true,
 	featured_summary: true,
 	featured_result: true,
-	// Renditions by source id, mapped on import like `profile_photo_id`.
-	image_id: true,
-	banner_id: true,
+	// A rendition by source id, mapped on import like `profile_photo_id`. Its
+	// screenshots are `project_images`, exported as the project's `images`.
 	logo_id: true
 } as const satisfies Decided<typeof side_projects>;
 

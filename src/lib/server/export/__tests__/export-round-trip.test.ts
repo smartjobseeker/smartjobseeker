@@ -125,7 +125,8 @@ function profileWithEverything(): Row {
 		work_experience_technologies: [row(COLUMNS.ROLE_TECHNOLOGY_COLUMNS)],
 		work_experience_projects: [
 			row(COLUMNS.ROLE_PROJECT_COLUMNS, {
-				work_experience_project_technologies: [row(COLUMNS.ROLE_PROJECT_TECHNOLOGY_COLUMNS)]
+				work_experience_project_technologies: [row(COLUMNS.ROLE_PROJECT_TECHNOLOGY_COLUMNS)],
+				project_images: [{ rendition_id: 'rendition value' }]
 			})
 		]
 	});
@@ -141,7 +142,8 @@ function profileWithEverything(): Row {
 		side_projects: [
 			row(COLUMNS.SIDE_PROJECT_COLUMNS, {
 				side_project_achievements: [row(COLUMNS.SIDE_PROJECT_ACHIEVEMENT_COLUMNS)],
-				side_project_technologies: [row(COLUMNS.SIDE_PROJECT_TECHNOLOGY_COLUMNS)]
+				side_project_technologies: [row(COLUMNS.SIDE_PROJECT_TECHNOLOGY_COLUMNS)],
+				project_images: [{ rendition_id: 'rendition value' }]
 			})
 		],
 		educations: [row(COLUMNS.EDUCATION_COLUMNS)],
@@ -165,8 +167,8 @@ const SET_AFTER_INSERT: Record<string, string[]> = {
 	profiles: ['profile_photo_id'],
 	work_experiences: ['logo_id', 'banner_id'],
 	education: ['logo_id', 'banner_id'],
-	side_projects: ['image_id', 'banner_id', 'logo_id'],
-	work_experience_projects: ['logo_id', 'image_id', 'banner_id']
+	side_projects: ['logo_id'],
+	work_experience_projects: ['logo_id']
 };
 
 /** Carried under another name in the payload. */

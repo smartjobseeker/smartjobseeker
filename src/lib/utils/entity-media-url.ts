@@ -52,15 +52,11 @@ export function getSideProjectLogoUrl(project: { logo_id?: string | null }): str
 }
 
 /**
- * Get side project image URL
+ * A project's cover: the first of its screenshots, from a row loaded with its
+ * `project_images` in order. A side project's or a role's project.
  */
-export function getSideProjectImageUrl(project: { image_id?: string | null }): string | null {
-	return getEntityMediaUrl(project.image_id);
-}
-
-/**
- * Get side project banner URL
- */
-export function getSideProjectBannerUrl(project: { banner_id?: string | null }): string | null {
-	return getEntityMediaUrl(project.banner_id);
+export function getProjectCoverUrl(project: {
+	project_images?: { rendition_id: string }[] | null;
+}): string | null {
+	return getEntityMediaUrl(project.project_images?.[0]?.rendition_id);
 }

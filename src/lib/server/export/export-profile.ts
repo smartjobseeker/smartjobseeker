@@ -47,6 +47,11 @@ import type {
 /**
  * Build profile export data
  */
+/** A project's screenshots as an archive lists them: source rendition ids, in order. */
+function screenshotIds(rows: { rendition_id: string }[]): string[] | undefined {
+	return rows.length ? rows.map((row) => row.rendition_id) : undefined;
+}
+
 export async function buildProfileExport(
 	profileId: number,
 	options: ExportContentOptions = {}
@@ -121,6 +126,10 @@ export async function buildProfileExport(
 							work_experience_project_technologies: {
 								columns: ROLE_PROJECT_TECHNOLOGY_COLUMNS,
 								orderBy: (t, { asc }) => asc(t.sort)
+							},
+							project_images: {
+								columns: { rendition_id: true },
+								orderBy: (t, { asc }) => [asc(t.sort), asc(t.id)]
 							}
 						},
 						orderBy: (t, { asc }) => asc(t.sort)
@@ -138,6 +147,10 @@ export async function buildProfileExport(
 					side_project_technologies: {
 						columns: SIDE_PROJECT_TECHNOLOGY_COLUMNS,
 						orderBy: (t, { asc }) => asc(t.sort)
+					},
+					project_images: {
+						columns: { rendition_id: true },
+						orderBy: (t, { asc }) => [asc(t.sort), asc(t.id)]
 					}
 				},
 				orderBy: (t, { asc, desc }) => [asc(t.sort), desc(t.start_date)]
@@ -408,8 +421,7 @@ export async function buildProfileExport(
 				featured_summary: p.featured_summary || undefined,
 				featured_result: p.featured_result || undefined,
 				logo_id: p.logo_id || undefined,
-				image_id: p.image_id || undefined,
-				banner_id: p.banner_id || undefined,
+				images: screenshotIds(p.project_images),
 				technologies: p.work_experience_project_technologies.map((t) => ({
 					sort: t.sort,
 					name: t.name || undefined,
@@ -429,9 +441,8 @@ export async function buildProfileExport(
 			stars: proj.stars,
 			summary: proj.summary || undefined,
 			repo_url: proj.repo_url || undefined,
-			image_id: proj.image_id || undefined,
-			banner_id: proj.banner_id || undefined,
 			logo_id: proj.logo_id || undefined,
+			images: screenshotIds(proj.project_images),
 			tags: proj.tags,
 			featured: proj.featured || undefined,
 			featured_sort: proj.featured_sort ?? undefined,

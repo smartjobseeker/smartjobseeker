@@ -98,8 +98,6 @@
 	} | null>(null);
 
 	let logoUrl = $state(loaded.logoUrl);
-	let imageUrl = $state(loaded.imageUrl);
-	let bannerUrl = $state(loaded.bannerUrl);
 
 	/**
 	 * An answered question lands in `outcome`, whose placeholder is literally
@@ -268,8 +266,7 @@
 		entityType="work_experience_project"
 		entityId={data.project.id}
 		bind:logoUrl
-		bind:imageUrl
-		bind:bannerUrl
+		images={data.images}
 		logoNote="The logo goes on the project's slide when it is featured on your site, in place of the employer's."
 		onChanged={() => void refreshAll()}
 	/>

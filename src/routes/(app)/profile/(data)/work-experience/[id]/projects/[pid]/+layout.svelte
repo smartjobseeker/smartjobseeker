@@ -89,10 +89,10 @@
 		</a>
 		<div class="mt-1 flex items-center gap-3">
 			<!-- The project's own picture where it has one, as a side project's page shows. -->
-			{#if data.logoUrl ?? data.imageUrl}
+			{#if data.logoUrl ?? data.images[0]?.url}
 				<img
-					src={data.logoUrl ?? data.imageUrl}
-					alt="{data.project.name} {data.logoUrl ? 'logo' : 'image'}"
+					src={data.logoUrl ?? data.images[0]?.url}
+					alt="{data.project.name} {data.logoUrl ? 'logo' : 'screenshot'}"
 					class="h-10 w-10 rounded-lg object-cover"
 				/>
 			{/if}

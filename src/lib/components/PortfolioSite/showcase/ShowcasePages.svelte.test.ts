@@ -176,6 +176,7 @@ describe("A featured work's own page", () => {
 		story: ['Rewrote the payments.', 'Then the refunds.'],
 		outcome: ['Checkout got faster.'],
 		points: [],
+		images: [] as string[],
 		technologies: ['Python'],
 		summary: 'Rewrote the payments.',
 		result: 'Checkout got faster.',
@@ -192,5 +193,17 @@ describe("A featured work's own page", () => {
 		expect(c.querySelector('a.work-back')?.getAttribute('href')).toBe(
 			'/p/alex/portfolio#pf-featured'
 		);
+		expect(c.querySelector('.work-cover')).toBeNull();
+	});
+
+	test('shows the cover above the story and the other screenshots after it', () => {
+		const c = site(
+			'home',
+			{},
+			{ work: { ...work, images: ['/assets/a', '/assets/b', '/assets/c'] }, backHref: null }
+		);
+		expect(c.querySelector('.work-cover img')?.getAttribute('src')).toBe('/assets/a');
+		const rest = [...c.querySelectorAll('.work-shots img')].map((img) => img.getAttribute('src'));
+		expect(rest).toEqual(['/assets/b', '/assets/c']);
 	});
 });

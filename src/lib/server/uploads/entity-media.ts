@@ -1,7 +1,7 @@
 /**
  * The image slots on profile rows: a profile's photo, the logos and banners of
- * roles and education, a project's logo, image and banner (a side project's
- * and a role's).
+ * roles and education, a project's logo (a side project's and a role's). A
+ * project's screenshots are a list rather than a slot: server/media/gallery.ts.
  *
  * Since 2026-11 a slot points at a media library rendition rather than holding
  * its own shrunk copy (see planning/MEDIA-LIBRARY.md and server/media/). An

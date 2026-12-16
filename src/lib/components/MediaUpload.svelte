@@ -1,6 +1,6 @@
 <!--
-	One image slot on a profile row: the profile photo, a role's logo, a side
-	project's banner.
+	One image slot on a profile row: the profile photo, a role's logo, a post's
+	cover.
 
 	Dropping or choosing a file puts it in the profile's media library and shows
 	all of it here. "Choose from library" opens the picker: any picture already
@@ -18,7 +18,7 @@
 	interface Props {
 		entityType: string;
 		entityId: number;
-		/** The slot's name: photo, logo, banner or image. */
+		/** The slot's name: photo, logo or banner. */
 		field: string;
 		currentUrl?: string | null;
 		label?: string;

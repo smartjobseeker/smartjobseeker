@@ -10,7 +10,7 @@
 	import ItemCard from '../../components/ItemCard.svelte';
 	import EntryMeta from '../../components/EntryMeta.svelte';
 	import ReorderableList from '../../components/ReorderableList.svelte';
-	import { getSideProjectImageUrl, getSideProjectLogoUrl } from '#lib/utils/entity-media-url.ts';
+	import { getProjectCoverUrl, getSideProjectLogoUrl } from '#lib/utils/entity-media-url.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -255,8 +255,8 @@
 						id={project.id}
 						href={resolve('/(app)/profile/(data)/side-projects/[id]', { id: String(project.id) })}
 						icon={faLightbulb}
-						imageUrl={getSideProjectLogoUrl(project) ?? getSideProjectImageUrl(project)}
-						imageAlt="{project.name} {getSideProjectLogoUrl(project) ? 'logo' : 'image'}"
+						imageUrl={getSideProjectLogoUrl(project) ?? getProjectCoverUrl(project)}
+						imageAlt="{project.name} {getSideProjectLogoUrl(project) ? 'logo' : 'screenshot'}"
 					>
 						{#snippet title()}
 							{project.name}

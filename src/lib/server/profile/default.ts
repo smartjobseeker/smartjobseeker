@@ -16,6 +16,7 @@ import {
 	profiles,
 	profile_field_variants,
 	profile_versions,
+	project_images,
 	references,
 	side_projects,
 	side_project_achievements,
@@ -57,6 +58,15 @@ const FIELD_VARIANT_ORDER = [asc(profile_field_variants.sort), asc(profile_field
 const WORK_ORDER = [asc(work_experiences.sort), desc(work_experiences.start_date)];
 const EDUCATION_ORDER = [asc(education.sort), desc(education.start_date)];
 const SIDE_PROJECT_ORDER = [asc(side_projects.sort), desc(side_projects.start_date)];
+/**
+ * A project's screenshots, the first its cover: their rendition ids only, which
+ * is all a page needs to link `/assets/<id>` (sjs-ops planning/PROJECT-GALLERY.md).
+ */
+const PROJECT_IMAGE_ORDER = [asc(project_images.sort), asc(project_images.id)];
+const PROJECT_IMAGES = {
+	columns: { rendition_id: true as const },
+	orderBy: PROJECT_IMAGE_ORDER
+};
 
 const PROFILE_INCLUDE = {
 	languages: { orderBy: asc(languages.sort) },
@@ -90,7 +100,8 @@ const PROFILE_INCLUDE = {
 				with: {
 					work_experience_project_technologies: {
 						orderBy: asc(work_experience_project_technologies.sort)
-					}
+					},
+					project_images: PROJECT_IMAGES
 				},
 				orderBy: asc(work_experience_projects.sort)
 			}
@@ -101,7 +112,8 @@ const PROFILE_INCLUDE = {
 	side_projects: {
 		with: {
 			side_project_achievements: { orderBy: asc(side_project_achievements.sort) },
-			side_project_technologies: { orderBy: asc(side_project_technologies.sort) }
+			side_project_technologies: { orderBy: asc(side_project_technologies.sort) },
+			project_images: PROJECT_IMAGES
 		},
 		orderBy: SIDE_PROJECT_ORDER
 	},
