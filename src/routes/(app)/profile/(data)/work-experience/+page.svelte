@@ -1,13 +1,13 @@
 <script lang="ts">
-	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import type { ActionData, PageData } from './$types';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faBriefcase, faExternalLink, faPencil } from '@fortawesome/free-solid-svg-icons';
+	import { faBriefcase } from '@fortawesome/free-solid-svg-icons';
 	import SectionHeader from '../../components/SectionHeader.svelte';
 	import EmptyState from '../../components/EmptyState.svelte';
 	import ItemCard from '../../components/ItemCard.svelte';
+	import EntryMeta from '../../components/EntryMeta.svelte';
 	import ReorderableList from '../../components/ReorderableList.svelte';
 	import { getWorkExperienceLogoUrl } from '#lib/utils/entity-media-url.ts';
 	import { rolePlace } from '#lib/work-mode.ts';
@@ -15,7 +15,6 @@
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	let experiences = $derived(data.experiences);
-	let expandedId = $state<number | null>(null);
 	let showAddForm = $state(false);
 	let reorderMode = $state(false);
 
@@ -36,10 +35,6 @@
 			month: 'short',
 			year: 'numeric'
 		});
-	}
-
-	function toggleExpand(id: number) {
-		expandedId = expandedId === id ? null : id;
 	}
 
 	function resetAddForm() {
@@ -272,8 +267,7 @@
 				{#each experiences as exp (exp.id)}
 					<ItemCard
 						id={exp.id}
-						{expandedId}
-						onToggle={toggleExpand}
+						href={resolve('/(app)/profile/(data)/work-experience/[id]', { id: String(exp.id) })}
 						icon={faBriefcase}
 						imageUrl={getWorkExperienceLogoUrl(exp)}
 						imageAlt="{exp.name} logo"
@@ -296,72 +290,18 @@
 								'Present'}
 						{/snippet}
 
-						{#snippet expandedContent()}
-							<!-- Website link in top right -->
-							{#if exp.website}
-								<ExternalLink
-									href={exp.website}
-									target="_blank"
-									rel="noopener"
-									class="absolute top-3 right-3 flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-1.5 text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-border)]"
-								>
-									Website
-									<FontAwesomeIcon icon={faExternalLink} class="h-3 w-3" />
-								</ExternalLink>
-							{/if}
-
-							{#if exp.summary}
-								<div>
-									<p class="mb-1 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase">
-										Summary
-									</p>
-									<p class="text-sm text-[var(--dash-text)]">{exp.summary}</p>
-								</div>
-							{/if}
-
-							{#if exp.work_experience_technologies.length > 0}
-								<div>
-									<p class="mb-2 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase">
-										Technologies
-									</p>
-									<div class="flex flex-wrap gap-1">
-										{#each exp.work_experience_technologies as tech (tech.id)}
-											<span
-												class="rounded bg-[var(--dash-bg)] px-2 py-1 text-xs text-[var(--dash-text)]"
-											>
-												{tech.name}
-											</span>
-										{/each}
-									</div>
-								</div>
-							{/if}
-
-							{#if exp.work_experience_achievements.length > 0}
-								<div>
-									<p class="mb-2 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase">
-										Achievements
-									</p>
-									<ul class="space-y-1 text-sm text-[var(--dash-text)]">
-										{#each exp.work_experience_achievements as achievement (achievement.id)}
-											<li class="flex items-start gap-2">
-												<span class="mt-1 text-[var(--dash-primary)]">•</span>
-												<span>{achievement.description}</span>
-											</li>
-										{/each}
-									</ul>
-								</div>
-							{/if}
-						{/snippet}
-
-						{#snippet headerActions()}
-							<a
-								href={resolve('/(app)/profile/(data)/work-experience/[id]', { id: String(exp.id) })}
-								class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-								aria-label="Edit"
-								onclick={(e) => e.stopPropagation()}
-							>
-								<FontAwesomeIcon icon={faPencil} class="h-4 w-4" />
-							</a>
+						{#snippet meta()}
+							<EntryMeta
+								counts={[
+									[exp.work_experience_achievements.length, 'achievement', 'achievements'],
+									[exp.work_experience_projects.length, 'project', 'projects'],
+									[exp.work_experience_technologies.length, 'technology', 'technologies']
+								]}
+								missing={exp.work_experience_achievements.length === 0 &&
+								exp.work_experience_projects.length === 0
+									? 'No achievements or projects yet'
+									: null}
+							/>
 						{/snippet}
 					</ItemCard>
 				{/each}

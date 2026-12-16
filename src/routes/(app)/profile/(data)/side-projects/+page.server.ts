@@ -4,11 +4,7 @@ import { PROFILE_RESOURCES } from '#lib/server/profile/resources.ts';
 import { redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, asc } from 'drizzle-orm';
-import {
-	side_projects,
-	side_project_achievements,
-	side_project_technologies
-} from '#lib/server/db/schema.ts';
+import { side_projects, side_project_technologies } from '#lib/server/db/schema.ts';
 
 export const load: PageServerLoad = async ({ parent }) => {
 	const layoutData = await parent();
@@ -23,9 +19,8 @@ export const load: PageServerLoad = async ({ parent }) => {
 		// the write layer's append placement cannot disagree about it.
 		orderBy: PROFILE_RESOURCES.side_project.orderBy,
 		with: {
-			side_project_achievements: {
-				orderBy: asc(side_project_achievements.sort)
-			},
+			// Only counted, on the line under each card's dates.
+			side_project_achievements: { columns: { id: true } },
 			side_project_technologies: {
 				orderBy: asc(side_project_technologies.sort)
 			}

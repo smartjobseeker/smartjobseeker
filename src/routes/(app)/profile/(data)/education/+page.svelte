@@ -1,10 +1,8 @@
 <script lang="ts">
-	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import type { ActionData, PageData } from './$types';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
-	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faExternalLink, faGraduationCap, faPencil } from '@fortawesome/free-solid-svg-icons';
+	import { faGraduationCap } from '@fortawesome/free-solid-svg-icons';
 	import SectionHeader from '../../components/SectionHeader.svelte';
 	import EmptyState from '../../components/EmptyState.svelte';
 	import ItemCard from '../../components/ItemCard.svelte';
@@ -13,7 +11,6 @@
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	let education = $derived(data.education);
-	let expandedId = $state<number | null>(null);
 	let showAddForm = $state(false);
 
 	// Form states for new entry
@@ -34,10 +31,6 @@
 			month: 'short',
 			year: 'numeric'
 		});
-	}
-
-	function toggleExpand(id: number) {
-		expandedId = expandedId === id ? null : id;
 	}
 
 	function resetAddForm() {
@@ -264,8 +257,7 @@
 			{#each education as edu (edu.id)}
 				<ItemCard
 					id={edu.id}
-					{expandedId}
-					onToggle={toggleExpand}
+					href={resolve('/(app)/profile/(data)/education/[id]', { id: String(edu.id) })}
 					icon={faGraduationCap}
 					imageUrl={getEducationLogoUrl(edu)}
 					imageAlt="{edu.institution} logo"
@@ -292,50 +284,10 @@
 					{#snippet dateline()}
 						{formatDisplayDate(edu.start_date) || 'N/A'} – {formatDisplayDate(edu.end_date) ||
 							'Present'}
-					{/snippet}
-
-					{#snippet expandedContent()}
-						<!-- Website link in top right -->
-						{#if edu.url}
-							<ExternalLink
-								href={edu.url}
-								target="_blank"
-								rel="noopener"
-								class="absolute top-3 right-3 flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-1.5 text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-border)]"
-							>
-								Website
-								<FontAwesomeIcon icon={faExternalLink} class="h-3 w-3" />
-							</ExternalLink>
-						{/if}
-
 						{#if edu.location}
-							<div>
-								<p class="mb-1 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase">
-									Location
-								</p>
-								<p class="text-sm text-[var(--dash-text)]">{edu.location}</p>
-							</div>
+							<span class="text-[var(--dash-text-muted)]">•</span>
+							{edu.location}
 						{/if}
-
-						{#if edu.summary}
-							<div>
-								<p class="mb-1 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase">
-									Summary
-								</p>
-								<p class="text-sm text-[var(--dash-text)]">{edu.summary}</p>
-							</div>
-						{/if}
-					{/snippet}
-
-					{#snippet headerActions()}
-						<a
-							href={resolve('/(app)/profile/(data)/education/[id]', { id: String(edu.id) })}
-							class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-							aria-label="Edit"
-							onclick={(e) => e.stopPropagation()}
-						>
-							<FontAwesomeIcon icon={faPencil} class="h-4 w-4" />
-						</a>
 					{/snippet}
 				</ItemCard>
 			{/each}

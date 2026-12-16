@@ -32,7 +32,7 @@ describe('a project interview across a refresh', () => {
 
 		await page.goto('/profile/work-experience');
 		await page.waitForLoadState('networkidle');
-		await page.getByRole('link', { name: 'Edit' }).first().click();
+		await page.locator('a[href^="/profile/work-experience/"]').first().click();
 		await page.waitForURL(/\/profile\/work-experience\/\d+$/);
 		await page.waitForLoadState('networkidle');
 

@@ -1,22 +1,20 @@
 <script lang="ts">
-	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import type { ActionData, PageData } from './$types';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faExternalLink, faLightbulb, faPencil, faStar } from '@fortawesome/free-solid-svg-icons';
+	import { faLightbulb, faStar } from '@fortawesome/free-solid-svg-icons';
 	import SectionHeader from '../../components/SectionHeader.svelte';
 	import EmptyState from '../../components/EmptyState.svelte';
 	import ConfirmModal from '../../components/ConfirmModal.svelte';
 	import ItemCard from '../../components/ItemCard.svelte';
+	import EntryMeta from '../../components/EntryMeta.svelte';
 	import ReorderableList from '../../components/ReorderableList.svelte';
 	import { getSideProjectImageUrl, getSideProjectLogoUrl } from '#lib/utils/entity-media-url.ts';
-	import { formatProjectUrl } from '#lib/tools/url-utils.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	let projects = $derived(data.projects);
-	let expandedId = $state<number | null>(null);
 	let showAddForm = $state(false);
 	let deleteId = $state<number | null>(null);
 	let reorderMode = $state(false);
@@ -37,10 +35,6 @@
 			month: 'short',
 			year: 'numeric'
 		});
-	}
-
-	function toggleExpand(id: number) {
-		expandedId = expandedId === id ? null : id;
 	}
 
 	function resetAddForm() {
@@ -259,8 +253,7 @@
 				{#each projects as project (project.id)}
 					<ItemCard
 						id={project.id}
-						{expandedId}
-						onToggle={toggleExpand}
+						href={resolve('/(app)/profile/(data)/side-projects/[id]', { id: String(project.id) })}
 						icon={faLightbulb}
 						imageUrl={getSideProjectLogoUrl(project) ?? getSideProjectImageUrl(project)}
 						imageAlt="{project.name} {getSideProjectLogoUrl(project) ? 'logo' : 'image'}"
@@ -295,66 +288,13 @@
 							) || 'Present'}
 						{/snippet}
 
-						{#snippet expandedContent()}
-							<!-- URL link in top right -->
-							{#if project.url}
-								<ExternalLink
-									href={project.url}
-									target="_blank"
-									rel="noopener"
-									class="absolute top-3 right-3 flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-1.5 text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-border)]"
-								>
-									{formatProjectUrl(project.url).displayLabel}
-									<FontAwesomeIcon icon={faExternalLink} class="h-3 w-3" />
-								</ExternalLink>
-							{/if}
-
-							{#if project.project_role}
-								<div>
-									<p class="mb-1 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase">
-										Your role
-									</p>
-									<p class="text-sm text-[var(--dash-text)]">{project.project_role}</p>
-								</div>
-							{/if}
-
-							{#if project.summary}
-								<div>
-									<p class="mb-1 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase">
-										Summary
-									</p>
-									<p class="text-sm text-[var(--dash-text)]">{project.summary}</p>
-								</div>
-							{/if}
-
-							{#if project.side_project_achievements.length > 0}
-								<div>
-									<p class="mb-2 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase">
-										Achievements
-									</p>
-									<ul class="space-y-1 text-sm text-[var(--dash-text)]">
-										{#each project.side_project_achievements as achievement (achievement.id)}
-											<li class="flex items-start gap-2">
-												<span class="mt-1 text-[var(--dash-primary)]">•</span>
-												<span>{achievement.description}</span>
-											</li>
-										{/each}
-									</ul>
-								</div>
-							{/if}
-						{/snippet}
-
-						{#snippet headerActions()}
-							<a
-								href={resolve('/(app)/profile/(data)/side-projects/[id]', {
-									id: String(project.id)
-								})}
-								class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-								aria-label="Edit"
-								onclick={(e) => e.stopPropagation()}
-							>
-								<FontAwesomeIcon icon={faPencil} class="h-4 w-4" />
-							</a>
+						{#snippet meta()}
+							<EntryMeta
+								counts={[[project.side_project_achievements.length, 'achievement', 'achievements']]}
+								missing={!project.summary && project.side_project_achievements.length === 0
+									? 'No summary or achievements yet'
+									: null}
+							/>
 						{/snippet}
 					</ItemCard>
 				{/each}

@@ -3,12 +3,8 @@ import { sectionActions } from '../section-actions';
 import { PROFILE_RESOURCES } from '#lib/server/profile/resources.ts';
 import { redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { eq, asc } from 'drizzle-orm';
-import {
-	work_experiences,
-	work_experience_achievements,
-	work_experience_technologies
-} from '#lib/server/db/schema.ts';
+import { eq } from 'drizzle-orm';
+import { work_experiences } from '#lib/server/db/schema.ts';
 
 export const load: PageServerLoad = async ({ parent }) => {
 	const layoutData = await parent();
@@ -22,13 +18,11 @@ export const load: PageServerLoad = async ({ parent }) => {
 		// The list order is declared with the section itself, so the page and
 		// the write layer's append placement cannot disagree about it.
 		orderBy: PROFILE_RESOURCES.work_experience.orderBy,
+		// The children are only counted, on the line under each card's dates.
 		with: {
-			work_experience_achievements: {
-				orderBy: asc(work_experience_achievements.sort)
-			},
-			work_experience_technologies: {
-				orderBy: asc(work_experience_technologies.sort)
-			}
+			work_experience_achievements: { columns: { id: true } },
+			work_experience_projects: { columns: { id: true } },
+			work_experience_technologies: { columns: { id: true } }
 		}
 	});
 

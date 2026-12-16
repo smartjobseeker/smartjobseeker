@@ -18,7 +18,17 @@
 		badges?: Snippet;
 		subtitle?: Snippet;
 		dateline?: Snippet;
+		/** A muted line under the dateline: counts, or what the entry still lacks. */
+		meta?: Snippet;
 		headerActions?: Snippet;
+		/**
+		 * The entry's own page. The whole card becomes a link to it, with a
+		 * chevron in place of the expand toggle, for sections edited on a page
+		 * of their own: they open it, and a read-only expand is a worse preview
+		 * of what the CV shows. Ignores onToggle, expandedContent and
+		 * headerActions, which would be controls inside a link.
+		 */
+		href?: string;
 		expandedContent?: Snippet;
 		editContent?: Snippet;
 		footer?: Snippet;
@@ -37,14 +47,16 @@
 		badges,
 		subtitle,
 		dateline,
+		meta,
 		headerActions,
+		href,
 		expandedContent,
 		editContent,
 		footer
 	}: Props = $props();
 
-	let expanded = $derived(expandedId === id);
-	let expandable = $derived(!!onToggle && (!!expandedContent || !!editContent));
+	let expanded = $derived(!href && expandedId === id);
+	let expandable = $derived(!href && !!onToggle && (!!expandedContent || !!editContent));
 
 	function handleToggle() {
 		onToggle?.(id);
@@ -57,6 +69,66 @@
 		<div class="p-3 sm:p-4">
 			{@render editContent()}
 		</div>
+	{:else if href}
+		<!-- The whole card opens the entry's page. The caller passes href already
+		     resolved; the rule only sees resolve() written in the attribute. -->
+		<!-- eslint-disable svelte/no-navigation-without-resolve -->
+		<a
+			{href}
+			class="group flex items-start gap-3 p-3 transition-colors hover:bg-[var(--dash-bg)] sm:p-4"
+		>
+			<!-- Logo left on desktop; on mobile the text comes first -->
+			<div class="flex-shrink-0">
+				{#if imageUrl}
+					<img src={imageUrl} alt={imageAlt} class="h-12 w-12 rounded-lg object-cover" />
+				{:else}
+					<div class="flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--dash-bg)]">
+						<FontAwesomeIcon {icon} class="h-6 w-6 {iconColor}" />
+					</div>
+				{/if}
+			</div>
+
+			<div class="min-w-0 flex-1 max-md:-order-1">
+				<h3
+					class="line-clamp-2 text-sm font-medium text-[var(--dash-text)] group-hover:text-[var(--dash-primary)] sm:truncate sm:text-base"
+				>
+					{@render title()}
+					{#if badges}
+						{@render badges()}
+					{/if}
+				</h3>
+
+				{#if subtitle}
+					<div
+						class="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--dash-text-secondary)] sm:gap-3 sm:text-sm"
+					>
+						{@render subtitle()}
+					</div>
+				{/if}
+
+				{#if dateline}
+					<div class="mt-1.5 text-xs text-[var(--dash-text-muted)] sm:mt-2 sm:text-sm">
+						{@render dateline()}
+					</div>
+				{/if}
+
+				{#if meta}
+					<div
+						class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-[var(--dash-text-muted)]"
+					>
+						{@render meta()}
+					</div>
+				{/if}
+			</div>
+
+			<span
+				class="flex-shrink-0 self-center p-1.5 text-[var(--dash-text-muted)] transition-colors group-hover:text-[var(--dash-primary)]"
+				aria-hidden="true"
+			>
+				<FontAwesomeIcon icon={faChevronRight} class="h-4 w-4" />
+			</span>
+		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	{:else}
 		<!-- Top right: header actions + chevron -->
 		{#if expandable || headerActions}
@@ -128,6 +200,13 @@
 									{@render dateline()}
 								</div>
 							{/if}
+							{#if meta}
+								<div
+									class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-[var(--dash-text-muted)]"
+								>
+									{@render meta()}
+								</div>
+							{/if}
 						</div>
 					</button>
 				{:else}
@@ -149,6 +228,13 @@
 						{#if dateline}
 							<div class="mt-1.5 text-xs text-[var(--dash-text-muted)] sm:mt-2 sm:text-sm">
 								{@render dateline()}
+							</div>
+						{/if}
+						{#if meta}
+							<div
+								class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-[var(--dash-text-muted)]"
+							>
+								{@render meta()}
 							</div>
 						{/if}
 					</div>
