@@ -455,6 +455,12 @@
 			childError = e instanceof Error ? e.message : 'Could not save that order';
 		}
 	}
+
+	// Plain labels sit in a row as tall as a translatable field's label row
+	// (label plus language switch), so inputs side by side line up.
+	const labelClass = 'mb-1 flex min-h-7 items-center text-sm font-medium text-[var(--dash-text)]';
+	const inputClass =
+		'w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none';
 </script>
 
 <svelte:head>
@@ -491,149 +497,118 @@
 	<Card padding="lg">
 		<h2 class="mb-4 text-lg font-semibold text-[var(--dash-text)]">Basic Information</h2>
 
-		<div class="mb-4">
-			<TranslatableField
-				entity="work_experience"
-				id={experience.id}
-				field="headline"
-				label="Headline"
-				bind:value={editHeadline}
-				placeholder="e.g. Led the development of a ticketing platform with 10,000+ monthly active users"
-				hint="Optional one-line summary shown above your achievements on a resume."
-			/>
-		</div>
+		<!-- The role first, then the company it was at. Fields that are
+		     sentences (headline, summary, company description) take the full
+		     width; the short ones share a row. -->
+		<div class="grid grid-cols-1 gap-x-4 gap-y-5 md:grid-cols-2">
+			<div>
+				<label for="edit-name" class={labelClass}>
+					Company name<span class="text-[var(--dash-error)]">*</span>
+				</label>
+				<input type="text" id="edit-name" bind:value={editName} required class={inputClass} />
+			</div>
 
-		<div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-			<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+			<!-- Keyed on the role: the editor is one route, so moving from one
+			     role to the next swaps the props under a component that is never
+			     torn down, and an open alternative would be the first role's
+			     wording under the second role's field. -->
+			{#key experience.id}
+				<WordedField
+					entity="work_experience"
+					id={experience.id}
+					field="position"
+					label="Position"
+					required
+					bind:value={editPosition}
+					variants={positionWordings}
+					onchange={() => loadPositionWordings()}
+				/>
+			{/key}
+
+			<div class="grid grid-cols-2 gap-4 md:col-span-2 md:grid-cols-3">
 				<div>
-					<label for="edit-name" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-						Company Name <span class="text-[var(--dash-error)]">*</span>
-					</label>
-					<input
-						type="text"
-						id="edit-name"
-						bind:value={editName}
-						required
-						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-					/>
+					<label for="edit-start-date" class={labelClass}>Start date</label>
+					<input type="date" id="edit-start-date" bind:value={editStartDate} class={inputClass} />
 				</div>
-
-				<!-- Keyed on the role: the editor is one route, so moving from one
-				     role to the next swaps the props under a component that is never
-				     torn down, and an open alternative would be the first role's
-				     wording under the second role's field. -->
-				{#key experience.id}
-					<WordedField
-						entity="work_experience"
-						id={experience.id}
-						field="position"
-						label="Position"
-						required
-						bind:value={editPosition}
-						variants={positionWordings}
-						onchange={() => loadPositionWordings()}
-					/>
-				{/key}
-
-				<!-- Where the company is, and how the work was done, apart: a
+				<div>
+					<label for="edit-end-date" class={labelClass}>End date</label>
+					<input type="date" id="edit-end-date" bind:value={editEndDate} class={inputClass} />
+				</div>
+				<!-- How the work was done, apart from where the company is: a
 				     template that prints the place inside a sentence words the
-				     arrangement itself (see $lib/work-mode.ts). Stacked rather than
-				     side by side: this cell is a quarter of the page on a wide
-				     screen, too narrow for the field's language switch and a select. -->
-				<div class="space-y-3">
-					<TranslatableField
-						entity="work_experience"
-						id={experience.id}
-						field="location"
-						label="Location"
-						bind:value={editLocation}
-						placeholder="e.g. Amsterdam, NL"
-						hint="Where the company is"
-					/>
-					<div>
-						<label
-							for="edit-work-mode"
-							class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-						>
-							Work mode
-						</label>
-						<select
-							id="edit-work-mode"
-							bind:value={editWorkMode}
-							class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-						>
-							<option value="">Not said</option>
-							{#each WORK_MODE_OPTIONS as option (option.value)}
-								<option value={option.value}>{option.label}</option>
-							{/each}
-						</select>
-					</div>
-				</div>
-
-				<!-- The company itself, stacked like the location and work mode beside it. -->
-				<div class="space-y-3">
-					<div>
-						<label
-							for="edit-website"
-							class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-						>
-							Website
-						</label>
-						<input
-							type="url"
-							id="edit-website"
-							bind:value={editWebsite}
-							class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-						/>
-					</div>
-					<TranslatableField
-						entity="work_experience"
-						id={experience.id}
-						field="description"
-						label="Company description"
-						bind:value={editDescription}
-						placeholder="e.g. Ticketing platform"
-						hint="A few words about the company, printed under the role"
-					/>
-				</div>
-
-				<div>
-					<label
-						for="edit-start-date"
-						class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-					>
-						Start Date
-					</label>
-					<input
-						type="date"
-						id="edit-start-date"
-						bind:value={editStartDate}
-						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-					/>
-				</div>
-
-				<div>
-					<label for="edit-end-date" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-						End Date
-					</label>
-					<input
-						type="date"
-						id="edit-end-date"
-						bind:value={editEndDate}
-						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-					/>
+				     arrangement itself (see $lib/work-mode.ts). -->
+				<div class="col-span-2 md:col-span-1">
+					<label for="edit-work-mode" class={labelClass}>Work mode</label>
+					<select id="edit-work-mode" bind:value={editWorkMode} class={inputClass}>
+						<option value="">Not said</option>
+						{#each WORK_MODE_OPTIONS as option (option.value)}
+							<option value={option.value}>{option.label}</option>
+						{/each}
+					</select>
 				</div>
 			</div>
 
+			<div class="md:col-span-2">
+				<TranslatableField
+					entity="work_experience"
+					id={experience.id}
+					field="headline"
+					label="Headline"
+					bind:value={editHeadline}
+					placeholder="e.g. Led the development of a ticketing platform with 10,000+ monthly active users"
+					hint="Optional one-line summary shown above your achievements on a resume."
+				/>
+			</div>
+
+			<div class="md:col-span-2">
+				<TranslatableField
+					entity="work_experience"
+					id={experience.id}
+					field="summary"
+					label="Role summary"
+					multiline
+					rows={4}
+					bind:value={editSummary}
+				/>
+			</div>
+		</div>
+
+		<h3
+			class="mt-6 mb-3 border-t border-[var(--dash-border)] pt-5 text-sm font-semibold text-[var(--dash-text)]"
+		>
+			Company
+		</h3>
+		<div class="grid grid-cols-1 gap-x-4 gap-y-5 md:grid-cols-2">
 			<TranslatableField
 				entity="work_experience"
 				id={experience.id}
-				field="summary"
-				label="Role Summary"
-				multiline
-				rows={5}
-				bind:value={editSummary}
+				field="location"
+				label="Location"
+				bind:value={editLocation}
+				placeholder="e.g. Amsterdam, NL"
+				hint="Where the company is"
 			/>
+			<div>
+				<label for="edit-website" class={labelClass}>Website</label>
+				<input
+					type="url"
+					id="edit-website"
+					bind:value={editWebsite}
+					placeholder="https://"
+					class={inputClass}
+				/>
+			</div>
+			<div class="md:col-span-2">
+				<TranslatableField
+					entity="work_experience"
+					id={experience.id}
+					field="description"
+					label="Company description"
+					bind:value={editDescription}
+					placeholder="e.g. Ticketing platform"
+					hint="A few words about the company, printed under the role"
+				/>
+			</div>
 		</div>
 		<div class="mt-4 flex justify-end">
 			<AutoSaveIndicator field={basicsField} />
