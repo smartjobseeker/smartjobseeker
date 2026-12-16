@@ -505,6 +505,10 @@ export const project_storiesRelations = relations(project_stories, ({ one }) => 
 	side_project: one(side_projects, {
 		fields: [project_stories.side_project_id],
 		references: [side_projects.id]
+	}),
+	work_experience: one(work_experiences, {
+		fields: [project_stories.work_experience_id],
+		references: [work_experiences.id]
 	})
 }));
 
@@ -628,6 +632,7 @@ export const work_experiencesRelations = relations(work_experiences, ({ one, man
 	work_experience_achievements: many(work_experience_achievements),
 	work_experience_projects: many(work_experience_projects),
 	work_experience_technologies: many(work_experience_technologies),
+	project_stories: many(project_stories),
 	profile: one(profiles, {
 		fields: [work_experiences.profile_id],
 		references: [profiles.id]

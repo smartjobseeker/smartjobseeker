@@ -1621,6 +1621,12 @@ export const project_stories = pgTable(
 		// something that no longer exists, an unlinked story still reads fine.
 		work_experience_project_id: integer(),
 		side_project_id: integer(),
+		// Or the role it is about, for a story that belongs to the job rather than
+		// one project in it: bringing a junior developer up to speed, changing how
+		// the team planned its work. Without it those stories could only float
+		// free. One link at most across the three; the link endpoint clears the
+		// others. SET NULL for the same reason as the two above.
+		work_experience_id: integer(),
 		// Live AI thread pointer for the conversational story editor (see
 		// story_versions). Null until the applicant starts an AI thread on the story.
 		ai_chat_id: integer(),
@@ -1630,6 +1636,7 @@ export const project_stories = pgTable(
 		index('project_stories_ai_chat_id_idx').on(table.ai_chat_id),
 		index('project_stories_work_experience_project_idx').on(table.work_experience_project_id),
 		index('project_stories_side_project_idx').on(table.side_project_id),
+		index('project_stories_work_experience_idx').on(table.work_experience_id),
 		foreignKey({
 			columns: [table.ai_chat_id],
 			foreignColumns: [ai_chats.id],
@@ -1649,6 +1656,11 @@ export const project_stories = pgTable(
 			columns: [table.side_project_id],
 			foreignColumns: [side_projects.id],
 			name: 'project_stories_side_project_foreign'
+		}).onDelete('set null'),
+		foreignKey({
+			columns: [table.work_experience_id],
+			foreignColumns: [work_experiences.id],
+			name: 'project_stories_work_experience_foreign'
 		}).onDelete('set null')
 	]
 );

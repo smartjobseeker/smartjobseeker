@@ -1,0 +1,3 @@
+ALTER TABLE "project_stories" ADD COLUMN "work_experience_id" integer;--> statement-breakpoint
+ALTER TABLE "project_stories" ADD CONSTRAINT "project_stories_work_experience_foreign" FOREIGN KEY ("work_experience_id") REFERENCES "public"."work_experiences"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "project_stories_work_experience_idx" ON "project_stories" USING btree ("work_experience_id");
