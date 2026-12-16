@@ -149,7 +149,11 @@
 </script>
 
 {#if inset}
-	<div class="tabnav-inset -mx-4 -mt-5 bg-[var(--dash-bg-inset)]" class:pt-5={!header}>
+	<div
+		class="tabnav-inset -mx-4 -mt-5 bg-[var(--dash-bg-inset)]"
+		class:pt-5={!header}
+		class:thick-line={overflows}
+	>
 		{#if header}
 			<div class="px-4 pt-5">
 				{@render header()}
@@ -300,7 +304,16 @@
 		left: calc(-50vw + 50%);
 		right: calc(-50vw + 50%);
 		background: inherit;
+		/*
+		 * The tab bar's own line ends with the content. Drawn again here, on the
+		 * same pixels, so it runs to the window's edges like the background.
+		 * Multi-row tabs draw a 2px line, a single row 1px.
+		 */
+		border-bottom: 1px solid var(--dash-border);
 		z-index: 0;
+	}
+	.tabnav-inset.thick-line::before {
+		border-bottom-width: 2px;
 	}
 	.tabnav-inset > :global(*) {
 		position: relative;
