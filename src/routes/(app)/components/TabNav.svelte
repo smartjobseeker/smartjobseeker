@@ -26,12 +26,19 @@
 		isActive,
 		children,
 		header,
+		aside,
 		inset = false
 	}: {
 		tabs: Tab[];
 		isActive: (href: string) => boolean;
 		children: Snippet;
 		header?: Snippet;
+		/**
+		 * Something to keep at the bar's right end, beside the tabs rather than
+		 * among them: a link that is not a tab. The tabs wrap to more rows in the
+		 * room it leaves them.
+		 */
+		aside?: Snippet;
 		inset?: boolean;
 	} = $props();
 
@@ -166,6 +173,9 @@
 	</div>
 {:else}
 	{@render tabBar()}
+	<div class="mt-6">
+		{@render children()}
+	</div>
 {/if}
 
 <!-- In the measuring row too, so their width is part of the overflow sum. -->
@@ -186,7 +196,28 @@
 	{/if}
 {/snippet}
 
+<!-- With an aside the tabs measure the room left beside it, so they wrap
+     before they would run under it. Its own line continues the tabs' one. -->
 {#snippet tabBar()}
+	{#if aside}
+		<div class="flex items-end">
+			<div class="min-w-0 flex-1">
+				{@render tabRows()}
+			</div>
+			<div
+				class="flex shrink-0 items-center self-stretch border-[var(--dash-border)] pl-2"
+				class:border-b={!overflows}
+				class:border-b-2={overflows}
+			>
+				{@render aside()}
+			</div>
+		</div>
+	{:else}
+		{@render tabRows()}
+	{/if}
+{/snippet}
+
+{#snippet tabRows()}
 	<div bind:this={containerEl} class="relative">
 		<div
 			bind:this={measureEl}
@@ -233,11 +264,6 @@
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				{/each}
 			</div>
-			{#if !inset}
-				<div class="mt-6">
-					{@render children()}
-				</div>
-			{/if}
 		{:else if rows}
 			<!-- Multi-row: tabs stretch down to bottom border, lower rows overlap upper -->
 			{@const rowCount = rows.length}
@@ -282,11 +308,6 @@
 					style="z-index: {rowCount};"
 				></div>
 			</div>
-			{#if !inset}
-				<div class="mt-6">
-					{@render children()}
-				</div>
-			{/if}
 		{/if}
 	</div>
 {/snippet}

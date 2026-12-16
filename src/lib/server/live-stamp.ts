@@ -4,6 +4,7 @@ import {
 	capability_edits,
 	capability_requests,
 	notifications,
+	profile_versions,
 	profiles
 } from '#lib/server/db/schema.ts';
 
@@ -37,6 +38,14 @@ export interface LiveStamp {
 	 * a profile.
 	 */
 	applied: string | null;
+	/**
+	 * Moves when what the selected profile's resumes and CVs print does: an
+	 * entry, a tag, a translation, a wording or the basics (`printed_updated`,
+	 * which also tells a stored PDF it is out of date, `pdf-freshness.ts`), or a
+	 * version's own settings. Whoever made the change, the user included: the
+	 * CV preview reloads on it (`/profile/preview`). Null without a profile.
+	 */
+	printed: string | null;
 }
 
 export async function readLiveStamp(userId: string, profileId: number | null): Promise<LiveStamp> {
@@ -56,7 +65,8 @@ export async function readLiveStamp(userId: string, profileId: number | null): P
 		unread,
 		notifications: `${unread}:${bell[0]?.last ?? 0}`,
 		changes: feed?.changes ?? null,
-		applied: feed?.applied ?? null
+		applied: feed?.applied ?? null,
+		printed: feed?.printed ?? null
 	};
 }
 
@@ -69,13 +79,13 @@ export async function readLiveStamp(userId: string, profileId: number | null): P
 async function readChanges(
 	userId: string,
 	profileId: number
-): Promise<{ changes: string; applied: string }> {
+): Promise<{ changes: string; applied: string; printed: string }> {
 	const owned = db
 		.select({ id: profiles.id })
 		.from(profiles)
 		.where(and(eq(profiles.id, profileId), eq(profiles.user_id, userId)));
 
-	const [requests, edits] = await Promise.all([
+	const [requests, edits, printed] = await Promise.all([
 		db
 			.select({
 				pending: sql<number>`count(*) filter (where ${capability_requests.status} = 'pending')::int`,
@@ -96,7 +106,16 @@ async function readChanges(
 				reverted: sql<string | null>`max(${capability_edits.reverted_at})::text`
 			})
 			.from(capability_edits)
-			.where(inArray(capability_edits.profile_id, owned))
+			.where(inArray(capability_edits.profile_id, owned)),
+		db
+			.select({
+				profile: sql<string | null>`max(${profiles.printed_updated})::text`,
+				versions: sql<
+					string | null
+				>`(select max(${profile_versions.date_updated}) from ${profile_versions} where ${profile_versions.profile_id} = ${profileId})::text`
+			})
+			.from(profiles)
+			.where(and(eq(profiles.id, profileId), eq(profiles.user_id, userId)))
 	]);
 
 	const r = requests[0];
@@ -104,6 +123,7 @@ async function readChanges(
 	const join = (parts: unknown[]) => parts.map((part) => part ?? '').join(':');
 	return {
 		changes: join([profileId, r?.pending, r?.last, r?.decided, e?.last, e?.reverted]),
-		applied: join([profileId, e?.lastByAgent, e?.reverted])
+		applied: join([profileId, e?.lastByAgent, e?.reverted]),
+		printed: join([profileId, printed[0]?.profile, printed[0]?.versions])
 	};
 }

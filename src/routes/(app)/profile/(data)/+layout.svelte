@@ -1,11 +1,14 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
+	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faBriefcase,
 		faBuilding,
 		faCertificate,
 		faCode,
+		faEye,
 		faGlobe,
 		faGraduationCap,
 		faUser,
@@ -34,5 +37,19 @@
 </script>
 
 <TabNav {tabs} isActive={isTabActive} inset>
+	{#snippet aside()}
+		<!-- One named tab, so a second click brings back the preview already
+		     open instead of opening another. It follows the edits made here
+		     (profile/preview). -->
+		<a
+			href={resolve('/(app)/profile/preview')}
+			target="sjs-cv-preview"
+			title="See your resume as it prints, updated as you edit"
+			class="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium whitespace-nowrap text-[var(--dash-primary)] hover:bg-[var(--dash-card)]"
+		>
+			<FontAwesomeIcon icon={faEye} class="h-4 w-4" />
+			<span class="hidden sm:inline">Preview CV</span>
+		</a>
+	{/snippet}
 	{@render children()}
 </TabNav>
