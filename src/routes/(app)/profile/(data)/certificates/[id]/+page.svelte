@@ -242,39 +242,41 @@
 		<div class="mt-4 flex justify-end">
 			<AutoSaveIndicator field={basicsField} />
 		</div>
-	</Card>
 
-	<Card padding="lg">
-		<CertificateSkills
-			certificateId={certificate.id}
-			profileId={data.profileId}
-			skills={certificate.certificate_skills}
-			onChanged={refresh}
-		/>
-	</Card>
+		<!-- Skills, file and versions each save themselves. On cards of their
+		     own they were three near-empty boxes, so each sits under a rule here. -->
+		<div class="mt-5 border-t border-[var(--dash-border)] pt-5">
+			<CertificateSkills
+				certificateId={certificate.id}
+				profileId={data.profileId}
+				skills={certificate.certificate_skills}
+				onChanged={refresh}
+			/>
+		</div>
 
-	<Card padding="lg">
-		<CertificateFile
-			certificateId={certificate.id}
-			file={certificate.file
-				? {
-						name: certificate.file.filename_download,
-						type: certificate.file.type,
-						size: certificate.file.filesize
-					}
-				: null}
-			onChanged={refresh}
-		/>
-	</Card>
+		<div class="mt-5 border-t border-[var(--dash-border)] pt-5">
+			<CertificateFile
+				certificateId={certificate.id}
+				file={certificate.file
+					? {
+							name: certificate.file.filename_download,
+							type: certificate.file.type,
+							size: certificate.file.filesize
+						}
+					: null}
+				onChanged={refresh}
+			/>
+		</div>
 
-	<Card padding="lg">
-		<CertificateVersions
-			certificateId={certificate.id}
-			name={certificate.name}
-			tags={certificate.tags}
-			{versionSlugs}
-			onChanged={refresh}
-		/>
+		<div class="mt-5 border-t border-[var(--dash-border)] pt-5">
+			<CertificateVersions
+				certificateId={certificate.id}
+				name={certificate.name}
+				tags={certificate.tags}
+				{versionSlugs}
+				onChanged={refresh}
+			/>
+		</div>
 	</Card>
 
 	<DeleteEntry
