@@ -241,10 +241,6 @@ export const load: PageServerLoad = async ({ parent, params, locals }) => {
 		columns: { status: true }
 	});
 
-	// Determine job category for sidebar highlighting
-	const jobCategory =
-		jobStatus?.status === 'saved' ? 'saved' : match && match.score > 0 ? 'matches' : 'all';
-
 	// Load user's skill proficiency levels for highlighting, plus the skills
 	// that match but are held back from documents (so a pill can say so).
 	const [profileSkillLevels, profileSkillIndex] = await Promise.all([
@@ -420,7 +416,6 @@ export const load: PageServerLoad = async ({ parent, params, locals }) => {
 		thinProfile,
 		jobStatus: jobStatus?.status ?? 'new',
 		profileId,
-		jobCategory,
 		profileSkillLevels,
 		profileSkillIndex,
 		isStaff,

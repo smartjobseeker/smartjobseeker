@@ -10,11 +10,11 @@
 	import { sidebarState, overlayState } from './sidebar-state.svelte';
 	import { feedbackState } from './feedback-state.svelte';
 	import { agentChatState } from './agent-chat-state.svelte';
+	import { jobsView, restoreJobsView } from './jobs-view.svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faBars,
 		faBinoculars,
-		faBookmark,
 		faBriefcase,
 		faBuilding,
 		faChartBar,
@@ -36,7 +36,6 @@
 		faHome,
 		faImages,
 		faLink,
-		faListCheck,
 		faNewspaper,
 		faMoneyBillWave,
 		faPalette,
@@ -46,6 +45,7 @@
 		faRobot,
 		faSearch,
 		faShieldAlt,
+		faSliders,
 		faTimes,
 		faTriangleExclamation,
 		faUser,
@@ -95,25 +95,26 @@
 			href: '/jobs',
 			icon: faSearch,
 			children: [
+				// One list, not one item per way of looking at it: Top matches, All,
+				// Saved and Not interested are tabs on the page, and this link opens
+				// the one used last (jobs-view.ts).
+				{
+					label: 'Jobs',
+					href: '/jobs',
+					icon: faBriefcase
+				},
 				{
 					label: 'Job Import',
 					href: '/jobs/import',
 					icon: faRobot
 				},
+				// Beside the list rather than a tab of Job Import: what counts as a
+				// match decides what the list, Home and the digest show, not what
+				// gets imported. The route keeps its old path.
 				{
-					label: 'Job Matches',
-					href: '/jobs?sort=top',
-					icon: faListCheck
-				},
-				{
-					label: 'Saved Jobs',
-					href: '/jobs?status=saved',
-					icon: faBookmark
-				},
-				{
-					label: 'All Jobs',
-					href: '/jobs',
-					icon: faBriefcase
+					label: 'Match Config',
+					href: '/jobs/import/config',
+					icon: faSliders
 				}
 			]
 		},
@@ -205,6 +206,12 @@
 					label: 'Profile Settings',
 					href: '/data/settings',
 					icon: faWrench
+				},
+				// A notification setting, so here; the route stays under Job Import.
+				{
+					label: 'Email Digest',
+					href: '/jobs/import/notifications',
+					icon: faEnvelope
 				},
 				// What they have told the assistant to keep to. Beside the settings
 				// rather than under Profile: it shapes what gets written for them, it
@@ -312,94 +319,64 @@
 	const expandedSections = new SvelteSet<string>();
 	let lastPath = $state('');
 
-	// Check if a child menu item should be considered active
-	function isChildHrefActive(href: string, currentPath: string, currentSearch: string): boolean {
+	/**
+	 * Whether a link's href covers the current page: the same path (and, for an
+	 * href with a query, the same values for its params), or a page below it.
+	 */
+	function hrefCovers(href: string, currentPath: string, currentSearch: string): boolean {
 		const [hrefPath, hrefSearch] = href.split('?');
-		const currentParams = new URLSearchParams(currentSearch);
 
-		// Application detail pages (/applications/123/...) → highlight "All Applications"
-		if (currentPath.match(/^\/applications\/\d+/) && href === '/applications/active') {
+		// Application detail pages (/applications/123/...) belong to Applications.
+		if (href === '/applications/active' && /^\/applications\/\d+/.test(currentPath)) {
 			return true;
-		}
-
-		// Job detail pages (/jobs/123) - check jobCategory from page data
-		const jobDetailMatch = currentPath.match(/^\/jobs\/(\d+)$/);
-		if (jobDetailMatch) {
-			const jobCategory = page.data?.jobCategory;
-			if (href === '/jobs?status=saved' && jobCategory === 'saved') {
-				return true;
-			}
-			if (href === '/jobs?minScore=50' && jobCategory === 'matches') {
-				return true;
-			}
-			if (href === '/jobs' && (jobCategory === 'all' || !jobCategory)) {
-				return true;
-			}
-			return false;
-		}
-
-		// Jobs list page - determine which sidebar item is active based on current params
-		if (currentPath === '/jobs' && hrefPath === '/jobs') {
-			const hasStatus = currentParams.has('status');
-			const hasMinScore = currentParams.has('minScore');
-			const hasTopSort = currentParams.get('sort') === 'top';
-
-			if (href === '/jobs?status=saved') {
-				return hasStatus && currentParams.get('status')!.includes('saved');
-			}
-			if (href === '/jobs?sort=top') {
-				// "Job Matches" — top-matches ranking or any score threshold
-				return (hasTopSort || hasMinScore) && !hasStatus;
-			}
-			if (href === '/jobs') {
-				return !hasMinScore && !hasStatus && !hasTopSort;
-			}
-			return false;
 		}
 
 		if (hrefSearch) {
-			// For other hrefs with query params, match path + all params
-			if (currentPath === hrefPath) {
-				const hrefParams = new URLSearchParams(hrefSearch);
-				for (const [key, value] of hrefParams) {
-					if (currentParams.get(key) !== value) return false;
-				}
-				return true;
+			if (currentPath !== hrefPath) return false;
+			const currentParams = new URLSearchParams(currentSearch);
+			for (const [key, value] of new URLSearchParams(hrefSearch)) {
+				if (currentParams.get(key) !== value) return false;
 			}
-			return false;
-		}
-
-		// For plain paths - exact match
-		if (currentPath === href) {
 			return true;
 		}
 
-		// Subpath matching - but NOT for /jobs (All Jobs)
-		if (href !== '/jobs' && currentPath.startsWith(href + '/')) {
-			return true;
-		}
-
-		return false;
+		return currentPath === hrefPath || currentPath.startsWith(hrefPath + '/');
 	}
 
-	// Auto-expand sections that contain the active menu item, but only on navigation
+	/**
+	 * The one link the current page belongs to: of the links that cover it, the
+	 * one with the longest path. So /jobs/import/config is Match Config's, not
+	 * Job Import's, and /jobs/import/tasks/5 is Job Import's, not Jobs'.
+	 */
+	let activeHref = $derived.by(() => {
+		const currentPath = page.url.pathname;
+		const currentSearch = page.url.search;
+		const allItems = isAdmin ? [...menuItems, ...adminMenuItems] : menuItems;
+		let best: { href: string; length: number } | null = null;
+		for (const item of allItems.flatMap((i) => i.children ?? [i])) {
+			for (const candidate of [item.href, ...(item.alsoActiveFor ?? [])]) {
+				if (!hrefCovers(candidate, currentPath, currentSearch)) continue;
+				const length = candidate.split('?')[0].length;
+				if (!best || length > best.length) best = { href: item.href, length };
+			}
+		}
+		return best?.href ?? null;
+	});
+
+	$effect(() => {
+		restoreJobsView();
+	});
+
+	// Auto-expand the section holding the active item, but only on navigation
 	$effect(() => {
 		const currentHref = page.url.pathname + page.url.search;
 		if (currentHref === lastPath) return;
 		lastPath = currentHref;
 
-		const currentPath = page.url.pathname;
-		const currentSearch = page.url.search;
-
 		const allItems = isAdmin ? [...menuItems, ...adminMenuItems] : menuItems;
 		for (const item of allItems) {
-			if (item.children) {
-				const hasActiveChild = item.children.some((child) =>
-					isChildHrefActive(child.href, currentPath, currentSearch)
-				);
-				if (hasActiveChild && !expandedSections.has(item.label)) {
-					expandedSections.add(item.label);
-				}
+			if (item.children?.some((child) => child.href === activeHref)) {
+				expandedSections.add(item.label);
 			}
 		}
 	});
@@ -412,20 +389,13 @@
 		}
 	}
 
-	function isActive(href: string, alsoActiveFor?: string[]): boolean {
-		const currentPath = page.url.pathname;
-		const currentSearch = page.url.search;
-		if (href === '/home') {
-			return currentPath === '/home';
-		}
-		if (isChildHrefActive(href, currentPath, currentSearch)) return true;
-		if (alsoActiveFor?.some((p) => isChildHrefActive(p, currentPath, currentSearch))) return true;
-		return false;
+	function isActive(href: string): boolean {
+		return href === activeHref;
 	}
 
 	function isChildActive(item: MenuItem): boolean {
 		if (!item.children) return false;
-		return item.children.some((child) => isActive(child.href, child.alsoActiveFor));
+		return item.children.some((child) => isActive(child.href));
 	}
 
 	function closeMobileMenu() {
@@ -497,12 +467,11 @@
 									<li>
 										<!-- eslint-disable svelte/no-navigation-without-resolve -->
 										<a
-											href={child.href}
+											href={child.href === '/jobs' ? jobsView.href : child.href}
 											onclick={closeMobileMenu}
 											class="
                           flex items-center gap-2 rounded-lg px-2.5 py-1.5 transition-colors {isActive(
-												child.href,
-												child.alsoActiveFor
+												child.href
 											)
 												? 'bg-[var(--dash-primary)] text-white'
 												: 'text-[var(--dash-text-secondary)] hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]'}
@@ -526,8 +495,7 @@
 							onclick={closeMobileMenu}
 							class="
                   flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors {isActive(
-								item.href,
-								item.alsoActiveFor
+								item.href
 							)
 								? 'bg-[var(--dash-primary)] text-white'
 								: 'text-[var(--dash-text)] hover:bg-[var(--dash-bg)]'}
@@ -677,8 +645,7 @@
 									onclick={closeMobileMenu}
 									class="
                     flex items-center gap-2 rounded-lg px-2.5 py-1.5 transition-colors {isActive(
-										child.href,
-										child.alsoActiveFor
+										child.href
 									)
 										? 'bg-amber-500 text-white'
 										: 'text-amber-500/60 hover:bg-amber-500/10 hover:text-amber-500'}

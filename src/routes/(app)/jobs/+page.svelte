@@ -12,7 +12,6 @@
 	import { SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
-		faBookmark,
 		faBriefcase,
 		faCalendarDays,
 		faCheck,
@@ -20,17 +19,23 @@
 		faEllipsisVertical,
 		faGauge,
 		faGlobe,
-		faListCheck,
 		faLocationDot,
 		faMoneyBillWave,
 		faSearch,
 		faSitemap,
+		faSliders,
 		faSync,
-		faTag,
 		faTimes
 	} from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import SectionHeader from '../profile/components/SectionHeader.svelte';
+	import TabNav from '../components/TabNav.svelte';
+	import {
+		JOBS_VIEWS,
+		jobsViewOf,
+		rememberJobsView,
+		type JobsView
+	} from '../components/jobs-view.svelte';
 	import EmptyState from '../profile/components/EmptyState.svelte';
 	import JobCard from './components/JobCard.svelte';
 	import SkillPill from './components/SkillPill.svelte';
@@ -206,27 +211,13 @@
 		expandedId = null;
 	});
 
-	let pageTitle = $derived(
-		selectedStatuses.has('saved')
-			? 'Saved Jobs'
-			: sortFilter === 'top'
-				? 'Top Matches'
-				: minScoreFilter === 'unmatched'
-					? 'Not Yet Scored'
-					: minScoreFilter === '0'
-						? 'No Match'
-						: minScoreFilter
-							? 'Job Matches'
-							: 'All Jobs'
-	);
+	// The view is the page's tabs (Top matches, All, Saved, Not interested);
+	// everything else on the page is a filter within it.
+	let currentView = $derived(jobsViewOf(filters.status, filters.sort));
 
-	let pageIcon = $derived(
-		selectedStatuses.has('saved')
-			? faBookmark
-			: sortFilter === 'top' || (minScoreFilter && minScoreFilter !== '0')
-				? faListCheck
-				: faBriefcase
-	);
+	$effect(() => {
+		if (currentView) rememberJobsView(currentView);
+	});
 
 	let platformString = $derived([...selectedPlatforms].join(','));
 	let workLocationString = $derived([...selectedWorkLocations].join(','));
@@ -258,12 +249,6 @@
 		if (pg !== '1') params.set('page', pg);
 
 		return `?${params.toString()}`;
-	}
-
-	function toggleStatus(value: string) {
-		selectedStatuses = toggleSetValue(selectedStatuses, value);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		goto(buildUrl({ status: [...selectedStatuses].join(','), page: '1' }));
 	}
 
 	function applySearch() {
@@ -315,12 +300,6 @@
 		applyFilter({ minScore: value, sort: '' });
 	}
 
-	function setTopMatches() {
-		minScoreFilter = '';
-		sortFilter = 'top';
-		applyFilter({ sort: 'top', minScore: '' });
-	}
-
 	function setDatePosted(value: string) {
 		datePostedFilter = value;
 		applyFilter({ datePosted: value });
@@ -349,27 +328,24 @@
 		openDropdown = null;
 	}
 
+	// Clears the filters within the view; the view itself is a tab, not a filter.
 	function clearFilters() {
-		selectedStatuses = new Set();
 		searchInput = '';
 		selectedPlatforms = new Set();
 		selectedWorkLocations = new Set();
 		selectedJobTypes = new Set();
 		minScoreFilter = '';
 		datePostedFilter = '';
-		sortFilter = '';
 		payFilter = '';
 		goto(
 			// eslint-disable-next-line svelte/no-navigation-without-resolve
 			buildUrl({
-				status: '',
 				search: '',
 				platform: '',
 				workLocation: '',
 				jobType: '',
 				minScore: '',
 				datePosted: '',
-				sort: '',
 				pay: '',
 				page: '1'
 			})
@@ -399,26 +375,46 @@
 		return text.substring(0, maxLength) + '...';
 	}
 
-	// Check if any filters are active
+	// Check if any filters are active within the view
 	let hasActiveFilters = $derived(
-		filters.status ||
-			filters.search ||
+		filters.search ||
 			filters.platform ||
 			filters.workLocation ||
 			filters.jobType ||
 			filters.minScore ||
 			filters.datePosted ||
-			filters.sort ||
 			filters.pay
 	);
 
+	// Each view keeps the filters set within it. Top matches is its own
+	// ranking, so it drops a score threshold, as picking a threshold leaves it.
+	let viewTabs = $derived(
+		JOBS_VIEWS.map((v) => {
+			const query = buildUrl({
+				status: v.status,
+				sort: v.sort,
+				...(v.view === 'top' ? { minScore: '' } : {})
+			});
+			return { view: v.view, label: v.label, href: query === '?' ? '/jobs' : `/jobs${query}` };
+		})
+	);
+
+	function isViewTabActive(href: string): boolean {
+		return viewTabs.find((t) => t.href === href)?.view === currentView;
+	}
+
+	const VIEW_EMPTY_TITLES: Record<JobsView, string> = {
+		top: 'No job matches yet',
+		all: 'No jobs found',
+		saved: 'No saved jobs yet',
+		rejected: 'No jobs marked Not interested'
+	};
+
 	// Empty state messages
 	let emptyTitle = $derived(
-		selectedStatuses.has('saved')
-			? 'No saved jobs yet'
-			: minScoreFilter
-				? 'No job matches yet'
-				: 'No jobs found'
+		currentView === 'all' && minScoreFilter
+			? 'No job matches yet'
+			: VIEW_EMPTY_TITLES[currentView ?? 'all']
 	);
 
 	let emptyDescription = $derived(
@@ -429,794 +425,726 @@
 </script>
 
 <svelte:head>
-	<title>All Jobs - Smart Job Seeker</title>
+	<title>Jobs - Smart Job Seeker</title>
 </svelte:head>
 
 <svelte:window onclick={handleWindowClick} />
 
-<div class="space-y-6">
-	<SectionHeader
-		title={pageTitle}
-		icon={pageIcon}
-		showAddButton
-		addLabel="Add job"
-		onAdd={() => goto(resolve('/(app)/jobs/import/add'))}
-	/>
-
-	{#if form?.error}
-		<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-4">
-			<p class="text-sm text-[var(--dash-error)]">{form.error}</p>
-		</div>
-	{/if}
-
-	{#if clearMatchResult}
-		<div
-			class="flex items-center justify-between rounded-lg border border-green-400 bg-green-50 p-4 dark:border-green-600 dark:bg-green-900/20"
+<TabNav tabs={viewTabs} isActive={isViewTabActive} inset>
+	{#snippet header()}
+		<SectionHeader
+			title="Jobs"
+			icon={faBriefcase}
+			showAddButton
+			addLabel="Add job"
+			onAdd={() => goto(resolve('/(app)/jobs/import/add'))}
+		/>
+	{/snippet}
+	{#snippet aside()}
+		<a
+			href={resolve('/(app)/jobs/import/config')}
+			class="flex items-center gap-1.5 px-2 py-2.5 text-sm whitespace-nowrap text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
 		>
-			<p class="text-sm text-green-700 dark:text-green-400">
-				Cleared score data for {clearMatchResult.count} job{clearMatchResult.count === 1
-					? ''
-					: 's'}. They will be re-scored in the next matcher cycle.
-			</p>
-			<button
-				type="button"
-				onclick={() => (clearMatchResult = null)}
-				class="text-green-600 hover:text-green-800 dark:text-green-400 dark:hover:text-green-200"
-			>
-				<FontAwesomeIcon icon={faTimes} class="h-4 w-4" />
-			</button>
-		</div>
-	{/if}
+			<FontAwesomeIcon icon={faSliders} class="h-3.5 w-3.5" />
+			Match Config
+		</a>
+	{/snippet}
+	<div class="space-y-6">
+		{#if form?.error}
+			<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-4">
+				<p class="text-sm text-[var(--dash-error)]">{form.error}</p>
+			</div>
+		{/if}
 
-	<!-- Filters -->
-	<div class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-3 sm:p-4">
-		<div class="flex flex-col gap-2">
-			<div class="flex items-start gap-2">
-				<div class="flex grow flex-wrap items-center gap-2">
-					<!-- Min Score -->
-					<div class="relative" data-dropdown="minScore">
-						<button
-							type="button"
-							onclick={() => toggleDropdown('minScore')}
-							class="
-                flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors {sortFilter ===
-								'top' || minScoreFilter
-								? 'border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
-								: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text)] hover:bg-[var(--dash-border)]'}
-              "
-						>
-							<FontAwesomeIcon icon={faGauge} class="h-3 w-3 opacity-60" />
-							{sortFilter === 'top'
-								? 'Top matches'
-								: minScoreFilter
-									? {
-											'90': 'Score 90+',
-											'80': 'Score 80+',
-											'70': 'Score 70+',
-											'60': 'Score 60+',
-											'50': 'Score 50+',
-											'1-49': 'Score < 50',
-											'1': 'Score > 0',
-											'0': 'No match',
-											unmatched: 'Not scored'
-										}[minScoreFilter] || 'Score'
-									: 'Score'}
-							{#if sortFilter !== 'top' && !minScoreFilter}
-								<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
-							{/if}
-						</button>
-						{#if openDropdown === 'minScore'}
-							<div
-								class="absolute top-full left-0 z-20 mt-1 min-w-[160px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
-							>
-								<!-- Top matches: curated freshness-decayed ranking -->
+		{#if clearMatchResult}
+			<div
+				class="flex items-center justify-between rounded-lg border border-green-400 bg-green-50 p-4 dark:border-green-600 dark:bg-green-900/20"
+			>
+				<p class="text-sm text-green-700 dark:text-green-400">
+					Cleared score data for {clearMatchResult.count} job{clearMatchResult.count === 1
+						? ''
+						: 's'}. They will be re-scored in the next matcher cycle.
+				</p>
+				<button
+					type="button"
+					onclick={() => (clearMatchResult = null)}
+					class="text-green-600 hover:text-green-800 dark:text-green-400 dark:hover:text-green-200"
+				>
+					<FontAwesomeIcon icon={faTimes} class="h-4 w-4" />
+				</button>
+			</div>
+		{/if}
+
+		<!-- Filters -->
+		<div class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-3 sm:p-4">
+			<div class="flex flex-col gap-2">
+				<div class="flex items-start gap-2">
+					<div class="flex grow flex-wrap items-center gap-2">
+						<!-- Min Score: not on Top matches, which is its own ranking -->
+						{#if currentView !== 'top'}
+							<div class="relative" data-dropdown="minScore">
 								<button
 									type="button"
-									onclick={() => {
-										setTopMatches();
-										openDropdown = null;
-									}}
-									class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[var(--dash-bg)]"
+									onclick={() => toggleDropdown('minScore')}
+									class="
+                flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors {minScoreFilter
+										? 'border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
+										: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text)] hover:bg-[var(--dash-border)]'}
+              "
 								>
-									<span
-										class="
-                      flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border {sortFilter ===
-										'top'
-											? 'border-[var(--dash-primary)]'
-											: 'border-[var(--dash-border)]'}
-                    "
-									>
-										{#if sortFilter === 'top'}
-											<span class="h-2 w-2 rounded-full bg-[var(--dash-primary)]"></span>
-										{/if}
-									</span>
-									<span class="font-medium text-[var(--dash-text)]">Top matches</span>
-								</button>
-								<div class="my-1 border-t border-[var(--dash-border)]"></div>
-
-								{#each [{ value: '', label: 'All jobs' }, { value: '90', label: 'Score 90+' }, { value: '80', label: 'Score 80+' }, { value: '70', label: 'Score 70+' }, { value: '60', label: 'Score 60+' }, { value: '50', label: 'Score 50+' }, { value: '1-49', label: 'Score < 50' }, { value: '1', label: 'Score > 0' }, { value: '0', label: 'No match' }, { value: 'unmatched', label: 'Not yet scored' }] as opt (opt.value)}
-									{@const selected = minScoreFilter === opt.value && sortFilter !== 'top'}
-									<button
-										type="button"
-										onclick={() => {
-											setMinScore(opt.value);
-											openDropdown = null;
-										}}
-										class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[var(--dash-bg)]"
-									>
-										<span
-											class="
-                        flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border {selected
-												? 'border-[var(--dash-primary)]'
-												: 'border-[var(--dash-border)]'}
-                      "
-										>
-											{#if selected}
-												<span class="h-2 w-2 rounded-full bg-[var(--dash-primary)]"></span>
-											{/if}
-										</span>
-										<span class="text-[var(--dash-text)]">{opt.label}</span>
-									</button>
-								{/each}
-							</div>
-						{/if}
-					</div>
-
-					<!-- Status multi-select -->
-					<div class="relative" data-dropdown="status">
-						<button
-							type="button"
-							onclick={() => toggleDropdown('status')}
-							class="
-                flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors {selectedStatuses.size >
-							0
-								? 'border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
-								: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text)] hover:bg-[var(--dash-border)]'}
-              "
-						>
-							<FontAwesomeIcon icon={faTag} class="h-3 w-3 opacity-60" />
-							Marked as
-							{#if selectedStatuses.size > 0}
-								<span
-									class="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--dash-primary)] text-[10px] leading-none text-white"
-								>
-									{selectedStatuses.size}
-								</span>
-							{:else}
-								<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
-							{/if}
-						</button>
-						{#if openDropdown === 'status'}
-							<div
-								class="absolute top-full left-0 z-20 mt-1 min-w-[140px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
-							>
-								{#each [{ value: 'saved', label: 'Saved' }, { value: 'rejected', label: 'Not interested' }] as opt (opt.value)}
-									<button
-										type="button"
-										onclick={() => toggleStatus(opt.value)}
-										class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[var(--dash-bg)]"
-									>
-										<span
-											class="
-                        flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border {selectedStatuses.has(
-												opt.value
-											)
-												? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]'
-												: 'border-[var(--dash-border)]'}
-                      "
-										>
-											{#if selectedStatuses.has(opt.value)}
-												<FontAwesomeIcon icon={faCheck} class="h-2 w-2 text-white" />
-											{/if}
-										</span>
-										<span class="text-[var(--dash-text)]">{opt.label}</span>
-									</button>
-								{/each}
-							</div>
-						{/if}
-					</div>
-
-					<!-- Date Posted -->
-					<div class="relative" data-dropdown="datePosted">
-						<button
-							type="button"
-							onclick={() => toggleDropdown('datePosted')}
-							class="
-                flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors {datePostedFilter
-								? 'border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
-								: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text)] hover:bg-[var(--dash-border)]'}
-              "
-						>
-							<FontAwesomeIcon icon={faCalendarDays} class="h-3 w-3 opacity-60" />
-							{datePostedFilter
-								? {
-										'1': 'Last 24h',
-										'3': 'Last 3 days',
-										'7': 'Last 7 days',
-										'30': 'Last 30 days',
-										'90': 'Last 3 months'
-									}[datePostedFilter] || 'Date posted'
-								: 'Date posted'}
-							{#if !datePostedFilter}
-								<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
-							{/if}
-						</button>
-						{#if openDropdown === 'datePosted'}
-							<div
-								class="absolute top-full left-0 z-20 mt-1 min-w-[140px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
-							>
-								{#each [{ value: '', label: 'Any time' }, { value: '1', label: 'Last 24h' }, { value: '3', label: 'Last 3 days' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 3 months' }] as opt (opt.value)}
-									<button
-										type="button"
-										onclick={() => {
-											setDatePosted(opt.value);
-											openDropdown = null;
-										}}
-										class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[var(--dash-bg)]"
-									>
-										<span
-											class="
-                        flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border {datePostedFilter ===
-											opt.value
-												? 'border-[var(--dash-primary)]'
-												: 'border-[var(--dash-border)]'}
-                      "
-										>
-											{#if datePostedFilter === opt.value}
-												<span class="h-2 w-2 rounded-full bg-[var(--dash-primary)]"></span>
-											{/if}
-										</span>
-										<span class="text-[var(--dash-text)]">{opt.label}</span>
-									</button>
-								{/each}
-							</div>
-						{/if}
-					</div>
-
-					<!-- Pay: follows Match Config unless the URL says otherwise -->
-					<div class="relative" data-dropdown="pay">
-						<button
-							type="button"
-							onclick={() => toggleDropdown('pay')}
-							class="
-                flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors {data
-								.pay.mode !== 'any'
-								? 'border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
-								: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text)] hover:bg-[var(--dash-border)]'}
-              "
-						>
-							<FontAwesomeIcon icon={faMoneyBillWave} class="h-3 w-3 opacity-60" />
-							{data.pay.mode === 'any' ? 'Pay' : PAY_MODE_LABELS[data.pay.mode]}
-							{#if data.pay.mode === 'any'}
-								<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
-							{/if}
-						</button>
-						{#if openDropdown === 'pay'}
-							<div
-								class="absolute top-full left-0 z-20 mt-1 w-56 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
-							>
-								{#each ['any', 'fit', 'below'] as value (value)}
-									<button
-										type="button"
-										onclick={() => {
-											setPay(value);
-											openDropdown = null;
-										}}
-										class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[var(--dash-bg)]"
-									>
-										<span
-											class="
-                        flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border {data
-												.pay.mode === value
-												? 'border-[var(--dash-primary)]'
-												: 'border-[var(--dash-border)]'}
-                      "
-										>
-											{#if data.pay.mode === value}
-												<span class="h-2 w-2 rounded-full bg-[var(--dash-primary)]"></span>
-											{/if}
-										</span>
-										<span class="text-[var(--dash-text)]">{PAY_MODE_LABELS[value]}</span>
-									</button>
-								{/each}
-								<div class="my-1 border-t border-[var(--dash-border)]"></div>
-								<p class="px-3 py-1.5 text-[11px] leading-snug text-[var(--dash-text-muted)]">
-									{#if data.pay.hasAsks}
-										Compared with your ask on
-										<a
-											href={resolve('/(app)/applications/salary')}
-											class="text-[var(--dash-primary)] hover:underline"
-										>
-											Salary Prep
-										</a>. Jobs that don't state pay always show. The default is in
-										<a
-											href={resolve('/(app)/jobs/import/config')}
-											class="text-[var(--dash-primary)] hover:underline"
-										>
-											Match Config
-										</a>.
-									{:else}
-										Set an ask on
-										<a
-											href={resolve('/(app)/applications/salary')}
-											class="text-[var(--dash-primary)] hover:underline"
-										>
-											Salary Prep
-										</a> to use this.
+									<FontAwesomeIcon icon={faGauge} class="h-3 w-3 opacity-60" />
+									{minScoreFilter
+										? {
+												'90': 'Score 90+',
+												'80': 'Score 80+',
+												'70': 'Score 70+',
+												'60': 'Score 60+',
+												'50': 'Score 50+',
+												'1-49': 'Score < 50',
+												'1': 'Score > 0',
+												'0': 'No match',
+												unmatched: 'Not scored'
+											}[minScoreFilter] || 'Score'
+										: 'Score'}
+									{#if !minScoreFilter}
+										<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
 									{/if}
-								</p>
-							</div>
-						{/if}
-					</div>
-
-					<!-- Job Type multi-select -->
-					<div class="relative" data-dropdown="jobType">
-						<button
-							type="button"
-							onclick={() => toggleDropdown('jobType')}
-							class="
-                flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors {selectedJobTypes.size >
-							0
-								? 'border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
-								: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text)] hover:bg-[var(--dash-border)]'}
-              "
-						>
-							<FontAwesomeIcon icon={faSitemap} class="h-3 w-3 opacity-60" />
-							Job type
-							{#if selectedJobTypes.size > 0}
-								<span
-									class="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--dash-primary)] text-[10px] leading-none text-white"
-								>
-									{selectedJobTypes.size}
-								</span>
-							{:else}
-								<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
-							{/if}
-						</button>
-						{#if openDropdown === 'jobType'}
-							<div
-								class="absolute top-full left-0 z-20 mt-1 min-w-[140px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
-							>
-								{#each [{ value: 'full_time', label: 'Full-time' }, { value: 'contract', label: 'Contract' }, { value: 'part_time', label: 'Part-time' }, { value: 'freelance', label: 'Freelance' }] as opt (opt.value)}
-									<button
-										type="button"
-										onclick={() => toggleJobType(opt.value)}
-										class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[var(--dash-bg)]"
+								</button>
+								{#if openDropdown === 'minScore'}
+									<div
+										class="absolute top-full left-0 z-20 mt-1 min-w-[160px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
 									>
-										<span
-											class="
-                        flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border {selectedJobTypes.has(
-												opt.value
-											)
-												? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]'
-												: 'border-[var(--dash-border)]'}
+										{#each [{ value: '', label: 'Any score' }, { value: '90', label: 'Score 90+' }, { value: '80', label: 'Score 80+' }, { value: '70', label: 'Score 70+' }, { value: '60', label: 'Score 60+' }, { value: '50', label: 'Score 50+' }, { value: '1-49', label: 'Score < 50' }, { value: '1', label: 'Score > 0' }, { value: '0', label: 'No match' }, { value: 'unmatched', label: 'Not yet scored' }] as opt (opt.value)}
+											{@const selected = minScoreFilter === opt.value && sortFilter !== 'top'}
+											<button
+												type="button"
+												onclick={() => {
+													setMinScore(opt.value);
+													openDropdown = null;
+												}}
+												class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[var(--dash-bg)]"
+											>
+												<span
+													class="
+                        flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border {selected
+														? 'border-[var(--dash-primary)]'
+														: 'border-[var(--dash-border)]'}
                       "
-										>
-											{#if selectedJobTypes.has(opt.value)}
-												<FontAwesomeIcon icon={faCheck} class="h-2 w-2 text-white" />
-											{/if}
-										</span>
-										<span class="text-[var(--dash-text)]">{opt.label}</span>
-									</button>
-								{/each}
+												>
+													{#if selected}
+														<span class="h-2 w-2 rounded-full bg-[var(--dash-primary)]"></span>
+													{/if}
+												</span>
+												<span class="text-[var(--dash-text)]">{opt.label}</span>
+											</button>
+										{/each}
+									</div>
+								{/if}
 							</div>
 						{/if}
-					</div>
 
-					<!-- Work Location multi-select -->
-					<div class="relative" data-dropdown="workLocation">
-						<button
-							type="button"
-							onclick={() => toggleDropdown('workLocation')}
-							class="
-                flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors {selectedWorkLocations.size >
-							0
-								? 'border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
-								: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text)] hover:bg-[var(--dash-border)]'}
-              "
-						>
-							<FontAwesomeIcon icon={faLocationDot} class="h-3 w-3 opacity-60" />
-							Work location
-							{#if selectedWorkLocations.size > 0}
-								<span
-									class="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--dash-primary)] text-[10px] leading-none text-white"
-								>
-									{selectedWorkLocations.size}
-								</span>
-							{:else}
-								<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
-							{/if}
-						</button>
-						{#if openDropdown === 'workLocation'}
-							<div
-								class="absolute top-full left-0 z-20 mt-1 min-w-[140px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
-							>
-								{#each [{ value: 'remote', label: 'Remote' }, { value: 'hybrid', label: 'Hybrid' }, { value: 'onsite', label: 'On-site' }] as opt (opt.value)}
-									<button
-										type="button"
-										onclick={() => toggleWorkLocation(opt.value)}
-										class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[var(--dash-bg)]"
-									>
-										<span
-											class="
-                        flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border {selectedWorkLocations.has(
-												opt.value
-											)
-												? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]'
-												: 'border-[var(--dash-border)]'}
-                      "
-										>
-											{#if selectedWorkLocations.has(opt.value)}
-												<FontAwesomeIcon icon={faCheck} class="h-2 w-2 text-white" />
-											{/if}
-										</span>
-										<span class="text-[var(--dash-text)]">{opt.label}</span>
-									</button>
-								{/each}
-							</div>
-						{/if}
-					</div>
-
-					<!-- Platform multi-select -->
-					{#if platforms.length > 0}
-						<div class="relative" data-dropdown="platform">
+						<!-- Date Posted -->
+						<div class="relative" data-dropdown="datePosted">
 							<button
 								type="button"
-								onclick={() => toggleDropdown('platform')}
+								onclick={() => toggleDropdown('datePosted')}
 								class="
-                  flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors {selectedPlatforms.size >
-								0
+                flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors {datePostedFilter
 									? 'border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
 									: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text)] hover:bg-[var(--dash-border)]'}
-                "
+              "
 							>
-								<FontAwesomeIcon icon={faGlobe} class="h-3 w-3 opacity-60" />
-								Platform
-								{#if selectedPlatforms.size > 0}
-									<span
-										class="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--dash-primary)] text-[10px] leading-none text-white"
-									>
-										{selectedPlatforms.size}
-									</span>
-								{:else}
+								<FontAwesomeIcon icon={faCalendarDays} class="h-3 w-3 opacity-60" />
+								{datePostedFilter
+									? {
+											'1': 'Last 24h',
+											'3': 'Last 3 days',
+											'7': 'Last 7 days',
+											'30': 'Last 30 days',
+											'90': 'Last 3 months'
+										}[datePostedFilter] || 'Date posted'
+									: 'Date posted'}
+								{#if !datePostedFilter}
 									<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
 								{/if}
 							</button>
-							{#if openDropdown === 'platform'}
+							{#if openDropdown === 'datePosted'}
 								<div
 									class="absolute top-full left-0 z-20 mt-1 min-w-[140px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
 								>
-									{#each platforms as platform (platform.id)}
+									{#each [{ value: '', label: 'Any time' }, { value: '1', label: 'Last 24h' }, { value: '3', label: 'Last 3 days' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 3 months' }] as opt (opt.value)}
 										<button
 											type="button"
-											onclick={() => togglePlatform(platform.id.toString())}
+											onclick={() => {
+												setDatePosted(opt.value);
+												openDropdown = null;
+											}}
 											class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[var(--dash-bg)]"
 										>
 											<span
 												class="
-                          flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border {selectedPlatforms.has(
-													platform.id.toString()
-												)
-													? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]'
+                        flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border {datePostedFilter ===
+												opt.value
+													? 'border-[var(--dash-primary)]'
 													: 'border-[var(--dash-border)]'}
-                        "
+                      "
 											>
-												{#if selectedPlatforms.has(platform.id.toString())}
-													<FontAwesomeIcon icon={faCheck} class="h-2 w-2 text-white" />
+												{#if datePostedFilter === opt.value}
+													<span class="h-2 w-2 rounded-full bg-[var(--dash-primary)]"></span>
 												{/if}
 											</span>
-											<span class="text-[var(--dash-text)]">{platform.name}</span>
+											<span class="text-[var(--dash-text)]">{opt.label}</span>
 										</button>
 									{/each}
 								</div>
 							{/if}
 						</div>
-					{/if}
 
-					{#if hasActiveFilters}
-						<button
-							type="button"
-							onclick={clearFilters}
-							class="flex items-center gap-1.5 rounded-md border border-[var(--dash-border)] px-2.5 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]"
-						>
-							<FontAwesomeIcon icon={faTimes} class="h-3 w-3" />
-							Clear filters
-						</button>
-					{/if}
-				</div>
-
-				{#if isStaff}
-					<form
-						bind:this={clearMatchFormEl}
-						method="POST"
-						action="?/clearMatchData"
-						use:enhance={() => {
-							isClearingMatches = true;
-							clearMatchResult = null;
-							return async ({ result, update }) => {
-								isClearingMatches = false;
-								if (result.type === 'success' && result.data) {
-									// A form action's data is Record<string, unknown>, so say what
-									// this field is expected to be rather than casting the lot.
-									const cleared = result.data.clearedCount;
-									clearMatchResult = { count: typeof cleared === 'number' ? cleared : 0 };
-								}
-								await update();
-							};
-						}}
-						class="hidden"
-					></form>
-					<div class="relative shrink-0">
-						<button
-							type="button"
-							onclick={() => (showAdvancedMenu = !showAdvancedMenu)}
-							class="rounded p-1.5 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
-							title="Advanced actions"
-						>
-							<FontAwesomeIcon icon={faEllipsisVertical} class="h-3 w-3" />
-						</button>
-						{#if showAdvancedMenu}
-							<!-- svelte-ignore a11y_no_static_element_interactions -->
-							<div
-								class="fixed inset-0 z-10"
-								onclick={() => (showAdvancedMenu = false)}
-								onkeydown={(e) => e.key === 'Escape' && (showAdvancedMenu = false)}
-							></div>
-							<div
-								class="absolute top-full right-0 z-20 mt-1 min-w-[180px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
+						<!-- Pay: follows Match Config unless the URL says otherwise -->
+						<div class="relative" data-dropdown="pay">
+							<button
+								type="button"
+								onclick={() => toggleDropdown('pay')}
+								class="
+                flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors {data
+									.pay.mode !== 'any'
+									? 'border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
+									: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text)] hover:bg-[var(--dash-border)]'}
+              "
 							>
+								<FontAwesomeIcon icon={faMoneyBillWave} class="h-3 w-3 opacity-60" />
+								{data.pay.mode === 'any' ? 'Pay' : PAY_MODE_LABELS[data.pay.mode]}
+								{#if data.pay.mode === 'any'}
+									<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
+								{/if}
+							</button>
+							{#if openDropdown === 'pay'}
+								<div
+									class="absolute top-full left-0 z-20 mt-1 w-56 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
+								>
+									{#each ['any', 'fit', 'below'] as value (value)}
+										<button
+											type="button"
+											onclick={() => {
+												setPay(value);
+												openDropdown = null;
+											}}
+											class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[var(--dash-bg)]"
+										>
+											<span
+												class="
+                        flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border {data
+													.pay.mode === value
+													? 'border-[var(--dash-primary)]'
+													: 'border-[var(--dash-border)]'}
+                      "
+											>
+												{#if data.pay.mode === value}
+													<span class="h-2 w-2 rounded-full bg-[var(--dash-primary)]"></span>
+												{/if}
+											</span>
+											<span class="text-[var(--dash-text)]">{PAY_MODE_LABELS[value]}</span>
+										</button>
+									{/each}
+									<div class="my-1 border-t border-[var(--dash-border)]"></div>
+									<p class="px-3 py-1.5 text-[11px] leading-snug text-[var(--dash-text-muted)]">
+										{#if data.pay.hasAsks}
+											Compared with your ask on
+											<a
+												href={resolve('/(app)/applications/salary')}
+												class="text-[var(--dash-primary)] hover:underline"
+											>
+												Salary Prep
+											</a>. Jobs that don't state pay always show. The default is in
+											<a
+												href={resolve('/(app)/jobs/import/config')}
+												class="text-[var(--dash-primary)] hover:underline"
+											>
+												Match Config
+											</a>.
+										{:else}
+											Set an ask on
+											<a
+												href={resolve('/(app)/applications/salary')}
+												class="text-[var(--dash-primary)] hover:underline"
+											>
+												Salary Prep
+											</a> to use this.
+										{/if}
+									</p>
+								</div>
+							{/if}
+						</div>
+
+						<!-- Job Type multi-select -->
+						<div class="relative" data-dropdown="jobType">
+							<button
+								type="button"
+								onclick={() => toggleDropdown('jobType')}
+								class="
+                flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors {selectedJobTypes.size >
+								0
+									? 'border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
+									: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text)] hover:bg-[var(--dash-border)]'}
+              "
+							>
+								<FontAwesomeIcon icon={faSitemap} class="h-3 w-3 opacity-60" />
+								Job type
+								{#if selectedJobTypes.size > 0}
+									<span
+										class="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--dash-primary)] text-[10px] leading-none text-white"
+									>
+										{selectedJobTypes.size}
+									</span>
+								{:else}
+									<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
+								{/if}
+							</button>
+							{#if openDropdown === 'jobType'}
+								<div
+									class="absolute top-full left-0 z-20 mt-1 min-w-[140px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
+								>
+									{#each [{ value: 'full_time', label: 'Full-time' }, { value: 'contract', label: 'Contract' }, { value: 'part_time', label: 'Part-time' }, { value: 'freelance', label: 'Freelance' }] as opt (opt.value)}
+										<button
+											type="button"
+											onclick={() => toggleJobType(opt.value)}
+											class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[var(--dash-bg)]"
+										>
+											<span
+												class="
+                        flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border {selectedJobTypes.has(
+													opt.value
+												)
+													? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]'
+													: 'border-[var(--dash-border)]'}
+                      "
+											>
+												{#if selectedJobTypes.has(opt.value)}
+													<FontAwesomeIcon icon={faCheck} class="h-2 w-2 text-white" />
+												{/if}
+											</span>
+											<span class="text-[var(--dash-text)]">{opt.label}</span>
+										</button>
+									{/each}
+								</div>
+							{/if}
+						</div>
+
+						<!-- Work Location multi-select -->
+						<div class="relative" data-dropdown="workLocation">
+							<button
+								type="button"
+								onclick={() => toggleDropdown('workLocation')}
+								class="
+                flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors {selectedWorkLocations.size >
+								0
+									? 'border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
+									: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text)] hover:bg-[var(--dash-border)]'}
+              "
+							>
+								<FontAwesomeIcon icon={faLocationDot} class="h-3 w-3 opacity-60" />
+								Work location
+								{#if selectedWorkLocations.size > 0}
+									<span
+										class="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--dash-primary)] text-[10px] leading-none text-white"
+									>
+										{selectedWorkLocations.size}
+									</span>
+								{:else}
+									<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
+								{/if}
+							</button>
+							{#if openDropdown === 'workLocation'}
+								<div
+									class="absolute top-full left-0 z-20 mt-1 min-w-[140px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
+								>
+									{#each [{ value: 'remote', label: 'Remote' }, { value: 'hybrid', label: 'Hybrid' }, { value: 'onsite', label: 'On-site' }] as opt (opt.value)}
+										<button
+											type="button"
+											onclick={() => toggleWorkLocation(opt.value)}
+											class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[var(--dash-bg)]"
+										>
+											<span
+												class="
+                        flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border {selectedWorkLocations.has(
+													opt.value
+												)
+													? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]'
+													: 'border-[var(--dash-border)]'}
+                      "
+											>
+												{#if selectedWorkLocations.has(opt.value)}
+													<FontAwesomeIcon icon={faCheck} class="h-2 w-2 text-white" />
+												{/if}
+											</span>
+											<span class="text-[var(--dash-text)]">{opt.label}</span>
+										</button>
+									{/each}
+								</div>
+							{/if}
+						</div>
+
+						<!-- Platform multi-select -->
+						{#if platforms.length > 0}
+							<div class="relative" data-dropdown="platform">
 								<button
 									type="button"
-									disabled={isClearingMatches}
-									onclick={() => {
-										showAdvancedMenu = false;
-										showClearMatchConfirm = true;
-									}}
-									class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-orange-600 transition-colors hover:bg-[var(--dash-bg)] disabled:opacity-50"
+									onclick={() => toggleDropdown('platform')}
+									class="
+                  flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors {selectedPlatforms.size >
+									0
+										? 'border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
+										: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text)] hover:bg-[var(--dash-border)]'}
+                "
 								>
-									{#if isClearingMatches}
-										<Spinner size="w-3 h-3" />
-										Clearing...
+									<FontAwesomeIcon icon={faGlobe} class="h-3 w-3 opacity-60" />
+									Platform
+									{#if selectedPlatforms.size > 0}
+										<span
+											class="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--dash-primary)] text-[10px] leading-none text-white"
+										>
+											{selectedPlatforms.size}
+										</span>
 									{:else}
-										<FontAwesomeIcon icon={faSync} class="h-3 w-3" />
-										Clear score data
+										<FontAwesomeIcon icon={faChevronDown} class="h-2.5 w-2.5 opacity-50" />
 									{/if}
 								</button>
+								{#if openDropdown === 'platform'}
+									<div
+										class="absolute top-full left-0 z-20 mt-1 min-w-[140px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
+									>
+										{#each platforms as platform (platform.id)}
+											<button
+												type="button"
+												onclick={() => togglePlatform(platform.id.toString())}
+												class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[var(--dash-bg)]"
+											>
+												<span
+													class="
+                          flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border {selectedPlatforms.has(
+														platform.id.toString()
+													)
+														? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]'
+														: 'border-[var(--dash-border)]'}
+                        "
+												>
+													{#if selectedPlatforms.has(platform.id.toString())}
+														<FontAwesomeIcon icon={faCheck} class="h-2 w-2 text-white" />
+													{/if}
+												</span>
+												<span class="text-[var(--dash-text)]">{platform.name}</span>
+											</button>
+										{/each}
+									</div>
+								{/if}
 							</div>
 						{/if}
-					</div>
-				{/if}
-			</div>
 
-			<!-- Search -->
-			<div class="flex">
-				<div class="relative flex-1">
-					<FontAwesomeIcon
-						icon={faSearch}
-						class="absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[var(--dash-text-muted)]"
-					/>
-					<input
-						type="text"
-						bind:value={searchInput}
-						bind:this={searchInputEl}
-						onkeydown={(e) => e.key === 'Enter' && applySearch()}
-						onfocus={() => {
-							openDropdown = null;
-						}}
-						placeholder="Search..."
-						class="w-full rounded-l-md border border-[var(--dash-border)] bg-[var(--dash-bg)] py-1.5 pr-7 pl-7 text-xs text-[var(--dash-text)] placeholder-[var(--dash-text-muted)] focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-					/>
-					{#if searchInput}
-						<button
-							type="button"
-							onclick={() => {
-								searchInput = '';
-								applySearch();
-								searchInputEl?.focus();
+						{#if hasActiveFilters}
+							<button
+								type="button"
+								onclick={clearFilters}
+								class="flex items-center gap-1.5 rounded-md border border-[var(--dash-border)] px-2.5 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]"
+							>
+								<FontAwesomeIcon icon={faTimes} class="h-3 w-3" />
+								Clear filters
+							</button>
+						{/if}
+					</div>
+
+					{#if isStaff}
+						<form
+							bind:this={clearMatchFormEl}
+							method="POST"
+							action="?/clearMatchData"
+							use:enhance={() => {
+								isClearingMatches = true;
+								clearMatchResult = null;
+								return async ({ result, update }) => {
+									isClearingMatches = false;
+									if (result.type === 'success' && result.data) {
+										// A form action's data is Record<string, unknown>, so say what
+										// this field is expected to be rather than casting the lot.
+										const cleared = result.data.clearedCount;
+										clearMatchResult = { count: typeof cleared === 'number' ? cleared : 0 };
+									}
+									await update();
+								};
 							}}
-							class="absolute top-1/2 right-2 -translate-y-1/2 p-0.5 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
-							aria-label="Clear search"
-						>
-							<FontAwesomeIcon icon={faTimes} class="h-3 w-3" />
-						</button>
+							class="hidden"
+						></form>
+						<div class="relative shrink-0">
+							<button
+								type="button"
+								onclick={() => (showAdvancedMenu = !showAdvancedMenu)}
+								class="rounded p-1.5 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
+								title="Advanced actions"
+							>
+								<FontAwesomeIcon icon={faEllipsisVertical} class="h-3 w-3" />
+							</button>
+							{#if showAdvancedMenu}
+								<!-- svelte-ignore a11y_no_static_element_interactions -->
+								<div
+									class="fixed inset-0 z-10"
+									onclick={() => (showAdvancedMenu = false)}
+									onkeydown={(e) => e.key === 'Escape' && (showAdvancedMenu = false)}
+								></div>
+								<div
+									class="absolute top-full right-0 z-20 mt-1 min-w-[180px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
+								>
+									<button
+										type="button"
+										disabled={isClearingMatches}
+										onclick={() => {
+											showAdvancedMenu = false;
+											showClearMatchConfirm = true;
+										}}
+										class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-orange-600 transition-colors hover:bg-[var(--dash-bg)] disabled:opacity-50"
+									>
+										{#if isClearingMatches}
+											<Spinner size="w-3 h-3" />
+											Clearing...
+										{:else}
+											<FontAwesomeIcon icon={faSync} class="h-3 w-3" />
+											Clear score data
+										{/if}
+									</button>
+								</div>
+							{/if}
+						</div>
 					{/if}
 				</div>
-				<button
-					type="button"
-					onclick={applySearch}
-					class="flex items-center gap-1.5 rounded-r-md bg-[var(--dash-primary)] px-3 py-1.5 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
-				>
-					<FontAwesomeIcon icon={faSearch} class="h-3 w-3" />
-					Search
-				</button>
+
+				<!-- Search -->
+				<div class="flex">
+					<div class="relative flex-1">
+						<FontAwesomeIcon
+							icon={faSearch}
+							class="absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[var(--dash-text-muted)]"
+						/>
+						<input
+							type="text"
+							bind:value={searchInput}
+							bind:this={searchInputEl}
+							onkeydown={(e) => e.key === 'Enter' && applySearch()}
+							onfocus={() => {
+								openDropdown = null;
+							}}
+							placeholder="Search..."
+							class="w-full rounded-l-md border border-[var(--dash-border)] bg-[var(--dash-bg)] py-1.5 pr-7 pl-7 text-xs text-[var(--dash-text)] placeholder-[var(--dash-text-muted)] focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
+						/>
+						{#if searchInput}
+							<button
+								type="button"
+								onclick={() => {
+									searchInput = '';
+									applySearch();
+									searchInputEl?.focus();
+								}}
+								class="absolute top-1/2 right-2 -translate-y-1/2 p-0.5 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
+								aria-label="Clear search"
+							>
+								<FontAwesomeIcon icon={faTimes} class="h-3 w-3" />
+							</button>
+						{/if}
+					</div>
+					<button
+						type="button"
+						onclick={applySearch}
+						class="flex items-center gap-1.5 rounded-r-md bg-[var(--dash-primary)] px-3 py-1.5 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
+					>
+						<FontAwesomeIcon icon={faSearch} class="h-3 w-3" />
+						Search
+					</button>
+				</div>
 			</div>
 		</div>
-	</div>
 
-	<!-- Results Count -->
-	<div class="text-sm text-[var(--dash-text-secondary)]">
-		{#if navigating.to && jobs.length === 0}
-			<span class="flex items-center gap-2">
-				<Spinner size="w-4 h-4" />
-				Loading...
-			</span>
-		{:else if totalCount === 0}
-			No jobs found
-		{:else if totalCount === 1}
-			1 job found
-		{:else}
-			{totalCount.toLocaleString()} jobs found
-			{#if jobs.length < totalCount}
-				<span class="mx-1">•</span>
-				showing {jobs.length.toLocaleString()}
-			{/if}
-		{/if}
-		{#if data.pay.hidden}
-			<p class="mt-1 text-xs">
-				{data.pay.hidden.toLocaleString()}
-				{data.pay.hidden === 1 ? 'job pays' : 'jobs pay'} below your ask and
-				{data.pay.hidden === 1 ? 'is' : 'are'} hidden.
-				<button
-					type="button"
-					onclick={() => setPay('any')}
-					class="text-[var(--dash-primary)] hover:underline"
-				>
-					Show them
-				</button>
-				{#if data.pay.isDefault}
-					<span class="text-[var(--dash-text-muted)]">
-						(your default in
-						<a
-							href={resolve('/(app)/jobs/import/config')}
-							class="text-[var(--dash-primary)] hover:underline"
-						>
-							Match Config
-						</a>)
-					</span>
+		<!-- Results Count -->
+		<div class="text-sm text-[var(--dash-text-secondary)]">
+			{#if navigating.to && jobs.length === 0}
+				<span class="flex items-center gap-2">
+					<Spinner size="w-4 h-4" />
+					Loading...
+				</span>
+			{:else if totalCount === 0}
+				No jobs found
+			{:else if totalCount === 1}
+				1 job found
+			{:else}
+				{totalCount.toLocaleString()} jobs found
+				{#if jobs.length < totalCount}
+					<span class="mx-1">•</span>
+					showing {jobs.length.toLocaleString()}
 				{/if}
-			</p>
-		{/if}
-	</div>
+			{/if}
+			{#if data.pay.hidden}
+				<p class="mt-1 text-xs">
+					{data.pay.hidden.toLocaleString()}
+					{data.pay.hidden === 1 ? 'job pays' : 'jobs pay'} below your ask and
+					{data.pay.hidden === 1 ? 'is' : 'are'} hidden.
+					<button
+						type="button"
+						onclick={() => setPay('any')}
+						class="text-[var(--dash-primary)] hover:underline"
+					>
+						Show them
+					</button>
+					{#if data.pay.isDefault}
+						<span class="text-[var(--dash-text-muted)]">
+							(your default in
+							<a
+								href={resolve('/(app)/jobs/import/config')}
+								class="text-[var(--dash-primary)] hover:underline"
+							>
+								Match Config
+							</a>)
+						</span>
+					{/if}
+				</p>
+			{/if}
+		</div>
 
-	<!--
+		<!--
 		A profile with no roles: its scores are early ones, shown in neutral, and
 		this says why once rather than leaving fifty low numbers to say it.
 	-->
-	{#if data.thinProfile && jobs.length > 0}
-		<div
-			class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-4 text-sm text-[var(--dash-text-secondary)]"
-		>
-			<p class="font-medium text-[var(--dash-text)]">These scores are early ones</p>
-			<p class="mt-1">
-				A match score says how well your profile shows you fit a job, and yours has no work history
-				yet. The jobs are picked for your title, skills and preferences; the scores rise once the
-				matcher can see what you have done.
-				<a
-					href={resolve('/(app)/data/(transfer)/profile-import')}
-					class="text-[var(--dash-primary)] hover:underline"
-				>
-					Add your CV
-				</a>
-				or
-				<a
-					href={resolve('/(app)/profile/(data)/work-experience')}
-					class="text-[var(--dash-primary)] hover:underline"
-				>
-					your work history
-				</a>.
-			</p>
-		</div>
-	{/if}
+		{#if data.thinProfile && jobs.length > 0}
+			<div
+				class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-4 text-sm text-[var(--dash-text-secondary)]"
+			>
+				<p class="font-medium text-[var(--dash-text)]">These scores are early ones</p>
+				<p class="mt-1">
+					A match score says how well your profile shows you fit a job, and yours has no work
+					history yet. The jobs are picked for your title, skills and preferences; the scores rise
+					once the matcher can see what you have done.
+					<a
+						href={resolve('/(app)/data/(transfer)/profile-import')}
+						class="text-[var(--dash-primary)] hover:underline"
+					>
+						Add your CV
+					</a>
+					or
+					<a
+						href={resolve('/(app)/profile/(data)/work-experience')}
+						class="text-[var(--dash-primary)] hover:underline"
+					>
+						your work history
+					</a>.
+				</p>
+			</div>
+		{/if}
 
-	<!-- Jobs List -->
-	{#if jobs.length === 0}
-		<EmptyState
-			icon={pageIcon}
-			title={emptyTitle}
-			description={emptyDescription}
-			actionLabel="Add a job"
-			onAction={hasActiveFilters ? undefined : () => goto(resolve('/(app)/jobs/import/add'))}
-		/>
-	{:else}
-		<div class="space-y-3">
-			{#each jobs as job (job.id)}
-				<JobCard
-					{job}
-					match={getMatch(job.id)}
-					matched={isMatched(job.id)}
-					{profileSkillLevels}
-					isSaved={isSaved(job.id)}
-					isRejected={isRejected(job.id)}
-					foundForYou={foundForYouJobIds[job.id] === true}
-					earlyScore={data.thinProfile}
-					isExpanded={expandedId === job.id}
-					onToggleExpand={() => toggleExpand(job.id)}
-					onToggleSaved={(saved) => toggleSaved(job.id, saved)}
-					onToggleRejected={(rejected) => toggleRejected(job.id, rejected)}
-				>
-					{#snippet expandedContent()}
-						<!-- Skills -->
-						{#if job.skills_required && Array.isArray(job.skills_required) && job.skills_required.length > 0}
-							<div class="mt-1">
-								<p class="mb-2 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase">
-									Required Skills
-								</p>
-								<div class="flex flex-wrap gap-1">
-									{#each job.skills_required.slice(0, 10) as skill, i (i)}
-										{@const via = getSkillVia(job.id, skill)}
-										<SkillPill
-											{skill}
-											strength={getSkillMatchStrength(job.id, skill)}
-											via={via?.via ?? null}
-											from={via?.from ?? null}
-											relatedFrom={getRelatedFrom(job.id, skill)}
-											variant="required"
-											size="sm"
-										/>
-									{/each}
-									{#if job.skills_required.length > 10}
-										<span class="px-2 py-1 text-xs text-[var(--dash-text-muted)]">
-											+{job.skills_required.length - 10} more
-										</span>
-									{/if}
+		<!-- Jobs List -->
+		{#if jobs.length === 0}
+			<EmptyState
+				icon={faBriefcase}
+				title={emptyTitle}
+				description={emptyDescription}
+				actionLabel="Add a job"
+				onAction={hasActiveFilters ? undefined : () => goto(resolve('/(app)/jobs/import/add'))}
+			/>
+		{:else}
+			<div class="space-y-3">
+				{#each jobs as job (job.id)}
+					<JobCard
+						{job}
+						match={getMatch(job.id)}
+						matched={isMatched(job.id)}
+						{profileSkillLevels}
+						isSaved={isSaved(job.id)}
+						isRejected={isRejected(job.id)}
+						foundForYou={foundForYouJobIds[job.id] === true}
+						earlyScore={data.thinProfile}
+						isExpanded={expandedId === job.id}
+						onToggleExpand={() => toggleExpand(job.id)}
+						onToggleSaved={(saved) => toggleSaved(job.id, saved)}
+						onToggleRejected={(rejected) => toggleRejected(job.id, rejected)}
+					>
+						{#snippet expandedContent()}
+							<!-- Skills -->
+							{#if job.skills_required && Array.isArray(job.skills_required) && job.skills_required.length > 0}
+								<div class="mt-1">
+									<p class="mb-2 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase">
+										Required Skills
+									</p>
+									<div class="flex flex-wrap gap-1">
+										{#each job.skills_required.slice(0, 10) as skill, i (i)}
+											{@const via = getSkillVia(job.id, skill)}
+											<SkillPill
+												{skill}
+												strength={getSkillMatchStrength(job.id, skill)}
+												via={via?.via ?? null}
+												from={via?.from ?? null}
+												relatedFrom={getRelatedFrom(job.id, skill)}
+												variant="required"
+												size="sm"
+											/>
+										{/each}
+										{#if job.skills_required.length > 10}
+											<span class="px-2 py-1 text-xs text-[var(--dash-text-muted)]">
+												+{job.skills_required.length - 10} more
+											</span>
+										{/if}
+									</div>
 								</div>
-							</div>
-						{/if}
+							{/if}
 
-						{#if job.skills_preferred && Array.isArray(job.skills_preferred) && job.skills_preferred.length > 0}
-							<div class="mt-1">
-								<p class="mb-2 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase">
-									Preferred Skills
-								</p>
-								<div class="flex flex-wrap gap-1">
-									{#each job.skills_preferred.slice(0, 10) as skill, i (i)}
-										{@const via = getSkillVia(job.id, skill)}
-										<SkillPill
-											{skill}
-											strength={getSkillMatchStrength(job.id, skill)}
-											via={via?.via ?? null}
-											from={via?.from ?? null}
-											relatedFrom={getRelatedFrom(job.id, skill)}
-											variant="preferred"
-											size="sm"
-										/>
-									{/each}
-									{#if job.skills_preferred.length > 10}
-										<span class="px-2 py-1 text-xs text-[var(--dash-text-muted)]">
-											+{job.skills_preferred.length - 10} more
-										</span>
-									{/if}
+							{#if job.skills_preferred && Array.isArray(job.skills_preferred) && job.skills_preferred.length > 0}
+								<div class="mt-1">
+									<p class="mb-2 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase">
+										Preferred Skills
+									</p>
+									<div class="flex flex-wrap gap-1">
+										{#each job.skills_preferred.slice(0, 10) as skill, i (i)}
+											{@const via = getSkillVia(job.id, skill)}
+											<SkillPill
+												{skill}
+												strength={getSkillMatchStrength(job.id, skill)}
+												via={via?.via ?? null}
+												from={via?.from ?? null}
+												relatedFrom={getRelatedFrom(job.id, skill)}
+												variant="preferred"
+												size="sm"
+											/>
+										{/each}
+										{#if job.skills_preferred.length > 10}
+											<span class="px-2 py-1 text-xs text-[var(--dash-text-muted)]">
+												+{job.skills_preferred.length - 10} more
+											</span>
+										{/if}
+									</div>
 								</div>
-							</div>
-						{/if}
+							{/if}
 
-						<!-- Description Preview -->
-						{#if job.job_description}
-							<div class="mt-1">
-								<p class="mb-1 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase">
-									Description
-								</p>
-								<p class="text-sm whitespace-pre-wrap text-[var(--dash-text)]">
-									{truncate(job.job_description, 500)}
-								</p>
-							</div>
-						{/if}
-					{/snippet}
-				</JobCard>
-			{/each}
-		</div>
-	{/if}
+							<!-- Description Preview -->
+							{#if job.job_description}
+								<div class="mt-1">
+									<p class="mb-1 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase">
+										Description
+									</p>
+									<p class="text-sm whitespace-pre-wrap text-[var(--dash-text)]">
+										{truncate(job.job_description, 500)}
+									</p>
+								</div>
+							{/if}
+						{/snippet}
+					</JobCard>
+				{/each}
+			</div>
+		{/if}
 
-	<!-- Infinite scroll -->
-	{#if hasMore}
-		<div use:infiniteScroll class="h-1" aria-hidden="true"></div>
-	{/if}
-	{#if loadingMore || navigating.to}
-		<div class="flex items-center justify-center py-4">
-			<Spinner size="w-5 h-5" />
-		</div>
-	{/if}
-</div>
+		<!-- Infinite scroll -->
+		{#if hasMore}
+			<div use:infiniteScroll class="h-1" aria-hidden="true"></div>
+		{/if}
+		{#if loadingMore || navigating.to}
+			<div class="flex items-center justify-center py-4">
+				<Spinner size="w-5 h-5" />
+			</div>
+		{/if}
+	</div>
+</TabNav>
 
 <ConfirmModal
 	isOpen={showClearMatchConfirm}

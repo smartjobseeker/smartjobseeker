@@ -407,17 +407,18 @@ describe('sidebar navigation', () => {
 	});
 
 	it('expands Job Search and navigates to sub-pages', async () => {
-		// Ensure Job Search section is expanded (click if "All Jobs" link not visible)
-		const allJobsLink = b.page.locator('aside a').filter({
-			hasText: 'All Jobs'
+		// Ensure Job Search section is expanded (click if the "Jobs" link is not visible)
+		const jobsLink = b.page.locator('aside a').filter({
+			hasText: /^\s*Jobs\s*$/
 		});
-		if (!(await allJobsLink.isVisible({ timeout: 500 }).catch(() => false))) {
+		if (!(await jobsLink.isVisible({ timeout: 500 }).catch(() => false))) {
 			await b.page.locator('aside button').filter({ hasText: 'Job Search' }).click();
 			await b.page.waitForTimeout(300);
 		}
 
-		await allJobsLink.click();
-		await b.page.waitForURL('**/jobs', { timeout: 5000 });
+		// The link opens the list on the view used last, so it may carry a query.
+		await jobsLink.click();
+		await b.page.waitForURL(/\/jobs(\?.*)?$/, { timeout: 5000 });
 		expect(b.page.url()).toContain('/jobs');
 	});
 

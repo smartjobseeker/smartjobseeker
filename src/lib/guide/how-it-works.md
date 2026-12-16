@@ -8,7 +8,7 @@ Smart Job Seeker turns a scattered job hunt into one organised pipeline:
    [Job Import](/jobs/import), and SJS runs them for you, on a schedule if you
    like.
 3. **Match with AI.** Each job is scored against your profile, so the best fits
-   rise to the top of your [Job Matches](/jobs?minScore=50).
+   rise to the top of your [Top matches](/jobs?sort=top).
 4. **Apply and track.** AI suggests a starting point for your cover letter and
    answers, and you make it your own. Keep every application, interview and
    follow-up in your [tracker](/applications).
