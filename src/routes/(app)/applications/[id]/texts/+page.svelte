@@ -7,7 +7,6 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faCheck,
-		faChevronRight,
 		faEnvelope,
 		faLayerGroup,
 		faPaste,
@@ -24,6 +23,8 @@
 	import FilterTabs from '../../../components/FilterTabs.svelte';
 	import ConfirmModal from '../../../profile/components/ConfirmModal.svelte';
 	import ReorderableList from '../../../profile/components/ReorderableList.svelte';
+	import ItemCard from '../../../profile/components/ItemCard.svelte';
+	import EntryMeta from '../../../profile/components/EntryMeta.svelte';
 	import { LETTER_TYPE_LABELS, letterLabel } from '#lib/texts/letter-label.ts';
 	import { compareTexts, textKey } from '#lib/texts/text-order.ts';
 
@@ -34,7 +35,6 @@
 	let questions = $derived(app.application_questions || []);
 
 	let currentType = $state('all');
-	let expandedId = $state<string | null>(null);
 	let deleteItem = $state<{ id: number; type: 'letter' | 'question' } | null>(null);
 	let showAddQuestion = $state(false);
 	let showAddMenu = $state(false);
@@ -239,10 +239,6 @@
 			day: 'numeric',
 			year: 'numeric'
 		});
-	}
-
-	function toggleExpand(id: string) {
-		expandedId = expandedId === id ? null : id;
 	}
 
 	function handleAddSubmit() {
@@ -715,7 +711,6 @@
 		{#if !reorderMode}
 			<div class="space-y-3">
 				{#each items as item (textKey(item))}
-					{@const itemId = textKey(item)}
 					{@const isLetter = item.itemType === 'letter'}
 
 					{#if isLetter}
@@ -736,217 +731,91 @@
 							}
 							return letterItem.content;
 						})()}
-						{@const isExpanded = expandedId === itemId}
-						<!-- Letter Card: expandable with text preview -->
-						<Card class="overflow-hidden">
-							<button
-								type="button"
-								onclick={() => toggleExpand(itemId)}
-								class="w-full p-4 text-left {latestContent
-									? 'hover:bg-[var(--dash-bg)]'
-									: ''} transition-colors"
-								disabled={!latestContent}
-							>
-								<div class="flex items-center gap-4">
-									<div
-										class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[var(--dash-bg)]"
-									>
-										<FontAwesomeIcon icon={faEnvelope} class="h-5 w-5 text-blue-600" />
-									</div>
-									<div class="min-w-0 flex-1">
-										<div class="flex flex-wrap items-center gap-2">
-											<h3 class="truncate font-medium text-[var(--dash-text)]">
-												{letterLabel(letterItem.letter_type, letterItem.title)}
-											</h3>
-											<span
-												class="rounded-full px-2 py-0.5 text-xs capitalize {letterItem.status ===
-												'ready'
-													? 'bg-[var(--dash-success-light)] text-[var(--dash-success)]'
-													: letterItem.status === 'sent'
-														? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
-														: 'bg-[var(--dash-bg)] text-[var(--dash-text-muted)]'}"
-											>
-												{letterItem.status}
-											</span>
-										</div>
-										<p class="text-sm text-[var(--dash-text-secondary)]">
-											{formatDate(item.date_updated || item.date_created)}
-											{#if latestContent}
-												<span class="mx-1">&middot;</span>
-												<span class="inline-flex items-center gap-1">
-													<FontAwesomeIcon icon={isAiStarted ? faRobot : faPen} class="h-3 w-3" />
-													{isAiStarted ? 'AI assisted' : 'Self-written'}
-												</span>
-												{#if versionCount > 1}
-													<span class="mx-1">&middot;</span>
-													<span>{versionCount} versions</span>
-												{/if}
-											{:else}
-												<span class="mx-1">&middot;</span>
-												<span class="text-[var(--dash-text-muted)] italic">No content yet</span>
-											{/if}
-										</p>
-									</div>
-									<div class="flex flex-shrink-0 items-center gap-1">
-										<a
-											href={resolve('/(app)/applications/[id]/texts/[letterId]', {
-												id: String(app.id),
-												letterId: String(item.id)
-											})}
-											class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-											aria-label="Edit"
-											onclick={(e) => e.stopPropagation()}
-										>
-											<FontAwesomeIcon icon={faPencil} class="h-4 w-4" />
-										</a>
-										{#if latestContent}
-											<span
-												class="inline-block transition-transform duration-200 {isExpanded
-													? 'rotate-90'
-													: ''}"
-											>
-												<FontAwesomeIcon
-													icon={faChevronRight}
-													class="h-4 w-4 text-[var(--dash-text-secondary)]"
-												/>
-											</span>
-										{/if}
-									</div>
-								</div>
-							</button>
+						<ItemCard
+							id={item.id}
+							href={resolve('/(app)/applications/[id]/texts/[letterId]', {
+								id: String(app.id),
+								letterId: String(item.id)
+							})}
+							icon={faEnvelope}
+							iconColor="text-blue-600"
+						>
+							{#snippet title()}
+								{letterLabel(letterItem.letter_type, letterItem.title)}
+							{/snippet}
 
-							{#if isExpanded && latestContent}
-								<div
-									class="max-h-96 overflow-y-auto border-t border-[var(--dash-border)] px-4 py-3"
+							{#snippet badges()}
+								<span
+									class="ml-2 rounded-full px-2 py-0.5 align-middle text-xs font-normal capitalize {letterItem.status ===
+									'ready'
+										? 'bg-[var(--dash-success-light)] text-[var(--dash-success)]'
+										: letterItem.status === 'sent'
+											? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+											: 'bg-[var(--dash-bg)] text-[var(--dash-text-muted)]'}"
 								>
-									<p class="text-sm break-words whitespace-pre-wrap text-[var(--dash-text)]">
-										{latestContent}
-									</p>
-								</div>
-							{/if}
-						</Card>
-					{:else}
-						<!-- Question Card: expandable with inline editing -->
-						<Card class="overflow-hidden">
-							<!-- Header -->
-							<button
-								type="button"
-								onclick={() => toggleExpand(itemId)}
-								class="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-[var(--dash-bg)]"
-							>
-								<div class="flex min-w-0 flex-1 items-center gap-4">
-									<div
-										class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[var(--dash-bg)]"
-									>
-										<FontAwesomeIcon icon={faQuestionCircle} class="h-5 w-5 text-purple-600" />
-									</div>
-									<div class="min-w-0 flex-1">
-										<h3 class="truncate font-medium text-[var(--dash-text)]">
-											{(item as QuestionItem).question}
-										</h3>
-										<p class="text-sm text-[var(--dash-text-secondary)]">
-											{formatDate(item.date_updated || item.date_created)}
-											{#if (item as QuestionItem).answer}
-												<span class="mx-1">&middot;</span>
-												<span class="text-[var(--dash-success)]">Answered</span>
-											{/if}
-										</p>
-									</div>
-								</div>
-								<div class="flex flex-shrink-0 items-center gap-1">
-									<a
-										href={resolve('/(app)/applications/[id]/texts/questions/[qid]', {
-											id: String(app.id),
-											qid: String(item.id)
-										})}
-										onclick={(e) => e.stopPropagation()}
-										class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-										aria-label="Open answer editor"
-										title="Open editor — write, review, and iterate on this answer with AI"
-									>
-										<FontAwesomeIcon icon={faPencil} class="h-4 w-4" />
-									</a>
-									<span
-										role="button"
-										tabindex="0"
-										onclick={(e) => {
-											e.stopPropagation();
-											deleteItem = { id: item.id, type: 'question' };
-										}}
-										onkeydown={(e) => {
-											if (e.key === 'Enter' || e.key === ' ') {
-												e.preventDefault();
-												e.stopPropagation();
-												deleteItem = { id: item.id, type: 'question' };
-											}
-										}}
-										class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-red-500"
-										aria-label="Delete question"
-									>
-										<FontAwesomeIcon icon={faTrash} class="h-4 w-4" />
-									</span>
-									<span
-										class="inline-block transition-transform duration-200 {expandedId === itemId
-											? 'rotate-90'
-											: ''}"
-									>
-										<FontAwesomeIcon
-											icon={faChevronRight}
-											class="h-4 w-4 text-[var(--dash-text-secondary)]"
-										/>
-									</span>
-								</div>
-							</button>
+									{letterItem.status}
+								</span>
+							{/snippet}
 
-							<!-- Expanded Content: read-only preview. Writing, AI generate,
-                 review and iteration all live on the dedicated editor page. -->
-							{#if expandedId === itemId}
-								{@const answer = (item as QuestionItem).answer}
-								<div class="space-y-3 border-t border-[var(--dash-border)] p-4">
-									<div
-										class="rounded-lg border-l-2 border-purple-500 bg-[var(--dash-bg)] px-3 py-2"
-									>
-										<p
-											class="mb-1 text-xs font-semibold tracking-wide text-[var(--dash-text-muted)] uppercase"
-										>
-											Question
-										</p>
-										<p class="font-medium text-[var(--dash-text)]">
-											{(item as QuestionItem).question}
-										</p>
-									</div>
-									{#if answer}
-										<div class="px-3 py-1">
-											<div class="mb-1 flex items-center justify-between gap-3">
-												<p
-													class="text-xs font-semibold tracking-wide text-[var(--dash-text-muted)] uppercase"
-												>
-													Answer
-												</p>
-												<CopyButton text={answer} size="sm" label="Copy" title="Copy the answer" />
-											</div>
-											<p class="break-words whitespace-pre-wrap text-[var(--dash-text)]">
-												{answer}
-											</p>
-										</div>
-									{:else}
-										<p class="px-3 text-[var(--dash-text-secondary)] italic">No answer yet.</p>
+							{#snippet subtitle()}
+								{#if item.date_updated || item.date_created}
+									<span>{formatDate(item.date_updated || item.date_created)}</span>
+								{/if}
+								{#if latestContent}
+									<span class="inline-flex items-center gap-1">
+										<FontAwesomeIcon icon={isAiStarted ? faRobot : faPen} class="h-3 w-3" />
+										{isAiStarted ? 'AI assisted' : 'Self-written'}
+									</span>
+									{#if versionCount > 1}
+										<span>{versionCount} versions</span>
 									{/if}
-									<div class="flex justify-end border-t border-[var(--dash-border)] pt-2">
-										<a
-											href={resolve('/(app)/applications/[id]/texts/questions/[qid]', {
-												id: String(app.id),
-												qid: String(item.id)
-											})}
-											class="flex items-center gap-1.5 rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
-										>
-											<FontAwesomeIcon icon={faPencil} class="h-3.5 w-3.5" />
-											{answer ? 'Open editor' : 'Write / generate answer'}
-										</a>
-									</div>
-								</div>
-							{/if}
-						</Card>
+								{/if}
+							{/snippet}
+
+							{#snippet meta()}
+								<EntryMeta counts={[]} missing={latestContent ? null : 'No content yet'} />
+							{/snippet}
+						</ItemCard>
+					{:else}
+						{@const answer = (item as QuestionItem).answer}
+						<ItemCard
+							id={item.id}
+							href={resolve('/(app)/applications/[id]/texts/questions/[qid]', {
+								id: String(app.id),
+								qid: String(item.id)
+							})}
+							icon={faQuestionCircle}
+							iconColor="text-purple-600"
+						>
+							{#snippet title()}
+								{(item as QuestionItem).question}
+							{/snippet}
+
+							{#snippet subtitle()}
+								<span>{formatDate(item.date_updated || item.date_created)}</span>
+								{#if answer}
+									<span class="text-[var(--dash-success)]">Answered</span>
+								{/if}
+							{/snippet}
+
+							{#snippet meta()}
+								<EntryMeta counts={[]} missing={answer ? null : 'Not answered yet'} />
+							{/snippet}
+
+							{#snippet headerActions()}
+								{#if answer}
+									<CopyButton text={answer} size="sm" title="Copy the answer" />
+								{/if}
+								<button
+									type="button"
+									onclick={() => (deleteItem = { id: item.id, type: 'question' })}
+									class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-red-500"
+									aria-label="Delete question"
+								>
+									<FontAwesomeIcon icon={faTrash} class="h-4 w-4" />
+								</button>
+							{/snippet}
+						</ItemCard>
 					{/if}
 				{/each}
 			</div>

@@ -4,11 +4,9 @@
 	import {
 		faArrowsUpDown,
 		faBook,
-		faChevronRight,
 		faCircleNotch,
 		faGripVertical,
 		faLayerGroup,
-		faPencil,
 		faPlus,
 		faStickyNote,
 		faTrash
@@ -17,10 +15,10 @@
 	import { flip } from 'svelte/animate';
 	import Card from '../../components/Card.svelte';
 	import EmptyState from '../../profile/components/EmptyState.svelte';
+	import ItemCard from '../../profile/components/ItemCard.svelte';
+	import EntryMeta from '../../profile/components/EntryMeta.svelte';
 	import ConfirmModal from '../../profile/components/ConfirmModal.svelte';
 	import FilterTabs from '../../components/FilterTabs.svelte';
-	import { renderSafeMarkdown } from '#lib/utils/safe-markdown.ts';
-	import { htmlToMarkdown } from '#lib/utils/html-to-markdown.ts';
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 
@@ -38,7 +36,6 @@
 	];
 
 	// Shared state
-	let expandedKey = $state<string | null>(null);
 	let showAddMenu = $state(false);
 
 	// Delete state
@@ -89,12 +86,6 @@
 	});
 
 	let hasAnyItems = $derived(cheatsheets.length > 0 || stories.length > 0);
-
-	// Stories and cheat sheets both open in their own unified editor now, so the
-	// list only expands/collapses a card's read-only preview.
-	function toggleExpand(key: string) {
-		expandedKey = expandedKey === key ? null : key;
-	}
 
 	// --- Cheat sheet CRUD ---
 	// Cheat sheets are authored in the unified conversational editor (manual
@@ -501,283 +492,91 @@
 		<div class="space-y-3">
 			{#each filteredItems as item (item.key)}
 				{#if item.itemType === 'cheatsheet'}
-					<!-- Cheat Sheet Card -->
 					{@const sheet = item}
-					{@const isExpanded = expandedKey === item.key}
-					<Card class="relative overflow-hidden transition-all">
-						<button
-							type="button"
-							onclick={(e) => {
-								e.stopPropagation();
-								toggleExpand(item.key);
-							}}
-							class="absolute top-3 right-3 z-10 p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-							aria-label={isExpanded ? 'Collapse' : 'Expand'}
-						>
-							<span
-								class="inline-block transition-transform duration-200 {isExpanded
-									? 'rotate-90'
-									: ''}"
+					<ItemCard
+						id={sheet.id}
+						href={resolve('/(app)/applications/interview/cheatsheets/[id]', {
+							id: String(sheet.id)
+						})}
+						icon={faStickyNote}
+						iconColor="text-purple-600"
+					>
+						{#snippet title()}
+							{sheet.title || 'Untitled'}
+						{/snippet}
+
+						{#snippet subtitle()}
+							<span class="text-xs text-[var(--dash-text-muted)]">Interview Cheat Sheet</span>
+						{/snippet}
+
+						{#snippet meta()}
+							<EntryMeta counts={[]} missing={sheet.content ? null : 'Nothing written yet'} />
+						{/snippet}
+
+						{#snippet headerActions()}
+							<button
+								type="button"
+								onclick={() => {
+									deleteKey = item.key;
+									deleteType = 'cheatsheet';
+								}}
+								class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-red-500"
+								aria-label="Delete cheat sheet"
 							>
-								<FontAwesomeIcon icon={faChevronRight} class="h-4 w-4" />
-							</span>
-						</button>
-
-						<button
-							type="button"
-							onclick={() => toggleExpand(item.key)}
-							class="w-full cursor-pointer p-3 text-left transition-colors hover:bg-[var(--dash-bg)] sm:p-4"
-						>
-							<div class="flex items-start gap-3">
-								<div class="hidden flex-shrink-0 md:flex">
-									<div
-										class="flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--dash-bg)]"
-									>
-										<FontAwesomeIcon icon={faStickyNote} class="h-6 w-6 text-purple-600" />
-									</div>
-								</div>
-								<div class="min-w-0 flex-1">
-									<h3
-										class="line-clamp-2 pr-14 text-sm font-medium text-[var(--dash-text)] sm:truncate sm:text-base"
-									>
-										{sheet.title || 'Untitled'}
-									</h3>
-									<span class="text-xs text-[var(--dash-text-muted)]">Interview Cheat Sheet</span>
-								</div>
-								<div class="flex flex-shrink-0 flex-col items-end md:hidden">
-									<div class="mb-1 h-6"></div>
-									<div
-										class="flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--dash-bg)]"
-									>
-										<FontAwesomeIcon icon={faStickyNote} class="h-6 w-6 text-purple-600" />
-									</div>
-								</div>
-							</div>
-						</button>
-
-						<a
-							href={resolve('/(app)/applications/interview/cheatsheets/[id]', {
-								id: String(sheet.id)
-							})}
-							onclick={(e) => e.stopPropagation()}
-							class="absolute top-3 right-10 z-10 cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-							aria-label="Edit cheat sheet"
-						>
-							<FontAwesomeIcon icon={faPencil} class="h-4 w-4" />
-						</a>
-
-						{#if isExpanded}
-							<div class="border-t border-[var(--dash-border)] p-3 sm:p-4">
-								{#if sheet.content}
-									<div class="cheatsheet-content text-sm text-[var(--dash-text)]">
-										<!-- Cheat-sheet content, LLM-written. renderSafeMarkdown escapes raw HTML and -->
-										<!-- allowlists link schemes. -->
-										<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-										{@html renderSafeMarkdown(htmlToMarkdown(sheet.content))}
-									</div>
-								{:else}
-									<p class="text-sm text-[var(--dash-text-secondary)] italic">
-										Nothing written yet — open the editor to draft it yourself or with AI.
-									</p>
-								{/if}
-								<div class="mt-4 flex items-center border-t border-[var(--dash-border)]/50 pt-3">
-									<button
-										type="button"
-										onclick={() => {
-											deleteKey = item.key;
-											deleteType = 'cheatsheet';
-										}}
-										class="flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/20"
-									>
-										<FontAwesomeIcon icon={faTrash} class="h-3 w-3" /> Delete
-									</button>
-									<a
-										href={resolve('/(app)/applications/interview/cheatsheets/[id]', {
-											id: String(sheet.id)
-										})}
-										class="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[var(--dash-primary)] px-3 py-1.5 text-xs text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-primary-light)]"
-									>
-										<FontAwesomeIcon icon={faPencil} class="h-3 w-3" /> Edit cheat sheet
-									</a>
-								</div>
-							</div>
-						{/if}
-					</Card>
+								<FontAwesomeIcon icon={faTrash} class="h-4 w-4" />
+							</button>
+						{/snippet}
+					</ItemCard>
 				{:else}
-					<!-- Story Card -->
 					{@const story = item}
-					{@const isExpanded = expandedKey === item.key}
-					<Card class="relative overflow-hidden transition-all">
-						<button
-							type="button"
-							onclick={(e) => {
-								e.stopPropagation();
-								toggleExpand(item.key);
-							}}
-							class="absolute top-3 right-3 z-10 p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-							aria-label={isExpanded ? 'Collapse' : 'Expand'}
-						>
-							<span
-								class="inline-block transition-transform duration-200 {isExpanded
-									? 'rotate-90'
-									: ''}"
-							>
-								<FontAwesomeIcon icon={faChevronRight} class="h-4 w-4" />
-							</span>
-						</button>
+					<ItemCard
+						id={story.id}
+						href={resolve('/(app)/applications/interview/stories/[id]', { id: String(story.id) })}
+						icon={faBook}
+						iconColor="text-blue-600"
+					>
+						{#snippet title()}
+							{story.title || 'Untitled Story'}
+						{/snippet}
 
-						<button
-							type="button"
-							onclick={() => toggleExpand(item.key)}
-							class="w-full cursor-pointer p-3 text-left transition-colors hover:bg-[var(--dash-bg)] sm:p-4"
-						>
-							<div class="flex items-start gap-3">
-								<div class="hidden flex-shrink-0 md:flex">
-									<div
-										class="flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--dash-bg)]"
-									>
-										<FontAwesomeIcon icon={faBook} class="h-6 w-6 text-blue-600" />
-									</div>
-								</div>
-								<div class="min-w-0 flex-1">
-									<h3
-										class="line-clamp-2 pr-14 text-sm font-medium text-[var(--dash-text)] sm:truncate sm:text-base"
-									>
-										{story.title || 'Untitled Story'}
-									</h3>
-									<div
-										class="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--dash-text-secondary)] sm:gap-3 sm:text-sm"
-									>
-										<span class="text-xs text-[var(--dash-text-muted)]">Project Story</span>
-										{#if story.category}
-											<span
-												class="rounded-full bg-[var(--dash-info-light)] px-2 py-0.5 font-medium text-[var(--dash-info)]"
-											>
-												{getCategoryLabel(story.category)}
-											</span>
-										{/if}
-									</div>
-								</div>
-								<div class="flex flex-shrink-0 flex-col items-end md:hidden">
-									<div class="mb-1 h-6"></div>
-									<div
-										class="flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--dash-bg)]"
-									>
-										<FontAwesomeIcon icon={faBook} class="h-6 w-6 text-blue-600" />
-									</div>
-								</div>
-							</div>
-						</button>
+						{#snippet subtitle()}
+							<span class="text-xs text-[var(--dash-text-muted)]">Project Story</span>
+							{#if story.category}
+								<span
+									class="rounded-full bg-[var(--dash-info-light)] px-2 py-0.5 text-xs font-medium text-[var(--dash-info)]"
+								>
+									{getCategoryLabel(story.category)}
+								</span>
+							{/if}
+						{/snippet}
 
-						<a
-							href={resolve('/(app)/applications/interview/stories/[id]', { id: String(story.id) })}
-							onclick={(e) => e.stopPropagation()}
-							class="absolute top-3 right-10 z-10 cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-							aria-label="Edit story"
-						>
-							<FontAwesomeIcon icon={faPencil} class="h-4 w-4" />
-						</a>
-
-						{#if isExpanded}
-							{@const hasContent = !!(
-								story.situation ||
+						{#snippet meta()}
+							<EntryMeta
+								counts={[]}
+								missing={story.situation ||
 								story.task ||
 								story.action ||
 								story.result ||
 								story.reflection
-							)}
-							<div class="border-t border-[var(--dash-border)] p-3 sm:p-4">
-								{#if hasContent}
-									<div class="space-y-3 sm:space-y-4">
-										{#if story.situation}
-											<div>
-												<p
-													class="mb-1 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase"
-												>
-													Situation
-												</p>
-												<p class="text-sm whitespace-pre-wrap text-[var(--dash-text)]">
-													{story.situation}
-												</p>
-											</div>
-										{/if}
-										{#if story.task}
-											<div>
-												<p
-													class="mb-1 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase"
-												>
-													Task
-												</p>
-												<p class="text-sm whitespace-pre-wrap text-[var(--dash-text)]">
-													{story.task}
-												</p>
-											</div>
-										{/if}
-										{#if story.action}
-											<div>
-												<p
-													class="mb-1 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase"
-												>
-													Action
-												</p>
-												<p class="text-sm whitespace-pre-wrap text-[var(--dash-text)]">
-													{story.action}
-												</p>
-											</div>
-										{/if}
-										{#if story.result}
-											<div>
-												<p
-													class="mb-1 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase"
-												>
-													Result
-												</p>
-												<p class="text-sm whitespace-pre-wrap text-[var(--dash-text)]">
-													{story.result}
-												</p>
-											</div>
-										{/if}
-										{#if story.reflection}
-											<div>
-												<p
-													class="mb-1 text-xs tracking-wide text-[var(--dash-text-secondary)] uppercase"
-												>
-													Reflection
-												</p>
-												<p class="text-sm whitespace-pre-wrap text-[var(--dash-text)]">
-													{story.reflection}
-												</p>
-											</div>
-										{/if}
-									</div>
-								{:else}
-									<p class="text-sm text-[var(--dash-text-secondary)] italic">
-										Nothing written yet — open the editor to draft it yourself or with AI.
-									</p>
-								{/if}
-								<div class="mt-4 flex items-center border-t border-[var(--dash-border)]/50 pt-3">
-									<button
-										type="button"
-										onclick={() => {
-											deleteKey = item.key;
-											deleteType = 'story';
-										}}
-										class="flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/20"
-									>
-										<FontAwesomeIcon icon={faTrash} class="h-3 w-3" /> Delete
-									</button>
-									<a
-										href={resolve('/(app)/applications/interview/stories/[id]', {
-											id: String(story.id)
-										})}
-										class="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[var(--dash-primary)] px-3 py-1.5 text-xs text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-primary-light)]"
-									>
-										<FontAwesomeIcon icon={faPencil} class="h-3 w-3" /> Edit story
-									</a>
-								</div>
-							</div>
-						{/if}
-					</Card>
+									? null
+									: 'Nothing written yet'}
+							/>
+						{/snippet}
+
+						{#snippet headerActions()}
+							<button
+								type="button"
+								onclick={() => {
+									deleteKey = item.key;
+									deleteType = 'story';
+								}}
+								class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-red-500"
+								aria-label="Delete story"
+							>
+								<FontAwesomeIcon icon={faTrash} class="h-4 w-4" />
+							</button>
+						{/snippet}
+					</ItemCard>
 				{/if}
 			{/each}
 		</div>
@@ -794,47 +593,3 @@
 	onCancel={() => (deleteKey = null)}
 	onConfirm={handleDelete}
 />
-
-<style>
-	.cheatsheet-content :global(h1) {
-		font-size: 1.5em;
-		font-weight: 700;
-		margin-top: 1em;
-		margin-bottom: 0.5em;
-	}
-	.cheatsheet-content :global(h2) {
-		font-size: 1.25em;
-		font-weight: 600;
-		margin-top: 0.85em;
-		margin-bottom: 0.5em;
-	}
-	.cheatsheet-content :global(h3) {
-		font-size: 1.1em;
-		font-weight: 600;
-		margin-top: 0.75em;
-		margin-bottom: 0.5em;
-	}
-	.cheatsheet-content :global(p) {
-		margin-bottom: 0.5em;
-	}
-	.cheatsheet-content :global(ul),
-	.cheatsheet-content :global(ol) {
-		margin-left: 1.25em;
-		margin-bottom: 0.5em;
-	}
-	.cheatsheet-content :global(ul) {
-		list-style-type: disc;
-	}
-	.cheatsheet-content :global(ol) {
-		list-style-type: decimal;
-	}
-	.cheatsheet-content :global(li) {
-		margin-bottom: 0.25em;
-	}
-	.cheatsheet-content :global(strong) {
-		font-weight: 600;
-	}
-	.cheatsheet-content :global(em) {
-		font-style: italic;
-	}
-</style>

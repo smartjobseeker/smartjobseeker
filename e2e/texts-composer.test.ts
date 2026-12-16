@@ -166,9 +166,11 @@ describe('texts composer — no AI thread yet', () => {
 
 		// Scope to the probe's own card so a second question is never hit.
 		await b.page
-			.locator('button', { hasText: PROBE })
+			// The card is a link with its actions beside it; the innermost div
+			// holding the probe's link is that card.
+			.locator('div', { has: b.page.locator('a', { hasText: PROBE }) })
+			.last()
 			.getByLabel('Delete question')
-			.first()
 			.click();
 		await b.page.getByRole('button', { name: /^Confirm$/ }).click();
 		await b.page.waitForLoadState('networkidle');
@@ -186,15 +188,12 @@ describe('texts composer — thread in progress', () => {
 		// other branch of the same composer.
 		await b.page.goto(`/applications/${APP_ID}/texts`);
 		await b.page.waitForLoadState('networkidle');
-		// Target a letter specifically rather than the first Edit link on the
+		// Target a letter specifically rather than the first text card on the
 		// page. Letters live at /texts/<id> and questions at /texts/questions/<id>,
 		// and only the seeded letter is guaranteed to carry an ai_chat_id — one
 		// stray thread-less question sorting first is enough to open the
 		// pre-thread composer and fail this for the wrong reason.
-		await b.page
-			.locator('a[aria-label="Edit"][href*="/texts/"]:not([href*="/questions/"])')
-			.first()
-			.click();
+		await b.page.locator('a[href*="/texts/"]:not([href*="/questions/"])').first().click();
 		await b.page.waitForURL('**/texts/**', { timeout: 10000 });
 		await b.page.waitForLoadState('networkidle');
 
@@ -305,9 +304,9 @@ describe('texts composer — editing a version inline', () => {
 		await b.page.waitForLoadState('networkidle');
 
 		await b.page
-			.locator('button', { hasText: EDIT_PROBE })
+			.locator('div', { has: b.page.locator('a', { hasText: EDIT_PROBE }) })
+			.last()
 			.getByLabel('Delete question')
-			.first()
 			.click();
 		await b.page.getByRole('button', { name: /^Confirm$/ }).click();
 		await b.page.waitForLoadState('networkidle');
@@ -408,9 +407,9 @@ describe('texts composer — deleting a turn', () => {
 		await b.page.waitForLoadState('networkidle');
 
 		await b.page
-			.locator('button', { hasText: DELETE_PROBE })
+			.locator('div', { has: b.page.locator('a', { hasText: DELETE_PROBE }) })
+			.last()
 			.getByLabel('Delete question')
-			.first()
 			.click();
 		await b.page.getByRole('button', { name: /^Confirm$/ }).click();
 		await b.page.waitForLoadState('networkidle');

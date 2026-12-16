@@ -17,7 +17,6 @@
 		faFileAlt,
 		faFilePdf,
 		faGlobe,
-		faPencil,
 		faSync
 	} from '@fortawesome/free-solid-svg-icons';
 	import SectionHeader from '../components/SectionHeader.svelte';
@@ -425,7 +424,12 @@
 	{:else}
 		<div class="space-y-3">
 			{#each versions as version (version.id)}
-				<ItemCard id={version.id} icon={faFileAlt} iconColor="text-indigo-600">
+				<ItemCard
+					id={version.id}
+					href={resolve('/(app)/profile/resume/[id]', { id: String(version.id) })}
+					icon={faFileAlt}
+					iconColor="text-indigo-600"
+				>
 					{#snippet title()}
 						{getDisplayName(version)}
 					{/snippet}
@@ -455,7 +459,8 @@
 						{/if}
 					{/snippet}
 
-					{#snippet dateline()}
+					<!-- Below the card's link: it holds links and buttons of its own. -->
+					{#snippet footer()}
 						{#if data.selectedProfile?.slug}
 							{@const ps = data.selectedProfile.slug}
 							{@const vs = version.slug ?? ''}
@@ -575,17 +580,6 @@
 								{/if}
 							</div>
 						{/if}
-					{/snippet}
-
-					{#snippet headerActions()}
-						<a
-							href={resolve('/(app)/profile/resume/[id]', { id: String(version.id) })}
-							class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-							aria-label="Edit"
-							onclick={(e) => e.stopPropagation()}
-						>
-							<FontAwesomeIcon icon={faPencil} class="h-4 w-4" />
-						</a>
 					{/snippet}
 				</ItemCard>
 			{/each}

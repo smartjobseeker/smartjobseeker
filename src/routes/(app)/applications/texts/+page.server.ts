@@ -1,5 +1,5 @@
-import type { Actions, PageServerLoad } from './$types';
-import { fail, redirect } from '@sveltejs/kit';
+import type { PageServerLoad } from './$types';
+import { redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, desc, asc } from 'drizzle-orm';
 import {
@@ -7,7 +7,6 @@ import {
 	application_letters,
 	application_questions
 } from '#lib/server/db/schema.ts';
-import { getSelectedProfileId } from '../../profile/utils';
 
 export const load: PageServerLoad = async ({ parent, url }) => {
 	const layoutData = await parent();
@@ -69,160 +68,4 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		currentType: type,
 		profileId: layoutData.selectedProfile.id
 	};
-};
-
-export const actions: Actions = {
-	updateLetter: async ({ request, locals, cookies }) => {
-		const user = locals.user;
-		if (!user) {
-			return fail(401, { error: 'Not authenticated' });
-		}
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) {
-			return fail(400, { error: 'No profile selected' });
-		}
-
-		const formData = await request.formData();
-		const id = parseInt(formData.get('id') as string);
-		const content = formData.get('content') as string;
-		const status = formData.get('status') as string;
-
-		if (isNaN(id)) {
-			return fail(400, { error: 'Invalid letter ID' });
-		}
-
-		// Verify ownership through application
-		const letter = await db.query.application_letters.findFirst({
-			where: eq(application_letters.id, id),
-			with: {
-				application: true
-			}
-		});
-
-		if (!letter || letter.application.profile_id !== profileId) {
-			return fail(404, { error: 'Letter not found' });
-		}
-
-		await db
-			.update(application_letters)
-			.set({
-				content: content || null,
-				status: status || 'draft',
-				date_updated: new Date()
-			})
-			.where(eq(application_letters.id, id));
-
-		return { success: true };
-	},
-
-	updateQuestion: async ({ request, locals, cookies }) => {
-		const user = locals.user;
-		if (!user) {
-			return fail(401, { error: 'Not authenticated' });
-		}
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) {
-			return fail(400, { error: 'No profile selected' });
-		}
-
-		const formData = await request.formData();
-		const id = parseInt(formData.get('id') as string);
-		const answer = formData.get('answer') as string;
-
-		if (isNaN(id)) {
-			return fail(400, { error: 'Invalid question ID' });
-		}
-
-		// Verify ownership through application
-		const question = await db.query.application_questions.findFirst({
-			where: eq(application_questions.id, id),
-			with: {
-				application: true
-			}
-		});
-
-		if (!question || question.application.profile_id !== profileId) {
-			return fail(404, { error: 'Question not found' });
-		}
-
-		await db
-			.update(application_questions)
-			.set({
-				answer: answer || null,
-				date_updated: new Date()
-			})
-			.where(eq(application_questions.id, id));
-
-		return { success: true };
-	},
-
-	deleteLetter: async ({ request, locals, cookies }) => {
-		const user = locals.user;
-		if (!user) {
-			return fail(401, { error: 'Not authenticated' });
-		}
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) {
-			return fail(400, { error: 'No profile selected' });
-		}
-
-		const formData = await request.formData();
-		const id = parseInt(formData.get('id') as string);
-
-		if (isNaN(id)) {
-			return fail(400, { error: 'Invalid letter ID' });
-		}
-
-		const letter = await db.query.application_letters.findFirst({
-			where: eq(application_letters.id, id),
-			with: {
-				application: true
-			}
-		});
-
-		if (!letter || letter.application.profile_id !== profileId) {
-			return fail(404, { error: 'Letter not found' });
-		}
-
-		await db.delete(application_letters).where(eq(application_letters.id, id));
-
-		return { success: true };
-	},
-
-	deleteQuestion: async ({ request, locals, cookies }) => {
-		const user = locals.user;
-		if (!user) {
-			return fail(401, { error: 'Not authenticated' });
-		}
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) {
-			return fail(400, { error: 'No profile selected' });
-		}
-
-		const formData = await request.formData();
-		const id = parseInt(formData.get('id') as string);
-
-		if (isNaN(id)) {
-			return fail(400, { error: 'Invalid question ID' });
-		}
-
-		const question = await db.query.application_questions.findFirst({
-			where: eq(application_questions.id, id),
-			with: {
-				application: true
-			}
-		});
-
-		if (!question || question.application.profile_id !== profileId) {
-			return fail(404, { error: 'Question not found' });
-		}
-
-		await db.delete(application_questions).where(eq(application_questions.id, id));
-
-		return { success: true };
-	}
 };
