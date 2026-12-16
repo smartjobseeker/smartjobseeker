@@ -63,7 +63,7 @@
 			const body = patchBody(basicsBody(v), basicsBody(prev));
 			if (!body) return;
 
-			const response = await fetch(`/api/references/${reference.id}`, {
+			const response = await fetch(`/api/profile-section/reference/${reference.id}`, {
 				method: 'PATCH',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(body)

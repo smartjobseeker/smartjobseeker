@@ -86,7 +86,7 @@
 			const body = patchBody(basicsBody(v), basicsBody(prev));
 			if (!body) return;
 
-			const response = await fetch(`/api/certificates/${certificate.id}`, {
+			const response = await fetch(`/api/profile-section/certificate/${certificate.id}`, {
 				method: 'PATCH',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(body)
