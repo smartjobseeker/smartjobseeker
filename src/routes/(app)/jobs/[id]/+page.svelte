@@ -998,6 +998,30 @@
 						</p>
 					{/if}
 
+					{#if match.preference_misses && match.preference_misses.length > 0}
+						<!-- A job the applicant added by hand is scored even where it falls
+							 outside their preferences; an imported one would have been
+							 filtered out. Shown before the analysis, which does not know. -->
+						<div
+							class="mb-4 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-2.5"
+						>
+							<p class="mb-1.5 text-sm text-[var(--dash-text-secondary)]">
+								Outside your preferences. Scored anyway, since you added it yourself.
+							</p>
+							<ul class="space-y-1">
+								{#each match.preference_misses as miss, i (i)}
+									<li class="flex items-start gap-2 text-sm">
+										<FontAwesomeIcon
+											icon={faTimes}
+											class="mt-1 h-3 w-3 flex-shrink-0 text-[var(--dash-text-muted)]"
+										/>
+										<span class="text-[var(--dash-text)]">{miss}</span>
+									</li>
+								{/each}
+							</ul>
+						</div>
+					{/if}
+
 					{#if matchText.summary}
 						<p class="mb-4 text-sm text-[var(--dash-text)]">{matchText.summary}</p>
 					{/if}

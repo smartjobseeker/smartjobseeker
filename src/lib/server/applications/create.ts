@@ -24,47 +24,16 @@
  */
 
 import { db } from '#lib/server/db/index.ts';
+import { applications, application_status_log } from '#lib/server/db/schema.ts';
+import type { ParsedJobDescription } from '#lib/server/jobs/parse-job-description.ts';
 import {
-	applications,
-	application_status_log,
-	job_importers,
-	jobs
-} from '#lib/server/db/schema.ts';
-import {
-	parseJobDescription,
-	type ParsedJobDescription
-} from '#lib/server/jobs/parse-job-description.ts';
-import { datePostedOrNull, detectPlatformId } from '#lib/server/jobs/job-fields.ts';
-import { triggerMatchForImport } from '#lib/server/job/match-trigger.ts';
-import { classifyRegion } from '#lib/data/job-taxonomy.ts';
-import {
-	normalizeExperienceLevels,
-	normalizeJobType,
-	normalizeWorkLocation
-} from '#lib/data/job-normalize.ts';
-import { normalizeSalaryPeriod } from '#lib/salary/conversion.ts';
+	insertManualJob,
+	parsePastedPosting,
+	type ManualJobInput
+} from '#lib/server/jobs/add-manual-job.ts';
 
-/**
- * What a caller can say about the role, in the shape the form's fields already
- * had. Every field is optional: this is what the caller happened to know, not a
- * record being validated.
- */
-export interface NewApplicationJob {
-	title?: string | null;
-	company?: string | null;
-	job_poster?: string | null;
-	office_location?: string | null;
-	source_url?: string | null;
-	job_description?: string | null;
-	salary_min?: number | null;
-	salary_max?: number | null;
-	salary_currency?: string | null;
-	salary_period?: string | null;
-	work_location?: string[] | null;
-	job_types?: string[] | null;
-	experience_levels?: string[] | null;
-	date_posted?: string | null;
-}
+/** What a caller can say about the role: the manual job's fields. */
+export type NewApplicationJob = ManualJobInput;
 
 export interface NewApplicationInput {
 	profileId: number;
@@ -130,115 +99,10 @@ function describesAJob(job: NewApplicationJob): boolean {
 
 /**
  * Parse a pasted description without letting a parse failure block creation.
- *
- * Best-effort by construction: on any failure — provider error, no credits — the
- * caller stores what it was given and nothing else. Shared so both callers fail
- * the same way, which is the half of this that is easy to get wrong twice.
+ * The same function the add-job page uses (`parsePastedPosting`), under the
+ * name this module's callers know.
  */
-export async function parseForNewApplication(
-	description: string,
-	opts: { profileId: number; sourceUrl?: string | null }
-): Promise<ParsedJobDescription | null> {
-	try {
-		return await parseJobDescription(description, { ...opts, recoverHeader: true });
-	} catch {
-		return null;
-	}
-}
-
-/**
- * The manual job: the row, its importer link, and its place in the match queue.
- *
- * All three or none. The importer row is what puts the job in this profile's
- * /jobs list — `jobs` has no owner column, so without it the row exists and
- * belongs to nobody — and the match trigger is what scores it, no-opping when
- * the parse produced no skills.
- */
-async function createManualJob(
-	profileId: number,
-	job: NewApplicationJob,
-	parsed: ParsedJobDescription | null,
-	reviewed: boolean,
-	now: Date
-): Promise<number> {
-	const pick = <T>(sent: T | null | undefined, parsedValue: T | null): T | null =>
-		reviewed ? (sent ?? null) : (sent ?? parsedValue);
-
-	// A bare "Remote"/"Hybrid" typed in the location box is a work arrangement,
-	// not a city: fold it into work_location rather than lose it, and leave
-	// office_location for real physical locations — mirroring upsertJob's split.
-	// Outside the review step the parser's dedicated `remote` field takes
-	// precedence over that inference.
-	const rawLocation = pick(job.office_location, parsed?.location ?? null);
-	const typedArrangement = normalizeWorkLocation(rawLocation);
-	const effectiveLocation = typedArrangement ? null : rawLocation;
-
-	// Canonicalize taxonomy values even in the review path — the form posts
-	// canonical values, but a hand-rolled POST and an MCP call need not.
-	const workLocation = reviewed
-		? normalizeWorkLocation(job.work_location?.join(',') ?? rawLocation)
-		: normalizeWorkLocation(parsed?.remote ?? job.office_location ?? null);
-	const jobTypes = reviewed
-		? normalizeJobType(job.job_types?.join(',') ?? null)
-		: normalizeJobType(parsed?.job_type ?? null);
-	const experienceLevels = reviewed
-		? normalizeExperienceLevels(job.experience_levels ?? null)
-		: normalizeExperienceLevels(parsed?.experience_levels ?? null);
-
-	const effectiveSalaryPeriod = pick(job.salary_period, parsed?.salary_period ?? null);
-	const parsedDatePosted = parsed?.date_posted
-		? parsed.date_posted.toISOString().split('T')[0]
-		: null;
-	const datePosted = datePostedOrNull(job.date_posted ?? null);
-
-	// Detect the platform from whichever URL we settled on — the parser can
-	// recover a job URL from the posting text when the field was left empty, so
-	// this has to run after the merge.
-	const effectiveSourceUrl = pick(job.source_url, parsed?.source_url ?? null);
-	const platformId = await detectPlatformId(effectiveSourceUrl);
-
-	const [created] = await db
-		.insert(jobs)
-		.values({
-			title: pick(job.title, parsed?.title ?? null),
-			company: pick(job.company, parsed?.company ?? null),
-			company_description: parsed?.company_description ?? null,
-			job_poster: pick(job.job_poster, parsed?.job_poster ?? null),
-			office_location: effectiveLocation,
-			region: classifyRegion(effectiveLocation),
-			source_url: effectiveSourceUrl,
-			// Keep the original paste verbatim as the description.
-			job_description: job.job_description ?? null,
-			salary_min: pick(job.salary_min, parsed?.salary_min ?? null),
-			salary_max: pick(job.salary_max, parsed?.salary_max ?? null),
-			salary_currency: pick(job.salary_currency, parsed?.salary_currency ?? null),
-			salary_period: normalizeSalaryPeriod(effectiveSalaryPeriod) || effectiveSalaryPeriod,
-			salary_duration_weeks: parsed?.salary_duration_weeks ?? null,
-			work_location: workLocation,
-			job_types: jobTypes,
-			experience_levels: experienceLevels,
-			skills_required: parsed?.skills_required ?? null,
-			skills_preferred: parsed?.skills_preferred ?? null,
-			responsibilities: parsed?.responsibilities ?? null,
-			soft_skills: parsed?.soft_skills ?? null,
-			date_posted: pick(datePosted, parsedDatePosted),
-			source_html_stripped: parsed?.source_html_stripped ?? null,
-			ai_chat_extraction: parsed?.ai_chat_extraction ?? null,
-			job_platform_id: platformId,
-			created_manually: true,
-			status: parsed?.status ?? 'hiring',
-			date_created: now,
-			date_updated: now
-		})
-		.returning({ id: jobs.id });
-
-	await db
-		.insert(job_importers)
-		.values({ job_id: created.id, profile_id: profileId, source: 'manual' });
-	await triggerMatchForImport(profileId, created.id);
-
-	return created.id;
-}
+export const parseForNewApplication = parsePastedPosting;
 
 /**
  * Create an application, with the manual job behind it where there is one.
@@ -256,7 +120,7 @@ export async function createApplication(input: NewApplicationInput): Promise<Cre
 	const now = new Date();
 
 	const jobId =
-		job && describesAJob(job) ? await createManualJob(profileId, job, parsed, reviewed, now) : null;
+		job && describesAJob(job) ? await insertManualJob(profileId, job, parsed, reviewed, now) : null;
 
 	const [application] = await db
 		.insert(applications)

@@ -79,16 +79,19 @@ const jobTypeFamilies = buildFamilyMap(JOB_TYPES);
  * - job_types overlap (NULL/json-null = any)
  * - skills overlap in required OR preferred (NULL/json-null = any)
  * - experience_level bucket overlap (only when config.experience_levels is set)
+ *
+ * With `profileId`, the profile's own imports skip the skill clause, and the
+ * jobs it added by hand skip the three preference clauses too.
  */
 export function buildEligibilityFilter(
 	config: EligibilityConfig,
 	profileSkills: string[],
 	/**
-	 * Profile whose own imports are exempt from the skill-overlap clause.
+	 * Profile whose own imports are exempt from the skill-overlap clause, and
+	 * whose hand-added jobs are exempt from the preference clauses as well.
 	 *
-	 * Omit and nothing is exempt, which is the old behaviour. See the clause
-	 * itself for why importing a job counts as evidence the skill strings do not
-	 * have.
+	 * Omit and nothing is exempt, which is the old behaviour. See
+	 * `ownImportEscape` and `handAddedEscape` for why.
 	 */
 	profileId?: number
 ): SQL {
@@ -189,6 +192,27 @@ export function buildEligibilityFilter(
         WHERE ji_elig.job_id = j.id AND ji_elig.profile_id = ${profileId}
       )`;
 
+	/**
+	 * A job the applicant added by hand is never dropped for their preferences.
+	 *
+	 * They chose it, knowing whether it is remote or a contract, so filtering it
+	 * out would read as an add that failed. It is scored, and the matcher notes
+	 * which preferences it misses (`job_matches.preference_misses`, written by
+	 * cloud's `scoreMatch`). The minimum-data and skill clauses still apply:
+	 * those say whether there is anything to score, not whether it is wanted.
+	 *
+	 * `source = 'manual'`, not just any importer row: a job an import task
+	 * brought in is exactly what the preferences are for.
+	 */
+	const handAddedEscape =
+		profileId === undefined
+			? sql``
+			: sql`EXISTS (
+        SELECT 1 FROM job_importers ji_hand
+        WHERE ji_hand.job_id = j.id AND ji_hand.profile_id = ${profileId}
+          AND ji_hand.source = 'manual'
+      ) OR`;
+
 	return sql`
     -- Minimum data: job must have a description OR at least one skill.
     -- CASE for the same reason as the skill clause below: jsonb_array_length()
@@ -205,10 +229,15 @@ export function buildEligibilityFilter(
             ELSE jsonb_array_length(j.skills_preferred::jsonb) > 0
           END)
     )
+    -- The applicant's preferences: work arrangement, employment type and
+    -- experience level. A job they added by hand is exempt (handAddedEscape).
+    AND (
+      ${handAddedEscape}
+      (
     -- Work location overlap — normalized (case + separator insensitive)
     -- Uses prefix matching to handle variants like "Hybrid (up to 3 remote days p/w)",
     -- "Remote in UK", and compound values like "On-site, Remote"
-    AND (
+    (
       j.work_location IS NULL
       OR j.work_location::text = 'null'
       OR EXISTS (
@@ -223,6 +252,9 @@ export function buildEligibilityFilter(
       OR EXISTS (
         SELECT 1 FROM jsonb_array_elements_text(j.job_types::jsonb) AS elem
         WHERE regexp_replace(lower(elem), '[-_ ]', '', 'g') = ANY(array[${sqlJoin(jobTypes)}]::text[])
+      )
+    )
+    ${experienceClause}
       )
     )
     -- Skills overlap (AT LEAST ONE match in required OR preferred).
@@ -266,6 +298,5 @@ export function buildEligibilityFilter(
       END)
       ${ownImportEscape}
     )
-    ${experienceClause}
   `;
 }

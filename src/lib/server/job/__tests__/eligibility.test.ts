@@ -122,6 +122,50 @@ describe('buildEligibilityFilter', () => {
 		expect(textOf(withProfile)).toContain('job_importers');
 	});
 
+	// A hand-added job is scored whatever the preferences say, and still has to
+	// carry something to score and pass the skill gate's own rules. So the
+	// escape must open the preference group and close before the skill clause:
+	// one bracket out of place and it exempts everything, or nothing.
+	it('lets a hand-added job past the preferences, and only past those', () => {
+		expect(textOf(buildEligibilityFilter(config, ['python']))).not.toContain('ji_hand');
+
+		const text = textOf(
+			buildEligibilityFilter({ ...config, experience_levels: ['Senior'] }, ['python'], 58)
+		);
+		expect(text).toContain("ji_hand.source = 'manual'");
+		const at = (needle: string) => {
+			const i = text.indexOf(needle);
+			expect(i, needle).toBeGreaterThanOrEqual(0);
+			return i;
+		};
+		const minimumData = at('TRIM(j.job_description)');
+		const escape = at('ji_hand');
+		const workLocation = at('j.work_location IS NULL');
+		const jobTypes = at('j.job_types IS NULL');
+		const experience = at('j.experience_levels IS NULL');
+		const skills = at('j.skills_required::jsonb || j.skills_preferred::jsonb');
+		expect(minimumData).toBeLessThan(escape);
+		expect(escape).toBeLessThan(workLocation);
+		expect(workLocation).toBeLessThan(jobTypes);
+		expect(jobTypes).toBeLessThan(experience);
+		expect(experience).toBeLessThan(skills);
+
+		// The group the escape opens closes after the experience clause and
+		// before the skill clause starts.
+		const between = text.slice(experience, skills);
+		let depth = 0;
+		let closedAt = -1;
+		for (let i = 0; i < between.length; i++) {
+			if (between[i] === '(') depth++;
+			if (between[i] === ')') depth--;
+			if (depth < -1) {
+				closedAt = i;
+				break;
+			}
+		}
+		expect(closedAt).toBeGreaterThan(0);
+	});
+
 	// jsonb_array_length() raises on JSON null, and Postgres may evaluate an OR
 	// chain in any order, so IS NULL / != 'null' branches in front of it are not
 	// a guard. Only CASE is ordered. Asserting on the text because the failure

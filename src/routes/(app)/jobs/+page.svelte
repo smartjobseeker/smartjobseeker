@@ -424,7 +424,7 @@
 	let emptyDescription = $derived(
 		hasActiveFilters
 			? 'Try adjusting your filters or search terms.'
-			: 'No jobs have been imported yet. Set up job searches to start importing jobs.'
+			: 'No jobs yet. Add one from a posting you found, or set up an import task to bring them in for you.'
 	);
 </script>
 
@@ -435,7 +435,13 @@
 <svelte:window onclick={handleWindowClick} />
 
 <div class="space-y-6">
-	<SectionHeader title={pageTitle} icon={pageIcon} />
+	<SectionHeader
+		title={pageTitle}
+		icon={pageIcon}
+		showAddButton
+		addLabel="Add job"
+		onAdd={() => goto(resolve('/(app)/jobs/import/add'))}
+	/>
 
 	{#if form?.error}
 		<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-4">
@@ -1104,7 +1110,13 @@
 
 	<!-- Jobs List -->
 	{#if jobs.length === 0}
-		<EmptyState icon={pageIcon} title={emptyTitle} description={emptyDescription} />
+		<EmptyState
+			icon={pageIcon}
+			title={emptyTitle}
+			description={emptyDescription}
+			actionLabel="Add a job"
+			onAction={hasActiveFilters ? undefined : () => goto(resolve('/(app)/jobs/import/add'))}
+		/>
 	{:else}
 		<div class="space-y-3">
 			{#each jobs as job (job.id)}

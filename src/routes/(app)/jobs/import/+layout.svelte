@@ -6,6 +6,7 @@
 		faDesktop,
 		faDownload,
 		faEnvelope,
+		faPlus,
 		faRobot,
 		faSliders
 	} from '@fortawesome/free-solid-svg-icons';
@@ -15,6 +16,7 @@
 	let { children }: { children: Snippet } = $props();
 
 	const tabs = [
+		{ label: 'Add Jobs', href: '/jobs/import/add', icon: faPlus },
 		{ label: 'Import Tasks', href: '/jobs/import/tasks', icon: faDownload },
 		{ label: 'Match Config', href: '/jobs/import/config', icon: faSliders },
 		{ label: 'Match Progress', href: '/jobs/import/progress', icon: faChartBar },

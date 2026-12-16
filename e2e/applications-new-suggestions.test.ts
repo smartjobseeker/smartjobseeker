@@ -10,7 +10,7 @@
  * the value we put there; the moment it is edited, it is the applicant's and
  * the note goes.
  *
- * That is client-side behaviour in `+page.svelte` — the server never sees a
+ * That is client-side behaviour in `PastedJobForm.svelte` — the server never sees a
  * suggestion inside `fields` — so it takes a real page to test. The parse API
  * is intercepted and answered with a fixed response: the extraction's own
  * quality is covered by llm:smoke, and a browser test should not spend tokens
