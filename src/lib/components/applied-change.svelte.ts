@@ -50,6 +50,8 @@ interface Editor {
 	behind?: () => boolean;
 }
 
+// A registry read when a change lands, never rendered: it needs no reactivity.
+// eslint-disable-next-line svelte/prefer-svelte-reactivity
 const editors = new Set<Editor>();
 let epoch = $state(0);
 let waiting = $state(false);
