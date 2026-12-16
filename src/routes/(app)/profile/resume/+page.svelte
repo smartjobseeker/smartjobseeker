@@ -188,7 +188,21 @@
 		};
 	}
 
-	$effect(() => () => clearTimeout(generatedTimer));
+	// A click on a button that waits for another job gets an answer under it,
+	// rather than a tooltip a phone never shows.
+	let waitNoticeKey = $state<string | null>(null);
+	let waitTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function showWaitNotice(key: string) {
+		clearTimeout(waitTimer);
+		waitNoticeKey = key;
+		waitTimer = setTimeout(() => (waitNoticeKey = null), GENERATED_NOTICE_MS);
+	}
+
+	$effect(() => () => {
+		clearTimeout(generatedTimer);
+		clearTimeout(waitTimer);
+	});
 
 	function isPublicResume(versionId: number): boolean {
 		return publicResumeVersionId === versionId;
@@ -238,22 +252,35 @@
 			Done
 		</span>
 	{:else}
+		<!-- Waiting for another job looks disabled but is not, so a click can
+		     say why instead of doing nothing. -->
+		{@const waiting = generating !== null}
 		<button
 			type="submit"
-			disabled={generating !== null}
+			aria-disabled={waiting || undefined}
+			onclick={(e) => {
+				if (!waiting) return;
+				e.preventDefault();
+				showWaitNotice(key);
+			}}
 			title={generating
 				? `Still generating ${generating.label}. One at a time.`
 				: outOfDate
 					? `Your profile changed after these files were made. Regenerate ${what}.`
 					: `${stored ? 'Regenerate' : 'Generate'} ${what}`}
-			class="pdf-btn cursor-pointer disabled:cursor-default disabled:opacity-50 {stored &&
+			class="pdf-btn {waiting ? 'cursor-default opacity-50' : 'cursor-pointer'} {stored &&
 			!outOfDate
-				? 'text-[var(--dash-text-secondary)] hover:border-[var(--dash-primary)] hover:text-[var(--dash-primary)]'
-				: 'border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400'}"
+				? `text-[var(--dash-text-secondary)] ${waiting ? '' : 'hover:border-[var(--dash-primary)] hover:text-[var(--dash-primary)]'}`
+				: `border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 ${waiting ? '' : 'hover:bg-amber-500/20'}`}"
 		>
 			<FontAwesomeIcon icon={stored ? faSync : faFilePdf} class="h-3 w-3" />
 			{#if outOfDate}Out of date{:else if stored}Regenerate{:else}Generate{/if}
 		</button>
+		{#if waiting && waitNoticeKey === key}
+			<p role="status" class="mt-1 text-xs text-[var(--dash-text-muted)]">
+				Wait for {generating?.label} to finish.
+			</p>
+		{/if}
 	{/if}
 {/snippet}
 
