@@ -82,7 +82,11 @@
 	// A version's slug, or COMPLETE for the complete profile's files. A slug
 	// cannot be it: slugs keep only letters, digits and dashes.
 	const COMPLETE = '#complete';
-	let generatingSlug = $state<string | null>(null);
+	// The files being made: the row, the template and language they are made in
+	// (its lens), and how to name them while they run. One job at a time. A
+	// template or language switch leaves it running for the old lens, so the
+	// spinner shows only in that lens; elsewhere the buttons wait, and say why.
+	let generating = $state<{ key: string; lens: string; label: string } | null>(null);
 	let generatedSlug = $state<string | null>(null);
 
 	// Form states for new entry
@@ -157,9 +161,14 @@
 		generatedSlug = null;
 	}
 
-	function handleGenerateSubmit(slug: string) {
-		generatingSlug = slug;
-		const lens = `${selectedTemplate}|${selectedLocale}`;
+	// The complete profile has no template, so only its language is its lens.
+	function lensOf(key: string): string {
+		return key === COMPLETE ? selectedLocale : `${selectedTemplate}|${selectedLocale}`;
+	}
+
+	function handleGenerateSubmit(slug: string, label: string) {
+		const lens = lensOf(slug);
+		generating = { key: slug, lens, label };
 		return async ({
 			result,
 			update
@@ -169,10 +178,10 @@
 		}) => {
 			// Reload so hasResumePdf/hasCvPdf turn the button into "Regenerate".
 			await update();
-			generatingSlug = null;
+			generating = null;
 			// Switched template or language while it ran: the PDFs made are not
 			// the ones on screen now.
-			if (result.type !== 'success' || lens !== `${selectedTemplate}|${selectedLocale}`) return;
+			if (result.type !== 'success' || lens !== lensOf(slug)) return;
 			clearGenerated();
 			generatedSlug = slug;
 			generatedTimer = setTimeout(clearGenerated, GENERATED_NOTICE_MS);
@@ -218,7 +227,7 @@
 <!-- One snippet for a row's PDF button, shared by the versions and the
      complete profile: what it says depends only on what is stored. -->
 {#snippet pdfButton(key: string, stored: boolean, outOfDate: boolean, what: string)}
-	{#if generatingSlug === key}
+	{#if generating?.key === key && generating.lens === lensOf(key)}
 		<span class="pdf-btn pointer-events-none text-amber-600">
 			<FontAwesomeIcon icon={faCog} class="h-3 w-3 animate-spin" />
 			Generating…
@@ -231,10 +240,12 @@
 	{:else}
 		<button
 			type="submit"
-			disabled={generatingSlug !== null}
-			title={outOfDate
-				? `Your profile changed after these files were made. Regenerate ${what}.`
-				: `${stored ? 'Regenerate' : 'Generate'} ${what}`}
+			disabled={generating !== null}
+			title={generating
+				? `Still generating ${generating.label}. One at a time.`
+				: outOfDate
+					? `Your profile changed after these files were made. Regenerate ${what}.`
+					: `${stored ? 'Regenerate' : 'Generate'} ${what}`}
 			class="pdf-btn cursor-pointer disabled:cursor-default disabled:opacity-50 {stored &&
 			!outOfDate
 				? 'text-[var(--dash-text-secondary)] hover:border-[var(--dash-primary)] hover:text-[var(--dash-primary)]'
@@ -521,7 +532,11 @@
 						<form
 							method="POST"
 							action="?/generateExports"
-							use:enhance={() => handleGenerateSubmit(version.slug ?? '')}
+							use:enhance={() =>
+								handleGenerateSubmit(
+									version.slug ?? '',
+									`“${getDisplayName(version)}” in ${templateLabel}${localeLabel}`
+								)}
 							class="sm:text-right"
 						>
 							<input type="hidden" name="slug" value={version.slug} />
@@ -573,7 +588,7 @@
 				<form
 					method="POST"
 					action="?/generateComplete"
-					use:enhance={() => handleGenerateSubmit(COMPLETE)}
+					use:enhance={() => handleGenerateSubmit(COMPLETE, `the complete profile${localeLabel}`)}
 					class="sm:text-right"
 				>
 					<input type="hidden" name="locale" value={selectedLocale} />
