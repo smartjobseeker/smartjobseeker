@@ -83,7 +83,6 @@ import {
 	verification_email_addresses,
 	work_experience_achievements,
 	work_experience_project_technologies,
-	work_experience_project_achievements,
 	work_experience_projects,
 	work_experience_technologies,
 	work_experiences
@@ -670,11 +669,6 @@ export const work_experience_projectsRelations = relations(
 			references: [work_experiences.id]
 		}),
 		work_experience_project_technologies: many(work_experience_project_technologies),
-		// Not `work_experience_project_achievements`: nested under a profile and
-		// its roles, that alias and the technologies one are the same in their
-		// first 63 characters, which is all of a name Postgres keeps, and the
-		// whole-profile query fails with "specified more than once".
-		achievements: many(work_experience_project_achievements),
 		profile_document_projects: many(profile_document_projects),
 		project_stories: many(project_stories)
 	})
@@ -703,16 +697,6 @@ export const work_experience_project_technologiesRelations = relations(
 	({ one }) => ({
 		work_experience_project: one(work_experience_projects, {
 			fields: [work_experience_project_technologies.work_experience_project_id],
-			references: [work_experience_projects.id]
-		})
-	})
-);
-
-export const work_experience_project_achievementsRelations = relations(
-	work_experience_project_achievements,
-	({ one }) => ({
-		work_experience_project: one(work_experience_projects, {
-			fields: [work_experience_project_achievements.work_experience_project_id],
 			references: [work_experience_projects.id]
 		})
 	})

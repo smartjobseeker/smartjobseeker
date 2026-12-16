@@ -2271,9 +2271,10 @@ export const work_experience_projects = pgTable(
 		start_date: date(),
 		end_date: date(),
 		description: text(),
-		// What came of it is its achievements (work_experience_project_achievements),
-		// which replaced an `outcome` field in migrations 0135 and 0136.
-		//
+		// What came of it, as prose. Migrations 0135 and 0136 made it a list of
+		// achievements for a day; 0137 brought it back, because the applicant
+		// writes a project's result as one text (planning/ROLE-PROJECT-PARITY.md).
+		outcome: text(),
 		// Where the project is shown: the Resume, CV and Site switches and a
 		// version's tags, as on a side project. The documents print a role's
 		// projects since 2026-12, and every project from before was written off
@@ -2290,7 +2291,7 @@ export const work_experience_projects = pgTable(
 		featured_sort: integer(),
 		// The featured card's own two lines, written for the site: what the
 		// work is in one sentence, and what came of it. Empty, the card takes
-		// the first sentence of the description and of the first achievement.
+		// the first sentence of the description and of the outcome.
 		// Shared with featured roles and side projects; see work-slides.ts.
 		featured_summary: text(),
 		featured_result: text(),
@@ -2310,32 +2311,6 @@ export const work_experience_projects = pgTable(
 			columns: [table.work_experience_id],
 			foreignColumns: [work_experiences.id],
 			name: 'work_experience_projects_work_experience_foreign'
-		}).onDelete('cascade')
-	]
-);
-
-/**
- * The points under a role's project: what came of it, one per row, as a side
- * project's achievements are. They replaced the project's single `outcome`
- * field (planning/ROLE-PROJECT-PARITY.md), whose values were paragraphs, so
- * the column is text rather than a side project's 255 characters.
- */
-export const work_experience_project_achievements = pgTable(
-	'work_experience_project_achievements',
-	{
-		id: serial().primaryKey().notNull(),
-		sort: integer(),
-		date_created: timestamp({ withTimezone: true, mode: 'date' }),
-		date_updated: timestamp({ withTimezone: true, mode: 'date' }),
-		description: text(),
-		work_experience_project_id: integer().notNull()
-	},
-	(table) => [
-		index('work_experience_project_achievements_project_idx').on(table.work_experience_project_id),
-		foreignKey({
-			columns: [table.work_experience_project_id],
-			foreignColumns: [work_experience_projects.id],
-			name: 'work_experience_project_achievements_project_foreign'
 		}).onDelete('cascade')
 	]
 );
