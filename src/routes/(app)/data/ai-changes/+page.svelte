@@ -184,25 +184,35 @@
 	not always the one the agent gave.
 -->
 <!--
-	A change to a project's pictures, as the pictures: what it had and what it
-	will have, each small and opening full size on a click. What the change adds
-	is outlined in green after, and what it takes off in red before; a reorder
-	marks nothing and reads as the two rows. The name stays under each, because
-	it is the picture's description and the only thing that tells two similar
-	screenshots apart.
+	A change to a project's pictures, as the pictures, each small and opening
+	full size on a click. A change that only puts one on or only takes one off
+	shows just that one, outlined green or red: the rest stay as they are, and
+	a row of them would only hide the one that moves. Anything else (a reorder,
+	a logo replaced) shows what it had and what it will have, with what it adds
+	outlined in green after and what it takes off in red before. The name stays
+	under each, because it is the picture's description and the only thing that
+	tells two similar screenshots apart.
 -->
 {#snippet pictureRows(pictures: { from: ChangePicture[]; to: ChangePicture[] })}
+	{@const added = pictures.to.filter((picture) => picture.changed)}
+	{@const removed = pictures.from.filter((picture) => picture.changed)}
 	<div class="mt-1 space-y-2">
-		{#if pictures.from.length > 0}
-			{@render pictureRow('Before', pictures.from, 'from')}
+		{#if added.length === 1 && removed.length === 0}
+			{@render pictureRow('Adds', added, 'to')}
+		{:else if removed.length === 1 && added.length === 0}
+			{@render pictureRow('Removes', removed, 'from')}
+		{:else}
+			{#if pictures.from.length > 0}
+				{@render pictureRow('Before', pictures.from, 'from')}
+			{/if}
+			{@render pictureRow('After', pictures.to, 'to')}
 		{/if}
-		{@render pictureRow('After', pictures.to, 'to')}
 	</div>
 {/snippet}
 
 {#snippet pictureRow(label: string, list: ChangePicture[], side: 'from' | 'to')}
 	<div class="flex items-start gap-3">
-		<span class="w-10 shrink-0 pt-1 text-xs text-[var(--dash-text-muted)]">{label}</span>
+		<span class="w-14 shrink-0 pt-1 text-xs text-[var(--dash-text-muted)]">{label}</span>
 		{#if list.length === 0}
 			<span class="text-[var(--dash-text-secondary)]">None</span>
 		{:else}
