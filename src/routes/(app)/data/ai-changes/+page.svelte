@@ -116,6 +116,32 @@
 		if (moved) void invalidate('app:ai-changes');
 	});
 
+	type PendingRequest = PageData['pending'][number];
+
+	const WAITING_BORDER = 'border-color: var(--dash-warning, var(--dash-border));';
+
+	/**
+	 * The waiting requests, gathered by the entry they are about. An agent often
+	 * files several at once for one entry (three screenshots for a project, a
+	 * rewrite and its picture), and as separate cards each one named the entry
+	 * again and the list read three times longer than the decisions in it.
+	 *
+	 * Keyed by where the entry opens and what it is called, which together name
+	 * one entry: two requests about one row get the same link and label, and a
+	 * request whose target has no page falls back to its label alone. Groups keep
+	 * the feed's order, newest first, by their newest request.
+	 */
+	const pendingGroups = $derived.by(() => {
+		const groups: { key: string; requests: PendingRequest[] }[] = [];
+		for (const request of data.pending) {
+			const key = `${request.link ?? ''}\u0000${request.target.label}`;
+			const group = groups.find((candidate) => candidate.key === key);
+			if (group) group.requests.push(request);
+			else groups.push({ key, requests: [request] });
+		}
+		return groups;
+	});
+
 	/** The picture a change card shows full size, while it is open. */
 	let viewing = $state<ChangePicture | null>(null);
 
@@ -399,6 +425,160 @@
 	<time datetime={new Date(date).toISOString()} title={when(date)}>{timeAgo(date)}</time>
 {/snippet}
 
+<!--
+	One waiting request: what it does, why, what it changes, and Apply or
+	Discard. `grouped` when it sits under a heading that already names its entry
+	(see `pendingGroups`), so the entry is not named again on every item.
+-->
+{#snippet requestItem(request: PendingRequest, grouped: boolean)}
+	{@const applying = isBusy('approve', request.id)}
+	{@const discarding = isBusy('reject', request.id)}
+	<!--
+		The app revised its own request, so the drafts are gone from the list.
+		Each draft's id is an anchor here: the link handed over for it still
+		finds the version that is waiting.
+	-->
+	{#each request.replaces as draft (draft)}
+		<span id="request-{draft}"></span>
+	{/each}
+	<div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+		<div class="min-w-0">
+			{#if grouped}
+				<h3 class="font-semibold">{request.title}</h3>
+			{:else}
+				{@render cardHeading(request.title, request.target.label, request.link)}
+			{/if}
+		</div>
+
+		<div class="flex gap-2">
+			{#if request.staleFields.length > 0 || request.refusal}
+				<!-- Approval would be refused; see the note under the header. -->
+			{:else if request.deletes}
+				{@const deletes = request.deletes}
+				<!-- Not a submit: the confirmation below sends the approval. -->
+				<button
+					type="button"
+					class="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm text-white disabled:cursor-wait disabled:opacity-70"
+					style="background-color: var(--dash-error);"
+					disabled={applying || discarding}
+					aria-busy={applying}
+					onclick={() =>
+						(confirmingDelete = {
+							id: request.id,
+							label: request.target.label,
+							with: deletes.with
+						})}
+				>
+					{#if applying}
+						<Spinner size="h-3.5 w-3.5" />
+						Deleting…
+					{:else}
+						<FontAwesomeIcon icon={faTrash} class="h-3.5 w-3.5" />
+						Delete
+					{/if}
+				</button>
+			{:else}
+				<form method="POST" action="?/approve" use:enhance={track('approve')}>
+					<input type="hidden" name="id" value={request.id} />
+					<button
+						type="submit"
+						class="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm text-white disabled:cursor-wait disabled:opacity-70"
+						style="background-color: var(--dash-primary);"
+						disabled={applying || discarding}
+						aria-busy={applying}
+					>
+						{#if applying}
+							<Spinner size="h-3.5 w-3.5" />
+							Applying…
+						{:else}
+							<FontAwesomeIcon icon={faCheck} class="h-3.5 w-3.5" />
+							Apply
+						{/if}
+					</button>
+				</form>
+			{/if}
+			<form method="POST" action="?/reject" use:enhance={track('reject')}>
+				<input type="hidden" name="id" value={request.id} />
+				<button
+					type="submit"
+					class="flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-3 py-1.5 text-sm hover:bg-[var(--dash-surface-hover)] disabled:cursor-wait disabled:opacity-70"
+					disabled={applying || discarding}
+					aria-busy={discarding}
+				>
+					{#if discarding}
+						<Spinner size="h-3.5 w-3.5" />
+						Discarding…
+					{:else}
+						<FontAwesomeIcon icon={faXmark} class="h-3.5 w-3.5" />
+						Discard
+					{/if}
+				</button>
+			</form>
+		</div>
+	</div>
+
+	{#if request.staleFields.length > 0}
+		<p
+			class="mt-3 rounded-md border p-2 text-sm"
+			style="border-color: var(--dash-warning, var(--dash-border));"
+		>
+			This was asked for against an earlier version of
+			{request.staleFields.join(', ').toLowerCase()}, which has changed since. Applying it would
+			overwrite that change, so it can only be discarded. Ask for a new one if you still want it.
+		</p>
+	{:else if request.refusal}
+		<!--
+			Every other way approval would refuse it: the entry it was about is
+			gone, or what it adds is there already. The reason is the refusal's own,
+			the same words a press of Apply would have come back with.
+		-->
+		<div
+			class="mt-3 rounded-md border p-2 text-sm"
+			style="border-color: var(--dash-warning, var(--dash-border));"
+		>
+			<p>
+				This can no longer be applied, so it can only be discarded. Ask for a new one if you still
+				want it.
+			</p>
+			<p class="mt-1 text-[var(--dash-text-secondary)]">{request.refusal}</p>
+		</div>
+	{/if}
+
+	{#if request.rationale}
+		<!--
+			The app's own account of why, as plain text. It was written outside
+			this application by a model that may have been reading a document a
+			stranger wrote, so it is never rendered as markup. Labelled, not
+			quoted: in quotes and italics it read as something the applicant had
+			said.
+		-->
+		<p class="mt-3 text-sm">
+			<span class="font-medium text-[var(--dash-text-secondary)]">Why:</span>
+			{request.rationale}
+		</p>
+	{/if}
+
+	{#if request.changes.length > 0}
+		{@render changeList(request.changes, true)}
+	{:else if request.whereInstead}
+		<p class="mt-3 text-sm text-[var(--dash-text-secondary)]">
+			This would take the entry off your CVs and exports. It stays on your
+			{request.whereInstead} page, and you can put it back there.
+		</p>
+	{/if}
+
+	<!--
+		Who asked, when, and under which number: what an agent reports back
+		(`request_id`), for matching this card to a chat. Needed for that and
+		not for deciding, so it closes the card rather than heading it.
+	-->
+	<p class="mt-4 text-xs text-[var(--dash-text-muted)]">
+		Asked by a connected app · {@render stamp(request.createdAt)} · Request {request.id}{#if request.replaces.length > 0}
+			· revises {request.replaces.length > 1 ? 'requests' : 'request'}
+			{request.replaces.join(', ')}{/if}
+	</p>
+{/snippet}
+
 <div class="space-y-6">
 	<SectionHeader title="Recent Changes" icon={faHistory} />
 
@@ -427,156 +607,47 @@
 		<section class="space-y-4">
 			<h2 class="text-lg font-semibold">Waiting for you</h2>
 			<ul class="space-y-4">
-				{#each data.pending as request (request.id)}
-					{@const applying = isBusy('approve', request.id)}
-					{@const discarding = isBusy('reject', request.id)}
-					<li
-						id="request-{request.id}"
-						class="rounded-lg border p-4"
-						style="border-color: var(--dash-warning, var(--dash-border));"
-					>
+				{#each pendingGroups as group (group.key)}
+					{#if group.requests.length === 1}
+						{@const request = group.requests[0]}
+						<li id="request-{request.id}" class="rounded-lg border p-4" style={WAITING_BORDER}>
+							{@render requestItem(request, false)}
+						</li>
+					{:else}
+						{@const first = group.requests[0]}
 						<!--
-							The app revised its own request, so the drafts are gone from the list.
-							Each draft's id is an anchor here: the link handed over for it still
-							finds the version that is waiting.
+							Several requests about the same entry, under one heading that names it,
+							so the entry is read once and its requests are decided side by side.
+							Each keeps its own Apply and Discard: grouping is for reading, and
+							every one of them is still a decision of its own.
 						-->
-						{#each request.replaces as draft (draft)}
-							<span id="request-{draft}"></span>
-						{/each}
-						<div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-							<div class="min-w-0">
-								{@render cardHeading(request.title, request.target.label, request.link)}
-							</div>
-
-							<div class="flex gap-2">
-								{#if request.staleFields.length > 0 || request.refusal}
-									<!-- Approval would be refused; see the note under the header. -->
-								{:else if request.deletes}
-									{@const deletes = request.deletes}
-									<!-- Not a submit: the confirmation below sends the approval. -->
-									<button
-										type="button"
-										class="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm text-white disabled:cursor-wait disabled:opacity-70"
-										style="background-color: var(--dash-error);"
-										disabled={applying || discarding}
-										aria-busy={applying}
-										onclick={() =>
-											(confirmingDelete = {
-												id: request.id,
-												label: request.target.label,
-												with: deletes.with
-											})}
-									>
-										{#if applying}
-											<Spinner size="h-3.5 w-3.5" />
-											Deleting…
-										{:else}
-											<FontAwesomeIcon icon={faTrash} class="h-3.5 w-3.5" />
-											Delete
-										{/if}
-									</button>
+						<li class="rounded-lg border p-4" style={WAITING_BORDER}>
+							<p class="font-semibold">
+								{#if first.link}
+									<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+									<a class="group text-[var(--dash-primary)] hover:underline" href={first.link}>
+										{first.target.label}
+										<FontAwesomeIcon
+											icon={faArrowRight}
+											class="ml-0.5 h-3 w-3 transition-transform group-hover:translate-x-0.5"
+										/>
+									</a>
 								{:else}
-									<form method="POST" action="?/approve" use:enhance={track('approve')}>
-										<input type="hidden" name="id" value={request.id} />
-										<button
-											type="submit"
-											class="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm text-white disabled:cursor-wait disabled:opacity-70"
-											style="background-color: var(--dash-primary);"
-											disabled={applying || discarding}
-											aria-busy={applying}
-										>
-											{#if applying}
-												<Spinner size="h-3.5 w-3.5" />
-												Applying…
-											{:else}
-												<FontAwesomeIcon icon={faCheck} class="h-3.5 w-3.5" />
-												Apply
-											{/if}
-										</button>
-									</form>
+									{first.target.label}
 								{/if}
-								<form method="POST" action="?/reject" use:enhance={track('reject')}>
-									<input type="hidden" name="id" value={request.id} />
-									<button
-										type="submit"
-										class="flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-3 py-1.5 text-sm hover:bg-[var(--dash-surface-hover)] disabled:cursor-wait disabled:opacity-70"
-										disabled={applying || discarding}
-										aria-busy={discarding}
-									>
-										{#if discarding}
-											<Spinner size="h-3.5 w-3.5" />
-											Discarding…
-										{:else}
-											<FontAwesomeIcon icon={faXmark} class="h-3.5 w-3.5" />
-											Discard
-										{/if}
-									</button>
-								</form>
-							</div>
-						</div>
-
-						{#if request.staleFields.length > 0}
-							<p
-								class="mt-3 rounded-md border p-2 text-sm"
-								style="border-color: var(--dash-warning, var(--dash-border));"
-							>
-								This was asked for against an earlier version of
-								{request.staleFields.join(', ').toLowerCase()}, which has changed since. Applying it
-								would overwrite that change, so it can only be discarded. Ask for a new one if you
-								still want it.
 							</p>
-						{:else if request.refusal}
-							<!--
-								Every other way approval would refuse it: the entry it was about is
-								gone, or what it adds is there already. The reason is the refusal's own,
-								the same words a press of Apply would have come back with.
-							-->
-							<div
-								class="mt-3 rounded-md border p-2 text-sm"
-								style="border-color: var(--dash-warning, var(--dash-border));"
-							>
-								<p>
-									This can no longer be applied, so it can only be discarded. Ask for a new one if
-									you still want it.
-								</p>
-								<p class="mt-1 text-[var(--dash-text-secondary)]">{request.refusal}</p>
-							</div>
-						{/if}
-
-						{#if request.rationale}
-							<!--
-								The app's own account of why, as plain text. It was written outside
-								this application by a model that may have been reading a document a
-								stranger wrote, so it is never rendered as markup. Labelled, not
-								quoted: in quotes and italics it read as something the applicant had
-								said.
-							-->
-							<p class="mt-3 text-sm">
-								<span class="font-medium text-[var(--dash-text-secondary)]">Why:</span>
-								{request.rationale}
+							<p class="text-xs text-[var(--dash-text-muted)]">
+								{group.requests.length} changes waiting
 							</p>
-						{/if}
-
-						{#if request.changes.length > 0}
-							{@render changeList(request.changes, true)}
-						{:else if request.whereInstead}
-							<p class="mt-3 text-sm text-[var(--dash-text-secondary)]">
-								This would take the entry off your CVs and exports. It stays on your
-								{request.whereInstead} page, and you can put it back there.
-							</p>
-						{/if}
-
-						<!--
-							Who asked, when, and under which number: what an agent reports back
-							(`request_id`), for matching this card to a chat. Needed for that and
-							not for deciding, so it closes the card rather than heading it.
-						-->
-						<p class="mt-4 text-xs text-[var(--dash-text-muted)]">
-							Asked by a connected app · {@render stamp(request.createdAt)} · Request {request.id}{#if request.replaces.length > 0}
-								· revises {request.replaces.length > 1 ? 'requests' : 'request'}
-								{request.replaces.join(', ')}{/if}
-						</p>
-					</li>
+							<ul class="mt-2 divide-y divide-[var(--dash-border)]">
+								{#each group.requests as request (request.id)}
+									<li id="request-{request.id}" class="py-4 last:pb-0">
+										{@render requestItem(request, true)}
+									</li>
+								{/each}
+							</ul>
+						</li>
+					{/if}
 				{/each}
 			</ul>
 		</section>
