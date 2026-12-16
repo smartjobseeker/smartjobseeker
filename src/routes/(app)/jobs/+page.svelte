@@ -403,6 +403,13 @@
 		return viewTabs.find((t) => t.href === href)?.view === currentView;
 	}
 
+	const VIEW_EMPTY_DESCRIPTIONS: Record<JobsView, string> = {
+		top: 'Jobs are scored as they come in, and only scored ones show here. All shows every job, scored or not.',
+		all: 'No jobs yet. Add one from a posting you found, or set up an import task to bring them in for you.',
+		saved: 'Save a job from any of the other views to keep it here.',
+		rejected: 'Jobs you mark Not interested are kept here, and left out of Top matches.'
+	};
+
 	const VIEW_EMPTY_TITLES: Record<JobsView, string> = {
 		top: 'No job matches yet',
 		all: 'No jobs found',
@@ -420,7 +427,7 @@
 	let emptyDescription = $derived(
 		hasActiveFilters
 			? 'Try adjusting your filters or search terms.'
-			: 'No jobs yet. Add one from a posting you found, or set up an import task to bring them in for you.'
+			: VIEW_EMPTY_DESCRIPTIONS[currentView ?? 'all']
 	);
 </script>
 
@@ -1042,7 +1049,9 @@
 				title={emptyTitle}
 				description={emptyDescription}
 				actionLabel="Add a job"
-				onAction={hasActiveFilters ? undefined : () => goto(resolve('/(app)/jobs/import/add'))}
+				onAction={hasActiveFilters || currentView === 'saved' || currentView === 'rejected'
+					? undefined
+					: () => goto(resolve('/(app)/jobs/import/add'))}
 			/>
 		{:else}
 			<div class="space-y-3">

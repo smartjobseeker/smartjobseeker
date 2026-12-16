@@ -38,11 +38,14 @@ export function jobsViewHref(view: JobsView): string {
 const STORAGE_KEY = 'sjs.jobs.view';
 
 /**
- * Starts as the plain list on the server and on first paint, and takes the
- * remembered view only after hydration (`restoreJobsView`): Svelte keeps the
- * server's value for an href that differs at hydration.
+ * Opens on Top matches until a view has been picked on this device: the best
+ * fits first is what the list is for. A bare /jobs stays All, so links to it
+ * keep their meaning.
+ *
+ * The remembered view is taken only after hydration (`restoreJobsView`):
+ * Svelte keeps the server's value for an href that differs at hydration.
  */
-export const jobsView = $state({ href: '/jobs' });
+export const jobsView = $state({ href: jobsViewHref('top') });
 
 export function restoreJobsView(): void {
 	try {
