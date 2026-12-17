@@ -11,6 +11,11 @@
 	 * unticked and says so. Then "Add" posts the ticked rows to the page's
 	 * action, which writes them as one batch that can be undone
 	 * (`add-job-batch.ts`).
+	 *
+	 * A posting from structured data (a spreadsheet row, a career page's
+	 * JobPosting block) comes with the fields the data stated, and those are
+	 * kept over what extraction reads. A spreadsheet can hold more rows than
+	 * one upload adds, so only the first {MAX_POSTINGS} start ticked.
 	 */
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
@@ -27,23 +32,26 @@
 		faWandMagicSparkles
 	} from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../components/Card.svelte';
-	import type { FoundPostings } from '../../../components/PastedJobForm.svelte';
+	import { MAX_POSTINGS, type FoundPostings, type GivenFields } from '#lib/found-postings.ts';
 	import { jobClosing } from '#lib/job-closing.ts';
 
 	interface Props {
 		found: FoundPostings;
-		/** Back to the paste step. */
+		/** Back to the step before. */
 		onBack: () => void;
+		backLabel?: string;
 		/** The action's error, if adding failed. */
 		error?: string | null;
 	}
 
-	let { found, onBack, error = null }: Props = $props();
+	let { found, onBack, backLabel = 'Back to paste', error = null }: Props = $props();
 
 	type RowState = 'found' | 'reading' | 'read' | 'failed';
 
 	interface Row {
 		text: string;
+		/** What structured data stated, kept over the extraction's reading. */
+		given: GivenFields;
 		state: RowState;
 		ticked: boolean;
 		open: boolean;
@@ -63,16 +71,17 @@
 
 	// Seeded once from what the split found; the list is the user's from here.
 	function rowsFrom(postings: FoundPostings['postings']): Row[] {
-		return postings.map((p) => ({
+		return postings.map((p, i) => ({
 			text: p.text,
+			given: p.given ?? {},
 			state: 'found',
-			ticked: true,
+			ticked: i < MAX_POSTINGS,
 			open: false,
-			title: p.title ?? '',
-			company: '',
-			office_location: '',
-			closes_on: '',
-			source_url: '',
+			title: p.given?.title ?? p.title ?? '',
+			company: p.given?.company ?? '',
+			office_location: p.given?.office_location ?? '',
+			closes_on: p.given?.closes_on ?? '',
+			source_url: p.given?.source_url ?? '',
 			token: null,
 			duplicate: null,
 			repeats: null
@@ -86,6 +95,7 @@
 	let adding = $state(false);
 
 	let ticked = $derived(rows.filter((r) => r.ticked));
+	let overCap = $derived(ticked.length > MAX_POSTINGS);
 	let reading = $derived(rows.some((r) => r.state === 'reading'));
 
 	const key = (v: string) =>
@@ -100,7 +110,7 @@
 			const res = await fetch('/api/jobs/parse-description', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ description: row.text })
+				body: JSON.stringify({ description: row.text, source_url: row.given.source_url ?? null })
 			});
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
 			const body = await res.json();
@@ -109,11 +119,12 @@
 				return;
 			}
 			const f = body.fields;
-			row.title = f.title ?? body.suggestions?.title ?? row.title;
-			row.company = f.company ?? '';
-			row.office_location = f.office_location ?? '';
-			row.closes_on = f.closes_on ?? '';
-			row.source_url = f.source_url ?? '';
+			const g = row.given;
+			row.title = g.title || f.title || body.suggestions?.title || row.title;
+			row.company = g.company || f.company || '';
+			row.office_location = g.office_location || f.office_location || '';
+			row.closes_on = g.closes_on || f.closes_on || '';
+			row.source_url = g.source_url || f.source_url || '';
 			row.token = body.token;
 			row.duplicate = body.duplicate ?? null;
 			if (row.duplicate) row.ticked = false;
@@ -178,10 +189,11 @@
 			class="mb-2 inline-flex items-center gap-1.5 text-xs text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
 		>
 			<FontAwesomeIcon icon={faArrowLeft} class="h-3 w-3" />
-			Back to paste
+			{backLabel}
 		</button>
 		<h1 class="text-xl font-semibold text-[var(--dash-text)]">
-			{rows.length} postings found
+			{rows.length}
+			{rows.length === 1 ? 'posting' : 'postings'} found
 		</h1>
 		<p class="mt-1 text-sm text-[var(--dash-text-muted)]">
 			{#if step === 'choose'}
@@ -205,6 +217,21 @@
 			<p class="text-sm text-[var(--dash-text-secondary)]">
 				There were {found.dropped} more after these. One upload takes at most {rows.length}; add the
 				rest in a second go.
+			</p>
+		</div>
+	{/if}
+
+	{#if step === 'choose' && rows.length > MAX_POSTINGS}
+		<div
+			class="flex items-start gap-2 rounded-lg border border-yellow-500/40 bg-[var(--dash-warning-bg,rgba(234,179,8,0.12))] px-3 py-2.5"
+		>
+			<FontAwesomeIcon
+				icon={faExclamationTriangle}
+				class="mt-0.5 h-4 w-4 flex-shrink-0 text-yellow-500"
+			/>
+			<p class="text-sm text-[var(--dash-text-secondary)]">
+				One upload adds at most {MAX_POSTINGS}, so the first {MAX_POSTINGS} are ticked. To add others,
+				untick some of those first, or add the rest in a second go.
 			</p>
 		</div>
 	{/if}
@@ -276,6 +303,11 @@
 								<p class="text-sm font-medium text-[var(--dash-text)]">
 									{row.title || `Posting ${i + 1}`}
 								</p>
+								{#if row.company || row.office_location}
+									<p class="text-xs text-[var(--dash-text-muted)]">
+										{[row.company, row.office_location].filter(Boolean).join(' · ')}
+									</p>
+								{/if}
 							{/if}
 
 							{#if row.state === 'reading'}
@@ -342,13 +374,14 @@
 			class="flex items-center gap-1.5 text-sm text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
 		>
 			<FontAwesomeIcon icon={faArrowLeft} class="h-3 w-3" />
-			Back to paste
+			{backLabel}
 		</button>
 		{#if step === 'choose'}
 			<button
 				type="button"
 				onclick={readTicked}
-				disabled={ticked.length === 0}
+				disabled={ticked.length === 0 || overCap}
+				title={overCap ? `Tick at most ${MAX_POSTINGS}` : undefined}
 				class="flex items-center gap-2 rounded-md bg-[var(--dash-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-60"
 			>
 				<FontAwesomeIcon icon={faWandMagicSparkles} class="h-3.5 w-3.5" />
@@ -370,7 +403,7 @@
 				<input type="hidden" name="postings" value={payload} />
 				<button
 					type="submit"
-					disabled={adding || reading || ticked.length === 0}
+					disabled={adding || reading || ticked.length === 0 || overCap}
 					class="flex items-center gap-2 rounded-md bg-[var(--dash-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-60"
 				>
 					<FontAwesomeIcon

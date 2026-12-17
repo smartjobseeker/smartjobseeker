@@ -18,6 +18,7 @@
  */
 
 import { runProfileAiChat } from '#lib/server/ai-chat/job-utils.ts';
+import { MAX_POSTINGS } from '#lib/found-postings.ts';
 import {
 	numberLines,
 	segmentsFromRanges,
@@ -28,7 +29,7 @@ import {
 export { numberLines, segmentsFromRanges, type PostingSegment };
 
 /** The most postings one upload adds; the rest are reported, not read. */
-export const MAX_POSTINGS = 50;
+export { MAX_POSTINGS };
 
 /** Text shorter than this is one posting without asking. */
 export const SKIP_BELOW_CHARS = 1200;

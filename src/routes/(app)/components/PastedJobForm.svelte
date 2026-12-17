@@ -1,12 +1,3 @@
-<script lang="ts" module>
-	/** What /api/jobs/split answers, as handed to `onSeveral`. */
-	export interface FoundPostings {
-		postings: { text: string; title: string | null }[];
-		/** Found past the cap of one upload, and left out. */
-		dropped: number;
-	}
-</script>
-
 <script lang="ts">
 	/*
 	 * backHref and cancelHref are the caller's routes, resolved where they
@@ -28,6 +19,7 @@
 	import Card from './Card.svelte';
 	import JobFieldsForm, { emptyJobFields, type JobFields } from './JobFieldsForm.svelte';
 	import { today } from '#lib/application-records.ts';
+	import type { FoundPostings } from '#lib/found-postings.ts';
 
 	/**
 	 * Paste a job posting, check what was read from it, and post it.
@@ -196,13 +188,24 @@
 			pasteNote = answer?.message ?? "We couldn't read that. Try pasting the text instead.";
 			return null;
 		}
+		// A spreadsheet goes to the caller to map its columns; postings a page
+		// stated as data go to the list even when there is one, so the fields
+		// it stated are kept.
+		if (onSeveral && answer.how === 'table') {
+			onSeveral({ postings: [], dropped: 0, source: 'table', table: answer.table });
+			return null;
+		}
+		if (onSeveral && answer.how === 'structured') {
+			onSeveral({ postings: answer.postings, dropped: answer.dropped ?? 0, source: 'structured' });
+			return null;
+		}
 		if (answer.postings.length === 0) {
 			pasteNote =
 				"We couldn't find a job posting in that. If there is one, paste just the posting, or use Enter the details manually.";
 			return null;
 		}
 		if (answer.postings.length > 1 && onSeveral) {
-			onSeveral({ postings: answer.postings, dropped: answer.dropped ?? 0 });
+			onSeveral({ postings: answer.postings, dropped: answer.dropped ?? 0, source: 'text' });
 			return null;
 		}
 		return 'text' in body ? body.text : (answer.text ?? answer.postings[0].text);
@@ -371,7 +374,7 @@
 							<input
 								bind:this={fileInput}
 								type="file"
-								accept=".pdf,.docx,.eml,.txt,.md,.html,.htm"
+								accept=".pdf,.docx,.eml,.txt,.md,.html,.htm,.csv,.tsv,.xlsx,.json"
 								onchange={uploadFile}
 								class="hidden"
 							/>
@@ -388,7 +391,7 @@
 								{uploading ? 'Reading the file…' : 'Or upload a file'}
 							</button>
 							<span class="text-xs text-[var(--dash-text-muted)]">
-								PDF, Word, a saved mail or text. One posting or many.
+								PDF, Word, a saved mail, a spreadsheet or a saved job page. One posting or many.
 							</span>
 						</div>
 					{/if}
