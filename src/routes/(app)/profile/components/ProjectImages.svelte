@@ -66,7 +66,14 @@
 	let dragging = $state(false);
 	let showPicker = $state(false);
 	let showLogo = $state(false);
-	let preview = $state<Tile | null>(null);
+	/** The screenshot open full size, by its place in the gallery. */
+	let previewIndex = $state<number | null>(null);
+	const preview = $derived(previewIndex === null ? null : (gallery[previewIndex] ?? null));
+
+	function step(by: number) {
+		if (previewIndex === null || gallery.length === 0) return;
+		previewIndex = (previewIndex + by + gallery.length) % gallery.length;
+	}
 
 	const endpoint = $derived(`/api/media/${entityType}/${entityId}/gallery`);
 	const inputId = $derived(`gallery-upload-${entityType}-${entityId}`);
@@ -211,7 +218,7 @@
 						>
 							<button
 								type="button"
-								onclick={() => (preview = tile)}
+								onclick={() => (previewIndex = i)}
 								class="flex h-6 w-6 items-center justify-center rounded bg-black/60 text-white hover:bg-black/80"
 								aria-label="View screenshot {i + 1} full size"
 								title="View full size"
@@ -348,7 +355,10 @@
 {#if preview}
 	<ImageLightbox
 		src={preview.url}
-		alt={preview.alt || 'Screenshot'}
-		onclose={() => (preview = null)}
+		alt={preview.alt || `Screenshot ${(previewIndex ?? 0) + 1}`}
+		position={{ index: previewIndex ?? 0, count: gallery.length }}
+		onprev={() => step(-1)}
+		onnext={() => step(1)}
+		onclose={() => (previewIndex = null)}
 	/>
 {/if}
