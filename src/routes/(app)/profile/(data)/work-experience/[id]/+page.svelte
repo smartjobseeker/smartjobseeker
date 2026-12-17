@@ -14,6 +14,7 @@
 	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import WorkExperienceProjects from '../../../components/WorkExperienceProjects.svelte';
 	import StoriesPanel from '../../../components/StoriesPanel.svelte';
+	import RelatedLinks from '../../../components/RelatedLinks.svelte';
 	import DeleteEntry from '../../../components/DeleteEntry.svelte';
 	import TechnologyChips from '../../../components/TechnologyChips.svelte';
 	import VersionTags from '#lib/components/VersionTags.svelte';
@@ -638,6 +639,10 @@
 			projects={experience.work_experience_projects}
 			profileId={data.profileId}
 		/>
+	</Card>
+
+	<Card padding="lg">
+		<RelatedLinks kind="work_experience" id={experience.id} />
 	</Card>
 
 	<!-- Stories from this role: team and behavioural ones, which belong to the

@@ -106,6 +106,8 @@ type Row = Record<string, unknown>;
 function sample(column: string): unknown {
 	if (column === 'id') return nextId++;
 	if (column === 'tags') return ['resume'];
+	// A real address: the related links' import refuses anything else.
+	if (column === 'url') return 'https://example.com/work';
 	if (column === 'featured') return true;
 	if (column === 'toggles') return { summary: true };
 	if (['sort', 'stars', 'years_experience', 'featured_sort'].includes(column)) return 2;
@@ -130,9 +132,11 @@ function profileWithEverything(): Row {
 		work_experience_projects: [
 			row(COLUMNS.ROLE_PROJECT_COLUMNS, {
 				work_experience_project_technologies: [row(COLUMNS.ROLE_PROJECT_TECHNOLOGY_COLUMNS)],
-				project_images: [{ rendition_id: 'rendition value' }]
+				project_images: [{ rendition_id: 'rendition value' }],
+				related_links: [row(COLUMNS.RELATED_LINK_COLUMNS)]
 			})
-		]
+		],
+		related_links: [row(COLUMNS.RELATED_LINK_COLUMNS)]
 	});
 	return row(COLUMNS.PROFILE_COLUMNS, {
 		profile_versions: [row(COLUMNS.VERSION_COLUMNS, { extension_links: [] })],
@@ -147,7 +151,8 @@ function profileWithEverything(): Row {
 			row(COLUMNS.SIDE_PROJECT_COLUMNS, {
 				side_project_achievements: [row(COLUMNS.SIDE_PROJECT_ACHIEVEMENT_COLUMNS)],
 				side_project_technologies: [row(COLUMNS.SIDE_PROJECT_TECHNOLOGY_COLUMNS)],
-				project_images: [{ rendition_id: 'rendition value' }]
+				project_images: [{ rendition_id: 'rendition value' }],
+				related_links: [row(COLUMNS.RELATED_LINK_COLUMNS)]
 			})
 		],
 		educations: [row(COLUMNS.EDUCATION_COLUMNS)],
@@ -232,6 +237,11 @@ const TABLES: { table: string; columns: Columns; inPayload: (p: Row) => Row }[] 
 			table: 'work_experience_project_technologies',
 			columns: COLUMNS.ROLE_PROJECT_TECHNOLOGY_COLUMNS,
 			inPayload: (p) => first(project(p), 'technologies')
+		},
+		{
+			table: 'related_links',
+			columns: COLUMNS.RELATED_LINK_COLUMNS,
+			inPayload: (p) => first(role(p), 'links')
 		},
 		{ table: 'side_projects', columns: COLUMNS.SIDE_PROJECT_COLUMNS, inPayload: sideProject },
 		{

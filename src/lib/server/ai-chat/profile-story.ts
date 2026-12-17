@@ -66,7 +66,7 @@ function storyColumns(fields: StarFields) {
 export function buildStoryContext(
 	title: string | null,
 	category: string | null,
-	/** The role the story is about, from storySubjectLine, when it names one. */
+	/** What the story is about, from storySubjectLine: its role, and its subject's related links. */
 	subject?: string | null
 ): string {
 	const lines: string[] = [];
@@ -118,6 +118,7 @@ export async function generateProfileStory(
 	const currentStar = serializeStarMarkdown(story);
 
 	// A story about a role names it; one about a project pins the project below.
+	// Either way the subject's related links come with it.
 	const subject = await storySubjectLine(story);
 	const variables: Record<string, unknown> = {
 		storyContext: buildStoryContext(story.title, story.category, subject)

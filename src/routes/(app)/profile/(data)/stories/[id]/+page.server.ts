@@ -23,6 +23,7 @@ import { isGenerating } from '#lib/server/ai-chat/ai-generation-status.ts';
 import { isStaffViewer } from '#lib/server/auth/guards.ts';
 import { TEXT_KINDS } from '#lib/server/texts/profile-texts.ts';
 import { storySubjectOptions, type StorySubjectKind } from '#lib/server/profile/project-stories.ts';
+import { linksFor, type RelatedLink } from '#lib/server/profile/related-links.ts';
 
 export const load: PageServerLoad = async ({ parent, params, locals }) => {
 	const { selectedProfile } = await parent();
@@ -80,11 +81,29 @@ export const load: PageServerLoad = async ({ parent, params, locals }) => {
 					? { kind: 'side_project', id: story.side_project_id, roleId: null }
 					: null;
 
+	// The subject's related links, and for a role project its role's, which is
+	// what the story writer is given (storySubjectLine). Shown so the applicant
+	// sees what the AI sees, and has the pages at hand while writing.
+	const subjectLinks: { owner: 'role' | 'project'; links: RelatedLink[] }[] = [];
+	if (subject) {
+		subjectLinks.push({
+			owner: subject.kind === 'work_experience' ? 'role' : 'project',
+			links: await linksFor(subject.kind, subject.id)
+		});
+		if (subject.kind === 'work_experience_project' && subject.roleId !== null) {
+			subjectLinks.push({
+				owner: 'role',
+				links: await linksFor('work_experience', subject.roleId)
+			});
+		}
+	}
+
 	return {
 		story,
 		conversation,
 		currentStar,
 		subject,
+		subjectLinks: subjectLinks.filter((group) => group.links.length > 0),
 		// Everything it could be about, for the "This story is about" picker.
 		subjectOptions: await storySubjectOptions(selectedProfile.id),
 		profileId: selectedProfile.id,

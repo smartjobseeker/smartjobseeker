@@ -18,6 +18,7 @@
 	import ProjectSourcesPointer from '../../../components/ProjectSourcesPointer.svelte';
 	import TechnologyChips from '../../../components/TechnologyChips.svelte';
 	import ProjectLinkFields from '../../../components/ProjectLinkFields.svelte';
+	import RelatedLinks from '../../../components/RelatedLinks.svelte';
 	import ProjectAchievements from '../../../components/ProjectAchievements.svelte';
 	import ProjectImages from '../../../components/ProjectImages.svelte';
 	import ProjectVisibility from '../../../components/ProjectVisibility.svelte';
@@ -387,6 +388,10 @@
 		<div class="mt-4 flex justify-end">
 			<AutoSaveIndicator field={basicsField} />
 		</div>
+	</Card>
+
+	<Card padding="lg">
+		<RelatedLinks kind="side_project" id={project.id} />
 	</Card>
 
 	<!-- Technologies -->

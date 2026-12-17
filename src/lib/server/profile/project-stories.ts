@@ -18,6 +18,7 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { project_stories } from '#lib/server/db/schema.ts';
 import type { PinnedProject } from '#lib/server/documents/retrieval.ts';
 import type { STORY_SUBJECT_KINDS } from '#lib/server/validation/api-schemas.ts';
+import { formatRelatedLinks, linksFor } from '#lib/server/profile/related-links.ts';
 
 /** What a story can be about. */
 export type StorySubjectKind = (typeof STORY_SUBJECT_KINDS)[number];
@@ -288,24 +289,74 @@ export function pinnedProjectForStory(story: {
 }
 
 /**
- * The role a story is about, as a line for the prompt's story brief, or null.
+ * What a story is about, as lines for the prompt's story brief, or null.
  *
- * The role itself is already in the profile data every story prompt carries
- * (work experiences are a core field), so naming it is what the writer needs:
+ * A role is named: it is already in the profile data every story prompt
+ * carries (work experiences are a core field), so what the writer needs is
  * which of the roles to write from. The name also goes into the retrieval
- * query, so that role's projects rank first.
+ * query, so that role's projects rank first. A project is pinned into
+ * retrieval instead (`pinnedProjectForStory`), so it is not named here.
+ *
+ * Either way the subject's related links follow, with the applicant's note on
+ * each; a role project's role's links too, since a page about the employer
+ * (the agency it worked with, the product it sold) is context for every
+ * project there. Nothing else carries them to the model.
  */
 export async function storySubjectLine(story: {
 	work_experience_id?: number | null;
+	work_experience_project_id?: number | null;
+	side_project_id?: number | null;
 }): Promise<string | null> {
-	if (!story.work_experience_id) return null;
-	const role = await db.query.work_experiences.findFirst({
-		where: (t, { eq }) => eq(t.id, story.work_experience_id!),
-		columns: { name: true, position: true, start_date: true, end_date: true }
-	});
-	if (!role) return null;
-	const years = [role.start_date?.slice(0, 4), role.end_date?.slice(0, 4) ?? 'now']
-		.filter(Boolean)
-		.join('–');
-	return `About the applicant's role as ${roleLabel(role)}${role.start_date ? ` (${years})` : ''}. Write it from that role's experience in their profile.`;
+	const lines: string[] = [];
+
+	if (story.work_experience_id) {
+		const role = await db.query.work_experiences.findFirst({
+			where: (t, { eq }) => eq(t.id, story.work_experience_id!),
+			columns: { name: true, position: true, start_date: true, end_date: true }
+		});
+		if (!role) return null;
+		const years = [role.start_date?.slice(0, 4), role.end_date?.slice(0, 4) ?? 'now']
+			.filter(Boolean)
+			.join('–');
+		lines.push(
+			`About the applicant's role as ${roleLabel(role)}${role.start_date ? ` (${years})` : ''}. Write it from that role's experience in their profile.`,
+			formatRelatedLinks('this role', await linksFor('work_experience', story.work_experience_id))
+		);
+	} else if (story.work_experience_project_id) {
+		const project = await db.query.work_experience_projects.findFirst({
+			where: (t, { eq }) => eq(t.id, story.work_experience_project_id!),
+			columns: { name: true, work_experience_id: true },
+			with: { work_experience: { columns: { name: true, position: true } } }
+		});
+		if (!project) return null;
+		lines.push(
+			formatRelatedLinks(
+				`the project "${project.name || 'Untitled project'}"`,
+				await linksFor('work_experience_project', story.work_experience_project_id)
+			)
+		);
+		if (project.work_experience_id && project.work_experience) {
+			lines.push(
+				formatRelatedLinks(
+					`the role it was part of, ${roleLabel(project.work_experience)}`,
+					await linksFor('work_experience', project.work_experience_id)
+				)
+			);
+		}
+	} else if (story.side_project_id) {
+		const project = await db.query.side_projects.findFirst({
+			where: (t, { eq }) => eq(t.id, story.side_project_id!),
+			columns: { name: true }
+		});
+		if (!project) return null;
+		lines.push(
+			formatRelatedLinks(
+				`the side project "${project.name || 'Untitled project'}"`,
+				await linksFor('side_project', story.side_project_id)
+			)
+		);
+	}
+
+	const text = lines.filter(Boolean).join('\n\n');
+	return text || null;
 }

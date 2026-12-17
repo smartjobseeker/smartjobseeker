@@ -58,6 +58,7 @@ import type {
 	project_stories,
 	question_versions,
 	references,
+	related_links,
 	side_project_achievements,
 	side_project_technologies,
 	side_projects,
@@ -291,6 +292,22 @@ export const ROLE_PROJECT_COLUMNS = {
 	// screenshots are `project_images`, exported as the project's `images`.
 	logo_id: true
 } as const satisfies Decided<typeof work_experience_projects>;
+
+/**
+ * A role's or project's related links, carried under whichever entry they
+ * belong to; the import names the parent by position like any child row.
+ */
+export const RELATED_LINK_COLUMNS = {
+	...STAMPS,
+	id: false,
+	profile_id: false,
+	work_experience_id: false,
+	work_experience_project_id: false,
+	side_project_id: false,
+	sort: true,
+	url: true,
+	note: true
+} as const satisfies Decided<typeof related_links>;
 
 export const ROLE_PROJECT_TECHNOLOGY_COLUMNS = {
 	...STAMPS,

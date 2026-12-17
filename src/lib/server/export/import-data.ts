@@ -31,6 +31,7 @@ import {
 	side_projects,
 	side_project_achievements,
 	side_project_technologies,
+	related_links,
 	profile_versions,
 	profile_version_extensions,
 	applications,
@@ -78,6 +79,7 @@ import {
 	importTextHistory,
 	type AccountWorkContext
 } from './import-account-work';
+import { parseLinkInput } from '#lib/server/profile/related-links.ts';
 import { salaryFromExport, storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
 import type {
 	ExportData,
@@ -85,6 +87,7 @@ import type {
 	ExportedCheatSheet,
 	ExportedProfileData,
 	ExportedProjectStory,
+	ExportedRelatedLink,
 	FullExportData
 } from './types';
 import {
@@ -726,6 +729,7 @@ async function importProfileEntities(
 
 		created.workExperienceIdByIndex[workIndex] = createdWork.id;
 		translated.workExperienceIdByIndex[workIndex] = createdWork.id;
+		await insertRelatedLinks(profileId, { work_experience_id: createdWork.id }, w.links);
 
 		// Track for media mapping
 		if (w.logo_path) {
@@ -811,6 +815,11 @@ async function importProfileEntities(
 					tags: pt.tags ?? null
 				});
 			}
+			await insertRelatedLinks(
+				profileId,
+				{ work_experience_project_id: createdProj.id },
+				proj.links
+			);
 		}
 	}
 
@@ -878,6 +887,7 @@ async function importProfileEntities(
 				tags: t.tags ?? null
 			});
 		}
+		await insertRelatedLinks(profileId, { side_project_id: createdSp.id }, sp.links);
 	}
 
 	// Alternative wordings. Their positions feed the translation overlay, so
@@ -1273,4 +1283,31 @@ export function isLegacyFormat(data: unknown): boolean {
 		d.version === undefined &&
 		typeof (d.profile as Record<string, unknown>).name === 'string'
 	);
+}
+
+/**
+ * A role's or project's related links, under the row just created for it.
+ * Each goes through the check the editing route uses, so an archive cannot
+ * bring in what the form would refuse (an address that is not http(s), a
+ * note past its length); one that fails it is skipped.
+ */
+async function insertRelatedLinks(
+	profileId: number,
+	subject:
+		| { work_experience_id: number }
+		| { work_experience_project_id: number }
+		| { side_project_id: number },
+	links: ExportedRelatedLink[] | undefined
+): Promise<void> {
+	for (const [index, link] of (links ?? []).entries()) {
+		const parsed = parseLinkInput({ url: link?.url, note: link?.note });
+		if (!parsed.ok) continue;
+		await dbDirect.insert(related_links).values({
+			profile_id: profileId,
+			...subject,
+			url: parsed.url,
+			note: parsed.note,
+			sort: link.sort ?? index
+		});
+	}
 }

@@ -19,6 +19,7 @@ import {
 	LANGUAGE_COLUMNS,
 	PROFILE_COLUMNS,
 	REFERENCE_COLUMNS,
+	RELATED_LINK_COLUMNS,
 	ROLE_ACHIEVEMENT_COLUMNS,
 	ROLE_COLUMNS,
 	ROLE_PROJECT_COLUMNS,
@@ -45,6 +46,7 @@ import type {
 	DocumentFilePayload,
 	ExportContentOptions,
 	ExportedFieldVariant,
+	ExportedRelatedLink,
 	ExportedProfileData,
 	ProfileExportData,
 	TemplateAssetPayload
@@ -136,9 +138,17 @@ export async function buildProfileExport(
 							project_images: {
 								columns: { rendition_id: true },
 								orderBy: (t, { asc }) => [asc(t.sort), asc(t.id)]
+							},
+							related_links: {
+								columns: RELATED_LINK_COLUMNS,
+								orderBy: (t, { asc }) => [asc(t.sort), asc(t.id)]
 							}
 						},
 						orderBy: (t, { asc }) => asc(t.sort)
+					},
+					related_links: {
+						columns: RELATED_LINK_COLUMNS,
+						orderBy: (t, { asc }) => [asc(t.sort), asc(t.id)]
 					}
 				},
 				orderBy: (t, { asc, desc }) => [asc(t.sort), desc(t.start_date)]
@@ -156,6 +166,10 @@ export async function buildProfileExport(
 					},
 					project_images: {
 						columns: { rendition_id: true },
+						orderBy: (t, { asc }) => [asc(t.sort), asc(t.id)]
+					},
+					related_links: {
+						columns: RELATED_LINK_COLUMNS,
 						orderBy: (t, { asc }) => [asc(t.sort), asc(t.id)]
 					}
 				},
@@ -317,6 +331,11 @@ export async function buildProfileExport(
 	const library = includeMedia ? await buildMediaLibraryExport(profileId) : null;
 	const hasLibrary = !!library && library.library.items.length > 0;
 
+	const exportedLinks = (
+		links: { sort: number; url: string; note: string | null }[]
+	): ExportedRelatedLink[] =>
+		links.map((l) => ({ sort: l.sort, url: l.url, note: l.note || undefined }));
+
 	// Helper to format dates (handles both Date objects and date strings from Drizzle)
 	const formatDate = (date: Date | string | null): string | null => {
 		if (!date) return null;
@@ -454,8 +473,10 @@ export async function buildProfileExport(
 					sort: t.sort,
 					name: t.name || undefined,
 					tags: t.tags
-				}))
-			}))
+				})),
+				links: exportedLinks(p.related_links)
+			})),
+			links: exportedLinks(work.related_links)
 		})),
 
 		side_projects: profile.side_projects.map((proj) => ({
@@ -484,7 +505,8 @@ export async function buildProfileExport(
 				sort: t.sort,
 				name: t.name || undefined,
 				tags: t.tags
-			}))
+			})),
+			links: exportedLinks(proj.related_links)
 		})),
 
 		education: profile.educations.map((edu) => ({

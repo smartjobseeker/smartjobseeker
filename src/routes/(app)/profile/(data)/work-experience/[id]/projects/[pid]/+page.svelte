@@ -32,6 +32,7 @@
 	import ProjectLinkFields from '../../../../../components/ProjectLinkFields.svelte';
 	import ProjectImages from '../../../../../components/ProjectImages.svelte';
 	import ProjectVisibility from '../../../../../components/ProjectVisibility.svelte';
+	import RelatedLinks from '../../../../../components/RelatedLinks.svelte';
 	import {
 		blankProject,
 		projectBody,
@@ -247,6 +248,10 @@
 			onApplyTechnologies={(names) => technologiesRef?.addTechnologies(names)}
 			onApplyAchievement={applyDraftedAchievement}
 		/>
+	</Card>
+
+	<Card padding="lg">
+		<RelatedLinks kind="work_experience_project" id={data.project.id} />
 	</Card>
 
 	<Card padding="lg">

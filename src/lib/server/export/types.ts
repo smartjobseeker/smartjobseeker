@@ -460,6 +460,15 @@ export interface ExportedWorkExperience {
 	achievements: ExportedWorkExperienceAchievement[];
 	technologies: ExportedWorkExperienceTechnology[];
 	projects: ExportedWorkExperienceProject[];
+	/** Pages related to it that are not its own site. In no export before 2026-12-17. */
+	links?: ExportedRelatedLink[];
+}
+
+/** A page related to a role or project (`related_links`). */
+export interface ExportedRelatedLink {
+	sort?: number | null;
+	url: string;
+	note?: string;
 }
 
 export interface ExportedWorkExperienceAchievement {
@@ -506,6 +515,8 @@ export interface ExportedWorkExperienceProject {
 	image_id?: string;
 	banner_id?: string;
 	technologies: ExportedWorkExperienceProjectTechnology[];
+	/** Pages related to it that are not its own site. In no export before 2026-12-17. */
+	links?: ExportedRelatedLink[];
 }
 
 export interface ExportedWorkExperienceProjectTechnology {
@@ -548,6 +559,8 @@ export interface ExportedSideProject {
 	featured_result?: string | null;
 	achievements: ExportedSideProjectAchievement[];
 	technologies: ExportedSideProjectTechnology[];
+	/** Pages related to it that are not its own site. In no export before 2026-12-17. */
+	links?: ExportedRelatedLink[];
 }
 
 export interface ExportedSideProjectAchievement {

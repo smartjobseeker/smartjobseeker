@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import { untrack } from 'svelte';
 	import type { ActionData, PageData } from './$types';
 	import { enhance } from '$app/forms';
@@ -398,9 +399,32 @@
 					? 'role'
 					: 'project'}'s details{data.subject.kind === 'work_experience'
 					? ''
-					: ' and attached notes'}.
+					: ' and attached notes'}{data.subjectLinks.length > 0
+					? ', and reads the related links below with your note on each'
+					: ''}.
 			</p>
 		{/if}
+		{#each data.subjectLinks as group (group.owner)}
+			<div class="mt-3">
+				<p class="text-xs font-medium text-[var(--dash-text-secondary)]">
+					Related links on the {group.owner}{data.subjectLinks.length > 1 && group.owner === 'role'
+						? ' it was part of'
+						: ''}
+				</p>
+				<ul class="mt-1 space-y-1">
+					{#each group.links as link (link.id)}
+						<li class="text-sm">
+							<ExternalLink href={link.url} class="dash-link">
+								{link.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+							</ExternalLink>
+							{#if link.note}
+								<span class="text-[var(--dash-text-secondary)]">: {link.note}</span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/each}
 	</Card>
 
 	<!-- Title + category (saved independently of the STAR versioning) -->
