@@ -9,6 +9,13 @@
 	 *
 	 * Rendered as four cells of the caller's grid, so each page keeps its own
 	 * layout around them.
+	 *
+	 * Every input is `autocomplete="off"`, and that matters most for the dates.
+	 * On a history entry the browser loads afresh, it puts back the values the
+	 * inputs held when the entry was left. `bind:value` takes those over at
+	 * hydration, and both editors save as you type. When the entry had been
+	 * showing another project's form, that put the other project's dates in
+	 * this one. `autocomplete="off"` tells the browser not to restore a field.
 	 */
 	interface Props {
 		/** Prefix for the inputs' ids, unique on the page. */
@@ -62,9 +69,23 @@
 </div>
 <div>
 	<label for="{idPrefix}-start" class={labelClass}>Start date</label>
-	<input id="{idPrefix}-start" type="date" bind:value={startDate} {onblur} class={inputClass} />
+	<input
+		id="{idPrefix}-start"
+		type="date"
+		autocomplete="off"
+		bind:value={startDate}
+		{onblur}
+		class={inputClass}
+	/>
 </div>
 <div>
 	<label for="{idPrefix}-end" class={labelClass}>End date</label>
-	<input id="{idPrefix}-end" type="date" bind:value={endDate} {onblur} class={inputClass} />
+	<input
+		id="{idPrefix}-end"
+		type="date"
+		autocomplete="off"
+		bind:value={endDate}
+		{onblur}
+		class={inputClass}
+	/>
 </div>

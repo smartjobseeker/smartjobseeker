@@ -45,9 +45,11 @@ const settle = async () => {
 
 function makeStore(
 	initial: Array<{ id: number; name: string | null }> = [],
-	onChanged?: () => void
+	onChanged?: () => void,
+	armOnInteraction = false
 ) {
 	return sectionRows({
+		armOnInteraction,
 		resource: 'work_experience_project',
 		parentKey: 'work_experience_id',
 		parentId: 8,
@@ -472,5 +474,57 @@ describe('sectionRows', () => {
 			store.add();
 			expect(store.behind([{ id: 1, name: 'A' }])).toBe(false);
 		});
+	});
+});
+
+/**
+ * A value the browser puts into a bound input when it restores a page reaches
+ * `update` exactly like a keystroke. Until the user has touched the editor,
+ * it must not be saved.
+ */
+describe('sectionRows with armOnInteraction', () => {
+	beforeEach(() => {
+		sent = [];
+		respond = () => ({ ok: true, body: { success: true, id: 99 } });
+		mockFetch();
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('does not save a value that arrives before any interaction', async () => {
+		const store = makeStore([{ id: 1, name: 'Migration' }], undefined, true);
+		store.update(store.rows[0], { name: 'Restored by the browser' });
+		await settle();
+		expect(sent).toHaveLength(0);
+		expect(store.busy).toBe(false);
+	});
+
+	it('saves what the user changes once armed, against the absorbed value', async () => {
+		const store = makeStore([{ id: 1, name: 'Migration' }], undefined, true);
+		store.update(store.rows[0], { name: 'Restored' });
+		store.arm();
+		store.update(store.rows[0], { name: 'Typed' });
+		await settle();
+		expect(sent).toEqual([
+			{
+				url: '/api/profile-section/work_experience_project/1',
+				method: 'PATCH',
+				body: { name: 'Typed', expected: { name: 'Restored' } }
+			}
+		]);
+	});
+
+	it('lets a row the user added save without waiting to be armed', async () => {
+		const store = makeStore([], undefined, true);
+		const row = store.add();
+		store.update(row, { name: 'New project' });
+		await settle();
+		expect(sent.map((r) => r.method)).toEqual(['POST']);
+	});
+
+	it('saves from the start without the option', async () => {
+		const store = makeStore([{ id: 1, name: 'Migration' }]);
+		store.update(store.rows[0], { name: 'Typed' });
+		await settle();
+		expect(sent).toHaveLength(1);
 	});
 });

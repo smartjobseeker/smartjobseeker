@@ -185,6 +185,7 @@
 				</label>
 				<input
 					type="date"
+					autocomplete="off"
 					id="edit-date"
 					bind:value={editDate}
 					class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
@@ -200,6 +201,7 @@
 				</label>
 				<input
 					type="date"
+					autocomplete="off"
 					id="edit-expiry-date"
 					bind:value={editExpiryDate}
 					min={editDate || undefined}

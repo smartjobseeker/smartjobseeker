@@ -266,6 +266,7 @@
 					</label>
 					<input
 						type="date"
+						autocomplete="off"
 						id="edit-start-date"
 						bind:value={editStartDate}
 						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
@@ -278,6 +279,7 @@
 					</label>
 					<input
 						type="date"
+						autocomplete="off"
 						id="edit-end-date"
 						bind:value={editEndDate}
 						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"

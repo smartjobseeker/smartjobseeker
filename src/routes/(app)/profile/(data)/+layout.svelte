@@ -38,6 +38,21 @@
 	function isTabActive(href: string): boolean {
 		return page.url.pathname.startsWith(href);
 	}
+
+	/**
+	 * Which record the page below is editing, so moving to another one mounts
+	 * its editor afresh.
+	 *
+	 * SvelteKit keeps a page when a navigation lands on the same route, and only
+	 * `data` changes. The editors here seed their fields and auto-save baselines
+	 * from `data` once, at mount, so going from one project straight to another
+	 * (back/forward between them, a link) showed the next project's name in the
+	 * header over the previous one's form. An edit typed there saved to the
+	 * previous project. Worse, the browser remembered that form under the new
+	 * project's history entry, and loading that entry afresh later restored the
+	 * remembered dates into the right project's inputs, which then saved them.
+	 */
+	const recordKey = $derived(Object.values(page.params).join('/'));
 </script>
 
 <TabNav {tabs} isActive={isTabActive} inset>
@@ -55,5 +70,7 @@
 			<span class="hidden sm:inline">Preview CV</span>
 		</a>
 	{/snippet}
-	{@render children()}
+	{#key recordKey}
+		{@render children()}
+	{/key}
 </TabNav>

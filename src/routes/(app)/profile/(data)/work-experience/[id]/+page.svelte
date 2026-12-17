@@ -496,11 +496,23 @@
 			<div class="grid grid-cols-2 gap-4 md:col-span-2 md:grid-cols-3">
 				<div>
 					<label for="edit-start-date" class={labelClass}>Start date</label>
-					<input type="date" id="edit-start-date" bind:value={editStartDate} class={inputClass} />
+					<input
+						type="date"
+						id="edit-start-date"
+						autocomplete="off"
+						bind:value={editStartDate}
+						class={inputClass}
+					/>
 				</div>
 				<div>
 					<label for="edit-end-date" class={labelClass}>End date</label>
-					<input type="date" id="edit-end-date" bind:value={editEndDate} class={inputClass} />
+					<input
+						type="date"
+						id="edit-end-date"
+						autocomplete="off"
+						bind:value={editEndDate}
+						class={inputClass}
+					/>
 				</div>
 				<!-- How the work was done, apart from where the company is: a
 				     template that prints the place inside a sentence words the

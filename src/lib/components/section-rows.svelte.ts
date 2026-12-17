@@ -89,6 +89,18 @@ export interface SectionRowsOptions<T, R extends { id: number }> {
 	onChanged?: () => void;
 	/** Wait this long after a keystroke before saving. 700ms suits free text. */
 	debounceMs?: number;
+	/**
+	 * Hold every loaded row's saves until `arm()`, as `autoSaveField`'s option of
+	 * the same name does for one field. For an editor whose inputs are bound
+	 * (`bind:value`) to the rows: a value the browser writes into such an input
+	 * when it restores a page, with nobody typing, reaches `update` like an edit,
+	 * and without this it is saved. Wire `arm()` to the editor with `armOn`.
+	 *
+	 * Rows made by `add()` are armed from the start: adding one is something the
+	 * user did. Default false, because a page that sets it and forgets the
+	 * `armOn` saves nothing at all.
+	 */
+	armOnInteraction?: boolean;
 }
 
 export interface SectionRows<T, R extends { id: number } = { id: number }> {
@@ -97,6 +109,8 @@ export interface SectionRows<T, R extends { id: number } = { id: number }> {
 	add: () => SectionRow<T>;
 	/** Merge a partial change into a row and schedule its save. */
 	update: (row: SectionRow<T>, patch: Partial<T>) => void;
+	/** Let every row save from now on; see `armOnInteraction`. Idempotent. */
+	arm: () => void;
 	/** Delete for good — server-side too, once the row has been created. */
 	remove: (row: SectionRow<T>) => Promise<void>;
 	/** Commit a new order. Drafts have no id and are simply not sent. */
@@ -176,6 +190,8 @@ export function sectionRows<T extends Record<string, unknown>, R extends { id: n
 ): SectionRows<T, R> {
 	const base = `/api/profile-section/${opts.resource}`;
 	let keySeq = 0;
+	// Plain, like the field's own flag: read when a row is made, never rendered.
+	let armed = !opts.armOnInteraction;
 
 	/** Mutable per-row bookkeeping the reactive `SectionRow` view reads from. */
 	interface Entry {
@@ -291,7 +307,8 @@ export function sectionRows<T extends Record<string, unknown>, R extends { id: n
 			// when the user typed the same character back — and an array-valued
 			// field (version tags) would never compare equal at all.
 			equal: valuesEqual,
-			debounceMs: opts.debounceMs ?? 700
+			debounceMs: opts.debounceMs ?? 700,
+			armOnInteraction: !armed
 		});
 
 		return entry;
@@ -364,7 +381,13 @@ export function sectionRows<T extends Record<string, unknown>, R extends { id: n
 			});
 		},
 		add() {
-			return view(makeEntry(null, opts.blank()));
+			const entry = makeEntry(null, opts.blank());
+			entry.field.arm();
+			return view(entry);
+		},
+		arm() {
+			armed = true;
+			for (const entry of entries) entry.field.arm();
 		},
 		update(row, patch) {
 			const entry = entryFor(row);

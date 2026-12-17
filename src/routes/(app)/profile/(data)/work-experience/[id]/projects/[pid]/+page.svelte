@@ -16,6 +16,7 @@
 	import { untrack } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { armOn } from '#lib/actions/arm-on.ts';
 	import { projectDetailDep } from '#lib/project-detail.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
@@ -79,7 +80,10 @@
 		blank: blankProject,
 		toBody: projectBody,
 		canCreate: projectIsWorthCreating,
-		onChanged: refresh
+		onChanged: refresh,
+		// The fields below are bound to the row, so a value the browser restores
+		// into one would otherwise be saved with nobody having typed it.
+		armOnInteraction: true
 	});
 
 	const row = $derived(store.rows[0]);
@@ -110,7 +114,7 @@
 	}
 </script>
 
-<div class="space-y-6">
+<div class="space-y-6" use:armOn={store.arm}>
 	<Card padding="lg">
 		<div class="mb-4 flex items-center gap-3">
 			<h2 class="text-lg font-semibold text-[var(--dash-text)]">Details</h2>
