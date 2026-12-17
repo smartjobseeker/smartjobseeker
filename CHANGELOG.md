@@ -5,6 +5,52 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.62.0] - 2026-12-17
+
+142 commits since v0.61.0.
+
+### Added
+
+- Roles and projects can link to related pages, so a story can point to its evidence; agents can add, change and remove these links over MCP.
+- Project screenshots form an ordered gallery: click to open, drag by the grip, and step through with the arrow keys.
+- Agents can change a project's screenshots and logo over MCP.
+- Project site settings and screenshots have their own tab on the profile.
+- Any text field can have alternative wordings, with a name, a choice of which CV versions use each wording, and an option for a template to use one by default.
+- The profile's CV preview sits beside the editor and reloads as you edit, with a note when a change won't show on it.
+- Stories live on the profile under the role or project they are about, and can be about a role.
+- Role projects can have achievements, an outcome and images, and are written by interviewing you.
+- Tailored CVs lead the skills block with the group the job is about, and offer a role's projects to the selection.
+- Jobs can be added from a pasted posting without an application, from several postings in one paste or file, from a spreadsheet, or from a saved career page; they can have a closing date.
+- Agents can add jobs over MCP, and `add_story` can name the role or project a story is about.
+- Hand-added jobs are scored against the matcher, with any missed preferences noted.
+- Explicit consent is asked for sensitive details before the first upload.
+- Waiting AI changes show in full under their entry and group requests about the same entry; short rewrites show before and after.
+- The Jobs menu item holds its views as tabs, with Match Config beside it.
+
+### Changed
+
+- Certificates, references and share links have their own pages, and entries open their page from the card.
+- The public resume and CV enlarge on wide screens, and documents fit narrow screens.
+- On a phone, the guide's section links fold into one menu.
+- The job list opens on Top matches until you pick a view.
+- Switching language no longer makes every field taller.
+- A project interview survives a refresh.
+- The AI change feed and the notification bell update live across tabs.
+
+### Fixed
+
+- The sign-in button stays above a phone's keyboard, and sign-in forms top-align on phones.
+- Emails include a plain text part, and only relay mail that a profile can take is passed on.
+- The Generate button says why it is waiting when clicked.
+- The PDF spinner shows only in the template and language it runs for.
+- A CV that prints an alternative wording says so plainly.
+- MCP can clear a field with null and refuses the text "null".
+- The showcase hero fades in from the first paint.
+
+### Removed
+
+- The Interview Prep page; its cheat sheets now live on the profile.
+
 ## [0.61.0] - 2026-12-14
 
 10 commits since v0.60.0.
