@@ -307,7 +307,7 @@
 						{#if data.supportEmail}
 							Write to <a class="underline" href="mailto:{data.supportEmail}">
 								{data.supportEmail}
-							</a> from this account's address and we will help you back in.
+							</a> from your account's address and we will help you back in.
 						{:else}
 							Ask whoever runs this site to reset two-step sign-in for your account.
 						{/if}
