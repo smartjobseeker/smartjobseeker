@@ -6820,6 +6820,72 @@ export const project_images = pgTable(
 	]
 );
 
+/**
+ * Web pages related to a role, a role project or a side project, that are not
+ * the entry's own site: the agency that built a project's front end, the
+ * product it ran on, an article about it.
+ *
+ * The entry's own `url` / `website` prints on CVs and the portfolio. These
+ * never print. They are for the applicant, who reads them before an interview,
+ * and for the AI, which reads the `note` beside each one: "the agency that built
+ * the app's front end" is a fact a story can use, where a bare URL would read as
+ * the project's own site.
+ *
+ * A table of their own rather than a list column on each entry, because a
+ * column there goes through the profile write layer's field kinds, the
+ * assistant's contract and the change proposals, none of which has a shape for
+ * a list of pairs. CASCADE on every subject: a link describes its entry and
+ * means nothing without it. `profile_id` is there for ownership checks and for
+ * the profile's own delete.
+ */
+export const related_links = pgTable(
+	'related_links',
+	{
+		id: serial().primaryKey().notNull(),
+		profile_id: integer().notNull(),
+		work_experience_id: integer(),
+		work_experience_project_id: integer(),
+		side_project_id: integer(),
+		url: varchar({ length: 2048 }).notNull(),
+		// What the page is, and how it relates to the work, in the applicant's
+		// words. Optional, but it is most of the value.
+		note: text(),
+		sort: integer().default(0).notNull(),
+		date_created: timestamp({ withTimezone: true, mode: 'date' }).defaultNow(),
+		date_updated: timestamp({ withTimezone: true, mode: 'date' })
+	},
+	(table) => [
+		index('related_links_profile_idx').on(table.profile_id),
+		index('related_links_work_experience_idx').on(table.work_experience_id),
+		index('related_links_work_experience_project_idx').on(table.work_experience_project_id),
+		index('related_links_side_project_idx').on(table.side_project_id),
+		check(
+			'related_links_one_subject',
+			sql`num_nonnulls(${table.work_experience_id}, ${table.work_experience_project_id}, ${table.side_project_id}) = 1`
+		),
+		foreignKey({
+			columns: [table.profile_id],
+			foreignColumns: [profiles.id],
+			name: 'related_links_profile_foreign'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.work_experience_id],
+			foreignColumns: [work_experiences.id],
+			name: 'related_links_work_experience_foreign'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.work_experience_project_id],
+			foreignColumns: [work_experience_projects.id],
+			name: 'related_links_work_experience_project_foreign'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.side_project_id],
+			foreignColumns: [side_projects.id],
+			name: 'related_links_side_project_foreign'
+		}).onDelete('cascade')
+	]
+);
+
 // Inferred select types for all application tables
 export type ProfileDocumentProjects = typeof profile_document_projects.$inferSelect;
 export type ProfileDocumentFiles = typeof profile_document_files.$inferSelect;

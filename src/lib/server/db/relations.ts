@@ -59,6 +59,7 @@ import {
 	profile_versions,
 	profiles,
 	project_stories,
+	related_links,
 	question_versions,
 	references,
 	scraper_agent_iterations,
@@ -615,7 +616,8 @@ export const side_projectsRelations = relations(side_projects, ({ one, many }) =
 	side_project_achievements: many(side_project_achievements),
 	profile_document_projects: many(profile_document_projects),
 	project_stories: many(project_stories),
-	project_images: many(project_images)
+	project_images: many(project_images),
+	related_links: many(related_links)
 }));
 
 export const work_experience_achievementsRelations = relations(
@@ -633,6 +635,7 @@ export const work_experiencesRelations = relations(work_experiences, ({ one, man
 	work_experience_projects: many(work_experience_projects),
 	work_experience_technologies: many(work_experience_technologies),
 	project_stories: many(project_stories),
+	related_links: many(related_links),
 	profile: one(profiles, {
 		fields: [work_experiences.profile_id],
 		references: [profiles.id]
@@ -674,7 +677,8 @@ export const work_experience_projectsRelations = relations(
 		work_experience_project_technologies: many(work_experience_project_technologies),
 		profile_document_projects: many(profile_document_projects),
 		project_stories: many(project_stories),
-		project_images: many(project_images)
+		project_images: many(project_images),
+		related_links: many(related_links)
 	})
 );
 
@@ -773,6 +777,25 @@ export const post_imagesRelations = relations(post_images, ({ one }) => ({
 	rendition: one(media_renditions, {
 		fields: [post_images.rendition_id],
 		references: [media_renditions.id]
+	})
+}));
+
+export const related_linksRelations = relations(related_links, ({ one }) => ({
+	profile: one(profiles, {
+		fields: [related_links.profile_id],
+		references: [profiles.id]
+	}),
+	work_experience: one(work_experiences, {
+		fields: [related_links.work_experience_id],
+		references: [work_experiences.id]
+	}),
+	work_experience_project: one(work_experience_projects, {
+		fields: [related_links.work_experience_project_id],
+		references: [work_experience_projects.id]
+	}),
+	side_project: one(side_projects, {
+		fields: [related_links.side_project_id],
+		references: [side_projects.id]
 	})
 }));
 
