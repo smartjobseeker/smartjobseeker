@@ -183,6 +183,7 @@ export function isReadTool(name: string): name is ReadTool {
  */
 const CREATE_CAPABILITY_NAMES: Capability[] = [
 	'add_application',
+	'add_jobs',
 	...TEXT_CREATE_CAPABILITY_NAMES.filter((capability) => !targetingFor(capability))
 ];
 
@@ -1050,7 +1051,9 @@ export function instructionsFor(readScope: McpReadScope = 'documents'): string {
 
 		`Jobs are the exception to "their own": a posting is shared between everyone ` +
 			`it matched, so only the ones they typed in by hand can be changed, and only ` +
-			`the ones they imported or applied to can be read at all.`,
+			`the ones they imported or applied to can be read at all. Postings that reach ` +
+			`them another way, such as a recruiter's mail or an agency's spreadsheet, are ` +
+			`added with add_jobs.`,
 
 		`A question about an application is usually a question about more than the ` +
 			`application. What was sent and what has happened since is read_application` +
@@ -1245,6 +1248,55 @@ readers, so name it for what it shows.`,
 };
 
 /**
+ * The third write-side tool that is not a capability: a link for a file of job
+ * postings, which `add_jobs` reads when the agent names it. The upload writes
+ * nothing anybody sees, so there is nothing to grade; `add_jobs` is graded
+ * when it runs.
+ */
+export const JOBS_UPLOAD_TOOL = 'request_jobs_upload';
+
+const jobsUploadTool: McpTool = {
+	name: JOBS_UPLOAD_TOOL,
+	description: `Get a link for a FILE of job postings, for add_jobs to read: a recruiter's
+spreadsheet (CSV, TSV, XLSX), a PDF or Word document, a mail (.eml), a saved
+web page or JSON. For postings you hold as text, send them to add_jobs as
+"jobs_text" instead.
+
+Three steps:
+1. Call this with the "filename" you will send.
+2. PUT the file's bytes to the "upload_url" this returns, as the raw body:
+   curl -X PUT --data-binary @<path> "<upload_url>"
+   The link carries the permission, so no key or authorization header goes
+   with it.
+3. Call add_jobs with "jobs_upload_id" set to the "upload_id" here. Nothing
+   is added until then.
+
+The link is good for 15 minutes, once, up to 10MB. An upload is read once,
+and one no call reads is removed after a day.`,
+	inputSchema: {
+		type: 'object',
+		properties: {
+			profile_id: PROFILE_ID_PROPERTY,
+			filename: {
+				type: 'string',
+				description:
+					"The file's name WITH its extension: the extension decides how it is read, " +
+					'and it is signed into the link.'
+			}
+		},
+		required: ['profile_id', 'filename'],
+		additionalProperties: false
+	},
+	annotations: {
+		title: 'Get a link for a file of job postings',
+		readOnlyHint: false,
+		destructiveHint: false,
+		idempotentHint: true,
+		openWorldHint: false
+	}
+};
+
+/**
  * The tool list, filtered by what the credential may do.
  *
  * A `read` key is not shown the write tools at all. Listing a tool that always
@@ -1263,7 +1315,13 @@ export async function toolsFor(
 
 	if (scope === 'read') return tools;
 
-	return [...tools, uploadTool, imageUploadTool, ...(await writeToolsFor(MCP_CAPABILITIES, actor))];
+	return [
+		...tools,
+		uploadTool,
+		imageUploadTool,
+		jobsUploadTool,
+		...(await writeToolsFor(MCP_CAPABILITIES, actor))
+	];
 }
 
 /**

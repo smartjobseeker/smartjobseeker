@@ -11,8 +11,10 @@ import { describe, expect, it } from 'vitest';
 import { getEnv } from '#lib/tools/get-env.ts';
 import {
 	GRANT_MAX_AGE_MS,
+	signJobsGrant,
 	signMediaGrant,
 	signUploadGrant,
+	verifyJobsGrant,
 	verifyMediaGrant,
 	verifyUploadGrant
 } from '../upload-grants';
@@ -141,5 +143,37 @@ describe('signMediaGrant / verifyMediaGrant', () => {
 		const payload = Buffer.from(encoded, 'base64url').toString('utf8');
 		const edited = Buffer.from(payload.replace(':1:other:', ':2:other:')).toString('base64url');
 		expect(verifyMediaGrant(`${edited}.${signature}`, NOW)).toBeNull();
+	});
+});
+
+describe('signJobsGrant / verifyJobsGrant', () => {
+	const JOBS = { keyId: 9, profileId: 1, uploadId: '0f8fad5b-d9cb-469f-a165-70867728950e' };
+
+	it('round-trips, filename colons and all', () => {
+		const token = signJobsGrant(JOBS, 'Assignments 9:30.xlsx', NOW);
+		expect(verifyJobsGrant(token, NOW + 1000)).toEqual({
+			...JOBS,
+			filename: 'Assignments 9:30.xlsx'
+		});
+	});
+
+	it('does not take another kind of grant, nor give itself as one', () => {
+		const jobs = signJobsGrant(JOBS, 'list.csv', NOW);
+		const media = signMediaGrant({ ...JOBS, kind: 'other', fileId: JOBS.uploadId }, 'a.png', NOW);
+		const entry = signUploadGrant(GRANT, 'list.csv', NOW);
+		expect(verifyJobsGrant(media, NOW)).toBeNull();
+		expect(verifyJobsGrant(entry, NOW)).toBeNull();
+		expect(verifyMediaGrant(jobs, NOW)).toBeNull();
+		expect(verifyUploadGrant(jobs, NOW)).toBeNull();
+	});
+
+	it('refuses a stale link and an edited one', () => {
+		const token = signJobsGrant(JOBS, 'list.csv', NOW);
+		expect(verifyJobsGrant(token, NOW + GRANT_MAX_AGE_MS + 1)).toBeNull();
+
+		const [encoded, signature] = token.split('.');
+		const payload = Buffer.from(encoded, 'base64url').toString('utf8');
+		const edited = Buffer.from(payload.replace(':9:1:', ':9:2:')).toString('base64url');
+		expect(verifyJobsGrant(`${edited}.${signature}`, NOW)).toBeNull();
 	});
 });

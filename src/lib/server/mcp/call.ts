@@ -126,11 +126,13 @@ import {
 	sectionFor,
 	MCP_CAPABILITIES,
 	UPLOAD_TOOL,
-	IMAGE_UPLOAD_TOOL
+	IMAGE_UPLOAD_TOOL,
+	JOBS_UPLOAD_TOOL
 } from './tools';
 import {
 	GRANT_MAX_AGE_MS,
 	MAX_UPLOAD_BYTES,
+	signJobsGrant,
 	signMediaGrant,
 	signUploadGrant
 } from './upload-grants';
@@ -1848,6 +1850,42 @@ async function requestImageUpload(args: Args, key: VerifiedMcpKey): Promise<Tool
 	);
 }
 
+async function requestJobsUpload(args: Args, key: VerifiedMcpKey): Promise<ToolResult> {
+	if (key.scope === 'read') {
+		return fail(
+			`This key is read-only, so it cannot upload anything. Its scope is set on ` +
+				`the applicant's MCP keys page.`
+		);
+	}
+
+	const filename = typeof args.filename === 'string' ? args.filename.trim() : '';
+	if (!filename) return fail('filename is required, with its extension.');
+	if (filename.includes('/') || filename.includes('\\') || filename.includes('..')) {
+		return fail('filename must be a plain name, with no path in it.');
+	}
+
+	const uploadId = randomUUID();
+	const grant = signJobsGrant({ keyId: key.keyId, profileId: key.profileId, uploadId }, filename);
+	const uploadUrl = absoluteUrl(`/api/mcp/upload?grant=${encodeURIComponent(grant)}`);
+
+	return ok(
+		`Ready for "${filename}".\n\n` +
+			`PUT the raw bytes to:\n${uploadUrl}\n\n` +
+			`No authorization header is needed: the link carries the permission, so keep ` +
+			`it to yourself until it is used. It is good for ${Math.round(GRANT_MAX_AGE_MS / 60000)} ` +
+			`minutes, once, up to ${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))}MB. Then call ` +
+			`add_jobs with jobs_upload_id "${uploadId}".`,
+		{
+			upload_url: uploadUrl,
+			method: 'PUT',
+			expires_in_seconds: Math.round(GRANT_MAX_AGE_MS / 1000),
+			max_bytes: MAX_UPLOAD_BYTES,
+			filename,
+			upload_id: uploadId
+		}
+	);
+}
+
 async function listMedia(key: ReadActor): Promise<ToolResult> {
 	const [items, uses] = await Promise.all([
 		listMediaItems(key.profileId),
@@ -1917,6 +1955,7 @@ export async function callTool(name: string, args: Args, key: VerifiedMcpKey): P
 
 	if (name === UPLOAD_TOOL) return requestFileUpload(args, key);
 	if (name === IMAGE_UPLOAD_TOOL) return requestImageUpload(args, key);
+	if (name === JOBS_UPLOAD_TOOL) return requestJobsUpload(args, key);
 
 	if (!isMcpCapability(name)) {
 		return fail(`No tool named "${name}".`);

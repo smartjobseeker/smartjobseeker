@@ -191,7 +191,8 @@ function entityCapabilities(): Capability[] {
 	// promise a verb it is never given. See `reorder-capabilities.ts`,
 	// `delete-capabilities.ts`, `tag-capabilities.ts`, `version-capabilities.ts`
 	// and `text-create-capabilities.ts`. So are a project's picture verbs
-	// (`project-image-capabilities.ts`).
+	// (`project-image-capabilities.ts`), and `add_jobs`, whose door in the app
+	// is the Add Jobs page (`add-jobs-capability.ts`).
 	return (Object.keys(CAPABILITIES) as Capability[]).filter(
 		(c) =>
 			!generated.has(c) &&
@@ -202,7 +203,8 @@ function entityCapabilities(): Capability[] {
 			!isDeleteCapability(c) &&
 			!isTagCapability(c) &&
 			!isVersionCapability(c) &&
-			!isProjectImageCapability(c)
+			!isProjectImageCapability(c) &&
+			c !== 'add_jobs'
 	);
 }
 

@@ -1538,6 +1538,9 @@ describe('the registry as a whole', () => {
 		// directives. Added here it measured 25,125, for an arrangement no route
 		// reaches, so the page it does reach is measured on its own below — with
 		// its values, which are most of what it costs.
+		//
+		// `add_jobs` is out on the text creates' terms: MCP only, granted by no
+		// route. Added here it measured 25,071.
 		const live = (Object.keys(CAPABILITIES) as Capability[])
 			.filter(
 				(capability) =>
@@ -1549,7 +1552,8 @@ describe('the registry as a whole', () => {
 					!isDeleteCapability(capability) &&
 					!isTagCapability(capability) &&
 					!isVersionCapability(capability) &&
-					!isBasicInfoCapability(capability)
+					!isBasicInfoCapability(capability) &&
+					capability !== 'add_jobs'
 			)
 			.map((capability) => ({ capability, targets: [{ id: 1, label: 'x' }], current: {} }));
 

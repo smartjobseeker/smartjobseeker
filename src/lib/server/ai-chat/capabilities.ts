@@ -110,6 +110,10 @@ import { createApplication, parseForNewApplication } from '#lib/server/applicati
 import { listProfileApplications } from '#lib/server/applications/profile-applications.ts';
 import { deriveRecordMetadata } from './record-derivation';
 import { summarizeApplication } from './application-summary';
+import { ApplyRefusal } from './apply-refusal';
+import { addJobs } from './add-jobs-capability';
+
+export { ApplyRefusal };
 
 /** Re-exported so a capability's `fields` map can be typed without reaching past this module. */
 export type { FieldKind };
@@ -125,7 +129,8 @@ type HandWrittenCapability =
 	| 'edit_application_details'
 	| 'update_application_status'
 	| 'add_activity_record'
-	| 'add_application';
+	| 'add_application'
+	| 'add_jobs';
 
 /**
  * Everything the assistant may propose. The profile half is generated from
@@ -186,6 +191,15 @@ export interface CapabilityTarget {
 	 * `mcp/requests.ts`.
 	 */
 	parentId?: number;
+	/**
+	 * What an add made, in words, where one call makes more than a label can
+	 * name.
+	 *
+	 * Only `add_jobs` sets it: one upload can add forty jobs and skip three the
+	 * profile already held, and both the agent (`appliedNote`) and the changes
+	 * feed (`applicantNote`) have to be able to say which.
+	 */
+	report?: string;
 }
 
 /** Who is asking. Passed to authorize; never taken from the client. */
@@ -2126,6 +2140,7 @@ export const CAPABILITIES: Record<Capability, CapabilityDef> = {
 	update_application_status: updateApplicationStatus,
 	add_activity_record: addActivityRecord,
 	add_application: addApplication,
+	add_jobs: addJobs,
 	...PROFILE_CAPABILITIES,
 	...TEXT_CAPABILITIES,
 	...TEXT_CREATE_CAPABILITIES,
@@ -2679,7 +2694,13 @@ export async function executeCapability(
 
 	// An add hands back the row it made; everything else writes to the target it
 	// was given and returns nothing. See CapabilityDef.apply.
-	const created = (await def.apply(target, fields, current, actor, { source })) ?? null;
+	let created: CapabilityTarget | null;
+	try {
+		created = (await def.apply(target, fields, current, actor, { source })) ?? null;
+	} catch (err) {
+		if (err instanceof ApplyRefusal) return { ok: false, reason: 'invalid', error: err.message };
+		throw err;
+	}
 
 	// After the write, and never able to undo it. The change already happened;
 	// throwing here would report a failure for something that succeeded and

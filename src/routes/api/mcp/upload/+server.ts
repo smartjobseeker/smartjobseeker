@@ -18,10 +18,11 @@
  * door used to require the key too; `upload-grants.ts` says why that asked
  * agents for something their clients keep from them.
  *
- * Two kinds of grant come through it. `request_file_upload`'s puts a file on an
- * activity entry; `request_image_upload`'s puts a picture into the profile's
- * media library, for a project's screenshots or logo. The two are signed apart,
- * so neither link can be spent as the other.
+ * Three kinds of grant come through it. `request_file_upload`'s puts a file on
+ * an activity entry; `request_image_upload`'s puts a picture into the profile's
+ * media library, for a project's screenshots or logo; `request_jobs_upload`'s
+ * keeps a file of job postings for `add_jobs` to read. They are signed apart,
+ * so no link can be spent as another.
  */
 
 import { isHttpError } from '@sveltejs/kit';
@@ -29,10 +30,13 @@ import type { RequestHandler } from './$types';
 import { verifyMcpKeyById } from '#lib/server/mcp/keys.ts';
 import {
 	MAX_UPLOAD_BYTES,
+	verifyJobsGrant,
 	verifyMediaGrant,
 	verifyUploadGrant,
+	type VerifiedJobsGrant,
 	type VerifiedMediaGrant
 } from '#lib/server/mcp/upload-grants.ts';
+import { storeJobUpload } from '#lib/server/jobs/job-uploads.ts';
 import { attachFileToRecord } from '#lib/server/applications/record-files.ts';
 import { mcpRateLimiter, createRateLimitResponse } from '#lib/server/middleware/rate-limit.ts';
 import { createMediaItem } from '#lib/server/media/items.ts';
@@ -144,6 +148,39 @@ async function putMedia(grant: VerifiedMediaGrant, request: Request): Promise<Re
 	});
 }
 
+/**
+ * A file of job postings, kept for `add_jobs` to read. Nothing is read out of
+ * it yet: the call that names it does that, and answers with what it added.
+ */
+async function putJobs(grant: VerifiedJobsGrant, request: Request): Promise<Response> {
+	const refused = await keyRefusal(grant);
+	if (refused) return refused;
+
+	const body = await readBody(request);
+	if (body instanceof Response) return body;
+
+	try {
+		await storeJobUpload(grant.profileId, grant.uploadId, grant.filename, body);
+	} catch (err) {
+		if (isSpent(err)) {
+			return json(
+				{ error: 'This link has been used. Call request_jobs_upload for a new one.' },
+				409
+			);
+		}
+		throw err;
+	}
+
+	return json({
+		uploaded: true,
+		upload_id: grant.uploadId,
+		bytes: body.length,
+		message:
+			`Kept as upload ${grant.uploadId}. Nothing is added yet: call add_jobs with ` +
+			`jobs_upload_id "${grant.uploadId}" to add the postings in it.`
+	});
+}
+
 export const PUT: RequestHandler = async ({ request, url }) => {
 	const grantToken = url.searchParams.get('grant');
 	if (!grantToken) {
@@ -155,6 +192,9 @@ export const PUT: RequestHandler = async ({ request, url }) => {
 
 	const media = verifyMediaGrant(grantToken);
 	if (media) return putMedia(media, request);
+
+	const jobs = verifyJobsGrant(grantToken);
+	if (jobs) return putJobs(jobs, request);
 
 	const grant = verifyUploadGrant(grantToken);
 	if (!grant) {

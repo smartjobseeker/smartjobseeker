@@ -82,6 +82,7 @@ describe('formatAbilityManifest', () => {
 			if (isTextCreateCapability(capability)) continue;
 			if (isTagCapability(capability) || isVersionCapability(capability)) continue;
 			if (isProjectImageCapability(capability)) continue;
+			if (capability === 'add_jobs') continue;
 			expect(TEXT, capability).toContain(CAPABILITIES[capability].title);
 		}
 	});
@@ -105,6 +106,10 @@ describe('formatAbilityManifest', () => {
 		for (const capability of TEXT_CREATE_CAPABILITY_NAMES) {
 			expect(TEXT, capability).not.toContain(CAPABILITIES[capability].title);
 		}
+
+		// add_jobs: MCP only. In the app, the Add Jobs page shows what was read
+		// before anything is written. See add-jobs-capability.ts.
+		expect(TEXT).not.toContain(CAPABILITIES.add_jobs.title);
 
 		// The reorder verbs the same way, and more strictly: they exist only on the
 		// MCP server, because in the app a person drags. See reorder-capabilities.ts.

@@ -204,3 +204,60 @@ export function verifyMediaGrant(token: string, nowMs = Date.now()): VerifiedMed
 
 	return { keyId, profileId, kind, fileId, filename };
 }
+
+/**
+ * Permission to put one file here for `add_jobs` to read: a recruiter's
+ * export, a mail with its attachments, a saved careers page.
+ *
+ * The media grant's shape, for the same reason: no slot to fill, so it
+ * carries a fresh uuid that names the upload, and the agent names it again in
+ * `add_jobs`. Its payload starts with `jobs`, so neither other verifier
+ * accepts it.
+ */
+export interface JobsGrant {
+	keyId: number;
+	profileId: number;
+	/** Names the upload, for `add_jobs` to read (`jobs/job-uploads.ts`). */
+	uploadId: string;
+}
+
+const JOBS_GRANT = 'jobs';
+
+export function signJobsGrant(grant: JobsGrant, filename: string, nowMs = Date.now()): string {
+	const { keyId, profileId, uploadId } = grant;
+	const payload = [JOBS_GRANT, nowMs, keyId, profileId, uploadId, filename].join(':');
+	return `${Buffer.from(payload).toString('base64url')}.${sign(payload)}`;
+}
+
+export interface VerifiedJobsGrant extends JobsGrant {
+	filename: string;
+}
+
+/** The jobs grant this token carries, or null if it is forged, malformed, stale or another kind. */
+export function verifyJobsGrant(token: string, nowMs = Date.now()): VerifiedJobsGrant | null {
+	const [encoded, signature] = token.split('.');
+	if (!encoded || !signature) return null;
+
+	let payload: string;
+	try {
+		payload = Buffer.from(encoded, 'base64url').toString('utf8');
+	} catch {
+		return null;
+	}
+
+	const a = Buffer.from(signature);
+	const b = Buffer.from(sign(payload));
+	if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+
+	const parts = payload.split(':');
+	if (parts.length < 6 || parts[0] !== JOBS_GRANT) return null;
+	const [issued, keyId, profileId] = parts.slice(1, 4).map(Number);
+	const uploadId = parts[4];
+	const filename = parts.slice(5).join(':');
+
+	if (!Number.isFinite(issued) || nowMs - issued > GRANT_MAX_AGE_MS || issued > nowMs) return null;
+	if (![keyId, profileId].every(Number.isInteger)) return null;
+	if (!/^[0-9a-f-]{36}$/.test(uploadId ?? '') || !filename) return null;
+
+	return { keyId, profileId, uploadId, filename };
+}
