@@ -35,6 +35,20 @@ let existing: (string | { label: string; prompt: string })[] = [];
 /** The one application this profile owns. */
 const OWNED_APPLICATION = 55;
 
+/**
+ * The entries on profile 12 a story can be about. Another profile's role is
+ * 900, which is nowhere in here: that is the whole of the ownership check.
+ */
+const SUBJECTS = [
+	{ kind: 'work_experience', id: 3, label: 'Backend Engineer at Acme Corp' },
+	{
+		kind: 'work_experience_project',
+		id: 8,
+		label: 'Billing rewrite (Backend Engineer at Acme Corp)'
+	},
+	{ kind: 'side_project', id: 5, label: 'Home NAS' }
+];
+
 const inserted = vi.fn();
 const listed = vi.fn();
 const removed = vi.fn();
@@ -90,12 +104,25 @@ vi.mock('#lib/server/texts/profile-texts.ts', async (importOriginal) => {
 				),
 			create: {
 				...create,
+				...(create.about
+					? {
+							about: {
+								...create.about,
+								options: (profileId: number) => Promise.resolve(profileId === 12 ? SUBJECTS : [])
+							}
+						}
+					: {}),
 				remove: (id: number, ownerId: number) => {
 					removed(kind, id, ownerId);
 					return Promise.resolve();
 				},
-				insert: (ownerId: number, value: string) => {
-					inserted(kind, ownerId, value);
+				insert: (
+					ownerId: number,
+					value: string,
+					_name?: string | null,
+					about?: { kind: string; id: number } | null
+				) => {
+					inserted(kind, ownerId, value, ...(about ? [about] : []));
 					return Promise.resolve({
 						id: 77,
 						// What the list will call it: the type's label for a letter, and
@@ -233,7 +260,8 @@ describe('what a create is allowed to decide', () => {
 			const create = TEXT_KINDS[kind].create;
 			const allowed = [
 				create.field,
-				...(create.decides === 'choice' && create.named ? [create.named.field] : [])
+				...(create.decides === 'choice' && create.named ? [create.named.field] : []),
+				...(create.about ? [create.about.kindField, create.about.idField] : [])
 			];
 			const fields = Object.keys(TEXT_CREATE_CAPABILITIES[capability].fields);
 			expect(fields, capability).toEqual(allowed);
@@ -665,5 +693,108 @@ describe('starting a question', () => {
 	it('refuses an application the profile does not own', async () => {
 		expect(await add().authorize(APPLICATION, ACTOR)).toBe(true);
 		expect(await add().authorize({ id: 999, label: 'theirs' }, ACTOR)).toBe(false);
+	});
+});
+
+describe('what a story is about', () => {
+	// A story can be filed under a role, a project in one, or a side project.
+	// The link is optional, so a story about how they work with people stays
+	// unlinked, and it may only name an entry on the applicant's own profile.
+	const add = TEXT_CREATE_CAPABILITIES.add_story;
+	const call = (fields: Record<string, unknown>) =>
+		stateFor('add_story').then((state) => ({ state, valid: add.validate(fields, state) }));
+
+	it('offers the pair on a story and on no other kind', () => {
+		expect(Object.keys(add.fields)).toEqual(['story_title', 'story_about_kind', 'story_about_id']);
+		expect(add.fields.story_about_id).toBe('int');
+		expect(add.requiredFields).toEqual(['story_title']);
+		expect(add.contract).toContain('"story_about_kind" and "story_about_id" are optional');
+		for (const other of ['add_letter', 'add_question', 'add_cheat_sheet', 'add_post'] as const) {
+			expect(TEXT_CREATE_CAPABILITIES[other].contract, other).not.toContain('about_kind');
+		}
+	});
+
+	it('writes a story about a role on that role', async () => {
+		const fields = {
+			story_title: 'Cutting the release time',
+			story_about_kind: 'work_experience',
+			story_about_id: 3
+		};
+		const { state, valid } = await call(fields);
+		expect(valid).toEqual({ ok: true });
+
+		await add.apply(PROFILE, fields, state, ACTOR);
+		expect(inserted).toHaveBeenCalledWith('story', 12, 'Cutting the release time', {
+			kind: 'work_experience',
+			id: 3
+		});
+	});
+
+	it('takes an id sent as a string, the way some models send one', async () => {
+		const fields = {
+			story_title: 'Self-hosting the family photos',
+			story_about_kind: 'side_project',
+			story_about_id: '5'
+		};
+		const { state, valid } = await call(fields);
+		expect(valid).toEqual({ ok: true });
+
+		await add.apply(PROFILE, fields, state, ACTOR);
+		expect(inserted).toHaveBeenCalledWith('story', 12, 'Self-hosting the family photos', {
+			kind: 'side_project',
+			id: 5
+		});
+	});
+
+	it('writes a story with neither field as one about nothing in particular', async () => {
+		const fields = { story_title: 'Disagreeing with a manager' };
+		const { state, valid } = await call(fields);
+		expect(valid).toEqual({ ok: true });
+
+		await add.apply(PROFILE, fields, state, ACTOR);
+		expect(inserted).toHaveBeenCalledWith('story', 12, 'Disagreeing with a manager');
+	});
+
+	it('refuses half of the pair', async () => {
+		for (const half of [{ story_about_kind: 'work_experience' }, { story_about_id: 3 }]) {
+			const { valid } = await call({ story_title: 'A story', ...half });
+			expect(valid.ok, JSON.stringify(half)).toBe(false);
+			if (!valid.ok) expect(valid.error).toContain('go together');
+		}
+	});
+
+	it('refuses a kind a story cannot be about', async () => {
+		const { valid } = await call({
+			story_title: 'A story',
+			story_about_kind: 'education',
+			story_about_id: 1
+		});
+		expect(valid.ok).toBe(false);
+		if (!valid.ok) expect(valid.error).toContain('work_experience_project');
+	});
+
+	it('refuses an entry that is not on this profile, and lists the ones that are', async () => {
+		const { valid } = await call({
+			story_title: 'A story',
+			story_about_kind: 'work_experience',
+			story_about_id: 900
+		});
+		expect(valid.ok).toBe(false);
+		if (!valid.ok) {
+			expect(valid.error).toContain('no work_experience with id 900');
+			expect(valid.error).toContain('3: Backend Engineer at Acme Corp');
+			// Only that kind: a project's id is no use in a role's field.
+			expect(valid.error).not.toContain('Home NAS');
+		}
+	});
+
+	it('refuses a real id under the wrong kind', async () => {
+		// 5 is a side project here, not a role.
+		const { valid } = await call({
+			story_title: 'A story',
+			story_about_kind: 'work_experience',
+			story_about_id: 5
+		});
+		expect(valid.ok).toBe(false);
 	});
 });

@@ -55,7 +55,9 @@ import {
 	TEXT_KINDS,
 	shorten,
 	type CreatableTextKind,
-	type TextCreateDef
+	type TextCreateAbout,
+	type TextCreateDef,
+	type TextSubject
 } from '#lib/server/texts/profile-texts.ts';
 import { countVersions } from './entity-versions';
 import type { CapabilityDef, CapabilityTarget } from './capabilities';
@@ -166,6 +168,63 @@ function nameSent(fields: Record<string, unknown>, field: string): string {
 	return typeof raw === 'string' ? raw.trim() : '';
 }
 
+/**
+ * The entry a call says its row is about: none, one, or a refusal.
+ *
+ * Shared by `validate` and `apply` like `nameSent`, so the two cannot read the
+ * pair differently. `options` is what `current` read for this profile; absent
+ * in `apply`, which runs after a `validate` that had it.
+ */
+function aboutSent(
+	about: TextCreateAbout,
+	fields: Record<string, unknown>,
+	options?: (TextSubject & { label: string })[]
+): { ok: true; subject: TextSubject | null } | { ok: false; error: string } {
+	const rawKind = fields[about.kindField];
+	const rawId = fields[about.idField];
+	const kind = typeof rawKind === 'string' ? rawKind.trim() : '';
+	const id =
+		typeof rawId === 'number'
+			? rawId
+			: typeof rawId === 'string' && rawId.trim()
+				? Number(rawId.trim())
+				: null;
+
+	if (!kind && id === null) return { ok: true, subject: null };
+	if (!kind || id === null) {
+		return {
+			ok: false,
+			error:
+				`"${about.kindField}" and "${about.idField}" go together: send both to say ` +
+				`what this is about, or neither.`
+		};
+	}
+	if (!about.kinds.includes(kind)) {
+		return {
+			ok: false,
+			error: `"${kind}" is not one of: ${about.kinds.join(', ')}.`
+		};
+	}
+	if (!Number.isInteger(id) || id <= 0) {
+		return { ok: false, error: `"${about.idField}" is an entry's id, a whole number.` };
+	}
+	if (options && !options.some((option) => option.kind === kind && option.id === id)) {
+		const same = options.filter((option) => option.kind === kind);
+		return {
+			ok: false,
+			error:
+				`There is no ${kind} with id ${id} on this profile.` +
+				(same.length > 0
+					? ` The ones there are:\n${same
+							.slice(0, EXISTING_SHOWN)
+							.map((option) => `  - ${option.id}: ${option.label}`)
+							.join('\n')}`
+					: ` They have no ${kind} entries.`)
+		};
+	}
+	return { ok: true, subject: { kind, id } };
+}
+
 function contractFor(kind: CreatableTextKind): string {
 	const def = TEXT_KINDS[kind];
 	const create = def.create;
@@ -267,10 +326,11 @@ somewhere to put something you thought of: ${somewhere} that they
 have to read, understand and delete.`;
 
 	const placement = create.placement ? `\n${create.placement}\n` : '';
+	const about = create.about ? `\n${create.about.contract}` : '';
 
 	return `${separate ? `Start a new ${noun}, with no ${text} yet.` : `Start a new ${noun}, empty.`}
 ${placement}
-${decides}${naming}
+${decides}${naming}${about}
 
 ${empty}
 ${owner}
@@ -288,6 +348,7 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 	const named = namedFieldOf(create);
 	const nouns = nounsOf(kind);
 	const noun = nouns.row;
+	const about = create.about;
 
 	return {
 		title: `Start a new ${noun}`,
@@ -348,14 +409,22 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 			return {
 				existing: existing.map((row) =>
 					create.decides === 'prompt' ? (row.prompt ?? row.label) : row.label
-				)
+				),
+				// What the row may be about, read now: validate checks a sent link
+				// against it, which is the ownership check. Only an `about` kind,
+				// and only a profile-owned one has any today.
+				...(about ? { about: await about.options(actor.profileId) } : {})
 			};
 		},
 
 		// The name is a second field and never a second required one: a first
 		// letter of a type is named by the type, and the contract asks for a name
 		// only where one would otherwise arrive unreadable.
-		fields: named ? { [field]: 'string', [named.field]: 'string' } : { [field]: 'string' },
+		fields: {
+			[field]: 'string',
+			...(named ? { [named.field]: 'string' as const } : {}),
+			...(about ? { [about.kindField]: 'string' as const, [about.idField]: 'int' as const } : {})
+		},
 		requiredFields: [field],
 
 		contract: contractFor(kind),
@@ -460,6 +529,14 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 				};
 			}
 
+			if (about) {
+				const options = Array.isArray(state.about)
+					? (state.about as (TextSubject & { label: string })[])
+					: [];
+				const linked = aboutSent(about, fields, options);
+				if (!linked.ok) return linked;
+			}
+
 			return { ok: true };
 		},
 
@@ -475,10 +552,16 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 
 			// The target is the profile or the application: `authorize` checked it
 			// against the actor, so this is the row the new one belongs under.
+			// Checked against this profile's entries by `validate`, which ran on
+			// state read just before this; here it is only read back.
+			const linked = about ? aboutSent(about, fields) : null;
+			if (linked && !linked.ok) throw new Error(linked.error);
+
 			const created = await create.insert(
 				target.id,
 				value,
-				named ? nameSent(fields, named.field) || null : null
+				named ? nameSent(fields, named.field) || null : null,
+				linked?.subject ?? null
 			);
 
 			// The row it made, not what it was added to. The target names the owner,

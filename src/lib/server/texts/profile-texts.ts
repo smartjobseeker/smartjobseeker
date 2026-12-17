@@ -70,6 +70,8 @@ import { LETTER_ORDER, QUESTION_ORDER } from '#lib/server/texts/text-order.ts';
 import { touchProfile } from '#lib/server/profile/touch-profile.ts';
 import { sameText } from '#lib/utils/same-text.ts';
 import { createPost } from '#lib/server/posts/posts.ts';
+import { storySubjectOptions } from '#lib/server/profile/project-stories.ts';
+import { STORY_SUBJECT_KINDS } from '#lib/server/validation/api-schemas.ts';
 
 /** How much of one text comes back in a single read. Same slice as a document. */
 export const TEXT_READ_CHARS = 60000;
@@ -230,12 +232,24 @@ export type TextCreateDef = {
 	 */
 	placement?: string;
 	/**
+	 * An optional link to an entry elsewhere on the profile, for a kind whose
+	 * rows can be about one. Absent for a kind with no such link.
+	 */
+	about?: TextCreateAbout;
+	/**
 	 * Make the empty row under `ownerId`, and return it as any read would.
 	 *
 	 * `name` is the second decision a `named` choice carries. Undefined for every
-	 * other shape, and null or absent for a row nobody named.
+	 * other shape, and null or absent for a row nobody named. `about` is the
+	 * entry an `about` kind was linked to, already checked against `options`;
+	 * null or absent for a row about nothing in particular.
 	 */
-	insert(ownerId: number, value: string, name?: string | null): Promise<TextRow>;
+	insert(
+		ownerId: number,
+		value: string,
+		name?: string | null,
+		about?: TextSubject | null
+	): Promise<TextRow>;
 	/**
 	 * Delete a row `insert` made, for undoing the add that made it.
 	 *
@@ -271,6 +285,38 @@ export type TextCreateDef = {
 			named?: { field: string; maxLength: number };
 	  }
 );
+
+/** An entry on the profile a text is about: a section name and a row id in it. */
+export interface TextSubject {
+	kind: string;
+	id: number;
+}
+
+/**
+ * What a new row may say it is about, as a create declares it.
+ *
+ * A story can be about a role, a project in one, or a side project, and the
+ * story page files it there. A story an agent started used to arrive linked to
+ * nothing, to be filed by hand. Two fields rather than one per kind, because
+ * one per kind made "send at most one" a rule the schema could not state.
+ *
+ * The kinds are named as `read_profile_section` names its sections, so the id
+ * an agent read there is the id it sends here.
+ */
+export interface TextCreateAbout {
+	/** The wire field naming the section. */
+	kindField: string;
+	/** The wire field naming the row in it. */
+	idField: string;
+	kinds: readonly string[];
+	/** The contract's paragraph for the pair. */
+	contract: string;
+	/**
+	 * Every entry on this profile the row may be about. Read fresh before each
+	 * validate, which is what makes an id from another profile a refusal.
+	 */
+	options(profileId: number): Promise<(TextSubject & { label: string })[]>;
+}
 
 export interface TextKindDef {
 	kind: TextKind;
@@ -677,11 +723,24 @@ const storyKind: CreatableKindDef = {
 		decides: 'title',
 		maxLength: TITLE_MAX,
 		examples: ['Scaling the billing service', 'Leading a team through a reorg'],
-		insert: async (profileId, title) => {
+		about: {
+			kindField: 'story_about_kind',
+			idField: 'story_about_id',
+			kinds: STORY_SUBJECT_KINDS,
+			contract: `- "story_about_kind" and "story_about_id" are optional, and say what the story
+  is about: one of their roles ("work_experience"), a project in a role
+  ("work_experience_project") or a side project ("side_project"), by its id.
+  Send both or neither. Leave them out for a story not tied to one of these.`,
+			options: storySubjectOptions
+		},
+		insert: async (profileId, title, _name, about) => {
 			const [row] = await db
 				.insert(project_stories)
 				.values({
 					title,
+					work_experience_id: about?.kind === 'work_experience' ? about.id : null,
+					work_experience_project_id: about?.kind === 'work_experience_project' ? about.id : null,
+					side_project_id: about?.kind === 'side_project' ? about.id : null,
 					profile_id: profileId,
 					sort: await nextSort(project_stories, profileId),
 					date_created: new Date()

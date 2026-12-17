@@ -407,9 +407,16 @@ function inventoryHintFor(capability: Capability): string | undefined {
 	if (isTextCreateCapability(capability)) {
 		const kind = kindForTextCreateCapability(capability);
 		const scope = textCreateOwner(kind) === 'application' ? ' and that application_id' : '';
+		// The chat has no list of entries to link either, and does not offer
+		// these verbs; over this server the ids are one read away.
+		const about = TEXT_KINDS[kind].create.about;
 		return (
 			`For what they already have — the list this contract says to check — ` +
-			`call list_texts with kind "${kind}"${scope}.`
+			`call list_texts with kind "${kind}"${scope}.` +
+			(about
+				? ` The id in "${about.idField}" is the one read_profile_section gives ` +
+					`for the section named in "${about.kindField}".`
+				: '')
 		);
 	}
 	return undefined;
