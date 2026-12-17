@@ -41,8 +41,10 @@ import {
 	READ_TOOLS,
 	sectionFor,
 	toolsFor,
-	UPLOAD_TOOL
+	UPLOAD_TOOL,
+	writeToolsFor
 } from '../tools';
+import { REPEATED_CONTRACT_TEXT } from '#lib/server/ai-chat/contract-rules.ts';
 
 const write = await toolsFor('write');
 const byName = new Map(write.map((tool) => [tool.name, tool]));
@@ -342,18 +344,22 @@ describe('translation fields', () => {
 		expect(Object.keys(await referenceProperties())).not.toContain('reference.author.nl');
 	});
 
-	it('say what they are on the property, and that they go stale once on the tool', async () => {
-		// A tool has no preamble to explain them in, so the tool has to; once,
-		// because the same rule on every field was most of a busy tool's size.
+	it('say what they are on the property, and that they go stale once', async () => {
+		// Once, because the same rule on every field was most of a busy tool's
+		// size. Over this server once is the instructions; the chat has no
+		// instructions of this server's, so its tool says it.
 		const tools = await toolsFor('write', 'documents', { profileId: 12 });
 		const tool = tools.find((t) => t.name === 'edit_reference')!;
 		const property = tool.inputSchema.properties?.['reference.text.nl'] as {
 			description: string;
 		};
 		expect(property.description).toContain('Dutch CV');
-		expect(tool.description).toContain('".nl" (Dutch)');
-		expect(tool.description).toContain('change its translation too');
-		expect(tool.description.match(/keeps the old text/g)).toHaveLength(1);
+		expect(tool.description).not.toContain('change its translation too');
+		expect(instructionsFor('documents', 'write')).toContain('change its translation too');
+
+		const [chatTool] = await writeToolsFor(['edit_reference'], { profileId: 12 });
+		expect(chatTool.description).toContain('".nl" (Dutch)');
+		expect(chatTool.description.match(/keeps the old text/g)).toHaveLength(1);
 	});
 
 	it('are not offered without a profile to ask', () => {
@@ -514,6 +520,39 @@ describe('what the client is told before it sees a tool', () => {
 			// to be represented, and it can only look for what it was told exists.
 			expect(instructions, scope).toContain('standing directives');
 		}
+	});
+});
+
+describe('rules every tool of a kind shares', () => {
+	it('are said once, in the instructions, and on no tool', async () => {
+		// Each was on up to 32 tools, 46,000 characters of the list between them.
+		// Exact text, so a contract that rewords one keeps it on its tools, and
+		// this is what notices.
+		const tools = await toolsFor('write', 'documents', { profileId: 12 });
+		for (const text of REPEATED_CONTRACT_TEXT) {
+			const opening = text.trim().slice(0, 60);
+			const on = tools.filter((tool) => tool.description.includes(opening)).map((t) => t.name);
+			expect(on, opening).toEqual([]);
+			// The closing words: two open differently there, to read as one list.
+			expect(instructionsFor('documents', 'write').replaceAll('\n', ' ')).toContain(
+				text.replaceAll('\n', ' ').slice(-60)
+			);
+		}
+	});
+
+	it('stay on each tool the chat binds', async () => {
+		// The chat prints no instructions of this server's: its tool is all the
+		// model has to go on.
+		const [edit, del] = await writeToolsFor(['edit_language', 'delete_language'], {
+			profileId: 12
+		});
+		expect(edit.description).toContain('Each field is replaced outright');
+		expect(del.description).toContain('Ask only when they have said they want it deleted');
+	});
+
+	it('are not told to a key that cannot change anything', () => {
+		expect(instructionsFor('documents', 'read')).not.toContain('Every change tool');
+		expect(instructionsFor('documents', 'propose')).toContain('Every change tool');
 	});
 });
 

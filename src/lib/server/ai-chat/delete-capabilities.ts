@@ -52,6 +52,7 @@ import { parseTranslationField } from '#lib/server/profile/section-translations.
 import { describeFieldChanges } from './field-changes';
 import { descendantCounts, PROFILE_CAPABILITIES } from './profile-capabilities';
 import type { CapabilityActor, CapabilityDef, ProposedChange } from './capabilities';
+import { DELETE_ONLY_WHEN_ASKED } from './contract-rules';
 
 export type DeleteCapability = `delete_${ProfileResourceName}`;
 
@@ -217,9 +218,7 @@ Deleting removes the entry${filed}${files}. It cannot be undone.
 
 ${instead}
 
-Ask only when they have said they want it deleted, not because it looks
-outdated or weak to you. It always waits for their approval, and they confirm
-it a second time before anything is deleted.
+${DELETE_ONLY_WHEN_ASKED}
 
 This request carries no fields. Name the entry and say why in the rationale.`,
 

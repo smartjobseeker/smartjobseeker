@@ -91,6 +91,12 @@ import type {
 	ProposedChange
 } from './capabilities';
 import type { ContextEntity } from './generation-context';
+import {
+	CANNOT_CHANGE_TAIL,
+	CHECK_BEFORE_ADDING,
+	FIELDS_REPLACED_OUTRIGHT,
+	NO_INVENTED_HISTORY
+} from './contract-rules';
 
 /**
  * The four verbs, and why deletion is not one of them.
@@ -494,23 +500,15 @@ name. Use the full name exactly as written:
 
 ${lines.join('\n')}
 
-Each field is replaced outright, so send the complete new value, not a fragment
-or a diff. A field you do not list keeps what it holds; a field with a null value
-is cleared. Whatever you leave out of a new value is gone — a text you are adding
-to comes back whole, with everything it already said still in it.${
+${FIELDS_REPLACED_OUTRIGHT}${
 		withheld.length > 0
 			? `
 
-You cannot change ${withheld.map(([column]) => `"${column}"`).join(' or ')} here. If the user asks you to,
-say so plainly and tell them where in the profile to do it themselves — do not
-work around it by writing the value into another field.`
+You cannot change ${withheld.map(([column]) => `"${column}"`).join(' or ')} here.${CANNOT_CHANGE_TAIL}`
 			: ''
 	}
 
-Do not invent history, and do not lose any. Tightening how something is worded
-is in scope; quietly dropping half of what it claimed is not, and neither is
-adding a responsibility, a date or an employer the applicant has not told you
-about.`;
+${NO_INVENTED_HISTORY}`;
 }
 
 /**
@@ -1114,9 +1112,7 @@ can show it from their ${resource.page.name} page.`
 				: ''
 		}
 
-Check what they already have, listed below, before proposing one. Adding a
-second copy of something already there is worse than not adding it: it is a
-duplicate on every document, and they have to find and remove it.`,
+${CHECK_BEFORE_ADDING}`,
 
 		renderState: (current) => {
 			const groups = Array.isArray(current.parents) ? (current.parents as string[]) : null;

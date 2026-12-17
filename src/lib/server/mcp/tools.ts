@@ -111,6 +111,15 @@ import {
 
 /** Where the match preferences are seen and edited by hand. */
 const MATCH_CONFIG_PAGE = { name: 'Match Config', path: '/jobs/import/config' };
+import {
+	CANNOT_CHANGE_TAIL,
+	DELETE_ONLY_WHEN_ASKED,
+	FIELDS_REPLACED_OUTRIGHT,
+	NO_INVENTED_HISTORY,
+	REORDER_ONLY_WHEN_ASKED,
+	REPEATED_CONTRACT_TEXT,
+	TAG_MEANINGS
+} from '#lib/server/ai-chat/contract-rules.ts';
 import { annotationsFor, readToolAnnotations, type ToolAnnotations } from './tiers';
 
 /** A JSON Schema object, as narrow as this file needs it to be. */
@@ -261,18 +270,30 @@ function jsonType(kind: FieldKind, clearable = true): Record<string, unknown> {
  */
 const PROFILE_ID_PROPERTY = {
 	type: 'integer',
-	description:
-		'The profile to act on. Must match the profile this key is bound to — ' +
-		'call list_profile_sections to find it. It is never inferred.'
+	description: 'The id list_profile_sections returns. Never inferred.'
 };
 
+/**
+ * Short, because it is on 134 tools: the longer version of what to write here
+ * is said once, in `instructionsFor`. The chat binds this property too.
+ */
 const RATIONALE_PROPERTY = {
 	type: 'string',
-	description:
-		'Why you are making this change, in the applicant’s terms. Shown to them ' +
-		'verbatim when a change needs their approval, so write it for them and ' +
-		'not for a log.'
+	description: 'Why you are making this change, written for the applicant, who reads it.'
 };
+
+/**
+ * A contract without the paragraphs the server's instructions say once
+ * (ai-chat/contract-rules.ts). Exact text, so a paragraph reworded in a
+ * contract stays put rather than half of it going.
+ */
+function withoutRepeatedText(contract: string): string {
+	let out = contract;
+	for (const text of REPEATED_CONTRACT_TEXT) {
+		out = out.split(`\n\n${text}`).join('').split(text).join('');
+	}
+	return out;
+}
 
 /**
  * The parent list a parent-owned capability's contract promises, rendered.
@@ -497,7 +518,8 @@ function translationRule(locales: string[]): string {
 export function writeTool(
 	capability: Capability,
 	parents?: string,
-	languages: string[] = []
+	languages: string[] = [],
+	saidOnce = false
 ): McpTool {
 	const def = CAPABILITIES[capability];
 	const isAdd = capability.startsWith('add_');
@@ -568,8 +590,8 @@ export function writeTool(
 		name: capability,
 		description: [
 			`${def.title}.`,
-			def.contract,
-			translated.size > 0 ? translationRule([...translated]) : undefined,
+			saidOnce ? withoutRepeatedText(def.contract) : def.contract,
+			translated.size > 0 && !saidOnce ? translationRule([...translated]) : undefined,
 			parents
 		]
 			.filter(Boolean)
@@ -1048,7 +1070,10 @@ Raise "limit" before concluding that something is missing from the queue.`,
  * Varies with the read scope for the same reason the tool list does: naming a
  * tool this credential cannot call is a retry the agent has no way to avoid.
  */
-export function instructionsFor(readScope: McpReadScope = 'documents'): string {
+export function instructionsFor(
+	readScope: McpReadScope = 'documents',
+	scope: McpScope = 'write'
+): string {
 	const documents = readScope === 'documents';
 
 	return [
@@ -1090,8 +1115,7 @@ export function instructionsFor(readScope: McpReadScope = 'documents'): string {
 			`they want off their CVs later is a hide, which can be undone; a delete ` +
 			`cannot, so ask for one only when they want the entry gone.`,
 
-		`Do not invent history. Rewording what the applicant has said is in scope; ` +
-			`adding a role, a date or an employer they have not told you about is not.`,
+		NO_INVENTED_HISTORY.replaceAll('\n', ' '),
 
 		// The gap this closes is the mirror of the chat's: an agent holding fifty
 		// tools reads the absence of a tool as the absence of the feature, and
@@ -1121,8 +1145,51 @@ export function instructionsFor(readScope: McpReadScope = 'documents'): string {
 			`(use_<kind>_version), and it is a request every time: it replaces prose ` +
 			`they are going to send, so it goes to them to approve like any other ` +
 			`overwrite. The rest of those pages, and everything else listed above, is ` +
-			`theirs to do.`
+			`theirs to do.`,
+
+		...(scope === 'read' ? [] : changeRules())
 	].join('\n\n');
+}
+
+/**
+ * What every change tool of one kind would otherwise say on its own.
+ *
+ * The tool list is sent whole, and these paragraphs on thirty tools each came
+ * to 46,000 of its 320,000 characters, with `profile_id` and `rationale`
+ * explained on every tool another 50,000 (measured 2026-12-17). A client gets
+ * these once per connection. Only a key that can change something is told:
+ * a read key has none of these tools.
+ */
+function changeRules(): string[] {
+	const flat = (text: string) => text.replaceAll('\n', ' ');
+	return [
+		`Every change tool takes profile_id, the id list_profile_sections returns, and ` +
+			`a rationale: why you are making the change, in the applicant's terms. They ` +
+			`read it verbatim when a change needs their approval, so write it for them ` +
+			`and not for a log. The rules below hold for every tool of the kind named ` +
+			`and are not repeated on each one.`,
+
+		`The profile's add_ and edit_ tools: ${flat(FIELDS_REPLACED_OUTRIGHT)} Where a ` +
+			`tool says you cannot change a field:${flat(CANNOT_CHANGE_TAIL).replace(' If', ' if')}`,
+
+		`The profile's add_ tools: check what they already have with ` +
+			`read_profile_section before proposing one. Adding a second copy of ` +
+			`something already there is worse than not adding it: it is a duplicate on ` +
+			`every document, and they have to find and remove it.`,
+
+		`Fields ending in a language code, such as ".nl", are what their CV in that ` +
+			`language prints in place of the field of the same name. When you change a ` +
+			`field, change its translation too, or that CV keeps the old text. Write it as ` +
+			`it would be written in that language rather than word for word, keeping ` +
+			`names and technical terms. null removes one, and the English prints there ` +
+			`instead.`,
+
+		`The tag_ tools:\n${TAG_MEANINGS}`,
+
+		`The delete_ tools: ${flat(DELETE_ONLY_WHEN_ASKED)}`,
+
+		`The reorder_ tools: ${flat(REORDER_ONLY_WHEN_ASKED)}`
+	];
 }
 
 /**
@@ -1329,7 +1396,9 @@ export async function toolsFor(
 		uploadTool,
 		imageUploadTool,
 		jobsUploadTool,
-		...(await writeToolsFor(MCP_CAPABILITIES, actor))
+		// The paragraphs every add, edit, tag, reorder and delete repeats are said
+		// once, in the instructions (`changeRules`); the chat keeps them on each tool.
+		...(await writeToolsFor(MCP_CAPABILITIES, actor, { saidOnce: true }))
 	];
 }
 
@@ -1349,7 +1418,8 @@ export async function toolsFor(
  */
 export async function writeToolsFor(
 	capabilities: Capability[],
-	actor?: ProfileActor
+	actor?: ProfileActor,
+	{ saidOnce = false }: { saidOnce?: boolean } = {}
 ): Promise<McpTool[]> {
 	const parents = actor ? await parentBlocksFor(actor, capabilities) : null;
 	// A translation field is listed only in a language this profile writes in,
@@ -1367,7 +1437,7 @@ export async function writeToolsFor(
 		]
 			.filter(Boolean)
 			.join('\n\n') || undefined;
-	return capabilities.map((c) => writeTool(c, extraFor(c), languages));
+	return capabilities.map((c) => writeTool(c, extraFor(c), languages, saidOnce));
 }
 
 /**

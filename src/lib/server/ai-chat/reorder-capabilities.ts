@@ -42,6 +42,7 @@ import {
 import { readOwnedRows, reorderRows } from '#lib/server/profile/write.ts';
 import type { OrderGroup } from '#lib/utils/change-analysis.ts';
 import type { CapabilityDef, ProposedChange } from './capabilities';
+import { REORDER_ONLY_WHEN_ASKED } from './contract-rules';
 
 export type ReorderCapability = `reorder_${ProfileResourceName}`;
 
@@ -171,8 +172,7 @@ this order, so it decides what a reader sees first.
 "${field}" is the new order, as entry ids from read_profile_section, which lists
 them in their current order. ${groups}
 
-Propose it only when they have asked for it: the order is theirs, set by hand.
-It always waits for their approval, and they can undo it afterwards.`,
+${REORDER_ONLY_WHEN_ASKED}`,
 
 		validate: (fields, current) => {
 			const order = fields[field];

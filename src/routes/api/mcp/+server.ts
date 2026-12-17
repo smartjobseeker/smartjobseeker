@@ -121,7 +121,7 @@ async function handleMessage(
 				// Next to the tool list rather than here, because it names tools and
 				// is filtered by the same read scope they are. Two copies of that
 				// filter is one copy that goes stale.
-				instructions: instructionsFor(key.readScope)
+				instructions: instructionsFor(key.readScope, key.scope)
 			});
 
 		case 'ping':

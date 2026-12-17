@@ -48,6 +48,7 @@ import { readOwnedRow, setRowTags } from '#lib/server/profile/write.ts';
 import { BASE_TEMPLATES, BASE_TEMPLATE_TAGS, isNegated, tagSlug } from '#lib/profile-visibility.ts';
 import { PROFILE_CAPABILITIES } from './profile-capabilities';
 import type { CapabilityDef, ProposedChange } from './capabilities';
+import { TAG_MEANINGS } from './contract-rules';
 
 export type TagCapability = `tag_${HideableResourceName}`;
 
@@ -248,17 +249,7 @@ Send the complete new list in "${field}". A tag you leave out is removed, so
 read the entry's current "tags" with read_profile_section first and change only
 what was asked. An empty list prints it everywhere.
 
-What each tag does:
-- "resume", "cv" or "portfolio" (their public site): print it only there. "cv"
-  on its own keeps it off the resume.
-- The same with "!" in front: keep it off there. "!resume" prints it everywhere
-  but the resume, and "!resume" with "!cv" is what hiding it does.
-- The name of one of their versions: print it only on that version. With "!" in
-  front: never on that version.
-
-Only those tags are accepted. A version is checked against the versions they
-have, because one that names nothing would silently drop the entry from every
-document.${resource.hideNote ? `\n\n${resource.hideNote}` : ''}`,
+${TAG_MEANINGS}${resource.hideNote ? `\n\n${resource.hideNote}` : ''}`,
 
 		renderState: (current) => {
 			const tags = Array.isArray(current[field]) ? (current[field] as string[]) : [];
