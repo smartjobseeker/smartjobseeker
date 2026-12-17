@@ -13,7 +13,7 @@
 </svelte:head>
 
 <div
-	class="flex min-h-screen items-center justify-center bg-[var(--dash-bg)] px-4 py-12 transition-colors sm:px-6 lg:px-8"
+	class="flex min-h-dvh items-start justify-center bg-[var(--dash-bg)] px-4 pt-16 pb-12 transition-colors sm:items-center sm:px-6 sm:py-12 lg:px-8"
 >
 	<div class="w-full max-w-md space-y-6">
 		<div class="text-center">
