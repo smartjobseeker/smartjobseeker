@@ -14,6 +14,7 @@
 	 * component reaching back into `routes/` to import them would invert the one
 	 * direction those imports have always run.
 	 */
+	import type { ResolvedPathname } from '$app/types';
 	import ProjectDocuments from './ProjectDocuments.svelte';
 
 	interface DocRow {
@@ -36,7 +37,8 @@
 		workExperienceProjectId = null,
 		sideProjectId = null,
 		repoUrl = null,
-		documents
+		documents,
+		screenshotsHref
 	}: {
 		profileId: number;
 		workExperienceProjectId?: number | null;
@@ -44,6 +46,11 @@
 		/** Enables the repo scan. Both project kinds carry one. */
 		repoUrl?: string | null;
 		documents: DocRow[];
+		/**
+		 * The Screenshots card on the project's Details tab. Images uploaded here
+		 * stay private, so the text points to the place that puts one on the site.
+		 */
+		screenshotsHref: ResolvedPathname;
 	} = $props();
 </script>
 
@@ -54,7 +61,9 @@
 		yourself. We extract the text and summarize it into reference notes we can cite when a job
 		matches — and the Details tab can propose a description, an outcome and technologies from it.
 		Original files aren't stored and secrets are redacted. Images are kept as they are, private to
-		you, for your own record of the work.
+		you, for your own record of the work. For pictures on your portfolio site, use
+		<a href={screenshotsHref} class="text-[var(--dash-primary)] hover:underline"> Screenshots </a> on
+		the Details tab.
 	</p>
 	<ProjectDocuments {profileId} {workExperienceProjectId} {sideProjectId} {repoUrl} {documents} />
 </div>

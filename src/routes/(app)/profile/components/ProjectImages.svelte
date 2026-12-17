@@ -163,7 +163,9 @@
 </script>
 
 <Card padding="lg">
-	<h2 class="mb-2 text-lg font-semibold text-[var(--dash-text)]">Screenshots</h2>
+	<h2 id="screenshots" class="mb-2 scroll-mt-24 text-lg font-semibold text-[var(--dash-text)]">
+		Screenshots
+	</h2>
 	<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
 		Pictures of the project for your portfolio site, not used for job search or scoring. The first
 		is the cover; drag one by its grip to change the order, or click it to see it full size.
