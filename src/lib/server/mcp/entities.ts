@@ -72,6 +72,11 @@ import {
 	sectionForProjectImageCapability,
 	type ProjectImageCapability
 } from '#lib/server/ai-chat/project-image-capabilities.ts';
+import {
+	RELATED_LINK_ADD_NAMES,
+	kindForRelatedLinkAdd
+} from '#lib/server/ai-chat/related-link-capabilities.ts';
+import { readOwnedLink } from '#lib/server/profile/related-links.ts';
 import { PROFILE_RESOURCES } from '#lib/server/profile/resources.ts';
 import { readOwnedRow } from '#lib/server/profile/write.ts';
 import { rowPagePath } from '#lib/server/profile/row-page.ts';
@@ -85,13 +90,15 @@ export interface EntityTargeting {
 		| 'application'
 		| 'resume_version'
 		| TextKind
+		| 'work_experience'
 		| 'side_project'
-		| 'work_experience_project';
+		| 'work_experience_project'
+		| 'related_link';
 	/**
 	 * The argument that names the row. Domain-named, because it is one; a
 	 * project is a profile row, so it is named the way every profile row is.
 	 */
-	arg: 'job_id' | 'application_id' | 'text_id' | 'version_id' | 'entry_id';
+	arg: 'job_id' | 'application_id' | 'text_id' | 'version_id' | 'entry_id' | 'link_id';
 	/** The schema description for that argument. */
 	argDescription: string;
 	/** The tool that hands out ids, named in every refusal that needs one. */
@@ -325,13 +332,16 @@ const TEXT_CREATE_TARGETING = Object.fromEntries(
  * implied by the key. An application is not.
  */
 /**
- * A project, for the verbs that change its pictures. A project is a profile
- * row, which the generated verbs reach by `entry_id` without any of this; the
- * picture verbs come here because one of them is an add that still names a
- * row, the shape `add_activity_record` already has, and because the history
- * then links each change to the project's own page.
+ * A project, for the verbs that change its pictures, and a role or a project
+ * for the one that adds a related link. Each is a profile row, which the
+ * generated verbs reach by `entry_id` without any of this; these come here
+ * because each is an add that still names a row, the shape
+ * `add_activity_record` already has, and because the history then links each
+ * change to the entry's own page.
  */
-function projectTargeting(section: 'side_project' | 'work_experience_project'): EntityTargeting {
+function projectTargeting(
+	section: 'work_experience' | 'side_project' | 'work_experience_project'
+): EntityTargeting {
 	const resource = PROFILE_RESOURCES[section];
 	return {
 		entity: section,
@@ -364,6 +374,38 @@ const PROJECT_IMAGE_TARGETING = Object.fromEntries(
 	])
 ) as Record<ProjectImageCapability, EntityTargeting>;
 
+// An entry's related links: an add names the entry, the same way a picture
+// verb names its project; the edit and the delete name the link itself, so two
+// requests about two links on one entry are never one revising the other.
+const RELATED_LINK_ADD_TARGETING = Object.fromEntries(
+	RELATED_LINK_ADD_NAMES.map((capability) => [
+		capability,
+		projectTargeting(kindForRelatedLinkAdd(capability))
+	])
+) as Record<(typeof RELATED_LINK_ADD_NAMES)[number], EntityTargeting>;
+
+const linkTargeting: EntityTargeting = {
+	entity: 'related_link',
+	arg: 'link_id',
+	argDescription:
+		'Which link, by its "link_id" from read_profile_section, under the entry\'s "related_links".',
+	listTool: 'read_profile_section',
+	page: (target) => ({ name: 'Profile', path: target.path ?? '/profile' }),
+	collection: { name: 'Profile', path: '/profile' },
+	resolve: async (id, actor) => {
+		const link = await readOwnedLink(actor.profileId, id);
+		if (!link) {
+			return {
+				error:
+					`There is no related link ${id} on this profile. Call read_profile_section for ` +
+					`the entry, whose "related_links" list each link's id.`
+			};
+		}
+		const path = await rowPagePath(link.kind, { profileId: actor.profileId }, link.subjectId);
+		return { target: { id, label: link.url, ...(path ? { path } : {}) } };
+	}
+};
+
 export const ENTITY_TARGETING: Partial<Record<Capability, EntityTargeting>> = {
 	edit_job_details: jobTargeting,
 	edit_job_description: jobTargeting,
@@ -384,7 +426,11 @@ export const ENTITY_TARGETING: Partial<Record<Capability, EntityTargeting>> = {
 	delete_resume_version: versionTargeting,
 	set_public_resume_version: versionTargeting,
 	// A project's screenshots and logo, named by the project's entry id.
-	...PROJECT_IMAGE_TARGETING
+	...PROJECT_IMAGE_TARGETING,
+	// An entry's related links.
+	...RELATED_LINK_ADD_TARGETING,
+	edit_related_link: linkTargeting,
+	delete_related_link: linkTargeting
 };
 
 export const ENTITY_CAPABILITY_NAMES = Object.keys(ENTITY_TARGETING) as Capability[];

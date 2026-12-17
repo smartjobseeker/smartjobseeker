@@ -30,6 +30,10 @@ import {
 	PROJECT_IMAGE_CAPABILITY_NAMES,
 	isProjectImageCapability
 } from '../project-image-capabilities';
+import {
+	RELATED_LINK_CAPABILITY_NAMES,
+	isRelatedLinkCapability
+} from '../related-link-capabilities';
 import { PROFILE_RESOURCES, PROFILE_RESOURCE_NAMES } from '#lib/server/profile/resources.ts';
 
 const TEXT = formatAbilityManifest();
@@ -82,6 +86,7 @@ describe('formatAbilityManifest', () => {
 			if (isTextCreateCapability(capability)) continue;
 			if (isTagCapability(capability) || isVersionCapability(capability)) continue;
 			if (isProjectImageCapability(capability)) continue;
+			if (isRelatedLinkCapability(capability)) continue;
 			if (capability === 'add_jobs') continue;
 			expect(TEXT, capability).toContain(CAPABILITIES[capability].title);
 		}
@@ -120,6 +125,12 @@ describe('formatAbilityManifest', () => {
 		// And a project's picture verbs, for the same reason: in the app they are
 		// a drag or a button on the project's page. See project-image-capabilities.ts.
 		for (const capability of PROJECT_IMAGE_CAPABILITY_NAMES) {
+			expect(TEXT, capability).not.toContain(CAPABILITIES[capability].title);
+		}
+
+		// And an entry's related links: in the app they are a card on its page.
+		// See related-link-capabilities.ts.
+		for (const capability of RELATED_LINK_CAPABILITY_NAMES) {
 			expect(TEXT, capability).not.toContain(CAPABILITIES[capability].title);
 		}
 

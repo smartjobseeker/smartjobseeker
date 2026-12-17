@@ -59,6 +59,7 @@ import { isDeleteCapability } from './delete-capabilities';
 import { isTagCapability } from './tag-capabilities';
 import { isVersionCapability } from './version-capabilities';
 import { isProjectImageCapability } from './project-image-capabilities';
+import { isRelatedLinkCapability } from './related-link-capabilities';
 import { MATCH_CONFIG_CAPABILITY_NAMES } from './match-config-capability';
 import { isBasicInfoCapability } from './basic-info-capability';
 import { BASIC_INFO_PAGE } from '#lib/server/profile/basic-info.ts';
@@ -191,7 +192,8 @@ function entityCapabilities(): Capability[] {
 	// promise a verb it is never given. See `reorder-capabilities.ts`,
 	// `delete-capabilities.ts`, `tag-capabilities.ts`, `version-capabilities.ts`
 	// and `text-create-capabilities.ts`. So are a project's picture verbs
-	// (`project-image-capabilities.ts`), and `add_jobs`, whose door in the app
+	// (`project-image-capabilities.ts`) and an entry's related links
+	// (`related-link-capabilities.ts`), and `add_jobs`, whose door in the app
 	// is the Add Jobs page (`add-jobs-capability.ts`).
 	return (Object.keys(CAPABILITIES) as Capability[]).filter(
 		(c) =>
@@ -204,6 +206,7 @@ function entityCapabilities(): Capability[] {
 			!isTagCapability(c) &&
 			!isVersionCapability(c) &&
 			!isProjectImageCapability(c) &&
+			!isRelatedLinkCapability(c) &&
 			c !== 'add_jobs'
 	);
 }

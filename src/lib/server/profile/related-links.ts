@@ -122,6 +122,57 @@ export async function updateLink(
 	return updated ?? null;
 }
 
+/** A link with whose it is, read by its own id for the profile that owns it. */
+export interface OwnedLink extends RelatedLink {
+	sort: number;
+	kind: LinkSubjectKind;
+	subjectId: number;
+}
+
+/**
+ * One link by its own id, or null when it is gone or another profile's. For
+ * the callers that name a link without naming its entry: the MCP verbs that
+ * change or remove one.
+ */
+export async function readOwnedLink(profileId: number, linkId: number): Promise<OwnedLink | null> {
+	const row = await db.query.related_links.findFirst({
+		where: and(eq(related_links.id, linkId), eq(related_links.profile_id, profileId))
+	});
+	if (!row) return null;
+	const [kind, subjectId] =
+		row.work_experience_id !== null
+			? (['work_experience', row.work_experience_id] as const)
+			: row.work_experience_project_id !== null
+				? (['work_experience_project', row.work_experience_project_id] as const)
+				: (['side_project', row.side_project_id as number] as const);
+	return { id: row.id, url: row.url, note: row.note, sort: row.sort, kind, subjectId };
+}
+
+/**
+ * Put a removed link back where it was in its list, for an undo. It comes
+ * back under a new id. Ownership is the caller's to check.
+ */
+export async function restoreLink(
+	profileId: number,
+	kind: LinkSubjectKind,
+	id: number,
+	link: { url: string; note: string | null; sort: number }
+): Promise<RelatedLink> {
+	const [created] = await db
+		.insert(related_links)
+		.values({
+			profile_id: profileId,
+			work_experience_id: kind === 'work_experience' ? id : null,
+			work_experience_project_id: kind === 'work_experience_project' ? id : null,
+			side_project_id: kind === 'side_project' ? id : null,
+			url: link.url,
+			note: link.note,
+			sort: link.sort
+		})
+		.returning({ id: related_links.id, url: related_links.url, note: related_links.note });
+	return created;
+}
+
 export async function deleteLink(
 	kind: LinkSubjectKind,
 	id: number,

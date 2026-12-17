@@ -62,6 +62,7 @@ import {
 import { isVersionCapability } from '#lib/server/ai-chat/version-capabilities.ts';
 import { isTextCommitCapability } from '#lib/server/ai-chat/text-commit-capabilities.ts';
 import { projectImageAlwaysAsks } from '#lib/server/ai-chat/project-image-capabilities.ts';
+import { relatedLinkAlwaysAsks } from '#lib/server/ai-chat/related-link-capabilities.ts';
 import {
 	TEXT_CREATE_CAPABILITY_NAMES,
 	isTextCreateCapability,
@@ -514,6 +515,7 @@ export function writeTool(
 		isDeleteCapability(capability) ||
 		isTextCommitCapability(capability) ||
 		projectImageAlwaysAsks(capability) ||
+		relatedLinkAlwaysAsks(capability) ||
 		(isVersionCapability(capability) && capability !== 'add_resume_version');
 
 	const properties: Record<string, unknown> = { profile_id: PROFILE_ID_PROPERTY };

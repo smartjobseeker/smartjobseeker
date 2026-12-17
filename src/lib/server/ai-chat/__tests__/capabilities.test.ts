@@ -22,6 +22,7 @@ import { isDeleteCapability } from '../delete-capabilities';
 import { isTagCapability } from '../tag-capabilities';
 import { isVersionCapability } from '../version-capabilities';
 import { isBasicInfoCapability } from '../basic-info-capability';
+import { isRelatedLinkCapability } from '../related-link-capabilities';
 
 let applicationRow: unknown = null;
 let jobRow: unknown = null;
@@ -1541,6 +1542,10 @@ describe('the registry as a whole', () => {
 		//
 		// `add_jobs` is out on the text creates' terms: MCP only, granted by no
 		// route. Added here it measured 25,071.
+		//
+		// An entry's related-link verbs are out on the same terms: MCP only, and
+		// `resolve` answers null for every page (related-link-capabilities.ts).
+		// Added here they measured 26,610.
 		const live = (Object.keys(CAPABILITIES) as Capability[])
 			.filter(
 				(capability) =>
@@ -1553,6 +1558,7 @@ describe('the registry as a whole', () => {
 					!isTagCapability(capability) &&
 					!isVersionCapability(capability) &&
 					!isBasicInfoCapability(capability) &&
+					!isRelatedLinkCapability(capability) &&
 					capability !== 'add_jobs'
 			)
 			.map((capability) => ({ capability, targets: [{ id: 1, label: 'x' }], current: {} }));

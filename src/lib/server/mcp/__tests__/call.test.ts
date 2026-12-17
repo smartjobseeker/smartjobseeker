@@ -43,6 +43,48 @@ const ROWS: Record<string, Record<string, unknown>[]> = {
 	language: [{ id: 9, name: 'Dutch', level: 'Native' }]
 };
 
+/** An entry's related links: two on role 5, and one on another profile's role. */
+const LINKS = [
+	{
+		id: 71,
+		profile: 12,
+		kind: 'work_experience',
+		subjectId: 5,
+		url: 'https://example.com/a',
+		note: 'The agency behind it'
+	},
+	{
+		id: 72,
+		profile: 12,
+		kind: 'work_experience',
+		subjectId: 5,
+		url: 'https://example.com/b',
+		note: null
+	},
+	{
+		id: 73,
+		profile: 99,
+		kind: 'work_experience',
+		subjectId: 40,
+		url: 'https://example.com/c',
+		note: null
+	}
+];
+
+vi.mock('#lib/server/profile/related-links.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/profile/related-links.ts')>()),
+	linksFor: (kind: string, id: number) =>
+		Promise.resolve(
+			LINKS.filter((link) => link.kind === kind && link.subjectId === id).map(
+				({ id, url, note }) => ({ id, url, note })
+			)
+		),
+	readOwnedLink: (profileId: number, id: number) => {
+		const link = LINKS.find((row) => row.id === id && row.profile === profileId);
+		return Promise.resolve(link ? { ...link, sort: 0 } : null);
+	}
+}));
+
 const executeCapability = vi.fn();
 const createRequest = vi.fn();
 const createNotification = vi.fn();
@@ -668,6 +710,110 @@ describe('reads', () => {
  * stopping a second request for something already asked, and it can only do that
  * if a caller seeing 20 of 38 knows there are 38.
  */
+describe("an entry's related links", () => {
+	it('reads them with the entry, by the ids the edit and the delete take', async () => {
+		const result = await callTool(
+			'read_profile_section',
+			{ profile_id: 12, section: 'work_experience' },
+			KEY
+		);
+
+		const entries = result.structuredContent?.entries as {
+			entry_id: number;
+			related_links: { link_id: number; url: string; note: string | null }[];
+		}[];
+		expect(entries.find((e) => e.entry_id === 5)?.related_links).toEqual([
+			{ link_id: 71, url: 'https://example.com/a', note: 'The agency behind it' },
+			{ link_id: 72, url: 'https://example.com/b', note: null }
+		]);
+		expect(entries.find((e) => e.entry_id === 6)?.related_links).toEqual([]);
+		// In the text too, under the entry, where an agent skimming it looks.
+		expect(result.content[0].text).toContain(
+			'link [71] https://example.com/a (The agency behind it)'
+		);
+		expect(result.content[0].text).toContain('add_work_experience_related_link');
+	});
+
+	it('adds one without asking, named by the entry', async () => {
+		const result = await callTool(
+			'add_work_experience_related_link',
+			{
+				profile_id: 12,
+				entry_id: 5,
+				'work_experience.link_url': 'example.org/press',
+				'work_experience.link_note': 'Press coverage of the launch',
+				rationale: 'They mentioned the article.'
+			},
+			KEY
+		);
+
+		expect(executeCapability).toHaveBeenCalled();
+		expect(result.structuredContent?.applied).toBe(true);
+	});
+
+	it('refuses a link the entry already has', async () => {
+		const result = await callTool(
+			'add_work_experience_related_link',
+			{
+				profile_id: 12,
+				entry_id: 5,
+				'work_experience.link_url': 'https://example.com/a',
+				rationale: 'x'
+			},
+			KEY
+		);
+
+		expect(result.isError).toBe(true);
+		expect(executeCapability).not.toHaveBeenCalled();
+	});
+
+	it('asks before changing an address, and not before filling an empty note', async () => {
+		const changed = await callTool(
+			'edit_related_link',
+			{
+				profile_id: 12,
+				link_id: 71,
+				'related_link.url': 'https://example.com/a-new',
+				rationale: 'The page moved.'
+			},
+			KEY
+		);
+		expect(changed.structuredContent?.applied).toBe(false);
+		expect(createRequest).toHaveBeenCalled();
+
+		const noted = await callTool(
+			'edit_related_link',
+			{ profile_id: 12, link_id: 72, 'related_link.note': 'The client', rationale: 'x' },
+			KEY
+		);
+		expect(noted.structuredContent?.applied).toBe(true);
+	});
+
+	it('always asks before removing one', async () => {
+		const result = await callTool(
+			'delete_related_link',
+			{ profile_id: 12, link_id: 72, rationale: 'They said it is out of date.' },
+			KEY
+		);
+
+		expect(executeCapability).not.toHaveBeenCalled();
+		expect(result.structuredContent?.applied).toBe(false);
+		expect(result.structuredContent?.review_at).toMatch(/#request-101$/);
+	});
+
+	it("refuses another profile's link", async () => {
+		const result = await callTool(
+			'delete_related_link',
+			{ profile_id: 12, link_id: 73, rationale: 'x' },
+			KEY
+		);
+
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain('read_profile_section');
+		expect(createRequest).not.toHaveBeenCalled();
+	});
+});
+
 describe('list_pending_changes', () => {
 	it('pages the queue instead of returning all of it', async () => {
 		readRequests.mockResolvedValue(pendingRequests(20));

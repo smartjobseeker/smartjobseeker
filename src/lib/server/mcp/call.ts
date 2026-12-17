@@ -142,6 +142,7 @@ import { mediaUsage, usesByItem } from '#lib/server/media/usage.ts';
 import { galleryPictures, projectLogo } from '#lib/server/media/gallery.ts';
 import { isMediaKind, renditionUrl } from '#lib/media-library.ts';
 import { PROJECT_IMAGE_SECTIONS } from '#lib/server/ai-chat/project-image-capabilities.ts';
+import { linksFor, parseLinkSubjectKind } from '#lib/server/profile/related-links.ts';
 import { isSupportedUpload, SUPPORTED_UPLOAD_EXTENSIONS } from '#lib/server/files.ts';
 import { findAttachableRecord } from '#lib/server/applications/record-files.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
@@ -399,6 +400,23 @@ function picturesLine(entry: Record<string, unknown>): string {
 	return ` — ${shots}${logo ? `, logo "${logo.name}"` : ''}`;
 }
 
+/** An entry's related links, a line each under it, for the text of read_profile_section. */
+function linksLines(entry: Record<string, unknown>): string {
+	const links = entry.related_links as { link_id: number; url: string; note: string | null }[];
+	if (!links) return '';
+	return links
+		.map((link) => `\n  - link [${link.link_id}] ${link.url}${link.note ? ` (${link.note})` : ''}`)
+		.join('');
+}
+
+function linksNote(section: string): string {
+	return (
+		`\n\nEach entry's "related_links" are pages about it that are not its own site, ` +
+		`each with a note saying what it is. add_${section}_related_link adds one; ` +
+		`edit_related_link and delete_related_link take a "link_id".`
+	);
+}
+
 const PICTURES_NOTE =
 	`\n\nEach project's "screenshots" are in order, and the first is its cover; ` +
 	`"logo" is null for most. Their "image_id" is what remove_<project>_screenshot ` +
@@ -477,6 +495,22 @@ async function readProfileSection(args: Args, key: ReadActor): Promise<ToolResul
 		);
 	}
 
+	// So are an entry's related links (related-link-capabilities.ts), which the
+	// edit and delete verbs name by these ids.
+	const linked = parseLinkSubjectKind(name);
+	if (linked) {
+		await Promise.all(
+			entries.map(async (entry) => {
+				const links = await linksFor(linked, Number(entry.entry_id));
+				entry.related_links = links.map((link) => ({
+					link_id: link.id,
+					url: link.url,
+					note: link.note
+				}));
+			})
+		);
+	}
+
 	if (entries.length === 0) {
 		return ok(`No ${resource.page.name.toLowerCase()} yet. Use add_${name} to create one.`, {
 			section: name,
@@ -516,11 +550,13 @@ async function readProfileSection(args: Args, key: ReadActor): Promise<ToolResul
 						Array.isArray(e.tags) && e.tags.length > 0 ? ` (tags: ${e.tags.join(', ')})` : '';
 					return (
 						`- [${e.entry_id}] ${e.label}${e.hidden === true ? ' — hidden' : ''}${tags}` +
-						picturesLine(e)
+						picturesLine(e) +
+						linksLines(e)
 					);
 				})
 				.join('\n') +
 			(pictured ? PICTURES_NOTE : '') +
+			(linked ? linksNote(name) : '') +
 			note +
 			translated,
 		{ section: name, hideable, entries }
