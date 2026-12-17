@@ -499,17 +499,20 @@
 					<div
 						class="absolute bottom-full left-0 z-20 mb-1 w-80 max-w-[80vw] space-y-1 rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] p-2.5 text-[11px] text-[var(--dash-text-secondary)] shadow-lg"
 					>
-						<p>On its own, an alternative changes no document. It is printed when:</p>
+						<p>On its own, an alternative wording doesn't change any CV. A CV prints it when:</p>
 						<ul class="list-disc space-y-0.5 pl-4">
 							<li>
-								a version uses it: turn the version on under “Used by version” above, or pick this
-								wording on the version's own page;
+								its version uses it: turn the version on under “Used by version” above, or choose
+								this wording on the version's own page;
 							</li>
 							<li>
-								a CV is tailored to a job that matches “these kinds of jobs”: the closer match of
-								this wording and the field's own text wins;
+								it is tailored to a job like the ones in “Use when tailoring for these kinds of
+								jobs”, and this wording fits that job better than the field's own text;
 							</li>
-							<li>a document in a template it is the default for, whose version picks nothing.</li>
+							<li>
+								it uses a template this wording is the default for (“Default for template”), and its
+								version hasn't chosen a wording for this field itself.
+							</li>
 						</ul>
 					</div>
 				</details>
