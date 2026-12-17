@@ -25,6 +25,7 @@
 	import ImageLightbox from '#lib/components/media/ImageLightbox.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { PROJECT_IMAGE_SPEC, type Crop, type ProjectImageView } from '#lib/media-library.ts';
+	import InfoTip from '#lib/components/InfoTip.svelte';
 	import Card from '../../components/Card.svelte';
 
 	interface Props {
@@ -163,13 +164,22 @@
 </script>
 
 <Card padding="lg">
-	<h2 id="screenshots" class="mb-2 scroll-mt-24 text-lg font-semibold text-[var(--dash-text)]">
-		Screenshots
-	</h2>
-	<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
-		Pictures of the project for your portfolio site, not used for job search or scoring. The first
-		is the cover; drag one by its grip to change the order, or click it to see it full size.
-	</p>
+	<div class="mb-4 flex items-center gap-2">
+		<h2 id="screenshots" class="scroll-mt-24 text-lg font-semibold text-[var(--dash-text)]">
+			Screenshots
+		</h2>
+		<InfoTip label="About screenshots">
+			<p>
+				Pictures of the project for your portfolio site, not used for job search or scoring. The
+				first is the cover; drag one by its grip to change the order, or click it to see it full
+				size.
+			</p>
+			<p>
+				JPEG, PNG, WebP, GIF, SVG, AVIF or TIFF, up to 25 MB each. The originals are kept in your
+				media library.
+			</p>
+		</InfoTip>
+	</div>
 
 	{#if error}
 		<p class="mb-3 text-sm text-[var(--dash-error)]">{error}</p>
@@ -298,11 +308,6 @@
 			</button>
 		</div>
 	</div>
-
-	<p class="mt-3 text-xs text-[var(--dash-text-secondary)]">
-		JPEG, PNG, WebP, GIF, SVG, AVIF or TIFF, up to 25 MB each. The originals are kept in your media
-		library.
-	</p>
 
 	<div class="mt-5 border-t border-[var(--dash-border)] pt-4">
 		{#if logoUrl || showLogo}

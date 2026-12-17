@@ -8,7 +8,7 @@
 	let { data }: { data: PageData } = $props();
 
 	const screenshotsHref = $derived(
-		`${resolve('/(app)/profile/(data)/work-experience/[id]/projects/[pid]', {
+		`${resolve('/(app)/profile/(data)/work-experience/[id]/projects/[pid]/visibility', {
 			id: String(data.experience.id),
 			pid: String(data.project.id)
 		})}#screenshots` as ResolvedPathname

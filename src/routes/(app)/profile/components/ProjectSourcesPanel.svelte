@@ -15,6 +15,7 @@
 	 * direction those imports have always run.
 	 */
 	import type { ResolvedPathname } from '$app/types';
+	import InfoTip from '#lib/components/InfoTip.svelte';
 	import ProjectDocuments from './ProjectDocuments.svelte';
 
 	interface DocRow {
@@ -47,7 +48,7 @@
 		repoUrl?: string | null;
 		documents: DocRow[];
 		/**
-		 * The Screenshots card on the project's Details tab. Images uploaded here
+		 * The Screenshots card on the project's Where it shows tab. Images uploaded here
 		 * stay private, so the text points to the place that puts one on the site.
 		 */
 		screenshotsHref: ResolvedPathname;
@@ -55,15 +56,21 @@
 </script>
 
 <div>
-	<h2 class="mb-1 text-lg font-semibold text-[var(--dash-text)]">Files & source code</h2>
-	<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
-		Anything that describes this project: its source, its docs, an image, or a note you write
-		yourself. We extract the text and summarize it into reference notes we can cite when a job
-		matches — and the Details tab can propose a description, an outcome and technologies from it.
-		Original files aren't stored and secrets are redacted. Images are kept as they are, private to
-		you, for your own record of the work. For pictures on your portfolio site, use
-		<a href={screenshotsHref} class="text-[var(--dash-primary)] hover:underline"> Screenshots </a> on
-		the Details tab.
-	</p>
+	<div class="mb-4 flex items-center gap-2">
+		<h2 class="text-lg font-semibold text-[var(--dash-text)]">Files & source code</h2>
+		<InfoTip label="About files and source code">
+			<p>
+				Anything that describes this project: its source, its docs, an image, or a note you write
+				yourself. We extract the text and summarize it into reference notes we can cite when a job
+				matches, and the Details tab can propose a description, an outcome and technologies from it.
+			</p>
+			<p>
+				Original files aren't stored and secrets are redacted. Images are kept as they are, private
+				to you, for your own record of the work. For pictures on your portfolio site, use
+				<a href={screenshotsHref} class="text-[var(--dash-primary)] hover:underline">Screenshots</a>
+				on the Where it shows tab.
+			</p>
+		</InfoTip>
+	</div>
 	<ProjectDocuments {profileId} {workExperienceProjectId} {sideProjectId} {repoUrl} {documents} />
 </div>

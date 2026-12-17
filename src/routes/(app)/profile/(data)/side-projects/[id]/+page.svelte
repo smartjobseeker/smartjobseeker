@@ -3,14 +3,13 @@
 	import { untrack } from 'svelte';
 	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { armOn } from '#lib/actions/arm-on.ts';
-	import { invalidate, refreshAll } from '$app/navigation';
+	import { invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { autoSaveField, patchBody, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import { projectDetailDep } from '#lib/project-detail.ts';
 	import { SITE_TEMPLATE_TAGS } from '#lib/profile-visibility.ts';
-	import { firstSentence } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
 	import ProjectRepoFetch from '#lib/components/ProjectRepoFetch.svelte';
 	import ProjectSuggestions from '#lib/components/ProjectSuggestions.svelte';
 	import ConfirmModal from '../../../components/ConfirmModal.svelte';
@@ -20,8 +19,6 @@
 	import ProjectLinkFields from '../../../components/ProjectLinkFields.svelte';
 	import RelatedLinks from '../../../components/RelatedLinks.svelte';
 	import ProjectAchievements from '../../../components/ProjectAchievements.svelte';
-	import ProjectImages from '../../../components/ProjectImages.svelte';
-	import ProjectVisibility from '../../../components/ProjectVisibility.svelte';
 	import Card from '../../../../components/Card.svelte';
 
 	let { data }: { data: PageData } = $props();
@@ -32,8 +29,6 @@
 	// a proposal applied from the chat panel, and that mounts the page again.
 	remountOnAppliedChange();
 	const loaded = untrack(() => data);
-
-	let logoUrl = $state(loaded.logoUrl);
 
 	let project = $derived(data.project);
 
@@ -69,76 +64,7 @@
 	let editStars = $state(loadedBasics.stars);
 	let editStartDate = $state(loadedBasics.startDate);
 	let editEndDate = $state(loadedBasics.endDate);
-	let editTags = $state<string[]>(
-		Array.isArray(loaded.project.tags) ? (loaded.project.tags as string[]) : []
-	);
 	let showDeleteConfirm = $state(false);
-
-	// Saved the moment it flips, like the Site switch it pairs with, and put
-	// back if the write fails, so the switch never shows a state that is not
-	// stored.
-	let editFeatured = $state(loaded.project.featured === true);
-	let featuredError = $state<string | null>(null);
-
-	async function saveFeatured(featured: boolean) {
-		const before = editFeatured;
-		editFeatured = featured;
-		featuredError = null;
-		try {
-			const response = await fetch(`/api/side-project/${project.id}`, {
-				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				// `expected` is what this page last saw, which the endpoint checks so
-				// a stale tab cannot overwrite a newer value (see patchBody).
-				body: JSON.stringify({ section: 'basic', featured, expected: { featured: before } })
-			});
-			if (!response.ok) {
-				const failed = await response.json().catch(() => ({}));
-				throw new Error(failed.message || failed.error || `Save failed (${response.status})`);
-			}
-			refresh();
-		} catch (e) {
-			editFeatured = before;
-			featuredError = e instanceof Error ? e.message : 'Could not save that';
-		}
-	}
-
-	// The card's two lines, saved when a field is left, through the same
-	// PATCH and the same stale-tab check as the switch above.
-	let editCardSummary = $state(String(loaded.project.featured_summary ?? ''));
-	let editCardResult = $state(String(loaded.project.featured_result ?? ''));
-	let cardError = $state<string | null>(null);
-
-	async function saveCard(patch: {
-		featured_summary?: string | null;
-		featured_result?: string | null;
-	}) {
-		const before = {
-			featured_summary: editCardSummary || null,
-			featured_result: editCardResult || null
-		};
-		const expected = Object.fromEntries(
-			Object.keys(patch).map((k) => [k, before[k as keyof typeof before]])
-		);
-		if ('featured_summary' in patch) editCardSummary = patch.featured_summary ?? '';
-		if ('featured_result' in patch) editCardResult = patch.featured_result ?? '';
-		cardError = null;
-		try {
-			const response = await fetch(`/api/side-project/${project.id}`, {
-				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ section: 'basic', ...patch, expected })
-			});
-			if (!response.ok) {
-				const failed = await response.json().catch(() => ({}));
-				throw new Error(failed.message || failed.error || `Save failed (${response.status})`);
-			}
-		} catch (e) {
-			editCardSummary = before.featured_summary ?? '';
-			editCardResult = before.featured_result ?? '';
-			cardError = e instanceof Error ? e.message : 'Could not save that';
-		}
-	}
 
 	function formatDate(date: Date | string | null): string {
 		if (!date) return '';
@@ -234,7 +160,7 @@
 	 * `$effect` → `basicsField` autosave picks the change up and writes it — the
 	 * fetch needs no save path of its own.
 	 */
-	let achievements = $state<{ add: (text: string) => void; first: () => string } | null>(null);
+	let achievements = $state<{ add: (text: string) => void } | null>(null);
 
 	/** An answered question, drafted into a bullet, saved like any typed one. */
 	function applyDraftedAchievement(achievement: string) {
@@ -264,33 +190,6 @@
 		if (values.stars !== undefined) editStars = values.stars;
 		if (values.start_date !== undefined) editStartDate = values.start_date;
 		if (values.end_date !== undefined) editEndDate = values.end_date;
-	}
-
-	let tagsError = $state<string | null>(null);
-
-	/**
-	 * The switches' and the version tags' one write, against the tags this page
-	 * last saw so a stale tab is refused rather than dropping a tag.
-	 */
-	async function saveTags(next: string[]) {
-		const before = editTags;
-		tagsError = null;
-		const response = await fetch(`/api/side-project/${project.id}`, {
-			method: 'PATCH',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				section: 'basic',
-				tags: next.length > 0 ? next : null,
-				expected: { tags: before.length > 0 ? before : null }
-			})
-		});
-		if (!response.ok) {
-			const failed = await response.json().catch(() => ({}));
-			tagsError = failed.message || failed.error || `Save failed (${response.status})`;
-			throw new Error(tagsError ?? 'Save failed');
-		}
-		editTags = next;
-		refresh();
 	}
 </script>
 
@@ -416,28 +315,6 @@
 		profileId={loaded.profileId}
 		initial={loaded.project.side_project_achievements}
 		onChanged={refresh}
-	/>
-
-	<ProjectImages
-		entityType="side_project"
-		entityId={project.id}
-		bind:logoUrl
-		images={data.images}
-		logoNote="The logo goes on the project's slide when it is featured on your site."
-		onChanged={() => void refreshAll()}
-	/>
-
-	<ProjectVisibility
-		tags={editTags}
-		onTags={saveTags}
-		featured={editFeatured}
-		onFeatured={saveFeatured}
-		cardSummary={editCardSummary}
-		cardResult={editCardResult}
-		fallbackSummary={firstSentence(String(editSummary ?? ''))}
-		fallbackResult={firstSentence(achievements?.first() ?? '')}
-		onCard={saveCard}
-		error={featuredError ?? cardError ?? tagsError}
 	/>
 
 	<DeleteEntry

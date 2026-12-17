@@ -17,6 +17,7 @@
 	import {
 		faArrowLeft,
 		faBook,
+		faEye,
 		faFolderOpen,
 		faListCheck
 	} from '@fortawesome/free-solid-svg-icons';
@@ -61,7 +62,8 @@
 			href: `${basePath}/sources`,
 			icon: faFolderOpen
 		},
-		{ label: 'Stories', href: `${basePath}/stories`, icon: faBook }
+		{ label: 'Stories', href: `${basePath}/stories`, icon: faBook },
+		{ label: 'Where it shows', href: `${basePath}/visibility`, icon: faEye }
 	]);
 
 	function isTabActive(href: string): boolean {

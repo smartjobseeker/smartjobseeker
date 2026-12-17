@@ -14,11 +14,10 @@
 	 */
 	import type { PageData } from './$types';
 	import { untrack } from 'svelte';
-	import { invalidate, refreshAll } from '$app/navigation';
+	import { invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { projectDetailDep } from '#lib/project-detail.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
-	import { firstSentence } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import ProjectRepoFetch from '#lib/components/ProjectRepoFetch.svelte';
 	import ProjectSuggestions from '#lib/components/ProjectSuggestions.svelte';
@@ -30,8 +29,6 @@
 	import TechnologyChips from '../../../../../components/TechnologyChips.svelte';
 	import ProjectSourcesPointer from '../../../../../components/ProjectSourcesPointer.svelte';
 	import ProjectLinkFields from '../../../../../components/ProjectLinkFields.svelte';
-	import ProjectImages from '../../../../../components/ProjectImages.svelte';
-	import ProjectVisibility from '../../../../../components/ProjectVisibility.svelte';
 	import RelatedLinks from '../../../../../components/RelatedLinks.svelte';
 	import {
 		blankProject,
@@ -98,8 +95,6 @@
 		behind: () => boolean;
 	} | null>(null);
 
-	let logoUrl = $state(loaded.logoUrl);
-
 	/**
 	 * An answered question lands in `outcome`, whose placeholder is literally
 	 * "What changed because of it?": a role project keeps its result as one
@@ -111,12 +106,6 @@
 	function applyDraftedAchievement(achievement: string) {
 		const current = (row.data.outcome ?? '').trim();
 		set({ outcome: current ? `${current}\n${achievement}` : achievement });
-		row.field.flush();
-	}
-
-	/** Write the tags through the row's own save, and wait for it to land. */
-	async function saveTags(tags: string[]) {
-		set({ tags });
 		row.field.flush();
 	}
 </script>
@@ -266,38 +255,4 @@
 			onChanged={refresh}
 		/>
 	</Card>
-
-	<ProjectImages
-		entityType="work_experience_project"
-		entityId={data.project.id}
-		bind:logoUrl
-		images={data.images}
-		logoNote="The logo goes on the project's slide when it is featured on your site, in place of the employer's."
-		onChanged={() => void refreshAll()}
-	/>
-
-	<!--
-		Written through the row's own save, like every field above, and flushed
-		at once: a switch has no next keystroke to carry it.
-	-->
-	<ProjectVisibility
-		tags={row.data.tags}
-		onTags={saveTags}
-		featured={row.data.featured}
-		onFeatured={(featured) => {
-			set({ featured });
-			row.field.flush();
-		}}
-		cardSummary={row.data.featured_summary}
-		cardResult={row.data.featured_result}
-		fallbackSummary={firstSentence(row.data.description)}
-		fallbackResult={firstSentence(row.data.outcome)}
-		onCard={(patch) => {
-			set({
-				...('featured_summary' in patch ? { featured_summary: patch.featured_summary ?? '' } : {}),
-				...('featured_result' in patch ? { featured_result: patch.featured_result ?? '' } : {})
-			});
-			row.field.flush();
-		}}
-	/>
 </div>
