@@ -46,7 +46,7 @@ function subjectColumn(kind: LinkSubjectKind) {
 
 const LINK_COLUMNS = { id: true, url: true, note: true } as const;
 
-/** One entry's links, in the order the applicant added them. */
+/** One entry's links, in the order the applicant put them in. */
 export async function linksFor(kind: LinkSubjectKind, id: number): Promise<RelatedLink[]> {
 	return db.query.related_links.findMany({
 		where: eq(subjectColumn(kind), id),
@@ -120,6 +120,57 @@ export async function updateLink(
 		.where(and(eq(related_links.id, linkId), eq(subjectColumn(kind), id)))
 		.returning({ id: related_links.id, url: related_links.url, note: related_links.note });
 	return updated ?? null;
+}
+
+/**
+ * A new order for an entry's links, checked against the ids it has now: every
+ * one of them, once each, and nothing else. A list that changed since the page
+ * read it (a link added or removed in another tab, or by the assistant) is
+ * refused rather than half applied.
+ */
+export function parseLinkOrder(
+	body: unknown,
+	currentIds: number[]
+): { ok: true; order: number[] } | { ok: false; status: 400 | 409; error: string } {
+	const order = (body as { order?: unknown } | null)?.order;
+	if (!Array.isArray(order) || !order.every((v) => Number.isInteger(v))) {
+		return { ok: false, status: 400, error: 'Send the order as a list of link ids' };
+	}
+	const ids = order as number[];
+	const current = new Set(currentIds);
+	const same =
+		ids.length === currentIds.length &&
+		new Set(ids).size === ids.length &&
+		ids.every((id) => current.has(id));
+	if (!same) {
+		return {
+			ok: false,
+			status: 409,
+			error: 'The links changed since this page loaded. Reload it and try again.'
+		};
+	}
+	return { ok: true, order: ids };
+}
+
+/**
+ * Put an entry's links in the given order, already checked by
+ * `parseLinkOrder`. Ownership is the caller's to check.
+ */
+export async function reorderLinks(
+	kind: LinkSubjectKind,
+	id: number,
+	order: number[]
+): Promise<RelatedLink[]> {
+	const column = subjectColumn(kind);
+	await db.transaction(async (tx) => {
+		for (const [sort, linkId] of order.entries()) {
+			await tx
+				.update(related_links)
+				.set({ sort })
+				.where(and(eq(related_links.id, linkId), eq(column, id)));
+		}
+	});
+	return linksFor(kind, id);
 }
 
 /** A link with whose it is, read by its own id for the profile that owns it. */

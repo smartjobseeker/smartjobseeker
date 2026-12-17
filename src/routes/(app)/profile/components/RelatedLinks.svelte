@@ -8,9 +8,14 @@
 	 * each one. Saved one link at a time through `/api/related-links`, outside the
 	 * entry's own auto-save, because they are rows of their own
 	 * (`related_links` in schema.ts says why).
+	 *
+	 * The order is the applicant's: a drag by the grip saves at once, the way
+	 * a project's screenshots do.
 	 */
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faPen, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
+	import { flip } from 'svelte/animate';
+	import { dragHandle, dragHandleZone } from 'svelte-dnd-action';
+	import { faGripVertical, faPen, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
 
 	interface Link {
@@ -112,6 +117,38 @@
 		}
 	}
 
+	const flipMs = 150;
+
+	function handleConsider(e: CustomEvent<{ items: Link[] }>) {
+		links = e.detail.items;
+	}
+
+	async function handleFinalize(e: CustomEvent<{ items: Link[] }>) {
+		const before = links;
+		links = e.detail.items;
+		if (busy) return;
+		busy = true;
+		error = null;
+		try {
+			const res = await fetch(base, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ order: links.map((l) => l.id) })
+			});
+			if (!res.ok) {
+				error = await messageOf(res);
+				links = before;
+				return;
+			}
+			links = ((await res.json()) as { links: Link[] }).links;
+		} catch {
+			error = "Couldn't save the new order.";
+			links = before;
+		} finally {
+			busy = false;
+		}
+	}
+
 	/** The address without its scheme, which is noise in a list of links. */
 	function shown(url: string): string {
 		return url.replace(/^https?:\/\//, '').replace(/\/$/, '');
@@ -186,15 +223,36 @@
 	</p>
 
 	{#if loaded && links.length > 0}
-		<ul class="mb-3 space-y-2">
+		<ul
+			class="mb-3 space-y-2"
+			use:dragHandleZone={{
+				items: links,
+				flipDurationMs: flipMs,
+				type: `related-links-${kind}-${id}`,
+				dragDisabled: busy || editing !== null || links.length < 2,
+				dropTargetStyle: {}
+			}}
+			onconsider={handleConsider}
+			onfinalize={handleFinalize}
+		>
 			{#each links as link (link.id)}
-				<li>
+				<li animate:flip={{ duration: flipMs }}>
 					{#if editing === link.id}
 						{@render editor()}
 					{:else}
 						<div
-							class="flex items-start gap-3 rounded-lg border border-[var(--dash-border)] px-4 py-3"
+							class="flex items-start gap-3 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-4 py-3"
 						>
+							{#if links.length > 1}
+								<span
+									use:dragHandle
+									class="-ml-1 cursor-grab touch-none p-1 text-[var(--dash-text-muted)] hover:text-[var(--dash-text-secondary)] active:cursor-grabbing"
+									aria-label="Drag to reorder this link"
+									title="Drag to reorder"
+								>
+									<FontAwesomeIcon icon={faGripVertical} class="h-3.5 w-3.5" />
+								</span>
+							{/if}
 							<div class="min-w-0 flex-1">
 								<ExternalLink href={link.url} class="dash-link block truncate text-sm">
 									{shown(link.url)}
