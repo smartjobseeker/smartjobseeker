@@ -1,8 +1,10 @@
 <script lang="ts">
 	/*
-	 * The guide's own frame inside the public site: its sections down the side,
+	 * The guide's own frame inside the public site: its sections down the side
+	 * (folded into one menu on a phone),
 	 * the page next to them. The header and footer are the site layout's.
 	 */
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { guideSections } from '#lib/guide/index.ts';
@@ -10,24 +12,66 @@
 	let { children } = $props();
 
 	let activeSlug = $derived(page.url.pathname.split('/')[2] ?? '');
+	let activeSection = $derived(guideSections.find((s) => s.slug === activeSlug));
+
+	// On a phone the sections fold into one menu; it closes once a section opens.
+	let menuOpen = $state(false);
+	afterNavigate(() => (menuOpen = false));
 </script>
 
-<div class="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 md:flex-row">
-	<nav class="md:w-56 md:flex-shrink-0" aria-label="Guide">
-		<ul class="flex flex-wrap gap-1 md:flex-col">
-			{#each guideSections as section (section.slug)}
-				<li>
-					<a
-						href={resolve('/(site)/guide/[slug]', { slug: String(section.slug) })}
-						aria-current={activeSlug === section.slug ? 'page' : undefined}
-						class="block rounded-lg px-3 py-2 text-sm transition-colors {activeSlug === section.slug
-							? 'bg-[var(--dash-primary-light)] font-medium text-[var(--dash-primary)]'
-							: 'text-[var(--dash-text-secondary)] hover:bg-[var(--dash-bg-hover)] hover:text-[var(--dash-text)]'}"
-					>
-						{section.title}
-					</a>
-				</li>
-			{/each}
+{#snippet sectionLinks()}
+	{#each guideSections as section (section.slug)}
+		<li>
+			<a
+				href={resolve('/(site)/guide/[slug]', { slug: String(section.slug) })}
+				aria-current={activeSlug === section.slug ? 'page' : undefined}
+				class="block rounded-lg px-3 py-2 text-sm transition-colors {activeSlug === section.slug
+					? 'bg-[var(--dash-primary-light)] font-medium text-[var(--dash-primary)]'
+					: 'text-[var(--dash-text-secondary)] hover:bg-[var(--dash-bg-hover)] hover:text-[var(--dash-text)]'}"
+			>
+				{section.title}
+			</a>
+		</li>
+	{/each}
+{/snippet}
+
+<div class="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-10 md:flex-row md:gap-8">
+	<!-- Phone: one menu that names the open section -->
+	<details
+		bind:open={menuOpen}
+		class="guide-menu rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] md:hidden"
+	>
+		<summary
+			class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-[var(--dash-text)]"
+		>
+			<span>
+				<span class="text-[var(--dash-text-muted)]">Guide:</span>
+				{activeSection?.title ?? 'Sections'}
+			</span>
+			<svg
+				class="guide-menu-chevron h-4 w-4 flex-shrink-0 text-[var(--dash-text-muted)] transition-transform"
+				viewBox="0 0 20 20"
+				fill="currentColor"
+				aria-hidden="true"
+			>
+				<path
+					fill-rule="evenodd"
+					d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+					clip-rule="evenodd"
+				/>
+			</svg>
+		</summary>
+		<nav aria-label="Guide" class="border-t border-[var(--dash-border)] p-2">
+			<ul class="flex flex-col">
+				{@render sectionLinks()}
+			</ul>
+		</nav>
+	</details>
+
+	<!-- Wider screens: the sections down the side -->
+	<nav class="hidden md:block md:w-56 md:flex-shrink-0" aria-label="Guide">
+		<ul class="flex flex-col gap-1">
+			{@render sectionLinks()}
 		</ul>
 	</nav>
 
@@ -38,6 +82,16 @@
 </div>
 
 <style>
+	.guide-menu summary {
+		list-style: none;
+	}
+	.guide-menu summary::-webkit-details-marker {
+		display: none;
+	}
+	.guide-menu[open] .guide-menu-chevron {
+		transform: rotate(180deg);
+	}
+
 	/* Prose styling for the rendered markdown (our trusted content). */
 	.guide-prose :global(h1) {
 		font-size: 1.875rem;
