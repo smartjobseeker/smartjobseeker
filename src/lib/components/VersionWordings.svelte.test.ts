@@ -63,7 +63,7 @@ describe('VersionWordings', () => {
 		expect(screen.getByText('Position — Initech')).toBeTruthy();
 		expect(radio(/Your own position/).checked).toBe(true);
 		expect(radio(/Python/).checked).toBe(false);
-		expect(screen.getByText('Use for: Python roles')).toBeTruthy();
+		expect(screen.getByText('When to use: Python roles')).toBeTruthy();
 	});
 
 	test('picks for the role it is shown under, not for a field of the profile', async () => {

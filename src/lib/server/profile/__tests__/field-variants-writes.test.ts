@@ -113,6 +113,7 @@ import { profile_field_variants, profile_version_overrides } from '#lib/server/d
 import { variantTargetKey } from '#lib/field-variants.ts';
 import {
 	createFieldVariant,
+	listWordingUses,
 	loadFieldVariants,
 	NO_FIELD_VARIANTS,
 	setVersionWording
@@ -397,5 +398,50 @@ describe('loadFieldVariants', () => {
 		};
 		const loaded = await loadFieldVariants(PROFILE_ID, JOB, translator);
 		expect(loaded.value('work_experience', 9, 'position', 'Hoofdontwikkelaar')).toBe('NL titel');
+	});
+});
+
+describe('listWordingUses', () => {
+	it('says which versions print a wording, and which only inherit it', async () => {
+		tables.set(profile_field_variants, [ofRole(1, 9), ofRole(2, 9), ofTitle(3)]);
+		tables.set(profile_version_overrides, [pick(LIBRARY, 1), pick(LIBRARY, 3)]);
+		jobBuildsOnLibrary();
+
+		const { uses } = await listWordingUses(PROFILE_ID);
+		expect(uses).toEqual(
+			expect.arrayContaining([
+				{ variant_id: 1, version_id: LIBRARY, from: null },
+				{ variant_id: 3, version_id: LIBRARY, from: null },
+				{ variant_id: 1, version_id: JOB, from: LIBRARY },
+				{ variant_id: 3, version_id: JOB, from: LIBRARY }
+			])
+		);
+		expect(uses).toHaveLength(4);
+	});
+
+	it('lets a version’s own decision replace what it inherits', async () => {
+		// The job's version picked the other wording of the role, and said "my
+		// own title" for the profile's: neither inherited pick reaches it.
+		tables.set(profile_field_variants, [ofRole(1, 9), ofRole(2, 9), ofTitle(3)]);
+		tables.set(profile_version_overrides, [
+			pick(LIBRARY, 1),
+			pick(LIBRARY, 3),
+			pick(JOB, 2),
+			pick(JOB, 3, 'exclude')
+		]);
+		jobBuildsOnLibrary();
+
+		const { uses } = await listWordingUses(PROFILE_ID);
+		expect(uses.filter((u) => u.version_id === JOB)).toEqual([
+			{ variant_id: 2, version_id: JOB, from: null }
+		]);
+	});
+
+	it('lists the versions without reading picks when there are none', async () => {
+		jobBuildsOnLibrary();
+		const { versions: listed, uses } = await listWordingUses(PROFILE_ID);
+		expect(listed.map((v) => v.id)).toEqual([JOB, LIBRARY]);
+		expect(uses).toEqual([]);
+		expect(selects).toEqual([profile_version_overrides]);
 	});
 });

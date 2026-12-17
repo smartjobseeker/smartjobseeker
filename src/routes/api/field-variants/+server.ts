@@ -22,7 +22,8 @@ import {
 	isVariantOwned,
 	isVariantTargetOwned,
 	listFieldVariants,
-	listTemplateDefaults
+	listTemplateDefaults,
+	listWordingUses
 } from '#lib/server/profile/field-variants.ts';
 import { getResumeTemplatesForProfile } from '#lib/server/profile/resume-templates.ts';
 
@@ -42,15 +43,19 @@ export const GET: RequestHandler = async ({ locals, cookies, url }) => {
 	const entity = url.searchParams.get('entity');
 	if (!entity) {
 		// The editor's whole picture: the wordings, the document templates a
-		// wording can be the default in, and which it is the default in.
-		const [templates, defaults] = await Promise.all([
+		// wording can be the default in, which it is the default in, and which
+		// versions print it.
+		const [templates, defaults, { versions, uses }] = await Promise.all([
 			getResumeTemplatesForProfile(profileId),
-			listTemplateDefaults(profileId)
+			listTemplateDefaults(profileId),
+			listWordingUses(profileId, variants)
 		]);
 		return json({
 			variants,
 			templates: templates.map((t) => ({ id: t.id, name: t.name })),
-			defaults
+			defaults,
+			versions,
+			uses
 		});
 	}
 

@@ -26,6 +26,13 @@
 	resume when a version picks it, or when a tailored version chooses it, and
 	the line under an open alternative says so, because "add an alternative
 	summary" otherwise reads as "change my summary".
+
+	Under an open alternative, "Used by" lists the library versions and which
+	of them print it, and ticks one on or off. That is the version page's
+	picker (VersionWordings) seen from the other side, writing the same rows:
+	without it, finding out where a wording is used meant opening every
+	version. Tailored versions are counted, not listed: each belongs to one
+	application, and what it prints is decided on that application's page.
 -->
 <script lang="ts">
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
@@ -39,6 +46,7 @@
 	import {
 		FIELD_VARIANT_ENTITY,
 		FIELD_VARIANT_VALUE,
+		isPrintedVariantField,
 		isVariantField,
 		variantField,
 		type FieldVariant
@@ -228,6 +236,22 @@
 		if (failed) wordingError = failed;
 	}
 
+	// Only a printed field can be picked per version; About Me has wordings
+	// that no document shows.
+	const libraryVersions = $derived(
+		canWord && isPrintedVariantField(entity, field)
+			? wordings.versions.filter((v) => v.application_id === null)
+			: []
+	);
+	const versionName = (versionId: number) =>
+		wordings.versions.find((v) => v.id === versionId)?.name ?? 'another version';
+
+	async function setUsedBy(v: FieldVariant, versionId: number, on: boolean) {
+		wordingError = '';
+		const failed = await wordings.setUse(v, versionId, on);
+		if (failed) wordingError = failed;
+	}
+
 	async function removeWording(v: FieldVariant) {
 		if (
 			!confirm(
@@ -356,7 +380,9 @@
 				/>
 			</label>
 			<label class="block">
-				<span class="mb-0.5 block text-xs text-[var(--dash-text-secondary)]">Use it for</span>
+				<span class="mb-0.5 block text-xs text-[var(--dash-text-secondary)]">
+					When to use (tailored CVs)
+				</span>
 				<input
 					type="text"
 					value={draft.note}
@@ -390,11 +416,47 @@
 				{/each}
 			</div>
 		{/if}
+		{#if libraryVersions.length > 0}
+			{@const uses = wordings.usesOf(current.id)}
+			{@const tailored = uses.filter((u) =>
+				wordings.versions.some((v) => v.id === u.version_id && v.application_id !== null)
+			).length}
+			<div class="mt-1.5 flex flex-wrap items-center gap-1" role="group" aria-label="Used by">
+				<span class="mr-0.5 text-xs text-[var(--dash-text-secondary)]">Used by</span>
+				{#each libraryVersions as ver (ver.id)}
+					{@const use = uses.find((u) => u.version_id === ver.id)}
+					{@const inherited = use?.from != null}
+					<button
+						type="button"
+						aria-pressed={!!use}
+						title={!use
+							? `Print this wording in ${ver.name}`
+							: inherited
+								? `${ver.name} builds on ${versionName(use.from!)}, which uses this wording. Click to print the field's own text in ${ver.name} instead`
+								: `${ver.name} prints this wording. Click to print the field's own text instead`}
+						onclick={() => setUsedBy(current, ver.id, !use)}
+						class="rounded-full border px-2 py-0.5 text-[11px] transition-colors
+							{!use
+							? 'border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:border-[var(--dash-primary)]'
+							: inherited
+								? 'border-dashed border-[var(--dash-primary)] text-[var(--dash-primary)]'
+								: 'border-[var(--dash-primary)] bg-[var(--dash-primary)] text-white'}"
+					>
+						{ver.name}
+					</button>
+				{/each}
+				{#if tailored > 0}
+					<span class="ml-0.5 text-[11px] text-[var(--dash-text-muted)]">
+						and {tailored} tailored CV{tailored === 1 ? '' : 's'}
+					</span>
+				{/if}
+			</div>
+		{/if}
 		<div class="mt-1.5 flex items-start justify-between gap-3">
 			<p class="text-[11px] text-[var(--dash-text-secondary)]">
-				A resume version picks this wording, a tailored version chooses it, or a template you make
-				it the default in uses it when the version picks none. “Use it for” is what tailoring
-				matches against the job.
+				A version prints this wording when you tick it under “Used by”, a tailored CV picks it when
+				the job matches “When to use”, and a template you make it the default in uses it when the
+				version picks nothing.
 			</p>
 			<span class="flex shrink-0 items-center gap-2">
 				<span
@@ -493,18 +555,28 @@
 				</button>
 			</li>
 			{#each alternatives as v (v.id)}
-				<li>
+				<li class="flex items-center gap-1">
 					<button
 						type="button"
-						title={v.note ? `Use for: ${v.note}` : undefined}
+						title={v.note ? `When to use: ${v.note}` : undefined}
 						onclick={() => {
 							show(v.id);
 							close();
 						}}
-						class="w-full truncate rounded px-1.5 py-0.5 text-left text-sm hover:bg-[var(--dash-bg)]
+						class="min-w-0 flex-1 truncate rounded px-1.5 py-0.5 text-left text-sm hover:bg-[var(--dash-bg)]
 							{current?.id === v.id ? 'font-semibold text-[var(--dash-primary)]' : 'text-[var(--dash-text)]'}"
 					>
 						{wordings.nameOf(v)}
+					</button>
+					<button
+						type="button"
+						aria-label={`Delete “${wordings.nameOf(v)}”`}
+						title="Delete this wording"
+						onclick={() => removeWording(v)}
+						disabled={wordingBusy}
+						class="shrink-0 rounded px-1 py-0.5 text-[var(--dash-text-muted)] hover:text-[var(--dash-error)] disabled:opacity-50"
+					>
+						<FontAwesomeIcon icon={faTrash} class="h-2.5 w-2.5" />
 					</button>
 				</li>
 			{/each}

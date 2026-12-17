@@ -35,14 +35,23 @@ let calls: Call[];
 let stored: FieldVariant[];
 let templates: { id: number; name: string }[] = [];
 let defaults: { variant_id: number; template_id: number }[] = [];
+let versions: { id: number; name: string; application_id: number | null }[] = [];
+let uses: { variant_id: number; version_id: number; from: number | null }[] = [];
 
 async function given(
 	list: FieldVariant[],
-	more: { templates?: typeof templates; defaults?: typeof defaults } = {}
+	more: {
+		templates?: typeof templates;
+		defaults?: typeof defaults;
+		versions?: typeof versions;
+		uses?: typeof uses;
+	} = {}
 ) {
 	stored = list;
 	templates = more.templates ?? [];
 	defaults = more.defaults ?? [];
+	versions = more.versions ?? [];
+	uses = more.uses ?? [];
 	wordings.selected = {};
 	wordings.drafts = {};
 	await wordings.reload();
@@ -57,9 +66,13 @@ beforeEach(async () => {
 			const body = init?.body ? JSON.parse(String(init.body)) : null;
 			calls.push({ url, method, body });
 			if (url === '/api/field-variants' && method === 'GET') {
-				return new Response(JSON.stringify({ variants: stored, templates, defaults }), {
-					status: 200
-				});
+				return new Response(
+					JSON.stringify({ variants: stored, templates, defaults, versions, uses }),
+					{ status: 200 }
+				);
+			}
+			if (url === '/api/field-variants/pick' || method === 'DELETE') {
+				return new Response(JSON.stringify({ success: true }), { status: 200 });
 			}
 			if (url === '/api/field-variants' && method === 'POST') {
 				return new Response(
@@ -214,5 +227,73 @@ describe('TranslatableField wordings', () => {
 		render(TranslatableField, { ...base, value: 'Engineer' });
 		await fireEvent.change(wordingSwitch()!, { target: { value: '41' } });
 		expect(screen.queryByRole('group', { name: 'Default in' })).toBeNull();
+	});
+
+	test('Used by lists the library versions, and ticking one picks the wording there', async () => {
+		await given([ALT], {
+			versions: [
+				{ id: 20, name: 'Backend CV', application_id: null },
+				{ id: 21, name: 'Agency CV', application_id: null },
+				{ id: 30, name: 'For a job', application_id: 5 }
+			],
+			uses: [
+				{ variant_id: 41, version_id: 20, from: null },
+				{ variant_id: 41, version_id: 30, from: 20 }
+			]
+		});
+		render(TranslatableField, { ...base, value: 'Engineer' });
+		await fireEvent.change(wordingSwitch()!, { target: { value: '41' } });
+
+		const usedBy = within(screen.getByRole('group', { name: 'Used by' }));
+		expect(usedBy.getByRole('button', { name: 'Backend CV' }).getAttribute('aria-pressed')).toBe(
+			'true'
+		);
+		// A tailored version is counted, not offered.
+		expect(usedBy.queryByRole('button', { name: 'For a job' })).toBeNull();
+		expect(usedBy.getByText(/1 tailored CV$/)).toBeTruthy();
+
+		const agency = usedBy.getByRole('button', { name: 'Agency CV' });
+		expect(agency.getAttribute('aria-pressed')).toBe('false');
+		await fireEvent.click(agency);
+		await vi.waitFor(() =>
+			expect(calls.find((c) => c.url === '/api/field-variants/pick')?.body).toEqual({
+				versionId: 21,
+				entity: 'profile',
+				entityId: 7,
+				field: 'title',
+				variantId: 41
+			})
+		);
+		expect(agency.getAttribute('aria-pressed')).toBe('true');
+	});
+
+	test('unticking a version gives it the field’s own text', async () => {
+		await given([ALT], {
+			versions: [{ id: 20, name: 'Backend CV', application_id: null }],
+			uses: [{ variant_id: 41, version_id: 20, from: null }]
+		});
+		render(TranslatableField, { ...base, value: 'Engineer' });
+		await fireEvent.change(wordingSwitch()!, { target: { value: '41' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Backend CV' }));
+		await vi.waitFor(() =>
+			expect(calls.find((c) => c.url === '/api/field-variants/pick')?.body).toMatchObject({
+				versionId: 20,
+				variantId: null
+			})
+		);
+	});
+
+	test('a wording can be deleted from the ⚙ menu', async () => {
+		await given([ALT]);
+		vi.stubGlobal('confirm', () => true);
+		render(TranslatableField, { ...base, value: 'Engineer' });
+		await vi.waitFor(() => expect(wordingSwitch()).toBeTruthy());
+		const panel = await openSettings();
+		await fireEvent.click(panel.getByRole('button', { name: 'Delete “Backend-leaning”' }));
+
+		await vi.waitFor(() =>
+			expect(calls.find((c) => c.method === 'DELETE')?.body).toEqual({ id: 41 })
+		);
+		await vi.waitFor(() => expect(wordingSwitch()).toBeNull());
 	});
 });

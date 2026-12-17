@@ -185,6 +185,73 @@ export async function listTemplateDefaults(
 		.where(eq(profile_field_variants.profile_id, profileId));
 }
 
+/** One of a profile's versions, as the wording editor lists it. */
+export interface WordingVersion {
+	id: number;
+	name: string;
+	/** Set on a version tailored to one application; null is the library. */
+	application_id: number | null;
+}
+
+/**
+ * One version printing one wording: by its own pick (`from` null), or by the
+ * pick of a version it builds on (`from` that version's id).
+ */
+export interface WordingUse {
+	variant_id: number;
+	version_id: number;
+	from: number | null;
+}
+
+/**
+ * Which version prints which wording, for every version of a profile: the
+ * other direction of `wordingStatesFor`, so a wording can say where it is used
+ * without the applicant opening every version.
+ *
+ * Template defaults are left out on purpose. A version is not tied to a
+ * template (one is chosen when the document is viewed or exported), so "used
+ * by this version" can only mean what the version itself decides; the field
+ * says which templates a wording is the default in separately.
+ *
+ * One query for the versions, one for every pick: the chains are walked in
+ * memory, as `loadFieldVariants` does, so the cost does not grow per version.
+ */
+export async function listWordingUses(
+	profileId: number,
+	variants?: FieldVariant[]
+): Promise<{ versions: WordingVersion[]; uses: WordingUse[] }> {
+	const versions = await db.query.profile_versions.findMany({
+		where: eq(profile_versions.profile_id, profileId),
+		columns: { id: true, name: true, application_id: true, sort: true },
+		with: { extension_links: { columns: { extended_id: true } } },
+		orderBy: [asc(profile_versions.sort), asc(profile_versions.id)]
+	});
+	const listed = versions.map((v) => ({
+		id: v.id,
+		name: v.name?.trim() || 'Untitled version',
+		application_id: v.application_id ?? null
+	}));
+	if (versions.length === 0) return { versions: listed, uses: [] };
+
+	const rows = await wordingRowsFor(versions.map((v) => v.id));
+	if (rows.length === 0) return { versions: listed, uses: [] };
+
+	const all = variants ?? (await listFieldVariants(profileId));
+	const uses: WordingUse[] = [];
+	for (const version of versions) {
+		const chain = versionChain(versions, version.id);
+		const own = rows.filter((r) => chain.includes(r.version_id));
+		for (const pick of resolveWordings(chain, own, all).values()) {
+			uses.push({
+				variant_id: pick.variant.id,
+				version_id: version.id,
+				from: pick.versionId === version.id ? null : pick.versionId
+			});
+		}
+	}
+	return { versions: listed, uses };
+}
+
 /**
  * Load the wordings one document prints into an in-memory resolver.
  *

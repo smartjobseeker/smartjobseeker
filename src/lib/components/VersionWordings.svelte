@@ -169,7 +169,7 @@
 								</span>
 								{#if v.note}
 									<span class="block text-[11px] text-[var(--dash-text-secondary)] italic">
-										Use for: {v.note}
+										When to use: {v.note}
 									</span>
 								{/if}
 							</span>
