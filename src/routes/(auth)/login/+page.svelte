@@ -187,9 +187,9 @@
 		<div class="w-full space-y-8">
 			<div>
 				<h2
-					class="text-center text-3xl font-extrabold text-[var(--dash-text)] {data.teaser
+					class="text-center text-2xl font-extrabold text-[var(--dash-text)] sm:text-3xl {data.teaser
 						? 'lg:text-left lg:text-2xl'
-						: 'mt-6'}"
+						: 'sm:mt-6'}"
 				>
 					{#if step === 'code'}
 						Enter your code
@@ -350,17 +350,8 @@
 						</div>
 					</div>
 
-					<div class="flex items-center justify-between">
-						<div class="text-sm">
-							<a
-								href={resolve('forgot-password')}
-								class="font-medium text-[var(--dash-primary)] hover:opacity-80"
-							>
-								Forgot your password?
-							</a>
-						</div>
-					</div>
-
+					<!-- The button follows the fields directly: with a phone's keyboard
+					     open there is room for little more than the fields and it. -->
 					<div>
 						<button
 							type="submit"
@@ -374,6 +365,15 @@
 								Sign in
 							{/if}
 						</button>
+					</div>
+
+					<div class="text-center text-sm">
+						<a
+							href={resolve('forgot-password')}
+							class="font-medium text-[var(--dash-primary)] hover:opacity-80"
+						>
+							Forgot your password?
+						</a>
 					</div>
 				</form>
 			{/if}
