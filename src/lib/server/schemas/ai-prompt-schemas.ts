@@ -1000,22 +1000,25 @@ export const askProjectInterviewQuestionsSchema = z.object({
 /**
  * Schema for write_project_from_interview.
  *
- * Every text field is optional: an empty outcome is the correct answer when
- * the applicant gave none, and must not fail the draft.
+ * The other text fields are optional: an empty outcome is the correct answer
+ * when the applicant gave none, and must not fail the draft. The name, the
+ * description and the follow-ups are required: with every field optional,
+ * Gemini's structured output returned the name alone in most runs, and the
+ * draft came back without a description (llm:smoke, 2026-12-17).
  */
 export const writeProjectFromInterviewSchema = z.object({
-	name: z.string().optional().describe('Past-tense project name, at most 60 characters'),
+	name: z.string().describe('Past-tense project name, at most 60 characters'),
 	project_role: z.string().optional().describe('Their role on the project, or ""'),
-	description: z.string().optional().describe('First person, what it was and what they did'),
+	description: z.string().describe('First person, what it was and what they did'),
 	outcome: z.string().optional().describe('What changed, only from their answers'),
 	technologies: z.array(z.string()).optional().describe('Technologies they named for this project'),
 	outcomeFrom: z
 		.string()
 		.optional()
 		.describe('Verbatim quote of their answer the outcome rests on'),
-	followUps: interviewQuestionsField
-		.optional()
-		.describe('At most two questions for what the draft left out')
+	followUps: interviewQuestionsField.describe(
+		'At most two questions for what the draft left out; an empty list when nothing is'
+	)
 });
 
 export const aiPromptSchemas = {
