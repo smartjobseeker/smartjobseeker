@@ -98,6 +98,27 @@ describe('readTable', () => {
 		});
 	});
 
+	it('refuses an XLSX that names one long string in every cell', async () => {
+		const zip = new JSZip();
+		zip.file(
+			'xl/workbook.xml',
+			`<workbook xmlns:r="r"><sheets><sheet name="S" r:id="rId1"/></sheets></workbook>`
+		);
+		zip.file(
+			'xl/_rels/workbook.xml.rels',
+			`<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>`
+		);
+		zip.file('xl/sharedStrings.xml', `<sst><si><t>${'x'.repeat(200_000)}</t></si></sst>`);
+		const row = Array.from({ length: 60 }, () => '<c t="s"><v>0</v></c>').join('');
+		zip.file(
+			'xl/worksheets/sheet1.xml',
+			`<worksheet><sheetData>${Array.from({ length: 3 }, () => `<row>${row}</row>`).join('')}</sheetData></worksheet>`
+		);
+		const file = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+		expect(file.length).toBeLessThan(10_000);
+		await expect(readTable('jobs.xlsx', file)).rejects.toThrow(/more text than we read/);
+	});
+
 	it('refuses an XLSX that is not a ZIP', async () => {
 		await expect(readTable('jobs.xlsx', bytes('not a zip'))).rejects.toThrow(/readable \.xlsx/);
 	});

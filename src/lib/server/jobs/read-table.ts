@@ -28,6 +28,16 @@ const MAX_COLUMNS = 60;
 /** One cell's text, so a pasted page in a cell cannot fill memory. */
 const MAX_CELL_CHARS = 50_000;
 
+/**
+ * All cells together. An XLSX cell refers to a shared string by number, so
+ * a small file can name one long string in every cell: the sheet is
+ * refused once its text passes this, while it is read, not after.
+ */
+const MAX_TABLE_CHARS = 5_000_000;
+
+const TOO_MUCH_TEXT =
+	'That sheet holds more text than we read in one go. Split it into smaller files.';
+
 export class TableReadError extends Error {
 	constructor(message: string) {
 		super(message);
@@ -60,8 +70,16 @@ export async function readTable(filename: string, bytes: Uint8Array): Promise<Fo
 
 /** The first row with anything in it is the header; empty rows go. */
 function toTable(cells: string[][], sheet: string | null): FoundTable {
+	let total = 0;
 	const filled = cells
-		.map((row) => row.map((c) => c.slice(0, MAX_CELL_CHARS)))
+		.map((row) =>
+			row.map((c) => {
+				const cell = c.slice(0, MAX_CELL_CHARS);
+				total += cell.length;
+				if (total > MAX_TABLE_CHARS) throw new TableReadError(TOO_MUCH_TEXT);
+				return cell;
+			})
+		)
 		.filter((row) => row.some((c) => c.trim()));
 	if (filled.length < 2) {
 		throw new TableReadError('That sheet has no rows under its header.');
@@ -213,6 +231,7 @@ async function readXlsx(bytes: Uint8Array): Promise<{ name: string | null; cells
 				.map((_, t) => shared(t).text())
 				.get()
 				.join('')
+				.slice(0, MAX_CELL_CHARS)
 		);
 	});
 
@@ -235,6 +254,7 @@ async function readXlsx(bytes: Uint8Array): Promise<{ name: string | null; cells
 		const doc = xml(sheet.path);
 		if (!doc) continue;
 		const cells: string[][] = [];
+		let total = 0;
 		// Rows in file order. Their numbers are not kept: an empty row is
 		// dropped anyway, and a stray cell at row 1,048,576 must not make a
 		// million of them.
@@ -263,6 +283,9 @@ async function readXlsx(bytes: Uint8Array): Promise<{ name: string | null; cells
 						const style = Number(cell.attr('s') ?? -1);
 						value = v && dateStyles.has(style) ? (excelDate(Number(v)) ?? v) : v;
 					} else value = v;
+					value = value.slice(0, MAX_CELL_CHARS);
+					total += value.length;
+					if (total > MAX_TABLE_CHARS) throw new TableReadError(TOO_MUCH_TEXT);
 					row[col] = value;
 				});
 			cells.push(Array.from(row, (v) => v ?? ''));
