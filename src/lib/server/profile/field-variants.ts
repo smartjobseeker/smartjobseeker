@@ -648,14 +648,12 @@ export async function setWordingTemplates(opts: {
 			);
 	}
 	const now = new Date();
-	await db
-		.insert(profile_field_variant_templates)
-		.values(
-			owned.map((templateId) => ({
-				variant_id: variantId,
-				template_id: templateId,
-				date_created: now
-			}))
-		);
+	await db.insert(profile_field_variant_templates).values(
+		owned.map((templateId) => ({
+			variant_id: variantId,
+			template_id: templateId,
+			date_created: now
+		}))
+	);
 	return true;
 }

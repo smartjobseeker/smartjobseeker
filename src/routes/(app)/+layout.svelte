@@ -166,8 +166,8 @@
 					class="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--dash-warning-border)] bg-[var(--dash-warning-light)] px-4 py-2.5 text-[var(--dash-text)]"
 				>
 					<span class="flex-1">
-						A change you approved updated this page while you were editing it, so your edit
-						here was not saved.
+						A change you approved updated this page while you were editing it, so your edit here was
+						not saved.
 					</span>
 					<button
 						type="button"
