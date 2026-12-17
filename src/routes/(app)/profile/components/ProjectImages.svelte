@@ -12,17 +12,14 @@
 	 *
 	 * Most projects have no logo, and a role's project borrows its employer's,
 	 * so the logo is a link until one is set rather than an empty box.
+	 *
+	 * A click on a screenshot opens it full size, where the arrow keys step
+	 * through the rest; only the grip in its corner drags it.
 	 */
 	import { flip } from 'svelte/animate';
-	import { dndzone } from 'svelte-dnd-action';
+	import { dragHandle, dragHandleZone } from 'svelte-dnd-action';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import {
-		faExpand,
-		faGripVertical,
-		faImage,
-		faStar,
-		faTimes
-	} from '@fortawesome/free-solid-svg-icons';
+	import { faGripVertical, faImage, faStar, faTimes } from '@fortawesome/free-solid-svg-icons';
 	import MediaUpload from '#lib/components/MediaUpload.svelte';
 	import MediaPicker from '#lib/components/media/MediaPicker.svelte';
 	import ImageLightbox from '#lib/components/media/ImageLightbox.svelte';
@@ -169,7 +166,7 @@
 	<h2 class="mb-2 text-lg font-semibold text-[var(--dash-text)]">Screenshots</h2>
 	<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
 		Pictures of the project for your portfolio site, not used for job search or scoring. The first
-		is the cover; drag them to change the order.
+		is the cover; drag one by its grip to change the order, or click it to see it full size.
 	</p>
 
 	{#if error}
@@ -180,7 +177,7 @@
 		{#if gallery.length > 0}
 			<div
 				class="flex flex-wrap gap-3"
-				use:dndzone={{
+				use:dragHandleZone={{
 					items: gallery,
 					flipDurationMs: flipMs,
 					type: `gallery-${entityType}-${entityId}`,
@@ -192,14 +189,20 @@
 			>
 				{#each gallery as tile, i (tile.id)}
 					<figure animate:flip={{ duration: flipMs }} class="group relative m-0">
-						<img
-							src={tile.url}
-							alt={tile.alt || `Screenshot ${i + 1}`}
-							class="h-28 w-44 cursor-grab rounded-lg border-2 object-cover active:cursor-grabbing {i ===
-							0
-								? 'border-[var(--dash-primary)]'
-								: 'border-[var(--dash-border)]'}"
-						/>
+						<button
+							type="button"
+							onclick={() => (previewIndex = i)}
+							class="block cursor-zoom-in rounded-lg"
+							title="View full size"
+						>
+							<img
+								src={tile.url}
+								alt={tile.alt || `Screenshot ${i + 1}`}
+								class="h-28 w-44 rounded-lg border-2 object-cover {i === 0
+									? 'border-[var(--dash-primary)]'
+									: 'border-[var(--dash-border)]'}"
+							/>
+						</button>
 						{#if i === 0}
 							<span
 								class="absolute top-1.5 left-1.5 rounded bg-[var(--dash-primary)] px-1.5 py-0.5 text-[10px] font-semibold text-white"
@@ -208,29 +211,22 @@
 							</span>
 						{/if}
 						<span
-							class="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded bg-black/40 text-white opacity-0 transition-opacity group-hover:opacity-100"
-							aria-hidden="true"
+							use:dragHandle
+							class="absolute top-1.5 right-1.5 flex h-6 w-6 cursor-grab touch-none items-center justify-center rounded bg-black/50 text-white opacity-70 transition-opacity group-hover:opacity-100 hover:bg-black/70 focus-visible:opacity-100 active:cursor-grabbing"
+							aria-label="Drag screenshot {i + 1} to reorder"
+							title="Drag to reorder"
 						>
 							<FontAwesomeIcon icon={faGripVertical} class="h-3 w-3" />
 						</span>
 						<figcaption
-							class="absolute inset-x-1.5 bottom-1.5 flex gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+							class="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
 						>
-							<button
-								type="button"
-								onclick={() => (previewIndex = i)}
-								class="flex h-6 w-6 items-center justify-center rounded bg-black/60 text-white hover:bg-black/80"
-								aria-label="View screenshot {i + 1} full size"
-								title="View full size"
-							>
-								<FontAwesomeIcon icon={faExpand} class="h-3 w-3" />
-							</button>
 							{#if i > 0}
 								<button
 									type="button"
 									onclick={() => makeCover(tile)}
 									disabled={busy}
-									class="flex h-6 items-center gap-1 rounded bg-black/60 px-1.5 text-[11px] text-white hover:bg-black/80"
+									class="pointer-events-auto flex h-6 items-center gap-1 rounded bg-black/60 px-1.5 text-[11px] text-white hover:bg-black/80"
 								>
 									<FontAwesomeIcon icon={faStar} class="h-2.5 w-2.5" />
 									Make cover
@@ -240,7 +236,7 @@
 								type="button"
 								onclick={() => remove(tile)}
 								disabled={busy}
-								class="ml-auto flex h-6 w-6 items-center justify-center rounded bg-[var(--dash-error)] text-white hover:opacity-80"
+								class="pointer-events-auto ml-auto flex h-6 w-6 items-center justify-center rounded bg-[var(--dash-error)] text-white hover:opacity-80"
 								aria-label="Remove screenshot {i + 1}"
 								title="Remove"
 							>
