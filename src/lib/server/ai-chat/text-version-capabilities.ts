@@ -168,7 +168,7 @@ function subjectFor(kind: TextKind): string {
 			);
 		case 'cheat_sheet':
 			return (
-				`One interview cheat sheet from Interview Prep. Not the letter whose type is ` +
+				`One interview cheat sheet from the profile's Cheat Sheets. Not the letter whose type is ` +
 				`also called "cheat sheet": that one is a letter on an application, and ` +
 				`add_letter_version writes it.`
 			);

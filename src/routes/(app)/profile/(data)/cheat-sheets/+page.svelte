@@ -4,7 +4,6 @@
 	import {
 		faArrowsUpDown,
 		faCircleNotch,
-		faComments,
 		faGripVertical,
 		faPlus,
 		faStickyNote,
@@ -12,11 +11,11 @@
 	} from '@fortawesome/free-solid-svg-icons';
 	import { dragHandleZone, dragHandle } from 'svelte-dnd-action';
 	import { flip } from 'svelte/animate';
-	import Card from '../../components/Card.svelte';
-	import EmptyState from '../../profile/components/EmptyState.svelte';
-	import ItemCard from '../../profile/components/ItemCard.svelte';
-	import EntryMeta from '../../profile/components/EntryMeta.svelte';
-	import ConfirmModal from '../../profile/components/ConfirmModal.svelte';
+	import Card from '../../../components/Card.svelte';
+	import EmptyState from '../../components/EmptyState.svelte';
+	import ItemCard from '../../components/ItemCard.svelte';
+	import EntryMeta from '../../components/EntryMeta.svelte';
+	import ConfirmModal from '../../components/ConfirmModal.svelte';
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 
@@ -24,9 +23,12 @@
 	 * The general cheat sheets: notes for every interview rather than one
 	 * application ("Intro talk", "Strengths and weaknesses", a pitch).
 	 *
-	 * Stories used to be here too, beside them. They moved to the profile, under
-	 * the role or project each is about (planning/STORIES-ON-THE-PROFILE.md in
-	 * sjs-ops), and the page says where.
+	 * This was Interview Prep, under Applying, with the stories beside them. The
+	 * stories moved to the profile first, under the role or project each is
+	 * about, and the sheets followed to the tab next to them, since both are the
+	 * applicant's own material rather than one application's
+	 * (planning/STORIES-ON-THE-PROFILE.md in sjs-ops). The old address
+	 * redirects here.
 	 */
 	let { data }: { data: PageData } = $props();
 
@@ -56,7 +58,7 @@
 			const result = await response.json();
 			if (response.ok && result.sheet?.id) {
 				await goto(
-					resolve('/(app)/applications/interview/cheatsheets/[id]', {
+					resolve('/(app)/profile/(data)/cheat-sheets/[id]', {
 						id: String(result.sheet.id)
 					})
 				);
@@ -158,7 +160,7 @@
 </script>
 
 <svelte:head>
-	<title>Interview Prep - Smart Job Seeker</title>
+	<title>Cheat Sheets - Smart Job Seeker</title>
 </svelte:head>
 
 {#snippet addButton()}
@@ -176,8 +178,8 @@
 <div class="space-y-6">
 	<div class="flex items-center justify-between gap-3">
 		<div class="flex items-center gap-3">
-			<FontAwesomeIcon icon={faComments} class="h-7 w-7 text-[var(--dash-primary)]" />
-			<h2 class="text-2xl font-bold text-[var(--dash-text)]">Interview Prep</h2>
+			<FontAwesomeIcon icon={faStickyNote} class="h-7 w-7 text-[var(--dash-primary)]" />
+			<h2 class="text-2xl font-bold text-[var(--dash-text)]">Cheat Sheets</h2>
 		</div>
 		{#if cheatsheets.length > 0}
 			{@render addButton()}
@@ -185,14 +187,8 @@
 	</div>
 
 	<p class="text-sm text-[var(--dash-text-secondary)]">
-		Cheat sheets for every interview: your intro, strengths and weaknesses, your pitch. Notes for
-		one application go on that application. Your STAR stories are on your profile, under
-		<a
-			href={resolve('/(app)/profile/(data)/stories')}
-			class="text-[var(--dash-primary)] hover:underline"
-		>
-			Stories
-		</a>.
+		Cheat sheets for every interview: your intro, strengths and weaknesses, your pitch. A cheat
+		sheet for one application goes on that application.
 		<a
 			href={resolve('/(site)/guide/[slug]', { slug: 'interview-prep' })}
 			class="text-[var(--dash-primary)] hover:underline"
@@ -285,7 +281,7 @@
 			{#each cheatsheets as sheet (sheet.id)}
 				<ItemCard
 					id={sheet.id}
-					href={resolve('/(app)/applications/interview/cheatsheets/[id]', {
+					href={resolve('/(app)/profile/(data)/cheat-sheets/[id]', {
 						id: String(sheet.id)
 					})}
 					icon={faStickyNote}

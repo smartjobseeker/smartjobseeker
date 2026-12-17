@@ -15,7 +15,8 @@ role's page and it starts out linked. Linked, the AI writes from that role's or
 project's details instead of guessing. A story about nothing in particular is
 fine too. Stories never print on a CV.
 
-**Cheat sheets** are in **[Interview Prep](/applications/interview)**, and are
+**Cheat sheets** are on your profile too, under
+**[Cheat Sheets](/profile/cheat-sheets)**, next to Stories, and are
 free-form: how you introduce yourself, topics to have fresh in mind, questions
 to ask them, numbers you keep forgetting. Notes for one application go on that
 application instead.

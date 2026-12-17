@@ -159,7 +159,7 @@ const { TEXT_CREATE_CAPABILITIES, TEXT_CREATE_CAPABILITY_NAMES, isTextCreateCapa
 	await import('../text-create-capabilities');
 
 const ACTOR = { profileId: 12, isStaff: false };
-const PROFILE = { id: 12, label: 'their Interview Prep' };
+const PROFILE = { id: 12, label: 'their Cheat Sheets' };
 const APPLICATION = { id: OWNED_APPLICATION, label: 'Staff Engineer at Acme' };
 
 /** The target each capability is called with: an application, or the profile. */
@@ -222,7 +222,7 @@ describe('which of the two cheat sheets a create starts', () => {
 	it('sends a cheat sheet for one application to the application, from both tools', () => {
 		// Two tools start something the applicant calls a cheat sheet. An agent
 		// asked for one about a single company picked add_cheat_sheet, the tool
-		// named after the thing, and the sheet landed in Interview Prep among the
+		// named after the thing, and the sheet landed among the profile's, with the
 		// ones meant for every application. Each contract has to say where the
 		// other kind goes, near the top, where a model choosing a tool reads.
 		const general = TEXT_CREATE_CAPABILITIES.add_cheat_sheet.contract;
@@ -314,7 +314,7 @@ describe('what a create is allowed to decide', () => {
 	it('tells the agent its job is only half done', () => {
 		const note = TEXT_CREATE_CAPABILITIES.add_cheat_sheet.appliedNote?.(
 			{ id: 77, label: 'Freelance vs. permanent' },
-			{ name: 'Interview Prep', path: '/applications/interview' }
+			{ name: 'Cheat Sheets', path: '/profile/cheat-sheets' }
 		);
 		expect(note).toContain('EMPTY');
 		expect(note).toContain('add_cheat_sheet_version');
@@ -464,7 +464,7 @@ describe('apply', () => {
 
 		expect(inserted).toHaveBeenCalledWith('cheat_sheet', 12, 'Freelance vs. permanent');
 		// The row it made, not the profile it was added to. Without this the change
-		// log names "their Interview Prep" and nothing downstream can say which
+		// log names "their Cheat Sheets" and nothing downstream can say which
 		// sheet an accepted proposal produced, or write its first version.
 		// The path travels with it because only the row knows it, and the changes
 		// feed links the entry to it. Dropped, an agent's new text is the one row

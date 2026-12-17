@@ -512,8 +512,7 @@ const ALWAYS: ContextSource[] = [
 const EVERY_PAGE_CAPABILITIES: Capability[] = ['edit_directives'];
 
 const ROUTE_SCOPES: Record<string, RouteScope> = {
-	// Longest prefix wins, so /applications/[id] keeps its own scope and
-	// /applications/interview keeps the profile-only one it declares below. The
+	// Longest prefix wins, so /applications/[id] keeps its own scope. The
 	// rest — the list itself, /active, /salary, /texts, /new — inherit this,
 	// which is what each of them wants: every one is a view ACROSS applications.
 	'/applications': {
@@ -604,10 +603,10 @@ const ROUTE_SCOPES: Record<string, RouteScope> = {
 	// Same scope object, deliberately different hints: both pages want the
 	// applicant and their material, and a bare question means something
 	// different on each.
-	'/applications/interview': {
+	'/profile/cheat-sheets': {
 		...PROFILE_SCOPE,
 		hint: {
-			page: 'their interview preparation, which is not tied to one application',
+			page: 'their interview cheat sheets, the ones for every interview rather than one application',
 			subject: null
 		}
 	},

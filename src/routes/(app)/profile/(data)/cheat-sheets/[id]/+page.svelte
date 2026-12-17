@@ -80,7 +80,7 @@
 	// POST a form action and throw if it didn't succeed, so callers (wrapped in the
 	// timeline's run()) surface the failure instead of silently doing nothing.
 	async function postAction(action: string, fd: FormData) {
-		const res = await fetch(`/applications/interview/cheatsheets/${cheatSheetId}?/${action}`, {
+		const res = await fetch(`/profile/cheat-sheets/${cheatSheetId}?/${action}`, {
 			method: 'POST',
 			headers: { 'x-sveltekit-action': 'true' },
 			body: fd
@@ -172,20 +172,20 @@
 </script>
 
 <svelte:head>
-	<title>Interview cheat sheet - Smart Job Seeker</title>
+	<title>Cheat sheet - Smart Job Seeker</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl space-y-6">
 	<a
-		href={resolve('applications/interview')}
+		href={resolve('/(app)/profile/(data)/cheat-sheets')}
 		class="inline-flex items-center gap-2 text-sm text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
 	>
-		<FontAwesomeIcon icon={faArrowLeft} class="h-3.5 w-3.5" /> Back to interview prep
+		<FontAwesomeIcon icon={faArrowLeft} class="h-3.5 w-3.5" /> Back to cheat sheets
 	</a>
 
 	<div class="flex items-center gap-3">
 		<FontAwesomeIcon icon={faStickyNote} class="h-6 w-6 text-[var(--dash-primary)]" />
-		<h2 class="text-xl font-bold text-[var(--dash-text)]">Interview cheat sheet</h2>
+		<h2 class="text-xl font-bold text-[var(--dash-text)]">Cheat sheet</h2>
 	</div>
 
 	{#if form?.error}

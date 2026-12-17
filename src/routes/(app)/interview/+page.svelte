@@ -1,5 +1,5 @@
 <script lang="ts">
-	// This page redirects to /applications/interview
+	// This page redirects to /profile/cheat-sheets
 </script>
 
 <p>Redirecting...</p>

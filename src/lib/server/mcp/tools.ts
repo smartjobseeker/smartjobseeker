@@ -779,7 +779,7 @@ questions — is not here. That is list_texts, with this application_id.`,
 		name: 'list_texts',
 		description: `The texts the applicant is drafting with the app's own AI editors: cover
 letters and answers to application questions, STAR stories (on the profile's
-Stories page), and interview cheat sheets (from Interview Prep).
+Stories page), and interview cheat sheets (on its Cheat Sheets page).
 
 Each is a text with an append-only timeline of versions beside it. The
 applicant uses the version they want from that timeline and the others stay as
@@ -798,9 +798,9 @@ Two fields decide what is worth doing:
 Ids are per kind. Letter 12, question 12 and story 12 are three unrelated
 things, so an id is only ever usable with the kind it came back under. Note
 also that a letter's own type can be "cheat sheet" — that is a letter on an
-application, and it is not one of the Interview Prep cheat sheets. A cheat sheet
-for one application lives there, as a letter; Interview Prep holds only the
-ones that serve every application alike.`,
+application, and it is not one of the profile's cheat sheets. A cheat sheet for
+one application lives there, as a letter; the profile's Cheat Sheets page holds
+only the ones that serve every application alike.`,
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -1110,8 +1110,8 @@ export function instructionsFor(readScope: McpReadScope = 'documents'): string {
 			`public with the *_resume_version tools; what prints on one is the tag_* ` +
 			`tools. Making one applies at once; the other three are requests. Templates ` +
 			`and PDF exports there are theirs to do. The letters and answers on an ` +
-			`application's texts tab, the stories under Stories, the cheat sheets in ` +
-			`Interview Prep, and ` +
+			`application's texts tab, the stories under Stories, the cheat sheets under ` +
+			`Cheat Sheets, and ` +
 			`the blog posts under Posts, ` +
 			`are readable with list_texts and read_text, and each can take a NEW VERSION ` +
 			`— which is a proposal in that text's timeline, not a change to the text. ` +

@@ -3,10 +3,13 @@
  *
  * A story started from a role's page arrives linked to that role, is listed
  * under the role on the profile's Stories page, and can be unlinked from its
- * editor. The editor's old address under Interview Prep still opens it.
+ * editor. The editor's old address under Interview Prep still opens it, and
+ * Interview Prep itself, whose cheat sheets followed the stories to the
+ * profile, sends its visitors to the Cheat Sheets tab.
  * (planning/STORIES-ON-THE-PROFILE.md in sjs-ops.)
  *
- * Self-contained: it writes one story of its own and deletes it again.
+ * Self-contained: it writes one story and one cheat sheet of its own and
+ * deletes them again.
  *
  * Prerequisites: dev stack running, test user seeded (see browser.test.ts).
  */
@@ -16,6 +19,8 @@ import { loginViaUI, useBrowser } from './browser';
 import { sql } from './db';
 
 const TITLE = 'Stories e2e probe: onboarding a new developer';
+/** The cheat sheet the second case starts, deleted afterwards. */
+let createdSheet: number | null = null;
 
 describe('stories on the profile', () => {
 	const b = useBrowser();
@@ -28,6 +33,7 @@ describe('stories on the profile', () => {
 
 	afterAll(() => {
 		sql(`DELETE FROM project_stories WHERE title = '${TITLE.replace(/'/g, "''")}'`);
+		if (createdSheet) sql(`DELETE FROM cheat_sheets WHERE id = ${createdSheet}`);
 	});
 
 	it('writes a story from a role, lists it under the role, and unlinks it', async () => {
@@ -83,11 +89,43 @@ describe('stories on the profile', () => {
 			)
 			.toBe('none');
 
-		// Interview Prep keeps the cheat sheets and points at the stories.
+		// Interview Prep's address now opens the Cheat Sheets tab, beside Stories.
 		await page.goto('/applications/interview');
 		await page.waitForLoadState('networkidle');
+		expect(new URL(page.url()).pathname).toBe('/profile/cheat-sheets');
+		expect(await page.getByRole('heading', { name: 'Cheat Sheets', exact: true }).count()).toBe(1);
 		expect(await page.getByText(TITLE).count()).toBe(0);
 		expect(await page.locator('a[href="/profile/stories"]').count()).toBeGreaterThan(0);
+		// No sidebar entry points at the old page.
+		expect(await page.locator('a[href="/applications/interview"]').count()).toBe(0);
+
+		expect(errors).toEqual([]);
+	});
+
+	it('starts a cheat sheet from its tab, and the editor answers at its old address', async () => {
+		const page = b.page;
+
+		await page.goto('/profile/cheat-sheets');
+		await page.waitForLoadState('networkidle');
+		const add = page.getByRole('button', { name: /Add cheat sheet/ }).first();
+		for (let attempt = 1; attempt <= 3 && !/\/cheat-sheets\/\d+$/.test(page.url()); attempt++) {
+			await add.click();
+			await page.waitForURL(/\/profile\/cheat-sheets\/\d+$/, { timeout: 5000 }).catch(() => {});
+		}
+		const sheetId = new URL(page.url()).pathname.split('/').pop();
+		expect(sheetId).toMatch(/^\d+$/);
+		createdSheet = Number(sheetId);
+		await page.waitForLoadState('networkidle');
+		expect(await page.getByRole('heading', { name: 'Cheat sheet', exact: true }).count()).toBe(1);
+		expect(
+			await page
+				.locator('a[href="/profile/cheat-sheets"]', { hasText: 'Back to cheat sheets' })
+				.count()
+		).toBe(1);
+
+		await page.goto(`/applications/interview/cheatsheets/${sheetId}`);
+		await page.waitForLoadState('networkidle');
+		expect(new URL(page.url()).pathname).toBe(`/profile/cheat-sheets/${sheetId}`);
 
 		expect(errors).toEqual([]);
 	});

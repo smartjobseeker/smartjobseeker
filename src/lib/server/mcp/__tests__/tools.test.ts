@@ -286,7 +286,7 @@ describe('how a write names its row', () => {
 		// its targeting instead, which knows the application it was made under.
 		const PROFILE_PAGES: Record<string, { name: string; path: string }> = {
 			add_story: { name: 'Stories', path: '/profile/stories' },
-			add_cheat_sheet: { name: 'Interview Prep', path: '/applications/interview' },
+			add_cheat_sheet: { name: 'Cheat Sheets', path: '/profile/cheat-sheets' },
 			add_post: { name: 'Posts', path: '/profile/posts' }
 		};
 		for (const capability of TEXT_CREATE_CAPABILITY_NAMES) {
@@ -626,7 +626,7 @@ describe('the texts, in the tool list', () => {
 	});
 
 	it('tells a client that the areas list is not the whole truth', () => {
-		// APP_AREAS says Interview Prep and the application's documents have no
+		// APP_AREAS said Interview Prep and the application's documents have no
 		// tool here, which stopped being true. An agent that believes it refuses
 		// work it can do.
 		expect(instructionsFor()).toContain('list_texts');

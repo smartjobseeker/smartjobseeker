@@ -174,8 +174,8 @@ describe('scopeForRoute', () => {
 	});
 
 	it('does not confuse a sibling route with a prefix match', () => {
-		// "/applications/interview" must not match "/applications/[id]".
-		expect(scopeForRoute('/(app)/applications/interview').entity).toBeNull();
+		// "/applications/salary" must not match "/applications/[id]".
+		expect(scopeForRoute('/(app)/applications/salary').entity).toBeNull();
 	});
 
 	/**
@@ -205,9 +205,6 @@ describe('scopeForRoute', () => {
 		// Longest-prefix, so the more specific rows still win.
 		it('does not swallow the routes that declare their own scope', () => {
 			expect(scopeForRoute('/(app)/applications/[id]').entity).toBe('application');
-			expect(scopeForRoute('/(app)/applications/interview').sources).not.toContain(
-				'application_pipeline'
-			);
 		});
 
 		// Nothing competes with it for room here, unlike on a detail page where
@@ -354,7 +351,7 @@ describe('resolveChatContext — orientation blocks', () => {
 		['/(app)/applications', {}],
 		['/(app)/applications/[id]', { id: '42' }],
 		['/(app)/applications/active', {}],
-		['/(app)/applications/interview', {}],
+		['/(app)/profile/(data)/cheat-sheets', {}],
 		['/(app)/jobs/[id]', { id: '9' }],
 		['/(app)/profile', {}],
 		['/(app)/some/page/nobody/scoped', {}]
@@ -483,7 +480,7 @@ describe('resolveChatContext — orientation blocks', () => {
 		});
 		const interview = await resolveChatContext({
 			...base,
-			routeId: '/(app)/applications/interview',
+			routeId: '/(app)/profile/(data)/cheat-sheets',
 			params: {}
 		});
 

@@ -101,8 +101,8 @@ export const APP_AREAS: readonly AppArea[] = [
 		what: 'STAR interview stories, each with its own AI editor'
 	},
 	{
-		name: 'Interview Prep',
-		path: '/applications/interview',
+		name: 'Cheat Sheets',
+		path: '/profile/cheat-sheets',
 		what: 'cheat sheets for every interview'
 	},
 	{

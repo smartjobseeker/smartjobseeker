@@ -131,7 +131,7 @@ describe('formatAbilityManifest', () => {
 
 		// And the pages themselves are still named, which is the answer a person
 		// asking "can it rewrite my cover letter" should get.
-		expect(TEXT).toContain('/applications/interview');
+		expect(TEXT).toContain('/profile/cheat-sheets');
 	});
 
 	it('says where each one becomes possible', () => {
@@ -222,7 +222,7 @@ describe('formatAbilityManifest', () => {
 		// email address is answered with a page to go and ask on. Raised to 3,050
 		// when role projects joined the hideable sections, at 3,049. Raised to
 		// 3,110 when stories moved to the profile and became an area of their own
-		// beside Interview Prep's cheat sheets, at 3,107.
+		// beside the cheat sheets, at 3,107.
 		expect(TEXT.length).toBeLessThanOrEqual(3110);
 	});
 });

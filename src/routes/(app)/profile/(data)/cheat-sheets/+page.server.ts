@@ -13,8 +13,8 @@ export const load: PageServerLoad = async ({ parent }) => {
 
 	const profileId = layoutData.selectedProfile.id;
 
-	// Only the general cheat sheets. Stories moved to the profile, under the
-	// role or project they are about (planning/STORIES-ON-THE-PROFILE.md).
+	// The general cheat sheets, the ones for every interview. One for a single
+	// application is a letter on that application.
 	const cheatsheets = await db.query.cheat_sheets.findMany({
 		where: eq(cheat_sheets.profile_id, profileId),
 		orderBy: asc(cheat_sheets.sort)
@@ -22,7 +22,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 
 	// Label for the assistant's "I can see this page" chip. The context itself is
 	// resolved server-side from the route — see ai-chat/chat-context.ts.
-	const chatContext = { label: 'Interview prep' };
+	const chatContext = { label: 'Cheat sheets' };
 
 	return {
 		cheatsheets,

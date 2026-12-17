@@ -132,12 +132,9 @@
 					label: 'Salary Prep',
 					href: '/applications/salary',
 					icon: faMoneyBillWave
-				},
-				{
-					label: 'Interview Prep',
-					href: '/applications/interview',
-					icon: faComments
 				}
+				// Interview Prep was here. Its stories and cheat sheets are tabs of
+				// Profile Data now: the applicant's own material, not one application's.
 			]
 		},
 		{
@@ -155,6 +152,7 @@
 						'/profile/skills',
 						'/profile/side-projects',
 						'/profile/stories',
+						'/profile/cheat-sheets',
 						'/profile/languages',
 						'/profile/references'
 					]

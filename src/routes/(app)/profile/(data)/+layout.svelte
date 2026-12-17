@@ -12,6 +12,7 @@
 		faEye,
 		faGlobe,
 		faGraduationCap,
+		faStickyNote,
 		faUser,
 		faUserFriends,
 		faWrench
@@ -26,6 +27,7 @@
 		{ label: 'Experience', href: '/profile/work-experience', icon: faBriefcase },
 		{ label: 'Side Projects', href: '/profile/side-projects', icon: faCode },
 		{ label: 'Stories', href: '/profile/stories', icon: faBook },
+		{ label: 'Cheat Sheets', href: '/profile/cheat-sheets', icon: faStickyNote },
 		{ label: 'Education', href: '/profile/education', icon: faGraduationCap },
 		{ label: 'Certificates', href: '/profile/certificates', icon: faCertificate },
 		{ label: 'Languages', href: '/profile/languages', icon: faGlobe },

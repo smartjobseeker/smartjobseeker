@@ -69,7 +69,7 @@ const FLAG_USES: Record<string, string> = {
 		'the retrieval record under the viewer own text',
 	'(app)/applications/[id]/texts/questions/[qid]/+page.server.ts':
 		'the retrieval record under the viewer own answer',
-	'(app)/applications/interview/cheatsheets/[id]/+page.server.ts':
+	'(app)/profile/(data)/cheat-sheets/[id]/+page.server.ts':
 		'the retrieval record under the viewer own cheat sheet',
 	'(app)/profile/(data)/stories/[id]/+page.server.ts':
 		'the retrieval record under the viewer own story',

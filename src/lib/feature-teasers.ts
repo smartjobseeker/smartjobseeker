@@ -111,7 +111,9 @@ export const featureTeasers: FeatureTeaser[] = [
 		}
 	},
 	{
-		path: '/applications/interview',
+		// Stories and cheat sheets are both profile tabs now; the teaser covers the
+		// sheets, and Stories gets the profile's.
+		path: '/profile/cheat-sheets',
 		title: 'Interview Prep',
 		pitch:
 			'Most interview questions are not new. Write your answers once, and keep them for every interview after.',

@@ -14,7 +14,7 @@
  * own. What is new here is that the four kinds are addressed together, because
  * an agent asked to "sharpen the answers on this application" should not have
  * to know that two of them live under /applications, the stories under
- * /profile/stories and the cheat sheets under /applications/interview.
+ * /profile/stories and the cheat sheets under /profile/cheat-sheets.
  *
  * Each kind still writes its own query rather than being generated from a table
  * binding. `entity-versions.ts` records what generating over Drizzle table
@@ -223,10 +223,10 @@ export type TextCreateDef = {
 	 * Where a text of this kind belongs, and where a look-alike goes instead.
 	 *
 	 * Two creates start something the applicant calls a cheat sheet: this
-	 * profile's Interview Prep sheet and a letter of type `cheat_sheet` on one
+	 * profile's general sheet and a letter of type `cheat_sheet` on one
 	 * application. An agent asked for "a cheat sheet for the call with Acme"
-	 * reaches for the tool named after the thing, so the sheet landed in
-	 * Interview Prep, among the ones meant for every application, more than once.
+	 * reaches for the tool named after the thing, so the sheet landed among the
+	 * profile's, the ones meant for every application, more than once.
 	 * Said near the top of the contract, on both sides, because that is the part
 	 * a model choosing between tools reads.
 	 */
@@ -506,7 +506,7 @@ const letterKind: CreatableKindDef = {
 		placement: `A cheat sheet for ONE application is started here, as letter_type
 cheat_sheet: prep for an interview, a call or a negotiation with that company,
 or anything that names its people, its contract or its role. Not with
-add_cheat_sheet, which is for Interview Prep sheets that serve every
+add_cheat_sheet, which is for the profile's Cheat Sheets, which serve every
 application alike.`,
 		decides: 'choice',
 		choices: LETTER_TYPE_CHOICES,
@@ -794,7 +794,7 @@ const storyKind: CreatableKindDef = {
 const cheatSheetKind: CreatableKindDef = {
 	kind: 'cheat_sheet',
 	noun: 'cheat sheet',
-	collection: { name: 'Interview Prep', path: '/applications/interview' },
+	collection: { name: 'Cheat Sheets', path: '/profile/cheat-sheets' },
 	versions: CHEATSHEET_VERSIONS,
 	list: async (profileId, opts) => {
 		const rows = await db.query.cheat_sheets.findMany({
@@ -808,7 +808,7 @@ const cheatSheetKind: CreatableKindDef = {
 			label: row.title || 'Untitled cheat sheet',
 			applicationId: null,
 			committed: row.content,
-			path: `/applications/interview/cheatsheets/${row.id}`
+			path: `/profile/cheat-sheets/${row.id}`
 		}));
 	},
 	read: async (id, profileId) => {
@@ -822,7 +822,7 @@ const cheatSheetKind: CreatableKindDef = {
 			label: row.title || 'Untitled cheat sheet',
 			applicationId: null,
 			committed: row.content,
-			path: `/applications/interview/cheatsheets/${row.id}`
+			path: `/profile/cheat-sheets/${row.id}`
 		};
 	},
 	create: {
@@ -857,7 +857,7 @@ with one, it is that kind.`,
 				label: row.title || 'Untitled cheat sheet',
 				applicationId: null,
 				committed: null,
-				path: `/applications/interview/cheatsheets/${row.id}`
+				path: `/profile/cheat-sheets/${row.id}`
 			};
 		},
 
