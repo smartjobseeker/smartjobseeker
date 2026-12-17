@@ -27,7 +27,7 @@
 	the line under an open alternative says so, because "add an alternative
 	summary" otherwise reads as "change my summary".
 
-	Under an open alternative, "Used by" lists the library versions and which
+	Under an open alternative, "Used by version" lists the library versions and which
 	of them print it, and ticks one on or off. That is the version page's
 	picker (VersionWordings) seen from the other side, writing the same rows:
 	without it, finding out where a wording is used meant opening every
@@ -37,7 +37,7 @@
 <script lang="ts">
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
 	import type { Snippet } from 'svelte';
-	import { faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
+	import { faCircleInfo, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import LocaleTabs from '#lib/components/LocaleTabs.svelte';
 	import { BASE_LOCALE } from '#lib/resume-translations.ts';
@@ -153,8 +153,14 @@
 
 	const inputClass =
 		'w-full px-3 py-2 border border-[var(--dash-border)] rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--dash-primary)] focus:border-transparent';
-	const smallInputClass =
-		'w-full px-2.5 py-1.5 text-sm border border-[var(--dash-border)] rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--dash-primary)] focus:border-transparent';
+	// The settings under an open alternative: a size below the text they are about.
+	const metaLabelClass = 'text-[11px] leading-tight text-[var(--dash-text-secondary)]';
+	const metaInputClass =
+		'w-full px-2 py-1 text-xs bg-[var(--dash-card)] border border-[var(--dash-border)] rounded focus:outline-none focus:ring-1 focus:ring-[var(--dash-primary)] focus:border-transparent';
+	const chipClass = 'rounded-full border px-2 py-0.5 text-[11px] transition-colors';
+	const chipOn = 'border-[var(--dash-primary)] bg-[var(--dash-primary)] text-white';
+	const chipOff =
+		'border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text-muted)] hover:border-[var(--dash-primary)]';
 
 	const status = $derived(
 		canTranslate ? translations.statusFor(target.entity, target.id, target.field) : 'idle'
@@ -236,12 +242,11 @@
 		if (failed) wordingError = failed;
 	}
 
-	// Only a printed field can be picked per version; About Me has wordings
-	// that no document shows.
+	// Only a printed field can be picked per version or be a template's
+	// default; About Me has wordings that no document shows.
+	const printed = $derived(canWord && isPrintedVariantField(entity, field));
 	const libraryVersions = $derived(
-		canWord && isPrintedVariantField(entity, field)
-			? wordings.versions.filter((v) => v.application_id === null)
-			: []
+		printed ? wordings.versions.filter((v) => v.application_id === null) : []
 	);
 	const versionName = (versionId: number) =>
 		wordings.versions.find((v) => v.id === versionId)?.name ?? 'another version';
@@ -367,122 +372,158 @@
 	</div>
 
 	{#if current && draft}
-		<div class="mt-1.5 grid gap-1.5 sm:grid-cols-2">
-			<label class="block">
-				<span class="mb-0.5 block text-xs text-[var(--dash-text-secondary)]">Name</span>
+		<!--
+			The wording's settings, in one panel under its text and smaller than
+			it: the text is what the alternative is, the rest says where it goes.
+			A label column rather than labels above, so each line reads as one
+			statement ("Used by version: Backend CV") at a glance.
+		-->
+		<div
+			class="mt-2 grid grid-cols-1 items-center gap-x-3 gap-y-1.5 rounded-md border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2.5 py-2 sm:grid-cols-[max-content_1fr]"
+		>
+			<label class="contents">
+				<span class={metaLabelClass}>Name</span>
 				<input
 					type="text"
 					value={draft.label}
 					oninput={(e) => wordings.edit(current.id, { label: e.currentTarget.value })}
 					onblur={() => wordings.flush(current.id)}
 					placeholder="e.g. “Backend-leaning”"
-					class={smallInputClass}
+					class={metaInputClass}
 				/>
 			</label>
-			<label class="block">
-				<span class="mb-0.5 block text-xs text-[var(--dash-text-secondary)]">
-					When to use (tailored CVs)
-				</span>
+			<label class="contents">
+				<span class={metaLabelClass}>Use when tailoring for these kinds of jobs</span>
 				<input
 					type="text"
 					value={draft.note}
 					oninput={(e) => wordings.edit(current.id, { note: e.currentTarget.value })}
 					onblur={() => wordings.flush(current.id)}
 					placeholder="e.g. “agency and consultancy roles”"
-					class={smallInputClass}
+					class={metaInputClass}
 				/>
 			</label>
-		</div>
-		{#if wordings.templates.length > 0}
-			{@const inTemplates = wordings.templatesOf(current.id)}
-			<div class="mt-1.5 flex flex-wrap items-center gap-1" role="group" aria-label="Default in">
-				<span class="mr-0.5 text-xs text-[var(--dash-text-secondary)]">Default in</span>
-				{#each wordings.templates as t (t.id)}
-					{@const on = inTemplates.includes(t.id)}
-					<button
-						type="button"
-						aria-pressed={on}
-						title={on
-							? `A document in ${t.name} uses this wording unless its version picks another`
-							: `Use this wording in ${t.name} when the version picks none`}
-						onclick={() => setDefaultIn(current, t.id, !on)}
-						class="rounded-full border px-2 py-0.5 text-[11px] transition-colors
-							{on
-							? 'border-[var(--dash-primary)] bg-[var(--dash-primary)] text-white'
-							: 'border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:border-[var(--dash-primary)]'}"
-					>
-						{t.name}
-					</button>
-				{/each}
-			</div>
-		{/if}
-		{#if libraryVersions.length > 0}
-			{@const uses = wordings.usesOf(current.id)}
-			{@const tailored = uses.filter((u) =>
-				wordings.versions.some((v) => v.id === u.version_id && v.application_id !== null)
-			).length}
-			<div class="mt-1.5 flex flex-wrap items-center gap-1" role="group" aria-label="Used by">
-				<span class="mr-0.5 text-xs text-[var(--dash-text-secondary)]">Used by</span>
-				{#each libraryVersions as ver (ver.id)}
-					{@const use = uses.find((u) => u.version_id === ver.id)}
-					{@const inherited = use?.from != null}
-					<button
-						type="button"
-						aria-pressed={!!use}
-						title={!use
-							? `Print this wording in ${ver.name}`
-							: inherited
-								? `${ver.name} builds on ${versionName(use.from!)}, which uses this wording. Click to print the field's own text in ${ver.name} instead`
-								: `${ver.name} prints this wording. Click to print the field's own text instead`}
-						onclick={() => setUsedBy(current, ver.id, !use)}
-						class="rounded-full border px-2 py-0.5 text-[11px] transition-colors
-							{!use
-							? 'border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:border-[var(--dash-primary)]'
-							: inherited
-								? 'border-dashed border-[var(--dash-primary)] text-[var(--dash-primary)]'
-								: 'border-[var(--dash-primary)] bg-[var(--dash-primary)] text-white'}"
-					>
-						{ver.name}
-					</button>
-				{/each}
-				{#if tailored > 0}
-					<span class="ml-0.5 text-[11px] text-[var(--dash-text-muted)]">
-						and {tailored} tailored CV{tailored === 1 ? '' : 's'}
+			{#if printed}
+				{@const uses = wordings.usesOf(current.id)}
+				{@const tailored = uses.filter((u) =>
+					wordings.versions.some((v) => v.id === u.version_id && v.application_id !== null)
+				).length}
+				<span class={metaLabelClass}>Used by version</span>
+				{#if libraryVersions.length > 0}
+					<div class="flex flex-wrap items-center gap-1" role="group" aria-label="Used by version">
+						{#each libraryVersions as ver (ver.id)}
+							{@const use = uses.find((u) => u.version_id === ver.id)}
+							{@const inherited = use?.from != null}
+							<button
+								type="button"
+								aria-pressed={!!use}
+								title={!use
+									? `Print this wording in ${ver.name}`
+									: inherited
+										? `${ver.name} builds on ${versionName(use.from!)}, which uses this wording. Click to print the field's own text in ${ver.name} instead`
+										: `${ver.name} prints this wording. Click to print the field's own text instead`}
+								onclick={() => setUsedBy(current, ver.id, !use)}
+								class="{chipClass} {!use
+									? chipOff
+									: inherited
+										? 'border-dashed border-[var(--dash-primary)] text-[var(--dash-primary)]'
+										: chipOn}"
+							>
+								{ver.name}
+							</button>
+						{/each}
+						{#if tailored > 0}
+							<span class="ml-0.5 text-[11px] text-[var(--dash-text-muted)]">
+								+ {tailored} tailored CV{tailored === 1 ? '' : 's'}
+							</span>
+						{/if}
+					</div>
+				{:else}
+					<span class="text-[11px] text-[var(--dash-text-muted)]">
+						No resume versions yet. Make one under Resumes &amp; CVs.
 					</span>
 				{/if}
-			</div>
-		{/if}
-		<div class="mt-1.5 flex items-start justify-between gap-3">
-			<p class="text-[11px] text-[var(--dash-text-secondary)]">
-				A version prints this wording when you tick it under “Used by”, a tailored CV picks it when
-				the job matches “When to use”, and a template you make it the default in uses it when the
-				version picks nothing.
-			</p>
-			<span class="flex shrink-0 items-center gap-2">
-				<span
-					class="text-xs {wordingStatus === 'error'
-						? 'text-[var(--dash-error)]'
-						: 'text-[var(--dash-text-muted)]'}"
-				>
-					{#if !draft.value.trim()}
-						Needs some text
-					{:else if wordingStatus === 'saving'}
-						Saving…
-					{:else if wordingStatus === 'error'}
-						Save failed
-					{:else if wordingStatus === 'saved'}
-						Saved
-					{/if}
+			{/if}
+			{#if printed}
+				<span class={metaLabelClass}>Default for template</span>
+				{#if wordings.templates.length > 0}
+					{@const inTemplates = wordings.templatesOf(current.id)}
+					<div
+						class="flex flex-wrap items-center gap-1"
+						role="group"
+						aria-label="Default for template"
+					>
+						{#each wordings.templates as t (t.id)}
+							{@const on = inTemplates.includes(t.id)}
+							<button
+								type="button"
+								aria-pressed={on}
+								title={on
+									? `A document in ${t.name} uses this wording unless its version picks another`
+									: `Use this wording in ${t.name} when the version picks none`}
+								onclick={() => setDefaultIn(current, t.id, !on)}
+								class="{chipClass} {on ? chipOn : chipOff}"
+							>
+								{t.name}
+							</button>
+						{/each}
+					</div>
+				{:else}
+					<span class="text-[11px] text-[var(--dash-text-muted)]">
+						Only the built-in template so far, which prints the field's own text.
+					</span>
+				{/if}
+			{/if}
+			<div class="flex items-center justify-between gap-3 sm:col-span-2">
+				<details class="relative">
+					<summary
+						class="flex cursor-pointer list-none items-center gap-1 text-[11px] text-[var(--dash-text-muted)] hover:text-[var(--dash-primary)] [&::-webkit-details-marker]:hidden"
+					>
+						<FontAwesomeIcon icon={faCircleInfo} class="h-3 w-3" /> How a wording reaches a CV
+					</summary>
+					<div
+						class="absolute bottom-full left-0 z-20 mb-1 w-80 max-w-[80vw] space-y-1 rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] p-2.5 text-[11px] text-[var(--dash-text-secondary)] shadow-lg"
+					>
+						<p>On its own, an alternative changes no document. It is printed when:</p>
+						<ul class="list-disc space-y-0.5 pl-4">
+							<li>
+								a version uses it: turn the version on under “Used by version” above, or pick this
+								wording on the version's own page;
+							</li>
+							<li>
+								a CV is tailored to a job that matches “these kinds of jobs”: the closer match of
+								this wording and the field's own text wins;
+							</li>
+							<li>a document in a template it is the default for, whose version picks nothing.</li>
+						</ul>
+					</div>
+				</details>
+				<span class="flex shrink-0 items-center gap-2">
+					<span
+						class="text-[11px] {wordingStatus === 'error'
+							? 'text-[var(--dash-error)]'
+							: 'text-[var(--dash-text-muted)]'}"
+					>
+						{#if !draft.value.trim()}
+							Needs some text
+						{:else if wordingStatus === 'saving'}
+							Saving…
+						{:else if wordingStatus === 'error'}
+							Save failed
+						{:else if wordingStatus === 'saved'}
+							Saved
+						{/if}
+					</span>
+					<button
+						type="button"
+						onclick={() => removeWording(current)}
+						disabled={wordingBusy}
+						class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[var(--dash-text-muted)] hover:text-[var(--dash-error)] disabled:opacity-50"
+					>
+						<FontAwesomeIcon icon={faTrash} class="h-2.5 w-2.5" /> Delete
+					</button>
 				</span>
-				<button
-					type="button"
-					onclick={() => removeWording(current)}
-					disabled={wordingBusy}
-					class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-[var(--dash-text-muted)] hover:text-[var(--dash-error)] disabled:opacity-50"
-				>
-					<FontAwesomeIcon icon={faTrash} class="h-2.5 w-2.5" /> Delete
-				</button>
-			</span>
+			</div>
 		</div>
 	{:else}
 		{@render children?.()}

@@ -226,7 +226,7 @@ describe('TranslatableField wordings', () => {
 		await given([ALT]);
 		render(TranslatableField, { ...base, value: 'Engineer' });
 		await fireEvent.change(wordingSwitch()!, { target: { value: '41' } });
-		expect(screen.queryByRole('group', { name: 'Default in' })).toBeNull();
+		expect(screen.queryByRole('group', { name: 'Default for template' })).toBeNull();
 	});
 
 	test('Used by lists the library versions, and ticking one picks the wording there', async () => {
@@ -244,13 +244,13 @@ describe('TranslatableField wordings', () => {
 		render(TranslatableField, { ...base, value: 'Engineer' });
 		await fireEvent.change(wordingSwitch()!, { target: { value: '41' } });
 
-		const usedBy = within(screen.getByRole('group', { name: 'Used by' }));
+		const usedBy = within(screen.getByRole('group', { name: 'Used by version' }));
 		expect(usedBy.getByRole('button', { name: 'Backend CV' }).getAttribute('aria-pressed')).toBe(
 			'true'
 		);
 		// A tailored version is counted, not offered.
 		expect(usedBy.queryByRole('button', { name: 'For a job' })).toBeNull();
-		expect(usedBy.getByText(/1 tailored CV$/)).toBeTruthy();
+		expect(usedBy.getByText(/\+ 1 tailored CV$/)).toBeTruthy();
 
 		const agency = usedBy.getByRole('button', { name: 'Agency CV' });
 		expect(agency.getAttribute('aria-pressed')).toBe('false');
