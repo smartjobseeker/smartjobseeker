@@ -14,7 +14,7 @@
  *
  * The edit and the delete name the link rather than its entry, so that a
  * second request about another link on the same entry is not taken for a
- * revision of the first (`replacePending` matches on the target's id).
+ * revision of the first (`createRequest` matches on the target's id).
  *
  * Only over MCP, like the picture verbs (`project-image-capabilities.ts`): in
  * the app the links are a card on the entry's own page, and no chat page is

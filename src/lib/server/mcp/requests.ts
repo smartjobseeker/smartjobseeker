@@ -24,14 +24,13 @@
  *
  * ## One request per thing asked for
  *
- * An app that asks again for the same entry, with the same verb, is revising
- * its own request: the applicant asked for different wording, and the new one
- * is the wording. `replacePending` withdraws the old one as `replaced` and
- * points it at the new one, so the applicant reads one card and not a pile of
- * drafts, and approving a draft cannot put back the wording they asked to
- * change. Only requests the new one fully covers are replaced: one that also
- * writes a field the new one leaves alone still asks for something nothing
- * else does.
+ * A request for the same entry, with the same verb, as one already waiting is
+ * a revision of it, whichever app asked: the applicant wanted other wording,
+ * and the new one is the wording. `createRequest` folds the waiting ones into
+ * it and withdraws them as `replaced`, pointing at the new one, so the
+ * applicant reads one card and not a pile of drafts, and approving a draft
+ * cannot put back the wording they asked to change. A field only the older
+ * request wrote travels into the new one rather than being lost.
  *
  * ## A request holds on to the parent it named
  *
@@ -50,10 +49,11 @@
  */
 
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { and, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { capability_requests } from '#lib/server/db/schema.ts';
 import {
 	CAPABILITIES,
+	changedSince,
 	executeCapability,
 	writeRefusal,
 	type Capability,
@@ -107,6 +107,41 @@ export function requestUrl(id: number): string {
 	return `${base}${requestPath(id)}`;
 }
 
+/** What filing a request did, for the agent's result. */
+export interface FiledRequest {
+	id: number;
+	/** Pending requests on the same entry and verb that this one took the place of. */
+	replaced: number[];
+	/** Of those, the ones whose fields it carries forward, and which fields. */
+	carried: { id: number; fields: string[] }[];
+	/** Pending requests it could not fold in: see `foldsInto`. */
+	overlapping: number[];
+	/** What the request asks for, folded fields included. */
+	fields: Record<string, unknown>;
+	previous: Record<string, unknown>;
+}
+
+/**
+ * File a request, folding in what is already waiting on the same entry.
+ *
+ * One entry, one verb, one card. Before this, a revision replaced only the same
+ * app's drafts, and only when it rewrote every field they did: a second agent's
+ * proposal, or a revision of one field of a two-field draft, sat beside the
+ * new one as a second card, and approving either made the other stale.
+ *
+ * So the new request takes every pending request for the same verb on the same
+ * entry, from any app, and becomes the one card. A field it writes itself, or
+ * was sent and left as it is, is its answer. A field only an earlier request
+ * writes is carried forward with that request's before-value, as long as the
+ * entry still holds that value: carrying a stale one would make the whole card
+ * refuse at approval. The earlier requests become `replaced` and point here,
+ * as do their own drafts, so every old link leads to the card that waits.
+ *
+ * Folding needs fields that are a patch. A capability whose fields are one
+ * state (`writesOneState`) or whose before-image is not its fields
+ * (`beforeImage`) keeps the older rule: it replaces what it fully covers, and
+ * names what it overlaps.
+ */
 export async function createRequest(opts: {
 	profileId: number;
 	source: string;
@@ -116,7 +151,11 @@ export async function createRequest(opts: {
 	fields: Record<string, unknown>;
 	previous: Record<string, unknown>;
 	rationale: string;
-}): Promise<number> {
+	/** Every field the caller sent, including those it left as they are. */
+	asked: string[];
+	/** The entry as it is now, to tell whether a carried field still applies. */
+	current: Record<string, unknown>;
+}): Promise<FiledRequest> {
 	// The parent row the fields name, kept by id beside the name. Asked here,
 	// when the request is made, because that is the one moment the name is known
 	// to mean exactly one row: the caller's `validate` has just passed it.
@@ -126,6 +165,21 @@ export async function createRequest(opts: {
 			isStaff: false
 		})) ?? null;
 
+	const waiting = await pendingOnEntry(opts.profileId, opts.capability, opts.target.id);
+	const fold = foldsInto(opts.capability)
+		? foldWaiting(opts, waiting)
+		: coverWaiting(opts.fields, waiting);
+
+	const fields = { ...fold.fields, ...opts.fields };
+	const previous = { ...fold.previous, ...opts.previous };
+	const rationale = [
+		opts.rationale,
+		...fold.carried.map(
+			(c) =>
+				`Carried over from request ${c.id}: ${waiting.find((w) => w.id === c.id)?.rationale ?? ''}`
+		)
+	].join('\n\n');
+
 	const [row] = await db
 		.insert(capability_requests)
 		.values({
@@ -134,90 +188,141 @@ export async function createRequest(opts: {
 			mcp_key_id: opts.mcpKeyId,
 			capability: opts.capability,
 			target: parentId === null ? opts.target : { ...opts.target, parentId },
-			fields: opts.fields,
-			previous: opts.previous,
-			rationale: opts.rationale
+			fields,
+			previous,
+			rationale
 		})
 		.returning({ id: capability_requests.id });
 
-	return row.id;
+	await markReplaced(opts.profileId, fold.replaced, row.id);
+
+	return {
+		id: row.id,
+		replaced: fold.replaced,
+		carried: fold.carried,
+		overlapping: fold.overlapping,
+		fields,
+		previous
+	};
+}
+
+interface WaitingRequest {
+	id: number;
+	fields: Record<string, unknown>;
+	previous: Record<string, unknown>;
+	rationale: string;
+}
+
+interface Fold {
+	replaced: number[];
+	carried: { id: number; fields: string[] }[];
+	overlapping: number[];
+	fields: Record<string, unknown>;
+	previous: Record<string, unknown>;
+}
+
+/** Whether a capability's fields are a patch that two requests can be merged by. */
+function foldsInto(capability: Capability): boolean {
+	const def = CAPABILITIES[capability];
+	return !!def && !def.beforeImage && !def.writesOneState;
 }
 
 /**
- * Withdraw what a new request revises, and name what it leaves waiting.
+ * The pending requests for this verb on this entry, oldest first, from any app.
  *
- * Revised: the same app's pending requests for the same verb on the same
- * entry, whose fields the new request all writes too. They become `replaced`,
- * pointing at the new one, and so does anything that pointed at them, so every
- * old link leads to the version still waiting.
- *
- * Overlapping: the same app's pending requests on the same entry and verb that
- * share a field with the new one but write another as well. Those stay, because
- * they still ask for something; the caller says so, since only one of the two
- * can be applied (the second would be written against text the first changed).
+ * An add names the list it adds to, not a row: two of them on one profile are
+ * two new entries, never a draft and its revision.
  */
-export async function replacePending(opts: {
-	profileId: number;
-	mcpKeyId: number;
-	capability: Capability;
-	targetId: number;
-	fields: Record<string, unknown>;
-	by: number;
-}): Promise<{ replaced: number[]; overlapping: number[] }> {
-	// An add names the list it adds to, not a row: two of them on one profile
-	// are two new entries, never a draft and its revision.
-	if (opts.capability.startsWith('add_')) return { replaced: [], overlapping: [] };
+async function pendingOnEntry(
+	profileId: number,
+	capability: Capability,
+	targetId: number
+): Promise<WaitingRequest[]> {
+	if (capability.startsWith('add_')) return [];
 
 	const rows = await db
-		.select({ id: capability_requests.id, fields: capability_requests.fields })
+		.select({
+			id: capability_requests.id,
+			fields: capability_requests.fields,
+			previous: capability_requests.previous,
+			rationale: capability_requests.rationale
+		})
 		.from(capability_requests)
 		.where(
 			and(
-				eq(capability_requests.profile_id, opts.profileId),
-				eq(capability_requests.mcp_key_id, opts.mcpKeyId),
-				eq(capability_requests.capability, opts.capability),
+				eq(capability_requests.profile_id, profileId),
+				eq(capability_requests.capability, capability),
 				eq(capability_requests.status, 'pending'),
-				ne(capability_requests.id, opts.by),
-				sql`(${capability_requests.target} ->> 'id')::int = ${opts.targetId}`
+				sql`(${capability_requests.target} ->> 'id')::int = ${targetId}`
 			)
 		);
 
-	const writes = new Set(Object.keys(opts.fields));
-	const replaced: number[] = [];
-	const overlapping: number[] = [];
-	for (const row of rows) {
-		const names = Object.keys(row.fields);
-		if (names.every((name) => writes.has(name))) replaced.push(row.id);
-		else if (names.some((name) => writes.has(name))) overlapping.push(row.id);
+	return (rows as WaitingRequest[]).sort((a, b) => a.id - b.id);
+}
+
+/** Every waiting request is folded in; its fields the new one does not answer travel with it. */
+function foldWaiting(
+	opts: { capability: Capability; asked: string[]; current: Record<string, unknown> },
+	waiting: WaitingRequest[]
+): Fold {
+	const asked = new Set(opts.asked);
+	const fold: Fold = { replaced: [], carried: [], overlapping: [], fields: {}, previous: {} };
+
+	for (const request of waiting) {
+		fold.replaced.push(request.id);
+		const names = Object.keys(request.fields).filter(
+			(name) =>
+				!asked.has(name) &&
+				changedSince(opts.capability, { [name]: request.previous[name] }, opts.current).length === 0
+		);
+		for (const name of names) {
+			fold.fields[name] = request.fields[name];
+			fold.previous[name] = request.previous[name];
+		}
+		if (names.length > 0) fold.carried.push({ id: request.id, fields: names });
 	}
 
-	if (replaced.length > 0) {
-		await db
-			.update(capability_requests)
-			.set({ status: 'replaced', decided_at: new Date(), replaced_by: opts.by })
-			.where(
-				and(
-					eq(capability_requests.profile_id, opts.profileId),
-					eq(capability_requests.status, 'pending'),
-					inArray(capability_requests.id, replaced)
-				)
-			);
-		// Earlier drafts of the ones just replaced follow them to the newest.
-		await db
-			.update(capability_requests)
-			.set({ replaced_by: opts.by })
-			.where(
-				and(
-					eq(capability_requests.profile_id, opts.profileId),
-					inArray(capability_requests.replaced_by, replaced)
-				)
-			);
+	return fold;
+}
+
+/** The older rule: replace what the new request fully covers, name what it overlaps. */
+function coverWaiting(fields: Record<string, unknown>, waiting: WaitingRequest[]): Fold {
+	const writes = new Set(Object.keys(fields));
+	const fold: Fold = { replaced: [], carried: [], overlapping: [], fields: {}, previous: {} };
+
+	for (const request of waiting) {
+		const names = Object.keys(request.fields);
+		if (names.every((name) => writes.has(name))) fold.replaced.push(request.id);
+		else if (names.some((name) => writes.has(name))) fold.overlapping.push(request.id);
 	}
 
-	return {
-		replaced: replaced.sort((a, b) => a - b),
-		overlapping: overlapping.sort((a, b) => a - b)
-	};
+	return fold;
+}
+
+/** Withdraw these in favour of `by`, and point their own earlier drafts there too. */
+async function markReplaced(profileId: number, replaced: number[], by: number): Promise<void> {
+	if (replaced.length === 0) return;
+
+	await db
+		.update(capability_requests)
+		.set({ status: 'replaced', decided_at: new Date(), replaced_by: by })
+		.where(
+			and(
+				eq(capability_requests.profile_id, profileId),
+				eq(capability_requests.status, 'pending'),
+				inArray(capability_requests.id, replaced)
+			)
+		);
+	// Earlier drafts of the ones just replaced follow them to the newest.
+	await db
+		.update(capability_requests)
+		.set({ replaced_by: by })
+		.where(
+			and(
+				eq(capability_requests.profile_id, profileId),
+				inArray(capability_requests.replaced_by, replaced)
+			)
+		);
 }
 
 /**

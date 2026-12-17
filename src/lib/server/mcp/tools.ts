@@ -1023,7 +1023,9 @@ the card at "review_at" has both sides in full.
 
 There is no tool that approves one. If they want one changed before deciding,
 call the same tool on the same entry with the new values: that replaces the one
-waiting rather than adding a second, and the result names what it replaced.
+waiting, whichever app asked for it, rather than adding a second. A field it
+asks for that you do not send is carried into yours, and the result names what
+it replaced and carried.
 Otherwise, say it is still waiting and move on.
 
 One that says it can no longer be applied ("blocked" gives the reason: its entry

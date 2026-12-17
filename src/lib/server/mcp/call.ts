@@ -111,7 +111,6 @@ import {
 	createRequest,
 	pendingRequestIds,
 	readRequests,
-	replacePending,
 	requestPath,
 	requestStanding,
 	requestUrl
@@ -1491,7 +1490,10 @@ async function runWrite(
 	);
 
 	if (disposition === 'request') {
-		const requestId = await createRequest({
+		// Asking again for the same entry is revising: the applicant asked for
+		// other wording, and this is it. Whatever already waits there, from this
+		// app or another, is folded into this one. See `createRequest`.
+		const filed = await createRequest({
 			profileId: key.profileId,
 			source: 'mcp',
 			mcpKeyId: key.keyId,
@@ -1499,25 +1501,18 @@ async function runWrite(
 			target,
 			fields,
 			previous: def.beforeImage ? await def.beforeImage(target, current, actor, fields) : previous,
-			rationale
+			rationale,
+			asked: Object.keys(sent),
+			current
 		});
-
-		// Asking again for the same entry is revising: the applicant asked for
-		// other wording, and this is it. See `replacePending`.
-		const { replaced, overlapping } = await replacePending({
-			profileId: key.profileId,
-			mcpKeyId: key.keyId,
-			capability,
-			targetId: target.id,
-			fields,
-			by: requestId
-		});
+		const { id: requestId, replaced, carried, overlapping } = filed;
 
 		// A revision they asked for in the conversation is not news, and the
 		// notification for the first draft already leads to this one.
 		if (replaced.length === 0) await notifyRequest(key, capability, target, requestId);
 
-		const { text, diff } = renderDiff(previous, fields);
+		// The diff is the card as the applicant will read it, carried fields too.
+		const { text, diff } = renderDiff(filed.previous, filed.fields);
 		const link = requestUrl(requestId);
 
 		// The queue as it stands, read after the revision above withdrew what it
@@ -1531,7 +1526,7 @@ async function runWrite(
 			`Not applied — this needs the applicant's approval. ${decision.reason}\n\n` +
 				`Asked to ${def.title.toLowerCase()} on "${target.label}".\n` +
 				(text ? `\n${text}\n` : '') +
-				revisionNote(replaced, overlapping) +
+				revisionNote(replaced, carried, overlapping) +
 				`\nThey decide at ${link}. There is no way for you to approve it; ` +
 				`tell them it is waiting and carry on.` +
 				waitingNote(waitingIds, waitingTotal) +
@@ -1692,12 +1687,22 @@ function requestList(ids: number[]): string {
  * reject a draft that is already gone. Overlapping: said because only one of
  * the two can be applied, and the agent is the one who can explain why.
  */
-function revisionNote(replaced: number[], overlapping: number[]): string {
+function revisionNote(
+	replaced: number[],
+	carried: { id: number; fields: string[] }[],
+	overlapping: number[]
+): string {
 	const notes: string[] = [];
 	if (replaced.length > 0) {
 		notes.push(
 			`This replaces ${requestList(replaced)}, which no longer wait: the applicant ` +
 				`sees only this one, and the old link leads here.`
+		);
+	}
+	for (const c of carried) {
+		notes.push(
+			`It carries forward ${c.fields.join(', ')} from request ${c.id}, which this call ` +
+				`did not send; they are in the diff above.`
 		);
 	}
 	if (overlapping.length > 0) {

@@ -62,6 +62,8 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 		edit_id: 'edit_id',
 		date_created: 'date_created',
 		mcp_key_id: 'mcp_key_id',
+		previous: 'previous',
+		rationale: 'rationale',
 		capability: 'capability',
 		target: 'target',
 		fields: 'fields',
@@ -82,9 +84,16 @@ const parent = { resolve: vi.fn(), follow: vi.fn() };
 vi.mock('#lib/server/ai-chat/capabilities.ts', () => ({
 	CAPABILITIES: {
 		edit_work_experience: { title: 'Correct this work experience' },
+		// One state, not a patch: nothing is carried into it.
+		edit_match_config: { title: 'Change the match settings', writesOneState: true },
 		delete_work_experience_project: { title: 'Delete this role project', irreversible: true },
 		add_work_experience_technology: { title: 'Add a role technology', parent }
 	},
+	// The real comparison is canonical JSON per key; plain JSON is enough here.
+	changedSince: (_c: string, stored: Record<string, unknown>, fresh: Record<string, unknown>) =>
+		Object.keys(stored).filter(
+			(key) => JSON.stringify(stored[key] ?? null) !== JSON.stringify(fresh[key] ?? null)
+		),
 	executeCapability: (...args: unknown[]) => executeCapability(...args),
 	writeRefusal: (...args: unknown[]) => writeRefusal(...args)
 }));
@@ -94,7 +103,6 @@ const {
 	createRequest,
 	readReplaced,
 	rejectRequest,
-	replacePending,
 	requestIdsByEdit,
 	requestPath,
 	requestStanding,
@@ -289,7 +297,9 @@ describe('a request that names a parent row', () => {
 			target: TARGET,
 			fields,
 			previous: {},
-			rationale: 'They used it there.'
+			rationale: 'They used it there.',
+			asked: Object.keys(fields),
+			current: {}
 		});
 
 	const waiting = (target: Record<string, unknown>) =>
@@ -601,70 +611,153 @@ describe('which request produced a change', () => {
 });
 
 /**
- * An app asking again for the same entry is revising its request: the
- * applicant asked for other wording before deciding.
+ * A request for an entry and verb that already has one waiting is a revision
+ * of it, from whichever app: the applicant reads one card, not a pile.
  */
-describe('replacePending', () => {
-	const ask = (fields: Record<string, unknown>) =>
-		replacePending({
+describe('createRequest, with requests already waiting on the entry', () => {
+	const ENTRY = { 'work_experience.summary': 'old', 'work_experience.title': 'Engineer' };
+
+	const ask = (
+		fields: Record<string, unknown>,
+		opts: { capability?: string; asked?: string[]; current?: Record<string, unknown> } = {}
+	) =>
+		createRequest({
 			profileId: 12,
+			source: 'mcp',
 			mcpKeyId: 3,
-			capability: 'edit_work_experience',
-			targetId: 5,
+			capability: (opts.capability ?? 'edit_work_experience') as never,
+			target: { id: 5, label: 'Engineer at Acme' },
 			fields,
-			by: 102
+			previous: Object.fromEntries(
+				Object.keys(fields).map((name) => [name, ENTRY[name as keyof typeof ENTRY] ?? null])
+			),
+			rationale: 'Adjusted as they asked.',
+			asked: opts.asked ?? Object.keys(fields),
+			current: opts.current ?? ENTRY
 		});
 
-	it('replaces a draft whose fields the new request all writes', async () => {
-		state.rows = [{ id: 100, fields: { 'work_experience.summary': 'first draft' } }];
-
-		const result = await ask({ 'work_experience.summary': 'second draft' });
-
-		expect(result).toEqual({ replaced: [100], overlapping: [] });
-		expect(state.updates).toContainEqual(
-			expect.objectContaining({ status: 'replaced', replaced_by: 102 })
-		);
-		// Earlier drafts follow, so every old link finds the newest.
-		expect(state.updates).toContainEqual({ replaced_by: 102 });
+	const waiting = (id: number, fields: Record<string, unknown>, rationale = 'First go.') => ({
+		id,
+		fields,
+		previous: Object.fromEntries(
+			Object.keys(fields).map((name) => [name, ENTRY[name as keyof typeof ENTRY]])
+		),
+		rationale
 	});
 
-	it('keeps one that also writes a field the new request leaves alone', async () => {
-		// It still asks for something nothing else does; the caller says that only
-		// one of the two can be applied.
+	it('replaces a draft whose fields it all writes', async () => {
+		state.rows = [waiting(100, { 'work_experience.summary': 'first draft' })];
+
+		const filed = await ask({ 'work_experience.summary': 'second draft' });
+
+		expect(filed).toMatchObject({ id: 101, replaced: [100], carried: [], overlapping: [] });
+		expect(state.inserts[0].fields).toEqual({ 'work_experience.summary': 'second draft' });
+		expect(state.inserts[0].rationale).toBe('Adjusted as they asked.');
+		expect(state.updates).toContainEqual(
+			expect.objectContaining({ status: 'replaced', replaced_by: 101 })
+		);
+		// Earlier drafts follow, so every old link finds the newest.
+		expect(state.updates).toContainEqual({ replaced_by: 101 });
+	});
+
+	it('carries forward a field only the earlier request writes, with its before-value and reason', async () => {
 		state.rows = [
-			{ id: 100, fields: { 'work_experience.summary': 'a', 'work_experience.title': 'b' } }
+			waiting(
+				100,
+				{ 'work_experience.summary': 'a', 'work_experience.title': 'Lead Engineer' },
+				'Their real title.'
+			)
 		];
 
-		const result = await ask({ 'work_experience.summary': 'c' });
+		const filed = await ask({ 'work_experience.summary': 'c' });
 
-		expect(result).toEqual({ replaced: [], overlapping: [100] });
-		expect(state.updates).toEqual([]);
+		expect(filed.replaced).toEqual([100]);
+		expect(filed.carried).toEqual([{ id: 100, fields: ['work_experience.title'] }]);
+		expect(state.inserts[0].fields).toEqual({
+			'work_experience.title': 'Lead Engineer',
+			'work_experience.summary': 'c'
+		});
+		expect(state.inserts[0].previous).toEqual({
+			'work_experience.title': 'Engineer',
+			'work_experience.summary': 'old'
+		});
+		expect(state.inserts[0].rationale).toBe(
+			'Adjusted as they asked.\n\nCarried over from request 100: Their real title.'
+		);
+	});
+
+	it('folds in one that shares no field, so the entry still has one card', async () => {
+		state.rows = [waiting(100, { 'work_experience.title': 'Lead Engineer' })];
+
+		const filed = await ask({ 'work_experience.summary': 'c' });
+
+		expect(filed.replaced).toEqual([100]);
+		expect(Object.keys(state.inserts[0].fields as object).sort()).toEqual([
+			'work_experience.summary',
+			'work_experience.title'
+		]);
+	});
+
+	it('does not carry a field the new call sent and left as it is', async () => {
+		// Sending the value the entry already holds is "keep it", and the narrowing
+		// drops it before it gets here: the earlier wording must not come back.
+		state.rows = [
+			waiting(100, { 'work_experience.summary': 'a', 'work_experience.title': 'Lead Engineer' })
+		];
+
+		const filed = await ask(
+			{ 'work_experience.summary': 'c' },
+			{ asked: ['work_experience.summary', 'work_experience.title'] }
+		);
+
+		expect(filed.carried).toEqual([]);
+		expect(state.inserts[0].fields).toEqual({ 'work_experience.summary': 'c' });
+	});
+
+	it('drops a field the entry has moved on from, rather than make the whole card stale', async () => {
+		state.rows = [waiting(100, { 'work_experience.title': 'Lead Engineer' })];
+
+		const filed = await ask(
+			{ 'work_experience.summary': 'c' },
+			{ current: { ...ENTRY, 'work_experience.title': 'Staff Engineer' } }
+		);
+
+		expect(filed.replaced).toEqual([100]);
+		expect(filed.carried).toEqual([]);
+		expect(state.inserts[0].fields).toEqual({ 'work_experience.summary': 'c' });
+	});
+
+	it('takes the newest value when two waiting requests write the same field', async () => {
+		state.rows = [
+			waiting(99, { 'work_experience.title': 'Lead Engineer' }),
+			waiting(98, { 'work_experience.title': 'Senior Engineer' })
+		];
+
+		const filed = await ask({ 'work_experience.summary': 'c' });
+
+		expect(filed.replaced).toEqual([98, 99]);
+		expect(state.inserts[0].fields).toMatchObject({ 'work_experience.title': 'Lead Engineer' });
+	});
+
+	describe('for a capability whose fields are one state', () => {
+		it('replaces what it covers and names what it overlaps, carrying nothing', async () => {
+			state.rows = [waiting(100, { 'match.a': 1 }), waiting(101, { 'match.a': 1, 'match.b': 2 })];
+
+			const filed = await ask({ 'match.a': 3 }, { capability: 'edit_match_config' });
+
+			expect(filed).toMatchObject({ replaced: [100], carried: [], overlapping: [101] });
+			expect(state.inserts[0].fields).toEqual({ 'match.a': 3 });
+		});
 	});
 
 	it('never treats two adds as a draft and its revision', async () => {
 		// An add's target is the list it adds to, so two languages asked for in a
 		// burst share a target and fields and are still two entries.
-		state.rows = [{ id: 100, fields: { 'language.name': 'Spanish' } }];
+		state.rows = [waiting(100, { 'language.name': 'Spanish' })];
 
-		const result = await replacePending({
-			profileId: 12,
-			mcpKeyId: 3,
-			capability: 'add_language',
-			targetId: 12,
-			fields: { 'language.name': 'Portuguese' },
-			by: 102
-		});
+		const filed = await ask({ 'language.name': 'Portuguese' }, { capability: 'add_language' });
 
-		expect(result).toEqual({ replaced: [], overlapping: [] });
-		expect(state.updates).toEqual([]);
-	});
-
-	it('leaves alone one that shares no field', async () => {
-		state.rows = [{ id: 100, fields: { 'work_experience.title': 'b' } }];
-		expect(await ask({ 'work_experience.summary': 'c' })).toEqual({
-			replaced: [],
-			overlapping: []
-		});
+		expect(filed.replaced).toEqual([]);
 		expect(state.updates).toEqual([]);
 	});
 });

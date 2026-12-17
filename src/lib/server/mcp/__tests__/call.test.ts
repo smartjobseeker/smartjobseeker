@@ -92,7 +92,6 @@ const recentDirectWrites = vi.fn();
 const readRequests = vi.fn();
 const countRequests = vi.fn();
 const pendingRequestIds = vi.fn();
-const replacePending = vi.fn();
 const requestStanding = vi.fn();
 
 vi.mock('#lib/server/profile/write.ts', () => ({
@@ -145,7 +144,6 @@ vi.mock('../requests', async (importOriginal) => ({
 	readRequests: (...args: unknown[]) => readRequests(...args),
 	countRequests: (...args: unknown[]) => countRequests(...args),
 	pendingRequestIds: (...args: unknown[]) => pendingRequestIds(...args),
-	replacePending: (...args: unknown[]) => replacePending(...args),
 	requestStanding: (...args: unknown[]) => requestStanding(...args)
 }));
 
@@ -475,17 +473,40 @@ beforeEach(() => {
 	translations.values = {};
 	vi.clearAllMocks();
 	recentDirectWrites.mockResolvedValue(0);
-	createRequest.mockResolvedValue(101);
+	createRequest.mockImplementation(filing());
 	executeCapability.mockResolvedValue({ ok: true, previous: {}, editId: 55 });
 	readRequests.mockResolvedValue([]);
 	countRequests.mockResolvedValue(0);
 	pendingRequestIds.mockResolvedValue([]);
-	replacePending.mockResolvedValue({ replaced: [], overlapping: [] });
 	// Every waiting request stands, unless a test says one does not.
 	requestStanding.mockImplementation((request: { fields: Record<string, unknown> }) =>
 		Promise.resolve({ fields: request.fields, refusal: null })
 	);
 });
+
+/**
+ * `createRequest` as it answers: the request it filed, folded fields included.
+ * `fold` is what it did to the ones already waiting.
+ */
+function filing(
+	fold: {
+		replaced?: number[];
+		carried?: { id: number; fields: string[] }[];
+		overlapping?: number[];
+		fields?: Record<string, unknown>;
+		previous?: Record<string, unknown>;
+	} = {}
+) {
+	return (opts: { fields: Record<string, unknown>; previous: Record<string, unknown> }) =>
+		Promise.resolve({
+			id: 101,
+			replaced: fold.replaced ?? [],
+			carried: fold.carried ?? [],
+			overlapping: fold.overlapping ?? [],
+			fields: { ...fold.fields, ...opts.fields },
+			previous: { ...fold.previous, ...opts.previous }
+		});
+}
 
 /** `n` pending requests, newest first, as `readRequests` returns them. */
 function pendingRequests(n: number, overrides: Record<string, unknown> = {}) {
@@ -1449,35 +1470,58 @@ describe('tier 2 — nothing is written', () => {
 				KEY
 			);
 
-		it('replaces the request it revises, by this key, verb and entry', async () => {
-			replacePending.mockResolvedValue({ replaced: [100], overlapping: [] });
+		it('files it with every field it was sent, for the fold to answer from', async () => {
+			createRequest.mockImplementation(filing({ replaced: [100] }));
 
 			const result = await revise();
 
-			expect(replacePending).toHaveBeenCalledWith({
-				profileId: 12,
-				mcpKeyId: 3,
-				capability: 'edit_work_experience',
-				targetId: 5,
-				fields: { 'work_experience.summary': 'The wording they asked for.' },
-				by: 101
-			});
+			expect(createRequest).toHaveBeenCalledWith(
+				expect.objectContaining({
+					capability: 'edit_work_experience',
+					target: expect.objectContaining({ id: 5 }),
+					fields: { 'work_experience.summary': 'The wording they asked for.' },
+					asked: ['work_experience.summary']
+				})
+			);
 			expect(result.structuredContent).toMatchObject({ request_id: 101, replaces: [100] });
 			const text = result.content[0].text;
 			expect(text).toContain('This replaces request 100');
 			expect(text).toContain('/data/ai-changes#request-101');
 		});
 
+		it('shows a field carried from an earlier request in the diff, and says where it came from', async () => {
+			createRequest.mockImplementation(
+				filing({
+					replaced: [100],
+					carried: [{ id: 100, fields: ['work_experience.title'] }],
+					fields: { 'work_experience.title': 'Lead Engineer' },
+					previous: { 'work_experience.title': 'Engineer' }
+				})
+			);
+
+			const result = await revise();
+
+			expect(result.structuredContent).toMatchObject({
+				diff: {
+					'work_experience.title': { before: 'Engineer', after: 'Lead Engineer' },
+					'work_experience.summary': { after: 'The wording they asked for.' }
+				}
+			});
+			expect(result.content[0].text).toContain(
+				'It carries forward work_experience.title from request 100'
+			);
+		});
+
 		it('does not notify again for a revision', async () => {
 			// They asked for it in the conversation, and the first notification's link
 			// already leads to the version that is waiting.
-			replacePending.mockResolvedValue({ replaced: [100], overlapping: [] });
+			createRequest.mockImplementation(filing({ replaced: [100] }));
 			await revise();
 			expect(createNotification).not.toHaveBeenCalled();
 		});
 
 		it('says so when another request still waits on one of the same fields', async () => {
-			replacePending.mockResolvedValue({ replaced: [], overlapping: [98, 99] });
+			createRequest.mockImplementation(filing({ overlapping: [98, 99] }));
 
 			const result = await revise();
 
