@@ -541,7 +541,7 @@ export async function createFieldVariant(opts: {
 			entity_type: entity,
 			entity_id: entityId,
 			field,
-			label: opts.label.trim() || 'Alternative',
+			label: opts.label.trim(),
 			value: opts.value.trim(),
 			note: opts.note?.trim() || null,
 			sort: nextSort,

@@ -123,7 +123,7 @@ export const PUT: RequestHandler = async ({ locals, cookies, request }) => {
 	if (!(await isVariantOwned(id, profileId))) error(403, 'Access denied');
 
 	const patch: Record<string, unknown> = { date_updated: new Date() };
-	if (typeof body.label === 'string') patch.label = body.label.trim() || 'Alternative';
+	if (typeof body.label === 'string') patch.label = body.label.trim();
 	if (typeof body.note === 'string') patch.note = body.note.trim() || null;
 	if (typeof body.value === 'string') {
 		const value = body.value.trim();

@@ -323,8 +323,9 @@ describe('createFieldVariant', () => {
 		expect(inserts[0].values).toMatchObject({
 			entity_type: 'profile',
 			entity_id: PROFILE_ID,
-			// An unnamed wording still needs something to be listed by.
-			label: 'Alternative',
+			// Unnamed stays unnamed: wordingName calls it "Alternative N" where it
+			// is listed, so a rename is not a matter of deleting a made-up name first.
+			label: '',
 			note: null,
 			sort: 0
 		});

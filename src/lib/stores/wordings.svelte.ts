@@ -13,7 +13,7 @@
  */
 
 import { browser } from '$app/env';
-import { variantTargetKey, type FieldVariant } from '#lib/field-variants.ts';
+import { variantTargetKey, wordingName, type FieldVariant } from '#lib/field-variants.ts';
 
 /** One of the profile's versions; `application_id` set is a tailored one. */
 export interface WordingVersion {
@@ -154,7 +154,8 @@ class WordingStore {
 
 	/** The name a wording is listed by: what is being typed, or the row's. */
 	nameOf(v: FieldVariant): string {
-		return this.drafts[v.id]?.label.trim() || v.label;
+		const d = this.drafts[v.id];
+		return wordingName(d ? { ...v, label: d.label } : v, this.list);
 	}
 
 	statusOf(variantId: number): WordingSaveStatus {
@@ -198,7 +199,7 @@ class WordingStore {
 			if (res.ok) {
 				const row = this.list.find((v) => v.id === variantId);
 				if (row) {
-					row.label = d.label.trim() || 'Alternative';
+					row.label = d.label.trim();
 					row.value = d.value.trim();
 					row.note = d.note.trim() || null;
 				}
@@ -326,7 +327,7 @@ class WordingStore {
 					entity,
 					entityId: id,
 					field,
-					label: `Alternative ${this.for(entity, id, field).length + 1}`,
+					label: '',
 					value: from
 				})
 			});

@@ -36,6 +36,7 @@ import {
 	variantTargetKey,
 	variantsForTarget,
 	withTemplateDefaults,
+	wordingName,
 	wordingText,
 	type FieldVariant,
 	type WordingPickRow
@@ -828,5 +829,30 @@ describe('decisions', () => {
 		// margin would be nearly everything on one scale and nothing on the other.
 		expect(VARIANT_MARGIN).toBeGreaterThan(0);
 		expect(VARIANT_MARGIN).toBeLessThan(1);
+	});
+});
+
+describe('wordingName', () => {
+	const v = (id: number, label: string, field = 'summary'): FieldVariant => ({
+		id,
+		entity: 'profile',
+		entity_id: 1,
+		field,
+		label,
+		value: 'text',
+		note: null,
+		sort: null
+	});
+
+	it('uses the name the applicant gave', () => {
+		expect(wordingName(v(1, '  Backend-leaning '), [])).toBe('Backend-leaning');
+	});
+
+	it('calls an unnamed one by its place among its own field’s alternatives', () => {
+		// The editor offers the name as a placeholder, so one left alone has none.
+		const all = [v(1, 'Backend'), v(2, 'Lead', 'title'), v(3, ''), v(4, '')];
+		expect(wordingName(all[2], all)).toBe('Alternative 2');
+		expect(wordingName(all[3], all)).toBe('Alternative 3');
+		expect(wordingName(v(9, ''))).toBe('Alternative');
 	});
 });

@@ -324,6 +324,24 @@ export function toFieldVariant(row: FieldVariantRow): FieldVariant {
 	};
 }
 
+/**
+ * What to call a wording. Its name is optional: the editor offers one as a
+ * placeholder rather than filling it in, so a wording added and left alone
+ * has none, and is called by its place among its field's alternatives,
+ * "Alternative 2", the way the editor's switch lists it. Without the list it
+ * is just "Alternative".
+ */
+export function wordingName(
+	variant: Pick<FieldVariant, 'id' | 'label' | 'entity' | 'entity_id' | 'field'>,
+	all: readonly Pick<FieldVariant, 'id' | 'entity' | 'entity_id' | 'field'>[] = []
+): string {
+	const own = variant.label?.trim();
+	if (own) return own;
+	const key = targetKeyOf(variant);
+	const at = all.filter((v) => targetKeyOf(v) === key).findIndex((v) => v.id === variant.id);
+	return at >= 0 ? `Alternative ${at + 1}` : 'Alternative';
+}
+
 /** The target a variant is an alternative for. */
 export function targetKeyOf(variant: Pick<FieldVariant, 'entity' | 'entity_id' | 'field'>): string {
 	return variantTargetKey(variant.entity, variant.entity_id, variant.field);
@@ -660,7 +678,7 @@ export function describeWordings(input: {
 			own: ownText(row[field]),
 			options: (grouped.get(key) ?? []).map((v) => ({
 				id: v.id,
-				label: v.label,
+				label: wordingName(v, variants),
 				value: v.value,
 				note: v.note ?? null,
 				templates: templatesOf(v.id)
@@ -677,7 +695,9 @@ export function describeWordings(input: {
 				? []
 				: (grouped.get(key) ?? [])
 						.filter((v) => nearest.get(v.id)?.action !== 'exclude')
-						.flatMap((v) => templatesOf(v.id).map((template) => ({ template, label: v.label })))
+						.flatMap((v) =>
+							templatesOf(v.id).map((template) => ({ template, label: wordingName(v, variants) }))
+						)
 		};
 		if (pick && pick.versionId === versionId) {
 			state.source = pick.source === 'user' ? 'user' : 'tailoring';

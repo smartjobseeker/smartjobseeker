@@ -36,7 +36,7 @@ import {
 } from '#lib/resume-translations.ts';
 import { localizeLanguageName } from '#lib/resume-template-labels.ts';
 import { forEachTextField } from '#lib/profile-text-fields.ts';
-import { variantFieldLabel } from '#lib/field-variants.ts';
+import { variantFieldLabel, wordingName } from '#lib/field-variants.ts';
 
 export interface Translator {
 	locale: string;
@@ -509,7 +509,16 @@ export function collectTranslatable(profile: TreeNode | null | undefined): Trans
 	forEachTextField(profile, ({ entity, id, field, context }) =>
 		contextOf.set(translationKey(entity, id, field), context)
 	);
-	for (const v of childrenOf(profile, 'field_variants')) {
+	const allVariants = childrenOf(profile, 'field_variants');
+	const listed = allVariants
+		.filter((v) => v.id !== undefined)
+		.map((v) => ({
+			id: Number(v.id),
+			entity: String(v.entity_type ?? ''),
+			entity_id: Number(v.entity_id),
+			field: String(v.field ?? '')
+		}));
+	for (const v of allVariants) {
 		const base = String(v?.value ?? '');
 		if (!base.trim() || v.id === undefined) continue;
 		const entity = String(v.entity_type ?? '');
@@ -520,7 +529,7 @@ export function collectTranslatable(profile: TreeNode | null | undefined): Trans
 			entity: 'profile_field_variant',
 			id: v.id,
 			field: 'value',
-			label: `${where.length ? `${what} · ${where.join(' · ')}` : what} — ${v.label || 'Alternative'}`,
+			label: `${where.length ? `${what} · ${where.join(' · ')}` : what} — ${wordingName({ id: Number(v.id), label: String(v.label ?? ''), entity, entity_id: Number(v.entity_id), field }, listed)}`,
 			base,
 			multiline: isMultilineField(field)
 		});

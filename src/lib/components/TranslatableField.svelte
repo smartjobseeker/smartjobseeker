@@ -54,6 +54,7 @@
 		isPrintedVariantField,
 		isVariantField,
 		variantField,
+		wordingName,
 		type FieldVariant
 	} from '#lib/field-variants.ts';
 
@@ -403,18 +404,7 @@
 					value={draft.label}
 					oninput={(e) => wordings.edit(current.id, { label: e.currentTarget.value })}
 					onblur={() => wordings.flush(current.id)}
-					placeholder="e.g. “Backend-leaning”"
-					class={metaInputClass}
-				/>
-			</label>
-			<label class="contents">
-				<span class={metaLabelClass}>Use when tailoring for these kinds of jobs</span>
-				<input
-					type="text"
-					value={draft.note}
-					oninput={(e) => wordings.edit(current.id, { note: e.currentTarget.value })}
-					onblur={() => wordings.flush(current.id)}
-					placeholder="e.g. “agency and consultancy roles”"
+					placeholder={wordingName({ ...current, label: '' }, wordings.list)}
 					class={metaInputClass}
 				/>
 			</label>
@@ -489,6 +479,25 @@
 					</span>
 				{/if}
 			{/if}
+			<!--
+				Last, and a box of its own shape: it is the one setting that is a
+				description rather than a choice, read by tailoring to match jobs,
+				and as a one-line input under Name it read as a second name.
+			-->
+			<label class="contents">
+				<span class="{metaLabelClass} self-start pt-1">
+					Use when tailoring for these kinds of jobs
+				</span>
+				<AutoGrowTextarea
+					minRows={2}
+					maxRows={5}
+					value={draft.note}
+					oninput={(e) => wordings.edit(current.id, { note: e.currentTarget.value })}
+					onblur={() => wordings.flush(current.id)}
+					placeholder="Describe the jobs, e.g. “agency and consultancy roles, where clients change every few months”"
+					class={metaInputClass}
+				/>
+			</label>
 			<div class="flex items-center justify-between gap-3 sm:col-span-2">
 				<details class="relative">
 					<summary

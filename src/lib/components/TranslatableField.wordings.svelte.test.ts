@@ -123,9 +123,12 @@ describe('TranslatableField wordings', () => {
 		await vi.waitFor(() => expect(wordingSwitch()?.value).toBe('99'));
 		const post = calls.find((c) => c.method === 'POST');
 		expect(post?.body).toMatchObject({ field: 'title', value: 'Engineer', entityId: 7 });
-		expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe(
-			'Alternative 1'
-		);
+		// The name is offered, not filled in: left alone, nothing made up is saved.
+		expect(post?.body).toMatchObject({ label: '' });
+		const name = screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement;
+		expect(name.value).toBe('');
+		expect(name.placeholder).toBe('Alternative 1');
+		expect(wordingSwitch()?.selectedOptions[0]?.textContent?.trim()).toBe('Alternative 1');
 	});
 
 	test('an alternative edits the alternative and saves it, leaving the field alone', async () => {
