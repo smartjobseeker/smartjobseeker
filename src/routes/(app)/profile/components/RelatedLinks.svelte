@@ -27,9 +27,11 @@
 	interface Props {
 		kind: 'work_experience' | 'work_experience_project' | 'side_project';
 		id: number;
+		/** After a link is added or removed, for a page that counts them (a project's tab bar). */
+		onChanged?: () => void;
 	}
 
-	let { kind, id }: Props = $props();
+	let { kind, id, onChanged }: Props = $props();
 
 	const noun = $derived(kind === 'work_experience' ? 'role' : 'project');
 	const base = $derived(`/api/related-links/${kind}/${id}`);
@@ -91,6 +93,7 @@
 			const { link } = (await res.json()) as { link: Link };
 			links = isNew ? [...links, link] : links.map((l) => (l.id === link.id ? link : l));
 			editing = null;
+			if (isNew) onChanged?.();
 		} catch {
 			error = "Couldn't save the link.";
 		} finally {
@@ -110,6 +113,7 @@
 			}
 			links = links.filter((l) => l.id !== link.id);
 			if (editing === link.id) editing = null;
+			onChanged?.();
 		} catch {
 			error = "Couldn't remove the link.";
 		} finally {

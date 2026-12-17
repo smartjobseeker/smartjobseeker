@@ -1,8 +1,10 @@
 <script lang="ts">
 	/**
 	 * Where a side project shows, and what it shows there: the Resume, CV and
-	 * Site switches, the featured card, and the screenshots and logo the site
-	 * uses. Details keeps what the project is; this tab is how it goes out.
+	 * Site switches, the featured card, and the logo on its featured slide.
+	 * Details keeps what the project is and Materials what there is about it;
+	 * this tab is how it goes out. The screenshots, though they go out too, are
+	 * on Materials with the project's other files and pictures.
 	 *
 	 * Each write is a PATCH of the fields it changes, with the values this page
 	 * last saw as `expected`, so a stale tab is refused rather than writing over
@@ -15,7 +17,7 @@
 	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { projectDetailDep } from '#lib/project-detail.ts';
 	import { firstSentence } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
-	import ProjectImages from '../../../../components/ProjectImages.svelte';
+	import ProjectLogo from '../../../../components/ProjectLogo.svelte';
 	import ProjectVisibility from '../../../../components/ProjectVisibility.svelte';
 
 	let { data }: { data: PageData } = $props();
@@ -134,11 +136,10 @@
 		{error}
 	/>
 
-	<ProjectImages
+	<ProjectLogo
 		entityType="side_project"
 		entityId={data.project.id}
 		bind:logoUrl
-		images={data.images}
 		logoNote="The logo goes on the project's slide when it is featured on your site."
 		onChanged={() => void refreshAll()}
 	/>

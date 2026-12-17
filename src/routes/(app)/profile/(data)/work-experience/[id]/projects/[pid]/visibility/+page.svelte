@@ -1,8 +1,10 @@
 <script lang="ts">
 	/**
 	 * Where a role project shows, and what it shows there: the Resume, CV and
-	 * Site switches, the featured card, and the screenshots and logo the site
-	 * uses. Details keeps what the project is; this tab is how it goes out.
+	 * Site switches, the featured card, and the logo on its featured slide.
+	 * Details keeps what the project is and Materials what there is about it;
+	 * this tab is how it goes out. The screenshots, though they go out too, are
+	 * on Materials with the project's other files and pictures.
 	 *
 	 * It writes the same row as Details, through its own `sectionRows` store
 	 * with the project as its one row. The two never hold the row at once (each
@@ -16,7 +18,7 @@
 	import { firstSentence } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
 	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
 	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
-	import ProjectImages from '../../../../../../components/ProjectImages.svelte';
+	import ProjectLogo from '../../../../../../components/ProjectLogo.svelte';
 	import ProjectVisibility from '../../../../../../components/ProjectVisibility.svelte';
 	import {
 		blankProject,
@@ -78,11 +80,10 @@
 			})}
 	/>
 
-	<ProjectImages
+	<ProjectLogo
 		entityType="work_experience_project"
 		entityId={data.project.id}
 		bind:logoUrl
-		images={data.images}
 		logoNote="The logo goes on the project's slide when it is featured on your site, in place of the employer's."
 		onChanged={() => void refreshAll()}
 	/>

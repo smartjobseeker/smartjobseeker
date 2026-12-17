@@ -30,7 +30,6 @@
 	import TechnologyChips from '../../../../../components/TechnologyChips.svelte';
 	import ProjectSourcesPointer from '../../../../../components/ProjectSourcesPointer.svelte';
 	import ProjectLinkFields from '../../../../../components/ProjectLinkFields.svelte';
-	import RelatedLinks from '../../../../../components/RelatedLinks.svelte';
 	import {
 		blankProject,
 		projectBody,
@@ -185,7 +184,7 @@
 		<ProjectSourcesPointer count={data.sourceCount} href={sourcesHref} />
 		<!--
 			The two proposal surfaces sit with the fields they fill, not on the
-			Files & code tab that feeds them. A proposal you cannot see land is a
+			Materials tab that feeds them. A proposal you cannot see land is a
 			proposal you have to go and check.
 		-->
 		<ProjectRepoFetch
@@ -241,10 +240,6 @@
 			onApplyTechnologies={(names) => technologiesRef?.addTechnologies(names)}
 			onApplyAchievement={applyDraftedAchievement}
 		/>
-	</Card>
-
-	<Card padding="lg">
-		<RelatedLinks kind="work_experience_project" id={data.project.id} />
 	</Card>
 
 	<Card padding="lg">

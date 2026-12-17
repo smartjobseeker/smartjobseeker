@@ -26,13 +26,13 @@
 			{count === 1 ? 'source' : 'sources'} attached to this project.
 		</span>
 		<a {href} class="text-[var(--dash-primary)] hover:underline">
-			Add files, code or notes on Files &amp; code
+			Add files, code or notes on Materials
 		</a>
 	{:else}
 		<span class="text-[var(--dash-text-secondary)]">
 			Nothing attached yet. Task briefs, forms you filled in, emails, PDFs, code and notes all count
 			as evidence for this project —
 		</span>
-		<a {href} class="text-[var(--dash-primary)] hover:underline">add them on Files &amp; code</a>
+		<a {href} class="text-[var(--dash-primary)] hover:underline">add them on Materials</a>
 	{/if}
 </div>

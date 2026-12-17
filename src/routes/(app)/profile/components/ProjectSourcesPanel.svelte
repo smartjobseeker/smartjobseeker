@@ -1,6 +1,7 @@
 <script lang="ts">
 	/**
-	 * The "Files & code" tab, for either kind of project.
+	 * The files-and-code card at the top of a project's Materials tab, for
+	 * either kind of project.
 	 *
 	 * `ProjectDocuments` was already kind-agnostic; what was duplicated was
 	 * everything around it — the heading, the explanation of what happens to an
@@ -14,7 +15,6 @@
 	 * component reaching back into `routes/` to import them would invert the one
 	 * direction those imports have always run.
 	 */
-	import type { ResolvedPathname } from '$app/types';
 	import InfoTip from '#lib/components/InfoTip.svelte';
 	import ProjectDocuments from './ProjectDocuments.svelte';
 
@@ -38,8 +38,7 @@
 		workExperienceProjectId = null,
 		sideProjectId = null,
 		repoUrl = null,
-		documents,
-		screenshotsHref
+		documents
 	}: {
 		profileId: number;
 		workExperienceProjectId?: number | null;
@@ -47,11 +46,6 @@
 		/** Enables the repo scan. Both project kinds carry one. */
 		repoUrl?: string | null;
 		documents: DocRow[];
-		/**
-		 * The Screenshots card on the project's Where it shows tab. Images uploaded here
-		 * stay private, so the text points to the place that puts one on the site.
-		 */
-		screenshotsHref: ResolvedPathname;
 	} = $props();
 </script>
 
@@ -67,8 +61,8 @@
 			<p>
 				Original files aren't stored and secrets are redacted. Images are kept as they are, private
 				to you, for your own record of the work. For pictures on your portfolio site, use
-				<a href={screenshotsHref} class="text-[var(--dash-primary)] hover:underline">Screenshots</a>
-				on the Where it shows tab.
+				<a href="#screenshots" class="text-[var(--dash-primary)] hover:underline">Screenshots</a>
+				further down this tab.
 			</p>
 		</InfoTip>
 	</div>

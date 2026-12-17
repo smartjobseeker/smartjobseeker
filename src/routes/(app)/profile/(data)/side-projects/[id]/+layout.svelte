@@ -35,7 +35,7 @@
 	 * derived that depended only on the project id would keep the hrefs computed
 	 * for whichever tab was server-rendered first. They would then be relative to
 	 * the wrong directory, and the back link that worked on Details would 404
-	 * from Files & code.
+	 * from Materials.
 	 */
 	const basePath = $derived.by(() => {
 		void page.url.pathname;
@@ -51,8 +51,9 @@
 		{
 			// The count is the pointer: a tab that says how much is behind it is one a
 			// reader opens, and one that says nothing was overlooked on the very pages
-			// that exist to hold the evidence.
-			label: data.sourceCount > 0 ? `Files & code (${data.sourceCount})` : 'Files & code',
+			// that exist to hold the evidence. It counts everything the tab holds:
+			// files and notes, related links and screenshots.
+			label: data.materialCount > 0 ? `Materials (${data.materialCount})` : 'Materials',
 			href: `${basePath}/sources`,
 			icon: faFolderOpen
 		},

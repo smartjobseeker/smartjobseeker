@@ -1,17 +1,17 @@
 <script lang="ts">
 	/**
 	 * A project's pictures for the site: its screenshots, in order, the first
-	 * of them the cover, and a logo for the project that has one of its own.
-	 * Shared by side projects and a role's projects (sjs-ops
-	 * planning/PROJECT-GALLERY.md).
+	 * of them the cover. Shared by side projects and a role's projects (sjs-ops
+	 * planning/PROJECT-GALLERY.md), on the project's Materials tab beside the
+	 * files and links. They are the one thing on that tab that goes public, so
+	 * the card says so where it can be seen, not only in its InfoTip. The
+	 * project's logo is only used on its featured slide, so it has a card of its
+	 * own on Where it shows (`ProjectLogo`).
 	 *
 	 * Every change is saved at once, a drag included, through
 	 * `/api/media/<type>/<id>/gallery`; `onChanged` is for a page that shows a
 	 * picture outside this card too, such as a header with the logo or the
 	 * cover in it.
-	 *
-	 * Most projects have no logo, and a role's project borrows its employer's,
-	 * so the logo is a link until one is set rather than an empty box.
 	 *
 	 * A click on a screenshot opens it full size, where the arrow keys step
 	 * through the rest; only the grip in its corner drags it.
@@ -20,7 +20,6 @@
 	import { dragHandle, dragHandleZone } from 'svelte-dnd-action';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faGripVertical, faImage, faStar, faTimes } from '@fortawesome/free-solid-svg-icons';
-	import MediaUpload from '#lib/components/MediaUpload.svelte';
 	import MediaPicker from '#lib/components/media/MediaPicker.svelte';
 	import ImageLightbox from '#lib/components/media/ImageLightbox.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
@@ -31,22 +30,12 @@
 	interface Props {
 		entityType: 'side_project' | 'work_experience_project';
 		entityId: number;
-		logoUrl: string | null;
 		/** The screenshots as the page loaded them, in order. */
 		images: ProjectImageView[];
-		/** Where the logo goes when there is one, in the sentence beside it. */
-		logoNote: string;
 		onChanged?: () => void;
 	}
 
-	let {
-		entityType,
-		entityId,
-		logoUrl = $bindable(),
-		images,
-		logoNote,
-		onChanged
-	}: Props = $props();
+	let { entityType, entityId, images, onChanged }: Props = $props();
 
 	const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,image/svg+xml,image/avif,image/tiff';
 	const flipMs = 150;
@@ -63,7 +52,6 @@
 	let error = $state<string | null>(null);
 	let dragging = $state(false);
 	let showPicker = $state(false);
-	let showLogo = $state(false);
 	/** The screenshot open full size, by its place in the gallery. */
 	let previewIndex = $state<number | null>(null);
 	const preview = $derived(previewIndex === null ? null : (gallery[previewIndex] ?? null));
@@ -164,7 +152,7 @@
 </script>
 
 <Card padding="lg">
-	<div class="mb-4 flex items-center gap-2">
+	<div class="mb-1 flex items-center gap-2">
 		<h2 id="screenshots" class="scroll-mt-24 text-lg font-semibold text-[var(--dash-text)]">
 			Screenshots
 		</h2>
@@ -175,11 +163,16 @@
 				size.
 			</p>
 			<p>
+				An image you add under Files &amp; source code instead stays private to you, as evidence of
+				the work.
+			</p>
+			<p>
 				JPEG, PNG, WebP, GIF, SVG, AVIF or TIFF, up to 25 MB each. The originals are kept in your
 				media library.
 			</p>
 		</InfoTip>
 	</div>
+	<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">Shown on your portfolio site.</p>
 
 	{#if error}
 		<p class="mb-3 text-sm text-[var(--dash-error)]">{error}</p>
@@ -307,42 +300,6 @@
 				Choose from library
 			</button>
 		</div>
-	</div>
-
-	<div class="mt-5 border-t border-[var(--dash-border)] pt-4">
-		{#if logoUrl || showLogo}
-			<div class="max-w-xs">
-				<MediaUpload
-					{entityType}
-					{entityId}
-					field="logo"
-					currentUrl={logoUrl}
-					label="Project logo"
-					showHint={false}
-					onUpload={(url) => {
-						logoUrl = url;
-						onChanged?.();
-					}}
-					onDelete={() => {
-						logoUrl = null;
-						showLogo = false;
-						onChanged?.();
-					}}
-				/>
-			</div>
-			<p class="mt-2 text-xs text-[var(--dash-text-secondary)]">{logoNote}</p>
-		{:else}
-			<p class="text-sm text-[var(--dash-text-secondary)]">
-				<button
-					type="button"
-					onclick={() => (showLogo = true)}
-					class="text-[var(--dash-primary)] hover:underline"
-				>
-					Add a logo
-				</button>
-				if the project has a mark of its own. {logoNote}
-			</p>
-		{/if}
 	</div>
 </Card>
 

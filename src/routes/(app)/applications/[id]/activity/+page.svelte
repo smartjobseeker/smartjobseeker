@@ -842,9 +842,9 @@
               -->
 								<div class="mt-2 rounded-md border border-[var(--dash-border)] p-2.5">
 									<p class="text-xs text-[var(--dash-text-secondary)]">
-										Copy this entry's text into a project's Files &amp; code, so it counts as
-										evidence for that project in every letter, answer and cheat sheet — not only on
-										this application.
+										Copy this entry's text into a project's Materials, so it counts as evidence for
+										that project in every letter, answer and cheat sheet — not only on this
+										application.
 									</p>
 									{#if data.projectTargets.length === 0}
 										<p class="mt-2 text-xs text-[var(--dash-text-muted)] italic">
@@ -904,7 +904,7 @@
 													href={sourcesHref(promoteResult.target)}
 													class="text-[var(--dash-primary)] hover:underline"
 												>
-													Open its Files &amp; code
+													Open its Materials
 												</a>
 											{/if}
 										</p>

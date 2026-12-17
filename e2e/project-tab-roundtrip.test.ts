@@ -8,7 +8,7 @@
  * nothing the load depends on changed — but the tab itself is destroyed and
  * rebuilt on the way back, from a row that was fetched when the page was first
  * opened. So a description typed, auto-saved and then looked at again after a
- * click on Files & code came back as the value it had before the edit, and only
+ * click on Materials came back as the value it had before the edit, and only
  * a reload showed the truth. The save was never the problem; the page's idea of
  * the server was.
  *
@@ -72,7 +72,7 @@ describe('a project detail tab round trip', () => {
 			await description.blur();
 			await patched;
 
-			await page.getByRole('link', { name: 'Files & code', exact: true }).click();
+			await page.getByRole('link', { name: 'Materials', exact: true }).click();
 			await page.waitForURL('**/sources');
 			await page.getByRole('link', { name: 'Details' }).click();
 			await page.waitForURL((u) => u.pathname.endsWith(`/projects/${projectId}`));

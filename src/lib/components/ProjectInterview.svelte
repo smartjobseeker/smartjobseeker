@@ -282,7 +282,7 @@
 		try {
 			const body = await post('save');
 			noteStatus = body.note
-				? `Your answers are kept as a note on the Files & code tab ("${body.note.title}").`
+				? `Your answers are kept as a note on the Materials tab ("${body.note.title}").`
 				: null;
 			onNoteSaved?.();
 			// The answers live in the note now; a new interview starts from it.

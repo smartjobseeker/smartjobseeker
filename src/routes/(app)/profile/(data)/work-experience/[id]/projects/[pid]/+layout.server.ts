@@ -18,6 +18,7 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, asc, count, eq } from 'drizzle-orm';
 import {
 	profile_document_projects,
+	related_links,
 	work_experience_project_technologies,
 	work_experience_projects
 } from '#lib/server/db/schema.ts';
@@ -64,20 +65,27 @@ export const load: LayoutServerLoad = async ({ params, parent, depends }) => {
 		redirect(302, `/profile/work-experience/${experienceId}`);
 	}
 
-	// How much is on the Files & code tab — for its label, and for the Details
-	// tab's pointer to it. A count, not the list: the list loads in the tab
-	// that renders it.
+	// How much is on the Materials tab: the sources for the Details tab's
+	// pointer, and those with the related links and screenshots for the tab's
+	// label. Counts: the files and links load in the tab that renders them.
 	const [{ sourceCount }] = await db
 		.select({ sourceCount: count() })
 		.from(profile_document_projects)
 		.where(eq(profile_document_projects.work_experience_project_id, project.id));
+	const [{ linkCount }] = await db
+		.select({ linkCount: count() })
+		.from(related_links)
+		.where(eq(related_links.work_experience_project_id, project.id));
+
+	const images = await listGallery('work_experience_project', project.id);
 
 	return {
 		project,
 		experience: project.work_experience,
 		profileId: layoutData.selectedProfile.id,
 		sourceCount,
+		materialCount: sourceCount + linkCount + images.length,
 		logoUrl: getEntityMediaUrl(project.logo_id),
-		images: await listGallery('work_experience_project', project.id)
+		images
 	};
 };
