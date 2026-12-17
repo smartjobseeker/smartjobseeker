@@ -165,7 +165,7 @@ describe('TranslatableField wordings', () => {
 		await fireEvent.change(wordingSwitch()!, { target: { value: '41' } });
 		translations.setActive('nl');
 
-		const el = await screen.findByPlaceholderText('Translation…');
+		const el = await screen.findByPlaceholderText('Backend Engineer');
 		await fireEvent.input(el, { target: { value: 'Backend-ontwikkelaar' } });
 		expect(translations.get('profile_field_variant', 41, 'value', 'nl')).toBe(
 			'Backend-ontwikkelaar'

@@ -22,6 +22,7 @@
 	import { BASE_LOCALE, LOCALES } from '#lib/resume-translations.ts';
 	import { translations } from '#lib/stores/translations.svelte.ts';
 	import { clickOutside, keepInView } from '#lib/actions/popover.ts';
+	import { keepInPlace } from '#lib/utils/keep-in-place.ts';
 	import type { Snippet } from 'svelte';
 
 	interface Props {
@@ -64,7 +65,11 @@
 					role="tab"
 					aria-selected={active === loc.code}
 					title={loc.label}
-					onclick={() => translations.setActive(loc.code)}
+					onclick={(e) => {
+						// Every field on the page switches; keep this one under the mouse.
+						const tab = e.currentTarget;
+						void keepInPlace(tab, () => translations.setActive(loc.code));
+					}}
 					class="px-2 py-0.5 text-[11px] font-semibold tracking-wide uppercase transition-colors
 						{active === loc.code
 						? 'bg-[var(--dash-primary)] text-white'

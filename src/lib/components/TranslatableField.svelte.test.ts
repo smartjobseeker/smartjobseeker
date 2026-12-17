@@ -37,7 +37,7 @@ describe('TranslatableField multiline', () => {
 		translations.setActive('nl');
 		render(TranslatableField, { ...FIELD, value: 'Base text' });
 
-		const el = screen.getByPlaceholderText('Translation…') as HTMLTextAreaElement;
+		const el = screen.getByPlaceholderText('Base text') as HTMLTextAreaElement;
 		await fireEvent.input(el, { target: { value: 'Nederlandse tekst' } });
 
 		expect(translations.get('profile', 7, 'summary')).toBe('Nederlandse tekst');
@@ -50,9 +50,28 @@ describe('TranslatableField multiline', () => {
 		translations.setActive('nl');
 		render(TranslatableField, { ...FIELD, value: 'Base text' });
 
-		const el = screen.getByPlaceholderText('Translation…') as HTMLTextAreaElement;
+		const el = screen.getByPlaceholderText('Base text') as HTMLTextAreaElement;
 		translations.setLocal('profile', 7, 'summary', 'Automatisch vertaald');
 		await vi.waitFor(() => expect(el.value).toBe('Automatisch vertaald'));
+	});
+
+	test('a translation keeps the English box’s place, with the English to translate from', async () => {
+		// Every field switches language at once, so a block added above each
+		// box pushed a long page down by hundreds of pixels on every switch.
+		// The English is the empty box's placeholder, and floats over the bar
+		// while you type, taking no room.
+		translations.setActive('nl');
+		const { container } = render(TranslatableField, { ...FIELD, value: 'Base text' });
+
+		expect(screen.getAllByRole('textbox')).toHaveLength(1);
+		expect(container.querySelector('[data-translation-source]')).toBeNull();
+		expect(screen.queryByText('Auto-translate')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Auto-translate' })).toBeTruthy();
+
+		await fireEvent.focusIn(screen.getByPlaceholderText('Base text'));
+		const source = container.querySelector('[data-translation-source]');
+		expect(source?.textContent).toContain('Base text');
+		expect(source?.className).toContain('absolute');
 	});
 
 	test('growth is capped so a long value cannot run off the form', () => {

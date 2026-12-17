@@ -37,7 +37,12 @@
 <script lang="ts">
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
 	import type { Snippet } from 'svelte';
-	import { faCircleInfo, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
+	import {
+		faCircleInfo,
+		faPlus,
+		faTrash,
+		faWandMagicSparkles
+	} from '@fortawesome/free-solid-svg-icons';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import LocaleTabs from '#lib/components/LocaleTabs.svelte';
 	import { BASE_LOCALE } from '#lib/resume-translations.ts';
@@ -183,6 +188,9 @@
 		else onblur?.(e);
 	}
 
+	/** Focus is in the translation box: show the English it translates. */
+	let editing = $state(false);
+
 	let aiBusy = $state(false);
 	async function aiTranslate() {
 		if (aiBusy) return;
@@ -304,6 +312,27 @@
 					{/each}
 				</select>
 			{/if}
+			{#if !onBase && canTranslate}
+				{#if status !== 'idle'}
+					<span
+						class="text-[11px] {status === 'error'
+							? 'text-[var(--dash-error)]'
+							: 'text-[var(--dash-text-muted)]'}"
+					>
+						{status === 'saving' ? 'Saving…' : status === 'saved' ? 'Saved' : 'Save failed'}
+					</span>
+				{/if}
+				<button
+					type="button"
+					onclick={aiTranslate}
+					disabled={aiBusy}
+					aria-label={aiBusy ? 'Translating…' : 'Auto-translate'}
+					title={aiBusy ? 'Translating…' : 'Translate the English text with AI'}
+					class="rounded p-1 text-[var(--dash-primary)] transition-opacity hover:opacity-70 disabled:animate-pulse disabled:opacity-50"
+				>
+					<FontAwesomeIcon icon={faWandMagicSparkles} class="h-3 w-3" />
+				</button>
+			{/if}
 			{#if canTranslate}
 				<LocaleTabs fieldSettings={canWord ? wordingSettings : undefined} />
 			{/if}
@@ -320,56 +349,42 @@
 			own: !current
 		})}
 	{:else}
-		<!-- English source, shown while translating so you don't have to look it up. -->
-		{#if baseText}
-			<p
-				class="mb-1.5 rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1.5 text-xs whitespace-pre-wrap text-[var(--dash-text-muted)]"
-			>
-				{baseText}
-			</p>
-		{/if}
-		{@render box({
-			text: translations.get(target.entity, target.id, target.field),
-			lang: active,
-			placeholder: 'Translation…',
-			oninput: editTranslation,
-			onblur: flushTranslation,
-			own: false
-		})}
+		<!--
+			The translation takes the English box's place, at its size, so switching
+			every field to another language does not push the page down. The English
+			is still there to translate from: as the placeholder while the box is
+			empty, and in a card floating over the field's own bar while you are in
+			it. It used to be a block above the box, which made each field about 30px
+			taller and a long page jump by hundreds on every switch.
+		-->
+		<div class="relative" onfocusin={() => (editing = true)} onfocusout={() => (editing = false)}>
+			{#if editing && baseText}
+				<div
+					class="pointer-events-none absolute right-0 bottom-full left-0 z-20 mb-1 max-h-40 overflow-hidden rounded-md border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1.5 text-xs whitespace-pre-wrap text-[var(--dash-text-muted)] shadow-md"
+					data-translation-source
+				>
+					<span
+						class="mr-1 rounded bg-[var(--dash-card)] px-1 text-[10px] font-semibold tracking-wide uppercase"
+					>
+						{BASE_LOCALE}
+					</span>{baseText}
+				</div>
+			{/if}
+			{@render box({
+				text: translations.get(target.entity, target.id, target.field),
+				lang: active,
+				placeholder: baseText || 'Translation…',
+				oninput: editTranslation,
+				onblur: flushTranslation,
+				own: false
+			})}
+		</div>
 	{/if}
 
-	<div class="mt-1 flex items-center justify-between gap-2">
-		<div class="flex min-w-0 items-center gap-2">
-			{#if !onBase && canTranslate}
-				<button
-					type="button"
-					onclick={aiTranslate}
-					disabled={aiBusy}
-					class="shrink-0 text-xs text-[var(--dash-primary)] hover:underline disabled:no-underline disabled:opacity-50"
-				>
-					{aiBusy ? 'Translating…' : '✨ Auto-translate'}
-				</button>
-			{/if}
-			{#if hint && !current}
-				<p class="truncate text-xs text-[var(--dash-text-muted)]">{hint}</p>
-			{/if}
-		</div>
-		{#if !onBase && canTranslate}
-			<span
-				class="shrink-0 text-xs {status === 'error'
-					? 'text-[var(--dash-error)]'
-					: 'text-[var(--dash-text-muted)]'}"
-			>
-				{status === 'saving'
-					? 'Saving…'
-					: status === 'saved'
-						? 'Saved'
-						: status === 'error'
-							? 'Save failed'
-							: ''}
-			</span>
-		{/if}
-	</div>
+	<!-- Same in every language, so a switch does not change the field's height. -->
+	{#if hint && !current}
+		<p class="mt-1 truncate text-xs text-[var(--dash-text-muted)]">{hint}</p>
+	{/if}
 
 	{#if current && draft}
 		<!--
