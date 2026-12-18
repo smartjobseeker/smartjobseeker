@@ -120,6 +120,7 @@ import {
 	REPEATED_CONTRACT_TEXT,
 	TAG_MEANINGS
 } from '#lib/server/ai-chat/contract-rules.ts';
+import { PLAIN_WRITING } from '#lib/server/ai-chat/plain-writing.ts';
 import { annotationsFor, readToolAnnotations, type ToolAnnotations } from './tiers';
 
 /** A JSON Schema object, as narrow as this file needs it to be. */
@@ -1118,6 +1119,11 @@ export function instructionsFor(
 			`cannot, so ask for one only when they want the entry gone.`,
 
 		NO_INVENTED_HISTORY.replaceAll('\n', ' '),
+
+		// The one writer no prompt template reaches: an outside agent drafting a
+		// profile entry, a letter version or an answer here. The same block the
+		// app's own writing prompts carry, so both write to one standard.
+		PLAIN_WRITING,
 
 		// The gap this closes is the mirror of the chat's: an agent holding fifty
 		// tools reads the absence of a tool as the absence of the feature, and
