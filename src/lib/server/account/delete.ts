@@ -58,6 +58,7 @@ import { forgetAccountInAccessLog } from '#lib/server/admin-access/log.ts';
 import { deleteProfile } from '#lib/server/profile/delete.ts';
 import { disconnectDevice } from '#lib/server/tunnel-control.ts';
 import { collectUserFileRefs, reapFileRefs } from '#lib/server/uploads/reap.ts';
+import { requireUploadsReachable } from '#lib/server/uploads/index.ts';
 
 /** Days between the request and the row actually going. See D2. */
 export const DELETION_GRACE_DAYS = 30;
@@ -251,6 +252,13 @@ export async function eraseAccount(
 	if (!existing) throw new Error(`No such user: ${userId}`);
 
 	const refs = await collectUserFileRefs(userId);
+	// Before anything is deleted: where the uploads cannot be seen, every reap
+	// below would delete the rows, keep the files and report success. Only
+	// when there are files, so an instance that never stored one can erase.
+	// A throw leaves the account whole; the daily sweep tries again.
+	if (refs.fileIds.length > 0 || refs.mediaPaths.length > 0) {
+		await requireUploadsReachable();
+	}
 
 	// 2 — nothing may keep charging once the row that links to it is gone. A
 	// failure throws and leaves the account whole; the daily sweep tries again.

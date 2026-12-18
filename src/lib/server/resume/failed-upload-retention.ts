@@ -31,10 +31,9 @@
  * Deletion is NOT reversible. Idempotent: a repeat pass finds nothing.
  */
 
-import { stat } from 'node:fs/promises';
 import { sql } from 'drizzle-orm';
 import { queryRawDirect } from '#lib/server/db/index.ts';
-import { deleteUpload } from '#lib/server/uploads/index.ts';
+import { deleteUpload, requireUploadsReachable } from '#lib/server/uploads/index.ts';
 import { notReferencedCondition } from '#lib/server/uploads/reap.ts';
 
 /** Days a failed CV upload is kept for debugging the import. */
@@ -57,18 +56,6 @@ export interface FailedUploadRetentionOptions {
 	now?: Date;
 }
 
-/** Where `deleteUpload` will look, relative to the process's directory. */
-const FILES_DIR = 'uploads/files';
-
-async function requireUploadsDir(): Promise<void> {
-	const dir = await stat(FILES_DIR).catch(() => null);
-	if (!dir?.isDirectory()) {
-		throw new Error(
-			`${FILES_DIR} is not there from ${process.cwd()}: refusing to delete rows whose bytes would stay`
-		);
-	}
-}
-
 const UUID = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
 
 export async function pruneFailedCvUploads(
@@ -77,7 +64,7 @@ export async function pruneFailedCvUploads(
 	const limit = opts.limit ?? DEFAULT_BATCH_LIMIT;
 	const now = opts.now ?? new Date();
 	const cutoff = new Date(now.getTime() - KEEP_DAYS * 24 * 60 * 60 * 1000);
-	await requireUploadsDir();
+	await requireUploadsReachable();
 	const notReferenced = await notReferencedCondition({ exceptImportLogs: true });
 
 	// `failed` is MATERIALIZED so the uuid test runs before the cast below:

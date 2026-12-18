@@ -165,7 +165,7 @@ vi.mock('#lib/server/profile/delete.ts', () => ({
 vi.mock('#lib/server/uploads/reap.ts', () => ({
 	collectUserFileRefs: () => {
 		marks.push('collect');
-		return Promise.resolve({ fileIds: ['f1'], mediaPaths: ['profiles/a.jpg'] });
+		return Promise.resolve(refs);
 	},
 	reapFileRefs: () => {
 		// With whether the user row had gone yet, to place the reap around it.
@@ -183,6 +183,19 @@ vi.mock('#lib/server/uploads/reap.ts', () => ({
 }));
 /** Files the first reap leaves because something under the user row names them. */
 let retainedOnFirstReap = 0;
+/** The file references collectUserFileRefs answers with. */
+let refs = { fileIds: ['f1'], mediaPaths: ['profiles/a.jpg'] };
+/** Whether this process can see the uploads. */
+let uploadsThere = true;
+
+vi.mock('#lib/server/uploads/index.ts', () => ({
+	requireUploadsReachable: () => {
+		marks.push('uploads-check');
+		return uploadsThere
+			? Promise.resolve()
+			: Promise.reject(new Error('uploads/files is not there: refusing to delete'));
+	}
+}));
 
 const {
 	accountRef,
@@ -199,6 +212,8 @@ beforeEach(() => {
 	cancelFails = false;
 	forgetFails = false;
 	retainedOnFirstReap = 0;
+	refs = { fileIds: ['f1'], mediaPaths: ['profiles/a.jpg'] };
+	uploadsThere = true;
 	usersRow = {
 		id: 'u1',
 		email: 'alex.morgan@example.com',
@@ -238,6 +253,23 @@ describe('eraseAccount', () => {
 		await expect(eraseAccount('u1')).rejects.toThrow(/stripe is down/);
 		expect(ops).toEqual([]);
 		expect(marks).not.toContain('deleteProfile:11');
+	});
+
+	it('erases nothing when it cannot see the uploads', async () => {
+		// Every reap would delete the rows and keep the files, and say it worked.
+		uploadsThere = false;
+		await expect(eraseAccount('u1')).rejects.toThrow(/refusing to delete/);
+		expect(ops).toEqual([]);
+		expect(marks).toEqual(['collect', 'uploads-check']);
+	});
+
+	it('does not ask for the uploads when the account has no files', async () => {
+		// An instance that never stored a file has no uploads/files to find.
+		refs = { fileIds: [], mediaPaths: [] };
+		uploadsThere = false;
+		await eraseAccount('u1');
+		expect(marks).not.toContain('uploads-check');
+		expect(tablesTouched('delete')).toContain('users');
 	});
 
 	it('reads the file references before deleting anything', async () => {

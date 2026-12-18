@@ -15,13 +15,6 @@ const h = vi.hoisted(() => ({
 	uploadsThere: true
 }));
 
-vi.mock('node:fs/promises', () => ({
-	stat: async () => {
-		if (!h.uploadsThere) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
-		return { isDirectory: () => true };
-	}
-}));
-
 vi.mock('#lib/server/db/index.ts', () => ({
 	queryRawDirect: async (q: SQL) => {
 		h.queries.push(q);
@@ -29,7 +22,10 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	}
 }));
 vi.mock('#lib/server/uploads/index.ts', () => ({
-	deleteUpload: (...a: unknown[]) => h.deleteUpload(...a)
+	deleteUpload: (...a: unknown[]) => h.deleteUpload(...a),
+	requireUploadsReachable: async () => {
+		if (!h.uploadsThere) throw new Error('uploads/files is not there: refusing to delete');
+	}
 }));
 vi.mock('#lib/server/uploads/reap.ts', async () => {
 	const { sql } = await import('drizzle-orm');

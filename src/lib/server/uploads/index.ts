@@ -11,11 +11,31 @@
  * listed and removed by `scripts/sweep-orphaned-files.ts`.
  */
 
-import { unlink } from 'fs/promises';
+import { stat, unlink } from 'fs/promises';
 import path from 'path';
 
 // Base uploads directory - relative to project root
 const UPLOADS_DIR = 'uploads';
+
+/**
+ * Throw unless this process can see the uploads (`uploads/files`).
+ *
+ * `deleteUpload` takes a missing file for one already gone, which is right
+ * for one file and silent for a process that has no uploads at all: every
+ * delete there removes the row, keeps the bytes and reports success. The
+ * worker ran like that until 2026-12-18, with no uploads mounted on dev or on
+ * a server, and account erasure runs in the worker. So a job that deletes
+ * files asks this first, and stops before it deletes any row.
+ */
+export async function requireUploadsReachable(): Promise<void> {
+	const dir = path.join(UPLOADS_DIR, 'files');
+	const found = await stat(dir).catch(() => null);
+	if (!found?.isDirectory()) {
+		throw new Error(
+			`${dir} is not there from ${process.cwd()}: refusing to delete rows whose files would stay on disk`
+		);
+	}
+}
 
 /**
  * Delete a file from uploads
