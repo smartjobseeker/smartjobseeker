@@ -69,6 +69,15 @@ function typedAddress(email: string) {
 	return { id: '', name: null, email, image: null };
 }
 
+/**
+ * Tell the recipient, without making the sender wait for it: the answer to a
+ * request must take as long for an address with an account as for one
+ * without (see the send endpoint's minimum response time).
+ */
+function notifyRequestLater(recipientId: string, requesterId: string): void {
+	void notifyRequest(recipientId, requesterId).catch(() => {});
+}
+
 async function notifyRequest(recipientId: string, requesterId: string): Promise<void> {
 	const requester = await db.query.users.findFirst({
 		where: eq(users.id, requesterId),
@@ -319,7 +328,7 @@ export async function sendContactRequest(
 				date_updated: now
 			})
 			.where(eq(contacts.id, existing.id));
-		await notifyRequest(recipient.id, requesterId);
+		notifyRequestLater(recipient.id, requesterId);
 		return opened(existing.id, now);
 	}
 
@@ -328,7 +337,7 @@ export async function sendContactRequest(
 		.values({ requester_id: requesterId, recipient_id: recipient.id, recipient_email: email })
 		.returning({ id: contacts.id, date_created: contacts.date_created });
 
-	await notifyRequest(recipient.id, requesterId);
+	notifyRequestLater(recipient.id, requesterId);
 	return opened(created.id, created.date_created);
 }
 
