@@ -2,7 +2,7 @@
 -- positions into them.
 --
 -- `profile_template_overrides` held one forced value per presentation template
--- for a role's position ("on Acme this role is Senior Engineer"). A template
+-- for a role's position ("on one template this role is Senior Engineer"). A template
 -- is how a document looks, and what a title should say turned out to depend on
 -- the job: every document sent in the one template that used this had a version
 -- of its own, and all of them shared the one value, so setting it for today's
