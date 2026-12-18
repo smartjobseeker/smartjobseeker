@@ -142,12 +142,17 @@ export async function loginViaUI(
 		// Already signed in: /login sends a session on to the app, so there is
 		// no form to fill. A second test in one browser used to wait 30 seconds
 		// here for an #email field that was never coming.
-		if (new URL(page.url()).pathname !== '/login') return;
+		if (new URL(page.url()).pathname !== '/login') return acceptTerms(page);
 		await page.locator('#email').fill(email);
 		await page.locator('#password').fill(password);
 		await page.getByRole('button', { name: 'Sign in' }).click();
 		try {
-			await page.waitForURL('**/home**', { timeout: 10000 });
+			// Matched on the path: `/accept-terms?redirect=%2Fhome` also has
+			// "home" in it, which let a login stuck on the terms count as done.
+			await page.waitForURL((u) => ['/home', '/accept-terms'].includes(u.pathname), {
+				timeout: 10000
+			});
+			await acceptTerms(page);
 			return;
 		} catch (err) {
 			if (attempt === ATTEMPTS) {
@@ -159,6 +164,21 @@ export async function loginViaUI(
 			}
 		}
 	}
+}
+
+/**
+ * Agree to the current terms when the app asks, as the account holder would.
+ * Every app page sends an account to /accept-terms until it has accepted the
+ * version in force, so a new version used to stop the whole suite at once.
+ */
+async function acceptTerms(page: Page) {
+	if (new URL(page.url()).pathname !== '/accept-terms') {
+		await page.goto('/home');
+		if (new URL(page.url()).pathname !== '/accept-terms') return;
+	}
+	await page.getByRole('checkbox').check();
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.waitForURL((u) => u.pathname === '/home', { timeout: 10000 });
 }
 
 /**
