@@ -136,7 +136,7 @@
 		"disposable-email-domains-js": "^2.5.0",
 		"docx": "^9.16.2",
 		"drizzle-orm": "^0.45.4",
-		"hono": "^4.13.23",
+		"hono": "^5.0.3",
 		"i18n-iso-countries": "^7.14.0",
 		"ioredis": "^6.1.0",
 		"jsonwebtoken": "^9.0.2",
