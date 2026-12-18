@@ -6,6 +6,7 @@ import {
 	hasPendingSaves,
 	patchBody
 } from './auto-save.svelte';
+import { editorBehind, followsAppliedChanges } from './applied-change-editors.ts';
 
 /**
  * These run in the "client" vitest project (jsdom + browser resolve condition)
@@ -353,5 +354,55 @@ describe('armOnInteraction', () => {
 		field.reset('b');
 		expect(field.armed).toBe(false);
 		field.destroy();
+	});
+
+	/**
+	 * A field given `follow` joins the editors that follow an agent's change,
+	 * and is behind once the reloaded `data` holds a value it has not saved.
+	 */
+	describe('follow', () => {
+		it('is behind a value the server holds and the field never saved', async () => {
+			let stored = 'a';
+			const save = vi.fn().mockResolvedValue(undefined);
+			const field = autoSaveField({ initial: 'a', save, follow: () => stored });
+			expect(followsAppliedChanges()).toBe(true);
+			expect(editorBehind()).toBe(false);
+
+			stored = 'b, from an agent';
+			expect(editorBehind()).toBe(true);
+
+			field.destroy();
+			expect(followsAppliedChanges()).toBe(false);
+		});
+
+		it('is not behind its own save', async () => {
+			let stored = 'a';
+			const save = vi.fn().mockImplementation(async (v: string) => void (stored = v));
+			const field = autoSaveField({ initial: 'a', save, follow: () => stored });
+
+			field.set('b');
+			await settle();
+			expect(field.saved).toBe('b');
+			expect(editorBehind()).toBe(false);
+
+			field.destroy();
+		});
+
+		it('compares with `equal`, so a value stored in another shape is not news', () => {
+			const field = autoSaveField({
+				initial: 'a ',
+				save: vi.fn(),
+				equal: (x: string, y: string) => x.trim() === y.trim(),
+				follow: () => 'a'
+			});
+			expect(editorBehind()).toBe(false);
+			field.destroy();
+		});
+
+		it('does not join without it', () => {
+			const field = autoSaveField({ initial: 'a', save: vi.fn() });
+			expect(followsAppliedChanges()).toBe(false);
+			field.destroy();
+		});
 	});
 });

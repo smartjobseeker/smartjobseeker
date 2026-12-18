@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import TechnologyTagsEditor from '#lib/components/TechnologyTagsEditor.svelte';
@@ -23,9 +22,9 @@
 
 	let { certificateId, profileId, skills, onChanged }: Props = $props();
 
-	// Seeded once: the store owns the rows from here, and a proposal applied from
-	// the chat panel mounts this again rather than re-seeding it underneath.
-	remountOnAppliedChange();
+	// Seeded once: the store owns the rows from here. `skills` follows the
+	// page's `data`, so after an agent's change the page mounts this again
+	// rather than re-seeding it underneath.
 	const loaded = untrack(() => ({ certificateId, profileId, skills }));
 
 	const store = sectionRows({
@@ -38,7 +37,8 @@
 		blank: () => ({ name: '' }),
 		toBody: (v: { name: string }) => ({ name: v.name.trim() }),
 		canCreate: (v: { name: string }) => v.name.trim().length > 0,
-		onChanged: () => onChanged?.()
+		onChanged: () => onChanged?.(),
+		follow: () => skills
 	});
 
 	// Skills have no reorder here, so the editor's index and the store's row

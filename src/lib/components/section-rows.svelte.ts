@@ -41,6 +41,7 @@
 
 import { SvelteMap } from 'svelte/reactivity';
 import { autoSaveField, type AutoSaveField, type SaveStatus } from './auto-save.svelte';
+import { remountOnAppliedChange } from './applied-change-editors.ts';
 
 /** One row, its server identity, and the save that keeps them in step. */
 export interface SectionRow<T> {
@@ -101,6 +102,14 @@ export interface SectionRowsOptions<T, R extends { id: number }> {
 	 * `armOn` saves nothing at all.
 	 */
 	armOnInteraction?: boolean;
+	/**
+	 * The rows as the server now holds them, read from the page's `data` (or a
+	 * prop that follows it), for a store seeded from `initial` once. With it the
+	 * store follows a change an agent made: when the reloaded rows say something
+	 * it has not seen (see `behind`), the dashboard layout mounts the page again.
+	 * See `applied-change.svelte.ts`.
+	 */
+	follow?: () => readonly R[];
 }
 
 export interface SectionRows<T, R extends { id: number } = { id: number }> {
@@ -133,8 +142,8 @@ export interface SectionRows<T, R extends { id: number } = { id: number }> {
 	 * whose stored values differ from what it last saved, a row added or
 	 * deleted, or a new order.
 	 *
-	 * For an editor following changes made elsewhere (an agent's, approved in
-	 * another tab; see `remountOnAppliedChange`). Compared through `toBody`, the
+	 * What `follow` is checked with, for an editor following changes made
+	 * elsewhere (an agent's, approved in another tab). Compared through `toBody`, the
 	 * shape a PATCH is diffed in, so a value the server normalised (a trimmed
 	 * name, an empty tag list stored as null) is not news. Drafts are left out:
 	 * the server has never heard of them.
@@ -316,6 +325,20 @@ export function sectionRows<T extends Record<string, unknown>, R extends { id: n
 
 	for (const row of opts.initial) makeEntry(row.id, opts.toData(row));
 
+	function behind(server: readonly R[]): boolean {
+		const held = entries.filter((e) => e.id !== null);
+		if (held.length !== server.length) return true;
+		return server.some((row, i) => {
+			const entry = held[i];
+			if (entry.id !== row.id) return true;
+			const stored = opts.toBody(opts.toData(row));
+			return Object.keys(changedOnly(stored, opts.toBody(entry.field.saved))).length > 0;
+		});
+	}
+
+	const { follow } = opts;
+	if (follow) remountOnAppliedChange(() => behind(follow()));
+
 	const view = (entry: Entry): SectionRow<T> => ({
 		get key() {
 			return entry.key;
@@ -370,16 +393,7 @@ export function sectionRows<T extends Record<string, unknown>, R extends { id: n
 			return entries.some((e) => e.field.dirty || e.field.status === 'saving');
 		},
 		summary,
-		behind(server) {
-			const held = entries.filter((e) => e.id !== null);
-			if (held.length !== server.length) return true;
-			return server.some((row, i) => {
-				const entry = held[i];
-				if (entry.id !== row.id) return true;
-				const stored = opts.toBody(opts.toData(row));
-				return Object.keys(changedOnly(stored, opts.toBody(entry.field.saved))).length > 0;
-			});
-		},
+		behind,
 		add() {
 			const entry = makeEntry(null, opts.blank());
 			entry.field.arm();

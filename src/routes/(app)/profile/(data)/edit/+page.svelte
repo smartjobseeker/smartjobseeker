@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { untrack } from 'svelte';
-	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
@@ -39,22 +38,46 @@
 	// Every card below starts from the profile as it was at mount and owns its
 	// values from then on: each saves itself. The assistant can rewrite the
 	// title, subtitle, headline, summary and About Me from the chat panel
-	// (`edit_profile`), and a proposal applied there mounts the page again rather
-	// than leaving these cards on the old text for the next save to put back.
-	remountOnAppliedChange();
+	// (`edit_profile`), and an agent's change mounts the page again rather than
+	// leaving these cards on the old text for the next save to put back: from
+	// the chat panel at once, from anywhere else once a card's `follow` says
+	// `data` holds something it has not saved.
 	const loaded = untrack(() => data.profile);
 	let photoUrl = $state(getProfilePhotoUrl(loaded));
 
+	/** A card's columns as its form holds them: unset is ''. */
+	function textsOf<K extends string>(keys: readonly K[], p: PageData['profile']) {
+		const row: Record<string, unknown> = p ?? {};
+		return Object.fromEntries(keys.map((k) => [k, String(row[k] || '')])) as Record<K, string>;
+	}
+	const PERSONAL = [
+		'name',
+		'slug',
+		'title',
+		'subtitle',
+		'headline',
+		'summary',
+		'about_me_text'
+	] as const;
+	const CONTACT = [
+		'email_address',
+		'phone_number',
+		'location',
+		'location_url',
+		'location_timezone',
+		'country_code',
+		'personal_website'
+	] as const;
+	const SOCIAL = [
+		'linkedin_profile',
+		'github_profile',
+		'stackoverflow_profile',
+		'npm_profile',
+		'pypi_profile'
+	] as const;
+
 	// Form values - Personal Information
-	const loadedPersonal = {
-		name: loaded?.name || '',
-		slug: loaded?.slug || '',
-		title: loaded?.title || '',
-		subtitle: loaded?.subtitle || '',
-		headline: loaded?.headline || '',
-		summary: loaded?.summary || '',
-		about_me_text: loaded?.about_me_text || ''
-	};
+	const loadedPersonal = textsOf(PERSONAL, loaded);
 	let name = $state(loadedPersonal.name);
 	let slug = $state(loadedPersonal.slug);
 	let title = $state(loadedPersonal.title);
@@ -64,15 +87,7 @@
 	let about_me_text = $state(loadedPersonal.about_me_text);
 
 	// Form values - Contact Information
-	const loadedContact = {
-		email_address: loaded?.email_address || '',
-		phone_number: loaded?.phone_number || '',
-		location: loaded?.location || '',
-		location_url: loaded?.location_url || '',
-		location_timezone: loaded?.location_timezone || '',
-		country_code: loaded?.country_code || '',
-		personal_website: loaded?.personal_website || ''
-	};
+	const loadedContact = textsOf(CONTACT, loaded);
 	let email_address = $state(loadedContact.email_address);
 	let phone_number = $state(loadedContact.phone_number);
 	let location = $state(loadedContact.location);
@@ -82,13 +97,7 @@
 	let personal_website = $state(loadedContact.personal_website);
 
 	// Form values - Social Profiles
-	const loadedSocial = {
-		linkedin_profile: loaded?.linkedin_profile || '',
-		github_profile: loaded?.github_profile || '',
-		stackoverflow_profile: loaded?.stackoverflow_profile || '',
-		npm_profile: loaded?.npm_profile || '',
-		pypi_profile: loaded?.pypi_profile || ''
-	};
+	const loadedSocial = textsOf(SOCIAL, loaded);
 	let linkedin_profile = $state(loadedSocial.linkedin_profile);
 	let github_profile = $state(loadedSocial.github_profile);
 	let stackoverflow_profile = $state(loadedSocial.stackoverflow_profile);
@@ -122,6 +131,7 @@
 	const personalInfoField = autoSaveField<Record<string, string>>({
 		armOnInteraction: true,
 		initial: { ...loadedPersonal },
+		follow: () => textsOf(PERSONAL, data.profile),
 		save: saveSection,
 		onSaved: (v) => {
 			name = v.name;
@@ -142,6 +152,7 @@
 	const contactField = autoSaveField<Record<string, string>>({
 		armOnInteraction: true,
 		initial: { ...loadedContact },
+		follow: () => textsOf(CONTACT, data.profile),
 		save: saveSection,
 		onSaved: (v) => {
 			email_address = v.email_address;
@@ -171,10 +182,12 @@
 	// the matcher read. A pick fills the printed Location and the Country unless
 	// the user wrote a Location of their own (their text wins, as with every
 	// printed field): one that is empty, or still the last pick's label.
-	let place = $state<Place | null>(untrack(() => (loaded?.place as Place | null) ?? null));
+	const placeOf = (p: PageData['profile']) => (p?.place as Place | null) ?? null;
+	let place = $state<Place | null>(placeOf(loaded));
 	const placeField = autoSaveField<Place | null>({
 		armOnInteraction: true,
-		initial: untrack(() => place),
+		initial: placeOf(loaded),
+		follow: () => placeOf(data.profile),
 		save: async (v) => {
 			const response = await fetch(`/api/profile/${profile.id}`, {
 				method: 'PATCH',
@@ -203,6 +216,7 @@
 	const socialField = autoSaveField<Record<string, string>>({
 		armOnInteraction: true,
 		initial: { ...loadedSocial },
+		follow: () => textsOf(SOCIAL, data.profile),
 		save: saveSection,
 		onSaved: (v) => {
 			linkedin_profile = v.linkedin_profile;

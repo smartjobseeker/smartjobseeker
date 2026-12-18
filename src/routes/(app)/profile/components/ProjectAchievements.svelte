@@ -22,7 +22,10 @@
 		parentKey: 'side_project_id';
 		parentId: number;
 		profileId: number;
-		/** The rows as loaded, read once: the card owns them from then on. */
+		/**
+		 * The rows as loaded. Read once, and the card owns them from then on;
+		 * pass them from the page's `data` so the card follows an agent's change.
+		 */
 		initial: { id: number; description: string | null }[];
 		onChanged?: () => void;
 	}
@@ -38,7 +41,8 @@
 		blank: () => ({ description: '' }),
 		toBody: (v: { description: string }) => ({ description: v.description.trim() }),
 		canCreate: (v: { description: string }) => v.description.trim().length > 0,
-		onChanged: () => onChanged?.()
+		onChanged: () => onChanged?.(),
+		follow: () => initial
 	});
 
 	/**

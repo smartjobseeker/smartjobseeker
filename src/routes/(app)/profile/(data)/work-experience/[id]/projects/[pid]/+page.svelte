@@ -24,7 +24,6 @@
 	import ProjectSuggestions from '#lib/components/ProjectSuggestions.svelte';
 	import ProjectInterview from '#lib/components/ProjectInterview.svelte';
 	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
-	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { SITE_TEMPLATE_TAGS } from '#lib/profile-visibility.ts';
 	import Card from '../../../../../../components/Card.svelte';
 	import TechnologyChips from '../../../../../components/TechnologyChips.svelte';
@@ -62,11 +61,8 @@
 	// The store (and the technologies list below) start from `data` once, at
 	// mount, and own the row from then on. A change applied by an agent is the
 	// one thing that changes it under an open editor, and that mounts the page
-	// again: from the chat panel at once, from anywhere else once this page is
-	// behind it.
-	remountOnAppliedChange(
-		() => store.behind([data.project]) || (technologiesRef?.behind() ?? false)
-	);
+	// again: from the chat panel at once, from anywhere else once `follow` (here
+	// and in the chips) says this page is behind it.
 	const loaded = untrack(() => data);
 
 	const store = sectionRows({
@@ -75,6 +71,7 @@
 		parentId: loaded.experience.id,
 		profileId: loaded.profileId,
 		initial: [loaded.project],
+		follow: () => [data.project],
 		toData: toProjectData,
 		blank: blankProject,
 		toBody: projectBody,
@@ -93,10 +90,7 @@
 	}
 
 	/** The chips component owns its own store, so proposals reach it by ref. */
-	let technologiesRef = $state<{
-		addTechnologies: (names: string[]) => void;
-		behind: () => boolean;
-	} | null>(null);
+	let technologiesRef = $state<{ addTechnologies: (names: string[]) => void } | null>(null);
 
 	/**
 	 * An answered question lands in `outcome`, whose placeholder is literally

@@ -2,8 +2,8 @@
 	import { untrack } from 'svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faTags } from '@fortawesome/free-solid-svg-icons';
-	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { arraysEqual, autoSaveField } from '#lib/components/auto-save.svelte.ts';
+	import { asTagList } from '#lib/profile-visibility.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import VersionTagsPopup from '#lib/components/VersionTagsPopup.svelte';
 
@@ -30,16 +30,14 @@
 
 	let { certificateId, name, tags, versionSlugs, onChanged }: Props = $props();
 
-	// Seeded once: the field owns the tags from here, and a proposal applied from
-	// the chat panel mounts this again rather than re-seeding it underneath.
-	remountOnAppliedChange();
-	const loaded = untrack(() => ({
-		certificateId,
-		tags: Array.isArray(tags) ? tags.filter((t): t is string => typeof t === 'string') : []
-	}));
+	// Seeded once: the field owns the tags from here. `tags` follows the page's
+	// `data`, so after an agent's change the page mounts this again rather than
+	// re-seeding it underneath.
+	const loaded = untrack(() => ({ certificateId, tags: asTagList(tags) }));
 
 	const field = autoSaveField<string[]>({
 		initial: loaded.tags,
+		follow: () => asTagList(tags),
 		equal: arraysEqual,
 		save: async (value, saved) => {
 			// `expected` is what this card last saw stored, so a tag changed

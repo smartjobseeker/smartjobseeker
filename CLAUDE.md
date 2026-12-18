@@ -99,8 +99,9 @@ When the compiler flags one, pick what you mean. To follow `data`, use a
 writable `$derived`, built as `$state` inside a function if you mutate it in
 place (see `jobState` in `jobs/[id]`). To seed once on purpose, read through
 `untrack(() => …)` next to the reason that holds. An auto-saving editor that
-seeds from `data` calls `remountOnAppliedChange()`, so a proposal applied from
-the chat panel mounts it again.
+seeds from `data` passes `follow` to its `autoSaveField` or `sectionRows` (a
+function reading the stored value out of `data`), so an agent's change, applied
+from the chat panel or approved anywhere else, mounts it again.
 
 **Svelte warnings fail the gate too** (since 2026-09-26; `--fail-on-warnings`
 in `npm run check`, a count in `ci/check.sh`). The last 68 were a11y and

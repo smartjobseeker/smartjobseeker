@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { untrack } from 'svelte';
-	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { resolve } from '$app/paths';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -19,9 +18,8 @@
 
 	// Everything below that starts from `data` does so once, at mount: the
 	// fields and their auto-save baseline are the page's own from then on. The
-	// one thing that changes an entry under an open editor is a proposal applied
-	// from the chat panel, and that mounts the page again.
-	remountOnAppliedChange();
+	// one thing that changes an entry under an open editor is a change applied
+	// by an agent, and the fields and tags follow `data` to mount the page again.
 	const loaded = untrack(() => data);
 
 	let logoUrl = $state(loaded.logoUrl);
@@ -97,6 +95,7 @@
 	const basicsField = autoSaveField<EducationBasics>({
 		armOnInteraction: true,
 		initial: { ...loadedBasics },
+		follow: () => basicsOf(data.education),
 		save: async (v, prev) => {
 			const body = patchBody(basicsBody(v), basicsBody(prev));
 			if (!body) return;
@@ -340,7 +339,11 @@
 	</Card>
 
 	<!-- Version Tags -->
-	<VersionTags bind:tags={editTags} apiUrl={`/api/education/${education.id}`} />
+	<VersionTags
+		bind:tags={editTags}
+		apiUrl={`/api/education/${education.id}`}
+		stored={education.tags}
+	/>
 
 	<DeleteEntry
 		what="this education entry"

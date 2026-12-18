@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { untrack } from 'svelte';
-	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { resolve } from '$app/paths';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -15,9 +14,8 @@
 
 	let { data }: { data: PageData } = $props();
 
-	// The fields and their auto-save baseline start from `data` once, at mount;
-	// a proposal applied from the chat panel mounts the page again.
-	remountOnAppliedChange();
+	// The fields and their auto-save baseline start from `data` once, at mount,
+	// and follow it (`follow`): a change applied by an agent mounts the page again.
 	const loaded = untrack(() => data);
 
 	let reference = $derived(data.reference);
@@ -60,6 +58,7 @@
 	const basicsField = autoSaveField<ReferenceBasics>({
 		armOnInteraction: true,
 		initial: { ...loadedBasics },
+		follow: () => basicsOf(data.reference),
 		save: async (v, prev) => {
 			const body = patchBody(basicsBody(v), basicsBody(prev));
 			if (!body) return;

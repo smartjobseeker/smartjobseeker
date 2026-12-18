@@ -12,9 +12,9 @@
 		appliedChangeEpoch,
 		appliedChangeWaiting,
 		followAppliedChange,
-		followsAppliedChanges,
 		remountForAppliedChange
 	} from '#lib/components/applied-change.svelte.ts';
+	import { followsAppliedChanges } from '#lib/components/applied-change-editors.ts';
 	import { live, refreshLive, startLiveUpdates } from '#lib/components/live-updates.svelte.ts';
 	import DashboardHeader from './components/DashboardHeader.svelte';
 	import Sidebar from './components/Sidebar.svelte';

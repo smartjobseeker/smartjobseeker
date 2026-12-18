@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { untrack } from 'svelte';
-	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faCheck } from '@fortawesome/free-solid-svg-icons';
@@ -18,11 +17,12 @@
 
 	// Every section below starts from `data` once, at mount, and owns its value
 	// from then on. The assistant can change these preferences from the chat
-	// panel (`edit_match_config`, made for this very page), and a proposal applied
-	// there mounts the page again rather than leaving it on the old lists: the
-	// saves here send a whole list and no `expected`, so a stale checkbox
-	// clicked afterwards would quietly have put the old list back.
-	remountOnAppliedChange();
+	// panel (`edit_match_config`, made for this very page), and a change applied
+	// anywhere mounts the page again rather than leaving it on the old lists:
+	// the saves here send a whole list and no `expected`, so a stale checkbox
+	// clicked afterwards would quietly have put the old list back. Each field
+	// reads its value out of `data` through one function, for its seed and for
+	// its `follow`.
 	const loaded = untrack(() => data);
 
 	// Helper to normalize saved values to match our option labels (case-insensitive)
@@ -58,11 +58,13 @@
 	// page. Job types and work location are required, so the $effect that feeds
 	// them skips an empty selection rather than persisting one — the card shows
 	// a hint instead of an indicator while that's the case.
-	const loadedJobTypes = normalizeToOptions(loaded.config.job_types || [], loaded.options.jobTypes);
-	let jobTypes = $state<string[]>([...loadedJobTypes]);
+	const jobTypesOf = (d: PageData) =>
+		normalizeToOptions(d.config.job_types || [], d.options.jobTypes);
+	let jobTypes = $state<string[]>(jobTypesOf(loaded));
 	const jobTypesField = autoSaveField<string[]>({
 		armOnInteraction: true,
-		initial: [...loadedJobTypes],
+		initial: jobTypesOf(loaded),
+		follow: () => jobTypesOf(data),
 		save: (v) => patchConfig({ job_types: v }),
 		onSaved: (v) => (jobTypes = [...v]),
 		equal: setsEqual
@@ -72,14 +74,13 @@
 		jobTypesField.set([...jobTypes]);
 	});
 
-	const loadedWorkLocation = normalizeToOptions(
-		loaded.config.work_location || [],
-		loaded.options.workLocationOptions
-	);
-	let workLocation = $state<string[]>([...loadedWorkLocation]);
+	const workLocationOf = (d: PageData) =>
+		normalizeToOptions(d.config.work_location || [], d.options.workLocationOptions);
+	let workLocation = $state<string[]>(workLocationOf(loaded));
 	const workLocationField = autoSaveField<string[]>({
 		armOnInteraction: true,
-		initial: [...loadedWorkLocation],
+		initial: workLocationOf(loaded),
+		follow: () => workLocationOf(data),
 		save: (v) => patchConfig({ work_location: v }),
 		onSaved: (v) => (workLocation = [...v]),
 		equal: setsEqual
@@ -94,19 +95,19 @@
 	const remoteAbroadField = autoSaveField<boolean>({
 		armOnInteraction: true,
 		initial: loaded.config.remote_abroad,
+		follow: () => data.config.remote_abroad,
 		save: (v) => patchConfig({ remote_abroad: v }),
 		onSaved: (v) => (remoteAbroad = v)
 	});
 	$effect(() => remoteAbroadField.set(remoteAbroad));
 
-	const loadedExperienceLevels = normalizeToOptions(
-		loaded.config.experience_levels || [],
-		loaded.options.experienceLevels
-	);
-	let experienceLevels = $state<string[]>([...loadedExperienceLevels]);
+	const experienceLevelsOf = (d: PageData) =>
+		normalizeToOptions(d.config.experience_levels || [], d.options.experienceLevels);
+	let experienceLevels = $state<string[]>(experienceLevelsOf(loaded));
 	const experienceLevelsField = autoSaveField<string[]>({
 		armOnInteraction: true,
-		initial: [...loadedExperienceLevels],
+		initial: experienceLevelsOf(loaded),
+		follow: () => experienceLevelsOf(data),
 		save: (v) => patchConfig({ experience_levels: v }),
 		onSaved: (v) => (experienceLevels = [...v]),
 		equal: setsEqual
@@ -117,11 +118,16 @@
 	// picker that are not a place (yet), which can only be removed. One field,
 	// one PATCH, so undo puts back both.
 	type Preferred = { places: PreferredPlace[]; texts: string[] };
+	const preferredOf = (d: PageData): Preferred => ({
+		places: [...d.config.places],
+		texts: [...d.config.locations]
+	});
 	let places = $state<PreferredPlace[]>([...loaded.config.places]);
 	let unplacedTexts = $state<string[]>([...loaded.config.locations]);
 	const placesField = autoSaveField<Preferred>({
 		armOnInteraction: true,
-		initial: { places: [...loaded.config.places], texts: [...loaded.config.locations] },
+		initial: preferredOf(loaded),
+		follow: () => preferredOf(data),
 		save: (v) => patchConfig({ places: v.places, locations: v.texts }),
 		onSaved: (v) => {
 			places = [...v.places];
@@ -138,14 +144,16 @@
 
 	// The pay switch and its tolerance save as one PATCH.
 	type PayConfig = { enabled: boolean; tolerancePct: number };
+	const payOf = (d: PageData): PayConfig => ({
+		enabled: d.config.hide_below_ask,
+		tolerancePct: d.config.below_ask_tolerance_pct
+	});
 	let hideBelowAsk = $state<boolean>(loaded.config.hide_below_ask);
 	let belowAskTolerance = $state<number>(loaded.config.below_ask_tolerance_pct);
 	const payField = autoSaveField<PayConfig>({
 		armOnInteraction: true,
-		initial: {
-			enabled: loaded.config.hide_below_ask,
-			tolerancePct: loaded.config.below_ask_tolerance_pct
-		},
+		initial: payOf(loaded),
+		follow: () => payOf(data),
 		save: (v, prev) => {
 			const changed = diffPayload(
 				{ hide_below_ask: v.enabled, below_ask_tolerance_pct: v.tolerancePct },
@@ -165,14 +173,16 @@
 	// Corpus picks: the switch and the daily number save as one PATCH.
 	type PicksConfig = { enabled: boolean; perDay: number };
 	const PICKS_PER_DAY = [5, 10, 25, 50];
+	const picksOf = (d: PageData): PicksConfig => ({
+		enabled: d.config.corpus_picks_enabled,
+		perDay: d.config.corpus_picks_per_day
+	});
 	let corpusPicks = $state<boolean>(loaded.config.corpus_picks_enabled);
 	let picksPerDay = $state<number>(loaded.config.corpus_picks_per_day);
 	const picksField = autoSaveField<PicksConfig>({
 		armOnInteraction: true,
-		initial: {
-			enabled: loaded.config.corpus_picks_enabled,
-			perDay: loaded.config.corpus_picks_per_day
-		},
+		initial: picksOf(loaded),
+		follow: () => picksOf(data),
 		save: (v, prev) => {
 			const changed = diffPayload(
 				{ corpus_picks_enabled: v.enabled, corpus_picks_per_day: v.perDay },

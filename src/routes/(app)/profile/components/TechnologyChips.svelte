@@ -84,8 +84,8 @@
 	type Technology = { name: string; tags: string[] };
 
 	// The store starts from the props once and owns the chips from then on (see
-	// above); after a proposal is applied from the chat panel the page mounts it
-	// again.
+	// above). `initial` follows the page's `data`, so the store follows an
+	// agent's change through it: the page is mounted again.
 	const seed = untrack(() => ({ resource, parentKey, parentId, profileId, initial }));
 	const store = sectionRows({
 		resource: seed.resource,
@@ -103,7 +103,8 @@
 			tags: v.tags.length > 0 ? v.tags : null
 		}),
 		canCreate: (v: Technology) => v.name.trim().length > 0,
-		onChanged: () => onChanged?.()
+		onChanged: () => onChanged?.(),
+		follow: () => initial
 	});
 
 	type Row = (typeof store.rows)[number];
@@ -127,15 +128,6 @@
 	let hasAnyVersionTags = $derived(
 		slugs.length > 0 || store.rows.some((t) => versionTagsOf(t.data.tags).length > 0)
 	);
-
-	/**
-	 * Whether the loaded technologies (`initial`, which follows the page's
-	 * `data`) differ from what these chips last saved, for a page following
-	 * changes made elsewhere (`remountOnAppliedChange`).
-	 */
-	export function behind(): boolean {
-		return store.behind(initial);
-	}
 
 	/**
 	 * Add chips from outside: the technologies a repo scan or a suggestion

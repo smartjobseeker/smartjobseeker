@@ -1,6 +1,7 @@
-import { onDestroy, tick } from 'svelte';
+import { tick } from 'svelte';
 import { refreshAll } from '$app/navigation';
 import { translations } from '#lib/stores/translations.svelte.ts';
+import { editorBehind, followsAppliedChanges } from './applied-change-editors.ts';
 
 /**
  * Mounting an editor again after the assistant's change to it is applied.
@@ -17,11 +18,16 @@ import { translations } from '#lib/stores/translations.svelte.ts';
  *
  * Re-seeding every field, baseline and store in step with a new `data` is a lot
  * of machinery to get right for a rare moment, and the page already has one
- * correct way to start from `data`: being mounted. So an editor calls
- * `remountOnAppliedChange()` while it initialises, and after an applied
- * proposal the dashboard layout mounts it again. A page that follows `data`
- * by itself, or holds unsaved text in an explicit form (a story, a letter),
- * does not opt in, and a proposal applied from the panel leaves it alone.
+ * correct way to start from `data`: being mounted. So an editor opts in while
+ * it initialises (`applied-change-editors.ts`), and after an applied proposal
+ * the dashboard layout mounts it again. A page that follows `data` by itself,
+ * or holds unsaved text in an explicit form (a story, a letter), does not opt
+ * in, and a proposal applied from the panel leaves it alone.
+ *
+ * Opting in is mostly not the page's job. An `autoSaveField` or `sectionRows`
+ * given `follow`, which reads the stored value out of the page's `data`, joins
+ * by itself; so does `VersionTags` given `stored`. A page calls
+ * `remountOnAppliedChange` only for what it holds outside those.
  *
  * ## Changes approved somewhere else
  *
@@ -29,13 +35,12 @@ import { translations } from '#lib/stores/translations.svelte.ts';
  * over MCP files a request, the user approves it in another tab or on their
  * phone, and this tab learns of it only from the live stamp (`applied`, see
  * `live-stamp.ts`). By then the user may be typing here, so the remount waits
- * for a quiet moment, and only a page that can say whether it is behind takes
- * part:
+ * for a quiet moment:
  *
  * - The stamp moves for any change to the profile, most of them to records this
- *   page does not show. An editor passes `behind`, which compares what it last
- *   saved with the freshly loaded `data`, and is remounted only when that says
- *   so. Remounting on every change would also throw away what lives only in
+ *   page does not show. Each editor says whether it is `behind`: what it last
+ *   saved, against the freshly loaded `data`. The page is remounted only when
+ *   one says so. Remounting on every change would also throw away what lives only in
  *   the page: an expanded card, a half-read suggestion.
  * - Not while a field has an edit waiting or in flight: remounting destroys the
  *   field, and a debounced save with it. Once it has landed the page is
@@ -46,35 +51,12 @@ import { translations } from '#lib/stores/translations.svelte.ts';
  *   The layout offers the current version instead, as a button.
  */
 
-interface Editor {
-	behind?: () => boolean;
-}
-
-// A registry read when a change lands, never rendered: it needs no reactivity.
-// eslint-disable-next-line svelte/prefer-svelte-reactivity
-const editors = new Set<Editor>();
 let epoch = $state(0);
 let waiting = $state(false);
 
-/**
- * Opt the page being initialised into a fresh mount after an applied change.
- *
- * Without `behind` it follows only the chat panel's proposals. With it, it also
- * follows a change approved anywhere else, when `behind` says the change
- * reached what it shows: true when the loaded `data` differs from what the
- * page last saved (`sectionRows().behind`, or a field's `saved`).
- */
-export function remountOnAppliedChange(behind?: () => boolean): void {
-	const editor: Editor = { behind };
-	editors.add(editor);
-	onDestroy(() => {
-		editors.delete(editor);
-	});
-}
-
 /** Call once `data` holds the applied change, i.e. after `refreshAll()`. */
 export function afterAppliedChange(): void {
-	if (editors.size > 0) epoch++;
+	if (followsAppliedChanges()) epoch++;
 	// A change can carry translations too (`profile.summary.nl`), and the
 	// language tabs read those from one store loaded once per visit rather than
 	// from `data`. Re-read it wherever a page has loaded it, or the Dutch tab
@@ -87,11 +69,6 @@ export function appliedChangeEpoch(): number {
 	return epoch;
 }
 
-/** Whether a mounted editor follows changes approved elsewhere. */
-export function followsAppliedChanges(): boolean {
-	return [...editors].some((e) => e.behind);
-}
-
 /**
  * The live stamp says an agent's change landed: reload `data`, and if it
  * reached the open editor, mark the page as waiting for its remount.
@@ -100,7 +77,7 @@ export async function followAppliedChange(): Promise<void> {
 	if (!followsAppliedChanges()) return;
 	await refreshAll();
 	await tick();
-	if ([...editors].some((e) => e.behind?.())) waiting = true;
+	if (editorBehind()) waiting = true;
 	if (translations.loaded) void translations.reload();
 }
 

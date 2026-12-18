@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { untrack } from 'svelte';
-	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { resolve } from '$app/paths';
 	import { invalidate } from '$app/navigation';
 	import { armOn } from '#lib/actions/arm-on.ts';
@@ -19,10 +18,9 @@
 
 	let { data }: { data: PageData } = $props();
 
-	// The fields and their auto-save baseline start from `data` once, at mount;
-	// a proposal applied from the chat panel mounts the page again. The skills,
-	// file and tags below save themselves and follow `data`.
-	remountOnAppliedChange();
+	// The fields and their auto-save baseline start from `data` once, at mount,
+	// and so do the skills and tags below. Each follows `data` (`follow`), so a
+	// change applied by an agent mounts the page again.
 	const loaded = untrack(() => data);
 
 	let certificate = $derived(data.certificate);
@@ -83,6 +81,7 @@
 	const basicsField = autoSaveField<CertificateBasics>({
 		armOnInteraction: true,
 		initial: { ...loadedBasics },
+		follow: () => basicsOf(data.certificate),
 		save: async (v, prev) => {
 			const body = patchBody(basicsBody(v), basicsBody(prev));
 			if (!body) return;

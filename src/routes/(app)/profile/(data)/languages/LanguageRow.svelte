@@ -9,7 +9,6 @@
 	import { untrack } from 'svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faEllipsis, faGlobe, faLanguage, faTrash } from '@fortawesome/free-solid-svg-icons';
-	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { autoSaveField, patchBody, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
@@ -25,15 +24,16 @@
 
 	let { language, proficiencyOptions, onDelete }: Props = $props();
 
-	// Seeded once; a proposal applied from the chat panel mounts the row again.
-	remountOnAppliedChange();
+	// Seeded once, and follows `language` (`follow`): a change applied by an
+	// agent mounts the page again.
 	const loaded = untrack(() => language);
 
 	type LanguageFields = { name: string; proficiency: string };
-	const initial: LanguageFields = {
-		name: loaded.name || '',
-		proficiency: loaded.proficiency || ''
-	};
+	const fieldsOf = (l: Props['language']): LanguageFields => ({
+		name: l.name || '',
+		proficiency: l.proficiency || ''
+	});
+	const initial = fieldsOf(loaded);
 	let name = $state(initial.name);
 	let proficiency = $state(initial.proficiency);
 	let menuOpen = $state(false);
@@ -42,6 +42,7 @@
 	const field = autoSaveField<LanguageFields>({
 		armOnInteraction: true,
 		initial: { ...initial },
+		follow: () => fieldsOf(language),
 		save: async (v, prev) => {
 			const body = patchBody(
 				{ name: v.name, proficiency: v.proficiency || null },

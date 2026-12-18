@@ -1,4 +1,5 @@
 import { onDestroy, untrack } from 'svelte';
+import { remountOnAppliedChange } from './applied-change-editors.ts';
 
 /**
  * Auto-save state machine for a single form field (or group of fields treated
@@ -87,6 +88,14 @@ export interface AutoSaveOptions<T> {
 	 * genuine input/pointer/key event. Default false (armed from the start).
 	 */
 	armOnInteraction?: boolean;
+	/**
+	 * The value as the server now holds it, read from the page's `data`, for a
+	 * field seeded from `data` once. With it the field follows a change an agent
+	 * made: when the reloaded `data` differs from what the field last saved (by
+	 * `equal`), the dashboard layout mounts the page again, from the new `data`.
+	 * See `applied-change.svelte.ts`.
+	 */
+	follow?: () => T;
 }
 
 export interface AutoSaveField<T> {
@@ -249,6 +258,9 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 
 	const dirty = $derived(!equal(value, saved));
 
+	const { follow } = opts;
+	const leaveFollow = follow ? remountOnAppliedChange(() => !equal(follow(), saved)) : null;
+
 	function clearDebounce() {
 		if (debounceTimer !== null) {
 			clearTimeout(debounceTimer);
@@ -403,6 +415,7 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 			clearFlash();
 			latestSeq++;
 			liveFields.delete(field as AutoSaveField<unknown>);
+			leaveFollow?.();
 		}
 	};
 

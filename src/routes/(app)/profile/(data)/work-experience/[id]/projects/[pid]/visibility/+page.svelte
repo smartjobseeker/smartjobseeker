@@ -17,7 +17,6 @@
 	import { projectDetailDep } from '#lib/project-detail.ts';
 	import { firstSentence } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
 	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
-	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import ProjectLogo from '../../../../../../components/ProjectLogo.svelte';
 	import ProjectVisibility from '../../../../../../components/ProjectVisibility.svelte';
 	import {
@@ -35,7 +34,7 @@
 		void invalidate(projectDetailDep('work_experience_project', data.project.id));
 	}
 
-	remountOnAppliedChange(() => store.behind([data.project]));
+	// Seeded from `data` once; the store follows an agent's change through it.
 	const loaded = untrack(() => data);
 
 	const store = sectionRows({
@@ -44,6 +43,7 @@
 		parentId: loaded.experience.id,
 		profileId: loaded.profileId,
 		initial: [loaded.project],
+		follow: () => [data.project],
 		toData: toProjectData,
 		blank: blankProject,
 		toBody: projectBody,

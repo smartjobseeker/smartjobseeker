@@ -1,7 +1,11 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faTags, faTimes, faPlus } from '@fortawesome/free-solid-svg-icons';
 	import SectionSaveButton from '#lib/components/SectionSaveButton.svelte';
+	import { remountOnAppliedChange } from '#lib/components/applied-change-editors.ts';
+	import { arraysEqual } from '#lib/components/auto-save.svelte.ts';
+	import { asTagList } from '#lib/profile-visibility.ts';
 
 	type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -11,7 +15,8 @@
 		section,
 		onSave,
 		onSaved,
-		embedded = false
+		embedded = false,
+		stored
 	}: {
 		tags: string[];
 		/** The PATCH that writes `tags`, unless `onSave` writes them instead. */
@@ -34,9 +39,19 @@
 		 * where the entry shows (FeaturedSwitch, ShowOnSwitches).
 		 */
 		embedded?: boolean;
+		/**
+		 * The row's `tags` as the page's `data` holds them now, for a caller whose
+		 * `tags` is a copy seeded once. With it the picker follows an agent's
+		 * change: the page is mounted again once `data` holds tags this picker
+		 * has not saved. See `applied-change.svelte.ts`.
+		 */
+		stored?: unknown;
 	} = $props();
 
 	let savedTags = $state<string[]>([...tags]);
+	if (untrack(() => stored) !== undefined) {
+		remountOnAppliedChange(() => !arraysEqual(asTagList(stored), savedTags));
+	}
 	let saveState = $state<SaveState>('idle');
 	let versionSlugs = $state<string[]>([]);
 	let loaded = $state(false);

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sectionRows } from './section-rows.svelte';
+import { editorBehind, followsAppliedChanges } from './applied-change-editors.ts';
 
 /**
  * The store behind every auto-saving child collection.
@@ -467,6 +468,29 @@ describe('sectionRows', () => {
 			await settle();
 			// Stored trimmed: the same value as far as a PATCH is concerned.
 			expect(store.behind([{ id: 1, name: 'A, my edit' }])).toBe(false);
+		});
+
+		it('is what `follow` registers the store with', () => {
+			// Outside a component nothing ends the registration, so this store stays
+			// registered for the rest of the file. No other test reads the registry.
+			let server = [{ id: 1, name: 'A' }];
+			sectionRows({
+				resource: 'work_experience_project',
+				parentKey: 'work_experience_id',
+				parentId: 8,
+				profileId: 3,
+				initial: server,
+				follow: () => server,
+				toData: (r) => ({ name: r.name }),
+				blank: () => ({ name: '' }),
+				toBody: (v: { name: string }) => ({ name: v.name }),
+				canCreate: () => true
+			});
+			expect(followsAppliedChanges()).toBe(true);
+			expect(editorBehind()).toBe(false);
+
+			server = [{ id: 1, name: 'A, rewritten by an agent' }];
+			expect(editorBehind()).toBe(true);
 		});
 
 		it('leaves out a draft the server has never heard of', () => {

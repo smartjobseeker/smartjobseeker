@@ -65,7 +65,8 @@
 
 	// The store, and the counts below, start from the props once and own the
 	// rows from then on. The role's page mounts this again when it moves to
-	// another role, and after a proposal is applied from the chat panel.
+	// another role, and after an agent's change: `projects` follows the page's
+	// `data`, and the store follows it.
 	const seed = untrack(() => ({ workExperienceId, profileId, initial }));
 	const store = sectionRows({
 		resource: 'work_experience_project',
@@ -76,17 +77,9 @@
 		toData: toProjectData,
 		blank: blankProject,
 		toBody: projectBody,
-		canCreate: projectIsWorthCreating
+		canCreate: projectIsWorthCreating,
+		follow: () => initial
 	});
-
-	/**
-	 * Whether the loaded projects (the `projects` prop, which follows the page's
-	 * `data`) differ from what this list last saved, for a page following
-	 * changes made elsewhere (`remountOnAppliedChange`).
-	 */
-	export function behind(): boolean {
-		return store.behind(initial);
-	}
 
 	/** Counts shown on a row, by project id — what the row can say without opening it. */
 	const counts: Record<number, { technologies: number; sources: number }> = Object.fromEntries(

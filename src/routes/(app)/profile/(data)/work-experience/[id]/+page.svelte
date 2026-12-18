@@ -11,7 +11,7 @@
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import AchievementsList, { type AchievementItem } from '#lib/components/AchievementsList.svelte';
 	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
-	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
+	import { remountOnAppliedChange } from '#lib/components/applied-change-editors.ts';
 	import WorkExperienceProjects from '../../../components/WorkExperienceProjects.svelte';
 	import StoriesPanel from '../../../components/StoriesPanel.svelte';
 	import RelatedLinks from '../../../components/RelatedLinks.svelte';
@@ -21,7 +21,7 @@
 	import FeaturedSwitch from '#lib/components/FeaturedSwitch.svelte';
 	import FeaturedCardFields from '#lib/components/FeaturedCardFields.svelte';
 	import { firstSentence } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
-	import { shownOnTemplate } from '#lib/profile-visibility.ts';
+	import { featuringOf, shownOnTemplate } from '#lib/profile-visibility.ts';
 	import ConfirmModal from '../../../components/ConfirmModal.svelte';
 	import Card from '../../../../components/Card.svelte';
 	import { WORK_MODE_OPTIONS } from '#lib/work-mode.ts';
@@ -32,30 +32,20 @@
 	// fields, their auto-save baselines and the row stores are the page's own
 	// from then on. The one thing that changes a role under an open editor is a
 	// change applied by an agent, and that mounts the page again: from the chat
-	// panel at once, from anywhere else once `behindData` says this page is
-	// behind it.
-	remountOnAppliedChange(() => behindData());
+	// panel at once, from anywhere else once the role as reloaded differs from
+	// what this page last saved. The fields, the stores and the tag picker each
+	// check their own part (their `follow`, `stored`); the featured switch and
+	// card are checked here.
+	remountOnAppliedChange(
+		() =>
+			!recordsEqual(featuringOf(data.experience), {
+				featured: editFeatured,
+				summary: editCardSummary,
+				result: editCardResult
+			})
+	);
 	const loaded = untrack(() => data);
-
-	let technologiesRef = $state<{ behind: () => boolean } | null>(null);
-	let projectsRef = $state<{ behind: () => boolean } | null>(null);
-
-	/** What this page last saved, against the role as it was just loaded. */
-	function behindData(): boolean {
-		const role = data.experience;
-		const tags = Array.isArray(role.tags) ? (role.tags as string[]) : [];
-		return (
-			patchBody(basicsBody(basicsOf(role)), basicsBody(basicsField.saved)) !== null ||
-			achievementStore.behind(role.work_experience_achievements) ||
-			(technologiesRef?.behind() ?? false) ||
-			(projectsRef?.behind() ?? false) ||
-			tags.length !== editTags.length ||
-			tags.some((t, i) => t !== editTags[i]) ||
-			(role.featured === true) !== editFeatured ||
-			String(role.featured_summary ?? '') !== editCardSummary ||
-			String(role.featured_result ?? '') !== editCardResult
-		);
-	}
+	const loadedFeaturing = featuringOf(loaded.experience);
 
 	let logoUrl = $state(loaded.logoUrl);
 	let bannerUrl = $state(loaded.bannerUrl);
@@ -95,7 +85,7 @@
 
 	// Saved the moment it flips, like the Site tags beside it, and put back if
 	// the write fails, so the switch never shows a state that is not stored.
-	let editFeatured = $state(loaded.experience.featured === true);
+	let editFeatured = $state(loadedFeaturing.featured);
 	let featuredError = $state<string | null>(null);
 
 	async function saveFeatured(featured: boolean) {
@@ -122,8 +112,8 @@
 
 	// The card's two lines, saved when a field is left, through the same
 	// PATCH and the same stale-tab check as the switch above.
-	let editCardSummary = $state(String(loaded.experience.featured_summary ?? ''));
-	let editCardResult = $state(String(loaded.experience.featured_result ?? ''));
+	let editCardSummary = $state(loadedFeaturing.summary);
+	let editCardResult = $state(loadedFeaturing.result);
 	let cardError = $state<string | null>(null);
 
 	async function saveCard(patch: {
@@ -176,6 +166,7 @@
 		parentId: loaded.experience.id,
 		profileId: loaded.profileId,
 		initial: loaded.experience.work_experience_achievements,
+		follow: () => data.experience.work_experience_achievements,
 		toData: (a) => ({
 			description: a.description ?? '',
 			tags: Array.isArray(a.tags) ? (a.tags as string[]) : []
@@ -312,6 +303,7 @@
 	const basicsField = autoSaveField<ExperienceBasics>({
 		armOnInteraction: true,
 		initial: { ...loadedBasics },
+		follow: () => basicsOf(data.experience),
 		save: async (v, prev) => {
 			const body = patchBody(basicsBody(v), basicsBody(prev));
 			if (!body) return;
@@ -601,7 +593,6 @@
 	<Card padding="lg">
 		{#key experience.id}
 			<TechnologyChips
-				bind:this={technologiesRef}
 				resource="work_experience_technology"
 				parentKey="work_experience_id"
 				parentId={experience.id}
@@ -646,7 +637,6 @@
 			page, with its details, technologies and any source or notes you attach to it.
 		</p>
 		<WorkExperienceProjects
-			bind:this={projectsRef}
 			workExperienceId={experience.id}
 			projects={experience.work_experience_projects}
 			profileId={data.profileId}
@@ -735,6 +725,7 @@
 			bind:tags={editTags}
 			apiUrl={`/api/work-experience/${experience.id}`}
 			section="basic"
+			stored={experience.tags}
 			embedded
 		/>
 	</Card>

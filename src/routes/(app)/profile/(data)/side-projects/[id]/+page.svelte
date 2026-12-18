@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { untrack } from 'svelte';
-	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -25,8 +24,9 @@
 	// Everything below that starts from `data` does so once, at mount: the
 	// fields, their auto-save baselines and the row stores are the page's own
 	// from then on. The one thing that changes a project under an open editor is
-	// a proposal applied from the chat panel, and that mounts the page again.
-	remountOnAppliedChange();
+	// a change applied by an agent, and that mounts the page again: from the
+	// chat panel at once, from anywhere else once a field or a store says (by
+	// its `follow`) that `data` holds something it has not saved.
 	const loaded = untrack(() => data);
 
 	let project = $derived(data.project);
@@ -119,6 +119,7 @@
 	const basicsField = autoSaveField<ProjectBasics>({
 		armOnInteraction: true,
 		initial: { ...loadedBasics },
+		follow: () => basicsOf(data.project),
 		save: async (v, prev) => {
 			const body = patchBody(basicsBody(v), basicsBody(prev));
 			if (!body) return;
@@ -333,7 +334,7 @@
 			parentKey="side_project_id"
 			parentId={project.id}
 			profileId={data.profileId}
-			initial={loaded.project.side_project_technologies}
+			initial={project.side_project_technologies}
 			templates={SITE_TEMPLATE_TAGS}
 			onChanged={refresh}
 		/>
@@ -345,7 +346,7 @@
 		parentKey="side_project_id"
 		parentId={loaded.project.id}
 		profileId={loaded.profileId}
-		initial={loaded.project.side_project_achievements}
+		initial={project.side_project_achievements}
 		onChanged={refresh}
 	/>
 

@@ -14,7 +14,9 @@
 	import type { PageData } from './$types';
 	import { untrack } from 'svelte';
 	import { invalidate, refreshAll } from '$app/navigation';
-	import { remountOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
+	import { remountOnAppliedChange } from '#lib/components/applied-change-editors.ts';
+	import { arraysEqual, recordsEqual } from '#lib/components/auto-save.svelte.ts';
+	import { asTagList, featuringOf } from '#lib/profile-visibility.ts';
 	import { projectDetailDep } from '#lib/project-detail.ts';
 	import { firstSentence } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
 	import ProjectLogo from '../../../../components/ProjectLogo.svelte';
@@ -23,9 +25,20 @@
 	let { data }: { data: PageData } = $props();
 
 	// The values below start from `data` once, at mount, and are the page's own
-	// from then on. A proposal applied from the chat panel mounts it again.
-	remountOnAppliedChange();
+	// from then on. A change applied by an agent mounts the page again: from the
+	// chat panel at once, from anywhere else once the project as reloaded
+	// differs from what this page last saved.
+	remountOnAppliedChange(
+		() =>
+			!arraysEqual(asTagList(data.project.tags), tags) ||
+			!recordsEqual(featuringOf(data.project), {
+				featured,
+				summary: cardSummary,
+				result: cardResult
+			})
+	);
 	const loaded = untrack(() => data);
+	const loadedFeaturing = featuringOf(loaded.project);
 
 	const projectId = $derived(data.project.id);
 
@@ -53,9 +66,7 @@
 	 * The switches' and the version tags' one write, against the tags this page
 	 * last saw so a stale tab is refused rather than dropping a tag.
 	 */
-	let tags = $state<string[]>(
-		Array.isArray(loaded.project.tags) ? (loaded.project.tags as string[]) : []
-	);
+	let tags = $state<string[]>(asTagList(loaded.project.tags));
 
 	async function saveTags(next: string[]) {
 		error = null;
@@ -74,7 +85,7 @@
 	// Saved the moment it flips, like the Site switch it pairs with, and put
 	// back if the write fails, so the switch never shows a state that is not
 	// stored.
-	let featured = $state(loaded.project.featured === true);
+	let featured = $state(loadedFeaturing.featured);
 
 	async function saveFeatured(next: boolean) {
 		const before = featured;
@@ -89,8 +100,8 @@
 	}
 
 	// The card's two lines, saved when a field is left.
-	let cardSummary = $state(String(loaded.project.featured_summary ?? ''));
-	let cardResult = $state(String(loaded.project.featured_result ?? ''));
+	let cardSummary = $state(loadedFeaturing.summary);
+	let cardResult = $state(loadedFeaturing.result);
 
 	async function saveCard(change: {
 		featured_summary?: string | null;

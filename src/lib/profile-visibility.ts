@@ -108,8 +108,32 @@ export function isNegated(tag: string): boolean {
 	return tag.trim().startsWith('!');
 }
 
-function asTagList(tags: string[] | null | undefined): string[] {
-	return Array.isArray(tags) ? tags.filter((t) => typeof t === 'string') : [];
+/** A row's `tags` column as a list: null, or anything not a list, is no tags. */
+export function asTagList(tags: unknown): string[] {
+	return Array.isArray(tags) ? tags.filter((t): t is string => typeof t === 'string') : [];
+}
+
+/**
+ * Whether an entry is featured on the site, and the two lines its card prints,
+ * as an editor holds them: off, and an empty line, when the row says nothing.
+ * Roles and side projects carry the same three columns.
+ */
+export type Featuring = {
+	featured: boolean;
+	summary: string;
+	result: string;
+};
+
+export function featuringOf(row: {
+	featured?: unknown;
+	featured_summary?: unknown;
+	featured_result?: unknown;
+}): Featuring {
+	return {
+		featured: row.featured === true,
+		summary: String(row.featured_summary ?? ''),
+		result: String(row.featured_result ?? '')
+	};
 }
 
 /** The base template a render means when it names none. */
