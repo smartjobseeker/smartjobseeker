@@ -185,6 +185,10 @@
 					{isSubmitting ? 'Sending...' : 'Send Request'}
 				</button>
 			</form>
+			<p class="mt-2 text-xs text-[var(--dash-text-muted)]">
+				We don't email them. They see your request when they open Contacts, or after they sign up
+				with this address. It closes after 30 days if they don't accept it.
+			</p>
 		</Card>
 	{/if}
 
@@ -320,6 +324,9 @@
 		<Card>
 			<div class="border-b border-[var(--dash-border)] px-4 py-3">
 				<h2 class="font-medium text-[var(--dash-text)]">Sent Requests</h2>
+				<p class="text-xs text-[var(--dash-text-muted)]">
+					Each one closes after 30 days unless it is accepted.
+				</p>
 			</div>
 			<div class="divide-y divide-[var(--dash-border)]">
 				{#each pendingSent as contact (contact.id)}

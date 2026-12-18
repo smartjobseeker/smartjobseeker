@@ -5693,10 +5693,7 @@ export const contacts = pgTable(
 		index('idx_contacts_recipient_email')
 			.using('btree', table.recipient_email.asc().nullsLast())
 			.where(sql`recipient_id IS NULL`),
-		check(
-			'contacts_has_recipient',
-			sql`recipient_id IS NOT NULL OR recipient_email IS NOT NULL`
-		),
+		check('contacts_has_recipient', sql`recipient_id IS NOT NULL OR recipient_email IS NOT NULL`),
 		foreignKey({
 			columns: [table.recipient_id],
 			foreignColumns: [users.id],

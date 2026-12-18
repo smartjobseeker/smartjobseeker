@@ -15,6 +15,7 @@ import { legal_acceptances, users, verifications } from '#lib/server/db/schema.t
 import { getEnv } from '#lib/tools/get-env.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
 import { isReservedAddress } from '#lib/server/email/reserved-address.ts';
+import { claimRequestsFor } from '#lib/server/contacts.ts';
 import {
 	emailChangeNotice,
 	escapeHtml,
@@ -242,6 +243,17 @@ export const auth = betterAuth({
 				// Tell the account when its two-step sign-in is turned on or off, so
 				// that neither happens without its owner hearing of it.
 				after: async (user, ctx) => {
+					// Contact requests sent to this address before it had an account are
+					// its own once it is verified (lib/server/contacts.ts). Opening the
+					// contacts page claims them too, for an address verified any other way.
+					if (
+						ctx?.path === '/verify-email' &&
+						(user as { emailVerified?: boolean }).emailVerified
+					) {
+						await claimRequestsFor(user.id).catch((err) =>
+							console.error('[auth] Failed to hand over waiting contact requests:', err)
+						);
+					}
 					const change = secondFactorChangeOn(
 						ctx?.path,
 						!!(user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled
