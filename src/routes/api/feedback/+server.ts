@@ -1,4 +1,5 @@
 import { json, error } from '@sveltejs/kit';
+import { consumeUploadQuota, uploadLimitResponse } from '#lib/server/middleware/rate-limit.ts';
 import type { RequestHandler } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { user_feedback, user_feedback_files } from '#lib/server/db/schema.ts';
@@ -13,6 +14,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const formData = await request.formData();
 	const message = (formData.get('message') as string)?.trim();
 	if (!message) error(400, 'Message is required');
+
+	// Counted before the feedback row, so a refusal leaves nothing half-saved.
+	const files = (formData.getAll('files') as File[]).slice(0, 5);
+	const attached = files.filter((f) => f instanceof File && f.size > 0).length;
+	const wait = await consumeUploadQuota(user.id, attached);
+	if (wait !== null) return uploadLimitResponse(wait);
 
 	const category = (formData.get('category') as string) || 'other';
 	const pageUrl = (formData.get('page_url') as string) || null;
@@ -34,8 +41,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		.returning();
 
 	// Handle file attachments (up to 5 files, 10MB each)
-	const files = formData.getAll('files') as File[];
-	for (const file of files.slice(0, 5)) {
+	for (const file of files) {
 		if (!file || file.size === 0) continue;
 		if (file.size > 10 * 1024 * 1024) continue;
 

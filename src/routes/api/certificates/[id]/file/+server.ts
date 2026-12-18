@@ -14,6 +14,7 @@
  */
 
 import { error, json } from '@sveltejs/kit';
+import { consumeUploadQuota, uploadLimitResponse } from '#lib/server/middleware/rate-limit.ts';
 import { and, eq } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
@@ -80,6 +81,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const form = await request.formData().catch(() => null);
 	const upload = form?.get('file');
 	if (!(upload instanceof File) || upload.size === 0) error(400, 'Choose a file to upload');
+	const wait = await consumeUploadQuota(user.id);
+	if (wait !== null) return uploadLimitResponse(wait);
 
 	let prepared;
 	try {

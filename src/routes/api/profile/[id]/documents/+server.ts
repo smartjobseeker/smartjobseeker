@@ -21,6 +21,7 @@
  */
 
 import { error, json } from '@sveltejs/kit';
+import { consumeUploadQuota, uploadLimitResponse } from '#lib/server/middleware/rate-limit.ts';
 import type { RequestHandler } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, asc, desc, eq } from 'drizzle-orm';
@@ -91,6 +92,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	if (single instanceof File && single.size > 0) uploads.push(single);
 	const noteText = ((form.get('text') as string | null) ?? '').trim();
 	if (uploads.length === 0 && !noteText) error(400, 'Nothing to save: add a file or write a note');
+	const wait = await consumeUploadQuota(user.id, uploads.length);
+	if (wait !== null) return uploadLimitResponse(wait);
 	// A file needs the special-category consent first; a typed note does not
 	// (legal/special-categories.ts).
 	if (uploads.length > 0) {

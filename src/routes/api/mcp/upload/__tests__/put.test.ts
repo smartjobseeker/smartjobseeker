@@ -12,6 +12,7 @@ import { signUploadGrant } from '#lib/server/mcp/upload-grants.ts';
 
 const verifyMcpKeyById = vi.fn();
 const attachFileToRecord = vi.fn();
+const consumeUploadQuota = vi.fn();
 
 vi.mock('#lib/server/mcp/keys.ts', () => ({
 	verifyMcpKeyById: (...a: unknown[]) => verifyMcpKeyById(...a)
@@ -23,7 +24,10 @@ vi.mock('#lib/server/applications/record-files.ts', () => ({
 
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	mcpRateLimiter: { consumeKey: async () => true, retryAfterSeconds: () => 1 },
-	createRateLimitResponse: vi.fn()
+	createRateLimitResponse: vi.fn(),
+	consumeUploadQuota: (...a: unknown[]) => consumeUploadQuota(...a),
+	uploadLimitResponse: (wait: number) =>
+		new Response(null, { status: 429, headers: { 'Retry-After': String(wait) } })
 }));
 
 const { PUT } = await import('../+server');
@@ -48,6 +52,7 @@ function put(grant: string | null, headers: Record<string, string> = {}) {
 beforeEach(() => {
 	verifyMcpKeyById.mockReset().mockResolvedValue(LIVE_KEY);
 	attachFileToRecord.mockReset().mockResolvedValue({ fileId: 'f1', extracted: true });
+	consumeUploadQuota.mockReset().mockResolvedValue(null);
 });
 
 describe('PUT /api/mcp/upload', () => {
@@ -94,6 +99,16 @@ describe('PUT /api/mcp/upload', () => {
 		verifyMcpKeyById.mockResolvedValue({ ...LIVE_KEY, scope: 'read' });
 
 		expect((await put(signUploadGrant(GRANT, 'invite.eml'))).status).toBe(403);
+		expect(attachFileToRecord).not.toHaveBeenCalled();
+	});
+
+	it("counts against the account's upload quota, and stops when it is spent", async () => {
+		consumeUploadQuota.mockResolvedValue(120);
+		const res = await put(signUploadGrant(GRANT, 'invite.eml'));
+
+		expect(consumeUploadQuota).toHaveBeenCalledWith(3);
+		expect(res.status).toBe(429);
+		expect(res.headers.get('Retry-After')).toBe('120');
 		expect(attachFileToRecord).not.toHaveBeenCalled();
 	});
 

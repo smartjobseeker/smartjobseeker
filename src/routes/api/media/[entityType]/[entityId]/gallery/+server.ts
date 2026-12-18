@@ -13,6 +13,7 @@
  */
 
 import { json, error } from '@sveltejs/kit';
+import { consumeUploadQuota, uploadLimitResponse } from '#lib/server/middleware/rate-limit.ts';
 import type { RequestHandler } from './$types';
 import { requireAuth, parseIntParam } from '#lib/server/utils/api-helpers.ts';
 import { validateEntityOwnership } from '#lib/server/uploads/entity-media.ts';
@@ -66,6 +67,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const { entityType, entityId } = await guard(params, user.id);
 	const file = (await request.formData()).get('file');
 	if (!(file instanceof File) || file.size === 0) error(400, 'No file provided');
+	const wait = await consumeUploadQuota(user.id);
+	if (wait !== null) return uploadLimitResponse(wait);
 	return answer(() => addUploadToGallery(entityType, entityId, file));
 };
 

@@ -1,5 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { type ActionFailure, type Cookies, fail } from '@sveltejs/kit';
+import { consumeUploadQuota, UPLOAD_LIMIT_MESSAGE } from '#lib/server/middleware/rate-limit.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
 import { application_records, applications } from '#lib/server/db/schema.ts';
@@ -122,6 +123,10 @@ export const actions: Actions = {
 		}
 		if (file && file.size > MAX_FILE_BYTES) {
 			return fail(400, { error: `${file.name} exceeds the 10MB limit` });
+		}
+		const userId = locals.user?.id;
+		if (file && userId && (await consumeUploadQuota(userId)) !== null) {
+			return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
 		}
 
 		let fileId: string | null = null;

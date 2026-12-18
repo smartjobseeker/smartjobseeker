@@ -8,6 +8,7 @@
  */
 
 import { json, error } from '@sveltejs/kit';
+import { consumeUploadQuota, uploadLimitResponse } from '#lib/server/middleware/rate-limit.ts';
 import type { RequestHandler } from './$types';
 import { requireAuth, requireProfileAccess } from '#lib/server/utils/api-helpers.ts';
 import { getSelectedProfileId } from '#lib/server/profile/selected-profile.ts';
@@ -47,6 +48,8 @@ export const POST: RequestHandler = async ({ request, cookies, locals }) => {
 	);
 	const file = form.get('file');
 	if (!(file instanceof File) || file.size === 0) error(400, 'Choose an image to upload');
+	const wait = await consumeUploadQuota(user.id);
+	if (wait !== null) return uploadLimitResponse(wait);
 	const kind = String(form.get('kind') ?? 'other');
 
 	try {

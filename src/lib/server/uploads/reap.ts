@@ -233,10 +233,9 @@ async function referencingColumns(): Promise<{ table: string; column: string }[]
  * possible, add it here *and* to the collect queries below — one side without
  * the other either keeps the file for ever or deletes it out from under a row.
  */
-const SOFT_REFERENCE_GUARDS: SQL[] = [
-	sql`NOT EXISTS (SELECT 1 FROM profiles WHERE source_cv = files.id)`,
-	sql`NOT EXISTS (SELECT 1 FROM import_logs WHERE file_id = files.id::text)`
-];
+const SOURCE_CV_GUARD = sql`NOT EXISTS (SELECT 1 FROM profiles WHERE source_cv = files.id)`;
+const IMPORT_LOG_GUARD = sql`NOT EXISTS (SELECT 1 FROM import_logs WHERE file_id = files.id::text)`;
+const SOFT_REFERENCE_GUARDS: SQL[] = [SOURCE_CV_GUARD, IMPORT_LOG_GUARD];
 
 /**
  * "Nothing points at this `files` row": every foreign key the catalog reports,
@@ -250,14 +249,18 @@ const SOFT_REFERENCE_GUARDS: SQL[] = [
  * scan runs it over the whole table, so a missing index here is a sequential
  * scan of `work_experiences` per file examined. Add the index with the column.
  */
-export async function notReferencedCondition(): Promise<SQL> {
+export async function notReferencedCondition(
+	opts: { exceptImportLogs?: boolean } = {}
+): Promise<SQL> {
 	const cols = await referencingColumns();
 	const guards = [
 		...cols.map(
 			(r) =>
 				sql`NOT EXISTS (SELECT 1 FROM ${sql.raw(r.table)} WHERE ${sql.raw(r.column)} = files.id)`
 		),
-		...SOFT_REFERENCE_GUARDS
+		// `exceptImportLogs` is for the one caller that clears those references
+		// itself, in the same statement (resume/failed-upload-retention.ts).
+		...(opts.exceptImportLogs ? [SOURCE_CV_GUARD] : SOFT_REFERENCE_GUARDS)
 	];
 	return sql.join(guards, sql` AND `);
 }

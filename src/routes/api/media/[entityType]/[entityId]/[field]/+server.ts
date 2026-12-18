@@ -12,6 +12,7 @@
  */
 
 import { json, error } from '@sveltejs/kit';
+import { consumeUploadQuota, uploadLimitResponse } from '#lib/server/middleware/rate-limit.ts';
 import type { RequestHandler } from './$types';
 import { requireAuth, parseIntParam } from '#lib/server/utils/api-helpers.ts';
 import {
@@ -52,6 +53,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	if (!(file instanceof File) || file.size === 0) {
 		error(400, 'No file provided');
 	}
+	const wait = await consumeUploadQuota(user.id);
+	if (wait !== null) return uploadLimitResponse(wait);
 
 	const result = await saveEntityMedia(slot, entityId, file);
 	if (!result.success) {

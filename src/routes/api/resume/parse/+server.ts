@@ -19,9 +19,12 @@ import { uploadFile } from '#lib/server/files.ts';
 import { logImportEvent } from '#lib/server/import-log.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 import { checkSpecialCategoriesConsent } from '#lib/server/legal/special-categories.ts';
+import { consumeUploadQuota, uploadLimitResponse } from '#lib/server/middleware/rate-limit.ts';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
 	const user = requireAuth(locals);
+	const wait = await consumeUploadQuota(user.id);
+	if (wait !== null) return uploadLimitResponse(wait);
 	// AI resume parse costs ~3 credits; JSON import is free (handled separately below)
 	await requireCredits(user.id, 3);
 

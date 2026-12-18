@@ -1,5 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
+import { consumeUploadQuota, UPLOAD_LIMIT_MESSAGE } from '#lib/server/middleware/rate-limit.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { profile_versions, profiles } from '#lib/server/db/schema.ts';
@@ -45,6 +46,9 @@ export const actions: Actions = {
 
 		if (!file || file.size === 0) {
 			return fail(400, { error: 'Please select a file to upload' });
+		}
+		if ((await consumeUploadQuota(user.id)) !== null) {
+			return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
 		}
 
 		// Before anything reads or stores the file (legal/special-categories.ts).
@@ -260,6 +264,9 @@ export const actions: Actions = {
 
 		if (!file || file.size === 0) {
 			return fail(400, { error: 'Please select a JSON file to import' });
+		}
+		if ((await consumeUploadQuota(user.id)) !== null) {
+			return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
 		}
 
 		if (!file.name.endsWith('.json') && file.type !== 'application/json') {

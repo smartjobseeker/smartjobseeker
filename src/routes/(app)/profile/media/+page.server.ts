@@ -9,6 +9,7 @@
 
 import type { Actions, PageServerLoad } from './$types';
 import { fail, isHttpError, redirect } from '@sveltejs/kit';
+import { consumeUploadQuota, UPLOAD_LIMIT_MESSAGE } from '#lib/server/middleware/rate-limit.ts';
 import { getSelectedProfileId } from '../utils';
 import {
 	createMediaItem,
@@ -62,6 +63,9 @@ export const actions: Actions = {
 		const file = form.get('file');
 		if (!(file instanceof File) || file.size === 0) {
 			return fail(400, { error: 'Choose a picture to upload.' });
+		}
+		if ((await consumeUploadQuota(who.userId)) !== null) {
+			return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
 		}
 		const kind = String(form.get('kind') ?? 'other');
 		const replacesId = Number(form.get('replacesId')) || null;

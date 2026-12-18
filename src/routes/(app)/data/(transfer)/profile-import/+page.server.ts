@@ -1,5 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect, isHttpError, isRedirect } from '@sveltejs/kit';
+import { consumeUploadQuota, UPLOAD_LIMIT_MESSAGE } from '#lib/server/middleware/rate-limit.ts';
 import { requireMediaQuota } from '#lib/server/billing/require-media-quota.ts';
 import { mediaLibraryBytes } from '#lib/server/media/items.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
@@ -95,6 +96,9 @@ export const actions: Actions = {
 
 		if (!file || file.size === 0) {
 			return fail(400, { error: 'Please select a file to import' });
+		}
+		if ((await consumeUploadQuota(user.id)) !== null) {
+			return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
 		}
 
 		const isZip = file.name.endsWith('.zip') || file.type === 'application/zip';
@@ -289,6 +293,9 @@ export const actions: Actions = {
 
 		if (!file || file.size === 0) {
 			return fail(400, { error: 'Please select a JSON file to import' });
+		}
+		if ((await consumeUploadQuota(user.id)) !== null) {
+			return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
 		}
 
 		if (!file.name.endsWith('.json') && file.type !== 'application/json') {

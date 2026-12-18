@@ -38,7 +38,12 @@ import {
 } from '#lib/server/mcp/upload-grants.ts';
 import { storeJobUpload } from '#lib/server/jobs/job-uploads.ts';
 import { attachFileToRecord } from '#lib/server/applications/record-files.ts';
-import { mcpRateLimiter, createRateLimitResponse } from '#lib/server/middleware/rate-limit.ts';
+import {
+	consumeUploadQuota,
+	createRateLimitResponse,
+	mcpRateLimiter,
+	uploadLimitResponse
+} from '#lib/server/middleware/rate-limit.ts';
 import { createMediaItem } from '#lib/server/media/items.ts';
 import { MediaUploadError } from '#lib/server/media/originals.ts';
 import { isMediaKind } from '#lib/media-library.ts';
@@ -91,6 +96,10 @@ async function keyRefusal(grant: { keyId: number; profileId: number }): Promise<
 	if (key.scope === 'read') {
 		return json({ error: 'This key is read-only, so it cannot upload anything.' }, 403);
 	}
+	// The account's upload quota, shared with every upload page in the app: a
+	// link per file is cheap to ask for, so the links alone bound nothing.
+	const wait = await consumeUploadQuota(key.userId);
+	if (wait !== null) return uploadLimitResponse(wait);
 	return null;
 }
 

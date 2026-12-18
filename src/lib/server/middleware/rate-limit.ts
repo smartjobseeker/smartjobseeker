@@ -284,6 +284,57 @@ export const digestSendNowRateLimiter = new RateLimiter({
 });
 
 /**
+ * Files a user sends in, keyed on the account: a CV to read, profile
+ * documents, a certificate, pictures, an activity attachment, screenshots on
+ * feedback, an archive to import, and a file put through an MCP upload link.
+ * One quota across all of them, since what it guards is shared: the disk the
+ * bytes land on, and the document readers that parse them.
+ *
+ * Each request has a size cap of its own, so this bounds how fast those can
+ * add up. 30 an hour and 200 a day: someone filling in a profile uploads a
+ * CV, a few certificates and a dozen screenshots, nowhere near either.
+ *
+ * Two buckets, because one cannot say both: a bucket of 30 refilling at 30 an
+ * hour still allows 720 a day. Each is a token bucket, so it allows its size
+ * at once on top of its rate: a first day can reach about 400, every day after
+ * it 200. The hourly one is taken first, so a request the daily one refuses
+ * has spent an hourly token too, which only matters to someone already at the
+ * daily limit.
+ */
+export const uploadRateLimiters = {
+	hourly: new RateLimiter({ name: 'upload_hour', maxTokens: 30, refillRate: 30 / 3600 }),
+	daily: new RateLimiter({ name: 'upload_day', maxTokens: 200, refillRate: 200 / 86400 })
+};
+
+/** The refusal an upload route shows when `consumeUploadQuota` says no. */
+export const UPLOAD_LIMIT_MESSAGE =
+	'You have uploaded a lot of files in a short time. Please try again later.';
+
+/**
+ * Count `files` uploads against the user's quota: a request carrying several
+ * files spends one each. Answers null when it may go ahead, or the seconds to
+ * wait (for Retry-After) when it may not.
+ */
+export async function consumeUploadQuota(userId: string, files = 1): Promise<number | null> {
+	if (files <= 0) return null;
+	const { hourly, daily } = uploadRateLimiters;
+	if (!(await hourly.consumeKey(userId, files))) return hourly.retryAfterSeconds();
+	if (!(await daily.consumeKey(userId, files))) return daily.retryAfterSeconds();
+	return null;
+}
+
+/** The 429 a `+server.ts` upload route answers when the quota is spent. */
+export function uploadLimitResponse(retryAfter: number): Response {
+	return new Response(
+		JSON.stringify({ error: 'Rate limit exceeded', message: UPLOAD_LIMIT_MESSAGE, retryAfter }),
+		{
+			status: 429,
+			headers: { 'Content-Type': 'application/json', 'Retry-After': String(retryAfter) }
+		}
+	);
+}
+
+/**
  * Create a rate limit response
  */
 export function createRateLimitResponse(retryAfter: number = 60): Response {

@@ -42,6 +42,12 @@ const mockUploadFile = vi.fn();
 const mockDeleteFile = vi.fn();
 const mockExtract = vi.fn();
 const mockDerive = vi.fn();
+const mockConsumeUploadQuota = vi.fn();
+
+vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
+	consumeUploadQuota: (...a: unknown[]) => mockConsumeUploadQuota(...a),
+	UPLOAD_LIMIT_MESSAGE: 'Too many uploads.'
+}));
 
 vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: {
@@ -149,6 +155,7 @@ beforeEach(() => {
 	mockDeleteFile.mockResolvedValue(undefined);
 	mockExtract.mockResolvedValue('extracted text');
 	mockDerive.mockResolvedValue({});
+	mockConsumeUploadQuota.mockResolvedValue(null);
 });
 
 /**
@@ -243,6 +250,22 @@ describe('create action — derivation', () => {
 				extraction_status: 'pending'
 			})
 		);
+	});
+
+	it("refuses an attachment once the account's upload quota is spent", async () => {
+		mockConsumeUploadQuota.mockResolvedValue(120);
+		const file = new File(['hello'], 'take-home-brief.pdf');
+		const res = await actions.create!(createEvent({}, { file }));
+
+		expect(mockConsumeUploadQuota).toHaveBeenCalledWith('user-1');
+		expect(res).toMatchObject({ status: 429 });
+		expect(mockUploadFile).not.toHaveBeenCalled();
+		expect(mockInsert).not.toHaveBeenCalled();
+	});
+
+	it('does not count a typed entry against the upload quota', async () => {
+		await actions.create!(createEvent(typed));
+		expect(mockConsumeUploadQuota).not.toHaveBeenCalled();
 	});
 
 	it('does not ask for extraction when there is no file', async () => {
