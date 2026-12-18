@@ -30,6 +30,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { application_records } from '#lib/server/db/schema.ts';
 import { uploadFile } from '#lib/server/files.ts';
+import { requireProfileStorageRoom } from '#lib/server/uploads/storage-room.ts';
 import { extractRecordFile } from '#lib/server/ai-chat/application-activity.ts';
 import { deriveRecordMetadata } from '#lib/server/ai-chat/record-derivation.ts';
 import { summarizeApplication } from '#lib/server/ai-chat/application-summary.ts';
@@ -103,6 +104,9 @@ export async function attachFileToRecord(
 	// record turns out to be taken is left on disk for the uploads reaper rather
 	// than deleted here — see `uploads/reap.ts`, which exists because a `files`
 	// row and its blob are written by different steps and either can be orphaned.
+	// Over the account's storage budget throws SvelteKit's 403, before anything
+	// is written.
+	await requireProfileStorageRoom(input.profileId, input.buffer.length);
 	const stored = await uploadFile({
 		filename: input.filename,
 		buffer: input.buffer,

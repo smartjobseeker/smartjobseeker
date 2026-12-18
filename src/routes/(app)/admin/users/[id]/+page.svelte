@@ -23,6 +23,10 @@
 	let user = $derived(data.targetUser);
 	let subscription = $derived(data.subscription);
 	let creditBalance = $derived(data.creditBalance);
+	let storage = $derived(data.storage);
+	let storagePercent = $derived(
+		storage.limit > 0 ? Math.round((storage.used / storage.limit) * 100) : 0
+	);
 	let recentTransactions = $derived(data.recentTransactions);
 
 	let editing = $state(false);
@@ -75,6 +79,11 @@
 			month: 'short',
 			day: 'numeric'
 		});
+	}
+
+	function formatStorage(bytes: number): string {
+		if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+		return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 	}
 
 	function usageColor(percentage: number): string {
@@ -568,6 +577,30 @@
 							</span>
 						</div>
 					{/each}
+				</div>
+			{/if}
+		</div>
+	</Card>
+
+	<!-- Storage -->
+	<Card>
+		<div class="p-4">
+			<h3 class="mb-3 font-medium text-[var(--dash-text)]">Storage</h3>
+			<div class="mb-1 flex justify-between text-sm">
+				<span class="text-[var(--dash-text-secondary)]">Files stored</span>
+				<span class="font-semibold text-[var(--dash-text)]">
+					{formatStorage(storage.used)}
+					<span class="font-normal text-[var(--dash-text-muted)]">
+						/ {storage.limit === -1 ? 'unlimited' : formatStorage(storage.limit)}
+					</span>
+				</span>
+			</div>
+			{#if storage.limit > 0}
+				<div class="h-1.5 rounded-full bg-[var(--dash-border)]">
+					<div
+						class="{usageColor(storagePercent)} h-full rounded-full transition-all"
+						style="width: {Math.min(storagePercent, 100)}%"
+					></div>
 				</div>
 			{/if}
 		</div>

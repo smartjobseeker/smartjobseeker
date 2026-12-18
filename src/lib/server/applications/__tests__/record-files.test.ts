@@ -35,6 +35,11 @@ const mockUpload = vi.hoisted(() =>
 );
 vi.mock('#lib/server/files.ts', () => ({ uploadFile: mockUpload }));
 
+const mockStorageRoom = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock('#lib/server/uploads/storage-room.ts', () => ({
+	requireProfileStorageRoom: mockStorageRoom
+}));
+
 const mockExtract = vi.hoisted(() => vi.fn());
 vi.mock('#lib/server/ai-chat/application-activity.ts', () => ({
 	extractRecordFile: (...a: unknown[]) => {
@@ -73,6 +78,7 @@ beforeEach(() => {
 	claimed.rows = [{ id: 73 }];
 	calls.order.length = 0;
 	mockUpload.mockClear();
+	mockStorageRoom.mockClear();
 	mockUpdateWhere.mockClear();
 	mockExtract.mockReset().mockResolvedValue('the contract text');
 	mockDerive.mockClear();
@@ -101,6 +107,16 @@ describe('attachFileToRecord', () => {
 		await attachFileToRecord(INPUT);
 
 		expect(calls.order).toEqual(['extract', 'derive', 'summarise']);
+	});
+
+	it("checks the account's storage budget, and stores nothing it refuses", async () => {
+		mockStorageRoom.mockRejectedValueOnce({ status: 403 });
+
+		await expect(attachFileToRecord(INPUT)).rejects.toMatchObject({ status: 403 });
+
+		expect(mockStorageRoom).toHaveBeenCalledWith(1, INPUT.buffer.length);
+		expect(mockUpload).not.toHaveBeenCalled();
+		expect(mockUpdateWhere).not.toHaveBeenCalled();
 	});
 
 	it('refuses an entry whose slot is already filled', async () => {

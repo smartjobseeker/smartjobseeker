@@ -18,6 +18,7 @@
 import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { certificates } from '#lib/server/db/schema.ts';
+import { requireProfileStorageRoom } from '#lib/server/uploads/storage-room.ts';
 import { uploadFile } from '#lib/server/files.ts';
 import { reapFileRefs } from '#lib/server/uploads/reap.ts';
 import { sniffUploadKind } from '#lib/server/documents/sniff.ts';
@@ -119,7 +120,8 @@ export async function reapCertificateFiles(fileIds: (string | null)[]): Promise<
  * The blob and its row land before the certificate names them, so a failure in
  * between leaves an unreferenced `files` row for the orphan sweep rather than a
  * certificate pointing at nothing. The file it replaces is reaped afterwards,
- * once nothing points at it. Null when the certificate is not this profile's.
+ * once nothing points at it. Null when the certificate is not this profile's;
+ * SvelteKit's 403 when the account's storage budget has no room for it.
  */
 export async function attachCertificateFile(
 	profileId: number,
@@ -134,6 +136,7 @@ export async function attachCertificateFile(
 		.limit(1);
 	if (!current) return null;
 
+	await requireProfileStorageRoom(profileId, prepared.bytes.length, current.fileId);
 	const stored = await uploadFile({ filename: prepared.filename, buffer: prepared.bytes });
 	const [updated] = await db
 		.update(certificates)

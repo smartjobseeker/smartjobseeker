@@ -1,7 +1,7 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect, isHttpError, isRedirect } from '@sveltejs/kit';
 import { consumeUploadQuota, UPLOAD_LIMIT_MESSAGE } from '#lib/server/middleware/rate-limit.ts';
-import { requireMediaQuota } from '#lib/server/billing/require-media-quota.ts';
+import { requireStorageQuota } from '#lib/server/billing/require-storage-quota.ts';
 import { mediaLibraryBytes } from '#lib/server/media/items.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import {
@@ -137,8 +137,8 @@ export const actions: Actions = {
 					return fail(400, { error: 'Invalid export format in ZIP file' });
 				}
 
-				// The archive's pictures count against the media budget the way uploads
-				// do. Checked before anything is written, so a refusal leaves no
+				// The archive's pictures count against the storage budget the way
+				// uploads do. Checked before anything is written, so a refusal leaves no
 				// half-imported profile; an overwrite that brings a library frees the
 				// one it replaces.
 				const incoming = [
@@ -152,7 +152,7 @@ export const actions: Actions = {
 						? await mediaLibraryBytes(overwriteProfileId)
 						: 0;
 				try {
-					await requireMediaQuota(user.id, Math.max(0, incoming - freed));
+					await requireStorageQuota(user.id, Math.max(0, incoming - freed));
 				} catch (err) {
 					if (isHttpError(err)) return fail(err.status, { error: err.body.message });
 					throw err;

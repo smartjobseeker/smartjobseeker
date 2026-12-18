@@ -43,6 +43,7 @@ vi.mock('#lib/server/billing/subscription.ts', () => ({
 	cancelSubscriptionsForAccount: mocks.cancelSubscriptionsForAccount,
 	getActiveSubscription: vi.fn()
 }));
+vi.mock('#lib/server/uploads/usage.ts', () => ({ accountStoredBytes: vi.fn() }));
 vi.mock('#lib/server/billing/credits.ts', () => ({
 	getBalance: vi.fn(),
 	getRecentTransactions: vi.fn()

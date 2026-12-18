@@ -43,6 +43,15 @@ const mockDeleteFile = vi.fn();
 const mockExtract = vi.fn();
 const mockDerive = vi.fn();
 const mockConsumeUploadQuota = vi.fn();
+const mockStorageQuotaFailure = vi.fn();
+
+vi.mock('#lib/server/uploads/storage-quota-failure.ts', () => ({
+	storageQuotaFailure: (...a: unknown[]) => mockStorageQuotaFailure(...a)
+}));
+// Reached through record-files, which the page uses for re-reading a file.
+vi.mock('#lib/server/uploads/storage-room.ts', () => ({
+	requireProfileStorageRoom: vi.fn()
+}));
 
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	consumeUploadQuota: (...a: unknown[]) => mockConsumeUploadQuota(...a),
@@ -156,6 +165,7 @@ beforeEach(() => {
 	mockExtract.mockResolvedValue('extracted text');
 	mockDerive.mockResolvedValue({});
 	mockConsumeUploadQuota.mockResolvedValue(null);
+	mockStorageQuotaFailure.mockResolvedValue(null);
 });
 
 /**
@@ -261,6 +271,23 @@ describe('create action — derivation', () => {
 		expect(res).toMatchObject({ status: 429 });
 		expect(mockUploadFile).not.toHaveBeenCalled();
 		expect(mockInsert).not.toHaveBeenCalled();
+	});
+
+	it("refuses an attachment the account's storage budget has no room for", async () => {
+		const full = { status: 403, data: { error: 'Storage limit reached.' } };
+		mockStorageQuotaFailure.mockResolvedValue(full);
+		const file = new File(['hello'], 'take-home-brief.pdf');
+		const res = await actions.create!(createEvent({}, { file }));
+
+		expect(mockStorageQuotaFailure).toHaveBeenCalledWith('user-1', file.size);
+		expect(res).toBe(full);
+		expect(mockUploadFile).not.toHaveBeenCalled();
+		expect(mockInsert).not.toHaveBeenCalled();
+	});
+
+	it('does not check storage for a typed entry', async () => {
+		await actions.create!(createEvent(typed));
+		expect(mockStorageQuotaFailure).not.toHaveBeenCalled();
 	});
 
 	it('does not count a typed entry against the upload quota', async () => {

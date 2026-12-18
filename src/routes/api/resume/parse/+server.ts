@@ -18,6 +18,7 @@ import {
 import { uploadFile } from '#lib/server/files.ts';
 import { logImportEvent } from '#lib/server/import-log.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
+import { requireStorageQuota } from '#lib/server/billing/require-storage-quota.ts';
 import { checkSpecialCategoriesConsent } from '#lib/server/legal/special-categories.ts';
 import { consumeUploadQuota, uploadLimitResponse } from '#lib/server/middleware/rate-limit.ts';
 
@@ -43,6 +44,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (file.size > MAX_SIZE) {
 		error(400, 'File is too large. Maximum size is 10MB.');
 	}
+	// Kept on disk either way (for the import log), so it counts against storage.
+	await requireStorageQuota(user.id, file.size);
 
 	// Handle JSON Resume files
 	if (file.type === 'application/json' || file.name.endsWith('.json')) {

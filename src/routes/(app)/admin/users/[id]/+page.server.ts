@@ -32,6 +32,7 @@ import {
 } from '#lib/server/billing/subscription.ts';
 import { getBalance, getRecentTransactions } from '#lib/server/billing/credits.ts';
 import { PLAN_LIMITS, type PlanId } from '#lib/server/billing/plans.ts';
+import { accountStoredBytes } from '#lib/server/uploads/usage.ts';
 import {
 	addMonths,
 	cancelActiveSubscriptions,
@@ -64,10 +65,11 @@ export const load: PageServerLoad = adminLoad(async ({ params, parent }) => {
 		columns: { id: true }
 	});
 
-	const [subscription, creditBalance, recentTransactions] = await Promise.all([
+	const [subscription, creditBalance, recentTransactions, storedBytes] = await Promise.all([
 		getActiveSubscription(user.id),
 		getBalance(user.id),
-		getRecentTransactions(user.id, 10)
+		getRecentTransactions(user.id, 10),
+		accountStoredBytes(user.id)
 	]);
 
 	return {
@@ -79,6 +81,9 @@ export const load: PageServerLoad = adminLoad(async ({ params, parent }) => {
 		subscription,
 		creditBalance,
 		recentTransactions,
+		// What the storage budget measures, so a heavy user shows up here before
+		// they show up as a full disk.
+		storage: { used: storedBytes, limit: PLAN_LIMITS[subscription.plan].maxStorageBytes },
 		planOptions: Object.keys(PLAN_LIMITS) as PlanId[],
 		// Whether a flag without two-step sign-in is a flag that does not count.
 		rightsNeedSecondFactor: rightsNeedSecondFactor()

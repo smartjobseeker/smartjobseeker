@@ -32,6 +32,7 @@ import { parseIntParam, requireAuth, requireProfileAccess } from '#lib/server/ut
 import { checkSpecialCategoriesConsent } from '#lib/server/legal/special-categories.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 import { requireDocumentQuota } from '#lib/server/billing/require-document-quota.ts';
+import { requireStorageQuota } from '#lib/server/billing/require-storage-quota.ts';
 import {
 	deriveNoteTitle,
 	DocumentExtractError,
@@ -237,6 +238,13 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			0
 		);
 		await requireDocumentQuota(user.id, totalBytes, pending.length);
+		// An image is kept as a file, so it also counts against storage. A text
+		// document keeps only its extracted text, which the line above counts.
+		const imageBytes = pending.reduce(
+			(sum, p) => sum + (p.kind === 'media' ? p.image.bytes.length : 0),
+			0
+		);
+		if (imageBytes > 0) await requireStorageQuota(user.id, imageBytes);
 
 		for (const p of pending) {
 			if (p.kind === 'media') {

@@ -7,6 +7,7 @@ import { application_records, applications } from '#lib/server/db/schema.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import { deriveRecordTitle, recordTypeValues, today } from '#lib/application-records.ts';
 import { deleteFile, uploadFile } from '#lib/server/files.ts';
+import { storageQuotaFailure } from '#lib/server/uploads/storage-quota-failure.ts';
 import { readFileIntoRecord } from '#lib/server/applications/record-files.ts';
 import { deriveRecordMetadata } from '#lib/server/ai-chat/record-derivation.ts';
 import { summarizeApplication } from '#lib/server/ai-chat/application-summary.ts';
@@ -127,6 +128,10 @@ export const actions: Actions = {
 		const userId = locals.user?.id;
 		if (file && userId && (await consumeUploadQuota(userId)) !== null) {
 			return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
+		}
+		if (file && userId) {
+			const full = await storageQuotaFailure(userId, file.size);
+			if (full) return full;
 		}
 
 		let fileId: string | null = null;

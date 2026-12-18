@@ -1,9 +1,10 @@
-import { json, error } from '@sveltejs/kit';
+import { json, error, isHttpError } from '@sveltejs/kit';
 import { consumeUploadQuota, uploadLimitResponse } from '#lib/server/middleware/rate-limit.ts';
 import type { RequestHandler } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { user_feedback, user_feedback_files } from '#lib/server/db/schema.ts';
 import { uploadFile } from '#lib/server/files.ts';
+import { requireStorageQuota } from '#lib/server/billing/require-storage-quota.ts';
 import { notifySupportTeam } from '#lib/server/support/notify.ts';
 import { Buffer } from 'buffer';
 
@@ -20,6 +21,23 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const attached = files.filter((f) => f instanceof File && f.size > 0).length;
 	const wait = await consumeUploadQuota(user.id, attached);
 	if (wait !== null) return uploadLimitResponse(wait);
+
+	// Screenshots count against storage like any file. Only attachments are
+	// checked, so a full account can still write in, which is when it most
+	// needs to: the refusal says to send the message without them.
+	const attachedBytes = files
+		.filter((f) => f instanceof File && f.size > 0 && f.size <= 10 * 1024 * 1024)
+		.reduce((sum, f) => sum + f.size, 0);
+	if (attachedBytes > 0) {
+		try {
+			await requireStorageQuota(user.id, attachedBytes);
+		} catch (err) {
+			if (isHttpError(err)) {
+				error(err.status, `${err.body.message} You can still send your message without the files.`);
+			}
+			throw err;
+		}
+	}
 
 	const category = (formData.get('category') as string) || 'other';
 	const pageUrl = (formData.get('page_url') as string) || null;

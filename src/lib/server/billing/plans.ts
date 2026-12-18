@@ -12,7 +12,7 @@ export interface PlanLimits {
 	extraCredits: boolean;
 	maxDocumentProjects: number; // -1 = unlimited
 	maxDocumentBytes: number; // -1 = unlimited
-	maxMediaBytes: number; // media library originals; -1 = unlimited
+	maxStorageBytes: number; // every file the account stores (server/uploads/usage.ts); -1 = unlimited
 	indexablePosts: boolean; // a blog post may be offered to search engines
 }
 
@@ -34,7 +34,7 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimits> = {
 		extraCredits: false,
 		maxDocumentProjects: -1,
 		maxDocumentBytes: -1,
-		maxMediaBytes: -1,
+		maxStorageBytes: -1,
 		indexablePosts: true
 	},
 	seeker: {
@@ -44,7 +44,7 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimits> = {
 		extraCredits: false,
 		maxDocumentProjects: -1,
 		maxDocumentBytes: -1,
-		maxMediaBytes: -1,
+		maxStorageBytes: -1,
 		indexablePosts: true
 	},
 	hunter: {
@@ -54,7 +54,7 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimits> = {
 		extraCredits: false,
 		maxDocumentProjects: -1,
 		maxDocumentBytes: -1,
-		maxMediaBytes: -1,
+		maxStorageBytes: -1,
 		indexablePosts: true
 	},
 	contractor: {
@@ -64,7 +64,7 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimits> = {
 		extraCredits: false,
 		maxDocumentProjects: -1,
 		maxDocumentBytes: -1,
-		maxMediaBytes: -1,
+		maxStorageBytes: -1,
 		indexablePosts: true
 	}
 };

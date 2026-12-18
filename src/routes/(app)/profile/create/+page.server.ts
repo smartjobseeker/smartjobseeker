@@ -5,6 +5,7 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { profile_versions, profiles } from '#lib/server/db/schema.ts';
 import { deleteFile, uploadFile } from '#lib/server/files.ts';
+import { storageQuotaFailure } from '#lib/server/uploads/storage-quota-failure.ts';
 import { checkSpecialCategoriesConsent } from '#lib/server/legal/special-categories.ts';
 import {
 	createProfileFromResume,
@@ -88,6 +89,10 @@ export const actions: Actions = {
 				error: `Unsupported file type: ${file.type}. Please upload a PDF, DOCX, or HTML file.`
 			});
 		}
+
+		// The CV is kept as the profile's source, so it counts against storage.
+		const full = await storageQuotaFailure(user.id, file.size);
+		if (full) return full;
 
 		let fileId: string | undefined;
 

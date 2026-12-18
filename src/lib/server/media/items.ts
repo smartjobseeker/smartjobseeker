@@ -11,7 +11,7 @@ import {
 	profiles
 } from '#lib/server/db/schema.ts';
 import { deleteFile, uploadFile } from '#lib/server/files.ts';
-import { requireMediaQuota } from '#lib/server/billing/require-media-quota.ts';
+import { requireStorageQuota } from '#lib/server/billing/require-storage-quota.ts';
 import {
 	isMediaKind,
 	itemPreviewUrl,
@@ -53,7 +53,7 @@ export function filenameStem(filename: string): string {
 /**
  * Store an upload as a new item. Throws `MediaUploadError` with a sentence for
  * the uploader when the file cannot be taken, and SvelteKit's 403 when it does
- * not fit the account's media budget.
+ * not fit the account's storage budget.
  *
  * Every way into the library comes through here (a slot, the grid, the picker,
  * a new version, a banner drawing, an archive from before the library), so
@@ -122,11 +122,13 @@ export async function createMediaItem(input: NewMediaItem): Promise<MediaItemRow
 }
 
 /**
- * Insert an item row inside its account's media budget.
+ * Insert an item row inside its account's storage budget.
  *
- * One store at a time per account between the budget check and the insert,
- * and the check reads through the same transaction: two stores at once could
- * otherwise both fit under the cap that together they break. Every insert into
+ * One store at a time per account between the budget check and the insert:
+ * two stores at once could otherwise both fit under the cap that together
+ * they break. The budget counts every file the account holds, but only media
+ * stores take this lock; the other kinds are smaller, rarer and rate limited,
+ * so a race there overshoots by one file at most. Every insert into
  * `media_items` goes through here (an upload, a banner drawing, an archive's
  * library being restored); the conversion script is the one exception, since
  * it moves pictures the account already has.
@@ -141,7 +143,9 @@ export async function insertWithinBudget(
 	return db.transaction(async (tx) => {
 		if (userId) {
 			await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`media-quota:${userId}`}))`);
-			await requireMediaQuota(userId, bytes, tx);
+			// Reads its usage on its own connection, which is still safe under the
+			// lock: whoever held it before has committed by the time it is ours.
+			await requireStorageQuota(userId, bytes);
 		}
 		const [row] = await tx.insert(media_items).values(values).returning();
 		return row;
