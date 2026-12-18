@@ -5,6 +5,22 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.63.1] - 2026-12-18
+
+3 commits since v0.63.0.
+
+### Added
+
+- Extraction fails over to Cerebras when the primary provider fails on preview.
+
+### Changed
+
+- Dev has its own compose file, and the compose configuration is checked in CI.
+
+### Fixed
+
+- Deploy and rollback output lists the containers running with the release's environment.
+
 ## [0.63.0] - 2026-12-18
 
 28 commits since v0.62.0.
