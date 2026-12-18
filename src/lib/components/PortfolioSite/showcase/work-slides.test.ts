@@ -129,6 +129,34 @@ describe('workSlides', () => {
 		});
 	});
 
+	// A side project had only a summary until 2026-12-18; now it has the whole
+	// story and an outcome as a role's project does, and the summary is the CV's.
+	test('a side project with a description tells that, with its outcome', () => {
+		const [slide] = slidesFor({
+			work_experiences: [],
+			side_projects: [
+				{
+					id: 41,
+					name: 'Side B',
+					featured: true,
+					summary: 'A chord trainer.',
+					description: 'I wrote it to learn guitar.\n\nIt quizzes you on chords.',
+					outcome: 'Two hundred people use it.',
+					side_project_achievements: [],
+					side_project_technologies: []
+				}
+			]
+		});
+
+		expect(slide).toMatchObject({
+			story: ['I wrote it to learn guitar.', 'It quizzes you on chords.'],
+			outcome: ['Two hundred people use it.'],
+			// The card takes the summary's first sentence over the story's.
+			summary: 'A chord trainer.',
+			result: 'Two hundred people use it.'
+		});
+	});
+
 	test("a side project's slide shows its own logo, and never a screenshot as one", () => {
 		const project = {
 			name: 'Side B',

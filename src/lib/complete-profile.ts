@@ -142,6 +142,7 @@ export interface CompleteProfileTree {
 			repo_url?: Text;
 			start_date?: Day;
 			end_date?: Day;
+			summary?: Text;
 			description?: Text;
 			outcome?: Text;
 			tags?: Tags;
@@ -166,6 +167,8 @@ export interface CompleteProfileTree {
 		start_date?: Day;
 		end_date?: Day;
 		summary?: Text;
+		description?: Text;
+		outcome?: Text;
 		tags?: Tags;
 		side_project_achievements?: Array<{ description?: Text }>;
 		side_project_technologies?: Array<{ name?: Text; tags?: Tags }>;
@@ -294,6 +297,22 @@ function paragraph(text: Text, extra: Omit<CompleteParagraph, 'text'> = {}): Com
 		.map((line, index) => ({ ...rest, ...(index === 0 && label ? { label } : {}), text: line }));
 }
 
+/**
+ * A project's three texts, either kind: the summary a CV prints, then the
+ * whole story and what came of it. The complete profile is the one place all
+ * three are shown together.
+ */
+function projectParagraphs(
+	t: (key: TemplateLabelKey) => string,
+	project: { summary?: Text; description?: Text; outcome?: Text }
+): CompleteParagraph[] {
+	return [
+		...paragraph(project.summary, { italic: true }),
+		...paragraph(project.description),
+		...paragraph(project.outcome, { label: t('outcome') })
+	];
+}
+
 function fact(label: string, text: string): CompleteFact[] {
 	return text ? [{ label, text }] : [];
 }
@@ -381,10 +400,7 @@ export function completeProfileDocument(
 						' | '
 					),
 					links: projectLinks(t, project),
-					paragraphs: [
-						...paragraph(project.description),
-						...paragraph(project.outcome, { label: t('outcome') })
-					],
+					paragraphs: projectParagraphs(t, project),
 					facts: technologies(project.work_experience_project_technologies, true)
 				})
 			)
@@ -425,7 +441,7 @@ export function completeProfileDocument(
 				' | '
 			),
 			links: projectLinks(t, project),
-			paragraphs: paragraph(project.summary),
+			paragraphs: projectParagraphs(t, project),
 			bullets: bulletsOf(project.side_project_achievements ?? []),
 			facts: technologies(project.side_project_technologies, whole)
 		});

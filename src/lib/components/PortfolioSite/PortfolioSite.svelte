@@ -262,11 +262,12 @@
 									{#if link}<ExternalLink href={link}>{p.name}</ExternalLink>{:else}{p.name}{/if}
 								</h3>
 								{#if meta}<p class="meta">{meta}</p>{/if}
-								{#if kind === 'role'}
-									{#if p.description}<p class="prose">{p.description}</p>{/if}
-									{#if p.outcome}<p class="prose outcome">{p.outcome}</p>{/if}
-								{:else}
-									{#if p.summary}<p class="prose">{p.summary}</p>{/if}
+								<!-- Either kind: the whole story, else the summary; then what came of it. -->
+								{#if p.description || p.summary}
+									<p class="prose">{p.description || p.summary}</p>
+								{/if}
+								{#if p.outcome}<p class="prose outcome">{p.outcome}</p>{/if}
+								{#if kind !== 'role'}
 									{#if p.side_project_achievements?.length}
 										<ul class="bullets">
 											{#each p.side_project_achievements as a (a.id)}
@@ -355,7 +356,9 @@
 							{#if p.project_role || p.company}
 								<p class="meta">{[p.project_role, p.company].filter(Boolean).join(' · ')}</p>
 							{/if}
-							{#if p.description}<p class="prose">{p.description}</p>{/if}
+							{#if p.description || p.summary}
+								<p class="prose">{p.description || p.summary}</p>
+							{/if}
 							{#if p.outcome}<p class="prose outcome">{p.outcome}</p>{/if}
 							{#if technologies.length}
 								<ul class="tags">
@@ -385,7 +388,10 @@
 								{meta}{#if repo}{meta ? ' · ' : ''}<a href={repo} rel="noopener">source</a>{/if}
 							</p>
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
-							{#if p.summary}<p class="prose">{p.summary}</p>{/if}
+							{#if p.description || p.summary}
+								<p class="prose">{p.description || p.summary}</p>
+							{/if}
+							{#if p.outcome}<p class="prose outcome">{p.outcome}</p>{/if}
 							{#if p.side_project_achievements?.length}
 								<ul class="bullets">
 									{#each p.side_project_achievements as a (a.id)}

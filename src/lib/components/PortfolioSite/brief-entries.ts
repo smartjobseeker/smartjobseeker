@@ -67,20 +67,20 @@ export function briefRoleProject(project: Row, show: SiteLists['show']): BriefEn
 			project.project_role,
 			formatDateRangeVerbose(project.start_date, project.end_date)
 		),
-		paragraphs: texts(project.description, project.outcome),
+		paragraphs: texts(project.description || project.summary, project.outcome),
 		bullets: [],
 		technologies: texts(...show(project.work_experience_project_technologies).map((t) => t.name)),
 		link: project.url || project.repo_url || null
 	};
 }
 
-/** A side project listed by name, its summary, highlights and stack behind the click. */
+/** A side project listed by name, its write-up, highlights and stack behind the click. */
 export function briefSideProject(project: Row, show: SiteLists['show']): BriefEntry {
 	return {
 		key: project.id,
 		name: project.name || '',
 		meta: texts(project.project_role, formatDateRangeVerbose(project.start_date, project.end_date)),
-		paragraphs: texts(project.summary),
+		paragraphs: texts(project.description || project.summary, project.outcome),
 		bullets: texts(...(project.side_project_achievements ?? []).map((a: Row) => a.description)),
 		technologies: texts(...show(project.side_project_technologies).map((t) => t.name)),
 		link: project.url || project.repo_url || null

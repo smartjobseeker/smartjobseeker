@@ -152,6 +152,11 @@ export function baseTemplatePositives(tags: string[] | null | undefined): string
  * it would change what document-writing prompts are shown, silently and
  * without a failing test.
  */
+/** Whether the tags say anything, either way, about the CV or the resume. */
+export function namesDocumentTemplate(tags: string[] | null | undefined): boolean {
+	return asTagList(tags).some((t) => DOCUMENT_TEMPLATE_TAGS.includes(tagSlug(t)));
+}
+
 export function isHiddenFromDocuments(tags: string[] | null | undefined): boolean {
 	const { negated } = splitTags(tags);
 	return DOCUMENT_TEMPLATE_TAGS.every((t) => negated.includes(t));

@@ -35,9 +35,12 @@ export interface WorkSlide {
 	/** Their part in it ("Solo engineer"), if they said. */
 	role: string | null;
 	period: string | null;
-	/** The write-up, one entry per paragraph: a role project's description, a side project's summary. */
+	/**
+	 * The write-up, one entry per paragraph: a project's description, else its
+	 * summary (a side project had only a summary until 2026-12-18).
+	 */
 	story: string[];
-	/** A role project's outcome, per paragraph. */
+	/** A project's outcome, per paragraph. */
 	outcome: string[];
 	/** A side project's highlights. */
 	points: string[];
@@ -88,16 +91,18 @@ const own = (value: unknown): string | null =>
 
 /**
  * The card's two lines: the applicant's own where they wrote them, else the
- * first sentence of the story, and of the outcome or the first highlight.
+ * first sentence of the short text (a project's summary) or of the story, and
+ * of the outcome or the first highlight.
  */
 function cardLines(
 	row: Row,
 	story: string[],
 	outcome: string[],
-	points: string[]
+	points: string[],
+	short: string[] = []
 ): Pick<WorkSlide, 'summary' | 'result'> {
 	return {
-		summary: own(row.featured_summary) ?? firstSentence(story[0]),
+		summary: own(row.featured_summary) ?? firstSentence(short[0] ?? story[0]),
 		result: own(row.featured_result) ?? firstSentence(outcome[0] ?? points[0])
 	};
 }
@@ -206,8 +211,10 @@ export function workSlides(
 			.filter((name): name is string => typeof name === 'string' && name.trim() !== '');
 		const key = featuredKey(item);
 		const name = String(p.name ?? '');
-		const story = paragraphs(kind === 'role' ? p.description : p.summary);
-		const outcome = kind === 'role' ? paragraphs(p.outcome) : [];
+		const summary = paragraphs(p.summary);
+		const description = paragraphs(p.description);
+		const story = description.length ? description : summary;
+		const outcome = paragraphs(p.outcome);
 		const points =
 			kind === 'side'
 				? ((p.side_project_achievements ?? []) as Row[])
@@ -229,7 +236,7 @@ export function workSlides(
 			points,
 			images: projectImages(p),
 			technologies,
-			...cardLines(p, story, outcome, points),
+			...cardLines(p, story, outcome, points, summary),
 			slug: workSlug(key, name)
 		};
 	});

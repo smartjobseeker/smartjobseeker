@@ -232,6 +232,29 @@ describe('StructuredResume — the parts a template prints', () => {
 		]
 	});
 
+	// The description and outcome are the complete profile's; a CV has room for
+	// the summary (sjs-ops planning/PROJECT-SUMMARIES.md).
+	test('prints a role project by its line and summary, not its whole story', () => {
+		const tree = withWork();
+		tree.work_experiences![0].work_experience_projects = [
+			{
+				name: 'Checkout rewrite',
+				project_role: 'Tech lead',
+				start_date: null,
+				end_date: null,
+				summary: 'Rebuilt the checkout in SvelteKit.',
+				description: 'A long story about the checkout.',
+				outcome: 'Checkout time halved.',
+				tags: null
+			} as never
+		];
+		render(StructuredResume, { props: { config: {}, type: 'resume', profile: tree } });
+		expect(screen.getByText('Checkout rewrite | Tech lead')).toBeTruthy();
+		expect(screen.getByText('Rebuilt the checkout in SvelteKit.')).toBeTruthy();
+		expect(screen.queryByText('A long story about the checkout.')).toBeNull();
+		expect(screen.queryByText('Checkout time halved.')).toBeNull();
+	});
+
 	test('prints the TECH line and the side projects when the config says nothing', () => {
 		render(StructuredResume, { props: { config: {}, type: 'resume', profile: withWork() } });
 		expect(screen.getByText('Django, React')).toBeTruthy();

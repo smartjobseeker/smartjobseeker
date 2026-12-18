@@ -818,7 +818,10 @@ describe('adding an entry hidden', () => {
 		for (const name of Object.keys(PROFILE_RESOURCES) as ProfileResourceName[]) {
 			const fields =
 				PROFILE_CAPABILITIES[`add_${name}` as keyof typeof PROFILE_CAPABILITIES].fields;
-			if ((HIDEABLE_RESOURCES as readonly string[]).includes(name)) {
+			// Every new one starts hidden there, so there is nothing to ask for.
+			if (PROFILE_RESOURCES[name].startsOffDocuments) {
+				expect(fields).not.toHaveProperty(`${name}.hidden`);
+			} else if ((HIDEABLE_RESOURCES as readonly string[]).includes(name)) {
 				expect(fields[`${name}.hidden`]).toBe('boolean');
 			} else {
 				expect(fields).not.toHaveProperty(`${name}.hidden`);
@@ -835,6 +838,12 @@ describe('adding an entry hidden', () => {
 		expect(add.contract).toContain('only when they ask');
 		expect(add.contract).toContain('still counted for job matching');
 		expect(PROFILE_CAPABILITIES.add_language.contract).not.toContain('hidden');
+	});
+
+	it('says a role project is added off the CVs, with no switch to ask for', () => {
+		const contract = PROFILE_CAPABILITIES.add_work_experience_project.contract;
+		expect(contract).toContain('added off their CVs');
+		expect(contract).not.toContain('work_experience_project.hidden');
 	});
 
 	it('creates it hidden in the same write, and never as a column', async () => {

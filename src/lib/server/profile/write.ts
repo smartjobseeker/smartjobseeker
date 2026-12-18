@@ -33,7 +33,11 @@ import { z } from 'zod';
 import { profiles } from '#lib/server/db/schema.ts';
 import { coerceFields } from '#lib/server/utils/field-kinds.ts';
 import { formatZodError } from '#lib/server/validation/api-schemas.ts';
-import { isHiddenFromDocuments, setProfileOnly } from '#lib/profile-visibility.ts';
+import {
+	isHiddenFromDocuments,
+	namesDocumentTemplate,
+	setProfileOnly
+} from '#lib/profile-visibility.ts';
 import { touchProfile } from './touch-profile';
 import { reapFileRefs } from '#lib/server/uploads/reap.ts';
 import { recordChangeQuietly, type EditSource } from './change-log';
@@ -748,7 +752,12 @@ export async function createRow(
 	if (!checked.ok) return checked;
 
 	// Merged into whatever tags the caller sent, so a per-version tag survives.
-	const values = opts.hidden
+	// A section that starts off the documents does so unless the caller already
+	// said where the row prints.
+	const callerTags = (checked.values.tags as string[] | null | undefined) ?? null;
+	const startsOff =
+		opts.hidden || (resource.startsOffDocuments === true && !namesDocumentTemplate(callerTags));
+	const values = startsOff
 		? {
 				...checked.values,
 				tags: setProfileOnly((checked.values.tags as string[] | null) ?? null, true)

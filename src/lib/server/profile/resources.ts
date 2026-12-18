@@ -388,6 +388,13 @@ export interface ProfileResource {
 	/** Columns set on insert that no caller supplies. */
 	insertDefaults: Record<string, unknown>;
 	/**
+	 * A new row is written off the CV and resume (`!resume` + `!cv`) unless the
+	 * caller's tags already name either. The applicant turns on the ones they
+	 * want, which for a role's project is a choice per project rather than
+	 * every project they ever add (planning/PROJECT-SUMMARIES.md).
+	 */
+	startsOffDocuments?: boolean;
+	/**
 	 * Editable columns the database refuses null for. Clearing one writes an
 	 * empty string instead.
 	 *
@@ -748,6 +755,7 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 			repo_url: { kind: 'url', note: 'where its source lives, if it is public' },
 			start_date: { kind: 'date' },
 			end_date: { kind: 'date' },
+			summary: { kind: 'string', note: 'the few lines a CV prints' },
 			description: {
 				kind: 'string',
 				note: 'what the project was and what the applicant did on it'
@@ -759,6 +767,7 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 		},
 		required: ['name', 'work_experience'],
 		insertDefaults: {},
+		startsOffDocuments: true,
 		notNullColumns: [],
 		newRowPlacement: 'append',
 		// The role's order first, then the project's within it: the page shows
@@ -932,7 +941,12 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 			},
 			url: { kind: 'url', note: 'where the project can be seen running' },
 			repo_url: { kind: 'url', note: 'where its source lives' },
-			summary: { kind: 'string', note: 'what it is and what the applicant built' },
+			summary: {
+				kind: 'string',
+				note: 'what it is and what they built, in the few lines a CV prints'
+			},
+			description: { kind: 'string', note: 'the whole story, for the portfolio' },
+			outcome: { kind: 'string', note: 'what came of it' },
 			stars: { kind: 'int', note: 'GitHub stars — a count, not a rating' },
 			start_date: { kind: 'date' },
 			end_date: { kind: 'date' },

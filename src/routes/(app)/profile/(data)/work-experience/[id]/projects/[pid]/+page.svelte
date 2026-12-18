@@ -157,6 +157,20 @@
 			<TranslatableField
 				entity="work_experience_project"
 				id={row.id ?? 0}
+				field="summary"
+				autocomplete="off"
+				label="Summary"
+				multiline
+				rows={2}
+				bind:value={() => row.data.summary, (v) => set({ summary: v })}
+				onblur={row.field.flush}
+				placeholder="A few lines on what it was and your part in it"
+				hint="What a CV prints. The description and outcome are for your portfolio."
+			/>
+
+			<TranslatableField
+				entity="work_experience_project"
+				id={row.id ?? 0}
 				field="description"
 				autocomplete="off"
 				label="Description"

@@ -497,6 +497,8 @@ export interface ExportedWorkExperienceProject {
 	repo_url?: string;
 	start_date?: string | null;
 	end_date?: string | null;
+	/** What a CV prints. In no export before 2026-12-18. */
+	summary?: string;
 	description?: string;
 	outcome?: string;
 	tags?: unknown;
@@ -535,6 +537,9 @@ export interface ExportedSideProject {
 	url?: string;
 	stars?: number | null;
 	summary?: string;
+	/** The whole story and what came of it. In no export before 2026-12-18. */
+	description?: string;
+	outcome?: string;
 	repo_url?: string;
 	/** Files under `media/`, in an archive from before the media library. */
 	image_path?: string;

@@ -1003,6 +1003,8 @@ function editCapability(name: ProfileResourceName): CapabilityDef {
  * `toColumns` drops it and `apply` reads it separately.
  */
 function hiddenField(name: ProfileResourceName): string | null {
+	// Nothing to ask for where every new entry starts off the documents.
+	if (PROFILE_RESOURCES[name].startsOffDocuments) return null;
 	return (HIDEABLE_RESOURCES as readonly string[]).includes(name) ? wireName(name, 'hidden') : null;
 }
 
@@ -1109,7 +1111,11 @@ every field you send is the new entry's own. ${
 Send "${hidden}": true only when they ask for it kept off their CVs. It is
 added hidden: on no CV or export, still counted for job matching, and they
 can show it from their ${resource.page.name} page.`
-				: ''
+				: resource.startsOffDocuments
+					? `
+
+It is added off their CVs; they turn on the ones they want printed.`
+					: ''
 		}
 
 ${CHECK_BEFORE_ADDING}`,

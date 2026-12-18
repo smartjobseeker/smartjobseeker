@@ -71,7 +71,7 @@
 		onFeatured={(featured) => save({ featured })}
 		cardSummary={row.data.featured_summary}
 		cardResult={row.data.featured_result}
-		fallbackSummary={firstSentence(row.data.description)}
+		fallbackSummary={firstSentence(row.data.summary || row.data.description)}
 		fallbackResult={firstSentence(row.data.outcome)}
 		onCard={(patch) =>
 			save({

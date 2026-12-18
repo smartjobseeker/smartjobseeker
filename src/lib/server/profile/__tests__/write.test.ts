@@ -1180,6 +1180,32 @@ describe('a section owned two rows away', () => {
 		expect(state.inserts[0].values).not.toHaveProperty('work_experience_project');
 	});
 
+	// A role's project prints only where the applicant turns it on
+	// (planning/PROJECT-SUMMARIES.md).
+	it('creates a role project off the documents', async () => {
+		givenProjectTechnologies();
+
+		const result = await createRow('work_experience_project', ACTOR, {
+			name: 'Checkout rewrite',
+			work_experience: 'Senior Engineer at Initech'
+		});
+
+		expect(result.ok).toBe(true);
+		expect(isHiddenFromDocuments(state.inserts[0].values.tags as string[])).toBe(true);
+	});
+
+	it('leaves a new role project where the caller said it prints', async () => {
+		givenProjectTechnologies();
+
+		await createRow('work_experience_project', ACTOR, {
+			name: 'Checkout rewrite',
+			work_experience: 'Senior Engineer at Initech',
+			tags: ['cv']
+		});
+
+		expect(state.inserts[0].values.tags).toEqual(['cv']);
+	});
+
 	it('writes no status to a table that has no status column', async () => {
 		// Three of the child collections never grew one. It filters nothing
 		// anywhere, so the fix is to skip it rather than to migrate dead columns

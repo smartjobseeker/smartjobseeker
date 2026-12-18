@@ -347,7 +347,14 @@ export async function loadRankableProjects(
 	const [sideRows, weRows] = await Promise.all([
 		db.query.side_projects.findMany({
 			where: eq(side_projects.profile_id, profileId),
-			columns: { id: true, name: true, project_role: true, summary: true },
+			columns: {
+				id: true,
+				name: true,
+				project_role: true,
+				summary: true,
+				description: true,
+				outcome: true
+			},
 			with: {
 				side_project_technologies: { columns: { name: true } },
 				side_project_achievements: { columns: { description: true } },
@@ -363,6 +370,7 @@ export async function loadRankableProjects(
 						id: true,
 						name: true,
 						project_role: true,
+						summary: true,
 						description: true,
 						outcome: true
 					},
@@ -428,7 +436,9 @@ export async function loadRankableProjects(
 		const achievements = sp.side_project_achievements
 			.map((a) => a.description ?? '')
 			.filter(Boolean);
-		const description = [sp.summary ?? '', ...achievements].filter(Boolean).join(' ');
+		const description = [sp.summary ?? '', sp.description ?? '', sp.outcome ?? '', ...achievements]
+			.filter(Boolean)
+			.join(' ');
 		addProject(
 			'side_project',
 			sp.id,
@@ -446,7 +456,9 @@ export async function loadRankableProjects(
 			const techs = wep.work_experience_project_technologies
 				.map((t) => t.name ?? '')
 				.filter(Boolean);
-			const description = [wep.description ?? '', wep.outcome ?? ''].filter(Boolean).join(' ');
+			const description = [wep.summary ?? '', wep.description ?? '', wep.outcome ?? '']
+				.filter(Boolean)
+				.join(' ');
 			addProject(
 				'work_experience_project',
 				wep.id,

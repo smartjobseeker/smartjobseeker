@@ -679,7 +679,7 @@ describe('buildCandidates: side projects', () => {
 });
 
 describe('buildCandidates: a role’s projects', () => {
-	const profileWith = (tags: string[] | null) =>
+	const profileWith = (tags: string[] | null, summary: string | null = 'Rebuilt the checkout.') =>
 		({
 			profile_versions: [{ id: 1, slug: 'base', extension_links: [], toggles: [], overrides: [] }],
 			work_experiences: [
@@ -695,6 +695,7 @@ describe('buildCandidates: a role’s projects', () => {
 						{
 							id: 40,
 							name: 'Checkout rewrite',
+							summary,
 							description: 'Rebuilt the checkout in SvelteKit.',
 							tags,
 							end_date: null,
@@ -706,20 +707,19 @@ describe('buildCandidates: a role’s projects', () => {
 			side_projects: [],
 			tech_skill_categories: []
 		}) as unknown as Parameters<typeof buildCandidates>[0];
-	const projects = (tags: string[] | null, sections?: DocumentSections) =>
-		buildCandidates(profileWith(tags), 'resume', 'base', [], undefined, sections).filter(
+	const projects = (tags: string[] | null, sections?: DocumentSections, summary?: string | null) =>
+		buildCandidates(profileWith(tags, summary), 'resume', 'base', [], undefined, sections).filter(
 			(c) => c.entityType === OVERRIDE_ENTITIES.roleProject
 		);
 
-	it('is one candidate under its role, read with its description and outcome', () => {
+	it('is one candidate under its role, read by its summary, which is what prints', () => {
 		const [project] = projects(null);
 		expect(project).toMatchObject({
 			entityId: 40,
 			parentId: 1,
 			parentType: OVERRIDE_ENTITIES.workExperience,
 			label: 'Engineer at Acme: Checkout rewrite',
-			detail:
-				'Engineer at Acme: Checkout rewrite — Rebuilt the checkout in SvelteKit. Cut checkout time by half.',
+			detail: 'Engineer at Acme: Checkout rewrite — Rebuilt the checkout.',
 			visible: true
 		});
 		expect(refFor(project)).toBe('roleproject:40');
@@ -728,6 +728,16 @@ describe('buildCandidates: a role’s projects', () => {
 	it('is off the page and profile-only when the applicant keeps it off documents', () => {
 		const [project] = projects(['!resume', '!cv']);
 		expect(project).toMatchObject({ visible: false, profileOnly: true });
+	});
+
+	// Brought back, it would print as its name line alone.
+	it('is not offered without a summary unless it already prints', () => {
+		expect(projects(['!resume', '!cv'], undefined, null)).toEqual([]);
+		const [printing] = projects(null, undefined, null);
+		expect(printing).toMatchObject({
+			detail: 'Engineer at Acme: Checkout rewrite',
+			visible: true
+		});
 	});
 
 	it('offers none on a template that leaves them out', () => {

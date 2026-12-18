@@ -60,6 +60,8 @@
 	let editUrl = $state(loadedBasics.url);
 	let editRepoUrl = $state(loadedBasics.repoUrl);
 	let editSummary = $state(loadedBasics.summary);
+	let editDescription = $state(loadedBasics.description);
+	let editOutcome = $state(loadedBasics.outcome);
 	let editStars = $state(loadedBasics.stars);
 	let editStartDate = $state(loadedBasics.startDate);
 	let editEndDate = $state(loadedBasics.endDate);
@@ -77,6 +79,8 @@
 		url: string;
 		repoUrl: string;
 		summary: string;
+		description: string;
+		outcome: string;
 		stars: string;
 		startDate: string;
 		endDate: string;
@@ -90,6 +94,8 @@
 			url: p.url || '',
 			repoUrl: p.repo_url || '',
 			summary: p.summary || '',
+			description: p.description || '',
+			outcome: p.outcome || '',
 			stars: p.stars?.toString() || '',
 			startDate: formatDate(p.start_date),
 			endDate: formatDate(p.end_date)
@@ -103,6 +109,8 @@
 			url: v.url,
 			repo_url: v.repoUrl,
 			summary: v.summary,
+			description: v.description,
+			outcome: v.outcome,
 			stars: v.stars || null,
 			start_date: v.startDate || null,
 			end_date: v.endDate || null
@@ -131,6 +139,8 @@
 			editUrl = v.url;
 			editRepoUrl = v.repoUrl;
 			editSummary = v.summary;
+			editDescription = v.description;
+			editOutcome = v.outcome;
 			editStars = v.stars;
 			editStartDate = v.startDate;
 			editEndDate = v.endDate;
@@ -146,6 +156,8 @@
 			url: editUrl,
 			repoUrl: editRepoUrl,
 			summary: editSummary,
+			description: editDescription,
+			outcome: editOutcome,
 			stars: editStars,
 			startDate: editStartDate,
 			endDate: editEndDate
@@ -251,9 +263,34 @@
 				field="summary"
 				label="Summary"
 				multiline
-				rows={4}
+				rows={3}
 				bind:value={editSummary}
-				placeholder="Brief description of the project..."
+				placeholder="A few lines on what it is and what you built"
+				hint="What a CV prints. The description and outcome are for your portfolio."
+			/>
+		</div>
+		<div class="mt-5">
+			<TranslatableField
+				entity="side_project"
+				id={project.id}
+				field="description"
+				label="Description"
+				multiline
+				rows={4}
+				bind:value={editDescription}
+				placeholder="What is it, why did you make it, and how does it work?"
+			/>
+		</div>
+		<div class="mt-5">
+			<TranslatableField
+				entity="side_project"
+				id={project.id}
+				field="outcome"
+				label="Outcome"
+				multiline
+				rows={3}
+				bind:value={editOutcome}
+				placeholder="What came of it?"
 			/>
 		</div>
 		<ProjectSourcesPointer count={data.sourceCount} href={sourcesHref} />

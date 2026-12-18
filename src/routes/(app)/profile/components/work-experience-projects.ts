@@ -14,6 +14,8 @@ export interface ProjectData extends Record<string, unknown> {
 	/** `YYYY-MM-DD`, which is what `<input type="date">` reads and writes. */
 	start_date: string;
 	end_date: string;
+	/** The few lines a CV prints. */
+	summary: string;
 	description: string;
 	outcome: string;
 	/** As stored: the Site switch and any version tags. `[]` is the editor's null. */
@@ -45,6 +47,7 @@ export type LoadedProject = {
 	repo_url: string | null;
 	start_date: string | Date | null;
 	end_date: string | Date | null;
+	summary?: string | null;
 	description: string | null;
 	outcome: string | null;
 	tags?: unknown;
@@ -62,6 +65,7 @@ export function toProjectData(row: LoadedProject): ProjectData {
 		repo_url: row.repo_url ?? '',
 		start_date: dateInputValue(row.start_date),
 		end_date: dateInputValue(row.end_date),
+		summary: row.summary ?? '',
 		description: row.description ?? '',
 		outcome: row.outcome ?? '',
 		tags: Array.isArray(row.tags) ? row.tags.filter((t): t is string => typeof t === 'string') : [],
@@ -79,6 +83,7 @@ export function blankProject(): ProjectData {
 		repo_url: '',
 		start_date: '',
 		end_date: '',
+		summary: '',
 		description: '',
 		outcome: '',
 		tags: [],
@@ -97,6 +102,7 @@ export function projectBody(v: ProjectData): Record<string, unknown> {
 		repo_url: v.repo_url.trim() || null,
 		start_date: v.start_date || null,
 		end_date: v.end_date || null,
+		summary: v.summary.trim() || null,
 		description: v.description.trim() || null,
 		outcome: v.outcome.trim() || null,
 		tags: v.tags.length > 0 ? v.tags : null,

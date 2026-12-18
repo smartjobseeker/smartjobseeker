@@ -116,9 +116,13 @@
 	}
 
 	/** What the card prints with a line left empty: see FeaturedCardFields. */
-	const fallbackSummary = $derived(firstSentence(String(data.project.summary ?? '')));
+	const fallbackSummary = $derived(
+		firstSentence(String(data.project.summary || data.project.description || ''))
+	);
 	const fallbackResult = $derived(
-		firstSentence(data.project.side_project_achievements?.[0]?.description ?? '')
+		firstSentence(
+			data.project.outcome || data.project.side_project_achievements?.[0]?.description || ''
+		)
 	);
 </script>
 

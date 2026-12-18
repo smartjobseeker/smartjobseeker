@@ -443,8 +443,12 @@ export function buildCandidates(
 		}
 
 		// The role's projects, which print under its bullets as a block each:
-		// a line naming the project, its description and its outcome. One
-		// candidate per project, because the block prints whole or not at all.
+		// a line naming the project and its summary. One candidate per project,
+		// because the block prints whole or not at all. The review reads the
+		// summary, which is what would print; the description and outcome are
+		// the complete profile's. A project with no summary would come back as
+		// its name alone, so it is offered only when it already prints
+		// (planning/PROJECT-SUMMARIES.md).
 		if (!sections.roleProjects) continue;
 		const visibleRoleProjects = new Set(
 			filterOnTags(role.work_experience_projects ?? [], OVERRIDE_ENTITIES.roleProject).map(
@@ -453,12 +457,14 @@ export function buildCandidates(
 		);
 		for (const project of role.work_experience_projects ?? []) {
 			const name = text(project.name) || `project ${project.id}`;
-			const description = text(project.description);
-			// The outcome's paragraphs run on as one line, as the review reads it.
-			const outcome = text(project.outcome)
+			// Its paragraphs run on as one line, as the review reads it.
+			const body = text(project.summary)
 				.split(/\n[ \t]*\n/)
-				.map((paragraph) => paragraph.trim());
-			const body = [description, ...outcome].filter(Boolean).join(' ');
+				.map((paragraph) => paragraph.trim())
+				.filter(Boolean)
+				.join(' ');
+			const prints = visibleRoles.has(role.id) && visibleRoleProjects.has(project.id);
+			if (!body && !prints) continue;
 			candidates.push({
 				entityType: OVERRIDE_ENTITIES.roleProject,
 				entityId: project.id,
@@ -466,7 +472,7 @@ export function buildCandidates(
 				label: `${roleLabel}: ${name}`,
 				detail: [`${roleLabel}: ${name}`, body].filter(Boolean).join(' — '),
 				chars: name.length + body.length,
-				visible: visibleRoles.has(role.id) && visibleRoleProjects.has(project.id),
+				visible: prints,
 				parentVisible: visibleRoles.has(role.id),
 				parentType: OVERRIDE_ENTITIES.workExperience,
 				parentHeldBack,

@@ -145,6 +145,7 @@ const PROFILE_SCHEMA_MAPPING = {
 							'url',
 							'start_date',
 							'end_date',
+							'summary',
 							'description',
 							'outcome'
 						],
@@ -165,6 +166,8 @@ const PROFILE_SCHEMA_MAPPING = {
 					'url',
 					'stars',
 					'summary',
+					'description',
+					'outcome',
 					'repo_url'
 				],
 				relations: {
@@ -468,6 +471,7 @@ async function fetchProfileData(profileId: number) {
 							url: true,
 							start_date: true,
 							end_date: true,
+							summary: true,
 							description: true,
 							outcome: true
 						},
@@ -491,6 +495,8 @@ async function fetchProfileData(profileId: number) {
 					url: true,
 					stars: true,
 					summary: true,
+					description: true,
+					outcome: true,
 					repo_url: true
 				},
 				with: {

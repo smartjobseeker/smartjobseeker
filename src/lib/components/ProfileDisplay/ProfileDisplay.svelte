@@ -19,7 +19,7 @@
 	import { resumeDocumentDescription, resumeDocumentTitle } from '#lib/resume-head.ts';
 	import { hidesRemotePlace, rolePlace } from '#lib/work-mode.ts';
 	import {
-		roleProjectOutcome,
+		roleProjectSummary,
 		roleProjectLine,
 		type DocumentRoleProject
 	} from '#lib/document-role-projects.ts';
@@ -333,16 +333,13 @@
 
 					<!-- The role's projects, under it: see document-role-projects.ts. -->
 					{#each filterOnTags(job.work_experience_projects ?? [], OVERRIDE_ENTITIES.roleProject) as project, pi (pi)}
-						{@const outcome = roleProjectOutcome(project)}
+						{@const summary = roleProjectSummary(project)}
 						<div class="mt-2">
 							<div class={['font-semibold', SHEET_LEAD]}>
 								{roleProjectLine(project, presentLabel)}
 							</div>
-							{#if project.description}
-								<p class={['whitespace-pre-line', SHEET_PROSE]}>{project.description}</p>
-							{/if}
-							{#if outcome}
-								<p class={['whitespace-pre-line', SHEET_PROSE]}>{outcome}</p>
+							{#if summary}
+								<p class={['whitespace-pre-line', SHEET_PROSE]}>{summary}</p>
 							{/if}
 						</div>
 					{/each}

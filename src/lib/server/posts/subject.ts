@@ -21,6 +21,17 @@ export interface PostSubjectView {
 	material: string;
 }
 
+/** Either kind of project's three texts, the empty ones left out. */
+function projectText(project: {
+	summary: string | null;
+	description: string | null;
+	outcome: string | null;
+}): string {
+	return [project.summary, project.description, project.outcome]
+		.filter((t) => t?.trim())
+		.join('\n\n');
+}
+
 /** Read a post's subject links into a label and the applicant's text about it. */
 export async function readPostSubject(postId: number): Promise<PostSubjectView> {
 	const row = await db.query.posts.findFirst({
@@ -29,10 +40,10 @@ export async function readPostSubject(postId: number): Promise<PostSubjectView> 
 		with: {
 			work_experience: { columns: { position: true, name: true, summary: true } },
 			work_experience_project: {
-				columns: { name: true, description: true, outcome: true },
+				columns: { name: true, summary: true, description: true, outcome: true },
 				with: { work_experience: { columns: { name: true } } }
 			},
-			side_project: { columns: { name: true, summary: true } },
+			side_project: { columns: { name: true, summary: true, description: true, outcome: true } },
 			story: {
 				columns: {
 					title: true,
@@ -59,16 +70,14 @@ export async function readPostSubject(postId: number): Promise<PostSubjectView> 
 	if (project?.name) {
 		const at = project.work_experience?.name;
 		labels.push(at ? `${project.name} at ${at}` : project.name);
-		const text = [project.description, project.outcome].filter((t) => t?.trim()).join('\n\n');
+		const text = projectText(project);
 		if (text) material.push(`### Their notes on the project "${project.name}"\n\n${text}`);
 	}
-	if (row.side_project?.name) {
-		labels.push(row.side_project.name);
-		if (row.side_project.summary?.trim()) {
-			material.push(
-				`### Their notes on the side project "${row.side_project.name}"\n\n${row.side_project.summary}`
-			);
-		}
+	const side = row.side_project;
+	if (side?.name) {
+		labels.push(side.name);
+		const text = projectText(side);
+		if (text) material.push(`### Their notes on the side project "${side.name}"\n\n${text}`);
 	}
 	const role = row.work_experience;
 	if (role) {
