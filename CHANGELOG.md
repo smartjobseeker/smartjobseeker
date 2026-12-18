@@ -5,6 +5,27 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.64.0] - 2026-12-18
+
+16 commits since v0.63.1.
+
+### Added
+
+- Both kinds of project get a summary, a description and an outcome. CVs and resumes print a role project's summary, and the portfolio tells a side project's whole story. A new role project starts off your documents: turn it on where you want it.
+- An open profile editor now shows a change you approved from an assistant, instead of the text it had loaded.
+- You get a notification when a connected app's proposal replaces one another app left waiting.
+- You are told once when your credits run out.
+
+### Changed
+
+- Usage is counted a day at a time, and a blocked call says which limit stopped it.
+- One account is capped at 10,000 credits a day.
+
+### Fixed
+
+- The sort and reorder buttons sit in the section header instead of a row of their own.
+- Unsaved version-tag picks are no longer lost when an applied change remounts the editor.
+
 ## [0.63.1] - 2026-12-18
 
 3 commits since v0.63.0.
