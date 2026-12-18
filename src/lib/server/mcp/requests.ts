@@ -114,6 +114,11 @@ export interface FiledRequest {
 	replaced: number[];
 	/** Of those, the ones whose fields it carries forward, and which fields. */
 	carried: { id: number; fields: string[] }[];
+	/**
+	 * Whether any of `replaced` was asked for by another app. A revision by the
+	 * same app is not news to the applicant; another app's taking its place is.
+	 */
+	replacedOtherApps: boolean;
 	/** Pending requests it could not fold in: see `foldsInto`. */
 	overlapping: number[];
 	/** What the request asks for, folded fields included. */
@@ -199,6 +204,9 @@ export async function createRequest(opts: {
 	return {
 		id: row.id,
 		replaced: fold.replaced,
+		replacedOtherApps: waiting.some(
+			(w) => fold.replaced.includes(w.id) && w.mcpKeyId !== opts.mcpKeyId
+		),
 		carried: fold.carried,
 		overlapping: fold.overlapping,
 		fields,
@@ -208,6 +216,7 @@ export async function createRequest(opts: {
 
 interface WaitingRequest {
 	id: number;
+	mcpKeyId: number | null;
 	fields: Record<string, unknown>;
 	previous: Record<string, unknown>;
 	rationale: string;
@@ -243,6 +252,7 @@ async function pendingOnEntry(
 	const rows = await db
 		.select({
 			id: capability_requests.id,
+			mcpKeyId: capability_requests.mcp_key_id,
 			fields: capability_requests.fields,
 			previous: capability_requests.previous,
 			rationale: capability_requests.rationale

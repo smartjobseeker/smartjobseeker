@@ -491,6 +491,7 @@ beforeEach(() => {
 function filing(
 	fold: {
 		replaced?: number[];
+		replacedOtherApps?: boolean;
 		carried?: { id: number; fields: string[] }[];
 		overlapping?: number[];
 		fields?: Record<string, unknown>;
@@ -501,6 +502,7 @@ function filing(
 		Promise.resolve({
 			id: 101,
 			replaced: fold.replaced ?? [],
+			replacedOtherApps: fold.replacedOtherApps ?? false,
 			carried: fold.carried ?? [],
 			overlapping: fold.overlapping ?? [],
 			fields: { ...fold.fields, ...opts.fields },
@@ -1518,6 +1520,13 @@ describe('tier 2 — nothing is written', () => {
 			createRequest.mockImplementation(filing({ replaced: [100] }));
 			await revise();
 			expect(createNotification).not.toHaveBeenCalled();
+		});
+
+		it("notifies when it takes the place of another app's request", async () => {
+			// They were told about that one; what waits now was written by someone else.
+			createRequest.mockImplementation(filing({ replaced: [100], replacedOtherApps: true }));
+			await revise();
+			expect(createNotification).toHaveBeenCalled();
 		});
 
 		it('says so when another request still waits on one of the same fields', async () => {

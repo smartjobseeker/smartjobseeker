@@ -636,8 +636,14 @@ describe('createRequest, with requests already waiting on the entry', () => {
 			current: opts.current ?? ENTRY
 		});
 
-	const waiting = (id: number, fields: Record<string, unknown>, rationale = 'First go.') => ({
+	const waiting = (
+		id: number,
+		fields: Record<string, unknown>,
+		rationale = 'First go.',
+		mcpKeyId: number | null = 3
+	) => ({
 		id,
+		mcpKeyId,
 		fields,
 		previous: Object.fromEntries(
 			Object.keys(fields).map((name) => [name, ENTRY[name as keyof typeof ENTRY]])
@@ -650,7 +656,13 @@ describe('createRequest, with requests already waiting on the entry', () => {
 
 		const filed = await ask({ 'work_experience.summary': 'second draft' });
 
-		expect(filed).toMatchObject({ id: 101, replaced: [100], carried: [], overlapping: [] });
+		expect(filed).toMatchObject({
+			id: 101,
+			replaced: [100],
+			replacedOtherApps: false,
+			carried: [],
+			overlapping: []
+		});
 		expect(state.inserts[0].fields).toEqual({ 'work_experience.summary': 'second draft' });
 		expect(state.inserts[0].rationale).toBe('Adjusted as they asked.');
 		expect(state.updates).toContainEqual(
@@ -684,6 +696,14 @@ describe('createRequest, with requests already waiting on the entry', () => {
 		expect(state.inserts[0].rationale).toBe(
 			'Adjusted as they asked.\n\nCarried over from request 100: Their real title.'
 		);
+	});
+
+	it("folds in another app's request, and says it did", async () => {
+		state.rows = [waiting(100, { 'work_experience.summary': 'theirs' }, 'Their go.', 7)];
+
+		const filed = await ask({ 'work_experience.summary': 'mine' });
+
+		expect(filed).toMatchObject({ replaced: [100], replacedOtherApps: true });
 	});
 
 	it('folds in one that shares no field, so the entry still has one card', async () => {

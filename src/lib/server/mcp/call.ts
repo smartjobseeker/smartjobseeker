@@ -1508,8 +1508,11 @@ async function runWrite(
 		const { id: requestId, replaced, carried, overlapping } = filed;
 
 		// A revision they asked for in the conversation is not news, and the
-		// notification for the first draft already leads to this one.
-		if (replaced.length === 0) await notifyRequest(key, capability, target, requestId);
+		// notification for the first draft already leads to this one. Another app
+		// taking the place of a request they were told about is, so that is said.
+		if (replaced.length === 0 || filed.replacedOtherApps) {
+			await notifyRequest(key, capability, target, requestId);
+		}
 
 		// The diff is the card as the applicant will read it, carried fields too.
 		const { text, diff } = renderDiff(filed.previous, filed.fields);
