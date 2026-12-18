@@ -3,7 +3,9 @@
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faBriefcase } from '@fortawesome/free-solid-svg-icons';
+	import { faBook, faBriefcase } from '@fortawesome/free-solid-svg-icons';
+	import Card from '../../../components/Card.svelte';
+	import { storyCategoryLabel } from '#lib/interview/story-categories.ts';
 	import SectionHeader from '../../components/SectionHeader.svelte';
 	import EmptyState from '../../components/EmptyState.svelte';
 	import ItemCard from '../../components/ItemCard.svelte';
@@ -303,7 +305,8 @@
 								counts={[
 									[exp.work_experience_achievements.length, 'achievement', 'achievements'],
 									[exp.work_experience_projects.length, 'project', 'projects'],
-									[exp.work_experience_technologies.length, 'technology', 'technologies']
+									[exp.work_experience_technologies.length, 'technology', 'technologies'],
+									[data.storyCounts[exp.id] ?? 0, 'story', 'stories']
 								]}
 								missing={exp.work_experience_achievements.length === 0 &&
 								exp.work_experience_projects.length === 0
@@ -315,5 +318,45 @@
 				{/each}
 			</div>
 		{/if}
+	{/if}
+
+	<!-- Interview stories that are about nothing yet. A story is found on the
+	     role or project it is about; these have nowhere else to show, so the
+	     card stays until each is linked (in its editor) or deleted. -->
+	{#if data.unlinkedStories.length > 0 && !reorderMode}
+		<Card padding="lg">
+			<h2 class="mb-1 text-lg font-semibold text-[var(--dash-text)]">
+				Stories not linked to a role
+			</h2>
+			<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
+				Interview stories show on the role or project they are about. Open one and choose what it is
+				about to move it there.
+			</p>
+			<div class="space-y-2">
+				{#each data.unlinkedStories as story (story.id)}
+					<a
+						href={resolve('/(app)/profile/(data)/stories/[id]', { id: String(story.id) })}
+						class="flex items-center gap-3 rounded-lg border border-[var(--dash-border)] px-4 py-3 transition-colors hover:border-[var(--dash-primary)]/40"
+					>
+						<FontAwesomeIcon icon={faBook} class="h-4 w-4 shrink-0 text-[var(--dash-primary)]" />
+						<span class="min-w-0 flex-1">
+							<span class="block truncate text-[var(--dash-text)]">
+								{story.title || 'Untitled story'}
+							</span>
+							{#if story.category || !story.written}
+								<span class="mt-0.5 block text-xs text-[var(--dash-text-muted)]">
+									{[
+										story.category ? storyCategoryLabel(story.category) : '',
+										story.written ? '' : 'Nothing written yet'
+									]
+										.filter(Boolean)
+										.join(' · ')}
+								</span>
+							{/if}
+						</span>
+					</a>
+				{/each}
+			</div>
+		</Card>
 	{/if}
 </div>

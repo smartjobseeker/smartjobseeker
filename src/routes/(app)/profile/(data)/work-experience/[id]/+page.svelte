@@ -647,8 +647,8 @@
 		<RelatedLinks kind="work_experience" id={experience.id} />
 	</Card>
 
-	<!-- Stories from this role: team and behavioural ones, which belong to the
-	     role rather than one project in it. -->
+	<!-- Stories from this role: its own (team and behavioural ones, which
+	     belong to the role rather than one project in it) and its projects'. -->
 	<Card padding="lg">
 		<StoriesPanel
 			profileId={data.profileId}
@@ -657,6 +657,7 @@
 			subjectName={experience.position || experience.name || ''}
 			stories={data.roleStories.stories}
 			candidates={data.roleStories.candidates}
+			fromProjects={data.roleStories.fromProjects}
 		/>
 	</Card>
 

@@ -65,8 +65,8 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		logoUrl,
 		bannerUrl,
 		profileId: layoutData.selectedProfile.id,
-		// The interview stories about this role (not its projects': those are on
-		// each project's page), and the others that could be linked to it.
+		// The interview stories about this role and about its projects, and the
+		// others that could be linked to it.
 		roleStories: await storiesAbout('work_experience', experience.id, layoutData.selectedProfile.id)
 	};
 };

@@ -13,8 +13,8 @@
  * `jobs/profile-jobs.ts`: the MCP layer should not be assembling queries of its
  * own. What is new here is that the four kinds are addressed together, because
  * an agent asked to "sharpen the answers on this application" should not have
- * to know that two of them live under /applications, the stories under
- * /profile/stories and the cheat sheets under /profile/cheat-sheets.
+ * to know that two of them live under /applications, the stories on the roles
+ * and projects they are about and the cheat sheets under /profile/cheat-sheets.
  *
  * Each kind still writes its own query rather than being generated from a table
  * binding. `entity-versions.ts` records what generating over Drizzle table
@@ -670,7 +670,10 @@ const questionKind: CreatableKindDef = {
 const storyKind: CreatableKindDef = {
 	kind: 'story',
 	noun: 'story',
-	collection: { name: 'Stories', path: '/profile/stories' },
+	// No page lists every story: each shows on the role or project it is about,
+	// and the Experience list holds the ones about nothing. Experience is where
+	// both start, so it is what "their … page" names.
+	collection: { name: 'Experience', path: '/profile/work-experience' },
 	versions: STORY_VERSIONS,
 	list: async (profileId, opts) => {
 		const rows = await db.query.project_stories.findMany({

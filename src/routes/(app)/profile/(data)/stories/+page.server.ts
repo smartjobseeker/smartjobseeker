@@ -1,25 +1,14 @@
 /**
- * Stories: every interview story on the profile, grouped by what it is about.
- *
- * Stories used to live in Interview Prep, beside the cheat sheets, while the
- * roles and projects they describe were here; this is the one place to read
- * them all before an interview. Each role and project page also shows its own.
+ * Stories had a tab of their own here, a list of every story grouped by role.
+ * It went on 2026-12-18: a story lives on the role or project it is about
+ * (each role's page also lists its projects' stories), and the Experience list
+ * holds the ones about nothing yet. The tab sat among the ones that print on a
+ * CV, which stories never do. The editor stays at /profile/stories/[id].
  * See planning/STORIES-ON-THE-PROFILE.md in sjs-ops.
  */
 
-import type { PageServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
-import { profileStoryGroups } from '#lib/server/profile/project-stories.ts';
 
-export const load: PageServerLoad = async ({ parent }) => {
-	const { selectedProfile } = await parent();
-	if (!selectedProfile) redirect(302, '/home');
-
-	return {
-		groups: await profileStoryGroups(selectedProfile.id),
-		profileId: selectedProfile.id,
-		// Label for the assistant's "I can see this page" chip. The context itself
-		// is resolved server-side from the route; see ai-chat/chat-context.ts.
-		chatContext: { label: 'Stories' }
-	};
+export const load = () => {
+	redirect(301, '/profile/work-experience');
 };

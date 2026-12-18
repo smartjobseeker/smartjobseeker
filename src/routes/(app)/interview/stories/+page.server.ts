@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
 
 export const load = () => {
-	redirect(301, '/profile/stories');
+	redirect(301, '/profile/work-experience');
 };

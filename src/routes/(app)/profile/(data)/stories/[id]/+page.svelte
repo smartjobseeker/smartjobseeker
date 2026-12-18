@@ -3,7 +3,7 @@
 	import { untrack } from 'svelte';
 	import type { ActionData, PageData } from './$types';
 	import { enhance } from '$app/forms';
-	import { refreshAll } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
@@ -14,6 +14,8 @@
 		faRobot
 	} from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../../components/Card.svelte';
+	import ConfirmModal from '../../../components/ConfirmModal.svelte';
+	import DeleteEntry from '../../../components/DeleteEntry.svelte';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
 	import type { DeleteScope, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
@@ -280,6 +282,65 @@
 		}
 	}
 
+	// --- Back: to what the story is about, or to the Experience list ---
+	// There is no list of all stories (the Stories tab went on 2026-12-18): a
+	// story is found on its role or project, and an unlinked one on Experience.
+	let back = $derived.by(() => {
+		const subject = data.subject;
+		if (subject?.kind === 'work_experience') {
+			return {
+				href: resolve('/(app)/profile/(data)/work-experience/[id]', { id: String(subject.id) }),
+				label: 'Back to the role'
+			};
+		}
+		if (subject?.kind === 'work_experience_project' && subject.roleId !== null) {
+			return {
+				href: resolve('/(app)/profile/(data)/work-experience/[id]/projects/[pid]/stories', {
+					id: String(subject.roleId),
+					pid: String(subject.id)
+				}),
+				label: 'Back to the project'
+			};
+		}
+		if (subject?.kind === 'side_project') {
+			return {
+				href: resolve('/(app)/profile/(data)/side-projects/[id]/stories', {
+					id: String(subject.id)
+				}),
+				label: 'Back to the project'
+			};
+		}
+		return {
+			href: resolve('/(app)/profile/(data)/work-experience'),
+			label: 'Back to Experience'
+		};
+	});
+
+	// --- Deleting: here, since the list it used to be done from is gone ---
+	let confirmingDelete = $state(false);
+	let deleteError = $state('');
+	async function deleteStory() {
+		deleteError = '';
+		try {
+			const response = await fetch('/api/interview-stories', {
+				method: 'DELETE',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ profile_id: data.profileId, id: story.id })
+			});
+			if (!response.ok) {
+				const err = await response.json().catch(() => ({}));
+				deleteError = err.message || err.error || 'Could not delete the story';
+				confirmingDelete = false;
+				return;
+			}
+			confirmingDelete = false;
+			await goto(back.href);
+		} catch {
+			deleteError = 'Could not delete the story';
+			confirmingDelete = false;
+		}
+	}
+
 	// Height is managed by AutoGrowTextarea (resize:none) — no resize-y / min-h here.
 	const fieldClass =
 		'w-full px-3 py-2 border border-[var(--dash-border)] rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--dash-primary)] focus:border-transparent';
@@ -290,12 +351,15 @@
 </svelte:head>
 
 <div class="mx-auto max-w-3xl space-y-6">
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in `back` above -->
 	<a
-		href={resolve('/(app)/profile/(data)/stories')}
+		href={back.href}
 		class="inline-flex items-center gap-2 text-sm text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
 	>
-		<FontAwesomeIcon icon={faArrowLeft} class="h-3.5 w-3.5" /> All stories
+		<FontAwesomeIcon icon={faArrowLeft} class="h-3.5 w-3.5" />
+		{back.label}
 	</a>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 
 	<div class="flex items-center gap-3">
 		<FontAwesomeIcon icon={faBook} class="h-6 w-6 text-[var(--dash-primary)]" />
@@ -591,4 +655,21 @@
 			applyNoun="story"
 		/>
 	</div>
+
+	{#if deleteError}
+		<p class="text-sm text-[var(--dash-error)]">{deleteError}</p>
+	{/if}
+	<DeleteEntry
+		what="this story"
+		consequence="Its versions go with it, for good. Posts written from it stay."
+		onclick={() => (confirmingDelete = true)}
+	/>
 </div>
+
+<ConfirmModal
+	isOpen={confirmingDelete}
+	title="Delete story"
+	message="Delete this story and all its versions? This cannot be undone."
+	onCancel={() => (confirmingDelete = false)}
+	onConfirm={deleteStory}
+/>

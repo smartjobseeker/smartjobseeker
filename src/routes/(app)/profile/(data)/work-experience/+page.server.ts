@@ -5,6 +5,7 @@ import { redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { work_experiences } from '#lib/server/db/schema.ts';
+import { profileStoryGroups } from '#lib/server/profile/project-stories.ts';
 
 export const load: PageServerLoad = async ({ parent }) => {
 	const layoutData = await parent();
@@ -28,7 +29,26 @@ export const load: PageServerLoad = async ({ parent }) => {
 
 	const ordering: 'date' | 'manual' = experiences.some((e) => e.sort !== null) ? 'manual' : 'date';
 
-	return { experiences, ordering, profileId: layoutData.selectedProfile.id };
+	// Interview stories live on the role (or project) they are about, so this
+	// list counts them per role, and holds the ones about nothing yet: those
+	// have no other page since the profile's Stories tab went. A story about a
+	// side project is on that project's page and is not listed here.
+	const storyGroups = await profileStoryGroups(layoutData.selectedProfile.id);
+	const storyCounts: Record<number, number> = {};
+	for (const group of storyGroups) {
+		if (group.kind === 'work_experience' && group.id !== null) {
+			storyCounts[group.id] = group.stories.length;
+		}
+	}
+	const unlinkedStories = storyGroups.find((g) => g.kind === 'none')?.stories ?? [];
+
+	return {
+		experiences,
+		ordering,
+		profileId: layoutData.selectedProfile.id,
+		storyCounts,
+		unlinkedStories
+	};
 };
 
 export const actions: Actions = sectionActions('work_experience', {

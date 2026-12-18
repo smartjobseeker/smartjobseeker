@@ -4,8 +4,8 @@
  * A story can be about a role, a project in one, a side project, or nothing
  * (planning: STORIES-ON-THE-PROFILE.md). The role and project pages ask the
  * same two questions (what is linked here, and what else could be linked), and
- * the profile's Stories page asks for all of them grouped by subject, so all
- * three ask here.
+ * the Experience list asks for all of them grouped by subject (how many each
+ * role has, and which are about nothing yet), so all three ask here.
  *
  * One query, split in JS, rather than queries with complementary WHERE clauses:
  * a profile's stories are a short list (they are hand-written, one per
@@ -31,9 +31,21 @@ export interface StoryListRow {
 	linkedElsewhere?: string | null;
 }
 
+/** A story about one of a role's projects, shown on the role's page under that project. */
+export interface ProjectStoryRow extends StoryListRow {
+	projectId: number;
+	project: string | null;
+}
+
 export interface SubjectStories {
 	stories: StoryListRow[];
 	candidates: StoryListRow[];
+	/**
+	 * For a role: the stories about its projects. The role's page lists them
+	 * beside its own, so one page holds everything there is to tell about that
+	 * job. Empty for a project or a side project.
+	 */
+	fromProjects: ProjectStoryRow[];
 }
 
 /** "Lead developer at Acme Corp", or whichever half the row has. */
@@ -86,6 +98,7 @@ export async function storiesAbout(
 
 	const stories: StoryListRow[] = [];
 	const candidates: StoryListRow[] = [];
+	const fromProjects: ProjectStoryRow[] = [];
 
 	for (const row of rows) {
 		const linkedHere =
@@ -100,6 +113,17 @@ export async function storiesAbout(
 			continue;
 		}
 
+		const project = row.work_experience_project;
+		if (kind === 'work_experience' && project && project.work_experience?.id === subjectId) {
+			fromProjects.push({
+				id: row.id,
+				title: row.title,
+				category: row.category,
+				projectId: project.id,
+				project: project.name ?? null
+			});
+		}
+
 		// A story already about something else is still offerable (moving one is a
 		// legitimate correction), but the list says where it is, so linking it here
 		// is a decision rather than a surprise.
@@ -111,7 +135,7 @@ export async function storiesAbout(
 		});
 	}
 
-	return { stories, candidates };
+	return { stories, candidates, fromProjects };
 }
 
 /** One story in the profile-wide list. */
@@ -141,6 +165,9 @@ export interface StoryGroup {
  * stories about it and about its projects, each side project, and the stories
  * about nothing in particular. Roles come in the profile's own order, so the
  * list reads like the CV; a role or side project with no stories is left out.
+ *
+ * The Experience list reads it for a count per role and for the stories that
+ * are about nothing yet, which have no other page to show on.
  */
 export async function profileStoryGroups(profileId: number): Promise<StoryGroup[]> {
 	const [rows, roles, sideProjects] = await Promise.all([

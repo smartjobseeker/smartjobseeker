@@ -2,10 +2,16 @@
 	/**
 	 * The interview stories written about one role or project.
 	 *
-	 * The stories themselves are edited in the STAR editor under the profile's
-	 * Stories tab, with its conversation timeline and version trail. Nothing about
-	 * that is duplicated here. What this adds is the link: a story names what it
-	 * is about, so it lives under that entry rather than floating free of it.
+	 * The stories themselves are edited in the STAR editor (/profile/stories/[id]),
+	 * with its conversation timeline and version trail. Nothing about that is
+	 * duplicated here. What this adds is the link: a story names what it is
+	 * about, so it lives under that entry rather than floating free of it. There
+	 * is no list of all stories: they are found where they happened, and the
+	 * Experience list holds the few that are about nothing yet.
+	 *
+	 * A role's panel also lists its projects' stories, read-only, so the role's
+	 * page holds everything there is to tell about that job ("tell me about your
+	 * time at Acme" is one question in an interview, not one per project).
 	 *
 	 * Naming it is worth more than the list: a story linked to a project pins that
 	 * project into the generation context, and one linked to a role names the
@@ -16,6 +22,7 @@
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faChevronRight, faLink, faPlus } from '@fortawesome/free-solid-svg-icons';
+	import { storyCategoryLabel } from '#lib/interview/story-categories.ts';
 
 	export interface StoryRow {
 		id: number;
@@ -25,13 +32,19 @@
 		linkedElsewhere?: string | null;
 	}
 
+	export interface ProjectStoryRow extends StoryRow {
+		projectId: number;
+		project: string | null;
+	}
+
 	let {
 		profileId,
 		kind,
 		subjectId,
 		subjectName,
 		stories,
-		candidates
+		candidates,
+		fromProjects = []
 	}: {
 		profileId: number;
 		kind: 'work_experience' | 'work_experience_project' | 'side_project';
@@ -41,6 +54,8 @@
 		stories: StoryRow[];
 		/** The profile's other stories, offered for linking. */
 		candidates: StoryRow[];
+		/** On a role's panel: the stories about its projects. */
+		fromProjects?: ProjectStoryRow[];
 	} = $props();
 
 	let noun = $derived(kind === 'work_experience' ? 'role' : 'project');
@@ -128,19 +143,21 @@
 	<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
 		{#if kind === 'work_experience'}
 			STAR stories from this role, for behavioural interviews: working with the team, a hard call,
-			something that went wrong. A story about one of its projects goes on that project. The AI
-			writes a story linked here from this role's details.
+			something that went wrong. A story about one of its projects is written on that project and
+			listed here too. The AI writes a story linked here from this role's details.
 		{:else}
 			STAR stories about this project, for behavioural interviews. A story linked here knows what it
 			is about, so the AI writes from this project's details, technologies and attached notes
-			instead of guessing which project you meant.
+			instead of guessing which project you meant.{#if kind === 'work_experience_project'}
+				They show on the role's page too.{/if}
 		{/if}
-		All your stories are under
-		<a href={resolve('/(app)/profile/(data)/stories')} class="dash-link">Stories</a>.
+		Stories never print on a CV.
 	</p>
 
 	{#if stories.length === 0}
-		<p class="text-sm text-[var(--dash-text-secondary)]">No stories about this {noun} yet.</p>
+		{#if fromProjects.length === 0}
+			<p class="text-sm text-[var(--dash-text-secondary)]">No stories about this {noun} yet.</p>
+		{/if}
 	{:else}
 		<div class="space-y-2">
 			{#each stories as story (story.id)}
@@ -157,7 +174,7 @@
 							</span>
 							{#if story.category}
 								<span class="mt-0.5 block text-xs text-[var(--dash-text-muted)]">
-									{story.category}
+									{storyCategoryLabel(story.category)}
 								</span>
 							{/if}
 						</span>
@@ -175,6 +192,51 @@
 					>
 						Unlink
 					</button>
+				</div>
+			{/each}
+		</div>
+	{/if}
+
+	{#if fromProjects.length > 0}
+		<h3
+			class="mt-4 mb-2 text-xs font-semibold tracking-wide text-[var(--dash-text-secondary)] uppercase"
+		>
+			From its projects
+		</h3>
+		<div class="space-y-2">
+			{#each fromProjects as story (story.id)}
+				<div
+					class="flex items-center rounded-lg border border-[var(--dash-border)] transition-colors hover:border-[var(--dash-primary)]/40"
+				>
+					<a
+						href={resolve('/(app)/profile/(data)/stories/[id]', { id: String(story.id) })}
+						class="flex min-w-0 flex-1 items-center gap-3 px-4 py-3"
+					>
+						<span class="min-w-0 flex-1">
+							<span class="block truncate text-[var(--dash-text)]">
+								{story.title || 'Untitled story'}
+							</span>
+							<span class="mt-0.5 block truncate text-xs text-[var(--dash-text-muted)]">
+								{story.project || 'Untitled project'}{story.category
+									? ` · ${storyCategoryLabel(story.category)}`
+									: ''}
+							</span>
+						</span>
+						<FontAwesomeIcon
+							icon={faChevronRight}
+							class="h-3 w-3 shrink-0 text-[var(--dash-text-secondary)]"
+						/>
+					</a>
+					<a
+						href={resolve('/(app)/profile/(data)/work-experience/[id]/projects/[pid]/stories', {
+							id: String(subjectId),
+							pid: String(story.projectId)
+						})}
+						class="px-3 py-3 text-xs whitespace-nowrap text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
+						title="The project this story is about, where it can be unlinked or moved"
+					>
+						Open project
+					</a>
 				</div>
 			{/each}
 		</div>

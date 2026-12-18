@@ -98,8 +98,9 @@ export const APP_AREAS: readonly AppArea[] = [
 	},
 	{
 		name: 'Stories',
-		path: '/profile/stories',
-		what: 'STAR interview stories, each with its own AI editor'
+		// No page of their own: a story shows on the role or project it is about.
+		path: '/profile/work-experience',
+		what: "STAR interview stories, on each role's page"
 	},
 	{
 		name: 'Cheat Sheets',

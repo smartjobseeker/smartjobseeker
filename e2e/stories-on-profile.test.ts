@@ -2,9 +2,10 @@
  * Browser E2E: interview stories live on the profile, under what they are about.
  *
  * A story started from a role's page arrives linked to that role, is listed
- * under the role on the profile's Stories page, and can be unlinked from its
- * editor. The editor's old address under Interview Prep still opens it, and
- * Interview Prep itself, whose cheat sheets followed the stories to the
+ * on the role's page, and can be unlinked from its editor, after which the
+ * Experience list holds it. The Stories tab is gone and its address opens
+ * Experience. The editor's old address under Interview Prep still opens it,
+ * and Interview Prep itself, whose cheat sheets followed the stories to the
  * profile, sends its visitors to the Cheat Sheets tab.
  * (planning/STORIES-ON-THE-PROFILE.md in sjs-ops.)
  *
@@ -36,7 +37,7 @@ describe('stories on the profile', () => {
 		if (createdSheet) sql(`DELETE FROM cheat_sheets WHERE id = ${createdSheet}`);
 	});
 
-	it('writes a story from a role, lists it under the role, and unlinks it', async () => {
+	it('writes a story from a role, lists it on the role, and unlinks it to Experience', async () => {
 		const page = b.page;
 
 		await page.goto('/profile/work-experience');
@@ -64,13 +65,18 @@ describe('stories on the profile', () => {
 			.poll(() => page.locator('#story-subject').inputValue())
 			.toBe(`work_experience:${roleId}`);
 
-		// The list shows it under the role.
+		// The editor leads back to the role, and the role's page lists it.
+		await page.getByRole('link', { name: 'Back to the role' }).click();
+		await page.waitForURL(new RegExp(`/profile/work-experience/${roleId}$`));
+		await page.waitForLoadState('networkidle');
+		expect(await page.getByText(TITLE).count()).toBe(1);
+
+		// The Stories tab's old address opens Experience.
 		await page.goto('/profile/stories');
 		await page.waitForLoadState('networkidle');
-		const section = page.locator('section', {
-			has: page.locator(`a[href="/profile/work-experience/${roleId}"]`)
-		});
-		expect(await section.getByText(TITLE).count()).toBe(1);
+		expect(new URL(page.url()).pathname).toBe('/profile/work-experience');
+		// Linked, it is not in the "not linked" card.
+		expect(await page.getByText(TITLE).count()).toBe(0);
 
 		// The old address still opens it.
 		await page.goto(`/applications/interview/stories/${storyId}`);
@@ -89,13 +95,20 @@ describe('stories on the profile', () => {
 			)
 			.toBe('none');
 
-		// Interview Prep's address now opens the Cheat Sheets tab, beside Stories.
+		// Unlinked, Experience holds it.
+		await page.goto('/profile/work-experience');
+		await page.waitForLoadState('networkidle');
+		expect(await page.getByText('Stories not linked to a role').count()).toBe(1);
+		expect(await page.getByText(TITLE).count()).toBe(1);
+
+		// Interview Prep's address now opens the Cheat Sheets tab.
 		await page.goto('/applications/interview');
 		await page.waitForLoadState('networkidle');
 		expect(new URL(page.url()).pathname).toBe('/profile/cheat-sheets');
 		expect(await page.getByRole('heading', { name: 'Cheat Sheets', exact: true }).count()).toBe(1);
 		expect(await page.getByText(TITLE).count()).toBe(0);
-		expect(await page.locator('a[href="/profile/stories"]').count()).toBeGreaterThan(0);
+		// Stories have no tab of their own any more.
+		expect(await page.locator('a[href="/profile/stories"]').count()).toBe(0);
 		// No sidebar entry points at the old page.
 		expect(await page.locator('a[href="/applications/interview"]').count()).toBe(0);
 
