@@ -5,6 +5,31 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.63.0] - 2026-12-18
+
+28 commits since v0.62.0.
+
+### Added
+
+- Contact requests can name an address that has no account yet.
+- A project's files, links and screenshots share one Materials tab.
+- Related links on a project can be reordered by dragging.
+
+### Changed
+
+- Contact requests take the same time whether or not the address has an account, and always wait out the minimum.
+- Closed contact requests are pruned, and the privacy text says so.
+- Uploads are limited per account, and every file an account stores counts against one storage budget.
+- A CV that cannot be read is deleted after a week.
+- A new request on an MCP entry absorbs the requests already waiting on it.
+- AI chat and generated writing avoid "such as" lists and follow one plain-writing default.
+
+### Fixed
+
+- A contact request no longer reveals whether an address has an account.
+- Account erasure stops before deleting anything if it cannot see the account's uploads.
+- A project page no longer saves another project's dates.
+
 ## [0.62.0] - 2026-12-17
 
 142 commits since v0.61.0.
