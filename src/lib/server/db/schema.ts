@@ -5663,7 +5663,15 @@ export const contacts = pgTable(
 	{
 		id: serial().primaryKey().notNull(),
 		requester_id: text().notNull(),
-		recipient_id: text().notNull(),
+		/**
+		 * The account the request is for. Null while the address has no account:
+		 * a request is stored and shown as pending either way, so that sending
+		 * one does not tell whether an address belongs to a user
+		 * (lib/server/contacts.ts). Filled in when that address signs up.
+		 */
+		recipient_id: text(),
+		/** The address the sender typed, lowercased. Null on rows from before 2026-12-18. */
+		recipient_email: varchar({ length: 320 }),
 		status: varchar({ length: 20 }).default('pending').notNull(),
 		date_created: timestamp({ precision: 6, withTimezone: true, mode: 'date' }).default(
 			sql`CURRENT_TIMESTAMP`
@@ -5677,6 +5685,18 @@ export const contacts = pgTable(
 			table.recipient_id.asc().nullsLast()
 		),
 		index('idx_contacts_recipient').using('btree', table.recipient_id.asc().nullsLast()),
+		// One open request per sender and address that has no account yet.
+		uniqueIndex('contacts_requester_email_unique')
+			.using('btree', table.requester_id.asc().nullsLast(), table.recipient_email.asc().nullsLast())
+			.where(sql`recipient_id IS NULL`),
+		// Finds the requests waiting for an address when it signs up.
+		index('idx_contacts_recipient_email')
+			.using('btree', table.recipient_email.asc().nullsLast())
+			.where(sql`recipient_id IS NULL`),
+		check(
+			'contacts_has_recipient',
+			sql`recipient_id IS NOT NULL OR recipient_email IS NOT NULL`
+		),
 		foreignKey({
 			columns: [table.recipient_id],
 			foreignColumns: [users.id],
