@@ -663,11 +663,9 @@ export async function spendBlock(
 		return `AI operations are disabled for this account: ${describeSpendBlock(eligibility.reason)}.`;
 	}
 	if (opts.charge === false) return null;
-	const { getBalance } = await import('#lib/server/billing/credits.ts');
+	const { getBalance, outOfCreditsMessage } = await import('#lib/server/billing/credits.ts');
 	const balance = await getBalance(profile.user_id);
-	if (balance.available <= 0) {
-		return "You've used up your plan for this month. Add extra usage or upgrade on the Plan & Usage page.";
-	}
+	if (balance.available <= 0) return outOfCreditsMessage(balance);
 	return null;
 }
 

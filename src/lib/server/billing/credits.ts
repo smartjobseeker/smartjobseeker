@@ -46,6 +46,10 @@ export interface CreditBalance {
 	available: number;
 	period: string;
 	periodEnd: Date;
+	usedToday: number;
+	/** The most one day may use; 0 means no daily limit. */
+	dailyLimit: number;
+	dayEnd: Date;
 }
 
 /** Get the user's current credit balance — always unlimited in OSS. */
@@ -59,8 +63,16 @@ export async function getBalance(_userId: string): Promise<CreditBalance> {
 		extra: 0,
 		available: 999999,
 		period: now.toISOString().split('T')[0],
-		periodEnd
+		periodEnd,
+		usedToday: 0,
+		dailyLimit: 0,
+		dayEnd: periodEnd
 	};
+}
+
+/** What to tell someone whose balance has run out. OSS has no limits to name. */
+export function outOfCreditsMessage(_balance: CreditBalance): string {
+	return "You've used up your plan for this month. Add extra usage or upgrade on the Plan & Usage page.";
 }
 
 // ---------------------------------------------------------------------------
