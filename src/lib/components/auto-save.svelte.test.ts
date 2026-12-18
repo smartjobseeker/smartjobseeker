@@ -4,6 +4,7 @@ import {
 	diffPayload,
 	flushPendingSaves,
 	hasPendingSaves,
+	holdUnsavedEdit,
 	patchBody
 } from './auto-save.svelte';
 import { editorBehind, followsAppliedChanges } from './applied-change-editors.ts';
@@ -252,6 +253,21 @@ describe('navigation guard helpers', () => {
 		await settle();
 
 		expect(save).not.toHaveBeenCalled();
+		expect(hasPendingSaves()).toBe(false);
+	});
+
+	it("counts a held editor's unsaved edit as pending until it leaves", () => {
+		let unsaved = false;
+		const leave = holdUnsavedEdit(() => unsaved);
+
+		expect(hasPendingSaves()).toBe(false);
+		unsaved = true;
+		expect(hasPendingSaves()).toBe(true);
+		unsaved = false;
+		expect(hasPendingSaves()).toBe(false);
+
+		unsaved = true;
+		leave();
 		expect(hasPendingSaves()).toBe(false);
 	});
 });

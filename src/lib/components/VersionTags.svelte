@@ -4,7 +4,7 @@
 	import { faTags, faTimes, faPlus } from '@fortawesome/free-solid-svg-icons';
 	import SectionSaveButton from '#lib/components/SectionSaveButton.svelte';
 	import { remountOnAppliedChange } from '#lib/components/applied-change-editors.ts';
-	import { arraysEqual } from '#lib/components/auto-save.svelte.ts';
+	import { arraysEqual, holdUnsavedEdit } from '#lib/components/auto-save.svelte.ts';
 	import { asTagList } from '#lib/profile-visibility.ts';
 
 	type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -67,6 +67,9 @@
 	});
 
 	let isDirty = $derived(JSON.stringify(tags) !== JSON.stringify(savedTags));
+	// Picks not yet saved hold off a remount for an agent's change, which would
+	// drop them: the page follows once they are saved or cancelled.
+	holdUnsavedEdit(() => isDirty || saveState === 'saving');
 
 	$effect(() => {
 		if (!loaded) {

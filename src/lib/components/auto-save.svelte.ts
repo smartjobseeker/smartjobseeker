@@ -153,10 +153,40 @@ export function flushPendingSaves(): void {
 	for (const field of liveFields) field.flush();
 }
 
-/** True when any live field has an unsaved change or a save in flight. */
+/**
+ * Unsaved edits in editors with a Save button of their own (VersionTags): no
+ * flush can send them, but they are pending all the same. A plain Set for the
+ * reason `liveFields` is one.
+ */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity
+const unsavedEdits = new Set<() => boolean>();
+
+/**
+ * Count an editor's unsaved edit as a pending save, for an editor that saves
+ * on a button rather than through `autoSaveField`. While `unsaved()` holds, a
+ * remount for an applied change waits (the user saves or cancels first) and
+ * closing the tab asks first. Registered for the calling component's life;
+ * outside component init the caller owns the returned `leave`.
+ */
+export function holdUnsavedEdit(unsaved: () => boolean): () => void {
+	const edit = () => unsaved();
+	unsavedEdits.add(edit);
+	const leave = () => void unsavedEdits.delete(edit);
+	try {
+		onDestroy(leave);
+	} catch {
+		// Not in component init: the caller owns `leave`.
+	}
+	return leave;
+}
+
+/** True when any live field or held editor has an unsaved change or a save in flight. */
 export function hasPendingSaves(): boolean {
 	for (const field of liveFields) {
 		if (field.dirty || field.status === 'saving') return true;
+	}
+	for (const unsaved of unsavedEdits) {
+		if (unsaved()) return true;
 	}
 	return false;
 }
