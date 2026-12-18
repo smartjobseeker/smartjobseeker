@@ -9,6 +9,7 @@
 	import ItemCard from '../../components/ItemCard.svelte';
 	import EntryMeta from '../../components/EntryMeta.svelte';
 	import ReorderableList from '../../components/ReorderableList.svelte';
+	import ReorderButtons from '../../components/ReorderButtons.svelte';
 	import { getWorkExperienceLogoUrl } from '#lib/utils/entity-media-url.ts';
 	import { rolePlace } from '#lib/work-mode.ts';
 
@@ -61,7 +62,13 @@
 		showAddButton={!showAddForm && experiences.length > 0}
 		addLabel="Add Experience"
 		onAdd={() => (showAddForm = true)}
-	/>
+	>
+		{#snippet actions()}
+			{#if !showAddForm && !reorderMode && experiences.length > 1}
+				<ReorderButtons ordering={data.ordering} onReorder={() => (reorderMode = true)} compact />
+			{/if}
+		{/snippet}
+	</SectionHeader>
 
 	{#if form?.error}
 		<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-4">
@@ -245,6 +252,7 @@
 			type="work-experience"
 			label="Experience"
 			disabled={showAddForm}
+			toolbar={false}
 		>
 			{#snippet row(exp)}
 				<FontAwesomeIcon

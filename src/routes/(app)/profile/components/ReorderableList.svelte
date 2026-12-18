@@ -1,16 +1,12 @@
 <script lang="ts" generics="T extends { id: number }">
 	import type { Snippet } from 'svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import {
-		faArrowsUpDown,
-		faCalendarDays,
-		faCircleNotch,
-		faGripVertical
-	} from '@fortawesome/free-solid-svg-icons';
+	import { faCircleNotch, faGripVertical } from '@fortawesome/free-solid-svg-icons';
 	import { dragHandle, dragHandleZone } from 'svelte-dnd-action';
 	import { flip } from 'svelte/animate';
 	import { refreshAll } from '$app/navigation';
 	import Card from '../../components/Card.svelte';
+	import ReorderButtons from './ReorderButtons.svelte';
 
 	interface Props {
 		/** Current items in their stored display order. */
@@ -25,6 +21,12 @@
 		reorderMode?: boolean;
 		/** Hide the toolbar (e.g. while an add form is open). */
 		disabled?: boolean;
+		/**
+		 * Render the Sort and Reorder buttons above the list. A page that puts
+		 * them in its SectionHeader instead passes false and renders
+		 * ReorderButtons there, setting `reorderMode` from its `onReorder`.
+		 */
+		toolbar?: boolean;
 		/**
 		 * What an item is called in the order posted to `?/reorder`. Its id by
 		 * default, which the profile sections read as a number; a list drawn from
@@ -47,6 +49,7 @@
 		label,
 		reorderMode = $bindable(false),
 		disabled = false,
+		toolbar = true,
 		itemKey = (item: T) => String(item.id),
 		row,
 		actions = { reorder: 'reorder', reset: 'resetOrder' },
@@ -60,17 +63,15 @@
 		[key: string]: unknown;
 	}
 
-	let dndItems = $state<DndItem[]>([]);
+	// Built from `items` each time reordering starts, wherever it is started
+	// from (the buttons may sit in the page header); dragging writes over it.
+	let dndItems = $derived<DndItem[]>(
+		reorderMode ? items.map((item) => ({ id: itemKey(item), item })) : []
+	);
 	let reorderSaving = $state(false);
-	let resetting = $state(false);
 	const flipDurationMs = 150;
 
 	let canReorder = $derived(items.length > 1);
-
-	function startReorder() {
-		dndItems = items.map((item) => ({ id: itemKey(item), item }));
-		reorderMode = true;
-	}
 
 	function handleConsider(e: CustomEvent<{ items: DndItem[] }>) {
 		dndItems = e.detail.items;
@@ -80,20 +81,13 @@
 		dndItems = e.detail.items;
 	}
 
-	async function postAction(action: string, body: Record<string, string>) {
-		const formData = new FormData();
-		for (const [key, value] of Object.entries(body)) {
-			formData.append(key, value);
-		}
-		await fetch(`?/${action}`, { method: 'POST', body: formData });
-		await refreshAll();
-	}
-
 	async function confirmReorder() {
 		reorderSaving = true;
-		const order = dndItems.map((d) => d.id);
+		const formData = new FormData();
+		formData.append('order', JSON.stringify(dndItems.map((d) => d.id)));
 		try {
-			await postAction(actions.reorder, { order: JSON.stringify(order) });
+			await fetch(`?/${actions.reorder}`, { method: 'POST', body: formData });
+			await refreshAll();
 		} finally {
 			reorderSaving = false;
 			reorderMode = false;
@@ -102,15 +96,6 @@
 
 	function cancelReorder() {
 		reorderMode = false;
-	}
-
-	async function resetToDate() {
-		resetting = true;
-		try {
-			await postAction(actions.reset, {});
-		} finally {
-			resetting = false;
-		}
 	}
 </script>
 
@@ -163,31 +148,14 @@
 	<div class="mt-2">
 		{@render confirmCancel()}
 	</div>
-{:else if canReorder && !disabled}
+{:else if toolbar && canReorder && !disabled}
 	<div class="flex justify-end gap-2">
-		{#if ordering === 'manual'}
-			<button
-				type="button"
-				onclick={resetToDate}
-				disabled={resetting}
-				class="inline-flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-1.5 text-xs font-medium text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text-secondary)] disabled:opacity-70"
-				title={resetTitle}
-			>
-				<FontAwesomeIcon
-					icon={resetting ? faCircleNotch : faCalendarDays}
-					spin={resetting}
-					class="h-3 w-3"
-				/>
-				{resetLabel}
-			</button>
-		{/if}
-		<button
-			type="button"
-			onclick={startReorder}
-			class="inline-flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-1.5 text-xs font-medium text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text-secondary)]"
-		>
-			<FontAwesomeIcon icon={faArrowsUpDown} class="h-3 w-3" />
-			Reorder
-		</button>
+		<ReorderButtons
+			{ordering}
+			onReorder={() => (reorderMode = true)}
+			resetAction={actions.reset}
+			{resetLabel}
+			{resetTitle}
+		/>
 	</div>
 {/if}

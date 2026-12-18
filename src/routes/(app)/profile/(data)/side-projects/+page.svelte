@@ -10,6 +10,7 @@
 	import ItemCard from '../../components/ItemCard.svelte';
 	import EntryMeta from '../../components/EntryMeta.svelte';
 	import ReorderableList from '../../components/ReorderableList.svelte';
+	import ReorderButtons from '../../components/ReorderButtons.svelte';
 	import { getProjectCoverUrl, getSideProjectLogoUrl } from '#lib/utils/entity-media-url.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -60,7 +61,13 @@
 		showAddButton={!showAddForm && projects.length > 0}
 		addLabel="Add Project"
 		onAdd={() => (showAddForm = true)}
-	/>
+	>
+		{#snippet actions()}
+			{#if !showAddForm && !reorderMode && projects.length > 1}
+				<ReorderButtons ordering={data.ordering} onReorder={() => (reorderMode = true)} compact />
+			{/if}
+		{/snippet}
+	</SectionHeader>
 
 	{#if form?.error}
 		<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-4">
@@ -230,6 +237,7 @@
 			type="side-projects"
 			label="Projects"
 			disabled={showAddForm}
+			toolbar={false}
 		>
 			{#snippet row(project)}
 				<FontAwesomeIcon
