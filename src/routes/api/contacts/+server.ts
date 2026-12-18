@@ -40,11 +40,22 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return json({ error: 'Email address is required' }, { status: 400 });
 	}
 
+	// Every outcome waits out the minimum, a failure included, and a failure
+	// gets one answer whichever path it came from.
 	const started = Date.now();
-	const result = await sendContactRequest(user.id, email);
-	const wait = MIN_SEND_MS - (Date.now() - started);
-	if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+	let result: Awaited<ReturnType<typeof sendContactRequest>> | null = null;
+	try {
+		result = await sendContactRequest(user.id, email);
+	} catch (err) {
+		console.error('[contacts] Sending a contact request failed:', err);
+	} finally {
+		const wait = MIN_SEND_MS - (Date.now() - started);
+		if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+	}
 
+	if (!result) {
+		return json({ error: 'Could not send the request. Try again later.' }, { status: 500 });
+	}
 	if (!result.success) {
 		return json({ error: result.error }, { status: 400 });
 	}

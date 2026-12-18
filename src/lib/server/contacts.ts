@@ -332,10 +332,14 @@ export async function sendContactRequest(
 		return opened(existing.id, now);
 	}
 
+	// A request sent at the same moment may have won the race; answer as the
+	// path without an account does.
 	const [created] = await db
 		.insert(contacts)
 		.values({ requester_id: requesterId, recipient_id: recipient.id, recipient_email: email })
+		.onConflictDoNothing()
 		.returning({ id: contacts.id, date_created: contacts.date_created });
+	if (!created) return ALREADY_PENDING;
 
 	notifyRequestLater(recipient.id, requesterId);
 	return opened(created.id, created.date_created);
