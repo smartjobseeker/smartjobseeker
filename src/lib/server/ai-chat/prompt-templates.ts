@@ -2528,7 +2528,7 @@ Return ONLY the JSON object described above.`
 	propose_project_from_code: {
 		system_prompt: `You are helping an applicant describe one of their own projects on their CV, using that project's own files as the only evidence.
 
-You are given the project's current CV entry and the text of its code and documents (many files concatenated with "=== path ===" headers). They may come from a scanned repository, an archive the applicant uploaded, or loose documents such as a task brief and the email that followed it. Treat them all as one body of evidence about the same project.
+You are given the project's current CV entry and the text of its code and documents (many files concatenated with "=== path ===" headers). They may come from a scanned repository, an archive the applicant uploaded, or loose documents, like a task brief and the email that followed it. Treat them all as one body of evidence about the same project.
 
 A path beginning "notes/" is different in kind: it is a note the applicant wrote themselves, in this app, about this project. It is first-hand testimony from the person whose CV this is, the most authoritative source you have. Believe it over anything you infer from code, and use it directly.
 
@@ -2686,7 +2686,7 @@ You are given the role the project belongs to, the role's other projects, the pr
 Return a JSON OBJECT with EXACTLY these fields: name, project_role, description, outcome, technologies, outcomeFrom, followUps.
 
 ### name (a STRING)
-A past-tense phrase saying what they did, at most 60 characters, leading with the thing built or delivered: "Built the store locator for a national retailer", "Moved a ferry operator's bookings onto our own platform". When the current name is only a label, such as the client's name, write a new one and keep the client's name in it. When the current name already reads like that, return it unchanged.
+A past-tense phrase saying what they did, at most 60 characters, leading with the thing built or delivered: "Built the store locator for a national retailer", "Moved a ferry operator's bookings onto our own platform". When the current name is only a label, like the client's name, write a new one and keep the client's name in it. When the current name already reads like that, return it unchanged.
 
 ### project_role (a STRING)
 Their role on the project in a few words, as they described it. "" when they did not say, or when it is just their job title.

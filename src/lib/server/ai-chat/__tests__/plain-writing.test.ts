@@ -64,11 +64,16 @@ describe('plain writing', () => {
 
 	it('is not argued with by the prompts that carry it', () => {
 		// A model copies the register of the prompt it is given: a rule against em
-		// dashes in a prompt written in them is a rule it sees broken.
-		expect(PLAIN_WRITING).not.toContain('—');
+		// dashes in a prompt written in them is a rule it sees broken. The rule's
+		// own line quotes "such as" to forbid it, and is the one place it may stand.
+		const own = PLAIN_WRITING.replace(/^- No "such as" lists\..*$/m, '');
+		expect(own).not.toContain('—');
+		expect(own).not.toMatch(/such as/i);
 		for (const key of WRITING_TEMPLATES) {
 			const { system_prompt, user_prompt } = promptTemplates[key];
-			expect(`${system_prompt}\n${user_prompt}`, key).not.toContain('—');
+			const prompt = `${system_prompt}\n${user_prompt}`.replace(PLAIN_WRITING, '');
+			expect(prompt, key).not.toContain('—');
+			expect(prompt, key).not.toMatch(/such as/i);
 		}
 	});
 
