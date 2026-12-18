@@ -4,7 +4,7 @@
  */
 
 import { ChatGroq } from '@langchain/groq';
-import { ChatCerebras } from '@langchain/cerebras';
+import { createCerebrasModel } from '#lib/server/llm/cerebras.ts';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { ChatOpenAI } from '@langchain/openai';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
@@ -129,7 +129,13 @@ const FALLBACK_ELIGIBLE_MESSAGE_PATTERNS = [
 	'temporarily unavailable',
 	'overloaded',
 	'internal server error',
-	'bad gateway'
+	'bad gateway',
+	// The provider could not be reached at all. The OpenAI-style SDKs (Groq,
+	// Cerebras, OpenAI) say exactly this once their own retries are spent, with
+	// no status: on 2026-12-18 a Groq that refused connections failed an
+	// extraction outright while a funded fallback sat unused.
+	'connection error',
+	'request timed out'
 ] as const;
 
 /**
@@ -659,26 +665,9 @@ function createLangChainModel(
 					model
 				);
 			}
-			// NOTE — no reasoning cap here, and gpt-oss-120b is served on this
-			// provider too. The Groq branch above pins `reasoningEffort: 'low'`
-			// because a reasoning model's thoughts are charged against the
-			// completion budget, and on a small-budget JSON call they can eat all of
-			// it and return `json_validate_failed` with an empty body. Cerebras is
-			// the one other provider on the JSON-mode path, so it is the natural
-			// extraction fallback, and it would meet that trap uncapped.
-			//
-			// Not fixed rather than fixed blind: `@langchain/cerebras` exposes no
-			// reasoning option, and the account behind SJS_LLM_API_KEY_CEREBRAS
-			// answers "payment required", so whether the API accepts an
-			// OpenAI-style `reasoning_effort` passthrough could not be probed
-			// (2026-09-19). Settle that before pointing extraction here; the
-			// passthrough shape to copy is the `response_format` cast further down.
-			return new ChatCerebras({
-				apiKey,
-				model,
-				temperature,
-				maxTokens
-			});
+			// The reasoning cap and the token cap, which the wrapper does not pass
+			// on by itself: see llm/cerebras.ts.
+			return withoutStreaming(createCerebrasModel({ apiKey, model, temperature, maxTokens }));
 		}
 
 		default:

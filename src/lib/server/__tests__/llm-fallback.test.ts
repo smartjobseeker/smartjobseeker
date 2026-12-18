@@ -99,6 +99,11 @@ describe('isFallbackEligible', () => {
 		expect(isFallbackEligible(new Error('[503] The model is overloaded.'))).toBe(true);
 	});
 
+	it('takes a provider that cannot be reached, as the SDKs report it', () => {
+		expect(isFallbackEligible(new Error('Connection error.'))).toBe(true);
+		expect(isFallbackEligible(new Error('Request timed out.'))).toBe(true);
+	});
+
 	it('leaves an unrecognised error alone', () => {
 		expect(isFallbackEligible(new Error('schema field "letter" is required'))).toBe(false);
 	});

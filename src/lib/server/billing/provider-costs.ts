@@ -166,7 +166,10 @@ const PROVIDER_COSTS: Record<string, TokenCost> = {
 	'gemini/gemini-3.5-flash-lite': { input: 0.3e-6, output: 2.5e-6 },
 	'gemini/gemini-3.1-flash-lite': { input: 0.25e-6, output: 1.5e-6 },
 
-	// Cerebras — https://cerebras.ai/pricing
+	// Cerebras — https://cerebras.ai/pricing; gpt-oss-120b from
+	// https://inference-docs.cerebras.ai/models/openai-oss (2026-12-18). No
+	// cached-input rate is published, so a cached token prices as input.
+	'cerebras/gpt-oss-120b': { input: 0.35e-6, output: 0.75e-6 },
 	// llama-3.3-70b deprecated Feb 2026; keeping for backfill of historical data
 	'cerebras/llama-3.3-70b': { input: 0.6e-6, output: 0.6e-6 },
 	'cerebras/llama-3.1-70b': { input: 0.6e-6, output: 0.6e-6 },

@@ -186,7 +186,10 @@ function getModelForProvider(provider: string): string {
 		gemini: 'gemini-3.8-flash',
 		openai: 'gpt-4o',
 		deepseek: 'deepseek-chat',
-		cerebras: 'llama-3.3-70b'
+		// llama-3.3-70b until 2026-12-18; Cerebras dropped it in February 2026.
+		// gpt-oss-120b is the model the Groq default runs, which is what makes
+		// Cerebras the extraction fallback (llm/fallback.ts).
+		cerebras: 'gpt-oss-120b'
 	};
 
 	// Provider-specific env var names
@@ -382,15 +385,16 @@ function loadConfig(): AppConfig {
 	 * providers that can serve extraction today has exactly one member that is
 	 * not the app provider itself.
 	 *
-	 * **Practical:** that one member is not funded. Probed 2026-09-19 against the
-	 * live APIs with the keys in `.env`: cerebras answers "payment required",
-	 * deepseek "api key is invalid", openai "no credits remaining". Only groq and
-	 * gemini work. `hasApiKeyFor` cannot see any of that — a key is a string, not
-	 * a balance — so a default here would enable a fallback that spends a round
-	 * trip to reach the error it started with.
+	 * **Practical:** a key is a string, not a balance. `hasApiKeyFor` cannot
+	 * tell a funded account from an empty one, and on 2026-09-19 the Cerebras,
+	 * DeepSeek and OpenAI keys this project held were all unfunded or invalid.
+	 * A default here would enable a fallback that spends a round trip to reach
+	 * the error it started with.
 	 *
-	 * Set it explicitly once a second provider is funded, and give the target a
-	 * PROVIDER_COSTS row first (both copies) or its calls price as null.
+	 * Set it explicitly once the target is funded: `cerebras`, whose default
+	 * model is gpt-oss-120b (see llm/fallback.ts). `SJS_LLM_FALLBACK_MODEL`, or
+	 * else `SJS_LLM_MODEL_CEREBRAS`, overrides that. Any other target needs a
+	 * PROVIDER_COSTS row first (both copies), or its calls price as null.
 	 */
 	const extractionFallbackChoice = getEnv('SJS_LLM_FALLBACK_PROVIDER', '');
 	const llmFallbackProvider =

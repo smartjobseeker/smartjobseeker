@@ -27,10 +27,14 @@
  * hard schema error on the single most important extraction prompt.
  *
  * That is why there is no default target: `cerebras` is the only compatible
- * one, and the account behind SJS_LLM_API_KEY_CEREBRAS answers "payment
- * required" (checked 2026-09-19). A fallback pointing at an unfunded provider
- * is worse than none — it spends a round trip to arrive at the same error.
- * Config resolves both pairs to empty unless told otherwise; see config.ts.
+ * one, and a key is no proof of a funded account. A fallback pointing at an
+ * unfunded provider is worse than none: it spends a round trip to arrive at
+ * the same error. Config resolves both pairs to empty unless told otherwise;
+ * see config.ts. A deployment with a funded Cerebras account sets
+ * `SJS_LLM_FALLBACK_PROVIDER=cerebras`, whose default model is gpt-oss-120b:
+ * the same model the default Groq setup runs, so an answer from the fallback
+ * reads like one from the primary. llm/cerebras.ts gives it the same
+ * reasoning cap.
  *
  * Unblocking it is two small pieces of work, in either order: move
  * `extract_job_data`'s rounding caller-side so the schema survives JSON-Schema
