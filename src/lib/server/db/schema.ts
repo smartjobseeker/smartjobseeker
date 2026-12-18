@@ -2301,6 +2301,10 @@ export const work_experience_projects = pgTable(
 		repo_url: varchar({ length: 255 }),
 		start_date: date(),
 		end_date: date(),
+		// The short version, a few lines, which is what a CV or resume prints.
+		// The description and outcome are the whole story, for the complete
+		// profile and the site (planning/PROJECT-SUMMARIES.md).
+		summary: text(),
 		description: text(),
 		// What came of it, as prose. Migrations 0135 and 0136 made it a list of
 		// achievements for a day; 0137 brought it back, because the applicant
@@ -2603,7 +2607,11 @@ export const side_projects = pgTable(
 		url: varchar({ length: 255 }),
 		repo_url: varchar({ length: 255 }),
 		stars: integer(),
+		// What a CV or resume prints. The description and outcome are the whole
+		// story, as on a role's project, for the complete profile and the site.
 		summary: text(),
+		description: text(),
+		outcome: text(),
 		tags: json(),
 		/** Shown in full under the site's Selected work; see work_experience_projects.featured. */
 		featured: boolean().default(false).notNull(),

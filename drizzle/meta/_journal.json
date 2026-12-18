@@ -1030,6 +1030,13 @@
       "when": 1797595453486,
       "tag": "0146_contact_requests_by_address",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1797616825325,
+      "tag": "0147_project_summaries",
+      "breakpoints": true
     }
   ]
 }
