@@ -9,7 +9,7 @@
  * its handler refuses a caller by itself, including when its secret is not
  * configured.
  *
- * The gate did not run at all before 2026-08-27 (oss 67b3064f, first shipped in
+ * The gate did not run at all before 2026-08-27 (oss 51afea43, first shipped in
  * v0.25.0): an earlier return in the hook ended every request first. Routes
  * that were only ever called without a session therefore worked until then and
  * got a 401 afterwards. The email webhook, the debug API and the Stripe webhook

@@ -87,7 +87,7 @@ export interface ExportedProfile {
 				status?: string;
 				sort?: number | null;
 				/** Never written. Exports from before 2026-04-17 carried the text here;
-				 *  import folds it into `description` (c3748889). */
+				 *  import folds it into `description` (e351db1c). */
 				title?: string;
 				description?: string;
 				fa_icon?: string;

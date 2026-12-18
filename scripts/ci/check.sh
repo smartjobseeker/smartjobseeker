@@ -14,7 +14,7 @@ set -euo pipefail
 #
 # 31 -> 29 on 2026-09-23. Both errors were one bug, and a live one: the
 # import-task create action asked api_keys for a `profile` relation it lost
-# when devices moved to user-wide ownership (ca521d5f, 2026-05-22). Drizzle
+# when devices moved to user-wide ownership (ee08498b, 2026-05-22). Drizzle
 # does not check `with` keys against the relations, so building that query
 # threw, and every create that paired a shared credential with a device was a
 # 500. It sat inside this budget for four months. That is the limit

@@ -25,7 +25,7 @@ set -euo pipefail
 #
 # 30 -> 28 on 2026-08-09, by deleting test-html-utils.ts. It had been importing
 # `../src/lib/server/html-strip.js` and `html-extract.js` since the
-# src/lib/server/ domain reorg (1e2e824f) moved them to `html/strip` and
+# src/lib/server/ domain reorg (1e641b8d) moved them to `html/strip` and
 # `html/extract` — a console-printing demo, dead for months, superseded by the
 # real Vitest tests in src/lib/server/__tests__/.
 #

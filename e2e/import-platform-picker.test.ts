@@ -103,7 +103,7 @@ describe('import task site picker', () => {
 			.poll(() => ctx.page.getByLabel(/Job search URL/).inputValue())
 			.toBe('https://acme.example.com');
 		await expect.poll(() => ctx.page.getByLabel(/Site name/).isVisible()).toBe(true);
-		// The form deliberately asks nothing about signing in (b2250ab8): that
+		// The form deliberately asks nothing about signing in (41d86f56): that
 		// lives on the task page, where the user can actually answer it.
 		expect(await ctx.page.getByLabel(/Login page URL/).count()).toBe(0);
 	});

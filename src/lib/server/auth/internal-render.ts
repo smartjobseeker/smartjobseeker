@@ -10,7 +10,7 @@
  * For the whole life of the feature it was also the easiest pair to send: the
  * secret defaulted to `dev-internal-render-secret`, that default was public in
  * the oss repo, and no environment overrode it — so anyone who sent the two
- * headers became whoever they named. Fixed 2026-08-19 (oss `184eb672`); this
+ * headers became whoever they named. Fixed 2026-08-19 (oss `e827cf53`); this
  * module is that fix lifted out of `handle`, because a guard whose failure mode
  * is "authenticates as anyone" should be testable without standing up a
  * SvelteKit event.

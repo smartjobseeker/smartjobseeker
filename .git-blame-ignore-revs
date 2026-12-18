@@ -11,4 +11,4 @@
 # 846 files. Settled three contradictory formatter configs — deno.json's fmt
 # block, a scaffold .prettierrc, and an unrunnable `npm run format` — onto
 # prettier, which unlike deno can actually format the 227 .svelte files.
-e7e2b260dc114a0b198d74a653bf93220a62fb15
+f5f63e14bc3a650cf77334ca18bad1a5a5474135

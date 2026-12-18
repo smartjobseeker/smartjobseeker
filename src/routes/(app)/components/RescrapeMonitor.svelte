@@ -379,7 +379,7 @@
 					<!-- Account. A rescrape sends an account and nothing else, so the
 					     sign-in mode chooser has nothing to set here: pin the mode
 					     that lists accounts and hide it, as admin discovery does.
-					     Left unset, the list never rendered (since b2250ab8). -->
+					     Left unset, the list never rendered (since 41d86f56). -->
 					<CredentialSelector
 						bind:credentials
 						bind:selectedId={credentialId}
