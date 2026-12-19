@@ -22,7 +22,7 @@ export const SLIDE_TECHNOLOGIES = 4;
 
 export interface WorkSlide {
 	key: string;
-	/** Where the work was done: the employer, or the layout's word for a side project. */
+	/** Where the work was done: the employer, or what a side project is (`sideProjectContext`). */
 	context: string;
 	/**
 	 * The project's own logo; for a role project without one, and for a role,
@@ -147,6 +147,17 @@ export function cardFallbacks(
 }
 
 /**
+ * What a side project says where a role project names its employer: "Open
+ * source" when its source is public, else "Side project". Its own name is
+ * the title right under it, so it cannot go here.
+ */
+export function sideProjectContext(project: Row): string {
+	return typeof project.repo_url === 'string' && project.repo_url.trim()
+		? 'Open source'
+		: 'Side project';
+}
+
+/**
  * A name as a card's title: without a closing "(Lit / Web Components)", which
  * names the stack the card's technologies name anyway and made a title of
  * four lines. The page keeps the whole name.
@@ -229,14 +240,12 @@ function roleSlide(
 
 /**
  * One slide per featured entry, in the order Selected work lists them.
- * `work` is the site's roles, for a role project's logo; `sideLabel` is what a
- * side project says where a role project names its employer.
+ * `work` is the site's roles, for a role project's logo.
  */
 export function workSlides(
 	items: FeaturedWork[],
 	show: SiteLists['show'],
-	work: Row[],
-	sideLabel: string
+	work: Row[]
 ): WorkSlide[] {
 	return items.map((item) => {
 		if (item.kind === 'experience') return roleSlide(item, show);
@@ -262,7 +271,7 @@ export function workSlides(
 				: [];
 		return {
 			key,
-			context: kind === 'role' ? String(p.company ?? '') : sideLabel,
+			context: kind === 'role' ? String(p.company ?? '') : sideProjectContext(p),
 			logo:
 				getSideProjectLogoUrl(p) ??
 				(kind === 'role' && role ? getWorkExperienceLogoUrl(role) : null),

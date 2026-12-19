@@ -22,6 +22,7 @@
 	 * caught up with yet.
 	 */
 	import { careerView, featuredKey, siteLists, splitAchievements } from './site-lists';
+	import { sideProjectContext } from './showcase/work-slides';
 	import {
 		briefRole,
 		briefRoleProject,
@@ -250,7 +251,7 @@
 									: p.side_project_technologies
 							)}
 							{@const meta = [
-								kind === 'role' ? p.company : 'Side project',
+								kind === 'role' ? p.company : sideProjectContext(p),
 								p.project_role,
 								formatDateRangeVerbose(p.start_date, p.end_date)
 							]

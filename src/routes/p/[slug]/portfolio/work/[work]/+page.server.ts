@@ -66,7 +66,7 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, setHe
 	const lists = siteLists(visible, versionId);
 	const item = lists.featured.find((f) => featuredKey(f) === key);
 	if (!item) throw error(404, 'Not found');
-	const [work] = workSlides([item], lists.show, lists.work, 'Side project');
+	const [work] = workSlides([item], lists.show, lists.work);
 
 	// Reached through a share link or as a preview, a page is noindex as the
 	// site is; published, it may be indexed like the home page.

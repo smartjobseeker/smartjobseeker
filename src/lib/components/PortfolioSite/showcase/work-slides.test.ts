@@ -14,7 +14,7 @@ import {
 
 function slidesFor(profile: Row) {
 	const lists = siteLists({ profile_versions: [], side_projects: [], ...profile }, null);
-	return workSlides(lists.featured, lists.show, lists.work, 'Side project');
+	return workSlides(lists.featured, lists.show, lists.work);
 }
 
 describe('workSlides', () => {
@@ -103,7 +103,7 @@ describe('workSlides', () => {
 		expect(slide.period).toContain('2026');
 	});
 
-	test('a side project says so, links its repository and lists its highlights', () => {
+	test('a side project with public source says open source, links it and lists its highlights', () => {
 		const [slide] = slidesFor({
 			work_experiences: [],
 			side_projects: [
@@ -121,7 +121,7 @@ describe('workSlides', () => {
 
 		expect(slide).toMatchObject({
 			key: 'side-40',
-			context: 'Side project',
+			context: 'Open source',
 			logo: null,
 			link: 'https://github.com/a/b',
 			story: ['A library.'],
@@ -158,6 +158,24 @@ describe('workSlides', () => {
 			result: 'Two hundred people use it.',
 			cardResult: null
 		});
+	});
+
+	test('a side project without public source says side project', () => {
+		const [slide] = slidesFor({
+			work_experiences: [],
+			side_projects: [
+				{
+					id: 44,
+					name: 'Side D',
+					featured: true,
+					url: 'https://example.com',
+					repo_url: ' ',
+					side_project_achievements: [],
+					side_project_technologies: []
+				}
+			]
+		});
+		expect(slide.context).toBe('Side project');
 	});
 
 	test("a side project's slide shows its own logo, and never a screenshot as one", () => {

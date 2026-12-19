@@ -170,7 +170,7 @@
 	const show = $derived(lists.show);
 	// What the career prints in full and what it lists briefly; see site-lists.ts.
 	const career = $derived(careerView(lists, config, new Date(), page));
-	const slides = $derived(workSlides(lists.featured, show, lists.work, 'Side project'));
+	const slides = $derived(workSlides(lists.featured, show, lists.work));
 	const workHref = (slide: WorkSlide) =>
 		resolve('/p/[slug]/portfolio/work/[work]', { slug: String(profile.slug), work: slide.slug }) +
 		workQuery;
