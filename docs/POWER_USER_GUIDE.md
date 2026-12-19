@@ -210,7 +210,7 @@ release-signing and verification details.
 
 Everything above assumes you connect a device to a Smart Job Seeker instance
 (e.g. the hosted one). If you'd rather run the **entire platform** yourself —
-app, worker, database — the app is open source (GPLv3). That's a bigger
+app, worker, database — the app is open source (AGPLv3). That's a bigger
 undertaking (Postgres, Redis, a worker process, a browser provider) and is
 documented separately:
 
