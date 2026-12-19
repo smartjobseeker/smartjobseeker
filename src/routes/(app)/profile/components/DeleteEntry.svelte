@@ -10,6 +10,7 @@
 	 */
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faTrash } from '@fortawesome/free-solid-svg-icons';
+	import { inTabPanel } from '../../components/card-context';
 
 	interface Props {
 		/** What is deleted, as the row names it: "this work experience". */
@@ -21,10 +22,14 @@
 	}
 
 	let { what, consequence, onclick }: Props = $props();
+
+	// Under a nested tab bar it is the last section of the panel's box,
+	// padded like one, rather than a row on the page.
+	const section = inTabPanel() ? 'tab-section px-6 pb-5 max-sm:-mx-4 max-sm:px-4' : '';
 </script>
 
 <div
-	class="flex flex-col gap-3 border-t border-[var(--dash-border)] pt-5 sm:flex-row sm:items-center sm:justify-between"
+	class="flex flex-col gap-3 border-t border-[var(--dash-border)] pt-5 sm:flex-row sm:items-center sm:justify-between {section}"
 >
 	<div class="min-w-0">
 		<p class="text-sm font-medium text-[var(--dash-text)]">Delete {what}</p>

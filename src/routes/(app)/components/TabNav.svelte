@@ -8,7 +8,7 @@
 	import type { IconDefinition } from '@fortawesome/fontawesome-common-types';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { untrack } from 'svelte';
-	import { setCardsFlushOnMobile } from './card-context';
+	import { setInTabPanel } from './card-context';
 	import { splitEvenly } from './tab-rows';
 
 	export type Tab = {
@@ -54,7 +54,7 @@
 	} = $props();
 
 	// A bar's variant is fixed where it is written; context is set once.
-	setCardsFlushOnMobile(untrack(() => variant) === 'nested');
+	setInTabPanel(untrack(() => variant) === 'nested');
 
 	/** A nested bar: see `variant`. */
 	const nested = untrack(() => variant) === 'nested';
@@ -180,7 +180,7 @@
 		<div class="max-sm:-mx-4">
 			{@render tabRows()}
 		</div>
-		<div class="tab-panel mt-6 max-sm:mt-0">
+		<div class="tab-panel">
 			{@render children()}
 		</div>
 	</div>
@@ -366,25 +366,41 @@
 		z-index: 0;
 	}
 	/*
-	 * On a phone the panel is one surface: the sections' colour out to the
-	 * screen's edges and down to its bottom, whatever the tab holds, and the
-	 * sections on it touch, divided by the top line each one draws. Painted as
-	 * a shadow, which reaches the bottom without adding anything to scroll to:
-	 * offset down by its own spread, so it extends sideways and downwards and
-	 * never over the header above.
+	 * The panel is one box under the tabs, their line its top: the sections
+	 * touch, divided by the top line each one draws. From sm up it has the
+	 * line's sides and a rounded foot. On a phone it is the sections' colour
+	 * out to the screen's edges and down to its bottom, whatever the tab
+	 * holds: sides a few pixels from the screen's edges only looked cramped.
+	 * That is painted as a shadow, which reaches the bottom without adding
+	 * anything to scroll to: offset down by its own spread, so it extends
+	 * sideways and downwards and never over the header above.
 	 */
+	.tab-panel {
+		background: var(--dash-card);
+	}
+	.tab-panel :global(.tab-section:has(+ .tab-section)) {
+		margin-block-end: 0;
+	}
+	/* The tabs' own line is the first section's top. */
+	.tab-panel > :global(.tab-section:first-child),
+	.tab-panel > :global(:first-child > .tab-section:first-child) {
+		border-top-width: 0;
+	}
+	@media (width >= 40rem) {
+		.tab-panel {
+			border: 2px solid color-mix(in srgb, var(--dash-primary) 50%, var(--dash-card));
+			border-top: 0;
+			border-radius: 0 0 0.5rem 0.5rem;
+		}
+		/* The last section's corners stay inside the box's. */
+		.tab-panel > :global(.tab-section:last-child),
+		.tab-panel > :global(:last-child > .tab-section:last-child) {
+			border-radius: 0 0 calc(0.5rem - 2px) calc(0.5rem - 2px);
+		}
+	}
 	@media (width < 40rem) {
 		.tab-panel {
-			background: var(--dash-card);
 			box-shadow: 0 100vmax 0 100vmax var(--dash-card);
-		}
-		.tab-panel :global(.tab-section:has(+ .tab-section)) {
-			margin-block-end: 0;
-		}
-		/* The tabs' own line is the first section's top. */
-		.tab-panel > :global(.tab-section:first-child),
-		.tab-panel > :global(:first-child > .tab-section:first-child) {
-			border-top-width: 0;
 		}
 	}
 	.tabnav-inset.thick-line::before {
