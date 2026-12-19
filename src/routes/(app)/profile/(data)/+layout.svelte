@@ -65,7 +65,7 @@
 			class="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium whitespace-nowrap text-[var(--dash-primary)] hover:bg-[var(--dash-card)]"
 		>
 			<FontAwesomeIcon icon={faEye} class="h-4 w-4" />
-			<span class="hidden sm:inline">Preview CV</span>
+			<span>Preview CV</span>
 		</a>
 	{/snippet}
 	{#key recordKey}

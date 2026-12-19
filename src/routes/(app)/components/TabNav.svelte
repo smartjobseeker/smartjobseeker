@@ -232,15 +232,21 @@
 {/snippet}
 
 <!-- With an aside the tabs measure the room left beside it, so they wrap
-     before they would run under it. Its own line continues the tabs' one. -->
+     before they would run under it. Its own line continues the tabs' one.
+     On a phone it goes on a line of its own above them instead: beside
+     folder tabs it took a column out of every row and floated halfway up
+     the stack, a lone icon. -->
 {#snippet tabBar()}
 	{#if aside}
+		<div class="-mt-3 mb-1 flex justify-end px-1 sm:hidden">
+			{@render aside()}
+		</div>
 		<div class="flex items-end">
 			<div class="min-w-0 flex-1">
 				{@render tabRows()}
 			</div>
 			<div
-				class="flex shrink-0 items-center self-stretch border-[var(--dash-border)] pl-2"
+				class="flex shrink-0 items-center self-stretch border-[var(--dash-border)] pl-2 max-sm:hidden"
 				class:border-b={!overflows}
 				class:border-b-2={overflows}
 			>
