@@ -5,8 +5,8 @@
  * two, not four and one, and the rows read as a set rather than a line that
  * spilled.
  *
- * Shared by both of TabNav's styles: the folder tabs stack the rows, and the
- * pills stretch each row across the bar.
+ * TabNav's folder tabs stack these rows, the profile's own and, on a phone,
+ * a nested bar's.
  *
  * Returns the indexes of the tabs on each row, in order.
  */

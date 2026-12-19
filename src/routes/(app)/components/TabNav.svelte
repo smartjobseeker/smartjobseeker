@@ -47,8 +47,8 @@
 		/**
 		 * `pills` for a tab bar inside a page that already has one, so the two
 		 * never read as one navigation: a segmented control from sm up, and on a
-		 * phone a strip of underlined tabs on the sections' surface, in even rows
-		 * when they do not fit on one. Never the outer bar's folder tabs.
+		 * phone folder tabs that stack like the outer bar's, in the primary
+		 * colour, opening onto the sections' surface.
 		 */
 		variant?: 'tabs' | 'pills';
 	} = $props();
@@ -56,49 +56,32 @@
 	// A bar's variant is fixed where it is written; context is set once.
 	setCardsFlushOnMobile(untrack(() => variant) === 'pills');
 
-	// --- Pills: rows of them when they do not fit on one ---
-	//
-	// Measured like the folder tabs below: a hidden row of the same pills gives
-	// their widths, and the bar's width gives the room. Until that has run (the
-	// server, the first frame) the one row wraps by itself.
-	const PILL_GAP = 4; // gap-1
-	/** A pill's shape, shared by the hidden row that measures them. */
+	/**
+	 * A nested bar: pills from sm up, and on a phone the same folder tabs as
+	 * the bar above, stacking the same way, in the primary colour rather than
+	 * the page's greys so the two never read as one set.
+	 */
+	const nested = untrack(() => variant) === 'pills';
+
+	// The stacked folder tabs' colours. Rows overlap, so a tab's background
+	// has to be opaque: the nested tint is the primary mixed into the
+	// sections' surface rather than laid over it.
+	const folder = nested
+		? {
+				active:
+					'border-2 border-[color-mix(in_srgb,var(--dash-primary)_50%,var(--dash-card))] border-b-transparent bg-[var(--dash-card)] text-[var(--dash-primary)]',
+				inactive:
+					'border-x border-t border-[color-mix(in_srgb,var(--dash-primary)_35%,var(--dash-card))] border-b-transparent bg-[color-mix(in_srgb,var(--dash-primary)_12%,var(--dash-card))] text-[var(--dash-primary)] hover:bg-[color-mix(in_srgb,var(--dash-primary)_20%,var(--dash-card))]',
+				line: 'border-[color-mix(in_srgb,var(--dash-primary)_50%,var(--dash-card))]'
+			}
+		: {
+				active:
+					'border-2 border-[var(--dash-border)] border-b-transparent bg-[var(--dash-bg)] text-[var(--dash-primary)]',
+				inactive: `${untrack(() => inset) ? 'bg-[var(--dash-bg-inset)]' : 'bg-[var(--dash-bg)]'} border-x border-t border-[var(--dash-border)] border-b-transparent text-[var(--dash-text)] hover:bg-[var(--dash-card)]`,
+				line: 'border-[var(--dash-border)]'
+			};
 	const pillClass =
-		'flex shrink-0 items-center gap-2 px-3 py-1.5 text-sm font-medium whitespace-nowrap';
-	let pillBarEl = $state<HTMLDivElement | null>(null);
-	let pillNavEl = $state<HTMLElement | null>(null);
-	let pillMeasureEl = $state<HTMLDivElement | null>(null);
-	let pillWidths = $state<number[]>([]);
-	let pillRoom = $state(0);
-
-	function measurePills() {
-		if (!pillBarEl || !pillNavEl || !pillMeasureEl) return;
-		const nav = getComputedStyle(pillNavEl);
-		pillRoom = pillBarEl.clientWidth - parseFloat(nav.paddingLeft) - parseFloat(nav.paddingRight);
-		pillWidths = Array.from(pillMeasureEl.children, (el) => (el as HTMLElement).offsetWidth);
-	}
-
-	$effect(() => {
-		if (!pillBarEl) return;
-		const ro = new ResizeObserver(measurePills);
-		ro.observe(pillBarEl);
-		return () => ro.disconnect();
-	});
-	// A count in a label changes its width.
-	$effect(() => {
-		void tabs;
-		measurePills();
-	});
-
-	let pillRows = $derived.by(() => {
-		if (pillWidths.length !== tabs.length || pillRoom <= 0) return null;
-		const rows = splitEvenly(pillWidths, pillRoom, PILL_GAP);
-		if (rows.length < 2) return null;
-		// The open tab's row goes last, onto the sections it switches between,
-		// as the folder tabs do. The others keep their order.
-		const open = rows.findIndex((row) => row.some((i) => isActive(tabs[i].href)));
-		return open < 0 ? rows : [...rows.filter((_, r) => r !== open), rows[open]];
-	});
+		'flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap';
 
 	// --- Overflow detection via hidden measurement row ---
 	let containerEl = $state<HTMLDivElement | null>(null);
@@ -127,6 +110,11 @@
 		const ro = new ResizeObserver(measure);
 		ro.observe(containerEl);
 		return () => ro.disconnect();
+	});
+	// A count in a label changes its width.
+	$effect(() => {
+		void tabs;
+		measure();
 	});
 
 	// --- When overflowing, split tabs evenly across rows ---
@@ -190,80 +178,41 @@
 	</div>
 {/if}
 
-<!-- From sm up, a segmented control on a tinted track. On a phone, underlined
-     tabs across the screen on the sections' own surface, so they read as the
-     head of what is below them, and as tabs: the open one underlined where it
-     meets its section. Tabs that do not fit go onto more rows, split evenly,
-     each stretched across the strip with a line between rows: all of them in
-     sight, never a scroll. Underlines and lines, not boxes, so they never read
-     as more of the profile's folder tabs above. -->
+<!-- From sm up, a segmented control on a tinted track. On a phone, the folder
+     tabs below in the primary colour, on a strip of the sections' own surface,
+     so they read as the head of what is below them. -->
 {#snippet pillBar()}
 	<div
-		bind:this={pillBarEl}
-		class="relative flex flex-wrap items-center gap-2 max-sm:-mx-4 max-sm:border-t max-sm:border-[var(--dash-border)] max-sm:bg-[var(--dash-card)]"
+		class="max-sm:-mx-4 max-sm:border-t max-sm:border-[var(--dash-border)] max-sm:bg-[var(--dash-card)] max-sm:pt-3"
 	>
-		<div
-			bind:this={pillMeasureEl}
-			class="invisible absolute flex h-0 overflow-hidden"
-			aria-hidden="true"
-		>
-			{#each tabs as tab, i (i)}
-				<span class={pillClass}>
-					{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-3.5 w-3.5" />{/if}
-					{tab.label}
-					{@render badges(tab, false)}
-				</span>
-			{/each}
+		<div class="sm:hidden">
+			{@render tabRows()}
 		</div>
-		<nav
-			bind:this={pillNavEl}
-			class="flex flex-col gap-1 p-1 max-sm:flex-1 max-sm:gap-0 max-sm:p-0 sm:rounded-lg sm:bg-[var(--dash-bg-inset)]"
-		>
-			{#if pillRows}
-				{#each pillRows as row, r (r)}
-					<div
-						class="flex gap-1 max-sm:gap-0 max-sm:border-b max-sm:border-[var(--dash-border)] max-sm:last:border-b-0"
+		<div class="flex flex-wrap items-center gap-2 max-sm:hidden">
+			<nav class="flex flex-wrap gap-1 rounded-lg bg-[var(--dash-bg-inset)] p-1">
+				{#each tabs as tab, i (i)}
+					{@const active = isActive(tab.href)}
+					<!-- eslint-disable svelte/no-navigation-without-resolve -->
+					<a
+						href={tab.href}
+						title={tab.attention}
+						aria-current={active ? 'page' : undefined}
+						class="{pillClass} transition-colors {active
+							? 'bg-[var(--dash-card)] text-[var(--dash-primary)] shadow-sm'
+							: 'text-[var(--dash-text-secondary)] hover:bg-[var(--dash-card)]/60 hover:text-[var(--dash-text)]'}"
 					>
-						{#each row as i (i)}
-							{@render pill(tabs[i], true)}
-						{/each}
-					</div>
+						{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-3.5 w-3.5" />{/if}
+						{tab.label}
+						{@render badges(tab, active)}
+					</a>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				{/each}
-			{:else}
-				<div class="flex flex-wrap gap-1 max-sm:gap-0">
-					{#each tabs as tab, i (i)}
-						{@render pill(tab, false)}
-					{/each}
-				</div>
+			</nav>
+			{#if aside}
+				<div class="ml-auto flex items-center">{@render aside()}</div>
 			{/if}
-		</nav>
-		{#if aside}
-			<div class="ml-auto flex items-center">{@render aside()}</div>
-		{/if}
+		</div>
 	</div>
-{/snippet}
-
-<!-- A tab on one of several rows stretches with the others on it; a single
-     row stretches across a phone's screen, and keeps its own width above
-     that. -->
-{#snippet pill(tab: Tab, stretch: boolean)}
-	{@const active = isActive(tab.href)}
-	<!-- eslint-disable svelte/no-navigation-without-resolve -->
-	<a
-		href={tab.href}
-		title={tab.attention}
-		aria-current={active ? 'page' : undefined}
-		class="{pillClass} justify-center transition-colors max-sm:py-2.5 sm:rounded-md {stretch
-			? 'flex-1'
-			: 'max-sm:flex-1'} {active
-			? 'text-[var(--dash-primary)] max-sm:shadow-[inset_0_-2px_0_var(--dash-primary)] sm:bg-[var(--dash-card)] sm:shadow-sm'
-			: 'text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] sm:hover:bg-[var(--dash-card)]/60'}"
-	>
-		{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-3.5 w-3.5" />{/if}
-		{tab.label}
-		{@render badges(tab, active)}
-	</a>
-	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 {/snippet}
 
 <!-- In the measuring row too, so their width is part of the overflow sum. -->
@@ -374,9 +323,7 @@
                 relative flex items-center gap-1.5 rounded-t-lg px-3 text-sm font-medium whitespace-nowrap transition-colors
                 {tabIdx > 0 ? '-ml-px' : ''}
                 {active ? 'mb-[-2px]' : ''}
-                {active
-									? 'border-2 border-[var(--dash-border)] border-b-transparent bg-[var(--dash-bg)] text-[var(--dash-primary)]'
-									: `${inset ? 'bg-[var(--dash-bg-inset)]' : 'bg-[var(--dash-bg)]'} border-x border-t border-[var(--dash-border)] border-b-transparent text-[var(--dash-text)] hover:bg-[var(--dash-card)]`}
+                {active ? folder.active : folder.inactive}
               "
 								style="z-index: {active
 									? rowCount + 2
@@ -391,10 +338,7 @@
 						{/each}
 					</div>
 				{/each}
-				<div
-					class="relative border-b-2 border-[var(--dash-border)]"
-					style="z-index: {rowCount};"
-				></div>
+				<div class="relative border-b-2 {folder.line}" style="z-index: {rowCount};"></div>
 			</div>
 		{/if}
 	</div>
@@ -436,6 +380,11 @@
 		}
 		.tab-panel :global(.tab-section:has(+ .tab-section)) {
 			margin-block-end: 0;
+		}
+		/* The tabs' own line is the first section's top. */
+		.tab-panel > :global(.tab-section:first-child),
+		.tab-panel > :global(:first-child > .tab-section:first-child) {
+			border-top-width: 0;
 		}
 	}
 	.tabnav-inset.thick-line::before {
