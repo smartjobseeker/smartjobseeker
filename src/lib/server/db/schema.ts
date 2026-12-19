@@ -32,6 +32,7 @@ import type { SkipReason } from '../../match-recommendation';
 import type { SalaryMode } from '../../salary/settings';
 import type { SafeZone } from '../../media-library';
 import type { Place, PreferredPlace } from '../../data/places';
+import type { JobRequirement, RequirementMiss } from '../../job-requirements';
 
 /** `job_importers.source`: how a job reached a profile. */
 export type ImportSource = 'task' | 'manual' | 'corpus';
@@ -821,6 +822,15 @@ export const education = pgTable(
 		profile_id: integer().notNull(),
 		summary: text(),
 		tags: json(),
+		/**
+		 * The qualification's level on the European Qualifications Framework (1-8:
+		 * a secondary diploma 4, a bachelor's 6, a master's 7), as the applicant
+		 * set it. Null means read it from `study_type` (`eqfOfStudyType`,
+		 * lib/job-requirements.ts), so a stored level is always the applicant's
+		 * own and never goes stale when the text changes. Held against what a
+		 * posting asks for (planning/JOB-REQUIREMENTS.md in the ops repo).
+		 */
+		level: smallint(),
 		/** Media library renditions (see `media_renditions`). */
 		logo_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' }),
 		banner_id: uuid().references((): AnyPgColumn => media_renditions.id, { onDelete: 'set null' })
@@ -1041,7 +1051,26 @@ export const job_matches = pgTable(
 		 * needs no rewrite. Never part of the score.
 		 */
 		pay_ratio: doublePrecision(),
-		pay_ask: varchar({ length: 16 }).$type<SalaryMode>()
+		pay_ask: varchar({ length: 16 }).$type<SalaryMode>(),
+		/**
+		 * The posting's formal requirements (`jobs.requirements`) this profile does
+		 * not show it meets, hard misses first: a degree it lacks, a language it
+		 * does not speak, a permit to check. Null when the posting's requirements
+		 * have not been read; an empty list when the profile meets them all.
+		 *
+		 * Judged in code (`judgeRequirements`, lib/job-requirements.ts), and kept
+		 * current by `refreshRequirementFit` (server/jobs/requirement-fit.ts):
+		 * when a match is written, when the profile's education or languages
+		 * change, and by the worker every few hours.
+		 */
+		requirement_misses: jsonb().$type<RequirementMiss[]>(),
+		/**
+		 * The score before a hard miss capped it (`capScore`), so that a profile
+		 * edit can lift or lower the cap without scoring the job again. Null for a
+		 * row scored before requirements were judged; `score` is then the
+		 * uncapped score too.
+		 */
+		score_uncapped: integer()
 	},
 	(table) => [
 		index('job_matches_ai_chat_scoring_idx').on(table.ai_chat_scoring),
@@ -1527,7 +1556,27 @@ export const jobs = pgTable(
 		 * bother" and "we never looked" stay different answers. `failed` stops a
 		 * posting that breaks the model retrying on every generation.
 		 */
-		description_compact_status: varchar({ length: 50 })
+		description_compact_status: varchar({ length: 50 }),
+		/**
+		 * The formal requirements the posting states: education, languages,
+		 * certificates, permits, licences, clearances (`JobRequirement`,
+		 * lib/job-requirements.ts), read once by the `extract_job_requirements`
+		 * prompt and shared by every profile the job matched. Null until read;
+		 * an empty list for a posting that states none. Each profile's misses
+		 * against these are on `job_matches.requirement_misses`.
+		 */
+		requirements: jsonb().$type<JobRequirement[]>(),
+		/**
+		 * SHA-256 of the description the requirements were read from, so an
+		 * edited posting is read again, as `description_compact_hash` does.
+		 */
+		requirements_hash: varchar({ length: 64 }),
+		/**
+		 * 'done' | 'failed'. Null means never read. `failed` stops a posting the
+		 * model cannot read from being sent again on every match; a changed
+		 * description is read again either way.
+		 */
+		requirements_status: varchar({ length: 50 })
 	},
 	(table) => [
 		index('jobs_ai_chat_extraction_idx').on(table.ai_chat_extraction),
