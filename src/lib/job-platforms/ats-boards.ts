@@ -1,7 +1,7 @@
 /**
  * The career-site boards behind the feed platforms (`ats_boards`), as the app
- * needs to show them. The fetchers themselves live in cloud
- * (`src/server/ats/providers/`); this is only the public page per provider,
+ * needs to show them. The fetchers themselves are
+ * `src/lib/server/ats/providers/`; this is only the public page per provider,
  * for a link, and the vocabulary of a board's status.
  */
 

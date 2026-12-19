@@ -37,3 +37,7 @@ db-dumps/
 # for as long as the line existed.
 /uploads/
 /static/uploads/
+
+# Board list loaded as it is (also through psql COPY on a box with no tsx,
+# where a tab would split the row): keep it on one line.
+scripts/data/ats-slugs.json

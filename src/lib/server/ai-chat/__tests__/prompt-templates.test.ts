@@ -1,8 +1,8 @@
 /**
  * Regression guard for prompt-template ↔ caller placeholder drift.
  *
- * The `score_job_match` template is interpolated by `calculateMatch()` in the
- * cloud tree (cloud/src/server/job/matcher.ts). A template placeholder whose key
+ * The `score_job_match` template is interpolated by `calculateMatch()`
+ * (src/lib/server/job/matcher.ts). A template placeholder whose key
  * the caller never supplies used to ship to the LLM as the literal `${...}`
  * text, with no error anywhere.
  *

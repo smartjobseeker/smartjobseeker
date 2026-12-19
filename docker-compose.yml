@@ -27,7 +27,8 @@ services:
       - 127.0.0.1:${SJS_APP_PORT:-5173}:5173
     volumes:
       - .:/app
-      - /app/node_modules
+      # Named, so the worker below runs on the packages this container installs.
+      - node_modules:/app/node_modules
       - ./db-dumps:/db-dumps:ro
       # Persist Patchright browser cache so start-app.sh's install is a no-op
       # after the first download (browser is ~280MB)
@@ -35,6 +36,8 @@ services:
     command: /app/scripts/start-app.sh
     depends_on:
       database:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test:
@@ -51,6 +54,7 @@ services:
       DB_RESTORE: ${DB_RESTORE:-false}
       SJS_DATABASE_URL: ${SJS_POSTGRES_URL_DOCKER:-postgres://postgres:postgres@database:5432/smartjobseeker}
       DATABASE_URL: ${SJS_POSTGRES_URL_DOCKER:-postgres://postgres:postgres@database:5432/smartjobseeker}
+      REDIS_HOST: redis
       # SMTP2GO for outbound transactional emails
       SJS_SMTP2GO_API_KEY: ${SJS_SMTP2GO_API_KEY:-}
       SJS_EMAIL_FROM: ${SJS_EMAIL_FROM:-}
@@ -58,6 +62,41 @@ services:
       SJS_EMAILCONNECT_HMAC_KEY: ${SJS_EMAILCONNECT_HMAC_KEY:-}
       # Encryption key for platform credentials at rest
       SJS_CREDENTIALS_KEY: ${SJS_CREDENTIALS_KEY:-}
+  # The queues: import runs, matching, the career-site board sweep.
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  # The background worker (scripts/worker.ts): matching, feed import, the
+  # nightly board sweep and the scheduler. Starts once the app has installed
+  # the packages and migrated the database.
+  worker:
+    build: .
+    working_dir: /app
+    restart: unless-stopped
+    volumes:
+      - .:/app
+      - node_modules:/app/node_modules
+    command: npx dotenvx run -- npx tsx scripts/worker.ts
+    depends_on:
+      app:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      SJS_DATABASE_URL: ${SJS_POSTGRES_URL_DOCKER:-postgres://postgres:postgres@database:5432/smartjobseeker}
+      DATABASE_URL: ${SJS_POSTGRES_URL_DOCKER:-postgres://postgres:postgres@database:5432/smartjobseeker}
+      REDIS_HOST: redis
+      SJS_SMTP2GO_API_KEY: ${SJS_SMTP2GO_API_KEY:-}
+      SJS_EMAIL_FROM: ${SJS_EMAIL_FROM:-}
   adminer:
     # A version, not `latest`: a database console should not change under you
     # on the next pull.
@@ -74,3 +113,5 @@ services:
 volumes:
   postgres_data:
   patchright_cache:
+  node_modules:
+  redis_data:

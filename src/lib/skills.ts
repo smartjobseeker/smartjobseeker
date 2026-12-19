@@ -12,7 +12,7 @@
 /**
  * Normalize a skill for use as a vocabulary/dedupe key.
  *
- * Kept in sync with normalizeSkill() in cloud/src/server/job/match-utils.ts —
+ * Kept in sync with normalizeSkill() in src/lib/server/job/matcher-utils.ts —
  * expanded skills are matched downstream by that exact-match logic, so the
  * normalization must agree.
  */

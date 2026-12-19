@@ -1077,7 +1077,7 @@ export const job_matches = pgTable(
 		index('job_matches_profile_score_idx').on(table.profile_id, table.score.desc()),
 		// One row per profile and job. Unique since 2026-12-05: until then two
 		// scorers racing on a pair could each insert a row, and nothing below the
-		// application stopped it (see cloud server/job/match-claim.ts for the
+		// application stopped it (see job/match-claim.ts for the
 		// race, and upsertJobMatch for the insert that now lands on this index).
 		uniqueIndex('job_matches_profile_id_job_id_key').using(
 			'btree',
@@ -6470,7 +6470,7 @@ export const ats_boards = pgTable(
 		id: serial().primaryKey().notNull(),
 		/** `greenhouse` | `lever` | `ashby` | `recruitee` | `remoteok` |
 		 *  `we-work-remotely`; the key into the provider registry in cloud's
-		 *  `src/server/ats/`, and for a job board its `job_platforms.key`. */
+		 *  `src/lib/server/ats/`, and for a job board its `job_platforms.key`. */
 		provider: varchar({ length: 32 }).notNull(),
 		/** The company's slug in the provider's URL scheme
 		 *  (`boards.greenhouse.io/<slug>`, `<slug>.recruitee.com`). */
@@ -6529,7 +6529,7 @@ export interface AtsLocation {
 	text: string | null;
 	city: string | null;
 	country_code: string | null;
-	/** The city's position in `places`, when the sweep could place it (cloud `ats/coords.ts`). */
+	/** The city's position in `places`, when the sweep could place it (`server/ats/coords.ts`). */
 	lat?: number;
 	lon?: number;
 }

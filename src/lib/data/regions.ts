@@ -1,6 +1,6 @@
 /**
  * Regions a job is fenced to and a user can pick, as the countries each takes
- * in. One list for both sides: the posting reader (cloud `ats/geo.ts`) reads
+ * in. One list for both sides: the posting reader (`server/ats/geo.ts`) reads
  * the name and the aliases out of a location text, and the gazetteer
  * (`scripts/load-places.ts`) loads each region as a `places` row with a fixed
  * id. "Europe" and "EMEA" take in the Netherlands; "LATAM" and "AMER" do not.

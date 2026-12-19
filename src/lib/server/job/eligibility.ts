@@ -8,7 +8,7 @@ import { sqlJoin, sql } from '#lib/server/db/index.ts';
  *
  * Job type and work location variants are defined in job-taxonomy.ts.
  * If you add a new filter dimension, update BOTH this function AND
- * checkEligibility() in cloud/src/server/job/matcher.ts (the in-memory version
+ * checkEligibility() in src/lib/server/job/matcher.ts (the in-memory version
  * that produces human-readable failure reasons).
  */
 
@@ -20,7 +20,7 @@ import { normalizeSkill } from '#lib/skills.ts';
 /**
  * Does the skill-overlap gate get a vote on this job?
  *
- * THE shared rule. `checkEligibility` in cloud/src/server/job/matcher.ts
+ * THE shared rule. `checkEligibility` in src/lib/server/job/matcher.ts
  * imports this rather than re-deciding, because the two used to disagree and
  * the disagreement was not academic. This one skipped the gate when EITHER
  * skill list was empty; the in-memory one skipped it only when BOTH were. On

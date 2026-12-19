@@ -68,7 +68,7 @@ function getDesktopQueueEvents() {
 	return (_desktopQE ??= new QueueEvents('scraper-desktop', { connection: redisConnection }));
 }
 
-// Re-export getters for the barrel export (cloud worker uses these)
+// Re-export getters for the barrel export (the worker uses these)
 export { getDesktopQueue, getFeedQueue, getDesktopQueueEvents };
 
 /** Every scrape queue, for the lookups that must not care which one a job is on. */

@@ -3,7 +3,7 @@
  *
  * One BullMQ job per career-site board to sweep (`ats_boards`): fetch the
  * board's public feed, upsert its postings into `ats_postings`, record its
- * health. The worker in cloud processes the queue three boards at a time with
+ * health. The worker processes the queue three boards at a time with
  * a per-provider gap, and fills it nightly; the admin page and, later, the
  * add-a-board flow put single boards or a whole provider on it with
  * "sweep now". See planning/ATS-FEEDS.md.

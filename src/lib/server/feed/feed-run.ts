@@ -1,0 +1,313 @@
+/**
+ * A feed search task's run: the browser-free half of planning/ATS-FEEDS.md.
+ *
+ * The task's platform has `fetch_mode = 'feed'`. Instead of opening the site,
+ * the run queries `ats_postings`, the corpus the ATS sweep maintains, with the
+ * task's keywords, filters and countries, and promotes each hit into `jobs`
+ * through `upsertJob`, the same door every scraped job comes through. From
+ * there everything is an ordinary imported job: the `job_importers` link, the
+ * match trigger, the run items on the task page, the credit charge.
+ *
+ * Skills, responsibilities and soft skills come from the one existing
+ * `extract_job_data` call over the posting's text, run the first time any
+ * profile promotes a posting and charged to that profile's user as tokens, as
+ * a scrape is. A posting a profile already promoted costs nothing to link
+ * again. The provider's typed fields win over the model's guesses.
+ *
+ * Status, items and cancellation follow the scraper's conventions so the task
+ * page needs no new states: `running` → `success` / `partial` / `error` /
+ * `cancelled`, items `pending` → `completed` / `error` / `cancelled`.
+ */
+import { and, dbDirect as db, eq, inArray, sql } from '#lib/server/db/index.ts';
+import {
+	ats_postings,
+	job_importers,
+	search_task_run_items,
+	search_task_runs,
+	search_tasks
+} from '#lib/server/db/schema.ts';
+import { parseJobDescriptionResult } from '#lib/server/jobs/parse-job-description.ts';
+import {
+	withoutListedPeopleIn,
+	withoutListedPeopleInFields
+} from '#lib/server/jobs/listed-people.ts';
+import { triggerMatchForImport } from '#lib/server/job/match-trigger.ts';
+import { chargeCredits } from '#lib/server/billing/credits.ts';
+import {
+	getRunningStatus,
+	importErrorStatus,
+	importOutcomeStatus,
+	JobCancelledError,
+	shouldAbortRun,
+	updateRunStatus,
+	type RunContext
+} from '#lib/server/import-runs/run-status.ts';
+import { markItemCompleted, markItemError } from '#lib/server/import-runs/run-items.ts';
+import { setRunLogger } from '#lib/server/import-runs/run-log.ts';
+import { createRunLogger } from '#lib/server/import-runs/run-logger.ts';
+import { upsertJob } from '#lib/server/jobs/upsert-job.ts';
+import {
+	describeCriteria,
+	feedCriteriaFrom,
+	postingToJobData,
+	type FeedCriteria
+} from './feed-query.js';
+
+export interface FeedRunResult {
+	jobsProcessed: number;
+}
+
+/** A feed run's base price; one more per newly linked job. No browser, so no time term. */
+export const FEED_IMPORT_BASE_CREDITS = 2;
+
+type Hit = typeof ats_postings.$inferSelect;
+
+function sqlList(values: string[]) {
+	return sql.join(
+		values.map((v) => sql`${v}`),
+		sql`, `
+	);
+}
+
+/**
+ * The corpus query. Typed columns filter exactly; the keywords go through
+ * `websearch_to_tsquery('simple', …)`, the same config the tsvector was built
+ * with. A set country filter also admits remote postings from anywhere when
+ * the task said "remote". `skip_existing` leaves out postings this profile
+ * already has as a job.
+ */
+export async function queryPostings(
+	c: FeedCriteria,
+	profileId: number,
+	skipExisting: boolean,
+	provider: string
+): Promise<Hit[]> {
+	// The task's platform is one ATS (its `job_platforms.key` is the provider),
+	// so a task on Greenhouse searches Greenhouse boards, as its name says.
+	const where = [sql`b.provider = ${provider}`, sql`p.closed_at IS NULL`];
+	if (c.terms) where.push(sql`p.tsv @@ websearch_to_tsquery('simple', ${c.terms})`);
+	// A null typed column is "the provider did not say", not a mismatch: Ashby
+	// and Lever carry no seniority, Greenhouse no workplace. Unknown passes
+	// here; the extraction on promotion fills the field and the match-time
+	// eligibility check enforces it, the way a dropped filter is backstopped
+	// for a browser-imported job. The first trial run excluded every Ashby posting on
+	// a seniority filter nothing could have satisfied.
+	const typed = (col: ReturnType<typeof sql>, values: string[]) =>
+		sql`(${col} IS NULL OR ${col} IN (${sqlList(values)}))`;
+	if (c.workLocations.length) where.push(typed(sql`p.work_location`, c.workLocations));
+	if (c.employmentTypes.length) where.push(typed(sql`p.employment_type`, c.employmentTypes));
+	if (c.hoursCommitments.length) where.push(typed(sql`p.hours_commitment`, c.hoursCommitments));
+	if (c.experienceLevels.length) where.push(typed(sql`p.experience_level`, c.experienceLevels));
+	if (c.sinceDays) where.push(sql`p.published_at > now() - make_interval(days => ${c.sinceDays})`);
+	if (c.countries.length) {
+		const wanted = sql`ARRAY[${sqlList(c.countries)}]::text[]`;
+		// A region ("Remote - EMEA") counts for a remote or unstated posting,
+		// not for an office somewhere in it (2026-11-15).
+		const inCountries = sql`(p.country_codes && ${wanted} OR (p.region_countries && ${wanted} AND (p.work_location = 'remote' OR p.work_location IS NULL)))`;
+		where.push(
+			c.remoteAnywhere ? sql`(${inCountries} OR p.work_location = 'remote')` : inCountries
+		);
+	}
+	if (skipExisting) {
+		where.push(
+			sql`(p.job_id IS NULL OR NOT EXISTS (SELECT 1 FROM job_importers ji WHERE ji.job_id = p.job_id AND ji.profile_id = ${profileId}))`
+		);
+	}
+	const rank = c.terms
+		? sql`ts_rank(p.tsv, websearch_to_tsquery('simple', ${c.terms})) DESC,`
+		: sql``;
+	const result = await db.execute(
+		sql`SELECT p.* FROM ats_postings p JOIN ats_boards b ON b.id = p.board_id
+		    WHERE ${sql.join(where, sql` AND `)}
+		    ORDER BY ${rank} p.published_at DESC NULLS LAST, p.id DESC LIMIT ${c.limit}`
+	);
+	return result.rows as Hit[];
+}
+
+async function loadTask(searchTaskId: number) {
+	const task = await db.query.search_tasks.findFirst({
+		where: eq(search_tasks.id, searchTaskId),
+		with: { job_platform: true, profile: { columns: { id: true, user_id: true } } }
+	});
+	if (!task) throw new Error(`Search task ${searchTaskId} not found`);
+	if (!task.job_platform) throw new Error(`Search task ${searchTaskId} has no platform`);
+	if (task.job_platform.fetch_mode !== 'feed') {
+		throw new Error(`Search task ${searchTaskId} is on a browser platform, not a feed`);
+	}
+	if (!task.profile?.user_id) throw new Error(`Search task ${searchTaskId} has no owner`);
+	return task;
+}
+
+async function finishCancelled(ctx: RunContext) {
+	await db
+		.update(search_task_runs)
+		.set({ status: 'cancelled', error_message: 'Stopped by user', finished_at: new Date() })
+		.where(eq(search_task_runs.id, ctx.runId));
+	await db
+		.update(search_task_run_items)
+		.set({ status: 'cancelled' })
+		.where(
+			and(
+				eq(search_task_run_items.run_id, ctx.runId),
+				inArray(search_task_run_items.status, ['pending', 'processing'])
+			)
+		);
+	await db
+		.update(search_tasks)
+		.set({ status: 'idle', status_message: 'Stopped by user', date_updated: new Date() })
+		.where(eq(search_tasks.id, ctx.searchTaskId));
+}
+
+/**
+ * Promote one hit: extract once if nobody has, upsert, link to the profile.
+ * Returns the job id and whether this profile is new to the job. Exported
+ * for the corpus funnel's measurement (planning/CORPUS-MATCHING.md), which
+ * promotes its picks the way a feed task does and has no run to log to.
+ */
+export async function promote(
+	hit: Hit,
+	profileId: number,
+	platformId: number,
+	log: Pick<ReturnType<typeof createRunLogger>, 'warn'>
+): Promise<{ jobId: number; created: boolean; linked: boolean }> {
+	if (hit.job_id) {
+		const linked = await db
+			.insert(job_importers)
+			.values({ job_id: hit.job_id, profile_id: profileId })
+			.onConflictDoNothing({ target: [job_importers.job_id, job_importers.profile_id] })
+			.returning({ id: job_importers.id });
+		if (linked.length) await triggerMatchForImport(profileId, hit.job_id);
+		return { jobId: hit.job_id, created: false, linked: linked.length > 0 };
+	}
+
+	// The feed's posting was checked against the list of people who asked to
+	// be taken out of postings when it was stored. Checked again here, text and
+	// title, company and location, before a model reads them: the list can have
+	// grown since.
+	const { parsed, failure } = await parseJobDescriptionResult(
+		await withoutListedPeopleIn(hit.content_text),
+		{
+			profileId,
+			sourceUrl: hit.source_url,
+			searchContext: await withoutListedPeopleInFields({
+				title: hit.title,
+				company: hit.company_name ?? undefined,
+				location: hit.location_text ?? undefined
+			})
+		}
+	);
+	if (!parsed) {
+		// The typed fields and the text are enough for a job; the skills the
+		// model would have added arrive with the next rescrape. Say so.
+		log.warn(`Extraction gave nothing for "${hit.title}": ${failure?.message ?? 'no result'}`);
+	}
+	const result = await upsertJob(
+		postingToJobData(hit, parsed),
+		hit.source_url,
+		platformId,
+		null,
+		profileId
+	);
+	await db
+		.update(ats_postings)
+		.set({ job_id: result.id })
+		.where(and(eq(ats_postings.id, hit.id), sql`${ats_postings.job_id} IS NULL`));
+	if (result.id == null) {
+		throw new Error(`upsertJob stored nothing: ${result.skipReason ?? 'skipped'}`);
+	}
+	return { jobId: result.id, created: !!result.created, linked: true };
+}
+
+export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Promise<FeedRunResult> {
+	const log = createRunLogger(ctx.runId);
+	setRunLogger(ctx.runId);
+	try {
+		await updateRunStatus(ctx, getRunningStatus('Searching career-site feeds'));
+		const task = await loadTask(ctx.searchTaskId);
+		const profileId = task.profile_id;
+		const userId = task.profile!.user_id!;
+		const platformId = task.job_platform!.id;
+		const criteria = feedCriteriaFrom(task);
+		log.info(`Feed search on ${task.job_platform!.name}: ${describeCriteria(criteria)}`, {
+			audience: 'user'
+		});
+		if (criteria.unreadLocations.length) {
+			log.warn(
+				`Could not read these as countries and ignored them: ${criteria.unreadLocations.join(', ')}`,
+				{ audience: 'user' }
+			);
+		}
+
+		const hits = await queryPostings(
+			criteria,
+			profileId,
+			task.skip_existing,
+			task.job_platform!.key
+		);
+		log.info(`${hits.length} matching postings in the corpus`, { audience: 'user' });
+		if (hits.length) {
+			await db.insert(search_task_run_items).values(
+				hits.map((h, i) => ({
+					run_id: ctx.runId,
+					position: i + 1,
+					title: h.title.slice(0, 500),
+					company: h.company_name?.slice(0, 255) ?? null,
+					location: h.location_text?.slice(0, 255) ?? null,
+					source_url: h.source_url.slice(0, 2048),
+					status: 'pending',
+					created_at: new Date()
+				}))
+			);
+		}
+
+		let completed = 0;
+		let failed = 0;
+		let newlyLinked = 0;
+		for (const [i, hit] of hits.entries()) {
+			if (await shouldAbortRun(ctx.runId, signal)) throw new JobCancelledError();
+			const position = i + 1;
+			try {
+				const r = await promote(hit, profileId, platformId, log);
+				await markItemCompleted(ctx.runId, position, r.jobId, r.created);
+				completed++;
+				if (r.linked) newlyLinked++;
+				log.info(
+					`${r.created ? 'Imported' : r.linked ? 'Linked' : 'Already yours'}: ${hit.title} at ${hit.company_name ?? '?'}`,
+					{ audience: 'user' }
+				);
+			} catch (err) {
+				if (err instanceof JobCancelledError) throw err;
+				failed++;
+				const message = err instanceof Error ? err.message : String(err);
+				await markItemError(ctx.runId, position, message.slice(0, 500), hit.source_url);
+				log.error(`Failed on "${hit.title}": ${message}`);
+			}
+		}
+
+		await updateRunStatus(ctx, importOutcomeStatus(completed, failed));
+
+		const cost = FEED_IMPORT_BASE_CREDITS + newlyLinked;
+		try {
+			await chargeCredits(userId, cost, 'feed_import', `Feed import: ${newlyLinked} jobs`, {
+				runId: ctx.runId,
+				searchTaskId: ctx.searchTaskId,
+				jobsProcessed: completed,
+				newlyLinked,
+				cost
+			});
+		} catch (err) {
+			log.warn(`Could not charge ${cost} credits: ${err instanceof Error ? err.message : err}`);
+		}
+		return { jobsProcessed: completed };
+	} catch (err) {
+		if (err instanceof JobCancelledError) {
+			log.info('Stopped by user', { audience: 'user' });
+			await finishCancelled(ctx);
+			throw err;
+		}
+		await updateRunStatus(ctx, importErrorStatus(err));
+		throw err;
+	} finally {
+		setRunLogger(null);
+	}
+}

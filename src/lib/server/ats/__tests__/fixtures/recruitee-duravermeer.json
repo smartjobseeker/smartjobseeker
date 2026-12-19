@@ -1,0 +1,172 @@
+{
+	"offers": [
+		{
+			"experience_code": "mid_level",
+			"position": 2961,
+			"hybrid": true,
+			"options_cv": "required",
+			"postal_code": "8011 BZ",
+			"mailbox_email": "job.bkas8@duravermeer.recruitee.com",
+			"salary": {
+				"max": "6256.72",
+				"min": "4291.63",
+				"period": "month",
+				"currency": "EUR"
+			},
+			"options_title": "off",
+			"state_name": "Overijssel",
+			"locations_question_type": "multiple_choice",
+			"published_at": "2026-11-12 10:10:45 UTC",
+			"close_at": null,
+			"min_hours": 32,
+			"highlight": null,
+			"state_code": "OV",
+			"city": "Zwolle",
+			"locations_question_required": true,
+			"updated_at": "2026-11-12 12:37:33 UTC",
+			"cover_image": {
+				"url": "https://careers.recruiteecdn.com/image/upload/ats-production/offers/2825038/offer_cover_image_wdsn5g6umdp2.jpg"
+			},
+			"options_cover_letter": "required",
+			"options_photo": "off",
+			"max_hours": 40,
+			"created_at": "2026-11-12 10:05:21 UTC",
+			"min_hours_per_week": "32",
+			"requirements": "<p><strong><span style=\"color:#121317\">Dit breng jij mee</span></strong></p><ul><li><p><span style=\"color:#121317\">Je hebt mbo- of hbo-werk- en -denkniveau, bij voorkeur in civiele techniek.</span></p></li><li><p><span style=\"color:#121317\">Je hebt minimaal 3 jaar werkervaring als werkvoorbereider in de civiele techniek.</span></p></li><li><p><span style=\"color:#121317\">Je neemt verantwoordelijkheid voor de dagelijkse leiding over de uitvoering of uitvoerder(s) van \u00e9\u00e9n of meerdere (complexe) projecten. Je zorgt ervoor dat de werkzaamheden veilig, kwalitatief en volgens planning en budget worden gerealiseerd.</span></p></li><li><p><span style=\"color:#121317\">Je hebt oog voor detail, werkt gestructureerd en hebt technisch inzicht.</span></p></li><li><p><span style=\"color:#121317\">Je communic</p>",
+			"country": "Nederland",
+			"sharing_description": "Ben jij een planner pur sang met een passie voor civiele techniek? Als werkvoorbereider civiel bij Dura Vermeer Infra Regio Noord Oost ben je de onmisbare schakel tussen ontwerp en uitvoering. Je werk",
+			"title": "Werkvoorbereider civiel",
+			"tags": ["Werkvoorbereiding & Projectco\u00f6rdinatie"],
+			"sharing_image": "https://recruitee-main.s3.eu-central-1.amazonaws.com/offers/2825038/normal_sharing_8ykdat8up3tr.jpg",
+			"max_hours_per_week": "40",
+			"country_code": "NL",
+			"department": "Infra Regionale Projecten Noord Oost",
+			"slug": "werkvoorbereider-civiel-2029",
+			"locations": [
+				{
+					"id": 165277,
+					"name": "Dura Vermeer Zwolle",
+					"state": "Overijssel",
+					"country": "Nederland",
+					"city": "Zwolle",
+					"translations": {
+						"nl": {
+							"name": "Dura Vermeer Zwolle",
+							"city": "Zwolle",
+							"postal_code": "8011 BZ",
+							"street": null,
+							"note": null
+						}
+					},
+					"country_code": "NL",
+					"state_code": "OV",
+					"postal_code": "8011 BZ",
+					"street": null,
+					"note": null
+				}
+			],
+			"description": "<p><strong><span style=\"color:#121317\">Ben jij een planner pur sang met een passie voor civiele techniek?</span></strong></p><p><span style=\"color:#121317\">Als werkvoorbereider civiel bij Dura Vermeer Infra Regio Noord Oost ben je de onmisbare schakel tussen ontwerp en uitvoering. Je werkt aan uitdagende projecten, zoals bruggen, viaducten, kademuren, energie-infrastructuur en industri\u00eble constructies. Je zorgt ervoor dat alles tot in de puntjes is voorbereid, zodat het werk buiten soepel verloopt.</span></p><p style=\"min-height: 1.7em;\"></p><p><strong><span style=\"color:#121317\">Dit wordt jouw baan</span></strong></p><p><span style=\"color:#121317\">Je werkt nauw samen met uitvoerders, projectleiders en engineers om onze projecten technisch en organisatorisch voor te bereiden. Je stelt planningen op, vraagt offertes aan, maakt werkplannen en zorgt voor de juiste materialen en vergunningen. Je denkt vooruit, signaleert knelpunten en komt met slimme oplossingen. Dankzij jouw voorbereiding</p>",
+			"location_question_visible": false,
+			"on_site": true,
+			"remote": false,
+			"location": "Zwolle, Overijssel, Nederland",
+			"guid": "bkas8",
+			"careers_url": "https://duravermeer.recruitee.com/o/werkvoorbereider-civiel-2029",
+			"education_code": "high_school_coursework",
+			"locations_question": "Welke werklocatie heeft je voorkeur?",
+			"id": 2825038,
+			"careers_apply_url": "https://duravermeer.recruitee.com/o/werkvoorbereider-civiel-2029/c/new",
+			"options_salutation": "off",
+			"options_phone": "required",
+			"sharing_title": "Werkvoorbereider civiel",
+			"employment_type_code": "fulltime_permanent",
+			"company_name": "Dura Vermeer",
+			"status": "published",
+			"category_code": "engineering"
+		},
+		{
+			"experience_code": "experienced",
+			"position": 2960,
+			"hybrid": false,
+			"options_cv": "required",
+			"postal_code": null,
+			"mailbox_email": "job.fwpvg@duravermeer.recruitee.com",
+			"salary": {
+				"max": null,
+				"min": null,
+				"period": null,
+				"currency": null
+			},
+			"options_title": "off",
+			"state_name": "Overijssel",
+			"locations_question_type": "multiple_choice",
+			"published_at": "2026-11-11 13:36:27 UTC",
+			"close_at": null,
+			"min_hours": 36,
+			"highlight": null,
+			"state_code": "OV",
+			"city": "Hengelo",
+			"locations_question_required": true,
+			"updated_at": "2026-11-11 13:36:27 UTC",
+			"cover_image": {
+				"url": "https://careers.recruiteecdn.com/image/upload/ats-production/offers/2823983/offer_cover_image_d65cyfengygp.jpg"
+			},
+			"options_cover_letter": "optional",
+			"options_photo": "optional",
+			"max_hours": 40,
+			"created_at": "2026-11-11 13:29:04 UTC",
+			"min_hours_per_week": "36",
+			"requirements": "<p><strong>Dit breng jij mee</strong></p><ul><li><p>Je bent een echte doener en aanpakker.</p></li><li><p>Je hebt ervaring als timmerman, bij voorkeur binnen woningbouw, utiliteitsbouw, renovatie of transformatie.</p></li><li><p>Je beschikt over aantoonbare vakkennis en voert verschillende timmerwerkzaamheden zelfstandig uit.</p></li><li><p>Je werkt veilig, netjes en volgens planning.</p></li><li><p>Je communiceert duidelijk in het Nederlands en werkt prettig samen met collega\u2019s, partners en opdrachtgevers.</p></li><li><p>Je bent klantgericht, neemt verantwoordelijkheid en denkt actief mee over oplossingen.</p></li></ul><p style=\"min-height: 1.7em;\"></p><p class=\"MsoNormal\">Conform Cao Bouw &amp; Infra kan een medische keuring onderdeel zijn van de sollicitatieprocedure. Voor deze functie </p>",
+			"country": "Nederland",
+			"sharing_description": "Als timmerman of timmervrouw bij Dura Vermeer Bouw en Vastgoed Hengelo werk je aan woningbouw-, utiliteitsbouw- en renovatieprojecten in onder andere Enschede, Almere, Groningen en Zwolle. Je krijgt d",
+			"title": "Timmerman of Timmervrouw",
+			"tags": ["Timmerwerk"],
+			"sharing_image": "https://recruitee-main.s3.eu-central-1.amazonaws.com/offers/2823983/normal_sharing_mmt9t9fkha4n.jpg",
+			"max_hours_per_week": "40",
+			"country_code": "NL",
+			"department": "Bouw en Vastgoed Hengelo",
+			"slug": "timmerman-of-timmervrouw-18",
+			"locations": [
+				{
+					"id": 165595,
+					"name": "Dura Vermeer Hengelo",
+					"state": "Overijssel",
+					"country": "Nederland",
+					"city": "Hengelo",
+					"translations": {
+						"nl": {
+							"name": "Dura Vermeer Hengelo",
+							"city": "Hengelo",
+							"postal_code": null,
+							"street": null,
+							"note": null
+						}
+					},
+					"country_code": "NL",
+					"state_code": "OV",
+					"postal_code": null,
+					"street": null,
+					"note": null
+				}
+			],
+			"description": "<p><em>Als timmerman of timmervrouw bij Dura Vermeer Bouw en Vastgoed Hengelo werk je aan woningbouw-, utiliteitsbouw- en renovatieprojecten in onder andere Enschede, Almere, Groningen en Zwolle. Je krijgt de zekerheid en mogelijkheden van een groot familiebedrijf, gecombineerd met de betrokken sfeer van een kleinere organisatie. Met jouw vakmanschap zorg je voor kwaliteit waar bewoners, gebruikers en collega\u2019s op kunnen vertrouwen.</em></p><p style=\"min-height: 1.7em;\"></p><p style=\"text-align:start;\"><strong>Dit wordt jouw baan</strong></p><p style=\"text-align:start;\">Als timmerman werk je aan verschillende bouwprojecten in Noord-, Oost- en Midden-Nederland. De ene keer bouw je mee aan nieuwe woningen of een utiliteitsgebouw. De andere keer geef je een bestaand gebouw een nieuwe toekomst door renovatie of transformatie.</p><p style=\"text-align:start;\">Je voert zelfstandig diverse timmerwerkzaamheden uit en zorgt ervoor dat het werk volgens planning en met de juiste kwaliteit wordt op</p>",
+			"location_question_visible": false,
+			"on_site": true,
+			"remote": false,
+			"location": "Hengelo, Overijssel, Nederland",
+			"guid": "fwpvg",
+			"careers_url": "https://duravermeer.recruitee.com/o/timmerman-of-timmervrouw-18",
+			"education_code": "high_school_coursework",
+			"locations_question": "Welke werklocatie heeft je voorkeur?",
+			"id": 2823983,
+			"careers_apply_url": "https://duravermeer.recruitee.com/o/timmerman-of-timmervrouw-18/c/new",
+			"options_salutation": "off",
+			"options_phone": "required",
+			"sharing_title": "Timmerman of Timmervrouw",
+			"employment_type_code": "fulltime_fixed_term",
+			"company_name": "Dura Vermeer",
+			"status": "published",
+			"category_code": "construction"
+		}
+	]
+}

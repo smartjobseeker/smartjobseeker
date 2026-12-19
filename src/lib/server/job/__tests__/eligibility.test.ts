@@ -2,7 +2,7 @@
  * Tests for the SQL half of the eligibility gate.
  *
  * It had none until 2026-09-01, and that is not incidental: this file and
- * `checkEligibility` in cloud/src/server/job/matcher.ts are meant to be the
+ * `checkEligibility` in src/lib/server/job/matcher.ts are meant to be the
  * same gate expressed twice, the in-memory one carried tests, and the two
  * disagreed about 47% of the corpus for as long as both existed. A rule stated
  * in two places with assertions on one of them is a rule with no assertions.

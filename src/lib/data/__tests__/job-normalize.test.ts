@@ -1,7 +1,7 @@
 /**
  * Tests for `normalizeWorkLocation`.
  *
- * This does double duty in the import path (cloud/src/server/scrapers/job-data.ts):
+ * This does double duty in the import path (src/lib/server/jobs/upsert-job.ts):
  * a location string that normalizes to a work arrangement is NOT a place, so it
  * is stripped from `office_location` — and, since that commit, used as the
  * job's `work_location` when the posting carried no explicit remote field.

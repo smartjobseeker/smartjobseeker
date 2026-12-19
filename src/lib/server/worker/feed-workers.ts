@@ -1,0 +1,144 @@
+/**
+ * The career-site feeds in the background (planning/ATS-FEEDS.md in the ops
+ * repo): the worker that runs a feed search task, the worker that sweeps one
+ * board into the corpus, and the nightly tick that fills the board queue.
+ */
+import { Worker } from 'bullmq';
+import { runFeedImport } from '#lib/server/feed/feed-run.ts';
+import {
+	ATS_BOARD_CONCURRENCY,
+	nightlySweepTick,
+	processAtsBoardJob,
+	SWEEP_HOUR_UTC,
+	SWEEP_TICK_MS
+} from '#lib/server/ats/sweep-job.ts';
+import {
+	ATS_BOARD_QUEUE,
+	type AtsBoardJobData,
+	type AtsBoardJobResult
+} from '#lib/server/queue/ats-board-queue.ts';
+import { importErrorStatus } from '#lib/server/import-runs/run-status.ts';
+import { laneCount } from './lanes.ts';
+import {
+	handleRunJobFailed,
+	type ActiveRuns,
+	type RunJobData,
+	type RunJobResult
+} from './run-recovery.ts';
+import { isBenignWorkerError, type WorkerRuntime } from './runtime.ts';
+
+/**
+ * The `feed-import` worker. A search task on a feed platform
+ * (`job_platforms.fetch_mode = 'feed'`): no browser, the run queries the ATS
+ * corpus and promotes its hits through upsertJob. Its own queue so a feed run
+ * never waits behind a browser session, and so the cancel checker can address
+ * it.
+ *
+ * How many go at once is a setting, one by default. A feed run is a corpus
+ * query and then model calls for the postings it promotes, so more lanes cost
+ * provider rate, not CPU. One lane is plenty for a handful of accounts; at a
+ * few hundred the day's feed runs add up to hours of work and bunch up at the
+ * popular hours, which is when to raise it. The active runs are tracked by the
+ * processor itself, per job, so the cancel checker can stop any of them.
+ *
+ * Created with `autorun: false`: call `run()` once stale runs are recovered.
+ */
+export function createFeedWorker(rt: WorkerRuntime): {
+	worker: Worker<RunJobData, RunJobResult>;
+	active: ActiveRuns;
+} {
+	const active: ActiveRuns = new Map();
+	const worker = new Worker<RunJobData, RunJobResult>(
+		'feed-import',
+		async (job, _token, signal) => {
+			const jobId = job.id!;
+			console.log(
+				`\n📡 [Feed Import] Processing job ${jobId}: search ${job.data.searchTaskId}, run ${job.data.runId}`
+			);
+			active.set(jobId, { runId: job.data.runId, jobId });
+			try {
+				return await runFeedImport(job.data, signal ?? undefined);
+			} finally {
+				active.delete(jobId);
+			}
+		},
+		{
+			connection: rt.connection,
+			concurrency: laneCount(process.env.SJS_FEED_IMPORT_CONCURRENCY),
+			autorun: false
+		}
+	);
+
+	worker.on('completed', (job, result) => {
+		console.log(`✅ [Feed Import] Job ${job.id} completed: ${result.jobsProcessed} jobs`);
+	});
+
+	worker.on('failed', async (job, error) => {
+		console.error(`❌ [Feed Import] Job ${job?.id} failed:`, error.message);
+		await handleRunJobFailed(job, error, importErrorStatus);
+	});
+
+	worker.on('error', (error) => {
+		if (isBenignWorkerError(error)) return;
+		console.error('[Feed Import] Worker error:', error);
+	});
+
+	return { worker, active };
+}
+
+/**
+ * The `ats-board` worker: one job per career-site board, fetch its public feed
+ * and upsert the postings into the corpus the feed tasks search. Three boards
+ * in flight, a gap per provider, filled nightly by `startAtsSweep` and on
+ * demand from the admin page. Failures are recorded on the board row; a job
+ * only fails when the database itself is unreachable.
+ *
+ * Created with `autorun: false`.
+ */
+export function createAtsBoardWorker(
+	rt: WorkerRuntime
+): Worker<AtsBoardJobData, AtsBoardJobResult> {
+	const worker = new Worker<AtsBoardJobData, AtsBoardJobResult>(
+		ATS_BOARD_QUEUE,
+		processAtsBoardJob,
+		{
+			connection: rt.connection,
+			concurrency: ATS_BOARD_CONCURRENCY,
+			autorun: false
+		}
+	);
+
+	worker.on('completed', (job, result) => {
+		if (job.data.kind === 'sweep') console.log(`📡 [ATS Board] Sweep request: ${result.detail}`);
+	});
+
+	worker.on('failed', (job, error) => {
+		console.error(`❌ [ATS Board] Job ${job?.id} failed:`, error.message);
+	});
+
+	worker.on('error', (error) => {
+		if (isBenignWorkerError(error)) return;
+		console.error('[ATS Board] Worker error:', error);
+	});
+
+	return worker;
+}
+
+/**
+ * Fill the ats-board queue with every career-site board once a night. The
+ * tick is cheap (two counts) and decides from the boards' own timestamps, so a
+ * restart neither repeats nor skips the sweep; see `ats/sweep-job.ts`.
+ */
+export async function startAtsSweep(rt: WorkerRuntime): Promise<void> {
+	if (SWEEP_HOUR_UTC < 0) {
+		console.log('📡 [ATS sweep] Nightly sweep disabled (SJS_ATS_SWEEP_HOUR_UTC=-1)');
+		return;
+	}
+	console.log(`📡 [ATS sweep] Nightly sweep at ${String(SWEEP_HOUR_UTC).padStart(2, '0')}:00 UTC`);
+	await rt.periodicJobs.start({
+		name: 'ATS sweep',
+		intervalMs: SWEEP_TICK_MS,
+		runAtStart: true,
+		run: () => nightlySweepTick()
+	});
+}

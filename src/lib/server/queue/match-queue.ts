@@ -2,7 +2,8 @@
  * Match Job Queue
  *
  * BullMQ queue for on-demand job matching requests (e.g. re-match button).
- * The cloud worker processes these jobs using calculateMatch.
+ * The worker processes these jobs using calculateMatch
+ * (`worker/matcher-loop.ts`).
  */
 
 import { Queue, QueueEvents } from 'bullmq';

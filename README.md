@@ -4,36 +4,36 @@ An intelligent job-search and application-management platform: create a detailed
 profile once, automatically match it against job listings, and manage your entire
 application process with AI assistance.
 
-This repository is the **open-source web application** — the SvelteKit app,
-database, matching engine, and AI features. It is one part of a larger product;
-the engine that imports job postings is a separate, closed-source component (see
-[Project components](#project-components) below).
+This repository is the **open-source web application**: the SvelteKit app,
+database, matching engine, AI features, and the background worker that matches
+jobs and imports them from public career-site feeds. It is one part of a larger
+product; the engine that imports job postings from sites with no public feed is a
+separate, closed-source component (see [Project components](#project-components)
+below).
 
 ## Project components
 
 Smart Job Seeker is built from several components. This repo is the open one:
 
-| Component                      | Open?                                                                                                                                   | What it does                                                                                                                                                                                                                                                                                            |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Web app** (this repository)  | ✅ open source (GPLv3)                                                                                                                  | SvelteKit app + PostgreSQL: profiles & portfolio, job and application management, AI writing features, profile↔job **matching**, and the dashboard that schedules and queues import runs.                                                                                                               |
-| **Device client**              | ✅ open source — [`sjs-browser`](https://github.com/smartjobseeker/browser), [`sjs-desktop`](https://github.com/smartjobseeker/desktop) | Runs a real browser on **your own device** and connects to the SJS servers to receive navigation instructions, which it executes locally against the job sites (CDP bridge, live view). `sjs-browser` is a headless/Docker build; `sjs-desktop` is a Tauri desktop app. Both are separate public repos. |
-| **Import / extraction worker** | 🔒 closed source                                                                                                                        | Runs on the SJS servers. Decides how to navigate each job site, streams those instructions to your device client, and performs the **LLM-based job extraction** on the pages it returns.                                                                                                                |
-
-In other words: this app _orchestrates_ job imports: it manages search tasks,
-enqueues runs, ingests results, and matches them against profiles. The browser
-that actually visits job sites runs on **your own device** via the open-source
-[`sjs-browser`](https://github.com/smartjobseeker/browser) /
-[`sjs-desktop`](https://github.com/smartjobseeker/desktop) clients; those clients
-connect to the SJS servers, where the closed-source worker decides how to
-navigate each site and extracts the job data with an LLM. That closed worker is
-**not** included here.
+| Component                                | Open?                                                                                                                                  | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Web app and worker** (this repository) | ✅ open source (GPLv3)                                                                                                                 | SvelteKit app + PostgreSQL: profiles & portfolio, job and application management, AI writing features, and the dashboard that schedules import runs. Its background worker (`scripts/worker.ts`) does the profile↔job **matching** and the **feed import**: it reads public career-site boards (Greenhouse, Lever, Ashby, Recruitee) and job boards that publish their postings (Remote OK, We Work Remotely) into a corpus, and a search task on one of them imports the postings that fit. |
+| **Device client**                        | ✅ open source: [`sjs-browser`](https://github.com/smartjobseeker/browser), [`sjs-desktop`](https://github.com/smartjobseeker/desktop) | Runs a real browser on **your own device** and connects to the SJS servers to receive navigation instructions, which it executes locally against the job sites (CDP bridge, live view). `sjs-browser` is a headless/Docker build; `sjs-desktop` is a Tauri desktop app. Both are separate public repos.                                                                                                                                                                                      |
+| **Browser import worker**                | 🔒 closed source                                                                                                                       | Runs on the SJS servers. Imports from job sites that publish no feed: decides how to navigate each site, streams those instructions to your device client, and performs the **LLM-based job extraction** on the pages it returns.                                                                                                                                                                                                                                                            |
 
 What that means if you run this repo on its own:
 
 - ✅ Profiles & portfolio, application tracking, AI writing, JSON-Resume/PDF
-  export, and profile↔job matching all work against data already in the DB.
-- ⚠️ **Live job import is not available** without the closed-source worker:
-  import runs you enqueue will sit in the queue with nothing to process them.
+  export, and profile↔job matching, run by the worker in this repo.
+- ✅ **Job import from feeds**: search tasks on the career-site and job-board
+  feeds, run on demand or on a schedule. Seed the board list once with
+  `npm run docker:ats:seed`; the worker sweeps the boards nightly (02:00 UTC,
+  `SJS_ATS_SWEEP_HOUR_UTC`), or `npm run docker:ats:sweep` sweeps them now.
+- ✅ Adding jobs by hand: paste one posting or several at once on
+  `/jobs/import/add`, or through the MCP tools.
+- ⚠️ **Browser import is not available**: a search task on a site with no
+  public feed needs the closed-source worker, and its runs are cancelled as
+  stuck in the queue.
 
 ## Features
 
@@ -76,14 +76,17 @@ cd smart-job-seeker
 cp .env.example .env
 # Edit .env with your configuration (DB, JWT secret, LLM API keys, …)
 
-# Start the dev environment (app + database + adminer)
+# Start the dev environment (app + worker + database + redis + adminer)
 npm run dev
 ```
 
 This starts:
 
 - **SvelteKit app** — http://localhost:5173
+- **Background worker**: matching, feed import and the scheduler
+  (`docker compose logs -f worker`)
 - **PostgreSQL** — port 5432
+- **Redis**: the queues
 - **Adminer** (DB UI) — http://localhost:8080
 
 On first run with an empty database, Drizzle migrations are applied
@@ -103,8 +106,12 @@ automatically. No sample dataset is bundled with this repository.
 ### Key modules (in this repo)
 
 - `src/lib/server/db/` — Drizzle schema and data access (`schema.ts`)
-- `src/lib/server/job/` — matching logic (`match-utils.ts`, `matcher-state.ts`,
-  `match-trigger.ts`)
+- `src/lib/server/job/`: matching (`matcher.ts`, `match-utils.ts`,
+  `match-claim.ts`, `match-trigger.ts`)
+- `src/lib/server/worker/` and `scripts/worker.ts`: the background worker (the
+  matcher loop, the feed and board queues, the scheduler, run recovery)
+- `src/lib/server/ats/` and `src/lib/server/feed/`: the career-site board
+  fetchers and sweep, and the feed search task's run
 - `src/lib/server/queue/` — background job queues that orchestrate importing and
   matching (`scraper-queue.ts`, `match-queue.ts`, `rescrape-queue.ts`)
 - `src/lib/server/ai-chat/` — AI prompt templates and writing features
@@ -114,16 +121,19 @@ automatically. No sample dataset is bundled with this repository.
 > The browser that visits job sites runs on your own device via the open-source
 > [`sjs-browser`](https://github.com/smartjobseeker/browser) /
 > [`sjs-desktop`](https://github.com/smartjobseeker/desktop) clients; the
-> closed-source worker on the SJS servers tells it how to navigate and extracts
-> the job data with an LLM. Neither is in this repository.
+> closed-source browser import worker on the SJS servers tells it how to
+> navigate and extracts the job data with an LLM. That worker is not in this
+> repository.
 
 ## Development
 
 ```bash
 # Development
-npm run dev                      # start app + database + adminer
+npm run dev                      # start app + worker + database + redis + adminer
 npm run dev:reset                # reset the database
 npm run docker:cli               # shell into the app container
+npm run docker:ats:seed          # seed the career-site boards (once)
+npm run docker:ats:sweep         # sweep the boards now instead of at night
 
 # Database (Drizzle)
 npx drizzle-kit push             # apply schema changes in dev

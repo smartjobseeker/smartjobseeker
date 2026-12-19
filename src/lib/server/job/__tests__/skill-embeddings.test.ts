@@ -84,7 +84,7 @@ import {
 } from '../skill-embeddings';
 
 // Mirrors normalizeSkill + findExactSkillMatches in
-// cloud/src/server/job/match-utils.ts (the downstream gate). Kept here so the
+// src/lib/server/job/matcher-utils.ts (the downstream gate). Kept here so the
 // "rescue" test asserts real match behavior, not just expansion membership.
 function normalizeSkill(s: string): string {
 	return s

@@ -27,7 +27,7 @@
  * and not who may see it: a demo copy takes over the feed postings its
  * source holds, and never one a browser read (`demo/provision.ts`). The
  * import side keeps the two kinds apart, so a row a feed points at never
- * carries what a browser read (cloud `scrapers/job-data.ts`).
+ * carries what a browser read (`jobs/upsert-job.ts`).
  *
  * The fragments are for a query whose `jobs` alias is `j`, unless they are
  * handed the job id to test.
