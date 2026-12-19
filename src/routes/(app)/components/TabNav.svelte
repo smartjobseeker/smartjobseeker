@@ -89,12 +89,15 @@
 				line: 'border-[var(--dash-border)]'
 			};
 
+	// Every bar is folder tabs, on one row or several: a page's own bar in its
+	// greys, a box's bar (`nested`) in the primary colour. Until 2026-12-19 a
+	// page's bar was underlined tabs while it fitted on one row and became
+	// folders when it wrapped, so how a page's tabs looked depended on the
+	// window's width. A small switch inside a card (a language strip, a
+	// two-way toggle) is not a TabNav and keeps its own look.
+	//
 	// Folder tabs are kept tight and their rows close to the screen's edges,
-	// so as many fit on a row as can. Their widths are measured at that size,
-	// apart from the single-row underlined tabs, which are wider and only
-	// decide whether one row is enough: measured as those, five nested tabs
-	// came out one, two and two on a phone, and the profile's ten in rows of
-	// two.
+	// so as many fit on a row as can.
 	const folderTab = 'gap-1 px-2.5';
 	// From sm up a nested bar heads a box with rounded corners, and its tabs
 	// start clear of the curve.
@@ -103,7 +106,6 @@
 
 	// --- Overflow detection via hidden measurement row ---
 	let containerEl = $state<HTMLDivElement | null>(null);
-	let measureEl = $state<HTMLDivElement | null>(null);
 	let folderMeasureEl = $state<HTMLDivElement | null>(null);
 	let heightProbe = $state<HTMLSpanElement | null>(null);
 	let overflows = $state(false);
@@ -120,11 +122,8 @@
 	const gapBefore = (tab: Tab, place: number) => place > 0 && tabs.indexOf(tab) === firstApart;
 
 	function measure() {
-		if (!containerEl || !measureEl || !folderMeasureEl) return;
-		// A nested bar is folder tabs even on one row, so its own widths decide.
-		overflows = nested
-			? folderMeasureEl.scrollWidth > containerEl.clientWidth - 2 * rowInset
-			: measureEl.scrollWidth > containerEl.clientWidth;
+		if (!containerEl || !folderMeasureEl) return;
+		overflows = folderMeasureEl.scrollWidth > containerEl.clientWidth - 2 * rowInset;
 		// The folder tabs' widths, for splitting them into rows
 		if (overflows) {
 			// offsetWidth leaves out a margin, so the gap is added to its tab here.
@@ -153,9 +152,7 @@
 
 	// --- When overflowing, split tabs evenly across rows ---
 	let rows = $derived.by(() => {
-		// A nested bar is folder tabs even on one row: underlined tabs there
-		// would be a third style on the page.
-		if (nested && !overflows) return [tabs];
+		if (!overflows) return [tabs];
 		if (!overflows || tabWidths.length === 0 || !containerEl) return null;
 		// The rows' insets, and room for the 3px each upper row steps in by
 		// (three rows' worth, which covers every bar here).
@@ -184,11 +181,7 @@
 </script>
 
 {#if inset}
-	<div
-		class="tabnav-inset -mx-4 -mt-5 bg-[var(--dash-bg-inset)]"
-		class:pt-5={!header}
-		class:thick-line={overflows}
-	>
+	<div class="tabnav-inset -mx-4 -mt-5 bg-[var(--dash-bg-inset)]" class:pt-5={!header}>
 		{#if header}
 			<div class="px-4 pt-5">
 				{@render header()}
@@ -252,9 +245,7 @@
 				{@render tabRows()}
 			</div>
 			<div
-				class="flex shrink-0 items-center self-stretch border-[var(--dash-border)] pl-2 max-sm:hidden"
-				class:border-b={!overflows}
-				class:border-b-2={overflows}
+				class="flex shrink-0 items-center self-stretch border-b-2 border-[var(--dash-border)] pl-2 max-sm:hidden"
 			>
 				{@render aside()}
 			</div>
@@ -267,28 +258,15 @@
 {#snippet tabRows()}
 	<div bind:this={containerEl} class="relative">
 		<div
-			bind:this={measureEl}
-			class="invisible absolute flex h-0 overflow-hidden"
-			aria-hidden="true"
-		>
-			{#each tabs as tab, i (i)}
-				<span
-					class="flex items-center gap-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap"
-					class:ml-3={gapBefore(tab, i)}
-				>
-					{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-4 w-4" />{/if}
-					{tab.label}
-					{@render badges(tab, false)}
-				</span>
-			{/each}
-		</div>
-		<div
 			bind:this={folderMeasureEl}
 			class="invisible absolute flex h-0 overflow-hidden"
 			aria-hidden="true"
 		>
 			{#each tabs as tab, i (i)}
-				<span class="flex items-center border-x {folderTab} text-sm font-medium whitespace-nowrap">
+				<span
+					class="flex items-center border-x {folderTab} text-sm font-medium whitespace-nowrap"
+					class:ml-3={gapBefore(tab, i)}
+				>
 					{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-3.5 w-3.5" />{/if}
 					{tab.label}
 					{@render badges(tab, false)}
@@ -305,33 +283,8 @@
 			X
 		</span>
 
-		{#if !overflows && !nested}
-			<!-- Single row: standard underline tabs -->
-			<div class="flex border-b border-[var(--dash-border)]">
-				{#each tabs as tab, i (i)}
-					<!-- eslint-disable svelte/no-navigation-without-resolve -->
-					<a
-						href={tab.href}
-						title={tooltip(tab)}
-						class="
-            -mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap transition-colors
-            {gapBefore(tab, i) ? 'ml-3' : ''}
-            {isActive(tab.href)
-							? 'border-[var(--dash-primary)] text-[var(--dash-primary)]'
-							: tab.apart
-								? 'border-transparent text-[var(--dash-text-secondary)] hover:border-dashed hover:border-[var(--dash-border)] hover:text-[var(--dash-text)]'
-								: 'border-transparent text-[var(--dash-text-secondary)] hover:border-[var(--dash-border)] hover:text-[var(--dash-text)]'}
-          "
-					>
-						{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-4 w-4" />{/if}
-						{tab.label}
-						{@render badges(tab, isActive(tab.href))}
-					</a>
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				{/each}
-			</div>
-		{:else if rows}
-			<!-- Multi-row: tabs stretch down to bottom border, lower rows overlap upper -->
+		{#if rows}
+			<!-- Folder tabs, one row or several: tabs stretch down to the bottom line, lower rows overlap upper -->
 			{@const rowCount = rows.length}
 			<div class="relative">
 				{#each rows as row, rowIdx (rowIdx)}
@@ -402,9 +355,9 @@
 		/*
 		 * The tab bar's own line ends with the content. Drawn again here, on the
 		 * same pixels, so it runs to the window's edges like the background.
-		 * Multi-row tabs draw a 2px line, a single row 1px.
+		 * Folder tabs draw a 2px line.
 		 */
-		border-bottom: 1px solid var(--dash-border);
+		border-bottom: 2px solid var(--dash-border);
 		z-index: 0;
 	}
 	/*
@@ -447,9 +400,6 @@
 		.tab-panel {
 			box-shadow: 0 100vmax 0 100vmax var(--dash-card);
 		}
-	}
-	.tabnav-inset.thick-line::before {
-		border-bottom-width: 2px;
 	}
 	.tabnav-inset > :global(*) {
 		position: relative;
