@@ -41,6 +41,8 @@ describe('a project detail tab round trip', () => {
 		await page.waitForLoadState('networkidle');
 		await page.locator('a[href^="/profile/work-experience/"]').first().click();
 		await page.waitForURL(/\/profile\/work-experience\/\d+$/);
+		// The role's projects are on a tab of their own.
+		await page.goto(`${new URL(page.url()).pathname}/projects`);
 		await page.waitForLoadState('networkidle');
 
 		// The click can land before the page has hydrated, and an unhydrated

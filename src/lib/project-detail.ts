@@ -29,3 +29,13 @@ export type ProjectDetailKind = 'work_experience_project' | 'side_project';
 export function projectDetailDep(kind: ProjectDetailKind, id: number): string {
 	return `project-detail:${kind}:${id}`;
 }
+
+/**
+ * The same key for a role's tabbed layout: its header and the counts on its
+ * tab labels. Each tab has a load of its own, so this is only invalidated by a
+ * write the layout shows, a rename, a new logo, a related link added or
+ * removed, or a project deleted.
+ */
+export function roleDetailDep(id: number): string {
+	return `role-detail:work_experience:${id}`;
+}

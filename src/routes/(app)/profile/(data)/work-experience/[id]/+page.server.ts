@@ -4,17 +4,15 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, asc, eq } from 'drizzle-orm';
 import {
 	work_experience_achievements,
-	work_experience_project_technologies,
-	work_experience_projects,
 	work_experience_technologies,
 	work_experiences
 } from '#lib/server/db/schema.ts';
-import {
-	getWorkExperienceBannerUrl,
-	getWorkExperienceLogoUrl
-} from '#lib/utils/entity-media-url.ts';
-import { storiesAbout } from '#lib/server/profile/project-stories.ts';
 
+/**
+ * The role's Details tab: the fields, its technologies and its achievements.
+ * The other tabs load their own; the layout has the header and the ownership
+ * check, which this repeats in its query rather than trusting `params`.
+ */
 export const load: PageServerLoad = async ({ params, parent }) => {
 	const layoutData = await parent();
 
@@ -38,17 +36,6 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 			},
 			work_experience_technologies: {
 				orderBy: asc(work_experience_technologies.sort)
-			},
-			work_experience_projects: {
-				orderBy: asc(work_experience_projects.sort),
-				with: {
-					work_experience_project_technologies: {
-						orderBy: asc(work_experience_project_technologies.sort)
-					},
-					// Ids only: the list shows how many sources a project has, and the
-					// project's own page loads them when it needs to render them.
-					profile_document_projects: { columns: { id: true } }
-				}
 			}
 		}
 	});
@@ -57,16 +44,5 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		redirect(302, '/profile/work-experience');
 	}
 
-	const logoUrl = getWorkExperienceLogoUrl(experience);
-	const bannerUrl = getWorkExperienceBannerUrl(experience);
-
-	return {
-		experience,
-		logoUrl,
-		bannerUrl,
-		profileId: layoutData.selectedProfile.id,
-		// The interview stories about this role and about its projects, and the
-		// others that could be linked to it.
-		roleStories: await storiesAbout('work_experience', experience.id, layoutData.selectedProfile.id)
-	};
+	return { experience };
 };

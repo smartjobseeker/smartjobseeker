@@ -40,8 +40,10 @@ describe('related links', () => {
 		await page.waitForLoadState('networkidle');
 		await page.locator('a[href^="/profile/work-experience/"]').first().click();
 		await page.waitForURL(/\/profile\/work-experience\/\d+$/);
-		await page.waitForLoadState('networkidle');
 		const roleId = Number(new URL(page.url()).pathname.split('/').pop());
+		// The role's links are on its Materials tab.
+		await page.goto(`/profile/work-experience/${roleId}/materials`);
+		await page.waitForLoadState('networkidle');
 
 		// An unhydrated button is a silent no-op, so retry until the form is there.
 		const urlInput = page.locator('#related-link-url');
@@ -74,7 +76,7 @@ describe('related links', () => {
 		expect(await page.locator(`a[href="${URL_SAVED}"]`).count()).toBe(1);
 
 		// Changed on the role's page.
-		await page.goto(`/profile/work-experience/${roleId}`);
+		await page.goto(`/profile/work-experience/${roleId}/materials`);
 		await page.waitForLoadState('networkidle');
 		await page.getByText(NOTE).waitFor();
 		await page.getByRole('button', { name: 'Edit this link' }).first().click();

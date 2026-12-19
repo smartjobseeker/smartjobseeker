@@ -1,27 +1,16 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { untrack } from 'svelte';
-	import { resolve } from '$app/paths';
+	import { invalidate } from '$app/navigation';
 	import { armOn } from '#lib/actions/arm-on.ts';
-	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faArrowLeft, faBriefcase } from '@fortawesome/free-solid-svg-icons';
-	import MediaUpload from '#lib/components/MediaUpload.svelte';
+	import { roleDetailDep } from '#lib/project-detail.ts';
 	import { autoSaveField, patchBody, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import AchievementsList, { type AchievementItem } from '#lib/components/AchievementsList.svelte';
 	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
-	import { remountOnAppliedChange } from '#lib/components/applied-change-editors.ts';
-	import WorkExperienceProjects from '../../../components/WorkExperienceProjects.svelte';
-	import StoriesPanel from '../../../components/StoriesPanel.svelte';
-	import RelatedLinks from '../../../components/RelatedLinks.svelte';
 	import DeleteEntry from '../../../components/DeleteEntry.svelte';
 	import TechnologyChips from '../../../components/TechnologyChips.svelte';
-	import VersionTags from '#lib/components/VersionTags.svelte';
-	import FeaturedSwitch from '#lib/components/FeaturedSwitch.svelte';
-	import FeaturedCardFields from '#lib/components/FeaturedCardFields.svelte';
-	import { firstSentence } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
-	import { featuringOf, shownOnTemplate } from '#lib/profile-visibility.ts';
 	import ConfirmModal from '../../../components/ConfirmModal.svelte';
 	import Card from '../../../../components/Card.svelte';
 	import { WORK_MODE_OPTIONS } from '#lib/work-mode.ts';
@@ -31,28 +20,11 @@
 	// Everything below that starts from `data` does so once, at mount: the
 	// fields, their auto-save baselines and the row stores are the page's own
 	// from then on. The one thing that changes a role under an open editor is a
-	// change applied by an agent, and that mounts the page again: from the chat
-	// panel at once, from anywhere else once the role as reloaded differs from
-	// what this page last saved. The fields, the stores and the tag picker each
-	// check their own part (their `follow`, `stored`); the featured switch and
-	// card are checked here.
-	remountOnAppliedChange(
-		() =>
-			!recordsEqual(featuringOf(data.experience), {
-				featured: editFeatured,
-				summary: editCardSummary,
-				result: editCardResult
-			})
-	);
+	// change applied by an agent, and that mounts the page again: the fields
+	// and the stores each check their own part, through their `follow`.
 	const loaded = untrack(() => data);
-	const loadedFeaturing = featuringOf(loaded.experience);
-
-	let logoUrl = $state(loaded.logoUrl);
-	let bannerUrl = $state(loaded.bannerUrl);
 
 	let experience = $derived(data.experience);
-
-	let pageTitle = $derived(experience.position || experience.name || 'Experience');
 
 	// Every section on this page now saves as you type, through `sectionRows`
 	// and `/api/profile-section/…`. What is left of an explicit save is the two
@@ -78,74 +50,7 @@
 	let editSummary = $state(loadedBasics.summary);
 	let editStartDate = $state(loadedBasics.startDate);
 	let editEndDate = $state(loadedBasics.endDate);
-	let editTags = $state<string[]>(
-		Array.isArray(loaded.experience.tags) ? (loaded.experience.tags as string[]) : []
-	);
 	let showDeleteConfirm = $state(false);
-
-	// Saved the moment it flips, like the Site tags beside it, and put back if
-	// the write fails, so the switch never shows a state that is not stored.
-	let editFeatured = $state(loadedFeaturing.featured);
-	let featuredError = $state<string | null>(null);
-
-	async function saveFeatured(featured: boolean) {
-		const before = editFeatured;
-		editFeatured = featured;
-		featuredError = null;
-		try {
-			const response = await fetch(`/api/work-experience/${experience.id}`, {
-				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				// `expected` is what this page last saw, which the endpoint checks so
-				// a stale tab cannot overwrite a newer value (see patchBody).
-				body: JSON.stringify({ section: 'basic', featured, expected: { featured: before } })
-			});
-			if (!response.ok) {
-				const failed = await response.json().catch(() => ({}));
-				throw new Error(failed.message || failed.error || `Save failed (${response.status})`);
-			}
-		} catch (e) {
-			editFeatured = before;
-			featuredError = e instanceof Error ? e.message : 'Could not save that';
-		}
-	}
-
-	// The card's two lines, saved when a field is left, through the same
-	// PATCH and the same stale-tab check as the switch above.
-	let editCardSummary = $state(loadedFeaturing.summary);
-	let editCardResult = $state(loadedFeaturing.result);
-	let cardError = $state<string | null>(null);
-
-	async function saveCard(patch: {
-		featured_summary?: string | null;
-		featured_result?: string | null;
-	}) {
-		const before = {
-			featured_summary: editCardSummary || null,
-			featured_result: editCardResult || null
-		};
-		const expected = Object.fromEntries(
-			Object.keys(patch).map((k) => [k, before[k as keyof typeof before]])
-		);
-		if ('featured_summary' in patch) editCardSummary = patch.featured_summary ?? '';
-		if ('featured_result' in patch) editCardResult = patch.featured_result ?? '';
-		cardError = null;
-		try {
-			const response = await fetch(`/api/work-experience/${experience.id}`, {
-				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ section: 'basic', ...patch, expected })
-			});
-			if (!response.ok) {
-				const failed = await response.json().catch(() => ({}));
-				throw new Error(failed.message || failed.error || `Save failed (${response.status})`);
-			}
-		} catch (e) {
-			editCardSummary = before.featured_summary ?? '';
-			editCardResult = before.featured_result ?? '';
-			cardError = e instanceof Error ? e.message : 'Could not save that';
-		}
-	}
 
 	let versionSlugs = $state<string[]>([]);
 
@@ -319,6 +224,8 @@
 			}
 		},
 		onSaved: (v) => {
+			// The header above the tabs shows the company and position.
+			void invalidate(roleDetailDep(experience.id));
 			editName = v.name;
 			editPosition = v.position;
 			editLocation = v.location;
@@ -431,36 +338,7 @@
 		'w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none';
 </script>
 
-<svelte:head>
-	<title>{pageTitle} - Experience - Smart Job Seeker</title>
-</svelte:head>
-
 <div class="space-y-6" use:armOn={basicsField.arm}>
-	<!-- Header -->
-	<div class="flex items-center gap-4">
-		<a
-			href={resolve('profile/work-experience')}
-			class="flex items-center gap-2 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-		>
-			<FontAwesomeIcon icon={faArrowLeft} class="h-4 w-4" />
-			<span class="text-sm">All Work Experience</span>
-		</a>
-	</div>
-
-	<div class="flex items-center gap-4">
-		{#if logoUrl}
-			<img src={logoUrl} alt="{experience.name} logo" class="h-12 w-12 rounded-lg object-cover" />
-		{:else}
-			<div class="flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--dash-bg)]">
-				<FontAwesomeIcon icon={faBriefcase} class="h-6 w-6 text-[var(--dash-primary)]" />
-			</div>
-		{/if}
-		<div>
-			<h1 class="text-2xl font-bold text-[var(--dash-text)]">Edit Work Experience</h1>
-			<p class="text-[var(--dash-text-secondary)]">{experience.name} - {experience.position}</p>
-		</div>
-	</div>
-
 	<!-- Basic Info -->
 	<Card padding="lg">
 		<h2 class="mb-4 text-lg font-semibold text-[var(--dash-text)]">Basic Information</h2>
@@ -627,108 +505,6 @@
 		{#if childError}
 			<p class="mt-3 text-sm text-[var(--dash-error)]">{childError}</p>
 		{/if}
-	</Card>
-
-	<!-- Projects -->
-	<Card padding="lg">
-		<h2 class="mb-1 text-lg font-semibold text-[var(--dash-text)]">Projects</h2>
-		<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
-			Specific projects you worked on at {experience.name || 'this company'}. Each opens its own
-			page, with its details, technologies and any source or notes you attach to it.
-		</p>
-		<WorkExperienceProjects
-			workExperienceId={experience.id}
-			projects={experience.work_experience_projects}
-			profileId={data.profileId}
-		/>
-	</Card>
-
-	<Card padding="lg">
-		<RelatedLinks kind="work_experience" id={experience.id} />
-	</Card>
-
-	<!-- Stories from this role: its own (team and behavioural ones, which
-	     belong to the role rather than one project in it) and its projects'. -->
-	<Card padding="lg">
-		<StoriesPanel
-			profileId={data.profileId}
-			kind="work_experience"
-			subjectId={experience.id}
-			subjectName={experience.position || experience.name || ''}
-			stories={data.roleStories.stories}
-			candidates={data.roleStories.candidates}
-			fromProjects={data.roleStories.fromProjects}
-		/>
-	</Card>
-
-	<!-- Portfolio Images -->
-	<Card padding="lg">
-		<h2 class="mb-2 text-lg font-semibold text-[var(--dash-text)]">Portfolio Images</h2>
-		<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
-			These images are used for your portfolio display. They are not required for job search or
-			scoring.
-		</p>
-		<div class="flex gap-6">
-			<div class="max-w-xs">
-				<MediaUpload
-					entityType="work_experience"
-					entityId={experience.id}
-					field="logo"
-					currentUrl={logoUrl}
-					label="Company Logo"
-					showHint={false}
-					onUpload={(url) => (logoUrl = url)}
-					onDelete={() => (logoUrl = null)}
-				/>
-			</div>
-			<div class="flex-1">
-				<MediaUpload
-					entityType="work_experience"
-					entityId={experience.id}
-					field="banner"
-					currentUrl={bannerUrl}
-					label="Company Banner"
-					showHint={false}
-					onUpload={(url) => (bannerUrl = url)}
-					onDelete={() => (bannerUrl = null)}
-				/>
-			</div>
-		</div>
-		<p class="mt-3 text-xs text-[var(--dash-text-secondary)]">JPEG, PNG, WebP, or GIF. Max 5MB.</p>
-	</Card>
-
-	<!-- Where the role shows: featured on the site, and the CV versions it
-	     prints on. -->
-	<Card padding="lg">
-		<h2 class="mb-1 text-lg font-semibold text-[var(--dash-text)]">Where it shows</h2>
-		<div class="max-w-xs">
-			<FeaturedSwitch
-				featured={editFeatured}
-				onSite={shownOnTemplate(editTags, 'portfolio')}
-				ontoggle={saveFeatured}
-				entry="role"
-			/>
-			{#if featuredError}
-				<p class="mt-1 text-xs text-red-500">{featuredError}</p>
-			{/if}
-			{#if editFeatured}
-				<FeaturedCardFields
-					summary={editCardSummary}
-					result={editCardResult}
-					fallbackSummary={firstSentence(String(editSummary ?? ''))}
-					fallbackResult={firstSentence(String(editAchievements[0]?.description ?? ''))}
-					onsave={saveCard}
-					error={cardError}
-				/>
-			{/if}
-		</div>
-		<VersionTags
-			bind:tags={editTags}
-			apiUrl={`/api/work-experience/${experience.id}`}
-			section="basic"
-			stored={experience.tags}
-			embedded
-		/>
 	</Card>
 
 	<DeleteEntry

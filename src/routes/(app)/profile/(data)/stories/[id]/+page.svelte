@@ -289,7 +289,9 @@
 		const subject = data.subject;
 		if (subject?.kind === 'work_experience') {
 			return {
-				href: resolve('/(app)/profile/(data)/work-experience/[id]', { id: String(subject.id) }),
+				href: resolve('/(app)/profile/(data)/work-experience/[id]/stories', {
+					id: String(subject.id)
+				}),
 				label: 'Back to the role'
 			};
 		}

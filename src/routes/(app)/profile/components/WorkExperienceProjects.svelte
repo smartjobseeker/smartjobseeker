@@ -56,11 +56,14 @@
 	let {
 		workExperienceId,
 		projects: initial,
-		profileId
+		profileId,
+		onChanged
 	}: {
 		workExperienceId: number;
 		projects: InitialProject[];
 		profileId: number;
+		/** After a project is deleted, so the role's tab can count again. */
+		onChanged?: () => void;
 	} = $props();
 
 	// The store, and the counts below, start from the props once and own the
@@ -153,6 +156,7 @@
 		if (!row) return;
 		try {
 			await store.remove(row);
+			onChanged?.();
 		} catch (e) {
 			removeError = e instanceof Error ? e.message : 'Could not delete that project';
 		}

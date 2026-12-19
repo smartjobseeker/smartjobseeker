@@ -34,6 +34,8 @@ describe('a project interview across a refresh', () => {
 		await page.waitForLoadState('networkidle');
 		await page.locator('a[href^="/profile/work-experience/"]').first().click();
 		await page.waitForURL(/\/profile\/work-experience\/\d+$/);
+		// The role's projects are on a tab of their own.
+		await page.goto(`${new URL(page.url()).pathname}/projects`);
 		await page.waitForLoadState('networkidle');
 
 		const name = page.getByPlaceholder('Project name');

@@ -44,8 +44,10 @@ describe('stories on the profile', () => {
 		await page.waitForLoadState('networkidle');
 		await page.locator('a[href^="/profile/work-experience/"]').first().click();
 		await page.waitForURL(/\/profile\/work-experience\/\d+$/);
-		await page.waitForLoadState('networkidle');
 		const roleId = new URL(page.url()).pathname.split('/').pop();
+		// The role's stories are on its Stories tab.
+		await page.goto(`/profile/work-experience/${roleId}/stories`);
+		await page.waitForLoadState('networkidle');
 
 		// An unhydrated button is a silent no-op, so retry the click until the
 		// form it opens is there.
@@ -67,7 +69,7 @@ describe('stories on the profile', () => {
 
 		// The editor leads back to the role, and the role's page lists it.
 		await page.getByRole('link', { name: 'Back to the role' }).click();
-		await page.waitForURL(new RegExp(`/profile/work-experience/${roleId}$`));
+		await page.waitForURL(new RegExp(`/profile/work-experience/${roleId}/stories$`));
 		await page.waitForLoadState('networkidle');
 		expect(await page.getByText(TITLE).count()).toBe(1);
 

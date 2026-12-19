@@ -8,6 +8,10 @@
 	 * what it renders. `inset` is left off: the profile's own section tabs are
 	 * the inset bar above this, and a second full-bleed one would read as a
 	 * second navigation rather than a division of this page.
+	 *
+	 * `@(data)` in the file name hangs this under the profile's layout rather
+	 * than the role's: the role has tabs of its own, and a project inside it
+	 * would otherwise show both bars.
 	 */
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
@@ -44,9 +48,9 @@
 			pid: String(data.project.id)
 		});
 	});
-	const rolePath = $derived.by(() => {
+	const roleProjectsPath = $derived.by(() => {
 		void page.url.pathname;
-		return resolve('/(app)/profile/(data)/work-experience/[id]', {
+		return resolve('/(app)/profile/(data)/work-experience/[id]/projects', {
 			id: String(data.experience.id)
 		});
 	});
@@ -79,12 +83,12 @@
 
 <div class="space-y-6">
 	<div>
-		<!-- Back to the role, landing on this project's row rather than the top of
-		     the page: the next thing you do there is usually open a sibling project,
-		     and the list sits below the role's details. The row carries the matching
-		     id (WorkExperienceProjects), and SvelteKit scrolls to it. -->
+		<!-- Back to the role's Projects tab, landing on this project's row: the
+		     next thing you do there is usually open a sibling project. The row
+		     carries the matching id (WorkExperienceProjects), and SvelteKit scrolls
+		     to it. -->
 		<a
-			href="{rolePath}#project-{data.project.id}"
+			href="{roleProjectsPath}#project-{data.project.id}"
 			class="inline-flex items-center gap-2 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
 		>
 			<FontAwesomeIcon icon={faArrowLeft} class="h-4 w-4" />
