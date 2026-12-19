@@ -7,6 +7,8 @@
 	import type { Snippet } from 'svelte';
 	import type { IconDefinition } from '@fortawesome/fontawesome-common-types';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
+	import { untrack } from 'svelte';
+	import { setCardsFlushOnMobile } from './card-context';
 
 	export type Tab = {
 		label: string;
@@ -50,6 +52,25 @@
 		 */
 		variant?: 'tabs' | 'pills';
 	} = $props();
+
+	// A bar's variant is fixed where it is written; context is set once.
+	setCardsFlushOnMobile(untrack(() => variant) === 'pills');
+
+	/**
+	 * On a phone the pills are one row that scrolls sideways, so the tab that is
+	 * open is scrolled into view, without moving the page.
+	 */
+	let pillsEl = $state<HTMLElement | null>(null);
+	$effect(() => {
+		if (!pillsEl) return;
+		const active = pillsEl.querySelector<HTMLElement>('[aria-current="page"]');
+		if (!active) return;
+		const left = active.offsetLeft - pillsEl.offsetLeft;
+		const right = left + active.offsetWidth;
+		if (left < pillsEl.scrollLeft) pillsEl.scrollLeft = left - 12;
+		else if (right > pillsEl.scrollLeft + pillsEl.clientWidth)
+			pillsEl.scrollLeft = right - pillsEl.clientWidth + 12;
+	});
 
 	// --- Overflow detection via hidden measurement row ---
 	let containerEl = $state<HTMLDivElement | null>(null);
@@ -181,9 +202,14 @@
 		{@render children()}
 	</div>
 {:else if variant === 'pills'}
-	{@render pillBar()}
-	<div class="mt-5">
-		{@render children()}
+	<!-- One element, so a parent's space-y cannot open a gap between the strip
+	     and the sections it heads. On a phone the strip sits on the first
+	     section, and the sections are closer together: one surface, divided. -->
+	<div>
+		{@render pillBar()}
+		<div class="tab-panel mt-6 max-sm:mt-0">
+			{@render children()}
+		</div>
 	</div>
 {:else}
 	{@render tabBar()}
@@ -192,9 +218,17 @@
 	</div>
 {/if}
 
+<!-- From sm up, a segmented control on a tinted track. On a phone, a strip
+     across the screen on the sections' own surface, scrolling sideways rather
+     than wrapping, so it reads as the head of what is below it. -->
 {#snippet pillBar()}
-	<div class="flex flex-wrap items-center gap-2">
-		<nav class="flex flex-wrap gap-1 rounded-lg bg-[var(--dash-bg-inset)] p-1">
+	<div
+		class="flex flex-wrap items-center gap-2 max-sm:-mx-4 max-sm:border-t max-sm:border-[var(--dash-border)] max-sm:bg-[var(--dash-card)]"
+	>
+		<nav
+			bind:this={pillsEl}
+			class="pill-strip flex gap-1 p-1 max-sm:min-w-0 max-sm:flex-1 max-sm:overflow-x-auto max-sm:px-3 max-sm:py-2 sm:flex-wrap sm:rounded-lg sm:bg-[var(--dash-bg-inset)]"
+		>
 			{#each tabs as tab, i (i)}
 				{@const active = isActive(tab.href)}
 				<!-- eslint-disable svelte/no-navigation-without-resolve -->
@@ -202,9 +236,9 @@
 					href={tab.href}
 					title={tab.attention}
 					aria-current={active ? 'page' : undefined}
-					class="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {active
-						? 'bg-[var(--dash-card)] text-[var(--dash-primary)] shadow-sm'
-						: 'text-[var(--dash-text-secondary)] hover:bg-[var(--dash-card)]/60 hover:text-[var(--dash-text)]'}"
+					class="flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {active
+						? 'text-[var(--dash-primary)] max-sm:bg-[var(--dash-primary)]/10 sm:bg-[var(--dash-card)] sm:shadow-sm'
+						: 'text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] max-sm:hover:bg-[var(--dash-bg-inset)] sm:hover:bg-[var(--dash-card)]/60'}"
 				>
 					{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-3.5 w-3.5" />{/if}
 					{tab.label}
@@ -373,6 +407,18 @@
 		 */
 		border-bottom: 1px solid var(--dash-border);
 		z-index: 0;
+	}
+	.pill-strip {
+		scrollbar-width: none;
+	}
+	.pill-strip::-webkit-scrollbar {
+		display: none;
+	}
+	/* A phone's sections sit close: a band of the page between them, not a gap. */
+	@media (width < 40rem) {
+		.tab-panel > :global(.space-y-6 > :not(:last-child)) {
+			margin-block-end: 0.5rem;
+		}
 	}
 	.tabnav-inset.thick-line::before {
 		border-bottom-width: 2px;

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { cardsFlushOnMobile, setCardsFlushOnMobile } from './card-context';
 
 	interface Props {
 		padding?: 'none' | 'sm' | 'md' | 'lg' | 'responsive';
@@ -16,12 +17,22 @@
 		lg: 'p-6',
 		responsive: 'p-4 sm:p-6'
 	};
+
+	// On a phone, a section of a tabbed page spans the screen: out over the
+	// page's px-4, with no side borders or corners, and its content back in
+	// line with the page's. See card-context.ts.
+	const flush = cardsFlushOnMobile();
+	setCardsFlushOnMobile(false);
+	const flushClass = $derived(
+		'max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0' +
+			(padding === 'none' ? '' : ' max-sm:px-4')
+	);
 </script>
 
 <div
 	class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] {paddingMap[
 		padding
-	]} {className}"
+	]} {flush ? flushClass : ''} {className}"
 >
 	{@render children()}
 </div>
