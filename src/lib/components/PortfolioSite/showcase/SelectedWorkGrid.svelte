@@ -80,7 +80,7 @@
 							{/if}
 							<!-- What the stretched title link does, said where the eye ends; the link itself is the title. -->
 							<p class="card-more" aria-hidden="true">
-								<span>Read the case study</span>
+								<span>Read the full story</span>
 								<FontAwesomeIcon icon={faArrowRight} class="card-arrow h-3 w-3" />
 							</p>
 						</li>
@@ -145,20 +145,20 @@
 	.card-context {
 		display: flex;
 		align-items: center;
-		gap: 0.625rem;
-		font-size: 0.75rem;
+		gap: 0.75rem;
+		font-size: 0.875rem;
 		font-weight: 600;
-		letter-spacing: 0.08em;
+		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		color: var(--pf-muted);
 	}
+	/* No frame: a logo brings its own shape, and a square ring around a
+	   round one (G2i's) looked like a mistake. */
 	.card-logo {
-		width: 1.75rem;
-		height: 1.75rem;
+		width: 2.5rem;
+		height: 2.5rem;
 		flex-shrink: 0;
-		border-radius: 2px;
 		object-fit: contain;
-		box-shadow: 0 0 0 1px var(--pf-line);
 	}
 	.card-name {
 		margin-top: 1rem;
@@ -211,21 +211,26 @@
 		line-height: 1.55;
 		color: var(--pf-strong);
 	}
+	/* Tags, the same as TechTags on the story pages. */
 	.card-tech {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem 0;
+		gap: 0.5rem;
 		margin-top: auto;
 		padding-top: 1.5rem;
 		font-size: 0.8125rem;
+		line-height: 1.3;
 		color: var(--pf-muted);
 	}
-	.card-tech li:not(:last-child)::after {
-		content: '·';
-		margin: 0 0.5rem;
-		opacity: 0.6;
+	.card-tech li {
+		padding: 0.25rem 0.625rem;
+		border: 1px solid var(--pf-line);
+		border-radius: 999px;
+		background: var(--pf-surface);
 	}
 	.card-tech .more {
+		border-color: transparent;
+		background: none;
 		color: var(--pf-accent-text);
 	}
 	.card-more {
