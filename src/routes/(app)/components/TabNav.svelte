@@ -81,30 +81,35 @@
 				line: 'border-[var(--dash-border)]'
 			};
 
-	// A nested bar's folder tabs are a little tighter, and its rows sit closer
-	// to the screen's edges, so three fit on a row on a phone. It is measured
-	// at that size: measured as the single-row underlined tabs, which are wider,
-	// five tabs came out one, two and two.
-	const folderTab = nested ? 'gap-1 px-2.5' : 'gap-1.5 px-3';
-	const rowInset = nested ? 8 : 16;
+	// Folder tabs are kept tight and their rows close to the screen's edges,
+	// so as many fit on a row as can. Their widths are measured at that size,
+	// apart from the single-row underlined tabs, which are wider and only
+	// decide whether one row is enough: measured as those, five nested tabs
+	// came out one, two and two on a phone, and the profile's ten in rows of
+	// two.
+	const folderTab = 'gap-1 px-2.5';
+	const rowInset = 8;
 	const pillClass =
 		'flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap';
 
 	// --- Overflow detection via hidden measurement row ---
 	let containerEl = $state<HTMLDivElement | null>(null);
 	let measureEl = $state<HTMLDivElement | null>(null);
+	let folderMeasureEl = $state<HTMLDivElement | null>(null);
 	let heightProbe = $state<HTMLSpanElement | null>(null);
 	let overflows = $state(false);
 	let tabWidths = $state<number[]>([]);
 	let rowH = $state(32);
 
 	function measure() {
-		if (!containerEl || !measureEl) return;
-		overflows = measureEl.scrollWidth > containerEl.clientWidth;
-		// Measure individual tab widths for row splitting
+		if (!containerEl || !measureEl || !folderMeasureEl) return;
+		// A nested bar is folder tabs even on one row, so its own widths decide.
+		overflows = nested
+			? folderMeasureEl.scrollWidth > containerEl.clientWidth - 2 * rowInset
+			: measureEl.scrollWidth > containerEl.clientWidth;
+		// The folder tabs' widths, for splitting them into rows
 		if (overflows) {
-			const spans = measureEl.children;
-			tabWidths = Array.from(spans, (el) => (el as HTMLElement).offsetWidth);
+			tabWidths = Array.from(folderMeasureEl.children, (el) => (el as HTMLElement).offsetWidth);
 		}
 		// Measure actual tab height from the height probe
 		if (heightProbe) {
@@ -130,8 +135,9 @@
 		// would be a third style on the page.
 		if (nested && !overflows) return [tabs];
 		if (!overflows || tabWidths.length === 0 || !containerEl) return null;
-		// Subtract px-4 (1rem each side = 32px) used by the multi-row wrapper
-		const maxWidth = containerEl.clientWidth - 2 * rowInset;
+		// The rows' insets, and room for the 3px each upper row steps in by
+		// (three rows' worth, which covers every bar here).
+		const maxWidth = containerEl.clientWidth - 2 * rowInset - 9;
 		const gap = -1; // -ml-px: borders overlap by 1px
 
 		return reorderForActiveTab(
@@ -276,15 +282,21 @@
 			aria-hidden="true"
 		>
 			{#each tabs as tab, i (i)}
-				<span
-					class="flex items-center text-sm font-medium whitespace-nowrap {nested
-						? `border-x ${folderTab}`
-						: 'gap-2 px-4 py-2.5'}"
-				>
-					{#if tab.icon}<FontAwesomeIcon
-							icon={tab.icon}
-							class={nested ? 'h-3.5 w-3.5' : 'h-4 w-4'}
-						/>{/if}
+				<span class="flex items-center gap-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap">
+					{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-4 w-4" />{/if}
+					{tab.label}
+					{@render badges(tab, false)}
+				</span>
+			{/each}
+		</div>
+		<div
+			bind:this={folderMeasureEl}
+			class="invisible absolute flex h-0 overflow-hidden"
+			aria-hidden="true"
+		>
+			{#each tabs as tab, i (i)}
+				<span class="flex items-center border-x {folderTab} text-sm font-medium whitespace-nowrap">
+					{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-3.5 w-3.5" />{/if}
 					{tab.label}
 					{@render badges(tab, false)}
 				</span>
