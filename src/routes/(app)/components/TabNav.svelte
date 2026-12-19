@@ -403,7 +403,9 @@
 		.tab-panel {
 			border: 2px solid color-mix(in srgb, var(--dash-primary) 50%, var(--dash-card));
 			border-top: 0;
-			border-radius: 0 0 0.5rem 0.5rem;
+			/* Top corners too: it is pulled up under the line's rounded ones,
+			   and square, they showed outside the curve. */
+			border-radius: 0.5rem;
 		}
 		/* The last section's corners stay inside the box's. */
 		.tab-panel > :global(.tab-section:last-child),
