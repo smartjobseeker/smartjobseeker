@@ -9,6 +9,7 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { untrack } from 'svelte';
 	import { setCardsFlushOnMobile } from './card-context';
+	import { splitEvenly } from './tab-rows';
 
 	export type Tab = {
 		label: string;
@@ -48,7 +49,7 @@
 		 * control rather than a second row of tabs, so the two never read as one
 		 * navigation. Wide enough, the outer bar is a single row of underlined
 		 * tabs, and an inner bar of the same kind looked like more of it. Pills
-		 * wrap rather than stacking into folder tabs, which are the outer bar's.
+		 * that do not fit go onto rows of pills, not the outer bar's folder tabs.
 		 */
 		variant?: 'tabs' | 'pills';
 	} = $props();
@@ -56,20 +57,44 @@
 	// A bar's variant is fixed where it is written; context is set once.
 	setCardsFlushOnMobile(untrack(() => variant) === 'pills');
 
-	/**
-	 * On a phone the pills are one row that scrolls sideways, so the tab that is
-	 * open is scrolled into view, without moving the page.
-	 */
-	let pillsEl = $state<HTMLElement | null>(null);
+	// --- Pills: rows of them when they do not fit on one ---
+	//
+	// Measured like the folder tabs below: a hidden row of the same pills gives
+	// their widths, and the bar's width gives the room. Until that has run (the
+	// server, the first frame) the one row wraps by itself.
+	const PILL_GAP = 4; // gap-1
+	/** A pill's shape, shared by the hidden row that measures them. */
+	const pillClass =
+		'flex shrink-0 items-center gap-2 px-3 py-1.5 text-sm font-medium whitespace-nowrap';
+	let pillBarEl = $state<HTMLDivElement | null>(null);
+	let pillNavEl = $state<HTMLElement | null>(null);
+	let pillMeasureEl = $state<HTMLDivElement | null>(null);
+	let pillWidths = $state<number[]>([]);
+	let pillRoom = $state(0);
+
+	function measurePills() {
+		if (!pillBarEl || !pillNavEl || !pillMeasureEl) return;
+		const nav = getComputedStyle(pillNavEl);
+		pillRoom = pillBarEl.clientWidth - parseFloat(nav.paddingLeft) - parseFloat(nav.paddingRight);
+		pillWidths = Array.from(pillMeasureEl.children, (el) => (el as HTMLElement).offsetWidth);
+	}
+
 	$effect(() => {
-		if (!pillsEl) return;
-		const active = pillsEl.querySelector<HTMLElement>('[aria-current="page"]');
-		if (!active) return;
-		const left = active.offsetLeft - pillsEl.offsetLeft;
-		const right = left + active.offsetWidth;
-		if (left < pillsEl.scrollLeft) pillsEl.scrollLeft = left - 12;
-		else if (right > pillsEl.scrollLeft + pillsEl.clientWidth)
-			pillsEl.scrollLeft = right - pillsEl.clientWidth + 12;
+		if (!pillBarEl) return;
+		const ro = new ResizeObserver(measurePills);
+		ro.observe(pillBarEl);
+		return () => ro.disconnect();
+	});
+	// A count in a label changes its width.
+	$effect(() => {
+		void tabs;
+		measurePills();
+	});
+
+	let pillRows = $derived.by(() => {
+		if (pillWidths.length !== tabs.length || pillRoom <= 0) return null;
+		const rows = splitEvenly(pillWidths, pillRoom, PILL_GAP);
+		return rows.length > 1 ? rows : null;
 	});
 
 	// --- Overflow detection via hidden measurement row ---
@@ -108,65 +133,9 @@
 		const maxWidth = containerEl.clientWidth - 32;
 		const gap = -1; // -ml-px: borders overlap by 1px
 
-		// Helper: compute total width of tabs[start..end) in a row
-		const rowWidth = (start: number, end: number) => {
-			let w = 0;
-			for (let i = start; i < end; i++) {
-				w += tabWidths[i] + (i > start ? gap : 0);
-			}
-			return w;
-		};
-
-		// First, determine how many rows we need via greedy pass
-		let numRows = 1;
-		let curWidth = 0;
-		for (let i = 0; i < tabs.length; i++) {
-			const needed = i > 0 && curWidth > 0 ? gap + tabWidths[i] : tabWidths[i];
-			if (curWidth > 0 && curWidth + needed > maxWidth) {
-				numRows++;
-				curWidth = tabWidths[i];
-			} else {
-				curWidth += needed;
-			}
-		}
-
-		// Distribute tabs evenly across numRows using dynamic programming.
-		// Find split points that minimize the max row width.
-		const n = tabs.length;
-		if (numRows >= n) {
-			const allRows = tabs.map((t) => [t]);
-			return reorderForActiveTab(allRows);
-		}
-
-		const INF = 1e9;
-		const dp: number[][] = Array.from({ length: n + 1 }, () => Array(numRows + 1).fill(INF));
-		const choice: number[][] = Array.from({ length: n + 1 }, () => Array(numRows + 1).fill(0));
-		dp[0][0] = 0;
-
-		for (let r = 1; r <= numRows; r++) {
-			for (let i = r; i <= n; i++) {
-				for (let j = r - 1; j < i; j++) {
-					const w = rowWidth(j, i);
-					if (w > maxWidth && j < i - 1) continue;
-					const cost = Math.max(dp[j][r - 1], w);
-					if (cost < dp[i][r]) {
-						dp[i][r] = cost;
-						choice[i][r] = j;
-					}
-				}
-			}
-		}
-
-		// Reconstruct split points
-		const allRows: Tab[][] = [];
-		let end = n;
-		for (let r = numRows; r >= 1; r--) {
-			const start = choice[end][r];
-			allRows.unshift(tabs.slice(start, end));
-			end = start;
-		}
-
-		return reorderForActiveTab(allRows);
+		return reorderForActiveTab(
+			splitEvenly(tabWidths, maxWidth, gap).map((row) => row.map((i) => tabs[i]))
+		);
 	});
 
 	// Move the row containing the active tab to the bottom,
@@ -219,38 +188,73 @@
 {/if}
 
 <!-- From sm up, a segmented control on a tinted track. On a phone, a strip
-     across the screen on the sections' own surface, scrolling sideways rather
-     than wrapping, so it reads as the head of what is below it. -->
+     across the screen on the sections' own surface, so it reads as the head of
+     what is below it. Pills that do not fit go onto more rows, split evenly
+     and each stretched across the bar: a grid of pills, never a scroll. -->
 {#snippet pillBar()}
 	<div
-		class="flex flex-wrap items-center gap-2 max-sm:-mx-4 max-sm:border-t max-sm:border-[var(--dash-border)] max-sm:bg-[var(--dash-card)]"
+		bind:this={pillBarEl}
+		class="relative flex flex-wrap items-center gap-2 max-sm:-mx-4 max-sm:border-t max-sm:border-[var(--dash-border)] max-sm:bg-[var(--dash-card)]"
 	>
-		<nav
-			bind:this={pillsEl}
-			class="pill-strip flex gap-1 p-1 max-sm:min-w-0 max-sm:flex-1 max-sm:overflow-x-auto max-sm:px-3 max-sm:py-2 sm:flex-wrap sm:rounded-lg sm:bg-[var(--dash-bg-inset)]"
+		<div
+			bind:this={pillMeasureEl}
+			class="invisible absolute flex h-0 overflow-hidden"
+			aria-hidden="true"
 		>
 			{#each tabs as tab, i (i)}
-				{@const active = isActive(tab.href)}
-				<!-- eslint-disable svelte/no-navigation-without-resolve -->
-				<a
-					href={tab.href}
-					title={tab.attention}
-					aria-current={active ? 'page' : undefined}
-					class="flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {active
-						? 'text-[var(--dash-primary)] max-sm:bg-[var(--dash-primary)]/10 sm:bg-[var(--dash-card)] sm:shadow-sm'
-						: 'text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] max-sm:hover:bg-[var(--dash-bg-inset)] sm:hover:bg-[var(--dash-card)]/60'}"
-				>
+				<span class={pillClass}>
 					{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-3.5 w-3.5" />{/if}
 					{tab.label}
-					{@render badges(tab, active)}
-				</a>
-				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					{@render badges(tab, false)}
+				</span>
 			{/each}
+		</div>
+		<nav
+			bind:this={pillNavEl}
+			class="flex flex-col gap-1 p-1 max-sm:flex-1 max-sm:px-3 max-sm:py-2 sm:rounded-lg sm:bg-[var(--dash-bg-inset)]"
+		>
+			{#if pillRows}
+				{#each pillRows as row, r (r)}
+					<div class="flex gap-1">
+						{#each row as i (i)}
+							{@render pill(tabs[i], true)}
+						{/each}
+					</div>
+				{/each}
+			{:else}
+				<div class="flex flex-wrap gap-1">
+					{#each tabs as tab, i (i)}
+						{@render pill(tab, false)}
+					{/each}
+				</div>
+			{/if}
 		</nav>
 		{#if aside}
 			<div class="ml-auto flex items-center">{@render aside()}</div>
 		{/if}
 	</div>
+{/snippet}
+
+<!-- A pill on a row of its own stretches with the others on it; a single row
+     stretches across a phone's screen, and keeps its own width above that. -->
+{#snippet pill(tab: Tab, stretch: boolean)}
+	{@const active = isActive(tab.href)}
+	<!-- eslint-disable svelte/no-navigation-without-resolve -->
+	<a
+		href={tab.href}
+		title={tab.attention}
+		aria-current={active ? 'page' : undefined}
+		class="{pillClass} justify-center rounded-md transition-colors {stretch
+			? 'flex-1'
+			: 'max-sm:flex-1'} {active
+			? 'text-[var(--dash-primary)] max-sm:bg-[var(--dash-primary)]/10 sm:bg-[var(--dash-card)] sm:shadow-sm'
+			: 'text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] max-sm:hover:bg-[var(--dash-bg-inset)] sm:hover:bg-[var(--dash-card)]/60'}"
+	>
+		{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-3.5 w-3.5" />{/if}
+		{tab.label}
+		{@render badges(tab, active)}
+	</a>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 {/snippet}
 
 <!-- In the measuring row too, so their width is part of the overflow sum. -->
@@ -407,12 +411,6 @@
 		 */
 		border-bottom: 1px solid var(--dash-border);
 		z-index: 0;
-	}
-	.pill-strip {
-		scrollbar-width: none;
-	}
-	.pill-strip::-webkit-scrollbar {
-		display: none;
 	}
 	/*
 	 * On a phone the panel is one surface: the sections' colour out to the
