@@ -142,6 +142,7 @@ import { galleryPictures, projectLogo } from '#lib/server/media/gallery.ts';
 import { isMediaKind, renditionUrl } from '#lib/media-library.ts';
 import { PROJECT_IMAGE_SECTIONS } from '#lib/server/ai-chat/project-image-capabilities.ts';
 import { linksFor, parseLinkSubjectKind } from '#lib/server/profile/related-links.ts';
+import { requirementsReport } from '#lib/server/jobs/requirement-fit.ts';
 import { isSupportedUpload, SUPPORTED_UPLOAD_EXTENSIONS } from '#lib/server/files.ts';
 import { findAttachableRecord } from '#lib/server/applications/record-files.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
@@ -827,7 +828,19 @@ async function readJob(args: Args, key: ReadActor): Promise<ToolResult> {
 	const heading = job.editable
 		? `Job ${job.id}:`
 		: `Job ${job.id} (read-only: imported, not hand-entered). ${IMPORTED_POSTING_NOTE}`;
-	return ok(`${heading}\n\n` + renderFields(fields), { job, fields });
+	// What the posting formally asks for (a degree, a language) and which of
+	// it the profile does not show, so advice on applying can raise it.
+	const requirements = await requirementsReport(job.id, key.profileId);
+	return ok(
+		`${heading}\n\n` + renderFields(fields) + (requirements ? `\n\n${requirements.text}` : ''),
+		{
+			job,
+			fields,
+			...(requirements
+				? { requirements: requirements.requirements, requirement_misses: requirements.misses }
+				: {})
+		}
+	);
 }
 
 async function listApplications(args: Args, key: ReadActor): Promise<ToolResult> {

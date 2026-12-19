@@ -204,8 +204,12 @@ describe('copyJobMatches', () => {
 		await copyJobMatches(5, 9);
 
 		const { sql } = renderSql(mockQueryRawDirect.mock.calls[0][0]);
-		expect(sql).toMatch(/rescore_requested_at,\s*pay_ratio,\s*pay_ask\s*\)/);
-		expect(sql).toMatch(/src\.pay_ratio,\s*src\.pay_ask\s*FROM job_matches src/);
+		expect(sql).toMatch(
+			/rescore_requested_at,\s*pay_ratio,\s*pay_ask,\s*requirement_misses,\s*score_uncapped\s*\)/
+		);
+		expect(sql).toMatch(
+			/src\.pay_ratio,\s*src\.pay_ask,\s*src\.requirement_misses,\s*src\.score_uncapped\s*FROM job_matches src/
+		);
 	});
 
 	it("keeps Jev's factors, which a match's text is written from", async () => {

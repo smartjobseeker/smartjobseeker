@@ -247,6 +247,10 @@ const APPLICATION = {
 /** What `add_activity_record.current` reads to render the chronology. */
 const RECORDS = [{ id: 7, record_type: 'note', title: 'Recruiter call', event_date: '2026-08-02' }];
 
+// A posting's formal requirements are read from the database; none here.
+vi.mock('#lib/server/jobs/requirement-fit.ts', () => ({
+	requirementsReport: () => Promise.resolve(null)
+}));
 vi.mock('#lib/server/jobs/profile-jobs.ts', () => ({
 	JOB_PAGE_DEFAULT: 20,
 	JOB_PAGE_MAX: 50,

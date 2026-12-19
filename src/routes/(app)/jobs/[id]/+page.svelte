@@ -27,6 +27,7 @@
 		faSync,
 		faTimes,
 		faTrash,
+		faTriangleExclamation,
 		faUser,
 		faWandMagicSparkles
 	} from '@fortawesome/free-solid-svg-icons';
@@ -59,6 +60,7 @@
 	import type { TimeFormat } from '#lib/format-date.ts';
 	import { adjacentFor, provenanceFor } from '#lib/match-provenance.ts';
 	import { recommendationOf } from '#lib/match-recommendation.ts';
+	import { missYours, requirementCap, type RequirementMiss } from '#lib/job-requirements.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -78,6 +80,20 @@
 	let closing = $derived(jobClosing(job.closes_on));
 	let recruiter = $derived(jobRecruiter(job));
 	let match = $derived(data.match);
+	// The posting's formal requirements this profile does not show it meets
+	// (lib/job-requirements.ts). Hard ones cap the score and get a block; the
+	// rest are a quieter line under the analysis.
+	let requirementMisses = $derived(
+		(match?.requirement_misses as RequirementMiss[] | null | undefined) ?? []
+	);
+	let hardMisses = $derived(requirementMisses.filter((m) => m.severity === 'hard'));
+	let softMisses = $derived(requirementMisses.filter((m) => m.severity === 'soft'));
+	let checkMisses = $derived(requirementMisses.filter((m) => m.severity === 'check'));
+	let scoreCap = $derived(
+		match && match.score_uncapped !== null && match.score_uncapped > match.score
+			? requirementCap(hardMisses)
+			: null
+	);
 	// The server's, overridden by a form action's result until the reload lands.
 	let jobStatus = $derived(data.jobStatus);
 	let isSaving = $state(false);
@@ -1017,6 +1033,41 @@
 						</p>
 					{/if}
 
+					{#if hardMisses.length > 0}
+						<!-- A formal requirement the posting leaves no way round, which the
+							 profile does not show: it caps the score, so say so before the
+							 analysis, which was written without it. -->
+						<div
+							class="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 dark:border-amber-700/60 dark:bg-amber-950/30"
+						>
+							<p class="mb-1.5 text-sm font-medium text-[var(--dash-text)]">
+								{hardMisses.length === 1
+									? 'Asks for something your profile does not show'
+									: 'Asks for things your profile does not show'}
+							</p>
+							<ul class="space-y-1.5">
+								{#each hardMisses as miss, i (i)}
+									<li class="flex items-start gap-2 text-sm">
+										<FontAwesomeIcon
+											icon={faTriangleExclamation}
+											class="mt-1 h-3 w-3 flex-shrink-0 text-amber-600 dark:text-amber-400"
+										/>
+										<span class="text-[var(--dash-text)]">
+											“{miss.text}”
+											<span class="text-[var(--dash-text-secondary)]">{missYours(miss)}</span>
+										</span>
+									</li>
+								{/each}
+							</ul>
+							{#if scoreCap !== null && match.score_uncapped !== null}
+								<p class="mt-2 text-xs text-[var(--dash-text-secondary)]">
+									Score capped at {scoreCap} (it was {match.score_uncapped}). If your profile is
+									missing it, add it and the score comes back.
+								</p>
+							{/if}
+						</div>
+					{/if}
+
 					{#if match.preference_misses && match.preference_misses.length > 0}
 						<!-- A job the applicant added by hand is scored even where it falls
 							 outside their preferences; an imported one would have been
@@ -1076,6 +1127,21 @@
 									</li>
 								{/each}
 							</ul>
+						</div>
+					{/if}
+
+					{#if softMisses.length > 0 || checkMisses.length > 0}
+						<!-- Requirements that do not cost score: a plus, one with a way round
+							 it, or one the profile cannot answer. Muted on purpose. -->
+						<div class="mt-4 space-y-1 text-xs text-[var(--dash-text-muted)]">
+							{#each softMisses as miss, i (i)}
+								<p>Also asks for: “{miss.text}” {missYours(miss)}</p>
+							{/each}
+							{#each checkMisses as miss, i (i)}
+								<p>
+									Check yourself: “{miss.text}” {missYours(miss)}
+								</p>
+							{/each}
 						</div>
 					{/if}
 				{:else}

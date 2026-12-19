@@ -39,6 +39,7 @@ import {
 	setProfileOnly
 } from '#lib/profile-visibility.ts';
 import { touchProfile } from './touch-profile';
+import { refreshRequirementFitQuietly } from '#lib/server/jobs/requirement-fit.ts';
 import { reapFileRefs } from '#lib/server/uploads/reap.ts';
 import { recordChangeQuietly, type EditSource } from './change-log';
 import {
@@ -49,6 +50,23 @@ import {
 	type ProfileResourceName,
 	type SectionRow
 } from './resources';
+
+/**
+ * The sections a posting's formal requirements are held against
+ * (profile/qualifications.ts). A write to one judges the profile's matches
+ * again, in the background: the save does not wait for it, and the worker's
+ * full run every few hours catches one that fails.
+ */
+const QUALIFICATION_SECTIONS: ReadonlySet<ProfileResourceName> = new Set([
+	'education',
+	'language',
+	'certificate'
+]);
+
+function afterQualificationWrite(name: ProfileResourceName, profileId: number): void {
+	if (!QUALIFICATION_SECTIONS.has(name)) return;
+	void refreshRequirementFitQuietly({ profileId }, `a ${name} save`);
+}
 
 /* ------------------------------------------------------------------ *
  * Ownership
@@ -781,6 +799,7 @@ export async function createRow(
 		.returning();
 
 	await touchProfile(actor.profileId);
+	afterQualificationWrite(name, actor.profileId);
 
 	const row = withParentName(resource, created as unknown as SectionRow, parent.label);
 	// No before-image, because there was no row. The history says one appeared
@@ -1002,6 +1021,7 @@ export async function updateRow(
 		.where(eq(resource.table.id, id));
 
 	await touchProfile(actor.profileId);
+	afterQualificationWrite(name, actor.profileId);
 
 	// The same action name a proposal writes, because it is the same write and
 	// undoes the same way: one history, whoever made the change.
@@ -1159,6 +1179,7 @@ export async function deleteRow(
 
 	await db.delete(resource.table).where(eq(resource.table.id, id));
 	await touchProfile(actor.profileId);
+	afterQualificationWrite(name, actor.profileId);
 	await reapOwnedFiles(resource, found.row);
 
 	// The whole row as the before-image, even though nothing here can put it

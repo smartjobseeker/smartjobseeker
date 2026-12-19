@@ -417,7 +417,9 @@ export const educationUpdateSchema = z.object({
 	start_date: z.string().optional().nullable(),
 	end_date: z.string().optional().nullable(),
 	summary: optionalTrimmedString(10000),
-	tags: z.array(z.string()).optional().nullable()
+	tags: z.array(z.string()).optional().nullable(),
+	// EQF 1-8, set by the applicant; null reads it from study_type.
+	level: z.number().int().min(1).max(8).optional().nullable()
 });
 
 // Work experience update

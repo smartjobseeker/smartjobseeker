@@ -572,7 +572,8 @@ async function importProfileEntities(
 				start_date: toDateString(e.start_date),
 				end_date: toDateString(e.end_date),
 				summary: e.summary || null,
-				tags: toJsonValue(e.tags)
+				tags: toJsonValue(e.tags),
+				level: typeof e.level === 'number' && e.level >= 1 && e.level <= 8 ? e.level : null
 				// Its logo and banner slots are filled later, like the profile photo.
 			})
 			.returning();

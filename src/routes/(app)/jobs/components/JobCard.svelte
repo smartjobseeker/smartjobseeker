@@ -23,6 +23,7 @@
 	import { jobClosing } from '#lib/job-closing.ts';
 	import { adjacentFor, provenanceFor } from '#lib/match-provenance.ts';
 	import { PAY_VERDICT_LABELS, type PayBadge, type PayVerdict } from '#lib/salary/pay-fit.ts';
+	import { missYours, type RequirementMiss } from '#lib/job-requirements.ts';
 
 	interface Job {
 		id: number;
@@ -55,6 +56,8 @@
 		match_summary?: string | null;
 		/** Whether it pays their ask: worked out by the list from the stored ratio. */
 		pay?: PayBadge | null;
+		/** The posting's formal requirements the profile does not show (lib/job-requirements.ts). */
+		requirement_misses?: unknown;
 	}
 
 	interface Props {
@@ -104,6 +107,12 @@
 	}: Props = $props();
 
 	let closing = $derived(jobClosing(job.closes_on));
+	// Only the hard ones get a marker in a list; soft misses show on the job page.
+	let hardMisses = $derived(
+		Array.isArray(match?.requirement_misses)
+			? (match.requirement_misses as RequirementMiss[]).filter((m) => m.severity === 'hard')
+			: []
+	);
 	let saving = $state(false);
 	let rejecting = $state(false);
 
@@ -236,6 +245,14 @@
 							<span class="flex items-center gap-1">
 								<FontAwesomeIcon icon={faGlobe} class="h-3.5 w-3.5 text-[var(--dash-text-muted)]" />
 								{job.job_platform.name}
+							</span>
+						{/if}
+						{#if hardMisses.length > 0}
+							<span
+								class="rounded-full bg-amber-100 px-2 py-0.5 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+								title={hardMisses.map((m) => `“${m.text}” ${missYours(m)}`).join('\n')}
+							>
+								{hardMisses.length === 1 ? 'Missing a requirement' : 'Missing requirements'}
 							</span>
 						{/if}
 						{#if foundForYou}

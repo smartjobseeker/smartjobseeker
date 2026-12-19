@@ -81,6 +81,7 @@ import { forgetCachedRemover } from './posting-removals.ts';
 export const POSTING_READS: ReadonlySet<string> = new Set([
 	'extract_job_data',
 	'extract_job_header',
+	'extract_job_requirements',
 	'split_job_postings',
 	'extract_jobs_from_search_page',
 	'find_next_page_button',

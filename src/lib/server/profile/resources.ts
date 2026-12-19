@@ -902,6 +902,10 @@ export const PROFILE_RESOURCES: Record<ProfileResourceName, ProfileResource> = {
 			institution: { kind: 'string', note: 'the school or university' },
 			area: { kind: 'string', note: 'the field of study' },
 			study_type: { kind: 'string', note: 'the qualification, such as BSc or Minor' },
+			level: {
+				kind: 'int',
+				note: 'its level on the European Qualifications Framework, 1-8: secondary diploma 4, MBO 4 is 4, associate degree 5, bachelor or HBO 6, master or WO 7, PhD 8. Leave it out unless the applicant states it: without it the level is read from the qualification'
+			},
 			location: { kind: 'string' },
 			url: { kind: 'url' },
 			graduation_year: { kind: 'int' },

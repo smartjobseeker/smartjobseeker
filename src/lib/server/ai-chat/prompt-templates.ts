@@ -1620,6 +1620,51 @@ Return only JSON: {"title": {...}|null, "company": {...}|null, "job_poster": {..
 Return the header as JSON.`
 	},
 
+	extract_job_requirements: {
+		// A reading of the posting, not prose: temperature 0 like the other
+		// extraction prompts. Its output caps a match score (lib/job-requirements.ts),
+		// so a requirement read where there is none costs the applicant a job.
+		// The rules below lean that way on purpose: a bare mention is not a level,
+		// and a related field is not an equivalent. Held to the
+		// `extract-job-requirements` llm:smoke case. See
+		// planning/JOB-REQUIREMENTS.md in the ops repo.
+		temperature: 0,
+		system_prompt: `You read the FORMAL requirements of one job posting: the qualifications and conditions a candidate either has or does not have. Skills and experience are read elsewhere; leave them out.
+
+What counts, by kind:
+- education: a diploma or degree, or a level of education ("Bachelor's degree in computer science", "afgeronde hbo-opleiding", "hbo/wo werk- en denkniveau", "MBO 4 diploma").
+- language: a human language the candidate must speak or write ("fluent in Dutch", "uitstekende beheersing van het Engels", "German C1"). Programming languages are skills, never this.
+- certificate: a named professional certification ("AWS Certified Solutions Architect", "PRINCE2", "ISTQB"), not a course or a skill.
+- permit: the right to work or live somewhere, a nationality, a visa ("EU work permit", "must be eligible to work in the UK").
+- licence: a driving licence or another licence to practise ("rijbewijs B", "valid driver's license").
+- clearance: a security clearance or screening ("VOG", "Certificate of Good Conduct", "NATO Secret", "background check").
+- other: another yes-or-no condition on the person, such as a minimum age. Not availability, hours, location, travel or salary.
+
+Not requirements, never return these: technologies, tools, methods, years of experience, soft skills, personality, responsibilities, anything the employer offers.
+
+For each requirement return:
+- kind: one of the kinds above.
+- text: the posting's own words for this one requirement, copied exactly as they appear (a phrase or a bullet, at most about 200 characters). Do not translate, fix or shorten inside the quote.
+- required: false when the posting makes it a plus: under "nice to have", "pré", "bonus", "preferred", "ideally", "a plus", "is een pré", "pluspunt", "bij voorkeur", "preferably". true otherwise, including under "requirements", "wat vragen wij", "you have".
+- allows_equivalent: true only when the posting accepts something other than the qualification itself: "or equivalent", "or equivalent experience", "or comparable", "or demonstrable experience", "werk- en denkniveau", "denkniveau", "aantoonbaar op niveau", "or similar". A related field ("computer science or a related field", "a relevant discipline", "a STEM degree") widens the field, not the level: that alone is false.
+- level, for education, on the European Qualifications Framework: secondary school diploma 4; MBO 2 is 2, MBO 3 is 3, MBO 4 is 4; associate degree 5; bachelor's, "a degree", "university degree", "college degree", HBO, "hbo-niveau" 6; master's, WO, "academic level", "universitair", "academisch" 7; PhD or doctorate 8. A choice between two ("hbo/wo", "bachelor's or master's") is the lower one. null when no level is stated.
+- level, for language, on CEFR as a number: A1 1, A2 2, B1 3, B2 4, C1 5, C2 6. Words map as: basic 2; conversational, working knowledge, "redelijk" 3; good, "goede beheersing", professional working proficiency 4; fluent, excellent, "vloeiend", "uitstekend", "perfect", near-native, business level 5; native, mother tongue, "moedertaal" 6. A level stated as a CEFR code is used as stated. null when the posting names the language with no level ("Dutch required", "English").
+- language: the ISO 639-1 code ("nl", "en", "de") for a language requirement, else null.
+- field: for education, the field of study as written ("computer science, software engineering"); for a certificate or licence, its name ("PRINCE2", "B"). Else null.
+
+Rules:
+- Only what the posting states. Never infer a requirement from the posting's language, the country, the company or the role.
+- One entry per requirement. "Fluent in Dutch and English" is two language entries, both quoting that phrase.
+- The same requirement stated twice is one entry; take the stricter wording only if both are clearly the same requirement.
+- A posting with no formal requirements gets an empty list.
+
+Return only JSON: {"requirements": [{"kind": "...", "text": "...", "required": true, "allows_equivalent": false, "level": 6, "language": null, "field": "..."}]}.`,
+		user_prompt: `POSTING:
+{{posting}}
+
+Return the formal requirements as JSON.`
+	},
+
 	split_job_postings: {
 		// Where each posting starts and ends, not the postings themselves: the
 		// app cuts the text at these lines, so what is stored is what the user
@@ -2124,7 +2169,7 @@ The score runs from 0 to 100:
 - 20-39: Weak match - significant gaps in key requirements
 - 0-19: Poor match - fundamental mismatch in skills, experience, or preferences
 
-You are given how the score was reached: a verdict on each factor, and which of the job's skills the profile shows. Your text must agree with them and with the score. Do not call a weak match strong, and do not name as a strength what a verdict calls a gap.
+You are given how the score was reached: a verdict on each factor, which of the job's skills the profile shows, and the formal requirements (a degree, a language, a certificate) the profile does not show. Your text must agree with them and with the score. Do not call a weak match strong, and do not name as a strength what a verdict calls a gap. Every formal requirement listed as not shown is a gap: name it in the gaps, first if it is marked required, and do not call the match perfect or complete while one is listed.
 
 Base everything on what the candidate demonstrably has, not on skills they could likely learn or that are adjacent to what they know. Be objective and constructive, and specific: name the skills, the experience and the parts of the job you mean. Write in English, whatever language the posting is in.`,
 		user_prompt: `## Candidate Profile
@@ -2165,6 +2210,9 @@ Base everything on what the candidate demonstrably has, not on skills they could
 
 **The job's skills the profile shows:** {{match.matched_skills}}
 **The job's skills it does not show:** {{match.missing_skills}}
+
+**Formal requirements the profile does not show (education, languages, certificates):**
+{{match.requirements}}
 
 ---
 

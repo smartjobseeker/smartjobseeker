@@ -152,6 +152,43 @@ export const extractJobHeaderSchema = z
 	.passthrough();
 
 /**
+ * Schema for extract_job_requirements: the formal requirements one posting
+ * states (lib/job-requirements.ts). Kind and levels are plain types here and
+ * checked by the caller (jobs/requirements.ts), which drops an entry it cannot
+ * use rather than failing the posting: no transforms, so the schema converts
+ * to JSON Schema for structured output on every provider.
+ */
+export const extractJobRequirementsSchema = z
+	.object({
+		requirements: z
+			.array(
+				z
+					.object({
+						kind: z
+							.string()
+							.describe('education, language, certificate, permit, licence, clearance or other'),
+						text: z.string().describe("The posting's own words for it, copied exactly"),
+						required: z.boolean().describe('False when the posting makes it a plus'),
+						allows_equivalent: z
+							.boolean()
+							.describe('True when the posting accepts something else in its place'),
+						level: z
+							.number()
+							.nullable()
+							.optional()
+							.describe('Education: EQF 1-8. Language: CEFR 1-6. Null when not stated'),
+						language: optionalNullableString().describe('Language: ISO 639-1 code'),
+						field: optionalNullableString().describe(
+							'Education: the field of study. Certificate or licence: its name'
+						)
+					})
+					.passthrough()
+			)
+			.describe('Every formal requirement, once each; empty when the posting states none')
+	})
+	.passthrough();
+
+/**
  * Schema for split_job_postings — where each posting in a pasted text or file
  * starts and ends, by line number (see jobs/split-postings.ts). Lines, not
  * text: the app cuts the input itself, so a posting is stored as given.
@@ -1025,6 +1062,7 @@ export const aiPromptSchemas = {
 	extract_job_data: extractJobDataSchema,
 	split_job_postings: splitJobPostingsSchema,
 	extract_job_header: extractJobHeaderSchema,
+	extract_job_requirements: extractJobRequirementsSchema,
 	derive_record_metadata: deriveRecordMetadataSchema,
 	digest_activity_entry: digestActivityEntrySchema,
 	summarize_application: summarizeApplicationSchema,

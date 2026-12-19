@@ -381,7 +381,8 @@ export async function listJobs(
 						adjacent_skills: m.adjacent_skills,
 						match_summary: m.match_summary,
 						pay_ratio: m.pay_ratio,
-						pay_ask: m.pay_ask
+						pay_ask: m.pay_ask,
+						requirement_misses: m.requirement_misses
 					}
 				])
 			);
@@ -440,7 +441,8 @@ export async function listJobs(
 					adjacent_skills: true,
 					match_summary: true,
 					pay_ratio: true,
-					pay_ask: true
+					pay_ask: true,
+					requirement_misses: true
 				}
 			});
 

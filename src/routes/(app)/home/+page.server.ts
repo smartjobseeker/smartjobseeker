@@ -314,6 +314,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 			matched_skills: m.matched_skills,
 			skill_match_percentage: m.skill_match_percentage,
 			pay: payBadge(m.pay_ratio, m.pay_ask, payTolerance),
+			requirement_misses: m.requirement_misses,
 			job: m.job!
 		}));
 

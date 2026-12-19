@@ -13,6 +13,7 @@
 	import ConfirmModal from '../../../components/ConfirmModal.svelte';
 	import DeleteEntry from '../../../components/DeleteEntry.svelte';
 	import Card from '../../../../components/Card.svelte';
+	import { eqfOfStudyType } from '#lib/job-requirements.ts';
 
 	let { data }: { data: PageData } = $props();
 
@@ -34,6 +35,7 @@
 	let editInstitution = $state(loadedBasics.institution);
 	let editArea = $state(loadedBasics.area);
 	let editStudyType = $state(loadedBasics.studyType);
+	let editLevel = $state(loadedBasics.level);
 	let editLocation = $state(loadedBasics.location);
 	let editUrl = $state(loadedBasics.url);
 	let editGraduationYear = $state(loadedBasics.graduationYear);
@@ -63,6 +65,8 @@
 		startDate: string;
 		endDate: string;
 		summary: string;
+		/** EQF 1-8 as a string, or "" to read it from the degree type. */
+		level: string;
 	};
 	/** A loaded entry as the form holds it. */
 	function basicsOf(e: PageData['education']): EducationBasics {
@@ -75,7 +79,8 @@
 			graduationYear: e.graduation_year?.toString() || '',
 			startDate: formatDate(e.start_date),
 			endDate: formatDate(e.end_date),
-			summary: e.summary || ''
+			summary: e.summary || '',
+			level: e.level ? String(e.level) : ''
 		};
 	}
 	/** Form state as the API expects it. Both sides of the diff go through here. */
@@ -89,7 +94,8 @@
 			graduation_year: v.graduationYear || null,
 			start_date: v.startDate || null,
 			end_date: v.endDate || null,
-			summary: v.summary
+			summary: v.summary,
+			level: v.level ? Number(v.level) : null
 		};
 	}
 	const basicsField = autoSaveField<EducationBasics>({
@@ -120,6 +126,7 @@
 			editStartDate = v.startDate;
 			editEndDate = v.endDate;
 			editSummary = v.summary;
+			editLevel = v.level;
 		},
 		equal: recordsEqual,
 		debounceMs: 700
@@ -134,9 +141,25 @@
 			graduationYear: editGraduationYear,
 			startDate: editStartDate,
 			endDate: editEndDate,
-			summary: editSummary
+			summary: editSummary,
+			level: editLevel
 		})
 	);
+
+	// What a posting's education requirement is held against
+	// (lib/job-requirements.ts). Left on "read from the degree type", the level
+	// follows the text as it is edited.
+	const LEVELS: { value: string; label: string }[] = [
+		{ value: '1', label: '1: primary education, MBO 1' },
+		{ value: '2', label: '2: lower secondary (VMBO, GCSE), MBO 2' },
+		{ value: '3', label: '3: MBO 3' },
+		{ value: '4', label: '4: upper secondary (HAVO, VWO, A-levels), MBO 4' },
+		{ value: '5', label: '5: associate degree, short-cycle higher education' },
+		{ value: '6', label: "6: bachelor's, HBO" },
+		{ value: '7', label: "7: master's, WO master" },
+		{ value: '8', label: '8: doctorate (PhD)' }
+	];
+	let readLevel = $derived(eqfOfStudyType(editStudyType, editArea));
 </script>
 
 <svelte:head>
@@ -214,6 +237,30 @@
 					bind:value={editStudyType}
 					placeholder="e.g., Bachelor's, Master's, PhD"
 				/>
+
+				<div>
+					<label for="edit-level" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
+						Level
+					</label>
+					<select
+						id="edit-level"
+						bind:value={editLevel}
+						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
+					>
+						<option value="">
+							{readLevel
+								? `Read from the degree type: ${LEVELS[readLevel - 1].label}`
+								: 'Read from the degree type: not recognised'}
+						</option>
+						{#each LEVELS as level (level.value)}
+							<option value={level.value}>{level.label}</option>
+						{/each}
+					</select>
+					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
+						On the European Qualifications Framework. Job matches use it to check a posting's
+						education requirement.
+					</p>
+				</div>
 
 				<div>
 					<label for="edit-location" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">

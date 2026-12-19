@@ -29,6 +29,7 @@
 		adjacent_skills?: unknown;
 		match_summary?: string | null;
 		pay?: PayBadge | null;
+		requirement_misses?: unknown;
 	}
 
 	interface MatchItem {
@@ -48,6 +49,8 @@
 		skill_match_percentage: number | null;
 		/** Optional for the same reason: only a caller that knows the tolerance has one. */
 		pay?: PayBadge | null;
+		/** Optional for the same reason. */
+		requirement_misses?: unknown;
 		job: Job;
 	}
 
@@ -121,7 +124,8 @@
 			matched_skill_details: item.matched_skill_details,
 			adjacent_skills: item.adjacent_skills,
 			match_summary: item.match_summary,
-			pay: item.pay
+			pay: item.pay,
+			requirement_misses: item.requirement_misses
 		};
 	}
 </script>

@@ -520,6 +520,7 @@ export async function buildProfileExport(
 			url: edu.url || undefined,
 			area: edu.area || undefined,
 			study_type: edu.study_type || undefined,
+			level: edu.level ?? null,
 			graduation_year: edu.graduation_year,
 			start_date: formatDate(edu.start_date),
 			end_date: formatDate(edu.end_date),

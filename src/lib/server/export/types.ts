@@ -587,6 +587,8 @@ export interface ExportedEducation {
 	url?: string;
 	area?: string;
 	study_type?: string;
+	/** EQF 1-8, when the applicant set it (`education.level`). */
+	level?: number | null;
 	graduation_year?: number | null;
 	start_date?: string | null;
 	end_date?: string | null;

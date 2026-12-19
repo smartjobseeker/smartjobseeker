@@ -381,6 +381,8 @@ export const EDUCATION_COLUMNS = {
 	end_date: true,
 	summary: true,
 	tags: true,
+	// The applicant's own correction of the level read from `study_type`.
+	level: true,
 	// Renditions by source id, mapped on import like `profile_photo_id`.
 	logo_id: true,
 	banner_id: true
@@ -627,7 +629,11 @@ export const JOB_COLUMNS = {
 	// Written from the description on demand, and again on the other side.
 	description_compact: false,
 	description_compact_hash: false,
-	description_compact_status: false
+	description_compact_status: false,
+	// The same: read from the posting when it is next matched.
+	requirements: false,
+	requirements_hash: false,
+	requirements_status: false
 } as const satisfies Decided<typeof jobs>;
 
 /**

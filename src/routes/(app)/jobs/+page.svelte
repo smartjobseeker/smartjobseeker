@@ -155,7 +155,8 @@
 			matched_skills: m.matched_skills as string[] | null,
 			matched_skill_details: m.matched_skill_details,
 			adjacent_skills: m.adjacent_skills,
-			match_summary: m.match_summary as string | null
+			match_summary: m.match_summary as string | null,
+			requirement_misses: m.requirement_misses
 		};
 	}
 

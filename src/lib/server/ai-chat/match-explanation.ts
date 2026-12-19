@@ -20,6 +20,7 @@ import { runProfileAiChat } from './job-utils';
 import { factorVerdicts, type ScoreFactors } from './match-decisions';
 import { type MatchPreferences, matchPromptVariables } from './match-variables';
 import { NON_FIT_FIELDS } from './profile-data';
+import { missYours, type RequirementMiss } from '#lib/job-requirements.ts';
 
 export const EXPLAIN_MATCH_PROMPT = 'explain_job_match';
 
@@ -59,6 +60,25 @@ export function skillsByMatch(
 	const credited = new Set(shown.map((skill) => skill.toLowerCase()));
 	const asked = [...strings(job.skills_required), ...strings(job.skills_preferred)];
 	return { shown, missing: asked.filter((skill) => !credited.has(skill.toLowerCase())) };
+}
+
+/**
+ * The posting's formal requirements the profile does not show
+ * (lib/job-requirements.ts), as the prompt reads them, one per line. A
+ * required one says so, so the text can lead with it. Check items (a permit, a
+ * licence) are left out: the profile cannot answer them either way.
+ */
+export function requirementLines(misses: RequirementMiss[] | null | undefined): string {
+	const shown = (misses ?? []).filter((m) => m.severity !== 'check');
+	if (shown.length === 0) return '- none';
+	return shown
+		.map((m) => {
+			const yours = missYours(m);
+			const weight =
+				m.severity === 'hard' ? 'required' : 'a plus, or the posting accepts an equivalent';
+			return `- "${m.text}" (${weight}${yours ? `. ${yours}` : ''})`;
+		})
+		.join('\n');
 }
 
 const NO_PREFERENCES: MatchPreferences = {
@@ -132,7 +152,8 @@ async function explain(profileId: number, jobId: number): Promise<MatchExplanati
 		'match.score': String(match.score),
 		'match.factors': factorLines(match.score_factors as ScoreFactors | null),
 		'match.matched_skills': skills.shown.join(', ') || 'none',
-		'match.missing_skills': skills.missing.join(', ') || 'none'
+		'match.missing_skills': skills.missing.join(', ') || 'none',
+		'match.requirements': requirementLines(match.requirement_misses)
 	};
 
 	const result = await runProfileAiChat<MatchExplanation>(

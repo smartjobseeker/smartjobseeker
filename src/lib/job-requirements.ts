@@ -68,7 +68,10 @@ export interface RequirementMiss {
 	/** The posting's words. */
 	text: string;
 	severity: MissSeverity;
-	/** What the profile shows instead, for the sentence the job page writes. */
+	/**
+	 * What the profile shows instead, short: "MBO level 4 (EQF 4)",
+	 * "conversational", "none". `missYours` makes it a sentence.
+	 */
 	has?: string;
 }
 
@@ -80,7 +83,12 @@ export interface Qualifications {
 	studying: { level: number; label: string } | null;
 	/** Whether the profile lists any education at all. */
 	hasEducation: boolean;
-	languages: { code: string | null; name: string; level: number | null; proficiency: string | null }[];
+	languages: {
+		code: string | null;
+		name: string;
+		level: number | null;
+		proficiency: string | null;
+	}[];
 	certificates: string[];
 }
 
@@ -152,10 +160,61 @@ const DEFAULT_LANGUAGE_LEVEL = 3;
  * a table to keep; the list is the languages postings here ask for.
  */
 const LANGUAGE_CODES = [
-	'ar', 'bg', 'bn', 'ca', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'fa', 'fi', 'fr', 'ga',
-	'he', 'hi', 'hr', 'hu', 'id', 'is', 'it', 'ja', 'ko', 'lt', 'lv', 'ms', 'mt', 'nl', 'no',
-	'nb', 'pa', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sq', 'sr', 'sv', 'sw', 'ta', 'th', 'tl',
-	'tr', 'uk', 'ur', 'vi', 'zh', 'fy', 'lb', 'eu', 'gl', 'cy'
+	'ar',
+	'bg',
+	'bn',
+	'ca',
+	'cs',
+	'da',
+	'de',
+	'el',
+	'en',
+	'es',
+	'et',
+	'fa',
+	'fi',
+	'fr',
+	'ga',
+	'he',
+	'hi',
+	'hr',
+	'hu',
+	'id',
+	'is',
+	'it',
+	'ja',
+	'ko',
+	'lt',
+	'lv',
+	'ms',
+	'mt',
+	'nl',
+	'no',
+	'nb',
+	'pa',
+	'pl',
+	'pt',
+	'ro',
+	'ru',
+	'sk',
+	'sl',
+	'sq',
+	'sr',
+	'sv',
+	'sw',
+	'ta',
+	'th',
+	'tl',
+	'tr',
+	'uk',
+	'ur',
+	'vi',
+	'zh',
+	'fy',
+	'lb',
+	'eu',
+	'gl',
+	'cy'
 ];
 
 let namesToCodes: Map<string, string> | null = null;
@@ -214,19 +273,30 @@ export function languageName(code: string): string {
  * Unsure readings go up, not down: a plain "MBO" is level 4, the highest MBO,
  * because a level read too low makes a miss the applicant does not have.
  */
-export function eqfOfStudyType(studyType: string | null | undefined, area?: string | null): number | null {
+export function eqfOfStudyType(
+	studyType: string | null | undefined,
+	area?: string | null
+): number | null {
 	const text = `${studyType ?? ''} ${area ?? ''}`.toLowerCase();
 	if (!text.trim()) return null;
 	const has = (re: RegExp) => re.test(text);
 
 	if (has(/\b(ph\.? ?d|doctor(ate|al)?|promotie|doctoraat|dphil)\b/)) return 8;
 	if (has(/\b(master|masters|msc|m\.sc|ma|m\.a|mba|meng|llm|mphil|drs|wo[- ]?master)\b/)) return 7;
-	if (has(/\b(bachelor|bsc|b\.sc|ba|b\.a|beng|bba|llb|hbo|wo|university degree|undergraduate|licenciatura|laurea|licence|bachelor's)\b/))
+	if (
+		has(
+			/\b(bachelor|bsc|b\.sc|ba|b\.a|beng|bba|llb|hbo|wo|university degree|undergraduate|licenciatura|laurea|licence|bachelor's)\b/
+		)
+	)
 		return 6;
 	if (has(/\b(associate( degree)?|ad|hnd|foundation degree|post[- ]?secondary)\b/)) return 5;
 	const mbo = text.match(/\bmbo\b(?:[^0-9]{0,12}([1-4]))?/);
 	if (mbo) return mbo[1] ? Number(mbo[1]) : 4;
-	if (has(/\b(vwo|havo|gymnasium|atheneum|abitur|baccalaur[eé]at|a[- ]levels?|high school|secondary school|matura|ib diploma|ged)\b/))
+	if (
+		has(
+			/\b(vwo|havo|gymnasium|atheneum|abitur|baccalaur[eé]at|a[- ]levels?|high school|secondary school|matura|ib diploma|ged)\b/
+		)
+	)
 		return 4;
 	if (has(/\b(vmbo|mavo|gcse|lower secondary)\b/)) return 2;
 	if (has(/\b(primary|basisonderwijs|basisschool|elementary)\b/)) return 1;
@@ -248,7 +318,7 @@ function judgeEducation(req: JobRequirement, q: Qualifications): RequirementMiss
 			kind: 'education',
 			text: req.text,
 			severity: 'check',
-			has: q.hasEducation ? 'your education has no level set' : 'no education on your profile'
+			has: q.hasEducation ? 'no level set' : 'none listed'
 		};
 	}
 	if (q.education.level >= wanted) return null;
@@ -273,9 +343,7 @@ function judgeLanguage(req: JobRequirement, q: Qualifications): RequirementMiss 
 		kind: 'language',
 		text: req.text,
 		severity: req.required ? 'hard' : 'soft',
-		has: held
-			? `${held.name}: ${held.proficiency ?? cefrName(held.level ?? 0)}`
-			: `no ${languageName(code)} on your profile`
+		has: held ? (held.proficiency ?? cefrName(held.level ?? 0)) : 'none'
 	};
 }
 
@@ -344,6 +412,23 @@ export function judgeRequirements(
 	}
 	const order: Record<MissSeverity, number> = { hard: 0, soft: 1, check: 2 };
 	return misses.sort((a, b) => order[a.severity] - order[b.severity]);
+}
+
+/** What the profile shows against a miss, as a sentence for the job page. */
+export function missYours(miss: RequirementMiss): string {
+	switch (miss.kind) {
+		case 'education':
+			if (miss.has === 'no level set')
+				return 'Your education has no level set, so this could not be checked.';
+			if (miss.has === 'none listed') return 'Your profile lists no education.';
+			return miss.has ? `Your highest: ${miss.has}.` : '';
+		case 'language':
+			return miss.has === 'none' || !miss.has ? 'Not among your languages.' : `Yours: ${miss.has}.`;
+		case 'certificate':
+			return 'Not among your certificates.';
+		default:
+			return '';
+	}
 }
 
 /** Whether two lists of misses say the same thing, for writing only what changed. */
