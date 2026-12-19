@@ -5,6 +5,34 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.65.0] - 2026-12-19
+
+25 commits since v0.64.0.
+
+### Added
+
+- Matching checks a posting's formal requirements against your profile, and a hard requirement miss caps the match score
+- Matches show the requirements they miss
+
+### Changed
+
+- A role's page is divided into tabs, with Cheat Sheets and Business set apart from the CV's tabs
+- Nested tab bars show as pills, then as primary-coloured folder tabs on a phone, and as underlined tabs where they fit
+- Nested tab sections form one box on every width, with rounded top corners on wider screens
+- Tabbed pages run edge to edge on a phone, with pill tabs stacked in even rows instead of scrolling
+- Home shows active applications as the list's cards, top five
+
+### Fixed
+
+- Square corners no longer show under a nested tab box's rounded top
+- Bars fit more folder tabs on a row, and three nested folder tabs fit a phone's row with their icons
+- A tab bar's aside sits on its own line on a phone
+- A tabbed page's sections have one line between them on a phone
+
+### Removed
+
+- The Stories tab is gone; stories now live on their role
+
 ## [0.64.0] - 2026-12-18
 
 16 commits since v0.63.1.
