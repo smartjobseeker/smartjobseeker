@@ -1,10 +1,10 @@
 <script lang="ts">
 	/**
 	 * Where a side project shows, and what it shows there: the Resume, CV and
-	 * Site switches, the featured card, and the logo on its featured slide.
-	 * Details keeps what the project is and Materials what there is about it;
-	 * this tab is how it goes out. The screenshots, though they go out too, are
-	 * on Materials with the project's other files and pictures.
+	 * Site switches and the featured card. Details keeps what the project is
+	 * and Materials what there is about it; this tab is how it goes out. The
+	 * logo and screenshots, though they go out too, are on Materials, where
+	 * every picture of a role or a project is.
 	 *
 	 * Each write is a PATCH of the fields it changes, with the values this page
 	 * last saw as `expected`, so a stale tab is refused rather than writing over
@@ -13,13 +13,12 @@
 	 */
 	import type { PageData } from './$types';
 	import { untrack } from 'svelte';
-	import { invalidate, refreshAll } from '$app/navigation';
+	import { invalidate } from '$app/navigation';
 	import { remountOnAppliedChange } from '#lib/components/applied-change-editors.ts';
 	import { arraysEqual, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import { asTagList, featuringOf } from '#lib/profile-visibility.ts';
 	import { projectDetailDep } from '#lib/project-detail.ts';
 	import { cardFallbacks } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
-	import ProjectLogo from '../../../../components/ProjectLogo.svelte';
 	import ProjectVisibility from '../../../../components/ProjectVisibility.svelte';
 
 	let { data }: { data: PageData } = $props();
@@ -59,7 +58,6 @@
 		refresh();
 	}
 
-	let logoUrl = $state(loaded.logoUrl);
 	let error = $state<string | null>(null);
 
 	/**
@@ -151,13 +149,5 @@
 		{fallbackResult}
 		onCard={saveCard}
 		{error}
-	/>
-
-	<ProjectLogo
-		entityType="side_project"
-		entityId={data.project.id}
-		bind:logoUrl
-		logoNote="The logo goes on the project's slide when it is featured on your site."
-		onChanged={() => void refreshAll()}
 	/>
 </div>

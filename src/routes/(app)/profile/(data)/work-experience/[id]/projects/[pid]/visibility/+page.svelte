@@ -1,10 +1,10 @@
 <script lang="ts">
 	/**
 	 * Where a role project shows, and what it shows there: the Resume, CV and
-	 * Site switches, the featured card, and the logo on its featured slide.
-	 * Details keeps what the project is and Materials what there is about it;
-	 * this tab is how it goes out. The screenshots, though they go out too, are
-	 * on Materials with the project's other files and pictures.
+	 * Site switches and the featured card. Details keeps what the project is
+	 * and Materials what there is about it; this tab is how it goes out. The
+	 * logo and screenshots, though they go out too, are on Materials, where
+	 * every picture of a role or a project is.
 	 *
 	 * It writes the same row as Details, through its own `sectionRows` store
 	 * with the project as its one row. The two never hold the row at once (each
@@ -13,11 +13,10 @@
 	 */
 	import type { PageData } from './$types';
 	import { untrack } from 'svelte';
-	import { invalidate, refreshAll } from '$app/navigation';
+	import { invalidate } from '$app/navigation';
 	import { projectDetailDep } from '#lib/project-detail.ts';
 	import { cardFallbacks } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
 	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
-	import ProjectLogo from '../../../../../../components/ProjectLogo.svelte';
 	import ProjectVisibility from '../../../../../../components/ProjectVisibility.svelte';
 	import {
 		blankProject,
@@ -53,8 +52,6 @@
 
 	const row = $derived(store.rows[0]);
 
-	let logoUrl = $state(loaded.logoUrl);
-
 	// Written through the row's own save and flushed at once: a switch has no
 	// next keystroke to carry it.
 	function save(patch: Partial<ProjectData>) {
@@ -78,13 +75,5 @@
 				...('featured_summary' in patch ? { featured_summary: patch.featured_summary ?? '' } : {}),
 				...('featured_result' in patch ? { featured_result: patch.featured_result ?? '' } : {})
 			})}
-	/>
-
-	<ProjectLogo
-		entityType="work_experience_project"
-		entityId={data.project.id}
-		bind:logoUrl
-		logoNote="The logo goes on the project's slide when it is featured on your site, in place of the employer's."
-		onChanged={() => void refreshAll()}
 	/>
 </div>

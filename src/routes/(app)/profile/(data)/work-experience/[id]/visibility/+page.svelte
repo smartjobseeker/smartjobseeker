@@ -1,8 +1,9 @@
 <script lang="ts">
 	/**
 	 * Where a role shows, and what it shows there: featured on the site with
-	 * its card, the CV versions it prints on, and the logo and banner the site
-	 * uses. Details keeps what the role is; this tab is how it goes out.
+	 * its card, and the CV versions it prints on. Details keeps what the role
+	 * is; this tab is how it goes out. The logo and banner are on Materials,
+	 * where every picture of a role or a project is.
 	 *
 	 * It writes the same row as Details, through the same PATCH. The two never
 	 * hold the row at once (each tab is a route), and each write carries only
@@ -10,9 +11,6 @@
 	 */
 	import type { PageData } from './$types';
 	import { untrack } from 'svelte';
-	import { invalidate } from '$app/navigation';
-	import { roleDetailDep } from '#lib/project-detail.ts';
-	import MediaUpload from '#lib/components/MediaUpload.svelte';
 	import VersionTags from '#lib/components/VersionTags.svelte';
 	import FeaturedSwitch from '#lib/components/FeaturedSwitch.svelte';
 	import FeaturedCardFields from '#lib/components/FeaturedCardFields.svelte';
@@ -39,8 +37,6 @@
 	const loadedFeaturing = featuringOf(loaded.experience);
 	const roleId = loaded.experience.id;
 
-	let logoUrl = $state(loaded.logoUrl);
-	let bannerUrl = $state(loaded.bannerUrl);
 	let editTags = $state<string[]>(
 		Array.isArray(loaded.experience.tags) ? (loaded.experience.tags as string[]) : []
 	);
@@ -105,12 +101,6 @@
 			cardError = e instanceof Error ? e.message : 'Could not save that';
 		}
 	}
-
-	/** The header above the tabs shows the logo. */
-	function logoChanged(url: string | null) {
-		logoUrl = url;
-		void invalidate(roleDetailDep(roleId));
-	}
 </script>
 
 <div class="space-y-6">
@@ -145,40 +135,5 @@
 			stored={data.experience.tags}
 			embedded
 		/>
-	</Card>
-
-	<Card padding="lg">
-		<h2 class="mb-2 text-lg font-semibold text-[var(--dash-text)]">Portfolio Images</h2>
-		<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
-			These images are used for your portfolio display. They are not required for job search or
-			scoring.
-		</p>
-		<div class="flex gap-6">
-			<div class="max-w-xs">
-				<MediaUpload
-					entityType="work_experience"
-					entityId={roleId}
-					field="logo"
-					currentUrl={logoUrl}
-					label="Company Logo"
-					showHint={false}
-					onUpload={logoChanged}
-					onDelete={() => logoChanged(null)}
-				/>
-			</div>
-			<div class="flex-1">
-				<MediaUpload
-					entityType="work_experience"
-					entityId={roleId}
-					field="banner"
-					currentUrl={bannerUrl}
-					label="Company Banner"
-					showHint={false}
-					onUpload={(url) => (bannerUrl = url)}
-					onDelete={() => (bannerUrl = null)}
-				/>
-			</div>
-		</div>
-		<p class="mt-3 text-xs text-[var(--dash-text-secondary)]">JPEG, PNG, WebP, or GIF. Max 5MB.</p>
 	</Card>
 </div>

@@ -62,7 +62,7 @@
 				Original files aren't stored and secrets are redacted. Images are kept as they are, private
 				to you, for your own record of the work. For pictures on your portfolio site, use
 				<a href="#screenshots" class="text-[var(--dash-primary)] hover:underline">Screenshots</a>
-				further down this tab.
+				at the top of this tab.
 			</p>
 		</InfoTip>
 	</div>

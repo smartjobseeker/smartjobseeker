@@ -1,12 +1,15 @@
 <script lang="ts">
 	/**
-	 * A project's pictures for the site: its screenshots, in order, the first
-	 * of them the cover. Shared by side projects and a role's projects (sjs-ops
-	 * planning/PROJECT-GALLERY.md), on the project's Materials tab beside the
-	 * files and links. They are the one thing on that tab that goes public, so
-	 * the card says so where it can be seen, not only in its InfoTip. The
-	 * project's logo is only used on its featured slide, so it has a card of its
-	 * own on Where it shows (`ProjectLogo`).
+	 * A project's pictures for the site, side by side in one card: its logo,
+	 * for the project that has a mark of its own, and its screenshots, in
+	 * order, the first of them the cover. Shared by side projects and a role's
+	 * projects (sjs-ops planning/PROJECT-GALLERY.md), first on the project's
+	 * Materials tab, where every picture of a role or a project is, ahead of
+	 * the links and files. They are the one thing on that tab that goes public,
+	 * so the card says so where it can be seen, not only in its InfoTip.
+	 *
+	 * The logo is one slot, saved by `MediaUpload` on its own; it goes on the
+	 * project's slide when the project is featured.
 	 *
 	 * Every change is saved at once, a drag included, through
 	 * `/api/media/<type>/<id>/gallery`; `onChanged` is for a page that shows a
@@ -21,6 +24,7 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faGripVertical, faImage, faStar, faTimes } from '@fortawesome/free-solid-svg-icons';
 	import MediaPicker from '#lib/components/media/MediaPicker.svelte';
+	import MediaUpload from '#lib/components/MediaUpload.svelte';
 	import ImageLightbox from '#lib/components/media/ImageLightbox.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { PROJECT_IMAGE_SPEC, type Crop, type ProjectImageView } from '#lib/media-library.ts';
@@ -32,10 +36,21 @@
 		entityId: number;
 		/** The screenshots as the page loaded them, in order. */
 		images: ProjectImageView[];
+		/** The logo as the page loaded it; the card keeps it from then on. */
+		logoUrl: string | null;
+		/** Where the logo goes, said in the card's InfoTip. */
+		logoNote: string;
 		onChanged?: () => void;
 	}
 
-	let { entityType, entityId, images, onChanged }: Props = $props();
+	let {
+		entityType,
+		entityId,
+		images,
+		logoUrl = $bindable(),
+		logoNote,
+		onChanged
+	}: Props = $props();
 
 	const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,image/svg+xml,image/avif,image/tiff';
 	const flipMs = 150;
@@ -154,13 +169,16 @@
 <Card padding="lg">
 	<div class="mb-1 flex items-center gap-2">
 		<h2 id="screenshots" class="scroll-mt-24 text-lg font-semibold text-[var(--dash-text)]">
-			Screenshots
+			Logo and screenshots
 		</h2>
-		<InfoTip label="About screenshots">
+		<InfoTip label="About the logo and screenshots">
 			<p>
-				Pictures of the project for your portfolio site, not used for job search or scoring. The
-				first is the cover; drag one by its grip to change the order, or click it to see it full
-				size.
+				Pictures of the project for your portfolio site, not used for job search or scoring.
+				{logoNote}
+			</p>
+			<p>
+				The first screenshot is the cover; drag one by its grip to change the order, or click it to
+				see it full size.
 			</p>
 			<p>
 				An image you add under Files &amp; source code instead stays private to you, as evidence of
@@ -178,127 +196,151 @@
 		<p class="mb-3 text-sm text-[var(--dash-error)]">{error}</p>
 	{/if}
 
-	<div class="flex flex-wrap items-start gap-3">
-		{#if gallery.length > 0}
-			<div
-				class="flex flex-wrap gap-3"
-				use:dragHandleZone={{
-					items: gallery,
-					flipDurationMs: flipMs,
-					type: `gallery-${entityType}-${entityId}`,
-					dragDisabled: busy,
-					dropTargetStyle: {}
+	<div class="flex flex-wrap items-start gap-6">
+		<div class="shrink-0">
+			<MediaUpload
+				{entityType}
+				{entityId}
+				field="logo"
+				currentUrl={logoUrl}
+				label="Logo"
+				showHint={false}
+				onUpload={(url) => {
+					logoUrl = url;
+					onChanged?.();
 				}}
-				onconsider={handleConsider}
-				onfinalize={handleFinalize}
-			>
-				{#each gallery as tile, i (tile.id)}
-					<figure animate:flip={{ duration: flipMs }} class="group relative m-0">
-						<button
-							type="button"
-							onclick={() => (previewIndex = i)}
-							class="block cursor-zoom-in rounded-lg"
-							title="View full size"
-						>
-							<img
-								src={tile.url}
-								alt={tile.alt || `Screenshot ${i + 1}`}
-								class="h-28 w-44 rounded-lg border-2 object-cover {i === 0
-									? 'border-[var(--dash-primary)]'
-									: 'border-[var(--dash-border)]'}"
-							/>
-						</button>
-						{#if i === 0}
-							<span
-								class="absolute top-1.5 left-1.5 rounded bg-[var(--dash-primary)] px-1.5 py-0.5 text-[10px] font-semibold text-white"
-							>
-								Cover
-							</span>
-						{/if}
-						<span
-							use:dragHandle
-							class="absolute top-1.5 right-1.5 flex h-6 w-6 cursor-grab touch-none items-center justify-center rounded bg-black/50 text-white opacity-70 transition-opacity group-hover:opacity-100 hover:bg-black/70 focus-visible:opacity-100 active:cursor-grabbing"
-							aria-label="Drag screenshot {i + 1} to reorder"
-							title="Drag to reorder"
-						>
-							<FontAwesomeIcon icon={faGripVertical} class="h-3 w-3" />
-						</span>
-						<figcaption
-							class="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
-						>
-							{#if i > 0}
+				onDelete={() => {
+					logoUrl = null;
+					onChanged?.();
+				}}
+			/>
+		</div>
+
+		<div class="min-w-0 flex-1 space-y-2">
+			<span class="block text-sm font-medium text-[var(--dash-text)]">Screenshots</span>
+			<div class="flex flex-wrap items-start gap-3">
+				{#if gallery.length > 0}
+					<div
+						class="flex flex-wrap gap-3"
+						use:dragHandleZone={{
+							items: gallery,
+							flipDurationMs: flipMs,
+							type: `gallery-${entityType}-${entityId}`,
+							dragDisabled: busy,
+							dropTargetStyle: {}
+						}}
+						onconsider={handleConsider}
+						onfinalize={handleFinalize}
+					>
+						{#each gallery as tile, i (tile.id)}
+							<figure animate:flip={{ duration: flipMs }} class="group relative m-0">
 								<button
 									type="button"
-									onclick={() => makeCover(tile)}
-									disabled={busy}
-									class="pointer-events-auto flex h-6 items-center gap-1 rounded bg-black/60 px-1.5 text-[11px] text-white hover:bg-black/80"
+									onclick={() => (previewIndex = i)}
+									class="block cursor-zoom-in rounded-lg"
+									title="View full size"
 								>
-									<FontAwesomeIcon icon={faStar} class="h-2.5 w-2.5" />
-									Make cover
+									<img
+										src={tile.url}
+										alt={tile.alt || `Screenshot ${i + 1}`}
+										class="h-28 w-44 rounded-lg border-2 object-cover {i === 0
+											? 'border-[var(--dash-primary)]'
+											: 'border-[var(--dash-border)]'}"
+									/>
 								</button>
-							{/if}
-							<button
-								type="button"
-								onclick={() => remove(tile)}
-								disabled={busy}
-								class="pointer-events-auto ml-auto flex h-6 w-6 items-center justify-center rounded bg-[var(--dash-error)] text-white hover:opacity-80"
-								aria-label="Remove screenshot {i + 1}"
-								title="Remove"
-							>
-								<FontAwesomeIcon icon={faTimes} class="h-3 w-3" />
-							</button>
-						</figcaption>
-					</figure>
-				{/each}
-			</div>
-		{/if}
-
-		<div class="flex flex-col gap-1.5">
-			<label
-				for={inputId}
-				ondrop={handleDrop}
-				ondragover={(e) => {
-					if (!e.dataTransfer?.types.includes('Files')) return;
-					e.preventDefault();
-					dragging = true;
-				}}
-				ondragleave={() => (dragging = false)}
-				class="relative flex h-28 w-44 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed text-center transition-colors {dragging
-					? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/5'
-					: 'border-[var(--dash-border)] hover:border-[var(--dash-primary)]/50'}"
-			>
-				{#if uploading > 0}
-					<Spinner size="w-6 h-6" color="var(--dash-primary)" />
-					<span class="mt-1 text-xs text-[var(--dash-text-muted)]">
-						{uploading === 1 ? 'Uploading' : `${uploading} to go`}
-					</span>
-				{:else}
-					<FontAwesomeIcon icon={faImage} class="mb-1 h-6 w-6 text-[var(--dash-text-muted)]" />
-					<span class="text-xs text-[var(--dash-text-muted)]">
-						{gallery.length ? 'Add screenshots' : 'Upload screenshots'}
-					</span>
+								{#if i === 0}
+									<span
+										class="absolute top-1.5 left-1.5 rounded bg-[var(--dash-primary)] px-1.5 py-0.5 text-[10px] font-semibold text-white"
+									>
+										Cover
+									</span>
+								{/if}
+								<span
+									use:dragHandle
+									class="absolute top-1.5 right-1.5 flex h-6 w-6 cursor-grab touch-none items-center justify-center rounded bg-black/50 text-white opacity-70 transition-opacity group-hover:opacity-100 hover:bg-black/70 focus-visible:opacity-100 active:cursor-grabbing"
+									aria-label="Drag screenshot {i + 1} to reorder"
+									title="Drag to reorder"
+								>
+									<FontAwesomeIcon icon={faGripVertical} class="h-3 w-3" />
+								</span>
+								<figcaption
+									class="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+								>
+									{#if i > 0}
+										<button
+											type="button"
+											onclick={() => makeCover(tile)}
+											disabled={busy}
+											class="pointer-events-auto flex h-6 items-center gap-1 rounded bg-black/60 px-1.5 text-[11px] text-white hover:bg-black/80"
+										>
+											<FontAwesomeIcon icon={faStar} class="h-2.5 w-2.5" />
+											Make cover
+										</button>
+									{/if}
+									<button
+										type="button"
+										onclick={() => remove(tile)}
+										disabled={busy}
+										class="pointer-events-auto ml-auto flex h-6 w-6 items-center justify-center rounded bg-[var(--dash-error)] text-white hover:opacity-80"
+										aria-label="Remove screenshot {i + 1}"
+										title="Remove"
+									>
+										<FontAwesomeIcon icon={faTimes} class="h-3 w-3" />
+									</button>
+								</figcaption>
+							</figure>
+						{/each}
+					</div>
 				{/if}
-				<input
-					id={inputId}
-					type="file"
-					accept={ACCEPT}
-					multiple
-					disabled={busy}
-					onchange={(e) => {
-						const input = e.currentTarget;
-						if (input.files) void upload(input.files);
-						input.value = '';
-					}}
-					class="sr-only"
-				/>
-			</label>
-			<button
-				type="button"
-				onclick={() => (showPicker = true)}
-				class="self-start text-xs text-[var(--dash-primary)] hover:underline"
-			>
-				Choose from library
-			</button>
+
+				<div class="flex flex-col gap-1.5">
+					<label
+						for={inputId}
+						ondrop={handleDrop}
+						ondragover={(e) => {
+							if (!e.dataTransfer?.types.includes('Files')) return;
+							e.preventDefault();
+							dragging = true;
+						}}
+						ondragleave={() => (dragging = false)}
+						class="relative flex h-28 w-44 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed text-center transition-colors {dragging
+							? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/5'
+							: 'border-[var(--dash-border)] hover:border-[var(--dash-primary)]/50'}"
+					>
+						{#if uploading > 0}
+							<Spinner size="w-6 h-6" color="var(--dash-primary)" />
+							<span class="mt-1 text-xs text-[var(--dash-text-muted)]">
+								{uploading === 1 ? 'Uploading' : `${uploading} to go`}
+							</span>
+						{:else}
+							<FontAwesomeIcon icon={faImage} class="mb-1 h-6 w-6 text-[var(--dash-text-muted)]" />
+							<span class="text-xs text-[var(--dash-text-muted)]">
+								{gallery.length ? 'Add screenshots' : 'Upload screenshots'}
+							</span>
+						{/if}
+						<input
+							id={inputId}
+							type="file"
+							accept={ACCEPT}
+							multiple
+							disabled={busy}
+							onchange={(e) => {
+								const input = e.currentTarget;
+								if (input.files) void upload(input.files);
+								input.value = '';
+							}}
+							class="sr-only"
+						/>
+					</label>
+					<button
+						type="button"
+						onclick={() => (showPicker = true)}
+						class="self-start text-xs text-[var(--dash-primary)] hover:underline"
+					>
+						Choose from library
+					</button>
+				</div>
+			</div>
 		</div>
 	</div>
 </Card>
