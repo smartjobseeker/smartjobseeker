@@ -80,6 +80,13 @@
 				inactive: `${untrack(() => inset) ? 'bg-[var(--dash-bg-inset)]' : 'bg-[var(--dash-bg)]'} border-x border-t border-[var(--dash-border)] border-b-transparent text-[var(--dash-text)] hover:bg-[var(--dash-card)]`,
 				line: 'border-[var(--dash-border)]'
 			};
+
+	// A nested bar's folder tabs are a little tighter, and its rows sit closer
+	// to the screen's edges, so three fit on a row on a phone. It is measured
+	// at that size: measured as the single-row underlined tabs, which are wider,
+	// five tabs came out one, two and two.
+	const folderTab = nested ? 'gap-1 px-2.5' : 'gap-1.5 px-3';
+	const rowInset = nested ? 8 : 16;
 	const pillClass =
 		'flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap';
 
@@ -119,9 +126,12 @@
 
 	// --- When overflowing, split tabs evenly across rows ---
 	let rows = $derived.by(() => {
+		// A nested bar is folder tabs even on one row: underlined tabs there
+		// would be a third style on the page.
+		if (nested && !overflows) return [tabs];
 		if (!overflows || tabWidths.length === 0 || !containerEl) return null;
 		// Subtract px-4 (1rem each side = 32px) used by the multi-row wrapper
-		const maxWidth = containerEl.clientWidth - 32;
+		const maxWidth = containerEl.clientWidth - 2 * rowInset;
 		const gap = -1; // -ml-px: borders overlap by 1px
 
 		return reorderForActiveTab(
@@ -266,8 +276,15 @@
 			aria-hidden="true"
 		>
 			{#each tabs as tab, i (i)}
-				<span class="flex items-center gap-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap">
-					{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-4 w-4" />{/if}
+				<span
+					class="flex items-center text-sm font-medium whitespace-nowrap {nested
+						? `border-x ${folderTab}`
+						: 'gap-2 px-4 py-2.5'}"
+				>
+					{#if tab.icon}<FontAwesomeIcon
+							icon={tab.icon}
+							class={nested ? 'h-3.5 w-3.5' : 'h-4 w-4'}
+						/>{/if}
 					{tab.label}
 					{@render badges(tab, false)}
 				</span>
@@ -283,7 +300,7 @@
 			X
 		</span>
 
-		{#if !overflows}
+		{#if !overflows && !nested}
 			<!-- Single row: standard underline tabs -->
 			<div class="flex border-b border-[var(--dash-border)]">
 				{#each tabs as tab, i (i)}
@@ -313,18 +330,23 @@
 					{@const rowsBelow = rowCount - 1 - rowIdx}
 					{@const isBottomRow = rowsBelow === 0}
 					<div
-						class="flex items-start px-4"
-						style="margin-bottom: {isBottomRow ? 0 : -rowsBelow * rowH}px; padding-left: {16 +
+						class="flex items-start"
+						style="margin-bottom: {isBottomRow
+							? 0
+							: -rowsBelow * rowH}px; padding-right: {rowInset}px; padding-left: {rowInset +
 							rowsBelow * 3}px;"
 					>
-						{#each row as tab, tabIdx (tabIdx)}
+						<!-- Keyed by the tab, not its place: rows are rebuilt when the open tab
+						     moves or the bar is measured, and an icon keyed by place stayed with
+						     the place, so a tab came to show another tab's icon. -->
+						{#each row as tab, tabIdx (tab.href)}
 							{@const active = isActive(tab.href)}
 							<!-- eslint-disable svelte/no-navigation-without-resolve -->
 							<a
 								href={tab.href}
 								title={tab.attention}
 								class="
-                relative flex items-center gap-1.5 rounded-t-lg px-3 text-sm font-medium whitespace-nowrap transition-colors
+                relative flex items-center {folderTab} rounded-t-lg text-sm font-medium whitespace-nowrap transition-colors
                 {tabIdx > 0 ? '-ml-px' : ''}
                 {active ? 'mb-[-2px]' : ''}
                 {active ? folder.active : folder.inactive}
