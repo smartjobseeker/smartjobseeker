@@ -8,6 +8,7 @@
 	import type { IconDefinition } from '@fortawesome/fontawesome-common-types';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { setInTabPanel } from './card-context';
 	import { splitEvenly } from './tab-rows';
 
@@ -84,7 +85,10 @@
 	// came out one, two and two on a phone, and the profile's ten in rows of
 	// two.
 	const folderTab = 'gap-1 px-2.5';
-	const rowInset = 8;
+	// From sm up a nested bar heads a box with rounded corners, and its tabs
+	// start clear of the curve.
+	const wide = new MediaQuery('min-width: 40rem');
+	const rowInset = $derived(nested && wide.current ? 16 : 8);
 
 	// --- Overflow detection via hidden measurement row ---
 	let containerEl = $state<HTMLDivElement | null>(null);
@@ -180,7 +184,7 @@
 		<div class="max-sm:-mx-4">
 			{@render tabRows()}
 		</div>
-		<div class="tab-panel">
+		<div class="tab-panel sm:-mt-2">
 			{@render children()}
 		</div>
 	</div>
@@ -338,7 +342,15 @@
 						{/each}
 					</div>
 				{/each}
-				<div class="relative border-b-2 {folder.line}" style="z-index: {rowCount};"></div>
+				<!-- A nested bar's line is the top of the box below it from sm up:
+				     rounded, its sides running down into the box's, which is
+				     pulled up under it. -->
+				<div
+					class="relative {folder.line} {nested
+						? 'border-b-2 sm:h-2 sm:rounded-t-lg sm:border-x-2 sm:border-t-2 sm:border-b-0 sm:bg-[var(--dash-card)]'
+						: 'border-b-2'}"
+					style="z-index: {rowCount};"
+				></div>
 			</div>
 		{/if}
 	</div>
@@ -368,7 +380,8 @@
 	/*
 	 * The panel is one box under the tabs, their line its top: the sections
 	 * touch, divided by the top line each one draws. From sm up it has the
-	 * line's sides and a rounded foot. On a phone it is the sections' colour
+	 * line's sides and rounded corners, the top ones drawn by the line. On a
+	 * phone it is the sections' colour
 	 * out to the screen's edges and down to its bottom, whatever the tab
 	 * holds: sides a few pixels from the screen's edges only looked cramped.
 	 * That is painted as a shadow, which reaches the bottom without adding
