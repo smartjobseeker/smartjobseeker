@@ -179,12 +179,10 @@
 {/if}
 
 <!-- From sm up, a segmented control on a tinted track. On a phone, the folder
-     tabs below in the primary colour, on a strip of the sections' own surface,
-     so they read as the head of what is below them. -->
+     tabs below in the primary colour, standing on the page and opening onto
+     the sections' surface, so they read as the head of what is below them. -->
 {#snippet pillBar()}
-	<div
-		class="max-sm:-mx-4 max-sm:border-t max-sm:border-[var(--dash-border)] max-sm:bg-[var(--dash-card)] max-sm:pt-3"
-	>
+	<div class="max-sm:-mx-4">
 		<div class="sm:hidden">
 			{@render tabRows()}
 		</div>
