@@ -871,7 +871,7 @@
 				</div>
 				<div>
 					<p class="mb-2 text-xs font-medium text-[var(--dash-text-secondary)]">
-						variant="pills": a tab bar inside a page that already has one
+						variant="nested": a tab bar inside a page that already has one
 					</p>
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -887,7 +887,7 @@
 						<TabNav
 							tabs={tabNavTabs.slice(0, 5)}
 							isActive={(href) => href === activeTab}
-							variant="pills"
+							variant="nested"
 						>
 							<div class="py-2 text-sm text-[var(--dash-text-muted)]">
 								Active tab: <strong class="text-[var(--dash-text)]">{activeTab}</strong>

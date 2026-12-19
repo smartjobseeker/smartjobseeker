@@ -5,7 +5,7 @@
 	 *
 	 * The same shell as a role project's, deliberately — the two pages had been
 	 * drifting apart while doing the same job, and a reader who learns one should
-	 * not have to learn the other. The tabs are `pills` because the profile's
+	 * not have to learn the other. The tabs are `nested` because the profile's
 	 * own section tabs are the bar above this.
 	 */
 	import type { Snippet } from 'svelte';
@@ -99,7 +99,7 @@
 		</div>
 	</div>
 
-	<TabNav {tabs} isActive={isTabActive} variant="pills">
+	<TabNav {tabs} isActive={isTabActive} variant="nested">
 		{@render children()}
 	</TabNav>
 </div>

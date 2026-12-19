@@ -1,7 +1,7 @@
 /**
  * Whether the cards being rendered run edge to edge on a phone.
  *
- * A tab panel (TabNav's `pills`) sets it, so the sections of a tabbed page
+ * A tab panel (TabNav's `nested`) sets it, so the sections of a tabbed page
  * lose the side borders and corners that sat a few pixels from the screen's
  * edges, and read as one surface under their tab strip, divided by one line
  * each. A card sets it back

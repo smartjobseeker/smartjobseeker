@@ -45,23 +45,19 @@
 		aside?: Snippet;
 		inset?: boolean;
 		/**
-		 * `pills` for a tab bar inside a page that already has one, so the two
-		 * never read as one navigation: a segmented control from sm up, and on a
-		 * phone folder tabs that stack like the outer bar's, in the primary
-		 * colour, opening onto the sections' surface.
+		 * `nested` for a tab bar inside a page that already has one: folder tabs
+		 * that stack like the outer bar's, in the primary colour rather than the
+		 * page's greys so the two never read as one navigation, opening onto
+		 * the sections' surface. It takes no `aside`.
 		 */
-		variant?: 'tabs' | 'pills';
+		variant?: 'tabs' | 'nested';
 	} = $props();
 
 	// A bar's variant is fixed where it is written; context is set once.
-	setCardsFlushOnMobile(untrack(() => variant) === 'pills');
+	setCardsFlushOnMobile(untrack(() => variant) === 'nested');
 
-	/**
-	 * A nested bar: pills from sm up, and on a phone the same folder tabs as
-	 * the bar above, stacking the same way, in the primary colour rather than
-	 * the page's greys so the two never read as one set.
-	 */
-	const nested = untrack(() => variant) === 'pills';
+	/** A nested bar: see `variant`. */
+	const nested = untrack(() => variant) === 'nested';
 
 	// The stacked folder tabs' colours. Rows overlap, so a tab's background
 	// has to be opaque: the nested tint is the primary mixed into the
@@ -89,8 +85,6 @@
 	// two.
 	const folderTab = 'gap-1 px-2.5';
 	const rowInset = 8;
-	const pillClass =
-		'flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap';
 
 	// --- Overflow detection via hidden measurement row ---
 	let containerEl = $state<HTMLDivElement | null>(null);
@@ -177,12 +171,15 @@
 	<div class="mt-6">
 		{@render children()}
 	</div>
-{:else if variant === 'pills'}
-	<!-- One element, so a parent's space-y cannot open a gap between the strip
-	     and the sections it heads. On a phone the strip sits on the first
-	     section, on the same surface (see the style below). -->
+{:else if variant === 'nested'}
+	<!-- One element, so a parent's space-y cannot open a gap between the tabs
+	     and the sections they head. Folder tabs in the primary colour; on a
+	     phone they open straight onto the sections' surface (see the style
+	     below). -->
 	<div>
-		{@render pillBar()}
+		<div class="max-sm:-mx-4">
+			{@render tabRows()}
+		</div>
 		<div class="tab-panel mt-6 max-sm:mt-0">
 			{@render children()}
 		</div>
@@ -193,41 +190,6 @@
 		{@render children()}
 	</div>
 {/if}
-
-<!-- From sm up, a segmented control on a tinted track. On a phone, the folder
-     tabs below in the primary colour, standing on the page and opening onto
-     the sections' surface, so they read as the head of what is below them. -->
-{#snippet pillBar()}
-	<div class="max-sm:-mx-4">
-		<div class="sm:hidden">
-			{@render tabRows()}
-		</div>
-		<div class="flex flex-wrap items-center gap-2 max-sm:hidden">
-			<nav class="flex flex-wrap gap-1 rounded-lg bg-[var(--dash-bg-inset)] p-1">
-				{#each tabs as tab, i (i)}
-					{@const active = isActive(tab.href)}
-					<!-- eslint-disable svelte/no-navigation-without-resolve -->
-					<a
-						href={tab.href}
-						title={tab.attention}
-						aria-current={active ? 'page' : undefined}
-						class="{pillClass} transition-colors {active
-							? 'bg-[var(--dash-card)] text-[var(--dash-primary)] shadow-sm'
-							: 'text-[var(--dash-text-secondary)] hover:bg-[var(--dash-card)]/60 hover:text-[var(--dash-text)]'}"
-					>
-						{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-3.5 w-3.5" />{/if}
-						{tab.label}
-						{@render badges(tab, active)}
-					</a>
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				{/each}
-			</nav>
-			{#if aside}
-				<div class="ml-auto flex items-center">{@render aside()}</div>
-			{/if}
-		</div>
-	</div>
-{/snippet}
 
 <!-- In the measuring row too, so their width is part of the overflow sum. -->
 {#snippet badges(tab: Tab, active: boolean)}
