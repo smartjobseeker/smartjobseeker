@@ -19,12 +19,13 @@
 	};
 
 	// On a phone, a section of a tabbed page spans the screen: out over the
-	// page's px-4, with no side borders or corners, and its content back in
-	// line with the page's. See card-context.ts.
+	// page's px-4, with no corners and one line, its top, between it and what
+	// is above. Its content lines up with the page's. `tab-section` is what
+	// TabNav's panel styles. See card-context.ts.
 	const flush = cardsFlushOnMobile();
 	setCardsFlushOnMobile(false);
 	const flushClass = $derived(
-		'max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0' +
+		'tab-section max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0' +
 			(padding === 'none' ? '' : ' max-sm:px-4')
 	);
 </script>

@@ -204,7 +204,7 @@
 {:else if variant === 'pills'}
 	<!-- One element, so a parent's space-y cannot open a gap between the strip
 	     and the sections it heads. On a phone the strip sits on the first
-	     section, and the sections are closer together: one surface, divided. -->
+	     section, on the same surface (see the style below). -->
 	<div>
 		{@render pillBar()}
 		<div class="tab-panel mt-6 max-sm:mt-0">
@@ -414,10 +414,21 @@
 	.pill-strip::-webkit-scrollbar {
 		display: none;
 	}
-	/* A phone's sections sit close: a band of the page between them, not a gap. */
+	/*
+	 * On a phone the panel is one surface: the sections' colour out to the
+	 * screen's edges and down to its bottom, whatever the tab holds, and the
+	 * sections on it touch, divided by the top line each one draws. Painted as
+	 * a shadow, which reaches the bottom without adding anything to scroll to:
+	 * offset down by its own spread, so it extends sideways and downwards and
+	 * never over the header above.
+	 */
 	@media (width < 40rem) {
-		.tab-panel > :global(.space-y-6 > :not(:last-child)) {
-			margin-block-end: 0.5rem;
+		.tab-panel {
+			background: var(--dash-card);
+			box-shadow: 0 100vmax 0 100vmax var(--dash-card);
+		}
+		.tab-panel :global(.tab-section:has(+ .tab-section)) {
+			margin-block-end: 0;
 		}
 	}
 	.tabnav-inset.thick-line::before {
