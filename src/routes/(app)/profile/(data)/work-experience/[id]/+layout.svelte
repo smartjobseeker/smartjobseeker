@@ -10,8 +10,8 @@
 	 * Projects, since it holds them.
 	 *
 	 * Routes rather than local state, so a tab is linkable, survives a reload,
-	 * and loads only what it renders. `inset` is left off for the reason the
-	 * project's layout gives.
+	 * and loads only what it renders. `pills` for the reason the project's
+	 * layout gives.
 	 */
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
@@ -97,7 +97,7 @@
 		</div>
 	</div>
 
-	<TabNav {tabs} isActive={isTabActive}>
+	<TabNav {tabs} isActive={isTabActive} variant="pills">
 		{@render children()}
 	</TabNav>
 </div>

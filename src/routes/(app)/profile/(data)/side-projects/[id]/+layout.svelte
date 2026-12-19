@@ -5,8 +5,8 @@
 	 *
 	 * The same shell as a role project's, deliberately — the two pages had been
 	 * drifting apart while doing the same job, and a reader who learns one should
-	 * not have to learn the other. `inset` is left off because the profile's own
-	 * section tabs are the inset bar above this.
+	 * not have to learn the other. The tabs are `pills` because the profile's
+	 * own section tabs are the bar above this.
 	 */
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
@@ -99,7 +99,7 @@
 		</div>
 	</div>
 
-	<TabNav {tabs} isActive={isTabActive}>
+	<TabNav {tabs} isActive={isTabActive} variant="pills">
 		{@render children()}
 	</TabNav>
 </div>

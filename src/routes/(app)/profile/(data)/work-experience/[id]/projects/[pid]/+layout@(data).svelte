@@ -5,9 +5,9 @@
 	 *
 	 * The tabs are routes rather than local state, like the application detail
 	 * pages — so a tab is linkable, survives a reload, and each one loads only
-	 * what it renders. `inset` is left off: the profile's own section tabs are
-	 * the inset bar above this, and a second full-bleed one would read as a
-	 * second navigation rather than a division of this page.
+	 * what it renders. They are `pills`, not `inset`: the profile's own section
+	 * tabs are the bar above this, and a second bar of tabs would read as more
+	 * of that navigation rather than a division of this page.
 	 *
 	 * `@(data)` in the file name hangs this under the profile's layout rather
 	 * than the role's: the role has tabs of its own, and a project inside it
@@ -109,7 +109,7 @@
 		</div>
 	</div>
 
-	<TabNav {tabs} isActive={isTabActive}>
+	<TabNav {tabs} isActive={isTabActive} variant="pills">
 		{@render children()}
 	</TabNav>
 </div>

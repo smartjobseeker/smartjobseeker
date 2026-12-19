@@ -27,7 +27,8 @@
 		children,
 		header,
 		aside,
-		inset = false
+		inset = false,
+		variant = 'tabs'
 	}: {
 		tabs: Tab[];
 		isActive: (href: string) => boolean;
@@ -40,6 +41,14 @@
 		 */
 		aside?: Snippet;
 		inset?: boolean;
+		/**
+		 * `pills` for a tab bar inside a page that already has one: a segmented
+		 * control rather than a second row of tabs, so the two never read as one
+		 * navigation. Wide enough, the outer bar is a single row of underlined
+		 * tabs, and an inner bar of the same kind looked like more of it. Pills
+		 * wrap rather than stacking into folder tabs, which are the outer bar's.
+		 */
+		variant?: 'tabs' | 'pills';
 	} = $props();
 
 	// --- Overflow detection via hidden measurement row ---
@@ -171,12 +180,44 @@
 	<div class="mt-6">
 		{@render children()}
 	</div>
+{:else if variant === 'pills'}
+	{@render pillBar()}
+	<div class="mt-5">
+		{@render children()}
+	</div>
 {:else}
 	{@render tabBar()}
 	<div class="mt-6">
 		{@render children()}
 	</div>
 {/if}
+
+{#snippet pillBar()}
+	<div class="flex flex-wrap items-center gap-2">
+		<nav class="flex flex-wrap gap-1 rounded-lg bg-[var(--dash-bg-inset)] p-1">
+			{#each tabs as tab, i (i)}
+				{@const active = isActive(tab.href)}
+				<!-- eslint-disable svelte/no-navigation-without-resolve -->
+				<a
+					href={tab.href}
+					title={tab.attention}
+					aria-current={active ? 'page' : undefined}
+					class="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {active
+						? 'bg-[var(--dash-card)] text-[var(--dash-primary)] shadow-sm'
+						: 'text-[var(--dash-text-secondary)] hover:bg-[var(--dash-card)]/60 hover:text-[var(--dash-text)]'}"
+				>
+					{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-3.5 w-3.5" />{/if}
+					{tab.label}
+					{@render badges(tab, active)}
+				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{/each}
+		</nav>
+		{#if aside}
+			<div class="ml-auto flex items-center">{@render aside()}</div>
+		{/if}
+	</div>
+{/snippet}
 
 <!-- In the measuring row too, so their width is part of the overflow sum. -->
 {#snippet badges(tab: Tab, active: boolean)}
