@@ -45,11 +45,10 @@
 		aside?: Snippet;
 		inset?: boolean;
 		/**
-		 * `pills` for a tab bar inside a page that already has one: a segmented
-		 * control rather than a second row of tabs, so the two never read as one
-		 * navigation. Wide enough, the outer bar is a single row of underlined
-		 * tabs, and an inner bar of the same kind looked like more of it. Pills
-		 * that do not fit go onto rows of pills, not the outer bar's folder tabs.
+		 * `pills` for a tab bar inside a page that already has one, so the two
+		 * never read as one navigation: a segmented control from sm up, and on a
+		 * phone a strip of underlined tabs on the sections' surface, in even rows
+		 * when they do not fit on one. Never the outer bar's folder tabs.
 		 */
 		variant?: 'tabs' | 'pills';
 	} = $props();
@@ -94,7 +93,11 @@
 	let pillRows = $derived.by(() => {
 		if (pillWidths.length !== tabs.length || pillRoom <= 0) return null;
 		const rows = splitEvenly(pillWidths, pillRoom, PILL_GAP);
-		return rows.length > 1 ? rows : null;
+		if (rows.length < 2) return null;
+		// The open tab's row goes last, onto the sections it switches between,
+		// as the folder tabs do. The others keep their order.
+		const open = rows.findIndex((row) => row.some((i) => isActive(tabs[i].href)));
+		return open < 0 ? rows : [...rows.filter((_, r) => r !== open), rows[open]];
 	});
 
 	// --- Overflow detection via hidden measurement row ---
@@ -187,10 +190,13 @@
 	</div>
 {/if}
 
-<!-- From sm up, a segmented control on a tinted track. On a phone, a strip
-     across the screen on the sections' own surface, so it reads as the head of
-     what is below it. Pills that do not fit go onto more rows, split evenly
-     and each stretched across the bar: a grid of pills, never a scroll. -->
+<!-- From sm up, a segmented control on a tinted track. On a phone, underlined
+     tabs across the screen on the sections' own surface, so they read as the
+     head of what is below them, and as tabs: the open one underlined where it
+     meets its section. Tabs that do not fit go onto more rows, split evenly,
+     each stretched across the strip with a line between rows: all of them in
+     sight, never a scroll. Underlines and lines, not boxes, so they never read
+     as more of the profile's folder tabs above. -->
 {#snippet pillBar()}
 	<div
 		bind:this={pillBarEl}
@@ -211,18 +217,20 @@
 		</div>
 		<nav
 			bind:this={pillNavEl}
-			class="flex flex-col gap-1 p-1 max-sm:flex-1 max-sm:px-3 max-sm:py-2 sm:rounded-lg sm:bg-[var(--dash-bg-inset)]"
+			class="flex flex-col gap-1 p-1 max-sm:flex-1 max-sm:gap-0 max-sm:p-0 sm:rounded-lg sm:bg-[var(--dash-bg-inset)]"
 		>
 			{#if pillRows}
 				{#each pillRows as row, r (r)}
-					<div class="flex gap-1">
+					<div
+						class="flex gap-1 max-sm:gap-0 max-sm:border-b max-sm:border-[var(--dash-border)] max-sm:last:border-b-0"
+					>
 						{#each row as i (i)}
 							{@render pill(tabs[i], true)}
 						{/each}
 					</div>
 				{/each}
 			{:else}
-				<div class="flex flex-wrap gap-1">
+				<div class="flex flex-wrap gap-1 max-sm:gap-0">
 					{#each tabs as tab, i (i)}
 						{@render pill(tab, false)}
 					{/each}
@@ -235,8 +243,9 @@
 	</div>
 {/snippet}
 
-<!-- A pill on a row of its own stretches with the others on it; a single row
-     stretches across a phone's screen, and keeps its own width above that. -->
+<!-- A tab on one of several rows stretches with the others on it; a single
+     row stretches across a phone's screen, and keeps its own width above
+     that. -->
 {#snippet pill(tab: Tab, stretch: boolean)}
 	{@const active = isActive(tab.href)}
 	<!-- eslint-disable svelte/no-navigation-without-resolve -->
@@ -244,11 +253,11 @@
 		href={tab.href}
 		title={tab.attention}
 		aria-current={active ? 'page' : undefined}
-		class="{pillClass} justify-center rounded-md transition-colors {stretch
+		class="{pillClass} justify-center transition-colors max-sm:py-2.5 sm:rounded-md {stretch
 			? 'flex-1'
 			: 'max-sm:flex-1'} {active
-			? 'text-[var(--dash-primary)] max-sm:bg-[var(--dash-primary)]/10 sm:bg-[var(--dash-card)] sm:shadow-sm'
-			: 'text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] max-sm:hover:bg-[var(--dash-bg-inset)] sm:hover:bg-[var(--dash-card)]/60'}"
+			? 'text-[var(--dash-primary)] max-sm:shadow-[inset_0_-2px_0_var(--dash-primary)] sm:bg-[var(--dash-card)] sm:shadow-sm'
+			: 'text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] sm:hover:bg-[var(--dash-card)]/60'}"
 	>
 		{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-3.5 w-3.5" />{/if}
 		{tab.label}
