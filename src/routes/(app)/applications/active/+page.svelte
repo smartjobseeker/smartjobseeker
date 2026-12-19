@@ -7,19 +7,13 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faArrowDownWideShort,
-		faBuilding,
 		faCalendar,
 		faBell,
-		faCalendarCheck,
 		faChevronDown,
 		faClock,
-		faClockRotateLeft,
 		faFilter,
 		faGlobe,
-		faHandPointRight,
 		faLayerGroup,
-		faMapMarkerAlt,
-		faMoneyBillWave,
 		faMugHot,
 		faPaperPlane,
 		faPlay,
@@ -29,25 +23,10 @@
 	} from '@fortawesome/free-solid-svg-icons';
 	import SectionHeader from '../../profile/components/SectionHeader.svelte';
 	import EmptyState from '../../profile/components/EmptyState.svelte';
-	import CategoryPill from '#lib/components/CategoryPill.svelte';
-	import { formatSalaryRange, timeAgo } from '#lib/format.ts';
-	import {
-		statusOptions,
-		currentRoundIndex,
-		formatRoundWhen,
-		getStatusLabel,
-		getStatusColor,
-		getStatusDotColor,
-		nextStep,
-		stageLabel
-	} from '#lib/application-status.ts';
-	import { daysQuiet, isFollowUpDue, sortOptions } from '#lib/application-ranking.ts';
-	import {
-		describeSnooze,
-		isSnoozed,
-		snoozePresets,
-		snoozeUntil
-	} from '#lib/application-snooze.ts';
+	import ApplicationCard from '../components/ApplicationCard.svelte';
+	import { statusOptions, getStatusLabel, getStatusColor } from '#lib/application-status.ts';
+	import { isFollowUpDue, sortOptions } from '#lib/application-ranking.ts';
+	import { isSnoozed, snoozePresets, snoozeUntil } from '#lib/application-snooze.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -158,30 +137,6 @@
 		const target = e.target as HTMLElement;
 		if (target.closest('[data-dropdown]')) return;
 		openDropdown = null;
-	}
-
-	function formatDate(date: Date | string | null): string {
-		if (!date) return '';
-		const d = typeof date === 'string' ? new Date(date) : date;
-		return d.toLocaleDateString('en-US', {
-			month: 'short',
-			day: 'numeric',
-			year: 'numeric'
-		});
-	}
-
-	function formatSalary(
-		min: number | null,
-		max: number | null,
-		currency: string | null,
-		period: string | null
-	): string {
-		const result = formatSalaryRange(min, max, currency, period);
-		return result === 'Not specified' ? '' : result;
-	}
-
-	function asStringArray(value: unknown): string[] {
-		return Array.isArray(value) ? value : [];
 	}
 </script>
 
@@ -513,209 +468,13 @@
 	{:else}
 		<div class="space-y-3">
 			{#each applications as app (app.id)}
-				{@const job = app.job}
-				{@const salaryText = job
-					? formatSalary(job.salary_min, job.salary_max, job.salary_currency, job.salary_period)
-					: ''}
-				{@const workLocations = asStringArray(job?.work_location)}
-				{@const jobTypes = asStringArray(job?.job_types)}
-				{@const experienceLevels = asStringArray(job?.experience_levels)}
 				{@const followUp = isFollowUpDue(app, data.today)}
-				{@const stage = stageLabel(app, data.today)}
-				{@const next = nextStep(app, data.today)}
-				{@const rounds = app.status === 'interviewing' ? (app.interview_rounds ?? []) : []}
-				{@const roundAt = currentRoundIndex(rounds, data.today)}
-				{@const quiet = daysQuiet(app, data.today)}
 				{@const snoozed = isSnoozed(app, data.today)}
 				<!-- Relative wrapper so the snooze control can sit OUTSIDE the anchor:
 				     the card is one link, and a button nested in it would be a second
 				     interactive element inside the first. -->
 				<div class="relative">
-					<a
-						href={resolve('/(app)/applications/[id]', { id: String(app.id) })}
-						data-app-id={app.id}
-						class="block overflow-hidden rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] transition-all hover:border-[var(--dash-primary)] hover:ring-2 hover:ring-[var(--dash-primary)]/20 {snoozed
-							? 'opacity-60'
-							: ''}"
-					>
-						<div class="p-3 sm:p-4">
-							<!-- Title (full width) -->
-							<h3
-								class="line-clamp-2 pr-9 text-sm font-medium text-[var(--dash-text)] sm:truncate sm:text-base"
-							>
-								{job?.title || 'Unknown Position'}
-							</h3>
-
-							{#if snoozed && app.snoozed_until}
-								<p
-									class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--dash-text-muted)]"
-								>
-									<span
-										class="inline-flex items-center gap-1 rounded-full bg-[var(--dash-bg)] px-2 py-0.5 font-medium"
-									>
-										<FontAwesomeIcon icon={faMugHot} class="h-3 w-3" />
-										Snoozed — {describeSnooze(app.snoozed_until, data.today)}
-									</span>
-									{#if app.snooze_reason}
-										<span class="italic">{app.snooze_reason}</span>
-									{/if}
-								</p>
-							{/if}
-
-							<!-- The nudge. Text only: this sits inside the card's anchor, so
-							     the button that acts on it lives in the menu outside, next to
-							     snooze — the same reason that control is positioned the way
-							     it is. -->
-							{#if followUp}
-								<p class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-									<span
-										class="inline-flex items-center gap-1 rounded-full bg-[var(--dash-warning-light)] px-2 py-0.5 font-medium text-[var(--dash-warning)]"
-									>
-										<FontAwesomeIcon icon={faBell} class="h-3 w-3" />
-										No reply in {quiet} days — worth a nudge
-									</span>
-								</p>
-							{/if}
-
-							<!-- Details + Status widget row -->
-							<div class="mt-1 flex items-start gap-3">
-								<!-- Details -->
-								<div class="min-w-0 flex-1">
-									<!-- Company, location, platform -->
-									<div
-										class="flex flex-wrap items-center gap-2 text-xs text-[var(--dash-text-secondary)] sm:gap-3 sm:text-sm"
-									>
-										{#if job?.company}
-											<span class="flex items-center gap-1">
-												<FontAwesomeIcon icon={faBuilding} class="h-3 w-3" />
-												<span class="max-w-[120px] truncate sm:max-w-none">{job.company}</span>
-											</span>
-										{/if}
-										{#if job?.office_location}
-											<span class="flex items-center gap-1">
-												<FontAwesomeIcon icon={faMapMarkerAlt} class="h-3 w-3" />
-												<span class="max-w-[100px] truncate sm:max-w-none">
-													{job.office_location}
-												</span>
-											</span>
-										{/if}
-										{#if job?.job_platform}
-											<span class="flex items-center gap-1">
-												<FontAwesomeIcon
-													icon={faGlobe}
-													class="h-3.5 w-3.5 text-[var(--dash-text-muted)]"
-												/>
-												{job.job_platform.name}
-											</span>
-										{/if}
-									</div>
-
-									<!-- Tags: work location, job type, experience level -->
-									{#if workLocations.length > 0 || jobTypes.length > 0 || experienceLevels.length > 0}
-										<div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-											{#each workLocations as loc, i (i)}
-												<CategoryPill category="work_location" value={loc} />
-											{/each}
-											{#each jobTypes as type, i (i)}
-												<CategoryPill category="job_type" value={type} />
-											{/each}
-											{#each experienceLevels as level, i (i)}
-												<CategoryPill category="experience_level" value={level} />
-											{/each}
-										</div>
-									{/if}
-
-									<!-- Salary and Date row -->
-									<div class="mt-1.5 flex items-center justify-between sm:mt-2">
-										<div class="flex flex-wrap items-center gap-2 text-xs sm:gap-4 sm:text-sm">
-											{#if salaryText}
-												<span class="flex items-center gap-1 text-[var(--dash-success)]">
-													<FontAwesomeIcon icon={faMoneyBillWave} class="h-3 w-3" />
-													<span class="max-w-[140px] truncate sm:max-w-none">{salaryText}</span>
-												</span>
-											{/if}
-											<!-- Last activity, not the date the row was added: the list is
-											     ordered by this, so showing the creation date instead would
-											     make the order look arbitrary. The added date moves to the
-											     tooltip rather than being dropped. -->
-											{#if app.last_activity}
-												<span
-													class="flex items-center gap-1 text-[var(--dash-text-secondary)]"
-													title="Last activity {formatDate(app.last_activity)}{app.date_created
-														? ` · added ${formatDate(app.date_created)}`
-														: ''}"
-												>
-													<FontAwesomeIcon icon={faClockRotateLeft} class="h-3 w-3" />
-													{timeAgo(app.last_activity)}
-													<span class="opacity-50">{formatDate(app.last_activity)}</span>
-												</span>
-											{/if}
-										</div>
-									</div>
-								</div>
-
-								<!-- Status widget (right side) -->
-								<div class="flex-shrink-0 self-center">
-									<div
-										class="flex flex-col items-center justify-center gap-1 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-2.5"
-									>
-										<span
-											class="text-xs font-semibold tracking-wide uppercase {getStatusDotColor(
-												app.status
-											)} whitespace-nowrap"
-										>
-											{getStatusLabel(app.status)}
-										</span>
-										{#if stage}
-											<span
-												class="text-xs whitespace-nowrap text-[var(--dash-text-secondary)] italic"
-											>
-												{stage}
-											</span>
-										{/if}
-										{#if rounds.length > 0}
-											<!-- One dot per round: behind them, where they are, still to come. -->
-											<span class="flex items-center gap-1" aria-hidden="true">
-												{#each rounds as _round, i (i)}
-													<span
-														class="h-1.5 w-1.5 rounded-full {i < roundAt
-															? 'bg-[var(--dash-primary)]'
-															: i === roundAt
-																? 'ring-[1.5px] ring-[var(--dash-primary)]'
-																: 'bg-[var(--dash-border)]'}"
-													></span>
-												{/each}
-											</span>
-										{/if}
-										{#if next}
-											{@const scheduled = !!next.date}
-											<span
-												class="flex items-center gap-1 text-xs font-medium whitespace-nowrap {next.waiting
-													? 'text-[var(--dash-text-muted)]'
-													: scheduled
-														? 'text-[var(--dash-success)]'
-														: 'text-[var(--dash-primary)]'}"
-											>
-												{#key next.label}
-													<FontAwesomeIcon
-														icon={next.waiting
-															? faClock
-															: scheduled
-																? faCalendarCheck
-																: faHandPointRight}
-														class="h-3 w-3"
-													/>
-												{/key}
-												{scheduled
-													? formatRoundWhen(next.date, next.time, data.timeFormat)
-													: next.label}
-											</span>
-										{/if}
-									</div>
-								</div>
-							</div>
-						</div>
-					</a>
+					<ApplicationCard {app} today={data.today} timeFormat={data.timeFormat} menuSpace />
 
 					<!-- Snooze / resume. Inside [data-dropdown] so the window click-outside
 					     handler does not close the menu on the click that opened it. -->

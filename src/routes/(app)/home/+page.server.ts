@@ -39,6 +39,11 @@ const TOP_MATCH_AGE_GRACE_DAYS = 14; // jobs this fresh rank on pure score
 const TOP_MATCH_AGE_HALFLIFE_DAYS = 21; // ~3-week soft decay after the grace window
 const TOP_MATCH_MAX_AGE_DAYS = 60; // hard floor: never surface jobs older than this (real age)
 
+// The dashboard shows the top of the pipeline, not all of it: these cards
+// carry as much as the Applications list's, and twenty of them pushed Top
+// Matches off the page. The rest are one "View all" away.
+const ACTIVE_APPLICATIONS_SHOWN = 5;
+
 export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 	const layoutData = await parent();
 	// Offered once, in the banner a new profile lands on (wanted-page.ts).
@@ -54,8 +59,10 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 			topMatches: null,
 			profileSkillLevels: {},
 			activeApplications: [],
+			activeApplicationCount: 0,
 			hasDevice: false,
-			desktopDownloads: null
+			desktopDownloads: null,
+			today: today()
 		};
 	}
 
@@ -253,7 +260,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		await attachLastActivity(activeApplicationRows),
 		'smart',
 		today()
-	);
+	).slice(0, ACTIVE_APPLICATIONS_SHOWN);
 
 	// Process match stats — total from shared getMatchCounts (same as Match Progress page)
 	const curationStats = curationStatsRaw[0];
@@ -319,6 +326,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		topMatches,
 		profileSkillLevels,
 		activeApplications,
+		activeApplicationCount: activeApplicationRows.length,
 		hasDevice: deviceRow?.has_device ?? false,
 		// For Getting Started's install walk, while there is no device yet. Not
 		// awaited: SvelteKit streams it, so a slow GitHub never holds up the home

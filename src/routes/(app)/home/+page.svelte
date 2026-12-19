@@ -6,26 +6,13 @@
 	import { track } from '#lib/tools/analytics.ts';
 	import { isSetupComplete } from '#lib/profile-completeness.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import {
-		faArrowRight,
-		faCheckCircle,
-		faPaperPlane,
-		faTimes
-	} from '@fortawesome/free-solid-svg-icons';
+	import { faArrowRight, faCheckCircle, faTimes } from '@fortawesome/free-solid-svg-icons';
 	import MatchStatsGrid from '../components/MatchStatsGrid.svelte';
 	import SearchTasksSummary from '../components/SearchTasksSummary.svelte';
 	import MatchConfigSummary from '../components/MatchConfigSummary.svelte';
 	import GettingStartedFlow from '../components/GettingStartedFlow.svelte';
 	import JobCardList from '../jobs/components/JobCardList.svelte';
-	import Card from '../components/Card.svelte';
-	import {
-		describeNextStep,
-		getStatusColor,
-		getStatusLabel,
-		nextStep,
-		stageLabel
-	} from '#lib/application-status.ts';
-	import { daysQuiet, isFollowUpDue } from '#lib/application-ranking.ts';
+	import ApplicationCard from '../applications/components/ApplicationCard.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -161,66 +148,13 @@
 					href="{resolve('applications/active')}?group=active"
 					class="flex items-center gap-1 text-sm text-[var(--dash-primary)] hover:underline"
 				>
-					View all
+					View all {data.activeApplicationCount}
 					<FontAwesomeIcon icon={faArrowRight} class="h-3 w-3" />
 				</a>
 			</div>
-			<div class="space-y-2">
+			<div class="space-y-3">
 				{#each activeApplications as app (app.id)}
-					{@const job = app.job}
-					{@const stage = stageLabel(app, today)}
-					{@const next = nextStep(app, today)}
-					<a href={resolve('/(app)/applications/[id]', { id: String(app.id) })} class="block">
-						<Card class="transition-colors hover:bg-[var(--dash-bg)]">
-							<div class="flex items-center gap-3 p-3">
-								<div
-									class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full {getStatusColor(
-										app.status
-									)}"
-								>
-									<FontAwesomeIcon icon={faPaperPlane} class="h-3.5 w-3.5" />
-								</div>
-								<div class="min-w-0 flex-1">
-									<h4 class="truncate text-sm font-medium text-[var(--dash-text)]">
-										{job?.title || 'Unknown Position'}
-									</h4>
-									{#if job?.company}
-										<p class="truncate text-xs text-[var(--dash-text-secondary)]">
-											{job.company}
-										</p>
-									{/if}
-								</div>
-								<div class="flex-shrink-0 text-right">
-									<span
-										class="rounded-full px-2 py-0.5 text-xs font-medium {getStatusColor(
-											app.status
-										)}"
-									>
-										{getStatusLabel(app.status)}
-									</span>
-									{#if stage}
-										<p class="mt-2 text-xs text-[var(--dash-text-secondary)] italic">
-											{stage}
-										</p>
-									{/if}
-									{#if next}
-										<p
-											class="mt-2 text-xs font-medium {next.waiting
-												? 'text-[var(--dash-text-muted)]'
-												: 'text-[var(--dash-primary)]'}"
-										>
-											→ {describeNextStep(next, data.timeFormat)}
-										</p>
-									{/if}
-									{#if isFollowUpDue(app, today)}
-										<p class="mt-1 text-xs font-medium text-[var(--dash-warning)]">
-											No reply in {daysQuiet(app, today)} days
-										</p>
-									{/if}
-								</div>
-							</div>
-						</Card>
-					</a>
+					<ApplicationCard {app} {today} timeFormat={data.timeFormat} />
 				{/each}
 			</div>
 		</div>
