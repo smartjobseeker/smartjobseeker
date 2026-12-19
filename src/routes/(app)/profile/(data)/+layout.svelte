@@ -25,12 +25,19 @@
 		{ label: 'Skills', href: '/profile/skills', icon: faWrench },
 		{ label: 'Experience', href: '/profile/work-experience', icon: faBriefcase },
 		{ label: 'Side Projects', href: '/profile/side-projects', icon: faCode },
-		{ label: 'Cheat Sheets', href: '/profile/cheat-sheets', icon: faStickyNote },
 		{ label: 'Education', href: '/profile/education', icon: faGraduationCap },
 		{ label: 'Certificates', href: '/profile/certificates', icon: faCertificate },
 		{ label: 'Languages', href: '/profile/languages', icon: faGlobe },
 		{ label: 'References', href: '/profile/references', icon: faUserFriends },
-		{ label: 'Business', href: '/profile/business', icon: faBuilding }
+		// The tabs above are the CV's sections. These two never print: interview
+		// notes, and the company details an invoice or a platform asks for.
+		{
+			label: 'Cheat Sheets',
+			href: '/profile/cheat-sheets',
+			icon: faStickyNote,
+			apart: 'Not on your CV'
+		},
+		{ label: 'Business', href: '/profile/business', icon: faBuilding, apart: 'Not on your CV' }
 	];
 
 	function isTabActive(href: string): boolean {

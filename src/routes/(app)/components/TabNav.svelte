@@ -23,6 +23,13 @@
 		 * label, with these words as the tab's tooltip.
 		 */
 		attention?: string;
+		/**
+		 * Why this tab is a different kind from the rest, in a few words ("Not on
+		 * your CV"), shown as its tooltip. Such tabs go last in the list: they
+		 * stand a little apart from the others and look quieter (a dashed edge,
+		 * greyer text), so the bar reads as one set and a few extras after it.
+		 */
+		apart?: string;
 	};
 
 	let {
@@ -69,12 +76,16 @@
 					'border-2 border-[color-mix(in_srgb,var(--dash-primary)_50%,var(--dash-card))] border-b-transparent bg-[var(--dash-card)] text-[var(--dash-primary)]',
 				inactive:
 					'border-x border-t border-[color-mix(in_srgb,var(--dash-primary)_35%,var(--dash-card))] border-b-transparent bg-[color-mix(in_srgb,var(--dash-primary)_12%,var(--dash-card))] text-[var(--dash-primary)] hover:bg-[color-mix(in_srgb,var(--dash-primary)_20%,var(--dash-card))]',
+				apart:
+					'border-x border-t border-dashed border-[color-mix(in_srgb,var(--dash-primary)_35%,var(--dash-card))] border-b-transparent bg-[var(--dash-card)] text-[var(--dash-text-secondary)] hover:bg-[color-mix(in_srgb,var(--dash-primary)_12%,var(--dash-card))]',
 				line: 'border-[color-mix(in_srgb,var(--dash-primary)_50%,var(--dash-card))]'
 			}
 		: {
 				active:
 					'border-2 border-[var(--dash-border)] border-b-transparent bg-[var(--dash-bg)] text-[var(--dash-primary)]',
 				inactive: `${untrack(() => inset) ? 'bg-[var(--dash-bg-inset)]' : 'bg-[var(--dash-bg)]'} border-x border-t border-[var(--dash-border)] border-b-transparent text-[var(--dash-text)] hover:bg-[var(--dash-card)]`,
+				// A tab that stands apart (`Tab.apart`): a dashed edge and greyer text.
+				apart: `${untrack(() => inset) ? 'bg-[var(--dash-bg-inset)]' : 'bg-[var(--dash-bg)]'} border-x border-t border-dashed border-[var(--dash-border)] border-b-transparent text-[var(--dash-text-secondary)] hover:bg-[var(--dash-card)] hover:text-[var(--dash-text)]`,
 				line: 'border-[var(--dash-border)]'
 			};
 
@@ -99,6 +110,15 @@
 	let tabWidths = $state<number[]>([]);
 	let rowH = $state(32);
 
+	/** The space before the first tab that stands apart, in px (`ml-3`). */
+	const APART_GAP = 12;
+	/** The tab that opens the group standing apart, if there is one. */
+	const firstApart = $derived(tabs.findIndex((t) => t.apart));
+	/** A tab's tooltip: what waits on it, else why it stands apart. */
+	const tooltip = (tab: Tab) => tab.attention ?? tab.apart;
+	/** The gap before a tab, when it opens the group apart and is not first on its row. */
+	const gapBefore = (tab: Tab, place: number) => place > 0 && tabs.indexOf(tab) === firstApart;
+
 	function measure() {
 		if (!containerEl || !measureEl || !folderMeasureEl) return;
 		// A nested bar is folder tabs even on one row, so its own widths decide.
@@ -107,7 +127,11 @@
 			: measureEl.scrollWidth > containerEl.clientWidth;
 		// The folder tabs' widths, for splitting them into rows
 		if (overflows) {
-			tabWidths = Array.from(folderMeasureEl.children, (el) => (el as HTMLElement).offsetWidth);
+			// offsetWidth leaves out a margin, so the gap is added to its tab here.
+			tabWidths = Array.from(
+				folderMeasureEl.children,
+				(el, i) => (el as HTMLElement).offsetWidth + (i === firstApart && i > 0 ? APART_GAP : 0)
+			);
 		}
 		// Measure actual tab height from the height probe
 		if (heightProbe) {
@@ -248,7 +272,10 @@
 			aria-hidden="true"
 		>
 			{#each tabs as tab, i (i)}
-				<span class="flex items-center gap-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap">
+				<span
+					class="flex items-center gap-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap"
+					class:ml-3={gapBefore(tab, i)}
+				>
 					{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-4 w-4" />{/if}
 					{tab.label}
 					{@render badges(tab, false)}
@@ -285,12 +312,15 @@
 					<!-- eslint-disable svelte/no-navigation-without-resolve -->
 					<a
 						href={tab.href}
-						title={tab.attention}
+						title={tooltip(tab)}
 						class="
             -mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap transition-colors
+            {gapBefore(tab, i) ? 'ml-3' : ''}
             {isActive(tab.href)
 							? 'border-[var(--dash-primary)] text-[var(--dash-primary)]'
-							: 'border-transparent text-[var(--dash-text-secondary)] hover:border-[var(--dash-border)] hover:text-[var(--dash-text)]'}
+							: tab.apart
+								? 'border-transparent text-[var(--dash-text-secondary)] hover:border-dashed hover:border-[var(--dash-border)] hover:text-[var(--dash-text)]'
+								: 'border-transparent text-[var(--dash-text-secondary)] hover:border-[var(--dash-border)] hover:text-[var(--dash-text)]'}
           "
 					>
 						{#if tab.icon}<FontAwesomeIcon icon={tab.icon} class="h-4 w-4" />{/if}
@@ -322,12 +352,12 @@
 							<!-- eslint-disable svelte/no-navigation-without-resolve -->
 							<a
 								href={tab.href}
-								title={tab.attention}
+								title={tooltip(tab)}
 								class="
                 relative flex items-center {folderTab} rounded-t-lg text-sm font-medium whitespace-nowrap transition-colors
-                {tabIdx > 0 ? '-ml-px' : ''}
+                {gapBefore(tab, tabIdx) ? 'ml-3' : tabIdx > 0 ? '-ml-px' : ''}
                 {active ? 'mb-[-2px]' : ''}
-                {active ? folder.active : folder.inactive}
+                {active ? folder.active : tab.apart ? folder.apart : folder.inactive}
               "
 								style="z-index: {active
 									? rowCount + 2
