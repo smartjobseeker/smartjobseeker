@@ -5,9 +5,10 @@
 	 *
 	 * Under the Featured switch, and only while it is on, since nothing else
 	 * prints them. Each placeholder is what the card prints while the field is
-	 * empty, the first sentence of the summary (else the description) and of
-	 * the outcome (work-slides.ts `cardLines`), so the applicant sees what they would be
-	 * replacing. Saved when a field is left, like the switch above it is saved
+	 * empty (work-slides.ts `cardLines`), so the applicant sees what they would
+	 * be replacing: a project's whole summary and no result line, since the
+	 * summary already says how it ended, or for a role the first sentence of
+	 * its summary and of its first highlight. Saved when a field is left, like the switch above it is saved
 	 * when flipped: the caller writes it, through whichever save its page uses.
 	 */
 	import { FEATURED_RESULT_MAX, FEATURED_SUMMARY_MAX } from '#lib/featured-card.ts';
@@ -42,8 +43,8 @@
 
 <div class="mt-3 space-y-2.5">
 	<p class="text-[10px] leading-snug text-[var(--dash-text-muted)]">
-		The two lines on its card. Left empty, the card uses the first sentence of the summary and of
-		the outcome, shown greyed out.
+		The two lines on its card. Left empty, the card prints what is greyed out here. Under a
+		project's whole summary it prints no result line unless you write one.
 	</p>
 	<label class="block">
 		<span class="flex items-baseline justify-between text-xs text-[var(--dash-text)]">

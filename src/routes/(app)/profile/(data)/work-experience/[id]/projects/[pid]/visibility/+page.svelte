@@ -15,7 +15,7 @@
 	import { untrack } from 'svelte';
 	import { invalidate, refreshAll } from '$app/navigation';
 	import { projectDetailDep } from '#lib/project-detail.ts';
-	import { firstSentence } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
+	import { cardFallbacks } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
 	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
 	import ProjectLogo from '../../../../../../components/ProjectLogo.svelte';
 	import ProjectVisibility from '../../../../../../components/ProjectVisibility.svelte';
@@ -71,8 +71,8 @@
 		onFeatured={(featured) => save({ featured })}
 		cardSummary={row.data.featured_summary}
 		cardResult={row.data.featured_result}
-		fallbackSummary={firstSentence(row.data.summary || row.data.description)}
-		fallbackResult={firstSentence(row.data.outcome)}
+		fallbackSummary={cardFallbacks(row.data).summary}
+		fallbackResult={cardFallbacks(row.data).result}
 		onCard={(patch) =>
 			save({
 				...('featured_summary' in patch ? { featured_summary: patch.featured_summary ?? '' } : {}),

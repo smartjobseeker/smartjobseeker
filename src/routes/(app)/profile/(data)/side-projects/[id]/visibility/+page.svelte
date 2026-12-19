@@ -18,7 +18,7 @@
 	import { arraysEqual, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import { asTagList, featuringOf } from '#lib/profile-visibility.ts';
 	import { projectDetailDep } from '#lib/project-detail.ts';
-	import { firstSentence } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
+	import { cardFallbacks } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
 	import ProjectLogo from '../../../../components/ProjectLogo.svelte';
 	import ProjectVisibility from '../../../../components/ProjectVisibility.svelte';
 
@@ -127,14 +127,16 @@
 	}
 
 	/** What the card prints with a line left empty: see FeaturedCardFields. */
-	const fallbackSummary = $derived(
-		firstSentence(String(data.project.summary || data.project.description || ''))
-	);
-	const fallbackResult = $derived(
-		firstSentence(
-			data.project.outcome || data.project.side_project_achievements?.[0]?.description || ''
+	const fallbacks = $derived(
+		cardFallbacks(
+			{ ...data.project, featured_summary: cardSummary },
+			(data.project.side_project_achievements ?? [])
+				.map((a) => a.description)
+				.filter((d): d is string => typeof d === 'string' && d.trim() !== '')
 		)
 	);
+	const fallbackSummary = $derived(fallbacks.summary);
+	const fallbackResult = $derived(fallbacks.result);
 </script>
 
 <div class="space-y-6">

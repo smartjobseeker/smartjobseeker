@@ -65,8 +65,8 @@
 							{#if s.summary}
 								<p class="card-summary">{s.summary}</p>
 							{/if}
-							{#if s.result}
-								<p class="card-result">{s.result}</p>
+							{#if s.cardResult}
+								<p class="card-result">{s.cardResult}</p>
 							{/if}
 							{#if s.technologies.length}
 								<ul class="card-tech" aria-label="Technologies">
@@ -188,21 +188,19 @@
 		font-size: 0.875rem;
 		color: var(--pf-muted);
 	}
-	.card-summary,
+	/* The summary is not clamped: it is a project's summary, written to be
+	   read whole, or one sentence. */
+	.card-summary {
+		align-self: stretch;
+		margin-top: 1.25rem;
+		font-size: 1rem;
+		line-height: 1.65;
+	}
 	.card-result {
 		align-self: stretch;
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
-	}
-	.card-summary {
-		margin-top: 1.25rem;
-		-webkit-line-clamp: 4;
-		line-clamp: 4;
-		font-size: 1rem;
-		line-height: 1.65;
-	}
-	.card-result {
 		margin-top: 1rem;
 		-webkit-line-clamp: 3;
 		line-clamp: 3;

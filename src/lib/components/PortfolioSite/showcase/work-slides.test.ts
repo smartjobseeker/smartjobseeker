@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { siteLists, type Row } from '../site-lists';
 import {
+	cardFallbacks,
 	cardTitle,
 	firstSentence,
 	paragraphs,
@@ -151,9 +152,11 @@ describe('workSlides', () => {
 		expect(slide).toMatchObject({
 			story: ['I wrote it to learn guitar.', 'It quizzes you on chords.'],
 			outcome: ['Two hundred people use it.'],
-			// The card takes the summary's first sentence over the story's.
+			// The card prints the summary over the story, and no result line
+			// under it; the page keeps the result line.
 			summary: 'A chord trainer.',
-			result: 'Two hundred people use it.'
+			result: 'Two hundred people use it.',
+			cardResult: null
 		});
 	});
 
@@ -221,6 +224,48 @@ describe('card lines', () => {
 		const [slide] = slidesFor(role({}));
 		expect(slide.summary).toBe('Rewrote the payments in 0.2 seconds.');
 		expect(slide.result).toBe('Checkout got faster.');
+		expect(slide.cardResult).toBe('Checkout got faster.');
+	});
+
+	test("a project's summary is printed whole, with no result line under it", () => {
+		const summary =
+			'A new payment flow. It replaced the old one.\n\nRefunds went from days to minutes.';
+		const [slide] = slidesFor(role({ summary }));
+		expect(slide.summary).toBe(
+			'A new payment flow. It replaced the old one. Refunds went from days to minutes.'
+		);
+		expect(slide.result).toBe('Checkout got faster.');
+		expect(slide.cardResult).toBeNull();
+	});
+
+	test('a card summary of their own brings the result line back, and their own result wins', () => {
+		const [ownSummary] = slidesFor(
+			role({ summary: 'A new payment flow. More.', featured_summary: 'Payments, redone.' })
+		);
+		expect(ownSummary.summary).toBe('Payments, redone.');
+		expect(ownSummary.cardResult).toBe('Checkout got faster.');
+
+		const [ownResult] = slidesFor(
+			role({ summary: 'A new payment flow. More.', featured_result: 'Twice as fast.' })
+		);
+		expect(ownResult.summary).toBe('A new payment flow. More.');
+		expect(ownResult.cardResult).toBe('Twice as fast.');
+	});
+
+	test("the editor's placeholders are what the card prints", () => {
+		const project = {
+			summary: 'A new payment flow. More.',
+			description: 'Rewrote the payments.',
+			outcome: 'Checkout got faster. And cheaper.'
+		};
+		expect(cardFallbacks(project)).toEqual({ summary: 'A new payment flow. More.', result: null });
+		expect(cardFallbacks({ ...project, featured_summary: 'Payments, redone.' })).toEqual({
+			summary: 'A new payment flow. More.',
+			result: 'Checkout got faster.'
+		});
+		expect(
+			cardFallbacks({ description: 'Rewrote it. Then more.' }, ['Two hundred users.'])
+		).toEqual({ summary: 'Rewrote it.', result: 'Two hundred users.' });
 	});
 
 	test('its own lines win', () => {
@@ -247,6 +292,7 @@ describe('card lines', () => {
 		expect(slide).toMatchObject({
 			summary: 'Reviews code.',
 			result: 'Graded 500 changes.',
+			cardResult: 'Graded 500 changes.',
 			slug: 'experience-3-acme-corp-reviewer'
 		});
 	});

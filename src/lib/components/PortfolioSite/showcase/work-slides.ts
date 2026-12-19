@@ -50,10 +50,22 @@ export interface WorkSlide {
 	 */
 	images: string[];
 	technologies: string[];
-	/** The card's sentence: what the work is. The applicant's own, else the story's first. */
+	/**
+	 * The card's text: what the work is. The applicant's own card line, else a
+	 * project's whole summary, else the story's first sentence.
+	 */
 	summary: string | null;
-	/** The card's result line. The applicant's own, else the outcome's or a highlight's first sentence. */
+	/**
+	 * The work's result line, at the top of its page. The applicant's own, else
+	 * the outcome's or a highlight's first sentence.
+	 */
 	result: string | null;
+	/**
+	 * The result line on the card: as `result`, but left out when the card
+	 * prints a whole summary the applicant wrote, which already says how it
+	 * ended, unless they wrote a result line for the card themselves.
+	 */
+	cardResult: string | null;
 	/** The last part of its page's address: the key, then the name for whoever reads the link. */
 	slug: string;
 }
@@ -90,9 +102,11 @@ const own = (value: unknown): string | null =>
 	typeof value === 'string' && value.trim() ? value.trim() : null;
 
 /**
- * The card's two lines: the applicant's own where they wrote them, else the
- * first sentence of the short text (a project's summary) or of the story, and
- * of the outcome or the first highlight.
+ * The card's two lines: the applicant's own where they wrote them. Else the
+ * card prints the short text (a project's summary) whole, since that is what
+ * it was written for, or the story's first sentence; and the result is the
+ * first sentence of the outcome or the first highlight, which the card leaves
+ * out after a whole summary (see `cardResult`).
  */
 function cardLines(
 	row: Row,
@@ -100,10 +114,35 @@ function cardLines(
 	outcome: string[],
 	points: string[],
 	short: string[] = []
-): Pick<WorkSlide, 'summary' | 'result'> {
+): Pick<WorkSlide, 'summary' | 'result' | 'cardResult'> {
+	const ownSummary = own(row.featured_summary);
+	const ownResult = own(row.featured_result);
+	const wholeShort = short.length ? short.join(' ') : null;
+	const result = ownResult ?? firstSentence(outcome[0] ?? points[0]);
 	return {
-		summary: own(row.featured_summary) ?? firstSentence(short[0] ?? story[0]),
-		result: own(row.featured_result) ?? firstSentence(outcome[0] ?? points[0])
+		summary: ownSummary ?? wholeShort ?? firstSentence(story[0]),
+		result,
+		cardResult: ownResult ?? (!ownSummary && wholeShort ? null : result)
+	};
+}
+
+/**
+ * What a project's card prints for a line left empty, for the editor's
+ * placeholders (FeaturedCardFields.svelte). `featured_summary` is read: a card
+ * summary of their own brings the automatic result line back.
+ */
+export function cardFallbacks(
+	project: Row,
+	points: string[] = []
+): { summary: string | null; result: string | null } {
+	const short = paragraphs(project.summary);
+	const description = paragraphs(project.description);
+	const story = description.length ? description : short;
+	const outcome = paragraphs(project.outcome);
+	return {
+		summary: cardLines({}, story, [], [], short).summary,
+		result: cardLines({ featured_summary: project.featured_summary }, story, outcome, points, short)
+			.cardResult
 	};
 }
 

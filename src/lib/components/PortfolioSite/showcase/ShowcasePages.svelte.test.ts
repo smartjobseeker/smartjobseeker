@@ -180,6 +180,7 @@ describe("A featured work's own page", () => {
 		technologies: ['Python'],
 		summary: 'Rewrote the payments.',
 		result: 'Checkout got faster.',
+		cardResult: 'Checkout got faster.',
 		slug: 'role-10-payments-rewrite'
 	};
 
