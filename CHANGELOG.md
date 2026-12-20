@@ -5,6 +5,25 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.66.3] - 2026-12-20
+
+12 commits since v0.66.2.
+
+### Added
+
+- Invite the first admin of an empty instance from the server, so a fresh install can be claimed without a database shell.
+- PNG logo and a simple banner.
+- MCP section verbs are exposed as seven generic tools, with the verbs that differ only by kind folded into one tool each.
+
+### Changed
+
+- MCP tool results now return structured data alongside the text.
+
+### Fixed
+
+- MCP structured results now say what the text says.
+- A first deploy can start on a box with no database yet.
+
 ## [0.66.2] - 2026-12-20
 
 10 commits since v0.66.1.
