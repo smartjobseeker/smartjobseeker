@@ -123,12 +123,15 @@ describe('redeemEnrolToken', () => {
 		expect(insertApiKey).not.toHaveBeenCalled();
 	});
 
-	it('refuses when the issuing key was narrowed below write', async () => {
-		for (const scope of ['read', 'propose']) {
-			verifyMcpKeyById.mockResolvedValue({ keyId: 9, userId: 'user-abc', scope });
-			expect(await redeemEnrolToken(signEnrolGrant(GRANT)), scope).toMatchObject({ status: 403 });
-		}
+	it('refuses when the issuing key was narrowed to read', async () => {
+		verifyMcpKeyById.mockResolvedValue({ keyId: 9, userId: 'user-abc', scope: 'read' });
+		expect(await redeemEnrolToken(signEnrolGrant(GRANT))).toMatchObject({ status: 403 });
 		expect(insertApiKey).not.toHaveBeenCalled();
+	});
+
+	it('serves a propose key', async () => {
+		verifyMcpKeyById.mockResolvedValue({ keyId: 9, userId: 'user-abc', scope: 'propose' });
+		expect(await redeemEnrolToken(signEnrolGrant(GRANT))).toMatchObject({ ok: true });
 	});
 
 	it('refuses a stale token before asking for any key', async () => {

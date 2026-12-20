@@ -1422,8 +1422,10 @@ and one no call reads is removed after a day.`,
  * Two tools about the account's browser devices rather than the profile: an
  * agent with a shell sets one up, then checks that it connected
  * (`planning/AGENT-DEVICE-SETUP.md`). A device is the user's, not the
- * profile's, so neither changes anything an approval would cover; setting one
- * up still needs a `write` key, the floor for changing what the account does.
+ * profile's, so neither changes anything an approval in the app would cover.
+ * A propose key may set one up: the approval is the user's, of the agent's
+ * command on their own machine (`device-enrolment.ts`). A read key never sees
+ * these tools.
  */
 export const SET_UP_BROWSER_TOOL = 'set_up_browser';
 export const LIST_DEVICES_TOOL = 'list_devices';
@@ -1535,9 +1537,7 @@ export async function toolsFor(
 		uploadTool,
 		imageUploadTool,
 		jobsUploadTool,
-		// Only to a key that may use it: a propose key would be refused every
-		// time, and the fix is on the Connected Apps page, not in a retry.
-		...(scope === 'write' ? [setUpBrowserTool] : []),
+		setUpBrowserTool,
 		listDevicesTool,
 		// The per-section list takes the paragraphs every add, edit, tag, reorder and
 		// delete repeats off each tool and says them once, in the instructions

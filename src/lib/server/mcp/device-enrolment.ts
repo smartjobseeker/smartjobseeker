@@ -35,9 +35,19 @@
  *
  * The token names the MCP key it was issued to, and the trade looks that key
  * up again, as an upload does: revoking the key, letting it expire or
- * narrowing it below `write` closes its tokens too. An MCP key still never
+ * narrowing it to `read` closes its tokens too. An MCP key still never
  * authenticates a device (see `keys.ts`): it can cause one device key to be
  * made, once, and the device shows on My Devices like any other.
+ */
+
+/*
+ * ## Why a propose key may do it
+ *
+ * A propose key's changes wait for the user's approval in the app. Setting up a
+ * device needs none there, because it has one already: nothing happens until
+ * the agent's command runs on the user's own machine, which the user approves
+ * where it runs. The key it leads to is listed on My Devices and revoked there.
+ * A read key may not: it was given to an agent meant to change nothing.
  */
 
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -156,7 +166,7 @@ export async function redeemEnrolToken(token: string, nowMs = Date.now()): Promi
 				'token. Check it on the Connected Apps page.'
 		};
 	}
-	if (key.scope !== 'write') {
+	if (key.scope === 'read') {
 		return {
 			ok: false,
 			status: 403,

@@ -2076,8 +2076,13 @@ async function requestJobsUpload(args: Args, key: VerifiedMcpKey): Promise<ToolR
 	);
 }
 
-/** The image `set_up_browser` runs: the one the My Devices page names. */
-const SJS_BROWSER_IMAGE = 'gitaarik036/sjs-browser:latest';
+/**
+ * The image `set_up_browser` runs. `:beta` until a stable sjs-browser release
+ * carries `enrol.sh` (first in v1.0.7-beta.4): `:latest` moves only when a
+ * stable release is promoted, and an image without `enrol.sh` cannot start
+ * from a token. Back to `:latest`, the tag the My Devices page names, then.
+ */
+const SJS_BROWSER_IMAGE = 'gitaarik036/sjs-browser:beta';
 
 /** Single-quoted for a POSIX shell, so a device name cannot break the command. */
 function shellQuote(value: string): string {
@@ -2085,10 +2090,10 @@ function shellQuote(value: string): string {
 }
 
 async function setUpBrowser(args: Args, key: VerifiedMcpKey): Promise<ToolResult> {
-	if (key.scope !== 'write') {
+	if (key.scope === 'read') {
 		return fail(
-			`Setting up a device needs a key that can write; this one is ${key.scope}. The ` +
-				`user can raise it on the Connected Apps page, or make a device key on the My ` +
+			`This key is read-only, so it cannot set up a device. The user can change its ` +
+				`scope on the Connected Apps page, or make a device key on the My ` +
 				`Devices page (${absoluteUrl('/jobs/import/devices')}) and run the container ` +
 				`with it.`
 		);

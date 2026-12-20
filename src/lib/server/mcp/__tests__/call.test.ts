@@ -2814,16 +2814,24 @@ describe('set_up_browser', () => {
 		expect(result.structuredContent?.name).toBe("Alex's NAS");
 	});
 
-	it('refuses a key that cannot write, and points at the page instead', async () => {
-		for (const scope of ['read', 'propose'] as const) {
-			const result = await callTool(
-				'set_up_browser',
-				{ profile_id: 12, kind: 'docker' },
-				withScope(scope)
-			);
-			expect(result.isError, scope).toBe(true);
-			expect(result.content[0].text).toContain('My Devices');
-		}
+	it('refuses a read key, and points at the page instead', async () => {
+		const result = await callTool(
+			'set_up_browser',
+			{ profile_id: 12, kind: 'docker' },
+			withScope('read')
+		);
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain('My Devices');
+	});
+
+	it('serves a propose key: the approval is the command on the user’s machine', async () => {
+		const result = await callTool(
+			'set_up_browser',
+			{ profile_id: 12, kind: 'docker' },
+			withScope('propose')
+		);
+		expect(result.isError).toBeFalsy();
+		expect(result.content[0].text).toContain('sjs-browser:beta');
 	});
 
 	it('does not pretend to set up the desktop app', async () => {

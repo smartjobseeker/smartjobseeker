@@ -818,11 +818,13 @@ describe('the list the server serves', () => {
 });
 
 describe('set_up_browser', () => {
-	it('is offered only to a key that may set up a device', async () => {
+	it('is offered to a key that may change things, not to a read key', async () => {
+		// A propose key may: the approval is the user's, of the command on their
+		// own machine.
 		const names = async (scope: 'read' | 'propose' | 'write') =>
 			(await toolsFor(scope)).map((tool) => tool.name);
 		expect(await names('write')).toContain('set_up_browser');
-		expect(await names('propose')).not.toContain('set_up_browser');
+		expect(await names('propose')).toContain('set_up_browser');
 		expect(await names('propose')).toContain('list_devices');
 		expect(await names('read')).not.toContain('set_up_browser');
 	});
