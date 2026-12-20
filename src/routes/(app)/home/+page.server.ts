@@ -21,7 +21,6 @@ import { saveJob, unsaveJob, rejectJob, unrejectJob } from '#lib/server/job/job-
 import { getSelectedProfileId } from '../profile/utils';
 import { payFilterSql } from '#lib/server/salary/pay-fit-store.ts';
 import { payBadge } from '#lib/salary/pay-fit.ts';
-import { getDesktopDownloads } from '#lib/server/desktop-release.ts';
 
 // Top Matches ranking: the stored jm.score is pure relevance and ignores how
 // old a posting is, so without a decay a 90-day-old job outranks a fresher,
@@ -60,8 +59,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 			profileSkillLevels: {},
 			activeApplications: [],
 			activeApplicationCount: 0,
-			hasDevice: false,
-			desktopDownloads: null,
+			hasJobs: false,
 			today: today()
 		};
 	}
@@ -96,7 +94,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		topMatchesRaw,
 		profileSkillLevels,
 		activeApplicationRows,
-		[deviceRow]
+		[jobsRow]
 	] = await Promise.all([
 		// Lightweight profile fields for completeness check
 		db.query.profiles.findFirst({
@@ -236,21 +234,13 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 			orderBy: desc(applications.date_created)
 		}),
 
-		// Getting Started's device step. Scraping runs on the user's own machine
-		// (or one shared with them), so without one a search task can never run.
-		// An own key counts once it has connected: the tunnel stamps `last_used`
-		// on every handshake, so a key that was made and never pasted anywhere
-		// does not tick the step. A shared device counts as soon as it is shared;
-		// its owner already connected it.
-		queryRaw<{ has_device: boolean }>(sql`
-			SELECT EXISTS (
-				SELECT 1 FROM api_keys
-				WHERE user_id = ${layoutData.user.id} AND NOT revoked AND last_used IS NOT NULL
-			) OR EXISTS (
-				SELECT 1 FROM device_shares ds
-				JOIN api_keys k ON k.id = ds.api_key_id
-				WHERE ds.shared_with = ${layoutData.user.id} AND NOT k.revoked
-			) AS has_device
+		// Getting Started's "Find jobs" step, beside a search task: any job this
+		// profile holds, typed in by hand or brought by an import
+		// (jobs/job-access.ts). Until 2026-12-20 the step before it asked for a
+		// device, which only searches on sites that need a browser use; job
+		// board searches and jobs added by hand need none.
+		queryRaw<{ has_jobs: boolean }>(sql`
+			SELECT EXISTS (SELECT 1 FROM job_importers WHERE profile_id = ${profileId}) AS has_jobs
 		`)
 	]);
 
@@ -328,11 +318,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		profileSkillLevels,
 		activeApplications,
 		activeApplicationCount: activeApplicationRows.length,
-		hasDevice: deviceRow?.has_device ?? false,
-		// For Getting Started's install walk, while there is no device yet. Not
-		// awaited: SvelteKit streams it, so a slow GitHub never holds up the home
-		// page, and the buttons link the release page until it lands.
-		desktopDownloads: deviceRow?.has_device ? null : getDesktopDownloads(),
+		hasJobs: jobsRow?.has_jobs ?? false,
 		// The server's day, so the nudge a card draws and the ranking that placed
 		// it there cannot disagree because the browser sits in another timezone.
 		today: today()

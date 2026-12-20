@@ -13,13 +13,17 @@ Smart Job Seeker turns a scattered job hunt into one organised pipeline:
    answers, and you make it your own. Keep every application, interview and
    follow-up in your [tracker](/applications).
 
-## Your own browser, on your own device
+## Where your searches run
 
-SJS runs your searches in **a Chrome on your device, signed in as you, opening
-the same pages you would.** You sign in to job boards yourself, and we never
-hold your passwords for them. Run a device of your own, with the desktop app or
-Docker on a home server, or use one a friend shares with you. See
-**[Devices & sharing](/guide/devices)**.
+Searches on employer career sites (Greenhouse, Lever, Ashby, Recruitee) and on
+remote job boards run on our server, so you can start without installing
+anything. You can also add jobs you found yourself.
+
+Sites you sign in to, like LinkedIn and Indeed, are searched in **a Chrome on
+your device, signed in as you, opening the same pages you would.** You sign in
+yourself, and we never hold your passwords for them. Run a device of your own,
+with the desktop app or Docker on a home server, or use one a friend shares
+with you. See **[Devices & sharing](/guide/devices)**.
 
 ## Where to go next
 

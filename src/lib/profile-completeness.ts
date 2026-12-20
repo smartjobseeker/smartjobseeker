@@ -43,21 +43,21 @@ export function isProfileReadyForMatching(c: ProfileCompleteness): boolean {
 }
 
 /**
- * All five Getting Started steps done.
+ * All four Getting Started steps done. A device is not one of them since
+ * 2026-12-20: only searches on sites that need a browser use one, and the
+ * search form says so when it is missing (GettingStartedFlow.svelte).
  *
- * `hasMatches` is step 5, so a fully set-up user does stop seeing the card —
+ * `hasMatches` is step 4, so a fully set-up user does stop seeing the card —
  * for having finished, which is the opposite of the old rule that hid it for
  * having started. See the comment at the call site.
  */
 export function isSetupComplete(
 	c: ProfileCompleteness,
-	hasDevice: boolean,
-	hasSearchTasks: boolean,
+	/** Step 3: a search task, or any job the profile holds. */
+	foundJobs: boolean,
 	hasMatches: boolean
 ): boolean {
-	return (
-		isProfileReadyForMatching(c) && c.hasMatchConfig && hasDevice && hasSearchTasks && hasMatches
-	);
+	return isProfileReadyForMatching(c) && c.hasMatchConfig && foundJobs && hasMatches;
 }
 
 /**

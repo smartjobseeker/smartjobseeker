@@ -7,8 +7,6 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faArrowRight, faCheck } from '@fortawesome/free-solid-svg-icons';
 	import Card from './Card.svelte';
-	import DeviceSetupWalk from './DeviceSetupWalk.svelte';
-	import type { DesktopDownloads } from '#lib/server/desktop-release.ts';
 	import {
 		MIN_SKILLS_FOR_MATCHING,
 		isProfileReadyForMatching,
@@ -17,14 +15,13 @@
 
 	interface Props {
 		completeness: ProfileCompleteness;
-		hasDevice: boolean;
 		hasSearchTasks: boolean;
+		/** Any job the profile holds, an import's or one typed in by hand. */
+		hasJobs: boolean;
 		hasMatches: boolean;
-		/** The installers, for the device step's walk; null once a device is there. */
-		desktopDownloads: Promise<DesktopDownloads> | null;
 	}
 
-	let { completeness, hasDevice, hasSearchTasks, hasMatches, desktopDownloads }: Props = $props();
+	let { completeness, hasSearchTasks, hasJobs, hasMatches }: Props = $props();
 
 	const enoughSkills = $derived(completeness.skillCount >= MIN_SKILLS_FOR_MATCHING);
 	const profileComplete = $derived(isProfileReadyForMatching(completeness));
@@ -79,30 +76,29 @@
 		},
 		{
 			number: 3,
-			title: 'Connect a device',
-			// Searches run in a browser on the user's own computer, not on our
-			// servers. Without a device step a new account reached "Set up job
-			// searches", saved a task and waited for a run that could never start
-			// (GO-LIVE.md, the 2026-11-13 stranger walk). While it is the step to
-			// do, DeviceSetupWalk walks the install under it.
+			title: 'Find jobs',
+			// No device step since 2026-12-20. It came in because a new account
+			// saved a search, then waited for a run that could never start
+			// (GO-LIVE.md, the 2026-11-13 stranger walk). Career-site and job-board
+			// searches now run on the server and jobs can be added by hand, so a
+			// device is needed only for sites read in a browser, and the search
+			// form says so when one is picked without it. Setting one up is on the
+			// Devices page, the one place that explains it.
 			description:
-				'Job searches run in a browser on your own computer, not on our servers. Install the desktop app and connect it:',
-			walk: true,
-			done: hasDevice,
-			href: '/jobs/import/devices',
-			actionLabel: 'Devices'
+				'Search employer career sites and remote job boards for new listings that fit, or add jobs you found yourself.',
+			done: hasSearchTasks || hasJobs,
+			href: '/jobs/import/tasks',
+			actionLabel: 'Add Search',
+			more: [
+				{ label: 'Add jobs yourself', href: '/jobs/import/add' },
+				{
+					label: 'Connect a device for LinkedIn, Indeed and other sites read in a browser',
+					href: '/jobs/import/devices'
+				}
+			]
 		},
 		{
 			number: 4,
-			title: 'Set up job searches',
-			description:
-				'Add search tasks that look for new listings on job boards, through your device, matching your criteria.',
-			done: hasSearchTasks,
-			href: '/jobs/import/tasks',
-			actionLabel: 'Add Search'
-		},
-		{
-			number: 5,
 			title: 'Get matched!',
 			description:
 				'Once jobs are found, the AI matcher will score them against your profile. Best matches appear here.',
@@ -123,7 +119,6 @@
 		{#each steps as step, index (step.number)}
 			{@const isActive = index === activeStepIndex}
 			{@const isFuture = index > activeStepIndex && activeStepIndex >= 0}
-			{@const walkDownloads = isActive && 'walk' in step ? desktopDownloads : null}
 
 			<div
 				class="flex gap-3 rounded-lg p-2.5 transition-colors {isActive
@@ -171,10 +166,23 @@
 								<p class="mt-0.5 text-xs leading-relaxed text-[var(--dash-text-secondary)]">
 									{step.description}
 								</p>
+								{#if 'more' in step && step.more}
+									<ul class="mt-1.5 space-y-0.5 text-xs">
+										{#each step.more as link (link.href)}
+											<li>
+												<!-- eslint-disable svelte/no-navigation-without-resolve -->
+												<a href={link.href} class="text-[var(--dash-primary)] hover:underline">
+													{link.label}
+												</a>
+												<!-- eslint-enable svelte/no-navigation-without-resolve -->
+											</li>
+										{/each}
+									</ul>
+								{/if}
 							{/if}
 						</div>
 
-						{#if isActive && !walkDownloads}
+						{#if isActive}
 							<!-- eslint-disable svelte/no-navigation-without-resolve -->
 							<a
 								href={step.href}
@@ -186,9 +194,6 @@
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
 						{/if}
 					</div>
-					{#if walkDownloads}
-						<DeviceSetupWalk downloads={walkDownloads} />
-					{/if}
 				</div>
 			</div>
 		{/each}
