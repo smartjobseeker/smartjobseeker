@@ -18,6 +18,8 @@ import {
 	isMcpReadScope,
 	isMcpScope,
 	listMcpKeys,
+	MCP_KEY_NAME_MAX,
+	renameMcpKey,
 	revokeMcpKey
 } from '#lib/server/mcp/keys.ts';
 
@@ -59,6 +61,7 @@ export const actions: Actions = {
 		const profileId = Number(form.get('profile_id'));
 
 		if (!name) return fail(400, { error: 'Give the app a name so you can tell it apart later.' });
+		if (name.length > MCP_KEY_NAME_MAX) return fail(400, { error: 'That name is too long.' });
 		if (!isMcpScope(scope)) return fail(400, { error: 'Pick what the app is allowed to do.' });
 		// Refused rather than narrowed to the safe end: this is the moment the
 		// decision is made, and silently making a different one is how someone
@@ -90,5 +93,22 @@ export const actions: Actions = {
 		if (!revoked) return fail(404, { error: 'That key is already revoked, or is not yours.' });
 
 		return { revoked: id };
+	},
+
+	rename: async ({ request, locals }) => {
+		const user = locals.user as { id: string } | undefined;
+		if (!user) return fail(401, { error: 'Not signed in.' });
+
+		const form = await request.formData();
+		const id = Number(form.get('id'));
+		const name = String(form.get('name') ?? '').trim();
+		if (!Number.isInteger(id)) return fail(400, { error: 'Invalid key.' });
+		if (!name) return fail(400, { error: 'Give the app a name so you can tell it apart later.' });
+		if (name.length > MCP_KEY_NAME_MAX) return fail(400, { error: 'That name is too long.' });
+
+		const renamed = await renameMcpKey(id, user.id, name);
+		if (!renamed) return fail(404, { error: 'That key is not yours.' });
+
+		return { renamed: id };
 	}
 };

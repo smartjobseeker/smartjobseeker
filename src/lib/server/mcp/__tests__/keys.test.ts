@@ -89,6 +89,7 @@ const {
 	readMcpClientInfo,
 	readStoredMcpKey,
 	recordMcpClient,
+	renameMcpKey,
 	verifyMcpKey
 } = await import('../keys');
 
@@ -385,5 +386,20 @@ describe('listMcpKeys', () => {
 			clientVersion: '2.1.282'
 		});
 		expect(unused).toMatchObject({ status: 'waiting', clientName: null, clientVersion: null });
+	});
+});
+
+describe('renameMcpKey', () => {
+	it('writes only the name', async () => {
+		state.rows = [{ id: 7 }];
+
+		expect(await renameMcpKey(7, 'user-1', 'Work laptop')).toBe(true);
+		expect(state.updates).toEqual([{ name: 'Work laptop' }]);
+	});
+
+	it('reports a key it could not find for that user', async () => {
+		state.rows = [];
+
+		expect(await renameMcpKey(7, 'user-2', 'Work laptop')).toBe(false);
 	});
 });

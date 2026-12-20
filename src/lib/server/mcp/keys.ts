@@ -439,3 +439,23 @@ export async function revokeMcpKey(keyId: number, userId: string): Promise<boole
 
 	return revoked.length > 0;
 }
+
+/** The longest name `mcp_keys.name` holds. */
+export const MCP_KEY_NAME_MAX = 255;
+
+/**
+ * Give a key a new name, revoked or not.
+ *
+ * A name is only a label for the person holding the key: nothing verifies by
+ * it, so changing it changes no access. A revoked key can be renamed too,
+ * since telling old keys apart is half of why someone reads the list.
+ */
+export async function renameMcpKey(keyId: number, userId: string, name: string): Promise<boolean> {
+	const renamed = await db
+		.update(mcp_keys)
+		.set({ name })
+		.where(and(eq(mcp_keys.id, keyId), eq(mcp_keys.user_id, userId)))
+		.returning({ id: mcp_keys.id });
+
+	return renamed.length > 0;
+}

@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faPlug, faTrash } from '@fortawesome/free-solid-svg-icons';
+	import { faPen, faPlug, faTrash } from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { timeAgo } from '#lib/format.ts';
 	import { formatDateTime } from '#lib/format-date.ts';
@@ -133,6 +133,15 @@
 			document.removeEventListener('visibilitychange', check);
 		};
 	});
+
+	/** The key whose name is being edited, if any. One at a time. */
+	let renamingId = $state<number | null>(null);
+
+	/** Puts the cursor in the name field, with the old name selected to type over. */
+	function selectOnMount(input: HTMLInputElement) {
+		input.focus();
+		input.select();
+	}
 
 	/** The key just created, as the latest load has it, which is what makes its status live. */
 	const createdKey = $derived.by(() => {
@@ -321,14 +330,64 @@
 				<li class="rounded-lg border border-[var(--dash-border)] p-4">
 					<div class="flex flex-wrap items-baseline justify-between gap-2">
 						<div class="min-w-0">
-							<h3 class="flex flex-wrap items-center gap-2 font-semibold">
-								{key.name}
-								<span
-									class="rounded-full px-2 py-0.5 text-xs font-normal {STATUS[key.status].class}"
+							{#if renamingId === key.id}
+								<form
+									method="POST"
+									action="?/rename"
+									class="flex flex-wrap items-center gap-2"
+									use:enhance={() =>
+										async ({ result, update }) => {
+											await update({ reset: false });
+											if (result.type === 'success') renamingId = null;
+										}}
 								>
-									{STATUS[key.status].label}
-								</span>
-							</h3>
+									<input type="hidden" name="id" value={key.id} />
+									<input
+										name="name"
+										value={key.name}
+										required
+										maxlength="255"
+										aria-label="New name for {key.name}"
+										class="rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1 font-semibold"
+										onkeydown={(event) => {
+											if (event.key === 'Escape') renamingId = null;
+										}}
+										{@attach selectOnMount}
+									/>
+									<button
+										type="submit"
+										class="rounded-md px-3 py-1 text-sm text-white"
+										style="background-color: var(--dash-primary);"
+									>
+										Save
+									</button>
+									<button
+										type="button"
+										class="rounded-md border border-[var(--dash-border)] px-3 py-1 text-sm hover:bg-[var(--dash-bg-hover)]"
+										onclick={() => (renamingId = null)}
+									>
+										Cancel
+									</button>
+								</form>
+							{:else}
+								<h3 class="flex flex-wrap items-center gap-2 font-semibold">
+									{key.name}
+									<button
+										type="button"
+										class="rounded p-1 text-[var(--dash-text-muted)] hover:bg-[var(--dash-bg-hover)] hover:text-[var(--dash-text)]"
+										title="Rename"
+										aria-label="Rename {key.name}"
+										onclick={() => (renamingId = key.id)}
+									>
+										<FontAwesomeIcon icon={faPen} class="h-3 w-3" />
+									</button>
+									<span
+										class="rounded-full px-2 py-0.5 text-xs font-normal {STATUS[key.status].class}"
+									>
+										{STATUS[key.status].label}
+									</span>
+								</h3>
+							{/if}
 							<p class="text-sm text-[var(--dash-text-secondary)]">
 								{key.profileName ?? `Profile ${key.profileId}`} · {SCOPE_LABELS[key.scope] ??
 									key.scope} · {READ_SCOPE_LABELS[key.readScope] ?? key.readScope}
