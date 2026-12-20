@@ -38,8 +38,18 @@ export const load: LayoutServerLoad = async (event) => {
 	]);
 
 	// If user has no profiles, redirect to create page
-	// But allow certain pages that don't require a profile
-	const noProfileAllowed = ['/profile/create', '/billing', '/contacts', '/feedback', '/settings'];
+	// But allow certain pages that don't require a profile. Profile import is
+	// one: restoring an export archive is how an account that has none yet
+	// gets its profile back from another instance, and /profile/create reads
+	// only a CV or a JSON.
+	const noProfileAllowed = [
+		'/profile/create',
+		'/data/profile-import',
+		'/billing',
+		'/contacts',
+		'/feedback',
+		'/settings'
+	];
 	if (profiles.length === 0) {
 		if (!noProfileAllowed.some((p) => event.url.pathname.startsWith(p))) {
 			redirect(302, '/profile/create');

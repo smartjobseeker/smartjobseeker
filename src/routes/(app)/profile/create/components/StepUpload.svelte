@@ -52,6 +52,14 @@
 	// Asked once, before the first CV upload (legal/special-categories.ts).
 	const consent = $derived(page.data.specialCategoriesConsent ?? null);
 	const displayError = $derived(error || parseError);
+	// A full export archive restores on Import & Export, which writes the whole
+	// profile with its pictures and documents. This page reads only a CV or a
+	// JSON, so an archive sent here was refused (or, over the request limit,
+	// answered with a bare 413) without saying where it belongs.
+	const isArchive = $derived(
+		!!selectedFile &&
+			(selectedFile.name.toLowerCase().endsWith('.zip') || selectedFile.type === 'application/zip')
+	);
 
 	async function detectSjsExport(file: File) {
 		if (file.type !== 'application/json' && !file.name.endsWith('.json')) {
@@ -176,6 +184,15 @@
 	<h3 class="mb-1 font-medium text-[var(--dash-text)]">Upload Your CV/Resume</h3>
 	<p class="mb-1 text-sm text-[var(--dash-text-secondary)]">
 		Upload a resume, or import from a previous export
+	</p>
+	<p class="mb-1 text-xs text-[var(--dash-text-muted)]">
+		Have an export archive (.zip) from Smart Job Seeker? Restore it on
+		<a
+			href={resolve('/(app)/data/(transfer)/profile-import')}
+			class="text-[var(--dash-primary)] hover:underline"
+		>
+			Import &amp; Export
+		</a>.
 	</p>
 	<p class="mb-4 text-xs text-[var(--dash-text-muted)]">
 		New here? See <a
@@ -322,7 +339,19 @@
 			</div>
 		{/if}
 
-		{#if !isSjsExport}
+		{#if isArchive}
+			<div class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] p-3 sm:p-4">
+				<p class="text-sm text-[var(--dash-text)]">
+					This is an export archive. Restore it on
+					<a
+						href={resolve('/(app)/data/(transfer)/profile-import')}
+						class="text-[var(--dash-primary)] hover:underline"
+					>
+						Import &amp; Export
+					</a>, which brings back its pictures and documents too.
+				</p>
+			</div>
+		{:else if !isSjsExport}
 			<SpecialCategoriesCheckbox {consent} />
 		{/if}
 
@@ -348,7 +377,7 @@
 			{:else}
 				<button
 					type="submit"
-					disabled={!selectedFile || isLoading}
+					disabled={!selectedFile || isLoading || isArchive}
 					class="flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
 				>
 					{#if isLoading}

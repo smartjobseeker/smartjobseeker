@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
@@ -14,18 +15,33 @@
 	import type { ResumeData } from '#lib/server/resume/types.ts';
 	import { convertExportToResumeData } from '#lib/resume/convert-export.ts';
 	import Card from '../../../../components/Card.svelte';
+	import ArchiveJobs from './ArchiveJobs.svelte';
 
 	interface Props {
 		isLoading: boolean;
 		error: string | null;
 		selectedProfileName?: string;
+		/** False for an account with no profile yet: only an archive can be restored then. */
+		hasProfile?: boolean;
 		onParsed: (data: ResumeData, source: 'upload' | 'import' | 'jsonResume') => void;
 		onError: (error: string) => void;
 		onLoadingChange: (loading: boolean) => void;
 	}
 
-	let { isLoading, error, selectedProfileName, onParsed, onError, onLoadingChange }: Props =
-		$props();
+	let {
+		isLoading,
+		error,
+		selectedProfileName,
+		hasProfile = true,
+		onParsed,
+		onError,
+		onLoadingChange
+	}: Props = $props();
+
+	// The import action's own cap (+page.server.ts). Checked here too, so an
+	// archive over it is named before it is sent instead of answered with the
+	// server's bare 413.
+	const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024;
 
 	let selectedFile = $state<File | null>(null);
 	let isDragging = $state(false);
@@ -210,6 +226,11 @@
 		selectedFile?.name.endsWith('.zip') || selectedFile?.type === 'application/zip'
 	);
 	const fileIcon = $derived(isZipFile ? faFileArchive : faFile);
+	const archiveTooLarge = $derived(
+		!!isZipFile && !!selectedFile && selectedFile.size > MAX_ARCHIVE_BYTES
+	);
+	// Without a profile there is nothing to compare a CV or a JSON with.
+	const needsProfile = $derived(!hasProfile && !!selectedFile && !isZipFile);
 </script>
 
 <Card padding="responsive">
@@ -229,6 +250,23 @@
 		{#if displayError}
 			<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-4">
 				<p class="text-sm text-[var(--dash-error)]">{displayError}</p>
+			</div>
+		{/if}
+
+		{#if archiveTooLarge}
+			<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-4">
+				<p class="text-sm text-[var(--dash-error)]">
+					This archive is {((selectedFile?.size ?? 0) / 1024 / 1024).toFixed(1)} MB, over the 100 MB an
+					import takes. Export again without uploaded documents, or with only the applications you sent.
+				</p>
+			</div>
+		{:else if needsProfile}
+			<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-4">
+				<p class="text-sm text-[var(--dash-error)]">
+					You have no profile to compare this with yet. Start one from this file on
+					<a href={resolve('/(app)/profile/create')} class="underline">Create profile</a>, or
+					restore an export archive (.zip) here.
+				</p>
 			</div>
 		{/if}
 
@@ -362,21 +400,23 @@
 						</span>
 					</label>
 
-					<label class="flex cursor-pointer items-start gap-2">
-						<input
-							type="radio"
-							name="importMode"
-							value="overwrite"
-							bind:group={importMode}
-							class="mt-0.5 h-4 w-4 border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
-						/>
-						<span class="text-sm text-[var(--dash-text)]">
-							Replace {selectedProfileName || 'the selected profile'}
-							<span class="block text-xs text-[var(--dash-text-secondary)]">
-								Deletes the content this archive carries first
+					{#if hasProfile}
+						<label class="flex cursor-pointer items-start gap-2">
+							<input
+								type="radio"
+								name="importMode"
+								value="overwrite"
+								bind:group={importMode}
+								class="mt-0.5 h-4 w-4 border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
+							/>
+							<span class="text-sm text-[var(--dash-text)]">
+								Replace {selectedProfileName || 'the selected profile'}
+								<span class="block text-xs text-[var(--dash-text-secondary)]">
+									Deletes the content this archive carries first
+								</span>
 							</span>
-						</span>
-					</label>
+						</label>
+					{/if}
 				</div>
 
 				{#if importMode === 'overwrite'}
@@ -390,6 +430,10 @@
 						</p>
 					</div>
 				{/if}
+
+				{#if selectedFile}
+					<ArchiveJobs file={selectedFile} />
+				{/if}
 			</div>
 		{/if}
 
@@ -401,7 +445,7 @@
 			{#if isZipFile}
 				<button
 					type="submit"
-					disabled={!selectedFile || submitting}
+					disabled={!selectedFile || submitting || archiveTooLarge}
 					class="flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
 				>
 					{#if submitting}
@@ -416,7 +460,7 @@
 				<button
 					type="button"
 					onclick={handleImportContinue}
-					disabled={!selectedFile || !exportPreview}
+					disabled={!selectedFile || !exportPreview || needsProfile}
 					class="flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
 				>
 					<FontAwesomeIcon icon={faArrowRight} class="h-4 w-4" />
@@ -426,7 +470,7 @@
 				<button
 					type="button"
 					onclick={handleUpload}
-					disabled={!selectedFile || isLoading || (!!consent && !consentTicked)}
+					disabled={!selectedFile || isLoading || needsProfile || (!!consent && !consentTicked)}
 					class="flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
 				>
 					{#if isLoading}

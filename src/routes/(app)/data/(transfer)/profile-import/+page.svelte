@@ -179,12 +179,20 @@
 			{isLoading}
 			{error}
 			selectedProfileName={data.selectedProfileName}
+			hasProfile={data.selectedProfileId != null}
 			onParsed={handleParsed}
 			onError={handleError}
 			onLoadingChange={handleLoadingChange}
 		/>
 
-		{#if !data.currentProfileData}
+		{#if data.selectedProfileId == null}
+			<div class="rounded-lg border border-amber-200 bg-amber-50 p-4">
+				<p class="text-sm text-amber-800">
+					You have no profile yet. Restore an export archive (.zip) here, or start one from a CV on
+					<a href={resolve('/(app)/profile/create')} class="underline">Create profile</a>.
+				</p>
+			</div>
+		{:else if !data.currentProfileData}
 			<div class="rounded-lg border border-amber-200 bg-amber-50 p-4">
 				<p class="text-sm text-amber-800">
 					No profile is currently selected. Import will compare against an empty profile.
