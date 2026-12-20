@@ -60,6 +60,7 @@ import { describeChangeLines } from '#lib/server/ai-chat/proposal-summary.ts';
 import {
 	assistantFields,
 	isHideable,
+	PROFILE_RESOURCE_NAMES,
 	PROFILE_RESOURCES,
 	type ProfileResourceName
 } from '#lib/server/profile/resources.ts';
@@ -130,7 +131,7 @@ import {
 	JOBS_UPLOAD_TOOL
 } from './tools';
 import { isFoldedTool, namingFolded, routeFolded } from './folded';
-import { genericToolsForSection, isGenericTool, routeGeneric } from './generic';
+import { GENERIC_TOOL_NAMES, genericSections, isGenericTool, routeGeneric } from './generic';
 import { sectionGuide } from './section-guide';
 import {
 	GRANT_MAX_AGE_MS,
@@ -303,6 +304,7 @@ async function directivesForAgents(
 }
 
 async function listProfileSections(key: ReadActor): Promise<ToolResult> {
+	const generic = key.listing === 'generic';
 	const [counts, directives] = await Promise.all([
 		profileEditCounts(key.profileId),
 		directivesForAgents(key.profileId)
@@ -314,7 +316,7 @@ async function listProfileSections(key: ReadActor): Promise<ToolResult> {
 			section: PROFILE_ROW,
 			entries: 1,
 			page: BASIC_INFO_PAGE.name,
-			tools: ['edit_profile']
+			...(generic ? {} : { tools: ['edit_profile'] })
 		},
 		...counts.map(({ name, rows }) => {
 			const resource = PROFILE_RESOURCES[name];
@@ -322,13 +324,30 @@ async function listProfileSections(key: ReadActor): Promise<ToolResult> {
 				section: name,
 				entries: rows,
 				page: resource.page.name,
-				tools:
-					key.listing === 'generic'
-						? genericToolsForSection(name, MCP_CAPABILITIES)
-						: MCP_CAPABILITIES.filter((c) => sectionFor(c) === name)
+				// The generic verbs are the same for every section but three, so they
+				// are said once below and a section says only whether it takes those
+				// three. Repeated per section they were most of this result.
+				...(generic
+					? { hideable: isHideable(name) }
+					: { tools: MCP_CAPABILITIES.filter((c) => sectionFor(c) === name) })
 			};
 		})
 	];
+
+	// Which verbs take which sections, for a key that can call one.
+	const everySection = GENERIC_TOOL_NAMES.filter(
+		(tool) => genericSections(tool, MCP_CAPABILITIES).length === PROFILE_RESOURCE_NAMES.length
+	);
+	const tools =
+		generic && key.scope !== 'read'
+			? {
+					tools: {
+						profile: ['edit_profile'],
+						every_section: everySection,
+						hideable_sections: GENERIC_TOOL_NAMES.filter((tool) => !everySection.includes(tool))
+					}
+				}
+			: {};
 
 	const lines = sections.map((s) =>
 		s.section === PROFILE_ROW
@@ -351,6 +370,7 @@ async function listProfileSections(key: ReadActor): Promise<ToolResult> {
 			scope: key.scope,
 			read_scope: key.readScope,
 			sections,
+			...tools,
 			// null when they could not be read, which is not the same as [].
 			directives: directives.data
 		}
@@ -535,8 +555,10 @@ async function readProfileSection(args: Args, key: ReadActor): Promise<ToolResul
 		key.listing === 'generic' && key.scope !== 'read'
 			? await sectionGuide(name, { profileId: key.profileId }, languages, MCP_CAPABILITIES)
 			: null;
-	const changing = guide ? { changing: guide.data } : {};
-	const guideText = guide ? `\n\n${guide.text}` : '';
+	// In both halves of the result: a client shows a model the text or the
+	// structured half, and this has to reach it either way.
+	const changing = guide ? { changing: guide } : {};
+	const guideText = guide ? `\n\n${guide}` : '';
 
 	if (entries.length === 0) {
 		const add =
@@ -868,6 +890,8 @@ async function readJob(args: Args, key: ReadActor): Promise<ToolResult> {
 	return ok(
 		`${heading}\n\n` + renderFields(fields) + (requirements ? `\n\n${requirements.text}` : ''),
 		{
+			// In this half too: a client shows a model one of the two.
+			...(job.editable ? {} : { note: IMPORTED_POSTING_NOTE }),
 			job,
 			fields,
 			...(requirements
@@ -1400,7 +1424,18 @@ function renderDiff(
 		return `  ${name}:\n    before: ${from}\n    after:  ${to}`;
 	});
 
-	return { text: lines.join('\n'), diff };
+	// The structured half is cut the same way. A client that shows a model that
+	// half and not the text was handed every letter it wrote back whole.
+	const cut = (value: unknown) =>
+		typeof value === 'string' && value.length > DIFF_VALUE_CHARS ? diffValue(value, '') : value;
+	const shown = Object.fromEntries(
+		Object.entries(diff).map(([name, { before, after }]) => [
+			name,
+			{ before: cut(before), after: cut(after) }
+		])
+	);
+
+	return { text: lines.join('\n'), diff: shown };
 }
 
 /**
@@ -1599,6 +1634,8 @@ async function runWrite(
 			await notifyRequest(key, capability, target, requestId);
 		}
 
+		const revision = revisionNote(replaced, carried, overlapping);
+
 		// The diff is the card as the applicant will read it, carried fields too.
 		const { text, diff } = renderDiff(sentAs(filed.previous), sentAs(filed.fields));
 		const link = requestUrl(requestId);
@@ -1614,7 +1651,7 @@ async function runWrite(
 			`Not applied — this needs the applicant's approval. ${decision.reason}\n\n` +
 				`Asked to ${def.title.toLowerCase()} on "${target.label}".\n` +
 				(text ? `\n${text}\n` : '') +
-				revisionNote(replaced, carried, overlapping) +
+				revision +
 				`\nThey decide at ${link}. There is no way for you to approve it; ` +
 				`tell them it is waiting and carry on.` +
 				waitingNote(waitingIds, waitingTotal) +
@@ -1625,6 +1662,7 @@ async function runWrite(
 				review_at: link,
 				reason: decision.reason,
 				target: target.label,
+				...notesFor(revision, staleNote),
 				diff,
 				...(replaced.length > 0 ? { replaces: replaced } : {}),
 				...(overlapping.length > 0 ? { also_pending: overlapping } : {}),
@@ -1710,10 +1748,27 @@ async function runWrite(
 			undoable: !!def.revert,
 			target: written.label,
 			...(note ? { note } : {}),
+			...notesFor(staleNote),
 			diff,
 			...staleData
 		}
 	);
+}
+
+/**
+ * What a result says beyond its data, for the structured half.
+ *
+ * A request that replaces another, or a write that left a translation stale,
+ * is in the data as ids and field names, and what follows from it is a
+ * sentence. A client that shows a model the structured half and not the text
+ * gave it the ids without the sentence.
+ */
+function notesFor(...notes: string[]): { notes?: string } {
+	const said = notes
+		.map((note) => note.trim())
+		.filter(Boolean)
+		.join('\n');
+	return said ? { notes: said } : {};
 }
 
 /**

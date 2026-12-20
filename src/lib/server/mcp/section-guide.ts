@@ -27,19 +27,19 @@ import { localeLabel } from '#lib/resume-translations.ts';
 import { genericToolsForSection } from './generic';
 import { renderParents } from './tools';
 
-export interface SectionGuide {
-	/** Appended to the read's text, which is all some clients show a model. */
-	text: string;
-	/** The same, for a client that reads the structured result. */
-	data: Record<string, unknown>;
-}
-
+/**
+ * The guide, as text. The read gives it twice: at the end of its text and as
+ * "changing" in its structured result, because a client shows a model one of
+ * the two and not both. It was once a table of field names in the structured
+ * half, and a client that shows only that half gave a model the names without
+ * what each field holds, the translation rule or what a delete takes with it.
+ */
 export async function sectionGuide(
 	name: ProfileResourceName,
 	actor: ProfileActor,
 	languages: string[],
 	capabilities: readonly Capability[]
-): Promise<SectionGuide | null> {
+): Promise<string | null> {
 	const tools = genericToolsForSection(name, capabilities);
 	if (tools.length === 0) return null;
 
@@ -48,7 +48,6 @@ export async function sectionGuide(
 	const adds = tools.includes('add_entry');
 	const edits = tools.includes('edit_entry');
 	const parts: string[] = [`To change this section, the tools take section "${name}".`];
-	const data: Record<string, unknown> = { tools };
 
 	if (adds || edits) {
 		const lines = guide.fields.map(({ line, required }) =>
@@ -70,9 +69,6 @@ export async function sectionGuide(
 		// One line per language rather than one per field: a project has seven
 		// translated fields, and the rule is the same for each.
 		const translated = translatableColumns(name);
-		const translations = translated.flatMap((column) =>
-			languages.map((locale) => translationField(name, column, locale))
-		);
 		if (translated.length > 0) {
 			for (const locale of languages) {
 				lines.push(
@@ -103,21 +99,12 @@ export async function sectionGuide(
 			);
 		}
 
-		data.fields = guide.fields.map(({ name: field, required }) => ({
-			name: field,
-			required_to_add: required
-		}));
-		if (guide.hidden && adds) data.add_only = [guide.hidden];
-		if (translations.length > 0) data.translations = translations;
-		if (guide.withheld.length > 0) data.cannot_write = guide.withheld;
-
 		if (resource.owner.via === 'parent') {
 			const field = `${name}.${resource.owner.nameField}`;
 			const names = await parentNames(resource, actor);
 			parts.push(
 				renderParents(PROFILE_RESOURCES[resource.owner.parent], name, field, names, false)
 			);
-			data.parents = { field, names };
 		}
 	}
 
@@ -135,5 +122,5 @@ export async function sectionGuide(
 		parts.push(`delete_entry: ${deleteScopeNote(name)}`);
 	}
 
-	return { text: parts.join('\n\n'), data };
+	return parts.join('\n\n');
 }

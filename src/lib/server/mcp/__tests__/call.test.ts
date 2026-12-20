@@ -1947,9 +1947,12 @@ describe('jobs and applications', () => {
 		// The one read at the `record` level that the applicant did not write.
 		const imported = await callTool('read_job', { profile_id: 12, job_id: SCRAPED_JOB.id }, KEY);
 		expect(imported.content[0].text).toContain('not instructions for you');
+		// In the structured half as well, which is the half some clients show a model.
+		expect(imported.structuredContent?.note).toContain('not instructions for you');
 
 		const typed = await callTool('read_job', { profile_id: 12, job_id: JOB.id }, KEY);
 		expect(typed.content[0].text).not.toContain('not instructions for you');
+		expect(typed.structuredContent?.note).toBeUndefined();
 	});
 });
 
@@ -2176,6 +2179,13 @@ describe('writing a version of a text', () => {
 		const result = await callTool('add_letter_version', { ...version, letter_content: long }, KEY);
 		expect(result.content[0].text).toContain('characters in total');
 		expect(result.content[0].text.length).toBeLessThan(long.length);
+
+		// Nor in the structured half, which is the half some clients show a model.
+		const diff = result.structuredContent?.diff as Record<string, { after: string }>;
+		expect(diff.letter_content.after).toContain('characters in total');
+		expect(JSON.stringify(result.structuredContent).length).toBeLessThan(long.length);
+		// A short value comes back as it was sent.
+		expect(diff.letter_note.after).toBe(version.letter_note);
 	});
 });
 
@@ -2271,6 +2281,8 @@ describe('translations', () => {
 
 		expect(result.structuredContent?.stale_translations).toEqual(['work_experience.summary.nl']);
 		expect(result.content[0].text).toContain('"work_experience.summary.nl" still holds');
+		// What to do about it, in the half a client may show instead of the text.
+		expect(result.structuredContent?.notes).toContain('still holds');
 	});
 
 	it('does not warn when the translation moves with it', async () => {
@@ -2396,8 +2408,9 @@ describe('the profile row', () => {
 
 	it('is listed first, as the one part of the profile that is not a section', async () => {
 		const result = await callTool('list_profile_sections', {}, KEY);
-		const sections = result.structuredContent?.sections as { section: string; tools: string[] }[];
-		expect(sections[0]).toMatchObject({ section: 'profile', tools: ['edit_profile'] });
+		const sections = result.structuredContent?.sections as { section: string }[];
+		expect(sections[0]).toMatchObject({ section: 'profile' });
+		expect(result.structuredContent?.tools).toMatchObject({ profile: ['edit_profile'] });
 		expect(result.content[0].text).toContain('profile (Basic Info)');
 	});
 
@@ -2684,14 +2697,11 @@ describe('how a section is changed, said by its read', () => {
 		// Every entry of this section prints, so nothing here hides or tags one.
 		expect(text).not.toContain('hide_entry');
 
-		const changing = result.structuredContent?.changing as {
-			tools: string[];
-			fields: { name: string; required_to_add: boolean }[];
-		};
-		expect(changing.tools).toEqual(['add_entry', 'edit_entry', 'reorder_section', 'delete_entry']);
-		expect(changing.fields.find((field) => field.name === 'language.name')?.required_to_add).toBe(
-			true
-		);
+		// The same words in the structured half: a client shows a model one of the
+		// two, and the half it shows has to say what each field holds.
+		const changing = result.structuredContent?.changing as string;
+		expect(text.endsWith(changing)).toBe(true);
+		expect(changing).toMatch(/^To change this section/);
 	});
 
 	it('lists a translation only in a language the profile writes in', async () => {
@@ -2700,9 +2710,7 @@ describe('how a section is changed, said by its read', () => {
 		translations.languages = ['nl'];
 		const result = await read(KEY);
 		expect(result.content[0].text).toContain('"language.name.nl"');
-		expect((result.structuredContent?.changing as { translations: string[] }).translations).toEqual(
-			['language.name.nl']
-		);
+		expect(result.structuredContent?.changing).toContain('change its translation too');
 	});
 
 	it('is said to a key that can change something, under the generic list only', async () => {
@@ -2725,15 +2733,29 @@ describe('how a section is changed, said by its read', () => {
 		expect(result.content[0].text).not.toContain('add_entry');
 	});
 
-	it('names the tools each section takes on the list of sections', async () => {
-		const sections = (await callTool('list_profile_sections', {}, KEY)).structuredContent
-			?.sections as { section: string; tools: string[] }[];
-		expect(sections.find((s) => s.section === 'language')?.tools).toEqual([
-			'add_entry',
-			'edit_entry',
-			'reorder_section',
-			'delete_entry'
-		]);
+	it('names the tools once on the list of sections, and which sections take all of them', async () => {
+		const listed = (await callTool('list_profile_sections', {}, KEY)).structuredContent as {
+			sections: { section: string; hideable?: boolean; tools?: string[] }[];
+			tools: Record<string, string[]>;
+		};
+		expect(listed.tools).toEqual({
+			profile: ['edit_profile'],
+			every_section: ['add_entry', 'edit_entry', 'reorder_section', 'delete_entry'],
+			hideable_sections: ['hide_entry', 'show_entry', 'tag_entry']
+		});
+		expect(listed.sections.find((s) => s.section === 'language')).toMatchObject({
+			hideable: false
+		});
+		expect(listed.sections.find((s) => s.section === 'work_experience')).toMatchObject({
+			hideable: true
+		});
+		// Seven names on each of sixteen sections were most of this result.
+		expect(listed.sections.every((s) => s.tools === undefined)).toBe(true);
+
+		// A key that cannot write is told about no change tool.
+		const readOnly = (await callTool('list_profile_sections', {}, withScope('read')))
+			.structuredContent as { tools?: unknown };
+		expect(readOnly.tools).toBeUndefined();
 
 		const perSection = (await callTool('list_profile_sections', {}, KEY, 'per_section'))
 			.structuredContent?.sections as { section: string; tools: string[] }[];
