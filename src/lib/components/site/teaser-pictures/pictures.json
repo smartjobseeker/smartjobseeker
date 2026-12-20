@@ -26,13 +26,13 @@
 	},
 	"resumes": {
 		"width": 382,
-		"height": 360,
-		"cut": true
+		"height": 285,
+		"cut": false
 	},
 	"profile": {
 		"width": 382,
-		"height": 354,
-		"cut": false
+		"height": 360,
+		"cut": true
 	},
 	"connected-apps": {
 		"width": 382,
@@ -46,7 +46,7 @@
 	},
 	"share-links": {
 		"width": 382,
-		"height": 248,
+		"height": 256,
 		"cut": false
 	}
 }

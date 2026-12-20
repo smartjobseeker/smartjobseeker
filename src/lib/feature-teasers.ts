@@ -107,7 +107,7 @@ export const featureTeasers: FeatureTeaser[] = [
 		guide: 'matching',
 		picture: {
 			name: 'job-matches',
-			alt: 'A posting for a senior backend engineer with a 97% match score, its company, location and salary.'
+			alt: 'A posting for a full-stack developer with an 87% match score, its company, location and salary.'
 		}
 	},
 	{
@@ -141,7 +141,7 @@ export const featureTeasers: FeatureTeaser[] = [
 		guide: 'salary-prep',
 		picture: {
 			name: 'salary-prep',
-			alt: 'A salary ask of 155,000 dollars a year, and what it leaves a month after pension and tax.'
+			alt: 'A salary ask of 65,000 euros a year, and what it leaves a month after pension and tax.'
 		}
 	},
 	{
@@ -172,7 +172,7 @@ export const featureTeasers: FeatureTeaser[] = [
 		guide: 'resumes-and-cvs',
 		picture: {
 			name: 'resumes',
-			alt: 'Two versions, Backend engineer and Platform engineer, each with a resume and a CV as HTML and PDF.'
+			alt: 'Two versions, Full-stack developer and Frontend developer, each with a resume and a CV as HTML and PDF.'
 		}
 	},
 	{
