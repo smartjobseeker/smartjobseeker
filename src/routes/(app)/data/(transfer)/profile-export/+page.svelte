@@ -41,9 +41,28 @@
 		{
 			value: 'all' as const,
 			label: `Every job in your list (${contents.allJobCount})`,
-			hint: 'Also what your searches found. Where you import it, each one is matched again, which takes a while for many'
+			hint: 'Also what your searches found'
 		}
 	]);
+
+	/** Every job the archive carries is matched again where it is imported, and
+	 *  matching costs credits there, so the choice above says what it will cost. */
+	const matchingNote = $derived.by(() => {
+		const extra =
+			jobs === 'all' ? contents.allJobCount : jobs === 'kept' ? contents.keptJobCount : 0;
+		const total = contents.appliedJobCount + extra;
+		if (total === 0) return null;
+		const each = total === 1 ? 'it is' : `each of these ${total} jobs is`;
+		const note = `Where you import this file, ${each} matched against the profile there`;
+		if (contents.matchCredits == null) {
+			return `${note}, which takes a while for many.`;
+		}
+		const cost = total * contents.matchCredits;
+		return (
+			`${note}. Matching uses about ${contents.matchCredits} credits a job, ` +
+			`so up to about ${cost.toLocaleString('en-US')} credits for this choice.`
+		);
+	});
 
 	function formatDate(date: Date | string | null): string {
 		if (!date) return '';
@@ -267,6 +286,9 @@
 									</label>
 								{/each}
 							</div>
+							{#if matchingNote}
+								<p class="mt-2 text-xs text-[var(--dash-text-secondary)]">{matchingNote}</p>
+							{/if}
 						</fieldset>
 					{/if}
 

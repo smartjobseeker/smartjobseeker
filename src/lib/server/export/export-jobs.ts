@@ -174,10 +174,13 @@ function keeps(choice: ExportJobsChoice, holding: Holding): boolean {
 	return holding.added === 'manual' || holding.mark === 'saved';
 }
 
-/** How many jobs each choice adds beside the applied ones, for the export page. */
+/**
+ * How many jobs each choice adds beside the applied ones, for the export page,
+ * and how many the applications take along themselves (`applied`).
+ */
 export async function countExportableJobs(
 	profileId: number
-): Promise<{ kept: number; all: number }> {
+): Promise<{ applied: number; kept: number; all: number }> {
 	const [held, applied] = await Promise.all([
 		holdings(profileId),
 		dbDirect
@@ -185,7 +188,7 @@ export async function countExportableJobs(
 			.from(applications)
 			.where(eq(applications.profile_id, profileId))
 	]);
-	const appliedIds = new Set(applied.map((row) => row.job_id));
+	const appliedIds = new Set(applied.flatMap((row) => (row.job_id == null ? [] : [row.job_id])));
 	let kept = 0;
 	let all = 0;
 	for (const [id, holding] of held) {
@@ -193,5 +196,5 @@ export async function countExportableJobs(
 		all++;
 		if (keeps('kept', holding)) kept++;
 	}
-	return { kept, all };
+	return { applied: appliedIds.size, kept, all };
 }

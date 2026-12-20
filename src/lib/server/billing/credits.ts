@@ -52,6 +52,13 @@ export interface CreditBalance {
 	dayEnd: Date;
 }
 
+/**
+ * About what matching one job costs, in credits, or null where credits are not
+ * counted. A page that brings jobs in uses it to say what matching them will
+ * cost before the person commits to it (profile export and import).
+ */
+export const MATCH_CREDITS_ESTIMATE: number | null = null;
+
 /** Get the user's current credit balance — always unlimited in OSS. */
 export async function getBalance(_userId: string): Promise<CreditBalance> {
 	const now = new Date();

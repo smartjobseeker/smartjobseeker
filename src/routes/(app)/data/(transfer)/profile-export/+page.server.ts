@@ -14,6 +14,7 @@ import {
 	type ExportScope
 } from '#lib/server/export/index.ts';
 import { countExportableJobs } from '#lib/server/export/export-jobs.ts';
+import { MATCH_CREDITS_ESTIMATE } from '#lib/server/billing/credits.ts';
 import type { ExportJobsChoice } from '#lib/server/export/types.ts';
 
 const JOBS_CHOICES: readonly ExportJobsChoice[] = ['applied', 'kept', 'all'];
@@ -40,8 +41,12 @@ async function summarizeExportContents(profileId: number) {
 		documentCount: documents[0]?.value ?? 0,
 		// Extracted text bytes — the uncompressed size documents add to the ZIP.
 		documentBytes: Number(documents[0]?.bytes ?? 0),
+		appliedJobCount: jobs.applied,
 		keptJobCount: jobs.kept,
-		allJobCount: jobs.all
+		allJobCount: jobs.all,
+		// What matching one job costs where the archive is imported, as far as
+		// this instance knows; null where credits are not counted.
+		matchCredits: MATCH_CREDITS_ESTIMATE
 	};
 }
 

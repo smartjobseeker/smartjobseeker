@@ -20,6 +20,7 @@ import { applyDiffToProfile, type DiffApplyPayload } from '#lib/server/resume/ap
 import { logImportEvent } from '#lib/server/import-log.ts';
 import { recordStaffAccess } from '#lib/server/admin-access/request.ts';
 import { profileQuotaFailure } from '#lib/server/profile/quota.ts';
+import { MATCH_CREDITS_ESTIMATE } from '#lib/server/billing/credits.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { desc } from 'drizzle-orm';
 import { import_logs } from '#lib/server/db/schema.ts';
@@ -79,7 +80,9 @@ export const load: PageServerLoad = async (event) => {
 		selectedProfileName: profile?.name || 'Current Profile',
 		selectedProfileId: profile?.id,
 		currentProfileData,
-		importLogs
+		importLogs,
+		// What matching one imported job costs; null where credits are not counted.
+		matchCredits: MATCH_CREDITS_ESTIMATE
 	};
 };
 
@@ -135,6 +138,12 @@ export const actions: Actions = {
 
 				if (!validateExportData(data)) {
 					return fail(400, { error: 'Invalid export format in ZIP file' });
+				}
+				// The person may leave out the jobs they did not apply to, each of
+				// which would be matched (and charged for) on this side. The ones
+				// behind applications always come along.
+				if (formData.get('jobs') === 'applied' && data.scope === 'full') {
+					data.jobs = [];
 				}
 
 				// The archive's pictures count against the storage budget the way
