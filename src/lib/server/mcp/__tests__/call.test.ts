@@ -758,7 +758,16 @@ describe("an entry's related links", () => {
 		expect(result.content[0].text).toContain(
 			'link [71] https://example.com/a (The agency behind it)'
 		);
-		expect(result.content[0].text).toContain('add_work_experience_related_link');
+		expect(result.content[0].text).toContain('add_related_link (section "work_experience")');
+
+		// By its own name for a client given a tool per kind.
+		const perSection = await callTool(
+			'read_profile_section',
+			{ profile_id: 12, section: 'work_experience' },
+			KEY,
+			'per_section'
+		);
+		expect(perSection.content[0].text).toContain('add_work_experience_related_link adds one');
 	});
 
 	it('adds one without asking, named by the entry', async () => {
@@ -2545,6 +2554,117 @@ describe('the generic section verbs', () => {
 		);
 		expect(result.isError).toBe(true);
 		expect(executeCapability).not.toHaveBeenCalled();
+	});
+});
+
+describe('the verbs over the kinds of text, project and entry', () => {
+	const version = {
+		profile_id: 12,
+		kind: 'letter',
+		text_id: 3,
+		content: 'A tighter opening, and the numbers kept.',
+		note: 'Cut the throat-clearing.',
+		rationale: 'They asked for something shorter.'
+	};
+
+	it('write as the kind’s own capability', async () => {
+		const result = await callTool('add_text_version', version, KEY);
+
+		expect(result.isError).toBeUndefined();
+		expect(executeCapability).toHaveBeenCalledWith(
+			'add_letter_version',
+			expect.anything(),
+			{ profileId: 12, isStaff: false },
+			{ letter_content: version.content, letter_note: version.note },
+			'mcp'
+		);
+		expect(result.content[0].text).toContain('Nothing on the letter has changed yet');
+	});
+
+	it('echo the fields by the names they were sent under', async () => {
+		const result = await callTool('add_text_version', version, KEY);
+		const diff = result.structuredContent?.diff as Record<string, unknown>;
+
+		expect(Object.keys(diff)).toEqual(['content', 'note']);
+		expect(result.content[0].text).toContain('  content:\n');
+		expect(result.content[0].text).not.toContain('letter_content');
+	});
+
+	it('refuse in the words of the call that was made', async () => {
+		// The capability's own refusal names its long field. The caller sent a
+		// short one, and a long name it was never given reads as a second field.
+		const blank = await callTool('add_text_version', { ...version, content: '  ' }, KEY);
+		expect(blank.isError).toBe(true);
+		expect(blank.content[0].text).toContain('"content" is required');
+		expect(blank.content[0].text).not.toContain('letter_content');
+
+		const wrong = await callTool('add_text_version', { ...version, body: 'x' }, KEY);
+		expect(wrong.isError).toBe(true);
+		expect(wrong.content[0].text).toContain('"body"');
+		expect(executeCapability).not.toHaveBeenCalled();
+	});
+
+	it('refuse an object where the text belongs, rather than storing its string form', async () => {
+		// A client that sent the whole read result as "content" had a version
+		// saying "[object Object]" recorded on the letter.
+		for (const content of [{ text: 'A tighter opening.' }, ['A tighter opening.']]) {
+			const result = await callTool('add_text_version', { ...version, content }, KEY);
+			expect(result.isError).toBe(true);
+			expect(result.content[0].text).toMatch(/^content was sent as (an object|a list)/);
+		}
+		expect(executeCapability).not.toHaveBeenCalled();
+	});
+
+	it('refuse a kind the tool does not take, and write nothing', async () => {
+		const result = await callTool('add_text_version', { ...version, kind: 'essay' }, KEY);
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain('letter, question, story, cheat_sheet, post');
+		expect(executeCapability).not.toHaveBeenCalled();
+	});
+
+	it('add a link to an entry of the section named', async () => {
+		const result = await callTool(
+			'add_related_link',
+			{
+				profile_id: 12,
+				section: 'work_experience',
+				entry_id: 5,
+				url: 'example.org/press',
+				note: 'Press coverage of the launch',
+				rationale: 'They mentioned the article.'
+			},
+			KEY
+		);
+
+		expect(result.structuredContent?.applied).toBe(true);
+		expect(executeCapability).toHaveBeenCalledWith(
+			'add_work_experience_related_link',
+			expect.anything(),
+			{ profileId: 12, isStaff: false },
+			expect.objectContaining({ 'work_experience.link_note': 'Press coverage of the launch' }),
+			'mcp'
+		);
+	});
+
+	it('are refused to a read-only key', async () => {
+		const result = await callTool('add_text_version', version, withScope('read'));
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain('read-only');
+	});
+
+	it('leave the per-kind name callable, whichever list was served', async () => {
+		const { kind: _kind, content, note, ...rest } = version;
+		for (const listing of ['generic', 'per_section'] as const) {
+			const result = await callTool(
+				'add_letter_version',
+				{ ...rest, letter_content: content, letter_note: note },
+				KEY,
+				listing
+			);
+			expect(result.isError, listing).toBeUndefined();
+			// Under its own name the call sent the long field, and gets it back.
+			expect(result.content[0].text, listing).toContain('letter_content');
+		}
 	});
 });
 

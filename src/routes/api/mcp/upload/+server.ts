@@ -151,8 +151,7 @@ async function putMedia(grant: VerifiedMediaGrant, request: Request): Promise<Re
 		height: item.height,
 		message:
 			`In their media library as picture ${item.id} ("${item.label}"). Nothing shows it ` +
-			`yet: add it to a project with add_side_project_screenshot or ` +
-			`add_work_experience_project_screenshot, or make it a logo with set_<project>_logo, ` +
+			`yet: add it to a project with add_screenshot, or make it a logo with set_logo, ` +
 			`naming media_id ${item.id}.`
 	});
 }

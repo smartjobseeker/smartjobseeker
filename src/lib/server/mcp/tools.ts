@@ -122,6 +122,7 @@ import {
 } from '#lib/server/ai-chat/contract-rules.ts';
 import { PLAIN_WRITING } from '#lib/server/ai-chat/plain-writing.ts';
 import { annotationsFor, readToolAnnotations, type ToolAnnotations } from './tiers';
+import { foldTools, namingFolded } from './folded';
 import { genericToolFor, genericTools, sectionFor } from './generic';
 
 export { sectionFor };
@@ -1440,14 +1441,14 @@ export async function toolsFor(
 			: readTools[name]
 	);
 
-	if (scope === 'read') return tools;
+	if (scope === 'read') return generic ? tools.map(namingListed) : tools;
 
 	// The section verbs as seven tools, and every other capability as its own.
 	// The tag verb's list of version names goes on the one tool that takes it.
 	const versions =
 		generic && actor ? renderVersions(await libraryVersions(actor.profileId)) : undefined;
 
-	return [
+	const listed = [
 		...tools,
 		...(generic
 			? genericTools(
@@ -1464,30 +1465,37 @@ export async function toolsFor(
 		// (`changeRules`). The generic list leaves them on the one tool that still
 		// carries any, since its instructions say none.
 		...(generic
-			? (
-					await writeToolsFor(
-						MCP_CAPABILITIES.filter((c) => !genericToolFor(c)),
-						actor
-					)
-				).map(namingTagEntry)
+			? await writeToolsFor(
+					MCP_CAPABILITIES.filter((c) => !genericToolFor(c)),
+					actor
+				)
 			: await writeToolsFor(MCP_CAPABILITIES, actor, { saidOnce: true }))
 	];
+
+	// The tools that differ only by the kind of text, project or entry they act
+	// on, as one each (folded.ts), and every description naming the tools this
+	// list has.
+	return generic ? foldTools(listed, MCP_CAPABILITIES).map(namingListed) : listed;
 }
 
 /**
- * A contract that points at "the tag_* tools", pointing at the one there is.
+ * A description that points at a tool the generic list does not have, pointing
+ * at the one it does.
  *
- * The resume version verbs say where an entry is put on a version, and their
- * contracts are the registry's, written when that was a tool per section. In
- * the generic list no tool has that prefix, and an agent told to look for one
- * finds nothing.
+ * The contracts are the registry's, written when every section and every kind
+ * had a tool of its own, and they name each other: the resume version verbs say
+ * "the tag_* tools" put an entry on a version, an empty letter says which tool
+ * writes its text. In the generic list none of those is a tool, and an agent
+ * told to look for one finds nothing.
  */
-function namingTagEntry(tool: McpTool): McpTool {
+function namingListed(tool: McpTool): McpTool {
 	return {
 		...tool,
-		description: tool.description
-			.replaceAll('the tag_* tools', 'tag_entry')
-			.replaceAll('(tag_*)', '(tag_entry)')
+		description: namingFolded(
+			tool.description
+				.replaceAll('the tag_* tools', 'tag_entry')
+				.replaceAll('(tag_*)', '(tag_entry)')
+		)
 	};
 }
 

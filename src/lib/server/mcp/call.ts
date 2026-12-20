@@ -129,6 +129,7 @@ import {
 	IMAGE_UPLOAD_TOOL,
 	JOBS_UPLOAD_TOOL
 } from './tools';
+import { isFoldedTool, namingFolded, routeFolded } from './folded';
 import { genericToolsForSection, isGenericTool, routeGeneric } from './generic';
 import { sectionGuide } from './section-guide';
 import {
@@ -437,6 +438,8 @@ const PICTURES_NOTE =
 	`and reorder_<project>_screenshots take, and "url" shows the picture.`;
 
 async function readProfileSection(args: Args, key: ReadActor): Promise<ToolResult> {
+	// The tools a note points at, by the names the generic list gives them.
+	const named = (text: string) => (key.listing === 'generic' ? namingFolded(text) : text);
 	const section = args.section;
 	if (section === PROFILE_ROW) return readProfileRow(key);
 	if (typeof section !== 'string' || !(section in PROFILE_RESOURCES)) {
@@ -586,8 +589,7 @@ async function readProfileSection(args: Args, key: ReadActor): Promise<ToolResul
 					);
 				})
 				.join('\n') +
-			(pictured ? PICTURES_NOTE : '') +
-			(linked ? linksNote(name) : '') +
+			named((pictured ? PICTURES_NOTE : '') + (linked ? linksNote(name) : '')) +
 			note +
 			translated +
 			guideText,
@@ -1410,6 +1412,9 @@ function renderDiff(
  * there to be told and to retry, so it is told: a date, number, yes/no or web
  * address that does not read as one is refused, and the row is left alone.
  *
+ * So is a value of the wrong shape: an object in a text field would be stored
+ * as its string form, and no client's schema check is certain to stop one.
+ *
  * The text "null" is refused in any field. It is what a client sends for
  * "clear this" when the schema offers it no null, and it was stored as a
  * project's link four times before the schemas said a field may be null.
@@ -1424,26 +1429,57 @@ function unreadableField(capability: Capability, args: Args): string | null {
 				`(not in quotes) or an empty string. Nothing was written.`
 			);
 		}
+		// An object where a single value belongs, or anything but a list where a
+		// list does. Coercion would write it as the text "[object Object]", which
+		// is what one version of a letter said before this refused it.
+		const list = kinds[name] === 'stringArray' || kinds[name] === 'intArray';
+		if (typeof value === 'object' && value !== null && !(list && Array.isArray(value))) {
+			return (
+				`${name} was sent as ${Array.isArray(value) ? 'a list' : 'an object'}, and it takes ` +
+				`${list ? 'a list of values' : 'one value'}. Send the ${list ? 'list' : 'value'} ` +
+				`itself. Nothing was written.`
+			);
+		}
 		const result = coerceField(kinds[name], value);
 		if (!result.ok) return `${name}: ${result.error}. Nothing was written.`;
 	}
 	return null;
 }
 
+/**
+ * How a write's result is worded for the call that was made.
+ *
+ * A capability answers in its own terms: its field names, and the per-kind
+ * tools its contract points at. A call that came in through a folded tool, or
+ * from a client given the generic list, sent other names and has other tools,
+ * so what the capability says is put into those (folded.ts).
+ */
+interface Wording {
+	say: (text: string) => string;
+	/** The capability's field names, and the name each was sent under. */
+	short: Record<string, string>;
+}
+
 async function runWrite(
 	capability: Capability,
 	args: Args,
-	key: VerifiedMcpKey
+	key: VerifiedMcpKey,
+	wording?: Wording
 ): Promise<ToolResult> {
 	const actor: CapabilityActor = { profileId: key.profileId, isStaff: false };
 	const def = CAPABILITIES[capability];
+	const say = wording?.say ?? ((text: string) => text);
+	const sentAs = <T>(fields: Record<string, T>): Record<string, T> =>
+		Object.fromEntries(
+			Object.entries(fields).map(([name, value]) => [wording?.short[name] ?? name, value])
+		);
 
 	const resolved = await resolveTarget(capability, args, actor);
-	if ('error' in resolved) return fail(resolved.error);
+	if ('error' in resolved) return fail(say(resolved.error));
 	const { target } = resolved;
 
 	const unreadable = unreadableField(capability, args);
-	if (unreadable) return fail(unreadable);
+	if (unreadable) return fail(say(unreadable));
 
 	const current = await def.current(target, actor);
 	const sent = pickCapabilityFields(capability, args);
@@ -1498,7 +1534,7 @@ async function runWrite(
 	if (escaped) return fail(escaped);
 
 	const valid = def.validate(fields, current);
-	if (!valid.ok) return fail(valid.error);
+	if (!valid.ok) return fail(say(valid.error));
 
 	// A rewritten English field whose translation this call leaves alone. Not a
 	// refusal — see `staleTranslations` — but the one consequence of the write an
@@ -1564,7 +1600,7 @@ async function runWrite(
 		}
 
 		// The diff is the card as the applicant will read it, carried fields too.
-		const { text, diff } = renderDiff(filed.previous, filed.fields);
+		const { text, diff } = renderDiff(sentAs(filed.previous), sentAs(filed.fields));
 		const link = requestUrl(requestId);
 
 		// The queue as it stands, read after the revision above withdrew what it
@@ -1599,7 +1635,7 @@ async function runWrite(
 	}
 
 	const outcome = await executeCapability(capability, target, actor, fields, 'mcp');
-	if (!outcome.ok) return fail(outcome.error);
+	if (!outcome.ok) return fail(say(outcome.error));
 
 	// Tier 1 is the tier that writes with nobody watching, so the applicant is
 	// told an agent has started — once per window, on the first one, rather than
@@ -1615,7 +1651,7 @@ async function runWrite(
 		});
 	}
 
-	const { text, diff } = renderDiff(outcome.previous, fields);
+	const { text, diff } = renderDiff(sentAs(outcome.previous), sentAs(fields));
 
 	// The row the write PRODUCED, where it produced one, and the row it was
 	// addressed to otherwise. `executeCapability` already settled this question
@@ -1648,7 +1684,8 @@ async function runWrite(
 	// itself: both sentences below would report a version proposed into a
 	// timeline as a letter that now says something different. See
 	// CapabilityDef.appliedNote.
-	const note = def.appliedNote?.(written, page) ?? null;
+	const applied = def.appliedNote?.(written, page);
+	const note = applied ? say(applied) : null;
 	const reversal =
 		note ??
 		(def.revert
@@ -2058,7 +2095,7 @@ export async function callTool(
 	if (name === IMAGE_UPLOAD_TOOL) return requestImageUpload(args, key);
 	if (name === JOBS_UPLOAD_TOOL) return requestJobsUpload(args, key);
 
-	if (!isGenericTool(name) && !isMcpCapability(name)) {
+	if (!isGenericTool(name) && !isFoldedTool(name) && !isMcpCapability(name)) {
 		return fail(`No tool named "${name}".`);
 	}
 
@@ -2069,16 +2106,30 @@ export async function callTool(
 		);
 	}
 
+	// Where the client was given the generic list, what a result says about other
+	// tools names the ones in it.
+	const listed: Wording | undefined =
+		listing === 'generic' ? { say: namingFolded, short: {} } : undefined;
+
 	// A generic verb names the section's own capability, and from here the call
 	// is that capability's: the same validation, tier, request and history as
 	// under its per-section name, which stays callable whichever list was served.
 	if (isGenericTool(name)) {
 		const routed = routeGeneric(name, args, MCP_CAPABILITIES);
 		if ('error' in routed) return fail(routed.error);
-		return runWrite(routed.capability, routed.args, key);
+		return runWrite(routed.capability, routed.args, key, listed);
 	}
 
-	return runWrite(name, args, key);
+	// The same for a verb over the kinds of text, project or entry. Its result is
+	// worded for the call that was made: the short field names, and the tools
+	// the list has.
+	if (isFoldedTool(name)) {
+		const routed = routeFolded(name, args, MCP_CAPABILITIES);
+		if ('error' in routed) return fail(routed.error);
+		return runWrite(routed.capability, routed.args, key, routed);
+	}
+
+	return runWrite(name, args, key, listed);
 }
 
 /**

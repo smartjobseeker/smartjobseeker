@@ -51,6 +51,7 @@ import {
 	REPEATED_CONTRACT_TEXT,
 	TAG_MEANINGS
 } from '#lib/server/ai-chat/contract-rules.ts';
+import { FOLDED_TOOL_NAMES, foldedToolFor } from '../folded';
 import { GENERIC_TOOL_NAMES } from '../generic';
 
 // One tool per capability: the list a client gets with `?tools=per-section`,
@@ -708,26 +709,38 @@ describe('the texts, in the tool list', () => {
 });
 
 describe('the list the server serves', () => {
-	it('folds the section verbs into seven tools and keeps every other capability', async () => {
+	it('folds the verbs that differ by section or kind, and keeps every other capability', async () => {
 		const names = (await toolsFor('write')).map((tool) => tool.name);
-		const folded = MCP_CAPABILITIES.filter((capability) => sectionFor(capability));
+		const folded = MCP_CAPABILITIES.filter(
+			(capability) => sectionFor(capability) || foldedToolFor(capability)
+		);
 
 		expect(new Set(names).size).toBe(names.length);
-		for (const tool of GENERIC_TOOL_NAMES) expect(names, tool).toContain(tool);
+		for (const tool of [...GENERIC_TOOL_NAMES, ...FOLDED_TOOL_NAMES]) {
+			expect(names, tool).toContain(tool);
+		}
 		for (const capability of MCP_CAPABILITIES) {
 			expect(names.includes(capability), capability).toBe(!folded.includes(capability));
 		}
-		// What the per-section list holds, less a tool per section and verb.
-		expect(names.length).toBe(write.length - folded.length + GENERIC_TOOL_NAMES.length);
+		// What the per-section list holds, less a tool per section or kind and verb.
+		expect(names.length).toBe(
+			write.length - folded.length + GENERIC_TOOL_NAMES.length + FOLDED_TOOL_NAMES.length
+		);
 	});
 
-	it('is about half the per-section list', async () => {
+	it('is well under half the per-section list', async () => {
 		// The reason for the generic verbs, held as a ratio so a tool that grows
-		// back into one per section shows up here. Without a profile, as here, the
-		// per-section list has no parent lists or translation fields to lose, so
-		// this is its best case: 52% when written, 49% on a real profile.
+		// back into one per section or kind shows up here. Without a profile, as
+		// here, the per-section list has no parent lists or translation fields to
+		// lose, so this is its best case: 40% when written, 38% on a real profile.
 		const size = (tools: unknown[]) => JSON.stringify(tools).length;
-		expect(size(await toolsFor('write'))).toBeLessThan(size(write) * 0.55);
+		expect(size(await toolsFor('write'))).toBeLessThan(size(write) * 0.45);
+	});
+
+	it('stays a list a client with a tool limit takes', async () => {
+		// Several clients refuse or cut a server past a few dozen tools. A new
+		// capability that is one more kind of something belongs in its fold.
+		expect((await toolsFor('write')).length).toBeLessThan(60);
 	});
 
 	it('names no per-section tool it does not list', async () => {
@@ -740,8 +753,24 @@ describe('the list the server serves', () => {
 		for (const capability of unlisted) {
 			expect(text, capability).not.toMatch(new RegExp(`\\b${capability}\\b`));
 		}
-		// Nor a family of them: no tool here begins with tag_.
+		// Nor a family of them: no tool here begins with tag_, and none is named
+		// for its kind.
 		expect(text).not.toContain('tag_*');
+		expect(text).not.toMatch(/_<(kind|project|entry|section)>_/);
+	});
+
+	it('points its reads at the tools it lists', async () => {
+		// The reads say which tool takes what they return, to a read key too.
+		for (const scope of ['read', 'write'] as const) {
+			const tools = new Map((await toolsFor(scope)).map((tool) => [tool.name, tool.description]));
+			expect(tools.get('list_texts'), scope).toContain('use_text_version with "latest_version_id"');
+			expect(tools.get('read_text'), scope).toContain('use_text_version takes');
+			expect(tools.get('list_media'), scope).toContain('add_screenshot and the set_logo tools');
+		}
+		const tools = new Map((await toolsFor('write')).map((tool) => [tool.name, tool.description]));
+		expect(tools.get('request_image_upload')).toContain('add_screenshot');
+		// A text is started empty, and its start says which kind the version is of.
+		expect(tools.get('add_story')).toContain('add_text_version (kind "story")');
 	});
 
 	it('tells a write key that the section read says how to change it', async () => {
