@@ -5,6 +5,32 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.66.0] - 2026-12-20
+
+17 commits since v0.65.0.
+
+### Added
+
+- Base resume and CV versions kept apart from the public ones; tailoring starts from your base version
+- Every picture of a role or project is on its Materials tab
+- Side projects with public source say "Open source"
+- Selected work cards on the portfolio print a project's whole summary
+
+### Changed
+
+- Folder tabs on every tab bar, on one row or several
+- Bigger logos and names on the portfolio; tech shown as tags on Selected work cards
+- Job matcher and career-site feed import now live in the open app
+- Relicensed the open app from GPLv3 to AGPLv3
+
+### Fixed
+
+- Patched three CSS parser advisories by pinning css-what to 8.1.0
+
+### Removed
+
+- Dropped the unused hono and @hono/zod-openapi dependencies
+
 ## [0.65.0] - 2026-12-19
 
 25 commits since v0.64.0.
