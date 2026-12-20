@@ -5,6 +5,21 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.66.2] - 2026-12-20
+
+10 commits since v0.66.1.
+
+### Changed
+
+- Each deploy registers the release's prompts in the box's own Langfuse project before the new containers start, and the release registers only preview's
+- Routine minor and patch dependency updates, LangChain among them
+
+### Fixed
+
+- The AI changes list names the role or project a reorder moved
+- The portfolio's about band shows without a fade-in
+- The release no longer sends a Langfuse key it could not decrypt; it reports the step as skipped
+
 ## [0.66.1] - 2026-12-20
 
 4 commits since v0.66.0.
