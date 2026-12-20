@@ -13,12 +13,6 @@ drizzle/meta/
 # bump and tells npm nothing.
 package-lock.json
 
-# --- Vendored: someone else's code -------------------------------------------
-
-# noVNC, added wholesale for the tunnel viewer. Also excluded from eslint for
-# the same reason.
-static/vnc/
-
 # --- Build output ------------------------------------------------------------
 
 build/

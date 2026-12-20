@@ -11,6 +11,7 @@
 	import AuthBlockNotice from '../../components/AuthBlockNotice.svelte';
 	import { computeImportTaskBlockers } from '#lib/import-tasks/readiness.ts';
 	import Spinner from '#lib/components/Spinner.svelte';
+	import VncView from '#lib/vnc/VncView.svelte';
 	import { autoSaveField } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import { portalToBody } from '#lib/actions/portal.ts';
@@ -491,11 +492,10 @@
 		})
 	);
 
-	// The local browser is watched over the container's VNC; a tunnel run has
-	// its own screenshot / VNC views below, and a feed run has no browser.
-	let browserViewUrl = $derived(
-		isFeed || isTunnelMode ? null : '/vnc/vnc.html?autoconnect=true&resize=scale'
-	);
+	// The local browser is watched over the container's VNC (proxied at /vnc/);
+	// a tunnel run has its own screenshot / VNC views below, and a feed run has
+	// no browser.
+	let localVncUrl = $derived(isFeed || isTunnelMode ? null : '/vnc/websockify');
 
 	// Browser view mode for tunnel: "screenshot" (polling) or "vnc" (interactive)
 	type BrowserViewMode = 'screenshot' | 'vnc';
@@ -517,6 +517,7 @@
 			// than the scraper is driving.
 			const targetApiKeyId = searchTask.sjsbrowser_api_key ?? preferredDevice?.apiKeyId;
 			if (!targetApiKeyId) {
+				stopVnc();
 				vncError = 'No connected device to drive VNC against';
 				return;
 			}
@@ -525,19 +526,17 @@
 				const err = await res.json().catch(() => ({
 					message: 'Failed to start VNC'
 				}));
+				stopVnc();
 				vncError = err.message || err.error || 'Failed to start VNC';
 				return;
 			}
 
+			// The token works once: a reconnect comes back here for a new one.
 			const { token, apiKeyId } = await res.json();
-			const host = window.location.host;
-			const encrypt = window.location.protocol === 'https:' ? 1 : 0;
-			const wsPath = `tunnel/vnc/${apiKeyId}?token=${token}`;
-			vncUrl = `/vnc/vnc.html?autoconnect=true&resize=scale&password=secret&host=${host}&path=${encodeURIComponent(
-				wsPath
-			)}&encrypt=${encrypt}`;
+			vncUrl = `/tunnel/vnc/${apiKeyId}?token=${encodeURIComponent(token)}`;
 			vncEnabled = true;
 		} catch {
+			stopVnc();
 			vncError = 'Failed to connect to VNC';
 		} finally {
 			vncConnecting = false;
@@ -3016,11 +3015,14 @@
 							</div>
 						{/if}
 					{:else if vncEnabled && vncUrl}
-						<iframe
-							src={vncUrl}
-							class="absolute inset-0 h-full w-full border-0"
-							title="Interactive browser view (VNC)"
-						></iframe>
+						<div class="absolute inset-0">
+							<VncView
+								url={vncUrl}
+								password="secret"
+								title="Interactive browser view"
+								onreconnect={startVnc}
+							/>
+						</div>
 					{:else if vncConnecting}
 						<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
 							<div class="text-center">
@@ -3028,12 +3030,10 @@
 								<p class="text-sm text-[var(--dash-text-muted)]">Connecting to browser...</p>
 							</div>
 						</div>
-					{:else if browserViewUrl}
-						<iframe
-							src={browserViewUrl}
-							class="absolute inset-0 h-full w-full border-0"
-							title="Browser view for manual intervention"
-						></iframe>
+					{:else if localVncUrl}
+						<div class="absolute inset-0">
+							<VncView url={localVncUrl} title="Browser view for manual intervention" />
+						</div>
 					{:else if isTunnelMode}
 						<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
 							<div class="text-center">

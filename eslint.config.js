@@ -13,10 +13,6 @@ const gitignorePath = fileURLToPath(new URL('./.gitignore', import.meta.url));
 
 export default ts.config(
 	includeIgnoreFile(gitignorePath),
-	// noVNC, vendored wholesale for the tunnel VNC viewer. It is third-party
-	// code we do not edit, and linting it only ever reports other people's
-	// style choices back at us.
-	{ ignores: ['static/vnc/**'] },
 	// A disable directive that stops being necessary is worse than none: it
 	// sits there silently covering whatever the next person writes on that
 	// line. Make the stale one an error so it has to be removed.

@@ -217,8 +217,7 @@ export const POST: RequestHandler = async ({ params, locals }) => {
 	return json({
 		status: 'queued',
 		runId: run.id,
-		jobId: job.id,
-		vncUrl: isFeed ? null : '/vnc/vnc.html?autoconnect=true'
+		jobId: job.id
 	});
 };
 

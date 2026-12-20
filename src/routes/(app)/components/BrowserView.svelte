@@ -2,6 +2,7 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faDesktop, faTimes } from '@fortawesome/free-solid-svg-icons';
 	import Card from './Card.svelte';
+	import VncView from '#lib/vnc/VncView.svelte';
 
 	interface Props {
 		statusMessage?: string;
@@ -9,8 +10,6 @@
 	}
 
 	let { statusMessage = '', onclose }: Props = $props();
-
-	const browserViewUrl = '/vnc/vnc.html?autoconnect=true&resize=scale';
 </script>
 
 <Card class="overflow-hidden">
@@ -31,13 +30,11 @@
 		</div>
 	</div>
 
-	<!-- VNC mode: noVNC has built-in resize=scale, works well at any size -->
+	<!-- The scraper's own browser, over its container's VNC (proxied at /vnc/) -->
 	<div class="relative" style="padding-bottom: 56.25%;">
-		<iframe
-			src={browserViewUrl}
-			class="absolute inset-0 h-full w-full border-0"
-			title="Browser view"
-		></iframe>
+		<div class="absolute inset-0">
+			<VncView url="/vnc/websockify" title="Browser view" />
+		</div>
 	</div>
 
 	{#if statusMessage}
