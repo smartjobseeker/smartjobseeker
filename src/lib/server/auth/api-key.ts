@@ -14,7 +14,7 @@ import { getErrorMessage } from '#lib/server/utils/errors.ts';
 import { decryptCredential, encryptCredential } from './crypto';
 
 /** API key prefix for identification */
-const API_KEY_PREFIX = 'sjs_';
+export const API_KEY_PREFIX = 'sjs_';
 
 /** Length of random bytes for key generation (32 bytes = 64 hex chars) */
 const KEY_LENGTH_BYTES = 32;
@@ -161,14 +161,29 @@ export async function createApiKey(
 	name: string,
 	expiresAt?: Date
 ): Promise<{ id: number; key: string }> {
-	const { key, hash } = generateApiKey();
+	const { key } = generateApiKey();
+	return insertApiKey(userId, name, key, expiresAt);
+}
 
+/**
+ * Store a device key someone else made: `createApiKey` above, and the device
+ * enrolment, which derives its key from the token so that a second trade of the
+ * same token lands on the same `key_hash` and is refused by its unique index
+ * (`mcp/device-enrolment.ts`). That refusal is a Postgres 23505, left to the
+ * caller to tell apart.
+ */
+export async function insertApiKey(
+	userId: string,
+	name: string,
+	key: string,
+	expiresAt?: Date
+): Promise<{ id: number; key: string }> {
 	const [created] = await db
 		.insert(api_keys)
 		.values({
 			user_id: userId,
 			name,
-			key_hash: hash,
+			key_hash: hashApiKey(key),
 			key_encrypted: encryptCredential(key),
 			expires_at: expiresAt
 		})

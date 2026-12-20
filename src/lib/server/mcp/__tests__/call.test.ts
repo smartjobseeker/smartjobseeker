@@ -2772,3 +2772,82 @@ describe('how a section is changed, said by its read', () => {
 		expect(result.content[0].text).toContain('"education.institution"');
 	});
 });
+
+// Hoisted with every other vi.mock in this file, so call.ts sees them.
+const devices = vi.hoisted(() => ({
+	keys: [] as unknown[],
+	live: [] as unknown[],
+	status: undefined as string | undefined
+}));
+vi.mock('#lib/server/auth/api-key.ts', async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	listApiKeys: () => Promise.resolve(devices.keys)
+}));
+vi.mock('#lib/server/sjs-browser-status.ts', () => ({
+	fetchUserSjsBrowserStatus: () =>
+		Promise.resolve({
+			connected: devices.live.length > 0,
+			devices: devices.live,
+			status: devices.status
+		})
+}));
+
+describe('set_up_browser', () => {
+	it('hands out a docker command with an enrolment token, never a device key', async () => {
+		const result = await callTool(
+			'set_up_browser',
+			{ profile_id: 12, kind: 'docker', name: "Alex's NAS" },
+			KEY
+		);
+		const text = result.content[0].text;
+		const env = result.structuredContent?.env as Record<string, string>;
+
+		expect(result.isError).toBeFalsy();
+		expect(text).toContain('docker pull');
+		expect(text).toContain(`SJS_ENROL_TOKEN='${env.SJS_ENROL_TOKEN}'`);
+		expect(text).not.toMatch(/sjs_[0-9a-f]{64}/);
+		// The name travels inside the token, which is base64url and a dot, so a
+		// quote in the name cannot break the command.
+		expect(env.SJS_ENROL_TOKEN).toMatch(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+		expect(env.SJS_SERVER_URL).toMatch(/^wss?:\/\/.+\/tunnel$/);
+		expect(env.SJS_ENROL_URL).toMatch(/\/api\/mcp\/device-enrol$/);
+		expect(result.structuredContent?.name).toBe("Alex's NAS");
+	});
+
+	it('refuses a key that cannot write, and points at the page instead', async () => {
+		for (const scope of ['read', 'propose'] as const) {
+			const result = await callTool(
+				'set_up_browser',
+				{ profile_id: 12, kind: 'docker' },
+				withScope(scope)
+			);
+			expect(result.isError, scope).toBe(true);
+			expect(result.content[0].text).toContain('My Devices');
+		}
+	});
+
+	it('does not pretend to set up the desktop app', async () => {
+		const result = await callTool('set_up_browser', { profile_id: 12, kind: 'desktop' }, KEY);
+		expect(result.isError).toBe(true);
+	});
+});
+
+describe('list_devices', () => {
+	it('says which devices are connected', async () => {
+		devices.keys = [
+			{ id: 1, name: 'Home NAS', revoked: false, date_created: new Date(), last_used: null },
+			{ id: 2, name: 'Laptop', revoked: false, date_created: new Date(), last_used: null }
+		];
+		devices.live = [{ apiKeyId: 1, connectedAt: 'now', clientVersion: '1.0.8' }];
+		const result = await callTool('list_devices', { profile_id: 12 }, KEY);
+		expect(result.content[0].text).toContain('Home NAS: connected (v1.0.8)');
+		expect(result.content[0].text).toContain('Laptop: not connected');
+	});
+
+	it('points at set_up_browser when there is none', async () => {
+		devices.keys = [];
+		devices.live = [];
+		const result = await callTool('list_devices', { profile_id: 12 }, KEY);
+		expect(result.content[0].text).toContain('set_up_browser');
+	});
+});

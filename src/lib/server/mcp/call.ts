@@ -128,8 +128,13 @@ import {
 	MCP_CAPABILITIES,
 	UPLOAD_TOOL,
 	IMAGE_UPLOAD_TOOL,
-	JOBS_UPLOAD_TOOL
+	JOBS_UPLOAD_TOOL,
+	SET_UP_BROWSER_TOOL,
+	LIST_DEVICES_TOOL
 } from './tools';
+import { DEVICE_NAME_MAX, ENROL_MAX_AGE_MS, signEnrolGrant } from './device-enrolment';
+import { listApiKeys } from '#lib/server/auth/api-key.ts';
+import { fetchUserSjsBrowserStatus } from '#lib/server/sjs-browser-status.ts';
 import { isFoldedTool, namingFolded, routeFolded } from './folded';
 import { GENERIC_TOOL_NAMES, genericSections, isGenericTool, routeGeneric } from './generic';
 import { sectionGuide } from './section-guide';
@@ -2071,6 +2076,117 @@ async function requestJobsUpload(args: Args, key: VerifiedMcpKey): Promise<ToolR
 	);
 }
 
+/** The image `set_up_browser` runs: the one the My Devices page names. */
+const SJS_BROWSER_IMAGE = 'gitaarik036/sjs-browser:latest';
+
+/** Single-quoted for a POSIX shell, so a device name cannot break the command. */
+function shellQuote(value: string): string {
+	return `'${value.replaceAll("'", `'\\''`)}'`;
+}
+
+async function setUpBrowser(args: Args, key: VerifiedMcpKey): Promise<ToolResult> {
+	if (key.scope !== 'write') {
+		return fail(
+			`Setting up a device needs a key that can write; this one is ${key.scope}. The ` +
+				`user can raise it on the Connected Apps page, or make a device key on the My ` +
+				`Devices page (${absoluteUrl('/jobs/import/devices')}) and run the container ` +
+				`with it.`
+		);
+	}
+	if (args.kind !== 'docker') {
+		return fail(
+			`Only "docker" can be set up from here. The desktop app is installed from the ` +
+				`My Devices page: ${absoluteUrl('/jobs/import/devices')}.`
+		);
+	}
+
+	const rawName = typeof args.name === 'string' ? args.name.trim() : '';
+	// eslint-disable-next-line no-control-regex -- a name is one line of plain text
+	const name = (rawName.replace(/[\u0000-\u001f\u007f]/g, ' ') || 'Docker browser').slice(
+		0,
+		DEVICE_NAME_MAX
+	);
+
+	const token = signEnrolGrant({ keyId: key.keyId, userId: key.userId, name });
+	const appUrl = absoluteUrl('');
+	const tunnelUrl = `${appUrl.replace(/^http/, 'ws')}/tunnel`;
+	const enrolUrl = absoluteUrl('/api/mcp/device-enrol');
+	const minutes = Math.round(ENROL_MAX_AGE_MS / 60000);
+
+	const run = [
+		`docker run -d --name sjs-browser --restart unless-stopped \\`,
+		`  --shm-size 512m -v sjs_chrome_data:/data \\`,
+		`  -e SJS_SERVER_URL=${shellQuote(tunnelUrl)} \\`,
+		`  -e SJS_ENROL_URL=${shellQuote(enrolUrl)} \\`,
+		`  -e SJS_ENROL_TOKEN=${shellQuote(token)} \\`,
+		`  ${SJS_BROWSER_IMAGE}`
+	].join('\n');
+
+	return ok(
+		`Ready to set up "${name}" as a Docker browser device.\n\n` +
+			`First check that Docker runs here (docker info) and that no container named ` +
+			`sjs-browser exists already (docker ps -a --filter name=sjs-browser). If one does, ` +
+			`ask the user before replacing it: it may be their working device.\n\n` +
+			`Then run:\n\ndocker pull ${SJS_BROWSER_IMAGE}\n\n${run}\n\n` +
+			`On its first start the container trades the token for its own device key and ` +
+			`keeps it in its volume, so later starts need no token. The token is good for ` +
+			`${minutes} minutes, once. Then call list_devices to see it connect; ` +
+			`docker logs sjs-browser shows what it is doing.\n\n` +
+			`If the container stops with "SJS_API_TOKEN is required", the image is older than ` +
+			`enrolment tokens: pull it again. If it says the token was already used, the ` +
+			`volume was emptied; call this tool again for a new token.\n\n` +
+			`The token is a credential until it is used: do not write it anywhere but the ` +
+			`command.`,
+		{
+			kind: 'docker',
+			name,
+			image: SJS_BROWSER_IMAGE,
+			commands: [`docker pull ${SJS_BROWSER_IMAGE}`, run],
+			env: {
+				SJS_SERVER_URL: tunnelUrl,
+				SJS_ENROL_URL: enrolUrl,
+				SJS_ENROL_TOKEN: token
+			},
+			expires_in_seconds: Math.round(ENROL_MAX_AGE_MS / 1000),
+			devices_page: absoluteUrl('/jobs/import/devices')
+		}
+	);
+}
+
+async function listDevices(key: VerifiedMcpKey): Promise<ToolResult> {
+	const [keys, status] = await Promise.all([
+		listApiKeys(key.userId),
+		fetchUserSjsBrowserStatus(key.userId)
+	]);
+	const live = new Map(status.devices.map((d) => [d.apiKeyId, d]));
+	const devices = keys.map((k) => {
+		const d = live.get(k.id);
+		return {
+			name: k.name,
+			connected: !!d,
+			revoked: k.revoked,
+			created: k.date_created?.toISOString() ?? null,
+			last_used: k.last_used?.toISOString() ?? null,
+			...(d ? { connected_at: d.connectedAt, client_version: d.clientVersion } : {})
+		};
+	});
+
+	if (devices.length === 0) {
+		return ok(`No browser devices yet, so no job import can run. set_up_browser sets one up.`, {
+			devices
+		});
+	}
+	const lines = devices.map(
+		(d) =>
+			`- ${d.name}: ${d.revoked ? 'revoked' : d.connected ? `connected (v${d.client_version})` : 'not connected'}`
+	);
+	const note =
+		status.status === 'unavailable'
+			? `\n\nThe connection status could not be read just now (${status.status}).`
+			: '';
+	return ok(`Their browser devices:\n${lines.join('\n')}${note}`, { devices });
+}
+
 async function listMedia(key: ReadActor): Promise<ToolResult> {
 	const [items, uses] = await Promise.all([
 		listMediaItems(key.profileId),
@@ -2149,6 +2265,8 @@ export async function callTool(
 	if (name === UPLOAD_TOOL) return requestFileUpload(args, key);
 	if (name === IMAGE_UPLOAD_TOOL) return requestImageUpload(args, key);
 	if (name === JOBS_UPLOAD_TOOL) return requestJobsUpload(args, key);
+	if (name === SET_UP_BROWSER_TOOL) return setUpBrowser(args, key);
+	if (name === LIST_DEVICES_TOOL) return listDevices(key);
 
 	if (!isGenericTool(name) && !isFoldedTool(name) && !isMcpCapability(name)) {
 		return fail(`No tool named "${name}".`);

@@ -1419,6 +1419,81 @@ and one no call reads is removed after a day.`,
 };
 
 /**
+ * Two tools about the account's browser devices rather than the profile: an
+ * agent with a shell sets one up, then checks that it connected
+ * (`planning/AGENT-DEVICE-SETUP.md`). A device is the user's, not the
+ * profile's, so neither changes anything an approval would cover; setting one
+ * up still needs a `write` key, the floor for changing what the account does.
+ */
+export const SET_UP_BROWSER_TOOL = 'set_up_browser';
+export const LIST_DEVICES_TOOL = 'list_devices';
+
+const setUpBrowserTool: McpTool = {
+	name: SET_UP_BROWSER_TOOL,
+	description: `Set up the browser device that job imports run through, on a machine you have a
+shell on: this one, or a home server you reach over ssh. Smart Job Seeker
+searches job platforms from a browser on the user's own device, so until one
+is connected no job import can run.
+
+"kind" is "docker", the sjs-browser container: any machine with Docker that
+stays on (a home server, a NAS, a desktop). The desktop app is not set up this
+way yet; the user installs it from the My Devices page.
+
+This returns the commands to run. They carry a one-time enrolment token, which
+the container trades for its own device key on its first start: no key
+passes through this conversation. The token is good for an hour, once. Show
+the user the commands before you run them, and call list_devices afterwards
+to see the device connect.`,
+	inputSchema: {
+		type: 'object',
+		properties: {
+			profile_id: PROFILE_ID_PROPERTY,
+			kind: {
+				type: 'string',
+				enum: ['docker'],
+				description: 'What to set up. Only "docker" for now.'
+			},
+			name: {
+				type: 'string',
+				description:
+					'What the device is called on the My Devices page, e.g. "Home server". ' +
+					'Defaults to "Docker browser".'
+			}
+		},
+		required: ['profile_id', 'kind'],
+		additionalProperties: false
+	},
+	annotations: {
+		title: 'Set up a browser device',
+		readOnlyHint: false,
+		destructiveHint: false,
+		idempotentHint: false,
+		openWorldHint: false
+	}
+};
+
+const listDevicesTool: McpTool = {
+	name: LIST_DEVICES_TOOL,
+	description: `The user's browser devices (the desktop app or the sjs-browser container), and
+which of them are connected now. A device set up a moment ago appears once
+its container has started and traded its token, usually within a minute of
+the image being pulled.`,
+	inputSchema: {
+		type: 'object',
+		properties: { profile_id: PROFILE_ID_PROPERTY },
+		required: ['profile_id'],
+		additionalProperties: false
+	},
+	annotations: {
+		title: 'List browser devices',
+		readOnlyHint: true,
+		destructiveHint: false,
+		idempotentHint: true,
+		openWorldHint: false
+	}
+};
+
+/**
  * The tool list, filtered by what the credential may do.
  *
  * A `read` key is not shown the write tools at all. Listing a tool that always
@@ -1460,6 +1535,8 @@ export async function toolsFor(
 		uploadTool,
 		imageUploadTool,
 		jobsUploadTool,
+		setUpBrowserTool,
+		listDevicesTool,
 		// The per-section list takes the paragraphs every add, edit, tag, reorder and
 		// delete repeats off each tool and says them once, in the instructions
 		// (`changeRules`). The generic list leaves them on the one tool that still
