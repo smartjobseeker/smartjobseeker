@@ -535,9 +535,11 @@
 				{:else if block.kind === 'band' && block.section === 'about'}
 					<section class="w-full bg-(--pf-shade) transition-colors" aria-labelledby="pf-about">
 						<div class="flex flex-col items-center px-5 min-[40rem]:px-10">
+							<!-- Not AOS: on a phone this band's top shows under the hero, and AOS
+							     keeps anything in the bottom 120px hidden until a scroll, so the
+							     heading stood over empty space and the page looked finished. -->
 							<div class="w-full max-w-[885px] overflow-hidden pt-16 min-[50rem]:pt-24">
 								<h2
-									{...aos}
 									id="pf-about"
 									class="pf-display mb-8 text-[2.75rem] text-(--pf-strong) capitalize min-[50rem]:mb-12 min-[50rem]:text-[4rem]"
 								>
@@ -545,10 +547,7 @@
 								</h2>
 
 								{#if aboutParagraphs.length}
-									<div
-										{...aos}
-										class="mb-16 flex gap-10 max-[50rem]:flex-col max-[50rem]:items-center"
-									>
+									<div class="mb-16 flex gap-10 max-[50rem]:flex-col max-[50rem]:items-center">
 										<div class="text-[1.0625rem]/[1.75]">
 											{#if photo}
 												<div
