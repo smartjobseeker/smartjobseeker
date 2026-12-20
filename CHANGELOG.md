@@ -5,7 +5,21 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-3 commits since v0.66.5.
+## [0.66.7] - 2026-12-20
+
+10 commits since v0.66.6.
+
+### Added
+
+- Rename a connected app's key from the Connected Apps page
+- Agents can set up a Docker browser device over MCP, and a propose key can set one up too
+
+### Fixed
+
+- Link previews of the site show the product name as the headline, in the front page's type, with the slogan set larger and kept on the same line as the name
+- The site and its link preview use the name the dashboard shows
+- `set_up_browser` is offered only to keys that can write
+- `set_up_browser` detects a volume left behind by an earlier install
 
 ## [0.66.6] - 2026-12-20
 

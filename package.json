@@ -1,7 +1,7 @@
 {
 	"name": "smart-job-seeker",
 	"private": true,
-	"version": "0.66.6",
+	"version": "0.66.7",
 	"type": "module",
 	"imports": {
 		"#lib": "./src/lib/index.ts",
