@@ -96,7 +96,7 @@ const GROUPS = [
 ];
 
 async function describedBy(name: string, actor?: { profileId: number }) {
-	const tools = await toolsFor('write', 'documents', actor);
+	const tools = await toolsFor('write', 'documents', actor, 'per_section');
 	return tools.find((tool) => tool.name === name)?.description ?? '';
 }
 

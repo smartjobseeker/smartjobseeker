@@ -123,11 +123,14 @@ import {
 	pageFor,
 	type ReadTool,
 	sectionFor,
+	type ToolListing,
 	MCP_CAPABILITIES,
 	UPLOAD_TOOL,
 	IMAGE_UPLOAD_TOOL,
 	JOBS_UPLOAD_TOOL
 } from './tools';
+import { genericToolsForSection, isGenericTool, routeGeneric } from './generic';
+import { sectionGuide } from './section-guide';
 import {
 	GRANT_MAX_AGE_MS,
 	MAX_UPLOAD_BYTES,
@@ -167,6 +170,14 @@ export interface ReadActor {
 	 * turn's context and is paid for again on every round after it.
 	 */
 	sliceChars?: number;
+	/**
+	 * How this reader's change tools are listed, where it has a list. Set on the
+	 * MCP route only: with `generic` a read names the generic verbs and
+	 * `read_profile_section` says how its section is changed (section-guide.ts).
+	 * The chat leaves it unset. Its tools are one per capability with the fields
+	 * in the schema, so that guide would be context spent on what it already has.
+	 */
+	listing?: ToolListing;
 }
 
 /** What a tool call answers with. `isError` is the protocol's, not an exception. */
@@ -310,7 +321,10 @@ async function listProfileSections(key: ReadActor): Promise<ToolResult> {
 				section: name,
 				entries: rows,
 				page: resource.page.name,
-				tools: MCP_CAPABILITIES.filter((c) => sectionFor(c) === name)
+				tools:
+					key.listing === 'generic'
+						? genericToolsForSection(name, MCP_CAPABILITIES)
+						: MCP_CAPABILITIES.filter((c) => sectionFor(c) === name)
 			};
 		})
 	];
@@ -511,11 +525,28 @@ async function readProfileSection(args: Args, key: ReadActor): Promise<ToolResul
 		);
 	}
 
+	// How the section is changed, for a reader whose verbs take any section and
+	// so cannot say it in a schema. Read with the section's own languages, which
+	// a section with nothing to translate did not ask for above.
+	const guide =
+		key.listing === 'generic' && key.scope !== 'read'
+			? await sectionGuide(name, { profileId: key.profileId }, languages, MCP_CAPABILITIES)
+			: null;
+	const changing = guide ? { changing: guide.data } : {};
+	const guideText = guide ? `\n\n${guide.text}` : '';
+
 	if (entries.length === 0) {
-		return ok(`No ${resource.page.name.toLowerCase()} yet. Use add_${name} to create one.`, {
+		const add =
+			key.listing === 'generic'
+				? key.scope === 'read'
+					? ''
+					: ` add_entry with section "${name}" creates one.`
+				: ` Use add_${name} to create one.`;
+		return ok(`No ${resource.page.name.toLowerCase()} yet.${add}${guideText}`, {
 			section: name,
 			hideable,
-			entries
+			entries,
+			...changing
 		});
 	}
 
@@ -558,8 +589,9 @@ async function readProfileSection(args: Args, key: ReadActor): Promise<ToolResul
 			(pictured ? PICTURES_NOTE : '') +
 			(linked ? linksNote(name) : '') +
 			note +
-			translated,
-		{ section: name, hideable, entries }
+			translated +
+			guideText,
+		{ section: name, hideable, entries, ...changing }
 	);
 }
 
@@ -2002,23 +2034,31 @@ async function projectPictures(section: 'side_project' | 'work_experience_projec
 	return { screenshots: pictures.map(view), logo: logo ? view(logo) : null };
 }
 
-export async function callTool(name: string, args: Args, key: VerifiedMcpKey): Promise<ToolResult> {
+export async function callTool(
+	name: string,
+	args: Args,
+	key: VerifiedMcpKey,
+	/** The list this client was given, which a read's wording follows. */
+	listing: ToolListing = 'generic'
+): Promise<ToolResult> {
+	const reader: ReadActor = { ...key, listing };
+
 	if (name === 'list_profile_sections') {
 		// The only tool that does not take a profile_id, because it is how an agent
 		// learns which one it has. Requiring it here would be a chicken-and-egg.
-		return listProfileSections(key);
+		return listProfileSections(reader);
 	}
 
 	const mismatch = profileMismatch(args, key);
 	if (mismatch) return mismatch;
 
-	if (isReadTool(name)) return readTool(name, args, key);
+	if (isReadTool(name)) return readTool(name, args, reader);
 
 	if (name === UPLOAD_TOOL) return requestFileUpload(args, key);
 	if (name === IMAGE_UPLOAD_TOOL) return requestImageUpload(args, key);
 	if (name === JOBS_UPLOAD_TOOL) return requestJobsUpload(args, key);
 
-	if (!isMcpCapability(name)) {
+	if (!isGenericTool(name) && !isMcpCapability(name)) {
 		return fail(`No tool named "${name}".`);
 	}
 
@@ -2027,6 +2067,15 @@ export async function callTool(name: string, args: Args, key: VerifiedMcpKey): P
 			`This key is read-only, so it cannot change anything. Its scope is set on the ` +
 				`applicant's MCP keys page.`
 		);
+	}
+
+	// A generic verb names the section's own capability, and from here the call
+	// is that capability's: the same validation, tier, request and history as
+	// under its per-section name, which stays callable whichever list was served.
+	if (isGenericTool(name)) {
+		const routed = routeGeneric(name, args, MCP_CAPABILITIES);
+		if ('error' in routed) return fail(routed.error);
+		return runWrite(routed.capability, routed.args, key);
 	}
 
 	return runWrite(name, args, key);

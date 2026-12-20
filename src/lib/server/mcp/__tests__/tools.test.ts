@@ -44,9 +44,20 @@ import {
 	UPLOAD_TOOL,
 	writeToolsFor
 } from '../tools';
-import { REPEATED_CONTRACT_TEXT } from '#lib/server/ai-chat/contract-rules.ts';
+import {
+	DELETE_ONLY_WHEN_ASKED,
+	FIELDS_REPLACED_OUTRIGHT,
+	REORDER_ONLY_WHEN_ASKED,
+	REPEATED_CONTRACT_TEXT,
+	TAG_MEANINGS
+} from '#lib/server/ai-chat/contract-rules.ts';
+import { GENERIC_TOOL_NAMES } from '../generic';
 
-const write = await toolsFor('write');
+// One tool per capability: the list a client gets with `?tools=per-section`,
+// and the shape every capability is still called in. The list the server
+// serves by default folds the section verbs into seven and has its own tests
+// at the end of this file.
+const write = await toolsFor('write', 'documents', undefined, 'per_section');
 const byName = new Map(write.map((tool) => [tool.name, tool]));
 
 describe('what is exposed', () => {
@@ -212,7 +223,7 @@ describe('how a write names its row', () => {
 	it('lists the versions a tag may name, and points the edit tools at the tag tool', async () => {
 		// The page offers these as chips; a tool description is the only place an
 		// agent can read them before it is refused for naming one wrong.
-		const tools = await toolsFor('write', 'documents', { profileId: 12 });
+		const tools = await toolsFor('write', 'documents', { profileId: 12 }, 'per_section');
 		const find = (name: string) => tools.find((tool) => tool.name === name)!;
 		expect(find('tag_skill').description).toContain('  - acme');
 		expect(find('tag_skill').description).toContain('  - fullstack-django');
@@ -328,7 +339,7 @@ describe('how a write names its row', () => {
 
 describe('translation fields', () => {
 	async function referenceProperties(): Promise<Record<string, unknown>> {
-		const tools = await toolsFor('write', 'documents', { profileId: 12 });
+		const tools = await toolsFor('write', 'documents', { profileId: 12 }, 'per_section');
 		return tools.find((tool) => tool.name === 'edit_reference')!.inputSchema.properties ?? {};
 	}
 
@@ -348,14 +359,16 @@ describe('translation fields', () => {
 		// Once, because the same rule on every field was most of a busy tool's
 		// size. Over this server once is the instructions; the chat has no
 		// instructions of this server's, so its tool says it.
-		const tools = await toolsFor('write', 'documents', { profileId: 12 });
+		const tools = await toolsFor('write', 'documents', { profileId: 12 }, 'per_section');
 		const tool = tools.find((t) => t.name === 'edit_reference')!;
 		const property = tool.inputSchema.properties?.['reference.text.nl'] as {
 			description: string;
 		};
 		expect(property.description).toContain('Dutch CV');
 		expect(tool.description).not.toContain('change its translation too');
-		expect(instructionsFor('documents', 'write')).toContain('change its translation too');
+		expect(instructionsFor('documents', 'write', 'per_section')).toContain(
+			'change its translation too'
+		);
 
 		const [chatTool] = await writeToolsFor(['edit_reference'], { profileId: 12 });
 		expect(chatTool.description).toContain('".nl" (Dutch)');
@@ -397,7 +410,7 @@ describe('the profile row', () => {
 	});
 
 	it('takes the Dutch of each text where the profile writes Dutch', async () => {
-		const tools = await toolsFor('write', 'documents', { profileId: 12 });
+		const tools = await toolsFor('write', 'documents', { profileId: 12 }, 'per_section');
 		const names = propertyNames(tools.find((tool) => tool.name === 'edit_profile')!);
 		expect(names).toContain('profile.about_me_text.nl');
 		expect(names).not.toContain('profile.about_me_text.de');
@@ -443,8 +456,10 @@ describe('what a read scope is shown', () => {
 	it('leaves the write tools alone either way', async () => {
 		// The two dimensions are independent: narrowing what a key SEES must not
 		// quietly narrow what it may change, or the grading stops being readable.
-		const record = (await toolsFor('write', 'record')).map((t) => t.name);
-		const documents = (await toolsFor('write', 'documents')).map((t) => t.name);
+		const record = (await toolsFor('write', 'record', undefined, 'per_section')).map((t) => t.name);
+		const documents = (await toolsFor('write', 'documents', undefined, 'per_section')).map(
+			(t) => t.name
+		);
 		for (const capability of MCP_CAPABILITIES) {
 			expect(record, capability).toContain(capability);
 			expect(documents, capability).toContain(capability);
@@ -524,20 +539,40 @@ describe('what the client is told before it sees a tool', () => {
 });
 
 describe('rules every tool of a kind shares', () => {
-	it('are said once, in the instructions, and on no tool', async () => {
+	it('are said once, in the instructions, and on no tool of the per-section list', async () => {
 		// Each was on up to 32 tools, 46,000 characters of the list between them.
 		// Exact text, so a contract that rewords one keeps it on its tools, and
 		// this is what notices.
-		const tools = await toolsFor('write', 'documents', { profileId: 12 });
+		const tools = await toolsFor('write', 'documents', { profileId: 12 }, 'per_section');
 		for (const text of REPEATED_CONTRACT_TEXT) {
 			const opening = text.trim().slice(0, 60);
 			const on = tools.filter((tool) => tool.description.includes(opening)).map((t) => t.name);
 			expect(on, opening).toEqual([]);
 			// The closing words: two open differently there, to read as one list.
-			expect(instructionsFor('documents', 'write').replaceAll('\n', ' ')).toContain(
+			expect(instructionsFor('documents', 'write', 'per_section').replaceAll('\n', ' ')).toContain(
 				text.replaceAll('\n', ' ').slice(-60)
 			);
 		}
+	});
+
+	it('are on the one tool each governs in the generic list', async () => {
+		// One tool per verb says a rule once without the instructions' help, and a
+		// client that cuts the instructions short still shows a tool whole.
+		const tools = await toolsFor('write', 'documents', { profileId: 12 });
+		const carrying = (text: string) =>
+			tools
+				.filter((tool) => tool.description.includes(text.trim().slice(0, 60)))
+				.map((t) => t.name);
+
+		expect(carrying(TAG_MEANINGS)).toEqual(['tag_entry']);
+		expect(carrying(DELETE_ONLY_WHEN_ASKED)).toEqual(['delete_entry']);
+		expect(carrying(REORDER_ONLY_WHEN_ASKED)).toEqual(['reorder_section']);
+		expect(carrying(FIELDS_REPLACED_OUTRIGHT)).toEqual(['edit_entry']);
+		// The profile row's own texts kept their own tool, and it says the rule
+		// for their translations itself: the instructions no longer do.
+		expect(tools.find((tool) => tool.name === 'edit_profile')!.description).toContain(
+			'change its translation too'
+		);
 	});
 
 	it('stay on each tool the chat binds', async () => {
@@ -551,8 +586,8 @@ describe('rules every tool of a kind shares', () => {
 	});
 
 	it('are not told to a key that cannot change anything', () => {
-		expect(instructionsFor('documents', 'read')).not.toContain('Every change tool');
-		expect(instructionsFor('documents', 'propose')).toContain('Every change tool');
+		expect(instructionsFor('documents', 'read', 'per_section')).not.toContain('Every change tool');
+		expect(instructionsFor('documents', 'propose', 'per_section')).toContain('Every change tool');
 	});
 });
 
@@ -669,5 +704,86 @@ describe('the texts, in the tool list', () => {
 		// tool here, which stopped being true. An agent that believes it refuses
 		// work it can do.
 		expect(instructionsFor()).toContain('list_texts');
+	});
+});
+
+describe('the list the server serves', () => {
+	it('folds the section verbs into seven tools and keeps every other capability', async () => {
+		const names = (await toolsFor('write')).map((tool) => tool.name);
+		const folded = MCP_CAPABILITIES.filter((capability) => sectionFor(capability));
+
+		expect(new Set(names).size).toBe(names.length);
+		for (const tool of GENERIC_TOOL_NAMES) expect(names, tool).toContain(tool);
+		for (const capability of MCP_CAPABILITIES) {
+			expect(names.includes(capability), capability).toBe(!folded.includes(capability));
+		}
+		// What the per-section list holds, less a tool per section and verb.
+		expect(names.length).toBe(write.length - folded.length + GENERIC_TOOL_NAMES.length);
+	});
+
+	it('is about half the per-section list', async () => {
+		// The reason for the generic verbs, held as a ratio so a tool that grows
+		// back into one per section shows up here. Without a profile, as here, the
+		// per-section list has no parent lists or translation fields to lose, so
+		// this is its best case: 52% when written, 49% on a real profile.
+		const size = (tools: unknown[]) => JSON.stringify(tools).length;
+		expect(size(await toolsFor('write'))).toBeLessThan(size(write) * 0.55);
+	});
+
+	it('names no per-section tool it does not list', async () => {
+		// A description that points at edit_skill sends an agent looking for a
+		// tool this list does not have.
+		const tools = await toolsFor('write', 'documents', { profileId: 12 });
+		const names = new Set(tools.map((tool) => tool.name));
+		const unlisted = MCP_CAPABILITIES.filter((capability) => !names.has(capability));
+		const text = tools.map((tool) => tool.description).join('\n') + instructionsFor();
+		for (const capability of unlisted) {
+			expect(text, capability).not.toMatch(new RegExp(`\\b${capability}\\b`));
+		}
+		// Nor a family of them: no tool here begins with tag_.
+		expect(text).not.toContain('tag_*');
+	});
+
+	it('tells a write key that the section read says how to change it', async () => {
+		const read = (name: string, tools: Awaited<ReturnType<typeof toolsFor>>) =>
+			tools.find((tool) => tool.name === name)!.description;
+
+		const writes = read('read_profile_section', await toolsFor('write'));
+		expect(writes).toContain('add_entry');
+		expect(writes).toContain('tag_entry');
+
+		// A key that cannot write is pointed at no change tool at all.
+		const reads = read('read_profile_section', await toolsFor('read'));
+		expect(reads).not.toContain('tag_entry');
+		expect(reads).not.toContain('add_entry');
+	});
+
+	it('gives the tag verb the versions a tag may name', async () => {
+		const tools = await toolsFor('write', 'documents', { profileId: 12 });
+		expect(tools.find((tool) => tool.name === 'tag_entry')!.description).toContain(
+			'fullstack-django'
+		);
+	});
+
+	it('keeps its instructions inside what a client shows of them', () => {
+		// A client in daily use shows a model the first 4,096 characters and cuts
+		// the rest without saying what went. The widest key is the longest text.
+		// When this fails, shorten a paragraph: one moved to the end is the one
+		// that gets cut.
+		for (const scope of ['read', 'propose', 'write'] as const) {
+			expect(instructionsFor('documents', scope).length, scope).toBeLessThan(4096);
+		}
+	});
+
+	it('says no rule in its instructions that it says on a tool', () => {
+		const generic = instructionsFor('documents', 'write');
+		expect(generic).not.toContain('Every change tool');
+		expect(generic).not.toContain('What each tag does');
+		expect(generic).not.toContain('tag_* tools');
+		expect(generic).toContain('tag_entry');
+
+		const perSection = instructionsFor('documents', 'write', 'per_section');
+		expect(perSection).toContain('The tag_ tools:');
+		expect(perSection).not.toContain('add_entry');
 	});
 });

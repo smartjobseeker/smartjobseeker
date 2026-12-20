@@ -132,7 +132,8 @@ async function main() {
 
 		/* --- what an agent is shown ----------------------------------------- */
 
-		const tools = await toolsFor('write', 'documents', { profileId });
+		// The per-section list: the generic one says a section's fields in its read.
+		const tools = await toolsFor('write', 'documents', { profileId }, 'per_section');
 		const editReference = tools.find((tool) => tool.name === 'edit_reference');
 		const properties = Object.keys(editReference?.inputSchema.properties ?? {});
 		check('the tool lists the Dutch fields', properties.includes('reference.text.nl'));

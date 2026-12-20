@@ -122,6 +122,21 @@ import {
 } from '#lib/server/ai-chat/contract-rules.ts';
 import { PLAIN_WRITING } from '#lib/server/ai-chat/plain-writing.ts';
 import { annotationsFor, readToolAnnotations, type ToolAnnotations } from './tiers';
+import { genericToolFor, genericTools, sectionFor } from './generic';
+
+export { sectionFor };
+
+/**
+ * How the profile's section verbs are listed.
+ *
+ * `generic` is the server's list: seven tools that take the section as an
+ * argument (generic.ts). `per_section` is the list from before them, one tool
+ * per section and verb, which a client asks for with `?tools=per-section` on
+ * the server's address. It is kept to measure the two against each other, and
+ * for a client that does better with a section's fields in the schema. Every
+ * name is callable under either.
+ */
+export type ToolListing = 'generic' | 'per_section';
 
 /** A JSON Schema object, as narrow as this file needs it to be. */
 export interface JsonSchema {
@@ -375,7 +390,7 @@ async function parentBlocksFor(
  * a trailing "…" as something omitted for display and to write out the name it
  * abbreviates. That guess is refused.
  */
-function renderParents(
+export function renderParents(
 	parent: ProfileResource,
 	section: ProfileResourceName,
 	field: string,
@@ -1077,9 +1092,11 @@ Raise "limit" before concluding that something is missing from the queue.`,
  */
 export function instructionsFor(
 	readScope: McpReadScope = 'documents',
-	scope: McpScope = 'write'
+	scope: McpScope = 'write',
+	listing: ToolListing = 'generic'
 ): string {
 	const documents = readScope === 'documents';
+	const generic = listing === 'generic';
 
 	return [
 		`This server reads and changes one job applicant's own record — the profile ` +
@@ -1102,9 +1119,12 @@ export function instructionsFor(
 			`${documents ? ', and list_documents for the evidence behind it' : ''}. ` +
 			`Read what the question needs before answering it.`,
 
-		`Changes that overwrite something the applicant wrote, hide an entry, show a ` +
-			`hidden one, change where one prints, reorder a section or delete an entry are ` +
-			`not applied by you. They are recorded ` +
+		`Changes that overwrite something the applicant wrote` +
+			(generic
+				? `, or hide, show, tag, reorder or delete an entry,`
+				: `, hide an entry, show a hidden one, change where one prints, reorder a ` +
+					`section or delete an entry`) +
+			` are not applied by you. They are recorded ` +
 			`and the applicant approves them in their own app. There is no tool that ` +
 			`approves one: say it is waiting, give ` +
 			`them the "review_at" URL that came back with it, and carry on. They ` +
@@ -1115,10 +1135,15 @@ export function instructionsFor(
 			`revises the waiting request instead of adding one. That link ` +
 			`is the whole of what they have to act on, and it is dropped most often ` +
 			`when several proposals are summarised at the end rather than reported as ` +
-			`they happen. An entry they want off their CVs from the start is not a ` +
-			`hide: add it with its "hidden" field, and it is written hidden. An entry ` +
-			`they want off their CVs later is a hide, which can be undone; a delete ` +
-			`cannot, so ask for one only when they want the entry gone.`,
+			`they happen.` +
+			// The generic list says these two where they are acted on: the "hidden"
+			// field in a section's read, and the hide on delete_entry.
+			(generic
+				? ''
+				: ` An entry they want off their CVs from the start is not a ` +
+					`hide: add it with its "hidden" field, and it is written hidden. An entry ` +
+					`they want off their CVs later is a hide, which can be undone; a delete ` +
+					`cannot, so ask for one only when they want the entry gone.`),
 
 		NO_INVENTED_HISTORY.replaceAll('\n', ' '),
 
@@ -1141,23 +1166,33 @@ export function instructionsFor(
 		// partly reachable — enough that an agent told they are out of bounds would
 		// refuse work it can do, and little enough that one told they are in bounds
 		// would promise a tailored CV it cannot write.
-		`Five of those overlap with tools here. The versions on Resumes & CVs are ` +
-			`listed by list_resume_versions, and can be made, renamed, deleted or made ` +
-			`public with the *_resume_version tools; what prints on one is the tag_* ` +
-			`tools. Making one applies at once; the other three are requests. Templates ` +
-			`and PDF exports there are theirs to do. The letters and answers on an ` +
-			`application's texts tab, the stories under Stories, the cheat sheets under ` +
-			`Cheat Sheets, and ` +
-			`the blog posts under Posts, ` +
-			`are readable with list_texts and read_text, and each can take a NEW VERSION ` +
-			`— which is a proposal in that text's timeline, not a change to the text. ` +
-			`Making one of those versions the text is a separate verb again ` +
-			`(use_<kind>_version), and it is a request every time: it replaces prose ` +
-			`they are going to send, so it goes to them to approve like any other ` +
-			`overwrite. The rest of those pages, and everything else listed above, is ` +
-			`theirs to do.`,
+		// Short in the generic list, where the tools it names say the rest
+		// themselves and the whole of this has to fit in what a client shows.
+		generic
+			? `Five of those are partly reachable here: resume versions ` +
+				`(list_resume_versions, the *_resume_version tools, and tag_entry for what ` +
+				`prints on one), and letters, answers, stories, cheat sheets and posts ` +
+				`(list_texts and read_text, and each takes a new version, which changes ` +
+				`nothing until they use it). The rest of those pages is theirs to do.`
+			: `Five of those overlap with tools here. The versions on Resumes & CVs are ` +
+				`listed by list_resume_versions, and can be made, renamed, deleted or made ` +
+				`public with the *_resume_version tools; what prints on one is ` +
+				`the tag_* tools. Making one applies at once; the other three are requests. Templates ` +
+				`and PDF exports there are theirs to do. The letters and answers on an ` +
+				`application's texts tab, the stories under Stories, the cheat sheets under ` +
+				`Cheat Sheets, and ` +
+				`the blog posts under Posts, ` +
+				`are readable with list_texts and read_text, and each can take a NEW VERSION ` +
+				`— which is a proposal in that text's timeline, not a change to the text. ` +
+				`Making one of those versions the text is a separate verb again ` +
+				`(use_<kind>_version), and it is a request every time: it replaces prose ` +
+				`they are going to send, so it goes to them to approve like any other ` +
+				`overwrite. The rest of those pages, and everything else listed above, is ` +
+				`theirs to do.`,
 
-		...(scope === 'read' ? [] : changeRules())
+		// The per-section list says these once here. The generic list has one tool
+		// per verb and says each on its tool, where every client shows it.
+		...(scope === 'read' || generic ? [] : changeRules())
 	].join('\n\n');
 }
 
@@ -1393,23 +1428,89 @@ and one no call reads is removed after a day.`,
 export async function toolsFor(
 	scope: McpScope,
 	readScope: McpReadScope = 'documents',
-	actor?: ProfileActor
+	actor?: ProfileActor,
+	listing: ToolListing = 'generic'
 ): Promise<McpTool[]> {
+	const generic = listing === 'generic';
 	const tools: McpTool[] = READ_TOOLS.filter(
 		(name) => readScope === 'documents' || !(DOCUMENT_TOOLS as readonly string[]).includes(name)
-	).map((name) => readTools[name]);
+	).map((name) =>
+		name === 'read_profile_section' && generic
+			? genericSectionRead(scope !== 'read')
+			: readTools[name]
+	);
 
 	if (scope === 'read') return tools;
 
+	// The section verbs as seven tools, and every other capability as its own.
+	// The tag verb's list of version names goes on the one tool that takes it.
+	const versions =
+		generic && actor ? renderVersions(await libraryVersions(actor.profileId)) : undefined;
+
 	return [
 		...tools,
+		...(generic
+			? genericTools(
+					MCP_CAPABILITIES,
+					{ profileId: PROFILE_ID_PROPERTY, rationale: RATIONALE_PROPERTY },
+					versions
+				)
+			: []),
 		uploadTool,
 		imageUploadTool,
 		jobsUploadTool,
-		// The paragraphs every add, edit, tag, reorder and delete repeats are said
-		// once, in the instructions (`changeRules`); the chat keeps them on each tool.
-		...(await writeToolsFor(MCP_CAPABILITIES, actor, { saidOnce: true }))
+		// The per-section list takes the paragraphs every add, edit, tag, reorder and
+		// delete repeats off each tool and says them once, in the instructions
+		// (`changeRules`). The generic list leaves them on the one tool that still
+		// carries any, since its instructions say none.
+		...(generic
+			? (
+					await writeToolsFor(
+						MCP_CAPABILITIES.filter((c) => !genericToolFor(c)),
+						actor
+					)
+				).map(namingTagEntry)
+			: await writeToolsFor(MCP_CAPABILITIES, actor, { saidOnce: true }))
 	];
+}
+
+/**
+ * A contract that points at "the tag_* tools", pointing at the one there is.
+ *
+ * The resume version verbs say where an entry is put on a version, and their
+ * contracts are the registry's, written when that was a tool per section. In
+ * the generic list no tool has that prefix, and an agent told to look for one
+ * finds nothing.
+ */
+function namingTagEntry(tool: McpTool): McpTool {
+	return {
+		...tool,
+		description: tool.description
+			.replaceAll('the tag_* tools', 'tag_entry')
+			.replaceAll('(tag_*)', '(tag_entry)')
+	};
+}
+
+/**
+ * `read_profile_section` as the generic list describes it: the read that also
+ * says how the section is changed, and names the tag verb by its one name. A
+ * key that cannot write is told about no change tool it does not have.
+ */
+function genericSectionRead(canWrite: boolean): McpTool {
+	const tool = readTools.read_profile_section;
+	const description = tool.description.replace(
+		`and the\nsection's tag_ tool takes a new one whole.`,
+		canWrite ? `and\ntag_entry takes a new one whole.` : `and they change it there.`
+	);
+	return {
+		...tool,
+		description: canWrite
+			? `${description}\n\n` +
+				`It also says how the section is changed: the field names add_entry and ` +
+				`edit_entry take in "fields", which of them an add must give, the entries a ` +
+				`parent field may name, and what a reorder or a delete covers there.`
+			: description
+	};
 }
 
 /**
@@ -1496,20 +1597,6 @@ export function chatReadTools(sliceChars: number): McpTool[] {
 		const tool = withoutProfileId(readTools[name]);
 		return { ...tool, description: tool.description.replace(/\b60,?000\b/g, slice) };
 	});
-}
-
-/**
- * The section a generated capability acts on, or null for one of the five that
- * acts on a job or an application instead.
- *
- * Null rather than a cast: `edit_job_details` slices to "job_details", which is
- * not a section and never was — the cast simply said it was, and every caller
- * that compared it to a real section name happened to get the right answer for
- * the wrong reason.
- */
-export function sectionFor(capability: Capability): ProfileResourceName | null {
-	const section = capability.slice(capability.indexOf('_') + 1);
-	return section in PROFILE_RESOURCES ? (section as ProfileResourceName) : null;
 }
 
 /**

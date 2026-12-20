@@ -280,7 +280,8 @@ async function main() {
 
 	// --- the same registry, over MCP ---
 	const { toolsFor } = await import('#lib/server/mcp/tools.ts');
-	const tools = await toolsFor('write');
+	// One tool per capability, which the server lists with `?tools=per-section`.
+	const tools = await toolsFor('write', 'documents', undefined, 'per_section');
 	const addSkill = tools.find((t) => t.name === 'add_skill');
 	// By name rather than by count: the count was 27 when this was written and
 	// every later phase moved it, which failed this check for reasons unrelated

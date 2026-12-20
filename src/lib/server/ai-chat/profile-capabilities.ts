@@ -512,6 +512,41 @@ ${NO_INVENTED_HISTORY}`;
 }
 
 /**
+ * What a section's add and edit write, for a surface that describes the fields
+ * away from the contract: the MCP server's generic verbs take any section, so
+ * `read_profile_section` says this instead of a tool per section
+ * (mcp/section-guide.ts). The lines are the contract's own, so the two cannot
+ * describe a field differently.
+ */
+export function sectionWriteGuide(name: ProfileResourceName): {
+	fields: { name: string; line: string; required: boolean }[];
+	/** Columns neither verb writes, by their short names. */
+	withheld: string[];
+	/** The add-only field that writes a new entry hidden, where there is one. */
+	hidden: string | null;
+	startsOffDocuments: boolean;
+	/** Whether a show leaves something inside the entry hidden. */
+	hideableChildren: boolean;
+} {
+	const resource = PROFILE_RESOURCES[name];
+	return {
+		fields: Object.entries(assistantFields(resource)).map(([column, spec]) => ({
+			name: wireName(name, column),
+			line: describeField(wireName(name, column), spec),
+			required: resource.required.includes(column)
+		})),
+		withheld: Object.entries(resource.fields)
+			.filter(([, spec]) => spec.notForAssistant)
+			.map(([column]) => column),
+		hidden: hiddenField(name),
+		startsOffDocuments: !!resource.startsOffDocuments,
+		hideableChildren: childSectionsOf(name).some((child) =>
+			(HIDEABLE_RESOURCES as readonly string[]).includes(child)
+		)
+	};
+}
+
+/**
  * What the model sees of a row's current values.
  *
  * Long texts are shown as a length rather than in full, the same way the job

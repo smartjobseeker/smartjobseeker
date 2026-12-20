@@ -173,11 +173,13 @@ export function deletedWithChange(previous: Record<string, unknown>): ProposedCh
 	return [{ field: DELETED_WITH, label: 'Deleted with it', from: lines.join('; '), to: '—' }];
 }
 
-function deleteCapability(name: ProfileResourceName): CapabilityDef {
+/**
+ * What a delete in this section takes with it, as one sentence. Exported for
+ * the MCP server's section guide (mcp/section-guide.ts), which says it where
+ * one generic verb stands in for a tool per section.
+ */
+export function deleteScopeNote(name: ProfileResourceName): string {
 	const resource = PROFILE_RESOURCES[name];
-	const editor = PROFILE_CAPABILITIES[`edit_${name}`];
-	const title = resource.title.toLowerCase();
-
 	const children = childSections(name).map((child) => PROFILE_RESOURCES[child].title.toLowerCase());
 	const filed =
 		children.length > 0
@@ -191,6 +193,13 @@ function deleteCapability(name: ProfileResourceName): CapabilityDef {
 				: resource.ownedFiles?.length
 					? ', with its uploaded file'
 					: '';
+	return `Deleting removes the entry${filed}${files}. It cannot be undone.`;
+}
+
+function deleteCapability(name: ProfileResourceName): CapabilityDef {
+	const resource = PROFILE_RESOURCES[name];
+	const editor = PROFILE_CAPABILITIES[`edit_${name}`];
+	const title = resource.title.toLowerCase();
 
 	const instead = (HIDEABLE_RESOURCES as readonly string[]).includes(name)
 		? `If they want it off their CVs, that is hide_${name}, which can be undone. Ask
@@ -214,7 +223,7 @@ their profile when they ask for that.`;
 
 		contract: `You may ask to delete one of their ${title}, for good.
 
-Deleting removes the entry${filed}${files}. It cannot be undone.
+${deleteScopeNote(name)}
 
 ${instead}
 

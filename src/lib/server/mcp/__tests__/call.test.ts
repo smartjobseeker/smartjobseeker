@@ -2467,3 +2467,166 @@ describe('the profile row', () => {
 		expect(result.structuredContent?.stale_translations).toEqual(['profile.summary.nl']);
 	});
 });
+
+describe('the generic section verbs', () => {
+	it('write as the section’s own capability', async () => {
+		const result = await callTool(
+			'add_entry',
+			{
+				profile_id: 12,
+				section: 'language',
+				fields: { 'language.name': 'Spanish' },
+				rationale: 'They said they speak it.'
+			},
+			KEY
+		);
+
+		expect(result.structuredContent?.applied).toBe(true);
+		expect(executeCapability).toHaveBeenCalledWith(
+			'add_language',
+			expect.anything(),
+			{ profileId: 12, isStaff: false },
+			{ 'language.name': 'Spanish' },
+			'mcp'
+		);
+	});
+
+	it('ask where the per-section verb asks', async () => {
+		// A hide is a request at every scope, under either name: the router
+		// decides which capability, and the capability's tier decides the rest.
+		const result = await callTool(
+			'hide_entry',
+			{ profile_id: 12, section: 'work_experience', entry_id: 5, rationale: 'They asked.' },
+			KEY
+		);
+
+		expect(result.structuredContent?.applied).toBe(false);
+		expect(executeCapability).not.toHaveBeenCalled();
+		expect(createRequest).toHaveBeenCalledWith(
+			expect.objectContaining({ capability: 'hide_work_experience' })
+		);
+	});
+
+	it('refuse a field the section does not have, and write nothing', async () => {
+		const result = await callTool(
+			'edit_entry',
+			{
+				profile_id: 12,
+				section: 'language',
+				entry_id: 9,
+				fields: { 'language.name': 'Nederlands', fluency: 'native' },
+				rationale: 'They asked.'
+			},
+			KEY
+		);
+
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain('"fluency"');
+		expect(executeCapability).not.toHaveBeenCalled();
+		expect(createRequest).not.toHaveBeenCalled();
+	});
+
+	it('are refused to a read-only key before the call is read at all', async () => {
+		const result = await callTool(
+			'add_entry',
+			{ profile_id: 12, section: 'no_such_section', rationale: 'x' },
+			withScope('read')
+		);
+
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain('read-only');
+	});
+
+	it('still check the profile the call names', async () => {
+		const result = await callTool(
+			'add_entry',
+			{ profile_id: 99, section: 'language', fields: { name: 'Spanish' }, rationale: 'x' },
+			KEY
+		);
+		expect(result.isError).toBe(true);
+		expect(executeCapability).not.toHaveBeenCalled();
+	});
+});
+
+describe('how a section is changed, said by its read', () => {
+	const read = (key: Parameters<typeof callTool>[2], listing?: 'generic' | 'per_section') =>
+		callTool('read_profile_section', { profile_id: 12, section: 'language' }, key, listing);
+
+	it('names the fields an add and an edit take, and which an add must give', async () => {
+		const result = await read(KEY);
+		const text = result.content[0].text;
+
+		expect(text).toContain('the tools take section "language"');
+		expect(text).toContain('"language.name"');
+		expect(text).toContain('An add must give it.');
+		expect(text).toContain('reorder_section:');
+		expect(text).toContain('delete_entry:');
+		// Every entry of this section prints, so nothing here hides or tags one.
+		expect(text).not.toContain('hide_entry');
+
+		const changing = result.structuredContent?.changing as {
+			tools: string[];
+			fields: { name: string; required_to_add: boolean }[];
+		};
+		expect(changing.tools).toEqual(['add_entry', 'edit_entry', 'reorder_section', 'delete_entry']);
+		expect(changing.fields.find((field) => field.name === 'language.name')?.required_to_add).toBe(
+			true
+		);
+	});
+
+	it('lists a translation only in a language the profile writes in', async () => {
+		expect((await read(KEY)).content[0].text).not.toContain('language.name.nl');
+
+		translations.languages = ['nl'];
+		const result = await read(KEY);
+		expect(result.content[0].text).toContain('"language.name.nl"');
+		expect((result.structuredContent?.changing as { translations: string[] }).translations).toEqual(
+			['language.name.nl']
+		);
+	});
+
+	it('is said to a key that can change something, under the generic list only', async () => {
+		expect((await read(withScope('propose'))).structuredContent?.changing).toBeDefined();
+		expect((await read(withScope('read'))).structuredContent?.changing).toBeUndefined();
+
+		// The per-section tools carry their fields in the schema.
+		const perSection = await read(KEY, 'per_section');
+		expect(perSection.structuredContent?.changing).toBeUndefined();
+		expect(perSection.content[0].text).not.toContain('add_entry');
+	});
+
+	it('is not said to the chat, whose tools carry their own fields', async () => {
+		const result = await readTool(
+			'read_profile_section',
+			{ section: 'language' },
+			{ profileId: 12, scope: 'write', readScope: 'documents' }
+		);
+		expect(result.structuredContent?.changing).toBeUndefined();
+		expect(result.content[0].text).not.toContain('add_entry');
+	});
+
+	it('names the tools each section takes on the list of sections', async () => {
+		const sections = (await callTool('list_profile_sections', {}, KEY)).structuredContent
+			?.sections as { section: string; tools: string[] }[];
+		expect(sections.find((s) => s.section === 'language')?.tools).toEqual([
+			'add_entry',
+			'edit_entry',
+			'reorder_section',
+			'delete_entry'
+		]);
+
+		const perSection = (await callTool('list_profile_sections', {}, KEY, 'per_section'))
+			.structuredContent?.sections as { section: string; tools: string[] }[];
+		expect(perSection.find((s) => s.section === 'language')?.tools).toContain('edit_language');
+	});
+
+	it('says how to add the first entry of an empty section', async () => {
+		const result = await callTool(
+			'read_profile_section',
+			{ profile_id: 12, section: 'education' },
+			KEY
+		);
+		expect(result.content[0].text).toContain('add_entry with section "education"');
+		expect(result.content[0].text).toContain('"education.institution"');
+	});
+});

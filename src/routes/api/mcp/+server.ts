@@ -26,7 +26,7 @@ import {
 	type RpcRequest,
 	type RpcResponse
 } from '#lib/server/mcp/protocol.ts';
-import { instructionsFor, toolsFor } from '#lib/server/mcp/tools.ts';
+import { instructionsFor, toolsFor, type ToolListing } from '#lib/server/mcp/tools.ts';
 
 /**
  * The bearer token, and only the bearer token.
@@ -76,14 +76,15 @@ async function callWithinAllowance(
 	name: string,
 	args: Record<string, unknown>,
 	key: VerifiedMcpKey,
-	origin: string
+	origin: string,
+	listing: ToolListing
 ): Promise<ToolResult> {
 	const allowance = await checkMcpAllowance(key.userId, origin);
 	if (!allowance.allowed) {
 		return { content: [{ type: 'text', text: allowance.message }], isError: true };
 	}
 
-	const result = await callTool(name, args, key);
+	const result = await callTool(name, args, key, listing);
 	if (result.isError) return result;
 
 	// The call already happened, so a counter that fails to write must not turn
@@ -102,7 +103,8 @@ async function callWithinAllowance(
 async function handleMessage(
 	message: RpcRequest,
 	key: VerifiedMcpKey,
-	origin: string
+	origin: string,
+	listing: ToolListing
 ): Promise<RpcResponse | null> {
 	const id = message.id ?? null;
 
@@ -121,7 +123,7 @@ async function handleMessage(
 				// Next to the tool list rather than here, because it names tools and
 				// is filtered by the same read scope they are. Two copies of that
 				// filter is one copy that goes stale.
-				instructions: instructionsFor(key.readScope, key.scope)
+				instructions: instructionsFor(key.readScope, key.scope, listing)
 			});
 
 		case 'ping':
@@ -132,7 +134,7 @@ async function handleMessage(
 			// Without it they say "listed below" over nothing, and naming a group
 			// becomes guess-refuse-retry.
 			return rpcResult(id, {
-				tools: await toolsFor(key.scope, key.readScope, { profileId: key.profileId })
+				tools: await toolsFor(key.scope, key.readScope, { profileId: key.profileId }, listing)
 			});
 
 		case 'tools/call': {
@@ -148,7 +150,7 @@ async function handleMessage(
 					: {};
 
 			try {
-				return rpcResult(id, await callWithinAllowance(name, args, key, origin));
+				return rpcResult(id, await callWithinAllowance(name, args, key, origin, listing));
 			} catch (e) {
 				// A thrown error here is ours, not the caller's: every refusal the agent
 				// could act on is already returned as an `isError` tool result. So this
@@ -181,6 +183,11 @@ export const POST: RequestHandler = async ({ request, url }) => {
 		return createRateLimitResponse(mcpRateLimiter.retryAfterSeconds());
 	}
 
+	// `?tools=per-section` on the server's address asks for the list from before
+	// the generic verbs: one tool per section and verb (mcp/tools.ts ToolListing).
+	const listing: ToolListing =
+		url.searchParams.get('tools') === 'per-section' ? 'per_section' : 'generic';
+
 	let body: unknown;
 	try {
 		body = await request.json();
@@ -211,7 +218,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 		// Sequentially, not in parallel: two writes in one batch against the same
 		// row would otherwise each read the current values before the other wrote,
 		// and both would record a before-image of the same original.
-		const response = await handleMessage(message, key, url.origin);
+		const response = await handleMessage(message, key, url.origin, listing);
 		if (response) responses.push(response);
 	}
 

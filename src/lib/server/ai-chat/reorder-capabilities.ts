@@ -137,16 +137,26 @@ function orderGroups(
 	}));
 }
 
+/**
+ * Which entries one reorder of this section has to list. Exported for the MCP
+ * server's section guide (mcp/section-guide.ts), which says it where one
+ * generic verb stands in for a tool per section.
+ */
+export function reorderScopeNote(name: ProfileResourceName): string {
+	const resource = PROFILE_RESOURCES[name];
+	const parent = resource.owner.via === 'parent' ? PROFILE_RESOURCES[resource.owner.parent] : null;
+	return parent
+		? `They sort within each ${parent.label}, so list every entry of each ${parent.label} you ` +
+				`reorder, and leave out the ones you are not changing.`
+		: 'List every entry, each once.';
+}
+
 function reorderCapability(name: ProfileResourceName): CapabilityDef {
 	const resource = PROFILE_RESOURCES[name];
 	const field = `${name}.order`;
 	const title = resource.title.toLowerCase();
 	const parent = resource.owner.via === 'parent' ? PROFILE_RESOURCES[resource.owner.parent] : null;
-
-	const groups = parent
-		? `They sort within each ${parent.label}, so list every entry of each ${parent.label} you ` +
-			`reorder, and leave out the ones you are not changing.`
-		: 'List every entry, each once.';
+	const groups = reorderScopeNote(name);
 
 	return {
 		title: `Reorder ${title}`,
