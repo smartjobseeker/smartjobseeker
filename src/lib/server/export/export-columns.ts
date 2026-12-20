@@ -130,6 +130,8 @@ export const PROFILE_COLUMNS = {
 	// says so, and these name versions and themes by ids the import does not keep.
 	public_cv_version_id: false,
 	public_resume_version_id: false,
+	base_cv_version_id: false,
+	base_resume_version_id: false,
 	public_portfolio_version_id: false,
 	public_portfolio_theme_id: false,
 	// The uploaded CV the profile was first read from: a file, and the payload

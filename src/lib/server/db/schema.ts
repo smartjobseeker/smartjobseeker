@@ -4601,6 +4601,15 @@ export const profiles = pgTable(
 		public_cv_version_id: integer(),
 		public_resume_version_id: integer(),
 		/**
+		 * The version a tailored resume or CV starts from, and the one an
+		 * application's resume card picks when nothing is recorded. It used to
+		 * be the public version, so a profile that wanted a default had to
+		 * publish it; the migration that added these copied the public pair.
+		 * Null means the profile itself, unfiltered.
+		 */
+		base_cv_version_id: integer(),
+		base_resume_version_id: integer(),
+		/**
 		 * The portfolio site's two pointers, the same shape as the pair above:
 		 * which profile version feeds it, and which theme dresses it. Both null
 		 * means the site is not published — there is no separate on/off flag,
@@ -4685,6 +4694,16 @@ export const profiles = pgTable(
 			columns: [table.public_resume_version_id],
 			foreignColumns: [profile_versions.id],
 			name: 'profiles_public_resume_version_foreign'
+		}).onDelete('set null'),
+		foreignKey({
+			columns: [table.base_cv_version_id],
+			foreignColumns: [profile_versions.id],
+			name: 'profiles_base_cv_version_foreign'
+		}).onDelete('set null'),
+		foreignKey({
+			columns: [table.base_resume_version_id],
+			foreignColumns: [profile_versions.id],
+			name: 'profiles_base_resume_version_foreign'
 		}).onDelete('set null'),
 		// Both unpublish the site rather than block the delete: losing a version
 		// or a theme is a reason for the site to go dark, not a reason the

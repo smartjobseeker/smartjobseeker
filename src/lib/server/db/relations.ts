@@ -295,6 +295,16 @@ export const profilesRelations = relations(profiles, ({ one, many }) => ({
 		references: [profile_versions.id],
 		relationName: 'profiles_public_resume_version_id_profile_versions_id'
 	}),
+	profile_version_base_cv_version_id: one(profile_versions, {
+		fields: [profiles.base_cv_version_id],
+		references: [profile_versions.id],
+		relationName: 'profiles_base_cv_version_id_profile_versions_id'
+	}),
+	profile_version_base_resume_version_id: one(profile_versions, {
+		fields: [profiles.base_resume_version_id],
+		references: [profile_versions.id],
+		relationName: 'profiles_base_resume_version_id_profile_versions_id'
+	}),
 	job_match_histories: many(job_match_history),
 	job_importers: many(job_importers),
 	verification_email_addresses: many(verification_email_addresses),
@@ -555,6 +565,12 @@ export const profile_versionsRelations = relations(profile_versions, ({ one, man
 	}),
 	profiles_public_resume_version_id: many(profiles, {
 		relationName: 'profiles_public_resume_version_id_profile_versions_id'
+	}),
+	profiles_base_cv_version_id: many(profiles, {
+		relationName: 'profiles_base_cv_version_id_profile_versions_id'
+	}),
+	profiles_base_resume_version_id: many(profiles, {
+		relationName: 'profiles_base_resume_version_id_profile_versions_id'
 	}),
 	application: one(applications, {
 		fields: [profile_versions.application_id],
