@@ -38,6 +38,7 @@
 	import { rolePlace } from '#lib/work-mode.ts';
 	import type { PortfolioSeoUrls } from '#lib/portfolio-seo.ts';
 	import PortfolioSeo from './PortfolioSeo.svelte';
+	import SiteRootMeta from './SiteRootMeta.svelte';
 	import BlogTeaserList from './BlogTeaserList.svelte';
 	import ProjectPosts from './ProjectPosts.svelte';
 	import type { PostLink, PostTeaser } from '#lib/server/posts/public.ts';
@@ -164,6 +165,7 @@
 {#if seo}
 	<PortfolioSeo {profile} {config} urls={seo} />
 {/if}
+<SiteRootMeta siteUrl={config.siteUrl} slug={profile.slug} />
 
 <div
 	class="portfolio"

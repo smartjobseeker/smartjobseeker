@@ -89,6 +89,7 @@
 	import { workSlides, type WorkSlide } from './work-slides';
 	import PortfolioNav from './PortfolioNav.svelte';
 	import PortfolioSeo from '../PortfolioSeo.svelte';
+	import SiteRootMeta from '../SiteRootMeta.svelte';
 	import type { PortfolioSeoUrls } from '#lib/portfolio-seo.ts';
 	import BriefList from './BriefList.svelte';
 	import BlogTeaserList from '../BlogTeaserList.svelte';
@@ -438,6 +439,7 @@
 {#if seo && page !== 'cv' && !work}
 	<PortfolioSeo {profile} {config} urls={seo} />
 {/if}
+<SiteRootMeta siteUrl={config.siteUrl} slug={profile.slug} />
 
 <div
 	class="showcase"

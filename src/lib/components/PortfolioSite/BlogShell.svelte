@@ -13,6 +13,7 @@
 	import { resolve } from '$app/paths';
 	import { paletteStyle, themeLayout, type PortfolioTheme } from '#lib/portfolio-themes.ts';
 	import { assetUrl, templateColour, templateFont } from '#lib/presentation-templates.ts';
+	import SiteRootMeta from './SiteRootMeta.svelte';
 
 	interface Props {
 		theme: PortfolioTheme;
@@ -39,6 +40,7 @@
 	const feedHref = $derived(resolve('/p/[slug]/portfolio/blog/rss.xml', { slug }));
 </script>
 
+<SiteRootMeta siteUrl={config.siteUrl} {slug} />
 <svelte:head>
 	{#if config.assets?.favicon}
 		<link rel="icon" href={assetUrl(config.assets.favicon)} />
