@@ -86,7 +86,11 @@ async function linkFor(
 	if (resource in PROFILE_RESOURCES) {
 		const name = resource as ProfileResourceName;
 		const group = movedGroup(capability, change.previous);
-		const rowId = group ? group.rowId : verb !== 'reorder' && (verb !== 'add' || applied) ? target.id : null;
+		const rowId = group
+			? group.rowId
+			: verb !== 'reorder' && (verb !== 'add' || applied)
+				? target.id
+				: null;
 		const row =
 			rowId === null ? null : await rowPagePath(name, { profileId: actor.profileId }, rowId);
 		return row ?? PROFILE_RESOURCES[name].page.path;
@@ -130,9 +134,11 @@ function movedGroup(
 }
 
 /** What a change's card names as its entry: the target, or the group it reordered. */
-function shownTarget<T extends { label: string }>(
-	change: { capability: string; target: T; previous: Record<string, unknown> }
-): T {
+function shownTarget<T extends { label: string }>(change: {
+	capability: string;
+	target: T;
+	previous: Record<string, unknown>;
+}): T {
 	const group = movedGroup(change.capability, change.previous);
 	return group ? { ...change.target, label: group.name } : change.target;
 }
