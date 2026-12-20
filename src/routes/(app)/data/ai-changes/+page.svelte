@@ -375,12 +375,17 @@
 	</div>
 {/snippet}
 
+<!--
+	A reorder's lists, one per group it moved. A single group is named on the
+	card's own entry line (see `movedGroup` in +page.server.ts), so only several
+	get a heading each, which is then the one thing telling the lists apart.
+-->
 {#snippet orderList(groups: OrderGroup[])}
-	<div class="mt-1 space-y-2">
+	<div class="mt-1 space-y-3">
 		{#each groups as group, g (g)}
 			<div>
-				{#if group.name}
-					<p class="text-xs font-medium text-[var(--dash-text-secondary)]">{group.name}</p>
+				{#if group.name && groups.length > 1}
+					<p class="mb-0.5 font-medium">{group.name}</p>
 				{/if}
 				<ol>
 					{#each group.entries as entry, i (entry.id)}

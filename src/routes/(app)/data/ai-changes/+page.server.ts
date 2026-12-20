@@ -66,12 +66,14 @@ function pageFor(capability: string): string | null {
  * for, it is what the add was addressed to: the profile, or the application a
  * record is filed under. Applied, it is the row the add made (see
  * `executeCapability`), and only a text's carries a path. A reorder names the
- * profile either way.
+ * profile either way, so one that moved a single group opens on that group's
+ * page instead, found through a row it moved (see `movedGroup`).
  */
 async function linkFor(
 	change: {
 		capability: string;
 		target: { id: number; label: string; path?: string };
+		previous: Record<string, unknown>;
 		applied: boolean;
 	},
 	actor: CapabilityActor
@@ -83,10 +85,10 @@ async function linkFor(
 	const resource = capability.slice(capability.indexOf('_') + 1);
 	if (resource in PROFILE_RESOURCES) {
 		const name = resource as ProfileResourceName;
-		const namesRow = verb !== 'reorder' && (verb !== 'add' || applied);
-		const row = namesRow
-			? await rowPagePath(name, { profileId: actor.profileId }, target.id)
-			: null;
+		const group = movedGroup(capability, change.previous);
+		const rowId = group ? group.rowId : verb !== 'reorder' && (verb !== 'add' || applied) ? target.id : null;
+		const row =
+			rowId === null ? null : await rowPagePath(name, { profileId: actor.profileId }, rowId);
 		return row ?? PROFILE_RESOURCES[name].page.path;
 	}
 
@@ -96,6 +98,43 @@ async function linkFor(
 	}
 
 	return pageOf(capability)?.path ?? null;
+}
+
+/**
+ * The one group a reorder moved, where it moved exactly one and recorded it.
+ *
+ * A reorder's target is the profile and its label the section ("Role project
+ * technologies"), because that is how a person's own reorder of the list is
+ * logged and the undo matches the two on it. That label does not say whose
+ * technologies: a section that sorts within a parent is reordered one parent
+ * at a time, and the card named the parent only in small print over the list.
+ * So where the request recorded a single group, the card names that group
+ * instead, and opens on its page through one of the rows it moved (a child
+ * row with no page of its own opens on its parent's; see `rowPagePath`).
+ *
+ * Null for a reorder of several groups, which the card heads list by list,
+ * for one a person made by dragging, which records no names, and for anything
+ * that is not a reorder.
+ */
+function movedGroup(
+	capability: string,
+	previous: Record<string, unknown>
+): { name: string; rowId: number } | null {
+	if (!capability.startsWith('reorder_') || !Array.isArray(previous.groups)) return null;
+	if (previous.groups.length !== 1) return null;
+
+	const [group] = previous.groups as { name?: unknown; ids?: unknown }[];
+	const rowId = Array.isArray(group?.ids) ? Number(group.ids[0]) : NaN;
+	if (typeof group?.name !== 'string' || !group.name || !Number.isInteger(rowId)) return null;
+	return { name: group.name, rowId };
+}
+
+/** What a change's card names as its entry: the target, or the group it reordered. */
+function shownTarget<T extends { label: string }>(
+	change: { capability: string; target: T; previous: Record<string, unknown> }
+): T {
+	const group = movedGroup(change.capability, change.previous);
+	return group ? { ...change.target, label: group.name } : change.target;
 }
 
 /**
@@ -213,7 +252,7 @@ export const load: PageServerLoad = async ({ parent, locals, depends }) => {
 		pending: pending.map((request, i) => ({
 			id: request.id,
 			title: request.title,
-			target: request.target,
+			target: shownTarget(request),
 			link: requestLinks[i],
 			createdAt: request.createdAt,
 			// The agent's own account of why. Rendered as text and never as markup:
@@ -245,7 +284,7 @@ export const load: PageServerLoad = async ({ parent, locals, depends }) => {
 			title: entry.title,
 			source: entry.source,
 			direct: entry.direct,
-			target: entry.target,
+			target: shownTarget(entry),
 			createdAt: entry.createdAt,
 			revertedAt: entry.revertedAt,
 			revertible: entry.revertible,

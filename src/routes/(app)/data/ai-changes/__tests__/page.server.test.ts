@@ -200,6 +200,51 @@ describe('where the changes feed links', () => {
 		expect(state.rowReads).toEqual([]);
 	});
 
+	it('names and opens the one group a reorder moved', async () => {
+		state.rowPages.set(
+			'work_experience_project_technology 19',
+			'/profile/work-experience/8/projects/333'
+		);
+		const moved = request('reorder_work_experience_project_technology', {
+			id: 12,
+			label: 'Role project technologies'
+		});
+		moved.previous = { order: [19, 8], groups: [{ name: 'Organizer dashboard', ids: [19, 8] }] };
+		const several = entry('reorder_work_experience_technology', {
+			id: 12,
+			label: 'Role technologies'
+		});
+		several.previous = {
+			order: [1, 2],
+			groups: [
+				{ name: 'Engineer at A', ids: [1] },
+				{ name: 'Engineer at B', ids: [2] }
+			]
+		};
+		state.pending = [moved];
+		state.entries = [several];
+
+		const data = (await load({
+			parent: async () => ({ selectedProfile: { id: 12 } }),
+			locals: { user: { id: 'user-1' } },
+			depends: () => {}
+		} as unknown as Parameters<typeof load>[0])) as {
+			pending: { link: string | null; target: Target }[];
+			entries: { link: string | null; target: Target }[];
+		};
+
+		expect(data.pending[0]).toMatchObject({
+			link: '/profile/work-experience/8/projects/333',
+			target: { id: 12, label: 'Organizer dashboard' }
+		});
+		// Several groups keep the section's name, and the list it is on.
+		expect(data.entries[0]).toMatchObject({
+			link: '/profile/work-experience',
+			target: { label: 'Role technologies' }
+		});
+		expect(state.rowReads).toEqual(['work_experience_project_technology 19']);
+	});
+
 	it('falls back to the list for a row with no page of its own, or one that is gone', async () => {
 		state.entries = [
 			entry('edit_skill', { id: 3003515, label: 'Golden datasets' }),
