@@ -5,6 +5,15 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+3 commits since v0.66.5.
+
+## [0.66.6] - 2026-12-20
+
+### Changed
+
+- The front page demo now shows a mid-level React developer in Berlin.
+- Getting started no longer asks for a device.
+
 ## [0.66.5] - 2026-12-20
 
 3 commits since v0.66.4.
