@@ -28,6 +28,9 @@ export interface LibraryVersion {
 	name: string | null;
 	publicResume: boolean;
 	publicCv: boolean;
+	/** Tailoring starts from it (`profiles.base_*_version_id`). */
+	baseResume: boolean;
+	baseCv: boolean;
 }
 
 /** A slug from a name, the way the create form has always derived one. */
@@ -78,7 +81,12 @@ export async function listLibraryVersions(profileId: number): Promise<LibraryVer
 		}),
 		db.query.profiles.findFirst({
 			where: eq(profiles.id, profileId),
-			columns: { public_resume_version_id: true, public_cv_version_id: true }
+			columns: {
+				public_resume_version_id: true,
+				public_cv_version_id: true,
+				base_resume_version_id: true,
+				base_cv_version_id: true
+			}
 		})
 	]);
 	return rows.map((row) => ({
@@ -86,7 +94,9 @@ export async function listLibraryVersions(profileId: number): Promise<LibraryVer
 		slug: (row.slug ?? '').trim(),
 		name: row.name,
 		publicResume: profile?.public_resume_version_id === row.id,
-		publicCv: profile?.public_cv_version_id === row.id
+		publicCv: profile?.public_cv_version_id === row.id,
+		baseResume: profile?.base_resume_version_id === row.id,
+		baseCv: profile?.base_cv_version_id === row.id
 	}));
 }
 
@@ -191,11 +201,23 @@ export async function deleteVersion(
 
 	const profile = await db.query.profiles.findFirst({
 		where: eq(profiles.id, profileId),
-		columns: { public_resume_version_id: true, public_cv_version_id: true }
+		columns: {
+			public_resume_version_id: true,
+			public_cv_version_id: true,
+			base_resume_version_id: true,
+			base_cv_version_id: true
+		}
 	});
-	const unpublish: { public_resume_version_id?: null; public_cv_version_id?: null } = {};
+	const unpublish: {
+		public_resume_version_id?: null;
+		public_cv_version_id?: null;
+		base_resume_version_id?: null;
+		base_cv_version_id?: null;
+	} = {};
 	if (profile?.public_resume_version_id === id) unpublish.public_resume_version_id = null;
 	if (profile?.public_cv_version_id === id) unpublish.public_cv_version_id = null;
+	if (profile?.base_resume_version_id === id) unpublish.base_resume_version_id = null;
+	if (profile?.base_cv_version_id === id) unpublish.base_cv_version_id = null;
 	if (Object.keys(unpublish).length > 0) {
 		await db.update(profiles).set(unpublish).where(eq(profiles.id, profileId));
 	}

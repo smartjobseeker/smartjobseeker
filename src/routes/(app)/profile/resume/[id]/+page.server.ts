@@ -55,7 +55,9 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		where: eq(profiles.id, layoutData.selectedProfile.id),
 		columns: {
 			public_resume_version_id: true,
-			public_cv_version_id: true
+			public_cv_version_id: true,
+			base_resume_version_id: true,
+			base_cv_version_id: true
 		}
 	});
 
@@ -140,6 +142,8 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		anonymousThrough: inheritedAnonymity,
 		publicResumeVersionId: profile?.public_resume_version_id ?? null,
 		publicCvVersionId: profile?.public_cv_version_id ?? null,
+		baseResumeVersionId: profile?.base_resume_version_id ?? null,
+		baseCvVersionId: profile?.base_cv_version_id ?? null,
 		tagUsage: {
 			workExperiences: taggedWorkExperiences,
 			education: taggedEducation,
@@ -176,6 +180,8 @@ export const actions: Actions = {
 			.filter((v) => !isNaN(v) && v !== id);
 		const setPublicResume = formData.get('publicResume') === 'on';
 		const setPublicCv = formData.get('publicCv') === 'on';
+		const setBaseResume = formData.get('baseResume') === 'on';
+		const setBaseCv = formData.get('baseCv') === 'on';
 
 		if (!slug || slug.trim().length === 0) {
 			return fail(400, { error: 'Slug is required' });
@@ -229,12 +235,19 @@ export const actions: Actions = {
 		// Update public resume/cv version on profile
 		const profile = await db.query.profiles.findFirst({
 			where: eq(profiles.id, profileId),
-			columns: { public_resume_version_id: true, public_cv_version_id: true }
+			columns: {
+				public_resume_version_id: true,
+				public_cv_version_id: true,
+				base_resume_version_id: true,
+				base_cv_version_id: true
+			}
 		});
 
 		const profileUpdate: {
 			public_resume_version_id?: number | null;
 			public_cv_version_id?: number | null;
+			base_resume_version_id?: number | null;
+			base_cv_version_id?: number | null;
 		} = {};
 
 		if (setPublicResume) {
@@ -251,6 +264,22 @@ export const actions: Actions = {
 			}
 		} else if (profile?.public_cv_version_id === id) {
 			profileUpdate.public_cv_version_id = null;
+		}
+
+		if (setBaseResume) {
+			if (profile?.base_resume_version_id !== id) {
+				profileUpdate.base_resume_version_id = id;
+			}
+		} else if (profile?.base_resume_version_id === id) {
+			profileUpdate.base_resume_version_id = null;
+		}
+
+		if (setBaseCv) {
+			if (profile?.base_cv_version_id !== id) {
+				profileUpdate.base_cv_version_id = id;
+			}
+		} else if (profile?.base_cv_version_id === id) {
+			profileUpdate.base_cv_version_id = null;
 		}
 
 		if (Object.keys(profileUpdate).length > 0) {

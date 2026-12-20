@@ -62,8 +62,12 @@ export async function loadPublicDocument(
 	let versionId = accessResult.versionId;
 	if (!versionId && accessResult.accessType === 'owner') {
 		const versionSlug = url.searchParams.get('version');
+		// The owner sees what others see, or with nothing public, the version
+		// tailoring starts from.
 		const publicVersionId =
-			document === 'cv' ? profile.public_cv_version_id : profile.public_resume_version_id;
+			document === 'cv'
+				? (profile.public_cv_version_id ?? profile.base_cv_version_id)
+				: (profile.public_resume_version_id ?? profile.base_resume_version_id);
 		if (versionSlug) {
 			versionId = (await getVersionIdBySlug(profile.id, versionSlug)) ?? undefined;
 		} else if (publicVersionId) {

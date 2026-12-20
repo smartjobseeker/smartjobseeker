@@ -42,6 +42,8 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 			columns: {
 				public_resume_version_id: true,
 				public_cv_version_id: true,
+				base_resume_version_id: true,
+				base_cv_version_id: true,
 				printed_updated: true
 			}
 		}),
@@ -106,6 +108,8 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 
 	const publicResumeVersionId = profile?.public_resume_version_id ?? null;
 	const publicCvVersionId = profile?.public_cv_version_id ?? null;
+	const baseResumeVersionId = profile?.base_resume_version_id ?? null;
+	const baseCvVersionId = profile?.base_cv_version_id ?? null;
 
 	// A stored export belongs to this version+template+locale when its
 	// export_format is the version slug (new format) or its description mentions
@@ -185,21 +189,30 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		};
 	});
 
-	// Put public resume first, then public cv, then the rest sorted by name
-	const publicIds = new Set([publicResumeVersionId, publicCvVersionId].filter(Boolean));
-	const pinned = [publicResumeVersionId, publicCvVersionId]
+	// Public resume first, then public CV, then where tailoring starts, then the
+	// rest sorted by name
+	const pinnedIds = [
+		publicResumeVersionId,
+		publicCvVersionId,
+		baseResumeVersionId,
+		baseCvVersionId
+	];
+	const pinnedSet = new Set(pinnedIds.filter(Boolean));
+	const pinned = pinnedIds
 		.filter((id): id is number => id !== null)
 		.map((id) => mapped.find((v) => v.id === id)!)
 		.filter(Boolean);
 	// Deduplicate if both point to the same version
 	const pinnedUnique = [...new Map(pinned.map((v) => [v.id, v])).values()];
-	const rest = mapped.filter((v) => !publicIds.has(v.id));
+	const rest = mapped.filter((v) => !pinnedSet.has(v.id));
 
 	return {
 		versions: [...pinnedUnique, ...rest],
 		profileId: layoutData.selectedProfile.id,
 		publicResumeVersionId,
 		publicCvVersionId,
+		baseResumeVersionId,
+		baseCvVersionId,
 		templates,
 		selectedTemplate,
 		availableLocales,

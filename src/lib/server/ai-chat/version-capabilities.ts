@@ -260,6 +260,20 @@ function deleteLines(
 			to: 'Nothing public until another is picked'
 		});
 	}
+	if (impact.baseResume || impact.baseCv) {
+		const what =
+			impact.baseResume && impact.baseCv
+				? 'resumes and CVs'
+				: impact.baseResume
+					? 'resumes'
+					: 'CVs';
+		lines.push({
+			field: 'resume_version.base',
+			label: `Tailored ${what} start from`,
+			from: version,
+			to: 'The whole profile until another is picked'
+		});
+	}
 	return lines;
 }
 
@@ -316,7 +330,9 @@ that record), and whether it is their public resume or CV.`,
 			builtOnIt: 0,
 			sentWith: 0,
 			publicResume: false,
-			publicCv: false
+			publicCv: false,
+			baseResume: false,
+			baseCv: false
 		};
 		return deleteLines(impact ?? empty, text(fields[MOVE_TO]), text(previous.name));
 	},
@@ -348,8 +364,8 @@ const setPublicResumeVersion: CapabilityDef = {
 	},
 	fields: { [PUBLIC_RESUME]: 'boolean', [PUBLIC_CV]: 'boolean' },
 	contract: `You may propose making one of their resume versions the public resume, the
-public CV, or both: what their profile sends when no version is named, what
-their public page shows, and what a resume tailored to a job starts from.
+public CV, or both: what anyone with the link to their public resume or CV page
+sees. It does not change where a tailored resume starts from.
 
 Set "${PUBLIC_RESUME}" and/or "${PUBLIC_CV}" to true. It replaces the version
 public now, which keeps everything else it had.`,

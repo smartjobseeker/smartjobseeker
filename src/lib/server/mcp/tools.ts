@@ -929,9 +929,11 @@ Engineer" or "Full-stack Engineer". Each has an id, which rename_, delete_ and
 set_public_resume_version take, and a slug, which an entry's tags name it by.
 
 Also, per version:
-- "public_resume" and "public_cv": whether it is what their profile sends when
-  no version is named, shows on their public page, and what a resume tailored to
-  a job starts from;
+- "public_resume" and "public_cv": whether anyone with the link to their
+  public resume or CV page sees it;
+- "base_resume" and "base_cv": whether a resume or CV tailored to a job starts
+  from it, and an application sends it when no version is named. They set this
+  on the version's page; no tool here changes it;
 - "built_on_it": versions built on it, resumes tailored to a job among them;
 - "sent_with": applications recorded as sent with it;
 - "only_here": entries tagged for this version alone. Deleting it moves those to

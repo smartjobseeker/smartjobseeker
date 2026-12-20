@@ -370,7 +370,9 @@ describe('versionDeleteImpact', () => {
 		find.profile_versions.findFirst.mockResolvedValue({ slug: 'Fullstack-Django' });
 		find.profiles.findFirst.mockResolvedValue({
 			public_resume_version_id: 85,
-			public_cv_version_id: 90
+			public_cv_version_id: 90,
+			base_resume_version_id: 90,
+			base_cv_version_id: 85
 		});
 		mockQueryRaw.mockImplementation((query: SQL) => {
 			const { sql } = render(query);
@@ -398,7 +400,9 @@ describe('versionDeleteImpact', () => {
 			builtOnIt: 0,
 			sentWith: 1,
 			publicResume: true,
-			publicCv: false
+			publicCv: false,
+			baseResume: false,
+			baseCv: true
 		});
 	});
 

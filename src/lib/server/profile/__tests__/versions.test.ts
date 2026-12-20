@@ -153,6 +153,22 @@ describe('deleteVersion', () => {
 		expect(mockRetag).toHaveBeenCalledWith(1, 'frontend', null, 'Full-stack');
 	});
 
+	it('clears where tailoring starts when it was this version', async () => {
+		mockFindFirst.mockResolvedValueOnce(frontend);
+		mockProfileFindFirst.mockResolvedValue({
+			public_resume_version_id: null,
+			public_cv_version_id: null,
+			base_resume_version_id: 7,
+			base_cv_version_id: 8
+		});
+
+		await deleteVersion(1, 7);
+
+		expect(writes.find((w) => w.table === 'profiles')?.values).toEqual({
+			base_resume_version_id: null
+		});
+	});
+
 	it('keeps items tagged for it alone off when no version is named', async () => {
 		mockFindFirst.mockResolvedValueOnce(frontend);
 		await deleteVersion(1, 7);

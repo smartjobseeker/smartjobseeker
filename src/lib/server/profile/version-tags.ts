@@ -180,6 +180,9 @@ export interface VersionDeleteImpact {
 	sentWith: number;
 	publicResume: boolean;
 	publicCv: boolean;
+	/** Tailoring starts from it. */
+	baseResume: boolean;
+	baseCv: boolean;
 }
 
 /** The impact of deleting a version, or null when the profile has no such version. */
@@ -224,13 +227,20 @@ export async function versionDeleteImpact(
 	);
 	const profile = await db.query.profiles.findFirst({
 		where: eq(profiles.id, profileId),
-		columns: { public_resume_version_id: true, public_cv_version_id: true }
+		columns: {
+			public_resume_version_id: true,
+			public_cv_version_id: true,
+			base_resume_version_id: true,
+			base_cv_version_id: true
+		}
 	});
 	return {
 		onlyHere,
 		builtOnIt: built?.n ?? 0,
 		sentWith,
 		publicResume: profile?.public_resume_version_id === versionId,
-		publicCv: profile?.public_cv_version_id === versionId
+		publicCv: profile?.public_cv_version_id === versionId,
+		baseResume: profile?.base_resume_version_id === versionId,
+		baseCv: profile?.base_cv_version_id === versionId
 	};
 }

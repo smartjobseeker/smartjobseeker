@@ -17,6 +17,7 @@
 		faFileAlt,
 		faFilePdf,
 		faGlobe,
+		faCodeBranch,
 		faSync
 	} from '@fortawesome/free-solid-svg-icons';
 	import SectionHeader from '../components/SectionHeader.svelte';
@@ -28,6 +29,8 @@
 	let versions = $derived(data.versions);
 	let publicResumeVersionId = $derived(data.publicResumeVersionId);
 	let publicCvVersionId = $derived(data.publicCvVersionId);
+	let baseResumeVersionId = $derived(data.baseResumeVersionId);
+	let baseCvVersionId = $derived(data.baseCvVersionId);
 	let selectedTemplate = $derived(data.selectedTemplate);
 	// The built-in "Standard" template plus this profile's DB-backed templates.
 	let templateTiles = $derived([
@@ -532,6 +535,20 @@
 								<span class="public-badge" title="Shown as your public CV">
 									<FontAwesomeIcon icon={faGlobe} class="h-2.5 w-2.5" />
 									CV
+								</span>
+							{/if}
+							{#if baseResumeVersionId === version.id || baseCvVersionId === version.id}
+								{@const both = baseResumeVersionId === version.id && baseCvVersionId === version.id}
+								<span
+									class="public-badge"
+									title="Tailored {both
+										? 'resumes and CVs start'
+										: baseResumeVersionId === version.id
+											? 'resumes start'
+											: 'CVs start'} from this version"
+								>
+									<FontAwesomeIcon icon={faCodeBranch} class="h-2.5 w-2.5" />
+									Base
 								</span>
 							{/if}
 						</div>

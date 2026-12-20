@@ -2301,10 +2301,10 @@ async function loosenToFill(
 async function defaultBaseSlug(profileId: number, docType: string): Promise<string> {
 	const profile = await db.query.profiles.findFirst({
 		where: eq(profiles.id, profileId),
-		columns: { public_resume_version_id: true, public_cv_version_id: true }
+		columns: { base_resume_version_id: true, base_cv_version_id: true }
 	});
 	const versionId =
-		docType === 'cv' ? profile?.public_cv_version_id : profile?.public_resume_version_id;
+		docType === 'cv' ? profile?.base_cv_version_id : profile?.base_resume_version_id;
 	if (!versionId) return '';
 
 	const version = await db.query.profile_versions.findFirst({

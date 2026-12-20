@@ -25,7 +25,13 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 	const [profile, versions, templates, translatedLocaleRows] = await Promise.all([
 		db.query.profiles.findFirst({
 			where: eq(profiles.id, selectedProfile.id),
-			columns: { slug: true, public_resume_version_id: true, public_cv_version_id: true }
+			columns: {
+				slug: true,
+				public_resume_version_id: true,
+				public_cv_version_id: true,
+				base_resume_version_id: true,
+				base_cv_version_id: true
+			}
 		}),
 		db.query.profile_versions.findMany({
 			// Library only, as on Resumes & CVs: an application's own version is
@@ -56,8 +62,12 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		parseRemembered(cookies.get(PREVIEW_COOKIE)),
 		{
 			versions: withSlug.map((v) => v.slug),
-			publicResumeVersion: slugOf(profile.public_resume_version_id),
-			publicCvVersion: slugOf(profile.public_cv_version_id),
+			// The public one is what others see; with none, the one tailoring
+			// starts from is the next best guess at the version that matters.
+			publicResumeVersion: slugOf(
+				profile.public_resume_version_id ?? profile.base_resume_version_id
+			),
+			publicCvVersion: slugOf(profile.public_cv_version_id ?? profile.base_cv_version_id),
 			templates: templates.map((t) => t.slug),
 			locales: locales.map((l) => l.code)
 		}

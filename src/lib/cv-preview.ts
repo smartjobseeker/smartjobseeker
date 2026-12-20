@@ -9,7 +9,8 @@
  * 2. what was picked last time, remembered in a cookie, so someone who checks
  *    their "Backend CV" in German does not pick it again on every visit;
  * 3. a default: the public resume version, which is the one other people see,
- *    or else the public CV version, or else the newest version.
+ *    or else the public CV version, or else the newest version. The load
+ *    passes the version tailoring starts from where nothing is public.
  *
  * Each part is checked against what the profile has, since a remembered version
  * can have been deleted and a template unpublished since.

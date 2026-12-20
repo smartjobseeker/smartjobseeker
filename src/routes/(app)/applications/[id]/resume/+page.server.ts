@@ -224,8 +224,8 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 			db.query.profiles.findFirst({
 				where: eq(profiles.id, layoutData.selectedProfile.id),
 				columns: {
-					public_resume_version_id: true,
-					public_cv_version_id: true,
+					base_resume_version_id: true,
+					base_cv_version_id: true,
 					// Bumped by touchProfile on every child-record edit — a skill, a
 					// bullet, a project. The cheap half of the staleness question.
 					date_updated: true
@@ -269,8 +269,8 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 	}[];
 
 	const defaultBase = {
-		resume: usable.find((v) => v.id === profile?.public_resume_version_id)?.slug ?? '',
-		cv: usable.find((v) => v.id === profile?.public_cv_version_id)?.slug ?? ''
+		resume: usable.find((v) => v.id === profile?.base_resume_version_id)?.slug ?? '',
+		cv: usable.find((v) => v.id === profile?.base_cv_version_id)?.slug ?? ''
 	};
 
 	const tailoredRow = usable.find((v) => v.application_id !== null) ?? null;

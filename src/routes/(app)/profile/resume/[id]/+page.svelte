@@ -39,6 +39,8 @@
 	let editExtendsIds = $derived<number[]>([...data.version.extendsIds]);
 	let editPublicResume = $derived(data.publicResumeVersionId === data.version.id);
 	let editPublicCv = $derived(data.publicCvVersionId === data.version.id);
+	let editBaseResume = $derived(data.baseResumeVersionId === data.version.id);
+	let editBaseCv = $derived(data.baseCvVersionId === data.version.id);
 	let slugManual = $state(false);
 
 	const contactVisibility = (toggles: unknown) =>
@@ -93,6 +95,13 @@
 	function getReplacedPublicCvName(): string | null {
 		if (!data.publicCvVersionId || data.publicCvVersionId === version.id) return null;
 		const v = data.allVersions.find((v) => v.id === data.publicCvVersionId);
+		return v?.name || v?.slug || null;
+	}
+
+	/** The version another one replaces as where tailoring starts, or null. */
+	function replacedName(currentId: number | null): string | null {
+		if (!currentId || currentId === version.id) return null;
+		const v = data.allVersions.find((v) => v.id === currentId);
 		return v?.name || v?.slug || null;
 	}
 </script>
@@ -267,6 +276,51 @@
 								{#if getReplacedPublicCvName() && editPublicCv}
 									<span class="text-xs text-[var(--dash-warning)]">
 										(replaces {getReplacedPublicCvName()})
+									</span>
+								{/if}
+							</span>
+						</label>
+					</div>
+				</div>
+
+				<!-- Tailoring -->
+				<div>
+					<h3 class="mb-1 text-sm font-semibold tracking-wide text-[var(--dash-text)] uppercase">
+						Tailoring
+					</h3>
+					<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
+						What a resume or CV made for a job starts from, and what an application sends when you
+						have not picked a version. Nobody else sees it.
+					</p>
+					<div class="space-y-2">
+						<label class="flex cursor-pointer items-start gap-1.5 text-sm text-[var(--dash-text)]">
+							<input
+								type="checkbox"
+								name="baseResume"
+								bind:checked={editBaseResume}
+								class="mt-0.5 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
+							/>
+							<span>
+								Start tailored resumes from this version
+								{#if replacedName(data.baseResumeVersionId) && editBaseResume}
+									<span class="text-xs text-[var(--dash-warning)]">
+										(replaces {replacedName(data.baseResumeVersionId)})
+									</span>
+								{/if}
+							</span>
+						</label>
+						<label class="flex cursor-pointer items-start gap-1.5 text-sm text-[var(--dash-text)]">
+							<input
+								type="checkbox"
+								name="baseCv"
+								bind:checked={editBaseCv}
+								class="mt-0.5 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
+							/>
+							<span>
+								Start tailored CVs from this version
+								{#if replacedName(data.baseCvVersionId) && editBaseCv}
+									<span class="text-xs text-[var(--dash-warning)]">
+										(replaces {replacedName(data.baseCvVersionId)})
 									</span>
 								{/if}
 							</span>
@@ -593,6 +647,15 @@
 						: impact.publicResume
 							? 'resume'
 							: 'CV'}. Nothing is public until you pick another.
+				</li>
+			{/if}
+			{#if impact.baseResume || impact.baseCv}
+				<li>
+					Tailored {impact.baseResume && impact.baseCv
+						? 'resumes and CVs start'
+						: impact.baseResume
+							? 'resumes start'
+							: 'CVs start'} from it. They start from your whole profile until you pick another.
 				</li>
 			{/if}
 			{#if impact.builtOnIt > 0}

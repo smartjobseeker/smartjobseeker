@@ -1039,6 +1039,8 @@ async function listResumeVersions(key: ReadActor): Promise<ToolResult> {
 			slug: version.slug,
 			public_resume: version.publicResume,
 			public_cv: version.publicCv,
+			base_resume: version.baseResume,
+			base_cv: version.baseCv,
 			built_on_it: impact?.builtOnIt ?? 0,
 			sent_with: impact?.sentWith ?? 0,
 			only_here: impact?.onlyHere ?? []
@@ -1052,7 +1054,9 @@ async function listResumeVersions(key: ReadActor): Promise<ToolResult> {
 			.map(
 				(v) =>
 					`- [${v.id}] ${v.name ?? v.slug} (slug "${v.slug}")` +
-					`${v.public_resume ? ', public resume' : ''}${v.public_cv ? ', public CV' : ''}: ` +
+					`${v.public_resume ? ', public resume' : ''}${v.public_cv ? ', public CV' : ''}` +
+					`${v.base_resume ? ', tailored resumes start here' : ''}` +
+					`${v.base_cv ? ', tailored CVs start here' : ''}: ` +
 					`${v.built_on_it} built on it, sent with ${v.sent_with} ` +
 					`${v.sent_with === 1 ? 'application' : 'applications'}, ` +
 					`${v.only_here.length} ${v.only_here.length === 1 ? 'entry' : 'entries'} tagged for it alone`

@@ -90,6 +90,9 @@ export const PAGE_PROFILE_COLUMNS = [
  */
 export const PRIVATE_PROFILE_COLUMNS = [
 	'user_id',
+	// Where the owner's tailoring starts: a version a visitor was never shown.
+	'base_cv_version_id',
+	'base_resume_version_id',
 	'salary_employed',
 	'salary_freelance',
 	'salary_adjustments',
