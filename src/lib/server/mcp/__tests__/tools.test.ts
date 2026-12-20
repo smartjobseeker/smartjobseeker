@@ -816,3 +816,14 @@ describe('the list the server serves', () => {
 		expect(perSection).not.toContain('add_entry');
 	});
 });
+
+describe('set_up_browser', () => {
+	it('is offered only to a key that may set up a device', async () => {
+		const names = async (scope: 'read' | 'propose' | 'write') =>
+			(await toolsFor(scope)).map((tool) => tool.name);
+		expect(await names('write')).toContain('set_up_browser');
+		expect(await names('propose')).not.toContain('set_up_browser');
+		expect(await names('propose')).toContain('list_devices');
+		expect(await names('read')).not.toContain('set_up_browser');
+	});
+});

@@ -1535,7 +1535,9 @@ export async function toolsFor(
 		uploadTool,
 		imageUploadTool,
 		jobsUploadTool,
-		setUpBrowserTool,
+		// Only to a key that may use it: a propose key would be refused every
+		// time, and the fix is on the Connected Apps page, not in a retry.
+		...(scope === 'write' ? [setUpBrowserTool] : []),
 		listDevicesTool,
 		// The per-section list takes the paragraphs every add, edit, tag, reorder and
 		// delete repeats off each tool and says them once, in the instructions
