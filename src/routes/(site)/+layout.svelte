@@ -61,7 +61,7 @@
 		>
 			<a
 				href={resolve('/(site)/(home)')}
-				class="flex items-center gap-2.5 text-[var(--dash-text)]"
+				class="flex items-center gap-3 text-[var(--dash-text)]"
 				aria-label="Smart Job Seeker, front page"
 			>
 				<svg
@@ -88,7 +88,11 @@
 						stroke-linejoin="round"
 					/>
 				</svg>
-				<span class="site-display text-base font-semibold whitespace-nowrap">Smart Job Seeker</span>
+				<!-- Set as the app's own header sets it, so the name looks the same
+				     before and after signing in. -->
+				<span class="font-semibold tracking-wide whitespace-nowrap uppercase">
+					Smart Job Seeker
+				</span>
 			</a>
 
 			<!-- On a phone the links take their own row under the logo and buttons,
