@@ -16,9 +16,28 @@ import {
 	search_tasks,
 	verification_email_addresses
 } from '#lib/server/db/schema.ts';
+import { getEnv } from '#lib/tools/get-env.ts';
 import { parseVerificationEmail } from './verification-parser';
 
-const VERIFY_DOMAIN = 'smartjobseeker.com';
+/**
+ * The domain relay addresses are made on: `SJS_VERIFY_EMAIL_DOMAIN`, or
+ * smartjobseeker.com when unset.
+ *
+ * Each instance needs a domain whose mail reaches its own webhook. Production
+ * has smartjobseeker.com; preview and dev share preview.smartjobseeker.com,
+ * which preview receives and passes on to dev (ops planning/PROD-MAIL.md).
+ * Routing reads only the token (`extractTokenFromRecipient`), so an address
+ * made on an earlier domain still finds its profile if its mail arrives.
+ */
+export function verifyDomain(): string {
+	const set = String(getEnv('SJS_VERIFY_EMAIL_DOMAIN', '')).trim().toLowerCase().replace(/^@/, '');
+	return set || 'smartjobseeker.com';
+}
+
+/** The relay address for a token, on this instance's domain. */
+export function relayAddress(token: string): string {
+	return `verify-${token}@${verifyDomain()}`;
+}
 
 /**
  * Get or create the verification email address for a profile.
@@ -45,7 +64,7 @@ export async function getOrCreateVerificationAddress(profileId: number): Promise
 
 	// Generate new token and address
 	const emailToken = newEmailToken();
-	const fullAddress = `verify-${emailToken}@${VERIFY_DOMAIN}`;
+	const fullAddress = relayAddress(emailToken);
 
 	const [created] = await db
 		.insert(verification_email_addresses)
@@ -85,7 +104,7 @@ export async function regenerateVerificationAddress(profileId: number): Promise<
 	emailToken: string;
 }> {
 	const emailToken = newEmailToken();
-	const fullAddress = `verify-${emailToken}@${VERIFY_DOMAIN}`;
+	const fullAddress = relayAddress(emailToken);
 
 	await db
 		.insert(verification_email_addresses)
@@ -131,7 +150,7 @@ export async function processInboundEmail(params: {
 	extractedLink?: string;
 }> {
 	const { recipientToken, fromAddress, subject, bodyText, bodyHtml } = params;
-	const recipientAddress = `verify-${recipientToken}@${VERIFY_DOMAIN}`;
+	const recipientAddress = relayAddress(recipientToken);
 
 	// 1. Find the verification address
 	const verifyAddr = await db.query.verification_email_addresses.findFirst({
@@ -139,15 +158,18 @@ export async function processInboundEmail(params: {
 		with: { profile: true }
 	});
 
-	// Always store the email so it's visible in admin inbox
+	// Mail that is dropped is stored as who, to whom and when, without its
+	// subject or text (a code is as often in the subject as in the body). An
+	// unknown token is another instance's profile or a guess, and a disabled
+	// address's owner turned it off: neither is ours to read.
 	if (!verifyAddr) {
 		await db.insert(inbound_emails).values({
 			recipient: recipientAddress,
 			handler: 'verification-relay',
 			from_address: fromAddress,
-			subject: subject?.slice(0, 500) || null,
-			body_text: bodyText,
-			body_html: bodyHtml,
+			subject: null,
+			body_text: null,
+			body_html: null,
 			status: 'dropped'
 		});
 		console.log(`[verification-relay] Unknown token ${recipientToken} from ${fromAddress}`);
@@ -160,9 +182,9 @@ export async function processInboundEmail(params: {
 			handler: 'verification-relay',
 			verification_address_id: verifyAddr.id,
 			from_address: fromAddress,
-			subject: subject?.slice(0, 500) || null,
-			body_text: bodyText,
-			body_html: bodyHtml,
+			subject: null,
+			body_text: null,
+			body_html: null,
 			status: 'dropped'
 		});
 		console.log(

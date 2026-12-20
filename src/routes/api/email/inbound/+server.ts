@@ -104,14 +104,18 @@ export const POST: RequestHandler = async (event) => {
 				peekBody.verification_token.length <= 200
 			) {
 				console.log('[email/inbound] Webhook verification request');
+				// The payload names the webhook's URL, which carries the secret
+				// (`?secret=`): the row keeps both without it.
 				const webhookUrl = peekBody.webhook?.url;
 				await db.insert(inbound_emails).values({
 					recipient:
-						typeof webhookUrl === 'string' ? webhookUrl.slice(0, 250) : 'webhook-verification',
+						typeof webhookUrl === 'string'
+							? withoutSecret(webhookUrl).slice(0, 250)
+							: 'webhook-verification',
 					handler: 'webhook-verification',
 					from_address: (event.request.headers.get('user-agent') || 'unknown').slice(0, 250),
 					subject: `Verification token: ${peekBody.verification_token}`,
-					body_text: rawBodyForLog.slice(0, 2000),
+					body_text: withoutSecret(rawBodyForLog).slice(0, 2000),
 					status: 'received'
 				});
 				return json({ verification_token: peekBody.verification_token });
@@ -280,6 +284,14 @@ export const POST: RequestHandler = async (event) => {
 		return json({ success: false, error: 'Internal error' }, { status: 500 });
 	}
 };
+
+/**
+ * Text with the value of every `secret=` parameter blanked out. Not exported:
+ * a `+server.ts` may export only its handlers.
+ */
+function withoutSecret(text: string): string {
+	return text.replace(/([?&]secret=)[^&"\s\\]*/gi, '$1…');
+}
 
 /**
  * Timing-safe string comparison to prevent timing attacks on secret comparison.

@@ -112,6 +112,20 @@ describe('POST /api/email/inbound, who sent it', () => {
 			expect(routeInboundEmail).not.toHaveBeenCalled();
 		});
 
+		it('keeps the secret in the webhook URL out of the row', async () => {
+			env.SJS_EMAIL_INBOUND_SECRET = 'inbound-secret';
+			const withSecret = JSON.stringify({
+				type: 'webhook_verification',
+				verification_token: 'tok-123',
+				webhook: { url: 'https://app.example.com/api/email/inbound?secret=inbound-secret' }
+			});
+
+			expect((await post('?secret=inbound-secret', {}, withSecret)).status).toBe(200);
+			expect(insertedRows).toHaveLength(1);
+			expect(insertedRows[0].recipient).toBe('https://app.example.com/api/email/inbound?secret=…');
+			expect(JSON.stringify(insertedRows[0])).not.toContain('inbound-secret');
+		});
+
 		it('writes nothing for a caller without the secret once one is set', async () => {
 			env.SJS_EMAIL_INBOUND_SECRET = 'inbound-secret';
 
