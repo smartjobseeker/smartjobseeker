@@ -11,6 +11,10 @@ import {
 	ImportArchiveTooLargeError,
 	parseExportZip,
 	importMediaFiles,
+	importArchiveSettings,
+	importSettings,
+	validateSettingsExport,
+	type SettingsImportSummary,
 	type ExportData
 } from '#lib/server/export/index.ts';
 import { importProfileFromJson } from '#lib/server/profile/import-profile-json.ts';
@@ -24,6 +28,34 @@ import { MATCH_CREDITS_ESTIMATE } from '#lib/server/billing/credits.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { desc } from 'drizzle-orm';
 import { import_logs } from '#lib/server/db/schema.ts';
+
+/**
+ * The search settings an export carries, applied to the profile a restore
+ * just created. A replace leaves the profile's settings alone, as the page
+ * promises. The profile is already written by now, so a failure here is
+ * logged and the restore stands: the settings can still be imported on
+ * their own afterwards.
+ */
+async function applySettingsToNewProfile(
+	data: ExportData,
+	profileId: number,
+	overwriteProfileId: number | undefined,
+	userId: string
+): Promise<void> {
+	if (overwriteProfileId || !data.settings) return;
+	try {
+		const summary = await importArchiveSettings(profileId, userId, data.settings);
+		if (summary) {
+			console.log(
+				`[Import] Settings applied to profile ${profileId}: ${summary.tasksInserted} search tasks, ` +
+					`match preferences ${summary.matchConfigUpdated ? 'set' : 'not in the file'}, ` +
+					`${summary.directivesImported} directives`
+			);
+		}
+	} catch (err) {
+		console.error(`[Import] Settings not applied to profile ${profileId}:`, err);
+	}
+}
 
 export const load: PageServerLoad = async (event) => {
 	const layoutData = await event.parent();
@@ -191,6 +223,8 @@ export const actions: Actions = {
 					}
 				}
 
+				await applySettingsToNewProfile(data, result.profileId, overwriteProfileId, user.id);
+
 				console.log(
 					`[Import] Archive restored into profile ${result.profileId}: ` +
 						`${data.media_files?.length ?? 0} media, ${result.documentsImported} documents, ` +
@@ -216,6 +250,12 @@ export const actions: Actions = {
 					const result = await importExportData(data as ExportData, user.id, {
 						overwriteProfileId
 					});
+					await applySettingsToNewProfile(
+						data as ExportData,
+						result.profileId,
+						overwriteProfileId,
+						user.id
+					);
 					redirect(302, `/home?profile=${result.profileId}`);
 				} else if (isLegacyFormat(data)) {
 					// Legacy v1.0 format - use old import function
@@ -354,5 +394,56 @@ export const actions: Actions = {
 		}
 
 		redirect(302, `/home?profile=${result.profileId}`);
+	},
+
+	/**
+	 * Search settings on their own (the settings-only export), applied to the
+	 * selected profile. Until 2026-12-20 a page of its own, /data/settings-import.
+	 * Its results use keys of their own, so the archive form above does not
+	 * show this one's error as its own.
+	 */
+	importSettings: async ({ request, locals, cookies }) => {
+		const user = locals.user;
+		if (!user) return fail(401, { settingsError: 'Not authenticated' });
+
+		const profileId = await getSelectedProfileId(cookies, user.id);
+		if (!profileId) return fail(400, { settingsError: 'No profile selected' });
+
+		const formData = await request.formData();
+		const file = formData.get('file');
+		if (!(file instanceof File) || file.size === 0) {
+			return fail(400, { settingsError: 'No file uploaded' });
+		}
+
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(await file.text());
+		} catch {
+			return fail(400, { settingsError: 'Could not parse file as JSON' });
+		}
+
+		if (!validateSettingsExport(parsed)) {
+			return fail(400, {
+				settingsError: 'Not a settings export. A profile archive goes in the form above.'
+			});
+		}
+
+		let summary: SettingsImportSummary;
+		try {
+			summary = await importSettings(profileId, user.id, parsed, {
+				replaceExistingTasks: formData.get('replaceExistingTasks') === 'on',
+				applyMatchConfig: formData.get('applyMatchConfig') === 'on',
+				applyEmailDigest: formData.get('applyEmailDigest') === 'on',
+				applySalary: formData.get('applySalary') === 'on',
+				applyDirectives: formData.get('applyDirectives') === 'on'
+			});
+		} catch (err) {
+			console.error('Settings import failed:', err);
+			return fail(500, {
+				settingsError: err instanceof Error ? err.message : 'Import failed'
+			});
+		}
+
+		return { summary };
 	}
 };

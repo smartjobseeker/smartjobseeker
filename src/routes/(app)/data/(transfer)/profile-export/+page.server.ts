@@ -2,7 +2,13 @@ import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and, count, desc, sum } from 'drizzle-orm';
-import { media_items, profile_document_projects, profile_exports } from '#lib/server/db/schema.ts';
+import {
+	match_config,
+	media_items,
+	profile_document_projects,
+	profile_exports,
+	search_tasks
+} from '#lib/server/db/schema.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import { createProfileExport } from '#lib/server/profile/exports.ts';
 import { buildExportUrl } from '#lib/server/utils/export-url-builder.ts';
@@ -25,7 +31,7 @@ const JOBS_CHOICES: readonly ExportJobsChoice[] = ['applied', 'kept', 'all'];
  * uploaded documents went unnoticed as a gap in the export for so long.
  */
 async function summarizeExportContents(profileId: number) {
-	const [documents, library, jobs] = await Promise.all([
+	const [documents, library, jobs, tasks, matchConfig] = await Promise.all([
 		db
 			.select({ value: count(), bytes: sum(profile_document_projects.total_bytes) })
 			.from(profile_document_projects)
@@ -33,7 +39,13 @@ async function summarizeExportContents(profileId: number) {
 		// The media library: every picture in it travels, original and all.
 		db.select({ value: count() }).from(media_items).where(eq(media_items.profile_id, profileId)),
 		// The jobs beside the applied ones, under each choice the page offers.
-		countExportableJobs(profileId)
+		countExportableJobs(profileId),
+		// The search settings (ExportEnvelope.settings).
+		db.select({ value: count() }).from(search_tasks).where(eq(search_tasks.profile_id, profileId)),
+		db.query.match_config.findFirst({
+			where: eq(match_config.profile_id, profileId),
+			columns: { id: true }
+		})
 	]);
 
 	return {
@@ -44,6 +56,8 @@ async function summarizeExportContents(profileId: number) {
 		appliedJobCount: jobs.applied,
 		keptJobCount: jobs.kept,
 		allJobCount: jobs.all,
+		taskCount: tasks[0]?.value ?? 0,
+		hasMatchConfig: !!matchConfig,
 		// What matching one job costs where the archive is imported, as far as
 		// this instance knows; null where credits are not counted.
 		matchCredits: MATCH_CREDITS_ESTIMATE
@@ -102,10 +116,12 @@ export const actions: Actions = {
 		// the person chose otherwise.
 		const asked = formData.get('jobs');
 		const jobs = JOBS_CHOICES.find((choice) => choice === asked) ?? 'kept';
+		// The search settings travel unless the person unticked them.
+		const includeSettings = formData.get('includeSettings') !== 'false';
 
 		try {
 			// Build export data
-			const options = { includeMedia: format === 'zip', includeDocuments, jobs };
+			const options = { includeMedia: format === 'zip', includeDocuments, jobs, includeSettings };
 			const built =
 				scope === 'full'
 					? await buildFullExport(profileId, options)

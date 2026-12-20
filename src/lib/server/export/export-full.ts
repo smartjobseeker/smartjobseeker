@@ -163,6 +163,7 @@ export async function buildFullExport(
 		translations: profileExport.translations,
 		resume_templates: profileExport.resume_templates,
 		media_library: profileExport.media_library,
+		settings: profileExport.settings,
 		profile: profileExport.profile,
 		project_stories: exportedProjectStories,
 		cheat_sheets: exportedCheatSheets,

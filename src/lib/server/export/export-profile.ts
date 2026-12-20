@@ -41,6 +41,7 @@ import {
 } from './export-translations';
 import { buildTemplateExport } from './export-templates';
 import { buildMediaLibraryExport } from './export-media-library';
+import { buildArchiveSettings } from './settings-export';
 import type {
 	ArchiveFilePayload,
 	DocumentFilePayload,
@@ -579,6 +580,7 @@ export async function buildProfileExport(
 		translations: translations.length > 0 ? translations : undefined,
 		resume_templates: templates.length > 0 ? templates : undefined,
 		media_library: hasLibrary ? library?.library : undefined,
+		settings: options.includeSettings ? await buildArchiveSettings(profileId) : undefined,
 		profile: profileData
 	};
 

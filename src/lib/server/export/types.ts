@@ -8,6 +8,7 @@ import type {
 	SalaryAdjustments
 } from '#lib/salary/settings.ts';
 import type { Place } from '#lib/data/places.ts';
+import type { SettingsExportData } from './settings-types';
 
 // Export scope options
 export type ExportScope = 'profile' | 'full';
@@ -30,6 +31,12 @@ export interface ExportContentOptions {
 	includeDocuments?: boolean;
 	/** The full account only: which jobs travel beside the applied ones. Default `kept`. */
 	jobs?: ExportJobsChoice;
+	/**
+	 * The profile's search settings (`ExportEnvelope.settings`). Off by default:
+	 * the export page asks for them, and the demo personas, built from an
+	 * export too, must not bring a template's search tasks or digest address.
+	 */
+	includeSettings?: boolean;
 }
 
 // A slot's picture in an archive from before the media library, filed under
@@ -208,6 +215,14 @@ export interface ExportEnvelope {
 	exported_at: string;
 	/** What scope was exported */
 	scope: ExportScope;
+	/**
+	 * The profile's search settings, as Settings Export writes them: search
+	 * tasks, match preferences, the email digest and standing directives.
+	 * Salary is left out of it, since a full export carries that as
+	 * `salary_settings`. A restore as a new profile applies them; replacing a
+	 * profile leaves its settings alone. In no export before 2026-12-20.
+	 */
+	settings?: SettingsExportData;
 	/** Whether pictures are included: the media library, or in an older archive `media_files` */
 	has_media: boolean;
 	/** The old slots' pictures, in an archive from before the media library */

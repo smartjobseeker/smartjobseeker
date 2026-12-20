@@ -48,11 +48,13 @@ export { deleteProfilePresentationTemplates } from './import-templates';
 // Settings export/import (search_tasks, match_config, email digest, salary)
 export {
 	buildSettingsExport,
+	buildArchiveSettings,
 	defaultSettingsExportOptions,
 	type SettingsExportOptions
 } from './settings-export';
 export {
 	importSettings,
+	importArchiveSettings,
 	validateSettingsExport,
 	type SettingsImportOptions,
 	type SettingsImportSummary

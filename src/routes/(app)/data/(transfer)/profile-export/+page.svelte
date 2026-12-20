@@ -9,10 +9,12 @@
 		faFileLines,
 		faBriefcase,
 		faUser,
-		faLayerGroup
+		faLayerGroup,
+		faSlidersH
 	} from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../components/Card.svelte';
 	import EmptyState from '../../../profile/components/EmptyState.svelte';
+	import SettingsExportCard from './components/SettingsExportCard.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -23,6 +25,9 @@
 	// Export options
 	let scope = $state<'profile' | 'full'>('profile');
 	let includeDocuments = $state(true);
+	// The search settings (ExportEnvelope.settings); a restore as a new
+	// profile applies them.
+	let includeSettings = $state(true);
 	// Which jobs travel beside the ones applied to (export-jobs.ts).
 	let jobs = $state<'applied' | 'kept' | 'all'>('kept');
 
@@ -131,6 +136,9 @@
 					(contents.documentBytes ? ` (${formatFileSize(contents.documentBytes)})` : '')
 			);
 		}
+		if (includeSettings) {
+			parts.push(`your search settings (${plural(contents.taskCount, 'search task')})`);
+		}
 		if (scope === 'full' && jobs !== 'applied') {
 			const extra = jobs === 'all' ? contents.allJobCount : contents.keptJobCount;
 			parts.push(`${plural(extra, 'job')} you did not apply to`);
@@ -175,6 +183,7 @@
 				<form method="POST" action="?/export" use:enhance={handleExport}>
 					<input type="hidden" name="scope" value={scope} />
 					<input type="hidden" name="includeDocuments" value={includeDocuments.toString()} />
+					<input type="hidden" name="includeSettings" value={includeSettings.toString()} />
 					<input type="hidden" name="jobs" value={jobs} />
 
 					<!-- Scope Selection -->
@@ -328,6 +337,41 @@
 						</div>
 					{/if}
 
+					<div class="mb-4">
+						<label
+							class="flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors {includeSettings
+								? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/5'
+								: 'border-[var(--dash-border)] hover:border-[var(--dash-primary)]/50'}"
+						>
+							<input
+								type="checkbox"
+								bind:checked={includeSettings}
+								class="h-4 w-4 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
+							/>
+							<FontAwesomeIcon
+								icon={faSlidersH}
+								class="h-5 w-5 {includeSettings
+									? 'text-[var(--dash-primary)]'
+									: 'text-[var(--dash-text-muted)]'}"
+							/>
+							<div>
+								<div
+									class="font-medium {includeSettings
+										? 'text-[var(--dash-primary)]'
+										: 'text-[var(--dash-text)]'}"
+								>
+									Search settings
+								</div>
+								<div class="text-xs text-[var(--dash-text-secondary)]">
+									{plural(contents.taskCount, 'search task')}, match preferences{contents.hasMatchConfig
+										? ''
+										: ' (none set)'}, email digest and your writing directives. Restored as a new
+									profile, it gets them; a profile it replaces keeps its own.
+								</div>
+							</div>
+						</label>
+					</div>
+
 					<p class="mb-4 text-xs text-[var(--dash-text-secondary)]">
 						{contentsSummary}
 					</p>
@@ -365,6 +409,8 @@
 			</div>
 		</div>
 	</Card>
+
+	<SettingsExportCard taskCount={contents.taskCount} hasMatchConfig={contents.hasMatchConfig} />
 
 	<!-- Existing Exports -->
 	{#if exports.length > 0}

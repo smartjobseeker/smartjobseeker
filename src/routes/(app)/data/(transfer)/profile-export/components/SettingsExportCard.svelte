@@ -3,7 +3,6 @@
 	 * The href comes from the downloadUrl derived, which builds the download
 	 * route with its query. The rule does not follow that indirection.
 	 */
-	import type { PageData } from './$types';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faDownload,
@@ -15,9 +14,13 @@
 		faClipboardList,
 		faMoneyBillWave
 	} from '@fortawesome/free-solid-svg-icons';
-	import Card from '../../../components/Card.svelte';
+	import Card from '../../../../components/Card.svelte';
 
-	let { data }: { data: PageData } = $props();
+	/*
+	 * Settings on their own, as a JSON file: for copying a search setup to
+	 * another profile without its CV content. An archive carries them too.
+	 */
+	let { taskCount, hasMatchConfig }: { taskCount: number; hasMatchConfig: boolean } = $props();
 
 	let includeTasks = $state(true);
 	let includeMatch = $state(true);
@@ -50,10 +53,10 @@
 				<FontAwesomeIcon icon={faFileExport} class="h-6 w-6 text-indigo-600" />
 			</div>
 			<div class="flex-1">
-				<h3 class="mb-1 font-medium text-[var(--dash-text)]">Export Settings</h3>
+				<h3 class="mb-1 font-medium text-[var(--dash-text)]">Export search settings only</h3>
 				<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
-					Pick the sections to include, then download a JSON file you can import into another Smart
-					Job Seeker instance.
+					The archive above carries these too. This file holds only them, for giving another profile
+					the same search setup without its CV content.
 				</p>
 
 				<div class="mb-4 space-y-2 text-sm">
@@ -65,7 +68,7 @@
 						/>
 						<FontAwesomeIcon icon={faListUl} class="h-4 w-4 text-[var(--dash-text-muted)]" />
 						<span class="text-[var(--dash-text)]">
-							{data.taskCount} import task{data.taskCount === 1 ? '' : 's'}
+							{taskCount} import task{taskCount === 1 ? '' : 's'}
 						</span>
 					</label>
 					<label class="flex cursor-pointer items-center gap-3">
@@ -76,7 +79,7 @@
 						/>
 						<FontAwesomeIcon icon={faBullseye} class="h-4 w-4 text-[var(--dash-text-muted)]" />
 						<span class="text-[var(--dash-text)]">
-							Match config {data.hasMatchConfig ? '(present)' : '(none)'}
+							Match config {hasMatchConfig ? '(present)' : '(none)'}
 						</span>
 					</label>
 					<label class="flex cursor-pointer items-center gap-3">

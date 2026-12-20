@@ -149,3 +149,14 @@ export async function buildSettingsExport(
 
 	return result;
 }
+
+/**
+ * The settings an export archive carries (`ExportEnvelope.settings`): all of
+ * them but salary, which a full export already carries as `salary_settings`.
+ */
+export function buildArchiveSettings(profileId: number): Promise<SettingsExportData> {
+	return buildSettingsExport(profileId, {
+		...defaultSettingsExportOptions,
+		includeSalary: false
+	});
+}

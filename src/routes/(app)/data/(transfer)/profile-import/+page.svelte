@@ -15,6 +15,7 @@
 
 	import StepUpload from './components/StepUpload.svelte';
 	import StepDiffReview from './components/StepDiffReview.svelte';
+	import SettingsImportCard from './components/SettingsImportCard.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -26,6 +27,10 @@
 	// error follows it; the handlers below set it themselves in between. It was a
 	// copy of `form` taken at mount, and the failure never reached the screen.
 	let error = $derived<string | null>(form?.error || null);
+	// The settings-only form's result, which has keys of its own.
+	const settingsForm = $derived(
+		form && ('summary' in form || 'settingsError' in form) ? form : null
+	);
 
 	// Current profile data from server (fall back to empty for diff)
 	const emptyProfile: ResumeData = { basics: { name: '' } };
@@ -198,6 +203,10 @@
 					No profile is currently selected. Import will compare against an empty profile.
 				</p>
 			</div>
+		{/if}
+
+		{#if data.selectedProfileId != null}
+			<SettingsImportCard form={settingsForm} />
 		{/if}
 	{/if}
 

@@ -1,23 +1,17 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import {
-		faDownload,
-		faFileImport,
-		faExchangeAlt,
-		faSlidersH,
-		faFileExport
-	} from '@fortawesome/free-solid-svg-icons';
+	import { faDownload, faFileImport, faExchangeAlt } from '@fortawesome/free-solid-svg-icons';
 	import SectionHeader from '../../profile/components/SectionHeader.svelte';
 	import TabNav from '../../components/TabNav.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
+	// Search settings travel in the archive and have a card of their own on
+	// each page; until 2026-12-20 they had two tabs of their own as well.
 	const tabs = [
-		{ label: 'Profile Import', href: '/data/profile-import', icon: faFileImport },
-		{ label: 'Profile Export', href: '/data/profile-export', icon: faDownload },
-		{ label: 'Settings Import', href: '/data/settings-import', icon: faSlidersH },
-		{ label: 'Settings Export', href: '/data/settings-export', icon: faFileExport }
+		{ label: 'Import', href: '/data/profile-import', icon: faFileImport },
+		{ label: 'Export', href: '/data/profile-export', icon: faDownload }
 	];
 
 	function isTabActive(href: string): boolean {

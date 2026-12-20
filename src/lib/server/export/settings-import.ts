@@ -354,3 +354,27 @@ export async function importSettings(
 
 	return summary;
 }
+
+/**
+ * Apply the settings an export archive carries (`ExportEnvelope.settings`) to
+ * the profile its restore just created. Only to a new one: replacing a
+ * profile promises to leave its search settings alone, and the profile-import
+ * page says so. A file that is not settings is ignored, so an archive from
+ * before they travelled restores as it always did.
+ */
+export async function importArchiveSettings(
+	newProfileId: number,
+	userId: string,
+	settings: unknown
+): Promise<SettingsImportSummary | null> {
+	if (!validateSettingsExport(settings)) return null;
+	return importSettings(newProfileId, userId, settings, {
+		// A new profile has no tasks to replace.
+		replaceExistingTasks: false,
+		applyMatchConfig: true,
+		applyEmailDigest: true,
+		// The archive's `salary_settings` already set it.
+		applySalary: false,
+		applyDirectives: true
+	});
+}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ActionData } from './$types';
+	import type { SettingsImportSummary } from '#lib/server/export/settings-import.ts';
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
@@ -9,9 +9,19 @@
 		faUpload,
 		faCheckCircle
 	} from '@fortawesome/free-solid-svg-icons';
-	import Card from '../../../components/Card.svelte';
+	import Card from '../../../../components/Card.svelte';
 
-	let { form }: { form: ActionData } = $props();
+	/*
+	 * Settings on their own: a file from the settings-only export, applied to
+	 * the selected profile. What an archive carries is applied by the restore
+	 * above, so this is for copying a search setup between profiles. Its
+	 * action is `?/importSettings` on this page; its result has keys of its
+	 * own so an archive's error does not show here too.
+	 */
+	let {
+		form
+	}: { form: { settingsError?: string; summary?: SettingsImportSummary } | null | undefined } =
+		$props();
 
 	let file = $state<File | null>(null);
 	let fileName = $state('');
@@ -38,13 +48,13 @@
 </script>
 
 <div class="space-y-6">
-	{#if form?.error}
+	{#if form?.settingsError}
 		<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-4">
-			<p class="text-sm text-[var(--dash-error)]">{form.error}</p>
+			<p class="text-sm text-[var(--dash-error)]">{form.settingsError}</p>
 		</div>
 	{/if}
 
-	{#if form?.success && form.summary}
+	{#if form?.summary}
 		<Card padding="lg">
 			<div class="flex items-start gap-3">
 				<FontAwesomeIcon icon={faCheckCircle} class="mt-0.5 h-5 w-5 text-[var(--dash-success)]" />
@@ -121,7 +131,7 @@
 				<FontAwesomeIcon icon={faSlidersH} class="h-6 w-6 text-indigo-600" />
 			</div>
 			<div class="flex-1">
-				<h3 class="mb-1 font-medium text-[var(--dash-text)]">Import Settings</h3>
+				<h3 class="mb-1 font-medium text-[var(--dash-text)]">Import search settings only</h3>
 				<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
 					Upload a settings.json file exported from another Smart Job Seeker instance. Imported
 					tasks will auto-link to this profile's existing platform credentials when available.
@@ -129,7 +139,7 @@
 
 				<form
 					method="POST"
-					action="?/import"
+					action="?/importSettings"
 					enctype="multipart/form-data"
 					use:enhance={handleImport}
 				>
@@ -154,7 +164,7 @@
 							{:else}
 								<div class="font-medium text-[var(--dash-text)]">Choose settings.json</div>
 								<div class="text-xs text-[var(--dash-text-secondary)]">
-									Exported from /data/settings-export
+									From "Export search settings only" on the Export tab
 								</div>
 							{/if}
 						</div>
