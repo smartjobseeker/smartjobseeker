@@ -5,6 +5,19 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.66.4] - 2026-12-20
+
+6 commits since v0.66.3.
+
+### Added
+
+- Transfer pages show what matching each of an archive's jobs costs, and offer to leave out the jobs you haven't applied to.
+
+### Fixed
+
+- An account with no profile can now restore an export archive.
+- Profile import accepts archives up to 100 MB.
+
 ## [0.66.3] - 2026-12-20
 
 12 commits since v0.66.2.
