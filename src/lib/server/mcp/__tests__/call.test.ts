@@ -2804,6 +2804,9 @@ describe('set_up_browser', () => {
 
 		expect(result.isError).toBeFalsy();
 		expect(text).toContain('docker pull');
+		// A volume left by an earlier install holds a key the container would use
+		// instead of the token.
+		expect(text).toContain('docker volume ls --filter name=sjs_chrome_data');
 		expect(text).toContain(`SJS_ENROL_TOKEN='${env.SJS_ENROL_TOKEN}'`);
 		expect(text).not.toMatch(/sjs_[0-9a-f]{64}/);
 		// The name travels inside the token, which is base64url and a dot, so a

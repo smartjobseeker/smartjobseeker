@@ -2131,7 +2131,11 @@ async function setUpBrowser(args: Args, key: VerifiedMcpKey): Promise<ToolResult
 		`Ready to set up "${name}" as a Docker browser device.\n\n` +
 			`First check that Docker runs here (docker info) and that no container named ` +
 			`sjs-browser exists already (docker ps -a --filter name=sjs-browser). If one does, ` +
-			`ask the user before replacing it: it may be their working device.\n\n` +
+			`ask the user before replacing it: it may be their working device. Check for a ` +
+			`volume named sjs_chrome_data too (docker volume ls --filter name=sjs_chrome_data): ` +
+			`a container started on one keeps the device key an earlier install left in it ` +
+			`and ignores the token, so ask the user before removing it or pick another ` +
+			`volume name.\n\n` +
 			`Then run:\n\ndocker pull ${SJS_BROWSER_IMAGE}\n\n${run}\n\n` +
 			`On its first start the container trades the token for its own device key and ` +
 			`keeps it in its volume, so later starts need no token. The token is good for ` +
