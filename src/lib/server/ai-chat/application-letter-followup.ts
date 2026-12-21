@@ -17,6 +17,7 @@ import { LETTER_PROFILE_FIELDS } from './profile-fields';
 import { buildConversationMessages } from './conversation-messages';
 import { ensureBaselineVersion, LETTER_VERSIONS, recordVersion } from './entity-versions';
 import { letterRecordDetail } from './application-letter';
+import { replyToText } from '#lib/server/texts/letter-email.ts';
 
 /** Maps letter_type to the review_* prompt template name */
 const LETTER_TYPE_TO_REVIEW_PROMPT: Record<string, string> = {
@@ -79,7 +80,9 @@ export async function createApplicationLetterFollowup(
 			where: eq(application_letters.id, letterId),
 			columns: {
 				letter_type: true,
-				content: true
+				content: true,
+				application_id: true,
+				reply_to_record_id: true
 			},
 			with: {
 				// id is all that's needed — the job, records and documents are loaded
@@ -140,7 +143,12 @@ export async function createApplicationLetterFollowup(
 				promptType = LETTER_TYPE_TO_REVIEW_PROMPT[letterRecord.letter_type] || undefined;
 				extraVariables = {
 					generationMode: 'review',
-					letterContent: currentLetterContent
+					letterContent: currentLetterContent,
+					// review_email names the message the email answers, to check every
+					// question in it got an answer.
+					...(letterRecord.letter_type === 'email'
+						? { replyTo: await replyToText(letterRecord) }
+						: {})
 				};
 			} else {
 				// followup_letter — needs job + latest letter; the conversation itself

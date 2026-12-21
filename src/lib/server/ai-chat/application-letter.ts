@@ -11,6 +11,7 @@ import type { ContextSource, GenerationContextOption } from './generation-contex
 import { letterQuery } from './relevance-queries';
 import { LETTER_PROFILE_FIELDS } from './profile-fields';
 import { ensureBaselineVersion, LETTER_VERSIONS, recordVersion } from './entity-versions';
+import { replyToText } from '#lib/server/texts/letter-email.ts';
 /**
  * Map letter types to their corresponding AI chat prompt request types
  */
@@ -170,6 +171,12 @@ export async function generateApplicationLetter(
 		generationMode: mode,
 		additionalContext: instructionsBlock(instructions)
 	};
+
+	// An email's prompts carry the message it answers (letter-email.ts); every
+	// one of them names the slot, so it is filled even when there is none.
+	if (letterType === 'email') {
+		customVariables.replyTo = await replyToText(letter);
+	}
 
 	// For review mode, include the user's letter content
 	if (mode === 'review' && letter.content) {

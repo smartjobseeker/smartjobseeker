@@ -95,7 +95,7 @@ import { PLAIN_WRITING } from './plain-writing';
  * one guard kept is the same: never claim what they do not show.
  */
 const EMAIL_GUIDELINES = `- Work out from the applicant's message and the records who the email goes to and what it is for. If the applicant said, that wins. If neither says, write a short, polite email to the employer's contact about where the application stands.
-- When it answers a message in the records, answer EVERY question in that message, in the order asked. When it answers several separate questions, give each its own short paragraph, opened with a few words naming the question, so the reader can find each answer.
+- When a message to reply to is given, the email answers that message; otherwise work out from the records which one it answers, if any. Answer EVERY question in it, in the order asked. When it answers several separate questions, give each its own short paragraph, opened with a few words naming the question, so the reader can find each answer.
 - Only state facts about the applicant that are in their profile, the records or their message. When an answer needs a fact you do not have (a rate, a date, a yes or no), leave a placeholder in square brackets, e.g. [rate], and say so in "feedback". Never guess one.
 - Never imply a conversation, meeting or relationship the records do not show, and never a promise either.
 - Write in the language the applicant asks for. If they don't say, use the language of the latest recorded message from the person the email goes to; if there is none, the language of the job posting.
@@ -2598,6 +2598,8 @@ ${PLAIN_WRITING}
 
 {{applicationActivity}}
 
+{{replyTo}}
+
 {{relevantProjects}}
 
 {{relevantStories}}
@@ -2640,6 +2642,8 @@ ${PLAIN_WRITING}
 
 {{applicationActivity}}
 
+{{replyTo}}
+
 {{relevantProjects}}
 
 {{relevantStories}}
@@ -2654,7 +2658,7 @@ ${PLAIN_WRITING}
 		system_prompt: `You are a career coach. Given the applicant's profile, a job and the records of their application so far, give concise advice on an email they are about to write to someone involved in it.
 
 Rules:
-- Work out from the records who the email is most likely to, and what it has to answer or ask; if the applicant said, that wins
+- Work out who the email is most likely to, and what it has to answer or ask: from the message it replies to when one is given, else from the records. If the applicant said, that wins
 - Short bullet points only, no prose
 - Only reference things actually in their profile and the records
 - Point out anything in the records that is still unanswered, and anything they should be careful about committing to in writing (a rate, a start date, an exclusivity)
@@ -2670,7 +2674,9 @@ Rules:
 
 {{jobDetails}}
 
-{{applicationActivity}}`,
+{{applicationActivity}}
+
+{{replyTo}}`,
 		user_prompt: `What should this email answer, ask and avoid, and which facts from their profile should go in it?
 
 {{additionalContext}}`
@@ -2685,7 +2691,7 @@ Respond with JSON containing:
 
 In your feedback:
 - If the email is ready to send, say so. Don't force improvements where none are needed.
-- If the records hold a message this email answers, check it answers every question in it, and say which one it misses
+- If a message it replies to is given, or the records hold one it plainly answers, check it answers every question in that message, and say which one it misses
 - Check every fact it states about the applicant against their profile, and flag anything the profile does not support
 - Check it commits to nothing the applicant may not mean to: a rate, a start date, an availability
 - Flag any line that claims a conversation, meeting or promise the records do not show. Never imply a conversation, meeting or relationship that is not recorded in them, in "revisedText" either.
@@ -2703,7 +2709,9 @@ In your feedback:
 
 {{jobDetails}}
 
-{{applicationActivity}}`,
+{{applicationActivity}}
+
+{{replyTo}}`,
 		user_prompt: `## Their email:
 
 {{letterContent}}

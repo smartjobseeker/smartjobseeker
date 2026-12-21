@@ -20,6 +20,7 @@ import {
 import { isGenerating } from '#lib/server/ai-chat/ai-generation-status.ts';
 import { isStaffViewer } from '#lib/server/auth/guards.ts';
 import { TEXT_KINDS, TITLE_MAX } from '#lib/server/texts/profile-texts.ts';
+import { markEmailSent, setReplyTo } from '#lib/server/texts/letter-email.ts';
 
 // Version `source` values and the ConversationEntry shape live in the shared
 // engine; re-export the type so +page.svelte keeps importing it from here.
@@ -42,6 +43,8 @@ export const load: PageServerLoad = async ({ parent, params, url, locals }) => {
 				content: null,
 				ai_chat_id: null,
 				ai_chat_response: null,
+				reply_to_record_id: null as number | null,
+				sent_record_id: null as number | null,
 				date_created: new Date(),
 				date_updated: null
 			},
@@ -341,6 +344,36 @@ export const actions: Actions = {
 		return { success: true };
 	},
 
+	/**
+	 * Point an email at the Activity entry it answers; an empty value clears it.
+	 * See letter-email.ts.
+	 */
+	replyTo: async ({ request, locals, cookies, params }) => {
+		const owned = await ownedLetter(locals, cookies, params);
+		if ('error' in owned) return owned.error;
+
+		const raw = ((await request.formData()).get('record_id') as string | null)?.trim() || '';
+		const recordId = raw ? parseInt(raw) : null;
+		if (recordId !== null && isNaN(recordId)) return fail(400, { error: 'Invalid entry' });
+
+		const result = await setReplyTo(owned.letterId, owned.appId, recordId);
+		if (!result.ok) return fail(400, { error: result.error });
+		return { success: true };
+	},
+
+	/**
+	 * The applicant sent this email from their own mail: log it on the Activity
+	 * tab and mark it sent. Once only; see markEmailSent.
+	 */
+	markSent: async ({ locals, cookies, params }) => {
+		const owned = await ownedLetter(locals, cookies, params);
+		if ('error' in owned) return owned.error;
+
+		const result = await markEmailSent(owned.letterId, owned.appId, owned.profileId);
+		if (!result.ok) return fail(400, { error: result.error });
+		return { success: true, sentRecordId: result.recordId };
+	},
+
 	delete: async ({ locals, cookies, params }) => {
 		const user = locals.user;
 		if (!user) return fail(401, { error: 'Not authenticated' });
@@ -372,3 +405,32 @@ export const actions: Actions = {
 		redirect(303, `/applications/${appId}/texts`);
 	}
 };
+
+/**
+ * The signed-in profile's application and letter named in the URL, or the
+ * failure to return. The two email actions use it; the older actions above
+ * each spell the same checks out.
+ */
+async function ownedLetter(
+	locals: App.Locals,
+	cookies: Parameters<typeof getSelectedProfileId>[0],
+	params: { id?: string; letterId?: string }
+) {
+	const user = locals.user;
+	if (!user) return { error: fail(401, { error: 'Not authenticated' }) };
+
+	const profileId = await getSelectedProfileId(cookies, user.id);
+	if (!profileId) return { error: fail(400, { error: 'No profile selected' }) };
+
+	const appId = parseInt(params.id ?? '');
+	const letterId = parseInt(params.letterId ?? '');
+	if (isNaN(appId) || isNaN(letterId)) return { error: fail(400, { error: 'Invalid letter' }) };
+
+	const owner = await db.query.applications.findFirst({
+		where: and(eq(applications.id, appId), eq(applications.profile_id, profileId)),
+		columns: { id: true }
+	});
+	if (!owner) return { error: fail(404, { error: 'Application not found' }) };
+
+	return { profileId, appId, letterId };
+}

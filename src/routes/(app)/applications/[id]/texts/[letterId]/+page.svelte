@@ -6,7 +6,7 @@
 	import { goto, refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faArrowLeft, faCheck, faTrash } from '@fortawesome/free-solid-svg-icons';
+	import { faArrowLeft, faCheck, faPaperPlane, faTrash } from '@fortawesome/free-solid-svg-icons';
 	import { track } from '#lib/tools/analytics.ts';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
 	import ConfirmModal from '../../../../profile/components/ConfirmModal.svelte';
@@ -47,6 +47,26 @@
 	// says that and the placeholder above stays on the type: "Write your cheat
 	// sheet, second interview here..." names the row rather than the writing.
 	let displayName = $derived(letterLabel(letter.letter_type, letter.title));
+
+	// An email links to Activity entries at both ends (letter-email.ts): the one
+	// it answers, picked here, and the one "Mark as sent" writes. The layout
+	// already lists the entries, without their text, which is all a picker needs.
+	let isEmail = $derived(letter.letter_type === 'email' && !isNew);
+	let entries = $derived(data.application.application_records);
+	let sentEntry = $derived(
+		letter.sent_record_id == null
+			? null
+			: (entries.find((e) => e.id === letter.sent_record_id) ?? null)
+	);
+	let replyChoices = $derived(entries.filter((e) => e.id !== letter.sent_record_id));
+	// Resolved, then given the entry's anchor on the Activity tab (`r<id>`). The
+	// lint rule cannot see through the concatenation, so the link is marked where
+	// it is used.
+	let sentHref = $derived(
+		sentEntry
+			? `${resolve('/(app)/applications/[id]/activity', { id: String(appId) })}#r${sentEntry.id}`
+			: ''
+	);
 
 	// Mirrors the cheat sheet editor: local state so an invalidate cannot clobber
 	// a name being typed, and the Save button appears only once it differs from
@@ -289,6 +309,47 @@
 					</span>
 				{/if}
 			</div>
+			{#if isEmail}
+				<div class="mt-3 flex flex-wrap items-center gap-3 text-sm">
+					<form method="POST" action="?/replyTo" use:enhance class="flex items-center gap-2">
+						<label for="reply-to" class="text-[var(--dash-text-secondary)]">Replying to</label>
+						<select
+							id="reply-to"
+							name="record_id"
+							onchange={(e) => e.currentTarget.form?.requestSubmit()}
+							class="max-w-xs rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1 text-sm text-[var(--dash-text)] focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
+						>
+							<option value="" selected={letter.reply_to_record_id == null}>
+								Nothing, it starts the thread
+							</option>
+							{#each replyChoices as entry (entry.id)}
+								<option value={entry.id} selected={entry.id === letter.reply_to_record_id}>
+									{entry.event_date ? `${entry.event_date} · ` : ''}{entry.title}
+								</option>
+							{/each}
+						</select>
+					</form>
+					{#if sentEntry}
+						<!-- eslint-disable svelte/no-navigation-without-resolve -->
+						<a href={sentHref} class="text-[var(--dash-primary)] hover:underline">
+							Sent, logged in Activity
+						</a>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					{:else}
+						<form method="POST" action="?/markSent" use:enhance>
+							<button
+								type="submit"
+								disabled={!letter.content?.trim()}
+								title="Logs the email as it reads now on the Activity tab"
+								class="flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] px-3 py-1 text-sm text-[var(--dash-text)] transition-colors hover:border-[var(--dash-primary)] hover:text-[var(--dash-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+							>
+								<FontAwesomeIcon icon={faPaperPlane} class="h-3.5 w-3.5" />
+								Mark as sent
+							</button>
+						</form>
+					{/if}
+				</div>
+			{/if}
 		</div>
 		{#if !isNew}
 			<button
