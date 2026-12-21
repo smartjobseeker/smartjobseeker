@@ -300,14 +300,21 @@ async function copyApplication(
 		.from(application_records)
 		.where(eq(application_records.application_id, sourceId))
 		.orderBy(asc(application_records.id));
-	for (const { id: _recordId, ...record } of records) {
-		await tx.insert(application_records).values({
-			...record,
-			application_id: created.id,
-			file_id: null,
-			status_log: record.status_log ? (moveIds.get(record.status_log) ?? null) : null
-		});
+	// Kept so an email's links to entries point at the copies, not the source's.
+	const recordIds = new Map<number, number>();
+	for (const { id: recordId, ...record } of records) {
+		const [createdRecord] = await tx
+			.insert(application_records)
+			.values({
+				...record,
+				application_id: created.id,
+				file_id: null,
+				status_log: record.status_log ? (moveIds.get(record.status_log) ?? null) : null
+			})
+			.returning({ id: application_records.id });
+		recordIds.set(recordId, createdRecord.id);
 	}
+	const copiedRecord = (id: number | null) => (id == null ? null : (recordIds.get(id) ?? null));
 
 	const letters = await tx
 		.select()
@@ -317,7 +324,13 @@ async function copyApplication(
 	for (const { id, ...letter } of letters) {
 		const [createdLetter] = await tx
 			.insert(application_letters)
-			.values({ ...letter, application_id: created.id, ai_chat_id: null })
+			.values({
+				...letter,
+				application_id: created.id,
+				ai_chat_id: null,
+				reply_to_record_id: copiedRecord(letter.reply_to_record_id),
+				sent_record_id: copiedRecord(letter.sent_record_id)
+			})
 			.returning({ id: application_letters.id });
 		await copyHistory(tx, 'letter', id, createdLetter.id);
 	}

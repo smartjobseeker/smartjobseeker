@@ -4755,10 +4755,40 @@ export const application_letters = pgTable(
 		content: text(),
 		ai_chat_id: integer(),
 		status: varchar({ length: 255 }).default('draft').notNull(),
-		ai_chat_response: text()
+		ai_chat_response: text(),
+		/**
+		 * The Activity entry an email answers, for a letter of type `email`.
+		 *
+		 * Handed to the model whole, as the message to reply to, because "answer
+		 * every question in it" needs to know which message: the records hold every
+		 * message on the application, and the newest one is often the applicant's
+		 * own. Null when the email starts a thread, and when the entry is deleted.
+		 */
+		reply_to_record_id: integer(),
+		/**
+		 * The Activity entry written when the applicant marked this email sent.
+		 *
+		 * What was sent belongs in the application's history, where the summary,
+		 * the cheat sheets and the next email read it back. Kept here so the
+		 * editor can link to it and a second click does not log a second entry.
+		 * Null until sent, and again if that entry is deleted.
+		 */
+		sent_record_id: integer()
 	},
 	(table) => [
 		index('application_letters_ai_chat_id_idx').on(table.ai_chat_id),
+		index('application_letters_reply_to_record_idx').on(table.reply_to_record_id),
+		index('application_letters_sent_record_idx').on(table.sent_record_id),
+		foreignKey({
+			columns: [table.reply_to_record_id],
+			foreignColumns: [application_records.id],
+			name: 'application_letters_reply_to_record_foreign'
+		}).onDelete('set null'),
+		foreignKey({
+			columns: [table.sent_record_id],
+			foreignColumns: [application_records.id],
+			name: 'application_letters_sent_record_foreign'
+		}).onDelete('set null'),
 		foreignKey({
 			columns: [table.ai_chat_id],
 			foreignColumns: [ai_chats.id],
