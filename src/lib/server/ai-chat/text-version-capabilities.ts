@@ -174,8 +174,8 @@ function subjectFor(kind: TextKind): string {
 			);
 		default:
 			return (
-				`One letter on an application — a cover letter, or the letter-shaped cheat ` +
-				`sheet written on the same tab.`
+				`One letter on an application: a cover letter, an email about the ` +
+				`application, or the letter-shaped cheat sheet written on the same tab.`
 			);
 	}
 }

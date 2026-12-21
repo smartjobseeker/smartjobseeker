@@ -1,7 +1,7 @@
 /**
  * What a letter is called, everywhere it is listed.
  *
- * Client-safe on purpose. The rule has two halves — the labels the two types go
+ * Client-safe on purpose. The rule has two halves — the labels the types go
  * by, and the title taking over from the type where a letter has one — and both
  * halves are needed by the pages that list letters and by the server that hands
  * a label to an agent. It lived server-side while a letter's name was its type
@@ -11,10 +11,22 @@
  * exists to prevent.
  */
 
-/** The two types a letter can be, and what a list calls each. */
+/**
+ * The types a letter can be, and what a list calls each.
+ *
+ * The page's New menu and the agent's `add_letter` both offer exactly these, so
+ * a type added here needs its prompts in `LETTER_TYPE_TO_PROMPT`
+ * (ai-chat/application-letter.ts) and `LETTER_TYPE_TO_REVIEW_PROMPT`
+ * (ai-chat/application-letter-followup.ts), or generating one fails.
+ *
+ * `email` is an email about the application, to a recruiter, a hiring manager or
+ * anyone else in it: drafted and revised here like a letter, sent from the
+ * applicant's own mail.
+ */
 export const LETTER_TYPE_LABELS: Record<string, string> = {
 	cover_letter: 'Cover letter',
-	cheat_sheet: 'Interview cheat sheet'
+	cheat_sheet: 'Interview cheat sheet',
+	email: 'Email'
 };
 
 /**

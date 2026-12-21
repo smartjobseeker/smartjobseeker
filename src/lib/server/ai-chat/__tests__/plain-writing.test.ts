@@ -23,6 +23,8 @@ const WRITING_TEMPLATES = [
 	'followup_letter',
 	'write_cheat_sheet',
 	'write_or_advise_cheat_sheet',
+	'write_email',
+	'write_or_advise_email',
 	'write_star_story',
 	'write_or_advise_star_story',
 	'followup_star_story',

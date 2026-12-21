@@ -38,10 +38,11 @@ describe('letterLabel', () => {
 		expect(letterLabel('follow_up', 'Thank-you note')).toBe('Thank-you note');
 	});
 
-	it('spells the two known labels exactly one way', () => {
+	it('spells the three known labels exactly one way', () => {
 		expect(LETTER_TYPE_LABELS).toEqual({
 			cover_letter: 'Cover letter',
-			cheat_sheet: 'Interview cheat sheet'
+			cheat_sheet: 'Interview cheat sheet',
+			email: 'Email'
 		});
 	});
 });

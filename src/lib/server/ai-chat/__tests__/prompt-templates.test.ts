@@ -120,9 +120,13 @@ const APPLICATION_ACTIVITY_SUPPLIED_BY: Record<string, string> = {
 	advise_cover_letter: 'application-letter.ts',
 	review_cover_letter: 'application-letter.ts',
 	write_cheat_sheet: 'application-letter.ts',
+	write_email: 'application-letter.ts',
 	write_or_advise_cheat_sheet: 'application-letter.ts',
+	write_or_advise_email: 'application-letter.ts',
 	advise_cheat_sheet: 'application-letter.ts',
+	advise_email: 'application-letter.ts',
 	review_cheat_sheet: 'application-letter.ts',
+	review_email: 'application-letter.ts',
 	// ai-chat/application-question.ts — generate/advice/review + auto modes.
 	answer_application_question: 'application-question.ts',
 	write_or_advise_application_question: 'application-question.ts',
@@ -223,9 +227,13 @@ const PROFILE_DIRECTIVES_CONSUMER: Record<string, 'chat' | 'letters' | 'answers'
 	advise_cover_letter: 'letters',
 	review_cover_letter: 'letters',
 	write_cheat_sheet: 'letters',
+	write_email: 'letters',
 	write_or_advise_cheat_sheet: 'letters',
+	write_or_advise_email: 'letters',
 	advise_cheat_sheet: 'letters',
+	advise_email: 'letters',
 	review_cheat_sheet: 'letters',
+	review_email: 'letters',
 	followup_letter: 'letters',
 	// ai-chat/application-question.ts, its followup and the revise endpoint.
 	answer_application_question: 'answers',
@@ -288,9 +296,13 @@ const ADDITIONAL_CONTEXT_SUPPLIED_BY: Record<string, string> = {
 	advise_cover_letter: 'application-letter.ts',
 	review_cover_letter: 'application-letter.ts',
 	write_cheat_sheet: 'application-letter.ts',
+	write_email: 'application-letter.ts',
 	write_or_advise_cheat_sheet: 'application-letter.ts',
+	write_or_advise_email: 'application-letter.ts',
 	advise_cheat_sheet: 'application-letter.ts',
+	advise_email: 'application-letter.ts',
 	review_cheat_sheet: 'application-letter.ts',
+	review_email: 'application-letter.ts',
 	// ai-chat/application-question.ts — generate/advice + auto. review is
 	// deliberately excluded: it also runs through the followup path, which
 	// builds its own variables and would leak the placeholder.
@@ -369,7 +381,9 @@ const RELEVANT_PROJECTS_SUPPLIED_BY: Record<string, string> = {
 	write_cover_letter: 'application-letter.ts',
 	write_or_advise_cover_letter: 'application-letter.ts',
 	write_cheat_sheet: 'application-letter.ts',
+	write_email: 'application-letter.ts',
 	write_or_advise_cheat_sheet: 'application-letter.ts',
+	write_or_advise_email: 'application-letter.ts',
 	// ai-chat/application-question.ts — generate and auto modes.
 	answer_application_question: 'application-question.ts',
 	write_or_advise_application_question: 'application-question.ts',
@@ -436,7 +450,9 @@ const RELEVANT_STORIES_SUPPLIED_BY: Record<string, string> = {
 	write_cover_letter: 'application-letter.ts',
 	write_or_advise_cover_letter: 'application-letter.ts',
 	write_cheat_sheet: 'application-letter.ts',
+	write_email: 'application-letter.ts',
 	write_or_advise_cheat_sheet: 'application-letter.ts',
+	write_or_advise_email: 'application-letter.ts',
 	// ai-chat/application-question.ts — generate + auto.
 	answer_application_question: 'application-question.ts',
 	write_or_advise_application_question: 'application-question.ts',
@@ -491,7 +507,9 @@ const RELEVANT_APPLICATION_TEXTS_SUPPLIED_BY: Record<string, string> = {
 	write_cover_letter: 'application-letter.ts',
 	write_or_advise_cover_letter: 'application-letter.ts',
 	write_cheat_sheet: 'application-letter.ts',
+	write_email: 'application-letter.ts',
 	write_or_advise_cheat_sheet: 'application-letter.ts',
+	write_or_advise_email: 'application-letter.ts',
 	// ai-chat/application-question.ts — generate + auto (same exclusion).
 	answer_application_question: 'application-question.ts',
 	write_or_advise_application_question: 'application-question.ts'

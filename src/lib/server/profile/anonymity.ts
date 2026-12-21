@@ -312,8 +312,10 @@ export function anonymiseProfileData(
  * The prompts whose text goes to the employer: a cover letter and an answer to
  * one of their questions, and the advice and reviews on both. Not a cheat
  * sheet, which is the applicant's own, and not a follow-up, which is written
- * once the employer has met them. A new prompt that writes to the employer
- * belongs here.
+ * once the employer has met them. Not an email either (write_email and the
+ * rest): it goes out from the applicant's own address, under their own name,
+ * so there is nothing for it to keep anonymous. A new prompt that writes to
+ * the employer belongs here.
  */
 const EMPLOYER_FACING_PROMPTS = new Set([
 	'write_cover_letter',

@@ -507,7 +507,8 @@ const letterKind: CreatableKindDef = {
 cheat_sheet: prep for an interview, a call or a negotiation with that company,
 or anything that names its people, its contract or its role. Not with
 add_cheat_sheet, which is for the profile's Cheat Sheets, which serve every
-application alike.`,
+application alike. An email about one application (a reply to a recruiter, a
+follow-up after an interview) is started here too, as letter_type email.`,
 		decides: 'choice',
 		choices: LETTER_TYPE_CHOICES,
 		named: { field: 'letter_title', maxLength: TITLE_MAX },

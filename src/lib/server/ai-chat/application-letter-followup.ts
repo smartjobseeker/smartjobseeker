@@ -16,11 +16,19 @@ import type { GenerationContextOption } from './generation-context';
 import { LETTER_PROFILE_FIELDS } from './profile-fields';
 import { buildConversationMessages } from './conversation-messages';
 import { ensureBaselineVersion, LETTER_VERSIONS, recordVersion } from './entity-versions';
+import { letterRecordDetail } from './application-letter';
 
 /** Maps letter_type to the review_* prompt template name */
 const LETTER_TYPE_TO_REVIEW_PROMPT: Record<string, string> = {
 	cover_letter: 'review_cover_letter',
-	cheat_sheet: 'review_cheat_sheet'
+	cheat_sheet: 'review_cheat_sheet',
+	email: 'review_email'
+};
+
+/** What the conversation calls the text it is about, per letter type. */
+const LETTER_TYPE_NOUN: Record<string, string> = {
+	cheat_sheet: 'cheat sheet',
+	email: 'email'
 };
 
 /**
@@ -84,12 +92,11 @@ export async function createApplicationLetterFollowup(
 			// records its own version, so the user's original survives.
 			await ensureBaselineVersion(LETTER_VERSIONS, letterId, letterRecord.content);
 
-			// A cheat sheet is about the interviews themselves; a letter revision
-			// only needs the gist of what has happened so far.
+			// How much of what has happened so far the revision sees depends on
+			// the type; see letterRecordDetail.
 			const applicationId = letterRecord.application?.id;
 			if (applicationId != null) {
-				const detail =
-					letterRecord.letter_type === 'cheat_sheet' ? ('full' as const) : ('compact' as const);
+				const detail = letterRecordDetail(letterRecord.letter_type);
 				context = {
 					entity: { type: 'application', id: applicationId },
 					sources: ['job', 'application_activity', 'directives'],
@@ -125,7 +132,7 @@ export async function createApplicationLetterFollowup(
 			// review path get it: a review that ignores what was already discussed
 			// re-suggests things the applicant deliberately changed.
 			historyMessages = await buildConversationMessages(LETTER_VERSIONS, letterId, {
-				noun: letterRecord.letter_type === 'cheat_sheet' ? 'cheat sheet' : 'letter',
+				noun: LETTER_TYPE_NOUN[letterRecord.letter_type] ?? 'letter',
 				currentContent: currentLetterContent
 			});
 

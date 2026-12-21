@@ -27,8 +27,26 @@ const LETTER_TYPE_TO_PROMPT: Record<string, Record<string, string>> = {
 		advice: 'advise_cheat_sheet',
 		review: 'review_cheat_sheet',
 		auto: 'write_or_advise_cheat_sheet'
+	},
+	email: {
+		generate: 'write_email',
+		advice: 'advise_email',
+		review: 'review_email',
+		auto: 'write_or_advise_email'
 	}
 };
+
+/**
+ * How much of the application's records a letter of this type is given.
+ *
+ * A cheat sheet is about the interviews themselves, and an email is mostly a
+ * reply to what was said in them, so both get the full record set. A cover
+ * letter only needs the gist, so it gets the compact budget. Shared with the
+ * follow-up path, which made the same choice with its own copy of the test.
+ */
+export function letterRecordDetail(letterType: string): 'full' | 'compact' {
+	return letterType === 'cheat_sheet' || letterType === 'email' ? 'full' : 'compact';
+}
 
 /**
  * Generate letter for a single application_letter
@@ -128,9 +146,8 @@ export async function generateApplicationLetter(
 	//
 	// Ranked sources are writing-mode only: each runs a retrieval search and only
 	// the writing prompts interpolate those slots ("auto" may write a draft).
-	// A cheat sheet is *about* the interviews so it gets the full record set; a
-	// cover letter only needs the gist, so it gets the compact budget.
-	const detail = letterType === 'cheat_sheet' ? ('full' as const) : ('compact' as const);
+	// How much of the record set depends on the type; see letterRecordDetail.
+	const detail = letterRecordDetail(letterType);
 	//
 	// Every mode gets the standing directives: a review that ignores "never open
 	// with 'I am excited to'" re-suggests exactly that. See directives.ts.
