@@ -2,6 +2,7 @@ import type { Actions } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
+import { pruneUnlinkedPeople } from '#lib/server/applications/people.ts';
 import { application_records, applications } from '#lib/server/db/schema.ts';
 import {
 	applicationStatusError,
@@ -242,6 +243,8 @@ export const actions: Actions = {
 		if (!existing) return fail(404, { error: 'Application not found' });
 
 		await db.delete(applications).where(eq(applications.id, appId));
+		// The people who were on it alone go with it (applications/people.ts).
+		await pruneUnlinkedPeople(profileId);
 
 		redirect(303, '/applications/active');
 	}

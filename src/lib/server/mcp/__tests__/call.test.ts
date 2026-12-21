@@ -266,6 +266,12 @@ vi.mock('#lib/server/jobs/profile-jobs.ts', () => ({
 /** A long entry, so the slicing and the "there is more" line are exercised. */
 const ENTRY_TEXT = 'The transcript. '.repeat(20);
 
+// No one on the application, so read_application says so.
+vi.mock('#lib/server/applications/people.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/applications/people.ts')>()),
+	peopleForApplication: () => Promise.resolve([])
+}));
+
 vi.mock('#lib/server/applications/profile-applications.ts', () => ({
 	APPLICATION_PAGE_DEFAULT: 20,
 	APPLICATION_PAGE_MAX: 50,

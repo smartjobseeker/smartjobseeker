@@ -2,6 +2,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and, inArray, isNull, gt, lte, or, desc } from 'drizzle-orm';
+import { pruneUnlinkedPeople } from '#lib/server/applications/people.ts';
 import {
 	applications,
 	application_letters,
@@ -331,6 +332,8 @@ export const actions: Actions = {
 		}
 
 		await db.delete(applications).where(eq(applications.id, id));
+		// The people who were on it alone go with it (applications/people.ts).
+		await pruneUnlinkedPeople(profileId);
 
 		return { success: true };
 	}

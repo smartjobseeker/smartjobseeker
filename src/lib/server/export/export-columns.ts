@@ -32,6 +32,7 @@ import type {
 	agent_message_proposals,
 	agent_messages,
 	application_letters,
+	application_people,
 	application_questions,
 	application_records,
 	application_status_log,
@@ -48,6 +49,7 @@ import type {
 	media_items,
 	media_presets,
 	media_renditions,
+	people,
 	post_versions,
 	posts,
 	profile_field_variants,
@@ -763,6 +765,34 @@ export const TIMELINE_ENTRY_COLUMNS = {
 } as const satisfies Decided<typeof application_records>;
 
 export const TIMELINE_ENTRY_DERIVED = ['digest'] as const;
+
+/**
+ * A person on an application. Carried under each application they are on, and
+ * made once again on import (import-account-work.ts, `importPeople`).
+ */
+export const PERSON_COLUMNS = {
+	...STAMPS,
+	id: false,
+	profile_id: false,
+	name: true,
+	organisation: true,
+	job_title: true,
+	email: true,
+	phone: true,
+	links: true,
+	note: true
+} as const satisfies Decided<typeof people>;
+
+/** What a person is on one application. */
+export const APPLICATION_PERSON_COLUMNS = {
+	id: false,
+	application_id: false,
+	person_id: false,
+	role: true,
+	// Their place on the card is their place in the payload's list.
+	sort: false,
+	date_created: false
+} as const satisfies Decided<typeof application_people>;
 
 /**
  * An earlier version of a text. The five history tables have the same columns

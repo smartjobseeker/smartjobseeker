@@ -43,6 +43,7 @@
 	import ActivitySummaryCard from './ActivitySummaryCard.svelte';
 	import OfferCard from './OfferCard.svelte';
 	import KeyFactsCard from './KeyFactsCard.svelte';
+	import PeopleCard from './PeopleCard.svelte';
 	import { hasOfferContent } from '#lib/application-offer.ts';
 	import {
 		describeSnooze,
@@ -551,6 +552,8 @@
 		{entryLengths}
 		{activityHref}
 	/>
+
+	<PeopleCard applicationId={app.id} people={data.people} profilePeople={data.profilePeople} />
 
 	<!-- Discontinued Info -->
 	{#if app.discontinued_reason}

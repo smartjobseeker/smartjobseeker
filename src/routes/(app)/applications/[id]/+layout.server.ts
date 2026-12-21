@@ -10,6 +10,7 @@ import {
 	letter_versions
 } from '#lib/server/db/schema.ts';
 import { LETTER_ORDER, QUESTION_ORDER } from '#lib/server/texts/text-order.ts';
+import { peopleForApplication, profilePeople } from '#lib/server/applications/people.ts';
 
 export const load: LayoutServerLoad = async ({ parent, params }) => {
 	const layoutData = await parent();
@@ -122,6 +123,10 @@ export const load: LayoutServerLoad = async ({ parent, params }) => {
 
 	return {
 		application,
+		// The People card's, and the Activity tab's, which matches the names on
+		// its entries to these.
+		people: await peopleForApplication(application.id),
+		profilePeople: await profilePeople(layoutData.selectedProfile.id),
 		// The server's day, so this page and the lists that filtered on it agree
 		// about whether a snooze has elapsed regardless of the browser's timezone.
 		today: today(),

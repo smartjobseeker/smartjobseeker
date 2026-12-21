@@ -39,7 +39,8 @@ import {
 	application_media,
 	application_questions,
 	application_records,
-	jobs
+	jobs,
+	people
 } from '#lib/server/db/schema.ts';
 import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
 import { toDateString } from '#lib/tools/date-utils.ts';
@@ -453,6 +454,8 @@ async function deleteProfileChildren(profileId: number, scope: ExportData['scope
 				.where(eq(application_questions.application_id, app.id));
 		}
 		await dbDirect.delete(applications).where(eq(applications.profile_id, profileId));
+		// And the people who were on them, who are on nothing now.
+		await dbDirect.delete(people).where(eq(people.profile_id, profileId));
 	}
 }
 

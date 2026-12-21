@@ -836,6 +836,23 @@ export interface ExportedApplication {
 	timeline?: ExportedTimelineEntry[];
 	/** The versions of the CV made for this job. */
 	cv_versions?: ExportedTailoredVersion[];
+	/**
+	 * The people on it, in the card's order, each with their role here. Someone
+	 * on two applications is written under both. In no export before 2026-12-21.
+	 */
+	people?: ExportedApplicationPerson[];
+}
+
+/** A person on an application; see PERSON_COLUMNS in export-columns.ts. */
+export interface ExportedApplicationPerson {
+	name: string;
+	organisation?: string;
+	job_title?: string;
+	email?: string;
+	phone?: string;
+	links?: string[];
+	note?: string;
+	role?: string;
 }
 
 export interface ExportedApplicationLetter {

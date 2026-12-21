@@ -77,6 +77,7 @@ import {
 	kindForRelatedLinkAdd
 } from '#lib/server/ai-chat/related-link-capabilities.ts';
 import { readOwnedLink } from '#lib/server/profile/related-links.ts';
+import { personLinks, readOwnedPerson } from '#lib/server/applications/people.ts';
 import { PROFILE_RESOURCES } from '#lib/server/profile/resources.ts';
 import { readOwnedRow } from '#lib/server/profile/write.ts';
 import { rowPagePath } from '#lib/server/profile/row-page.ts';
@@ -93,12 +94,14 @@ export interface EntityTargeting {
 		| 'work_experience'
 		| 'side_project'
 		| 'work_experience_project'
-		| 'related_link';
+		| 'related_link'
+		| 'person';
 	/**
 	 * The argument that names the row. Domain-named, because it is one; a
 	 * project is a profile row, so it is named the way every profile row is.
 	 */
-	arg: 'job_id' | 'application_id' | 'text_id' | 'version_id' | 'entry_id' | 'link_id';
+	arg:
+		'job_id' | 'application_id' | 'text_id' | 'version_id' | 'entry_id' | 'link_id' | 'person_id';
 	/** The schema description for that argument. */
 	argDescription: string;
 	/** The tool that hands out ids, named in every refusal that needs one. */
@@ -107,7 +110,8 @@ export interface EntityTargeting {
 		| 'list_applications'
 		| 'list_texts'
 		| 'list_resume_versions'
-		| 'read_profile_section';
+		| 'read_profile_section'
+		| 'read_application';
 	resolve(id: number, actor: CapabilityActor): Promise<EntityResolution>;
 	/**
 	 * Where a person changes this by hand — for a result that has to say so.
@@ -406,6 +410,36 @@ const linkTargeting: EntityTargeting = {
 	}
 };
 
+// A person on the applicant's applications, named by their own id. Their page
+// is the first application they are on.
+const personTargeting: EntityTargeting = {
+	entity: 'person',
+	arg: 'person_id',
+	argDescription:
+		"Which person, by the bracketed id read_application lists under the application's people.",
+	listTool: 'read_application',
+	page: (target) => ({ name: 'application', path: target.path ?? '/applications' }),
+	collection: APPLICATION_COLLECTION,
+	resolve: async (id, actor) => {
+		const person = await readOwnedPerson(actor.profileId, id);
+		if (!person) {
+			return {
+				error:
+					`There is no person ${id} on this profile. Call read_application for an ` +
+					`application they are on, which lists its people with their ids.`
+			};
+		}
+		const [first] = await personLinks(id);
+		return {
+			target: {
+				id,
+				label: person.name,
+				...(first ? { path: `/applications/${first.application_id}` } : {})
+			}
+		};
+	}
+};
+
 export const ENTITY_TARGETING: Partial<Record<Capability, EntityTargeting>> = {
 	edit_job_details: jobTargeting,
 	edit_job_description: jobTargeting,
@@ -430,7 +464,12 @@ export const ENTITY_TARGETING: Partial<Record<Capability, EntityTargeting>> = {
 	// An entry's related links.
 	...RELATED_LINK_ADD_TARGETING,
 	edit_related_link: linkTargeting,
-	delete_related_link: linkTargeting
+	delete_related_link: linkTargeting,
+	// The people on the applications: an add names the application, the edit
+	// and the delete the person.
+	add_person: applicationTargeting,
+	edit_person: personTargeting,
+	delete_person: personTargeting
 };
 
 export const ENTITY_CAPABILITY_NAMES = Object.keys(ENTITY_TARGETING) as Capability[];

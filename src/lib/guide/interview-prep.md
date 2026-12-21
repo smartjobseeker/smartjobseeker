@@ -34,3 +34,16 @@ AI is good at structure. What happened in the room is yours to tell.
 What was said in an interview goes on the application's **Activity** tab:
 notes, a transcript, the recruiter's email. Prep is what you bring in; activity
 is what came out.
+
+## The people you meet
+
+The **People** card on an application keeps the people you deal with for it:
+the recruiter, the hiring manager, your interviewers, with their email, phone,
+LinkedIn or other links, and a note. Someone who is on more than one of your
+applications, like a recruiter who brings you several roles, is added once and
+shows on each, with "Also on" naming the others. Their name on an Activity entry
+links back to the card.
+
+These are other people's details, so keep only what you need. When you take
+someone off their last application, or delete it, their details are deleted
+too.

@@ -73,6 +73,7 @@ import {
 	application_status_log,
 	applications,
 	cheat_sheets,
+	people,
 	profile_version_extensions,
 	profile_version_overrides,
 	profile_version_skill_words,
@@ -190,7 +191,7 @@ describe('copyApplicationsAndPrep', () => {
 
 	it('replaces what the target had before it writes anything', async () => {
 		await copyApplicationsAndPrep(SOURCE, TARGET, mapEntity);
-		expect(fake.state.deleted).toEqual([applications, project_stories, cheat_sheets]);
+		expect(fake.state.deleted).toEqual([applications, people, project_stories, cheat_sheets]);
 	});
 
 	it('reports what it copied and what it had to leave out', async () => {

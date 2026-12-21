@@ -19,12 +19,14 @@ import { parseRounds } from '#lib/application-status.ts';
 import { dbDirect } from '#lib/server/db/index.ts';
 import {
 	application_letters,
+	application_people,
 	application_questions,
 	application_records,
 	application_status_log,
 	applications,
 	cheat_sheet_versions,
 	letter_versions,
+	people,
 	post_versions,
 	profile_version_extensions,
 	profile_version_overrides,
@@ -39,9 +41,11 @@ import {
 	APPLICATION_COLUMNS,
 	APPLICATION_DERIVED,
 	APPLICATION_LETTER_COLUMNS,
+	APPLICATION_PERSON_COLUMNS,
 	APPLICATION_QUESTION_COLUMNS,
 	CHEAT_SHEET_VERSION_COLUMNS,
 	LETTER_VERSION_COLUMNS,
+	PERSON_COLUMNS,
 	POST_VERSION_COLUMNS,
 	QUESTION_VERSION_COLUMNS,
 	STAGE_MOVE_COLUMNS,
@@ -54,6 +58,7 @@ import {
 } from './export-columns';
 import { listOf, restored } from './export-rows';
 import { entityAtPosition } from './entity-map';
+import { isContactRole, normalisePersonName } from '#lib/people.ts';
 import type { CreatedTranslationIds } from './import-translations';
 import type { ExportedApplication, ExportedArchiveFile } from './types';
 
@@ -64,6 +69,11 @@ export interface AccountWorkContext {
 	created: CreatedTranslationIds;
 	/** The archive's application files, by archive path. Absent for a JSON import. */
 	files?: Map<string, Buffer>;
+	/**
+	 * The people this import has made, by name and email, so someone written
+	 * under two applications comes back as one person on both. Made on first use.
+	 */
+	people?: Map<string, number>;
 }
 
 const HISTORY = {
@@ -344,6 +354,8 @@ export async function importApplication(
 
 	const slugs = await importTailoredVersions(created.id, app.cv_versions, ctx);
 
+	await importPeople(created.id, app.people, ctx);
+
 	// What the application says it sent. A library version keeps its slug; one
 	// made for this application was just given a new one.
 	const sent = typeof values.cv_version_sent === 'string' ? values.cv_version_sent : null;
@@ -356,4 +368,48 @@ export async function importApplication(
 	}
 
 	return created.id;
+}
+
+/**
+ * The people on an imported application. A person written under more than one
+ * application in the payload (the same name and email) is made once and put
+ * on each.
+ */
+async function importPeople(
+	applicationId: number,
+	payload: unknown,
+	ctx: AccountWorkContext
+): Promise<void> {
+	ctx.people ??= new Map();
+	for (const [sort, raw] of listOf(payload).entries()) {
+		const fields = restored(people, PERSON_COLUMNS, raw);
+		if (typeof fields.name !== 'string' || !fields.name.trim()) continue;
+		const links = Array.isArray(fields.links)
+			? fields.links.filter((link): link is string => typeof link === 'string')
+			: [];
+		const key = `${normalisePersonName(fields.name)}|${typeof fields.email === 'string' ? fields.email.toLowerCase() : ''}`;
+		let personId = ctx.people.get(key);
+		if (personId === undefined) {
+			const [row] = await dbDirect
+				.insert(people)
+				.values({
+					...fields,
+					links,
+					profile_id: ctx.profileId
+				} as typeof people.$inferInsert)
+				.returning({ id: people.id });
+			personId = row.id;
+			ctx.people.set(key, personId);
+		}
+		const { role } = restored(application_people, APPLICATION_PERSON_COLUMNS, raw);
+		await dbDirect
+			.insert(application_people)
+			.values({
+				application_id: applicationId,
+				person_id: personId,
+				role: isContactRole(role) ? role : null,
+				sort
+			})
+			.onConflictDoNothing();
+	}
 }

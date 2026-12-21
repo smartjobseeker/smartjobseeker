@@ -63,6 +63,7 @@ import { isVersionCapability } from '#lib/server/ai-chat/version-capabilities.ts
 import { isTextCommitCapability } from '#lib/server/ai-chat/text-commit-capabilities.ts';
 import { projectImageAlwaysAsks } from '#lib/server/ai-chat/project-image-capabilities.ts';
 import { relatedLinkAlwaysAsks } from '#lib/server/ai-chat/related-link-capabilities.ts';
+import { peopleAlwaysAsks } from '#lib/server/ai-chat/people-capabilities.ts';
 import {
 	TEXT_CREATE_CAPABILITY_NAMES,
 	isTextCreateCapability,
@@ -558,6 +559,7 @@ export function writeTool(
 		isTextCommitCapability(capability) ||
 		projectImageAlwaysAsks(capability) ||
 		relatedLinkAlwaysAsks(capability) ||
+		peopleAlwaysAsks(capability) ||
 		(isVersionCapability(capability) && capability !== 'add_resume_version');
 
 	const properties: Record<string, unknown> = { profile_id: PROFILE_ID_PROPERTY };
@@ -795,7 +797,7 @@ the letters and question answers written on it.`,
 	read_application: {
 		name: 'read_application',
 		description: `One application: how and when it was sent, where it stands, its key facts,
-and its activity log newest first.
+the people on it with how to reach them, and its activity log newest first.
 
 Where it stands and the key facts are worked out by the app from every entry
 and rewritten when one changes, so they are the current state: a figure that

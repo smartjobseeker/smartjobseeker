@@ -152,6 +152,7 @@ import { galleryPictures, projectLogo } from '#lib/server/media/gallery.ts';
 import { isMediaKind, renditionUrl } from '#lib/media-library.ts';
 import { PROJECT_IMAGE_SECTIONS } from '#lib/server/ai-chat/project-image-capabilities.ts';
 import { linksFor, parseLinkSubjectKind } from '#lib/server/profile/related-links.ts';
+import { formatPeople, peopleForApplication } from '#lib/server/applications/people.ts';
 import { requirementsReport } from '#lib/server/jobs/requirement-fit.ts';
 import { isSupportedUpload, SUPPORTED_UPLOAD_EXTENSIONS } from '#lib/server/files.ts';
 import { findAttachableRecord } from '#lib/server/applications/record-files.ts';
@@ -996,6 +997,14 @@ async function readApplication(args: Args, key: ReadActor): Promise<ToolResult> 
 	// an entry is, and having said it twice in two wordings is how one goes stale.
 	const chronology = activity.renderState?.(logged) ?? renderFields(logged);
 
+	// The people on it, with how to reach them and the ids the people verbs
+	// take (people-capabilities.ts). Above the log, which names them as well.
+	const onIt = await peopleForApplication(application.id);
+	const peopleText = onIt.length
+		? `people (edit_person and delete_person take the bracketed id; ` +
+			`add_person adds someone):\n${formatPeople(onIt)}\n\n`
+		: `people: none recorded. add_person adds someone.\n\n`;
+
 	return ok(
 		`Application ${application.id} — ${application.job_title ?? 'Untitled'}` +
 			`${application.job_company ? ` at ${application.job_company}` : ''}\n` +
@@ -1007,11 +1016,12 @@ async function readApplication(args: Args, key: ReadActor): Promise<ToolResult> 
 			// otherwise has no route to the posting but list_jobs and a guess, and
 			// this record says what was sent — never what was asked for.
 			`${application.job_id === null ? '' : `posting: job ${application.job_id} — read_job for what was advertised\n`}` +
-			`\n${renderFields(shown)}\n\n${renderStanding(standing)}${chronology}`,
+			`\n${renderFields(shown)}\n\n${renderStanding(standing)}${peopleText}${chronology}`,
 		{
 			application: { ...application, status_label: getStatusLabel(application.status) },
 			fields,
 			standing,
+			people: onIt,
 			...logged
 		}
 	);

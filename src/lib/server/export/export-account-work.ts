@@ -30,6 +30,7 @@ import {
 	agent_messages,
 	application_letters,
 	application_media,
+	application_people,
 	application_questions,
 	application_records,
 	application_status_log,
@@ -37,6 +38,7 @@ import {
 	cheat_sheet_versions,
 	files,
 	letter_versions,
+	people,
 	post_versions,
 	profile_version_extensions,
 	profile_version_overrides,
@@ -50,12 +52,14 @@ import { tailoredSlugFor } from '#lib/version-overrides.ts';
 import {
 	APPLICATION_COLUMNS,
 	APPLICATION_LETTER_COLUMNS,
+	APPLICATION_PERSON_COLUMNS,
 	APPLICATION_QUESTION_COLUMNS,
 	CHEAT_SHEET_VERSION_COLUMNS,
 	CONVERSATION_COLUMNS,
 	CONVERSATION_MESSAGE_COLUMNS,
 	CONVERSATION_PROPOSAL_COLUMNS,
 	LETTER_VERSION_COLUMNS,
+	PERSON_COLUMNS,
 	POST_VERSION_COLUMNS,
 	QUESTION_VERSION_COLUMNS,
 	STAGE_MOVE_COLUMNS,
@@ -71,6 +75,7 @@ import type { TranslationIndexMaps } from './export-translations';
 import type {
 	ArchiveFilePayload,
 	ExportedApplication,
+	ExportedApplicationPerson,
 	ExportedApplicationLetter,
 	ExportedApplicationQuestion,
 	ExportedArchiveFile,
@@ -360,6 +365,23 @@ export async function buildApplicationExport(
 		if (timeline.length) out.timeline = timeline;
 
 		out.cv_versions = await tailoredVersions(app.id, positions);
+
+		const onIt = await dbDirect
+			.select({ person: people, link: application_people })
+			.from(application_people)
+			.innerJoin(people, eq(people.id, application_people.person_id))
+			.where(eq(application_people.application_id, app.id))
+			.orderBy(asc(application_people.sort), asc(application_people.id));
+		if (onIt.length) {
+			out.people = onIt.map(
+				({ person, link }) =>
+					({
+						name: person.name,
+						...carried(person, PERSON_COLUMNS),
+						...carried(link, APPLICATION_PERSON_COLUMNS)
+					}) as ExportedApplicationPerson
+			);
+		}
 
 		exported.push(out);
 	}

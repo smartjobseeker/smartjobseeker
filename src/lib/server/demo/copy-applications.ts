@@ -1,8 +1,8 @@
 /**
  * The half of an account a profile export leaves behind, copied for a demo:
- * the applications with their letters, answers, timeline and stage history,
- * the versions made for one job, and the stories and cheat sheets of interview
- * preparation.
+ * the applications with their letters, answers, timeline, stage history and
+ * people, the versions made for one job, and the stories and cheat sheets of
+ * interview preparation.
  *
  * A demo copy used to stop at the profile, its job matches and its posts, so a
  * demo user met empty application screens: the part of the product that shows
@@ -42,11 +42,13 @@ import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { dbDirect } from '#lib/server/db/index.ts';
 import {
 	application_letters,
+	application_people,
 	application_questions,
 	application_records,
 	application_status_log,
 	applications,
 	cheat_sheets,
+	people,
 	profile_version_extensions,
 	profile_version_overrides,
 	profile_version_skill_words,
@@ -272,7 +274,8 @@ async function copyApplication(
 	tx: Tx,
 	source: typeof applications.$inferSelect,
 	targetProfileId: number,
-	mapEntity: EntityMap
+	mapEntity: EntityMap,
+	copiedPeople: Map<number, number>
 ): Promise<{ versions: number; dropped: number }> {
 	const { id: sourceId, ...row } = source;
 	const [created] = await tx
@@ -365,6 +368,30 @@ async function copyApplication(
 			.where(eq(applications.id, created.id));
 	}
 
+	// The people on it. Someone on two of the source's applications is copied
+	// once and put on both copies.
+	const onIt = await tx
+		.select({ person: people, link: application_people })
+		.from(application_people)
+		.innerJoin(people, eq(people.id, application_people.person_id))
+		.where(eq(application_people.application_id, sourceId));
+	for (const { person, link } of onIt) {
+		let personId = copiedPeople.get(person.id);
+		if (personId === undefined) {
+			const { id: _id, ...details } = person;
+			const [createdPerson] = await tx
+				.insert(people)
+				.values({ ...details, profile_id: targetProfileId })
+				.returning({ id: people.id });
+			personId = createdPerson.id;
+			copiedPeople.set(person.id, personId);
+		}
+		const { id: _linkId, ...linkRow } = link;
+		await tx
+			.insert(application_people)
+			.values({ ...linkRow, application_id: created.id, person_id: personId });
+	}
+
 	return { versions: tailored.versions, dropped: tailored.dropped };
 }
 
@@ -384,6 +411,7 @@ export async function copyApplicationsAndPrep(
 		// by cascade: letters, answers, timeline, stage history and the versions
 		// made for an application, and the histories of the texts.
 		await tx.delete(applications).where(eq(applications.profile_id, targetProfileId));
+		await tx.delete(people).where(eq(people.profile_id, targetProfileId));
 		await tx.delete(project_stories).where(eq(project_stories.profile_id, targetProfileId));
 		await tx.delete(cheat_sheets).where(eq(cheat_sheets.profile_id, targetProfileId));
 
@@ -398,8 +426,9 @@ export async function copyApplicationsAndPrep(
 
 		let versions = 0;
 		let droppedDecisions = 0;
+		const copiedPeople = new Map<number, number>();
 		for (const source of sources) {
-			const copied = await copyApplication(tx, source, targetProfileId, mapEntity);
+			const copied = await copyApplication(tx, source, targetProfileId, mapEntity, copiedPeople);
 			versions += copied.versions;
 			droppedDecisions += copied.dropped;
 		}

@@ -105,6 +105,7 @@ import {
 	type ProjectImageCapability
 } from './project-image-capabilities';
 import { RELATED_LINK_CAPABILITIES, type RelatedLinkCapability } from './related-link-capabilities';
+import { PEOPLE_CAPABILITIES, type PeopleCapability } from './people-capabilities';
 import type { EditSource } from './edit-log';
 import type { TierDecision } from '#lib/server/mcp/tiers.ts';
 import { createApplication, parseForNewApplication } from '#lib/server/applications/create.ts';
@@ -154,7 +155,8 @@ export type Capability =
 	| TagCapability
 	| VersionCapability
 	| ProjectImageCapability
-	| RelatedLinkCapability;
+	| RelatedLinkCapability
+	| PeopleCapability;
 
 /** The concrete row a capability acts on, once resolved from the page entity. */
 export interface CapabilityTarget {
@@ -2155,7 +2157,8 @@ export const CAPABILITIES: Record<Capability, CapabilityDef> = {
 	...TAG_CAPABILITIES,
 	...VERSION_CAPABILITIES,
 	...PROJECT_IMAGE_CAPABILITIES,
-	...RELATED_LINK_CAPABILITIES
+	...RELATED_LINK_CAPABILITIES,
+	...PEOPLE_CAPABILITIES
 };
 
 /** A capability that resolved and authorized for this turn. */

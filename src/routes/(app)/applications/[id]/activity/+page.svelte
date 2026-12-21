@@ -44,6 +44,7 @@
 	import { formatDate as fmtDate } from '#lib/format-date.ts';
 	import { formatBytes } from '#lib/media-library.ts';
 	import { renderSafeMarkdown } from '#lib/utils/safe-markdown.ts';
+	import { matchPerson } from '#lib/people.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -162,6 +163,15 @@
 	 */
 	const contactLabel = (c: { name: string; role: string | null }) =>
 		[c.name, c.role ? getContactRoleLabel(c.role) : ''].filter(Boolean).join(' · ');
+
+	/**
+	 * The person on the People card a name on an entry stands for, if any
+	 * ($lib/people.ts says how they are matched), and what to show about them on
+	 * hover.
+	 */
+	const personFor = (c: { name: string }) => matchPerson(c.name, data.people ?? []);
+	const personTitle = (p: { name: string; email: string | null; phone: string | null }) =>
+		[p.name, p.email, p.phone].filter(Boolean).join(', ');
 
 	// An older row names the next action as it was picked; a newer one has none
 	// and carries the day its latest round was booked for instead.
@@ -795,7 +805,20 @@
 									class="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-[var(--dash-text-muted)]"
 								>
 									{#each entry.contacts as contact, i (i)}
-										<span>{contactLabel(contact)}</span>
+										{@const person = personFor(contact)}
+										{#if person}
+											<!-- eslint-disable svelte/no-navigation-without-resolve -->
+											<a
+												href="{basePath}#people"
+												class="underline decoration-dotted hover:text-[var(--dash-primary)]"
+												title={personTitle(person)}
+											>
+												{contactLabel(contact)}
+											</a>
+											<!-- eslint-enable svelte/no-navigation-without-resolve -->
+										{:else}
+											<span>{contactLabel(contact)}</span>
+										{/if}
 									{/each}
 									{#if entry.step}
 										<span class="italic">{entry.step}</span>
