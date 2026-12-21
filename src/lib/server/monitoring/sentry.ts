@@ -6,15 +6,12 @@
  */
 
 import * as Sentry from '@sentry/sveltekit';
+import { environmentForHost } from '#lib/monitoring/environment.ts';
 import { isFrameworkClientError } from '#lib/monitoring/sentry-filters.ts';
 
 /** Also names the environment in Langfuse, so both tools file a box alike. */
 export function getEnvironmentName(): string {
-	const host = process.env.SJS_APP_URL_HOST || '';
-	if (host.includes('preview.')) return 'preview';
-	if (host.includes('dev.')) return 'development';
-	if (host.includes('www.') || host.includes('smartjobseeker.com')) return 'production';
-	return 'development';
+	return environmentForHost(process.env.SJS_APP_URL_HOST || '');
 }
 
 /**

@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/sveltekit';
 import { PUBLIC_SENTRY_DSN } from '$app/env/public';
+import { environmentForHost } from '#lib/monitoring/environment.ts';
 import { isFrameworkClientError } from '#lib/monitoring/sentry-filters.ts';
 
 /**
@@ -26,14 +27,7 @@ import { isFrameworkClientError } from '#lib/monitoring/sentry-filters.ts';
 const dsn = PUBLIC_SENTRY_DSN;
 
 if (dsn) {
-	const host = window.location.hostname;
-	const environment = host.includes('preview.')
-		? 'preview'
-		: host.includes('dev.')
-			? 'development'
-			: host.includes('www.')
-				? 'production'
-				: 'development';
+	const environment = environmentForHost(window.location.hostname);
 
 	Sentry.init({
 		dsn,
