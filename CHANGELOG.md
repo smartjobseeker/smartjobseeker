@@ -5,6 +5,20 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.66.12] - 2026-12-21
+
+5 commits since v0.66.11.
+
+### Changed
+
+- The Salary Prep page has a plainer introduction.
+- The MCP `read_job` heading now says when a hand-entered job can be edited.
+- The terms of service and privacy policy are no longer marked as draft for the beta.
+
+### Removed
+
+- Usage analytics (Umami) are off on production until they run on the production server.
+
 ## [0.66.11] - 2026-12-21
 
 34 commits since v0.66.10.
