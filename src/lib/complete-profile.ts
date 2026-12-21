@@ -8,13 +8,19 @@
  * "everything you did, ever" and tailors it in its own template. That is this
  * document: no version, no override, every row of every list.
  *
- * Tags take nothing off it, but they are not ignored either. What the applicant
- * keeps off both the resume and the CV prints after what they show: a role's
- * held-back bullets after its others, a held-back role, project or course last
- * in its section. Skills and technologies kept off the documents also get a
- * heading, "Also worked with", and a skill prints with its level and years.
- * Without that, a reader who matches on keywords cannot tell a skill the
- * applicant leads with from one they once touched.
+ * Tags are not ignored. What the applicant keeps off both the resume and the
+ * CV prints after what they show: a role's held-back bullets after its others,
+ * a held-back role, project or course last in its section. A role's held-back
+ * technologies print under it as "Also worked with", so they keep the role's
+ * place and period. Every skill prints with its level and years, so a reader
+ * who matches on keywords can tell one the applicant leads with from one they
+ * once touched.
+ *
+ * Skills kept off the documents are the one thing left off this one. They had
+ * their own section ("Also worked with"), a list of names with no role or
+ * period behind them. An agency copies such keywords into a client's CV, and
+ * the client then asks about a skill the applicant chose not to claim. A
+ * technology they used at a job still shows, under that job.
  *
  * Bullets and entries get no heading. They had one ("Not on my standard CV"),
  * and it told the reader that something was left out without saying why, which
@@ -417,21 +423,17 @@ export function completeProfileDocument(
 		);
 		return name && detail ? `${name} (${detail})` : name;
 	};
-	/** One line per category that has a skill on this side of the split. */
-	const skillLines = (side: 'shown' | 'held'): CompleteFact[] =>
-		(profile.tech_skill_categories ?? [])
-			.map((category) => {
-				// A category kept off the documents takes its skills with it.
-				const all = category.tech_skills ?? [];
-				const rows = heldBack(category.tags) ? (side === 'held' ? all : []) : split(all)[side];
-				return {
-					label: clean(category.name) || undefined,
-					text: rows.map(skillText).filter(Boolean).join(' | ')
-				};
-			})
-			.filter((line) => line.text);
-	const shownSkills = skillLines('shown');
-	const heldSkills = skillLines('held');
+	/** One line per category with a skill the applicant shows. */
+	const shownSkills: CompleteFact[] = (profile.tech_skill_categories ?? [])
+		.map((category) => {
+			// A category kept off the documents takes its skills with it.
+			const rows = heldBack(category.tags) ? [] : split(category.tech_skills).shown;
+			return {
+				label: clean(category.name) || undefined,
+				text: rows.map(skillText).filter(Boolean).join(' | ')
+			};
+		})
+		.filter((line) => line.text);
 
 	type SideProject = NonNullable<CompleteProfileTree['side_projects']>[number];
 	const sideProjectEntry = (project: SideProject, whole: boolean): CompleteEntry =>
@@ -515,12 +517,12 @@ export function completeProfileDocument(
 			...roles.shown.map((role) => roleEntry(role, false)),
 			...roles.held.map((role) => roleEntry(role, true))
 		]),
-		// Skills are the one list with a heading for what is kept off the
-		// documents: a name alone cannot show where it stands.
-		section('skills', 'skills', [
-			...(shownSkills.length ? [entry({ title: '', bullets: shownSkills })] : []),
-			...(heldSkills.length ? [entry({ title: t('alsoWorkedWith'), bullets: heldSkills })] : [])
-		]),
+		// Held-back skills are left off (see the file comment).
+		section(
+			'skills',
+			'skills',
+			shownSkills.length ? [entry({ title: '', bullets: shownSkills })] : []
+		),
 		section('sideProjects', 'sideProjects', [
 			...sideProjects.shown.map((project) => sideProjectEntry(project, false)),
 			...sideProjects.held.map((project) => sideProjectEntry(project, true))

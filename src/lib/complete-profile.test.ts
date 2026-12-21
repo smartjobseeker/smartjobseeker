@@ -213,28 +213,21 @@ describe('completeProfileDocument', () => {
 		expect(section('sideProjects')).toBeUndefined();
 		expect(section('nationality')).toBeUndefined();
 		expect(section('skills')!.entries.flatMap((e) => e.bullets.map((b) => b.label))).toEqual([
-			'Backend',
-			'Backend',
-			'Tools'
+			'Backend'
 		]);
 	});
 
-	it('prints a skill with its level and years, and the ones off the documents apart', () => {
-		const [shown, held] = section('skills')!.entries;
-		expect(shown.title).toBe('');
-		expect(shown.bullets).toEqual([
+	it('prints a skill with its level and years, and leaves out the ones off the documents', () => {
+		const entries = section('skills')!.entries;
+		expect(entries).toHaveLength(1);
+		expect(entries[0].title).toBe('');
+		// Terraform is held back, and so is the whole Tools category.
+		expect(entries[0].bullets).toEqual([
 			{ label: 'Backend', text: 'Python (expert, 12 yrs) | Go | Rust (intermediate)' }
-		]);
-		expect(held.title).toBe('Also worked with');
-		expect(held.bullets).toEqual([
-			{ label: 'Backend', text: 'Terraform (beginner, 1 yr)' },
-			// A category off the documents takes its skills with it.
-			{ label: 'Tools', text: 'tmux (expert)' }
 		]);
 
 		const nl = completeProfileDocument(tree, 'nl').sections.find((s) => s.key === 'skills')!;
 		expect(nl.entries[0].bullets[0].text).toBe('Python (expert, 12 jaar) | Go | Rust (gemiddeld)');
-		expect(nl.entries[1].title).toBe('Ook mee gewerkt');
 	});
 
 	it('links only what can be a link', () => {
