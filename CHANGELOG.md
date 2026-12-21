@@ -5,6 +5,34 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.66.11] - 2026-12-21
+
+34 commits since v0.66.10.
+
+### Added
+
+- Applications can hold the people involved, with how to reach them and their links.
+- Email is a text type on applications. An email can link to the entry it answers and the entry it logged, and it is logged once sent.
+- You can reply to an Activity entry directly.
+- Email links carry through export and the add-letter flow.
+- Paste into the live browser view with Ctrl+V or a Paste button, including the scraper's browser.
+- Browser devices start in your time zone and languages, and a home browser reports its WebGL, time zone and languages.
+- Production receives inbound mail on its own address.
+- Admins can send a test error to check error reporting.
+
+### Changed
+
+- Text version changes are shown formatted, and agent versions update live.
+- Production errors are reported to Sentry's EU region.
+- The pinned scraper browser moved from Chrome 158 to 159.
+- Email prompts count as your own text when removals are worked out.
+
+### Fixed
+
+- Browser errors are filed correctly on the bare domain in production.
+- Held-back skills no longer count toward a complete profile.
+- Cheat sheets are left out of the skill matching pass, so they no longer skew matches.
+
 ## [0.66.10] - 2026-12-20
 
 1 commit since v0.66.9.
