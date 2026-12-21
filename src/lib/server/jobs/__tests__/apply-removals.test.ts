@@ -192,6 +192,12 @@ const USERS_OWN: Record<string, string[]> = {
 		'followup_letter',
 		'followup'
 	],
+	'an email, written for or with the user': [
+		'write_email',
+		'write_or_advise_email',
+		'advise_email',
+		'review_email'
+	],
 	"the user's own documents, code and profile": [
 		'extract_document',
 		'propose_project_from_code',
