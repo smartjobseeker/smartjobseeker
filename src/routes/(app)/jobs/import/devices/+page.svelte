@@ -31,6 +31,7 @@
 	import DesktopDownloads from '#lib/components/devices/DesktopDownloads.svelte';
 	import { portalToBody } from '#lib/actions/portal.ts';
 	import { desktopServerFor, tunnelUrlFor } from '#lib/devices/connect-target.ts';
+	import { deviceLanguages, deviceLocaleEnv, deviceTimeZone } from '#lib/sjs-browser-locale.ts';
 
 	let { data }: { data: PageData } = $props();
 
@@ -174,13 +175,30 @@
 	let newKeyConnected = $derived(
 		newlyCreatedKeyId !== null && connectedDevices.some((d) => d.apiKeyId === newlyCreatedKeyId)
 	);
+	// Where the device's browser says it is: the time zone and languages of the
+	// browser this page runs in, read once it is mounted, so a device does not
+	// report a container's UTC and en-US (sjs-browser-locale.ts). Only values of
+	// a time zone's or a language tag's shape get through, so they need no
+	// quoting beyond the commands' own.
+	let deviceEnv = $state<Record<string, string>>({});
+	let deviceRunLines = $derived(
+		Object.entries(deviceEnv)
+			.map(([name, value]) => `  -e ${name}="${value}" \\\n`)
+			.join('')
+	);
+	let deviceComposeLines = $derived(
+		Object.entries(deviceEnv)
+			.map(([name, value]) => `      ${name}: "${value}"\n`)
+			.join('')
+	);
+
 	let newKeyDockerCmd = $derived(
 		newlyCreatedKey
 			? `docker run -d --name sjs-browser --restart unless-stopped \\
   --shm-size 512m -v sjs_chrome_data:/data \\
   -e SJS_SERVER_URL="${sjsBrowserUrl}" \\
   -e SJS_API_TOKEN="${newlyCreatedKey}" \\
-  gitaarik036/sjs-browser:latest`
+${deviceRunLines}  gitaarik036/sjs-browser:latest`
 			: ''
 	);
 
@@ -248,6 +266,10 @@
 	}
 
 	onMount(() => {
+		deviceEnv = deviceLocaleEnv({
+			timezone: deviceTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone),
+			languages: deviceLanguages(navigator.languages)
+		});
 		pollSjsBrowserStatus();
 		statusPollInterval = setInterval(pollSjsBrowserStatus, 5000);
 	});
@@ -730,7 +752,7 @@
     environment:
       SJS_SERVER_URL: "{sjsBrowserUrl}"
       SJS_API_TOKEN: "your-api-key-here"
-    deploy:
+{deviceComposeLines}    deploy:
       resources:
         limits:
           memory: 2G
@@ -758,7 +780,7 @@ volumes:
   -v sjs_chrome_data:/data \
   -e SJS_SERVER_URL="{sjsBrowserUrl}" \
   -e SJS_API_TOKEN="your-api-key-here" \
-  gitaarik036/sjs-browser:latest</pre>
+{deviceRunLines}  gitaarik036/sjs-browser:latest</pre>
 									</div>
 								</div>
 
@@ -769,9 +791,14 @@ volumes:
 										<code class="rounded bg-[var(--dash-bg)] px-1">
 											gitaarik036/sjs-browser:latest
 										</code>. Add environment variables
-										<code class="rounded bg-[var(--dash-bg)] px-1">SJS_SERVER_URL</code>
-										and <code class="rounded bg-[var(--dash-bg)] px-1">SJS_API_TOKEN</code>. Set
-										shared memory to 512 MB.
+										<code class="rounded bg-[var(--dash-bg)] px-1">SJS_SERVER_URL</code>,
+										<code class="rounded bg-[var(--dash-bg)] px-1">
+											SJS_API_TOKEN
+										</code>{#each Object.entries(deviceEnv) as [name, value] (name)}, <code
+												class="rounded bg-[var(--dash-bg)] px-1"
+											>
+												{name}={value}
+											</code>{/each}. Set shared memory to 512 MB.
 									</p>
 								</div>
 

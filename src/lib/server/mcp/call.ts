@@ -135,6 +135,8 @@ import {
 import { DEVICE_NAME_MAX, ENROL_MAX_AGE_MS, signEnrolGrant } from './device-enrolment';
 import { listApiKeys } from '#lib/server/auth/api-key.ts';
 import { fetchUserSjsBrowserStatus } from '#lib/server/sjs-browser-status.ts';
+import { deviceLocaleFor } from '#lib/server/sjs-browser-locale.ts';
+import { deviceLocaleEnv } from '#lib/sjs-browser-locale.ts';
 import { isFoldedTool, namingFolded, routeFolded } from './folded';
 import { GENERIC_TOOL_NAMES, genericSections, isGenericTool, routeGeneric } from './generic';
 import { sectionGuide } from './section-guide';
@@ -2127,6 +2129,9 @@ async function setUpBrowser(args: Args, key: VerifiedMcpKey): Promise<ToolResult
 	const tunnelUrl = `${appUrl.replace(/^http/, 'ws')}/tunnel`;
 	const enrolUrl = absoluteUrl('/api/mcp/device-enrol');
 	const minutes = Math.round(ENROL_MAX_AGE_MS / 60000);
+	// Where the browser says it is: the person's time zone and languages, not
+	// a container's UTC and en-US (sjs-browser-locale.ts).
+	const localeEnv = deviceLocaleEnv(await deviceLocaleFor(key.userId, key.profileId));
 
 	const run = [
 		`docker run -d --name sjs-browser --restart unless-stopped \\`,
@@ -2134,8 +2139,14 @@ async function setUpBrowser(args: Args, key: VerifiedMcpKey): Promise<ToolResult
 		`  -e SJS_SERVER_URL=${shellQuote(tunnelUrl)} \\`,
 		`  -e SJS_ENROL_URL=${shellQuote(enrolUrl)} \\`,
 		`  -e SJS_ENROL_TOKEN=${shellQuote(token)} \\`,
+		...Object.entries(localeEnv).map(([name, value]) => `  -e ${name}=${shellQuote(value)} \\`),
 		`  ${SJS_BROWSER_IMAGE}`
 	].join('\n');
+	const localeNote = localeEnv.TZ
+		? ''
+		: `The command has no time zone, as the app does not know the user's: add ` +
+			`-e TZ='<zone>' with this machine's own (timedatectl, or /etc/timezone), ` +
+			`so the browser does not report UTC.\n\n`;
 
 	return ok(
 		`Ready to set up "${name}" as a Docker browser device.\n\n` +
@@ -2147,6 +2158,7 @@ async function setUpBrowser(args: Args, key: VerifiedMcpKey): Promise<ToolResult
 			`and ignores the token, so ask the user before removing it or pick another ` +
 			`volume name.\n\n` +
 			`Then run:\n\ndocker pull ${SJS_BROWSER_IMAGE}\n\n${run}\n\n` +
+			localeNote +
 			`On its first start the container trades the token for its own device key and ` +
 			`keeps it in its volume, so later starts need no token. The token is good for ` +
 			`${minutes} minutes, once. Then call list_devices to see it connect; ` +
@@ -2164,7 +2176,8 @@ async function setUpBrowser(args: Args, key: VerifiedMcpKey): Promise<ToolResult
 			env: {
 				SJS_SERVER_URL: tunnelUrl,
 				SJS_ENROL_URL: enrolUrl,
-				SJS_ENROL_TOKEN: token
+				SJS_ENROL_TOKEN: token,
+				...localeEnv
 			},
 			expires_in_seconds: Math.round(ENROL_MAX_AGE_MS / 1000),
 			devices_page: absoluteUrl('/jobs/import/devices')

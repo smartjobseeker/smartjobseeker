@@ -2783,7 +2783,14 @@ describe('how a section is changed, said by its read', () => {
 const devices = vi.hoisted(() => ({
 	keys: [] as unknown[],
 	live: [] as unknown[],
-	status: undefined as string | undefined
+	status: undefined as string | undefined,
+	locale: { timezone: null, languages: null } as {
+		timezone: string | null;
+		languages: string | null;
+	}
+}));
+vi.mock('#lib/server/sjs-browser-locale.ts', () => ({
+	deviceLocaleFor: () => Promise.resolve(devices.locale)
 }));
 vi.mock('#lib/server/auth/api-key.ts', async (importOriginal) => ({
 	...(await importOriginal<object>()),
@@ -2821,6 +2828,28 @@ describe('set_up_browser', () => {
 		expect(env.SJS_SERVER_URL).toMatch(/^wss?:\/\/.+\/tunnel$/);
 		expect(env.SJS_ENROL_URL).toMatch(/\/api\/mcp\/device-enrol$/);
 		expect(result.structuredContent?.name).toBe("Alex's NAS");
+	});
+
+	it("gives the browser the user's time zone and languages", async () => {
+		devices.locale = { timezone: 'Europe/Amsterdam', languages: 'nl-NL,nl' };
+		const result = await callTool('set_up_browser', { profile_id: 12, kind: 'docker' }, KEY);
+		const text = result.content[0].text;
+		expect(text).toContain(`-e TZ='Europe/Amsterdam'`);
+		expect(text).toContain(`-e SJS_BROWSER_LANGUAGES='nl-NL,nl'`);
+		expect(text).not.toContain('The command has no time zone');
+		expect(result.structuredContent?.env).toMatchObject({
+			TZ: 'Europe/Amsterdam',
+			SJS_BROWSER_LANGUAGES: 'nl-NL,nl'
+		});
+		devices.locale = { timezone: null, languages: null };
+	});
+
+	it('asks for the machine’s time zone when the app knows none', async () => {
+		const result = await callTool('set_up_browser', { profile_id: 12, kind: 'docker' }, KEY);
+		expect(result.structuredContent?.commands).not.toEqual(
+			expect.arrayContaining([expect.stringContaining('-e TZ=')])
+		);
+		expect(result.content[0].text).toContain('The command has no time zone');
 	});
 
 	it('refuses a read key, and points at the page instead', async () => {
