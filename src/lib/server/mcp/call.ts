@@ -889,8 +889,14 @@ async function readJob(args: Args, key: ReadActor): Promise<ToolResult> {
 	// says so where the text starts, since a client may show the answer and
 	// never the tool's description. A sentence, not a boundary: what bounds the
 	// damage is the tiers (docs/PROMPT-INJECTION.md, sections 9 and 10).
+	//
+	// An editable job says so too. list_jobs tells the model that "editable" is
+	// the field to read before planning a change, and a bare heading left it to
+	// infer that from a missing warning: it spent a round on list_jobs to find
+	// the word, and a request with two changes in it ran out of rounds before
+	// proposing either (llm:smoke "two subjects": 1 pass in 4 before, 4 in 4 after).
 	const heading = job.editable
-		? `Job ${job.id}:`
+		? `Job ${job.id} (editable: entered by hand):`
 		: `Job ${job.id} (read-only: imported, not hand-entered). ${IMPORTED_POSTING_NOTE}`;
 	// What the posting formally asks for (a degree, a language) and which of
 	// it the profile does not show, so advice on applying can raise it.
