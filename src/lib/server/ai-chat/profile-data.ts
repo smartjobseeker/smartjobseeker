@@ -227,38 +227,6 @@ export async function loadProfileData(
 }
 
 /**
- * Blob keys that can never answer "does the candidate have this skill", removed
- * from `extract_matched_skills` so that prompt stops paying for them once per
- * job. Salary rows are excluded from match scoring by design, references are
- * somebody else's prose about the applicant, and the rest is contact PII this
- * question has no use for.
- *
- * A DROP list rather than a keep list, and that is the whole design: recall is
- * the sensitive direction here, so a field added to the export later must
- * arrive in this prompt by default and be removed deliberately, not go missing
- * because nobody remembered to add it to an allow-list.
- *
- * ## Why it stops here
- *
- * The obvious bigger cut is `cheat_sheets` + `project_stories`, 33% of the
- * compact blob between them. Measured instead of assumed (12 replayed pairs,
- * `temperature: 0`, against the pre-change prompt as baseline):
- *
- *   compact_full     lost 14  gained 15   21.1% smaller   <- noise floor
- *   drop_never       lost 12  gained  9   31.6% smaller   <- this list
- *   drop_cheatsheets lost 18  gained  8   46.5% smaller
- *   drop_stories     lost 16  gained  9   42.4% smaller
- *   drop_both        lost 24  gained 10   57.4% smaller
- *
- * `compact_full` changes no content at all, only whitespace and the position of
- * the job-skill list, and it still disagrees with the baseline 14 times: that is
- * this prompt's sensitivity to formatting, not a regression, and it is the bar
- * everything else has to clear. This list sits under it. Dropping cheat sheets
- * or stories does not, which fits what those fields hold — a skill named only in
- * an interview note or a STAR story is exactly the recall the LLM pass exists to
- * find, since `getProfileSkills` reads `tech_skills` and `languages` alone.
- */
-/**
  * Blob keys `score_job_match` must not see, because a match score is supposed
  * to mean role fit and these cannot contribute to one.
  *
@@ -312,26 +280,9 @@ export const NON_FIT_FIELDS: ExportedProfileKey[] = [
 	'salary_freelance'
 ];
 
-export const NON_SKILL_FIELDS: ExportedProfileKey[] = [
-	'business_activities',
-	'company_name',
-	'email_address',
-	'kvk_number',
-	'github_profile',
-	'linkedin_profile',
-	'location',
-	'location_timezone',
-	'location_url',
-	'name',
-	'nationality',
-	'personal_website',
-	'phone_number',
-	'references',
-	'salary_adjustments',
-	'salary_employed',
-	'salary_freelance',
-	'stackoverflow_profile'
-];
+// Kept in profile-fields.ts, which imports nothing, so skill-decisions.ts can
+// fingerprint it and stay free of the database.
+export { NON_SKILL_FIELDS } from './profile-fields.ts';
 
 /** What a trim pass removed, for the note appended to the rendered blob. */
 export interface ProfileTrim {

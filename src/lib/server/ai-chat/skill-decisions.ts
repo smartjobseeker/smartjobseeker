@@ -18,6 +18,7 @@
  */
 import { createHash } from 'node:crypto';
 import { promptTemplates } from './prompt-templates.js';
+import { NON_SKILL_FIELDS } from './profile-fields.js';
 import type {
 	NoulQuestion,
 	SystemOneRequest,
@@ -98,10 +99,11 @@ export function matchedByProbability(
 
 /**
  * Which version of the decision a verdict came from, as 16 hex characters: the
- * model, the rules, the question and the cutoff, which is everything that
- * decides a skill here. The golden gate keys the skills set on it while the
- * skill pass runs on Jev, as it keys the prompt on promptFingerprint, and the
- * `ai_chats` row of every Jev call carries it.
+ * model, the rules, the question, the cutoff and the profile fields left out
+ * (NON_SKILL_FIELDS), which is everything that decides a skill here. The
+ * golden gate keys the skills set on it while the skill pass runs on Jev, as
+ * it keys the prompt on promptFingerprint, and the `ai_chats` row of every Jev
+ * call carries it.
  */
 export function skillDecisionFingerprint(): string {
 	return createHash('sha256')
@@ -110,7 +112,8 @@ export function skillDecisionFingerprint(): string {
 				SKILL_MATCH_MODEL,
 				SKILL_MATCH_RULES,
 				skillDecisionRequest('', ['{skill}']).questions,
-				SKILL_MATCH_CUTOFF
+				SKILL_MATCH_CUTOFF,
+				NON_SKILL_FIELDS
 			])
 		)
 		.digest('hex')

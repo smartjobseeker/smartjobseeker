@@ -6,9 +6,11 @@ import {
 	SKILL_MATCH_MODEL,
 	SKILL_MATCH_PROMPT,
 	SKILL_MATCH_RULES,
+	skillDecisionFingerprint,
 	skillDecisionRequest,
 	skillProbabilities
 } from '../skill-decisions';
+import { NON_SKILL_FIELDS } from '../profile-fields';
 import type { SystemOneResponse } from '#lib/server/llm/typesafe.ts';
 
 const answers = (values: Record<string, number>): SystemOneResponse => ({
@@ -64,5 +66,26 @@ describe('skill decisions', () => {
 		expect(() => skillProbabilities(answers({ s0: 0.9 }), ['SQL databases', 'Kubernetes'])).toThrow(
 			'Kubernetes'
 		);
+	});
+
+	it('judges the profile without cheat sheets, and with stories', () => {
+		// Cheat sheets are preparation for one application and borrow its words;
+		// stories are the applicant's own account of their work. See NON_SKILL_FIELDS.
+		expect(NON_SKILL_FIELDS).toContain('cheat_sheets');
+		expect(NON_SKILL_FIELDS).not.toContain('project_stories');
+		expect(NON_SKILL_FIELDS).not.toContain('work_experiences');
+	});
+
+	it('changes its fingerprint when the fields left out change', () => {
+		// The golden gate keys the skills set on this fingerprint, so a field
+		// leaving the profile has to ask for a new run as a rule change does.
+		const before = skillDecisionFingerprint();
+		NON_SKILL_FIELDS.push('summary');
+		try {
+			expect(skillDecisionFingerprint()).not.toBe(before);
+		} finally {
+			NON_SKILL_FIELDS.pop();
+		}
+		expect(skillDecisionFingerprint()).toBe(before);
 	});
 });

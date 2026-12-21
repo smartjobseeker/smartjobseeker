@@ -101,3 +101,62 @@ export const LETTER_PROFILE_FIELDS: ExportedProfileKey[] = [
 	'location',
 	'languages'
 ];
+
+/**
+ * Blob keys that can never answer "does the candidate have this skill", removed
+ * from the skill pass (the `extract_matched_skills` prompt and its Jev
+ * decision, skill-decisions.ts) so it stops paying for them once per job.
+ * Salary rows are excluded from match scoring by design, references are
+ * somebody else's prose about the applicant, and the rest is contact PII this
+ * question has no use for.
+ *
+ * A DROP list rather than a keep list, and that is the whole design: recall is
+ * the sensitive direction here, so a field added to the export later must
+ * arrive in this prompt by default and be removed deliberately, not go missing
+ * because nobody remembered to add it to an allow-list.
+ *
+ * ## Cheat sheets (2026-12-21)
+ *
+ * Left out because they are preparation for one application, not evidence of
+ * the applicant. A sheet is written in the words of the job it prepares for:
+ * preparing for a posting that asks for a tool puts that tool in the notes, and
+ * the skill pass then credited it on every later job that asked for it. Notes
+ * also hold what is not a claim ("haven't used X, say I'm picking it up"). A
+ * skill that only shows there belongs on the profile, where the applicant sees
+ * it. Match scoring already left them out (MATCH_PROFILE_LEAVES_OUT).
+ *
+ * It also brings a long profile under Jev's 32k limit. The owner's profile was
+ * 157k characters with them, of which the sheets were 41k, and every skill
+ * decision on it was refused as too large and fell back to the prompt.
+ *
+ * A replay in September (12 pairs, `temperature: 0`) found that dropping them
+ * changed 18 answers against a noise floor of 14, and kept them for recall.
+ * That compared answers with the old answers, not with labels, so it showed
+ * that the sheets moved answers, not that the moved answers were right. The
+ * golden set's labels are the measure since (cloud scripts/golden/skills).
+ *
+ * `project_stories` stay: a STAR story is the applicant's account of work they
+ * did, and a skill named only there is the recall this pass exists to find,
+ * since `getProfileSkills` reads `tech_skills` and `languages` alone.
+ */
+export const NON_SKILL_FIELDS: ExportedProfileKey[] = [
+	'business_activities',
+	'cheat_sheets',
+	'company_name',
+	'email_address',
+	'kvk_number',
+	'github_profile',
+	'linkedin_profile',
+	'location',
+	'location_timezone',
+	'location_url',
+	'name',
+	'nationality',
+	'personal_website',
+	'phone_number',
+	'references',
+	'salary_adjustments',
+	'salary_employed',
+	'salary_freelance',
+	'stackoverflow_profile'
+];
