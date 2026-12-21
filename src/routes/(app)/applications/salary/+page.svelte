@@ -158,8 +158,8 @@
 	<SectionHeader title="Salary Prep" icon={faMoneyBillWave} />
 
 	<p class="text-sm text-[var(--dash-text-secondary)]">
-		What you ask for a job and for freelance work, each in the unit it is quoted in, and what each
-		leaves you. Every application measures its pay against these.
+		Your salary ask and your freelance rate, and what each leaves you after tax and costs. Jobs and
+		applications compare their pay with these.
 		<a
 			href={resolve('/(site)/guide/[slug]', { slug: 'salary-prep' })}
 			class="text-[var(--dash-primary)] hover:underline"
