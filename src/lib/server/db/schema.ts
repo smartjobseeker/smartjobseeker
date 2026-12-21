@@ -5000,6 +5000,86 @@ export const application_records = pgTable(
 	]
 );
 
+/**
+ * The people an applicant deals with in their applications: a recruiter, a
+ * hiring manager, an interviewer, a founder they looked up. The applicant
+ * enters them (or asks the assistant to), with the ways to reach them.
+ *
+ * A person belongs to the profile and is linked to applications through
+ * `application_people`, so a recruiter who brings three roles is one row with
+ * three links, and their address is written once. Their role is on the link:
+ * the same person can be the recruiter on one application and a referral on
+ * another.
+ *
+ * Not `contacts`: that table is the user-to-user connections for sharing a
+ * device. And not the names on timeline entries (`application_records.contacts`),
+ * which a model reads out of each entry's text and which stay as they are; the
+ * Activity tab matches those to these by name (sjs-ops
+ * planning/APPLICATION-PEOPLE.md).
+ *
+ * These are other people's details, kept by the applicant. A person goes when
+ * the last application they are on is deleted or they are taken off it
+ * (`pruneUnlinkedPeople` in $lib/server/applications/people.ts), and with the
+ * profile. They travel in the account export with the applications they are on.
+ */
+export const people = pgTable(
+	'people',
+	{
+		id: serial().primaryKey().notNull(),
+		profile_id: integer().notNull(),
+		name: varchar({ length: 200 }).notNull(),
+		// Where they work, as the applicant writes it: a company or an agency.
+		organisation: varchar({ length: 200 }),
+		job_title: varchar({ length: 200 }),
+		email: varchar({ length: 320 }),
+		phone: varchar({ length: 50 }),
+		// Web addresses: a LinkedIn profile, a personal site, any other.
+		links: jsonb().$type<string[]>().default([]).notNull(),
+		note: text(),
+		date_created: timestamp({ withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+		date_updated: timestamp({ withTimezone: true, mode: 'date' })
+	},
+	(table) => [
+		index('people_profile_idx').on(table.profile_id),
+		foreignKey({
+			columns: [table.profile_id],
+			foreignColumns: [profiles.id],
+			name: 'people_profile_foreign'
+		}).onDelete('cascade')
+	]
+);
+
+/** A person on an application, and what they are on it (`contactRoles`). */
+export const application_people = pgTable(
+	'application_people',
+	{
+		id: serial().primaryKey().notNull(),
+		application_id: integer().notNull(),
+		person_id: integer().notNull(),
+		// From `contactRoles` in $lib/application-records.ts, or null for not said.
+		role: varchar({ length: 32 }),
+		sort: integer().default(0).notNull(),
+		date_created: timestamp({ withTimezone: true, mode: 'date' }).defaultNow().notNull()
+	},
+	(table) => [
+		uniqueIndex('application_people_application_person_key').on(
+			table.application_id,
+			table.person_id
+		),
+		index('application_people_person_idx').on(table.person_id),
+		foreignKey({
+			columns: [table.application_id],
+			foreignColumns: [applications.id],
+			name: 'application_people_application_foreign'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.person_id],
+			foreignColumns: [people.id],
+			name: 'application_people_person_foreign'
+		}).onDelete('cascade')
+	]
+);
+
 export const letter_versions = pgTable(
 	'letter_versions',
 	{

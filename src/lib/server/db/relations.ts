@@ -6,11 +6,13 @@ import {
 	api_keys,
 	application_letters,
 	application_media,
+	application_people,
 	application_questions,
 	application_records,
 	application_status_log,
 	applications,
 	billing_customers,
+	people,
 	certificate_skills,
 	certificates,
 	cheat_sheets,
@@ -109,7 +111,27 @@ export const applicationsRelations = relations(applications, ({ one, many }) => 
 	application_questions: many(application_questions),
 	application_status_logs: many(application_status_log),
 	application_records: many(application_records),
-	application_media: many(application_media)
+	application_media: many(application_media),
+	application_people: many(application_people)
+}));
+
+export const peopleRelations = relations(people, ({ one, many }) => ({
+	profile: one(profiles, {
+		fields: [people.profile_id],
+		references: [profiles.id]
+	}),
+	application_people: many(application_people)
+}));
+
+export const application_peopleRelations = relations(application_people, ({ one }) => ({
+	application: one(applications, {
+		fields: [application_people.application_id],
+		references: [applications.id]
+	}),
+	person: one(people, {
+		fields: [application_people.person_id],
+		references: [people.id]
+	})
 }));
 
 export const filesRelations = relations(files, ({ many }) => ({
