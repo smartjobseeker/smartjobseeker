@@ -34,8 +34,9 @@ export interface LiveStamp {
 	 * assistant or an MCP client made, approved or not) or a change is undone:
 	 * not when a proposal is merely filed, which leaves every record as it was,
 	 * and not when the user types, whose page already shows what it saved.
-	 * An open editor follows this one (`applied-change.svelte.ts`). Null without
-	 * a profile.
+	 * An open editor follows this one (`applied-change.svelte.ts`), and so does
+	 * a text's version timeline, for a version a connected app writes
+	 * (`ConversationTimeline`). Null without a profile.
 	 */
 	applied: string | null;
 	/**

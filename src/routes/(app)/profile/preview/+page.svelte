@@ -3,7 +3,7 @@
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { live, watchLive } from '#lib/components/live-updates.svelte.ts';
+	import { onLiveChange, watchLive } from '#lib/components/live-updates.svelte.ts';
 	import {
 		documentFingerprint,
 		previewQuery,
@@ -118,14 +118,7 @@
 	});
 
 	// What it prints changed, by a save here or anywhere else: load it again.
-	let seenPrinted: string | null | undefined;
-	$effect(() => {
-		const printed = live.stamp?.printed;
-		if (printed === undefined) return;
-		const moved = seenPrinted !== undefined && printed !== seenPrinted;
-		seenPrinted = printed;
-		if (moved) untrack(() => open(data.documentUrl, true, true));
-	});
+	onLiveChange('printed', () => open(data.documentUrl, true, true));
 
 	function versionLabel(v: PageData['versions'][number]): string {
 		const marks = [v.publicResume && 'public resume', v.publicCv && 'public CV'].filter(Boolean);

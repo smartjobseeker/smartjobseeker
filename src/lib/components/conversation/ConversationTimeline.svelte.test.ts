@@ -6,13 +6,13 @@
  * and a connected app's writes are all `agent_revision`. Both were labelled
  * "revised" on a first version, with nothing before it to revise.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import ConversationTimeline from './ConversationTimeline.svelte';
 import type { ConversationEntry, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
 
 // Scrolling to the latest turn after a navigation; there is no router here.
-vi.mock('$app/navigation', () => ({ afterNavigate: () => {} }));
+vi.mock('$app/navigation', () => ({ afterNavigate: () => {}, refreshAll: async () => {} }));
 
 const LABELS: TurnLabels = {
 	manual_edit: 'Manual edit',
@@ -31,7 +31,7 @@ function turn(t: Omit<ConversationEntry, 'versionId' | 'date'>): ConversationEnt
 
 function renderTimeline(conversation: ConversationEntry[]) {
 	const noop = async () => {};
-	render(ConversationTimeline, {
+	return render(ConversationTimeline, {
 		conversation,
 		aiChatId: 1,
 		placeholder: '',
@@ -89,9 +89,9 @@ describe('ConversationTimeline turn labels', () => {
 });
 
 describe('ConversationTimeline changes view', () => {
-	// The diff renders as a <pre> of insertions and strikethroughs; the text
-	// itself goes through the editor, which renders none.
-	const diff = () => document.querySelector('pre');
+	// The diff is marked `data-diff`, formatted or as source; the text itself
+	// goes through the editor, which renders none.
+	const diff = () => document.querySelector('[data-diff]');
 
 	it('shows the newest version as its text until "Show changes" is clicked', async () => {
 		// One word apart, under a fifth of the characters: below the 30% at which
@@ -114,6 +114,56 @@ describe('ConversationTimeline changes view', () => {
 		expect(diff()?.textContent).toContain('summer');
 
 		await fireEvent.click(screen.getAllByRole('button', { name: 'Hide changes' })[0]);
+		expect(diff()).toBeNull();
+	});
+
+	it('renders the changes formatted, and as markdown on request', async () => {
+		renderTimeline([
+			turn({ type: 'manual_edit', content: 'I moved **billing** to Postgres.' }),
+			turn({ type: 'manual_edit', content: 'I moved **billing and search** to Postgres.' })
+		]);
+
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Show changes' })[0]);
+		expect(diff()?.tagName).toBe('DIV');
+		expect(diff()?.querySelector('strong')?.textContent).toBe('billing and search');
+		expect(diff()?.textContent).not.toContain('**');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Markdown' }));
+		expect(diff()?.tagName).toBe('PRE');
+		expect(diff()?.textContent).toContain('**');
+	});
+});
+
+describe('ConversationTimeline versions written elsewhere', () => {
+	const diff = () => document.querySelector('[data-diff]');
+
+	beforeAll(() => {
+		// jsdom lays nothing out, so it has no scrollIntoView.
+		Element.prototype.scrollIntoView = vi.fn();
+	});
+
+	it('opens a version that arrives while the page is open with its changes showing', async () => {
+		const first = turn({ type: 'manual_edit', content: 'I led a team of four.' });
+		const { rerender } = renderTimeline([first]);
+		expect(diff()).toBeNull();
+
+		const arrived = turn({ type: 'agent_revision', content: 'I led a team of six.' });
+		await rerender({ conversation: [first, arrived] });
+
+		expect(diff()?.textContent).toContain('six');
+		expect(screen.getAllByRole('button', { name: 'Hide changes' }).length).toBeGreaterThan(0);
+	});
+
+	it('does not open the diffs of another text opened on the same page', async () => {
+		const { rerender } = renderTimeline([turn({ type: 'manual_edit', content: 'First text.' })]);
+
+		await rerender({
+			conversation: [
+				turn({ type: 'manual_edit', content: 'Another text.' }),
+				turn({ type: 'agent_revision', content: 'Another text, revised.' })
+			]
+		});
+
 		expect(diff()).toBeNull();
 	});
 });

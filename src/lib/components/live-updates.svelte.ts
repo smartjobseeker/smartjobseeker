@@ -1,5 +1,5 @@
 import { browser } from '$app/env';
-import { onDestroy } from 'svelte';
+import { onDestroy, untrack } from 'svelte';
 
 /**
  * Keeping an open tab in step with writes it did not make.
@@ -136,6 +136,29 @@ export function watchLive(): void {
 	onDestroy(() => {
 		watchers--;
 		schedule();
+	});
+}
+
+/**
+ * Run `fn` each time one part of the stamp moves, for as long as the component
+ * calling this lives. Call it while the component initialises.
+ *
+ * The first answer only sets the mark: the page was drawn from data at least
+ * as new as it, so there is nothing yet to follow. `fn` runs untracked, so
+ * whatever it reads does not become a reason to run it again.
+ *
+ * This only listens. A page that wants the answer within seconds rather than
+ * half a minute calls `watchLive()` as well.
+ */
+export function onLiveChange(part: Exclude<keyof LiveStamp, 'unread'>, fn: () => void): void {
+	let seen: string | null | undefined;
+	$effect(() => {
+		const stamp = live.stamp;
+		if (!stamp) return;
+		const value = stamp[part];
+		const moved = seen !== undefined && value !== seen;
+		seen = value;
+		if (moved) untrack(fn);
 	});
 }
 

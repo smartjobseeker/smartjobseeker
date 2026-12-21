@@ -2,7 +2,7 @@
 	import type { ActionData, PageData } from './$types';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { invalidate } from '$app/navigation';
-	import { live, watchLive, announceChange } from '#lib/components/live-updates.svelte.ts';
+	import { onLiveChange, watchLive, announceChange } from '#lib/components/live-updates.svelte.ts';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
@@ -109,14 +109,7 @@
 	 * only sets the mark, since the data was loaded with the page.
 	 */
 	watchLive();
-	let seenChanges: string | null | undefined;
-	$effect(() => {
-		const stamp = live.stamp;
-		if (!stamp) return;
-		const moved = seenChanges !== undefined && stamp.changes !== seenChanges;
-		seenChanges = stamp.changes;
-		if (moved) void invalidate('app:ai-changes');
-	});
+	onLiveChange('changes', () => void invalidate('app:ai-changes'));
 
 	type PendingRequest = PageData['pending'][number];
 

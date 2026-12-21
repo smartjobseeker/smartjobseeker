@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { DiffSegment } from '#lib/utils/word-diff.ts';
+	import { DIFF_ADDED_CLASS, DIFF_REMOVED_CLASS } from '#lib/utils/markdown-diff.ts';
 
 	/**
 	 * A word diff as inline marks: added in green, removed in red and struck
@@ -16,12 +17,10 @@
 	let { segments, strike = true }: { segments: DiffSegment[]; strike?: boolean } = $props();
 </script>
 
-{#each segments as seg, i (i)}{#if seg.type === 'added'}<span
-			class="bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
-		>
+{#each segments as seg, i (i)}{#if seg.type === 'added'}<span class={DIFF_ADDED_CLASS}>
 			{seg.text}
 		</span>{:else if seg.type === 'removed'}<span
-			class="bg-red-500/20 text-red-700 dark:text-red-300"
+			class={DIFF_REMOVED_CLASS}
 			class:line-through={strike}
 		>
 			{seg.text}

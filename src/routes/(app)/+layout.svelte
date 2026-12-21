@@ -15,7 +15,11 @@
 		remountForAppliedChange
 	} from '#lib/components/applied-change.svelte.ts';
 	import { followsAppliedChanges } from '#lib/components/applied-change-editors.ts';
-	import { live, refreshLive, startLiveUpdates } from '#lib/components/live-updates.svelte.ts';
+	import {
+		onLiveChange,
+		refreshLive,
+		startLiveUpdates
+	} from '#lib/components/live-updates.svelte.ts';
 	import DashboardHeader from './components/DashboardHeader.svelte';
 	import Sidebar from './components/Sidebar.svelte';
 	import FeedbackWidget from './components/FeedbackWidget.svelte';
@@ -53,14 +57,7 @@
 	// An agent's change approved somewhere else (another tab, a phone) reaches
 	// an open editor through the stamp's `applied` part, and the editor is
 	// mounted again once nothing on it is saving. See remountOnAppliedChange.
-	let seenApplied: string | null | undefined;
-	$effect(() => {
-		const applied = live.stamp?.applied;
-		if (applied === undefined) return;
-		const moved = seenApplied !== undefined && applied !== seenApplied;
-		seenApplied = applied;
-		if (moved) void followAppliedChange();
-	});
+	onLiveChange('applied', () => void followAppliedChange());
 	$effect(() => {
 		if (appliedChangeWaiting() && !hasPendingSaves() && !hasFailedSaves()) {
 			void remountForAppliedChange();
