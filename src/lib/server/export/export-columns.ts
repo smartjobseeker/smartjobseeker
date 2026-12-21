@@ -695,9 +695,10 @@ export const APPLICATION_LETTER_COLUMNS = {
 	// The live AI thread: this instance's chat rows.
 	ai_chat_id: false,
 	ai_chat_response: false,
-	// An email's links to Activity entries: this instance's row ids, which the
-	// import gives new ones. Left behind rather than remapped; the entries
-	// themselves travel, and an imported email simply answers nothing yet.
+	// An email's links to Activity entries: this instance's row ids. They travel
+	// as positions in the timeline instead (`reply_to_entry`, `sent_entry`), the
+	// way an entry names its stage move, and the import points them at the
+	// entries it made.
 	reply_to_record_id: false,
 	sent_record_id: false
 } as const satisfies Decided<typeof application_letters>;

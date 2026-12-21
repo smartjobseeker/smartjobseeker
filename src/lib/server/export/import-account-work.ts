@@ -243,6 +243,9 @@ export async function importApplication(
 		} as typeof applications.$inferInsert)
 		.returning({ id: applications.id });
 
+	// An email's links to the timeline, by position, set once the timeline that
+	// follows has been written and its entries have ids.
+	const entryLinks: { letterId: number; replyTo: unknown; sent: unknown }[] = [];
 	for (const raw of listOf(app.letters)) {
 		if (!raw || typeof raw !== 'object') continue;
 		const letter = raw as Record<string, unknown>;
@@ -258,6 +261,13 @@ export async function importApplication(
 			} as typeof application_letters.$inferInsert)
 			.returning({ id: application_letters.id });
 		await importTextHistory('letter', row.id, letter.history);
+		if (letter.reply_to_entry !== undefined || letter.sent_entry !== undefined) {
+			entryLinks.push({
+				letterId: row.id,
+				replyTo: letter.reply_to_entry,
+				sent: letter.sent_entry
+			});
+		}
 	}
 
 	for (const raw of listOf(app.questions)) {
@@ -286,7 +296,11 @@ export async function importApplication(
 		moveIds.push(row.id);
 	}
 
+	// By the entry's position in the payload, so a skipped entry leaves a gap
+	// rather than shifting every later one onto the wrong row.
+	const entryIds: (number | null)[] = [];
 	for (const raw of listOf(app.timeline)) {
+		entryIds.push(null);
 		if (!raw || typeof raw !== 'object') continue;
 		const entry = raw as Record<string, unknown>;
 		const fields = restored(
@@ -298,19 +312,34 @@ export async function importApplication(
 		if (typeof fields.title !== 'string') continue;
 		const fileId = await storeArchiveFile(entry.attachment as ExportedArchiveFile, ctx.files);
 		const move = entry.stage_move;
-		await dbDirect.insert(application_records).values({
-			...fields,
-			contacts: contactsOf(fields.contacts),
-			// A file whose text was read keeps that; anything unfinished starts
-			// again, and without the file there is nothing to read.
-			extraction_status:
-				fields.extraction_status === 'extracted' || fields.extraction_status === 'skipped'
-					? fields.extraction_status
-					: 'none',
-			application_id: created.id,
-			file_id: fileId,
-			status_log: Number.isInteger(move) ? (moveIds[move as number] ?? null) : null
-		} as typeof application_records.$inferInsert);
+		const [record] = await dbDirect
+			.insert(application_records)
+			.values({
+				...fields,
+				contacts: contactsOf(fields.contacts),
+				// A file whose text was read keeps that; anything unfinished starts
+				// again, and without the file there is nothing to read.
+				extraction_status:
+					fields.extraction_status === 'extracted' || fields.extraction_status === 'skipped'
+						? fields.extraction_status
+						: 'none',
+				application_id: created.id,
+				file_id: fileId,
+				status_log: Number.isInteger(move) ? (moveIds[move as number] ?? null) : null
+			} as typeof application_records.$inferInsert)
+			.returning({ id: application_records.id });
+		entryIds[entryIds.length - 1] = record.id;
+	}
+
+	const entryAt = (at: unknown) => (Number.isInteger(at) ? (entryIds[at as number] ?? null) : null);
+	for (const link of entryLinks) {
+		const reply_to_record_id = entryAt(link.replyTo);
+		const sent_record_id = entryAt(link.sent);
+		if (reply_to_record_id === null && sent_record_id === null) continue;
+		await dbDirect
+			.update(application_letters)
+			.set({ reply_to_record_id, sent_record_id })
+			.where(eq(application_letters.id, link.letterId));
 	}
 
 	const slugs = await importTailoredVersions(created.id, app.cv_versions, ctx);

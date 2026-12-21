@@ -845,6 +845,12 @@ export interface ExportedApplicationLetter {
 	content?: string;
 	sort?: number;
 	status?: string;
+	/**
+	 * An email's links to the application's timeline, each by its position in
+	 * `timeline`: the entry it answers, and the entry logged when it was sent.
+	 */
+	reply_to_entry?: number;
+	sent_entry?: number;
 	history?: ExportedTextVersion[];
 }
 

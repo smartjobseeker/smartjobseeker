@@ -453,8 +453,11 @@ function inventoryHintFor(capability: Capability): string | undefined {
 			`For what they already have — the list this contract says to check — ` +
 			`call list_texts with kind "${kind}"${scope}.` +
 			(about
-				? ` The id in "${about.idField}" is the one read_profile_section gives ` +
-					`for the section named in "${about.kindField}".`
+				? ` ${
+						about.idSource ??
+						`The id in "${about.idField}" is the one read_profile_section gives ` +
+							`for the section named in "${about.kindField}".`
+					}`
 				: '')
 		);
 	}

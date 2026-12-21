@@ -261,7 +261,8 @@ describe('what a create is allowed to decide', () => {
 			const allowed = [
 				create.field,
 				...(create.decides === 'choice' && create.named ? [create.named.field] : []),
-				...(create.about ? [create.about.kindField, create.about.idField] : [])
+				...(create.about?.kindField ? [create.about.kindField] : []),
+				...(create.about ? [create.about.idField] : [])
 			];
 			const fields = Object.keys(TEXT_CREATE_CAPABILITIES[capability].fields);
 			expect(fields, capability).toEqual(allowed);
@@ -278,9 +279,45 @@ describe('what a create is allowed to decide', () => {
 		// optional: the first of a type is named perfectly well by the type.
 		expect(Object.keys(TEXT_CREATE_CAPABILITIES.add_letter.fields)).toEqual([
 			'letter_type',
-			'letter_title'
+			'letter_title',
+			'reply_to_entry_id'
 		]);
 		expect(TEXT_CREATE_CAPABILITIES.add_letter.requiredFields).toEqual(['letter_type']);
+	});
+
+	describe("an email's reply link", () => {
+		// The Activity entries on the application the letter is started on, as
+		// `current` reads them through the letter's `about.options`.
+		const state = {
+			existing: [],
+			about: [{ kind: 'activity_entry', id: 41, label: '2026-03-02 · Two questions from Sam' }]
+		};
+		const validate = TEXT_CREATE_CAPABILITIES.add_letter.validate;
+
+		it('takes the id alone, with no kind to send', () => {
+			expect(validate?.({ letter_type: 'email', reply_to_entry_id: 41 }, state)).toEqual({
+				ok: true
+			});
+		});
+
+		it('is optional: an email may start the thread', () => {
+			expect(validate?.({ letter_type: 'email' }, state)).toEqual({ ok: true });
+		});
+
+		it('refuses an entry that is not on this application, and lists the ones that are', () => {
+			const result = validate?.({ letter_type: 'email', reply_to_entry_id: 7 }, state);
+			expect(result).toMatchObject({ ok: false });
+			if (result && !result.ok) {
+				expect(result.error).toContain('on this application');
+				expect(result.error).toContain('41: 2026-03-02 · Two questions from Sam');
+			}
+		});
+
+		it('goes only with an email', () => {
+			const result = validate?.({ letter_type: 'cover_letter', reply_to_entry_id: 41 }, state);
+			expect(result).toMatchObject({ ok: false });
+			if (result && !result.ok) expect(result.error).toContain('letter_type email');
+		});
 	});
 
 	it('refuses a second letter that would read the same, and allows a named one', () => {

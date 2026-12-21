@@ -18,6 +18,8 @@ import { getTableColumns, getTableName, type Table } from 'drizzle-orm';
 const stored = new Map<string, Record<string, unknown>[]>();
 /** Rows the importer asked to insert, by table. */
 const inserted: { table: string; id: number; values: Record<string, unknown> }[] = [];
+/** What the importer asked to update afterwards, by table. */
+const updated: { table: string; values: Record<string, unknown> }[] = [];
 let nextId = 1000;
 
 vi.mock('#lib/server/db/index.ts', () => {
@@ -55,7 +57,14 @@ vi.mock('#lib/server/db/index.ts', () => {
 					return Object.assign(done, { returning: () => done });
 				}
 			}),
-			update: () => ({ set: () => ({ where: () => Promise.resolve() }) })
+			update: (table: Table) => ({
+				set: (values: Record<string, unknown>) => ({
+					where: () => {
+						updated.push({ table: getTableName(table), values });
+						return Promise.resolve();
+					}
+				})
+			})
 		}
 	};
 });
@@ -156,6 +165,7 @@ const rows = {
 
 beforeEach(() => {
 	inserted.length = 0;
+	updated.length = 0;
 	uploaded.length = 0;
 	nextId = 1000;
 	stored.clear();
@@ -240,6 +250,24 @@ describe('an application, exported and imported again', () => {
 		const letter = inserted.find((row) => row.table === 'application_letters')!;
 		expect(only(schema.letter_versions).letter).toBe(letter.id);
 		expect(letter.values.application_id).toBe(1000);
+	});
+
+	it('ties an email back to the entries it answered and logged, by their place', async () => {
+		// The stored letter points both links at the stored entry (every number
+		// column of a full row is 7, the entry's id included). Ids do not travel;
+		// a position in the timeline does, and comes back as the new entry's id.
+		const { payload } = await roundTrip();
+		expect(payload.letters[0]).toMatchObject({ reply_to_entry: 0, sent_entry: 0 });
+		expect(payload.letters[0]).not.toHaveProperty('reply_to_record_id');
+
+		const entry = inserted.find((row) => row.table === 'application_records')!;
+		const links = updated.filter((row) => row.table === 'application_letters');
+		expect(links).toEqual([
+			{
+				table: 'application_letters',
+				values: { reply_to_record_id: entry.id, sent_record_id: entry.id }
+			}
+		]);
 	});
 
 	it('brings back the stage history and the timeline, an entry tied to its move', async () => {

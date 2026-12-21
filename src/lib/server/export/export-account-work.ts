@@ -275,6 +275,16 @@ export async function buildApplicationExport(
 			queue
 		);
 
+		// Read before the letters, which name entries by their place in the
+		// timeline written below (an email's reply and sent links).
+		const records = await dbDirect
+			.select()
+			.from(application_records)
+			.where(eq(application_records.application_id, app.id))
+			.orderBy(asc(application_records.id));
+		const entryIndex = new Map(records.map((record, at) => [record.id, at]));
+		const entryAt = (id: number | null) => (id === null ? undefined : entryIndex.get(id));
+
 		const letters = await dbDirect
 			.select()
 			.from(application_letters)
@@ -283,10 +293,14 @@ export async function buildApplicationExport(
 		out.letters = [];
 		for (const letter of letters) {
 			const { letter_type, ...rest } = carried(letter, APPLICATION_LETTER_COLUMNS);
+			const replyTo = entryAt(letter.reply_to_record_id);
+			const sent = entryAt(letter.sent_record_id);
 			out.letters.push({
 				// `type` is the name this field has had in every export.
 				type: typeof letter_type === 'string' ? letter_type : undefined,
 				...rest,
+				...(replyTo !== undefined ? { reply_to_entry: replyTo } : {}),
+				...(sent !== undefined ? { sent_entry: sent } : {}),
 				history: await textHistory('letter', letter.id)
 			} as ExportedApplicationLetter);
 		}
@@ -331,11 +345,6 @@ export async function buildApplicationExport(
 			);
 		}
 
-		const records = await dbDirect
-			.select()
-			.from(application_records)
-			.where(eq(application_records.application_id, app.id))
-			.orderBy(asc(application_records.id));
 		const timeline: ExportedTimelineEntry[] = [];
 		for (const [at, record] of records.entries()) {
 			const entry = carried(record, TIMELINE_ENTRY_COLUMNS) as ExportedTimelineEntry;

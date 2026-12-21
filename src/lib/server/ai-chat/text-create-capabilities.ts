@@ -180,9 +180,18 @@ function aboutSent(
 	fields: Record<string, unknown>,
 	options?: (TextSubject & { label: string })[]
 ): { ok: true; subject: TextSubject | null } | { ok: false; error: string } {
-	const rawKind = fields[about.kindField];
 	const rawId = fields[about.idField];
-	const kind = typeof rawKind === 'string' ? rawKind.trim() : '';
+	// A one-kind link takes the id alone (see TextCreateAbout.kindField), so the
+	// kind is implied, and only once an id was sent: no id still means no link.
+	const rawKind = about.kindField ? fields[about.kindField] : null;
+	const sentId = typeof rawId === 'number' || (typeof rawId === 'string' && !!rawId.trim());
+	const kind = about.kindField
+		? typeof rawKind === 'string'
+			? rawKind.trim()
+			: ''
+		: sentId
+			? about.kinds[0]
+			: '';
 	const id =
 		typeof rawId === 'number'
 			? rawId
@@ -213,7 +222,7 @@ function aboutSent(
 		return {
 			ok: false,
 			error:
-				`There is no ${kind} with id ${id} on this profile.` +
+				`There is no ${kind} with id ${id} ${about.where ?? 'on this profile'}.` +
 				(same.length > 0
 					? ` The ones there are:\n${same
 							.slice(0, EXISTING_SHOWN)
@@ -411,9 +420,10 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 					create.decides === 'prompt' ? (row.prompt ?? row.label) : row.label
 				),
 				// What the row may be about, read now: validate checks a sent link
-				// against it, which is the ownership check. Only an `about` kind,
-				// and only a profile-owned one has any today.
-				...(about ? { about: await about.options(actor.profileId) } : {})
+				// against it, which is the ownership check. Only an `about` kind: a
+				// story (profile-owned) and a letter (an email's reply, so scoped to
+				// the application it is created on).
+				...(about ? { about: await about.options(actor.profileId, target.id) } : {})
 			};
 		},
 
@@ -423,7 +433,8 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 		fields: {
 			[field]: 'string',
 			...(named ? { [named.field]: 'string' as const } : {}),
-			...(about ? { [about.kindField]: 'string' as const, [about.idField]: 'int' as const } : {})
+			...(about?.kindField ? { [about.kindField]: 'string' as const } : {}),
+			...(about ? { [about.idField]: 'int' as const } : {})
 		},
 		requiredFields: [field],
 
@@ -535,6 +546,14 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 					: [];
 				const linked = aboutSent(about, fields, options);
 				if (!linked.ok) return linked;
+				if (linked.subject && about.onlyWith && !about.onlyWith.includes(value)) {
+					return {
+						ok: false,
+						error:
+							`"${about.idField}" goes only with ${field} ` +
+							`${about.onlyWith.join(' or ')}. Leave it out for a ${value}.`
+					};
+				}
 			}
 
 			return { ok: true };

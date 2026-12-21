@@ -46,6 +46,7 @@ import { db } from '#lib/server/db/index.ts';
 import { and, desc, eq } from 'drizzle-orm';
 import {
 	application_letters,
+	application_records,
 	application_questions,
 	applications,
 	cheat_sheets,
@@ -304,18 +305,37 @@ export interface TextSubject {
  * an agent read there is the id it sends here.
  */
 export interface TextCreateAbout {
-	/** The wire field naming the section. */
-	kindField: string;
+	/**
+	 * The wire field naming the section. Absent where there is only one kind it
+	 * could be: then `kinds` holds that one, and the id is sent alone. An email
+	 * replies to an Activity entry or to nothing, so asking an agent to also say
+	 * "activity_entry" would be a field with one right answer and many wrong ones.
+	 */
+	kindField?: string;
 	/** The wire field naming the row in it. */
 	idField: string;
 	kinds: readonly string[];
 	/** The contract's paragraph for the pair. */
 	contract: string;
 	/**
-	 * Every entry on this profile the row may be about. Read fresh before each
-	 * validate, which is what makes an id from another profile a refusal.
+	 * Where an agent over MCP finds the ids, said after the contract. Absent for
+	 * the default: read_profile_section, for the section named in `kindField`.
 	 */
-	options(profileId: number): Promise<(TextSubject & { label: string })[]>;
+	idSource?: string;
+	/** Where a refused id was looked for, in a refusal. Default "on this profile". */
+	where?: string;
+	/**
+	 * The values of the create's own field a link may come with, where not all
+	 * of them can have one: only an email replies to something. Absent for any.
+	 */
+	onlyWith?: readonly string[];
+	/**
+	 * Every entry the row may be about, for this profile and, for an
+	 * application-owned kind, this application (`ownerId` is whatever the row
+	 * is created under). Read fresh before each validate, which is what makes an
+	 * id from elsewhere a refusal.
+	 */
+	options(profileId: number, ownerId: number): Promise<(TextSubject & { label: string })[]>;
 }
 
 export interface TextKindDef {
@@ -512,7 +532,34 @@ follow-up after an interview) is started here too, as letter_type email.`,
 		decides: 'choice',
 		choices: LETTER_TYPE_CHOICES,
 		named: { field: 'letter_title', maxLength: TITLE_MAX },
-		insert: async (applicationId, letterType, title) => {
+		// An email's reply link (letter-email.ts), so an agent drafting a reply
+		// can say which message it answers, the way the editor's "Replying to"
+		// does. One kind, so the id is sent alone.
+		about: {
+			idField: 'reply_to_entry_id',
+			kinds: ['activity_entry'],
+			where: 'on this application',
+			onlyWith: ['email'],
+			contract: `- "reply_to_entry_id" is optional, and only for letter_type email: the id of the
+  Activity entry the email answers, such as the recruiter's message it replies
+  to. The email is then written to answer every question in that entry. Leave it
+  out for an email that starts a thread, and for any other letter type.`,
+			idSource:
+				'"reply_to_entry_id" is an Activity entry\'s id as read_application lists it, the entry_id read_activity_entry takes.',
+			options: async (_profileId, applicationId) => {
+				const rows = await db.query.application_records.findMany({
+					where: eq(application_records.application_id, applicationId),
+					columns: { id: true, title: true, event_date: true },
+					orderBy: [desc(application_records.event_date), desc(application_records.id)]
+				});
+				return rows.map((row) => ({
+					kind: 'activity_entry',
+					id: row.id,
+					label: row.event_date ? `${row.event_date} · ${row.title}` : row.title
+				}));
+			}
+		},
+		insert: async (applicationId, letterType, title, about) => {
 			const named = title?.trim();
 			const [row] = await db
 				.insert(application_letters)
@@ -522,6 +569,7 @@ follow-up after an interview) is started here too, as letter_type email.`,
 					title: named || null,
 					content: null,
 					status: 'draft',
+					reply_to_record_id: about?.id ?? null,
 					date_created: new Date()
 				})
 				.returning({
