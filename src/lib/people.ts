@@ -97,10 +97,11 @@ export function linkLabel(url: string): string {
 
 /**
  * A phone number as a `tel:` address: the digits and a leading plus. The "(0)"
- * in "+31 (0)6 …" is dialled only without the country code, so it goes.
+ * in "+31 (0)6 …" is dialled only without the country code, so it goes. The
+ * country code may stand in brackets itself: "(+31) 6 …".
  */
 export function telHref(phone: string): string {
-	let trimmed = phone.trim();
-	if (/^(\+|00)/.test(trimmed)) trimmed = trimmed.replace(/\(\s*0\s*\)/, '');
-	return `tel:${trimmed.startsWith('+') ? '+' : ''}${trimmed.replace(/\D/g, '')}`;
+	const prefix = /^[\s(]*(\+|00)/.exec(phone)?.[1];
+	const dialled = prefix ? phone.replace(/\(\s*0\s*\)/, '') : phone;
+	return `tel:${prefix === '+' ? '+' : ''}${dialled.replace(/\D/g, '')}`;
 }

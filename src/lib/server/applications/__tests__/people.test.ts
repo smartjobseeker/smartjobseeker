@@ -47,6 +47,10 @@ describe('parsePersonFields', () => {
 			'https://example.com/b',
 			'https://example.com/c'
 		]);
+		expect(links('https://example.com/a,www.example.com/b')).toEqual([
+			'https://example.com/a',
+			'https://www.example.com/b'
+		]);
 	});
 
 	it('needs a name, and a sent name cannot be emptied', () => {

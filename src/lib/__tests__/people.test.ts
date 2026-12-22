@@ -58,4 +58,10 @@ describe('telHref', () => {
 		expect(telHref('(0)6 1234 5678')).toBe('tel:0612345678');
 		expect(telHref('+1 (020) 555 0100')).toBe('tel:+10205550100');
 	});
+
+	it('reads a country code in brackets', () => {
+		expect(telHref('(+31) 6 1234 5678')).toBe('tel:+31612345678');
+		expect(telHref(' (+31) (0)6 1234 5678')).toBe('tel:+31612345678');
+		expect(telHref('(0031) (0)6 1234 5678')).toBe('tel:0031612345678');
+	});
 });

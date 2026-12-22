@@ -171,11 +171,11 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Between two addresses in text: a new line, or a comma with a space or another
- * address after it. A comma anywhere else is part of the address. The space is
- * left for `coerceField` to trim: matching runs of it here takes quadratic time
- * on a long one.
+ * address after it, which starts with http(s):// or www. A comma anywhere else
+ * is part of the address. The space is left for `coerceField` to trim: matching
+ * runs of it here takes quadratic time on a long one.
  */
-const LINK_BREAK = /\n|,(?=\s|https?:\/\/|$)/i;
+const LINK_BREAK = /\n|,(?=\s|https?:\/\/|www\.|$)/i;
 
 /** Web addresses, from a list or from text with one per line or comma. */
 function parseLinks(raw: unknown): Parsed<string[]> {
