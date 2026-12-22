@@ -10,7 +10,8 @@
  *
  * Now the page opens one stream (`screenStream`) and the app asks the device
  * on the page's behalf, so the session and the device access are checked once
- * per stream. A picture the same as the last one is not sent again.
+ * per stream, and a stream lasts a minute. A picture the same as the last one
+ * is not sent again.
  */
 
 import { tunnelControlFetch } from '#lib/server/tunnel-control.ts';
@@ -25,9 +26,10 @@ export const SCREEN_EVERY_MS = { watch: 2000, steer: 500 } as const;
  * How long one stream lasts. Then it ends and the browser opens a new one
  * (`EventSource` does that by itself), which checks the session and the
  * device access again: a user signed out or no longer shared the device
- * stops getting pictures within this long.
+ * stops getting pictures within this long. Polling checked both on every
+ * picture, so keep this short; a reconnect a minute costs next to nothing.
  */
-const STREAM_LIFETIME_MS = 10 * 60_000;
+const STREAM_LIFETIME_MS = 60_000;
 
 /** A comment line now and then, so nothing between gives up on a quiet stream. */
 const KEEPALIVE_MS = 15_000;
