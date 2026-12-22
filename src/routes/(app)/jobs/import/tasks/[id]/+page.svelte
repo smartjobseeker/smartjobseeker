@@ -12,6 +12,7 @@
 	import { computeImportTaskBlockers } from '#lib/import-tasks/readiness.ts';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import VncView from '#lib/vnc/VncView.svelte';
+	import { followScreen } from '#lib/components/screen-stream.ts';
 	import { autoSaveField } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import { portalToBody } from '#lib/actions/portal.ts';
@@ -497,7 +498,7 @@
 	// no browser.
 	let localVncUrl = $derived(isFeed || isTunnelMode ? null : '/vnc/websockify');
 
-	// Browser view mode for tunnel: "screenshot" (polling) or "vnc" (interactive)
+	// Browser view mode for tunnel: "screenshot" (a picture stream) or "vnc" (interactive)
 	type BrowserViewMode = 'screenshot' | 'vnc';
 	let browserViewMode = $state<BrowserViewMode>('screenshot');
 
@@ -552,16 +553,20 @@
 		if (mode === browserViewMode) return;
 		// Stop the other mode
 		if (mode === 'screenshot' && vncEnabled) stopVnc();
-		if (mode === 'vnc') stopScreenshotPolling();
 		browserViewMode = mode;
 		if (mode === 'vnc') startVnc();
-		if (mode === 'screenshot' && showBrowser) startScreenshotPolling();
 	}
 
-	// Screenshot polling state
+	// The device's screen in screenshot mode: a stream while the view is open
+	// (the $effect below), and one picture at a time from the refresh button.
 	let screenshotSrc = $state<string | null>(null);
-	let screenshotPollingInterval: ReturnType<typeof setInterval> | null = null;
 	let screenshotLoading = $state(false);
+
+	function showScreenshot(src: string) {
+		if (screenshotSrc?.startsWith('blob:')) URL.revokeObjectURL(screenshotSrc);
+		screenshotSrc = src;
+		screenshotLoading = false;
+	}
 
 	async function fetchScreenshot() {
 		try {
@@ -569,28 +574,10 @@
 			if (!targetApiKeyId) return;
 			const res = await fetch(`/api/tunnel/screencast/${targetApiKeyId}`);
 			if (res.ok && res.status !== 204) {
-				const blob = await res.blob();
-				const url = URL.createObjectURL(blob);
-				if (screenshotSrc) URL.revokeObjectURL(screenshotSrc);
-				screenshotSrc = url;
-				screenshotLoading = false;
+				showScreenshot(URL.createObjectURL(await res.blob()));
 			}
 		} catch {
-			// Silently ignore — will retry on next poll
-		}
-	}
-
-	function startScreenshotPolling() {
-		if (screenshotPollingInterval) return;
-		screenshotLoading = !screenshotSrc;
-		fetchScreenshot();
-		screenshotPollingInterval = setInterval(fetchScreenshot, 2000);
-	}
-
-	function stopScreenshotPolling() {
-		if (screenshotPollingInterval) {
-			clearInterval(screenshotPollingInterval);
-			screenshotPollingInterval = null;
+			// The stream brings the next one anyway.
 		}
 	}
 
@@ -735,24 +722,28 @@
 		});
 	}
 
-	// Start/stop screenshot polling when browser view opens/closes
-	// Faster polling (500ms) in interactive mode, normal (2s) otherwise
+	// Follow the device's screen while the browser view is open in screenshot
+	// mode: a new picture every 2 s, or every 500 ms in interactive mode. The
+	// cleanup closes the stream when the view closes, the mode changes or the
+	// page goes. The device is a derived number, not read off `searchTask` or
+	// `preferredDevice` in the effect: both are new objects after every data
+	// refresh and status check, which would reopen the stream each time.
+	const screenApiKeyId = $derived(
+		searchTask.sjsbrowser_api_key ?? preferredDevice?.apiKeyId ?? null
+	);
 	$effect(() => {
-		if (showBrowser && isTunnelMode && browserViewMode === 'screenshot') {
-			stopScreenshotPolling();
-			const interval = interactiveMode ? 500 : 2000;
+		const apiKeyId = screenApiKeyId;
+		if (!(showBrowser && isTunnelMode && browserViewMode === 'screenshot' && apiKeyId)) return;
+		const steer = interactiveMode;
+		untrack(() => {
 			screenshotLoading = !screenshotSrc;
-			fetchScreenshot();
-			screenshotPollingInterval = setInterval(fetchScreenshot, interval);
-		} else {
-			stopScreenshotPolling();
-		}
+		});
+		return followScreen(apiKeyId, steer, showScreenshot);
 	});
 
 	onDestroy(() => {
 		if (vncEnabled) stopVnc();
-		stopScreenshotPolling();
-		if (screenshotSrc) URL.revokeObjectURL(screenshotSrc);
+		if (screenshotSrc?.startsWith('blob:')) URL.revokeObjectURL(screenshotSrc);
 	});
 
 	const tz = $derived((page.data as { userTimezone: string | null }).userTimezone || undefined);
@@ -2935,7 +2926,6 @@
 							onclick={() => {
 								showBrowser = false;
 								if (vncEnabled) stopVnc();
-								stopScreenshotPolling();
 							}}
 							class="p-1 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
 						>

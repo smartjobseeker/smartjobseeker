@@ -2,13 +2,14 @@
 	/**
 	 * Modal that renders a live view of the discovery worker's browser
 	 * session — used by both the per-platform discovery page's status box
-	 * and the SearchFormProbeRunCard. Polls `/api/tunnel/screencast` for the
-	 * desktop device the run was routed through.
+	 * and the SearchFormProbeRunCard. Follows the screen of the desktop device
+	 * the run was routed through (`screen-stream.ts`) while it is open.
 	 *
-	 * Polling starts on open and stops on close/unmount. The blob URL for
-	 * the latest screenshot is revoked between frames so we don't leak.
+	 * The refresh button fetches one picture as a blob URL, which is revoked
+	 * when the next picture replaces it so we don't leak.
 	 */
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
+	import { followScreen } from '#lib/components/screen-stream.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faDesktop, faSync, faTimes } from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
@@ -27,54 +28,43 @@
 
 	let screenshotSrc = $state<string | null>(null);
 	let screenshotLoading = $state(false);
-	let pollingInterval: ReturnType<typeof setInterval> | null = null;
+
+	function showScreenshot(src: string) {
+		if (screenshotSrc?.startsWith('blob:')) URL.revokeObjectURL(screenshotSrc);
+		screenshotSrc = src;
+		screenshotLoading = false;
+	}
 
 	async function fetchScreenshot() {
 		if (!isTunnelMode || !apiKeyId) return;
 		try {
 			const res = await fetch(`/api/tunnel/screencast/${apiKeyId}`);
 			if (res.ok && res.status !== 204) {
-				const blob = await res.blob();
-				const url = URL.createObjectURL(blob);
-				if (screenshotSrc) URL.revokeObjectURL(screenshotSrc);
-				screenshotSrc = url;
-				screenshotLoading = false;
+				showScreenshot(URL.createObjectURL(await res.blob()));
 			}
 		} catch {
-			// Retry on next tick.
-		}
-	}
-
-	function startPolling() {
-		if (pollingInterval || !isTunnelMode) return;
-		screenshotLoading = !screenshotSrc;
-		fetchScreenshot();
-		pollingInterval = setInterval(fetchScreenshot, 2000);
-	}
-
-	function stopPolling() {
-		if (pollingInterval) {
-			clearInterval(pollingInterval);
-			pollingInterval = null;
+			// The stream brings the next one anyway.
 		}
 	}
 
 	function close() {
 		open = false;
-		stopPolling();
 		onClose?.();
 	}
 
-	// Open/close drives polling — start when opening into tunnel mode,
-	// stop on close (including via Escape / backdrop click).
+	// Follow the screen while open; the cleanup stops it on close (including
+	// via Escape / backdrop click) and on unmount.
 	$effect(() => {
-		if (open && isTunnelMode) startPolling();
-		if (!open) stopPolling();
+		if (!open || !apiKeyId) return;
+		const id = apiKeyId;
+		untrack(() => {
+			screenshotLoading = !screenshotSrc;
+		});
+		return followScreen(id, false, showScreenshot);
 	});
 
 	onDestroy(() => {
-		stopPolling();
-		if (screenshotSrc) URL.revokeObjectURL(screenshotSrc);
+		if (screenshotSrc?.startsWith('blob:')) URL.revokeObjectURL(screenshotSrc);
 	});
 </script>
 

@@ -2,33 +2,26 @@ import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
-import { tunnelControlFetch } from '#lib/server/tunnel-control.ts';
+import { fetchDeviceFrame } from '#lib/server/device-screen.ts';
 
 /**
- * GET /api/tunnel/screencast/:apiKeyId — on-demand screenshot from device.
+ * GET /api/tunnel/screencast/:apiKeyId — one picture of the device's screen.
  *
- * Takes a CDP screenshot of the current browser page via the tunnel.
- * The frontend polls this endpoint to update the browser view.
+ * For the browser view's refresh button. The view itself follows the screen
+ * through `./stream`, which asks for these on the page's behalf.
  */
 export const GET: RequestHandler = async ({ params, locals }) => {
 	const user = requireAuth(locals);
 	const apiKeyId = parseIntParam(params.apiKeyId, 'apiKeyId');
 
 	if (!(await hasDeviceAccess(apiKeyId, user.id))) {
-		throw error(403, 'Not authorized for this device');
+		error(403, 'Not authorized for this device');
 	}
 
 	try {
-		const upstream = await tunnelControlFetch(`/screencast/${apiKeyId}/frame`, {
-			signal: AbortSignal.timeout(10000)
-		});
-
-		if (upstream.status === 204 || !upstream.ok) {
-			return new Response(null, { status: 204 });
-		}
-
-		const buf = await upstream.arrayBuffer();
-		return new Response(buf, {
+		const frame = await fetchDeviceFrame(apiKeyId);
+		if (!frame) return new Response(null, { status: 204 });
+		return new Response(new Uint8Array(frame), {
 			headers: {
 				'Content-Type': 'image/jpeg',
 				'Cache-Control': 'no-cache, no-store'
