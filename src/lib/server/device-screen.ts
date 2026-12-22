@@ -78,7 +78,9 @@ export interface ScreenStreamOptions {
  *
  * Asks the device once per `everyMs`, counted from the start of the last ask,
  * so a slow device is asked as soon as it has answered and never twice at
- * once. Stops asking as soon as the browser goes away.
+ * once. Skips a turn while the browser has yet to take the last picture, so a
+ * slow connection gets fewer pictures instead of a growing queue of old ones.
+ * Stops asking as soon as the browser goes away.
  */
 export function screenStream(
 	apiKeyId: number,
@@ -113,6 +115,10 @@ export function screenStream(
 			let last: Buffer | null = null;
 			while (open && Date.now() < endAt) {
 				const began = Date.now();
+				if (last && (controller.desiredSize ?? 0) <= 0) {
+					await pause(everyMs, gone.signal);
+					continue;
+				}
 				let frame: Buffer | null = null;
 				try {
 					frame = await fetchFrame(apiKeyId, gone.signal);

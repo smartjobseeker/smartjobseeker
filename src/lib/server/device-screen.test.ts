@@ -63,6 +63,25 @@ describe('screenStream', () => {
 		expect(asked - askedAtCancel).toBeLessThanOrEqual(1);
 	});
 
+	it('stops asking while the browser has not taken the last picture', async () => {
+		let asked = 0;
+		const stream = screenStream(1, {
+			everyMs: 1,
+			lifetimeMs: 10_000,
+			fetchFrame: async () => Buffer.from(`picture ${++asked}`)
+		});
+		// Nobody reads: the first picture waits, and no more are taken.
+		await new Promise((r) => setTimeout(r, 50));
+		expect(asked).toBe(1);
+
+		const reader = stream.getReader();
+		await reader.read(); // retry line
+		await reader.read(); // first picture
+		await reader.read(); // the next one, taken once there was room
+		expect(asked).toBeGreaterThan(1);
+		await reader.cancel();
+	});
+
 	it('says something now and then on a quiet stream', async () => {
 		const text = await readAll(
 			screenStream(1, { everyMs: 2, lifetimeMs: 40, keepaliveMs: 10, fetchFrame: async () => null })
