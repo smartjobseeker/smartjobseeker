@@ -29,7 +29,7 @@ const h = vi.hoisted(() => {
 	return {
 		VECTORS,
 		configured: { value: true },
-		cosineSpy: vi.fn(cosine),
+		cosine,
 		embedSpy: vi.fn((labels: string[]) =>
 			Promise.resolve(labels.map((l) => VECTORS[l.toLowerCase()] ?? [0, 0, 1]))
 		)
@@ -38,7 +38,7 @@ const h = vi.hoisted(() => {
 
 vi.mock('#lib/server/llm/embeddings.ts', () => ({
 	isEmbeddingConfigured: () => h.configured.value,
-	cosineSimilarity: h.cosineSpy,
+	cosineSimilarity: h.cosine,
 	embedBatch: h.embedSpy,
 	// Working dim (768) exceeds the 3-dim mock vectors, so truncation is a no-op.
 	truncateVector: (v: number[]) => v
@@ -79,12 +79,11 @@ vi.mock('drizzle-orm', () => ({ eq: vi.fn((_c: unknown, v: unknown) => v) }));
 import {
 	_resetVocabCache,
 	backfillSkillVocabulary,
-	expandProfileSkills,
-	EXPANSION_CACHE_MAX
+	expandProfileSkills
 } from '../skill-embeddings';
 
 // Mirrors normalizeSkill + findExactSkillMatches in
-// src/lib/server/job/matcher-utils.ts (the downstream gate). Kept here so the
+// src/lib/server/job/matcher-utils.ts (the exact-match gate). Kept here so the
 // "rescue" test asserts real match behavior, not just expansion membership.
 function normalizeSkill(s: string): string {
 	return s
@@ -187,72 +186,6 @@ describe('expandProfileSkills', () => {
 		expect(mockValues).not.toHaveBeenCalledWith(
 			expect.arrayContaining([expect.objectContaining({ skill: 'badskill' })])
 		);
-	});
-
-	it('memoizes: a repeat call for the same skills skips the cosine scan', async () => {
-		await expandProfileSkills(['React']);
-		expect(h.cosineSpy).toHaveBeenCalled();
-		h.cosineSpy.mockClear();
-
-		const second = await expandProfileSkills(['React']);
-		// Cache hit — no recomputation.
-		expect(h.cosineSpy).not.toHaveBeenCalled();
-		expect(second).toContain('frontend');
-	});
-
-	it('does not share the memo across different skill sets', async () => {
-		await expandProfileSkills(['React']);
-		h.cosineSpy.mockClear();
-		await expandProfileSkills(['Python']);
-		expect(h.cosineSpy).toHaveBeenCalled();
-	});
-
-	it('recomputes once an entry passes its TTL', async () => {
-		vi.useFakeTimers();
-		try {
-			await expandProfileSkills(['React']);
-
-			h.cosineSpy.mockClear();
-			vi.advanceTimersByTime(4 * 60 * 1000);
-			await expandProfileSkills(['React']);
-			expect(h.cosineSpy).not.toHaveBeenCalled(); // inside the 5-minute TTL
-
-			h.cosineSpy.mockClear();
-			vi.advanceTimersByTime(2 * 60 * 1000);
-			await expandProfileSkills(['React']);
-			expect(h.cosineSpy).toHaveBeenCalled(); // expired
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-
-	// The TTL alone does not bound the cache — it is only consulted when a key is
-	// read again, and the key is the skill SET, so every set ever seen (including
-	// each intermediate state of a profile being edited) would otherwise persist.
-	it('evicts the least-recently-used entry past the cap', async () => {
-		for (let i = 0; i < EXPANSION_CACHE_MAX; i++) {
-			await expandProfileSkills([`Filler${i}`]);
-			// Each filler joins the vocabulary, so recorded cosine calls would pile
-			// up quadratically over this loop for no assertion's benefit.
-			h.cosineSpy.mockClear();
-		}
-
-		// Touch the oldest entry, making it most-recently-used.
-		await expandProfileSkills(['Filler0']);
-		expect(h.cosineSpy).not.toHaveBeenCalled();
-
-		// One more distinct set overflows the cap by one.
-		await expandProfileSkills(['Overflow']);
-
-		// Filler0 survives because it was just used...
-		h.cosineSpy.mockClear();
-		await expandProfileSkills(['Filler0']);
-		expect(h.cosineSpy).not.toHaveBeenCalled();
-
-		// ...and Filler1, which became the LRU, was the one evicted.
-		h.cosineSpy.mockClear();
-		await expandProfileSkills(['Filler1']);
-		expect(h.cosineSpy).toHaveBeenCalled();
 	});
 });
 

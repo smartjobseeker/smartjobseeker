@@ -1,21 +1,23 @@
 #!/usr/bin/env npx tsx
 /**
- * Backfill the job-skill vocabulary and report threshold-tuning data.
+ * Fill the job-skill vocabulary (`skill_embeddings`) and report on it.
  *
- * SJS_EMBEDDING_SKILL_THRESHOLD has never been validated against real data
- * (see planning/SEMANTIC-MATCHING-AND-RAG.md). This script answers:
- *   1. How big is the real vocabulary? (memory + cosine-scan cost)
- *   2. At a given threshold, how much does a profile's skill set expand?
- *      Explosive expansion makes the eligibility gate match everything, which
- *      is worse than no semantic matching at all.
- *   3. Do the nearest neighbours actually make sense?
+ * For the instance where the skill graph is built, not for one that only runs
+ * the app: matching runs on the graph (`skill-ontology.ts`) and reads nothing
+ * from this table. `propose-skill-relations.ts` does, to propose edges, so run
+ * this with --backfill before it when many new skills have come in.
  *
- * Run WITHOUT enabling embeddings globally:
  *   npx dotenvx run -f ../.env -- env SJS_EMBEDDING_ENABLED=true \
  *     npx tsx scripts/tune-skill-embeddings.ts [--backfill] [--limit N]
  *
- * Default is read-only reporting over whatever vocabulary already exists.
- * Pass --backfill to embed + persist distinct job skills first.
+ * Without --backfill it embeds nothing: it only reports on the vocabulary that
+ * is already stored, and says so when there is none. With it, every distinct
+ * job skill not stored yet is embedded first; a re-run skips the ones it has.
+ *
+ * The report was written to tune SJS_EMBEDDING_SKILL_THRESHOLD, which
+ * `eval-skill-matching.ts` still scores as a baseline: how many terms one skill
+ * pulls in at each threshold, whether the nearest neighbours make sense, and
+ * how similar unrelated skills already are.
  */
 import { sql } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
@@ -69,7 +71,7 @@ const FIXTURE_RANDOM_SAMPLE = 180;
 /** Probe skills: expected-related and expected-unrelated pairs from the plan doc. */
 const PROBES = ['React', 'k8s', 'JS', 'Python', 'PostgreSQL', 'communication'];
 
-/** Thresholds to sweep. 0.55 is the current untuned default. */
+/** Thresholds to sweep. */
 const THRESHOLDS = [0.4, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9];
 
 async function distinctJobSkills(): Promise<string[]> {

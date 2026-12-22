@@ -184,8 +184,8 @@ async function main() {
 	}
 	console.log(`vocabulary: ${bySlug.size} distinct concepts from ${vocab.length} names`);
 
-	// Vectors already cached by the shipped expansion path — this reads them,
-	// it does not embed anything new.
+	// Vectors already stored by `tune-skill-embeddings.ts --backfill`. This reads
+	// them, it does not embed anything new, so a skill without one is left out.
 	const vectors = await queryRawDirect<{ skill: string; embedding: number[] }>(sql`
 		SELECT skill, embedding FROM skill_embeddings
 	`);

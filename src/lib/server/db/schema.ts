@@ -595,7 +595,8 @@ export const fx_rates = pgTable('fx_rates', {
 	updated_at: timestamp({ withTimezone: true, mode: 'date' }).notNull()
 });
 
-// Cached embeddings for the bounded skill vocabulary (semantic skill matching).
+// Cached embeddings for the bounded skill vocabulary, read only by the scripts
+// that build the skill graph (job/skill-embeddings.ts), not by the app.
 // Keyed by the normalized skill string (output of normalizeSkill) so casing /
 // separator variants share one row. Vector stored as jsonb (number[]) — the
 // vocab is small enough to load into memory and cosine-compare in JS, so no

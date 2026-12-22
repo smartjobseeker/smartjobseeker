@@ -1,19 +1,22 @@
 /**
- * Semantic skill matching via cached skill-vocabulary embeddings.
+ * The skill vocabulary as cached embeddings, and expansion over it by cosine.
  *
- * Strategy (see planning/SEMANTIC-MATCHING-AND-RAG.md): rather than make the
- * eligibility gates semantic (the SQL gate can't do cosine without pgvector),
- * we *expand* a profile's skill list with semantically-near vocabulary terms
- * before matching. The existing exact-match gates (SQL buildEligibilityFilter
- * and in-memory checkEligibility) then transparently benefit — a profile with
- * "React" gets "frontend" added, so a job requiring "frontend" now matches.
+ * Nothing in the running app calls this. It was how matching found related
+ * skills until 2026-08-27, when the skill graph (`skill-ontology.ts`) took over;
+ * `getExpandedProfileSkills` in `match-utils.ts` has the measurement. What still
+ * uses it are scripts run by hand, on the instance where the graph is built:
  *
- * The skill vocabulary is bounded, so all vectors are held in memory and
- * compared with cosine in JS — no pgvector dependency. Vectors are persisted
- * in `skill_embeddings` so we embed each distinct skill only once.
+ *   - `scripts/tune-skill-embeddings.ts --backfill` fills `skill_embeddings`,
+ *     which `scripts/propose-skill-relations.ts` reads to propose edges;
+ *   - `scripts/propose-corpus-aliases.ts` embeds what it compares;
+ *   - `scripts/eval-skill-matching.ts` scores expansion as a baseline beside
+ *     the graph.
  *
- * Everything degrades to a no-op when embeddings are unconfigured: callers get
- * their input back unchanged and matching falls back to exact comparison.
+ * So an instance that only runs the app needs no rows in that table.
+ *
+ * The vocabulary is bounded, so all vectors are held in memory and compared in
+ * JS. Each distinct skill is embedded once and persisted. Without a configured
+ * provider everything here is a no-op.
  */
 
 import { eq } from 'drizzle-orm';
@@ -34,61 +37,9 @@ interface VocabEntry {
 }
 
 // In-memory vocabulary for the current embedding model. Loaded lazily on first
-// use and grown in place as new skills are embedded. A worker process holds one
-// copy; vocab added by other processes is picked up on the next cold start.
+// use and grown in place as new skills are embedded. Each process holds its own
+// copy; vocab added by another one is picked up on the next start.
 let vocab: Map<string, VocabEntry> | null = null;
-
-// Memoized expansion results keyed by the normalized skill set. A matching run
-// calls expandProfileSkills once per job for the same profile, so without this
-// the full vocab cosine scan would repeat for every job. Short TTL so a mid-run
-// profile edit is picked up reasonably soon.
-//
-// Bounded and LRU-evicted. The TTL alone does not bound this: it is only checked
-// when a key is read again, so every skill set ever seen — including each
-// intermediate state of a profile being edited — otherwise leaves a permanent
-// entry holding its expanded list. Invisible at 19 profiles, a steady leak in a
-// worker that runs for weeks.
-//
-// LRU rather than plain insertion-order eviction because the access pattern is
-// skewed: one matching run reuses a single profile's entry across thousands of
-// jobs, and a burst of other profiles must not evict the one in active use.
-const EXPANSION_TTL_MS = 5 * 60 * 1000;
-/** Exported so the eviction test tracks the real cap rather than a copy of it. */
-export const EXPANSION_CACHE_MAX = 500;
-const expansionCache = new Map<string, { ts: number; result: string[] }>();
-
-function expansionKey(skills: string[]): string {
-	return skills
-		.map((s) => s.trim().toLowerCase())
-		.sort()
-		.join('|');
-}
-
-/** Cached expansion for `key`, or null if absent or past its TTL. */
-function readExpansion(key: string): string[] | null {
-	const hit = expansionCache.get(key);
-	if (!hit) return null;
-	if (Date.now() - hit.ts >= EXPANSION_TTL_MS) {
-		expansionCache.delete(key);
-		return null;
-	}
-	// Re-insert to mark most-recently-used; Map iterates in insertion order. The
-	// original `ts` rides along, so recency does not extend the TTL.
-	expansionCache.delete(key);
-	expansionCache.set(key, hit);
-	return hit.result;
-}
-
-/** Store an expansion, evicting the least-recently-used entries past the cap. */
-function writeExpansion(key: string, result: string[]): void {
-	expansionCache.delete(key);
-	expansionCache.set(key, { ts: Date.now(), result });
-	while (expansionCache.size > EXPANSION_CACHE_MAX) {
-		const lru = expansionCache.keys().next().value;
-		if (lru === undefined) break;
-		expansionCache.delete(lru);
-	}
-}
 
 async function ensureVocabLoaded(): Promise<Map<string, VocabEntry>> {
 	if (vocab) return vocab;
@@ -176,8 +127,8 @@ async function getOrCreateVectors(skills: string[]): Promise<Map<string, number[
 	}
 
 	if (invalid.length > 0) {
-		// Surface loudly. Callers on the matching path catch this and fall back to
-		// exact skills; the backfill path must not report success on a bad batch.
+		// Surface loudly. expandProfileSkills catches this and falls back to exact
+		// skills; the backfill must not report success on a bad batch.
 		throw new Error(
 			`Embedding provider returned ${invalid.length}/${keys.length} empty vectors ` +
 				`(model=${config.embeddingModel}). Not persisted. ` +
@@ -192,21 +143,15 @@ async function getOrCreateVectors(skills: string[]): Promise<Map<string, number[
  * Expand a profile's skills with semantically-near vocabulary terms.
  *
  * Returns the original skills plus any vocabulary skill whose embedding is
- * within config.embeddingSkillThreshold cosine of a profile skill. The
- * vocabulary grows as jobs/profiles are processed, so coverage improves over
- * time. No-op (returns input) when embeddings are unconfigured.
+ * within config.embeddingSkillThreshold cosine of a profile skill. No-op
+ * (returns input) when embeddings are unconfigured.
  *
- * Never throws — any failure logs and returns the original skills so matching
- * proceeds on exact comparison.
+ * Never throws: any failure logs and returns the original skills.
  */
 export async function expandProfileSkills(profileSkills: string[]): Promise<string[]> {
 	if (!isEmbeddingConfigured() || profileSkills.length === 0) {
 		return profileSkills;
 	}
-
-	const key = expansionKey(profileSkills);
-	const cached = readExpansion(key);
-	if (cached !== null) return cached;
 
 	try {
 		const cache = await ensureVocabLoaded();
@@ -221,9 +166,7 @@ export async function expandProfileSkills(profileSkills: string[]): Promise<stri
 				}
 			}
 		}
-		const result = [...expanded];
-		writeExpansion(key, result);
-		return result;
+		return [...expanded];
 	} catch (err) {
 		console.warn('[skill-embeddings] expansion failed, falling back to exact skills:', err);
 		return profileSkills;
@@ -232,8 +175,7 @@ export async function expandProfileSkills(profileSkills: string[]): Promise<stri
 
 /**
  * Embed + persist a batch of skills into the vocabulary without expanding.
- * Used to backfill the job-skill vocabulary (e.g. from existing jobs or on
- * scrape) so profile expansion has job terms to match against.
+ * Used by the scripts named at the top of this file.
  * No-op when embeddings are unconfigured. Returns the number newly embedded.
  */
 export async function backfillSkillVocabulary(skills: string[]): Promise<number> {
@@ -244,8 +186,7 @@ export async function backfillSkillVocabulary(skills: string[]): Promise<number>
 	return cache.size - before;
 }
 
-/** Test/maintenance hook: drop the in-memory vocabulary + expansion caches. */
+/** Test/maintenance hook: drop the in-memory vocabulary. */
 export function _resetVocabCache(): void {
 	vocab = null;
-	expansionCache.clear();
 }
