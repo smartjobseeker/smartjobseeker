@@ -95,8 +95,12 @@ export function linkLabel(url: string): string {
 	return host;
 }
 
-/** A phone number as a `tel:` address: the digits and a leading plus. */
+/**
+ * A phone number as a `tel:` address: the digits and a leading plus. The "(0)"
+ * in "+31 (0)6 …" is dialled only without the country code, so it goes.
+ */
 export function telHref(phone: string): string {
-	const trimmed = phone.trim();
+	let trimmed = phone.trim();
+	if (/^(\+|00)/.test(trimmed)) trimmed = trimmed.replace(/\(\s*0\s*\)/, '');
 	return `tel:${trimmed.startsWith('+') ? '+' : ''}${trimmed.replace(/\D/g, '')}`;
 }

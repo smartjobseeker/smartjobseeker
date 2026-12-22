@@ -169,10 +169,16 @@ function text(raw: unknown, max: number, what: string): Parsed<string | null> {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * Between two addresses in text: a new line, or a comma with a space or another
+ * address after it. A comma anywhere else is part of the address.
+ */
+const LINK_BREAK = /,?\s*\n|,\s+|,(?=https?:\/\/)|,$/i;
+
 /** Web addresses, from a list or from text with one per line or comma. */
 function parseLinks(raw: unknown): Parsed<string[]> {
 	if (raw === null || raw === undefined) return { ok: true, value: [] };
-	const items = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[\n,]+/) : null;
+	const items = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(LINK_BREAK) : null;
 	if (!items) return { ok: false, error: 'Send the links as a list of web addresses' };
 	const links: string[] = [];
 	for (const item of items) {

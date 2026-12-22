@@ -29,6 +29,22 @@ describe('parsePersonFields', () => {
 		});
 	});
 
+	it('splits links between addresses, not at a comma inside one', () => {
+		const links = (text: string) => {
+			const parsed = parsePersonFields({ links: text }, { partial: true });
+			return parsed.ok ? parsed.value.links : parsed.error;
+		};
+		expect(links('https://example.com/a,b\nhttps://example.com/c')).toEqual([
+			'https://example.com/a,b',
+			'https://example.com/c'
+		]);
+		expect(links('https://example.com/a,https://example.com/b, example.com/c,')).toEqual([
+			'https://example.com/a',
+			'https://example.com/b',
+			'https://example.com/c'
+		]);
+	});
+
 	it('needs a name, and a sent name cannot be emptied', () => {
 		expect(parsePersonFields({ email: 'a@example.com' }).ok).toBe(false);
 		expect(parsePersonFields({ name: ' ' }, { partial: true }).ok).toBe(false);
