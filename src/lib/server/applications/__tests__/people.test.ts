@@ -38,6 +38,10 @@ describe('parsePersonFields', () => {
 			'https://example.com/a,b',
 			'https://example.com/c'
 		]);
+		expect(links('https://example.com/a,\r\n\n https://example.com/b ')).toEqual([
+			'https://example.com/a',
+			'https://example.com/b'
+		]);
 		expect(links('https://example.com/a,https://example.com/b, example.com/c,')).toEqual([
 			'https://example.com/a',
 			'https://example.com/b',
