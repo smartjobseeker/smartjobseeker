@@ -69,6 +69,8 @@
 		isRejected?: boolean;
 		/** A nightly corpus pick (`job_importers.source = 'corpus'`), not an import the user ran. */
 		foundForYou?: boolean;
+		/** Scored for this profile in the last days, however old the posting is. */
+		isNew?: boolean;
 		/** The profile is thin (`isThinProfile`): the score shows as an early one. */
 		earlyScore?: boolean;
 		isExpanded?: boolean;
@@ -92,6 +94,7 @@
 		isSaved = false,
 		isRejected = false,
 		foundForYou = false,
+		isNew = false,
 		earlyScore = false,
 		isExpanded = false,
 		onToggleExpand,
@@ -245,6 +248,14 @@
 							<span class="flex items-center gap-1">
 								<FontAwesomeIcon icon={faGlobe} class="h-3.5 w-3.5 text-[var(--dash-text-muted)]" />
 								{job.job_platform.name}
+							</span>
+						{/if}
+						{#if isNew}
+							<span
+								class="rounded-full bg-blue-500/10 px-2 py-0.5 text-blue-700 dark:text-blue-300"
+								title="Found and scored for you in the last two days"
+							>
+								New match
 							</span>
 						{/if}
 						{#if hardMisses.length > 0}

@@ -15,8 +15,10 @@ import {
 	daysQuiet,
 	defaultSort,
 	followUpAfterDays,
+	hasUpcomingInterview,
 	isFollowUpDue,
 	isSortKey,
+	needsAction,
 	sortApplications,
 	stageRank,
 	tiers,
@@ -167,6 +169,30 @@ describe('isFollowUpDue', () => {
 
 	it('does not nudge a finished application', () => {
 		expect(isFollowUpDue(quietFor(90, { status: 'rejected' }), DAY)).toBe(false);
+	});
+});
+
+describe('what the overview counts', () => {
+	const booked = (date: string): InterviewRound[] => [
+		{ kind: 'Technical', date, time: null, with: null }
+	];
+
+	it('needs action: an unsent draft and a silent employer, not one still within its time', () => {
+		expect(needsAction(app({ status_step: 'Preparing' }), DAY)).toBe(true);
+		const sent = { status_step: 'Applied', application_sent_date: '2026-08-01' };
+		expect(needsAction(app({ ...sent, last_activity: '2026-08-01' }), DAY)).toBe(true);
+		expect(needsAction(app({ ...sent, last_activity: '2026-09-04' }), DAY)).toBe(false);
+	});
+
+	it('upcoming interview: today or later, and not on a snoozed application', () => {
+		const at = (date: string, over: Partial<Rankable> = {}) =>
+			hasUpcomingInterview(
+				app({ status: 'interviewing', interview_rounds: booked(date), ...over }),
+				DAY
+			);
+		expect(at(DAY)).toBe(true);
+		expect(at('2026-09-05')).toBe(false);
+		expect(at('2026-09-10', { snoozed_until: '2026-09-20' })).toBe(false);
 	});
 });
 

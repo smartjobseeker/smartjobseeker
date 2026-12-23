@@ -12,6 +12,8 @@
 		highlight?: boolean;
 	}
 
+	// On a phone the tiles are two to a row, and the icon would leave the label
+	// too little room to be read.
 	let {
 		label,
 		value,
@@ -45,7 +47,7 @@
 					</p>
 				</div>
 				<div
-					class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--dash-bg)] transition-colors group-hover:bg-[var(--dash-border)]"
+					class="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--dash-bg)] transition-colors group-hover:bg-[var(--dash-border)] sm:flex"
 				>
 					<FontAwesomeIcon {icon} class="h-4 w-4 {color}" />
 				</div>
@@ -68,7 +70,9 @@
 					{label}
 				</p>
 			</div>
-			<div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--dash-bg)]">
+			<div
+				class="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--dash-bg)] sm:flex"
+			>
 				<FontAwesomeIcon {icon} class="h-4 w-4 {color}" />
 			</div>
 		</div>

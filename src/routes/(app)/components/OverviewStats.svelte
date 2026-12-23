@@ -1,0 +1,63 @@
+<!--
+	The numbers at the top of Overview: what is waiting on the applicant, and
+	what came in. Not totals. "3240 matches" was the first tile here and never
+	told anyone what to do next.
+-->
+<script lang="ts">
+	import {
+		faBookmark,
+		faCalendarCheck,
+		faHandPointRight,
+		faStar
+	} from '@fortawesome/free-solid-svg-icons';
+	import StatCard from './StatCard.svelte';
+
+	interface Stats {
+		needsAction: number;
+		upcomingInterviews: number;
+		freshStrong: number;
+		strongThreshold: number;
+		freshDays: number;
+		saved: number;
+	}
+
+	let { stats }: { stats: Stats } = $props();
+
+	const items = $derived([
+		{
+			label: 'Needs Action',
+			value: stats.needsAction,
+			icon: faHandPointRight,
+			href: '/applications/active?group=action',
+			color: 'text-[var(--dash-primary)]',
+			highlight: stats.needsAction > 0
+		},
+		{
+			label: 'Upcoming Interviews',
+			value: stats.upcomingInterviews,
+			icon: faCalendarCheck,
+			href: '/applications/active?group=active&phase=interviewing',
+			color: 'text-green-500'
+		},
+		{
+			label: `Strong This Week (${stats.strongThreshold}+)`,
+			value: stats.freshStrong,
+			icon: faStar,
+			href: `/jobs?minScore=${stats.strongThreshold}&datePosted=${stats.freshDays}`,
+			color: 'text-amber-500'
+		},
+		{
+			label: 'Saved Jobs',
+			value: stats.saved,
+			icon: faBookmark,
+			href: '/jobs?status=saved',
+			color: 'text-blue-500'
+		}
+	]);
+</script>
+
+<div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+	{#each items as item (item.label)}
+		<StatCard {...item} />
+	{/each}
+</div>

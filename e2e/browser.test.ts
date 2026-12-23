@@ -43,7 +43,7 @@ describe('login flow', () => {
 		await loginViaUI(b.page);
 		expect(b.page.url()).toContain('/home');
 		const heading = await b.page.locator('h1').first().textContent();
-		expect(heading?.trim()).toBe('Dashboard');
+		expect(heading?.trim()).toBe('Overview');
 	});
 });
 
@@ -54,12 +54,12 @@ describe('login flow', () => {
 describe('dashboard', () => {
 	const b = useBrowser();
 
-	it('shows dashboard heading and sidebar navigation', async () => {
+	it('shows the overview heading and sidebar navigation', async () => {
 		await loginViaUI(b.page);
 		await b.page.waitForLoadState('networkidle');
 
 		const heading = await b.page.locator('h1').first().textContent();
-		expect(heading?.trim()).toBe('Dashboard');
+		expect(heading?.trim()).toBe('Overview');
 
 		// Sidebar has the main nav sections
 		const sidebarText = await b.page.locator('aside, nav').first().textContent();
@@ -151,7 +151,7 @@ describe('profile creation flow', () => {
 		await b.page.waitForLoadState('networkidle');
 
 		const heading = await b.page.locator('h1').first().textContent();
-		expect(heading?.trim()).toBe('Dashboard');
+		expect(heading?.trim()).toBe('Overview');
 	});
 
 	it('shows the new profile in the edit page', async () => {
@@ -720,7 +720,7 @@ describe('cross-page navigation', () => {
 		await loginViaUI(b.page);
 
 		const routes = [
-			{ path: '/home', heading: 'Dashboard' },
+			{ path: '/home', heading: 'Overview' },
 			{ path: '/jobs', heading: 'Jobs' },
 			{ path: '/applications/active', heading: 'Applications' },
 			{ path: '/billing', heading: 'Plan' },

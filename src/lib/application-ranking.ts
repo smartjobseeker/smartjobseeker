@@ -115,6 +115,21 @@ export function applicationTier(app: Rankable, on: string = today()): Tier {
 }
 
 /**
+ * Whether an application is the applicant's to act on: a step of theirs is
+ * open, or the employer has gone quiet long enough to chase. The Needs Action
+ * group and the number on the overview that links to it both ask this.
+ */
+export function needsAction(app: Rankable, on: string = today()): boolean {
+	const tier = applicationTier(app, on);
+	return tier === tiers.action || tier === tiers.followUp;
+}
+
+/** Whether an interview round is booked for today or later. */
+export function hasUpcomingInterview(app: Rankable, on: string = today()): boolean {
+	return !isSnoozed(app, on) && !!nextStep(app, on)?.date;
+}
+
+/**
  * How long silence stays normal, per phase, in days since the last activity.
  *
  * Per phase because the expectations genuinely differ: a fortnight of nothing

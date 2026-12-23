@@ -11,11 +11,12 @@ import {
 	applications
 } from '#lib/server/db/schema.ts';
 import { activeStatuses } from '#lib/application-status.ts';
-import { sortApplications } from '#lib/application-ranking.ts';
+import { hasUpcomingInterview, needsAction, sortApplications } from '#lib/application-ranking.ts';
 import { attachLastActivity } from '#lib/server/applications/activity.ts';
 import { today } from '#lib/application-records.ts';
+import { summarizeSearchTasks } from '#lib/search-task-status.ts';
 import { getMatchCounts } from '#lib/server/job/match-counts.ts';
-import { jobVisibleTo, visibleJobsOnly } from '#lib/server/jobs/job-access.ts';
+import { visibleJobsOnly } from '#lib/server/jobs/job-access.ts';
 import { getProfileSkillLevels } from '#lib/server/job/match-utils.ts';
 import { saveJob, unsaveJob, rejectJob, unrejectJob } from '#lib/server/job/job-actions.ts';
 import { getSelectedProfileId } from '../profile/utils';
@@ -43,6 +44,17 @@ const TOP_MATCH_MAX_AGE_DAYS = 60; // hard floor: never surface jobs older than 
 // Matches off the page. The rest are one "View all" away.
 const ACTIVE_APPLICATIONS_SHOWN = 5;
 
+// "Strong This Week" goes by the posting's date, the same as the job list's
+// "Last 7 days" filter it links to, so the number is what the list then shows.
+// Counting by when the match was made instead let month-old postings in: a new
+// search brings in a board's whole backlog at once.
+const FRESH_POSTING_DAYS = 7;
+
+// A top match carries "New match" this long after it was scored.
+const NEW_MATCH_DAYS = 2;
+
+const DAY_MS = 86_400_000;
+
 export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 	const layoutData = await parent();
 	// Offered once, in the banner a new profile lands on (wanted-page.ts).
@@ -54,13 +66,15 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 			profileCompleteness: null,
 			matchConfig: null,
 			searchTasks: null,
-			matchStats: null,
+			hasMatches: false,
+			stats: null,
 			topMatches: null,
 			profileSkillLevels: {},
 			activeApplications: [],
 			activeApplicationCount: 0,
 			hasJobs: false,
-			today: today()
+			today: today(),
+			wide: false
 		};
 	}
 
@@ -86,6 +100,8 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 	// ask, when Match Config says to. See salary/pay-fit-store.ts.
 	const payTolerance = matchConfig?.below_ask_tolerance_pct ?? 10;
 	const payShown = payFilterSql(matchConfig?.hide_below_ask ? 'fit' : 'any', payTolerance);
+
+	const freshSince = new Date(Date.now() - FRESH_POSTING_DAYS * DAY_MS);
 
 	const [
 		profileData,
@@ -113,39 +129,29 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		// Search tasks for this profile
 		db.query.search_tasks.findMany({
 			where: eq(search_tasks.profile_id, profileId),
-			columns: {
-				id: true,
-				note: true,
-				is_active: true,
-				status: true,
-				status_message: true,
-				last_run: true,
-				last_run_jobs_found: true
-			},
-			with: {
-				job_platform: { columns: { name: true } }
-			},
-			orderBy: desc(search_tasks.last_run)
+			columns: { is_active: true, status: true }
 		}),
 
-		// Match stats — "total" uses shared getMatchCounts (same as Match Progress page)
-		// while strong/saved/newUnreviewed still need job_statuses join
+		// Whether anything matched at all comes from the shared getMatchCounts
+		// (same as the Match Progress page); the tiles need the job_statuses join.
 		Promise.all([
 			getMatchCounts(profileId),
-			queryRaw<{ strong80: bigint; strong70: bigint; saved: bigint; new_unreviewed: bigint }>(sql`
+			queryRaw<{ strong80: bigint; fresh80: bigint; fresh70: bigint; saved: bigint }>(sql`
         SELECT
           COUNT(*) FILTER (WHERE jm.score >= 80 AND COALESCE(js.status, 'new') != 'rejected' AND ${payShown}) as strong80,
-          COUNT(*) FILTER (WHERE jm.score >= 70 AND COALESCE(js.status, 'new') != 'rejected' AND ${payShown}) as strong70,
-          COUNT(*) FILTER (WHERE js.status = 'saved') as saved,
-          COUNT(*) FILTER (WHERE js.id IS NULL AND jm.score > 0 AND ${payShown}) as new_unreviewed
+          COUNT(*) FILTER (WHERE jm.score >= 80 AND COALESCE(js.status, 'new') != 'rejected' AND ${payShown} AND j.date_posted >= ${freshSince}) as fresh80,
+          COUNT(*) FILTER (WHERE jm.score >= 70 AND COALESCE(js.status, 'new') != 'rejected' AND ${payShown} AND j.date_posted >= ${freshSince}) as fresh70,
+          COUNT(*) FILTER (WHERE js.status = 'saved') as saved
         FROM job_matches jm
+        JOIN jobs j ON j.id = jm.job_id
         LEFT JOIN job_statuses js ON js.profile_id = jm.profile_id AND js.job_id = jm.job_id
         WHERE jm.profile_id = ${profileId}
-        AND ${jobVisibleTo(profileId, sql`jm.job_id`)}
+        ${visibleJobsOnly(profileId)}
       `)
 		]),
 
-		// Top 5 matches: score (>= 70, excluding rejected) decayed by job age so
+		// Top 5 matches: score (>= 70, excluding rejected ones and the jobs this
+		// profile already has an application for, sent or not) decayed by job age so
 		// stale postings sink below fresher ones, with a hard age floor that drops
 		// likely-filled listings. age_days prefers the board's posted date and
 		// falls back to when we first scraped it; GREATEST(0, …) guards against
@@ -163,6 +169,9 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
         WHERE jm.profile_id = ${profileId}
         AND jm.score >= 70
         AND COALESCE(js.status, 'new') != 'rejected'
+        AND NOT EXISTS (
+          SELECT 1 FROM applications a WHERE a.job_id = jm.job_id AND a.profile_id = ${profileId}
+        )
         AND ${payShown}
         ${visibleJobsOnly(profileId)}
       ) ranked
@@ -246,24 +255,24 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 
 	// The same rule the pipeline list uses, so the dashboard's shortlist is the
 	// top of that list rather than a second opinion about what matters.
-	const activeApplications = sortApplications(
-		await attachLastActivity(activeApplicationRows),
-		'smart',
-		today()
-	).slice(0, ACTIVE_APPLICATIONS_SHOWN);
+	const day = today();
+	const inPlay = await attachLastActivity(activeApplicationRows);
+	const activeApplications = sortApplications(inPlay, 'smart', day).slice(
+		0,
+		ACTIVE_APPLICATIONS_SHOWN
+	);
 
-	// Process match stats — total from shared getMatchCounts (same as Match Progress page)
-	const curationStats = curationStatsRaw[0];
-	const strong80 = Number(curationStats?.strong80 ?? 0);
-	const strong70 = Number(curationStats?.strong70 ?? 0);
-	// Prefer 80+ threshold, fall back to 70+ if fewer than 3 strong matches at 80+
-	const useHighThreshold = strong80 >= 3;
-	const matchStats = {
-		total: sharedMatchCounts.matchedCount,
-		strong: useHighThreshold ? strong80 : strong70,
+	// The four tiles. Each number is counted the way the list behind it filters.
+	const counts = curationStatsRaw[0];
+	// Prefer the 80+ threshold, fall back to 70+ with fewer than 3 matches at 80+
+	const useHighThreshold = Number(counts?.strong80 ?? 0) >= 3;
+	const stats = {
+		needsAction: inPlay.filter((app) => needsAction(app, day)).length,
+		upcomingInterviews: inPlay.filter((app) => hasUpcomingInterview(app, day)).length,
+		freshStrong: Number((useHighThreshold ? counts?.fresh80 : counts?.fresh70) ?? 0),
 		strongThreshold: useHighThreshold ? 80 : 70,
-		saved: Number(curationStats?.saved ?? 0),
-		newUnreviewed: Number(curationStats?.new_unreviewed ?? 0)
+		freshDays: FRESH_POSTING_DAYS,
+		saved: Number(counts?.saved ?? 0)
 	};
 
 	// Compute profile completeness
@@ -285,16 +294,8 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		hasExperienceOrEducation: hasWorkExperience || hasEducation
 	};
 
-	// Process search tasks
-	const searchTasks = {
-		tasks: searchTasksList,
-		totalCount: searchTasksList.length,
-		activeCount: searchTasksList.filter((s) => s.is_active).length,
-		lastRun: searchTasksList.find((s) => s.last_run)?.last_run ?? null,
-		totalJobsFound: searchTasksList.reduce((sum, s) => sum + (s.last_run_jobs_found ?? 0), 0)
-	};
-
 	// Process top matches (filter out matches where the job was deleted)
+	const newSince = Date.now() - NEW_MATCH_DAYS * DAY_MS;
 	const topMatches = topMatchesRaw
 		.filter((m) => m.job != null)
 		.map((m) => ({
@@ -305,6 +306,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 			skill_match_percentage: m.skill_match_percentage,
 			pay: payBadge(m.pay_ratio, m.pay_ask, payTolerance),
 			requirement_misses: m.requirement_misses,
+			is_new: (m.date_created?.getTime() ?? 0) >= newSince,
 			job: m.job!
 		}));
 
@@ -312,8 +314,9 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		wantedPage,
 		profileCompleteness,
 		matchConfig: matchConfig ?? null,
-		searchTasks,
-		matchStats,
+		searchTasks: summarizeSearchTasks(searchTasksList),
+		hasMatches: sharedMatchCounts.matchedCount > 0,
+		stats,
 		topMatches,
 		profileSkillLevels,
 		activeApplications,
@@ -321,7 +324,9 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		hasJobs: jobsRow?.has_jobs ?? false,
 		// The server's day, so the nudge a card draws and the ranking that placed
 		// it there cannot disagree because the browser sits in another timezone.
-		today: today()
+		today: day,
+		// Side by side the two lists need more room than one does (+layout.svelte).
+		wide: activeApplications.length > 0 && topMatches.length > 0
 	};
 };
 

@@ -3,6 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import {
 		flushPendingSaves,
 		hasFailedSaves,
@@ -163,7 +164,9 @@
 		class:invisible={chatCoversPage()}
 		style:padding-right={chatPageInset() ? `calc(1rem + ${chatPageInset()}px)` : undefined}
 	>
-		<div class="mx-auto max-w-5xl">
+		<!-- `wide` comes from a page's own load: Overview sets it when it has two
+		     lists to put side by side, which 1024px is too narrow for. -->
+		<div class="mx-auto {page.data.wide ? 'max-w-[88rem]' : 'max-w-5xl'}">
 			{#if changeBlockedBySave}
 				<div
 					role="status"

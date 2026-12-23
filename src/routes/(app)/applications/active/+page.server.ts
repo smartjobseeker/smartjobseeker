@@ -18,13 +18,7 @@ import {
 import { writeApplicationSnooze } from '#lib/server/applications/snooze.ts';
 import { attachLastActivity } from '#lib/server/applications/activity.ts';
 import { activeStatuses, finishedStatuses } from '#lib/application-status.ts';
-import {
-	applicationTier,
-	defaultSort,
-	isSortKey,
-	sortApplications,
-	tiers
-} from '#lib/application-ranking.ts';
+import { defaultSort, isSortKey, needsAction, sortApplications } from '#lib/application-ranking.ts';
 import { snoozeError } from '#lib/application-snooze.ts';
 import { today } from '#lib/application-records.ts';
 import { getSelectedProfileId } from '../../profile/utils';
@@ -117,12 +111,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	const withActivity = await attachLastActivity(filteredApplications);
 
 	const inGroup =
-		group === 'action'
-			? withActivity.filter((app) => {
-					const tier = applicationTier(app, day);
-					return tier === tiers.action || tier === tiers.followUp;
-				})
-			: withActivity;
+		group === 'action' ? withActivity.filter((app) => needsAction(app, day)) : withActivity;
 
 	const ranked = sortApplications(inGroup, sort, day);
 
