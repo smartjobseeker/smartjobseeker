@@ -56,7 +56,6 @@
 
 	let platforms = $derived(data.platforms);
 	let totalCount = $derived(data.totalCount);
-	let totalPages = $derived(data.totalPages);
 	let filters = $derived(data.filters);
 
 	// Infinite scroll: jobs + matches accumulate across pages. They reset when
@@ -67,7 +66,7 @@
 	let savedJobIds = $state<Record<number, boolean>>({});
 	let rejectedJobIds = $state<Record<number, boolean>>({});
 	let foundForYouJobIds = $state<Record<number, boolean>>({});
-	let currentPage = $state(1);
+	let hasMore = $state(false);
 	let loadingMore = $state(false);
 
 	// Reset the accumulator whenever fresh server data arrives. Reads only
@@ -78,27 +77,44 @@
 		savedJobIds = Object.fromEntries(data.savedJobIds.map((id: number) => [id, true]));
 		rejectedJobIds = Object.fromEntries(data.rejectedJobIds.map((id: number) => [id, true]));
 		foundForYouJobIds = Object.fromEntries(data.foundForYouJobIds.map((id: number) => [id, true]));
-		currentPage = data.currentPage;
+		hasMore = data.offset + data.jobs.length < data.totalCount;
 	});
 
-	let hasMore = $derived(currentPage < totalPages);
+	/**
+	 * Whether a loaded job is still in the list on the server. One marked Not
+	 * interested here stays in place, greyed, until the list is loaded again, but
+	 * the server already leaves it out.
+	 */
+	function stillListed(jobId: number): boolean {
+		if (!filters.status) return !isRejected(jobId);
+		const marks = filters.status.split(',');
+		return (
+			(marks.includes('saved') && isSaved(jobId)) ||
+			(marks.includes('rejected') && isRejected(jobId))
+		);
+	}
 
 	async function loadMore() {
 		if (loadingMore || !hasMore) return;
 		loadingMore = true;
 		try {
-			const nextPage = currentPage + 1;
-			const res = await fetch(`/jobs/list${buildUrl({ page: String(nextPage) })}`);
+			// Counted in jobs rather than pages: after marking three, the next page
+			// would start three too far and those jobs would never show.
+			const offset = data.offset + jobs.filter((j) => stillListed(j.id)).length;
+			const res = await fetch(`/jobs/list${buildUrl()}&offset=${offset}`);
 			if (!res.ok) return;
 			const more = await res.json();
-			jobs = [...jobs, ...more.jobs];
+			// A mark still being saved shifts the list by one, so a job can come
+			// twice, and the list is keyed by job.
+			const loaded = new Set(jobs.map((j) => j.id));
+			jobs = [...jobs, ...more.jobs.filter((j: { id: number }) => !loaded.has(j.id))];
 			matchesByJobId = { ...matchesByJobId, ...more.matchesByJobId };
 			for (const id of more.savedJobIds as number[]) savedJobIds[id] = true;
 			for (const id of more.rejectedJobIds as number[]) {
 				rejectedJobIds[id] = true;
 			}
 			for (const id of (more.foundForYouJobIds ?? []) as number[]) foundForYouJobIds[id] = true;
-			currentPage = nextPage;
+			hasMore = more.hasMore;
 		} catch {
 			// swallow — scrolling again retries
 		} finally {
@@ -214,9 +230,11 @@
 		expandedId = null;
 	});
 
-	// The view is the page's tabs (Top matches, All, Saved, Not interested);
-	// everything else on the page is a filter within it.
+	// The view is the page's tabs (Top matches, All, Saved); everything else on
+	// the page is a filter within it.
 	let currentView = $derived(jobsViewOf(filters.status, filters.sort));
+	/** Listing the jobs marked Not interested, which the view leaves out. */
+	let showingMarked = $derived(filters.status === 'rejected');
 	let profileId = $derived(data.selectedProfile!.id);
 
 	$effect(() => {
@@ -262,7 +280,8 @@
 
 	/** For a filter someone picks: this view brings it back next time. */
 	function applyFilter(overrides: Record<string, string | undefined>) {
-		if (currentView) rememberJobsFilters(currentView, overrides, profileId);
+		// Not from the marked jobs: a look back at those is no choice for the view.
+		if (currentView && !showingMarked) rememberJobsFilters(currentView, overrides, profileId);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
 		goto(buildUrl({ ...overrides, page: '1' }));
 	}
@@ -381,10 +400,13 @@
 	);
 
 	// Each view opens with the filters last picked in it (jobs-view.svelte.ts).
-	// The open one links to the page as it is, which can be a link's filters.
+	// The open one links to the page as it is, which can be a link's filters, or
+	// from its marked jobs back to the list they were left out of.
 	let viewTabs = $derived(
 		JOBS_VIEWS.map(({ view, label, status, sort }) => {
-			if (view !== currentView) return { view, label, href: jobsView.tabHref(view, searchInput) };
+			if (view !== currentView || showingMarked) {
+				return { view, label, href: jobsView.tabHref(view, searchInput) };
+			}
 			// The view's own params, not the local state: that is empty on the first
 			// render, which gave this tab All's link, and TabNav keys tabs by link.
 			const query = buildUrl({ status, sort });
@@ -399,29 +421,31 @@
 	const VIEW_EMPTY_DESCRIPTIONS: Record<JobsView, string> = {
 		top: 'Jobs are scored as they come in, and only scored ones show here. All shows every job, scored or not.',
 		all: 'No jobs yet. Add one from a posting you found, or set up an import task to bring them in for you.',
-		saved: 'Save a job from any of the other views to keep it here.',
-		rejected: 'Jobs you mark Not interested are kept here, and left out of Top matches.'
+		saved: 'Save a job from any of the other views to keep it here.'
 	};
 
 	const VIEW_EMPTY_TITLES: Record<JobsView, string> = {
 		top: 'No job matches yet',
 		all: 'No jobs found',
-		saved: 'No saved jobs yet',
-		rejected: 'No jobs marked Not interested'
+		saved: 'No saved jobs yet'
 	};
 
 	// Empty state messages
-	let emptyTitle = $derived(
-		currentView === 'all' && minScoreFilter
-			? 'No job matches yet'
-			: VIEW_EMPTY_TITLES[currentView ?? 'all']
-	);
+	let emptyTitle = $derived.by(() => {
+		if (showingMarked) return 'No jobs marked Not interested';
+		if (data.markedHidden) return 'No jobs left to show';
+		if (currentView === 'all' && minScoreFilter) return 'No job matches yet';
+		return VIEW_EMPTY_TITLES[currentView ?? 'all'];
+	});
 
-	let emptyDescription = $derived(
-		hasActiveFilters
-			? 'Try adjusting your filters or search terms.'
-			: VIEW_EMPTY_DESCRIPTIONS[currentView ?? 'all']
-	);
+	let emptyDescription = $derived.by(() => {
+		if (hasActiveFilters) return 'Try adjusting your filters or search terms.';
+		if (showingMarked) return 'Jobs you mark Not interested are kept here, out of your lists.';
+		if (data.markedHidden) return 'You marked the jobs that would be here Not interested.';
+		return VIEW_EMPTY_DESCRIPTIONS[currentView ?? 'all'];
+	});
+
+	let viewLabel = $derived(JOBS_VIEWS.find((v) => v.view === currentView)?.label);
 </script>
 
 <svelte:head>
@@ -967,6 +991,17 @@
 					<Spinner size="w-4 h-4" />
 					Loading...
 				</span>
+			{:else if showingMarked}
+				{totalCount.toLocaleString()}
+				{totalCount === 1 ? 'job' : 'jobs'} you marked Not interested.
+				<!-- eslint-disable svelte/no-navigation-without-resolve -->
+				<a
+					href={viewTabs.find((t) => t.view === currentView)?.href}
+					class="text-[var(--dash-primary)] hover:underline"
+				>
+					Back to {viewLabel}
+				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			{:else if totalCount === 0}
 				No jobs found
 			{:else if totalCount === 1}
@@ -1001,6 +1036,26 @@
 							</a>)
 						</span>
 					{/if}
+				</p>
+			{/if}
+			{#if data.markedHidden}
+				<!-- With the pay filter spelled out: on marked jobs the default is off,
+				     and the link would list more jobs than this line counts. -->
+				<p class="mt-1 text-xs">
+					{data.markedHidden.toLocaleString()}
+					{data.markedHidden === 1 ? 'job' : 'jobs'} you marked Not interested
+					{data.markedHidden === 1 ? 'is' : 'are'} hidden.
+					<!-- eslint-disable svelte/no-navigation-without-resolve -->
+					<a
+						href={buildUrl({
+							status: 'rejected',
+							pay: data.pay.mode === 'any' ? payFilter : data.pay.mode
+						})}
+						class="text-[var(--dash-primary)] hover:underline"
+					>
+						Show {data.markedHidden === 1 ? 'it' : 'them'}
+					</a>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				</p>
 			{/if}
 		</div>
@@ -1045,7 +1100,7 @@
 				actionIcon={hasActiveFilters ? faTimes : undefined}
 				onAction={hasActiveFilters
 					? clearFilters
-					: currentView === 'saved' || currentView === 'rejected'
+					: currentView === 'saved' || showingMarked
 						? undefined
 						: () => goto(resolve('/(app)/jobs/import/add'))}
 			/>

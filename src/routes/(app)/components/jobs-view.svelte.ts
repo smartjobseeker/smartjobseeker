@@ -1,29 +1,33 @@
 /**
- * The job list's views: one list, looked at four ways. They are tabs on /jobs,
+ * The job list's views: one list, looked at three ways. They are tabs on /jobs,
  * and the sidebar's Jobs link opens the one used last on this device.
  *
  * Each view has its own filters, and opens with the ones last picked in it:
  * looking for new work and going back over saved jobs are different tasks, and
  * a filter from the first would hide jobs in the second. Only the search text
  * carries across, so what isn't in one view can be looked for in the next.
+ *
+ * Jobs marked Not interested have no view. Marking one is asking not to see it
+ * again, so Top matches and All leave them out and say how many, and
+ * `status=rejected` lists them within the view it was asked from.
  */
 
-export type JobsView = 'top' | 'all' | 'saved' | 'rejected';
+export type JobsView = 'top' | 'all' | 'saved';
 
 export const JOBS_VIEWS: { view: JobsView; label: string; sort: string; status: string }[] = [
 	{ view: 'top', label: 'Top matches', sort: 'top', status: '' },
 	{ view: 'all', label: 'All', sort: '', status: '' },
-	{ view: 'saved', label: 'Saved', sort: '', status: 'saved' },
-	{ view: 'rejected', label: 'Not interested', sort: '', status: 'rejected' }
+	{ view: 'saved', label: 'Saved', sort: '', status: 'saved' }
 ];
 
 /**
- * Which view the list's `status` and `sort` params show. Null when it is none
+ * Which view the list's `status` and `sort` params show. The jobs marked Not
+ * interested belong to the view they were left out of. Null when it is none
  * of them, as with both marks at once (`status=saved,rejected`), which an
  * older link can still carry.
  */
 export function jobsViewOf(status: string, sort: string): JobsView | null {
-	if (status) {
+	if (status && status !== 'rejected') {
 		return JOBS_VIEWS.find((v) => v.status === status)?.view ?? null;
 	}
 	return sort === 'top' ? 'top' : 'all';
@@ -82,8 +86,7 @@ function cleanFiltersByView(raw: unknown): FiltersByView {
 	return {
 		top: cleanFilters(source.top),
 		all: cleanFilters(source.all),
-		saved: cleanFilters(source.saved),
-		rejected: cleanFilters(source.rejected)
+		saved: cleanFilters(source.saved)
 	};
 }
 

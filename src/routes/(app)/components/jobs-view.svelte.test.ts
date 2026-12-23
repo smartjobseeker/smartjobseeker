@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	jobsView,
 	jobsViewHref,
+	jobsViewOf,
 	rememberJobsFilters,
 	rememberJobsView,
 	restoreJobsView
@@ -25,6 +26,20 @@ describe('the remembered job list', () => {
 		expect(jobsViewHref('all')).toBe('/jobs');
 		expect(jobsViewHref('top')).toBe('/jobs?sort=top');
 		expect(jobsViewHref('saved')).toBe('/jobs?status=saved');
+	});
+
+	it('puts the jobs marked Not interested in the view they were left out of', () => {
+		expect(jobsViewOf('rejected', 'top')).toBe('top');
+		expect(jobsViewOf('rejected', '')).toBe('all');
+		expect(jobsViewOf('saved', '')).toBe('saved');
+		expect(jobsViewOf('saved,rejected', '')).toBeNull();
+	});
+
+	it('ignores a remembered view that is no longer a tab', () => {
+		rememberJobsView('top');
+		localStorage.setItem('sjs.jobs.view', 'rejected');
+		restoreJobsView(PROFILE);
+		expect(jobsView.href).toBe('/jobs?sort=top');
 	});
 
 	it('brings back the view and the filters after a reload', () => {

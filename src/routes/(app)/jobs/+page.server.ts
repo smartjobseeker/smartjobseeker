@@ -28,11 +28,20 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	const profileId = layoutData.selectedProfile.id;
 
 	const filters = parseJobListFilters(url);
-	const page = parseInt(url.searchParams.get('page') || '1');
+	const page = Math.max(1, parseInt(url.searchParams.get('page') || '1') || 1);
 	const limit = JOB_LIST_PAGE_SIZE;
+	const offset = (page - 1) * limit;
 
-	const { jobs, matchesByJobId, savedJobIds, rejectedJobIds, foundForYouJobIds, totalCount, pay } =
-		await listJobs(profileId, filters, page, limit);
+	const {
+		jobs,
+		matchesByJobId,
+		savedJobIds,
+		rejectedJobIds,
+		foundForYouJobIds,
+		totalCount,
+		pay,
+		markedHidden
+	} = await listJobs(profileId, filters, offset, limit);
 	// The page is what shows them; a failed stamp must not cost the page.
 	await markJobsShown(
 		profileId,
@@ -51,8 +60,6 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		orderBy: asc(job_platforms.name)
 	});
 
-	const totalPages = Math.ceil(totalCount / limit);
-
 	// Load user's skill proficiency levels for highlighting
 	const profileSkillLevels = await getProfileSkillLevels(profileId);
 	// A profile with no roles gets early scores, not verdicts (thin-profile.ts).
@@ -62,8 +69,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		jobs,
 		platforms,
 		totalCount,
-		currentPage: page,
-		totalPages,
+		offset,
 		savedJobIds,
 		rejectedJobIds,
 		foundForYouJobIds,
@@ -71,6 +77,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		profileSkillLevels,
 		thinProfile,
 		pay,
+		markedHidden,
 		filters: {
 			status: filters.status,
 			search: filters.search,
