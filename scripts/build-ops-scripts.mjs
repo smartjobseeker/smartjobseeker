@@ -124,6 +124,8 @@ await esbuild.build({
 	// #lib needs no alias: esbuild reads the `imports` field of package.json,
 	// and a subpath import is not a package, so it is bundled, not left external.
 	packages: 'external',
+	// The guide's pages are imported as `./page.md?raw`, which Vite reads as text.
+	loader: { '.md': 'text' },
 	logLevel: 'warning'
 });
 
