@@ -708,9 +708,10 @@
 		color: #111;
 	}
 	/* A role's project, inside the role's body: its line in the weight of a job
-	   title, then its summary. */
+	   title, then its summary. Kept whole, so no page ends on its line alone. */
 	.role-project {
 		margin-top: 7px;
+		break-inside: avoid;
 	}
 	.role-project h3 {
 		margin: 0 0 2px;
