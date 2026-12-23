@@ -144,6 +144,9 @@ export async function createApplicationLetterFollowup(
 				extraVariables = {
 					generationMode: 'review',
 					letterContent: currentLetterContent,
+					// The slot for a brief, which the first turn's review shares: a review
+					// asked for here has none, and an unfilled slot fails the call.
+					additionalContext: '',
 					// review_email names the message the email answers, to check every
 					// question in it got an answer.
 					...(letterRecord.letter_type === 'email'
