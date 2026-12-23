@@ -122,7 +122,7 @@ describe('ConversationTimeline changes view', () => {
 		expect(diff()).toBeNull();
 	});
 
-	it('renders the changes formatted, and as markdown on request', async () => {
+	it('renders the changes formatted', async () => {
 		renderTimeline([
 			turn({ type: 'manual_edit', content: 'I moved **billing** to Postgres.' }),
 			turn({ type: 'manual_edit', content: 'I moved **billing and search** to Postgres.' })
@@ -132,10 +132,6 @@ describe('ConversationTimeline changes view', () => {
 		expect(diff()?.tagName).toBe('DIV');
 		expect(diff()?.querySelector('strong')?.textContent).toBe('billing and search');
 		expect(diff()?.textContent).not.toContain('**');
-
-		await fireEvent.click(screen.getByRole('button', { name: 'Markdown' }));
-		expect(diff()?.tagName).toBe('PRE');
-		expect(diff()?.textContent).toContain('**');
 	});
 });
 

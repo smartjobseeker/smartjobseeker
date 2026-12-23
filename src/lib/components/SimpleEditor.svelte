@@ -87,9 +87,11 @@
 				onUpdate?.(content);
 			},
 			editorProps: {
-				attributes: {
-					class: 'focus:outline-none px-3 py-2'
-				}
+				// Inset from the border it has while it can be edited. Read only it has
+				// none, and its text lines up with what is around it.
+				attributes: () => ({
+					class: editable ? 'focus:outline-none px-3 py-2 min-h-[200px]' : 'focus:outline-none'
+				})
 			}
 		});
 	});
@@ -104,10 +106,6 @@
 				// Discard unsaved edits — restore from canonical `content` prop value.
 				editor.commands.setContent(content, markdown ? { contentType: 'markdown' } : undefined);
 			}
-		}
-		const dom = editor.view?.dom as HTMLElement | undefined;
-		if (dom) {
-			dom.style.minHeight = editable ? '200px' : '';
 		}
 	});
 
@@ -281,10 +279,11 @@
 	<div bind:this={element} class="prose prose-sm max-w-none text-[var(--dash-text)]"></div>
 </div>
 
-<!-- Bubble menu (shown on text selection) -->
+<!-- Bubble menu (shown on text selection). Absolute from the start: hidden, it
+     would otherwise still hold a line open under the text. -->
 <div
 	bind:this={bubbleMenuElement}
-	class="bubble-menu flex items-center gap-0.5 rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-1 py-0.5 shadow-lg"
+	class="bubble-menu absolute flex items-center gap-0.5 rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-1 py-0.5 shadow-lg"
 >
 	{#if editor}
 		<button

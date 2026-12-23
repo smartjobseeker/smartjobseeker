@@ -38,11 +38,9 @@
 	} from '@fortawesome/free-solid-svg-icons';
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
 	import { renderSafeMarkdown } from '#lib/utils/safe-markdown.ts';
-	import { computeDiff } from '#lib/utils/word-diff.ts';
 	import { markdownDiff } from '#lib/utils/markdown-diff.ts';
 	import { onLiveChange, watchLive } from '#lib/components/live-updates.svelte.ts';
 	import { followsAppliedChanges } from '#lib/components/applied-change-editors.ts';
-	import DiffSegments from '#lib/components/DiffSegments.svelte';
 	import { sameText } from '#lib/utils/same-text.ts';
 	import Card from '../../../routes/(app)/components/Card.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
@@ -252,11 +250,6 @@
 	// read arrived as insertions and strikethroughs. Keyed by id, not position, so
 	// a version written after a rewind never inherits its predecessor's toggle.
 	const diffShown = new SvelteSet<number>();
-
-	// The diff as the text reads, formatted, unless asked for the markdown. One
-	// choice for the whole timeline: whoever wants the source wants it on every
-	// version, and a formatted diff cannot show a change in line breaks alone.
-	let diffAsSource = $state(false);
 
 	/*
 	 * Versions written elsewhere.
@@ -819,18 +812,6 @@
 				<div class="px-3 pb-3">
 					{#if !isEditingThis && hasPrevious && !isEditing}
 						<div class="mb-1 flex justify-end gap-1.5">
-							{#if showingDiff}
-								<button
-									type="button"
-									onclick={() => (diffAsSource = !diffAsSource)}
-									title={diffAsSource
-										? 'Show the changes as the text reads'
-										: 'Show the changes in the markdown source'}
-									class="rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]"
-								>
-									{diffAsSource ? 'Formatted' : 'Markdown'}
-								</button>
-							{/if}
 							<button
 								type="button"
 								onclick={() => toggleDiff(entry.versionId)}
@@ -843,35 +824,20 @@
 					{/if}
 					{#if showingDiff}
 						{@const prevContent = getPreviousContent(entryIndex) || ''}
-						{#if diffAsSource}
-							<pre
-								data-diff
-								class="text-xs leading-relaxed whitespace-pre-wrap text-[var(--dash-text)]"><DiffSegments
-									segments={computeDiff(prevContent, entry.content || '')}
-								/></pre>
-						{:else}
-							{@const diff = markdownDiff(prevContent, entry.content || '')}
-							{#if !diff.marked}
-								<p class="mb-2 text-xs text-[var(--dash-text-muted)] italic">
-									No words changed, only line breaks or spacing.
-									<button
-										type="button"
-										onclick={() => (diffAsSource = true)}
-										class="text-[var(--dash-primary)] not-italic hover:underline"
-									>
-										Show as markdown
-									</button>
-								</p>
-							{/if}
-							<!-- `tiptap` for the editor's own text styles (SimpleEditor), so the -->
-							<!-- changes read like the version they are of. -->
-							<div data-diff class="tiptap prose prose-sm max-w-none text-[var(--dash-text)]">
-								<!-- renderSafeMarkdown's output (raw HTML escaped, link schemes allowlisted) -->
-								<!-- with only fixed-class <span>s added around text runs: see markdown-diff.ts. -->
-								<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-								{@html diff.html}
-							</div>
+						{@const diff = markdownDiff(prevContent, entry.content || '')}
+						{#if !diff.marked}
+							<p class="mb-2 text-xs text-[var(--dash-text-muted)] italic">
+								No words changed, only line breaks or spacing.
+							</p>
 						{/if}
+						<!-- `tiptap` for the editor's own text styles (SimpleEditor), so the -->
+						<!-- changes read like the version they are of. -->
+						<div data-diff class="tiptap prose prose-sm max-w-none text-[var(--dash-text)]">
+							<!-- renderSafeMarkdown's output (raw HTML escaped, link schemes allowlisted) -->
+							<!-- with only fixed-class <span>s added around text runs: see markdown-diff.ts. -->
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+							{@html diff.html}
+						</div>
 					{:else}
 						<SimpleEditor
 							content={entry.content || ''}
