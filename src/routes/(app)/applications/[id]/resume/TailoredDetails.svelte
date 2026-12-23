@@ -130,9 +130,13 @@
 						: ''}"
 				>
 					Renders to {lastRun.pages}
-					{lastRun.pages === 1 ? 'page' : 'pages'}{lastRun.pages > lastRun.targetPages
-						? ` — one page would have meant dropping too much, so it kept ${lastRun.pages}`
+					{lastRun.pages === 1 ? 'page' : 'pages'}{lastRun.targetPages !== null &&
+					lastRun.pages > lastRun.targetPages
+						? `: fitting it on ${lastRun.targetPages} would have meant dropping too much`
 						: ''}.
+					{#if lastRun.targetPages === null}
+						A CV has no page limit, so nothing was left out for space.
+					{/if}
 				</p>
 			{/if}
 		</div>

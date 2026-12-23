@@ -10,6 +10,7 @@ import {
 	RECENCY_PENALTY,
 	surfaceScore,
 	DEFAULT_SELECTION,
+	NO_PAGE_LIMIT,
 	PAGE_BUDGETS,
 	PROMOTION_MARGIN,
 	promotionsFor,
@@ -425,6 +426,41 @@ describe('surfacing hidden evidence', () => {
 	});
 });
 
+describe('a CV, which has no page limit', () => {
+	// The same nine lines as each document sees them: 5 is "CV only", 6 is kept
+	// off both, 7 and 8 are tagged for another version.
+	const lines = (doc: 'cv' | 'resume') => [
+		bullet(1, 10, 0.9),
+		bullet(2, 10, 0.2),
+		bullet(3, 10, 0.3),
+		bullet(4, 10, -1.5, { vetoed: true }),
+		bullet(5, 10, 0.8, doc === 'cv' ? {} : { visible: false, templateHeldBack: true }),
+		bullet(6, 10, 0.95, { visible: false, profileOnly: true }),
+		bullet(7, 10, 0.85, { visible: false }),
+		bullet(8, 10, -1.5, { visible: false, vetoed: true })
+	];
+	const printed = (doc: 'cv' | 'resume', budgetChars: number) => {
+		const all = lines(doc);
+		const rows = selectForJob(all, { ...OPTS, budgetChars });
+		const has = (id: number, action: string) =>
+			rows.some((d) => d.entityId === id && d.action === action);
+		return all
+			.filter((c) => (c.visible || has(c.entityId, 'include')) && !has(c.entityId, 'exclude'))
+			.map((c) => c.entityId);
+	};
+
+	it('loses no line to the job or the review, and gains what fits the job', () => {
+		expect(printed('cv', NO_PAGE_LIMIT)).toEqual([1, 2, 3, 4, 5, 7]);
+	});
+
+	it('holds everything a resume for the same job prints, however long that one runs', () => {
+		const cv = printed('cv', NO_PAGE_LIMIT);
+		for (const budget of [100, 250, 400, NO_PAGE_LIMIT]) {
+			expect(cv).toEqual(expect.arrayContaining(printed('resume', budget)));
+		}
+	});
+});
+
 describe('surfaceBar', () => {
 	it('is the median of what prints, never below the floor', () => {
 		const candidates = [bullet(1, 10, 0.2), bullet(2, 10, 0.6), bullet(3, 10, 0.8)];
@@ -758,11 +794,21 @@ describe('what a hold-back costs', () => {
 				bullet(1, 10, 0.3),
 				bullet(2, 10, 0.4),
 				bullet(3, 10, 0.5),
-				bullet(9, 10, 0.99, { visible: false, profileOnly: true, templateHeldBack: true })
+				bullet(9, 10, 0.99, { visible: false, templateHeldBack: true })
 			],
 			OPTS
 		);
 		expect(decisions).toContainEqual(expect.objectContaining({ entityId: 9, action: 'include' }));
+	});
+
+	it('brings a bullet kept off every document back only on the review’s must', () => {
+		const held = bullet(9, 10, 0.99, { visible: false, profileOnly: true });
+		const added = (c: Candidate) =>
+			selectForJob([bullet(1, 10, 0.3), bullet(2, 10, 0.4), c], OPTS).some(
+				(d) => d.entityId === 9 && d.action === 'include'
+			);
+		expect(added(held)).toBe(false);
+		expect(added({ ...held, vouched: true })).toBe(true);
 	});
 });
 

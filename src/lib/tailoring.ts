@@ -264,7 +264,7 @@ export interface SelectionOptions {
 	floor: number;
 	/** Bullets a role keeps no matter what. A role with none reads as padding. */
 	minPerParent: number;
-	/** Rough character budget for the printed document. */
+	/** Rough character budget for the printed document; NO_PAGE_LIMIT trims nothing. */
 	budgetChars: number;
 	/** Name of the skill or theme that pinned a candidate, for the reason line. */
 	pinnedReason?: (candidate: Candidate) => string;
@@ -297,6 +297,23 @@ export interface SelectionOptions {
 export const PAGE_BUDGETS = { one: 1156, two: 3400 };
 
 /**
+ * The budget of a document with no page limit, which a CV is.
+ *
+ * A CV was trimmed to two pages like a resume, and since it prints more to
+ * start with, it lost more: on one application 29 of the base CV's 47 lines
+ * went, and it ended up without lines the resume for the same job printed. A
+ * CV is the full account, so nothing leaves it for room; tailoring decides
+ * what leads and what comes back.
+ *
+ * It is also what makes a CV hold everything the resume does. Both are the
+ * same selection made by the same rules, and the resume is then cut to its
+ * pages: a line only a resume run could bring back would break that, which is
+ * why waitsForMust asks the same of both. Two exceptions are the applicant's
+ * own: a line tagged "resume only", and a switch set by hand.
+ */
+export const NO_PAGE_LIMIT = Infinity;
+
+/**
  * How far over a page target the content may sit and still be aimed at it.
  *
  * Generous, because missing is cheap now: the fit pass renders the result, and
@@ -326,8 +343,10 @@ export const FIT_ATTEMPTS = 3;
  * How many times to walk BACK UP once a document fits.
  *
  * `tightenBudget` overshoots on purpose, so the first budget that fits is
- * usually far below the largest one that would have. Only "does it fit?" was
- * ever asked, and a document that fits with two-fifths of its last page blank
+ * usually far below the largest one that would have. The opening budget is a
+ * guess too, and a low one on the default template: two pages of it were
+ * measured holding 3,807 to 5,135 characters. Only "does it fit?" was ever
+ * asked, and a document that fits with two-fifths of its last page blank
  * answers that question and still fails the applicant.
  *
  * Measured on one tailored version: the tighten pass landed on two pages with
@@ -335,12 +354,14 @@ export const FIT_ATTEMPTS = 3;
  * achievements had been dropped to buy whitespace.
  *
  * Same cost model as FIT_ATTEMPTS — one render each — and it only runs when the
- * tighten pass actually cut something, so the common case pays nothing.
+ * selection left something out, so a document that prints everything pays
+ * nothing.
  *
- * Three, measured rather than reasoned: on that version it took page two from
- * 32 rendered lines to 41 and its achievements from 11 to 14, and raising it to
- * five changed neither number. The bracket converges inside three here, so the
- * extra renders bought nothing.
+ * Three was enough while it only ran between two tightened budgets: on that
+ * version it took page two from 32 rendered lines to 41 and its achievements
+ * from 11 to 14, and five changed neither number. Since 2026-12-23 it also runs
+ * up from an opening budget that fitted, a bracket about twice as wide, so it
+ * gets one more halving.
  *
  * It does NOT reach a full page, and the remaining gap is not attempts. The
  * budget maps onto the selection as a step function — the next budget that
@@ -348,7 +369,7 @@ export const FIT_ATTEMPTS = 3;
  * steps. Closing that needs a different pass: restore from the ranked tail one
  * item at a time until the render refuses. Not built.
  */
-export const LOOSEN_ATTEMPTS = 3;
+export const LOOSEN_ATTEMPTS = 4;
 
 /**
  * When to stop bisecting, in characters.
@@ -732,12 +753,19 @@ export function canSurface(candidate: Candidate): boolean {
  * role, not a line inside it, and the projects a profile already had were all
  * put off documents when they could first print (2026-12). Pricing would have
  * brought them back on every job they read like, which is most of them.
+ *
+ * Anything kept off EVERY document waits too, bullets included (2026-12-23).
+ * Priced at half, such a bullet came back on a resume by reading like the
+ * posting. A CV has no page limit, so nothing would have stopped it there, and
+ * the two have to agree (see NO_PAGE_LIMIT). No golden-set resume printed one,
+ * so the price was protecting nothing.
  */
 export function waitsForMust(candidate: Candidate): boolean {
+	if (candidate.profileOnly) return true;
 	return (
 		(candidate.entityType === OVERRIDE_ENTITIES.sideProject ||
 			candidate.entityType === OVERRIDE_ENTITIES.roleProject) &&
-		(candidate.templateHeldBack === true || candidate.profileOnly === true)
+		candidate.templateHeldBack === true
 	);
 }
 

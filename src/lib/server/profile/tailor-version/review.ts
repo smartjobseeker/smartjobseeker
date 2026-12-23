@@ -7,6 +7,7 @@ import {
 	chooseBudget,
 	DEFAULT_SELECTION,
 	DROPPABLE_ENTITIES,
+	NO_PAGE_LIMIT,
 	PAGE_BUDGETS,
 	PROMOTION_MARGIN,
 	selectForJob,
@@ -434,14 +435,15 @@ export interface PreparedSelection {
 	candidates: Candidate[];
 	ranker: 'semantic' | 'lexical';
 	floor: number;
-	/** One page or two; see chooseBudget. */
+	/** One page or two (chooseBudget) for a resume, NO_PAGE_LIMIT for a CV. */
 	budgetChars: number;
-	targetPages: number;
+	/** The pages a resume is fitted to; null for a CV, which has no limit. */
+	targetPages: number | null;
 	/** What the job is ranked against, which the wording pass reuses. */
 	query: { text: string; skills: string[] };
 	/** The rules and reasons every selection in a run is made with. */
 	options: (budget: number) => SelectionOptions;
-	/** The selection the review is shown. */
+	/** The selection the review is shown, resume-sized for a CV too. */
 	deterministic: Decision[];
 	shortlist: Shortlist;
 	/** What the review prompt is filled with; null when there is nothing to review. */
@@ -548,12 +550,14 @@ export async function prepareSelection(inputs: {
 	const OLD_ENOUGH_TO_SAY = 0.5;
 	const surfacedReason = (c: Candidate) => {
 		const dated = (c.age ?? 0) >= OLD_ENOUGH_TO_SAY ? 'older work, but ' : '';
+		// Nothing makes room on a CV, so there it did not outrank anything.
+		const why = docType === 'cv' ? 'it speaks to this job' : 'it outranks what it displaces here';
 		if (c.profileOnly) {
 			return `${dated}kept off your documents, and this job is about it`;
 		}
 		return c.templateHeldBack
-			? `${dated}kept for your ${otherLabel} only, and it outranks what it displaces here`
-			: `${dated}not on the version this builds on, and it outranks what it displaces here`;
+			? `${dated}kept for your ${otherLabel} only, and ${why}`
+			: `${dated}not on the version this builds on, and ${why}`;
 	};
 	// A single word, so the reason has to carry the whole case: which line it
 	// left, and that the rule was a lookup rather than a verdict on the word.
@@ -571,8 +575,15 @@ export async function prepareSelection(inputs: {
 	// One page or two, decided by how much this applicant has rather than by a
 	// setting they would have to understand. The fit pass then holds the document
 	// to it by rendering, which is the only thing that actually knows.
-	const budgetChars = chooseBudget(candidates);
-	const targetPages = budgetChars === PAGE_BUDGETS.one ? 1 : 2;
+	//
+	// A CV has no page limit. Its review still judges the resume-sized selection:
+	// the verdicts then mean the same on both documents, and the choices it is
+	// asked to make (what is essential, what is no help) are only choices when
+	// room is short.
+	const pageBudget = chooseBudget(candidates);
+	const unlimited = docType === 'cv';
+	const budgetChars = unlimited ? NO_PAGE_LIMIT : pageBudget;
+	const targetPages = unlimited ? null : pageBudget === PAGE_BUDGETS.one ? 1 : 2;
 	// Every selection a run makes is made with the same rules and reasons — the
 	// first, the one after the model, and each the fit pass asks for. They were
 	// three option lists, and the one after the model had lost
@@ -588,7 +599,7 @@ export async function prepareSelection(inputs: {
 		technologyDropReason,
 		restoredParentReason
 	});
-	const deterministic = selectForJob(candidates, options(budgetChars));
+	const deterministic = selectForJob(candidates, options(pageBudget));
 	const shortlist = shortlistFor(candidates, deterministic, floor);
 	const promptVariables = shortlist.text
 		? selectionPromptVariables({

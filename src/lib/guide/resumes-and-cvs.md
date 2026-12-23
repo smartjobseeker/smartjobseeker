@@ -40,6 +40,11 @@ rewrites your words.** It tells you how much of what the job asks for each
 version would print, and lists what it held back so you can put it back in one
 click.
 
+A **resume** is cut to one or two pages, in the language you send it in, so the
+lines that say least to this job go. A **CV** has no page limit: it keeps
+everything the version it's based on shows, leads with what fits the job, and
+adds lines from your other versions that do.
+
 Record which document you sent: months later you can see what the interviewer
 read, and the page warns you when a document leaves out something the job asks
 for.
