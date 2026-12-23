@@ -19,6 +19,7 @@ import {
 } from '#lib/server/ai-chat/capabilities.ts';
 import { requireConversationProfile } from '../../scope';
 import { summarizeProposal } from '#lib/server/ai-chat/proposal-summary.ts';
+import { versionReceipt } from '#lib/server/ai-chat/agent/proposals.ts';
 
 /**
  * GET /api/ai/agent/conversations/:id — full transcript for resuming a thread.
@@ -175,6 +176,8 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 						// `direct` when the gate wrote it without a click (a receipt, not
 						// a card), else the reason it stayed a card, or null.
 						disposition: p.disposition,
+						// A text's new version, shown as a receipt with a link to it.
+						version: versionReceipt(p),
 						undone_at: undone.get(p.id)?.toISOString() ?? null
 					};
 				})

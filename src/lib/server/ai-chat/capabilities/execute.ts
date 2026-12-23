@@ -6,7 +6,7 @@ import { coerceValue, WIRE_TYPES } from '#lib/server/utils/field-kinds.ts';
 import { labelFor } from '../field-changes';
 import type { EditSource } from '../edit-log';
 import { ApplyRefusal } from '../apply-refusal';
-import type { Capability, CapabilityTarget, CapabilityActor } from './types';
+import type { Capability, CapabilityTarget, CapabilityActor, WriteTurn } from './types';
 import { CAPABILITIES } from './registry';
 
 /**
@@ -360,6 +360,8 @@ export async function executeCapability(
 		 * put that text's replacement over whatever changed since.
 		 */
 		expected?: Record<string, unknown>;
+		/** The chat turn the write was made in, for a capability that records it. */
+		turn?: WriteTurn;
 	} = {}
 ): Promise<CapabilityOutcome> {
 	const def = CAPABILITIES[capability];
@@ -373,7 +375,8 @@ export async function executeCapability(
 	// was given and returns nothing. See CapabilityDef.apply.
 	let created: CapabilityTarget | null;
 	try {
-		created = (await def.apply(target, fields, current, actor, { source })) ?? null;
+		created =
+			(await def.apply(target, fields, current, actor, { source, turn: options.turn })) ?? null;
 	} catch (err) {
 		if (err instanceof ApplyRefusal) return { ok: false, reason: 'invalid', error: err.message };
 		throw err;

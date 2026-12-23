@@ -50,6 +50,7 @@
 		DeleteScope,
 		TurnLabels
 	} from '#lib/server/ai-chat/entity-versions.ts';
+	import type { AssistantRequest } from '#lib/texts/assistant-requests.ts';
 
 	type BusyMode = 'generate' | 'advice' | 'auto' | 'followup' | 'review' | 'apply';
 
@@ -64,6 +65,7 @@
 		onSaveVersion,
 		onApplyVersion,
 		onDelete,
+		onAskAssistant,
 		currentContent = null,
 		applyNoun = 'answer',
 		ownVersionEditor = true,
@@ -111,6 +113,13 @@
 		 * affordances; without it the timeline is append-only.
 		 */
 		onDelete?: (versionId: number, scope: DeleteScope) => Promise<void>;
+		/**
+		 * Optional: have the assistant do it, in the chat beside the page, whose
+		 * versions arrive in this timeline. Offered on an empty text and on the
+		 * latest version, next to this component's own AI steps for as long as both
+		 * exist; without it only those show.
+		 */
+		onAskAssistant?: (request: AssistantRequest) => Promise<void>;
 		/** The entity's current committed content, used to mark the live version. */
 		currentContent?: string | null;
 		/** Noun for the apply affordance, e.g. "answer". */
@@ -323,6 +332,16 @@
 		} finally {
 			busy = false;
 			busyMode = null;
+		}
+	}
+
+	/** Not through `run()`: the chat shows the progress, and the page stays usable. */
+	async function askAssistant(request: AssistantRequest) {
+		aiError = null;
+		try {
+			await onAskAssistant?.(request);
+		} catch (e) {
+			aiError = e instanceof Error && e.message ? e.message : 'Network error. Please try again.';
 		}
 	}
 
@@ -910,6 +929,18 @@
 									{/if}
 									AI review
 								</button>
+								{#if onAskAssistant}
+									<button
+										type="button"
+										onclick={() => askAssistant('review')}
+										disabled={busy}
+										title="Opens the assistant beside this page"
+										class="flex items-center gap-1 rounded border border-[var(--dash-primary)]/50 px-2 py-1 text-xs text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-primary-light)] disabled:cursor-not-allowed disabled:opacity-50"
+									>
+										<FontAwesomeIcon icon={faComments} class="h-2.5 w-2.5" />
+										Review with assistant
+									</button>
+								{/if}
 							{/if}
 							{@render deleteActions(entry, entryIndex)}
 							{#if onApplyVersion && !isCurrentAnswer}
@@ -1200,6 +1231,37 @@
 		{/if}
 	</div>
 {/snippet}
+
+{#if onAskAssistant && lastContentIndex === -1 && !currentContent?.trim()}
+	<Card padding="md">
+		<div role="group" aria-label="With your assistant" class="flex flex-wrap items-center gap-2">
+			<p class="mr-auto text-sm text-[var(--dash-text)]">
+				With your assistant
+				<span class="block text-xs text-[var(--dash-text-muted)]">
+					It opens beside this page, and what it writes appears here.
+				</span>
+			</p>
+			<button
+				type="button"
+				onclick={() => askAssistant('draft')}
+				disabled={busy}
+				class="flex items-center gap-1.5 rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+			>
+				<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
+				Write a draft
+			</button>
+			<button
+				type="button"
+				onclick={() => askAssistant('advice')}
+				disabled={busy}
+				class="flex items-center gap-1.5 rounded-lg border border-[var(--dash-primary)] px-3 py-1.5 text-xs text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-primary-light)] disabled:cursor-not-allowed disabled:opacity-50"
+			>
+				<FontAwesomeIcon icon={faComments} class="h-3 w-3" />
+				Get advice
+			</button>
+		</div>
+	</Card>
+{/if}
 
 <!-- Before the first turn the composer IS the page, so it gets a card to sit
      in; once the timeline is above it, it reads as the thread's input line. -->

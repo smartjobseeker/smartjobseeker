@@ -51,6 +51,8 @@ export interface ProposalOutcome {
 	/** The row an accepted add created, where one did. */
 	createdRow?: { id: number; label: string } | null;
 	applied: boolean;
+	/** For a text's new version, which one it became: "Version 4". */
+	version?: string | null;
 	/** Applied, then taken back from the receipt or the changes feed. */
 	undone?: boolean;
 }
@@ -87,6 +89,15 @@ function isAdd(capability: string): boolean {
 }
 
 function describe(proposal: ProposalOutcome): string {
+	// Before the adds, whose rule is never to propose the same one again: a text
+	// takes as many versions as they ask for.
+	if (proposal.version) {
+		return (
+			`${proposal.capability} (${proposal.target.label}): ADDED to the page as ` +
+			`${proposal.version}. Where that text is open now, its newest version is printed ` +
+			`above, and a further change is another version starting from it.`
+		);
+	}
 	// Said before the applied cases, because it overrides them: the change
 	// happened and was then removed, so nothing of it is in the record now. It is
 	// the applicant's call, and proposing it again unasked argues with it.

@@ -25,6 +25,7 @@ import type {
 } from './generation-context';
 import { LIST_PIPELINE_BUDGET_CHARS } from './application-pipeline';
 import type { PageScope } from './page-scope';
+import { type OpenText, type OpenTextKind, resolveOpenText, UNSTARTED_TEXT } from './open-text';
 import {
 	CAPABILITY_PROMPT_BUDGET_CHARS,
 	type Capability,
@@ -119,6 +120,11 @@ export interface RouteScope {
 	 * trying to infer it.
 	 */
 	sourceOptions?: SourceOptions;
+	/**
+	 * The text this page is an editor for, on an application: which kind, and
+	 * the param holding its id. See open-text.ts.
+	 */
+	text?: { kind: OpenTextKind; param: string };
 	/**
 	 * What this page is, in prose, for the model. Every route states its own —
 	 * including the ones sharing a scope object, because two pages can want the
@@ -529,6 +535,22 @@ const ROUTE_SCOPES: Record<string, RouteScope> = {
 			subject: 'that application'
 		}
 	},
+	'/applications/[id]/texts/[letterId]': {
+		...APPLICATION_SCOPE,
+		text: { kind: 'letter', param: 'letterId' },
+		hint: {
+			page: 'the page of one text on an application: a letter, an email or a cheat sheet',
+			subject: 'that text, and the application it is for'
+		}
+	},
+	'/applications/[id]/texts/questions/[qid]': {
+		...APPLICATION_SCOPE,
+		text: { kind: 'question', param: 'qid' },
+		hint: {
+			page: 'the page of one application question and their answer to it',
+			subject: 'that answer, and the application it is for'
+		}
+	},
 	'/jobs/[id]': {
 		entity: 'job',
 		param: 'id',
@@ -701,6 +723,19 @@ async function resolveEntity(
 	}
 
 	return (await profileMaySeeJob(id, profileId)) ? { type: 'job', id } : null;
+}
+
+/** The text the page is an editor for, when it is this profile's and on this application. */
+async function openTextOn(
+	scope: RouteScope,
+	params: Record<string, string>,
+	entity: ContextEntity | null,
+	actor: { profileId: number; isStaff: boolean }
+): Promise<OpenText | null> {
+	if (!scope.text || entity?.type !== 'application') return null;
+	const id = Number(params[scope.text.param]);
+	if (!Number.isInteger(id) || id <= 0) return null;
+	return resolveOpenText(scope.text.kind, id, entity.id, actor);
 }
 
 /**
@@ -890,9 +925,16 @@ export async function resolveChatContext(opts: {
 	history?: string[];
 	/** Sized as the prose block when absent; see AdmissionMeasure. */
 	admission?: AdmissionMeasure;
+	/**
+	 * Whether the turn can write the text open on the page: only the agent's
+	 * can. The JSON chat has no block to say it in and no way to add a version.
+	 */
+	writesOpenText?: boolean;
 }): Promise<{
 	context: GenerationContextOption;
 	capabilities: LiveCapability[];
+	/** The prompt's block about the text open on the page, "" where there is none. */
+	openText: string;
 	/**
 	 * Why those and not others — every tier that was resolved, admitted or
 	 * dropped. Staff-only diagnostics; see capability-record.ts.
@@ -933,11 +975,15 @@ export async function resolveChatContext(opts: {
 	const recent = window.join('\n');
 	const tiers = tieredCapabilities(scope);
 
-	const [subject, always, ...children] = await Promise.all(
+	const text = opts.writesOpenText ? await openTextOn(scope, opts.params, entity, actor) : null;
+
+	const [pageSubject, always, ...children] = await Promise.all(
 		[tiers.subject, EVERY_PAGE_CAPABILITIES, ...namedChildrenFirst(tiers.children, window)].map(
 			(group) => resolveCapabilities(group, entity, actor, { message: recent })
 		)
 	);
+
+	const subject = text ? [text.live, ...pageSubject] : pageSubject;
 
 	// Three tiers, in the order they may be given up. The page's subject never
 	// is, and nor is what every page offers. Its child collections come next,
@@ -983,6 +1029,11 @@ export async function resolveChatContext(opts: {
 			// to the user, who can then narrow what they need. See droppedNote.
 			output: 'reply'
 		},
-		capabilities
+		capabilities,
+		openText:
+			text?.prompt ??
+			(opts.writesOpenText && entity && scope.text && opts.params[scope.text.param] === 'new'
+				? UNSTARTED_TEXT
+				: '')
 	};
 }

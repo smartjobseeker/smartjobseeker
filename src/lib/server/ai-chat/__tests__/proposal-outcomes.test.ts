@@ -98,4 +98,18 @@ describe('renderProposalOutcomes', () => {
 		// fresh and authorized. Where they disagree, they win.
 		expect(renderProposalOutcomes([ADDED])).toContain('capability blocks of the current turn');
 	});
+
+	it('lets a text take another version, unlike an entry that was added', () => {
+		const block = renderProposalOutcomes([
+			{
+				...ADDED,
+				capability: 'add_letter_version',
+				target: { id: 3, label: 'Cover letter' },
+				createdRow: { id: 90, label: 'Version 4' },
+				version: 'Version 4'
+			}
+		]);
+		expect(block).toContain('ADDED to the page as Version 4');
+		expect(block).not.toContain('never propose adding it again');
+	});
 });

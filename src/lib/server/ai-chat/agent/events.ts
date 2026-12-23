@@ -6,6 +6,7 @@
  */
 import { CAPABILITIES, type Capability } from '#lib/server/ai-chat/capabilities.ts';
 import { isMcpCapability } from '#lib/server/mcp/tools.ts';
+import { isTextCapability } from '#lib/server/ai-chat/text-version-capabilities.ts';
 
 export type TurnNode = 'prepare' | 'agent' | 'tools' | 'finish';
 
@@ -56,6 +57,7 @@ export function describeToolCall(call: { name: string; args: Args }): string {
 		const verb = call.name.startsWith('list_') ? 'Listing' : 'Reading';
 		return `${verb} ${describeRead(call)}`;
 	}
+	if (isTextCapability(call.name)) return 'Writing a new version';
 	if (isMcpCapability(call.name)) {
 		return `Proposing a change: ${CAPABILITIES[call.name as Capability].title}`;
 	}

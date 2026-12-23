@@ -110,7 +110,7 @@ export const APP_AREAS: readonly AppArea[] = [
 	{
 		name: 'Application documents',
 		path: '/applications',
-		what: "tailored CVs and cover letters, written by the app on an application's own tabs"
+		what: "CVs tailored to a job, made by the app on the application's own tabs"
 	},
 	{
 		name: 'Stories',
@@ -244,13 +244,13 @@ export const ACTED_ON_AREAS: readonly AppArea[] = [
  * ones the chat cannot reach.
  *
  * This manifest describes what the ASSISTANT can do. The text-version verbs are
- * in the registry because MCP writes through it, but they resolve from no page:
- * a letter, a story and a cheat sheet each have a conversational editor of
- * their own, which is where a person does this in the app. Listing them here
- * would promise the chat a verb it can never offer — the opposite of the gap
- * this block exists to close, and worse than it, because "your app cannot do
- * that" sends someone looking while "I can do that" does not. The pages
- * themselves are named in APP_AREAS, which is the honest answer.
+ * in the registry because MCP writes through it, and the chat has two of the
+ * five, for a letter and an answer on their own page (open-text.ts). Those two
+ * have one line of their own below. Listing the other three here would promise
+ * the chat a verb it can never offer — the opposite of the gap this block
+ * exists to close, and worse than it, because "your app cannot do that" sends
+ * someone looking while "I can do that" does not. Their pages are named in
+ * APP_AREAS, which is the honest answer.
  *
  * The commit verbs (`use_<kind>_version`) drop out on exactly those terms.
  * Their button is the one in that same editor, three lines under the version it
@@ -376,6 +376,7 @@ export function formatAbilityManifest(areas: readonly AppArea[] = APP_AREAS): st
 		groups.application.length
 			? `- On an application's own page: ${groups.application.join(' · ')}.`
 			: '',
+		`- On a letter's or an answer's own page there: write a new version of it.`,
 		`- On each profile page listed above: correct or add an entry. Hiding or ` +
 			`unhiding one is offered on ${join(hideable)} only.`,
 		groups.basicInfo.length

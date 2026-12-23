@@ -113,6 +113,14 @@ export interface CapabilityActor {
 	isStaff: boolean;
 }
 
+/** The chat turn a write was made in. */
+export interface WriteTurn {
+	/** What the user typed, or null when a button on the page asked. */
+	request: string | null;
+	/** The turn's first `ai_chats` row. */
+	aiChatId: number;
+}
+
 export interface CapabilityDef {
 	/** Shown in the prompt's capability list and on the proposal card. */
 	title: string;
@@ -343,8 +351,11 @@ export interface CapabilityDef {
 		 * Last and optional, so the capabilities that leave that to the edit log
 		 * do not name it. Only `edit_directives` reads it: a directive carries its
 		 * source on the row, where the page that lists them shows it.
+		 *
+		 * `turn` is the chat turn behind a text version, which the text's timeline
+		 * shows and scores as its own; see chat-text-versions.ts.
 		 */
-		context?: { source: EditSource }
+		context?: { source: EditSource; turn?: WriteTurn }
 	): Promise<CapabilityTarget | void>;
 	/**
 	 * What an undo of this write would need to know, when that isn't "the old

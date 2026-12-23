@@ -190,6 +190,22 @@ describe('what it writes', () => {
 		expect(recordVersion.mock.calls[0][1].userRequest).toBeUndefined();
 	});
 
+	it('is the app’s own revision from the chat, with what they typed there', async () => {
+		await letterVerb.apply(
+			LETTER,
+			{ letter_content: 'A tighter opening.', letter_note: 'Shorter.' },
+			{ text: 'old' },
+			ACTOR,
+			{ source: 'chat', turn: { request: 'Make it shorter', aiChatId: 77 } }
+		);
+		expect(recordVersion.mock.calls[0][1]).toMatchObject({
+			source: 'ai_revision',
+			userRequest: 'Make it shorter',
+			aiChatId: 77,
+			aiFeedback: 'Shorter.'
+		});
+	});
+
 	it('stores a story as canonical STAR markdown', async () => {
 		await storyVerb.apply(
 			STORY,

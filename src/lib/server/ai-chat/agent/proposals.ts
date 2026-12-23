@@ -15,6 +15,7 @@ import {
 	fieldsFromChanges,
 	type LiveCapability
 } from '#lib/server/ai-chat/capabilities.ts';
+import { isTextCapability } from '#lib/server/ai-chat/text-version-capabilities.ts';
 import { traceStep } from '#lib/server/monitoring/telemetry.ts';
 
 /** A validated proposal, ready to store against the assistant turn. */
@@ -24,7 +25,7 @@ export type StoredProposal = {
 	fields: Record<string, unknown>;
 	/** What those fields hold right now, so the diff survives being applied. */
 	previous: Record<string, unknown>;
-	target: { id: number; label: string };
+	target: { id: number; label: string; path?: string };
 };
 
 /** One proposal as the model put it, before any of it is trusted. */
@@ -229,6 +230,35 @@ export function dedupeProposals(proposals: StoredProposal[]): StoredProposal[] {
 		seen.add(key);
 		return true;
 	});
+}
+
+/**
+ * The turn's versions of one text cut to the last. A second one replaces the
+ * first, which nobody has seen and the reply does not describe; `dedupeProposals`
+ * would keep the first.
+ */
+export function lastTextVersions<T extends { proposal: StoredProposal }>(proposed: T[]): T[] {
+	return proposed.filter(
+		({ proposal }, i) =>
+			!isTextCapability(proposal.capability) ||
+			!proposed
+				.slice(i + 1)
+				.some(
+					(later) =>
+						later.proposal.capability === proposal.capability &&
+						later.proposal.target.id === proposal.target.id
+				)
+	);
+}
+
+/** The version a proposal became, for its receipt: its name and the page it is on. Null for any other. */
+export function versionReceipt(proposal: {
+	disposition: string | null;
+	created_row: { label: string } | null;
+	target: { path?: string };
+}): { label: string; path: string } | null {
+	if (proposal.disposition !== 'version' || !proposal.target.path) return null;
+	return { label: proposal.created_row?.label ?? 'A new version', path: proposal.target.path };
 }
 
 /**

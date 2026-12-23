@@ -9,7 +9,9 @@
 	import Card from '../../../../../components/Card.svelte';
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
+	import { assistantRequest } from '#lib/texts/assistant-requests.ts';
 	import type { DeleteScope, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
+	import { askAssistant } from '../../../../../components/agent-chat-state.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -233,6 +235,7 @@
 		{onSaveVersion}
 		{onApplyVersion}
 		{onDelete}
+		onAskAssistant={async (request) => askAssistant(assistantRequest(request, 'answer'))}
 		autoMode={true}
 		currentContent={question.answer}
 		generating={data.generating}

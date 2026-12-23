@@ -35,9 +35,10 @@ const LOGGABLE = 'add_activity_record';
  * What became of one proposal, as stored in `agent_message_proposals.disposition`:
  * `direct`, the gate's rule for a card, `unmarked` for a turn without paste
  * marks, or `refused` when the gate passed it and the write turned it down.
+ * `version` is a text's new version, which asks no gate (chat-text-versions.ts).
  */
 export type Disposition =
-	'direct' | Exclude<DirectWriteRule, 'capability'> | 'unmarked' | 'refused';
+	'direct' | 'version' | Exclude<DirectWriteRule, 'capability'> | 'unmarked' | 'refused';
 
 /** One of the turn's proposals, as stored a moment ago. */
 export interface TurnProposal {

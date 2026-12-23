@@ -226,3 +226,17 @@ describe('withoutProfileId', () => {
 		expect(withoutProfileId(tool)).toEqual(tool);
 	});
 });
+
+describe('the version tool of the open text', () => {
+	it('is the chat’s own wording, and is measured as such', async () => {
+		const open = [live('add_letter_version', 3, 'Cover letter')];
+		const { definitions } = await chatToolSet(open as never, actor);
+		const tool = definitions.find((d) => d.name === 'add_letter_version')!;
+		expect(tool.description).toContain('open on this page');
+		expect(tool.description).not.toContain('latest_is_current');
+		expect(JSON.stringify(tool.parameters)).not.toContain('letter_note');
+
+		const size = await agentAdmission(actor).sizer(['add_letter_version']);
+		expect(size(open as never)).toBeGreaterThan(0);
+	});
+});

@@ -62,6 +62,7 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 		// Sized as the chat that will answer is sent them, so the list is the one
 		// its turn admits: tools for the agent, the prose block for the JSON chat.
 		admission: config.assistantAgent ? agentAdmission(actor) : undefined,
+		writesOpenText: config.assistantAgent,
 		// No message: this runs before the user has typed one. The only thing it
 		// costs is the section matcher, which narrows a long list to the rows a
 		// message named — with nothing named, a page keeps its own capabilities

@@ -17,6 +17,11 @@ import type {
 	LiveCapability
 } from '#lib/server/ai-chat/capabilities.ts';
 import type { AdmissionMeasure } from '#lib/server/ai-chat/chat-context.ts';
+import { openTextTool } from '#lib/server/ai-chat/open-text.ts';
+import {
+	isTextCapability,
+	kindForTextCapability
+} from '#lib/server/ai-chat/text-version-capabilities.ts';
 import {
 	chatReadTools,
 	withoutProfileId,
@@ -101,6 +106,15 @@ function singleType(property: Record<string, unknown>): Record<string, unknown> 
 	return { ...property, type: property.type.find((type) => type !== 'null') };
 }
 
+/** A write tool as the chat binds it: the MCP tool, or the open text's own (open-text.ts). */
+function chatWriteTool(tool: McpTool): ToolDefinition {
+	if (isTextCapability(tool.name)) {
+		const kind = kindForTextCapability(tool.name);
+		if (kind === 'letter' || kind === 'question') return openTextTool(tool.name, kind);
+	}
+	return toolDefinition(withoutProfileId(tool));
+}
+
 /**
  * The tool set for one turn.
  *
@@ -118,11 +132,12 @@ export async function chatToolSet(
 		(tool) => !(options.anonymous && tool.name === 'read_profile_section')
 	);
 	const capabilities = live.map((c) => c.capability);
-	const writes = (
-		await writeToolsFor(capabilities, { profileId: actor.profileId, isStaff: actor.isStaff })
-	).map(withoutProfileId);
+	const writes = await writeToolsFor(capabilities, {
+		profileId: actor.profileId,
+		isStaff: actor.isStaff
+	});
 	return {
-		definitions: [...reads, ...writes].map(toolDefinition),
+		definitions: [...reads.map(toolDefinition), ...writes.map(chatWriteTool)],
 		reads: reads.map((tool) => tool.name),
 		writes: capabilities
 	};
@@ -154,9 +169,7 @@ export function agentAdmission(actor: CapabilityActor): AdmissionMeasure {
 				profileId: actor.profileId,
 				isStaff: actor.isStaff
 			});
-			const byName = new Map(
-				writes.map((tool) => [tool.name, toolDefinition(withoutProfileId(tool))])
-			);
+			const byName = new Map(writes.map((tool) => [tool.name, chatWriteTool(tool)]));
 			return (live: LiveCapability[]) =>
 				JSON.stringify([
 					...reads,

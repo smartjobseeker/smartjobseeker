@@ -233,11 +233,9 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 	return {
 		title: `Write a new version of a ${def.noun}`,
 
-		// Addressed by id, never by page. Each of these texts has a conversational
-		// editor of its own — this mechanism is that editor's — so there is no page
-		// entity that resolves to one and nothing for the chat to offer. Null is
-		// the honest answer rather than an oversight: MCP resolves through
-		// `mcp/entities.ts`, which is asked first and never falls through to this.
+		// Addressed by id, never by page entity: MCP resolves through
+		// `mcp/entities.ts`, and the chat, on the page of a letter or an answer,
+		// through `open-text.ts`. Neither falls through to this.
 		resolve: async () => null,
 
 		authorize: async (target, actor) =>
@@ -303,7 +301,7 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 			return { ok: true };
 		},
 
-		apply: async (target, fields, current) => {
+		apply: async (target, fields, current, _actor, context) => {
 			const proposed = normalizeForKind(kind, String(fields[content]).trim());
 			const written = typeof fields[note] === 'string' ? fields[note].trim() : '';
 
@@ -321,11 +319,16 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 			await recordVersion(def.versions, {
 				entityId: target.id,
 				content: proposed,
-				source: AGENT_SOURCE,
-				// Never `userRequest`: that field renders as the applicant's own
-				// message in the timeline — editable, resendable — and what they asked
-				// an outside agent for was not said in this thread. The same mistake
-				// was made once with review turns; see application-letter-followup.ts.
+				// The app's own assistant writes as the page's editor does.
+				source: context?.source === 'chat' ? 'ai_revision' : AGENT_SOURCE,
+				// Only from the app's own chat: `userRequest` renders as the
+				// applicant's own message in the timeline, editable and resendable, and
+				// what they asked an outside agent for was not said here. The same
+				// mistake was made once with review turns; see
+				// application-letter-followup.ts.
+				...(context?.turn
+					? { userRequest: context.turn.request, aiChatId: context.turn.aiChatId }
+					: {}),
 				aiFeedback: written || null
 			});
 		},

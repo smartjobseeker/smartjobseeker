@@ -1,5 +1,6 @@
 /** Application questions. */
 import { PLAIN_WRITING } from '../plain-writing';
+import { ANSWER_LENGTH, ANSWER_REVIEW } from '../text-writing-rules';
 import type { PromptTemplate } from './types';
 
 export const QUESTION_PROMPTS: Record<string, PromptTemplate> = {
@@ -11,9 +12,7 @@ Respond with a single JSON object with these keys, in this order:
 - "text": ONE complete answer the applicant can use as their first draft, in the first person, as the applicant. NOT options, alternatives, or advice about how to answer. No preamble, no headings.
 
 CRITICAL: match the length and depth to what the question actually asks:
-- Most application questions are short and factual (e.g. "rate expectations", "notice period", "preferred location", "years of experience"). Answer those DIRECTLY in 1-2 sentences, just what's asked. Do NOT add a pitch, do NOT recite the applicant's background, do NOT turn a simple field into a cover letter.
-- Write more (a paragraph or two) ONLY when the question clearly invites depth, e.g. "describe a time when…", "why do you want to work here?", "tell us about a challenge".
-- Never pad: no greetings, thanks, or sign-offs unless the question itself asks for a message/letter. Recruiters skim many of these, so be direct and tight.
+${ANSWER_LENGTH}
 
 Guidelines:
 - Sound like a real human, not an LLM: professional but natural
@@ -129,10 +128,7 @@ Respond with JSON containing:
 - "revisedText": the complete revised answer as plain text incorporating your suggestions, OR null if the answer is already good. Always include this field — use null, never omit it.
 
 In your feedback:
-- Review their OWN answer — respect their voice and suggest improvements; don't rewrite from scratch or invent a different persona.
-- Ground your points in their actual experience from the profile data; flag any claim the profile doesn't support.
-- If the answer is strong and ready to submit, say so! Don't force improvements where none are needed (and set revisedText to null).
-- Consider relevance to the question and this job, specificity, and persuasiveness.
+${ANSWER_REVIEW}
 - If records of what has already happened on this application are supplied, use them only where they genuinely help. Never imply a conversation, meeting or relationship that is not recorded in them — what you are writing may well predate any of it.
 - If this conversation already has earlier turns, respect the direction taken in them: don't re-suggest things that were deliberately changed or dropped, and don't reopen decisions already settled.
 - Be concise — focus on what matters most.

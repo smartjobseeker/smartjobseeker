@@ -15,7 +15,9 @@ export const ASSISTANT_PROMPTS: Record<string, PromptTemplate> = {
 	 * what the spike's runs settled (the plan, § The spike, Result): read
 	 * before describing, since the index is trimmed; record what the user
 	 * reports; say proposed, never done. `{{pageIds}}` names the page's own
-	 * rows for the tools that take an id.
+	 * rows for the tools that take an id. `{{openText}}` is the letter or the
+	 * answer open on the page, with how to work on it (open-text.ts); "" on
+	 * every other page.
 	 *
 	 * A key of its own for the trial on dev (SJS_ASSISTANT_AGENT), so that
 	 * with the flag off the chat renders today's prompt to the byte. It
@@ -58,6 +60,8 @@ ${PLAIN_WRITING}
 {{pageScope}}
 
 {{pageIds}}
+
+{{openText}}
 
 {{jobDetails}}
 

@@ -20,6 +20,8 @@
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
 	import CopyButton from './CopyButton.svelte';
 	import ProposalCard, { type Proposal } from './ProposalCard.svelte';
+	import VersionReceipt from './VersionReceipt.svelte';
+	import { refreshLive } from '#lib/components/live-updates.svelte.ts';
 	import CapabilityTrace from './CapabilityTrace.svelte';
 	import type { CapabilityRecord } from '#lib/server/ai-chat/capability-record.ts';
 	import type { ReadRecord } from '#lib/server/documents/retrieval-record.ts';
@@ -38,6 +40,8 @@
 		faXmark
 	} from '@fortawesome/free-solid-svg-icons';
 
+	/** A card, or, with `version`, a text's new version that is on its page already. */
+	type ChatProposal = Proposal & { version?: { label: string; path: string } | null };
 	type ChatMessage = {
 		role: 'user' | 'assistant';
 		content: string;
@@ -45,7 +49,7 @@
 		 * Edits this turn suggested, each awaiting its own decision. A turn asked
 		 * to fix a field and rewrite a text proposes both, as two cards.
 		 */
-		proposals?: Proposal[];
+		proposals?: ChatProposal[];
 		/**
 		 * What the turn read before answering, in the user's terms (the agent's
 		 * turns only; see planning/ASSISTANT-AGENT.md). Shown as a line under
@@ -67,7 +71,7 @@
 		conversation_id: number;
 		title: string | null;
 		message_id: number;
-		proposals?: Proposal[];
+		proposals?: ChatProposal[];
 		reads?: { tool: string; label: string }[];
 		capabilityRecord?: CapabilityRecord;
 		readRecords?: ReadRecord[];
@@ -177,10 +181,25 @@
 	// profile id, so consuming the one-shot before layout data resolved would
 	// spend it on a request that cannot be made and never retry.
 	let restored = false;
+	let restoring: Promise<void> | undefined;
 	$effect(() => {
 		if (!isOpen || restored || !profileId) return;
 		restored = true;
-		restoreFromPointer();
+		restoring = restoreFromPointer();
+	});
+
+	// A page's button asked something (askAssistant). Sent once the thread it
+	// continues is back, or it would start another one beside it.
+	$effect(() => {
+		const message = agentChatState.asked;
+		if (!isOpen || !profileId || message === null) return;
+		agentChatState.asked = null;
+		untrack(async () => {
+			view = 'chat';
+			await restoring;
+			if (!sending) await send(message);
+			else if (!input.trim()) input = message;
+		});
 	});
 
 	/**
@@ -466,17 +485,20 @@
 		}
 	}
 
-	async function send() {
-		const text = input.trim();
+	/** Send what is typed, or a message a page's button asks, which leaves the typing alone. */
+	async function send(asking?: string) {
+		const text = (asking ?? input).trim();
 		if (!text || sending) return;
 		if (!profileId) {
 			errorMsg = 'No profile selected.';
 			return;
 		}
 		errorMsg = '';
-		input = '';
-		const marks = pasted;
-		pasted = [];
+		const marks = asking === undefined ? pasted : [];
+		if (asking === undefined) {
+			input = '';
+			pasted = [];
+		}
 		messages = [...messages, { role: 'user', content: text }];
 		sending = true;
 		const asked = ++thread;
@@ -552,7 +574,10 @@
 	 * beside the panel is very often that timeline.
 	 */
 	async function showLoggedEntries(data: ReplyPayload) {
-		if ((data.proposals ?? []).some((p: Proposal) => p.disposition === 'direct')) {
+		// A version shows itself on its text's page, which follows the live stamp
+		// and waits while the user is editing there. This only saves the wait.
+		if ((data.proposals ?? []).some((p) => p.version)) void refreshLive();
+		if ((data.proposals ?? []).some((p) => p.disposition === 'direct')) {
 			await refreshAll();
 			afterAppliedChange();
 		}
@@ -607,6 +632,18 @@
 
 	function closeChat() {
 		agentChatState.open = false;
+	}
+
+	/** Show a page the chat may be standing in front of, or on another one. */
+	async function openPage(path: string) {
+		if (page.url.pathname === path) {
+			if (isDesktopChat()) await setMode('side');
+			else closeChat();
+			return;
+		}
+		// The server wrote the path, from the row's own id.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
+		await goto(path);
 	}
 
 	const shortcut = browser && /Mac|iP/.test(navigator.platform) ? '⌘J' : 'Ctrl+J';
@@ -922,7 +959,15 @@
 											{@html renderSafeMarkdown(msg.content)}
 										</div>
 										{#each msg.proposals ?? [] as proposal (proposal.id)}
-											<ProposalCard {proposal} />
+											{#if proposal.version}
+												<VersionReceipt
+													version={proposal.version}
+													text={proposal.target.label}
+													onOpen={openPage}
+												/>
+											{:else}
+												<ProposalCard {proposal} />
+											{/if}
 										{/each}
 										{#if msg.reads?.length}
 											<p class="mt-1 px-1 text-[11px] text-[var(--dash-text-muted)]">
@@ -971,7 +1016,7 @@
 						/>
 						<button
 							type="button"
-							onclick={send}
+							onclick={() => send()}
 							disabled={sending || !input.trim()}
 							class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--dash-primary)] text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
 							aria-label="Send"

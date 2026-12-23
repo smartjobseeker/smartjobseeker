@@ -160,6 +160,12 @@ vi.mock('#lib/server/ai-chat/capabilities.ts', () => ({
 	renderCapabilityPrompt: () => 'CAPABILITY BLOCK'
 }));
 
+// Reached through the proposal checks, which only ask it whether a capability
+// writes a text; its own imports go to tables this file does not mock.
+vi.mock('#lib/server/ai-chat/text-version-capabilities.ts', () => ({
+	isTextCapability: (name: string) => /^add_(?:letter|question)_version$/.test(name)
+}));
+
 // The direct-write gate and the product scores, mocked so the route's wiring
 // can be read: what it hands the gate, and what it answers and scores with.
 // The gate's own behaviour is ai-chat/__tests__/direct-log.test.ts.

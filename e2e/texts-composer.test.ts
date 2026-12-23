@@ -91,8 +91,11 @@ describe('texts composer — no AI thread yet', () => {
 		await b.page.waitForLoadState('networkidle');
 
 		// Pre-thread only: these are what disappear once a conversation exists.
-		expect(await b.page.getByRole('button', { name: 'Write a draft' }).isVisible()).toBe(true);
-		expect(await b.page.getByRole('button', { name: 'Get advice' }).isVisible()).toBe(true);
+		// The last of each: the assistant's own two sit above the composer.
+		expect(await b.page.getByRole('button', { name: 'Write a draft' }).last().isVisible()).toBe(
+			true
+		);
+		expect(await b.page.getByRole('button', { name: 'Get advice' }).last().isVisible()).toBe(true);
 		// In autoMode the same Send drives the first turn as well as followups.
 		expect(await b.page.getByRole('button', { name: 'Send to AI' }).isVisible()).toBe(true);
 	});
@@ -110,7 +113,9 @@ describe('texts composer — no AI thread yet', () => {
 		// the turn is still unstarted, which the starter chips prove.
 		await composer.fill('Keep it under 100 words.');
 		expect(await composer.inputValue()).toBe('Keep it under 100 words.');
-		expect(await b.page.getByRole('button', { name: 'Write a draft' }).isVisible()).toBe(true);
+		expect(await b.page.getByRole('button', { name: 'Write a draft' }).last().isVisible()).toBe(
+			true
+		);
 	});
 
 	it('grows the brief box with the text and caps it', async () => {

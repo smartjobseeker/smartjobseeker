@@ -18,6 +18,8 @@ export const agentChatState = $state({
 	mode: 'side' as ChatMode,
 	/** The width asked for. What fits is `chatPanel().width`. */
 	width: DEFAULT_PANEL_WIDTH,
+	/** A message a page wants sent, until AgentChat takes it. See `askAssistant`. */
+	asked: null as string | null,
 	/** Kept by AgentChat; undefined on the server, where the chat is closed. */
 	windowWidth: undefined as number | undefined
 });
@@ -45,6 +47,17 @@ export function chatPanelWidth(): number {
 /** How far the page moves over for it: nothing when the panel lies on top. */
 export function chatPageInset(): number {
 	return chatPanel().pushes ? chatPanelWidth() : 0;
+}
+
+/**
+ * Ask the assistant from a button on a page: the chat opens beside that page
+ * and sends the message as the user. What it does shows on the page, so on a
+ * desktop it never opens over it.
+ */
+export function askAssistant(message: string) {
+	if (isDesktopChat()) agentChatState.mode = 'side';
+	agentChatState.open = true;
+	agentChatState.asked = message;
 }
 
 const LAYOUT_KEY = 'sjs:agentChat:layout';

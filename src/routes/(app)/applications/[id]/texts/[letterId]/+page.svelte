@@ -11,7 +11,9 @@
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
 	import ConfirmModal from '../../../../profile/components/ConfirmModal.svelte';
 	import { LETTER_TYPE_LABELS, letterLabel } from '#lib/texts/letter-label.ts';
+	import { type AssistantRequest, assistantRequest } from '#lib/texts/assistant-requests.ts';
 	import type { DeleteScope, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
+	import { askAssistant } from '../../../../components/agent-chat-state.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -183,6 +185,13 @@
 		// turn (which may draft or just advise; close enough for activation).
 		if (mode === 'generate' || mode === 'auto') track('ai_letter_generated');
 		await refreshAll();
+	}
+
+	// The assistant writes onto a row, so a new text gets one first.
+	async function onAskAssistant(request: AssistantRequest) {
+		await ensureLetterExists();
+		if (request === 'draft') track('ai_letter_generated');
+		askAssistant(assistantRequest(request, typeLabel.toLowerCase()));
 	}
 
 	async function onReview(content: string) {
@@ -380,6 +389,7 @@
 		{onSaveVersion}
 		{onApplyVersion}
 		{onDelete}
+		{onAskAssistant}
 		currentContent={letter.content}
 		applyNoun={typeLabel.toLowerCase()}
 		autoMode={true}
