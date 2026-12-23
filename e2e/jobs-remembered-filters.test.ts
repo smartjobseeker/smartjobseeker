@@ -1,5 +1,6 @@
 /**
- * Browser E2E — the Jobs link brings back the filters picked last time.
+ * Browser E2E — each tab of the job list brings back the filters picked in it,
+ * and the Jobs link opens the tab used last.
  *
  * What is remembered lives in the browser, and is written by the list page and
  * read by the sidebar, whose effects run in no order worth relying on. The unit
@@ -61,13 +62,36 @@ describe('the job list remembers its filters', () => {
 		expect(query(page)).toEqual({ sort: 'top', workLocation: 'remote' });
 	});
 
+	it('gives each tab its own filters', async () => {
+		const page = b.page;
+		const tab = (name: string) => page.locator('main').getByRole('link', { name, exact: true });
+		await open(page, '/jobs?sort=top&workLocation=remote');
+
+		await tab('Saved').click();
+		await page.waitForURL(/status=saved/);
+		expect(query(page)).toEqual({ status: 'saved' });
+
+		await tab('All').click();
+		await page.waitForURL((u) => !u.search);
+		await page.getByRole('button', { name: 'Work location' }).click();
+		await page.getByRole('button', { name: 'Hybrid', exact: true }).click();
+		await page.waitForURL(/workLocation=hybrid/);
+
+		await tab('Top matches').click();
+		await page.waitForURL(/sort=top/);
+		expect(query(page)).toEqual({ sort: 'top', workLocation: 'remote' });
+		await tab('All').click();
+		await page.waitForURL(/workLocation=hybrid/);
+		expect(query(page)).toEqual({ workLocation: 'hybrid' });
+	});
+
 	it('opens a link with its own filters as written, and keeps the picked ones', async () => {
 		const page = b.page;
 		await open(page, '/jobs?minScore=70&pay=below');
 		expect(query(page)).toEqual({ minScore: '70', pay: 'below' });
 		await open(page, '/home');
 		await clickJobsLink(page);
-		expect(query(page)).toEqual({ workLocation: 'remote' });
+		expect(query(page)).toEqual({ workLocation: 'hybrid' });
 	});
 
 	it('goes back to the remembered list from Add jobs', async () => {
@@ -75,20 +99,20 @@ describe('the job list remembers its filters', () => {
 		await open(page, '/jobs/import/add');
 		await page.getByRole('link', { name: 'Cancel' }).click();
 		await page.waitForURL((u) => u.pathname === '/jobs');
-		expect(query(page)).toEqual({ workLocation: 'remote' });
+		expect(query(page)).toEqual({ workLocation: 'hybrid' });
 	});
 
 	it('clears them from an empty list, and does not bring back a search', async () => {
 		const page = b.page;
-		await open(page, '/jobs?workLocation=remote&q=zzz-no-such-job');
+		await open(page, '/jobs?workLocation=hybrid&q=zzz-no-such-job');
 		// One in the filter bar, one in the empty state.
 		const clear = page.getByRole('button', { name: 'Clear filters' });
 		await expect.poll(() => clear.count()).toBe(2);
 		await open(page, '/home');
 		await clickJobsLink(page);
-		expect(query(page)).toEqual({ workLocation: 'remote' });
+		expect(query(page)).toEqual({ workLocation: 'hybrid' });
 
-		await open(page, '/jobs?workLocation=remote&q=zzz-no-such-job');
+		await open(page, '/jobs?workLocation=hybrid&q=zzz-no-such-job');
 		await clear.last().click();
 		await page.waitForURL((u) => u.pathname === '/jobs' && u.search.length <= 1);
 		await open(page, '/home');

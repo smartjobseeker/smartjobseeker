@@ -16,7 +16,7 @@ function params(): Record<string, string> {
 beforeEach(() => {
 	vi.restoreAllMocks();
 	localStorage.clear();
-	rememberJobsView('all', PROFILE);
+	rememberJobsView('all');
 	restoreJobsView(PROFILE);
 });
 
@@ -28,56 +28,76 @@ describe('the remembered job list', () => {
 	});
 
 	it('brings back the view and the filters after a reload', () => {
-		rememberJobsView('top', PROFILE);
-		rememberJobsFilters({ workLocation: 'remote,hybrid' }, PROFILE);
-		rememberJobsFilters({ pay: 'fit' }, PROFILE);
+		rememberJobsView('top');
+		rememberJobsFilters('top', { workLocation: 'remote,hybrid' }, PROFILE);
+		rememberJobsFilters('top', { pay: 'fit' }, PROFILE);
 		restoreJobsView(PROFILE);
 		expect(params()).toEqual({ sort: 'top', workLocation: 'remote,hybrid', pay: 'fit' });
 	});
 
 	it('leaves out the search text and the params that are not filters', () => {
-		rememberJobsFilters({ search: 'react', q: 'react', page: '3', pay: 'fit' }, PROFILE);
+		rememberJobsFilters('all', { search: 'react', q: 'react', page: '3', pay: 'fit' }, PROFILE);
 		expect(params()).toEqual({ pay: 'fit' });
 	});
 
 	it('forgets a filter that is cleared', () => {
-		rememberJobsFilters({ workLocation: 'remote', pay: 'fit' }, PROFILE);
-		rememberJobsFilters({ workLocation: '', pay: '' }, PROFILE);
+		rememberJobsFilters('all', { workLocation: 'remote', pay: 'fit' }, PROFILE);
+		rememberJobsFilters('all', { workLocation: '', pay: '' }, PROFILE);
 		restoreJobsView(PROFILE);
 		expect(jobsView.href).toBe('/jobs');
 	});
 
-	it('drops a score threshold on Top matches, and keeps the rest', () => {
-		rememberJobsFilters({ minScore: '70', pay: 'fit' }, PROFILE);
-		rememberJobsView('top', PROFILE);
-		rememberJobsView('all', PROFILE);
-		expect(params()).toEqual({ pay: 'fit' });
+	it('keeps the filters of each view apart', () => {
+		rememberJobsFilters('top', { workLocation: 'remote' }, PROFILE);
+		rememberJobsFilters('all', { minScore: '70' }, PROFILE);
+		restoreJobsView(PROFILE);
+		expect(jobsView.tabHref('top', '')).toBe('/jobs?sort=top&workLocation=remote');
+		expect(jobsView.tabHref('all', '')).toBe('/jobs?minScore=70');
+		expect(jobsView.tabHref('saved', '')).toBe('/jobs?status=saved');
+		rememberJobsView('saved');
+		expect(jobsView.href).toBe('/jobs?status=saved');
+	});
+
+	it('clears only the view it is asked to', () => {
+		rememberJobsFilters('top', { workLocation: 'remote' }, PROFILE);
+		rememberJobsFilters('all', { workLocation: 'hybrid' }, PROFILE);
+		rememberJobsFilters('all', { workLocation: '' }, PROFILE);
+		expect(jobsView.tabHref('all', '')).toBe('/jobs');
+		expect(jobsView.tabHref('top', '')).toBe('/jobs?sort=top&workLocation=remote');
+	});
+
+	it('carries the search under way to another view, and does not remember it', () => {
+		expect(jobsView.tabHref('saved', 'c++ & go')).toBe('/jobs?status=saved&q=c%2B%2B+%26+go');
+		expect(jobsView.tabHref('saved', '')).toBe('/jobs?status=saved');
 	});
 
 	it('keeps the filters of two profiles apart', () => {
-		rememberJobsFilters({ workLocation: 'remote' }, PROFILE);
+		rememberJobsFilters('all', { workLocation: 'remote' }, PROFILE);
 		restoreJobsView(2);
 		expect(params()).toEqual({});
 		restoreJobsView(PROFILE);
 		expect(params()).toEqual({ workLocation: 'remote' });
 	});
 
-	it('does not wipe stored filters when the page remembers before the sidebar restores', () => {
-		rememberJobsFilters({ workLocation: 'remote' }, PROFILE);
-		// A fresh load: nothing restored yet, storage holds the filters.
-		const stored = localStorage.getItem(`sjs.jobs.filters.${PROFILE}`)!;
-		restoreJobsView(undefined);
-		localStorage.setItem(`sjs.jobs.filters.${PROFILE}`, stored);
-		rememberJobsView('top', PROFILE);
-		restoreJobsView(PROFILE);
-		expect(params()).toEqual({ sort: 'top', workLocation: 'remote' });
+	it('keeps what another browser tab picked since', () => {
+		rememberJobsFilters('all', { workLocation: 'remote' }, PROFILE);
+		localStorage.setItem(
+			`sjs.jobs.filters.${PROFILE}`,
+			JSON.stringify({ all: { workLocation: 'remote' }, saved: { platform: '3' } })
+		);
+		rememberJobsFilters('all', { pay: 'fit' }, PROFILE);
+		expect(jobsView.tabHref('saved', '')).toBe('/jobs?status=saved&platform=3');
+		expect(params()).toEqual({ workLocation: 'remote', pay: 'fit' });
 	});
 
 	it('opens a plain list when storage holds junk', () => {
 		localStorage.setItem(`sjs.jobs.filters.${PROFILE}`, '{nope');
 		restoreJobsView(PROFILE);
 		expect(jobsView.href).toBe('/jobs');
-		localStorage.setItem(`sjs.jobs.filters.${PROFILE}`, '{"pay":5,"status":"saved"}');
+		localStorage.setItem(
+			`sjs.jobs.filters.${PROFILE}`,
+			'{"all":{"pay":5,"status":"saved"},"top":7}'
+		);
 		restoreJobsView(PROFILE);
 		expect(jobsView.href).toBe('/jobs');
 	});
@@ -89,8 +109,8 @@ describe('the remembered job list', () => {
 		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
 			throw new Error('blocked');
 		});
-		rememberJobsFilters({ workLocation: 'remote' }, PROFILE);
-		rememberJobsFilters({ pay: 'fit' }, PROFILE);
+		rememberJobsFilters('all', { workLocation: 'remote' }, PROFILE);
+		rememberJobsFilters('all', { pay: 'fit' }, PROFILE);
 		expect(params()).toEqual({ workLocation: 'remote', pay: 'fit' });
 	});
 });

@@ -32,6 +32,7 @@
 	import TabNav from '../components/TabNav.svelte';
 	import {
 		JOBS_VIEWS,
+		jobsView,
 		jobsViewOf,
 		rememberJobsFilters,
 		rememberJobsView,
@@ -219,7 +220,7 @@
 	let profileId = $derived(data.selectedProfile!.id);
 
 	$effect(() => {
-		if (currentView) rememberJobsView(currentView, profileId);
+		if (currentView) rememberJobsView(currentView);
 	});
 
 	let platformString = $derived([...selectedPlatforms].join(','));
@@ -259,9 +260,9 @@
 		goto(buildUrl({ page: '1' }));
 	}
 
-	/** For a filter someone picks: the Jobs link brings it back next time. */
+	/** For a filter someone picks: this view brings it back next time. */
 	function applyFilter(overrides: Record<string, string | undefined>) {
-		rememberJobsFilters(overrides, profileId);
+		if (currentView) rememberJobsFilters(currentView, overrides, profileId);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
 		goto(buildUrl({ ...overrides, page: '1' }));
 	}
@@ -379,16 +380,15 @@
 			filters.pay
 	);
 
-	// Each view keeps the filters set within it. Top matches is its own
-	// ranking, so it drops a score threshold, as picking a threshold leaves it.
+	// Each view opens with the filters last picked in it (jobs-view.svelte.ts).
+	// The open one links to the page as it is, which can be a link's filters.
 	let viewTabs = $derived(
-		JOBS_VIEWS.map((v) => {
-			const query = buildUrl({
-				status: v.status,
-				sort: v.sort,
-				...(v.view === 'top' ? { minScore: '' } : {})
-			});
-			return { view: v.view, label: v.label, href: query === '?' ? '/jobs' : `/jobs${query}` };
+		JOBS_VIEWS.map(({ view, label, status, sort }) => {
+			if (view !== currentView) return { view, label, href: jobsView.tabHref(view, searchInput) };
+			// The view's own params, not the local state: that is empty on the first
+			// render, which gave this tab All's link, and TabNav keys tabs by link.
+			const query = buildUrl({ status, sort });
+			return { view, label, href: query === '?' ? '/jobs' : `/jobs${query}` };
 		})
 	);
 

@@ -1,12 +1,11 @@
-import { untrack } from 'svelte';
-
 /**
  * The job list's views: one list, looked at four ways. They are tabs on /jobs,
- * and the sidebar's Jobs link opens the one used last on this device, with the
- * filters last picked there.
+ * and the sidebar's Jobs link opens the one used last on this device.
  *
- * A view is only the params below. Every other filter on the page (search,
- * platform, date posted, pay) carries across when the view changes.
+ * Each view has its own filters, and opens with the ones last picked in it:
+ * looking for new work and going back over saved jobs are different tasks, and
+ * a filter from the first would hide jobs in the second. Only the search text
+ * carries across, so what isn't in one view can be looked for in the next.
  */
 
 export type JobsView = 'top' | 'all' | 'saved' | 'rejected';
@@ -31,7 +30,7 @@ export function jobsViewOf(status: string, sort: string): JobsView | null {
 }
 
 /**
- * The filters the Jobs link brings back, by their URL param. The search text is
+ * The filters a view brings back, by their URL param. The search text is
  * not one of them: it is a lookup, and an old one is the easiest way to an
  * empty list nobody can explain.
  */
@@ -47,11 +46,12 @@ const REMEMBERED_FILTERS = [
 export type JobsFilters = Partial<Record<(typeof REMEMBERED_FILTERS)[number], string>>;
 
 /** The list URL for a view, with these filters and no others. */
-export function jobsViewHref(view: JobsView, filters: JobsFilters = {}): string {
+export function jobsViewHref(view: JobsView, filters: JobsFilters = {}, search = ''): string {
 	const v = JOBS_VIEWS.find((x) => x.view === view)!;
 	const params: [string, string][] = [
 		['status', v.status],
 		['sort', v.sort],
+		['q', search],
 		...REMEMBERED_FILTERS.map((key): [string, string] => [key, filters[key] ?? ''])
 	];
 	// Built and read in one go, so there is nothing for a reactive copy to track.
@@ -75,10 +75,22 @@ function cleanFilters(raw: unknown): JobsFilters {
 	return filters;
 }
 
+type FiltersByView = Record<JobsView, JobsFilters>;
+
+function cleanFiltersByView(raw: unknown): FiltersByView {
+	const source = (raw ?? {}) as Record<string, unknown>;
+	return {
+		top: cleanFilters(source.top),
+		all: cleanFilters(source.all),
+		saved: cleanFilters(source.saved),
+		rejected: cleanFilters(source.rejected)
+	};
+}
+
 /** Null when storage is off (private mode, blocked) or holds junk. */
-function storedFilters(profileId: number): JobsFilters | null {
+function storedFilters(profileId: number): FiltersByView | null {
 	try {
-		return cleanFilters(JSON.parse(localStorage.getItem(filtersKey(profileId)) ?? 'null'));
+		return cleanFiltersByView(JSON.parse(localStorage.getItem(filtersKey(profileId)) ?? 'null'));
 	} catch {
 		return null;
 	}
@@ -109,26 +121,32 @@ function store(key: string, value: string): void {
  * What is remembered is taken only after hydration (`restoreJobsView`):
  * Svelte keeps the server's value for an href that differs at hydration.
  */
-const remembered = $state<{ view: JobsView; filters: JobsFilters }>({ view: 'top', filters: {} });
+const remembered = $state<{ view: JobsView; filters: FiltersByView }>({
+	view: 'top',
+	filters: cleanFiltersByView(null)
+});
 
 export const jobsView = {
-	/** Where a link back to the list goes. */
+	/** Where a link back to the list goes: the view used last. */
 	get href(): string {
-		return jobsViewHref(remembered.view, remembered.filters);
+		return jobsViewHref(remembered.view, remembered.filters[remembered.view]);
+	},
+	/** Where a view's tab goes: its own filters, and the search under way. */
+	tabHref(view: JobsView, search: string): string {
+		return jobsViewHref(view, remembered.filters[view], search);
 	}
 };
 
 export function restoreJobsView(profileId: number | undefined): void {
 	const view = storedView();
 	if (view) remembered.view = view;
-	remembered.filters = (profileId !== undefined && storedFilters(profileId)) || {};
+	remembered.filters =
+		(profileId !== undefined && storedFilters(profileId)) || cleanFiltersByView(null);
 }
 
-export function rememberJobsView(view: JobsView, profileId: number): void {
+export function rememberJobsView(view: JobsView): void {
 	remembered.view = view;
 	store(VIEW_KEY, view);
-	// Top matches is its own ranking, so going there leaves a score threshold.
-	if (view === 'top') rememberJobsFilters({ minScore: '' }, profileId);
 }
 
 /**
@@ -137,15 +155,15 @@ export function rememberJobsView(view: JobsView, profileId: number): void {
  * must not replace theirs. An empty value forgets that filter.
  */
 export function rememberJobsFilters(
+	view: JobsView,
 	changes: Record<string, string | undefined>,
 	profileId: number
 ): void {
-	// Untracked: callers run in effects, which must not depend on what this writes.
-	untrack(() => {
-		// From storage first: the list page's effects run before the sidebar has
-		// restored anything, and another tab may have picked since.
-		const current = storedFilters(profileId) ?? remembered.filters;
-		remembered.filters = cleanFilters({ ...current, ...changes });
-		store(filtersKey(profileId), JSON.stringify(remembered.filters));
-	});
+	// From storage first: another browser tab may have picked since.
+	const filters = storedFilters(profileId) ?? remembered.filters;
+	remembered.filters = {
+		...filters,
+		[view]: cleanFilters({ ...filters[view], ...changes })
+	};
+	store(filtersKey(profileId), JSON.stringify(remembered.filters));
 }
