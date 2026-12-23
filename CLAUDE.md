@@ -14,7 +14,7 @@ See `package.json` for container-related scripts.
 
 - TypeScript strict throughout. Use `npx tsx` (not `node`) and ES Modules `import` (not `require`).
 - When removing files, use `rm -f`.
-- Drizzle schema: `src/lib/server/db/schema.ts`. Generate a migration and apply it — dev runs the same files deploy does (`npx tsx scripts/migrate-deploy.ts`). `scripts/check-migrations.ts` proves the files build what the schema describes, and CI runs it. See `drizzle/README.md` and meta-repo CLAUDE.md.
+- Drizzle schema: `src/lib/server/db/schema.ts`, which exports the tables from `schema/`. Generate a migration and apply it — dev runs the same files deploy does (`npx tsx scripts/migrate-deploy.ts`). `scripts/check-migrations.ts` proves the files build what the schema describes, and CI runs it. See `drizzle/README.md` and meta-repo CLAUDE.md.
 
 ## Nothing personal here
 
@@ -38,7 +38,7 @@ cases: don't copy them, and reword one when you edit near it.
 
 ## AI features and `collected_data`
 
-Every AI prompt (in `src/lib/server/ai-chat/prompt-templates.ts`) is interpolated with `${data}` and `${schema}` from the `collected_data` table. That row is built by `exportProfile()` in `src/lib/server/profile/export.ts` from profile + tech_skills + work_experiences + languages.
+Every AI prompt (in `src/lib/server/ai-chat/prompt-templates/`) is interpolated with `${data}` and `${schema}` from the `collected_data` table. That row is built by `exportProfile()` in `src/lib/server/profile/export.ts` from profile + tech_skills + work_experiences + languages.
 
 - `collected_data` is populated on profile create and lazy-backfilled in `createAndGenerateAiChat`, but it is **not auto-refreshed on every profile edit**. If a user adds a skill and immediately runs an AI feature, they may get a stale snapshot.
 - If staleness would be wrong for your feature, call `await exportProfile(profileId)` explicitly before the AI call.
