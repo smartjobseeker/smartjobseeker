@@ -25,7 +25,8 @@
 
 	const items = $derived([
 		{
-			label: 'Needs Action',
+			label: 'Applications to Act On',
+			title: 'Something to send, book, prepare or reply to, or no answer for a while',
 			value: stats.needsAction,
 			icon: faHandPointRight,
 			href: '/applications/active?group=action',
@@ -34,13 +35,15 @@
 		},
 		{
 			label: 'Upcoming Interviews',
+			title: 'Applications with an interview booked for today or later',
 			value: stats.upcomingInterviews,
 			icon: faCalendarCheck,
 			href: '/applications/active?group=active&phase=interviewing',
 			color: 'text-green-500'
 		},
 		{
-			label: `Strong This Week (${stats.strongThreshold}+)`,
+			label: `${stats.strongThreshold}%+ Matches This Week`,
+			title: `Jobs posted in the last ${stats.freshDays} days that score ${stats.strongThreshold}% or more for you`,
 			value: stats.freshStrong,
 			icon: faStar,
 			href: `/jobs?minScore=${stats.strongThreshold}&datePosted=${stats.freshDays}`,
@@ -48,6 +51,7 @@
 		},
 		{
 			label: 'Saved Jobs',
+			title: 'Jobs you saved to look at again',
 			value: stats.saved,
 			icon: faBookmark,
 			href: '/jobs?status=saved',

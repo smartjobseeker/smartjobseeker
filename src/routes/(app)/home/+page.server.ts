@@ -44,7 +44,7 @@ const TOP_MATCH_MAX_AGE_DAYS = 60; // hard floor: never surface jobs older than 
 // Matches off the page. The rest are one "View all" away.
 const ACTIVE_APPLICATIONS_SHOWN = 5;
 
-// "Strong This Week" goes by the posting's date, the same as the job list's
+// "80%+ Matches This Week" goes by the posting's date, the same as the job list's
 // "Last 7 days" filter it links to, so the number is what the list then shows.
 // Counting by when the match was made instead let month-old postings in: a new
 // search brings in a board's whole backlog at once.
