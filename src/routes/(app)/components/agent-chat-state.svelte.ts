@@ -20,6 +20,8 @@ export const agentChatState = $state({
 	width: DEFAULT_PANEL_WIDTH,
 	/** A message a page wants sent, until AgentChat takes it. See `askAssistant`. */
 	asked: null as string | null,
+	/** Goes up when a page wants the user typing in the chat. See `openAssistant`. */
+	typeHere: 0,
 	/** Kept by AgentChat; undefined on the server, where the chat is closed. */
 	windowWidth: undefined as number | undefined
 });
@@ -58,6 +60,13 @@ export function askAssistant(message: string) {
 	if (isDesktopChat()) agentChatState.mode = 'side';
 	agentChatState.open = true;
 	agentChatState.asked = message;
+}
+
+/** Open the chat beside the page, ready to type, for a request in the user's own words. */
+export function openAssistant() {
+	if (isDesktopChat()) agentChatState.mode = 'side';
+	agentChatState.open = true;
+	agentChatState.typeHere++;
 }
 
 const LAYOUT_KEY = 'sjs:agentChat:layout';

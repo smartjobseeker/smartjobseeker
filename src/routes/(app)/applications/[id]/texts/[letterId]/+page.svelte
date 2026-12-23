@@ -13,7 +13,7 @@
 	import { LETTER_TYPE_LABELS, letterLabel } from '#lib/texts/letter-label.ts';
 	import { type AssistantRequest, assistantRequest } from '#lib/texts/assistant-requests.ts';
 	import type { DeleteScope, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
-	import { askAssistant } from '../../../../components/agent-chat-state.svelte';
+	import { askAssistant, openAssistant } from '../../../../components/agent-chat-state.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -192,6 +192,11 @@
 		await ensureLetterExists();
 		if (request === 'draft') track('ai_letter_generated');
 		askAssistant(assistantRequest(request, typeLabel.toLowerCase()));
+	}
+
+	async function onOpenAssistant() {
+		await ensureLetterExists();
+		openAssistant();
 	}
 
 	async function onReview(content: string) {
@@ -389,7 +394,8 @@
 		{onSaveVersion}
 		{onApplyVersion}
 		{onDelete}
-		{onAskAssistant}
+		onAskAssistant={data.assistantWrites ? onAskAssistant : undefined}
+		{onOpenAssistant}
 		currentContent={letter.content}
 		applyNoun={typeLabel.toLowerCase()}
 		autoMode={true}

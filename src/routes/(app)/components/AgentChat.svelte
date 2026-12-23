@@ -202,6 +202,15 @@
 		});
 	});
 
+	// A page's button wants the user to type here (openAssistant).
+	$effect(() => {
+		if (!agentChatState.typeHere) return;
+		untrack(() => {
+			view = 'chat';
+			focusInput();
+		});
+	});
+
 	/**
 	 * What this page's assistant could propose, for the empty state to say so.
 	 *

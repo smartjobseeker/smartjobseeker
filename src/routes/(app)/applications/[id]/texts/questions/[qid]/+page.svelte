@@ -9,9 +9,9 @@
 	import Card from '../../../../../components/Card.svelte';
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
-	import { assistantRequest } from '#lib/texts/assistant-requests.ts';
+	import { type AssistantRequest, assistantRequest } from '#lib/texts/assistant-requests.ts';
 	import type { DeleteScope, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
-	import { askAssistant } from '../../../../../components/agent-chat-state.svelte';
+	import { askAssistant, openAssistant } from '../../../../../components/agent-chat-state.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -118,6 +118,10 @@
 	async function onGenerate(mode: 'generate' | 'advice' | 'auto', instructions?: string) {
 		await apiGenerate(mode, instructions);
 		await refreshAll();
+	}
+
+	async function onAskAssistant(request: AssistantRequest) {
+		askAssistant(assistantRequest(request, 'answer'));
 	}
 
 	async function onReview(content: string) {
@@ -235,7 +239,8 @@
 		{onSaveVersion}
 		{onApplyVersion}
 		{onDelete}
-		onAskAssistant={async (request) => askAssistant(assistantRequest(request, 'answer'))}
+		onAskAssistant={data.assistantWrites ? onAskAssistant : undefined}
+		onOpenAssistant={async () => openAssistant()}
 		autoMode={true}
 		currentContent={question.answer}
 		generating={data.generating}

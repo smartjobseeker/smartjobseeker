@@ -8,6 +8,7 @@
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import type { ComponentProps } from 'svelte';
 import ConversationTimeline from './ConversationTimeline.svelte';
 import type { ConversationEntry, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
 
@@ -29,7 +30,10 @@ function turn(t: Omit<ConversationEntry, 'versionId' | 'date'>): ConversationEnt
 	return { versionId: nextId++, date: null, ...t };
 }
 
-function renderTimeline(conversation: ConversationEntry[]) {
+function renderTimeline(
+	conversation: ConversationEntry[],
+	props: Partial<ComponentProps<typeof ConversationTimeline>> = {}
+) {
 	const noop = async () => {};
 	return render(ConversationTimeline, {
 		conversation,
@@ -40,7 +44,8 @@ function renderTimeline(conversation: ConversationEntry[]) {
 		onReview: noop,
 		onSendFollowup: noop,
 		onSaveVersion: noop,
-		autoMode: true
+		autoMode: true,
+		...props
 	});
 }
 
@@ -165,5 +170,76 @@ describe('ConversationTimeline versions written elsewhere', () => {
 		});
 
 		expect(diff()).toBeNull();
+	});
+});
+
+describe('ConversationTimeline with and without the assistant', () => {
+	const button = (name: string) => screen.queryByRole('button', { name });
+	const trail = () => [
+		turn({ type: 'manual_edit', content: 'My own wording.' }),
+		turn({
+			type: 'ai_advice',
+			aiFeedback: 'Lead with the migration.',
+			userRequest: 'What should I emphasize?'
+		})
+	];
+	const onDelete = async () => {};
+
+	beforeAll(() => {
+		Element.prototype.scrollIntoView = vi.fn();
+	});
+
+	it('has AI steps of its own where the assistant cannot write', () => {
+		renderTimeline(trail(), { onDelete });
+
+		expect(screen.getByPlaceholderText(/Message the AI/)).toBeTruthy();
+		for (const name of [
+			'Send to AI',
+			'AI review',
+			'Write a version from this advice',
+			'Delete response'
+		])
+			expect(button(name), name).toBeTruthy();
+		expect(button('Review with assistant')).toBeNull();
+		expect(button('Ask for changes')).toBeNull();
+	});
+
+	it('leaves every AI step to the assistant where it can', () => {
+		renderTimeline(trail(), {
+			onDelete,
+			onAskAssistant: async () => {},
+			onOpenAssistant: async () => {}
+		});
+
+		expect(screen.queryByPlaceholderText(/Message the AI/)).toBeNull();
+		for (const name of [
+			'Send to AI',
+			'AI review',
+			'Write a version from this advice',
+			'Delete response'
+		])
+			expect(button(name), name).toBeNull();
+		for (const name of [
+			'Review with assistant',
+			'Ask for changes',
+			'Write / paste my own version',
+			'Delete turn'
+		])
+			expect(button(name), name).toBeTruthy();
+	});
+
+	it('does not ask for a review of an edit that was not saved', async () => {
+		const onAskAssistant = vi.fn(async () => {});
+		renderTimeline([turn({ type: 'manual_edit', content: 'My own wording.' })], {
+			onAskAssistant,
+			onSaveVersion: async () => {
+				throw new Error('Not saved.');
+			}
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save & review with assistant' }));
+		await screen.findByText('Not saved.');
+		expect(onAskAssistant).not.toHaveBeenCalled();
 	});
 });

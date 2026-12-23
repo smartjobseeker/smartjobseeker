@@ -115,6 +115,15 @@ describe('an answer written with the assistant', () => {
 	it('drafts from the page: the chat opens beside it and the version appears', async () => {
 		await b.page.goto(path);
 		await b.page.waitForLoadState('networkidle');
+		// The assistant is the only way to write with the AI here: the page has no
+		// message field and no review of its own beside it.
+		expect(await b.page.getByRole('button', { name: 'Send to AI' }).count()).toBe(0);
+		expect(
+			await b.page
+				.locator('main')
+				.getByPlaceholder(/Ask for a draft/)
+				.count()
+		).toBe(0);
 		await b.page
 			.getByRole('group', { name: 'With your assistant' })
 			.getByRole('button', { name: 'Write a draft' })
@@ -131,6 +140,21 @@ describe('an answer written with the assistant', () => {
 		expect(await panel.getByRole('button', { name: 'Show it' }).count()).toBe(0);
 		// Its offer for an empty text is gone with the first version.
 		expect(await b.page.getByRole('group', { name: 'With your assistant' }).count()).toBe(0);
+	});
+
+	it('opens the chat to type in from "Ask for changes"', async () => {
+		expect(await b.page.getByRole('button', { name: 'AI review' }).count()).toBe(0);
+		await panel.getByRole('button', { name: 'Close' }).click();
+		await b.page.getByRole('button', { name: 'Ask for changes' }).click();
+		const input = b.page.getByPlaceholder('Ask your assistant…');
+		const focused = () => input.evaluate((el) => el === document.activeElement);
+		await expect.poll(focused).toBe(true);
+
+		// Also when the chat is open already and the focus is on the page.
+		await input.blur();
+		await b.page.getByRole('button', { name: 'Ask for changes' }).click();
+		await expect.poll(focused).toBe(true);
+		expect(asked.length).toBe(1);
 	});
 
 	it('links to the version when the chat covers the page', async () => {
@@ -164,5 +188,21 @@ describe('an answer written with the assistant', () => {
 		await b.page.getByRole('button', { name: 'Review with assistant' }).click();
 		await panel.getByText('Review the latest version of this answer').waitFor();
 		await expect.poll(() => asked.length).toBe(3);
+	});
+
+	it('saves an edit and has it reviewed in one step', async () => {
+		await b.page
+			.getByRole('button', { name: /^Edit$/ })
+			.last()
+			.click();
+		await b.page.locator('main [contenteditable="true"]').first().fill('My own edited answer.');
+		await b.page.getByRole('button', { name: 'Save & review with assistant' }).click();
+		await expect.poll(() => asked.length).toBe(4);
+		expect(asked[3].message).toContain('Review the latest version');
+		// Saved before it was asked.
+		expect(
+			sql(`SELECT count(*) FROM question_versions
+				WHERE question = ${id} AND source = 'manual_edit' AND content = 'My own edited answer.'`)
+		).toBe('1');
 	});
 });

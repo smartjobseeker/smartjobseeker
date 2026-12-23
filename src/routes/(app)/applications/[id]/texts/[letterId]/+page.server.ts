@@ -1,5 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { error, fail, redirect } from '@sveltejs/kit';
+import { config } from '#lib/server/config.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
 import { application_letters, applications } from '#lib/server/db/schema.ts';
@@ -49,7 +50,8 @@ export const load: PageServerLoad = async ({ parent, params, url, locals }) => {
 				date_updated: null
 			},
 			conversation: [],
-			generating: false
+			generating: false,
+			assistantWrites: config.assistantAgent
 		};
 	}
 
@@ -87,7 +89,9 @@ export const load: PageServerLoad = async ({ parent, params, url, locals }) => {
 		isNew: false,
 		letter,
 		conversation,
-		generating: await isGenerating('letter', letterId)
+		generating: await isGenerating('letter', letterId),
+		// Without the agent the chat cannot add versions, and the page keeps its own AI steps.
+		assistantWrites: config.assistantAgent
 	};
 };
 

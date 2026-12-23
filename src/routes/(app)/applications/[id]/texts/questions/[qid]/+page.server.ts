@@ -1,5 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { error, fail } from '@sveltejs/kit';
+import { config } from '#lib/server/config.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
 import { application_questions, applications } from '#lib/server/db/schema.ts';
@@ -54,7 +55,9 @@ export const load: PageServerLoad = async ({ parent, params, locals }) => {
 		question,
 		appId: parseInt(params.id),
 		conversation,
-		generating: await isGenerating('question', qid)
+		generating: await isGenerating('question', qid),
+		// Without the agent the chat cannot add versions, and the page keeps its own AI steps.
+		assistantWrites: config.assistantAgent
 	};
 };
 

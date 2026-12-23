@@ -41,8 +41,9 @@ can be undone.
 ## Writing letters and answers together
 
 On the page of a letter, an email or an application answer, the assistant writes
-with you. Press **Write a draft** or **Get advice** under "With your assistant",
-or ask for what you want in your own words: "shorter", "mention my start date".
+with you. Press **Write a draft** or **Get advice** to start, and
+**Ask for changes** once there is a text, then say what you want in your own
+words: "shorter", "mention my start date".
 
 Each time it writes, a **new version** appears on the page. It replaces nothing,
 so there's nothing to approve: compare the versions and use the one you like.

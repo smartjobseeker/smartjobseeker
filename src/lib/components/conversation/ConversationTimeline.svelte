@@ -2,7 +2,12 @@
 	/**
 	 * Shared conversation-timeline editor for application texts (cover letters and
 	 * question answers). Renders the version thread as inline bubbles with
-	 * word-level diffs, inline editing, AI review, and a followup feedback loop.
+	 * word-level diffs and inline editing.
+	 *
+	 * The AI steps come one of two ways. With `onAskAssistant` they are the
+	 * assistant's, in the chat beside the page, and this component only has
+	 * buttons that ask it. Without, it has its own: a message field, a review,
+	 * and a followup feedback loop.
 	 *
 	 * It owns all ephemeral UI state (which version is being edited, diff
 	 * show/hide, busy/error, scroll-to-last) and the busy/scroll/error
@@ -66,6 +71,7 @@
 		onApplyVersion,
 		onDelete,
 		onAskAssistant,
+		onOpenAssistant,
 		currentContent = null,
 		applyNoun = 'answer',
 		ownVersionEditor = true,
@@ -115,11 +121,14 @@
 		onDelete?: (versionId: number, scope: DeleteScope) => Promise<void>;
 		/**
 		 * Optional: have the assistant do it, in the chat beside the page, whose
-		 * versions arrive in this timeline. Offered on an empty text and on the
-		 * latest version, next to this component's own AI steps for as long as both
-		 * exist; without it only those show.
+		 * versions arrive in this timeline. Takes the place of every AI step of
+		 * this component's own (`onGenerate`, `onReview`, `onSendFollowup`), so a
+		 * text is written with the AI in one place. Pass it only where the
+		 * assistant can write versions (`config.assistantAgent`).
 		 */
 		onAskAssistant?: (request: AssistantRequest) => Promise<void>;
+		/** Optional, with `onAskAssistant`: open the chat for the user to say it themselves. */
+		onOpenAssistant?: () => Promise<void>;
 		/** The entity's current committed content, used to mark the live version. */
 		currentContent?: string | null;
 		/** Noun for the apply affordance, e.g. "answer". */
@@ -159,6 +168,10 @@
 	// row: no thread → the two starting steps; thread → send a message.
 	let hasThread = $derived(aiChatId !== null);
 
+	// Whether this component's own AI steps show; see `onAskAssistant`.
+	let ownAi = $derived(!onAskAssistant);
+	let saveAndReviewLabel = $derived(ownAi ? 'Save & AI review' : 'Save & review with assistant');
+
 	// Compute version numbers: only entries with content get a version number
 	let entryVersionNums = $derived.by(() => {
 		const nums: number[] = [];
@@ -183,6 +196,9 @@
 		});
 		return idx;
 	});
+
+	// Nothing written yet: the assistant offers to start it.
+	let assistantStarts = $derived(!ownAi && lastContentIndex === -1 && !currentContent?.trim());
 
 	// Collapse: when there are earlier turns before the latest version (advice
 	// replies and older versions both count), hide them by default and show only
@@ -336,13 +352,33 @@
 	}
 
 	/** Not through `run()`: the chat shows the progress, and the page stays usable. */
-	async function askAssistant(request: AssistantRequest) {
+	async function toAssistant(go: () => Promise<void> | undefined) {
 		aiError = null;
 		try {
-			await onAskAssistant?.(request);
+			await go();
 		} catch (e) {
 			aiError = e instanceof Error && e.message ? e.message : 'Network error. Please try again.';
 		}
+	}
+
+	const askAssistant = (request: AssistantRequest) => toAssistant(() => onAskAssistant?.(request));
+
+	/** Save the user's own text, then have it reviewed, by whichever of the two reviews here. */
+	async function saveAndReview(content: string, done: () => void) {
+		if (ownAi) {
+			await run('review', async () => {
+				await onReview(content);
+				done();
+			});
+			return;
+		}
+		let saved = false;
+		await run('review', async () => {
+			await onSaveVersion(content, {});
+			done();
+			saved = true;
+		});
+		if (saved) await askAssistant('review');
 	}
 
 	function getPreviousContent(entryIndex: number): string | null {
@@ -415,17 +451,12 @@
 	}
 
 	/**
-	 * Commit the edit and ask for a review in one step, mirroring the composer's
-	 * "Save & AI review". onReview persists the content before reviewing, but it
-	 * appends instead of trimming, so this is only offered when the edit is not
-	 * rewinding to an earlier version.
+	 * Commit the edit and ask for a review in one step, like the own-version
+	 * editor's. It appends instead of trimming, so this is only offered when the
+	 * edit is not rewinding to an earlier version.
 	 */
 	function saveEditAndReview() {
-		const content = editContent;
-		run('review', async () => {
-			await onReview(content);
-			editingIndex = null;
-		});
+		void saveAndReview(editContent, () => (editingIndex = null));
 	}
 
 	function confirmOverwrite() {
@@ -551,7 +582,8 @@
 	{#if onDelete}
 		{@const hasMessage = !!entry.userRequest}
 		{@const hasReply = !!entry.aiFeedback || !!entry.content}
-		{#if hasMessage && hasReply}
+		<!-- Kept messages are for sending again, which only the own AI steps do. -->
+		{#if ownAi && hasMessage && hasReply}
 			<button
 				type="button"
 				onclick={() => requestDelete(entryIndex, 'response')}
@@ -597,7 +629,7 @@
 						</div>
 						<p class="text-xs text-[var(--dash-text-muted)]">Your feedback</p>
 					</div>
-					{#if editingFeedbackIndex !== entryIndex && !busy}
+					{#if ownAi && editingFeedbackIndex !== entryIndex && !busy}
 						<div class="flex items-center gap-2">
 							{#if onDelete && !entry.content && !entry.aiFeedback}
 								<button
@@ -701,7 +733,7 @@
 				     suggestions above" would mean the wrong turn. The request is the
 				     editor's wording, not the applicant's, so it goes as the
 				     `apply_advice` step, which is not recorded as their message. -->
-				{#if !entry.content && !isEditing && hasThread && entryIndex === conversation.length - 1}
+				{#if ownAi && !entry.content && !isEditing && hasThread && entryIndex === conversation.length - 1}
 					<button
 						type="button"
 						onclick={() =>
@@ -872,8 +904,8 @@
 										<Spinner size="w-2.5 h-2.5" />
 										Reviewing…
 									{:else}
-										<FontAwesomeIcon icon={faRobot} class="h-2.5 w-2.5" />
-										Save & AI review
+										<FontAwesomeIcon icon={ownAi ? faRobot : faComments} class="h-2.5 w-2.5" />
+										{saveAndReviewLabel}
 									{/if}
 								</button>
 							{/if}
@@ -916,20 +948,21 @@
 							     advice turn lands below it. Keyed to conversation.length - 1,
 							     the button then vanished until the next version was written. -->
 							{#if entryIndex === lastContentIndex}
-								<button
-									type="button"
-									onclick={() => run('review', () => onReview(entry.content!))}
-									disabled={busy}
-									class="flex items-center gap-1 rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
-								>
-									{#if busy && busyMode === 'review'}
-										<Spinner size="w-2.5 h-2.5" />
-									{:else}
-										<FontAwesomeIcon icon={faRobot} class="h-2.5 w-2.5" />
-									{/if}
-									AI review
-								</button>
-								{#if onAskAssistant}
+								{#if ownAi}
+									<button
+										type="button"
+										onclick={() => run('review', () => onReview(entry.content!))}
+										disabled={busy}
+										class="flex items-center gap-1 rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
+									>
+										{#if busy && busyMode === 'review'}
+											<Spinner size="w-2.5 h-2.5" />
+										{:else}
+											<FontAwesomeIcon icon={faRobot} class="h-2.5 w-2.5" />
+										{/if}
+										AI review
+									</button>
+								{:else}
 									<button
 										type="button"
 										onclick={() => askAssistant('review')}
@@ -1016,68 +1049,71 @@
 {/if}
 
 <!-- Composer: the one place to either brief/message the AI or write your own
-     version. Deliberately the same shape before the thread starts and after
-     it — before, the box briefs the first AI turn (and may be left blank);
+     version. Where the assistant does the AI's part, messages go in its chat, and
+     what is left here is your own version and the way to that chat.
+     Deliberately the same shape before the thread starts and after it — before, the box briefs the first AI turn (and may be left blank);
      after, it's a message to the AI. Which AI step runs is chosen by the
      button pressed, never by which part of the page you're in. The "my own
      version" editor stays separate so a message to the AI is never saved as
      content. -->
 {#snippet composer()}
 	<div class="space-y-2">
-		<AutoGrowTextarea
-			bind:value={feedbackText}
-			placeholder={hasThread
-				? 'Message the AI — e.g. “make it more concise”, or “write it based on your advice”…'
-				: autoMode
-					? 'Ask for a draft or ask a question — e.g. “write it, keep it under 150 words”, or “what should I emphasize?” Leave blank for a first draft.'
-					: 'Optional — tell the AI what to focus on, e.g. “keep it under 100 words”. Leave blank to let it work from your profile and the job.'}
-			minRows={3}
-			maxRows={12}
-			disabled={busy}
-			class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none disabled:opacity-50"
-		/>
-		{#if autoMode && !hasThread}
-			<!-- Starter chips: the old advice/generate kept as one-tap, discoverable
-         shortcuts over the single Send (which lets the model decide). -->
-			<div class="flex flex-wrap items-center gap-1.5">
-				<span class="text-xs text-[var(--dash-text-muted)]">Try:</span>
-				<button
-					type="button"
-					onclick={() =>
-						run('generate', async () => {
-							await onGenerate('generate', feedbackText.trim() || undefined);
-							feedbackText = '';
-						})}
-					disabled={busy}
-					class="flex items-center gap-1.5 rounded-full border border-[var(--dash-border)] px-2.5 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
-				>
-					{#if busy && busyMode === 'generate'}
-						<Spinner size="w-2.5 h-2.5" />
-						Writing…
-					{:else}
-						<FontAwesomeIcon icon={faPencil} class="h-2.5 w-2.5" />
-						Write a draft
-					{/if}
-				</button>
-				<button
-					type="button"
-					onclick={() =>
-						run('advice', async () => {
-							await onGenerate('advice', feedbackText.trim() || undefined);
-							feedbackText = '';
-						})}
-					disabled={busy}
-					class="flex items-center gap-1.5 rounded-full border border-[var(--dash-border)] px-2.5 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
-				>
-					{#if busy && busyMode === 'advice'}
-						<Spinner size="w-2.5 h-2.5" />
-						Thinking…
-					{:else}
-						<FontAwesomeIcon icon={faComments} class="h-2.5 w-2.5" />
-						Get advice
-					{/if}
-				</button>
-			</div>
+		{#if ownAi}
+			<AutoGrowTextarea
+				bind:value={feedbackText}
+				placeholder={hasThread
+					? 'Message the AI — e.g. “make it more concise”, or “write it based on your advice”…'
+					: autoMode
+						? 'Ask for a draft or ask a question — e.g. “write it, keep it under 150 words”, or “what should I emphasize?” Leave blank for a first draft.'
+						: 'Optional — tell the AI what to focus on, e.g. “keep it under 100 words”. Leave blank to let it work from your profile and the job.'}
+				minRows={3}
+				maxRows={12}
+				disabled={busy}
+				class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none disabled:opacity-50"
+			/>
+			{#if autoMode && !hasThread}
+				<!-- Starter chips: the old advice/generate kept as one-tap, discoverable
+	         shortcuts over the single Send (which lets the model decide). -->
+				<div class="flex flex-wrap items-center gap-1.5">
+					<span class="text-xs text-[var(--dash-text-muted)]">Try:</span>
+					<button
+						type="button"
+						onclick={() =>
+							run('generate', async () => {
+								await onGenerate('generate', feedbackText.trim() || undefined);
+								feedbackText = '';
+							})}
+						disabled={busy}
+						class="flex items-center gap-1.5 rounded-full border border-[var(--dash-border)] px-2.5 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
+					>
+						{#if busy && busyMode === 'generate'}
+							<Spinner size="w-2.5 h-2.5" />
+							Writing…
+						{:else}
+							<FontAwesomeIcon icon={faPencil} class="h-2.5 w-2.5" />
+							Write a draft
+						{/if}
+					</button>
+					<button
+						type="button"
+						onclick={() =>
+							run('advice', async () => {
+								await onGenerate('advice', feedbackText.trim() || undefined);
+								feedbackText = '';
+							})}
+						disabled={busy}
+						class="flex items-center gap-1.5 rounded-full border border-[var(--dash-border)] px-2.5 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
+					>
+						{#if busy && busyMode === 'advice'}
+							<Spinner size="w-2.5 h-2.5" />
+							Thinking…
+						{:else}
+							<FontAwesomeIcon icon={faComments} class="h-2.5 w-2.5" />
+							Get advice
+						{/if}
+					</button>
+				</div>
+			{/if}
 		{/if}
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<!-- Writing it yourself is a peer of the AI steps, not a fallback. With no
@@ -1098,7 +1134,19 @@
 			{:else}
 				<span></span>
 			{/if}
-			{#if hasThread}
+			{#if !ownAi}
+				{#if onOpenAssistant && !assistantStarts}
+					<button
+						type="button"
+						onclick={() => toAssistant(onOpenAssistant)}
+						disabled={busy}
+						class="flex items-center gap-1.5 rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+					>
+						<FontAwesomeIcon icon={faComments} class="h-3 w-3" />
+						Ask for changes
+					</button>
+				{/if}
+			{:else if hasThread}
 				<button
 					type="button"
 					onclick={() =>
@@ -1196,8 +1244,7 @@
 					<button
 						type="button"
 						onclick={() =>
-							run('review', async () => {
-								await onReview(composerContent);
+							saveAndReview(composerContent, () => {
 								composerContent = '';
 								composerOpen = false;
 							})}
@@ -1208,8 +1255,8 @@
 							<Spinner size="w-3 h-3" />
 							Reviewing…
 						{:else}
-							<FontAwesomeIcon icon={faRobot} class="h-3 w-3" />
-							Save &amp; AI review
+							<FontAwesomeIcon icon={ownAi ? faRobot : faComments} class="h-3 w-3" />
+							{saveAndReviewLabel}
 						{/if}
 					</button>
 					<button
@@ -1232,42 +1279,56 @@
 	</div>
 {/snippet}
 
-{#if onAskAssistant && lastContentIndex === -1 && !currentContent?.trim()}
-	<Card padding="md">
-		<div role="group" aria-label="With your assistant" class="flex flex-wrap items-center gap-2">
-			<p class="mr-auto text-sm text-[var(--dash-text)]">
-				With your assistant
-				<span class="block text-xs text-[var(--dash-text-muted)]">
-					It opens beside this page, and what it writes appears here.
-				</span>
-			</p>
+{#snippet assistantStart()}
+	<div role="group" aria-label="With your assistant" class="flex flex-wrap items-center gap-2">
+		<p class="mr-auto text-sm text-[var(--dash-text)]">
+			With your assistant
+			<span class="block text-xs text-[var(--dash-text-muted)]">
+				It opens beside this page, and what it writes appears here.
+			</span>
+		</p>
+		<button
+			type="button"
+			onclick={() => askAssistant('draft')}
+			disabled={busy}
+			class="flex items-center gap-1.5 rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+		>
+			<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
+			Write a draft
+		</button>
+		<button
+			type="button"
+			onclick={() => askAssistant('advice')}
+			disabled={busy}
+			class="flex items-center gap-1.5 rounded-lg border border-[var(--dash-primary)] px-3 py-1.5 text-xs text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-primary-light)] disabled:cursor-not-allowed disabled:opacity-50"
+		>
+			<FontAwesomeIcon icon={faComments} class="h-3 w-3" />
+			Get advice
+		</button>
+		{#if onOpenAssistant}
 			<button
 				type="button"
-				onclick={() => askAssistant('draft')}
+				onclick={() => toAssistant(onOpenAssistant)}
 				disabled={busy}
-				class="flex items-center gap-1.5 rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+				class="flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
 			>
-				<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
-				Write a draft
+				Say what you want
 			</button>
-			<button
-				type="button"
-				onclick={() => askAssistant('advice')}
-				disabled={busy}
-				class="flex items-center gap-1.5 rounded-lg border border-[var(--dash-primary)] px-3 py-1.5 text-xs text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-primary-light)] disabled:cursor-not-allowed disabled:opacity-50"
-			>
-				<FontAwesomeIcon icon={faComments} class="h-3 w-3" />
-				Get advice
-			</button>
-		</div>
-	</Card>
-{/if}
+		{/if}
+	</div>
+{/snippet}
 
 <!-- Before the first turn the composer IS the page, so it gets a card to sit
      in; once the timeline is above it, it reads as the thread's input line. -->
 {#if conversation.length === 0}
-	<Card padding="md">{@render composer()}</Card>
+	<Card padding="md">
+		<div class="space-y-4">
+			{#if assistantStarts}{@render assistantStart()}{/if}
+			{@render composer()}
+		</div>
+	</Card>
 {:else}
+	{#if assistantStarts}<Card padding="md">{@render assistantStart()}</Card>{/if}
 	{@render composer()}
 {/if}
 

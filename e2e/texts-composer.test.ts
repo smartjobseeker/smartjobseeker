@@ -1,17 +1,14 @@
 /**
- * Browser E2E for the application-texts composer.
+ * Browser E2E for the composer under a text's versions.
  *
- * The composer is deliberately the same widget before an AI thread exists and
- * after it — only the button row differs — so what is worth testing is that it
- * switches on the right signal and that writing your own version stays
- * reachable in both states.
- *
- * Questions run the composer with `autoMode` on, so the pre-thread state is
- * one unified "Send to AI" (the model decides draft vs. advice) alongside
- * "Write a draft" / "Get advice" starter chips. Those chips are the pre-thread
- * signal: once a thread exists they disappear and only "Send to AI" remains.
- * The older split "AI advice" / "AI generate" pair is the `autoMode=false`
- * path, which nothing in applications uses any more.
+ * It comes in two forms. A letter's and an answer's is written with the
+ * assistant (texts-assistant.test.ts has the round trip), so what the page
+ * itself holds is your own version, the inline edit and the way to the chat.
+ * The other texts, a cheat sheet here, still message the AI from the page:
+ * deliberately the same widget before an AI thread exists and after it, where
+ * only the button row differs, so what is worth testing is that it switches on
+ * the right signal. "Write a draft" / "Get advice" are the pre-thread signal:
+ * once a thread exists they disappear and only "Send to AI" remains.
  *
  * Nothing here triggers a real generation: clicking a starter chip or Send
  * would spend credits and real tokens on every run, and the model's behaviour
@@ -23,13 +20,14 @@
  * Run: npm run test:e2e
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execSync } from 'child_process';
 import { unlinkSync, writeFileSync } from 'fs';
 import { loginViaUI, useBrowser } from './browser';
 
 /** The test user's seeded application, which already has one of each text. */
 const APP_ID = 16;
+const PROFILE_ID = 12;
 const PROBE = 'E2E composer probe — safe to delete';
 const EDIT_PROBE = 'E2E inline-edit probe — safe to delete';
 const DELETE_PROBE = 'E2E delete probe — safe to delete';
@@ -62,40 +60,32 @@ function sql(query: string): string {
 	}
 }
 
-describe('texts composer — no AI thread yet', () => {
+describe('texts composer — a cheat sheet', () => {
 	const b = useBrowser();
-	// Set by the first test, used by the rest and removed by the last.
-	let questionUrl: string | null = null;
+	let sheet = 0;
 
-	it('creates a question and opens its editor', async () => {
+	beforeAll(async () => {
+		sheet = Number(
+			sql(
+				`INSERT INTO cheat_sheets (profile_id, title, content) ` +
+					`VALUES (${PROFILE_ID}, '${PROBE}', '') RETURNING id`
+			).split('\n')[0]
+		);
+		expect(sheet).toBeGreaterThan(0);
 		await loginViaUI(b.page);
-		await b.page.goto(`/applications/${APP_ID}/texts`);
-		await b.page.waitForLoadState('networkidle');
+	});
 
-		// The add menu closes on click-outside; its trigger has to sit inside
-		// [data-add-menu] or the same click that opens it closes it again.
-		await b.page.getByRole('button', { name: /^Add$/ }).first().click();
-		await b.page.getByRole('button', { name: /Application Question/i }).click();
-
-		await b.page.locator('#new-question').fill(PROBE);
-		await b.page.getByRole('button', { name: /Add & open editor/i }).click();
-
-		await b.page.waitForURL('**/texts/questions/**', { timeout: 10000 });
-		questionUrl = b.page.url();
-		expect(questionUrl).toContain('/texts/questions/');
+	afterAll(() => {
+		if (sheet) sql(`DELETE FROM cheat_sheets WHERE id = ${sheet} AND title = '${PROBE}'`);
 	});
 
 	it('offers the starter chips alongside the unified send', async () => {
-		expect(questionUrl).toBeTruthy();
-		await b.page.goto(questionUrl!);
+		await b.page.goto(`/profile/cheat-sheets/${sheet}`);
 		await b.page.waitForLoadState('networkidle');
 
 		// Pre-thread only: these are what disappear once a conversation exists.
-		// The last of each: the assistant's own two sit above the composer.
-		expect(await b.page.getByRole('button', { name: 'Write a draft' }).last().isVisible()).toBe(
-			true
-		);
-		expect(await b.page.getByRole('button', { name: 'Get advice' }).last().isVisible()).toBe(true);
+		expect(await b.page.getByRole('button', { name: 'Write a draft' }).isVisible()).toBe(true);
+		expect(await b.page.getByRole('button', { name: 'Get advice' }).isVisible()).toBe(true);
 		// In autoMode the same Send drives the first turn as well as followups.
 		expect(await b.page.getByRole('button', { name: 'Send to AI' }).isVisible()).toBe(true);
 	});
@@ -113,9 +103,7 @@ describe('texts composer — no AI thread yet', () => {
 		// the turn is still unstarted, which the starter chips prove.
 		await composer.fill('Keep it under 100 words.');
 		expect(await composer.inputValue()).toBe('Keep it under 100 words.');
-		expect(await b.page.getByRole('button', { name: 'Write a draft' }).last().isVisible()).toBe(
-			true
-		);
+		expect(await b.page.getByRole('button', { name: 'Write a draft' }).isVisible()).toBe(true);
 	});
 
 	it('grows the brief box with the text and caps it', async () => {
@@ -165,61 +153,21 @@ describe('texts composer — no AI thread yet', () => {
 		expect(await b.page.getByText('Your own version').count()).toBe(0);
 	});
 
-	it('removes the probe question', async () => {
-		await b.page.goto(`/applications/${APP_ID}/texts`);
-		await b.page.waitForLoadState('networkidle');
-
-		// Scope to the probe's own card so a second question is never hit.
-		await b.page
-			// The card is a link with its actions beside it; the innermost div
-			// holding the probe's link is that card.
-			.locator('div', { has: b.page.locator('a', { hasText: PROBE }) })
-			.last()
-			.getByLabel('Delete question')
-			.click();
-		await b.page.getByRole('button', { name: /^Confirm$/ }).click();
-		await b.page.waitForLoadState('networkidle');
-
-		expect(await b.page.getByText(PROBE).count()).toBe(0);
-	});
-});
-
-describe('texts composer — thread in progress', () => {
-	const b = useBrowser();
-
 	it('switches to a followup message once a thread exists', async () => {
-		await loginViaUI(b.page);
-		// The seeded cover letter already has an ai_chat_id, so it renders the
-		// other branch of the same composer.
-		await b.page.goto(`/applications/${APP_ID}/texts`);
-		await b.page.waitForLoadState('networkidle');
-		// Target a letter specifically rather than the first text card on the
-		// page. Letters live at /texts/<id> and questions at /texts/questions/<id>,
-		// and only the seeded letter is guaranteed to carry an ai_chat_id — one
-		// stray thread-less question sorting first is enough to open the
-		// pre-thread composer and fail this for the wrong reason.
-		await b.page.locator('a[href*="/texts/"]:not([href*="/questions/"])').first().click();
-		await b.page.waitForURL('**/texts/**', { timeout: 10000 });
+		sql(`UPDATE cheat_sheets SET ai_chat_id = (SELECT max(id) FROM ai_chats) WHERE id = ${sheet}`);
+		await b.page.reload();
 		await b.page.waitForLoadState('networkidle');
 
 		expect(await b.page.getByRole('button', { name: 'Send to AI' }).isVisible()).toBe(true);
-		// The starter chips belong to the empty state only. Asserting on these
-		// rather than the retired "AI advice" label matters: a name nothing
-		// renders any more passes this check no matter what the UI does.
 		expect(await b.page.getByRole('button', { name: 'Write a draft' }).count()).toBe(0);
 		expect(await b.page.getByRole('button', { name: 'Get advice' }).count()).toBe(0);
 
 		const composer = b.page.locator('textarea').last();
-		const placeholder = await composer.getAttribute('placeholder');
-		expect(placeholder).toMatch(/message the ai/i);
+		expect(await composer.getAttribute('placeholder')).toMatch(/message the ai/i);
 
 		// Same escape hatch, same wording, mid-conversation.
 		expect(
-			await b.page
-				.getByRole('button', {
-					name: /Write \/ paste my own version/i
-				})
-				.isVisible()
+			await b.page.getByRole('button', { name: /Write \/ paste my own version/i }).isVisible()
 		).toBe(true);
 	});
 });
@@ -277,7 +225,9 @@ describe('texts composer — editing a version inline', () => {
 		expect(await b.page.getByRole('button', { name: /^Save$/ }).count()).toBe(0);
 
 		// The one-step review reaches the inline editor, not just the composer.
-		expect(await b.page.getByRole('button', { name: /Save & AI review/i }).isVisible()).toBe(true);
+		expect(
+			await b.page.getByRole('button', { name: 'Save & review with assistant' }).isVisible()
+		).toBe(true);
 	});
 
 	it('keeps the edited version and shows it as text, with the diff a click away', async () => {
@@ -324,8 +274,7 @@ describe('texts composer — editing a version inline', () => {
  * Deleting is how you back out of a turn, so it has to reach every part of one.
  * It used to sit on the latest *version* only, which left an advice turn — the
  * common "ask a question first" opener — with no affordance at all: no version,
- * so no box, so no delete, and a thread pointer that hid the starter chips
- * behind a composer that could only carry the conversation forward.
+ * so no box, so no delete.
  */
 describe('texts composer — deleting a turn', () => {
 	const b = useBrowser();
@@ -384,27 +333,23 @@ describe('texts composer — deleting a turn', () => {
 		await b.page.reload();
 		await b.page.waitForLoadState('networkidle');
 
-		// A thread exists, so the composer can only carry it forward…
-		expect(await b.page.getByRole('button', { name: 'Get advice' }).count()).toBe(0);
-		// …the advice itself offers to become a version (not clicked: that is a
-		// real generation)…
-		expect(
-			await b.page.getByRole('button', { name: 'Write a version from this advice' }).isVisible()
-		).toBe(true);
-		// …the review button follows the latest *version*, not the last entry, so
+		// The review button follows the latest *version*, not the last entry, so
 		// asking a question after a draft does not take it away…
-		expect(await b.page.getByRole('button', { name: 'AI review' }).isVisible()).toBe(true);
-		// …and both halves of the turn are what make backing out possible.
-		expect(await b.page.getByRole('button', { name: 'Delete response' }).isVisible()).toBe(true);
+		expect(await b.page.getByRole('button', { name: 'Review with assistant' }).isVisible()).toBe(
+			true
+		);
+		// …and the turn can go as a whole. Its message is not kept to send again:
+		// the assistant is asked in the chat.
+		expect(await b.page.getByRole('button', { name: 'Delete response' }).count()).toBe(0);
 		await b.page.getByRole('button', { name: 'Delete turn' }).click();
 		await b.page.waitForLoadState('networkidle');
 		await b.page.waitForTimeout(600);
 
 		// Nothing followed it and it held no version, so it went on one click.
 		expect(sql(`SELECT count(*) FROM question_versions WHERE question = ${questionId}`)).toBe('1');
-		// Thread pointer cleared, so the editor is offering to start over.
+		// Thread pointer cleared with it.
 		expect(sql(`SELECT ai_chat_id FROM application_questions WHERE id = ${questionId}`)).toBe('');
-		expect(await b.page.getByRole('button', { name: 'Get advice' }).isVisible()).toBe(true);
+		expect(await b.page.getByRole('button', { name: 'Ask for changes' }).isVisible()).toBe(true);
 	});
 
 	it('removes the probe question', async () => {
