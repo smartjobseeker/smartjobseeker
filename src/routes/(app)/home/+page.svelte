@@ -47,19 +47,7 @@
 </svelte:head>
 
 <div class="space-y-5">
-	<!-- Header -->
-	<div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-		<div>
-			<h1 class="text-lg font-semibold text-[var(--dash-text)]">Overview</h1>
-			<p class="mt-1 text-[var(--dash-text-secondary)]">
-				{#if hasMatches}
-					Where your job search stands
-				{:else}
-					Get started with your job search
-				{/if}
-			</p>
-		</div>
-	</div>
+	<h1 class="text-lg font-semibold text-[var(--dash-text)]">Overview</h1>
 
 	<!-- Profile Created Banner -->
 	{#if showCreatedBanner}
