@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, dev]
 
 permissions:
   contents: read
@@ -59,7 +59,7 @@ jobs:
           zizmor --offline --min-confidence medium .github/workflows
 
   lint-git:
-    # Only on PRs — base comparison doesn't make sense for direct pushes to main.
+    # Only on PRs — base comparison doesn't make sense for a push to main or dev.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     steps:
@@ -92,7 +92,13 @@ jobs:
           if [ "$BEHIND" -gt 0 ]; then
             echo "::warning::Branch is $BEHIND commit(s) behind origin/$BASE_REF — consider rebasing." >&2
           fi
+      # Not for dev, the long-lived branch: main is merged back into it after
+      # somebody else's PR, and rebasing it would rewrite commits that other
+      # checkouts and cloud's submodule pointer already have.
       - name: Check no merge of base into feature branch
+        if: >-
+          github.head_ref != 'dev' ||
+          github.event.pull_request.head.repo.full_name != github.repository
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
