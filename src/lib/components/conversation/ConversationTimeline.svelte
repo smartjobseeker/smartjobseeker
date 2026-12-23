@@ -930,8 +930,10 @@
 								</button>
 							</div>
 						{/if}
+						<!-- Wraps where the row is too narrow, with each label kept on one
+						     line. On a phone the buttons are taller and further apart. -->
 						<div
-							class="mt-2 flex items-center gap-1.5 border-t border-[var(--dash-border)]/50 pt-2"
+							class="mt-2 flex flex-wrap items-center gap-1.5 border-t border-[var(--dash-border)]/50 pt-2 max-sm:gap-2 [&>button]:whitespace-nowrap max-sm:[&>button]:py-1.5"
 						>
 							{#if ownVersionEditor}
 								<button
