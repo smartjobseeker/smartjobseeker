@@ -14,7 +14,7 @@
  * refused with a way out, which is to save the sheet as XLSX or CSV.
  */
 
-import * as cheerio from 'cheerio';
+import { loadHtml } from '../html/load';
 import { safeUnzip, SafeUnzipError } from '#lib/server/documents/safe-unzip.ts';
 import { extOf } from '#lib/server/documents/sniff.ts';
 import type { FoundTable } from '#lib/found-postings.ts';
@@ -199,7 +199,7 @@ async function readXlsx(bytes: Uint8Array): Promise<{ name: string | null; cells
 	}
 	const xml = (path: string) => {
 		const text = files.get(path.toLowerCase());
-		return text ? cheerio.load(text, { xml: true }) : null;
+		return text ? loadHtml(text, { xml: true }) : null;
 	};
 
 	const workbook = xml('xl/workbook.xml');

@@ -3,8 +3,9 @@
  * Removes unnecessary elements to minimize token usage
  */
 
-import * as cheerio from 'cheerio';
-import { isTag } from 'domhandler';
+import { type ChildNode, hasChildren, isComment, isTag, isText, type ParentNode } from 'domhandler';
+import { loadHtml } from './load';
+import { removeNodes } from './tree';
 
 /**
  * Options for HTML stripping
@@ -36,7 +37,7 @@ export interface StripHtmlOptions {
  */
 export function stripHtmlForLlm(html: string, options: StripHtmlOptions = {}): string {
 	// Load HTML into Cheerio
-	const $ = cheerio.load(html);
+	const $ = loadHtml(html);
 
 	// 1. Remove unwanted elements
 	$('script').remove();
@@ -121,11 +122,8 @@ export function stripHtmlForLlm(html: string, options: StripHtmlOptions = {}): s
 	$("[style*='display: none']").remove();
 	$("[aria-hidden='true']").remove();
 
-	// Remove HTML comments (recursively find all comment nodes)
-	$('*')
-		.contents()
-		.filter((_, node) => node.type === 'comment')
-		.remove();
+	// Remove HTML comments
+	removeNodes(commentsIn($.root()[0]));
 
 	// 2. Keep only essential attributes and truncate long values
 	const keepAttributes = new Set([
@@ -224,6 +222,7 @@ export function stripHtmlForLlm(html: string, options: StripHtmlOptions = {}): s
 	while (changesMade && flattenIterations < flattenMaxIterations) {
 		changesMade = false;
 		flattenIterations++;
+		const empty: ChildNode[] = [];
 
 		$('div, span').each((_, elem) => {
 			const element = $(elem);
@@ -232,7 +231,7 @@ export function stripHtmlForLlm(html: string, options: StripHtmlOptions = {}): s
 
 			// Remove if completely empty (no attributes, no text, no children)
 			if (!hasAttrs && element.contents().length === 0) {
-				element.remove();
+				empty.push(elem);
 				changesMade = true;
 				return;
 			}
@@ -257,6 +256,7 @@ export function stripHtmlForLlm(html: string, options: StripHtmlOptions = {}): s
 				}
 			}
 		});
+		removeNodes(empty);
 	}
 
 	// 4. Remove empty elements (except self-closing tags)
@@ -275,6 +275,11 @@ export function stripHtmlForLlm(html: string, options: StripHtmlOptions = {}): s
 		'wbr'
 	]);
 
+	const contentTags = new Set(['br', 'hr', 'a', 'button']);
+	if (options.keepFormElements) {
+		for (const tag of ['input', 'select', 'textarea']) contentTags.add(tag);
+	}
+
 	let changed = true;
 	let iterations = 0;
 	const maxIterations = 10; // Increased for more thorough cleaning
@@ -282,6 +287,7 @@ export function stripHtmlForLlm(html: string, options: StripHtmlOptions = {}): s
 	while (changed && iterations < maxIterations) {
 		changed = false;
 		iterations++;
+		const empty: ChildNode[] = [];
 
 		$('*').each((_, elem) => {
 			const element = $(elem);
@@ -302,21 +308,16 @@ export function stripHtmlForLlm(html: string, options: StripHtmlOptions = {}): s
 			// Don't remove elements with preserved attributes (even if empty)
 			if (hasPreservedAttrs) return;
 
-			const text = element.text().trim();
 			// Form elements like <input> carry no text and have no children, so a
 			// container DIV around them looks "empty" and would get pruned, taking
 			// the input with it. When the caller is keeping form elements, count
 			// them as content too.
-			const contentChildSelector = options.keepFormElements
-				? 'br, hr, a, button, input, select, textarea'
-				: 'br, hr, a, button';
-			const hasContentChildren = element.find(contentChildSelector).length > 0;
-
-			if (!text && !hasContentChildren) {
-				element.remove();
+			if (!hasContent(elem, contentTags)) {
+				empty.push(elem);
 				changed = true;
 			}
 		});
+		removeNodes(empty);
 	}
 
 	// 5. Get HTML and aggressively normalize whitespace
@@ -342,4 +343,38 @@ export function stripHtmlForLlm(html: string, options: StripHtmlOptions = {}): s
 	}
 
 	return cleaned;
+}
+
+/**
+ * Every comment inside the page's elements. A walk of its own because cheerio's
+ * `contents()` copies its whole result once per element, which took seconds on
+ * a page with tens of thousands of them.
+ */
+function commentsIn(root: ParentNode): ChildNode[] {
+	const comments: ChildNode[] = [];
+	const todo: ParentNode[] = [root];
+	for (let node = todo.pop(); node; node = todo.pop()) {
+		for (const child of node.children) {
+			if (isComment(child) && isTag(node)) comments.push(child);
+			else if (hasChildren(child)) todo.push(child);
+		}
+	}
+	return comments;
+}
+
+/**
+ * Whether an element holds text or one of `tags`, at any level. Stops at the
+ * first it finds: `find()` compares all children of an element with each other
+ * before it even starts looking.
+ */
+function hasContent(elem: ParentNode, tags: Set<string>): boolean {
+	const todo: ParentNode[] = [elem];
+	for (let node = todo.pop(); node; node = todo.pop()) {
+		for (const child of node.children) {
+			if (isText(child) && child.data.trim()) return true;
+			if (isTag(child) && tags.has(child.name)) return true;
+			if (hasChildren(child)) todo.push(child);
+		}
+	}
+	return false;
 }

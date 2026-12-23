@@ -5,7 +5,7 @@
  * Uses pattern matching first (fast, no cost), falls back to LLM if needed.
  */
 
-import * as cheerio from 'cheerio';
+import { loadHtml } from '../html/load';
 import { htmlToPlainText } from '../html/to-text';
 
 export interface ParsedVerification {
@@ -376,7 +376,7 @@ interface ScoredLink {
  */
 function extractLinksFromHtml(html: string): string[] {
 	try {
-		const $ = cheerio.load(html);
+		const $ = loadHtml(html);
 		const scored: ScoredLink[] = [];
 
 		$('a[href]').each((_, el) => {

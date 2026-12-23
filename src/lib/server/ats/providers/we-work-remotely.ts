@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import { loadHtml } from '../../html/load';
 import { fetchBoardText } from '../http.js';
 import { postingPlaces } from '../geo.js';
 import { htmlToText } from '../html-text.js';
@@ -73,7 +73,7 @@ function splitTitle(s: string): { company: string | null; title: string } {
 }
 
 export function parseWeWorkRemotely(xml: string, now = new Date()): AtsPosting[] {
-	const $ = cheerio.load(xml, { xml: true });
+	const $ = loadHtml(xml, { xml: true });
 	const postings: AtsPosting[] = [];
 	$('item').each((_, el) => {
 		const field = (name: string) => $(el).children(name).first().text().trim() || null;

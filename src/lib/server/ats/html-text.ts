@@ -1,4 +1,5 @@
-import * as cheerio from 'cheerio';
+import { hasChildren, isTag, isText, type ParentNode } from 'domhandler';
+import { loadHtml } from '../html/load';
 
 const BLOCK = new Set([
 	'p',
@@ -34,25 +35,46 @@ const BLOCK = new Set([
  */
 export function htmlToText(html: string | null | undefined): string {
 	if (!html) return '';
-	const $ = cheerio.load(`<body>${html}</body>`);
+	const $ = loadHtml(`<body>${html}</body>`);
 	$('script, style, noscript, iframe, svg').remove();
-	$('li').each((_, el) => {
-		$(el).prepend('- ');
-	});
-	$('*').each((_, el) => {
-		if (el.type !== 'tag') return;
-		const tag = el.tagName.toLowerCase();
-		// A list item starts a line; the list around it ends the paragraph.
-		if (tag === 'li') $(el).before('\n');
-		else if (BLOCK.has(tag)) $(el).before('\n').after('\n');
-	});
 	return $('body')
-		.text()
+		.toArray()
+		.map(textWithLines)
+		.join('')
 		.replace(/\u00a0/g, ' ')
 		.replace(/[ \t]+/g, ' ')
 		.replace(/ *\n */g, '\n')
 		.replace(/\n{3,}/g, '\n\n')
 		.trim();
+}
+
+/**
+ * The text inside a node, with a line break around each block element. Written
+ * out in one walk: putting the breaks into the page with cheerio looks every
+ * element up among its siblings, which took seconds on a long flat page.
+ */
+function textWithLines(root: ParentNode): string {
+	let text = '';
+	// What is still to be written, last first: a node, or text that ends one.
+	const todo: (ParentNode['children'][number] | string)[] = [...root.children].reverse();
+	const enter = (node: ParentNode) => {
+		for (let i = node.children.length - 1; i >= 0; i--) todo.push(node.children[i]);
+	};
+	for (let next = todo.pop(); next !== undefined; next = todo.pop()) {
+		if (typeof next === 'string') text += next;
+		else if (isText(next)) text += next.data;
+		else if (isTag(next)) {
+			const tag = next.name.toLowerCase();
+			// A list item starts a line; the list around it ends the paragraph.
+			if (tag === 'li') text += '\n- ';
+			else if (BLOCK.has(tag)) {
+				text += '\n';
+				todo.push('\n');
+			}
+			enter(next);
+		} else if (hasChildren(next)) enter(next);
+	}
+	return text;
 }
 
 /**

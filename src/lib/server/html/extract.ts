@@ -2,8 +2,9 @@
  * HTML extraction utilities using Cheerio-based parsing
  */
 
-import * as cheerio from 'cheerio';
+import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
+import { loadHtml } from './load';
 
 /**
  * Extract all links matching a pattern from HTML
@@ -13,7 +14,7 @@ import type { Element } from 'domhandler';
  */
 export function extractLinks(html: string, pattern?: RegExp): string[] {
 	const links: string[] = [];
-	const $ = cheerio.load(html);
+	const $ = loadHtml(html);
 
 	$('a[href]').each((_: number, elem: Element) => {
 		const url = $(elem).attr('href');
@@ -41,7 +42,7 @@ export function extractLinks(html: string, pattern?: RegExp): string[] {
  * @returns The source URL if found, null otherwise
  */
 export function extractSourceUrlFromMeta(html: string): string | null {
-	const $ = cheerio.load(html);
+	const $ = loadHtml(html);
 
 	// 1. Check <meta property="og:url"> - usually contains the full URL with params
 	const ogUrl = $('meta[property="og:url"]').attr('content');
@@ -68,7 +69,7 @@ export function extractSourceUrlFromMeta(html: string): string | null {
  * Extract URL from JSON-LD structured data.
  * Looks for @type: JobPosting and extracts the url field.
  */
-function extractUrlFromJsonLd($: cheerio.CheerioAPI): string | null {
+function extractUrlFromJsonLd($: CheerioAPI): string | null {
 	const scripts = $('script[type="application/ld+json"]');
 
 	for (let i = 0; i < scripts.length; i++) {

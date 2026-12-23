@@ -15,7 +15,7 @@
  * extraction, and a malformed block is skipped rather than guessed at.
  */
 
-import * as cheerio from 'cheerio';
+import { loadHtml } from '../html/load';
 import { postingText, MAX_POSTINGS, type FoundPosting } from '#lib/found-postings.ts';
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -69,9 +69,9 @@ export function htmlToText(html: string): string {
 	let source = html;
 	// Some systems escape the description's HTML once more than JSON needs.
 	if (!/<[a-z]/i.test(source) && /&lt;[a-z]/i.test(source)) {
-		source = cheerio.load(`<div>${source}</div>`)('div').text();
+		source = loadHtml(`<div>${source}</div>`)('div').text();
 	}
-	const $ = cheerio.load(`<div id="root">${source}</div>`);
+	const $ = loadHtml(`<div id="root">${source}</div>`);
 	$('script, style').remove();
 	$('br').replaceWith('\n');
 	$('li').each((_, el) => {
@@ -206,7 +206,7 @@ function fromObjects(found: Obj[], pageUrl: string | null): StructuredPostings {
 /** The JobPosting blocks of an HTML page; none when it has none. */
 export function jobPostingsInHtml(html: string): StructuredPostings {
 	if (!/application\/ld\+json/i.test(html)) return { postings: [], dropped: 0 };
-	const $ = cheerio.load(html);
+	const $ = loadHtml(html);
 	const found: Obj[] = [];
 	$('script[type="application/ld+json" i]').each((_, el) => {
 		collect(parseBlock($(el).text()), found);
