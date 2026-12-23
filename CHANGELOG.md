@@ -5,6 +5,22 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.67.0] - 2026-12-23
+
+19 commits since v0.66.13.
+
+### Added
+
+- The assistant answers questions about the app from its guide
+
+### Fixed
+
+- Very long or deeply nested pages no longer stall or fail while being read
+- A posting with a broken emoji no longer stops the rest of its job board from importing
+- Applications: phone numbers written with a country code in brackets, or with (0), dial correctly
+- Applications: links keep commas and split correctly at www addresses
+- The browser view reconnects by itself after an interruption, and skips pictures on a slow connection instead of falling behind
+
 ## [0.66.13] - 2026-12-22
 
 4 commits since v0.66.12.
