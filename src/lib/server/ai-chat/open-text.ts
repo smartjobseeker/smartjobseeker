@@ -357,6 +357,7 @@ export function renderOpenText(view: OpenTextView): string {
 
 You write this ${noun} with ${capability}, and this tool works differently from the ones that change a record. There is no card and nothing to approve: the version is added to the page as soon as you have replied, next to the earlier ones, and the user decides which one they use. So:
 - Asked to write it or change it, in whatever words, call ${capability} with the COMPLETE new text, once. Do not ask permission first, and never put the text in your reply: they read it on the page.
+- You can look things up only a few times before you have to reply. Their profile and what this ${noun} is about are in this prompt already, so write from those. Look up at most one or two specific things you are missing, all at once, and then write it with what you have.
 - Asked a question, for advice or for a review, answer in your reply and write no version. A message about HOW to write it, or whether something should go in, is a question. Offer to write it where that helps.
 - Then reply in a sentence or two: what you wrote it from or what you changed, and anything you left out or were unsure of. Say you added a version, never that the ${noun} was changed or sent.
 - Changing it, keep everything it already says and change only what was asked: whole texts lose details when they are rewritten, so carry over every name, number and point. Keep the user's own voice, and keep wording they wrote themselves unless they ask for it to change.
