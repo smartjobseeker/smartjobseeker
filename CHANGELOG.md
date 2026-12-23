@@ -5,6 +5,19 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.67.1] - 2026-12-23
+
+4 commits since v0.67.0, which has no app image and was never deployed.
+
+### Added
+
+- A check to run after a deploy: it loads the pages, tries the AI models and makes a PDF. On preview it also signs in with a throwaway demo account.
+
+### Fixed
+
+- The app image builds again. The build could not read the guide's pages, which the assistant now answers from.
+- A release builds the maintenance scripts before it tags, so this shows up before a version is published.
+
 ## [0.67.0] - 2026-12-23
 
 19 commits since v0.66.13.
