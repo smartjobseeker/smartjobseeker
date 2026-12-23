@@ -13,8 +13,10 @@
  * not the serializer this helper inverts.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
+import { render, waitFor } from '@testing-library/svelte';
 import type { Content, Editor as EditorType, Extensions } from '@tiptap/core';
 import { decodeMarkdownEntities } from '#lib/utils/markdown-entities.ts';
+import SimpleEditor from './SimpleEditor.svelte';
 
 let Editor: typeof EditorType;
 let extensions: Extensions;
@@ -74,5 +76,19 @@ describe('SimpleEditor markdown output', () => {
 		expect(decodeMarkdownEntities(serialize('Groq &amp; Gemini', 'markdown'))).toBe(
 			'Groq & Gemini'
 		);
+	});
+});
+
+describe('SimpleEditor mounting', () => {
+	it('holds its text as soon as it mounts, once one has been shown', async () => {
+		const show = (content: string) =>
+			render(SimpleEditor, { content, editable: false, markdown: true }).container;
+
+		const first = show('The first text.');
+		await waitFor(() => expect(first.textContent).toContain('The first text.'));
+
+		// Nothing awaited: an editor that is empty even for a frame shrinks the
+		// page, and the browser scrolls a reader further down back up.
+		expect(show('The second text.').textContent).toContain('The second text.');
 	});
 });
