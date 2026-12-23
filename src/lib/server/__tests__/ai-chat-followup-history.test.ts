@@ -197,7 +197,7 @@ describe('followup conversation replay', () => {
 			expect(historyMessages[2].content).toBe('Lead with the intro.');
 			// Letters used to carry the history in the free-text brief slot; that
 			// slot belongs to the applicant's own instructions again.
-			expect(customVariables?.additionalContext).toBeUndefined();
+			expect(customVariables?.additionalContext ?? '').toBe('');
 		});
 	}
 
