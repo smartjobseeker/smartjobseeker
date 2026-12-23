@@ -4,6 +4,7 @@
 import {
 	type AnyPgColumn,
 	boolean,
+	check,
 	foreignKey,
 	index,
 	integer,
@@ -16,6 +17,7 @@ import {
 	varchar
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import { application_letters, application_questions } from './applications';
 import { ai_chats } from './assistant';
 import { profiles } from './profile';
 import { media_renditions } from './files';
@@ -223,6 +225,74 @@ export const post_versions = pgTable(
 );
 
 /**
+ * What the applicant is typing on a text's page and has not saved as a version
+ * yet, so a refresh or another browser carries on from it
+ * (server/texts/text-drafts.ts).
+ *
+ * One per text, belonging to exactly one of the five kinds, and gone with it.
+ * Not a version: nothing but the text's own page reads it, and it is deleted
+ * when it is saved as one. For the same reason the account export leaves it out.
+ *
+ * `base_version_id` is the version being edited, null for a text written from
+ * scratch. It is not a foreign key: a text from before the trail has a first
+ * version with no row, and a draft outlives the version it started from.
+ *
+ * `revision` changes with every write. A page sends the one it last saw, which
+ * is how a second window finds out that it would overwrite the first.
+ */
+export const text_drafts = pgTable(
+	'text_drafts',
+	{
+		id: serial().primaryKey().notNull(),
+		letter_id: integer(),
+		question_id: integer(),
+		story_id: integer(),
+		cheat_sheet_id: integer(),
+		post_id: integer(),
+		content: text().notNull(),
+		base_version_id: integer(),
+		revision: uuid().defaultRandom().notNull(),
+		date_updated: timestamp({ withTimezone: true, mode: 'date' }).defaultNow().notNull()
+	},
+	(table) => [
+		uniqueIndex('text_drafts_letter_unique').on(table.letter_id),
+		uniqueIndex('text_drafts_question_unique').on(table.question_id),
+		uniqueIndex('text_drafts_story_unique').on(table.story_id),
+		uniqueIndex('text_drafts_cheat_sheet_unique').on(table.cheat_sheet_id),
+		uniqueIndex('text_drafts_post_unique').on(table.post_id),
+		check(
+			'text_drafts_one_text',
+			sql`num_nonnulls(${table.letter_id}, ${table.question_id}, ${table.story_id}, ${table.cheat_sheet_id}, ${table.post_id}) = 1`
+		),
+		foreignKey({
+			columns: [table.letter_id],
+			foreignColumns: [application_letters.id],
+			name: 'text_drafts_letter_foreign'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.question_id],
+			foreignColumns: [application_questions.id],
+			name: 'text_drafts_question_foreign'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.story_id],
+			foreignColumns: [project_stories.id],
+			name: 'text_drafts_story_foreign'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.cheat_sheet_id],
+			foreignColumns: [cheat_sheets.id],
+			name: 'text_drafts_cheat_sheet_foreign'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.post_id],
+			foreignColumns: [posts.id],
+			name: 'text_drafts_post_foreign'
+		}).onDelete('cascade')
+	]
+);
+
+/**
  * A visitor's report of a public post, for the admin queue.
  *
  * The notice half of notice and action (the EU Digital Services Act asks a
@@ -297,3 +367,5 @@ export type Posts = typeof posts.$inferSelect;
 export type PostVersions = typeof post_versions.$inferSelect;
 
 export type PostReports = typeof post_reports.$inferSelect;
+
+export type TextDrafts = typeof text_drafts.$inferSelect;
