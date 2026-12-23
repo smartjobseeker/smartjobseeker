@@ -33,6 +33,7 @@
 	import {
 		JOBS_VIEWS,
 		jobsViewOf,
+		rememberJobsFilters,
 		rememberJobsView,
 		type JobsView
 	} from '../components/jobs-view.svelte';
@@ -215,9 +216,10 @@
 	// The view is the page's tabs (Top matches, All, Saved, Not interested);
 	// everything else on the page is a filter within it.
 	let currentView = $derived(jobsViewOf(filters.status, filters.sort));
+	let profileId = $derived(data.selectedProfile!.id);
 
 	$effect(() => {
-		if (currentView) rememberJobsView(currentView);
+		if (currentView) rememberJobsView(currentView, profileId);
 	});
 
 	let platformString = $derived([...selectedPlatforms].join(','));
@@ -257,7 +259,9 @@
 		goto(buildUrl({ page: '1' }));
 	}
 
-	function applyFilter(overrides: Record<string, string | undefined> = {}) {
+	/** For a filter someone picks: the Jobs link brings it back next time. */
+	function applyFilter(overrides: Record<string, string | undefined>) {
+		rememberJobsFilters(overrides, profileId);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
 		goto(buildUrl({ ...overrides, page: '1' }));
 	}
@@ -274,25 +278,17 @@
 
 	function togglePlatform(platformId: string) {
 		selectedPlatforms = toggleSetValue(selectedPlatforms, platformId);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		goto(buildUrl({ platform: [...selectedPlatforms].join(','), page: '1' }));
+		applyFilter({ platform: [...selectedPlatforms].join(',') });
 	}
 
 	function toggleWorkLocation(value: string) {
 		selectedWorkLocations = toggleSetValue(selectedWorkLocations, value);
-		goto(
-			// eslint-disable-next-line svelte/no-navigation-without-resolve
-			buildUrl({
-				workLocation: [...selectedWorkLocations].join(','),
-				page: '1'
-			})
-		);
+		applyFilter({ workLocation: [...selectedWorkLocations].join(',') });
 	}
 
 	function toggleJobType(value: string) {
 		selectedJobTypes = toggleSetValue(selectedJobTypes, value);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		goto(buildUrl({ jobType: [...selectedJobTypes].join(','), page: '1' }));
+		applyFilter({ jobType: [...selectedJobTypes].join(',') });
 	}
 
 	function setMinScore(value: string) {
@@ -338,19 +334,15 @@
 		minScoreFilter = '';
 		datePostedFilter = '';
 		payFilter = '';
-		goto(
-			// eslint-disable-next-line svelte/no-navigation-without-resolve
-			buildUrl({
-				search: '',
-				platform: '',
-				workLocation: '',
-				jobType: '',
-				minScore: '',
-				datePosted: '',
-				pay: '',
-				page: '1'
-			})
-		);
+		applyFilter({
+			search: '',
+			platform: '',
+			workLocation: '',
+			jobType: '',
+			minScore: '',
+			datePosted: '',
+			pay: ''
+		});
 	}
 
 	async function toggleExpand(id: number) {
@@ -1049,10 +1041,13 @@
 				icon={faBriefcase}
 				title={emptyTitle}
 				description={emptyDescription}
-				actionLabel="Add a job"
-				onAction={hasActiveFilters || currentView === 'saved' || currentView === 'rejected'
-					? undefined
-					: () => goto(resolve('/(app)/jobs/import/add'))}
+				actionLabel={hasActiveFilters ? 'Clear filters' : 'Add a job'}
+				actionIcon={hasActiveFilters ? faTimes : undefined}
+				onAction={hasActiveFilters
+					? clearFilters
+					: currentView === 'saved' || currentView === 'rejected'
+						? undefined
+						: () => goto(resolve('/(app)/jobs/import/add'))}
 			/>
 		{:else}
 			<div class="space-y-3">

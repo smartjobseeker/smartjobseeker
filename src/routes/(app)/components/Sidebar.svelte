@@ -97,7 +97,7 @@
 			children: [
 				// One list, not one item per way of looking at it: Top matches, All,
 				// Saved and Not interested are tabs on the page, and this link opens
-				// the one used last (jobs-view.ts).
+				// the one used last, with its filters (jobs-view.svelte.ts).
 				{
 					label: 'Jobs',
 					href: '/jobs',
@@ -366,8 +366,9 @@
 		return best?.href ?? null;
 	});
 
+	let profileId = $derived<number | undefined>(page.data.selectedProfile?.id);
 	$effect(() => {
-		restoreJobsView();
+		restoreJobsView(profileId);
 	});
 
 	// Auto-expand the section holding the active item, but only on navigation
