@@ -577,7 +577,10 @@
      only the last one — "delete from here and carry on" is the move, and before
      this it was reachable only by deleting the tail one turn at a time, and not
      at all for a turn that never produced a version (advice, a review with no
-     revision, or a message whose response was already cleared). -->
+     revision, or a message whose response was already cleared).
+
+     The buttons under a version say one word, so they fit a phone on one line.
+     What each does in full is its tooltip and its accessible name. -->
 {#snippet deleteActions(entry: ConversationEntry, entryIndex: number)}
 	{#if onDelete}
 		{@const hasMessage = !!entry.userRequest}
@@ -599,13 +602,18 @@
 			type="button"
 			onclick={() => requestDelete(entryIndex, 'turn')}
 			disabled={busy}
+			aria-label={hasMessage && hasReply
+				? 'Delete turn'
+				: entry.content
+					? 'Delete version'
+					: 'Delete'}
 			title={entryIndex === conversation.length - 1
 				? 'Delete this turn'
 				: 'Delete this turn and everything after it'}
 			class="flex items-center gap-1 rounded border border-red-500/30 px-2 py-1 text-xs text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50"
 		>
 			<FontAwesomeIcon icon={faTrash} class="h-2.5 w-2.5" />
-			{hasMessage && hasReply ? 'Delete turn' : entry.content ? 'Delete version' : 'Delete'}
+			Delete
 		</button>
 	{/if}
 {/snippet}
@@ -969,11 +977,12 @@
 										type="button"
 										onclick={() => askAssistant('review')}
 										disabled={busy}
-										title="Opens the assistant beside this page"
+										aria-label="Review with assistant"
+										title="Ask your assistant to review this version"
 										class="flex items-center gap-1 rounded border border-[var(--dash-primary)]/50 px-2 py-1 text-xs text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-primary-light)] disabled:cursor-not-allowed disabled:opacity-50"
 									>
 										<FontAwesomeIcon icon={faComments} class="h-2.5 w-2.5" />
-										Review with assistant
+										Review
 									</button>
 								{/if}
 							{/if}
@@ -983,10 +992,12 @@
 									type="button"
 									onclick={() => run('followup', () => onApplyVersion(entry.content!))}
 									disabled={busy}
+									aria-label="Use as {applyNoun}"
+									title="Use this version as your {applyNoun}"
 									class="ml-auto flex items-center gap-1 rounded border border-[var(--dash-success)]/40 px-2 py-1 text-xs text-[var(--dash-success)] transition-colors hover:bg-[var(--dash-success-light)] disabled:cursor-not-allowed disabled:opacity-50"
 								>
 									<FontAwesomeIcon icon={faCheck} class="h-2.5 w-2.5" />
-									Use as {applyNoun}
+									Use
 								</button>
 							{/if}
 						</div>
@@ -1126,12 +1137,13 @@
 				<button
 					type="button"
 					onclick={() => (composerOpen = !composerOpen)}
+					title="Write or paste your own version"
 					class={hasThread
 						? 'flex items-center gap-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]'
 						: 'flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]'}
 				>
 					<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
-					Write / paste my own version
+					Write my own
 				</button>
 			{:else}
 				<span></span>

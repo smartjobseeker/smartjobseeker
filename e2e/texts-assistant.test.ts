@@ -184,7 +184,7 @@ describe('an answer written with the assistant', () => {
 	});
 
 	it('leaves alone what is being typed on the page', async () => {
-		await b.page.getByRole('button', { name: /Write \/ paste my own version/i }).click();
+		await b.page.getByRole('button', { name: 'Write my own' }).click();
 		const own = b.page.locator('main [contenteditable="true"]').last();
 		await own.fill('My own words so far');
 
@@ -334,7 +334,7 @@ describe.each(PROFILE_TEXTS)('a $noun written with the assistant', (text) => {
 			await b.page.locator('#f-situation').fill('In my own words.');
 			await b.page.getByRole('button', { name: 'Save story' }).click();
 		} else {
-			await b.page.getByRole('button', { name: /Write \/ paste my own version/i }).click();
+			await b.page.getByRole('button', { name: 'Write my own' }).click();
 			await b.page.locator('main [contenteditable="true"]').last().fill('In my own words.');
 			await b.page.getByRole('button', { name: 'Save my version' }).click();
 		}

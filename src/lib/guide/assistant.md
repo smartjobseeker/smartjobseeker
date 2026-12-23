@@ -47,8 +47,8 @@ words: "shorter", "mention my start date".
 
 Each time it writes, a **new version** appears on the page. It replaces nothing,
 so there's nothing to approve: compare the versions and use the one you like.
-You can still write or edit a version yourself, and **Review with assistant**
-asks what it thinks of the latest one.
+You can still write or edit a version yourself, and **Review**
+asks your assistant what it thinks of the latest one.
 
 A blog post is your own writing, so there it works from what you give it: your
 notes, your draft, or the story or project the post is about. With nothing to go

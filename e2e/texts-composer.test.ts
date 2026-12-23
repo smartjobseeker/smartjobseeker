@@ -75,7 +75,7 @@ describe('texts composer — editing a version inline', () => {
 		await b.page.waitForURL('**/texts/questions/**', { timeout: 10000 });
 
 		// Through the composer rather than the AI, so this costs nothing to run.
-		await b.page.getByRole('button', { name: /Write \/ paste my own version/i }).click();
+		await b.page.getByRole('button', { name: 'Write my own' }).click();
 		await b.page.locator('[contenteditable="true"]').last().fill(V1);
 		await b.page.getByRole('button', { name: /Save my version/i }).click();
 		await b.page.waitForLoadState('networkidle');
@@ -178,7 +178,7 @@ describe('texts composer — deleting a turn', () => {
 		expect(questionId).toBeGreaterThan(0);
 
 		for (const version of [V1, V2]) {
-			await b.page.getByRole('button', { name: /Write \/ paste my own version/i }).click();
+			await b.page.getByRole('button', { name: 'Write my own' }).click();
 			await b.page.locator('[contenteditable="true"]').last().fill(version);
 			await b.page.getByRole('button', { name: /Save my version/i }).click();
 			await b.page.waitForLoadState('networkidle');

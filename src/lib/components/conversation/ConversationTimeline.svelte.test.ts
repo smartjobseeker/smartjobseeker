@@ -233,12 +233,7 @@ describe('ConversationTimeline with and without the assistant', () => {
 			'Delete response'
 		])
 			expect(button(name), name).toBeNull();
-		for (const name of [
-			'Review with assistant',
-			'Ask for changes',
-			'Write / paste my own version',
-			'Delete turn'
-		])
+		for (const name of ['Review with assistant', 'Ask for changes', 'Write my own', 'Delete turn'])
 			expect(button(name), name).toBeTruthy();
 	});
 
