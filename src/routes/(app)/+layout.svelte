@@ -24,6 +24,7 @@
 	import Sidebar from './components/Sidebar.svelte';
 	import FeedbackWidget from './components/FeedbackWidget.svelte';
 	import AgentChat from './components/AgentChat.svelte';
+	import { chatCoversPage, chatPageInset } from './components/agent-chat-state.svelte';
 	import { overlayState } from './components/sidebar-state.svelte';
 
 	let { children, data }: { children: Snippet; data: LayoutData } = $props();
@@ -155,7 +156,13 @@
 
 	<Sidebar creditBalance={data.creditBalance} paymentIssue={data.paymentIssue} />
 
-	<main class="overflow-x-clip px-4 py-5 pb-24 text-sm lg:pb-20 lg:pl-60">
+	<!-- The page moves over for the assistant's side panel, and is hidden but
+	     kept, edits and scroll position included, while the chat has its place. -->
+	<main
+		class="overflow-x-clip px-4 py-5 pb-24 text-sm lg:pb-20 lg:pl-60"
+		class:invisible={chatCoversPage()}
+		style:padding-right={chatPageInset() ? `calc(1rem + ${chatPageInset()}px)` : undefined}
+	>
 		<div class="mx-auto max-w-5xl">
 			{#if changeBlockedBySave}
 				<div

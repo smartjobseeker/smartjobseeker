@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { chatCoversPage, chatPanelWidth } from './agent-chat-state.svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -99,11 +100,12 @@
 </script>
 
 <!-- Minimized pill — shows when there's a draft -->
-{#if isMinimized && hasDraft}
+{#if isMinimized && hasDraft && !chatCoversPage()}
 	<button
 		type="button"
 		onclick={restore}
 		class="fixed right-6 bottom-6 z-40 flex items-center gap-2 rounded-full bg-[var(--dash-primary)] px-3 py-2 text-white shadow-lg transition-all hover:scale-105 hover:bg-[var(--dash-primary-hover)] max-lg:right-4 max-lg:bottom-4"
+		style:right={chatPanelWidth() ? `calc(1.5rem + ${chatPanelWidth()}px)` : undefined}
 		aria-label="Restore feedback draft"
 	>
 		<FontAwesomeIcon icon={faCommentDots} class="h-4 w-4" />
@@ -116,7 +118,7 @@
 	<!-- Backdrop -->
 	<button
 		type="button"
-		class="fixed inset-0 z-30 bg-black/40"
+		class="fixed inset-0 z-[35] bg-black/40"
 		onclick={minimize}
 		aria-label="Minimize feedback"
 	></button>
