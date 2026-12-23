@@ -1,7 +1,7 @@
 # Matching & alerts
 
-Importing brings jobs in. **Matching** scores each one against your profile, so
-you know which are worth reading.
+**Matching** scores the jobs you import against your profile, so you know which
+are worth reading.
 
 ## Match Config
 

@@ -4,7 +4,7 @@ Smart Job Seeker has [its own assistant](/guide/assistant) built in. If you
 already use another one, such as Claude, an AI-enabled editor or something you
 wrote yourself, you can connect it to your profile over the **Model Context
 Protocol** (MCP). It can read your record and suggest changes, but it can't
-quietly rewrite what you wrote.
+rewrite what you wrote without your approval.
 
 ## Connecting an app
 

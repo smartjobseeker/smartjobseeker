@@ -1,6 +1,7 @@
 # Sharing your CV
 
-There are two ways to put a document in front of someone.
+There are two ways to share a document: your public link, and private links you
+make for one person.
 
 ## The public link
 
@@ -17,5 +18,5 @@ expiry date, and private notes. Each link counts its **views**, so make one per
 recipient and you know who looked. Delete a link and it stops working at once.
 
 > Both links show your profile as it is now, so a fixed typo shows up in every
-> link you already sent. It also means a link from last month doesn't show what
-> it showed last month.
+> link you already sent. It also means that a link you sent last month may show
+> something different today.

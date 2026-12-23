@@ -1,7 +1,7 @@
 # Your data
 
-Everything you put into Smart Job Seeker can be taken back out, and your account
-can be deleted outright.
+You can export everything you put into Smart Job Seeker, and you can delete your
+account.
 
 ## Exporting
 
@@ -21,10 +21,10 @@ the selected one.
 
 ## Deleting your account
 
-[Delete Account](/data/delete) really deletes your data rather than anonymising
-it. You can't sign in from the moment you confirm, and the data is removed after
-30 days, the same window as the backups. Changed your mind in that window?
-[Contact support](/guide/getting-help). Payment history is kept, detached from
-you, because invoices must be.
+[Delete Account](/data/delete) deletes your account and your data. You can't
+sign in from the moment you confirm, and the data is removed after 30 days, the
+same window as the backups. If you change your mind before then, [contact
+support](/guide/getting-help). Payment history is kept, detached from you,
+because invoices must be.
 
 To delete just one profile, use [Profile Settings](/data/settings).

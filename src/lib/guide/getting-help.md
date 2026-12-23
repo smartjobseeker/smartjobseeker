@@ -1,7 +1,6 @@
 # Getting help
 
-Most questions are answered in this guide. For the rest there is a person to
-write to.
+Most questions are answered in this guide. For the rest, write to us.
 
 ## Ask the assistant
 

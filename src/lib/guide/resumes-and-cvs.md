@@ -1,9 +1,8 @@
 # Resumes & CVs
 
-You don't keep several resumes here. You keep **one profile** and a set of
-**versions**, each deciding which parts of it to print. Fix a typo in a role
-once and every version that shows it is fixed. Your versions live at
-**[Resumes & CVs](/profile/resume)**.
+You keep **one profile** and a set of **versions**, each deciding which parts of
+it to print. Fix a typo in a role once and every version that shows it is fixed.
+Your versions live at **[Resumes & CVs](/profile/resume)**.
 
 ## Resume or CV
 
@@ -21,9 +20,9 @@ near-copy doesn't have to be built by hand.
 
 Each item on your profile decides which versions it appears on: all of them,
 only some, or all but some. That goes down to single achievements in a role,
-because trimming a resume is usually about three bullets, not a whole job. Keep
-something off both resume and CV and it's **profile-only**: it still counts for
-matching but never prints.
+because shortening a resume usually means dropping a few bullets. Keep something
+off both resume and CV and it's **profile-only**: it still counts for matching
+but never prints.
 
 ## Templates, languages, PDFs
 
@@ -47,22 +46,21 @@ for.
 
 ## Your complete profile
 
-Some readers want everything rather than a selection: an agency that places
-you with its own clients often asks for all you ever did, to tailor it in its
-own template. Under the versions, **Complete profile** is that document: every
-role, achievement and project, every skill and course, including what you kept
-off your resumes and CVs. Open it in the browser, or download it as a PDF or as
-a Word file they can edit. It is in the language you selected, and only you can
-open it, so send the file rather than a link.
+Some readers want everything: an agency that places you with its own clients
+often asks for all you ever did, to tailor it in its own template. Under the
+versions, **Complete profile** is that document: every role, achievement and
+project, every skill and course, including what you kept off your resumes and
+CVs. Open it in the browser, or download it as a PDF or as a Word file they can
+edit. It is in the language you selected, and only you can open it, so send them
+the file.
 
 Your versions come as PDF only, because what they offer is the template's
-design, and a Word copy would lose it. The complete profile has no design of
-its own: it is the raw material someone else lays out, so it comes in Word too.
+design, and a Word copy would lose it. The complete profile has no design of its
+own and is meant for someone else to lay out, so it comes in Word too.
 
 What you kept off both your resume and your CV comes after what you show: a
 role's held-back achievements follow its others, and a held-back role, project
 or course comes last in its section. Skills and technologies you kept off them
-print under **Also worked with**. So the reader still sees what you lead with.
-Each skill prints with its level and years of experience where you filled them
-in, like "Python (expert, 12 yrs)". Read your levels once before you send it:
-every one of them is a claim the reader may quote.
+print under **Also worked with**. Each skill prints with its level and years of
+experience where you filled them in, like "Python (expert, 12 yrs)". Check your
+levels before you send it, because the reader may quote them.
