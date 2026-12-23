@@ -16,9 +16,9 @@
 	import Card from '../../../../components/Card.svelte';
 	import ConfirmModal from '../../../components/ConfirmModal.svelte';
 	import DeleteEntry from '../../../components/DeleteEntry.svelte';
+	import { refreshAfterSave, textEditor, turnLabels } from '../../../../components/text-editor';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
-	import type { DeleteScope, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
 	import { serializeStarMarkdown } from '#lib/interview/star.ts';
 	import { STORY_CATEGORIES } from '#lib/interview/story-categories.ts';
 
@@ -95,129 +95,16 @@
 
 	const categories = STORY_CATEGORIES;
 
-	const STORY_LABELS: TurnLabels = {
-		manual_edit: 'Your edit',
-		ai_generation: 'AI drafted story',
-		ai_advice: 'AI recommendations',
-		ai_review: 'AI review',
-		ai_revision: 'AI revised story',
-		agent_revision: 'Connected app revised story',
-		agent_draft: 'Connected app drafted story'
-	};
-
-	async function apiGenerate(
-		mode: 'generate' | 'advice' | 'review' | 'auto',
-		instructions?: string
-	) {
-		const res = await fetch(`/api/ai/stories/${storyId}/generate`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ mode, ...(instructions ? { instructions } : {}) })
-		});
-		const result = await res.json();
-		if (!result.success) throw new Error(result.message || 'Generation failed');
-	}
-
-	async function apiFollowup(
-		text: string,
-		updateContent: boolean,
-		mode?: 'feedback' | 'review' | 'apply_advice',
-		replaceVersionId?: number
-	) {
-		const res = await fetch(`/api/ai/stories/${storyId}/followup`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				followupRequest: text,
-				includeOriginalContext: true,
-				updateContent,
-				...(mode ? { mode } : {}),
-				...(replaceVersionId ? { replaceVersionId } : {})
-			})
-		});
-		const result = await res.json();
-		if (!result.success) throw new Error(result.message || 'Follow-up failed');
-	}
-
-	// POST a form action and throw if it didn't succeed, so callers (wrapped in the
-	// timeline's run()) surface the failure instead of silently doing nothing.
-	async function postAction(action: string, fd: FormData) {
-		const res = await fetch(`/profile/stories/${storyId}?/${action}`, {
-			method: 'POST',
-			headers: { 'x-sveltekit-action': 'true' },
-			body: fd
-		});
-		const result = await res.json().catch(() => null);
-		if (result?.type !== 'success') {
-			throw new Error("That change couldn't be saved — please try again.");
-		}
-	}
-
-	async function apiSaveContent(content: string, deleteAfterVersionId?: number) {
-		const fd = new FormData();
-		fd.set('content', content);
-		fd.set('source', 'manual_edit');
-		if (deleteAfterVersionId) {
-			fd.set('deleteAfterVersionId', String(deleteAfterVersionId));
-		}
-		await postAction('save', fd);
-	}
-
-	// ---- Timeline callbacks (persist + invalidate; throw a message on failure) ----
-
-	async function onGenerate(mode: 'generate' | 'advice' | 'auto', instructions?: string) {
-		await apiGenerate(mode, instructions);
-		await refreshAll();
-	}
-
-	async function onReview(content: string) {
-		const latestContent = conversation.findLast((e) => e.content)?.content;
-		if (content !== latestContent) {
-			await apiSaveContent(content);
-			await refreshAll();
-		}
-		if (story.ai_chat_id) {
-			await apiFollowup(
-				'Please review my story and give me concise feedback: what works well, what could be stronger, and any specific suggestions.',
-				false,
-				'review'
-			);
-		} else {
-			await apiGenerate('review');
-		}
-		await refreshAll();
-	}
-
-	async function onSendFollowup(
-		text: string,
-		opts: { updateContent: boolean; replaceVersionId?: number; mode?: 'apply_advice' }
-	) {
-		await apiFollowup(text, opts.updateContent, opts.mode, opts.replaceVersionId);
-		await refreshAll();
-	}
-
-	async function onSaveVersion(content: string, opts: { deleteAfterVersionId?: number }) {
-		await apiSaveContent(content, opts.deleteAfterVersionId);
-		await refreshAll();
-	}
-
-	// Non-destructive: make a chosen version the live story without trimming.
-	async function onApplyVersion(content: string) {
-		const fd = new FormData();
-		fd.set('content', content);
-		await postAction('applyVersion', fd);
-		await refreshAll();
-	}
-
-	// Remove one entry from the version trail, rewinding the thread to just
-	// before it. 'response' keeps the message that produced it.
-	async function onDelete(versionId: number, scope: DeleteScope) {
-		const fd = new FormData();
-		fd.set('versionId', String(versionId));
-		fd.set('scope', scope);
-		await postAction('deleteEntry', fd);
-		await refreshAll();
-	}
+	const editor = textEditor({
+		api: 'stories',
+		id: () => storyId,
+		page: (id) => `/profile/stories/${id}`,
+		noun: () => 'story',
+		conversation: () => conversation,
+		aiChatId: () => story.ai_chat_id,
+		reviewRequest:
+			'Please review my story and give me concise feedback: what works well, what could be stronger, and any specific suggestions.'
+	});
 
 	// Manual save of the STAR fields (records a version + commits the columns).
 	let savingStory = $state(false);
@@ -227,26 +114,12 @@
 		savingStory = true;
 		storyError = null;
 		try {
-			await apiSaveContent(storyMarkdown);
-			await refreshAll();
+			await editor.save(storyMarkdown);
 		} catch (e) {
 			storyError = e instanceof Error ? e.message : "Couldn't save your story.";
 		} finally {
 			savingStory = false;
 		}
-	}
-
-	function handleMetaSave() {
-		return async ({
-			result,
-			update
-		}: {
-			result: { type: string };
-			update: () => Promise<void>;
-		}) => {
-			await update();
-			if (result.type === 'success') await refreshAll();
-		};
 	}
 
 	// ---- What the story is about ----
@@ -495,7 +368,7 @@
 
 	<!-- Title + category (saved independently of the STAR versioning) -->
 	<Card padding="md">
-		<form method="POST" action="?/saveMeta" use:enhance={handleMetaSave}>
+		<form method="POST" action="?/saveMeta" use:enhance={refreshAfterSave}>
 			<div class="grid grid-cols-1 items-end gap-3 md:grid-cols-[1fr_1fr_auto]">
 				<div>
 					<label
@@ -544,7 +417,7 @@
 	</Card>
 
 	<!-- The story itself: the STAR fields are the manual surface. Write them
-       yourself, or let the AI below draft/refine them — they stay in sync. -->
+       yourself, or let the AI draft them and use its version: they stay in sync. -->
 	<Card padding="md">
 		<div class="mb-3 flex items-center justify-between gap-3">
 			<h3 class="text-sm font-semibold text-[var(--dash-text)]">Your story</h3>
@@ -564,8 +437,9 @@
 			<p class="mb-2 text-xs text-[var(--dash-error)]">{storyError}</p>
 		{/if}
 		<p class="mb-3 text-xs text-[var(--dash-text-muted)]">
-			Structure it with STAR — Situation, Task, Action, Result. Fill in what you can; the AI
-			assistant below can draft or sharpen any part from your profile.
+			Structure it with STAR: Situation, Task, Action, Result. Fill in what you can;
+			{data.assistantWrites ? 'your assistant' : 'the AI below'} can draft or sharpen any part from your
+			profile.
 		</p>
 		<div class="space-y-4">
 			<div>
@@ -631,28 +505,24 @@
 		</div>
 	</Card>
 
-	<!-- AI assistant: same conversational surface as the application texts editor.
-       It owns no separate "write your own version" box — the STAR fields above
+	<!-- The versions, as on the page of every text. No separate "write your own version" box: the STAR fields above
        are the manual surface (ownVersionEditor={false}). -->
 	<div class="space-y-3">
-		<div class="flex items-center gap-2">
-			<FontAwesomeIcon icon={faRobot} class="h-4 w-4 text-[var(--dash-primary)]" />
-			<h3 class="text-sm font-semibold text-[var(--dash-text)]">Work on it with AI</h3>
-		</div>
+		{#if !data.assistantWrites}
+			<div class="flex items-center gap-2">
+				<FontAwesomeIcon icon={faRobot} class="h-4 w-4 text-[var(--dash-primary)]" />
+				<h3 class="text-sm font-semibold text-[var(--dash-text)]">Work on it with AI</h3>
+			</div>
+		{/if}
 		<ConversationTimeline
 			{conversation}
 			aiChatId={story.ai_chat_id}
 			placeholder="Write your story in the fields above…"
-			labels={STORY_LABELS}
+			labels={turnLabels('story')}
+			{...editor.steps(data.assistantWrites)}
 			ownVersionEditor={false}
 			autoMode={true}
 			generating={data.generating}
-			{onGenerate}
-			{onReview}
-			{onSendFollowup}
-			{onSaveVersion}
-			{onApplyVersion}
-			{onDelete}
 			currentContent={data.currentStar}
 			applyNoun="story"
 		/>

@@ -18,10 +18,7 @@ import type {
 } from '#lib/server/ai-chat/capabilities.ts';
 import type { AdmissionMeasure } from '#lib/server/ai-chat/chat-context.ts';
 import { openTextTool } from '#lib/server/ai-chat/open-text.ts';
-import {
-	isTextCapability,
-	kindForTextCapability
-} from '#lib/server/ai-chat/text-version-capabilities.ts';
+import { isTextCapability } from '#lib/server/ai-chat/text-version-capabilities.ts';
 import {
 	chatReadTools,
 	withoutProfileId,
@@ -108,10 +105,7 @@ function singleType(property: Record<string, unknown>): Record<string, unknown> 
 
 /** A write tool as the chat binds it: the MCP tool, or the open text's own (open-text.ts). */
 function chatWriteTool(tool: McpTool): ToolDefinition {
-	if (isTextCapability(tool.name)) {
-		const kind = kindForTextCapability(tool.name);
-		if (kind === 'letter' || kind === 'question') return openTextTool(tool.name, kind);
-	}
+	if (isTextCapability(tool.name)) return openTextTool(tool.name);
 	return toolDefinition(withoutProfileId(tool));
 }
 

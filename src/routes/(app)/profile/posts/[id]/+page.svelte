@@ -13,10 +13,10 @@
 	} from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../components/Card.svelte';
 	import MediaUpload from '#lib/components/MediaUpload.svelte';
+	import { refreshAfterSave, textEditor, turnLabels } from '../../../components/text-editor';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
 	import ConfirmModal from '../../components/ConfirmModal.svelte';
 	import PostImages from './PostImages.svelte';
-	import type { DeleteScope, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -62,16 +62,6 @@
 
 	let confirmDelete = $state(false);
 
-	const LABELS: TurnLabels = {
-		manual_edit: 'Your edit',
-		ai_generation: 'AI drafted post',
-		ai_advice: 'AI advice',
-		ai_review: 'AI review',
-		ai_revision: 'AI revised post',
-		agent_revision: 'Connected app revised post',
-		agent_draft: 'Connected app drafted post'
-	};
-
 	const LEAK_WORDS: Record<string, string> = {
 		employer: 'Employer',
 		project: 'Project',
@@ -82,117 +72,16 @@
 		resolve('/p/[slug]/portfolio/blog/[post]', { slug: data.profileSlug, post: post.slug })
 	);
 
-	async function apiGenerate(
-		mode: 'generate' | 'advice' | 'review' | 'auto',
-		instructions?: string
-	) {
-		const res = await fetch(`/api/ai/posts/${postId}/generate`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ mode, ...(instructions ? { instructions } : {}) })
-		});
-		const result = await res.json();
-		if (!result.success) throw new Error(result.message || 'Generation failed');
-	}
-
-	async function apiFollowup(
-		text: string,
-		updateContent: boolean,
-		mode?: 'feedback' | 'review' | 'apply_advice',
-		replaceVersionId?: number
-	) {
-		const res = await fetch(`/api/ai/posts/${postId}/followup`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				followupRequest: text,
-				includeOriginalContext: true,
-				updateContent,
-				...(mode ? { mode } : {}),
-				...(replaceVersionId ? { replaceVersionId } : {})
-			})
-		});
-		const result = await res.json();
-		if (!result.success) throw new Error(result.message || 'Follow-up failed');
-	}
-
-	async function postAction(action: string, fd: FormData) {
-		const res = await fetch(`/profile/posts/${postId}?/${action}`, {
-			method: 'POST',
-			headers: { 'x-sveltekit-action': 'true' },
-			body: fd
-		});
-		const result = await res.json().catch(() => null);
-		if (result?.type !== 'success') {
-			throw new Error("That change couldn't be saved. Please try again.");
-		}
-	}
-
-	async function apiSaveContent(content: string, deleteAfterVersionId?: number) {
-		const fd = new FormData();
-		fd.set('content', content);
-		fd.set('source', 'manual_edit');
-		if (deleteAfterVersionId) fd.set('deleteAfterVersionId', String(deleteAfterVersionId));
-		await postAction('save', fd);
-	}
-
-	async function onGenerate(mode: 'generate' | 'advice' | 'auto', instructions?: string) {
-		await apiGenerate(mode, instructions);
-		await refreshAll();
-	}
-
-	async function onReview(content: string) {
-		const latest = conversation.findLast((e) => e.content)?.content;
-		if (content !== latest) {
-			await apiSaveContent(content);
-			await refreshAll();
-		}
-		if (post.ai_chat_id) {
-			await apiFollowup(
-				'Please review my post and give me concise feedback: what works, what is unclear, and anything I should not publish.',
-				false,
-				'review'
-			);
-		} else {
-			await apiGenerate('review');
-		}
-		await refreshAll();
-	}
-
-	async function onSendFollowup(
-		text: string,
-		opts: { updateContent: boolean; replaceVersionId?: number; mode?: 'apply_advice' }
-	) {
-		await apiFollowup(text, opts.updateContent, opts.mode, opts.replaceVersionId);
-		await refreshAll();
-	}
-
-	async function onSaveVersion(content: string, opts: { deleteAfterVersionId?: number }) {
-		await apiSaveContent(content, opts.deleteAfterVersionId);
-		await refreshAll();
-	}
-
-	async function onApplyVersion(content: string) {
-		const fd = new FormData();
-		fd.set('content', content);
-		await postAction('applyVersion', fd);
-		await refreshAll();
-	}
-
-	async function onDelete(versionId: number, scope: DeleteScope) {
-		const fd = new FormData();
-		fd.set('versionId', String(versionId));
-		fd.set('scope', scope);
-		await postAction('deleteEntry', fd);
-		await refreshAll();
-	}
-
-	function refreshAfter() {
-		return async ({ update }: { update: () => Promise<void> }) => {
-			await update();
-			await refreshAll();
-		};
-	}
+	const editor = textEditor({
+		api: 'posts',
+		id: () => post.id,
+		page: (id) => `/profile/posts/${id}`,
+		noun: () => 'post',
+		conversation: () => conversation,
+		aiChatId: () => post.ai_chat_id,
+		reviewRequest:
+			'Please review my post and give me concise feedback: what works, what is unclear, and anything I should not publish.'
+	});
 </script>
 
 <svelte:head>
@@ -254,7 +143,7 @@
 				{post.status === 'published' ? 'Open the post' : 'Preview as a reader'}
 			</a>
 			{#if post.status === 'published'}
-				<form method="POST" action="?/unpublish" use:enhance={refreshAfter}>
+				<form method="POST" action="?/unpublish" use:enhance={refreshAfterSave}>
 					<button
 						type="submit"
 						class="rounded-lg border border-[var(--dash-border)] px-3 py-2 text-sm text-[var(--dash-text)] hover:border-[var(--dash-error)]"
@@ -263,7 +152,7 @@
 					</button>
 				</form>
 			{:else}
-				<form method="POST" action="?/publish" use:enhance={refreshAfter}>
+				<form method="POST" action="?/publish" use:enhance={refreshAfterSave}>
 					<button
 						type="submit"
 						disabled={!post.content}
@@ -336,7 +225,7 @@
 
 	<!-- Details -->
 	<Card padding="md">
-		<form method="POST" action="?/saveDetails" use:enhance={refreshAfter} class="space-y-4">
+		<form method="POST" action="?/saveDetails" use:enhance={refreshAfterSave} class="space-y-4">
 			<div>
 				<label
 					for="post-title"
@@ -534,22 +423,17 @@
 	</Card>
 
 	<p class="text-sm text-[var(--dash-text-secondary)]">
-		Write the post below, or tell the AI what it is about and let it shape your notes. It works from
-		what you give it: your draft, your notes, the story or project the post is about. It will ask
-		rather than make things up.
+		Write the post below, or tell {data.assistantWrites ? 'your assistant' : 'the AI'} what it is about
+		and let it shape your notes. It works from what you give it: your draft, your notes, the story or
+		project the post is about. It will ask rather than make things up.
 	</p>
 
 	<ConversationTimeline
 		{conversation}
 		aiChatId={post.ai_chat_id}
 		placeholder="Write or paste your post here. Markdown works."
-		labels={LABELS}
-		{onGenerate}
-		{onReview}
-		{onSendFollowup}
-		{onSaveVersion}
-		{onApplyVersion}
-		{onDelete}
+		labels={turnLabels('post')}
+		{...editor.steps(data.assistantWrites)}
 		autoMode={true}
 		currentContent={post.content}
 		applyNoun="post"

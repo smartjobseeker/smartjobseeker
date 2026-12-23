@@ -38,10 +38,10 @@ application to the next stage. **Nothing changes until you press Apply.** Every
 applied change is listed under [Recent Changes](/data/ai-changes), where most
 can be undone.
 
-## Writing letters and answers together
+## Writing together
 
-On the page of a letter, an email or an application answer, the assistant writes
-with you. Press **Write a draft** or **Get advice** to start, and
+On the page of a letter, an email, an application answer, a story, a cheat sheet
+or a blog post, the assistant writes with you. Press **Write a draft** or **Get advice** to start, and
 **Ask for changes** once there is a text, then say what you want in your own
 words: "shorter", "mention my start date".
 
@@ -49,6 +49,10 @@ Each time it writes, a **new version** appears on the page. It replaces nothing,
 so there's nothing to approve: compare the versions and use the one you like.
 You can still write or edit a version yourself, and **Review with assistant**
 asks what it thinks of the latest one.
+
+A blog post is your own writing, so there it works from what you give it: your
+notes, your draft, or the story or project the post is about. With nothing to go
+on, it asks you questions first.
 
 Already use an AI assistant elsewhere? You can connect it instead:
 **[Connecting your own AI](/guide/connected-apps)**.

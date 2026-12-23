@@ -3,11 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('#lib/server/db/index.ts', () => ({ dbDirect: {}, db: {} }));
 
 import { buildPostUnit } from '#lib/server/documents/content-retrieval.ts';
-import {
-	buildPostContext,
-	buildSourceMaterial,
-	isUnnamedPost
-} from '#lib/server/ai-chat/profile-post.ts';
+import { buildPostContext, buildSourceMaterial } from '#lib/server/ai-chat/text-about.ts';
+import { isUnnamed } from '#lib/server/texts/unnamed.ts';
 
 describe('buildPostUnit', () => {
 	const base = {
@@ -39,8 +36,8 @@ describe('buildPostUnit', () => {
 
 describe('post prompt inputs', () => {
 	it('treats the placeholder title as no title', () => {
-		expect(isUnnamedPost('New post')).toBe(true);
-		expect(isUnnamedPost('Moving off cron')).toBe(false);
+		expect(isUnnamed('New post')).toBe(true);
+		expect(isUnnamed('Moving off cron')).toBe(false);
 		expect(buildPostContext({ title: 'New post', summary: null, subject: null })).toContain(
 			'(not named yet)'
 		);

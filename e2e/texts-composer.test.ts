@@ -1,34 +1,27 @@
 /**
  * Browser E2E for the composer under a text's versions.
  *
- * It comes in two forms. A letter's and an answer's is written with the
- * assistant (texts-assistant.test.ts has the round trip), so what the page
- * itself holds is your own version, the inline edit and the way to the chat.
- * The other texts, a cheat sheet here, still message the AI from the page:
- * deliberately the same widget before an AI thread exists and after it, where
- * only the button row differs, so what is worth testing is that it switches on
- * the right signal. "Write a draft" / "Get advice" are the pre-thread signal:
- * once a thread exists they disappear and only "Send to AI" remains.
+ * With the assistant on, as it is on dev, a text's page has no AI field of its
+ * own: it holds your own version, the inline edit and the way to the chat.
+ * texts-assistant.test.ts has the round trip with the assistant, and the page's
+ * own AI steps, for an instance without it, are covered by
+ * ConversationTimeline.svelte.test.ts.
  *
- * Nothing here triggers a real generation: clicking a starter chip or Send
- * would spend credits and real tokens on every run, and the model's behaviour
- * is covered by `npm run llm:smoke` instead. This asserts the UI states around
- * those buttons, which is what a browser can check cheaply.
+ * Nothing here triggers a real generation: the model's behaviour is covered by
+ * `npm run llm:smoke` instead.
  *
  * Prerequisites: dev stack up, test user seeded (see browser.test.ts).
  *
  * Run: npm run test:e2e
  */
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { execSync } from 'child_process';
 import { unlinkSync, writeFileSync } from 'fs';
 import { loginViaUI, useBrowser } from './browser';
 
 /** The test user's seeded application, which already has one of each text. */
 const APP_ID = 16;
-const PROFILE_ID = 12;
-const PROBE = 'E2E composer probe — safe to delete';
 const EDIT_PROBE = 'E2E inline-edit probe — safe to delete';
 const DELETE_PROBE = 'E2E delete probe — safe to delete';
 
@@ -59,118 +52,6 @@ function sql(query: string): string {
 		unlinkSync(file);
 	}
 }
-
-describe('texts composer — a cheat sheet', () => {
-	const b = useBrowser();
-	let sheet = 0;
-
-	beforeAll(async () => {
-		sheet = Number(
-			sql(
-				`INSERT INTO cheat_sheets (profile_id, title, content) ` +
-					`VALUES (${PROFILE_ID}, '${PROBE}', '') RETURNING id`
-			).split('\n')[0]
-		);
-		expect(sheet).toBeGreaterThan(0);
-		await loginViaUI(b.page);
-	});
-
-	afterAll(() => {
-		if (sheet) sql(`DELETE FROM cheat_sheets WHERE id = ${sheet} AND title = '${PROBE}'`);
-	});
-
-	it('offers the starter chips alongside the unified send', async () => {
-		await b.page.goto(`/profile/cheat-sheets/${sheet}`);
-		await b.page.waitForLoadState('networkidle');
-
-		// Pre-thread only: these are what disappear once a conversation exists.
-		expect(await b.page.getByRole('button', { name: 'Write a draft' }).isVisible()).toBe(true);
-		expect(await b.page.getByRole('button', { name: 'Get advice' }).isVisible()).toBe(true);
-		// In autoMode the same Send drives the first turn as well as followups.
-		expect(await b.page.getByRole('button', { name: 'Send to AI' }).isVisible()).toBe(true);
-	});
-
-	it('invites an optional brief for that first turn', async () => {
-		const composer = b.page.locator('textarea').last();
-		expect(await composer.isVisible()).toBe(true);
-
-		const placeholder = await composer.getAttribute('placeholder');
-		// Optional is the point: leaving it blank must stay an obvious path.
-		expect(placeholder).toMatch(/leave blank/i);
-		expect(placeholder).toMatch(/ask for a draft|ask a question/i);
-
-		// A brief is accepted, and typing one must not send anything on its own —
-		// the turn is still unstarted, which the starter chips prove.
-		await composer.fill('Keep it under 100 words.');
-		expect(await composer.inputValue()).toBe('Keep it under 100 words.');
-		expect(await b.page.getByRole('button', { name: 'Write a draft' }).isVisible()).toBe(true);
-	});
-
-	it('grows the brief box with the text and caps it', async () => {
-		// The composer is an AutoGrowTextarea, like the assistant input: a long
-		// brief must not be typed into a three-line slot. jsdom can't measure
-		// this (scrollHeight is 0 there), so a browser is the only place it can
-		// be checked — see autogrow-textarea.test.ts for the component's own
-		// coverage. Nothing here sends: the box is filled and then cleared.
-		const composer = b.page.locator('textarea').last();
-		const height = () => composer.evaluate((el: HTMLTextAreaElement) => el.clientHeight);
-		const overflow = () => composer.evaluate((el: HTMLTextAreaElement) => el.style.overflowY);
-
-		await composer.fill('one line');
-		const minimum = await height();
-		expect(await overflow()).toBe('hidden');
-
-		await composer.fill(Array.from({ length: 6 }, (_, i) => `line ${i}`).join('\n'));
-		expect(await height()).toBeGreaterThan(minimum);
-		expect(await overflow()).toBe('hidden');
-
-		// maxRows={12}: past that it scrolls rather than eating the page.
-		await composer.fill(Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n'));
-		const capped = await height();
-		expect(await overflow()).toBe('auto');
-
-		// And it shrinks back, rather than keeping the height it grew to.
-		await composer.fill('');
-		expect(await height()).toBeLessThan(capped);
-		expect(await height()).toBe(minimum);
-	});
-
-	it('keeps writing your own version one click away', async () => {
-		const own = b.page.getByRole('button', {
-			name: /Write \/ paste my own version/i
-		});
-		expect(await own.isVisible()).toBe(true);
-
-		await own.click();
-		expect(await b.page.getByText('Your own version').isVisible()).toBe(true);
-		expect(await b.page.getByRole('button', { name: /Save my version/i }).isVisible()).toBe(true);
-		expect(await b.page.getByRole('button', { name: /Save & AI review/i }).isVisible()).toBe(true);
-
-		await b.page
-			.getByRole('button', { name: /^Cancel$/ })
-			.first()
-			.click();
-		expect(await b.page.getByText('Your own version').count()).toBe(0);
-	});
-
-	it('switches to a followup message once a thread exists', async () => {
-		sql(`UPDATE cheat_sheets SET ai_chat_id = (SELECT max(id) FROM ai_chats) WHERE id = ${sheet}`);
-		await b.page.reload();
-		await b.page.waitForLoadState('networkidle');
-
-		expect(await b.page.getByRole('button', { name: 'Send to AI' }).isVisible()).toBe(true);
-		expect(await b.page.getByRole('button', { name: 'Write a draft' }).count()).toBe(0);
-		expect(await b.page.getByRole('button', { name: 'Get advice' }).count()).toBe(0);
-
-		const composer = b.page.locator('textarea').last();
-		expect(await composer.getAttribute('placeholder')).toMatch(/message the ai/i);
-
-		// Same escape hatch, same wording, mid-conversation.
-		expect(
-			await b.page.getByRole('button', { name: /Write \/ paste my own version/i }).isVisible()
-		).toBe(true);
-	});
-});
 
 describe('texts composer — editing a version inline', () => {
 	const b = useBrowser();

@@ -19,10 +19,16 @@ export function assistantRequest(request: AssistantRequest, noun: string): strin
 	return REQUESTS[request](noun);
 }
 
+const NOUNS = [
+	...Object.values(LETTER_TYPE_LABELS).map((label) => label.toLowerCase()),
+	'answer',
+	'cheat sheet',
+	'story',
+	'post'
+];
+
 const SENT = new Set(
-	[...Object.values(LETTER_TYPE_LABELS).map((label) => label.toLowerCase()), 'answer'].flatMap(
-		(noun) => Object.values(REQUESTS).map((wording) => wording(noun))
-	)
+	NOUNS.flatMap((noun) => Object.values(REQUESTS).map((wording) => wording(noun)))
 );
 
 export function isAssistantRequest(message: string): boolean {

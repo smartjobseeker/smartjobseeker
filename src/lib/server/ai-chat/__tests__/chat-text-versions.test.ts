@@ -17,14 +17,14 @@ vi.mock('#lib/server/db/index.ts', () => ({
 		})
 	}
 }));
-vi.mock('drizzle-orm', () => ({ and: vi.fn(), eq: vi.fn(), isNull: vi.fn() }));
+vi.mock('drizzle-orm', () => ({ eq: vi.fn() }));
 vi.mock('#lib/server/db/schema.ts', () => ({
 	agent_message_proposals: { name: 'proposals' },
-	capability_edits: { name: 'edits' },
-	application_letters: { name: 'letters' },
-	application_questions: { name: 'questions' }
+	capability_edits: { name: 'edits' }
 }));
+const setThread = vi.fn();
 vi.mock('#lib/server/texts/profile-texts.ts', () => ({
+	setTextThread: (...a: unknown[]) => setThread(...a),
 	summarizeTextVersions: () => Promise.resolve(new Map([[3, { count: 4, latest: { id: 90 } }]]))
 }));
 vi.mock('../text-version-capabilities', () => ({
@@ -76,7 +76,7 @@ describe('writeTextVersions', () => {
 			created_row: { id: 90, label: 'Version 4' }
 		});
 		expect(updates).toContainEqual({ table: 'edits', values: { proposal_id: 301 } });
-		expect(updates).toContainEqual({ table: 'letters', values: { ai_chat_id: 77 } });
+		expect(setThread).toHaveBeenCalledWith('letter', 3, 77, { onlyIfNone: true });
 	});
 
 	it('does not put a button’s wording in their mouth', async () => {

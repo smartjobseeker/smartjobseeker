@@ -48,6 +48,8 @@
 
 import { ensureBaselineVersion, recordVersion, type VersionSource } from './entity-versions';
 import {
+	isNamedKind,
+	nameUnnamedText,
 	TEXT_KINDS,
 	TEXT_KIND_NAMES,
 	TEXT_READ_CHARS,
@@ -85,8 +87,8 @@ export function isTextCapability(name: string): name is TextCapability {
  * capabilities all offering `content` would be one collision waiting for two of
  * them to be live at once.
  */
-export function textFieldNames(kind: TextKind): { content: string; note: string } {
-	return { content: `${kind}_content`, note: `${kind}_note` };
+export function textFieldNames(kind: TextKind): { content: string; note: string; title: string } {
+	return { content: `${kind}_content`, note: `${kind}_note`, title: `${kind}_suggested_title` };
 }
 
 /**
@@ -228,7 +230,7 @@ a date or an achievement is not.`;
 
 function capabilityFor(kind: TextKind): CapabilityDef {
 	const def = TEXT_KINDS[kind];
-	const { content, note } = textFieldNames(kind);
+	const { content, note, title } = textFieldNames(kind);
 
 	return {
 		title: `Write a new version of a ${def.noun}`,
@@ -243,7 +245,13 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 
 		current: (target, actor) => currentState(kind, target, actor),
 
-		fields: { [content]: 'string', [note]: 'string' },
+		// The title is the chat's alone (open-text.ts): a text started in the app
+		// has a placeholder for one, where a connected app names what it starts.
+		fields: {
+			[content]: 'string',
+			[note]: 'string',
+			...(isNamedKind(kind) ? { [title]: 'string' as const } : {})
+		},
 
 		// The text, and not the note. A version with no text is not a smaller
 		// version; there is nothing to put in the timeline. Saying so in the schema
@@ -331,6 +339,9 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 					: {}),
 				aiFeedback: written || null
 			});
+
+			const name = typeof fields[title] === 'string' ? fields[title].trim() : '';
+			if (name && isNamedKind(kind)) await nameUnnamedText(kind, target.id, name);
 		},
 
 		// Said instead of the generic "remove it again from their … page", because

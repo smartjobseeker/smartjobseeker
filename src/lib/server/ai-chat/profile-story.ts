@@ -18,6 +18,8 @@ import { ensureBaselineVersion, recordVersion, STORY_VERSIONS } from './entity-v
 import { parseStarMarkdown, serializeStarMarkdown, type StarFields } from '#lib/interview/star.ts';
 import type { GenerationContextOption } from './generation-context';
 import { CORE_PROFILE_FIELDS } from './profile-fields';
+import { buildStoryContext } from './text-about';
+import { isUnnamed } from '#lib/server/texts/unnamed.ts';
 import type { ExportedProfileKey } from '#lib/server/profile/export.ts';
 import { pinnedProjectForStory, storySubjectLine } from '#lib/server/profile/project-stories.ts';
 
@@ -36,17 +38,6 @@ const STORY_MODE_TO_PROMPT: Record<string, string> = {
 	auto: 'write_or_advise_star_story'
 };
 
-/**
- * Titles that mean "not really named yet" — an empty title or one of the
- * placeholders the "Build with AI" entry point creates a row with. A generate
- * turn is allowed to overwrite these with the model's suggested title.
- */
-const PLACEHOLDER_TITLES = new Set(['new story', 'untitled story', 'untitled']);
-function isUnnamed(title: string | null): boolean {
-	const t = title?.trim().toLowerCase();
-	return !t || PLACEHOLDER_TITLES.has(t);
-}
-
 /** The STAR columns of a project_stories row, as the parser/serializer sees them. */
 function storyColumns(fields: StarFields) {
 	return {
@@ -56,29 +47,6 @@ function storyColumns(fields: StarFields) {
 		result: fields.result,
 		reflection: fields.reflection
 	};
-}
-
-/**
- * A human-readable brief of what this story is about, injected as
- * `${storyContext}`. Blank title → tell the model to pick the most compelling
- * story from the profile itself.
- */
-export function buildStoryContext(
-	title: string | null,
-	category: string | null,
-	/** What the story is about, from storySubjectLine: its role, and its subject's related links. */
-	subject?: string | null
-): string {
-	const lines: string[] = [];
-	if (title?.trim()) lines.push(`Working title: ${title.trim()}`);
-	if (category?.trim()) {
-		lines.push(`Theme / category: ${category.trim().replace(/_/g, ' ')}`);
-	}
-	if (subject?.trim()) lines.push(subject.trim());
-	if (lines.length === 0) {
-		return "The applicant hasn't named this story yet — choose the single most compelling story from their real experience for a behavioural interview.";
-	}
-	return lines.join('\n');
 }
 
 /**

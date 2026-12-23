@@ -1,7 +1,7 @@
 /**
- * How each kind of text on an application is written and reviewed, said once
- * for the two places that do it: the text's own editor (prompt-templates/
- * letters.ts and questions.ts) and the assistant with that text open beside it
+ * How each kind of text is written and reviewed, said once for the two places
+ * that do it: the text's own editor (prompt-templates/ letters.ts, questions.ts,
+ * stories.ts, prep-sheets.ts and posts.ts) and the assistant with that text open beside it
  * (open-text.ts). Interpolated into the templates at module load, like
  * plain-writing.ts, so none of it may contain a placeholder.
  */
@@ -85,3 +85,36 @@ export const ANSWER_REVIEW = `- Review their OWN answer — respect their voice 
 - Ground your points in their actual experience from the profile data; flag any claim the profile doesn't support.
 - If the answer is strong and ready to submit, say so! Don't force improvements where none are needed (and set revisedText to null).
 - Consider relevance to the question and this job, specificity, and persuasiveness.`;
+
+export const STORY_FORMAT = `using EXACTLY these section headings, each on its own line: "## Situation", "## Task", "## Action", "## Result", and optionally "## Reflection". Under each heading, write the applicant's answer in the first person. No preamble, no other headings, no bullet-point-only sections. Write it as they would actually say it out loud.`;
+
+export const STORY_GUIDELINES = `- Ground EVERY detail in the applicant's actual profile data: real projects, real technologies, real outcomes. Never invent a situation, a metric, or a result the profile doesn't support. If you don't have a number, describe the outcome qualitatively rather than fabricating one.
+- Situation & Task: set the scene concisely. Action: the heart of it, what THE APPLICANT specifically did (not the team in general). Result: the concrete outcome. Reflection (optional): what they learned.
+- Sound like a real person telling a story, not an LLM reciting a résumé. Warm, specific, confident but not boastful.
+- Keep it tight: a strong spoken answer is ~200-350 words, not an essay.`;
+
+export const STORY_REVIEW_POINTS = `Cover the STAR structure (is the Situation clear? is the Action really about THEM? is the Result concrete?), specificity, and how convincing it is.`;
+
+export const STORY_REVIEW = `- Review THEIR story in THEIR voice — sharpen it, don't rewrite it into a different persona or a different anecdote.
+- Ground every point in their actual profile; flag any claim the profile doesn't support rather than polishing it.`;
+
+export const PREP_SHEET_GUIDELINES = `- Make it practical and scannable: short bullets and key phrases, not paragraphs or an essay. It's a reference, not prose.
+- Fit the content to the topic: talking points, key facts/numbers to mention, concise answers to likely questions, technical refreshers, things to remember.
+- Ground concrete claims (numbers, projects, outcomes) in the applicant's actual profile, and never invent experience or metrics. General technical facts for a topic are fine.
+- Sound like the applicant's own notes to themselves.`;
+
+export const PREP_SHEET_REVIEW_POINTS = `what's useful, what's missing, what's too vague to be a quick reference. Is it scannable? Are the concrete claims grounded in their profile?`;
+
+export const PREP_SHEET_REVIEW = `- Keep it THEIR sheet in THEIR voice — sharpen and fill gaps, don't replace it with a generic template.
+- Flag any claim the profile doesn't support rather than polishing it.`;
+
+export const POST_RULE = `a post is the applicant's own writing. You may write a post only FROM MATERIAL THE APPLICANT GAVE YOU: their draft, their notes, the linked story, or what they wrote in their message below. You shape it, order it, cut it and tighten it. You do not supply the substance: no events, decisions, numbers, outcomes or opinions that are not in that material. Their profile (below) is for checking facts and naming things correctly, not a source of things to write about.`;
+
+export const POST_QUESTIONS = `ask for the material: the three or four specific questions whose answers would let them write it in their own words (what happened, what they decided and why, what came of it, what they would tell someone else). Do not draft a sample "to get them started".`;
+
+export const POST_GUIDELINES = `- Keep the applicant's voice and their own phrases where they work. Plain, specific, first person. No hype, no "In today's fast-paced world", no closing call to action.
+- Use only what the material says. Leave out names of clients, employers' internal systems and confidential figures unless the material shows they are meant to be public.`;
+
+export const POST_REVIEW_POINTS = `does the opening earn the read, is it specific, is it in their voice, is anything unclear, too long, or a claim their profile does not support? Flag anything that may not be theirs to publish: client names, an employer's internal systems, confidential numbers.`;
+
+export const POST_REVIEW = `- Keep it THEIR post in THEIR voice. Tighten and clarify; never add events, results or opinions that are not already in it.`;

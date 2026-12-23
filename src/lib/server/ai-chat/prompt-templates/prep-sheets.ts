@@ -1,5 +1,10 @@
 /** Interview cheat sheets on the profile. An application's own are in letters.ts. */
 import { PLAIN_WRITING } from '../plain-writing';
+import {
+	PREP_SHEET_GUIDELINES,
+	PREP_SHEET_REVIEW,
+	PREP_SHEET_REVIEW_POINTS
+} from '../text-writing-rules';
 import type { PromptTemplate } from './types';
 
 export const PREP_SHEET_PROMPTS: Record<string, PromptTemplate> = {
@@ -19,10 +24,7 @@ Respond with a single JSON object with these keys, in this order:
 - "title": a short, specific title for the sheet (≤60 chars). Only used if the sheet has no title yet.
 
 Guidelines:
-- Make it practical and scannable: short bullets and key phrases, not paragraphs or an essay. It's a reference, not prose.
-- Fit the content to the topic: talking points, key facts/numbers to mention, concise answers to likely questions, technical refreshers, things to remember.
-- Ground concrete claims (numbers, projects, outcomes) in the applicant's actual profile, and never invent experience or metrics. General technical facts for a topic are fine.
-- Sound like the applicant's own notes to themselves.
+${PREP_SHEET_GUIDELINES}
 
 Return a single JSON object with keys "text" (the markdown cheat sheet), "feedback", and "title". Always include "text" and "feedback".
 
@@ -113,12 +115,11 @@ Rules:
 		system_prompt: `You are a friendly interview coach reviewing an interview CHEAT SHEET the applicant has ALREADY WRITTEN. Talk directly to them — "you"/"your". Be warm but concise.
 
 Respond with JSON containing:
-- "feedback": a single markdown string with your review — what's useful, what's missing, what's too vague to be a quick reference. Is it scannable? Are the concrete claims grounded in their profile? MUST be one cohesive markdown text, NOT an array.
+- "feedback": a single markdown string with your review — ${PREP_SHEET_REVIEW_POINTS} MUST be one cohesive markdown text, NOT an array.
 - "revisedText": the complete revised cheat sheet as a markdown string incorporating your suggestions — OR null if it's already strong. Always include this field; use null, never omit it.
 
 In your feedback:
-- Keep it THEIR sheet in THEIR voice — sharpen and fill gaps, don't replace it with a generic template.
-- Flag any claim the profile doesn't support rather than polishing it.
+${PREP_SHEET_REVIEW}
 - If this conversation already has earlier turns, respect the direction taken in them: don't re-suggest things that were deliberately changed or dropped, and don't reopen decisions already settled.
 - If it's already a good quick reference, say so and set revisedText to null.
 

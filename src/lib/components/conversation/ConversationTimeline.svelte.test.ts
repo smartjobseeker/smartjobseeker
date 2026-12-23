@@ -204,6 +204,20 @@ describe('ConversationTimeline with and without the assistant', () => {
 		expect(button('Ask for changes')).toBeNull();
 	});
 
+	it('offers its starting steps until there is a thread, then only a message', async () => {
+		const { rerender } = renderTimeline([], { aiChatId: null });
+		expect(button('Write a draft')).toBeTruthy();
+		expect(button('Get advice')).toBeTruthy();
+		expect(button('Send to AI')).toBeTruthy();
+		expect(screen.getByPlaceholderText(/leave blank/i)).toBeTruthy();
+
+		await rerender({ aiChatId: 1 });
+		expect(button('Write a draft')).toBeNull();
+		expect(button('Get advice')).toBeNull();
+		expect(button('Send to AI')).toBeTruthy();
+		expect(screen.getByPlaceholderText(/message the ai/i)).toBeTruthy();
+	});
+
 	it('leaves every AI step to the assistant where it can', () => {
 		renderTimeline(trail(), {
 			onDelete,

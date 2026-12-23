@@ -43,7 +43,7 @@
  */
 
 import { db } from '#lib/server/db/index.ts';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
 	application_letters,
 	application_records,
@@ -65,12 +65,14 @@ import {
 	type VersionSource,
 	type VersionTrailSummary
 } from '#lib/server/ai-chat/entity-versions.ts';
+import { htmlToMarkdown } from '#lib/utils/html-to-markdown.ts';
 import { parseStarMarkdown, serializeStarMarkdown } from '#lib/interview/star.ts';
 import { LETTER_TYPE_LABELS, letterLabel } from '#lib/texts/letter-label.ts';
 import { LETTER_ORDER, QUESTION_ORDER } from '#lib/server/texts/text-order.ts';
 import { touchProfile } from '#lib/server/profile/touch-profile.ts';
 import { sameText } from '#lib/utils/same-text.ts';
 import { createPost } from '#lib/server/posts/posts.ts';
+import { PLACEHOLDER_TITLES } from './unnamed';
 import { storySubjectOptions } from '#lib/server/profile/project-stories.ts';
 import { STORY_SUBJECT_KINDS } from '#lib/server/validation/api-schemas.ts';
 
@@ -371,8 +373,8 @@ export interface TextKindDef {
 	 * Records no version, deliberately. Every caller is committing a string that
 	 * is ALREADY in the trail — that is what "use this version" means — and
 	 * recording it again would put a second identical entry in the timeline the
-	 * applicant chose from. The four pages' own `applyVersion` actions are the
-	 * original of that rule and now call this.
+	 * applicant chose from. The text pages' own `applyVersion` action
+	 * (text-page.ts) is the original of that rule and calls this.
 	 */
 	setText(id: number, profileId: number, content: string | null): Promise<void>;
 }
@@ -843,6 +845,9 @@ const storyKind: CreatableKindDef = {
 	}
 };
 
+/** A sheet from the old rich-text editor is HTML; its versions and every reader are Markdown. */
+const sheetText = (content: string | null) => htmlToMarkdown(content) || null;
+
 const cheatSheetKind: CreatableKindDef = {
 	kind: 'cheat_sheet',
 	noun: 'cheat sheet',
@@ -859,7 +864,7 @@ const cheatSheetKind: CreatableKindDef = {
 			id: row.id,
 			label: row.title || 'Untitled cheat sheet',
 			applicationId: null,
-			committed: row.content,
+			committed: sheetText(row.content),
 			path: `/profile/cheat-sheets/${row.id}`
 		}));
 	},
@@ -873,7 +878,7 @@ const cheatSheetKind: CreatableKindDef = {
 			id: row.id,
 			label: row.title || 'Untitled cheat sheet',
 			applicationId: null,
-			committed: row.content,
+			committed: sheetText(row.content),
 			path: `/profile/cheat-sheets/${row.id}`
 		};
 	},
@@ -1001,6 +1006,54 @@ export const TEXT_KINDS: Record<TextKind, TextKindDef> &
 	cheat_sheet: cheatSheetKind,
 	post: postKind
 };
+
+const TEXT_TABLES = {
+	letter: application_letters,
+	question: application_questions,
+	story: project_stories,
+	cheat_sheet: cheat_sheets,
+	post: posts
+};
+
+/** The kinds a New button starts under a placeholder, for the AI to name with the first draft. */
+const NAMED_KINDS = { story: project_stories, cheat_sheet: cheat_sheets, post: posts };
+export type NamedTextKind = keyof typeof NAMED_KINDS;
+export const isNamedKind = (kind: TextKind): kind is NamedTextKind => kind in NAMED_KINDS;
+
+/** Give a text this title when it has none yet; a title the user gave it stays. */
+export async function nameUnnamedText(
+	kind: NamedTextKind,
+	id: number,
+	title: string
+): Promise<void> {
+	const table = NAMED_KINDS[kind];
+	await db
+		.update(table)
+		.set({ title: title.slice(0, TITLE_MAX) })
+		.where(
+			and(
+				eq(table.id, id),
+				inArray(sql`lower(trim(coalesce(${table.title}, '')))`, PLACEHOLDER_TITLES)
+			)
+		);
+}
+
+/**
+ * Point a text at the AI thread its own editor follows up on, or at none.
+ * `onlyIfNone` leaves a thread it already has.
+ */
+export async function setTextThread(
+	kind: TextKind,
+	id: number,
+	aiChatId: number | null,
+	{ onlyIfNone = false } = {}
+): Promise<void> {
+	const table = TEXT_TABLES[kind];
+	await db
+		.update(table)
+		.set({ ai_chat_id: aiChatId })
+		.where(onlyIfNone ? and(eq(table.id, id), isNull(table.ai_chat_id)) : eq(table.id, id));
+}
 
 /* ------------------------------------------------------------------ *
  * Reads

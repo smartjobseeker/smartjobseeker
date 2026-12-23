@@ -1,5 +1,6 @@
 /**
- * Browser E2E for writing an answer with the assistant beside its page.
+ * Browser E2E for writing a text with the assistant beside its page: the whole
+ * round trip on an answer, and what differs on a story, a cheat sheet and a post.
  *
  * What only a browser shows is the round trip: a button on the page opens the
  * chat and sends the request, and the version the turn adds appears on the page
@@ -142,6 +143,24 @@ describe('an answer written with the assistant', () => {
 		expect(await b.page.getByRole('group', { name: 'With your assistant' }).count()).toBe(0);
 	});
 
+	it('grows the message field with the text, up to a cap', async () => {
+		// jsdom measures nothing, so a browser is the only place to check this.
+		const input = b.page.getByPlaceholder('Ask your assistant…');
+		const height = () => input.evaluate((el) => el.clientHeight);
+		const overflow = () => input.evaluate((el) => el.style.overflowY);
+		const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}`).join('\n');
+
+		await input.fill('one line');
+		const minimum = await height();
+		await input.fill(lines(3));
+		expect(await height()).toBeGreaterThan(minimum);
+		expect(await overflow()).toBe('hidden');
+		await input.fill(lines(40));
+		expect(await overflow()).toBe('auto');
+		await input.fill('');
+		expect(await height()).toBe(minimum);
+	});
+
 	it('opens the chat to type in from "Ask for changes"', async () => {
 		expect(await b.page.getByRole('button', { name: 'AI review' }).count()).toBe(0);
 		await panel.getByRole('button', { name: 'Close' }).click();
@@ -204,5 +223,123 @@ describe('an answer written with the assistant', () => {
 			sql(`SELECT count(*) FROM question_versions
 				WHERE question = ${id} AND source = 'manual_edit' AND content = 'My own edited answer.'`)
 		).toBe('1');
+	});
+});
+
+/** The three texts of the profile, which have their own tables and pages. */
+const PROFILE_TEXTS = [
+	{
+		noun: 'story',
+		use: 'story',
+		table: 'project_stories',
+		versions: 'story_versions',
+		fk: 'story',
+		path: '/profile/stories/',
+		columns: '',
+		values: '',
+		// As every version of a story is stored: see normalizeForKind.
+		text: '## Situation\nThe queue jammed.\n\n## Task\nClear it.',
+		stored: `situation || '|' || task`,
+		holds: 'The queue jammed.|Clear it.'
+	},
+	{
+		noun: 'cheat sheet',
+		use: 'sheet',
+		table: 'cheat_sheets',
+		versions: 'cheat_sheet_versions',
+		fk: 'cheat_sheet',
+		path: '/profile/cheat-sheets/',
+		columns: '',
+		values: '',
+		text: 'Draw the queue first.',
+		stored: 'content',
+		holds: 'Draw the queue first.'
+	},
+	{
+		noun: 'post',
+		use: 'post',
+		table: 'posts',
+		versions: 'post_versions',
+		fk: 'post',
+		path: '/profile/posts/',
+		columns: ', slug',
+		values: `, 'e2e-assistant-probe'`,
+		text: 'We moved off cron.',
+		stored: 'content',
+		holds: 'We moved off cron.'
+	}
+];
+
+describe.each(PROFILE_TEXTS)('a $noun written with the assistant', (text) => {
+	const b = useBrowser();
+	let id = 0;
+	const main = () => b.page.locator('main');
+
+	beforeAll(async () => {
+		id = Number(
+			sql(`INSERT INTO ${text.table} (profile_id, title${text.columns})
+				VALUES (${PROFILE_ID}, '${PROBE}'${text.values}) RETURNING id;`)
+		);
+		await loginViaUI(b.page);
+		await b.page.setViewportSize({ width: 1920, height: 1000 });
+	});
+
+	afterAll(() => {
+		if (id) sql(`DELETE FROM ${text.table} WHERE id = ${id} AND title = '${PROBE}';`);
+	});
+
+	it('is asked for from the page, which has no AI field of its own', async () => {
+		const asked: { message: string; route: string; routeParams: Record<string, string> }[] = [];
+		await b.page.route('**/api/ai/agent', (route) => {
+			asked.push(route.request().postDataJSON());
+			return route.fulfill({
+				json: { success: true, reply: 'Reply', conversation_id: 1, message_id: 1, proposals: [] }
+			});
+		});
+		await b.page.goto(`${text.path}${id}`);
+		await b.page.waitForLoadState('networkidle');
+		for (const name of ['Send to AI', 'AI review', 'AI generate']) {
+			expect(await b.page.getByRole('button', { name }).count()).toBe(0);
+		}
+		await b.page
+			.getByRole('group', { name: 'With your assistant' })
+			.getByRole('button', { name: 'Write a draft' })
+			.click();
+		await expect.poll(() => asked.length).toBe(1);
+		expect(asked[0].message).toBe(`Write a first draft of this ${text.noun}.`);
+		expect(asked[0].routeParams).toMatchObject({ id: String(id) });
+	});
+
+	it('holds the version once the user picks it, and lets it go with the version', async () => {
+		sql(`INSERT INTO ${text.versions} (${text.fk}, content, source, date_created)
+			VALUES (${id}, '${text.text}', 'ai_revision', now());`);
+		await b.page.reload();
+		await b.page.waitForLoadState('networkidle');
+		await main()
+			.getByRole('button', { name: `Use as ${text.use}` })
+			.first()
+			.click();
+		const holds = () => sql(`SELECT ${text.stored} FROM ${text.table} WHERE id = ${id};`);
+		await expect.poll(holds).toBe(text.holds);
+		await main().getByText(`Current ${text.use}`).first().waitFor();
+
+		await b.page.getByRole('button', { name: 'Delete version' }).click();
+		await b.page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+		await expect.poll(holds).toBe('');
+	});
+
+	it('saves what the user writes themselves as a version', async () => {
+		// A story's own fields are where it is written by hand.
+		if (text.noun === 'story') {
+			await b.page.locator('#f-situation').fill('In my own words.');
+			await b.page.getByRole('button', { name: 'Save story' }).click();
+		} else {
+			await b.page.getByRole('button', { name: /Write \/ paste my own version/i }).click();
+			await b.page.locator('main [contenteditable="true"]').last().fill('In my own words.');
+			await b.page.getByRole('button', { name: 'Save my version' }).click();
+		}
+		await expect
+			.poll(() => sql(`SELECT content FROM ${text.versions} WHERE ${text.fk} = ${id};`))
+			.toContain('In my own words.');
 	});
 });

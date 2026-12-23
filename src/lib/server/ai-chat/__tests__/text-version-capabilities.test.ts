@@ -38,11 +38,13 @@ const ROWS: Record<string, Record<string, unknown>> = {
 	}
 };
 
+const nameUnnamedText = vi.fn();
 /** What the trail looks like, per test. Empty by default. */
 let trail: { count: number; content: string | null } | null = null;
 
 vi.mock('#lib/server/texts/profile-texts.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/texts/profile-texts.ts')>()),
+	nameUnnamedText: (...a: unknown[]) => nameUnnamedText(...a),
 	readOwnedText: (kind: string, id: number, profileId: number) =>
 		Promise.resolve(profileId === 12 ? (ROWS[`${kind}:${id}`] ?? null) : null),
 	summarizeTextVersions: (_kind: string, ids: number[]) =>
@@ -204,6 +206,17 @@ describe('what it writes', () => {
 			aiChatId: 77,
 			aiFeedback: 'Shorter.'
 		});
+	});
+
+	it('names a text that has no title yet', async () => {
+		await storyVerb.apply(
+			STORY,
+			{ story_content: '## Situation\n\nIt broke.', story_suggested_title: ' The queue move ' },
+			{ text: '' },
+			ACTOR,
+			{ source: 'chat', turn: { request: null, aiChatId: 77 } }
+		);
+		expect(nameUnnamedText).toHaveBeenCalledWith('story', 8, 'The queue move');
 	});
 
 	it('stores a story as canonical STAR markdown', async () => {

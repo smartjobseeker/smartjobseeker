@@ -244,13 +244,9 @@ export const ACTED_ON_AREAS: readonly AppArea[] = [
  * ones the chat cannot reach.
  *
  * This manifest describes what the ASSISTANT can do. The text-version verbs are
- * in the registry because MCP writes through it, and the chat has two of the
- * five, for a letter and an answer on their own page (open-text.ts). Those two
- * have one line of their own below. Listing the other three here would promise
- * the chat a verb it can never offer — the opposite of the gap this block
- * exists to close, and worse than it, because "your app cannot do that" sends
- * someone looking while "I can do that" does not. Their pages are named in
- * APP_AREAS, which is the honest answer.
+ * in the registry because MCP writes through it, and the chat has each on its
+ * own text's page (open-text.ts). They have one line together below, which
+ * names the page: listed here they would read as offered anywhere.
  *
  * The commit verbs (`use_<kind>_version`) drop out on exactly those terms.
  * Their button is the one in that same editor, three lines under the version it
@@ -376,7 +372,7 @@ export function formatAbilityManifest(areas: readonly AppArea[] = APP_AREAS): st
 		groups.application.length
 			? `- On an application's own page: ${groups.application.join(' · ')}.`
 			: '',
-		`- On a letter's or an answer's own page there: write a new version of it.`,
+		`- On a letter, answer, story, cheat sheet or post: write a new version of it.`,
 		`- On each profile page listed above: correct or add an entry. Hiding or ` +
 			`unhiding one is offered on ${join(hideable)} only.`,
 		groups.basicInfo.length

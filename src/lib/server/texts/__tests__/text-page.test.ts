@@ -1,0 +1,155 @@
+/**
+ * The form actions every text page shares: whose text it is, what a save is
+ * compared with, and when a delete moves the live text.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('#lib/server/db/index.ts', () => ({ db: {}, dbDirect: {} }));
+
+const selected = vi.fn();
+vi.mock('#lib/server/profile/selected-profile.ts', () => ({
+	getSelectedProfileId: () => selected()
+}));
+
+const engine = vi.hoisted(() => ({
+	deleteVersionEntry: vi.fn(),
+	ensureBaselineVersion: vi.fn(),
+	recordVersionIfChanged: vi.fn(),
+	scoreVersionUse: vi.fn(),
+	trimVersionsAfter: vi.fn()
+}));
+vi.mock('#lib/server/ai-chat/entity-versions.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/ai-chat/entity-versions.ts')>()),
+	...engine
+}));
+const setThread = vi.fn();
+vi.mock('../profile-texts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../profile-texts')>()),
+	setTextThread: (...a: unknown[]) => setThread(...a)
+}));
+
+import { TEXT_KINDS, type TextKind } from '../profile-texts';
+import { versionActions } from '../text-page';
+
+let row: { id: number; applicationId: number | null; committed: string | null } | null;
+const setText = vi.fn();
+
+beforeEach(() => {
+	vi.clearAllMocks();
+	selected.mockResolvedValue(12);
+	row = { id: 3, applicationId: null, committed: 'What it says.' };
+	for (const kind of ['letter', 'story', 'post'] as const) {
+		vi.spyOn(TEXT_KINDS[kind], 'read').mockImplementation(async (id, profileId) =>
+			row && id === row.id && profileId === 12 ? { ...row, label: 'It', path: '/it' } : null
+		);
+		vi.spyOn(TEXT_KINDS[kind], 'setText').mockImplementation(setText);
+	}
+});
+
+function run(
+	action: 'save' | 'applyVersion' | 'deleteEntry',
+	fields: Record<string, string>,
+	{ kind = 'post' as TextKind, params = { id: '3' } as Record<string, string>, user = true } = {}
+) {
+	const actions = versionActions(kind, (p) =>
+		kind === 'letter' ? { id: p.letterId, applicationId: p.id } : { id: p.id }
+	);
+	const form = new FormData();
+	for (const [name, value] of Object.entries(fields)) form.set(name, value);
+	return actions[action]({
+		params,
+		locals: { user: user ? { id: 'user-1' } : null },
+		cookies: {},
+		request: { formData: async () => form }
+	} as never);
+}
+
+describe('whose text it is', () => {
+	it.each(['save', 'applyVersion', 'deleteEntry'] as const)(
+		'%s writes nothing for a stranger, a missing text or someone signed out',
+		async (action) => {
+			const fields = { content: 'New.', versionId: '5' };
+			expect(await run(action, fields, { user: false })).toMatchObject({ status: 401 });
+			expect(await run(action, fields, { params: { id: 'x' } })).toMatchObject({ status: 400 });
+			selected.mockResolvedValue(13);
+			expect(await run(action, fields)).toMatchObject({ status: 404 });
+			expect(setText).not.toHaveBeenCalled();
+			expect(engine.deleteVersionEntry).not.toHaveBeenCalled();
+		}
+	);
+
+	it('does not answer for a letter under another application’s address', async () => {
+		row = { ...row!, applicationId: 16 };
+		const save = (application: string) =>
+			run(
+				'save',
+				{ content: 'Dear' },
+				{ kind: 'letter', params: { id: application, letterId: '3' } }
+			);
+		expect(await save('17')).toMatchObject({ status: 404 });
+		expect(await save('16')).toEqual({ success: true });
+	});
+});
+
+describe('save', () => {
+	it('keeps the text from before the trail, and records the new one against it', async () => {
+		await run('save', { content: '  New.  ' });
+		expect(engine.ensureBaselineVersion).toHaveBeenCalledWith(
+			TEXT_KINDS.post.versions,
+			3,
+			'What it says.'
+		);
+		expect(setText).toHaveBeenCalledWith(3, 12, 'New.');
+		expect(engine.recordVersionIfChanged).toHaveBeenCalledWith(
+			TEXT_KINDS.post.versions,
+			expect.objectContaining({ newContent: 'New.', previousContent: 'What it says.' })
+		);
+	});
+
+	it('onto an earlier version compares with what is left', async () => {
+		engine.trimVersionsAfter.mockResolvedValue({ remainingContent: 'New.' });
+		await run('save', { content: 'New.', deleteAfterVersionId: '7' });
+		expect(engine.trimVersionsAfter).toHaveBeenCalledWith(TEXT_KINDS.post.versions, 3, 7);
+		expect(engine.recordVersionIfChanged.mock.calls[0][1]).toMatchObject({
+			previousContent: 'New.'
+		});
+	});
+
+	it('stores a story as its headings, and an emptied text as none', async () => {
+		await run('save', { content: '## Situation\r\n\r\nIt broke.\n\n## Task\n' }, { kind: 'story' });
+		expect(setText).toHaveBeenCalledWith(3, 12, '## Situation\nIt broke.');
+		await run('save', { content: '  ' });
+		expect(setText).toHaveBeenLastCalledWith(3, 12, null);
+	});
+});
+
+describe('applyVersion and deleteEntry', () => {
+	it('uses a version without recording another', async () => {
+		expect(await run('applyVersion', { content: '' })).toMatchObject({ status: 400 });
+		await run('applyVersion', { content: 'Older.' });
+		expect(setText).toHaveBeenCalledWith(3, 12, 'Older.');
+		expect(engine.recordVersionIfChanged).not.toHaveBeenCalled();
+	});
+
+	it('moves the live text only when the delete took it', async () => {
+		const outcome = { existed: true, aiChatId: 4, liveContent: 'Older.', rewind: false };
+		engine.deleteVersionEntry.mockResolvedValue(outcome);
+		await run('deleteEntry', { versionId: '9', scope: 'response' });
+		expect(engine.deleteVersionEntry.mock.calls[0][3]).toEqual({
+			scope: 'response',
+			committedContent: 'What it says.'
+		});
+		expect(setThread).toHaveBeenCalledWith('post', 3, 4);
+		expect(setText).not.toHaveBeenCalled();
+
+		engine.deleteVersionEntry.mockResolvedValue({ ...outcome, rewind: true });
+		await run('deleteEntry', { versionId: '9', scope: 'turn' });
+		expect(setText).toHaveBeenCalledWith(3, 12, 'Older.');
+	});
+
+	it('says so when the version is gone', async () => {
+		engine.deleteVersionEntry.mockResolvedValue({ existed: false });
+		expect(await run('deleteEntry', { versionId: '9' })).toMatchObject({ status: 404 });
+		expect(setThread).not.toHaveBeenCalled();
+	});
+});

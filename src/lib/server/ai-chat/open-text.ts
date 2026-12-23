@@ -1,9 +1,9 @@
 /**
- * The text open on the page the chat sits beside: a letter or an answer the
- * user is working on with the assistant.
+ * The text open on the page the chat sits beside: a letter, an answer, a
+ * story, a cheat sheet or a post the user is working on with the assistant.
  *
- * On these two pages the assistant is the text's editor. It holds the newest
- * version in full, what it answers, what the user asked for in earlier
+ * On these pages the assistant is the text's editor. It holds the newest
+ * version in full, what it is about or answers, what the user asked for in earlier
  * versions and how this kind of text is written, and it adds versions with
  * `add_<kind>_version`. The version goes straight onto the page's timeline
  * (chat-text-versions.ts): it overwrites nothing, and the user picks the one
@@ -15,25 +15,41 @@
  * is about it. And a connected app has to read the text and what it answers;
  * here both are in the prompt.
  *
- * Route and params come from the client, so the row is read as this profile's
- * and has to belong to the application the route names.
+ * Route and params come from the client, so the row is read as this profile's,
+ * and a letter or an answer has to belong to the application the route names.
  */
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { application_letters } from '#lib/server/db/schema.ts';
+import {
+	application_letters,
+	cheat_sheets,
+	posts,
+	project_stories
+} from '#lib/server/db/schema.ts';
+import { readPostSubject } from '#lib/server/posts/subject.ts';
+import { pinnedProjectForStory, storySubjectLine } from '#lib/server/profile/project-stories.ts';
 import { replyToText } from '#lib/server/texts/letter-email.ts';
 import {
+	isNamedKind,
 	readOwnedText,
 	summarizeTextVersions,
 	TEXT_KINDS,
-	TEXT_READ_CHARS
+	TEXT_READ_CHARS,
+	type TextKind,
+	type TextRow
 } from '#lib/server/texts/profile-texts.ts';
 import { LETTER_TYPE_LABELS } from '#lib/texts/letter-label.ts';
 import { sameText } from '#lib/utils/same-text.ts';
 import type { ToolDefinition } from '#lib/server/llm/index.ts';
 import { CAPABILITIES, type CapabilityActor, type LiveCapability } from './capabilities';
 import type { VersionSource } from './entity-versions';
-import { textFieldNames, type TextCapability } from './text-version-capabilities';
+import type { GenerationContextOption } from './generation-context';
+import { buildPostContext, buildSheetContext, buildStoryContext } from './text-about';
+import {
+	kindForTextCapability,
+	textFieldNames,
+	type TextCapability
+} from './text-version-capabilities';
 import {
 	ANSWER_LENGTH,
 	ANSWER_REVIEW,
@@ -42,17 +58,35 @@ import {
 	COVER_LETTER_GUIDELINES,
 	COVER_LETTER_REVIEW,
 	EMAIL_GUIDELINES,
-	EMAIL_REVIEW
+	EMAIL_REVIEW,
+	POST_GUIDELINES,
+	POST_QUESTIONS,
+	POST_REVIEW,
+	POST_REVIEW_POINTS,
+	POST_RULE,
+	PREP_SHEET_GUIDELINES,
+	PREP_SHEET_REVIEW,
+	PREP_SHEET_REVIEW_POINTS,
+	STORY_FORMAT,
+	STORY_GUIDELINES,
+	STORY_REVIEW,
+	STORY_REVIEW_POINTS
 } from './text-writing-rules';
-
-/** The kinds the assistant edits beside their page. The others keep their own field for now. */
-export type OpenTextKind = 'letter' | 'question';
 
 export interface OpenText {
 	/** `add_<kind>_version` on this one row, live for the turn. */
 	live: LiveCapability;
 	/** The prompt's block about it. */
 	prompt: string;
+	/** What it is about, for ranking the applicant's material beside the message. "" where the page's job says. */
+	topic: string;
+	/** What the turn's evidence should hold, or leave out, because of it. */
+	context: Pick<GenerationContextOption, 'excludePostId' | 'sourceOptions'>;
+}
+
+export interface WritingRules {
+	write: string;
+	review: string;
 }
 
 /** The guidelines say where a note goes in the page editor's JSON; the chat has a reply. */
@@ -60,7 +94,9 @@ function forChat(rules: string): string {
 	return rules
 		.replaceAll('say so in "feedback"', 'say so in your reply')
 		.replaceAll(', in "revisedText" either', '')
-		.replaceAll(' (and set revisedText to null)', '');
+		.replaceAll(' (and set revisedText to null)', '')
+		.replaceAll('in their message below', 'in this conversation')
+		.replaceAll('Their profile (below)', 'Their profile');
 }
 
 const RECORDS_RULE =
@@ -68,8 +104,12 @@ const RECORDS_RULE =
 	'Never imply a conversation, meeting or relationship that is not recorded in them: the letter ' +
 	'may well predate any of it.';
 
-/** How each sort of text is written and reviewed, as the page's own prompts have it. */
-export const WRITING: Record<string, { write: string; review: string }> = {
+/**
+ * How each sort of text is written and reviewed, as the page's own prompts have
+ * it: an application's letters by their type, the others by kind. A cheat sheet
+ * is both, so the profile's is `prep_sheet` here, as its templates call it.
+ */
+export const WRITING = {
 	cover_letter: {
 		write: `${COVER_LETTER_GUIDELINES}\n${RECORDS_RULE}`,
 		review: COVER_LETTER_REVIEW
@@ -82,6 +122,106 @@ export const WRITING: Record<string, { write: string; review: string }> = {
 			`advice about how to answer.\n${ANSWER_LENGTH}\n` +
 			RECORDS_RULE.replace('the letter may', 'the answer may'),
 		review: forChat(ANSWER_REVIEW)
+	},
+	story: {
+		write: `- Write the complete story as markdown, ${STORY_FORMAT}\n${STORY_GUIDELINES}`,
+		review: `- ${STORY_REVIEW_POINTS}\n${STORY_REVIEW}`
+	},
+	prep_sheet: {
+		write:
+			`- One markdown document, with headers (##), bullets (-) and bold (**) for emphasis. It is ` +
+			`for every interview, not for one job.\n${PREP_SHEET_GUIDELINES}`,
+		review: `- Say ${PREP_SHEET_REVIEW_POINTS}\n${PREP_SHEET_REVIEW}`
+	},
+	post: {
+		write:
+			`THE ONE RULE: ${forChat(POST_RULE)}\n\nSo asked to write it when there is no such material, ` +
+			`only a title or a topic, add NO version: ${POST_QUESTIONS} This goes before what is said ` +
+			`above about writing without asking first.\n\n` +
+			`- One markdown document: paragraphs, with ## subheadings only where the post is long enough ` +
+			`to need them. Do not repeat the title as a heading.\n${POST_GUIDELINES}`,
+		review: `- Say: ${POST_REVIEW_POINTS}\n${POST_REVIEW}`
+	}
+} satisfies Record<string, WritingRules>;
+
+/** What only one kind can say about its text. */
+interface TextAbout {
+	/** What to call it, where the kind's own noun is too wide. */
+	noun?: string;
+	rules: WritingRules;
+	/** What it is about or answers, under its own heading; "" when nothing is. */
+	about: string;
+	topic?: string;
+	context?: OpenText['context'];
+}
+
+export const NO_POST_MATERIAL =
+	'It is not linked to a story or a project with notes of the applicant’s own.';
+
+const aboutBlock = (text: string) => `### What it is about\n\n${text}`;
+
+const ABOUT: Record<TextKind, (row: TextRow) => Promise<TextAbout>> = {
+	letter: async ({ id }) => {
+		const letter = await db.query.application_letters.findFirst({
+			where: eq(application_letters.id, id),
+			columns: { letter_type: true, application_id: true, reply_to_record_id: true }
+		});
+		const type = letter?.letter_type ?? 'cover_letter';
+		return {
+			noun: (LETTER_TYPE_LABELS[type] ?? 'letter').toLowerCase(),
+			rules: (WRITING as Record<string, WritingRules>)[type] ?? WRITING.cover_letter,
+			about: letter ? (await replyToText(letter)).replace(/^## /, '### ') : ''
+		};
+	},
+	question: async (row) => ({
+		rules: WRITING.question,
+		about: `### The question it answers\n\n${row.prompt ?? ''}`
+	}),
+	story: async ({ id }) => {
+		const story = await db.query.project_stories.findFirst({ where: eq(project_stories.id, id) });
+		const about = buildStoryContext(
+			story?.title ?? null,
+			story?.category ?? null,
+			story && (await storySubjectLine(story))
+		);
+		const pinned = story && pinnedProjectForStory(story);
+		return {
+			rules: WRITING.story,
+			about: aboutBlock(about),
+			topic: about,
+			context: pinned ? { sourceOptions: { projects: { pinned } } } : {}
+		};
+	},
+	cheat_sheet: async ({ id }) => {
+		const sheet = await db.query.cheat_sheets.findFirst({
+			where: eq(cheat_sheets.id, id),
+			columns: { title: true }
+		});
+		return {
+			rules: WRITING.prep_sheet,
+			about: aboutBlock(buildSheetContext(sheet?.title ?? null)),
+			topic: sheet?.title ?? ''
+		};
+	},
+	post: async ({ id }) => {
+		const [post, subject] = await Promise.all([
+			db.query.posts.findFirst({
+				where: eq(posts.id, id),
+				columns: { title: true, summary: true }
+			}),
+			readPostSubject(id)
+		]);
+		const about = buildPostContext({
+			title: post?.title ?? null,
+			summary: post?.summary ?? null,
+			subject: subject.label
+		});
+		return {
+			rules: WRITING.post,
+			about: `${aboutBlock(about)}\n\n` + (subject.material || NO_POST_MATERIAL),
+			topic: about,
+			context: { excludePostId: id }
+		};
 	}
 };
 
@@ -97,7 +237,7 @@ const EARLIER_REQUESTS = 8;
 const REQUEST_CHARS = 400;
 
 /** What the user asked for in earlier versions, oldest first: a new chat has not heard it. */
-async function earlierRequests(kind: OpenTextKind, id: number): Promise<string[]> {
+async function earlierRequests(kind: TextKind, id: number): Promise<string[]> {
 	const { table, fk, id: versionId } = TEXT_KINDS[kind].versions;
 	const rows: { request: string }[] = await db
 		.select({ request: table.user_request })
@@ -112,51 +252,45 @@ async function earlierRequests(kind: OpenTextKind, id: number): Promise<string[]
 		.reverse();
 }
 
+/** `applicationId`: the application the page is on, null on a page of the profile. */
 export async function resolveOpenText(
-	kind: OpenTextKind,
+	kind: TextKind,
 	id: number,
-	applicationId: number,
+	applicationId: number | null,
 	actor: CapabilityActor
 ): Promise<OpenText | null> {
 	const row = await readOwnedText(kind, id, actor.profileId);
 	if (!row || row.applicationId !== applicationId) return null;
 
-	const letter =
-		kind === 'letter'
-			? await db.query.application_letters.findFirst({
-					where: eq(application_letters.id, id),
-					columns: { letter_type: true, application_id: true, reply_to_record_id: true }
-				})
-			: undefined;
-	const [trail, requests, replyTo] = await Promise.all([
+	const [trail, requests, about] = await Promise.all([
 		summarizeTextVersions(kind, [id]).then((all) => all.get(id)),
 		earlierRequests(kind, id),
-		letter ? replyToText(letter) : ''
+		ABOUT[kind](row)
 	]);
 
 	const capability: TextCapability = `add_${kind}_version`;
 	const target = { id, label: row.label, path: row.path };
 	const current = await CAPABILITIES[capability].current(target, actor);
-	const noun = letter
-		? (LETTER_TYPE_LABELS[letter.letter_type] ?? 'letter').toLowerCase()
-		: TEXT_KINDS[kind].noun;
+	const text = String(current.text ?? '');
 
 	return {
 		live: { capability, targets: [target], current },
+		topic: about.topic ?? '',
+		context: about.context ?? {},
 		prompt: renderOpenText({
 			capability,
 			id,
-			noun,
-			label: row.label,
-			question: kind === 'question' ? (row.prompt ?? '') : null,
-			replyTo,
-			text: String(current.text ?? ''),
+			noun: about.noun ?? TEXT_KINDS[kind].noun,
+			// A question's label is the question cut short, and it follows whole.
+			label: kind === 'question' ? null : row.label,
+			about: about.about,
+			text,
 			version: trail?.count ?? 0,
 			writtenBy: trail ? writtenBy(trail.latest.source) : null,
-			inUse: !!row.committed && sameText(String(current.text ?? ''), row.committed),
+			inUse: !!row.committed && sameText(text, row.committed),
 			usesOther: !!row.committed?.trim(),
 			requests,
-			rules: WRITING[letter?.letter_type ?? kind] ?? WRITING.cover_letter
+			rules: about.rules
 		})
 	};
 }
@@ -166,10 +300,10 @@ interface OpenTextView {
 	id: number;
 	/** "cover letter", "email", "answer". */
 	noun: string;
-	label: string;
-	question: string | null;
-	/** The message an email replies to, with its own heading; see replyToText. */
-	replyTo: string;
+	/** Its name, null where `about` says it. */
+	label: string | null;
+	/** What it is about or answers, with its own heading; "" when nothing is. */
+	about: string;
 	text: string;
 	/** The newest version's number, 0 when the text has no timeline yet. */
 	version: number;
@@ -178,7 +312,7 @@ interface OpenTextView {
 	/** Whether the text holds something else than the newest version. */
 	usesOther: boolean;
 	requests: string[];
-	rules: { write: string; review: string };
+	rules: WritingRules;
 }
 
 export function renderOpenText(view: OpenTextView): string {
@@ -211,10 +345,9 @@ export function renderOpenText(view: OpenTextView): string {
 	return [
 		`## The text open on this page`,
 		`The user has their ${noun} open beside this chat${
-			view.question === null ? ` ("${view.label}")` : ''
+			view.label === null ? '' : ` ("${view.label}")`
 		}: text_id ${view.id}. "It", "this" and a request that names no text mean this ${noun}.`,
-		view.question === null ? '' : `### The question it answers\n\n${view.question}`,
-		view.replyTo.replace(/^## /, '### '),
+		view.about,
 		state,
 		view.requests.length
 			? `### What the user asked for in earlier versions\n\nStill in force unless a later message ` +
@@ -253,8 +386,9 @@ export const UNSTARTED_TEXT =
  * the note the timeline shows beside the version, so the model writes one
  * account of what it did rather than two.
  */
-export function openTextTool(capability: TextCapability, kind: OpenTextKind): ToolDefinition {
-	const { content } = textFieldNames(kind);
+export function openTextTool(capability: TextCapability): ToolDefinition {
+	const kind = kindForTextCapability(capability);
+	const { content, title } = textFieldNames(kind);
 	const noun = TEXT_KINDS[kind].noun;
 	return {
 		name: capability,
@@ -277,7 +411,15 @@ export function openTextTool(capability: TextCapability, kind: OpenTextKind): To
 					description:
 						'What you wrote it from, or what you changed and why, in a sentence or two. ' +
 						'Shown to the user beside the version.'
-				}
+				},
+				...(isNamedKind(kind)
+					? {
+							[title]: {
+								type: 'string',
+								description: `A short, specific title for the ${noun}, 60 characters at most. Only used while it has none.`
+							}
+						}
+					: {})
 			},
 			required: ['text_id', content, 'rationale'],
 			additionalProperties: false

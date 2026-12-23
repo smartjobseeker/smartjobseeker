@@ -21,7 +21,8 @@ import {
 import type { GenerationContextOption } from './generation-context';
 import { buildConversationMessages } from './conversation-messages';
 import { ensureBaselineVersion, recordVersion, STORY_VERSIONS } from './entity-versions';
-import { buildStoryContext, STORY_PROFILE_FIELDS } from './profile-story';
+import { STORY_PROFILE_FIELDS } from './profile-story';
+import { buildStoryContext } from './text-about';
 import { parseStarMarkdown, serializeStarMarkdown, type StarFields } from '#lib/interview/star.ts';
 import { pinnedProjectForStory, storySubjectLine } from '#lib/server/profile/project-stories.ts';
 

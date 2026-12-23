@@ -25,7 +25,8 @@ import type {
 } from './generation-context';
 import { LIST_PIPELINE_BUDGET_CHARS } from './application-pipeline';
 import type { PageScope } from './page-scope';
-import { type OpenText, type OpenTextKind, resolveOpenText, UNSTARTED_TEXT } from './open-text';
+import { type OpenText, resolveOpenText, UNSTARTED_TEXT } from './open-text';
+import type { TextKind } from '#lib/server/texts/profile-texts.ts';
 import {
 	CAPABILITY_PROMPT_BUDGET_CHARS,
 	type Capability,
@@ -121,10 +122,10 @@ export interface RouteScope {
 	 */
 	sourceOptions?: SourceOptions;
 	/**
-	 * The text this page is an editor for, on an application: which kind, and
-	 * the param holding its id. See open-text.ts.
+	 * The text this page is an editor for: which kind, and the param holding its
+	 * id. See open-text.ts.
 	 */
-	text?: { kind: OpenTextKind; param: string };
+	text?: { kind: TextKind; param: string };
 	/**
 	 * What this page is, in prose, for the model. Every route states its own —
 	 * including the ones sharing a scope object, because two pages can want the
@@ -632,6 +633,34 @@ const ROUTE_SCOPES: Record<string, RouteScope> = {
 			subject: null
 		}
 	},
+	// The three texts of the profile, each with the evidence its own editor
+	// draws on. A story is left out of its own: what it says is in the prompt.
+	'/profile/stories/[id]': {
+		entity: null,
+		sources: ['profile', 'projects', 'application_texts'],
+		text: { kind: 'story', param: 'id' },
+		hint: {
+			page: 'the page of one of their STAR interview stories',
+			subject: 'that story'
+		}
+	},
+	'/profile/cheat-sheets/[id]': {
+		entity: null,
+		sources: ['profile', 'projects', 'stories', 'application_texts'],
+		text: { kind: 'cheat_sheet', param: 'id' },
+		hint: {
+			page: 'the page of one interview cheat sheet, for every interview rather than one application',
+			subject: 'that cheat sheet'
+		}
+	},
+	'/profile/posts/[id]': {
+		...PROFILE_SCOPE,
+		text: { kind: 'post', param: 'id' },
+		hint: {
+			page: 'the page of one blog post for their portfolio site',
+			subject: 'that post'
+		}
+	},
 	'/profile': {
 		...PROFILE_SCOPE,
 		hint: {
@@ -725,17 +754,18 @@ async function resolveEntity(
 	return (await profileMaySeeJob(id, profileId)) ? { type: 'job', id } : null;
 }
 
-/** The text the page is an editor for, when it is this profile's and on this application. */
+/** The text the page is an editor for, when it is this profile's and on this page's application. */
 async function openTextOn(
 	scope: RouteScope,
 	params: Record<string, string>,
 	entity: ContextEntity | null,
 	actor: { profileId: number; isStaff: boolean }
 ): Promise<OpenText | null> {
-	if (!scope.text || entity?.type !== 'application') return null;
+	if (!scope.text) return null;
 	const id = Number(params[scope.text.param]);
 	if (!Number.isInteger(id) || id <= 0) return null;
-	return resolveOpenText(scope.text.kind, id, entity.id, actor);
+	const applicationId = entity?.type === 'application' ? entity.id : null;
+	return resolveOpenText(scope.text.kind, id, applicationId, actor);
 }
 
 /**
@@ -943,7 +973,6 @@ export async function resolveChatContext(opts: {
 }> {
 	const scope = scopeForRoute(opts.routeId);
 	const entity = await resolveEntity(scope, opts.params, opts.profileId);
-	const query: RelevanceQuery = chatQuery(opts.message, await entityQueryJob(entity));
 
 	// An entity that failed to resolve (deleted, not owned, bad id) drops the
 	// sources that need one, rather than shipping empty blocks with headings.
@@ -968,14 +997,20 @@ export async function resolveChatContext(opts: {
 	// each capability's own authorize().
 	const actor = { profileId: opts.profileId, isStaff: opts.isStaff };
 
+	const text = opts.writesOpenText ? await openTextOn(scope, opts.params, entity, actor) : null;
+	// "Write a first draft" ranks nothing by itself: a text with no job behind it
+	// brings what it is about.
+	const query: RelevanceQuery = chatQuery(
+		[opts.message, text?.topic].filter(Boolean).join('\n'),
+		await entityQueryJob(entity)
+	);
+
 	// The same window the matcher searches, for the same reason: a section whose
 	// list is too long to print narrows to the rows the conversation has named,
 	// and "make that one expert" names nothing on its own. See TARGET_LIST_CAP.
 	const window = [...(opts.history ?? []), opts.message].slice(-MATCH_WINDOW_MESSAGES);
 	const recent = window.join('\n');
 	const tiers = tieredCapabilities(scope);
-
-	const text = opts.writesOpenText ? await openTextOn(scope, opts.params, entity, actor) : null;
 
 	const [pageSubject, always, ...children] = await Promise.all(
 		[tiers.subject, EVERY_PAGE_CAPABILITIES, ...namedChildrenFirst(tiers.children, window)].map(
@@ -1022,7 +1057,12 @@ export async function resolveChatContext(opts: {
 			query,
 			entity: entity ?? undefined,
 			sources,
-			sourceOptions: { ...scope.sourceOptions, directives: { consumer: 'chat' } },
+			...text?.context,
+			sourceOptions: {
+				...scope.sourceOptions,
+				...text?.context?.sourceOptions,
+				directives: { consumer: 'chat' }
+			},
 			scopeHint,
 			budgetChars: CHAT_BUDGET_CHARS,
 			// The one caller that replies: a block left out for budget may be named

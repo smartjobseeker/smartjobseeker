@@ -1122,7 +1122,7 @@ describe('sections the message reaches for', () => {
 	});
 });
 
-describe('the text open on an application’s text pages', () => {
+describe('the text open on its own page', () => {
 	const LETTER = '/(app)/applications/[id]/texts/[letterId]';
 	const live = {
 		capability: 'add_letter_version',
@@ -1157,6 +1157,29 @@ describe('the text open on an application’s text pages', () => {
 	it('is an answer on a question’s page', async () => {
 		await ask('/(app)/applications/[id]/texts/questions/[qid]', { id: '16', qid: '8' });
 		expect(mockOpenText).toHaveBeenCalledWith('question', 8, 16, expect.anything());
+	});
+
+	it.each([
+		['/(app)/profile/(data)/stories/[id]', 'story'],
+		['/(app)/profile/(data)/cheat-sheets/[id]', 'cheat_sheet'],
+		['/(app)/profile/posts/[id]', 'post']
+	])('is on %s with no application, and brings what it is about', async (route, kind) => {
+		const pinned = { kind: 'side_project', id: 5 };
+		mockOpenText.mockResolvedValue({
+			live,
+			prompt: 'OPEN TEXT',
+			topic: 'Moving off cron',
+			context: { excludePostId: 3, sourceOptions: { projects: { pinned } } }
+		});
+		const { context, openText } = await ask(route, { id: '3' });
+		expect(mockOpenText).toHaveBeenCalledWith(kind, 3, null, expect.anything());
+		expect(openText).toBe('OPEN TEXT');
+		expect(context.query?.text).toContain('Moving off cron');
+		expect(context.excludePostId).toBe(3);
+		expect(context.sourceOptions).toMatchObject({
+			projects: { pinned },
+			directives: { consumer: 'chat' }
+		});
 	});
 
 	it('says a new letter is not started', async () => {

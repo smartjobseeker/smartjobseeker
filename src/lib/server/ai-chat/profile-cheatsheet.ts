@@ -22,6 +22,8 @@ import { CHEATSHEET_VERSIONS, ensureBaselineVersion, recordVersion } from './ent
 import { htmlToMarkdown } from '#lib/utils/html-to-markdown.ts';
 import type { GenerationContextOption } from './generation-context';
 import { CORE_PROFILE_FIELDS } from './profile-fields';
+import { buildSheetContext } from './text-about';
+import { isUnnamed } from '#lib/server/texts/unnamed.ts';
 import type { ExportedProfileKey } from '#lib/server/profile/export.ts';
 
 /** Profile data fields relevant for building an interview cheat sheet. */
@@ -38,29 +40,6 @@ const CHEATSHEET_MODE_TO_PROMPT: Record<string, string> = {
 	// One entry point; the model picks draft-vs-advice per message.
 	auto: 'write_or_advise_prep_sheet'
 };
-
-/**
- * Titles that mean "not really named yet" — an empty title or one of the
- * placeholders the "Add cheat sheet" entry point creates a row with. A generate
- * turn is allowed to overwrite these with the model's suggested title.
- */
-const PLACEHOLDER_TITLES = new Set(['new cheat sheet', 'untitled', 'untitled cheat sheet']);
-function isUnnamed(title: string | null): boolean {
-	const t = title?.trim().toLowerCase();
-	return !t || PLACEHOLDER_TITLES.has(t);
-}
-
-/**
- * A human-readable brief of what this sheet is about, injected as
- * `${sheetContext}`. Blank title → tell the model to infer a useful topic from
- * the profile itself and suggest a title.
- */
-export function buildSheetContext(title: string | null): string {
-	if (title?.trim() && !isUnnamed(title)) {
-		return `Topic / title: ${title.trim()}`;
-	}
-	return "The applicant hasn't titled this cheat sheet yet — infer a useful interview-prep reference topic from their profile (their core stack, strengths, likely tough questions) and suggest a title.";
-}
 
 /**
  * Generate / advise on / review an interview cheat sheet.

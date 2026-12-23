@@ -1,11 +1,14 @@
 /**
- * The letter or answer open beside the chat: whose it has to be, what the
+ * The text open beside the chat: whose it has to be, what the
  * prompt says about it, and the tool that writes it.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 let row: Record<string, unknown> | null = null;
 let letter: Record<string, unknown> | undefined;
+/** The story, cheat sheet or post, as its own table has it. */
+let own: Record<string, unknown> | undefined;
+let subject = { label: null as string | null, material: '' };
 let trail: Record<string, unknown> | undefined;
 let requests: { request: string }[] = [];
 
@@ -19,12 +22,24 @@ vi.mock('#lib/server/db/index.ts', () => {
 	return {
 		dbDirect: {
 			select: () => chain,
-			query: { application_letters: { findFirst: () => Promise.resolve(letter) } }
+			query: {
+				application_letters: { findFirst: () => Promise.resolve(letter) },
+				project_stories: { findFirst: () => Promise.resolve(own) },
+				cheat_sheets: { findFirst: () => Promise.resolve(own) },
+				posts: { findFirst: () => Promise.resolve(own) }
+			}
 		}
 	};
 });
 vi.mock('#lib/server/texts/letter-email.ts', () => ({
 	replyToText: () => Promise.resolve(letter?.reply_to_record_id ? '## The message it answers' : '')
+}));
+vi.mock('#lib/server/posts/subject.ts', () => ({
+	readPostSubject: () => Promise.resolve(subject)
+}));
+vi.mock('#lib/server/profile/project-stories.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/profile/project-stories.ts')>()),
+	storySubjectLine: () => Promise.resolve('About the applicant’s role at Acme Corp.')
 }));
 vi.mock('#lib/server/texts/profile-texts.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/texts/profile-texts.ts')>()),
@@ -33,11 +48,20 @@ vi.mock('#lib/server/texts/profile-texts.ts', async (importOriginal) => ({
 }));
 
 import { CAPABILITIES } from '../capabilities';
+import type { TextKind } from '#lib/server/texts/profile-texts.ts';
 import { openTextTool, resolveOpenText } from '../open-text';
+import { TEXT_CAPABILITY_NAMES } from '../text-version-capabilities';
 
 const actor = { profileId: 12, isStaff: false };
-const open = (kind: 'letter' | 'question' = 'letter') => resolveOpenText(kind, 3, 16, actor);
-const promptOf = async (kind?: 'letter' | 'question') => (await open(kind))!.prompt;
+const onApplication = (kind: TextKind) => kind === 'letter' || kind === 'question';
+const open = (kind: TextKind = 'letter') =>
+	resolveOpenText(kind, 3, onApplication(kind) ? 16 : null, actor);
+const promptOf = async (kind?: TextKind) => (await open(kind))!.prompt;
+/** A text on the profile instead of on an application. */
+const onProfile = (label: string, fields: Record<string, unknown> = {}) => {
+	row = { ...row, label, applicationId: null, path: '/profile/x/3' };
+	own = { id: 3, title: label, ...fields };
+};
 
 beforeEach(() => {
 	row = {
@@ -50,8 +74,11 @@ beforeEach(() => {
 	letter = { letter_type: 'cover_letter', application_id: 16, reply_to_record_id: null };
 	trail = undefined;
 	requests = [];
-	vi.spyOn(CAPABILITIES.add_letter_version, 'current').mockResolvedValue({ text: '' });
-	vi.spyOn(CAPABILITIES.add_question_version, 'current').mockResolvedValue({ text: '' });
+	own = undefined;
+	subject = { label: null, material: '' };
+	for (const name of TEXT_CAPABILITY_NAMES) {
+		vi.spyOn(CAPABILITIES[name], 'current').mockResolvedValue({ text: '' });
+	}
 });
 
 const holds = (text: string) =>
@@ -128,6 +155,52 @@ describe('what the prompt says', () => {
 		expect(prompt).toContain('1-2 sentences');
 	});
 
+	it('gives a story what it is about and its headings, and pins its project', async () => {
+		onProfile('The queue move', { category: 'problem_solving', side_project_id: 5 });
+		const { prompt, topic, context } = (await open('story'))!;
+		expect(prompt).toContain('Working title: The queue move');
+		expect(prompt).toContain('Acme Corp');
+		expect(prompt).toContain('"## Situation"');
+		expect(topic).toContain('problem solving');
+		expect(context.sourceOptions).toEqual({
+			projects: { pinned: { kind: 'side_project', id: 5 } }
+		});
+	});
+
+	it('does not take a cheat sheet for every interview for one on an application', async () => {
+		onProfile('System design topics');
+		const prompt = await promptOf('cheat_sheet');
+		expect(prompt).toContain('Topic / title: System design topics');
+		expect(prompt).toContain('not for one job');
+		expect(prompt).not.toContain('When records of earlier rounds are provided');
+	});
+
+	it('gives a post its material, and leaves the post out of its own evidence', async () => {
+		onProfile('Moving off cron');
+		subject = { label: 'Payments migration', material: '### Their notes\n\nWe used a queue.' };
+		const { prompt, context } = (await open('post'))!;
+		expect(prompt).toContain('About: Payments migration');
+		expect(prompt).toContain('We used a queue.');
+		expect(context.excludePostId).toBe(3);
+	});
+
+	it('has a post with nothing to go on ask for material, and write no version', async () => {
+		onProfile('Moving off cron');
+		const prompt = await promptOf('post');
+		expect(prompt).toContain('not linked to a story or a project');
+		expect(prompt).toContain('add NO version');
+	});
+
+	it.each(['story', 'cheat_sheet', 'post'] as const)(
+		'names no key of the page editor’s JSON for a %s on the profile',
+		async (kind) => {
+			onProfile('A title');
+			expect(await promptOf(kind)).not.toMatch(
+				/"(?:feedback|text|revisedText)"|revisedText|below\)/
+			);
+		}
+	);
+
 	it.each(['cover_letter', 'email', 'cheat_sheet', 'question'])(
 		'names no key of the page editor’s JSON for %s',
 		async (type) => {
@@ -140,12 +213,19 @@ describe('what the prompt says', () => {
 
 describe('the tool', () => {
 	it('takes the whole text and one account of it, and never says to stop', () => {
-		const tool = openTextTool('add_letter_version', 'letter');
+		const tool = openTextTool('add_letter_version');
 		expect(Object.keys((tool.parameters as { properties: object }).properties)).toEqual([
 			'text_id',
 			'letter_content',
 			'rationale'
 		]);
 		expect(tool.description).not.toContain('latest_is_current');
+	});
+
+	it('takes a title for the texts a New button starts without one', () => {
+		const names = (capability: 'add_story_version' | 'add_question_version') =>
+			Object.keys((openTextTool(capability).parameters as { properties: object }).properties);
+		expect(names('add_story_version')).toContain('story_suggested_title');
+		expect(names('add_question_version')).not.toContain('question_suggested_title');
 	});
 });

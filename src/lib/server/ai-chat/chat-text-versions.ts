@@ -13,15 +13,10 @@
  * afternoon of polishing one letter would otherwise use up the entries the
  * assistant may log.
  */
-import { and, eq, isNull } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import {
-	agent_message_proposals,
-	application_letters,
-	application_questions,
-	capability_edits
-} from '#lib/server/db/schema.ts';
-import { summarizeTextVersions, type TextKind } from '#lib/server/texts/profile-texts.ts';
+import { agent_message_proposals, capability_edits } from '#lib/server/db/schema.ts';
+import { setTextThread, summarizeTextVersions } from '#lib/server/texts/profile-texts.ts';
 import { isAssistantRequest } from '#lib/texts/assistant-requests.ts';
 import { type CapabilityActor, executeCapability } from './capabilities';
 import type { DirectLogOutcome, TurnProposal } from './direct-log';
@@ -38,20 +33,6 @@ export interface TextVersionTurn {
 	/** The turn's first `ai_chats` row. */
 	aiChatId: number;
 	proposals: (TurnProposal & { rationale: string })[];
-}
-
-/**
- * Give a text whose first version came from the chat a thread, as its own
- * editor's first draft does. Without one the page's message field takes it for
- * a text nobody has started, and answers "make it shorter" with a new draft.
- */
-async function startThread(kind: TextKind, id: number, aiChatId: number): Promise<void> {
-	if (kind !== 'letter' && kind !== 'question') return;
-	const table = kind === 'letter' ? application_letters : application_questions;
-	await db
-		.update(table)
-		.set({ ai_chat_id: aiChatId })
-		.where(and(eq(table.id, id), isNull(table.ai_chat_id)));
 }
 
 /** Write each version of the turn. A refused one is left a card, as in direct-log.ts. */
@@ -84,7 +65,10 @@ export async function writeTextVersions(
 			continue;
 		}
 
-		await startThread(kind, p.target.id, turn.aiChatId);
+		// A text whose first version came from the chat gets a thread, as its own
+		// editor's first draft gives it. Without one that editor, where it is used,
+		// takes "make it shorter" for a request to start.
+		await setTextThread(kind, p.target.id, turn.aiChatId, { onlyIfNone: true });
 		const appliedAt = new Date();
 		const trail = (await summarizeTextVersions(kind, [p.target.id])).get(p.target.id);
 		const createdRow = trail ? { id: trail.latest.id, label: `Version ${trail.count}` } : null;
