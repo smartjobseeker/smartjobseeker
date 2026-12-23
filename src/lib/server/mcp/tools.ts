@@ -98,6 +98,7 @@ import {
 } from '#lib/server/profile/section-translations.ts';
 import { localeLabel } from '#lib/resume-translations.ts';
 import { MEDIA_KINDS } from '#lib/media-library.ts';
+import { GUIDE_SLUGS } from '#lib/guide/sections.ts';
 import type { FieldKind } from '#lib/server/utils/field-kinds.ts';
 import { MATCH_CONFIG_CAPABILITY_NAMES } from '#lib/server/ai-chat/match-config-capability.ts';
 import {
@@ -186,7 +187,8 @@ export const READ_TOOLS = [
 	'read_document',
 	'list_changes',
 	'list_pending_changes',
-	'list_media'
+	'list_media',
+	'read_guide'
 ] as const;
 export type ReadTool = (typeof READ_TOOLS)[number];
 
@@ -1070,6 +1072,32 @@ Raise "limit" before concluding that something is missing from the queue.`,
 			additionalProperties: false
 		},
 		annotations: readToolAnnotations('List changes awaiting approval')
+	},
+	read_guide: {
+		name: 'read_guide',
+		description: `How Smart Job Seeker itself works: the app's own user guide, and a map
+of its pages.
+
+For a question about the app rather than the applicant's record: how to do
+something, where a page is, what something costs, why a device or a search is
+not working, how to reach the people who run it. Without a section it lists the
+sections and every page with its address; with one it returns that section.
+
+Answer from what it says and link the page. Where the guide does not cover the
+question, say so and point to Send Feedback, rather than guess.`,
+		inputSchema: {
+			type: 'object',
+			properties: {
+				section: {
+					type: 'string',
+					enum: [...GUIDE_SLUGS],
+					description: 'Which section. Leave it out for the list.'
+				}
+			},
+			required: [],
+			additionalProperties: false
+		},
+		annotations: readToolAnnotations('Read the user guide')
 	}
 };
 
@@ -1139,9 +1167,8 @@ export function instructionsFor(
 			`waiting at that moment, and list_pending_changes says so now. To adjust ` +
 			`one before they decide, call the same tool on the same entry again; that ` +
 			`revises the waiting request instead of adding one. That link ` +
-			`is the whole of what they have to act on, and it is dropped most often ` +
-			`when several proposals are summarised at the end rather than reported as ` +
-			`they happen.` +
+			`is all they have to act on: give it as each request happens, since a ` +
+			`summary at the end tends to drop it.` +
 			// The generic list says these two where they are acted on: the "hidden"
 			// field in a section's read, and the hide on delete_entry.
 			(generic
@@ -1164,9 +1191,16 @@ export function instructionsFor(
 		// areas, so the answer is "that is on this page" rather than a refusal.
 		// Same list the assistant is given in-app — see ability-manifest.ts.
 		`This server is not the whole product, and most of it has no tool here: ` +
-			`${APP_AREAS.map((area) => `${area.name} (${area.path})`).join(', ')}. ` +
+			`${APP_AREAS.map((area) => area.name).join(', ')}. ` +
 			`When what they want is one of those, name it and say it is theirs to do, ` +
 			`rather than reporting that it cannot be done.`,
+
+		// Names above and addresses there: with the paths, the list took 600 of the
+		// characters a client shows. What is said here is when to call it, since a
+		// model asked how an app works answers from memory without looking.
+		`How the app works, where a page is, what it costs or how to get help is in ` +
+			`read_guide: answer from it, not from memory. What it does not cover goes to ` +
+			`Send Feedback (/feedback).`,
 
 		// The one place that list is not the whole truth. Five of those areas are
 		// partly reachable — enough that an agent told they are out of bounds would
@@ -1677,7 +1711,7 @@ export function withoutProfileId(tool: McpTool): McpTool {
 }
 
 /**
- * The read tools as the chat binds them: eleven of the fifteen, without
+ * The read tools as the chat binds them: twelve of the sixteen, without
  * `profile_id`, and naming the size the chat reads at where a description
  * names the server's, so the model expects the slice it gets.
  */

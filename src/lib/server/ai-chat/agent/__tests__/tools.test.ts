@@ -49,11 +49,11 @@ describe("the chat's read tools", () => {
 	const required = (name: string) =>
 		reads.find((tool) => tool.name === name)!.inputSchema.required ?? [];
 
-	it('are eleven of the fourteen, with the three the chat does not need held back', () => {
+	it('are twelve of the sixteen, with the four the chat does not need held back', () => {
 		expect(reads.map((tool) => tool.name)).toEqual(
 			READ_TOOLS.filter((name) => !(CHAT_HELD_BACK_READS as readonly string[]).includes(name))
 		);
-		expect(reads).toHaveLength(11);
+		expect(reads).toHaveLength(12);
 	});
 
 	it('take no profile_id, since the executor acts for one profile', () => {
@@ -77,7 +77,8 @@ describe("the chat's read tools", () => {
 	it("leaves the server's own list as it was", async () => {
 		for (const tool of await toolsFor('read')) {
 			// All but the one that exists to say which profile the key is bound to.
-			if (tool.name === 'list_profile_sections') continue;
+			// And the guide, which is about the app and the same for every profile.
+			if (tool.name === 'list_profile_sections' || tool.name === 'read_guide') continue;
 			expect(tool.inputSchema.properties, tool.name).toHaveProperty('profile_id');
 		}
 		expect((await toolsFor('read')).map((tool) => tool.name)).toEqual([...READ_TOOLS]);
@@ -91,7 +92,7 @@ describe("the turn's tool set", () => {
 			actor
 		);
 
-		expect(set.reads).toHaveLength(11);
+		expect(set.reads).toHaveLength(12);
 		expect(set.writes).toEqual(['edit_language', 'edit_job_details']);
 		expect(set.definitions.map((d) => d.name)).toEqual([...set.reads, ...set.writes]);
 
@@ -122,7 +123,7 @@ describe("the turn's tool set", () => {
 
 	it('withholds read_profile_section on an anonymous turn', async () => {
 		const set = await chatToolSet([], actor, { anonymous: true });
-		expect(set.reads).toHaveLength(10);
+		expect(set.reads).toHaveLength(11);
 		expect(set.reads).not.toContain('read_profile_section');
 		expect(set.writes).toEqual([]);
 	});
@@ -171,14 +172,14 @@ describe('agentAdmission', () => {
 /**
  * The ratchets the prose block's two re-base to, on the JSON the provider is
  * sent (planning/ASSISTANT-AGENT.md § The prompt). Measured 2026-10-17: the
- * eleven reads 13,746 chars; the heaviest write tool, with no parents block,
+ * eleven reads 13,746 chars, twelve with read_guide 12,977 on 2026-12-23; the heaviest write tool, with no parents block,
  * add_activity_record. A contract that grows shows up here first.
  */
 describe('the tool definitions, as JSON', () => {
 	const READ_TOOLS_CHARS = 14_000;
 	const PER_WRITE_TOOL_CHARS = 5_700;
 
-	it('keep the eleven reads under their budget', () => {
+	it('keep the twelve reads under their budget', () => {
 		const json = JSON.stringify(chatReadTools(CHAT_SLICE_CHARS).map(toolDefinition));
 		expect(json.length).toBeLessThanOrEqual(READ_TOOLS_CHARS);
 	});

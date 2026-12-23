@@ -2,7 +2,7 @@
  * The turn's tool set: the chat as a second client of the MCP tool registry
  * (planning/ASSISTANT-AGENT.md § One registry, two clients).
  *
- * Eleven of the MCP server's read tools, and one of its write tools per
+ * Twelve of the MCP server's read tools, and one of its write tools per
  * capability live on the page, which is the same set the capabilities block
  * rendered as prose until now, from the same `resolveChatContext`. Every
  * schema loses `profile_id`: the executor acts for one profile and supplies
@@ -54,8 +54,11 @@ export const CHAT_SLICE_CHARS = 6000;
  * and one or two of its other three sections, as before (a role's whole page
  * is 58,832 as tools), and every other profile page keeps all it declares,
  * the largest at 29,515.
+ *
+ * 42,500 since 2026-12-23, when `read_guide` joined the reads at 969: raised
+ * by what every page now carries, so no page gives up a section for it.
  */
-export const TOOL_DEFINITIONS_BUDGET_CHARS = 41_500;
+export const TOOL_DEFINITIONS_BUDGET_CHARS = 42_500;
 
 export interface ChatTools {
 	definitions: ToolDefinition[];

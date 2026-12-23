@@ -2,8 +2,9 @@
  * In-app user guide content.
  *
  * Sections are authored as markdown (single source of truth) and rendered at
- * /guide/[slug]. Add a section by dropping a .md file here and adding an entry
- * below. Order here is the order shown in the guide sidebar.
+ * /guide/[slug]. Add a section by dropping a .md file here, naming it in
+ * sections.ts and importing it below. The assistant and connected apps read the
+ * same text through the read_guide tool (server/mcp/call/read-guide.ts).
  */
 
 import howItWorks from './how-it-works.md?raw';
@@ -19,58 +20,39 @@ import connectedApps from './connected-apps.md?raw';
 import usage from './usage.md?raw';
 import yourData from './your-data.md?raw';
 import faq from './faq.md?raw';
+import gettingHelp from './getting-help.md?raw';
+import { GUIDE_SECTIONS, type GuideSlug } from './sections';
+
+export { guideDescription, sectionMarkdown } from './sections';
 
 export interface GuideSection {
-	slug: string;
+	slug: GuideSlug;
 	title: string;
 	markdown: string;
 }
 
-export const guideSections: GuideSection[] = [
-	{ slug: 'how-it-works', title: 'How it works', markdown: howItWorks },
-	{
-		slug: 'getting-the-best-results',
-		title: 'Getting the best results',
-		markdown: bestResults
-	},
-	{ slug: 'devices', title: 'Devices & sharing', markdown: devices },
-	{ slug: 'matching', title: 'Matching & alerts', markdown: matching },
-	{ slug: 'resumes-and-cvs', title: 'Resumes & CVs', markdown: resumes },
-	{ slug: 'sharing-your-cv', title: 'Sharing your CV', markdown: sharing },
-	{ slug: 'interview-prep', title: 'Interview prep', markdown: interviewPrep },
-	{ slug: 'salary-prep', title: 'Salary prep', markdown: salaryPrep },
-	{ slug: 'assistant', title: 'The AI assistant', markdown: assistant },
-	{
-		slug: 'connected-apps',
-		title: 'Connecting your own AI',
-		markdown: connectedApps
-	},
-	{ slug: 'usage', title: 'Usage & costs', markdown: usage },
-	{ slug: 'your-data', title: 'Your data', markdown: yourData },
-	{ slug: 'faq', title: 'FAQ & troubleshooting', markdown: faq }
-];
+const MARKDOWN: Record<GuideSlug, string> = {
+	'how-it-works': howItWorks,
+	'getting-the-best-results': bestResults,
+	devices,
+	matching,
+	'resumes-and-cvs': resumes,
+	'sharing-your-cv': sharing,
+	'interview-prep': interviewPrep,
+	'salary-prep': salaryPrep,
+	assistant,
+	'connected-apps': connectedApps,
+	usage,
+	'your-data': yourData,
+	faq,
+	'getting-help': gettingHelp
+};
+
+export const guideSections: GuideSection[] = GUIDE_SECTIONS.map((section) => ({
+	...section,
+	markdown: MARKDOWN[section.slug]
+}));
 
 export function getGuideSection(slug: string): GuideSection | undefined {
 	return guideSections.find((s) => s.slug === slug);
-}
-
-/**
- * A section's opening paragraph as plain text, for its search result and link
- * preview. Taken from the section itself, so the description cannot say
- * something the page does not.
- */
-export function guideDescription(markdown: string, max = 160): string {
-	const paragraph =
-		markdown
-			.split(/\n\s*\n/)
-			.map((block) => block.trim())
-			.find((block) => block && !/^(#|>|[-*] |\d+\. |\|)/.test(block)) ?? '';
-	const text = paragraph
-		.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-		.replace(/[*_`]/g, '')
-		.replace(/\s+/g, ' ')
-		.trim();
-	if (text.length <= max) return text;
-	const cut = text.slice(0, max);
-	return `${cut.slice(0, cut.lastIndexOf(' '))}…`;
 }

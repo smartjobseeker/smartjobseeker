@@ -12,9 +12,12 @@ or "this application" without explaining which.
   next.
 - **About your profile**: what's thin, what's missing, how it reads to a
   stranger.
+- **About Smart Job Seeker**: how something works, where to find it, what it
+  costs. It answers from this guide.
 
-It answers from what you've written down. If your profile doesn't say it, the
-assistant won't claim it.
+About you, it answers from what you've written down. If your profile doesn't say
+it, the assistant won't claim it. For what it can't answer, see
+**[Getting help](/guide/getting-help)**.
 
 ## It suggests, you apply
 

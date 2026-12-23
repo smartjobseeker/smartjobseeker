@@ -41,10 +41,10 @@
  * sidebar and a route tree, neither importable from here — so it is written
  * down. What keeps it honest is `ability-manifest.test.ts`, which resolves every
  * path against `src/routes`: an area that is renamed or removed fails a test
- * instead of sending the user to a 404. Nothing catches an area that is *added*
- * and not listed. That is the residual cost of this half not being generated,
- * and it is the reason the lines are short — a stale line is cheaper to fix than
- * a stale paragraph.
+ * instead of sending the user to a 404. The same file reads
+ * the sidebar and fails on a link that neither list here names, so a page added
+ * to the navigation is caught too. A page reached some other way (Devices, Add
+ * Jobs) is still only here because somebody wrote it down.
  */
 
 import { CAPABILITIES, type Capability } from './capabilities';
@@ -93,6 +93,21 @@ export const APP_AREAS: readonly AppArea[] = [
 		what: "automated searches that drive each job platform's own search page and import what they find"
 	},
 	{
+		name: 'Add Jobs',
+		path: '/jobs/import/add',
+		what: 'adding postings they found themselves, pasted or from a file'
+	},
+	{
+		name: 'Devices',
+		path: '/jobs/import/devices',
+		what: 'setting up or sharing the computer their searches run on'
+	},
+	{
+		name: 'Email Digest',
+		path: '/jobs/import/notifications',
+		what: 'when their top matches are mailed to them'
+	},
+	{
 		name: 'Application documents',
 		path: '/applications',
 		what: "tailored CVs and cover letters, written by the app on an application's own tabs"
@@ -112,6 +127,16 @@ export const APP_AREAS: readonly AppArea[] = [
 		name: 'Salary Prep',
 		path: '/applications/salary',
 		what: 'what a rate or a salary would leave them, before they answer the question'
+	},
+	{
+		name: 'Portfolio Site',
+		path: '/profile/portfolio',
+		what: 'a website of their own from this profile'
+	},
+	{
+		name: 'Media',
+		path: '/profile/media',
+		what: 'the pictures their profile uses'
 	},
 	{
 		name: 'Posts',
@@ -149,9 +174,68 @@ export const APP_AREAS: readonly AppArea[] = [
 		what: 'keys that let an outside AI assistant reach this profile'
 	},
 	{
+		name: 'Privacy',
+		path: '/data/privacy',
+		what: 'whether page statistics may be linked to them'
+	},
+	{
+		name: 'Delete Account',
+		path: '/data/delete',
+		what: 'closing the account and removing its data'
+	},
+	{
+		name: 'Account Settings',
+		path: '/settings',
+		what: 'email address, password, two-step sign-in, timezone'
+	},
+	{
+		name: 'Plan & Usage',
+		path: '/billing',
+		what: 'their plan, what it has left, extra usage'
+	},
+	{
+		name: 'Contacts',
+		path: '/contacts',
+		what: 'people they share devices with'
+	},
+	{
 		name: 'Guide',
 		path: '/guide',
 		what: 'how the product works, written for them'
+	},
+	{
+		name: 'Send Feedback',
+		path: '/feedback',
+		what: 'questions, bugs and ideas for the people who run this, and their answers'
+	}
+];
+
+/**
+ * The pages the assistant does act on, for the map of the app `read_guide`
+ * returns. Not in this block: its capability lines name them already.
+ */
+export const ACTED_ON_AREAS: readonly AppArea[] = [
+	{ name: 'Overview', path: '/home', what: 'how their search is going' },
+	{ name: 'Jobs', path: '/jobs', what: 'every job they have, with its match score' },
+	{
+		name: 'Match Config',
+		path: '/jobs/import/config',
+		what: 'work types, levels and places a job is matched on'
+	},
+	{
+		name: 'Applications',
+		path: '/applications/active',
+		what: 'each application, its stage and everything that happened on it'
+	},
+	{
+		name: 'Profile Data',
+		path: '/profile/edit',
+		what: 'experience, education, skills, projects, languages, references, certificates'
+	},
+	{
+		name: 'Directives',
+		path: '/data/directives',
+		what: 'what they asked to be kept to in anything written for them'
 	}
 ];
 
@@ -306,7 +390,7 @@ export function formatAbilityManifest(areas: readonly AppArea[] = APP_AREAS): st
 		// version lives in the capability's own contract, which renders only
 		// where the capability is live.
 		groups.settings.length
-			? `- On /jobs and Match Config (/jobs/import): ${groups.settings.join(' · ')} ` +
+			? `- On /jobs and Match Config (/jobs/import/config): ${groups.settings.join(' · ')} ` +
 				`(work types, levels, remote or on-site, places). No industry, keyword ` +
 				`or salary filter exists.`
 			: '',
@@ -346,7 +430,13 @@ export function formatAbilityManifest(areas: readonly AppArea[] = APP_AREAS): st
 		`Name the page and let them do it — that is a real answer, and "I can't do`,
 		'that" is not.',
 		'',
-		...areas.map((area) => `- ${area.name} (${area.path}) — ${area.what}.`)
+		...areas.map((area) => `- ${area.name} (${area.path}) — ${area.what}.`),
+		'',
+		// For the chat with no tools as much as for the agent, whose own prompt
+		// names read_guide. A model asked how this app works answers from how apps
+		// like it usually work, and says it with the same confidence.
+		'Never guess how the app itself works. What you do not know about it is in',
+		'the Guide, or a question for Send Feedback: say so and link the page.'
 	].join('\n');
 }
 

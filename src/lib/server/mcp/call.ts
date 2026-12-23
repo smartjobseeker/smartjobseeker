@@ -75,6 +75,7 @@ import {
 	readDocument
 } from './call/read-texts';
 import { listChanges, listPendingChanges } from './call/read-changes';
+import { readGuide } from './call/read-guide';
 
 export { type ReadActor, type ToolResult } from './call/result';
 
@@ -112,10 +113,12 @@ export async function callTool(
 	const reader: ReadActor = { ...key, listing };
 
 	if (name === 'list_profile_sections') {
-		// The only tool that does not take a profile_id, because it is how an agent
+		// Does not take a profile_id, because it is how an agent
 		// learns which one it has. Requiring it here would be a chicken-and-egg.
 		return listProfileSections(reader);
 	}
+	// Nor does this one: it is about the app, and the same for every profile.
+	if (name === 'read_guide') return readTool(name, args, reader);
 
 	const mismatch = profileMismatch(args, key);
 	if (mismatch) return mismatch;
@@ -214,6 +217,8 @@ export async function readTool(name: ReadTool, args: Args, key: ReadActor): Prom
 			return listChanges(args, key);
 		case 'list_media':
 			return listMedia(key);
+		case 'read_guide':
+			return readGuide(args, key);
 		default:
 			return listPendingChanges(args, key);
 	}

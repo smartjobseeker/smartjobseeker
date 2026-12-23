@@ -32,7 +32,9 @@ const SUBJECTS: Record<string, (args: Args) => string> = {
 	list_resume_versions: () => 'their resume versions',
 	read_activity_entry: (a) => `entry ${a.entry_id} of application ${a.application_id}`,
 	list_documents: () => 'their documents',
-	read_document: (a) => `document ${a.document_id}`
+	read_document: (a) => `document ${a.document_id}`,
+	read_guide: (a) =>
+		a.section ? `the guide: ${String(a.section).replace(/-/g, ' ')}` : 'the guide'
 };
 
 /**

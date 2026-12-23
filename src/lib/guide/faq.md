@@ -71,3 +71,8 @@ See [Connecting your own AI](/guide/connected-apps).
 Yes, the app is open source (AGPLv3) and self-hosting is documented in the
 [repository](https://github.com/smartjobseeker/smartjobseeker). Most people only
 need to run a **device**, not the whole platform.
+
+## My question isn't here.
+
+Ask the [assistant](/guide/assistant), or write to us with **Send Feedback** in
+the sidebar. See [Getting help](/guide/getting-help).

@@ -566,6 +566,20 @@ describe('profile scoping', () => {
 		expect(result.isError).toBeUndefined();
 		expect(result.structuredContent?.profile_id).toBe(12);
 	});
+
+	it('lets read_guide through without one, to any key', async () => {
+		// The guide is the same for every profile, so a question about the app
+		// should not cost a call to learn whose record this is.
+		for (const readScope of ['record', 'documents'] as const) {
+			const result = await callTool(
+				'read_guide',
+				{ section: 'faq' },
+				{ ...KEY, scope: 'read', readScope }
+			);
+			expect(result.isError, readScope).toBeUndefined();
+			expect(result.content[0].text, readScope).toContain('troubleshooting');
+		}
+	});
 });
 
 describe('standing directives on list_profile_sections', () => {

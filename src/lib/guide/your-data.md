@@ -24,7 +24,7 @@ the selected one.
 [Delete Account](/data/delete) really deletes your data rather than anonymising
 it. You can't sign in from the moment you confirm, and the data is removed after
 30 days, the same window as the backups. Changed your mind in that window?
-Contact support. Payment history is kept, detached from you, because invoices
-must be.
+[Contact support](/guide/getting-help). Payment history is kept, detached from
+you, because invoices must be.
 
 To delete just one profile, use [Profile Settings](/data/settings).

@@ -14,9 +14,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { formatAbilityManifest, APP_AREAS } from '../ability-manifest';
+import { ACTED_ON_AREAS, formatAbilityManifest, APP_AREAS } from '../ability-manifest';
 import { CAPABILITIES, type Capability } from '../capabilities';
 import { PROFILE_CAPABILITY_NAMES } from '../profile-capabilities';
 import { TEXT_CAPABILITY_NAMES, isTextCapability } from '../text-version-capabilities';
@@ -73,6 +73,36 @@ function routeDirs(): Map<string, string> {
  * this file, 301'd to /jobs/import, and described a page that no longer exists.
  */
 const REDIRECT_INDEXES = new Set(['/guide']);
+
+/** Every page either list names: the whole map of the app that read_guide returns. */
+const ALL_AREAS = [...ACTED_ON_AREAS, ...APP_AREAS];
+
+/**
+ * The sidebar's links, read from its source: the menu is a constant inside a
+ * component, and a test of what it lists should not need to render it. The
+ * admin menu is left out, since only an admin has those pages.
+ */
+function sidebarLinks(): { label: string; href: string }[] {
+	const file = fileURLToPath(
+		new URL('../../../../routes/(app)/components/Sidebar.svelte', import.meta.url)
+	);
+	const source = readFileSync(file, 'utf8');
+	const start = source.indexOf('const baseMenuItems');
+	const end = source.indexOf('const adminMenuItems');
+	expect(start, 'baseMenuItems moved').toBeGreaterThan(-1);
+	expect(end, 'adminMenuItems moved').toBeGreaterThan(start);
+	return source
+		.slice(start, end)
+		.split(/\blabel: '/)
+		.slice(1)
+		.map((item) => ({
+			label: item.slice(0, item.indexOf("'")),
+			href: /\bhref: '([^']+)'/.exec(item)?.[1] ?? ''
+		}));
+}
+
+/** The headings the sidebar folds its links under. Their own links go to the first page below. */
+const SIDEBAR_HEADINGS = new Set(['Job Search', 'Applying', 'Profile', 'Data & Settings']);
 
 describe('formatAbilityManifest', () => {
 	it('names every change that can ever be proposed', () => {
@@ -207,7 +237,7 @@ describe('formatAbilityManifest', () => {
 		// deleted page fails here rather than sending the user to a 404 — which
 		// this block would otherwise keep doing, confidently, on every turn.
 		const routes = routeDirs();
-		for (const area of APP_AREAS) {
+		for (const area of ALL_AREAS) {
 			expect([...routes.keys()], `${area.name} → ${area.path}`).toContain(area.path);
 		}
 	});
@@ -216,7 +246,7 @@ describe('formatAbilityManifest', () => {
 		// Existing is not enough: a legacy path that only redirects still passes
 		// the check above while describing somewhere else entirely.
 		const routes = routeDirs();
-		for (const area of APP_AREAS) {
+		for (const area of ALL_AREAS) {
 			if (REDIRECT_INDEXES.has(area.path)) continue;
 			const dir = routes.get(area.path);
 			expect(dir, area.path).toBeDefined();
@@ -226,6 +256,26 @@ describe('formatAbilityManifest', () => {
 
 	it('names each area the way the app names it', () => {
 		for (const area of APP_AREAS) expect(TEXT, area.name).toContain(`${area.name} (${area.path})`);
+	});
+
+	it('names every page the sidebar links to, as the sidebar labels it', () => {
+		// The other half of the anti-rot: the paths above catch a page that went
+		// away, this one a page that was added. Eight had been by 2026-12-23, and
+		// asked where their portfolio site was, the assistant had never heard of it.
+		const links = sidebarLinks().filter((link) => !SIDEBAR_HEADINGS.has(link.label));
+		expect(links.length).toBeGreaterThan(15);
+		const named = new Map(ALL_AREAS.map((area) => [area.path, area.name]));
+		for (const { label, href } of links) expect(named.get(href), href).toBe(label);
+	});
+
+	it('names no page twice', () => {
+		const names = ALL_AREAS.map((area) => area.name);
+		expect(new Set(names).size).toBe(names.length);
+	});
+
+	it('says where to ask when it does not know', () => {
+		expect(TEXT).toContain('Never guess how the app itself works');
+		expect(TEXT).toContain('Send Feedback (/feedback)');
 	});
 
 	it('stays small enough to be unconditional', () => {
@@ -241,7 +291,9 @@ describe('formatAbilityManifest', () => {
 		// email address is answered with a page to go and ask on. Raised to 3,050
 		// when role projects joined the hideable sections, at 3,049. Raised to
 		// 3,110 when stories moved to the profile and became an area of their own
-		// beside the cheat sheets, at 3,107.
-		expect(TEXT.length).toBeLessThanOrEqual(3110);
+		// beside the cheat sheets, at 3,107. Raised to 4,150 on 2026-12-23, at
+		// 4,143: eleven pages it had never named, Send Feedback among them, and
+		// the rule to say what it does not know about the app.
+		expect(TEXT.length).toBeLessThanOrEqual(4150);
 	});
 });
