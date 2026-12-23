@@ -195,9 +195,10 @@ describe('an answer written with the assistant', () => {
 		expect(await own.innerText()).toContain('My own words so far');
 
 		await b.page
-			.getByRole('button', { name: /^Cancel$/ })
+			.getByRole('button', { name: /^Discard$/ })
 			.first()
 			.click();
+		await b.page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click();
 		// It opens with its changes marked, which splits its text up.
 		await b.page.locator('main').getByText('Version 2').first().waitFor();
 		await b.page.getByRole('button', { name: 'Hide changes' }).first().waitFor();
@@ -339,7 +340,9 @@ describe.each(PROFILE_TEXTS)('a $noun written with the assistant', (text) => {
 			await b.page.getByRole('button', { name: 'Save my version' }).click();
 		}
 		await expect
-			.poll(() => sql(`SELECT content FROM ${text.versions} WHERE ${text.fk} = ${id};`))
+			.poll(() => sql(`SELECT content FROM ${text.versions} WHERE ${text.fk} = ${id};`), {
+				timeout: 5000
+			})
 			.toContain('In my own words.');
 	});
 });

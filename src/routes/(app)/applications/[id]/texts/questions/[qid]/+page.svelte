@@ -93,14 +93,18 @@
 		</form>
 	</Card>
 
-	<ConversationTimeline
-		{conversation}
-		aiChatId={question.ai_chat_id}
-		{placeholder}
-		labels={turnLabels('answer')}
-		{...editor.steps(data.assistantWrites)}
-		autoMode={true}
-		currentContent={question.answer}
-		generating={data.generating}
-	/>
+	<!-- Per text: its draft and open editor are its own. -->
+	{#key question.id}
+		<ConversationTimeline
+			{conversation}
+			aiChatId={question.ai_chat_id}
+			{placeholder}
+			labels={turnLabels('answer')}
+			{...editor.steps(data.assistantWrites)}
+			autoMode={true}
+			currentContent={question.answer}
+			generating={data.generating}
+			draftSource={{ kind: 'question', id: question.id, stored: data.draft }}
+		/>
+	{/key}
 </div>

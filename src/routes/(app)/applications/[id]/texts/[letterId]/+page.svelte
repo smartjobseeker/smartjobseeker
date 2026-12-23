@@ -73,10 +73,23 @@
 	});
 	let nameDirty = $derived(name.trim() !== (data.letter.title ?? ''));
 
-	/** Create the DB record for a new letter and navigate to the real URL. Returns the new letter ID. */
-	async function ensureLetterExists(): Promise<number> {
-		if (!isNew) return letter.id;
+	// Which text the timeline is on. A letter created under it is still the same
+	// one, so what is being typed stays where it is.
+	let createdId = $state<number | null>(null);
+	let textKey = $derived(isNew || letter.id === createdId ? 'new' : letter.id);
 
+	let creating: Promise<number> | null = null;
+	/**
+	 * Create the DB record for a new letter and navigate to the real URL. Returns
+	 * the new letter ID. A draft being stored and a button can both ask for it.
+	 */
+	function ensureLetterExists(): Promise<number> {
+		if (!isNew) return Promise.resolve(letter.id);
+		creating ??= createLetter().finally(() => (creating = null));
+		return creating;
+	}
+
+	async function createLetter(): Promise<number> {
 		const response = await fetch('/api/ai/letters/create', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
@@ -90,14 +103,17 @@
 			throw new Error(result.message || 'Failed to create letter');
 		}
 
-		// Navigate to the real URL so subsequent actions and page data work
+		createdId = result.letterId;
+		// Navigate to the real URL so subsequent actions and page data work. The
+		// user may be typing: the caret and the page stay where they are.
 		await goto(
 			resolve('/(app)/applications/[id]/texts/[letterId]', {
 				id: String(appId),
 				letterId: String(result.letterId)
 			}),
 			{
-				replace: true
+				replace: true,
+				reset: false
 			}
 		);
 		return result.letterId;
@@ -245,17 +261,26 @@
 		</div>
 	{/if}
 
-	<ConversationTimeline
-		{conversation}
-		aiChatId={letter.ai_chat_id}
-		{placeholder}
-		labels={turnLabels('letter')}
-		{...editor.steps(data.assistantWrites)}
-		currentContent={letter.content}
-		applyNoun={typeLabel.toLowerCase()}
-		autoMode={true}
-		generating={data.generating}
-	/>
+	<!-- Per text: its draft and open editor are its own. -->
+	{#key textKey}
+		<ConversationTimeline
+			{conversation}
+			aiChatId={letter.ai_chat_id}
+			{placeholder}
+			labels={turnLabels('letter')}
+			{...editor.steps(data.assistantWrites)}
+			currentContent={letter.content}
+			applyNoun={typeLabel.toLowerCase()}
+			autoMode={true}
+			generating={data.generating}
+			draftSource={{
+				kind: 'letter',
+				id: isNew ? null : letter.id,
+				stored: data.draft,
+				create: ensureLetterExists
+			}}
+		/>
+	{/key}
 </div>
 
 <!-- Delete Confirmation Modal -->

@@ -19,6 +19,12 @@
 	 * It does reload on its own when a connected app writes a version while the
 	 * page is open (see "Versions written elsewhere" below). That is reading, not
 	 * persistence, and every page that shows a timeline wants it.
+	 *
+	 * The one thing it does store is the edit in progress, given a `draftSource`:
+	 * what is typed is kept as it is typed and opened again on the next visit. A
+	 * text has one draft, so only one of the two editors here is open at a time.
+	 * A page that can go from one text to another without leaving puts this in a
+	 * `{#key}` on the text, or the draft of the one would be typed into the other.
 	 */
 	import { afterNavigate, refreshAll } from '$app/navigation';
 	import { tick, untrack } from 'svelte';
@@ -42,6 +48,9 @@
 	import { onLiveChange, watchLive } from '#lib/components/live-updates.svelte.ts';
 	import { followsAppliedChanges } from '#lib/components/applied-change-editors.ts';
 	import { sameText } from '#lib/utils/same-text.ts';
+	import type { StoredDraft } from '#lib/texts/draft-types.ts';
+	import { textDraft, type TextDraftSource } from '#lib/texts/text-draft.svelte.ts';
+	import DraftStatus from './DraftStatus.svelte';
 	import Card from '../../../routes/(app)/components/Card.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import GenerationStatus from '#lib/components/GenerationStatus.svelte';
@@ -74,7 +83,8 @@
 		applyNoun = 'answer',
 		ownVersionEditor = true,
 		autoMode = false,
-		generating = false
+		generating = false,
+		draftSource
 	}: {
 		conversation: ConversationEntry[];
 		/**
@@ -160,6 +170,8 @@
 		 * spinner (which only covers a generation started in THIS tab).
 		 */
 		generating?: boolean;
+		/** Where the edit in progress is kept. Read once, when the timeline mounts. */
+		draftSource?: TextDraftSource;
 	} = $props();
 
 	// Whether an AI thread exists to follow up on. Drives the composer's button
@@ -210,7 +222,15 @@
 	// Inline edit state: which version index is being edited (null = none).
 	let editingIndex = $state<number | null>(null);
 	let editContent = $state('');
+	// What the inline editor opens with. It reads its text only when it mounts,
+	// so `editorMount` moves when a draft from elsewhere takes its place.
+	let editSeed = $state('');
+	let editorMount = $state(0);
 	let isEditing = $derived(editingIndex !== null);
+	// A restored edit can be of a version from before the latest one.
+	let firstShown = $derived(
+		editingIndex === null ? lastContentIndex : Math.min(lastContentIndex, editingIndex)
+	);
 
 	// AI orchestration state (owned here; callbacks are awaited through run()).
 	let busy = $state(false);
@@ -222,6 +242,7 @@
 	// the chat input so a message to the AI is never mistaken for an answer).
 	let composerOpen = $state(false);
 	let composerContent = $state('');
+	let composerFilled = $derived(composerContent.trim().length > 0);
 
 	// Feedback editing state
 	let editingFeedbackIndex = $state<number | null>(null);
@@ -356,18 +377,87 @@
 
 	const askAssistant = (request: AssistantRequest) => toAssistant(() => onAskAssistant?.(request));
 
+	/*
+	 * The edit in progress, kept on the server (text-draft.svelte.ts). Opened again
+	 * here on the next visit, in the editor it was typed in. One whose version is
+	 * gone opens as a text of the user's own, so it is never lost.
+	 */
+	const loadedDraft = untrack(() => draftSource);
+	const draft = loadedDraft
+		? textDraft(loadedDraft, async (replaced) => {
+				// Saved as a version in another window, or typed onto one from there.
+				await refreshAll();
+				openDraft(replaced);
+			})
+		: null;
+	if (loadedDraft?.stored) openDraft(loadedDraft.stored);
+
+	function openDraft(stored: StoredDraft | null) {
+		const index = stored
+			? conversation.findIndex((e) => !!e.content && e.versionId === stored.baseVersionId)
+			: -1;
+		const inline = index !== -1;
+		editingIndex = inline ? index : null;
+		editContent = editSeed = inline ? stored!.content : '';
+		composerOpen = !!stored && !inline;
+		composerContent = composerOpen ? stored!.content : '';
+		editorMount++;
+	}
+
+	/** An edit changed. One that says what its version says, or nothing, is no draft. */
+	function keepEdit() {
+		const base = editingIndex === null ? null : conversation[editingIndex];
+		if (!base) return;
+		draft?.set(
+			editChanged && editContent.trim()
+				? { content: editContent, baseVersionId: base.versionId }
+				: null
+		);
+	}
+
+	function keepComposer() {
+		draft?.set(composerFilled ? { content: composerContent, baseVersionId: null } : null);
+	}
+
+	/** Save the text in an editor as a version, which ends its draft. */
+	async function saveVersion(content: string, opts: { deleteAfterVersionId?: number } = {}) {
+		await draft?.settle();
+		await onSaveVersion(content, opts);
+		await draft?.finish(content);
+	}
+
+	// Asks before typed text is thrown away, now that it outlives the page.
+	let confirmDiscard = $state(false);
+
+	function closeEditors() {
+		editingIndex = null;
+		composerOpen = false;
+		composerContent = '';
+	}
+
+	function discardDraft() {
+		confirmDiscard = false;
+		void run('followup', async () => {
+			await draft?.discard();
+			closeEditors();
+		});
+	}
+
 	/** Save the user's own text, then have it reviewed, by whichever of the two reviews here. */
 	async function saveAndReview(content: string, done: () => void) {
 		if (ownAi) {
 			await run('review', async () => {
-				await onReview(content);
+				// Saved on its own first: a review that fails leaves a version, not a
+				// draft of one.
+				if (!sameText(content, conversation[lastContentIndex]?.content)) await saveVersion(content);
 				done();
+				await onReview(content);
 			});
 			return;
 		}
 		let saved = false;
 		await run('review', async () => {
-			await onSaveVersion(content, {});
+			await saveVersion(content);
 			done();
 			saved = true;
 		});
@@ -387,8 +477,9 @@
 	}
 
 	async function startEdit(content: string, index: number) {
-		editContent = content;
+		editContent = editSeed = content;
 		editingIndex = index;
+		composerOpen = false;
 		await tick();
 		const textarea = document.querySelector<HTMLTextAreaElement>('textarea[name="content"]');
 		if (textarea) {
@@ -400,7 +491,8 @@
 	}
 
 	function cancelEdit() {
-		editingIndex = null;
+		if (editChanged) confirmDiscard = true;
+		else closeEditors();
 	}
 
 	function isEditingPreviousVersion(): boolean {
@@ -437,7 +529,7 @@
 		} else {
 			const content = editContent;
 			run('followup', async () => {
-				await onSaveVersion(content, {});
+				await saveVersion(content);
 				editingIndex = null;
 			});
 		}
@@ -458,7 +550,7 @@
 		pendingOverwrite = null;
 		if (!pending) return;
 		run('followup', async () => {
-			await onSaveVersion(pending.content, { deleteAfterVersionId: pending.versionId });
+			await saveVersion(pending.content, { deleteAfterVersionId: pending.versionId });
 			editingIndex = null;
 		});
 	}
@@ -822,7 +914,20 @@
 							</button>
 						</div>
 					{/if}
-					{#if showingDiff}
+					{#if isEditingThis}
+						{#key editorMount}
+							<SimpleEditor
+								content={editSeed}
+								markdown={true}
+								onUpdate={(md) => {
+									if (editingIndex !== entryIndex) return;
+									editContent = md;
+									keepEdit();
+								}}
+							/>
+						{/key}
+						{#if draft}<DraftStatus {draft} />{/if}
+					{:else if showingDiff}
 						{@const prevContent = getPreviousContent(entryIndex) || ''}
 						{@const diff = markdownDiff(prevContent, entry.content || '')}
 						{#if !diff.marked}
@@ -839,14 +944,7 @@
 							{@html diff.html}
 						</div>
 					{:else}
-						<SimpleEditor
-							content={entry.content || ''}
-							editable={isEditingThis}
-							markdown={true}
-							onUpdate={(md) => {
-								if (editingIndex === entryIndex) editContent = md;
-							}}
-						/>
+						<SimpleEditor content={entry.content || ''} editable={false} markdown={true} />
 					{/if}
 					{#if isEditingThis}
 						<div class="mt-2 flex flex-wrap items-center gap-1.5">
@@ -886,9 +984,10 @@
 							<button
 								type="button"
 								onclick={cancelEdit}
-								class="rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
+								disabled={busy}
+								class="rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
 							>
-								Cancel
+								{editChanged ? 'Discard' : 'Cancel'}
 							</button>
 						</div>
 					{:else if !isEditing}
@@ -913,7 +1012,11 @@
 								<button
 									type="button"
 									onclick={() => startEdit(entry.content ?? '', entryIndex)}
-									class="flex items-center gap-1 rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]"
+									disabled={busy || composerFilled}
+									title={composerFilled
+										? 'Save or discard your own version below first'
+										: 'Edit this version'}
+									class="flex items-center gap-1 rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
 								>
 									<FontAwesomeIcon icon={faPencil} class="h-2.5 w-2.5" />
 									Edit
@@ -1014,7 +1117,7 @@
 	{/if}
 	<div class="space-y-3">
 		{#each conversation as entry, i (i)}
-			{#if !collapsed || i >= lastContentIndex}
+			{#if !collapsed || i >= firstShown}
 				{#if i === conversation.length - 1}
 					<div bind:this={lastEntryEl} class="scroll-mt-16">
 						{@render conversationEntry(entry, entryVersionNums[i], i)}
@@ -1099,7 +1202,7 @@
          thread yet there's nothing else on the page competing for attention,
          so it gets a full button rather than the inline link it is mid-thread.
          Hidden when the host owns the manual surface (ownVersionEditor=false). -->
-			{#if ownVersionEditor}
+			{#if ownVersionEditor && !isEditing}
 				<button
 					type="button"
 					onclick={() => (composerOpen = !composerOpen)}
@@ -1209,17 +1312,26 @@
 		{#if composerOpen}
 			<div class="space-y-2 rounded-lg border border-[var(--dash-border)] p-3">
 				<p class="text-xs font-medium text-[var(--dash-text-secondary)]">Your own version</p>
-				<SimpleEditor bind:content={composerContent} markdown={true} {placeholder} />
+				{#key editorMount}
+					<SimpleEditor
+						bind:content={composerContent}
+						markdown={true}
+						{placeholder}
+						onUpdate={keepComposer}
+					/>
+				{/key}
+				{#if draft}<DraftStatus {draft} />{/if}
 				<div class="flex flex-wrap items-center justify-end gap-2">
 					<button
 						type="button"
 						onclick={() => {
-							composerOpen = false;
-							composerContent = '';
+							if (composerFilled) confirmDiscard = true;
+							else closeEditors();
 						}}
-						class="rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
+						disabled={busy}
+						class="rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
 					>
-						Cancel
+						{composerFilled ? 'Discard' : 'Cancel'}
 					</button>
 					<button
 						type="button"
@@ -1243,7 +1355,7 @@
 						type="button"
 						onclick={() =>
 							run('followup', async () => {
-								await onSaveVersion(composerContent, {});
+								await saveVersion(composerContent);
 								composerContent = '';
 								composerOpen = false;
 							})}
@@ -1325,6 +1437,15 @@
 		pendingDelete = null;
 		if (pending) runDelete(pending.versionId, pending.scope);
 	}}
+/>
+
+<ConfirmModal
+	isOpen={confirmDiscard}
+	title="Discard your edits?"
+	message="What you typed since the last saved version is thrown away. This cannot be undone."
+	confirmLabel="Discard"
+	onCancel={() => (confirmDiscard = false)}
+	onConfirm={discardDraft}
 />
 
 <!-- Overwrite Previous Version Confirmation Modal -->

@@ -31,6 +31,11 @@ version with the changes highlighted, and you choose which one you use, so tryin
 a suggestion never loses anything. The AI can help with the structure, but only you know what happened, so check that
 it still tells it right.
 
+When you edit a text yourself, what you type is kept as a draft while you type.
+Close the page or open it in another browser and you carry on where you were. It
+becomes a version when you save it, and until then the text you use stays as it
+was. Letters, answers and posts work the same way.
+
 ## After the interview
 
 What was said in an interview goes on the application's **Activity** tab: notes,

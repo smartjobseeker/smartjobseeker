@@ -18,8 +18,7 @@
 	import DeleteEntry from '../../../components/DeleteEntry.svelte';
 	import { refreshAfterSave, textEditor, turnLabels } from '../../../../components/text-editor';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
-	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
-	import { serializeStarMarkdown } from '#lib/interview/star.ts';
+	import StarEditor from './StarEditor.svelte';
 	import { STORY_CATEGORIES } from '#lib/interview/story-categories.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -28,42 +27,24 @@
 	let storyId = $derived(data.story.id);
 	let conversation = $derived(data.conversation);
 
-	// Title, category, and the five STAR fields are all editable manual surfaces,
-	// seeded from `data` and kept in sync with the server row: an AI generate/revise
-	// writes the columns and the inputs should reflect that. But an AI turn (or a
-	// manual body save) only changes SOME columns, so we re-sync a field ONLY when
-	// its server value actually changed since we last synced it — otherwise an
-	// invalidate would clobber an unsaved edit to a field the server didn't touch
-	// (e.g. a title you're mid-way through typing while saving the story body).
+	// Title and category are seeded from `data` and kept in sync with the server
+	// row (an AI draft names an untitled story), but only when the server's value
+	// changed since: a save of the story's text must not clobber a title being
+	// typed. The STAR fields do the same in StarEditor.
 	const loaded = untrack(() => data.story);
 	let title = $state(loaded.title ?? '');
 	let category = $state(loaded.category ?? '');
-	let situation = $state(loaded.situation ?? '');
-	let task = $state(loaded.task ?? '');
-	let action = $state(loaded.action ?? '');
-	let result = $state(loaded.result ?? '');
-	let reflection = $state(loaded.reflection ?? '');
 
 	// Plain (non-reactive) tracker of the last server value we synced per field.
 	const synced: Record<string, string> = {
 		title: loaded.title ?? '',
-		category: loaded.category ?? '',
-		situation: loaded.situation ?? '',
-		task: loaded.task ?? '',
-		action: loaded.action ?? '',
-		result: loaded.result ?? '',
-		reflection: loaded.reflection ?? ''
+		category: loaded.category ?? ''
 	};
 	$effect(() => {
 		const s = data.story;
 		const setters: Record<string, (v: string) => void> = {
 			title: (v) => (title = v),
-			category: (v) => (category = v),
-			situation: (v) => (situation = v),
-			task: (v) => (task = v),
-			action: (v) => (action = v),
-			result: (v) => (result = v),
-			reflection: (v) => (reflection = v)
+			category: (v) => (category = v)
 		};
 		const cols = s as unknown as Record<string, string | null>;
 		for (const key of Object.keys(setters)) {
@@ -79,19 +60,6 @@
 		title.trim().length > 0 &&
 			(title.trim() !== (data.story.title ?? '') || category !== (data.story.category ?? ''))
 	);
-	let storyDirty = $derived(
-		situation !== (data.story.situation ?? '') ||
-			task !== (data.story.task ?? '') ||
-			action !== (data.story.action ?? '') ||
-			result !== (data.story.result ?? '') ||
-			reflection !== (data.story.reflection ?? '')
-	);
-
-	// Serialized markdown of the in-progress STAR fields — posted to the save action
-	// (the story is stored as columns; the version trail stores this markdown).
-	let storyMarkdown = $derived(
-		serializeStarMarkdown({ situation, task, action, result, reflection })
-	);
 
 	const categories = STORY_CATEGORIES;
 
@@ -105,22 +73,6 @@
 		reviewRequest:
 			'Please review my story and give me concise feedback: what works well, what could be stronger, and any specific suggestions.'
 	});
-
-	// Manual save of the STAR fields (records a version + commits the columns).
-	let savingStory = $state(false);
-	let storyError = $state<string | null>(null);
-	async function saveStory() {
-		if (savingStory) return;
-		savingStory = true;
-		storyError = null;
-		try {
-			await editor.save(storyMarkdown);
-		} catch (e) {
-			storyError = e instanceof Error ? e.message : "Couldn't save your story.";
-		} finally {
-			savingStory = false;
-		}
-	}
 
 	// ---- What the story is about ----
 	// Saved as soon as it is picked, through the link endpoint the role and
@@ -215,10 +167,6 @@
 			confirmingDelete = false;
 		}
 	}
-
-	// Height is managed by AutoGrowTextarea (resize:none) — no resize-y / min-h here.
-	const fieldClass =
-		'w-full px-3 py-2 border border-[var(--dash-border)] rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--dash-primary)] focus:border-transparent';
 </script>
 
 <svelte:head>
@@ -416,94 +364,15 @@
 		</form>
 	</Card>
 
-	<!-- The story itself: the STAR fields are the manual surface. Write them
-       yourself, or let the AI draft them and use its version: they stay in sync. -->
-	<Card padding="md">
-		<div class="mb-3 flex items-center justify-between gap-3">
-			<h3 class="text-sm font-semibold text-[var(--dash-text)]">Your story</h3>
-			{#if storyDirty}
-				<button
-					type="button"
-					onclick={saveStory}
-					disabled={savingStory}
-					class="flex items-center gap-1.5 rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-xs whitespace-nowrap text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50"
-				>
-					<FontAwesomeIcon icon={faCheck} class="h-3 w-3" />
-					{savingStory ? 'Saving…' : 'Save story'}
-				</button>
-			{/if}
-		</div>
-		{#if storyError}
-			<p class="mb-2 text-xs text-[var(--dash-error)]">{storyError}</p>
-		{/if}
-		<p class="mb-3 text-xs text-[var(--dash-text-muted)]">
-			Structure it with STAR: Situation, Task, Action, Result. Fill in what you can;
-			{data.assistantWrites ? 'your assistant' : 'the AI below'} can draft or sharpen any part from your
-			profile.
-		</p>
-		<div class="space-y-4">
-			<div>
-				<label for="f-situation" class="mb-1 block text-sm font-semibold text-[var(--dash-text)]">
-					Situation
-				</label>
-				<AutoGrowTextarea
-					id="f-situation"
-					bind:value={situation}
-					minRows={3}
-					placeholder="The context and background…"
-					class={fieldClass}
-				/>
-			</div>
-			<div>
-				<label for="f-task" class="mb-1 block text-sm font-semibold text-[var(--dash-text)]">
-					Task
-				</label>
-				<AutoGrowTextarea
-					id="f-task"
-					bind:value={task}
-					minRows={2}
-					placeholder="Your responsibility or goal…"
-					class={fieldClass}
-				/>
-			</div>
-			<div>
-				<label for="f-action" class="mb-1 block text-sm font-semibold text-[var(--dash-text)]">
-					Action
-				</label>
-				<AutoGrowTextarea
-					id="f-action"
-					bind:value={action}
-					minRows={4}
-					placeholder="What you specifically did…"
-					class={fieldClass}
-				/>
-			</div>
-			<div>
-				<label for="f-result" class="mb-1 block text-sm font-semibold text-[var(--dash-text)]">
-					Result
-				</label>
-				<AutoGrowTextarea
-					id="f-result"
-					bind:value={result}
-					minRows={3}
-					placeholder="The outcome — with metrics if you have them…"
-					class={fieldClass}
-				/>
-			</div>
-			<div>
-				<label for="f-reflection" class="mb-1 block text-sm font-semibold text-[var(--dash-text)]">
-					Reflection <span class="font-normal text-[var(--dash-text-muted)]">(optional)</span>
-				</label>
-				<AutoGrowTextarea
-					id="f-reflection"
-					bind:value={reflection}
-					minRows={2}
-					placeholder="What you learned…"
-					class={fieldClass}
-				/>
-			</div>
-		</div>
-	</Card>
+	<!-- The story itself. Per story: its draft and its fields are its own. -->
+	{#key story.id}
+		<StarEditor
+			{story}
+			draft={data.draft}
+			assistantWrites={data.assistantWrites}
+			onSave={editor.save}
+		/>
+	{/key}
 
 	<!-- The versions, as on the page of every text. No separate "write your own version" box: the STAR fields above
        are the manual surface (ownVersionEditor={false}). -->

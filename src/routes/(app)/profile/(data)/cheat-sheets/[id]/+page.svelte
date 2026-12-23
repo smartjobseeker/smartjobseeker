@@ -95,15 +95,19 @@
 		</form>
 	</Card>
 
-	<ConversationTimeline
-		{conversation}
-		aiChatId={sheet.ai_chat_id}
-		{placeholder}
-		labels={turnLabels('sheet')}
-		{...editor.steps(data.assistantWrites)}
-		autoMode={true}
-		currentContent={sheet.content}
-		applyNoun="sheet"
-		generating={data.generating}
-	/>
+	<!-- Per text: its draft and open editor are its own. -->
+	{#key sheet.id}
+		<ConversationTimeline
+			{conversation}
+			aiChatId={sheet.ai_chat_id}
+			{placeholder}
+			labels={turnLabels('sheet')}
+			{...editor.steps(data.assistantWrites)}
+			autoMode={true}
+			currentContent={sheet.content}
+			applyNoun="sheet"
+			generating={data.generating}
+			draftSource={{ kind: 'cheat_sheet', id: sheet.id, stored: data.draft }}
+		/>
+	{/key}
 </div>

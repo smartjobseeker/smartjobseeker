@@ -640,6 +640,18 @@ export function parseBody<T>(schema: z.ZodSchema<T>, data: unknown): T {
 	return result.data;
 }
 
+// --- Text drafts ---
+
+/** What is typed on a text's page, saved as it is typed (server/texts/text-drafts.ts). */
+export const textDraftSchema = z.object({
+	content: z.string().min(1).max(200_000),
+	baseVersionId: z.number().int().nullable(),
+	/** The draft this replaces; null when the page knows of none. */
+	revision: z.uuid().nullable()
+});
+
+export const textDraftDiscardSchema = z.object({ revision: z.uuid() });
+
 // --- AI generation schemas ---
 
 /**

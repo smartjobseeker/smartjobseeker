@@ -22,6 +22,7 @@ import {
 } from '#lib/server/ai-chat/entity-versions.ts';
 import { normalizeForKind } from '#lib/server/ai-chat/text-version-capabilities.ts';
 import { setTextThread, TEXT_KINDS, type TextKind } from './profile-texts';
+import { clearSavedDraft, readDraft } from './text-drafts';
 
 /** What a generation is filed under, which for a cheat sheet predates the kind's name. */
 const generationEntity = (kind: TextKind): GenerationEntity =>
@@ -49,6 +50,8 @@ export async function textTimeline(
 			: recorded;
 	return {
 		conversation,
+		/** What was typed here and not saved as a version yet. */
+		draft: await readDraft(kind, id),
 		generating: await isGenerating(generationEntity(kind), id),
 		// Without the agent the chat cannot add versions, and the page keeps its own AI steps.
 		assistantWrites: config.assistantAgent
@@ -128,6 +131,7 @@ export function versionActions(kind: TextKind, textParams: TextParams) {
 				previousContent,
 				source: 'manual_edit'
 			});
+			await clearSavedDraft(kind, id, raw ?? null);
 			return { success: true };
 		},
 

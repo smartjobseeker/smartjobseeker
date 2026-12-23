@@ -428,17 +428,21 @@
 		project the post is about. It will ask rather than make things up.
 	</p>
 
-	<ConversationTimeline
-		{conversation}
-		aiChatId={post.ai_chat_id}
-		placeholder="Write or paste your post here. Markdown works."
-		labels={turnLabels('post')}
-		{...editor.steps(data.assistantWrites)}
-		autoMode={true}
-		currentContent={post.content}
-		applyNoun="post"
-		generating={data.generating}
-	/>
+	<!-- Per text: its draft and open editor are its own. -->
+	{#key post.id}
+		<ConversationTimeline
+			{conversation}
+			aiChatId={post.ai_chat_id}
+			placeholder="Write or paste your post here. Markdown works."
+			labels={turnLabels('post')}
+			{...editor.steps(data.assistantWrites)}
+			autoMode={true}
+			currentContent={post.content}
+			applyNoun="post"
+			generating={data.generating}
+			draftSource={{ kind: 'post', id: post.id, stored: data.draft }}
+		/>
+	{/key}
 </div>
 
 <ConfirmModal

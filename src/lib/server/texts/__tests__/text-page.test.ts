@@ -22,6 +22,8 @@ vi.mock('#lib/server/ai-chat/entity-versions.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/ai-chat/entity-versions.ts')>()),
 	...engine
 }));
+const drafts = vi.hoisted(() => ({ clearSavedDraft: vi.fn(), readDraft: vi.fn() }));
+vi.mock('../text-drafts', () => drafts);
 const setThread = vi.fn();
 vi.mock('../profile-texts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../profile-texts')>()),
@@ -120,6 +122,20 @@ describe('save', () => {
 		expect(setText).toHaveBeenCalledWith(3, 12, '## Situation\nIt broke.');
 		await run('save', { content: '  ' });
 		expect(setText).toHaveBeenLastCalledWith(3, 12, null);
+	});
+});
+
+describe('the draft of a saved text', () => {
+	it('is compared with what was typed, not with how the version is stored', async () => {
+		await run('save', { content: ' ## Situation\n\nIt broke. ' }, { kind: 'story' });
+		expect(drafts.clearSavedDraft).toHaveBeenCalledWith('story', 3, '## Situation\n\nIt broke.');
+	});
+
+	it('is left alone when nothing is saved', async () => {
+		await run('applyVersion', { content: 'Older.' });
+		selected.mockResolvedValue(13);
+		await run('save', { content: 'New.' });
+		expect(drafts.clearSavedDraft).not.toHaveBeenCalled();
 	});
 });
 

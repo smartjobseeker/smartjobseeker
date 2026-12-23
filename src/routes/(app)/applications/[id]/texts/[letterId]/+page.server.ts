@@ -42,6 +42,7 @@ export const load: PageServerLoad = async ({ parent, params, url, locals }) => {
 				date_updated: null
 			},
 			conversation: [],
+			draft: null,
 			generating: false,
 			assistantWrites: config.assistantAgent
 		};

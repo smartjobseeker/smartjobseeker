@@ -6,10 +6,11 @@
  * and a connected app's writes are all `agent_revision`. Both were labelled
  * "revised" on a first version, with nothing before it to revise.
  */
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import type { ComponentProps } from 'svelte';
 import ConversationTimeline from './ConversationTimeline.svelte';
+import { draftServer } from '#lib/texts/__tests__/draft-server.ts';
 import type { ConversationEntry, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
 
 // Scrolling to the latest turn after a navigation; there is no router here.
@@ -246,5 +247,67 @@ describe('ConversationTimeline with and without the assistant', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Save & review with assistant' }));
 		await screen.findByText('Not saved.');
 		expect(onAskAssistant).not.toHaveBeenCalled();
+	});
+});
+
+describe('ConversationTimeline with a stored draft', () => {
+	const button = (name: string) => screen.queryByRole('button', { name });
+	const editorText = () => document.querySelector('[contenteditable="true"]')?.textContent;
+
+	beforeAll(() => {
+		Element.prototype.scrollIntoView = vi.fn();
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	function withDraft(conversation: ConversationEntry[], baseVersionId: number | null) {
+		const stored = { content: 'I led a team of six.', baseVersionId, revision: 'stored' };
+		const server = draftServer(stored);
+		const onSaveVersion = vi.fn(async () => {});
+		renderTimeline(conversation, {
+			onSaveVersion,
+			draftSource: { kind: 'question', id: 3, stored }
+		});
+		return { server, onSaveVersion };
+	}
+
+	it('opens the version being edited with what was typed, and saves it from there', async () => {
+		const version = turn({ type: 'manual_edit', content: 'I led a team of four.' });
+		const { onSaveVersion } = withDraft([version], version.versionId);
+
+		await waitFor(() => expect(editorText()).toBe('I led a team of six.'));
+		await fireEvent.click(button('Save as version 2')!);
+		await waitFor(() => expect(button('Edit')).toBeTruthy());
+		expect(onSaveVersion).toHaveBeenCalledWith('I led a team of six.', {});
+	});
+
+	it('shows the version it is of when a newer one arrived since', async () => {
+		const version = turn({ type: 'manual_edit', content: 'I led a team of four.' });
+		const newer = turn({ type: 'agent_revision', content: 'I led four people.' });
+		withDraft([version, newer], version.versionId);
+
+		await waitFor(() => expect(editorText()).toBe('I led a team of six.'));
+		expect(button('Save & continue here')).toBeTruthy();
+	});
+
+	it.each([null, 9999])('opens as a text of its own without its version (%s)', async (base) => {
+		withDraft([turn({ type: 'manual_edit', content: 'I led a team of four.' })], base);
+
+		await waitFor(() => expect(editorText()).toBe('I led a team of six.'));
+		expect(button('Save my version')).toBeTruthy();
+		// One draft per text: a second editor would write over it.
+		expect(button('Edit')?.hasAttribute('disabled')).toBe(true);
+	});
+
+	it('asks before throwing it away', async () => {
+		const version = turn({ type: 'manual_edit', content: 'I led a team of four.' });
+		const { server } = withDraft([version], version.versionId);
+
+		await fireEvent.click(button('Discard')!);
+		expect(screen.getByText('Discard your edits?')).toBeTruthy();
+		expect(server.draft).not.toBeNull();
+
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Discard' }).at(-1)!);
+		await waitFor(() => expect(button('Edit')).toBeTruthy());
+		expect(server.draft).toBeNull();
 	});
 });
