@@ -3,7 +3,7 @@
  */
 
 import { db } from '#lib/server/db/index.ts';
-import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { application_letters, letter_versions } from '#lib/server/db/schema.ts';
 import {
 	applicantMessage,
@@ -15,7 +15,12 @@ import {
 import type { GenerationContextOption } from './generation-context';
 import { LETTER_PROFILE_FIELDS } from './profile-fields';
 import { buildConversationMessages } from './conversation-messages';
-import { ensureBaselineVersion, LETTER_VERSIONS, recordVersion } from './entity-versions';
+import {
+	canBeRevised,
+	ensureBaselineVersion,
+	LETTER_VERSIONS,
+	recordVersion
+} from './entity-versions';
 import { letterRecordDetail } from './application-letter';
 import { replyToText } from '#lib/server/texts/letter-email.ts';
 
@@ -110,9 +115,10 @@ export async function createApplicationLetterFollowup(
 				};
 			}
 
-			// Get the latest letter content: check letter_versions first, fall back to application_letters.content
+			// What this turn is about: the newest version, also one written here that waits
+			// for "Use", but not a connected app's. Else application_letters.content.
 			const latestVersion = await db.query.letter_versions.findFirst({
-				where: and(eq(letter_versions.letter, letterId), isNotNull(letter_versions.content)),
+				where: and(eq(letter_versions.letter, letterId), canBeRevised(LETTER_VERSIONS)),
 				orderBy: desc(letter_versions.id),
 				columns: { content: true }
 			});
@@ -144,6 +150,9 @@ export async function createApplicationLetterFollowup(
 				extraVariables = {
 					generationMode: 'review',
 					letterContent: currentLetterContent,
+					// The slot for a brief, which the first turn's review shares: a review
+					// asked for here has none, and an unfilled slot fails the call.
+					additionalContext: '',
 					// review_email names the message the email answers, to check every
 					// question in it got an answer.
 					...(letterRecord.letter_type === 'email'
@@ -204,9 +213,9 @@ export async function createApplicationLetterFollowup(
 							aiFeedback = parsed.feedback;
 							revisedText =
 								typeof parsed.revisedText === 'string'
-									? parsed.revisedText
+									? parsed.revisedText.trim() || null
 									: typeof parsed.revisedLetter === 'string'
-										? parsed.revisedLetter
+										? parsed.revisedLetter.trim() || null
 										: null;
 						}
 					} catch {

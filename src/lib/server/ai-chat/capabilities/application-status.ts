@@ -27,12 +27,18 @@ import {
 	describeNextStepForModel,
 	describeRoundsForModel,
 	revertApplicationStatus,
+	saysSent,
 	settableStatuses,
 	settleStatusChange,
 	writeApplicationStatus
 } from '#lib/server/applications/status.ts';
+import {
+	leftUnmarkedNote,
+	sentMarksToMake,
+	storedSentMarks
+} from '#lib/server/texts/version-marks.ts';
 import type { CapabilityDef } from './types';
-import { resolveApplicationTarget, ownsApplication } from './applications';
+import { resolveApplicationTarget, ownsApplication, sendOptions } from './applications';
 
 /* ------------------------------------------------------------------ *
  * update_application_status
@@ -398,18 +404,23 @@ picked. Do not invent a label.`,
 
 		return { ok: true };
 	},
-	apply: async (target, fields, current, actor) => {
+	apply: async (target, fields, current, actor, context) => {
 		const next = nextStatusFields(fields, current);
 		const note = typeof fields.status_note === 'string' ? fields.status_note.trim() : '';
 		// Read the way `validate` read them, which also pads a time typed as 9:30.
 		const rounds = parseRounds(next.interview_rounds);
 		if (!rounds.ok) throw new Error(rounds.error);
-		const written = await writeApplicationStatus(target.id, actor.profileId, {
-			status: next.status,
-			step: next.status_step,
-			rounds: rounds.rounds,
-			description: note || null
-		});
+		const written = await writeApplicationStatus(
+			target.id,
+			actor.profileId,
+			{
+				status: next.status,
+				step: next.status_step,
+				rounds: rounds.rounds,
+				description: note || null
+			},
+			sendOptions(context)
+		);
 		if (!written) throw new Error('That application no longer exists.');
 	},
 
@@ -421,9 +432,21 @@ picked. Do not invent a label.`,
 	 * the default before-image would record the status alone, and an undo would
 	 * put that back with the stage still missing. The rule that makes this
 	 * capability more than a patch is the same rule that makes it need its own
-	 * before-image.
+	 * before-image. A move that fills in the sent date also says what it marks
+	 * sent with it, which is all an undo may take back.
 	 */
-	beforeImage: async (_target, current) => ({ ...current }),
+	beforeImage: async (target, current, _actor, fields, context) => {
+		const app = await db.query.applications.findFirst({
+			where: eq(applications.id, target.id),
+			columns: { application_sent_date: true }
+		});
+		const next = nextStatusFields(fields, current);
+		return !app?.application_sent_date && saysSent({ status: next.status, step: next.status_step })
+			? { ...current, sent_marks: await sentMarksToMake(target.id, today(), sendOptions(context)) }
+			: { ...current };
+	},
+
+	leftoverNote: (previous) => leftUnmarkedNote(previous.sent_marks),
 
 	revert: async (target, previous, actor) => {
 		if (typeof previous?.status !== 'string' || previous.status === '') {
@@ -437,6 +460,7 @@ picked. Do not invent a label.`,
 			rounds: Array.isArray(previous.interview_rounds)
 				? (previous.interview_rounds as InterviewRound[])
 				: undefined,
+			sentMarks: storedSentMarks(previous.sent_marks),
 			description: null
 		});
 		if (!restored) throw new Error('That application no longer exists.');

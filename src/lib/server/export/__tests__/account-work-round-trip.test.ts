@@ -42,31 +42,31 @@ vi.mock('#lib/server/db/index.ts', () => {
 		});
 		return chain;
 	};
-	return {
-		dbDirect: {
-			select,
-			query: {
-				// The library version a tailored one is built on, found by slug.
-				profile_versions: { findFirst: () => Promise.resolve({ id: 77 }) }
-			},
-			insert: (table: Table) => ({
-				values: (values: Record<string, unknown>) => {
-					const id = nextId++;
-					inserted.push({ table: getTableName(table), id, values });
-					const done = Promise.resolve([{ id }]);
-					return Object.assign(done, { returning: () => done });
+	const dbDirect = {
+		select,
+		query: {
+			// The library version a tailored one is built on, found by slug.
+			profile_versions: { findFirst: () => Promise.resolve({ id: 77 }) }
+		},
+		insert: (table: Table) => ({
+			values: (values: Record<string, unknown>) => {
+				const id = nextId++;
+				inserted.push({ table: getTableName(table), id, values });
+				const done = Promise.resolve([{ id }]);
+				return Object.assign(done, { returning: () => done });
+			}
+		}),
+		update: (table: Table) => ({
+			set: (values: Record<string, unknown>) => ({
+				where: () => {
+					updated.push({ table: getTableName(table), values });
+					return Promise.resolve();
 				}
-			}),
-			update: (table: Table) => ({
-				set: (values: Record<string, unknown>) => ({
-					where: () => {
-						updated.push({ table: getTableName(table), values });
-						return Promise.resolve();
-					}
-				})
 			})
-		}
+		}),
+		transaction: (fn: (tx: unknown) => Promise<void>) => fn(dbDirect)
 	};
+	return { dbDirect };
 });
 
 const uploaded: { filename: string; bytes: string }[] = [];
@@ -150,7 +150,8 @@ const rows = {
 	}),
 	letter: fullRow(schema.application_letters, { id: 11 }),
 	letterVersion: fullRow(schema.letter_versions),
-	question: fullRow(schema.application_questions, { id: 12 }),
+	// Its answer is what its version says, as it always is.
+	question: fullRow(schema.application_questions, { id: 12, answer: 'content text' }),
 	questionVersion: fullRow(schema.question_versions),
 	move: fullRow(schema.application_status_log, { id: 5 }),
 	entry: fullRow(schema.application_records, {
@@ -424,5 +425,123 @@ describe('a payload someone wrote by hand', () => {
 			question: 'Why us?',
 			answer: 'Because.'
 		});
+	});
+
+	it('brings a version that waits back as one, beside the text it is not', async () => {
+		const row = (id: number, content: string, waiting: boolean) =>
+			fullRow(schema.letter_versions, {
+				id,
+				content,
+				waiting,
+				undecided: waiting,
+				final: false,
+				sent_on: null
+			});
+		const versions = [row(5, 'The text', false), row(6, 'Suggested', true)];
+		stored.set('application_letters', [
+			fullRow(schema.application_letters, {
+				...rows.letter,
+				letter_type: 'cover_letter',
+				content: 'The text'
+			})
+		]);
+		stored.set('letter_versions', versions);
+		await roundTrip();
+
+		expect(
+			inserted
+				.filter((r) => r.table === 'letter_versions')
+				.map(({ values }) => [values.content, values.waiting, values.undecided])
+		).toEqual([
+			['The text', false, false],
+			['Suggested', true, true]
+		]);
+		expect(only(schema.application_letters).content).toBe('The text');
+		expect(updated.filter((r) => 'content' in r.values)).toEqual([]);
+	});
+
+	it('takes the draft of an older file as the text when the file had none', async () => {
+		stored.set('letter_versions', [{ id: 5, content: 'Drafted', final: false, sent_on: null }]);
+		await importApplication(
+			{
+				status: 'applying',
+				letters: [{ type: 'cover_letter', history: [{ content: 'Drafted', source: 'generate' }] }]
+			},
+			null,
+			{ profileId: 2, created: created() }
+		);
+		expect(updated).toContainEqual({
+			table: 'application_letters',
+			values: expect.objectContaining({ content: 'Drafted' })
+		});
+	});
+
+	it('keeps the text of an export from before versions were marked', async () => {
+		const history = [{ content: 'Picked', source: 'manual_edit' }, { content: 'Newest' }];
+		stored.set('letter_versions', [
+			{ id: 5, content: 'Picked', final: false, sent_on: null },
+			{ id: 6, content: 'Newest', final: false, sent_on: null }
+		]);
+		stored.set('question_versions', [{ id: 8, content: 'Newest', final: false, sent_on: null }]);
+		await importApplication(
+			{
+				status: 'applying',
+				letters: [{ type: 'cover_letter', content: 'Picked', history }],
+				questions: [{ question: 'Why us?', answer: 'In no version', history: [history[1]] }]
+			},
+			null,
+			{ profileId: 2, created: created() }
+		);
+		// The older version it says is the final one now.
+		expect(updated).toContainEqual({ table: 'letter_versions', values: { final: true } });
+		// And an answer its history lost is a version of its own.
+		expect(
+			inserted.filter((row) => row.table === 'question_versions').at(-1)?.values
+		).toMatchObject({ content: 'In no version', source: 'manual_edit' });
+
+		// An answer pasted in beside a turn that only advised has a version now too.
+		stored.set('question_versions', []);
+		inserted.length = 0;
+		await importApplication(
+			{
+				status: 'applying',
+				questions: [{ question: 'Why us?', answer: 'Pasted', history: [{ ai_feedback: 'Tip' }] }]
+			},
+			null,
+			{ profileId: 2, created: created() }
+		);
+		expect(
+			inserted.filter((row) => row.table === 'question_versions').map((row) => row.values.content)
+		).toEqual([undefined, 'Pasted']);
+
+		// An email logged as sent went out as the version its entry says.
+		stored.set('letter_versions', [
+			{ id: 5, content: 'Picked', final: false, sent_on: null },
+			{ id: 6, content: 'Newest', final: false, sent_on: null }
+		]);
+		updated.length = 0;
+		await importApplication(
+			{
+				status: 'applying',
+				letters: [{ type: 'email', content: 'Newest', history, sent_entry: 0 }],
+				timeline: [{ title: 'Email', content: 'Picked', event_date: '2026-12-01' }]
+			},
+			null,
+			{ profileId: 2, created: created() }
+		);
+		expect(updated.filter((row) => row.table === 'letter_versions')).toEqual([
+			{ table: 'letter_versions', values: { sent_on: '2026-12-01' } },
+			{ table: 'letter_versions', values: { final: false } },
+			{ table: 'letter_versions', values: { final: true } }
+		]);
+
+		// A letter-shaped cheat sheet has no marks to give.
+		updated.length = 0;
+		await importApplication(
+			{ status: 'applying', letters: [{ type: 'cheat_sheet', content: 'Picked', history }] },
+			null,
+			{ profileId: 2, created: created() }
+		);
+		expect(updated).toEqual([]);
 	});
 });

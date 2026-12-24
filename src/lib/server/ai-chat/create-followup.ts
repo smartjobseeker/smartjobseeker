@@ -87,7 +87,10 @@ export async function createFollowupAiChat(
 		};
 	}
 
-	if (!parent.response) {
+	// Only the generic follow-up works from the response itself. The others take
+	// the text and the thread from its versions, and a version the assistant wrote
+	// has a row whose answer was a tool call, with no response on it.
+	if (!parent.response && promptType === 'followup') {
 		return {
 			success: false,
 			message: `Parent ai_chats ${parentAiChatId} does not have a response yet. Cannot create follow-up.`
@@ -153,7 +156,7 @@ export async function createFollowupAiChat(
 
 	// Extract letter text from structured JSON responses (e.g. { letter: "...", summary: "..." })
 	// so the next followup sees the actual letter, not raw JSON
-	let previousResponse = parent.response;
+	let previousResponse = parent.response ?? '';
 	if (previousResponse) {
 		try {
 			const parsed = JSON.parse(previousResponse);

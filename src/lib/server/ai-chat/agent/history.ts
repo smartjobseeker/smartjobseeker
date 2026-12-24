@@ -40,6 +40,7 @@ export async function readProposalOutcomes(
 			target: agent_message_proposals.target,
 			created_row: agent_message_proposals.created_row,
 			applied_at: agent_message_proposals.applied_at,
+			disposition: agent_message_proposals.disposition,
 			// Taken back since, from the card's receipt or the changes feed. An
 			// entry the gate logged is undone far more often than a clicked one,
 			// and a model told it is still there goes on citing it.
@@ -57,6 +58,7 @@ export async function readProposalOutcomes(
 			capability: row.capability,
 			target: row.target,
 			createdRow: row.created_row,
+			version: row.disposition === 'version' ? (row.created_row?.label ?? 'a new version') : null,
 			applied: !!row.applied_at,
 			undone: !!row.undone_at
 		});

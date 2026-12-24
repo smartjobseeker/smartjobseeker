@@ -686,6 +686,9 @@ export interface ExportedTextVersion {
 	source?: string;
 	ai_feedback?: string;
 	user_request?: string;
+	/** A letter's and an answer's marks. In no export before 2026-12-24. */
+	final?: boolean;
+	sent_on?: string;
 }
 
 /** A file the archive carries beside `data.json`. */
@@ -861,7 +864,6 @@ export interface ExportedApplicationLetter {
 	title?: string;
 	content?: string;
 	sort?: number;
-	status?: string;
 	/**
 	 * An email's links to the application's timeline, each by its position in
 	 * `timeline`: the entry it answers, and the entry logged when it was sent.

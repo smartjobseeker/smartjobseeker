@@ -25,6 +25,8 @@ import type {
 } from './generation-context';
 import { LIST_PIPELINE_BUDGET_CHARS } from './application-pipeline';
 import type { PageScope } from './page-scope';
+import { type OpenText, resolveOpenText, UNSTARTED_TEXT } from './open-text';
+import type { TextKind } from '#lib/server/texts/profile-texts.ts';
 import {
 	CAPABILITY_PROMPT_BUDGET_CHARS,
 	type Capability,
@@ -119,6 +121,11 @@ export interface RouteScope {
 	 * trying to infer it.
 	 */
 	sourceOptions?: SourceOptions;
+	/**
+	 * The text this page is an editor for: which kind, and the param holding its
+	 * id. See open-text.ts.
+	 */
+	text?: { kind: TextKind; param: string };
 	/**
 	 * What this page is, in prose, for the model. Every route states its own —
 	 * including the ones sharing a scope object, because two pages can want the
@@ -529,6 +536,22 @@ const ROUTE_SCOPES: Record<string, RouteScope> = {
 			subject: 'that application'
 		}
 	},
+	'/applications/[id]/texts/[letterId]': {
+		...APPLICATION_SCOPE,
+		text: { kind: 'letter', param: 'letterId' },
+		hint: {
+			page: 'the page of one text on an application: a letter, an email or a cheat sheet',
+			subject: 'that text, and the application it is for'
+		}
+	},
+	'/applications/[id]/texts/questions/[qid]': {
+		...APPLICATION_SCOPE,
+		text: { kind: 'question', param: 'qid' },
+		hint: {
+			page: 'the page of one application question and their answer to it',
+			subject: 'that answer, and the application it is for'
+		}
+	},
 	'/jobs/[id]': {
 		entity: 'job',
 		param: 'id',
@@ -608,6 +631,34 @@ const ROUTE_SCOPES: Record<string, RouteScope> = {
 		hint: {
 			page: 'their interview cheat sheets, the ones for every interview rather than one application',
 			subject: null
+		}
+	},
+	// The three texts of the profile, each with the evidence its own editor
+	// draws on. A story is left out of its own: what it says is in the prompt.
+	'/profile/stories/[id]': {
+		entity: null,
+		sources: ['profile', 'projects', 'application_texts'],
+		text: { kind: 'story', param: 'id' },
+		hint: {
+			page: 'the page of one of their STAR interview stories',
+			subject: 'that story'
+		}
+	},
+	'/profile/cheat-sheets/[id]': {
+		entity: null,
+		sources: ['profile', 'projects', 'stories', 'application_texts'],
+		text: { kind: 'cheat_sheet', param: 'id' },
+		hint: {
+			page: 'the page of one interview cheat sheet, for every interview rather than one application',
+			subject: 'that cheat sheet'
+		}
+	},
+	'/profile/posts/[id]': {
+		...PROFILE_SCOPE,
+		text: { kind: 'post', param: 'id' },
+		hint: {
+			page: 'the page of one blog post for their portfolio site',
+			subject: 'that post'
 		}
 	},
 	'/profile': {
@@ -701,6 +752,20 @@ async function resolveEntity(
 	}
 
 	return (await profileMaySeeJob(id, profileId)) ? { type: 'job', id } : null;
+}
+
+/** The text the page is an editor for, when it is this profile's and on this page's application. */
+async function openTextOn(
+	scope: RouteScope,
+	params: Record<string, string>,
+	entity: ContextEntity | null,
+	actor: { profileId: number; isStaff: boolean }
+): Promise<OpenText | null> {
+	if (!scope.text) return null;
+	const id = Number(params[scope.text.param]);
+	if (!Number.isInteger(id) || id <= 0) return null;
+	const applicationId = entity?.type === 'application' ? entity.id : null;
+	return resolveOpenText(scope.text.kind, id, applicationId, actor);
 }
 
 /**
@@ -890,9 +955,16 @@ export async function resolveChatContext(opts: {
 	history?: string[];
 	/** Sized as the prose block when absent; see AdmissionMeasure. */
 	admission?: AdmissionMeasure;
+	/**
+	 * Whether the turn can write the text open on the page: only the agent's
+	 * can. The JSON chat has no block to say it in and no way to add a version.
+	 */
+	writesOpenText?: boolean;
 }): Promise<{
 	context: GenerationContextOption;
 	capabilities: LiveCapability[];
+	/** The prompt's block about the text open on the page, "" where there is none. */
+	openText: string;
 	/**
 	 * Why those and not others — every tier that was resolved, admitted or
 	 * dropped. Staff-only diagnostics; see capability-record.ts.
@@ -901,7 +973,6 @@ export async function resolveChatContext(opts: {
 }> {
 	const scope = scopeForRoute(opts.routeId);
 	const entity = await resolveEntity(scope, opts.params, opts.profileId);
-	const query: RelevanceQuery = chatQuery(opts.message, await entityQueryJob(entity));
 
 	// An entity that failed to resolve (deleted, not owned, bad id) drops the
 	// sources that need one, rather than shipping empty blocks with headings.
@@ -926,6 +997,14 @@ export async function resolveChatContext(opts: {
 	// each capability's own authorize().
 	const actor = { profileId: opts.profileId, isStaff: opts.isStaff };
 
+	const text = opts.writesOpenText ? await openTextOn(scope, opts.params, entity, actor) : null;
+	// "Write a first draft" ranks nothing by itself: a text with no job behind it
+	// brings what it is about.
+	const query: RelevanceQuery = chatQuery(
+		[opts.message, text?.topic].filter(Boolean).join('\n'),
+		await entityQueryJob(entity)
+	);
+
 	// The same window the matcher searches, for the same reason: a section whose
 	// list is too long to print narrows to the rows the conversation has named,
 	// and "make that one expert" names nothing on its own. See TARGET_LIST_CAP.
@@ -933,11 +1012,13 @@ export async function resolveChatContext(opts: {
 	const recent = window.join('\n');
 	const tiers = tieredCapabilities(scope);
 
-	const [subject, always, ...children] = await Promise.all(
+	const [pageSubject, always, ...children] = await Promise.all(
 		[tiers.subject, EVERY_PAGE_CAPABILITIES, ...namedChildrenFirst(tiers.children, window)].map(
 			(group) => resolveCapabilities(group, entity, actor, { message: recent })
 		)
 	);
+
+	const subject = text ? [text.live, ...pageSubject] : pageSubject;
 
 	// Three tiers, in the order they may be given up. The page's subject never
 	// is, and nor is what every page offers. Its child collections come next,
@@ -976,13 +1057,23 @@ export async function resolveChatContext(opts: {
 			query,
 			entity: entity ?? undefined,
 			sources,
-			sourceOptions: { ...scope.sourceOptions, directives: { consumer: 'chat' } },
+			...text?.context,
+			sourceOptions: {
+				...scope.sourceOptions,
+				...text?.context?.sourceOptions,
+				directives: { consumer: 'chat' }
+			},
 			scopeHint,
 			budgetChars: CHAT_BUDGET_CHARS,
 			// The one caller that replies: a block left out for budget may be named
 			// to the user, who can then narrow what they need. See droppedNote.
 			output: 'reply'
 		},
-		capabilities
+		capabilities,
+		openText:
+			text?.prompt ??
+			(opts.writesOpenText && entity && scope.text && opts.params[scope.text.param] === 'new'
+				? UNSTARTED_TEXT
+				: '')
 	};
 }

@@ -44,6 +44,15 @@ const mockEditLogInsert = vi.fn();
 // vi.mock is hoisted above every top-level binding, so the query object is
 // written out twice rather than shared through a helper — a helper here is a
 // ReferenceError at import time, not a tidier test.
+const mockTextsSent = vi.hoisted(() => vi.fn());
+const mockTextsUnsent = vi.hoisted(() => vi.fn());
+const SENT_MARKS = vi.hoisted(() => ({ on: '2026-12-24', texts: [] }));
+vi.mock('#lib/server/texts/version-marks.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/texts/version-marks.ts')>()),
+	markApplicationTextsSent: mockTextsSent,
+	sentMarksToMake: () => Promise.resolve(SENT_MARKS),
+	unmarkApplicationTextsSent: mockTextsUnsent
+}));
 vi.mock('#lib/server/db/index.ts', () => ({
 	db: {
 		query: {
@@ -1054,12 +1063,17 @@ describe('update_application_status', () => {
 			status_note: '  recruiter booked the first round  '
 		});
 
-		expect(mockWriteStatus).toHaveBeenCalledWith(49, ACTOR.profileId, {
-			status: 'interviewing',
-			step: null,
-			rounds: [{ kind: 'Intro', date: '2099-01-08', time: '09:30', with: 'Anna, the CTO' }],
-			description: 'recruiter booked the first round'
-		});
+		expect(mockWriteStatus).toHaveBeenCalledWith(
+			49,
+			ACTOR.profileId,
+			{
+				status: 'interviewing',
+				step: null,
+				rounds: [{ kind: 'Intro', date: '2099-01-08', time: '09:30', with: 'Anna, the CTO' }],
+				description: 'recruiter booked the first round'
+			},
+			{ keepUndecided: false }
+		);
 	});
 
 	it('starts an unbooked round 1 when the move says nothing about it', async () => {
@@ -1095,23 +1109,33 @@ describe('update_application_status', () => {
 
 	it('keeps the rounds through an offer and past the end', async () => {
 		await apply({ status: 'negotiating', status_step: 'Offer received' }, INTERVIEWING);
-		expect(mockWriteStatus).toHaveBeenLastCalledWith(49, ACTOR.profileId, {
-			status: 'negotiating',
-			step: 'Offer received',
-			rounds: [intro],
-			description: null
-		});
+		expect(mockWriteStatus).toHaveBeenLastCalledWith(
+			49,
+			ACTOR.profileId,
+			{
+				status: 'negotiating',
+				step: 'Offer received',
+				rounds: [intro],
+				description: null
+			},
+			{ keepUndecided: false }
+		);
 
 		await apply(
 			{ status: 'rejected' },
 			{ ...INTERVIEWING, status: 'negotiating', status_step: 'Offer received' }
 		);
-		expect(mockWriteStatus).toHaveBeenLastCalledWith(49, ACTOR.profileId, {
-			status: 'rejected',
-			step: null,
-			rounds: [intro],
-			description: null
-		});
+		expect(mockWriteStatus).toHaveBeenLastCalledWith(
+			49,
+			ACTOR.profileId,
+			{
+				status: 'rejected',
+				step: null,
+				rounds: [intro],
+				description: null
+			},
+			{ keepUndecided: false }
+		);
 	});
 
 	it('clears the stage when the status moves without one', async () => {
@@ -1120,7 +1144,8 @@ describe('update_application_status', () => {
 		expect(mockWriteStatus).toHaveBeenLastCalledWith(
 			49,
 			ACTOR.profileId,
-			expect.objectContaining({ status: 'negotiating', step: null })
+			expect.objectContaining({ status: 'negotiating', step: null }),
+			{ keepUndecided: false }
 		);
 	});
 
@@ -1141,16 +1166,32 @@ describe('update_application_status', () => {
 			status: 'interviewing'
 		});
 
-		expect(before).toEqual(APPLYING);
+		// This move fills in the sent date, so what it marks sent is in it too.
+		expect(before).toEqual({ ...APPLYING, sent_marks: SENT_MARKS });
+	});
+
+	it('says nothing about sent marks when the move fills in no date', async () => {
+		const target = { id: 49, label: 'x' };
+		const from = { status: 'draft', status_step: null, interview_rounds: [] };
+		// Not sent yet, so a date the applicant gives it today is theirs.
+		applicationRow = { id: 49, application_sent_date: null };
+		const preparing = { status: 'applying', status_step: 'Preparing' };
+		expect(await def.beforeImage?.(target, from, ACTOR, preparing)).toEqual(from);
+
+		applicationRow = { id: 49, application_sent_date: '2026-12-24' };
+		const applied = { status: 'applying', status_step: 'Applied' };
+		expect(await def.beforeImage?.(target, from, ACTOR, applied)).toEqual(from);
 	});
 
 	it('puts back what the write replaced', async () => {
-		await def.revert?.({ id: 49, label: 'x' }, INTERVIEWING, ACTOR);
+		const previous = { ...INTERVIEWING, sent_marks: SENT_MARKS };
+		await def.revert?.({ id: 49, label: 'x' }, previous, ACTOR);
 
 		expect(mockRevertStatus).toHaveBeenCalledWith(49, ACTOR.profileId, {
 			status: 'interviewing',
 			step: null,
 			rounds: [intro],
+			sentMarks: SENT_MARKS,
 			description: null
 		});
 	});
@@ -2773,6 +2814,59 @@ describe('undoing a job or an application edit', () => {
 				application_seen_date: '2026-08-05'
 			})
 		);
+	});
+
+	it('marks the texts sent with a first sent date, and takes both back', async () => {
+		const def = CAPABILITIES.edit_application_details;
+		const target = { id: 44, label: 'Data Engineer at Acme' };
+		const fields = { application_sent_date: '2026-12-24' };
+		await def.apply(target, fields, { application_sent_date: null }, ACTOR);
+		await def.apply(target, fields, { application_sent_date: '2026-12-01' }, ACTOR);
+		expect(mockTextsSent.mock.calls).toEqual([[44, '2026-12-24', { keepUndecided: false }]]);
+
+		applicationRow = { id: 44, ...fields };
+		const previous = await def.beforeImage!(target, { application_sent_date: null }, ACTOR, fields);
+		expect(previous).toEqual({ application_sent_date: null, sent_marks: SENT_MARKS });
+		await def.revert!(target, previous, ACTOR);
+		expect(mockTextsUnsent).toHaveBeenCalledExactlyOnceWith(44, SENT_MARKS);
+	});
+
+	it('leaves what only an AI wrote to the applicant when an app sets the date alone', async () => {
+		const def = CAPABILITIES.edit_application_details;
+		const target = { id: 44, label: 'Data Engineer at Acme' };
+		const fields = { application_sent_date: '2026-12-24' };
+		const current = { application_sent_date: null };
+		for (const [context, keepUndecided] of [
+			[{ source: 'mcp' }, true],
+			[{ source: 'mcp', approval: { stored: {} } }, false],
+			[{ source: 'chat' }, false]
+		] as const) {
+			await def.apply(target, fields, current, ACTOR, context);
+			expect(mockTextsSent).toHaveBeenLastCalledWith(44, '2026-12-24', { keepUndecided });
+		}
+		expect(def.leftoverNote!({ sent_marks: { ...SENT_MARKS, left: ['Cover letter'] } })).toContain(
+			'Not marked as sent: Cover letter'
+		);
+		expect(def.leftoverNote!({ sent_marks: SENT_MARKS })).toBeNull();
+	});
+
+	it('leaves the sent marks alone when the date was there or was not the edit', async () => {
+		mockTextsUnsent.mockClear();
+		const def = CAPABILITIES.edit_application_details;
+		const target = { id: 44, label: 'Data Engineer at Acme' };
+		const current = { cv_sent_through: null, application_sent_date: '2026-12-01' };
+		const later = { application_sent_date: '2026-12-24' };
+		expect(await def.beforeImage!(target, current, ACTOR, later)).toEqual({
+			application_sent_date: '2026-12-01'
+		});
+		expect(
+			await def.beforeImage!(target, { ...current, application_sent_date: null }, ACTOR, {
+				cv_sent_through: 'Referral'
+			})
+		).toEqual({ cv_sent_through: null });
+		applicationRow = { id: 44, ...later };
+		await def.revert!(target, { application_sent_date: null }, ACTOR);
+		expect(mockTextsUnsent).not.toHaveBeenCalled();
 	});
 
 	describe('undoing a logged entry', () => {

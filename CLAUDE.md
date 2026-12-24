@@ -10,6 +10,23 @@ Open-source SvelteKit (Svelte 5 + TypeScript) app with **Drizzle** ORM, PostgreS
 
 See `package.json` for container-related scripts.
 
+## Branches
+
+`main` is what gets released, and changes only through a pull request that
+passed CI: GitHub refuses a direct push. The maintainer's work, whoever or
+whatever writes it, is committed to `dev`, one long-lived branch. Everyone else
+branches off `main` and opens a PR against it.
+
+- `dev` goes to `main` in one PR per release (`npm run release` in the hosted
+  repo opens and merges it).
+- **Merge with a merge commit, never squash or rebase.** Both give the commits
+  new ids, and then `dev` and `main` drift apart and the hosted repo's submodule
+  pointer names a commit `main` doesn't have. GitHub offers only the merge
+  commit.
+- After any other PR lands on `main` (a contributor's, Dependabot's), bring it
+  into `dev`: `git fetch && git merge origin/main`.
+- Never rebase or force-push `dev`.
+
 ## Conventions
 
 - TypeScript strict throughout. Use `npx tsx` (not `node`) and ES Modules `import` (not `require`).
@@ -50,6 +67,11 @@ Every AI prompt (in `src/lib/server/ai-chat/prompt-templates/`) is interpolated 
 npm run test    # unit (Vitest)
 npm run check   # typecheck — svelte-check, NOT raw tsc
 ```
+
+**New behaviour comes with tests.** A feature gets unit tests for what it does,
+and a bug fix gets a test that fails without the fix, in the same commit. Test
+the logic, in `src/lib` or a component test. Copy, styling and plain markup need
+none. If something can't sensibly be tested, say so when you report the work.
 
 **Prettier is the formatter.** Run `npm run format` freely — the tree is at a
 fixed point and CI gates `prettier --check .`, so an unformatted file fails a
@@ -163,6 +185,8 @@ re-running eslint file by file.
 lints the _lines_ you wrote (file-level gating blocks nearly every push here,
 since most files already carry backlog) and runs the type gate whole, because
 the failure that motivated it appeared only in files the change never opened.
+It also runs the unit tests that reach a changed file (`vitest related`), since
+CI runs the full suite only after the push.
 It fails open when the dev stack is down, and `git push --no-verify` skips it.
 
 Nothing remains. The last ten went on 2026-09-22: eight were fixable, and three

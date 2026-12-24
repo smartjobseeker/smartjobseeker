@@ -2162,16 +2162,16 @@ describe('writing a version of a text', () => {
 		expect(createRequest).not.toHaveBeenCalled();
 	});
 
-	it('never reports the letter as changed', async () => {
+	it('never reports the letter as finished', async () => {
 		// The result an agent quotes back to the applicant. "Applied" and "tell
-		// them you made it" would both be false: the letter still says what it
-		// said, and a version is a proposal in its timeline.
+		// them you made it" would both be false: it is a draft in the letter's
+		// timeline, for them to mark final or not.
 		const result = await callTool('add_letter_version', version, KEY);
 		const text = result.content[0].text;
 
 		expect(text).not.toContain('Applied to');
 		expect(text).not.toContain('Tell them you made it');
-		expect(text).toContain('Nothing on the letter has changed yet');
+		expect(text).toContain('not a finished letter');
 		expect(text).toContain('/applications/44/texts/3');
 	});
 
@@ -2192,6 +2192,15 @@ describe('writing a version of a text', () => {
 		const result = await callTool('add_letter_version', version, withScope('propose'));
 		expect(createRequest).toHaveBeenCalled();
 		expect(result.structuredContent?.review_at).toBeDefined();
+	});
+
+	it('files what approving replaces, and says that approving makes it the letter', async () => {
+		const result = await callTool('add_letter_version', version, withScope('propose'));
+		expect(createRequest.mock.calls[0][0].previous).toEqual({
+			letter_content: 'The letter as it was saved.'
+		});
+		expect(result.content[0].text).toMatch(/Approving makes this the letter, in place of/);
+		expect(result.content[0].text).not.toContain('does not replace anything');
 	});
 
 	it('does not echo a whole text back at the agent that just sent it', async () => {
@@ -2611,7 +2620,7 @@ describe('the verbs over the kinds of text, project and entry', () => {
 			{ letter_content: version.content, letter_note: version.note },
 			'mcp'
 		);
-		expect(result.content[0].text).toContain('Nothing on the letter has changed yet');
+		expect(result.content[0].text).toContain('not a finished letter');
 	});
 
 	it('echo the fields by the names they were sent under', async () => {

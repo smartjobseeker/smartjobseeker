@@ -1065,6 +1065,34 @@
       "when": 1797873992605,
       "tag": "0151_application_people",
       "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1798037887353,
+      "tag": "0152_text_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1798122653430,
+      "tag": "0153_text_version_marks",
+      "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1798129967774,
+      "tag": "0154_text_versions_waiting",
+      "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1798133289719,
+      "tag": "0155_text_versions_undecided",
+      "breakpoints": true
     }
   ]
 }

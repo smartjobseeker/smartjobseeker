@@ -5,10 +5,10 @@ a device of your own, or one a friend shares with you.
 
 ## Using a device shared with you
 
-Got an invite link from a friend? Then **there's nothing to set up**: their
-device is shared with you. Create an Import Task and run it. It works while
-their device is online, and the [Devices](/jobs/import/devices) page shows
-whether it is.
+If a friend sent you an invite link, **there's nothing to set up**: their device
+is shared with you. Create an Import Task and run it. It works while their
+device is online, and the [Devices](/jobs/import/devices) page shows whether it
+is.
 
 ## Running your own device
 

@@ -2,7 +2,12 @@
 	/**
 	 * Shared conversation-timeline editor for application texts (cover letters and
 	 * question answers). Renders the version thread as inline bubbles with
-	 * word-level diffs, inline editing, AI review, and a followup feedback loop.
+	 * word-level diffs and inline editing.
+	 *
+	 * The AI steps come one of two ways. With `onAskAssistant` they are the
+	 * assistant's, in the chat beside the page, and this component only has
+	 * buttons that ask it. Without, it has its own: a message field, a review,
+	 * and a followup feedback loop.
 	 *
 	 * It owns all ephemeral UI state (which version is being edited, diff
 	 * show/hide, busy/error, scroll-to-last) and the busy/scroll/error
@@ -14,8 +19,15 @@
 	 * It does reload on its own when a connected app writes a version while the
 	 * page is open (see "Versions written elsewhere" below). That is reading, not
 	 * persistence, and every page that shows a timeline wants it.
+	 *
+	 * The one thing it does store is the edit in progress, given a `draftSource`:
+	 * what is typed is kept as it is typed and opened again on the next visit. A
+	 * text has one draft, so only one of the two editors here is open at a time.
+	 * A page that can go from one text to another without leaving puts this in a
+	 * `{#key}` on the text, or the draft of the one would be typed into the other.
 	 */
 	import { afterNavigate, refreshAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -26,19 +38,31 @@
 		faComments,
 		faEye,
 		faEyeSlash,
+		faPaperPlane,
 		faPencil,
 		faRobot,
 		faRotateRight,
 		faTrash
 	} from '@fortawesome/free-solid-svg-icons';
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
+	import { formatDate, formatDateTimeCompact, type TimeFormat } from '#lib/format-date.ts';
 	import { renderSafeMarkdown } from '#lib/utils/safe-markdown.ts';
-	import { computeDiff } from '#lib/utils/word-diff.ts';
 	import { markdownDiff } from '#lib/utils/markdown-diff.ts';
 	import { onLiveChange, watchLive } from '#lib/components/live-updates.svelte.ts';
 	import { followsAppliedChanges } from '#lib/components/applied-change-editors.ts';
-	import DiffSegments from '#lib/components/DiffSegments.svelte';
+	import {
+		isUnread,
+		liveVersion,
+		markedEntries,
+		APP_SOURCE,
+		type VersionMark,
+		waitingVersions,
+		workingVersion
+	} from '#lib/texts/text-marks.ts';
 	import { sameText } from '#lib/utils/same-text.ts';
+	import type { StoredDraft } from '#lib/texts/draft-types.ts';
+	import { textDraft, type TextDraftSource } from '#lib/texts/text-draft.svelte.ts';
+	import DraftStatus from './DraftStatus.svelte';
 	import Card from '../../../routes/(app)/components/Card.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import GenerationStatus from '#lib/components/GenerationStatus.svelte';
@@ -50,6 +74,7 @@
 		DeleteScope,
 		TurnLabels
 	} from '#lib/server/ai-chat/entity-versions.ts';
+	import type { AssistantRequest } from '#lib/texts/assistant-requests.ts';
 
 	type BusyMode = 'generate' | 'advice' | 'auto' | 'followup' | 'review' | 'apply';
 
@@ -63,12 +88,18 @@
 		onSendFollowup,
 		onSaveVersion,
 		onApplyVersion,
+		onMarkVersion,
+		sentByHand = true,
+		applicationSentOn = null,
 		onDelete,
+		onAskAssistant,
+		onOpenAssistant,
 		currentContent = null,
 		applyNoun = 'answer',
 		ownVersionEditor = true,
 		autoMode = false,
-		generating = false
+		generating = false,
+		draftSource
 	}: {
 		conversation: ConversationEntry[];
 		/**
@@ -97,12 +128,25 @@
 		) => Promise<void>;
 		onSaveVersion: (content: string, opts: { deleteAfterVersionId?: number }) => Promise<void>;
 		/**
-		 * Optional: commit a specific version's content as the entity's live value
-		 * (the question's answer) without trimming later versions. When omitted, the
-		 * "use as answer" affordance is hidden, and so is the badge that marks which
-		 * version is live — both hang off this prop.
+		 * Optional: put a version in use as the entity's text without trimming later
+		 * versions, for a text that is never finished (a story, a cheat sheet, a
+		 * post). When omitted, "Use" is hidden, and so is the badge that says which
+		 * version is in use: both hang off this prop.
 		 */
 		onApplyVersion?: (content: string) => Promise<void>;
+		/**
+		 * The same for a letter and an answer, whose versions are marked final and
+		 * sent instead ($lib/texts/text-marks.ts). Pass one of the two.
+		 */
+		onMarkVersion?: (versionId: number, mark: VersionMark) => Promise<void>;
+		/** Whether "Mark as sent" is here. An email's is on its own page, and logs it. */
+		sentByHand?: boolean;
+		/**
+		 * The day the application this text goes out with was sent, null while it is
+		 * not. A draft an AI wrote that nobody used is not marked sent with it when a
+		 * connected app set that day, so the page offers to.
+		 */
+		applicationSentOn?: string | null;
 		/**
 		 * Optional: remove one entry from the trail, rewinding the thread to just
 		 * before it. `scope` is 'response' to drop the AI's reply while keeping the
@@ -111,7 +155,17 @@
 		 * affordances; without it the timeline is append-only.
 		 */
 		onDelete?: (versionId: number, scope: DeleteScope) => Promise<void>;
-		/** The entity's current committed content, used to mark the live version. */
+		/**
+		 * Optional: have the assistant do it, in the chat beside the page, whose
+		 * versions arrive in this timeline. Takes the place of every AI step of
+		 * this component's own (`onGenerate`, `onReview`, `onSendFollowup`), so a
+		 * text is written with the AI in one place. Pass it only where the
+		 * assistant can write versions (`config.assistantAgent`).
+		 */
+		onAskAssistant?: (request: AssistantRequest) => Promise<void>;
+		/** Optional, with `onAskAssistant`: open the chat for the user to say it themselves. */
+		onOpenAssistant?: () => Promise<void>;
+		/** The entity's current text, which the version in use is told by. */
 		currentContent?: string | null;
 		/** Noun for the apply affordance, e.g. "answer". */
 		applyNoun?: string;
@@ -144,11 +198,17 @@
 		 * spinner (which only covers a generation started in THIS tab).
 		 */
 		generating?: boolean;
+		/** Where the edit in progress is kept. Read once, when the timeline mounts. */
+		draftSource?: TextDraftSource;
 	} = $props();
 
 	// Whether an AI thread exists to follow up on. Drives the composer's button
 	// row: no thread → the two starting steps; thread → send a message.
 	let hasThread = $derived(aiChatId !== null);
+
+	// Whether this component's own AI steps show; see `onAskAssistant`.
+	let ownAi = $derived(!onAskAssistant);
+	let saveAndReviewLabel = $derived(ownAi ? 'Save & AI review' : 'Save & review with assistant');
 
 	// Compute version numbers: only entries with content get a version number
 	let entryVersionNums = $derived.by(() => {
@@ -175,11 +235,72 @@
 		return idx;
 	});
 
+	// The version that is the text, where versions carry marks, and the newest one
+	// when that is a later draft: copying would not give what was written last.
+	let marked = $derived(onMarkVersion ? markedEntries(conversation) : []);
+	let live = $derived(liveVersion(marked));
+	const indexOf = (version: { id: number } | null | undefined) =>
+		conversation.findIndex((e) => e.versionId === version?.id);
+	let newerDraft = $derived.by(() => {
+		const at = indexOf(live);
+		return live && (live.final || live.sent_on) && at < lastContentIndex
+			? {
+					text: entryVersionNums[at],
+					mark: live.final ? 'final' : 'sent',
+					draft: entryVersionNums[lastContentIndex]
+				}
+			: null;
+	});
+
+	// What an AI wrote that the user has not said yes to, and the version a change or a
+	// review is of. That can be one of the assistant's own, never a connected app's.
+	let waiting = $derived(waitingVersions(marked).map((v) => v.id));
+	let workingIndex = $derived(onMarkVersion ? indexOf(workingVersion(marked)) : lastContentIndex);
+	let newestWaiting = $derived(conversation.findLast((e) => waiting.includes(e.versionId)) ?? null);
+	let writer = $derived(
+		newestWaiting?.type === APP_SOURCE ? 'A connected app' : ownAi ? 'The AI' : 'Your assistant'
+	);
+
+	// The application went out, and this text was there and still only an AI's word
+	// for it. A draft written after that day cannot have gone out with it.
+	let notMarkedSent = $derived.by(() => {
+		if (!onMarkVersion || !sentByHand || !applicationSentOn) return null;
+		if (!live?.undecided || live.sent_on) return null;
+		const entry = conversation[indexOf(live)];
+		const written = entry?.date ? new Date(entry.date).toISOString().slice(0, 10) : '';
+		return written <= applicationSentOn ? entry : null;
+	});
+	const unread = (entry: ConversationEntry) =>
+		!!onMarkVersion &&
+		isUnread({
+			id: entry.versionId,
+			final: entry.final,
+			sent_on: entry.sentOn,
+			waiting: entry.waiting
+		});
+
+	/** Whether this entry or a later one was sent. A delete would take it along. */
+	const sentFrom = (entryIndex: number) =>
+		!!onMarkVersion && conversation.slice(entryIndex).some((e) => e.sentOn);
+
+	const SENT_STAYS =
+		'A version you sent would be deleted with this. If it was not sent, press "Not sent" on it first.';
+
+	// Nothing written yet: the assistant offers to start it.
+	let assistantStarts = $derived(!ownAi && lastContentIndex === -1 && !currentContent?.trim());
+
 	// Collapse: when there are earlier turns before the latest version (advice
 	// replies and older versions both count), hide them by default and show only
-	// the latest version + anything after it. `lastContentIndex` is how many
-	// entries precede the latest version, i.e. how many collapsing hides.
-	let hiddenTurns = $derived(lastContentIndex > 0 ? lastContentIndex : 0);
+	// the latest version + anything after it. While a version waits, the text it
+	// would replace stays in view too, and so does what a connected app wrote: the
+	// assistant's later version was not made from that one.
+	const alwaysShown = (entry: ConversationEntry) =>
+		waiting.length > 0 &&
+		(entry.versionId === live?.id ||
+			(entry.type === APP_SOURCE && waiting.includes(entry.versionId)));
+	let hiddenTurns = $derived(
+		conversation.filter((e, i) => i < lastContentIndex && !alwaysShown(e)).length
+	);
 	let canCollapse = $derived(hiddenTurns > 0);
 	let userExpanded = $state(false);
 	let collapsed = $derived(canCollapse && !userExpanded);
@@ -187,7 +308,15 @@
 	// Inline edit state: which version index is being edited (null = none).
 	let editingIndex = $state<number | null>(null);
 	let editContent = $state('');
+	// What the inline editor opens with. It reads its text only when it mounts,
+	// so `editorMount` moves when a draft from elsewhere takes its place.
+	let editSeed = $state('');
+	let editorMount = $state(0);
 	let isEditing = $derived(editingIndex !== null);
+	// A restored edit can be of a version from before the latest one.
+	let firstShown = $derived(
+		editingIndex === null ? lastContentIndex : Math.min(lastContentIndex, editingIndex)
+	);
 
 	// AI orchestration state (owned here; callbacks are awaited through run()).
 	let busy = $state(false);
@@ -199,6 +328,7 @@
 	// the chat input so a message to the AI is never mistaken for an answer).
 	let composerOpen = $state(false);
 	let composerContent = $state('');
+	let composerFilled = $derived(composerContent.trim().length > 0);
 
 	// Feedback editing state
 	let editingFeedbackIndex = $state<number | null>(null);
@@ -227,11 +357,6 @@
 	// read arrived as insertions and strikethroughs. Keyed by id, not position, so
 	// a version written after a rewind never inherits its predecessor's toggle.
 	const diffShown = new SvelteSet<number>();
-
-	// The diff as the text reads, formatted, unless asked for the markdown. One
-	// choice for the whole timeline: whoever wants the source wants it on every
-	// version, and a formatted diff cannot show a change in line breaks alone.
-	let diffAsSource = $state(false);
 
 	/*
 	 * Versions written elsewhere.
@@ -310,20 +435,123 @@
 	 * Run one host callback with the shared busy/scroll/error choreography.
 	 * The callback persists + invalidates; on failure it throws a message.
 	 */
-	async function run(mode: BusyMode, fn: () => Promise<void>) {
+	async function run(mode: BusyMode, fn: () => Promise<void>, { scroll = true } = {}) {
 		busy = true;
 		busyMode = mode;
 		aiError = null;
 		try {
 			await fn();
 			await tick();
-			lastEntryEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+			if (scroll) lastEntryEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 		} catch (e) {
 			aiError = e instanceof Error && e.message ? e.message : 'Network error. Please try again.';
 		} finally {
 			busy = false;
 			busyMode = null;
 		}
+	}
+
+	/** The version stays in view: marking one is not about the newest. */
+	const markVersion = (entry: ConversationEntry, mark: VersionMark) =>
+		run('followup', () => onMarkVersion!(entry.versionId, mark), { scroll: false });
+
+	/** Not through `run()`: the chat shows the progress, and the page stays usable. */
+	async function toAssistant(go: () => Promise<void> | undefined) {
+		aiError = null;
+		try {
+			await go();
+		} catch (e) {
+			aiError = e instanceof Error && e.message ? e.message : 'Network error. Please try again.';
+		}
+	}
+
+	const askAssistant = (request: AssistantRequest) => toAssistant(() => onAskAssistant?.(request));
+
+	/*
+	 * The edit in progress, kept on the server (text-draft.svelte.ts). Opened again
+	 * here on the next visit, in the editor it was typed in. One whose version is
+	 * gone opens as a text of the user's own, so it is never lost.
+	 */
+	const loadedDraft = untrack(() => draftSource);
+	const draft = loadedDraft
+		? textDraft(loadedDraft, async (replaced) => {
+				// Saved as a version in another window, or typed onto one from there.
+				await refreshAll();
+				openDraft(replaced);
+			})
+		: null;
+	if (loadedDraft?.stored) openDraft(loadedDraft.stored);
+
+	function openDraft(stored: StoredDraft | null) {
+		const index = stored
+			? conversation.findIndex((e) => !!e.content && e.versionId === stored.baseVersionId)
+			: -1;
+		const inline = index !== -1;
+		editingIndex = inline ? index : null;
+		editContent = editSeed = inline ? stored!.content : '';
+		composerOpen = !!stored && !inline;
+		composerContent = composerOpen ? stored!.content : '';
+		editorMount++;
+	}
+
+	/** An edit changed. One that says what its version says, or nothing, is no draft. */
+	function keepEdit() {
+		const base = editingIndex === null ? null : conversation[editingIndex];
+		if (!base) return;
+		draft?.set(
+			editChanged && editContent.trim()
+				? { content: editContent, baseVersionId: base.versionId }
+				: null
+		);
+	}
+
+	function keepComposer() {
+		draft?.set(composerFilled ? { content: composerContent, baseVersionId: null } : null);
+	}
+
+	/** Save the text in an editor as a version, which ends its draft. */
+	async function saveVersion(content: string, opts: { deleteAfterVersionId?: number } = {}) {
+		await draft?.settle();
+		await onSaveVersion(content, opts);
+		await draft?.finish(content);
+	}
+
+	// Asks before typed text is thrown away, now that it outlives the page.
+	let confirmDiscard = $state(false);
+
+	function closeEditors() {
+		editingIndex = null;
+		composerOpen = false;
+		composerContent = '';
+	}
+
+	function discardDraft() {
+		confirmDiscard = false;
+		void run('followup', async () => {
+			await draft?.discard();
+			closeEditors();
+		});
+	}
+
+	/** Save the user's own text, then have it reviewed, by whichever of the two reviews here. */
+	async function saveAndReview(content: string, done: () => void) {
+		if (ownAi) {
+			await run('review', async () => {
+				// Saved on its own first: a review that fails leaves a version, not a
+				// draft of one.
+				if (!sameText(content, conversation[workingIndex]?.content)) await saveVersion(content);
+				done();
+				await onReview(content);
+			});
+			return;
+		}
+		let saved = false;
+		await run('review', async () => {
+			await saveVersion(content);
+			done();
+			saved = true;
+		});
+		if (saved) await askAssistant('review');
 	}
 
 	function getPreviousContent(entryIndex: number): string | null {
@@ -339,8 +567,9 @@
 	}
 
 	async function startEdit(content: string, index: number) {
-		editContent = content;
+		editContent = editSeed = content;
 		editingIndex = index;
+		composerOpen = false;
 		await tick();
 		const textarea = document.querySelector<HTMLTextAreaElement>('textarea[name="content"]');
 		if (textarea) {
@@ -352,14 +581,20 @@
 	}
 
 	function cancelEdit() {
-		editingIndex = null;
+		if (editChanged) confirmDiscard = true;
+		else closeEditors();
 	}
 
+	/**
+	 * Whether saving takes the place of what came after. Not when that was sent, or
+	 * when it is only an AI's suggestion: then it is added.
+	 */
 	function isEditingPreviousVersion(): boolean {
-		if (editingIndex === null) return false;
+		if (editingIndex === null || sentFrom(editingIndex + 1)) return false;
 		for (let i = editingIndex + 1; i < conversation.length; i++) {
-			if (conversation[i].content || conversation[i].aiFeedback || conversation[i].userRequest)
-				return true;
+			const entry = conversation[i];
+			if (unread(entry)) continue;
+			if (entry.content || entry.aiFeedback || entry.userRequest) return true;
 		}
 		return false;
 	}
@@ -367,12 +602,14 @@
 	/**
 	 * The number the edit in progress will be saved as. An inline edit never
 	 * overwrites the version it started from: it is appended as the next one, and
-	 * editing an earlier version trims what came after it, so either way the new
-	 * version follows the one on screen.
+	 * editing an earlier version trims what came after it, so it follows the one on
+	 * screen, or the last one where nothing is trimmed.
 	 */
-	let nextVersionNum = $derived(
-		editingIndex === null ? 0 : (entryVersionNums[editingIndex] ?? 0) + 1
-	);
+	let nextVersionNum = $derived.by(() => {
+		if (editingIndex === null) return 0;
+		const after = isEditingPreviousVersion() ? editingIndex : lastContentIndex;
+		return (entryVersionNums[after] ?? 0) + 1;
+	});
 
 	// A save that changes nothing records no version (recordVersionIfChanged skips
 	// it), so the labels must not promise one.
@@ -389,24 +626,19 @@
 		} else {
 			const content = editContent;
 			run('followup', async () => {
-				await onSaveVersion(content, {});
+				await saveVersion(content);
 				editingIndex = null;
 			});
 		}
 	}
 
 	/**
-	 * Commit the edit and ask for a review in one step, mirroring the composer's
-	 * "Save & AI review". onReview persists the content before reviewing, but it
-	 * appends instead of trimming, so this is only offered when the edit is not
-	 * rewinding to an earlier version.
+	 * Commit the edit and ask for a review in one step, like the own-version
+	 * editor's. It appends instead of trimming, so this is only offered when the
+	 * edit is not rewinding to an earlier version.
 	 */
 	function saveEditAndReview() {
-		const content = editContent;
-		run('review', async () => {
-			await onReview(content);
-			editingIndex = null;
-		});
+		void saveAndReview(editContent, () => (editingIndex = null));
 	}
 
 	function confirmOverwrite() {
@@ -415,7 +647,7 @@
 		pendingOverwrite = null;
 		if (!pending) return;
 		run('followup', async () => {
-			await onSaveVersion(pending.content, { deleteAfterVersionId: pending.versionId });
+			await saveVersion(pending.content, { deleteAfterVersionId: pending.versionId });
 			editingIndex = null;
 		});
 	}
@@ -486,10 +718,16 @@
 		return lines.join(' ');
 	});
 
-	function formatDate(date: Date | string | null): string {
-		if (!date) return '';
-		const d = typeof date === 'string' ? new Date(date) : date;
-		return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+	/**
+	 * With the time, since versions are often minutes apart, in the timezone and
+	 * clock the applicant chose. Both come from the `(app)` layout.
+	 */
+	function formatEntryDate(date: Date | string): string {
+		const { timeFormat, userTimezone } = page.data as {
+			timeFormat: TimeFormat;
+			userTimezone: string | null;
+		};
+		return formatDateTimeCompact(date, timeFormat, { timezone: userTimezone });
 	}
 
 	/**
@@ -527,17 +765,24 @@
      only the last one — "delete from here and carry on" is the move, and before
      this it was reachable only by deleting the tail one turn at a time, and not
      at all for a turn that never produced a version (advice, a review with no
-     revision, or a message whose response was already cleared). -->
+     revision, or a message whose response was already cleared).
+
+     The buttons under a version say one word, so they fit a phone on one line.
+     What each does in full is its tooltip and its accessible name. -->
 {#snippet deleteActions(entry: ConversationEntry, entryIndex: number)}
 	{#if onDelete}
 		{@const hasMessage = !!entry.userRequest}
 		{@const hasReply = !!entry.aiFeedback || !!entry.content}
-		{#if hasMessage && hasReply}
+		{@const takesSent = sentFrom(entryIndex)}
+		<!-- Kept messages are for sending again, which only the own AI steps do. -->
+		{#if ownAi && hasMessage && hasReply}
 			<button
 				type="button"
 				onclick={() => requestDelete(entryIndex, 'response')}
-				disabled={busy}
-				title="Delete what the AI produced here and keep your message, so you can edit it and send it again"
+				disabled={busy || takesSent}
+				title={takesSent
+					? SENT_STAYS
+					: 'Delete what the AI produced here and keep your message, so you can edit it and send it again'}
 				class="flex items-center gap-1 rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
 			>
 				<FontAwesomeIcon icon={faTrash} class="h-2.5 w-2.5" />
@@ -547,16 +792,42 @@
 		<button
 			type="button"
 			onclick={() => requestDelete(entryIndex, 'turn')}
-			disabled={busy}
-			title={entryIndex === conversation.length - 1
-				? 'Delete this turn'
-				: 'Delete this turn and everything after it'}
+			disabled={busy || takesSent}
+			aria-label={hasMessage && hasReply
+				? 'Delete turn'
+				: entry.content
+					? 'Delete version'
+					: 'Delete'}
+			title={takesSent
+				? SENT_STAYS
+				: entryIndex === conversation.length - 1
+					? 'Delete this turn'
+					: 'Delete this turn and everything after it'}
 			class="flex items-center gap-1 rounded border border-red-500/30 px-2 py-1 text-xs text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50"
 		>
 			<FontAwesomeIcon icon={faTrash} class="h-2.5 w-2.5" />
-			{hasMessage && hasReply ? 'Delete turn' : entry.content ? 'Delete version' : 'Delete'}
+			Delete
 		</button>
 	{/if}
+{/snippet}
+
+{#snippet markButton(entry: ConversationEntry, mark: VersionMark, label: string, title: string)}
+	{@const sets = mark === 'final' || mark === 'sent' || mark === 'accepted'}
+	<button
+		type="button"
+		onclick={() => markVersion(entry, mark)}
+		disabled={busy}
+		aria-label={mark === 'accepted' ? `Use as ${applyNoun}` : undefined}
+		{title}
+		class="flex items-center gap-1 rounded border px-2 py-1 text-xs whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 max-sm:py-1.5 {sets
+			? 'border-[var(--dash-success)]/40 text-[var(--dash-success)] hover:bg-[var(--dash-success-light)]'
+			: 'border-[var(--dash-border)] text-[var(--dash-text-secondary)] hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]'}"
+	>
+		{#if sets}
+			<FontAwesomeIcon icon={mark === 'sent' ? faPaperPlane : faCheck} class="h-2.5 w-2.5" />
+		{/if}
+		{label}
+	</button>
 {/snippet}
 
 {#snippet conversationEntry(entry: ConversationEntry, versionNum: number, entryIndex: number)}
@@ -578,7 +849,7 @@
 						</div>
 						<p class="text-xs text-[var(--dash-text-muted)]">Your feedback</p>
 					</div>
-					{#if editingFeedbackIndex !== entryIndex && !busy}
+					{#if ownAi && editingFeedbackIndex !== entryIndex && !busy}
 						<div class="flex items-center gap-2">
 							{#if onDelete && !entry.content && !entry.aiFeedback}
 								<button
@@ -666,7 +937,7 @@
 					<p class="text-xs text-[var(--dash-text-muted)]">
 						{entryLabel(entry, versionNum)}
 						{#if entry.date}
-							<span class="ml-1">&middot; {formatDate(entry.date)}</span>
+							<span class="ml-1">&middot; {formatEntryDate(entry.date)}</span>
 						{/if}
 					</p>
 				</div>
@@ -682,7 +953,7 @@
 				     suggestions above" would mean the wrong turn. The request is the
 				     editor's wording, not the applicant's, so it goes as the
 				     `apply_advice` step, which is not recorded as their message. -->
-				{#if !entry.content && !isEditing && hasThread && entryIndex === conversation.length - 1}
+				{#if ownAi && !entry.content && !isEditing && hasThread && entryIndex === conversation.length - 1}
 					<button
 						type="button"
 						onclick={() =>
@@ -711,16 +982,18 @@
 			{@const isEditingThis = editingIndex === entryIndex}
 			{@const editingPrevious = isEditingPreviousVersion()}
 			{@const hasPrevious = getPreviousContent(entryIndex) !== null}
-			{@const isCurrentAnswer =
+			{@const inUse =
 				!!onApplyVersion && !!entry.content && sameText(entry.content, currentContent)}
+			{@const isLive = !!live && entry.versionId === live.id}
 			{@const showingDiff = !isEditingThis && hasPrevious && diffShown.has(entry.versionId)}
 			<div
-				class="{userEntry ? 'ml-6' : ''} rounded-lg border {isCurrentAnswer
+				class="{userEntry ? 'ml-6' : ''} rounded-lg border {inUse ||
+				(isLive && (entry.final || entry.sentOn))
 					? 'border-[var(--dash-success)]'
 					: borderColor} {versionBgColor}"
 			>
 				<div
-					class="flex items-center gap-2 px-3 py-2 text-xs font-semibold tracking-wide text-[var(--dash-text-secondary)] uppercase"
+					class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-xs font-semibold tracking-wide text-[var(--dash-text-secondary)] uppercase"
 				>
 					{#if userEntry}
 						<FontAwesomeIcon icon={faPencil} class="h-2.5 w-2.5 {iconColor}" />
@@ -733,7 +1006,7 @@
 						</span>{/if}
 					{#if entry.date}
 						<span class="font-normal text-[var(--dash-text-muted)] normal-case">
-							&middot; {formatDate(entry.date)}
+							&middot; {formatEntryDate(entry.date)}
 						</span>
 					{/if}
 					{#if isEditingThis}
@@ -749,29 +1022,31 @@
 								Saves as version {nextVersionNum}
 							{/if}
 						</span>
-					{:else if isCurrentAnswer}
+					{:else if entry.sentOn && onMarkVersion}
+						<span
+							class="ml-auto flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 font-medium text-blue-700 normal-case dark:bg-blue-900/30 dark:text-blue-400"
+						>
+							<FontAwesomeIcon icon={faPaperPlane} class="h-2.5 w-2.5" />
+							Sent {formatDate(entry.sentOn, { timezone: 'UTC' })}
+						</span>
+					{:else if inUse || (entry.final && onMarkVersion)}
 						<span
 							class="ml-auto flex items-center gap-1 rounded-full bg-[var(--dash-success-light)] px-2 py-0.5 font-medium text-[var(--dash-success)] normal-case"
 						>
-							<FontAwesomeIcon icon={faCheck} class="h-2.5 w-2.5" /> Current {applyNoun}
+							<FontAwesomeIcon icon={faCheck} class="h-2.5 w-2.5" />
+							{inUse ? 'In use' : 'Final'}
+						</span>
+					{:else if waiting.includes(entry.versionId)}
+						<span
+							class="ml-auto rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800 normal-case dark:bg-amber-900/30 dark:text-amber-400"
+						>
+							Waiting for you
 						</span>
 					{/if}
 				</div>
 				<div class="px-3 pb-3">
 					{#if !isEditingThis && hasPrevious && !isEditing}
 						<div class="mb-1 flex justify-end gap-1.5">
-							{#if showingDiff}
-								<button
-									type="button"
-									onclick={() => (diffAsSource = !diffAsSource)}
-									title={diffAsSource
-										? 'Show the changes as the text reads'
-										: 'Show the changes in the markdown source'}
-									class="rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]"
-								>
-									{diffAsSource ? 'Formatted' : 'Markdown'}
-								</button>
-							{/if}
 							<button
 								type="button"
 								onclick={() => toggleDiff(entry.versionId)}
@@ -782,46 +1057,37 @@
 							</button>
 						</div>
 					{/if}
-					{#if showingDiff}
+					{#if isEditingThis}
+						{#key editorMount}
+							<SimpleEditor
+								content={editSeed}
+								markdown={true}
+								onUpdate={(md) => {
+									if (editingIndex !== entryIndex) return;
+									editContent = md;
+									keepEdit();
+								}}
+							/>
+						{/key}
+						{#if draft}<DraftStatus {draft} />{/if}
+					{:else if showingDiff}
 						{@const prevContent = getPreviousContent(entryIndex) || ''}
-						{#if diffAsSource}
-							<pre
-								data-diff
-								class="text-xs leading-relaxed whitespace-pre-wrap text-[var(--dash-text)]"><DiffSegments
-									segments={computeDiff(prevContent, entry.content || '')}
-								/></pre>
-						{:else}
-							{@const diff = markdownDiff(prevContent, entry.content || '')}
-							{#if !diff.marked}
-								<p class="mb-2 text-xs text-[var(--dash-text-muted)] italic">
-									No words changed, only line breaks or spacing.
-									<button
-										type="button"
-										onclick={() => (diffAsSource = true)}
-										class="text-[var(--dash-primary)] not-italic hover:underline"
-									>
-										Show as markdown
-									</button>
-								</p>
-							{/if}
-							<!-- `tiptap` for the editor's own text styles (SimpleEditor), so the -->
-							<!-- changes read like the version they are of. -->
-							<div data-diff class="tiptap prose prose-sm max-w-none text-[var(--dash-text)]">
-								<!-- renderSafeMarkdown's output (raw HTML escaped, link schemes allowlisted) -->
-								<!-- with only fixed-class <span>s added around text runs: see markdown-diff.ts. -->
-								<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-								{@html diff.html}
-							</div>
+						{@const diff = markdownDiff(prevContent, entry.content || '')}
+						{#if !diff.marked}
+							<p class="mb-2 text-xs text-[var(--dash-text-muted)] italic">
+								No words changed, only line breaks or spacing.
+							</p>
 						{/if}
+						<!-- `tiptap` for the editor's own text styles (SimpleEditor), so the -->
+						<!-- changes read like the version they are of. -->
+						<div data-diff class="tiptap prose prose-sm max-w-none text-[var(--dash-text)]">
+							<!-- renderSafeMarkdown's output (raw HTML escaped, link schemes allowlisted) -->
+							<!-- with only fixed-class <span>s added around text runs: see markdown-diff.ts. -->
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+							{@html diff.html}
+						</div>
 					{:else}
-						<SimpleEditor
-							content={entry.content || ''}
-							editable={isEditingThis}
-							markdown={true}
-							onUpdate={(md) => {
-								if (editingIndex === entryIndex) editContent = md;
-							}}
-						/>
+						<SimpleEditor content={entry.content || ''} editable={false} markdown={true} />
 					{/if}
 					{#if isEditingThis}
 						<div class="mt-2 flex flex-wrap items-center gap-1.5">
@@ -853,17 +1119,18 @@
 										<Spinner size="w-2.5 h-2.5" />
 										Reviewing…
 									{:else}
-										<FontAwesomeIcon icon={faRobot} class="h-2.5 w-2.5" />
-										Save & AI review
+										<FontAwesomeIcon icon={ownAi ? faRobot : faComments} class="h-2.5 w-2.5" />
+										{saveAndReviewLabel}
 									{/if}
 								</button>
 							{/if}
 							<button
 								type="button"
 								onclick={cancelEdit}
-								class="rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
+								disabled={busy}
+								class="rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
 							>
-								Cancel
+								{editChanged ? 'Discard' : 'Cancel'}
 							</button>
 						</div>
 					{:else if !isEditing}
@@ -879,14 +1146,20 @@
 								</button>
 							</div>
 						{/if}
+						<!-- Wraps where the row is too narrow, with each label kept on one
+						     line. On a phone the buttons are taller and further apart. -->
 						<div
-							class="mt-2 flex items-center gap-1.5 border-t border-[var(--dash-border)]/50 pt-2"
+							class="mt-2 flex flex-wrap items-center gap-1.5 border-t border-[var(--dash-border)]/50 pt-2 max-sm:gap-2 [&>button]:whitespace-nowrap max-sm:[&>button]:py-1.5"
 						>
 							{#if ownVersionEditor}
 								<button
 									type="button"
 									onclick={() => startEdit(entry.content ?? '', entryIndex)}
-									class="flex items-center gap-1 rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]"
+									disabled={busy || composerFilled}
+									title={composerFilled
+										? 'Save or discard your own version below first'
+										: 'Edit this version'}
+									class="flex items-center gap-1 rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
 								>
 									<FontAwesomeIcon icon={faPencil} class="h-2.5 w-2.5" />
 									Edit
@@ -895,32 +1168,88 @@
 							<!-- Reviewing means reviewing the *latest version*, which is not the
 							     same as the last entry: ask a question after a draft and the
 							     advice turn lands below it. Keyed to conversation.length - 1,
-							     the button then vanished until the next version was written. -->
-							{#if entryIndex === lastContentIndex}
-								<button
-									type="button"
-									onclick={() => run('review', () => onReview(entry.content!))}
-									disabled={busy}
-									class="flex items-center gap-1 rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
-								>
-									{#if busy && busyMode === 'review'}
-										<Spinner size="w-2.5 h-2.5" />
-									{:else}
-										<FontAwesomeIcon icon={faRobot} class="h-2.5 w-2.5" />
-									{/if}
-									AI review
-								</button>
+							     the button then vanished until the next version was written.
+							     A version that is waiting is not the one a review reads. -->
+							{#if entryIndex === workingIndex}
+								{#if ownAi}
+									<button
+										type="button"
+										onclick={() => run('review', () => onReview(entry.content!))}
+										disabled={busy}
+										class="flex items-center gap-1 rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
+									>
+										{#if busy && busyMode === 'review'}
+											<Spinner size="w-2.5 h-2.5" />
+										{:else}
+											<FontAwesomeIcon icon={faRobot} class="h-2.5 w-2.5" />
+										{/if}
+										AI review
+									</button>
+								{:else}
+									<button
+										type="button"
+										onclick={() => askAssistant('review')}
+										disabled={busy}
+										aria-label="Review with assistant"
+										title="Ask your assistant to review this version"
+										class="flex items-center gap-1 rounded border border-[var(--dash-primary)]/50 px-2 py-1 text-xs text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-primary-light)] disabled:cursor-not-allowed disabled:opacity-50"
+									>
+										<FontAwesomeIcon icon={faComments} class="h-2.5 w-2.5" />
+										Review
+									</button>
+								{/if}
 							{/if}
 							{@render deleteActions(entry, entryIndex)}
-							{#if onApplyVersion && !isCurrentAnswer}
+							{#if onMarkVersion}
+								<div class="ml-auto flex flex-wrap items-center gap-1.5 max-sm:gap-2">
+									{#if entry.sentOn}
+										{@render markButton(entry, 'unsent', 'Not sent', 'It was not sent after all')}
+									{:else if entry.final}
+										{@render markButton(
+											entry,
+											'draft',
+											'Not final',
+											entry.waiting
+												? 'Take this version back to waiting for you'
+												: 'Make this version a draft again'
+										)}
+										{#if sentByHand}
+											{@render markButton(
+												entry,
+												'sent',
+												'Mark as sent',
+												`Keep this version as the ${applyNoun} you sent`
+											)}
+										{/if}
+									{/if}
+									{#if waiting.includes(entry.versionId)}
+										{@render markButton(
+											entry,
+											'accepted',
+											'Use',
+											`Use this version as your ${applyNoun}, as a draft`
+										)}
+									{/if}
+									{#if !entry.final && !(entry.sentOn && isLive)}
+										{@render markButton(
+											entry,
+											'final',
+											'Mark as final',
+											`This version is your ${applyNoun}`
+										)}
+									{/if}
+								</div>
+							{:else if onApplyVersion && !inUse}
 								<button
 									type="button"
 									onclick={() => run('followup', () => onApplyVersion(entry.content!))}
 									disabled={busy}
+									aria-label="Use as {applyNoun}"
+									title="Use this version as your {applyNoun}"
 									class="ml-auto flex items-center gap-1 rounded border border-[var(--dash-success)]/40 px-2 py-1 text-xs text-[var(--dash-success)] transition-colors hover:bg-[var(--dash-success-light)] disabled:cursor-not-allowed disabled:opacity-50"
 								>
 									<FontAwesomeIcon icon={faCheck} class="h-2.5 w-2.5" />
-									Use as {applyNoun}
+									Use
 								</button>
 							{/if}
 						</div>
@@ -953,6 +1282,34 @@
 	</div>
 {/snippet}
 
+{#if newerDraft}
+	<p class="text-sm text-[var(--dash-text-secondary)]">
+		Version {newerDraft.text} is {newerDraft.mark}, so that is your {applyNoun} now. Version {newerDraft.draft}
+		is a newer draft.
+	</p>
+{:else if waiting.length && live}
+	<p class="text-sm text-[var(--dash-text-secondary)]">
+		{writer} wrote version {entryVersionNums[indexOf({ id: Math.max(...waiting) })]}. Your {applyNoun}
+		is still version {entryVersionNums[indexOf(live)]} until you use it.
+	</p>
+{/if}
+
+{#if notMarkedSent}
+	{@const entry = notMarkedSent}
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+		<p class="text-[var(--dash-text-secondary)]">
+			Your application is sent, but this {applyNoun} is not marked as sent, because an AI wrote it and
+			you have not used it yet. Did it go out like this?
+		</p>
+		{@render markButton(
+			entry,
+			'sent',
+			'Mark as sent',
+			`Keep version ${entryVersionNums[indexOf(live)]} as the ${applyNoun} you sent`
+		)}
+	</div>
+{/if}
+
 <!-- Timeline -->
 {#if conversation.length > 0}
 	{#if canCollapse}
@@ -971,7 +1328,7 @@
 	{/if}
 	<div class="space-y-3">
 		{#each conversation as entry, i (i)}
-			{#if !collapsed || i >= lastContentIndex}
+			{#if !collapsed || i >= firstShown || alwaysShown(entry)}
 				{#if i === conversation.length - 1}
 					<div bind:this={lastEntryEl} class="scroll-mt-16">
 						{@render conversationEntry(entry, entryVersionNums[i], i)}
@@ -985,89 +1342,105 @@
 {/if}
 
 <!-- Composer: the one place to either brief/message the AI or write your own
-     version. Deliberately the same shape before the thread starts and after
-     it — before, the box briefs the first AI turn (and may be left blank);
+     version. Where the assistant does the AI's part, messages go in its chat, and
+     what is left here is your own version and the way to that chat.
+     Deliberately the same shape before the thread starts and after it — before, the box briefs the first AI turn (and may be left blank);
      after, it's a message to the AI. Which AI step runs is chosen by the
      button pressed, never by which part of the page you're in. The "my own
      version" editor stays separate so a message to the AI is never saved as
      content. -->
 {#snippet composer()}
 	<div class="space-y-2">
-		<AutoGrowTextarea
-			bind:value={feedbackText}
-			placeholder={hasThread
-				? 'Message the AI — e.g. “make it more concise”, or “write it based on your advice”…'
-				: autoMode
-					? 'Ask for a draft or ask a question — e.g. “write it, keep it under 150 words”, or “what should I emphasize?” Leave blank for a first draft.'
-					: 'Optional — tell the AI what to focus on, e.g. “keep it under 100 words”. Leave blank to let it work from your profile and the job.'}
-			minRows={3}
-			maxRows={12}
-			disabled={busy}
-			class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none disabled:opacity-50"
-		/>
-		{#if autoMode && !hasThread}
-			<!-- Starter chips: the old advice/generate kept as one-tap, discoverable
-         shortcuts over the single Send (which lets the model decide). -->
-			<div class="flex flex-wrap items-center gap-1.5">
-				<span class="text-xs text-[var(--dash-text-muted)]">Try:</span>
-				<button
-					type="button"
-					onclick={() =>
-						run('generate', async () => {
-							await onGenerate('generate', feedbackText.trim() || undefined);
-							feedbackText = '';
-						})}
-					disabled={busy}
-					class="flex items-center gap-1.5 rounded-full border border-[var(--dash-border)] px-2.5 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
-				>
-					{#if busy && busyMode === 'generate'}
-						<Spinner size="w-2.5 h-2.5" />
-						Writing…
-					{:else}
-						<FontAwesomeIcon icon={faPencil} class="h-2.5 w-2.5" />
-						Write a draft
-					{/if}
-				</button>
-				<button
-					type="button"
-					onclick={() =>
-						run('advice', async () => {
-							await onGenerate('advice', feedbackText.trim() || undefined);
-							feedbackText = '';
-						})}
-					disabled={busy}
-					class="flex items-center gap-1.5 rounded-full border border-[var(--dash-border)] px-2.5 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
-				>
-					{#if busy && busyMode === 'advice'}
-						<Spinner size="w-2.5 h-2.5" />
-						Thinking…
-					{:else}
-						<FontAwesomeIcon icon={faComments} class="h-2.5 w-2.5" />
-						Get advice
-					{/if}
-				</button>
-			</div>
+		{#if ownAi}
+			<AutoGrowTextarea
+				bind:value={feedbackText}
+				placeholder={hasThread
+					? 'Message the AI — e.g. “make it more concise”, or “write it based on your advice”…'
+					: autoMode
+						? 'Ask for a draft or ask a question — e.g. “write it, keep it under 150 words”, or “what should I emphasize?” Leave blank for a first draft.'
+						: 'Optional — tell the AI what to focus on, e.g. “keep it under 100 words”. Leave blank to let it work from your profile and the job.'}
+				minRows={3}
+				maxRows={12}
+				disabled={busy}
+				class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none disabled:opacity-50"
+			/>
+			{#if autoMode && !hasThread}
+				<!-- Starter chips: the old advice/generate kept as one-tap, discoverable
+	         shortcuts over the single Send (which lets the model decide). -->
+				<div class="flex flex-wrap items-center gap-1.5">
+					<span class="text-xs text-[var(--dash-text-muted)]">Try:</span>
+					<button
+						type="button"
+						onclick={() =>
+							run('generate', async () => {
+								await onGenerate('generate', feedbackText.trim() || undefined);
+								feedbackText = '';
+							})}
+						disabled={busy}
+						class="flex items-center gap-1.5 rounded-full border border-[var(--dash-border)] px-2.5 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
+					>
+						{#if busy && busyMode === 'generate'}
+							<Spinner size="w-2.5 h-2.5" />
+							Writing…
+						{:else}
+							<FontAwesomeIcon icon={faPencil} class="h-2.5 w-2.5" />
+							Write a draft
+						{/if}
+					</button>
+					<button
+						type="button"
+						onclick={() =>
+							run('advice', async () => {
+								await onGenerate('advice', feedbackText.trim() || undefined);
+								feedbackText = '';
+							})}
+						disabled={busy}
+						class="flex items-center gap-1.5 rounded-full border border-[var(--dash-border)] px-2.5 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
+					>
+						{#if busy && busyMode === 'advice'}
+							<Spinner size="w-2.5 h-2.5" />
+							Thinking…
+						{:else}
+							<FontAwesomeIcon icon={faComments} class="h-2.5 w-2.5" />
+							Get advice
+						{/if}
+					</button>
+				</div>
+			{/if}
 		{/if}
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<!-- Writing it yourself is a peer of the AI steps, not a fallback. With no
          thread yet there's nothing else on the page competing for attention,
          so it gets a full button rather than the inline link it is mid-thread.
          Hidden when the host owns the manual surface (ownVersionEditor=false). -->
-			{#if ownVersionEditor}
+			{#if ownVersionEditor && !isEditing}
 				<button
 					type="button"
 					onclick={() => (composerOpen = !composerOpen)}
+					title="Write or paste your own version"
 					class={hasThread
 						? 'flex items-center gap-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]'
 						: 'flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]'}
 				>
 					<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
-					Write / paste my own version
+					Write my own
 				</button>
 			{:else}
 				<span></span>
 			{/if}
-			{#if hasThread}
+			{#if !ownAi}
+				{#if onOpenAssistant && !assistantStarts}
+					<button
+						type="button"
+						onclick={() => toAssistant(onOpenAssistant)}
+						disabled={busy}
+						class="flex items-center gap-1.5 rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+					>
+						<FontAwesomeIcon icon={faComments} class="h-3 w-3" />
+						Ask for changes
+					</button>
+				{/if}
+			{:else if hasThread}
 				<button
 					type="button"
 					onclick={() =>
@@ -1150,23 +1523,31 @@
 		{#if composerOpen}
 			<div class="space-y-2 rounded-lg border border-[var(--dash-border)] p-3">
 				<p class="text-xs font-medium text-[var(--dash-text-secondary)]">Your own version</p>
-				<SimpleEditor bind:content={composerContent} markdown={true} {placeholder} />
+				{#key editorMount}
+					<SimpleEditor
+						bind:content={composerContent}
+						markdown={true}
+						{placeholder}
+						onUpdate={keepComposer}
+					/>
+				{/key}
+				{#if draft}<DraftStatus {draft} />{/if}
 				<div class="flex flex-wrap items-center justify-end gap-2">
 					<button
 						type="button"
 						onclick={() => {
-							composerOpen = false;
-							composerContent = '';
+							if (composerFilled) confirmDiscard = true;
+							else closeEditors();
 						}}
-						class="rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
+						disabled={busy}
+						class="rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
 					>
-						Cancel
+						{composerFilled ? 'Discard' : 'Cancel'}
 					</button>
 					<button
 						type="button"
 						onclick={() =>
-							run('review', async () => {
-								await onReview(composerContent);
+							saveAndReview(composerContent, () => {
 								composerContent = '';
 								composerOpen = false;
 							})}
@@ -1177,15 +1558,15 @@
 							<Spinner size="w-3 h-3" />
 							Reviewing…
 						{:else}
-							<FontAwesomeIcon icon={faRobot} class="h-3 w-3" />
-							Save &amp; AI review
+							<FontAwesomeIcon icon={ownAi ? faRobot : faComments} class="h-3 w-3" />
+							{saveAndReviewLabel}
 						{/if}
 					</button>
 					<button
 						type="button"
 						onclick={() =>
 							run('followup', async () => {
-								await onSaveVersion(composerContent, {});
+								await saveVersion(composerContent);
 								composerContent = '';
 								composerOpen = false;
 							})}
@@ -1201,11 +1582,56 @@
 	</div>
 {/snippet}
 
+{#snippet assistantStart()}
+	<div role="group" aria-label="With your assistant" class="flex flex-wrap items-center gap-2">
+		<p class="mr-auto text-sm text-[var(--dash-text)]">
+			With your assistant
+			<span class="block text-xs text-[var(--dash-text-muted)]">
+				It opens beside this page, and what it writes appears here.
+			</span>
+		</p>
+		<button
+			type="button"
+			onclick={() => askAssistant('draft')}
+			disabled={busy}
+			class="flex items-center gap-1.5 rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+		>
+			<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
+			Write a draft
+		</button>
+		<button
+			type="button"
+			onclick={() => askAssistant('advice')}
+			disabled={busy}
+			class="flex items-center gap-1.5 rounded-lg border border-[var(--dash-primary)] px-3 py-1.5 text-xs text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-primary-light)] disabled:cursor-not-allowed disabled:opacity-50"
+		>
+			<FontAwesomeIcon icon={faComments} class="h-3 w-3" />
+			Get advice
+		</button>
+		{#if onOpenAssistant}
+			<button
+				type="button"
+				onclick={() => toAssistant(onOpenAssistant)}
+				disabled={busy}
+				class="flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
+			>
+				Say what you want
+			</button>
+		{/if}
+	</div>
+{/snippet}
+
 <!-- Before the first turn the composer IS the page, so it gets a card to sit
      in; once the timeline is above it, it reads as the thread's input line. -->
 {#if conversation.length === 0}
-	<Card padding="md">{@render composer()}</Card>
+	<Card padding="md">
+		<div class="space-y-4">
+			{#if assistantStarts}{@render assistantStart()}{/if}
+			{@render composer()}
+		</div>
+	</Card>
 {:else}
+	{#if assistantStarts}<Card padding="md">{@render assistantStart()}</Card>{/if}
 	{@render composer()}
 {/if}
 
@@ -1222,6 +1648,15 @@
 		pendingDelete = null;
 		if (pending) runDelete(pending.versionId, pending.scope);
 	}}
+/>
+
+<ConfirmModal
+	isOpen={confirmDiscard}
+	title="Discard your edits?"
+	message="What you typed since the last saved version is thrown away. This cannot be undone."
+	confirmLabel="Discard"
+	onCancel={() => (confirmDiscard = false)}
+	onConfirm={discardDraft}
 />
 
 <!-- Overwrite Previous Version Confirmation Modal -->

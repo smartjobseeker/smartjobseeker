@@ -41,7 +41,13 @@ vi.mock('#lib/server/ai-chat/capabilities.ts', () => ({
 	}
 }));
 
-import { dedupeProposals, readProposal, renderDropNotice } from '../proposals';
+import {
+	dedupeProposals,
+	lastTextVersions,
+	readProposal,
+	renderDropNotice,
+	versionReceipt
+} from '../proposals';
 
 const actor = { profileId: 12, isStaff: false };
 const job = {
@@ -236,5 +242,34 @@ describe('renderDropNotice', () => {
 		expect(notice).toContain("*Some changes I described couldn't be offered:*");
 		expect(notice).toContain('- **Correct this language** — it named one that isn’t on this page.');
 		expect(notice).toContain("- One change didn't come through: it didn’t name a change to make.");
+	});
+});
+
+describe('versions of the open text', () => {
+	const version = (capability: string, id: number, text: string) => ({
+		proposal: { capability, target: { id, label: 'x' }, fields: { text } } as never
+	});
+
+	it('keeps the last of one text, and every other proposal', () => {
+		const first = version('add_letter_version', 3, 'one');
+		const other = version('add_letter_version', 4, 'other letter');
+		const edit = version('edit_job_details', 3, 'a');
+		const editAgain = version('edit_job_details', 3, 'b');
+		const last = version('add_letter_version', 3, 'two');
+		expect(lastTextVersions([first, other, edit, editAgain, last])).toEqual([
+			other,
+			edit,
+			editAgain,
+			last
+		]);
+	});
+
+	it('has a receipt only once it is written', () => {
+		const target = { path: '/applications/16/texts/3' };
+		expect(
+			versionReceipt({ disposition: 'version', created_row: { label: 'Version 4' }, target })
+		).toEqual({ label: 'Version 4', path: '/applications/16/texts/3' });
+		expect(versionReceipt({ disposition: 'refused', created_row: null, target })).toBeNull();
+		expect(versionReceipt({ disposition: null, created_row: null, target })).toBeNull();
 	});
 });

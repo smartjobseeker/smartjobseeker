@@ -38,9 +38,7 @@
 	import { describeSnooze, isSnoozed } from '#lib/application-snooze.ts';
 	import type { TimeFormat } from '#lib/format-date.ts';
 
-	// The list also loads each application's published letters; the card does
-	// not show them, and the dashboard does not load them.
-	type Application = Omit<PageData['applications'][number], 'application_letters'>;
+	type Application = PageData['applications'][number];
 
 	let {
 		app,

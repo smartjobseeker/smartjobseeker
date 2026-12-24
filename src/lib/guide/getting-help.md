@@ -1,14 +1,14 @@
 # Getting help
 
-Most questions are answered in this guide. For the rest there is a person to
-write to.
+Most questions are answered in this guide. For the rest, write to us.
 
 ## Ask the assistant
 
-The [assistant](/guide/assistant) in the bottom-right corner can read this
-guide, so you can ask it how something works or where to find it. It uses your
-plan like any other message, and it can't see your payments or sign-in. An AI
-you [connected yourself](/guide/connected-apps) can read the guide too.
+The [assistant](/guide/assistant), the round button in the bottom-right corner,
+can read this guide, so you can ask it how something works or where to find it.
+It uses your plan like any other message, and it can't see your payments or
+sign-in. An AI you [connected yourself](/guide/connected-apps) can read the
+guide too.
 
 ## Write to us
 

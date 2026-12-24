@@ -4,6 +4,7 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faCopy } from '@fortawesome/free-solid-svg-icons';
 	import PastedJobForm from '../../../components/PastedJobForm.svelte';
+	import { jobsView } from '../../../components/jobs-view.svelte';
 	import PostingList from './PostingList.svelte';
 	import TableMapping from './TableMapping.svelte';
 	import type { FoundPostings, FoundTable } from '#lib/found-postings.ts';
@@ -44,9 +45,9 @@
 			if (f.table) table = f.table;
 			else found = f;
 		}}
-		backHref={resolve('/(app)/jobs')}
-		backLabel="All jobs"
-		cancelHref={resolve('/(app)/jobs')}
+		backHref={jobsView.href}
+		backLabel="Jobs"
+		cancelHref={jobsView.href}
 		submitLabel="Add job"
 		submittingLabel="Adding…"
 		{error}

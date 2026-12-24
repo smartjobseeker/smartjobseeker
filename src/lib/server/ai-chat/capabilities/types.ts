@@ -105,12 +105,40 @@ export interface CapabilityTarget {
 	 * feed (`applicantNote`) have to be able to say which.
 	 */
 	report?: string;
+	/** For a text: whether its versions are marked final and sent. Not a letter's cheat sheet. */
+	marks?: boolean;
+	/** For a version just added to one: whether it waits for the applicant to use it. */
+	waiting?: boolean;
+	/** The version an add made, for the undo of one that became the text. */
+	version?: number;
 }
 
 /** Who is asking. Passed to authorize; never taken from the client. */
 export interface CapabilityActor {
 	profileId: number;
 	isStaff: boolean;
+}
+
+/** The chat turn a write was made in. */
+export interface WriteTurn {
+	/** What the user typed, or null when a button on the page asked. */
+	request: string | null;
+	/** The turn's first `ai_chats` row. */
+	aiChatId: number;
+}
+
+/** How a write came about, for a capability whose write depends on it. */
+export interface WriteContext {
+	/** Which surface it came from. */
+	source: EditSource;
+	/** The chat turn it was made in; see chat-text-versions.ts. */
+	turn?: WriteTurn;
+	/**
+	 * Set for a request a person decides, absent for a write nobody was asked about.
+	 * `stored` is the before-image the request was recorded with, once there is one:
+	 * absent while it is being filed, given when it is approved.
+	 */
+	approval?: { stored?: Record<string, unknown> };
 }
 
 export interface CapabilityDef {
@@ -338,13 +366,15 @@ export interface CapabilityDef {
 		current: Record<string, unknown>,
 		actor: CapabilityActor,
 		/**
-		 * Which surface this write came from, for a row that records it itself.
+		 * Which surface this write came from, and whether a person approved it.
 		 *
-		 * Last and optional, so the capabilities that leave that to the edit log
-		 * do not name it. Only `edit_directives` reads it: a directive carries its
-		 * source on the row, where the page that lists them shows it.
+		 * Last and optional, so the capabilities it makes no difference to do not
+		 * name it. A directive carries its source on the row, where the page that
+		 * lists them shows it; a text's version is the chat's or an app's, and
+		 * becomes the text on an approval; an application's sent date marks its
+		 * texts sent, all of them only when a person said so.
 		 */
-		context?: { source: EditSource }
+		context?: WriteContext
 	): Promise<CapabilityTarget | void>;
 	/**
 	 * What an undo of this write would need to know, when that isn't "the old
@@ -371,7 +401,9 @@ export interface CapabilityDef {
 		 * that write replaces and what it puts there are rows this has to fetch —
 		 * neither is in `current`, which counts the trail rather than reading it.
 		 */
-		fields: Record<string, unknown>
+		fields: Record<string, unknown>,
+		/** As for `apply`. */
+		context?: WriteContext
 	): Promise<Record<string, unknown>>;
 	/**
 	 * The keys of this capability's `beforeImage` that hold what its write
@@ -465,6 +497,23 @@ export interface CapabilityDef {
 		previous: Record<string, unknown>,
 		actor: CapabilityActor
 	): Promise<void>;
+	/**
+	 * Whether the change this before-image was recorded for has an undo. Only for a
+	 * verb where some have and some have not: a new version of a text is undone when
+	 * it became the text, and when it only joined the timeline there is nothing to
+	 * put back. Absent means every change of a verb with a `revert` has one.
+	 */
+	canRevert?(previous: Record<string, unknown>): boolean;
+	/**
+	 * What approving this request does, where its diff does not say. On the card and
+	 * in the agent's result, so it is worded for either.
+	 */
+	approvalNote?(previous: Record<string, unknown>): string | null;
+	/**
+	 * What a direct write left undone, for the agent to pass on. Added to the result
+	 * where `appliedNote` takes the place of its closing sentence.
+	 */
+	leftoverNote?(previous: Record<string, unknown>): string | null;
 	/**
 	 * What to tell the agent once the write has landed, where the generic answer
 	 * would be wrong rather than merely thin.

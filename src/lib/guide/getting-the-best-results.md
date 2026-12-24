@@ -1,20 +1,20 @@
 # Getting the best results
 
-Smart Job Seeker is only as good as what you put in. A few minutes of setup pays
-off in better matches and far less manual work.
+How well Smart Job Seeker matches jobs and writes for you depends on what it
+knows about you. Start with these five steps.
 
 ## 1. Make your profile complete
 
-Matching scores each job against [your profile](/profile/edit), so give it real
-detail: work experience, skills and education, not just titles. Keep skills
-honest, because padding pulls in jobs you don't want. Looking in two directions,
-say backend and engineering management? Keep a profile for each.
+Matching scores each job against [your profile](/profile/edit), so describe your
+work experience, skills and education in detail. Only list skills you have,
+because padding pulls in jobs you don't want. If you're looking in two
+directions, say backend and engineering management, keep a profile for each.
 
 **Skills.** Every skill counts toward matching. Switches on each skill decide
 where it shows: your resume, your CV, your portfolio site, or nowhere. A skill
 shown nowhere is **profile-only**: it still helps you match, which suits
-something you'd discuss in an interview but wouldn't headline. Spot a skill you
-have on a job page? Add it to your profile from there in one click.
+something you'd discuss in an interview but wouldn't headline. When a job page
+lists a skill you have, you can add it to your profile from there in one click.
 
 **Projects.** Give a project its source code, documents or notes, or scan its
 repository, and cover letters can point at what you actually built.
@@ -27,12 +27,11 @@ Add them on [Job Import](/jobs/import). On boards that need a login, you sign in
 once and the browser remembers it. Put the tasks you rely on **on a schedule**
 and new jobs arrive by themselves.
 
-## 3. Let matching do the triage
+## 3. Read your top matches first
 
-Imported jobs are scored against your profile. Start from your
-[top matches](/jobs?minScore=50) instead of reading everything. Lots of low
-scores usually means a search is too broad. More in
-[Matching & alerts](/guide/matching).
+Imported jobs are scored against your profile. Start with your [top
+matches](/jobs?minScore=50). Lots of low scores usually means a search is too
+broad. More in [Matching & alerts](/guide/matching).
 
 ## 4. Start from a suggestion, then make it yours
 
@@ -40,7 +39,7 @@ For a job you like, ask AI for a starting point for a **cover letter**,
 **application answers** or a **follow-up**, based on your profile and that job.
 Choosing and tailoring a resume is in [Resumes & CVs](/guide/resumes-and-cvs).
 
-## 5. Keep the tracker honest
+## 5. Keep your tracker up to date
 
 Log applications, interviews and follow-ups in the [tracker](/applications) as
 you go. When an interview comes up, [Interview prep](/guide/interview-prep) and

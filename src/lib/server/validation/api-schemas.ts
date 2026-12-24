@@ -640,6 +640,23 @@ export function parseBody<T>(schema: z.ZodSchema<T>, data: unknown): T {
 	return result.data;
 }
 
+// --- Text drafts ---
+
+/** What is typed on a text's page, saved as it is typed (server/texts/text-drafts.ts). */
+export const textDraftSchema = z.object({
+	content: z
+		.string()
+		.min(1)
+		.max(200_000)
+		.refine((text) => !text.includes('\0'), 'Postgres cannot store a NUL character'),
+	/** -1 is the text from before there were versions (`textTimeline`). */
+	baseVersionId: z.int32().min(-1).nullable(),
+	/** The draft this replaces; null when the page knows of none. */
+	revision: z.uuid().nullable()
+});
+
+export const textDraftDiscardSchema = z.object({ revision: z.uuid() });
+
 // --- AI generation schemas ---
 
 /**
@@ -654,9 +671,7 @@ export const letterGenerateSchema = z.object({
 
 export const questionGenerateSchema = z.object({
 	instructions: z.string().trim().max(5000).optional(),
-	mode: z.enum(['generate', 'advice', 'review', 'auto']).optional().default('generate'),
-	/** Draft flow: generate into the thread without writing the answer column. */
-	commit: z.boolean().optional().default(true)
+	mode: z.enum(['generate', 'advice', 'review', 'auto']).optional().default('generate')
 });
 
 /** Body of the STAR-story "start an AI turn" endpoint (see questionGenerateSchema). */

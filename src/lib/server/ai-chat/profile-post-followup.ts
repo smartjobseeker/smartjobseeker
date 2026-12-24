@@ -21,7 +21,8 @@ import {
 import type { GenerationContextOption } from './generation-context';
 import { buildConversationMessages } from './conversation-messages';
 import { POST_VERSIONS, ensureBaselineVersion, recordVersion } from './entity-versions';
-import { buildPostContext, POST_PROFILE_FIELDS } from './profile-post';
+import { POST_PROFILE_FIELDS } from './profile-post';
+import { buildPostContext } from './text-about';
 import { readPostSubject } from '#lib/server/posts/subject.ts';
 
 /** Parse a structured `{ text, feedback }` response. Non-JSON is a reply, never a post. */

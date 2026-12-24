@@ -1,16 +1,27 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { refreshAll } from '$app/navigation';
+	import { afterNavigate, goto, refreshAll } from '$app/navigation';
 	import { afterAppliedChange } from '#lib/components/applied-change.svelte.ts';
-	import { resolve } from '$app/paths';
-	import { tick } from 'svelte';
+	import { match, resolve } from '$app/paths';
+	import { tick, untrack } from 'svelte';
 	import { browser } from '$app/env';
 	import { renderSafeMarkdown } from '#lib/utils/safe-markdown.ts';
 	import { timeAgo } from '#lib/format.ts';
-	import { agentChatState } from './agent-chat-state.svelte';
+	import {
+		agentChatState,
+		chatCoversPage,
+		chatPanel,
+		isDesktopChat,
+		rememberChatLayout,
+		restoreChatLayout,
+		type ChatMode
+	} from './agent-chat-state.svelte';
+	import { DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH } from './agent-chat-layout';
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
 	import CopyButton from './CopyButton.svelte';
 	import ProposalCard, { type Proposal } from './ProposalCard.svelte';
+	import VersionReceipt from './VersionReceipt.svelte';
+	import { refreshLive } from '#lib/components/live-updates.svelte.ts';
 	import CapabilityTrace from './CapabilityTrace.svelte';
 	import type { CapabilityRecord } from '#lib/server/ai-chat/capability-record.ts';
 	import type { ReadRecord } from '#lib/server/documents/retrieval-record.ts';
@@ -20,13 +31,17 @@
 		faChevronLeft,
 		faClockRotateLeft,
 		faComments,
+		faDownLeftAndUpRightToCenter,
 		faPaperPlane,
 		faPlus,
 		faRobot,
 		faTrash,
+		faUpRightAndDownLeftFromCenter,
 		faXmark
 	} from '@fortawesome/free-solid-svg-icons';
 
+	/** A card, or, with `version`, a text's new version that is on its page already. */
+	type ChatProposal = Proposal & { version?: { label: string; path: string } | null };
 	type ChatMessage = {
 		role: 'user' | 'assistant';
 		content: string;
@@ -34,7 +49,7 @@
 		 * Edits this turn suggested, each awaiting its own decision. A turn asked
 		 * to fix a field and rewrite a text proposes both, as two cards.
 		 */
-		proposals?: Proposal[];
+		proposals?: ChatProposal[];
 		/**
 		 * What the turn read before answering, in the user's terms (the agent's
 		 * turns only; see planning/ASSISTANT-AGENT.md). Shown as a line under
@@ -56,7 +71,7 @@
 		conversation_id: number;
 		title: string | null;
 		message_id: number;
-		proposals?: Proposal[];
+		proposals?: ChatProposal[];
 		reads?: { tool: string; label: string }[];
 		capabilityRecord?: CapabilityRecord;
 		readRecords?: ReadRecord[];
@@ -78,8 +93,20 @@
 	// itself lives below, with the profile it needs.
 	let isOpen = $derived(agentChatState.open);
 	$effect(() => {
-		if (isOpen) scrollToBottom();
+		if (!isOpen) return;
+		scrollToBottom();
+		focusInput();
 	});
+
+	restoreChatLayout();
+	let panel = $derived(chatPanel());
+	let desktop = $derived(isDesktopChat());
+	/** The chat has the page's place, with the past conversations beside it. */
+	let focused = $derived(desktop && agentChatState.mode === 'focus');
+	/** The conversation's reading width. Only focus is ever wider. */
+	const COLUMN = 'mx-auto w-full max-w-[760px]';
+	let panelEl = $state<HTMLElement>();
+	let launcherEl = $state<HTMLButtonElement>();
 
 	let messages = $state<ChatMessage[]>([]);
 	let conversationId = $state<number | null>(null);
@@ -119,13 +146,6 @@
 	let conversations = $state<ConversationSummary[]>([]);
 	let historyLoading = $state(false);
 
-	// Desktop-only: the panel grows once the user starts typing. Esc and
-	// outside-click step it back down (expanded → normal → closed) rather than
-	// closing outright. `suppressExpand` stops continued typing from re-growing
-	// it right after a step-down; it clears when the input loses focus.
-	let expanded = $state(false);
-	let suppressExpand = false;
-
 	// Label for the "the assistant can see this page" chip. Purely cosmetic — the
 	// context itself is resolved server-side from the route.
 	let pageContext = $derived((page.data as { chatContext?: { label?: string } }).chatContext);
@@ -152,6 +172,7 @@
 		}
 		if (current === lastProfileId) return;
 		lastProfileId = current;
+		conversations = [];
 		newChat();
 	});
 
@@ -160,10 +181,34 @@
 	// profile id, so consuming the one-shot before layout data resolved would
 	// spend it on a request that cannot be made and never retry.
 	let restored = false;
+	let restoring: Promise<void> | undefined;
 	$effect(() => {
 		if (!isOpen || restored || !profileId) return;
 		restored = true;
-		restoreFromPointer();
+		restoring = restoreFromPointer();
+	});
+
+	// A page's button asked something (askAssistant). Sent once the thread it
+	// continues is back, or it would start another one beside it.
+	$effect(() => {
+		const message = agentChatState.asked;
+		if (!isOpen || !profileId || message === null) return;
+		agentChatState.asked = null;
+		untrack(async () => {
+			view = 'chat';
+			await restoring;
+			if (!sending) await send(message);
+			else if (!input.trim()) input = message;
+		});
+	});
+
+	// A page's button wants the user to type here (openAssistant).
+	$effect(() => {
+		if (!agentChatState.typeHere) return;
+		untrack(() => {
+			view = 'chat';
+			focusInput();
+		});
 	});
 
 	/**
@@ -226,6 +271,86 @@
 		if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
 	}
 
+	/** Ready to type. Not on a phone, where it would throw the keyboard up. */
+	async function focusInput() {
+		await tick();
+		if (isDesktopChat()) panelEl?.querySelector('textarea')?.focus();
+	}
+
+	/**
+	 * Change the chat's size without losing the reader's place: another width
+	 * wraps every message differently, so the same scroll offset would show
+	 * another part of the conversation.
+	 */
+	async function keepPlace(change: () => void) {
+		const el = scrollEl;
+		if (!el) {
+			change();
+			await scrollToBottom();
+			return;
+		}
+		const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+		const offset = (node: Element) =>
+			node.getBoundingClientRect().top - el.getBoundingClientRect().top;
+		const reading = [...el.querySelectorAll('[data-message]')].find(
+			(node) => offset(node) + node.clientHeight > 0
+		);
+		const before = reading ? offset(reading) : 0;
+		change();
+		await tick();
+		if (atBottom) el.scrollTop = el.scrollHeight;
+		else if (reading) el.scrollTop += offset(reading) - before;
+	}
+
+	async function setMode(mode: ChatMode) {
+		await keepPlace(() => {
+			agentChatState.mode = mode;
+			// Focus lists the past conversations beside the chat instead.
+			view = 'chat';
+		});
+		rememberChatLayout();
+		focusInput();
+	}
+
+	// Going to another page is wanting to see it: the chat steps aside, or
+	// closes where it fills the screen. Not remembered as a choice of mode.
+	afterNavigate(({ from, to, type }) => {
+		if (type === 'enter' || !chatCoversPage()) return;
+		if (from?.url.pathname === to?.url.pathname) return;
+		if (isDesktopChat()) void keepPlace(() => (agentChatState.mode = 'side'));
+		else closeChat();
+	});
+
+	// The page behind keeps its scroll position, and its scrollbar would stand
+	// next to the chat's own.
+	$effect(() => {
+		if (!chatCoversPage()) return;
+		const root = document.documentElement;
+		root.style.overflow = 'hidden';
+		return () => (root.style.overflow = '');
+	});
+
+	/**
+	 * A link to a page of the app opens here, beside the chat. The markdown
+	 * renderer gives every link a new tab, which is right for the others.
+	 */
+	function openAppLinksHere(node: HTMLElement) {
+		async function onClick(e: MouseEvent) {
+			if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+			const link = (e.target as Element).closest<HTMLAnchorElement>('.agent-md a[href]');
+			if (!link || link.origin !== location.origin) return;
+			e.preventDefault();
+			const { href } = link;
+			const route = await match(new URL(href)).catch(() => null);
+			// The link is already resolved: the assistant wrote it, and `match` knows it.
+			// eslint-disable-next-line svelte/no-navigation-without-resolve
+			if (route?.id.startsWith('/(app)/')) await goto(href);
+			else window.open(href, '_blank', 'noopener');
+		}
+		node.addEventListener('click', onClick);
+		return () => node.removeEventListener('click', onClick);
+	}
+
 	function writePointer() {
 		if (!browser) return;
 		if (conversationId == null) {
@@ -271,11 +396,25 @@
 		await loadConversation(pointer.conversationId, { silent: true });
 	}
 
+	/**
+	 * Counts the threads this panel has shown, so an answer that arrives after
+	 * the reader moved to another conversation is not put into that one. The
+	 * same number drops a slow load that something newer overtook.
+	 */
+	let thread = 0;
+	function leaveThread() {
+		sending = false;
+		activity = null;
+		return ++thread;
+	}
+
 	async function loadConversation(id: number, opts?: { silent?: boolean }) {
 		if (!profileId) return;
+		const load = opts?.silent ? thread : leaveThread();
 		try {
 			const res = await fetch(`/api/ai/agent/conversations/${id}?profile_id=${profileId}`);
 			const data = await res.json().catch(() => null);
+			if (load !== thread || (opts?.silent && sending)) return;
 			if (!res.ok || !data?.success) {
 				if (res.status === 404) {
 					// The stored thread is gone — drop the pointer.
@@ -294,11 +433,12 @@
 			writePointer();
 			scrollToBottom();
 		} catch {
-			if (!opts?.silent) errorMsg = 'Could not load that conversation.';
+			if (!opts?.silent && load === thread) errorMsg = 'Could not load that conversation.';
 		}
 	}
 
 	function newChat() {
+		leaveThread();
 		conversationId = null;
 		messages = [];
 		input = '';
@@ -308,8 +448,16 @@
 		if (browser) localStorage.removeItem(POINTER_KEY);
 	}
 
-	async function openHistory() {
+	function openHistory() {
 		view = 'history';
+		loadHistory();
+	}
+
+	$effect(() => {
+		if (isOpen && focused && profileId) untrack(() => loadHistory());
+	});
+
+	async function loadHistory() {
 		historyLoading = true;
 		try {
 			const res = await fetch(`/api/ai/agent/conversations?profile_id=${profileId}`);
@@ -320,6 +468,16 @@
 		} finally {
 			historyLoading = false;
 		}
+	}
+
+	function startNewChat() {
+		newChat();
+		focusInput();
+	}
+
+	async function pickConversation(id: number) {
+		await loadConversation(id);
+		focusInput();
 	}
 
 	async function deleteConversation(id: number) {
@@ -336,19 +494,23 @@
 		}
 	}
 
-	async function send() {
-		const text = input.trim();
+	/** Send what is typed, or a message a page's button asks, which leaves the typing alone. */
+	async function send(asking?: string) {
+		const text = (asking ?? input).trim();
 		if (!text || sending) return;
 		if (!profileId) {
 			errorMsg = 'No profile selected.';
 			return;
 		}
 		errorMsg = '';
-		input = '';
-		const marks = pasted;
-		pasted = [];
+		const marks = asking === undefined ? pasted : [];
+		if (asking === undefined) {
+			input = '';
+			pasted = [];
+		}
 		messages = [...messages, { role: 'user', content: text }];
 		sending = true;
+		const asked = ++thread;
 		scrollToBottom();
 
 		try {
@@ -372,23 +534,33 @@
 				})
 			});
 			const data = res.headers.get('content-type')?.includes('text/event-stream')
-				? await readTurnStream(res)
+				? await readTurnStream(res, (step) => {
+						if (asked === thread) activity = step;
+					})
 				: await res.json().catch(() => null);
 			if (!res.ok || !data?.success) {
-				errorMsg = data?.message || 'The assistant could not respond.';
+				if (asked === thread) errorMsg = data?.message || 'The assistant could not respond.';
 				return;
 			}
-			await takeReply(data);
+			if (asked === thread) showReply(data);
+			// They went elsewhere and came back before it answered: the server
+			// has the whole thread, this panel only the part before the question.
+			else if (conversationId === data.conversation_id && !sending)
+				void loadConversation(data.conversation_id, { silent: true });
+			if (focused) void loadHistory();
+			await showLoggedEntries(data);
 		} catch {
-			errorMsg = 'Failed to reach the assistant. Please try again.';
+			if (asked === thread) errorMsg = 'Failed to reach the assistant. Please try again.';
 		} finally {
-			sending = false;
-			activity = null;
+			if (asked === thread) {
+				sending = false;
+				activity = null;
+			}
 		}
 	}
 
 	/** The reply, kept and shown, from the JSON body or the stream's last event. */
-	async function takeReply(data: ReplyPayload) {
+	function showReply(data: ReplyPayload) {
 		conversationId = data.conversation_id;
 		messages = [
 			...messages,
@@ -404,9 +576,17 @@
 		];
 		writePointer();
 		scrollToBottom();
-		// An entry logged without a click is already on the timeline, and the
-		// page behind the panel is very often that timeline.
-		if ((data.proposals ?? []).some((p: Proposal) => p.disposition === 'direct')) {
+	}
+
+	/**
+	 * An entry logged without a click is already on the timeline, and the page
+	 * beside the panel is very often that timeline.
+	 */
+	async function showLoggedEntries(data: ReplyPayload) {
+		// A version shows itself on its text's page, which follows the live stamp
+		// and waits while the user is editing there. This only saves the wait.
+		if ((data.proposals ?? []).some((p) => p.version)) void refreshLive();
+		if ((data.proposals ?? []).some((p) => p.disposition === 'direct')) {
 			await refreshAll();
 			afterAppliedChange();
 		}
@@ -420,7 +600,8 @@
 	 * the failure it would have answered with.
 	 */
 	async function readTurnStream(
-		res: Response
+		res: Response,
+		onStep: (activity: string) => void
 	): Promise<ReplyPayload | { success: false; message: string } | null> {
 		const reader = res.body?.getReader();
 		if (!reader) return null;
@@ -438,9 +619,9 @@
 				if (!line) continue;
 				const event = JSON.parse(line.slice('data: '.length)) as TurnEvent;
 				if (event.type === 'step') {
-					activity = STEP_LABELS[event.node] ?? activity;
+					if (STEP_LABELS[event.node]) onStep(STEP_LABELS[event.node]);
 				} else if (event.type === 'tool') {
-					if (event.status === 'started') activity = `${event.label}…`;
+					if (event.status === 'started') onStep(`${event.label}…`);
 				} else if (event.type === 'reply') {
 					return event as unknown as ReplyPayload;
 				} else if (event.type === 'error') {
@@ -460,41 +641,71 @@
 
 	function closeChat() {
 		agentChatState.open = false;
-		expanded = false;
-		suppressExpand = false;
 	}
 
-	/** Big screens only — the panel resizing would be pointless on mobile. */
-	function isDesktop() {
-		return browser && window.matchMedia('(min-width: 1024px)').matches;
-	}
-
-	function expandOnType() {
-		if (isDesktop() && !suppressExpand) expanded = true;
-	}
-
-	/** Esc / outside-click: shrink an expanded panel first, otherwise close. */
-	function stepDown() {
-		if (isDesktop() && expanded) {
-			expanded = false;
-			suppressExpand = true; // don't re-grow until the input is re-focused
+	/** Show a page the chat may be standing in front of, or on another one. */
+	async function openPage(path: string) {
+		if (page.url.pathname === path) {
+			if (isDesktopChat()) await setMode('side');
+			else closeChat();
 			return;
 		}
-		closeChat();
+		// The server wrote the path, from the row's own id.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
+		await goto(path);
 	}
 
-	function onWindowKeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape' && agentChatState.open) stepDown();
+	const shortcut = browser && /Mac|iP/.test(navigator.platform) ? '⌘J' : 'Ctrl+J';
+
+	/**
+	 * Ctrl/⌘+J opens the chat, and switches its mode once it is open. Esc steps
+	 * back from focus to the side panel. It closes the side panel only from
+	 * inside: the page beside it is in use, and has its own things to escape.
+	 */
+	async function onWindowKeydown(e: KeyboardEvent) {
+		if (e.key.toLowerCase() === 'j' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+			e.preventDefault();
+			if (!agentChatState.open) agentChatState.open = true;
+			else if (desktop) await setMode(focused ? 'side' : 'focus');
+			return;
+		}
+		if (e.key !== 'Escape' || !agentChatState.open || e.defaultPrevented) return;
+		if (focused) {
+			await setMode('side');
+		} else if (!desktop || panelEl?.contains(document.activeElement)) {
+			closeChat();
+			await tick();
+			launcherEl?.focus();
+		}
+	}
+
+	function setWidth(width: number) {
+		const fits = Math.min(panel.maxWidth, Math.max(MIN_PANEL_WIDTH, width));
+		void keepPlace(() => (agentChatState.width = fits));
+	}
+
+	function onHandleMove(e: PointerEvent & { currentTarget: HTMLElement }) {
+		if (!panelEl || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+		setWidth(panelEl.getBoundingClientRect().right - e.clientX);
+	}
+
+	function onHandleKey(e: KeyboardEvent) {
+		if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+		e.preventDefault();
+		setWidth(panel.width + (e.key === 'ArrowLeft' ? 20 : -20));
+		rememberChatLayout();
 	}
 </script>
 
-<svelte:window onkeydown={onWindowKeydown} />
+<svelte:window bind:innerWidth={agentChatState.windowWidth} onkeydown={onWindowKeydown} />
 
 <!-- Launcher — desktop only; on mobile the assistant opens from the menu -->
 {#if !isOpen}
 	<button
+		bind:this={launcherEl}
 		type="button"
 		onclick={() => (agentChatState.open = true)}
+		title="Your AI assistant ({shortcut})"
 		class="fixed right-6 bottom-6 z-40 hidden h-12 w-12 items-center justify-center rounded-full bg-[var(--dash-primary)] text-white opacity-60 shadow-lg transition-all hover:scale-105 hover:bg-[var(--dash-primary-hover)] hover:opacity-100 focus-visible:opacity-100 lg:flex"
 		aria-label="Open assistant"
 	>
@@ -502,255 +713,334 @@
 	</button>
 {/if}
 
-<!-- Panel -->
-{#if isOpen}
-	<!-- Click-catcher: closes the chat when clicking anywhere outside the panel -->
-	<button
-		type="button"
-		class="fixed inset-0 z-40 cursor-default"
-		onclick={stepDown}
-		aria-label="Close assistant"
-		tabindex="-1"
-	>
-	</button>
-	<div
-		class="fixed right-6 bottom-6 z-50 flex max-h-[min(70vh,640px)] w-96 flex-col rounded-xl bg-[var(--dash-card)] shadow-[0_0_30px_rgba(0,0,0,0.3)] ring-[3px] ring-[var(--dash-primary)]/60 transition-[width,max-height] duration-200 ease-out max-lg:inset-x-4 max-lg:bottom-24 max-lg:w-auto {expanded
-			? 'lg:max-h-[min(88vh,860px)] lg:w-[34rem]'
-			: ''}"
-	>
-		<!-- Header -->
-		<div
-			class="flex shrink-0 items-center justify-between border-b border-[var(--dash-border)] px-4 py-3"
-		>
-			<div class="flex min-w-0 items-center gap-2">
-				{#if view === 'history'}
-					<button
-						type="button"
-						onclick={() => (view = 'chat')}
-						class="-ml-1 p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
-						aria-label="Back to chat"
-					>
-						<FontAwesomeIcon icon={faChevronLeft} class="h-4 w-4" />
-					</button>
-					<h3 class="text-sm font-semibold text-[var(--dash-text)]">History</h3>
-				{:else}
-					<FontAwesomeIcon icon={faComments} class="h-4 w-4 text-[var(--dash-primary)]" />
-					<h3 class="text-sm font-semibold text-[var(--dash-text)]">Your AI assistant</h3>
-				{/if}
-			</div>
-			<div class="flex shrink-0 items-center gap-1">
-				{#if view === 'chat'}
-					<button
-						type="button"
-						onclick={newChat}
-						class="p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
-						aria-label="New chat"
-						title="New chat"
-					>
-						<FontAwesomeIcon icon={faPlus} class="h-4 w-4" />
-					</button>
-					<button
-						type="button"
-						onclick={openHistory}
-						class="p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
-						aria-label="Conversation history"
-						title="History"
-					>
-						<FontAwesomeIcon icon={faClockRotateLeft} class="h-4 w-4" />
-					</button>
-				{/if}
-				<button
-					type="button"
-					onclick={closeChat}
-					class="p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
-					aria-label="Close assistant"
-				>
-					<FontAwesomeIcon icon={faXmark} class="h-4 w-4" />
-				</button>
-			</div>
-		</div>
-
-		{#if view === 'history'}
-			<!-- History list -->
-			<div class="min-h-[120px] flex-1 overflow-y-auto px-2 py-2">
-				{#if historyLoading}
-					<p class="py-6 text-center text-sm text-[var(--dash-text-muted)]">Loading…</p>
-				{:else if conversations.length === 0}
-					<p class="py-6 text-center text-sm text-[var(--dash-text-muted)]">
-						No past conversations yet.
-					</p>
-				{:else}
-					{#each conversations as c (c.id)}
-						<div
-							class="group flex items-center gap-2 rounded-lg px-2 py-2 transition-colors hover:bg-[var(--dash-bg)] {c.id ===
-							conversationId
-								? 'bg-[var(--dash-bg)]'
-								: ''}"
-						>
-							<button
-								type="button"
-								onclick={() => loadConversation(c.id)}
-								class="min-w-0 flex-1 text-left"
-							>
-								<span class="block truncate text-sm text-[var(--dash-text)]">
-									{c.title || 'Untitled chat'}
-								</span>
-								<span class="block text-[11px] text-[var(--dash-text-muted)]">
-									{timeAgo(c.last_message_at)}
-								</span>
-							</button>
-							<button
-								type="button"
-								onclick={() => deleteConversation(c.id)}
-								class="shrink-0 p-1.5 text-[var(--dash-text-muted)] opacity-0 transition-all group-hover:opacity-100 hover:text-[var(--dash-error)]"
-								aria-label="Delete conversation"
-								title="Delete"
-							>
-								<FontAwesomeIcon icon={faTrash} class="h-3.5 w-3.5" />
-							</button>
-						</div>
-					{/each}
-				{/if}
-			</div>
+{#snippet historyList()}
+	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
+		{#if historyLoading && conversations.length === 0}
+			<p class="py-6 text-center text-sm text-[var(--dash-text-muted)]">Loading…</p>
+		{:else if conversations.length === 0}
+			<p class="py-6 text-center text-sm text-[var(--dash-text-muted)]">
+				No past conversations yet.
+			</p>
 		{:else}
-			<!-- Page-awareness hint, plus the thread's id: the handle to quote when
+			{#each conversations as c (c.id)}
+				<div
+					class="group flex items-center gap-2 rounded-lg px-2 py-2 transition-colors hover:bg-[var(--dash-bg)] {c.id ===
+					conversationId
+						? 'bg-[var(--dash-bg)]'
+						: ''}"
+				>
+					<button
+						type="button"
+						onclick={() => pickConversation(c.id)}
+						aria-current={c.id === conversationId}
+						class="min-w-0 flex-1 text-left"
+					>
+						<span class="block truncate text-sm text-[var(--dash-text)]">
+							{c.title || 'Untitled chat'}
+						</span>
+						<span class="block text-[11px] text-[var(--dash-text-muted)]">
+							{timeAgo(c.last_message_at)}
+						</span>
+					</button>
+					<button
+						type="button"
+						onclick={() => deleteConversation(c.id)}
+						class="shrink-0 p-1.5 text-[var(--dash-text-muted)] opacity-0 transition-all group-hover:opacity-100 hover:text-[var(--dash-error)] focus-visible:opacity-100 max-lg:opacity-100"
+						aria-label="Delete conversation"
+						title="Delete"
+					>
+						<FontAwesomeIcon icon={faTrash} class="h-3.5 w-3.5" />
+					</button>
+				</div>
+			{/each}
+		{/if}
+	</div>
+{/snippet}
+
+<!-- Panel: beside the page, in its place (focus), or the whole screen (below lg) -->
+{#if isOpen}
+	<aside
+		bind:this={panelEl}
+		aria-label="Your AI assistant"
+		class="fixed top-[var(--imp-offset,0px)] right-0 bottom-0 z-50 flex bg-[var(--dash-card)] lg:top-[calc(65px+var(--imp-offset,0px))] lg:z-30 {chatCoversPage()
+			? 'left-0 lg:left-56'
+			: 'border-l border-[var(--dash-border)]'} {chatCoversPage() || panel.pushes
+			? ''
+			: 'shadow-[0_0_30px_rgba(0,0,0,0.3)]'}"
+		style:width={chatCoversPage() ? undefined : `${panel.width}px`}
+	>
+		{#if focused}
+			<div class="flex w-60 shrink-0 flex-col border-r border-[var(--dash-border)]">
+				<div class="shrink-0 px-2 pt-3">
+					<button
+						type="button"
+						onclick={startNewChat}
+						class="flex w-full items-center gap-2 rounded-lg border border-[var(--dash-border)] px-3 py-2 text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
+					>
+						<FontAwesomeIcon icon={faPlus} class="h-3.5 w-3.5" />
+						New chat
+					</button>
+				</div>
+				{@render historyList()}
+			</div>
+		{:else if desktop}
+			<!-- A separator that can be moved is a control, by ARIA's own definition -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+			<div
+				role="separator"
+				aria-orientation="vertical"
+				aria-label="Resize the assistant"
+				aria-valuemin={MIN_PANEL_WIDTH}
+				aria-valuemax={panel.maxWidth}
+				aria-valuenow={panel.width}
+				tabindex="0"
+				title="Drag to resize, double-click to reset"
+				class="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize touch-none transition-colors hover:bg-[var(--dash-primary)]/40 focus-visible:bg-[var(--dash-primary)]/40 focus-visible:outline-none active:bg-[var(--dash-primary)]/60"
+				onpointerdown={(e) => {
+					e.preventDefault();
+					e.currentTarget.setPointerCapture(e.pointerId);
+				}}
+				onpointermove={onHandleMove}
+				onlostpointercapture={rememberChatLayout}
+				ondblclick={() => {
+					setWidth(DEFAULT_PANEL_WIDTH);
+					rememberChatLayout();
+				}}
+				onkeydown={onHandleKey}
+			></div>
+		{/if}
+		<div class="flex min-w-0 flex-1 flex-col">
+			<!-- Header -->
+			<div
+				class="flex shrink-0 items-center justify-between border-b border-[var(--dash-border)] px-4 py-3"
+			>
+				<div class="flex min-w-0 items-center gap-2">
+					{#if view === 'history'}
+						<button
+							type="button"
+							onclick={() => (view = 'chat')}
+							class="-ml-1 p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
+							aria-label="Back to chat"
+						>
+							<FontAwesomeIcon icon={faChevronLeft} class="h-4 w-4" />
+						</button>
+						<h3 class="text-sm font-semibold text-[var(--dash-text)]">History</h3>
+					{:else}
+						<FontAwesomeIcon icon={faComments} class="h-4 w-4 text-[var(--dash-primary)]" />
+						<h3 class="text-sm font-semibold text-[var(--dash-text)]">Your AI assistant</h3>
+					{/if}
+				</div>
+				<div class="flex shrink-0 items-center gap-1">
+					{#if view === 'chat' && !focused}
+						<button
+							type="button"
+							onclick={startNewChat}
+							class="p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
+							aria-label="New chat"
+							title="New chat"
+						>
+							<FontAwesomeIcon icon={faPlus} class="h-4 w-4" />
+						</button>
+						<button
+							type="button"
+							onclick={openHistory}
+							class="p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
+							aria-label="Conversation history"
+							title="History"
+						>
+							<FontAwesomeIcon icon={faClockRotateLeft} class="h-4 w-4" />
+						</button>
+					{/if}
+					{#if desktop}
+						<button
+							type="button"
+							onclick={() => setMode(focused ? 'side' : 'focus')}
+							class="p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
+							aria-label={focused ? 'Show the chat beside the page' : 'Focus on the chat'}
+							title="{focused ? 'Show beside the page' : 'Focus on the chat'} ({shortcut})"
+						>
+							<!-- Two icons, since the component does not redraw when its icon changes -->
+							{#if focused}
+								<FontAwesomeIcon icon={faDownLeftAndUpRightToCenter} class="h-4 w-4" />
+							{:else}
+								<FontAwesomeIcon icon={faUpRightAndDownLeftFromCenter} class="h-4 w-4" />
+							{/if}
+						</button>
+					{/if}
+					<button
+						type="button"
+						onclick={closeChat}
+						class="p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
+						aria-label="Close assistant"
+					>
+						<FontAwesomeIcon icon={faXmark} class="h-4 w-4" />
+					</button>
+				</div>
+			</div>
+
+			{#if view === 'history'}
+				{@render historyList()}
+			{:else}
+				<!-- Page-awareness hint, plus the thread's id: the handle to quote when
            reporting a bad answer, and what `agent_messages.conversation_id`
            is keyed on when digging one up. Absent until the first reply,
            because until then there is no stored conversation. -->
-			{#if pageContext?.label || conversationId != null}
+				{#if pageContext?.label || conversationId != null}
+					<div
+						class="shrink-0 border-b border-[var(--dash-border)] text-[11px] text-[var(--dash-text-muted)]"
+					>
+						<div class="{COLUMN} flex items-center gap-3 px-4 py-1.5">
+							{#if pageContext?.label}
+								<span class="truncate">
+									Looking at: <span class="text-[var(--dash-text-secondary)]">
+										{pageContext.label}
+									</span>
+								</span>
+							{/if}
+							{#if conversationId != null}
+								<span class="ml-auto shrink-0">
+									<CopyButton
+										text={String(conversationId)}
+										label="#{conversationId}"
+										size="sm"
+										title="Conversation ID — copy it to refer to this chat"
+									/>
+								</span>
+							{/if}
+						</div>
+					</div>
+				{/if}
+
+				<!-- Messages -->
 				<div
-					class="flex shrink-0 items-center gap-3 border-b border-[var(--dash-border)] px-4 py-1.5 text-[11px] text-[var(--dash-text-muted)]"
+					bind:this={scrollEl}
+					{@attach openAppLinksHere}
+					class="min-h-0 flex-1 overflow-y-auto overscroll-contain"
 				>
-					{#if pageContext?.label}
-						<span class="truncate">
-							Looking at: <span class="text-[var(--dash-text-secondary)]">{pageContext.label}</span>
-						</span>
-					{/if}
-					{#if conversationId != null}
-						<span class="ml-auto shrink-0">
-							<CopyButton
-								text={String(conversationId)}
-								label="#{conversationId}"
-								size="sm"
-								title="Conversation ID — copy it to refer to this chat"
-							/>
-						</span>
-					{/if}
+					<div class="{COLUMN} space-y-3 px-4 py-3">
+						{#if messages.length === 0}
+							<div class="py-6 text-sm text-[var(--dash-text-muted)]">
+								<p class="text-center">
+									Ask me anything about your job search — your profile, this page, or what to do
+									next.
+								</p>
+								{#if abilities.length}
+									<p class="mt-4 text-xs">
+										On this page I can also suggest changes for you to apply:
+									</p>
+									<ul class="mt-1.5 space-y-1 text-xs">
+										{#each abilities as ability (ability.capability)}
+											<li class="flex gap-1.5">
+												<span aria-hidden="true">•</span>
+												<span>{ability.title}</span>
+											</li>
+										{/each}
+									</ul>
+								{/if}
+								<p class="mt-4 text-center text-xs">
+									<a
+										href={resolve('guide')}
+										class="underline underline-offset-2 hover:text-[var(--dash-text-secondary)]"
+									>
+										What Smart Job Seeker can do
+									</a>
+								</p>
+							</div>
+						{/if}
+						{#each messages as msg, i (i)}
+							{#if msg.role === 'user'}
+								<div class="flex justify-end" data-message>
+									<div
+										class="max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--dash-primary)] px-3 py-2 text-sm whitespace-pre-wrap text-white"
+									>
+										{msg.content}
+									</div>
+								</div>
+							{:else}
+								<div class="flex justify-start" data-message>
+									<div class="max-w-[90%] min-w-0">
+										<div
+											class="agent-md rounded-2xl rounded-bl-sm bg-[var(--dash-bg)] px-3 py-2 text-sm text-[var(--dash-text)]"
+										>
+											<!-- Assistant output. renderSafeMarkdown escapes raw HTML and allowlists link -->
+											<!-- schemes. -->
+											<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+											{@html renderSafeMarkdown(msg.content)}
+										</div>
+										{#each msg.proposals ?? [] as proposal (proposal.id)}
+											{#if proposal.version}
+												<VersionReceipt
+													version={proposal.version}
+													text={proposal.target.label}
+													onOpen={openPage}
+												/>
+											{:else}
+												<ProposalCard {proposal} />
+											{/if}
+										{/each}
+										{#if msg.reads?.length}
+											<p class="mt-1 px-1 text-[11px] text-[var(--dash-text-muted)]">
+												Read: {msg.reads.map((read) => read.label).join(' · ')}
+											</p>
+										{/if}
+										<CapabilityTrace
+											record={msg.capabilityRecord ?? null}
+											reads={msg.readRecords ?? null}
+										/>
+									</div>
+								</div>
+							{/if}
+						{/each}
+						{#if sending}
+							<div class="flex justify-start">
+								<div
+									class="rounded-2xl rounded-bl-sm bg-[var(--dash-bg)] px-3 py-2 text-sm text-[var(--dash-text-muted)]"
+								>
+									{activity ?? 'Thinking…'}
+								</div>
+							</div>
+						{/if}
+					</div>
+				</div>
+
+				{#if errorMsg}
+					<p class="{COLUMN} shrink-0 px-4 pb-1 text-xs text-[var(--dash-error)]">
+						{errorMsg}
+					</p>
+				{/if}
+
+				<!-- Input. The note under it is the AI Act Art. 50 disclosure: the
+			     person is told, every time, that the other side is an AI. -->
+				<div class="shrink-0 border-t border-[var(--dash-border)]">
+					<div class="{COLUMN} flex items-end gap-2 px-3 pt-3 pb-1">
+						<AutoGrowTextarea
+							bind:value={input}
+							onkeydown={onKeydown}
+							onpaste={(e: ClipboardEvent) => markPasted(e.clipboardData?.getData('text/plain'))}
+							ondrop={(e: DragEvent) => markPasted(e.dataTransfer?.getData('text/plain'))}
+							placeholder="Ask your assistant…"
+							minRows={focused ? 2 : 1}
+							maxRows={focused ? 14 : 5}
+							class="flex-1 rounded-lg border border-[var(--dash-border)] bg-transparent px-3 py-2 text-sm text-[var(--dash-text)] placeholder-[var(--dash-text-muted)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
+						/>
+						<button
+							type="button"
+							onclick={() => send()}
+							disabled={sending || !input.trim()}
+							class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--dash-primary)] text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+							aria-label="Send"
+						>
+							<FontAwesomeIcon icon={faPaperPlane} class="h-3.5 w-3.5" />
+						</button>
+					</div>
+					<p class="{COLUMN} px-4 pb-2 text-[11px] text-[var(--dash-text-muted)]">
+						You are talking to an AI. Its answers can be wrong, so check them before you rely on
+						them.
+					</p>
 				</div>
 			{/if}
-
-			<!-- Messages -->
-			<div bind:this={scrollEl} class="min-h-[120px] flex-1 space-y-3 overflow-y-auto px-4 py-3">
-				{#if messages.length === 0}
-					<div class="py-6 text-sm text-[var(--dash-text-muted)]">
-						<p class="text-center">
-							Ask me anything about your job search — your profile, this page, or what to do next.
-						</p>
-						{#if abilities.length}
-							<p class="mt-4 text-xs">On this page I can also suggest changes for you to apply:</p>
-							<ul class="mt-1.5 space-y-1 text-xs">
-								{#each abilities as ability (ability.capability)}
-									<li class="flex gap-1.5">
-										<span aria-hidden="true">•</span>
-										<span>{ability.title}</span>
-									</li>
-								{/each}
-							</ul>
-						{/if}
-						<p class="mt-4 text-center text-xs">
-							<a
-								href={resolve('guide')}
-								class="underline underline-offset-2 hover:text-[var(--dash-text-secondary)]"
-							>
-								What Smart Job Seeker can do
-							</a>
-						</p>
-					</div>
-				{/if}
-				{#each messages as msg, i (i)}
-					{#if msg.role === 'user'}
-						<div class="flex justify-end">
-							<div
-								class="max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--dash-primary)] px-3 py-2 text-sm whitespace-pre-wrap text-white"
-							>
-								{msg.content}
-							</div>
-						</div>
-					{:else}
-						<div class="flex justify-start">
-							<div class="max-w-[90%] min-w-0">
-								<div
-									class="agent-md rounded-2xl rounded-bl-sm bg-[var(--dash-bg)] px-3 py-2 text-sm text-[var(--dash-text)]"
-								>
-									<!-- Assistant output. renderSafeMarkdown escapes raw HTML and allowlists link -->
-									<!-- schemes. -->
-									<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-									{@html renderSafeMarkdown(msg.content)}
-								</div>
-								{#each msg.proposals ?? [] as proposal (proposal.id)}
-									<ProposalCard {proposal} />
-								{/each}
-								{#if msg.reads?.length}
-									<p class="mt-1 px-1 text-[11px] text-[var(--dash-text-muted)]">
-										Read: {msg.reads.map((read) => read.label).join(' · ')}
-									</p>
-								{/if}
-								<CapabilityTrace
-									record={msg.capabilityRecord ?? null}
-									reads={msg.readRecords ?? null}
-								/>
-							</div>
-						</div>
-					{/if}
-				{/each}
-				{#if sending}
-					<div class="flex justify-start">
-						<div
-							class="rounded-2xl rounded-bl-sm bg-[var(--dash-bg)] px-3 py-2 text-sm text-[var(--dash-text-muted)]"
-						>
-							{activity ?? 'Thinking…'}
-						</div>
-					</div>
-				{/if}
-			</div>
-
-			{#if errorMsg}
-				<p class="shrink-0 px-4 pb-1 text-xs text-[var(--dash-error)]">
-					{errorMsg}
-				</p>
-			{/if}
-
-			<!-- Input. The note under it is the AI Act Art. 50 disclosure: the
-			     person is told, every time, that the other side is an AI. -->
-			<div
-				class="flex shrink-0 items-end gap-2 border-t border-[var(--dash-border)] px-3 pt-3 pb-1"
-			>
-				<AutoGrowTextarea
-					bind:value={input}
-					onkeydown={onKeydown}
-					oninput={expandOnType}
-					onpaste={(e: ClipboardEvent) => markPasted(e.clipboardData?.getData('text/plain'))}
-					ondrop={(e: DragEvent) => markPasted(e.dataTransfer?.getData('text/plain'))}
-					onblur={() => (suppressExpand = false)}
-					placeholder="Ask your assistant…"
-					maxRows={5}
-					class="flex-1 rounded-lg border border-[var(--dash-border)] bg-transparent px-3 py-2 text-sm text-[var(--dash-text)] placeholder-[var(--dash-text-muted)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-				/>
-				<button
-					type="button"
-					onclick={send}
-					disabled={sending || !input.trim()}
-					class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--dash-primary)] text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
-					aria-label="Send"
-				>
-					<FontAwesomeIcon icon={faPaperPlane} class="h-3.5 w-3.5" />
-				</button>
-			</div>
-			<p class="shrink-0 px-4 pb-2 text-[11px] text-[var(--dash-text-muted)]">
-				You are talking to an AI. Its answers can be wrong, so check them before you rely on them.
-			</p>
-		{/if}
-	</div>
+		</div>
+	</aside>
 {/if}
 
 <style>

@@ -3,15 +3,17 @@
 	import type { ActionData, PageData } from './$types';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
-	import { goto, refreshAll } from '$app/navigation';
-	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { navigating, page } from '$app/state';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faArrowLeft, faCheck, faPaperPlane, faTrash } from '@fortawesome/free-solid-svg-icons';
 	import { track } from '#lib/tools/analytics.ts';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
 	import ConfirmModal from '../../../../profile/components/ConfirmModal.svelte';
 	import { LETTER_TYPE_LABELS, letterLabel } from '#lib/texts/letter-label.ts';
-	import type { DeleteScope, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
+	import TextStatus from '../../../components/TextStatus.svelte';
+	import { letterHasMarks, markedEntries, textStatus } from '#lib/texts/text-marks.ts';
+	import { textEditor, turnLabels } from '../../../../components/text-editor';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -29,16 +31,6 @@
 		'This cannot be undone.';
 
 	const letterTypes = LETTER_TYPE_LABELS;
-
-	const LETTER_LABELS: TurnLabels = {
-		manual_edit: 'Manual edit',
-		ai_generation: 'AI assisted letter',
-		ai_advice: 'AI recommendations',
-		ai_review: 'AI review',
-		ai_revision: 'AI revised letter',
-		agent_revision: 'Connected app revised letter',
-		agent_draft: 'Connected app drafted letter'
-	};
 
 	let typeLabel = $derived(letterTypes[letter.letter_type] || letter.letter_type);
 	let placeholder = $derived(`Write your ${typeLabel.toLowerCase()} here...`);
@@ -83,15 +75,36 @@
 	});
 	let nameDirty = $derived(name.trim() !== (data.letter.title ?? ''));
 
-	/** Create the DB record for a new letter and navigate to the real URL. Returns the new letter ID. */
-	async function ensureLetterExists(): Promise<number> {
-		if (!isNew) return letter.id;
+	// Which text the timeline is on. A letter created under it is still the same
+	// one, so what is being typed stays where it is.
+	let createdId = $state<number | null>(null);
+	let textKey = $derived(isNew || letter.id === createdId ? 'new' : letter.id);
 
+	let creating: Promise<number> | null = null;
+	/**
+	 * Create the DB record for a new letter and navigate to the real URL. Returns
+	 * the new letter ID. A draft being stored and a button can both ask for it.
+	 */
+	function ensureLetterExists(): Promise<number> {
+		if (!isNew) return Promise.resolve(letter.id);
+		creating ??= createLetter().catch((e) => {
+			creating = null;
+			throw e;
+		});
+		return creating;
+	}
+
+	/** Still on the new letter of this application, and not on the way out. */
+	const stillHere = (application: string) =>
+		!navigating.to && page.params.letterId === 'new' && page.params.id === application;
+
+	async function createLetter(): Promise<number> {
+		const application = appId;
 		const response = await fetch('/api/ai/letters/create', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
-				applicationId: parseInt(appId),
+				applicationId: parseInt(application),
 				letterType: letter.letter_type
 			})
 		});
@@ -100,146 +113,43 @@
 			throw new Error(result.message || 'Failed to create letter');
 		}
 
-		// Navigate to the real URL so subsequent actions and page data work
+		// Leaving the page stores what was typed, which is what makes the letter then.
+		// Going to it would take the user back from where they went.
+		if (!stillHere(application)) return result.letterId;
+
+		createdId = result.letterId;
+		// Navigate to the real URL so subsequent actions and page data work. The
+		// user may be typing: the caret and the page stay where they are.
 		await goto(
 			resolve('/(app)/applications/[id]/texts/[letterId]', {
-				id: String(appId),
+				id: application,
 				letterId: String(result.letterId)
 			}),
 			{
-				replace: true
+				replace: true,
+				reset: false
 			}
 		);
+		creating = null;
 		return result.letterId;
 	}
 
-	async function apiGenerate(
-		letterId: number,
-		mode: 'generate' | 'advice' | 'review' | 'auto',
-		instructions?: string
-	) {
-		const res = await fetch(`/api/ai/letters/${letterId}/generate`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ mode, ...(instructions ? { instructions } : {}) })
-		});
-		const result = await res.json();
-		if (!result.success) throw new Error(result.message || 'Generation failed');
-	}
+	// A cheat sheet is never finished or sent: one of its versions is in use.
+	let marks = $derived(letterHasMarks(letter.letter_type));
+	let status = $derived(textStatus(letter.content, markedEntries(conversation)));
 
-	async function apiFollowup(
-		letterId: number,
-		text: string,
-		updateContent: boolean,
-		mode?: 'feedback' | 'review' | 'apply_advice',
-		replaceVersionId?: number
-	) {
-		const res = await fetch(`/api/ai/letters/${letterId}/followup`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				followupRequest: text,
-				includeOriginalContext: true,
-				updateContent,
-				...(mode ? { mode } : {}),
-				...(replaceVersionId ? { replaceVersionId } : {})
-			})
-		});
-		const result = await res.json();
-		if (!result.success) throw new Error(result.message || 'Follow-up failed');
-	}
-
-	// POST a form action and throw if it didn't succeed, so callers (wrapped in the
-	// timeline's run()) surface the failure instead of silently doing nothing.
-	async function postAction(letterId: number, action: string, fd: FormData) {
-		const res = await fetch(`/applications/${appId}/texts/${letterId}?/${action}`, {
-			method: 'POST',
-			headers: { 'x-sveltekit-action': 'true' },
-			body: fd
-		});
-		const result = await res.json().catch(() => null);
-		if (result?.type !== 'success') {
-			throw new Error("That change couldn't be saved — please try again.");
-		}
-	}
-
-	async function apiSaveContent(letterId: number, content: string, deleteAfterVersionId?: number) {
-		const fd = new FormData();
-		fd.set('content', content);
-		fd.set('status', letter.status || 'draft');
-		fd.set('source', 'manual_edit');
-		if (deleteAfterVersionId) {
-			fd.set('deleteAfterVersionId', String(deleteAfterVersionId));
-		}
-		await postAction(letterId, 'update', fd);
-	}
-
-	// ---- Timeline callbacks (persist + invalidate; throw a message on failure) ----
-
-	async function onGenerate(mode: 'generate' | 'advice' | 'auto', instructions?: string) {
-		const letterId = await ensureLetterExists();
-		await apiGenerate(letterId, mode, instructions);
-		// Activation funnel: count fresh drafts — explicit "generate" and any "auto"
-		// turn (which may draft or just advise; close enough for activation).
-		if (mode === 'generate' || mode === 'auto') track('ai_letter_generated');
-		await refreshAll();
-	}
-
-	async function onReview(content: string) {
-		const letterId = await ensureLetterExists();
-		// Only save if the content differs from the latest version (avoid dupes)
-		const latestContent = conversation.findLast((e) => e.content)?.content;
-		if (content !== latestContent) {
-			await apiSaveContent(letterId, content);
-			await refreshAll();
-		}
-		if (letter.ai_chat_id) {
-			await apiFollowup(
-				letterId,
-				'Please review my letter and give me concise feedback: what works well, what could be improved, and any specific suggestions.',
-				false,
-				'review'
-			);
-		} else {
-			await apiGenerate(letterId, 'review');
-		}
-		await refreshAll();
-	}
-
-	async function onSendFollowup(
-		text: string,
-		opts: { updateContent: boolean; replaceVersionId?: number; mode?: 'apply_advice' }
-	) {
-		const letterId = await ensureLetterExists();
-		await apiFollowup(letterId, text, opts.updateContent, opts.mode, opts.replaceVersionId);
-		await refreshAll();
-	}
-
-	async function onSaveVersion(content: string, opts: { deleteAfterVersionId?: number }) {
-		const letterId = await ensureLetterExists();
-		await apiSaveContent(letterId, content, opts.deleteAfterVersionId);
-		await refreshAll();
-	}
-
-	// Non-destructive: make a chosen version the live letter without trimming.
-	async function onApplyVersion(content: string) {
-		if (isNew) return;
-		const fd = new FormData();
-		fd.set('content', content);
-		await postAction(letter.id, 'applyVersion', fd);
-		await refreshAll();
-	}
-
-	// Remove one entry from the version trail, rewinding the thread to just
-	// before it. 'response' keeps the message that produced it.
-	async function onDelete(versionId: number, scope: DeleteScope) {
-		if (isNew) return;
-		const fd = new FormData();
-		fd.set('versionId', String(versionId));
-		fd.set('scope', scope);
-		await postAction(letter.id, 'deleteEntry', fd);
-		await refreshAll();
-	}
+	const editor = textEditor({
+		api: 'letters',
+		id: () => letter.id,
+		page: (id) => `/applications/${appId}/texts/${id}`,
+		noun: () => typeLabel.toLowerCase(),
+		marks: () => marks,
+		conversation: () => conversation,
+		aiChatId: () => letter.ai_chat_id,
+		ensureExists: ensureLetterExists,
+		// Activation funnel: count fresh drafts.
+		onDraft: () => track('ai_letter_generated')
+	});
 
 	function formatDate(date: Date | string | null): string {
 		if (!date) return '';
@@ -294,15 +204,7 @@
 				</form>
 			{/if}
 			<div class="mt-1 flex items-center gap-3">
-				<span
-					class="rounded-full px-2 py-0.5 text-xs capitalize {letter.status === 'ready'
-						? 'bg-[var(--dash-success-light)] text-[var(--dash-success)]'
-						: letter.status === 'sent'
-							? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
-							: 'bg-[var(--dash-bg)] text-[var(--dash-text-muted)]'}"
-				>
-					{letter.status}
-				</span>
+				{#if marks && status !== 'empty'}<TextStatus {status} />{/if}
 				{#if letter.date_updated || letter.date_created}
 					<span class="text-sm text-[var(--dash-text-secondary)]">
 						{formatDate(letter.date_updated || letter.date_created)}
@@ -369,22 +271,28 @@
 		</div>
 	{/if}
 
-	<ConversationTimeline
-		{conversation}
-		aiChatId={letter.ai_chat_id}
-		{placeholder}
-		labels={LETTER_LABELS}
-		{onGenerate}
-		{onReview}
-		{onSendFollowup}
-		{onSaveVersion}
-		{onApplyVersion}
-		{onDelete}
-		currentContent={letter.content}
-		applyNoun={typeLabel.toLowerCase()}
-		autoMode={true}
-		generating={data.generating}
-	/>
+	<!-- Per text: its draft and open editor are its own. -->
+	{#key textKey}
+		<ConversationTimeline
+			{conversation}
+			aiChatId={letter.ai_chat_id}
+			{placeholder}
+			labels={turnLabels('letter')}
+			{...editor.steps(data.assistantWrites)}
+			currentContent={letter.content}
+			applyNoun={typeLabel.toLowerCase()}
+			sentByHand={letter.letter_type !== 'email'}
+			applicationSentOn={data.application.application_sent_date}
+			autoMode={true}
+			generating={data.generating}
+			draftSource={{
+				kind: 'letter',
+				id: isNew ? null : letter.id,
+				stored: data.draft,
+				create: ensureLetterExists
+			}}
+		/>
+	{/key}
 </div>
 
 <!-- Delete Confirmation Modal -->

@@ -47,6 +47,13 @@ vi.mock('#lib/server/profile/write.ts', () => ({
 	readOwnedRows: (name: string) => Promise.resolve(sectionRows[name] ?? [])
 }));
 
+// The open text has its own tests; here, only when the route asks for it.
+const mockOpenText = vi.fn();
+vi.mock('../open-text', () => ({
+	UNSTARTED_TEXT: 'NOT STARTED',
+	resolveOpenText: (...a: unknown[]) => mockOpenText(...a)
+}));
+
 import {
 	admissionOrder,
 	CHAT_BUDGET_CHARS,
@@ -72,6 +79,8 @@ beforeEach(() => {
 	sectionRows = {};
 	mockResolveCapabilities.mockReset();
 	mockResolveCapabilities.mockResolvedValue([]);
+	mockOpenText.mockReset();
+	mockOpenText.mockResolvedValue(null);
 });
 
 describe('admissionOrder', () => {
@@ -1110,5 +1119,78 @@ describe('sections the message reaches for', () => {
 		]);
 
 		expect(capabilities.map((c) => c.capability)).toContain('edit_language');
+	});
+});
+
+describe('the text open on its own page', () => {
+	const LETTER = '/(app)/applications/[id]/texts/[letterId]';
+	const live = {
+		capability: 'add_letter_version',
+		targets: [{ id: 3, label: 'Cover letter' }],
+		current: { text: '' }
+	};
+	const ask = (routeId: string, params: Record<string, string>, writesOpenText = true) => {
+		applicationRow = { id: 16, job: 5 };
+		return resolveChatContext({
+			routeId,
+			params,
+			message: 'make it shorter',
+			profileId: 12,
+			isStaff: false,
+			writesOpenText
+		});
+	};
+
+	it('is read for the application in the route, and its verb comes first', async () => {
+		mockOpenText.mockResolvedValue({ live, prompt: 'OPEN TEXT' });
+		const { capabilities, openText } = await ask(LETTER, { id: '16', letterId: '3' });
+		expect(mockOpenText).toHaveBeenCalledWith(
+			'letter',
+			3,
+			16,
+			expect.objectContaining({ profileId: 12 })
+		);
+		expect(openText).toBe('OPEN TEXT');
+		expect(capabilities[0]).toEqual(live);
+	});
+
+	it('is an answer on a question’s page', async () => {
+		await ask('/(app)/applications/[id]/texts/questions/[qid]', { id: '16', qid: '8' });
+		expect(mockOpenText).toHaveBeenCalledWith('question', 8, 16, expect.anything());
+	});
+
+	it.each([
+		['/(app)/profile/(data)/stories/[id]', 'story'],
+		['/(app)/profile/(data)/cheat-sheets/[id]', 'cheat_sheet'],
+		['/(app)/profile/posts/[id]', 'post']
+	])('is on %s with no application, and brings what it is about', async (route, kind) => {
+		const pinned = { kind: 'side_project', id: 5 };
+		mockOpenText.mockResolvedValue({
+			live,
+			prompt: 'OPEN TEXT',
+			topic: 'Moving off cron',
+			context: { excludePostId: 3, sourceOptions: { projects: { pinned } } }
+		});
+		const { context, openText } = await ask(route, { id: '3' });
+		expect(mockOpenText).toHaveBeenCalledWith(kind, 3, null, expect.anything());
+		expect(openText).toBe('OPEN TEXT');
+		expect(context.query?.text).toContain('Moving off cron');
+		expect(context.excludePostId).toBe(3);
+		expect(context.sourceOptions).toMatchObject({
+			projects: { pinned },
+			directives: { consumer: 'chat' }
+		});
+	});
+
+	it('says a new letter is not started', async () => {
+		const { openText } = await ask(LETTER, { id: '16', letterId: 'new' });
+		expect(openText).toBe('NOT STARTED');
+		expect(mockOpenText).not.toHaveBeenCalled();
+	});
+
+	it('is left out for the chat that cannot write it, and on other pages', async () => {
+		expect((await ask(LETTER, { id: '16', letterId: '3' }, false)).openText).toBe('');
+		expect((await ask('/(app)/applications/[id]', { id: '16' })).openText).toBe('');
+		expect(mockOpenText).not.toHaveBeenCalled();
 	});
 });

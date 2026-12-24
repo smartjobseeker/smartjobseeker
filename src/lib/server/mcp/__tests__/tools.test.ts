@@ -627,9 +627,9 @@ describe('the version verbs', () => {
 		expect(new Set(fields).size).toBe(fields.length);
 	});
 
-	it('says in every contract that the text does not change', () => {
+	it('says in every contract that no version goes', () => {
 		for (const kind of kinds) {
-			expect(CAPABILITIES[`add_${kind}_version`].contract, kind).toMatch(/does not change the/i);
+			expect(CAPABILITIES[`add_${kind}_version`].contract, kind).toMatch(/removes none/);
 		}
 	});
 

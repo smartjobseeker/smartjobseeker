@@ -28,8 +28,8 @@ export interface Decision {
 export interface LastRun {
 	/** Which ranker produced the scores — 'lexical' means the embeddings failed. */
 	ranker: string;
-	/** Pages it was aimed at. */
-	targetPages: number;
+	/** Pages a resume was aimed at; null for a CV, which has no page limit. */
+	targetPages: number | null;
 	/** Pages it renders to, or null when the renderer could not answer. */
 	pages: number | null;
 }

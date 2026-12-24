@@ -22,7 +22,8 @@ import {
 import type { GenerationContextOption } from './generation-context';
 import { buildConversationMessages } from './conversation-messages';
 import { CHEATSHEET_VERSIONS, ensureBaselineVersion, recordVersion } from './entity-versions';
-import { buildSheetContext, CHEATSHEET_PROFILE_FIELDS } from './profile-cheatsheet';
+import { CHEATSHEET_PROFILE_FIELDS } from './profile-cheatsheet';
+import { buildSheetContext } from './text-about';
 import { htmlToMarkdown } from '#lib/utils/html-to-markdown.ts';
 
 /** Parse a structured `{ text, feedback }` revision response. */

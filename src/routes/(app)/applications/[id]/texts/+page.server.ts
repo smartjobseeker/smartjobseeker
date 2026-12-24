@@ -3,6 +3,11 @@ import { fail } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and } from 'drizzle-orm';
 import { applications, application_letters, application_questions } from '#lib/server/db/schema.ts';
+import {
+	ensureBaselineVersion,
+	QUESTION_VERSIONS,
+	recordVersion
+} from '#lib/server/ai-chat/entity-versions.ts';
 import { compareTexts, parseTextKey, placeInOrder, textKey } from '#lib/texts/text-order.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 
@@ -131,13 +136,14 @@ export const actions: Actions = {
 		}
 
 		// Fills must reference questions that actually belong to this application.
+		let answers = new Map<number, string | null>();
 		if (fills.length > 0) {
 			const appQuestions = await db.query.application_questions.findMany({
 				where: eq(application_questions.application_id, appId),
-				columns: { id: true }
+				columns: { id: true, answer: true }
 			});
-			const validIds = new Set(appQuestions.map((q) => q.id));
-			if (fills.some((f) => !validIds.has(f.id))) {
+			answers = new Map(appQuestions.map((q) => [q.id, q.answer]));
+			if (fills.some((f) => !answers.has(f.id))) {
 				return fail(400, { error: 'Invalid question to update' });
 			}
 		}
@@ -157,93 +163,18 @@ export const actions: Actions = {
 			);
 		}
 
+		// A version like any other, so the answer follows from it and nothing that
+		// happens to the timeline later can lose it.
 		for (const f of fills) {
-			await db
-				.update(application_questions)
-				.set({
-					answer: f.answer,
-					date_updated: now
-				})
-				.where(eq(application_questions.id, f.id));
+			await ensureBaselineVersion(QUESTION_VERSIONS, f.id, answers.get(f.id) ?? null);
+			await recordVersion(QUESTION_VERSIONS, {
+				entityId: f.id,
+				content: f.answer,
+				source: 'manual_edit'
+			});
 		}
 
 		return { success: true, added: nonEmpty.length, filled: fills.length };
-	},
-
-	updateLetter: async ({ request, locals, cookies, params }) => {
-		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
-
-		const appId = parseInt(params.id);
-		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
-
-		const existing = await db.query.applications.findFirst({
-			where: and(eq(applications.id, appId), eq(applications.profile_id, profileId))
-		});
-		if (!existing) return fail(404, { error: 'Application not found' });
-
-		const formData = await request.formData();
-		const id = parseInt(formData.get('id') as string);
-		const content = formData.get('content') as string;
-		const status = formData.get('status') as string;
-
-		if (isNaN(id)) return fail(400, { error: 'Invalid letter ID' });
-
-		const letter = await db.query.application_letters.findFirst({
-			where: and(eq(application_letters.id, id), eq(application_letters.application_id, appId))
-		});
-		if (!letter) return fail(404, { error: 'Letter not found' });
-
-		await db
-			.update(application_letters)
-			.set({
-				content: content || null,
-				status: status || 'draft',
-				date_updated: new Date()
-			})
-			.where(eq(application_letters.id, id));
-
-		return { success: true };
-	},
-
-	updateQuestion: async ({ request, locals, cookies, params }) => {
-		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
-
-		const appId = parseInt(params.id);
-		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
-
-		const existing = await db.query.applications.findFirst({
-			where: and(eq(applications.id, appId), eq(applications.profile_id, profileId))
-		});
-		if (!existing) return fail(404, { error: 'Application not found' });
-
-		const formData = await request.formData();
-		const id = parseInt(formData.get('id') as string);
-		const answer = formData.get('answer') as string;
-
-		if (isNaN(id)) return fail(400, { error: 'Invalid question ID' });
-
-		const question = await db.query.application_questions.findFirst({
-			where: and(eq(application_questions.id, id), eq(application_questions.application_id, appId))
-		});
-		if (!question) return fail(404, { error: 'Question not found' });
-
-		await db
-			.update(application_questions)
-			.set({
-				answer: answer || null,
-				date_updated: new Date()
-			})
-			.where(eq(application_questions.id, id));
-
-		return { success: true };
 	},
 
 	deleteLetter: async ({ request, locals, cookies, params }) => {

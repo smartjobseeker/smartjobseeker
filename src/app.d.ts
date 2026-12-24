@@ -37,7 +37,10 @@ declare global {
 			 */
 			blogOwner?: { profileId: number; userId: string | null };
 		}
-		// interface PageData {}
+		interface PageData {
+			/** The page needs more than the app's usual 1024px (`(app)/+layout.svelte`). */
+			wide?: boolean;
+		}
 		// interface PageState {}
 		// interface Platform {}
 	}

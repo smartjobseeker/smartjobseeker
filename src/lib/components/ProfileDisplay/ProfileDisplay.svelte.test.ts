@@ -308,3 +308,44 @@ describe('ProfileDisplay — the entries the PDF export keeps whole', () => {
 		]);
 	});
 });
+
+/**
+ * What the page breaks of the PDF rest on. A resume of 2026-12-23 ended page 1 on
+ * a project's name with its summary overleaf, and an empty line that fell on a
+ * break pushed the next page down.
+ */
+describe('ProfileDisplay — page breaks', () => {
+	const withProject = (): Profile => ({
+		...profile(),
+		summary: 'Builds things.',
+		work_experiences: [
+			{
+				name: 'Acme',
+				location: null,
+				position: 'Engineer',
+				start_date: '2020-01-01',
+				end_date: null,
+				tags: null,
+				work_experience_achievements: [{ description: 'Built Acme', tags: null }],
+				work_experience_projects: [
+					{ name: 'Importer', start_date: '2021-01-01', summary: 'Reads the feeds.', tags: null }
+				]
+			}
+		]
+	});
+
+	test('keeps a role’s project in one piece with its summary', () => {
+		render(ProfileDisplay, { props: { type: 'cv', profile: withProject() } });
+		const block = screen.getByText('Reads the feeds.').closest('.break-inside-avoid');
+		expect(block?.textContent).toContain('Importer');
+		expect(block?.textContent).not.toContain('Built Acme');
+	});
+
+	test('spaces its sections with margins, not empty lines', () => {
+		const { container } = render(ProfileDisplay, {
+			props: { type: 'cv', profile: withProject() }
+		});
+		expect(container.querySelectorAll('section').length).toBeGreaterThan(0);
+		expect(container.querySelectorAll('section br')).toHaveLength(0);
+	});
+});

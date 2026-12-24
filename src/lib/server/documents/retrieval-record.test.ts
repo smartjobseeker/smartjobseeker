@@ -88,6 +88,14 @@ describe('lookedAndFoundNothing', () => {
 		expect(lookedAndFoundNothing(null)).toBe(false);
 	});
 
+	it('is false when the assistant read something itself', () => {
+		const read = { tool: 'read_profile_section', args: {}, chars: 900, ms: 5, round: 1 };
+		const none = { items: [], rankers: { projects: 'semantic' as const } };
+		expect(lookedAndFoundNothing(record({ ...none, reads: [{ ...read, ok: true }] }))).toBe(false);
+		// A refused read brought nothing in.
+		expect(lookedAndFoundNothing(record({ ...none, reads: [{ ...read, ok: false }] }))).toBe(true);
+	});
+
 	it('is false when the picks existed and the budget ate them', () => {
 		// Measured on one application: a 21.6k-char job description filled the 24k
 		// evidence budget by itself and all three ranked sources were dropped

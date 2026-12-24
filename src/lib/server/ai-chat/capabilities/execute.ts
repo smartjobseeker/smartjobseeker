@@ -6,7 +6,13 @@ import { coerceValue, WIRE_TYPES } from '#lib/server/utils/field-kinds.ts';
 import { labelFor } from '../field-changes';
 import type { EditSource } from '../edit-log';
 import { ApplyRefusal } from '../apply-refusal';
-import type { Capability, CapabilityTarget, CapabilityActor } from './types';
+import type {
+	Capability,
+	CapabilityTarget,
+	CapabilityActor,
+	WriteContext,
+	WriteTurn
+} from './types';
 import { CAPABILITIES } from './registry';
 
 /**
@@ -153,10 +159,11 @@ async function beforeImageOf(
 	target: CapabilityTarget,
 	current: Record<string, unknown>,
 	actor: CapabilityActor,
-	fields: Record<string, unknown>
+	fields: Record<string, unknown>,
+	context: WriteContext
 ): Promise<Record<string, unknown>> {
 	const def = CAPABILITIES[capability];
-	if (def.beforeImage) return def.beforeImage(target, current, actor, fields);
+	if (def.beforeImage) return def.beforeImage(target, current, actor, fields, context);
 	return Object.fromEntries(
 		Object.keys(fields)
 			.filter((key) => key in current)
@@ -244,8 +251,9 @@ async function prepareWrite(
 	target: CapabilityTarget,
 	actor: CapabilityActor,
 	rawFields: Record<string, unknown>,
-	expected?: Record<string, unknown>
+	context: WriteContext
 ): Promise<PreparedWrite> {
+	const expected = context.approval?.stored;
 	const def = CAPABILITIES[capability];
 
 	if (!(await def.authorize(target, actor))) {
@@ -289,7 +297,7 @@ async function prepareWrite(
 	// A capability whose write is not a field patch overrides this: `hide_*`
 	// carries no fields, so the narrowing would give `{}` and an undo would have
 	// nothing to put back. See CapabilityDef.beforeImage.
-	const previous = await beforeImageOf(capability, target, current, actor, fields);
+	const previous = await beforeImageOf(capability, target, current, actor, fields, context);
 
 	// Against the image read just now. When a write follows, it follows inside
 	// the same call, so the window between this check and the write is
@@ -323,7 +331,10 @@ export async function writeRefusal(
 	rawFields: Record<string, unknown>,
 	expected: Record<string, unknown>
 ): Promise<{ reason: CapabilityRefusal; error: string; moved: string[] } | null> {
-	const prepared = await prepareWrite(capability, target, actor, rawFields, expected);
+	const prepared = await prepareWrite(capability, target, actor, rawFields, {
+		source: 'mcp',
+		approval: { stored: expected }
+	});
 	if (prepared.ok) return null;
 	return { reason: prepared.reason, error: prepared.error, moved: prepared.moved ?? [] };
 }
@@ -357,15 +368,23 @@ export async function executeCapability(
 		 * The before-image a stored request was recorded with. When given, the
 		 * write is refused (`stale`) if the guarded part of it no longer matches
 		 * the row: approving a request written against older text would otherwise
-		 * put that text's replacement over whatever changed since.
+		 * put that text's replacement over whatever changed since. Giving it says
+		 * that a person approved this write.
 		 */
 		expected?: Record<string, unknown>;
+		/** The chat turn the write was made in, for a capability that records it. */
+		turn?: WriteTurn;
 	} = {}
 ): Promise<CapabilityOutcome> {
 	const def = CAPABILITIES[capability];
 
 	// Every refusal there is comes out of this one call. See `prepareWrite`.
-	const prepared = await prepareWrite(capability, target, actor, rawFields, options.expected);
+	const context: WriteContext = {
+		source,
+		turn: options.turn,
+		...(options.expected ? { approval: { stored: options.expected } } : {})
+	};
+	const prepared = await prepareWrite(capability, target, actor, rawFields, context);
 	if (!prepared.ok) return { ok: false, reason: prepared.reason, error: prepared.error };
 	const { current, fields, previous } = prepared;
 
@@ -373,7 +392,7 @@ export async function executeCapability(
 	// was given and returns nothing. See CapabilityDef.apply.
 	let created: CapabilityTarget | null;
 	try {
-		created = (await def.apply(target, fields, current, actor, { source })) ?? null;
+		created = (await def.apply(target, fields, current, actor, context)) ?? null;
 	} catch (err) {
 		if (err instanceof ApplyRefusal) return { ok: false, reason: 'invalid', error: err.message };
 		throw err;

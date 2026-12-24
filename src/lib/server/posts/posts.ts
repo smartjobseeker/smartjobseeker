@@ -28,7 +28,6 @@ import { serializeStarMarkdown } from '#lib/interview/star.ts';
 import { touchProfile } from '#lib/server/profile/touch-profile.ts';
 import {
 	POST_VERSIONS,
-	ensureBaselineVersion,
 	recordVersion,
 	type VersionSource
 } from '#lib/server/ai-chat/entity-versions.ts';
@@ -302,36 +301,6 @@ export async function updatePostDetails(
 	const [updated] = await db.update(posts).set(set).where(eq(posts.id, postId)).returning();
 	await touchProfile(profileId, { printed: false });
 	return updated;
-}
-
-/**
- * Put a text on the post as the version in use, and on its trail.
- *
- * The one definition of "this is the post now", shared by the editor's save,
- * a "use this version" and the MCP verb that asks for the same.
- */
-export async function setPostText(
-	postId: number,
-	profileId: number,
-	content: string | null,
-	opts: { record?: { source: VersionSource; previousContent?: string | null } } = {}
-): Promise<void> {
-	const post = await findProfilePost(postId, profileId);
-	if (!post) throw new PostError('Post not found', 404);
-	const text = content?.trim() || null;
-	await ensureBaselineVersion(POST_VERSIONS, postId, post.content);
-	await db
-		.update(posts)
-		.set({ content: text, date_updated: new Date() })
-		.where(eq(posts.id, postId));
-	if (opts.record && text) {
-		await recordVersion(POST_VERSIONS, {
-			entityId: postId,
-			content: text,
-			source: opts.record.source
-		});
-	}
-	await touchProfile(profileId, { printed: false });
 }
 
 /**

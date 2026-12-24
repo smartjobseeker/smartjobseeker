@@ -224,12 +224,16 @@ export function crowdedOut(record: RetrievalRecord | null | undefined): string[]
  * genuine matches. Reporting that as "nothing in your profile matched" states
  * the opposite of what happened, and sends the applicant off to write material
  * they already have.
+ *
+ * Nor is it said of a turn where the assistant read something itself: the
+ * draft can stand on what that returned, whatever the search before it found.
  */
 export function lookedAndFoundNothing(record: RetrievalRecord | null | undefined): boolean {
 	if (!record) return false;
 	return (
 		record.items.length === 0 &&
 		Object.keys(record.rankers).length > 0 &&
-		crowdedOut(record).length === 0
+		crowdedOut(record).length === 0 &&
+		!record.reads?.some((read) => read.ok)
 	);
 }

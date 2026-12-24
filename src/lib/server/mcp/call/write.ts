@@ -349,7 +349,9 @@ export async function runWrite(
 			capability,
 			target,
 			fields,
-			previous: def.beforeImage ? await def.beforeImage(target, current, actor, fields) : previous,
+			previous: def.beforeImage
+				? await def.beforeImage(target, current, actor, fields, { source: 'mcp', approval: {} })
+				: previous,
 			rationale,
 			asked: Object.keys(sent),
 			current
@@ -368,6 +370,8 @@ export async function runWrite(
 		// The diff is the card as the applicant will read it, carried fields too.
 		const { text, diff } = renderDiff(sentAs(filed.previous), sentAs(filed.fields));
 		const link = requestUrl(requestId);
+		const approval = def.approvalNote?.(filed.previous) ?? '';
+		const approvalSaid = approval ? `\n${say(approval)}\n` : '';
 
 		// The queue as it stands, read after the revision above withdrew what it
 		// replaced. See `waitingNote`.
@@ -380,6 +384,7 @@ export async function runWrite(
 			`Not applied — this needs the applicant's approval. ${decision.reason}\n\n` +
 				`Asked to ${def.title.toLowerCase()} on "${target.label}".\n` +
 				(text ? `\n${text}\n` : '') +
+				approvalSaid +
 				revision +
 				`\nThey decide at ${link}. There is no way for you to approve it; ` +
 				`tell them it is waiting and carry on.` +
@@ -391,7 +396,7 @@ export async function runWrite(
 				review_at: link,
 				reason: decision.reason,
 				target: target.label,
-				...notesFor(revision, staleNote),
+				...notesFor(approvalSaid, revision, staleNote),
 				diff,
 				...(replaced.length > 0 ? { replaces: replaced } : {}),
 				...(overlapping.length > 0 ? { also_pending: overlapping } : {}),
@@ -453,9 +458,12 @@ export async function runWrite(
 	// CapabilityDef.appliedNote.
 	const applied = def.appliedNote?.(written, page);
 	const note = applied ? say(applied) : null;
+	const left = def.leftoverNote?.(outcome.previous) ?? '';
+	const leftSaid = left ? `\n\n${say(left)}` : '';
+	const undoable = !!def.revert && (def.canRevert?.(outcome.previous) ?? true);
 	const reversal =
 		note ??
-		(def.revert
+		(undoable
 			? `The applicant can undo this from /data/ai-changes (change ${outcome.editId}).`
 			: page
 				? `They can remove it again from their ${page.name} page (${page.path}).`
@@ -470,14 +478,15 @@ export async function runWrite(
 		`${note ? `Recorded on "${written.label}".` : `Applied to "${written.label}".`}\n` +
 			(text ? `\n${text}\n` : '') +
 			`\n${reversal}${note ? '' : ' Tell them you made it.'}`.replace('  ', ' ') +
+			leftSaid +
 			staleNote,
 		{
 			applied: true,
 			change_id: outcome.editId,
-			undoable: !!def.revert,
+			undoable,
 			target: written.label,
 			...(note ? { note } : {}),
-			...notesFor(staleNote),
+			...notesFor(leftSaid, staleNote),
 			diff,
 			...staleData
 		}

@@ -54,10 +54,18 @@ vi.mock('drizzle-orm', () => ({
 	eq: (c: unknown, v: unknown) => ({ eq: [c, v] }),
 	gt: (c: unknown, v: unknown) => ({ gt: [c, v] }),
 	gte: (c: unknown, v: unknown) => ({ gte: [c, v] }),
-	isNotNull: (c: unknown) => ({ isNotNull: c })
+	isNotNull: (c: unknown) => ({ isNotNull: c }),
+	ne: (c: unknown, v: unknown) => ({ ne: [c, v] }),
+	or: (...a: unknown[]) => ({ or: a }),
+	inArray: (c: unknown, v: unknown) => ({ inArray: [c, v] }),
+	sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({
+		sql: String.raw({ raw: strings }, ...values)
+	})
 }));
 
 vi.mock('#lib/server/db/schema.ts', () => ({
+	application_letters: { id: 'al.id', letter_type: 'al.type', content: 'al.content' },
+	application_questions: { id: 'aq.id', answer: 'aq.answer' },
 	letter_versions: {
 		letter: 'lv.letter',
 		id: 'lv.id',
@@ -66,7 +74,11 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 		source: 'lv.source',
 		ai_feedback: 'lv.aif',
 		user_request: 'lv.ur',
-		ai_chat: 'lv.chat'
+		ai_chat: 'lv.chat',
+		final: 'lv.final',
+		sent_on: 'lv.sent',
+		waiting: 'lv.waiting',
+		undecided: 'lv.undecided'
 	},
 	question_versions: {
 		question: 'qv.question',
@@ -76,7 +88,11 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 		source: 'qv.source',
 		ai_feedback: 'qv.aif',
 		user_request: 'qv.ur',
-		ai_chat: 'qv.chat'
+		ai_chat: 'qv.chat',
+		final: 'qv.final',
+		sent_on: 'qv.sent',
+		waiting: 'qv.waiting',
+		undecided: 'qv.undecided'
 	},
 	story_versions: {
 		story: 'sv.story',
@@ -131,6 +147,9 @@ import {
 	recordVersionIfChanged,
 	deleteVersionEntry,
 	scoreVersionUse,
+	SentVersionError,
+	STORY_VERSIONS,
+	syncLiveText,
 	trimVersionsAfter,
 	trimVersionsFrom
 } from '../entity-versions';
@@ -296,10 +315,10 @@ describe('entity-versions engine', () => {
 
 	it('trims versions after a given id and reports what survives', async () => {
 		mockLimit.mockResolvedValueOnce([{ content: 'v1' }]);
-		const { remainingContent } = await trimVersionsAfter(QUESTION_VERSIONS, 3, 10);
+		const { remainingContent } = await trimVersionsAfter(STORY_VERSIONS, 3, 10);
 		expect(mockDelete).toHaveBeenCalledTimes(1);
 		expect(mockDeleteWhere).toHaveBeenCalledWith({
-			and: [{ eq: ['qv.question', 3] }, { gt: ['qv.id', 10] }]
+			and: [{ eq: ['sv.story', 3] }, { gt: ['sv.id', 10] }]
 		});
 		// The rewound-onto version, so a save that changes nothing records nothing.
 		expect(remainingContent).toBe('v1');
@@ -311,7 +330,7 @@ describe('entity-versions engine', () => {
 				.mockResolvedValueOnce([{ id: 12, source: 'ai_revision' }]) // target
 				.mockResolvedValueOnce([{ ai_chat: 88 }]) // latest ai_chat
 				.mockResolvedValueOnce([{ content: 'v2' }]); // latest content
-			const res = await trimVersionsFrom(LETTER_VERSIONS, 4, 12);
+			const res = await trimVersionsFrom(STORY_VERSIONS, 4, 12);
 			expect(res).toEqual({
 				existed: true,
 				removedSource: 'ai_revision',
@@ -323,14 +342,14 @@ describe('entity-versions engine', () => {
 			// editor to its pre-thread state with the conversation still on screen.
 			expect(mockSelectWhere).toHaveBeenCalledWith(
 				expect.objectContaining({
-					and: expect.arrayContaining([{ isNotNull: 'lv.chat' }])
+					and: expect.arrayContaining([{ isNotNull: 'sv.chat' }])
 				})
 			);
 		});
 
 		it('reports a missing target without deleting anything', async () => {
 			mockLimit.mockResolvedValueOnce([]);
-			const res = await trimVersionsFrom(QUESTION_VERSIONS, 4, 99);
+			const res = await trimVersionsFrom(STORY_VERSIONS, 4, 99);
 			expect(res.existed).toBe(false);
 			expect(mockDelete).not.toHaveBeenCalled();
 		});
@@ -342,11 +361,11 @@ describe('entity-versions engine', () => {
 				.mockResolvedValueOnce([{ user_request: 'make it shorter' }]) // target
 				.mockResolvedValueOnce([{ ai_chat: 5 }])
 				.mockResolvedValueOnce([{ content: 'older' }]);
-			mockWhereRows.mockResolvedValueOnce([{ content: 'the live answer' }]);
+			mockWhereRows.mockResolvedValueOnce([{ content: 'the live story' }]);
 
-			const res = await deleteVersionEntry(QUESTION_VERSIONS, 7, 20, {
+			const res = await deleteVersionEntry(STORY_VERSIONS, 7, 20, {
 				scope: 'turn',
-				committedContent: 'the live answer'
+				committedContent: 'the live story'
 			});
 
 			expect(res).toEqual({
@@ -358,7 +377,7 @@ describe('entity-versions engine', () => {
 			});
 			// A whole-turn delete removes the row itself, so the bound is inclusive.
 			expect(mockDeleteWhere).toHaveBeenCalledWith({
-				and: [{ eq: ['qv.question', 7] }, { gte: ['qv.id', 20] }]
+				and: [{ eq: ['sv.story', 7] }, { gte: ['sv.id', 20] }]
 			});
 			expect(mockUpdate).not.toHaveBeenCalled();
 		});
@@ -368,17 +387,17 @@ describe('entity-versions engine', () => {
 				.mockResolvedValueOnce([{ user_request: 'make it shorter' }])
 				.mockResolvedValueOnce([{ ai_chat: 5 }])
 				.mockResolvedValueOnce([{ content: 'older' }]);
-			mockWhereRows.mockResolvedValueOnce([{ content: 'the live answer' }]);
+			mockWhereRows.mockResolvedValueOnce([{ content: 'the live story' }]);
 
-			const res = await deleteVersionEntry(QUESTION_VERSIONS, 7, 20, {
+			const res = await deleteVersionEntry(STORY_VERSIONS, 7, 20, {
 				scope: 'response',
-				committedContent: 'the live answer'
+				committedContent: 'the live story'
 			});
 
 			expect(res.keptMessage).toBe(true);
 			// Only what came *after* is deleted; the turn itself is emptied in place.
 			expect(mockDeleteWhere).toHaveBeenCalledWith({
-				and: [{ eq: ['qv.question', 7] }, { gt: ['qv.id', 20] }]
+				and: [{ eq: ['sv.story', 7] }, { gt: ['sv.id', 20] }]
 			});
 			// Its chat goes with the reply, so the next message chains from the
 			// parent turn rather than the response that was just thrown away.
@@ -396,7 +415,7 @@ describe('entity-versions engine', () => {
 				.mockResolvedValueOnce([]);
 			mockWhereRows.mockResolvedValueOnce([{ content: null }]);
 
-			const res = await deleteVersionEntry(QUESTION_VERSIONS, 7, 20, {
+			const res = await deleteVersionEntry(STORY_VERSIONS, 7, 20, {
 				scope: 'response',
 				committedContent: null
 			});
@@ -421,9 +440,9 @@ describe('entity-versions engine', () => {
 				.mockResolvedValueOnce([{ content: 'v3' }]);
 			mockWhereRows.mockResolvedValueOnce([{ content: 'v4' }]);
 
-			const res = await deleteVersionEntry(LETTER_VERSIONS, 7, 20, {
+			const res = await deleteVersionEntry(STORY_VERSIONS, 7, 20, {
 				scope: 'turn',
-				// "Use as letter" put v2 in the entity; deleting v4 must not move it.
+				// "Use" put v2 in the entity; deleting v4 must not move it.
 				committedContent: 'v2'
 			});
 			expect(res.rewind).toBe(false);
@@ -431,11 +450,181 @@ describe('entity-versions engine', () => {
 
 		it('reports a missing entry without touching the trail', async () => {
 			mockLimit.mockResolvedValueOnce([]);
-			const res = await deleteVersionEntry(QUESTION_VERSIONS, 7, 999, {
+			const res = await deleteVersionEntry(STORY_VERSIONS, 7, 999, {
 				scope: 'turn',
 				committedContent: null
 			});
 			expect(res.existed).toBe(false);
+			expect(mockDelete).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('a letter and an answer, whose text follows the marks', () => {
+		/** Not blank, and not an app's version that nobody has used or marked. */
+		const MAY_BE_TEXT = {
+			and: [
+				{ ne: ['qv.content', ''] },
+				{
+					or: [{ eq: ['qv.waiting', false] }, { eq: ['qv.final', true] }, { isNotNull: 'qv.sent' }]
+				}
+			]
+		};
+
+		it.each(['agent_revision', 'ai_revision', 'ai_review'] as const)(
+			'leaves the text alone when an AI writes on one that says something (%s)',
+			async (source) => {
+				mockLimit
+					.mockResolvedValueOnce([{ content: 'Mine.' }]) // what it says
+					.mockResolvedValueOnce([{ content: 'Mine.' }]); // what the sync picks
+				const written = await recordVersion(QUESTION_VERSIONS, {
+					entityId: 7,
+					content: 'Theirs.',
+					source
+				});
+				expect(written.waiting).toBe(true);
+				expect(mockInsertValues.mock.lastCall?.[0]).toMatchObject({
+					waiting: true,
+					undecided: true
+				});
+				expect(mockSelectWhere).toHaveBeenLastCalledWith({
+					and: [{ eq: ['qv.question', 7] }, MAY_BE_TEXT]
+				});
+				expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ answer: 'Mine.' }));
+			}
+		);
+
+		it('uses it at once on an empty one, and never holds back a story', async () => {
+			mockLimit.mockResolvedValueOnce([]).mockResolvedValueOnce([{ content: 'Theirs.' }]);
+			const v = { entityId: 7, content: 'Theirs.', source: 'agent_revision' } as const;
+			expect((await recordVersion(QUESTION_VERSIONS, v)).waiting).toBe(false);
+			// Theirs to decide about still: nothing says they have read it.
+			expect(mockInsertValues.mock.lastCall?.[0]).toMatchObject({
+				waiting: false,
+				undecided: true
+			});
+			expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ answer: 'Theirs.' }));
+			expect((await recordVersion(STORY_VERSIONS, v)).waiting).toBe(false);
+			expect(mockInsertValues.mock.lastCall?.[0]).not.toHaveProperty('waiting');
+		});
+
+		it('makes what they typed or approved the text at once', async () => {
+			for (const v of [
+				{ source: 'manual_edit' },
+				{ source: 'agent_revision', approved: true }
+			] as const) {
+				mockLimit.mockResolvedValueOnce([{ content: 'New.' }]);
+				const written = await recordVersion(QUESTION_VERSIONS, {
+					entityId: 7,
+					content: 'New.',
+					...v
+				});
+				expect(written.waiting).toBe(false);
+				expect(mockInsertValues.mock.lastCall?.[0]).not.toHaveProperty('waiting');
+				expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ answer: 'New.' }));
+			}
+		});
+
+		it('holds back nothing on a letter that is a cheat sheet', async () => {
+			mockLimit.mockResolvedValueOnce([]); // no letter 7 with marks
+			const v = { entityId: 7, content: 'Theirs.', source: 'ai_revision' } as const;
+			expect((await recordVersion(LETTER_VERSIONS, v)).waiting).toBe(false);
+			expect(mockInsertValues.mock.lastCall?.[0]).not.toHaveProperty('undecided');
+		});
+
+		it('puts the final version on the row, else the last sent, else the newest', async () => {
+			mockLimit.mockResolvedValueOnce([{ content: 'the final one' }]);
+			await syncLiveText(QUESTION_VERSIONS, 7);
+
+			expect(mockOrderBy).toHaveBeenCalledWith(
+				{ desc: 'qv.final' },
+				{ sql: 'qv.sent desc nulls last' },
+				{ desc: 'qv.id' }
+			);
+			expect(mockUpdateSet).toHaveBeenCalledWith(
+				expect.objectContaining({ answer: 'the final one' })
+			);
+		});
+
+		it('never touches a letter that is a cheat sheet, or a kind without marks', async () => {
+			mockLimit.mockResolvedValueOnce([{ content: 'Dear' }]);
+			await syncLiveText(LETTER_VERSIONS, 4);
+			expect(mockUpdateWhere).toHaveBeenCalledWith({
+				and: [{ eq: ['al.id', 4] }, { ne: ['al.type', 'cheat_sheet'] }]
+			});
+
+			mockUpdate.mockClear();
+			await syncLiveText(STORY_VERSIONS, 4);
+			expect(mockUpdate).not.toHaveBeenCalled();
+		});
+
+		it('follows a version written, but not a turn that only advised', async () => {
+			mockLimit.mockResolvedValueOnce([{ content: 'v2' }]);
+			await recordVersion(QUESTION_VERSIONS, { entityId: 7, content: 'v2', source: 'manual_edit' });
+			expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ answer: 'v2' }));
+
+			mockUpdate.mockClear();
+			await recordVersion(QUESTION_VERSIONS, { entityId: 7, content: null, source: 'ai_advice' });
+			expect(mockUpdate).not.toHaveBeenCalled();
+		});
+
+		it('takes a blank text for none, so it can never become the text', async () => {
+			await recordVersion(QUESTION_VERSIONS, { entityId: 7, content: ' \n', source: 'ai_review' });
+			expect(mockInsertValues.mock.lastCall?.[0]).toMatchObject({ content: null });
+			expect(mockUpdate).not.toHaveBeenCalled();
+
+			await syncLiveText(QUESTION_VERSIONS, 7);
+			expect(mockSelectWhere).toHaveBeenLastCalledWith({
+				and: [{ eq: ['qv.question', 7] }, MAY_BE_TEXT]
+			});
+			// No version with a text: the one on the row has none yet, and stays.
+			expect(mockUpdate).not.toHaveBeenCalled();
+		});
+
+		it('keeps a text no version holds when the advice beside it is deleted', async () => {
+			mockLimit
+				.mockResolvedValueOnce([{ user_request: null }]) // the advice turn
+				.mockResolvedValueOnce([]) // nothing sent
+				.mockResolvedValueOnce([]) // no version with a text
+				.mockResolvedValueOnce([{ text: 'Pasted.' }]) // what the row says
+				.mockResolvedValueOnce([]) // still none, so it becomes one
+				.mockResolvedValueOnce([{ content: 'Pasted.' }]);
+			await deleteVersionEntry(QUESTION_VERSIONS, 7, 20, {
+				scope: 'turn',
+				committedContent: 'Pasted.'
+			});
+			expect(mockInsertValues.mock.lastCall?.[0]).toMatchObject({
+				question: 7,
+				content: 'Pasted.'
+			});
+			expect(mockUpdateSet).toHaveBeenLastCalledWith(
+				expect.objectContaining({ answer: 'Pasted.' })
+			);
+		});
+
+		it('clears the text when its last version is deleted', async () => {
+			mockLimit
+				.mockResolvedValueOnce([{ user_request: null }])
+				.mockResolvedValueOnce([])
+				.mockResolvedValueOnce([{ content: 'The only one.' }]);
+			await deleteVersionEntry(QUESTION_VERSIONS, 7, 20, {
+				scope: 'turn',
+				committedContent: 'The only one.'
+			});
+			expect(mockUpdateSet).toHaveBeenLastCalledWith(expect.objectContaining({ answer: null }));
+		});
+
+		it('refuses every delete that would take a version that was sent', async () => {
+			const sent = [{ id: 21 }];
+			mockLimit.mockResolvedValueOnce(sent);
+			await expect(trimVersionsAfter(QUESTION_VERSIONS, 7, 20)).rejects.toThrow(SentVersionError);
+			mockLimit
+				.mockResolvedValueOnce([{ id: 20, source: 'ai_revision' }])
+				.mockResolvedValueOnce(sent);
+			await expect(trimVersionsFrom(QUESTION_VERSIONS, 7, 20)).rejects.toThrow(SentVersionError);
+			mockLimit.mockResolvedValueOnce([{ user_request: null }]).mockResolvedValueOnce(sent);
+			await expect(
+				deleteVersionEntry(QUESTION_VERSIONS, 7, 20, { scope: 'turn', committedContent: null })
+			).rejects.toThrow(SentVersionError);
 			expect(mockDelete).not.toHaveBeenCalled();
 		});
 	});

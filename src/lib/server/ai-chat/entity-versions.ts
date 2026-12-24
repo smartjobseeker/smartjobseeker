@@ -13,9 +13,26 @@
  * and covered by unit tests.
  */
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, max } from 'drizzle-orm';
+import {
+	and,
+	asc,
+	count,
+	desc,
+	eq,
+	gt,
+	gte,
+	inArray,
+	isNotNull,
+	max,
+	ne,
+	or,
+	type SQL,
+	sql
+} from 'drizzle-orm';
 import {
 	ai_chats,
+	application_letters,
+	application_questions,
 	cheat_sheet_versions,
 	letter_versions,
 	post_versions,
@@ -31,6 +48,7 @@ import {
 } from '#lib/server/documents/retrieval-record.ts';
 import { scoreGeneration } from '#lib/server/monitoring/product-scores.ts';
 import { sendsToLangfuse } from '#lib/server/monitoring/telemetry.ts';
+import { APP_SOURCE, type MarkedVersion } from '#lib/texts/text-marks.ts';
 import { sameText } from '#lib/utils/same-text.ts';
 
 /**
@@ -64,6 +82,12 @@ export type ConversationEntry = {
 	aiFeedback?: string | null;
 	userRequest?: string | null;
 	date: Date | null;
+	/** The marks of a letter's or an answer's version; see $lib/texts/text-marks.ts. */
+	final?: boolean;
+	/** YYYY-MM-DD */
+	sentOn?: string | null;
+	waiting?: boolean;
+	undecided?: boolean;
 	/**
 	 * What this turn's generation drew on, as the applicant may see it: names and
 	 * links, never scores. Absent on manual edits, on agent revisions (no thread
@@ -101,20 +125,64 @@ export type VersionBinding = {
 	id: any;
 	/** FK column property name, used to key the insert values object. */
 	fkName: 'letter' | 'question' | 'story' | 'cheat_sheet' | 'post';
+	/**
+	 * For a kind whose versions carry marks: the row's own text, which follows
+	 * them (`syncLiveText`). `where` leaves out rows of the kind that have none.
+	 */
+	marks?: {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		table: any;
+		column: 'content' | 'answer';
+		where?: SQL;
+	};
 };
+
+/** A version with a text: neither a turn that only advised, nor a blank one. */
+export const hasText = (vt: VersionBinding): SQL => ne(vt.table.content, '');
+
+/**
+ * A version that may be the text: not one an AI or a connected app wrote that the
+ * applicant has not used. `isUnread` ($lib/texts/text-marks.ts) is the same for a page.
+ */
+export const canBeText = (vt: VersionBinding): SQL =>
+	vt.marks
+		? and(
+				hasText(vt),
+				or(eq(vt.table.waiting, false), eq(vt.table.final, true), isNotNull(vt.table.sent_on))
+			)!
+		: hasText(vt);
+
+/**
+ * A version the app's own AI may go on from: also one of its own that waits, which
+ * is what "and more direct" is about after "make it shorter". Newest first, that is
+ * `workingVersion` ($lib/texts/text-marks.ts).
+ */
+export const canBeRevised = (vt: VersionBinding): SQL =>
+	vt.marks
+		? or(
+				canBeText(vt),
+				and(hasText(vt), eq(vt.table.undecided, true), ne(vt.table.source, APP_SOURCE))
+			)!
+		: hasText(vt);
 
 export const LETTER_VERSIONS: VersionBinding = {
 	table: letter_versions,
 	fk: letter_versions.letter,
 	id: letter_versions.id,
-	fkName: 'letter'
+	fkName: 'letter',
+	marks: {
+		table: application_letters,
+		column: 'content',
+		where: ne(application_letters.letter_type, 'cheat_sheet')
+	}
 };
 
 export const QUESTION_VERSIONS: VersionBinding = {
 	table: question_versions,
 	fk: question_versions.question,
 	id: question_versions.id,
-	fkName: 'question'
+	fkName: 'question',
+	marks: { table: application_questions, column: 'answer' }
 };
 
 export const STORY_VERSIONS: VersionBinding = {
@@ -164,6 +232,14 @@ export async function buildConversation(
 			source: vt.table.source,
 			ai_feedback: vt.table.ai_feedback,
 			user_request: vt.table.user_request,
+			...(vt.marks
+				? {
+						final: vt.table.final,
+						sent_on: vt.table.sent_on,
+						waiting: vt.table.waiting,
+						undecided: vt.table.undecided
+					}
+				: {}),
 			retrieval: ai_chats.retrieval
 		})
 		.from(vt.table)
@@ -182,6 +258,10 @@ export async function buildConversation(
 			aiFeedback: v.ai_feedback,
 			userRequest: v.user_request,
 			date: v.date_created,
+			...(v.final ? { final: true } : {}),
+			...(v.sent_on ? { sentOn: v.sent_on } : {}),
+			...(v.waiting ? { waiting: true } : {}),
+			...(v.undecided ? { undecided: true } : {}),
 			...(mentions.length ? { sources: mentions } : {}),
 			...(lookedAndFoundNothing(record) ? { sourcesEmpty: true } : {}),
 			...(crowdedOut(record).length > 0 ? { sourcesCrowdedOut: true } : {}),
@@ -243,12 +323,12 @@ export async function readVersion(
 /** How many versions an entity has, and what the newest one is. */
 export interface VersionTrailSummary {
 	count: number;
-	latest: {
-		id: number;
-		content: string | null;
-		source: VersionSource;
-		date: Date | null;
-	};
+	/** The newest that can be the text (`canBeText`), which a connected app's change starts from. */
+	latest: StoredVersion | null;
+	/** What a change by the app's own AI starts from (`canBeRevised`): `latest`, or its own after it. */
+	working?: StoredVersion | null;
+	/** The newest of all, when that one is waiting for the applicant instead. */
+	waiting?: StoredVersion | null;
 }
 
 /**
@@ -265,7 +345,7 @@ export interface VersionTrailSummary {
  * version of the text, and treating it as one would report the newest version
  * as empty and the text as unchanged on the same breath. This is the rule
  * `application-letter-followup.ts` already revises against — its "latest
- * version" query carries `isNotNull(content)` — and the two must agree, or an
+ * version" query carries `hasText` — and the two must agree, or an
  * agent revises one text while the editor revises another.
  */
 export async function summarizeVersions(
@@ -276,54 +356,100 @@ export async function summarizeVersions(
 	if (entityIds.length === 0) return summaries;
 
 	const grouped = await db
-		.select({ entity: vt.fk, versions: count(), latest: max(vt.id) })
+		.select({
+			entity: vt.fk,
+			versions: count(),
+			newest: max(vt.id),
+			...(vt.marks
+				? {
+						latest: sql`max(${vt.id}) filter (where ${canBeText(vt)})`.mapWith(Number),
+						working: sql`max(${vt.id}) filter (where ${canBeRevised(vt)})`.mapWith(Number)
+					}
+				: {})
+		})
 		.from(vt.table)
-		.where(and(inArray(vt.fk, entityIds), isNotNull(vt.table.content)))
+		.where(and(inArray(vt.fk, entityIds), hasText(vt)))
 		.groupBy(vt.fk);
 
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	const latestIds = (grouped as any[])
-		.map((row) => row.latest as number | null)
-		.filter((id): id is number => id !== null);
-	if (latestIds.length === 0) return summaries;
+	const trails = (grouped as any[]).map((row) => ({
+		entity: row.entity as number,
+		count: Number(row.versions),
+		newest: row.newest as number,
+		latest: (vt.marks ? row.latest : row.newest) as number | null,
+		working: (vt.marks ? row.working : row.newest) as number | null
+	}));
+	const wanted = [
+		...new Set(trails.flatMap((t) => [t.newest, t.latest ?? t.newest, t.working ?? t.newest]))
+	];
+	if (wanted.length === 0) return summaries;
 
-	const newest = await db
+	const rows = await db
 		.select({
 			id: vt.id,
-			entity: vt.fk,
 			content: vt.table.content,
 			source: vt.table.source,
 			date_created: vt.table.date_created
 		})
 		.from(vt.table)
-		.where(inArray(vt.id, latestIds));
+		.where(inArray(vt.id, wanted));
 
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	const byEntity = new Map((newest as any[]).map((row) => [row.entity as number, row]));
+	const byId = new Map<number, StoredVersion>(
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		(rows as any[]).map((row) => [
+			row.id,
+			{ id: row.id, content: row.content, source: row.source, date: row.date_created }
+		])
+	);
 
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	for (const row of grouped as any[]) {
-		const latest = byEntity.get(row.entity as number);
-		if (!latest) continue;
-		summaries.set(row.entity as number, {
-			count: Number(row.versions),
-			latest: {
-				id: latest.id,
-				content: latest.content,
-				source: latest.source as VersionSource,
-				date: latest.date_created
-			}
+	for (const { entity, count, newest, latest, working } of trails) {
+		summaries.set(entity, {
+			count,
+			latest: (latest !== null && byId.get(latest)) || null,
+			working: (working !== null && byId.get(working)) || null,
+			waiting: (newest !== latest && byId.get(newest)) || null
 		});
 	}
 
 	return summaries;
 }
 
+/** The versions of several texts that carry a mark, per text. None for a kind without marks. */
+export async function summarizeMarks(
+	vt: VersionBinding,
+	entityIds: number[]
+): Promise<Map<number, MarkedVersion[]>> {
+	const marks = new Map<number, MarkedVersion[]>();
+	if (!vt.marks || entityIds.length === 0) return marks;
+	const rows: (MarkedVersion & { entity: number })[] = await db
+		.select({
+			id: vt.id,
+			entity: vt.fk,
+			final: vt.table.final,
+			sent_on: vt.table.sent_on,
+			waiting: vt.table.waiting
+		})
+		.from(vt.table)
+		.where(
+			and(
+				inArray(vt.fk, entityIds),
+				hasText(vt),
+				or(eq(vt.table.final, true), isNotNull(vt.table.sent_on))
+			)
+		);
+	for (const { entity, ...version } of rows) {
+		marks.set(entity, [...(marks.get(entity) ?? []), version]);
+	}
+	return marks;
+}
+
 /**
  * Ensure an entity that already holds content — created before the version
  * trail existed — has a baseline version row, so the first AI/save turn does
  * not become the *only* version and hide the user's original text. No-op when
- * there is no content, or when any version already exists (guarded by count).
+ * there is no content, or when a version with a text already exists: advice asked
+ * for before the text was typed is a turn, and holds nothing of it. Nor does a
+ * version that is waiting (`canBeText`).
  * Call this before recording an AI/manual version on a pre-existing entity.
  */
 export async function ensureBaselineVersion(
@@ -335,7 +461,7 @@ export async function ensureBaselineVersion(
 	const existing = await db
 		.select({ id: vt.id })
 		.from(vt.table)
-		.where(eq(vt.fk, entityId))
+		.where(and(eq(vt.fk, entityId), canBeText(vt)))
 		.limit(1);
 	if (existing.length > 0) return;
 	await recordVersion(vt, {
@@ -357,9 +483,26 @@ export async function countVersions(vt: VersionBinding, entityId: number): Promi
 	return Number(row?.n ?? 0);
 }
 
+/** Whether this text's versions carry marks: not a letter that is a cheat sheet. */
+async function carriesMarks(vt: VersionBinding, entityId: number): Promise<boolean> {
+	if (!vt.marks) return false;
+	const { table, where } = vt.marks;
+	if (!where) return true;
+	const [row] = await db
+		.select({ id: table.id })
+		.from(table)
+		.where(and(eq(table.id, entityId), where))
+		.limit(1);
+	return !!row;
+}
+
 /**
  * Unconditional insert of a version row. A version a model wrote starts scored
  * unused in Langfuse (product-scores.ts), until the applicant makes it the text.
+ *
+ * On a letter or an answer, what the applicant types is the text and what an AI
+ * writes waits, unless the text is empty ($lib/texts/text-marks.ts). It goes by
+ * `source`, so no caller can forget to ask for it.
  */
 export async function recordVersion(
 	vt: VersionBinding,
@@ -370,24 +513,115 @@ export async function recordVersion(
 		aiChatId?: number | null;
 		aiFeedback?: string | null;
 		userRequest?: string | null;
+		/** The applicant approved this text as the text, so it neither waits nor is undecided. */
+		approved?: boolean;
 	}
-): Promise<number> {
+): Promise<{ id: number; waiting: boolean }> {
+	// A blank text is no text: a review with nothing to rewrite can answer "".
+	const content = v.content?.trim() ? v.content : null;
+	const undecided =
+		!!content && v.source !== 'manual_edit' && !v.approved && (await carriesMarks(vt, v.entityId));
+	const waiting = undecided && (await latestContent(vt, v.entityId)) !== null;
 	const [row] = await db
 		.insert(vt.table)
 		.values({
 			[vt.fkName]: v.entityId,
-			content: v.content,
+			content,
 			source: v.source,
 			ai_chat: v.aiChatId ?? null,
 			ai_feedback: v.aiFeedback ?? null,
-			user_request: v.userRequest ?? null
+			user_request: v.userRequest ?? null,
+			...(undecided ? { undecided, waiting } : {})
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		} as any)
 		.returning({ id: vt.id });
-	if (v.aiChatId && v.content) {
+	if (v.aiChatId && content) {
 		scoreGeneration(v.aiChatId, 'version_used', versionScoreKey(vt, row.id), false);
 	}
-	return row.id;
+	if (content) await syncLiveText(vt, v.entityId);
+	return { id: row.id, waiting };
+}
+
+/**
+ * Make the text on the row what its versions' marks say it is: the final one,
+ * else the last one sent, else the newest that is not waiting
+ * ($lib/texts/text-marks.ts has the rule for a page). Every write to a trail ends here, so no caller sets the text of a
+ * letter or an answer itself. Nothing for a kind without marks.
+ *
+ * A trail without a text leaves the row alone: what it says has no version yet
+ * (`ensureBaselineVersion`). Only `emptied`, after a delete, clears it.
+ */
+export async function syncLiveText(
+	vt: VersionBinding,
+	entityId: number,
+	opts: { emptied?: boolean } = {}
+): Promise<void> {
+	if (!vt.marks) return;
+	const { table, column, where } = vt.marks;
+	const [live] = await db
+		.select({ content: vt.table.content })
+		.from(vt.table)
+		.where(and(eq(vt.fk, entityId), canBeText(vt)))
+		.orderBy(desc(vt.table.final), sql`${vt.table.sent_on} desc nulls last`, desc(vt.id))
+		.limit(1);
+	if (!live && !opts.emptied) return;
+	await db
+		.update(table)
+		.set({ [column]: live?.content ?? null, date_updated: new Date() })
+		.where(and(eq(table.id, entityId), where));
+}
+
+/**
+ * A delete or a rewrite would take a version that went out. What the employer
+ * has is the one thing a trail must keep, so it is refused until the applicant
+ * says it was not sent.
+ */
+export class SentVersionError extends Error {
+	constructor() {
+		super(
+			'This would delete a version you sent. If it was not sent, press "Not sent" on it first.'
+		);
+	}
+}
+
+/**
+ * Delete from a trail, and let the text on the row follow. A text no version
+ * holds yet becomes one afterwards, or a delete of the advice beside it would
+ * read as the last version going and clear it.
+ */
+async function removeVersions(
+	vt: VersionBinding,
+	entityId: number,
+	remove: () => Promise<unknown>
+): Promise<void> {
+	if (!vt.marks) {
+		await remove();
+		return;
+	}
+	const { table, column, where } = vt.marks;
+	let unversioned: string | null = null;
+	if ((await latestContent(vt, entityId)) === null) {
+		const [row] = await db
+			.select({ text: table[column] })
+			.from(table)
+			.where(and(eq(table.id, entityId), where))
+			.limit(1);
+		unversioned = row?.text ?? null;
+	}
+	await remove();
+	if (unversioned?.trim()) await ensureBaselineVersion(vt, entityId, unversioned);
+	else await syncLiveText(vt, entityId, { emptied: true });
+}
+
+/** Refuse when a version in the range was sent. */
+async function keepSent(vt: VersionBinding, inRange: SQL | undefined): Promise<void> {
+	if (!vt.marks) return;
+	const sent = await db
+		.select({ id: vt.id })
+		.from(vt.table)
+		.where(and(inRange, isNotNull(vt.table.sent_on)))
+		.limit(1);
+	if (sent.length > 0) throw new SentVersionError();
 }
 
 /** What a version's `version_used` score is about: `letter_version:123`. */
@@ -463,12 +697,12 @@ async function latestAiChat(vt: VersionBinding, entityId: number): Promise<numbe
 	return rows[0]?.ai_chat ?? null;
 }
 
-/** Newest remaining content in the trail — null when nothing is left. */
-async function latestContent(vt: VersionBinding, entityId: number): Promise<string | null> {
+/** The newest text in the trail that is not waiting: null when nothing is left. */
+export async function latestContent(vt: VersionBinding, entityId: number): Promise<string | null> {
 	const rows = await db
 		.select({ content: vt.table.content })
 		.from(vt.table)
-		.where(and(eq(vt.fk, entityId), isNotNull(vt.table.content)))
+		.where(and(eq(vt.fk, entityId), canBeText(vt)))
 		.orderBy(desc(vt.id))
 		.limit(1);
 	return rows[0]?.content ?? null;
@@ -486,7 +720,9 @@ export async function trimVersionsAfter(
 	entityId: number,
 	afterId: number
 ): Promise<{ remainingContent: string | null }> {
-	await db.delete(vt.table).where(and(eq(vt.fk, entityId), gt(vt.id, afterId)));
+	const later = and(eq(vt.fk, entityId), gt(vt.id, afterId));
+	await keepSent(vt, later);
+	await removeVersions(vt, entityId, () => db.delete(vt.table).where(later));
 	return { remainingContent: await latestContent(vt, entityId) };
 }
 
@@ -519,13 +755,20 @@ export async function trimVersionsFrom(
 		return { existed: false, removedSource: null, aiChatId: null, remainingContent: null };
 	}
 
-	await db.delete(vt.table).where(and(eq(vt.fk, entityId), gte(vt.id, fromId)));
+	const fromHere = and(eq(vt.fk, entityId), gte(vt.id, fromId));
+	await keepSent(vt, fromHere);
+	await db.delete(vt.table).where(fromHere);
 
+	const aiChatId = await latestAiChat(vt, entityId);
+	const remainingContent = await latestContent(vt, entityId);
+	// With no version left the row keeps its text until the turn this makes room
+	// for has written one: that turn can fail.
+	await syncLiveText(vt, entityId);
 	return {
 		existed: true,
 		removedSource: (target[0].source as VersionSource) ?? null,
-		aiChatId: await latestAiChat(vt, entityId),
-		remainingContent: await latestContent(vt, entityId)
+		aiChatId,
+		remainingContent
 	};
 }
 
@@ -549,6 +792,7 @@ export type DeleteOutcome = {
 	 * to be rewound to `liveContent`. True only when what it holds was one of the
 	 * versions this delete removed — a deliberate "use as answer" pick of some
 	 * *other* version is not disturbed by a delete further down the thread.
+	 * Of no use to a kind with marks, whose text has already followed them.
 	 */
 	rewind: boolean;
 };
@@ -582,6 +826,8 @@ export async function deleteVersionEntry(
 		return { existed: false, keptMessage: false, aiChatId: null, liveContent: null, rewind: false };
 	}
 
+	await keepSent(vt, and(eq(vt.fk, entityId), gte(vt.id, versionId)));
+
 	// Read what is about to disappear before it does, so the caller can tell
 	// whether the entity's live text was one of these versions.
 	const removed = await db
@@ -591,18 +837,25 @@ export async function deleteVersionEntry(
 
 	const keptMessage = opts.scope === 'response' && !!target[0].user_request;
 
-	if (keptMessage) {
-		await db.delete(vt.table).where(and(eq(vt.fk, entityId), gt(vt.id, versionId)));
-		// The message stays; the reply, its version and the chat that produced it
-		// go, so the next send chains from the parent turn rather than the
-		// discarded one.
-		await db
-			.update(vt.table)
-			.set({ content: null, ai_feedback: null, ai_chat: null })
-			.where(and(eq(vt.fk, entityId), eq(vt.id, versionId)));
-	} else {
-		await db.delete(vt.table).where(and(eq(vt.fk, entityId), gte(vt.id, versionId)));
-	}
+	await removeVersions(vt, entityId, async () => {
+		if (keptMessage) {
+			await db.delete(vt.table).where(and(eq(vt.fk, entityId), gt(vt.id, versionId)));
+			// The message stays; the reply, its version and the chat that produced it
+			// go, so the next send chains from the parent turn rather than the
+			// discarded one.
+			await db
+				.update(vt.table)
+				.set({
+					content: null,
+					ai_feedback: null,
+					ai_chat: null,
+					...(vt.marks ? { final: false } : {})
+				})
+				.where(and(eq(vt.fk, entityId), eq(vt.id, versionId)));
+		} else {
+			await db.delete(vt.table).where(and(eq(vt.fk, entityId), gte(vt.id, versionId)));
+		}
+	});
 
 	const committed = opts.committedContent;
 	return {

@@ -327,7 +327,7 @@ export const agent_message_proposals = pgTable(
 		 * behaviour rather than inventing a history for themselves.
 		 */
 		previous: jsonb().$type<Record<string, unknown>>(),
-		target: jsonb().$type<{ id: number; label: string }>().notNull(),
+		target: jsonb().$type<{ id: number; label: string; path?: string }>().notNull(),
 		/**
 		 * The row an accepted `add_*` created, written at apply time.
 		 *
@@ -356,7 +356,9 @@ export const agent_message_proposals = pgTable(
 		 * (`ai-chat/direct-log.ts`): `direct` when it was written without a click,
 		 * otherwise why it stayed a card — the rule that said so, `unmarked` for a
 		 * turn that came without the client's paste marks, `refused` for one the
-		 * gate passed and the write then turned down.
+		 * gate passed and the write then turned down. `version` is a text's new
+		 * version, added without a click and without asking the gate
+		 * (`ai-chat/chat-text-versions.ts`).
 		 *
 		 * One column rather than a boolean, because the trial this exists for is
 		 * measured by which rule cost which click, and a card that says only

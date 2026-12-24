@@ -38,7 +38,12 @@ vi.mock('../../../profile/utils', () => ({ getSelectedProfileId: vi.fn() }));
 // The card's changes are the fields it was handed, one line each, so a test can
 // see which fields the page drew it from.
 vi.mock('#lib/server/ai-chat/capabilities.ts', () => ({
-	CAPABILITIES: {},
+	CAPABILITIES: {
+		add_letter_version: {
+			approvalNote: (previous: Record<string, unknown>) =>
+				'letter_content' in previous ? 'Approving makes this the letter.' : 'It only adds it.'
+		}
+	},
 	describeProposalChanges: (_capability: string, fields: Record<string, unknown>) =>
 		Object.entries(fields).map(([field, value]) => ({
 			field,
@@ -146,6 +151,27 @@ async function links(): Promise<{ pending: (string | null)[]; entries: (string |
 		entries: data.entries.map((entry) => entry.link)
 	};
 }
+
+describe('what approving does', () => {
+	it('is said where the change itself does not say it', async () => {
+		const target = { id: 3, label: 'Cover letter' };
+		state.pending = [
+			{ ...request('add_letter_version', target), previous: { letter_content: 'Old.' } },
+			request('add_letter_version', target),
+			request('edit_language', { id: 5, label: 'Dutch' })
+		];
+		const data = (await load({
+			parent: async () => ({ selectedProfile: { id: 12 } }),
+			locals: { user: { id: 'user-1' } },
+			depends: () => {}
+		} as unknown as Parameters<typeof load>[0])) as { pending: { approval: string | null }[] };
+		expect(data.pending.map((r) => r.approval)).toEqual([
+			'Approving makes this the letter.',
+			'It only adds it.',
+			null
+		]);
+	});
+});
 
 beforeEach(() => {
 	state.standing = new Map();

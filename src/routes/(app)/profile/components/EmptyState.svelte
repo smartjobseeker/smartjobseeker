@@ -8,10 +8,18 @@
 		title: string;
 		description: string;
 		actionLabel?: string;
+		actionIcon?: IconDefinition;
 		onAction?: () => void;
 	}
 
-	let { icon, title, description, actionLabel = 'Add First', onAction }: Props = $props();
+	let {
+		icon,
+		title,
+		description,
+		actionLabel = 'Add First',
+		actionIcon = faPlus,
+		onAction
+	}: Props = $props();
 </script>
 
 <div
@@ -28,7 +36,7 @@
 			onclick={onAction}
 			class="flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
 		>
-			<FontAwesomeIcon icon={faPlus} class="h-4 w-4" />
+			<FontAwesomeIcon icon={actionIcon} class="h-4 w-4" />
 			{actionLabel}
 		</button>
 	{/if}

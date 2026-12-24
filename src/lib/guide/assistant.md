@@ -1,8 +1,20 @@
 # The AI assistant
 
-The assistant is the chat panel in the bottom-right corner of every page. It
-knows your profile and what you're looking at, so you can ask about "this job"
-or "this application" without explaining which.
+Open the assistant with the round button in the bottom-right corner of any
+page, or from the menu on a phone. It knows your profile and what you're looking
+at, so you can ask about "this job" or "this application" without explaining
+which.
+
+## Beside the page, or on its own
+
+- **Beside the page**: the chat is a panel on the right, and you can keep working
+  on the page. Drag its left edge to make it wider or narrower.
+- **Focus**: the chat takes the page's place, with your past conversations next
+  to it. Your page is still there when you come back, and the assistant still
+  knows which one it is.
+
+Switch with the arrows at the top of the chat or with **Ctrl+J** (**⌘J** on a
+Mac), which also opens it. On a phone the chat fills the screen.
 
 ## What it can answer
 
@@ -25,6 +37,27 @@ The assistant can propose changes, like fixing a role's dates or moving an
 application to the next stage. **Nothing changes until you press Apply.** Every
 applied change is listed under [Recent Changes](/data/ai-changes), where most
 can be undone.
+
+## Writing together
+
+On the page of a letter, an email, an application answer, a story, a cheat sheet
+or a blog post, the assistant writes with you. Press **Write a draft** or **Get advice** to start, and
+**Ask for changes** once there is a text, then say what you want in your own
+words: "shorter", "mention my start date".
+
+Each time it writes, a **new version** appears on the page. It replaces nothing:
+compare the versions and press **Use** on the one you like. A letter or an answer
+that is still empty takes the first draft right away. Until you press Use you can
+keep asking for changes, and each one starts from the version it wrote last.
+When a letter or an answer is done, you mark it as final. When you mark the application
+as sent, its cover letter and answers are marked sent with it, so you can always
+see what the company has.
+You can still write or edit a version yourself, and **Review**
+asks your assistant what it thinks of the latest one.
+
+A blog post is your own writing, so there it works from what you give it: your
+notes, your draft, or the story or project the post is about. With nothing to go
+on, it asks you questions first.
 
 Already use an AI assistant elsewhere? You can connect it instead:
 **[Connecting your own AI](/guide/connected-apps)**.

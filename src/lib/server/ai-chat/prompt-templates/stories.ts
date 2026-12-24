@@ -1,5 +1,11 @@
 /** STAR stories. */
 import { PLAIN_WRITING } from '../plain-writing';
+import {
+	STORY_FORMAT,
+	STORY_GUIDELINES,
+	STORY_REVIEW,
+	STORY_REVIEW_POINTS
+} from '../text-writing-rules';
 import type { PromptTemplate } from './types';
 
 export const STORY_PROMPTS: Record<string, PromptTemplate> = {
@@ -10,14 +16,11 @@ This is PROFILE-LEVEL prep, not tied to a specific job: the story should be a st
 
 Respond with a single JSON object with these keys, in this order:
 - "feedback": a brief note (1-2 sentences) to the applicant naming the SPECIFIC roles, projects, or achievements from their profile you built this story from. Be concrete. If the profile was thin on material for this, say so honestly.
-- "text": the complete STAR story as MARKDOWN, using EXACTLY these section headings, each on its own line: "## Situation", "## Task", "## Action", "## Result", and optionally "## Reflection". Under each heading, write the applicant's answer in the first person. No preamble, no other headings, no bullet-point-only sections. Write it as they would actually say it out loud.
+- "text": the complete STAR story as MARKDOWN, ${STORY_FORMAT}
 - "title": a short, specific title for the story (≤60 chars). Only used if the story has no title yet.
 
 Guidelines:
-- Ground EVERY detail in the applicant's actual profile data: real projects, real technologies, real outcomes. Never invent a situation, a metric, or a result the profile doesn't support. If you don't have a number, describe the outcome qualitatively rather than fabricating one.
-- Situation & Task: set the scene concisely. Action: the heart of it, what THE APPLICANT specifically did (not the team in general). Result: the concrete outcome. Reflection (optional): what they learned.
-- Sound like a real person telling a story, not an LLM reciting a résumé. Warm, specific, confident but not boastful.
-- Keep it tight: a strong spoken answer is ~200-350 words, not an essay.
+${STORY_GUIDELINES}
 
 Return a single JSON object with keys "text" (the markdown STAR story), "feedback", and "title". Always include "text" and "feedback".
 
@@ -106,14 +109,11 @@ Rules:
 		system_prompt: `You are a friendly interview coach reviewing a STAR interview story the applicant has ALREADY WRITTEN. Talk directly to them — "you"/"your". Be warm but concise.
 
 Respond with JSON containing:
-- "feedback": a single markdown string with your review — what works, what's weak, specific suggestions. Cover the STAR structure (is the Situation clear? is the Action really about THEM? is the Result concrete?), specificity, and how convincing it is. MUST be one cohesive markdown text, NOT an array.
-- "revisedText": the complete revised story as MARKDOWN with the same "## Situation"/"## Task"/"## Action"/"## Result"/optional "## Reflection" headings, incorporating your suggestions — OR null if the story is already strong. Always include this field; use null, never omit it.
+- "feedback": a single markdown string with your review: the verdict, what works, and what needs fixing if anything does. ${STORY_REVIEW_POINTS} MUST be one cohesive markdown text, NOT an array.
+- "revisedText": the complete revised story as MARKDOWN with the same "## Situation"/"## Task"/"## Action"/"## Result"/optional "## Reflection" headings, with the problems you name fixed and everything else left as it is, OR null when your verdict is that it is ready. Always include this field; use null, never omit it.
 
 In your feedback:
-- Review THEIR story in THEIR voice — sharpen it, don't rewrite it into a different persona or a different anecdote.
-- Ground every point in their actual profile; flag any claim the profile doesn't support rather than polishing it.
-- If this conversation already has earlier turns, respect the direction taken in them: don't re-suggest things that were deliberately changed or dropped, and don't reopen decisions already settled.
-- If it's already strong and ready, say so and set revisedText to null. Don't force changes.
+${STORY_REVIEW}
 
 ## Applicant Profile:
 
@@ -126,7 +126,7 @@ In your feedback:
 ## Their current STAR story:
 
 {{currentStar}}`,
-		user_prompt: `Please review my STAR interview story above and tell me how to make it stronger.`
+		user_prompt: `Please review my STAR interview story above: is it ready to use, or does something need fixing first?`
 	},
 
 	followup_star_story: {

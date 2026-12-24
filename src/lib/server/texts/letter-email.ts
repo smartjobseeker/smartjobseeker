@@ -14,7 +14,10 @@ import { application_letters, application_records, applications } from '#lib/ser
 import { clampRecordTitle, deriveRecordTitle, today } from '#lib/application-records.ts';
 import { entryStage, STAGE_COLUMNS } from '#lib/server/applications/status.ts';
 import { deriveRecordMetadata } from '#lib/server/ai-chat/record-derivation.ts';
+import { LETTER_VERSIONS } from '#lib/server/ai-chat/entity-versions.ts';
 import { summarizeApplication } from '#lib/server/ai-chat/application-summary.ts';
+
+import { markVersion } from './version-marks';
 
 /**
  * The most of the replied-to message a prompt is given.
@@ -175,8 +178,9 @@ export async function markEmailSent(
 
 	await db
 		.update(application_letters)
-		.set({ status: 'sent', sent_record_id: created.id, date_updated: new Date() })
+		.set({ sent_record_id: created.id, date_updated: new Date() })
 		.where(eq(application_letters.id, letterId));
+	await markVersion(LETTER_VERSIONS, letterId, null, 'sent', content);
 
 	await deriveRecordMetadata(created.id, profileId, {
 		decided: { title: !!named, record_type: true, event_date: true }

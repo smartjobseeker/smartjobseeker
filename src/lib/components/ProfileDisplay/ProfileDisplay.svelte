@@ -2,6 +2,7 @@
 	import DocumentSheet, {
 		SHEET_BULLETS,
 		SHEET_LEAD,
+		SHEET_LIST,
 		SHEET_PROSE
 	} from '#lib/components/DocumentSheet.svelte';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
@@ -191,6 +192,17 @@
 	<meta property="og:description" content={headDescription} />
 </svelte:head>
 
+<!-- A page never ends on a heading: it goes with the first lines under it. -->
+{#snippet sectionHeading(key: TemplateLabelKey)}
+	<h2 class="break-after-avoid text-sm font-bold">{heading(key)}</h2>
+	<hr class="mt-1 mb-2 break-after-avoid" />
+{/snippet}
+
+<!--
+	The gaps between sections and entries are margins, never line breaks: a page
+	break drops a margin that falls on it, but prints an empty line at the top of
+	the next page, and a block kept whole counts one in its height.
+-->
 <DocumentSheet>
 	<!-- Header Section -->
 	<header>
@@ -206,10 +218,10 @@
 
 	<!-- Contact Details -->
 	{#if anyContact}
-		<section class="mt-1 mb-[-15px]">
-			<ul class="ml-3 list-disc print:ml-4">
+		<section class="mt-1 mb-5">
+			<ul class={SHEET_LIST}>
 				{#if contactVisible.email}
-					<li class="print:indent-[-3px]">
+					<li>
 						<ContactItem
 							label={t('contactEmail')}
 							href={profile.email_address}
@@ -220,7 +232,7 @@
 				{/if}
 
 				{#if contactVisible.phone}
-					<li class="print:indent-[-3px]">
+					<li>
 						<ContactItem
 							label={t('contactPhone')}
 							href={profile.phone_number}
@@ -231,7 +243,7 @@
 				{/if}
 
 				{#if contactVisible.location}
-					<li class="print:indent-[-3px]">
+					<li>
 						<ContactItem
 							label={t('contactLocation')}
 							href={profile.location_url}
@@ -245,7 +257,7 @@
 				{/if}
 
 				{#if contactVisible.website}
-					<li class="print:indent-[-3px]">
+					<li>
 						<ContactItem
 							label={t('contactWebsite')}
 							href={profile.personal_website}
@@ -255,7 +267,7 @@
 				{/if}
 
 				{#if contactVisible.linkedin}
-					<li class="print:indent-[-3px]">
+					<li>
 						<ContactItem
 							label="LinkedIn"
 							href={profile.linkedin_profile}
@@ -265,7 +277,7 @@
 				{/if}
 
 				{#if contactVisible.github}
-					<li class="print:indent-[-3px]">
+					<li>
 						<ContactItem
 							label="GitHub"
 							href={profile.github_profile}
@@ -274,35 +286,30 @@
 					</li>
 				{/if}
 			</ul>
-			<br />
 		</section>
 	{/if}
 
 	<!-- Summary -->
 	{#if profile.summary}
-		<section class="my-4">
-			<h2 class="text-sm font-bold">{heading('summary')}</h2>
+		<section class="mt-4 mb-5.5">
+			{@render sectionHeading('summary')}
 
-			<hr class="mt-1 mb-2" />
-
-			<p class={['mt-1 mb-[-30px]', SHEET_PROSE]}>{profile.summary}<br /><br /><br /></p>
+			<p class={['mt-1', SHEET_PROSE]}>{profile.summary}</p>
 		</section>
 	{/if}
 
 	<!-- Work Experience -->
 	{#if work_experiences.length > 0}
-		<section class="my-4 mb-[-20px]">
-			<h2 class="h-5 text-sm font-bold">{heading('workExperience')}<br /><br /></h2>
-
-			<hr class="mt-1 mb-2" />
+		<section class="my-4">
+			{@render sectionHeading('workExperience')}
 
 			{#each work_experiences as job, index (index)}
 				<!-- The PDF export moves a role a page break splits onto the next page
 				     when that costs nothing (server/profile/page-breaks.ts). -->
-				<div class="mb-[-10px]" data-keep-whole>
+				<div class="mb-2.5" data-keep-whole>
 					<!-- Joined, so a role with no place prints no empty "| |" between
 					     the bars. -->
-					<div class={['mb-1 font-bold', SHEET_LEAD]}>
+					<div class={['mb-1 break-after-avoid font-bold', SHEET_LEAD]}>
 						{[
 							job.name,
 							rolePlace(job, locale, { hideRemotePlace: hidesRemotePlace(toggles) }),
@@ -331,10 +338,13 @@
 						{/if}
 					{/if}
 
-					<!-- The role's projects, under it: see document-role-projects.ts. -->
+					<!-- The role's projects, under it: see document-role-projects.ts. They
+					     line up with the text of its bullets, since at the left edge one
+					     reads as the next job. Each prints whole, so no page ends on a
+					     project's name with its summary overleaf. -->
 					{#each filterOnTags(job.work_experience_projects ?? [], OVERRIDE_ENTITIES.roleProject) as project, pi (pi)}
 						{@const summary = roleProjectSummary(project)}
-						<div class="mt-2">
+						<div class="mt-2 ml-3 break-inside-avoid">
 							<div class={['font-semibold', SHEET_LEAD]}>
 								{roleProjectLine(project, presentLabel)}
 							</div>
@@ -343,7 +353,6 @@
 							{/if}
 						</div>
 					{/each}
-					<br />
 				</div>
 			{/each}
 		</section>
@@ -351,12 +360,10 @@
 
 	<!-- Skills -->
 	{#if skillGroups.length > 0}
-		<section class="my-4 mb-[-20px] break-inside-avoid">
-			<h2 class="text-sm font-bold">{heading('skills')}</h2>
+		<section class="my-4 break-inside-avoid">
+			{@render sectionHeading('skills')}
 
-			<hr class="mt-1 mb-2" />
-
-			<ul class="ml-3 list-disc print:ml-[18px] print:[&>li]:[text-indent:-6px]">
+			<ul class={SHEET_LIST}>
 				{#each skillGroups as skillGroup, index (index)}
 					<li>
 						<span class="mr-1 font-bold">{skillGroup.name}:</span>
@@ -366,19 +373,16 @@
 					</li>
 				{/each}
 			</ul>
-			<br />
 		</section>
 	{/if}
 
 	<!-- Side Projects -->
 	{#if sideProjects.length > 0}
-		<section class="my-4 break-inside-avoid">
-			<h2 class="h-5 text-sm font-bold">{heading('sideProjects')}<br /><br /></h2>
-
-			<hr class="mt-1 mb-2" />
+		<section class="my-4">
+			{@render sectionHeading('sideProjects')}
 
 			{#each sideProjects as project, index (index)}
-				<div class="mb-3">
+				<div class="mb-3 break-inside-avoid">
 					<div class={['mb-0 font-bold', SHEET_LEAD]}>
 						{project.name}{#if project.project_role}{` | ${project.project_role}`}{/if} | {formatDateRangeCompact(
 							project.start_date,
@@ -397,7 +401,7 @@
 						</ExternalLink>
 					</div>
 
-					<div class={['mb-[-35px]', SHEET_PROSE]}>{project.summary}<br /><br /><br /></div>
+					<div class={SHEET_PROSE}>{project.summary}</div>
 				</div>
 			{/each}
 		</section>
@@ -405,13 +409,11 @@
 
 	<!-- Education -->
 	{#if educations.length > 0}
-		<section class="my-3 mb-[-45px] break-inside-avoid">
-			<h2 class="h-5 text-sm font-bold">{heading('education')}<br /><br /></h2>
-
-			<hr class="mt-1 mb-2" />
+		<section class="my-3">
+			{@render sectionHeading('education')}
 
 			{#each educations as education, index (index)}
-				<div class="mb-2">
+				<div class="mb-2 break-inside-avoid">
 					<div class="font-bold">
 						{education.area}, {education.study_type}{#if type === 'cv'},
 
@@ -429,16 +431,13 @@
 					</div>
 				</div>
 			{/each}
-			<br /><br />
 		</section>
 	{/if}
 
 	{#if certificates.length > 0}
 		<!-- Certificates -->
 		<section class="my-3 break-inside-avoid">
-			<h2 class="h-5 text-sm font-bold">{heading('certificates')}<br /><br /></h2>
-
-			<hr class="mt-1 mb-2" />
+			{@render sectionHeading('certificates')}
 
 			{#each certificates as cert, index (index)}
 				<div>
@@ -459,9 +458,7 @@
 	<!-- Languages -->
 	{#if profile.languages && profile.languages.length > 0}
 		<section class="my-3 break-inside-avoid">
-			<h2 class="h-5 text-sm font-bold">{heading('languages')}<br /><br /></h2>
-
-			<hr class="mt-1 mb-2" />
+			{@render sectionHeading('languages')}
 
 			{#each profile.languages as language, index (index)}
 				<div>
@@ -474,9 +471,7 @@
 	{#if toggles.includes('nationality') && profile.nationality}
 		<!-- Nationality -->
 		<section class="my-3 break-inside-avoid">
-			<h2 class="text-sm font-bold">{heading('nationality')}</h2>
-
-			<hr class="mt-1 mb-2" />
+			{@render sectionHeading('nationality')}
 
 			<div>
 				{profile.nationality}
@@ -486,12 +481,10 @@
 
 	{#if references.length > 0}
 		<section class="mb-6">
-			<h2 class="text-sm font-bold">{heading('references')}</h2>
-
-			<hr class="mt-1 mb-2" />
+			{@render sectionHeading('references')}
 
 			{#each references as reference, index (index)}
-				<div class="mb-2">
+				<div class="mb-2 break-inside-avoid">
 					<!--
 						Name and role on one line, comma-separated, the way the References
 						page labels the same row (`rowLabel` in profile/resources.ts) — a
@@ -506,7 +499,7 @@
 					<p class="italic">"{reference.text}"</p>
 				</div>
 			{/each}
-			<p class="mt-2 font-semibold">{t('referencesOnRequest')}</p>
+			<p class="mt-2 break-before-avoid font-semibold">{t('referencesOnRequest')}</p>
 		</section>
 	{/if}
 </DocumentSheet>

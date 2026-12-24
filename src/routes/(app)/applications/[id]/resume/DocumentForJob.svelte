@@ -337,6 +337,19 @@
 	let describing = $derived(recorded || (picking && touched));
 	/** Whether the document the warnings describe is this job's tailored version. */
 	let activeIsTailored = $derived(!!tailored && activeSlug === tailored.slug);
+	/**
+	 * A tailored version about to be sent as the other type. It is one selection,
+	 * made for the type it was tailored as: a CV's was never cut to a page, and
+	 * a resume's was. Sending it as the other one is allowed, and regenerating
+	 * (which posts the type picked here) is what makes it that document.
+	 */
+	let tailoredAsOther = $derived(
+		!!tailored &&
+			versionSlug === tailored.slug &&
+			app.cv_version_sent === tailored.slug &&
+			!!app.cv_type_sent &&
+			app.cv_type_sent !== docType
+	);
 
 	/**
 	 * Which of the applicant's versions to build on — stated, not asked, and no
@@ -1097,6 +1110,13 @@
 								</button>
 							{/if}
 						</div>
+						{#if tailoredAsOther}
+							<p class="mt-2 text-xs text-[var(--dash-text-secondary)]">
+								{docType === 'resume'
+									? 'This was tailored as a CV, which has no page limit. Regenerate it below to fit it to a resume’s length.'
+									: 'This was tailored as a resume, so lines were left out to fit the page. Regenerate it below to get them back on the CV.'}
+							</p>
+						{/if}
 					</form>
 				{/if}
 			{/if}

@@ -25,6 +25,31 @@ interface SearchTaskStatusResult {
 	spinner: boolean;
 }
 
+/** What the overview says about all of a profile's search tasks in one line. */
+export interface SearchTaskSummary {
+	total: number;
+	active: number;
+	/** The last run failed, and the task is still switched on. */
+	failing: number;
+	/** The run is stopped until the user does something, switched on or not. */
+	blocked: number;
+	/** The last run finished with something left undone, and the task is on. */
+	partial: number;
+}
+
+export function summarizeSearchTasks(
+	tasks: readonly { status: string | null; is_active: boolean }[]
+): SearchTaskSummary {
+	const active = tasks.filter((t) => t.is_active);
+	return {
+		total: tasks.length,
+		active: active.length,
+		failing: active.filter((t) => t.status === 'error').length,
+		blocked: tasks.filter((t) => t.status === 'blocked').length,
+		partial: active.filter((t) => t.status === 'partial').length
+	};
+}
+
 export function getSearchTaskStatusIcon(task: SearchTaskStatusInput): SearchTaskStatusResult {
 	if (task.status === 'running' || task.status === 'queued') {
 		return {

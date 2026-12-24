@@ -1,5 +1,14 @@
 <script lang="ts" module>
 	/**
+	 * A list on the sheet: its text starts 12px in, wrapped lines included, and
+	 * the bullet stands in those 12px. The bullet is drawn here because the
+	 * browser puts its own further out, over the edge of the column, where a
+	 * print cuts it in half at the page margin.
+	 */
+	export const SHEET_LIST =
+		"ml-3 list-none [&>li]:relative [&>li]:before:absolute [&>li]:before:top-px [&>li]:before:-left-2.5 [&>li]:before:text-base [&>li]:before:leading-4.5 [&>li]:before:content-['•']";
+
+	/**
 	 * A bulleted list's classes on the sheet: the role bullets of the plain
 	 * resume and CV, and every bulleted list of the complete profile, so a
 	 * bullet written to fill one line of the resume fills one line there too.
@@ -11,8 +20,7 @@
 	 * and wraps it. Firefox did that at zoom 1.2 with 0.4px of slack. Print
 	 * keeps the exact column.
 	 */
-	export const SHEET_BULLETS =
-		'-mr-0.5 ml-3 list-disc print:mr-0 print:ml-[18px] print:[&>li]:[text-indent:-6px]';
+	export const SHEET_BULLETS = `-mr-0.5 print:mr-0 ${SHEET_LIST}`;
 
 	/**
 	 * Running text: an 18px line, between the 16px it had and the sheet's
@@ -24,9 +32,7 @@
 	 * of a summary above a role costs this much more than it did: going from
 	 * 16px to 18px pushed the last bullet of a full first page onto the next,
 	 * until its summary lost a line. Check a two-page resume's page break
-	 * before raising it. A side project's summary ends in line breaks that a
-	 * negative margin takes back (ProfileDisplay): change this and that margin
-	 * moves with it.
+	 * before raising it.
 	 */
 	export const SHEET_PROSE = 'leading-4.5';
 

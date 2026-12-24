@@ -42,6 +42,7 @@ vi.mock('#lib/server/ai-chat/create-followup.ts', () => ({
 // covered by entity-versions.test.ts.
 vi.mock('#lib/server/ai-chat/entity-versions.ts', () => ({
 	LETTER_VERSIONS: { fkName: 'letter' },
+	canBeText: vi.fn(),
 	recordVersion: vi.fn().mockResolvedValue(undefined),
 	ensureBaselineVersion: vi.fn().mockResolvedValue(undefined)
 }));

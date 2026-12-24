@@ -26,6 +26,7 @@ import {
 import { readTool, type ReadActor } from '#lib/server/mcp/call.ts';
 import { targetingFor } from '#lib/server/mcp/entities.ts';
 import { isMcpCapability, isReadTool } from '#lib/server/mcp/tools.ts';
+import { isTextCapability } from '#lib/server/ai-chat/text-version-capabilities.ts';
 import { type Identity, leadsToApplicant } from '#lib/server/profile/anonymity.ts';
 import { CHAT_SLICE_CHARS } from './tools';
 import {
@@ -49,6 +50,17 @@ export const PROPOSAL_RECEIPT =
 	'Recorded as a proposal. The user will see it as a card under your reply and can ' +
 	'apply it there. Do not call this tool again for the same change. Write your reply ' +
 	'now, and say the change is proposed and waiting for them, never that it has been made.';
+
+/**
+ * The same for a version of the open text, which needs no approval. It is
+ * written when the turn finishes, so that a turn that fails leaves no version
+ * behind with no reply to say where it came from.
+ */
+export const VERSION_RECEIPT =
+	'The version is added to the page with your reply. Do not call this tool again on this turn. ' +
+	'Write your reply now, in a sentence or two, without repeating the text: say you added a ' +
+	'version, what you wrote it from or changed, and whether it waits for them to use it, as ' +
+	'"Working on it" says.';
 
 /** The reads that return a slice and say where to continue; never cut here. */
 const SLICED_READS = new Set(['read_text', 'read_activity_entry', 'read_document']);
@@ -174,7 +186,7 @@ export class TurnExecutor {
 		return {
 			call,
 			kind: 'propose',
-			content: PROPOSAL_RECEIPT,
+			content: isTextCapability(call.name) ? VERSION_RECEIPT : PROPOSAL_RECEIPT,
 			isError: false,
 			proposal: read.proposal,
 			chars: 0,

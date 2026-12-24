@@ -55,6 +55,7 @@
 	} from '#lib/salary/conversion.ts';
 	import CategoryPill from '#lib/components/CategoryPill.svelte';
 	import { page } from '$app/state';
+	import { jobsView } from '../../components/jobs-view.svelte';
 	import { formatDateLong, formatDateTime as fmtDateTime } from '#lib/format-date.ts';
 	import { jobClosing } from '#lib/job-closing.ts';
 	import type { TimeFormat } from '#lib/format-date.ts';
@@ -349,8 +350,10 @@
 <div class="space-y-6">
 	<!-- Header with Back Button -->
 	<div>
+		<!-- The list as it was left; the href is built in jobs-view.svelte.ts. -->
+		<!-- eslint-disable svelte/no-navigation-without-resolve -->
 		<a
-			href={resolve('jobs')}
+			href={jobsView.href}
 			onclick={(e) => {
 				if (document.referrer && new URL(document.referrer).origin === location.origin) {
 					e.preventDefault();
@@ -362,6 +365,7 @@
 			<FontAwesomeIcon icon={faArrowLeft} class="h-4 w-4" />
 			<span class="text-sm">Jobs</span>
 		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	</div>
 	<SectionHeader
 		title={isSaved ? 'Saved Job' : match ? 'Job Match' : 'Job Details'}

@@ -24,6 +24,7 @@ import {
 import type { CapabilityRecord } from '#lib/server/ai-chat/capability-record.ts';
 import { droppedChildrenNote, resolveChatContext } from '#lib/server/ai-chat/chat-context.ts';
 import { type DirectLogOutcome, logReportedEvents } from '#lib/server/ai-chat/direct-log.ts';
+import { writeTextVersions } from '#lib/server/ai-chat/chat-text-versions.ts';
 import {
 	AGENT_MANIFEST_BUDGET_CHARS,
 	MANIFEST_BUDGET_CHARS
@@ -53,7 +54,12 @@ import {
 	streamAssistantTurn
 } from './graph';
 import { deriveTitle, loadThreadHistory } from './history';
-import { dedupeProposals, type StoredProposal } from './proposals';
+import {
+	dedupeProposals,
+	lastTextVersions,
+	type StoredProposal,
+	versionReceipt
+} from './proposals';
 import { agentAdmission, chatToolSet, TOOL_DEFINITIONS_BUDGET_CHARS } from './tools';
 
 /** The agent's template. Its own key for the trial; see prompt-templates.ts. */
@@ -86,6 +92,8 @@ export interface ProposalCard {
 	summary: string;
 	applied_at: string | null;
 	disposition: DirectLogOutcome['disposition'] | null;
+	/** The version a text proposal became: a receipt rather than a card. */
+	version: { label: string; path: string } | null;
 	undone_at: null;
 }
 
@@ -187,6 +195,11 @@ function card(
 		applied_at: appliedAt?.toISOString() ?? null,
 		// `direct` when the gate wrote it: the card is a receipt with an Undo.
 		disposition: outcome?.disposition ?? null,
+		version: versionReceipt({
+			disposition: outcome?.disposition ?? null,
+			created_row: outcome?.written?.createdRow ?? null,
+			target: proposal.target
+		}),
 		undone_at: null
 	};
 }
@@ -200,7 +213,7 @@ export function assistantTurnDeps(): AssistantTurnDeps<TurnInput, TurnOutcome, A
 			// resolved server-side from the route and authorized against this
 			// profile. `route` is client-supplied, so nothing derived from it is
 			// taken on trust.
-			const { context, capabilities, capabilityRecord } = await traceStep(
+			const { context, capabilities, capabilityRecord, openText } = await traceStep(
 				'resolve_capabilities',
 				'span',
 				() =>
@@ -214,7 +227,8 @@ export function assistantTurnDeps(): AssistantTurnDeps<TurnInput, TurnOutcome, A
 						// user asking for it.
 						history: history.filter((m) => m.role === 'user').map((m) => m.content),
 						// Sized as the tools it is sent, not the prose block it is not.
-						admission: agentAdmission({ profileId: input.profileId, isStaff: input.isStaff })
+						admission: agentAdmission({ profileId: input.profileId, isStaff: input.isStaff }),
+						writesOpenText: true
 					}),
 				(resolved) => ({
 					input: { route: input.route, params: input.routeParams },
@@ -228,6 +242,7 @@ export function assistantTurnDeps(): AssistantTurnDeps<TurnInput, TurnOutcome, A
 				ASSISTANT_AGENT_PROMPT,
 				{
 					message: input.message,
+					openText,
 					// The page's ids, and the page's own sections that lost this turn's
 					// budget race: said beside the ids because both are about this page.
 					pageIds: [
@@ -371,8 +386,9 @@ export function assistantTurnDeps(): AssistantTurnDeps<TurnInput, TurnOutcome, A
 
 			// One card per capability and row, each with the row of the call that
 			// made it, which its scores go on.
-			const kept = new Set(dedupeProposals(done.proposed.map((p) => p.proposal)));
-			const proposals = done.proposed.filter((p) => kept.has(p.proposal));
+			const proposed = lastTextVersions(done.proposed);
+			const kept = new Set(dedupeProposals(proposed.map((p) => p.proposal)));
+			const proposals = proposed.filter((p) => kept.has(p.proposal));
 			const stored =
 				proposals.length > 0
 					? await db
@@ -401,6 +417,20 @@ export function assistantTurnDeps(): AssistantTurnDeps<TurnInput, TurnOutcome, A
 				await db.update(ai_chats).set({ retrieval }).where(eq(ai_chats.id, firstAiChatId));
 			}
 
+			// The versions of the open text, added without a card. As with the gate
+			// below, a failure leaves them cards.
+			let versions = new Map<number, DirectLogOutcome>();
+			try {
+				versions = await writeTextVersions({
+					actor,
+					message: input.message,
+					aiChatId: firstAiChatId,
+					proposals: proposals.map(({ proposal }, i) => ({ id: stored[i].id, ...proposal }))
+				});
+			} catch (e) {
+				console.error('[agent] adding a text version failed, it stays a card', e);
+			}
+
 			// The gate that may write an entry for something the applicant just
 			// reported without the card's click (direct-log.ts). A failure here
 			// leaves every proposal a card rather than failing a turn whose reply is
@@ -423,6 +453,8 @@ export function assistantTurnDeps(): AssistantTurnDeps<TurnInput, TurnOutcome, A
 			} catch (e) {
 				console.error('[agent] direct logging failed, every proposal stays a card', e);
 			}
+
+			for (const [id, outcome] of versions) direct.set(id, outcome);
 
 			// Each starts unapplied, so the turn's apply rate counts the ones never
 			// taken; a direct write is scored applied here, once. On the generation

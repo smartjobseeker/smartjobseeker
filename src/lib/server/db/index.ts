@@ -5,9 +5,13 @@ import { isRunningInDocker } from '#lib/server/utils/docker.ts';
 import * as schema from './schema';
 import * as relations from './relations';
 import { logIdleClientError, poolOptions } from './pool-options';
+import { keepValuesOutOfQueryErrors } from './query-errors';
 import type { SQL } from 'drizzle-orm';
 
 const allSchema = { ...schema, ...relations };
+
+// Before the first query: what a failed one carried stays out of the logs.
+keepValuesOutOfQueryErrors();
 
 // Sized and bounded in pool-options.ts: a query that cannot get a connection
 // fails after a wait instead of queueing without end.

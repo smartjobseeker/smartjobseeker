@@ -3,17 +3,15 @@
 	import type { ActionData, PageData } from './$types';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
-	import { refreshAll } from '$app/navigation';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faArrowLeft, faCheck, faStickyNote } from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../../components/Card.svelte';
+	import { refreshAfterSave, textEditor, turnLabels } from '../../../../components/text-editor';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
-	import type { DeleteScope, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	let sheet = $derived(data.sheet);
-	let cheatSheetId = $derived(data.sheet.id);
 	let conversation = $derived(data.conversation);
 
 	// Title is edited + saved independently of content versioning, but an AI
@@ -31,144 +29,16 @@
 	});
 	let titleDirty = $derived(title.trim().length > 0 && title.trim() !== (data.sheet.title ?? ''));
 
-	const SHEET_LABELS: TurnLabels = {
-		manual_edit: 'Your edit',
-		ai_generation: 'AI drafted sheet',
-		ai_advice: 'AI recommendations',
-		ai_review: 'AI review',
-		ai_revision: 'AI revised sheet',
-		agent_revision: 'Connected app revised sheet',
-		agent_draft: 'Connected app drafted sheet'
-	};
-
 	const placeholder = 'Write or paste your cheat sheet here…';
 
-	async function apiGenerate(
-		mode: 'generate' | 'advice' | 'review' | 'auto',
-		instructions?: string
-	) {
-		const res = await fetch(`/api/ai/cheatsheets/${cheatSheetId}/generate`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ mode, ...(instructions ? { instructions } : {}) })
-		});
-		const result = await res.json();
-		if (!result.success) throw new Error(result.message || 'Generation failed');
-	}
-
-	async function apiFollowup(
-		text: string,
-		updateContent: boolean,
-		mode?: 'feedback' | 'review' | 'apply_advice',
-		replaceVersionId?: number
-	) {
-		const res = await fetch(`/api/ai/cheatsheets/${cheatSheetId}/followup`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				followupRequest: text,
-				includeOriginalContext: true,
-				updateContent,
-				...(mode ? { mode } : {}),
-				...(replaceVersionId ? { replaceVersionId } : {})
-			})
-		});
-		const result = await res.json();
-		if (!result.success) throw new Error(result.message || 'Follow-up failed');
-	}
-
-	// POST a form action and throw if it didn't succeed, so callers (wrapped in the
-	// timeline's run()) surface the failure instead of silently doing nothing.
-	async function postAction(action: string, fd: FormData) {
-		const res = await fetch(`/profile/cheat-sheets/${cheatSheetId}?/${action}`, {
-			method: 'POST',
-			headers: { 'x-sveltekit-action': 'true' },
-			body: fd
-		});
-		const result = await res.json().catch(() => null);
-		if (result?.type !== 'success') {
-			throw new Error("That change couldn't be saved — please try again.");
-		}
-	}
-
-	async function apiSaveContent(content: string, deleteAfterVersionId?: number) {
-		const fd = new FormData();
-		fd.set('content', content);
-		fd.set('source', 'manual_edit');
-		if (deleteAfterVersionId) {
-			fd.set('deleteAfterVersionId', String(deleteAfterVersionId));
-		}
-		await postAction('save', fd);
-	}
-
-	// ---- Timeline callbacks (persist + invalidate; throw a message on failure) ----
-
-	async function onGenerate(mode: 'generate' | 'advice' | 'auto', instructions?: string) {
-		await apiGenerate(mode, instructions);
-		await refreshAll();
-	}
-
-	async function onReview(content: string) {
-		const latestContent = conversation.findLast((e) => e.content)?.content;
-		if (content !== latestContent) {
-			await apiSaveContent(content);
-			await refreshAll();
-		}
-		if (sheet.ai_chat_id) {
-			await apiFollowup(
-				"Please review my cheat sheet and give me concise feedback: what's useful, what's missing, and any specific suggestions.",
-				false,
-				'review'
-			);
-		} else {
-			await apiGenerate('review');
-		}
-		await refreshAll();
-	}
-
-	async function onSendFollowup(
-		text: string,
-		opts: { updateContent: boolean; replaceVersionId?: number; mode?: 'apply_advice' }
-	) {
-		await apiFollowup(text, opts.updateContent, opts.mode, opts.replaceVersionId);
-		await refreshAll();
-	}
-
-	async function onSaveVersion(content: string, opts: { deleteAfterVersionId?: number }) {
-		await apiSaveContent(content, opts.deleteAfterVersionId);
-		await refreshAll();
-	}
-
-	// Non-destructive: make a chosen version the live sheet without trimming.
-	async function onApplyVersion(content: string) {
-		const fd = new FormData();
-		fd.set('content', content);
-		await postAction('applyVersion', fd);
-		await refreshAll();
-	}
-
-	// Remove one entry from the version trail, rewinding the thread to just
-	// before it. 'response' keeps the message that produced it.
-	async function onDelete(versionId: number, scope: DeleteScope) {
-		const fd = new FormData();
-		fd.set('versionId', String(versionId));
-		fd.set('scope', scope);
-		await postAction('deleteEntry', fd);
-		await refreshAll();
-	}
-
-	function handleTitleSave() {
-		return async ({
-			result,
-			update
-		}: {
-			result: { type: string };
-			update: () => Promise<void>;
-		}) => {
-			await update();
-			if (result.type === 'success') await refreshAll();
-		};
-	}
+	const editor = textEditor({
+		api: 'cheatsheets',
+		id: () => data.sheet.id,
+		page: (id) => `/profile/cheat-sheets/${id}`,
+		noun: () => 'cheat sheet',
+		conversation: () => conversation,
+		aiChatId: () => sheet.ai_chat_id
+	});
 </script>
 
 <svelte:head>
@@ -196,7 +66,7 @@
 
 	<!-- Title (saved independently of the content versioning) -->
 	<Card padding="md">
-		<form method="POST" action="?/saveTitle" use:enhance={handleTitleSave}>
+		<form method="POST" action="?/saveTitle" use:enhance={refreshAfterSave}>
 			<label
 				for="sheet-title"
 				class="mb-1 block text-sm font-medium text-[var(--dash-text-secondary)]"
@@ -223,20 +93,19 @@
 		</form>
 	</Card>
 
-	<ConversationTimeline
-		{conversation}
-		aiChatId={sheet.ai_chat_id}
-		{placeholder}
-		labels={SHEET_LABELS}
-		{onGenerate}
-		{onReview}
-		{onSendFollowup}
-		{onSaveVersion}
-		{onApplyVersion}
-		{onDelete}
-		autoMode={true}
-		currentContent={sheet.content}
-		applyNoun="sheet"
-		generating={data.generating}
-	/>
+	<!-- Per text: its draft and open editor are its own. -->
+	{#key sheet.id}
+		<ConversationTimeline
+			{conversation}
+			aiChatId={sheet.ai_chat_id}
+			{placeholder}
+			labels={turnLabels('sheet')}
+			{...editor.steps(data.assistantWrites)}
+			autoMode={true}
+			currentContent={sheet.content}
+			applyNoun="sheet"
+			generating={data.generating}
+			draftSource={{ kind: 'cheat_sheet', id: sheet.id, stored: data.draft }}
+		/>
+	{/key}
 </div>

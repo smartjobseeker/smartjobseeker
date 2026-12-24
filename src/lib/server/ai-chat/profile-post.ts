@@ -20,6 +20,8 @@ import { createAndGenerateAiChat, instructionsBlock } from './utils';
 import { POST_VERSIONS, ensureBaselineVersion, recordVersion } from './entity-versions';
 import type { GenerationContextOption } from './generation-context';
 import { CORE_PROFILE_FIELDS } from './profile-fields';
+import { buildPostContext, buildSourceMaterial } from './text-about';
+import { isUnnamed } from '#lib/server/texts/unnamed.ts';
 import type { ExportedProfileKey } from '#lib/server/profile/export.ts';
 import { readPostSubject } from '#lib/server/posts/subject.ts';
 
@@ -32,41 +34,6 @@ const POST_MODE_TO_PROMPT: Record<string, string> = {
 	advice: 'advise_post',
 	review: 'review_post'
 };
-
-/** Titles the "New post" entry point starts a draft with. */
-const PLACEHOLDER_TITLES = new Set(['new post', 'untitled', 'untitled post']);
-export function isUnnamedPost(title: string | null): boolean {
-	const t = title?.trim().toLowerCase();
-	return !t || PLACEHOLDER_TITLES.has(t);
-}
-
-/** The brief a prompt gets as `${postContext}`: title, summary, subject. Pure. */
-export function buildPostContext(post: {
-	title: string | null;
-	summary: string | null;
-	subject: string | null;
-}): string {
-	const lines: string[] = [];
-	if (!isUnnamedPost(post.title)) lines.push(`Title: ${post.title!.trim()}`);
-	else lines.push('Title: (not named yet)');
-	if (post.summary?.trim()) lines.push(`Summary: ${post.summary.trim()}`);
-	if (post.subject) lines.push(`About: ${post.subject}`);
-	return lines.join('\n');
-}
-
-/**
- * The applicant's own material, as `${sourceMaterial}`: the draft so far and
- * what the linked story or project says. Says so plainly when there is none,
- * which is the case the prompt must answer with questions. Pure.
- */
-export function buildSourceMaterial(draft: string | null, subjectMaterial: string): string {
-	const parts: string[] = [];
-	if (draft?.trim()) parts.push(`### Their draft so far\n\n${draft.trim()}`);
-	if (subjectMaterial.trim()) parts.push(subjectMaterial.trim());
-	return parts.length
-		? parts.join('\n\n')
-		: '(None. The applicant has not written a draft or notes, and the post is not linked to a story or project with notes of their own.)';
-}
 
 /** The words the post's ranked evidence is retrieved against. */
 function relevanceText(parts: (string | null | undefined)[]): string {
@@ -102,7 +69,7 @@ export async function generateProfilePost(
 		context = {
 			query: {
 				text: relevanceText([
-					isUnnamedPost(post.title) ? null : post.title,
+					isUnnamed(post.title) ? null : post.title,
 					post.summary,
 					subject.label,
 					instructions,
@@ -169,7 +136,7 @@ export async function generateProfilePost(
 					? {
 							content: postText,
 							date_updated: new Date(),
-							...(suggestedTitle && isUnnamedPost(post.title) ? { title: suggestedTitle } : {})
+							...(suggestedTitle && isUnnamed(post.title) ? { title: suggestedTitle } : {})
 						}
 					: {})
 			})

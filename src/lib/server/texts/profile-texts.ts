@@ -6,6 +6,8 @@
  * append-only trail of versions beside it (`entity-versions.ts`). The editor
  * proposes into the trail and the applicant commits from it, which is the
  * property this whole surface is built on — see `text-version-capabilities.ts`.
+ * A letter and an answer have marks instead (`$lib/texts/text-marks.ts`): their
+ * newest version counts as a draft until the applicant marks one final.
  *
  * ## Why one module for four tables
  *
@@ -39,11 +41,13 @@
  * already revises against, and an agent revising something other than what the
  * app's own editor would revise is a divergence with no upside. `latest_is_current`
  * says whether that text is on the entity yet, which is the fact an agent needs
- * to avoid stacking a second proposal on top of one nobody has looked at.
+ * to avoid stacking a second proposal on top of one nobody has looked at. An AI's
+ * version that waits on a letter or an answer is left out of that text, and is
+ * what makes `latest_is_current` false there.
  */
 
 import { db } from '#lib/server/db/index.ts';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
 	application_letters,
 	application_records,
@@ -60,17 +64,21 @@ import {
 	QUESTION_VERSIONS,
 	STORY_VERSIONS,
 	buildConversation,
+	summarizeMarks,
 	summarizeVersions,
 	type VersionBinding,
 	type VersionSource,
 	type VersionTrailSummary
 } from '#lib/server/ai-chat/entity-versions.ts';
+import { htmlToMarkdown } from '#lib/utils/html-to-markdown.ts';
 import { parseStarMarkdown, serializeStarMarkdown } from '#lib/interview/star.ts';
+import { letterHasMarks, type TextStatus, textStatus } from '#lib/texts/text-marks.ts';
 import { LETTER_TYPE_LABELS, letterLabel } from '#lib/texts/letter-label.ts';
 import { LETTER_ORDER, QUESTION_ORDER } from '#lib/server/texts/text-order.ts';
 import { touchProfile } from '#lib/server/profile/touch-profile.ts';
 import { sameText } from '#lib/utils/same-text.ts';
 import { createPost } from '#lib/server/posts/posts.ts';
+import { PLACEHOLDER_TITLES } from './unnamed';
 import { storySubjectOptions } from '#lib/server/profile/project-stories.ts';
 import { STORY_SUBJECT_KINDS } from '#lib/server/validation/api-schemas.ts';
 
@@ -176,6 +184,12 @@ interface TextRow {
 	prompt?: string | null;
 	/** Where a person opens it. */
 	path: string;
+	/**
+	 * Whether its versions are marked final and sent ($lib/texts/text-marks.ts):
+	 * an answer and most letters. The text of one follows the marks, so nothing
+	 * calls `setText` on it.
+	 */
+	marks?: boolean;
 }
 
 /**
@@ -371,8 +385,8 @@ export interface TextKindDef {
 	 * Records no version, deliberately. Every caller is committing a string that
 	 * is ALREADY in the trail — that is what "use this version" means — and
 	 * recording it again would put a second identical entry in the timeline the
-	 * applicant chose from. The four pages' own `applyVersion` actions are the
-	 * original of that rule and now call this.
+	 * applicant chose from. Never for a row with `marks`. The text pages' own `applyVersion` action
+	 * (text-page.ts) is the original of that rule and calls this.
 	 */
 	setText(id: number, profileId: number, content: string | null): Promise<void>;
 }
@@ -491,6 +505,7 @@ const letterKind: CreatableKindDef = {
 			label: letterLabel(row.letter_type, row.title),
 			applicationId: row.application_id,
 			committed: row.content,
+			marks: letterHasMarks(row.letter_type),
 			path: `/applications/${row.application_id}/texts/${row.id}`
 		}));
 	},
@@ -506,6 +521,7 @@ const letterKind: CreatableKindDef = {
 			label: letterLabel(row.letter_type, row.title),
 			applicationId: row.application_id,
 			committed: row.content,
+			marks: letterHasMarks(row.letter_type),
 			path: `/applications/${row.application_id}/texts/${row.id}`
 		};
 	},
@@ -514,8 +530,7 @@ const letterKind: CreatableKindDef = {
 	 * application, so the id it is made under is that application's, and the
 	 * capability authorizes it as such.
 	 *
-	 * The columns are the ones the page's own create writes — `status` is notNull
-	 * and 'draft' is what a letter with no content is — so a row started from
+	 * The columns are the ones the page's own create writes, so a row started from
 	 * here is indistinguishable from one started by the New button. It records no
 	 * version: an empty letter has nothing to put in a timeline, and the first
 	 * version is the point of the second call.
@@ -568,7 +583,6 @@ follow-up after an interview) is started here too, as letter_type email.`,
 					letter_type: letterType,
 					title: named || null,
 					content: null,
-					status: 'draft',
 					reply_to_record_id: about?.id ?? null,
 					date_created: new Date()
 				})
@@ -633,6 +647,7 @@ const questionKind: CreatableKindDef = {
 			applicationId: row.application_id,
 			committed: row.answer,
 			prompt: row.question,
+			marks: true,
 			path: `/applications/${row.application_id}/texts/questions/${row.id}`
 		}));
 	},
@@ -649,6 +664,7 @@ const questionKind: CreatableKindDef = {
 			applicationId: row.application_id,
 			committed: row.answer,
 			prompt: row.question,
+			marks: true,
 			path: `/applications/${row.application_id}/texts/questions/${row.id}`
 		};
 	},
@@ -843,6 +859,9 @@ const storyKind: CreatableKindDef = {
 	}
 };
 
+/** A sheet from the old rich-text editor is HTML; its versions and every reader are Markdown. */
+const sheetText = (content: string | null) => htmlToMarkdown(content) || null;
+
 const cheatSheetKind: CreatableKindDef = {
 	kind: 'cheat_sheet',
 	noun: 'cheat sheet',
@@ -859,7 +878,7 @@ const cheatSheetKind: CreatableKindDef = {
 			id: row.id,
 			label: row.title || 'Untitled cheat sheet',
 			applicationId: null,
-			committed: row.content,
+			committed: sheetText(row.content),
 			path: `/profile/cheat-sheets/${row.id}`
 		}));
 	},
@@ -873,7 +892,7 @@ const cheatSheetKind: CreatableKindDef = {
 			id: row.id,
 			label: row.title || 'Untitled cheat sheet',
 			applicationId: null,
-			committed: row.content,
+			committed: sheetText(row.content),
 			path: `/profile/cheat-sheets/${row.id}`
 		};
 	},
@@ -1002,6 +1021,54 @@ export const TEXT_KINDS: Record<TextKind, TextKindDef> &
 	post: postKind
 };
 
+const TEXT_TABLES = {
+	letter: application_letters,
+	question: application_questions,
+	story: project_stories,
+	cheat_sheet: cheat_sheets,
+	post: posts
+};
+
+/** The kinds a New button starts under a placeholder, for the AI to name with the first draft. */
+const NAMED_KINDS = { story: project_stories, cheat_sheet: cheat_sheets, post: posts };
+export type NamedTextKind = keyof typeof NAMED_KINDS;
+export const isNamedKind = (kind: TextKind): kind is NamedTextKind => kind in NAMED_KINDS;
+
+/** Give a text this title when it has none yet; a title the user gave it stays. */
+export async function nameUnnamedText(
+	kind: NamedTextKind,
+	id: number,
+	title: string
+): Promise<void> {
+	const table = NAMED_KINDS[kind];
+	await db
+		.update(table)
+		.set({ title: title.slice(0, TITLE_MAX) })
+		.where(
+			and(
+				eq(table.id, id),
+				inArray(sql`lower(trim(coalesce(${table.title}, '')))`, PLACEHOLDER_TITLES)
+			)
+		);
+}
+
+/**
+ * Point a text at the AI thread its own editor follows up on, or at none.
+ * `onlyIfNone` leaves a thread it already has.
+ */
+export async function setTextThread(
+	kind: TextKind,
+	id: number,
+	aiChatId: number | null,
+	{ onlyIfNone = false } = {}
+): Promise<void> {
+	const table = TEXT_TABLES[kind];
+	await db
+		.update(table)
+		.set({ ai_chat_id: aiChatId })
+		.where(onlyIfNone ? and(eq(table.id, id), isNull(table.ai_chat_id)) : eq(table.id, id));
+}
+
 /* ------------------------------------------------------------------ *
  * Reads
  * ------------------------------------------------------------------ */
@@ -1027,12 +1094,22 @@ export interface ProfileTextSummary {
 	 * how a timeline becomes a queue nobody works through.
 	 */
 	latest_is_current: boolean;
+	/**
+	 * Whether that newest version is an AI's or a connected app's, on a letter or an
+	 * answer, and waits for the applicant to use it. `chars` and `text` are not it.
+	 */
+	waiting: boolean;
+	/**
+	 * Where a letter or an answer stands: its newest version is a draft, or one
+	 * is marked final or sent and is the text. Null for the kinds without marks.
+	 */
+	status: TextStatus | null;
 	/** Where a person opens it. */
 	path: string;
 }
 
 export interface ProfileTextDetail extends ProfileTextSummary {
-	/** The text as an editor would revise it: newest version, else the column. */
+	/** The text as an editor would revise it: newest version not waiting, else the column. */
 	text: string;
 	offset: number;
 	returned_chars: number;
@@ -1047,32 +1124,39 @@ export interface ProfileTextDetail extends ProfileTextSummary {
 		/** What the applicant asked for, where they typed it themselves. */
 		request: string | null;
 		at: string | null;
+		/** Marked final by the applicant, and the day it was sent; letters and answers. */
+		final?: boolean;
+		sent_on?: string | null;
+		/** An AI or a connected app wrote it, and the applicant has not used it. */
+		waiting?: boolean;
 	}[];
 }
 
 /** The text an editor would revise, and whether it is on the entity yet. */
 function currentText(
 	row: TextRow,
-	latest: { content: string | null } | undefined
+	trail: Pick<VersionTrailSummary, 'latest' | 'waiting'> | undefined
 ): { text: string; latestIsCurrent: boolean } {
 	const committed = row.committed ?? '';
-	if (!latest) return { text: committed, latestIsCurrent: true };
-	const newest = latest.content ?? '';
+	const taken = !trail?.waiting;
+	const newest = trail?.latest?.content ?? '';
 	// A version carrying no content is an advice turn: it changed nothing, so
 	// what the entity holds is still current.
-	if (!newest) return { text: committed, latestIsCurrent: true };
-	return { text: newest, latestIsCurrent: sameText(newest, committed) };
+	if (!newest) return { text: committed, latestIsCurrent: taken };
+	return { text: newest, latestIsCurrent: taken && sameText(newest, committed) };
 }
 
 async function summarize(def: TextKindDef, rows: TextRow[]): Promise<ProfileTextSummary[]> {
-	const trails = await summarizeVersions(
-		def.versions,
-		rows.map((row) => row.id)
-	);
+	const ids = rows.map((row) => row.id);
+	const [trails, marks] = await Promise.all([
+		summarizeVersions(def.versions, ids),
+		summarizeMarks(def.versions, ids)
+	]);
 
 	return rows.map((row) => {
 		const trail = trails.get(row.id);
-		const { text, latestIsCurrent } = currentText(row, trail?.latest);
+		const { text, latestIsCurrent } = currentText(row, trail);
+		const newest = trail?.waiting ?? trail?.latest;
 		return {
 			kind: def.kind,
 			id: row.id,
@@ -1081,9 +1165,11 @@ async function summarize(def: TextKindDef, rows: TextRow[]): Promise<ProfileText
 			prompt: row.prompt ?? null,
 			chars: text.length,
 			versions: trail?.count ?? 0,
-			latest_version_id: trail?.latest.id ?? null,
-			latest_version_source: trail?.latest.source ?? null,
+			latest_version_id: newest?.id ?? null,
+			latest_version_source: newest?.source ?? null,
+			waiting: !!trail?.waiting,
 			latest_is_current: latestIsCurrent,
+			status: row.marks ? textStatus(row.committed, marks.get(row.id) ?? []) : null,
 			path: row.path
 		};
 	});
@@ -1130,10 +1216,12 @@ export async function readProfileText(
 	const row = await def.read(id, profileId);
 	if (!row) return null;
 
-	const [summary] = await summarize(def, [row]);
-	const conversation = await buildConversation(def.versions, id);
-	const latest = [...conversation].reverse().find((entry) => entry.content);
-	const { text } = currentText(row, latest ? { content: latest.content ?? null } : undefined);
+	const [[summary], conversation, trails] = await Promise.all([
+		summarize(def, [row]),
+		buildConversation(def.versions, id),
+		summarizeVersions(def.versions, [id])
+	]);
+	const { text } = currentText(row, trails.get(id));
 
 	const offset = Math.max(opts.offset ?? 0, 0);
 	// A smaller slice for a reader with less room, which the chat is (mcp/call.ts
@@ -1152,7 +1240,10 @@ export async function readProfileText(
 			chars: entry.content?.length ?? 0,
 			feedback: entry.aiFeedback ?? null,
 			request: entry.userRequest ?? null,
-			at: entry.date ? entry.date.toISOString() : null
+			at: entry.date ? entry.date.toISOString() : null,
+			...(entry.final ? { final: true } : {}),
+			...(entry.sentOn ? { sent_on: entry.sentOn } : {}),
+			...(entry.waiting && !entry.final && !entry.sentOn ? { waiting: true } : {})
 		}))
 	};
 }

@@ -23,7 +23,8 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { applications, profile_versions } from '#lib/server/db/schema.ts';
 import { getProfileByIdentifier } from '#lib/server/profile/default.ts';
 import { OVERRIDE_ENTITIES, tailoredSlugFor } from '#lib/version-overrides.ts';
-import { PAGE_BUDGETS, type Decision } from '#lib/tailoring.ts';
+import type { Decision } from '#lib/tailoring.ts';
+import { countVersionPages } from '#lib/server/profile/page-fit.ts';
 import { documentSectionsFor } from '#lib/server/profile/resume-templates.ts';
 import {
 	choicesForPrintedItems,
@@ -92,8 +93,8 @@ export interface TailorResult {
 	ranker: 'semantic' | 'lexical';
 	/** Whether the model reviewed the shortlist, or the run stayed deterministic. */
 	modelReviewed: boolean;
-	/** Pages this document was aimed at — see chooseBudget. */
-	targetPages: number;
+	/** Pages a resume was aimed at (chooseBudget); null for a CV, which has no limit. */
+	targetPages: number | null;
 	/** Pages it actually renders to, or null when the renderer couldn't answer. */
 	pages: number | null;
 }
@@ -121,6 +122,12 @@ export async function tailorVersionForApplication(opts: {
 	 * branded choice the applicant made earlier.
 	 */
 	template?: string | null;
+	/**
+	 * The language it will be SENT in, null for English, which is the one the
+	 * page count is about. Omit it to fall back to what this application records,
+	 * as for `template`.
+	 */
+	locale?: string | null;
 }): Promise<TailorResult> {
 	const { profileId, applicationId, docType, baseSlug } = opts;
 
@@ -145,6 +152,7 @@ export async function tailorVersionForApplication(opts: {
 	const job = application.job;
 	const template =
 		opts.template !== undefined ? opts.template : (application.cv_template_sent ?? null);
+	const locale = opts.locale !== undefined ? opts.locale : (application.cv_locale_sent ?? null);
 
 	const profile = await getProfileByIdentifier(profileId);
 	if (!profile) throw new Error('Profile not found.');
@@ -275,19 +283,25 @@ export async function tailorVersionForApplication(opts: {
 	// another's. So the document is rendered and counted, and if it overshoots,
 	// selected again against a tighter budget.
 	//
-	// A run that never reaches the target puts back the FULLEST selection it
-	// made. Half a career removed in pursuit of a page it was never going to
-	// reach is the worst of both, and it is the outcome measuring replaced.
+	// A CV has no page limit, so there is nothing to fit: its pages are counted
+	// to be reported.
+	const base = { versionId, versionSlug, ranker, modelReviewed, targetPages };
+	const versionName = version?.name ?? 'Tailored version';
+	if (targetPages === null) {
+		const pages = await countVersionPages(profileId, versionSlug, docType, template, [locale]);
+		return { ...base, versionName, decisions, pages };
+	}
+
 	const fitted = await fitToPages({
 		profileId,
 		versionId,
 		versionSlug,
 		docType,
 		template,
+		locale,
 		candidates: reviewed.candidates,
 		targetPages,
 		budgetChars,
-		fallback: targetPages === 1 ? { targetPages: 2, budgetChars: PAGE_BUDGETS.two } : null,
 		// The wording picks ride along with every re-selection, because each one
 		// is persisted in full: persistDecisions deletes this version's generated
 		// rows and re-inserts what it is handed, so a selection that omitted them
@@ -302,14 +316,5 @@ export async function tailorVersionForApplication(opts: {
 		}
 	});
 
-	return {
-		versionId,
-		versionSlug,
-		versionName: version?.name ?? 'Tailored version',
-		decisions: fitted.decisions ?? decisions,
-		ranker,
-		modelReviewed,
-		targetPages: fitted.targetPages,
-		pages: fitted.pages
-	};
+	return { ...base, versionName, decisions: fitted.decisions, pages: fitted.pages };
 }

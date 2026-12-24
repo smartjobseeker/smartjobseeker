@@ -269,6 +269,8 @@ export const load: PageServerLoad = async ({ parent, locals, depends }) => {
 			// a parent that has been renamed since reads under its present name.
 			changes: describeProposalChanges(request.capability, standing[i].fields, request.previous),
 			whereInstead: pageFor(request.capability),
+			// What approving does, where the change above does not say it.
+			approval: CAPABILITIES[request.capability]?.approvalNote?.(request.previous) ?? null,
 			// A delete is approved in two steps, the second saying it cannot be undone
 			// and what goes with the entry. `approveRequest` refuses one without it.
 			deletes: CAPABILITIES[request.capability]?.irreversible

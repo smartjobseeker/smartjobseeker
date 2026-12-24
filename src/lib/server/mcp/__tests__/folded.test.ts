@@ -103,7 +103,7 @@ describe('the folded tools', () => {
 		expect(description).toContain('## Situation');
 		// And the shared rules once, in the fold's own words.
 		expect(description.split('COMPLETE new text').length - 1).toBe(1);
-		expect(description).toContain('**This does not change the text.**');
+		expect(description).toContain('**This adds a version and removes none.**');
 	});
 
 	it('name no member, no member field and no long noun', async () => {

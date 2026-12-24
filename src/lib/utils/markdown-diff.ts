@@ -34,7 +34,7 @@
  *
  * What a formatted view cannot show is a change with no words in it: a
  * paragraph split, or a line break moved. `marked` says whether anything was
- * marked at all, so the caller can say so and offer the markdown instead.
+ * marked at all, so the caller can say so.
  */
 import { computeDiff } from './word-diff';
 import { escapeHtml, renderSafeMarkdown } from './safe-markdown';
@@ -45,7 +45,7 @@ const DEL_OPEN = '\uE002';
 const DEL_CLOSE = '\uE003';
 const FENCES = /[\uE000-\uE003]/g;
 
-/** The marks, shared with the source view (`DiffSegments`) so both read alike. */
+/** The marks, shared with the plain word diffs (`DiffSegments`) so both read alike. */
 export const DIFF_ADDED_CLASS = 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300';
 export const DIFF_REMOVED_CLASS = 'bg-red-500/20 text-red-700 dark:text-red-300';
 

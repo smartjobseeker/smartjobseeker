@@ -77,6 +77,13 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 	}
 }));
 
+const markTextsSent = vi.hoisted(() => vi.fn());
+const unmarkTextsSent = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/texts/version-marks.ts', () => ({
+	markApplicationTextsSent: markTextsSent,
+	unmarkApplicationTextsSent: unmarkTextsSent
+}));
+
 import {
 	RELABELLED_STATUSES,
 	revertApplicationStatus,
@@ -272,12 +279,16 @@ describe('writeApplicationStatus', () => {
 		// mode, and a Date is serialized in the server's timezone.
 		expect(written()?.application_sent_date).toBe(TODAY);
 		expect(result?.appliedDateSet).toBe(TODAY);
+		// Its letters and answers went out that day too.
+		expect(markTextsSent).toHaveBeenCalledExactlyOnceWith(APP, TODAY, {});
 	});
 
 	it('leaves a date the applicant typed alone', async () => {
+		markTextsSent.mockClear();
 		await writeApplicationStatus(APP, PROFILE, move());
 
 		expect(written()).not.toHaveProperty('application_sent_date');
+		expect(markTextsSent).not.toHaveBeenCalled();
 	});
 
 	it('does not date an application that ended before it went out', async () => {
@@ -396,6 +407,39 @@ describe('revertApplicationStatus', () => {
 		});
 		expect(deletes).toEqual(['application_status_log']);
 		expect(inserts).toHaveLength(0);
+	});
+
+	it('takes back the sent date it filled in, and the sent on its texts', async () => {
+		const sent = {
+			id: APP,
+			status: 'applying',
+			status_step: 'Applied',
+			interview_rounds: [],
+			application_sent_date: '2026-12-24'
+		};
+		const undo = { status: 'applying', step: 'Preparing', rounds: [], description: null };
+		const sentMarks = {
+			on: '2026-12-24',
+			texts: [{ kind: 'letter' as const, id: 3, version: 5 }]
+		};
+		applicationRow = sent;
+		newestLogRow = [{ id: 88, from_status: 'applying', to_status: 'applying' }];
+
+		await revertApplicationStatus(APP, PROFILE, { ...undo, sentMarks });
+		expect(written()).toMatchObject({ application_sent_date: null });
+		expect(unmarkTextsSent).toHaveBeenCalledExactlyOnceWith(APP, sentMarks);
+
+		// Not a date the move did not fill in, even one from the same day, nor one
+		// that was changed since.
+		unmarkTextsSent.mockClear();
+		updates.length = 0;
+		await revertApplicationStatus(APP, PROFILE, undo);
+		await revertApplicationStatus(APP, PROFILE, { ...undo, sentMarks: null });
+		applicationRow = { ...sent, application_sent_date: '2026-12-20' };
+		await revertApplicationStatus(APP, PROFILE, { ...undo, sentMarks });
+		expect(updates).toHaveLength(3);
+		for (const { values } of updates) expect(values).not.toHaveProperty('application_sent_date');
+		expect(unmarkTextsSent).not.toHaveBeenCalled();
 	});
 
 	it('takes back a round added within interviewing', async () => {

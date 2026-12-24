@@ -1,9 +1,39 @@
+<script module lang="ts">
+	/** TipTap, in chunks of its own: only a page that shows a text needs it. */
+	async function loadTipTap() {
+		const [core, starterKit, placeholder, link, bubbleMenu, markdown] = await Promise.all([
+			import('@tiptap/core'),
+			import('@tiptap/starter-kit'),
+			import('@tiptap/extension-placeholder'),
+			import('@tiptap/extension-link'),
+			import('@tiptap/extension-bubble-menu'),
+			import('@tiptap/markdown')
+		]);
+		return {
+			Editor: core.Editor,
+			StarterKit: starterKit.default,
+			Placeholder: placeholder.default,
+			Link: link.default,
+			BubbleMenu: bubbleMenu.default,
+			Markdown: markdown.Markdown
+		};
+	}
+	type TipTap = Awaited<ReturnType<typeof loadTipTap>>;
+
+	/**
+	 * Kept once loaded, so that every editor after the first is built as it
+	 * mounts. Awaiting the imports again, loaded or not, left it empty for a
+	 * frame: the page shrank by the height of the text, and a reader who had
+	 * scrolled down was thrown up it ("Hide changes" on a version).
+	 */
+	let tiptap: TipTap | null = null;
+</script>
+
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import type { Editor, Extensions } from '@tiptap/core';
 	// For the module augmentation that adds getMarkdown() to Editor.
 	import type {} from '@tiptap/markdown';
-	import { browser } from '$app/env';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { decodeMarkdownEntities } from '#lib/utils/markdown-entities.ts';
 	import {
@@ -38,15 +68,20 @@
 	let bubbleMenuElement: HTMLDivElement;
 	let editor: Editor | null = $state(null);
 
-	onMount(async () => {
-		if (!browser) return;
+	let destroyed = false;
 
-		const { Editor } = await import('@tiptap/core');
-		const StarterKit = (await import('@tiptap/starter-kit')).default;
-		const Placeholder = (await import('@tiptap/extension-placeholder')).default;
-		const Link = (await import('@tiptap/extension-link')).default;
-		const BubbleMenu = (await import('@tiptap/extension-bubble-menu')).default;
+	onMount(() => {
+		if (tiptap) {
+			build(tiptap);
+			return;
+		}
+		void loadTipTap().then((loaded) => {
+			tiptap = loaded;
+			if (!destroyed) build(loaded);
+		});
+	});
 
+	function build({ Editor, StarterKit, Placeholder, Link, BubbleMenu, Markdown }: TipTap) {
 		const extensions: Extensions = [
 			StarterKit,
 			Placeholder.configure({ placeholder }),
@@ -64,10 +99,7 @@
 			})
 		];
 
-		if (markdown) {
-			const { Markdown } = await import('@tiptap/markdown');
-			extensions.push(Markdown);
-		}
+		if (markdown) extensions.push(Markdown);
 
 		editor = new Editor({
 			element,
@@ -87,12 +119,14 @@
 				onUpdate?.(content);
 			},
 			editorProps: {
-				attributes: {
-					class: 'focus:outline-none px-3 py-2'
-				}
+				// Inset from the border it has while it can be edited. Read only it has
+				// none, and its text lines up with what is around it.
+				attributes: () => ({
+					class: editable ? 'focus:outline-none px-3 py-2 min-h-[200px]' : 'focus:outline-none'
+				})
 			}
 		});
-	});
+	}
 
 	// Sync editable state and reset content when leaving edit mode (e.g. on Cancel).
 	$effect(() => {
@@ -105,13 +139,10 @@
 				editor.commands.setContent(content, markdown ? { contentType: 'markdown' } : undefined);
 			}
 		}
-		const dom = editor.view?.dom as HTMLElement | undefined;
-		if (dom) {
-			dom.style.minHeight = editable ? '200px' : '';
-		}
 	});
 
 	onDestroy(() => {
+		destroyed = true;
 		editor?.destroy();
 	});
 
@@ -281,10 +312,11 @@
 	<div bind:this={element} class="prose prose-sm max-w-none text-[var(--dash-text)]"></div>
 </div>
 
-<!-- Bubble menu (shown on text selection) -->
+<!-- Bubble menu (shown on text selection). Absolute from the start: hidden, it
+     would otherwise still hold a line open under the text. -->
 <div
 	bind:this={bubbleMenuElement}
-	class="bubble-menu flex items-center gap-0.5 rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-1 py-0.5 shadow-lg"
+	class="bubble-menu absolute flex items-center gap-0.5 rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-1 py-0.5 shadow-lg"
 >
 	{#if editor}
 		<button

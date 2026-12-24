@@ -577,6 +577,10 @@
 		</p>
 	{/if}
 
+	{#if request.approval && request.staleFields.length === 0 && !request.refusal}
+		<p class="mt-3 text-sm">{request.approval}</p>
+	{/if}
+
 	{#if request.changes.length > 0}
 		{@render changeList(request.changes, true)}
 	{:else if request.whereInstead}

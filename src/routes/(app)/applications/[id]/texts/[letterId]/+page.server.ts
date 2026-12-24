@@ -1,25 +1,18 @@
 import type { Actions, PageServerLoad } from './$types';
 import { error, fail, redirect } from '@sveltejs/kit';
+import { config } from '#lib/server/config.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
 import { application_letters, applications } from '#lib/server/db/schema.ts';
 import { getSelectedProfileId } from '../../../../profile/utils';
 import {
-	buildConversation,
-	type ConversationEntry,
-	deleteVersionEntry,
-	ensureBaselineVersion,
-	type DeleteScope,
-	LETTER_VERSIONS,
 	recordVersion,
-	recordVersionIfChanged,
-	scoreVersionUse,
-	trimVersionsAfter,
+	LETTER_VERSIONS,
 	type VersionSource
 } from '#lib/server/ai-chat/entity-versions.ts';
-import { isGenerating } from '#lib/server/ai-chat/ai-generation-status.ts';
+import { TITLE_MAX } from '#lib/server/texts/profile-texts.ts';
 import { isStaffViewer } from '#lib/server/auth/guards.ts';
-import { TEXT_KINDS, TITLE_MAX } from '#lib/server/texts/profile-texts.ts';
+import { ownedText, textTimeline, versionActions } from '#lib/server/texts/text-page.ts';
 import { markEmailSent, setReplyTo } from '#lib/server/texts/letter-email.ts';
 
 // Version `source` values and the ConversationEntry shape live in the shared
@@ -39,7 +32,6 @@ export const load: PageServerLoad = async ({ parent, params, url, locals }) => {
 				id: 0,
 				letter_type: letterType,
 				title: null as string | null,
-				status: 'draft',
 				content: null,
 				ai_chat_id: null,
 				ai_chat_response: null,
@@ -49,7 +41,9 @@ export const load: PageServerLoad = async ({ parent, params, url, locals }) => {
 				date_updated: null
 			},
 			conversation: [],
-			generating: false
+			draft: null,
+			generating: false,
+			assistantWrites: config.assistantAgent
 		};
 	}
 
@@ -64,30 +58,15 @@ export const load: PageServerLoad = async ({ parent, params, url, locals }) => {
 		error(404, 'Letter not found');
 	}
 
-	let conversation = await buildConversation(LETTER_VERSIONS, letterId, {
-		includeRetrievalDetail: isStaffViewer(locals)
-	});
-
-	// Letters written before the version trail existed have no rows — surface the
-	// saved content as an initial version so the timeline isn't blank. The first
-	// AI/save turn persists this baseline for real (ensureBaselineVersion).
-	if (conversation.length === 0 && letter.content) {
-		const initial: ConversationEntry = {
-			versionId: -1,
-			type: 'manual_edit',
-			content: letter.content,
-			aiFeedback: null,
-			userRequest: null,
-			date: letter.date_updated ?? letter.date_created ?? null
-		};
-		conversation = [initial];
-	}
-
 	return {
 		isNew: false,
 		letter,
-		conversation,
-		generating: await isGenerating('letter', letterId)
+		...(await textTimeline(
+			'letter',
+			letterId,
+			{ text: letter.content, date: letter.date_updated ?? letter.date_created },
+			isStaffViewer(locals)
+		))
 	};
 };
 
@@ -120,7 +99,6 @@ export const actions: Actions = {
 				application_id: appId,
 				letter_type: letterType,
 				content: content || null,
-				status: 'draft',
 				date_created: new Date()
 			})
 			.returning();
@@ -148,23 +126,11 @@ export const actions: Actions = {
 	 * name to fall back on — its type — so "no name" is a state worth being able
 	 * to return to, and the list reads fine in it.
 	 */
-	rename: async ({ request, locals, cookies, params }) => {
-		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
+	rename: async (event) => {
+		const owned = await ownedText('letter', event, event.params.letterId, event.params.id);
+		if ('fail' in owned) return owned.fail;
 
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
-
-		const appId = parseInt(params.id);
-		const letterId = parseInt(params.letterId);
-		if (isNaN(appId) || isNaN(letterId)) return fail(400, { error: 'Invalid letter' });
-
-		const owner = await db.query.applications.findFirst({
-			where: and(eq(applications.id, appId), eq(applications.profile_id, profileId))
-		});
-		if (!owner) return fail(404, { error: 'Application not found' });
-
-		const formData = await request.formData();
+		const formData = await event.request.formData();
 		const title = (formData.get('title') as string | null)?.trim();
 		if (title && title.length > TITLE_MAX) {
 			return fail(400, { error: `A name can be at most ${TITLE_MAX} characters` });
@@ -173,190 +139,26 @@ export const actions: Actions = {
 		await db
 			.update(application_letters)
 			.set({ title: title || null, date_updated: new Date() })
-			.where(
-				and(eq(application_letters.id, letterId), eq(application_letters.application_id, appId))
-			);
+			.where(eq(application_letters.id, owned.id));
 
 		return { success: true };
 	},
 
-	update: async ({ request, locals, cookies, params }) => {
-		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
-
-		const appId = parseInt(params.id);
-		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
-
-		const letterId = parseInt(params.letterId);
-		if (isNaN(letterId)) return fail(400, { error: 'Invalid letter ID' });
-
-		const existing = await db.query.applications.findFirst({
-			where: and(eq(applications.id, appId), eq(applications.profile_id, profileId))
-		});
-		if (!existing) return fail(404, { error: 'Application not found' });
-
-		const letter = await db.query.application_letters.findFirst({
-			where: and(
-				eq(application_letters.id, letterId),
-				eq(application_letters.application_id, appId)
-			)
-		});
-		if (!letter) return fail(404, { error: 'Letter not found' });
-
-		const formData = await request.formData();
-		const content = formData.get('content') as string;
-		const status = formData.get('status') as string;
-		const source = (formData.get('source') as string) || 'manual_edit';
-		const deleteAfterVersionId = formData.get('deleteAfterVersionId');
-
-		// If saving a previous version, delete all versions after it first. What the
-		// save is then a change *to* is the version it rewound onto, not the letter
-		// the trimmed versions had left behind.
-		let previousContent = letter.content;
-		if (deleteAfterVersionId) {
-			const afterId = parseInt(deleteAfterVersionId as string);
-			if (!isNaN(afterId)) {
-				const { remainingContent } = await trimVersionsAfter(LETTER_VERSIONS, letterId, afterId);
-				previousContent = remainingContent;
-			}
-		}
-
-		// Preserve a pre-version-era letter as a baseline before recording this save.
-		await ensureBaselineVersion(LETTER_VERSIONS, letterId, letter.content);
-
-		await db
-			.update(application_letters)
-			.set({
-				content: content || null,
-				status: status || 'draft',
-				date_updated: new Date()
-			})
-			.where(eq(application_letters.id, letterId));
-
-		// Only records when content actually changed and is non-empty.
-		await recordVersionIfChanged(LETTER_VERSIONS, {
-			entityId: letterId,
-			newContent: content || null,
-			previousContent,
-			source: source as VersionSource
-		});
-
-		return { success: true };
-	},
-
-	// Apply a specific version's content as the live letter, without trimming any
-	// later versions — a non-destructive "use this version" pointer update. The
-	// content already exists as a version, so no new version is recorded.
-	applyVersion: async ({ request, locals, cookies, params }) => {
-		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
-
-		const appId = parseInt(params.id);
-		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
-
-		const letterId = parseInt(params.letterId);
-		if (isNaN(letterId)) return fail(400, { error: 'Invalid letter ID' });
-
-		const existing = await db.query.applications.findFirst({
-			where: and(eq(applications.id, appId), eq(applications.profile_id, profileId))
-		});
-		if (!existing) return fail(404, { error: 'Application not found' });
-
-		const letter = await db.query.application_letters.findFirst({
-			where: and(
-				eq(application_letters.id, letterId),
-				eq(application_letters.application_id, appId)
-			)
-		});
-		if (!letter) return fail(404, { error: 'Letter not found' });
-
-		const formData = await request.formData();
-		const content = (formData.get('content') as string | null)?.trim() || null;
-		if (!content) return fail(400, { error: 'Nothing to apply' });
-
-		// One definition of "put this text on the row", shared with the MCP verb
-		// that asks for the same thing. Four copies of this update is what it
-		// replaces, and the story's was the one worth not having twice: its
-		// markdown has to fan back out into five columns.
-		await TEXT_KINDS.letter.setText(letterId, profileId, content);
-		scoreVersionUse(TEXT_KINDS.letter.versions, letterId, content);
-
-		return { success: true };
-	},
-
-	// Remove one entry from the letter's version trail, rewinding the thread to
-	// just before it. `scope` says whether the applicant's own message survives.
-	deleteEntry: async ({ request, locals, cookies, params }) => {
-		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
-
-		const appId = parseInt(params.id);
-		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
-
-		const letterId = parseInt(params.letterId);
-		if (isNaN(letterId)) return fail(400, { error: 'Invalid letter ID' });
-
-		const existing = await db.query.applications.findFirst({
-			where: and(eq(applications.id, appId), eq(applications.profile_id, profileId))
-		});
-		if (!existing) return fail(404, { error: 'Application not found' });
-
-		const letter = await db.query.application_letters.findFirst({
-			where: and(
-				eq(application_letters.id, letterId),
-				eq(application_letters.application_id, appId)
-			)
-		});
-		if (!letter) return fail(404, { error: 'Letter not found' });
-
-		const formData = await request.formData();
-		const versionId = parseInt(formData.get('versionId') as string);
-		if (isNaN(versionId)) return fail(400, { error: 'Invalid version' });
-		const scope: DeleteScope = formData.get('scope') === 'response' ? 'response' : 'turn';
-
-		const { existed, aiChatId, liveContent, rewind } = await deleteVersionEntry(
-			LETTER_VERSIONS,
-			letterId,
-			versionId,
-			{ scope, committedContent: letter.content }
-		);
-		if (!existed) return fail(404, { error: 'Version not found' });
-
-		await db
-			.update(application_letters)
-			.set({
-				ai_chat_id: aiChatId,
-				// The letter only moves when the delete took the version it was
-				// showing; a deliberate pick further back stands.
-				...(rewind ? { content: liveContent, date_updated: new Date() } : {})
-			})
-			.where(eq(application_letters.id, letterId));
-
-		return { success: true };
-	},
+	...versionActions('letter', (params) => ({ id: params.letterId, applicationId: params.id })),
 
 	/**
 	 * Point an email at the Activity entry it answers; an empty value clears it.
 	 * See letter-email.ts.
 	 */
-	replyTo: async ({ request, locals, cookies, params }) => {
-		const owned = await ownedLetter(locals, cookies, params);
-		if ('error' in owned) return owned.error;
+	replyTo: async (event) => {
+		const owned = await ownedText('letter', event, event.params.letterId, event.params.id);
+		if ('fail' in owned) return owned.fail;
 
-		const raw = ((await request.formData()).get('record_id') as string | null)?.trim() || '';
+		const raw = ((await event.request.formData()).get('record_id') as string | null)?.trim() || '';
 		const recordId = raw ? parseInt(raw) : null;
 		if (recordId !== null && isNaN(recordId)) return fail(400, { error: 'Invalid entry' });
 
-		const result = await setReplyTo(owned.letterId, owned.appId, recordId);
+		const result = await setReplyTo(owned.id, parseInt(event.params.id), recordId);
 		if (!result.ok) return fail(400, { error: result.error });
 		return { success: true };
 	},
@@ -365,72 +167,21 @@ export const actions: Actions = {
 	 * The applicant sent this email from their own mail: log it on the Activity
 	 * tab and mark it sent. Once only; see markEmailSent.
 	 */
-	markSent: async ({ locals, cookies, params }) => {
-		const owned = await ownedLetter(locals, cookies, params);
-		if ('error' in owned) return owned.error;
+	markSent: async (event) => {
+		const owned = await ownedText('letter', event, event.params.letterId, event.params.id);
+		if ('fail' in owned) return owned.fail;
 
-		const result = await markEmailSent(owned.letterId, owned.appId, owned.profileId);
+		const result = await markEmailSent(owned.id, parseInt(event.params.id), owned.profileId);
 		if (!result.ok) return fail(400, { error: result.error });
 		return { success: true, sentRecordId: result.recordId };
 	},
 
-	delete: async ({ locals, cookies, params }) => {
-		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
+	delete: async (event) => {
+		const owned = await ownedText('letter', event, event.params.letterId, event.params.id);
+		if ('fail' in owned) return owned.fail;
 
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
+		await db.delete(application_letters).where(eq(application_letters.id, owned.id));
 
-		const appId = parseInt(params.id);
-		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
-
-		const letterId = parseInt(params.letterId);
-		if (isNaN(letterId)) return fail(400, { error: 'Invalid letter ID' });
-
-		const existing = await db.query.applications.findFirst({
-			where: and(eq(applications.id, appId), eq(applications.profile_id, profileId))
-		});
-		if (!existing) return fail(404, { error: 'Application not found' });
-
-		const letter = await db.query.application_letters.findFirst({
-			where: and(
-				eq(application_letters.id, letterId),
-				eq(application_letters.application_id, appId)
-			)
-		});
-		if (!letter) return fail(404, { error: 'Letter not found' });
-
-		await db.delete(application_letters).where(eq(application_letters.id, letterId));
-
-		redirect(303, `/applications/${appId}/texts`);
+		redirect(303, `/applications/${event.params.id}/texts`);
 	}
 };
-
-/**
- * The signed-in profile's application and letter named in the URL, or the
- * failure to return. The two email actions use it; the older actions above
- * each spell the same checks out.
- */
-async function ownedLetter(
-	locals: App.Locals,
-	cookies: Parameters<typeof getSelectedProfileId>[0],
-	params: { id?: string; letterId?: string }
-) {
-	const user = locals.user;
-	if (!user) return { error: fail(401, { error: 'Not authenticated' }) };
-
-	const profileId = await getSelectedProfileId(cookies, user.id);
-	if (!profileId) return { error: fail(400, { error: 'No profile selected' }) };
-
-	const appId = parseInt(params.id ?? '');
-	const letterId = parseInt(params.letterId ?? '');
-	if (isNaN(appId) || isNaN(letterId)) return { error: fail(400, { error: 'Invalid letter' }) };
-
-	const owner = await db.query.applications.findFirst({
-		where: and(eq(applications.id, appId), eq(applications.profile_id, profileId)),
-		columns: { id: true }
-	});
-	if (!owner) return { error: fail(404, { error: 'Application not found' }) };
-
-	return { profileId, appId, letterId };
-}

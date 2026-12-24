@@ -51,6 +51,8 @@
 		pay?: PayBadge | null;
 		/** Optional for the same reason. */
 		requirement_misses?: unknown;
+		/** Scored in the last days: the card says "New match". */
+		is_new?: boolean;
 		job: Job;
 	}
 
@@ -140,6 +142,7 @@
 			{earlyScore}
 			isSaved={savedJobIds[item.job.id] === true}
 			isRejected={rejectedJobIds[item.job.id] === true}
+			isNew={item.is_new === true}
 			isExpanded={expandedId === item.job.id}
 			onToggleExpand={() => toggleExpand(item.job.id)}
 			onToggleSaved={(saved) => toggleSaved(item.job.id, saved)}

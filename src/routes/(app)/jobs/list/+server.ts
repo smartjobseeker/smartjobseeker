@@ -9,9 +9,9 @@ import {
 } from '#lib/server/job/list-jobs.ts';
 
 /**
- * GET /jobs/list — JSON page of jobs for infinite scroll on /jobs.
- * Takes the same query params as the /jobs page (filters + sort + page) and
- * returns the same shape, via the shared `listJobs`.
+ * GET /jobs/list — the next jobs for infinite scroll on /jobs.
+ * Takes the /jobs page's filters and sort, and `offset`: how many jobs of the
+ * list as it is now come before these. Returns the same shape, via `listJobs`.
  */
 export const GET: RequestHandler = async ({ url, locals, cookies }) => {
 	const user = locals.user;
@@ -23,11 +23,10 @@ export const GET: RequestHandler = async ({ url, locals, cookies }) => {
 	}
 
 	const filters = parseJobListFilters(url);
-	const page = parseInt(url.searchParams.get('page') || '1');
-	const limit = JOB_LIST_PAGE_SIZE;
+	const offset = Math.max(0, parseInt(url.searchParams.get('offset') ?? '') || 0);
 
 	const { jobs, matchesByJobId, savedJobIds, rejectedJobIds, foundForYouJobIds, totalCount } =
-		await listJobs(profileId, filters, page, limit);
+		await listJobs(profileId, filters, offset, JOB_LIST_PAGE_SIZE);
 	await markJobsShown(
 		profileId,
 		jobs.map((j: { id: number }) => j.id)
@@ -39,8 +38,6 @@ export const GET: RequestHandler = async ({ url, locals, cookies }) => {
 		savedJobIds,
 		rejectedJobIds,
 		foundForYouJobIds,
-		totalCount,
-		currentPage: page,
-		totalPages: Math.ceil(totalCount / limit)
+		hasMore: offset + jobs.length < totalCount
 	});
 };

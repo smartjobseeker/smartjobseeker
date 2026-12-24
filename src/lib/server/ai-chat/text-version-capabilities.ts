@@ -19,6 +19,19 @@
  * authored prose would earn. The propose-then-confirm step is not bolted on
  * here; it is the mechanism the feature already had.
  *
+ * A letter's and an answer's text follows its versions (`$lib/texts/text-marks.ts`),
+ * so there the version is recorded as waiting, the app's own assistant's as well.
+ * Only a text that said nothing yet says this from then on.
+ *
+ * ## Approving one is using it
+ *
+ * On a key that asks before every change, and past the hourly limit, the version
+ * is a request instead (`mcp/requests.ts`). The applicant reads the whole text on
+ * that card, next to what it says now, so their yes makes it the text: asking for
+ * a second one on the text's own page was two approvals of one thing. A letter or
+ * an answer that is final or sent only gets the version, and the card says so.
+ * What the card showed as the old text is checked again when they approve.
+ *
  * ## Generated, for the reason the profile sections are
  *
  * Four kinds, one verb, one shape: read the text, append a version, say where
@@ -29,9 +42,9 @@
  *
  * ## What they deliberately cannot do
  *
- * **Commit.** Nothing here makes a version the live text, for the same reason
- * there is no undo tool on this server: an agent that can approve its own
- * proposal has not been through an approval.
+ * **Commit.** Nothing here makes a version the live text without the applicant,
+ * for the same reason there is no undo tool on this server: an agent that can
+ * approve its own proposal has not been through an approval.
  *
  * **Create the text itself.** These verbs reach a row that exists and do
  * nothing else. Starting one is a separate verb, in
@@ -46,8 +59,17 @@
  * refused rather than rewritten from the part that fit — see `validate`.
  */
 
-import { ensureBaselineVersion, recordVersion, type VersionSource } from './entity-versions';
 import {
+	buildConversation,
+	ensureBaselineVersion,
+	readVersion,
+	recordVersion,
+	summarizeMarks,
+	type VersionSource
+} from './entity-versions';
+import {
+	isNamedKind,
+	nameUnnamedText,
 	TEXT_KINDS,
 	TEXT_KIND_NAMES,
 	TEXT_READ_CHARS,
@@ -56,8 +78,15 @@ import {
 	type TextKind
 } from '#lib/server/texts/profile-texts.ts';
 import { parseStarMarkdown, serializeStarMarkdown } from '#lib/interview/star.ts';
+import { unuseVersion } from '#lib/server/texts/version-marks.ts';
+import { markedEntries, textStatus, waitingVersions } from '#lib/texts/text-marks.ts';
 import { sameText } from '#lib/utils/same-text.ts';
-import type { CapabilityActor, CapabilityDef, CapabilityTarget } from './capabilities';
+import type {
+	CapabilityActor,
+	CapabilityDef,
+	CapabilityTarget,
+	WriteContext
+} from './capabilities';
 
 /** The provenance every version written from this server carries. */
 const AGENT_SOURCE: VersionSource = 'agent_revision';
@@ -85,8 +114,8 @@ export function isTextCapability(name: string): name is TextCapability {
  * capabilities all offering `content` would be one collision waiting for two of
  * them to be live at once.
  */
-export function textFieldNames(kind: TextKind): { content: string; note: string } {
-	return { content: `${kind}_content`, note: `${kind}_note` };
+export function textFieldNames(kind: TextKind): { content: string; note: string; title: string } {
+	return { content: `${kind}_content`, note: `${kind}_note`, title: `${kind}_suggested_title` };
 }
 
 /**
@@ -99,7 +128,10 @@ export function textFieldNames(kind: TextKind): { content: string; note: string 
  * `text` follows the same rule the app's own revision path does: the newest
  * version's content, falling back to the committed column. `latest_is_current`
  * carries the difference between the two, which is the fact that decides
- * whether proposing anything is useful at all.
+ * whether proposing anything is useful at all. A version that is waiting on a
+ * letter or an answer is not its text, and comes apart as `waiting_text`. One the
+ * app's own AI wrote is what the assistant goes on from, so it comes apart once
+ * more, as `draft_text` (`workingVersion`).
  */
 async function currentState(
 	kind: TextKind,
@@ -109,17 +141,46 @@ async function currentState(
 	const row = await readOwnedText(kind, target.id, actor.profileId);
 	if (!row) return { text: '', chars: 0, versions: 0, latest_is_current: true };
 
-	const trail = (await summarizeTextVersions(kind, [target.id])).get(target.id);
+	const [trail, marks] = await Promise.all([
+		summarizeTextVersions(kind, [target.id]).then((all) => all.get(target.id)),
+		row.marks ? summarizeMarks(TEXT_KINDS[kind].versions, [target.id]) : null
+	]);
 	const committed = row.committed ?? '';
-	const newest = trail?.latest.content ?? '';
+	const newest = trail?.latest?.content ?? '';
+	const waiting = trail?.waiting?.content ?? '';
+	const working = trail?.working?.content ?? '';
 	const text = newest || committed;
 
 	return {
 		text,
 		chars: text.length,
 		versions: trail?.count ?? 0,
-		latest_is_current: !newest || newest.trim() === committed.trim()
+		latest_is_current: !waiting && (!newest || newest.trim() === committed.trim()),
+		marks: !!row.marks,
+		committed,
+		...(marks ? { status: textStatus(committed, marks.get(target.id) ?? []) } : {}),
+		...(waiting ? { waiting_text: waiting } : {}),
+		...(working && trail?.working?.id !== trail?.latest?.id ? { draft_text: working } : {})
 	};
+}
+
+/**
+ * What approving this version does, as its request records it: the text it takes
+ * the place of, under the field that replaces it, or the mark that keeps the text
+ * as it is. A request that said it only adds goes on only adding, whatever has
+ * happened since: that is what the applicant said yes to.
+ */
+function approvalImage(
+	field: string,
+	current: Record<string, unknown>,
+	context: WriteContext | undefined
+): Record<string, unknown> {
+	if (!context?.approval) return {};
+	const { stored } = context.approval;
+	if (stored && !(field in stored)) return stored;
+	return current.status === 'final' || current.status === 'sent'
+		? { status: current.status }
+		: { [field]: typeof current.committed === 'string' ? current.committed : '' };
 }
 
 /**
@@ -186,11 +247,13 @@ function contractFor(kind: TextKind): string {
 
 	return `${subjectFor(kind)}
 
-**This does not change the ${noun}.** It adds a version to the ${noun}'s
-timeline, where the applicant compares it against what is there now and uses it
-or leaves it. Until they use it, the ${noun} says exactly what it said before.
+**This adds a version and removes none.** The applicant compares it with the
+earlier ones in the timeline and picks the one they want. The text says what it
+said until they use the version. Only a text on an application that was still
+empty takes it at once, as a draft; the result says which happened. If it
+needs their approval, approving it also makes it the ${noun}.
 Report it that way: you wrote a version for them to look at, not a ${noun} you
-have updated.
+have finished or updated.
 
 **Never suggest deleting a version, in "${note}" or anywhere else.** Unused
 versions stay as history they can go back to, and a delete there is a rewind: it
@@ -228,16 +291,14 @@ a date or an achievement is not.`;
 
 function capabilityFor(kind: TextKind): CapabilityDef {
 	const def = TEXT_KINDS[kind];
-	const { content, note } = textFieldNames(kind);
+	const { content, note, title } = textFieldNames(kind);
 
 	return {
 		title: `Write a new version of a ${def.noun}`,
 
-		// Addressed by id, never by page. Each of these texts has a conversational
-		// editor of its own — this mechanism is that editor's — so there is no page
-		// entity that resolves to one and nothing for the chat to offer. Null is
-		// the honest answer rather than an oversight: MCP resolves through
-		// `mcp/entities.ts`, which is asked first and never falls through to this.
+		// Addressed by id, never by page entity: MCP resolves through
+		// `mcp/entities.ts`, and the chat, on the page of a letter or an answer,
+		// through `open-text.ts`. Neither falls through to this.
 		resolve: async () => null,
 
 		authorize: async (target, actor) =>
@@ -245,7 +306,13 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 
 		current: (target, actor) => currentState(kind, target, actor),
 
-		fields: { [content]: 'string', [note]: 'string' },
+		// The title is the chat's alone (open-text.ts): a text started in the app
+		// has a placeholder for one, where a connected app names what it starts.
+		fields: {
+			[content]: 'string',
+			[note]: 'string',
+			...(isNamedKind(kind) ? { [title]: 'string' as const } : {})
+		},
 
 		// The text, and not the note. A version with no text is not a smaller
 		// version; there is nothing to put in the timeline. Saying so in the schema
@@ -281,11 +348,13 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 			// read_text in slices, so a rewrite of it is a rewrite of the first
 			// slice, and everything past it would disappear from the version with
 			// nothing saying so.
-			if (existing.length > TEXT_READ_CHARS) {
+			const drafted = typeof state.draft_text === 'string' ? state.draft_text : '';
+			const longest = Math.max(existing.length, drafted.length);
+			if (longest > TEXT_READ_CHARS) {
 				return {
 					ok: false,
 					error:
-						`This ${def.noun} is ${existing.length} characters, longer than the ` +
+						`This ${def.noun} is ${longest} characters, longer than the ` +
 						`${TEXT_READ_CHARS} one read returns — a version written from here would ` +
 						`drop everything past the part you could see. The applicant edits it in ` +
 						`the app (${def.collection.path}).`
@@ -296,14 +365,22 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 			// the text only in CRLF is not a proposal — it is the same words, and
 			// letting one through is what put a "waiting version" on a sheet that
 			// already said it. See same-text.ts.
-			if (sameText(normalizeForKind(kind, proposed), existing)) {
+			const version = normalizeForKind(kind, proposed);
+			if (sameText(version, existing)) {
 				return { ok: false, error: `That is word for word what the ${def.noun} already says.` };
+			}
+			const waiting = typeof state.waiting_text === 'string' ? state.waiting_text : '';
+			if ([waiting, drafted].some((text) => text && sameText(version, text))) {
+				return {
+					ok: false,
+					error: `That is word for word the version already waiting for the applicant.`
+				};
 			}
 
 			return { ok: true };
 		},
 
-		apply: async (target, fields, current) => {
+		apply: async (target, fields, current, actor, context) => {
 			const proposed = normalizeForKind(kind, String(fields[content]).trim());
 			const written = typeof fields[note] === 'string' ? fields[note].trim() : '';
 
@@ -318,29 +395,101 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 				typeof current.text === 'string' ? current.text : null
 			);
 
-			await recordVersion(def.versions, {
+			const approved = !!context?.approval && content in approvalImage(content, current, context);
+			const { id: version, waiting } = await recordVersion(def.versions, {
 				entityId: target.id,
 				content: proposed,
-				source: AGENT_SOURCE,
-				// Never `userRequest`: that field renders as the applicant's own
-				// message in the timeline — editable, resendable — and what they asked
-				// an outside agent for was not said in this thread. The same mistake
-				// was made once with review turns; see application-letter-followup.ts.
+				// The app's own assistant writes as the page's editor does.
+				source: context?.source === 'chat' ? 'ai_revision' : AGENT_SOURCE,
+				approved,
+				// Only from the app's own chat: `userRequest` renders as the
+				// applicant's own message in the timeline, editable and resendable, and
+				// what they asked an outside agent for was not said here. The same
+				// mistake was made once with review turns; see
+				// application-letter-followup.ts.
+				...(context?.turn
+					? { userRequest: context.turn.request, aiChatId: context.turn.aiChatId }
+					: {}),
 				aiFeedback: written || null
 			});
+
+			const name = typeof fields[title] === 'string' ? fields[title].trim() : '';
+			if (name && isNamedKind(kind)) await nameUnnamedText(kind, target.id, name);
+			// Without marks nothing follows the versions, so the text is put there.
+			if (approved && !current.marks) await def.setText(target.id, actor.profileId, proposed);
+
+			// `waiting` for `appliedNote`, which cannot read what the text said before,
+			// and the version for the chat's receipt and for `revert`.
+			return { ...target, version, ...(waiting ? { waiting } : {}) };
+		},
+
+		beforeImage: async (_target, current, _actor, _fields, context) =>
+			approvalImage(content, current, context),
+		// The text it would replace. One that has been marked final or sent since has
+		// none, which counts as changed too.
+		guardedKeys: [content],
+
+		approvalNote: (previous) => {
+			if (content in previous) {
+				return previous[content]
+					? `Approving makes this the ${def.noun}, in place of what it says now.`
+					: `Approving makes this the ${def.noun}, which is empty now.`;
+			}
+			return previous.status
+				? `This ${def.noun} is marked ${String(previous.status)}, so approving only adds the ` +
+						`version to its timeline. What the ${def.noun} says stays as it is.`
+				: `Approving adds the version to the timeline. What the ${def.noun} says stays as it is.`;
+		},
+
+		// What any `add_*` is, said for a version: where it needs approval, that same
+		// approval does replace the text, so "does not replace anything" would be wrong.
+		tierFor: () => ({ tier: 1, reason: 'A new version leaves the earlier ones as they are.' }),
+
+		canRevert: (previous) => content in previous,
+
+		// Only while the text still says this version. What was written over it since
+		// is the applicant's, and an undo that took it away would lose it.
+		revert: async (target, previous, actor) => {
+			if (!(content in previous) || target.version === undefined) {
+				throw new Error('This version never became the text, so there is nothing to undo.');
+			}
+			const row = await readOwnedText(kind, target.id, actor.profileId);
+			if (row?.marks) {
+				await unuseVersion(def.versions, target.id, target.version, def.noun);
+				return;
+			}
+			const version = await readVersion(def.versions, target.id, target.version);
+			if (!row || !version?.content || !sameText(version.content, row.committed ?? '')) {
+				throw new Error(
+					`Your ${def.noun} no longer says this version, so there is nothing to undo.`
+				);
+			}
+			const before = previous[content];
+			await def.setText(
+				target.id,
+				actor.profileId,
+				typeof before === 'string' && before ? before : null
+			);
 		},
 
 		// Said instead of the generic "remove it again from their … page", because
 		// that sentence is true of an add that landed and this one has not landed
 		// on anything. An agent that reports a version as an updated letter has
 		// told the applicant something false about their own application.
-		appliedNote: (target, page) =>
-			`Nothing on the ${def.noun} has changed yet. This is a new version waiting in ` +
-			`the timeline for "${target.label}"${page ? ` (${page.path})` : ''}, where the ` +
-			`applicant compares it with what is there now and uses it or leaves it. Tell them ` +
-			`it is waiting and what you changed — not that their ${def.noun} has been updated. ` +
-			`And never tell them to delete another version: deleting one also deletes every ` +
-			`version after it.`,
+		appliedNote: (target, page) => {
+			const where = `the timeline for "${target.label}"${page ? ` (${page.path})` : ''}`;
+			const neverDelete =
+				`And never tell them to delete another version: deleting one also deletes every ` +
+				`version after it.`;
+			return (target.marks ?? !!def.versions.marks) && !target.waiting
+				? `The ${def.noun} was empty, so this is its draft now, in ${where}. It is not a ` +
+						`finished ${def.noun}: the applicant reads it and marks a version final. Tell them ` +
+						`it is there. ${neverDelete}`
+				: `Nothing on the ${def.noun} has changed yet. This is a new version waiting in ` +
+						`${where}, where the applicant compares it with what is there now and uses it or ` +
+						`leaves it. Tell them it is waiting and what you changed — not that their ` +
+						`${def.noun} has been updated. ${neverDelete}`;
+		},
 
 		/**
 		 * The same fact, said to the applicant — and asked afresh, because it
@@ -367,6 +516,16 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 			}
 
 			const proposed = normalizeForKind(kind, String(fields[content] ?? '').trim());
+			if (row.marks) {
+				if (proposed && sameText(proposed, row.committed ?? '')) {
+					return `Your ${def.noun} says this now. Your other versions are still in the timeline for "${target.label}"${where}.`;
+				}
+				const trail = await buildConversation(def.versions, target.id);
+				const waiting = new Set(waitingVersions(markedEntries(trail)).map((v) => v.id));
+				if (!trail.some((e) => waiting.has(e.versionId) && sameText(e.content, proposed))) {
+					return `This version is in the timeline for "${target.label}"${where}. Another one is your ${def.noun} now.`;
+				}
+			}
 			if (proposed && sameText(proposed, row.committed ?? '')) {
 				return `Your ${def.noun} says this now — the version was taken from the timeline for "${target.label}"${where}.`;
 			}

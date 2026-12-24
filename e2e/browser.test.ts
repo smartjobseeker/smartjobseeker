@@ -43,7 +43,7 @@ describe('login flow', () => {
 		await loginViaUI(b.page);
 		expect(b.page.url()).toContain('/home');
 		const heading = await b.page.locator('h1').first().textContent();
-		expect(heading?.trim()).toBe('Dashboard');
+		expect(heading?.trim()).toBe('Overview');
 	});
 });
 
@@ -54,12 +54,12 @@ describe('login flow', () => {
 describe('dashboard', () => {
 	const b = useBrowser();
 
-	it('shows dashboard heading and sidebar navigation', async () => {
+	it('shows the overview heading and sidebar navigation', async () => {
 		await loginViaUI(b.page);
 		await b.page.waitForLoadState('networkidle');
 
 		const heading = await b.page.locator('h1').first().textContent();
-		expect(heading?.trim()).toBe('Dashboard');
+		expect(heading?.trim()).toBe('Overview');
 
 		// Sidebar has the main nav sections
 		const sidebarText = await b.page.locator('aside, nav').first().textContent();
@@ -151,7 +151,7 @@ describe('profile creation flow', () => {
 		await b.page.waitForLoadState('networkidle');
 
 		const heading = await b.page.locator('h1').first().textContent();
-		expect(heading?.trim()).toBe('Dashboard');
+		expect(heading?.trim()).toBe('Overview');
 	});
 
 	it('shows the new profile in the edit page', async () => {
@@ -611,8 +611,9 @@ describe('job detail page', () => {
 		await b.page.goto('/jobs');
 		await b.page.waitForLoadState('networkidle');
 
-		// Click the first job card link
-		const jobLink = b.page.locator('main a[href*="/jobs/"]').first();
+		// The first job's own link, by its card: the page's Match Config link
+		// starts with /jobs/ too.
+		const jobLink = b.page.locator('main [data-job-id] a[href^="/jobs/"]').first();
 		expect(await jobLink.isVisible()).toBe(true);
 
 		const href = await jobLink.getAttribute('href');
@@ -720,7 +721,7 @@ describe('cross-page navigation', () => {
 		await loginViaUI(b.page);
 
 		const routes = [
-			{ path: '/home', heading: 'Dashboard' },
+			{ path: '/home', heading: 'Overview' },
 			{ path: '/jobs', heading: 'Jobs' },
 			{ path: '/applications/active', heading: 'Applications' },
 			{ path: '/billing', heading: 'Plan' },
@@ -816,31 +817,26 @@ describe('export page', () => {
 		expect(await fullBtn.isVisible()).toBe(true);
 	});
 
-	it('offers the documents opt-out only when there are documents', async () => {
-		// Was "has media files checkbox and export button", asserting an
-		// unconditional checkbox. The page has no media checkbox at all —
-		// photos and logos always ship; documents are the one category worth
-		// declining, and that checkbox lives inside
-		// `{#if contents.documentCount > 0}`. On a seed account with no
-		// documents it correctly does not render, so the assertion failed on
-		// working code. It also inherited the page from the previous test
-		// rather than navigating, so it could not be run on its own.
+	it('offers to leave out search settings, and documents when there are any', async () => {
+		// Photos and logos always ship. Two things can be left out: the search
+		// settings, always offered, and uploaded documents, offered only when
+		// there are any (`{#if contents.documentCount > 0}`).
 		await b.page.goto('/export/data');
 		await b.page.waitForLoadState('networkidle');
 
 		const exportBtn = b.page.getByRole('button', { name: /export.*json/i });
 		expect(await exportBtn.isVisible()).toBe(true);
 
-		// No presence assertion on the checkbox: whether it renders depends on
-		// the account having documents, which this suite does not seed or
-		// control. An attempt to infer it from the page text failed — the
-		// contents summary prints "0 uploaded documents" whenever
-		// includeDocuments is true, which it is by default, so the word is on
-		// the page while the checkbox is not. At most one is the real
-		// invariant; asserting presence is what made the original test fail on
-		// working code.
-		const checkboxes = b.page.locator('input[type="checkbox"]');
-		expect(await checkboxes.count()).toBeLessThanOrEqual(1);
+		const form = b.page.locator('form[action="?/export"]');
+		const settings = form.getByRole('checkbox', { name: /search settings/i });
+		expect(await settings.isChecked()).toBe(true);
+
+		// Whether the documents one renders depends on the account having
+		// documents, which this suite does not seed. So: at most one, and no
+		// checkbox besides these two.
+		const documents = await form.getByRole('checkbox', { name: /uploaded documents/i }).count();
+		expect(documents).toBeLessThanOrEqual(1);
+		expect(await form.getByRole('checkbox').count()).toBe(1 + documents);
 	});
 
 	it('triggers export and shows result', async () => {
@@ -888,12 +884,9 @@ describe('import page', () => {
 	});
 
 	it('has import/export tab navigation', async () => {
-		const importTab = b.page.locator('main a').filter({
-			hasText: 'Profile Import'
-		});
-		const exportTab = b.page.locator('main a').filter({
-			hasText: 'Profile Export'
-		});
+		const main = b.page.locator('main');
+		const importTab = main.getByRole('link', { name: 'Import', exact: true });
+		const exportTab = main.getByRole('link', { name: 'Export', exact: true });
 
 		expect(await importTab.isVisible()).toBe(true);
 		expect(await exportTab.isVisible()).toBe(true);
@@ -905,7 +898,7 @@ describe('import page', () => {
 		expect(b.page.url()).toContain('/data/profile-export');
 
 		// Click import tab back
-		await b.page.locator('main a').filter({ hasText: 'Profile Import' }).click();
+		await importTab.click();
 		await b.page.waitForURL('**/data/profile-import', { timeout: 5000 });
 		expect(b.page.url()).toContain('/data/profile-import');
 	});

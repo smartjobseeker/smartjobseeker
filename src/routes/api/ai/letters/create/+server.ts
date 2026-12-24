@@ -37,7 +37,6 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			application_id: applicationId,
 			letter_type: letterType,
 			title: typeof title === 'string' && title.trim() ? title.trim() : null,
-			status: 'draft',
 			date_created: new Date()
 		})
 		.returning();

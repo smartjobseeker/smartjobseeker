@@ -63,6 +63,11 @@ export interface JobListResult {
 	foundForYouJobIds: number[];
 	totalCount: number;
 	pay: JobListPay;
+	/**
+	 * Jobs marked Not interested that this list left out, counted on the first
+	 * page only. Null when the list asked for a mark itself, or further down.
+	 */
+	markedHidden: number | null;
 }
 
 export const JOB_LIST_PAGE_SIZE = 20;
@@ -98,6 +103,26 @@ export function parseJobListFilters(url: URL): JobListFilters {
 		sort: url.searchParams.get('sort') || '',
 		pay: url.searchParams.get('pay') || ''
 	};
+}
+
+/**
+ * Which of the profile's own marks a list shows: the ones `status` asks for
+ * (`saved`, `rejected`, or both), or with none everything but the jobs marked
+ * Not interested. Asked of `jobs` alone, so an unscored job counts too: when
+ * the marked lists went through `job_matches`, one saved before it was scored
+ * was in neither.
+ */
+function markFilter(profileId: number, status: string): SQL {
+	const marked = (values: string[]) => sql`EXISTS (
+      SELECT 1 FROM job_statuses js
+      WHERE js.profile_id = ${profileId} AND js.job_id = j.id
+      AND js.status IN (${sqlJoin(values)})
+    )`;
+	const values = status
+		.split(',')
+		.map((v) => v.trim())
+		.filter(Boolean);
+	return values.length > 0 ? marked(values) : sql`NOT ${marked(['rejected'])}`;
 }
 
 /**
@@ -170,13 +195,21 @@ export function buildJsonFilters(workLocation: string, jobType: string): SQL {
 	return fragments.reduce((acc, f) => sql`${acc} AND ${f}`);
 }
 
+async function countRows(fromWhere: SQL): Promise<number> {
+	const [row] = await queryRaw<{ n: bigint }>(sql`SELECT COUNT(*) AS n ${fromWhere}`);
+	return Number(row?.n ?? 0);
+}
+
+/**
+ * `offset` counts jobs, not pages: marking a job takes it out of the list, so
+ * someone who marked three and scrolls on is three short of a page boundary.
+ */
 export async function listJobs(
 	profileId: number,
 	filters: JobListFilters,
-	page: number,
+	offset: number,
 	limit: number = JOB_LIST_PAGE_SIZE
 ): Promise<JobListResult> {
-	const offset = (page - 1) * limit;
 	const topSort = filters.sort === 'top';
 
 	// Pay is filtered on the stored ratio (salary/pay-fit-store.ts). With no
@@ -198,6 +231,10 @@ export async function listJobs(
 		hidden: null
 	};
 	const countHidden = payMode === 'fit' && offset === 0;
+	const mark = markFilter(profileId, filters.status);
+	const markedOut = markFilter(profileId, 'rejected');
+	const countMarked = !filters.status && offset === 0;
+	let markedHidden: number | null = null;
 
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	let jobs: any[] = [];
@@ -241,12 +278,6 @@ export async function listJobs(
 		dateFilter = sql`j.date_posted >= ${cutoffDate}`;
 	}
 
-	const statusValues = filters.status
-		? filters.status
-				.split(',')
-				.map((v) => v.trim())
-				.filter(Boolean)
-		: [];
 	const {
 		filter: scoreFilter,
 		isActive: hasScoreFilter,
@@ -257,8 +288,7 @@ export async function listJobs(
 		// "Not yet matched" — jobs with no job_matches row for this profile.
 		const { from, where } = buildVisibilityScope(profileId);
 
-		const jobRows = await queryRaw<{ id: number; cnt: bigint }>(sql`
-      SELECT j.id, COUNT(*) OVER() as cnt
+		const unmatchedWhere = sql`
       ${from}
       LEFT JOIN job_matches jm ON j.id = jm.job_id AND jm.profile_id = ${profileId}
       ${where}
@@ -267,10 +297,18 @@ export async function listJobs(
       AND ${platformFilter}
       AND ${dateFilter}
       AND ${jsonFilter}
+    `;
+		const jobRows = await queryRaw<{ id: number; cnt: bigint }>(sql`
+      SELECT j.id, COUNT(*) OVER() as cnt
+      ${unmatchedWhere}
+      AND ${mark}
       ORDER BY ${DATE_ORDER}
       LIMIT ${limit}
       OFFSET ${offset}
     `);
+		if (countMarked) {
+			markedHidden = await countRows(sql`${unmatchedWhere} AND ${markedOut}`);
+		}
 
 		totalCount = jobRows.length > 0 ? Number(jobRows[0].cnt) : 0;
 		const jobIds = jobRows.map((r) => r.id);
@@ -285,23 +323,8 @@ export async function listJobs(
 			const jobById = new Map(fullJobs.map((j) => [j.id, j]));
 			jobs = jobIds.map((id) => jobById.get(id)).filter(Boolean) as typeof fullJobs;
 		}
-	} else if (hasScoreFilter || statusValues.length > 0 || topSort) {
-		// Query via job_matches (+ job_statuses) when filtering by score/status or
-		// ranking by top matches.
-		let statusFilter = sql`TRUE`;
-		let statusJoin = sql`LEFT JOIN job_statuses js ON js.profile_id = jm.profile_id AND js.job_id = jm.job_id`;
-
-		if (statusValues.length > 0) {
-			statusJoin = sql`JOIN job_statuses js ON js.profile_id = jm.profile_id AND js.job_id = jm.job_id`;
-			statusFilter =
-				statusValues.length === 1
-					? sql`js.status = ${statusValues[0]}`
-					: sql`js.status IN (${sqlJoin(statusValues)})`;
-		} else if (filters.minScore !== '0') {
-			// Score-only / top-sort views exclude rejected jobs.
-			statusFilter = sql`COALESCE(js.status, 'new') != 'rejected'`;
-		}
-
+	} else if (hasScoreFilter || topSort) {
+		// Query via job_matches when filtering by score or ranking by top matches.
 		const orderBy = topSort ? TOP_ORDER : DATE_ORDER;
 		// Top matches with no explicit threshold still excludes "scored, no match".
 		const effectiveScoreFilter = topSort && !filters.minScore ? sql`jm.score > 0` : scoreFilter;
@@ -309,9 +332,7 @@ export async function listJobs(
 		const matchesWhere = sql`
       FROM job_matches jm
       JOIN jobs j ON j.id = jm.job_id
-      ${statusJoin}
       WHERE jm.profile_id = ${profileId}
-      AND ${statusFilter}
       AND ${effectiveScoreFilter}
       AND ${searchFilter}
       AND ${platformFilter}
@@ -322,18 +343,21 @@ export async function listJobs(
 		const matchRows = await queryRaw<{ id: number; cnt: bigint }>(sql`
       SELECT jm.id, COUNT(*) OVER() as cnt
       ${matchesWhere}
+      AND ${mark}
       AND ${payFilterSql(payMode, paySetting.tolerancePct)}
       ORDER BY ${orderBy}
       LIMIT ${limit}
       OFFSET ${offset}
     `);
 		if (countHidden) {
-			const [hidden] = await queryRaw<{ n: bigint }>(sql`
-        SELECT COUNT(*) AS n
-        ${matchesWhere}
-        AND ${payFilterSql('below', paySetting.tolerancePct)}
-      `);
-			pay.hidden = Number(hidden?.n ?? 0);
+			pay.hidden = await countRows(
+				sql`${matchesWhere} AND ${mark} AND ${payFilterSql('below', paySetting.tolerancePct)}`
+			);
+		}
+		if (countMarked) {
+			markedHidden = await countRows(
+				sql`${matchesWhere} AND ${markedOut} AND ${payFilterSql(payMode, paySetting.tolerancePct)}`
+			);
 		}
 
 		totalCount = matchRows.length > 0 ? Number(matchRows[0].cnt) : 0;
@@ -390,7 +414,7 @@ export async function listJobs(
 			rejectedJobIds = matchJobIds.filter((id) => statusByJobId[id] === 'rejected');
 		}
 	} else {
-		// "all" — query the jobs table directly.
+		// Everything, or only the jobs marked one way — query the jobs table directly.
 		const jobsWhere = sql`
       FROM jobs j
       WHERE ${searchFilter}
@@ -402,18 +426,21 @@ export async function listJobs(
 		const jobRows = await queryRaw<{ id: number; cnt: bigint }>(sql`
       SELECT j.id, COUNT(*) OVER() as cnt
       ${jobsWhere}
+      AND ${mark}
       AND ${payFilterJobSql(payMode, paySetting.tolerancePct, profileId)}
       ORDER BY ${DATE_ORDER}
       LIMIT ${limit}
       OFFSET ${offset}
     `);
 		if (countHidden) {
-			const [hidden] = await queryRaw<{ n: bigint }>(sql`
-        SELECT COUNT(*) AS n
-        ${jobsWhere}
-        AND ${payFilterJobSql('below', paySetting.tolerancePct, profileId)}
-      `);
-			pay.hidden = Number(hidden?.n ?? 0);
+			pay.hidden = await countRows(
+				sql`${jobsWhere} AND ${mark} AND ${payFilterJobSql('below', paySetting.tolerancePct, profileId)}`
+			);
+		}
+		if (countMarked) {
+			markedHidden = await countRows(
+				sql`${jobsWhere} AND ${markedOut} AND ${payFilterJobSql(payMode, paySetting.tolerancePct, profileId)}`
+			);
 		}
 
 		totalCount = jobRows.length > 0 ? Number(jobRows[0].cnt) : 0;
@@ -480,7 +507,8 @@ export async function listJobs(
 		rejectedJobIds,
 		foundForYouJobIds,
 		totalCount,
-		pay
+		pay,
+		markedHidden
 	};
 }
 

@@ -58,6 +58,20 @@ import {
 } from './export-columns';
 import { listOf, restored } from './export-rows';
 import { entityAtPosition } from './entity-map';
+import {
+	ensureBaselineVersion,
+	LETTER_VERSIONS,
+	QUESTION_VERSIONS,
+	syncLiveText
+} from '#lib/server/ai-chat/entity-versions.ts';
+import {
+	markLoggedEmailSent,
+	markedVersions,
+	setFinalVersion
+} from '#lib/server/texts/version-marks.ts';
+import { letterHasMarks, liveVersion } from '#lib/texts/text-marks.ts';
+import { today } from '#lib/application-records.ts';
+import { sameText } from '#lib/utils/same-text.ts';
 import { isContactRole, normalisePersonName } from '#lib/people.ts';
 import type { CreatedTranslationIds } from './import-translations';
 import type { ExportedApplication, ExportedArchiveFile } from './types';
@@ -105,6 +119,25 @@ export async function importTextHistory(
 			[parent]: parentId
 		} as never);
 	}
+}
+
+/**
+ * Mark the version a letter or an answer says, for an export from before the
+ * marks. Its text could be an older version than the newest, or one its history
+ * does not hold, and the next write to it would replace it with the newest.
+ */
+async function keepText(kind: 'letter' | 'question', id: number, text: unknown): Promise<void> {
+	const vt = kind === 'letter' ? LETTER_VERSIONS : QUESTION_VERSIONS;
+	// An older file could hold a draft nobody had used yet: that is the text now.
+	if (typeof text !== 'string' || !text.trim()) return await syncLiveText(vt, id);
+	const versions = await markedVersions(vt, id);
+	const live = liveVersion(versions);
+	// Beside turns that only advised, or none at all.
+	if (!live) return await ensureBaselineVersion(vt, id, text);
+	if (sameText(live.content, text)) return;
+	const said = versions.findLast((v) => sameText(v.content, text));
+	if (said) await setFinalVersion(vt, id, said.id);
+	else await importTextHistory(kind, id, [{ content: text, source: 'manual_edit' }]);
 }
 
 /** An archive file stored on this side, or null when the archive has no such file. */
@@ -271,6 +304,9 @@ export async function importApplication(
 			} as typeof application_letters.$inferInsert)
 			.returning({ id: application_letters.id });
 		await importTextHistory('letter', row.id, letter.history);
+		if (letterHasMarks(String(letter.letter_type ?? letter.type))) {
+			await keepText('letter', row.id, letter.content);
+		}
 		if (letter.reply_to_entry !== undefined || letter.sent_entry !== undefined) {
 			entryLinks.push({
 				letterId: row.id,
@@ -292,6 +328,7 @@ export async function importApplication(
 			} as typeof application_questions.$inferInsert)
 			.returning({ id: application_questions.id });
 		await importTextHistory('question', row.id, question.history);
+		await keepText('question', row.id, question.answer);
 	}
 
 	// Stage history first: a timeline entry can name the move it was written at.
@@ -309,6 +346,8 @@ export async function importApplication(
 	// By the entry's position in the payload, so a skipped entry leaves a gap
 	// rather than shifting every later one onto the wrong row.
 	const entryIds: (number | null)[] = [];
+	/** What each entry says and when it was, for the emails logged as one. */
+	const loggedAs = new Map<number, { content: unknown; day: string }>();
 	for (const raw of listOf(app.timeline)) {
 		entryIds.push(null);
 		if (!raw || typeof raw !== 'object') continue;
@@ -339,6 +378,10 @@ export async function importApplication(
 			} as typeof application_records.$inferInsert)
 			.returning({ id: application_records.id });
 		entryIds[entryIds.length - 1] = record.id;
+		loggedAs.set(record.id, {
+			content: fields.content,
+			day: typeof fields.event_date === 'string' ? fields.event_date : today()
+		});
 	}
 
 	const entryAt = (at: unknown) => (Number.isInteger(at) ? (entryIds[at as number] ?? null) : null);
@@ -350,6 +393,8 @@ export async function importApplication(
 			.update(application_letters)
 			.set({ reply_to_record_id, sent_record_id })
 			.where(eq(application_letters.id, link.letterId));
+		const logged = loggedAs.get(sent_record_id ?? 0);
+		if (logged) await markLoggedEmailSent(link.letterId, logged);
 	}
 
 	const slugs = await importTailoredVersions(created.id, app.cv_versions, ctx);

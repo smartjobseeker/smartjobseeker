@@ -293,7 +293,8 @@ describe('formatAbilityManifest', () => {
 		// 3,110 when stories moved to the profile and became an area of their own
 		// beside the cheat sheets, at 3,107. Raised to 4,150 on 2026-12-23, at
 		// 4,143: eleven pages it had never named, Send Feedback among them, and
-		// the rule to say what it does not know about the app.
-		expect(TEXT.length).toBeLessThanOrEqual(4150);
+		// the rule to say what it does not know about the app. Raised to 4,210 the
+		// same day, at 4,204, for writing a letter or an answer on its own page.
+		expect(TEXT.length).toBeLessThanOrEqual(4210);
 	});
 });

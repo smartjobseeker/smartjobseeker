@@ -7,8 +7,8 @@
 	import { isSetupComplete } from '#lib/profile-completeness.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faArrowRight, faCheckCircle, faTimes } from '@fortawesome/free-solid-svg-icons';
-	import MatchStatsGrid from '../components/MatchStatsGrid.svelte';
-	import SearchTasksSummary from '../components/SearchTasksSummary.svelte';
+	import OverviewStats from '../components/OverviewStats.svelte';
+	import SearchTasksLine from '../components/SearchTasksLine.svelte';
 	import MatchConfigSummary from '../components/MatchConfigSummary.svelte';
 	import GettingStartedFlow from '../components/GettingStartedFlow.svelte';
 	import JobCardList from '../jobs/components/JobCardList.svelte';
@@ -28,18 +28,17 @@
 
 	const completeness = $derived(data.profileCompleteness);
 	const matchConfig = $derived(data.matchConfig);
-	const matchStats = $derived(data.matchStats);
 	const searchTasks = $derived(data.searchTasks);
 	const topMatches = $derived(data.topMatches);
 	const profileSkillLevels = $derived(data.profileSkillLevels);
 	const activeApplications = $derived(data.activeApplications);
 	const today = $derived(data.today);
 
-	const hasMatches = $derived((matchStats?.total ?? 0) > 0);
+	const hasMatches = $derived(data.hasMatches);
 
 	const setupComplete = $derived(
 		!!completeness &&
-			isSetupComplete(completeness, (searchTasks?.totalCount ?? 0) > 0 || data.hasJobs, hasMatches)
+			isSetupComplete(completeness, (searchTasks?.total ?? 0) > 0 || data.hasJobs, hasMatches)
 	);
 </script>
 
@@ -48,19 +47,7 @@
 </svelte:head>
 
 <div class="space-y-5">
-	<!-- Header -->
-	<div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-		<div>
-			<h1 class="text-lg font-semibold text-[var(--dash-text)]">Dashboard</h1>
-			<p class="mt-1 text-[var(--dash-text-secondary)]">
-				{#if hasMatches}
-					Your job search overview
-				{:else}
-					Get started with your job search
-				{/if}
-			</p>
-		</div>
-	</div>
+	<h1 class="text-lg font-semibold text-[var(--dash-text)]">Overview</h1>
 
 	<!-- Profile Created Banner -->
 	{#if showCreatedBanner}
@@ -127,64 +114,73 @@
 	{#if completeness && !setupComplete}
 		<GettingStartedFlow
 			{completeness}
-			hasSearchTasks={(searchTasks?.totalCount ?? 0) > 0}
+			hasSearchTasks={(searchTasks?.total ?? 0) > 0}
 			hasJobs={data.hasJobs}
 			{hasMatches}
 		/>
 	{/if}
 
-	<!-- Match Stats Grid -->
-	{#if matchStats}
-		<MatchStatsGrid stats={matchStats} />
+	{#if data.stats}
+		<OverviewStats stats={data.stats} />
 	{/if}
 
-	<!-- Active Applications -->
-	{#if activeApplications && activeApplications.length > 0}
-		<div>
-			<div class="mb-3 flex items-center justify-between">
-				<h3 class="text-base font-semibold text-[var(--dash-text)]">Active Applications</h3>
-				<a
-					href="{resolve('applications/active')}?group=active"
-					class="flex items-center gap-1 text-sm text-[var(--dash-primary)] hover:underline"
-				>
-					View all {data.activeApplicationCount}
-					<FontAwesomeIcon icon={faArrowRight} class="h-3 w-3" />
-				</a>
-			</div>
-			<div class="space-y-3">
-				{#each activeApplications as app (app.id)}
-					<ApplicationCard {app} {today} timeFormat={data.timeFormat} />
-				{/each}
+	<!-- Side by side once the page has room for two readable cards, stacked
+	     below that. Measured on the container, not the window: the assistant's
+	     side panel takes its width from the page. -->
+	{#if activeApplications.length > 0 || (topMatches?.length ?? 0) > 0}
+		<div class="@container">
+			<div class="grid grid-cols-1 items-start gap-5 {data.wide ? '@min-[70rem]:grid-cols-2' : ''}">
+				<!-- Active Applications -->
+				{#if activeApplications.length > 0}
+					<div class="min-w-0">
+						<div class="mb-3 flex items-center justify-between">
+							<h3 class="text-base font-semibold text-[var(--dash-text)]">Active Applications</h3>
+							<a
+								href="{resolve('applications/active')}?group=active"
+								class="flex items-center gap-1 text-sm text-[var(--dash-primary)] hover:underline"
+							>
+								View all {data.activeApplicationCount}
+								<FontAwesomeIcon icon={faArrowRight} class="h-3 w-3" />
+							</a>
+						</div>
+						<div class="space-y-3">
+							{#each activeApplications as app (app.id)}
+								<ApplicationCard {app} {today} timeFormat={data.timeFormat} />
+							{/each}
+						</div>
+					</div>
+				{/if}
+
+				<!-- Top Matches -->
+				{#if hasMatches && topMatches && topMatches.length > 0}
+					<div class="min-w-0">
+						<div class="mb-3 flex items-center justify-between">
+							<h3 class="text-base font-semibold text-[var(--dash-text)]">Top Matches</h3>
+							<a
+								href="{resolve('jobs')}?sort=top"
+								class="flex items-center gap-1 text-sm text-[var(--dash-primary)] hover:underline"
+							>
+								View all
+								<FontAwesomeIcon icon={faArrowRight} class="h-3 w-3" />
+							</a>
+						</div>
+						<JobCardList
+							items={topMatches}
+							{profileSkillLevels}
+							earlyScore={!!completeness && !completeness.hasWorkExperience}
+						/>
+					</div>
+				{/if}
 			</div>
 		</div>
 	{/if}
 
-	<!-- Top Matches -->
-	{#if hasMatches && topMatches && topMatches.length > 0}
-		<div>
-			<div class="mb-3 flex items-center justify-between">
-				<h3 class="text-base font-semibold text-[var(--dash-text)]">Top Matches</h3>
-				<a
-					href="{resolve('jobs')}?sort=top"
-					class="flex items-center gap-1 text-sm text-[var(--dash-primary)] hover:underline"
-				>
-					View all
-					<FontAwesomeIcon icon={faArrowRight} class="h-3 w-3" />
-				</a>
-			</div>
-			<JobCardList
-				items={topMatches}
-				{profileSkillLevels}
-				earlyScore={!!completeness && !completeness.hasWorkExperience}
-			/>
-		</div>
+	{#if searchTasks}
+		<SearchTasksLine summary={searchTasks} />
 	{/if}
 
-	<!-- Import Tasks & Match Config -->
-	<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-		{#if searchTasks}
-			<SearchTasksSummary {searchTasks} />
-		{/if}
+	<!-- Part of setting up; after that it is a setting, under Job Search. -->
+	{#if !setupComplete}
 		<MatchConfigSummary {matchConfig} />
-	</div>
+	{/if}
 </div>

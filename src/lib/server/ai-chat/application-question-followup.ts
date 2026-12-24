@@ -9,7 +9,7 @@
  */
 
 import { db } from '#lib/server/db/index.ts';
-import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { application_questions, question_versions } from '#lib/server/db/schema.ts';
 import {
 	applicantMessage,
@@ -20,7 +20,12 @@ import {
 } from './entity-followup';
 import type { GenerationContextOption } from './generation-context';
 import { buildConversationMessages } from './conversation-messages';
-import { ensureBaselineVersion, QUESTION_VERSIONS, recordVersion } from './entity-versions';
+import {
+	canBeRevised,
+	ensureBaselineVersion,
+	QUESTION_VERSIONS,
+	recordVersion
+} from './entity-versions';
 import { QUESTION_PROFILE_FIELDS } from './application-question';
 
 /**
@@ -108,12 +113,10 @@ export async function createApplicationQuestionFollowup(
 				}
 			}
 
-			// Latest answer content: prefer the newest version, fall back to answer.
+			// What this turn is about: the newest version, also one written here that waits
+			// for "Use", but not a connected app's. Else the answer.
 			const latestVersion = await db.query.question_versions.findFirst({
-				where: and(
-					eq(question_versions.question, questionId),
-					isNotNull(question_versions.content)
-				),
+				where: and(eq(question_versions.question, questionId), canBeRevised(QUESTION_VERSIONS)),
 				orderBy: desc(question_versions.id),
 				columns: { content: true }
 			});
@@ -186,7 +189,8 @@ export async function createApplicationQuestionFollowup(
 						const parsed = JSON.parse(aiChatResponse);
 						if (parsed && typeof parsed.feedback === 'string') {
 							aiFeedback = parsed.feedback;
-							revisedText = typeof parsed.revisedText === 'string' ? parsed.revisedText : null;
+							revisedText =
+								typeof parsed.revisedText === 'string' ? parsed.revisedText.trim() || null : null;
 						}
 					} catch {
 						aiFeedback = aiChatResponse;
@@ -206,10 +210,7 @@ export async function createApplicationQuestionFollowup(
 					aiFeedback
 				});
 			} else if (updateContent && answer) {
-				// The model wrote/changed the answer → a new version, and it becomes the
-				// live answer (a revision you asked for should show on the overview
-				// without a separate "use as answer" click). Earlier versions remain
-				// pickable via "use as answer".
+				// The model wrote/changed the answer → a new version.
 				await recordVersion(QUESTION_VERSIONS, {
 					entityId: id,
 					content: answer,
@@ -218,13 +219,6 @@ export async function createApplicationQuestionFollowup(
 					aiFeedback: revisionFeedback,
 					userRequest: message
 				});
-				await db
-					.update(application_questions)
-					.set({
-						answer,
-						date_updated: new Date()
-					})
-					.where(eq(application_questions.id, id));
 			} else if (updateContent && revisionFeedback) {
 				// No new answer — the user asked a question / wanted advice. Record the
 				// exchange (their message + the AI's reply) without a new version.

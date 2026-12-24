@@ -40,6 +40,7 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 	cheat_sheets: {}
 }));
 vi.mock('../entity-versions', () => ({
+	canBeText: vi.fn(),
 	ensureBaselineVersion: vi.fn(),
 	recordVersion: (...a: unknown[]) => mockRecordVersion(...a),
 	QUESTION_VERSIONS: {},

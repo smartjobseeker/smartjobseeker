@@ -282,7 +282,7 @@ function textTargeting(kind: TextKind): EntityTargeting {
 				}
 			}
 
-			return { target: { id: row.id, label, path: row.path } };
+			return { target: { id: row.id, label, path: row.path, marks: row.marks } };
 		}
 	};
 }
