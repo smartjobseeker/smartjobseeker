@@ -37,8 +37,10 @@ export function initSentry(component: ProcessComponent) {
 		enableRuntimeChannelInjection: false,
 		// Sentry 11 fills user.ip_address by default, which 10 never sent. Its
 		// other new defaults stay: cookies and auth headers now arrive masked,
-		// where 10 sent them raw.
-		dataCollection: { userInfo: false },
+		// where 10 sent them raw. Not the request body, which it also attaches: that
+		// is what somebody typed, a password or a letter. Nor a frame's variables,
+		// which hold the same once `includeLocalVariables` is ever turned on.
+		dataCollection: { userInfo: false, httpBodies: [], stackFrameVariables: false },
 		beforeSend(event) {
 			const value = event.exception?.values?.[0]?.value;
 			return isFrameworkClientError(value) ? null : event;
