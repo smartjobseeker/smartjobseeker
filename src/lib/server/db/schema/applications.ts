@@ -606,10 +606,16 @@ export const letter_versions = pgTable(
 		/** The day this version went out. Kept when a later one is written. */
 		sent_on: date(),
 		/**
-		 * A connected app wrote it when the text already said something, and the
-		 * applicant has not used it. A mark counts for more ($lib/texts/text-marks.ts).
+		 * An AI or a connected app wrote it when the text already said something, and
+		 * the applicant has not used it. A mark counts for more ($lib/texts/text-marks.ts).
 		 */
-		waiting: boolean().default(false).notNull()
+		waiting: boolean().default(false).notNull(),
+		/**
+		 * An AI or a connected app wrote it, and the applicant has not used or marked
+		 * it, nor chosen another version over it. Unlike `waiting` it is also true of
+		 * a first draft that an empty text took at once.
+		 */
+		undecided: boolean().default(false).notNull()
 	},
 	(table) => [
 		uniqueIndex('letter_versions_one_final')
@@ -647,10 +653,16 @@ export const question_versions = pgTable(
 		/** The day this version went out. Kept when a later one is written. */
 		sent_on: date(),
 		/**
-		 * A connected app wrote it when the text already said something, and the
-		 * applicant has not used it. A mark counts for more ($lib/texts/text-marks.ts).
+		 * An AI or a connected app wrote it when the text already said something, and
+		 * the applicant has not used it. A mark counts for more ($lib/texts/text-marks.ts).
 		 */
-		waiting: boolean().default(false).notNull()
+		waiting: boolean().default(false).notNull(),
+		/**
+		 * An AI or a connected app wrote it, and the applicant has not used or marked
+		 * it, nor chosen another version over it. Unlike `waiting` it is also true of
+		 * a first draft that an empty text took at once.
+		 */
+		undecided: boolean().default(false).notNull()
 	},
 	(table) => [
 		uniqueIndex('question_versions_one_final')
