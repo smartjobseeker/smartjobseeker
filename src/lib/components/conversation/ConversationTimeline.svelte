@@ -27,6 +27,7 @@
 	 * `{#key}` on the text, or the draft of the one would be typed into the other.
 	 */
 	import { afterNavigate, refreshAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -43,6 +44,7 @@
 		faTrash
 	} from '@fortawesome/free-solid-svg-icons';
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
+	import { formatDateTimeCompact, type TimeFormat } from '#lib/format-date.ts';
 	import { renderSafeMarkdown } from '#lib/utils/safe-markdown.ts';
 	import { markdownDiff } from '#lib/utils/markdown-diff.ts';
 	import { onLiveChange, watchLive } from '#lib/components/live-updates.svelte.ts';
@@ -621,10 +623,16 @@
 		return lines.join(' ');
 	});
 
-	function formatDate(date: Date | string | null): string {
-		if (!date) return '';
-		const d = typeof date === 'string' ? new Date(date) : date;
-		return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+	/**
+	 * With the time, since versions are often minutes apart, in the timezone and
+	 * clock the applicant chose. Both come from the `(app)` layout.
+	 */
+	function formatEntryDate(date: Date | string): string {
+		const { timeFormat, userTimezone } = page.data as {
+			timeFormat: TimeFormat;
+			userTimezone: string | null;
+		};
+		return formatDateTimeCompact(date, timeFormat, { timezone: userTimezone });
 	}
 
 	/**
@@ -810,7 +818,7 @@
 					<p class="text-xs text-[var(--dash-text-muted)]">
 						{entryLabel(entry, versionNum)}
 						{#if entry.date}
-							<span class="ml-1">&middot; {formatDate(entry.date)}</span>
+							<span class="ml-1">&middot; {formatEntryDate(entry.date)}</span>
 						{/if}
 					</p>
 				</div>
@@ -864,7 +872,7 @@
 					: borderColor} {versionBgColor}"
 			>
 				<div
-					class="flex items-center gap-2 px-3 py-2 text-xs font-semibold tracking-wide text-[var(--dash-text-secondary)] uppercase"
+					class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-xs font-semibold tracking-wide text-[var(--dash-text-secondary)] uppercase"
 				>
 					{#if userEntry}
 						<FontAwesomeIcon icon={faPencil} class="h-2.5 w-2.5 {iconColor}" />
@@ -877,7 +885,7 @@
 						</span>{/if}
 					{#if entry.date}
 						<span class="font-normal text-[var(--dash-text-muted)] normal-case">
-							&middot; {formatDate(entry.date)}
+							&middot; {formatEntryDate(entry.date)}
 						</span>
 					{/if}
 					{#if isEditingThis}

@@ -16,6 +16,11 @@ import type { ConversationEntry, TurnLabels } from '#lib/server/ai-chat/entity-v
 // Scrolling to the latest turn after a navigation; there is no router here.
 vi.mock('$app/navigation', () => ({ afterNavigate: () => {}, refreshAll: async () => {} }));
 
+// The clock and timezone the applicant chose, as the `(app)` layout loads them.
+vi.mock('$app/state', () => ({
+	page: { data: { timeFormat: '24h', userTimezone: 'Asia/Tokyo' } }
+}));
+
 const LABELS: TurnLabels = {
 	manual_edit: 'Manual edit',
 	ai_generation: 'AI drafted answer',
@@ -91,6 +96,23 @@ describe('ConversationTimeline turn labels', () => {
 		]);
 
 		expect(screen.getByText('Connected app revised answer')).toBeTruthy();
+	});
+});
+
+describe('ConversationTimeline dates', () => {
+	it("shows when a turn was written, in the applicant's timezone and clock", () => {
+		renderTimeline([
+			{
+				versionId: nextId++,
+				type: 'ai_revision',
+				aiFeedback: 'Tightened it.',
+				content: 'Draft one.',
+				date: new Date('2024-03-05T20:42:00Z')
+			}
+		]);
+
+		// The next day in Tokyo. Once on the feedback bubble, once on the version.
+		expect(screen.getAllByText(/Mar 6, 2024, 05:42/)).toHaveLength(2);
 	});
 });
 

@@ -134,6 +134,32 @@ export function formatDateTime(
 }
 
 /**
+ * "Jan 5, 3:42 PM" or "Jan 5, 15:42", with the year only when it isn't the
+ * current one: "Jan 5, 2025, 15:42". For lists where entries can be minutes
+ * apart and there is little room.
+ */
+export function formatDateTimeCompact(
+	date: Date | string | null,
+	timeFormat: TimeFormat,
+	opts?: FormatOpts & { now?: Date }
+): string {
+	const d = toDate(date);
+	if (!d) return opts?.fallback ?? 'N/A';
+	const timeZone = opts?.timezone || undefined;
+	// Compared in the reader's timezone: around New Year it can differ from UTC's.
+	const yearOf = (at: Date) => at.toLocaleDateString('en-US', { year: 'numeric', timeZone });
+	return d.toLocaleString('en-US', {
+		month: 'short',
+		day: 'numeric',
+		year: yearOf(d) === yearOf(opts?.now ?? new Date()) ? undefined : 'numeric',
+		hour: 'numeric',
+		minute: '2-digit',
+		hour12: isHour12(timeFormat),
+		timeZone
+	});
+}
+
+/**
  * "3:42:05 PM" or "15:42:05"
  */
 export function formatTime(
