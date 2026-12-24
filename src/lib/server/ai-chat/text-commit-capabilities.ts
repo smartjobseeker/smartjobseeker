@@ -11,9 +11,11 @@
  *
  * ## Letters and answers: marking one final
  *
- * Their versions carry marks (`$lib/texts/text-marks.ts`). The newest is the
- * text as a draft until the applicant marks one final, so on these two kinds
- * the verb asks for that mark, and "which version is it now" is the final one.
+ * Their versions carry marks (`$lib/texts/text-marks.ts`). The text is the
+ * final one, else the last sent, else the newest that is not waiting for the
+ * applicant, and a version a connected app adds to a text waits. On these two
+ * kinds the verb asks for the final mark, and "which version is it now" is the
+ * final one.
  * A letter of type `cheat_sheet` has no marks and works like the other kinds.
  *
  * ## What this buys, since it is not "one fewer approval"
@@ -35,8 +37,8 @@
  * profile without anyone having read a word of it. Each step is additive and
  * the three together are not, which is exactly the hole `text-create-
  * capabilities.ts` refuses to open by not accepting content on a create. (A
- * letter or an answer with nothing final does show its newest version, as a
- * draft. What nobody but the applicant decides is that it is final.) So
+ * letter or an answer that is still empty does take its first version at once,
+ * as a draft. What nobody but the applicant decides is that it is final.) So
  * `tierFor` answers 2 unconditionally, and the reason it gives is the one the
  * agent reads when its call comes back unapplied.
  *

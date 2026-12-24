@@ -656,8 +656,10 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 			`"${target.label}" exists now and ` +
 			`${nouns.separate ? `has no ${nouns.text} yet` : 'is EMPTY'}. ` +
 			`Write its ${nouns.separate ? nouns.text : 'text'} with ` +
-			`add_${kind}_version using id ${target.id}, which puts a version in its ` +
-			`timeline for the applicant to take` +
+			`add_${kind}_version using id ${target.id}, which ` +
+			(kind === 'letter' || kind === 'question'
+				? `is its draft at once while it is empty; a later version waits for the applicant`
+				: `puts a version in its timeline for the applicant to take`) +
 			`${page ? `, and remove it again from ${page.path} if it was not wanted` : ''}.`
 	};
 }

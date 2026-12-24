@@ -40,7 +40,8 @@ import { and, desc, eq } from 'drizzle-orm';
 import { application_status_log, applications } from '#lib/server/db/schema.ts';
 import {
 	markApplicationTextsSent,
-	unmarkApplicationTextsSent
+	unmarkApplicationTextsSent,
+	type SentMarks
 } from '#lib/server/texts/version-marks.ts';
 import {
 	blankRound,
@@ -224,6 +225,22 @@ function timelineEntry(state: SettledStatus): { step: string | null; date: strin
 		: { step: roundLabel(state.rounds[last], last), date: state.rounds[last].date };
 }
 
+/**
+ * Whether a state means the application went out.
+ *
+ * Past "Preparing", or out of the applying phase altogether, it did, and an
+ * application whose date nobody filled in reads as never sent on every list
+ * that sorts by it. Not for an ending that can come before sending
+ * (`canEndUnsent`): the date is the only thing that tells "closed before I
+ * applied" from "closed after", and filling it would record an application that
+ * never went out.
+ */
+export function saysSent(state: { status: string; step: string | null }): boolean {
+	return state.status === 'applying'
+		? !!state.step && state.step !== 'Preparing'
+		: state.status !== 'draft' && !canEndUnsent(state.status);
+}
+
 export interface StatusWriteResult {
 	/** What it said before, for a caller that has to describe the move. */
 	from: string;
@@ -314,24 +331,13 @@ export async function writeApplicationStatus(
 	const now = new Date();
 	const statusChanged = after.status !== before.status;
 
-	// Past "Preparing", or out of the applying phase altogether, means it went
-	// out, and an application whose date nobody filled in reads as never sent
-	// on every list that sorts by it. Only ever fills a blank: a date the
-	// applicant typed is theirs, and a later stage change is not evidence it was
-	// wrong. Not for an ending that can come before sending (`canEndUnsent`):
-	// the date is the only thing that tells "closed before I applied" from
-	// "closed after", and filling it would record an application that never
-	// went out.
+	// Only ever fills a blank: a date the applicant typed is theirs, and a later
+	// stage change is not evidence it was wrong.
 	//
 	// `today()` rather than the Date: the column is a Drizzle `date()` in string
 	// mode, so a Date object is serialized by the driver in the server's local
 	// timezone and can land a day either side of the one meant.
-	const appliedDateSet =
-		!existing.application_sent_date &&
-		((after.status === 'applying' && !!after.step && after.step !== 'Preparing') ||
-			(after.status !== 'applying' && after.status !== 'draft' && !canEndUnsent(after.status)))
-			? today()
-			: null;
+	const appliedDateSet = !existing.application_sent_date && saysSent(after) ? today() : null;
 
 	await db
 		.update(applications)
@@ -417,14 +423,15 @@ export async function writeApplicationStatus(
  * `before.rounds` is absent in a before-image recorded before interview rounds
  * existed. The rounds there now are kept then, rather than read as "none".
  *
- * `before.sentDate` null says the application had no sent date before. If the
- * move being taken back is what filled it in, the date goes, and with it the
- * "sent" on the letters and answers. A date from another day was typed.
+ * `before.sentMarks` is there when the move being taken back filled in the sent
+ * date. The date goes then, and with it the "sent" that move put on the letters
+ * and answers. Without it, or when the date says another day by now, both stay:
+ * they are the applicant's.
  */
 export async function revertApplicationStatus(
 	applicationId: number,
 	profileId: number,
-	before: StatusChange & { sentDate?: string | null }
+	before: StatusChange & { sentMarks?: SentMarks | null }
 ): Promise<boolean> {
 	const existing = await db.query.applications.findFirst({
 		where: and(eq(applications.id, applicationId), eq(applications.profile_id, profileId)),
@@ -470,8 +477,7 @@ export async function revertApplicationStatus(
 		.select({
 			id: application_status_log.id,
 			from_status: application_status_log.from_status,
-			to_status: application_status_log.to_status,
-			date_created: application_status_log.date_created
+			to_status: application_status_log.to_status
 		})
 		.from(application_status_log)
 		.where(eq(application_status_log.application, applicationId))
@@ -487,13 +493,10 @@ export async function revertApplicationStatus(
 		newest.from_status !== null;
 
 	if (ours) {
-		const sentOn = existing.application_sent_date;
-		const filledIn =
-			before.sentDate === null &&
-			!!sentOn &&
-			newest.date_created?.toISOString().slice(0, 10) === sentOn;
+		const marks = before.sentMarks;
+		const filledIn = !!marks && existing.application_sent_date === marks.on;
 		await restore(filledIn);
-		if (filledIn) await unmarkApplicationTextsSent(applicationId, sentOn);
+		if (filledIn) await unmarkApplicationTextsSent(applicationId, marks);
 		await db.delete(application_status_log).where(eq(application_status_log.id, newest.id));
 		return true;
 	}

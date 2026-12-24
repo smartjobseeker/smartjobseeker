@@ -61,7 +61,8 @@ import { entityAtPosition } from './entity-map';
 import {
 	ensureBaselineVersion,
 	LETTER_VERSIONS,
-	QUESTION_VERSIONS
+	QUESTION_VERSIONS,
+	syncLiveText
 } from '#lib/server/ai-chat/entity-versions.ts';
 import {
 	markLoggedEmailSent,
@@ -126,8 +127,9 @@ export async function importTextHistory(
  * does not hold, and the next write to it would replace it with the newest.
  */
 async function keepText(kind: 'letter' | 'question', id: number, text: unknown): Promise<void> {
-	if (typeof text !== 'string' || !text.trim()) return;
 	const vt = kind === 'letter' ? LETTER_VERSIONS : QUESTION_VERSIONS;
+	// An older file could hold a draft nobody had used yet: that is the text now.
+	if (typeof text !== 'string' || !text.trim()) return await syncLiveText(vt, id);
 	const versions = await markedVersions(vt, id);
 	const live = liveVersion(versions);
 	// Beside turns that only advised, or none at all.

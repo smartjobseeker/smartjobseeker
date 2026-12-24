@@ -1215,8 +1215,8 @@ export function instructionsFor(
 			? `Five of those are partly reachable here: resume versions ` +
 				`(list_resume_versions, the *_resume_version tools, and tag_entry for what ` +
 				`prints on one), and letters, answers, stories, cheat sheets and posts ` +
-				`(list_texts and read_text, and each takes a new version: the draft of a ` +
-				`letter or answer with none final or sent). The rest of those pages is theirs to do.`
+				`(list_texts and read_text, and each takes a new version: it waits for ` +
+				`them, except on an empty letter or answer). The rest of those pages is theirs to do.`
 			: `Five of those overlap with tools here. The versions on Resumes & CVs are ` +
 				`listed by list_resume_versions, and can be made, renamed, deleted or made ` +
 				`public with the *_resume_version tools; what prints on one is ` +
@@ -1226,8 +1226,9 @@ export function instructionsFor(
 				`Cheat Sheets, and ` +
 				`the blog posts under Posts, ` +
 				`are readable with list_texts and read_text, and each can take a NEW VERSION ` +
-				`in its timeline: on a letter or an answer the draft, unless one was marked ` +
-				`final or sent, and on the others a proposal, not a change to the text. ` +
+				`in its timeline: a proposal that waits for them to use it, not a change to ` +
+				`the text. Only a letter or an answer that is still empty takes it at once, ` +
+				`as a draft. ` +
 				`Making one of those versions the text is a separate verb again ` +
 				`(use_<kind>_version), and it is a request every time: it replaces prose ` +
 				`they are going to send, so it goes to them to approve like any other ` +

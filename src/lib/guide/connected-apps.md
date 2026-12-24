@@ -59,7 +59,9 @@ stops working at once. Each key shows which app last used it, and when.
 A connected app can write a **new version** of a cover letter, answer, story or
 cheat sheet, or start a new empty one. Your earlier versions stay, and you pick the
 one you want: what an app writes waits on the text's page until you press **Use**.
-Only a letter or an answer that is still empty takes it right away, as a draft.
+If you marked a letter or an answer final or sent, press **Mark as final** on the
+new version instead. Only a letter or an answer that is still empty takes it right
+away, as a draft.
 
 Running job searches, exporting PDFs, salary prep, share links, and import and
 export stay yours to do in the app.

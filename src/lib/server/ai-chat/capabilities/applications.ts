@@ -10,6 +10,8 @@ import { createApplication, parseForNewApplication } from '#lib/server/applicati
 import { listProfileApplications } from '#lib/server/applications/profile-applications.ts';
 import {
 	markApplicationTextsSent,
+	sentMarksToMake,
+	storedSentMarks,
 	unmarkApplicationTextsSent
 } from '#lib/server/texts/version-marks.ts';
 import type { CapabilityTarget, CapabilityActor, CapabilityDef } from './types';
@@ -74,6 +76,17 @@ async function writeApplicationDetails(
 		.where(and(eq(applications.id, applicationId), eq(applications.profile_id, profileId)));
 }
 
+/** The first date it was sent on, when this edit is what gives it one. */
+function firstSentDate(
+	fields: Record<string, unknown>,
+	current: Record<string, unknown>
+): string | null {
+	const sentOn = fields.application_sent_date;
+	return !current.application_sent_date && typeof sentOn === 'string' && sentOn ? sentOn : null;
+}
+
+const DETAIL_FIELDS = ['cv_sent_through', 'application_sent_date', 'application_seen_date'];
+
 /**
  * Deliberately three fields: where the CV went, when it was sent and when it was seen.
  * Status is not one of them: it writes an `application_status_log` row and
@@ -127,11 +140,22 @@ want, tell them to use the status control on the page.`,
 	apply: async (target, fields, current, actor) => {
 		await writeApplicationDetails(target.id, actor.profileId, { ...current, ...fields });
 		// The first date it was sent on says its letters and answers went out too.
-		const sentOn = fields.application_sent_date;
-		if (!current.application_sent_date && typeof sentOn === 'string' && sentOn) {
-			await markApplicationTextsSent(target.id, sentOn);
-		}
+		const sentOn = firstSentDate(fields, current);
+		if (sentOn) await markApplicationTextsSent(target.id, sentOn);
 	},
+
+	// The replaced values, and what a first sent date marks sent with it: an undo
+	// may take back that and nothing the applicant marked.
+	beforeImage: async (target, current, _actor, fields) => {
+		const replaced = Object.fromEntries(
+			DETAIL_FIELDS.filter((key) => key in fields).map((key) => [key, current[key]])
+		);
+		const sentOn = firstSentDate(fields, current);
+		return sentOn
+			? { ...replaced, sent_marks: await sentMarksToMake(target.id, sentOn) }
+			: replaced;
+	},
+	guardedKeys: DETAIL_FIELDS,
 
 	/**
 	 * Put the replaced values back.
@@ -145,11 +169,8 @@ want, tell them to use the status control on the page.`,
 		}
 		const current = await editApplicationDetails.current(target, actor);
 		await writeApplicationDetails(target.id, actor.profileId, { ...current, ...previous });
-		// The date this filled in goes, and so does the "sent" it put on the texts.
-		const sentOn = current.application_sent_date;
-		if (previous.application_sent_date === null && typeof sentOn === 'string') {
-			await unmarkApplicationTextsSent(target.id, sentOn);
-		}
+		const marks = storedSentMarks(previous.sent_marks);
+		if (marks) await unmarkApplicationTextsSent(target.id, marks);
 	}
 };
 

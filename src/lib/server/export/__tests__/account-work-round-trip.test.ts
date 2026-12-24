@@ -427,6 +427,48 @@ describe('a payload someone wrote by hand', () => {
 		});
 	});
 
+	it('brings a version that waits back as one, beside the text it is not', async () => {
+		const row = (id: number, content: string, waiting: boolean) =>
+			fullRow(schema.letter_versions, { id, content, waiting, final: false, sent_on: null });
+		const versions = [row(5, 'The text', false), row(6, 'Suggested', true)];
+		stored.set('application_letters', [
+			fullRow(schema.application_letters, {
+				...rows.letter,
+				letter_type: 'cover_letter',
+				content: 'The text'
+			})
+		]);
+		stored.set('letter_versions', versions);
+		await roundTrip();
+
+		expect(
+			inserted
+				.filter((r) => r.table === 'letter_versions')
+				.map(({ values }) => [values.content, values.waiting])
+		).toEqual([
+			['The text', false],
+			['Suggested', true]
+		]);
+		expect(only(schema.application_letters).content).toBe('The text');
+		expect(updated.filter((r) => 'content' in r.values)).toEqual([]);
+	});
+
+	it('takes the draft of an older file as the text when the file had none', async () => {
+		stored.set('letter_versions', [{ id: 5, content: 'Drafted', final: false, sent_on: null }]);
+		await importApplication(
+			{
+				status: 'applying',
+				letters: [{ type: 'cover_letter', history: [{ content: 'Drafted', source: 'generate' }] }]
+			},
+			null,
+			{ profileId: 2, created: created() }
+		);
+		expect(updated).toContainEqual({
+			table: 'application_letters',
+			values: expect.objectContaining({ content: 'Drafted' })
+		});
+	});
+
 	it('keeps the text of an export from before versions were marked', async () => {
 		const history = [{ content: 'Picked', source: 'manual_edit' }, { content: 'Newest' }];
 		stored.set('letter_versions', [

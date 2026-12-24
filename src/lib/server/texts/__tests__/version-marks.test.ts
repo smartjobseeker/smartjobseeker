@@ -67,6 +67,8 @@ import {
 	markApplicationTextsSent,
 	markLoggedEmailSent,
 	markVersion,
+	sentMarksToMake,
+	storedSentMarks,
 	unmarkApplicationTextsSent
 } from '../version-marks';
 
@@ -125,9 +127,47 @@ describe('markApplicationTextsSent', () => {
 describe('unmarkApplicationTextsSent', () => {
 	it('takes the sent off the letters and answers, and lets the text follow', async () => {
 		letters = [{ id: 3, text: 'Dear' }];
-		await unmarkApplicationTextsSent(16, '2026-12-24');
+		await unmarkApplicationTextsSent(16, {
+			on: '2026-12-24',
+			texts: [{ kind: 'letter', id: 3, version: 2 }]
+		});
 		expect(updates).toEqual([{ table: 'letter_versions', values: { sent_on: null } }]);
+		// That version, and only while it says that day.
+		expect(new PgDialect().sqlToQuery(conditions[0] as SQL).params).toEqual([3, '2026-12-24', 2]);
 		expect(engine.syncLiveText).toHaveBeenCalledWith(LETTER_VERSIONS, 3);
+	});
+
+	it('leaves a mark the applicant set themselves, the same day too', async () => {
+		letters = [{ id: 3, text: 'v1' }];
+		answers = [{ id: 3, text: 'v5' }];
+		trails = {
+			letter_versions: [version(1, { sent_on: '2026-12-24' })],
+			question_versions: [version(5)]
+		};
+		const marks = await sentMarksToMake(16, '2026-12-24');
+		expect(marks).toEqual({ on: '2026-12-24', texts: [{ kind: 'question', id: 3, version: 5 }] });
+
+		await unmarkApplicationTextsSent(16, marks);
+		expect(updates).toEqual([{ table: 'question_versions', values: { sent_on: null } }]);
+	});
+
+	it('finds the version that marking a text without one made', async () => {
+		letters = [{ id: 3, text: 'v8' }];
+		const marks = await sentMarksToMake(16, '2026-12-24');
+		expect(marks.texts).toEqual([{ kind: 'letter', id: 3, version: null }]);
+
+		trails = {
+			letter_versions: [version(8, { sent_on: '2026-12-24' }), version(9, { waiting: true })]
+		};
+		await unmarkApplicationTextsSent(16, marks);
+		expect(updatedIds()).toEqual([8]);
+	});
+
+	it('reads what a change stored, and nothing from one that stored none', () => {
+		const marks = { on: '2026-12-24', texts: [] };
+		expect(storedSentMarks(marks)).toEqual(marks);
+		expect(storedSentMarks(undefined)).toBeNull();
+		expect(storedSentMarks({ texts: [] })).toBeNull();
 	});
 });
 

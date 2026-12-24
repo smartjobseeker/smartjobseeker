@@ -155,16 +155,51 @@ export async function markApplicationTextsSent(
 	}
 }
 
-/** Take that back, for an undo: the marks of the day the application went out. */
+/**
+ * What filling in an application's sent date is about to mark: the day, and
+ * each text with the version that gets it. Kept with the change that does it, so
+ * an undo takes back those marks and none the applicant set themselves.
+ */
+export interface SentMarks {
+	on: string;
+	/** `version` is null for a text that has none yet: marking it makes its first. */
+	texts: { kind: 'letter' | 'question'; id: number; version: number | null }[];
+}
+
+const kindOf = (vt: VersionBinding) => (vt === LETTER_VERSIONS ? 'letter' : 'question');
+
+/** Read before `markApplicationTextsSent`, and it passes over the same texts. */
+export async function sentMarksToMake(applicationId: number, on: string): Promise<SentMarks> {
+	const texts: SentMarks['texts'] = [];
+	for (const { vt, id } of await textsThatGoOut(applicationId)) {
+		const versions = await markedVersions(vt, id);
+		if (versions.some((v) => v.sent_on)) continue;
+		texts.push({ kind: kindOf(vt), id, version: liveVersion(versions)?.id ?? null });
+	}
+	return { on, texts };
+}
+
+/** What a stored before-image says was marked, or null when it says nothing. */
+export function storedSentMarks(value: unknown): SentMarks | null {
+	const marks = value as Partial<SentMarks> | null | undefined;
+	return typeof marks?.on === 'string' && Array.isArray(marks.texts) ? (marks as SentMarks) : null;
+}
+
+/** Take those marks back, for an undo. One that says another day by now is not ours. */
 export async function unmarkApplicationTextsSent(
 	applicationId: number,
-	sentOn: string
+	marks: SentMarks
 ): Promise<void> {
 	for (const { vt, id } of await textsThatGoOut(applicationId)) {
+		const marked = marks.texts.find((text) => text.kind === kindOf(vt) && text.id === id);
+		if (!marked) continue;
+		const version =
+			marked.version ?? (await markedVersions(vt, id)).find((v) => !v.waiting)?.id ?? null;
+		if (version === null) continue;
 		await db
 			.update(vt.table)
 			.set({ sent_on: null })
-			.where(and(eq(vt.fk, id), eq(vt.table.sent_on, sentOn)));
+			.where(and(eq(vt.fk, id), eq(vt.table.sent_on, marks.on), eq(vt.id, version)));
 		await syncLiveText(vt, id);
 	}
 }

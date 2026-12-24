@@ -417,21 +417,27 @@ describe('revertApplicationStatus', () => {
 			interview_rounds: [],
 			application_sent_date: '2026-12-24'
 		};
-		const move = { id: 88, from_status: 'applying', to_status: 'applying' };
 		const undo = { status: 'applying', step: 'Preparing', rounds: [], description: null };
+		const sentMarks = {
+			on: '2026-12-24',
+			texts: [{ kind: 'letter' as const, id: 3, version: 5 }]
+		};
 		applicationRow = sent;
-		newestLogRow = [{ ...move, date_created: new Date('2026-12-24T09:00:00Z') }];
+		newestLogRow = [{ id: 88, from_status: 'applying', to_status: 'applying' }];
 
-		await revertApplicationStatus(APP, PROFILE, { ...undo, sentDate: null });
+		await revertApplicationStatus(APP, PROFILE, { ...undo, sentMarks });
 		expect(written()).toMatchObject({ application_sent_date: null });
-		expect(unmarkTextsSent).toHaveBeenCalledExactlyOnceWith(APP, '2026-12-24');
+		expect(unmarkTextsSent).toHaveBeenCalledExactlyOnceWith(APP, sentMarks);
 
-		// Not a date from another day, which was typed, nor one that was there before.
+		// Not a date the move did not fill in, even one from the same day, nor one
+		// that was changed since.
 		unmarkTextsSent.mockClear();
 		updates.length = 0;
-		newestLogRow = [{ ...move, date_created: new Date('2026-12-26T09:00:00Z') }];
-		await revertApplicationStatus(APP, PROFILE, { ...undo, sentDate: null });
-		await revertApplicationStatus(APP, PROFILE, { ...undo, sentDate: '2026-12-24' });
+		await revertApplicationStatus(APP, PROFILE, undo);
+		await revertApplicationStatus(APP, PROFILE, { ...undo, sentMarks: null });
+		applicationRow = { ...sent, application_sent_date: '2026-12-20' };
+		await revertApplicationStatus(APP, PROFILE, { ...undo, sentMarks });
+		expect(updates).toHaveLength(3);
 		for (const { values } of updates) expect(values).not.toHaveProperty('application_sent_date');
 		expect(unmarkTextsSent).not.toHaveBeenCalled();
 	});

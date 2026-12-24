@@ -46,9 +46,11 @@ const mockEditLogInsert = vi.fn();
 // ReferenceError at import time, not a tidier test.
 const mockTextsSent = vi.hoisted(() => vi.fn());
 const mockTextsUnsent = vi.hoisted(() => vi.fn());
+const SENT_MARKS = vi.hoisted(() => ({ on: '2026-12-24', texts: [] }));
 vi.mock('#lib/server/texts/version-marks.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/texts/version-marks.ts')>()),
 	markApplicationTextsSent: mockTextsSent,
+	sentMarksToMake: () => Promise.resolve(SENT_MARKS),
 	unmarkApplicationTextsSent: mockTextsUnsent
 }));
 vi.mock('#lib/server/db/index.ts', () => ({
@@ -1148,19 +1150,32 @@ describe('update_application_status', () => {
 			status: 'interviewing'
 		});
 
-		// The sent date with it, since a move can fill that in.
-		expect(before).toEqual({ ...APPLYING, application_sent_date: null });
+		// This move fills in the sent date, so what it marks sent is in it too.
+		expect(before).toEqual({ ...APPLYING, sent_marks: SENT_MARKS });
+	});
+
+	it('says nothing about sent marks when the move fills in no date', async () => {
+		const target = { id: 49, label: 'x' };
+		const from = { status: 'draft', status_step: null, interview_rounds: [] };
+		// Not sent yet, so a date the applicant gives it today is theirs.
+		applicationRow = { id: 49, application_sent_date: null };
+		const preparing = { status: 'applying', status_step: 'Preparing' };
+		expect(await def.beforeImage?.(target, from, ACTOR, preparing)).toEqual(from);
+
+		applicationRow = { id: 49, application_sent_date: '2026-12-24' };
+		const applied = { status: 'applying', status_step: 'Applied' };
+		expect(await def.beforeImage?.(target, from, ACTOR, applied)).toEqual(from);
 	});
 
 	it('puts back what the write replaced', async () => {
-		const previous = { ...INTERVIEWING, application_sent_date: null };
+		const previous = { ...INTERVIEWING, sent_marks: SENT_MARKS };
 		await def.revert?.({ id: 49, label: 'x' }, previous, ACTOR);
 
 		expect(mockRevertStatus).toHaveBeenCalledWith(49, ACTOR.profileId, {
 			status: 'interviewing',
 			step: null,
 			rounds: [intro],
-			sentDate: null,
+			sentMarks: SENT_MARKS,
 			description: null
 		});
 	});
@@ -2794,8 +2809,29 @@ describe('undoing a job or an application edit', () => {
 		expect(mockTextsSent.mock.calls).toEqual([[44, '2026-12-24']]);
 
 		applicationRow = { id: 44, ...fields };
+		const previous = await def.beforeImage!(target, { application_sent_date: null }, ACTOR, fields);
+		expect(previous).toEqual({ application_sent_date: null, sent_marks: SENT_MARKS });
+		await def.revert!(target, previous, ACTOR);
+		expect(mockTextsUnsent).toHaveBeenCalledExactlyOnceWith(44, SENT_MARKS);
+	});
+
+	it('leaves the sent marks alone when the date was there or was not the edit', async () => {
+		mockTextsUnsent.mockClear();
+		const def = CAPABILITIES.edit_application_details;
+		const target = { id: 44, label: 'Data Engineer at Acme' };
+		const current = { cv_sent_through: null, application_sent_date: '2026-12-01' };
+		const later = { application_sent_date: '2026-12-24' };
+		expect(await def.beforeImage!(target, current, ACTOR, later)).toEqual({
+			application_sent_date: '2026-12-01'
+		});
+		expect(
+			await def.beforeImage!(target, { ...current, application_sent_date: null }, ACTOR, {
+				cv_sent_through: 'Referral'
+			})
+		).toEqual({ cv_sent_through: null });
+		applicationRow = { id: 44, ...later };
 		await def.revert!(target, { application_sent_date: null }, ACTOR);
-		expect(mockTextsUnsent).toHaveBeenCalledExactlyOnceWith(44, '2026-12-24');
+		expect(mockTextsUnsent).not.toHaveBeenCalled();
 	});
 
 	describe('undoing a logged entry', () => {
