@@ -644,8 +644,13 @@ export function parseBody<T>(schema: z.ZodSchema<T>, data: unknown): T {
 
 /** What is typed on a text's page, saved as it is typed (server/texts/text-drafts.ts). */
 export const textDraftSchema = z.object({
-	content: z.string().min(1).max(200_000),
-	baseVersionId: z.number().int().nullable(),
+	content: z
+		.string()
+		.min(1)
+		.max(200_000)
+		.refine((text) => !text.includes('\0'), 'Postgres cannot store a NUL character'),
+	/** -1 is the text from before there were versions (`textTimeline`). */
+	baseVersionId: z.int32().min(-1).nullable(),
 	/** The draft this replaces; null when the page knows of none. */
 	revision: z.uuid().nullable()
 });

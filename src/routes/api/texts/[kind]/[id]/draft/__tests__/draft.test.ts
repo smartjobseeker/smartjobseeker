@@ -150,3 +150,16 @@ it('stores the longest draft there can be, in the widest characters', async () =
 		REVISION
 	);
 });
+
+it.each([
+	['a NUL character', { content: 'a\0b' }],
+	['a version id no column holds', { baseVersionId: 3_000_000_000 }],
+	['a version id below -1', { baseVersionId: -2 }]
+])('answers 400 to %s, which Postgres would refuse or never match', async (_, wrong) => {
+	expect(await status('PUT', { body: JSON.stringify({ ...STORED, ...wrong }) })).toBe(400);
+	untouched();
+});
+
+it.each([-1, 2_147_483_647])('takes version id %i', async (baseVersionId) => {
+	expect(await status('PUT', { body: JSON.stringify({ ...STORED, baseVersionId }) })).toBe(200);
+});
