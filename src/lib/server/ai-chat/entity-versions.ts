@@ -48,7 +48,7 @@ import {
 } from '#lib/server/documents/retrieval-record.ts';
 import { scoreGeneration } from '#lib/server/monitoring/product-scores.ts';
 import { sendsToLangfuse } from '#lib/server/monitoring/telemetry.ts';
-import type { MarkedVersion } from '#lib/texts/text-marks.ts';
+import { APP_SOURCE, type MarkedVersion } from '#lib/texts/text-marks.ts';
 import { sameText } from '#lib/utils/same-text.ts';
 
 /**
@@ -87,6 +87,7 @@ export type ConversationEntry = {
 	/** YYYY-MM-DD */
 	sentOn?: string | null;
 	waiting?: boolean;
+	undecided?: boolean;
 	/**
 	 * What this turn's generation drew on, as the applicant may see it: names and
 	 * links, never scores. Absent on manual edits, on agent revisions (no thread
@@ -140,7 +141,7 @@ export type VersionBinding = {
 export const hasText = (vt: VersionBinding): SQL => ne(vt.table.content, '');
 
 /**
- * A version that may be the text: not one a connected app wrote that the
+ * A version that may be the text: not one an AI or a connected app wrote that the
  * applicant has not used. `isUnread` ($lib/texts/text-marks.ts) is the same for a page.
  */
 export const canBeText = (vt: VersionBinding): SQL =>
@@ -148,6 +149,19 @@ export const canBeText = (vt: VersionBinding): SQL =>
 		? and(
 				hasText(vt),
 				or(eq(vt.table.waiting, false), eq(vt.table.final, true), isNotNull(vt.table.sent_on))
+			)!
+		: hasText(vt);
+
+/**
+ * A version the app's own AI may go on from: also one of its own that waits, which
+ * is what "and more direct" is about after "make it shorter". Newest first, that is
+ * `workingVersion` ($lib/texts/text-marks.ts).
+ */
+export const canBeRevised = (vt: VersionBinding): SQL =>
+	vt.marks
+		? or(
+				canBeText(vt),
+				and(hasText(vt), eq(vt.table.undecided, true), ne(vt.table.source, APP_SOURCE))
 			)!
 		: hasText(vt);
 
@@ -219,7 +233,12 @@ export async function buildConversation(
 			ai_feedback: vt.table.ai_feedback,
 			user_request: vt.table.user_request,
 			...(vt.marks
-				? { final: vt.table.final, sent_on: vt.table.sent_on, waiting: vt.table.waiting }
+				? {
+						final: vt.table.final,
+						sent_on: vt.table.sent_on,
+						waiting: vt.table.waiting,
+						undecided: vt.table.undecided
+					}
 				: {}),
 			retrieval: ai_chats.retrieval
 		})
@@ -242,6 +261,7 @@ export async function buildConversation(
 			...(v.final ? { final: true } : {}),
 			...(v.sent_on ? { sentOn: v.sent_on } : {}),
 			...(v.waiting ? { waiting: true } : {}),
+			...(v.undecided ? { undecided: true } : {}),
 			...(mentions.length ? { sources: mentions } : {}),
 			...(lookedAndFoundNothing(record) ? { sourcesEmpty: true } : {}),
 			...(crowdedOut(record).length > 0 ? { sourcesCrowdedOut: true } : {}),
@@ -303,8 +323,10 @@ export async function readVersion(
 /** How many versions an entity has, and what the newest one is. */
 export interface VersionTrailSummary {
 	count: number;
-	/** The newest that can be the text (`canBeText`), which is what a change starts from. */
+	/** The newest that can be the text (`canBeText`), which a connected app's change starts from. */
 	latest: StoredVersion | null;
+	/** What a change by the app's own AI starts from (`canBeRevised`): `latest`, or its own after it. */
+	working?: StoredVersion | null;
 	/** The newest of all, when that one is waiting for the applicant instead. */
 	waiting?: StoredVersion | null;
 }
@@ -339,7 +361,10 @@ export async function summarizeVersions(
 			versions: count(),
 			newest: max(vt.id),
 			...(vt.marks
-				? { latest: sql`max(${vt.id}) filter (where ${canBeText(vt)})`.mapWith(Number) }
+				? {
+						latest: sql`max(${vt.id}) filter (where ${canBeText(vt)})`.mapWith(Number),
+						working: sql`max(${vt.id}) filter (where ${canBeRevised(vt)})`.mapWith(Number)
+					}
 				: {})
 		})
 		.from(vt.table)
@@ -351,9 +376,12 @@ export async function summarizeVersions(
 		entity: row.entity as number,
 		count: Number(row.versions),
 		newest: row.newest as number,
-		latest: (vt.marks ? row.latest : row.newest) as number | null
+		latest: (vt.marks ? row.latest : row.newest) as number | null,
+		working: (vt.marks ? row.working : row.newest) as number | null
 	}));
-	const wanted = [...new Set(trails.flatMap((t) => [t.newest, t.latest ?? t.newest]))];
+	const wanted = [
+		...new Set(trails.flatMap((t) => [t.newest, t.latest ?? t.newest, t.working ?? t.newest]))
+	];
 	if (wanted.length === 0) return summaries;
 
 	const rows = await db
@@ -374,10 +402,11 @@ export async function summarizeVersions(
 		])
 	);
 
-	for (const { entity, count, newest, latest } of trails) {
+	for (const { entity, count, newest, latest, working } of trails) {
 		summaries.set(entity, {
 			count,
 			latest: (latest !== null && byId.get(latest)) || null,
+			working: (working !== null && byId.get(working)) || null,
 			waiting: (newest !== latest && byId.get(newest)) || null
 		});
 	}
@@ -454,9 +483,26 @@ export async function countVersions(vt: VersionBinding, entityId: number): Promi
 	return Number(row?.n ?? 0);
 }
 
+/** Whether this text's versions carry marks: not a letter that is a cheat sheet. */
+async function carriesMarks(vt: VersionBinding, entityId: number): Promise<boolean> {
+	if (!vt.marks) return false;
+	const { table, where } = vt.marks;
+	if (!where) return true;
+	const [row] = await db
+		.select({ id: table.id })
+		.from(table)
+		.where(and(eq(table.id, entityId), where))
+		.limit(1);
+	return !!row;
+}
+
 /**
  * Unconditional insert of a version row. A version a model wrote starts scored
  * unused in Langfuse (product-scores.ts), until the applicant makes it the text.
+ *
+ * On a letter or an answer, what the applicant types is the text and what an AI
+ * writes waits, unless the text is empty ($lib/texts/text-marks.ts). It goes by
+ * `source`, so no caller can forget to ask for it.
  */
 export async function recordVersion(
 	vt: VersionBinding,
@@ -467,14 +513,15 @@ export async function recordVersion(
 		aiChatId?: number | null;
 		aiFeedback?: string | null;
 		userRequest?: string | null;
-		/** Leave a text that says something as it is, until the applicant uses this. */
-		waits?: boolean;
+		/** The applicant approved this text as the text, so it neither waits nor is undecided. */
+		approved?: boolean;
 	}
 ): Promise<{ id: number; waiting: boolean }> {
 	// A blank text is no text: a review with nothing to rewrite can answer "".
 	const content = v.content?.trim() ? v.content : null;
-	const waiting =
-		!!v.waits && !!vt.marks && !!content && (await latestContent(vt, v.entityId)) !== null;
+	const undecided =
+		!!content && v.source !== 'manual_edit' && !v.approved && (await carriesMarks(vt, v.entityId));
+	const waiting = undecided && (await latestContent(vt, v.entityId)) !== null;
 	const [row] = await db
 		.insert(vt.table)
 		.values({
@@ -484,7 +531,7 @@ export async function recordVersion(
 			ai_chat: v.aiChatId ?? null,
 			ai_feedback: v.aiFeedback ?? null,
 			user_request: v.userRequest ?? null,
-			...(waiting ? { waiting } : {})
+			...(undecided ? { undecided, waiting } : {})
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		} as any)
 		.returning({ id: vt.id });

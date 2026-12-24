@@ -282,6 +282,7 @@
 			currentContent={letter.content}
 			applyNoun={typeLabel.toLowerCase()}
 			sentByHand={letter.letter_type !== 'email'}
+			applicationSentOn={data.application.application_sent_date}
 			autoMode={true}
 			generating={data.generating}
 			draftSource={{

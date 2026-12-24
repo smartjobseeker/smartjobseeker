@@ -45,9 +45,11 @@ or a blog post, the assistant writes with you. Press **Write a draft** or **Get 
 **Ask for changes** once there is a text, then say what you want in your own
 words: "shorter", "mention my start date".
 
-Each time it writes, a **new version** appears on the page. It replaces nothing,
-so there's nothing to approve: compare the versions and use the one you like.
-On a letter or an answer you mark that one as final. When you mark the application
+Each time it writes, a **new version** appears on the page. It replaces nothing:
+compare the versions and press **Use** on the one you like. A letter or an answer
+that is still empty takes the first draft right away. Until you press Use you can
+keep asking for changes, and each one starts from the version it wrote last.
+When a letter or an answer is done, you mark it as final. When you mark the application
 as sent, its cover letter and answers are marked sent with it, so you can always
 see what the company has.
 You can still write or edit a version yourself, and **Review**

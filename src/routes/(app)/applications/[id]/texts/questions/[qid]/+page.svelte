@@ -108,6 +108,7 @@
 			{...editor.steps(data.assistantWrites)}
 			autoMode={true}
 			currentContent={question.answer}
+			applicationSentOn={data.application.application_sent_date}
 			generating={data.generating}
 			draftSource={{ kind: 'question', id: question.id, stored: data.draft }}
 		/>

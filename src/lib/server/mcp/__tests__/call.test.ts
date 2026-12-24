@@ -2194,6 +2194,15 @@ describe('writing a version of a text', () => {
 		expect(result.structuredContent?.review_at).toBeDefined();
 	});
 
+	it('files what approving replaces, and says that approving makes it the letter', async () => {
+		const result = await callTool('add_letter_version', version, withScope('propose'));
+		expect(createRequest.mock.calls[0][0].previous).toEqual({
+			letter_content: 'The letter as it was saved.'
+		});
+		expect(result.content[0].text).toMatch(/Approving makes this the letter, in place of/);
+		expect(result.content[0].text).not.toContain('does not replace anything');
+	});
+
 	it('does not echo a whole text back at the agent that just sent it', async () => {
 		const long = 'A tighter opening. '.repeat(200);
 		const result = await callTool('add_letter_version', { ...version, letter_content: long }, KEY);

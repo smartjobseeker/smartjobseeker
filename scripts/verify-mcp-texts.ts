@@ -39,15 +39,24 @@ import {
 	story_versions
 } from '#lib/server/db/schema.ts';
 import { serializeStarMarkdown } from '#lib/interview/star.ts';
+import { revertEdit } from '#lib/server/ai-chat/edit-log.ts';
 import {
 	QUESTION_MAX,
 	listProfileTexts,
 	readProfileText
 } from '#lib/server/texts/profile-texts.ts';
 import { callTool } from '#lib/server/mcp/call.ts';
+import { approveRequest } from '#lib/server/mcp/requests.ts';
 import { createMcpKey } from '#lib/server/mcp/keys.ts';
 import { toolsFor } from '#lib/server/mcp/tools.ts';
 import type { VerifiedMcpKey } from '#lib/server/mcp/keys.ts';
+import {
+	LETTER_VERSIONS,
+	QUESTION_VERSIONS,
+	summarizeMarks,
+	syncLiveText
+} from '#lib/server/ai-chat/entity-versions.ts';
+import { markApplicationTextsSent } from '#lib/server/texts/version-marks.ts';
 
 const profileId = Number(process.argv[2]);
 if (!Number.isInteger(profileId)) {
@@ -630,6 +639,128 @@ async function main() {
 		check(
 			'and points at its page',
 			summary?.path === `/applications/${application.id}/texts/${letter.id}`
+		);
+
+		/* --- a request, whose approval makes the version the text ----------- */
+
+		const ASK = { ...KEY, scope: 'propose' as const };
+		const actor = { profileId, isStaff: false };
+		const letterSays = async () =>
+			(
+				await db
+					.select({ content: application_letters.content })
+					.from(application_letters)
+					.where(eq(application_letters.id, letter.id))
+			)[0].content;
+		const askFor = async (letter_content: string) => {
+			const asked = await callTool(
+				'add_letter_version',
+				{ profile_id: profileId, text_id: letter.id, letter_content, rationale: 'Shorter.' },
+				ASK
+			);
+			return { said: text(asked), id: Number(asked.structuredContent?.request_id) };
+		};
+
+		const APPROVED = 'Dear hiring manager,\n\nSix weeks, one importer.';
+		const request = await askFor(APPROVED);
+		check(
+			'a request says approving makes it the letter',
+			/Approving makes this the letter/.test(request.said),
+			request.said.slice(0, 60)
+		);
+		check('and changes nothing yet', (await letterSays()) === LETTER_TEXT);
+		const approved = await approveRequest(request.id, actor);
+		check(
+			'APPROVING IT MAKES IT THE LETTER',
+			approved.ok && (await letterSays()) === APPROVED,
+			await letterSays()
+		);
+		const undone =
+			approved.ok && approved.editId ? await revertEdit(approved.editId, actor) : approved;
+		check(
+			'and undoing that puts the old letter back',
+			undone.ok && (await letterSays()) === LETTER_TEXT,
+			'error' in undone ? undone.error : ''
+		);
+
+		const stale = await askFor('Dear hiring manager,\n\nFour weeks.');
+		await db.insert(letter_versions).values({
+			letter: letter.id,
+			content: 'Mine, typed since.',
+			source: 'manual_edit',
+			date_created: new Date()
+		});
+		await syncLiveText(LETTER_VERSIONS, letter.id);
+		const refused = await approveRequest(stale.id, actor);
+		check(
+			'a letter that changed since is not replaced',
+			!refused.ok && (await letterSays()) === 'Mine, typed since.',
+			'error' in refused ? refused.error : ''
+		);
+
+		/* --- sent, on an app's word and on the applicant's ------------------ */
+
+		/** Only the versions that carry a mark. */
+		const sentMarks = async () => ({
+			letter: (await summarizeMarks(LETTER_VERSIONS, [letter.id])).get(letter.id) ?? [],
+			drafted: (await summarizeMarks(QUESTION_VERSIONS, [question.id])).get(question.id) ?? []
+		});
+		// The answer as an app drafted it into an empty one.
+		await db.delete(question_versions).where(eq(question_versions.question, question.id));
+		await db
+			.update(application_questions)
+			.set({ answer: null })
+			.where(eq(application_questions.id, question.id));
+		await callTool(
+			'add_question_version',
+			{
+				profile_id: profileId,
+				text_id: question.id,
+				question_content: 'Because of the product.',
+				rationale: 'A first draft.'
+			},
+			KEY
+		);
+		const sent = await callTool(
+			'edit_application_details',
+			{
+				profile_id: profileId,
+				application_id: application.id,
+				application_sent_date: '2026-12-20',
+				rationale: 'They said it went out.'
+			},
+			KEY
+		);
+		let marked = await sentMarks();
+		check('an app can say the application is sent', sent.isError === undefined);
+		check(
+			'which marks the letter they typed',
+			marked.letter.some((v) => v.sent_on === '2026-12-20')
+		);
+		check('BUT NOT THE ANSWER ONLY AN AI WROTE', marked.drafted.length === 0);
+		check(
+			'and the result names it',
+			/Not marked as sent: /.test(text(sent)),
+			text(sent).slice(-260)
+		);
+		const back = await revertEdit(Number(sent.structuredContent?.change_id), actor);
+		marked = await sentMarks();
+		check(
+			'undoing it takes the mark off again',
+			back.ok && !marked.letter.some((v) => v.sent_on),
+			'error' in back ? back.error : ''
+		);
+		await markApplicationTextsSent(application.id, '2026-12-20');
+		marked = await sentMarks();
+		check('the applicant’s own word marks both', marked.drafted[0]?.sent_on === '2026-12-20');
+
+		const onSent = await askFor('Dear hiring manager,\n\nAfter it went out.');
+		const added = await approveRequest(onSent.id, actor);
+		check(
+			'approving a version of a sent letter only adds it, and the request said so',
+			/only adds the version/.test(onSent.said) &&
+				added.ok &&
+				(await letterSays()) === 'Mine, typed since.'
 		);
 	} finally {
 		/* --- cleanup -------------------------------------------------------- */

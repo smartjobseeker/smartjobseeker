@@ -76,7 +76,18 @@ vi.mock('../capabilities', () => ({
 		},
 		// A verb with no undo, and the reason: the row is on its own page with a
 		// delete control.
-		add_language: { title: 'Add a language', authorize: () => Promise.resolve(true) }
+		add_language: { title: 'Add a language', authorize: () => Promise.resolve(true) },
+		// Undone only where approving it made it the text.
+		add_letter_version: {
+			title: 'Write a new version of a letter',
+			authorize: (...a: unknown[]) => mockAuthorize(...a),
+			canRevert: (previous: Record<string, unknown>) => 'letter_content' in previous,
+			revert: (...a: unknown[]) => mockRevert(...a)
+		},
+		use_letter_version: {
+			title: 'Use a version',
+			revert: (...a: unknown[]) => mockRevert(...a)
+		}
 	},
 	describeProposalChanges: () => [],
 	describeFieldChanges: () => []
@@ -305,6 +316,37 @@ describe('undoing in order', () => {
 		const C = { ...A, id: 3, fields: { 'work_experience.summary': 'v3' } };
 		// Newest first, the order both callers pass them in.
 		expect(supersedingChange(A, [C, B])?.id).toBe(3);
+	});
+
+	it('has an approved version and a used one wait for each other, not one that was only added', () => {
+		const target = { id: 3 };
+		const approved = {
+			id: 1,
+			capability: 'add_letter_version',
+			target,
+			fields: { letter_content: 'New.' },
+			previous: { letter_content: 'Old.' }
+		};
+		const used = {
+			id: 2,
+			capability: 'use_letter_version',
+			target,
+			fields: { version_id: 9 },
+			previous: { content: 'New.' }
+		};
+		const added = { ...approved, id: 3, previous: {} };
+		expect(supersedingChange(approved, [used])?.id).toBe(2);
+		expect(supersedingChange(used, [{ ...approved, id: 4 }])?.id).toBe(4);
+		expect(supersedingChange(approved, [added])).toBeNull();
+		// The same id on another kind of text is another text.
+		const story = { ...approved, id: 5, capability: 'add_story_version' };
+		expect(supersedingChange(approved, [story])).toBeNull();
+	});
+
+	it('offers no undo of a version that only joined the timeline', async () => {
+		state.rows = [logRow({ capability: 'add_letter_version', target: { id: 3 }, previous: {} })];
+		expect(await revertEdit(1, ACTOR)).toMatchObject({ ok: false, reason: 'not_revertible' });
+		expect(mockRevert).not.toHaveBeenCalled();
 	});
 
 	it('refuses the undo, and says which one to take back first', async () => {

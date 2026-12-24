@@ -59,7 +59,8 @@ export const PROPOSAL_RECEIPT =
 export const VERSION_RECEIPT =
 	'The version is added to the page with your reply. Do not call this tool again on this turn. ' +
 	'Write your reply now, in a sentence or two, without repeating the text: say you added a ' +
-	'version, and what you wrote it from or changed.';
+	'version, what you wrote it from or changed, and whether it waits for them to use it, as ' +
+	'"Working on it" says.';
 
 /** The reads that return a slice and say where to continue; never cut here. */
 const SLICED_READS = new Set(['read_text', 'read_activity_entry', 'read_document']);

@@ -2,8 +2,9 @@
  * Adding the versions a chat turn wrote to the text open on the page.
  *
  * A change to a record waits on a card because it replaces something. A version
- * replaces nothing: it joins the text's timeline and the user picks the one they
- * use, which is why a connected app's versions are added without a click too.
+ * replaces nothing: it joins the text's timeline, where on a letter or an answer
+ * that says something already it waits for "Use", and the user picks the one they
+ * use. That is why a connected app's versions are added without a click too.
  * So this asks no gate, only what `executeCapability` asks of every write, and
  * runs beside `direct-log.ts` once the turn's proposals are stored.
  *
@@ -70,10 +71,10 @@ export async function writeTextVersions(
 		// takes "make it shorter" for a request to start.
 		await setTextThread(kind, p.target.id, turn.aiChatId, { onlyIfNone: true });
 		const appliedAt = new Date();
+		// Numbered as the page numbers it: every version with a text counts.
 		const trail = (await summarizeTextVersions(kind, [p.target.id])).get(p.target.id);
-		const createdRow = trail?.latest
-			? { id: trail.latest.id, label: `Version ${trail.count}` }
-			: null;
+		const version = result.created?.version;
+		const createdRow = version && trail ? { id: version, label: `Version ${trail.count}` } : null;
 		await db
 			.update(agent_message_proposals)
 			.set({

@@ -4,7 +4,13 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('#lib/server/db/index.ts', () => ({ db: {}, dbDirect: {} }));
+/** The day the application was sent, as the one query here asks it. */
+let applicationSentOn: string | null = null;
+vi.mock('#lib/server/db/index.ts', () => {
+	const rows = { limit: async () => [{ on: applicationSentOn }] };
+	const dbDirect = { select: () => ({ from: () => ({ where: () => rows }) }) };
+	return { db: {}, dbDirect };
+});
 
 const selected = vi.fn();
 vi.mock('#lib/server/profile/selected-profile.ts', () => ({
@@ -25,7 +31,7 @@ vi.mock('#lib/server/ai-chat/entity-versions.ts', async (importOriginal) => ({
 }));
 const drafts = vi.hoisted(() => ({ clearSavedDraft: vi.fn(), readDraft: vi.fn() }));
 vi.mock('../text-drafts', () => drafts);
-const marks = vi.hoisted(() => ({ markVersion: vi.fn() }));
+const marks = vi.hoisted(() => ({ markVersion: vi.fn(), markedVersions: vi.fn() }));
 vi.mock('../version-marks', () => marks);
 const setThread = vi.fn();
 vi.mock('../profile-texts', async (importOriginal) => ({
@@ -48,6 +54,8 @@ const setText = vi.fn();
 beforeEach(() => {
 	vi.clearAllMocks();
 	selected.mockResolvedValue(12);
+	applicationSentOn = null;
+	marks.markedVersions.mockResolvedValue([]);
 	row = { id: 3, applicationId: null, committed: 'What it says.' };
 	for (const kind of ['letter', 'story', 'post'] as const) {
 		vi.spyOn(TEXT_KINDS[kind], 'read').mockImplementation(async (id, profileId) =>
@@ -203,14 +211,25 @@ describe('a letter, whose text follows its versions’ marks', () => {
 		await run('markVersion', { versionId: '-1', mark: 'sent' }, letter);
 		const { versions } = TEXT_KINDS.letter;
 		expect(marks.markVersion.mock.calls).toEqual([
-			[versions, 3, 9, 'final', 'The final one.'],
-			[versions, 3, null, 'sent', 'The final one.']
+			[versions, 3, 9, 'final', 'The final one.', undefined],
+			[versions, 3, null, 'sent', 'The final one.', undefined]
 		]);
 
 		marks.markVersion.mockResolvedValue(false);
 		expect(await run('markVersion', { versionId: '9', mark: 'final' }, letter)).toMatchObject({
 			status: 404
 		});
+	});
+
+	it('dates a text the day its application went out, unless it went out before', async () => {
+		marks.markVersion.mockResolvedValue(true);
+		applicationSentOn = '2026-12-20';
+		await run('markVersion', { versionId: '9', mark: 'sent' }, letter);
+		expect(marks.markVersion.mock.lastCall?.[5]).toBe('2026-12-20');
+
+		marks.markedVersions.mockResolvedValue([{ sent_on: '2026-12-20' }]);
+		await run('markVersion', { versionId: '10', mark: 'sent' }, letter);
+		expect(marks.markVersion.mock.lastCall?.[5]).toBeUndefined();
 	});
 
 	it('takes no other mark, and none on a text without them', async () => {

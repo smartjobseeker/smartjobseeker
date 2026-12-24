@@ -2,7 +2,7 @@
  * Setting the marks on the versions of a letter or an answer: final and sent.
  * What they mean is in `$lib/texts/text-marks.ts`.
  */
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, gt, ne, or } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { application_letters, application_questions } from '#lib/server/db/schema.ts';
 import {
@@ -16,23 +16,29 @@ import {
 	type VersionBinding
 } from '#lib/server/ai-chat/entity-versions.ts';
 import { today } from '#lib/application-records.ts';
-import { liveVersion, type VersionMark } from '#lib/texts/text-marks.ts';
+import { letterLabel } from '#lib/texts/letter-label.ts';
+import {
+	APP_SOURCE,
+	liveVersion,
+	type TrailVersion,
+	type VersionMark
+} from '#lib/texts/text-marks.ts';
 import { sameText } from '#lib/utils/same-text.ts';
 
 /** The versions of a text that hold one, with their marks, oldest first. */
 export async function markedVersions(
 	vt: VersionBinding,
 	entityId: number
-): Promise<
-	{ id: number; content: string; final: boolean; sent_on: string | null; waiting: boolean }[]
-> {
+): Promise<(TrailVersion & { content: string })[]> {
 	return await db
 		.select({
 			id: vt.id,
 			content: vt.table.content,
 			final: vt.table.final,
 			sent_on: vt.table.sent_on,
-			waiting: vt.table.waiting
+			waiting: vt.table.waiting,
+			source: vt.table.source,
+			undecided: vt.table.undecided
 		})
 		.from(vt.table)
 		.where(and(eq(vt.fk, entityId), hasText(vt)))
@@ -62,16 +68,31 @@ export async function setFinalVersion(
 }
 
 /**
+ * The applicant chose this version, so it is no longer an AI's word for theirs. An
+ * AI's version after it was there to choose too and was not, so the next change
+ * starts from this one (`workingVersion`). It stays on offer in the timeline.
+ */
+async function decide(vt: VersionBinding, entityId: number, versionId: number): Promise<void> {
+	const passedOver = and(gt(vt.id, versionId), ne(vt.table.source, APP_SOURCE));
+	await db
+		.update(vt.table)
+		.set({ undecided: false })
+		.where(and(eq(vt.fk, entityId), or(eq(vt.id, versionId), passedOver)));
+}
+
+/**
  * Set one mark on one version of a text. `versionId` null is whichever version
  * is the text now; a row without any gets its text as the first one. False
- * when there is no such version with a text.
+ * when there is no such version with a text. `sentOn` is the day for "sent",
+ * today when it is not given.
  */
 export async function markVersion(
 	vt: VersionBinding,
 	entityId: number,
 	versionId: number | null,
 	mark: VersionMark,
-	committed: string | null
+	committed: string | null,
+	sentOn: string = today()
 ): Promise<boolean> {
 	if (versionId === null) {
 		await ensureBaselineVersion(vt, entityId, committed);
@@ -80,6 +101,9 @@ export async function markVersion(
 	const version = versionId === null ? null : await readVersion(vt, entityId, versionId);
 	if (!version?.content) return false;
 
+	if (mark === 'final' || mark === 'sent' || mark === 'accepted') {
+		await decide(vt, entityId, version.id);
+	}
 	if (mark === 'final') await setFinalVersion(vt, entityId, version.id);
 	else {
 		await db
@@ -89,7 +113,7 @@ export async function markVersion(
 					? { final: false }
 					: mark === 'accepted'
 						? { waiting: false }
-						: { sent_on: mark === 'sent' ? today() : null }
+						: { sent_on: mark === 'sent' ? sentOn : null }
 			)
 			.where(and(eq(vt.fk, entityId), eq(vt.id, version.id)));
 		await syncLiveText(vt, entityId);
@@ -107,12 +131,45 @@ export async function markVersion(
 	return true;
 }
 
+/**
+ * Take back that a version became the text on an approval: it waits again, and the
+ * text says what it did. Refused when that is no longer what it says, since then
+ * there is nothing of the approval left to take back.
+ */
+export async function unuseVersion(
+	vt: VersionBinding,
+	entityId: number,
+	versionId: number,
+	noun: string
+): Promise<void> {
+	const live = liveVersion(await markedVersions(vt, entityId));
+	if (live?.id !== versionId) {
+		throw new Error(`Your ${noun} no longer says this version, so there is nothing to undo.`);
+	}
+	if (live.final || live.sent_on) {
+		throw new Error(
+			`You marked this version ${live.sent_on ? 'sent' : 'final'} since. Take that back on ` +
+				`its page first.`
+		);
+	}
+	await db
+		.update(vt.table)
+		.set({ waiting: true, undecided: true })
+		.where(and(eq(vt.fk, entityId), eq(vt.id, versionId)));
+	await syncLiveText(vt, entityId, { emptied: true });
+}
+
 /** The cover letters and answers of an application that hold a text. */
 async function textsThatGoOut(
 	applicationId: number
-): Promise<{ vt: VersionBinding; id: number; text: string | null }[]> {
+): Promise<{ vt: VersionBinding; id: number; text: string | null; label: string }[]> {
 	const letters = await db
-		.select({ id: application_letters.id, text: application_letters.content })
+		.select({
+			id: application_letters.id,
+			text: application_letters.content,
+			title: application_letters.title,
+			letter_type: application_letters.letter_type
+		})
 		.from(application_letters)
 		.where(
 			and(
@@ -122,7 +179,11 @@ async function textsThatGoOut(
 			)
 		);
 	const answers = await db
-		.select({ id: application_questions.id, text: application_questions.answer })
+		.select({
+			id: application_questions.id,
+			text: application_questions.answer,
+			question: application_questions.question
+		})
 		.from(application_questions)
 		.where(
 			and(
@@ -131,9 +192,32 @@ async function textsThatGoOut(
 			)
 		);
 	return [
-		...letters.map((letter) => ({ vt: LETTER_VERSIONS, ...letter })),
-		...answers.map((answer) => ({ vt: QUESTION_VERSIONS, ...answer }))
+		...letters.map(({ id, text, ...letter }) => ({
+			vt: LETTER_VERSIONS,
+			id,
+			text,
+			label: letterLabel(letter.letter_type, letter.title)
+		})),
+		...answers.map(({ id, text, question }) => ({
+			vt: QUESTION_VERSIONS,
+			id,
+			text,
+			label: `the answer to "${shortened(question)}"`
+		}))
 	];
+}
+
+const LABEL_CHARS = 60;
+const shortened = (text: string) =>
+	text.length > LABEL_CHARS ? `${text.slice(0, LABEL_CHARS - 1).trimEnd()}…` : text;
+
+export interface SendOptions {
+	/**
+	 * Leave a text an AI or a connected app wrote that the applicant has not used,
+	 * marked or replaced. For a connected app that sets the sent date on its own:
+	 * it would otherwise record as sent what nobody but it has read.
+	 */
+	keepUndecided?: boolean;
 }
 
 /**
@@ -143,13 +227,15 @@ async function textsThatGoOut(
  */
 export async function markApplicationTextsSent(
 	applicationId: number,
-	sentOn: string
+	sentOn: string,
+	{ keepUndecided = false }: SendOptions = {}
 ): Promise<void> {
 	for (const { vt, id, text } of await textsThatGoOut(applicationId)) {
 		await ensureBaselineVersion(vt, id, text);
 		const versions = await markedVersions(vt, id);
 		const live = liveVersion(versions);
 		if (!live || versions.some((v) => v.sent_on)) continue;
+		if (keepUndecided && live.undecided) continue;
 		await db.update(vt.table).set({ sent_on: sentOn }).where(eq(vt.id, live.id));
 		await syncLiveText(vt, id);
 	}
@@ -164,25 +250,46 @@ export interface SentMarks {
 	on: string;
 	/** `version` is null for a text that has none yet: marking it makes its first. */
 	texts: { kind: 'letter' | 'question'; id: number; version: number | null }[];
+	/** The texts it leaves unmarked (`keepUndecided`), by name. */
+	left?: string[];
 }
 
 const kindOf = (vt: VersionBinding) => (vt === LETTER_VERSIONS ? 'letter' : 'question');
 
 /** Read before `markApplicationTextsSent`, and it passes over the same texts. */
-export async function sentMarksToMake(applicationId: number, on: string): Promise<SentMarks> {
+export async function sentMarksToMake(
+	applicationId: number,
+	on: string,
+	{ keepUndecided = false }: SendOptions = {}
+): Promise<SentMarks> {
 	const texts: SentMarks['texts'] = [];
-	for (const { vt, id } of await textsThatGoOut(applicationId)) {
+	const left: string[] = [];
+	for (const { vt, id, label } of await textsThatGoOut(applicationId)) {
 		const versions = await markedVersions(vt, id);
 		if (versions.some((v) => v.sent_on)) continue;
-		texts.push({ kind: kindOf(vt), id, version: liveVersion(versions)?.id ?? null });
+		const live = liveVersion(versions);
+		if (keepUndecided && live?.undecided) left.push(label);
+		else texts.push({ kind: kindOf(vt), id, version: live?.id ?? null });
 	}
-	return { on, texts };
+	return { on, texts, ...(left.length > 0 ? { left } : {}) };
 }
 
 /** What a stored before-image says was marked, or null when it says nothing. */
 export function storedSentMarks(value: unknown): SentMarks | null {
 	const marks = value as Partial<SentMarks> | null | undefined;
 	return typeof marks?.on === 'string' && Array.isArray(marks.texts) ? (marks as SentMarks) : null;
+}
+
+/** For the app that set the date: which texts it did not mark sent, and why. */
+export function leftUnmarkedNote(value: unknown): string | null {
+	const left = storedSentMarks(value)?.left ?? [];
+	if (left.length === 0) return null;
+	const one = left.length === 1;
+	return (
+		`Not marked as sent: ${left.join(', ')}. An AI wrote ${one ? 'it' : 'them'} and the ` +
+		`applicant has not used or marked ${one ? 'it' : 'them'}, so whether ${one ? 'it' : 'they'} ` +
+		`went out is theirs to say, with "Mark as sent" on ${one ? 'its page' : 'their pages'}. Tell them.`
+	);
 }
 
 /** Take those marks back, for an undo. One that says another day by now is not ours. */

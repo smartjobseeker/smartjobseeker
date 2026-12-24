@@ -1063,12 +1063,17 @@ describe('update_application_status', () => {
 			status_note: '  recruiter booked the first round  '
 		});
 
-		expect(mockWriteStatus).toHaveBeenCalledWith(49, ACTOR.profileId, {
-			status: 'interviewing',
-			step: null,
-			rounds: [{ kind: 'Intro', date: '2099-01-08', time: '09:30', with: 'Anna, the CTO' }],
-			description: 'recruiter booked the first round'
-		});
+		expect(mockWriteStatus).toHaveBeenCalledWith(
+			49,
+			ACTOR.profileId,
+			{
+				status: 'interviewing',
+				step: null,
+				rounds: [{ kind: 'Intro', date: '2099-01-08', time: '09:30', with: 'Anna, the CTO' }],
+				description: 'recruiter booked the first round'
+			},
+			{ keepUndecided: false }
+		);
 	});
 
 	it('starts an unbooked round 1 when the move says nothing about it', async () => {
@@ -1104,23 +1109,33 @@ describe('update_application_status', () => {
 
 	it('keeps the rounds through an offer and past the end', async () => {
 		await apply({ status: 'negotiating', status_step: 'Offer received' }, INTERVIEWING);
-		expect(mockWriteStatus).toHaveBeenLastCalledWith(49, ACTOR.profileId, {
-			status: 'negotiating',
-			step: 'Offer received',
-			rounds: [intro],
-			description: null
-		});
+		expect(mockWriteStatus).toHaveBeenLastCalledWith(
+			49,
+			ACTOR.profileId,
+			{
+				status: 'negotiating',
+				step: 'Offer received',
+				rounds: [intro],
+				description: null
+			},
+			{ keepUndecided: false }
+		);
 
 		await apply(
 			{ status: 'rejected' },
 			{ ...INTERVIEWING, status: 'negotiating', status_step: 'Offer received' }
 		);
-		expect(mockWriteStatus).toHaveBeenLastCalledWith(49, ACTOR.profileId, {
-			status: 'rejected',
-			step: null,
-			rounds: [intro],
-			description: null
-		});
+		expect(mockWriteStatus).toHaveBeenLastCalledWith(
+			49,
+			ACTOR.profileId,
+			{
+				status: 'rejected',
+				step: null,
+				rounds: [intro],
+				description: null
+			},
+			{ keepUndecided: false }
+		);
 	});
 
 	it('clears the stage when the status moves without one', async () => {
@@ -1129,7 +1144,8 @@ describe('update_application_status', () => {
 		expect(mockWriteStatus).toHaveBeenLastCalledWith(
 			49,
 			ACTOR.profileId,
-			expect.objectContaining({ status: 'negotiating', step: null })
+			expect.objectContaining({ status: 'negotiating', step: null }),
+			{ keepUndecided: false }
 		);
 	});
 
@@ -2806,13 +2822,32 @@ describe('undoing a job or an application edit', () => {
 		const fields = { application_sent_date: '2026-12-24' };
 		await def.apply(target, fields, { application_sent_date: null }, ACTOR);
 		await def.apply(target, fields, { application_sent_date: '2026-12-01' }, ACTOR);
-		expect(mockTextsSent.mock.calls).toEqual([[44, '2026-12-24']]);
+		expect(mockTextsSent.mock.calls).toEqual([[44, '2026-12-24', { keepUndecided: false }]]);
 
 		applicationRow = { id: 44, ...fields };
 		const previous = await def.beforeImage!(target, { application_sent_date: null }, ACTOR, fields);
 		expect(previous).toEqual({ application_sent_date: null, sent_marks: SENT_MARKS });
 		await def.revert!(target, previous, ACTOR);
 		expect(mockTextsUnsent).toHaveBeenCalledExactlyOnceWith(44, SENT_MARKS);
+	});
+
+	it('leaves what only an AI wrote to the applicant when an app sets the date alone', async () => {
+		const def = CAPABILITIES.edit_application_details;
+		const target = { id: 44, label: 'Data Engineer at Acme' };
+		const fields = { application_sent_date: '2026-12-24' };
+		const current = { application_sent_date: null };
+		for (const [context, keepUndecided] of [
+			[{ source: 'mcp' }, true],
+			[{ source: 'mcp', approval: { stored: {} } }, false],
+			[{ source: 'chat' }, false]
+		] as const) {
+			await def.apply(target, fields, current, ACTOR, context);
+			expect(mockTextsSent).toHaveBeenLastCalledWith(44, '2026-12-24', { keepUndecided });
+		}
+		expect(def.leftoverNote!({ sent_marks: { ...SENT_MARKS, left: ['Cover letter'] } })).toContain(
+			'Not marked as sent: Cover letter'
+		);
+		expect(def.leftoverNote!({ sent_marks: SENT_MARKS })).toBeNull();
 	});
 
 	it('leaves the sent marks alone when the date was there or was not the edit', async () => {

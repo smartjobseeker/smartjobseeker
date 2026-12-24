@@ -77,7 +77,8 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 		ai_chat: 'lv.chat',
 		final: 'lv.final',
 		sent_on: 'lv.sent',
-		waiting: 'lv.waiting'
+		waiting: 'lv.waiting',
+		undecided: 'lv.undecided'
 	},
 	question_versions: {
 		question: 'qv.question',
@@ -90,7 +91,8 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 		ai_chat: 'qv.chat',
 		final: 'qv.final',
 		sent_on: 'qv.sent',
-		waiting: 'qv.waiting'
+		waiting: 'qv.waiting',
+		undecided: 'qv.undecided'
 	},
 	story_versions: {
 		story: 'sv.story',
@@ -468,31 +470,65 @@ describe('entity-versions engine', () => {
 			]
 		};
 
-		it('leaves the text alone when an app writes on one that says something', async () => {
-			mockLimit
-				.mockResolvedValueOnce([{ content: 'Mine.' }]) // what it says
-				.mockResolvedValueOnce([{ content: 'Mine.' }]); // what the sync picks
-			const written = await recordVersion(QUESTION_VERSIONS, {
-				entityId: 7,
-				content: 'Theirs.',
-				source: 'agent_revision',
-				waits: true
-			});
-			expect(written.waiting).toBe(true);
-			expect(mockInsertValues.mock.lastCall?.[0]).toMatchObject({ waiting: true });
-			expect(mockSelectWhere).toHaveBeenLastCalledWith({
-				and: [{ eq: ['qv.question', 7] }, MAY_BE_TEXT]
-			});
-			expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ answer: 'Mine.' }));
-		});
+		it.each(['agent_revision', 'ai_revision', 'ai_review'] as const)(
+			'leaves the text alone when an AI writes on one that says something (%s)',
+			async (source) => {
+				mockLimit
+					.mockResolvedValueOnce([{ content: 'Mine.' }]) // what it says
+					.mockResolvedValueOnce([{ content: 'Mine.' }]); // what the sync picks
+				const written = await recordVersion(QUESTION_VERSIONS, {
+					entityId: 7,
+					content: 'Theirs.',
+					source
+				});
+				expect(written.waiting).toBe(true);
+				expect(mockInsertValues.mock.lastCall?.[0]).toMatchObject({
+					waiting: true,
+					undecided: true
+				});
+				expect(mockSelectWhere).toHaveBeenLastCalledWith({
+					and: [{ eq: ['qv.question', 7] }, MAY_BE_TEXT]
+				});
+				expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ answer: 'Mine.' }));
+			}
+		);
 
 		it('uses it at once on an empty one, and never holds back a story', async () => {
 			mockLimit.mockResolvedValueOnce([]).mockResolvedValueOnce([{ content: 'Theirs.' }]);
-			const v = { entityId: 7, content: 'Theirs.', source: 'agent_revision', waits: true } as const;
+			const v = { entityId: 7, content: 'Theirs.', source: 'agent_revision' } as const;
 			expect((await recordVersion(QUESTION_VERSIONS, v)).waiting).toBe(false);
+			// Theirs to decide about still: nothing says they have read it.
+			expect(mockInsertValues.mock.lastCall?.[0]).toMatchObject({
+				waiting: false,
+				undecided: true
+			});
 			expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ answer: 'Theirs.' }));
 			expect((await recordVersion(STORY_VERSIONS, v)).waiting).toBe(false);
 			expect(mockInsertValues.mock.lastCall?.[0]).not.toHaveProperty('waiting');
+		});
+
+		it('makes what they typed or approved the text at once', async () => {
+			for (const v of [
+				{ source: 'manual_edit' },
+				{ source: 'agent_revision', approved: true }
+			] as const) {
+				mockLimit.mockResolvedValueOnce([{ content: 'New.' }]);
+				const written = await recordVersion(QUESTION_VERSIONS, {
+					entityId: 7,
+					content: 'New.',
+					...v
+				});
+				expect(written.waiting).toBe(false);
+				expect(mockInsertValues.mock.lastCall?.[0]).not.toHaveProperty('waiting');
+				expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ answer: 'New.' }));
+			}
+		});
+
+		it('holds back nothing on a letter that is a cheat sheet', async () => {
+			mockLimit.mockResolvedValueOnce([]); // no letter 7 with marks
+			const v = { entityId: 7, content: 'Theirs.', source: 'ai_revision' } as const;
+			expect((await recordVersion(LETTER_VERSIONS, v)).waiting).toBe(false);
+			expect(mockInsertValues.mock.lastCall?.[0]).not.toHaveProperty('undecided');
 		});
 
 		it('puts the final version on the row, else the last sent, else the newest', async () => {
@@ -523,7 +559,7 @@ describe('entity-versions engine', () => {
 
 		it('follows a version written, but not a turn that only advised', async () => {
 			mockLimit.mockResolvedValueOnce([{ content: 'v2' }]);
-			await recordVersion(QUESTION_VERSIONS, { entityId: 7, content: 'v2', source: 'ai_revision' });
+			await recordVersion(QUESTION_VERSIONS, { entityId: 7, content: 'v2', source: 'manual_edit' });
 			expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ answer: 'v2' }));
 
 			mockUpdate.mockClear();

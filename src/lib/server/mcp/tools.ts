@@ -832,7 +832,8 @@ Stories page), and interview cheat sheets (on its Cheat Sheets page).
 Each is a text with an append-only timeline of versions beside it. The
 applicant uses the version they want from that timeline and the others stay as
 history. A version you write changes nothing until they use it, except that a
-letter or an answer that is still empty takes it as its draft. "status" says
+letter or an answer that is still empty takes it as its draft. Where your call
+comes back as a request, their approval is that use. "status" says
 where a letter or an answer stands: "draft", "final" or "sent". Never suggest
 deleting a version: a delete there removes every version after it too.
 
@@ -843,7 +844,7 @@ Two fields decide what is worth doing:
   Recent Changes page, where the two texts are shown side by side.
 - "chars" is the length of the text as it stands, which is the newest version
   where there is one and the saved text otherwise. "waiting" true means the
-  newest is a connected app's, on a letter or an answer, and is not counted.
+  newest was written by an AI on a letter or an answer, and is not counted.
 
 Ids are per kind. Letter 12, question 12 and story 12 are three unrelated
 things, so an id is only ever usable with the kind it came back under. Note
@@ -1227,8 +1228,8 @@ export function instructionsFor(
 				`the blog posts under Posts, ` +
 				`are readable with list_texts and read_text, and each can take a NEW VERSION ` +
 				`in its timeline: a proposal that waits for them to use it, not a change to ` +
-				`the text. Only a letter or an answer that is still empty takes it at once, ` +
-				`as a draft. ` +
+				`the text. Where that call is itself a request, approving it uses the version. ` +
+				`Only a letter or an answer that is still empty takes it at once, as a draft. ` +
 				`Making one of those versions the text is a separate verb again ` +
 				`(use_<kind>_version), and it is a request every time: it replaces prose ` +
 				`they are going to send, so it goes to them to approve like any other ` +

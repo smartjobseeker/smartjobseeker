@@ -52,7 +52,7 @@ const write = (message: string, proposals = [letter]) =>
 beforeEach(() => {
 	updates.length = 0;
 	execute.mockReset();
-	execute.mockResolvedValue({ ok: true, previous: {}, editId: 5, created: null });
+	execute.mockResolvedValue({ ok: true, previous: {}, editId: 5, created: { version: 90 } });
 });
 
 describe('writeTextVersions', () => {

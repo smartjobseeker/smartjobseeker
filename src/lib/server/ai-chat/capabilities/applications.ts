@@ -9,12 +9,13 @@ import { getStatusLabel } from '#lib/application-status.ts';
 import { createApplication, parseForNewApplication } from '#lib/server/applications/create.ts';
 import { listProfileApplications } from '#lib/server/applications/profile-applications.ts';
 import {
+	leftUnmarkedNote,
 	markApplicationTextsSent,
 	sentMarksToMake,
 	storedSentMarks,
 	unmarkApplicationTextsSent
 } from '#lib/server/texts/version-marks.ts';
-import type { CapabilityTarget, CapabilityActor, CapabilityDef } from './types';
+import type { CapabilityTarget, CapabilityActor, CapabilityDef, WriteContext } from './types';
 import { applicationLabel } from './jobs';
 
 /* ------------------------------------------------------------------ *
@@ -85,6 +86,15 @@ function firstSentDate(
 	return !current.application_sent_date && typeof sentOn === 'string' && sentOn ? sentOn : null;
 }
 
+/**
+ * What a sent date this write fills in may mark sent. A connected app that sets it
+ * with nobody asked leaves the texts only an AI has said anything about; the
+ * applicant's own word, here or by approving, is about all of them.
+ */
+export const sendOptions = (context?: WriteContext) => ({
+	keepUndecided: context?.source === 'mcp' && !context.approval
+});
+
 const DETAIL_FIELDS = ['cv_sent_through', 'application_sent_date', 'application_seen_date'];
 
 /**
@@ -137,25 +147,29 @@ want, tell them to use the status control on the page.`,
 		}
 		return { ok: true };
 	},
-	apply: async (target, fields, current, actor) => {
+	apply: async (target, fields, current, actor, context) => {
 		await writeApplicationDetails(target.id, actor.profileId, { ...current, ...fields });
 		// The first date it was sent on says its letters and answers went out too.
 		const sentOn = firstSentDate(fields, current);
-		if (sentOn) await markApplicationTextsSent(target.id, sentOn);
+		if (sentOn) await markApplicationTextsSent(target.id, sentOn, sendOptions(context));
 	},
 
 	// The replaced values, and what a first sent date marks sent with it: an undo
 	// may take back that and nothing the applicant marked.
-	beforeImage: async (target, current, _actor, fields) => {
+	beforeImage: async (target, current, _actor, fields, context) => {
 		const replaced = Object.fromEntries(
 			DETAIL_FIELDS.filter((key) => key in fields).map((key) => [key, current[key]])
 		);
 		const sentOn = firstSentDate(fields, current);
 		return sentOn
-			? { ...replaced, sent_marks: await sentMarksToMake(target.id, sentOn) }
+			? {
+					...replaced,
+					sent_marks: await sentMarksToMake(target.id, sentOn, sendOptions(context))
+				}
 			: replaced;
 	},
 	guardedKeys: DETAIL_FIELDS,
+	leftoverNote: (previous) => leftUnmarkedNote(previous.sent_marks),
 
 	/**
 	 * Put the replaced values back.

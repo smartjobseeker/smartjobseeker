@@ -54,9 +54,10 @@
 		isUnread,
 		liveVersion,
 		markedEntries,
-		newestVersion,
+		APP_SOURCE,
 		type VersionMark,
-		waitingVersions
+		waitingVersions,
+		workingVersion
 	} from '#lib/texts/text-marks.ts';
 	import { sameText } from '#lib/utils/same-text.ts';
 	import type { StoredDraft } from '#lib/texts/draft-types.ts';
@@ -89,6 +90,7 @@
 		onApplyVersion,
 		onMarkVersion,
 		sentByHand = true,
+		applicationSentOn = null,
 		onDelete,
 		onAskAssistant,
 		onOpenAssistant,
@@ -139,6 +141,12 @@
 		onMarkVersion?: (versionId: number, mark: VersionMark) => Promise<void>;
 		/** Whether "Mark as sent" is here. An email's is on its own page, and logs it. */
 		sentByHand?: boolean;
+		/**
+		 * The day the application this text goes out with was sent, null while it is
+		 * not. A draft an AI wrote that nobody used is not marked sent with it when a
+		 * connected app set that day, so the page offers to.
+		 */
+		applicationSentOn?: string | null;
 		/**
 		 * Optional: remove one entry from the trail, rewinding the thread to just
 		 * before it. `scope` is 'response' to drop the AI's reply while keeping the
@@ -244,10 +252,24 @@
 			: null;
 	});
 
-	// What connected apps wrote that the user has not said yes to, and the version a
-	// change or a review is of, which is never one of those.
+	// What an AI wrote that the user has not said yes to, and the version a change or a
+	// review is of. That can be one of the assistant's own, never a connected app's.
 	let waiting = $derived(waitingVersions(marked).map((v) => v.id));
-	let workingIndex = $derived(onMarkVersion ? indexOf(newestVersion(marked)) : lastContentIndex);
+	let workingIndex = $derived(onMarkVersion ? indexOf(workingVersion(marked)) : lastContentIndex);
+	let newestWaiting = $derived(conversation.findLast((e) => waiting.includes(e.versionId)) ?? null);
+	let writer = $derived(
+		newestWaiting?.type === APP_SOURCE ? 'A connected app' : ownAi ? 'The AI' : 'Your assistant'
+	);
+
+	// The application went out, and this text was there and still only an AI's word
+	// for it. A draft written after that day cannot have gone out with it.
+	let notMarkedSent = $derived.by(() => {
+		if (!onMarkVersion || !sentByHand || !applicationSentOn) return null;
+		if (!live?.undecided || live.sent_on) return null;
+		const entry = conversation[indexOf(live)];
+		const written = entry?.date ? new Date(entry.date).toISOString().slice(0, 10) : '';
+		return written <= applicationSentOn ? entry : null;
+	});
 	const unread = (entry: ConversationEntry) =>
 		!!onMarkVersion &&
 		isUnread({
@@ -270,10 +292,15 @@
 	// Collapse: when there are earlier turns before the latest version (advice
 	// replies and older versions both count), hide them by default and show only
 	// the latest version + anything after it. While a version waits, the text it
-	// would replace stays in view too. `latestShown` is how many entries precede
-	// that, i.e. how many collapsing hides.
-	let latestShown = $derived(waiting.length && live ? indexOf(live) : lastContentIndex);
-	let hiddenTurns = $derived(latestShown > 0 ? latestShown : 0);
+	// would replace stays in view too, and so does what a connected app wrote: the
+	// assistant's later version was not made from that one.
+	const alwaysShown = (entry: ConversationEntry) =>
+		waiting.length > 0 &&
+		(entry.versionId === live?.id ||
+			(entry.type === APP_SOURCE && waiting.includes(entry.versionId)));
+	let hiddenTurns = $derived(
+		conversation.filter((e, i) => i < lastContentIndex && !alwaysShown(e)).length
+	);
 	let canCollapse = $derived(hiddenTurns > 0);
 	let userExpanded = $state(false);
 	let collapsed = $derived(canCollapse && !userExpanded);
@@ -288,7 +315,7 @@
 	let isEditing = $derived(editingIndex !== null);
 	// A restored edit can be of a version from before the latest one.
 	let firstShown = $derived(
-		editingIndex === null ? latestShown : Math.min(latestShown, editingIndex)
+		editingIndex === null ? lastContentIndex : Math.min(lastContentIndex, editingIndex)
 	);
 
 	// AI orchestration state (owned here; callbacks are awaited through run()).
@@ -560,7 +587,7 @@
 
 	/**
 	 * Whether saving takes the place of what came after. Not when that was sent, or
-	 * when it is only an app's suggestion: then it is added.
+	 * when it is only an AI's suggestion: then it is added.
 	 */
 	function isEditingPreviousVersion(): boolean {
 		if (editingIndex === null || sentFrom(editingIndex + 1)) return false;
@@ -1262,9 +1289,25 @@
 	</p>
 {:else if waiting.length && live}
 	<p class="text-sm text-[var(--dash-text-secondary)]">
-		A connected app wrote version {entryVersionNums[indexOf({ id: Math.max(...waiting) })]}. Your {applyNoun}
+		{writer} wrote version {entryVersionNums[indexOf({ id: Math.max(...waiting) })]}. Your {applyNoun}
 		is still version {entryVersionNums[indexOf(live)]} until you use it.
 	</p>
+{/if}
+
+{#if notMarkedSent}
+	{@const entry = notMarkedSent}
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+		<p class="text-[var(--dash-text-secondary)]">
+			Your application is sent, but this {applyNoun} is not marked as sent, because an AI wrote it and
+			you have not used it yet. Did it go out like this?
+		</p>
+		{@render markButton(
+			entry,
+			'sent',
+			'Mark as sent',
+			`Keep version ${entryVersionNums[indexOf(live)]} as the ${applyNoun} you sent`
+		)}
+	</div>
 {/if}
 
 <!-- Timeline -->
@@ -1285,7 +1328,7 @@
 	{/if}
 	<div class="space-y-3">
 		{#each conversation as entry, i (i)}
-			{#if !collapsed || i >= firstShown}
+			{#if !collapsed || i >= firstShown || alwaysShown(entry)}
 				{#if i === conversation.length - 1}
 					<div bind:this={lastEntryEl} class="scroll-mt-16">
 						{@render conversationEntry(entry, entryVersionNums[i], i)}

@@ -22,7 +22,7 @@
  * the system prompt already carries in full is replaced by a pointer to it.
  */
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { asc, eq, not } from 'drizzle-orm';
+import { and, asc, eq, not } from 'drizzle-orm';
 import {
 	AIMessage,
 	type BaseMessage,
@@ -31,6 +31,7 @@ import {
 	trimMessages
 } from '@langchain/core/messages';
 import type { ChatMessage } from '#lib/server/llm/index.ts';
+import { APP_SOURCE } from '#lib/texts/text-marks.ts';
 import { canBeText, type VersionBinding } from './entity-versions';
 
 /** One version row, as much of it as the replay needs. */
@@ -39,7 +40,10 @@ export type VersionTurn = {
 	ai_feedback: string | null;
 	content: string | null;
 	source: string | null;
-	/** A connected app's version the applicant has not used ($lib/texts/text-marks.ts). */
+	/**
+	 * A connected app's version the applicant has not used ($lib/texts/text-marks.ts).
+	 * One this editor wrote is part of the thread either way.
+	 */
 	unread?: boolean;
 };
 
@@ -204,7 +208,7 @@ export async function buildConversationMessages(
 			ai_feedback: vt.table.ai_feedback,
 			content: vt.table.content,
 			source: vt.table.source,
-			...(vt.marks ? { unread: not(canBeText(vt)) } : {})
+			...(vt.marks ? { unread: and(eq(vt.table.source, APP_SOURCE), not(canBeText(vt))) } : {})
 		})
 		.from(vt.table)
 		.where(eq(vt.fk, entityId))

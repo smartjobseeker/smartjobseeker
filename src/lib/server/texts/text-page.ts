@@ -8,7 +8,10 @@
  * once, over the kinds in `profile-texts.ts`.
  */
 import { type Actions, type Cookies, fail } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
 import { config } from '#lib/server/config.ts';
+import { dbDirect as db } from '#lib/server/db/index.ts';
+import { applications } from '#lib/server/db/schema.ts';
 import { getSelectedProfileId } from '#lib/server/profile/selected-profile.ts';
 import { type GenerationEntity, isGenerating } from '#lib/server/ai-chat/ai-generation-status.ts';
 import {
@@ -20,13 +23,33 @@ import {
 	recordVersionIfChanged,
 	scoreVersionUse,
 	SentVersionError,
-	trimVersionsAfter
+	trimVersionsAfter,
+	type VersionBinding
 } from '#lib/server/ai-chat/entity-versions.ts';
 import { normalizeForKind } from '#lib/server/ai-chat/text-version-capabilities.ts';
 import { VERSION_MARKS, type VersionMark } from '#lib/texts/text-marks.ts';
-import { markVersion } from './version-marks';
+import { markedVersions, markVersion } from './version-marks';
 import { setTextThread, TEXT_KINDS, type TextKind } from './profile-texts';
 import { clearSavedDraft, readDraft } from './text-drafts';
+
+/**
+ * The day a text marked sent went out: with its application, when that is sent and
+ * nothing of the text was yet. Null for today.
+ */
+async function sentWithApplication(
+	versions: VersionBinding,
+	textId: number,
+	applicationId: number | null
+): Promise<string | null> {
+	if (applicationId === null) return null;
+	if ((await markedVersions(versions, textId)).some((v) => v.sent_on)) return null;
+	const [row] = await db
+		.select({ on: applications.application_sent_date })
+		.from(applications)
+		.where(eq(applications.id, applicationId))
+		.limit(1);
+	return row?.on ?? null;
+}
 
 /** What a generation is filed under, which for a cheat sheet predates the kind's name. */
 const generationEntity = (kind: TextKind): GenerationEntity =>
@@ -171,7 +194,9 @@ export function versionActions(kind: TextKind, textParams: TextParams) {
 
 			// -1 is the version `textTimeline` shows for a text that has none yet.
 			const stored = versionId === -1 ? null : versionId;
-			if (!(await markVersion(versions, id, stored, mark, row.committed)))
+			const sentOn =
+				mark === 'sent' ? await sentWithApplication(versions, id, row.applicationId) : null;
+			if (!(await markVersion(versions, id, stored, mark, row.committed, sentOn ?? undefined)))
 				return fail(404, { error: 'Version not found' });
 			return { success: true };
 		},

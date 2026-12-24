@@ -43,6 +43,7 @@ vi.mock('#lib/server/ai-chat/entity-versions.ts', () => ({
 	STORY_VERSIONS: { fkName: 'story', table: {}, fk: {}, id: {} },
 	CHEATSHEET_VERSIONS: { fkName: 'cheat_sheet', table: {}, fk: {}, id: {} },
 	canBeText: vi.fn(),
+	canBeRevised: vi.fn(),
 	recordVersion: vi.fn().mockResolvedValue(undefined),
 	ensureBaselineVersion: vi.fn().mockResolvedValue(undefined)
 }));

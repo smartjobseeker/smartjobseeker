@@ -7,9 +7,15 @@
  * the final version, else the last one sent, else the newest. So a text always
  * says something once it has a version, and taking a mark away never empties it.
  *
- * A version a connected app wrote waits instead, when the text said something
- * already: nobody has read it yet, so it is not the text until the applicant uses
- * it. A mark they set on it counts as that, for as long as it is there.
+ * What the applicant types is the text. A version an AI wrote, the app's own or a
+ * connected one, waits instead when the text said something already: it is not the
+ * text until the applicant uses it. A mark they set on it counts as that, for as
+ * long as it is there. An empty text takes a first draft at once, and that draft
+ * stays `undecided` until they use, mark or replace it, so nothing records it as
+ * sent on a connected app's word (`version-marks.ts`).
+ *
+ * The app's own AI goes on from what it wrote last, also while that waits: "make it
+ * shorter", then "and more direct". `workingVersion` is that one.
  *
  * Stories, cheat sheets and posts have no marks. They are never finished, and
  * the version in use is what a page shows, so there one is put in use instead.
@@ -31,18 +37,35 @@ export interface MarkedVersion {
 	waiting: boolean | null | undefined;
 }
 
+/** With what `workingVersion` asks besides. */
+export interface TrailVersion extends MarkedVersion {
+	source: string;
+	undecided: boolean | null | undefined;
+}
+
+/** What a connected app's versions are recorded as (`VersionSource`). */
+export const APP_SOURCE = 'agent_revision';
+
 /** Whether a letter of this type has marks. Every answer does. */
 export const letterHasMarks = (letterType: string): boolean => letterType !== 'cheat_sheet';
 
-/** Whether a version is still an app's suggestion, which is never the text. */
+/** Whether a version is still an AI's suggestion, which is never the text. */
 export const isUnread = (v: MarkedVersion): boolean => !!v.waiting && !v.final && !v.sent_on;
 
 const newestOf = <T extends MarkedVersion>(versions: readonly T[]): T | null =>
 	versions.reduce<T | null>((best, v) => (!best || v.id > best.id ? v : best), null);
 
-/** The version a change starts from: the newest that is not waiting. */
-export const newestVersion = <T extends MarkedVersion>(versions: readonly T[]): T | null =>
+/** The newest that is not waiting, which is the text while nothing is marked. */
+const newestVersion = <T extends MarkedVersion>(versions: readonly T[]): T | null =>
 	newestOf(versions.filter((v) => !isUnread(v)));
+
+/**
+ * The version a change or a review here is of: the newest, passing over what a
+ * connected app suggested and what the applicant chose another version over.
+ * `canBeRevised` (entity-versions.ts) asks the same in SQL.
+ */
+export const workingVersion = <T extends TrailVersion>(versions: readonly T[]): T | null =>
+	newestOf(versions.filter((v) => !isUnread(v) || (v.undecided && v.source !== APP_SOURCE)));
 
 /**
  * The version that is the text. `versions` holds only those with a text of their
@@ -74,15 +97,24 @@ export function waitingVersions<T extends MarkedVersion>(versions: readonly T[])
 export function markedEntries(
 	entries: readonly {
 		versionId: number;
+		type: string;
 		content?: string | null;
 		final?: boolean;
 		sentOn?: string | null;
 		waiting?: boolean;
+		undecided?: boolean;
 	}[]
-): MarkedVersion[] {
+): TrailVersion[] {
 	return entries
 		.filter((e) => e.content)
-		.map((e) => ({ id: e.versionId, final: e.final, sent_on: e.sentOn, waiting: e.waiting }));
+		.map((e) => ({
+			id: e.versionId,
+			source: e.type,
+			final: e.final,
+			sent_on: e.sentOn,
+			waiting: e.waiting,
+			undecided: e.undecided
+		}));
 }
 
 /** Where a text stands, for the lists. `text` is what the row holds. */

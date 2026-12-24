@@ -7,13 +7,14 @@
  * versions and how this kind of text is written, and it adds versions with
  * `add_<kind>_version`. The version goes straight onto the page's timeline
  * (chat-text-versions.ts): it overwrites nothing, and the user picks the one
- * that is used, so there is no card to approve.
+ * that is used, so there is no card to approve. On a letter or an answer that
+ * says something already it waits there for "Use" ($lib/texts/text-marks.ts).
  *
  * The verb is the one a connected app has over MCP, with two differences that
  * come from the page. A connected app is told to stop when an unused version
  * is waiting; here the user is looking at that version, and "make it shorter"
- * is about it. And a connected app has to read the text and what it answers;
- * here both are in the prompt.
+ * is about it, also when it is the assistant's own that waits. And a connected
+ * app has to read the text and what it answers; here both are in the prompt.
  *
  * Route and params come from the client, so the row is read as this profile's,
  * and a letter or an answer has to belong to the application the route names.
@@ -39,6 +40,7 @@ import {
 	type TextRow
 } from '#lib/server/texts/profile-texts.ts';
 import { LETTER_TYPE_LABELS } from '#lib/texts/letter-label.ts';
+import { APP_SOURCE, type TextStatus } from '#lib/texts/text-marks.ts';
 import { sameText } from '#lib/utils/same-text.ts';
 import type { ToolDefinition } from '#lib/server/llm/index.ts';
 import { CAPABILITIES, type CapabilityActor, type LiveCapability } from './capabilities';
@@ -270,7 +272,9 @@ export async function resolveOpenText(
 	const capability: TextCapability = `add_${kind}_version`;
 	const target = { id, label: row.label, path: row.path, marks: row.marks };
 	const current = await CAPABILITIES[capability].current(target, actor);
-	const text = String(current.text ?? '');
+	const text = String(current.draft_text ?? current.text ?? '');
+	const working = trail?.working ?? trail?.latest;
+	const fromApp = trail?.waiting?.source === APP_SOURCE ? trail.waiting : null;
 
 	return {
 		live: { capability, targets: [target], current },
@@ -284,12 +288,14 @@ export async function resolveOpenText(
 			label: kind === 'question' ? null : row.label,
 			about: about.about,
 			text,
-			waiting: trail?.waiting?.content ?? null,
+			waiting: fromApp?.content ?? null,
 			version: trail?.count ?? 0,
-			writtenBy: trail?.latest ? writtenBy(trail.latest.source) : null,
+			isNewest: !trail?.waiting || trail.waiting.id === working?.id,
+			writtenBy: working ? writtenBy(working.source) : null,
 			inUse: !!row.committed && sameText(text, row.committed),
 			usesOther: !!row.committed?.trim(),
 			marks: !!row.marks,
+			status: (current.status as TextStatus | undefined) ?? null,
 			requests,
 			rules: about.rules
 		})
@@ -310,12 +316,16 @@ interface OpenTextView {
 	waiting?: string | null;
 	/** How many versions there are, 0 when the text has no timeline yet. */
 	version: number;
+	/** Whether `text` is the newest of them, so that `version` is its number. */
+	isNewest?: boolean;
 	writtenBy: string | null;
 	inUse: boolean;
 	/** Whether the text holds something else than the newest version. */
 	usesOther: boolean;
 	/** Whether its versions are marked final and sent ($lib/texts/text-marks.ts). */
 	marks: boolean;
+	/** Where it stands, for one with marks. */
+	status?: TextStatus | null;
 	requests: string[];
 	rules: WritingRules;
 }
@@ -323,25 +333,34 @@ interface OpenTextView {
 export function renderOpenText(view: OpenTextView): string {
 	const { capability, noun, text } = view;
 	const tooLong = text.length > TEXT_READ_CHARS;
+	const { isNewest = true, status = null } = view;
+	const isMarked = status === 'final' || status === 'sent';
+	// Whether what they ask for now waits for "Use". On an empty text it does not.
+	const willWait = view.marks && view.usesOther && !isMarked;
+	const waitsNow = willWait && !view.inUse && view.version > 0;
 
 	const state = !text.trim()
 		? `### What it says now\n\nNothing yet: the ${noun} is empty.`
 		: [
-				`### What it says now${
-					view.version && !view.waiting
+				`### ${waitsNow ? 'The version you are working on' : 'What it says now'}${
+					view.version && isNewest
 						? ` (version ${view.version}${view.writtenBy ? `, ${view.writtenBy}` : ''})`
 						: ''
 				}`,
 				view.inUse || !view.version
 					? ''
-					: view.marks
-						? `The user marked an earlier version as final. A change they ask for is still a ` +
-							`change to this one.`
-						: view.usesOther
-							? `The user has not picked this version as their ${noun} yet; an earlier one is in use. ` +
-								`A change they ask for is still a change to this one.`
-							: `The user has not picked this version as their ${noun} yet. A change they ask for ` +
-								`is a change to this one.`,
+					: waitsNow
+						? `This version waits: their ${noun} still says an earlier one, until they press ` +
+							`"Use" on this one. A change they ask for next is a change to this version, not to ` +
+							`the earlier one, unless they say so. read_text gives what the ${noun} says now.`
+						: view.marks && isMarked
+							? `The user marked an earlier version as ${status}, and their ${noun} still says that ` +
+								`one. A change they ask for is still a change to this one.`
+							: view.usesOther
+								? `The user has not picked this version as their ${noun} yet; an earlier one is in use. ` +
+									`A change they ask for is still a change to this one.`
+								: `The user has not picked this version as their ${noun} yet. A change they ask for ` +
+									`is a change to this one.`,
 				tooLong
 					? `It is ${text.length} characters, too long for you to rewrite whole. Read it with ` +
 						`read_text and give advice; the user edits it on the page.`
@@ -349,6 +368,19 @@ export function renderOpenText(view: OpenTextView): string {
 			]
 				.filter(Boolean)
 				.join('\n\n');
+
+	const lands = !view.marks
+		? 'The user decides which one they use. '
+		: willWait
+			? `The ${noun} goes on saying what it says until the user presses "Use" on the version. ` +
+				`Asked for another change before that, start from the version you wrote last. `
+			: isMarked
+				? `The ${noun} stays the version they marked ${status}, until they mark another one final. `
+				: `The ${noun} is empty, so this becomes its first draft at once. `;
+	const account = willWait
+		? `Always end with where it stands: this is a new version, and it is their ${noun} once they ` +
+			`press "Use" on it. Never say that the ${noun} was changed, updated or sent.`
+		: `Say you added a version, never that the ${noun} was changed or sent.`;
 
 	return [
 		`## The text open on this page`,
@@ -360,7 +392,7 @@ export function renderOpenText(view: OpenTextView): string {
 		view.waiting
 			? `### A version that is waiting\n\nAn app the user connected suggested a newer version. The ` +
 				`user sees it on the page and has not used it, so it is not their ${noun}. A change they ask ` +
-				`for is a change to what the ${noun} says now, above, unless they mean this version.` +
+				`for is a change to the text above, unless they mean this version.` +
 				(view.waiting.length > TEXT_READ_CHARS ? '' : ` It says:\n\n${view.waiting}`)
 			: '',
 		view.requests.length
@@ -369,11 +401,11 @@ export function renderOpenText(view: OpenTextView): string {
 			: '',
 		`### Working on it
 
-You write this ${noun} with ${capability}, and this tool works differently from the ones that change a record. There is no card and nothing to approve: the version is added to the page as soon as you have replied, next to the earlier ones, and the user decides which one ${view.marks ? 'is final' : 'they use'}. So:
+You write this ${noun} with ${capability}, and this tool works differently from the ones that change a record. There is no card: the version is added to the page as soon as you have replied, next to the earlier ones. ${lands}So:
 - Asked to write it or change it, in whatever words, call ${capability} with the COMPLETE new text, once. Do not ask permission first, and never put the text in your reply: they read it on the page.
 - You can look things up only a few times before you have to reply. Their profile and what this ${noun} is about are in this prompt already, so write from those. Look up at most one or two specific things you are missing, all at once, and then write it with what you have.
 - Asked a question, for advice or for a review, answer in your reply and write no version. A message about HOW to write it, or whether something should go in, is a question. Offer to write it where that helps.
-- Then reply in a sentence or two: what you wrote it from or what you changed, and anything you left out or were unsure of. Say you added a version, never that the ${noun} was changed or sent.
+- Then reply in a sentence or two: what you wrote it from or what you changed, and anything you left out or were unsure of. ${account}
 - Changing it, keep everything it already says and change only what was asked: whole texts lose details when they are rewritten, so carry over every name, number and point. Keep the user's own voice, and keep wording they wrote themselves unless they ask for it to change.
 - What the user asks to have in it goes in, even where it makes the ${noun} longer than you would write it.
 - When they ask for something back from an earlier version, take its wording from that version (read_text lists them) or from this conversation, not from memory.
@@ -408,8 +440,8 @@ export function openTextTool(capability: TextCapability): ToolDefinition {
 	return {
 		name: capability,
 		description:
-			`Add a new version of the ${noun} open on this page. It is added to the page at once, ` +
-			`with no approval, and replaces nothing. See "The text open on this page" for when to ` +
+			`Add a new version of the ${noun} open on this page. It is added to the page at once and ` +
+			`replaces nothing: the user picks the version they use. See "The text open on this page" for when to ` +
 			`use it and how the ${noun} is written.`,
 		parameters: {
 			type: 'object',

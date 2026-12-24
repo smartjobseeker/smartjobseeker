@@ -9,12 +9,14 @@ type Row = {
 	final: boolean;
 	sent_on: string | null;
 	waiting: boolean;
+	undecided: boolean;
+	source: string;
 };
 
 /** The versions of each text, by binding and text id. */
 let trails: Record<string, Row[]> = {};
-let letters: { id: number; text: string }[] = [];
-let answers: { id: number; text: string }[] = [];
+let letters: { id: number; text: string; title?: string; letter_type?: string }[] = [];
+let answers: { id: number; text: string; question?: string }[] = [];
 const updates: { table: string; values: Record<string, unknown> }[] = [];
 /** Which version each update named, where it named one by id alone. */
 const conditions: unknown[] = [];
@@ -27,9 +29,9 @@ vi.mock('#lib/server/db/index.ts', () => {
 				const name = getTableName(table);
 				const rows =
 					name === 'application_letters'
-						? letters
+						? letters.map((l) => ({ title: null, letter_type: 'cover_letter', ...l }))
 						: name === 'application_questions'
-							? answers
+							? answers.map((a) => ({ question: 'Why us?', ...a }))
 							: (trails[name] ?? []);
 				return Object.assign(Promise.resolve(rows), { orderBy: async () => rows });
 			}
@@ -64,12 +66,14 @@ vi.mock('#lib/server/ai-chat/entity-versions.ts', async (importOriginal) => ({
 
 import { LETTER_VERSIONS, QUESTION_VERSIONS } from '#lib/server/ai-chat/entity-versions.ts';
 import {
+	leftUnmarkedNote,
 	markApplicationTextsSent,
 	markLoggedEmailSent,
 	markVersion,
 	sentMarksToMake,
 	storedSentMarks,
-	unmarkApplicationTextsSent
+	unmarkApplicationTextsSent,
+	unuseVersion
 } from '../version-marks';
 
 const version = (id: number, marks: Partial<Row> = {}): Row => ({
@@ -78,6 +82,8 @@ const version = (id: number, marks: Partial<Row> = {}): Row => ({
 	final: false,
 	sent_on: null,
 	waiting: false,
+	undecided: false,
+	source: 'manual_edit',
 	...marks
 });
 
@@ -121,6 +127,46 @@ describe('markApplicationTextsSent', () => {
 		trails = { letter_versions: [version(1, { sent_on: '2026-12-01' }), version(2)] };
 		await markApplicationTextsSent(16, '2026-12-24');
 		expect(updates).toEqual([]);
+	});
+
+	describe('a text only an AI has said anything about', () => {
+		const draft = { source: 'agent_revision', undecided: true };
+		beforeEach(() => {
+			letters = [{ id: 3, text: 'v1' }];
+			answers = [{ id: 7, text: 'v5' }];
+			trails = { letter_versions: [version(1, draft)], question_versions: [version(5)] };
+		});
+
+		it('stays unmarked when a connected app sets the date, and is named', async () => {
+			const alone = { keepUndecided: true };
+			const marks = await sentMarksToMake(16, '2026-12-24', alone);
+			expect(marks).toEqual({
+				on: '2026-12-24',
+				texts: [{ kind: 'question', id: 7, version: 5 }],
+				left: ['Cover letter']
+			});
+			expect(leftUnmarkedNote(marks)).toMatch(
+				/^Not marked as sent: Cover letter\. .*"Mark as sent"/
+			);
+
+			await markApplicationTextsSent(16, '2026-12-24', alone);
+			expect(updates.map((u) => u.table)).toEqual(['question_versions']);
+		});
+
+		it('is marked when the applicant says it went out', async () => {
+			await markApplicationTextsSent(16, '2026-12-24');
+			expect(updates).toHaveLength(2);
+			const marks = await sentMarksToMake(16, '2026-12-24');
+			expect(marks.left).toBeUndefined();
+			expect(leftUnmarkedNote(marks)).toBeNull();
+		});
+
+		it('is marked in either case once they marked it final or wrote it over', async () => {
+			trails.letter_versions = [version(1, { ...draft, undecided: false, final: true })];
+			trails.question_versions = [version(4, draft), version(5)];
+			await markApplicationTextsSent(16, '2026-12-24', { keepUndecided: true });
+			expect(updates).toHaveLength(2);
+		});
 	});
 });
 
@@ -200,7 +246,11 @@ describe('markLoggedEmailSent', () => {
 describe('markVersion', () => {
 	it('takes the final mark off the others with it, and moves the text', async () => {
 		expect(await markVersion(QUESTION_VERSIONS, 7, 5, 'final', null)).toBe(true);
-		expect(updates.map((u) => u.values)).toEqual([{ final: false }, { final: true }]);
+		expect(updates.map((u) => u.values)).toEqual([
+			{ undecided: false },
+			{ final: false },
+			{ final: true }
+		]);
 		expect(engine.syncLiveText).toHaveBeenCalledWith(QUESTION_VERSIONS, 7);
 		expect(engine.scoreVersionUse).toHaveBeenCalledWith(QUESTION_VERSIONS, 7, 'v5');
 	});
@@ -219,8 +269,23 @@ describe('markVersion', () => {
 
 	it('stops a version waiting once it is accepted, and moves the text', async () => {
 		await markVersion(LETTER_VERSIONS, 3, 2, 'accepted', 'v1');
-		expect(updates.map((u) => u.values)).toEqual([{ waiting: false }]);
+		expect(updates.map((u) => u.values)).toEqual([{ undecided: false }, { waiting: false }]);
 		expect(engine.syncLiveText).toHaveBeenCalledWith(LETTER_VERSIONS, 3);
+	});
+
+	it('settles the assistant’s later versions with the one chosen, not a connected app’s', async () => {
+		await markVersion(LETTER_VERSIONS, 3, 2, 'accepted', 'v1');
+		const { sql, params } = new PgDialect().sqlToQuery(conditions[0] as SQL);
+		expect(sql).toMatch(/"id" = \$2 or \(.*"id" > \$3 and .*"source" <> \$4\)/);
+		expect(params).toEqual([3, 2, 2, 'agent_revision']);
+	});
+
+	it('takes the day it was sent, and settles nothing when a mark goes', async () => {
+		await markVersion(LETTER_VERSIONS, 3, 2, 'sent', 'v1', '2026-12-20');
+		expect(updates.at(-1)?.values).toEqual({ sent_on: '2026-12-20' });
+		updates.length = 0;
+		await markVersion(LETTER_VERSIONS, 3, 2, 'draft', 'v1');
+		expect(updates.map((u) => u.values)).toEqual([{ final: false }]);
 	});
 
 	it('lets go of the logged entry when an email was not sent after all', async () => {
@@ -234,6 +299,29 @@ describe('markVersion', () => {
 	it('answers false for a version that is not there or holds no text', async () => {
 		engine.readVersion.mockResolvedValue({ id: 5, content: null });
 		expect(await markVersion(QUESTION_VERSIONS, 7, 5, 'final', null)).toBe(false);
+		expect(updates).toEqual([]);
+	});
+});
+
+describe('unuseVersion', () => {
+	it('has the version wait again, and lets the text go back', async () => {
+		trails = { letter_versions: [version(1), version(2, { source: 'agent_revision' })] };
+		await unuseVersion(LETTER_VERSIONS, 3, 2, 'letter');
+		expect(updates).toEqual([
+			{ table: 'letter_versions', values: { waiting: true, undecided: true } }
+		]);
+		// Emptied: the letter may have said nothing before it.
+		expect(engine.syncLiveText).toHaveBeenCalledWith(LETTER_VERSIONS, 3, { emptied: true });
+	});
+
+	it.each([
+		['wrote on', [version(2), version(3)], /no longer says this version/],
+		['deleted it', [version(1)], /no longer says this version/],
+		['marked it final', [version(2, { final: true })], /marked this version final/],
+		['sent it', [version(2, { sent_on: '2026-12-24' })], /marked this version sent/]
+	])('refuses once the applicant %s', async (_what, trail, message) => {
+		trails = { letter_versions: trail };
+		await expect(unuseVersion(LETTER_VERSIONS, 3, 2, 'letter')).rejects.toThrow(message);
 		expect(updates).toEqual([]);
 	});
 });

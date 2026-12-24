@@ -32,9 +32,13 @@ import {
 	settleStatusChange,
 	writeApplicationStatus
 } from '#lib/server/applications/status.ts';
-import { sentMarksToMake, storedSentMarks } from '#lib/server/texts/version-marks.ts';
+import {
+	leftUnmarkedNote,
+	sentMarksToMake,
+	storedSentMarks
+} from '#lib/server/texts/version-marks.ts';
 import type { CapabilityDef } from './types';
-import { resolveApplicationTarget, ownsApplication } from './applications';
+import { resolveApplicationTarget, ownsApplication, sendOptions } from './applications';
 
 /* ------------------------------------------------------------------ *
  * update_application_status
@@ -400,18 +404,23 @@ picked. Do not invent a label.`,
 
 		return { ok: true };
 	},
-	apply: async (target, fields, current, actor) => {
+	apply: async (target, fields, current, actor, context) => {
 		const next = nextStatusFields(fields, current);
 		const note = typeof fields.status_note === 'string' ? fields.status_note.trim() : '';
 		// Read the way `validate` read them, which also pads a time typed as 9:30.
 		const rounds = parseRounds(next.interview_rounds);
 		if (!rounds.ok) throw new Error(rounds.error);
-		const written = await writeApplicationStatus(target.id, actor.profileId, {
-			status: next.status,
-			step: next.status_step,
-			rounds: rounds.rounds,
-			description: note || null
-		});
+		const written = await writeApplicationStatus(
+			target.id,
+			actor.profileId,
+			{
+				status: next.status,
+				step: next.status_step,
+				rounds: rounds.rounds,
+				description: note || null
+			},
+			sendOptions(context)
+		);
 		if (!written) throw new Error('That application no longer exists.');
 	},
 
@@ -426,16 +435,18 @@ picked. Do not invent a label.`,
 	 * before-image. A move that fills in the sent date also says what it marks
 	 * sent with it, which is all an undo may take back.
 	 */
-	beforeImage: async (target, current, _actor, fields) => {
+	beforeImage: async (target, current, _actor, fields, context) => {
 		const app = await db.query.applications.findFirst({
 			where: eq(applications.id, target.id),
 			columns: { application_sent_date: true }
 		});
 		const next = nextStatusFields(fields, current);
 		return !app?.application_sent_date && saysSent({ status: next.status, step: next.status_step })
-			? { ...current, sent_marks: await sentMarksToMake(target.id, today()) }
+			? { ...current, sent_marks: await sentMarksToMake(target.id, today(), sendOptions(context)) }
 			: { ...current };
 	},
+
+	leftoverNote: (previous) => leftUnmarkedNote(previous.sent_marks),
 
 	revert: async (target, previous, actor) => {
 		if (typeof previous?.status !== 'string' || previous.status === '') {

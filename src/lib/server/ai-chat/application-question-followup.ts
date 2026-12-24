@@ -21,7 +21,7 @@ import {
 import type { GenerationContextOption } from './generation-context';
 import { buildConversationMessages } from './conversation-messages';
 import {
-	canBeText,
+	canBeRevised,
 	ensureBaselineVersion,
 	QUESTION_VERSIONS,
 	recordVersion
@@ -113,10 +113,10 @@ export async function createApplicationQuestionFollowup(
 				}
 			}
 
-			// Latest answer content: the newest version the applicant has not left waiting,
-			// else the answer.
+			// What this turn is about: the newest version, also one written here that waits
+			// for "Use", but not a connected app's. Else the answer.
 			const latestVersion = await db.query.question_versions.findFirst({
-				where: and(eq(question_versions.question, questionId), canBeText(QUESTION_VERSIONS)),
+				where: and(eq(question_versions.question, questionId), canBeRevised(QUESTION_VERSIONS)),
 				orderBy: desc(question_versions.id),
 				columns: { content: true }
 			});

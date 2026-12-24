@@ -16,7 +16,7 @@ import type { GenerationContextOption } from './generation-context';
 import { LETTER_PROFILE_FIELDS } from './profile-fields';
 import { buildConversationMessages } from './conversation-messages';
 import {
-	canBeText,
+	canBeRevised,
 	ensureBaselineVersion,
 	LETTER_VERSIONS,
 	recordVersion
@@ -115,10 +115,10 @@ export async function createApplicationLetterFollowup(
 				};
 			}
 
-			// The latest letter content: the newest version the applicant has not left
-			// waiting, else application_letters.content.
+			// What this turn is about: the newest version, also one written here that waits
+			// for "Use", but not a connected app's. Else application_letters.content.
 			const latestVersion = await db.query.letter_versions.findFirst({
-				where: and(eq(letter_versions.letter, letterId), canBeText(LETTER_VERSIONS)),
+				where: and(eq(letter_versions.letter, letterId), canBeRevised(LETTER_VERSIONS)),
 				orderBy: desc(letter_versions.id),
 				columns: { content: true }
 			});

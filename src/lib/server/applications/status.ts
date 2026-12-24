@@ -41,6 +41,7 @@ import { application_status_log, applications } from '#lib/server/db/schema.ts';
 import {
 	markApplicationTextsSent,
 	unmarkApplicationTextsSent,
+	type SendOptions,
 	type SentMarks
 } from '#lib/server/texts/version-marks.ts';
 import {
@@ -303,7 +304,7 @@ export async function writeApplicationStatus(
 		 * take back.
 		 */
 		collapseInitialEntry?: boolean;
-	} = {}
+	} & SendOptions = {}
 ): Promise<StatusWriteResult | null> {
 	const existing = await db.query.applications.findFirst({
 		where: and(eq(applications.id, applicationId), eq(applications.profile_id, profileId)),
@@ -351,7 +352,7 @@ export async function writeApplicationStatus(
 		.where(and(eq(applications.id, applicationId), eq(applications.profile_id, profileId)));
 
 	// Its letters and answers went out with it, as they read now.
-	if (appliedDateSet) await markApplicationTextsSent(applicationId, appliedDateSet);
+	if (appliedDateSet) await markApplicationTextsSent(applicationId, appliedDateSet, opts);
 
 	if (!isLoggedChange(before, after) && !next.description) {
 		return { from: existing.status, logId: null, replaced: false, appliedDateSet };

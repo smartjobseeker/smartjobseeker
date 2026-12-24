@@ -280,7 +280,7 @@ describe('writeApplicationStatus', () => {
 		expect(written()?.application_sent_date).toBe(TODAY);
 		expect(result?.appliedDateSet).toBe(TODAY);
 		// Its letters and answers went out that day too.
-		expect(markTextsSent).toHaveBeenCalledExactlyOnceWith(APP, TODAY);
+		expect(markTextsSent).toHaveBeenCalledExactlyOnceWith(APP, TODAY, {});
 	});
 
 	it('leaves a date the applicant typed alone', async () => {

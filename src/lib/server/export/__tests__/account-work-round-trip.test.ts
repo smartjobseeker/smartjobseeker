@@ -429,7 +429,14 @@ describe('a payload someone wrote by hand', () => {
 
 	it('brings a version that waits back as one, beside the text it is not', async () => {
 		const row = (id: number, content: string, waiting: boolean) =>
-			fullRow(schema.letter_versions, { id, content, waiting, final: false, sent_on: null });
+			fullRow(schema.letter_versions, {
+				id,
+				content,
+				waiting,
+				undecided: waiting,
+				final: false,
+				sent_on: null
+			});
 		const versions = [row(5, 'The text', false), row(6, 'Suggested', true)];
 		stored.set('application_letters', [
 			fullRow(schema.application_letters, {
@@ -444,10 +451,10 @@ describe('a payload someone wrote by hand', () => {
 		expect(
 			inserted
 				.filter((r) => r.table === 'letter_versions')
-				.map(({ values }) => [values.content, values.waiting])
+				.map(({ values }) => [values.content, values.waiting, values.undecided])
 		).toEqual([
-			['The text', false],
-			['Suggested', true]
+			['The text', false, false],
+			['Suggested', true, true]
 		]);
 		expect(only(schema.application_letters).content).toBe('The text');
 		expect(updated.filter((r) => 'content' in r.values)).toEqual([]);

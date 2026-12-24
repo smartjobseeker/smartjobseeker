@@ -385,6 +385,69 @@ describe('ConversationTimeline marks', () => {
 		expect(onMarkVersion).toHaveBeenLastCalledWith(trail[2].versionId, 'accepted');
 	});
 
+	it('says who wrote the version that waits, and goes on from the assistant’s own', () => {
+		const trail = marked({}, {}, { type: 'ai_revision', waiting: true, undecided: true });
+		const { unmount } = renderTimeline(trail, {
+			onMarkVersion: vi.fn(),
+			onAskAssistant: vi.fn()
+		});
+		expect(
+			screen.getByText(/Your assistant wrote version 3\. Your answer is still version 2/)
+		).toBeTruthy();
+		expect(screen.getByText('Text 2.')).toBeTruthy();
+		expect(button('Use as answer')).toBeTruthy();
+		unmount();
+
+		renderTimeline(trail, { onMarkVersion: vi.fn() });
+		expect(screen.getByText(/The AI wrote version 3\./)).toBeTruthy();
+	});
+
+	it('hides the assistant’s earlier tries, not what a connected app wrote', () => {
+		const own = { type: 'ai_revision' as const, waiting: true, undecided: true };
+		renderTimeline(marked({}, own, { type: 'agent_revision', waiting: true }, own), {
+			onMarkVersion: vi.fn()
+		});
+		expect(screen.queryByText('Text 2.')).toBeNull();
+		for (const shown of ['Text 1.', 'Text 3.', 'Text 4.']) {
+			expect(screen.getByText(shown)).toBeTruthy();
+		}
+		expect(button('Show full conversation · 1 earlier turn')).toBeTruthy();
+	});
+
+	describe('once the application is sent', () => {
+		const draft = {
+			type: 'agent_revision' as const,
+			undecided: true,
+			date: new Date('2026-12-20T10:00:00Z')
+		};
+		const offer = () => screen.queryByText(/is not marked as sent/);
+		const props = { applicationSentOn: '2026-12-24' };
+
+		it('offers to mark a draft only an AI wrote', async () => {
+			const onMarkVersion = vi.fn(async () => {});
+			const trail = marked(draft);
+			renderTimeline(trail, { onMarkVersion, ...props });
+			expect(offer()).toBeTruthy();
+			await fireEvent.click(button('Mark as sent')!);
+			expect(onMarkVersion).toHaveBeenLastCalledWith(trail[0].versionId, 'sent');
+		});
+
+		it.each([
+			['they wrote it', { type: 'manual_edit' as const, undecided: false }, {}],
+			['it is marked', { sentOn: '2026-12-24' }, {}],
+			['it was written later', { date: new Date('2026-12-26T10:00:00Z') }, {}],
+			['the application is not sent', {}, { applicationSentOn: null }],
+			['it is an email', {}, { sentByHand: false }]
+		])('does not when %s', (_when, version, more) => {
+			renderTimeline(marked({ ...draft, ...version }), {
+				onMarkVersion: vi.fn(),
+				...props,
+				...more
+			});
+			expect(offer()).toBeNull();
+		});
+	});
+
 	it('adds an edit of the text after a version that waits, instead of deleting it', async () => {
 		renderTimeline(marked({}, { type: 'agent_revision', waiting: true }), {
 			onMarkVersion: vi.fn()

@@ -107,8 +107,8 @@ export function textEditor(options: TextEditorOptions) {
 
 		async onReview(content: string) {
 			const id = await ensureExists();
-			// Saved first, unless it is the newest version already.
-			if (content !== options.conversation().findLast((e) => e.content)?.content) {
+			// Saved first, unless it is a version already.
+			if (!options.conversation().some((e) => e.content === content)) {
 				await onSaveVersion(content);
 			}
 			if (options.aiChatId()) {

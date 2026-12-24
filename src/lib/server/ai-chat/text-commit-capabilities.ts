@@ -13,9 +13,8 @@
  *
  * Their versions carry marks (`$lib/texts/text-marks.ts`). The text is the
  * final one, else the last sent, else the newest that is not waiting for the
- * applicant, and a version a connected app adds to a text waits. On these two
- * kinds the verb asks for the final mark, and "which version is it now" is the
- * final one.
+ * applicant, and a version an AI adds to a text waits. On these two kinds the verb
+ * asks for the final mark, and "which version is it now" is the final one.
  * A letter of type `cheat_sheet` has no marks and works like the other kinds.
  *
  * ## What this buys, since it is not "one fewer approval"
@@ -199,6 +198,9 @@ they know about — usually one you have just written for them and told them
 about. Not to tidy up after yourself: a version you wrote a moment ago and are
 now asking to commit in the same breath is one decision presented as two, and
 the applicant reads both.
+
+Not needed after a request from add_${kind}_version: approving that one already
+makes the version the ${noun}.
 
 Check "status" and "latest_is_current" from list_texts first. A version already
 final needs nothing. Without a status, true means the newest version is already

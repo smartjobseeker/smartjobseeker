@@ -41,9 +41,9 @@
  * already revises against, and an agent revising something other than what the
  * app's own editor would revise is a divergence with no upside. `latest_is_current`
  * says whether that text is on the entity yet, which is the fact an agent needs
- * to avoid stacking a second proposal on top of one nobody has looked at. A
- * connected app's version that waits on a letter or an answer is left out of that
- * text, and is what makes `latest_is_current` false there.
+ * to avoid stacking a second proposal on top of one nobody has looked at. An AI's
+ * version that waits on a letter or an answer is left out of that text, and is
+ * what makes `latest_is_current` false there.
  */
 
 import { db } from '#lib/server/db/index.ts';
@@ -1095,8 +1095,8 @@ export interface ProfileTextSummary {
 	 */
 	latest_is_current: boolean;
 	/**
-	 * Whether that newest version is a connected app's, on a letter or an answer,
-	 * and waits for the applicant to use it. `chars` and `text` are not it.
+	 * Whether that newest version is an AI's or a connected app's, on a letter or an
+	 * answer, and waits for the applicant to use it. `chars` and `text` are not it.
 	 */
 	waiting: boolean;
 	/**
@@ -1127,7 +1127,7 @@ export interface ProfileTextDetail extends ProfileTextSummary {
 		/** Marked final by the applicant, and the day it was sent; letters and answers. */
 		final?: boolean;
 		sent_on?: string | null;
-		/** From a connected app, and the applicant has not used it. */
+		/** An AI or a connected app wrote it, and the applicant has not used it. */
 		waiting?: boolean;
 	}[];
 }

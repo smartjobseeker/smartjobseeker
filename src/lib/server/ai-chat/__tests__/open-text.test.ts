@@ -163,6 +163,45 @@ describe('what the prompt says', () => {
 		expect(waiting).toContain('Theirs.');
 	});
 
+	it('goes on from its own version that waits, and says what makes it the letter', async () => {
+		row = { ...row, committed: 'Mine.', marks: true };
+		const own = { id: 2, content: 'Shorter.', source: 'ai_revision' };
+		trail = {
+			count: 2,
+			latest: { id: 1, content: 'Mine.', source: 'manual_edit' },
+			working: own,
+			waiting: own
+		};
+		vi.spyOn(CAPABILITIES.add_letter_version, 'current').mockResolvedValue({
+			text: 'Mine.',
+			draft_text: 'Shorter.',
+			status: 'draft'
+		});
+		const prompt = await promptOf();
+		expect(prompt).toContain('### The version you are working on (version 2, written by you');
+		expect(prompt).toContain('Shorter.');
+		expect(prompt).not.toContain('Mine.');
+		expect(prompt).not.toContain('### A version that is waiting');
+		expect(prompt).toContain('until they press "Use" on this one');
+		expect(prompt).toContain('it is their cover letter once they press "Use" on it');
+	});
+
+	it('says a first draft is the letter at once, and that a marked one stays', async () => {
+		row = { ...row, marks: true };
+		expect(await promptOf()).toContain('this becomes its first draft at once');
+
+		row = { ...row, committed: 'Mine.' };
+		vi.spyOn(CAPABILITIES.add_letter_version, 'current').mockResolvedValue({
+			text: 'Newer.',
+			status: 'final'
+		});
+		trail = { count: 2, latest: { id: 2, content: 'Newer.', source: 'manual_edit' } };
+		const prompt = await promptOf();
+		expect(prompt).toContain('marked an earlier version as final');
+		expect(prompt).toContain('stays the version they marked final');
+		expect(prompt).not.toContain('press "Use"');
+	});
+
 	it('gives an answer its question whole, and the length rule', async () => {
 		row = { ...row, label: 'Notice…', prompt: 'Notice period, and when could you start?' };
 		const prompt = await promptOf('question');

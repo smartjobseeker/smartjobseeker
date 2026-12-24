@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
 	liveVersion,
 	markedEntries,
-	newestVersion,
 	textStatus,
-	waitingVersions
+	waitingVersions,
+	workingVersion
 } from '../text-marks';
 
 const v = (id: number, marks: { final?: boolean; sent_on?: string; waiting?: boolean } = {}) => ({
@@ -36,13 +36,12 @@ describe('liveVersion', () => {
 	});
 });
 
-describe('a version a connected app wrote', () => {
+describe('a version an AI wrote', () => {
 	const ids = (versions: { id: number }[]) => versions.map((version) => version.id);
 
 	it('waits beside the text, and so does the next one', () => {
 		const trail = [v(1), v(2, waits), v(3, waits)];
 		expect(liveVersion(trail)?.id).toBe(1);
-		expect(newestVersion(trail)?.id).toBe(1);
 		expect(ids(waitingVersions(trail))).toEqual([2, 3]);
 	});
 
@@ -67,6 +66,44 @@ describe('a version a connected app wrote', () => {
 	});
 });
 
+describe('workingVersion', () => {
+	const t = (
+		id: number,
+		source: string,
+		marks: Parameters<typeof v>[1] = {},
+		undecided = false
+	) => ({
+		...v(id, marks),
+		source,
+		undecided
+	});
+	const typed = t(1, 'manual_edit');
+
+	it('is what the app’s own AI wrote last, also while that waits', () => {
+		const trail = [typed, t(2, 'ai_revision', waits, true), t(3, 'ai_revision', waits, true)];
+		expect(workingVersion(trail)?.id).toBe(3);
+		expect(liveVersion(trail)?.id).toBe(1);
+	});
+
+	it('is never what a connected app suggested', () => {
+		expect(workingVersion([typed, t(2, 'agent_revision', waits, true)])?.id).toBe(1);
+		const between = [typed, t(2, 'ai_revision', waits, true), t(3, 'agent_revision', waits, true)];
+		expect(workingVersion(between)?.id).toBe(2);
+		// Unless they used it.
+		expect(workingVersion([typed, t(2, 'agent_revision')])?.id).toBe(2);
+	});
+
+	it('is the one they chose instead of a later one, or wrote after it', () => {
+		// Choosing version 1 settled version 2 (`markVersion`), which stays on offer.
+		const passedOver = [typed, t(2, 'ai_revision', waits)];
+		expect(workingVersion(passedOver)?.id).toBe(1);
+		expect(waitingVersions(passedOver)).toHaveLength(1);
+		expect(workingVersion([typed, t(2, 'ai_revision', waits, true), t(3, 'manual_edit')])?.id).toBe(
+			3
+		);
+	});
+});
+
 describe('textStatus', () => {
 	it('says where the text stands', () => {
 		expect(textStatus('  ', [])).toBe('empty');
@@ -84,11 +121,18 @@ describe('textStatus', () => {
 
 	it('reads the timeline, leaving out the turns without a text', () => {
 		const entries = [
-			{ versionId: 1, content: 'Hi', final: true },
-			{ versionId: 2, content: null }
+			{ versionId: 1, type: 'ai_revision', content: 'Hi', final: true, undecided: true },
+			{ versionId: 2, type: 'ai_advice', content: null }
 		];
 		expect(markedEntries(entries)).toEqual([
-			{ id: 1, final: true, sent_on: undefined, waiting: undefined }
+			{
+				id: 1,
+				source: 'ai_revision',
+				final: true,
+				sent_on: undefined,
+				waiting: undefined,
+				undecided: true
+			}
 		]);
 	});
 });

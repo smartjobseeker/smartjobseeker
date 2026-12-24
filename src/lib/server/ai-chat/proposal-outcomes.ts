@@ -94,8 +94,9 @@ function describe(proposal: ProposalOutcome): string {
 	if (proposal.version) {
 		return (
 			`${proposal.capability} (${proposal.target.label}): ADDED to the page as ` +
-			`${proposal.version}. Where that text is open now, its newest version is printed ` +
-			`above, and a further change is another version starting from it.`
+			`${proposal.version}. Where that text is open now, the version to work from is ` +
+			`printed above, with whether they use it yet, and a further change is another ` +
+			`version starting from it.`
 		);
 	}
 	// Said before the applied cases, because it overrides them: the change

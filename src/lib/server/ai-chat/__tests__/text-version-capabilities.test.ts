@@ -6,7 +6,7 @@
  * where they accept it, and a test suite that only checked "a row was written"
  * would pass just as happily for an implementation that overwrote the letter.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serializeStarMarkdown } from '#lib/interview/star.ts';
 
 vi.mock('#lib/server/db/index.ts', () => ({ db: {}, dbDirect: {} }));
@@ -15,10 +15,18 @@ const recordVersion = vi.fn();
 /** The timeline, for the note that asks whether a version still waits. */
 let entries: Record<string, unknown>[] = [];
 const ensureBaselineVersion = vi.fn();
+const readVersion = vi.fn();
+const unuseVersion = vi.fn();
+
+vi.mock('#lib/server/texts/version-marks.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/texts/version-marks.ts')>()),
+	unuseVersion: (...args: unknown[]) => unuseVersion(...args)
+}));
 
 vi.mock('../entity-versions', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../entity-versions')>()),
 	buildConversation: () => Promise.resolve(entries),
+	readVersion: (...args: unknown[]) => readVersion(...args),
 	recordVersion: (...args: unknown[]) => recordVersion(...args),
 	ensureBaselineVersion: (...args: unknown[]) => ensureBaselineVersion(...args)
 }));
@@ -43,7 +51,12 @@ const ROWS: Record<string, Record<string, unknown>> = {
 
 const nameUnnamedText = vi.fn();
 /** What the trail looks like, per test. Empty by default. */
-let trail: { count: number; content: string | null; waiting?: string } | null = null;
+let trail: {
+	count: number;
+	content: string | null;
+	waiting?: string;
+	working?: string;
+} | null = null;
 
 vi.mock('#lib/server/texts/profile-texts.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/texts/profile-texts.ts')>()),
@@ -59,6 +72,9 @@ vi.mock('#lib/server/texts/profile-texts.ts', async (importOriginal) => ({
 							{
 								count: trail!.count,
 								latest: { id: 99, content: trail!.content, source: 'ai_revision', date: null },
+								working: trail!.working
+									? { id: 101, content: trail!.working }
+									: { id: 99, content: trail!.content },
 								waiting: trail!.waiting ? { id: 100, content: trail!.waiting } : null
 							}
 						])
@@ -68,7 +84,9 @@ vi.mock('#lib/server/texts/profile-texts.ts', async (importOriginal) => ({
 }));
 
 const { TEXT_CAPABILITIES } = await import('../text-version-capabilities');
-const { TEXT_READ_CHARS } = await import('#lib/server/texts/profile-texts.ts');
+const { TEXT_KINDS, TEXT_READ_CHARS } = await import('#lib/server/texts/profile-texts.ts');
+const setLetter = vi.spyOn(TEXT_KINDS.letter, 'setText').mockResolvedValue(undefined);
+const setStory = vi.spyOn(TEXT_KINDS.story, 'setText').mockResolvedValue(undefined);
 const { tierForWrite } = await import('#lib/server/mcp/tiers.ts');
 
 const ACTOR = { profileId: 12, isStaff: false };
@@ -224,27 +242,25 @@ describe('what it writes', () => {
 		});
 	});
 
-	it('waits on a letter with marks, but not from the chat', async () => {
+	it('says which version it wrote, and that the letter has not changed when it waits', async () => {
 		recordVersion.mockResolvedValue({ id: 100, waiting: true });
 		const fields = { letter_content: 'A tighter opening.' };
-		const current = { text: 'old', marks: true };
-		const written = await letterVerb.apply(LETTER, fields, current, ACTOR);
-		expect(recordVersion.mock.calls[0][1].waits).toBe(true);
+		const written = await letterVerb.apply(LETTER, fields, { text: 'old', marks: true }, ACTOR);
+		expect(written).toMatchObject({ version: 100, waiting: true });
 		expect(letterVerb.appliedNote?.({ ...LETTER, ...written }, null)).toMatch(/has changed yet/);
-
-		await letterVerb.apply(LETTER, fields, current, ACTOR, { source: 'chat' });
-		expect(recordVersion.mock.calls[1][1].waits).toBe(false);
-		// The letter that is a cheat sheet has a text of its own, which no version moves.
-		await letterVerb.apply(LETTER, fields, { text: 'old', marks: false }, ACTOR);
-		expect(recordVersion.mock.calls[2][1].waits).toBe(false);
+		expect(recordVersion.mock.calls[0][1].approved).toBe(false);
+		expect(setLetter).not.toHaveBeenCalled();
 	});
 
-	it('refuses an app the version that is already waiting, word for word', async () => {
-		const current = { text: 'old', marks: true, waiting_text: 'A tighter opening.' };
-		await expect(
-			letterVerb.apply(LETTER, { letter_content: 'A tighter opening.' }, current, ACTOR)
-		).rejects.toThrow(/already waiting/);
-		expect(recordVersion).not.toHaveBeenCalled();
+	it('refuses the version that is already waiting, word for word', () => {
+		const fields = { letter_content: 'A tighter opening.' };
+		for (const key of ['waiting_text', 'draft_text']) {
+			const state = { text: 'old', marks: true, [key]: 'A tighter opening.' };
+			expect(letterVerb.validate!(fields, state)).toMatchObject({
+				ok: false,
+				error: expect.stringContaining('already waiting')
+			});
+		}
 	});
 
 	it('names a text that has no title yet', async () => {
@@ -374,10 +390,10 @@ describe('what it tells the agent afterwards', () => {
 		expect(note).toMatch(/has been deleted/);
 	});
 
-	it('is offered on the verb the feed cannot undo, which is why the feed asks', () => {
-		// The pairing that makes this worth having: no revert, so the feed falls
-		// through to naming a page, and the note is what it says instead.
-		expect(letterVerb.revert).toBeUndefined();
+	it('is offered where the feed has no undo, which is why the feed asks', () => {
+		// A version that only joined the timeline: nothing to put back, so the feed
+		// falls through to naming a page, and the note is what it says instead.
+		expect(letterVerb.canRevert!({})).toBe(false);
 		expect(letterVerb.applicantNote).toBeDefined();
 	});
 });
@@ -406,5 +422,92 @@ describe('how much friction it earns', () => {
 				recentDirectWrites: 20
 			})
 		).toMatchObject({ tier: 2 });
+	});
+});
+
+describe('a version the applicant approves', () => {
+	beforeEach(() => {
+		ROWS['letter:3'].marks = true;
+	});
+	afterEach(() => {
+		delete ROWS['letter:3'].marks;
+	});
+
+	const fields = { letter_content: 'A tighter opening.' };
+	const storyFields = { story_content: '## Situation\n\nIt broke.' };
+	const draft = { text: 'old', committed: 'old', marks: true, status: 'draft' };
+	const filing = { source: 'mcp', approval: {} } as const;
+	const approving = (stored: Record<string, unknown>) =>
+		({ source: 'mcp', approval: { stored } }) as const;
+
+	it('records the text it takes the place of, which is what the request shows', async () => {
+		const stored = await letterVerb.beforeImage!(LETTER, draft, ACTOR, fields, filing);
+		expect(stored).toEqual({ letter_content: 'old' });
+		expect(letterVerb.approvalNote!(stored)).toMatch(/makes this the letter, in place of/);
+		expect(letterVerb.canRevert!(stored)).toBe(true);
+		// So a text that changed since is caught, as for any other field.
+		expect(letterVerb.guardedKeys).toContain('letter_content');
+	});
+
+	it('becomes the letter', async () => {
+		await letterVerb.apply(LETTER, fields, draft, ACTOR, approving({ letter_content: 'old' }));
+		expect(recordVersion.mock.calls[0][1].approved).toBe(true);
+		// The marks move the text (`syncLiveText`), not this.
+		expect(setLetter).not.toHaveBeenCalled();
+	});
+
+	it('is put in use on a story, whose versions carry no marks', async () => {
+		const current = { text: 'old', committed: 'old', marks: false };
+		await storyVerb.apply(STORY, storyFields, current, ACTOR, approving({ story_content: 'old' }));
+		expect(setStory).toHaveBeenCalledWith(8, 12, expect.stringContaining('It broke.'));
+	});
+
+	it.each(['final', 'sent'])('only joins the timeline of one marked %s', async (status) => {
+		const current = { ...draft, status };
+		const stored = await letterVerb.beforeImage!(LETTER, current, ACTOR, fields, filing);
+		expect(stored).toEqual({ status });
+		expect(letterVerb.approvalNote!(stored)).toContain(`marked ${status}`);
+		expect(letterVerb.canRevert!(stored)).toBe(false);
+
+		await letterVerb.apply(LETTER, fields, current, ACTOR, approving(stored));
+		expect(recordVersion.mock.calls[0][1].approved).toBe(false);
+	});
+
+	it('goes on only adding where that is what the request said', async () => {
+		// Filed on a final letter, or before approving did more, and a draft by now.
+		for (const stored of [{ status: 'final' }, {}]) {
+			const context = approving(stored);
+			expect(await letterVerb.beforeImage!(LETTER, draft, ACTOR, fields, context)).toEqual(stored);
+			await letterVerb.apply(LETTER, fields, draft, ACTOR, context);
+			expect(recordVersion.mock.lastCall![1].approved).toBe(false);
+		}
+	});
+
+	it('is nothing to undo when it was written directly', async () => {
+		expect(await letterVerb.beforeImage!(LETTER, draft, ACTOR, fields, { source: 'mcp' })).toEqual(
+			{}
+		);
+		await expect(letterVerb.revert!({ ...LETTER, version: 100 }, {}, ACTOR)).rejects.toThrow(
+			/nothing to undo/
+		);
+	});
+
+	it('waits again on a letter when the change is undone', async () => {
+		await letterVerb.revert!({ ...LETTER, version: 100 }, { letter_content: 'old' }, ACTOR);
+		expect(unuseVersion).toHaveBeenCalledWith(expect.anything(), 3, 100, 'letter');
+	});
+
+	it('puts the old text of a story back, but not over what was written since', async () => {
+		const written = { ...STORY, version: 100 };
+		readVersion.mockResolvedValue({ id: 100, content: ROWS['story:8'].committed });
+		await storyVerb.revert!(written, { story_content: 'old' }, ACTOR);
+		expect(setStory).toHaveBeenCalledWith(8, 12, 'old');
+
+		setStory.mockClear();
+		readVersion.mockResolvedValue({ id: 100, content: 'Something else.' });
+		await expect(storyVerb.revert!(written, { story_content: 'old' }, ACTOR)).rejects.toThrow(
+			/no longer says this version/
+		);
+		expect(setStory).not.toHaveBeenCalled();
 	});
 });

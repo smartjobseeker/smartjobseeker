@@ -81,6 +81,8 @@ import { agent_message_proposals, capability_edits } from '#lib/server/db/schema
 import { recordChange, type EditSource } from '#lib/server/profile/change-log.ts';
 import { scoreProposalTurn } from '#lib/server/monitoring/product-scores.ts';
 import { deletedWithChange } from './delete-capabilities';
+import { isTextCapability, kindForTextCapability } from './text-version-capabilities';
+import { isTextCommitCapability, kindForTextCommitCapability } from './text-commit-capabilities';
 import { PROFILE_RESOURCES, type ProfileResourceName } from '#lib/server/profile/resources.ts';
 import { translatableColumns } from '#lib/server/profile/section-translations.ts';
 import { TRANSLATION_LOCALES } from '#lib/resume-translations.ts';
@@ -145,7 +147,42 @@ interface LoggedChange {
  * and it is the recorded half that a later change would invalidate.
  */
 function touchedFields(change: LoggedChange): string[] {
-	return [...new Set([...Object.keys(change.fields ?? {}), ...Object.keys(change.previous ?? {})])];
+	return [
+		...new Set([
+			...Object.keys(change.fields ?? {}),
+			...Object.keys(change.previous ?? {}),
+			// Approving a new version and using an older one both replace the text, under
+			// a field name of their own.
+			...(textScope(change.capability) ? ['text'] : [])
+		])
+	];
+}
+
+/** The two verbs that change what a text of one kind says, as one scope. */
+function textScope(action: string): string | null {
+	const kind = isTextCapability(action)
+		? kindForTextCapability(action)
+		: isTextCommitCapability(action)
+			? kindForTextCommitCapability(action)
+			: null;
+	return kind && `text ${kind}`;
+}
+
+/** Whether a change has something an undo puts back; see `CapabilityDef.canRevert`. */
+function canBeReverted(action: string, previous: Record<string, unknown>): boolean {
+	const def = action in CAPABILITIES ? CAPABILITIES[action as Capability] : null;
+	return !!def?.revert && (def.canRevert?.(previous) ?? true);
+}
+
+/**
+ * Whether a later change can stand in the way of an undo. A version that only
+ * joined a timeline cannot: it changed nothing, and there is no undo of it to do
+ * first. Any other verb without an undo still does, since it did change the row.
+ */
+function changedSomething(change: LoggedChange): boolean {
+	const def =
+		change.capability in CAPABILITIES ? CAPABILITIES[change.capability as Capability] : null;
+	return def?.canRevert?.(change.previous ?? {}) ?? true;
 }
 
 /**
@@ -159,7 +196,7 @@ function touchedFields(change: LoggedChange): string[] {
  * about the same field of the same job.
  */
 function rowScope(action: string): string {
-	return sectionOf(action)?.[1] ?? action;
+	return sectionOf(action)?.[1] ?? textScope(action) ?? action;
 }
 
 /**
@@ -180,6 +217,7 @@ export function supersedingChange<T extends LoggedChange>(
 	return (
 		newer.find(
 			(later) =>
+				changedSomething(later) &&
 				rowScope(later.capability) === scope &&
 				later.target?.id === change.target?.id &&
 				touchedFields(later).some((field) => fields.has(field))
@@ -244,7 +282,7 @@ function toEntry(row: typeof capability_edits.$inferSelect): EditLogEntry {
 		revertedAt: row.reverted_at,
 		createdAt: row.date_created,
 		title: def?.title ?? action,
-		revertible: !!def?.revert && !row.reverted_at,
+		revertible: canBeReverted(action, row.previous) && !row.reverted_at,
 		// Filled by readEditLog, which is the caller that has the newer entries to
 		// compare against. A row on its own cannot answer this.
 		supersededBy: null,
@@ -429,7 +467,7 @@ export async function revertEdit(editId: number, actor: CapabilityActor): Promis
 	const capability = action in CAPABILITIES ? CAPABILITIES[action as Capability] : null;
 	const revert = capability?.revert;
 
-	if (!revert) {
+	if (!revert || !canBeReverted(action, row.previous)) {
 		return {
 			ok: false,
 			reason: 'not_revertible',

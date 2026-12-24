@@ -45,6 +45,7 @@ export {
 	type CapabilityTarget,
 	type CapabilityActor,
 	type CapabilityDef,
+	type WriteContext,
 	type LiveCapability
 } from './capabilities/types';
 export { jobLabel, applicationLabel } from './capabilities/jobs';
