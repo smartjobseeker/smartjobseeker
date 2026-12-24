@@ -56,12 +56,16 @@ export function requireStaff(locals: App.Locals): App.Locals['user'] & {} {
 	return user;
 }
 
+/** The largest value an `integer` column holds. */
+const MAX_INTEGER = 2_147_483_647;
+
 /**
- * Parse an integer route param, or throw 400.
+ * Parse an id from a route param, or throw 400. Digits only, and no more than an
+ * id column can hold: Postgres refuses a larger one, which came out as a 500.
  */
 export function parseIntParam(value: string, label: string): number {
-	const parsed = parseInt(value, 10);
-	if (isNaN(parsed)) {
+	const parsed = /^\d+$/.test(value) ? Number(value) : NaN;
+	if (!(parsed <= MAX_INTEGER)) {
 		error(400, `Invalid ${label} ID`);
 	}
 	return parsed;
