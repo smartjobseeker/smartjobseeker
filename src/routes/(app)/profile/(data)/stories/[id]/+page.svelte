@@ -73,15 +73,12 @@
 	});
 
 	let fields = $state<StarEditor>();
-	let steps = $derived.by(() => {
-		const all = editor.steps(data.assistantWrites);
-		return {
-			...all,
-			async onApplyVersion(content: string) {
-				if (fields && !(await fields.mayReplace())) return;
-				await all.onApplyVersion(content);
-			}
-		};
+	let steps = $derived({
+		...editor.steps(data.assistantWrites),
+		async onApplyVersion(content: string) {
+			if (fields && !(await fields.mayReplace())) return;
+			await editor.applyVersion(content);
+		}
 	});
 
 	// ---- What the story is about ----

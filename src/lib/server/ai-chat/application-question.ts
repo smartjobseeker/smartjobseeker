@@ -44,13 +44,6 @@ export async function generateApplicationQuestionAnswer(
 	questionId: number,
 	opts?: {
 		/**
-		 * When false, persist the generated text to the ai_chat thread but NOT to
-		 * `answer` — used by the list-page draft flow. Defaults to true so the
-		 * one-shot "Generate" writes the answer straight away. Only applies to
-		 * `mode: "generate"`.
-		 */
-		commitAnswer?: boolean;
-		/**
 		 * Which AI step to run. "generate" writes an answer, "advice" returns
 		 * job-specific pointers (no content), "review" critiques the current
 		 * answer and may propose a revision, "auto" lets the model pick write-or-
@@ -73,7 +66,6 @@ export async function generateApplicationQuestionAnswer(
 	/** The generated answer text (present on success). */
 	text?: string;
 }> {
-	const commitAnswer = opts?.commitAnswer ?? true;
 	const mode = opts?.mode ?? 'generate';
 	const promptType = QUESTION_MODE_TO_PROMPT[mode];
 	const instructions = opts?.instructions?.trim() || null;
@@ -217,10 +209,7 @@ export async function generateApplicationQuestionAnswer(
 			.update(application_questions)
 			.set({
 				ai_chat_id: aiChat.id,
-				ai_chat_response: aiChat.response,
-				...((mode === 'generate' || (mode === 'auto' && answerText)) && commitAnswer
-					? { answer: answerText }
-					: {})
+				ai_chat_response: aiChat.response
 			})
 			.where(eq(application_questions.id, questionId));
 

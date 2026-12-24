@@ -261,9 +261,9 @@ export const application_letters = pgTable(
 		 * create refused to make one.
 		 */
 		title: varchar({ length: 255 }),
+		/** What the letter says: kept by its versions' marks, see $lib/texts/text-marks.ts. */
 		content: text(),
 		ai_chat_id: integer(),
-		status: varchar({ length: 255 }).default('draft').notNull(),
 		ai_chat_response: text(),
 		/**
 		 * The Activity entry an email answers, for a letter of type `email`.
@@ -321,6 +321,7 @@ export const application_questions = pgTable(
 		date_updated: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
 		application_id: integer().notNull(),
 		question: text().notNull(),
+		/** Kept by its versions' marks, see $lib/texts/text-marks.ts. */
 		answer: text(),
 		ai_chat_id: integer(),
 		ai_chat_response: text()
@@ -599,9 +600,16 @@ export const letter_versions = pgTable(
 		source: varchar({ length: 255 }).notNull(),
 		ai_chat: integer(),
 		ai_feedback: text(),
-		user_request: text()
+		user_request: text(),
+		/** The version the applicant is satisfied with, one per text. */
+		final: boolean().default(false).notNull(),
+		/** The day this version went out. Kept when a later one is written. */
+		sent_on: date()
 	},
 	(table) => [
+		uniqueIndex('letter_versions_one_final')
+			.on(table.letter)
+			.where(sql`${table.final}`),
 		index('letter_versions_ai_chat_idx').on(table.ai_chat),
 		foreignKey({
 			columns: [table.ai_chat],
@@ -628,9 +636,16 @@ export const question_versions = pgTable(
 		source: varchar({ length: 255 }).notNull(),
 		ai_chat: integer(),
 		ai_feedback: text(),
-		user_request: text()
+		user_request: text(),
+		/** The version the applicant is satisfied with, one per text. */
+		final: boolean().default(false).notNull(),
+		/** The day this version went out. Kept when a later one is written. */
+		sent_on: date()
 	},
 	(table) => [
+		uniqueIndex('question_versions_one_final')
+			.on(table.question)
+			.where(sql`${table.final}`),
 		index('question_versions_ai_chat_idx').on(table.ai_chat),
 		foreignKey({
 			columns: [table.ai_chat],

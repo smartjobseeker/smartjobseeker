@@ -11,6 +11,8 @@
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
 	import ConfirmModal from '../../../../profile/components/ConfirmModal.svelte';
 	import { LETTER_TYPE_LABELS, letterLabel } from '#lib/texts/letter-label.ts';
+	import TextStatus from '../../../components/TextStatus.svelte';
+	import { letterHasMarks, markedEntries, textStatus } from '#lib/texts/text-marks.ts';
 	import { textEditor, turnLabels } from '../../../../components/text-editor';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -132,11 +134,16 @@
 		return result.letterId;
 	}
 
+	// A cheat sheet is never finished or sent: one of its versions is in use.
+	let marks = $derived(letterHasMarks(letter.letter_type));
+	let status = $derived(textStatus(letter.content, markedEntries(conversation)));
+
 	const editor = textEditor({
 		api: 'letters',
 		id: () => letter.id,
 		page: (id) => `/applications/${appId}/texts/${id}`,
 		noun: () => typeLabel.toLowerCase(),
+		marks: () => marks,
 		conversation: () => conversation,
 		aiChatId: () => letter.ai_chat_id,
 		ensureExists: ensureLetterExists,
@@ -197,15 +204,7 @@
 				</form>
 			{/if}
 			<div class="mt-1 flex items-center gap-3">
-				<span
-					class="rounded-full px-2 py-0.5 text-xs capitalize {letter.status === 'ready'
-						? 'bg-[var(--dash-success-light)] text-[var(--dash-success)]'
-						: letter.status === 'sent'
-							? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
-							: 'bg-[var(--dash-bg)] text-[var(--dash-text-muted)]'}"
-				>
-					{letter.status}
-				</span>
+				{#if marks && status !== 'empty'}<TextStatus {status} />{/if}
 				{#if letter.date_updated || letter.date_created}
 					<span class="text-sm text-[var(--dash-text-secondary)]">
 						{formatDate(letter.date_updated || letter.date_created)}
@@ -282,6 +281,7 @@
 			{...editor.steps(data.assistantWrites)}
 			currentContent={letter.content}
 			applyNoun={typeLabel.toLowerCase()}
+			sentByHand={letter.letter_type !== 'email'}
 			autoMode={true}
 			generating={data.generating}
 			draftSource={{

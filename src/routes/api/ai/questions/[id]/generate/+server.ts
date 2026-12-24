@@ -33,19 +33,16 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	}
 
 	// Optional body:
-	//  - { commit: false } — draft flow: don't write the answer column.
 	//  - { mode } — which AI step to run (the timeline editor's first turn).
 	//  - { instructions } — the applicant's brief for this turn.
-	// An absent body keeps the defaults (commit + generate), so the list-page
-	// one-shot is unchanged.
+	// An absent body keeps the defaults (generate).
 	const body = await request.json().catch(() => ({}));
-	const { commit, mode, instructions } = parseBody(questionGenerateSchema, body);
+	const { mode, instructions } = parseBody(questionGenerateSchema, body);
 
 	await requireCredits(user.id, 5);
 
 	const result = await trackGeneration('question', questionId, mode, () =>
 		generateApplicationQuestionAnswer(questionId, {
-			commitAnswer: commit,
 			mode,
 			instructions
 		})

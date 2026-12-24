@@ -1,9 +1,11 @@
+import { deserialize } from '$app/forms';
 import { refreshAll } from '$app/navigation';
 import type {
 	ConversationEntry,
 	DeleteScope,
 	TurnLabels
 } from '#lib/server/ai-chat/entity-versions.ts';
+import type { VersionMark } from '#lib/texts/text-marks.ts';
 import { type AssistantRequest, assistantRequest } from '#lib/texts/assistant-requests.ts';
 import { askAssistant, openAssistant } from './agent-chat-state.svelte';
 
@@ -31,6 +33,8 @@ export interface TextEditorOptions {
 	aiChatId: () => number | null;
 	/** Make the text first where it may not be there yet, and give its id. */
 	ensureExists?: () => Promise<number>;
+	/** Whether its versions are marked final and sent ($lib/texts/text-marks.ts). Default no. */
+	marks?: () => boolean;
 	/** A draft was asked for. */
 	onDraft?: () => void;
 }
@@ -60,9 +64,15 @@ export function textEditor(options: TextEditorOptions) {
 			headers: { 'x-sveltekit-action': 'true' },
 			body
 		});
-		const result = await res.json().catch(() => null);
+		const result = await res
+			.text()
+			.then(deserialize)
+			.catch(() => null);
 		if (result?.type !== 'success') {
-			throw new Error("That change couldn't be saved. Please try again.");
+			const reason = result?.type === 'failure' ? result.data?.error : null;
+			throw new Error(
+				typeof reason === 'string' ? reason : "That change couldn't be saved. Please try again."
+			);
 		}
 	}
 
@@ -78,12 +88,6 @@ export function textEditor(options: TextEditorOptions) {
 
 	const steps = {
 		onSaveVersion,
-
-		/** Make a version the live text, without removing the ones after it. */
-		async onApplyVersion(content: string) {
-			await postAction(options.id(), 'applyVersion', { content });
-			await refreshAll();
-		},
 
 		/** Remove one entry, and what follows it. 'response' keeps the message that asked for it. */
 		async onDelete(versionId: number, scope: DeleteScope) {
@@ -133,6 +137,17 @@ export function textEditor(options: TextEditorOptions) {
 		}
 	};
 
+	/** Make a version the live text, without removing the ones after it. */
+	async function onApplyVersion(content: string) {
+		await postAction(options.id(), 'applyVersion', { content });
+		await refreshAll();
+	}
+
+	async function onMarkVersion(versionId: number, mark: VersionMark) {
+		await postAction(options.id(), 'markVersion', { versionId: String(versionId), mark });
+		await refreshAll();
+	}
+
 	/** The assistant in place of the page's own AI. It writes onto a row, so there is one first. */
 	const assistantSteps = {
 		async onAskAssistant(request: AssistantRequest) {
@@ -148,8 +163,14 @@ export function textEditor(options: TextEditorOptions) {
 
 	return {
 		save: onSaveVersion,
+		/** Put a version in use, for a page with something to ask first. */
+		applyVersion: onApplyVersion,
 		/** The timeline's callbacks. `assistantWrites` is the page data's: see `textTimeline`. */
-		steps: (assistantWrites: boolean) => (assistantWrites ? { ...steps, ...assistantSteps } : steps)
+		steps: (assistantWrites: boolean) => ({
+			...steps,
+			...(options.marks?.() ? { onMarkVersion } : { onApplyVersion }),
+			...(assistantWrites ? assistantSteps : {})
+		})
 	};
 }
 

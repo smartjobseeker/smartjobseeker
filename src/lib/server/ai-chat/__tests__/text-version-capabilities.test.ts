@@ -233,13 +233,16 @@ describe('what it writes', () => {
 });
 
 describe('what it tells the agent afterwards', () => {
-	it('says the letter has not changed', () => {
+	it('calls a letter a draft, and says a story has not changed', () => {
 		const note = letterVerb.appliedNote?.(LETTER, {
 			name: 'letter',
 			path: '/applications/44/texts/3'
 		});
 		expect(note).toContain('/applications/44/texts/3');
-		expect(note).toMatch(/has changed yet/);
+		expect(note).toMatch(/new draft .* not a finished letter/);
+		expect(TEXT_CAPABILITIES.add_story_version.appliedNote?.(LETTER, null)).toMatch(
+			/has changed yet/
+		);
 		expect(note).not.toMatch(/\bupdated\b(?!\.)/i);
 	});
 

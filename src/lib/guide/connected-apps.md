@@ -57,6 +57,6 @@ stops working at once. Each key shows which app last used it, and when.
 ## What it can't do
 
 A connected app can write a **new version** of a cover letter, answer, story or
-cheat sheet, or start a new empty one. Your text only changes when you pick that
-version. Running job searches, exporting PDFs, salary prep, share links, and
+cheat sheet, or start a new empty one. It overwrites nothing: you pick the version
+you want, and a letter or answer you marked final stays as it is. Running job searches, exporting PDFs, salary prep, share links, and
 import and export stay yours to do in the app.

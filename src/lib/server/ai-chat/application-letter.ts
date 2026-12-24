@@ -12,6 +12,7 @@ import { letterQuery } from './relevance-queries';
 import { LETTER_PROFILE_FIELDS } from './profile-fields';
 import { ensureBaselineVersion, LETTER_VERSIONS, recordVersion } from './entity-versions';
 import { replyToText } from '#lib/server/texts/letter-email.ts';
+import { letterHasMarks } from '#lib/texts/text-marks.ts';
 /**
  * Map letter types to their corresponding AI chat prompt request types
  */
@@ -256,8 +257,12 @@ export async function generateApplicationLetter(
 		};
 
 		// "generate" always writes a draft; "auto" writes one only when the model
-		// produced text (it returns null when it chose to advise instead).
-		if (mode === 'generate' || (mode === 'auto' && letterContent)) {
+		// produced text (it returns null when it chose to advise instead). The text
+		// of a letter whose versions carry marks follows those (recordVersion below).
+		if (
+			!letterHasMarks(letterType) &&
+			(mode === 'generate' || (mode === 'auto' && letterContent))
+		) {
 			updateData.content = letterContent;
 		}
 

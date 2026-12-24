@@ -38,6 +38,7 @@
 import { db } from '#lib/server/db/index.ts';
 import { and, desc, eq } from 'drizzle-orm';
 import { application_status_log, applications } from '#lib/server/db/schema.ts';
+import { markApplicationTextsSent } from '#lib/server/texts/version-marks.ts';
 import {
 	blankRound,
 	canEndUnsent,
@@ -339,6 +340,9 @@ export async function writeApplicationStatus(
 			date_updated: now
 		})
 		.where(and(eq(applications.id, applicationId), eq(applications.profile_id, profileId)));
+
+	// Its letters and answers went out with it, as they read now.
+	if (appliedDateSet) await markApplicationTextsSent(applicationId, appliedDateSet);
 
 	if (!isLoggedChange(before, after) && !next.description) {
 		return { from: existing.status, logId: null, replaced: false, appliedDateSet };

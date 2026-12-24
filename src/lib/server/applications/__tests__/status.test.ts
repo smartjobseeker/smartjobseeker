@@ -77,6 +77,9 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 	}
 }));
 
+const markTextsSent = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/texts/version-marks.ts', () => ({ markApplicationTextsSent: markTextsSent }));
+
 import {
 	RELABELLED_STATUSES,
 	revertApplicationStatus,
@@ -272,12 +275,16 @@ describe('writeApplicationStatus', () => {
 		// mode, and a Date is serialized in the server's timezone.
 		expect(written()?.application_sent_date).toBe(TODAY);
 		expect(result?.appliedDateSet).toBe(TODAY);
+		// Its letters and answers went out that day too.
+		expect(markTextsSent).toHaveBeenCalledExactlyOnceWith(APP, TODAY);
 	});
 
 	it('leaves a date the applicant typed alone', async () => {
+		markTextsSent.mockClear();
 		await writeApplicationStatus(APP, PROFILE, move());
 
 		expect(written()).not.toHaveProperty('application_sent_date');
+		expect(markTextsSent).not.toHaveBeenCalled();
 	});
 
 	it('does not date an application that ended before it went out', async () => {

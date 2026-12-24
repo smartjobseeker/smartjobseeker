@@ -832,7 +832,8 @@ Stories page), and interview cheat sheets (on its Cheat Sheets page).
 Each is a text with an append-only timeline of versions beside it. The
 applicant uses the version they want from that timeline and the others stay as
 history, which is why a version written by you changes nothing until they use
-it. Never suggest deleting a version: a delete there removes every version after
+it. On letters and answers the newest version counts as a draft until they mark
+one final: "status" says "draft", "final" or "sent". Never suggest deleting a version: a delete there removes every version after
 it too.
 
 Two fields decide what is worth doing:

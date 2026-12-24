@@ -94,9 +94,11 @@ async function copyHistory(
 ): Promise<void> {
 	const table = sql.identifier(HISTORY[parent]);
 	const column = sql.identifier(parent);
+	// A letter's and an answer's versions have marks, which say which one is the text.
+	const marks = parent === 'letter' || parent === 'question' ? sql`, final, sent_on` : sql``;
 	await tx.execute(sql`
-		INSERT INTO ${table} (date_created, ${column}, content, source, ai_feedback, user_request)
-		SELECT date_created, ${targetId}, content, source, ai_feedback, user_request
+		INSERT INTO ${table} (date_created, ${column}, content, source, ai_feedback, user_request${marks})
+		SELECT date_created, ${targetId}, content, source, ai_feedback, user_request${marks}
 		FROM ${table}
 		WHERE ${column} = ${sourceId}
 		ORDER BY id

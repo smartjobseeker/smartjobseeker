@@ -8,6 +8,8 @@
 	import Card from '../../../../../components/Card.svelte';
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
+	import TextStatus from '../../../../components/TextStatus.svelte';
+	import { markedEntries, textStatus } from '#lib/texts/text-marks.ts';
 	import { refreshAfterSave, textEditor, turnLabels } from '../../../../../components/text-editor';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -39,6 +41,8 @@
 		questionText.trim() !== savedQuestionText && questionText.trim().length > 0
 	);
 
+	let status = $derived(textStatus(question.answer, markedEntries(conversation)));
+
 	const placeholder = 'Write or paste your answer here…';
 
 	const editor = textEditor({
@@ -46,6 +50,7 @@
 		id: () => data.question.id,
 		page: (id) => `/applications/${appId}/texts/questions/${id}`,
 		noun: () => 'answer',
+		marks: () => true,
 		conversation: () => conversation,
 		aiChatId: () => question.ai_chat_id
 	});
@@ -90,6 +95,8 @@
 			</div>
 		</form>
 	</Card>
+
+	{#if status !== 'empty'}<TextStatus {status} />{/if}
 
 	<!-- Per text: its draft and open editor are its own. -->
 	{#key question.id}

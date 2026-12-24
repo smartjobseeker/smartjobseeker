@@ -1,12 +1,17 @@
 import type { PageServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { eq, desc, asc } from 'drizzle-orm';
+import { eq, desc, asc, isNotNull } from 'drizzle-orm';
 import {
 	applications as applicationsTable,
 	application_letters,
-	application_questions
+	application_questions,
+	letter_versions,
+	question_versions
 } from '#lib/server/db/schema.ts';
+
+/** What a text's status is read from ($lib/texts/text-marks.ts). */
+const MARKS = { id: true, final: true, sent_on: true } as const;
 
 export const load: PageServerLoad = async ({ parent, url }) => {
 	const layoutData = await parent();
@@ -23,10 +28,16 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		with: {
 			job: true,
 			application_letters: {
-				orderBy: desc(application_letters.date_created)
+				orderBy: desc(application_letters.date_created),
+				with: {
+					letter_versions: { where: isNotNull(letter_versions.content), columns: MARKS }
+				}
 			},
 			application_questions: {
-				orderBy: asc(application_questions.sort)
+				orderBy: asc(application_questions.sort),
+				with: {
+					question_versions: { where: isNotNull(question_versions.content), columns: MARKS }
+				}
 			}
 		},
 		orderBy: desc(applicationsTable.date_updated)

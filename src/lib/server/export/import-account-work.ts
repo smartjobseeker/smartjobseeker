@@ -58,6 +58,10 @@ import {
 } from './export-columns';
 import { listOf, restored } from './export-rows';
 import { entityAtPosition } from './entity-map';
+import { LETTER_VERSIONS, QUESTION_VERSIONS } from '#lib/server/ai-chat/entity-versions.ts';
+import { markedVersions, setFinalVersion } from '#lib/server/texts/version-marks.ts';
+import { letterHasMarks, liveVersion } from '#lib/texts/text-marks.ts';
+import { sameText } from '#lib/utils/same-text.ts';
 import { isContactRole, normalisePersonName } from '#lib/people.ts';
 import type { CreatedTranslationIds } from './import-translations';
 import type { ExportedApplication, ExportedArchiveFile } from './types';
@@ -105,6 +109,22 @@ export async function importTextHistory(
 			[parent]: parentId
 		} as never);
 	}
+}
+
+/**
+ * Mark the version a letter or an answer says, for an export from before the
+ * marks. Its text could be an older version than the newest, or one its history
+ * does not hold, and the next write to it would replace it with the newest.
+ */
+async function keepText(kind: 'letter' | 'question', id: number, text: unknown): Promise<void> {
+	if (typeof text !== 'string' || !text.trim()) return;
+	const vt = kind === 'letter' ? LETTER_VERSIONS : QUESTION_VERSIONS;
+	const versions = await markedVersions(vt, id);
+	const live = liveVersion(versions);
+	if (!live || sameText(live.content, text)) return;
+	const said = versions.findLast((v) => sameText(v.content, text));
+	if (said) await setFinalVersion(vt, id, said.id);
+	else await importTextHistory(kind, id, [{ content: text, source: 'manual_edit' }]);
 }
 
 /** An archive file stored on this side, or null when the archive has no such file. */
@@ -271,6 +291,9 @@ export async function importApplication(
 			} as typeof application_letters.$inferInsert)
 			.returning({ id: application_letters.id });
 		await importTextHistory('letter', row.id, letter.history);
+		if (letterHasMarks(String(letter.letter_type ?? letter.type))) {
+			await keepText('letter', row.id, letter.content);
+		}
 		if (letter.reply_to_entry !== undefined || letter.sent_entry !== undefined) {
 			entryLinks.push({
 				letterId: row.id,
@@ -292,6 +315,7 @@ export async function importApplication(
 			} as typeof application_questions.$inferInsert)
 			.returning({ id: application_questions.id });
 		await importTextHistory('question', row.id, question.history);
+		await keepText('question', row.id, question.answer);
 	}
 
 	// Stage history first: a timeline entry can name the move it was written at.

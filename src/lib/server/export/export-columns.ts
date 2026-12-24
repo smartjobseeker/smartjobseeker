@@ -693,7 +693,6 @@ export const APPLICATION_LETTER_COLUMNS = {
 	letter_type: true,
 	title: true,
 	content: true,
-	status: true,
 	// The live AI thread: this instance's chat rows.
 	ai_chat_id: false,
 	ai_chat_response: false,
@@ -795,8 +794,8 @@ export const APPLICATION_PERSON_COLUMNS = {
 } as const satisfies Decided<typeof application_people>;
 
 /**
- * An earlier version of a text. The five history tables have the same columns
- * apart from the one naming their parent, so one list is held to all five.
+ * An earlier version of a text. The five history tables share these columns,
+ * so one list is held to all five.
  */
 const TEXT_VERSION = {
 	id: false,
@@ -808,12 +807,16 @@ const TEXT_VERSION = {
 	// The model call behind a version: this instance's chat rows.
 	ai_chat: false
 } as const;
+/** What a letter's and an answer's versions have besides: their marks. */
+const VERSION_MARK = { final: true, sent_on: true } as const;
 export const LETTER_VERSION_COLUMNS = {
 	...TEXT_VERSION,
+	...VERSION_MARK,
 	letter: false
 } as const satisfies Decided<typeof letter_versions>;
 export const QUESTION_VERSION_COLUMNS = {
 	...TEXT_VERSION,
+	...VERSION_MARK,
 	question: false
 } as const satisfies Decided<typeof question_versions>;
 export const STORY_VERSION_COLUMNS = {

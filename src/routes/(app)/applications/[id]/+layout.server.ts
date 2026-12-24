@@ -1,13 +1,14 @@
 import type { LayoutServerLoad } from './$types';
 import { error, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import { today } from '#lib/application-records.ts';
 import {
 	application_records,
 	application_status_log,
 	applications,
-	letter_versions
+	letter_versions,
+	question_versions
 } from '#lib/server/db/schema.ts';
 import { LETTER_ORDER, QUESTION_ORDER } from '#lib/server/texts/text-order.ts';
 import { peopleForApplication, profilePeople } from '#lib/server/applications/people.ts';
@@ -43,12 +44,19 @@ export const load: LayoutServerLoad = async ({ parent, params }) => {
 				with: {
 					letter_versions: {
 						orderBy: asc(letter_versions.id),
-						columns: { id: true, source: true, content: true }
+						columns: { id: true, source: true, content: true, final: true, sent_on: true }
 					}
 				}
 			},
 			application_questions: {
-				orderBy: QUESTION_ORDER
+				orderBy: QUESTION_ORDER,
+				with: {
+					// For the text's status, which the ones holding an answer decide.
+					question_versions: {
+						where: isNotNull(question_versions.content),
+						columns: { id: true, final: true, sent_on: true }
+					}
+				}
 			},
 			application_status_logs: {
 				orderBy: desc(application_status_log.date_created)

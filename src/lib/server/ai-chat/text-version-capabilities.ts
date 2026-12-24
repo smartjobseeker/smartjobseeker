@@ -19,6 +19,10 @@
  * authored prose would earn. The propose-then-confirm step is not bolted on
  * here; it is the mechanism the feature already had.
  *
+ * On a letter or an answer the version is its draft from then on, unless the
+ * applicant marked one final (`$lib/texts/text-marks.ts`). It still overwrites
+ * nothing: every earlier version stays, and one click makes any of them the text.
+ *
  * ## Generated, for the reason the profile sections are
  *
  * Four kinds, one verb, one shape: read the text, append a version, say where
@@ -188,11 +192,12 @@ function contractFor(kind: TextKind): string {
 
 	return `${subjectFor(kind)}
 
-**This does not change the ${noun}.** It adds a version to the ${noun}'s
-timeline, where the applicant compares it against what is there now and uses it
-or leaves it. Until they use it, the ${noun} says exactly what it said before.
+**This replaces nothing.** It adds a version to the timeline, where the
+applicant compares it with the earlier ones and picks the one they want. On an
+application's letters and answers the newest version is the draft until they
+mark one final; any other text says what it said until they use the version.
 Report it that way: you wrote a version for them to look at, not a ${noun} you
-have updated.
+have finished or updated.
 
 **Never suggest deleting a version, in "${note}" or anywhere else.** Unused
 versions stay as history they can go back to, and a delete there is a rewind: it
@@ -349,12 +354,18 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 		// on anything. An agent that reports a version as an updated letter has
 		// told the applicant something false about their own application.
 		appliedNote: (target, page) =>
-			`Nothing on the ${def.noun} has changed yet. This is a new version waiting in ` +
-			`the timeline for "${target.label}"${page ? ` (${page.path})` : ''}, where the ` +
-			`applicant compares it with what is there now and uses it or leaves it. Tell them ` +
-			`it is waiting and what you changed — not that their ${def.noun} has been updated. ` +
-			`And never tell them to delete another version: deleting one also deletes every ` +
-			`version after it.`,
+			def.versions.marks
+				? `This is a new draft in the timeline for "${target.label}"` +
+					`${page ? ` (${page.path})` : ''}, not a finished ${def.noun}: the applicant ` +
+					`compares it with the earlier versions and marks one final. Tell them it is there ` +
+					`and what you changed. And never tell them to delete another version: deleting ` +
+					`one also deletes every version after it.`
+				: `Nothing on the ${def.noun} has changed yet. This is a new version waiting in ` +
+					`the timeline for "${target.label}"${page ? ` (${page.path})` : ''}, where the ` +
+					`applicant compares it with what is there now and uses it or leaves it. Tell them ` +
+					`it is waiting and what you changed — not that their ${def.noun} has been updated. ` +
+					`And never tell them to delete another version: deleting one also deletes every ` +
+					`version after it.`,
 
 		/**
 		 * The same fact, said to the applicant — and asked afresh, because it
@@ -381,6 +392,11 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 			}
 
 			const proposed = normalizeForKind(kind, String(fields[content] ?? '').trim());
+			if (row.marks) {
+				return proposed && sameText(proposed, row.committed ?? '')
+					? `Your ${def.noun} says this now. Your other versions are still in the timeline for "${target.label}"${where}.`
+					: `This version is in the timeline for "${target.label}"${where}. Another one is your ${def.noun} now.`;
+			}
 			if (proposed && sameText(proposed, row.committed ?? '')) {
 				return `Your ${def.noun} says this now — the version was taken from the timeline for "${target.label}"${where}.`;
 			}

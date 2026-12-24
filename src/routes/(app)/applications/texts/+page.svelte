@@ -17,6 +17,8 @@
 	import ItemCard from '../../profile/components/ItemCard.svelte';
 	import EntryMeta from '../../profile/components/EntryMeta.svelte';
 	import FilterTabs from '../../components/FilterTabs.svelte';
+	import TextStatus from '../components/TextStatus.svelte';
+	import { letterHasMarks, textStatus } from '#lib/texts/text-marks.ts';
 	import { letterLabel } from '#lib/texts/letter-label.ts';
 
 	let { data }: { data: PageData } = $props();
@@ -39,6 +41,12 @@
 		return item.itemType === 'letter'
 			? resolve('/(app)/applications/[id]/texts/[letterId]', { id, letterId: String(item.id) })
 			: resolve('/(app)/applications/[id]/texts/questions/[qid]', { id, qid: String(item.id) });
+	}
+
+	/** Null for a cheat sheet, which has no marks. */
+	function statusOf(item: (typeof items)[0]) {
+		if (item.itemType === 'question') return textStatus(item.answer, item.question_versions);
+		return letterHasMarks(item.letter_type) ? textStatus(item.content, item.letter_versions) : null;
 	}
 
 	function formatDate(date: Date | string | null): string {
@@ -101,17 +109,9 @@
 					{/snippet}
 
 					{#snippet badges()}
-						{#if item.itemType === 'letter'}
-							<span
-								class="ml-2 rounded-full px-2 py-0.5 align-middle text-xs font-normal capitalize {item.status ===
-								'ready'
-									? 'bg-[var(--dash-success-light)] text-[var(--dash-success)]'
-									: item.status === 'sent'
-										? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
-										: 'bg-[var(--dash-bg)] text-[var(--dash-text-muted)]'}"
-							>
-								{item.status}
-							</span>
+						{@const status = statusOf(item)}
+						{#if status && status !== 'empty'}
+							<span class="ml-2"><TextStatus {status} /></span>
 						{/if}
 					{/snippet}
 
@@ -125,8 +125,11 @@
 					{/snippet}
 
 					{#snippet meta()}
-						{#if item.itemType === 'question'}
-							<EntryMeta counts={[]} missing={item.answer ? null : 'Not answered yet'} />
+						{#if statusOf(item) === 'empty'}
+							<EntryMeta
+								counts={[]}
+								missing={item.itemType === 'question' ? 'Not answered yet' : 'Not written yet'}
+							/>
 						{/if}
 					{/snippet}
 				</ItemCard>

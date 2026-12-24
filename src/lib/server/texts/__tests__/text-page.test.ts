@@ -14,6 +14,7 @@ vi.mock('#lib/server/profile/selected-profile.ts', () => ({
 const engine = vi.hoisted(() => ({
 	deleteVersionEntry: vi.fn(),
 	ensureBaselineVersion: vi.fn(),
+	latestContent: vi.fn(),
 	recordVersionIfChanged: vi.fn(),
 	scoreVersionUse: vi.fn(),
 	trimVersionsAfter: vi.fn()
@@ -24,16 +25,24 @@ vi.mock('#lib/server/ai-chat/entity-versions.ts', async (importOriginal) => ({
 }));
 const drafts = vi.hoisted(() => ({ clearSavedDraft: vi.fn(), readDraft: vi.fn() }));
 vi.mock('../text-drafts', () => drafts);
+const marks = vi.hoisted(() => ({ markVersion: vi.fn() }));
+vi.mock('../version-marks', () => marks);
 const setThread = vi.fn();
 vi.mock('../profile-texts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../profile-texts')>()),
 	setTextThread: (...a: unknown[]) => setThread(...a)
 }));
 
+import { SentVersionError } from '#lib/server/ai-chat/entity-versions.ts';
 import { TEXT_KINDS, type TextKind } from '../profile-texts';
 import { versionActions } from '../text-page';
 
-let row: { id: number; applicationId: number | null; committed: string | null } | null;
+let row: {
+	id: number;
+	applicationId: number | null;
+	committed: string | null;
+	marks?: boolean;
+} | null;
 const setText = vi.fn();
 
 beforeEach(() => {
@@ -49,7 +58,7 @@ beforeEach(() => {
 });
 
 function run(
-	action: 'save' | 'applyVersion' | 'deleteEntry',
+	action: 'save' | 'applyVersion' | 'markVersion' | 'deleteEntry',
 	fields: Record<string, string>,
 	{ kind = 'post' as TextKind, params = { id: '3' } as Record<string, string>, user = true } = {}
 ) {
@@ -67,16 +76,17 @@ function run(
 }
 
 describe('whose text it is', () => {
-	it.each(['save', 'applyVersion', 'deleteEntry'] as const)(
+	it.each(['save', 'applyVersion', 'markVersion', 'deleteEntry'] as const)(
 		'%s writes nothing for a stranger, a missing text or someone signed out',
 		async (action) => {
-			const fields = { content: 'New.', versionId: '5' };
+			const fields = { content: 'New.', versionId: '5', mark: 'final' };
 			expect(await run(action, fields, { user: false })).toMatchObject({ status: 401 });
 			expect(await run(action, fields, { params: { id: 'x' } })).toMatchObject({ status: 400 });
 			selected.mockResolvedValue(13);
 			expect(await run(action, fields)).toMatchObject({ status: 404 });
 			expect(setText).not.toHaveBeenCalled();
 			expect(engine.deleteVersionEntry).not.toHaveBeenCalled();
+			expect(marks.markVersion).not.toHaveBeenCalled();
 		}
 	);
 
@@ -167,5 +177,58 @@ describe('applyVersion and deleteEntry', () => {
 		engine.deleteVersionEntry.mockResolvedValue({ existed: false });
 		expect(await run('deleteEntry', { versionId: '9' })).toMatchObject({ status: 404 });
 		expect(setThread).not.toHaveBeenCalled();
+	});
+});
+
+describe('a letter, whose text follows its versions’ marks', () => {
+	const letter = { kind: 'letter' as const, params: { id: '16', letterId: '3' } };
+	beforeEach(() => {
+		row = { id: 3, applicationId: 16, committed: 'The final one.', marks: true };
+		engine.latestContent.mockResolvedValue('A newer draft.');
+	});
+
+	it('saves a draft against the newest version, and leaves the text to the marks', async () => {
+		expect(await run('save', { content: 'The final one.' }, letter)).toEqual({ success: true });
+		expect(engine.recordVersionIfChanged.mock.calls[0][1]).toMatchObject({
+			newContent: 'The final one.',
+			previousContent: 'A newer draft.'
+		});
+		expect(setText).not.toHaveBeenCalled();
+		expect(await run('save', { content: ' ' }, letter)).toMatchObject({ status: 400 });
+	});
+
+	it('marks a version, and the text of a letter that has none yet', async () => {
+		marks.markVersion.mockResolvedValue(true);
+		await run('markVersion', { versionId: '9', mark: 'final' }, letter);
+		await run('markVersion', { versionId: '-1', mark: 'sent' }, letter);
+		const { versions } = TEXT_KINDS.letter;
+		expect(marks.markVersion.mock.calls).toEqual([
+			[versions, 3, 9, 'final', 'The final one.'],
+			[versions, 3, null, 'sent', 'The final one.']
+		]);
+
+		marks.markVersion.mockResolvedValue(false);
+		expect(await run('markVersion', { versionId: '9', mark: 'final' }, letter)).toMatchObject({
+			status: 404
+		});
+	});
+
+	it('takes no other mark, and none on a text without them', async () => {
+		expect(await run('markVersion', { versionId: '9', mark: 'best' }, letter)).toMatchObject({
+			status: 400
+		});
+		row = { ...row!, marks: false };
+		expect(await run('markVersion', { versionId: '9', mark: 'final' }, letter)).toMatchObject({
+			status: 400
+		});
+		expect(marks.markVersion).not.toHaveBeenCalled();
+	});
+
+	it('says why a version that was sent is not deleted', async () => {
+		engine.deleteVersionEntry.mockRejectedValue(new SentVersionError());
+		expect(await run('deleteEntry', { versionId: '9' }, letter)).toMatchObject({
+			status: 409,
+			data: { error: expect.stringContaining('Not sent') }
+		});
 	});
 });

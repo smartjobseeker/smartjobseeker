@@ -333,3 +333,62 @@ describe('ConversationTimeline with a stored draft', () => {
 		expect(server.draft).toBeNull();
 	});
 });
+
+describe('ConversationTimeline marks', () => {
+	const marked = (...versions: Partial<ConversationEntry>[]) =>
+		versions.map((v, i) => turn({ type: 'manual_edit', content: `Text ${i + 1}.`, ...v }));
+	const button = (name: string) => screen.queryByRole('button', { name });
+
+	it('marks a draft final, and a final one sent or a draft again', async () => {
+		const onMarkVersion = vi.fn(async () => {});
+		const [draft] = marked({});
+		const { unmount } = renderTimeline([draft], { onMarkVersion });
+		expect(button('Mark as sent')).toBeNull();
+		await fireEvent.click(button('Mark as final')!);
+		expect(onMarkVersion).toHaveBeenLastCalledWith(draft.versionId, 'final');
+		unmount();
+
+		renderTimeline([{ ...draft, final: true }], { onMarkVersion });
+		expect(screen.getByText('Final')).toBeTruthy();
+		await fireEvent.click(button('Mark as sent')!);
+		expect(onMarkVersion).toHaveBeenLastCalledWith(draft.versionId, 'sent');
+		await waitFor(() => expect(button('Not final')).toHaveProperty('disabled', false));
+		await fireEvent.click(button('Not final')!);
+		expect(onMarkVersion).toHaveBeenLastCalledWith(draft.versionId, 'draft');
+	});
+
+	it('leaves sending an email to its own page', () => {
+		renderTimeline(marked({ final: true }), { onMarkVersion: vi.fn(), sentByHand: false });
+		expect(button('Mark as sent')).toBeNull();
+		expect(button('Not final')).toBeTruthy();
+	});
+
+	it('says which version is the text when a newer draft follows it', () => {
+		renderTimeline(marked({ final: true }, {}), { onMarkVersion: vi.fn() });
+		expect(screen.getByText(/Version 1 is final, so that is your answer now/)).toBeTruthy();
+	});
+
+	it('keeps a sent version: no delete from there back, and an edit is added after it', async () => {
+		renderTimeline(marked({}, { sentOn: '2026-12-24' }, {}), {
+			onMarkVersion: vi.fn(),
+			onDelete: vi.fn()
+		});
+		await fireEvent.click(screen.getByRole('button', { name: /Show full conversation/ }));
+		expect(screen.getByText(/Sent Dec 24, 2026/)).toBeTruthy();
+		const deletes = screen.getAllByRole('button', { name: 'Delete version' });
+		expect(deletes.map((b) => (b as HTMLButtonElement).disabled)).toEqual([true, true, false]);
+
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+		expect(screen.queryByRole('button', { name: 'Save & continue here' })).toBeNull();
+	});
+
+	it('shows a story, which has no marks, by the version in use', () => {
+		renderTimeline(marked({}, {}), {
+			onApplyVersion: vi.fn(),
+			currentContent: 'Text 2.',
+			applyNoun: 'story'
+		});
+		expect(screen.getByText('In use')).toBeTruthy();
+		expect(button('Mark as final')).toBeNull();
+	});
+});

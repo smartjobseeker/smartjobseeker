@@ -115,7 +115,6 @@ async function main() {
 			application_id: application.id,
 			letter_type: 'cover_letter',
 			content: LETTER_TEXT,
-			status: 'draft',
 			date_created: new Date()
 		})
 		.returning({ id: application_letters.id });
@@ -477,7 +476,7 @@ async function main() {
 		);
 
 		// The pair the create exists for: the question, then its answer as a
-		// version, and the question still unanswered until the applicant takes it.
+		// version, which is the draft answer until the applicant marks one final.
 		if (asked[0]) {
 			const answered = await callTool(
 				'add_question_version',
@@ -498,7 +497,10 @@ async function main() {
 				.select({ answer: application_questions.answer })
 				.from(application_questions)
 				.where(eq(application_questions.id, asked[0].id));
-			check('THE QUESTION STILL HAS NO ANSWER until they take one', afterAnswer?.answer == null);
+			check(
+				'and is the draft answer, nothing being final',
+				afterAnswer?.answer === 'Four weeks from signing.'
+			);
 		}
 
 		/* --- the write, and what it must not touch -------------------------- */
@@ -516,8 +518,8 @@ async function main() {
 		);
 		check('a version is written directly on a write key', wrote.isError === undefined);
 		check(
-			'and the result does not claim the letter changed',
-			text(wrote).includes('has changed yet')
+			'and the result calls it a draft, not a finished letter',
+			text(wrote).includes('not a finished letter')
 		);
 
 		const [afterWrite] = await db
@@ -525,9 +527,9 @@ async function main() {
 			.from(application_letters)
 			.where(eq(application_letters.id, letter.id));
 		check(
-			'THE LETTER ITSELF IS UNTOUCHED',
-			afterWrite.content === LETTER_TEXT,
-			afterWrite.content === LETTER_TEXT ? '' : `became ${JSON.stringify(afterWrite.content)}`
+			'THE LETTER IS THE NEWEST DRAFT, nothing being final',
+			(afterWrite.content ?? '').includes('alone'),
+			`is ${JSON.stringify(afterWrite.content)}`
 		);
 
 		const trail = await db
@@ -548,7 +550,7 @@ async function main() {
 		const nowWaiting = text(
 			await callTool('list_texts', { profile_id: profileId, kind: 'letter' }, KEY)
 		);
-		check('the list now says a version is waiting', nowWaiting.includes('NOT taken yet'));
+		check('the list says the letter is a draft', /draft/i.test(nowWaiting));
 
 		const again = await callTool(
 			'add_letter_version',
@@ -623,12 +625,12 @@ async function main() {
 		const summaries = await listProfileTexts(profileId, { kind: 'letter', limit: 50 });
 		const summary = summaries.find((row) => row.id === letter.id);
 		check(
-			'the reader reports the waiting version rather than the saved letter',
-			summary?.latest_is_current === false && summary?.versions === 2,
+			'the reader reports the draft as the letter',
+			summary?.status === 'draft' && summary?.latest_is_current && summary?.versions === 2,
 			`${summary?.versions} versions`
 		);
 		check(
-			'and points at the page it is waiting on',
+			'and points at its page',
 			summary?.path === `/applications/${application.id}/texts/${letter.id}`
 		);
 	} finally {

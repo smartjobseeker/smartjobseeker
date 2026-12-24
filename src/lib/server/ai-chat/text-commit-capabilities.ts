@@ -9,6 +9,13 @@
  * recorded, linked, and decided by a person on `/data/ai-changes` under a
  * session of their own. There is still no tool here that approves anything.
  *
+ * ## Letters and answers: marking one final
+ *
+ * Their versions carry marks (`$lib/texts/text-marks.ts`). The newest is the
+ * text as a draft until the applicant marks one final, so on these two kinds
+ * the verb asks for that mark, and "which version is it now" is the final one.
+ * A letter of type `cheat_sheet` has no marks and works like the other kinds.
+ *
  * ## What this buys, since it is not "one fewer approval"
  *
  * It is the same number of decisions, in one place instead of four. Committing
@@ -43,6 +50,7 @@
  */
 
 import { buildConversation, readVersion, scoreVersionUse } from './entity-versions';
+import { markVersion, setFinalVersion } from '#lib/server/texts/version-marks.ts';
 import {
 	TEXT_KINDS,
 	TEXT_KIND_NAMES,
@@ -117,7 +125,7 @@ async function currentState(
 ): Promise<Record<string, unknown>> {
 	const field = textVersionFieldName(kind);
 	const row = await readOwnedText(kind, target.id, actor.profileId);
-	if (!row) return { [field]: null, text: '', versions: [] };
+	if (!row) return { [field]: null, text: '', marks: false, versions: [] };
 
 	const committed = normalizeForKind(kind, row.committed ?? '');
 	const trail = await buildConversation(TEXT_KINDS[kind].versions, target.id);
@@ -135,6 +143,16 @@ async function currentState(
 		at: entry.date ? entry.date.toISOString() : null
 	}));
 
+	if (row.marks) {
+		const final = withText.find((entry) => entry.final);
+		return {
+			[field]: final?.versionId ?? null,
+			text: row.committed ?? '',
+			marks: true,
+			versions
+		};
+	}
+
 	// The newest match, not the first. A text committed, revised and committed
 	// back has two versions holding the same words, and the badge sits on the
 	// later one.
@@ -149,6 +167,7 @@ async function currentState(
 		// newest version — that is what `add_<kind>_version` reports and the
 		// opposite of the question here.
 		text: row.committed ?? '',
+		marks: false,
 		versions
 	};
 }
@@ -157,7 +176,8 @@ function contractFor(kind: TextKind): string {
 	const { noun } = TEXT_KINDS[kind];
 	const field = textVersionFieldName(kind);
 
-	return `Make one version of a ${noun} the text it actually says.
+	return `Make one version of a ${noun} the text it actually says. On an application's
+letters and answers this marks it final.
 
 The counterpart to add_${kind}_version, which writes a version and changes
 nothing. This is the step that changes something, and it is the applicant's to
@@ -176,8 +196,9 @@ about. Not to tidy up after yourself: a version you wrote a moment ago and are
 now asking to commit in the same breath is one decision presented as two, and
 the applicant reads both.
 
-Check "latest_is_current" from list_texts first. True means the newest version
-is already what the ${noun} says and there is nothing here to do.`;
+Check "status" and "latest_is_current" from list_texts first. A version already
+final needs nothing. Without a status, true means the newest version is already
+what the ${noun} says and there is nothing here to do.`;
 }
 
 function capabilityFor(kind: TextKind): CapabilityDef {
@@ -225,12 +246,12 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 			const lines = versions.map(
 				(version) =>
 					`  - version ${version.id}: ${version.chars} characters, ${version.source}` +
-					`${version.id === live ? ' — this is what it says now' : ''}`
+					`${version.id === live ? (state.marks ? ' — marked final' : ' — this is what it says now') : ''}`
 			);
 
 			return (
 				`Versions of this ${def.noun}, oldest first:\n\n${lines.join('\n')}` +
-				(live === null
+				(live === null && !state.marks
 					? `\n\nNone of them is the text as it stands — it was edited without one.`
 					: '')
 			);
@@ -278,7 +299,9 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 			if (current[field] === versionId) {
 				return {
 					ok: false,
-					error: `Version ${versionId} is already what the ${def.noun} says.`
+					error: current.marks
+						? `Version ${versionId} is already final.`
+						: `Version ${versionId} is already what the ${def.noun} says.`
 				};
 			}
 
@@ -299,6 +322,8 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 
 			return {
 				text: typeof current.text === 'string' ? current.text : '',
+				// Which one was final, for the undo to give the mark back to.
+				...(current.marks ? { final_version_id: current[field] ?? null } : {}),
 				version_text: version?.content ?? '',
 				version_id: versionId
 			};
@@ -310,7 +335,12 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 		describeChanges: (_fields, previous): ProposedChange[] => {
 			const from = typeof previous.text === 'string' ? previous.text : '';
 			const to = typeof previous.version_text === 'string' ? previous.version_text : '';
-			if (sameText(from, to)) return [];
+			if (sameText(from, to)) {
+				// The newest draft, marked final: the text stays and its mark is new.
+				return 'final_version_id' in previous
+					? [{ field: 'status', label: 'Status', from: 'Draft', to: 'Final' }]
+					: [];
+			}
 
 			// One change and not two: an id moving from 2 to 4 is the mechanism,
 			// and the text is the decision. `field` is the render key only.
@@ -335,6 +365,12 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 				);
 			}
 
+			const row = await readOwnedText(kind, target.id, actor.profileId);
+			if (row?.marks) {
+				await markVersion(def.versions, target.id, versionId, 'final', row.committed);
+				return;
+			}
+
 			const text = normalizeForKind(kind, version.content ?? '');
 			await def.setText(target.id, actor.profileId, text);
 			scoreVersionUse(def.versions, target.id, text);
@@ -350,6 +386,21 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 			}
 
 			const text = typeof previous.text === 'string' ? previous.text : null;
+			const row = await readOwnedText(kind, target.id, actor.profileId);
+			if (row?.marks) {
+				const before = previous.final_version_id;
+				if (typeof before === 'number' || before === null) {
+					await setFinalVersion(def.versions, target.id, before);
+					return;
+				}
+				// Recorded before versions had marks: the one saying what it said.
+				const said = (await buildConversation(def.versions, target.id))
+					.filter((entry) => entry.content && sameText(entry.content, text))
+					.at(-1);
+				if (!said) throw new Error(`No version of this ${def.noun} says what it said before`);
+				await setFinalVersion(def.versions, target.id, said.versionId);
+				return;
+			}
 			await def.setText(target.id, actor.profileId, text || null);
 		}
 

@@ -47,6 +47,9 @@ words: "shorter", "mention my start date".
 
 Each time it writes, a **new version** appears on the page. It replaces nothing,
 so there's nothing to approve: compare the versions and use the one you like.
+On a letter or an answer you mark that one as final. When you mark the application
+as sent, its cover letter and answers are marked sent with it, so you can always
+see what the company has.
 You can still write or edit a version yourself, and **Review**
 asks your assistant what it thinks of the latest one.
 

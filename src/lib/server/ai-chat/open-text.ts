@@ -288,6 +288,7 @@ export async function resolveOpenText(
 			writtenBy: trail ? writtenBy(trail.latest.source) : null,
 			inUse: !!row.committed && sameText(text, row.committed),
 			usesOther: !!row.committed?.trim(),
+			marks: !!row.marks,
 			requests,
 			rules: about.rules
 		})
@@ -310,6 +311,8 @@ interface OpenTextView {
 	inUse: boolean;
 	/** Whether the text holds something else than the newest version. */
 	usesOther: boolean;
+	/** Whether its versions are marked final and sent ($lib/texts/text-marks.ts). */
+	marks: boolean;
 	requests: string[];
 	rules: WritingRules;
 }
@@ -328,11 +331,14 @@ export function renderOpenText(view: OpenTextView): string {
 				}`,
 				view.inUse || !view.version
 					? ''
-					: view.usesOther
-						? `The user has not picked this version as their ${noun} yet; an earlier one is in use. ` +
-							`A change they ask for is still a change to this one.`
-						: `The user has not picked this version as their ${noun} yet. A change they ask for ` +
-							`is a change to this one.`,
+					: view.marks
+						? `The user marked an earlier version as final. A change they ask for is still a ` +
+							`change to this one.`
+						: view.usesOther
+							? `The user has not picked this version as their ${noun} yet; an earlier one is in use. ` +
+								`A change they ask for is still a change to this one.`
+							: `The user has not picked this version as their ${noun} yet. A change they ask for ` +
+								`is a change to this one.`,
 				tooLong
 					? `It is ${text.length} characters, too long for you to rewrite whole. Read it with ` +
 						`read_text and give advice; the user edits it on the page.`
@@ -354,7 +360,7 @@ export function renderOpenText(view: OpenTextView): string {
 			: '',
 		`### Working on it
 
-You write this ${noun} with ${capability}, and this tool works differently from the ones that change a record. There is no card and nothing to approve: the version is added to the page as soon as you have replied, next to the earlier ones, and the user decides which one they use. So:
+You write this ${noun} with ${capability}, and this tool works differently from the ones that change a record. There is no card and nothing to approve: the version is added to the page as soon as you have replied, next to the earlier ones, and the user decides which one ${view.marks ? 'is final' : 'they use'}. So:
 - Asked to write it or change it, in whatever words, call ${capability} with the COMPLETE new text, once. Do not ask permission first, and never put the text in your reply: they read it on the page.
 - You can look things up only a few times before you have to reply. Their profile and what this ${noun} is about are in this prompt already, so write from those. Look up at most one or two specific things you are missing, all at once, and then write it with what you have.
 - Asked a question, for advice or for a review, answer in your reply and write no version. A message about HOW to write it, or whether something should go in, is a question. Offer to write it where that helps.

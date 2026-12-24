@@ -3,12 +3,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and, inArray, isNull, gt, lte, or, desc } from 'drizzle-orm';
 import { pruneUnlinkedPeople } from '#lib/server/applications/people.ts';
-import {
-	applications,
-	application_letters,
-	application_records,
-	job_platforms
-} from '#lib/server/db/schema.ts';
+import { applications, application_records, job_platforms } from '#lib/server/db/schema.ts';
 import {
 	applicationStatusError,
 	entryStage,
@@ -76,10 +71,6 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 				with: {
 					job_platform: true
 				}
-			},
-			application_letters: {
-				where: eq(application_letters.status, 'published'),
-				limit: 1
 			}
 		},
 		// Only so the in-memory sort below starts from something deterministic —

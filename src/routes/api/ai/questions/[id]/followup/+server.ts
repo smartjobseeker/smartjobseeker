@@ -8,7 +8,11 @@ import { followupRequestSchema, parseBody } from '#lib/server/validation/api-sch
 import { createApplicationQuestionFollowup } from '#lib/server/ai-chat/application-question-followup.ts';
 import { generateApplicationQuestionAnswer } from '#lib/server/ai-chat/application-question.ts';
 import { trackGeneration } from '#lib/server/ai-chat/ai-generation-status.ts';
-import { QUESTION_VERSIONS, trimVersionsFrom } from '#lib/server/ai-chat/entity-versions.ts';
+import {
+	QUESTION_VERSIONS,
+	SentVersionError,
+	trimVersionsFrom
+} from '#lib/server/ai-chat/entity-versions.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
@@ -47,11 +51,14 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// yet". Only generate/advice can start a thread with a message attached.
 	let restartMode: 'generate' | 'advice' | null = null;
 	if (replaceVersionId) {
-		const { existed, removedSource, aiChatId } = await trimVersionsFrom(
-			QUESTION_VERSIONS,
-			questionId,
-			replaceVersionId
-		);
+		let trimmed: Awaited<ReturnType<typeof trimVersionsFrom>>;
+		try {
+			trimmed = await trimVersionsFrom(QUESTION_VERSIONS, questionId, replaceVersionId);
+		} catch (error) {
+			if (!(error instanceof SentVersionError)) throw error;
+			return json({ success: false, message: error.message }, { status: 409 });
+		}
+		const { existed, removedSource, aiChatId } = trimmed;
 		if (!existed) {
 			return json(
 				{ success: false, message: 'Version not found' },

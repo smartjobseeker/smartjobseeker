@@ -38,17 +38,19 @@
 		faComments,
 		faEye,
 		faEyeSlash,
+		faPaperPlane,
 		faPencil,
 		faRobot,
 		faRotateRight,
 		faTrash
 	} from '@fortawesome/free-solid-svg-icons';
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
-	import { formatDateTimeCompact, type TimeFormat } from '#lib/format-date.ts';
+	import { formatDate, formatDateTimeCompact, type TimeFormat } from '#lib/format-date.ts';
 	import { renderSafeMarkdown } from '#lib/utils/safe-markdown.ts';
 	import { markdownDiff } from '#lib/utils/markdown-diff.ts';
 	import { onLiveChange, watchLive } from '#lib/components/live-updates.svelte.ts';
 	import { followsAppliedChanges } from '#lib/components/applied-change-editors.ts';
+	import { liveVersion, markedEntries, type VersionMark } from '#lib/texts/text-marks.ts';
 	import { sameText } from '#lib/utils/same-text.ts';
 	import type { StoredDraft } from '#lib/texts/draft-types.ts';
 	import { textDraft, type TextDraftSource } from '#lib/texts/text-draft.svelte.ts';
@@ -78,6 +80,8 @@
 		onSendFollowup,
 		onSaveVersion,
 		onApplyVersion,
+		onMarkVersion,
+		sentByHand = true,
 		onDelete,
 		onAskAssistant,
 		onOpenAssistant,
@@ -115,12 +119,19 @@
 		) => Promise<void>;
 		onSaveVersion: (content: string, opts: { deleteAfterVersionId?: number }) => Promise<void>;
 		/**
-		 * Optional: commit a specific version's content as the entity's live value
-		 * (the question's answer) without trimming later versions. When omitted, the
-		 * "use as answer" affordance is hidden, and so is the badge that marks which
-		 * version is live — both hang off this prop.
+		 * Optional: put a version in use as the entity's text without trimming later
+		 * versions, for a text that is never finished (a story, a cheat sheet, a
+		 * post). When omitted, "Use" is hidden, and so is the badge that says which
+		 * version is in use: both hang off this prop.
 		 */
 		onApplyVersion?: (content: string) => Promise<void>;
+		/**
+		 * The same for a letter and an answer, whose versions are marked final and
+		 * sent instead ($lib/texts/text-marks.ts). Pass one of the two.
+		 */
+		onMarkVersion?: (versionId: number, mark: VersionMark) => Promise<void>;
+		/** Whether "Mark as sent" is here. An email's is on its own page, and logs it. */
+		sentByHand?: boolean;
 		/**
 		 * Optional: remove one entry from the trail, rewinding the thread to just
 		 * before it. `scope` is 'response' to drop the AI's reply while keeping the
@@ -139,7 +150,7 @@
 		onAskAssistant?: (request: AssistantRequest) => Promise<void>;
 		/** Optional, with `onAskAssistant`: open the chat for the user to say it themselves. */
 		onOpenAssistant?: () => Promise<void>;
-		/** The entity's current committed content, used to mark the live version. */
+		/** The entity's current text, which the version in use is told by. */
 		currentContent?: string | null;
 		/** Noun for the apply affordance, e.g. "answer". */
 		applyNoun?: string;
@@ -208,6 +219,27 @@
 		});
 		return idx;
 	});
+
+	// The version that is the text, where versions carry marks, and the newest one
+	// when that is a later draft: copying would not give what was written last.
+	let live = $derived(onMarkVersion ? liveVersion(markedEntries(conversation)) : null);
+	let newerDraft = $derived.by(() => {
+		const at = conversation.findIndex((e) => e.versionId === live?.id);
+		return live && at < lastContentIndex
+			? {
+					text: entryVersionNums[at],
+					mark: live.final ? 'final' : 'sent',
+					draft: entryVersionNums[lastContentIndex]
+				}
+			: null;
+	});
+
+	/** Whether this entry or a later one was sent. A delete would take it along. */
+	const sentFrom = (entryIndex: number) =>
+		!!onMarkVersion && conversation.slice(entryIndex).some((e) => e.sentOn);
+
+	const SENT_STAYS =
+		'A version you sent would be deleted with this. If it was not sent, press "Not sent" on it first.';
 
 	// Nothing written yet: the assistant offers to start it.
 	let assistantStarts = $derived(!ownAi && lastContentIndex === -1 && !currentContent?.trim());
@@ -351,14 +383,14 @@
 	 * Run one host callback with the shared busy/scroll/error choreography.
 	 * The callback persists + invalidates; on failure it throws a message.
 	 */
-	async function run(mode: BusyMode, fn: () => Promise<void>) {
+	async function run(mode: BusyMode, fn: () => Promise<void>, { scroll = true } = {}) {
 		busy = true;
 		busyMode = mode;
 		aiError = null;
 		try {
 			await fn();
 			await tick();
-			lastEntryEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+			if (scroll) lastEntryEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 		} catch (e) {
 			aiError = e instanceof Error && e.message ? e.message : 'Network error. Please try again.';
 		} finally {
@@ -366,6 +398,10 @@
 			busyMode = null;
 		}
 	}
+
+	/** The version stays in view: marking one is not about the newest. */
+	const markVersion = (entry: ConversationEntry, mark: VersionMark) =>
+		run('followup', () => onMarkVersion!(entry.versionId, mark), { scroll: false });
 
 	/** Not through `run()`: the chat shows the progress, and the page stays usable. */
 	async function toAssistant(go: () => Promise<void> | undefined) {
@@ -497,8 +533,9 @@
 		else closeEditors();
 	}
 
+	/** Whether saving takes the place of what came after. Not when that was sent: then it is added. */
 	function isEditingPreviousVersion(): boolean {
-		if (editingIndex === null) return false;
+		if (editingIndex === null || sentFrom(editingIndex + 1)) return false;
 		for (let i = editingIndex + 1; i < conversation.length; i++) {
 			if (conversation[i].content || conversation[i].aiFeedback || conversation[i].userRequest)
 				return true;
@@ -509,12 +546,14 @@
 	/**
 	 * The number the edit in progress will be saved as. An inline edit never
 	 * overwrites the version it started from: it is appended as the next one, and
-	 * editing an earlier version trims what came after it, so either way the new
-	 * version follows the one on screen.
+	 * editing an earlier version trims what came after it, so it follows the one on
+	 * screen, or the last one where nothing is trimmed.
 	 */
-	let nextVersionNum = $derived(
-		editingIndex === null ? 0 : (entryVersionNums[editingIndex] ?? 0) + 1
-	);
+	let nextVersionNum = $derived.by(() => {
+		if (editingIndex === null) return 0;
+		const after = isEditingPreviousVersion() ? editingIndex : lastContentIndex;
+		return (entryVersionNums[after] ?? 0) + 1;
+	});
 
 	// A save that changes nothing records no version (recordVersionIfChanged skips
 	// it), so the labels must not promise one.
@@ -678,13 +717,16 @@
 	{#if onDelete}
 		{@const hasMessage = !!entry.userRequest}
 		{@const hasReply = !!entry.aiFeedback || !!entry.content}
+		{@const takesSent = sentFrom(entryIndex)}
 		<!-- Kept messages are for sending again, which only the own AI steps do. -->
 		{#if ownAi && hasMessage && hasReply}
 			<button
 				type="button"
 				onclick={() => requestDelete(entryIndex, 'response')}
-				disabled={busy}
-				title="Delete what the AI produced here and keep your message, so you can edit it and send it again"
+				disabled={busy || takesSent}
+				title={takesSent
+					? SENT_STAYS
+					: 'Delete what the AI produced here and keep your message, so you can edit it and send it again'}
 				class="flex items-center gap-1 rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
 			>
 				<FontAwesomeIcon icon={faTrash} class="h-2.5 w-2.5" />
@@ -694,21 +736,41 @@
 		<button
 			type="button"
 			onclick={() => requestDelete(entryIndex, 'turn')}
-			disabled={busy}
+			disabled={busy || takesSent}
 			aria-label={hasMessage && hasReply
 				? 'Delete turn'
 				: entry.content
 					? 'Delete version'
 					: 'Delete'}
-			title={entryIndex === conversation.length - 1
-				? 'Delete this turn'
-				: 'Delete this turn and everything after it'}
+			title={takesSent
+				? SENT_STAYS
+				: entryIndex === conversation.length - 1
+					? 'Delete this turn'
+					: 'Delete this turn and everything after it'}
 			class="flex items-center gap-1 rounded border border-red-500/30 px-2 py-1 text-xs text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50"
 		>
 			<FontAwesomeIcon icon={faTrash} class="h-2.5 w-2.5" />
 			Delete
 		</button>
 	{/if}
+{/snippet}
+
+{#snippet markButton(entry: ConversationEntry, mark: VersionMark, label: string, title: string)}
+	{@const sets = mark === 'final' || mark === 'sent'}
+	<button
+		type="button"
+		onclick={() => markVersion(entry, mark)}
+		disabled={busy}
+		{title}
+		class="flex items-center gap-1 rounded border px-2 py-1 text-xs whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 max-sm:py-1.5 {sets
+			? 'border-[var(--dash-success)]/40 text-[var(--dash-success)] hover:bg-[var(--dash-success-light)]'
+			: 'border-[var(--dash-border)] text-[var(--dash-text-secondary)] hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]'}"
+	>
+		{#if sets}
+			<FontAwesomeIcon icon={mark === 'sent' ? faPaperPlane : faCheck} class="h-2.5 w-2.5" />
+		{/if}
+		{label}
+	</button>
 {/snippet}
 
 {#snippet conversationEntry(entry: ConversationEntry, versionNum: number, entryIndex: number)}
@@ -863,11 +925,13 @@
 			{@const isEditingThis = editingIndex === entryIndex}
 			{@const editingPrevious = isEditingPreviousVersion()}
 			{@const hasPrevious = getPreviousContent(entryIndex) !== null}
-			{@const isCurrentAnswer =
+			{@const inUse =
 				!!onApplyVersion && !!entry.content && sameText(entry.content, currentContent)}
+			{@const isLive = !!live && entry.versionId === live.id}
 			{@const showingDiff = !isEditingThis && hasPrevious && diffShown.has(entry.versionId)}
 			<div
-				class="{userEntry ? 'ml-6' : ''} rounded-lg border {isCurrentAnswer
+				class="{userEntry ? 'ml-6' : ''} rounded-lg border {inUse ||
+				(isLive && (entry.final || entry.sentOn))
 					? 'border-[var(--dash-success)]'
 					: borderColor} {versionBgColor}"
 			>
@@ -901,11 +965,19 @@
 								Saves as version {nextVersionNum}
 							{/if}
 						</span>
-					{:else if isCurrentAnswer}
+					{:else if entry.sentOn && onMarkVersion}
+						<span
+							class="ml-auto flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 font-medium text-blue-700 normal-case dark:bg-blue-900/30 dark:text-blue-400"
+						>
+							<FontAwesomeIcon icon={faPaperPlane} class="h-2.5 w-2.5" />
+							Sent {formatDate(entry.sentOn, { timezone: 'UTC' })}
+						</span>
+					{:else if inUse || (entry.final && onMarkVersion)}
 						<span
 							class="ml-auto flex items-center gap-1 rounded-full bg-[var(--dash-success-light)] px-2 py-0.5 font-medium text-[var(--dash-success)] normal-case"
 						>
-							<FontAwesomeIcon icon={faCheck} class="h-2.5 w-2.5" /> Current {applyNoun}
+							<FontAwesomeIcon icon={faCheck} class="h-2.5 w-2.5" />
+							{inUse ? 'In use' : 'Final'}
 						</span>
 					{/if}
 				</div>
@@ -1064,7 +1136,36 @@
 								{/if}
 							{/if}
 							{@render deleteActions(entry, entryIndex)}
-							{#if onApplyVersion && !isCurrentAnswer}
+							{#if onMarkVersion}
+								<div class="ml-auto flex flex-wrap items-center gap-1.5 max-sm:gap-2">
+									{#if entry.sentOn}
+										{@render markButton(entry, 'unsent', 'Not sent', 'It was not sent after all')}
+									{:else if entry.final}
+										{@render markButton(
+											entry,
+											'draft',
+											'Not final',
+											'Make this version a draft again'
+										)}
+										{#if sentByHand}
+											{@render markButton(
+												entry,
+												'sent',
+												'Mark as sent',
+												`Keep this version as the ${applyNoun} you sent`
+											)}
+										{/if}
+									{/if}
+									{#if !entry.final && !(entry.sentOn && isLive)}
+										{@render markButton(
+											entry,
+											'final',
+											'Mark as final',
+											`This version is your ${applyNoun}`
+										)}
+									{/if}
+								</div>
+							{:else if onApplyVersion && !inUse}
 								<button
 									type="button"
 									onclick={() => run('followup', () => onApplyVersion(entry.content!))}
@@ -1106,6 +1207,13 @@
 		{/if}
 	</div>
 {/snippet}
+
+{#if newerDraft}
+	<p class="text-sm text-[var(--dash-text-secondary)]">
+		Version {newerDraft.text} is {newerDraft.mark}, so that is your {applyNoun} now. Version {newerDraft.draft}
+		is a newer draft.
+	</p>
+{/if}
 
 <!-- Timeline -->
 {#if conversation.length > 0}

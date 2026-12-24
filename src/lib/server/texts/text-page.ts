@@ -16,11 +16,15 @@ import {
 	type ConversationEntry,
 	deleteVersionEntry,
 	ensureBaselineVersion,
+	latestContent,
 	recordVersionIfChanged,
 	scoreVersionUse,
+	SentVersionError,
 	trimVersionsAfter
 } from '#lib/server/ai-chat/entity-versions.ts';
 import { normalizeForKind } from '#lib/server/ai-chat/text-version-capabilities.ts';
+import { VERSION_MARKS, type VersionMark } from '#lib/texts/text-marks.ts';
+import { markVersion } from './version-marks';
 import { setTextThread, TEXT_KINDS, type TextKind } from './profile-texts';
 import { clearSavedDraft, readDraft } from './text-drafts';
 
@@ -92,7 +96,18 @@ type TextParams = (params: Partial<Record<string, string>>) => {
 	applicationId?: string;
 };
 
-/** The three form actions of a timeline, for one kind's page. */
+/** A delete that would take a sent version, as the failure the page shows. */
+async function refusingSent<T>(remove: () => Promise<T>) {
+	try {
+		return { done: await remove() } as const;
+	} catch (error) {
+		if (error instanceof SentVersionError)
+			return { fail: fail(409, { error: error.message }) } as const;
+		throw error;
+	}
+}
+
+/** The form actions of a timeline, for one kind's page. */
 export function versionActions(kind: TextKind, textParams: TextParams) {
 	const { versions, setText } = TEXT_KINDS[kind];
 	const owned = (event: Parameters<Actions[string]>[0]) => {
@@ -103,7 +118,8 @@ export function versionActions(kind: TextKind, textParams: TextParams) {
 	return {
 		/**
 		 * Commit text as a new version and as the live text: a manual edit or the
-		 * user's own version. AI turns append theirs server-side.
+		 * user's own version. AI turns append theirs server-side. Where versions
+		 * carry marks it is a draft like any other, and the text follows the marks.
 		 */
 		save: async (event) => {
 			const text = await owned(event);
@@ -114,17 +130,23 @@ export function versionActions(kind: TextKind, textParams: TextParams) {
 			const raw = (form.get('content') as string | null)?.trim();
 			const content = raw ? normalizeForKind(kind, raw) : null;
 
+			if (row.marks && !content) return fail(400, { error: 'There is no text to save' });
+
 			// Saving onto an earlier version removes everything recorded after it.
 			// What the save is then a change *to* is that version, not the text the
 			// removed ones had left behind.
-			let previousContent = row.committed;
+			let previousContent = row.marks
+				? ((await latestContent(versions, id)) ?? row.committed)
+				: row.committed;
 			const after = parseInt(String(form.get('deleteAfterVersionId') ?? ''));
 			if (!isNaN(after)) {
-				previousContent = (await trimVersionsAfter(versions, id, after)).remainingContent;
+				const trim = await refusingSent(() => trimVersionsAfter(versions, id, after));
+				if ('fail' in trim) return trim.fail;
+				previousContent = trim.done.remainingContent;
 			}
 
 			await ensureBaselineVersion(versions, id, row.committed);
-			await setText(id, profileId, content);
+			if (!row.marks) await setText(id, profileId, content);
 			await recordVersionIfChanged(versions, {
 				entityId: id,
 				newContent: content,
@@ -135,14 +157,36 @@ export function versionActions(kind: TextKind, textParams: TextParams) {
 			return { success: true };
 		},
 
-		/** Use a version as the live text, keeping the versions after it. Records none. */
+		/** Mark a version of a letter or an answer; see $lib/texts/text-marks.ts. */
+		markVersion: async (event) => {
+			const text = await owned(event);
+			if ('fail' in text) return text.fail;
+			const { row, id } = text;
+
+			const form = await event.request.formData();
+			const versionId = parseInt(String(form.get('versionId') ?? ''));
+			const mark = String(form.get('mark')) as VersionMark;
+			if (!row.marks || isNaN(versionId) || !VERSION_MARKS.includes(mark))
+				return fail(400, { error: 'Invalid version' });
+
+			// -1 is the version `textTimeline` shows for a text that has none yet.
+			const stored = versionId === -1 ? null : versionId;
+			if (!(await markVersion(versions, id, stored, mark, row.committed)))
+				return fail(404, { error: 'Version not found' });
+			return { success: true };
+		},
+
+		/**
+		 * Use a version as the live text, keeping the versions after it. Records
+		 * none. For the kinds without marks.
+		 */
 		applyVersion: async (event) => {
 			const text = await owned(event);
 			if ('fail' in text) return text.fail;
 
 			const form = await event.request.formData();
 			const content = (form.get('content') as string | null)?.trim() || null;
-			if (!content) return fail(400, { error: 'Nothing to apply' });
+			if (!content || text.row.marks) return fail(400, { error: 'Nothing to apply' });
 
 			await setText(text.id, text.profileId, content);
 			scoreVersionUse(versions, text.id, content);
@@ -162,21 +206,20 @@ export function versionActions(kind: TextKind, textParams: TextParams) {
 			const versionId = parseInt(String(form.get('versionId') ?? ''));
 			if (isNaN(versionId)) return fail(400, { error: 'Invalid version' });
 
-			const { existed, aiChatId, liveContent, rewind } = await deleteVersionEntry(
-				versions,
-				id,
-				versionId,
-				{
+			const removal = await refusingSent(() =>
+				deleteVersionEntry(versions, id, versionId, {
 					scope: form.get('scope') === 'response' ? 'response' : 'turn',
 					committedContent: row.committed
-				}
+				})
 			);
+			if ('fail' in removal) return removal.fail;
+			const { existed, aiChatId, liveContent, rewind } = removal.done;
 			if (!existed) return fail(404, { error: 'Version not found' });
 
 			await setTextThread(kind, id, aiChatId);
 			// The text only moves when the delete took the version it was showing; a
 			// deliberate pick further back stands.
-			if (rewind) await setText(id, profileId, liveContent);
+			if (rewind && !row.marks) await setText(id, profileId, liveContent);
 			return { success: true };
 		}
 	} satisfies Actions;

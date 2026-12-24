@@ -32,7 +32,6 @@ export const load: PageServerLoad = async ({ parent, params, url, locals }) => {
 				id: 0,
 				letter_type: letterType,
 				title: null as string | null,
-				status: 'draft',
 				content: null,
 				ai_chat_id: null,
 				ai_chat_response: null,
@@ -100,7 +99,6 @@ export const actions: Actions = {
 				application_id: appId,
 				letter_type: letterType,
 				content: content || null,
-				status: 'draft',
 				date_created: new Date()
 			})
 			.returning();

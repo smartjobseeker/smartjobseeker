@@ -6,6 +6,8 @@
  * append-only trail of versions beside it (`entity-versions.ts`). The editor
  * proposes into the trail and the applicant commits from it, which is the
  * property this whole surface is built on — see `text-version-capabilities.ts`.
+ * A letter and an answer have marks instead (`$lib/texts/text-marks.ts`): their
+ * newest version counts as a draft until the applicant marks one final.
  *
  * ## Why one module for four tables
  *
@@ -60,6 +62,7 @@ import {
 	QUESTION_VERSIONS,
 	STORY_VERSIONS,
 	buildConversation,
+	summarizeMarks,
 	summarizeVersions,
 	type VersionBinding,
 	type VersionSource,
@@ -67,6 +70,7 @@ import {
 } from '#lib/server/ai-chat/entity-versions.ts';
 import { htmlToMarkdown } from '#lib/utils/html-to-markdown.ts';
 import { parseStarMarkdown, serializeStarMarkdown } from '#lib/interview/star.ts';
+import { letterHasMarks, type TextStatus, textStatus } from '#lib/texts/text-marks.ts';
 import { LETTER_TYPE_LABELS, letterLabel } from '#lib/texts/letter-label.ts';
 import { LETTER_ORDER, QUESTION_ORDER } from '#lib/server/texts/text-order.ts';
 import { touchProfile } from '#lib/server/profile/touch-profile.ts';
@@ -178,6 +182,12 @@ interface TextRow {
 	prompt?: string | null;
 	/** Where a person opens it. */
 	path: string;
+	/**
+	 * Whether its versions are marked final and sent ($lib/texts/text-marks.ts):
+	 * an answer and most letters. The text of one follows the marks, so nothing
+	 * calls `setText` on it.
+	 */
+	marks?: boolean;
 }
 
 /**
@@ -373,7 +383,7 @@ export interface TextKindDef {
 	 * Records no version, deliberately. Every caller is committing a string that
 	 * is ALREADY in the trail — that is what "use this version" means — and
 	 * recording it again would put a second identical entry in the timeline the
-	 * applicant chose from. The text pages' own `applyVersion` action
+	 * applicant chose from. Never for a row with `marks`. The text pages' own `applyVersion` action
 	 * (text-page.ts) is the original of that rule and calls this.
 	 */
 	setText(id: number, profileId: number, content: string | null): Promise<void>;
@@ -493,6 +503,7 @@ const letterKind: CreatableKindDef = {
 			label: letterLabel(row.letter_type, row.title),
 			applicationId: row.application_id,
 			committed: row.content,
+			marks: letterHasMarks(row.letter_type),
 			path: `/applications/${row.application_id}/texts/${row.id}`
 		}));
 	},
@@ -508,6 +519,7 @@ const letterKind: CreatableKindDef = {
 			label: letterLabel(row.letter_type, row.title),
 			applicationId: row.application_id,
 			committed: row.content,
+			marks: letterHasMarks(row.letter_type),
 			path: `/applications/${row.application_id}/texts/${row.id}`
 		};
 	},
@@ -516,8 +528,7 @@ const letterKind: CreatableKindDef = {
 	 * application, so the id it is made under is that application's, and the
 	 * capability authorizes it as such.
 	 *
-	 * The columns are the ones the page's own create writes — `status` is notNull
-	 * and 'draft' is what a letter with no content is — so a row started from
+	 * The columns are the ones the page's own create writes, so a row started from
 	 * here is indistinguishable from one started by the New button. It records no
 	 * version: an empty letter has nothing to put in a timeline, and the first
 	 * version is the point of the second call.
@@ -570,7 +581,6 @@ follow-up after an interview) is started here too, as letter_type email.`,
 					letter_type: letterType,
 					title: named || null,
 					content: null,
-					status: 'draft',
 					reply_to_record_id: about?.id ?? null,
 					date_created: new Date()
 				})
@@ -635,6 +645,7 @@ const questionKind: CreatableKindDef = {
 			applicationId: row.application_id,
 			committed: row.answer,
 			prompt: row.question,
+			marks: true,
 			path: `/applications/${row.application_id}/texts/questions/${row.id}`
 		}));
 	},
@@ -651,6 +662,7 @@ const questionKind: CreatableKindDef = {
 			applicationId: row.application_id,
 			committed: row.answer,
 			prompt: row.question,
+			marks: true,
 			path: `/applications/${row.application_id}/texts/questions/${row.id}`
 		};
 	},
@@ -1080,6 +1092,11 @@ export interface ProfileTextSummary {
 	 * how a timeline becomes a queue nobody works through.
 	 */
 	latest_is_current: boolean;
+	/**
+	 * Where a letter or an answer stands: its newest version is a draft, or one
+	 * is marked final or sent and is the text. Null for the kinds without marks.
+	 */
+	status: TextStatus | null;
 	/** Where a person opens it. */
 	path: string;
 }
@@ -1100,6 +1117,9 @@ export interface ProfileTextDetail extends ProfileTextSummary {
 		/** What the applicant asked for, where they typed it themselves. */
 		request: string | null;
 		at: string | null;
+		/** Marked final by the applicant, and the day it was sent; letters and answers. */
+		final?: boolean;
+		sent_on?: string | null;
 	}[];
 }
 
@@ -1118,10 +1138,11 @@ function currentText(
 }
 
 async function summarize(def: TextKindDef, rows: TextRow[]): Promise<ProfileTextSummary[]> {
-	const trails = await summarizeVersions(
-		def.versions,
-		rows.map((row) => row.id)
-	);
+	const ids = rows.map((row) => row.id);
+	const [trails, marks] = await Promise.all([
+		summarizeVersions(def.versions, ids),
+		summarizeMarks(def.versions, ids)
+	]);
 
 	return rows.map((row) => {
 		const trail = trails.get(row.id);
@@ -1137,6 +1158,7 @@ async function summarize(def: TextKindDef, rows: TextRow[]): Promise<ProfileText
 			latest_version_id: trail?.latest.id ?? null,
 			latest_version_source: trail?.latest.source ?? null,
 			latest_is_current: latestIsCurrent,
+			status: row.marks ? textStatus(row.committed, marks.get(row.id) ?? []) : null,
 			path: row.path
 		};
 	});
@@ -1205,7 +1227,9 @@ export async function readProfileText(
 			chars: entry.content?.length ?? 0,
 			feedback: entry.aiFeedback ?? null,
 			request: entry.userRequest ?? null,
-			at: entry.date ? entry.date.toISOString() : null
+			at: entry.date ? entry.date.toISOString() : null,
+			...(entry.final ? { final: true } : {}),
+			...(entry.sentOn ? { sent_on: entry.sentOn } : {})
 		}))
 	};
 }

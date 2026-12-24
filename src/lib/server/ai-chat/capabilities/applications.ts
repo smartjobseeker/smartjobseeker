@@ -8,6 +8,7 @@ import type { ContextEntity } from '../generation-context';
 import { getStatusLabel } from '#lib/application-status.ts';
 import { createApplication, parseForNewApplication } from '#lib/server/applications/create.ts';
 import { listProfileApplications } from '#lib/server/applications/profile-applications.ts';
+import { markApplicationTextsSent } from '#lib/server/texts/version-marks.ts';
 import type { CapabilityTarget, CapabilityActor, CapabilityDef } from './types';
 import { applicationLabel } from './jobs';
 
@@ -122,6 +123,11 @@ want, tell them to use the status control on the page.`,
 	},
 	apply: async (target, fields, current, actor) => {
 		await writeApplicationDetails(target.id, actor.profileId, { ...current, ...fields });
+		// The first date it was sent on says its letters and answers went out too.
+		const sentOn = fields.application_sent_date;
+		if (!current.application_sent_date && typeof sentOn === 'string' && sentOn) {
+			await markApplicationTextsSent(target.id, sentOn);
+		}
 	},
 
 	/**

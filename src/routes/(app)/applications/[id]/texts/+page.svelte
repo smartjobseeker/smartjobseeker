@@ -26,6 +26,8 @@
 	import ItemCard from '../../../profile/components/ItemCard.svelte';
 	import EntryMeta from '../../../profile/components/EntryMeta.svelte';
 	import { LETTER_TYPE_LABELS, letterLabel } from '#lib/texts/letter-label.ts';
+	import TextStatus from '../../components/TextStatus.svelte';
+	import { letterHasMarks, textStatus } from '#lib/texts/text-marks.ts';
 	import { compareTexts, textKey } from '#lib/texts/text-order.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -725,12 +727,7 @@
 						{@const isAiStarted = firstContentVersion
 							? firstContentVersion.source === 'ai_generation'
 							: !!letterItem.ai_chat_id}
-						{@const latestContent = (() => {
-							for (let i = versions.length - 1; i >= 0; i--) {
-								if (versions[i].content) return versions[i].content;
-							}
-							return letterItem.content;
-						})()}
+						{@const status = textStatus(letterItem.content, versions)}
 						<ItemCard
 							id={item.id}
 							href={resolve('/(app)/applications/[id]/texts/[letterId]', {
@@ -745,23 +742,16 @@
 							{/snippet}
 
 							{#snippet badges()}
-								<span
-									class="ml-2 rounded-full px-2 py-0.5 align-middle text-xs font-normal capitalize {letterItem.status ===
-									'ready'
-										? 'bg-[var(--dash-success-light)] text-[var(--dash-success)]'
-										: letterItem.status === 'sent'
-											? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
-											: 'bg-[var(--dash-bg)] text-[var(--dash-text-muted)]'}"
-								>
-									{letterItem.status}
-								</span>
+								{#if status !== 'empty' && letterHasMarks(letterItem.letter_type)}
+									<span class="ml-2"><TextStatus {status} /></span>
+								{/if}
 							{/snippet}
 
 							{#snippet subtitle()}
 								{#if item.date_updated || item.date_created}
 									<span>{formatDate(item.date_updated || item.date_created)}</span>
 								{/if}
-								{#if latestContent}
+								{#if status !== 'empty'}
 									<span class="inline-flex items-center gap-1">
 										<FontAwesomeIcon icon={isAiStarted ? faRobot : faPen} class="h-3 w-3" />
 										{isAiStarted ? 'AI assisted' : 'Self-written'}
@@ -773,11 +763,12 @@
 							{/snippet}
 
 							{#snippet meta()}
-								<EntryMeta counts={[]} missing={latestContent ? null : 'No content yet'} />
+								<EntryMeta counts={[]} missing={status === 'empty' ? 'Not written yet' : null} />
 							{/snippet}
 						</ItemCard>
 					{:else}
 						{@const answer = (item as QuestionItem).answer}
+						{@const status = textStatus(answer, (item as QuestionItem).question_versions)}
 						<ItemCard
 							id={item.id}
 							href={resolve('/(app)/applications/[id]/texts/questions/[qid]', {
@@ -793,9 +784,7 @@
 
 							{#snippet subtitle()}
 								<span>{formatDate(item.date_updated || item.date_created)}</span>
-								{#if answer}
-									<span class="text-[var(--dash-success)]">Answered</span>
-								{/if}
+								{#if status !== 'empty'}<TextStatus {status} />{/if}
 							{/snippet}
 
 							{#snippet meta()}

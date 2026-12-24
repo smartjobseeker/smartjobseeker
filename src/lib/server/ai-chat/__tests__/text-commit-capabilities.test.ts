@@ -29,7 +29,11 @@ let trail: {
 	type: string;
 	content: string | null;
 	date: Date | null;
+	final?: boolean;
 }[] = [];
+
+/** Whether the row's versions carry marks, as a letter's and an answer's do. */
+let marks = false;
 
 /** Every `setText` this suite provoked. */
 const written: { kind: string; id: number; profileId: number; content: string | null }[] = [];
@@ -57,6 +61,7 @@ vi.mock('#lib/server/texts/profile-texts.ts', async (importOriginal) => {
 							label: `the ${kind}`,
 							applicationId: null,
 							committed,
+							marks,
 							path: `/texts/${id}`
 						}
 			)
@@ -78,6 +83,9 @@ vi.mock('../entity-versions', async (importOriginal) => {
 		}
 	};
 });
+
+const marking = vi.hoisted(() => ({ markVersion: vi.fn(), setFinalVersion: vi.fn() }));
+vi.mock('#lib/server/texts/version-marks.ts', () => marking);
 
 const { TEXT_COMMIT_CAPABILITIES, TEXT_COMMIT_CAPABILITY_NAMES, isTextCommitCapability } =
 	await import('../text-commit-capabilities');
@@ -105,6 +113,8 @@ beforeEach(() => {
 	committed = 'what the sheet says now';
 	trail = [version(1, 'what the sheet says now', 'manual_edit'), version(4, 'the new wording')];
 	written.length = 0;
+	marks = false;
+	vi.clearAllMocks();
 });
 
 describe('the friction it carries', () => {
@@ -385,5 +395,41 @@ describe('authorize', () => {
 		committed = null;
 		trail = [];
 		expect(await sheet().authorize(SHEET, ACTOR)).toBe(false);
+	});
+});
+
+describe('a letter, whose versions are marked final', () => {
+	const letter = TEXT_COMMIT_CAPABILITIES.use_letter_version;
+	const ask = { letter_version_id: 4 };
+	beforeEach(() => {
+		marks = true;
+		committed = 'the new wording';
+	});
+
+	it('asks for the newest draft too, and says it is the mark that changes', async () => {
+		const state = await stateFor('use_letter_version');
+		expect(state.letter_version_id).toBeNull();
+		expect(letter.validate!(ask, state)).toEqual({ ok: true });
+		const before = await letter.beforeImage!(SHEET, state, ACTOR, ask);
+		expect(letter.describeChanges!(ask, before)).toEqual([
+			{ field: 'status', label: 'Status', from: 'Draft', to: 'Final' }
+		]);
+
+		trail[1].final = true;
+		expect(letter.validate!(ask, await stateFor('use_letter_version'))).toMatchObject({
+			ok: false
+		});
+	});
+
+	it('marks instead of writing, and gives the mark back on undo', async () => {
+		await letter.apply(SHEET, ask, {}, ACTOR);
+		expect(marking.markVersion.mock.calls[0].slice(1, 4)).toEqual([62, 4, 'final']);
+
+		await letter.revert!(SHEET, { text: 'x', final_version_id: 1 }, ACTOR);
+		await letter.revert!(SHEET, { text: 'x', final_version_id: null }, ACTOR);
+		// Recorded before versions had marks: only the text says which it was.
+		await letter.revert!(SHEET, { text: 'what the sheet says now' }, ACTOR);
+		expect(marking.setFinalVersion.mock.calls.map((call) => call[2])).toEqual([1, null, 1]);
+		expect(written).toEqual([]);
 	});
 });
