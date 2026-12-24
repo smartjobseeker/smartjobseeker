@@ -57,4 +57,19 @@ describe('StarEditor', () => {
 		expect(field(/Result/).value).toBe('No more pages at night.');
 		expect(field(/Action/).value).toBe('I replaced it.');
 	});
+
+	it('asks before a version takes the place of what is typed', async () => {
+		const { component } = open(stored);
+		const cancelled = component.mayReplace();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+		expect(await cancelled).toBe(false);
+
+		const agreed = component.mayReplace();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Use this version' }));
+		expect(await agreed).toBe(true);
+	});
+
+	it('does not ask when nothing is typed', async () => {
+		expect(await open(null).component.mayReplace()).toBe(true);
+	});
 });

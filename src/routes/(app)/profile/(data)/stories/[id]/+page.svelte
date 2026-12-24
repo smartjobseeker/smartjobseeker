@@ -72,6 +72,18 @@
 		aiChatId: () => story.ai_chat_id
 	});
 
+	let fields = $state<StarEditor>();
+	let steps = $derived.by(() => {
+		const all = editor.steps(data.assistantWrites);
+		return {
+			...all,
+			async onApplyVersion(content: string) {
+				if (fields && !(await fields.mayReplace())) return;
+				await all.onApplyVersion(content);
+			}
+		};
+	});
+
 	// ---- What the story is about ----
 	// Saved as soon as it is picked, through the link endpoint the role and
 	// project pages use: it is one column, separate from the STAR versioning.
@@ -365,6 +377,7 @@
 	<!-- The story itself. Per story: its draft and its fields are its own. -->
 	{#key story.id}
 		<StarEditor
+			bind:this={fields}
 			{story}
 			draft={data.draft}
 			assistantWrites={data.assistantWrites}
@@ -386,7 +399,7 @@
 			aiChatId={story.ai_chat_id}
 			placeholder="Write your story in the fields above…"
 			labels={turnLabels('story')}
-			{...editor.steps(data.assistantWrites)}
+			{...steps}
 			ownVersionEditor={false}
 			autoMode={true}
 			generating={data.generating}

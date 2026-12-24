@@ -108,6 +108,19 @@
 		}
 	}
 
+	// A version used as the story takes the place of what is typed in these fields.
+	let replacing = $state<((yes: boolean) => void) | null>(null);
+	/** Whether a version may be used: asks first when something typed here would go. */
+	export function mayReplace(): Promise<boolean> {
+		if (!draft.active) return Promise.resolve(true);
+		return new Promise((answer) => {
+			replacing = (yes) => {
+				replacing = null;
+				answer(yes);
+			};
+		});
+	}
+
 	// Height is managed by AutoGrowTextarea (resize:none), so no resize-y / min-h here.
 	const fieldClass =
 		'w-full px-3 py-2 border border-[var(--dash-border)] rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--dash-primary)] focus:border-transparent';
@@ -219,4 +232,13 @@
 	confirmLabel="Discard"
 	onCancel={() => (confirmDiscard = false)}
 	onConfirm={discard}
+/>
+
+<ConfirmModal
+	isOpen={replacing !== null}
+	title="Replace what you typed?"
+	message="You typed something in your story that isn't saved yet. This version takes its place. To keep it, cancel and save your story first: it then stays as a version."
+	confirmLabel="Use this version"
+	onCancel={() => replacing?.(false)}
+	onConfirm={() => replacing?.(true)}
 />
