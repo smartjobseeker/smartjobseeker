@@ -34,7 +34,9 @@
  * does not change), and a Tier 1 commit would then put a whole document on the
  * profile without anyone having read a word of it. Each step is additive and
  * the three together are not, which is exactly the hole `text-create-
- * capabilities.ts` refuses to open by not accepting content on a create. So
+ * capabilities.ts` refuses to open by not accepting content on a create. (A
+ * letter or an answer with nothing final does show its newest version, as a
+ * draft. What nobody but the applicant decides is that it is final.) So
  * `tierFor` answers 2 unconditionally, and the reason it gives is the one the
  * agent reads when its call comes back unapplied.
  *

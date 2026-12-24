@@ -831,10 +831,10 @@ Stories page), and interview cheat sheets (on its Cheat Sheets page).
 
 Each is a text with an append-only timeline of versions beside it. The
 applicant uses the version they want from that timeline and the others stay as
-history, which is why a version written by you changes nothing until they use
-it. On letters and answers the newest version counts as a draft until they mark
-one final: "status" says "draft", "final" or "sent". Never suggest deleting a version: a delete there removes every version after
-it too.
+history. A version you write for a story, cheat sheet or post changes nothing
+until they use it. On a letter or an answer it becomes the draft they see, unless
+one was marked final or sent: "status" says "draft", "final" or "sent". Never
+suggest deleting a version: a delete there removes every version after it too.
 
 Two fields decide what is worth doing:
 - "latest_is_current" false means a version is ALREADY waiting that nobody has
@@ -1213,8 +1213,8 @@ export function instructionsFor(
 			? `Five of those are partly reachable here: resume versions ` +
 				`(list_resume_versions, the *_resume_version tools, and tag_entry for what ` +
 				`prints on one), and letters, answers, stories, cheat sheets and posts ` +
-				`(list_texts and read_text, and each takes a new version, which changes ` +
-				`nothing until they use it). The rest of those pages is theirs to do.`
+				`(list_texts and read_text, and each takes a new version, which ` +
+				`replaces no text they marked final or use). The rest of those pages is theirs to do.`
 			: `Five of those overlap with tools here. The versions on Resumes & CVs are ` +
 				`listed by list_resume_versions, and can be made, renamed, deleted or made ` +
 				`public with the *_resume_version tools; what prints on one is ` +
@@ -1224,7 +1224,8 @@ export function instructionsFor(
 				`Cheat Sheets, and ` +
 				`the blog posts under Posts, ` +
 				`are readable with list_texts and read_text, and each can take a NEW VERSION ` +
-				`— which is a proposal in that text's timeline, not a change to the text. ` +
+				`in its timeline: on a letter or an answer the draft, unless one was marked ` +
+				`final or sent, and on the others a proposal, not a change to the text. ` +
 				`Making one of those versions the text is a separate verb again ` +
 				`(use_<kind>_version), and it is a request every time: it replaces prose ` +
 				`they are going to send, so it goes to them to approve like any other ` +
