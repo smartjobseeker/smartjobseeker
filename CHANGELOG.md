@@ -5,6 +5,50 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.68.0] - 2026-12-24
+
+57 commits since v0.67.1.
+
+### Added
+
+- Side panel to work beside a letter, answer, story, cheat sheet or post, with a focus view to chat in
+- Letters, answers, stories, cheat sheets and posts can be written with the assistant
+- Mark a letter or answer as final and sent
+- A review says whether a text is ready
+- Each version shows the time it was written
+- Unsaved edits to a text are kept as a draft
+- Overview shows what needs you and what is new, with the lists side by side
+- Resume: leave a CV uncut, and fit a resume to the language it is sent in
+- Each tab of the job list has its own filters, and the filters you pick are remembered
+
+### Changed
+
+- A connected app's version waits for you instead of replacing your text
+- The app asks once about a version an AI wrote, and an unread mark is no longer set on sent texts
+- A new version of a story asks before it replaces what you have typed
+- Letters and answers are written with the assistant only
+- Overview says what its numbers count
+- The assistant explains the app in the guide's plainer words
+
+### Fixed
+
+- Undoing a change restores only the sent marks that change made
+- A mark or delete can no longer lose a text
+- An oversized or unstorable draft is refused with a clear message
+- The page stays where you are when a new letter is saved behind you
+- Hiding a version's changes no longer makes the page jump
+- Versions keep their bubble margins, and their buttons stay readable on a phone
+- The assistant can finish a first draft before its rounds run out
+- A letter that already has a thread can be reviewed
+- Home counts saved jobs that have no score yet
+- Resume pages break between entries, and projects sit under their role
+- Failed queries no longer put their values in the log or in error reports
+- Requests for an id no row can have get a 400 answer
+
+### Removed
+
+- The job list tab for jobs marked not interested; those jobs are hidden instead
+
 ## [0.67.1] - 2026-12-23
 
 4 commits since v0.67.0, which has no app image and was never deployed.
