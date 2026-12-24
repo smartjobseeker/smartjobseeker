@@ -1,8 +1,19 @@
 /** Which version is the text, and what the lists call it. */
 import { describe, expect, it } from 'vitest';
-import { liveVersion, markedEntries, textStatus } from '../text-marks';
+import {
+	liveVersion,
+	markedEntries,
+	newestVersion,
+	textStatus,
+	waitingVersions
+} from '../text-marks';
 
-const v = (id: number, marks: { final?: boolean; sent_on?: string } = {}) => ({ id, ...marks });
+const v = (id: number, marks: { final?: boolean; sent_on?: string; waiting?: boolean } = {}) => ({
+	id,
+	waiting: false,
+	...marks
+});
+const waits = { waiting: true };
 
 describe('liveVersion', () => {
 	it('is the newest while nothing is marked, whatever order they come in', () => {
@@ -22,6 +33,37 @@ describe('liveVersion', () => {
 		expect(
 			liveVersion([v(1, { sent_on: '2026-12-24' }), v(2, { sent_on: '2026-12-24' })])?.id
 		).toBe(2);
+	});
+});
+
+describe('a version a connected app wrote', () => {
+	const ids = (versions: { id: number }[]) => versions.map((version) => version.id);
+
+	it('waits beside the text, and so does the next one', () => {
+		const trail = [v(1), v(2, waits), v(3, waits)];
+		expect(liveVersion(trail)?.id).toBe(1);
+		expect(newestVersion(trail)?.id).toBe(1);
+		expect(ids(waitingVersions(trail))).toEqual([2, 3]);
+	});
+
+	it('never becomes the text because a mark goes or a later version is deleted', () => {
+		expect(liveVersion([v(1, { final: true }), v(2, waits)])?.id).toBe(1);
+		expect(liveVersion([v(1, { sent_on: '2026-12-24' }), v(2, waits)])?.id).toBe(1);
+		expect(liveVersion([v(1), v(2, waits), v(3)])?.id).toBe(3);
+		// Each with the mark, or version 3, gone.
+		expect(liveVersion([v(1), v(2, waits)])?.id).toBe(1);
+	});
+
+	it('is the text while it is marked final or sent, and waits again after', () => {
+		expect(liveVersion([v(1), v(2, { ...waits, final: true })])?.id).toBe(2);
+		expect(liveVersion([v(1), v(2, { ...waits, sent_on: '2026-12-24' })])?.id).toBe(2);
+		expect(waitingVersions([v(1), v(2, { ...waits, final: true })])).toEqual([]);
+	});
+
+	it('is not offered once the user wrote on, or beside a final or sent text', () => {
+		expect(waitingVersions([v(1), v(2, waits), v(3)])).toEqual([]);
+		expect(waitingVersions([v(1, { final: true }), v(2, waits)])).toEqual([]);
+		expect(waitingVersions([v(1, { sent_on: '2026-12-24' }), v(2, waits)])).toEqual([]);
 	});
 });
 
@@ -45,6 +87,8 @@ describe('textStatus', () => {
 			{ versionId: 1, content: 'Hi', final: true },
 			{ versionId: 2, content: null }
 		];
-		expect(markedEntries(entries)).toEqual([{ id: 1, final: true, sent_on: undefined }]);
+		expect(markedEntries(entries)).toEqual([
+			{ id: 1, final: true, sent_on: undefined, waiting: undefined }
+		]);
 	});
 });

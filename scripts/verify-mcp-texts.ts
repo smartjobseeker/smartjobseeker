@@ -175,14 +175,7 @@ async function main() {
 		const names = new Set((await toolsFor('write')).map((tool) => tool.name));
 		check(
 			'the text tools are listed',
-			[
-				'list_texts',
-				'read_text',
-				'add_letter_version',
-				'add_question_version',
-				'add_story_version',
-				'add_cheat_sheet_version'
-			].every((name) => names.has(name))
+			['list_texts', 'read_text', 'add_text_version'].every((name) => names.has(name))
 		);
 
 		/* --- reads ---------------------------------------------------------- */
@@ -329,7 +322,7 @@ async function main() {
 		);
 		check(
 			'a second letter of a type the application has is refused',
-			duplicateLetter.isError === true && text(duplicateLetter).includes('add_letter_version'),
+			duplicateLetter.isError === true && text(duplicateLetter).includes('add_text_version'),
 			text(duplicateLetter).slice(0, 80)
 		);
 
@@ -443,8 +436,7 @@ async function main() {
 		);
 		check(
 			'the same question again, spaced and cased differently, is refused',
-			duplicateQuestion.isError === true &&
-				text(duplicateQuestion).includes('add_question_version'),
+			duplicateQuestion.isError === true && text(duplicateQuestion).includes('add_text_version'),
 			text(duplicateQuestion).slice(0, 80)
 		);
 
@@ -518,8 +510,8 @@ async function main() {
 		);
 		check('a version is written directly on a write key', wrote.isError === undefined);
 		check(
-			'and the result calls it a draft, not a finished letter',
-			text(wrote).includes('not a finished letter')
+			'and the result says it waits, and the letter has not changed',
+			text(wrote).includes('Nothing on the letter has changed yet')
 		);
 
 		const [afterWrite] = await db
@@ -527,13 +519,17 @@ async function main() {
 			.from(application_letters)
 			.where(eq(application_letters.id, letter.id));
 		check(
-			'THE LETTER IS THE NEWEST DRAFT, nothing being final',
-			(afterWrite.content ?? '').includes('alone'),
+			'THE LETTER SAYS WHAT IT SAID',
+			afterWrite.content === LETTER_TEXT,
 			`is ${JSON.stringify(afterWrite.content)}`
 		);
 
 		const trail = await db
-			.select({ source: letter_versions.source, content: letter_versions.content })
+			.select({
+				source: letter_versions.source,
+				content: letter_versions.content,
+				waiting: letter_versions.waiting
+			})
 			.from(letter_versions)
 			.where(eq(letter_versions.letter, letter.id))
 			.orderBy(asc(letter_versions.id));
@@ -543,14 +539,16 @@ async function main() {
 			trail.map((v) => v.source).join(' → ')
 		);
 		check(
-			'and the new version is labelled as an agent’s',
-			trail[1]?.source === 'agent_revision' && (trail[1]?.content ?? '').includes('alone')
+			'and the new version is labelled as an agent’s, and waiting',
+			trail[1]?.source === 'agent_revision' &&
+				(trail[1]?.content ?? '').includes('alone') &&
+				trail[1].waiting
 		);
 
 		const nowWaiting = text(
 			await callTool('list_texts', { profile_id: profileId, kind: 'letter' }, KEY)
 		);
-		check('the list says the letter is a draft', /draft/i.test(nowWaiting));
+		check('the list says a version is waiting', /is waiting for the applicant/.test(nowWaiting));
 
 		const again = await callTool(
 			'add_letter_version',
@@ -625,8 +623,8 @@ async function main() {
 		const summaries = await listProfileTexts(profileId, { kind: 'letter', limit: 50 });
 		const summary = summaries.find((row) => row.id === letter.id);
 		check(
-			'the reader reports the draft as the letter',
-			summary?.status === 'draft' && summary?.latest_is_current && summary?.versions === 2,
+			'the reader reports a draft with a version waiting',
+			summary?.status === 'draft' && summary?.waiting && summary?.versions === 2,
 			`${summary?.versions} versions`
 		);
 		check(

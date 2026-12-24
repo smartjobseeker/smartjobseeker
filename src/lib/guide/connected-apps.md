@@ -58,6 +58,8 @@ stops working at once. Each key shows which app last used it, and when.
 
 A connected app can write a **new version** of a cover letter, answer, story or
 cheat sheet, or start a new empty one. Your earlier versions stay, and you pick the
-one you want. On a letter or an answer the newest version is your draft, also when
-an app wrote it, until you mark one as final or sent. Running job searches, exporting PDFs, salary prep, share links, and
-import and export stay yours to do in the app.
+one you want: what an app writes waits on the text's page until you press **Use**.
+Only a letter or an answer that is still empty takes it right away, as a draft.
+
+Running job searches, exporting PDFs, salary prep, share links, and import and
+export stay yours to do in the app.

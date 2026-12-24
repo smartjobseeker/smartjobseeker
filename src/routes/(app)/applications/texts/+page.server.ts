@@ -11,7 +11,7 @@ import {
 } from '#lib/server/db/schema.ts';
 
 /** What a text's status is read from ($lib/texts/text-marks.ts). */
-const MARKS = { id: true, final: true, sent_on: true } as const;
+const MARKS = { id: true, final: true, sent_on: true, waiting: true } as const;
 
 export const load: PageServerLoad = async ({ parent, url }) => {
 	const layoutData = await parent();

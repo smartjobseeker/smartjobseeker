@@ -12,10 +12,13 @@ import { serializeStarMarkdown } from '#lib/interview/star.ts';
 vi.mock('#lib/server/db/index.ts', () => ({ db: {}, dbDirect: {} }));
 
 const recordVersion = vi.fn();
+/** The timeline, for the note that asks whether a version still waits. */
+let entries: Record<string, unknown>[] = [];
 const ensureBaselineVersion = vi.fn();
 
 vi.mock('../entity-versions', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../entity-versions')>()),
+	buildConversation: () => Promise.resolve(entries),
 	recordVersion: (...args: unknown[]) => recordVersion(...args),
 	ensureBaselineVersion: (...args: unknown[]) => ensureBaselineVersion(...args)
 }));
@@ -40,7 +43,7 @@ const ROWS: Record<string, Record<string, unknown>> = {
 
 const nameUnnamedText = vi.fn();
 /** What the trail looks like, per test. Empty by default. */
-let trail: { count: number; content: string | null } | null = null;
+let trail: { count: number; content: string | null; waiting?: string } | null = null;
 
 vi.mock('#lib/server/texts/profile-texts.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/texts/profile-texts.ts')>()),
@@ -55,7 +58,8 @@ vi.mock('#lib/server/texts/profile-texts.ts', async (importOriginal) => ({
 							id,
 							{
 								count: trail!.count,
-								latest: { id: 99, content: trail!.content, source: 'ai_revision', date: null }
+								latest: { id: 99, content: trail!.content, source: 'ai_revision', date: null },
+								waiting: trail!.waiting ? { id: 100, content: trail!.waiting } : null
 							}
 						])
 					)
@@ -79,6 +83,8 @@ const storyVerb = TEXT_CAPABILITIES.add_story_version;
 beforeEach(() => {
 	vi.clearAllMocks();
 	trail = null;
+	entries = [];
+	recordVersion.mockResolvedValue({ id: 100, waiting: false });
 });
 
 describe('what it reads before writing', () => {
@@ -97,6 +103,16 @@ describe('what it reads before writing', () => {
 		const current = await letterVerb.current(LETTER, ACTOR);
 		expect(current.text).toBe('A version nobody has taken.');
 		expect(current.latest_is_current).toBe(false);
+	});
+
+	it('keeps a version that waits apart from what the letter says', async () => {
+		trail = { count: 2, content: 'Mine.', waiting: 'Theirs.' };
+		const current = await letterVerb.current(LETTER, ACTOR);
+		expect(current).toMatchObject({
+			text: 'Mine.',
+			waiting_text: 'Theirs.',
+			latest_is_current: false
+		});
 	});
 
 	it('counts an advice turn as leaving the text where it was', async () => {
@@ -208,6 +224,29 @@ describe('what it writes', () => {
 		});
 	});
 
+	it('waits on a letter with marks, but not from the chat', async () => {
+		recordVersion.mockResolvedValue({ id: 100, waiting: true });
+		const fields = { letter_content: 'A tighter opening.' };
+		const current = { text: 'old', marks: true };
+		const written = await letterVerb.apply(LETTER, fields, current, ACTOR);
+		expect(recordVersion.mock.calls[0][1].waits).toBe(true);
+		expect(letterVerb.appliedNote?.({ ...LETTER, ...written }, null)).toMatch(/has changed yet/);
+
+		await letterVerb.apply(LETTER, fields, current, ACTOR, { source: 'chat' });
+		expect(recordVersion.mock.calls[1][1].waits).toBe(false);
+		// The letter that is a cheat sheet has a text of its own, which no version moves.
+		await letterVerb.apply(LETTER, fields, { text: 'old', marks: false }, ACTOR);
+		expect(recordVersion.mock.calls[2][1].waits).toBe(false);
+	});
+
+	it('refuses an app the version that is already waiting, word for word', async () => {
+		const current = { text: 'old', marks: true, waiting_text: 'A tighter opening.' };
+		await expect(
+			letterVerb.apply(LETTER, { letter_content: 'A tighter opening.' }, current, ACTOR)
+		).rejects.toThrow(/already waiting/);
+		expect(recordVersion).not.toHaveBeenCalled();
+	});
+
 	it('names a text that has no title yet', async () => {
 		await storyVerb.apply(
 			STORY,
@@ -233,13 +272,13 @@ describe('what it writes', () => {
 });
 
 describe('what it tells the agent afterwards', () => {
-	it('calls a letter a draft, and says a story has not changed', () => {
+	it('calls an empty letter’s first version its draft, and says a story has not changed', () => {
 		const note = letterVerb.appliedNote?.(LETTER, {
 			name: 'letter',
 			path: '/applications/44/texts/3'
 		});
 		expect(note).toContain('/applications/44/texts/3');
-		expect(note).toMatch(/new draft .* not a finished letter/);
+		expect(note).toMatch(/its draft now.* not a finished letter/);
 		// The letter that is a cheat sheet has no final to mark.
 		expect(letterVerb.appliedNote?.({ ...LETTER, marks: false }, null)).toMatch(/has changed yet/);
 		expect(TEXT_CAPABILITIES.add_story_version.appliedNote?.(LETTER, null)).toMatch(
@@ -283,6 +322,33 @@ describe('what it tells the agent afterwards', () => {
 		});
 		expect(note).toMatch(/says this now/);
 		expect(note).not.toMatch(/waiting/);
+	});
+
+	it('says of an answer whether the version waits or was passed over', async () => {
+		ROWS['question:5'] = {
+			id: 5,
+			label: 'Why us?',
+			applicationId: 44,
+			committed: 'Mine.',
+			marks: true,
+			path: '/applications/44/texts/questions/5'
+		};
+		const note = () =>
+			TEXT_CAPABILITIES.add_question_version.applicantNote?.(
+				{ id: 5, label: 'Why us?' },
+				PAGE,
+				ACTOR,
+				{
+					question_content: 'Theirs.'
+				}
+			);
+		entries = [
+			{ versionId: 1, content: 'Mine.' },
+			{ versionId: 2, content: 'Theirs.', waiting: true }
+		];
+		expect(await note()).toMatch(/still says what it said.* waiting/);
+		entries.push({ versionId: 3, content: 'Mine.' });
+		expect(await note()).toMatch(/Another one is your answer now/);
 	});
 
 	it('folds line endings, so a CRLF copy is not a waiting version', async () => {

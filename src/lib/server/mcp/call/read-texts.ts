@@ -179,9 +179,11 @@ export async function listTexts(args: Args, key: ReadActor): Promise<ToolResult>
 					(text.status && text.status !== 'empty' ? `, ${text.status}` : '') +
 					(text.latest_is_current
 						? ''
-						: text.status
-							? ', a newer draft is waiting'
-							: ', newest version NOT taken yet') +
+						: text.waiting
+							? ', a newer version is waiting for the applicant'
+							: text.status
+								? ', a newer draft follows it'
+								: ', newest version NOT taken yet') +
 					(text.application_id === null ? '' : ` (application ${text.application_id})`)
 			)
 			.join('\n'),
@@ -225,6 +227,7 @@ export async function readText(args: Args, key: ReadActor): Promise<ToolResult> 
 						`  [${entry.version_id}] ${entry.at ?? 'undated'} ${entry.source}` +
 						`${entry.chars ? ` — ${entry.chars} chars` : ' — no new text'}` +
 						`${entry.final ? ', final' : ''}${entry.sent_on ? `, sent ${entry.sent_on}` : ''}` +
+						`${entry.waiting ? ', not used by the applicant' : ''}` +
 						`${entry.feedback ? `\n      note: ${entry.feedback}` : ''}`
 				)
 				.join('\n')
@@ -232,11 +235,14 @@ export async function readText(args: Args, key: ReadActor): Promise<ToolResult> 
 
 	const waiting = text.latest_is_current
 		? ''
-		: `\n\nThe text above is the newest VERSION, and it is not what the ${kind} holds — ` +
-			(text.status
-				? `the applicant marked or sent an earlier one, below.`
-				: `the applicant has not taken it.`) +
-			` Do not write another version on top of it.`;
+		: text.waiting
+			? `\n\nA newer version, ${text.latest_version_id}, is waiting for the applicant and is not ` +
+				`the text above. Do not write another version on top of it.`
+			: `\n\nThe text above is the newest VERSION, and it is not what the ${kind} holds — ` +
+				(text.status
+					? `the applicant marked or sent an earlier one, below.`
+					: `the applicant has not taken it.`) +
+				` Do not write another version on top of it.`;
 
 	return ok(
 		`${text.label}${text.application_id === null ? '' : ` (application ${text.application_id})`}` +

@@ -50,7 +50,14 @@
 	import { markdownDiff } from '#lib/utils/markdown-diff.ts';
 	import { onLiveChange, watchLive } from '#lib/components/live-updates.svelte.ts';
 	import { followsAppliedChanges } from '#lib/components/applied-change-editors.ts';
-	import { liveVersion, markedEntries, type VersionMark } from '#lib/texts/text-marks.ts';
+	import {
+		isUnread,
+		liveVersion,
+		markedEntries,
+		newestVersion,
+		type VersionMark,
+		waitingVersions
+	} from '#lib/texts/text-marks.ts';
 	import { sameText } from '#lib/utils/same-text.ts';
 	import type { StoredDraft } from '#lib/texts/draft-types.ts';
 	import { textDraft, type TextDraftSource } from '#lib/texts/text-draft.svelte.ts';
@@ -222,10 +229,13 @@
 
 	// The version that is the text, where versions carry marks, and the newest one
 	// when that is a later draft: copying would not give what was written last.
-	let live = $derived(onMarkVersion ? liveVersion(markedEntries(conversation)) : null);
+	let marked = $derived(onMarkVersion ? markedEntries(conversation) : []);
+	let live = $derived(liveVersion(marked));
+	const indexOf = (version: { id: number } | null | undefined) =>
+		conversation.findIndex((e) => e.versionId === version?.id);
 	let newerDraft = $derived.by(() => {
-		const at = conversation.findIndex((e) => e.versionId === live?.id);
-		return live && at < lastContentIndex
+		const at = indexOf(live);
+		return live && (live.final || live.sent_on) && at < lastContentIndex
 			? {
 					text: entryVersionNums[at],
 					mark: live.final ? 'final' : 'sent',
@@ -233,6 +243,19 @@
 				}
 			: null;
 	});
+
+	// What connected apps wrote that the user has not said yes to, and the version a
+	// change or a review is of, which is never one of those.
+	let waiting = $derived(waitingVersions(marked).map((v) => v.id));
+	let workingIndex = $derived(onMarkVersion ? indexOf(newestVersion(marked)) : lastContentIndex);
+	const unread = (entry: ConversationEntry) =>
+		!!onMarkVersion &&
+		isUnread({
+			id: entry.versionId,
+			final: entry.final,
+			sent_on: entry.sentOn,
+			waiting: entry.waiting
+		});
 
 	/** Whether this entry or a later one was sent. A delete would take it along. */
 	const sentFrom = (entryIndex: number) =>
@@ -246,9 +269,11 @@
 
 	// Collapse: when there are earlier turns before the latest version (advice
 	// replies and older versions both count), hide them by default and show only
-	// the latest version + anything after it. `lastContentIndex` is how many
-	// entries precede the latest version, i.e. how many collapsing hides.
-	let hiddenTurns = $derived(lastContentIndex > 0 ? lastContentIndex : 0);
+	// the latest version + anything after it. While a version waits, the text it
+	// would replace stays in view too. `latestShown` is how many entries precede
+	// that, i.e. how many collapsing hides.
+	let latestShown = $derived(waiting.length && live ? indexOf(live) : lastContentIndex);
+	let hiddenTurns = $derived(latestShown > 0 ? latestShown : 0);
 	let canCollapse = $derived(hiddenTurns > 0);
 	let userExpanded = $state(false);
 	let collapsed = $derived(canCollapse && !userExpanded);
@@ -263,7 +288,7 @@
 	let isEditing = $derived(editingIndex !== null);
 	// A restored edit can be of a version from before the latest one.
 	let firstShown = $derived(
-		editingIndex === null ? lastContentIndex : Math.min(lastContentIndex, editingIndex)
+		editingIndex === null ? latestShown : Math.min(latestShown, editingIndex)
 	);
 
 	// AI orchestration state (owned here; callbacks are awaited through run()).
@@ -487,7 +512,7 @@
 			await run('review', async () => {
 				// Saved on its own first: a review that fails leaves a version, not a
 				// draft of one.
-				if (!sameText(content, conversation[lastContentIndex]?.content)) await saveVersion(content);
+				if (!sameText(content, conversation[workingIndex]?.content)) await saveVersion(content);
 				done();
 				await onReview(content);
 			});
@@ -533,12 +558,16 @@
 		else closeEditors();
 	}
 
-	/** Whether saving takes the place of what came after. Not when that was sent: then it is added. */
+	/**
+	 * Whether saving takes the place of what came after. Not when that was sent, or
+	 * when it is only an app's suggestion: then it is added.
+	 */
 	function isEditingPreviousVersion(): boolean {
 		if (editingIndex === null || sentFrom(editingIndex + 1)) return false;
 		for (let i = editingIndex + 1; i < conversation.length; i++) {
-			if (conversation[i].content || conversation[i].aiFeedback || conversation[i].userRequest)
-				return true;
+			const entry = conversation[i];
+			if (unread(entry)) continue;
+			if (entry.content || entry.aiFeedback || entry.userRequest) return true;
 		}
 		return false;
 	}
@@ -756,11 +785,12 @@
 {/snippet}
 
 {#snippet markButton(entry: ConversationEntry, mark: VersionMark, label: string, title: string)}
-	{@const sets = mark === 'final' || mark === 'sent'}
+	{@const sets = mark === 'final' || mark === 'sent' || mark === 'accepted'}
 	<button
 		type="button"
 		onclick={() => markVersion(entry, mark)}
 		disabled={busy}
+		aria-label={mark === 'accepted' ? `Use as ${applyNoun}` : undefined}
 		{title}
 		class="flex items-center gap-1 rounded border px-2 py-1 text-xs whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 max-sm:py-1.5 {sets
 			? 'border-[var(--dash-success)]/40 text-[var(--dash-success)] hover:bg-[var(--dash-success-light)]'
@@ -979,6 +1009,12 @@
 							<FontAwesomeIcon icon={faCheck} class="h-2.5 w-2.5" />
 							{inUse ? 'In use' : 'Final'}
 						</span>
+					{:else if waiting.includes(entry.versionId)}
+						<span
+							class="ml-auto rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800 normal-case dark:bg-amber-900/30 dark:text-amber-400"
+						>
+							Waiting for you
+						</span>
 					{/if}
 				</div>
 				<div class="px-3 pb-3">
@@ -1105,8 +1141,9 @@
 							<!-- Reviewing means reviewing the *latest version*, which is not the
 							     same as the last entry: ask a question after a draft and the
 							     advice turn lands below it. Keyed to conversation.length - 1,
-							     the button then vanished until the next version was written. -->
-							{#if entryIndex === lastContentIndex}
+							     the button then vanished until the next version was written.
+							     A version that is waiting is not the one a review reads. -->
+							{#if entryIndex === workingIndex}
 								{#if ownAi}
 									<button
 										type="button"
@@ -1145,7 +1182,9 @@
 											entry,
 											'draft',
 											'Not final',
-											'Make this version a draft again'
+											entry.waiting
+												? 'Take this version back to waiting for you'
+												: 'Make this version a draft again'
 										)}
 										{#if sentByHand}
 											{@render markButton(
@@ -1155,6 +1194,14 @@
 												`Keep this version as the ${applyNoun} you sent`
 											)}
 										{/if}
+									{/if}
+									{#if waiting.includes(entry.versionId)}
+										{@render markButton(
+											entry,
+											'accepted',
+											'Use',
+											`Use this version as your ${applyNoun}, as a draft`
+										)}
 									{/if}
 									{#if !entry.final && !(entry.sentOn && isLive)}
 										{@render markButton(
@@ -1212,6 +1259,11 @@
 	<p class="text-sm text-[var(--dash-text-secondary)]">
 		Version {newerDraft.text} is {newerDraft.mark}, so that is your {applyNoun} now. Version {newerDraft.draft}
 		is a newer draft.
+	</p>
+{:else if waiting.length && live}
+	<p class="text-sm text-[var(--dash-text-secondary)]">
+		A connected app wrote version {entryVersionNums[indexOf({ id: Math.max(...waiting) })]}. Your {applyNoun}
+		is still version {entryVersionNums[indexOf(live)]} until you use it.
 	</p>
 {/if}
 

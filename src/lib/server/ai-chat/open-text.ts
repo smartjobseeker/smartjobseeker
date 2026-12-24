@@ -284,8 +284,9 @@ export async function resolveOpenText(
 			label: kind === 'question' ? null : row.label,
 			about: about.about,
 			text,
+			waiting: trail?.waiting?.content ?? null,
 			version: trail?.count ?? 0,
-			writtenBy: trail ? writtenBy(trail.latest.source) : null,
+			writtenBy: trail?.latest ? writtenBy(trail.latest.source) : null,
 			inUse: !!row.committed && sameText(text, row.committed),
 			usesOther: !!row.committed?.trim(),
 			marks: !!row.marks,
@@ -305,7 +306,9 @@ interface OpenTextView {
 	/** What it is about or answers, with its own heading; "" when nothing is. */
 	about: string;
 	text: string;
-	/** The newest version's number, 0 when the text has no timeline yet. */
+	/** A newer version from a connected app the user has not used, which is not `text`. */
+	waiting?: string | null;
+	/** How many versions there are, 0 when the text has no timeline yet. */
 	version: number;
 	writtenBy: string | null;
 	inUse: boolean;
@@ -325,7 +328,7 @@ export function renderOpenText(view: OpenTextView): string {
 		? `### What it says now\n\nNothing yet: the ${noun} is empty.`
 		: [
 				`### What it says now${
-					view.version
+					view.version && !view.waiting
 						? ` (version ${view.version}${view.writtenBy ? `, ${view.writtenBy}` : ''})`
 						: ''
 				}`,
@@ -354,6 +357,12 @@ export function renderOpenText(view: OpenTextView): string {
 		}: text_id ${view.id}. "It", "this" and a request that names no text mean this ${noun}.`,
 		view.about,
 		state,
+		view.waiting
+			? `### A version that is waiting\n\nAn app the user connected suggested a newer version. The ` +
+				`user sees it on the page and has not used it, so it is not their ${noun}. A change they ask ` +
+				`for is a change to what the ${noun} says now, above, unless they mean this version.` +
+				(view.waiting.length > TEXT_READ_CHARS ? '' : ` It says:\n\n${view.waiting}`)
+			: '',
 		view.requests.length
 			? `### What the user asked for in earlier versions\n\nStill in force unless a later message ` +
 				`says otherwise.\n${view.requests.map((r) => `- ${r.replace(/\s*\n\s*/g, ' ')}`).join('\n')}`

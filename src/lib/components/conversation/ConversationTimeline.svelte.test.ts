@@ -368,6 +368,41 @@ describe('ConversationTimeline marks', () => {
 		expect(screen.getByText(/Version 1 is final, so that is your answer now/)).toBeTruthy();
 	});
 
+	it('shows a version from a connected app beside the text, and uses it on a click', async () => {
+		const onMarkVersion = vi.fn(async () => {});
+		const trail = marked({}, {}, { type: 'agent_revision', waiting: true });
+		renderTimeline(trail, { onMarkVersion });
+		expect(screen.getByText('Waiting for you')).toBeTruthy();
+		expect(
+			screen.getByText(/A connected app wrote version 3\. Your answer is still version 2/)
+		).toBeTruthy();
+		// The text it would replace stays in view, and only that one is reviewed.
+		expect(screen.getByText('Text 2.')).toBeTruthy();
+		expect(screen.queryByText('Text 1.')).toBeNull();
+		expect(screen.getAllByRole('button', { name: 'AI review' })).toHaveLength(1);
+
+		await fireEvent.click(button('Use as answer')!);
+		expect(onMarkVersion).toHaveBeenLastCalledWith(trail[2].versionId, 'accepted');
+	});
+
+	it('adds an edit of the text after a version that waits, instead of deleting it', async () => {
+		renderTimeline(marked({}, { type: 'agent_revision', waiting: true }), {
+			onMarkVersion: vi.fn()
+		});
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+		expect(button('Save & continue here')).toBeNull();
+		expect(button('Save')).toBeTruthy();
+	});
+
+	it('does not offer "Use" beside a final text, which only a new final changes', () => {
+		renderTimeline(marked({ final: true }, { type: 'agent_revision', waiting: true }), {
+			onMarkVersion: vi.fn()
+		});
+		expect(button('Use as answer')).toBeNull();
+		expect(button('Mark as final')).toBeTruthy();
+		expect(screen.getByText(/Version 1 is final, so that is your answer now/)).toBeTruthy();
+	});
+
 	it('keeps a sent version: no delete from there back, and an edit is added after it', async () => {
 		renderTimeline(marked({}, { sentOn: '2026-12-24' }, {}), {
 			onMarkVersion: vi.fn(),

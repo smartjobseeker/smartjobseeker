@@ -44,7 +44,14 @@ export const load: LayoutServerLoad = async ({ parent, params }) => {
 				with: {
 					letter_versions: {
 						orderBy: asc(letter_versions.id),
-						columns: { id: true, source: true, content: true, final: true, sent_on: true }
+						columns: {
+							id: true,
+							source: true,
+							content: true,
+							final: true,
+							sent_on: true,
+							waiting: true
+						}
 					}
 				}
 			},
@@ -54,7 +61,7 @@ export const load: LayoutServerLoad = async ({ parent, params }) => {
 					// For the text's status, which the ones holding an answer decide.
 					question_versions: {
 						where: isNotNull(question_versions.content),
-						columns: { id: true, final: true, sent_on: true }
+						columns: { id: true, final: true, sent_on: true, waiting: true }
 					}
 				}
 			},

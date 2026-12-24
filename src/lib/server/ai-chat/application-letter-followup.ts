@@ -3,7 +3,7 @@
  */
 
 import { db } from '#lib/server/db/index.ts';
-import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { application_letters, letter_versions } from '#lib/server/db/schema.ts';
 import {
 	applicantMessage,
@@ -15,7 +15,12 @@ import {
 import type { GenerationContextOption } from './generation-context';
 import { LETTER_PROFILE_FIELDS } from './profile-fields';
 import { buildConversationMessages } from './conversation-messages';
-import { ensureBaselineVersion, LETTER_VERSIONS, recordVersion } from './entity-versions';
+import {
+	canBeText,
+	ensureBaselineVersion,
+	LETTER_VERSIONS,
+	recordVersion
+} from './entity-versions';
 import { letterRecordDetail } from './application-letter';
 import { replyToText } from '#lib/server/texts/letter-email.ts';
 
@@ -110,9 +115,10 @@ export async function createApplicationLetterFollowup(
 				};
 			}
 
-			// Get the latest letter content: check letter_versions first, fall back to application_letters.content
+			// The latest letter content: the newest version the applicant has not left
+			// waiting, else application_letters.content.
 			const latestVersion = await db.query.letter_versions.findFirst({
-				where: and(eq(letter_versions.letter, letterId), isNotNull(letter_versions.content)),
+				where: and(eq(letter_versions.letter, letterId), canBeText(LETTER_VERSIONS)),
 				orderBy: desc(letter_versions.id),
 				columns: { content: true }
 			});

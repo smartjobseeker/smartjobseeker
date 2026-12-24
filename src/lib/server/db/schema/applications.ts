@@ -604,7 +604,12 @@ export const letter_versions = pgTable(
 		/** The version the applicant is satisfied with, one per text. */
 		final: boolean().default(false).notNull(),
 		/** The day this version went out. Kept when a later one is written. */
-		sent_on: date()
+		sent_on: date(),
+		/**
+		 * A connected app wrote it when the text already said something, and the
+		 * applicant has not used it. A mark counts for more ($lib/texts/text-marks.ts).
+		 */
+		waiting: boolean().default(false).notNull()
 	},
 	(table) => [
 		uniqueIndex('letter_versions_one_final')
@@ -640,7 +645,12 @@ export const question_versions = pgTable(
 		/** The version the applicant is satisfied with, one per text. */
 		final: boolean().default(false).notNull(),
 		/** The day this version went out. Kept when a later one is written. */
-		sent_on: date()
+		sent_on: date(),
+		/**
+		 * A connected app wrote it when the text already said something, and the
+		 * applicant has not used it. A mark counts for more ($lib/texts/text-marks.ts).
+		 */
+		waiting: boolean().default(false).notNull()
 	},
 	(table) => [
 		uniqueIndex('question_versions_one_final')

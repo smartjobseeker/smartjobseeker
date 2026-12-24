@@ -41,7 +41,9 @@
  * already revises against, and an agent revising something other than what the
  * app's own editor would revise is a divergence with no upside. `latest_is_current`
  * says whether that text is on the entity yet, which is the fact an agent needs
- * to avoid stacking a second proposal on top of one nobody has looked at.
+ * to avoid stacking a second proposal on top of one nobody has looked at. A
+ * connected app's version that waits on a letter or an answer is left out of that
+ * text, and is what makes `latest_is_current` false there.
  */
 
 import { db } from '#lib/server/db/index.ts';
@@ -1093,6 +1095,11 @@ export interface ProfileTextSummary {
 	 */
 	latest_is_current: boolean;
 	/**
+	 * Whether that newest version is a connected app's, on a letter or an answer,
+	 * and waits for the applicant to use it. `chars` and `text` are not it.
+	 */
+	waiting: boolean;
+	/**
 	 * Where a letter or an answer stands: its newest version is a draft, or one
 	 * is marked final or sent and is the text. Null for the kinds without marks.
 	 */
@@ -1102,7 +1109,7 @@ export interface ProfileTextSummary {
 }
 
 export interface ProfileTextDetail extends ProfileTextSummary {
-	/** The text as an editor would revise it: newest version, else the column. */
+	/** The text as an editor would revise it: newest version not waiting, else the column. */
 	text: string;
 	offset: number;
 	returned_chars: number;
@@ -1120,21 +1127,23 @@ export interface ProfileTextDetail extends ProfileTextSummary {
 		/** Marked final by the applicant, and the day it was sent; letters and answers. */
 		final?: boolean;
 		sent_on?: string | null;
+		/** From a connected app, and the applicant has not used it. */
+		waiting?: boolean;
 	}[];
 }
 
 /** The text an editor would revise, and whether it is on the entity yet. */
 function currentText(
 	row: TextRow,
-	latest: { content: string | null } | undefined
+	trail: Pick<VersionTrailSummary, 'latest' | 'waiting'> | undefined
 ): { text: string; latestIsCurrent: boolean } {
 	const committed = row.committed ?? '';
-	if (!latest) return { text: committed, latestIsCurrent: true };
-	const newest = latest.content ?? '';
+	const taken = !trail?.waiting;
+	const newest = trail?.latest?.content ?? '';
 	// A version carrying no content is an advice turn: it changed nothing, so
 	// what the entity holds is still current.
-	if (!newest) return { text: committed, latestIsCurrent: true };
-	return { text: newest, latestIsCurrent: sameText(newest, committed) };
+	if (!newest) return { text: committed, latestIsCurrent: taken };
+	return { text: newest, latestIsCurrent: taken && sameText(newest, committed) };
 }
 
 async function summarize(def: TextKindDef, rows: TextRow[]): Promise<ProfileTextSummary[]> {
@@ -1146,7 +1155,8 @@ async function summarize(def: TextKindDef, rows: TextRow[]): Promise<ProfileText
 
 	return rows.map((row) => {
 		const trail = trails.get(row.id);
-		const { text, latestIsCurrent } = currentText(row, trail?.latest);
+		const { text, latestIsCurrent } = currentText(row, trail);
+		const newest = trail?.waiting ?? trail?.latest;
 		return {
 			kind: def.kind,
 			id: row.id,
@@ -1155,8 +1165,9 @@ async function summarize(def: TextKindDef, rows: TextRow[]): Promise<ProfileText
 			prompt: row.prompt ?? null,
 			chars: text.length,
 			versions: trail?.count ?? 0,
-			latest_version_id: trail?.latest.id ?? null,
-			latest_version_source: trail?.latest.source ?? null,
+			latest_version_id: newest?.id ?? null,
+			latest_version_source: newest?.source ?? null,
+			waiting: !!trail?.waiting,
 			latest_is_current: latestIsCurrent,
 			status: row.marks ? textStatus(row.committed, marks.get(row.id) ?? []) : null,
 			path: row.path
@@ -1205,10 +1216,12 @@ export async function readProfileText(
 	const row = await def.read(id, profileId);
 	if (!row) return null;
 
-	const [summary] = await summarize(def, [row]);
-	const conversation = await buildConversation(def.versions, id);
-	const latest = [...conversation].reverse().find((entry) => entry.content);
-	const { text } = currentText(row, latest ? { content: latest.content ?? null } : undefined);
+	const [[summary], conversation, trails] = await Promise.all([
+		summarize(def, [row]),
+		buildConversation(def.versions, id),
+		summarizeVersions(def.versions, [id])
+	]);
+	const { text } = currentText(row, trails.get(id));
 
 	const offset = Math.max(opts.offset ?? 0, 0);
 	// A smaller slice for a reader with less room, which the chat is (mcp/call.ts
@@ -1229,7 +1242,8 @@ export async function readProfileText(
 			request: entry.userRequest ?? null,
 			at: entry.date ? entry.date.toISOString() : null,
 			...(entry.final ? { final: true } : {}),
-			...(entry.sentOn ? { sent_on: entry.sentOn } : {})
+			...(entry.sentOn ? { sent_on: entry.sentOn } : {}),
+			...(entry.waiting && !entry.final && !entry.sentOn ? { waiting: true } : {})
 		}))
 	};
 }

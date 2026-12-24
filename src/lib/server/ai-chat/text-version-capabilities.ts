@@ -19,9 +19,10 @@
  * authored prose would earn. The propose-then-confirm step is not bolted on
  * here; it is the mechanism the feature already had.
  *
- * On a letter or an answer the version is its draft from then on, unless the
- * applicant marked one final (`$lib/texts/text-marks.ts`). It still overwrites
- * nothing: every earlier version stays, and one click makes any of them the text.
+ * A letter's and an answer's text follows its versions (`$lib/texts/text-marks.ts`),
+ * so there the version is recorded as waiting. Two exceptions: a text that said
+ * nothing yet says this from then on, and so does one the app's own assistant
+ * writes on, since there the applicant asked for it on the page itself.
  *
  * ## Generated, for the reason the profile sections are
  *
@@ -50,7 +51,13 @@
  * refused rather than rewritten from the part that fit — see `validate`.
  */
 
-import { ensureBaselineVersion, recordVersion, type VersionSource } from './entity-versions';
+import {
+	buildConversation,
+	ensureBaselineVersion,
+	recordVersion,
+	type VersionSource
+} from './entity-versions';
+import { ApplyRefusal } from './apply-refusal';
 import {
 	isNamedKind,
 	nameUnnamedText,
@@ -62,6 +69,7 @@ import {
 	type TextKind
 } from '#lib/server/texts/profile-texts.ts';
 import { parseStarMarkdown, serializeStarMarkdown } from '#lib/interview/star.ts';
+import { markedEntries, waitingVersions } from '#lib/texts/text-marks.ts';
 import { sameText } from '#lib/utils/same-text.ts';
 import type { CapabilityActor, CapabilityDef, CapabilityTarget } from './capabilities';
 
@@ -105,7 +113,8 @@ export function textFieldNames(kind: TextKind): { content: string; note: string;
  * `text` follows the same rule the app's own revision path does: the newest
  * version's content, falling back to the committed column. `latest_is_current`
  * carries the difference between the two, which is the fact that decides
- * whether proposing anything is useful at all.
+ * whether proposing anything is useful at all. A version that is waiting on a
+ * letter or an answer is not its text, and comes apart as `waiting_text`.
  */
 async function currentState(
 	kind: TextKind,
@@ -117,14 +126,17 @@ async function currentState(
 
 	const trail = (await summarizeTextVersions(kind, [target.id])).get(target.id);
 	const committed = row.committed ?? '';
-	const newest = trail?.latest.content ?? '';
+	const newest = trail?.latest?.content ?? '';
+	const waiting = trail?.waiting?.content ?? '';
 	const text = newest || committed;
 
 	return {
 		text,
 		chars: text.length,
 		versions: trail?.count ?? 0,
-		latest_is_current: !newest || newest.trim() === committed.trim()
+		latest_is_current: !waiting && (!newest || newest.trim() === committed.trim()),
+		marks: !!row.marks,
+		...(waiting ? { waiting_text: waiting } : {})
 	};
 }
 
@@ -193,9 +205,9 @@ function contractFor(kind: TextKind): string {
 	return `${subjectFor(kind)}
 
 **This adds a version and removes none.** The applicant compares it with the
-earlier ones in the timeline and picks the one they want. On an application's
-letters and answers it becomes the draft they see, unless one was marked final
-or sent; any other text says what it said until they use the version.
+earlier ones in the timeline and picks the one they want. The text says what it
+said until they use the version. Only a text on an application that was still
+empty takes it at once, as a draft; the result says which happened.
 Report it that way: you wrote a version for them to look at, not a ${noun} you
 have finished or updated.
 
@@ -329,11 +341,20 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 				typeof current.text === 'string' ? current.text : null
 			);
 
-			await recordVersion(def.versions, {
+			// The app's own assistant writes as the page's editor does.
+			const fromChat = context?.source === 'chat';
+			const inTheQueue = typeof current.waiting_text === 'string' ? current.waiting_text : null;
+			if (!fromChat && inTheQueue && sameText(proposed, inTheQueue)) {
+				throw new ApplyRefusal(
+					`That is word for word the version already waiting for the applicant.`
+				);
+			}
+
+			const { waiting } = await recordVersion(def.versions, {
 				entityId: target.id,
 				content: proposed,
-				// The app's own assistant writes as the page's editor does.
-				source: context?.source === 'chat' ? 'ai_revision' : AGENT_SOURCE,
+				source: fromChat ? 'ai_revision' : AGENT_SOURCE,
+				waits: !fromChat && current.marks === true,
 				// Only from the app's own chat: `userRequest` renders as the
 				// applicant's own message in the timeline, editable and resendable, and
 				// what they asked an outside agent for was not said here. The same
@@ -347,25 +368,28 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 
 			const name = typeof fields[title] === 'string' ? fields[title].trim() : '';
 			if (name && isNamedKind(kind)) await nameUnnamedText(kind, target.id, name);
+			// For `appliedNote`, which cannot read what the text said before.
+			if (waiting) return { ...target, waiting };
 		},
 
 		// Said instead of the generic "remove it again from their … page", because
 		// that sentence is true of an add that landed and this one has not landed
 		// on anything. An agent that reports a version as an updated letter has
 		// told the applicant something false about their own application.
-		appliedNote: (target, page) =>
-			(target.marks ?? !!def.versions.marks)
-				? `This is a new draft in the timeline for "${target.label}"` +
-					`${page ? ` (${page.path})` : ''}, not a finished ${def.noun}: the applicant ` +
-					`compares it with the earlier versions and marks one final. Tell them it is there ` +
-					`and what you changed. And never tell them to delete another version: deleting ` +
-					`one also deletes every version after it.`
+		appliedNote: (target, page) => {
+			const where = `the timeline for "${target.label}"${page ? ` (${page.path})` : ''}`;
+			const neverDelete =
+				`And never tell them to delete another version: deleting one also deletes every ` +
+				`version after it.`;
+			return (target.marks ?? !!def.versions.marks) && !target.waiting
+				? `The ${def.noun} was empty, so this is its draft now, in ${where}. It is not a ` +
+						`finished ${def.noun}: the applicant reads it and marks a version final. Tell them ` +
+						`it is there. ${neverDelete}`
 				: `Nothing on the ${def.noun} has changed yet. This is a new version waiting in ` +
-					`the timeline for "${target.label}"${page ? ` (${page.path})` : ''}, where the ` +
-					`applicant compares it with what is there now and uses it or leaves it. Tell them ` +
-					`it is waiting and what you changed — not that their ${def.noun} has been updated. ` +
-					`And never tell them to delete another version: deleting one also deletes every ` +
-					`version after it.`,
+						`${where}, where the applicant compares it with what is there now and uses it or ` +
+						`leaves it. Tell them it is waiting and what you changed — not that their ` +
+						`${def.noun} has been updated. ${neverDelete}`;
+		},
 
 		/**
 		 * The same fact, said to the applicant — and asked afresh, because it
@@ -393,9 +417,14 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 
 			const proposed = normalizeForKind(kind, String(fields[content] ?? '').trim());
 			if (row.marks) {
-				return proposed && sameText(proposed, row.committed ?? '')
-					? `Your ${def.noun} says this now. Your other versions are still in the timeline for "${target.label}"${where}.`
-					: `This version is in the timeline for "${target.label}"${where}. Another one is your ${def.noun} now.`;
+				if (proposed && sameText(proposed, row.committed ?? '')) {
+					return `Your ${def.noun} says this now. Your other versions are still in the timeline for "${target.label}"${where}.`;
+				}
+				const trail = await buildConversation(def.versions, target.id);
+				const waiting = new Set(waitingVersions(markedEntries(trail)).map((v) => v.id));
+				if (!trail.some((e) => waiting.has(e.versionId) && sameText(e.content, proposed))) {
+					return `This version is in the timeline for "${target.label}"${where}. Another one is your ${def.noun} now.`;
+				}
 			}
 			if (proposed && sameText(proposed, row.committed ?? '')) {
 				return `Your ${def.noun} says this now — the version was taken from the timeline for "${target.label}"${where}.`;

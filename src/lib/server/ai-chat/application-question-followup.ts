@@ -9,7 +9,7 @@
  */
 
 import { db } from '#lib/server/db/index.ts';
-import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { application_questions, question_versions } from '#lib/server/db/schema.ts';
 import {
 	applicantMessage,
@@ -20,7 +20,12 @@ import {
 } from './entity-followup';
 import type { GenerationContextOption } from './generation-context';
 import { buildConversationMessages } from './conversation-messages';
-import { ensureBaselineVersion, QUESTION_VERSIONS, recordVersion } from './entity-versions';
+import {
+	canBeText,
+	ensureBaselineVersion,
+	QUESTION_VERSIONS,
+	recordVersion
+} from './entity-versions';
 import { QUESTION_PROFILE_FIELDS } from './application-question';
 
 /**
@@ -108,12 +113,10 @@ export async function createApplicationQuestionFollowup(
 				}
 			}
 
-			// Latest answer content: prefer the newest version, fall back to answer.
+			// Latest answer content: the newest version the applicant has not left waiting,
+			// else the answer.
 			const latestVersion = await db.query.question_versions.findFirst({
-				where: and(
-					eq(question_versions.question, questionId),
-					isNotNull(question_versions.content)
-				),
+				where: and(eq(question_versions.question, questionId), canBeText(QUESTION_VERSIONS)),
 				orderBy: desc(question_versions.id),
 				columns: { content: true }
 			});

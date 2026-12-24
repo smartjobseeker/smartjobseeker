@@ -148,6 +148,21 @@ describe('what the prompt says', () => {
 		expect(prompt).toContain('Answer EVERY question in it');
 	});
 
+	it('keeps a version that waits apart from the letter it works on', async () => {
+		row = { ...row, committed: 'Mine.', marks: true };
+		trail = {
+			count: 2,
+			latest: { id: 1, content: 'Mine.', source: 'manual_edit' },
+			waiting: { id: 2, content: 'Theirs.', source: 'agent_revision' }
+		};
+		holds('Mine.');
+		const [now, waiting] = (await promptOf()).split('### A version that is waiting');
+		expect(now).toContain('Mine.');
+		expect(now).not.toContain('Theirs.');
+		expect(waiting).toContain('has not used it');
+		expect(waiting).toContain('Theirs.');
+	});
+
 	it('gives an answer its question whole, and the length rule', async () => {
 		row = { ...row, label: 'Notice…', prompt: 'Notice period, and when could you start?' };
 		const prompt = await promptOf('question');

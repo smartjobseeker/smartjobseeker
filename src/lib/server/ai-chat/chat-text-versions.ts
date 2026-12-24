@@ -71,7 +71,9 @@ export async function writeTextVersions(
 		await setTextThread(kind, p.target.id, turn.aiChatId, { onlyIfNone: true });
 		const appliedAt = new Date();
 		const trail = (await summarizeTextVersions(kind, [p.target.id])).get(p.target.id);
-		const createdRow = trail ? { id: trail.latest.id, label: `Version ${trail.count}` } : null;
+		const createdRow = trail?.latest
+			? { id: trail.latest.id, label: `Version ${trail.count}` }
+			: null;
 		await db
 			.update(agent_message_proposals)
 			.set({

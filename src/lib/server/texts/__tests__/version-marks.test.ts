@@ -1,14 +1,24 @@
 /** Which texts go out with an application, and what a mark leaves behind. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getTableName, type Table } from 'drizzle-orm';
+import { getTableName, type SQL, type Table } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 
-type Row = { id: number; content: string; final: boolean; sent_on: string | null };
+type Row = {
+	id: number;
+	content: string;
+	final: boolean;
+	sent_on: string | null;
+	waiting: boolean;
+};
 
 /** The versions of each text, by binding and text id. */
 let trails: Record<string, Row[]> = {};
 let letters: { id: number; text: string }[] = [];
 let answers: { id: number; text: string }[] = [];
 const updates: { table: string; values: Record<string, unknown> }[] = [];
+/** Which version each update named, where it named one by id alone. */
+const conditions: unknown[] = [];
+const updatedIds = () => conditions.map((c) => new PgDialect().sqlToQuery(c as SQL).params.at(-1));
 
 vi.mock('#lib/server/db/index.ts', () => {
 	const select = () => ({
@@ -27,7 +37,10 @@ vi.mock('#lib/server/db/index.ts', () => {
 	});
 	const update = (table: Table) => ({
 		set: (values: Record<string, unknown>) => ({
-			where: async () => void updates.push({ table: getTableName(table), values })
+			where: async (condition: unknown) => {
+				updates.push({ table: getTableName(table), values });
+				conditions.push(condition);
+			}
 		})
 	});
 	const db = {
@@ -62,12 +75,14 @@ const version = (id: number, marks: Partial<Row> = {}): Row => ({
 	content: `v${id}`,
 	final: false,
 	sent_on: null,
+	waiting: false,
 	...marks
 });
 
 beforeEach(() => {
 	vi.clearAllMocks();
 	updates.length = 0;
+	conditions.length = 0;
 	trails = {};
 	letters = [];
 	answers = [];
@@ -90,6 +105,13 @@ describe('markApplicationTextsSent', () => {
 			{ table: 'letter_versions', values: { sent_on: '2026-12-24' } },
 			{ table: 'question_versions', values: { sent_on: '2026-12-24' } }
 		]);
+	});
+
+	it('dates the text itself, never a version that waits beside it', async () => {
+		letters = [{ id: 3, text: 'v1' }];
+		trails = { letter_versions: [version(1), version(2, { waiting: true })] };
+		await markApplicationTextsSent(16, '2026-12-24');
+		expect(updatedIds()).toEqual([1]);
 	});
 
 	it('leaves a text that went out before on the day it did', async () => {
@@ -147,6 +169,18 @@ describe('markVersion', () => {
 		trails = { letter_versions: [version(1, { final: true }), version(2)] };
 		await markVersion(LETTER_VERSIONS, 3, null, 'sent', 'v1');
 		expect(engine.readVersion).toHaveBeenCalledWith(LETTER_VERSIONS, 3, 1);
+	});
+
+	it('passes over a version that waits when none is named', async () => {
+		trails = { letter_versions: [version(1), version(2, { waiting: true })] };
+		await markVersion(LETTER_VERSIONS, 3, null, 'sent', 'v1');
+		expect(engine.readVersion).toHaveBeenCalledWith(LETTER_VERSIONS, 3, 1);
+	});
+
+	it('stops a version waiting once it is accepted, and moves the text', async () => {
+		await markVersion(LETTER_VERSIONS, 3, 2, 'accepted', 'v1');
+		expect(updates.map((u) => u.values)).toEqual([{ waiting: false }]);
+		expect(engine.syncLiveText).toHaveBeenCalledWith(LETTER_VERSIONS, 3);
 	});
 
 	it('lets go of the logged entry when an email was not sent after all', async () => {

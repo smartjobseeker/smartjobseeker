@@ -22,7 +22,7 @@
  * the system prompt already carries in full is replaced by a pointer to it.
  */
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, not } from 'drizzle-orm';
 import {
 	AIMessage,
 	type BaseMessage,
@@ -31,7 +31,7 @@ import {
 	trimMessages
 } from '@langchain/core/messages';
 import type { ChatMessage } from '#lib/server/llm/index.ts';
-import type { VersionBinding } from './entity-versions';
+import { canBeText, type VersionBinding } from './entity-versions';
 
 /** One version row, as much of it as the replay needs. */
 export type VersionTurn = {
@@ -39,6 +39,8 @@ export type VersionTurn = {
 	ai_feedback: string | null;
 	content: string | null;
 	source: string | null;
+	/** A connected app's version the applicant has not used ($lib/texts/text-marks.ts). */
+	unread?: boolean;
 };
 
 export type HistoryOptions = {
@@ -113,7 +115,13 @@ function turnsToBaseMessages(turns: VersionTurn[], opts: HistoryOptions): BaseMe
 			// step is stated instead — without it `mergeMessageRuns` folds the
 			// agent's draft into the previous assistant turn, where it reads as
 			// something this editor produced.
-			messages.push(new HumanMessage(`An app I connected rewrote the ${noun}.`));
+			messages.push(
+				new HumanMessage(
+					turn.unread
+						? `An app I connected suggested another version of the ${noun}. I have not used it.`
+						: `An app I connected rewrote the ${noun}.`
+				)
+			);
 		} else if (turn.user_request) {
 			messages.push(new HumanMessage(turn.user_request));
 		} else if (i > 0 && !turns[i - 1].content && turns[i - 1].ai_feedback) {
@@ -130,7 +138,7 @@ function turnsToBaseMessages(turns: VersionTurn[], opts: HistoryOptions): BaseMe
 		const reply: string[] = [];
 		if (turn.ai_feedback) reply.push(turn.ai_feedback);
 		if (turn.content) {
-			reply.push(draft(turn.content));
+			reply.push(turn.unread ? `_It suggested:_\n\n${turn.content}` : draft(turn.content));
 		} else if (turn.ai_feedback) {
 			// The turn this whole module exists for. An advice turn changed nothing,
 			// so whatever was agreed in it is still outstanding work — without this
@@ -195,7 +203,8 @@ export async function buildConversationMessages(
 			user_request: vt.table.user_request,
 			ai_feedback: vt.table.ai_feedback,
 			content: vt.table.content,
-			source: vt.table.source
+			source: vt.table.source,
+			...(vt.marks ? { unread: not(canBeText(vt)) } : {})
 		})
 		.from(vt.table)
 		.where(eq(vt.fk, entityId))

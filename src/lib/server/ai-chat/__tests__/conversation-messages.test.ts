@@ -19,6 +19,19 @@ function turn(t: Partial<VersionTurn>): VersionTurn {
 }
 
 describe('turnsToMessages', () => {
+	it('says a connected app only suggested a version that was not used', async () => {
+		const app = turn({ source: 'agent_revision', content: 'Theirs.' });
+		const mine = turn({ source: 'manual_edit', content: 'Mine.' });
+		const opts = { noun: 'letter', currentContent: 'Mine.' };
+
+		const [asked, replied] = await turnsToMessages([mine, { ...app, unread: true }], opts);
+		expect(asked.content).toMatch(/suggested another version of the letter. I have not used it/);
+		expect(replied.content).toBe('_It suggested:_\n\nTheirs.');
+
+		const [used] = await turnsToMessages([mine, app], opts);
+		expect(used.content).toContain('An app I connected rewrote the letter.');
+	});
+
 	it('replays a thread as alternating user/assistant turns', async () => {
 		const messages = await turnsToMessages(
 			[

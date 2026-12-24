@@ -23,13 +23,16 @@ import { sameText } from '#lib/utils/same-text.ts';
 export async function markedVersions(
 	vt: VersionBinding,
 	entityId: number
-): Promise<{ id: number; content: string; final: boolean; sent_on: string | null }[]> {
+): Promise<
+	{ id: number; content: string; final: boolean; sent_on: string | null; waiting: boolean }[]
+> {
 	return await db
 		.select({
 			id: vt.id,
 			content: vt.table.content,
 			final: vt.table.final,
-			sent_on: vt.table.sent_on
+			sent_on: vt.table.sent_on,
+			waiting: vt.table.waiting
 		})
 		.from(vt.table)
 		.where(and(eq(vt.fk, entityId), hasText(vt)))
@@ -81,7 +84,13 @@ export async function markVersion(
 	else {
 		await db
 			.update(vt.table)
-			.set(mark === 'draft' ? { final: false } : { sent_on: mark === 'sent' ? today() : null })
+			.set(
+				mark === 'draft'
+					? { final: false }
+					: mark === 'accepted'
+						? { waiting: false }
+						: { sent_on: mark === 'sent' ? today() : null }
+			)
 			.where(and(eq(vt.fk, entityId), eq(vt.id, version.id)));
 		await syncLiveText(vt, entityId);
 	}

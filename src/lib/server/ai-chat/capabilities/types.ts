@@ -107,6 +107,8 @@ export interface CapabilityTarget {
 	report?: string;
 	/** For a text: whether its versions are marked final and sent. Not a letter's cheat sheet. */
 	marks?: boolean;
+	/** For a version just added to one: whether it waits for the applicant to use it. */
+	waiting?: boolean;
 }
 
 /** Who is asking. Passed to authorize; never taken from the client. */
