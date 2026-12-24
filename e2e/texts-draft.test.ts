@@ -24,6 +24,7 @@ describe('the unsaved edit of a text', () => {
 	const elsewhere = useBrowser();
 	let id = 0;
 	let letterId = 0;
+	let leftLetterId = 0;
 	let path = '';
 
 	const editor = (page: Page) => page.locator('[contenteditable="true"]');
@@ -49,6 +50,7 @@ describe('the unsaved edit of a text', () => {
 	afterAll(() => {
 		if (id) sql(`DELETE FROM application_questions WHERE id = ${id}`);
 		if (letterId) sql(`DELETE FROM application_letters WHERE id = ${letterId}`);
+		if (leftLetterId) sql(`DELETE FROM application_letters WHERE id = ${leftLetterId}`);
 	});
 
 	it('is still open after a refresh', async () => {
@@ -106,5 +108,33 @@ describe('the unsaved edit of a text', () => {
 
 		await here.page.reload({ waitUntil: 'networkidle' });
 		await expect.poll(() => editor(here.page).innerText()).toBe('Dear team, hello');
+	});
+
+	it('of a new letter is kept when the page is left at once, and does not call back', async () => {
+		const newest = () =>
+			Number(
+				sql(`SELECT coalesce(max(id), 0) FROM application_letters
+					WHERE application_id = ${APP_ID}`)[0][0]
+			);
+		const before = newest();
+		await here.page.goto(`/applications/${APP_ID}/texts/new?type=cover_letter`, {
+			waitUntil: 'networkidle'
+		});
+		// Slow enough that the user is on the next page before the letter is there.
+		await here.page.route('**/api/ai/letters/create', async (route) => {
+			await new Promise((done) => setTimeout(done, 1500));
+			await route.continue();
+		});
+		await here.page.getByRole('button', { name: 'Write my own' }).click();
+		await editor(here.page).click();
+		await here.page.keyboard.type('Dear team,');
+		await here.page.getByRole('link', { name: 'All Texts' }).click();
+		await here.page.waitForURL(/\/texts$/);
+
+		await expect.poll(newest, { timeout: 5000 }).toBeGreaterThan(before);
+		leftLetterId = newest();
+		await expect.poll(() => drafts('letter_id', leftLetterId)).toEqual(['Dear team,']);
+		await here.page.waitForTimeout(1000);
+		expect(here.page.url()).toMatch(/\/texts$/);
 	});
 });

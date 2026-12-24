@@ -4,7 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faArrowLeft, faCheck, faPaperPlane, faTrash } from '@fortawesome/free-solid-svg-icons';
 	import { track } from '#lib/tools/analytics.ts';
@@ -85,16 +85,24 @@
 	 */
 	function ensureLetterExists(): Promise<number> {
 		if (!isNew) return Promise.resolve(letter.id);
-		creating ??= createLetter().finally(() => (creating = null));
+		creating ??= createLetter().catch((e) => {
+			creating = null;
+			throw e;
+		});
 		return creating;
 	}
 
+	/** Still on the new letter of this application, and not on the way out. */
+	const stillHere = (application: string) =>
+		!navigating.to && page.params.letterId === 'new' && page.params.id === application;
+
 	async function createLetter(): Promise<number> {
+		const application = appId;
 		const response = await fetch('/api/ai/letters/create', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
-				applicationId: parseInt(appId),
+				applicationId: parseInt(application),
 				letterType: letter.letter_type
 			})
 		});
@@ -103,12 +111,16 @@
 			throw new Error(result.message || 'Failed to create letter');
 		}
 
+		// Leaving the page stores what was typed, which is what makes the letter then.
+		// Going to it would take the user back from where they went.
+		if (!stillHere(application)) return result.letterId;
+
 		createdId = result.letterId;
 		// Navigate to the real URL so subsequent actions and page data work. The
 		// user may be typing: the caret and the page stay where they are.
 		await goto(
 			resolve('/(app)/applications/[id]/texts/[letterId]', {
-				id: String(appId),
+				id: application,
 				letterId: String(result.letterId)
 			}),
 			{
@@ -116,6 +128,7 @@
 				reset: false
 			}
 		);
+		creating = null;
 		return result.letterId;
 	}
 
