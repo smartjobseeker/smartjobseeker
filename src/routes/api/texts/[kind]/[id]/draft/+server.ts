@@ -15,12 +15,16 @@ import {
 	writeDraft,
 	type DraftWrite
 } from '#lib/server/texts/text-drafts.ts';
-import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
+import { parseIntParam, readJson, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import {
 	parseBody,
 	textDraftDiscardSchema,
 	textDraftSchema
 } from '#lib/server/validation/api-schemas.ts';
+
+/** The longest draft (`textDraftSchema`) in its widest characters, with room for the rest. */
+const MAX_BODY_BYTES = 1_000_000;
+const body = ({ request }: RequestEvent) => readJson(request, MAX_BODY_BYTES);
 
 /** The text the address names, when it is the signed-in profile's. */
 async function ownText({ params, locals, cookies }: RequestEvent) {
@@ -41,12 +45,12 @@ export const GET: RequestHandler = async (event) => {
 
 export const PUT: RequestHandler = async (event) => {
 	const { kind, id } = await ownText(event);
-	const { revision, ...draft } = parseBody(textDraftSchema, await event.request.json());
+	const { revision, ...draft } = parseBody(textDraftSchema, await body(event));
 	return answer(await writeDraft(kind, id, draft, revision));
 };
 
 export const DELETE: RequestHandler = async (event) => {
 	const { kind, id } = await ownText(event);
-	const { revision } = parseBody(textDraftDiscardSchema, await event.request.json());
+	const { revision } = parseBody(textDraftDiscardSchema, await body(event));
 	return answer(await discardDraft(kind, id, revision));
 };

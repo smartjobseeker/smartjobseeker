@@ -72,6 +72,32 @@ export function parseIntParam(value: string, label: string): number {
 }
 
 /**
+ * Read a JSON body of at most `maxBytes`: 413 for a larger one, 400 for one that
+ * is not JSON. `request.json()` reads whatever the server lets in, which is sized
+ * for file uploads (`BODY_SIZE_LIMIT`), before a schema can say it is too long.
+ */
+export async function readJson(request: Request, maxBytes: number): Promise<unknown> {
+	const tooLarge = () => error(413, 'That is too large to save');
+	if (Number(request.headers.get('content-length')) > maxBytes) tooLarge();
+
+	// Counted as well: a chunked body names no length.
+	const decoder = new TextDecoder();
+	let text = '';
+	let read = 0;
+	const reader = request.body?.getReader();
+	for (let part = await reader?.read(); part && !part.done; part = await reader?.read()) {
+		read += part.value.byteLength;
+		if (read > maxBytes) tooLarge();
+		text += decoder.decode(part.value, { stream: true });
+	}
+	try {
+		return JSON.parse(text + decoder.decode());
+	} catch {
+		error(400, 'The request is not valid JSON');
+	}
+}
+
+/**
  * Verify that a profile belongs to the given user, or throw 403.
  */
 export async function requireProfileAccess(profileId: number, userId: string): Promise<void> {

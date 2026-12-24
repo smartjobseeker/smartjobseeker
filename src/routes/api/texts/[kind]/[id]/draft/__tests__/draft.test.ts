@@ -126,3 +126,27 @@ describe.each(METHODS)('%s', (method) => {
 		untouched();
 	});
 });
+
+describe.each(['PUT', 'DELETE'] as const)('the body of a %s', (method) => {
+	it('is refused before it is read when it is far larger than a draft', async () => {
+		const body = JSON.stringify({ ...STORED, content: 'x'.repeat(1_000_000) });
+		expect(await status(method, { body })).toBe(413);
+		untouched();
+	});
+
+	it('answers 400 when it is not JSON', async () => {
+		expect(await status(method, { body: '{"content":' })).toBe(400);
+		untouched();
+	});
+});
+
+it('stores the longest draft there can be, in the widest characters', async () => {
+	const content = '\u20ac'.repeat(200_000);
+	expect(await status('PUT', { body: JSON.stringify({ ...STORED, content }) })).toBe(200);
+	expect(drafts.writeDraft).toHaveBeenCalledWith(
+		'letter',
+		10,
+		{ content, baseVersionId: null },
+		REVISION
+	);
+});
