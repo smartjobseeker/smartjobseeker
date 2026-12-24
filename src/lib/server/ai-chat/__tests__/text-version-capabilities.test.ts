@@ -240,6 +240,8 @@ describe('what it tells the agent afterwards', () => {
 		});
 		expect(note).toContain('/applications/44/texts/3');
 		expect(note).toMatch(/new draft .* not a finished letter/);
+		// The letter that is a cheat sheet has no final to mark.
+		expect(letterVerb.appliedNote?.({ ...LETTER, marks: false }, null)).toMatch(/has changed yet/);
 		expect(TEXT_CAPABILITIES.add_story_version.appliedNote?.(LETTER, null)).toMatch(
 			/has changed yet/
 		);

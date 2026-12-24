@@ -49,7 +49,10 @@ vi.mock('#lib/server/uploads/storage-quota-failure.ts', () => ({
 	storageQuotaFailure: (...a: unknown[]) => mockStorageQuotaFailure(...a)
 }));
 // Reached through the status writer, which these actions do not use.
-vi.mock('#lib/server/texts/version-marks.ts', () => ({ markApplicationTextsSent: vi.fn() }));
+vi.mock('#lib/server/texts/version-marks.ts', () => ({
+	markApplicationTextsSent: vi.fn(),
+	unmarkApplicationTextsSent: vi.fn()
+}));
 // Reached through record-files, which the page uses for re-reading a file.
 vi.mock('#lib/server/uploads/storage-room.ts', () => ({
 	requireProfileStorageRoom: vi.fn()

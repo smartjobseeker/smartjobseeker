@@ -105,6 +105,8 @@ export interface CapabilityTarget {
 	 * feed (`applicantNote`) have to be able to say which.
 	 */
 	report?: string;
+	/** For a text: whether its versions are marked final and sent. Not a letter's cheat sheet. */
+	marks?: boolean;
 }
 
 /** Who is asking. Passed to authorize; never taken from the client. */

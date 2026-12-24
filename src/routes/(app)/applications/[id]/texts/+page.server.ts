@@ -3,6 +3,11 @@ import { fail } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and } from 'drizzle-orm';
 import { applications, application_letters, application_questions } from '#lib/server/db/schema.ts';
+import {
+	ensureBaselineVersion,
+	QUESTION_VERSIONS,
+	recordVersion
+} from '#lib/server/ai-chat/entity-versions.ts';
 import { compareTexts, parseTextKey, placeInOrder, textKey } from '#lib/texts/text-order.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 
@@ -131,13 +136,14 @@ export const actions: Actions = {
 		}
 
 		// Fills must reference questions that actually belong to this application.
+		let answers = new Map<number, string | null>();
 		if (fills.length > 0) {
 			const appQuestions = await db.query.application_questions.findMany({
 				where: eq(application_questions.application_id, appId),
-				columns: { id: true }
+				columns: { id: true, answer: true }
 			});
-			const validIds = new Set(appQuestions.map((q) => q.id));
-			if (fills.some((f) => !validIds.has(f.id))) {
+			answers = new Map(appQuestions.map((q) => [q.id, q.answer]));
+			if (fills.some((f) => !answers.has(f.id))) {
 				return fail(400, { error: 'Invalid question to update' });
 			}
 		}
@@ -157,14 +163,15 @@ export const actions: Actions = {
 			);
 		}
 
+		// A version like any other, so the answer follows from it and nothing that
+		// happens to the timeline later can lose it.
 		for (const f of fills) {
-			await db
-				.update(application_questions)
-				.set({
-					answer: f.answer,
-					date_updated: now
-				})
-				.where(eq(application_questions.id, f.id));
+			await ensureBaselineVersion(QUESTION_VERSIONS, f.id, answers.get(f.id) ?? null);
+			await recordVersion(QUESTION_VERSIONS, {
+				entityId: f.id,
+				content: f.answer,
+				source: 'manual_edit'
+			});
 		}
 
 		return { success: true, added: nonEmpty.length, filled: fills.length };

@@ -237,9 +237,9 @@ export async function generateApplicationLetter(
 					// review-style: feedback + optional revised text, no plain text
 					letterContent =
 						typeof parsed.revisedText === 'string'
-							? parsed.revisedText
+							? parsed.revisedText.trim() || null
 							: typeof parsed.revisedLetter === 'string'
-								? parsed.revisedLetter
+								? parsed.revisedLetter.trim() || null
 								: null;
 				}
 			} catch {

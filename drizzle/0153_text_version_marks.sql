@@ -77,16 +77,35 @@ FROM (
 	ORDER BY v."question", v."id" DESC
 ) newest
 WHERE newest.parent = t."id" AND btrim(replace(replace(coalesce(t."answer", ''), E'\r\n', E'\n'), E'\r', E'\n'), E' \t\n') = '';--> statement-breakpoint
--- An email that was marked sent: the version it still says, on the day it was logged.
+-- An email that was marked sent: the version it went out as, which is what the Activity
+-- entry it was logged as says. Without such a version, the one it says now.
 UPDATE "letter_versions" SET "sent_on" = sent."day"
 FROM (
-	SELECT max(v."id") AS "id",
-		coalesce(max(r."event_date"), max(t."date_updated")::date, now()::date) AS "day"
+	SELECT DISTINCT ON (t."id") v."id",
+		coalesce(r."event_date", t."date_updated"::date, now()::date) AS "day"
 	FROM "application_letters" t
-	JOIN "letter_versions" v ON v."letter" = t."id" AND btrim(replace(replace(v."content", E'\r\n', E'\n'), E'\r', E'\n'), E' \t\n') = btrim(replace(replace(t."content", E'\r\n', E'\n'), E'\r', E'\n'), E' \t\n')
 	LEFT JOIN "application_records" r ON r."id" = t."sent_record_id"
+	JOIN "letter_versions" v ON v."letter" = t."id" AND v."content" <> ''
+		AND btrim(replace(replace(v."content", E'\r\n', E'\n'), E'\r', E'\n'), E' \t\n') IN (btrim(replace(replace(r."content", E'\r\n', E'\n'), E'\r', E'\n'), E' \t\n'), btrim(replace(replace(t."content", E'\r\n', E'\n'), E'\r', E'\n'), E' \t\n'))
 	WHERE t."status" = 'sent' AND t."letter_type" <> 'cheat_sheet'
-	GROUP BY t."id"
+	ORDER BY t."id", (btrim(replace(replace(v."content", E'\r\n', E'\n'), E'\r', E'\n'), E' \t\n') = btrim(replace(replace(r."content", E'\r\n', E'\n'), E'\r', E'\n'), E' \t\n')) DESC NULLS LAST, v."id" DESC
 ) sent
 WHERE "letter_versions"."id" = sent."id";--> statement-breakpoint
+-- An email rewritten after it went out keeps its text: a sent version comes before a newer
+-- draft, so the version it says now is marked final.
+UPDATE "letter_versions" SET "final" = true
+WHERE "id" IN (
+	SELECT max(v."id")
+	FROM "application_letters" t
+	JOIN "letter_versions" v ON v."letter" = t."id" AND v."content" <> ''
+		AND btrim(replace(replace(v."content", E'\r\n', E'\n'), E'\r', E'\n'), E' \t\n') = btrim(replace(replace(t."content", E'\r\n', E'\n'), E'\r', E'\n'), E' \t\n')
+	WHERE t."letter_type" <> 'cheat_sheet'
+		AND NOT EXISTS (SELECT 1 FROM "letter_versions" f WHERE f."letter" = t."id" AND f."final")
+		AND EXISTS (
+			SELECT 1 FROM "letter_versions" s
+			WHERE s."letter" = t."id" AND s."sent_on" IS NOT NULL
+				AND btrim(replace(replace(s."content", E'\r\n', E'\n'), E'\r', E'\n'), E' \t\n') <> btrim(replace(replace(t."content", E'\r\n', E'\n'), E'\r', E'\n'), E' \t\n')
+		)
+	GROUP BY t."id"
+);--> statement-breakpoint
 ALTER TABLE "application_letters" DROP COLUMN "status";

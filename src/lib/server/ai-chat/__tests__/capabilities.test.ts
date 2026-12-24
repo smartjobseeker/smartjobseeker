@@ -44,6 +44,13 @@ const mockEditLogInsert = vi.fn();
 // vi.mock is hoisted above every top-level binding, so the query object is
 // written out twice rather than shared through a helper — a helper here is a
 // ReferenceError at import time, not a tidier test.
+const mockTextsSent = vi.hoisted(() => vi.fn());
+const mockTextsUnsent = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/texts/version-marks.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/texts/version-marks.ts')>()),
+	markApplicationTextsSent: mockTextsSent,
+	unmarkApplicationTextsSent: mockTextsUnsent
+}));
 vi.mock('#lib/server/db/index.ts', () => ({
 	db: {
 		query: {
@@ -1141,16 +1148,19 @@ describe('update_application_status', () => {
 			status: 'interviewing'
 		});
 
-		expect(before).toEqual(APPLYING);
+		// The sent date with it, since a move can fill that in.
+		expect(before).toEqual({ ...APPLYING, application_sent_date: null });
 	});
 
 	it('puts back what the write replaced', async () => {
-		await def.revert?.({ id: 49, label: 'x' }, INTERVIEWING, ACTOR);
+		const previous = { ...INTERVIEWING, application_sent_date: null };
+		await def.revert?.({ id: 49, label: 'x' }, previous, ACTOR);
 
 		expect(mockRevertStatus).toHaveBeenCalledWith(49, ACTOR.profileId, {
 			status: 'interviewing',
 			step: null,
 			rounds: [intro],
+			sentDate: null,
 			description: null
 		});
 	});
@@ -2773,6 +2783,19 @@ describe('undoing a job or an application edit', () => {
 				application_seen_date: '2026-08-05'
 			})
 		);
+	});
+
+	it('marks the texts sent with a first sent date, and takes both back', async () => {
+		const def = CAPABILITIES.edit_application_details;
+		const target = { id: 44, label: 'Data Engineer at Acme' };
+		const fields = { application_sent_date: '2026-12-24' };
+		await def.apply(target, fields, { application_sent_date: null }, ACTOR);
+		await def.apply(target, fields, { application_sent_date: '2026-12-01' }, ACTOR);
+		expect(mockTextsSent.mock.calls).toEqual([[44, '2026-12-24']]);
+
+		applicationRow = { id: 44, ...fields };
+		await def.revert!(target, { application_sent_date: null }, ACTOR);
+		expect(mockTextsUnsent).toHaveBeenCalledExactlyOnceWith(44, '2026-12-24');
 	});
 
 	describe('undoing a logged entry', () => {

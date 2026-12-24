@@ -421,9 +421,15 @@ picked. Do not invent a label.`,
 	 * the default before-image would record the status alone, and an undo would
 	 * put that back with the stage still missing. The rule that makes this
 	 * capability more than a patch is the same rule that makes it need its own
-	 * before-image.
+	 * before-image. The sent date is in it because a move can fill that in too.
 	 */
-	beforeImage: async (_target, current) => ({ ...current }),
+	beforeImage: async (target, current) => {
+		const app = await db.query.applications.findFirst({
+			where: eq(applications.id, target.id),
+			columns: { application_sent_date: true }
+		});
+		return { ...current, application_sent_date: app?.application_sent_date ?? null };
+	},
 
 	revert: async (target, previous, actor) => {
 		if (typeof previous?.status !== 'string' || previous.status === '') {
@@ -437,6 +443,8 @@ picked. Do not invent a label.`,
 			rounds: Array.isArray(previous.interview_rounds)
 				? (previous.interview_rounds as InterviewRound[])
 				: undefined,
+			// Absent from an older before-image, which leaves the date there now.
+			sentDate: previous.application_sent_date as string | null | undefined,
 			description: null
 		});
 		if (!restored) throw new Error('That application no longer exists.');

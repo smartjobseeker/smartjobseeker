@@ -8,7 +8,10 @@ import type { ContextEntity } from '../generation-context';
 import { getStatusLabel } from '#lib/application-status.ts';
 import { createApplication, parseForNewApplication } from '#lib/server/applications/create.ts';
 import { listProfileApplications } from '#lib/server/applications/profile-applications.ts';
-import { markApplicationTextsSent } from '#lib/server/texts/version-marks.ts';
+import {
+	markApplicationTextsSent,
+	unmarkApplicationTextsSent
+} from '#lib/server/texts/version-marks.ts';
 import type { CapabilityTarget, CapabilityActor, CapabilityDef } from './types';
 import { applicationLabel } from './jobs';
 
@@ -142,6 +145,11 @@ want, tell them to use the status control on the page.`,
 		}
 		const current = await editApplicationDetails.current(target, actor);
 		await writeApplicationDetails(target.id, actor.profileId, { ...current, ...previous });
+		// The date this filled in goes, and so does the "sent" it put on the texts.
+		const sentOn = current.application_sent_date;
+		if (previous.application_sent_date === null && typeof sentOn === 'string') {
+			await unmarkApplicationTextsSent(target.id, sentOn);
+		}
 	}
 };
 

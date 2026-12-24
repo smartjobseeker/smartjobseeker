@@ -191,7 +191,8 @@ export async function generateApplicationQuestionAnswer(
 			try {
 				const parsed = JSON.parse(aiChat.response);
 				aiFeedback = typeof parsed.feedback === 'string' ? parsed.feedback : aiChat.response;
-				answerText = typeof parsed.revisedText === 'string' ? parsed.revisedText : null;
+				answerText =
+					typeof parsed.revisedText === 'string' ? parsed.revisedText.trim() || null : null;
 			} catch {
 				aiFeedback = aiChat.response;
 			}

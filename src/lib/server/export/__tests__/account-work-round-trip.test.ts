@@ -450,6 +450,42 @@ describe('a payload someone wrote by hand', () => {
 			inserted.filter((row) => row.table === 'question_versions').at(-1)?.values
 		).toMatchObject({ content: 'In no version', source: 'manual_edit' });
 
+		// An answer pasted in beside a turn that only advised has a version now too.
+		stored.set('question_versions', []);
+		inserted.length = 0;
+		await importApplication(
+			{
+				status: 'applying',
+				questions: [{ question: 'Why us?', answer: 'Pasted', history: [{ ai_feedback: 'Tip' }] }]
+			},
+			null,
+			{ profileId: 2, created: created() }
+		);
+		expect(
+			inserted.filter((row) => row.table === 'question_versions').map((row) => row.values.content)
+		).toEqual([undefined, 'Pasted']);
+
+		// An email logged as sent went out as the version its entry says.
+		stored.set('letter_versions', [
+			{ id: 5, content: 'Picked', final: false, sent_on: null },
+			{ id: 6, content: 'Newest', final: false, sent_on: null }
+		]);
+		updated.length = 0;
+		await importApplication(
+			{
+				status: 'applying',
+				letters: [{ type: 'email', content: 'Newest', history, sent_entry: 0 }],
+				timeline: [{ title: 'Email', content: 'Picked', event_date: '2026-12-01' }]
+			},
+			null,
+			{ profileId: 2, created: created() }
+		);
+		expect(updated.filter((row) => row.table === 'letter_versions')).toEqual([
+			{ table: 'letter_versions', values: { sent_on: '2026-12-01' } },
+			{ table: 'letter_versions', values: { final: false } },
+			{ table: 'letter_versions', values: { final: true } }
+		]);
+
 		// A letter-shaped cheat sheet has no marks to give.
 		updated.length = 0;
 		await importApplication(

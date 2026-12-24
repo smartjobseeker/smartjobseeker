@@ -50,7 +50,12 @@ vi.mock('#lib/server/ai-chat/entity-versions.ts', async (importOriginal) => ({
 }));
 
 import { LETTER_VERSIONS, QUESTION_VERSIONS } from '#lib/server/ai-chat/entity-versions.ts';
-import { markApplicationTextsSent, markVersion } from '../version-marks';
+import {
+	markApplicationTextsSent,
+	markLoggedEmailSent,
+	markVersion,
+	unmarkApplicationTextsSent
+} from '../version-marks';
 
 const version = (id: number, marks: Partial<Row> = {}): Row => ({
 	id,
@@ -91,6 +96,41 @@ describe('markApplicationTextsSent', () => {
 		letters = [{ id: 3, text: 'Dear' }];
 		trails = { letter_versions: [version(1, { sent_on: '2026-12-01' }), version(2)] };
 		await markApplicationTextsSent(16, '2026-12-24');
+		expect(updates).toEqual([]);
+	});
+});
+
+describe('unmarkApplicationTextsSent', () => {
+	it('takes the sent off the letters and answers, and lets the text follow', async () => {
+		letters = [{ id: 3, text: 'Dear' }];
+		await unmarkApplicationTextsSent(16, '2026-12-24');
+		expect(updates).toEqual([{ table: 'letter_versions', values: { sent_on: null } }]);
+		expect(engine.syncLiveText).toHaveBeenCalledWith(LETTER_VERSIONS, 3);
+	});
+});
+
+describe('markLoggedEmailSent', () => {
+	const logged = { content: 'v1', day: '2026-12-01' };
+
+	it('dates the version the entry says, and keeps a later one as the text', async () => {
+		trails = { letter_versions: [version(1), version(2)] };
+		await markLoggedEmailSent(3, logged);
+		expect(updates.map((u) => u.values)).toEqual([
+			{ sent_on: '2026-12-01' },
+			{ final: false },
+			{ final: true }
+		]);
+	});
+
+	it('dates the text as it is when the entry says something else', async () => {
+		trails = { letter_versions: [version(1), version(2)] };
+		await markLoggedEmailSent(3, { ...logged, content: 'Edited since' });
+		expect(updates.map((u) => u.values)).toEqual([{ sent_on: '2026-12-01' }]);
+	});
+
+	it('leaves an email that carries its mark already', async () => {
+		trails = { letter_versions: [version(1, { sent_on: '2026-11-30' }), version(2)] };
+		await markLoggedEmailSent(3, logged);
 		expect(updates).toEqual([]);
 	});
 });

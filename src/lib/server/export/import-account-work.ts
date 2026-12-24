@@ -58,9 +58,18 @@ import {
 } from './export-columns';
 import { listOf, restored } from './export-rows';
 import { entityAtPosition } from './entity-map';
-import { LETTER_VERSIONS, QUESTION_VERSIONS } from '#lib/server/ai-chat/entity-versions.ts';
-import { markedVersions, setFinalVersion } from '#lib/server/texts/version-marks.ts';
+import {
+	ensureBaselineVersion,
+	LETTER_VERSIONS,
+	QUESTION_VERSIONS
+} from '#lib/server/ai-chat/entity-versions.ts';
+import {
+	markLoggedEmailSent,
+	markedVersions,
+	setFinalVersion
+} from '#lib/server/texts/version-marks.ts';
 import { letterHasMarks, liveVersion } from '#lib/texts/text-marks.ts';
+import { today } from '#lib/application-records.ts';
 import { sameText } from '#lib/utils/same-text.ts';
 import { isContactRole, normalisePersonName } from '#lib/people.ts';
 import type { CreatedTranslationIds } from './import-translations';
@@ -121,7 +130,9 @@ async function keepText(kind: 'letter' | 'question', id: number, text: unknown):
 	const vt = kind === 'letter' ? LETTER_VERSIONS : QUESTION_VERSIONS;
 	const versions = await markedVersions(vt, id);
 	const live = liveVersion(versions);
-	if (!live || sameText(live.content, text)) return;
+	// Beside turns that only advised, or none at all.
+	if (!live) return await ensureBaselineVersion(vt, id, text);
+	if (sameText(live.content, text)) return;
 	const said = versions.findLast((v) => sameText(v.content, text));
 	if (said) await setFinalVersion(vt, id, said.id);
 	else await importTextHistory(kind, id, [{ content: text, source: 'manual_edit' }]);
@@ -333,6 +344,8 @@ export async function importApplication(
 	// By the entry's position in the payload, so a skipped entry leaves a gap
 	// rather than shifting every later one onto the wrong row.
 	const entryIds: (number | null)[] = [];
+	/** What each entry says and when it was, for the emails logged as one. */
+	const loggedAs = new Map<number, { content: unknown; day: string }>();
 	for (const raw of listOf(app.timeline)) {
 		entryIds.push(null);
 		if (!raw || typeof raw !== 'object') continue;
@@ -363,6 +376,10 @@ export async function importApplication(
 			} as typeof application_records.$inferInsert)
 			.returning({ id: application_records.id });
 		entryIds[entryIds.length - 1] = record.id;
+		loggedAs.set(record.id, {
+			content: fields.content,
+			day: typeof fields.event_date === 'string' ? fields.event_date : today()
+		});
 	}
 
 	const entryAt = (at: unknown) => (Number.isInteger(at) ? (entryIds[at as number] ?? null) : null);
@@ -374,6 +391,8 @@ export async function importApplication(
 			.update(application_letters)
 			.set({ reply_to_record_id, sent_record_id })
 			.where(eq(application_letters.id, link.letterId));
+		const logged = loggedAs.get(sent_record_id ?? 0);
+		if (logged) await markLoggedEmailSent(link.letterId, logged);
 	}
 
 	const slugs = await importTailoredVersions(created.id, app.cv_versions, ctx);

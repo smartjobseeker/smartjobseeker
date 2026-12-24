@@ -64,8 +64,8 @@ vi.mock('drizzle-orm', () => ({
 }));
 
 vi.mock('#lib/server/db/schema.ts', () => ({
-	application_letters: { id: 'al.id', letter_type: 'al.type' },
-	application_questions: { id: 'aq.id' },
+	application_letters: { id: 'al.id', letter_type: 'al.type', content: 'al.content' },
+	application_questions: { id: 'aq.id', answer: 'aq.answer' },
 	letter_versions: {
 		letter: 'lv.letter',
 		id: 'lv.id',
@@ -490,6 +490,52 @@ describe('entity-versions engine', () => {
 			mockUpdate.mockClear();
 			await recordVersion(QUESTION_VERSIONS, { entityId: 7, content: null, source: 'ai_advice' });
 			expect(mockUpdate).not.toHaveBeenCalled();
+		});
+
+		it('takes a blank text for none, so it can never become the text', async () => {
+			await recordVersion(QUESTION_VERSIONS, { entityId: 7, content: ' \n', source: 'ai_review' });
+			expect(mockInsertValues.mock.lastCall?.[0]).toMatchObject({ content: null });
+			expect(mockUpdate).not.toHaveBeenCalled();
+
+			await syncLiveText(QUESTION_VERSIONS, 7);
+			expect(mockSelectWhere).toHaveBeenLastCalledWith({
+				and: [{ eq: ['qv.question', 7] }, { ne: ['qv.content', ''] }]
+			});
+			// No version with a text: the one on the row has none yet, and stays.
+			expect(mockUpdate).not.toHaveBeenCalled();
+		});
+
+		it('keeps a text no version holds when the advice beside it is deleted', async () => {
+			mockLimit
+				.mockResolvedValueOnce([{ user_request: null }]) // the advice turn
+				.mockResolvedValueOnce([]) // nothing sent
+				.mockResolvedValueOnce([]) // no version with a text
+				.mockResolvedValueOnce([{ text: 'Pasted.' }]) // what the row says
+				.mockResolvedValueOnce([]) // still none, so it becomes one
+				.mockResolvedValueOnce([{ content: 'Pasted.' }]);
+			await deleteVersionEntry(QUESTION_VERSIONS, 7, 20, {
+				scope: 'turn',
+				committedContent: 'Pasted.'
+			});
+			expect(mockInsertValues.mock.lastCall?.[0]).toMatchObject({
+				question: 7,
+				content: 'Pasted.'
+			});
+			expect(mockUpdateSet).toHaveBeenLastCalledWith(
+				expect.objectContaining({ answer: 'Pasted.' })
+			);
+		});
+
+		it('clears the text when its last version is deleted', async () => {
+			mockLimit
+				.mockResolvedValueOnce([{ user_request: null }])
+				.mockResolvedValueOnce([])
+				.mockResolvedValueOnce([{ content: 'The only one.' }]);
+			await deleteVersionEntry(QUESTION_VERSIONS, 7, 20, {
+				scope: 'turn',
+				committedContent: 'The only one.'
+			});
+			expect(mockUpdateSet).toHaveBeenLastCalledWith(expect.objectContaining({ answer: null }));
 		});
 
 		it('refuses every delete that would take a version that was sent', async () => {

@@ -207,9 +207,9 @@ export async function createApplicationLetterFollowup(
 							aiFeedback = parsed.feedback;
 							revisedText =
 								typeof parsed.revisedText === 'string'
-									? parsed.revisedText
+									? parsed.revisedText.trim() || null
 									: typeof parsed.revisedLetter === 'string'
-										? parsed.revisedLetter
+										? parsed.revisedLetter.trim() || null
 										: null;
 						}
 					} catch {

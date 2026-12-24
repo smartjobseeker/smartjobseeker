@@ -2,11 +2,12 @@
  * Setting the marks on the versions of a letter or an answer: final and sent.
  * What they mean is in `$lib/texts/text-marks.ts`.
  */
-import { and, asc, eq, isNotNull, ne } from 'drizzle-orm';
+import { and, asc, eq, ne } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { application_letters, application_questions } from '#lib/server/db/schema.ts';
 import {
 	ensureBaselineVersion,
+	hasText,
 	LETTER_VERSIONS,
 	QUESTION_VERSIONS,
 	readVersion,
@@ -16,6 +17,7 @@ import {
 } from '#lib/server/ai-chat/entity-versions.ts';
 import { today } from '#lib/application-records.ts';
 import { liveVersion, type VersionMark } from '#lib/texts/text-marks.ts';
+import { sameText } from '#lib/utils/same-text.ts';
 
 /** The versions of a text that hold one, with their marks, oldest first. */
 export async function markedVersions(
@@ -30,7 +32,7 @@ export async function markedVersions(
 			sent_on: vt.table.sent_on
 		})
 		.from(vt.table)
-		.where(and(eq(vt.fk, entityId), isNotNull(vt.table.content)))
+		.where(and(eq(vt.fk, entityId), hasText(vt)))
 		.orderBy(asc(vt.id));
 }
 
@@ -50,7 +52,7 @@ export async function setFinalVersion(
 			await tx
 				.update(vt.table)
 				.set({ final: true })
-				.where(and(eq(vt.fk, entityId), eq(vt.id, versionId), isNotNull(vt.table.content)));
+				.where(and(eq(vt.fk, entityId), eq(vt.id, versionId), hasText(vt)));
 		}
 	});
 	await syncLiveText(vt, entityId);
@@ -96,15 +98,10 @@ export async function markVersion(
 	return true;
 }
 
-/**
- * The application went out: its cover letters and answers did too, each as it
- * reads now. Not its emails, which are sent one by one ("Mark as sent"), nor its
- * cheat sheets. A text that was already sent keeps the day it was.
- */
-export async function markApplicationTextsSent(
-	applicationId: number,
-	sentOn: string
-): Promise<void> {
+/** The cover letters and answers of an application that hold a text. */
+async function textsThatGoOut(
+	applicationId: number
+): Promise<{ vt: VersionBinding; id: number; text: string | null }[]> {
 	const letters = await db
 		.select({ id: application_letters.id, text: application_letters.content })
 		.from(application_letters)
@@ -112,7 +109,6 @@ export async function markApplicationTextsSent(
 			and(
 				eq(application_letters.application_id, applicationId),
 				eq(application_letters.letter_type, 'cover_letter'),
-				isNotNull(application_letters.content),
 				ne(application_letters.content, '')
 			)
 		);
@@ -122,31 +118,66 @@ export async function markApplicationTextsSent(
 		.where(
 			and(
 				eq(application_questions.application_id, applicationId),
-				isNotNull(application_questions.answer),
 				ne(application_questions.answer, '')
 			)
 		);
-
-	const texts = [
+	return [
 		...letters.map((letter) => ({ vt: LETTER_VERSIONS, ...letter })),
 		...answers.map((answer) => ({ vt: QUESTION_VERSIONS, ...answer }))
 	];
-	for (const { vt, id, text } of texts) {
-		const version = await versionToSend(vt, id, text);
-		if (version === null) continue;
-		await db.update(vt.table).set({ sent_on: sentOn }).where(eq(vt.id, version));
+}
+
+/**
+ * The application went out: its cover letters and answers did too, each as it
+ * reads now. Not its emails, which are sent one by one ("Mark as sent"), nor its
+ * cheat sheets. A text that was already sent keeps the day it was.
+ */
+export async function markApplicationTextsSent(
+	applicationId: number,
+	sentOn: string
+): Promise<void> {
+	for (const { vt, id, text } of await textsThatGoOut(applicationId)) {
+		await ensureBaselineVersion(vt, id, text);
+		const versions = await markedVersions(vt, id);
+		const live = liveVersion(versions);
+		if (!live || versions.some((v) => v.sent_on)) continue;
+		await db.update(vt.table).set({ sent_on: sentOn }).where(eq(vt.id, live.id));
 		await syncLiveText(vt, id);
 	}
 }
 
-/** The version that goes out now, or null when the text has gone out before. */
-async function versionToSend(
-	vt: VersionBinding,
-	entityId: number,
-	text: string | null
-): Promise<number | null> {
-	await ensureBaselineVersion(vt, entityId, text);
-	const versions = await markedVersions(vt, entityId);
-	if (versions.some((v) => v.sent_on)) return null;
-	return liveVersion(versions)?.id ?? null;
+/** Take that back, for an undo: the marks of the day the application went out. */
+export async function unmarkApplicationTextsSent(
+	applicationId: number,
+	sentOn: string
+): Promise<void> {
+	for (const { vt, id } of await textsThatGoOut(applicationId)) {
+		await db
+			.update(vt.table)
+			.set({ sent_on: null })
+			.where(and(eq(vt.fk, id), eq(vt.table.sent_on, sentOn)));
+		await syncLiveText(vt, id);
+	}
+}
+
+/**
+ * Mark the version an email went out as, from the Activity entry its sending was
+ * logged as. For an import from before versions were marked: the version that
+ * says what the entry says, else the text as it is now. The text stays what it
+ * is, so a version written after the email went out is marked final.
+ */
+export async function markLoggedEmailSent(
+	letterId: number,
+	logged: { content: unknown; day: string }
+): Promise<void> {
+	const versions = await markedVersions(LETTER_VERSIONS, letterId);
+	const live = liveVersion(versions);
+	if (!live || versions.some((v) => v.sent_on)) return;
+	const said = typeof logged.content === 'string' ? logged.content : '';
+	const sent = versions.filter((v) => sameText(v.content, said)).at(-1) ?? live;
+	await db
+		.update(LETTER_VERSIONS.table)
+		.set({ sent_on: logged.day })
+		.where(eq(LETTER_VERSIONS.id, sent.id));
+	if (sent.id !== live.id && !live.final) await setFinalVersion(LETTER_VERSIONS, letterId, live.id);
 }

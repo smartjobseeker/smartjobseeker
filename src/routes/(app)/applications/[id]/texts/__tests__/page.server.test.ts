@@ -53,6 +53,9 @@ vi.mock('#lib/server/profile/selected-profile.ts', () => ({
 	getSelectedProfileId: (...a: unknown[]) => mockGetSelectedProfileId(...a)
 }));
 
+const engine = vi.hoisted(() => ({ ensureBaselineVersion: vi.fn(), recordVersion: vi.fn() }));
+vi.mock('#lib/server/ai-chat/entity-versions.ts', () => ({ ...engine, QUESTION_VERSIONS: 'qv' }));
+
 import { actions } from '../+page.server';
 
 function createEvent(
@@ -180,16 +183,19 @@ describe('createQuestions action', () => {
 	});
 
 	it("fills an existing question's answer (no inserts)", async () => {
-		mockQFindMany.mockResolvedValueOnce([{ id: 42 }]);
+		mockQFindMany.mockResolvedValueOnce([{ id: 42, answer: 'Typed before.' }]);
 		const res = await actions.createQuestions!(
 			createEvent([], { fills: [{ id: 42, answer: '  a pasted answer  ' }] })
 		);
 		expect(res).toMatchObject({ success: true, added: 0, filled: 1 });
 		expect(mockInsert).not.toHaveBeenCalled();
-		// Answer is trimmed before the update.
-		expect(mockUpdateSet).toHaveBeenCalledWith(
-			expect.objectContaining({ answer: 'a pasted answer' })
-		);
+		// A version of its own, trimmed, with what the question said before it kept.
+		expect(engine.ensureBaselineVersion).toHaveBeenCalledWith('qv', 42, 'Typed before.');
+		expect(engine.recordVersion).toHaveBeenCalledWith('qv', {
+			entityId: 42,
+			content: 'a pasted answer',
+			source: 'manual_edit'
+		});
 	});
 
 	it('rejects a fill targeting a question not on this application', async () => {
@@ -198,7 +204,7 @@ describe('createQuestions action', () => {
 			createEvent([], { fills: [{ id: 42, answer: 'x' }] })
 		);
 		expect(res).toMatchObject({ status: 400 });
-		expect(mockUpdate).not.toHaveBeenCalled();
+		expect(engine.recordVersion).not.toHaveBeenCalled();
 	});
 
 	it('combines adds and fills in one save', async () => {
@@ -208,7 +214,7 @@ describe('createQuestions action', () => {
 		);
 		expect(res).toMatchObject({ success: true, added: 1, filled: 1 });
 		expect(mockValues).toHaveBeenCalled();
-		expect(mockUpdateWhere).toHaveBeenCalled();
+		expect(engine.recordVersion).toHaveBeenCalledOnce();
 	});
 
 	it('drops fills with a blank answer or non-integer id', async () => {

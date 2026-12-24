@@ -186,7 +186,8 @@ export async function createApplicationQuestionFollowup(
 						const parsed = JSON.parse(aiChatResponse);
 						if (parsed && typeof parsed.feedback === 'string') {
 							aiFeedback = parsed.feedback;
-							revisedText = typeof parsed.revisedText === 'string' ? parsed.revisedText : null;
+							revisedText =
+								typeof parsed.revisedText === 'string' ? parsed.revisedText.trim() || null : null;
 						}
 					} catch {
 						aiFeedback = aiChatResponse;

@@ -192,10 +192,10 @@ function contractFor(kind: TextKind): string {
 
 	return `${subjectFor(kind)}
 
-**This replaces nothing.** It adds a version to the timeline, where the
-applicant compares it with the earlier ones and picks the one they want. On an
-application's letters and answers the newest version is the draft until they
-mark one final; any other text says what it said until they use the version.
+**This adds a version and removes none.** The applicant compares it with the
+earlier ones in the timeline and picks the one they want. On an application's
+letters and answers it becomes the draft they see, unless one was marked final
+or sent; any other text says what it said until they use the version.
 Report it that way: you wrote a version for them to look at, not a ${noun} you
 have finished or updated.
 
@@ -354,7 +354,7 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 		// on anything. An agent that reports a version as an updated letter has
 		// told the applicant something false about their own application.
 		appliedNote: (target, page) =>
-			def.versions.marks
+			(target.marks ?? !!def.versions.marks)
 				? `This is a new draft in the timeline for "${target.label}"` +
 					`${page ? ` (${page.path})` : ''}, not a finished ${def.noun}: the applicant ` +
 					`compares it with the earlier versions and marks one final. Tell them it is there ` +

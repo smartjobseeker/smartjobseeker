@@ -1213,8 +1213,8 @@ export function instructionsFor(
 			? `Five of those are partly reachable here: resume versions ` +
 				`(list_resume_versions, the *_resume_version tools, and tag_entry for what ` +
 				`prints on one), and letters, answers, stories, cheat sheets and posts ` +
-				`(list_texts and read_text, and each takes a new version, which ` +
-				`replaces no text they marked final or use). The rest of those pages is theirs to do.`
+				`(list_texts and read_text, and each takes a new version: the draft of a ` +
+				`letter or answer with none final or sent). The rest of those pages is theirs to do.`
 			: `Five of those overlap with tools here. The versions on Resumes & CVs are ` +
 				`listed by list_resume_versions, and can be made, renamed, deleted or made ` +
 				`public with the *_resume_version tools; what prints on one is ` +

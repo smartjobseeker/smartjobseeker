@@ -38,7 +38,10 @@
 import { db } from '#lib/server/db/index.ts';
 import { and, desc, eq } from 'drizzle-orm';
 import { application_status_log, applications } from '#lib/server/db/schema.ts';
-import { markApplicationTextsSent } from '#lib/server/texts/version-marks.ts';
+import {
+	markApplicationTextsSent,
+	unmarkApplicationTextsSent
+} from '#lib/server/texts/version-marks.ts';
 import {
 	blankRound,
 	canEndUnsent,
@@ -413,15 +416,25 @@ export async function writeApplicationStatus(
  *
  * `before.rounds` is absent in a before-image recorded before interview rounds
  * existed. The rounds there now are kept then, rather than read as "none".
+ *
+ * `before.sentDate` null says the application had no sent date before. If the
+ * move being taken back is what filled it in, the date goes, and with it the
+ * "sent" on the letters and answers. A date from another day was typed.
  */
 export async function revertApplicationStatus(
 	applicationId: number,
 	profileId: number,
-	before: StatusChange
+	before: StatusChange & { sentDate?: string | null }
 ): Promise<boolean> {
 	const existing = await db.query.applications.findFirst({
 		where: and(eq(applications.id, applicationId), eq(applications.profile_id, profileId)),
-		columns: { id: true, status: true, status_step: true, interview_rounds: true }
+		columns: {
+			id: true,
+			status: true,
+			status_step: true,
+			interview_rounds: true,
+			application_sent_date: true
+		}
 	});
 	if (!existing) return false;
 
@@ -436,13 +449,14 @@ export async function revertApplicationStatus(
 		rounds: before.rounds ?? now.rounds
 	});
 
-	const restore = () =>
+	const restore = (unsent = false) =>
 		db
 			.update(applications)
 			.set({
 				status: target.status,
 				status_step: target.step,
 				interview_rounds: target.rounds,
+				...(unsent ? { application_sent_date: null } : {}),
 				date_updated: new Date()
 			})
 			.where(and(eq(applications.id, applicationId), eq(applications.profile_id, profileId)));
@@ -456,7 +470,8 @@ export async function revertApplicationStatus(
 		.select({
 			id: application_status_log.id,
 			from_status: application_status_log.from_status,
-			to_status: application_status_log.to_status
+			to_status: application_status_log.to_status,
+			date_created: application_status_log.date_created
 		})
 		.from(application_status_log)
 		.where(eq(application_status_log.application, applicationId))
@@ -472,7 +487,13 @@ export async function revertApplicationStatus(
 		newest.from_status !== null;
 
 	if (ours) {
-		await restore();
+		const sentOn = existing.application_sent_date;
+		const filledIn =
+			before.sentDate === null &&
+			!!sentOn &&
+			newest.date_created?.toISOString().slice(0, 10) === sentOn;
+		await restore(filledIn);
+		if (filledIn) await unmarkApplicationTextsSent(applicationId, sentOn);
 		await db.delete(application_status_log).where(eq(application_status_log.id, newest.id));
 		return true;
 	}

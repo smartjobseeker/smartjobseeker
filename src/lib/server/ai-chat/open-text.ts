@@ -268,7 +268,7 @@ export async function resolveOpenText(
 	]);
 
 	const capability: TextCapability = `add_${kind}_version`;
-	const target = { id, label: row.label, path: row.path };
+	const target = { id, label: row.label, path: row.path, marks: row.marks };
 	const current = await CAPABILITIES[capability].current(target, actor);
 	const text = String(current.text ?? '');
 
