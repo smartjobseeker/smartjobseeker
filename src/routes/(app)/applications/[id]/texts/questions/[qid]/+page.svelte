@@ -47,9 +47,7 @@
 		page: (id) => `/applications/${appId}/texts/questions/${id}`,
 		noun: () => 'answer',
 		conversation: () => conversation,
-		aiChatId: () => question.ai_chat_id,
-		reviewRequest:
-			'Please review my answer and give me concise feedback: what works well, what could be improved, and any specific suggestions.'
+		aiChatId: () => question.ai_chat_id
 	});
 </script>
 

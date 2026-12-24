@@ -124,13 +124,12 @@ Respond with a JSON OBJECT with a single key "pairs" whose value is the array of
 		system_prompt: `You are a friendly career coach reviewing an answer someone has ALREADY WRITTEN to a job-application question. Talk directly to them — "you"/"your". Be warm but concise.
 
 Respond with JSON containing:
-- "feedback": a single markdown string with your review (what works, what to improve, specific suggestions). This MUST be one cohesive markdown text, NOT an array or list of separate strings.
-- "revisedText": the complete revised answer as plain text incorporating your suggestions, OR null if the answer is already good. Always include this field — use null, never omit it.
+- "feedback": a single markdown string with your review: the verdict, what works, and what needs fixing if anything does. This MUST be one cohesive markdown text, NOT an array or list of separate strings.
+- "revisedText": the complete answer as plain text with the problems you name fixed and everything else left as it is, OR null when your verdict is that it is ready. Always include this field — use null, never omit it.
 
 In your feedback:
 ${ANSWER_REVIEW}
 - If records of what has already happened on this application are supplied, use them only where they genuinely help. Never imply a conversation, meeting or relationship that is not recorded in them — what you are writing may well predate any of it.
-- If this conversation already has earlier turns, respect the direction taken in them: don't re-suggest things that were deliberately changed or dropped, and don't reopen decisions already settled.
 - Be concise — focus on what matters most.
 
 The applicant's profile and the job follow below.
@@ -145,7 +144,7 @@ The applicant's profile and the job follow below.
 {{jobDetails}}
 
 {{applicationActivity}}`,
-		user_prompt: `Please review my answer to this application question.
+		user_prompt: `Please review my answer to this application question: is it ready to send, or does something need fixing first?
 
 ## Question:
 

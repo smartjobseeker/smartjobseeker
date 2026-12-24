@@ -37,9 +37,7 @@
 		page: (id) => `/profile/cheat-sheets/${id}`,
 		noun: () => 'cheat sheet',
 		conversation: () => conversation,
-		aiChatId: () => sheet.ai_chat_id,
-		reviewRequest:
-			"Please review my cheat sheet and give me concise feedback: what's useful, what's missing, and any specific suggestions."
+		aiChatId: () => sheet.ai_chat_id
 	});
 </script>
 

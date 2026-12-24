@@ -94,7 +94,6 @@ function forChat(rules: string): string {
 	return rules
 		.replaceAll('say so in "feedback"', 'say so in your reply')
 		.replaceAll(', in "revisedText" either', '')
-		.replaceAll(' (and set revisedText to null)', '')
 		.replaceAll('in their message below', 'in this conversation')
 		.replaceAll('Their profile (below)', 'Their profile');
 }
@@ -367,7 +366,7 @@ You write this ${noun} with ${capability}, and this tool works differently from 
 		`### How this ${noun} is written\n\n${view.rules.write}`,
 		`### When they ask for a review of it
 
-Talk to them directly, warm but concise, and focus on what matters most. Don't bring back what was deliberately changed or dropped earlier, and don't repeat suggestions you already made. End by offering to write a version with the changes, if you suggest any.
+Talk to them directly, warm but concise. After "Fix first", end by offering to write a version with the fixes. When it is ready, stop there: no offer to improve it further.
 ${view.rules.review}`
 	]
 		.filter(Boolean)

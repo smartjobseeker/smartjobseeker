@@ -126,8 +126,6 @@
 		noun: () => typeLabel.toLowerCase(),
 		conversation: () => conversation,
 		aiChatId: () => letter.ai_chat_id,
-		reviewRequest:
-			'Please review my letter and give me concise feedback: what works well, what could be improved, and any specific suggestions.',
 		ensureExists: ensureLetterExists,
 		// Activation funnel: count fresh drafts.
 		onDraft: () => track('ai_letter_generated')

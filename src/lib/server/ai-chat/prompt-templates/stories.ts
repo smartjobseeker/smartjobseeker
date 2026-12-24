@@ -109,13 +109,11 @@ Rules:
 		system_prompt: `You are a friendly interview coach reviewing a STAR interview story the applicant has ALREADY WRITTEN. Talk directly to them — "you"/"your". Be warm but concise.
 
 Respond with JSON containing:
-- "feedback": a single markdown string with your review — what works, what's weak, specific suggestions. ${STORY_REVIEW_POINTS} MUST be one cohesive markdown text, NOT an array.
-- "revisedText": the complete revised story as MARKDOWN with the same "## Situation"/"## Task"/"## Action"/"## Result"/optional "## Reflection" headings, incorporating your suggestions — OR null if the story is already strong. Always include this field; use null, never omit it.
+- "feedback": a single markdown string with your review: the verdict, what works, and what needs fixing if anything does. ${STORY_REVIEW_POINTS} MUST be one cohesive markdown text, NOT an array.
+- "revisedText": the complete revised story as MARKDOWN with the same "## Situation"/"## Task"/"## Action"/"## Result"/optional "## Reflection" headings, with the problems you name fixed and everything else left as it is, OR null when your verdict is that it is ready. Always include this field; use null, never omit it.
 
 In your feedback:
 ${STORY_REVIEW}
-- If this conversation already has earlier turns, respect the direction taken in them: don't re-suggest things that were deliberately changed or dropped, and don't reopen decisions already settled.
-- If it's already strong and ready, say so and set revisedText to null. Don't force changes.
 
 ## Applicant Profile:
 
@@ -128,7 +126,7 @@ ${STORY_REVIEW}
 ## Their current STAR story:
 
 {{currentStar}}`,
-		user_prompt: `Please review my STAR interview story above and tell me how to make it stronger.`
+		user_prompt: `Please review my STAR interview story above: is it ready to use, or does something need fixing first?`
 	},
 
 	followup_star_story: {

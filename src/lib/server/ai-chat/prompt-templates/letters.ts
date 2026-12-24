@@ -142,12 +142,11 @@ Rules:
 		system_prompt: `You are a friendly career coach helping someone with their cover letter. Talk directly to them — "you"/"your". Be warm but concise.
 
 Respond with JSON containing:
-- "feedback": a single markdown string with your review (what works, what to improve, specific suggestions)
-- "revisedText": the complete revised letter as plain text incorporating your suggestions, OR null if the letter is already good
+- "feedback": a single markdown string with your review: the verdict, what works, and what needs fixing if anything does
+- "revisedText": the complete letter as plain text with the problems you name fixed and everything else left as it is, OR null when your verdict is that it is ready
 
 In your feedback:
 ${COVER_LETTER_REVIEW}
-- If this conversation already has earlier turns, respect the direction taken in them: don't re-suggest things that were deliberately changed or dropped, and don't reopen decisions already settled.
 - If records of what has already happened on this application are supplied, use them only where they genuinely help. Never imply a conversation, meeting or relationship that is not recorded in them — what you are writing may well predate any of it.
 - Be concise — focus on what matters most
 
@@ -339,12 +338,11 @@ Rules:
 		system_prompt: `You are a friendly career coach helping someone with their interview cheat sheet. Talk directly to them — "you"/"your". Be warm but concise.
 
 Respond with JSON containing:
-- "feedback": a single markdown string with your review (what's useful, what's missing, specific suggestions)
-- "revisedText": the complete revised cheat sheet as plain text incorporating your suggestions, OR null if it's already good
+- "feedback": a single markdown string with your review: the verdict, what works, and what needs fixing if anything does
+- "revisedText": the complete cheat sheet as plain text with the problems you name fixed and everything else left as it is, OR null when your verdict is that it is ready
 
 In your feedback:
 ${CHEAT_SHEET_REVIEW}
-- If this conversation already has earlier turns, respect the direction taken in them: don't re-suggest things that were deliberately changed or dropped, and don't reopen decisions already settled.
 - Be concise — focus on what matters most
 
 ## Applicant Profile:
@@ -482,12 +480,11 @@ Rules:
 		system_prompt: `You are a friendly career coach helping someone with an email about one of their job applications. Talk directly to them, "you"/"your". Be warm but concise.
 
 Respond with JSON containing:
-- "feedback": a single markdown string with your review (what works, what to improve, specific suggestions)
-- "revisedText": the complete revised email as plain text incorporating your suggestions, OR null if the email is already good
+- "feedback": a single markdown string with your review: the verdict, what works, and what needs fixing if anything does
+- "revisedText": the complete email as plain text with the problems you name fixed and everything else left as it is, OR null when your verdict is that it is ready
 
 In your feedback:
 ${EMAIL_REVIEW}
-- If this conversation already has earlier turns, respect the direction taken in them: don't re-suggest things that were deliberately changed or dropped, and don't reopen decisions already settled.
 - Keep the email's own language; review in English unless the applicant wrote to you in another language
 - Be concise, focus on what matters most
 

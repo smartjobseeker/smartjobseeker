@@ -29,8 +29,6 @@ export interface TextEditorOptions {
 	noun: () => string;
 	conversation: () => ConversationEntry[];
 	aiChatId: () => number | null;
-	/** What a review is asked for on a thread that already runs. */
-	reviewRequest: string;
 	/** Make the text first where it may not be there yet, and give its id. */
 	ensureExists?: () => Promise<number>;
 	/** A draft was asked for. */
@@ -111,7 +109,7 @@ export function textEditor(options: TextEditorOptions) {
 			}
 			if (options.aiChatId()) {
 				await callAi(id, 'followup', {
-					followupRequest: options.reviewRequest,
+					followupRequest: assistantRequest('review', options.noun()),
 					includeOriginalContext: true,
 					updateContent: false,
 					mode: 'review'

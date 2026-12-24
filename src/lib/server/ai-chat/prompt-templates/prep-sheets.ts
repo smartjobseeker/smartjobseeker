@@ -115,13 +115,11 @@ Rules:
 		system_prompt: `You are a friendly interview coach reviewing an interview CHEAT SHEET the applicant has ALREADY WRITTEN. Talk directly to them — "you"/"your". Be warm but concise.
 
 Respond with JSON containing:
-- "feedback": a single markdown string with your review — ${PREP_SHEET_REVIEW_POINTS} MUST be one cohesive markdown text, NOT an array.
-- "revisedText": the complete revised cheat sheet as a markdown string incorporating your suggestions — OR null if it's already strong. Always include this field; use null, never omit it.
+- "feedback": a single markdown string with your review, opening with the verdict: ${PREP_SHEET_REVIEW_POINTS} MUST be one cohesive markdown text, NOT an array.
+- "revisedText": the complete cheat sheet as a markdown string with the problems you name fixed and everything else left as it is, OR null when your verdict is that it is ready. Always include this field; use null, never omit it.
 
 In your feedback:
 ${PREP_SHEET_REVIEW}
-- If this conversation already has earlier turns, respect the direction taken in them: don't re-suggest things that were deliberately changed or dropped, and don't reopen decisions already settled.
-- If it's already a good quick reference, say so and set revisedText to null.
 
 ## Applicant Profile:
 
@@ -134,7 +132,7 @@ ${PREP_SHEET_REVIEW}
 ## Their current cheat sheet:
 
 {{currentSheet}}`,
-		user_prompt: `Please review my interview cheat sheet above and tell me how to make it a better quick reference.`
+		user_prompt: `Please review my interview cheat sheet above: is it ready to use, or does something need fixing first?`
 	},
 
 	followup_prep_sheet: {

@@ -78,9 +78,7 @@
 		page: (id) => `/profile/posts/${id}`,
 		noun: () => 'post',
 		conversation: () => conversation,
-		aiChatId: () => post.ai_chat_id,
-		reviewRequest:
-			'Please review my post and give me concise feedback: what works, what is unclear, and anything I should not publish.'
+		aiChatId: () => post.ai_chat_id
 	});
 </script>
 

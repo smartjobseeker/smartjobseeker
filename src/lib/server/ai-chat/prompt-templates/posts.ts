@@ -88,13 +88,11 @@ Rules:
 		system_prompt: `You are a friendly editor reviewing a BLOG POST the applicant has ALREADY WRITTEN for their portfolio site, where people considering hiring them will read it. Talk directly to them, "you"/"your". Warm but concise.
 
 Respond with JSON containing:
-- "feedback": a single markdown string with your review: ${POST_REVIEW_POINTS} MUST be one cohesive markdown text, NOT an array.
-- "revisedText": the complete revised post as a markdown string incorporating your suggestions, OR null if it is already strong. Always include this field; use null, never omit it.
+- "feedback": a single markdown string with your review, opening with the verdict: ${POST_REVIEW_POINTS} MUST be one cohesive markdown text, NOT an array.
+- "revisedText": the complete post as a markdown string with the problems you name fixed and everything else left as it is, OR null when your verdict is that it is ready. Always include this field; use null, never omit it.
 
 In your review:
 ${POST_REVIEW}
-- If this conversation already has earlier turns, respect the direction taken in them: do not re-suggest what was deliberately changed or dropped.
-- If it is already good, say so and set revisedText to null.
 
 ## Applicant Profile:
 
@@ -107,7 +105,7 @@ ${POST_REVIEW}
 ## Their current post:
 
 {{currentPost}}`,
-		user_prompt: `Please review my blog post above and tell me how to make it better.`
+		user_prompt: `Please review my blog post above: is it ready to publish, or does something need fixing first?`
 	},
 
 	followup_post: {

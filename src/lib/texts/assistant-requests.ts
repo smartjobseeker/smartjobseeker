@@ -8,11 +8,23 @@ import { LETTER_TYPE_LABELS } from './letter-label.ts';
  */
 export type AssistantRequest = 'draft' | 'advice' | 'review';
 
+/**
+ * What a text of this kind is ready for when nothing in it needs fixing: the
+ * verdict a review opens with (ai-chat/text-writing-rules.ts), and what the
+ * button asks.
+ */
+export function readyTo(noun: string): string {
+	if (noun === 'post') return 'ready to publish';
+	return noun === 'story' || noun.endsWith('cheat sheet') ? 'ready to use' : 'ready to send';
+}
+
 const REQUESTS: Record<AssistantRequest, (noun: string) => string> = {
 	draft: (noun) => `Write a first draft of this ${noun}.`,
 	advice: (noun) => `What should go in this ${noun}? Give me advice, don't write it yet.`,
+	// Asked "what would you change?", the model always changes something, and a
+	// text reviewed after every edit is never done.
 	review: (noun) =>
-		`Review the latest version of this ${noun}: what works, and what would you change?`
+		`Review the latest version of this ${noun}: is it ${readyTo(noun)}, or does something need fixing first?`
 };
 
 export function assistantRequest(request: AssistantRequest, noun: string): string {

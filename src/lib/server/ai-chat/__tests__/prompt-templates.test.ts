@@ -629,3 +629,14 @@ describe('placeholder syntax', () => {
 		);
 	});
 });
+
+describe('review templates', () => {
+	const reviews = Object.entries(promptTemplates).filter(([key]) => key.startsWith('review_'));
+
+	it.each(reviews)('%s gives a verdict, and revises nothing that is ready', (_key, t) => {
+		expect(t.system_prompt).toMatch(
+			/"\*\*Ready to (?:send|use|publish)\*\*" or "\*\*Fix first\*\*"/
+		);
+		expect(t.system_prompt).toContain('OR null when your verdict is that it is ready');
+	});
+});

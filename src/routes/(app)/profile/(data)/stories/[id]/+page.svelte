@@ -69,9 +69,7 @@
 		page: (id) => `/profile/stories/${id}`,
 		noun: () => 'story',
 		conversation: () => conversation,
-		aiChatId: () => story.ai_chat_id,
-		reviewRequest:
-			'Please review my story and give me concise feedback: what works well, what could be stronger, and any specific suggestions.'
+		aiChatId: () => story.ai_chat_id
 	});
 
 	// ---- What the story is about ----

@@ -191,6 +191,21 @@ describe('what the prompt says', () => {
 		expect(prompt).toContain('add NO version');
 	});
 
+	it.each([
+		['letter', 'cover_letter', 'Ready to send'],
+		['letter', 'email', 'Ready to send'],
+		['letter', 'cheat_sheet', 'Ready to use'],
+		['question', '', 'Ready to send'],
+		['story', '', 'Ready to use'],
+		['cheat_sheet', '', 'Ready to use'],
+		['post', '', 'Ready to publish']
+	] as const)('has a review of a %s %s say "%s" or "Fix first"', async (kind, type, ready) => {
+		if (onApplication(kind)) letter = { ...letter, letter_type: type };
+		else onProfile('A title');
+		const review = (await promptOf(kind)).split('### When they ask for a review of it')[1];
+		expect(review).toContain(`"**${ready}**" or "**Fix first**"`);
+	});
+
 	it.each(['story', 'cheat_sheet', 'post'] as const)(
 		'names no key of the page editor’s JSON for a %s on the profile',
 		async (kind) => {
