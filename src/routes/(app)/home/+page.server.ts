@@ -106,7 +106,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 	const [
 		profileData,
 		searchTasksList,
-		[sharedMatchCounts, curationStatsRaw],
+		[sharedMatchCounts, curationStatsRaw, savedRaw],
 		topMatchesRaw,
 		profileSkillLevels,
 		activeApplicationRows,
@@ -133,19 +133,27 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		}),
 
 		// Whether anything matched at all comes from the shared getMatchCounts
-		// (same as the Match Progress page); the tiles need the job_statuses join.
+		// (same as the Match Progress page); the tiles count by score and mark.
 		Promise.all([
 			getMatchCounts(profileId),
-			queryRaw<{ strong80: bigint; fresh80: bigint; fresh70: bigint; saved: bigint }>(sql`
+			queryRaw<{ strong80: bigint; fresh80: bigint; fresh70: bigint }>(sql`
         SELECT
           COUNT(*) FILTER (WHERE jm.score >= 80 AND COALESCE(js.status, 'new') != 'rejected' AND ${payShown}) as strong80,
           COUNT(*) FILTER (WHERE jm.score >= 80 AND COALESCE(js.status, 'new') != 'rejected' AND ${payShown} AND j.date_posted >= ${freshSince}) as fresh80,
-          COUNT(*) FILTER (WHERE jm.score >= 70 AND COALESCE(js.status, 'new') != 'rejected' AND ${payShown} AND j.date_posted >= ${freshSince}) as fresh70,
-          COUNT(*) FILTER (WHERE js.status = 'saved') as saved
+          COUNT(*) FILTER (WHERE jm.score >= 70 AND COALESCE(js.status, 'new') != 'rejected' AND ${payShown} AND j.date_posted >= ${freshSince}) as fresh70
         FROM job_matches jm
         JOIN jobs j ON j.id = jm.job_id
         LEFT JOIN job_statuses js ON js.profile_id = jm.profile_id AND js.job_id = jm.job_id
         WHERE jm.profile_id = ${profileId}
+        ${visibleJobsOnly(profileId)}
+      `),
+			// Through job_statuses, as the Saved list is: a job can be saved before it
+			// has a score.
+			queryRaw<{ saved: bigint }>(sql`
+        SELECT COUNT(*) as saved
+        FROM job_statuses js
+        JOIN jobs j ON j.id = js.job_id
+        WHERE js.profile_id = ${profileId} AND js.status = 'saved'
         ${visibleJobsOnly(profileId)}
       `)
 		]),
@@ -272,7 +280,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		freshStrong: Number((useHighThreshold ? counts?.fresh80 : counts?.fresh70) ?? 0),
 		strongThreshold: useHighThreshold ? 80 : 70,
 		freshDays: FRESH_POSTING_DAYS,
-		saved: Number(counts?.saved ?? 0)
+		saved: Number(savedRaw[0]?.saved ?? 0)
 	};
 
 	// Compute profile completeness

@@ -1,6 +1,6 @@
 /**
  * Browser E2E — a job marked Not interested leaves the list, the list says so,
- * and scrolling on after marking some skips none.
+ * and scrolling on after marking some skips none. A saved one counts on Overview.
  *
  * The scrolling is what needs a browser: a marked job stays on the page,
  * greyed, while the server already leaves it out, and only the page knows how
@@ -44,12 +44,13 @@ async function markFirst(page: Page, count: number) {
 
 describe('jobs marked Not interested', () => {
 	const b = useBrowser();
+	let profileId = 0;
 	const clean = () => sql(`DELETE FROM jobs WHERE title LIKE '${WORD} %'`);
 
 	beforeAll(async () => {
 		await loginViaUI(b.page);
 		const cookies = await b.context.cookies();
-		const profileId = Number(cookies.find((c) => c.name === 'selected_profile_id')?.value);
+		profileId = Number(cookies.find((c) => c.name === 'selected_profile_id')?.value);
 		if (!Number.isInteger(profileId)) {
 			throw new Error('No selected_profile_id cookie after sign-in');
 		}
@@ -110,5 +111,17 @@ describe('jobs marked Not interested', () => {
 		await page.waitForURL((u) => !u.searchParams.has('status'));
 		await page.getByText('2 jobs you marked Not interested are hidden.').waitFor();
 		expect((await shown(page))[0]).toBe(1);
+	});
+
+	it('counts a saved job on Overview before it has a score, as the Saved list does', async () => {
+		const tile = async () => {
+			await open(b.page, '/home');
+			const text = await b.page.getByRole('link', { name: /Saved Jobs/ }).innerText();
+			return Number(text.match(/\d+/)?.[0]);
+		};
+		const before = await tile();
+		sql(`INSERT INTO job_statuses (profile_id, job_id, status)
+			SELECT ${profileId}, id, 'saved' FROM jobs WHERE title = '${WORD} 9'`);
+		expect(await tile()).toBe(before + 1);
 	});
 });
