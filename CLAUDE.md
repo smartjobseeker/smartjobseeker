@@ -26,6 +26,8 @@ branches off `main` and opens a PR against it.
 - After any other PR lands on `main` (a contributor's, Dependabot's), bring it
   into `dev`: `git fetch && git merge origin/main`.
 - Never rebase or force-push `dev`.
+- Push `dev` after each finished feature or fix, wait for its CI run, and fix
+  what fails first.
 
 ## Conventions
 
@@ -180,13 +182,12 @@ backlog (`scripts/ci/changed-files.sh` works out which). Before that, "4 new"
 was followed by forty errors nobody here wrote, and finding the four meant
 re-running eslint file by file.
 
-**A `pre-push` hook runs these before the push**, if you have installed it —
-`sjs-ops/scripts/install-hooks.sh`, the same one that installs `commit-msg`. It
-lints the _lines_ you wrote (file-level gating blocks nearly every push here,
-since most files already carry backlog) and runs the type gate whole, because
-the failure that motivated it appeared only in files the change never opened.
-It also runs the unit tests that reach a changed file (`vitest related`), since
-CI runs the full suite only after the push.
+**A `pre-push` hook runs the quick part before the push**, if you have installed
+it: `sjs-ops/scripts/install-hooks.sh`, the same one that installs `commit-msg`.
+It runs eslint, prettier and the unit tests that reach a changed file
+(`vitest related`). The type check and the full suite are CI's: a type error can
+appear in a file the change never opened, so run `npm run check` yourself when
+you change a type others use.
 It fails open when the dev stack is down, and `git push --no-verify` skips it.
 
 Nothing remains. The last ten went on 2026-09-22: eight were fixable, and three
