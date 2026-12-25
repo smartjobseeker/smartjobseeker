@@ -51,7 +51,8 @@ vi.mock('#lib/server/db/index.ts', () => ({
 				insert: (...a: unknown[]) => mockInsert(...a),
 				delete: (...a: unknown[]) => mockDelete(...a),
 				update: (...a: unknown[]) => mockUpdate(...a),
-				select: (...a: unknown[]) => mockSelect(...a)
+				select: (...a: unknown[]) => mockSelect(...a),
+				execute: async () => undefined
 			})
 	}
 }));
@@ -620,6 +621,7 @@ describe('entity-versions engine', () => {
 				.mockResolvedValueOnce([]) // no version with a text
 				.mockResolvedValueOnce([{ text: 'Pasted.' }]) // what the row says
 				.mockResolvedValueOnce([]) // still none, so it becomes one
+				.mockResolvedValueOnce([]) // and none was made while it waited for its turn
 				.mockResolvedValueOnce([{ content: 'Pasted.' }]);
 			await deleteVersionEntry(QUESTION_VERSIONS, 7, 20, {
 				scope: 'turn',
@@ -704,6 +706,12 @@ describe('entity-versions engine', () => {
 		it('does nothing when a version already exists', async () => {
 			mockLimit.mockResolvedValueOnce([{ id: 1 }]); // a version is already present
 			await ensureBaselineVersion(LETTER_VERSIONS, 9, 'already versioned');
+			expect(mockInsert).not.toHaveBeenCalled();
+		});
+
+		it('does nothing when another write made the baseline while this one waited', async () => {
+			mockLimit.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 1 }]);
+			await ensureBaselineVersion(QUESTION_VERSIONS, 5, 'original answer');
 			expect(mockInsert).not.toHaveBeenCalled();
 		});
 

@@ -477,31 +477,42 @@ export async function ensureBaselineVersion(
 	entityId: number,
 	existingContent: string | null
 ): Promise<void> {
-	if (!existingContent) return;
-	const existing = await db
-		.select({ id: vt.id })
-		.from(vt.table)
-		.where(and(eq(vt.fk, entityId), canBeText(vt)))
-		.limit(1);
-	if (existing.length > 0) return;
+	if (!existingContent?.trim()) return;
+	const hasOne = async (tx: Pick<typeof db, 'select'>) => {
+		const existing = await tx
+			.select({ id: vt.id })
+			.from(vt.table)
+			.where(and(eq(vt.fk, entityId), canBeText(vt)))
+			.limit(1);
+		return existing.length > 0;
+	};
+	if (await hasOne(db)) return;
 
-	const turns: Record<string, unknown>[] = await db
-		.select()
-		.from(vt.table)
-		.where(eq(vt.fk, entityId))
-		.orderBy(asc(vt.id));
-	// A version keeps its id, which a draft or a waiting request can name. A turn
-	// without a text is named by nothing, so those are written again behind this one.
-	const movable = turns.every((turn) => !String(turn.content ?? '').trim());
-	if (turns.length === 0 || !movable) {
-		await recordVersion(vt, {
-			entityId,
+	const added = await db.transaction(async (tx) => {
+		// Two first writes at once would each add a baseline, and each write the turns
+		// again. There is no version yet to lock, so the lock is on the text's name.
+		await tx.execute(
+			sql`select pg_advisory_xact_lock(hashtext(${`text-baseline:${vt.fkName}:${entityId}`}))`
+		);
+		if (await hasOne(tx)) return false;
+
+		const turns: Record<string, unknown>[] = await tx
+			.select()
+			.from(vt.table)
+			.where(eq(vt.fk, entityId))
+			.orderBy(asc(vt.id));
+		const baseline = {
+			[vt.fkName]: entityId,
 			content: existingContent,
-			source: 'manual_edit'
-		});
-		return;
-	}
-	await db.transaction(async (tx) => {
+			source: 'manual_edit' as const
+		};
+		// A version keeps its id, which a draft or a waiting request can name. A turn
+		// without a text is named by nothing, so those are written again behind this one.
+		const movable = turns.every((turn) => !String(turn.content ?? '').trim());
+		if (turns.length === 0 || !movable) {
+			await tx.insert(vt.table).values(baseline);
+			return true;
+		}
 		await tx.delete(vt.table).where(
 			inArray(
 				vt.id,
@@ -510,17 +521,13 @@ export async function ensureBaselineVersion(
 		);
 		// One row at a time: the order of the trail is the order of the ids.
 		const rows = [
-			{
-				[vt.fkName]: entityId,
-				content: existingContent,
-				source: 'manual_edit',
-				date_created: turns[0].date_created
-			},
+			{ ...baseline, date_created: turns[0].date_created },
 			...turns.map(({ id: _id, ...turn }) => turn)
 		];
 		for (const row of rows) await tx.insert(vt.table).values(row);
+		return true;
 	});
-	await syncLiveText(vt, entityId);
+	if (added) await syncLiveText(vt, entityId);
 }
 
 /**

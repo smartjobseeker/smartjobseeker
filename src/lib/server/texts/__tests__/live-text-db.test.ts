@@ -2,6 +2,7 @@
  * Two writes to a letter at once, against a real database: a scratch one built
  * from the migrations. The text on the letter has to be the newest version's,
  * whichever of the two writes it last, and only a database can hold one back.
+ * The first two writes to a text no version holds yet make one version of it.
  *
  * Needs a Postgres server it may create a database on, read from
  * SJS_POSTGRES_URL_HOST, like `job/__tests__/posting-removal-db.test.ts`:
@@ -125,5 +126,27 @@ describeDb('the text of a letter written twice at once', () => {
 			letter
 		]);
 		expect(rows[0].content).toBe('The newer one.');
+	});
+
+	it('becomes one version when two first writes find advice beside it', async () => {
+		for (let round = 0; round < 20; round++) {
+			const { rows: made } = await client.query(
+				`INSERT INTO application_letters (application_id, content) VALUES (201, 'Typed.') RETURNING id`
+			);
+			const id = made[0].id;
+			await client.query(
+				`INSERT INTO letter_versions (letter, content, source, ai_feedback)
+				 VALUES ($1, NULL, 'ai_advice', 'First'), ($1, NULL, 'ai_advice', 'Second')`,
+				[id]
+			);
+			await Promise.all(
+				[1, 2, 3].map(() => engine.ensureBaselineVersion(engine.LETTER_VERSIONS, id, 'Typed.'))
+			);
+			const { rows } = await client.query(
+				`SELECT coalesce(content, ai_feedback) AS says FROM letter_versions WHERE letter = $1 ORDER BY id`,
+				[id]
+			);
+			expect(rows.map((version) => version.says)).toEqual(['Typed.', 'First', 'Second']);
+		}
 	});
 });
