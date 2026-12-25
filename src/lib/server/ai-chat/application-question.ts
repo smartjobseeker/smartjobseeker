@@ -214,7 +214,7 @@ export async function generateApplicationQuestionAnswer(
 		// the original survives instead of the AI version becoming the only one.
 		await keepTextBeforeTurn(QUESTION_VERSIONS, questionId, question.answer, {
 			leftByAi: opts?.leftByAi,
-			wrote: !!answerText
+			wrote: !!answerText?.trim()
 		});
 
 		await db

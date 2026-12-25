@@ -259,7 +259,7 @@ export async function generateApplicationLetter(
 		// the original survives instead of the AI version becoming the only one.
 		await keepTextBeforeTurn(LETTER_VERSIONS, letterId, letter.content, {
 			leftByAi,
-			wrote: mode !== 'advice' && !!letterContent
+			wrote: mode !== 'advice' && !!letterContent?.trim()
 		});
 
 		const updateData: Record<string, unknown> = {
@@ -267,12 +267,13 @@ export async function generateApplicationLetter(
 			ai_chat_response: aiChat.response
 		};
 
-		// "generate" always writes a draft; "auto" writes one only when the model
-		// produced text (it returns null when it chose to advise instead). The text
+		// "generate" and "auto" write a draft when the model produced one: "auto" can
+		// choose to advise instead, and an empty answer leaves the text there was. The text
 		// of a letter whose versions carry marks follows those (recordVersion below).
 		if (
 			!letterHasMarks(letterType) &&
-			(mode === 'generate' || (mode === 'auto' && letterContent))
+			(mode === 'generate' || mode === 'auto') &&
+			letterContent?.trim()
 		) {
 			updateData.content = letterContent;
 		}

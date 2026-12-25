@@ -117,7 +117,8 @@ describe.each(KINDS)('a first message sent again on a %s', (_, send, column) => 
 
 	it.each([
 		['advice', 'advice', 'Start with the numbers.'],
-		['an empty answer', 'generate', JSON.stringify({ text: '', feedback: '' })]
+		['an empty answer', 'generate', JSON.stringify({ text: '', feedback: '' })],
+		['only spaces', 'generate', JSON.stringify({ text: ' \n', feedback: '' })]
 	] as const)('keeps the draft when the AI comes back with %s', async (_, mode, response) => {
 		ask.mockResolvedValue({ success: true, aiChat: { id: 9, response } });
 		expect(await send(mode, true)).toMatchObject({ success: true });
@@ -140,6 +141,19 @@ describe.each(KINDS)('a first message sent again on a %s', (_, send, column) => 
 		await send('advice');
 		expect(kept().turn.leftByAi).toBeFalsy();
 	});
+});
+
+it('leaves the text of a cheat sheet on an application when the answer is empty', async () => {
+	// It has no marks, so what the generator writes is the text.
+	row.value.letter_type = 'cheat_sheet';
+	const answer = (text: string) =>
+		ask.mockResolvedValue({ success: true, aiChat: { id: 9, response: JSON.stringify({ text }) } });
+	answer('');
+	await generateApplicationLetter(3, undefined, 'generate', true);
+	expect(written[0]).not.toHaveProperty('content');
+	answer('A new sheet.');
+	await generateApplicationLetter(3, undefined, 'generate', true);
+	expect(written[1]).toMatchObject({ content: 'A new sheet.' });
 });
 
 describe.each([
