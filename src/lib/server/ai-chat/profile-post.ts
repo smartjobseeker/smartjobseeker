@@ -42,7 +42,12 @@ function relevanceText(parts: (string | null | undefined)[]): string {
 
 export async function generateProfilePost(
 	postId: number,
-	opts?: { mode?: 'generate' | 'advice' | 'review' | 'auto'; instructions?: string }
+	opts?: {
+		mode?: 'generate' | 'advice' | 'review' | 'auto';
+		instructions?: string;
+		/** The text on the row is a removed draft this one takes the place of (`trimVersionsFrom`). */
+		leftByAi?: boolean;
+	}
 ): Promise<{ success: boolean; message: string; text?: string }> {
 	const mode = opts?.mode ?? 'auto';
 	const promptType = POST_MODE_TO_PROMPT[mode];
@@ -125,7 +130,7 @@ export async function generateProfilePost(
 	}
 
 	try {
-		await ensureBaselineVersion(POST_VERSIONS, postId, currentContent);
+		if (!opts?.leftByAi) await ensureBaselineVersion(POST_VERSIONS, postId, currentContent);
 		const commit = mode !== 'review' && mode !== 'advice' && postText;
 		await db
 			.update(posts)

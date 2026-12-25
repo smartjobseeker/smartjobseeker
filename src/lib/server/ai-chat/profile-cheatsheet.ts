@@ -54,6 +54,8 @@ export async function generateProfileCheatSheet(
 	opts?: {
 		mode?: 'generate' | 'advice' | 'review' | 'auto';
 		instructions?: string;
+		/** The text on the row is a removed draft this one takes the place of (`trimVersionsFrom`). */
+		leftByAi?: boolean;
 	}
 ): Promise<{ success: boolean; message: string; text?: string }> {
 	const mode = opts?.mode ?? 'generate';
@@ -157,7 +159,8 @@ export async function generateProfileCheatSheet(
 
 	try {
 		// Preserve any pre-AI content (normalized to Markdown) as a baseline first.
-		await ensureBaselineVersion(CHEATSHEET_VERSIONS, cheatSheetId, currentContent);
+		if (!opts?.leftByAi)
+			await ensureBaselineVersion(CHEATSHEET_VERSIONS, cheatSheetId, currentContent);
 
 		const commitContent = (mode === 'generate' || mode === 'auto') && sheetContent;
 		await db

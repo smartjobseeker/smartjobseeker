@@ -770,6 +770,8 @@ export async function trimVersionsAfter(
  * Also reports the removed row's `source`: when the trim leaves no thread
  * behind there is nothing to follow up on, and the caller has to restart the
  * same *kind* of turn from scratch (see the followup endpoints' restart path).
+ * `leftByAi` says the text still on the row is only what a model wrote in the
+ * removed versions, so that restart does not keep it as the applicant's own.
  */
 export async function trimVersionsFrom(
 	vt: VersionBinding,
@@ -780,6 +782,7 @@ export async function trimVersionsFrom(
 	removedSource: VersionSource | null;
 	aiChatId: number | null;
 	remainingContent: string | null;
+	leftByAi: boolean;
 }> {
 	const target = await db
 		.select({ id: vt.id, source: vt.table.source })
@@ -787,11 +790,21 @@ export async function trimVersionsFrom(
 		.where(and(eq(vt.fk, entityId), eq(vt.id, fromId)))
 		.limit(1);
 	if (target.length === 0) {
-		return { existed: false, removedSource: null, aiChatId: null, remainingContent: null };
+		return {
+			existed: false,
+			removedSource: null,
+			aiChatId: null,
+			remainingContent: null,
+			leftByAi: false
+		};
 	}
 
 	const fromHere = and(eq(vt.fk, entityId), gte(vt.id, fromId));
 	await keepSent(vt, fromHere);
+	const removed: { source: VersionSource }[] = await db
+		.select({ source: vt.table.source })
+		.from(vt.table)
+		.where(and(fromHere, hasText(vt)));
 	await db.delete(vt.table).where(fromHere);
 
 	const aiChatId = await latestAiChat(vt, entityId);
@@ -803,7 +816,11 @@ export async function trimVersionsFrom(
 		existed: true,
 		removedSource: (target[0].source as VersionSource) ?? null,
 		aiChatId,
-		remainingContent
+		remainingContent,
+		leftByAi:
+			remainingContent === null &&
+			removed.length > 0 &&
+			removed.every((version) => version.source !== 'manual_edit')
 	};
 }
 

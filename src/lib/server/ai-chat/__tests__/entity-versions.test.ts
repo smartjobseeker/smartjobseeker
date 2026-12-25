@@ -340,7 +340,8 @@ describe('entity-versions engine', () => {
 				existed: true,
 				removedSource: 'ai_revision',
 				aiChatId: 88,
-				remainingContent: 'v2'
+				remainingContent: 'v2',
+				leftByAi: false
 			});
 			// The ai_chat lookup filters out rows that carry none — a manual save
 			// records a version with no chat, and taking its null would reset the
@@ -350,6 +351,18 @@ describe('entity-versions engine', () => {
 					and: expect.arrayContaining([{ isNotNull: 'sv.chat' }])
 				})
 			);
+		});
+
+		it.each([
+			[true, ['ai_generation']],
+			[true, ['ai_generation', 'ai_revision']],
+			[false, ['ai_generation', 'manual_edit']],
+			[false, []]
+		])('says %s to the row holding only what an AI wrote, after %j', async (left, sources) => {
+			mockLimit.mockResolvedValueOnce([{ id: 12, source: 'ai_generation' }]); // target
+			mockWhereRows.mockResolvedValueOnce(sources.map((source) => ({ source })));
+			const res = await trimVersionsFrom(STORY_VERSIONS, 4, 12);
+			expect(res).toMatchObject({ remainingContent: null, leftByAi: left });
 		});
 
 		it('reports a missing target without deleting anything', async () => {

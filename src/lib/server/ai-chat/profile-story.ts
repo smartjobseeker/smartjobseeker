@@ -62,6 +62,8 @@ export async function generateProfileStory(
 	opts?: {
 		mode?: 'generate' | 'advice' | 'review' | 'auto';
 		instructions?: string;
+		/** The text on the row is a removed draft this one takes the place of (`trimVersionsFrom`). */
+		leftByAi?: boolean;
 	}
 ): Promise<{ success: boolean; message: string; text?: string }> {
 	const mode = opts?.mode ?? 'generate';
@@ -174,7 +176,7 @@ export async function generateProfileStory(
 
 	try {
 		// Preserve any pre-AI manual STAR content as a baseline version first.
-		await ensureBaselineVersion(STORY_VERSIONS, storyId, currentStar || null);
+		if (!opts?.leftByAi) await ensureBaselineVersion(STORY_VERSIONS, storyId, currentStar || null);
 
 		const commitColumns = (mode === 'generate' || mode === 'auto') && storyMarkdown;
 		await db

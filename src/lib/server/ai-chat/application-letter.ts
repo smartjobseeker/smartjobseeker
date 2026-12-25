@@ -73,7 +73,9 @@ export async function generateApplicationLetter(
 	 * edited and regenerated.
 	 */
 	additionalContext?: string,
-	mode: 'generate' | 'advice' | 'review' | 'auto' = 'generate'
+	mode: 'generate' | 'advice' | 'review' | 'auto' = 'generate',
+	/** The text on the row is a removed draft this one takes the place of (`trimVersionsFrom`). */
+	leftByAi = false
 ): Promise<{
 	success: boolean;
 	message: string;
@@ -249,7 +251,7 @@ export async function generateApplicationLetter(
 
 		// Preserve a pre-version-era letter as a baseline before this AI turn, so
 		// the original survives instead of the AI version becoming the only one.
-		await ensureBaselineVersion(LETTER_VERSIONS, letterId, letter.content);
+		if (!leftByAi) await ensureBaselineVersion(LETTER_VERSIONS, letterId, letter.content);
 
 		const updateData: Record<string, unknown> = {
 			ai_chat_id: aiChat.id,
