@@ -322,7 +322,7 @@ describe.each(PROFILE_TEXTS)('a $noun written with the assistant', (text) => {
 			.click();
 		const holds = () => sql(`SELECT ${text.stored} FROM ${text.table} WHERE id = ${id};`);
 		await expect.poll(holds).toBe(text.holds);
-		await main().getByText(`Current ${text.use}`).first().waitFor();
+		await main().getByText('In use', { exact: true }).first().waitFor();
 
 		await b.page.getByRole('button', { name: 'Delete version' }).click();
 		await b.page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
