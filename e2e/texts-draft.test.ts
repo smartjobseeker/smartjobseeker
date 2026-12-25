@@ -25,6 +25,7 @@ describe('the unsaved edit of a text', () => {
 	let id = 0;
 	let letterId = 0;
 	let leftLetterId = 0;
+	const moreLetterIds: number[] = [];
 	let path = '';
 
 	const editor = (page: Page) => page.locator('[contenteditable="true"]');
@@ -51,6 +52,7 @@ describe('the unsaved edit of a text', () => {
 		if (id) sql(`DELETE FROM application_questions WHERE id = ${id}`);
 		if (letterId) sql(`DELETE FROM application_letters WHERE id = ${letterId}`);
 		if (leftLetterId) sql(`DELETE FROM application_letters WHERE id = ${leftLetterId}`);
+		for (const made of moreLetterIds) sql(`DELETE FROM application_letters WHERE id = ${made}`);
 	});
 
 	it('is still open after a refresh', async () => {
@@ -138,5 +140,79 @@ describe('the unsaved edit of a text', () => {
 		await here.page.locator(`a[href$="/texts/${leftLetterId}"]`).first().waitFor();
 		await here.page.waitForTimeout(1000);
 		expect(here.page.url()).toMatch(/\/texts$/);
+	});
+
+	it.each([
+		['a cover letter', 'cover_letter', 1280],
+		['an email', 'email', 1280],
+		['a cover letter on a phone', 'cover_letter', 375]
+	])('of %s is saved by a click made while the letter is created', async (_, type, width) => {
+		const { page } = here;
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto(`/applications/${APP_ID}/texts/new?type=${type}`, {
+			waitUntil: 'networkidle'
+		});
+		await page.getByRole('button', { name: 'Write my own' }).click();
+		const save = page.getByRole('button', { name: 'Save my version' });
+		const place = async () => {
+			const box = (await save.boundingBox())!;
+			return { x: Math.round(box.x), y: Math.round(box.y) };
+		};
+		await editor(page).click();
+		const before = await place();
+		await page.keyboard.type('Dear team,');
+		expect(await place()).toEqual(before);
+
+		// The press starts before the letter is there and ends after it.
+		await save.hover();
+		const pressed = await place();
+		await page.mouse.down();
+		await page.waitForURL(/\/texts\/\d+$/);
+		const made = Number(page.url().split('/').at(-1));
+		moreLetterIds.push(made);
+		await stored(page);
+		expect(await place()).toEqual(pressed);
+		await page.mouse.up();
+		await expect
+			.poll(() => sql(`SELECT content FROM letter_versions WHERE letter = ${made}`))
+			.toEqual([['Dear team,']]);
+	});
+
+	it('is not needed to name a new letter', async () => {
+		const { page } = here;
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await page.goto(`/applications/${APP_ID}/texts/new?type=cover_letter`, {
+			waitUntil: 'networkidle'
+		});
+		await page.getByRole('textbox', { name: /^Name for this/ }).fill(PROBE);
+		await page.getByRole('button', { name: 'Save name' }).click();
+		await page.waitForURL(/\/texts\/\d+$/);
+		const made = Number(page.url().split('/').at(-1));
+		moreLetterIds.push(made);
+		await page.getByRole('heading', { name: PROBE }).waitFor();
+		expect(sql(`SELECT title FROM application_letters WHERE id = ${made}`)[0][0]).toBe(PROBE);
+	});
+
+	it('is not needed to say what a new email replies to', async () => {
+		const { page } = here;
+		const entry = Number(
+			sql(`INSERT INTO application_records (application_id, title, content, date_created)
+				VALUES (${APP_ID}, '${PROBE}', 'When can you start?', now()) RETURNING id`)[0][0]
+		);
+		try {
+			await page.goto(`/applications/${APP_ID}/texts/new?type=email`, {
+				waitUntil: 'networkidle'
+			});
+			await page.getByLabel('Replying to').selectOption(String(entry));
+			await page.waitForURL(/\/texts\/\d+$/);
+			const made = Number(page.url().split('/').at(-1));
+			moreLetterIds.push(made);
+			await expect
+				.poll(() => sql(`SELECT reply_to_record_id FROM application_letters WHERE id = ${made}`))
+				.toEqual([[String(entry)]]);
+			await expect.poll(() => page.getByLabel('Replying to').inputValue()).toBe(String(entry));
+		} finally {
+			sql(`DELETE FROM application_records WHERE id = ${entry}`);
+		}
 	});
 });

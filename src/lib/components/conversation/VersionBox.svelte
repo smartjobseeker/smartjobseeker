@@ -137,7 +137,6 @@
 					}}
 				/>
 			{/key}
-			{#if editing.draft}<DraftStatus draft={editing.draft} />{/if}
 		{:else if showingDiff}
 			{@const prevContent = versions.getPreviousContent(entryIndex) || ''}
 			{@const diff = markdownDiff(prevContent, entry.content || '')}
@@ -211,6 +210,8 @@
 					{editing.editChanged ? 'Discard' : 'Cancel'}
 				</button>
 			</div>
+			<!-- Below the buttons: it comes and goes while they are being clicked. -->
+			{#if editing.draft}<DraftStatus draft={editing.draft} />{/if}
 		{:else if !editing.isEditing}
 			{#if hasPrevious}
 				<div class="mt-2 flex justify-end">

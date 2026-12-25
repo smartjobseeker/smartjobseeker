@@ -24,7 +24,6 @@
 			onUpdate={editing.keepComposer}
 		/>
 	{/key}
-	{#if editing.draft}<DraftStatus draft={editing.draft} />{/if}
 	<div class="flex flex-wrap items-center justify-end gap-2">
 		<button
 			type="button"
@@ -70,4 +69,6 @@
 			Save my version
 		</button>
 	</div>
+	<!-- Below the buttons: it comes and goes while they are being clicked. -->
+	{#if editing.draft}<DraftStatus draft={editing.draft} />{/if}
 </div>
