@@ -329,6 +329,8 @@ export interface VersionTrailSummary {
 	working?: StoredVersion | null;
 	/** The newest of all, when that one is waiting for the applicant instead. */
 	waiting?: StoredVersion | null;
+	/** The newest a connected app left waiting after `latest`, also behind the app's own AI's. */
+	waitingFromApp?: StoredVersion | null;
 }
 
 /**
@@ -363,7 +365,11 @@ export async function summarizeVersions(
 			...(vt.marks
 				? {
 						latest: sql`max(${vt.id}) filter (where ${canBeText(vt)})`.mapWith(Number),
-						working: sql`max(${vt.id}) filter (where ${canBeRevised(vt)})`.mapWith(Number)
+						working: sql`max(${vt.id}) filter (where ${canBeRevised(vt)})`.mapWith(Number),
+						fromApp:
+							sql`max(${vt.id}) filter (where ${vt.table.source} = ${APP_SOURCE} and not (${canBeText(vt)}))`.mapWith(
+								Number
+							)
 					}
 				: {})
 		})
@@ -377,10 +383,19 @@ export async function summarizeVersions(
 		count: Number(row.versions),
 		newest: row.newest as number,
 		latest: (vt.marks ? row.latest : row.newest) as number | null,
-		working: (vt.marks ? row.working : row.newest) as number | null
+		working: (vt.marks ? row.working : row.newest) as number | null,
+		// One from before the text was passed over (`waitingVersions`).
+		fromApp: (vt.marks && row.fromApp > (row.latest ?? 0) ? row.fromApp : null) as number | null
 	}));
 	const wanted = [
-		...new Set(trails.flatMap((t) => [t.newest, t.latest ?? t.newest, t.working ?? t.newest]))
+		...new Set(
+			trails.flatMap((t) => [
+				t.newest,
+				t.latest ?? t.newest,
+				t.working ?? t.newest,
+				t.fromApp ?? t.newest
+			])
+		)
 	];
 	if (wanted.length === 0) return summaries;
 
@@ -402,12 +417,13 @@ export async function summarizeVersions(
 		])
 	);
 
-	for (const { entity, count, newest, latest, working } of trails) {
+	for (const { entity, count, newest, latest, working, fromApp } of trails) {
 		summaries.set(entity, {
 			count,
 			latest: (latest !== null && byId.get(latest)) || null,
 			working: (working !== null && byId.get(working)) || null,
-			waiting: (newest !== latest && byId.get(newest)) || null
+			waiting: (newest !== latest && byId.get(newest)) || null,
+			waitingFromApp: (fromApp !== null && byId.get(fromApp)) || null
 		});
 	}
 

@@ -40,7 +40,7 @@ import {
 	type TextRow
 } from '#lib/server/texts/profile-texts.ts';
 import { LETTER_TYPE_LABELS } from '#lib/texts/letter-label.ts';
-import { APP_SOURCE, type TextStatus } from '#lib/texts/text-marks.ts';
+import type { TextStatus } from '#lib/texts/text-marks.ts';
 import { sameText } from '#lib/utils/same-text.ts';
 import type { ToolDefinition } from '#lib/server/llm/index.ts';
 import { CAPABILITIES, type CapabilityActor, type LiveCapability } from './capabilities';
@@ -274,7 +274,6 @@ export async function resolveOpenText(
 	const current = await CAPABILITIES[capability].current(target, actor);
 	const text = String(current.draft_text ?? current.text ?? '');
 	const working = trail?.working ?? trail?.latest;
-	const fromApp = trail?.waiting?.source === APP_SOURCE ? trail.waiting : null;
 
 	return {
 		live: { capability, targets: [target], current },
@@ -288,7 +287,8 @@ export async function resolveOpenText(
 			label: kind === 'question' ? null : row.label,
 			about: about.about,
 			text,
-			waiting: fromApp?.content ?? null,
+			waiting: trail?.waitingFromApp?.content ?? null,
+			waitingIsNewest: trail?.waitingFromApp?.id === trail?.waiting?.id,
 			version: trail?.count ?? 0,
 			isNewest: !trail?.waiting || trail.waiting.id === working?.id,
 			writtenBy: working ? writtenBy(working.source) : null,
@@ -312,8 +312,10 @@ interface OpenTextView {
 	/** What it is about or answers, with its own heading; "" when nothing is. */
 	about: string;
 	text: string;
-	/** A newer version from a connected app the user has not used, which is not `text`. */
+	/** A version from a connected app the user has not used, which is not `text`. */
 	waiting?: string | null;
+	/** Whether that one is newer than `text`, or was there before you wrote `text`. */
+	waitingIsNewest?: boolean;
 	/** How many versions there are, 0 when the text has no timeline yet. */
 	version: number;
 	/** Whether `text` is the newest of them, so that `version` is its number. */
@@ -390,7 +392,11 @@ export function renderOpenText(view: OpenTextView): string {
 		view.about,
 		state,
 		view.waiting
-			? `### A version that is waiting\n\nAn app the user connected suggested a newer version. The ` +
+			? `### A version that is waiting\n\nAn app the user connected suggested ${
+					view.waitingIsNewest === false
+						? 'a version, before you wrote the one above'
+						: 'a newer version'
+				}. The ` +
 				`user sees it on the page and has not used it, so it is not their ${noun}. A change they ask ` +
 				`for is a change to the text above, unless they mean this version.` +
 				(view.waiting.length > TEXT_READ_CHARS ? '' : ` It says:\n\n${view.waiting}`)
