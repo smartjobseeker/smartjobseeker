@@ -46,7 +46,8 @@ vi.mock('#lib/server/ai-chat/entity-versions.ts', () => ({
 	canBeRevised: vi.fn(),
 	recordVersion: vi.fn().mockResolvedValue(undefined),
 	ensureBaselineVersion: vi.fn().mockResolvedValue(undefined),
-	latestContent: vi.fn().mockResolvedValue(null)
+	latestContent: vi.fn().mockResolvedValue(null),
+	reviewedContent: vi.fn().mockResolvedValue(null)
 }));
 
 vi.mock('#lib/server/ai-chat/application-activity.ts', () => ({

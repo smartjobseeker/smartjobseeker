@@ -65,7 +65,8 @@ vi.mock('#lib/server/db/index.ts', () => {
 				}
 			})
 		}),
-		transaction: (fn: (tx: unknown) => Promise<void>) => fn(dbDirect)
+		transaction: (fn: (tx: unknown) => Promise<void>) => fn(dbDirect),
+		execute: async () => undefined
 	};
 	return { dbDirect };
 });
