@@ -17,12 +17,7 @@ import { db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { posts } from '#lib/server/db/schema.ts';
 import { createAndGenerateAiChat, instructionsBlock } from './utils';
-import {
-	POST_VERSIONS,
-	ensureBaselineVersion,
-	latestContent,
-	recordVersion
-} from './entity-versions';
+import { POST_VERSIONS, keepTextBeforeTurn, latestContent, recordVersion } from './entity-versions';
 import type { GenerationContextOption } from './generation-context';
 import { CORE_PROFILE_FIELDS } from './profile-fields';
 import { buildPostContext, buildSourceMaterial } from './text-about';
@@ -137,11 +132,11 @@ export async function generateProfilePost(
 	}
 
 	try {
-		if (!opts?.leftByAi) await ensureBaselineVersion(POST_VERSIONS, postId, currentContent);
+		await keepTextBeforeTurn(POST_VERSIONS, postId, currentContent, {
+			leftByAi: opts?.leftByAi,
+			wrote: !!postText
+		});
 		const commit = mode !== 'review' && mode !== 'advice' && postText;
-		// Advice in place of a removed draft: no version holds that text any more.
-		const clears =
-			opts?.leftByAi && !commit && (await latestContent(POST_VERSIONS, postId)) === null;
 		await db
 			.update(posts)
 			.set({
@@ -153,9 +148,7 @@ export async function generateProfilePost(
 							date_updated: new Date(),
 							...(suggestedTitle && isUnnamed(post.title) ? { title: suggestedTitle } : {})
 						}
-					: clears
-						? { content: null, date_updated: new Date() }
-						: {})
+					: {})
 			})
 			.where(eq(posts.id, postId));
 

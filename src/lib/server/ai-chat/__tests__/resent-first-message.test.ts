@@ -1,8 +1,9 @@
 /**
  * The message behind a first draft is edited and sent again, and this time the AI
- * answers with advice. The draft's version is gone, so its text has to go as well:
- * left on the row it is a text no version holds, which the timeline cannot show and
- * the next save takes for the applicant's own.
+ * answers with advice, or with nothing. The draft's version is gone while the row
+ * still says it, so it becomes a version again, and the AI's: the timeline cannot show
+ * a text no version holds, and the next save takes it for the applicant's own. It is
+ * never cleared: a post can be published, and an empty answer is no reason to.
  *
  * And the first review of a letter or an answer: of the newest version, not the text.
  */
@@ -35,11 +36,10 @@ vi.mock('#lib/server/db/index.ts', () => {
 });
 
 const engine = vi.hoisted(() => ({
-	ensureBaselineVersion: vi.fn(),
+	keepTextBeforeTurn: vi.fn(),
 	latestContent: vi.fn(),
 	newestToRevise: vi.fn(),
-	recordVersion: vi.fn(),
-	syncLiveText: vi.fn()
+	recordVersion: vi.fn()
 }));
 vi.mock('../entity-versions', async (original) => ({
 	...(await original<typeof import('../entity-versions')>()),
@@ -80,52 +80,66 @@ beforeEach(() => {
 	ask.mockResolvedValue({ success: true, aiChat: { id: 9, response: 'Start with the numbers.' } });
 });
 
+type Mode = 'advice' | 'generate';
 const KINDS = [
-	['story', 'situation', generateProfileStory],
-	['cheat sheet', 'content', generateProfileCheatSheet],
-	['post', 'content', generateProfilePost]
-] as const;
-
-describe.each(KINDS)('advice on a %s', (_, column, generate) => {
-	it('clears the draft it takes the place of', async () => {
-		expect(await generate(3, { mode: 'advice', leftByAi: true })).toMatchObject({ success: true });
-		expect(written[0]).toMatchObject({ [column]: null });
-	});
-
-	it('leaves a text that was saved while the AI was answering', async () => {
-		engine.latestContent.mockResolvedValue('Typed meanwhile.');
-		await generate(3, { mode: 'advice', leftByAi: true });
-		expect(written[0]).not.toHaveProperty(column);
-	});
-
-	it('leaves the applicant’s own text', async () => {
-		await generate(3, { mode: 'advice' });
-		expect(written[0]).not.toHaveProperty(column);
-	});
-});
-
-describe.each([
-	['letter', (left: boolean) => generateApplicationLetter(3, undefined, 'advice', left)],
+	[
+		'letter',
+		(mode: Mode, left?: boolean) => generateApplicationLetter(3, undefined, mode, left),
+		'content'
+	],
 	[
 		'answer',
-		(left: boolean) => generateApplicationQuestionAnswer(3, { mode: 'advice', leftByAi: left })
+		(mode: Mode, leftByAi?: boolean) => generateApplicationQuestionAnswer(3, { mode, leftByAi }),
+		'answer'
+	],
+	[
+		'story',
+		(mode: Mode, leftByAi?: boolean) => generateProfileStory(3, { mode, leftByAi }),
+		'situation'
+	],
+	[
+		'cheat sheet',
+		(mode: Mode, leftByAi?: boolean) => generateProfileCheatSheet(3, { mode, leftByAi }),
+		'content'
+	],
+	[
+		'post',
+		(mode: Mode, leftByAi?: boolean) => generateProfilePost(3, { mode, leftByAi }),
+		'content'
 	]
-])('advice on the text of an application: %s', (_, advise) => {
-	it('lets the text follow the versions that are left, also when there are none', async () => {
-		expect(await advise(true)).toMatchObject({ success: true });
-		expect(engine.syncLiveText).toHaveBeenCalledWith(expect.anything(), 3, { emptied: true });
+] as const;
+
+describe.each(KINDS)('a first message sent again on a %s', (_, send, column) => {
+	const kept = () => {
+		const [, id, text, turn] = engine.keepTextBeforeTurn.mock.calls[0];
+		return { id, text, turn };
+	};
+
+	it.each([
+		['advice', 'advice', 'Start with the numbers.'],
+		['an empty answer', 'generate', JSON.stringify({ text: '', feedback: '' })]
+	] as const)('keeps the draft when the AI comes back with %s', async (_, mode, response) => {
+		ask.mockResolvedValue({ success: true, aiChat: { id: 9, response } });
+		expect(await send(mode, true)).toMatchObject({ success: true });
+		expect(kept()).toEqual({
+			id: 3,
+			text: expect.stringContaining(DRAFT),
+			turn: { leftByAi: true, wrote: false }
+		});
+		expect(written[0]).not.toHaveProperty(column);
 	});
 
-	it('leaves the applicant’s own text', async () => {
-		expect(await advise(false)).toMatchObject({ success: true });
-		expect(engine.syncLiveText).not.toHaveBeenCalled();
+	it('lets a new draft take its place', async () => {
+		const response = JSON.stringify({ text: 'A new draft.', feedback: '' });
+		ask.mockResolvedValue({ success: true, aiChat: { id: 9, response } });
+		await send('generate', true);
+		expect(kept().turn).toEqual({ leftByAi: true, wrote: true });
 	});
-});
 
-it('clears a cheat sheet on an application, which has no marks to follow', async () => {
-	row.value.letter_type = 'cheat_sheet';
-	await generateApplicationLetter(3, undefined, 'advice', true);
-	expect(written[0]).toMatchObject({ content: null });
+	it('goes by the applicant’s own text otherwise', async () => {
+		await send('advice');
+		expect(kept().turn.leftByAi).toBeFalsy();
+	});
 });
 
 describe.each([

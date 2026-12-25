@@ -20,7 +20,7 @@ import { cheat_sheets } from '#lib/server/db/schema.ts';
 import { createAndGenerateAiChat, instructionsBlock } from './utils';
 import {
 	CHEATSHEET_VERSIONS,
-	ensureBaselineVersion,
+	keepTextBeforeTurn,
 	latestContent,
 	recordVersion
 } from './entity-versions';
@@ -166,15 +166,12 @@ export async function generateProfileCheatSheet(
 
 	try {
 		// Preserve any pre-AI content (normalized to Markdown) as a baseline first.
-		if (!opts?.leftByAi)
-			await ensureBaselineVersion(CHEATSHEET_VERSIONS, cheatSheetId, currentContent);
+		await keepTextBeforeTurn(CHEATSHEET_VERSIONS, cheatSheetId, currentContent, {
+			leftByAi: opts?.leftByAi,
+			wrote: !!sheetContent
+		});
 
 		const commitContent = (mode === 'generate' || mode === 'auto') && sheetContent;
-		// Advice in place of a removed draft: no version holds that text any more.
-		const clears =
-			opts?.leftByAi &&
-			!commitContent &&
-			(await latestContent(CHEATSHEET_VERSIONS, cheatSheetId)) === null;
 		await db
 			.update(cheat_sheets)
 			.set({
@@ -187,9 +184,7 @@ export async function generateProfileCheatSheet(
 							// Name an as-yet-unnamed sheet from the model's suggestion.
 							...(suggestedTitle && isUnnamed(sheet.title) ? { title: suggestedTitle } : {})
 						}
-					: clears
-						? { content: null, date_updated: new Date() }
-						: {})
+					: {})
 			})
 			.where(eq(cheat_sheets.id, cheatSheetId));
 

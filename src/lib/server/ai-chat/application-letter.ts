@@ -11,12 +11,10 @@ import type { ContextSource, GenerationContextOption } from './generation-contex
 import { letterQuery } from './relevance-queries';
 import { LETTER_PROFILE_FIELDS } from './profile-fields';
 import {
-	ensureBaselineVersion,
-	latestContent,
+	keepTextBeforeTurn,
 	LETTER_VERSIONS,
 	newestToRevise,
-	recordVersion,
-	syncLiveText
+	recordVersion
 } from './entity-versions';
 import { replyToText } from '#lib/server/texts/letter-email.ts';
 import { letterHasMarks } from '#lib/texts/text-marks.ts';
@@ -259,7 +257,10 @@ export async function generateApplicationLetter(
 
 		// Preserve a pre-version-era letter as a baseline before this AI turn, so
 		// the original survives instead of the AI version becoming the only one.
-		if (!leftByAi) await ensureBaselineVersion(LETTER_VERSIONS, letterId, letter.content);
+		await keepTextBeforeTurn(LETTER_VERSIONS, letterId, letter.content, {
+			leftByAi,
+			wrote: mode !== 'advice' && !!letterContent
+		});
 
 		const updateData: Record<string, unknown> = {
 			ai_chat_id: aiChat.id,
@@ -274,15 +275,6 @@ export async function generateApplicationLetter(
 			(mode === 'generate' || (mode === 'auto' && letterContent))
 		) {
 			updateData.content = letterContent;
-		}
-		// Advice in place of a removed draft: no version holds that text any more.
-		const clears = leftByAi && (mode === 'advice' || (mode === 'auto' && !letterContent));
-		if (
-			clears &&
-			!letterHasMarks(letterType) &&
-			(await latestContent(LETTER_VERSIONS, letterId)) === null
-		) {
-			updateData.content = null;
 		}
 
 		await db
@@ -311,8 +303,6 @@ export async function generateApplicationLetter(
 				aiFeedback: mode === 'advice' ? aiChat.response : aiFeedback,
 				userRequest: instructions
 			});
-			// Nothing for a letter without marks, which is cleared above.
-			if (clears) await syncLiveText(LETTER_VERSIONS, letterId, { emptied: true });
 		} else if ((mode === 'generate' || mode === 'auto') && letterContent) {
 			await recordVersion(LETTER_VERSIONS, {
 				entityId: letterId,

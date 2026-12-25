@@ -531,6 +531,26 @@ export async function ensureBaselineVersion(
 }
 
 /**
+ * Keep what a text says before an AI turn is recorded on it: as the applicant's own
+ * when no version holds it yet.
+ *
+ * `leftByAi` is what a removed draft left on the row (`trimVersionsFrom`). A new
+ * draft takes its place. A turn that wrote none, advice or an empty answer, leaves
+ * it the text, so it is a version again: the AI's, as it was. Without one the
+ * timeline cannot show it, and the next save takes it for the applicant's.
+ */
+export async function keepTextBeforeTurn(
+	vt: VersionBinding,
+	entityId: number,
+	text: string | null,
+	turn: { leftByAi?: boolean; wrote: boolean }
+): Promise<void> {
+	if (!turn.leftByAi) return await ensureBaselineVersion(vt, entityId, text);
+	if (turn.wrote || !text?.trim() || (await latestContent(vt, entityId)) !== null) return;
+	await recordVersion(vt, { entityId, content: text, source: 'ai_generation' });
+}
+
+/**
  * How many versions a text's timeline holds.
  *
  * Asked before undoing the add that created the text: a row with versions on it
@@ -839,8 +859,8 @@ export async function trimVersionsAfter(
  * behind there is nothing to follow up on, and the caller has to restart the
  * same *kind* of turn from scratch (see the followup endpoints' restart path).
  * `leftByAi` says the text still on the row is only what a model wrote in the
- * removed versions, so that restart does not keep it as the applicant's own, and
- * clears it when it answers with advice: no version would hold it any more.
+ * removed versions, so that restart does not keep it as the applicant's own
+ * (`keepTextBeforeTurn`).
  */
 export async function trimVersionsFrom(
 	vt: VersionBinding,

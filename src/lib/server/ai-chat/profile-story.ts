@@ -15,7 +15,7 @@ import { eq } from 'drizzle-orm';
 import { project_stories } from '#lib/server/db/schema.ts';
 import { createAndGenerateAiChat, instructionsBlock } from './utils';
 import {
-	ensureBaselineVersion,
+	keepTextBeforeTurn,
 	latestContent,
 	recordVersion,
 	STORY_VERSIONS
@@ -183,12 +183,12 @@ export async function generateProfileStory(
 
 	try {
 		// Preserve any pre-AI manual STAR content as a baseline version first.
-		if (!opts?.leftByAi) await ensureBaselineVersion(STORY_VERSIONS, storyId, currentStar || null);
+		await keepTextBeforeTurn(STORY_VERSIONS, storyId, currentStar, {
+			leftByAi: opts?.leftByAi,
+			wrote: !!storyMarkdown
+		});
 
 		const commitColumns = (mode === 'generate' || mode === 'auto') && storyMarkdown;
-		// Advice in place of a removed draft: no version holds that text any more.
-		const clears =
-			opts?.leftByAi && !commitColumns && (await latestContent(STORY_VERSIONS, storyId)) === null;
 		await db
 			.update(project_stories)
 			.set({
@@ -201,9 +201,7 @@ export async function generateProfileStory(
 							// Name an as-yet-unnamed story from the model's suggestion.
 							...(suggestedTitle && isUnnamed(story.title) ? { title: suggestedTitle } : {})
 						}
-					: clears
-						? { ...storyColumns(parseStarMarkdown(null)), date_updated: new Date() }
-						: {})
+					: {})
 			})
 			.where(eq(project_stories.id, storyId));
 

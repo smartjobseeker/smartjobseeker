@@ -12,11 +12,10 @@ import { applicationQuestionQuery } from './relevance-queries';
 import { CORE_PROFILE_FIELDS } from './profile-fields';
 import type { ExportedProfileKey } from '#lib/server/profile/export.ts';
 import {
-	ensureBaselineVersion,
+	keepTextBeforeTurn,
 	newestToRevise,
 	QUESTION_VERSIONS,
-	recordVersion,
-	syncLiveText
+	recordVersion
 } from './entity-versions';
 
 /** Profile data fields relevant for answering application questions */
@@ -213,8 +212,10 @@ export async function generateApplicationQuestionAnswer(
 	try {
 		// Preserve a pre-version-era answer as a baseline before this AI turn, so
 		// the original survives instead of the AI version becoming the only one.
-		if (!opts?.leftByAi)
-			await ensureBaselineVersion(QUESTION_VERSIONS, questionId, question.answer);
+		await keepTextBeforeTurn(QUESTION_VERSIONS, questionId, question.answer, {
+			leftByAi: opts?.leftByAi,
+			wrote: !!answerText
+		});
 
 		await db
 			.update(application_questions)
@@ -243,8 +244,6 @@ export async function generateApplicationQuestionAnswer(
 				aiFeedback,
 				userRequest: instructions
 			});
-			// Advice in place of a removed draft: no version holds that text any more.
-			if (opts?.leftByAi) await syncLiveText(QUESTION_VERSIONS, questionId, { emptied: true });
 		} else if ((mode === 'generate' || mode === 'auto') && answerText) {
 			await recordVersion(QUESTION_VERSIONS, {
 				entityId: questionId,
