@@ -1,46 +1,35 @@
 <script lang="ts">
-	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import type { PageData } from './$types';
 	import { resolve } from '$app/paths';
 	import { armOn } from '#lib/actions/arm-on.ts';
-	import { onDestroy, onMount, untrack } from 'svelte';
-	import { refreshAll } from '$app/navigation';
+	import { untrack } from 'svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import Card from '../../../../components/Card.svelte';
 	import ImportTaskBlockerList from '../../components/ImportTaskBlockerList.svelte';
 	import AuthBlockNotice from '../../components/AuthBlockNotice.svelte';
 	import { computeImportTaskBlockers } from '#lib/import-tasks/readiness.ts';
-	import Spinner from '#lib/components/Spinner.svelte';
-	import { autoSaveField } from '#lib/components/auto-save.svelte.ts';
-	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
-	import PlatformLogo from '#lib/components/PlatformLogo.svelte';
 	import SearchTaskFields from '../../../components/SearchTaskFields.svelte';
-	import SourceEditor from '../../components/SourceEditor.svelte';
-	import TaskWhereEditor from '../../components/TaskWhereEditor.svelte';
-	import FilterEditor from '../../components/FilterEditor.svelte';
 	import { searchTaskDisplayName } from '#lib/format.ts';
 	import { page } from '$app/state';
 	import type { TimeFormat } from '#lib/format-date.ts';
 	import BrowserView from './BrowserView.svelte';
 	import RunDetails from './RunDetails.svelte';
 	import RunHistory from './RunHistory.svelte';
+	import SearchSource from './SearchSource.svelte';
+	import TaskControls from './TaskControls.svelte';
+	import TaskHeader from './TaskHeader.svelte';
 	import TaskSchedule from './TaskSchedule.svelte';
 	import TaskSettings from './TaskSettings.svelte';
 	import TaskStatus from './TaskStatus.svelte';
+	import { desktopStatus } from './desktop-status.svelte';
+	import { taskControl } from './task-control.svelte';
+	import { taskNote } from './task-note.svelte';
 	import { taskRuns } from './task-runs.svelte';
 	import {
-		faArrowLeft,
 		faCheck,
 		faCopy,
 		faDesktop,
-		faExclamationTriangle,
-		faExternalLinkAlt,
-		faEye,
-		faEyeSlash,
-		faForward,
-		faPencil,
-		faPlay,
-		faStop
+		faExclamationTriangle
 	} from '@fortawesome/free-solid-svg-icons';
 
 	let { data }: { data: PageData } = $props();
@@ -71,123 +60,11 @@
 	});
 	const profileSkillLevels = $derived(data.profileSkillLevels);
 
-	// Header note — auto-saved with an undo window, matching the fields in
-	// <SearchTaskFields> further down the page. `isEditingNote` only controls
-	// whether the input is shown; it no longer gates the save.
-	let isEditingNote = $state(false);
-	// Seeded once per task: the reset effect below re-seeds both on a move to
-	// another one.
-	const initialNote = untrack(() => searchTask.note ?? null);
-	let editNoteInput = $state(initialNote ?? '');
-	const noteField = autoSaveField<string | null>({
-		armOnInteraction: true,
-		initial: initialNote,
-		save: async (v) => {
-			const res = await fetch(`/api/import-tasks/${searchTask.id}`, {
-				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ note: v ?? '' })
-			});
-			if (!res.ok) {
-				const body = await res.json().catch(() => ({}));
-				throw new Error(body.message || body.error || `Save failed (${res.status})`);
-			}
-		},
-		onSaved: (v) => {
-			searchTask.note = v;
-			editNoteInput = v ?? '';
-		},
-		equal: (a, b) => (a ?? '') === (b ?? ''),
-		debounceMs: 700
-	});
-	$effect(() => {
-		noteField.set(editNoteInput.trim() || null);
-	});
+	const note = taskNote(() => searchTask);
 
-	// Collapse back to the display view. Flushes first so a change still inside
-	// the debounce window goes out rather than waiting on a hidden timer.
-	function closeNoteEditor() {
-		noteField.flush();
-		isEditingNote = false;
-	}
-
-	// Desktop scraper connection status
-	// - preferredDevice drives the banner and the start-scrape gate (the device
-	//   that would be used by default; own first, then shared).
-	// - connectedDeviceIds powers the per-device "connected" markers in the
-	//   device picker, covering both own and shared devices.
-	interface PreferredDevice {
-		apiKeyId: number;
-		apiKeyName: string;
-		connectedAt: string;
-		lastHeartbeat: string;
-		clientVersion: string;
-		isShared: boolean;
-		ownerLabel: string | null;
-	}
-	let preferredDevice = $state<PreferredDevice | null>(null);
-	let connectedDeviceIds = $state<number[]>([]);
-	let desktopStatusChecked = $state(false);
-	let desktopConnected = $derived(preferredDevice !== null);
-
-	async function checkDesktopStatus() {
-		const sharedKeyIds = data.apiKeyDevices.filter((d) => d.shared).map((d) => d.apiKeyId);
-		try {
-			// When the task has a configured device, ask the API about *that*
-			// device's status so the widgets reflect what will actually run —
-			// not the user's auto-pick fallback.
-			const preferredUrl = searchTask.sjsbrowser_api_key
-				? `/api/tunnel/status/preferred?apiKeyId=${searchTask.sjsbrowser_api_key}`
-				: `/api/tunnel/status/preferred`;
-			const [preferredRes, profileRes, sharedResults] = await Promise.all([
-				fetch(preferredUrl),
-				fetch(`/api/tunnel/status`),
-				Promise.all(
-					sharedKeyIds.map(async (apiKeyId) => {
-						try {
-							const res = await fetch(`/api/tunnel/status?apiKeyId=${apiKeyId}`);
-							if (!res.ok) return null;
-							const body = await res.json();
-							return (body.devices ?? []).length > 0 ? apiKeyId : null;
-						} catch {
-							return null;
-						}
-					})
-				)
-			]);
-			preferredDevice = (await preferredRes.json()).device ?? null;
-			const profileStatus = await profileRes.json();
-			const ownIds: number[] = (profileStatus.devices ?? []).map(
-				(d: { apiKeyId: number }) => d.apiKeyId
-			);
-			connectedDeviceIds = [...ownIds, ...sharedResults.filter((id): id is number => id !== null)];
-		} catch {
-			preferredDevice = null;
-			connectedDeviceIds = [];
-		} finally {
-			desktopStatusChecked = true;
-		}
-	}
-
-	// Merge API key devices with live connection status
-	let devices = $derived(
-		data.apiKeyDevices.map((d) => ({
-			...d,
-			connected: connectedDeviceIds.includes(d.apiKeyId)
-		}))
-	);
-
-	let isStarting = $state(false);
-	let isStopping = $state(false);
 	let isOpeningBrowser = $state(false);
 	let openBrowserMessage = $state<string | null>(null);
-	let isSendingFeedback = $state(false);
-	let feedbackSent = $state(false);
-	let errorMessage = $state<string | null>(null);
 	let showBrowser = $state(false);
-
-	let pollInterval: ReturnType<typeof setInterval> | null = null;
-	let currentRunId = $state<number | null>(null);
 
 	const runs = taskRuns(() => searchTask.id);
 	let browserView = $state<ReturnType<typeof BrowserView>>();
@@ -198,41 +75,40 @@
 	$effect(() => {
 		if (data.searchTask.id === currentSearchTaskId) return;
 		currentSearchTaskId = data.searchTask.id;
-		// Reset note input
-		isEditingNote = false;
-		editNoteInput = data.searchTask.note ?? '';
-		noteField.reset(data.searchTask.note ?? null);
+		note.reset(data.searchTask.note ?? null);
 		// Reset transient input state
 		browserView?.resetInput();
-		errorMessage = null;
+		control.errorMessage = null;
 
 		showBrowser = false;
-		currentRunId = null;
+		control.currentRunId = null;
 		runs.reset();
 		// Reload runs for the new search task
 		runs.loadRuns();
 		// Restart polling if needed
-		stopPolling();
+		control.stopPolling();
 		if (['running', 'blocked', 'queued', 'stopping'].includes(data.searchTask.status ?? '')) {
-			startPolling();
+			control.startPolling();
 		}
 	});
 
-	// Computed states
-	let isRunning = $derived(searchTask.status === 'running');
-	let isBlocked = $derived(searchTask.status === 'blocked');
-	let isQueued = $derived(searchTask.status === 'queued');
-	let isStoppingStatus = $derived(searchTask.status === 'stopping');
-	let needsIntervention = $derived(isRunning || isBlocked);
-	// A browser instance only actually exists once the run is live — queued runs
-	// haven't spun up Chrome yet. While it's live, offer "Browser View" (watch /
-	// intervene); otherwise offer "Open Browser" (manual no-scrape launch).
-	let browserLive = $derived(isRunning || isBlocked || isStoppingStatus);
+	const desktop = desktopStatus(
+		() => data,
+		() => searchTask
+	);
+	const control = taskControl({
+		searchTask: () => searchTask,
+		runs,
+		blockers: () => blockers,
+		closeBrowser: () => (showBrowser = false)
+	});
 
 	let hasOtherRunning = $derived(data.hasOtherRunning);
-	let isMagicLink = $derived(isBlocked && searchTask.status_message?.includes('login link'));
+	let isMagicLink = $derived(
+		control.isBlocked && searchTask.status_message?.includes('login link')
+	);
 	let isVerification = $derived(
-		isBlocked &&
+		control.isBlocked &&
 			(searchTask.status_message?.includes('verification') ||
 				searchTask.status_message?.includes('login link'))
 	);
@@ -270,7 +146,7 @@
 			platformLoginPageUrl: searchTask.job_platform?.login_page_url ?? null,
 			browserProvider: searchTask.browser_provider ?? null,
 			serverBrowserProvider: data.browserProvider,
-			deviceConnected: !isTunnelMode ? true : desktopStatusChecked ? desktopConnected : true,
+			deviceConnected: !isTunnelMode ? true : desktop.checked ? desktop.connected : true,
 			fetchMode: searchTask.job_platform?.fetch_mode ?? null,
 			platformStatus: searchTask.job_platform?.status ?? null
 		})
@@ -286,62 +162,6 @@
 		tz: (page.data as { userTimezone: string | null }).userTimezone || undefined
 	});
 
-	async function startScrape() {
-		// Prevent starting until the task is fully configured (device, credentials,
-		// etc). Mirrors the server-side gate so the user gets the same reason here.
-		if (blockers.length > 0) {
-			errorMessage = blockers.map((b) => b.detail).join(' ');
-			return;
-		}
-
-		isStarting = true;
-		errorMessage = null;
-
-		try {
-			const response = await fetch(`/api/import-tasks/${searchTask.id}/run`, {
-				method: 'POST'
-			});
-
-			const result = await response.json();
-
-			if (!response.ok) {
-				errorMessage = result.message || 'Failed to start the import';
-				return;
-			}
-
-			if (result.status === 'already_queued') {
-				errorMessage = 'This search is already queued';
-				return;
-			}
-
-			if (result.status === 'already_running') {
-				errorMessage = 'This search is already running';
-				return;
-			}
-
-			// Queued successfully
-			searchTask.status = 'queued';
-			searchTask.status_message = 'Waiting in queue';
-			currentRunId = result.runId;
-
-			// Reload runs to show the new one
-			await runs.loadRuns();
-
-			// Feature this run in the status card (items/logs auto-loaded by $effect)
-			if (result.runId) {
-				runs.feature(result.runId);
-			}
-
-			// Start polling for status updates
-			startPolling();
-		} catch (err) {
-			errorMessage = 'Failed to start the import';
-			console.error(err);
-		} finally {
-			isStarting = false;
-		}
-	}
-
 	// Manual-browser entrypoint: open a tab on the user's NAS Chrome at the
 	// platform URL without queueing a scrape. The same Chrome that scrapes
 	// owns the cookie jar, so changes the user makes (display language,
@@ -349,7 +169,7 @@
 	// opens the VNC browser view so the user lands on an interactive
 	// session immediately.
 	async function openBrowser(url?: string) {
-		if (isTunnelMode && !desktopConnected) {
+		if (isTunnelMode && !desktop.connected) {
 			openBrowserMessage =
 				'No device is connected. Connect the desktop app or self-hosted tunnel first.';
 			return;
@@ -386,249 +206,11 @@
 	// "Sign in now" from the sign-in section. Same Chrome as the scrape, so the
 	// session created here is the one the next run finds already signed in.
 	const signInPageUrl = $derived(searchTask?.job_platform?.login_page_url ?? null);
-	const canSignInNow = $derived(isTunnelMode && desktopConnected && !!signInPageUrl);
+	const canSignInNow = $derived(isTunnelMode && desktop.connected && !!signInPageUrl);
 	function signInNow() {
 		if (!signInPageUrl) return;
 		openBrowser(signInPageUrl);
 	}
-
-	function startPolling() {
-		if (pollInterval) return;
-
-		pollInterval = setInterval(async () => {
-			try {
-				const response = await fetch(`/api/import-tasks/${searchTask.id}/run`);
-				const result = await response.json();
-
-				if (feedbackSent && result.status !== 'blocked') {
-					feedbackSent = false;
-				}
-				searchTask.status = result.status;
-				searchTask.status_message = result.statusMessage;
-				searchTask.last_run = result.lastRun;
-				searchTask.last_run_jobs_found = result.jobsFound;
-				if (result.nextScheduledRun !== undefined) {
-					searchTask.next_scheduled_run = result.nextScheduledRun;
-				}
-				currentRunId = result.currentRunId || null;
-
-				// Update runs list
-				await runs.loadRuns();
-
-				// Stop polling when scrape is complete (keep polling during "stopping")
-				if (!['running', 'blocked', 'queued', 'stopping'].includes(result.status)) {
-					stopPolling();
-					showBrowser = false;
-					// Invalidate so overview page shows fresh status on navigation
-					refreshAll();
-				}
-			} catch (err) {
-				console.error('Failed to poll status:', err);
-			}
-		}, 3000);
-	}
-
-	function stopPolling() {
-		if (pollInterval) {
-			clearInterval(pollInterval);
-			pollInterval = null;
-		}
-	}
-
-	async function stopScrape() {
-		if (!confirm('Are you sure you want to stop the running import? This cannot be undone.')) {
-			return;
-		}
-
-		isStopping = true;
-		errorMessage = null;
-
-		try {
-			const response = await fetch(`/api/import-tasks/${searchTask.id}/run`, {
-				method: 'DELETE'
-			});
-
-			const result = await response.json();
-
-			if (!response.ok) {
-				errorMessage = result.message || 'Failed to stop the import';
-				return;
-			}
-
-			if (result.status === 'removed_from_queue' || result.status === 'cancelled') {
-				// Immediate cancellation (was queued, not yet running)
-				searchTask.status = 'idle';
-				searchTask.status_message = 'Cancelled by user';
-				stopPolling();
-				showBrowser = false;
-				await runs.loadRuns();
-				await refreshAll();
-			} else if (result.status === 'cancellation_requested') {
-				// Worker is still running, transition to "stopping" state
-				searchTask.status = 'stopping';
-				searchTask.status_message = 'Stopping...';
-				// Keep polling — the worker will set the final status
-				if (!pollInterval) startPolling();
-				await runs.loadRuns();
-			}
-		} catch (err) {
-			errorMessage = 'Failed to stop the import';
-			console.error(err);
-		} finally {
-			isStopping = false;
-		}
-	}
-
-	let stoppingAt = $state<number | null>(null);
-	let showForceStop = $state(false);
-	let forceStopTimeout: ReturnType<typeof setTimeout> | null = null;
-
-	// Show force stop button after 10 seconds in "stopping" state
-	$effect(() => {
-		if (searchTask.status === 'stopping') {
-			if (!stoppingAt) stoppingAt = Date.now();
-			forceStopTimeout = setTimeout(() => {
-				showForceStop = true;
-			}, 10_000);
-		} else {
-			stoppingAt = null;
-			showForceStop = false;
-			if (forceStopTimeout) {
-				clearTimeout(forceStopTimeout);
-				forceStopTimeout = null;
-			}
-		}
-		return () => {
-			if (forceStopTimeout) clearTimeout(forceStopTimeout);
-		};
-	});
-
-	async function forceStop() {
-		errorMessage = null;
-		try {
-			const response = await fetch(`/api/import-tasks/${searchTask.id}/run?force=true`, {
-				method: 'DELETE'
-			});
-			const result = await response.json();
-			if (!response.ok) {
-				errorMessage = result.message || 'Failed to force stop';
-				return;
-			}
-			searchTask.status = 'idle';
-			searchTask.status_message = 'Force stopped by user';
-			stopPolling();
-			showBrowser = false;
-			await runs.loadRuns();
-			await refreshAll();
-		} catch (err) {
-			errorMessage = 'Failed to force stop';
-			console.error(err);
-		}
-	}
-
-	async function sendFeedback(response: 'continue' | 'skip' | 'cancel') {
-		if (!currentRunId) {
-			errorMessage = 'No active run to respond to';
-			return;
-		}
-
-		isSendingFeedback = true;
-		errorMessage = null;
-
-		try {
-			const res = await fetch(`/api/import-tasks/${searchTask.id}/runs/${currentRunId}/respond`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ response })
-			});
-
-			const result = await res.json();
-
-			if (!res.ok) {
-				errorMessage = result.message || `Failed to send ${response} response`;
-				return;
-			}
-
-			// If cancelled, update UI immediately
-			if (response === 'cancel') {
-				searchTask.status = 'cancelled';
-				searchTask.status_message = 'Cancelled by user';
-				stopPolling();
-				showBrowser = false;
-				await runs.loadRuns();
-			}
-			// For continue/skip, keep feedbackSent=true so buttons stay disabled
-			// until the status changes from "blocked" via polling
-			if (response !== 'cancel') {
-				feedbackSent = true;
-			}
-		} catch (err) {
-			errorMessage = `Failed to send ${response} response`;
-			console.error(err);
-		} finally {
-			isSendingFeedback = false;
-		}
-	}
-
-	let desktopPollInterval: ReturnType<typeof setInterval> | null = null;
-
-	// Poll desktop connection status unconditionally — the user wants to see
-	// whether their device is online regardless of which browser-control mode
-	// the task is set to, so they can switch modes informed. Tunnel-mode gating
-	// happens in the consumers (start-button enable, browser-view widgets).
-	// Re-runs when the configured device changes so the widget refreshes
-	// immediately on a device switch instead of waiting for the next poll.
-	$effect(() => {
-		void searchTask.sjsbrowser_api_key;
-		checkDesktopStatus();
-		if (!desktopPollInterval) {
-			desktopPollInterval = setInterval(checkDesktopStatus, 15000);
-		}
-		return () => {
-			if (desktopPollInterval) {
-				clearInterval(desktopPollInterval);
-				desktopPollInterval = null;
-			}
-		};
-	});
-
-	// Notice runs that start outside this page. The fast 3s poll (startPolling)
-	// only runs when *this* client kicked off the run or it was already active
-	// at mount. A run started elsewhere — a schedule, an auto-import trigger, or
-	// a co-user/owner on a shared device — would otherwise stay invisible (the
-	// Browser View button gates on `browserLive`, derived from searchTask.status)
-	// until a manual refresh. Watch the status at a slow cadence and hand off to
-	// the fast poll once it goes live, so the button appears on its own.
-	$effect(() => {
-		const watcher = setInterval(async () => {
-			// Fast poll already covering an active run; nothing to detect.
-			if (pollInterval) return;
-			try {
-				const res = await fetch(`/api/import-tasks/${searchTask.id}/run`);
-				const result = await res.json();
-				if (['running', 'blocked', 'queued', 'stopping'].includes(result.status)) {
-					searchTask.status = result.status;
-					searchTask.status_message = result.statusMessage;
-					startPolling();
-				}
-			} catch {
-				// Transient fetch failure — the next tick retries.
-			}
-		}, 15000);
-		return () => clearInterval(watcher);
-	});
-
-	onMount(() => {
-		// Load runs history
-		runs.loadRuns();
-
-		// Start polling if already running/blocked/queued/stopping
-		if (needsIntervention || isQueued || isStoppingStatus) {
-			startPolling();
-		}
-	});
-
-	onDestroy(stopPolling);
 
 	const intervention = $derived({
 		isMagicLink,
@@ -636,9 +218,9 @@
 		verificationEmailAddress,
 		copiedVerifyEmail,
 		copyVerificationEmail,
-		isSendingFeedback,
-		feedbackSent,
-		sendFeedback
+		isSendingFeedback: control.isSendingFeedback,
+		feedbackSent: control.feedbackSent,
+		sendFeedback: control.sendFeedback
 	});
 </script>
 
@@ -649,78 +231,8 @@
 	</title>
 </svelte:head>
 
-<div class="space-y-6" use:armOn={noteField.arm}>
-	<!-- Header -->
-	<div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-		<a
-			href={resolve('jobs/import/tasks')}
-			class="flex shrink-0 items-center gap-2 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-		>
-			<FontAwesomeIcon icon={faArrowLeft} class="h-4 w-4" />
-			<span class="text-sm">All Import Tasks</span>
-		</a>
-		<span class="hidden text-lg text-[var(--dash-text-muted)] sm:inline">·</span>
-		<div class="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
-			<div class="flex shrink-0 items-center gap-3">
-				{#if searchTask.job_platform}
-					<PlatformLogo platformId={searchTask.job_platform.id} size="w-5 h-5" />
-					<span class="text-lg font-medium text-[var(--dash-text)]">
-						{searchTask.job_platform.name}
-					</span>
-				{/if}
-				{#if !isEditingNote && !searchTask.note}
-					<button
-						onclick={() => {
-							isEditingNote = true;
-						}}
-						class="shrink-0 p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
-						title="Add note"
-					>
-						<FontAwesomeIcon icon={faPencil} class="h-3.5 w-3.5" />
-					</button>
-				{/if}
-			</div>
-			{#if isEditingNote}
-				<span class="hidden text-lg text-[var(--dash-text-secondary)] sm:inline">—</span>
-				<div class="flex min-w-0 flex-1 items-center gap-2">
-					<input
-						type="text"
-						bind:value={editNoteInput}
-						onblur={noteField.flush}
-						autocomplete="off"
-						placeholder="e.g., Remote only, senior roles"
-						class="min-w-0 flex-1 rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1 text-base text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-						onkeydown={(e) => {
-							if (e.key === 'Enter' || e.key === 'Escape') closeNoteEditor();
-						}}
-					/>
-					<AutoSaveIndicator field={noteField} />
-					<button
-						onclick={closeNoteEditor}
-						class="shrink-0 p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
-						title="Done"
-						aria-label="Done editing note"
-					>
-						<FontAwesomeIcon icon={faCheck} class="h-3.5 w-3.5" />
-					</button>
-				</div>
-			{:else if searchTask.note}
-				<div class="flex min-w-0 items-center gap-2">
-					<span class="hidden text-lg text-[var(--dash-text-secondary)] sm:inline">—</span>
-					<span class="truncate text-lg text-[var(--dash-text-secondary)]">{searchTask.note}</span>
-					<button
-						onclick={() => {
-							isEditingNote = true;
-						}}
-						class="shrink-0 p-1 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
-						title="Edit note"
-					>
-						<FontAwesomeIcon icon={faPencil} class="h-3.5 w-3.5" />
-					</button>
-				</div>
-			{/if}
-		</div>
-	</div>
+<div class="space-y-6" use:armOn={note.field.arm}>
+	<TaskHeader {searchTask} {note} />
 
 	<!-- Setup-needed banner: the task can't run until these are resolved. -->
 	{#if blockers.length > 0}
@@ -750,13 +262,19 @@
 	<!-- Scrape Status -->
 	<Card padding="lg">
 		<div class="space-y-3">
-			{#if errorMessage}
+			{#if control.errorMessage}
 				<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-3">
-					<p class="text-sm text-[var(--dash-error)]">{errorMessage}</p>
+					<p class="text-sm text-[var(--dash-error)]">{control.errorMessage}</p>
 				</div>
 			{/if}
 
-			<TaskStatus {searchTask} {time} {intervention} {showForceStop} {forceStop} />
+			<TaskStatus
+				{searchTask}
+				{time}
+				{intervention}
+				showForceStop={control.showForceStop}
+				forceStop={control.forceStop}
+			/>
 
 			{#if searchTask.auth_block_kind}
 				<!-- The status line above says "Failed — Platform login failed"; this
@@ -772,21 +290,21 @@
 
 			<TaskSchedule {searchTask} userTimezone={data.userTimezone} {time} />
 
-			{#if isTunnelMode && desktopStatusChecked}
+			{#if isTunnelMode && desktop.checked}
 				<div
-					class="flex items-center gap-2 text-xs {isTunnelMode && !desktopConnected
+					class="flex items-center gap-2 text-xs {isTunnelMode && !desktop.connected
 						? 'text-amber-600'
 						: 'text-[var(--dash-text-secondary)]'}"
 				>
 					<FontAwesomeIcon
 						icon={faDesktop}
-						class="h-3 w-3 {desktopConnected ? 'text-green-500' : ''}"
+						class="h-3 w-3 {desktop.connected ? 'text-green-500' : ''}"
 					/>
-					{#if preferredDevice}
-						{preferredDevice.apiKeyName}
-						{#if preferredDevice.isShared && preferredDevice.ownerLabel}
+					{#if desktop.preferredDevice}
+						{desktop.preferredDevice.apiKeyName}
+						{#if desktop.preferredDevice.isShared && desktop.preferredDevice.ownerLabel}
 							<span class="text-[var(--dash-text-muted)]">
-								(shared by {preferredDevice.ownerLabel})
+								(shared by {desktop.preferredDevice.ownerLabel})
 							</span>
 						{/if}
 					{:else}
@@ -800,89 +318,16 @@
 				</div>
 			{/if}
 
-			<div class="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-				{#if searchTask.status === 'blocked'}
-					<button
-						onclick={() => sendFeedback('continue')}
-						disabled={isSendingFeedback || feedbackSent}
-						class="flex items-center justify-center gap-2 rounded-lg bg-[var(--dash-success)] px-4 py-2 text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50 sm:justify-start"
-					>
-						{#if isSendingFeedback || feedbackSent}
-							<Spinner size="w-4 h-4" />
-						{:else}
-							<FontAwesomeIcon icon={faCheck} class="h-4 w-4" />
-						{/if}
-						<span>{feedbackSent ? 'Resuming...' : 'Continue'}</span>
-					</button>
-					<button
-						onclick={() => sendFeedback('skip')}
-						disabled={isSendingFeedback || feedbackSent}
-						class="flex items-center justify-center gap-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-2 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-border)] disabled:cursor-not-allowed disabled:opacity-50 sm:justify-start"
-						title="Skip current action and move to next"
-					>
-						<FontAwesomeIcon icon={faForward} class="h-4 w-4" />
-						<span>Skip</span>
-					</button>
-				{/if}
-
-				{#if isRunning || isBlocked || isQueued || isStoppingStatus}
-					<button
-						onclick={stopScrape}
-						disabled={isStopping || isStoppingStatus}
-						class="flex items-center justify-center gap-2 rounded-lg bg-[var(--dash-error)] px-4 py-2 text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50 sm:justify-start"
-					>
-						{#if isStopping || isStoppingStatus}
-							<Spinner size="w-4 h-4" />
-							<span>Stopping...</span>
-						{:else}
-							<FontAwesomeIcon icon={faStop} class="h-4 w-4" />
-							<span>Stop</span>
-						{/if}
-					</button>
-				{:else}
-					<button
-						onclick={startScrape}
-						disabled={isStarting || blockers.length > 0}
-						class="flex items-center justify-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50 sm:justify-start"
-					>
-						{#if isStarting}
-							<Spinner size="w-4 h-4" />
-							<span>{hasOtherRunning ? 'Enqueuing...' : 'Starting...'}</span>
-						{:else}
-							<FontAwesomeIcon icon={faPlay} class="h-4 w-4" />
-							<span>{hasOtherRunning ? 'Enqueue' : 'Start'}</span>
-						{/if}
-					</button>
-				{/if}
-
-				{#if isTunnelMode && !browserLive}
-					<button
-						onclick={() => openBrowser()}
-						disabled={isOpeningBrowser || (!searchTask.platform_id && !searchTask.search_url)}
-						class="flex items-center justify-center gap-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg-hover)] disabled:cursor-not-allowed disabled:opacity-50 sm:justify-start"
-						title="Open the platform in your device's browser without starting an import"
-					>
-						{#if isOpeningBrowser}
-							<Spinner size="w-4 h-4" />
-							<span class="text-sm">Opening...</span>
-						{:else}
-							<FontAwesomeIcon icon={faExternalLinkAlt} class="h-4 w-4" />
-							<span class="text-sm">Open Browser</span>
-						{/if}
-					</button>
-				{/if}
-
-				{#if !isTunnelMode || browserLive}
-					<button
-						onclick={() => (showBrowser = !showBrowser)}
-						class="flex items-center justify-center gap-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg-hover)] sm:justify-start"
-						title="{showBrowser ? 'Hide' : 'Show'} browser view"
-					>
-						<FontAwesomeIcon icon={showBrowser ? faEyeSlash : faEye} class="h-4 w-4" />
-						<span class="text-sm">Browser View</span>
-					</button>
-				{/if}
-			</div>
+			<TaskControls
+				{searchTask}
+				{control}
+				{blockers}
+				{hasOtherRunning}
+				{isTunnelMode}
+				{isOpeningBrowser}
+				{openBrowser}
+				bind:showBrowser
+			/>
 
 			{#if openBrowserMessage}
 				<p class="text-sm text-[var(--dash-warning)]">{openBrowserMessage}</p>
@@ -928,90 +373,7 @@
 		</div>
 	</Card>
 
-	<!-- Search source: preset picker that owns search_url + search_term -->
-	<Card padding="lg">
-		{#key data.searchTask.id}
-			<!-- Two short fields (Jobs URL display + Search keywords input) share
-           the row on wide screens; the wider Filter preferences block sits
-           full-width below. -->
-			{@const jobsUrl = searchTask.search_url || searchTask.job_platform?.search_page_url || null}
-			<div class="grid grid-cols-1 gap-x-6 gap-y-4 lg:grid-cols-2">
-				<!-- Read-only display of the URL the scraper will open. Per-task
-             `search_url` (legacy flow) takes precedence over the platform's
-             `search_page_url` (form-fill flow); both are platform-level
-             config edited in admin, not here. -->
-				<div>
-					<h3 class="mb-1 text-xs font-medium text-[var(--dash-text-secondary)]">Jobs URL</h3>
-					{#if jobsUrl}
-						<ExternalLink
-							href={jobsUrl}
-							target="_blank"
-							rel="noopener"
-							class="inline-flex items-center gap-1 text-sm break-all text-[var(--dash-primary)] hover:underline"
-						>
-							{jobsUrl}
-							<FontAwesomeIcon icon={faExternalLinkAlt} class="h-3 w-3 flex-shrink-0" />
-						</ExternalLink>
-					{:else}
-						<p class="text-sm text-[var(--dash-text-muted)]">Not set</p>
-					{/if}
-					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-						Page the import opens to find jobs.
-					</p>
-				</div>
-
-				<SourceEditor
-					taskId={searchTask.id}
-					initial={{
-						platform_id: searchTask.platform_id ?? null,
-						search_term: searchTask.search_term ?? null,
-						search_filters: (searchTask.search_filters as Record<string, string | string[]>) ?? {}
-					}}
-					onSaved={(saved) => {
-						searchTask.platform_id = saved.platform_id;
-						searchTask.search_term = saved.search_term;
-						searchTask.search_filters = saved.search_filters;
-					}}
-				/>
-
-				<!-- A browser task's location goes into the site's search form, which
-				     the scraper drives only with no Jobs URL of the task's own. -->
-				{#if isFeed || (searchTask.job_platform?.search_page_url && !searchTask.search_url)}
-					<div class="mt-4">
-						<TaskWhereEditor
-							taskId={searchTask.id}
-							feed={isFeed}
-							initial={{
-								search_places: searchTask.search_places ?? null,
-								search_location: searchTask.search_location ?? null,
-								search_remote_anywhere: searchTask.search_remote_anywhere ?? false
-							}}
-							onSaved={(saved) => {
-								searchTask.search_places = saved.search_places;
-								searchTask.search_location = saved.search_location;
-								searchTask.search_remote_anywhere = saved.search_remote_anywhere;
-							}}
-						/>
-					</div>
-				{/if}
-			</div>
-
-			<div class="mt-6 border-t border-[var(--dash-border)] pt-4">
-				<h3 class="mb-1 text-sm font-medium text-[var(--dash-text)]">Filter preferences</h3>
-				<p class="mb-3 text-xs text-[var(--dash-text-muted)]">
-					The import applies these per platform: each option is set on the matching control of the
-					platform's own filters.
-				</p>
-				<FilterEditor
-					taskId={searchTask.id}
-					initial={(searchTask.search_filters as Record<string, string | string[]>) ?? {}}
-					onSaved={(saved) => {
-						searchTask.search_filters = saved;
-					}}
-				/>
-			</div>
-		{/key}
-	</Card>
+	<SearchSource {searchTask} {isFeed} onChange={(saved) => Object.assign(searchTask, saved)} />
 
 	<!-- Scrape Configuration -->
 	<Card padding="lg">
@@ -1024,9 +386,9 @@
 				profileId={data.profileId}
 				platformCredentials={data.platformCredentials}
 				uiPreferences={data.uiPreferences as Record<string, unknown>}
-				desktopConnected={desktopStatusChecked ? desktopConnected : null}
-				{preferredDevice}
-				{devices}
+				desktopConnected={desktop.checked ? desktop.connected : null}
+				preferredDevice={desktop.preferredDevice}
+				devices={desktop.devices}
 				verificationEmailAddress={data.verificationEmailAddress}
 				userTimezone={time.tz || ''}
 				timeFormat={time.tf}
@@ -1043,12 +405,12 @@
 		bind:this={browserView}
 		bind:open={showBrowser}
 		{searchTask}
-		{preferredDevice}
+		preferredDevice={desktop.preferredDevice}
 		{isTunnelMode}
 		{localVncUrl}
 		isDemo={data.isDemo}
-		{isBlocked}
-		{currentRunId}
+		isBlocked={control.isBlocked}
+		currentRunId={control.currentRunId}
 		{runs}
 		{time}
 		{intervention}

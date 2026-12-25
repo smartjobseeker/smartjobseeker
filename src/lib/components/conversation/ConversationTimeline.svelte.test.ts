@@ -334,6 +334,52 @@ describe('ConversationTimeline with a stored draft', () => {
 	});
 });
 
+describe('ConversationTimeline deletes', () => {
+	const advice = (aiFeedback: string) => turn({ type: 'ai_advice', aiFeedback });
+	const version = (content: string) => turn({ type: 'manual_edit', content });
+	const dialog = () => screen.queryByText('This cannot be undone.', { exact: false });
+
+	it('deletes a last reply that wrote no version without asking', async () => {
+		const onDelete = vi.fn(async () => {});
+		const last = advice('Lead with the migration.');
+		renderTimeline([version('Draft one.'), last], { onDelete });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+		await waitFor(() => expect(onDelete).toHaveBeenCalledExactlyOnceWith(last.versionId, 'turn'));
+		expect(dialog()).toBeNull();
+	});
+
+	it('says what goes along before deleting from an earlier turn', async () => {
+		const onDelete = vi.fn(async () => {});
+		const first = advice('Lead with the migration.');
+		renderTimeline([first, version('Draft one.'), version('Draft two.')], { onDelete });
+
+		await fireEvent.click(screen.getByRole('button', { name: /Show full conversation/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+		expect(dialog()?.textContent).toContain('This removes 2 versions and 2 later turns');
+		expect(onDelete).not.toHaveBeenCalled();
+
+		// The dialog's own button comes after the timeline's.
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Delete' }).at(-1)!);
+
+		await waitFor(() => expect(onDelete).toHaveBeenCalledExactlyOnceWith(first.versionId, 'turn'));
+	});
+
+	it('deletes nothing when the question is cancelled', async () => {
+		const onDelete = vi.fn(async () => {});
+		renderTimeline([version('Draft one.')], { onDelete });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete version' }));
+		expect(dialog()?.textContent).toContain('This removes 1 version from the conversation.');
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+		await waitFor(() => expect(dialog()).toBeNull());
+		expect(onDelete).not.toHaveBeenCalled();
+	});
+});
+
 describe('ConversationTimeline marks', () => {
 	const marked = (...versions: Partial<ConversationEntry>[]) =>
 		versions.map((v, i) => turn({ type: 'manual_edit', content: `Text ${i + 1}.`, ...v }));

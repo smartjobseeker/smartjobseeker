@@ -186,7 +186,7 @@ async function acceptTerms(page: Page) {
  *
  * The commit button is labelled
  * `{recorded ? 'Save' : 'Set'}{pickedHasPdf ? '' : ' & make the PDF'}` in
- * DocumentForJob.svelte, so it answers to a plain "Set" only while the picked
+ * VersionPicker.svelte, so it answers to a plain "Set" only while the picked
  * version already has a rendered PDF. Pick one that does not — the normal case,
  * since the button's whole job there is to offer the render — and an exact
  * `/^Set$/` stops matching. That is what hung seven resume tests on a button
