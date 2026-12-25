@@ -14,7 +14,12 @@ import { db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { project_stories } from '#lib/server/db/schema.ts';
 import { createAndGenerateAiChat, instructionsBlock } from './utils';
-import { ensureBaselineVersion, recordVersion, STORY_VERSIONS } from './entity-versions';
+import {
+	ensureBaselineVersion,
+	latestContent,
+	recordVersion,
+	STORY_VERSIONS
+} from './entity-versions';
 import { parseStarMarkdown, serializeStarMarkdown, type StarFields } from '#lib/interview/star.ts';
 import type { GenerationContextOption } from './generation-context';
 import { CORE_PROFILE_FIELDS } from './profile-fields';
@@ -94,7 +99,9 @@ export async function generateProfileStory(
 		storyContext: buildStoryContext(story.title, story.category, subject)
 	};
 	if (mode === 'review') {
-		variables.currentStar = currentStar || "(The applicant hasn't written anything yet.)";
+		// The newest version, where the button is: it need not be the text in use.
+		const reviewed = (await latestContent(STORY_VERSIONS, storyId)) ?? currentStar;
+		variables.currentStar = reviewed || "(The applicant hasn't written anything yet.)";
 	} else {
 		variables.additionalContext = instructionsBlock(instructions);
 	}

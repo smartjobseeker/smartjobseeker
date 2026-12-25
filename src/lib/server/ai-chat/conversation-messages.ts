@@ -31,6 +31,7 @@ import {
 	trimMessages
 } from '@langchain/core/messages';
 import type { ChatMessage } from '#lib/server/llm/index.ts';
+import { readyTo } from '#lib/texts/assistant-requests.ts';
 import { APP_SOURCE } from '#lib/texts/text-marks.ts';
 import { canBeText, type VersionBinding } from './entity-versions';
 
@@ -108,9 +109,14 @@ function turnsToBaseMessages(turns: VersionTurn[], opts: HistoryOptions): BaseMe
 		// it carries no message of its own. Narrate the click — the same treatment
 		// the opening draft gets below. Without it `mergeMessageRuns` folds the
 		// critique into the previous assistant turn, where it reads as part of the
-		// answer rather than as a verdict on it.
+		// answer rather than as a verdict on it. It asks what the review prompts ask: "what
+		// would you improve?" in the thread is an invitation to find something again.
 		if (turn.source === 'ai_review' && !turn.user_request) {
-			messages.push(new HumanMessage(`Review the ${noun} and tell me what to improve.`));
+			messages.push(
+				new HumanMessage(
+					`Review the ${noun}: is it ${readyTo(noun)}, or does something need fixing first?`
+				)
+			);
 		} else if (turn.source === 'agent_revision' && !turn.user_request) {
 			// Narrated for the same reason a review is, and it carries no
 			// `user_request` for a stronger one: what the applicant asked an outside

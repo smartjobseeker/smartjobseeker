@@ -92,7 +92,9 @@ describe('turnsToMessages', () => {
 		);
 
 		expect(messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
-		expect(messages[2].content).toBe('Review the answer and tell me what to improve.');
+		expect(messages[2].content).toBe(
+			'Review the answer: is it ready to send, or does something need fixing first?'
+		);
 		expect(messages[3].content).toContain('The opening buries the ask.');
 	});
 

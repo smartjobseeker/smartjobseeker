@@ -20,7 +20,12 @@ import {
 } from './entity-followup';
 import type { GenerationContextOption } from './generation-context';
 import { buildConversationMessages } from './conversation-messages';
-import { POST_VERSIONS, ensureBaselineVersion, recordVersion } from './entity-versions';
+import {
+	POST_VERSIONS,
+	ensureBaselineVersion,
+	latestContent,
+	recordVersion
+} from './entity-versions';
 import { POST_PROFILE_FIELDS } from './profile-post';
 import { buildPostContext } from './text-about';
 import { readPostSubject } from '#lib/server/posts/subject.ts';
@@ -58,8 +63,12 @@ export async function createProfilePostFollowup(
 	if (mode === 'review' || updateContent) {
 		const post = await db.query.posts.findFirst({ where: eq(posts.id, postId) });
 		if (post) {
-			const currentContent = post.content?.trim() || null;
-			await ensureBaselineVersion(POST_VERSIONS, postId, currentContent);
+			const inUse = post.content?.trim() || null;
+			await ensureBaselineVersion(POST_VERSIONS, postId, inUse);
+			// A review is of the newest version, where its button is; a change goes on
+			// from the text in use.
+			const newest = mode === 'review' ? await latestContent(POST_VERSIONS, postId) : null;
+			const currentContent = newest ?? inUse;
 			const subject = await readPostSubject(postId);
 			const postContext = buildPostContext({ ...post, subject: subject.label });
 

@@ -21,7 +21,12 @@ import {
 } from './entity-followup';
 import type { GenerationContextOption } from './generation-context';
 import { buildConversationMessages } from './conversation-messages';
-import { CHEATSHEET_VERSIONS, ensureBaselineVersion, recordVersion } from './entity-versions';
+import {
+	CHEATSHEET_VERSIONS,
+	ensureBaselineVersion,
+	latestContent,
+	recordVersion
+} from './entity-versions';
 import { CHEATSHEET_PROFILE_FIELDS } from './profile-cheatsheet';
 import { buildSheetContext } from './text-about';
 import { htmlToMarkdown } from '#lib/utils/html-to-markdown.ts';
@@ -65,9 +70,14 @@ export async function createProfileCheatSheetFollowup(
 			where: eq(cheat_sheets.id, cheatSheetId)
 		});
 		if (sheet) {
-			const currentContent = htmlToMarkdown(sheet.content) || null;
+			const inUse = htmlToMarkdown(sheet.content) || null;
 			// Preserve any pre-AI content as a baseline before this turn.
-			await ensureBaselineVersion(CHEATSHEET_VERSIONS, cheatSheetId, currentContent);
+			await ensureBaselineVersion(CHEATSHEET_VERSIONS, cheatSheetId, inUse);
+			// A review is of the newest version, where its button is; a change goes on
+			// from the text in use.
+			const newest =
+				mode === 'review' ? await latestContent(CHEATSHEET_VERSIONS, cheatSheetId) : null;
+			const currentContent = newest ?? inUse;
 			const sheetContext = buildSheetContext(sheet.title);
 
 			// The thread so far, replayed as real turns — for review as well as

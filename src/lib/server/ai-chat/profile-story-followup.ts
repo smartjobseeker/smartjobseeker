@@ -20,7 +20,12 @@ import {
 } from './entity-followup';
 import type { GenerationContextOption } from './generation-context';
 import { buildConversationMessages } from './conversation-messages';
-import { ensureBaselineVersion, recordVersion, STORY_VERSIONS } from './entity-versions';
+import {
+	ensureBaselineVersion,
+	latestContent,
+	recordVersion,
+	STORY_VERSIONS
+} from './entity-versions';
 import { STORY_PROFILE_FIELDS } from './profile-story';
 import { buildStoryContext } from './text-about';
 import { parseStarMarkdown, serializeStarMarkdown, type StarFields } from '#lib/interview/star.ts';
@@ -76,9 +81,13 @@ export async function createProfileStoryFollowup(
 			where: eq(project_stories.id, storyId)
 		});
 		if (story) {
-			const currentStar = serializeStarMarkdown(story);
+			const inUse = serializeStarMarkdown(story);
 			// Preserve any pre-AI manual content as a baseline before this turn.
-			await ensureBaselineVersion(STORY_VERSIONS, storyId, currentStar || null);
+			await ensureBaselineVersion(STORY_VERSIONS, storyId, inUse || null);
+			// A review is of the newest version, where its button is; a change goes on
+			// from the text in use.
+			const newest = mode === 'review' ? await latestContent(STORY_VERSIONS, storyId) : null;
+			const currentStar = newest ?? inUse;
 			const storyContext = buildStoryContext(
 				story.title,
 				story.category,

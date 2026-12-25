@@ -116,13 +116,13 @@ export const reviewLetterSchema = z.object({
 	feedback: z
 		.string()
 		.describe(
-			'A single markdown string with concise, friendly feedback. What works, what to improve, with specific suggestions. NOT an array — one cohesive markdown text.'
+			'A single markdown string with the review: the verdict first, then what works and what needs fixing, if anything does. Concise and friendly. NOT an array — one cohesive markdown text.'
 		),
 	revisedText: z
 		.string()
 		.nullable()
 		.describe(
-			'The complete revised text incorporating suggestions. Include ONLY when substantive changes are needed. Set to null when the text is good and feedback is minor (e.g. small tweaks the user can make themselves). Plain text, ready to use as-is. No markdown formatting, no preamble.'
+			'The complete revised text with the problems you name fixed and everything else left as it is. Set to null when the verdict is that it is ready. Plain text, ready to use as-is. No markdown formatting, no preamble.'
 		)
 });
 
