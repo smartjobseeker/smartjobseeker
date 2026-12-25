@@ -292,7 +292,7 @@ describe('markVersion', () => {
 	it('lets go of the logged entry when an email was not sent after all', async () => {
 		await markVersion(LETTER_VERSIONS, 3, 1, 'unsent', 'v1');
 		expect(updates).toEqual([
-			{ table: 'letter_versions', values: { sent_on: null } },
+			{ table: 'letter_versions', values: { sent_on: null, undecided: false } },
 			{ table: 'application_letters', values: { sent_record_id: null } }
 		]);
 	});

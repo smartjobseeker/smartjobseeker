@@ -173,6 +173,13 @@
 			label="Mark as sent"
 			title={`Keep version ${versions.entryVersionNums[versions.indexOf(versions.live)]} as the ${applyNoun} you sent`}
 		/>
+		<MarkButton
+			{timeline}
+			{entry}
+			mark="unsent"
+			label="No"
+			title="It did not go out like this, or not at all"
+		/>
 	</div>
 {/if}
 

@@ -502,6 +502,8 @@ describe('ConversationTimeline marks', () => {
 			expect(offer()).toBeTruthy();
 			await fireEvent.click(button('Mark as sent')!);
 			expect(onMarkVersion).toHaveBeenLastCalledWith(trail[0].versionId, 'sent');
+			await fireEvent.click(button('No')!);
+			expect(onMarkVersion).toHaveBeenLastCalledWith(trail[0].versionId, 'unsent');
 		});
 
 		it.each([

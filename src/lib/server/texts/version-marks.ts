@@ -136,7 +136,11 @@ export async function markVersion(
 					? { final: false }
 					: mark === 'accepted'
 						? { waiting: false }
-						: { sent_on: mark === 'sent' ? sentOn : null }
+						: mark === 'sent'
+							? { sent_on: sentOn }
+							: // Their word on it, also where it was never marked: "Did it go out
+								// like this?" is not asked again.
+								{ sent_on: null, undecided: false }
 			)
 			.where(and(eq(vt.fk, entityId), eq(vt.id, version.id)));
 		await syncLiveText(vt, entityId);
