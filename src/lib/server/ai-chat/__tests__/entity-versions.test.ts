@@ -27,9 +27,11 @@ const mockOrderBy = vi.fn().mockImplementation(() => ({
 	limit: mockLimit,
 	then: (res: Resolve, rej: Resolve) => mockOrderByRows().then(res, rej)
 }));
+const mockLock = vi.fn().mockResolvedValue([]);
 const mockSelectWhere = vi.fn().mockImplementation(() => ({
 	orderBy: mockOrderBy,
 	limit: mockLimit,
+	for: mockLock,
 	then: (res: Resolve, rej: Resolve) => mockWhereRows().then(res, rej)
 }));
 // buildConversation joins each turn to the ai_chats row that produced it, so
@@ -47,7 +49,9 @@ vi.mock('#lib/server/db/index.ts', () => ({
 		transaction: (work: (tx: unknown) => Promise<unknown>) =>
 			work({
 				insert: (...a: unknown[]) => mockInsert(...a),
-				delete: (...a: unknown[]) => mockDelete(...a)
+				delete: (...a: unknown[]) => mockDelete(...a),
+				update: (...a: unknown[]) => mockUpdate(...a),
+				select: (...a: unknown[]) => mockSelect(...a)
 			})
 	}
 }));
@@ -560,6 +564,17 @@ describe('entity-versions engine', () => {
 			);
 			expect(mockUpdateSet).toHaveBeenCalledWith(
 				expect.objectContaining({ answer: 'the final one' })
+			);
+		});
+
+		// What it is for is in texts/__tests__/live-text-db.test.ts, which needs a database.
+		it('holds the row before it reads which version is the text', async () => {
+			mockLock.mockClear();
+			mockOrderBy.mockClear();
+			await syncLiveText(QUESTION_VERSIONS, 7);
+			expect(mockLock).toHaveBeenCalledWith('no key update');
+			expect(mockLock.mock.invocationCallOrder[0]).toBeLessThan(
+				mockOrderBy.mock.invocationCallOrder[0]
 			);
 		});
 

@@ -610,17 +610,24 @@ export async function syncLiveText(
 ): Promise<void> {
 	if (!vt.marks) return;
 	const { table, column, where } = vt.marks;
-	const [live] = await db
-		.select({ content: vt.table.content })
-		.from(vt.table)
-		.where(and(eq(vt.fk, entityId), canBeText(vt)))
-		.orderBy(desc(vt.table.final), sql`${vt.table.sent_on} desc nulls last`, desc(vt.id))
-		.limit(1);
-	if (!live && !opts.emptied) return;
-	await db
-		.update(table)
-		.set({ [column]: live?.content ?? null, date_updated: new Date() })
-		.where(and(eq(table.id, entityId), where));
+	const row = and(eq(table.id, entityId), where);
+	await db.transaction(async (tx) => {
+		// The row first: of two writes at once, the one that read before the other's
+		// version was there could write last, and leave the older text. The weakest
+		// lock that does it, so a new version's foreign key does not wait for it.
+		await tx.select({ id: table.id }).from(table).where(row).for('no key update');
+		const [live] = await tx
+			.select({ content: vt.table.content })
+			.from(vt.table)
+			.where(and(eq(vt.fk, entityId), canBeText(vt)))
+			.orderBy(desc(vt.table.final), sql`${vt.table.sent_on} desc nulls last`, desc(vt.id))
+			.limit(1);
+		if (!live && !opts.emptied) return;
+		await tx
+			.update(table)
+			.set({ [column]: live?.content ?? null, date_updated: new Date() })
+			.where(row);
+	});
 }
 
 /**

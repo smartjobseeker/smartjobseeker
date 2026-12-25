@@ -36,6 +36,7 @@ vi.mock('#lib/server/db/index.ts', () => {
 			where: self,
 			orderBy: self,
 			limit: self,
+			for: self,
 			innerJoin: self,
 			then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
 				Promise.resolve(stored.get(table) ?? []).then(res, rej)
