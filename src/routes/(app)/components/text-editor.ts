@@ -31,7 +31,10 @@ export interface TextEditorOptions {
 	noun: () => string;
 	conversation: () => ConversationEntry[];
 	aiChatId: () => number | null;
-	/** Make the text first where it may not be there yet, and give its id. */
+	/**
+	 * Make the text first where it may not be there yet, and give its id. The user
+	 * can have left the page by then, and `id` is not that text's.
+	 */
 	ensureExists?: () => Promise<number>;
 	/** Whether its versions are marked final and sent ($lib/texts/text-marks.ts). Default no. */
 	marks?: () => boolean;
@@ -151,12 +154,13 @@ export function textEditor(options: TextEditorOptions) {
 	/** The assistant in place of the page's own AI. It writes onto a row, so there is one first. */
 	const assistantSteps = {
 		async onAskAssistant(request: AssistantRequest) {
-			await ensureExists();
+			// Made while the user left: the assistant would answer about the page they are on.
+			if ((await ensureExists()) !== options.id()) return;
 			if (request === 'draft') options.onDraft?.();
 			askAssistant(assistantRequest(request, options.noun()));
 		},
 		async onOpenAssistant() {
-			await ensureExists();
+			if ((await ensureExists()) !== options.id()) return;
 			openAssistant();
 		}
 	};
@@ -187,10 +191,14 @@ export function turnLabels(noun: string): TurnLabels {
 	};
 }
 
-/** `use:enhance` for a form beside the timeline, such as a title: the saved value shows at once. */
+/**
+ * `use:enhance` for a form beside the timeline, such as a title: the saved value
+ * shows at once. Not reset, which would empty the fields: they are bound, and
+ * a save that changed nothing brings no new values to fill them with.
+ */
 export function refreshAfterSave() {
-	return async ({ update }: { update: () => Promise<void> }) => {
-		await update();
+	return async ({ update }: { update: (options?: { reset?: boolean }) => Promise<void> }) => {
+		await update({ reset: false });
 		await refreshAll();
 	};
 }

@@ -134,6 +134,8 @@ describe('the unsaved edit of a text', () => {
 		await expect.poll(newest, { timeout: 5000 }).toBeGreaterThan(before);
 		leftLetterId = newest();
 		await expect.poll(() => drafts('letter_id', leftLetterId)).toEqual(['Dear team,']);
+		// The list was loaded before the letter was there, and shows it all the same.
+		await here.page.locator(`a[href$="/texts/${leftLetterId}"]`).first().waitFor();
 		await here.page.waitForTimeout(1000);
 		expect(here.page.url()).toMatch(/\/texts$/);
 	});

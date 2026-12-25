@@ -3,7 +3,7 @@
 	import type { ActionData, PageData } from './$types';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto, refreshAll } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faArrowLeft, faCheck, faPaperPlane, faTrash } from '@fortawesome/free-solid-svg-icons';
@@ -81,6 +81,9 @@
 	let textKey = $derived(isNew || letter.id === createdId ? 'new' : letter.id);
 
 	let creating: Promise<number> | null = null;
+	// The page is kept from one text to the next, and a next new letter is its own.
+	afterNavigate(() => (creating = null));
+
 	/**
 	 * Create the DB record for a new letter and navigate to the real URL. Returns
 	 * the new letter ID. A draft being stored and a button can both ask for it.
@@ -115,7 +118,10 @@
 
 		// Leaving the page stores what was typed, which is what makes the letter then.
 		// Going to it would take the user back from where they went.
-		if (!stillHere(application)) return result.letterId;
+		if (!stillHere(application)) {
+			void showWhereTheyWent();
+			return result.letterId;
+		}
 
 		createdId = result.letterId;
 		// Navigate to the real URL so subsequent actions and page data work. The
@@ -130,8 +136,14 @@
 				reset: false
 			}
 		);
-		creating = null;
 		return result.letterId;
+	}
+
+	/** The page they went to loaded before the letter was there, so its list lacks it. */
+	async function showWhereTheyWent() {
+		// A refresh during a navigation is of the page being left, and dropped.
+		await navigating.complete?.catch(() => {});
+		await refreshAll();
 	}
 
 	// A cheat sheet is never finished or sent: one of its versions is in use.
