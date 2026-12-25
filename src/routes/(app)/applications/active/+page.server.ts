@@ -101,7 +101,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	// the other forty.
 	const withActivity = await attachLastActivity(filteredApplications);
 
-	const narrowed = GROUP_RULES[group];
+	const narrowed = GROUP_RULES.get(group);
 	const inGroup = narrowed ? withActivity.filter((app) => narrowed(app, day)) : withActivity;
 
 	const ranked = sortApplications(inGroup, sort, day);
