@@ -152,8 +152,8 @@ export function timelineEditing(
 	}
 
 	/**
-	 * Whether saving takes the place of what came after. Not when that was sent, or
-	 * when it is only an AI's suggestion: then it is added.
+	 * Whether saving can take the place of what came after. Not when that was sent,
+	 * or when it is only an AI's suggestion: then it is always added.
 	 */
 	function isEditingPreviousVersion(): boolean {
 		if (editingIndex === null || versions.sentFrom(editingIndex + 1)) return false;
@@ -167,15 +167,11 @@ export function timelineEditing(
 
 	/**
 	 * The number the edit in progress will be saved as. An inline edit never
-	 * overwrites the version it started from: it is appended as the next one, and
-	 * editing an earlier version trims what came after it, so it follows the one on
-	 * screen, or the last one where nothing is trimmed.
+	 * overwrites the version it started from: it is added after the last one.
 	 */
-	const nextVersionNum = $derived.by(() => {
-		if (editingIndex === null) return 0;
-		const after = isEditingPreviousVersion() ? editingIndex : versions.lastContentIndex;
-		return (versions.entryVersionNums[after] ?? 0) + 1;
-	});
+	const nextVersionNum = $derived(
+		editingIndex === null ? 0 : (versions.entryVersionNums[versions.lastContentIndex] ?? 0) + 1
+	);
 
 	// A save that changes nothing records no version (recordVersionIfChanged skips
 	// it), so the labels must not promise one.
@@ -184,18 +180,23 @@ export function timelineEditing(
 			editContent.trim() !== (host.conversation[editingIndex]?.content ?? '').trim()
 	);
 
+	/** Save the edit as the newest version. Nothing that came after its base goes. */
 	function saveEdit() {
-		if (isEditingPreviousVersion()) {
-			const entry = host.conversation[editingIndex!];
-			pendingOverwrite = { content: editContent, versionId: entry.versionId };
-			showOverwriteConfirm = true;
-		} else {
-			const content = editContent;
-			turns.run('followup', async () => {
-				await saveVersion(content);
-				editingIndex = null;
-			});
-		}
+		const content = editContent;
+		turns.run('followup', async () => {
+			await saveVersion(content);
+			editingIndex = null;
+		});
+	}
+
+	/** Go on from an earlier version instead, without what came after it. Asks first. */
+	function saveEditInPlace() {
+		if (editingIndex === null) return;
+		pendingOverwrite = {
+			content: editContent,
+			versionId: host.conversation[editingIndex].versionId
+		};
+		showOverwriteConfirm = true;
 	}
 
 	/**
@@ -292,6 +293,7 @@ export function timelineEditing(
 		cancelEdit,
 		isEditingPreviousVersion,
 		saveEdit,
+		saveEditInPlace,
 		saveEditAndReview,
 		confirmOverwrite
 	};

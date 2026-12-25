@@ -311,6 +311,32 @@ describe('ConversationTimeline with a stored draft', () => {
 		expect(button('Save & continue here')).toBeTruthy();
 	});
 
+	it('saves an edit of an older version as the newest one, keeping those between', async () => {
+		const version = turn({ type: 'manual_edit', content: 'I led a team of four.' });
+		const newer = turn({ type: 'manual_edit', content: 'I led four people.' });
+		const { onSaveVersion } = withDraft([version, newer], version.versionId);
+
+		await waitFor(() => expect(editorText()).toBe('I led a team of six.'));
+		await fireEvent.click(button('Save as version 3')!);
+		await waitFor(() => expect(onSaveVersion).toHaveBeenCalledWith('I led a team of six.', {}));
+	});
+
+	it('removes the later versions only once that is confirmed', async () => {
+		const version = turn({ type: 'manual_edit', content: 'I led a team of four.' });
+		const newer = turn({ type: 'manual_edit', content: 'I led four people.' });
+		const { onSaveVersion } = withDraft([version, newer], version.versionId);
+
+		await waitFor(() => expect(editorText()).toBe('I led a team of six.'));
+		await fireEvent.click(button('Save & continue here')!);
+		expect(onSaveVersion).not.toHaveBeenCalled();
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Save & continue here' }).at(-1)!);
+		await waitFor(() =>
+			expect(onSaveVersion).toHaveBeenCalledWith('I led a team of six.', {
+				deleteAfterVersionId: version.versionId
+			})
+		);
+	});
+
 	it.each([null, 9999])('opens as a text of its own without its version (%s)', async (base) => {
 		withDraft([turn({ type: 'manual_edit', content: 'I led a team of four.' })], base);
 

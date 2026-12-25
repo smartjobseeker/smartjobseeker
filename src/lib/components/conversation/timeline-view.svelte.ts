@@ -43,7 +43,7 @@ export function timelineView(
 	 * the dashboard layout, so it is left to that.
 	 *
 	 * Not in the middle of an edit or a turn: a version arriving under an inline
-	 * edit turns its Save into "replacing later ones", and a turn reloads by
+	 * edit changes what its buttons offer, and a turn reloads by
 	 * itself when it ends. The reload waits for either to finish.
 	 */
 	watchLive();

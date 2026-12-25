@@ -86,8 +86,6 @@
 				<FontAwesomeIcon icon={faPencil} class="h-2.5 w-2.5" />
 				{#if !editing.editChanged}
 					Editing
-				{:else if editingPrevious}
-					Saves as version {editing.nextVersionNum}, replacing later ones
 				{:else}
 					Saves as version {editing.nextVersionNum}
 				{/if}
@@ -162,10 +160,20 @@
 		{#if isEditingThis}
 			<div class="mt-2 flex flex-wrap items-center gap-1.5">
 				{#if editingPrevious}
+					<!-- An unchanged copy of an old version is not a new one. -->
+					<button
+						type="button"
+						disabled={turns.busy || !editing.editContent.trim() || !editing.editChanged}
+						onclick={editing.saveEdit}
+						class="flex items-center gap-1 rounded bg-[var(--dash-primary)] px-2 py-1 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+					>
+						Save as version {editing.nextVersionNum}
+					</button>
 					<button
 						type="button"
 						disabled={turns.busy || !editing.editContent.trim()}
-						onclick={editing.saveEdit}
+						onclick={editing.saveEditInPlace}
+						title="Removes the versions and feedback after this one"
 						class="flex items-center gap-1 rounded bg-amber-500/80 px-2 py-1 text-xs text-white transition-colors hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-50"
 					>
 						Save & continue here
