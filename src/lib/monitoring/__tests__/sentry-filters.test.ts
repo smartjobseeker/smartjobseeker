@@ -20,7 +20,13 @@ describe('isFrameworkClientError', () => {
 		expect(isFrameworkClientError('Failed to decode URI: /fonts/NotoSans/.%FA')).toBe(true);
 	});
 
+	it('drops the dev server restarting', () => {
+		expect(isFrameworkClientError('WebSocket closed without opened.')).toBe(true);
+		expect(isFrameworkClientError('Vite module runner has been closed.')).toBe(true);
+	});
+
 	it('keeps real application errors', () => {
+		expect(isFrameworkClientError('WebSocket closed')).toBe(false);
 		expect(isFrameworkClientError('cannot cast type record to integer[]')).toBe(false);
 		expect(isFrameworkClientError('Failed query: SELECT ...')).toBe(false);
 		expect(isFrameworkClientError('TypeError: x is undefined')).toBe(false);
