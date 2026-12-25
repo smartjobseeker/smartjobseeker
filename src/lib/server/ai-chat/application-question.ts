@@ -11,7 +11,13 @@ import { type ContextSource, type RelevanceQuery } from './generation-context';
 import { applicationQuestionQuery } from './relevance-queries';
 import { CORE_PROFILE_FIELDS } from './profile-fields';
 import type { ExportedProfileKey } from '#lib/server/profile/export.ts';
-import { ensureBaselineVersion, QUESTION_VERSIONS, recordVersion } from './entity-versions';
+import {
+	ensureBaselineVersion,
+	newestToRevise,
+	QUESTION_VERSIONS,
+	recordVersion,
+	syncLiveText
+} from './entity-versions';
 
 /** Profile data fields relevant for answering application questions */
 export const QUESTION_PROFILE_FIELDS: ExportedProfileKey[] = [
@@ -125,9 +131,10 @@ export async function generateApplicationQuestionAnswer(
 	const variables: Record<string, unknown> = {
 		question: question.question
 	};
-	// Review critiques the answer the applicant already has.
+	// Review critiques the newest version, where its button is, as a later review does.
 	if (mode === 'review') {
-		variables.answer = question.answer || '';
+		variables.answer =
+			(await newestToRevise(QUESTION_VERSIONS, questionId)) || question.answer || '';
 	} else {
 		// Only generate/advice reference ${additionalContext}. The review prompt
 		// is also reached through the followup path, which builds its own
@@ -236,6 +243,8 @@ export async function generateApplicationQuestionAnswer(
 				aiFeedback,
 				userRequest: instructions
 			});
+			// Advice in place of a removed draft: no version holds that text any more.
+			if (opts?.leftByAi) await syncLiveText(QUESTION_VERSIONS, questionId, { emptied: true });
 		} else if ((mode === 'generate' || mode === 'auto') && answerText) {
 			await recordVersion(QUESTION_VERSIONS, {
 				entityId: questionId,

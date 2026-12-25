@@ -24,7 +24,7 @@ import { buildConversationMessages } from './conversation-messages';
 import {
 	CHEATSHEET_VERSIONS,
 	ensureBaselineVersion,
-	latestContent,
+	reviewedContent,
 	recordVersion
 } from './entity-versions';
 import { CHEATSHEET_PROFILE_FIELDS } from './profile-cheatsheet';
@@ -73,10 +73,9 @@ export async function createProfileCheatSheetFollowup(
 			const inUse = htmlToMarkdown(sheet.content) || null;
 			// Preserve any pre-AI content as a baseline before this turn.
 			await ensureBaselineVersion(CHEATSHEET_VERSIONS, cheatSheetId, inUse);
-			// A review is of the newest version, where its button is; a change goes on
-			// from the text in use.
-			const newest =
-				mode === 'review' ? await latestContent(CHEATSHEET_VERSIONS, cheatSheetId) : null;
+			// A review is of the newest version, and so is the text written from it; any
+			// other change goes on from the text in use.
+			const newest = await reviewedContent(CHEATSHEET_VERSIONS, cheatSheetId, mode);
 			const currentContent = newest ?? inUse;
 			const sheetContext = buildSheetContext(sheet.title);
 

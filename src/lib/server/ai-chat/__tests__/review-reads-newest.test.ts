@@ -1,7 +1,8 @@
 /**
  * A story, a cheat sheet and a post have one version in use, which need not be the
  * newest. The review button is on the newest, so that is the text a review reads,
- * the first time and again. A change goes on from the one in use.
+ * the first time and again, and the one a version written from it starts with. Any
+ * other change goes on from the one in use.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,7 +22,8 @@ vi.mock('#lib/server/db/index.ts', () => {
 const engine = vi.hoisted(() => ({
 	ensureBaselineVersion: vi.fn(),
 	latestContent: vi.fn(),
-	recordVersion: vi.fn()
+	recordVersion: vi.fn(),
+	reviewedContent: vi.fn()
 }));
 vi.mock('../entity-versions', async (original) => ({
 	...(await original<typeof import('../entity-versions')>()),
@@ -65,6 +67,9 @@ beforeEach(() => {
 		content: IN_USE
 	};
 	engine.latestContent.mockResolvedValue(NEWEST);
+	engine.reviewedContent.mockImplementation(async (_vt, _id, mode) =>
+		mode === 'feedback' ? null : NEWEST
+	);
 	ask.first.mockResolvedValue({ success: false, message: 'stop here' });
 	ask.again.mockResolvedValue({ success: false, message: 'stop here' });
 	ask.history.mockResolvedValue([]);
@@ -80,6 +85,11 @@ describe.each(KINDS)('a review of a %s', (_, slot, generate, followup) => {
 		await followup(3, 'Review it.', true, false, 'review');
 		expect(ask.again.mock.calls[0][0].customVariables[slot]).toBe(NEWEST);
 		expect(ask.history.mock.calls[0][2].currentContent).toBe(NEWEST);
+	});
+
+	it('is applied to the version it was about', async () => {
+		await followup(3, 'Now write it.', true, true, 'apply_advice');
+		expect(ask.again.mock.calls[0][0].customVariables[slot]).toBe(NEWEST);
 	});
 
 	it('leaves a change to go on from the one in use', async () => {

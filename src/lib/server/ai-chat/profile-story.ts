@@ -186,6 +186,9 @@ export async function generateProfileStory(
 		if (!opts?.leftByAi) await ensureBaselineVersion(STORY_VERSIONS, storyId, currentStar || null);
 
 		const commitColumns = (mode === 'generate' || mode === 'auto') && storyMarkdown;
+		// Advice in place of a removed draft: no version holds that text any more.
+		const clears =
+			opts?.leftByAi && !commitColumns && (await latestContent(STORY_VERSIONS, storyId)) === null;
 		await db
 			.update(project_stories)
 			.set({
@@ -198,7 +201,9 @@ export async function generateProfileStory(
 							// Name an as-yet-unnamed story from the model's suggestion.
 							...(suggestedTitle && isUnnamed(story.title) ? { title: suggestedTitle } : {})
 						}
-					: {})
+					: clears
+						? { ...storyColumns(parseStarMarkdown(null)), date_updated: new Date() }
+						: {})
 			})
 			.where(eq(project_stories.id, storyId));
 

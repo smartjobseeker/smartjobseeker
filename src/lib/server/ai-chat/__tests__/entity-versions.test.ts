@@ -155,6 +155,7 @@ import {
 	readVersion,
 	recordVersion,
 	recordVersionIfChanged,
+	reviewedContent,
 	deleteVersionEntry,
 	scoreVersionUse,
 	SentVersionError,
@@ -661,6 +662,19 @@ describe('entity-versions engine', () => {
 				deleteVersionEntry(QUESTION_VERSIONS, 7, 20, { scope: 'turn', committedContent: null })
 			).rejects.toThrow(SentVersionError);
 			expect(mockDelete).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('reviewedContent', () => {
+		it.each([
+			['a review', 'review', 'ai_advice', 'The newest'],
+			['the text written from a review', 'apply_advice', 'ai_review', 'The newest'],
+			['the text written from advice', 'apply_advice', 'ai_advice', null],
+			['a change', 'feedback', 'ai_review', null],
+			['a change without a mode', undefined, 'ai_review', null]
+		] as const)('for %s', async (_, mode, lastSource, expected) => {
+			mockLimit.mockResolvedValue([{ source: lastSource, content: 'The newest' }]);
+			expect(await reviewedContent(STORY_VERSIONS, 4, mode)).toBe(expected);
 		});
 	});
 

@@ -23,7 +23,7 @@ import { buildConversationMessages } from './conversation-messages';
 import {
 	POST_VERSIONS,
 	ensureBaselineVersion,
-	latestContent,
+	reviewedContent,
 	recordVersion
 } from './entity-versions';
 import { POST_PROFILE_FIELDS } from './profile-post';
@@ -65,9 +65,9 @@ export async function createProfilePostFollowup(
 		if (post) {
 			const inUse = post.content?.trim() || null;
 			await ensureBaselineVersion(POST_VERSIONS, postId, inUse);
-			// A review is of the newest version, where its button is; a change goes on
-			// from the text in use.
-			const newest = mode === 'review' ? await latestContent(POST_VERSIONS, postId) : null;
+			// A review is of the newest version, and so is the text written from it; any
+			// other change goes on from the text in use.
+			const newest = await reviewedContent(POST_VERSIONS, postId, mode);
 			const currentContent = newest ?? inUse;
 			const subject = await readPostSubject(postId);
 			const postContext = buildPostContext({ ...post, subject: subject.label });

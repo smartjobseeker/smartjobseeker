@@ -170,6 +170,11 @@ export async function generateProfileCheatSheet(
 			await ensureBaselineVersion(CHEATSHEET_VERSIONS, cheatSheetId, currentContent);
 
 		const commitContent = (mode === 'generate' || mode === 'auto') && sheetContent;
+		// Advice in place of a removed draft: no version holds that text any more.
+		const clears =
+			opts?.leftByAi &&
+			!commitContent &&
+			(await latestContent(CHEATSHEET_VERSIONS, cheatSheetId)) === null;
 		await db
 			.update(cheat_sheets)
 			.set({
@@ -182,7 +187,9 @@ export async function generateProfileCheatSheet(
 							// Name an as-yet-unnamed sheet from the model's suggestion.
 							...(suggestedTitle && isUnnamed(sheet.title) ? { title: suggestedTitle } : {})
 						}
-					: {})
+					: clears
+						? { content: null, date_updated: new Date() }
+						: {})
 			})
 			.where(eq(cheat_sheets.id, cheatSheetId));
 

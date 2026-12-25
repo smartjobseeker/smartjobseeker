@@ -139,6 +139,9 @@ export async function generateProfilePost(
 	try {
 		if (!opts?.leftByAi) await ensureBaselineVersion(POST_VERSIONS, postId, currentContent);
 		const commit = mode !== 'review' && mode !== 'advice' && postText;
+		// Advice in place of a removed draft: no version holds that text any more.
+		const clears =
+			opts?.leftByAi && !commit && (await latestContent(POST_VERSIONS, postId)) === null;
 		await db
 			.update(posts)
 			.set({
@@ -150,7 +153,9 @@ export async function generateProfilePost(
 							date_updated: new Date(),
 							...(suggestedTitle && isUnnamed(post.title) ? { title: suggestedTitle } : {})
 						}
-					: {})
+					: clears
+						? { content: null, date_updated: new Date() }
+						: {})
 			})
 			.where(eq(posts.id, postId));
 

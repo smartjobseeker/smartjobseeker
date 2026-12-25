@@ -775,6 +775,43 @@ export async function latestContent(vt: VersionBinding, entityId: number): Promi
 }
 
 /**
+ * The newest version the app's own AI goes on from (`canBeRevised`), also one of
+ * its own that waits for "Use": the one with the review button on it.
+ */
+export async function newestToRevise(vt: VersionBinding, entityId: number): Promise<string | null> {
+	const rows = await db
+		.select({ content: vt.table.content })
+		.from(vt.table)
+		.where(and(eq(vt.fk, entityId), canBeRevised(vt)))
+		.orderBy(desc(vt.id))
+		.limit(1);
+	return rows[0]?.content ?? null;
+}
+
+/**
+ * The text a review is of, for a story, a cheat sheet or a post: the newest, where
+ * its button is, which need not be the one in use. Writing a version from that
+ * review is about the same text. Null for any other turn, which goes on from the
+ * one in use.
+ */
+export async function reviewedContent(
+	vt: VersionBinding,
+	entityId: number,
+	mode: 'feedback' | 'review' | 'apply_advice' | undefined
+): Promise<string | null> {
+	if (mode === 'apply_advice') {
+		const [last] = await db
+			.select({ source: vt.table.source })
+			.from(vt.table)
+			.where(eq(vt.fk, entityId))
+			.orderBy(desc(vt.id))
+			.limit(1);
+		if (last?.source !== 'ai_review') return null;
+	} else if (mode !== 'review') return null;
+	return latestContent(vt, entityId);
+}
+
+/**
  * Delete versions strictly AFTER a given id (rollback-then-save trim). Returns
  * the newest content that survives, which is what the saved edit should be
  * compared against — comparing it to the entity's committed value instead would
@@ -802,7 +839,8 @@ export async function trimVersionsAfter(
  * behind there is nothing to follow up on, and the caller has to restart the
  * same *kind* of turn from scratch (see the followup endpoints' restart path).
  * `leftByAi` says the text still on the row is only what a model wrote in the
- * removed versions, so that restart does not keep it as the applicant's own.
+ * removed versions, so that restart does not keep it as the applicant's own, and
+ * clears it when it answers with advice: no version would hold it any more.
  */
 export async function trimVersionsFrom(
 	vt: VersionBinding,

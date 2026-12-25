@@ -10,7 +10,14 @@ import { createAndGenerateAiChat, instructionsBlock } from './utils';
 import type { ContextSource, GenerationContextOption } from './generation-context';
 import { letterQuery } from './relevance-queries';
 import { LETTER_PROFILE_FIELDS } from './profile-fields';
-import { ensureBaselineVersion, LETTER_VERSIONS, recordVersion } from './entity-versions';
+import {
+	ensureBaselineVersion,
+	latestContent,
+	LETTER_VERSIONS,
+	newestToRevise,
+	recordVersion,
+	syncLiveText
+} from './entity-versions';
 import { replyToText } from '#lib/server/texts/letter-email.ts';
 import { letterHasMarks } from '#lib/texts/text-marks.ts';
 /**
@@ -181,9 +188,10 @@ export async function generateApplicationLetter(
 		customVariables.replyTo = await replyToText(letter);
 	}
 
-	// For review mode, include the user's letter content
-	if (mode === 'review' && letter.content) {
-		customVariables.letterContent = letter.content;
+	// A review reads the newest version, where its button is, as a later review does.
+	if (mode === 'review') {
+		const reviewed = (await newestToRevise(LETTER_VERSIONS, letterId)) || letter.content;
+		if (reviewed) customVariables.letterContent = reviewed;
 	}
 
 	// Generate AI chat (try block for async operation)
@@ -267,6 +275,15 @@ export async function generateApplicationLetter(
 		) {
 			updateData.content = letterContent;
 		}
+		// Advice in place of a removed draft: no version holds that text any more.
+		const clears = leftByAi && (mode === 'advice' || (mode === 'auto' && !letterContent));
+		if (
+			clears &&
+			!letterHasMarks(letterType) &&
+			(await latestContent(LETTER_VERSIONS, letterId)) === null
+		) {
+			updateData.content = null;
+		}
 
 		await db
 			.update(application_letters)
@@ -294,6 +311,8 @@ export async function generateApplicationLetter(
 				aiFeedback: mode === 'advice' ? aiChat.response : aiFeedback,
 				userRequest: instructions
 			});
+			// Nothing for a letter without marks, which is cleared above.
+			if (clears) await syncLiveText(LETTER_VERSIONS, letterId, { emptied: true });
 		} else if ((mode === 'generate' || mode === 'auto') && letterContent) {
 			await recordVersion(LETTER_VERSIONS, {
 				entityId: letterId,
