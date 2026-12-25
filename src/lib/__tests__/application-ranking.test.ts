@@ -15,6 +15,7 @@ import {
 	daysQuiet,
 	defaultSort,
 	followUpAfterDays,
+	GROUP_RULES,
 	hasUpcomingInterview,
 	isFollowUpDue,
 	isSortKey,
@@ -193,6 +194,13 @@ describe('what the overview counts', () => {
 		expect(at(DAY)).toBe(true);
 		expect(at('2026-09-05')).toBe(false);
 		expect(at('2026-09-10', { snoozed_until: '2026-09-20' })).toBe(false);
+	});
+
+	it('has a list behind the interviews tile that holds the same applications', () => {
+		const rule = GROUP_RULES.interviews!;
+		expect(rule(app({ status: 'interviewing', interview_rounds: booked(DAY) }), DAY)).toBe(true);
+		// In the phase, with nothing booked: the tile does not count it either.
+		expect(rule(app({ status: 'interviewing', interview_rounds: [] }), DAY)).toBe(false);
 	});
 });
 

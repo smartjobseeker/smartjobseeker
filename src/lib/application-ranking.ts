@@ -130,6 +130,15 @@ export function hasUpcomingInterview(app: Rankable, on: string = today()): boole
 }
 
 /**
+ * The groups of the list that take more than a query, by the name in its URL.
+ * Overview counts its tiles with them, so a tile opens as many as it says.
+ */
+export const GROUP_RULES: Partial<Record<string, typeof needsAction>> = {
+	action: needsAction,
+	interviews: hasUpcomingInterview
+};
+
+/**
  * How long silence stays normal, per phase, in days since the last activity.
  *
  * Per phase because the expectations genuinely differ: a fortnight of nothing

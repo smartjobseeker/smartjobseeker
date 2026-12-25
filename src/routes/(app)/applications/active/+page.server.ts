@@ -13,7 +13,7 @@ import {
 import { writeApplicationSnooze } from '#lib/server/applications/snooze.ts';
 import { attachLastActivity } from '#lib/server/applications/activity.ts';
 import { activeStatuses, finishedStatuses } from '#lib/application-status.ts';
-import { defaultSort, isSortKey, needsAction, sortApplications } from '#lib/application-ranking.ts';
+import { defaultSort, GROUP_RULES, isSortKey, sortApplications } from '#lib/application-ranking.ts';
 import { snoozeError } from '#lib/application-snooze.ts';
 import { today } from '#lib/application-records.ts';
 import { getSelectedProfileId } from '../../profile/utils';
@@ -41,9 +41,9 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	const day = today();
 	const notSnoozed = or(isNull(applications.snoozed_until), lte(applications.snoozed_until, day))!;
 
-	if (group === 'active' || group === 'action') {
+	if (group === 'active' || group === 'action' || group === 'interviews') {
 		conditions.push(inArray(applications.status, activeStatuses));
-		// Both groups mean "what I am working on", which a paused application is
+		// These groups mean "what I am working on", which a paused application is
 		// not — it is reachable under its own group and under All.
 		conditions.push(notSnoozed);
 		// "Needs Action" narrows no further in SQL. It used to, on the action
@@ -101,8 +101,8 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	// the other forty.
 	const withActivity = await attachLastActivity(filteredApplications);
 
-	const inGroup =
-		group === 'action' ? withActivity.filter((app) => needsAction(app, day)) : withActivity;
+	const narrowed = GROUP_RULES[group];
+	const inGroup = narrowed ? withActivity.filter((app) => narrowed(app, day)) : withActivity;
 
 	const ranked = sortApplications(inGroup, sort, day);
 
