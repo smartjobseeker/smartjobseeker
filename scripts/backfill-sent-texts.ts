@@ -40,7 +40,9 @@ async function versionsOf(vt: VersionBinding, id: number): Promise<TextToMark['v
 			made: vt.table.date_created,
 			final: vt.table.final,
 			sent_on: vt.table.sent_on,
-			waiting: vt.table.waiting
+			waiting: vt.table.waiting,
+			undecided: vt.table.undecided,
+			source: vt.table.source
 		})
 		.from(vt.table)
 		.where(and(eq(vt.fk, id), hasText(vt)))
@@ -75,13 +77,20 @@ async function textsOf(applicationId: number) {
 	return [
 		...written.map((row) => ({
 			...row,
+			kind: 'letter' as const,
 			vt: LETTER_VERSIONS,
 			name: `letter ${row.id}`,
 			hasRival: written.length > 1
 		})),
 		...answers
 			.filter((answer) => answer.text?.trim())
-			.map((row) => ({ ...row, vt: QUESTION_VERSIONS, name: `answer ${row.id}`, hasRival: false }))
+			.map((row) => ({
+				...row,
+				kind: 'answer' as const,
+				vt: QUESTION_VERSIONS,
+				name: `answer ${row.id}`,
+				hasRival: false
+			}))
 	];
 }
 

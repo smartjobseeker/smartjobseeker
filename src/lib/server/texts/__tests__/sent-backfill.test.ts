@@ -26,10 +26,13 @@ const version = (id: number, content: string, made: string, over = {}) => ({
 	final: false,
 	sent_on: null,
 	waiting: false,
+	undecided: false,
+	source: 'manual_edit' as const,
 	...over
 });
 
 const text = (over: Partial<TextToMark> = {}): TextToMark => ({
+	kind: 'letter',
 	text: 'Second',
 	changed: null,
 	versions: [version(1, 'First', '2026-05-02T10:00'), version(2, 'Second', '2026-05-03T10:00')],
@@ -66,6 +69,49 @@ describe('sentVersionAfterTheFact', () => {
 		['one of two cover letters', { hasRival: true }]
 	])('leaves open a text %s', (_, over) => {
 		expect(sentVersionAfterTheFact(application(), text(over))).toEqual(unclear);
+	});
+
+	describe('a version that did not become the text by itself', () => {
+		const made = '2026-05-03T10:00';
+		const picked = at('2026-05-03T10:05');
+		const trail = (source: string, ...before: string[]) => [
+			...before.map((s, i) => version(i + 1, 'First', '2026-05-02T10:00', { source: s })),
+			version(9, 'Second', made, { source })
+		];
+
+		it.each(['agent_revision', 'ai_review', 'ai_revision'])(
+			'leaves open a letter that may have been empty, with only an %s',
+			(source) => {
+				const versions = trail(source);
+				expect(sentVersionAfterTheFact(application(), text({ versions }))).toEqual(unclear);
+				// A new title is a write as well, so that alone does not say it was picked.
+				expect(sentVersionAfterTheFact(application(), text({ versions, changed: picked }))).toEqual(
+					unclear
+				);
+			}
+		);
+
+		it('names one picked over a text that was there', () => {
+			const versions = trail('agent_revision', 'manual_edit');
+			expect(sentVersionAfterTheFact(application(), text({ versions, changed: picked }))).toEqual({
+				version: 9
+			});
+			expect(sentVersionAfterTheFact(application(), text({ versions }))).toEqual(unclear);
+		});
+
+		it('names a revision of an answer, which did become the answer', () => {
+			const versions = trail('ai_revision');
+			expect(sentVersionAfterTheFact(application(), text({ kind: 'answer', versions }))).toEqual({
+				version: 9
+			});
+		});
+	});
+
+	it('leaves open a version the page still asks about', () => {
+		const versions = [
+			version(1, 'Second', '2026-05-03T10:00', { source: 'ai_generation', undecided: true })
+		];
+		expect(sentVersionAfterTheFact(application(), text({ versions }))).toEqual(unclear);
 	});
 
 	it('takes a change on the day itself that came before the move to applied', () => {
