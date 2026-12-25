@@ -428,6 +428,8 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 		// The text it would replace. One that has been marked final or sent since has
 		// none, which counts as changed too.
 		guardedKeys: [content],
+		// A version is the complete text, so asking again is other wording for it.
+		waitingRequests: 'replace',
 
 		approvalNote: (previous) => {
 			if (content in previous) {

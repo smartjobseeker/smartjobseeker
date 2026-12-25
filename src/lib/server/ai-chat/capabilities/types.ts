@@ -304,6 +304,17 @@ export interface CapabilityDef {
 	 */
 	writesOneState?: boolean;
 	/**
+	 * What a new request does with one that waits for the same verb on the same
+	 * row, where that cannot be told from the rest of this definition
+	 * (`createRequest`).
+	 *
+	 * `merge`: the fields are a patch, although there is a `beforeImage`. It must
+	 * hold each field's old value under the field's own name.
+	 * `replace`: the new one is the whole of it, and an `add_*` that names a row
+	 * rather than the list it adds to.
+	 */
+	waitingRequests?: 'merge' | 'replace';
+	/**
 	 * How much friction one write of this capability earns, where the generic
 	 * grading gets it wrong. Return null to fall through to it.
 	 *
