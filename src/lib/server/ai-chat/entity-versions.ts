@@ -138,7 +138,8 @@ export type VersionBinding = {
 };
 
 /** A version with a text: neither a turn that only advised, nor a blank one. */
-export const hasText = (vt: VersionBinding): SQL => ne(vt.table.content, '');
+export const hasText = (vt: VersionBinding): SQL =>
+	sql`btrim(${vt.table.content}, ${' \t\r\n'}) <> ''`;
 
 /**
  * A version that may be the text: not one an AI or a connected app wrote that the

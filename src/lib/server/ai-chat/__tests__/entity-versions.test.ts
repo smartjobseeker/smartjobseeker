@@ -481,7 +481,7 @@ describe('entity-versions engine', () => {
 		/** Not blank, and not an app's version that nobody has used or marked. */
 		const MAY_BE_TEXT = {
 			and: [
-				{ ne: ['qv.content', ''] },
+				{ sql: "btrim(qv.content,  \t\r\n) <> ''" },
 				{
 					or: [{ eq: ['qv.waiting', false] }, { eq: ['qv.final', true] }, { isNotNull: 'qv.sent' }]
 				}
