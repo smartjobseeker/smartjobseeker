@@ -11,24 +11,19 @@ import {
 } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth/better-auth.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
-import { getEnv } from '#lib/tools/get-env.ts';
 import { PLAN_LIMITS, type PlanId } from '#lib/server/billing/plans.ts';
 import {
 	applyInviteGrants,
+	DEFAULT_PLAN_MONTHS,
 	PLAN_DURATION_MONTHS,
 	parseInviteGrants
 } from '#lib/server/auth/invite-grants.ts';
+import { inviteMail } from '#lib/server/auth/account-emails.ts';
 import crypto from 'crypto';
 import { adminLoad } from '#lib/server/auth/guards.ts';
 
-/** Escape a value being dropped into the invite email's HTML body. */
-function escapeHtml(value: string): string {
-	return value
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;');
-}
+/** How long an invite can be taken up. */
+const INVITE_DAYS = 30;
 
 export const load: PageServerLoad = adminLoad(async ({ parent, locals }) => {
 	await parent();
@@ -246,35 +241,29 @@ export const actions: Actions = {
 			id: crypto.randomUUID(),
 			identifier: `invite:${email.trim()}`,
 			value: inviteData,
-			expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+			expiresAt: new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000),
 			createdAt: new Date()
 		});
 
 		const deviceCount = parsed.grants.deviceIds?.length ?? 0;
-		const grantLines = [
-			parsed.grants.plan
-				? `<p>Your account comes with the <strong>${parsed.grants.plan}</strong> plan for ${parsed.grants.planMonths} months.</p>`
-				: '',
-			deviceCount > 0
-				? `<p>${escapeHtml(locals.user.name || 'Your host')} is also sharing ${deviceCount} ${deviceCount === 1 ? 'device' : 'devices'} with you, so job imports work straight away.</p>`
-				: ''
-		].join('');
-
-		const baseUrl = getEnv('SJS_APP_URL_HOST', 'http://localhost:5173');
 		try {
-			await sendEmail({
-				to: email.trim(),
-				subject: "You're invited to Smart Job Seeker",
-				html: `
-          <h2>You've been invited!</h2>
-          <p>You've been invited to join Smart Job Seeker.</p>
-          ${grantLines}
-          <p>Click the link below to set up your account:</p>
-          <p><a href="${baseUrl}/signup/invite?token=${token}">Accept Invitation & Set Password</a></p>
-          <p>This invitation expires in 30 days.</p>
-        `,
-				type: 'invite'
-			});
+			await sendEmail(
+				inviteMail({
+					to: email.trim(),
+					token,
+					days: INVITE_DAYS,
+					plan: parsed.grants.plan
+						? {
+								name: parsed.grants.plan,
+								months: parsed.grants.planMonths ?? DEFAULT_PLAN_MONTHS
+							}
+						: undefined,
+					devices:
+						deviceCount > 0
+							? { count: deviceCount, from: locals.user.name || 'Your host' }
+							: undefined
+				})
+			);
 		} catch (e: unknown) {
 			// Clean up the verification record if email fails
 			await db.delete(verifications).where(eq(verifications.identifier, `invite:${email.trim()}`));

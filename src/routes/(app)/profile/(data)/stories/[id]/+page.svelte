@@ -18,6 +18,7 @@
 	import DeleteEntry from '../../../components/DeleteEntry.svelte';
 	import { refreshAfterSave, textEditor, turnLabels } from '../../../../components/text-editor';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
+	import { followStored } from '#lib/utils/follow-stored.ts';
 	import StarEditor from './StarEditor.svelte';
 	import { STORY_CATEGORIES } from '#lib/interview/story-categories.ts';
 
@@ -27,38 +28,26 @@
 	let storyId = $derived(data.story.id);
 	let conversation = $derived(data.conversation);
 
-	// Title and category are seeded from `data` and kept in sync with the server
-	// row (an AI draft names an untitled story), but only when the server's value
-	// changed since: a save of the story's text must not clobber a title being
-	// typed. The STAR fields do the same in StarEditor.
-	const loaded = untrack(() => data.story);
-	let title = $state(loaded.title ?? '');
-	let category = $state(loaded.category ?? '');
-
-	// Plain (non-reactive) tracker of the last server value we synced per field.
-	const synced: Record<string, string> = {
-		title: loaded.title ?? '',
-		category: loaded.category ?? ''
-	};
+	// Title and category are seeded from `data` and follow the server row (an AI
+	// draft names an untitled story), except where the user is changing them. The
+	// STAR fields do the same in StarEditor.
+	const seed = () => ({ title: data.story.title ?? '', category: data.story.category ?? '' });
+	let meta = $state(untrack(seed));
+	let known = untrack(seed);
+	let knownId = untrack(() => data.story.id);
 	$effect(() => {
-		const s = data.story;
-		const setters: Record<string, (v: string) => void> = {
-			title: (v) => (title = v),
-			category: (v) => (category = v)
-		};
-		const cols = s as unknown as Record<string, string | null>;
-		for (const key of Object.keys(setters)) {
-			const serverVal = cols[key] ?? '';
-			if (serverVal !== synced[key]) {
-				synced[key] = serverVal;
-				setters[key](serverVal);
-			}
-		}
+		const next = seed();
+		// Another story on the same page: nothing typed belongs to it.
+		const sameStory = data.story.id === knownId;
+		meta = sameStory ? untrack(() => followStored({ ...meta }, known, next)) : next;
+		known = next;
+		knownId = data.story.id;
 	});
 
 	let metaDirty = $derived(
-		title.trim().length > 0 &&
-			(title.trim() !== (data.story.title ?? '') || category !== (data.story.category ?? ''))
+		meta.title.trim().length > 0 &&
+			(meta.title.trim() !== (data.story.title ?? '') ||
+				meta.category !== (data.story.category ?? ''))
 	);
 
 	const categories = STORY_CATEGORIES;
@@ -68,7 +57,6 @@
 		id: () => storyId,
 		page: (id) => `/profile/stories/${id}`,
 		noun: () => 'story',
-		conversation: () => conversation,
 		aiChatId: () => story.ai_chat_id
 	});
 
@@ -78,6 +66,7 @@
 		async onApplyVersion(content: string) {
 			if (fields && !(await fields.mayReplace())) return;
 			await editor.applyVersion(content);
+			fields?.replaced();
 		}
 	});
 
@@ -335,7 +324,7 @@
 					<input
 						id="story-title"
 						name="title"
-						bind:value={title}
+						bind:value={meta.title}
 						placeholder="e.g. Led the migration off a jammed job queue"
 						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 					/>
@@ -350,7 +339,7 @@
 					<select
 						id="story-category"
 						name="category"
-						bind:value={category}
+						bind:value={meta.category}
 						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 					>
 						<option value="">Select a category</option>

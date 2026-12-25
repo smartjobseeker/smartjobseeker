@@ -36,12 +36,11 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// that started the thread, start the same kind of turn again with the
 	// edited message as its brief (see the cheat sheet's route).
 	let restartMode: 'auto' | 'advice' | null = null;
+	let leftByAi = false;
 	if (replaceVersionId) {
-		const { existed, removedSource, aiChatId } = await trimVersionsFrom(
-			POST_VERSIONS,
-			postId,
-			replaceVersionId
-		);
+		const trimmed = await trimVersionsFrom(POST_VERSIONS, postId, replaceVersionId);
+		const { existed, removedSource, aiChatId } = trimmed;
+		leftByAi = trimmed.leftByAi;
 		if (!existed) {
 			return json({ success: false, message: 'Version not found' }, { status: 404 });
 		}
@@ -53,7 +52,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 	const result = await trackGeneration('post', postId, mode ?? 'followup', () =>
 		restartMode
-			? generateProfilePost(postId, { mode: restartMode, instructions: followupRequest })
+			? generateProfilePost(postId, { mode: restartMode, instructions: followupRequest, leftByAi })
 			: createProfilePostFollowup(
 					postId,
 					followupRequest,

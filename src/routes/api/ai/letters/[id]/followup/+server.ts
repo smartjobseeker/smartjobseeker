@@ -50,6 +50,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// message as its brief, rather than failing with "does not have an ai_chats
 	// yet". Only generate/advice can start a thread with a message attached.
 	let restartMode: 'generate' | 'advice' | null = null;
+	let leftByAi = false;
 	if (replaceVersionId) {
 		let trimmed: Awaited<ReturnType<typeof trimVersionsFrom>>;
 		try {
@@ -59,6 +60,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			return json({ success: false, message: error.message }, { status: 409 });
 		}
 		const { existed, removedSource, aiChatId } = trimmed;
+		leftByAi = trimmed.leftByAi;
 		if (!existed) {
 			return json(
 				{ success: false, message: 'Version not found' },
@@ -82,7 +84,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 	const result = await trackGeneration('letter', letterId, mode ?? 'followup', () =>
 		restartMode
-			? generateApplicationLetter(letterId, followupRequest, restartMode)
+			? generateApplicationLetter(letterId, followupRequest, restartMode, leftByAi)
 			: createApplicationLetterFollowup(
 					letterId,
 					followupRequest,

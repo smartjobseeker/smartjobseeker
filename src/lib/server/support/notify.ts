@@ -10,7 +10,7 @@
 import { eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { users } from '#lib/server/db/schema.ts';
-import { getEnv } from '#lib/tools/get-env.ts';
+import { appLink } from '#lib/server/email/layout.ts';
 import { createNotifications } from '#lib/server/notifications.ts';
 import { sendOpsNotice } from '#lib/server/ops/notify.ts';
 
@@ -62,8 +62,11 @@ export async function notifySupportTeam(
 
 	if (!pingAllowed()) return;
 	try {
-		const base = String(getEnv('SJS_APP_URL_HOST', '')).replace(/\/+$/, '');
-		await sendOpsNotice({ subject: title, body: `Open it at ${base}${link}` });
+		await sendOpsNotice({
+			subject: title,
+			body: channel === 'email' ? 'It came in by email.' : 'It was written in the app.',
+			link: { url: appLink(link), label: 'Open the ticket' }
+		});
 	} catch (e) {
 		console.error('[support] Alert failed:', e);
 	}

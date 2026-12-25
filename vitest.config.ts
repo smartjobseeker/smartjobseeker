@@ -9,6 +9,15 @@ export default defineConfig({
 	// The dev server's own options, not a bare `sveltekit()`: see `kitConfig`.
 	plugins: [sveltekit(kitConfig())],
 	test: {
+		// The dev container has real keys. Without this a test of a failure files it
+		// in GlitchTip: 315 times for one test by 2026-12-25. Tests that need a
+		// value set their own.
+		env: {
+			SENTRY_DSN: '',
+			PUBLIC_SENTRY_DSN: '',
+			LANGFUSE_PUBLIC_KEY: '',
+			LANGFUSE_SECRET_KEY: ''
+		},
 		coverage: {
 			provider: 'v8',
 			reporter: ['text', 'json', 'html'],

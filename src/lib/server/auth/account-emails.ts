@@ -1,0 +1,122 @@
+/**
+ * The mails around having an account: the invite, the welcome, the password
+ * reset, and the note to the operator that someone signed up. Verifying an
+ * address is in ./verification-email.ts, two-step sign-in in
+ * ./second-factor.ts.
+ */
+
+import {
+	APP_NAME,
+	appLink,
+	button,
+	details,
+	escapeHtml,
+	mailHtml
+} from '#lib/server/email/layout.ts';
+import type { EmailType } from '#lib/server/email/index.ts';
+
+export interface AccountMail {
+	to: string;
+	subject: string;
+	html: string;
+	type: EmailType;
+	userId?: string;
+}
+
+export function passwordResetMail(user: { id: string; email: string }, url: string): AccountMail {
+	return {
+		to: user.email,
+		subject: 'Reset your password',
+		html: mailHtml({
+			title: 'Reset your password',
+			body: `<p>Use the button below to choose a new password. The link works for 1 hour.</p>
+        ${button(url, 'Reset password')}
+        <p>If you didn't ask for this, you can ignore this email.</p>`
+		}),
+		type: 'password_reset',
+		userId: user.id
+	};
+}
+
+/** What a new account hears first. `approved`: nothing left to wait for but its own address. */
+export function welcomeMail(user: { id: string; email: string }, approved: boolean): AccountMail {
+	return {
+		to: user.email,
+		subject: `Welcome to ${APP_NAME}`,
+		html: mailHtml({
+			title: `Thanks for joining ${APP_NAME}!`,
+			body: approved
+				? `<p>One thing before you're in: <strong>confirm your email address</strong>. We've sent a separate message with the link, and you can sign in once you've followed it.</p>`
+				: `<p>Two things before you're in:</p>
+        <ol>
+          <li><strong>Confirm your email address.</strong> We've sent a separate message with the link. You can't sign in until you've followed it.</li>
+          <li><strong>Wait for your place.</strong> We're letting people in gradually. You'll get an email the moment your account is activated.</li>
+        </ol>
+        <p>There's nothing else you need to do.</p>`
+		}),
+		type: 'welcome',
+		userId: user.id
+	};
+}
+
+/** The operator's note of a signup, with the way to the account it is about. */
+export function signupNotice(
+	user: { id: string; email: string; name?: string | null },
+	opts: { to: string; instance: string; approved: boolean }
+): AccountMail {
+	return {
+		to: opts.to,
+		subject: `[${opts.instance}] New signup: ${user.email}`,
+		html: mailHtml({
+			title: 'New signup',
+			body: `${details([
+				['Name', user.name || '(not provided)'],
+				['Email', user.email]
+			])}
+        <p>${
+					opts.approved
+						? 'Approved automatically (SJS_REGISTRATION_APPROVAL=auto).'
+						: 'This account is waiting for your approval.'
+				}</p>
+        ${button(appLink(`/admin/users/${user.id}`), 'Open the account')}`
+		}),
+		type: 'admin_notification'
+	};
+}
+
+export function inviteMail(opts: {
+	to: string;
+	token: string;
+	/** How long the invite can be taken up. */
+	days: number;
+	/** The plan that comes with it, when one does. */
+	plan?: { name: string; months: number };
+	/** The devices shared with it, and whose they are. */
+	devices?: { count: number; from: string };
+	userId?: string;
+}): AccountMail {
+	const { plan, devices } = opts;
+	return {
+		to: opts.to,
+		subject: `You're invited to ${APP_NAME}`,
+		html: mailHtml({
+			title: "You've been invited!",
+			body: `<p>You've been invited to join ${APP_NAME}.</p>
+        ${
+					plan
+						? `<p>Your account comes with the <strong>${escapeHtml(plan.name)}</strong> plan for ${plan.months} ${plan.months === 1 ? 'month' : 'months'}.</p>`
+						: ''
+				}
+        ${
+					devices
+						? `<p>${escapeHtml(devices.from)} is also sharing ${devices.count} ${devices.count === 1 ? 'device' : 'devices'} with you, so job imports work straight away.</p>`
+						: ''
+				}
+        <p>Choose a password to set up your account:</p>
+        ${button(appLink(`/signup/invite?token=${encodeURIComponent(opts.token)}`), 'Accept invitation')}
+        <p>This invitation expires in ${opts.days} days.</p>`
+		}),
+		type: 'invite',
+		userId: opts.userId
+	};
+}

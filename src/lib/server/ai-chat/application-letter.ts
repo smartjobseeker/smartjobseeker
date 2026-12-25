@@ -10,7 +10,12 @@ import { createAndGenerateAiChat, instructionsBlock } from './utils';
 import type { ContextSource, GenerationContextOption } from './generation-context';
 import { letterQuery } from './relevance-queries';
 import { LETTER_PROFILE_FIELDS } from './profile-fields';
-import { ensureBaselineVersion, LETTER_VERSIONS, recordVersion } from './entity-versions';
+import {
+	keepTextBeforeTurn,
+	LETTER_VERSIONS,
+	newestToRevise,
+	recordVersion
+} from './entity-versions';
 import { replyToText } from '#lib/server/texts/letter-email.ts';
 import { letterHasMarks } from '#lib/texts/text-marks.ts';
 /**
@@ -73,7 +78,9 @@ export async function generateApplicationLetter(
 	 * edited and regenerated.
 	 */
 	additionalContext?: string,
-	mode: 'generate' | 'advice' | 'review' | 'auto' = 'generate'
+	mode: 'generate' | 'advice' | 'review' | 'auto' = 'generate',
+	/** The text on the row is a removed draft this one takes the place of (`trimVersionsFrom`). */
+	leftByAi = false
 ): Promise<{
 	success: boolean;
 	message: string;
@@ -179,9 +186,10 @@ export async function generateApplicationLetter(
 		customVariables.replyTo = await replyToText(letter);
 	}
 
-	// For review mode, include the user's letter content
-	if (mode === 'review' && letter.content) {
-		customVariables.letterContent = letter.content;
+	// A review reads the newest version, where its button is, as a later review does.
+	if (mode === 'review') {
+		const reviewed = (await newestToRevise(LETTER_VERSIONS, letterId)) || letter.content;
+		if (reviewed) customVariables.letterContent = reviewed;
 	}
 
 	// Generate AI chat (try block for async operation)
@@ -249,19 +257,23 @@ export async function generateApplicationLetter(
 
 		// Preserve a pre-version-era letter as a baseline before this AI turn, so
 		// the original survives instead of the AI version becoming the only one.
-		await ensureBaselineVersion(LETTER_VERSIONS, letterId, letter.content);
+		await keepTextBeforeTurn(LETTER_VERSIONS, letterId, letter.content, {
+			leftByAi,
+			wrote: mode !== 'advice' && !!letterContent?.trim()
+		});
 
 		const updateData: Record<string, unknown> = {
 			ai_chat_id: aiChat.id,
 			ai_chat_response: aiChat.response
 		};
 
-		// "generate" always writes a draft; "auto" writes one only when the model
-		// produced text (it returns null when it chose to advise instead). The text
+		// "generate" and "auto" write a draft when the model produced one: "auto" can
+		// choose to advise instead, and an empty answer leaves the text there was. The text
 		// of a letter whose versions carry marks follows those (recordVersion below).
 		if (
 			!letterHasMarks(letterType) &&
-			(mode === 'generate' || (mode === 'auto' && letterContent))
+			(mode === 'generate' || mode === 'auto') &&
+			letterContent?.trim()
 		) {
 			updateData.content = letterContent;
 		}

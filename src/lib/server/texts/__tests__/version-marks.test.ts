@@ -66,6 +66,7 @@ vi.mock('#lib/server/ai-chat/entity-versions.ts', async (importOriginal) => ({
 
 import { LETTER_VERSIONS, QUESTION_VERSIONS } from '#lib/server/ai-chat/entity-versions.ts';
 import {
+	leaveUndecided,
 	leftUnmarkedNote,
 	markApplicationTextsSent,
 	markLoggedEmailSent,
@@ -291,7 +292,7 @@ describe('markVersion', () => {
 	it('lets go of the logged entry when an email was not sent after all', async () => {
 		await markVersion(LETTER_VERSIONS, 3, 1, 'unsent', 'v1');
 		expect(updates).toEqual([
-			{ table: 'letter_versions', values: { sent_on: null } },
+			{ table: 'letter_versions', values: { sent_on: null, undecided: false } },
 			{ table: 'application_letters', values: { sent_record_id: null } }
 		]);
 	});
@@ -299,6 +300,21 @@ describe('markVersion', () => {
 	it('answers false for a version that is not there or holds no text', async () => {
 		engine.readVersion.mockResolvedValue({ id: 5, content: null });
 		expect(await markVersion(QUESTION_VERSIONS, 7, 5, 'final', null)).toBe(false);
+		expect(updates).toEqual([]);
+	});
+});
+
+describe('leaveUndecided', () => {
+	it('passes over a version that is final or was sent since', async () => {
+		await leaveUndecided(LETTER_VERSIONS, 3, [2, 4]);
+		expect(updates).toEqual([{ table: 'letter_versions', values: { undecided: true } }]);
+		const { sql, params } = new PgDialect().sqlToQuery(conditions[0] as SQL);
+		expect(sql).toMatch(/"final" = \$4 and .*"sent_on" is null/);
+		expect(params).toEqual([3, 2, 4, false]);
+	});
+
+	it('writes nothing for none', async () => {
+		await leaveUndecided(LETTER_VERSIONS, 3, []);
 		expect(updates).toEqual([]);
 	});
 });

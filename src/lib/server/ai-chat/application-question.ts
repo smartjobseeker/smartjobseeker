@@ -11,7 +11,12 @@ import { type ContextSource, type RelevanceQuery } from './generation-context';
 import { applicationQuestionQuery } from './relevance-queries';
 import { CORE_PROFILE_FIELDS } from './profile-fields';
 import type { ExportedProfileKey } from '#lib/server/profile/export.ts';
-import { ensureBaselineVersion, QUESTION_VERSIONS, recordVersion } from './entity-versions';
+import {
+	keepTextBeforeTurn,
+	newestToRevise,
+	QUESTION_VERSIONS,
+	recordVersion
+} from './entity-versions';
 
 /** Profile data fields relevant for answering application questions */
 export const QUESTION_PROFILE_FIELDS: ExportedProfileKey[] = [
@@ -59,6 +64,8 @@ export async function generateApplicationQuestionAnswer(
 		 * turn's message and the applicant can edit it and regenerate.
 		 */
 		instructions?: string;
+		/** The text on the row is a removed draft this one takes the place of (`trimVersionsFrom`). */
+		leftByAi?: boolean;
 	}
 ): Promise<{
 	success: boolean;
@@ -123,9 +130,10 @@ export async function generateApplicationQuestionAnswer(
 	const variables: Record<string, unknown> = {
 		question: question.question
 	};
-	// Review critiques the answer the applicant already has.
+	// Review critiques the newest version, where its button is, as a later review does.
 	if (mode === 'review') {
-		variables.answer = question.answer || '';
+		variables.answer =
+			(await newestToRevise(QUESTION_VERSIONS, questionId)) || question.answer || '';
 	} else {
 		// Only generate/advice reference ${additionalContext}. The review prompt
 		// is also reached through the followup path, which builds its own
@@ -204,7 +212,10 @@ export async function generateApplicationQuestionAnswer(
 	try {
 		// Preserve a pre-version-era answer as a baseline before this AI turn, so
 		// the original survives instead of the AI version becoming the only one.
-		await ensureBaselineVersion(QUESTION_VERSIONS, questionId, question.answer);
+		await keepTextBeforeTurn(QUESTION_VERSIONS, questionId, question.answer, {
+			leftByAi: opts?.leftByAi,
+			wrote: !!answerText?.trim()
+		});
 
 		await db
 			.update(application_questions)

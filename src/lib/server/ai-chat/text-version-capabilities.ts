@@ -70,8 +70,10 @@ import {
 import {
 	isNamedKind,
 	nameUnnamedText,
+	restoreText,
 	TEXT_KINDS,
 	TEXT_KIND_NAMES,
+	textPartsImage,
 	TEXT_READ_CHARS,
 	readOwnedText,
 	summarizeTextVersions,
@@ -423,11 +425,17 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 			return { ...target, version, ...(waiting ? { waiting } : {}) };
 		},
 
-		beforeImage: async (_target, current, _actor, _fields, context) =>
-			approvalImage(content, current, context),
+		beforeImage: async (target, current, actor, _fields, context) => {
+			const image = approvalImage(content, current, context);
+			return content in image
+				? { ...image, ...(await textPartsImage(def, target.id, actor.profileId)) }
+				: image;
+		},
 		// The text it would replace. One that has been marked final or sent since has
 		// none, which counts as changed too.
 		guardedKeys: [content],
+		// A version is the complete text, so asking again is other wording for it.
+		waitingRequests: 'replace',
 
 		approvalNote: (previous) => {
 			if (content in previous) {
@@ -465,9 +473,11 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 				);
 			}
 			const before = previous[content];
-			await def.setText(
+			await restoreText(
+				def,
 				target.id,
 				actor.profileId,
+				previous,
 				typeof before === 'string' && before ? before : null
 			);
 		},

@@ -106,7 +106,7 @@ export function markedEntries(
 	}[]
 ): TrailVersion[] {
 	return entries
-		.filter((e) => e.content)
+		.filter((e) => e.content?.trim())
 		.map((e) => ({
 			id: e.versionId,
 			source: e.type,

@@ -153,7 +153,8 @@ describe('what the prompt says', () => {
 		trail = {
 			count: 2,
 			latest: { id: 1, content: 'Mine.', source: 'manual_edit' },
-			waiting: { id: 2, content: 'Theirs.', source: 'agent_revision' }
+			waiting: { id: 2, content: 'Theirs.', source: 'agent_revision' },
+			waitingFromApp: { id: 2, content: 'Theirs.', source: 'agent_revision' }
 		};
 		holds('Mine.');
 		const [now, waiting] = (await promptOf()).split('### A version that is waiting');
@@ -184,6 +185,27 @@ describe('what the prompt says', () => {
 		expect(prompt).not.toContain('### A version that is waiting');
 		expect(prompt).toContain('until they press "Use" on this one');
 		expect(prompt).toContain('it is their cover letter once they press "Use" on it');
+	});
+
+	it('still shows an app’s version that waits once the assistant wrote one after it', async () => {
+		row = { ...row, committed: 'Mine.', marks: true };
+		const own = { id: 3, content: 'Shorter.', source: 'ai_revision' };
+		trail = {
+			count: 3,
+			latest: { id: 1, content: 'Mine.', source: 'manual_edit' },
+			working: own,
+			waiting: own,
+			waitingFromApp: { id: 2, content: 'Theirs.', source: 'agent_revision' }
+		};
+		vi.spyOn(CAPABILITIES.add_letter_version, 'current').mockResolvedValue({
+			text: 'Mine.',
+			draft_text: 'Shorter.',
+			status: 'draft'
+		});
+		const [now, waiting] = (await promptOf()).split('### A version that is waiting');
+		expect(now).toContain('Shorter.');
+		expect(waiting).toContain('before you wrote the one above');
+		expect(waiting).toContain('Theirs.');
 	});
 
 	it('says a first draft is the letter at once, and that a marked one stays', async () => {

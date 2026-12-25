@@ -138,7 +138,8 @@ export type VersionBinding = {
 };
 
 /** A version with a text: neither a turn that only advised, nor a blank one. */
-export const hasText = (vt: VersionBinding): SQL => ne(vt.table.content, '');
+export const hasText = (vt: VersionBinding): SQL =>
+	sql`btrim(${vt.table.content}, ${' \t\r\n'}) <> ''`;
 
 /**
  * A version that may be the text: not one an AI or a connected app wrote that the
@@ -329,6 +330,8 @@ export interface VersionTrailSummary {
 	working?: StoredVersion | null;
 	/** The newest of all, when that one is waiting for the applicant instead. */
 	waiting?: StoredVersion | null;
+	/** The newest a connected app left waiting after `latest`, also behind the app's own AI's. */
+	waitingFromApp?: StoredVersion | null;
 }
 
 /**
@@ -363,7 +366,11 @@ export async function summarizeVersions(
 			...(vt.marks
 				? {
 						latest: sql`max(${vt.id}) filter (where ${canBeText(vt)})`.mapWith(Number),
-						working: sql`max(${vt.id}) filter (where ${canBeRevised(vt)})`.mapWith(Number)
+						working: sql`max(${vt.id}) filter (where ${canBeRevised(vt)})`.mapWith(Number),
+						fromApp:
+							sql`max(${vt.id}) filter (where ${vt.table.source} = ${APP_SOURCE} and not (${canBeText(vt)}))`.mapWith(
+								Number
+							)
 					}
 				: {})
 		})
@@ -377,10 +384,19 @@ export async function summarizeVersions(
 		count: Number(row.versions),
 		newest: row.newest as number,
 		latest: (vt.marks ? row.latest : row.newest) as number | null,
-		working: (vt.marks ? row.working : row.newest) as number | null
+		working: (vt.marks ? row.working : row.newest) as number | null,
+		// One from before the text was passed over (`waitingVersions`).
+		fromApp: (vt.marks && row.fromApp > (row.latest ?? 0) ? row.fromApp : null) as number | null
 	}));
 	const wanted = [
-		...new Set(trails.flatMap((t) => [t.newest, t.latest ?? t.newest, t.working ?? t.newest]))
+		...new Set(
+			trails.flatMap((t) => [
+				t.newest,
+				t.latest ?? t.newest,
+				t.working ?? t.newest,
+				t.fromApp ?? t.newest
+			])
+		)
 	];
 	if (wanted.length === 0) return summaries;
 
@@ -402,12 +418,13 @@ export async function summarizeVersions(
 		])
 	);
 
-	for (const { entity, count, newest, latest, working } of trails) {
+	for (const { entity, count, newest, latest, working, fromApp } of trails) {
 		summaries.set(entity, {
 			count,
 			latest: (latest !== null && byId.get(latest)) || null,
 			working: (working !== null && byId.get(working)) || null,
-			waiting: (newest !== latest && byId.get(newest)) || null
+			waiting: (newest !== latest && byId.get(newest)) || null,
+			waitingFromApp: (fromApp !== null && byId.get(fromApp)) || null
 		});
 	}
 
@@ -450,6 +467,9 @@ export async function summarizeMarks(
  * there is no content, or when a version with a text already exists: advice asked
  * for before the text was typed is a turn, and holds nothing of it. Nor does a
  * version that is waiting (`canBeText`).
+ *
+ * It goes before turns that hold no text. A delete takes everything after it, so
+ * behind an old advice turn the user's own text would go along with the advice.
  * Call this before recording an AI/manual version on a pre-existing entity.
  */
 export async function ensureBaselineVersion(
@@ -457,18 +477,77 @@ export async function ensureBaselineVersion(
 	entityId: number,
 	existingContent: string | null
 ): Promise<void> {
-	if (!existingContent) return;
-	const existing = await db
-		.select({ id: vt.id })
-		.from(vt.table)
-		.where(and(eq(vt.fk, entityId), canBeText(vt)))
-		.limit(1);
-	if (existing.length > 0) return;
-	await recordVersion(vt, {
-		entityId,
-		content: existingContent,
-		source: 'manual_edit'
+	if (!existingContent?.trim()) return;
+	const hasOne = async (tx: Pick<typeof db, 'select'>) => {
+		const existing = await tx
+			.select({ id: vt.id })
+			.from(vt.table)
+			.where(and(eq(vt.fk, entityId), canBeText(vt)))
+			.limit(1);
+		return existing.length > 0;
+	};
+	if (await hasOne(db)) return;
+
+	const added = await db.transaction(async (tx) => {
+		// Two first writes at once would each add a baseline, and each write the turns
+		// again. There is no version yet to lock, so the lock is on the text's name.
+		await tx.execute(
+			sql`select pg_advisory_xact_lock(hashtext(${`text-baseline:${vt.fkName}:${entityId}`}))`
+		);
+		if (await hasOne(tx)) return false;
+
+		const turns: Record<string, unknown>[] = await tx
+			.select()
+			.from(vt.table)
+			.where(eq(vt.fk, entityId))
+			.orderBy(asc(vt.id));
+		const baseline = {
+			[vt.fkName]: entityId,
+			content: existingContent,
+			source: 'manual_edit' as const
+		};
+		// A version keeps its id, which a draft or a waiting request can name. A turn
+		// without a text is named by nothing, so those are written again behind this one.
+		const movable = turns.every((turn) => !String(turn.content ?? '').trim());
+		if (turns.length === 0 || !movable) {
+			await tx.insert(vt.table).values(baseline);
+			return true;
+		}
+		await tx.delete(vt.table).where(
+			inArray(
+				vt.id,
+				turns.map((turn) => turn.id)
+			)
+		);
+		// One row at a time: the order of the trail is the order of the ids.
+		const rows = [
+			{ ...baseline, date_created: turns[0].date_created },
+			...turns.map(({ id: _id, ...turn }) => turn)
+		];
+		for (const row of rows) await tx.insert(vt.table).values(row);
+		return true;
 	});
+	if (added) await syncLiveText(vt, entityId);
+}
+
+/**
+ * Keep what a text says before an AI turn is recorded on it: as the applicant's own
+ * when no version holds it yet.
+ *
+ * `leftByAi` is what a removed draft left on the row (`trimVersionsFrom`). A new
+ * draft takes its place. A turn that wrote none, advice or an empty answer, leaves
+ * it the text, so it is a version again: the AI's, as it was. Without one the
+ * timeline cannot show it, and the next save takes it for the applicant's.
+ */
+export async function keepTextBeforeTurn(
+	vt: VersionBinding,
+	entityId: number,
+	text: string | null,
+	turn: { leftByAi?: boolean; wrote: boolean }
+): Promise<void> {
+	if (!turn.leftByAi) return await ensureBaselineVersion(vt, entityId, text);
+	if (turn.wrote || !text?.trim() || (await latestContent(vt, entityId)) !== null) return;
+	await recordVersion(vt, { entityId, content: text, source: 'ai_generation' });
 }
 
 /**
@@ -558,17 +637,24 @@ export async function syncLiveText(
 ): Promise<void> {
 	if (!vt.marks) return;
 	const { table, column, where } = vt.marks;
-	const [live] = await db
-		.select({ content: vt.table.content })
-		.from(vt.table)
-		.where(and(eq(vt.fk, entityId), canBeText(vt)))
-		.orderBy(desc(vt.table.final), sql`${vt.table.sent_on} desc nulls last`, desc(vt.id))
-		.limit(1);
-	if (!live && !opts.emptied) return;
-	await db
-		.update(table)
-		.set({ [column]: live?.content ?? null, date_updated: new Date() })
-		.where(and(eq(table.id, entityId), where));
+	const row = and(eq(table.id, entityId), where);
+	await db.transaction(async (tx) => {
+		// The row first: of two writes at once, the one that read before the other's
+		// version was there could write last, and leave the older text. The weakest
+		// lock that does it, so a new version's foreign key does not wait for it.
+		await tx.select({ id: table.id }).from(table).where(row).for('no key update');
+		const [live] = await tx
+			.select({ content: vt.table.content })
+			.from(vt.table)
+			.where(and(eq(vt.fk, entityId), canBeText(vt)))
+			.orderBy(desc(vt.table.final), sql`${vt.table.sent_on} desc nulls last`, desc(vt.id))
+			.limit(1);
+		if (!live && !opts.emptied) return;
+		await tx
+			.update(table)
+			.set({ [column]: live?.content ?? null, date_updated: new Date() })
+			.where(row);
+	});
 }
 
 /**
@@ -709,6 +795,43 @@ export async function latestContent(vt: VersionBinding, entityId: number): Promi
 }
 
 /**
+ * The newest version the app's own AI goes on from (`canBeRevised`), also one of
+ * its own that waits for "Use": the one with the review button on it.
+ */
+export async function newestToRevise(vt: VersionBinding, entityId: number): Promise<string | null> {
+	const rows = await db
+		.select({ content: vt.table.content })
+		.from(vt.table)
+		.where(and(eq(vt.fk, entityId), canBeRevised(vt)))
+		.orderBy(desc(vt.id))
+		.limit(1);
+	return rows[0]?.content ?? null;
+}
+
+/**
+ * The text a review is of, for a story, a cheat sheet or a post: the newest, where
+ * its button is, which need not be the one in use. Writing a version from that
+ * review is about the same text. Null for any other turn, which goes on from the
+ * one in use.
+ */
+export async function reviewedContent(
+	vt: VersionBinding,
+	entityId: number,
+	mode: 'feedback' | 'review' | 'apply_advice' | undefined
+): Promise<string | null> {
+	if (mode === 'apply_advice') {
+		const [last] = await db
+			.select({ source: vt.table.source })
+			.from(vt.table)
+			.where(eq(vt.fk, entityId))
+			.orderBy(desc(vt.id))
+			.limit(1);
+		if (last?.source !== 'ai_review') return null;
+	} else if (mode !== 'review') return null;
+	return latestContent(vt, entityId);
+}
+
+/**
  * Delete versions strictly AFTER a given id (rollback-then-save trim). Returns
  * the newest content that survives, which is what the saved edit should be
  * compared against — comparing it to the entity's committed value instead would
@@ -735,6 +858,9 @@ export async function trimVersionsAfter(
  * Also reports the removed row's `source`: when the trim leaves no thread
  * behind there is nothing to follow up on, and the caller has to restart the
  * same *kind* of turn from scratch (see the followup endpoints' restart path).
+ * `leftByAi` says the text still on the row is only what a model wrote in the
+ * removed versions, so that restart does not keep it as the applicant's own
+ * (`keepTextBeforeTurn`).
  */
 export async function trimVersionsFrom(
 	vt: VersionBinding,
@@ -745,6 +871,7 @@ export async function trimVersionsFrom(
 	removedSource: VersionSource | null;
 	aiChatId: number | null;
 	remainingContent: string | null;
+	leftByAi: boolean;
 }> {
 	const target = await db
 		.select({ id: vt.id, source: vt.table.source })
@@ -752,11 +879,21 @@ export async function trimVersionsFrom(
 		.where(and(eq(vt.fk, entityId), eq(vt.id, fromId)))
 		.limit(1);
 	if (target.length === 0) {
-		return { existed: false, removedSource: null, aiChatId: null, remainingContent: null };
+		return {
+			existed: false,
+			removedSource: null,
+			aiChatId: null,
+			remainingContent: null,
+			leftByAi: false
+		};
 	}
 
 	const fromHere = and(eq(vt.fk, entityId), gte(vt.id, fromId));
 	await keepSent(vt, fromHere);
+	const removed: { source: VersionSource }[] = await db
+		.select({ source: vt.table.source })
+		.from(vt.table)
+		.where(and(fromHere, hasText(vt)));
 	await db.delete(vt.table).where(fromHere);
 
 	const aiChatId = await latestAiChat(vt, entityId);
@@ -768,7 +905,11 @@ export async function trimVersionsFrom(
 		existed: true,
 		removedSource: (target[0].source as VersionSource) ?? null,
 		aiChatId,
-		remainingContent
+		remainingContent,
+		leftByAi:
+			remainingContent === null &&
+			removed.length > 0 &&
+			removed.every((version) => version.source !== 'manual_edit')
 	};
 }
 

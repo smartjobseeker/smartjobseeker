@@ -38,7 +38,7 @@
 			title: 'Applications with an interview booked for today or later',
 			value: stats.upcomingInterviews,
 			icon: faCalendarCheck,
-			href: '/applications/active?group=active&phase=interviewing',
+			href: '/applications/active?group=interviews',
 			color: 'text-green-500'
 		},
 		{

@@ -43,12 +43,11 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// that STARTED the thread, there's nothing left to follow up on — restart the
 	// same kind of turn with the edited message as its brief instead.
 	let restartMode: 'generate' | 'advice' | null = null;
+	let leftByAi = false;
 	if (replaceVersionId) {
-		const { existed, removedSource, aiChatId } = await trimVersionsFrom(
-			STORY_VERSIONS,
-			storyId,
-			replaceVersionId
-		);
+		const trimmed = await trimVersionsFrom(STORY_VERSIONS, storyId, replaceVersionId);
+		const { existed, removedSource, aiChatId } = trimmed;
+		leftByAi = trimmed.leftByAi;
 		if (!existed) {
 			return json(
 				{ success: false, message: 'Version not found' },
@@ -74,7 +73,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		restartMode
 			? generateProfileStory(storyId, {
 					mode: restartMode,
-					instructions: followupRequest
+					instructions: followupRequest,
+					leftByAi
 				})
 			: createProfileStoryFollowup(
 					storyId,

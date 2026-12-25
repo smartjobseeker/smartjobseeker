@@ -145,7 +145,7 @@ export interface FiledRequest {
  * Folding needs fields that are a patch. A capability whose fields are one
  * state (`writesOneState`) or whose before-image is not its fields
  * (`beforeImage`) keeps the older rule: it replaces what it fully covers, and
- * names what it overlaps.
+ * names what it overlaps. One that says otherwise has `waitingRequests`.
  */
 export async function createRequest(opts: {
 	profileId: number;
@@ -173,7 +173,9 @@ export async function createRequest(opts: {
 	const waiting = await pendingOnEntry(opts.profileId, opts.capability, opts.target.id);
 	const fold = foldsInto(opts.capability)
 		? foldWaiting(opts, waiting)
-		: coverWaiting(opts.fields, waiting);
+		: CAPABILITIES[opts.capability]?.waitingRequests === 'replace'
+			? { ...NOTHING_FOLDED, replaced: waiting.map((request) => request.id) }
+			: coverWaiting(opts.fields, waiting);
 
 	const fields = { ...fold.fields, ...opts.fields };
 	const previous = { ...fold.previous, ...opts.previous };
@@ -233,21 +235,34 @@ interface Fold {
 /** Whether a capability's fields are a patch that two requests can be merged by. */
 function foldsInto(capability: Capability): boolean {
 	const def = CAPABILITIES[capability];
-	return !!def && !def.beforeImage && !def.writesOneState;
+	if (!def) return false;
+	return def.waitingRequests
+		? def.waitingRequests === 'merge'
+		: !def.beforeImage && !def.writesOneState;
 }
+
+const NOTHING_FOLDED: Fold = {
+	replaced: [],
+	carried: [],
+	overlapping: [],
+	fields: {},
+	previous: {}
+};
 
 /**
  * The pending requests for this verb on this entry, oldest first, from any app.
  *
  * An add names the list it adds to, not a row: two of them on one profile are
- * two new entries, never a draft and its revision.
+ * two new entries, never a draft and its revision. A version of a text is the
+ * exception: it names the text.
  */
 async function pendingOnEntry(
 	profileId: number,
 	capability: Capability,
 	targetId: number
 ): Promise<WaitingRequest[]> {
-	if (capability.startsWith('add_')) return [];
+	const namesRow = CAPABILITIES[capability]?.waitingRequests === 'replace';
+	if (capability.startsWith('add_') && !namesRow) return [];
 
 	const rows = await db
 		.select({

@@ -36,6 +36,7 @@ vi.mock('#lib/server/db/index.ts', () => {
 			where: self,
 			orderBy: self,
 			limit: self,
+			for: self,
 			innerJoin: self,
 			then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
 				Promise.resolve(stored.get(table) ?? []).then(res, rej)
@@ -64,7 +65,8 @@ vi.mock('#lib/server/db/index.ts', () => {
 				}
 			})
 		}),
-		transaction: (fn: (tx: unknown) => Promise<void>) => fn(dbDirect)
+		transaction: (fn: (tx: unknown) => Promise<void>) => fn(dbDirect),
+		execute: async () => undefined
 	};
 	return { dbDirect };
 });
@@ -81,7 +83,7 @@ vi.mock('#lib/server/files.ts', () => ({
 const schema = await import('#lib/server/db/schema.ts');
 const lists = await import('../export-columns');
 const { buildApplicationExport } = await import('../export-account-work');
-const { importApplication } = await import('../import-account-work');
+const { importApplication, importTextHistory } = await import('../import-account-work');
 const { emptyTranslationIndexMaps } = await import('../export-translations');
 const { emptyCreatedTranslationIds } = await import('../import-translations');
 
@@ -543,5 +545,19 @@ describe('a payload someone wrote by hand', () => {
 			{ profileId: 2, created: created() }
 		);
 		expect(updated).toEqual([]);
+	});
+
+	it('keeps the last of two final versions, which only a file changed by hand has', async () => {
+		inserted.length = 0;
+		await importTextHistory('letter', 3, [
+			{ content: 'One', source: 'manual_edit', final: true },
+			{ content: 'Two', source: 'manual_edit', final: true },
+			{ content: 'Three', source: 'manual_edit', final: false }
+		]);
+		expect(inserted.map((row) => [row.values.content, row.values.final])).toEqual([
+			['One', false],
+			['Two', true],
+			['Three', false]
+		]);
 	});
 });

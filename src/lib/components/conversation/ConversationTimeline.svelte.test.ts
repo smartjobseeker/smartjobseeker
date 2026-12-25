@@ -311,6 +311,32 @@ describe('ConversationTimeline with a stored draft', () => {
 		expect(button('Save & continue here')).toBeTruthy();
 	});
 
+	it('saves an edit of an older version as the newest one, keeping those between', async () => {
+		const version = turn({ type: 'manual_edit', content: 'I led a team of four.' });
+		const newer = turn({ type: 'manual_edit', content: 'I led four people.' });
+		const { onSaveVersion } = withDraft([version, newer], version.versionId);
+
+		await waitFor(() => expect(editorText()).toBe('I led a team of six.'));
+		await fireEvent.click(button('Save as version 3')!);
+		await waitFor(() => expect(onSaveVersion).toHaveBeenCalledWith('I led a team of six.', {}));
+	});
+
+	it('removes the later versions only once that is confirmed', async () => {
+		const version = turn({ type: 'manual_edit', content: 'I led a team of four.' });
+		const newer = turn({ type: 'manual_edit', content: 'I led four people.' });
+		const { onSaveVersion } = withDraft([version, newer], version.versionId);
+
+		await waitFor(() => expect(editorText()).toBe('I led a team of six.'));
+		await fireEvent.click(button('Save & continue here')!);
+		expect(onSaveVersion).not.toHaveBeenCalled();
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Save & continue here' }).at(-1)!);
+		await waitFor(() =>
+			expect(onSaveVersion).toHaveBeenCalledWith('I led a team of six.', {
+				deleteAfterVersionId: version.versionId
+			})
+		);
+	});
+
 	it.each([null, 9999])('opens as a text of its own without its version (%s)', async (base) => {
 		withDraft([turn({ type: 'manual_edit', content: 'I led a team of four.' })], base);
 
@@ -331,6 +357,52 @@ describe('ConversationTimeline with a stored draft', () => {
 		await fireEvent.click(screen.getAllByRole('button', { name: 'Discard' }).at(-1)!);
 		await waitFor(() => expect(button('Edit')).toBeTruthy());
 		expect(server.draft).toBeNull();
+	});
+});
+
+describe('ConversationTimeline deletes', () => {
+	const advice = (aiFeedback: string) => turn({ type: 'ai_advice', aiFeedback });
+	const version = (content: string) => turn({ type: 'manual_edit', content });
+	const dialog = () => screen.queryByText('This cannot be undone.', { exact: false });
+
+	it('deletes a last reply that wrote no version without asking', async () => {
+		const onDelete = vi.fn(async () => {});
+		const last = advice('Lead with the migration.');
+		renderTimeline([version('Draft one.'), last], { onDelete });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+		await waitFor(() => expect(onDelete).toHaveBeenCalledExactlyOnceWith(last.versionId, 'turn'));
+		expect(dialog()).toBeNull();
+	});
+
+	it('says what goes along before deleting from an earlier turn', async () => {
+		const onDelete = vi.fn(async () => {});
+		const first = advice('Lead with the migration.');
+		renderTimeline([first, version('Draft one.'), version('Draft two.')], { onDelete });
+
+		await fireEvent.click(screen.getByRole('button', { name: /Show full conversation/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+		expect(dialog()?.textContent).toContain('This removes 2 versions and 2 later turns');
+		expect(onDelete).not.toHaveBeenCalled();
+
+		// The dialog's own button comes after the timeline's.
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Delete' }).at(-1)!);
+
+		await waitFor(() => expect(onDelete).toHaveBeenCalledExactlyOnceWith(first.versionId, 'turn'));
+	});
+
+	it('deletes nothing when the question is cancelled', async () => {
+		const onDelete = vi.fn(async () => {});
+		renderTimeline([version('Draft one.')], { onDelete });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete version' }));
+		expect(dialog()?.textContent).toContain('This removes 1 version from the conversation.');
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+		await waitFor(() => expect(dialog()).toBeNull());
+		expect(onDelete).not.toHaveBeenCalled();
 	});
 });
 
@@ -430,6 +502,8 @@ describe('ConversationTimeline marks', () => {
 			expect(offer()).toBeTruthy();
 			await fireEvent.click(button('Mark as sent')!);
 			expect(onMarkVersion).toHaveBeenLastCalledWith(trail[0].versionId, 'sent');
+			await fireEvent.click(button('No')!);
+			expect(onMarkVersion).toHaveBeenLastCalledWith(trail[0].versionId, 'unsent');
 		});
 
 		it.each([

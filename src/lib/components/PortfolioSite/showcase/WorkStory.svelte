@@ -130,7 +130,7 @@
 </section>
 
 <style>
-	/* The CV page's header band (ShowcaseSite's .cv-head), which a child component cannot borrow. */
+	/* The CV page's header band (CvHeader's .cv-head), which a child component cannot borrow. */
 	.work-head {
 		display: flex;
 		justify-content: center;

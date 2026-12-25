@@ -5,6 +5,36 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.68.1] - 2026-12-25
+
+48 commits since v0.68.0.
+
+### Added
+
+- Mark what went out with older applications as sent.
+
+### Changed
+
+- Every mail uses one shared layout, with real links, including the purchase and withdrawal mails.
+- A text is saved once before its review.
+- The front page says what the profile is used for and what job preferences do.
+
+### Fixed
+
+- An AI answer with nothing, or with only advice, no longer wipes a cheat sheet's text or a resent draft.
+- AI reviews use the newest version of a story, cheat sheet or post, and keep the review on the text it judged.
+- The assistant keeps an application's waiting version in view and says when a request can't be sent yet.
+- Typed text survives a page refresh, deleting advice, and creating a new letter, and the save button stays in place.
+- Letters written twice at once no longer leave an older text behind, and an edit to an older version saves as the newest one.
+- Undoing an approval leaves the version undecided, and each section of a story can be undone.
+- "Did it go out like this?" can be answered with no.
+- A version of only spaces counts as no text, and an empty text is never marked as sent.
+- Two first writes of one text find the same version, and importing a file with two final versions of one text works.
+- Two requests about the same text or application show as one card.
+- A story no longer keeps typed text beside the version in use.
+- The applications list shows the whole group for a group nobody has heard of.
+- The home interviews tile opens the same interviews it counts.
+
 ## [0.68.0] - 2026-12-24
 
 57 commits since v0.67.1.

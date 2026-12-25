@@ -18,7 +18,12 @@ import { db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { cheat_sheets } from '#lib/server/db/schema.ts';
 import { createAndGenerateAiChat, instructionsBlock } from './utils';
-import { CHEATSHEET_VERSIONS, ensureBaselineVersion, recordVersion } from './entity-versions';
+import {
+	CHEATSHEET_VERSIONS,
+	keepTextBeforeTurn,
+	latestContent,
+	recordVersion
+} from './entity-versions';
 import { htmlToMarkdown } from '#lib/utils/html-to-markdown.ts';
 import type { GenerationContextOption } from './generation-context';
 import { CORE_PROFILE_FIELDS } from './profile-fields';
@@ -54,6 +59,8 @@ export async function generateProfileCheatSheet(
 	opts?: {
 		mode?: 'generate' | 'advice' | 'review' | 'auto';
 		instructions?: string;
+		/** The text on the row is a removed draft this one takes the place of (`trimVersionsFrom`). */
+		leftByAi?: boolean;
 	}
 ): Promise<{ success: boolean; message: string; text?: string }> {
 	const mode = opts?.mode ?? 'generate';
@@ -87,7 +94,9 @@ export async function generateProfileCheatSheet(
 		sheetContext: buildSheetContext(sheet.title)
 	};
 	if (mode === 'review') {
-		variables.currentSheet = currentContent || "(The applicant hasn't written anything yet.)";
+		// The newest version, where the button is: it need not be the text in use.
+		const reviewed = (await latestContent(CHEATSHEET_VERSIONS, sheet.id)) ?? currentContent;
+		variables.currentSheet = reviewed || "(The applicant hasn't written anything yet.)";
 	} else {
 		variables.additionalContext = instructionsBlock(instructions);
 	}
@@ -157,7 +166,10 @@ export async function generateProfileCheatSheet(
 
 	try {
 		// Preserve any pre-AI content (normalized to Markdown) as a baseline first.
-		await ensureBaselineVersion(CHEATSHEET_VERSIONS, cheatSheetId, currentContent);
+		await keepTextBeforeTurn(CHEATSHEET_VERSIONS, cheatSheetId, currentContent, {
+			leftByAi: opts?.leftByAi,
+			wrote: !!sheetContent
+		});
 
 		const commitContent = (mode === 'generate' || mode === 'auto') && sheetContent;
 		await db

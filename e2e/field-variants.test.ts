@@ -163,12 +163,12 @@ describe('alternative field wordings', () => {
 
 			// Adding writes the alternative at once, as a copy of the summary, and
 			// shows it; everything after that saves as it is typed.
-			await block.getByPlaceholder('e.g. “Backend-leaning”').fill(LABEL);
+			await block.getByRole('textbox', { name: 'Name', exact: true }).fill(LABEL);
 			// The value box is seeded from the profile's own summary, so this
 			// replaces rather than appends. Scoped to the block because the
 			// alternative's box carries the summary's placeholder too.
 			await block.getByPlaceholder('Write a brief professional summary...').fill(WORDING);
-			await block.getByPlaceholder('e.g. “agency and consultancy roles”').fill(NOTE);
+			await block.getByPlaceholder('agency and consultancy roles').fill(NOTE);
 
 			// Saved means the server holds it, not that a request went out.
 			const mine = await savedVariant(
@@ -284,7 +284,7 @@ describe('alternative field wordings', () => {
 			const before = await variantIds(b.page, rolePath);
 			await addWording(block);
 			variantId = await addedVariantId(b.page, rolePath, before);
-			await block.getByPlaceholder('e.g. “Backend-leaning”').fill(ROLE_LABEL);
+			await block.getByRole('textbox', { name: 'Name', exact: true }).fill(ROLE_LABEL);
 			// Seeded from the role's own title, so this replaces rather than appends.
 			await block.getByPlaceholder('e.g., Senior Software Engineer').fill(TITLE);
 

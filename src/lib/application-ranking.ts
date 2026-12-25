@@ -130,6 +130,18 @@ export function hasUpcomingInterview(app: Rankable, on: string = today()): boole
 }
 
 /**
+ * The groups of the list that take more than a query, by the name in its URL.
+ * Overview counts its tiles with them, so a tile opens as many as it says.
+ *
+ * A Map, because the name comes from the address bar: in an object
+ * `__proto__` finds something too, and calling that broke the page.
+ */
+export const GROUP_RULES: ReadonlyMap<string, typeof needsAction> = new Map([
+	['action', needsAction],
+	['interviews', hasUpcomingInterview]
+]);
+
+/**
  * How long silence stays normal, per phase, in days since the last activity.
  *
  * Per phase because the expectations genuinely differ: a fortnight of nothing

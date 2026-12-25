@@ -99,7 +99,7 @@ async function main() {
 
 	if (!APPLY) {
 		console.log('\n--- the mail as it would arrive ---\n');
-		console.log(noticeHtml(text));
+		console.log(noticeHtml(subject, text));
 		console.log('\nDry run: nothing was sent. Add --apply to send it.');
 		return;
 	}

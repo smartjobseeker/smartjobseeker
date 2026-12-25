@@ -17,7 +17,7 @@ import { db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { posts } from '#lib/server/db/schema.ts';
 import { createAndGenerateAiChat, instructionsBlock } from './utils';
-import { POST_VERSIONS, ensureBaselineVersion, recordVersion } from './entity-versions';
+import { POST_VERSIONS, keepTextBeforeTurn, latestContent, recordVersion } from './entity-versions';
 import type { GenerationContextOption } from './generation-context';
 import { CORE_PROFILE_FIELDS } from './profile-fields';
 import { buildPostContext, buildSourceMaterial } from './text-about';
@@ -42,7 +42,12 @@ function relevanceText(parts: (string | null | undefined)[]): string {
 
 export async function generateProfilePost(
 	postId: number,
-	opts?: { mode?: 'generate' | 'advice' | 'review' | 'auto'; instructions?: string }
+	opts?: {
+		mode?: 'generate' | 'advice' | 'review' | 'auto';
+		instructions?: string;
+		/** The text on the row is a removed draft this one takes the place of (`trimVersionsFrom`). */
+		leftByAi?: boolean;
+	}
 ): Promise<{ success: boolean; message: string; text?: string }> {
 	const mode = opts?.mode ?? 'auto';
 	const promptType = POST_MODE_TO_PROMPT[mode];
@@ -57,7 +62,9 @@ export async function generateProfilePost(
 
 	const variables: Record<string, unknown> = { postContext };
 	if (mode === 'review') {
-		variables.currentPost = currentContent || "(The applicant hasn't written anything yet.)";
+		// The newest version, where the button is: it need not be the text in use.
+		const reviewed = (await latestContent(POST_VERSIONS, postId)) ?? currentContent;
+		variables.currentPost = reviewed || "(The applicant hasn't written anything yet.)";
 	} else {
 		variables.sourceMaterial = buildSourceMaterial(currentContent, subject.material);
 		variables.additionalContext = instructionsBlock(instructions);
@@ -125,7 +132,10 @@ export async function generateProfilePost(
 	}
 
 	try {
-		await ensureBaselineVersion(POST_VERSIONS, postId, currentContent);
+		await keepTextBeforeTurn(POST_VERSIONS, postId, currentContent, {
+			leftByAi: opts?.leftByAi,
+			wrote: !!postText
+		});
 		const commit = mode !== 'review' && mode !== 'advice' && postText;
 		await db
 			.update(posts)

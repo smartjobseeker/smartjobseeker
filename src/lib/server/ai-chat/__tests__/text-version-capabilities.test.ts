@@ -87,6 +87,9 @@ const { TEXT_CAPABILITIES } = await import('../text-version-capabilities');
 const { TEXT_KINDS, TEXT_READ_CHARS } = await import('#lib/server/texts/profile-texts.ts');
 const setLetter = vi.spyOn(TEXT_KINDS.letter, 'setText').mockResolvedValue(undefined);
 const setStory = vi.spyOn(TEXT_KINDS.story, 'setText').mockResolvedValue(undefined);
+const SECTIONS = { situation: 'It was slow.', action: 'I tried:\nTask:\nboth' };
+vi.spyOn(TEXT_KINDS.story.parts!, 'read').mockResolvedValue(SECTIONS);
+const setSections = vi.spyOn(TEXT_KINDS.story.parts!, 'write').mockResolvedValue(undefined);
 const { tierForWrite } = await import('#lib/server/mcp/tiers.ts');
 
 const ACTOR = { profileId: 12, isStaff: false };
@@ -508,6 +511,19 @@ describe('a version the applicant approves', () => {
 		await expect(storyVerb.revert!(written, { story_content: 'old' }, ACTOR)).rejects.toThrow(
 			/no longer says this version/
 		);
+		expect(setStory).not.toHaveBeenCalled();
+	});
+
+	it('records the sections of a story it replaces, and puts those back', async () => {
+		const image = await storyVerb.beforeImage!(STORY, { committed: 'old' }, ACTOR, storyFields, {
+			source: 'mcp',
+			approval: {}
+		});
+		expect(image).toEqual({ story_content: 'old', text_parts: SECTIONS });
+
+		readVersion.mockResolvedValue({ id: 100, content: ROWS['story:8'].committed });
+		await storyVerb.revert!({ ...STORY, version: 100 }, image, ACTOR);
+		expect(setSections).toHaveBeenCalledWith(8, 12, SECTIONS);
 		expect(setStory).not.toHaveBeenCalled();
 	});
 });

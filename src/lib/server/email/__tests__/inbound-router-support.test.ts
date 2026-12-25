@@ -102,6 +102,7 @@ describe('support@ route', () => {
 		expect(stored).toMatchObject([{ status: 'failed', body_text: 'Hello' }]);
 		expect(sendOpsNotice).toHaveBeenCalledOnce();
 		expect(sendOpsNotice.mock.calls[0][0].body).toContain('connection refused');
+		expect(sendOpsNotice.mock.calls[0][0].link.url).toMatch(/\/admin\/inbox$/);
 	});
 
 	it('leaves other addresses alone', async () => {

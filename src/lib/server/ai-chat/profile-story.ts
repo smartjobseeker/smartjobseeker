@@ -14,7 +14,12 @@ import { db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { project_stories } from '#lib/server/db/schema.ts';
 import { createAndGenerateAiChat, instructionsBlock } from './utils';
-import { ensureBaselineVersion, recordVersion, STORY_VERSIONS } from './entity-versions';
+import {
+	keepTextBeforeTurn,
+	latestContent,
+	recordVersion,
+	STORY_VERSIONS
+} from './entity-versions';
 import { parseStarMarkdown, serializeStarMarkdown, type StarFields } from '#lib/interview/star.ts';
 import type { GenerationContextOption } from './generation-context';
 import { CORE_PROFILE_FIELDS } from './profile-fields';
@@ -62,6 +67,8 @@ export async function generateProfileStory(
 	opts?: {
 		mode?: 'generate' | 'advice' | 'review' | 'auto';
 		instructions?: string;
+		/** The text on the row is a removed draft this one takes the place of (`trimVersionsFrom`). */
+		leftByAi?: boolean;
 	}
 ): Promise<{ success: boolean; message: string; text?: string }> {
 	const mode = opts?.mode ?? 'generate';
@@ -92,7 +99,9 @@ export async function generateProfileStory(
 		storyContext: buildStoryContext(story.title, story.category, subject)
 	};
 	if (mode === 'review') {
-		variables.currentStar = currentStar || "(The applicant hasn't written anything yet.)";
+		// The newest version, where the button is: it need not be the text in use.
+		const reviewed = (await latestContent(STORY_VERSIONS, storyId)) ?? currentStar;
+		variables.currentStar = reviewed || "(The applicant hasn't written anything yet.)";
 	} else {
 		variables.additionalContext = instructionsBlock(instructions);
 	}
@@ -174,7 +183,10 @@ export async function generateProfileStory(
 
 	try {
 		// Preserve any pre-AI manual STAR content as a baseline version first.
-		await ensureBaselineVersion(STORY_VERSIONS, storyId, currentStar || null);
+		await keepTextBeforeTurn(STORY_VERSIONS, storyId, currentStar, {
+			leftByAi: opts?.leftByAi,
+			wrote: !!storyMarkdown
+		});
 
 		const commitColumns = (mode === 'generate' || mode === 'auto') && storyMarkdown;
 		await db

@@ -27,9 +27,11 @@ const mockOrderBy = vi.fn().mockImplementation(() => ({
 	limit: mockLimit,
 	then: (res: Resolve, rej: Resolve) => mockOrderByRows().then(res, rej)
 }));
+const mockLock = vi.fn().mockResolvedValue([]);
 const mockSelectWhere = vi.fn().mockImplementation(() => ({
 	orderBy: mockOrderBy,
 	limit: mockLimit,
+	for: mockLock,
 	then: (res: Resolve, rej: Resolve) => mockWhereRows().then(res, rej)
 }));
 // buildConversation joins each turn to the ai_chats row that produced it, so
@@ -43,7 +45,15 @@ vi.mock('#lib/server/db/index.ts', () => ({
 		insert: (...a: unknown[]) => mockInsert(...a),
 		delete: (...a: unknown[]) => mockDelete(...a),
 		update: (...a: unknown[]) => mockUpdate(...a),
-		select: (...a: unknown[]) => mockSelect(...a)
+		select: (...a: unknown[]) => mockSelect(...a),
+		transaction: (work: (tx: unknown) => Promise<unknown>) =>
+			work({
+				insert: (...a: unknown[]) => mockInsert(...a),
+				delete: (...a: unknown[]) => mockDelete(...a),
+				update: (...a: unknown[]) => mockUpdate(...a),
+				select: (...a: unknown[]) => mockSelect(...a),
+				execute: async () => undefined
+			})
 	}
 }));
 
@@ -140,11 +150,13 @@ vi.mock('#lib/server/monitoring/telemetry.ts', () => ({ sendsToLangfuse: () => s
 import {
 	buildConversation,
 	ensureBaselineVersion,
+	keepTextBeforeTurn,
 	LETTER_VERSIONS,
 	QUESTION_VERSIONS,
 	readVersion,
 	recordVersion,
 	recordVersionIfChanged,
+	reviewedContent,
 	deleteVersionEntry,
 	scoreVersionUse,
 	SentVersionError,
@@ -335,7 +347,8 @@ describe('entity-versions engine', () => {
 				existed: true,
 				removedSource: 'ai_revision',
 				aiChatId: 88,
-				remainingContent: 'v2'
+				remainingContent: 'v2',
+				leftByAi: false
 			});
 			// The ai_chat lookup filters out rows that carry none — a manual save
 			// records a version with no chat, and taking its null would reset the
@@ -345,6 +358,18 @@ describe('entity-versions engine', () => {
 					and: expect.arrayContaining([{ isNotNull: 'sv.chat' }])
 				})
 			);
+		});
+
+		it.each([
+			[true, ['ai_generation']],
+			[true, ['ai_generation', 'ai_revision']],
+			[false, ['ai_generation', 'manual_edit']],
+			[false, []]
+		])('says %s to the row holding only what an AI wrote, after %j', async (left, sources) => {
+			mockLimit.mockResolvedValueOnce([{ id: 12, source: 'ai_generation' }]); // target
+			mockWhereRows.mockResolvedValueOnce(sources.map((source) => ({ source })));
+			const res = await trimVersionsFrom(STORY_VERSIONS, 4, 12);
+			expect(res).toMatchObject({ remainingContent: null, leftByAi: left });
 		});
 
 		it('reports a missing target without deleting anything', async () => {
@@ -463,7 +488,7 @@ describe('entity-versions engine', () => {
 		/** Not blank, and not an app's version that nobody has used or marked. */
 		const MAY_BE_TEXT = {
 			and: [
-				{ ne: ['qv.content', ''] },
+				{ sql: "btrim(qv.content,  \t\r\n) <> ''" },
 				{
 					or: [{ eq: ['qv.waiting', false] }, { eq: ['qv.final', true] }, { isNotNull: 'qv.sent' }]
 				}
@@ -545,6 +570,17 @@ describe('entity-versions engine', () => {
 			);
 		});
 
+		// What it is for is in texts/__tests__/live-text-db.test.ts, which needs a database.
+		it('holds the row before it reads which version is the text', async () => {
+			mockLock.mockClear();
+			mockOrderBy.mockClear();
+			await syncLiveText(QUESTION_VERSIONS, 7);
+			expect(mockLock).toHaveBeenCalledWith('no key update');
+			expect(mockLock.mock.invocationCallOrder[0]).toBeLessThan(
+				mockOrderBy.mock.invocationCallOrder[0]
+			);
+		});
+
 		it('never touches a letter that is a cheat sheet, or a kind without marks', async () => {
 			mockLimit.mockResolvedValueOnce([{ content: 'Dear' }]);
 			await syncLiveText(LETTER_VERSIONS, 4);
@@ -587,6 +623,7 @@ describe('entity-versions engine', () => {
 				.mockResolvedValueOnce([]) // no version with a text
 				.mockResolvedValueOnce([{ text: 'Pasted.' }]) // what the row says
 				.mockResolvedValueOnce([]) // still none, so it becomes one
+				.mockResolvedValueOnce([]) // and none was made while it waited for its turn
 				.mockResolvedValueOnce([{ content: 'Pasted.' }]);
 			await deleteVersionEntry(QUESTION_VERSIONS, 7, 20, {
 				scope: 'turn',
@@ -629,6 +666,44 @@ describe('entity-versions engine', () => {
 		});
 	});
 
+	describe('reviewedContent', () => {
+		it.each([
+			['a review', 'review', 'ai_advice', 'The newest'],
+			['the text written from a review', 'apply_advice', 'ai_review', 'The newest'],
+			['the text written from advice', 'apply_advice', 'ai_advice', null],
+			['a change', 'feedback', 'ai_review', null],
+			['a change without a mode', undefined, 'ai_review', null]
+		] as const)('for %s', async (_, mode, lastSource, expected) => {
+			mockLimit.mockResolvedValue([{ source: lastSource, content: 'The newest' }]);
+			expect(await reviewedContent(STORY_VERSIONS, 4, mode)).toBe(expected);
+		});
+	});
+
+	describe('keepTextBeforeTurn', () => {
+		const inserted = () => mockInsertValues.mock.calls.map(([row]) => row);
+
+		it('makes a removed draft the AI’s version again when the turn wrote nothing', async () => {
+			await keepTextBeforeTurn(STORY_VERSIONS, 4, 'The draft.', { leftByAi: true, wrote: false });
+			expect(inserted()).toEqual([
+				expect.objectContaining({ story: 4, content: 'The draft.', source: 'ai_generation' })
+			]);
+		});
+
+		it('leaves it out when a new draft takes its place, or something was saved meanwhile', async () => {
+			await keepTextBeforeTurn(STORY_VERSIONS, 4, 'The draft.', { leftByAi: true, wrote: true });
+			mockLimit.mockResolvedValueOnce([{ content: 'Typed meanwhile.' }]);
+			await keepTextBeforeTurn(STORY_VERSIONS, 4, 'The draft.', { leftByAi: true, wrote: false });
+			expect(inserted()).toEqual([]);
+		});
+
+		it('keeps any other text as the applicant’s own', async () => {
+			await keepTextBeforeTurn(STORY_VERSIONS, 4, 'Typed.', { wrote: true });
+			expect(inserted()).toEqual([
+				expect.objectContaining({ story: 4, content: 'Typed.', source: 'manual_edit' })
+			]);
+		});
+	});
+
 	describe('ensureBaselineVersion', () => {
 		it('inserts a baseline when content exists and there are no versions yet', async () => {
 			mockLimit.mockResolvedValueOnce([]); // no existing versions
@@ -642,9 +717,41 @@ describe('entity-versions engine', () => {
 			);
 		});
 
+		it('goes before advice that is there already, so deleting that leaves the text', async () => {
+			const date_created = new Date('2026-12-01T10:00:00Z');
+			const advice = { question: 5, content: null, source: 'ai_advice', ai_chat: 7 };
+			mockLimit.mockResolvedValueOnce([]);
+			mockOrderByRows.mockResolvedValueOnce([
+				{ id: 11, date_created, ai_feedback: 'First', ...advice },
+				{ id: 12, date_created, ai_feedback: 'Second', ...advice }
+			]);
+			await ensureBaselineVersion(QUESTION_VERSIONS, 5, 'original answer');
+
+			expect(mockDeleteWhere).toHaveBeenCalledWith({ inArray: ['qv.id', [11, 12]] });
+			expect(mockInsertValues.mock.calls.map(([row]) => row)).toEqual([
+				{ question: 5, content: 'original answer', source: 'manual_edit', date_created },
+				{ date_created, ai_feedback: 'First', ...advice },
+				{ date_created, ai_feedback: 'Second', ...advice }
+			]);
+		});
+
+		it('leaves a version that waits in its place, since requests name it by id', async () => {
+			mockLimit.mockResolvedValueOnce([]);
+			mockOrderByRows.mockResolvedValueOnce([{ id: 11, content: 'From an app', waiting: true }]);
+			await ensureBaselineVersion(QUESTION_VERSIONS, 5, 'original answer');
+			expect(mockDelete).not.toHaveBeenCalled();
+			expect(mockInsertValues).toHaveBeenCalledTimes(1);
+		});
+
 		it('does nothing when a version already exists', async () => {
 			mockLimit.mockResolvedValueOnce([{ id: 1 }]); // a version is already present
 			await ensureBaselineVersion(LETTER_VERSIONS, 9, 'already versioned');
+			expect(mockInsert).not.toHaveBeenCalled();
+		});
+
+		it('does nothing when another write made the baseline while this one waited', async () => {
+			mockLimit.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 1 }]);
+			await ensureBaselineVersion(QUESTION_VERSIONS, 5, 'original answer');
 			expect(mockInsert).not.toHaveBeenCalled();
 		});
 

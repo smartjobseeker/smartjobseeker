@@ -169,6 +169,7 @@ want, tell them to use the status control on the page.`,
 			: replaced;
 	},
 	guardedKeys: DETAIL_FIELDS,
+	waitingRequests: 'merge',
 	leftoverNote: (previous) => leftUnmarkedNote(previous.sent_marks),
 
 	/**

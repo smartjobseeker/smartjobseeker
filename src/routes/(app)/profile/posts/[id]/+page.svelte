@@ -15,6 +15,7 @@
 	import MediaUpload from '#lib/components/MediaUpload.svelte';
 	import { refreshAfterSave, textEditor, turnLabels } from '../../../components/text-editor';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
+	import { followStored } from '#lib/utils/follow-stored.ts';
 	import ConfirmModal from '../../components/ConfirmModal.svelte';
 	import PostImages from './PostImages.svelte';
 
@@ -24,10 +25,9 @@
 	let postId = $derived(data.post.id);
 	let conversation = $derived(data.conversation);
 
-	// The details form is seeded from the post and re-seeded when the server's
-	// copy changes underneath it (an AI turn naming an unnamed post, a save),
-	// the way the cheat sheet's title follows its row. Seeded once per value so
-	// typing is never overwritten by a refresh that changed nothing.
+	// The details form is seeded from the post and follows the server's copy when
+	// that changes underneath it (an AI turn naming an unnamed post, a save),
+	// except in a field the user is changing.
 	function seed() {
 		const p = data.post;
 		return {
@@ -50,15 +50,28 @@
 		};
 	}
 	let details = $state(untrack(seed));
-	let seededFrom = untrack(() => JSON.stringify(seed()));
+	let known = untrack(seed);
+	let knownId = untrack(() => data.post.id);
 	$effect(() => {
 		const next = seed();
-		const key = JSON.stringify(next);
-		if (key !== seededFrom) {
-			seededFrom = key;
-			details = next;
-		}
+		// Another post on the same page: nothing typed belongs to it.
+		const samePost = data.post.id === knownId;
+		details = samePost ? untrack(() => followStored({ ...details }, known, next)) : next;
+		known = next;
+		knownId = data.post.id;
 	});
+
+	/** After a save the fields show what was stored, such as an address made unique. */
+	function saveDetails() {
+		const sent = { ...details };
+		const id = data.post.id;
+		const refresh = refreshAfterSave();
+		return async (submit: Parameters<typeof refresh>[0] & { result: { type: string } }) => {
+			await refresh(submit);
+			if (submit.result.type !== 'success' || data.post.id !== id) return;
+			details = followStored({ ...details }, sent, seed());
+		};
+	}
 
 	let confirmDelete = $state(false);
 
@@ -77,7 +90,6 @@
 		id: () => post.id,
 		page: (id) => `/profile/posts/${id}`,
 		noun: () => 'post',
-		conversation: () => conversation,
 		aiChatId: () => post.ai_chat_id
 	});
 </script>
@@ -223,7 +235,7 @@
 
 	<!-- Details -->
 	<Card padding="md">
-		<form method="POST" action="?/saveDetails" use:enhance={refreshAfterSave} class="space-y-4">
+		<form method="POST" action="?/saveDetails" use:enhance={saveDetails} class="space-y-4">
 			<div>
 				<label
 					for="post-title"

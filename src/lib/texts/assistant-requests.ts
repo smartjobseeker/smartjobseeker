@@ -15,7 +15,7 @@ export type AssistantRequest = 'draft' | 'advice' | 'review';
  */
 export function readyTo(noun: string): string {
 	if (noun === 'post') return 'ready to publish';
-	return noun === 'story' || noun.endsWith('cheat sheet') ? 'ready to use' : 'ready to send';
+	return noun === 'story' || noun.endsWith('sheet') ? 'ready to use' : 'ready to send';
 }
 
 const REQUESTS: Record<AssistantRequest, (noun: string) => string> = {

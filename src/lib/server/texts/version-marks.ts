@@ -2,7 +2,7 @@
  * Setting the marks on the versions of a letter or an answer: final and sent.
  * What they mean is in `$lib/texts/text-marks.ts`.
  */
-import { and, asc, eq, gt, ne, or } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, ne, or } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { application_letters, application_questions } from '#lib/server/db/schema.ts';
 import {
@@ -81,6 +81,29 @@ async function decide(vt: VersionBinding, entityId: number, versionId: number): 
 }
 
 /**
+ * Take `decide` back for these versions, for an undo. One that is final or was
+ * sent has been decided on since.
+ */
+export async function leaveUndecided(
+	vt: VersionBinding,
+	entityId: number,
+	versionIds: number[]
+): Promise<void> {
+	if (versionIds.length === 0) return;
+	await db
+		.update(vt.table)
+		.set({ undecided: true })
+		.where(
+			and(
+				eq(vt.fk, entityId),
+				inArray(vt.id, versionIds),
+				eq(vt.table.final, false),
+				isNull(vt.table.sent_on)
+			)
+		);
+}
+
+/**
  * Set one mark on one version of a text. `versionId` null is whichever version
  * is the text now; a row without any gets its text as the first one. False
  * when there is no such version with a text. `sentOn` is the day for "sent",
@@ -113,7 +136,11 @@ export async function markVersion(
 					? { final: false }
 					: mark === 'accepted'
 						? { waiting: false }
-						: { sent_on: mark === 'sent' ? sentOn : null }
+						: mark === 'sent'
+							? { sent_on: sentOn }
+							: // Their word on it, also where it was never marked: "Did it go out
+								// like this?" is not asked again.
+								{ sent_on: null, undecided: false }
 			)
 			.where(and(eq(vt.fk, entityId), eq(vt.id, version.id)));
 		await syncLiveText(vt, entityId);

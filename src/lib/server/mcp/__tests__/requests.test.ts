@@ -87,6 +87,17 @@ vi.mock('#lib/server/ai-chat/capabilities.ts', () => ({
 		// One state, not a patch: nothing is carried into it.
 		edit_match_config: { title: 'Change the match settings', writesOneState: true },
 		delete_work_experience_project: { title: 'Delete this role project', irreversible: true },
+		// Both have a before-image, which alone would keep them from folding.
+		edit_application_details: {
+			title: 'Correct the application',
+			beforeImage: () => {},
+			waitingRequests: 'merge'
+		},
+		add_letter_version: {
+			title: 'Write a new version',
+			beforeImage: () => {},
+			waitingRequests: 'replace'
+		},
 		add_work_experience_technology: { title: 'Add a role technology', parent }
 	},
 	// The real comparison is canonical JSON per key; plain JSON is enough here.
@@ -768,6 +779,27 @@ describe('createRequest, with requests already waiting on the entry', () => {
 			expect(filed).toMatchObject({ replaced: [100], carried: [], overlapping: [101] });
 			expect(state.inserts[0].fields).toEqual({ 'match.a': 3 });
 		});
+	});
+
+	it('replaces a version that waits for the same text, its note included', async () => {
+		state.rows = [waiting(100, { letter_content: 'Dear team', letter_note: 'Shorter.' })];
+
+		const filed = await ask({ letter_content: 'Hello' }, { capability: 'add_letter_version' });
+
+		expect(filed).toMatchObject({ replaced: [100], carried: [], overlapping: [] });
+		expect(state.inserts[0].fields).toEqual({ letter_content: 'Hello' });
+	});
+
+	it('merges two requests for the details of one application', async () => {
+		state.rows = [waiting(100, { 'work_experience.title': 'Lead Engineer' })];
+
+		const filed = await ask(
+			{ 'work_experience.summary': 'c' },
+			{ capability: 'edit_application_details' }
+		);
+
+		expect(filed.replaced).toEqual([100]);
+		expect(filed.carried).toEqual([{ id: 100, fields: ['work_experience.title'] }]);
 	});
 
 	it('never treats two adds as a draft and its revision', async () => {

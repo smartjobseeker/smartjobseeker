@@ -48,6 +48,7 @@
 		{ value: 'all', label: 'All' },
 		{ value: 'active', label: 'Active' },
 		{ value: 'action', label: 'Needs Action' },
+		{ value: 'interviews', label: 'Upcoming Interviews' },
 		...(data.snoozedCount > 0
 			? [{ value: 'snoozed', label: `Snoozed (${data.snoozedCount})` }]
 			: []),

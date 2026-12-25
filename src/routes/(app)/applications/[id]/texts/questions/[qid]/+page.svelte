@@ -51,7 +51,6 @@
 		page: (id) => `/applications/${appId}/texts/questions/${id}`,
 		noun: () => 'answer',
 		marks: () => true,
-		conversation: () => conversation,
 		aiChatId: () => question.ai_chat_id
 	});
 </script>

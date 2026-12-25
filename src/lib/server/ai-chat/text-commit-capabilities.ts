@@ -53,14 +53,17 @@
  */
 
 import { buildConversation, readVersion, scoreVersionUse } from './entity-versions';
-import { markVersion, setFinalVersion } from '#lib/server/texts/version-marks.ts';
+import { leaveUndecided, markVersion, setFinalVersion } from '#lib/server/texts/version-marks.ts';
 import {
+	restoreText,
 	TEXT_KINDS,
 	TEXT_KIND_NAMES,
+	textPartsImage,
 	readOwnedText,
 	type TextKind
 } from '#lib/server/texts/profile-texts.ts';
 import { normalizeForKind } from './text-version-capabilities';
+import { APP_SOURCE } from '#lib/texts/text-marks.ts';
 import { sameText } from '#lib/utils/same-text.ts';
 import type { VersionSource } from './entity-versions';
 import type {
@@ -103,6 +106,8 @@ interface TrailEntry {
 	chars: number;
 	source: VersionSource;
 	at: string | null;
+	/** An AI wrote it and the applicant has not used or marked it. */
+	undecided?: boolean;
 }
 
 /**
@@ -143,7 +148,8 @@ async function currentState(
 		id: entry.versionId,
 		chars: (entry.content ?? '').length,
 		source: entry.type,
-		at: entry.date ? entry.date.toISOString() : null
+		at: entry.date ? entry.date.toISOString() : null,
+		...(entry.undecided ? { undecided: true } : {})
 	}));
 
 	if (row.marks) {
@@ -322,14 +328,29 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 		 * after, stored because the feed renders from a saved row and has no
 		 * database to resolve an id against. See `describeChanges`.
 		 */
-		beforeImage: async (target, current, _actor, fields) => {
+		beforeImage: async (target, current, actor, fields) => {
 			const versionId = Number(fields[field]);
 			const version = await readVersion(def.versions, target.id, versionId);
 
 			return {
 				text: typeof current.text === 'string' ? current.text : '',
 				// Which one was final, for the undo to give the mark back to.
-				...(current.marks ? { final_version_id: current[field] ?? null } : {}),
+				// And which were still an AI's word, of those that marking it settles
+				// (`decide` in version-marks.ts).
+				...(current.marks
+					? {
+							final_version_id: current[field] ?? null,
+							undecided_version_ids: (current.versions as TrailEntry[])
+								.filter(
+									(entry) =>
+										entry.undecided &&
+										(entry.id === versionId ||
+											(entry.id > versionId && entry.source !== APP_SOURCE))
+								)
+								.map((entry) => entry.id)
+						}
+					: {}),
+				...(await textPartsImage(def, target.id, actor.profileId)),
 				version_text: version?.content ?? '',
 				version_id: versionId
 			};
@@ -397,6 +418,10 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 				const before = previous.final_version_id;
 				if (typeof before === 'number' || before === null) {
 					await setFinalVersion(def.versions, target.id, before);
+					const undecided = previous.undecided_version_ids;
+					if (Array.isArray(undecided)) {
+						await leaveUndecided(def.versions, target.id, undecided.map(Number));
+					}
 					return;
 				}
 				// Recorded before versions had marks: the one saying what it said.
@@ -407,7 +432,7 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 				await setFinalVersion(def.versions, target.id, said.versionId);
 				return;
 			}
-			await def.setText(target.id, actor.profileId, text || null);
+			await restoreText(def, target.id, actor.profileId, previous, text || null);
 		}
 
 		// No `appliedNote`. That sentence is what MCP prints when a write lands

@@ -18,8 +18,9 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     services:
-      # For the migration check below. Matches the server version dev and
-      # preview run, since the thing being checked is DDL behaviour.
+      # For the migration check below and the *-db.test.ts files, which skip
+      # without one. Matches the server version dev and preview run, since the
+      # thing being checked is DDL behaviour.
       postgres:
         image: postgres:15
         env:
@@ -38,6 +39,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: ./scripts/ci/test.sh
+        env:
+          SJS_POSTGRES_URL_HOST: postgres://postgres:postgres@localhost:5432/postgres
       # Runs in the same job to reuse the install test.sh just did. It gated on
       # an error count while a backlog was worked off, and reached zero on
       # 2026-09-24, so any error fails now; the script has the history.
