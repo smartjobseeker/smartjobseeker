@@ -114,6 +114,7 @@ export function chatThread({
 			await restoring;
 			if (!sending) await send(message);
 			else if (!input.trim()) input = message;
+			else errorMsg = 'Your assistant is still answering. Ask for this again when it is done.';
 		});
 	});
 
