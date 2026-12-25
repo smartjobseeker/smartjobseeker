@@ -43,7 +43,12 @@ vi.mock('#lib/server/db/index.ts', () => ({
 		insert: (...a: unknown[]) => mockInsert(...a),
 		delete: (...a: unknown[]) => mockDelete(...a),
 		update: (...a: unknown[]) => mockUpdate(...a),
-		select: (...a: unknown[]) => mockSelect(...a)
+		select: (...a: unknown[]) => mockSelect(...a),
+		transaction: (work: (tx: unknown) => Promise<unknown>) =>
+			work({
+				insert: (...a: unknown[]) => mockInsert(...a),
+				delete: (...a: unknown[]) => mockDelete(...a)
+			})
 	}
 }));
 
@@ -640,6 +645,32 @@ describe('entity-versions engine', () => {
 					source: 'manual_edit'
 				})
 			);
+		});
+
+		it('goes before advice that is there already, so deleting that leaves the text', async () => {
+			const date_created = new Date('2026-12-01T10:00:00Z');
+			const advice = { question: 5, content: null, source: 'ai_advice', ai_chat: 7 };
+			mockLimit.mockResolvedValueOnce([]);
+			mockOrderByRows.mockResolvedValueOnce([
+				{ id: 11, date_created, ai_feedback: 'First', ...advice },
+				{ id: 12, date_created, ai_feedback: 'Second', ...advice }
+			]);
+			await ensureBaselineVersion(QUESTION_VERSIONS, 5, 'original answer');
+
+			expect(mockDeleteWhere).toHaveBeenCalledWith({ inArray: ['qv.id', [11, 12]] });
+			expect(mockInsertValues.mock.calls.map(([row]) => row)).toEqual([
+				{ question: 5, content: 'original answer', source: 'manual_edit', date_created },
+				{ date_created, ai_feedback: 'First', ...advice },
+				{ date_created, ai_feedback: 'Second', ...advice }
+			]);
+		});
+
+		it('leaves a version that waits in its place, since requests name it by id', async () => {
+			mockLimit.mockResolvedValueOnce([]);
+			mockOrderByRows.mockResolvedValueOnce([{ id: 11, content: 'From an app', waiting: true }]);
+			await ensureBaselineVersion(QUESTION_VERSIONS, 5, 'original answer');
+			expect(mockDelete).not.toHaveBeenCalled();
+			expect(mockInsertValues).toHaveBeenCalledTimes(1);
 		});
 
 		it('does nothing when a version already exists', async () => {

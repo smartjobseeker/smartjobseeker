@@ -450,6 +450,9 @@ export async function summarizeMarks(
  * there is no content, or when a version with a text already exists: advice asked
  * for before the text was typed is a turn, and holds nothing of it. Nor does a
  * version that is waiting (`canBeText`).
+ *
+ * It goes before turns that hold no text. A delete takes everything after it, so
+ * behind an old advice turn the user's own text would go along with the advice.
  * Call this before recording an AI/manual version on a pre-existing entity.
  */
 export async function ensureBaselineVersion(
@@ -464,11 +467,43 @@ export async function ensureBaselineVersion(
 		.where(and(eq(vt.fk, entityId), canBeText(vt)))
 		.limit(1);
 	if (existing.length > 0) return;
-	await recordVersion(vt, {
-		entityId,
-		content: existingContent,
-		source: 'manual_edit'
+
+	const turns: Record<string, unknown>[] = await db
+		.select()
+		.from(vt.table)
+		.where(eq(vt.fk, entityId))
+		.orderBy(asc(vt.id));
+	// A version keeps its id, which a draft or a waiting request can name. A turn
+	// without a text is named by nothing, so those are written again behind this one.
+	const movable = turns.every((turn) => !String(turn.content ?? '').trim());
+	if (turns.length === 0 || !movable) {
+		await recordVersion(vt, {
+			entityId,
+			content: existingContent,
+			source: 'manual_edit'
+		});
+		return;
+	}
+	await db.transaction(async (tx) => {
+		await tx.delete(vt.table).where(
+			inArray(
+				vt.id,
+				turns.map((turn) => turn.id)
+			)
+		);
+		// One row at a time: the order of the trail is the order of the ids.
+		const rows = [
+			{
+				[vt.fkName]: entityId,
+				content: existingContent,
+				source: 'manual_edit',
+				date_created: turns[0].date_created
+			},
+			...turns.map(({ id: _id, ...turn }) => turn)
+		];
+		for (const row of rows) await tx.insert(vt.table).values(row);
 	});
+	await syncLiveText(vt, entityId);
 }
 
 /**
