@@ -109,9 +109,14 @@ export async function importTextHistory(
 	history: unknown
 ): Promise<void> {
 	const { table, parent, list } = HISTORY[kind];
-	for (const version of listOf(history)) {
-		const values = restored(table, list, version);
+	const versions: Record<string, unknown>[] = listOf(history).map((version) =>
+		restored(table, list, version)
+	);
+	// Only a file changed by hand has two final ones, which the table refuses.
+	const lastFinal = versions.findLastIndex((values) => values.final === true);
+	for (const [i, values] of versions.entries()) {
 		if (Object.keys(values).length === 0) continue;
+		if (values.final === true && i !== lastFinal) values.final = false;
 		await dbDirect.insert(table).values({
 			// Who wrote a version is required; one that does not say was the person.
 			source: 'manual',
