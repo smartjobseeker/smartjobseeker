@@ -55,8 +55,10 @@
 import { buildConversation, readVersion, scoreVersionUse } from './entity-versions';
 import { leaveUndecided, markVersion, setFinalVersion } from '#lib/server/texts/version-marks.ts';
 import {
+	restoreText,
 	TEXT_KINDS,
 	TEXT_KIND_NAMES,
+	textPartsImage,
 	readOwnedText,
 	type TextKind
 } from '#lib/server/texts/profile-texts.ts';
@@ -326,7 +328,7 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 		 * after, stored because the feed renders from a saved row and has no
 		 * database to resolve an id against. See `describeChanges`.
 		 */
-		beforeImage: async (target, current, _actor, fields) => {
+		beforeImage: async (target, current, actor, fields) => {
 			const versionId = Number(fields[field]);
 			const version = await readVersion(def.versions, target.id, versionId);
 
@@ -348,6 +350,7 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 								.map((entry) => entry.id)
 						}
 					: {}),
+				...(await textPartsImage(def, target.id, actor.profileId)),
 				version_text: version?.content ?? '',
 				version_id: versionId
 			};
@@ -429,7 +432,7 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 				await setFinalVersion(def.versions, target.id, said.versionId);
 				return;
 			}
-			await def.setText(target.id, actor.profileId, text || null);
+			await restoreText(def, target.id, actor.profileId, previous, text || null);
 		}
 
 		// No `appliedNote`. That sentence is what MCP prints when a write lands

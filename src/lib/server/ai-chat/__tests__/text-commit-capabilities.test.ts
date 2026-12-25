@@ -36,6 +36,16 @@ let trail: {
 /** Whether the row's versions carry marks, as a letter's and an answer's do. */
 let marks = false;
 
+/** A story's columns, one of them with a line that reads as the next heading. */
+const SECTIONS = {
+	situation: 'It broke.',
+	task: null,
+	action: 'I asked for each step:\nResult:\nwhat it gave',
+	result: 'It held.',
+	reflection: null
+};
+const writeParts = vi.fn(async () => {});
+
 /** Every `setText` this suite provoked. */
 const written: { kind: string; id: number; profileId: number; content: string | null }[] = [];
 
@@ -47,7 +57,8 @@ vi.mock('#lib/server/texts/profile-texts.ts', async (importOriginal) => {
 		setText: (id: number, profileId: number, content: string | null) => {
 			written.push({ kind, id, profileId, content });
 			return Promise.resolve();
-		}
+		},
+		...(kind === 'story' ? { parts: { read: async () => SECTIONS, write: writeParts } } : {})
 	});
 
 	return {
@@ -382,6 +393,21 @@ describe('revert', () => {
 		// rather than refuse.
 		await sheet().revert!(SHEET, { text: '' }, ACTOR);
 		expect(written).toEqual([{ kind: 'cheat_sheet', id: 62, profileId: 12, content: null }]);
+	});
+
+	it('puts each section of a story back where it was', async () => {
+		const story = TEXT_COMMIT_CAPABILITIES.use_story_version;
+		committed = 'the old one';
+		trail = [version(4, '## Situation\nthe new one')];
+		const state = await story.current(SHEET, ACTOR);
+		const previous = await story.beforeImage!(SHEET, state, ACTOR, { story_version_id: 4 });
+		await story.revert!(SHEET, previous, ACTOR);
+		expect(writeParts).toHaveBeenCalledWith(62, 12, SECTIONS);
+		expect(written).toEqual([]);
+
+		// Recorded before the sections were kept.
+		await story.revert!(SHEET, { text: 'the old one' }, ACTOR);
+		expect(written).toMatchObject([{ kind: 'story', content: 'the old one' }]);
 	});
 
 	it('refuses a log row it cannot read rather than writing the current text back', async () => {

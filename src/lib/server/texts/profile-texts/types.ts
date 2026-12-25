@@ -310,7 +310,19 @@ export interface TextKindDef {
 	 * (text-page.ts) is the original of that rule and calls this.
 	 */
 	setText(id: number, profileId: number, content: string | null): Promise<void>;
+
+	/**
+	 * What the row holds, column by column, for an undo of `setText`. Only for a
+	 * kind whose text is assembled from several: a line like "Result:" in the
+	 * middle of one section starts another when the text is taken apart again.
+	 */
+	parts?: {
+		read(id: number, profileId: number): Promise<TextParts | null>;
+		write(id: number, profileId: number, parts: TextParts): Promise<void>;
+	};
 }
+
+export type TextParts = Record<string, string | null>;
 
 /**
  * A kind that carries a create, which is what TEXT_CREATE_KIND_NAMES lists.

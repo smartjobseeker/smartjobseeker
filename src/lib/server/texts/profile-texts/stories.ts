@@ -9,9 +9,33 @@ import { parseStarMarkdown, serializeStarMarkdown } from '#lib/interview/star.ts
 import { touchProfile } from '#lib/server/profile/touch-profile.ts';
 import { storySubjectOptions } from '#lib/server/profile/project-stories.ts';
 import { STORY_SUBJECT_KINDS } from '#lib/server/validation/api-schemas.ts';
-import { type CreatableKindDef, TITLE_MAX, nextSort } from './types';
+import { type CreatableKindDef, type TextParts, TITLE_MAX, nextSort } from './types';
 
 const NEWEST_STORIES = [desc(project_stories.id)];
+
+const SECTION_COLUMNS = {
+	situation: true,
+	task: true,
+	action: true,
+	result: true,
+	reflection: true
+} as const;
+
+async function writeSections(id: number, profileId: number, sections: TextParts): Promise<void> {
+	await db
+		.update(project_stories)
+		.set({
+			situation: sections.situation ?? null,
+			task: sections.task ?? null,
+			action: sections.action ?? null,
+			result: sections.result ?? null,
+			reflection: sections.reflection ?? null,
+			date_updated: new Date()
+		})
+		.where(and(eq(project_stories.id, id), eq(project_stories.profile_id, profileId)));
+
+	await touchProfile(profileId, { printed: false });
+}
 
 /**
  * A story's committed text is assembled, not stored.
@@ -35,11 +59,7 @@ export const storyKind: CreatableKindDef = {
 			columns: {
 				id: true,
 				title: true,
-				situation: true,
-				task: true,
-				action: true,
-				result: true,
-				reflection: true
+				...SECTION_COLUMNS
 			},
 			orderBy: NEWEST_STORIES,
 			limit: opts.limit
@@ -58,11 +78,7 @@ export const storyKind: CreatableKindDef = {
 			columns: {
 				id: true,
 				title: true,
-				situation: true,
-				task: true,
-				action: true,
-				result: true,
-				reflection: true
+				...SECTION_COLUMNS
 			}
 		});
 		if (!row) return null;
@@ -127,23 +143,17 @@ export const storyKind: CreatableKindDef = {
 		}
 	},
 
-	setText: async (id, profileId, content) => {
-		// The one kind with no column to write. Parsed back into its five, which is
-		// the exact inverse of the `serializeStarMarkdown` its reads go out through
-		// — so a version committed here round-trips to the text it was taken from.
-		const star = parseStarMarkdown(content);
-		await db
-			.update(project_stories)
-			.set({
-				situation: star.situation,
-				task: star.task,
-				action: star.action,
-				result: star.result,
-				reflection: star.reflection,
-				date_updated: new Date()
-			})
-			.where(eq(project_stories.id, id));
+	// The one kind with no column to write. Parsed back into its five, which is
+	// the exact inverse of the `serializeStarMarkdown` its reads go out through
+	// — so a version committed here round-trips to the text it was taken from.
+	setText: (id, profileId, content) => writeSections(id, profileId, parseStarMarkdown(content)),
 
-		await touchProfile(profileId, { printed: false });
+	parts: {
+		read: async (id, profileId) =>
+			(await db.query.project_stories.findFirst({
+				where: and(eq(project_stories.id, id), eq(project_stories.profile_id, profileId)),
+				columns: SECTION_COLUMNS
+			})) ?? null,
+		write: writeSections
 	}
 };

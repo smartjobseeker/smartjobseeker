@@ -68,6 +68,7 @@ import { PLACEHOLDER_TITLES } from './unnamed';
 import {
 	type TextKind,
 	type TextKindDef,
+	type TextParts,
 	type CreatableTextKind,
 	type CreatableKindDef,
 	TITLE_MAX,
@@ -360,3 +361,27 @@ export function readOwnedText(
 }
 
 export type { TextRow };
+
+/** The before-image's part for `restoreText`: nothing for a kind with one column. */
+export async function textPartsImage(
+	def: TextKindDef,
+	id: number,
+	profileId: number
+): Promise<{ text_parts?: TextParts }> {
+	const parts = await def.parts?.read(id, profileId);
+	return parts ? { text_parts: parts } : {};
+}
+
+/** Undo a `setText`: the columns as they were, or the text where none were recorded. */
+export async function restoreText(
+	def: TextKindDef,
+	id: number,
+	profileId: number,
+	previous: Record<string, unknown>,
+	text: string | null
+): Promise<void> {
+	const parts = previous.text_parts;
+	if (def.parts && parts && typeof parts === 'object') {
+		await def.parts.write(id, profileId, parts as TextParts);
+	} else await def.setText(id, profileId, text);
+}
