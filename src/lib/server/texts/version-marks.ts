@@ -2,7 +2,7 @@
  * Setting the marks on the versions of a letter or an answer: final and sent.
  * What they mean is in `$lib/texts/text-marks.ts`.
  */
-import { and, asc, eq, gt, ne, or } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, ne, or } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { application_letters, application_questions } from '#lib/server/db/schema.ts';
 import {
@@ -78,6 +78,29 @@ async function decide(vt: VersionBinding, entityId: number, versionId: number): 
 		.update(vt.table)
 		.set({ undecided: false })
 		.where(and(eq(vt.fk, entityId), or(eq(vt.id, versionId), passedOver)));
+}
+
+/**
+ * Take `decide` back for these versions, for an undo. One that is final or was
+ * sent has been decided on since.
+ */
+export async function leaveUndecided(
+	vt: VersionBinding,
+	entityId: number,
+	versionIds: number[]
+): Promise<void> {
+	if (versionIds.length === 0) return;
+	await db
+		.update(vt.table)
+		.set({ undecided: true })
+		.where(
+			and(
+				eq(vt.fk, entityId),
+				inArray(vt.id, versionIds),
+				eq(vt.table.final, false),
+				isNull(vt.table.sent_on)
+			)
+		);
 }
 
 /**

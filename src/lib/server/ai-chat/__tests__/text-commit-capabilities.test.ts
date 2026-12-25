@@ -30,6 +30,7 @@ let trail: {
 	content: string | null;
 	date: Date | null;
 	final?: boolean;
+	undecided?: boolean;
 }[] = [];
 
 /** Whether the row's versions carry marks, as a letter's and an answer's do. */
@@ -84,7 +85,11 @@ vi.mock('../entity-versions', async (importOriginal) => {
 	};
 });
 
-const marking = vi.hoisted(() => ({ markVersion: vi.fn(), setFinalVersion: vi.fn() }));
+const marking = vi.hoisted(() => ({
+	markVersion: vi.fn(),
+	setFinalVersion: vi.fn(),
+	leaveUndecided: vi.fn()
+}));
 vi.mock('#lib/server/texts/version-marks.ts', () => marking);
 
 const { TEXT_COMMIT_CAPABILITIES, TEXT_COMMIT_CAPABILITY_NAMES, isTextCommitCapability } =
@@ -431,5 +436,22 @@ describe('a letter, whose versions are marked final', () => {
 		await letter.revert!(SHEET, { text: 'what the sheet says now' }, ACTOR);
 		expect(marking.setFinalVersion.mock.calls.map((call) => call[2])).toEqual([1, null, 1]);
 		expect(written).toEqual([]);
+	});
+
+	it('leaves a version undecided again on undo, as it was before the approval', async () => {
+		trail = [
+			version(1, 'mine', 'manual_edit'),
+			{ ...version(3, 'an earlier try'), undecided: true },
+			{ ...version(4, 'the new wording'), undecided: true },
+			{ ...version(5, 'the assistant’s', 'ai_revision'), undecided: true },
+			{ ...version(6, 'an app’s later one'), undecided: true }
+		];
+		const state = await stateFor('use_letter_version');
+		const before = await letter.beforeImage!(SHEET, state, ACTOR, ask);
+		// Marking 4 final settles 4, and 5 which it was chosen over.
+		expect(before.undecided_version_ids).toEqual([4, 5]);
+
+		await letter.revert!(SHEET, before, ACTOR);
+		expect(marking.leaveUndecided.mock.calls[0].slice(1)).toEqual([62, [4, 5]]);
 	});
 });
