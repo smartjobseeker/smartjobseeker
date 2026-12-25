@@ -112,13 +112,18 @@
 	let replacing = $state<((yes: boolean) => void) | null>(null);
 	/** Whether a version may be used: asks first when something typed here would go. */
 	export function mayReplace(): Promise<boolean> {
-		if (!draft.active) return Promise.resolve(true);
+		if (!draft.active && !dirty) return Promise.resolve(true);
 		return new Promise((answer) => {
 			replacing = (yes) => {
 				replacing = null;
 				answer(yes);
 			};
 		});
+	}
+
+	/** The version is the story now: a field it left alone lets go of what was typed too. */
+	export function replaced() {
+		Object.assign(fields, filled(story));
 	}
 
 	// Height is managed by AutoGrowTextarea (resize:none), so no resize-y / min-h here.

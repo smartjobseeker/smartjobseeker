@@ -66,6 +66,7 @@
 		async onApplyVersion(content: string) {
 			if (fields && !(await fields.mayReplace())) return;
 			await editor.applyVersion(content);
+			fields?.replaced();
 		}
 	});
 

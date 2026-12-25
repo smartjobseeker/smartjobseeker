@@ -72,4 +72,20 @@ describe('StarEditor', () => {
 	it('does not ask when nothing is typed', async () => {
 		expect(await open(null).component.mayReplace()).toBe(true);
 	});
+
+	it('asks as well when what is typed is no draft yet', async () => {
+		const { component } = open(null);
+		await fireEvent.input(field(/Situation/), { target: { value: '' } });
+		const answer = component.mayReplace();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+		expect(await answer).toBe(false);
+	});
+
+	it('leaves nothing typed beside a version that is used', async () => {
+		const { component, rerender } = open(stored);
+		await rerender({ story: { ...story, result: 'No more pages at night.' } });
+		component.replaced();
+		await waitFor(() => expect(field(/Action/).value).toBe(''));
+		expect(field(/Result/).value).toBe('No more pages at night.');
+	});
 });
