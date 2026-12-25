@@ -7,7 +7,7 @@
  * see it is a run nobody is watching.
  *
  * The rule exists because two fields that look independent are not.
- * `configureSearchViaForm` (cloud `src/server/scrapers/scraper.ts`) treats a
+ * `configureSearchViaForm` (cloud `src/server/scrapers/scrape-run/search-form-phase.ts`) treats a
  * task-level `search_url` as an explicit instruction and skips the search form
  * entirely when one is set. So a task carrying both a URL and keywords runs
  * with the keywords dropped: the whole board harvested, reported as a success.

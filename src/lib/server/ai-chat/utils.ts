@@ -3,15 +3,13 @@
  */
 
 import { db } from '#lib/server/db/index.ts';
-import { eq, sql } from 'drizzle-orm';
-import { ai_chats, collected_data, profiles } from '#lib/server/db/schema.ts';
+import { eq } from 'drizzle-orm';
+import { ai_chats, profiles } from '#lib/server/db/schema.ts';
 import { config } from '#lib/server/config.ts';
 import { errorTracker } from '#lib/server/monitoring/error-tracker.ts';
 import {
 	type ChatMessage,
-	type CompletionResult,
 	extractionFallback,
-	type FallbackTarget,
 	generateChatCompletionTracked,
 	isFatalLLMError,
 	isLLMOutputValidationMessage,
@@ -20,11 +18,7 @@ import {
 	z
 } from '#lib/server/llm/index.ts';
 import { getSchemaForPrompt } from '#lib/server/schemas/ai-prompt-schemas.ts';
-import { promptTemplates } from './prompt-templates.js';
-import { promptFingerprint } from './prompt-fingerprint';
-import { tokensToCost } from '#lib/server/billing/credits.ts';
 import { describeSpendBlock, getSpendEligibility } from '#lib/server/account/spend-eligibility.ts';
-import { estimateProviderCostUsd } from '#lib/server/billing/provider-costs.ts';
 import {
 	assembleGenerationContext,
 	type ContextEntity,
@@ -34,345 +28,42 @@ import {
 	aiChatTraceSeed,
 	isInTrace,
 	isTelemetryEnabled,
-	recordedTraceId,
 	startTrace,
 	traceStep
 } from '#lib/server/monitoring/telemetry.ts';
 import type { ExportedProfileKey } from '#lib/server/profile/export.ts';
 import type { RetrievalRecord } from '#lib/server/documents/retrieval-record.ts';
 import type { CapabilityRecord } from './capability-record';
-import { applySkillVisibility, loadProfileData, renderProfileData } from './profile-data';
+import { loadProfileData, renderProfileData } from './profile-data';
 import {
 	ANONYMOUS_WRITING_NOTE,
 	anonymiseProfileData,
 	writingAnonymity
 } from '#lib/server/profile/anonymity.ts';
 import { promptValues, renderPrompt, unfilledVariables } from './render-prompt';
+import {
+	fetchPromptTemplate,
+	WRITING_PROMPT_KEYS,
+	promptRoute,
+	EXTRACTION_FALLBACK_PROMPT_KEYS
+} from './utils/prompts.js';
+import { reserveAiChatId } from './utils/reserve-ids.js';
+import { type AssembledGeneration, recordCall } from './utils/record-call.js';
 
-/**
- * User-facing writing prompts run on the writing provider/model
- * (config.llmWriting*), typically a stronger/paid model (Gemini) chosen for
- * prose quality. Everything else — extraction, scraping helpers, matching —
- * runs on the app provider/model (config.llmProvider/llmModel), which the
- * structured, transform-bearing schemas are tuned for (Groq gpt-oss).
- *
- * Gemini's structured-output mode rejects field-level Zod `.transform()`s
- * (e.g. extract_job_data's salary coercion → "Transforms cannot be represented
- * in JSON Schema"), so extraction MUST stay on the app provider. Any NEW
- * user-facing writing prompt must be added here; everything else defaults to
- * the extraction provider.
- */
-const WRITING_PROMPT_KEYS = new Set<string>([
-	'personal_agent_chat',
-	'personal_agent_chat_capable',
-	'personal_agent_chat_agent',
-	'write_cover_letter',
-	'write_or_advise_cover_letter',
-	'advise_cover_letter',
-	'review_cover_letter',
-	'write_cheat_sheet',
-	'write_or_advise_cheat_sheet',
-	'advise_cheat_sheet',
-	'review_cheat_sheet',
-	'write_email',
-	'write_or_advise_email',
-	'advise_email',
-	'review_email',
-	'answer_application_question',
-	'write_or_advise_application_question',
-	'advise_application_question',
-	'review_application_question',
-	'revise_application_question',
-	'followup_application_question',
-	'write_star_story',
-	'ask_project_interview_questions',
-	'write_project_from_interview',
-	'write_or_advise_star_story',
-	'advise_star_story',
-	'review_star_story',
-	'followup_star_story',
-	'write_prep_sheet',
-	'write_or_advise_prep_sheet',
-	'advise_prep_sheet',
-	'review_prep_sheet',
-	'followup_prep_sheet',
-	'write_or_advise_post',
-	'advise_post',
-	'review_post',
-	'followup_post',
-	'followup',
-	'followup_letter'
-]);
-
-/**
- * Where a prompt runs: the tailoring review on its own pair (see
- * config.llmTailorProvider), user-facing writing on the writing pair, and
- * everything else on the app's extraction pair. One function, so the golden set
- * and llm:smoke send a prompt where the app sends it.
- */
-export function promptRoute(promptKey: string): { provider: string; model: string } {
-	if (promptKey === 'tailor_resume_selection') {
-		return { provider: config.llmTailorProvider, model: config.llmTailorModel };
-	}
-	return WRITING_PROMPT_KEYS.has(promptKey)
-		? { provider: config.llmWritingProvider, model: config.llmWritingModel }
-		: { provider: config.llmProvider, model: config.llmModel };
-}
-
-/**
- * Non-writing prompts that may fail over to the extraction fallback.
- *
- * An ALLOWLIST rather than the denylist the writing split uses, because the two
- * fail in opposite directions. Forgetting to add a prompt here costs it a
- * failover, which is where everything started. Forgetting to EXCLUDE one from a
- * denylist would hand failover to a prompt whose output is a judgement, and the
- * matcher is exactly that: `score_job_match` writes a number the jobs list
- * filters on, so a handful of rows scored by a second model would reorder a
- * ranking against a baseline no golden run has ever seen, invisibly, because a
- * fallback call looks exactly like a successful one.
- *
- * So the judgement prompts are absent on purpose and should stay absent:
- * score_job_match, extract_matched_skills, tailor_resume_selection. So is
- * anything whose
- * output is prose a person reads — that belongs in WRITING_PROMPT_KEYS if it
- * belongs anywhere.
- *
- * What is here is the extractive half: a scrape that has already spent minutes
- * of browser time, and the parses a user is sitting in front of.
- */
-export const EXTRACTION_FALLBACK_PROMPT_KEYS = new Set<string>([
-	'extract_job_data',
-	'extract_job_header',
-	'extract_job_requirements',
-	'split_job_postings',
-	'extract_jobs_from_search_page',
-	'find_next_page_button',
-	'compact_job_description',
-	'extract_document',
-	'extract_qa_pairs',
-	'propose_project_from_code'
-]);
-
-/**
- * Format the applicant's own free-text brief for a prompt's
- * `${additionalContext}` slot — what they typed in the editor's composer
- * before asking for advice or a draft.
- *
- * Returns "" when blank so the slot collapses to nothing (the no-brief case is
- * the common one, and an empty header would read as a missing instruction).
- * When present it gets a header, so the model reads it as the applicant
- * speaking rather than as a continuation of the job or profile data above it,
- * and an explicit note that it does not override the output format — a brief
- * like "just give me bullet points" must not break a structured-JSON contract.
- */
-export function instructionsBlock(text?: string | null): string {
-	const trimmed = text?.trim();
-	if (!trimmed) return '';
-	return `## What the applicant asked for
-
-Follow this as far as it makes sense. It does NOT override the output format required above.
-
-${trimmed}`;
-}
-
-/**
- * Combine system prompt, replayed conversation turns and user prompt into a
- * full prompt with distinctive headers. This is the debugging record of what
- * the model actually received (`ai_chats.full_prompt`) — the turns are sent as
- * separate messages, not as this concatenation, so the headers exist to make
- * the message boundaries legible when reading a stored prompt back.
- */
-/**
- * One prior message of the full prompt. An assistant message that called
- * tools shows the calls beside whatever text it wrote, and a tool message is
- * headed by the tool that answered, so a round of the agent's loop reads on
- * the row as the model saw it.
- */
-function renderHistoryMessage(m: ChatMessage): string {
-	if (m.role === 'assistant' && m.toolCalls?.length) {
-		const calls = m.toolCalls.map((c) => `${c.name}(${JSON.stringify(c.args)})`).join('\n');
-		return `## ASSISTANT:\n\n${m.content ? `${m.content}\n\n` : ''}[calls]\n${calls}`;
-	}
-	if (m.role === 'tool') {
-		return `## TOOL (${m.name}${m.isError ? ', refused' : ''}):\n\n${m.content}`;
-	}
-	return `## ${m.role.toUpperCase()}:\n\n${m.content}`;
-}
-
-export function makeFullPrompt(
-	systemPrompt: string,
-	userPrompt: string,
-	historyMessages: ChatMessage[] = []
-): string {
-	const history =
-		historyMessages.length > 0
-			? `
-
-----------------
-
-# CONVERSATION SO FAR (sent as separate messages):
-
-----------------
-
-${historyMessages.map(renderHistoryMessage).join('\n\n')}
-`
-			: '';
-
-	return `----------------
-
-# SYSTEM PROMPT:
-
-----------------
-
-${systemPrompt}
-
-${history}
-----------------
-
-# USER PROMPT:
-
-----------------
-
-${userPrompt}`;
-}
-
-/**
- * Get prompt template by key identifier.
- * Reads from code-defined templates (prompt-templates.ts).
- */
-function fetchPromptTemplate(key: string): {
-	id: number;
-	system_prompt: string;
-	user_prompt: string;
-	/** Undefined means the shared default — see PromptTemplate.temperature. */
-	temperature?: number;
-	format: string | null;
-} | null {
-	const template = promptTemplates[key];
-
-	if (!template?.system_prompt || !template?.user_prompt) {
-		return null;
-	}
-
-	return {
-		id: 0, // Not used for code-defined templates
-		system_prompt: template.system_prompt,
-		user_prompt: template.user_prompt,
-		temperature: template.temperature,
-		format: null
-	};
-}
-
-/**
- * The stored profile blob with skill visibility applied: held-back skills
- * dropped when `documentSafe`, and the flag itself stripped either way, as
- * loadProfileData does for a new call.
- *
- * Hands back the original string untouched when there was nothing to resolve,
- * so re-interpolating a chat doesn't gratuitously reformat its own prompt — and
- * likewise if it won't parse, since a prompt built from an odd blob beats one
- * that throws on the way out.
- */
-function visibleProfileData(stored: string | null | undefined, documentSafe: boolean): string {
-	if (!stored) return '{}';
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(stored);
-	} catch {
-		return stored;
-	}
-	if (typeof parsed !== 'object' || parsed === null) return stored;
-
-	const visible = applySkillVisibility(parsed as Record<string, unknown>, documentSafe);
-	return visible === parsed ? stored : JSON.stringify(visible, null, 2);
-}
-
-/**
- * Fetch and interpolate prompts for an AI chat
- * Returns system_prompt and user_prompt with ${schema} and ${data} replaced,
- * and any other placeholder left empty
- */
-export async function getInterpolatedPrompts(aiChatId: number): Promise<{
-	systemPrompt: string;
-	userPrompt: string;
-	/** Null on rows written before `ai_chats.prompt_key` existed. */
-	promptKey: string | null;
-	/** The version of that template the row ran; null on the same older rows. */
-	promptFingerprint: string | null;
-} | null> {
-	// Fetch the ai_chatss record
-	const aiChat = await db.query.ai_chats.findFirst({
-		where: eq(ai_chats.id, aiChatId),
-		columns: {
-			system_prompt: true,
-			user_prompt: true,
-			profile_id: true,
-			prompt_key: true,
-			prompt_fingerprint: true
-		}
-	});
-
-	if (!aiChat) {
-		return null;
-	}
-
-	// Fetch the collected_data for this profile
-	const collectedDataRecord = await db.query.collected_data.findFirst({
-		where: eq(collected_data.profile_id, aiChat.profile_id),
-		columns: { schema: true, data: true }
-	});
-
-	// Prepare replacements (use empty objects as defaults).
-	//
-	// A row records the template it came from (`prompt_key`), so the profile is
-	// document-safe exactly when createAndGenerateAiChat made it so: for the
-	// writing prompts. Rows written before that column existed cannot say, so
-	// they take the conservative reading: withholding a held-back skill from an
-	// analysis is recoverable, putting one into a document the applicant sends
-	// is not.
-	const documentSafe = aiChat.prompt_key == null || WRITING_PROMPT_KEYS.has(aiChat.prompt_key);
-	const variables = {
-		schema: collectedDataRecord?.schema || '{}',
-		data: visibleProfileData(collectedDataRecord?.data, documentSafe)
-	};
-
-	// Interpolate variables in both prompts. A stored template, so a gap is blank.
-	const systemPrompt = renderPrompt(aiChat.system_prompt, variables, { blankMissing: true });
-	const userPrompt = renderPrompt(aiChat.user_prompt, variables, { blankMissing: true });
-
-	return {
-		systemPrompt,
-		userPrompt,
-		promptKey: aiChat.prompt_key ?? null,
-		promptFingerprint: aiChat.prompt_fingerprint ?? null
-	};
-}
-
-/**
- * Reserve the id an `ai_chats` row will get, before the work that fills it
- * starts. A unit of work that knows its row from the start can be one trace with
- * an id recomputable from the row (aiChatTraceSeed), context assembly included.
- * A reservation whose work fails before the insert leaves a gap in the sequence,
- * as a rolled-back insert always did.
- */
-export function reserveAiChatId(): Promise<number> {
-	return reserveSerialId('ai_chats');
-}
-
-/**
- * Reserve the id of the assistant thread a first turn will create, so that turn's
- * trace is in the thread's session like every turn after it.
- */
-export function reserveConversationId(): Promise<number> {
-	return reserveSerialId('agent_conversations');
-}
-
-async function reserveSerialId(table: 'ai_chats' | 'agent_conversations'): Promise<number> {
-	const result = await db.execute<{ id: string }>(
-		sql`SELECT nextval(pg_get_serial_sequence(${table}, 'id')) AS id`
-	);
-	return Number(result.rows[0].id);
-}
+export {
+	promptRoute,
+	EXTRACTION_FALLBACK_PROMPT_KEYS,
+	instructionsBlock,
+	makeFullPrompt,
+	getInterpolatedPrompts
+} from './utils/prompts.js';
+export { reserveAiChatId, reserveConversationId } from './utils/reserve-ids.js';
+export {
+	type AssembledGeneration,
+	type RecordCallOptions,
+	type RecordedCall,
+	recordCall
+} from './utils/record-call.js';
 
 /**
  * Create and fully generate an AI chat instance using the prompt templates in
@@ -444,29 +135,6 @@ function sessionForEntity(entity?: ContextEntity): string | undefined {
 	return entity.type === 'profile_section'
 		? `${entity.resource}:${entity.id}`
 		: `${entity.type}:${entity.id}`;
-}
-
-/**
- * A generation's prompt, assembled and rendered: everything
- * createAndGenerateAiChat works out before it calls the model, for a caller
- * that makes the calls itself (ai-chat/agent/turn.ts, which makes several per
- * turn and records each with `recordCall`).
- */
-export interface AssembledGeneration {
-	ok: true;
-	promptKey: string;
-	template: NonNullable<ReturnType<typeof fetchPromptTemplate>>;
-	/** Both prompts with their placeholders filled. */
-	systemPrompt: string;
-	userPrompt: string;
-	/** The raw variables, as the row's `context` column keeps them. */
-	context: Record<string, unknown>;
-	retrieval: RetrievalRecord | null;
-	anonymity: Awaited<ReturnType<typeof writingAnonymity>>;
-	isWritingPrompt: boolean;
-	/** The provider and model the prompt is routed to (promptRoute). */
-	route: { provider: string; model: string };
-	fallback: FallbackTarget | undefined;
 }
 
 export async function assembleGeneration(
@@ -681,203 +349,6 @@ function normaliseJson(content: string): string {
 	} catch {
 		return content;
 	}
-}
-
-export interface RecordCallOptions {
-	profileId: number;
-	assembled: AssembledGeneration;
-	/**
-	 * The row's id, reserved with reserveAiChatId by a caller that opened its
-	 * trace from it (aiChatTraceSeed). Reserved here otherwise.
-	 */
-	aiChatId?: number;
-	/**
-	 * The first row of a turn that makes several calls (ai-chat/agent): this
-	 * row is one of its later rounds, and counts under it.
-	 */
-	parentId?: number | null;
-	followupTo?: number;
-	capabilityRecord?: CapabilityRecord | null;
-	/** The row's `context` and `retrieval`; the assembly's unless said otherwise. */
-	context?: Record<string, unknown> | null;
-	retrieval?: RetrievalRecord | null;
-	/** Prior messages as the call sends them, for the row's full prompt. */
-	historyMessages?: ChatMessage[];
-	/** The call itself, made with whatever the caller binds: a schema, tools. */
-	call: () => Promise<CompletionResult>;
-	/** What of the answer the row keeps; the content as it came unless said otherwise. */
-	storeResponse?: (content: string) => string;
-	/**
-	 * False when the house pays: the row records the tokens and their cost, and
-	 * no credits are charged. The nightly corpus picks extract their postings
-	 * this way (sjs-ops planning/CORPUS-MATCHING.md, Billing).
-	 */
-	charge?: boolean;
-}
-
-export interface RecordedCall {
-	aiChatId: number;
-	result: CompletionResult;
-	durationMs: number;
-}
-
-/**
- * One model call as one `ai_chats` row (planning/LANGFUSE.md § The LLM call;
- * planning/ASSISTANT-AGENT.md § Records and tracing): the row stamped before
- * the call with the template, the context, the retrieval record and the
- * provider asked, and after it with the answer, the usage, the provider that
- * answered, the time and the credits, which are charged to the profile's
- * owner. A call that fails leaves its error and what it cost on the row, and
- * the error is rethrown for the caller to classify.
- *
- * createAndGenerateAiChat makes one of these per generation; the assistant's
- * agent makes one per round of its loop, the later rounds under the first.
- */
-export async function recordCall(opts: RecordCallOptions): Promise<RecordedCall> {
-	const { profileId, assembled } = opts;
-	const { promptKey, template: promptTemplate } = assembled;
-	const { provider: activeProvider, model: activeModel } = assembled.route;
-	// The row's id comes first, so everything below belongs to a known row
-	// (planning/LANGFUSE.md, change 6).
-	const reservedAiChatId = opts.aiChatId ?? (await reserveAiChatId());
-
-	// The record with template prompts (not interpolated)
-	const [aiChat] = await db
-		.insert(ai_chats)
-		.values({
-			id: reservedAiChatId,
-			profile_id: profileId,
-			system_prompt: promptTemplate.system_prompt,
-			user_prompt: promptTemplate.user_prompt,
-			context: JSON.parse(
-				JSON.stringify(opts.context === undefined ? assembled.context : opts.context)
-			),
-			retrieval: opts.retrieval === undefined ? assembled.retrieval : opts.retrieval,
-			capabilities: opts.capabilityRecord ?? null,
-			followup_to: opts.followupTo,
-			parent_id: opts.parentId ?? null,
-			prompt_key: promptKey,
-			prompt_fingerprint: promptFingerprint(promptTemplate),
-			date_created: new Date(),
-			provider: activeProvider,
-			model: activeModel,
-			request_type: 'llm',
-			trace_id: recordedTraceId()
-		})
-		.returning();
-
-	// The full prompt (interpolated combination), as the model sees it
-	const historyMessages = opts.historyMessages ?? [];
-	const fullPrompt = makeFullPrompt(assembled.systemPrompt, assembled.userPrompt, historyMessages);
-	await db.update(ai_chats).set({ full_prompt: fullPrompt }).where(eq(ai_chats.id, aiChat.id));
-
-	const callStarted = performance.now();
-	let completionResult: CompletionResult;
-	try {
-		completionResult = await opts.call();
-	} catch (error) {
-		// The provider bills a failed call like a successful one, and the row is
-		// the one place left that can say what it cost.
-		const usage = (error as { usage?: TokenUsage } | null)?.usage;
-		await db
-			.update(ai_chats)
-			.set({
-				error: error instanceof Error ? error.message : 'Unknown error',
-				duration_ms: Math.round(performance.now() - callStarted),
-				...(usage
-					? {
-							input_tokens: usage.inputTokens,
-							output_tokens: usage.outputTokens,
-							total_tokens: usage.totalTokens,
-							cached_input_tokens: usage.cachedInputTokens,
-							reasoning_tokens: usage.reasoningTokens
-						}
-					: {})
-			})
-			.where(eq(ai_chats.id, aiChat.id));
-		console.error(
-			`      📋 Error details: ai_chat ID ${aiChat.id}: ${error instanceof Error ? error.message : String(error)}`
-		);
-		throw error;
-	}
-	const durationMs = Math.round(performance.now() - callStarted);
-
-	// The answer and what it cost
-	const responseToSave = opts.storeResponse
-		? opts.storeResponse(completionResult.content)
-		: completionResult.content;
-	const usage = completionResult.usage;
-	/**
-	 * What actually generated this, which is not always what the row was
-	 * stamped with at insert time: the stamp is written before the call, and a
-	 * writing call that failed over ran somewhere else.
-	 *
-	 * Re-stamping is not cosmetic. estimateProviderCostUsd prices by
-	 * "provider/model" and returns null on a key it doesn't know, so a row left
-	 * claiming the primary is a row priced against a model that never ran —
-	 * and /admin/costs groups by these two columns, so the error compounds
-	 * rather than showing up as one odd number.
-	 */
-	const ranOn = completionResult.fallbackUsed ?? {
-		provider: activeProvider,
-		model: activeModel
-	};
-	const creditsCost =
-		usage && opts.charge !== false
-			? tokensToCost(usage.totalTokens, ranOn.provider, ranOn.model)
-			: 0;
-
-	await db
-		.update(ai_chats)
-		.set({
-			response: responseToSave,
-			provider: ranOn.provider,
-			model: ranOn.model,
-			input_tokens: usage?.inputTokens ?? null,
-			output_tokens: usage?.outputTokens ?? null,
-			total_tokens: usage?.totalTokens ?? null,
-			cached_input_tokens: usage?.cachedInputTokens ?? null,
-			reasoning_tokens: usage?.reasoningTokens ?? null,
-			duration_ms: durationMs,
-			credits_charged: creditsCost || null,
-			observation_id: completionResult.observationId ?? null
-		})
-		.where(eq(ai_chats.id, aiChat.id));
-
-	// Charge credits if we have a user and usage
-	if (usage && creditsCost > 0) {
-		const profileForCredits = await db.query.profiles.findFirst({
-			where: eq(profiles.id, profileId),
-			columns: { user_id: true }
-		});
-		if (profileForCredits?.user_id) {
-			const { chargeCredits } = await import('#lib/server/billing/credits.ts');
-			const providerCostUsd = estimateProviderCostUsd(
-				ranOn.provider,
-				ranOn.model,
-				usage.inputTokens,
-				usage.outputTokens,
-				usage.cachedInputTokens,
-				usage.reasoningTokens
-			);
-			await chargeCredits(
-				profileForCredits.user_id,
-				creditsCost,
-				'ai_generation',
-				`${promptKey} (${usage.totalTokens} tokens)`,
-				{
-					aiChatId: aiChat.id,
-					promptKey,
-					tokens: usage,
-					provider: ranOn.provider,
-					model: ranOn.model,
-					providerCostUsd
-				}
-			);
-		}
-	}
-
-	return { aiChatId: aiChat.id, result: completionResult, durationMs };
 }
 
 /** What a generation may be given besides its variables. See each field. */
