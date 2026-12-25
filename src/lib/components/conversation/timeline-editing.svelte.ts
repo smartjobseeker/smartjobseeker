@@ -119,7 +119,7 @@ export function timelineEditing(
 				if (!sameText(content, host.conversation[versions.workingIndex]?.content))
 					await saveVersion(content);
 				done();
-				await host.onReview(content);
+				await host.onReview();
 			});
 			return;
 		}

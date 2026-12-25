@@ -57,7 +57,6 @@
 		id: () => storyId,
 		page: (id) => `/profile/stories/${id}`,
 		noun: () => 'story',
-		conversation: () => conversation,
 		aiChatId: () => story.ai_chat_id
 	});
 

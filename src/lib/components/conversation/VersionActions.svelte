@@ -58,7 +58,7 @@
 		{#if versions.ownAi}
 			<button
 				type="button"
-				onclick={() => turns.run('review', () => host.onReview(entry.content!))}
+				onclick={() => turns.run('review', () => host.onReview())}
 				disabled={turns.busy}
 				class="flex items-center gap-1 rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] disabled:cursor-not-allowed disabled:opacity-50"
 			>

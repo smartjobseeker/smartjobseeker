@@ -156,7 +156,6 @@
 		page: (id) => `/applications/${appId}/texts/${id}`,
 		noun: () => typeLabel.toLowerCase(),
 		marks: () => marks,
-		conversation: () => conversation,
 		aiChatId: () => letter.ai_chat_id,
 		ensureExists: ensureLetterExists,
 		// Activation funnel: count fresh drafts.

@@ -29,7 +29,7 @@ export interface TimelineProps {
 	 * that first turn, typed in the composer — blank runs the plain prompt.
 	 */
 	onGenerate: (mode: 'generate' | 'advice' | 'auto', instructions?: string) => Promise<void>;
-	onReview: (content: string) => Promise<void>;
+	onReview: () => Promise<void>;
 	/**
 	 * Send a message to the AI thread. `mode: 'apply_advice'` marks the text as
 	 * the editor's own request ("Write a version from this advice"), which the

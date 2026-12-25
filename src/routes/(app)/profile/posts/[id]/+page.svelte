@@ -90,7 +90,6 @@
 		id: () => post.id,
 		page: (id) => `/profile/posts/${id}`,
 		noun: () => 'post',
-		conversation: () => conversation,
 		aiChatId: () => post.ai_chat_id
 	});
 </script>

@@ -23,7 +23,6 @@ describe('textEditor with the assistant', () => {
 			id: () => id,
 			page: String,
 			noun: () => 'cover letter',
-			conversation: () => [],
 			aiChatId: () => null,
 			ensureExists: async () => {
 				id = then;

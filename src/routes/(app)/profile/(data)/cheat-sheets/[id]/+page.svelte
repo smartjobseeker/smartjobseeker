@@ -36,7 +36,6 @@
 		id: () => data.sheet.id,
 		page: (id) => `/profile/cheat-sheets/${id}`,
 		noun: () => 'cheat sheet',
-		conversation: () => conversation,
 		aiChatId: () => sheet.ai_chat_id
 	});
 </script>

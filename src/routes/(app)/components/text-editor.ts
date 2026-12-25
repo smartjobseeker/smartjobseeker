@@ -1,10 +1,6 @@
 import { deserialize } from '$app/forms';
 import { refreshAll } from '$app/navigation';
-import type {
-	ConversationEntry,
-	DeleteScope,
-	TurnLabels
-} from '#lib/server/ai-chat/entity-versions.ts';
+import type { DeleteScope, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
 import type { VersionMark } from '#lib/texts/text-marks.ts';
 import { type AssistantRequest, assistantRequest } from '#lib/texts/assistant-requests.ts';
 import { askAssistant, openAssistant } from './agent-chat-state.svelte';
@@ -29,7 +25,6 @@ export interface TextEditorOptions {
 	page: (id: number) => string;
 	/** What the assistant is asked about, e.g. "cover letter". */
 	noun: () => string;
-	conversation: () => ConversationEntry[];
 	aiChatId: () => number | null;
 	/**
 	 * Make the text first where it may not be there yet, and give its id. The user
@@ -108,12 +103,9 @@ export function textEditor(options: TextEditorOptions) {
 			await refreshAll();
 		},
 
-		async onReview(content: string) {
+		/** Of the newest version. The timeline saves a text that is none yet first. */
+		async onReview() {
 			const id = await ensureExists();
-			// Saved first, unless it is a version already.
-			if (!options.conversation().some((e) => e.content === content)) {
-				await onSaveVersion(content);
-			}
 			if (options.aiChatId()) {
 				await callAi(id, 'followup', {
 					followupRequest: assistantRequest('review', options.noun()),
