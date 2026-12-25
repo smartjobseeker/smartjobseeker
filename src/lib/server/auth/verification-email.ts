@@ -13,6 +13,7 @@
  * option (1.7.5 has no trace of it), so from then on a change got the generic
  * "Verify your email address" mail, which never says what is being changed.
  */
+import { button, escapeHtml, mailHtml } from '#lib/server/email/layout.ts';
 import type { EmailType } from '#lib/server/email/index.ts';
 
 export interface VerificationMail {
@@ -39,13 +40,12 @@ export function verificationMail(
 		return {
 			to: user.email,
 			subject: 'Verify your new email address',
-			html: `
-          <h2>Verify your new email</h2>
-          <p>Click the link below to confirm changing your email to <strong>${escapeHtml(user.email)}</strong>:</p>
-          <p><a href="${escapeHtml(url)}">Verify Email</a></p>
-          <p>If you didn't request this, you can safely ignore this email.</p>
-          <p>This link will expire in 1 hour.</p>
-        `,
+			html: mailHtml({
+				title: 'Verify your new email address',
+				body: `<p>Confirm that the email address of your account changes to <strong>${escapeHtml(user.email)}</strong>. The link works for 1 hour.</p>
+        ${button(url, 'Verify email address')}
+        <p>If you didn't ask for this, you can ignore this email.</p>`
+			}),
 			type: 'email_change',
 			userId: user.id
 		};
@@ -54,12 +54,12 @@ export function verificationMail(
 	return {
 		to: user.email,
 		subject: 'Verify your email address',
-		html: `
-          <h2>Verify your email</h2>
-          <p>Click the link below to verify your email address:</p>
-          <p><a href="${escapeHtml(url)}">Verify Email</a></p>
-          <p>If you didn't request this, you can safely ignore this email.</p>
-        `,
+		html: mailHtml({
+			title: 'Verify your email address',
+			body: `<p>Confirm that this address is yours, and you can sign in. The link works for 1 hour.</p>
+        ${button(url, 'Verify email address')}
+        <p>If you didn't ask for this, you can ignore this email.</p>`
+		}),
 		type: 'verification',
 		userId: user.id
 	};
@@ -83,21 +83,13 @@ export function emailChangeNotice(
 	return {
 		to: storedEmail,
 		subject: 'A change of your email address was requested',
-		html: `
-          <h2>Your email address is being changed</h2>
-          <p>Someone signed in to your account asked to change its email address to <strong>${escapeHtml(user.email)}</strong>. The change happens when the link sent to that address is followed.</p>
-          <p>If this was you, there is nothing to do here.</p>
-          <p>If it was not, sign in and change your password now, which signs every other device out, and then check the address under Settings.</p>
-        `,
+		html: mailHtml({
+			title: 'Your email address is being changed',
+			body: `<p>Someone signed in to your account asked to change its email address to <strong>${escapeHtml(user.email)}</strong>. The change happens when the link sent to that address is followed.</p>
+        <p>If this was you, there is nothing to do here.</p>
+        <p>If it was not, sign in and change your password now, which signs every other device out, and then check the address under Settings.</p>`
+		}),
 		type: 'email_change',
 		userId: user.id
 	};
-}
-
-export function escapeHtml(str: string): string {
-	return str
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;');
 }

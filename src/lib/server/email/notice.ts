@@ -26,8 +26,8 @@ import { createHash } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { sent_emails, users } from '#lib/server/db/schema.ts';
-import { escapeHtml } from '#lib/server/auth/verification-email.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
+import { linkify, mailHtml } from '#lib/server/email/layout.ts';
 import { isReservedAddress } from '#lib/server/email/reserved-address.ts';
 import { supportAddress, supportSender } from '#lib/server/support/address.ts';
 
@@ -80,17 +80,18 @@ export function noticeRecipients(
 }
 
 /**
- * A plain text as the body of a mail: paragraphs where the text has blank
- * lines, line breaks where it has single ones, and nothing in it read as
- * markup. A web address stays text; mail programs make it a link themselves.
+ * The message as a mail: its subject as the heading, paragraphs where the
+ * text has blank lines, line breaks where it has single ones, every web
+ * address a link, and nothing in it read as markup.
  */
-export function noticeHtml(text: string): string {
-	return text
+export function noticeHtml(subject: string, text: string): string {
+	const body = text
 		.replace(/\r\n?/g, '\n')
 		.trim()
 		.split(/\n{2,}/)
-		.map((paragraph) => `<p>${escapeHtml(paragraph.trim()).replace(/\n/g, '<br>\n')}</p>`)
+		.map((paragraph) => `<p>${linkify(paragraph.trim()).replace(/\n/g, '<br>\n')}</p>`)
 		.join('\n');
+	return mailHtml({ title: subject.trim(), body });
 }
 
 /** What tells one message from another: the same subject and text, the same mark. */
@@ -142,7 +143,7 @@ export async function sendNotice(
 	await sendEmail({
 		to: recipient.email,
 		subject: message.subject,
-		html: noticeHtml(message.text),
+		html: noticeHtml(message.subject, message.text),
 		text: message.text.replace(/\r\n?/g, '\n').trim(),
 		from: supportSender() ?? undefined,
 		replyTo: supportAddress() ?? undefined,

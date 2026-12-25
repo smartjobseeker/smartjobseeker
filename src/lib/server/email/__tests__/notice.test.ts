@@ -85,15 +85,16 @@ describe('noticeRecipients', () => {
 
 describe('noticeHtml', () => {
 	it('makes paragraphs of blank lines and breaks of single ones', () => {
-		expect(noticeHtml('First line\nsecond line\n\n\nNext paragraph\r\n')).toBe(
-			'<p>First line<br>\nsecond line</p>\n<p>Next paragraph</p>'
-		);
+		const html = noticeHtml(' Subject ', 'First line\nsecond line\n\n\nNext paragraph\r\n');
+		expect(html).toMatch(/<h2[^>]*>Subject<\/h2>/);
+		expect(html).toMatch(/<p[^>]*>First line<br>\nsecond line<\/p>\n<p[^>]*>Next paragraph<\/p>/);
 	});
 
-	it('reads nothing in the text as markup', () => {
-		const html = noticeHtml('Use <b>this</b> & "that": https://sjs.example/a?b=1&c=2');
-		expect(html).toBe(
-			'<p>Use &lt;b&gt;this&lt;/b&gt; &amp; &quot;that&quot;: https://sjs.example/a?b=1&amp;c=2</p>'
+	it('reads nothing in the text as markup, and makes a link of a web address', () => {
+		const html = noticeHtml('S', 'Use <b>this</b> & "that": https://sjs.example/a?b=1&c=2');
+		expect(html).toContain('Use &lt;b&gt;this&lt;/b&gt; &amp; &quot;that&quot;: <a ');
+		expect(html).toMatch(
+			/<a href="https:\/\/sjs\.example\/a\?b=1&amp;c=2"[^>]*>https:\/\/sjs\.example\/a\?b=1&amp;c=2<\/a>/
 		);
 	});
 });
@@ -131,7 +132,7 @@ describe('sendNotice', () => {
 		expect(mockSend).toHaveBeenCalledWith({
 			to: 'a@acme.io',
 			subject: 'Subject',
-			html: '<p>Hello</p>\n<p>Bye</p>',
+			html: noticeHtml('Subject', 'Hello\n\nBye'),
 			// The text it was written as, not one read back off the HTML.
 			text: 'Hello\n\nBye',
 			from: 'Smart Job Seeker Support <support@sjs.example>',

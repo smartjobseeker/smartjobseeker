@@ -18,6 +18,7 @@ import { and, count, desc, eq, gt, sql } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { feedback_replies, user_feedback, users } from '#lib/server/db/schema.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
+import { escapeHtml, FONT, INK, linkify, MUTED, RULE } from '#lib/server/email/layout.ts';
 import {
 	isOwnAddress,
 	parseSupportRecipient,
@@ -212,14 +213,6 @@ export async function openTicket(mail: SupportMail, sender: string): Promise<num
 // Answers
 // ---------------------------------------------------------------------------
 
-function escapeHtml(s: string): string {
-	return s
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;');
-}
-
 /** "Re: <subject> [#12]", without piling up the Re:s and tags of earlier rounds. */
 export function answerSubject(ticketId: number, subject: string | null): string {
 	const base =
@@ -233,7 +226,13 @@ export function answerSubject(ticketId: number, subject: string | null): string 
 
 const QUOTE_CHARS = 2000;
 
-/** The mail an answer goes out as. Pure, so the format is tested on its own. */
+/**
+ * The mail an answer goes out as. Pure, so the format is tested on its own.
+ *
+ * A letter from a person, so without the card and the name on top the other
+ * mails have (`email/layout.ts`). The quote's addresses stay text: whoever
+ * wrote in chose them.
+ */
 export function composeAnswer(opts: {
 	ticketId: number;
 	subject: string | null;
@@ -243,12 +242,12 @@ export function composeAnswer(opts: {
 }): { subject: string; html: string } {
 	const quote = opts.quoted?.trim().slice(0, QUOTE_CHARS);
 	const html =
-		`<div style="font-family:sans-serif;font-size:12px;color:#9ca3af">${escapeHtml(REPLY_MARKER)}</div>` +
-		`<div style="font-family:sans-serif;font-size:14px;line-height:1.5;white-space:pre-wrap;margin:16px 0">${escapeHtml(opts.message.trim())}</div>` +
-		`<p style="font-family:sans-serif;font-size:12px;color:#6b7280">` +
+		`<div style="${FONT};font-size:12px;color:${MUTED}">${escapeHtml(REPLY_MARKER)}</div>` +
+		`<div style="${FONT};font-size:15px;line-height:1.5;color:${INK};white-space:pre-wrap;margin:16px 0">${linkify(opts.message.trim())}</div>` +
+		`<p style="${FONT};font-size:12px;color:${MUTED}">` +
 		`Ticket #${opts.ticketId}. Reply to this email to add to it.</p>` +
 		(quote
-			? `<blockquote style="font-family:sans-serif;font-size:13px;color:#6b7280;border-left:3px solid #e5e7eb;margin:0;padding-left:12px;white-space:pre-wrap">${escapeHtml(quote)}</blockquote>`
+			? `<blockquote style="${FONT};font-size:13px;color:${MUTED};border-left:3px solid ${RULE};margin:0;padding-left:12px;white-space:pre-wrap">${escapeHtml(quote)}</blockquote>`
 			: '');
 	return { subject: answerSubject(opts.ticketId, opts.subject), html };
 }

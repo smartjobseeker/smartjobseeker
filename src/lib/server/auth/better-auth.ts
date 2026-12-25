@@ -14,13 +14,11 @@ import { eq } from 'drizzle-orm';
 import { legal_acceptances, users, verifications } from '#lib/server/db/schema.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
+import { instanceName } from '#lib/server/email/layout.ts';
+import { passwordResetMail, signupNotice, welcomeMail } from '#lib/server/auth/account-emails.ts';
 import { isReservedAddress } from '#lib/server/email/reserved-address.ts';
 import { claimRequestsFor } from '#lib/server/contacts.ts';
-import {
-	emailChangeNotice,
-	escapeHtml,
-	verificationMail
-} from '#lib/server/auth/verification-email.ts';
+import { emailChangeNotice, verificationMail } from '#lib/server/auth/verification-email.ts';
 import {
 	approvesOnSignup,
 	guardEmailChange,
@@ -215,19 +213,7 @@ export const auth = betterAuth({
 		 */
 		revokeSessionsOnPasswordReset: true,
 		sendResetPassword: async ({ user, url }) => {
-			await sendEmail({
-				to: user.email,
-				subject: 'Reset your password',
-				html: `
-          <h2>Reset your password</h2>
-          <p>Click the link below to reset your password:</p>
-          <p><a href="${url}">Reset Password</a></p>
-          <p>If you didn't request this, you can safely ignore this email.</p>
-          <p>This link will expire in 1 hour.</p>
-        `,
-				type: 'password_reset',
-				userId: user.id
-			});
+			await sendEmail(passwordResetMail(user, url));
 		}
 	},
 
@@ -306,49 +292,18 @@ export const auth = betterAuth({
 					if (invite) return;
 
 					const adminEmail = getEnv('SJS_ADMIN_EMAIL', '');
-					const appName = 'Smart Job Seeker';
-
 					const approved = user.is_approved === true;
 
 					// Notify the new user
-					await sendEmail({
-						to: user.email,
-						subject: `Welcome to ${appName}`,
-						html: approved
-							? `
-              <h2>Thanks for joining ${appName}!</h2>
-              <p>One thing before you're in: <strong>confirm your email address</strong>.
-                 We've sent a separate message with the link, and you can sign in
-                 once you've clicked it.</p>
-            `
-							: `
-              <h2>Thanks for joining ${appName}!</h2>
-              <p>Two things before you're in:</p>
-              <ol>
-                <li><strong>Confirm your email address</strong> — we've sent a separate
-                    message with the link. You can't sign in until you've clicked it.</li>
-                <li><strong>Wait for your place.</strong> We're letting people in
-                    gradually. You'll get an email the moment your account is activated.</li>
-              </ol>
-              <p>There's nothing else you need to do.</p>
-            `,
-						type: 'welcome',
-						userId: user.id
-					}).catch((err) => console.error('[auth] Failed to send welcome email:', err));
+					await sendEmail(welcomeMail(user, approved)).catch((err) =>
+						console.error('[auth] Failed to send welcome email:', err)
+					);
 
 					// Notify admin
 					if (adminEmail) {
-						await sendEmail({
-							to: adminEmail,
-							subject: `[${appName}] New signup: ${user.email}`,
-							html: `
-                <h2>New user signup</h2>
-                <p><strong>Name:</strong> ${escapeHtml(user.name || '(not provided)')}</p>
-                <p><strong>Email:</strong> ${escapeHtml(user.email)}</p>
-                <p>${approved ? 'Approved automatically (SJS_REGISTRATION_APPROVAL=auto).' : 'Log in to the admin panel to approve this user.'}</p>
-              `,
-							type: 'admin_notification'
-						}).catch((err) => console.error('[auth] Failed to send admin notification:', err));
+						await sendEmail(
+							signupNotice(user, { to: adminEmail, instance: instanceName(), approved })
+						).catch((err) => console.error('[auth] Failed to send admin notification:', err));
 					}
 				}
 			}

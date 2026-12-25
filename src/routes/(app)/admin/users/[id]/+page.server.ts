@@ -25,7 +25,6 @@ import {
 } from '#lib/server/auth/second-factor.ts';
 import { suspendAccount, unsuspendAccount } from '#lib/server/account/suspend.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
-import { getEnv } from '#lib/tools/get-env.ts';
 import {
 	cancelSubscriptionsForAccount,
 	getActiveSubscription
@@ -38,8 +37,12 @@ import {
 	cancelActiveSubscriptions,
 	insertAdminGrant
 } from '#lib/server/auth/invite-grants.ts';
+import { inviteMail } from '#lib/server/auth/account-emails.ts';
 import crypto from 'crypto';
 import { adminLoad } from '#lib/server/auth/guards.ts';
+
+/** How long an invite to an account that exists can be taken up. */
+const INVITE_DAYS = 7;
 
 export const load: PageServerLoad = adminLoad(async ({ params, parent }) => {
 	await parent();
@@ -369,25 +372,12 @@ export const actions: Actions = {
 			id: crypto.randomUUID(),
 			identifier: `invite:${user.email}`,
 			value: inviteData,
-			expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+			expiresAt: new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000),
 			createdAt: new Date()
 		});
 
-		const baseUrl = getEnv('SJS_APP_URL_HOST', 'http://localhost:5173');
 		try {
-			await sendEmail({
-				to: user.email,
-				subject: "You're invited to Smart Job Seeker",
-				html: `
-          <h2>You've been invited!</h2>
-          <p>You've been invited to join Smart Job Seeker.</p>
-          <p>Click the link below to set up your account:</p>
-          <p><a href="${baseUrl}/signup/invite?token=${token}">Accept Invitation & Set Password</a></p>
-          <p>This invitation expires in 7 days.</p>
-        `,
-				type: 'invite',
-				userId: user.id
-			});
+			await sendEmail(inviteMail({ to: user.email, token, days: INVITE_DAYS, userId: user.id }));
 		} catch (e: unknown) {
 			await db.delete(verifications).where(eq(verifications.identifier, `invite:${user.email}`));
 			const message = e instanceof Error ? e.message : 'Failed to send email';

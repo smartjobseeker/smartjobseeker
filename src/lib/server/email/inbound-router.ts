@@ -9,6 +9,7 @@
 import { db } from '#lib/server/db/index.ts';
 import { inbound_emails } from '#lib/server/db/schema.ts';
 import { sendOpsNotice } from '#lib/server/ops/notify.ts';
+import { appLink } from '#lib/server/email/layout.ts';
 import { parseSupportRecipient } from '#lib/server/support/address.ts';
 import { receiveSupportMail } from '#lib/server/support/tickets.ts';
 import { extractTokenFromRecipient, processInboundEmail } from './verification-relay';
@@ -121,7 +122,8 @@ export async function routeInboundEmail(
 			console.error(`[email/router] Support mail could not be filed: ${message}`);
 			await sendOpsNotice({
 				subject: 'Support mail could not be filed',
-				body: `A message to ${email.recipient} is waiting in the admin inbox.\n\n${message}`
+				body: `A message to ${email.recipient} is waiting in the admin inbox.\n\n${message}`,
+				link: { url: appLink('/admin/inbox'), label: 'Open the inbox' }
 			});
 			return { success: true, handler: 'support', message: 'Stored, filing failed' };
 		}

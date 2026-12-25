@@ -33,7 +33,7 @@ import { and, eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { sessions, two_factors, users } from '#lib/server/db/schema.ts';
 import type { EmailType } from '#lib/server/email/index.ts';
-import { escapeHtml } from '#lib/server/auth/verification-email.ts';
+import { escapeHtml, mailHtml } from '#lib/server/email/layout.ts';
 
 /** The page where an account turns two-step sign-in on. */
 export const SECOND_FACTOR_SETTINGS_PATH = '/settings#two-step';
@@ -126,31 +126,37 @@ export function secondFactorNotice(
 	const notYou =
 		'<p>If this was not you, someone else has your password. Sign in, change it under Settings, which signs every other device out, and write to us.</p>';
 
-	const texts: Record<SecondFactorChange, { subject: string; body: string }> = {
+	const texts: Record<SecondFactorChange, { subject: string; title: string; body: string }> = {
 		on: {
 			subject: 'Two-step sign-in is now on',
-			body: `<h2>Two-step sign-in is on</h2>
-          <p>Signing in to the account of <strong>${address}</strong> now asks for a code from your authenticator app after the password.</p>
+			title: 'Two-step sign-in is on',
+			body: `<p>Signing in to the account of <strong>${address}</strong> now asks for a code from your authenticator app after the password.</p>
           <p>Keep your backup codes somewhere safe. Each one works once, for when the app is not at hand.</p>
           ${notYou}`
 		},
 		off: {
 			subject: 'Two-step sign-in was turned off',
-			body: `<h2>Two-step sign-in is off</h2>
-          <p>Signing in to the account of <strong>${address}</strong> asks for the password alone again. You can turn two-step sign-in back on under Settings.</p>
+			title: 'Two-step sign-in is off',
+			body: `<p>Signing in to the account of <strong>${address}</strong> asks for the password alone again. You can turn two-step sign-in back on under Settings.</p>
           ${notYou}`
 		},
 		reset: {
 			subject: 'Two-step sign-in was reset',
-			body: `<h2>Two-step sign-in was reset</h2>
-          <p>We have turned two-step sign-in off for the account of <strong>${address}</strong> and signed it out everywhere. We do that when someone has lost their authenticator app and their backup codes, and when a change on our side makes the codes we had stored unusable.</p>
+			title: 'Two-step sign-in was reset',
+			body: `<p>We have turned two-step sign-in off for the account of <strong>${address}</strong> and signed it out everywhere. We do that when someone has lost their authenticator app and their backup codes, and when a change on our side makes the codes we had stored unusable.</p>
           <p>Sign in with your password and turn it on again under Settings. Your old backup codes no longer work.</p>
           <p>If you did not expect this, write to us at once.</p>`
 		}
 	};
 
-	const { subject, body } = texts[change];
-	return { to: user.email, subject, html: body, type: 'security_notice', userId: user.id };
+	const { subject, title, body } = texts[change];
+	return {
+		to: user.email,
+		subject,
+		html: mailHtml({ title, body }),
+		type: 'security_notice',
+		userId: user.id
+	};
 }
 
 /**

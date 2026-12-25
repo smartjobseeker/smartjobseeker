@@ -98,6 +98,13 @@ describe('composeAnswer', () => {
 		expect(html).not.toContain('<img');
 	});
 
+	it("makes links of the answer's addresses, and not of the writer's", () => {
+		const { html } = answer('See https://sjs.example/guide.', 'I went to https://other.example/x');
+		expect(html).toContain('<a href="https://sjs.example/guide"');
+		expect(html).not.toContain('href="https://other.example');
+		expect(html).toContain('https://other.example/x');
+	});
+
 	it('quotes what the writer said last, cut short', () => {
 		const { html } = answer('ok', 'q'.repeat(5000));
 		expect(html).toContain('<blockquote');

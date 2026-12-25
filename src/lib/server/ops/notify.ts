@@ -14,19 +14,18 @@
 
 import { getEnv } from '#lib/tools/get-env.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
+import { button, instanceName, linkify, mailHtml } from '#lib/server/email/layout.ts';
 
 export interface OpsNotice {
 	/** One line: the email subject, and the first line of the Telegram text. */
 	subject: string;
-	/** Plain text detail. */
+	/** Plain text detail. A web address in it becomes a link in the mail. */
 	body: string;
+	/** The page to act on it: a button in the mail, the bare address elsewhere. */
+	link?: { url: string; label: string };
 }
 
 const TELEGRAM_TIMEOUT_MS = 10_000;
-
-function escapeHtml(s: string): string {
-	return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
 
 async function sendTelegram(token: string, chatId: string, text: string): Promise<void> {
 	const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -38,14 +37,10 @@ async function sendTelegram(token: string, chatId: string, text: string): Promis
 	if (!res.ok) throw new Error(`Telegram answered ${res.status}`);
 }
 
-/** The environment's name in the subject, so preview and prod alerts differ. */
-function envLabel(): string {
-	return getEnv('SJS_APP_URL_HOST', '').replace(/^https?:\/\//, '') || 'sjs';
-}
-
 export async function sendOpsNotice(notice: OpsNotice): Promise<void> {
-	const subject = `[${envLabel()}] ${notice.subject}`;
-	console.warn(`🚨 [Ops] ${subject}\n${notice.body}`);
+	const subject = `[${instanceName()}] ${notice.subject}`;
+	const text = notice.link ? `${notice.body}\n\n${notice.link.url}` : notice.body;
+	console.warn(`🚨 [Ops] ${subject}\n${text}`);
 
 	const adminEmail = getEnv('SJS_ADMIN_EMAIL', '');
 	const token = getEnv('SJS_ALERT_TELEGRAM_BOT_TOKEN', '');
@@ -57,14 +52,18 @@ export async function sendOpsNotice(notice: OpsNotice): Promise<void> {
 			sendEmail({
 				to: adminEmail,
 				subject,
-				html: `<pre style="font-family:monospace;white-space:pre-wrap">${escapeHtml(notice.body)}</pre>`,
+				html: mailHtml({
+					title: notice.subject,
+					body: `<div style="margin:0 0 16px 0;white-space:pre-wrap;">${linkify(notice.body)}</div>
+        ${notice.link ? button(notice.link.url, notice.link.label) : ''}`
+				}),
 				type: 'admin_notification',
 				metadata: { kind: 'ops_alert' }
 			}).then(() => undefined)
 		);
 	}
 	if (token && chatId) {
-		sends.push(sendTelegram(token, chatId, `${subject}\n\n${notice.body}`));
+		sends.push(sendTelegram(token, chatId, `${subject}\n\n${text}`));
 	}
 
 	const results = await Promise.allSettled(sends);
