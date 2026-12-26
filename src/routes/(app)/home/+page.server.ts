@@ -2,7 +2,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { fail } from '@sveltejs/kit';
 import { takeWantedPage } from '#lib/server/auth/wanted-page.ts';
 import { dbDirect as db, queryRaw, sql } from '#lib/server/db/index.ts';
-import { eq, and, inArray, isNull, lte, or, desc } from 'drizzle-orm';
+import { eq, and, inArray, isNull, lte, notInArray, or, desc } from 'drizzle-orm';
 import {
 	match_config,
 	profiles,
@@ -10,7 +10,7 @@ import {
 	job_matches,
 	applications
 } from '#lib/server/db/schema.ts';
-import { activeStatuses } from '#lib/application-status.ts';
+import { finishedStatuses } from '#lib/application-status.ts';
 import {
 	hasUpcomingInterview,
 	isInPlay,
@@ -237,7 +237,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		db.query.applications.findMany({
 			where: and(
 				eq(applications.profile_id, profileId),
-				inArray(applications.status, activeStatuses),
+				notInArray(applications.status, finishedStatuses),
 				// A snoozed application is deliberately not on the dashboard — that
 				// is the whole point of parking it. It returns on its own when
 				// `snoozed_until` falls due; nothing has to clear the column.

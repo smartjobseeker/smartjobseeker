@@ -21,6 +21,7 @@ import {
 	hasUpcomingInterview,
 	isFollowUpDue,
 	isIdle,
+	isInPlay,
 	isSortKey,
 	needsAction,
 	offeredGroups,
@@ -355,6 +356,20 @@ describe('daysQuiet', () => {
 
 	it('answers null rather than 0 when there is nothing to count from', () => {
 		expect(daysQuiet(app({ last_activity: null, date_created: null }), DAY)).toBeNull();
+	});
+});
+
+describe('isInPlay', () => {
+	it.each(['draft', 'preparing', 'sent', 'offered'])(
+		'keeps an open application with the old status %s in the Active tab',
+		(status) => {
+			expect(isInPlay(app({ status }), DAY)).toBe(true);
+			expect(countGroups([app({ status })], DAY)).toMatchObject({ all: 1, active: 1 });
+		}
+	);
+
+	it('leaves out what has an ending', () => {
+		expect(isInPlay(app({ status: 'rejected' }), DAY)).toBe(false);
 	});
 });
 

@@ -72,15 +72,6 @@ export function canEndUnsent(status: string): boolean {
 	return status === 'withdrawn' || status === 'position_closed';
 }
 
-/**
- * Still in play — the pipeline lists and the home dashboard.
- *
- * A status only. Whether an application is being *worked on* is a second
- * question this does not answer: see `#lib/application-snooze.ts`, which the same
- * lists apply on top of this one.
- */
-export const activeStatuses = ['applying', 'interviewing', 'negotiating'];
-
 export function isFinishedStatus(status: string): boolean {
 	return finishedStatuses.includes(status);
 }

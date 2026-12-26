@@ -11,7 +11,9 @@
 import { db } from '#lib/server/db/index.ts';
 import { and, eq, inArray } from 'drizzle-orm';
 import { applications } from '#lib/server/db/schema.ts';
+import { isIdle } from '#lib/application-ranking.ts';
 import { canEndUnsent, isFinishedStatus, statusLabels } from '#lib/application-status.ts';
+import { attachLastActivity } from './activity.ts';
 import { revertApplicationStatus, writeApplicationStatus } from './status.ts';
 
 /** What one application was before it was closed. */
@@ -21,6 +23,8 @@ export interface ClosedApplication {
 	step: string | null;
 	/** Its `date_updated`, ISO. Put back, or an undo would count as working on it. */
 	updated: string | null;
+	/** When it was closed, ISO. What was changed after that is newer than `updated`. */
+	closedAt: string;
 }
 
 /** A sane bound on one request; a profile's applications number in the tens. */
@@ -36,8 +40,12 @@ export function isClosingStatus(status: unknown): status is string {
 }
 
 /**
- * Close the ones that are this profile's and still open. Anything else is left
- * alone: a page open since yesterday must not overwrite an ending set since.
+ * Close the ones that are this profile's and still gone quiet. Anything else is
+ * left alone: a page open since yesterday must not overwrite an ending set
+ * since, nor close one that was picked up again.
+ *
+ * Each is written by itself, so one that fails leaves the others closed. It
+ * stops there and answers with those, or they could not be undone.
  */
 export async function closeApplications(
 	ids: number[],
@@ -49,23 +57,39 @@ export async function closeApplications(
 			inArray(applications.id, ids.slice(0, MAX_AT_ONCE)),
 			eq(applications.profile_id, profileId)
 		),
-		columns: { id: true, status: true, status_step: true, date_updated: true }
+		columns: {
+			id: true,
+			status: true,
+			status_step: true,
+			interview_rounds: true,
+			snoozed_until: true,
+			application_sent_date: true,
+			date_created: true,
+			date_updated: true
+		}
 	});
 
 	const closed: ClosedApplication[] = [];
-	for (const row of rows) {
-		if (isFinishedStatus(row.status)) continue;
-		const written = await writeApplicationStatus(row.id, profileId, {
-			status,
-			step: null,
-			description: null
-		});
-		if (!written) continue;
+	for (const row of await attachLastActivity(rows)) {
+		if (!isIdle(row)) continue;
+		try {
+			const written = await writeApplicationStatus(row.id, profileId, {
+				status,
+				step: null,
+				description: null
+			});
+			if (!written) continue;
+		} catch (err) {
+			if (closed.length === 0) throw err;
+			console.error('[close-applications] stopped at', row.id, err);
+			break;
+		}
 		closed.push({
 			id: row.id,
 			status: row.status,
 			step: row.status_step,
-			updated: row.date_updated?.toISOString() ?? null
+			updated: row.date_updated?.toISOString() ?? null,
+			closedAt: new Date().toISOString()
 		});
 	}
 	return closed;
@@ -85,7 +109,7 @@ export function parseClosed(value: unknown): ClosedApplication[] | null {
 	const closed: ClosedApplication[] = [];
 	for (const item of list) {
 		if (!item || typeof item !== 'object') return null;
-		const { id, status, step, updated } = item as Record<string, unknown>;
+		const { id, status, step, updated, closedAt } = item as Record<string, unknown>;
 		if (!Number.isInteger(id)) return null;
 		if (typeof status !== 'string' || !Object.hasOwn(statusLabels, status)) return null;
 		if (isFinishedStatus(status)) return null;
@@ -93,13 +117,17 @@ export function parseClosed(value: unknown): ClosedApplication[] | null {
 		if (updated !== null && (typeof updated !== 'string' || Number.isNaN(Date.parse(updated)))) {
 			return null;
 		}
-		closed.push({ id: id as number, status, step, updated });
+		if (typeof closedAt !== 'string' || Number.isNaN(Date.parse(closedAt))) return null;
+		closed.push({ id: id as number, status, step, updated, closedAt });
 	}
 	return closed;
 }
 
 /**
  * Put them back as they were, the ones that are still closed. Returns how many.
+ *
+ * One that was changed while it was closed keeps today as its `date_updated`:
+ * somebody did work on it, so it has not gone quiet.
  */
 export async function reopenApplications(
 	closed: ClosedApplication[],
@@ -115,24 +143,28 @@ export async function reopenApplications(
 	);
 	const rows = await db.query.applications.findMany({
 		where: mine,
-		columns: { id: true, status: true }
+		columns: { id: true, status: true, date_updated: true }
 	});
-	const stillClosed = new Set(rows.filter((r) => canEndUnsent(r.status)).map((r) => r.id));
+	const stillClosed = new Map(
+		rows.filter((r) => canEndUnsent(r.status)).map((r) => [r.id, r.date_updated])
+	);
 
 	let reopened = 0;
 	for (const app of closed) {
 		if (!stillClosed.has(app.id)) continue;
+		const touched = stillClosed.get(app.id);
 		const done = await revertApplicationStatus(app.id, profileId, {
 			status: app.status,
 			step: app.step,
 			description: null
 		});
 		if (!done) continue;
+		reopened++;
+		if (touched && touched > new Date(app.closedAt)) continue;
 		await db
 			.update(applications)
 			.set({ date_updated: app.updated ? new Date(app.updated) : null })
 			.where(and(eq(applications.id, app.id), eq(applications.profile_id, profileId)));
-		reopened++;
 	}
 	return reopened;
 }

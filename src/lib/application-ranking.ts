@@ -62,7 +62,6 @@
 import { today } from '#lib/application-records.ts';
 import { isSnoozed, type Snoozable } from '#lib/application-snooze.ts';
 import {
-	activeStatuses,
 	currentRoundIndex,
 	finishedStatuses,
 	getStepperPhase,
@@ -141,10 +140,11 @@ export function hasUpcomingInterview(app: Rankable, on: string = today()): boole
 
 /**
  * Still in the pipeline, not parked and not gone quiet: the Active tab, and
- * what the dashboard lists and counts.
+ * what the dashboard lists and counts. Open is whatever has no ending, so an
+ * application with one of the old statuses (`draft`, `sent`) is in it as well.
  */
 export function isInPlay(app: Rankable, on: string = today()): boolean {
-	return activeStatuses.includes(app.status) && !isSnoozed(app, on) && !isIdle(app, on);
+	return !isFinishedStatus(app.status) && !isSnoozed(app, on) && !isIdle(app, on);
 }
 
 /**
