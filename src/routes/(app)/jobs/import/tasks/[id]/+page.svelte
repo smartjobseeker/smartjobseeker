@@ -324,6 +324,7 @@
 				{blockers}
 				{hasOtherRunning}
 				{isTunnelMode}
+				isDemo={data.isDemo}
 				{isOpeningBrowser}
 				{openBrowser}
 				bind:showBrowser

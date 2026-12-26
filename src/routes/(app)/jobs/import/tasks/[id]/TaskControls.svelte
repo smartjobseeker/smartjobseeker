@@ -22,6 +22,7 @@
 		blockers,
 		hasOtherRunning,
 		isTunnelMode,
+		isDemo,
 		isOpeningBrowser,
 		openBrowser,
 		showBrowser = $bindable()
@@ -31,6 +32,7 @@
 		blockers: ImportTaskBlocker[];
 		hasOtherRunning: PageData['hasOtherRunning'];
 		isTunnelMode: boolean;
+		isDemo: boolean;
 		isOpeningBrowser: boolean;
 		openBrowser: () => void;
 		showBrowser: boolean;
@@ -92,7 +94,7 @@
 		</button>
 	{/if}
 
-	{#if isTunnelMode && !control.browserLive}
+	{#if isTunnelMode && !isDemo && !control.browserLive}
 		<button
 			onclick={() => openBrowser()}
 			disabled={isOpeningBrowser || (!searchTask.platform_id && !searchTask.search_url)}
