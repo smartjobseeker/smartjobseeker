@@ -8,11 +8,8 @@ import { followupRequestSchema, parseBody } from '#lib/server/validation/api-sch
 import { createApplicationQuestionFollowup } from '#lib/server/ai-chat/application-question-followup.ts';
 import { generateApplicationQuestionAnswer } from '#lib/server/ai-chat/application-question.ts';
 import { trackGeneration } from '#lib/server/ai-chat/ai-generation-status.ts';
-import {
-	QUESTION_VERSIONS,
-	SentVersionError,
-	trimVersionsFrom
-} from '#lib/server/ai-chat/entity-versions.ts';
+import { QUESTION_VERSIONS } from '#lib/server/ai-chat/entity-versions.ts';
+import { removeReplacedTurn } from '#lib/server/ai-chat/replace-turn.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
@@ -38,8 +35,14 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		);
 	}
 
-	const { followupRequest, includeOriginalContext, updateContent, mode, replaceVersionId } =
-		parseBody(followupRequestSchema, await request.json());
+	const {
+		followupRequest,
+		includeOriginalContext,
+		updateContent,
+		mode,
+		replaceVersionId,
+		lastShownId
+	} = parseBody(followupRequestSchema, await request.json());
 
 	// If replacing a version, delete it and all subsequent versions first, then
 	// restore the ai_chat pointer to the last remaining version — via the engine.
@@ -52,13 +55,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	let restartMode: 'generate' | 'advice' | null = null;
 	let leftByAi = false;
 	if (replaceVersionId) {
-		let trimmed: Awaited<ReturnType<typeof trimVersionsFrom>>;
-		try {
-			trimmed = await trimVersionsFrom(QUESTION_VERSIONS, questionId, replaceVersionId);
-		} catch (error) {
-			if (!(error instanceof SentVersionError)) throw error;
-			return json({ success: false, message: error.message }, { status: 409 });
-		}
+		const trimmed = await removeReplacedTurn(QUESTION_VERSIONS, questionId, {
+			replaceVersionId,
+			lastShownId
+		});
 		const { existed, removedSource, aiChatId } = trimmed;
 		leftByAi = trimmed.leftByAi;
 		if (!existed) {

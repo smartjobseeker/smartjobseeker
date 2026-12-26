@@ -42,7 +42,11 @@ export function timelineEditing(
 
 	// Confirm dialog for saving a previous version (will remove later entries)
 	let showOverwriteConfirm = $state(false);
-	let pendingOverwrite = $state<{ content: string; versionId: number } | null>(null);
+	let pendingOverwrite = $state<{
+		content: string;
+		versionId: number;
+		lastShownId?: number;
+	} | null>(null);
 
 	/*
 	 * The edit in progress, kept on the server (text-draft.svelte.ts). Opened again
@@ -87,7 +91,10 @@ export function timelineEditing(
 	}
 
 	/** Save the text in an editor as a version, which ends its draft. */
-	async function saveVersion(content: string, opts: { deleteAfterVersionId?: number } = {}) {
+	async function saveVersion(
+		content: string,
+		opts: { deleteAfterVersionId?: number; lastShownId?: number } = {}
+	) {
 		await draft?.settle();
 		await host.onSaveVersion(content, opts);
 		await draft?.finish(content);
@@ -194,7 +201,8 @@ export function timelineEditing(
 		if (editingIndex === null) return;
 		pendingOverwrite = {
 			content: editContent,
-			versionId: host.conversation[editingIndex].versionId
+			versionId: host.conversation[editingIndex].versionId,
+			lastShownId: versions.lastShownId
 		};
 		showOverwriteConfirm = true;
 	}
@@ -214,7 +222,10 @@ export function timelineEditing(
 		pendingOverwrite = null;
 		if (!pending) return;
 		turns.run('followup', async () => {
-			await saveVersion(pending.content, { deleteAfterVersionId: pending.versionId });
+			await saveVersion(pending.content, {
+				deleteAfterVersionId: pending.versionId,
+				lastShownId: pending.lastShownId
+			});
 			editingIndex = null;
 		});
 	}

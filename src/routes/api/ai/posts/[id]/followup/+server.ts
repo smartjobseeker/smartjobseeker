@@ -7,7 +7,8 @@ import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { followupRequestSchema, parseBody } from '#lib/server/validation/api-schemas.ts';
 import { createProfilePostFollowup } from '#lib/server/ai-chat/profile-post-followup.ts';
 import { generateProfilePost } from '#lib/server/ai-chat/profile-post.ts';
-import { POST_VERSIONS, trimVersionsFrom } from '#lib/server/ai-chat/entity-versions.ts';
+import { POST_VERSIONS } from '#lib/server/ai-chat/entity-versions.ts';
+import { removeReplacedTurn } from '#lib/server/ai-chat/replace-turn.ts';
 import { trackGeneration } from '#lib/server/ai-chat/ai-generation-status.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 
@@ -29,8 +30,14 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		return json({ success: false, message: 'Post not found' }, { status: 404 });
 	}
 
-	const { followupRequest, includeOriginalContext, updateContent, mode, replaceVersionId } =
-		parseBody(followupRequestSchema, await request.json());
+	const {
+		followupRequest,
+		includeOriginalContext,
+		updateContent,
+		mode,
+		replaceVersionId,
+		lastShownId
+	} = parseBody(followupRequestSchema, await request.json());
 
 	// Editing a message: drop it and everything after. If that took the turn
 	// that started the thread, start the same kind of turn again with the
@@ -38,7 +45,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	let restartMode: 'auto' | 'advice' | null = null;
 	let leftByAi = false;
 	if (replaceVersionId) {
-		const trimmed = await trimVersionsFrom(POST_VERSIONS, postId, replaceVersionId);
+		const trimmed = await removeReplacedTurn(POST_VERSIONS, postId, {
+			replaceVersionId,
+			lastShownId
+		});
 		const { existed, removedSource, aiChatId } = trimmed;
 		leftByAi = trimmed.leftByAi;
 		if (!existed) {

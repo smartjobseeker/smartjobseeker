@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const askAssistant = vi.fn();
 const openAssistant = vi.fn();
@@ -9,6 +9,7 @@ vi.mock('./agent-chat-state.svelte', () => ({
 	openAssistant: () => openAssistant()
 }));
 
+import { refreshAll } from '$app/navigation';
 import { refreshAfterSave, textEditor } from './text-editor';
 
 describe('textEditor with the assistant', () => {
@@ -47,6 +48,60 @@ describe('textEditor with the assistant', () => {
 		expect(askAssistant).not.toHaveBeenCalled();
 		expect(openAssistant).not.toHaveBeenCalled();
 		expect(onDraft).not.toHaveBeenCalled();
+	});
+});
+
+describe('textEditor removing versions', () => {
+	beforeEach(() => vi.clearAllMocks());
+	afterEach(() => vi.unstubAllGlobals());
+
+	const steps = textEditor({
+		api: 'posts',
+		id: () => 3,
+		page: (id) => `/posts/${id}`,
+		noun: () => 'post',
+		aiChatId: () => 1
+	}).steps(false);
+	function answer(status: number, body: unknown) {
+		const fetched = vi.fn(async (_url: string, _init: { body: FormData | string }) =>
+			Response.json(body, { status })
+		);
+		vi.stubGlobal('fetch', fetched);
+		return () => fetched.mock.calls[0][1].body;
+	}
+	const fields = (body: FormData | string) => Object.fromEntries(body as FormData);
+
+	it('says what the page showed', async () => {
+		let sent = answer(200, { type: 'success' });
+		await steps.onDelete(5, 'turn', 8);
+		expect(fields(sent())).toEqual({ versionId: '5', scope: 'turn', lastShownId: '8' });
+
+		sent = answer(200, { type: 'success' });
+		await steps.onSaveVersion('New.', { deleteAfterVersionId: 5, lastShownId: 8 });
+		expect(fields(sent())).toMatchObject({ deleteAfterVersionId: '5', lastShownId: '8' });
+
+		sent = answer(200, { success: true });
+		await steps.onSendFollowup('Shorter.', {
+			updateContent: true,
+			replaceVersionId: 5,
+			lastShownId: 8
+		});
+		expect(JSON.parse(sent() as string)).toMatchObject({ replaceVersionId: 5, lastShownId: 8 });
+	});
+
+	it('shows what it missed when it is refused for that, and says why', async () => {
+		answer(200, { type: 'failure', status: 409, data: { error: 'A newer version.' } });
+		await expect(steps.onDelete(5, 'turn', 8)).rejects.toThrow('A newer version.');
+		expect(refreshAll).toHaveBeenCalledTimes(1);
+
+		answer(409, { message: 'A newer version.' });
+		const again = { updateContent: true, replaceVersionId: 5, lastShownId: 8 };
+		await expect(steps.onSendFollowup('Shorter.', again)).rejects.toThrow('A newer version.');
+		expect(refreshAll).toHaveBeenCalledTimes(2);
+
+		answer(422, { success: false, message: 'The AI is busy.' });
+		await expect(steps.onSendFollowup('Shorter.', again)).rejects.toThrow('The AI is busy.');
+		expect(refreshAll).toHaveBeenCalledTimes(2);
 	});
 });
 

@@ -249,7 +249,7 @@
 	onConfirm={() => {
 		const pending = deletes.pendingDelete;
 		deletes.pendingDelete = null;
-		if (pending) deletes.runDelete(pending.versionId, pending.scope);
+		if (pending) deletes.runDelete(pending.versionId, pending.scope, pending.lastShownId);
 	}}
 />
 

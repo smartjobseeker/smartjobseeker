@@ -39,7 +39,7 @@ vi.mock('../profile-texts', async (importOriginal) => ({
 	setTextThread: (...a: unknown[]) => setThread(...a)
 }));
 
-import { SentVersionError } from '#lib/server/ai-chat/entity-versions.ts';
+import { SentVersionError, UnseenVersionError } from '#lib/server/ai-chat/entity-versions.ts';
 import { TEXT_KINDS, type TextKind } from '../profile-texts';
 import { versionActions } from '../text-page';
 
@@ -128,11 +128,25 @@ describe('save', () => {
 
 	it('onto an earlier version compares with what is left', async () => {
 		engine.trimVersionsAfter.mockResolvedValue({ remainingContent: 'New.' });
-		await run('save', { content: 'New.', deleteAfterVersionId: '7' });
-		expect(engine.trimVersionsAfter).toHaveBeenCalledWith(TEXT_KINDS.post.versions, 3, 7);
+		await run('save', { content: 'New.', deleteAfterVersionId: '7', lastShownId: '9' });
+		expect(engine.trimVersionsAfter).toHaveBeenCalledWith(TEXT_KINDS.post.versions, 3, 7, 9);
 		expect(engine.recordVersionIfChanged.mock.calls[0][1]).toMatchObject({
 			previousContent: 'New.'
 		});
+	});
+
+	it('onto an earlier version saves nothing when the page missed a newer one', async () => {
+		engine.trimVersionsAfter.mockRejectedValue(new UnseenVersionError());
+		const save = () => run('save', { content: 'New.', deleteAfterVersionId: '7' });
+		expect(await save()).toMatchObject({
+			status: 409,
+			data: { error: expect.stringContaining('newer version') }
+		});
+		// From a page of before it was asked what it showed.
+		expect(engine.trimVersionsAfter.mock.calls[0][3]).toBeUndefined();
+		expect(setText).not.toHaveBeenCalled();
+		expect(engine.recordVersionIfChanged).not.toHaveBeenCalled();
+		expect(drafts.clearSavedDraft).not.toHaveBeenCalled();
 	});
 
 	it('stores a story as its headings, and an emptied text as none', async () => {
@@ -168,10 +182,11 @@ describe('applyVersion and deleteEntry', () => {
 	it('moves the live text only when the delete took it', async () => {
 		const outcome = { existed: true, aiChatId: 4, liveContent: 'Older.', rewind: false };
 		engine.deleteVersionEntry.mockResolvedValue(outcome);
-		await run('deleteEntry', { versionId: '9', scope: 'response' });
+		await run('deleteEntry', { versionId: '9', scope: 'response', lastShownId: '11' });
 		expect(engine.deleteVersionEntry.mock.calls[0][3]).toEqual({
 			scope: 'response',
-			committedContent: 'What it says.'
+			committedContent: 'What it says.',
+			lastShownId: 11
 		});
 		expect(setThread).toHaveBeenCalledWith('post', 3, 4);
 		expect(setText).not.toHaveBeenCalled();

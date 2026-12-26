@@ -19,10 +19,10 @@ import {
 	type ConversationEntry,
 	deleteVersionEntry,
 	ensureBaselineVersion,
+	KeptVersionError,
 	latestContent,
 	recordVersionIfChanged,
 	scoreVersionUse,
-	SentVersionError,
 	trimVersionsAfter,
 	type VersionBinding
 } from '#lib/server/ai-chat/entity-versions.ts';
@@ -119,12 +119,18 @@ type TextParams = (params: Partial<Record<string, string>>) => {
 	applicationId?: string;
 };
 
-/** A delete that would take a sent version, as the failure the page shows. */
-async function refusingSent<T>(remove: () => Promise<T>) {
+/** The last entry the page showed when it asked for a delete. Nothing after it is removed. */
+function lastShown(form: FormData): number | undefined {
+	const id = parseInt(String(form.get('lastShownId') ?? ''));
+	return isNaN(id) ? undefined : id;
+}
+
+/** A delete that takes too much along, as the failure the page shows. */
+async function refusingKept<T>(remove: () => Promise<T>) {
 	try {
 		return { done: await remove() } as const;
 	} catch (error) {
-		if (error instanceof SentVersionError)
+		if (error instanceof KeptVersionError)
 			return { fail: fail(409, { error: error.message }) } as const;
 		throw error;
 	}
@@ -163,7 +169,9 @@ export function versionActions(kind: TextKind, textParams: TextParams) {
 				: row.committed;
 			const after = parseInt(String(form.get('deleteAfterVersionId') ?? ''));
 			if (!isNaN(after)) {
-				const trim = await refusingSent(() => trimVersionsAfter(versions, id, after));
+				const trim = await refusingKept(() =>
+					trimVersionsAfter(versions, id, after, lastShown(form))
+				);
 				if ('fail' in trim) return trim.fail;
 				previousContent = trim.done.remainingContent;
 			}
@@ -231,10 +239,11 @@ export function versionActions(kind: TextKind, textParams: TextParams) {
 			const versionId = parseInt(String(form.get('versionId') ?? ''));
 			if (isNaN(versionId)) return fail(400, { error: 'Invalid version' });
 
-			const removal = await refusingSent(() =>
+			const removal = await refusingKept(() =>
 				deleteVersionEntry(versions, id, versionId, {
 					scope: form.get('scope') === 'response' ? 'response' : 'turn',
-					committedContent: row.committed
+					committedContent: row.committed,
+					lastShownId: lastShown(form)
 				})
 			);
 			if ('fail' in removal) return removal.fail;

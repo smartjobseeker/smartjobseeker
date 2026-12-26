@@ -332,7 +332,8 @@ describe('ConversationTimeline with a stored draft', () => {
 		await fireEvent.click(screen.getAllByRole('button', { name: 'Save & continue here' }).at(-1)!);
 		await waitFor(() =>
 			expect(onSaveVersion).toHaveBeenCalledWith('I led a team of six.', {
-				deleteAfterVersionId: version.versionId
+				deleteAfterVersionId: version.versionId,
+				lastShownId: newer.versionId
 			})
 		);
 	});
@@ -372,14 +373,18 @@ describe('ConversationTimeline deletes', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
-		await waitFor(() => expect(onDelete).toHaveBeenCalledExactlyOnceWith(last.versionId, 'turn'));
+		await waitFor(() =>
+			expect(onDelete).toHaveBeenCalledExactlyOnceWith(last.versionId, 'turn', last.versionId)
+		);
 		expect(dialog()).toBeNull();
 	});
 
 	it('says what goes along before deleting from an earlier turn', async () => {
 		const onDelete = vi.fn(async () => {});
 		const first = advice('Lead with the migration.');
-		renderTimeline([first, version('Draft one.'), version('Draft two.')], { onDelete });
+		const newest = version('Draft two.');
+		const shown = [first, version('Draft one.'), newest];
+		const { rerender } = renderTimeline(shown, { onDelete });
 
 		await fireEvent.click(screen.getByRole('button', { name: /Show full conversation/ }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
@@ -387,10 +392,14 @@ describe('ConversationTimeline deletes', () => {
 		expect(dialog()?.textContent).toContain('This removes 2 versions and 2 later turns');
 		expect(onDelete).not.toHaveBeenCalled();
 
+		// One that arrives now is not in what the question said, so not in the answer either.
+		await rerender({ conversation: [...shown, version('Draft three.')] });
 		// The dialog's own button comes after the timeline's.
 		await fireEvent.click(screen.getAllByRole('button', { name: 'Delete' }).at(-1)!);
 
-		await waitFor(() => expect(onDelete).toHaveBeenCalledExactlyOnceWith(first.versionId, 'turn'));
+		await waitFor(() =>
+			expect(onDelete).toHaveBeenCalledExactlyOnceWith(first.versionId, 'turn', newest.versionId)
+		);
 	});
 
 	it('deletes nothing when the question is cancelled', async () => {

@@ -126,6 +126,9 @@ export function timelineVersions(host: TimelineHost) {
 		return null;
 	}
 
+	/** The newest entry on the page, of any kind; see `onSaveVersion` in timeline-host.ts. */
+	const lastShownId = $derived(host.conversation.at(-1)?.versionId);
+
 	/** How many versions a delete from this entry takes with it. */
 	function versionsRemovedFrom(entryIndex: number): number {
 		let n = 0;
@@ -150,6 +153,9 @@ export function timelineVersions(host: TimelineHost) {
 		},
 		get lastContentIndex() {
 			return lastContentIndex;
+		},
+		get lastShownId() {
+			return lastShownId;
 		},
 		get live() {
 			return live;

@@ -7,7 +7,8 @@ import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { followupRequestSchema, parseBody } from '#lib/server/validation/api-schemas.ts';
 import { createProfileStoryFollowup } from '#lib/server/ai-chat/profile-story-followup.ts';
 import { generateProfileStory } from '#lib/server/ai-chat/profile-story.ts';
-import { STORY_VERSIONS, trimVersionsFrom } from '#lib/server/ai-chat/entity-versions.ts';
+import { STORY_VERSIONS } from '#lib/server/ai-chat/entity-versions.ts';
+import { removeReplacedTurn } from '#lib/server/ai-chat/replace-turn.ts';
 import { trackGeneration } from '#lib/server/ai-chat/ai-generation-status.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 
@@ -35,8 +36,14 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		);
 	}
 
-	const { followupRequest, includeOriginalContext, updateContent, mode, replaceVersionId } =
-		parseBody(followupRequestSchema, await request.json());
+	const {
+		followupRequest,
+		includeOriginalContext,
+		updateContent,
+		mode,
+		replaceVersionId,
+		lastShownId
+	} = parseBody(followupRequestSchema, await request.json());
 
 	// Editing a version's message: drop it and everything after, then restore the
 	// ai_chat pointer to the last remaining version. If the trim removed the turn
@@ -45,7 +52,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	let restartMode: 'generate' | 'advice' | null = null;
 	let leftByAi = false;
 	if (replaceVersionId) {
-		const trimmed = await trimVersionsFrom(STORY_VERSIONS, storyId, replaceVersionId);
+		const trimmed = await removeReplacedTurn(STORY_VERSIONS, storyId, {
+			replaceVersionId,
+			lastShownId
+		});
 		const { existed, removedSource, aiChatId } = trimmed;
 		leftByAi = trimmed.leftByAi;
 		if (!existed) {
