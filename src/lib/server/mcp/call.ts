@@ -49,6 +49,7 @@ import {
 } from './tools';
 import { isFoldedTool, namingFolded, routeFolded } from './folded';
 import { isGenericTool, routeGeneric } from './generic';
+import { REQUEST_UPLOAD_TOOL } from './upload-kinds';
 import type { VerifiedMcpKey } from './keys';
 import { type Args, type ToolResult, argInt, fail, type ReadActor } from './call/result';
 import { listProfileSections, readProfileSection, listMedia } from './call/read-profile';
@@ -56,6 +57,7 @@ import {
 	requestFileUpload,
 	requestImageUpload,
 	requestJobsUpload,
+	requestUpload,
 	setUpBrowser,
 	listDevices
 } from './call/setup';
@@ -125,6 +127,7 @@ export async function callTool(
 
 	if (isReadTool(name)) return readTool(name, args, reader);
 
+	if (name === REQUEST_UPLOAD_TOOL) return requestUpload(args, key);
 	if (name === UPLOAD_TOOL) return requestFileUpload(args, key);
 	if (name === IMAGE_UPLOAD_TOOL) return requestImageUpload(args, key);
 	if (name === JOBS_UPLOAD_TOOL) return requestJobsUpload(args, key);
@@ -153,7 +156,18 @@ export async function callTool(
 	if (isGenericTool(name)) {
 		const routed = routeGeneric(name, args, MCP_CAPABILITIES);
 		if ('error' in routed) return fail(routed.error);
-		return runWrite(routed.capability, routed.args, key, listed);
+		const { short } = routed;
+		if (!short) return runWrite(routed.capability, routed.args, key, listed);
+		// A delete of something that is not a section: the capability calls its id
+		// and its field by other names than the call did.
+		return runWrite(routed.capability, routed.args, key, {
+			short,
+			say: (text) => {
+				let said = text;
+				for (const [full, sent] of Object.entries(short)) said = said.replaceAll(full, sent);
+				return listed ? listed.say(said) : said;
+			}
+		});
 	}
 
 	// The same for a verb over the kinds of text, project or entry. Its result is

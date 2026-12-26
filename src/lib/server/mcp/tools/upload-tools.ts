@@ -2,6 +2,7 @@
  * The tools that hand out an upload link, and those for the import browser.
  */
 import { MEDIA_KINDS } from '#lib/media-library.ts';
+import { REQUEST_UPLOAD_TOOL, UPLOAD_KIND_NAMES, UPLOAD_KINDS } from '../upload-kinds';
 import { type McpTool, PROFILE_ID_PROPERTY } from './types';
 
 /**
@@ -13,7 +14,7 @@ import { type McpTool, PROFILE_ID_PROPERTY } from './types';
  * write it enables is additive (a null `file_id` becomes a file) and is graded
  * where it happens.
  */
-export const UPLOAD_TOOL = 'request_file_upload';
+export const UPLOAD_TOOL = UPLOAD_KINDS.activity_file;
 
 export const uploadTool: McpTool = {
 	name: UPLOAD_TOOL,
@@ -84,7 +85,7 @@ simply no text in it to extract.`,
  * What it writes is a library picture nothing shows yet, so there is nothing
  * to grade; the verb that puts it on a project is graded as it runs.
  */
-export const IMAGE_UPLOAD_TOOL = 'request_image_upload';
+export const IMAGE_UPLOAD_TOOL = UPLOAD_KINDS.picture;
 
 export const imageUploadTool: McpTool = {
 	name: IMAGE_UPLOAD_TOOL,
@@ -141,7 +142,7 @@ readers, so name it for what it shows.`,
  * nothing anybody sees, so there is nothing to grade; `add_jobs` is graded
  * when it runs.
  */
-export const JOBS_UPLOAD_TOOL = 'request_jobs_upload';
+export const JOBS_UPLOAD_TOOL = UPLOAD_KINDS.jobs;
 
 export const jobsUploadTool: McpTool = {
 	name: JOBS_UPLOAD_TOOL,
@@ -177,6 +178,87 @@ and one no call reads is removed after a day.`,
 	},
 	annotations: {
 		title: 'Get a link for a file of job postings',
+		readOnlyHint: false,
+		destructiveHint: false,
+		idempotentHint: true,
+		openWorldHint: false
+	}
+};
+
+/**
+ * The three above as one, which is what the generic list has.
+ *
+ * Written out rather than built from theirs: they share their steps and differ
+ * in what comes before and after, so said once each is shorter than any fold.
+ * `picture_kind` is the picture tool's own `kind`, which this one's took.
+ */
+export const requestUploadTool: McpTool = {
+	name: REQUEST_UPLOAD_TOOL,
+	description: `Get a link for sending a FILE, so its bytes never pass through you. Do not try
+to send a file to this server as text or base64: a tool argument is paid for in
+your own context.
+
+"kind" is what the file is for:
+- "activity_file": a PDF, screenshot, email or contract on an activity entry.
+  Add the entry first with add_activity_record, and give the "entry_id" it
+  returns and its "application_id". An entry that already has a file will not
+  take another: add a new entry for a new file. The text is read out of the
+  file and added to what the entry says. A photograph or a scan often has none,
+  and is attached all the same.
+- "picture": a picture for the applicant's media library, to use as a project's
+  screenshot or logo. JPEG, PNG, WebP, GIF, SVG, AVIF and TIFF are taken; HEIC
+  is not, so convert one first. The reply to the upload carries a "media_id",
+  and nothing shows the picture until add_screenshot or set_logo is given it.
+- "jobs": a file of job postings for add_jobs to read: a spreadsheet (CSV, TSV,
+  XLSX), a PDF or Word document, a mail (.eml), a saved web page or JSON. Call
+  add_jobs with "jobs_upload_id" set to the "upload_id" this returns; nothing is
+  added until then, and an upload no call reads is removed after a day. Send
+  postings you hold as text to add_jobs as "jobs_text" instead.
+
+Then PUT the file's bytes to the "upload_url" this returns, as the raw body, not
+multipart, base64 or JSON: curl -X PUT --data-binary @<path> "<upload_url>"
+The link carries the permission, so no key or authorization header goes with it.
+It is good for 15 minutes, once, up to 10MB.`,
+	inputSchema: {
+		type: 'object',
+		properties: {
+			profile_id: PROFILE_ID_PROPERTY,
+			kind: {
+				type: 'string',
+				enum: UPLOAD_KIND_NAMES,
+				description: 'What the file is for.'
+			},
+			filename: {
+				type: 'string',
+				description:
+					'The name to store it under, WITH its extension: the extension decides how ' +
+					'the file is read, and it is signed into the link. A picture is called ' +
+					'this in the library, less the extension, and screen readers read it out, ' +
+					'so name it for what it shows.'
+			},
+			application_id: {
+				type: 'integer',
+				description:
+					'For an "activity_file": which application, by the id list_applications returns.'
+			},
+			entry_id: {
+				type: 'integer',
+				description:
+					'For an "activity_file": which activity entry, by the bracketed id in read_application.'
+			},
+			picture_kind: {
+				type: 'string',
+				enum: [...MEDIA_KINDS],
+				description:
+					'For a "picture": how the library files it, "logo" for a logo and "other" ' +
+					'(the default) for a screenshot.'
+			}
+		},
+		required: ['profile_id', 'kind', 'filename'],
+		additionalProperties: false
+	},
+	annotations: {
+		title: 'Get an upload link',
 		readOnlyHint: false,
 		destructiveHint: false,
 		idempotentHint: true,

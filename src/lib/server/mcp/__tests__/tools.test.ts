@@ -52,7 +52,8 @@ import {
 	TAG_MEANINGS
 } from '#lib/server/ai-chat/contract-rules.ts';
 import { FOLDED_TOOL_NAMES, foldedToolFor } from '../folded';
-import { GENERIC_TOOL_NAMES } from '../generic';
+import { GENERIC_TOOL_NAMES, genericToolFor } from '../generic';
+import { UPLOAD_KINDS } from '../upload-kinds';
 
 // One tool per capability: the list a client gets with `?tools=per-section`,
 // and the shape every capability is still called in. The list the server
@@ -715,7 +716,7 @@ describe('the list the server serves', () => {
 	it('folds the verbs that differ by section or kind, and keeps every other capability', async () => {
 		const names = (await toolsFor('write')).map((tool) => tool.name);
 		const folded = MCP_CAPABILITIES.filter(
-			(capability) => sectionFor(capability) || foldedToolFor(capability)
+			(capability) => genericToolFor(capability) || foldedToolFor(capability)
 		);
 
 		expect(new Set(names).size).toBe(names.length);
@@ -725,9 +726,18 @@ describe('the list the server serves', () => {
 		for (const capability of MCP_CAPABILITIES) {
 			expect(names.includes(capability), capability).toBe(!folded.includes(capability));
 		}
+		// The three upload links are one tool here, and three in the other list.
+		const uploads = Object.values(UPLOAD_KINDS);
+		expect(names).toContain('request_upload');
+		expect(names.filter((name) => (uploads as string[]).includes(name))).toEqual([]);
 		// What the per-section list holds, less a tool per section or kind and verb.
 		expect(names.length).toBe(
-			write.length - folded.length + GENERIC_TOOL_NAMES.length + FOLDED_TOOL_NAMES.length
+			write.length -
+				folded.length -
+				uploads.length +
+				1 +
+				GENERIC_TOOL_NAMES.length +
+				FOLDED_TOOL_NAMES.length
 		);
 	});
 
@@ -752,7 +762,9 @@ describe('the list the server serves', () => {
 		// tool this list does not have.
 		const tools = await toolsFor('write', 'documents', { profileId: 12 });
 		const names = new Set(tools.map((tool) => tool.name));
-		const unlisted = MCP_CAPABILITIES.filter((capability) => !names.has(capability));
+		const unlisted = [...MCP_CAPABILITIES, ...Object.values(UPLOAD_KINDS)].filter(
+			(name) => !names.has(name)
+		);
 		const text = tools.map((tool) => tool.description).join('\n') + instructionsFor();
 		for (const capability of unlisted) {
 			expect(text, capability).not.toMatch(new RegExp(`\\b${capability}\\b`));
@@ -772,7 +784,7 @@ describe('the list the server serves', () => {
 			expect(tools.get('list_media'), scope).toContain('add_screenshot and the set_logo tools');
 		}
 		const tools = new Map((await toolsFor('write')).map((tool) => [tool.name, tool.description]));
-		expect(tools.get('request_image_upload')).toContain('add_screenshot');
+		expect(tools.get('request_upload')).toContain('add_screenshot');
 		// A text is started empty, and its start says which kind the version is of.
 		expect(tools.get('add_story')).toContain('add_text_version (kind "story")');
 	});

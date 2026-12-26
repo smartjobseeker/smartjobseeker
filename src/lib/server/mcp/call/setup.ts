@@ -20,11 +20,23 @@ import { isSupportedUpload, SUPPORTED_UPLOAD_EXTENSIONS } from '#lib/server/file
 import { findAttachableRecord } from '#lib/server/applications/record-files.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
 import type { VerifiedMcpKey } from '../keys';
+import { isUploadKind, UPLOAD_KIND_NAMES } from '../upload-kinds';
 import { type Args, type ToolResult, fail, argInt, ok, absoluteUrl } from './result';
 
 /* ------------------------------------------------------------------ *
  * Entry point
  * ------------------------------------------------------------------ */
+
+/** `request_upload`: the kind picks which of the three links below is minted. */
+export async function requestUpload(args: Args, key: VerifiedMcpKey): Promise<ToolResult> {
+	const { kind, picture_kind: pictureKind, ...rest } = args;
+	if (!isUploadKind(kind)) {
+		return fail(`"kind" is required, and is one of: ${UPLOAD_KIND_NAMES.join(', ')}.`);
+	}
+	if (kind === 'activity_file') return requestFileUpload(rest, key);
+	if (kind === 'jobs') return requestJobsUpload(rest, key);
+	return requestImageUpload({ ...rest, kind: pictureKind }, key);
+}
 
 /**
  * Mint a link for putting one file on one entry.

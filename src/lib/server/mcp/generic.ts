@@ -63,6 +63,40 @@ export function isGenericTool(name: string): name is GenericTool {
 	return name in GENERIC_VERBS;
 }
 
+/** Something `delete_entry` deletes that is not an entry in a section. */
+interface OtherDelete {
+	capability: Capability;
+	/** The capability's own id argument, which `entry_id` stands for here. */
+	arg: string;
+	/** The tool's field names, and the capability's own for each. */
+	fields: Record<string, string>;
+}
+
+/**
+ * The deletes of things that are not sections, taken by `delete_entry` as well.
+ *
+ * Each is what a section's delete is: always a request, an id and next to
+ * nothing else. A tool each took three places in a list that is held to sixty
+ * (`planning/IMPORT-TASKS-MCP.md`). Their own names stay callable.
+ */
+export const OTHER_DELETES: Record<string, OtherDelete> = {
+	person: { capability: 'delete_person', arg: 'person_id', fields: {} },
+	related_link: { capability: 'delete_related_link', arg: 'link_id', fields: {} },
+	resume_version: {
+		capability: 'delete_resume_version',
+		arg: 'version_id',
+		fields: { move_to: 'resume_version.move_to' }
+	}
+};
+
+/** The kinds beside the sections that one generic tool takes. */
+function otherKinds(tool: GenericTool, capabilities: readonly Capability[]): string[] {
+	if (tool !== 'delete_entry') return [];
+	return Object.keys(OTHER_DELETES).filter((kind) =>
+		capabilities.includes(OTHER_DELETES[kind].capability)
+	);
+}
+
 /**
  * The section a generated capability acts on, or null for one that acts on a
  * job, an application or anything else that is not a section.
@@ -79,6 +113,9 @@ export function sectionFor(capability: Capability): ProfileResourceName | null {
 
 /** The generic tool that stands in for this capability, or null when it keeps a tool of its own. */
 export function genericToolFor(capability: Capability): GenericTool | null {
+	if (Object.values(OTHER_DELETES).some((other) => other.capability === capability)) {
+		return 'delete_entry';
+	}
 	if (!sectionFor(capability)) return null;
 	const verb = capability.slice(0, capability.indexOf('_'));
 	return GENERIC_TOOL_NAMES.find((tool) => GENERIC_VERBS[tool] === verb) ?? null;
@@ -156,8 +193,11 @@ export function genericTools(
 					profile_id: shared.profileId,
 					section: {
 						type: 'string',
-						enum: genericSections(name, capabilities) as string[],
-						description: 'Which section, as list_profile_sections names it.'
+						enum: [...genericSections(name, capabilities), ...otherKinds(name, capabilities)],
+						description:
+							name === 'delete_entry'
+								? 'Which section, as list_profile_sections names it, or one of the other kinds above.'
+								: 'Which section, as list_profile_sections names it.'
 					},
 					...own,
 					rationale: shared.rationale
@@ -291,11 +331,37 @@ export function genericTools(
 				`the section, and it cannot be undone. If they want it off their CVs, that ` +
 				`is hide_entry, which can be undone. A section hide_entry does not take ` +
 				`has only this.\n\n` +
+				`"section" also takes three things that are not sections:\n` +
+				`- "person": someone on their applications, by the id read_application ` +
+				`lists. Their details go, and their place on every application. To take ` +
+				`them off one application only, the applicant does that on its People ` +
+				`card. This one can be undone.\n` +
+				`- "related_link": a link on an entry, by the "link_id" ` +
+				`read_profile_section returns. This one can be undone.\n` +
+				`- "resume_version": by the id list_resume_versions returns, which also ` +
+				`says how many entries are tagged for that version alone. Those go to the ` +
+				`version named in "move_to", or stay off every document when none is ` +
+				`named. Tagging them onto other versions first (tag_entry) is gentler ` +
+				`when they belong on more than one.\n\n` +
 				DELETE_ONLY_WHEN_ASKED,
-			{ entry_id: ENTRY_ID },
+			{
+				entry_id: {
+					type: 'integer',
+					description: 'Which one, by the id the read named above returns.'
+				},
+				move_to: {
+					type: 'string',
+					description: 'For a "resume_version" only: the slug of the version its own entries go to.'
+				}
+			},
 			['entry_id']
 		)
-	].filter((entry) => genericSections(entry.name, capabilities).length > 0);
+	].filter(
+		(entry) =>
+			genericSections(entry.name, capabilities).length +
+				otherKinds(entry.name, capabilities).length >
+			0
+	);
 }
 
 type Args = Record<string, unknown>;
@@ -331,6 +397,37 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** The call `delete_entry` makes for a kind that is not a section. */
+function routeOtherDelete(
+	kind: string,
+	args: Args
+): { capability: Capability; args: Args; short: Record<string, string> } | { error: string } {
+	const { capability, arg, fields } = OTHER_DELETES[kind];
+	const out: Args = { profile_id: args.profile_id, rationale: args.rationale };
+
+	// The id under the name the read gives it, too: "link_id" is what
+	// read_profile_section calls the thing this asks for as "entry_id".
+	const id = args.entry_id ?? args[arg];
+	if (id !== undefined) out[arg] = id;
+
+	if ('move_to' in args && !('move_to' in fields)) {
+		return { error: `"move_to" is for a "resume_version" only. No request was made.` };
+	}
+	for (const [name, full] of Object.entries(fields)) {
+		const value = args[name] ?? args[full];
+		if (value !== undefined) out[full] = value;
+	}
+
+	return {
+		capability,
+		args: out,
+		short: {
+			[arg]: 'entry_id',
+			...Object.fromEntries(Object.entries(fields).map(([name, full]) => [full, name]))
+		}
+	};
+}
+
 const quoted = (names: string[]) => names.map((name) => `"${name}"`).join(', ');
 
 /**
@@ -342,15 +439,23 @@ const quoted = (names: string[]) => names.map((name) => `"${name}"`).join(', ');
  * read as what they plainly mean, since refusing them teaches nothing. A name
  * the section does not have is refused whole: writing the fields that were
  * recognised and dropping the rest reports success for half a change.
+ *
+ * `short` is there when the capability knows an argument by another name than
+ * the one this tool gave it, so a result can be put back into the caller's.
  */
 export function routeGeneric(
 	tool: GenericTool,
 	args: Args,
 	capabilities: readonly Capability[]
-): { capability: Capability; args: Args } | { error: string } {
+): { capability: Capability; args: Args; short?: Record<string, string> } | { error: string } {
 	const verb = GENERIC_VERBS[tool];
-	const sections = genericSections(tool, capabilities);
+	const others = otherKinds(tool, capabilities);
+	const sections = [...genericSections(tool, capabilities), ...others];
 	const section = args.section;
+
+	if (typeof section === 'string' && others.includes(section)) {
+		return routeOtherDelete(section, args);
+	}
 
 	if (typeof section !== 'string' || section.trim() === '') {
 		return { error: `"section" is required. ${tool} takes: ${sections.join(', ')}.` };
@@ -379,6 +484,10 @@ export function routeGeneric(
 			};
 		}
 		return { error: `${tool} does not take "${section}". It takes: ${sections.join(', ')}.` };
+	}
+
+	if (verb === 'delete' && 'move_to' in args) {
+		return { error: `"move_to" is for a "resume_version" only. No request was made.` };
 	}
 
 	const capability = `${verb}_${section}` as Capability;

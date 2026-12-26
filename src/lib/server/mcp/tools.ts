@@ -66,6 +66,7 @@ import {
 	uploadTool,
 	imageUploadTool,
 	jobsUploadTool,
+	requestUploadTool,
 	setUpBrowserTool,
 	listDevicesTool
 } from './tools/upload-tools';
@@ -132,9 +133,7 @@ export async function toolsFor(
 					versions
 				)
 			: []),
-		uploadTool,
-		imageUploadTool,
-		jobsUploadTool,
+		...(generic ? [requestUploadTool] : [uploadTool, imageUploadTool, jobsUploadTool]),
 		setUpBrowserTool,
 		listDevicesTool,
 		// The per-section list takes the paragraphs every add, edit, tag, reorder and

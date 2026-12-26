@@ -18,17 +18,19 @@ import {
 	genericToolFor,
 	genericTools,
 	genericToolsForSection,
+	OTHER_DELETES,
 	routeGeneric
 } from '../generic';
 
 const ALL = Object.keys(CAPABILITIES) as Capability[];
+const OTHER_DELETES_NAMES = Object.values(OTHER_DELETES).map((other) => other.capability);
 const SHARED = { profileId: { type: 'integer' }, rationale: { type: 'string' } };
 
 const route = (tool: (typeof GENERIC_TOOL_NAMES)[number], args: Record<string, unknown>) =>
 	routeGeneric(tool, { profile_id: 12, rationale: 'They asked.', ...args }, ALL);
 
 describe('which capabilities the generic verbs stand in for', () => {
-	it('is every section verb, and no other capability', () => {
+	it('is every section verb, the other deletes, and no other capability', () => {
 		const folded = ALL.filter((capability) => genericToolFor(capability));
 		const expected = [
 			...PROFILE_RESOURCE_NAMES.flatMap((name) => [
@@ -37,7 +39,8 @@ describe('which capabilities the generic verbs stand in for', () => {
 				`reorder_${name}`,
 				`delete_${name}`
 			]),
-			...HIDEABLE_RESOURCES.flatMap((name) => [`hide_${name}`, `show_${name}`, `tag_${name}`])
+			...HIDEABLE_RESOURCES.flatMap((name) => [`hide_${name}`, `show_${name}`, `tag_${name}`]),
+			...OTHER_DELETES_NAMES
 		];
 		expect(new Set(folded)).toEqual(new Set(expected));
 	});
@@ -49,8 +52,8 @@ describe('which capabilities the generic verbs stand in for', () => {
 			'edit_job_details',
 			'add_application',
 			'add_letter',
-			'delete_resume_version',
-			'delete_related_link',
+			'edit_person',
+			'rename_resume_version',
 			'reorder_side_project_screenshots',
 			'add_work_experience_related_link'
 		] as Capability[]) {
@@ -83,7 +86,10 @@ describe('the seven tools', () => {
 		expect(tools.map((tool) => tool.name)).toEqual(GENERIC_TOOL_NAMES);
 		for (const tool of tools) {
 			const section = tool.inputSchema.properties.section as { enum: string[] };
-			expect(section.enum, tool.name).toEqual(genericSections(tool.name, ALL));
+			expect(section.enum, tool.name).toEqual([
+				...genericSections(tool.name, ALL),
+				...(tool.name === 'delete_entry' ? ['person', 'related_link', 'resume_version'] : [])
+			]);
 			expect(tool.inputSchema.required.slice(0, 2), tool.name).toEqual(['profile_id', 'section']);
 			expect(tool.inputSchema.required.at(-1), tool.name).toBe('rationale');
 			expect(tool.inputSchema.additionalProperties, tool.name).toBe(false);
@@ -217,6 +223,39 @@ describe('routing a call', () => {
 		});
 		expect(route('tag_entry', { section: 'skill', entry_id: 4 })).toHaveProperty('error');
 		expect(route('reorder_section', { section: 'language' })).toHaveProperty('error');
+	});
+
+	it('deletes a person, a link and a resume version by their own capabilities', () => {
+		expect(route('delete_entry', { section: 'person', entry_id: 7 })).toEqual({
+			capability: 'delete_person',
+			args: { profile_id: 12, rationale: 'They asked.', person_id: 7 },
+			short: { person_id: 'entry_id' }
+		});
+		// The id under the name its read gave it is read as what it plainly is.
+		expect(route('delete_entry', { section: 'related_link', link_id: 3 })).toMatchObject({
+			capability: 'delete_related_link',
+			args: { link_id: 3 }
+		});
+		expect(
+			route('delete_entry', { section: 'resume_version', entry_id: 5, move_to: 'backend' })
+		).toMatchObject({
+			capability: 'delete_resume_version',
+			args: { version_id: 5, 'resume_version.move_to': 'backend' }
+		});
+	});
+
+	it('refuses "move_to" for anything but a resume version', () => {
+		// Dropped, it would leave an agent telling them their entries moved.
+		for (const section of ['skill', 'person', 'related_link']) {
+			const routed = route('delete_entry', { section, entry_id: 1, move_to: 'backend' });
+			expect((routed as { error: string }).error, section).toContain('"resume_version" only');
+		}
+	});
+
+	it('takes the other kinds on the delete alone', () => {
+		const edit = route('edit_entry', { section: 'person', entry_id: 7, fields: { name: 'x' } });
+		expect((edit as { error: string }).error).toContain('Unknown section "person"');
+		expect(PROFILE_RESOURCE_NAMES.filter((name) => name in OTHER_DELETES)).toEqual([]);
 	});
 
 	it('says why a section is not one a verb takes', () => {
