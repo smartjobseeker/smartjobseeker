@@ -507,7 +507,7 @@ describe('what the client is told before it sees a tool', () => {
 		// applicant their own app cannot import jobs. Naming the page turns that
 		// into an answer; the list is the one the in-app assistant is given, so
 		// the two cannot disagree about what the product does.
-		const instructions = instructionsFor('documents');
+		const instructions = instructionsFor('documents', 'read');
 		for (const area of APP_AREAS) {
 			expect(instructions, area.name).toContain(area.name);
 		}
@@ -818,6 +818,19 @@ describe('the list the server serves', () => {
 		for (const scope of ['read', 'propose', 'write'] as const) {
 			expect(instructionsFor('documents', scope).length, scope).toBeLessThan(4096);
 		}
+	});
+
+	it('does not call an area out of reach that a key has tools for', () => {
+		const listed = (scope: 'read' | 'write') =>
+			instructionsFor('documents', scope)
+				.split('\n\n')
+				.find((paragraph) => paragraph.includes('has no tool here'))!;
+		for (const area of ['Job Import', 'Add Jobs', 'Devices']) {
+			expect(listed('write'), area).not.toContain(area);
+			// A read key can do nothing there.
+			expect(listed('read'), area).toContain(area);
+		}
+		expect(listed('write')).toContain('Salary Prep');
 	});
 
 	it('says no rule in its instructions that it says on a tool', () => {

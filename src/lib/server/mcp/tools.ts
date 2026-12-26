@@ -62,6 +62,7 @@ import {
 } from './tools/types';
 import { IMPORT_TASKS_PAGE } from '#lib/server/ai-chat/import-task-fields.ts';
 import { START_IMPORT_TASKS } from '#lib/server/ai-chat/start-import-capability.ts';
+import { AGENT_GUIDE_SLUGS, JOB_SEARCH_SETUP } from './agent-guides';
 import { READ_TOOLS, DOCUMENT_TOOLS, readTools } from './tools/read-tools';
 import { renderVersions, MCP_CAPABILITIES, writeToolsFor } from './tools/write-tools';
 import {
@@ -116,7 +117,9 @@ export async function toolsFor(
 	).map((name) =>
 		name === 'read_profile_section' && generic
 			? genericSectionRead(scope !== 'read')
-			: readTools[name]
+			: name === 'read_guide' && scope !== 'read'
+				? guideForAgents()
+				: readTools[name]
 	);
 
 	if (scope === 'read') return generic ? tools.map(namingListed) : tools;
@@ -154,6 +157,22 @@ export async function toolsFor(
 	// on, as one each (folded.ts), and every description naming the tools this
 	// list has.
 	return generic ? foldTools(listed, MCP_CAPABILITIES).map(namingListed) : listed;
+}
+
+/** `read_guide` for a key that can change things: with the agent's own guides (agent-guides.ts). */
+function guideForAgents(): McpTool {
+	const tool = readTools.read_guide;
+	const { section } = tool.inputSchema.properties as Record<string, { enum: string[] }>;
+	return {
+		...tool,
+		description:
+			`${tool.description}\n\n` +
+			`"${JOB_SEARCH_SETUP}" is written for you: read it before you set up job imports for them.`,
+		inputSchema: {
+			...tool.inputSchema,
+			properties: { section: { ...section, enum: [...section.enum, ...AGENT_GUIDE_SLUGS] } }
+		}
+	};
 }
 
 /**

@@ -16,7 +16,8 @@ const ready: ImportTaskReadinessInput = {
 	platformLoginPageUrl: null,
 	browserProvider: 'local',
 	serverBrowserProvider: 'local',
-	deviceConnected: false
+	deviceConnected: false,
+	deviceChosen: false
 };
 
 function keys(input: ImportTaskReadinessInput): string[] {
@@ -58,6 +59,14 @@ describe('computeImportTaskBlockers', () => {
 	it('a fully-configured task has no blockers', () => {
 		expect(computeImportTaskBlockers(ready)).toEqual([]);
 		expect(isImportTaskRunnable(ready)).toBe(true);
+	});
+
+	it('tells only a task that names a device to pick another', () => {
+		const offline = { ...ready, browserProvider: 'tunnel' };
+		expect(keys(offline)).toEqual(['device']);
+		expect(computeImportTaskBlockers(offline)[0].detail).not.toMatch(/pick/);
+		const [named] = computeImportTaskBlockers({ ...offline, deviceChosen: true });
+		expect(named.detail).toContain('pick another one');
 	});
 
 	it('flags a missing platform and stops there', () => {

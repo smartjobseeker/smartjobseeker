@@ -67,6 +67,21 @@ undone. Revoke an app any time on [Connected Apps](/data/connected-apps): it
 stops working at once. Do it there even if you disconnected in the app itself,
 since not every app tells us. Each one shows which app last used it, and when.
 
+## Setting up your job search
+
+Ask the app to "set up my job search". It reads your profile, asks what that
+leaves open, and makes the [Import Tasks](/jobs/import/tasks) for you. If it can
+run commands on your computer or home server, it can connect a browser there too.
+
+Nothing is searched until you say so. A new task is paused, and starting one or
+putting it on a schedule always waits for you on
+[Recent Changes](/data/ai-changes), where one click starts them all. There you see
+what each task searches for, when it runs and about how much of your plan it
+takes. An app can pause a task without asking.
+
+You still sign in to the job boards yourself, in the browser. Adding a site that
+isn't listed and deleting a task are yours to do too.
+
 ## What it can't do
 
 A connected app can write a **new version** of a cover letter, answer, story or
@@ -84,5 +99,5 @@ An app can also record that you sent an application. A draft that an AI wrote an
 you never used is not marked as sent then: the text's page asks you whether it
 went out.
 
-Running job searches, exporting PDFs, salary prep, share links, and import and
+Exporting PDFs, salary prep, share links, and import and
 export stay yours to do in the app.

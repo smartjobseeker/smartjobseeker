@@ -60,6 +60,11 @@ export interface ImportTaskReadinessInput {
 	 */
 	deviceConnected: boolean;
 	/**
+	 * Whether the task names the device it runs on. One that names none runs on
+	 * whichever is connected, so there is nothing to pick for it.
+	 */
+	deviceChosen: boolean;
+	/**
 	 * `job_platforms.fetch_mode`. A `feed` platform's run queries the ATS corpus
 	 * on the worker (planning/ATS-FEEDS.md): no browser, no device, no sign-in,
 	 * so none of those blockers apply to it.
@@ -163,8 +168,9 @@ export function computeImportTaskBlockers(input: ImportTaskReadinessInput): Impo
 		blockers.push({
 			key: 'device',
 			title: 'No browser device connected',
-			detail:
-				'This import runs on your own browser. Connect the desktop app or a self-hosted device, then pick it for this task.'
+			detail: input.deviceChosen
+				? "The device picked for this task isn't connected. Turn it on, or pick another one on the task's page."
+				: 'This import runs on your own browser. Connect the desktop app or a self-hosted device, and it runs there.'
 		});
 	}
 

@@ -253,6 +253,7 @@
 			browserProvider: search.browser_provider,
 			serverBrowserProvider: data.serverBrowserProvider,
 			deviceConnected,
+			deviceChosen: !!search.sjsbrowser_api_key,
 			fetchMode: search.job_platform?.fetch_mode ?? null,
 			platformStatus: search.job_platform?.status ?? null
 		});

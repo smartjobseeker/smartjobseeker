@@ -13,17 +13,22 @@ import { guideSections } from '#lib/guide/index.ts';
 import { GUIDE_SLUGS } from '#lib/guide/sections.ts';
 import { ACTED_ON_AREAS, APP_AREAS } from '#lib/server/ai-chat/ability-manifest.ts';
 import { CHAT_SLICE_CHARS } from '#lib/server/ai-chat/agent/tools.ts';
+import { AGENT_GUIDE_SLUGS, AGENT_GUIDES, JOB_SEARCH_SETUP } from '../agent-guides';
 import { readGuide } from '../call/read-guide';
+import type { ReadActor } from '../call/result';
+import { instructionsFor } from '../tools/instructions';
+import { chatReadTools, toolsFor } from '../tools';
 
 const CHAT = { profileId: 12, scope: 'propose', readScope: 'documents' } as const;
 const MCP = { ...CHAT, listing: 'generic' } as const;
+const READ_KEY = { ...MCP, scope: 'read' } as const;
 
 function envIs(values: Record<string, string>) {
 	getEnv.mockImplementation((key: string, fallback: string) => values[key] ?? fallback);
 }
 afterEach(() => envIs({}));
 
-const read = async (args: Record<string, unknown>, actor: typeof CHAT | typeof MCP = CHAT) => {
+const read = async (args: Record<string, unknown>, actor: ReadActor = CHAT) => {
 	const result = await readGuide(args, actor);
 	return { text: result.content[0].text, isError: !!result.isError };
 };
@@ -81,6 +86,67 @@ describe('read_guide', () => {
 	});
 });
 
+describe('the guides for an outside agent', () => {
+	const offered = (tools: { name: string; inputSchema: unknown }[]) =>
+		(
+			tools.find((tool) => tool.name === 'read_guide')!.inputSchema as {
+				properties: { section: { enum: string[] } };
+			}
+		).properties.section.enum;
+
+	it('are offered and read by a key that can change things', async () => {
+		envIs({ SJS_APP_URL_HOST: 'https://jobs.example.com' });
+		for (const scope of ['propose', 'write'] as const) {
+			expect(offered(await toolsFor(scope))).toContain(JOB_SEARCH_SETUP);
+			expect(instructionsFor('documents', scope)).toContain(`"${JOB_SEARCH_SETUP}"`);
+			const actor = { ...MCP, scope };
+			expect((await read({}, actor)).text).toContain(`- ${JOB_SEARCH_SETUP}: `);
+			const { text, isError } = await read({ section: JOB_SEARCH_SETUP }, actor);
+			expect(isError).toBe(false);
+			expect(text).toContain('](https://jobs.example.com/jobs/import/tasks)');
+			expect(text).not.toMatch(/\]\(\//);
+		}
+	});
+
+	it('are neither named to nor read by a read key or the chat, which have no such tools', async () => {
+		expect(offered(await toolsFor('read'))).not.toContain(JOB_SEARCH_SETUP);
+		expect(offered(chatReadTools(CHAT_SLICE_CHARS))).not.toContain(JOB_SEARCH_SETUP);
+		expect(instructionsFor('documents', 'read')).not.toContain(JOB_SEARCH_SETUP);
+		for (const actor of [CHAT, READ_KEY]) {
+			expect((await read({}, actor)).text).not.toContain(JOB_SEARCH_SETUP);
+			const { text, isError } = await read({ section: JOB_SEARCH_SETUP }, actor);
+			expect(isError).toBe(true);
+			expect(text).not.toContain(`usage, ${JOB_SEARCH_SETUP}`);
+		}
+	});
+
+	it('take no slug of a section, and name only tools the list has', async () => {
+		const tools = new Set((await toolsFor('write')).map((tool) => tool.name));
+		for (const slug of AGENT_GUIDE_SLUGS) {
+			expect(GUIDE_SLUGS).not.toContain(slug);
+			const named = AGENT_GUIDES[slug].markdown.match(
+				/\b(?:add|edit|list|read|set|start|delete|request)_[a-z_]+/g
+			)!;
+			expect(named.length).toBeGreaterThan(5);
+			for (const name of named) expect([...tools], name).toContain(name);
+		}
+	});
+
+	it('asks before it makes, and runs once before a schedule', () => {
+		const { markdown } = AGENT_GUIDES[JOB_SEARCH_SETUP];
+		const order = [
+			'list_devices',
+			'set_up_browser',
+			'add_import_task',
+			'run_now true',
+			'every_days'
+		];
+		const at = order.map((word) => markdown.indexOf(word));
+		expect(at).not.toContain(-1);
+		expect(at).toEqual([...at].sort((a, b) => a - b));
+	});
+});
+
 describe('the guide itself', () => {
 	it('links only to pages that exist', () => {
 		const root = fileURLToPath(new URL('../../../../routes/', import.meta.url));
@@ -97,7 +163,8 @@ describe('the guide itself', () => {
 		walk(root, '');
 		for (const slug of GUIDE_SLUGS) paths.add(`/guide/${slug}`);
 
-		for (const { slug, markdown } of guideSections) {
+		const forAgents = AGENT_GUIDE_SLUGS.map((slug) => ({ slug, ...AGENT_GUIDES[slug] }));
+		for (const { slug, markdown } of [...guideSections, ...forAgents]) {
 			for (const [, path] of markdown.matchAll(/\]\((\/[^)#?\s]*)/g)) {
 				expect([...paths], `${slug} links ${path}`).toContain(path);
 			}

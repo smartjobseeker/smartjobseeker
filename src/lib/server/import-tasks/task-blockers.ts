@@ -58,6 +58,7 @@ export function taskBlockers(task: TaskToCheck, hasDevice: boolean): ImportTaskB
 		browserProvider: task.browser_provider,
 		serverBrowserProvider: config.browserProvider,
 		deviceConnected: !needsDevice(task) || hasDevice,
+		deviceChosen: !!task.sjsbrowser_api_key,
 		fetchMode: task.job_platform?.fetch_mode ?? null,
 		platformStatus: task.job_platform?.status ?? null
 	});
