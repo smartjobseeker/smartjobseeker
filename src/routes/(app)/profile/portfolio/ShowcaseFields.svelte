@@ -135,7 +135,8 @@
 		<span class="text-[var(--dash-text)]"> Show your business details in the footer </span>
 		<span class="mt-0.5 block text-xs">
 			The company name, address, VAT ID and registration number from Profile → Business, in place of
-			your name, title and location. They are public on this site once it is on.
+			your name, title and location. They are public on this site once it is on, except in a version
+			set to Anonymous.
 		</span>
 	</span>
 </label>

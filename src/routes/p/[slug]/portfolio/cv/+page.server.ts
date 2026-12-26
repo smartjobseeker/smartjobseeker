@@ -144,7 +144,7 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, setHe
 			: null,
 		profile: gated.profile,
 		contact: gated.contact,
-		business: portfolioBusiness(profile, theme),
+		business: portfolioBusiness(profile, theme, versionId),
 		theme,
 		locale: translator.locale,
 		versionId,

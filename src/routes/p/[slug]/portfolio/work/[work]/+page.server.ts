@@ -84,7 +84,7 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, setHe
 		// The tree the frame prints its footer and contact from; the story is `work`.
 		profile: gated?.profile ?? visible,
 		contact: gated?.contact ?? null,
-		business: portfolioBusiness(profile, theme),
+		business: portfolioBusiness(profile, theme, versionId),
 		accessToken: site.access.accessType === 'token' ? token : null,
 		theme,
 		locale: translator.locale,

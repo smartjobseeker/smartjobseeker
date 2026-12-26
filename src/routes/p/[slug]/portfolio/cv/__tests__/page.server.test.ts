@@ -46,7 +46,8 @@ vi.mock('#lib/server/profile/field-variants.ts', () => ({
 	loadFieldVariants: async () => [],
 	applyFieldVariants: () => {}
 }));
-vi.mock('#lib/server/profile/skill-words.ts', () => ({
+vi.mock('#lib/server/profile/skill-words.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/profile/skill-words.ts')>()),
 	loadDocumentSkillWords: async () => [],
 	applySkillWords: () => {}
 }));
@@ -101,6 +102,30 @@ beforeEach(() => {
 	mockThemeById.mockResolvedValue(SPLIT);
 	mockThemes.mockResolvedValue([SPLIT]);
 	mockReadKey.mockResolvedValue(null);
+});
+
+describe('the business footer', () => {
+	const theme = { ...SPLIT, config: { ...SPLIT.config, businessFooter: true } };
+	const business = {
+		company_name: 'Alex Morgan Software',
+		vat_id: 'NL001234567B01',
+		profile_versions: [
+			{ id: 5, toggles: [] },
+			{ id: 77, toggles: ['anonymous'] }
+		]
+	};
+
+	it('is left out for the key to an anonymous version', async () => {
+		mockThemeById.mockResolvedValue(theme);
+		mockProfile.mockResolvedValue({ ...PROFILE, ...business });
+		mockReadKey.mockResolvedValue({ token: 'abc', tokenId: 3, versionId: 5 });
+		const named = await run('/p/alex/portfolio/cv');
+		expect(named.data?.business).toMatchObject({ name: 'Alex Morgan Software' });
+
+		mockReadKey.mockResolvedValue({ token: 'abc', tokenId: 3, versionId: 77 });
+		const { data } = await run('/p/alex/portfolio/cv');
+		expect(data).toMatchObject({ versionId: 77, business: null });
+	});
 });
 
 describe('the private CV page', () => {
