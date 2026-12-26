@@ -17,6 +17,7 @@ import {
 } from '#lib/server/queue/scraper-queue.ts';
 import { notifyOutOfCredits } from './out-of-credits-notice.ts';
 import { calculateNextScheduledRun } from './scheduling.ts';
+import { spreadRunSlot } from '#lib/import-tasks/run-spread.ts';
 import type { WorkerRuntime } from './runtime.ts';
 
 const SCHEDULER_INTERVAL_SECONDS = parseInt(process.env.SJS_SCHEDULER_INTERVAL_SECONDS || '60', 10);
@@ -76,6 +77,7 @@ async function deferScheduledTask(task: {
 		location_timezone: string | null;
 		browser_timezone: string | null;
 	} | null;
+	job_platform: { fetch_mode: string | null } | null;
 }): Promise<void> {
 	const userRecord = task.profile?.user_id
 		? await db.query.users.findFirst({
@@ -91,10 +93,13 @@ async function deferScheduledTask(task: {
 	await db
 		.update(search_tasks)
 		.set({
-			next_scheduled_run: calculateNextScheduledRun(
-				task.schedule_interval_hours ?? 24,
-				task.schedule_preferred_hour ?? 9,
-				tz
+			next_scheduled_run: spreadRunSlot(
+				calculateNextScheduledRun(
+					task.schedule_interval_hours ?? 24,
+					task.schedule_preferred_hour ?? 9,
+					tz
+				),
+				task.job_platform?.fetch_mode
 			)
 		})
 		.where(eq(search_tasks.id, task.id));
@@ -258,10 +263,13 @@ async function runSchedulerCycle(rt: WorkerRuntime, options: SchedulerOptions): 
 						status: 'queued',
 						status_message: 'Scheduled run waiting in queue',
 						date_updated: new Date(),
-						next_scheduled_run: calculateNextScheduledRun(
-							searchTask.schedule_interval_hours ?? 24,
-							searchTask.schedule_preferred_hour ?? 9,
-							schedTz
+						next_scheduled_run: spreadRunSlot(
+							calculateNextScheduledRun(
+								searchTask.schedule_interval_hours ?? 24,
+								searchTask.schedule_preferred_hour ?? 9,
+								schedTz
+							),
+							searchTask.job_platform?.fetch_mode
 						)
 					})
 					.where(eq(search_tasks.id, searchTask.id));

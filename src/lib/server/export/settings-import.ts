@@ -28,6 +28,7 @@ import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { isTaskBrowserProvider } from '#lib/import-tasks/readiness.ts';
 import { deviceLocaleFor } from '#lib/server/sjs-browser-locale.ts';
 import { nextSlotAtHour } from '#lib/server/utils/zoned-hour.ts';
+import { spreadRunSlot } from '#lib/import-tasks/run-spread.ts';
 import { refreshPayFitQuietly } from '#lib/server/salary/pay-fit-store.ts';
 
 /** A file's `match_config.places`, held to what the settings page could have saved. */
@@ -169,7 +170,11 @@ export async function importSettings(
 
 	const knownPlatforms = taskKeys.length
 		? await db
-				.select({ id: job_platforms.id, key: job_platforms.key })
+				.select({
+					id: job_platforms.id,
+					key: job_platforms.key,
+					fetch_mode: job_platforms.fetch_mode
+				})
 				.from(job_platforms)
 				.where(inArray(job_platforms.key, taskKeys))
 		: [];
@@ -179,6 +184,7 @@ export async function importSettings(
 		? knownPlatforms
 		: await openPlatforms(knownPlatforms, userId, profileId);
 	const platformIdByKey = new Map(platformRows.map((p) => [p.key, p.id]));
+	const fetchModeById = new Map(knownPlatforms.map((p) => [p.id, p.fetch_mode]));
 
 	// Existing platform_profiles on the target profile (per-profile runtime
 	// state). These already wrap a credential and can be linked directly.
@@ -304,7 +310,10 @@ export async function importSettings(
 				// interval. The worker spaces the runs after that.
 				next_scheduled_run:
 					timezone !== null && schedule.interval !== null
-						? nextSlotAtHour(schedule.hour, timezone)
+						? spreadRunSlot(
+								nextSlotAtHour(schedule.hour, timezone),
+								platformId !== null ? fetchModeById.get(platformId) : null
+							)
 						: null,
 				login_mode: taskSetting(t, 'login_mode'),
 				search_location: t.search_location,
