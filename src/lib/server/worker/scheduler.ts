@@ -8,7 +8,7 @@ import { and, dbDirect as db, eq, isNotNull, lte, notInArray } from '#lib/server
 import { search_task_runs, search_tasks, users } from '#lib/server/db/schema.ts';
 import { describeSpendBlock, getSpendEligibility } from '#lib/server/account/spend-eligibility.ts';
 import { getBalance } from '#lib/server/billing/credits.ts';
-import { checkDemoRunCap } from '#lib/server/demo/run-cap.ts';
+import { takeDemoRun } from '#lib/server/demo/run-cap.ts';
 import { PLATFORM_PAUSED } from '#lib/job-platforms/taxonomy.ts';
 import {
 	addScrapeJob,
@@ -57,21 +57,6 @@ function loadDueTasks() {
 			job_platform: true
 		}
 	});
-}
-
-/**
- * How many runs a demo account's link allows, when it has had them all; else
- * null. The run endpoint refuses the Run button on the same count, and a
- * visitor can set a schedule, which would otherwise go on without it.
- */
-async function demoRunsUsedUp(userId: string): Promise<number | null> {
-	const user = await db.query.users.findFirst({
-		where: eq(users.id, userId),
-		columns: { is_demo: true }
-	});
-	if (!user?.is_demo) return null;
-	const cap = await checkDemoRunCap(userId);
-	return cap.allowed ? null : cap.max;
 }
 
 /**
@@ -195,15 +180,6 @@ async function runSchedulerCycle(rt: WorkerRuntime, options: SchedulerOptions): 
 					continue;
 				}
 
-				const demoLimit = await demoRunsUsedUp(userId);
-				if (demoLimit !== null) {
-					console.log(
-						`⏭️  [Scheduler] Skipping task ${searchTask.id}: demo has used its ${demoLimit} import runs`
-					);
-					await deferScheduledTask(searchTask);
-					continue;
-				}
-
 				const balance = await getBalance(userId);
 				if (balance.available < 15) {
 					console.log(
@@ -233,33 +209,46 @@ async function runSchedulerCycle(rt: WorkerRuntime, options: SchedulerOptions): 
 			}
 
 			try {
-				// Create run record
-				const [run] = await db
-					.insert(search_task_runs)
-					.values({
-						search_task_id: searchTask.id,
-						status: 'queued',
-						triggered_by: 'scheduler',
-						// The device the run will execute on, for the per-device count.
-						api_key_id: deviceApiKeyId,
-						settings: {
-							max_jobs: searchTask.max_jobs,
-							skip_existing: searchTask.skip_existing,
-							skip_first: searchTask.skip_first,
-							stop_after_duplicates: searchTask.stop_after_duplicates ?? null,
-							browser_provider: searchTask.browser_provider,
-							...(searchTask.job_platform?.fetch_mode === 'feed' ? { fetch_mode: 'feed' } : {})
-						}
-					})
-					.returning();
+				const owner = await db.query.users.findFirst({
+					where: eq(users.id, userId),
+					columns: { timezone: true, is_demo: true }
+				});
+
+				// Create run record. A demo's runs count against its link's limit, as
+				// they do for the Run button: its visitor can set a schedule too.
+				const run = await db.transaction(async (tx) => {
+					if (owner?.is_demo && !(await takeDemoRun(userId, tx)).taken) return null;
+					const [created] = await tx
+						.insert(search_task_runs)
+						.values({
+							search_task_id: searchTask.id,
+							status: 'queued',
+							triggered_by: 'scheduler',
+							// The device the run will execute on, for the per-device count.
+							api_key_id: deviceApiKeyId,
+							settings: {
+								max_jobs: searchTask.max_jobs,
+								skip_existing: searchTask.skip_existing,
+								skip_first: searchTask.skip_first,
+								stop_after_duplicates: searchTask.stop_after_duplicates ?? null,
+								browser_provider: searchTask.browser_provider,
+								...(searchTask.job_platform?.fetch_mode === 'feed' ? { fetch_mode: 'feed' } : {})
+							}
+						})
+						.returning();
+					return created;
+				});
+				if (!run) {
+					console.log(
+						`⏭️  [Scheduler] Skipping task ${searchTask.id}: demo has used the import runs its link allows`
+					);
+					await deferScheduledTask(searchTask);
+					continue;
+				}
 
 				// Update search_tasks status
-				const userRecordForSchedule = await db.query.users.findFirst({
-					where: eq(users.id, userId),
-					columns: { timezone: true }
-				});
 				const schedTz =
-					userRecordForSchedule?.timezone ||
+					owner?.timezone ||
 					searchTask.profile.location_timezone ||
 					searchTask.profile.browser_timezone ||
 					'UTC';

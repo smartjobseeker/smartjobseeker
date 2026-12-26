@@ -99,6 +99,9 @@ export const demo_links = pgTable(
 		expires_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }).notNull(),
 		// Per-link scrape-run ceiling; null = no extra cap beyond the plan/device limits.
 		max_runs: integer(),
+		// Import runs the demo has started, counted here and not from
+		// search_task_runs: deleting a search deletes its runs, and gave them back.
+		runs_used: integer().default(0).notNull(),
 		// active | revoked | expired
 		status: varchar({ length: 20 }).default('active').notNull(),
 		// The demo user minted for this link; null until first open.

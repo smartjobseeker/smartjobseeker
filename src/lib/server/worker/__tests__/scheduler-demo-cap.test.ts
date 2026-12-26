@@ -18,16 +18,17 @@ const state = vi.hoisted(() => ({
 
 vi.mock('#lib/server/db/index.ts', async () => {
 	const drizzle = await vi.importActual<object>('drizzle-orm');
+	const insert = () => ({
+		values: () => ({ returning: async () => [{ id: ++state.runs }] })
+	});
 	return {
 		...drizzle,
 		dbDirect: {
+			transaction: async (work: (tx: unknown) => Promise<unknown>) => work({ insert }),
 			query: {
 				search_tasks: { findMany: async () => state.due },
 				users: { findFirst: async () => ({ is_demo: state.isDemo, timezone: 'UTC' }) }
 			},
-			insert: () => ({
-				values: () => ({ returning: async () => [{ id: ++state.runs }] })
-			}),
 			update: () => ({
 				set: (values: Record<string, unknown>) => {
 					state.updates.push(values);
@@ -37,13 +38,12 @@ vi.mock('#lib/server/db/index.ts', async () => {
 		}
 	};
 });
-// The real one counts search_task_runs, which is what the cycle inserts into.
+// The real one counts on the demo link: `demo/__tests__/run-cap-db.test.ts`.
 vi.mock('#lib/server/demo/run-cap.ts', () => ({
-	checkDemoRunCap: async () => ({
-		allowed: state.maxRuns === null || state.runs < state.maxRuns,
-		used: state.runs,
-		max: state.maxRuns
-	})
+	takeDemoRun: async () =>
+		state.maxRuns === null || state.runs < state.maxRuns
+			? { taken: true }
+			: { taken: false, max: state.maxRuns }
 }));
 vi.mock('#lib/server/account/spend-eligibility.ts', () => ({
 	getSpendEligibility: async () => ({ allowed: true }),
