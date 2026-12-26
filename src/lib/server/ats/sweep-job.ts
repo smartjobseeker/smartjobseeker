@@ -164,7 +164,14 @@ export async function sweepableCounts(): Promise<{ sweepable: number; fetchedRec
 	return { sweepable: row?.sweepable ?? 0, fetchedRecently: row?.fetched_recently ?? 0 };
 }
 
-/** One tick of the nightly job. A sweep it refuses is reported to `failed`. */
+/** The night's sweep that was refused, until the boards have been fetched after all. */
+let refused: SweepRefused | null = null;
+
+/**
+ * One tick of the nightly job. A sweep it refuses is reported to `failed`, and
+ * again on every tick outside the sweep hour: those have nothing to do, and a
+ * clean one would tell the operator the problem is over.
+ */
 export async function nightlySweepTick(
 	now = new Date(),
 	failed: (error: unknown) => void = () => {}
@@ -177,12 +184,18 @@ export async function nightlySweepTick(
 		fetchedRecently: counts.fetchedRecently,
 		waiting: stats.waiting + stats.delayed
 	});
-	if (!verdict.due) return;
+	if (!verdict.due) {
+		if (counts.fetchedRecently * 2 > counts.sweepable) refused = null;
+		if (refused) failed(refused);
+		return;
+	}
 	console.log(`📡 [ATS sweep] Due: ${verdict.reason}`);
 	try {
 		await enqueueSweep(ATS_PROVIDERS, 'sweep');
+		refused = null;
 	} catch (err) {
 		if (err instanceof SweepRefused) {
+			refused = err;
 			console.error(`❌ [ATS sweep] ${err.message}`);
 			failed(err);
 			return;
