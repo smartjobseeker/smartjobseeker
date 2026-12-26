@@ -34,7 +34,7 @@ import {
 	sessions,
 	users
 } from '#lib/server/db/schema.ts';
-import { endDeviceTurn } from '#lib/server/tunnel-control.ts';
+import { endDeviceUse } from '#lib/server/device-use.ts';
 
 export interface DemoCleanupResult {
 	linksExpired: number;
@@ -70,7 +70,7 @@ export async function cleanupExpiredDemoLinks(): Promise<DemoCleanupResult> {
 			.where(and(inArray(users.id, demoUserIds), eq(users.is_demo, true)));
 		usersDeactivated = res.rowCount ?? 0;
 		// What they were watching closes with it.
-		for (const { apiKeyId, userId } of unshared) await endDeviceTurn(apiKeyId, userId);
+		for (const { apiKeyId, userId } of unshared) await endDeviceUse(apiKeyId, userId);
 
 		// And the keys the demo account made while it could: a device key and a
 		// connected-app key authenticate on a bearer token and never see the

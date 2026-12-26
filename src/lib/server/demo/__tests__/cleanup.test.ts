@@ -14,12 +14,12 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { PgDialect, QueryBuilder } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
 
-const { mockFindMany, endDeviceTurn } = vi.hoisted(() => ({
+const { mockFindMany, endDeviceUse } = vi.hoisted(() => ({
 	mockFindMany: vi.fn(),
-	endDeviceTurn: vi.fn()
+	endDeviceUse: vi.fn()
 }));
 
-vi.mock('#lib/server/tunnel-control.ts', () => ({ endDeviceTurn }));
+vi.mock('#lib/server/device-use.ts', () => ({ endDeviceUse }));
 
 /** Every update issued, as (table name, values, rendered where). */
 const updates: { table: string; values: Record<string, unknown>; where: string }[] = [];
@@ -91,7 +91,7 @@ describe('cleanupExpiredDemoLinks', () => {
 	it('cuts the demo off the devices it was shown', async () => {
 		mockFindMany.mockResolvedValue([STALE_LINK]);
 		await cleanupExpiredDemoLinks();
-		expect(endDeviceTurn).toHaveBeenCalledWith(12, 'demo-user-1');
+		expect(endDeviceUse).toHaveBeenCalledWith(12, 'demo-user-1');
 	});
 
 	// A key authenticates on its own token, so dropping the sessions and

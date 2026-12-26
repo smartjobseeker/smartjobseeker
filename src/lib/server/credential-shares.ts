@@ -30,7 +30,7 @@ import {
 	platform_credentials,
 	users
 } from '#lib/server/db/schema.ts';
-import { endDeviceTurn } from '#lib/server/tunnel-control.ts';
+import { endDeviceUse } from '#lib/server/device-use.ts';
 
 /** Resolve all platform_credential ids owned by a user. */
 async function ownedCredentialIds(ownerId: string): Promise<number[]> {
@@ -177,7 +177,7 @@ async function endDeviceShares(apiKeyIds: number[], userId: string): Promise<voi
 		.delete(device_shares)
 		.where(and(inArray(device_shares.api_key_id, apiKeyIds), eq(device_shares.shared_with, userId)))
 		.returning({ apiKeyId: device_shares.api_key_id });
-	await Promise.all(ended.map(({ apiKeyId }) => endDeviceTurn(apiKeyId, userId)));
+	await Promise.all(ended.map(({ apiKeyId }) => endDeviceUse(apiKeyId, userId)));
 }
 
 /**

@@ -56,7 +56,8 @@ import {
 } from '#lib/server/billing/subscription.ts';
 import { forgetAccountInAccessLog } from '#lib/server/admin-access/log.ts';
 import { deleteProfile } from '#lib/server/profile/delete.ts';
-import { disconnectDevice, endDeviceTurn } from '#lib/server/tunnel-control.ts';
+import { endDeviceUse } from '#lib/server/device-use.ts';
+import { disconnectDevice } from '#lib/server/tunnel-control.ts';
 import { collectUserFileRefs, reapFileRefs } from '#lib/server/uploads/reap.ts';
 import { requireUploadsReachable } from '#lib/server/uploads/index.ts';
 
@@ -163,7 +164,7 @@ export async function revokeAccess(userId: string, at: Date): Promise<void> {
 		.delete(device_shares)
 		.where(eq(device_shares.shared_with, userId))
 		.returning({ apiKeyId: device_shares.api_key_id });
-	for (const { apiKeyId } of shared) await endDeviceTurn(apiKeyId, userId);
+	for (const { apiKeyId } of shared) await endDeviceUse(apiKeyId, userId);
 	await db.delete(credential_shares).where(eq(credential_shares.shared_with, userId));
 	await db
 		.update(demo_links)

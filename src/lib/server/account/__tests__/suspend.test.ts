@@ -80,8 +80,9 @@ vi.mock('#lib/server/db/index.ts', () => ({
 }));
 
 const disconnectDevice = vi.hoisted(() => vi.fn());
-const endDeviceTurn = vi.hoisted(() => vi.fn());
-vi.mock('#lib/server/tunnel-control.ts', () => ({ disconnectDevice, endDeviceTurn }));
+const endDeviceUse = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/tunnel-control.ts', () => ({ disconnectDevice }));
+vi.mock('#lib/server/device-use.ts', () => ({ endDeviceUse }));
 
 vi.mock('#lib/server/profile/delete.ts', () => ({ deleteProfile: vi.fn() }));
 vi.mock('#lib/server/uploads/reap.ts', () => ({
@@ -95,7 +96,7 @@ beforeEach(() => {
 	ops.length = 0;
 	usersUpdated = 1;
 	disconnectDevice.mockClear();
-	endDeviceTurn.mockClear();
+	endDeviceUse.mockClear();
 });
 
 describe('suspendAccount', () => {
@@ -127,7 +128,7 @@ describe('suspendAccount', () => {
 
 	it('closes what the account has open on a device that was shared with it', async () => {
 		await suspendAccount('u1', 'x');
-		expect(endDeviceTurn).toHaveBeenCalledWith(12, 'u1');
+		expect(endDeviceUse).toHaveBeenCalledWith(12, 'u1');
 	});
 
 	it('pauses searches at the suspension time', async () => {

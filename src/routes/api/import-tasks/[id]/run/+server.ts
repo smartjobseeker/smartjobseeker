@@ -4,7 +4,8 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { search_task_run_items, search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
-import { removeActiveJob, removeWaitingJob } from '#lib/server/queue/scraper-queue.ts';
+import { removeActiveJob } from '#lib/server/queue/scraper-queue.ts';
+import { cancelWaitingRun } from '#lib/server/import-tasks/cancel-waiting.ts';
 import { startImportRun } from '#lib/server/import-tasks/start-run.ts';
 import { requestRunStop } from '#lib/server/import-tasks/stop-run.ts';
 
@@ -107,38 +108,7 @@ export const DELETE: RequestHandler = async ({ params, locals, url }) => {
 	}
 
 	// Try to remove from queue if waiting
-	const removed = await removeWaitingJob(searchTaskId);
-	if (removed) {
-		// Find the queued run and update it
-		const queuedRun = await db.query.search_task_runs.findFirst({
-			where: and(
-				eq(search_task_runs.search_task_id, searchTaskId),
-				eq(search_task_runs.status, 'queued')
-			),
-			orderBy: desc(search_task_runs.started_at)
-		});
-
-		if (queuedRun) {
-			await db
-				.update(search_task_runs)
-				.set({
-					status: 'cancelled',
-					error_message: 'Cancelled before start',
-					finished_at: new Date()
-				})
-				.where(eq(search_task_runs.id, queuedRun.id));
-		}
-
-		await db
-			.update(search_tasks)
-			.set({
-				status: 'idle',
-				status_message: null,
-				date_updated: new Date()
-			})
-			.where(eq(search_tasks.id, searchTaskId));
-
-		console.log(`[API] Removed queued job for search ${searchTaskId}`);
+	if (await cancelWaitingRun(searchTaskId, 'Cancelled before start')) {
 		return json({ status: 'removed_from_queue' });
 	}
 

@@ -10,6 +10,8 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import {
 	checkDeviceRateBudget,
 	DEVICE_MAX_RUNS_PER_DAY,
@@ -21,6 +23,7 @@ import {
 // db.select() call (device query first, then the optional sharee query).
 let selectResults: unknown[][] = [];
 let selectCallCount = 0;
+let wheres: string[] = [];
 
 function makeChain() {
 	const result = selectResults.shift() ?? [];
@@ -28,6 +31,10 @@ function makeChain() {
 	for (const m of ['from', 'innerJoin', 'where', 'orderBy']) {
 		chain[m] = () => chain;
 	}
+	chain.where = (where: SQL) => {
+		wheres.push(new PgDialect().sqlToQuery(where).sql);
+		return chain;
+	};
 	chain.then = (resolve: (v: unknown) => unknown) => resolve(result);
 	return chain;
 }
@@ -41,27 +48,6 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	}
 }));
 
-vi.mock('drizzle-orm', () => ({
-	eq: vi.fn(() => ({})),
-	and: vi.fn(() => ({})),
-	desc: vi.fn(() => ({})),
-	gt: vi.fn(() => ({}))
-}));
-
-vi.mock('#lib/server/db/schema.ts', () => ({
-	profiles: { id: 'profiles.id', user_id: 'profiles.user_id' },
-	search_task_runs: {
-		id: 'str.id',
-		search_task_id: 'str.search_task_id',
-		started_at: 'str.started_at'
-	},
-	search_tasks: {
-		id: 'st.id',
-		profile_id: 'st.profile_id',
-		sjsbrowser_api_key: 'st.sjsbrowser_api_key'
-	}
-}));
-
 function runsAgo(...minutesAgo: number[]): { started_at: Date }[] {
 	const now = Date.now();
 	return minutesAgo.map((m) => ({
@@ -72,6 +58,7 @@ function runsAgo(...minutesAgo: number[]): { started_at: Date }[] {
 beforeEach(() => {
 	selectResults = [];
 	selectCallCount = 0;
+	wheres = [];
 });
 
 describe('checkDeviceRateBudget', () => {
@@ -125,6 +112,21 @@ describe('checkDeviceRateBudget', () => {
 		});
 		expect(res.reason).toBe('device_spacing');
 		expect(Math.round((res.nextAt!.getTime() - Date.now()) / 60_000)).toBe(6);
+		// Not "moments ago": nothing ran, and it is more than one run's spacing.
+		expect(res.error).toContain('Other imports are waiting');
+		expect(res.error).toContain('about 6 minutes');
+	});
+
+	it('counts no run that ended before it began, for the device or the sharee', async () => {
+		selectResults = [[], []];
+		await checkDeviceRateBudget({ apiKeyId: 42, requesterId: 'bob', isShared: true });
+		expect(wheres).toHaveLength(2);
+		for (const where of wheres) {
+			expect(where).toContain(
+				'("search_task_runs"."finished_at" is null or ' +
+					'"search_task_runs"."finished_at" > "search_task_runs"."started_at")'
+			);
+		}
 	});
 
 	it('names the daily cap before the spacing, since waiting does not pass it', async () => {

@@ -147,8 +147,9 @@ vi.mock('#lib/server/billing/subscription.ts', () => ({
 }));
 
 const disconnectDevice = vi.hoisted(() => vi.fn());
-const endDeviceTurn = vi.hoisted(() => vi.fn());
-vi.mock('#lib/server/tunnel-control.ts', () => ({ disconnectDevice, endDeviceTurn }));
+const endDeviceUse = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/tunnel-control.ts', () => ({ disconnectDevice }));
+vi.mock('#lib/server/device-use.ts', () => ({ endDeviceUse }));
 
 vi.mock('#lib/server/admin-access/log.ts', () => ({
 	forgetAccountInAccessLog: (userId: string, ref: string) => {

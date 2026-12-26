@@ -16,10 +16,10 @@ import {
 	users
 } from '#lib/server/db/schema.ts';
 import { requireAuth } from '#lib/server/utils/api-helpers.ts';
+import { cancelWaitingRun } from '#lib/server/import-tasks/cancel-waiting.ts';
 import { searchTaskDisplayName } from '#lib/format.ts';
 import {
 	addScrapeJob,
-	removeWaitingJob,
 	getActiveJobForSearch,
 	listQueueJobs,
 	removeJobById,
@@ -446,33 +446,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 
 	if (action === 'stop') {
 		// Remove from queue if waiting
-		const removed = await removeWaitingJob(searchTaskId);
-		if (removed) {
-			const queuedRun = await db.query.search_task_runs.findFirst({
-				where: and(
-					eq(search_task_runs.search_task_id, searchTaskId),
-					eq(search_task_runs.status, 'queued')
-				),
-				orderBy: desc(search_task_runs.started_at)
-			});
-			if (queuedRun) {
-				await db
-					.update(search_task_runs)
-					.set({
-						status: 'cancelled',
-						error_message: 'Cancelled by admin',
-						finished_at: new Date()
-					})
-					.where(eq(search_task_runs.id, queuedRun.id));
-			}
-			await db
-				.update(search_tasks)
-				.set({
-					status: 'idle',
-					status_message: null,
-					date_updated: new Date()
-				})
-				.where(eq(search_tasks.id, searchTaskId));
+		if (await cancelWaitingRun(searchTaskId, 'Cancelled by admin')) {
 			return json({ status: 'removed_from_queue' });
 		}
 

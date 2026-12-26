@@ -55,9 +55,9 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	}
 }));
 
-const mockEndDeviceTurn = vi.fn();
-vi.mock('#lib/server/tunnel-control.ts', () => ({
-	endDeviceTurn: (...a: unknown[]) => mockEndDeviceTurn(...a)
+const mockEndDeviceUse = vi.fn();
+vi.mock('#lib/server/device-use.ts', () => ({
+	endDeviceUse: (...a: unknown[]) => mockEndDeviceUse(...a)
 }));
 
 vi.mock('drizzle-orm', () => ({
@@ -243,7 +243,7 @@ describe('revokeAllSharesBetweenContacts', () => {
 
 		// 2 device-share deletes (A→B, B→A) + 2 credential-share deletes
 		expect(mockDeleteFn).toHaveBeenCalledTimes(4);
-		expect(mockEndDeviceTurn.mock.calls).toEqual([
+		expect(mockEndDeviceUse.mock.calls).toEqual([
 			[11, CONTACT],
 			[22, OWNER]
 		]);

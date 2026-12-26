@@ -22,7 +22,7 @@
  */
 
 import { db } from '#lib/server/db/index.ts';
-import { and, desc, eq, gt } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
 import { profiles, search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -31,6 +31,17 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const DEVICE_MIN_RUN_SPACING_MS = 3 * 60 * 1000; // ≥3 min between runs
 export const DEVICE_MAX_RUNS_PER_DAY = 40; // footprint ceiling per device/IP
 export const SHAREE_MAX_RUNS_PER_DAY = 10; // per non-owner sharee on a device
+
+/**
+ * A run that ended before it began never opened a browser, so it counts for
+ * nothing here. Not only the ones `import-tasks/cancel-waiting.ts` ended: a run
+ * that waits its turn starts at a planned moment, and whatever ends it before
+ * that leaves its end ahead of its start.
+ */
+const began = or(
+	isNull(search_task_runs.finished_at),
+	gt(search_task_runs.finished_at, search_task_runs.started_at)
+);
 
 export interface RateBudgetResult {
 	allowed: boolean;
@@ -63,7 +74,11 @@ export async function checkDeviceRateBudget(params: {
 		.select({ started_at: search_task_runs.started_at })
 		.from(search_task_runs)
 		.where(
-			and(eq(search_task_runs.api_key_id, params.apiKeyId), gt(search_task_runs.started_at, since))
+			and(
+				eq(search_task_runs.api_key_id, params.apiKeyId),
+				gt(search_task_runs.started_at, since),
+				began
+			)
 		)
 		.orderBy(desc(search_task_runs.started_at));
 
@@ -86,7 +101,8 @@ export async function checkDeviceRateBudget(params: {
 				and(
 					eq(search_task_runs.api_key_id, params.apiKeyId),
 					eq(profiles.user_id, params.requesterId),
-					gt(search_task_runs.started_at, since)
+					gt(search_task_runs.started_at, since),
+					began
 				)
 			);
 
@@ -106,10 +122,15 @@ export async function checkDeviceRateBudget(params: {
 	const lastRunAt = deviceRuns[0]?.started_at;
 	const nextAt = lastRunAt && new Date(new Date(lastRunAt).getTime() + DEVICE_MIN_RUN_SPACING_MS);
 	if (nextAt && nextAt.getTime() > Date.now()) {
+		const wait = nextAt.getTime() - Date.now();
 		return {
 			allowed: false,
 			reason: 'device_spacing',
-			error: 'This device ran an import moments ago. Please wait a few minutes between runs.',
+			// Further off than one run's spacing: others are waiting their turn.
+			error:
+				wait > DEVICE_MIN_RUN_SPACING_MS
+					? `Other imports are waiting for this device. The next one can start in about ${Math.ceil(wait / 60_000)} minutes.`
+					: 'This device ran an import moments ago. Please wait a few minutes between runs.',
 			nextAt
 		};
 	}
