@@ -10,7 +10,7 @@
 	import CopyButton from '../../../routes/(app)/components/CopyButton.svelte';
 	import type { ConversationEntry } from '#lib/server/ai-chat/entity-versions.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faCodeCompare } from '@fortawesome/free-solid-svg-icons';
+	import { faRightLeft } from '@fortawesome/free-solid-svg-icons';
 
 	let {
 		entry,
@@ -39,7 +39,7 @@
 				? 'bg-[var(--dash-primary)]/20 text-[var(--dash-primary)] hover:bg-[var(--dash-primary)]/30'
 				: 'text-[var(--dash-text-secondary)] hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]'}"
 		>
-			<FontAwesomeIcon icon={faCodeCompare} class="h-3 w-3" />
+			<FontAwesomeIcon icon={faRightLeft} class="h-3 w-3" />
 		</button>
 	{/if}
 	<CopyButton
