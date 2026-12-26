@@ -112,16 +112,17 @@ describe('startTrace under Sentry', () => {
 });
 
 describe('sampling', () => {
-	it("keeps a matcher trace whole or drops it whole, by its trace id's share", async () => {
-		// Development keeps a quarter of the matcher's traces (SAMPLE_RATES).
+	it.each([
+		{ name: 'match', sampleGroup: 'matcher' as const },
+		{ name: 'import', sampleGroup: 'import' as const }
+	])("keeps a $name trace whole or drops it whole, by its trace id's share", async (options) => {
+		// Development keeps a quarter of the matcher's and the imports' traces (SAMPLE_RATES).
 		const share = (traceId: string) => parseInt(traceId.slice(0, 8), 16) / 2 ** 32;
 		const outcomes = new Set<boolean>();
 		for (let i = 0; i < 24; i++) {
 			const seed = `sampling-${i}`;
 			exporter.reset();
-			await startTrace({ name: 'match', seed, sampleGroup: 'matcher' }, () =>
-				startActiveObservation('child', async () => {})
-			);
+			await startTrace({ ...options, seed }, () => startActiveObservation('child', async () => {}));
 			await telemetry.flush();
 			const kept = share(await createTraceId(seed)) < 0.25;
 			outcomes.add(kept);

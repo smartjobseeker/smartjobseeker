@@ -201,6 +201,7 @@ export async function parseJobDescriptionResult(
 		{
 			name: 'import_job',
 			kind: 'chain',
+			sampleGroup: 'import',
 			userId: await profileOwnerId(opts.profileId),
 			metadata: { profile_id: String(opts.profileId) },
 			input: glance(text)
