@@ -5,6 +5,44 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.70.0] - 2026-12-26
+
+36 commits since v0.69.1.
+
+### Added
+
+- Agents can set up, change, pause and start import tasks, with one approval for a whole set.
+- Agents can read the job sites and import tasks, and learn how to set up a job search.
+- Agents can delete with one tool, and request any upload link with one.
+- A desktop device's shared browser goes to one person at a time, and its owner can take it back.
+- A desktop device shows its browser to its owner alone, and says so.
+- Texts show a character count while you edit, and a button copies a version as plain text.
+- Texts show a connected app's version during an edit and in the lists.
+
+### Changed
+
+- A final text becomes a draft again when you go on editing it.
+- Cheat sheets, questions, letters and stories show their title as the page heading.
+- A stopped import on a device ends with its share of the device.
+- Others are let into a device's browser only where that is safe.
+
+### Fixed
+
+- An import run starts only the search you approved.
+- A waiting import asks for the balance again when it begins.
+- An import's budget run filter applies when it is used.
+- A cancelled import gives its turn on the device back.
+- A queued import waits while someone has the browser open.
+- Only the import the owner agreed to stop is stopped.
+- A waiting browser import is cancelled when its plan can't pay for it.
+- A waiting import is cancelled when its plan can't pay for it.
+- Ending the live view of a share works when the queue is down.
+- An empty `move_to` on a delete is read as none.
+- No browser is shared when the house's address can't be kept.
+- A turn is tied to its own session, and a take-over to what was agreed.
+- A cut viewer's input stops, and access is checked during a turn.
+- The editor's buttons stay in place when the character count appears.
+
 ## [0.69.1] - 2026-12-26
 
 15 commits since v0.69.0.
