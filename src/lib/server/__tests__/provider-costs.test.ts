@@ -11,7 +11,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
 	estimateGroupCostUsd,
 	estimateProviderCostUsd,
-	hasProviderPricing
+	hasProviderPricing,
+	RATE_CHANGE_DATES
 } from '#lib/server/billing/provider-costs.ts';
 
 const PRO = ['gemini', 'gemini-2.5-pro'] as const;
@@ -100,6 +101,38 @@ describe('estimateProviderCostUsd', () => {
 		const key = ['groq', 'openai/gpt-oss-120b'] as const;
 		expect(estimateProviderCostUsd(...key, 400_000, 100)).toBeCloseTo(
 			400_000 * 0.15e-6 + 100 * 0.6e-6,
+			6
+		);
+	});
+});
+
+describe('a price that changes on a date', () => {
+	const FLASH = ['gemini', 'gemini-3.8-flash'] as const;
+	const before = new Date('2026-12-31T23:59:59Z');
+	const after = new Date('2027-01-01T00:00:00Z');
+
+	it('prices a call at the rates of the day it was made', () => {
+		// 8k fresh and 2k cached in, 300 out and 700 of thinking.
+		const call = [10_000, 300, 2_000, 700] as const;
+		const old = 8_000 * 0.75e-6 + 2_000 * 0.075e-6 + 1_000 * 3.75e-6;
+		expect(estimateProviderCostUsd(...FLASH, ...call, before)).toBeCloseTo(old, 9);
+		expect(estimateProviderCostUsd(...FLASH, ...call, after)).toBeCloseTo(2 * old, 9);
+	});
+
+	it('prices a group the same way', () => {
+		const totals = { inputTokens: 10_000, outputTokens: 1_000 };
+		const old = 10_000 * 0.75e-6 + 1_000 * 3.75e-6;
+		expect(estimateGroupCostUsd(...FLASH, totals, false, before)).toBeCloseTo(old, 9);
+		expect(estimateGroupCostUsd(...FLASH, totals, false, after)).toBeCloseTo(2 * old, 9);
+	});
+
+	it('names the date, so a caller that sums first can split on it', () => {
+		expect(RATE_CHANGE_DATES).toContainEqual(after);
+	});
+
+	it('leaves a model with no announced change alone, long context included', () => {
+		expect(estimateProviderCostUsd(...PRO, 200_001, 0, 0, 0, after)).toBeCloseTo(
+			200_001 * 2.5e-6,
 			6
 		);
 	});

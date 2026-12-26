@@ -12,8 +12,7 @@ const mocks = vi.hoisted(() => ({
 	waiting: vi.fn(),
 	removeActive: vi.fn(),
 	deviceById: vi.fn(),
-	preferredDevice: vi.fn(),
-	budget: vi.fn()
+	preferredDevice: vi.fn()
 }));
 
 vi.mock('#lib/server/db/index.ts', () => ({
@@ -24,7 +23,6 @@ vi.mock('#lib/server/billing/credits.ts', () => ({
 	getBalance: async () => ({ available: mocks.available }),
 	outOfCreditsMessage: () => 'out of credits'
 }));
-vi.mock('#lib/server/device-rate-budget.ts', () => ({ checkDeviceRateBudget: mocks.budget }));
 vi.mock('#lib/server/sjs-browser-status.ts', () => ({
 	getDeviceById: mocks.deviceById,
 	getPreferredDevice: mocks.preferredDevice
@@ -69,7 +67,6 @@ beforeEach(() => {
 	mocks.waiting.mockResolvedValue(undefined);
 	mocks.available = 1000;
 	mocks.preferredDevice.mockResolvedValue({ apiKeyId: 9, isShared: false });
-	mocks.budget.mockResolvedValue({ allowed: true });
 	mocks.queueImportRun.mockResolvedValue({ queued: true, runId: 40, jobId: 'job' });
 });
 
@@ -91,11 +88,11 @@ it('queues the run on the preferred device, from the board’s search page', asy
 	);
 });
 
-it('asks for no device and no budget for a feed', async () => {
+it('asks for no device for a feed, and holds it to none', async () => {
 	task({}, { fetch_mode: 'feed' });
 	expect(await startImportRun(7, USER)).toMatchObject({ status: 'queued' });
 	expect(mocks.preferredDevice).not.toHaveBeenCalled();
-	expect(mocks.budget).not.toHaveBeenCalled();
+	expect(mocks.queueImportRun.mock.calls[0][1]).not.toHaveProperty('pace');
 });
 
 describe('is refused', () => {
@@ -105,16 +102,20 @@ describe('is refused', () => {
 		['a task without a site', () => task({ platform_id: null, job_platform: null }), 400],
 		['a site we stopped reading', () => task({}, { status: 'paused' }), 400],
 		['no device connected', () => mocks.preferredDevice.mockResolvedValue(null), 400],
-		['a device past its budget', () => mocks.budget.mockResolvedValue({ allowed: false }), 429],
 		[
-			'a demo past its runs',
+			'at the queue: a device past its limits',
+			() => mocks.queueImportRun.mockResolvedValue({ queued: false, budget: { allowed: false } }),
+			429
+		],
+		[
+			'at the queue: a demo past its runs',
 			() => mocks.queueImportRun.mockResolvedValue({ queued: false, demoMax: 3 }),
 			429
 		]
 	])('%s', async (what, arrange, status) => {
 		arrange();
 		expect(await startImportRun(7, USER)).toMatchObject({ ok: false, status });
-		if (!what.startsWith('a demo')) expect(mocks.queueImportRun).not.toHaveBeenCalled();
+		if (!what.startsWith('at the queue')) expect(mocks.queueImportRun).not.toHaveBeenCalled();
 	});
 
 	it('an account out of credits, before anything is queued', async () => {
@@ -128,38 +129,23 @@ describe('is refused', () => {
 	});
 });
 
-describe('a device that ran an import moments ago', () => {
-	const nextAt = new Date('2026-05-01T10:03:00Z');
-	beforeEach(() => {
-		mocks.budget.mockResolvedValue({
-			allowed: false,
-			reason: 'device_spacing',
-			error: 'wait a few minutes',
-			nextAt
-		});
+describe('on a device', () => {
+	const pace = () => mocks.queueImportRun.mock.lastCall?.[1].pace;
+
+	it('is held to its limits, for the person who asks', async () => {
+		mocks.preferredDevice.mockResolvedValue({ apiKeyId: 9, isShared: true });
+		await startImportRun(7, USER);
+		expect(pace()).toEqual({ requesterId: USER.id, isShared: true, mayWait: undefined });
+
+		await startImportRun(7, { ...USER, is_staff: true });
+		expect(pace()).toBeUndefined();
 	});
 
-	it('refuses a run on its own, and takes one of a set in its turn', async () => {
-		expect(await startImportRun(7, USER)).toMatchObject({ ok: false, status: 429 });
-		expect(mocks.queueImportRun).not.toHaveBeenCalled();
-
-		expect(await startImportRun(7, USER, { mayWait: true })).toMatchObject({
-			ok: true,
-			status: 'queued',
-			startAt: nextAt
-		});
-		expect(mocks.queueImportRun.mock.calls[0][1]).toMatchObject({ startAt: nextAt });
-	});
-
-	it('never waits out a daily limit', async () => {
-		for (const reason of ['device_daily', 'sharee_daily']) {
-			mocks.budget.mockResolvedValue({ allowed: false, reason, error: 'enough for today' });
-			expect(await startImportRun(7, USER, { mayWait: true })).toMatchObject({
-				ok: false,
-				error: 'enough for today'
-			});
-		}
-		expect(mocks.queueImportRun).not.toHaveBeenCalled();
+	it('of a set, says when its turn comes', async () => {
+		const startAt = new Date('2026-05-01T10:03:00Z');
+		mocks.queueImportRun.mockResolvedValue({ queued: true, runId: 40, jobId: 'job', startAt });
+		expect(await startImportRun(7, USER, { mayWait: true })).toMatchObject({ ok: true, startAt });
+		expect(pace()).toMatchObject({ mayWait: true });
 	});
 });
 

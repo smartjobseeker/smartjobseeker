@@ -581,13 +581,13 @@ describe('theme switching', () => {
 describe('applications pages', () => {
 	const b = useBrowser();
 
-	it('shows all applications heading', async () => {
+	it('shows the applications heading', async () => {
 		await loginViaUI(b.page);
 		await b.page.goto('/applications/active');
 		await b.page.waitForLoadState('networkidle');
 
 		const heading = await b.page.locator('h1').first().textContent();
-		expect(heading?.trim()).toBe('All Applications');
+		expect(heading?.trim()).toBe('Applications');
 	});
 
 	it('shows salary prep page', async () => {

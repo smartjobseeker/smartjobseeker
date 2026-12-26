@@ -22,7 +22,7 @@
  */
 
 import { db } from '#lib/server/db/index.ts';
-import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { profiles, search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -58,20 +58,36 @@ export interface RateBudgetResult {
 }
 
 /**
+ * Let one run at a time be counted and recorded on this device, until the
+ * transaction ends. Without it, requests sent together each count before any of
+ * them is recorded, and all of them pass.
+ */
+export async function lockDeviceRuns(
+	tx: Pick<typeof db, 'execute'>,
+	apiKeyId: number
+): Promise<void> {
+	await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`device-runs:${apiKeyId}`}))`);
+}
+
+/**
  * Check whether a scrape run may be enqueued on `apiKeyId` by `requesterId`.
  * `isShared` is true when the requester is a sharee (not the device owner).
  */
-export async function checkDeviceRateBudget(params: {
-	apiKeyId: number;
-	requesterId: string;
-	isShared: boolean;
-}): Promise<RateBudgetResult> {
+export async function checkDeviceRateBudget(
+	params: {
+		apiKeyId: number;
+		requesterId: string;
+		isShared: boolean;
+	},
+	/** The transaction that records the run, once it holds `lockDeviceRuns`. */
+	from: Pick<typeof db, 'select'> = db
+): Promise<RateBudgetResult> {
 	const since = new Date(Date.now() - DAY_MS);
 
 	// All runs on this device in the last 24h, newest first — gives both the
 	// device-level count and the most-recent run (for spacing) in one query.
 	// Exact: api_key_id is recorded on every run at enqueue.
-	const deviceRuns = await db
+	const deviceRuns = await from
 		.select({ started_at: search_task_runs.started_at })
 		.from(search_task_runs)
 		.where(
@@ -93,7 +109,7 @@ export async function checkDeviceRateBudget(params: {
 
 	// Per-sharee daily cap — only for non-owners.
 	if (params.isShared) {
-		const shareeRuns = await db
+		const shareeRuns = await from
 			.select({ id: search_task_runs.id })
 			.from(search_task_runs)
 			.innerJoin(search_tasks, eq(search_task_runs.search_task_id, search_tasks.id))
@@ -117,7 +133,7 @@ export async function checkDeviceRateBudget(params: {
 	}
 
 	// Last, because it is the one limit that passes by itself: a run told to wait
-	// for it (start-run.ts, `mayWait`) has been held to the daily ones by then. A
+	// for it (queue-run.ts, `mayWait`) has been held to the daily ones by then. A
 	// run queued for a later moment carries that moment, so the next is spaced from
 	// there.
 	const lastRunAt = deviceRuns[0]?.started_at;

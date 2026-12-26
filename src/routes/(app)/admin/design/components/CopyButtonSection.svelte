@@ -33,8 +33,8 @@
 						<span class="text-xs text-[var(--dash-text-muted)]">With label (sm)</span>
 					</div>
 					<div class="flex flex-col items-center gap-2">
-						<CopyButton text="hello world" label="Copy" size="sm" bordered />
-						<span class="text-xs text-[var(--dash-text-muted)]">Bordered (sm)</span>
+						<CopyButton text="hello world" label="Copy" size="sm" compact />
+						<span class="text-xs text-[var(--dash-text-muted)]">Compact (sm)</span>
 					</div>
 				</div>
 			</div>

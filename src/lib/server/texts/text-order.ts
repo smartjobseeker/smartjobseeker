@@ -10,13 +10,13 @@ import { application_letters, application_questions } from '#lib/server/db/schem
  * Hoisted: an inline array in a relational query's `with` becomes a readonly
  * tuple and takes the query's inferred return type with it.
  */
-function textOrder(table: typeof application_letters | typeof application_questions): SQL[] {
-	return [
-		sql`${table.sort} ASC NULLS FIRST`,
-		sql`${table.date_created} DESC NULLS LAST`,
-		asc(table.id)
-	];
-}
-
-export const LETTER_ORDER = textOrder(application_letters);
-export const QUESTION_ORDER = textOrder(application_questions);
+export const LETTER_ORDER: SQL[] = [
+	sql`${application_letters.sort} ASC NULLS FIRST`,
+	sql`${application_letters.date_created} DESC NULLS LAST`,
+	asc(application_letters.id)
+];
+export const QUESTION_ORDER: SQL[] = [
+	sql`${application_questions.sort} ASC NULLS LAST`,
+	sql`${application_questions.date_created} ASC NULLS LAST`,
+	asc(application_questions.id)
+];

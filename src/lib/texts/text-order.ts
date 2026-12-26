@@ -7,19 +7,25 @@
  * one table at a time, is SQL in $lib/server/texts/text-order.ts for the reads
  * that list a single kind; change the two together.
  *
- * Newest added first. The page used to sort by last edit, so every save, every
- * AI regenerate and every agent edit moved the text it touched to the top: the
- * list reshuffled under the applicant while they worked through it. When a text
- * was added does not change, so it gives each one a place it keeps.
+ * Letters first, newest added on top: they are written over time, and the
+ * latest is the one being worked on. Then the questions in the order they were
+ * added, a new one at the bottom: they are copied off a form that has an order,
+ * and adding them one by one has to give the same list as pasting them at once.
+ *
+ * By when a text was added, not by last edit. The page used to do that, so
+ * every save, every AI regenerate and every agent edit moved the text it
+ * touched to the top: the list reshuffled under the applicant while they worked
+ * through it.
  *
  * Texts added together keep the order they came in. A pasted set of questions
  * is written in one statement with one timestamp, so the id decides between
  * them and the recruiter's question 1 stays above question 2.
  *
  * Dragging puts the whole list in the applicant's order, with `sort` set on
- * every row. A text added after that has no `sort` yet and goes on top, where
- * the add form is and where it would have gone without the manual order, until
- * the next reorder places it. Clearing every `sort` is "Sort by date".
+ * every row. A text added after that has no `sort` yet and goes to its own
+ * kind's end of the list, a letter above the dragged ones and a question below
+ * them, until the next reorder places it. Clearing every `sort` is "Sort by
+ * date".
  */
 
 export interface OrderedText {
@@ -29,20 +35,28 @@ export interface OrderedText {
 	date_created: Date | string | null;
 }
 
-/** When a text was added; one with no date (an import: exports do not carry it) sorts last. */
-function addedAt(text: OrderedText): number {
-	return text.date_created === null ? -Infinity : new Date(text.date_created).getTime();
+/** Above the dragged texts, among them, or below them. */
+function band(text: OrderedText): number {
+	if (text.sort !== null) return 1;
+	return text.itemType === 'letter' ? 0 : 2;
+}
+
+/** When a text was added, or null for one with no date (an import: exports do not carry it). */
+function addedAt(text: OrderedText): number | null {
+	return text.date_created === null ? null : new Date(text.date_created).getTime();
 }
 
 export function compareTexts(a: OrderedText, b: OrderedText): number {
-	if (a.sort === null || b.sort === null) {
-		if (a.sort !== b.sort) return a.sort === null ? -1 : 1;
-	} else if (a.sort !== b.sort) {
-		return a.sort - b.sort;
-	}
-	const [addedA, addedB] = [addedAt(a), addedAt(b)];
-	if (addedA !== addedB) return addedB - addedA;
+	if (band(a) !== band(b)) return band(a) - band(b);
+	if (a.sort !== null && b.sort !== null && a.sort !== b.sort) return a.sort - b.sort;
 	if (a.itemType !== b.itemType) return a.itemType === 'letter' ? -1 : 1;
+	const [addedA, addedB] = [addedAt(a), addedAt(b)];
+	if (addedA !== addedB) {
+		// No date is last among its own kind, whichever way that kind runs.
+		if (addedA === null) return 1;
+		if (addedB === null) return -1;
+		return a.itemType === 'letter' ? addedB - addedA : addedA - addedB;
+	}
 	return a.id - b.id;
 }
 

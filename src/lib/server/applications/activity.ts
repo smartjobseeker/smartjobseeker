@@ -30,17 +30,29 @@
  * an application is you working on it. Only the fallback is the row's own
  * `date_created`, which is the floor rather than a source.
  *
+ * ## And when it was last worked on
+ *
+ * `last_worked_on` is the wider question behind "Gone quiet" (`isIdle`): has
+ * anybody, the applicant included, done anything with it. That one does count
+ * `date_updated` and the letters and answers, because someone drafting a letter
+ * for it has not forgotten it.
+ *
  * ## Cost
  *
- * Two grouped aggregates, over the ids the caller already has. A profile's
- * applications number in the tens and both tables are indexed on the
+ * Four grouped aggregates, over the ids the caller already has. A profile's
+ * applications number in the tens and all four tables are indexed on the
  * application, so this is cheap enough to run on every list load; there is
  * nothing to cache and therefore nothing to invalidate.
  */
 
 import { inArray, max } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { application_records, application_status_log } from '#lib/server/db/schema.ts';
+import {
+	application_letters,
+	application_questions,
+	application_records,
+	application_status_log
+} from '#lib/server/db/schema.ts';
 
 /**
  * The columns this reads off the row itself. Loose on purpose: a caller with a
@@ -49,10 +61,14 @@ import { application_records, application_status_log } from '#lib/server/db/sche
 export interface ActivitySource {
 	id: number;
 	date_created?: Date | null;
+	date_updated?: Date | null;
 	application_sent_date?: string | null;
 }
 
-export type WithLastActivity<T> = T & { last_activity: Date | null };
+export type WithLastActivity<T> = T & {
+	last_activity: Date | null;
+	last_worked_on: Date | null;
+};
 
 /** `YYYY-MM-DD` or a timestamp as epoch millis, or null when it is neither. */
 function ms(value: Date | string | null | undefined): number | null {
@@ -71,7 +87,7 @@ function latest(...values: (Date | string | null | undefined)[]): number | null 
 }
 
 /**
- * Attach `last_activity` to each row.
+ * Attach `last_activity` and `last_worked_on` to each row.
  *
  * Never later than now: a future `event_date` is a scheduled interview logged
  * ahead of time (or a mistyped year), and either way "last activity" cannot
@@ -96,7 +112,7 @@ export async function attachLastActivity<T extends ActivitySource>(
 	// associative, so the larger of the two column maxima IS the maximum of the
 	// per-row larger value, and this way neither column needs a cast to compare
 	// a date against a timestamptz.
-	const [moves, records] = await Promise.all([
+	const [moves, records, letters, answers] = await Promise.all([
 		db
 			.select({
 				application: application_status_log.application,
@@ -113,13 +129,35 @@ export async function attachLastActivity<T extends ActivitySource>(
 			})
 			.from(application_records)
 			.where(inArray(application_records.application_id, ids))
-			.groupBy(application_records.application_id)
+			.groupBy(application_records.application_id),
+		db
+			.select({
+				application: application_letters.application_id,
+				made: max(application_letters.date_created),
+				edited: max(application_letters.date_updated)
+			})
+			.from(application_letters)
+			.where(inArray(application_letters.application_id, ids))
+			.groupBy(application_letters.application_id),
+		db
+			.select({
+				application: application_questions.application_id,
+				made: max(application_questions.date_created),
+				edited: max(application_questions.date_updated)
+			})
+			.from(application_questions)
+			.where(inArray(application_questions.application_id, ids))
+			.groupBy(application_questions.application_id)
 	]);
 
 	const movedBy = new Map(moves.map((m) => [m.application, m.moved]));
 	const recordedBy = new Map(records.map((r) => [r.application, r]));
 
+	const lettersBy = new Map(letters.map((t) => [t.application, t]));
+	const answersBy = new Map(answers.map((t) => [t.application, t]));
+
 	const now = Date.now();
+	const notLater = (t: number | null) => (t === null ? null : new Date(Math.min(t, now)));
 
 	return rows.map((row) => {
 		const record = recordedBy.get(row.id);
@@ -132,6 +170,20 @@ export async function attachLastActivity<T extends ActivitySource>(
 			row.date_created
 		);
 
-		return { ...row, last_activity: at === null ? null : new Date(Math.min(at, now)) };
+		const letter = lettersBy.get(row.id);
+		const answer = answersBy.get(row.id);
+		const last_activity = notLater(at);
+		const last_worked_on = notLater(
+			latest(
+				last_activity,
+				row.date_updated,
+				letter?.made,
+				letter?.edited,
+				answer?.made,
+				answer?.edited
+			)
+		);
+
+		return { ...row, last_activity, last_worked_on };
 	});
 }

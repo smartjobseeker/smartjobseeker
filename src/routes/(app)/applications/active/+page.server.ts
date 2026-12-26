@@ -1,7 +1,7 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { eq, and, inArray, isNull, gt, lte, or, desc } from 'drizzle-orm';
+import { eq, and, inArray, desc } from 'drizzle-orm';
 import { pruneUnlinkedPeople } from '#lib/server/applications/people.ts';
 import { applications, application_records, job_platforms } from '#lib/server/db/schema.ts';
 import {
@@ -10,10 +10,22 @@ import {
 	STAGE_COLUMNS,
 	writeApplicationStatus
 } from '#lib/server/applications/status.ts';
+import {
+	closeApplications,
+	isClosingStatus,
+	parseClosed,
+	reopenApplications
+} from '#lib/server/applications/close.ts';
 import { writeApplicationSnooze } from '#lib/server/applications/snooze.ts';
 import { attachLastActivity } from '#lib/server/applications/activity.ts';
-import { activeStatuses, finishedStatuses } from '#lib/application-status.ts';
-import { defaultSort, GROUP_RULES, isSortKey, sortApplications } from '#lib/application-ranking.ts';
+import {
+	countGroups,
+	defaultSort,
+	GROUP_RULES,
+	isSortKey,
+	offeredGroups,
+	sortApplications
+} from '#lib/application-ranking.ts';
 import { snoozeError } from '#lib/application-snooze.ts';
 import { today } from '#lib/application-records.ts';
 import { getSelectedProfileId } from '../../profile/utils';
@@ -34,38 +46,16 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	const sortParam = url.searchParams.get('sort');
 	const sort = isSortKey(sortParam) ? sortParam : defaultSort;
 
-	const conditions = [eq(applications.profile_id, layoutData.selectedProfile.id)];
-
 	// A snooze that has run out is not a snooze: the column keeps its date, and
 	// the comparison against today is the whole of "it comes back on its own".
 	const day = today();
-	const notSnoozed = or(isNull(applications.snoozed_until), lte(applications.snoozed_until, day))!;
-
-	if (group === 'active' || group === 'action' || group === 'interviews') {
-		conditions.push(inArray(applications.status, activeStatuses));
-		// These groups mean "what I am working on", which a paused application is
-		// not — it is reachable under its own group and under All.
-		conditions.push(notSnoozed);
-		// "Needs Action" narrows no further in SQL. It used to, on the action
-		// column alone; but half of what needs you is now an application that has
-		// gone quiet, and that is derived from aggregates over two other tables.
-		// Selecting the same rows as `active` and filtering on the tier below is
-		// what keeps the group and the ranking's top two bands identical — a group
-		// that disagreed with the order it is shown in is worse than a slower one.
-	} else if (group === 'finished') {
-		conditions.push(inArray(applications.status, finishedStatuses));
-	} else if (group === 'snoozed') {
-		conditions.push(gt(applications.snoozed_until, day));
-	}
-
-	if (phase) {
-		conditions.push(eq(applications.status, phase));
-	}
 
 	// Note: platform and search filters that reference related job fields
-	// can't easily be done in Drizzle relational queries, so we filter in-memory
-	const allApplications = await db.query.applications.findMany({
-		where: and(...conditions),
+	// can't easily be done in Drizzle relational queries, so we filter in-memory.
+	// The tab and the phase are too, because every tab shows how many it holds,
+	// the ones that are not open included.
+	const rows = await db.query.applications.findMany({
+		where: eq(applications.profile_id, layoutData.selectedProfile.id),
 		with: {
 			job: {
 				with: {
@@ -77,6 +67,9 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		// the order the page shows is `sortApplications`, not this.
 		orderBy: desc(applications.date_created)
 	});
+	// For all of them, not only the ones a search leaves: which tabs there are
+	// depends on it, and they must not come and go with what is typed.
+	const allApplications = await attachLastActivity(rows);
 
 	// Apply platform and search filters in-memory
 	let filteredApplications = allApplications;
@@ -96,13 +89,17 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		);
 	}
 
-	// Derived after filtering, not before: the two aggregates are over the rows
-	// being shown, and a search that cuts the list to three should not pay for
-	// the other forty.
-	const withActivity = await attachLastActivity(filteredApplications);
+	// Counted under the search and platform, so a search that finds nothing in
+	// the open tab still shows which tab has it. Not under the phase: that is a
+	// filter within a tab, and moving to another one drops it.
+	const groupCounts = countGroups(filteredApplications, day);
 
-	const narrowed = GROUP_RULES.get(group);
-	const inGroup = narrowed ? withActivity.filter((app) => narrowed(app, day)) : withActivity;
+	const rule = GROUP_RULES.get(group);
+	// A group nobody has heard of shows the whole list, so it is the All tab.
+	const currentGroup = rule ? group : 'all';
+	const inGroup = filteredApplications.filter(
+		(app) => (!rule || rule(app, day)) && (!phase || app.status === phase)
+	);
 
 	const ranked = sortApplications(inGroup, sort, day);
 
@@ -119,25 +116,16 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 				})
 			: [];
 
-	// Counted separately from the list because the point of the chip is to say
-	// what is parked while you are looking at something else.
-	const snoozedCount = await db.$count(
-		applications,
-		and(
-			eq(applications.profile_id, layoutData.selectedProfile.id),
-			gt(applications.snoozed_until, day)
-		)
-	);
-
 	return {
 		applications: ranked,
 		platforms,
-		currentGroup: group,
+		currentGroup,
 		currentPhase: phase,
 		currentPlatform: platform,
 		currentSearch: search,
 		currentSort: sort,
-		snoozedCount,
+		groupCounts,
+		offeredGroups: offeredGroups(countGroups(allApplications, day), currentGroup),
 		// The server's day, so a card and the query that selected it never
 		// disagree because the browser's clock is in another timezone.
 		today: day,
@@ -196,6 +184,43 @@ export const actions: Actions = {
 		if (!written) return fail(404, { error: 'Application not found' });
 
 		return { success: true };
+	},
+
+	/**
+	 * Close several at once, from the Gone quiet tab. Answers with what they
+	 * were, which is what the page's Undo sends to `reopen`.
+	 */
+	close: async ({ request, locals, cookies }) => {
+		const user = locals.user;
+		if (!user) return fail(401, { error: 'Not authenticated' });
+
+		const profileId = await getSelectedProfileId(cookies, user.id);
+		if (!profileId) return fail(400, { error: 'No profile selected' });
+
+		const formData = await request.formData();
+		const status = formData.get('status');
+		if (!isClosingStatus(status)) {
+			return fail(400, { error: 'Choose Discontinued or Position closed.' });
+		}
+		const ids = formData.getAll('id').map(Number);
+		if (ids.length === 0 || ids.some((id) => !Number.isInteger(id))) {
+			return fail(400, { error: 'Choose the applications to close.' });
+		}
+
+		return { closedAs: status, closed: await closeApplications(ids, profileId, status) };
+	},
+
+	reopen: async ({ request, locals, cookies }) => {
+		const user = locals.user;
+		if (!user) return fail(401, { error: 'Not authenticated' });
+
+		const profileId = await getSelectedProfileId(cookies, user.id);
+		if (!profileId) return fail(400, { error: 'No profile selected' });
+
+		const closed = parseClosed((await request.formData()).get('closed'));
+		if (!closed) return fail(400, { error: 'Could not undo that.' });
+
+		return { reopened: await reopenApplications(closed, profileId) };
 	},
 
 	// Pausing from the list rather than only from the application page: the case

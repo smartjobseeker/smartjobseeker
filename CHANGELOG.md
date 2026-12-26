@@ -5,6 +5,30 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.70.1] - 2026-12-26
+
+31 commits since v0.70.0.
+
+### Added
+
+- Applications: a tab for finished applications, and a tab for applications gone quiet, where you can close several at once.
+
+### Changed
+
+- Applications: tabs appear only when they have something in them.
+- Texts: copy and show changes are two small icons on each version, and show changes says which version it is compared with.
+- Texts: a new application question is added at the bottom of the list.
+- Gemini 3.8 Flash costs 10x credits, and its cost is priced by the day each call was made.
+- The pricing page and the guide show what 100 cover letters cost now.
+
+### Fixed
+
+- Applications: a bulk close that stopped halfway is undone, and only applications that are still quiet get closed.
+- Imports: runs asked for together stay within their device's limits, and the device is locked before a task starts.
+- Scheduled import checks wait until the run is recorded, so they no longer clash with a running import.
+- Scraper: it takes only the tab its click opened for the job, and carries on when a tab does not close.
+- Tunnel: a device's answer to a profile request can no longer break the tunnel, and only an explicit yes counts as consent.
+
 ## [0.70.0] - 2026-12-26
 
 36 commits since v0.69.1.

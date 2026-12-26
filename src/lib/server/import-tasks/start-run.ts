@@ -7,7 +7,6 @@ import { eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { search_tasks } from '#lib/server/db/schema.ts';
 import { getBalance, outOfCreditsMessage } from '#lib/server/billing/credits.ts';
-import { checkDeviceRateBudget } from '#lib/server/device-rate-budget.ts';
 import {
 	getActiveJobForSearch,
 	getWaitingJobForSearch,
@@ -94,32 +93,30 @@ export async function startImportRun(
 	const blockers = taskBlockers(task, !!device);
 	if (blockers.length > 0) return refuse(400, blockers.map((b) => b.detail).join(' '));
 
-	// A shared device serves several users, and this keeps what it asks of a job
-	// board to a person's pace. Staff bypass.
-	let startAt: Date | undefined;
-	if (device && !isStaff) {
-		const budget = await checkDeviceRateBudget({
-			apiKeyId: device.apiKeyId,
-			requesterId: user.id,
-			isShared: device.isShared
-		});
-		if (options.mayWait && budget.reason === 'device_spacing') startAt = budget.nextAt;
-		if (!budget.allowed && !startAt) {
-			return refuse(429, budget.error ?? 'Rate limit reached for this device');
-		}
-	}
-
 	const run = await queueImportRun(task, {
 		triggeredBy: 'user',
 		searchUrl,
 		apiKeyId: device?.apiKeyId ?? null,
 		demoUserId: user.is_demo ? user.id : null,
-		statusMessage: startAt ? 'Waiting its turn on the device' : 'Waiting in queue',
-		...(startAt ? { startAt } : {}),
+		statusMessage: 'Waiting in queue',
+		// A shared device serves several users, and this keeps what it asks of a job
+		// board to a person's pace. Staff bypass.
+		...(device && !isStaff
+			? {
+					pace: {
+						requesterId: user.id,
+						isShared: device.isShared,
+						mayWait: options.mayWait
+					}
+				}
+			: {}),
 		...(options.onlyIf ? { onlyIf: options.onlyIf } : {})
 	});
 	if (!run.queued) {
 		if ('refused' in run) return refuse(409, run.refused);
+		if ('budget' in run) {
+			return refuse(429, run.budget.error ?? 'Rate limit reached for this device');
+		}
 		return refuse(429, `This demo is limited to ${run.demoMax} import runs.`);
 	}
 
@@ -129,6 +126,6 @@ export async function startImportRun(
 		status: 'queued',
 		runId: run.runId,
 		jobId: run.jobId,
-		...(startAt ? { startAt } : {})
+		...(run.startAt ? { startAt: run.startAt } : {})
 	};
 }

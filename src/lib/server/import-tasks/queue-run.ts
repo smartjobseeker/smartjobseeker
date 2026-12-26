@@ -8,9 +8,25 @@
 import { eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
+import {
+	checkDeviceRateBudget,
+	lockDeviceRuns,
+	type RateBudgetResult
+} from '#lib/server/device-rate-budget.ts';
 import { takeDemoRun } from '#lib/server/demo/run-cap.ts';
 import { addScrapeJob } from '#lib/server/queue/scraper-queue.ts';
 import { lockTask, type TaskCondition } from './task-lock.ts';
+
+/** Who a run on a device is counted for (device-rate-budget.ts). */
+export interface DevicePace {
+	requesterId: string;
+	isShared: boolean;
+	/**
+	 * Take the device's next turn when it ran an import moments ago, instead of
+	 * being refused. The daily limits still refuse.
+	 */
+	mayWait?: boolean;
+}
 
 /** What of a task its run is made from. */
 export type QueueableTask = Pick<
@@ -26,8 +42,15 @@ export type QueueableTask = Pick<
 > & { job_platform: { fetch_mode: string | null } | null };
 
 export type QueuedRun =
-	| { queued: true; runId: number; jobId: string | undefined }
+	| {
+			queued: true;
+			runId: number;
+			jobId: string | undefined;
+			/** Set when it waits for its device: the moment it may start. */
+			startAt?: Date;
+	  }
 	| { queued: false; demoMax: number }
+	| { queued: false; budget: RateBudgetResult }
 	| { queued: false; refused: string };
 
 export async function queueImportRun(
@@ -44,12 +67,8 @@ export async function queueImportRun(
 		/** Set for a demo account, whose runs count against its link's limit. */
 		demoUserId: string | null;
 		statusMessage: string;
-		/**
-		 * When it may start, for a run that waits its turn on a device. Recorded as the
-		 * run's start, which is what the next run on that device is spaced from and what
-		 * the stale-queue check counts from.
-		 */
-		startAt?: Date;
+		/** Hold it to its device's limits. Left out for staff, and without a device. */
+		pace?: DevicePace;
 		/** The task's next slot, when this run was a scheduled one. */
 		nextScheduledRun?: Date;
 		/** What must hold of the task at the moment its run is recorded. */
@@ -59,11 +78,29 @@ export async function queueImportRun(
 	const isFeed = task.job_platform?.fetch_mode === 'feed';
 
 	const recorded = await db.transaction<
-		{ runId: number } | { demoMax: number } | { refused: string }
+		| { runId: number; startAt?: Date }
+		| { demoMax: number }
+		| { budget: RateBudgetResult }
+		| { refused: string }
 	>(async (tx) => {
+		// The device before the task, for every run: recording one touches the task's
+		// row too, so two starts of one task that lock them in a different order
+		// wait for each other. Staff's runs too: they are counted for whoever comes
+		// next.
+		if (run.apiKeyId !== null) await lockDeviceRuns(tx, run.apiKeyId);
 		if (run.onlyIf) {
 			const refused = await lockTask(tx, task.id, run.onlyIf);
 			if (refused) return { refused };
+		}
+		// When it may start, for a run that waits its turn. Recorded as the run's
+		// start, which is what the next run on the device is spaced from and what the
+		// stale-queue check counts from.
+		let startAt: Date | undefined;
+		if (run.apiKeyId !== null && run.pace) {
+			const { mayWait, ...requester } = run.pace;
+			const budget = await checkDeviceRateBudget({ apiKeyId: run.apiKeyId, ...requester }, tx);
+			if (mayWait && budget.reason === 'device_spacing') startAt = budget.nextAt;
+			if (!budget.allowed && !startAt) return { budget };
 		}
 		// In the transaction that records the run, and last of all the checks,
 		// since it counts it.
@@ -78,7 +115,7 @@ export async function queueImportRun(
 				status: 'queued',
 				triggered_by: run.triggeredBy,
 				api_key_id: run.apiKeyId,
-				...(run.startAt ? { started_at: run.startAt } : {}),
+				...(startAt ? { started_at: startAt } : {}),
 				// The settings as they are now: the task may change while this waits.
 				settings: {
 					max_jobs: task.max_jobs,
@@ -90,15 +127,16 @@ export async function queueImportRun(
 				}
 			})
 			.returning();
-		return { runId: created.id };
+		return { runId: created.id, startAt };
 	});
 	if (!('runId' in recorded)) return { queued: false, ...recorded };
+	const { runId, startAt } = recorded;
 
 	await db
 		.update(search_tasks)
 		.set({
 			status: 'queued',
-			status_message: run.statusMessage,
+			status_message: startAt ? 'Waiting its turn on the device' : run.statusMessage,
 			date_updated: new Date(),
 			...(run.nextScheduledRun ? { next_scheduled_run: run.nextScheduledRun } : {})
 		})
@@ -108,7 +146,7 @@ export async function queueImportRun(
 	const job = await addScrapeJob(
 		{
 			searchTaskId: task.id,
-			runId: recorded.runId,
+			runId,
 			searchUrl: run.searchUrl,
 			platformId: String(task.platform_id),
 			triggeredBy: run.triggeredBy,
@@ -116,13 +154,13 @@ export async function queueImportRun(
 			...(isFeed ? { fetchMode: 'feed' as const } : {}),
 			...(task.search_term ? { searchTerm: task.search_term } : {})
 		},
-		run.startAt ? { delay: Math.max(0, run.startAt.getTime() - Date.now()) } : undefined
+		startAt ? { delay: Math.max(0, startAt.getTime() - Date.now()) } : undefined
 	);
 
 	await db
 		.update(search_task_runs)
 		.set({ bullmq_job_id: job.id })
-		.where(eq(search_task_runs.id, recorded.runId));
+		.where(eq(search_task_runs.id, runId));
 
-	return { queued: true, runId: recorded.runId, jobId: job.id };
+	return { queued: true, runId, jobId: job.id, ...(startAt ? { startAt } : {}) };
 }

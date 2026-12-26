@@ -12,21 +12,25 @@
  *
  * ## The rule
  *
- * Applications sort into five tiers, and the tier is the primary key:
+ * Applications sort into six tiers, and the tier is the primary key:
  *
  *  0. **Needs you** — a next step that is yours (`nextStep`): send it, book
  *     the round, prepare for the one that is booked, reply to the offer.
- *  1. **Gone quiet** — waiting on the employer, past the point where silence
+ *  1. **Follow up** — waiting on the employer, past the point where silence
  *     stops being normal. See `isFollowUpDue`.
  *  2. **In play** — still live, waiting on the employer, within the window.
  *  3. **Snoozed** — deliberately parked.
- *  4. **Finished** — accepted, not selected, discontinued, position closed.
+ *  4. **Gone quiet** — still open, but nobody has done anything with it for a
+ *     month, the applicant included. See `isIdle`.
+ *  5. **Finished** — accepted, not selected, discontinued, position closed.
  *
- * The quiet tier is what stops a stale application from simply sinking. Sorting
+ * The follow-up tier is what stops a stale application from simply sinking. Sorting
  * silence to the bottom is right while nothing is owed — but past a threshold
  * the silence IS the thing to act on, so it crosses over into work and the
  * ordering inverts with it: newest-activity-first below, longest-quiet-first
- * above.
+ * above. Only for a while, though: a list whose top is thirteen drafts from the
+ * autumn says nothing about today, so after `IDLE_AFTER_DAYS` it is no longer
+ * work but something to pick up again or close, and it gets a tab of its own.
  *
  * Stage is the *second* key, not the first, and that is the one deliberate
  * departure from "furthest along on top". A `negotiating` application sitting
@@ -61,6 +65,7 @@ import {
 	currentRoundIndex,
 	finishedStatuses,
 	getStepperPhase,
+	isFinishedStatus,
 	nextStep,
 	stageRanksFor,
 	type InterviewRound
@@ -81,16 +86,19 @@ export interface Rankable extends Snoozable {
 	application_sent_date?: string | null;
 	/** From `attachLastActivity`. Falls back to `date_created` when absent. */
 	last_activity?: Date | string | null;
+	/** From `attachLastActivity`: the applicant's own work on it counted too. See `isIdle`. */
+	last_worked_on?: Date | string | null;
 	date_created?: Date | string | null;
 }
 
-/** The five bands, in the order they appear. Exported for tests and labels. */
+/** The six bands, in the order they appear. Exported for tests and labels. */
 export const tiers = {
 	action: 0,
 	followUp: 1,
 	waiting: 2,
 	snoozed: 3,
-	finished: 4
+	idle: 4,
+	finished: 5
 } as const;
 
 export type Tier = (typeof tiers)[keyof typeof tiers];
@@ -109,6 +117,7 @@ export type Tier = (typeof tiers)[keyof typeof tiers];
 export function applicationTier(app: Rankable, on: string = today()): Tier {
 	if (finishedStatuses.includes(app.status)) return tiers.finished;
 	if (isSnoozed(app, on)) return tiers.snoozed;
+	if (isIdle(app, on)) return tiers.idle;
 	if (isYourMove(app, on)) return tiers.action;
 	if (isFollowUpDue(app, on)) return tiers.followUp;
 	return tiers.waiting;
@@ -130,16 +139,80 @@ export function hasUpcomingInterview(app: Rankable, on: string = today()): boole
 }
 
 /**
- * The groups of the list that take more than a query, by the name in its URL.
- * Overview counts its tiles with them, so a tile opens as many as it says.
+ * Still in the pipeline, not parked and not gone quiet: the Active tab, and
+ * what the dashboard lists and counts. Open is whatever has no ending, so an
+ * application with one of the old statuses (`draft`, `sent`) is in it as well.
+ */
+export function isInPlay(app: Rankable, on: string = today()): boolean {
+	return !isFinishedStatus(app.status) && !isSnoozed(app, on) && !isIdle(app, on);
+}
+
+/**
+ * The tabs of the list that hold part of it, by the name in their URL.
+ * Overview counts its tiles with the same questions, so a tile opens as many
+ * as it says. "All" has no rule, and neither has a name nobody knows.
  *
  * A Map, because the name comes from the address bar: in an object
  * `__proto__` finds something too, and calling that broke the page.
  */
 export const GROUP_RULES: ReadonlyMap<string, typeof needsAction> = new Map([
-	['action', needsAction],
-	['interviews', hasUpcomingInterview]
-]);
+	['active', isInPlay],
+	['action', (app, on = today()) => isInPlay(app, on) && needsAction(app, on)],
+	['interviews', (app, on = today()) => isInPlay(app, on) && hasUpcomingInterview(app, on)],
+	['snoozed', (app, on = today()) => applicationTier(app, on) === tiers.snoozed],
+	['quiet', (app, on = today()) => applicationTier(app, on) === tiers.idle],
+	['finished', (app) => isFinishedStatus(app.status)]
+] satisfies [string, typeof needsAction][]);
+
+/** How many of `apps` each tab holds, "all" included. */
+export function countGroups(apps: Rankable[], on: string = today()): Record<string, number> {
+	const counts: Record<string, number> = { all: apps.length };
+	for (const [group, rule] of GROUP_RULES) {
+		counts[group] = apps.filter((app) => rule(app, on)).length;
+	}
+	return counts;
+}
+
+/**
+ * The tabs worth offering, given how many applications each holds without any
+ * search or filter: `totals` is `countGroups` over all of them.
+ *
+ * Only the ones with something in them, so the list starts out as a list and
+ * gets a tab when there is a use for it. Active waits until it differs from
+ * All, because until something is finished, parked or quiet they are the same
+ * list twice. The open tab always stays: the dashboard links to tabs that can
+ * be empty, and closing the last application on one must not take it away.
+ *
+ * Empty when that leaves All alone, which is a list and not a choice.
+ */
+export function offeredGroups(totals: Record<string, number>, open: string): string[] {
+	const offered = Object.keys(totals).filter(
+		(group) =>
+			group === 'all' ||
+			group === open ||
+			(totals[group] > 0 && !(group === 'active' && totals.active === totals.all))
+	);
+	return offered.length > 1 ? offered : [];
+}
+
+/**
+ * The headings of a list in the smart order, by the index of the application
+ * each goes above. What is still in play comes first and has none; the ones
+ * gone quiet and the finished ones do. Empty when the list is all of one kind,
+ * where a heading would only repeat its tab.
+ */
+export function sectionHeadings(apps: Rankable[], on: string = today()): Map<number, string> {
+	const sections = apps.map((app) => {
+		const tier = applicationTier(app, on);
+		return tier === tiers.finished ? 'Finished' : tier === tiers.idle ? 'Gone quiet' : '';
+	});
+	const headings = new Map<number, string>();
+	if (new Set(sections).size < 2) return headings;
+	sections.forEach((section, i) => {
+		if (section && section !== sections[i - 1]) headings.set(i, section);
+	});
+	return headings;
+}
 
 /**
  * How long silence stays normal, per phase, in days since the last activity.
@@ -177,6 +250,46 @@ export function daysQuiet(app: Rankable, on: string = today()): number | null {
 	const until = ms(on);
 	if (at === null || until === null) return null;
 	return Math.round((until - Math.floor(at / DAY_MS) * DAY_MS) / DAY_MS);
+}
+
+/**
+ * How long an open application may lie untouched before it leaves the active
+ * ones. Past every `followUpAfterDays`, so the nudge to follow up has had its
+ * turn first.
+ */
+export const IDLE_AFTER_DAYS = 30;
+
+/**
+ * Whole days since anybody did anything with it, the applicant included.
+ *
+ * Wider than `daysQuiet`, which asks how long the EMPLOYER has been silent. A
+ * letter drafted yesterday, a snooze that ran out this morning and an interview
+ * held last week all mean it is not forgotten, and none of them is activity on
+ * the timeline.
+ */
+export function daysIdle(app: Rankable, on: string = today()): number | null {
+	const past = [app.snoozed_until, ...(app.interview_rounds ?? []).map((round) => round.date)]
+		.filter((day) => !!day && day <= on)
+		.map(ms);
+	const at = [ms(app.last_worked_on), ms(app.last_activity), ...past].filter((t) => t !== null);
+	const until = ms(on);
+	const last = at.length > 0 ? Math.max(...at) : ms(app.date_created);
+	if (last === null || until === null) return null;
+	return Math.round((until - Math.floor(last / DAY_MS) * DAY_MS) / DAY_MS);
+}
+
+/**
+ * Has this application gone quiet: open, but left alone for a month?
+ *
+ * Derived like the follow-up, so nothing has to be filed and it comes back by
+ * itself the moment something happens. Never while an interview is booked or a
+ * snooze runs, both of which say when it matters again.
+ */
+export function isIdle(app: Rankable, on: string = today()): boolean {
+	if (isFinishedStatus(app.status) || isSnoozed(app, on)) return false;
+	if (nextStep(app, on)?.date) return false;
+	const idle = daysIdle(app, on);
+	return idle !== null && idle >= IDLE_AFTER_DAYS;
 }
 
 /**

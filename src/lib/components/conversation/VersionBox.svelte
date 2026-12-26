@@ -9,15 +9,14 @@
 	import Spinner from '#lib/components/Spinner.svelte';
 	import DraftStatus from './DraftStatus.svelte';
 	import VersionActions from './VersionActions.svelte';
-	import { formatEntryDate } from './entry-format';
+	import VersionTools from './VersionTools.svelte';
+	import { formatEntryDate, isLongText } from './entry-format';
 	import type { ConversationEntry } from '#lib/server/ai-chat/entity-versions.ts';
 	import type { Timeline } from './timeline.svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faCheck,
 		faComments,
-		faEye,
-		faEyeSlash,
 		faPaperPlane,
 		faPencil,
 		faRobot
@@ -56,6 +55,15 @@
 	);
 </script>
 
+{#snippet tools()}
+	<VersionTools
+		{entry}
+		{hasPrevious}
+		{showingDiff}
+		onToggleDiff={() => view.toggleDiff(entry.versionId)}
+	/>
+{/snippet}
+
 <div
 	class="{userEntry ? 'ml-6' : ''} rounded-lg border {inUse ||
 	(isLive && (entry.final || entry.sentOn))
@@ -79,52 +87,46 @@
 				&middot; {formatEntryDate(entry.date)}
 			</span>
 		{/if}
-		{#if isEditingThis}
-			<span
-				class="ml-auto flex items-center gap-1 rounded-full bg-[var(--dash-primary-light)] px-2 py-0.5 font-medium text-[var(--dash-primary)] normal-case"
-			>
-				<FontAwesomeIcon icon={faPencil} class="h-2.5 w-2.5" />
-				{#if !editing.editChanged}
-					Editing
-				{:else}
-					Saves as version {editing.nextVersionNum}
-				{/if}
-			</span>
-		{:else if entry.sentOn && host.onMarkVersion}
-			<span
-				class="ml-auto flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 font-medium text-blue-700 normal-case dark:bg-blue-900/30 dark:text-blue-400"
-			>
-				<FontAwesomeIcon icon={faPaperPlane} class="h-2.5 w-2.5" />
-				Sent {formatDate(entry.sentOn, { timezone: 'UTC' })}
-			</span>
-		{:else if inUse || (entry.final && host.onMarkVersion)}
-			<span
-				class="ml-auto flex items-center gap-1 rounded-full bg-[var(--dash-success-light)] px-2 py-0.5 font-medium text-[var(--dash-success)] normal-case"
-			>
-				<FontAwesomeIcon icon={faCheck} class="h-2.5 w-2.5" />
-				{inUse ? 'In use' : 'Final'}
-			</span>
-		{:else if versions.waiting.includes(entry.versionId)}
-			<span
-				class="ml-auto rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800 normal-case dark:bg-amber-900/30 dark:text-amber-400"
-			>
-				Waiting for you
-			</span>
-		{/if}
+		<div class="ml-auto flex items-center gap-1.5">
+			{#if isEditingThis}
+				<span
+					class="flex items-center gap-1 rounded-full bg-[var(--dash-primary-light)] px-2 py-0.5 font-medium text-[var(--dash-primary)] normal-case"
+				>
+					<FontAwesomeIcon icon={faPencil} class="h-2.5 w-2.5" />
+					{#if !editing.editChanged}
+						Editing
+					{:else}
+						Saves as version {editing.nextVersionNum}
+					{/if}
+				</span>
+			{:else if entry.sentOn && host.onMarkVersion}
+				<span
+					class="flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 font-medium text-blue-700 normal-case dark:bg-blue-900/30 dark:text-blue-400"
+				>
+					<FontAwesomeIcon icon={faPaperPlane} class="h-2.5 w-2.5" />
+					Sent {formatDate(entry.sentOn, { timezone: 'UTC' })}
+				</span>
+			{:else if inUse || (entry.final && host.onMarkVersion)}
+				<span
+					class="flex items-center gap-1 rounded-full bg-[var(--dash-success-light)] px-2 py-0.5 font-medium text-[var(--dash-success)] normal-case"
+				>
+					<FontAwesomeIcon icon={faCheck} class="h-2.5 w-2.5" />
+					{inUse ? 'In use' : 'Final'}
+				</span>
+			{:else if versions.waiting.includes(entry.versionId)}
+				<span
+					class="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800 normal-case dark:bg-amber-900/30 dark:text-amber-400"
+				>
+					Waiting for you
+				</span>
+			{/if}
+			{#if !editing.isEditing}
+				<!-- Taller than the line it is on, which it should not push apart. -->
+				<div class="-my-1">{@render tools()}</div>
+			{/if}
+		</div>
 	</div>
 	<div class="px-3 pb-3">
-		{#if !isEditingThis && hasPrevious && !editing.isEditing}
-			<div class="mb-1 flex justify-end gap-1.5">
-				<button
-					type="button"
-					onclick={() => view.toggleDiff(entry.versionId)}
-					class="flex items-center gap-1 rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]"
-				>
-					<FontAwesomeIcon icon={showingDiff ? faEyeSlash : faEye} class="h-2.5 w-2.5" />
-					{showingDiff ? 'Hide changes' : 'Show changes'}
-				</button>
-			</div>
-		{/if}
 		{#if isEditingThis}
 			{#key editing.editorMount}
 				<SimpleEditor
@@ -140,11 +142,10 @@
 		{:else if showingDiff}
 			{@const prevContent = versions.getPreviousContent(entryIndex) || ''}
 			{@const diff = markdownDiff(prevContent, entry.content || '')}
-			{#if !diff.marked}
-				<p class="mb-2 text-xs text-[var(--dash-text-muted)] italic">
-					No words changed, only line breaks or spacing.
-				</p>
-			{/if}
+			<p class="mb-2 text-xs text-[var(--dash-text-muted)] italic">
+				Compared with version {versionNum - 1}{#if !diff.marked}: no words changed, only line breaks
+					or spacing{/if}
+			</p>
 			<!-- `tiptap` for the editor's own text styles (SimpleEditor), so the -->
 			<!-- changes read like the version they are of. -->
 			<div data-diff class="tiptap prose prose-sm max-w-none text-[var(--dash-text)]">
@@ -213,17 +214,9 @@
 			<!-- Below the buttons: it comes and goes while they are being clicked. -->
 			{#if editing.draft}<DraftStatus draft={editing.draft} />{/if}
 		{:else if !editing.isEditing}
-			{#if hasPrevious}
-				<div class="mt-2 flex justify-end">
-					<button
-						type="button"
-						onclick={() => view.toggleDiff(entry.versionId)}
-						class="flex items-center gap-1 rounded border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]"
-					>
-						<FontAwesomeIcon icon={showingDiff ? faEyeSlash : faEye} class="h-2.5 w-2.5" />
-						{showingDiff ? 'Hide changes' : 'Show changes'}
-					</button>
-				</div>
+			<!-- Again below a text that can have scrolled the header off the screen. -->
+			{#if isLongText(entry.content ?? '')}
+				<div class="mt-2 flex justify-end">{@render tools()}</div>
 			{/if}
 			<VersionActions {timeline} {entry} {entryIndex} {inUse} {isLive} />
 		{/if}

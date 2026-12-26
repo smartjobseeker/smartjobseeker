@@ -39,7 +39,7 @@ export const actions: Actions = {
 			return fail(400, { error: 'Question text is required' });
 		}
 
-		// No `sort`: a new text goes in date order, on top. See $lib/texts/text-order.ts.
+		// No `sort`: a new question goes in date order, at the bottom. See $lib/texts/text-order.ts.
 		const [created] = await db
 			.insert(application_questions)
 			.values({
@@ -152,15 +152,19 @@ export const actions: Actions = {
 
 		// One statement and one timestamp, so the set keeps its pasted order: the
 		// ids are handed out in row order and break the tie between them.
+		let created: { id: number }[] = [];
 		if (nonEmpty.length > 0) {
-			await db.insert(application_questions).values(
-				nonEmpty.map((e) => ({
-					application_id: appId,
-					question: e.question,
-					answer: e.answer || null,
-					date_created: now
-				}))
-			);
+			created = await db
+				.insert(application_questions)
+				.values(
+					nonEmpty.map((e) => ({
+						application_id: appId,
+						question: e.question,
+						answer: e.answer || null,
+						date_created: now
+					}))
+				)
+				.returning({ id: application_questions.id });
 		}
 
 		// A version like any other, so the answer follows from it and nothing that
@@ -174,7 +178,12 @@ export const actions: Actions = {
 			});
 		}
 
-		return { success: true, added: nonEmpty.length, filled: fills.length };
+		return {
+			success: true,
+			added: nonEmpty.length,
+			filled: fills.length,
+			questionIds: created.map((q) => q.id)
+		};
 	},
 
 	deleteLetter: async ({ request, locals, cookies, params }) => {
@@ -304,7 +313,7 @@ export const actions: Actions = {
 		return { success: true };
 	},
 
-	/** "Sort by date": drop the manual order, back to newest added first. */
+	/** "Sort by date": drop the manual order, back to the order of when each was added. */
 	resetOrder: async ({ locals, cookies, params }) => {
 		const user = locals.user;
 		if (!user) return fail(401, { error: 'Not authenticated' });

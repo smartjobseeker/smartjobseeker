@@ -35,3 +35,13 @@ export function entryLabel(
 export function isUserEntry(entry: ConversationEntry): boolean {
 	return entry.type === 'manual_edit';
 }
+
+/**
+ * Whether a text can fill a phone's screen, so that what is above it is out of
+ * sight at its end. By its length and not its measured height: showing the
+ * changes makes a text taller, and what depends on this must not come and go
+ * with that.
+ */
+export function isLongText(text: string): boolean {
+	return text.length > 800 || text.split('\n').length > 15;
+}

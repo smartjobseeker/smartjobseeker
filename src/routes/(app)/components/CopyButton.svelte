@@ -7,15 +7,18 @@
 		size = 'md',
 		label = '',
 		title = 'Copy',
-		bordered = false
+		compact = false
 	}: {
 		text: string;
 		size?: 'sm' | 'md';
 		label?: string;
 		/** Tooltip — worth overriding when the label alone doesn't say what gets copied. */
 		title?: string;
-		/** With an edge, in a row of small buttons that have one. */
-		bordered?: boolean;
+		/**
+		 * The icon alone in a square, beside others like it. The label is its
+		 * accessible name, and the check says it worked, so nothing shifts.
+		 */
+		compact?: boolean;
 	} = $props();
 
 	let copied = $state(false);
@@ -38,10 +41,11 @@
 <button
 	type="button"
 	onclick={copy}
-	class="inline-flex items-center text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)] {bordered
-		? 'gap-1 rounded border border-[var(--dash-border)] px-2 py-1 hover:bg-[var(--dash-bg)]'
+	class="inline-flex items-center text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)] {compact
+		? 'h-6 w-6 justify-center rounded hover:bg-[var(--dash-bg)] max-sm:h-8 max-sm:w-8'
 		: 'gap-1.5'}"
 	title={copied ? 'Copied!' : title}
+	aria-label={compact ? (copied ? 'Copied!' : label || title) : undefined}
 >
 	{#key copied}
 		<FontAwesomeIcon
@@ -49,7 +53,9 @@
 			class="{size === 'sm' ? 'h-3 w-3' : 'h-4 w-4'} {copied ? 'text-[var(--dash-success)]' : ''}"
 		/>
 	{/key}
-	{#if label}
+	{#if compact}
+		<!-- No text: see `compact`. -->
+	{:else if label}
 		<span
 			class="{size === 'sm' ? 'text-xs' : 'text-sm'} {copied ? 'text-[var(--dash-success)]' : ''}"
 		>

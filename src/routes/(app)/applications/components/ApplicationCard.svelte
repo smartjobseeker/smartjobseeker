@@ -34,7 +34,7 @@
 		nextStep,
 		stageLabel
 	} from '#lib/application-status.ts';
-	import { daysQuiet, isFollowUpDue } from '#lib/application-ranking.ts';
+	import { daysIdle, daysQuiet, isFollowUpDue, isIdle } from '#lib/application-ranking.ts';
 	import { describeSnooze, isSnoozed } from '#lib/application-snooze.ts';
 	import type { TimeFormat } from '#lib/format-date.ts';
 
@@ -73,6 +73,7 @@
 	const rounds = $derived(app.status === 'interviewing' ? (app.interview_rounds ?? []) : []);
 	const roundAt = $derived(currentRoundIndex(rounds, today));
 	const quiet = $derived(daysQuiet(app, today));
+	const idle = $derived(isIdle(app, today));
 	const snoozed = $derived(isSnoozed(app, today));
 
 	function formatDate(date: Date | string | null): string {
@@ -123,7 +124,16 @@
 
 		<!-- The nudge. Text only: the button that acts on it is the caller's,
 		     outside this link. -->
-		{#if followUp}
+		{#if idle}
+			<p class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--dash-text-muted)]">
+				<span
+					class="inline-flex items-center gap-1 rounded-full bg-[var(--dash-bg)] px-2 py-0.5 font-medium"
+				>
+					<FontAwesomeIcon icon={faClock} class="h-3 w-3" />
+					Nothing for {daysIdle(app, today)} days
+				</span>
+			</p>
+		{:else if followUp}
 			<p class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
 				<span
 					class="inline-flex items-center gap-1 rounded-full bg-[var(--dash-warning-light)] px-2 py-0.5 font-medium text-[var(--dash-warning)]"

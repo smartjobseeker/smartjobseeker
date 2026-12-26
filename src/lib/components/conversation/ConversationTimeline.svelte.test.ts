@@ -147,6 +147,21 @@ describe('ConversationTimeline changes view', () => {
 		expect(diff()).toBeNull();
 	});
 
+	it('says in a word what the button shows, and which version it compares with', async () => {
+		renderTimeline([
+			turn({ type: 'manual_edit', content: 'I led a team of four.' }),
+			// Advice has no version of its own, so it is not the one compared with.
+			turn({ type: 'ai_advice', aiFeedback: 'Say how many.' }),
+			turn({ type: 'manual_edit', content: 'I led a team of six.' })
+		]);
+		expect(screen.queryByText(/Compared with version/)).toBeNull();
+
+		const show = screen.getByRole('button', { name: 'Show changes' });
+		expect(show.textContent?.trim()).toBe('Changes');
+		await fireEvent.click(show);
+		expect(screen.getByText('Compared with version 1')).toBeTruthy();
+	});
+
 	it('renders the changes formatted', async () => {
 		renderTimeline([
 			turn({ type: 'manual_edit', content: 'I moved **billing** to Postgres.' }),
@@ -650,6 +665,34 @@ describe('ConversationTimeline copy button', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
 		expect(writeText).toHaveBeenCalledWith('I led a team:\n\n- four people');
-		await waitFor(() => expect(screen.getByText('Copied!')).toBeTruthy());
+		await waitFor(() => expect(screen.getByRole('button', { name: 'Copied!' })).toBeTruthy());
+		// The check says so: a word beside it would move the header around.
+		expect(screen.queryByText('Copied!')).toBeNull();
+	});
+
+	it('is the only tool on a first version, which has nothing to compare with', () => {
+		renderTimeline([turn({ type: 'manual_edit', content: 'I led a team.' })]);
+		expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Show changes' })).toBeNull();
+	});
+
+	it.each([
+		['many words', 'I led a team of four. '.repeat(40)],
+		['many short lines', '- four people\n'.repeat(16)]
+	])('comes back below a long text, with %s', (_, content) => {
+		renderTimeline([
+			turn({ type: 'manual_edit', content: 'I led a team.' }),
+			turn({ type: 'manual_edit', content })
+		]);
+		expect(screen.getAllByRole('button', { name: 'Copy' })).toHaveLength(2);
+		expect(screen.getAllByRole('button', { name: 'Show changes' })).toHaveLength(2);
+	});
+
+	it('goes away while a version is being edited', async () => {
+		renderTimeline([turn({ type: 'manual_edit', content: 'I led a team.' })], {
+			onMarkVersion: vi.fn()
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+		expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
 	});
 });

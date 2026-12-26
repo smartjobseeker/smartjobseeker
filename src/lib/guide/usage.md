@@ -25,7 +25,7 @@ A run needs at least 15 cents left to start, though it usually costs less.
 about €8 all in.
 
 **AI writing**, charged by how much text the model read and wrote. A typical
-cover letter costs a few cents. It needs at least 5 cents left to start.
+cover letter costs 10 to 20 cents. It needs at least 5 cents left to start.
 
 **PDF export**: 1 cent per document.
 
