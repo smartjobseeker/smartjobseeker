@@ -2,7 +2,7 @@
  * The search tasks in a settings file, held to what the task forms take: a
  * person can edit the file, and a real browser opens what its tasks name.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const platforms = [
 	{ id: 1, key: 'jobboard' },
@@ -52,6 +52,11 @@ vi.mock('#lib/server/job-platforms/access.ts', () => ({
 const config = vi.hoisted(() => ({ localBrowserAllowed: false }));
 vi.mock('#lib/server/config.ts', () => ({ config }));
 
+const localeFor = vi.fn();
+vi.mock('#lib/server/sjs-browser-locale.ts', () => ({
+	deviceLocaleFor: (...who: unknown[]) => localeFor(...who)
+}));
+
 const { importSettings } = await import('../settings-import');
 type SettingsFile = Parameters<typeof importSettings>[2];
 
@@ -77,6 +82,7 @@ beforeEach(() => {
 	events.length = 0;
 	isAdmin = false;
 	config.localBrowserAllowed = false;
+	localeFor.mockReset().mockResolvedValue({ timezone: 'Europe/Amsterdam', languages: [] });
 	openTo.mockReset().mockImplementation(async (id: number) => id === 1);
 });
 
@@ -148,5 +154,64 @@ describe('the site of an imported task', () => {
 	it('is any site for a copy the app makes itself', async () => {
 		expect((await importTasks(both, { anySite: true })).tasksInserted).toBe(2);
 		expect(openTo).not.toHaveBeenCalled();
+	});
+});
+
+describe('the schedule of an imported task', () => {
+	beforeEach(() => void vi.useFakeTimers({ now: new Date('2026-12-20T10:00:00Z') }));
+	afterEach(() => void vi.useRealTimers());
+
+	const daily = { schedule_interval_hours: 24, schedule_preferred_hour: 9 };
+	const imported = async (task: Record<string, unknown>, options = {}) => {
+		await importTasks([task], options);
+		return inserted.at(-1);
+	};
+
+	it('has a first run, at its hour where the applicant is', async () => {
+		expect(await imported(daily)).toMatchObject({
+			...daily,
+			next_scheduled_run: new Date('2026-12-21T08:00:00Z')
+		});
+		expect(localeFor).toHaveBeenCalledWith('user-1', 12);
+		// Weekly too, as when the schedule is set on the task page.
+		expect(
+			await imported({ schedule_interval_hours: 168, schedule_preferred_hour: 12 })
+		).toMatchObject({ next_scheduled_run: new Date('2026-12-20T11:00:00Z') });
+	});
+
+	it('goes by UTC for an applicant whose time zone nobody knows', async () => {
+		localeFor.mockResolvedValue({ timezone: null, languages: [] });
+		expect(await imported(daily)).toMatchObject({
+			next_scheduled_run: new Date('2026-12-21T09:00:00Z')
+		});
+	});
+
+	it('is none for a task without one', async () => {
+		expect(await imported({ schedule_interval_hours: null })).toMatchObject({
+			schedule_interval_hours: null,
+			next_scheduled_run: null
+		});
+		expect(localeFor).not.toHaveBeenCalled();
+	});
+
+	it.each([0, 1, -24, 36, '24', {}])('is none for an interval of %j', async (interval) => {
+		expect(await imported({ ...daily, schedule_interval_hours: interval })).toMatchObject({
+			schedule_interval_hours: null,
+			next_scheduled_run: null
+		});
+	});
+
+	it.each([24, -1, 8.5, null])('is at nine for an hour of %j', async (hour) => {
+		expect(await imported({ ...daily, schedule_preferred_hour: hour })).toMatchObject({
+			schedule_preferred_hour: 9,
+			next_scheduled_run: new Date('2026-12-21T08:00:00Z')
+		});
+	});
+
+	it('is kept but not started for a demo account', async () => {
+		expect(await imported(daily, { startSchedules: false })).toMatchObject({
+			...daily,
+			next_scheduled_run: null
+		});
 	});
 });

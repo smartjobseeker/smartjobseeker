@@ -1,5 +1,8 @@
 import { MAX_CORPUS_PICKS_PER_DAY } from '#lib/server/job/match-preferences.ts';
-import { preferredPlaceSchema } from '#lib/server/validation/api-schemas.ts';
+import {
+	preferredPlaceSchema,
+	searchTaskUpdateSchema
+} from '#lib/server/validation/api-schemas.ts';
 import { z } from 'zod';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and, inArray, asc } from 'drizzle-orm';
@@ -12,7 +15,7 @@ import {
 	platform_credentials,
 	users
 } from '#lib/server/db/schema.ts';
-import type { SettingsExportData } from './settings-types';
+import type { ExportedSearchTask, SettingsExportData } from './settings-types';
 import { salaryFromExport, storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
 import {
 	isDirectiveTopic,
@@ -23,6 +26,8 @@ import { config } from '#lib/server/config.ts';
 import { platformOpenTo } from '#lib/server/job-platforms/access.ts';
 import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { isTaskBrowserProvider } from '#lib/import-tasks/readiness.ts';
+import { deviceLocaleFor } from '#lib/server/sjs-browser-locale.ts';
+import { nextSlotAtHour } from '#lib/server/utils/zoned-hour.ts';
 import { refreshPayFitQuietly } from '#lib/server/salary/pay-fit-store.ts';
 
 /** A file's `match_config.places`, held to what the settings page could have saved. */
@@ -36,6 +41,18 @@ const PLACES = z.array(preferredPlaceSchema).max(20);
 function browserProviderFrom(value: unknown): string | null {
 	if (!isTaskBrowserProvider(value)) return null;
 	return value === 'local' && !config.localBrowserAllowed ? null : value;
+}
+
+/**
+ * A file's schedule, held to what the task page takes: another interval is no
+ * schedule, and another hour is the default one.
+ */
+function scheduleFrom(task: ExportedSearchTask): { interval: number | null; hour: number } {
+	const { schedule_interval_hours, schedule_preferred_hour } = searchTaskUpdateSchema.shape;
+	return {
+		interval: schedule_interval_hours.safeParse(task.schedule_interval_hours).data ?? null,
+		hour: schedule_preferred_hour.safeParse(task.schedule_preferred_hour).data ?? 9
+	};
 }
 
 /** The rows of `platforms` this account may point a task at (job-platforms/access.ts). */
@@ -66,6 +83,11 @@ export interface SettingsImportOptions {
 	 * never for a file.
 	 */
 	anySite?: boolean;
+	/**
+	 * Set false to import a schedule without starting it. For a demo account,
+	 * whose searches run on the link creator's own browser.
+	 */
+	startSchedules?: boolean;
 }
 
 export interface SettingsImportSummary {
@@ -174,6 +196,13 @@ export async function importSettings(
 		}
 	}
 
+	// The scheduler only picks up a task that has a next run.
+	const startsAny =
+		options.startSchedules !== false && tasks.some((t) => scheduleFrom(t).interval !== null);
+	const timezone = startsAny
+		? ((await deviceLocaleFor(userId, profileId)).timezone ?? 'UTC')
+		: null;
+
 	await db.transaction(async (tx) => {
 		if (options.replaceExistingTasks) {
 			const deleted = await tx
@@ -226,6 +255,7 @@ export async function importSettings(
 				}
 			}
 
+			const schedule = scheduleFrom(t);
 			await tx.insert(search_tasks).values({
 				status: 'idle',
 				date_created: new Date(),
@@ -246,8 +276,14 @@ export async function importSettings(
 				keep_minimized: t.keep_minimized,
 				ui_preferences: t.ui_preferences as Record<string, unknown>,
 				note: t.note,
-				schedule_interval_hours: t.schedule_interval_hours,
-				schedule_preferred_hour: t.schedule_preferred_hour,
+				schedule_interval_hours: schedule.interval,
+				schedule_preferred_hour: schedule.hour,
+				// As the task page has it: the next time it is that hour, whatever the
+				// interval. The worker spaces the runs after that.
+				next_scheduled_run:
+					timezone !== null && schedule.interval !== null
+						? nextSlotAtHour(schedule.hour, timezone)
+						: null,
 				login_mode: t.login_mode,
 				search_location: t.search_location,
 				// Places as the match config's are taken: a list that is not
