@@ -9,7 +9,7 @@ import {
 } from '#lib/server/profile/section-translations.ts';
 import { localeLabel } from '#lib/resume-translations.ts';
 import { labelFor, renderValue } from '../field-changes';
-import type { ChangePicture, OrderGroup } from '#lib/utils/change-analysis.ts';
+import type { ChangeFact, ChangePicture, OrderGroup } from '#lib/utils/change-analysis.ts';
 import type { Capability, LiveCapability, CapabilityTarget } from './types';
 import { CAPABILITIES } from './registry';
 import { pickCapabilityFields } from './execute';
@@ -139,6 +139,8 @@ export interface ProposedChange {
 	order?: OrderGroup[];
 	/** The pictures before and after, shown rather than named. See `FieldChange.pictures`. */
 	pictures?: { from: ChangePicture[]; to: ChangePicture[] };
+	/** One of several things a change is about, point by point. See `FieldChange.facts`. */
+	facts?: ChangeFact[];
 }
 
 /**

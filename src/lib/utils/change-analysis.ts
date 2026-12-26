@@ -56,6 +56,17 @@ export interface FieldChange {
 	 * that does not know this shape.
 	 */
 	pictures?: { from: ChangePicture[]; to: ChangePicture[] };
+	/**
+	 * What this one will do, point by point, for a change that is about several
+	 * things and not about several fields of one (the imports a request starts).
+	 * `to` still carries them joined, for a reader that does not know this shape.
+	 */
+	facts?: ChangeFact[];
+}
+
+export interface ChangeFact {
+	label: string;
+	value: string;
 }
 
 /** One picture in a change's before or after. */

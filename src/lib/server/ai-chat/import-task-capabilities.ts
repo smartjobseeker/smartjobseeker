@@ -9,8 +9,9 @@
  *   one is direct. So is a call that only pauses. Any other change is to a
  *   search the applicant has already let run, and waits for them.
  *
- * What neither can do is the point of both: no field starts a task or puts one
- * on a schedule, so no run follows from a write nobody approved. And no field
+ * Neither has a field that starts a task or puts one on a schedule. That is
+ * `start_import_tasks` (start-import-capability.ts), which always waits for the
+ * applicant, so no run follows from a write nobody approved. And no field
  * takes a web address: a browser signed in as the applicant opens whatever a
  * task says, so an agent picks from the listed sites (`sitesOffered`) and never
  * names one. The rules about a task itself are `import-tasks/`, which the task
@@ -19,11 +20,9 @@
  * Only over MCP: in the app this is the task form and the task's page.
  */
 import {
-	defaultValueKey,
 	normalizeFilters,
 	SEARCH_FILTER_DEFINITIONS,
 	SEARCH_FILTER_NAMES,
-	type SearchFilterName,
 	type SearchFilterValue
 } from '#lib/job-platforms/search-filters.ts';
 import { PLATFORM_PAUSED } from '#lib/job-platforms/taxonomy.ts';
@@ -52,35 +51,41 @@ import { getPreferredDevice } from '#lib/server/sjs-browser-status.ts';
 import type { FieldKind } from '#lib/server/utils/field-kinds.ts';
 import { ApplyRefusal } from './apply-refusal';
 import type { CapabilityActor, CapabilityDef, ProposedChange } from './capabilities';
-import { renderValue } from './field-changes';
+import {
+	filterField,
+	IMPORT_TASKS_PAGE,
+	importTaskPath,
+	isFeed,
+	JOBS_MAX,
+	KEYWORDS,
+	LABELS,
+	list,
+	MAX_JOBS,
+	NOTE,
+	PAUSED,
+	PLACES,
+	REMOTE,
+	searchFields,
+	shown,
+	SINGLE,
+	SITE,
+	taskLabel,
+	text,
+	wanted
+} from './import-task-fields';
+import { START_IMPORT_TASKS, startImportTasks } from './start-import-capability';
 
-export type ImportTaskCapability = 'add_import_task' | 'edit_import_task';
+export type ImportTaskCapability = 'add_import_task' | 'edit_import_task' | 'start_import_tasks';
 
 export const IMPORT_TASK_CAPABILITY_NAMES: ImportTaskCapability[] = [
 	'add_import_task',
-	'edit_import_task'
+	'edit_import_task',
+	START_IMPORT_TASKS
 ];
 
 export function isImportTaskCapability(name: string): name is ImportTaskCapability {
 	return (IMPORT_TASK_CAPABILITY_NAMES as string[]).includes(name);
 }
-
-/** The list the tasks are on. */
-export const IMPORT_TASKS_PAGE = { name: 'Import Tasks', path: '/jobs/import/tasks' };
-
-export const importTaskPath = (id: number) => `${IMPORT_TASKS_PAGE.path}/${id}`;
-
-const SITE = 'import.platform_id';
-const KEYWORDS = 'import.keywords';
-const PLACES = 'import.places';
-const REMOTE = 'import.remote_anywhere';
-const NOTE = 'import.note';
-const MAX_JOBS = 'import.max_jobs';
-const PAUSED = 'import.paused';
-const filterField = (name: SearchFilterName) => `import.${name}`;
-
-/** One value each, as in the task form. The rest take several. */
-const SINGLE: SearchFilterName[] = ['sort_by', 'time_posted'];
 
 const SEARCH_FIELDS: Record<string, FieldKind> = {
 	[KEYWORDS]: 'string',
@@ -96,34 +101,8 @@ const SEARCH_FIELDS: Record<string, FieldKind> = {
 	[NOTE]: 'string'
 };
 
-const LABELS: Record<string, string> = {
-	[SITE]: 'Job site',
-	[KEYWORDS]: 'Keywords',
-	[PLACES]: 'Where',
-	[REMOTE]: 'Remote from any country',
-	[MAX_JOBS]: 'Most jobs per run',
-	[NOTE]: 'Note',
-	[PAUSED]: 'Paused',
-	...Object.fromEntries(
-		SEARCH_FILTER_NAMES.map((name) => [filterField(name), SEARCH_FILTER_DEFINITIONS[name].label])
-	)
-};
-
 const TEXT_MAX = 500;
-/** What a run reads at the most, whatever its task says. */
-const JOBS_MAX = 100;
 const PLACES_MAX = 20;
-
-const text = (value: unknown): string | null => (typeof value === 'string' && value.trim()) || null;
-
-function list(value: unknown): string[] {
-	const values = Array.isArray(value) ? value : value ? [value] : [];
-	return values.map((v) => String(v).trim()).filter(Boolean);
-}
-
-/** The value keys a filter field asks for, less the one that means "do not filter". */
-const wanted = (name: SearchFilterName, value: unknown) =>
-	list(value).filter((key) => key !== defaultValueKey(name));
 
 /** The site as far as a search on it goes. */
 interface SearchedSite {
@@ -131,8 +110,6 @@ interface SearchedSite {
 	fetch_mode: string;
 	search_page_url: string | null;
 }
-
-const isFeed = (site: { fetch_mode: string } | null | undefined) => site?.fetch_mode === 'feed';
 
 /** What is wrong with the search that was sent, for this site. Null when nothing is. */
 function searchProblem(
@@ -250,18 +227,6 @@ function filtersAfter(raw: unknown, fields: Record<string, unknown>) {
 	return after;
 }
 
-/** A value as the applicant reads it: the filter's words, not its keys. */
-function shown(field: string, value: unknown): string {
-	const name = SEARCH_FILTER_NAMES.find((filter) => filterField(filter) === field);
-	if (!name) return renderValue(Array.isArray(value) ? value.join('; ') : value);
-	const { values } = SEARCH_FILTER_DEFINITIONS[name];
-	return renderValue(
-		wanted(name, value)
-			.map((key) => values[key] ?? key)
-			.join(', ')
-	);
-}
-
 /** `found` is the places by the names they were found under, which is what will be searched. */
 function changes(
 	fields: Record<string, unknown>,
@@ -281,9 +246,6 @@ function changes(
 		}))
 		.filter((change) => change.from !== change.to);
 }
-
-const taskLabel = (site: string | null | undefined, note: string | null, keywords: string | null) =>
-	[site ?? 'Import', note ?? keywords].filter(Boolean).join(': ');
 
 const FILTER_LINES = SEARCH_FILTER_NAMES.map((name) => {
 	const keys = Object.keys(SEARCH_FILTER_DEFINITIONS[name].values);
@@ -324,8 +286,8 @@ const addImportTask: CapabilityDef = {
 	},
 
 	contract: `Set up an import task: one search on one job site. It is made paused and
-without a schedule, and searches nothing until the applicant starts it on its
-page. You cannot start it, so give them the link from the reply.
+without a schedule, and searches nothing until it is started. When the tasks
+they want are there, ask to start them all in one start_import_tasks call.
 
 Call list_job_platforms first for the sites and how well each works, and
 list_import_tasks for what they already search, so you make no second one.
@@ -417,9 +379,10 @@ ${SEARCH_CONTRACT}`,
 
 	appliedNote: (target) =>
 		`This is import task ${target.id}. It is paused and has no schedule, so it searches ` +
-		`nothing yet: the applicant looks it over and starts it at ` +
-		`${absoluteUrl(target.path ?? importTaskPath(target.id))}. Until then edit_import_task changes it at ` +
-		`once, and they can undo it at /data/ai-changes.`,
+		`nothing yet. Once every task they want is there, ask to start them with ` +
+		`start_import_tasks; they can also start it themselves at ` +
+		`${absoluteUrl(target.path ?? importTaskPath(target.id))}. Until it has run, edit_import_task ` +
+		`changes it at once, and they can undo it at /data/ai-changes.`,
 
 	// The logged target is the task, where `authorize` answers for the profile.
 	authorizeRevert: async (target, actor) =>
@@ -481,21 +444,8 @@ const editImportTask: CapabilityDef = {
 	current: async (target, actor) => {
 		const task = await readTaskToEdit(actor.profileId, target.id);
 		if (!task) return {};
-		const feed = isFeed(task.job_platform);
-		const where = whereOf(task, feed);
-		const filters = normalizeFilters(task.search_filters);
 		return {
-			[KEYWORDS]: task.search_term,
-			[PLACES]: whereNames(where, feed),
-			[REMOTE]: where.remote,
-			...Object.fromEntries(
-				SEARCH_FILTER_NAMES.map((name) => {
-					const keys = wanted(name, filters[name]);
-					return [filterField(name), SINGLE.includes(name) ? (keys[0] ?? null) : keys];
-				})
-			),
-			[MAX_JOBS]: task.max_jobs,
-			[NOTE]: task.note,
+			...searchFields(task),
 			[PAUSED]: !task.is_active,
 			task
 		};
@@ -508,8 +458,8 @@ A task that is paused, has no schedule and never ran changes at once. A change
 to any other waits for the applicant's approval, because it is a search they
 already let run. A call that sends only "${PAUSED}" applies at once.
 
-- "${PAUSED}": true pauses the task until the applicant resumes it. You cannot
-  resume, start or schedule one: they do that on its page.
+- "${PAUSED}": true pauses the task's schedule. To run, schedule or resume one,
+  call start_import_tasks.
 ${SEARCH_CONTRACT}
 
 The site of a task, and an address it opens, are changed on its page.`,
@@ -521,8 +471,8 @@ The site of a task, and an address it opens, are changed on its page.`,
 			return {
 				ok: false,
 				error:
-					`${PAUSED} can only be true. The applicant starts or resumes a task ` +
-					`themselves, at ${absoluteUrl(importTaskPath(task.id))}.`
+					`${PAUSED} can only be true. To run a task or put it back on a schedule, call ` +
+					`start_import_tasks, which asks the applicant.`
 			};
 		}
 		if (MAX_JOBS in fields && fields[MAX_JOBS] === null) {
@@ -601,10 +551,6 @@ The site of a task, and an address it opens, are changed on its page.`,
 
 export const IMPORT_TASK_CAPABILITIES: Record<ImportTaskCapability, CapabilityDef> = {
 	add_import_task: addImportTask,
-	edit_import_task: editImportTask
+	edit_import_task: editImportTask,
+	start_import_tasks: startImportTasks
 };
-
-/** The name a result, a request and the history give a task. */
-export function importTaskLabel(task: TaskToEdit): string {
-	return taskLabel(task.job_platform?.name, task.note, task.search_term);
-}

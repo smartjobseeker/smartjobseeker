@@ -6,7 +6,7 @@
 import { eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { search_tasks } from '#lib/server/db/schema.ts';
-import { requireCredits } from '#lib/server/billing/require-credits.ts';
+import { getBalance, outOfCreditsMessage } from '#lib/server/billing/credits.ts';
 import { checkDeviceRateBudget } from '#lib/server/device-rate-budget.ts';
 import {
 	getActiveJobForSearch,
@@ -22,13 +22,25 @@ import { deviceForTask, taskBlockers } from './task-blockers.ts';
 const MIN_RUN_CREDITS = 15;
 
 export type StartedRun =
-	| { ok: true; status: 'queued'; runId: number; jobId: string | undefined }
+	| {
+			ok: true;
+			status: 'queued';
+			runId: number;
+			jobId: string | undefined;
+			/** Set when it waits for its device: the moment it may start. */
+			startAt?: Date;
+	  }
 	| { ok: true; status: 'already_running' | 'already_queued' };
 
-/** Throws what `requireCredits` throws when the account is out of them. */
 export async function startImportRun(
 	taskId: number,
-	user: ImportTaskUser
+	user: ImportTaskUser,
+	/**
+	 * `mayWait`: a device that ran an import moments ago takes this one in its turn,
+	 * a few minutes later, where one person pressing Run is told to come back. For a
+	 * set of tasks started together, whose second would never start otherwise.
+	 */
+	options: { mayWait?: boolean } = {}
 ): Promise<StartedRun | Refused> {
 	const task = await db.query.search_tasks.findFirst({
 		where: eq(search_tasks.id, taskId),
@@ -43,7 +55,10 @@ export async function startImportRun(
 	}
 
 	const isStaff = !!user.is_staff || !!user.is_admin;
-	if (!isStaff) await requireCredits(user.id, MIN_RUN_CREDITS);
+	if (!isStaff) {
+		const balance = await getBalance(user.id);
+		if (balance.available < MIN_RUN_CREDITS) return refuse(403, outOfCreditsMessage(balance));
+	}
 
 	if (await getActiveJobForSearch(taskId)) {
 		// A job the queue calls active while the task says it stopped is stale.
@@ -76,13 +91,15 @@ export async function startImportRun(
 
 	// A shared device serves several users, and this keeps what it asks of a job
 	// board to a person's pace. Staff bypass.
+	let startAt: Date | undefined;
 	if (device && !isStaff) {
 		const budget = await checkDeviceRateBudget({
 			apiKeyId: device.apiKeyId,
 			requesterId: user.id,
 			isShared: device.isShared
 		});
-		if (!budget.allowed) {
+		if (options.mayWait && budget.reason === 'device_spacing') startAt = budget.nextAt;
+		if (!budget.allowed && !startAt) {
 			return refuse(429, budget.error ?? 'Rate limit reached for this device');
 		}
 	}
@@ -92,12 +109,19 @@ export async function startImportRun(
 		searchUrl,
 		apiKeyId: device?.apiKeyId ?? null,
 		demoUserId: user.is_demo ? user.id : null,
-		statusMessage: 'Waiting in queue'
+		statusMessage: startAt ? 'Waiting its turn on the device' : 'Waiting in queue',
+		...(startAt ? { startAt } : {})
 	});
 	if (!run.queued) {
 		return refuse(429, `This demo is limited to ${run.demoMax} import runs.`);
 	}
 
 	console.log(`[Import] Queued search ${taskId}, run ${run.runId}, BullMQ job ${run.jobId}`);
-	return { ok: true, status: 'queued', runId: run.runId, jobId: run.jobId };
+	return {
+		ok: true,
+		status: 'queued',
+		runId: run.runId,
+		jobId: run.jobId,
+		...(startAt ? { startAt } : {})
+	};
 }

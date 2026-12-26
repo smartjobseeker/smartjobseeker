@@ -41,6 +41,8 @@ export interface RateBudgetResult {
 	 * daily limits do not.
 	 */
 	reason?: 'device_daily' | 'device_spacing' | 'sharee_daily';
+	/** With `device_spacing`: when the device's next run may start. */
+	nextAt?: Date;
 }
 
 /**
@@ -73,15 +75,6 @@ export async function checkDeviceRateBudget(params: {
 		};
 	}
 
-	const lastRunAt = deviceRuns[0]?.started_at;
-	if (lastRunAt && Date.now() - new Date(lastRunAt).getTime() < DEVICE_MIN_RUN_SPACING_MS) {
-		return {
-			allowed: false,
-			reason: 'device_spacing',
-			error: 'This device ran an import moments ago. Please wait a few minutes between runs.'
-		};
-	}
-
 	// Per-sharee daily cap — only for non-owners.
 	if (params.isShared) {
 		const shareeRuns = await db
@@ -104,6 +97,21 @@ export async function checkDeviceRateBudget(params: {
 				error: `You've reached your daily limit on this shared device (${SHAREE_MAX_RUNS_PER_DAY}/day). Try again tomorrow, or connect your own device.`
 			};
 		}
+	}
+
+	// Last, because it is the one limit that passes by itself: a run told to wait
+	// for it (start-run.ts, `mayWait`) has been held to the daily ones by then. A
+	// run queued for a later moment carries that moment, so the next is spaced from
+	// there.
+	const lastRunAt = deviceRuns[0]?.started_at;
+	const nextAt = lastRunAt && new Date(new Date(lastRunAt).getTime() + DEVICE_MIN_RUN_SPACING_MS);
+	if (nextAt && nextAt.getTime() > Date.now()) {
+		return {
+			allowed: false,
+			reason: 'device_spacing',
+			error: 'This device ran an import moments ago. Please wait a few minutes between runs.',
+			nextAt
+		};
 	}
 
 	return { allowed: true };

@@ -112,6 +112,28 @@ describe('checkDeviceRateBudget', () => {
 		expect(res.allowed).toBe(false);
 		expect(res.error).toMatch(/wait a few minutes/i);
 		expect(res.reason).toBe('device_spacing');
+		// Two minutes left of the three.
+		expect(Math.round((res.nextAt!.getTime() - Date.now()) / 60_000)).toBe(2);
+	});
+
+	it('spaces the next run from one that is still waiting its turn', async () => {
+		selectResults = [runsAgo(-3, 1)];
+		const res = await checkDeviceRateBudget({
+			apiKeyId: 42,
+			requesterId: 'alice',
+			isShared: false
+		});
+		expect(res.reason).toBe('device_spacing');
+		expect(Math.round((res.nextAt!.getTime() - Date.now()) / 60_000)).toBe(6);
+	});
+
+	it('names the daily cap before the spacing, since waiting does not pass it', async () => {
+		selectResults = [
+			runsAgo(1),
+			Array.from({ length: SHAREE_MAX_RUNS_PER_DAY }, (_, i) => ({ id: i }))
+		];
+		const res = await checkDeviceRateBudget({ apiKeyId: 42, requesterId: 'bob', isShared: true });
+		expect(res.reason).toBe('sharee_daily');
 	});
 
 	it('blocks a sharee who reached their per-sharee daily cap', async () => {

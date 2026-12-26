@@ -82,7 +82,7 @@ import {
 	IMPORT_TASKS_PAGE,
 	importTaskLabel,
 	importTaskPath
-} from '#lib/server/ai-chat/import-task-capabilities.ts';
+} from '#lib/server/ai-chat/import-task-fields.ts';
 import { readTaskToEdit } from '#lib/server/import-tasks/task-to-edit.ts';
 import { PROFILE_RESOURCES } from '#lib/server/profile/resources.ts';
 import { readOwnedRow } from '#lib/server/profile/write.ts';

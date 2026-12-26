@@ -98,7 +98,7 @@ vi.mock('#lib/server/profile/row-page.ts', () => ({
 
 const { load } = await import('../+page.server');
 
-type Target = { id: number; label: string; path?: string };
+type Target = { id: number; label: string; path?: string; report?: string };
 
 let nextId = 1;
 
@@ -314,6 +314,19 @@ describe('where the changes feed links', () => {
 		state.entries = [entry('edit_directives', { id: 12, label: 'your directives' })];
 
 		expect((await links()).entries).toEqual(['/data/directives']);
+	});
+});
+
+describe('what came of a change', () => {
+	it('is passed on where one change did several things', async () => {
+		const target = { id: 12, label: 'Import Tasks', report: 'A: started.\nB: not started.' };
+		state.entries = [entry('start_import_tasks', target), entry('edit_x', { id: 1, label: 'x' })];
+		const data = (await load({
+			parent: async () => ({ selectedProfile: { id: 12 } }),
+			locals: { user: { id: 'user-1' } },
+			depends: () => {}
+		} as unknown as Parameters<typeof load>[0])) as { entries: { report: string | null }[] };
+		expect(data.entries.map((e) => e.report)).toEqual(['A: started.\nB: not started.', null]);
 	});
 });
 

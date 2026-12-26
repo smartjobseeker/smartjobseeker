@@ -60,7 +60,8 @@ import {
 	PROFILE_ID_PROPERTY,
 	RATIONALE_PROPERTY
 } from './tools/types';
-import { IMPORT_TASKS_PAGE } from '#lib/server/ai-chat/import-task-capabilities.ts';
+import { IMPORT_TASKS_PAGE } from '#lib/server/ai-chat/import-task-fields.ts';
+import { START_IMPORT_TASKS } from '#lib/server/ai-chat/start-import-capability.ts';
 import { READ_TOOLS, DOCUMENT_TOOLS, readTools } from './tools/read-tools';
 import { renderVersions, MCP_CAPABILITIES, writeToolsFor } from './tools/write-tools';
 import {
@@ -262,7 +263,9 @@ export function pageFor(capability: Capability): { name: string; path: string } 
 	// Without this the applied-result has no "remove it again from…" line, which
 	// is the only thing that tells the applicant where a wrong row went.
 	if (capability === 'add_application') return APPLICATION_COLLECTION;
-	if (capability === 'add_import_task') return IMPORT_TASKS_PAGE;
+	if (capability === 'add_import_task' || capability === START_IMPORT_TASKS) {
+		return IMPORT_TASKS_PAGE;
+	}
 	// Versions are made, renamed and deleted on one page, with no section.
 	if (isVersionCapability(capability)) return RESUME_VERSIONS_PAGE;
 	// The settings row has a page and no section, so `sectionFor` cannot find it

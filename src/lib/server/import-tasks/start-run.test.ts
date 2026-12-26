@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	task: null as Record<string, unknown> | null,
 	queueImportRun: vi.fn(),
-	requireCredits: vi.fn(),
+	available: 1000,
 	active: vi.fn(),
 	waiting: vi.fn(),
 	removeActive: vi.fn(),
@@ -20,7 +20,10 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: { query: { search_tasks: { findFirst: async () => mocks.task } } }
 }));
 vi.mock('#lib/server/config.ts', () => ({ config: { browserProvider: 'tunnel' } }));
-vi.mock('#lib/server/billing/require-credits.ts', () => ({ requireCredits: mocks.requireCredits }));
+vi.mock('#lib/server/billing/credits.ts', () => ({
+	getBalance: async () => ({ available: mocks.available }),
+	outOfCreditsMessage: () => 'out of credits'
+}));
 vi.mock('#lib/server/device-rate-budget.ts', () => ({ checkDeviceRateBudget: mocks.budget }));
 vi.mock('#lib/server/sjs-browser-status.ts', () => ({
 	getDeviceById: mocks.deviceById,
@@ -64,7 +67,7 @@ beforeEach(() => {
 	task();
 	mocks.active.mockResolvedValue(undefined);
 	mocks.waiting.mockResolvedValue(undefined);
-	mocks.requireCredits.mockResolvedValue(undefined);
+	mocks.available = 1000;
 	mocks.preferredDevice.mockResolvedValue({ apiKeyId: 9, isShared: false });
 	mocks.budget.mockResolvedValue({ allowed: true });
 	mocks.queueImportRun.mockResolvedValue({ queued: true, runId: 40, jobId: 'job' });
@@ -115,8 +118,47 @@ describe('is refused', () => {
 	});
 
 	it('an account out of credits, before anything is queued', async () => {
-		mocks.requireCredits.mockRejectedValue(new Error('out of credits'));
-		await expect(startImportRun(7, USER)).rejects.toThrow('out of credits');
+		mocks.available = 14;
+		expect(await startImportRun(7, USER)).toEqual({
+			ok: false,
+			status: 403,
+			error: 'out of credits'
+		});
+		expect(mocks.queueImportRun).not.toHaveBeenCalled();
+	});
+});
+
+describe('a device that ran an import moments ago', () => {
+	const nextAt = new Date('2026-05-01T10:03:00Z');
+	beforeEach(() => {
+		mocks.budget.mockResolvedValue({
+			allowed: false,
+			reason: 'device_spacing',
+			error: 'wait a few minutes',
+			nextAt
+		});
+	});
+
+	it('refuses a run on its own, and takes one of a set in its turn', async () => {
+		expect(await startImportRun(7, USER)).toMatchObject({ ok: false, status: 429 });
+		expect(mocks.queueImportRun).not.toHaveBeenCalled();
+
+		expect(await startImportRun(7, USER, { mayWait: true })).toMatchObject({
+			ok: true,
+			status: 'queued',
+			startAt: nextAt
+		});
+		expect(mocks.queueImportRun.mock.calls[0][1]).toMatchObject({ startAt: nextAt });
+	});
+
+	it('never waits out a daily limit', async () => {
+		for (const reason of ['device_daily', 'sharee_daily']) {
+			mocks.budget.mockResolvedValue({ allowed: false, reason, error: 'enough for today' });
+			expect(await startImportRun(7, USER, { mayWait: true })).toMatchObject({
+				ok: false,
+				error: 'enough for today'
+			});
+		}
 		expect(mocks.queueImportRun).not.toHaveBeenCalled();
 	});
 });

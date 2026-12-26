@@ -322,7 +322,7 @@ describe('edit_import_task', () => {
 			'import.paused': false
 		});
 		expect(isError).toBe(true);
-		expect(text).toContain('/jobs/import/tasks/7');
+		expect(text).toContain('start_import_tasks');
 		expect(state.update).not.toHaveBeenCalled();
 	});
 
@@ -417,7 +417,13 @@ describe('edit_import_task', () => {
 
 describe('what neither tool can do', () => {
 	it('has no field for an address, a schedule or a start', () => {
-		for (const name of IMPORT_TASK_CAPABILITY_NAMES) {
+		// The third asks for a start, and is held to that in start-import-capability.test.ts.
+		expect(IMPORT_TASK_CAPABILITY_NAMES).toEqual([
+			'add_import_task',
+			'edit_import_task',
+			'start_import_tasks'
+		]);
+		for (const name of ['add_import_task', 'edit_import_task'] as const) {
 			const { properties, additionalProperties } = writeTool(name).inputSchema;
 			expect(additionalProperties).toBe(false);
 			expect(Object.values(CAPABILITIES[name].fields)).not.toContain('url');

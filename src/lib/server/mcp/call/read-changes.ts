@@ -21,6 +21,8 @@ export async function listChanges(args: Args, key: ReadActor): Promise<ToolResul
 		capability: e.capability,
 		made_by: e.source,
 		target: e.target.label,
+		// What came of it, where one change did several things and some can fail.
+		...(e.target.report ? { result: e.target.report } : {}),
 		fields: e.fields,
 		replaced: e.previous,
 		undone: e.revertedAt !== null,
@@ -39,7 +41,8 @@ export async function listChanges(args: Args, key: ReadActor): Promise<ToolResul
 			.map(
 				(c) =>
 					`- ${c.at} ${c.capability} on "${c.target}" via ${c.made_by}` +
-					(c.undone ? ' (since undone)' : '')
+					(c.undone ? ' (since undone)' : '') +
+					(c.result ? `\n    ${c.result.replace(/\n/g, '\n    ')}` : '')
 			)
 			.join('\n'),
 		{ changes }

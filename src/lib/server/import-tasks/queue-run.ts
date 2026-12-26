@@ -41,6 +41,12 @@ export async function queueImportRun(
 		/** Set for a demo account, whose runs count against its link's limit. */
 		demoUserId: string | null;
 		statusMessage: string;
+		/**
+		 * When it may start, for a run that waits its turn on a device. Recorded as the
+		 * run's start, which is what the next run on that device is spaced from and what
+		 * the stale-queue check counts from.
+		 */
+		startAt?: Date;
 		/** The task's next slot, when this run was a scheduled one. */
 		nextScheduledRun?: Date;
 	}
@@ -61,6 +67,7 @@ export async function queueImportRun(
 				status: 'queued',
 				triggered_by: run.triggeredBy,
 				api_key_id: run.apiKeyId,
+				...(run.startAt ? { started_at: run.startAt } : {}),
 				// The settings as they are now: the task may change while this waits.
 				settings: {
 					max_jobs: task.max_jobs,
@@ -87,16 +94,19 @@ export async function queueImportRun(
 		.where(eq(search_tasks.id, task.id));
 
 	// Routed to the desktop or the feed queue.
-	const job = await addScrapeJob({
-		searchTaskId: task.id,
-		runId: recorded.runId,
-		searchUrl: run.searchUrl,
-		platformId: String(task.platform_id),
-		triggeredBy: run.triggeredBy,
-		browserProvider: task.browser_provider,
-		...(isFeed ? { fetchMode: 'feed' as const } : {}),
-		...(task.search_term ? { searchTerm: task.search_term } : {})
-	});
+	const job = await addScrapeJob(
+		{
+			searchTaskId: task.id,
+			runId: recorded.runId,
+			searchUrl: run.searchUrl,
+			platformId: String(task.platform_id),
+			triggeredBy: run.triggeredBy,
+			browserProvider: task.browser_provider,
+			...(isFeed ? { fetchMode: 'feed' as const } : {}),
+			...(task.search_term ? { searchTerm: task.search_term } : {})
+		},
+		run.startAt ? { delay: Math.max(0, run.startAt.getTime() - Date.now()) } : undefined
+	);
 
 	await db
 		.update(search_task_runs)

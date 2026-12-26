@@ -37,7 +37,8 @@ const SITE_COLUMNS = {
 	fetch_mode: true
 } as const;
 
-async function rowsFor(profileId: number, taskId?: number) {
+/** The profile's tasks, or the one of them. */
+export async function importTaskRows(profileId: number, taskId?: number) {
 	return db.query.search_tasks.findMany({
 		where: and(
 			eq(search_tasks.profile_id, profileId),
@@ -48,10 +49,13 @@ async function rowsFor(profileId: number, taskId?: number) {
 	});
 }
 
-export type ImportTaskRow = Awaited<ReturnType<typeof rowsFor>>[number];
+export type ImportTaskRow = Awaited<ReturnType<typeof importTaskRows>>[number];
 export type ImportTaskState = ImportTaskRow & { blockers: ImportTaskBlocker[] };
 
-async function withBlockers(rows: ImportTaskRow[], userId: string): Promise<ImportTaskState[]> {
+export async function withBlockers(
+	rows: ImportTaskRow[],
+	userId: string
+): Promise<ImportTaskState[]> {
 	// Asked once per device, not once per task: each is a call to the worker.
 	const connected = new Map<number | null, Promise<boolean>>();
 	const hasDevice = (task: ImportTaskRow) => {
@@ -71,11 +75,11 @@ export async function readImportTasks(
 	profileId: number,
 	userId: string
 ): Promise<ImportTaskState[]> {
-	return withBlockers(await rowsFor(profileId), userId);
+	return withBlockers(await importTaskRows(profileId), userId);
 }
 
 export async function readImportTask(profileId: number, userId: string, taskId: number) {
-	const rows = await rowsFor(profileId, taskId);
+	const rows = await importTaskRows(profileId, taskId);
 	if (rows.length === 0) return null;
 	const [task] = await withBlockers(rows, userId);
 

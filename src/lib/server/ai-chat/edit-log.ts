@@ -105,7 +105,7 @@ export interface EditLogEntry {
 	capability: LoggedAction;
 	source: EditSource;
 	/** Whole, `path` included: the feed links to the row's own page where it has one. */
-	target: { id: number; label: string; match?: string; path?: string };
+	target: { id: number; label: string; match?: string; path?: string; report?: string };
 	fields: Record<string, unknown>;
 	previous: Record<string, unknown>;
 	revertedAt: Date | null;
