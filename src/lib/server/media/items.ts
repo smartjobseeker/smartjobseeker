@@ -143,8 +143,8 @@ export async function insertWithinBudget(
 	return db.transaction(async (tx) => {
 		if (userId) {
 			await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`media-quota:${userId}`}))`);
-			// Reads its usage on its own connection, which is still safe under the
-			// lock: whoever held it before has committed by the time it is ours.
+			// Safe under the lock, whichever connection reads the usage: whoever
+			// held it before has committed by the time it is ours.
 			await requireStorageQuota(userId, bytes);
 		}
 		const [row] = await tx.insert(media_items).values(values).returning();
