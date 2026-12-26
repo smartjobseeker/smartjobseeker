@@ -22,18 +22,27 @@ export async function cancelWaitingRun(taskId: number, reason: string): Promise<
 		where: and(eq(search_task_runs.search_task_id, taskId), eq(search_task_runs.status, 'queued')),
 		orderBy: desc(search_task_runs.started_at)
 	});
+	await endUnstartedRun(run?.id ?? null, taskId, reason);
+	return true;
+}
+
+/** Record that a run ended before it began. Null when the task lost its run's row. */
+export async function endUnstartedRun(
+	runId: number | null,
+	taskId: number,
+	reason: string
+): Promise<void> {
 	const now = new Date();
-	if (run) {
+	if (runId !== null) {
 		await db
 			.update(search_task_runs)
 			.set({ status: 'cancelled', error_message: reason, started_at: now, finished_at: now })
-			.where(eq(search_task_runs.id, run.id));
+			.where(eq(search_task_runs.id, runId));
 	}
 	await db
 		.update(search_tasks)
 		.set({ status: 'idle', status_message: null, date_updated: now })
 		.where(eq(search_tasks.id, taskId));
-	return true;
 }
 
 /**

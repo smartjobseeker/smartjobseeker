@@ -40,7 +40,7 @@ it('says what a schedule takes a month, and what goes past the plan in euros', a
 	expect(said).toContain("Running now takes up to about 20% of the plan's monthly usage");
 	expect(said).toContain("about 6 times the plan's monthly usage, every month");
 	expect(said).toContain('needs extra usage (about €50 a month)');
-	expect(said).toContain('imports wait until the plan renews');
+	expect(said).toContain('imports stop once the plan is used up, and the schedule goes on when');
 
 	expect(await usageEstimate('u', [{ ...daily, intervalHours: 336, jobs: 10 }])).not.toContain('€');
 });

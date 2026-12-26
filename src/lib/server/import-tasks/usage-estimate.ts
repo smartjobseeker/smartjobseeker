@@ -65,7 +65,8 @@ export async function usageEstimate(
 				(extra
 					? ` (about €${Math.ceil(over / extra.creditsPerEuro)}${monthly > now ? ' a month' : ''})`
 					: '') +
-				'. Without it, imports wait until the plan renews.'
+				'. Without it, imports stop once the plan is used up' +
+				(monthly > 0 ? ', and the schedule goes on when it renews.' : '.')
 		);
 	}
 	return sentences.join(' ');

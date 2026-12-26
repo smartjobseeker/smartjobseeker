@@ -17,9 +17,7 @@ import { importStartUrl } from '#lib/import-tasks/readiness.ts';
 import { type ImportTaskUser, type Refused, refuse } from './outcome.ts';
 import { queueImportRun } from './queue-run.ts';
 import { deviceForTask, taskBlockers } from './task-blockers.ts';
-
-/** What a minimal import costs. The worker charges the real amount afterwards. */
-const MIN_RUN_CREDITS = 15;
+import { MIN_RUN_CREDITS } from './unpaid-run.ts';
 
 export type StartedRun =
 	| {
