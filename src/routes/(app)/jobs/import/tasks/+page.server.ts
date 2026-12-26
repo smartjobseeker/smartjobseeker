@@ -235,10 +235,28 @@ async function getOrCreatePlatform(
 			url: job_platforms.url,
 			search_page_url: job_platforms.search_page_url,
 			login_page_url: job_platforms.login_page_url,
-			created_by_user_id: job_platforms.created_by_user_id
+			created_by_user_id: job_platforms.created_by_user_id,
+			status: job_platforms.status
 		})
 		.from(job_platforms);
-	const existing = candidates.find((p) => hostKey(p.url) === domain);
+	// Only a site this account may pick, the rule the id path above follows.
+	// Another account's custom row on the same host used to match too, and its
+	// owner chose the sign-in page this task's import would open and sign in
+	// on. Admins are held to it here as well: an address is not a choice of
+	// somebody's row, which they can still pick from the list. The site
+	// everyone shares comes before one's own.
+	const sameHost = candidates
+		.filter((p) => hostKey(p.url) === domain)
+		.sort((a, b) => Number(b.status === 'published') - Number(a.status === 'published'));
+	let existing: (typeof candidates)[number] | undefined;
+	for (const candidate of sameHost) {
+		if (!createdByUserId) break;
+		const who = { userId: createdByUserId, profileId: asker.profileId };
+		if (await platformOpenTo(candidate.id, who)) {
+			existing = candidate;
+			break;
+		}
+	}
 	if (existing) {
 		// The row is shared, so what the user typed only fills gaps, and only on
 		// a row they own. Writing their search page onto a published platform

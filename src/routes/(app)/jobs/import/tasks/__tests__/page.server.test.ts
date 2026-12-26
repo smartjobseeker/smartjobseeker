@@ -25,6 +25,8 @@ const mockCredentialFindFirst = vi.fn();
 const mockPlatformProfileFindFirst = vi.fn();
 const mockApiKeyFindFirst = vi.fn();
 const mockHasDeviceAccess = vi.fn();
+/** Every site there is, as the lookup by address reads them. */
+const mockPlatforms = vi.fn((): Record<string, unknown>[] => []);
 const mockValues = vi.fn((_values: Record<string, unknown>) => ({
 	returning: () => Promise.resolve([{ id: 501 }])
 }));
@@ -37,6 +39,7 @@ vi.mock('#lib/server/db/index.ts', () => {
 			platform_profiles: { findFirst: (...a: unknown[]) => mockPlatformProfileFindFirst(...a) },
 			api_keys: { findFirst: (...a: unknown[]) => mockApiKeyFindFirst(...a) }
 		},
+		select: () => ({ from: () => Promise.resolve(mockPlatforms()) }),
 		insert: () => ({ values: mockValues })
 	};
 	return { db: handle, dbDirect: handle };
@@ -189,5 +192,77 @@ describe('create action: a site this account may not pick', () => {
 		expect(result).toMatchObject({ status: 400 });
 		expect(mockValues).not.toHaveBeenCalled();
 		expect(mockPlatformOpen).toHaveBeenCalledWith(7, expect.objectContaining({ userId: USER }));
+	});
+});
+
+/**
+ * A custom site is found by its address. The row carries the sign-in page the
+ * import opens and signs in on, so another account's row must not answer.
+ */
+describe('create action: a site added by its address', () => {
+	const site = (id: number, owner: string | null, status = 'draft') => ({
+		id,
+		name: `Site ${id}`,
+		url: 'https://jobs.example.com',
+		search_page_url: null,
+		login_page_url: `https://login-${id}.example.net/`,
+		created_by_user_id: owner,
+		status
+	});
+
+	/** Adds jobs.example.com, and returns the rows written: a site made for it comes first. */
+	async function addSite() {
+		const fd = new FormData();
+		fd.set('platform_is_new', 'true');
+		fd.set('platform_url', 'https://jobs.example.com/search?q=dev');
+		fd.set('login_page_url', 'https://jobs.example.com/login');
+		await actions.create!({
+			locals: { user: { id: USER, is_admin: true } },
+			cookies: {},
+			request: { formData: async () => fd }
+		} as unknown as CreateEvent);
+		return mockValues.mock.calls.map(([values]) => values);
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		// The rule itself, over the rows above (job-platforms/access.ts).
+		mockPlatformOpen.mockImplementation(
+			async (id: number, who: { userId: string; isAdmin?: boolean }) =>
+				who.isAdmin ||
+				mockPlatforms().some(
+					(p) => p.id === id && (p.status === 'published' || p.created_by_user_id === who.userId)
+				)
+		);
+	});
+
+	it('does not take another account’s site and its sign-in page', async () => {
+		mockPlatforms.mockReturnValue([site(70, 'someone-else')]);
+
+		const [platform, task] = await addSite();
+
+		expect(platform).toMatchObject({
+			login_page_url: 'https://jobs.example.com/login',
+			created_by_user_id: USER
+		});
+		expect(task.platform_id).not.toBe(70);
+	});
+
+	it('takes one’s own, wherever it stands in the list', async () => {
+		mockPlatforms.mockReturnValue([site(70, 'someone-else'), site(71, USER)]);
+
+		const rows = await addSite();
+
+		expect(rows).toHaveLength(1);
+		expect(rows[0].platform_id).toBe(71);
+	});
+
+	it('takes the published one before one’s own', async () => {
+		mockPlatforms.mockReturnValue([site(71, USER), site(72, null, 'published')]);
+
+		const rows = await addSite();
+
+		expect(rows).toHaveLength(1);
+		expect(rows[0].platform_id).toBe(72);
 	});
 });
