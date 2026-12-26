@@ -14,7 +14,7 @@ async function readAll(stream: ReadableStream<Uint8Array>): Promise<string> {
 
 /** The pictures the stream sent, decoded. */
 function pictures(text: string): string[] {
-	return [...text.matchAll(/^data: (.*)$/gm)].map((m) => Buffer.from(m[1], 'base64').toString());
+	return [...text.matchAll(/^data: (.+)$/gm)].map((m) => Buffer.from(m[1], 'base64').toString());
 }
 
 describe('screenStream', () => {
@@ -22,7 +22,7 @@ describe('screenStream', () => {
 		const answers: Array<Buffer | null | Error> = [A, A, null, new Error('tunnel down'), B, B, A];
 		let asked = 0;
 		const text = await readAll(
-			screenStream(1, {
+			screenStream(1, 'user-1', {
 				everyMs: 1,
 				lifetimeMs: 100,
 				fetchFrame: async () => {
@@ -39,14 +39,14 @@ describe('screenStream', () => {
 
 	it('ends when its lifetime is up, so the browser reconnects and is checked again', async () => {
 		const text = await readAll(
-			screenStream(1, { everyMs: 5, lifetimeMs: 30, fetchFrame: async () => A })
+			screenStream(1, 'user-1', { everyMs: 5, lifetimeMs: 30, fetchFrame: async () => A })
 		);
 		expect(pictures(text)).toEqual(['picture A']);
 	});
 
 	it('stops asking the device once the browser goes away', async () => {
 		let asked = 0;
-		const stream = screenStream(1, {
+		const stream = screenStream(1, 'user-1', {
 			everyMs: 5,
 			lifetimeMs: 10_000,
 			fetchFrame: async () => {
@@ -65,7 +65,7 @@ describe('screenStream', () => {
 
 	it('stops asking while the browser has not taken the last picture', async () => {
 		let asked = 0;
-		const stream = screenStream(1, {
+		const stream = screenStream(1, 'user-1', {
 			everyMs: 1,
 			lifetimeMs: 10_000,
 			fetchFrame: async () => Buffer.from(`picture ${++asked}`)
@@ -84,9 +84,42 @@ describe('screenStream', () => {
 
 	it('says something now and then on a quiet stream', async () => {
 		const text = await readAll(
-			screenStream(1, { everyMs: 2, lifetimeMs: 40, keepaliveMs: 10, fetchFrame: async () => null })
+			screenStream(1, 'user-1', {
+				everyMs: 2,
+				lifetimeMs: 40,
+				keepaliveMs: 10,
+				fetchFrame: async () => null
+			})
 		);
 		expect(text).toContain(': still here\n\n');
 		expect(pictures(text)).toEqual([]);
+	});
+
+	it('says once when there is nothing to show, and shows the next picture', async () => {
+		const answers = [A, null, null, null, null, A];
+		const text = await readAll(
+			screenStream(1, 'user-1', {
+				everyMs: 1,
+				lifetimeMs: 60,
+				fetchFrame: async () => (answers.length > 0 ? (answers.shift() ?? null) : A)
+			})
+		);
+		expect(text.match(/^event: nothing$/gm)).toHaveLength(1);
+		expect(pictures(text)).toEqual(['picture A', 'picture A']);
+	});
+
+	it('asks for the pictures of the person who is watching', async () => {
+		const asked = new Set<string>();
+		await readAll(
+			screenStream(1, 'user-1', {
+				everyMs: 5,
+				lifetimeMs: 10,
+				fetchFrame: async (_device, userId) => {
+					asked.add(userId);
+					return null;
+				}
+			})
+		);
+		expect([...asked]).toEqual(['user-1']);
 	});
 });

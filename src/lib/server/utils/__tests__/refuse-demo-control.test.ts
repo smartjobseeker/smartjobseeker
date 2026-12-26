@@ -33,7 +33,7 @@ describe('the endpoints that act on the browser', () => {
 		.filter((file) => file.endsWith('+server.ts'))
 		.filter((file) => {
 			const code = readFileSync(join(routes, file), 'utf8');
-			return /tunnelControlFetch\(|submitPendingAction\(/.test(code);
+			return /tunnelControlFetch(As)?\(|submitPendingAction\(/.test(code);
 		})
 		.sort();
 

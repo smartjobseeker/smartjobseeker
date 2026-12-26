@@ -71,14 +71,17 @@ vi.mock('#lib/server/db/index.ts', () => ({
 		delete: (t: { __table: string }) => ({
 			where: () => {
 				ops.push({ kind: 'delete', table: t.__table });
-				return Promise.resolve({ rowCount: 1 });
+				return Object.assign(Promise.resolve({ rowCount: 1 }), {
+					returning: () => Promise.resolve(t.__table === 'device_shares' ? [{ apiKeyId: 12 }] : [])
+				});
 			}
 		})
 	}
 }));
 
 const disconnectDevice = vi.hoisted(() => vi.fn());
-vi.mock('#lib/server/tunnel-control.ts', () => ({ disconnectDevice }));
+const endDeviceTurn = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/tunnel-control.ts', () => ({ disconnectDevice, endDeviceTurn }));
 
 vi.mock('#lib/server/profile/delete.ts', () => ({ deleteProfile: vi.fn() }));
 vi.mock('#lib/server/uploads/reap.ts', () => ({
@@ -92,6 +95,7 @@ beforeEach(() => {
 	ops.length = 0;
 	usersUpdated = 1;
 	disconnectDevice.mockClear();
+	endDeviceTurn.mockClear();
 });
 
 describe('suspendAccount', () => {
@@ -119,6 +123,11 @@ describe('suspendAccount', () => {
 		// The mock's api_keys update returns one revoked key, id 7.
 		expect(disconnectDevice).toHaveBeenCalledTimes(1);
 		expect(disconnectDevice).toHaveBeenCalledWith(7);
+	});
+
+	it('closes what the account has open on a device that was shared with it', async () => {
+		await suspendAccount('u1', 'x');
+		expect(endDeviceTurn).toHaveBeenCalledWith(12, 'u1');
 	});
 
 	it('pauses searches at the suspension time', async () => {

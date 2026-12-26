@@ -103,7 +103,10 @@ vi.mock('#lib/server/db/index.ts', () => {
 			delete: (t: { __table: string }) => ({
 				where: (w: unknown) => {
 					ops.push({ kind: 'delete', table: t.__table, where: w });
-					return Promise.resolve({ rowCount: 1 });
+					return Object.assign(Promise.resolve({ rowCount: 1 }), {
+						returning: () =>
+							Promise.resolve(t.__table === 'device_shares' ? [{ apiKeyId: 12 }] : [])
+					});
 				}
 			}),
 			insert: (t: { __table: string }) => ({
@@ -144,7 +147,8 @@ vi.mock('#lib/server/billing/subscription.ts', () => ({
 }));
 
 const disconnectDevice = vi.hoisted(() => vi.fn());
-vi.mock('#lib/server/tunnel-control.ts', () => ({ disconnectDevice }));
+const endDeviceTurn = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/tunnel-control.ts', () => ({ disconnectDevice, endDeviceTurn }));
 
 vi.mock('#lib/server/admin-access/log.ts', () => ({
 	forgetAccountInAccessLog: (userId: string, ref: string) => {

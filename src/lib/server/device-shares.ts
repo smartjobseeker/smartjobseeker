@@ -11,6 +11,7 @@ import { api_keys, device_shares, users, verifications } from '#lib/server/db/sc
 import { areContacts, ensureAcceptedContact } from '#lib/server/contacts.ts';
 import { createNotification } from '#lib/server/notifications.ts';
 import { revokeOrphanedCredentialShares } from '#lib/server/credential-shares.ts';
+import { endDeviceTurn } from '#lib/server/tunnel-control.ts';
 import { randomBytes } from 'node:crypto';
 
 /**
@@ -129,6 +130,8 @@ export async function unshareDevice(
 		);
 
 	if ((result.rowCount ?? 0) > 0) {
+		await endDeviceTurn(apiKeyId, sharedWithUserId);
+
 		// The sharee's tasks that were pinned to this device go back to
 		// "pick a device for me". The pin outlived the share, and a scheduled
 		// run took it without asking whether the share was still there.

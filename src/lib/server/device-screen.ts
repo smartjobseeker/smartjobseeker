@@ -14,7 +14,7 @@
  * is not sent again.
  */
 
-import { tunnelControlFetch } from '#lib/server/tunnel-control.ts';
+import { tunnelControlFetchAs } from '#lib/server/tunnel-control.ts';
 
 /** How long the device has to send a picture before the request gives up. */
 const FRAME_TIMEOUT_MS = 10_000;
@@ -35,16 +35,18 @@ const STREAM_LIFETIME_MS = 60_000;
 const KEEPALIVE_MS = 15_000;
 
 /**
- * One picture of the device's screen as JPEG, or null when there is none: no
- * device connected, or it did not answer in time. Throws when the tunnel
+ * One picture of the device's screen as JPEG, or null when there is none for
+ * this person: no device connected, nothing of theirs open on it, or it did
+ * not answer in time. Throws when the tunnel
  * server cannot be reached.
  */
 export async function fetchDeviceFrame(
 	apiKeyId: number,
+	userId: string,
 	signal?: AbortSignal
 ): Promise<Buffer | null> {
 	const timeout = AbortSignal.timeout(FRAME_TIMEOUT_MS);
-	const upstream = await tunnelControlFetch(`/screencast/${apiKeyId}/frame`, {
+	const upstream = await tunnelControlFetchAs({ userId }, `/screencast/${apiKeyId}/frame`, {
 		signal: signal ? AbortSignal.any([signal, timeout]) : timeout
 	});
 	if (upstream.status === 204 || !upstream.ok) return null;
@@ -69,7 +71,7 @@ export interface ScreenStreamOptions {
 	everyMs: number;
 	lifetimeMs?: number;
 	keepaliveMs?: number;
-	fetchFrame?: (apiKeyId: number, signal: AbortSignal) => Promise<Buffer | null>;
+	fetchFrame?: (apiKeyId: number, userId: string, signal: AbortSignal) => Promise<Buffer | null>;
 }
 
 /**
@@ -80,10 +82,13 @@ export interface ScreenStreamOptions {
  * so a slow device is asked as soon as it has answered and never twice at
  * once. Skips a turn while the browser has yet to take the last picture, so a
  * slow connection gets fewer pictures instead of a growing queue of old ones.
+ * Says so (`event: nothing`) when there is nothing to show, so the page can
+ * take the last picture away: twice in a row, as a slow device misses one.
  * Stops asking as soon as the browser goes away.
  */
 export function screenStream(
 	apiKeyId: number,
+	userId: string,
 	{
 		everyMs,
 		lifetimeMs = STREAM_LIFETIME_MS,
@@ -113,6 +118,7 @@ export function screenStream(
 
 			const endAt = Date.now() + lifetimeMs;
 			let last: Buffer | null = null;
+			let missed = 0;
 			while (open && Date.now() < endAt) {
 				const began = Date.now();
 				if (last && (controller.desiredSize ?? 0) <= 0) {
@@ -121,13 +127,17 @@ export function screenStream(
 				}
 				let frame: Buffer | null = null;
 				try {
-					frame = await fetchFrame(apiKeyId, gone.signal);
+					frame = await fetchFrame(apiKeyId, userId, gone.signal);
+					missed = frame ? 0 : missed + 1;
 				} catch {
 					// The tunnel server is down or restarting: ask again next time.
 				}
 				if (frame && !(last && last.equals(frame))) {
 					last = frame;
 					send(`data: ${frame.toString('base64')}\n\n`);
+				} else if (missed === 2) {
+					last = null;
+					send('event: nothing\ndata: \n\n');
 				} else if (Date.now() - sentAt >= keepaliveMs) {
 					send(': still here\n\n');
 				}

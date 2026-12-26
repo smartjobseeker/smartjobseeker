@@ -30,6 +30,7 @@ import {
 	platform_credentials,
 	users
 } from '#lib/server/db/schema.ts';
+import { endDeviceTurn } from '#lib/server/tunnel-control.ts';
 
 /** Resolve all platform_credential ids owned by a user. */
 async function ownedCredentialIds(ownerId: string): Promise<number[]> {
@@ -170,22 +171,23 @@ export async function revokeAllCredentialSharesBetween(
 	return result.rowCount ?? 0;
 }
 
+/** Unshare these devices from a user, and close what they have open on one. */
+async function endDeviceShares(apiKeyIds: number[], userId: string): Promise<void> {
+	const ended = await db
+		.delete(device_shares)
+		.where(and(inArray(device_shares.api_key_id, apiKeyIds), eq(device_shares.shared_with, userId)))
+		.returning({ apiKeyId: device_shares.api_key_id });
+	await Promise.all(ended.map(({ apiKeyId }) => endDeviceTurn(apiKeyId, userId)));
+}
+
 /**
  * Drop every device + credential share between two users, in both directions.
  * Used when a contact relationship is removed.
  */
 export async function revokeAllSharesBetweenContacts(userA: string, userB: string): Promise<void> {
 	const [aKeys, bKeys] = await Promise.all([ownedApiKeyIds(userA), ownedApiKeyIds(userB)]);
-	if (aKeys.length > 0) {
-		await db
-			.delete(device_shares)
-			.where(and(inArray(device_shares.api_key_id, aKeys), eq(device_shares.shared_with, userB)));
-	}
-	if (bKeys.length > 0) {
-		await db
-			.delete(device_shares)
-			.where(and(inArray(device_shares.api_key_id, bKeys), eq(device_shares.shared_with, userA)));
-	}
+	if (aKeys.length > 0) await endDeviceShares(aKeys, userB);
+	if (bKeys.length > 0) await endDeviceShares(bKeys, userA);
 	await revokeAllCredentialSharesBetween(userA, userB);
 	await revokeAllCredentialSharesBetween(userB, userA);
 }

@@ -6,17 +6,25 @@ import {
 	requireAuth
 } from '#lib/server/utils/api-helpers.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
-import { tunnelControlFetch } from '#lib/server/tunnel-control.ts';
+import {
+	OPEN_BROWSER_TIMEOUT_MS,
+	tunnelControlFetchAs,
+	tunnelRefusalStatus
+} from '#lib/server/tunnel-control.ts';
+import { dbDirect as db } from '#lib/server/db/index.ts';
+import { search_tasks } from '#lib/server/db/schema.ts';
+import { eq } from 'drizzle-orm';
 
 /**
  * POST /api/tunnel/vnc/:apiKeyId — Generate a short-lived VNC access token
  * for the specified device.
  *
  * Returns a WebSocket URL that noVNC can connect to for interactive browser
- * control. The api_key id is unique per device, so URL routing is keyed
- * directly on it — no profile indirection.
+ * control. Body: { taskId }, the import task it is opened from. The device
+ * first puts Chrome on the profile of that task, so the person sees their own
+ * accounts and nobody else's.
  */
-export const POST: RequestHandler = async ({ locals, params }) => {
+export const POST: RequestHandler = async ({ locals, params, request }) => {
 	const user = requireAuth(locals);
 	const apiKeyId = parseIntParam(params.apiKeyId, 'apiKeyId');
 
@@ -28,15 +36,25 @@ export const POST: RequestHandler = async ({ locals, params }) => {
 		throw error(403, 'Not authorized for this device');
 	}
 
+	const body = (await request.json().catch(() => null)) as { taskId?: unknown } | null;
+	if (!Number.isSafeInteger(body?.taskId)) throw error(400, 'taskId is required');
+	const task = await db.query.search_tasks.findFirst({
+		where: eq(search_tasks.id, body!.taskId as number),
+		columns: { profile_id: true },
+		with: { profile: { columns: { user_id: true } } }
+	});
+	if (!task || task.profile.user_id !== user.id) throw error(404, 'Import task not found');
+
 	try {
-		const res = await tunnelControlFetch(`/vnc-token/${apiKeyId}`, {
+		const viewer = { userId: user.id, profileId: task.profile_id };
+		const res = await tunnelControlFetchAs(viewer, `/vnc-token/${apiKeyId}`, {
 			method: 'POST',
-			signal: AbortSignal.timeout(5000)
+			signal: AbortSignal.timeout(OPEN_BROWSER_TIMEOUT_MS)
 		});
 
 		if (!res.ok) {
 			const data = await res.json().catch(() => ({ error: 'Unknown error' }));
-			throw error(res.status === 404 ? 404 : 500, data.error || 'Failed to create VNC token');
+			throw error(tunnelRefusalStatus(res.status, 500), data.error || 'Failed to create VNC token');
 		}
 
 		const { token } = await res.json();

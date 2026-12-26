@@ -55,6 +55,11 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	}
 }));
 
+const mockEndDeviceTurn = vi.fn();
+vi.mock('#lib/server/tunnel-control.ts', () => ({
+	endDeviceTurn: (...a: unknown[]) => mockEndDeviceTurn(...a)
+}));
+
 vi.mock('drizzle-orm', () => ({
 	eq: vi.fn((col: unknown, val: unknown) => ({ kind: 'eq', col, val })),
 	and: vi.fn((...args: unknown[]) => ({ kind: 'and', args })),
@@ -216,7 +221,12 @@ describe('revokeOrphanedCredentialShares — error propagation', () => {
 
 // ── revokeAllSharesBetweenContacts ─────────────────────────────────────────
 describe('revokeAllSharesBetweenContacts', () => {
-	it('attempts to delete shares in both directions', async () => {
+	it('deletes shares in both directions, and closes what was open on the devices', async () => {
+		mockDeleteWhere.mockImplementation(({ args }: { args: { vals: number[] }[] }) =>
+			Object.assign(Promise.resolve({ rowCount: 1 }), {
+				returning: async () => [{ apiKeyId: args[0].vals[0] }]
+			})
+		);
 		// ownedApiKeyIds for userA and userB run in parallel (direct
 		// api_keys.findMany by user_id).
 		mockApiKeysFindMany
@@ -233,5 +243,9 @@ describe('revokeAllSharesBetweenContacts', () => {
 
 		// 2 device-share deletes (A→B, B→A) + 2 credential-share deletes
 		expect(mockDeleteFn).toHaveBeenCalledTimes(4);
+		expect(mockEndDeviceTurn.mock.calls).toEqual([
+			[11, CONTACT],
+			[22, OWNER]
+		]);
 	});
 });

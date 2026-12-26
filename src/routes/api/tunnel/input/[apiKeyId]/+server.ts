@@ -6,7 +6,7 @@ import {
 	requireAuth
 } from '#lib/server/utils/api-helpers.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
-import { tunnelControlFetch } from '#lib/server/tunnel-control.ts';
+import { tunnelControlFetchAs, tunnelRefusalStatus } from '#lib/server/tunnel-control.ts';
 
 /**
  * POST /api/tunnel/input/:apiKeyId — Forward raw input events to the device.
@@ -29,7 +29,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	try {
 		const body = await request.json();
 
-		const res = await tunnelControlFetch(`/input/${apiKeyId}`, {
+		const res = await tunnelControlFetchAs({ userId: user.id }, `/input/${apiKeyId}`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(body),
@@ -39,7 +39,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 		if (!res.ok) {
 			const data = await res.json().catch(() => ({ error: 'Unknown error' }));
 			throw error(
-				res.status === 404 ? 404 : res.status === 400 ? 400 : 500,
+				tunnelRefusalStatus(res.status, 500),
 				data.error || 'Failed to forward input event'
 			);
 		}

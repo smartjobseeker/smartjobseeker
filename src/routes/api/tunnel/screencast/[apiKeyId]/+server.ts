@@ -19,7 +19,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	}
 
 	try {
-		const frame = await fetchDeviceFrame(apiKeyId);
+		const frame = await fetchDeviceFrame(apiKeyId, user.id);
 		if (!frame) return new Response(null, { status: 204 });
 		return new Response(new Uint8Array(frame), {
 			headers: {

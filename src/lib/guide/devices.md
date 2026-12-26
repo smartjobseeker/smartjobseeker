@@ -29,6 +29,12 @@ and you can revoke that any time. Anyone who accepts your invite becomes one of
 your **[Contacts](/contacts)**, so next time you can share another device with
 them straight from the list, without a link.
 
+Your accounts stay yours. A device keeps a separate browser profile for each
+person, and shows the browser to one person at a time: you see it while your own
+import runs or when you open it yourself, and so do they. While someone else has
+it open, your import waits until they're done. They do use your internet
+connection, so share with people you trust.
+
 ## Fair-use limits
 
 So that a device doesn't ask a job board for more than a person reasonably

@@ -1,0 +1,83 @@
+/**
+ * A shared device shows one person at a time the browser, on their own
+ * profile. These routes say who is asking; the tunnel server decides.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+	tunnel: vi.fn(),
+	hasDeviceAccess: vi.fn(),
+	findTask: vi.fn()
+}));
+
+vi.mock('#lib/server/db/index.ts', () => ({
+	db: {},
+	dbDirect: { query: { search_tasks: { findFirst: mocks.findTask } } }
+}));
+vi.mock('#lib/server/device-shares.ts', () => ({ hasDeviceAccess: mocks.hasDeviceAccess }));
+vi.mock('#lib/server/tunnel-control.ts', async (original) => ({
+	...(await original<typeof import('#lib/server/tunnel-control.ts')>()),
+	tunnelControlFetchAs: mocks.tunnel
+}));
+
+import { POST as openVnc } from '../vnc/[apiKeyId]/+server';
+import { POST as sendInput } from '../input/[apiKeyId]/+server';
+import { GET as picture } from '../screencast/[apiKeyId]/+server';
+
+const event = (body?: unknown) =>
+	({
+		params: { apiKeyId: '12' },
+		locals: { user: { id: 'user-1' } },
+		request: new Request('https://app.example', { method: 'POST', body: JSON.stringify(body) })
+	}) as never;
+
+beforeEach(() => {
+	mocks.tunnel.mockReset().mockResolvedValue(Response.json({ token: 'abc' }));
+	mocks.hasDeviceAccess.mockReset().mockResolvedValue(true);
+	mocks.findTask.mockReset().mockResolvedValue({ profile_id: 5, profile: { user_id: 'user-1' } });
+});
+
+describe('POST /api/tunnel/vnc/[apiKeyId]', () => {
+	it('opens the browser on the profile of the task it is opened from', async () => {
+		const response = await openVnc(event({ taskId: 7 }));
+		expect(await response.json()).toEqual({ token: 'abc', apiKeyId: 12 });
+		expect(mocks.tunnel.mock.calls[0].slice(0, 2)).toEqual([
+			{ userId: 'user-1', profileId: 5 },
+			'/vnc-token/12'
+		]);
+	});
+
+	it("refuses somebody else's task, and a request without one", async () => {
+		mocks.findTask.mockResolvedValue({ profile_id: 9, profile: { user_id: 'user-2' } });
+		await expect(openVnc(event({ taskId: 7 }))).rejects.toMatchObject({ status: 404 });
+		await expect(openVnc(event())).rejects.toMatchObject({ status: 400 });
+		await expect(openVnc(event({ taskId: '7' }))).rejects.toMatchObject({ status: 400 });
+		expect(mocks.tunnel).not.toHaveBeenCalled();
+	});
+
+	it('refuses a device that is not shared with them', async () => {
+		mocks.hasDeviceAccess.mockResolvedValue(false);
+		await expect(openVnc(event({ taskId: 7 }))).rejects.toMatchObject({ status: 403 });
+		expect(mocks.tunnel).not.toHaveBeenCalled();
+	});
+
+	it('passes on that somebody else is using the browser', async () => {
+		mocks.tunnel.mockResolvedValue(Response.json({ error: 'In use' }, { status: 409 }));
+		await expect(openVnc(event({ taskId: 7 }))).rejects.toMatchObject({
+			status: 409,
+			body: { message: 'In use' }
+		});
+	});
+});
+
+describe('watching and steering', () => {
+	it('say who is asking', async () => {
+		await sendInput(event({ type: 'rawKeyEvent' }));
+		mocks.tunnel.mockResolvedValue(new Response(null, { status: 204 }));
+		expect((await picture(event())).status).toBe(204);
+		expect(mocks.tunnel.mock.calls.map(([viewer, path]) => [viewer, path])).toEqual([
+			[{ userId: 'user-1' }, '/input/12'],
+			[{ userId: 'user-1' }, '/screencast/12/frame']
+		]);
+	});
+});

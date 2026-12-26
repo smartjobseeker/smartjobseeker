@@ -96,7 +96,12 @@
 				vncError = 'No connected device to drive VNC against';
 				return;
 			}
-			const res = await fetch(`/api/tunnel/vnc/${targetApiKeyId}`, { method: 'POST' });
+			const res = await fetch(`/api/tunnel/vnc/${targetApiKeyId}`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				// Whose browser to open: the device keeps one per profile.
+				body: JSON.stringify({ taskId: searchTask.id })
+			});
 			if (!res.ok) {
 				const err = await res.json().catch(() => ({
 					message: 'Failed to start VNC'
@@ -142,6 +147,13 @@
 		screenshotLoading = false;
 	}
 
+	/** Nothing of this user's is open on the device, or it is not connected. */
+	function showNothing() {
+		if (screenshotSrc?.startsWith('blob:')) URL.revokeObjectURL(screenshotSrc);
+		screenshotSrc = null;
+		screenshotLoading = false;
+	}
+
 	async function fetchScreenshot() {
 		try {
 			const targetApiKeyId = searchTask.sjsbrowser_api_key ?? preferredDevice?.apiKeyId;
@@ -184,7 +196,7 @@
 		untrack(() => {
 			screenshotLoading = !screenshotSrc;
 		});
-		return followScreen(apiKeyId, steer, showScreenshot);
+		return followScreen(apiKeyId, steer, showScreenshot, showNothing);
 	});
 
 	onDestroy(() => {
@@ -414,9 +426,15 @@
 									icon={faCamera}
 									class="mb-2 h-6 w-6 text-[var(--dash-text-muted)]"
 								/>
-								<p class="text-sm text-[var(--dash-text-muted)]">No screenshot available</p>
+								<p class="text-sm text-[var(--dash-text-muted)]">
+									Nothing of yours is open in this browser
+								</p>
 								<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-									Make sure a device is connected
+									{#if isDemo}
+										You see it here while your import runs
+									{:else}
+										You see it here while your import runs. To open it yourself, choose Interactive.
+									{/if}
 								</p>
 							</div>
 						</div>
@@ -434,7 +452,8 @@
 					<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
 						<div class="text-center">
 							<Spinner size="w-6 h-6" color="var(--dash-text-muted)" class="mb-2" />
-							<p class="text-sm text-[var(--dash-text-muted)]">Connecting to browser...</p>
+							<p class="text-sm text-[var(--dash-text-muted)]">Opening your browser...</p>
+							<p class="mt-1 text-xs text-[var(--dash-text-muted)]">This can take half a minute</p>
 						</div>
 					</div>
 				{:else if localVncUrl}
@@ -451,9 +470,6 @@
 							{#if vncError}
 								<p class="text-sm text-[var(--dash-error)]">
 									{vncError}
-								</p>
-								<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-									Check that the device is connected
 								</p>
 							{:else}
 								<p class="text-sm text-[var(--dash-text-muted)]">Browser running on your device</p>
