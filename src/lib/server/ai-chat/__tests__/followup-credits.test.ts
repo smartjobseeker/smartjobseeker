@@ -1,14 +1,16 @@
 /**
- * Sending a changed message again, on the followup route of every text, for
- * somebody without the credits for it: the versions it would replace stay.
+ * Sending a changed message again, on the followup route of every text: the
+ * versions it would replace stay when no answer comes, for want of credits or
+ * because the model failed.
  */
 import { error } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { requireCredits, removeReplacedTurn, trackGeneration, updated } = vi.hoisted(() => ({
+const { requireCredits, trimVersionsFrom, putVersionsBack, write, updated } = vi.hoisted(() => ({
 	requireCredits: vi.fn(),
-	removeReplacedTurn: vi.fn(),
-	trackGeneration: vi.fn(),
+	trimVersionsFrom: vi.fn(),
+	putVersionsBack: vi.fn(),
+	write: vi.fn(),
 	updated: vi.fn()
 }));
 
@@ -28,19 +30,24 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	}
 }));
 vi.mock('#lib/server/billing/require-credits.ts', () => ({ requireCredits }));
-vi.mock('../replace-turn', () => ({ removeReplacedTurn }));
-vi.mock('../ai-generation-status', () => ({ trackGeneration }));
-// What writes the answer, never reached here: `trackGeneration` stands in.
-vi.mock('../profile-post', () => ({ generateProfilePost: vi.fn() }));
-vi.mock('../profile-post-followup', () => ({ createProfilePostFollowup: vi.fn() }));
-vi.mock('../profile-story', () => ({ generateProfileStory: vi.fn() }));
-vi.mock('../profile-story-followup', () => ({ createProfileStoryFollowup: vi.fn() }));
-vi.mock('../profile-cheatsheet', () => ({ generateProfileCheatSheet: vi.fn() }));
-vi.mock('../profile-cheatsheet-followup', () => ({ createProfileCheatSheetFollowup: vi.fn() }));
-vi.mock('../application-letter', () => ({ generateApplicationLetter: vi.fn() }));
-vi.mock('../application-letter-followup', () => ({ createApplicationLetterFollowup: vi.fn() }));
-vi.mock('../application-question', () => ({ generateApplicationQuestionAnswer: vi.fn() }));
-vi.mock('../application-question-followup', () => ({ createApplicationQuestionFollowup: vi.fn() }));
+vi.mock('../entity-versions', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../entity-versions')>()),
+	trimVersionsFrom,
+	putVersionsBack
+}));
+vi.mock('../ai-generation-status', () => ({
+	trackGeneration: (_kind: string, _id: number, _mode: string, work: () => unknown) => work()
+}));
+vi.mock('../profile-post', () => ({ generateProfilePost: write }));
+vi.mock('../profile-post-followup', () => ({ createProfilePostFollowup: write }));
+vi.mock('../profile-story', () => ({ generateProfileStory: write }));
+vi.mock('../profile-story-followup', () => ({ createProfileStoryFollowup: write }));
+vi.mock('../profile-cheatsheet', () => ({ generateProfileCheatSheet: write }));
+vi.mock('../profile-cheatsheet-followup', () => ({ createProfileCheatSheetFollowup: write }));
+vi.mock('../application-letter', () => ({ generateApplicationLetter: write }));
+vi.mock('../application-letter-followup', () => ({ createApplicationLetterFollowup: write }));
+vi.mock('../application-question', () => ({ generateApplicationQuestionAnswer: write }));
+vi.mock('../application-question-followup', () => ({ createApplicationQuestionFollowup: write }));
 
 const routes = [
 	['posts', () => import('../../../../routes/api/ai/posts/[id]/followup/+server')],
@@ -50,12 +57,15 @@ const routes = [
 	['questions', () => import('../../../../routes/api/ai/questions/[id]/followup/+server')]
 ] as const;
 
+const trail = { kept: [], removed: [{ id: 5 }] };
+
 describe.each(routes)('a changed message on %s', (_what, load) => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		requireCredits.mockResolvedValue(undefined);
-		removeReplacedTurn.mockResolvedValue({ existed: true, aiChatId: 7, leftByAi: false });
-		trackGeneration.mockResolvedValue({ success: true });
+		requireCredits.mockReset().mockResolvedValue(undefined);
+		trimVersionsFrom.mockResolvedValue({ existed: true, aiChatId: 7, leftByAi: false, trail });
+		putVersionsBack.mockResolvedValue(9);
+		write.mockResolvedValue({ success: true });
 	});
 
 	const send = async () => {
@@ -73,16 +83,31 @@ describe.each(routes)('a changed message on %s', (_what, load) => {
 	it('removes nothing when the credits are out', async () => {
 		requireCredits.mockImplementation(async () => error(403, 'Out of credits'));
 		await expect(send()).rejects.toMatchObject({ status: 403 });
-		expect(removeReplacedTurn).not.toHaveBeenCalled();
+		expect(trimVersionsFrom).not.toHaveBeenCalled();
 		expect(updated).not.toHaveBeenCalled();
-		expect(trackGeneration).not.toHaveBeenCalled();
+		expect(write).not.toHaveBeenCalled();
 	});
 
 	it('replaces the turn when there are enough', async () => {
 		expect((await send()).status).toBe(200);
 		expect(requireCredits).toHaveBeenCalledWith('user-1', 5);
-		expect(removeReplacedTurn).toHaveBeenCalledOnce();
-		expect(updated).toHaveBeenCalledWith({ ai_chat_id: 7 });
-		expect(trackGeneration).toHaveBeenCalledOnce();
+		expect(trimVersionsFrom).toHaveBeenCalledOnce();
+		expect(updated.mock.calls).toEqual([[{ ai_chat_id: 7 }]]);
+		expect(write).toHaveBeenCalledOnce();
+		expect(putVersionsBack).not.toHaveBeenCalled();
+	});
+
+	it('puts the turn back when no answer comes', async () => {
+		write.mockResolvedValue({ success: false, message: 'The model is down' });
+		expect((await send()).status).toBe(422);
+		expect(putVersionsBack).toHaveBeenCalledWith(expect.anything(), 3, trail);
+		expect(updated.mock.calls).toEqual([[{ ai_chat_id: 7 }], [{ ai_chat_id: 9 }]]);
+	});
+
+	it('puts back the first turn of a thread, which starts over', async () => {
+		trimVersionsFrom.mockResolvedValue({ existed: true, aiChatId: null, leftByAi: true, trail });
+		write.mockRejectedValue(new Error('No connection'));
+		await expect(send()).rejects.toThrow('No connection');
+		expect(updated.mock.calls).toEqual([[{ ai_chat_id: null }], [{ ai_chat_id: 9 }]]);
 	});
 });

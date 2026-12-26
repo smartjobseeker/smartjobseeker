@@ -7,8 +7,8 @@ import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { followupRequestSchema, parseBody } from '#lib/server/validation/api-schemas.ts';
 import { createProfileStoryFollowup } from '#lib/server/ai-chat/profile-story-followup.ts';
 import { generateProfileStory } from '#lib/server/ai-chat/profile-story.ts';
-import { STORY_VERSIONS } from '#lib/server/ai-chat/entity-versions.ts';
-import { removeReplacedTurn } from '#lib/server/ai-chat/replace-turn.ts';
+import { STORY_VERSIONS, type TrimmedTrail } from '#lib/server/ai-chat/entity-versions.ts';
+import { removeReplacedTurn, writeInPlaceOf } from '#lib/server/ai-chat/replace-turn.ts';
 import { trackGeneration } from '#lib/server/ai-chat/ai-generation-status.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 
@@ -54,6 +54,9 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// same kind of turn with the edited message as its brief instead.
 	let restartMode: 'generate' | 'advice' | null = null;
 	let leftByAi = false;
+	let replaced: TrimmedTrail | null = null;
+	const setAiChat = (aiChatId: number | null) =>
+		db.update(project_stories).set({ ai_chat_id: aiChatId }).where(eq(project_stories.id, storyId));
 	if (replaceVersionId) {
 		const trimmed = await removeReplacedTurn(STORY_VERSIONS, storyId, {
 			replaceVersionId,
@@ -61,6 +64,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		});
 		const { existed, removedSource, aiChatId } = trimmed;
 		leftByAi = trimmed.leftByAi;
+		replaced = trimmed.trail;
 		if (!existed) {
 			return json(
 				{ success: false, message: 'Version not found' },
@@ -69,31 +73,28 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				}
 			);
 		}
-		await db
-			.update(project_stories)
-			.set({
-				ai_chat_id: aiChatId
-			})
-			.where(eq(project_stories.id, storyId));
+		await setAiChat(aiChatId);
 		if (!aiChatId) {
 			restartMode = removedSource === 'ai_advice' ? 'advice' : 'generate';
 		}
 	}
 
 	const result = await trackGeneration('story', storyId, mode ?? 'followup', () =>
-		restartMode
-			? generateProfileStory(storyId, {
-					mode: restartMode,
-					instructions: followupRequest,
-					leftByAi
-				})
-			: createProfileStoryFollowup(
-					storyId,
-					followupRequest,
-					includeOriginalContext,
-					updateContent,
-					mode
-				)
+		writeInPlaceOf(STORY_VERSIONS, storyId, replaced, setAiChat, () =>
+			restartMode
+				? generateProfileStory(storyId, {
+						mode: restartMode,
+						instructions: followupRequest,
+						leftByAi
+					})
+				: createProfileStoryFollowup(
+						storyId,
+						followupRequest,
+						includeOriginalContext,
+						updateContent,
+						mode
+					)
+		)
 	);
 
 	if (!result.success) return json(result, { status: 422 });

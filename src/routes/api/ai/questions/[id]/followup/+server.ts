@@ -8,8 +8,8 @@ import { followupRequestSchema, parseBody } from '#lib/server/validation/api-sch
 import { createApplicationQuestionFollowup } from '#lib/server/ai-chat/application-question-followup.ts';
 import { generateApplicationQuestionAnswer } from '#lib/server/ai-chat/application-question.ts';
 import { trackGeneration } from '#lib/server/ai-chat/ai-generation-status.ts';
-import { QUESTION_VERSIONS } from '#lib/server/ai-chat/entity-versions.ts';
-import { removeReplacedTurn } from '#lib/server/ai-chat/replace-turn.ts';
+import { QUESTION_VERSIONS, type TrimmedTrail } from '#lib/server/ai-chat/entity-versions.ts';
+import { removeReplacedTurn, writeInPlaceOf } from '#lib/server/ai-chat/replace-turn.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
@@ -57,6 +57,12 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// yet". Only generate/advice can start a thread with a message attached.
 	let restartMode: 'generate' | 'advice' | null = null;
 	let leftByAi = false;
+	let replaced: TrimmedTrail | null = null;
+	const setAiChat = (aiChatId: number | null) =>
+		db
+			.update(application_questions)
+			.set({ ai_chat_id: aiChatId })
+			.where(eq(application_questions.id, questionId));
 	if (replaceVersionId) {
 		const trimmed = await removeReplacedTurn(QUESTION_VERSIONS, questionId, {
 			replaceVersionId,
@@ -64,6 +70,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		});
 		const { existed, removedSource, aiChatId } = trimmed;
 		leftByAi = trimmed.leftByAi;
+		replaced = trimmed.trail;
 		if (!existed) {
 			return json(
 				{ success: false, message: 'Version not found' },
@@ -72,31 +79,28 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				}
 			);
 		}
-		await db
-			.update(application_questions)
-			.set({
-				ai_chat_id: aiChatId
-			})
-			.where(eq(application_questions.id, questionId));
+		await setAiChat(aiChatId);
 		if (!aiChatId) {
 			restartMode = removedSource === 'ai_advice' ? 'advice' : 'generate';
 		}
 	}
 
 	const result = await trackGeneration('question', questionId, mode ?? 'followup', () =>
-		restartMode
-			? generateApplicationQuestionAnswer(questionId, {
-					mode: restartMode,
-					instructions: followupRequest,
-					leftByAi
-				})
-			: createApplicationQuestionFollowup(
-					questionId,
-					followupRequest,
-					includeOriginalContext,
-					updateContent,
-					mode
-				)
+		writeInPlaceOf(QUESTION_VERSIONS, questionId, replaced, setAiChat, () =>
+			restartMode
+				? generateApplicationQuestionAnswer(questionId, {
+						mode: restartMode,
+						instructions: followupRequest,
+						leftByAi
+					})
+				: createApplicationQuestionFollowup(
+						questionId,
+						followupRequest,
+						includeOriginalContext,
+						updateContent,
+						mode
+					)
+		)
 	);
 
 	if (!result.success) {

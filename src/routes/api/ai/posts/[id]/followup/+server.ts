@@ -7,8 +7,8 @@ import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { followupRequestSchema, parseBody } from '#lib/server/validation/api-schemas.ts';
 import { createProfilePostFollowup } from '#lib/server/ai-chat/profile-post-followup.ts';
 import { generateProfilePost } from '#lib/server/ai-chat/profile-post.ts';
-import { POST_VERSIONS } from '#lib/server/ai-chat/entity-versions.ts';
-import { removeReplacedTurn } from '#lib/server/ai-chat/replace-turn.ts';
+import { POST_VERSIONS, type TrimmedTrail } from '#lib/server/ai-chat/entity-versions.ts';
+import { removeReplacedTurn, writeInPlaceOf } from '#lib/server/ai-chat/replace-turn.ts';
 import { trackGeneration } from '#lib/server/ai-chat/ai-generation-status.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 
@@ -47,6 +47,9 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// edited message as its brief (see the cheat sheet's route).
 	let restartMode: 'auto' | 'advice' | null = null;
 	let leftByAi = false;
+	let replaced: TrimmedTrail | null = null;
+	const setAiChat = (aiChatId: number | null) =>
+		db.update(posts).set({ ai_chat_id: aiChatId }).where(eq(posts.id, postId));
 	if (replaceVersionId) {
 		const trimmed = await removeReplacedTurn(POST_VERSIONS, postId, {
 			replaceVersionId,
@@ -54,23 +57,30 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		});
 		const { existed, removedSource, aiChatId } = trimmed;
 		leftByAi = trimmed.leftByAi;
+		replaced = trimmed.trail;
 		if (!existed) {
 			return json({ success: false, message: 'Version not found' }, { status: 404 });
 		}
-		await db.update(posts).set({ ai_chat_id: aiChatId }).where(eq(posts.id, postId));
+		await setAiChat(aiChatId);
 		if (!aiChatId) restartMode = removedSource === 'ai_advice' ? 'advice' : 'auto';
 	}
 
 	const result = await trackGeneration('post', postId, mode ?? 'followup', () =>
-		restartMode
-			? generateProfilePost(postId, { mode: restartMode, instructions: followupRequest, leftByAi })
-			: createProfilePostFollowup(
-					postId,
-					followupRequest,
-					includeOriginalContext,
-					updateContent,
-					mode
-				)
+		writeInPlaceOf(POST_VERSIONS, postId, replaced, setAiChat, () =>
+			restartMode
+				? generateProfilePost(postId, {
+						mode: restartMode,
+						instructions: followupRequest,
+						leftByAi
+					})
+				: createProfilePostFollowup(
+						postId,
+						followupRequest,
+						includeOriginalContext,
+						updateContent,
+						mode
+					)
+		)
 	);
 
 	if (!result.success) return json(result, { status: 422 });

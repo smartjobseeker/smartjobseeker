@@ -7,8 +7,8 @@ import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { followupRequestSchema, parseBody } from '#lib/server/validation/api-schemas.ts';
 import { createApplicationLetterFollowup } from '#lib/server/ai-chat/application-letter-followup.ts';
 import { generateApplicationLetter } from '#lib/server/ai-chat/application-letter.ts';
-import { LETTER_VERSIONS } from '#lib/server/ai-chat/entity-versions.ts';
-import { removeReplacedTurn } from '#lib/server/ai-chat/replace-turn.ts';
+import { LETTER_VERSIONS, type TrimmedTrail } from '#lib/server/ai-chat/entity-versions.ts';
+import { removeReplacedTurn, writeInPlaceOf } from '#lib/server/ai-chat/replace-turn.ts';
 import { trackGeneration } from '#lib/server/ai-chat/ai-generation-status.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 
@@ -57,6 +57,12 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// yet". Only generate/advice can start a thread with a message attached.
 	let restartMode: 'generate' | 'advice' | null = null;
 	let leftByAi = false;
+	let replaced: TrimmedTrail | null = null;
+	const setAiChat = (aiChatId: number | null) =>
+		db
+			.update(application_letters)
+			.set({ ai_chat_id: aiChatId })
+			.where(eq(application_letters.id, letterId));
 	if (replaceVersionId) {
 		const trimmed = await removeReplacedTurn(LETTER_VERSIONS, letterId, {
 			replaceVersionId,
@@ -64,6 +70,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		});
 		const { existed, removedSource, aiChatId } = trimmed;
 		leftByAi = trimmed.leftByAi;
+		replaced = trimmed.trail;
 		if (!existed) {
 			return json(
 				{ success: false, message: 'Version not found' },
@@ -72,27 +79,24 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				}
 			);
 		}
-		await db
-			.update(application_letters)
-			.set({
-				ai_chat_id: aiChatId
-			})
-			.where(eq(application_letters.id, letterId));
+		await setAiChat(aiChatId);
 		if (!aiChatId) {
 			restartMode = removedSource === 'ai_advice' ? 'advice' : 'generate';
 		}
 	}
 
 	const result = await trackGeneration('letter', letterId, mode ?? 'followup', () =>
-		restartMode
-			? generateApplicationLetter(letterId, followupRequest, restartMode, leftByAi)
-			: createApplicationLetterFollowup(
-					letterId,
-					followupRequest,
-					includeOriginalContext,
-					updateContent,
-					mode
-				)
+		writeInPlaceOf(LETTER_VERSIONS, letterId, replaced, setAiChat, () =>
+			restartMode
+				? generateApplicationLetter(letterId, followupRequest, restartMode, leftByAi)
+				: createApplicationLetterFollowup(
+						letterId,
+						followupRequest,
+						includeOriginalContext,
+						updateContent,
+						mode
+					)
+		)
 	);
 
 	if (!result.success) {

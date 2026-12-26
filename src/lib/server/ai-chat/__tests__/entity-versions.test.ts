@@ -345,13 +345,19 @@ describe('entity-versions engine', () => {
 				.mockResolvedValueOnce([]) // nothing the page did not show
 				.mockResolvedValueOnce([{ ai_chat: 88 }]) // latest ai_chat
 				.mockResolvedValueOnce([{ content: 'v2' }]); // latest content
+			const rows = [
+				{ id: 11, content: 'v2', source: 'manual_edit' },
+				{ id: 12, content: 'v3', source: 'ai_revision' }
+			];
+			mockOrderByRows.mockResolvedValueOnce(rows);
 			const res = await trimVersionsFrom(STORY_VERSIONS, 4, 12, 14);
 			expect(res).toEqual({
 				existed: true,
 				removedSource: 'ai_revision',
 				aiChatId: 88,
 				remainingContent: 'v2',
-				leftByAi: false
+				leftByAi: false,
+				trail: { kept: [rows[0]], removed: [rows[1]] }
 			});
 			// The ai_chat lookup filters out rows that carry none — a manual save
 			// records a version with no chat, and taking its null would reset the
@@ -370,7 +376,9 @@ describe('entity-versions engine', () => {
 			[false, []]
 		])('says %s to the row holding only what an AI wrote, after %j', async (left, sources) => {
 			mockLimit.mockResolvedValueOnce([{ id: 12, source: 'ai_generation' }]); // target
-			mockWhereRows.mockResolvedValueOnce(sources.map((source) => ({ source })));
+			mockOrderByRows.mockResolvedValueOnce(
+				sources.map((source, i) => ({ id: 12 + i, content: 'A text', source }))
+			);
 			const res = await trimVersionsFrom(STORY_VERSIONS, 4, 12, 14);
 			expect(res).toMatchObject({ remainingContent: null, leftByAi: left });
 		});
