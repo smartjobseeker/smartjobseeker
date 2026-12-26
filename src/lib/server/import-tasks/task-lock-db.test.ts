@@ -308,6 +308,37 @@ describeDb('starting import tasks', () => {
 			}
 		});
 
+		it('does not lock up when one task is started twice', async () => {
+			const start = (onlyIf?: TaskCondition) =>
+				queueImportRun({ id: 11, platform_id: 900, job_platform: null } as never, {
+					triggeredBy: 'user',
+					searchUrl: 'https://jobs.example.com',
+					apiKeyId: DEVICE,
+					demoUserId: null,
+					statusMessage: '',
+					onlyIf
+				});
+			const waiting = async (starts: number) =>
+				vi.waitFor(async () => {
+					const { rows } = await admin.query(
+						`SELECT count(*)::int AS n FROM pg_stat_activity
+						 WHERE datname = '${SCRATCH}' AND wait_event_type = 'Lock'`
+					);
+					expect(rows[0].n).toBe(starts);
+				});
+
+			// Both wait for the device, the one that also locks the task second.
+			await client.query('BEGIN');
+			await client.query(`SELECT pg_advisory_xact_lock(hashtext('device-runs:${DEVICE}'))`);
+			const started = [start()];
+			await waiting(1);
+			started.push(start(async () => null));
+			await waiting(2);
+			await client.query('COMMIT');
+
+			expect(await Promise.all(started)).toMatchObject([{ queued: true }, { queued: true }]);
+		});
+
 		it('stops at the daily limit of a person it is shared with', async () => {
 			await client.query(
 				`INSERT INTO search_task_runs (search_task_id, status, triggered_by, api_key_id, started_at)

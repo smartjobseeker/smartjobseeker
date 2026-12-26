@@ -83,6 +83,11 @@ export async function queueImportRun(
 		| { budget: RateBudgetResult }
 		| { refused: string }
 	>(async (tx) => {
+		// The device before the task, for every run: recording one touches the task's
+		// row too, so two starts of one task that lock them in a different order
+		// wait for each other. Staff's runs too: they are counted for whoever comes
+		// next.
+		if (run.apiKeyId !== null) await lockDeviceRuns(tx, run.apiKeyId);
 		if (run.onlyIf) {
 			const refused = await lockTask(tx, task.id, run.onlyIf);
 			if (refused) return { refused };
@@ -91,15 +96,11 @@ export async function queueImportRun(
 		// start, which is what the next run on the device is spaced from and what the
 		// stale-queue check counts from.
 		let startAt: Date | undefined;
-		if (run.apiKeyId !== null) {
-			// Staff's runs too: they are counted for whoever comes next.
-			await lockDeviceRuns(tx, run.apiKeyId);
-			if (run.pace) {
-				const { mayWait, ...requester } = run.pace;
-				const budget = await checkDeviceRateBudget({ apiKeyId: run.apiKeyId, ...requester }, tx);
-				if (mayWait && budget.reason === 'device_spacing') startAt = budget.nextAt;
-				if (!budget.allowed && !startAt) return { budget };
-			}
+		if (run.apiKeyId !== null && run.pace) {
+			const { mayWait, ...requester } = run.pace;
+			const budget = await checkDeviceRateBudget({ apiKeyId: run.apiKeyId, ...requester }, tx);
+			if (mayWait && budget.reason === 'device_spacing') startAt = budget.nextAt;
+			if (!budget.allowed && !startAt) return { budget };
 		}
 		// In the transaction that records the run, and last of all the checks,
 		// since it counts it.
