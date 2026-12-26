@@ -139,6 +139,6 @@ export async function startAtsSweep(rt: WorkerRuntime): Promise<void> {
 		name: 'ATS sweep',
 		intervalMs: SWEEP_TICK_MS,
 		runAtStart: true,
-		run: () => nightlySweepTick()
+		run: (failed) => nightlySweepTick(undefined, failed)
 	});
 }

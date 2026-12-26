@@ -2,7 +2,8 @@
  * The operator's watchdog: looks at the things that break quietly and tells
  * someone. GlitchTip sees exceptions; it does not see a queue that stopped
  * moving, a run that has hung for three hours, every scheduled run failing on
- * our side, a matcher loop that stopped scoring, the LLM bill heading for the
+ * our side, a matcher loop that stopped scoring, a nightly clean-up or account
+ * erasure that failed and was only logged, the LLM bill heading for the
  * daily cap, or a provider refusing calls over its own bill. Those are what
  * this checks, every few minutes, from inside the worker.
  *
@@ -35,6 +36,7 @@ import { getSearchFormProbeQueue } from '#lib/server/queue/search-form-probe-que
 import { getMatchQueue } from '#lib/server/queue/match-queue.ts';
 import { matcherLastBeatAgeMs } from '#lib/server/job/matcher-state.ts';
 import { AUTH_SETUP_FAILURE_KINDS } from '#lib/import-tasks/failure-kinds.ts';
+import type { FailingJob } from '#lib/server/worker/periodic-jobs.ts';
 import { sendOpsNotice, type OpsNotice } from './notify';
 
 /** How often the worker runs a check. */
@@ -69,6 +71,8 @@ export interface Signals {
 	 * Left out (undefined) when it could not be read, which is not an alert.
 	 */
 	matcherBeatMin?: number | null;
+	/** The worker's recurring jobs whose latest cycle failed. */
+	failingJobs?: FailingJob[];
 }
 
 export interface Thresholds {
@@ -129,6 +133,11 @@ export function thresholdsFromEnv(): Thresholds {
 	};
 }
 
+/** A job that runs more often than this gets to try again before anyone is told. */
+const RETRIES_SOON_MS = 60 * 60_000;
+/** How long such a job may keep failing first. */
+const FAILING_JOB_GRACE_MS = 30 * 60_000;
+
 export interface FiringAlert {
 	/** Stable identity: the same condition keeps the same key while it lasts. */
 	key: string;
@@ -139,7 +148,11 @@ export interface FiringAlert {
 /** Failure kinds that are not ours to act on. */
 const NOT_OUR_FAILURES: readonly string[] = [...AUTH_SETUP_FAILURE_KINDS, 'device_unavailable'];
 
-export function evaluateSignals(s: Signals, t: Thresholds): FiringAlert[] {
+export function evaluateSignals(
+	s: Signals,
+	t: Thresholds,
+	now: number = Date.now()
+): FiringAlert[] {
 	const alerts: FiringAlert[] = [];
 
 	for (const q of s.queues) {
@@ -195,6 +208,18 @@ export function evaluateSignals(s: Signals, t: Thresholds): FiringAlert[] {
 			key: 'scheduled-run-failures',
 			summary: `${ourFailures} of ${finished} scheduled runs failed on our side`,
 			detail: `In the last ${t.failureWindowMin} minutes, ${ourFailures} of ${finished} finished scheduled runs failed for a reason that is not the user's sign-in or an offline device. By kind: ${kinds || 'none recorded'}.`
+		});
+	}
+
+	for (const job of s.failingJobs ?? []) {
+		// A daily job's next try is a day away, so its first failure counts. One
+		// that runs every few minutes may only have met a restarting database.
+		const retriesSoon = job.intervalMs < RETRIES_SOON_MS;
+		if (retriesSoon && now - job.since < FAILING_JOB_GRACE_MS) continue;
+		alerts.push({
+			key: `job-failing:${job.name}`,
+			summary: `Background job failing: ${job.name}`,
+			detail: `Failing since ${new Date(job.since).toISOString()}: ${job.error}\n\nIt runs every ${job.intervalMs >= 60 * 60_000 ? `${Math.round(job.intervalMs / 3_600_000)} hours` : `${Math.round(job.intervalMs / 60_000)} minutes`}. The worker log has the full error. This clears once a run gets through.`
 		});
 	}
 
@@ -328,7 +353,11 @@ export class Watchdog {
 	/** key → when it was last announced. */
 	private active = new Map<string, { alert: FiringAlert; lastSentAt: number }>();
 
-	constructor(private readonly notify: (n: OpsNotice) => Promise<void> = sendOpsNotice) {}
+	/** @param failingJobs reads the worker's job registry (`PeriodicJobs.failing`). */
+	constructor(
+		private readonly notify: (n: OpsNotice) => Promise<void> = sendOpsNotice,
+		private readonly failingJobs: () => FailingJob[] = () => []
+	) {}
 
 	async apply(firing: FiringAlert[], now: number = Date.now()): Promise<void> {
 		const seen = new Set<string>();
@@ -363,6 +392,6 @@ export class Watchdog {
 	/** One full check: read, evaluate, notify. */
 	async check(t: Thresholds = thresholdsFromEnv()): Promise<void> {
 		const signals = await collectSignals(t);
-		await this.apply(evaluateSignals(signals, t));
+		await this.apply(evaluateSignals({ ...signals, failingJobs: this.failingJobs() }, t));
 	}
 }

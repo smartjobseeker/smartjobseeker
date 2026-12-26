@@ -164,8 +164,11 @@ export async function sweepableCounts(): Promise<{ sweepable: number; fetchedRec
 	return { sweepable: row?.sweepable ?? 0, fetchedRecently: row?.fetched_recently ?? 0 };
 }
 
-/** One tick of the nightly job. */
-export async function nightlySweepTick(now = new Date()): Promise<void> {
+/** One tick of the nightly job. A sweep it refuses is reported to `failed`. */
+export async function nightlySweepTick(
+	now = new Date(),
+	failed: (error: unknown) => void = () => {}
+): Promise<void> {
 	const [counts, stats] = await Promise.all([sweepableCounts(), getAtsBoardQueueStats()]);
 	const verdict = sweepIsDue({
 		now,
@@ -181,6 +184,7 @@ export async function nightlySweepTick(now = new Date()): Promise<void> {
 	} catch (err) {
 		if (err instanceof SweepRefused) {
 			console.error(`❌ [ATS sweep] ${err.message}`);
+			failed(err);
 			return;
 		}
 		throw err;

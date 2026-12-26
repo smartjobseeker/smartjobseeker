@@ -319,3 +319,60 @@ describe('PeriodicJobs.stopAll', () => {
 		expect(jobs.running()).toEqual([]);
 	});
 });
+
+describe('PeriodicJobs.failing', () => {
+	it('keeps a job that reported a failure until a cycle gets through clean', async () => {
+		vi.setSystemTime(1_000_000);
+		const jobs = new PeriodicJobs();
+		const outcomes = ['bad', 'worse', null];
+		await jobs.start({
+			name: 'erasure',
+			intervalMs: 1000,
+			runAtStart: true,
+			run: (failed) => {
+				const outcome = outcomes.shift();
+				if (outcome) failed(new Error(outcome));
+			}
+		});
+		expect(jobs.failing()).toEqual([
+			{ name: 'erasure', intervalMs: 1000, since: 1_000_000, error: 'bad' }
+		]);
+
+		// Still failing: the latest error, and the time it began.
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(jobs.failing()).toMatchObject([{ since: 1_000_000, error: 'worse' }]);
+
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(jobs.failing()).toEqual([]);
+	});
+
+	it('counts a cycle that throws', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const jobs = new PeriodicJobs();
+		await jobs.start({
+			name: 'sweep',
+			intervalMs: 1000,
+			run: () => {
+				throw new Error('boom');
+			}
+		});
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(jobs.failing()).toMatchObject([{ name: 'sweep', error: 'boom' }]);
+	});
+
+	it("passes on the database's own message, not the query with its values", async () => {
+		const jobs = new PeriodicJobs();
+		await jobs.start({
+			name: 'prune',
+			intervalMs: 1000,
+			runAtStart: true,
+			run: (failed) =>
+				failed(
+					new Error('Failed query: delete from x where email = $1\nparams: alex@example.com', {
+						cause: new Error('deadlock detected')
+					})
+				)
+		});
+		expect(jobs.failing()[0].error).toBe('deadlock detected');
+	});
+});
