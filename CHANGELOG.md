@@ -5,6 +5,29 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.69.1] - 2026-12-26
+
+15 commits since v0.69.0.
+
+### Added
+
+- Failed recurring jobs, failed clean-ups and account erasures are now reported to the watchdog, so they're noticed sooner.
+
+### Changed
+
+- Scheduled browser imports are spread over the time after their hour instead of all starting at once.
+- The privacy policy now says that apps can connect by signing in.
+
+### Fixed
+
+- Demos only accept a code from the demo's mail, never a link, and only open the web addresses they were given.
+- A demo no longer shows the sign-in button it is refused, and can't open pages in the device's browser.
+- MCP connections are kept per computer for VS Code too, and a website's earlier connection is replaced when it signs in again.
+- A refused sweep keeps being reported until the boards are fetched.
+- Postings the model could not read are no longer stored.
+- A stopped import stays stopped when the run reports progress after the stop, and ends as stopped rather than as a successful, charged import.
+- Admins viewing an account can no longer make purchases or open the billing portal for it.
+
 ## [0.69.0] - 2026-12-26
 
 42 commits since v0.68.1.
