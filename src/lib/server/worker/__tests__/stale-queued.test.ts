@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { queuedRunVerdict } from '../stale-queued.js';
+import { queuedRunVerdict as verdict } from '../stale-queued.js';
+
+/** A job no worker has had in hand, unless the test says otherwise. */
+const queuedRunVerdict = (
+	input: Omit<Parameters<typeof verdict>[0], 'pickedUpAgoMs'> & { pickedUpAgoMs?: number }
+) => verdict({ pickedUpAgoMs: null, ...input });
 
 describe('queuedRunVerdict', () => {
 	it('leaves a run the worker is processing', () => {
@@ -30,5 +35,15 @@ describe('queuedRunVerdict', () => {
 		expect(queuedRunVerdict({ state: 'waiting', queueActive: 0, seenIdleBefore: false })).toBe(
 			'watch'
 		);
+	});
+
+	it('leaves a run that waits for a browser somebody has open, however long that takes', () => {
+		const waiting = { state: 'delayed', queueActive: 0, seenIdleBefore: true };
+		expect(queuedRunVerdict({ ...waiting, pickedUpAgoMs: 15_000 })).toBe('leave');
+	});
+
+	it('still cancels one that no worker looks at any more', () => {
+		const waiting = { state: 'delayed', queueActive: 0, seenIdleBefore: true };
+		expect(queuedRunVerdict({ ...waiting, pickedUpAgoMs: 10 * 60_000 })).toBe('cancel');
 	});
 });

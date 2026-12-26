@@ -237,8 +237,8 @@ function queueOfRun(run: { settings: unknown }) {
  * sits delayed until its device frees up), we only cancel when the BullMQ job is
  * genuinely not going to run:
  *   - the job is gone from Redis, or in a terminal/unknown state, OR
- *   - the job is still waiting and nothing was active on its queue on two
- *     checks in a row (see `queuedRunVerdict`).
+ *   - the job is still waiting, no worker has looked at it lately, and nothing
+ *     was active on its queue on two checks in a row (see `queuedRunVerdict`).
  * A job that is "active" (worker processing it; DB just lagging) is left alone.
  */
 export async function recoverStaleQueuedRuns(): Promise<void> {
@@ -277,6 +277,7 @@ export async function recoverStaleQueuedRuns(): Promise<void> {
 			const verdict = queuedRunVerdict({
 				state,
 				queueActive,
+				pickedUpAgoMs: job?.processedOn ? Date.now() - job.processedOn : null,
 				seenIdleBefore: queuedRunsSeenIdle.has(run.id)
 			});
 			if (verdict === 'watch') stillIdle.add(run.id);
