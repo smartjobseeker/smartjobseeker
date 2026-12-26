@@ -34,7 +34,13 @@
 
 import { count, eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { api_keys, mcp_keys, sessions, verifications } from '#lib/server/db/schema.ts';
+import {
+	api_keys,
+	mcp_keys,
+	mcp_oauth_codes,
+	sessions,
+	verifications
+} from '#lib/server/db/schema.ts';
 import { disconnectDevice } from '#lib/server/tunnel-control.ts';
 
 const APPLY = process.argv.includes('--apply');
@@ -60,6 +66,9 @@ async function main() {
 	await db.delete(sessions);
 	await db.delete(verifications);
 	await db.update(mcp_keys).set({ revoked: true }).where(eq(mcp_keys.revoked, false));
+	// An app someone allowed a minute ago holds a code it has not traded yet,
+	// and would come out of this with a new connection.
+	await db.delete(mcp_oauth_codes);
 	const revoked = await db
 		.update(api_keys)
 		.set({ revoked: true })

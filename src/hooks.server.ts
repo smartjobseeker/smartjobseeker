@@ -14,6 +14,7 @@ import { initTelemetry } from '#lib/server/monitoring/telemetry.ts';
 import { aiRateLimiter, createRateLimitResponse } from '#lib/server/middleware/rate-limit.ts';
 import { shapeHtmlShell } from '#lib/server/html-shell.ts';
 import { runtimeSources, withRuntimeSources } from '#lib/server/net/content-security-policy.ts';
+import { isCrossSiteForm } from '#lib/server/net/cross-site-form.ts';
 import { isPublicApiRoute } from '#lib/server/auth/public-api-routes.ts';
 import {
 	gatedPath,
@@ -93,6 +94,17 @@ const policySources = runtimeSources({
 });
 
 export const handle: Handle = async (input) => {
+	// SvelteKit's own check, made here so the OAuth token endpoint can be left
+	// out of it. Not on a dev server, as SvelteKit's was not: its origin is not
+	// the address the browser has.
+	const { request, url, route } = input.event;
+	if (!import.meta.env.DEV && isCrossSiteForm(request, url.origin, route.id)) {
+		return json(
+			{ message: `Cross-site ${request.method} form submissions are forbidden` },
+			{ status: 403 }
+		);
+	}
+
 	const response = await handleRequest(input);
 	// Only pages carry the header; an API answer or a redirect has none.
 	const policy = response.headers.get('content-security-policy');

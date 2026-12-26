@@ -7,70 +7,18 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faPen, faPlug, faTrash } from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
+	import AccessChoices from '#lib/components/connected-apps/AccessChoices.svelte';
 	import { timeAgo } from '#lib/format.ts';
 	import { formatDateTime } from '#lib/format-date.ts';
 	import SectionHeader from '../../profile/components/SectionHeader.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
-	/**
-	 * What each scope means, in the terms someone deciding actually needs.
-	 *
-	 * Written as consequences rather than as permissions. "propose" is the
-	 * default and is described first as what it prevents, because the reason to
-	 * pick it is what it stops rather than what it allows.
-	 */
-	const SCOPES = [
-		{
-			value: 'read',
-			label: 'Read only',
-			blurb: 'It can see your profile. It cannot change anything at all.'
-		},
-		{
-			value: 'propose',
-			label: 'Ask before changing (recommended)',
-			blurb:
-				'It can see your profile and ask for changes. Nothing is written until you say yes here.'
-		},
-		{
-			value: 'write',
-			label: 'Add things directly',
-			blurb:
-				'It can add new entries and fill in blanks without asking. Rewriting anything you wrote, ' +
-				'and hiding entries, still needs your approval — that never changes.'
-		}
-	];
-
 	const SCOPE_LABELS: Record<string, string> = {
 		read: 'Read only',
 		propose: 'Asks before changing',
 		write: 'Adds directly'
 	};
-
-	/**
-	 * The second decision, and the one that is easy to get wrong by not being
-	 * asked. Everything under "your own record" was written by you or by this
-	 * app; the documents half is what other people sent you, and an app that can
-	 * read those is an app you are trusting with your correspondence.
-	 */
-	const READ_SCOPES = [
-		{
-			value: 'record',
-			label: 'Your own record (recommended)',
-			blurb:
-				'Your profile, your jobs, your applications and their history, and the texts you ' +
-				'wrote yourself — cover letters, answers, stories, cheat sheets. Including what ' +
-				'each entry is called, but not what it says.'
-		},
-		{
-			value: 'documents',
-			label: 'Everything you have collected',
-			blurb:
-				'Also the text of what you attached and were sent: interview transcripts, recruiter ' +
-				'emails, offers, uploaded documents. Give this only to an app you would forward ' +
-				'those to.'
-		}
-	];
 
 	const READ_SCOPE_LABELS: Record<string, string> = {
 		record: 'reads your record',
@@ -159,8 +107,8 @@
 
 	<p class="text-[var(--dash-text-secondary)]">
 		Give an AI assistant outside Smart Job Seeker — Claude, an editor, your own script — access to
-		one profile, over the Model Context Protocol. Each key is tied to a single profile and can be
-		revoked on its own.
+		one profile, over the Model Context Protocol. Each connection is tied to a single profile and
+		can be revoked on its own.
 	</p>
 
 	<p class="text-sm text-[var(--dash-text-secondary)]">
@@ -175,7 +123,8 @@
 	<div class="rounded-lg border border-[var(--dash-border)] p-4">
 		<h2 class="font-semibold">Server address</h2>
 		<p class="mt-1 text-sm text-[var(--dash-text-secondary)]">
-			Point the client at this URL and give it the key as a bearer token.
+			Add this address to the app. Claude, ChatGPT and most others then open a page here where you
+			sign in and choose what the app may do and see. You don't need a key for those.
 		</p>
 		<code class="mt-2 block rounded bg-[var(--dash-bg-inset)] p-2 text-sm break-all">
 			{endpoint}
@@ -244,7 +193,12 @@
 		class="space-y-4 rounded-lg border border-[var(--dash-border)] p-4"
 		use:enhance
 	>
-		<h2 class="font-semibold">Connect an app</h2>
+		<div>
+			<h2 class="font-semibold">Connect with a key instead</h2>
+			<p class="mt-1 text-sm text-[var(--dash-text-secondary)]">
+				For your own script, or an app that asks for a token and cannot sign in.
+			</p>
+		</div>
 
 		<div class="grid gap-4 sm:grid-cols-2">
 			<label class="block">
@@ -272,43 +226,7 @@
 			</label>
 		</div>
 
-		<fieldset class="space-y-2">
-			<legend class="text-sm text-[var(--dash-text-secondary)]">What may it do?</legend>
-			{#each SCOPES as scope (scope.value)}
-				<label class="flex gap-3 rounded-md border border-[var(--dash-border)] p-3">
-					<input
-						type="radio"
-						name="scope"
-						value={scope.value}
-						checked={scope.value === 'propose'}
-						class="mt-1"
-					/>
-					<span>
-						<span class="block font-medium">{scope.label}</span>
-						<span class="block text-sm text-[var(--dash-text-secondary)]">{scope.blurb}</span>
-					</span>
-				</label>
-			{/each}
-		</fieldset>
-
-		<fieldset class="space-y-2">
-			<legend class="text-sm text-[var(--dash-text-secondary)]">What may it see?</legend>
-			{#each READ_SCOPES as readScope (readScope.value)}
-				<label class="flex gap-3 rounded-md border border-[var(--dash-border)] p-3">
-					<input
-						type="radio"
-						name="read_scope"
-						value={readScope.value}
-						checked={readScope.value === 'record'}
-						class="mt-1"
-					/>
-					<span>
-						<span class="block font-medium">{readScope.label}</span>
-						<span class="block text-sm text-[var(--dash-text-secondary)]">{readScope.blurb}</span>
-					</span>
-				</label>
-			{/each}
-		</fieldset>
+		<AccessChoices />
 
 		<button
 			type="submit"
@@ -424,6 +342,14 @@
 							</form>
 						{/if}
 					</div>
+
+					{#if key.signedInFrom}
+						<p class="mt-2 text-sm text-[var(--dash-text-muted)]">
+							{key.signedInFrom === 'localhost'
+								? 'Signed in from an app on your computer'
+								: `Signed in from ${key.signedInFrom}`}
+						</p>
+					{/if}
 
 					{#if key.key && !key.revoked}
 						<code class="mt-3 block rounded bg-[var(--dash-bg-inset)] p-2 text-xs break-all">

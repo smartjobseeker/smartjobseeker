@@ -25,7 +25,12 @@ export function kitConfig(): KitOptions {
 		// for scripts, so SvelteKit signs its own inline script with a nonce per
 		// response; the request hook adds what the instance's settings name
 		// (analytics, error tracker).
-		csp: { mode: 'auto', directives: baseDirectives }
+		csp: { mode: 'auto', directives: baseDirectives },
+		// Turns SvelteKit's cross-site form check off, because it cannot leave out
+		// the one endpoint that must take a form from another server. The request
+		// hook makes the same check for everything else: see
+		// `src/lib/server/net/cross-site-form.ts`.
+		csrf: { trustedOrigins: ['*'] }
 	};
 }
 

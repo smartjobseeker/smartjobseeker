@@ -17,6 +17,11 @@ vi.mock('#lib/server/mcp/keys.ts', () => ({
 	recordMcpClient: (...a: unknown[]) => recordMcpClient(...a)
 }));
 
+const verifyAccessToken = vi.fn();
+vi.mock('#lib/server/mcp/oauth/grants.ts', () => ({
+	verifyAccessToken: (...a: unknown[]) => verifyAccessToken(...a)
+}));
+
 vi.mock('#lib/server/mcp/call.ts', () => ({ callTool: vi.fn() }));
 
 vi.mock('#lib/server/mcp/tools.ts', () => ({
@@ -88,5 +93,38 @@ describe('initialize', () => {
 
 		expect(res.status).toBe(401);
 		expect(recordMcpClient).not.toHaveBeenCalled();
+	});
+});
+
+describe('who gets in', () => {
+	const call = (authorization?: string) => {
+		const request = new Request('http://localhost/api/mcp', {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				...(authorization ? { authorization } : {})
+			},
+			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })
+		});
+		return POST({ request, url: new URL(request.url) } as unknown as Parameters<typeof POST>[0]);
+	};
+
+	it('tells an app without a token where to find out how to sign in', async () => {
+		const res = await call();
+		expect(res.status).toBe(401);
+		const challenge = res.headers.get('www-authenticate');
+		expect(challenge).toMatch(/resource_metadata="[^"]+\/oauth-protected-resource\/api\/mcp"/);
+		expect(challenge).not.toContain('error=');
+	});
+
+	it('takes a token from signing in where it takes a key', async () => {
+		verifyAccessToken.mockResolvedValue({ keyId: 8, userId: 'user-1', profileId: 12 });
+		expect((await call('Bearer sjsmcpat_abc')).status).toBe(200);
+		expect(verifyMcpKey).not.toHaveBeenCalled();
+
+		verifyAccessToken.mockResolvedValue(null);
+		const res = await call('Bearer sjsmcpat_abc');
+		expect(res.status).toBe(401);
+		expect(res.headers.get('www-authenticate')).toContain('error="invalid_token"');
 	});
 });

@@ -7,7 +7,9 @@
  *
  * This route is in `PUBLIC_API_ROUTES` because it does its own authentication —
  * a bearer token against `mcp_keys`, which is a different table from the device
- * keys and cannot be satisfied by one.
+ * keys and cannot be satisfied by one. The token is a key someone pasted into
+ * the app, or one the app got by signing in (`mcp/oauth/grants.ts`); both lead
+ * to a row there, and nothing past `verify` can tell them apart.
  */
 
 import type { RequestHandler } from './$types';
@@ -15,6 +17,9 @@ import { createRateLimitResponse, mcpRateLimiter } from '#lib/server/middleware/
 import { checkMcpAllowance, recordMcpCall } from '#lib/server/billing/require-mcp-allowance.ts';
 import { callTool, type ToolResult } from '#lib/server/mcp/call.ts';
 import { recordMcpClient, verifyMcpKey, type VerifiedMcpKey } from '#lib/server/mcp/keys.ts';
+import { verifyAccessToken } from '#lib/server/mcp/oauth/grants.ts';
+import { challengeFor } from '#lib/server/mcp/oauth/metadata.ts';
+import { ACCESS_TOKEN_PREFIX } from '#lib/server/mcp/oauth/secrets.ts';
 import {
 	isNotification,
 	isRpcRequest,
@@ -51,13 +56,16 @@ function bearer(request: Request): string | null {
  * Deliberately says nothing about *why*. Unknown, revoked, expired and
  * bound-to-a-deleted-profile are one answer, because an agent that can tell
  * them apart can enumerate which keys exist.
+ *
+ * The header also names where an app finds out how to sign in, which is how one
+ * that was given only this address gets from here to the consent page.
  */
-function unauthorized(): Response {
+function unauthorized(url: URL, presented: boolean): Response {
 	return new Response(JSON.stringify({ error: 'invalid_token' }), {
 		status: 401,
 		headers: {
 			'content-type': 'application/json',
-			'www-authenticate': 'Bearer realm="smart-job-seeker"'
+			'www-authenticate': challengeFor(url, presented)
 		}
 	});
 }
@@ -172,10 +180,12 @@ async function handleMessage(
 
 export const POST: RequestHandler = async ({ request, url }) => {
 	const token = bearer(request);
-	if (!token) return unauthorized();
+	if (!token) return unauthorized(url, false);
 
-	const key = await verifyMcpKey(token);
-	if (!key) return unauthorized();
+	const key = token.startsWith(ACCESS_TOKEN_PREFIX)
+		? await verifyAccessToken(token)
+		: await verifyMcpKey(token);
+	if (!key) return unauthorized(url, true);
 
 	// Keyed on the credential rather than the address: an agent and its user
 	// share an IP, and one runaway client must not starve the others on it.

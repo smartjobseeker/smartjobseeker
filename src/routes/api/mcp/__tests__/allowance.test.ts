@@ -26,6 +26,8 @@ vi.mock('#lib/server/mcp/keys.ts', () => ({
 	recordMcpClient: vi.fn()
 }));
 
+vi.mock('#lib/server/mcp/oauth/grants.ts', () => ({ verifyAccessToken: vi.fn() }));
+
 vi.mock('#lib/server/mcp/call.ts', () => ({ callTool: (...a: unknown[]) => callTool(...a) }));
 
 vi.mock('#lib/server/billing/require-mcp-allowance.ts', () => ({

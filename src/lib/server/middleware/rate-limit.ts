@@ -236,6 +236,28 @@ export const mcpRateLimiter = new RateLimiter({
 });
 
 /**
+ * Apps signing in to the MCP server: registering, trading a code, refreshing.
+ * Keyed on the address, since nobody is signed in yet. Loose, because a hosted
+ * assistant calls for all its users from a few addresses; what these calls
+ * check is a 256-bit secret, so this is about load and not about guessing.
+ */
+export const oauthRateLimiter = new RateLimiter({
+	name: 'mcp_oauth',
+	maxTokens: 120,
+	refillRate: 2
+});
+
+/**
+ * Consent pages opened, keyed on the account. Opening one can make our server
+ * fetch the address in the link (`mcp/oauth/client-document.ts`).
+ */
+export const oauthConsentRateLimiter = new RateLimiter({
+	name: 'mcp_oauth_consent',
+	maxTokens: 20,
+	refillRate: 0.2
+});
+
+/**
  * Reports of a public blog post, keyed on the reporter's address by the
  * caller. Anyone may report, signed in or not, which is what makes it worth
  * a limit: a script filing reports in a loop would bury the real ones in the
