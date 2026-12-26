@@ -23,6 +23,7 @@ import {
 	profile_document_projects,
 	profile_field_variant_templates,
 	profile_field_variants,
+	profile_tokens,
 	profile_version_extensions,
 	profile_version_overrides,
 	profile_version_skill_words,
@@ -39,6 +40,8 @@ import {
 	work_experience_technologies,
 	work_experiences
 } from '#lib/server/db/schema.ts';
+import { withAnonymous } from '#lib/resume-anonymity.ts';
+import { isAnonymousChain } from '#lib/server/profile/anonymity.ts';
 import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 import type { ArchiveBrings } from './profile';
 
@@ -298,8 +301,34 @@ async function readAbout(name: AboutTable, profileId: number): Promise<About[]> 
 	);
 }
 
+/** Every version of the profile, with what it builds on. */
+async function readVersions(profileId: number) {
+	const versions = await dbDirect
+		.select({
+			id: profile_versions.id,
+			slug: profile_versions.slug,
+			applicationId: profile_versions.application_id,
+			toggles: profile_versions.toggles
+		})
+		.from(profile_versions)
+		.where(eq(profile_versions.profile_id, profileId));
+	const ids = versions.map((v) => v.id);
+	const links = ids.length
+		? await dbDirect
+				.select()
+				.from(profile_version_extensions)
+				.where(inArray(profile_version_extensions.extender_id, ids))
+		: [];
+	return versions.map((v) => ({
+		...v,
+		extension_links: links.filter((link) => link.extender_id === v.id)
+	}));
+}
+
 /** What stays through a replace, with every row it names still under its old id. */
 export interface KeptWork {
+	/** The versions made for an application, and whether each printed without a name. */
+	versions: { id: number; toggles: unknown; anonymous: boolean }[];
 	rows: KnownRow[];
 	about: Partial<Record<AboutTable, About[]>>;
 	overrides: (typeof profile_version_overrides.$inferSelect)[];
@@ -315,18 +344,10 @@ export interface KeptWork {
  * Read it, before anything is deleted: everything the archive does not bring.
  */
 export async function readKeptWork(profileId: number, brings: ArchiveBrings): Promise<KeptWork> {
-	const versions = await dbDirect
-		.select({
-			id: profile_versions.id,
-			slug: profile_versions.slug,
-			applicationId: profile_versions.application_id
-		})
-		.from(profile_versions)
-		.where(eq(profile_versions.profile_id, profileId));
+	const versions = await readVersions(profileId);
 	const slugOf = new Map(versions.map((v) => [v.id, v.applicationId === null ? v.slug : null]));
-	const kept = brings.applications
-		? []
-		: versions.filter((v) => v.applicationId !== null).map((v) => v.id);
+	const keptVersions = brings.applications ? [] : versions.filter((v) => v.applicationId !== null);
+	const kept = keptVersions.map((v) => v.id);
 
 	const [profile] = await dbDirect
 		.select({
@@ -341,13 +362,13 @@ export async function readKeptWork(profileId: number, brings: ArchiveBrings): Pr
 		if (!brings[name]) about[name] = await readAbout(name, profileId);
 	}
 
-	const extensions = kept.length
-		? await dbDirect
-				.select()
-				.from(profile_version_extensions)
-				.where(inArray(profile_version_extensions.extender_id, kept))
-		: [];
+	const extensions = keptVersions.flatMap((v) => v.extension_links);
 	return {
+		versions: keptVersions.map(({ id, toggles }) => ({
+			id,
+			toggles,
+			anonymous: isAnonymousChain(versions, id)
+		})),
 		rows: await knownRows(profileId),
 		about,
 		overrides: kept.length
@@ -396,6 +417,41 @@ export async function detachDocuments(profileId: number): Promise<void> {
 		.update(profile_document_projects)
 		.set({ work_experience_id: null, work_experience_project_id: null, side_project_id: null })
 		.where(eq(profile_document_projects.profile_id, profileId));
+}
+
+/**
+ * Nobody but the applicant opens a kept version until they say so again.
+ *
+ * It prints the archive's rows now, and a choice to leave one out is gone when
+ * its row was not found, so an open link could show what was held back. Its
+ * links go, as they do with a replaced version, and so does its place as the
+ * profile's public one. And one that printed without a name because of a
+ * version it built on says so itself, when that version is not there or no
+ * longer does.
+ */
+async function closeKeptVersions(profileId: number, kept: KeptWork['versions']): Promise<void> {
+	if (kept.length === 0) return;
+	const ids = kept.map((v) => v.id);
+	await dbDirect.delete(profile_tokens).where(inArray(profile_tokens.profile_version, ids));
+	for (const key of [
+		'public_resume_version_id',
+		'public_cv_version_id',
+		'public_portfolio_version_id'
+	] as const) {
+		await dbDirect
+			.update(profiles)
+			.set({ [key]: null })
+			.where(and(eq(profiles.id, profileId), inArray(profiles[key], ids)));
+	}
+
+	const now = await readVersions(profileId);
+	for (const { id, toggles, anonymous } of kept) {
+		if (!anonymous || isAnonymousChain(now, id)) continue;
+		await dbDirect
+			.update(profile_versions)
+			.set({ toggles: withAnonymous(toggles, true) })
+			.where(eq(profile_versions.id, id));
+	}
 }
 
 /** Point it at the rows the archive brought, once they are all there. */
@@ -468,6 +524,8 @@ export async function relinkKeptWork(profileId: number, kept: KeptWork): Promise
 			.insert(profile_version_extensions)
 			.values({ extender_id: extenderId, extended_id: extendedId });
 	}
+	await closeKeptVersions(profileId, kept.versions);
+
 	// Which version tailoring starts from. What is public is not put back: the
 	// archive's version of that name may show what the replaced one did not.
 	const bases = {

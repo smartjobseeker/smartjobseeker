@@ -423,11 +423,12 @@
 					<div class="rounded-lg border border-amber-200 bg-amber-50 p-3">
 						<p class="text-xs text-amber-800">
 							The CV content of {selectedProfileName || 'the selected profile'} — its experience, projects,
-							skills and CV versions — is deleted and replaced by the archive, and share links to those
-							versions stop working. Uploaded documents and templates are replaced only when the archive
-							has them. A full-account archive replaces applications, stories and cheat sheets too; a
-							profile-only one leaves them alone, with the CVs made for your applications. Salary expectations
-							and job search settings are never touched here. This cannot be undone.
+							skills and CV versions — is deleted and replaced by the archive. All share links to your
+							CVs stop working, and you choose your public CV again. Uploaded documents and templates
+							are replaced only when the archive has them. A full-account archive replaces applications,
+							stories and cheat sheets too; a profile-only one leaves them alone, with the CVs made for
+							your applications. Salary expectations and job search settings are never touched here. This
+							cannot be undone.
 						</p>
 					</div>
 				{/if}

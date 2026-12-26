@@ -17,6 +17,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** Tables named in a delete()/insert(), in call order. */
 const deleted: string[] = [];
+/** What a select finds in a table, until something is deleted from it. */
+const stored: Record<string, Record<string, unknown>[]> = {};
+const updated: Record<string, unknown>[] = [];
 /** The condition each delete of `profile_versions` had. */
 const versionsDeleted: string[] = [];
 const inserted: { table: string; values: Record<string, unknown> }[] = [];
@@ -47,6 +50,7 @@ const TABLES = [
 	'side_project_technologies',
 	'profile_versions',
 	'profile_version_extensions',
+	'profile_tokens',
 	'profile_version_overrides',
 	'profile_version_skill_words',
 	'profile_field_variant_templates',
@@ -179,6 +183,7 @@ vi.mock('#lib/server/db/index.ts', () => {
 			query,
 			delete: (t: { __table: string }) => {
 				deleted.push(t.__table);
+				delete stored[t.__table];
 				const done = chain([]);
 				// Which rows, where a table is not cleared whole.
 				done.where = (condition: unknown) => {
@@ -187,14 +192,19 @@ vi.mock('#lib/server/db/index.ts', () => {
 				};
 				return done;
 			},
-			select: () => chain([]),
+			select: () => ({ from: (t: { __table: string }) => chain(stored[t.__table] ?? []) }),
 			insert: (t: { __table: string }) => ({
 				values: (values: Record<string, unknown>) => {
 					inserted.push({ table: t.__table, values });
 					return chain([{ id: 1 }]);
 				}
 			}),
-			update: () => chain([])
+			update: () => ({
+				set: (values: Record<string, unknown>) => {
+					updated.push(values);
+					return chain([]);
+				}
+			})
 		}
 	};
 });
@@ -241,6 +251,8 @@ describe('overwrite import at profile scope', () => {
 		inserted.length = 0;
 		certificateFileCalls.length = 0;
 		versionsDeleted.length = 0;
+		updated.length = 0;
+		for (const table of Object.keys(stored)) delete stored[table];
 		cleared.length = 0;
 	});
 
@@ -305,6 +317,22 @@ describe('overwrite import at profile scope', () => {
 
 		expect(versionsDeleted).toHaveLength(1);
 		expect(versionsDeleted[0]).toContain('"op":"isNull"');
+	});
+
+	it('closes them to everyone else, and keeps a nameless one nameless', async () => {
+		// Nameless through the library version it builds on, which is replaced.
+		stored.profile_versions = [
+			{ id: 7, slug: 'for-a-job', applicationId: 42, toggles: ['compact'] },
+			{ id: 5, slug: 'nameless', applicationId: null, toggles: ['anonymous'] }
+		];
+		stored.profile_version_extensions = [{ extender_id: 7, extended_id: 5 }];
+
+		await importExportData(profileExport(), 'u1', { overwriteProfileId: 1 });
+
+		expect(deleted).toContain('profile_tokens');
+		expect(updated).toContainEqual({ public_resume_version_id: null });
+		expect(updated).toContainEqual({ public_cv_version_id: null });
+		expect(updated).toContainEqual({ toggles: ['compact', 'anonymous'] });
 	});
 
 	it('clears documents and templates only for an archive that has them', async () => {
