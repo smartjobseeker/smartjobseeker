@@ -144,18 +144,23 @@
 	</div>
 {/if}
 
-{#if versions.newerDraft}
-	<p class="text-sm text-[var(--dash-text-secondary)]">
-		Version {versions.newerDraft.text} is {versions.newerDraft.mark}, so that is your {applyNoun} now.
-		Version {versions.newerDraft.draft}
-		is a newer draft.
-	</p>
-{:else if versions.waiting.length && versions.live}
+{#if versions.waiting.length && versions.live}
 	<p class="text-sm text-[var(--dash-text-secondary)]">
 		{versions.writer} wrote version {versions.entryVersionNums[
 			versions.indexOf({ id: Math.max(...versions.waiting) })
 		]}. Your {applyNoun}
 		is still version {versions.entryVersionNums[versions.indexOf(versions.live)]} until you use it.
+	</p>
+{:else if versions.newerDraft}
+	<p class="text-sm text-[var(--dash-text-secondary)]">
+		Version {versions.newerDraft.text} is {versions.newerDraft.mark}, so that is your {applyNoun} now.
+		Version {versions.newerDraft.draft}
+		is a newer draft.
+	</p>
+{:else if versions.reopened}
+	<p class="text-sm text-[var(--dash-text-secondary)]">
+		Version {versions.reopened.was} was final. Your {applyNoun} is version {versions.reopened.now} now,
+		a draft until you mark it as final.
 	</p>
 {/if}
 

@@ -540,13 +540,30 @@ describe('ConversationTimeline marks', () => {
 		expect(button('Save')).toBeTruthy();
 	});
 
-	it('does not offer "Use" beside a final text, which only a new final changes', () => {
-		renderTimeline(marked({ final: true }, { type: 'agent_revision', waiting: true }), {
-			onMarkVersion: vi.fn()
-		});
+	it('offers "Use" beside a final text, which stays the text until then', () => {
+		const theirs = { type: 'agent_revision' as const, waiting: true, undecided: true };
+		renderTimeline(marked({ final: true }, theirs), { onMarkVersion: vi.fn() });
+		expect(button('Use as answer')).toBeTruthy();
+		expect(screen.getByText(/Your answer is still version 1 until you use it/)).toBeTruthy();
+	});
+
+	it('does not offer "Use" beside a sent text, which only a new final changes', () => {
+		const theirs = { type: 'agent_revision' as const, waiting: true, undecided: true };
+		renderTimeline(marked({ sentOn: '2026-12-24' }, theirs), { onMarkVersion: vi.fn() });
 		expect(button('Use as answer')).toBeNull();
 		expect(button('Mark as final')).toBeTruthy();
-		expect(screen.getByText(/Version 1 is final, so that is your answer now/)).toBeTruthy();
+		expect(screen.getByText(/Version 1 is sent, so that is your answer now/)).toBeTruthy();
+	});
+
+	it('says that a text is a draft again once the user went on after a final version', () => {
+		const said = () => screen.queryByText(/Version 1 was final\. Your answer is version 2 now/);
+		const { unmount } = renderTimeline(marked({ wasFinal: true }, {}), { onMarkVersion: vi.fn() });
+		expect(said()).toBeTruthy();
+		expect(screen.queryByText('Final')).toBeNull();
+		unmount();
+
+		renderTimeline(marked({ wasFinal: true }, { final: true }), { onMarkVersion: vi.fn() });
+		expect(said()).toBeNull();
 	});
 
 	it('keeps a sent version: no delete from there back, and an edit is added after it', async () => {

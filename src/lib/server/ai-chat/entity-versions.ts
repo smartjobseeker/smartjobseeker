@@ -23,6 +23,7 @@ import {
 	gte,
 	inArray,
 	isNotNull,
+	lt,
 	lte,
 	max,
 	ne,
@@ -85,6 +86,7 @@ export type ConversationEntry = {
 	date: Date | null;
 	/** The marks of a letter's or an answer's version; see $lib/texts/text-marks.ts. */
 	final?: boolean;
+	wasFinal?: boolean;
 	/** YYYY-MM-DD */
 	sentOn?: string | null;
 	waiting?: boolean;
@@ -237,6 +239,7 @@ export async function buildConversation(
 			...(vt.marks
 				? {
 						final: vt.table.final,
+						was_final: vt.table.was_final,
 						sent_on: vt.table.sent_on,
 						waiting: vt.table.waiting,
 						undecided: vt.table.undecided
@@ -261,6 +264,7 @@ export async function buildConversation(
 			userRequest: v.user_request,
 			date: v.date_created,
 			...(v.final ? { final: true } : {}),
+			...(v.was_final ? { wasFinal: true } : {}),
 			...(v.sent_on ? { sentOn: v.sent_on } : {}),
 			...(v.waiting ? { waiting: true } : {}),
 			...(v.undecided ? { undecided: true } : {}),
@@ -618,8 +622,61 @@ export async function recordVersion(
 	if (v.aiChatId && content) {
 		scoreGeneration(v.aiChatId, 'version_used', versionScoreKey(vt, row.id), false);
 	}
-	if (content) await syncLiveText(vt, v.entityId);
+	if (content) {
+		if (!undecided) await reopenFinal(vt, v.entityId, row.id);
+		await syncLiveText(vt, v.entityId);
+	}
 	return { id: row.id, waiting };
+}
+
+/** Whether a version of this text went out. `wentOut` ($lib/texts/text-marks.ts) is the same for a page. */
+const anySent = (vt: VersionBinding, entityId: number): SQL =>
+	sql`exists (select 1 from ${vt.table} where ${vt.fk} = ${entityId} and ${vt.table.sent_on} is not null)`;
+
+/**
+ * The applicant wrote or used `versionId` after the final version, so that one was
+ * not the last word: the text is a draft again, and says the new one. Not once a
+ * version was sent ($lib/texts/text-marks.ts). The caller syncs the text.
+ *
+ * It no longer waits either, where an AI wrote it: they had chosen it.
+ */
+export async function reopenFinal(
+	vt: VersionBinding,
+	entityId: number,
+	versionId: number
+): Promise<void> {
+	if (!vt.marks) return;
+	await db
+		.update(vt.table)
+		.set({ final: false, was_final: true, waiting: false })
+		.where(
+			and(
+				eq(vt.fk, entityId),
+				eq(vt.table.final, true),
+				lt(vt.id, versionId),
+				sql`not ${anySent(vt, entityId)}`
+			)
+		);
+}
+
+/**
+ * Undo `reopenFinal` when what came after the final version is gone, or waits
+ * again. The caller syncs the text.
+ */
+export async function restoreFinal(vt: VersionBinding, entityId: number): Promise<void> {
+	if (!vt.marks) return;
+	await db
+		.update(vt.table)
+		.set({ final: true, was_final: false })
+		.where(
+			and(
+				eq(vt.fk, entityId),
+				eq(vt.table.was_final, true),
+				sql`${vt.id} = (select max(${vt.id}) from ${vt.table} where ${vt.fk} = ${entityId} and ${canBeText(vt)})`,
+				sql`not exists (select 1 from ${vt.table} where ${vt.fk} = ${entityId} and ${vt.table.final})`,
+				sql`not ${anySent(vt, entityId)}`
+			)
+		);
 }
 
 /**
@@ -732,6 +789,7 @@ async function removeVersions(
 		unversioned = row?.text ?? null;
 	}
 	await remove();
+	await restoreFinal(vt, entityId);
 	if (unversioned?.trim()) await ensureBaselineVersion(vt, entityId, unversioned);
 	else await syncLiveText(vt, entityId, { emptied: true });
 }
@@ -958,6 +1016,7 @@ export async function trimVersionsFrom(
 
 	const aiChatId = await latestAiChat(vt, entityId);
 	const remainingContent = await latestContent(vt, entityId);
+	await restoreFinal(vt, entityId);
 	// With no version left the row keeps its text until the turn this makes room
 	// for has written one: that turn can fail.
 	await syncLiveText(vt, entityId);
@@ -1025,6 +1084,14 @@ export async function putVersionsBack(
 			await tx
 				.insert(vt.table)
 				.values(missing.map((row) => (marked && row.final ? { ...row, final: false } : row)));
+		}
+		// The one the removal made final again (`restoreFinal`).
+		const reopened = kept.filter((row) => row.was_final).map((row) => row.id);
+		if (reopened.length > 0) {
+			await tx
+				.update(vt.table)
+				.set({ final: false, was_final: true })
+				.where(and(inArray(vt.id, reopened), eq(vt.table.final, true)));
 		}
 	});
 	await syncLiveText(vt, entityId);
@@ -1111,7 +1178,7 @@ export async function deleteVersionEntry(
 					content: null,
 					ai_feedback: null,
 					ai_chat: null,
-					...(vt.marks ? { final: false } : {})
+					...(vt.marks ? { final: false, was_final: false } : {})
 				})
 				.where(and(eq(vt.fk, entityId), eq(vt.id, versionId)));
 		} else {

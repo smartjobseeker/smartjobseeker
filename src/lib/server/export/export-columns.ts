@@ -808,7 +808,13 @@ const TEXT_VERSION = {
 	ai_chat: false
 } as const;
 /** What a letter's and an answer's versions have besides: their marks. */
-const VERSION_MARK = { final: true, sent_on: true, waiting: true, undecided: true } as const;
+const VERSION_MARK = {
+	final: true,
+	was_final: true,
+	sent_on: true,
+	waiting: true,
+	undecided: true
+} as const;
 export const LETTER_VERSION_COLUMNS = {
 	...TEXT_VERSION,
 	...VERSION_MARK,

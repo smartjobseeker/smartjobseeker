@@ -64,6 +64,7 @@ vi.mock('drizzle-orm', () => ({
 	eq: (c: unknown, v: unknown) => ({ eq: [c, v] }),
 	gt: (c: unknown, v: unknown) => ({ gt: [c, v] }),
 	gte: (c: unknown, v: unknown) => ({ gte: [c, v] }),
+	lt: (c: unknown, v: unknown) => ({ lt: [c, v] }),
 	lte: (c: unknown, v: unknown) => ({ lte: [c, v] }),
 	isNotNull: (c: unknown) => ({ isNotNull: c }),
 	ne: (c: unknown, v: unknown) => ({ ne: [c, v] }),

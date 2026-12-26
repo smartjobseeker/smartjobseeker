@@ -64,6 +64,16 @@ export function timelineVersions(host: TimelineHost) {
 			: null;
 	});
 
+	// The version that was final until the user went on after it.
+	const reopened = $derived.by(() => {
+		if (!live || live.final || live.sent_on) return null;
+		const was = host.conversation.findLastIndex((e) => e.wasFinal);
+		const at = indexOf(live);
+		return was !== -1 && was < at
+			? { was: entryVersionNums[was], now: entryVersionNums[at] }
+			: null;
+	});
+
 	// What an AI wrote that the user has not said yes to, and the version a change or a
 	// review is of. That can be one of the assistant's own, never a connected app's.
 	const waiting = $derived(waitingVersions(marked).map((v) => v.id));
@@ -162,6 +172,9 @@ export function timelineVersions(host: TimelineHost) {
 		},
 		get newerDraft() {
 			return newerDraft;
+		},
+		get reopened() {
+			return reopened;
 		},
 		get waiting() {
 			return waiting;

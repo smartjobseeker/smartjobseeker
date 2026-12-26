@@ -2,7 +2,7 @@
  * Setting the marks on the versions of a letter or an answer: final and sent.
  * What they mean is in `$lib/texts/text-marks.ts`.
  */
-import { and, asc, eq, gt, inArray, isNull, ne, or } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, ne, or } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { application_letters, application_questions } from '#lib/server/db/schema.ts';
 import {
@@ -11,18 +11,15 @@ import {
 	LETTER_VERSIONS,
 	QUESTION_VERSIONS,
 	readVersion,
+	reopenFinal,
+	restoreFinal,
 	scoreVersionUse,
 	syncLiveText,
 	type VersionBinding
 } from '#lib/server/ai-chat/entity-versions.ts';
 import { today } from '#lib/application-records.ts';
 import { letterLabel } from '#lib/texts/letter-label.ts';
-import {
-	APP_SOURCE,
-	liveVersion,
-	type TrailVersion,
-	type VersionMark
-} from '#lib/texts/text-marks.ts';
+import { liveVersion, type TrailVersion, type VersionMark } from '#lib/texts/text-marks.ts';
 import { sameText } from '#lib/utils/same-text.ts';
 
 /** The versions of a text that hold one, with their marks, oldest first. */
@@ -55,8 +52,8 @@ export async function setFinalVersion(
 	await db.transaction(async (tx) => {
 		await tx
 			.update(vt.table)
-			.set({ final: false })
-			.where(and(eq(vt.fk, entityId), eq(vt.table.final, true)));
+			.set({ final: false, was_final: false })
+			.where(and(eq(vt.fk, entityId), or(eq(vt.table.final, true), eq(vt.table.was_final, true))));
 		if (versionId !== null) {
 			await tx
 				.update(vt.table)
@@ -70,14 +67,14 @@ export async function setFinalVersion(
 /**
  * The applicant chose this version, so it is no longer an AI's word for theirs. An
  * AI's version after it was there to choose too and was not, so the next change
- * starts from this one (`workingVersion`). It stays on offer in the timeline.
+ * starts from this one (`workingVersion`). It stays on offer in the timeline, but
+ * not beside a final version (`waitingVersions`).
  */
 async function decide(vt: VersionBinding, entityId: number, versionId: number): Promise<void> {
-	const passedOver = and(gt(vt.id, versionId), ne(vt.table.source, APP_SOURCE));
 	await db
 		.update(vt.table)
 		.set({ undecided: false })
-		.where(and(eq(vt.fk, entityId), or(eq(vt.id, versionId), passedOver)));
+		.where(and(eq(vt.fk, entityId), gte(vt.id, versionId)));
 }
 
 /**
@@ -133,7 +130,7 @@ export async function markVersion(
 			.update(vt.table)
 			.set(
 				mark === 'draft'
-					? { final: false }
+					? { final: false, was_final: false }
 					: mark === 'accepted'
 						? { waiting: false }
 						: mark === 'sent'
@@ -143,6 +140,7 @@ export async function markVersion(
 								{ sent_on: null, undecided: false }
 			)
 			.where(and(eq(vt.fk, entityId), eq(vt.id, version.id)));
+		if (mark === 'accepted') await reopenFinal(vt, entityId, version.id);
 		await syncLiveText(vt, entityId);
 	}
 	if (mark === 'final' || mark === 'sent') scoreVersionUse(vt, entityId, version.content);
@@ -160,8 +158,8 @@ export async function markVersion(
 
 /**
  * Take back that a version became the text on an approval: it waits again, and the
- * text says what it did. Refused when that is no longer what it says, since then
- * there is nothing of the approval left to take back.
+ * text says what it did, final again if it was. Refused when that is no longer what
+ * it says, since then there is nothing of the approval left to take back.
  */
 export async function unuseVersion(
 	vt: VersionBinding,
@@ -183,6 +181,7 @@ export async function unuseVersion(
 		.update(vt.table)
 		.set({ waiting: true, undecided: true })
 		.where(and(eq(vt.fk, entityId), eq(vt.id, versionId)));
+	await restoreFinal(vt, entityId);
 	await syncLiveText(vt, entityId, { emptied: true });
 }
 

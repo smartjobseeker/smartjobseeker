@@ -28,8 +28,9 @@
  * On a key that asks before every change, and past the hourly limit, the version
  * is a request instead (`mcp/requests.ts`). The applicant reads the whole text on
  * that card, next to what it says now, so their yes makes it the text: asking for
- * a second one on the text's own page was two approvals of one thing. A letter or
- * an answer that is final or sent only gets the version, and the card says so.
+ * a second one on the text's own page was two approvals of one thing. A final letter
+ * or answer is a draft again then, as when they press "Use" on its page. One that was
+ * sent only gets the version, and the card says so.
  * What the card showed as the old text is checked again when they approve.
  *
  * ## Generated, for the reason the profile sections are
@@ -81,7 +82,7 @@ import {
 } from '#lib/server/texts/profile-texts.ts';
 import { parseStarMarkdown, serializeStarMarkdown } from '#lib/interview/star.ts';
 import { unuseVersion } from '#lib/server/texts/version-marks.ts';
-import { markedEntries, textStatus, waitingVersions } from '#lib/texts/text-marks.ts';
+import { markedEntries, textStatus, waitingVersions, wentOut } from '#lib/texts/text-marks.ts';
 import { sameText } from '#lib/utils/same-text.ts';
 import type {
 	CapabilityActor,
@@ -161,6 +162,7 @@ async function currentState(
 		marks: !!row.marks,
 		committed,
 		...(marks ? { status: textStatus(committed, marks.get(target.id) ?? []) } : {}),
+		...(marks && wentOut(marks.get(target.id) ?? []) ? { went_out: true } : {}),
 		...(waiting ? { waiting_text: waiting } : {}),
 		...(working && trail?.working?.id !== trail?.latest?.id ? { draft_text: working } : {})
 	};
@@ -180,9 +182,11 @@ function approvalImage(
 	if (!context?.approval) return {};
 	const { stored } = context.approval;
 	if (stored && !(field in stored)) return stored;
-	return current.status === 'final' || current.status === 'sent'
-		? { status: current.status }
-		: { [field]: typeof current.committed === 'string' ? current.committed : '' };
+	if (current.went_out) return { status: current.status };
+	return {
+		[field]: typeof current.committed === 'string' ? current.committed : '',
+		...(current.status === 'final' ? { status: 'final' } : {})
+	};
 }
 
 /**
@@ -431,14 +435,20 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 				? { ...image, ...(await textPartsImage(def, target.id, actor.profileId)) }
 				: image;
 		},
-		// The text it would replace. One that has been marked final or sent since has
-		// none, which counts as changed too.
+		// The text it would replace. One that has been sent since has none, which counts
+		// as changed too.
 		guardedKeys: [content],
 		// A version is the complete text, so asking again is other wording for it.
 		waitingRequests: 'replace',
 
 		approvalNote: (previous) => {
 			if (content in previous) {
+				if (previous.status === 'final') {
+					return (
+						`Approving makes this the ${def.noun}, in place of the version you marked final. ` +
+						`It is a draft again until you mark this one.`
+					);
+				}
 				return previous[content]
 					? `Approving makes this the ${def.noun}, in place of what it says now.`
 					: `Approving makes this the ${def.noun}, which is empty now.`;

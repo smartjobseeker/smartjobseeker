@@ -8,7 +8,10 @@ import {
 	workingVersion
 } from '../text-marks';
 
-const v = (id: number, marks: { final?: boolean; sent_on?: string; waiting?: boolean } = {}) => ({
+const v = (
+	id: number,
+	marks: { final?: boolean; sent_on?: string; waiting?: boolean; undecided?: boolean } = {}
+) => ({
 	id,
 	waiting: false,
 	...marks
@@ -59,10 +62,20 @@ describe('a version an AI wrote', () => {
 		expect(waitingVersions([v(1), v(2, { ...waits, final: true })])).toEqual([]);
 	});
 
-	it('is not offered once the user wrote on, or beside a final or sent text', () => {
-		expect(waitingVersions([v(1), v(2, waits), v(3)])).toEqual([]);
+	it('is offered beside a final text, unless it was there when they marked that one', () => {
+		const newer = { ...waits, undecided: true };
+		expect(ids(waitingVersions([v(1, { final: true }), v(2, newer)]))).toEqual([2]);
 		expect(waitingVersions([v(1, { final: true }), v(2, waits)])).toEqual([]);
-		expect(waitingVersions([v(1, { sent_on: '2026-12-24' }), v(2, waits)])).toEqual([]);
+	});
+
+	it('is not offered once the user wrote on, or a version was sent', () => {
+		const newer = { ...waits, undecided: true };
+		expect(waitingVersions([v(1), v(2, newer), v(3)])).toEqual([]);
+		expect(waitingVersions([v(1, { sent_on: '2026-12-24' }), v(2, newer)])).toEqual([]);
+		// Also behind a later final one: using it would put the sent text back.
+		expect(
+			waitingVersions([v(1, { sent_on: '2026-12-24' }), v(2, { final: true }), v(3, newer)])
+		).toEqual([]);
 	});
 });
 

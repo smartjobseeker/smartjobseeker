@@ -465,8 +465,19 @@ describe('a version the applicant approves', () => {
 		expect(setStory).toHaveBeenCalledWith(8, 12, expect.stringContaining('It broke.'));
 	});
 
-	it.each(['final', 'sent'])('only joins the timeline of one marked %s', async (status) => {
-		const current = { ...draft, status };
+	it('takes the place of a final one, which the request says', async () => {
+		const current = { ...draft, status: 'final' };
+		const stored = await letterVerb.beforeImage!(LETTER, current, ACTOR, fields, filing);
+		expect(stored).toEqual({ letter_content: 'old', status: 'final' });
+		expect(letterVerb.approvalNote!(stored)).toMatch(/the version you marked final.*draft again/);
+		expect(letterVerb.canRevert!(stored)).toBe(true);
+
+		await letterVerb.apply(LETTER, fields, current, ACTOR, approving(stored));
+		expect(recordVersion.mock.calls[0][1].approved).toBe(true);
+	});
+
+	it.each(['final', 'sent'])('only joins the timeline once one was sent (%s)', async (status) => {
+		const current = { ...draft, status, went_out: true };
 		const stored = await letterVerb.beforeImage!(LETTER, current, ACTOR, fields, filing);
 		expect(stored).toEqual({ status });
 		expect(letterVerb.approvalNote!(stored)).toContain(`marked ${status}`);

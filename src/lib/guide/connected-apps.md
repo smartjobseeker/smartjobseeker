@@ -72,13 +72,13 @@ since not every app tells us. Each one shows which app last used it, and when.
 A connected app can write a **new version** of a cover letter, answer, story or
 cheat sheet, or start a new empty one. Your earlier versions stay, and you pick the
 one you want: what an app writes waits on the text's page until you press **Use**.
-If you marked a letter or an answer final or sent, press **Mark as final** on the
-new version instead. Only a letter or an answer that is still empty takes it right
+If a letter or an answer was already sent, press **Mark as final** on the new version
+instead. Only a letter or an answer that is still empty takes it right
 away, as a draft.
 
 An app that has to ask before changing sends the new version to Recent Changes
 instead. **Apply** there makes it your text at once, and Undo puts the old one
-back. On a letter or an answer you marked final or sent, it only adds the version.
+back. On a letter or an answer that was already sent, it only adds the version.
 
 An app can also record that you sent an application. A draft that an AI wrote and
 you never used is not marked as sent then: the text's page asks you whether it

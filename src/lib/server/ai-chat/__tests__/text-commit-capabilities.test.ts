@@ -474,10 +474,10 @@ describe('a letter, whose versions are marked final', () => {
 		];
 		const state = await stateFor('use_letter_version');
 		const before = await letter.beforeImage!(SHEET, state, ACTOR, ask);
-		// Marking 4 final settles 4, and 5 which it was chosen over.
-		expect(before.undecided_version_ids).toEqual([4, 5]);
+		// Marking 4 final settles 4, and the two it was chosen over.
+		expect(before.undecided_version_ids).toEqual([4, 5, 6]);
 
 		await letter.revert!(SHEET, before, ACTOR);
-		expect(marking.leaveUndecided.mock.calls[0].slice(1)).toEqual([62, [4, 5]]);
+		expect(marking.leaveUndecided.mock.calls[0].slice(1)).toEqual([62, [4, 5, 6]]);
 	});
 });

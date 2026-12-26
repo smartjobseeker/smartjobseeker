@@ -7,9 +7,16 @@
  * the final version, else the last one sent, else the newest. So a text always
  * says something once it has a version, and taking a mark away never empties it.
  *
- * What the applicant types is the text. A version an AI wrote, the app's own or a
- * connected one, waits instead when the text said something already: it is not the
- * text until the applicant uses it. A mark they set on it counts as that, for as
+ * What the applicant types is the text, also after a final version: writing on says
+ * it was not the last word, so the mark goes and the text is a draft again. `was_final`
+ * remembers which version had it, for the page to say so and for a delete of what came
+ * after to give it back (`reopenFinal`, `restoreFinal` in entity-versions.ts). Once a
+ * version was sent none of this happens: what the employer has stays the text until
+ * they mark another one final.
+ *
+ * A version an AI wrote, the app's own or a connected one, waits instead when the text
+ * said something already: it is not the text until the applicant uses it, and a final
+ * version stays final until then. A mark they set on it counts as that, for as
  * long as it is there. An empty text takes a first draft at once, and that draft
  * stays `undecided` until they use, mark or replace it, so nothing records it as
  * sent on a connected app's word (`version-marks.ts`).
@@ -35,6 +42,8 @@ export interface MarkedVersion {
 	sent_on?: string | null;
 	/** Not optional: a query that leaves it out would show an unread version as the text. */
 	waiting: boolean | null | undefined;
+	/** An AI wrote it, and the applicant neither used it nor chose another over it. */
+	undecided?: boolean | null;
 }
 
 /** With what `workingVersion` asks besides. */
@@ -82,15 +91,21 @@ export function liveVersion<T extends MarkedVersion>(versions: readonly T[]): T 
 	);
 }
 
+/** Whether a version went out, after which only a mark set by hand changes the text. */
+export const wentOut = (versions: readonly MarkedVersion[]): boolean =>
+	versions.some((v) => !!v.sent_on);
+
 /**
  * The versions the applicant can still say yes to. One older than the text was
- * passed over, and beside a final or a sent text it takes a new "final" to change
- * what the text says, as for any draft.
+ * passed over, and so was one that was there when they marked another final. Once a
+ * version was sent it takes a new "final" to change what the text says.
  */
 export function waitingVersions<T extends MarkedVersion>(versions: readonly T[]): T[] {
+	if (wentOut(versions)) return [];
 	const live = liveVersion(versions);
-	if (live?.final || live?.sent_on) return [];
-	return versions.filter((v) => isUnread(v) && (!live || v.id > live.id));
+	return versions.filter(
+		(v) => isUnread(v) && (!live || (v.id > live.id && (!live.final || !!v.undecided)))
+	);
 }
 
 /** The timeline's entries that hold a text, as `liveVersion` and `textStatus` take them. */

@@ -296,6 +296,8 @@ export async function resolveOpenText(
 			usesOther: !!row.committed?.trim(),
 			marks: !!row.marks,
 			status: (current.status as TextStatus | undefined) ?? null,
+			wentOut: !!current.went_out,
+			waits: typeof current.draft_text === 'string',
 			requests,
 			rules: about.rules
 		})
@@ -328,6 +330,10 @@ interface OpenTextView {
 	marks: boolean;
 	/** Where it stands, for one with marks. */
 	status?: TextStatus | null;
+	/** A version was sent, so only a mark the user sets changes the text. */
+	wentOut?: boolean;
+	/** The version in view is the assistant's own, and waits for "Use". */
+	waits?: boolean;
 	requests: string[];
 	rules: WritingRules;
 }
@@ -338,8 +344,9 @@ export function renderOpenText(view: OpenTextView): string {
 	const { isNewest = true, status = null } = view;
 	const isMarked = status === 'final' || status === 'sent';
 	// Whether what they ask for now waits for "Use". On an empty text it does not.
-	const willWait = view.marks && view.usesOther && !isMarked;
-	const waitsNow = willWait && !view.inUse && view.version > 0;
+	const willWait = view.marks && view.usesOther && !view.wentOut;
+	// Beside a final version, one the user wrote or passed over has no "Use".
+	const waitsNow = willWait && !view.inUse && view.version > 0 && (!isMarked || !!view.waits);
 
 	const state = !text.trim()
 		? `### What it says now\n\nNothing yet: the ${noun} is empty.`
@@ -375,7 +382,10 @@ export function renderOpenText(view: OpenTextView): string {
 		? 'The user decides which one they use. '
 		: willWait
 			? `The ${noun} goes on saying what it says until the user presses "Use" on the version. ` +
-				`Asked for another change before that, start from the version you wrote last. `
+				`Asked for another change before that, start from the version you wrote last. ` +
+				(status === 'final'
+					? `They marked it final, and using a new version makes it a draft again. `
+					: '')
 			: isMarked
 				? `The ${noun} stays the version they marked ${status}, until they mark another one final. `
 				: `The ${noun} is empty, so this becomes its first draft at once. `;
