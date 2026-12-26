@@ -1,0 +1,61 @@
+/** A run somebody stops ends as stopped, and says so when it was the device's owner. */
+import { beforeEach, expect, it, vi } from 'vitest';
+import { getTableName, type SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
+
+const state = vi.hoisted(() => ({
+	updates: [] as { table: string; values: Record<string, unknown>; params: unknown[] }[],
+	stopped: [] as { taskId: number }[],
+	message: null as string | null
+}));
+
+vi.mock('#lib/server/db/index.ts', () => ({
+	dbDirect: {
+		query: { search_task_runs: { findFirst: async () => ({ error_message: state.message }) } },
+		update: (table: never) => ({
+			set: (values: Record<string, unknown>) => ({
+				where: (where: SQL) => {
+					const { params } = new PgDialect().sqlToQuery(where);
+					state.updates.push({ table: getTableName(table), values, params });
+					return { returning: async () => state.stopped };
+				}
+			})
+		})
+	}
+}));
+
+import { requestRunStop, STOPPED_BY_DEVICE_OWNER, stoppedMessage } from './stop-run';
+
+beforeEach(() => {
+	state.updates = [];
+	state.stopped = [{ taskId: 5 }];
+	state.message = null;
+});
+
+it('asks the run to stop, for the worker to end it', async () => {
+	expect(await requestRunStop(70, STOPPED_BY_DEVICE_OWNER)).toBe(true);
+	expect(state.updates[0]).toMatchObject({
+		table: 'search_task_runs',
+		values: { status: 'stopping', error_message: STOPPED_BY_DEVICE_OWNER },
+		params: [70, 'running', 'blocked']
+	});
+	expect(state.updates[1]).toMatchObject({
+		table: 'search_tasks',
+		values: { status: 'stopping' },
+		params: [5]
+	});
+});
+
+it('leaves a run alone that has ended, and its task', async () => {
+	state.stopped = [];
+	expect(await requestRunStop(70)).toBe(false);
+	expect(state.updates).toHaveLength(1);
+	expect(state.updates[0].values).toEqual({ status: 'stopping' });
+});
+
+it('keeps the reason for the final message, and nothing else that stood there', async () => {
+	state.message = STOPPED_BY_DEVICE_OWNER;
+	expect(await stoppedMessage(70, 'Cancelled by user')).toBe(STOPPED_BY_DEVICE_OWNER);
+	state.message = 'an older error';
+	expect(await stoppedMessage(70, 'Cancelled by user')).toBe('Cancelled by user');
+});

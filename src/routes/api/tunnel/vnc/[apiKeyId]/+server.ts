@@ -6,11 +6,8 @@ import {
 	requireAuth
 } from '#lib/server/utils/api-helpers.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
-import {
-	OPEN_BROWSER_TIMEOUT_MS,
-	tunnelControlFetchAs,
-	tunnelRefusalStatus
-} from '#lib/server/tunnel-control.ts';
+import { OPEN_BROWSER_TIMEOUT_MS, tunnelControlFetchAs } from '#lib/server/tunnel-control.ts';
+import { refusedToOpen } from '#lib/server/tunnel-refusal.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { search_tasks } from '#lib/server/db/schema.ts';
 import { eq } from 'drizzle-orm';
@@ -32,10 +29,6 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	// (shared, logged-in) browser. Defense in depth behind the hidden UI control.
 	refuseDemoBrowserControl(user);
 
-	if (!(await hasDeviceAccess(apiKeyId, user.id))) {
-		throw error(403, 'Not authorized for this device');
-	}
-
 	const body = (await request.json().catch(() => null)) as { taskId?: unknown } | null;
 	if (!Number.isSafeInteger(body?.taskId)) throw error(400, 'taskId is required');
 	const task = await db.query.search_tasks.findFirst({
@@ -45,6 +38,12 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	});
 	if (!task || task.profile.user_id !== user.id) throw error(404, 'Import task not found');
 
+	// Last, once the whole request is in: someone could start it, wait for the
+	// share to end, and then send the rest.
+	if (!(await hasDeviceAccess(apiKeyId, user.id))) {
+		throw error(403, 'Not authorized for this device');
+	}
+
 	try {
 		const viewer = { userId: user.id, profileId: task.profile_id };
 		const res = await tunnelControlFetchAs(viewer, `/vnc-token/${apiKeyId}`, {
@@ -53,8 +52,10 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 		});
 
 		if (!res.ok) {
-			const data = await res.json().catch(() => ({ error: 'Unknown error' }));
-			throw error(tunnelRefusalStatus(res.status, 500), data.error || 'Failed to create VNC token');
+			return await refusedToOpen(res, apiKeyId, {
+				status: 500,
+				message: 'Failed to create VNC token'
+			});
 		}
 
 		const { token } = await res.json();

@@ -16,6 +16,7 @@ import {
 	search_tasks
 } from '#lib/server/db/schema.ts';
 import { evaluateAuthBlock } from '#lib/server/import-tasks/auth-block.ts';
+import { stoppedMessage } from '#lib/server/import-tasks/stop-run.ts';
 import { getDesktopQueue, getFeedQueue } from '#lib/server/queue/scraper-queue.ts';
 import type { StatusUpdate } from '#lib/server/import-runs/run-status.ts';
 import { restartVerdict } from './restart-recovery.ts';
@@ -70,7 +71,9 @@ export async function handleRunJobFailed(
 		// crash path would leave `failure_kind` null and a task that only ever
 		// dies here would never be diagnosable.
 		const classified = isCancellation ? null : classify(error);
-		const statusMessage = isCancellation ? 'Stopped by user' : error.message.slice(0, 255);
+		const statusMessage = isCancellation
+			? await stoppedMessage(job.data.runId, 'Stopped by user')
+			: error.message.slice(0, 255);
 
 		await db
 			.update(search_task_runs)
@@ -158,11 +161,12 @@ export async function recoverStoppingRuns(): Promise<void> {
 				`⚠️  Auto-recovering stuck stopping run ${run.id} (search task ${run.search_task_id})`
 			);
 
+			const message = await stoppedMessage(run.id, 'Stop timed out');
 			await db
 				.update(search_task_runs)
 				.set({
 					status: 'cancelled',
-					error_message: 'Stop timed out',
+					error_message: message,
 					finished_at: new Date()
 				})
 				.where(eq(search_task_runs.id, run.id));
@@ -182,7 +186,7 @@ export async function recoverStoppingRuns(): Promise<void> {
 					.update(search_tasks)
 					.set({
 						status: 'idle',
-						status_message: 'Stop timed out',
+						status_message: message,
 						date_updated: new Date()
 					})
 					.where(eq(search_tasks.id, run.search_task.id));

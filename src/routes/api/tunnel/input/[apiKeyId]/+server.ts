@@ -22,13 +22,15 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	// Mouse and key events are the same control the live view gives.
 	refuseDemoBrowserControl(user);
 
+	const body = await request.json().catch(() => null);
+	if (!body) throw error(400, 'Invalid JSON body');
+
+	// Last, once the whole request is in: see the vnc route.
 	if (!(await hasDeviceAccess(apiKeyId, user.id))) {
 		throw error(403, 'Not authorized for this device');
 	}
 
 	try {
-		const body = await request.json();
-
 		const res = await tunnelControlFetchAs({ userId: user.id }, `/input/${apiKeyId}`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },

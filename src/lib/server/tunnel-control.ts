@@ -33,6 +33,12 @@ export const TUNNEL_CONTROL_HEADER = 'x-sjs-tunnel-control';
 export const TUNNEL_USER_HEADER = 'x-sjs-tunnel-user';
 export const TUNNEL_PROFILE_HEADER = 'x-sjs-tunnel-profile';
 
+/**
+ * On an answer without a picture: the device's owner took the browser back from
+ * this person.
+ */
+export const TUNNEL_TAKEN_BACK_HEADER = 'x-sjs-tunnel-taken-back';
+
 export interface TunnelViewer {
 	userId: string;
 	/** Needed to open the browser; watching it takes only the user. */

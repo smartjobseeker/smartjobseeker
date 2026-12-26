@@ -34,6 +34,7 @@ import {
 	sessions,
 	users
 } from '#lib/server/db/schema.ts';
+import { endDeviceTurn } from '#lib/server/tunnel-control.ts';
 
 export interface DemoCleanupResult {
 	linksExpired: number;
@@ -57,7 +58,10 @@ export async function cleanupExpiredDemoLinks(): Promise<DemoCleanupResult> {
 	if (demoUserIds.length > 0) {
 		// Force logout + stop scraping + block API for the minted demo users.
 		await db.delete(sessions).where(inArray(sessions.userId, demoUserIds));
-		await db.delete(device_shares).where(inArray(device_shares.shared_with, demoUserIds));
+		const unshared = await db
+			.delete(device_shares)
+			.where(inArray(device_shares.shared_with, demoUserIds))
+			.returning({ apiKeyId: device_shares.api_key_id, userId: device_shares.shared_with });
 		await db.delete(credential_shares).where(inArray(credential_shares.shared_with, demoUserIds));
 		const res = await db
 			.update(users)
@@ -65,6 +69,8 @@ export async function cleanupExpiredDemoLinks(): Promise<DemoCleanupResult> {
 			// Guard with is_demo so we never touch a real account by accident.
 			.where(and(inArray(users.id, demoUserIds), eq(users.is_demo, true)));
 		usersDeactivated = res.rowCount ?? 0;
+		// What they were watching closes with it.
+		for (const { apiKeyId, userId } of unshared) await endDeviceTurn(apiKeyId, userId);
 
 		// And the keys the demo account made while it could: a device key and a
 		// connected-app key authenticate on a bearer token and never see the

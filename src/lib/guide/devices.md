@@ -32,7 +32,10 @@ them straight from the list, without a link.
 Your accounts stay yours. A device keeps a separate browser profile for each
 person, and shows the browser to one person at a time: you see it while your own
 import runs or when you open it yourself, and so do they. While someone else has
-it open, your import waits until they're done. They do use your internet
+it open, your import waits until they're done. It's your device, so you can take
+the browser back at any time: choose **Open Browser** on an import of yours, then
+**Take over**. That closes it for the other person, or stops their import if one
+is running, and they're told you did. They do use your internet
 connection, so share with people you trust.
 
 ## Fair-use limits

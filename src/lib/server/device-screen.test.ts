@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { screenStream } from './device-screen.ts';
+import { screenStream, TAKEN_BACK } from './device-screen.ts';
 
 const A = Buffer.from('picture A');
 const B = Buffer.from('picture B');
@@ -18,6 +18,19 @@ function pictures(text: string): string[] {
 }
 
 describe('screenStream', () => {
+	it('says that the owner of the device took the browser back', async () => {
+		const answers = [A, TAKEN_BACK, TAKEN_BACK] as const;
+		let asked = 0;
+		const text = await readAll(
+			screenStream(1, 'user-1', {
+				everyMs: 1,
+				lifetimeMs: 50,
+				fetchFrame: async () => answers[Math.min(asked++, 2)]
+			})
+		);
+		expect(text).toContain('event: nothing\ndata: taken-back\n\n');
+	});
+
 	it('sends each new picture once, skipping repeats, empty answers and failures', async () => {
 		const answers: Array<Buffer | null | Error> = [A, A, null, new Error('tunnel down'), B, B, A];
 		let asked = 0;

@@ -9,8 +9,8 @@ class FakeSource {
 	onopen: (() => void) | null = null;
 	onmessage: ((e: { data: string }) => void) | null = null;
 	onerror: (() => void) | null = null;
-	readonly named: Record<string, () => void> = {};
-	addEventListener(name: string, listener: () => void) {
+	readonly named: Record<string, (e: { data: string }) => void> = {};
+	addEventListener(name: string, listener: (e: { data: string }) => void) {
 		this.named[name] = listener;
 	}
 	constructor(readonly url: string) {
@@ -68,8 +68,9 @@ describe('followScreen', () => {
 	it('passes on that there is nothing to show', () => {
 		const onNothing = vi.fn();
 		const stop = followScreen(7, false, () => {}, onNothing);
-		FakeSource.all[0].named.nothing();
-		expect(onNothing).toHaveBeenCalledOnce();
+		FakeSource.all[0].named.nothing({ data: '' });
+		FakeSource.all[0].named.nothing({ data: 'taken-back' });
+		expect(onNothing.mock.calls).toEqual([[false], [true]]);
 		stop();
 	});
 

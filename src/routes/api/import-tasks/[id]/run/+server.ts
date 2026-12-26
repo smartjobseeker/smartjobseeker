@@ -6,6 +6,7 @@ import { search_task_run_items, search_task_runs, search_tasks } from '#lib/serv
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { removeActiveJob, removeWaitingJob } from '#lib/server/queue/scraper-queue.ts';
 import { startImportRun } from '#lib/server/import-tasks/start-run.ts';
+import { requestRunStop } from '#lib/server/import-tasks/stop-run.ts';
 
 /**
  * POST /api/import-tasks/[id]/run
@@ -157,21 +158,7 @@ export const DELETE: RequestHandler = async ({ params, locals, url }) => {
 	// Mark as "stopping" so the worker picks it up via isRunCancelled()
 	// and the UI shows the in-progress cancellation to all users.
 	// The worker will set the final "cancelled" status when it actually stops.
-	await db
-		.update(search_task_runs)
-		.set({
-			status: 'stopping'
-		})
-		.where(eq(search_task_runs.id, runningRun.id));
-
-	await db
-		.update(search_tasks)
-		.set({
-			status: 'stopping',
-			status_message: 'Stopping...',
-			date_updated: new Date()
-		})
-		.where(eq(search_tasks.id, searchTaskId));
+	if (!(await requestRunStop(runningRun.id))) return json({ status: 'not_found' });
 
 	// The worker's cancel checker (5s poll) detects "stopping" and calls
 	// worker.cancelJob() which sends the abort signal to the child process.

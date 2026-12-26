@@ -13,6 +13,8 @@
 	import { page } from '$app/state';
 	import type { TimeFormat } from '#lib/format-date.ts';
 	import BrowserView from './BrowserView.svelte';
+	import TakeOver from './TakeOver.svelte';
+	import { takeOverOffer, type TakeOverOffer } from './take-over';
 	import RunDetails from './RunDetails.svelte';
 	import RunHistory from './RunHistory.svelte';
 	import SearchSource from './SearchSource.svelte';
@@ -64,6 +66,8 @@
 
 	let isOpeningBrowser = $state(false);
 	let openBrowserMessage = $state<string | null>(null);
+	/** Somebody else has the browser and this user may end that; `url` is what they wanted to open. */
+	let browserTakeOver = $state<{ offer: TakeOverOffer; url?: string } | null>(null);
 	let showBrowser = $state(false);
 
 	const runs = taskRuns(() => searchTask.id);
@@ -79,6 +83,8 @@
 		// Reset transient input state
 		browserView?.resetInput();
 		control.errorMessage = null;
+		openBrowserMessage = null;
+		browserTakeOver = null;
 
 		showBrowser = false;
 		control.currentRunId = null;
@@ -177,6 +183,7 @@
 
 		isOpeningBrowser = true;
 		openBrowserMessage = null;
+		browserTakeOver = null;
 		try {
 			const res = await fetch(`/api/import-tasks/${searchTask.id}/open-browser`, {
 				method: 'POST',
@@ -189,6 +196,8 @@
 			const data = await res.json().catch(() => ({}));
 			if (!res.ok) {
 				openBrowserMessage = data.message || data.error || 'Failed to open browser';
+				const offer = takeOverOffer(data);
+				browserTakeOver = offer && { offer, url };
 				return;
 			}
 			// Surface the browser panel and switch to VNC so the user can
@@ -335,6 +344,17 @@
 
 			{#if openBrowserMessage}
 				<p class="text-sm text-[var(--dash-warning)]">{openBrowserMessage}</p>
+				{#if browserTakeOver}
+					{@const { offer, url } = browserTakeOver}
+					<TakeOver
+						{offer}
+						onfree={() => openBrowser(url)}
+						onrefused={(message, next) => {
+							openBrowserMessage = message;
+							browserTakeOver = next && { offer: next, url };
+						}}
+					/>
+				{/if}
 			{/if}
 
 			<!-- Active run details (jobs/logs) shown inline in status card -->

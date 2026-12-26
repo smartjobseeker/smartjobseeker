@@ -14,7 +14,7 @@
  * is not sent again.
  */
 
-import { tunnelControlFetchAs } from '#lib/server/tunnel-control.ts';
+import { TUNNEL_TAKEN_BACK_HEADER, tunnelControlFetchAs } from '#lib/server/tunnel-control.ts';
 
 /** How long the device has to send a picture before the request gives up. */
 const FRAME_TIMEOUT_MS = 10_000;
@@ -34,6 +34,10 @@ const STREAM_LIFETIME_MS = 60_000;
 /** A comment line now and then, so nothing between gives up on a quiet stream. */
 const KEEPALIVE_MS = 15_000;
 
+/** Instead of a picture: the device's owner took the browser back from this person. */
+export const TAKEN_BACK = 'taken-back';
+export type DeviceFrame = Buffer | typeof TAKEN_BACK | null;
+
 /**
  * One picture of the device's screen as JPEG, or null when there is none for
  * this person: no device connected, nothing of theirs open on it, or it did
@@ -44,11 +48,12 @@ export async function fetchDeviceFrame(
 	apiKeyId: number,
 	userId: string,
 	signal?: AbortSignal
-): Promise<Buffer | null> {
+): Promise<DeviceFrame> {
 	const timeout = AbortSignal.timeout(FRAME_TIMEOUT_MS);
 	const upstream = await tunnelControlFetchAs({ userId }, `/screencast/${apiKeyId}/frame`, {
 		signal: signal ? AbortSignal.any([signal, timeout]) : timeout
 	});
+	if (upstream.headers.has(TUNNEL_TAKEN_BACK_HEADER)) return TAKEN_BACK;
 	if (upstream.status === 204 || !upstream.ok) return null;
 	return Buffer.from(await upstream.arrayBuffer());
 }
@@ -71,7 +76,7 @@ export interface ScreenStreamOptions {
 	everyMs: number;
 	lifetimeMs?: number;
 	keepaliveMs?: number;
-	fetchFrame?: (apiKeyId: number, userId: string, signal: AbortSignal) => Promise<Buffer | null>;
+	fetchFrame?: (apiKeyId: number, userId: string, signal: AbortSignal) => Promise<DeviceFrame>;
 }
 
 /**
@@ -83,7 +88,8 @@ export interface ScreenStreamOptions {
  * once. Skips a turn while the browser has yet to take the last picture, so a
  * slow connection gets fewer pictures instead of a growing queue of old ones.
  * Says so (`event: nothing`) when there is nothing to show, so the page can
- * take the last picture away: twice in a row, as a slow device misses one.
+ * take the last picture away: twice in a row, as a slow device misses one. Its
+ * data is `taken-back` when the device's owner took the browser back.
  * Stops asking as soon as the browser goes away.
  */
 export function screenStream(
@@ -126,8 +132,11 @@ export function screenStream(
 					continue;
 				}
 				let frame: Buffer | null = null;
+				let why = '';
 				try {
-					frame = await fetchFrame(apiKeyId, userId, gone.signal);
+					const answer = await fetchFrame(apiKeyId, userId, gone.signal);
+					if (answer === TAKEN_BACK) why = answer;
+					else frame = answer;
 					missed = frame ? 0 : missed + 1;
 				} catch {
 					// The tunnel server is down or restarting: ask again next time.
@@ -137,7 +146,7 @@ export function screenStream(
 					send(`data: ${frame.toString('base64')}\n\n`);
 				} else if (missed === 2) {
 					last = null;
-					send('event: nothing\ndata: \n\n');
+					send(`event: nothing\ndata: ${why}\n\n`);
 				} else if (Date.now() - sentAt >= keepaliveMs) {
 					send(': still here\n\n');
 				}

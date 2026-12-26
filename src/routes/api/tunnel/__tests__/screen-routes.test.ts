@@ -61,12 +61,50 @@ describe('POST /api/tunnel/vnc/[apiKeyId]', () => {
 		expect(mocks.tunnel).not.toHaveBeenCalled();
 	});
 
+	it('offers the owner of the device to end what is in their way', async () => {
+		mocks.tunnel.mockResolvedValue(
+			Response.json({ error: 'In use', takeOver: 'browser' }, { status: 409 })
+		);
+		const response = await openVnc(event({ taskId: 7 }));
+		expect(response.status).toBe(409);
+		expect(await response.json()).toEqual({ message: 'In use', takeOver: 'browser', apiKeyId: 12 });
+	});
+
 	it('passes on that somebody else is using the browser', async () => {
 		mocks.tunnel.mockResolvedValue(Response.json({ error: 'In use' }, { status: 409 }));
 		await expect(openVnc(event({ taskId: 7 }))).rejects.toMatchObject({
 			status: 409,
 			body: { message: 'In use' }
 		});
+	});
+});
+
+describe('a request whose body is held back until the share is over', () => {
+	it.each([
+		['opening the browser', openVnc, '{"taskId":7}'],
+		['steering it', sendInput, '{"type":"rawKeyEvent"}']
+	])('is refused: %s', async (_what, post, text) => {
+		let shared = true;
+		mocks.hasDeviceAccess.mockImplementation(async () => shared);
+		let sendRest = () => {};
+		const body = new ReadableStream({
+			start(controller) {
+				sendRest = () => {
+					controller.enqueue(new TextEncoder().encode(text));
+					controller.close();
+				};
+			}
+		});
+		const init = { method: 'POST', body, duplex: 'half' } as RequestInit;
+		const answer = post({
+			...(event() as object),
+			request: new Request('https://app.example', init)
+		} as never);
+		await new Promise((done) => setTimeout(done, 10));
+		shared = false;
+		sendRest();
+		await expect(answer).rejects.toMatchObject({ status: 403 });
+		expect(mocks.tunnel).not.toHaveBeenCalled();
 	});
 });
 

@@ -4,6 +4,8 @@
 	import BrowserLogs from './BrowserLogs.svelte';
 	import InterventionControls from './InterventionControls.svelte';
 	import LiveScreen from './LiveScreen.svelte';
+	import TakeOver from './TakeOver.svelte';
+	import { takeOverOffer, type TakeOverOffer } from './take-over';
 	import { browserInput } from './browser-input.svelte';
 	import type { InterventionProps } from './intervention';
 	import type { TimeStyle } from './run-format';
@@ -81,9 +83,12 @@
 	let vncUrl = $state<string | null>(null);
 	let vncError = $state<string | null>(null);
 	let vncConnecting = $state(false);
+	/** Somebody else has the browser, and this user may end that. */
+	let vncTakeOver = $state<TakeOverOffer | null>(null);
 
 	async function startVnc() {
 		vncError = null;
+		vncTakeOver = null;
 		vncConnecting = true;
 
 		try {
@@ -108,6 +113,7 @@
 				}));
 				stopVnc();
 				vncError = err.message || err.error || 'Failed to start VNC';
+				vncTakeOver = takeOverOffer(err);
 				return;
 			}
 
@@ -140,6 +146,7 @@
 	// (the $effect below), and one picture at a time from the refresh button.
 	let screenshotSrc = $state<string | null>(null);
 	let screenshotLoading = $state(false);
+	let takenBack = $state(false);
 
 	function showScreenshot(src: string) {
 		if (screenshotSrc?.startsWith('blob:')) URL.revokeObjectURL(screenshotSrc);
@@ -148,7 +155,8 @@
 	}
 
 	/** Nothing of this user's is open on the device, or it is not connected. */
-	function showNothing() {
+	function showNothing(byOwner: boolean) {
+		takenBack = byOwner;
 		if (screenshotSrc?.startsWith('blob:')) URL.revokeObjectURL(screenshotSrc);
 		screenshotSrc = null;
 		screenshotLoading = false;
@@ -427,7 +435,11 @@
 									class="mb-2 h-6 w-6 text-[var(--dash-text-muted)]"
 								/>
 								<p class="text-sm text-[var(--dash-text-muted)]">
-									Nothing of yours is open in this browser
+									{#if takenBack}
+										The owner of this device took the browser back
+									{:else}
+										Nothing of yours is open in this browser
+									{/if}
 								</p>
 								<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
 									{#if isDemo}
@@ -471,6 +483,18 @@
 								<p class="text-sm text-[var(--dash-error)]">
 									{vncError}
 								</p>
+								{#if vncTakeOver}
+									<div class="mt-2">
+										<TakeOver
+											offer={vncTakeOver}
+											onfree={startVnc}
+											onrefused={(message, offer) => {
+												vncError = message;
+												vncTakeOver = offer;
+											}}
+										/>
+									</div>
+								{/if}
 							{:else}
 								<p class="text-sm text-[var(--dash-text-muted)]">Browser running on your device</p>
 								<p class="mt-1 text-xs text-[var(--dash-text-muted)]">

@@ -10,11 +10,8 @@ import {
 } from '#lib/server/utils/api-helpers.ts';
 import { resolveTunnelDevice } from '#lib/server/sjs-browser-status.ts';
 import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
-import {
-	OPEN_BROWSER_TIMEOUT_MS,
-	tunnelControlFetchAs,
-	tunnelRefusalStatus
-} from '#lib/server/tunnel-control.ts';
+import { OPEN_BROWSER_TIMEOUT_MS, tunnelControlFetchAs } from '#lib/server/tunnel-control.ts';
+import { refusedToOpen } from '#lib/server/tunnel-refusal.ts';
 
 /**
  * POST /api/import-tasks/[id]/open-browser
@@ -92,8 +89,10 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 			signal: AbortSignal.timeout(OPEN_BROWSER_TIMEOUT_MS)
 		});
 		if (!res.ok) {
-			const data = await res.json().catch(() => ({ error: 'Unknown error' }));
-			throw error(tunnelRefusalStatus(res.status, 502), data.error || 'Failed to open page');
+			return await refusedToOpen(res, device.apiKeyId, {
+				status: 502,
+				message: 'Failed to open page'
+			});
 		}
 		return json({ ok: true, url, apiKeyId: device.apiKeyId });
 	} catch (err) {

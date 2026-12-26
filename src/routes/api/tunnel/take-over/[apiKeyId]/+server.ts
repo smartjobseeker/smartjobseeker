@@ -1,0 +1,77 @@
+import { error, json } from '@sveltejs/kit';
+import type { RequestHandler } from './$types';
+import { and, eq } from 'drizzle-orm';
+import { setTimeout as wait } from 'node:timers/promises';
+import {
+	parseIntParam,
+	refuseDemoBrowserControl,
+	requireAuth
+} from '#lib/server/utils/api-helpers.ts';
+import { tunnelControlFetchAs } from '#lib/server/tunnel-control.ts';
+import { refusedToOpen } from '#lib/server/tunnel-refusal.ts';
+import { requestRunStop, STOPPED_BY_DEVICE_OWNER } from '#lib/server/import-tasks/stop-run.ts';
+import { dbDirect as db } from '#lib/server/db/index.ts';
+import { api_keys } from '#lib/server/db/schema.ts';
+
+/**
+ * How long an import gets to stop. The worker looks for stops every five
+ * seconds, and gives the scrape five more to end by itself.
+ */
+const STOP_WAIT_MS = 25_000;
+const ASK_AGAIN_MS = 500;
+
+/**
+ * POST /api/tunnel/take-over/:apiKeyId — the device's owner ends somebody
+ * else's turn on it. Answers once the browser is free, so the page can open it
+ * for the owner the ordinary way, on their own profile.
+ *
+ * Body: { takeOver }, what they agreed to end as it was offered to them: a
+ * 'browser' opened by hand, or an 'import', which is stopped the way its own
+ * Stop button does it.
+ */
+export const POST: RequestHandler = async ({ locals, params, request }) => {
+	const user = requireAuth(locals);
+	refuseDemoBrowserControl(user);
+	const apiKeyId = parseIntParam(params.apiKeyId, 'apiKeyId');
+	const body = (await request.json().catch(() => null)) as { takeOver?: unknown } | null;
+
+	// A share is not enough here: the device has to be theirs.
+	const own = await db.query.api_keys.findFirst({
+		where: and(
+			eq(api_keys.id, apiKeyId),
+			eq(api_keys.user_id, user.id),
+			eq(api_keys.revoked, false)
+		),
+		columns: { id: true }
+	});
+	if (!own) throw error(403, 'Only the owner of this device can take the browser back');
+
+	let stopping: number | null = null;
+	const giveUpAt = Date.now() + STOP_WAIT_MS;
+	while (Date.now() < giveUpAt) {
+		const which: string = body?.takeOver === 'import' ? `?import=${stopping ?? 'any'}` : '';
+		let res: Response;
+		try {
+			res = await tunnelControlFetchAs({ userId: user.id }, `/take-over/${apiKeyId}${which}`, {
+				method: 'POST',
+				signal: AbortSignal.timeout(5000)
+			});
+		} catch {
+			throw error(502, 'Tunnel server unavailable');
+		}
+		if (!res.ok) {
+			return await refusedToOpen(res, apiKeyId, {
+				status: 502,
+				message: 'The browser could not be taken back. Try again.'
+			});
+		}
+		const { free, runId } = (await res.json()) as { free: boolean; runId: number | null };
+		if (free) return json({ ok: true });
+		if (runId !== null && stopping === null) {
+			stopping = runId;
+			await requestRunStop(runId, STOPPED_BY_DEVICE_OWNER);
+		}
+		await wait(ASK_AGAIN_MS);
+	}
+	throw error(409, 'The import is still stopping. Try again in a moment.');
+};
