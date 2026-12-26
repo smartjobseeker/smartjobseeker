@@ -45,6 +45,9 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		lastShownId
 	} = parseBody(followupRequestSchema, await request.json());
 
+	// Before anything is removed: a message refused for credits must cost no text.
+	await requireCredits(user.id, 5);
+
 	// Editing a version's message: drop it and everything after, then restore the
 	// ai_chat pointer to the last remaining version. If the trim removed the turn
 	// that STARTED the thread, there's nothing left to follow up on — restart the
@@ -76,8 +79,6 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			restartMode = removedSource === 'ai_advice' ? 'advice' : 'generate';
 		}
 	}
-
-	await requireCredits(user.id, 5);
 
 	const result = await trackGeneration('cheatsheet', cheatSheetId, mode ?? 'followup', () =>
 		restartMode

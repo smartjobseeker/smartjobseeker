@@ -44,6 +44,9 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		lastShownId
 	} = parseBody(followupRequestSchema, await request.json());
 
+	// Before anything is removed: a message refused for credits must cost no text.
+	await requireCredits(user.id, 5);
+
 	// If replacing a version, delete it and all subsequent versions first, then
 	// restore the ai_chat pointer to the last remaining version — via the engine.
 	//
@@ -79,8 +82,6 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			restartMode = removedSource === 'ai_advice' ? 'advice' : 'generate';
 		}
 	}
-
-	await requireCredits(user.id, 5);
 
 	const result = await trackGeneration('question', questionId, mode ?? 'followup', () =>
 		restartMode

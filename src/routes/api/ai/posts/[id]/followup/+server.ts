@@ -39,6 +39,9 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		lastShownId
 	} = parseBody(followupRequestSchema, await request.json());
 
+	// Before anything is removed: a message refused for credits must cost no text.
+	await requireCredits(user.id, 5);
+
 	// Editing a message: drop it and everything after. If that took the turn
 	// that started the thread, start the same kind of turn again with the
 	// edited message as its brief (see the cheat sheet's route).
@@ -57,8 +60,6 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		await db.update(posts).set({ ai_chat_id: aiChatId }).where(eq(posts.id, postId));
 		if (!aiChatId) restartMode = removedSource === 'ai_advice' ? 'advice' : 'auto';
 	}
-
-	await requireCredits(user.id, 5);
 
 	const result = await trackGeneration('post', postId, mode ?? 'followup', () =>
 		restartMode
