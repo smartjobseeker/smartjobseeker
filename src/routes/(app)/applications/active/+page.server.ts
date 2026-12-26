@@ -23,6 +23,7 @@ import {
 	defaultSort,
 	GROUP_RULES,
 	isSortKey,
+	offeredGroups,
 	sortApplications
 } from '#lib/application-ranking.ts';
 import { snoozeError } from '#lib/application-snooze.ts';
@@ -53,7 +54,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	// can't easily be done in Drizzle relational queries, so we filter in-memory.
 	// The tab and the phase are too, because every tab shows how many it holds,
 	// the ones that are not open included.
-	const allApplications = await db.query.applications.findMany({
+	const rows = await db.query.applications.findMany({
 		where: eq(applications.profile_id, layoutData.selectedProfile.id),
 		with: {
 			job: {
@@ -66,6 +67,9 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		// the order the page shows is `sortApplications`, not this.
 		orderBy: desc(applications.date_created)
 	});
+	// For all of them, not only the ones a search leaves: which tabs there are
+	// depends on it, and they must not come and go with what is typed.
+	const allApplications = await attachLastActivity(rows);
 
 	// Apply platform and search filters in-memory
 	let filteredApplications = allApplications;
@@ -85,18 +89,15 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		);
 	}
 
-	// Derived after filtering, not before: the two aggregates are over the rows
-	// being shown, and a search that cuts the list to three should not pay for
-	// the other forty.
-	const withActivity = await attachLastActivity(filteredApplications);
-
 	// Counted under the search and platform, so a search that finds nothing in
 	// the open tab still shows which tab has it. Not under the phase: that is a
 	// filter within a tab, and moving to another one drops it.
-	const groupCounts = countGroups(withActivity, day);
+	const groupCounts = countGroups(filteredApplications, day);
 
 	const rule = GROUP_RULES.get(group);
-	const inGroup = withActivity.filter(
+	// A group nobody has heard of shows the whole list, so it is the All tab.
+	const currentGroup = rule ? group : 'all';
+	const inGroup = filteredApplications.filter(
 		(app) => (!rule || rule(app, day)) && (!phase || app.status === phase)
 	);
 
@@ -118,13 +119,13 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	return {
 		applications: ranked,
 		platforms,
-		// A group nobody has heard of shows the whole list, so it is the All tab.
-		currentGroup: rule ? group : 'all',
+		currentGroup,
 		currentPhase: phase,
 		currentPlatform: platform,
 		currentSearch: search,
 		currentSort: sort,
 		groupCounts,
+		offeredGroups: offeredGroups(countGroups(allApplications, day), currentGroup),
 		// The server's day, so a card and the query that selected it never
 		// disagree because the browser's clock is in another timezone.
 		today: day,

@@ -68,6 +68,13 @@ describe('the tabs of the applications list', () => {
 		expect(data.groupCounts).toMatchObject({ all: 1, active: 0, finished: 1 });
 	});
 
+	it('offers the same tabs whatever is searched for', async () => {
+		const all = await open('');
+		expect(all.offeredGroups).toEqual(['all', 'active', 'action', 'finished']);
+		expect((await open('?q=initech')).offeredGroups).toEqual(all.offeredGroups);
+		expect((await open('?q=nothing-like-it')).offeredGroups).toEqual(all.offeredGroups);
+	});
+
 	it('narrows the list by phase and leaves the counts alone', async () => {
 		const data = await open('?group=finished&phase=accepted');
 		expect(ids(data)).toEqual([4]);

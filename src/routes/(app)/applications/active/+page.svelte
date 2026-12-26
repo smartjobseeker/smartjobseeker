@@ -54,8 +54,7 @@
 
 	// Tabs rather than a filter: an application that finishes drops below
 	// everything still in play, and with "Finished" inside a dropdown it looked
-	// gone. "Snoozed" and "Gone quiet" are only offered once something is in them.
-	const OFFERED_WHEN_FILLED = ['snoozed', 'quiet'];
+	// gone. Which of them show is `offeredGroups`.
 	const groups = [
 		{ value: 'all', label: 'All' },
 		{ value: 'active', label: 'Active' },
@@ -67,12 +66,7 @@
 	];
 	let tabs = $derived(
 		groups
-			.filter(
-				({ value }) =>
-					!OFFERED_WHEN_FILLED.includes(value) ||
-					data.groupCounts[value] > 0 ||
-					data.currentGroup === value
-			)
+			.filter(({ value }) => data.offeredGroups.includes(value))
 			.map(({ value, label }) => ({
 				value,
 				label,

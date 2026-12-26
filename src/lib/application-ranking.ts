@@ -174,6 +174,28 @@ export function countGroups(apps: Rankable[], on: string = today()): Record<stri
 }
 
 /**
+ * The tabs worth offering, given how many applications each holds without any
+ * search or filter: `totals` is `countGroups` over all of them.
+ *
+ * Only the ones with something in them, so the list starts out as a list and
+ * gets a tab when there is a use for it. Active waits until it differs from
+ * All, because until something is finished, parked or quiet they are the same
+ * list twice. The open tab always stays: the dashboard links to tabs that can
+ * be empty, and closing the last application on one must not take it away.
+ *
+ * Empty when that leaves All alone, which is a list and not a choice.
+ */
+export function offeredGroups(totals: Record<string, number>, open: string): string[] {
+	const offered = Object.keys(totals).filter(
+		(group) =>
+			group === 'all' ||
+			group === open ||
+			(totals[group] > 0 && !(group === 'active' && totals.active === totals.all))
+	);
+	return offered.length > 1 ? offered : [];
+}
+
+/**
  * The headings of a list in the smart order, by the index of the application
  * each goes above. What is still in play comes first and has none; the ones
  * gone quiet and the finished ones do. Empty when the list is all of one kind,

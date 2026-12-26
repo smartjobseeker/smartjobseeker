@@ -23,6 +23,7 @@ import {
 	isIdle,
 	isSortKey,
 	needsAction,
+	offeredGroups,
 	sectionHeadings,
 	sortApplications,
 	stageRank,
@@ -246,6 +247,28 @@ describe('the tabs of the list', () => {
 		const { all, finished, ...rest } = countGroups([over], DAY);
 		expect({ all, finished }).toEqual({ all: 1, finished: 1 });
 		expect(Object.values(rest).every((n) => n === 0)).toBe(true);
+	});
+
+	it('offers none to somebody just starting', () => {
+		expect(offeredGroups(countGroups([], DAY), 'all')).toEqual([]);
+		expect(offeredGroups(countGroups([quietFor(1)], DAY), 'all')).toEqual([]);
+	});
+
+	it('offers the ones with something in them, and Active once it is not All again', () => {
+		const start = [app({ status_step: 'Preparing' }), quietFor(1)];
+		expect(offeredGroups(countGroups(start, DAY), 'all')).toEqual(['all', 'action']);
+		const later = [...start, app({ status: 'rejected' })];
+		expect(offeredGroups(countGroups(later, DAY), 'all')).toEqual([
+			'all',
+			'active',
+			'action',
+			'finished'
+		]);
+	});
+
+	it('keeps the open one, empty or not', () => {
+		expect(offeredGroups(countGroups([], DAY), 'interviews')).toEqual(['all', 'interviews']);
+		expect(offeredGroups(countGroups([quietFor(1)], DAY), 'active')).toEqual(['all', 'active']);
 	});
 
 	it('moves one that has gone quiet out of Active and Needs Action', () => {
