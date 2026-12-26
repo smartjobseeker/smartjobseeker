@@ -12,6 +12,7 @@ import { sendOpsNotice } from '#lib/server/ops/notify.ts';
 import { appLink } from '#lib/server/email/layout.ts';
 import { parseSupportRecipient } from '#lib/server/support/address.ts';
 import { receiveSupportMail } from '#lib/server/support/tickets.ts';
+import { loggedRecipient } from './logged-recipient';
 import { extractTokenFromRecipient, processInboundEmail } from './verification-relay';
 
 export interface InboundEmail {
@@ -143,7 +144,7 @@ export async function routeInboundEmail(
 	// --- Unknown recipient → store and drop ---
 	await storeEmail(email, 'unhandled', 'received');
 	console.log(
-		`[email/router] Unhandled recipient: ${email.recipient} from=${email.fromAddress} subject="${email.subject || ''}"`
+		`[email/router] Unhandled recipient: ${loggedRecipient(email.recipient)} from=${email.fromAddress}`
 	);
 	return {
 		success: true,

@@ -8,6 +8,7 @@
 import * as Sentry from '@sentry/sveltekit';
 import { environmentForHost } from '#lib/monitoring/environment.ts';
 import { isFrameworkClientError } from '#lib/monitoring/sentry-filters.ts';
+import { withoutQuotedAnswer, withoutQuotedAnswers } from './quoted-answers';
 
 /** Also names the environment in Langfuse, so both tools file a box alike. */
 export function getEnvironmentName(): string {
@@ -43,7 +44,19 @@ export function initSentry(component: ProcessComponent) {
 		dataCollection: { userInfo: false, httpBodies: [], stackFrameVariables: false },
 		beforeSend(event) {
 			const value = event.exception?.values?.[0]?.value;
-			return isFrameworkClientError(value) ? null : event;
+			if (isFrameworkClientError(value)) return null;
+			// An error can quote what a model wrote about somebody. Here rather
+			// than where one is reported, since each way in passes this: a
+			// request that threw, the error tracker, and the retries before it,
+			// which Sentry keeps as breadcrumbs.
+			for (const exception of event.exception?.values ?? []) {
+				if (exception.value) exception.value = withoutQuotedAnswer(exception.value);
+			}
+			if (event.message) event.message = withoutQuotedAnswer(event.message);
+			event.breadcrumbs = withoutQuotedAnswers(event.breadcrumbs);
+			event.contexts = withoutQuotedAnswers(event.contexts);
+			event.extra = withoutQuotedAnswers(event.extra);
+			return event;
 		}
 	});
 

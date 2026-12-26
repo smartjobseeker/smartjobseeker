@@ -172,7 +172,7 @@ export async function processInboundEmail(params: {
 			body_html: null,
 			status: 'dropped'
 		});
-		console.log(`[verification-relay] Unknown token ${recipientToken} from ${fromAddress}`);
+		console.log(`[verification-relay] Unknown address, mail from ${fromAddress}`);
 		return { success: false, message: 'Unknown verification email token', unknownToken: true };
 	}
 
@@ -265,9 +265,10 @@ export async function processInboundEmail(params: {
 		})
 		.returning();
 
+	// Whether there was a code, never which: it signs somebody in.
 	console.log(
 		`[verification-relay] Email received for profile ${profileId}` +
-			` from ${fromAddress}: code=${parsed?.code || 'none'}, link=${
+			` from ${fromAddress}: code=${parsed?.code ? 'yes' : 'none'}, link=${
 				parsed?.link ? 'yes' : 'none'
 			}` +
 			` (confidence: ${parsed?.confidence || 'none'}, run: ${blockedRun?.id || 'none'})`

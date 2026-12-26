@@ -48,6 +48,7 @@ import {
 	startActiveObservation
 } from '@langfuse/tracing';
 import { LangfuseOtelSpanAttributes, propagateAttributes } from '@langfuse/core';
+import { withoutQuotedAnswer } from './quoted-answers';
 import { getEnvironmentName, initSentry, type ProcessComponent } from './sentry';
 
 export type { ProcessComponent } from './sentry';
@@ -199,8 +200,6 @@ export function traceMask(mode: PayloadMode): (data: unknown) => unknown {
 
 /** How much of a status message leaves the process in `sizes` mode. */
 const STATUS_MAX = 300;
-/** Where Groq's validation error starts quoting the answer it refused. */
-const QUOTED_ANSWER = /"failed_generation"/;
 
 /**
  * A status message as it leaves the process. The mask never sees one, and an
@@ -212,8 +211,7 @@ const QUOTED_ANSWER = /"failed_generation"/;
 export function scrubStatus(message: string, mode: PayloadMode): string {
 	const masked = maskTraceData(message) as string;
 	if (mode === 'full') return masked;
-	const quoted = masked.search(QUOTED_ANSWER);
-	const said = quoted === -1 ? masked : `${masked.slice(0, quoted)}…`;
+	const said = withoutQuotedAnswer(masked);
 	return said.length <= STATUS_MAX
 		? said
 		: `${said.slice(0, STATUS_MAX)} … (${said.length} characters)`;
