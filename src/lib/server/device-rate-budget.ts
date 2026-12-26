@@ -38,10 +38,11 @@ export const SHAREE_MAX_RUNS_PER_DAY = 10; // per non-owner sharee on a device
  * that waits its turn starts at a planned moment, and whatever ends it before
  * that leaves its end ahead of its start.
  */
-const began = or(
-	isNull(search_task_runs.finished_at),
-	gt(search_task_runs.finished_at, search_task_runs.started_at)
-);
+const began = () =>
+	or(
+		isNull(search_task_runs.finished_at),
+		gt(search_task_runs.finished_at, search_task_runs.started_at)
+	);
 
 export interface RateBudgetResult {
 	allowed: boolean;
@@ -77,7 +78,7 @@ export async function checkDeviceRateBudget(params: {
 			and(
 				eq(search_task_runs.api_key_id, params.apiKeyId),
 				gt(search_task_runs.started_at, since),
-				began
+				began()
 			)
 		)
 		.orderBy(desc(search_task_runs.started_at));
@@ -102,7 +103,7 @@ export async function checkDeviceRateBudget(params: {
 					eq(search_task_runs.api_key_id, params.apiKeyId),
 					eq(profiles.user_id, params.requesterId),
 					gt(search_task_runs.started_at, since),
-					began
+					began()
 				)
 			);
 
