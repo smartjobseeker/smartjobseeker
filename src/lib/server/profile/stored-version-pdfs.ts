@@ -6,12 +6,13 @@
  * the applicant, one link away. Those are taken down before anything is
  * rendered: a render that fails then leaves no file, not one with their name.
  */
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
-import { profile_exports } from '#lib/server/db/schema.ts';
+import { files, profile_exports } from '#lib/server/db/schema.ts';
+import { holdVersions, versionAnonymity } from '#lib/server/profile/anonymity.ts';
 import { legacyExportFormat } from '#lib/server/profile/export-files.ts';
 import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
-import { reapFileRefs } from '#lib/server/uploads/reap.ts';
+import { reapFileRefs, type ReapResult } from '#lib/server/uploads/reap.ts';
 
 /** One pair of documents (resume and CV) a version was exported as. */
 export interface StoredPdfs {
@@ -101,4 +102,98 @@ export async function printAgain(profileId: number, pdfs: StoredPdfs[]): Promise
 		}
 	}
 	return allMade;
+}
+
+/** A stored PDF of an anonymous version, made while the version still named its owner. */
+export interface NamedPdf {
+	exportId: number;
+	fileId: string;
+	slug: string;
+	exportType: string;
+	template: string | null;
+	locale: string | null;
+	/** The file the version's PDF link answers with, not an older one behind it. */
+	served: boolean;
+}
+
+/**
+ * The PDFs that name the owner of what is an anonymous version by now: those
+ * stored before making a version anonymous took them down.
+ *
+ * Told by the file name. A render puts the owner's name before "Resume" or
+ * "CV", and leaves it out for an anonymous version. Whatever comes first is
+ * enough, since the owner can have changed their name since.
+ */
+export async function namedPdfs(profileId: number): Promise<NamedPdf[]> {
+	const slugs = [...(await versionAnonymity(profileId)).values()].flatMap(({ slug, anonymous }) =>
+		anonymous && slug ? [slug] : []
+	);
+	if (slugs.length === 0) return [];
+	const formats = formatsOf(slugs);
+	const rows = await db
+		.select({
+			exportId: profile_exports.id,
+			fileId: profile_exports.file_id,
+			exportType: profile_exports.export_type,
+			format: profile_exports.export_format,
+			template: profile_exports.template,
+			locale: profile_exports.locale,
+			status: profile_exports.status,
+			filename: files.filename_download
+		})
+		.from(profile_exports)
+		.innerJoin(files, eq(files.id, profile_exports.file_id))
+		.where(pdfsOf(profileId, formats))
+		.orderBy(desc(profile_exports.date_updated));
+
+	// As the PDF routes choose: the newest published one under the slug, and
+	// only without any, the newest under the older name.
+	const served = new Map<string, { exportId: number; current: boolean }>();
+	const linkOf = (row: (typeof rows)[number]) =>
+		JSON.stringify([formats.get(row.format ?? ''), row.exportType, row.template, row.locale]);
+	for (const row of rows) {
+		if (row.status !== 'published') continue;
+		const current = slugs.includes(row.format ?? '');
+		const chosen = served.get(linkOf(row));
+		if (!chosen || (current && !chosen.current)) {
+			served.set(linkOf(row), { exportId: row.exportId, current });
+		}
+	}
+
+	return rows.flatMap((row) => {
+		const slug = formats.get(row.format ?? '');
+		const label = row.exportType === 'cv' ? 'CV' : 'Resume';
+		if (!slug || row.filename.startsWith(`${label} - `)) return [];
+		const { exportId, fileId, exportType, template, locale } = row;
+		const isServed = served.get(linkOf(row))?.exportId === exportId;
+		return [{ exportId, fileId, slug, exportType, template, locale, served: isServed }];
+	});
+}
+
+/**
+ * Take those down, and say which they were. All of a profile's or none: unlike
+ * removeStoredPdfs, a failure is the caller's to see, who can run it again.
+ * A file something else still points at, such as the CV sent with an
+ * application, stays (`filesRetained`).
+ */
+export async function removeNamedPdfs(
+	profileId: number
+): Promise<{ pdfs: NamedPdf[]; files: ReapResult | null }> {
+	return inDirectTransaction(async () => {
+		// Looked up in here: a version can stop being anonymous in between.
+		await holdVersions(profileId, 'update');
+		const pdfs = await namedPdfs(profileId);
+		if (pdfs.length === 0) return { pdfs, files: null };
+		await db.delete(profile_exports).where(
+			inArray(
+				profile_exports.id,
+				pdfs.map(({ exportId }) => exportId)
+			)
+		);
+		const reaped = await reapFileRefs({
+			fileIds: [...new Set(pdfs.map(({ fileId }) => fileId))],
+			mediaPaths: []
+		});
+		return { pdfs, files: reaped };
+	});
 }
