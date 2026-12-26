@@ -16,7 +16,7 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faPencil } from '@fortawesome/free-solid-svg-icons';
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
-	import { refreshAfterSave } from './text-editor';
+	import { refreshAfterSave, saveProblem } from './text-editor';
 
 	interface Props {
 		/** What is stored, which is what the field opens with. */
@@ -122,11 +122,7 @@
 			try {
 				// Not left to `update`, which shows the error page and loses the text.
 				if (result.type === 'failure' || result.type === 'error') {
-					const reason = result.type === 'failure' ? result.data?.error : null;
-					error =
-						typeof reason === 'string'
-							? reason
-							: "That change couldn't be saved. Please try again.";
+					error = saveProblem(result);
 					return;
 				}
 				await refreshAfterSave()({ update });

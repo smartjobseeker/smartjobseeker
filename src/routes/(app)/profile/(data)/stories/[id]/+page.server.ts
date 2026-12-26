@@ -104,27 +104,36 @@ export const actions: Actions = {
 
 	...versionActions('story', (params) => ({ id: params.id })),
 
-	// Persist title + category — a separate concern from STAR versioning.
-	saveMeta: async (event) => {
+	// The title and the category save on their own, apart from the STAR versions
+	// and from each other: neither writes back an old value of the other.
+	saveTitle: async (event) => {
 		const owned = await ownedText('story', event, event.params.id);
 		if ('fail' in owned) return owned.fail;
-		const { id, profileId } = owned;
 
-		const formData = await event.request.formData();
-		const title = (formData.get('title') as string | null)?.trim();
-		const category = (formData.get('category') as string | null)?.trim() || null;
+		const title = ((await event.request.formData()).get('title') as string | null)?.trim();
 		if (!title) return fail(400, { error: 'Title cannot be empty' });
 
-		await db
-			.update(project_stories)
-			.set({
-				title,
-				category,
-				date_updated: new Date()
-			})
-			.where(eq(project_stories.id, id));
+		return saveDetail(owned, { title });
+	},
 
-		await touchProfile(profileId, { printed: false });
-		return { success: true };
+	saveCategory: async (event) => {
+		const owned = await ownedText('story', event, event.params.id);
+		if ('fail' in owned) return owned.fail;
+
+		const category = ((await event.request.formData()).get('category') as string | null)?.trim();
+		return saveDetail(owned, { category: category || null });
 	}
 };
+
+async function saveDetail(
+	{ id, profileId }: { id: number; profileId: number },
+	detail: { title: string } | { category: string | null }
+) {
+	await db
+		.update(project_stories)
+		.set({ ...detail, date_updated: new Date() })
+		.where(eq(project_stories.id, id));
+
+	await touchProfile(profileId, { printed: false });
+	return { success: true };
+}
