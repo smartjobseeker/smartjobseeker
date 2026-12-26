@@ -27,6 +27,7 @@
 	import EntryMeta from '../../../profile/components/EntryMeta.svelte';
 	import { LETTER_TYPE_LABELS, letterLabel } from '#lib/texts/letter-label.ts';
 	import TextStatus from '../../components/TextStatus.svelte';
+	import { reloadOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { letterHasMarks, textStatus } from '#lib/texts/text-marks.ts';
 	import { compareTexts, textKey } from '#lib/texts/text-order.ts';
 
@@ -41,6 +42,9 @@
 	let showAddQuestion = $state(false);
 	let showAddMenu = $state(false);
 	let reorderMode = $state(false);
+
+	// The order being dragged is built from `data`.
+	reloadOnAppliedChange(() => reorderMode);
 
 	// Add form states
 	let newQuestion = $state('');

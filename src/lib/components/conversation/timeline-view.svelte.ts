@@ -7,9 +7,8 @@
  */
 import { tick, untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
-import { afterNavigate, refreshAll } from '$app/navigation';
-import { onLiveChange, watchLive } from '#lib/components/live-updates.svelte.ts';
-import { followsAppliedChanges } from '#lib/components/applied-change-editors.ts';
+import { afterNavigate } from '$app/navigation';
+import { reloadOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 import type { TimelineHost } from './timeline-host';
 import type { TimelineTurns } from './timeline-turns.svelte';
 import type { TimelineVersions } from './timeline-versions.svelte';
@@ -37,25 +36,12 @@ export function timelineView(
 	 *
 	 * A connected app writes a version (`add_text_version`) while this page is
 	 * open beside it, usually because the applicant asked it to and is waiting to
-	 * read the result. The live stamp's `applied` part moves when it lands, so
-	 * the page reloads then instead of on a refresh, and asks quickly while it is
-	 * open. A page whose editors already follow applied changes is reloaded by
-	 * the dashboard layout, so it is left to that.
-	 *
-	 * Not in the middle of an edit or a turn: a version arriving under an inline
-	 * edit changes what its buttons offer, and a turn reloads by
-	 * itself when it ends. The reload waits for either to finish.
+	 * read the result. Also in the middle of an edit: the version appears beside
+	 * it, what is typed stays, and the buttons say what saving does now. Held back
+	 * until the edit was saved, it came in under it, folded away and never seen.
+	 * A turn reloads by itself when it ends.
 	 */
-	watchLive();
-	let reloadWaiting = $state(false);
-	onLiveChange('applied', () => {
-		if (!followsAppliedChanges()) reloadWaiting = true;
-	});
-	$effect(() => {
-		if (!reloadWaiting || editingIndex() !== null || turns.busy) return;
-		reloadWaiting = false;
-		void refreshAll();
-	});
+	reloadOnAppliedChange(() => turns.busy);
 
 	/*
 	 * A version that arrives while the page is open, and that this page did not

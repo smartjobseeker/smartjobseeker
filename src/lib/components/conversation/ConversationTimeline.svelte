@@ -130,6 +130,11 @@
 		}
 	});
 	const { versions, turns, view, editing, deletes } = timeline;
+
+	/** What the page scrolls to. */
+	function holdLastEntry(el: HTMLElement) {
+		turns.lastEntryEl = el;
+	}
 </script>
 
 {#if generating}
@@ -207,23 +212,16 @@
 	<div class="space-y-3">
 		{#each conversation as entry, i (i)}
 			{#if !view.collapsed || i >= editing.firstShown || versions.alwaysShown(entry)}
-				{#if i === conversation.length - 1}
-					<div bind:this={turns.lastEntryEl} class="scroll-mt-16">
-						<TimelineEntry
-							{timeline}
-							{entry}
-							versionNum={versions.entryVersionNums[i]}
-							entryIndex={i}
-						/>
-					</div>
-				{:else}
+				<!-- The same element for every entry. In a branch of its own the last one was
+				     mounted again when another arrived, and an edit of it lost what was typed. -->
+				<div class="scroll-mt-16" {@attach i === conversation.length - 1 && holdLastEntry}>
 					<TimelineEntry
 						{timeline}
 						{entry}
 						versionNum={versions.entryVersionNums[i]}
 						entryIndex={i}
 					/>
-				{/if}
+				</div>
 			{/if}
 		{/each}
 	</div>

@@ -2,6 +2,7 @@ import { tick } from 'svelte';
 import { refreshAll } from '$app/navigation';
 import { translations } from '#lib/stores/translations.svelte.ts';
 import { editorBehind, followsAppliedChanges } from './applied-change-editors.ts';
+import { onLiveChange, watchLive } from './live-updates.svelte.ts';
 
 /**
  * Mounting an editor again after the assistant's change to it is applied.
@@ -49,6 +50,11 @@ import { editorBehind, followsAppliedChanges } from './applied-change-editors.ts
  *   text being typed, the save comes back as a conflict (`updateRow`'s
  *   `expected`), and remounting would silently throw the user's words away.
  *   The layout offers the current version instead, as a button.
+ *
+ * ## Pages without such an editor
+ *
+ * One that shows `data` as it is needs no remount, only the reload, and calls
+ * `reloadOnAppliedChange` for it: a text's versions, and the lists of texts.
  */
 
 let epoch = $state(0);
@@ -79,6 +85,28 @@ export async function followAppliedChange(): Promise<void> {
 	await tick();
 	if (editorBehind()) waiting = true;
 	if (translations.loaded) void translations.reload();
+}
+
+/**
+ * Reload `data` when an agent's change lands, within seconds, for as long as the
+ * component calling this lives. For what is drawn from `data` and holds none of it:
+ * an editor that does is mounted again instead (`remountOnAppliedChange`), and a
+ * page that has one is left to the dashboard layout, which reloads it too.
+ *
+ * While `hold` is true the reload waits: a turn that reloads by itself, or a list
+ * being dragged into another order.
+ */
+export function reloadOnAppliedChange(hold: () => boolean = () => false): void {
+	watchLive();
+	let due = $state(false);
+	onLiveChange('applied', () => {
+		if (!followsAppliedChanges()) due = true;
+	});
+	$effect(() => {
+		if (!due || hold()) return;
+		due = false;
+		void refreshAll();
+	});
 }
 
 /** Whether the open page is behind a change and has not been remounted yet. */
