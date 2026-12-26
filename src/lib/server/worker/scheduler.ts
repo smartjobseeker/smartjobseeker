@@ -8,6 +8,7 @@ import { and, dbDirect as db, eq, isNotNull, lte, notInArray } from '#lib/server
 import { search_task_runs, search_tasks, users } from '#lib/server/db/schema.ts';
 import { describeSpendBlock, getSpendEligibility } from '#lib/server/account/spend-eligibility.ts';
 import { getBalance } from '#lib/server/billing/credits.ts';
+import { checkDemoRunCap } from '#lib/server/demo/run-cap.ts';
 import { PLATFORM_PAUSED } from '#lib/job-platforms/taxonomy.ts';
 import {
 	addScrapeJob,
@@ -59,9 +60,24 @@ function loadDueTasks() {
 }
 
 /**
+ * How many runs a demo account's link allows, when it has had them all; else
+ * null. The run endpoint refuses the Run button on the same count, and a
+ * visitor can set a schedule, which would otherwise go on without it.
+ */
+async function demoRunsUsedUp(userId: string): Promise<number | null> {
+	const user = await db.query.users.findFirst({
+		where: eq(users.id, userId),
+		columns: { is_demo: true }
+	});
+	if (!user?.is_demo) return null;
+	const cap = await checkDemoRunCap(userId);
+	return cap.allowed ? null : cap.max;
+}
+
+/**
  * Push a due task to its next slot instead of leaving it due.
  *
- * Shared by the two "not now" gates in the cycle below, so the timezone
+ * Shared by the "not now" gates in the cycle below, so the timezone
  * precedence (the user's setting, then the profile's location, then the
  * browser's, then UTC) lives in one place. Without it a skipped task stays due
  * and is re-evaluated every 60 seconds, which is a log line a minute per task.
@@ -174,6 +190,15 @@ async function runSchedulerCycle(rt: WorkerRuntime, options: SchedulerOptions): 
 				if (!eligibility.allowed) {
 					console.log(
 						`⏭️  [Scheduler] Skipping task ${searchTask.id}: ${describeSpendBlock(eligibility.reason)}`
+					);
+					await deferScheduledTask(searchTask);
+					continue;
+				}
+
+				const demoLimit = await demoRunsUsedUp(userId);
+				if (demoLimit !== null) {
+					console.log(
+						`⏭️  [Scheduler] Skipping task ${searchTask.id}: demo has used its ${demoLimit} import runs`
 					);
 					await deferScheduledTask(searchTask);
 					continue;
