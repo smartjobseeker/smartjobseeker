@@ -40,6 +40,7 @@ function chain(result: unknown) {
 }
 
 vi.mock('#lib/server/db/index.ts', () => ({
+	inDirectTransaction: (work: () => unknown) => work(),
 	dbDirect: {
 		query: new Proxy(
 			{},

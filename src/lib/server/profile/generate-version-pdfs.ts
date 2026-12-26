@@ -1,9 +1,9 @@
 import { launchBrowser } from '#lib/server/browser/utils.ts';
-import { dbDirect as db } from '#lib/server/db/index.ts';
-import { and, eq, inArray } from 'drizzle-orm';
-import { profile_exports, profiles } from '#lib/server/db/schema.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
+import { eq } from 'drizzle-orm';
+import { profiles } from '#lib/server/db/schema.ts';
 import { createProfileExport } from '#lib/server/profile/exports.ts';
-import { isAnonymousVersion } from '#lib/server/profile/anonymity.ts';
+import { holdVersions, versionAnonymity } from '#lib/server/profile/anonymity.ts';
 import { printKeepingEntriesWhole } from '#lib/server/profile/page-breaks.ts';
 import { buildExportUrl } from '#lib/server/utils/export-url-builder.ts';
 import { authenticateRenderPage } from '#lib/server/profile/render-auth.ts';
@@ -103,12 +103,16 @@ const DOC_TYPES = [
 	{ type: 'cv', display: 'CV' }
 ] as const;
 
+/**
+ * Render and store a version's resume and CV. True once both are; false for a
+ * profile that has no page to print. Anything that goes wrong throws.
+ */
 export async function generateVersionPdfs(
 	profileId: number,
 	versionSlug: string,
 	template: string | null = null,
 	locale: string | null = null
-): Promise<void> {
+): Promise<boolean> {
 	const profile = await db.query.profiles.findFirst({
 		where: eq(profiles.id, profileId),
 		columns: { slug: true, name: true, user_id: true }
@@ -116,16 +120,18 @@ export async function generateVersionPdfs(
 
 	if (!profile?.slug) {
 		console.error(`[generate-version-pdfs] Profile ${profileId} not found or missing slug`);
-		return;
+		return false;
 	}
 
 	if (!profile.user_id) {
 		console.error(`[generate-version-pdfs] Profile ${profileId} has no user_id`);
-		return;
+		return false;
 	}
 
 	// An anonymous document's file name is the first thing its reader sees of it.
-	const anonymous = await isAnonymousVersion(profileId, versionSlug);
+	const [versionId, version] =
+		[...(await versionAnonymity(profileId))].find(([, v]) => v.slug === versionSlug) ?? [];
+	const anonymous = version?.anonymous ?? false;
 
 	const context = await launchBrowser({ headless: true });
 
@@ -150,10 +156,14 @@ export async function generateVersionPdfs(
 				`[generate-version-pdfs] Generating ${doc.display} PDF for "${versionSlug}"${templateLabel}${localeLabel}...`
 			);
 
-			await page.goto(url, {
+			const response = await page.goto(url, {
 				waitUntil: 'networkidle',
 				timeout: 30000
 			});
+			// An error page prints as well as any other, over the last good file.
+			if (!response?.ok()) {
+				throw new Error(`${doc.display} page answered ${response?.status() ?? 'nothing'}`);
+			}
 
 			await settleForPrint(page);
 
@@ -169,17 +179,29 @@ export async function generateVersionPdfs(
 
 			const sourceUrl = buildExportUrl({ route });
 
-			await createProfileExport({
-				profileId,
-				fileBuffer: buffer,
-				filename,
-				fileType: 'pdf',
-				exportType: doc.type,
-				exportFormat: versionSlug,
-				template,
-				locale,
-				description: `${doc.display} (${versionSlug})${templateLabel}${localeLabel} - Generated ${new Date().toISOString()}`,
-				sourceUrl
+			await inDirectTransaction(async () => {
+				// The version can be made anonymous while this prints, or renamed on
+				// the way. The files stored before that have been taken down
+				// (stored-version-pdfs.ts), and this would be one more.
+				if (versionId !== undefined) {
+					await holdVersions(profileId, 'share');
+					const now = (await versionAnonymity(profileId)).get(versionId);
+					if (now?.slug !== versionSlug || (now.anonymous && !anonymous)) {
+						throw new Error(`"${versionSlug}" was changed while its PDFs were printing`);
+					}
+				}
+				await createProfileExport({
+					profileId,
+					fileBuffer: buffer,
+					filename,
+					fileType: 'pdf',
+					exportType: doc.type,
+					exportFormat: versionSlug,
+					template,
+					locale,
+					description: `${doc.display} (${versionSlug})${templateLabel}${localeLabel} - Generated ${new Date().toISOString()}`,
+					sourceUrl
+				});
 			});
 
 			console.log(
@@ -188,37 +210,8 @@ export async function generateVersionPdfs(
 		}
 
 		console.log(`[generate-version-pdfs] Done generating PDFs for version "${versionSlug}"`);
+		return true;
 	} finally {
 		await context.close();
-	}
-}
-
-/**
- * Render again every PDF already stored for these versions, in each template
- * and language it was exported in.
- *
- * For a change to everything a version prints rather than to one pair of its
- * documents: a version made anonymous otherwise left each stored file naming
- * the applicant until something else happened to render that one again, and
- * the PDF route serves the stored file. One render at a time.
- */
-export async function regenerateStoredPdfs(profileId: number, slugs: string[]): Promise<void> {
-	if (slugs.length === 0) return;
-	const stored = await db
-		.selectDistinct({
-			slug: profile_exports.export_format,
-			template: profile_exports.template,
-			locale: profile_exports.locale
-		})
-		.from(profile_exports)
-		.where(
-			and(
-				eq(profile_exports.profile_id, profileId),
-				eq(profile_exports.file_type, 'pdf'),
-				inArray(profile_exports.export_format, slugs)
-			)
-		);
-	for (const { slug, template, locale } of stored) {
-		if (slug) await generateVersionPdfs(profileId, slug, template, locale);
 	}
 }

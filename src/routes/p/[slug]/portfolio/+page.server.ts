@@ -101,7 +101,7 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies }) => 
 		contact: gated?.contact ?? null,
 		// Private columns the theme chose to print in its footer; read off the
 		// full row, since the page profile carries none of them.
-		business: portfolioBusiness(profile, theme),
+		business: portfolioBusiness(profile, theme, versionId),
 		accessToken: accessResult.accessType === 'token' ? token : null,
 		theme,
 		locale: translator.locale,

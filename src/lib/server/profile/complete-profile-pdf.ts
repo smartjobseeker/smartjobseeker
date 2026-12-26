@@ -25,7 +25,14 @@ export async function completeProfilePdf(
 
 		const lang = complete.locale ? `?lang=${encodeURIComponent(complete.locale)}` : '';
 		const route = `/p/${encodeURIComponent(complete.slug)}/complete${lang}`;
-		await page.goto(`${APP_INTERNAL_URL}${route}`, { waitUntil: 'networkidle', timeout: 30000 });
+		const response = await page.goto(`${APP_INTERNAL_URL}${route}`, {
+			waitUntil: 'networkidle',
+			timeout: 30000
+		});
+		// An error page prints as well as any other, over the last good file.
+		if (!response?.ok()) {
+			throw new Error(`Complete profile page answered ${response?.status() ?? 'nothing'}`);
+		}
 		await settleForPrint(page);
 
 		// The default renderer's margins: this page is the plain layout too.

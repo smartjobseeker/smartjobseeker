@@ -23,6 +23,7 @@ import {
 	gte,
 	inArray,
 	isNotNull,
+	lte,
 	max,
 	ne,
 	or,
@@ -657,17 +658,53 @@ export async function syncLiveText(
 	});
 }
 
+/** A delete or a rewrite that is refused for what it would take along. The message is for the user. */
+export class KeptVersionError extends Error {}
+
 /**
  * A delete or a rewrite would take a version that went out. What the employer
  * has is the one thing a trail must keep, so it is refused until the applicant
  * says it was not sent.
  */
-export class SentVersionError extends Error {
+export class SentVersionError extends KeptVersionError {
 	constructor() {
 		super(
 			'This would delete a version you sent. If it was not sent, press "Not sent" on it first.'
 		);
 	}
+}
+
+/**
+ * A delete or a rewrite would take a version the page did not show. Each takes
+ * everything after its target along, and a page left open, or one beside an
+ * assistant that writes, does not know all of that.
+ */
+export class UnseenVersionError extends KeptVersionError {
+	constructor() {
+		super(
+			'This text has a newer version than this page showed, so nothing was deleted. Reload the page if you do not see it, then try again.'
+		);
+	}
+}
+
+/**
+ * Refuse when the trail goes on after the last entry the page showed. A page
+ * that does not say what it showed is from before it was asked, so it is as old
+ * as any.
+ */
+async function keepUnseen(
+	vt: VersionBinding,
+	entityId: number,
+	lastShownId: number | undefined
+): Promise<number> {
+	if (lastShownId === undefined) throw new UnseenVersionError();
+	const unseen = await db
+		.select({ id: vt.id })
+		.from(vt.table)
+		.where(and(eq(vt.fk, entityId), gt(vt.id, lastShownId)))
+		.limit(1);
+	if (unseen.length > 0) throw new UnseenVersionError();
+	return lastShownId;
 }
 
 /**
@@ -837,16 +874,28 @@ export async function reviewedContent(
  * compared against — comparing it to the entity's committed value instead would
  * record a redundant duplicate whenever the applicant rewinds to an older
  * version and saves it unchanged.
+ *
+ * `lastShownId` is the last entry of the trail the page showed, here and in the
+ * other deletes: nothing after it is ever removed (`keepUnseen`), also not what
+ * is written while the delete runs.
  */
 export async function trimVersionsAfter(
 	vt: VersionBinding,
 	entityId: number,
-	afterId: number
+	afterId: number,
+	lastShownId: number | undefined
 ): Promise<{ remainingContent: string | null }> {
-	const later = and(eq(vt.fk, entityId), gt(vt.id, afterId));
+	const shown = await keepUnseen(vt, entityId, lastShownId);
+	const later = and(eq(vt.fk, entityId), gt(vt.id, afterId), lte(vt.id, shown));
 	await keepSent(vt, later);
 	await removeVersions(vt, entityId, () => db.delete(vt.table).where(later));
 	return { remainingContent: await latestContent(vt, entityId) };
+}
+
+/** A trail split in two by `trimVersionsFrom`, each row as the table holds it. */
+export interface TrimmedTrail {
+	kept: Record<string, unknown>[];
+	removed: Record<string, unknown>[];
 }
 
 /**
@@ -860,18 +909,21 @@ export async function trimVersionsAfter(
  * same *kind* of turn from scratch (see the followup endpoints' restart path).
  * `leftByAi` says the text still on the row is only what a model wrote in the
  * removed versions, so that restart does not keep it as the applicant's own
- * (`keepTextBeforeTurn`).
+ * (`keepTextBeforeTurn`). `trail` is what `putVersionsBack` needs when the turn
+ * this makes room for fails.
  */
 export async function trimVersionsFrom(
 	vt: VersionBinding,
 	entityId: number,
-	fromId: number
+	fromId: number,
+	lastShownId: number | undefined
 ): Promise<{
 	existed: boolean;
 	removedSource: VersionSource | null;
 	aiChatId: number | null;
 	remainingContent: string | null;
 	leftByAi: boolean;
+	trail: TrimmedTrail;
 }> {
 	const target = await db
 		.select({ id: vt.id, source: vt.table.source })
@@ -884,16 +936,24 @@ export async function trimVersionsFrom(
 			removedSource: null,
 			aiChatId: null,
 			remainingContent: null,
-			leftByAi: false
+			leftByAi: false,
+			trail: { kept: [], removed: [] }
 		};
 	}
 
-	const fromHere = and(eq(vt.fk, entityId), gte(vt.id, fromId));
+	const shown = await keepUnseen(vt, entityId, lastShownId);
+	const fromHere = and(eq(vt.fk, entityId), gte(vt.id, fromId), lte(vt.id, shown));
 	await keepSent(vt, fromHere);
-	const removed: { source: VersionSource }[] = await db
-		.select({ source: vt.table.source })
+	const rows: Record<string, unknown>[] = await db
+		.select()
 		.from(vt.table)
-		.where(and(fromHere, hasText(vt)));
+		.where(and(eq(vt.fk, entityId), lte(vt.id, shown)))
+		.orderBy(asc(vt.id));
+	const trail: TrimmedTrail = {
+		kept: rows.filter((row) => (row.id as number) < fromId),
+		removed: rows.filter((row) => (row.id as number) >= fromId)
+	};
+	const texts = trail.removed.filter((row) => String(row.content ?? '').trim());
 	await db.delete(vt.table).where(fromHere);
 
 	const aiChatId = await latestAiChat(vt, entityId);
@@ -908,9 +968,67 @@ export async function trimVersionsFrom(
 		remainingContent,
 		leftByAi:
 			remainingContent === null &&
-			removed.length > 0 &&
-			removed.every((version) => version.source !== 'manual_edit')
+			texts.length > 0 &&
+			texts.every((version) => version.source !== 'manual_edit'),
+		trail
 	};
+}
+
+/**
+ * Undo `trimVersionsFrom`, for a turn that was to take the removed one's place and
+ * failed. The versions get their own ids again, so they are where they were in the
+ * trail, before anything the applicant saved in the meantime. Returns the thread
+ * pointer the entity should hold again.
+ *
+ * The failed turn can have written one thing: the text on the row, as a baseline
+ * (`ensureBaselineVersion`), which was in a removed version and now read as the
+ * applicant's own. That goes, and so do the copies it made of the turns behind it.
+ * Both carry the date of a version from before, which nothing newly saved does.
+ */
+export async function putVersionsBack(
+	vt: VersionBinding,
+	entityId: number,
+	{ kept, removed }: TrimmedTrail
+): Promise<number | null> {
+	const dateOf = (row: Record<string, unknown>) => (row.date_created as Date | null)?.getTime();
+	await db.transaction(async (tx) => {
+		await tx.execute(
+			sql`select pg_advisory_xact_lock(hashtext(${`text-baseline:${vt.fkName}:${entityId}`}))`
+		);
+		const now: Record<string, unknown>[] = await tx
+			.select()
+			.from(vt.table)
+			.where(eq(vt.fk, entityId))
+			.orderBy(asc(vt.id));
+		const before = new Set(kept.map((row) => row.id));
+		const dates = new Set<number | undefined>(
+			kept.map(dateOf).filter((date) => date !== undefined)
+		);
+		const copies = now.filter((row) => !before.has(row.id) && dates.has(dateOf(row)));
+		if (copies.length > 0) {
+			await tx.delete(vt.table).where(
+				inArray(
+					vt.id,
+					copies.map((row) => row.id)
+				)
+			);
+		}
+
+		const there = new Set(now.map((row) => row.id));
+		// A kept version that is gone without a copy was deleted by the applicant.
+		const missing = [...(copies.length > 0 ? kept : []), ...removed].filter(
+			(row) => !there.has(row.id)
+		);
+		// One text has one final version, and a mark made in the meantime is the newer.
+		const marked = now.some((row) => row.final);
+		if (missing.length > 0) {
+			await tx
+				.insert(vt.table)
+				.values(missing.map((row) => (marked && row.final ? { ...row, final: false } : row)));
+		}
+	});
+	await syncLiveText(vt, entityId);
+	return await latestAiChat(vt, entityId);
 }
 
 /** How much of a turn a delete takes with it. */
@@ -956,7 +1074,11 @@ export async function deleteVersionEntry(
 	vt: VersionBinding,
 	entityId: number,
 	versionId: number,
-	opts: { scope: DeleteScope; committedContent: string | null }
+	opts: {
+		scope: DeleteScope;
+		committedContent: string | null;
+		lastShownId: number | undefined;
+	}
 ): Promise<DeleteOutcome> {
 	const target = await db
 		.select({ user_request: vt.table.user_request })
@@ -967,20 +1089,19 @@ export async function deleteVersionEntry(
 		return { existed: false, keptMessage: false, aiChatId: null, liveContent: null, rewind: false };
 	}
 
-	await keepSent(vt, and(eq(vt.fk, entityId), gte(vt.id, versionId)));
+	const shown = lte(vt.id, await keepUnseen(vt, entityId, opts.lastShownId));
+	const fromHere = and(eq(vt.fk, entityId), gte(vt.id, versionId), shown);
+	await keepSent(vt, fromHere);
 
 	// Read what is about to disappear before it does, so the caller can tell
 	// whether the entity's live text was one of these versions.
-	const removed = await db
-		.select({ content: vt.table.content })
-		.from(vt.table)
-		.where(and(eq(vt.fk, entityId), gte(vt.id, versionId)));
+	const removed = await db.select({ content: vt.table.content }).from(vt.table).where(fromHere);
 
 	const keptMessage = opts.scope === 'response' && !!target[0].user_request;
 
 	await removeVersions(vt, entityId, async () => {
 		if (keptMessage) {
-			await db.delete(vt.table).where(and(eq(vt.fk, entityId), gt(vt.id, versionId)));
+			await db.delete(vt.table).where(and(eq(vt.fk, entityId), gt(vt.id, versionId), shown));
 			// The message stays; the reply, its version and the chat that produced it
 			// go, so the next send chains from the parent turn rather than the
 			// discarded one.
@@ -994,7 +1115,7 @@ export async function deleteVersionEntry(
 				})
 				.where(and(eq(vt.fk, entityId), eq(vt.id, versionId)));
 		} else {
-			await db.delete(vt.table).where(and(eq(vt.fk, entityId), gte(vt.id, versionId)));
+			await db.delete(vt.table).where(fromHere);
 		}
 	});
 

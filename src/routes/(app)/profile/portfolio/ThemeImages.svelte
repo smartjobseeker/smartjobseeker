@@ -41,6 +41,10 @@
 		<FontAwesomeIcon icon={faImage} class="h-4 w-4" />
 		Images
 	</h4>
+	<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
+		A version set to Anonymous shows none of these, and none of the texts or the web address you set
+		here.
+	</p>
 	<div class="flex flex-col gap-3">
 		{#each ASSET_SLOTS as slot (slot.key)}
 			{@const current =

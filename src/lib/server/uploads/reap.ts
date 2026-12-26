@@ -30,6 +30,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { sql, type SQL } from 'drizzle-orm';
 import { queryRawDirect } from '#lib/server/db/index.ts';
+import { afterCommit } from '#lib/server/db/ambient-transaction.ts';
 import { deleteUpload } from './index';
 
 /** Files reachable from something being deleted, in both storage shapes. */
@@ -331,6 +332,7 @@ export async function reapFileRefs(refs: FileRefs): Promise<ReapResult> {
 		mediaUnlinked: 0,
 		failures: []
 	};
+	let returned = false;
 
 	if (refs.fileIds.length > 0) {
 		const notReferenced = await notReferencedCondition();
@@ -353,18 +355,27 @@ export async function reapFileRefs(refs: FileRefs): Promise<ReapResult> {
 		result.filesDeleted = rows.length;
 		result.filesRetained = refs.fileIds.length - rows.length;
 
-		for (const row of rows) {
-			if (!row.filename_disk) continue;
-			try {
-				await deleteUpload(`files/${row.filename_disk}`);
-				result.blobsUnlinked++;
-			} catch (err) {
-				result.failures.push({
-					path: `files/${row.filename_disk}`,
-					error: err instanceof Error ? err.message : String(err)
-				});
+		// Inside a transaction the bytes wait for its commit, since a rollback
+		// brings the rows back but not the files. The counts then say nothing of
+		// them, so one that could not be unlinked is logged here, and is left to
+		// the unnamed-upload sweep.
+		await afterCommit(async () => {
+			for (const row of rows) {
+				if (!row.filename_disk) continue;
+				try {
+					await deleteUpload(`files/${row.filename_disk}`);
+					result.blobsUnlinked++;
+				} catch (err) {
+					result.failures.push({
+						path: `files/${row.filename_disk}`,
+						error: err instanceof Error ? err.message : String(err)
+					});
+				}
 			}
-		}
+			if (returned && result.failures.length > 0) {
+				console.error('[reap] files left behind after a commit:', result.failures);
+			}
+		});
 	}
 
 	for (const path of refs.mediaPaths) {
@@ -379,6 +390,7 @@ export async function reapFileRefs(refs: FileRefs): Promise<ReapResult> {
 		}
 	}
 
+	returned = true;
 	return result;
 }
 

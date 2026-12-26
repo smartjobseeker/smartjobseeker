@@ -697,7 +697,9 @@ export const followupRequestSchema = z.object({
 	updateContent: z.boolean().optional().default(false),
 	// `review` and `apply_advice` are editor steps: see FollowupMode.
 	mode: z.enum(['feedback', 'review', 'apply_advice']).optional(),
-	replaceVersionId: z.number().int().positive().optional()
+	replaceVersionId: z.number().int().positive().optional(),
+	/** With `replaceVersionId`: the last entry the page showed. Nothing after it is removed. */
+	lastShownId: z.number().int().optional()
 });
 
 // Personal AI agent chat

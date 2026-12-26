@@ -5,6 +5,39 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.69.0] - 2026-12-26
+
+42 commits since v0.68.1.
+
+### Added
+
+- Connect an app by signing in, with no API key to paste (MCP)
+- Admins get an email when an account is approved
+
+### Changed
+
+- Front page reduced to three steps and two screenshots, with clearer wording
+- An import overwrite replaces only what the archive brings, all or nothing
+- Import matches a site by its address only among sites the account may pick, or published ones
+- An imported search's schedule starts running, except on demo accounts
+- Demo accounts count import runs against their link, and their scheduled searches stay within the link's run limit
+
+### Fixed
+
+- Imports refuse internal, reserved and multicast addresses
+- Imports hold settings-file limits to the same limits as the task forms
+- Overwrite imports keep the pictures and certificates that the kept content still shows
+- Imported versions stay private to their owner
+- Anonymous versions no longer keep PDFs that name their owner, and making one charges for the PDFs once they are made
+- Anonymous portfolio versions use a theme that names nobody and leave out the business footer
+- Text versions are never deleted when the page did not show them, and are restored if a changed message gets no answer
+- Credits are checked before a changed message removes versions
+- Files download whatever script their name is written in
+- A new confirmation link is sent when someone signs in without one
+- Sign-in codes, sign-in links and quoted model answers are kept out of logs
+- A top-up refunded before it was credited is taken back
+- Secret detection in documents runs in linear time and finds more secrets
+
 ## [0.68.1] - 2026-12-25
 
 48 commits since v0.68.0.

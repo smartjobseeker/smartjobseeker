@@ -23,6 +23,7 @@ import {
 	rightsNeedSecondFactor,
 	secondFactorNotice
 } from '#lib/server/auth/second-factor.ts';
+import { announceApproval } from '#lib/server/account/approve.ts';
 import { suspendAccount, unsuspendAccount } from '#lib/server/account/suspend.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
 import {
@@ -115,24 +116,47 @@ export const actions: Actions = {
 			return fail(400, { error: 'Cannot remove your own admin status' });
 		}
 
-		const existing = await db.query.users.findFirst({
-			where: eq(usersTable.id, params.id)
+		// The row is locked while it is read and written, so two saves at once
+		// can't both find the account unapproved and both send its mail.
+		const saved = await db.transaction(async (tx) => {
+			const [before] = await tx
+				.select({ is_approved: usersTable.is_approved })
+				.from(usersTable)
+				.where(eq(usersTable.id, params.id))
+				.for('update');
+			if (!before) return null;
+			const [user] = await tx
+				.update(usersTable)
+				.set({
+					name: name?.trim() || null,
+					email: email.trim(),
+					is_approved,
+					is_staff,
+					is_admin,
+					updatedAt: new Date()
+				})
+				.where(eq(usersTable.id, params.id))
+				.returning();
+			return { user, approvedNow: is_approved && !before.is_approved };
 		});
-		if (!existing) {
+		if (!saved) {
 			return fail(404, { error: 'User not found' });
 		}
 
-		await db
-			.update(usersTable)
-			.set({
-				name: name?.trim() || null,
-				email: email.trim(),
-				is_approved,
-				is_staff,
-				is_admin,
-				updatedAt: new Date()
-			})
-			.where(eq(usersTable.id, params.id));
+		if (saved.approvedNow) {
+			try {
+				if (await announceApproval(saved.user)) {
+					return { success: true, message: 'Saved, and the activation email is sent.' };
+				}
+			} catch (err) {
+				// The approval stands; only the word of it is missing.
+				console.error('[admin] Failed to send the activation email:', err);
+				return {
+					success: true,
+					warning: 'The account is approved, but the activation email could not be sent.'
+				};
+			}
+		}
 
 		return { success: true };
 	},

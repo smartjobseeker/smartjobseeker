@@ -1,5 +1,8 @@
 import { MAX_CORPUS_PICKS_PER_DAY } from '#lib/server/job/match-preferences.ts';
-import { preferredPlaceSchema } from '#lib/server/validation/api-schemas.ts';
+import {
+	preferredPlaceSchema,
+	searchTaskUpdateSchema
+} from '#lib/server/validation/api-schemas.ts';
 import { z } from 'zod';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and, inArray, asc } from 'drizzle-orm';
@@ -9,19 +12,94 @@ import {
 	profiles,
 	job_platforms,
 	platform_profiles,
-	platform_credentials
+	platform_credentials,
+	users
 } from '#lib/server/db/schema.ts';
-import type { SettingsExportData } from './settings-types';
+import type { ExportedSearchTask, SettingsExportData } from './settings-types';
 import { salaryFromExport, storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
 import {
 	isDirectiveTopic,
 	MAX_STATEMENT_CHARS,
 	writeDirectives
 } from '#lib/server/ai-chat/directives.ts';
+import { config } from '#lib/server/config.ts';
+import { platformOpenTo } from '#lib/server/job-platforms/access.ts';
+import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
+import { isTaskBrowserProvider } from '#lib/import-tasks/readiness.ts';
+import { deviceLocaleFor } from '#lib/server/sjs-browser-locale.ts';
+import { nextSlotAtHour } from '#lib/server/utils/zoned-hour.ts';
 import { refreshPayFitQuietly } from '#lib/server/salary/pay-fit-store.ts';
 
 /** A file's `match_config.places`, held to what the settings page could have saved. */
 const PLACES = z.array(preferredPlaceSchema).max(20);
+
+/**
+ * The browser a file's task may name, held to what the task forms take, or null
+ * for the server's own choice: a file from another instance can name one this
+ * instance does not offer, and the task is still good without it.
+ */
+function browserProviderFrom(value: unknown): string | null {
+	if (!isTaskBrowserProvider(value)) return null;
+	return value === 'local' && !config.localBrowserAllowed ? null : value;
+}
+
+/**
+ * A setting of a file's task, held to what the task page takes. Anything else is
+ * left out, and the column's own default stands.
+ */
+function taskSetting<K extends 'max_jobs' | 'skip_first' | 'stop_after_duplicates' | 'login_mode'>(
+	task: ExportedSearchTask,
+	key: K
+): z.output<(typeof searchTaskUpdateSchema.shape)[K]> | undefined {
+	const parsed = searchTaskUpdateSchema.shape[key].safeParse(task[key]);
+	return parsed.success
+		? (parsed.data as z.output<(typeof searchTaskUpdateSchema.shape)[K]>)
+		: undefined;
+}
+
+/**
+ * A file's schedule, held to what the task page takes: another interval is no
+ * schedule, and another hour is the default one.
+ */
+function scheduleFrom(task: ExportedSearchTask): { interval: number | null; hour: number } {
+	const { schedule_interval_hours, schedule_preferred_hour } = searchTaskUpdateSchema.shape;
+	return {
+		interval: schedule_interval_hours.safeParse(task.schedule_interval_hours).data ?? null,
+		hour: schedule_preferred_hour.safeParse(task.schedule_preferred_hour).data ?? 9
+	};
+}
+
+/**
+ * The time zone an imported schedule starts in, which is what gets it a next run:
+ * the scheduler only picks up a task that has one. Null for a demo account, and for
+ * the template the demos are copied from, whose schedules are kept unstarted. A
+ * demo's searches run on the browser of whoever made its link, and only so many
+ * of them, which is not for an imported schedule to spend.
+ */
+async function scheduleTimezone(userId: string, profileId: number): Promise<string | null> {
+	const user = await db.query.users.findFirst({
+		where: eq(users.id, userId),
+		columns: { is_demo: true, is_demo_template: true }
+	});
+	if (user?.is_demo || user?.is_demo_template) return null;
+	return (await deviceLocaleFor(userId, profileId)).timezone ?? 'UTC';
+}
+
+/** The rows of `platforms` this account may point a task at (job-platforms/access.ts). */
+async function openPlatforms<T extends { id: number }>(
+	platforms: T[],
+	userId: string,
+	profileId: number
+): Promise<T[]> {
+	if (platforms.length === 0) return [];
+	const user = await db.query.users.findFirst({
+		where: eq(users.id, userId),
+		columns: { is_admin: true }
+	});
+	const who = { userId, profileId, isAdmin: !!user?.is_admin };
+	const open = await Promise.all(platforms.map((p) => platformOpenTo(p.id, who)));
+	return platforms.filter((_, i) => open[i]);
+}
 
 export interface SettingsImportOptions {
 	replaceExistingTasks: boolean;
@@ -29,12 +107,21 @@ export interface SettingsImportOptions {
 	applyEmailDigest: boolean;
 	applySalary: boolean;
 	applyDirectives: boolean;
+	/**
+	 * Take the tasks on any site, also one the target account could not pick
+	 * itself. For a copy the app makes from a profile it holds (a demo account),
+	 * never for a file.
+	 */
+	anySite?: boolean;
 }
 
 export interface SettingsImportSummary {
 	tasksDeleted: number;
 	tasksInserted: number;
+	/** Sites this instance does not have, or that are not open to this account. */
 	tasksSkippedUnknownPlatform: string[];
+	/** Search URLs an import may not open, such as one inside a private network. */
+	tasksSkippedUrl: string[];
 	tasksWithoutCredential: string[];
 	platformProfilesCreated: number;
 	matchConfigUpdated: boolean;
@@ -63,6 +150,7 @@ export async function importSettings(
 		tasksDeleted: 0,
 		tasksInserted: 0,
 		tasksSkippedUnknownPlatform: [],
+		tasksSkippedUrl: [],
 		tasksWithoutCredential: [],
 		platformProfilesCreated: 0,
 		matchConfigUpdated: false,
@@ -79,12 +167,17 @@ export async function importSettings(
 		new Set(tasks.map((t) => t.platform_key).filter((k): k is string => k !== null))
 	);
 
-	const platformRows = taskKeys.length
+	const knownPlatforms = taskKeys.length
 		? await db
 				.select({ id: job_platforms.id, key: job_platforms.key })
 				.from(job_platforms)
 				.where(inArray(job_platforms.key, taskKeys))
 		: [];
+	// Asked before the import replaces any task: a site one of them uses stays
+	// open to this profile.
+	const platformRows = options.anySite
+		? knownPlatforms
+		: await openPlatforms(knownPlatforms, userId, profileId);
 	const platformIdByKey = new Map(platformRows.map((p) => [p.key, p.id]));
 
 	// Existing platform_profiles on the target profile (per-profile runtime
@@ -128,6 +221,10 @@ export async function importSettings(
 		}
 	}
 
+	const timezone = tasks.some((t) => scheduleFrom(t).interval !== null)
+		? await scheduleTimezone(userId, profileId)
+		: null;
+
 	await db.transaction(async (tx) => {
 		if (options.replaceExistingTasks) {
 			const deleted = await tx
@@ -144,6 +241,13 @@ export async function importSettings(
 
 			if (t.platform_key && platformId === null) {
 				summary.tasksSkippedUnknownPlatform.push(t.platform_key);
+				continue;
+			}
+
+			// A real browser opens it, so it is held to what the task forms take. A
+			// task without its address would search something else, so it goes whole.
+			if (t.search_url && !checkPublicHttpUrl(String(t.search_url)).ok) {
+				summary.tasksSkippedUrl.push(String(t.search_url));
 				continue;
 			}
 
@@ -173,6 +277,7 @@ export async function importSettings(
 				}
 			}
 
+			const schedule = scheduleFrom(t);
 			await tx.insert(search_tasks).values({
 				status: 'idle',
 				date_created: new Date(),
@@ -180,22 +285,28 @@ export async function importSettings(
 				profile_id: profileId,
 				platform_id: platformId,
 				platform_profile_id: platformProfileId,
-				search_url: t.search_url,
+				search_url: t.search_url || null,
 				navigation_type: t.navigation_type,
 				stripped_html: t.stripped_html,
 				is_active: t.is_active,
-				max_jobs: t.max_jobs,
-				browser_provider: t.browser_provider,
+				max_jobs: taskSetting(t, 'max_jobs'),
+				browser_provider: browserProviderFrom(t.browser_provider),
 				search_term: t.search_term,
 				skip_existing: t.skip_existing,
-				skip_first: t.skip_first,
-				stop_after_duplicates: t.stop_after_duplicates,
+				skip_first: taskSetting(t, 'skip_first'),
+				stop_after_duplicates: taskSetting(t, 'stop_after_duplicates'),
 				keep_minimized: t.keep_minimized,
 				ui_preferences: t.ui_preferences as Record<string, unknown>,
 				note: t.note,
-				schedule_interval_hours: t.schedule_interval_hours,
-				schedule_preferred_hour: t.schedule_preferred_hour,
-				login_mode: t.login_mode,
+				schedule_interval_hours: schedule.interval,
+				schedule_preferred_hour: schedule.hour,
+				// As the task page has it: the next time it is that hour, whatever the
+				// interval. The worker spaces the runs after that.
+				next_scheduled_run:
+					timezone !== null && schedule.interval !== null
+						? nextSlotAtHour(schedule.hour, timezone)
+						: null,
+				login_mode: taskSetting(t, 'login_mode'),
 				search_location: t.search_location,
 				// Places as the match config's are taken: a list that is not
 				// places is left out, and the text beside them still reads.

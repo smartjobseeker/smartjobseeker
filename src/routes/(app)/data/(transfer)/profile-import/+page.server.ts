@@ -2,7 +2,6 @@ import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect, isHttpError, isRedirect } from '@sveltejs/kit';
 import { consumeUploadQuota, UPLOAD_LIMIT_MESSAGE } from '#lib/server/middleware/rate-limit.ts';
 import { requireStorageQuota } from '#lib/server/billing/require-storage-quota.ts';
-import { mediaLibraryBytes } from '#lib/server/media/items.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import {
 	importExportData,
@@ -180,24 +179,16 @@ export const actions: Actions = {
 
 				// The archive's pictures count against the storage budget the way
 				// uploads do. Checked before anything is written, so a refusal leaves no
-				// half-imported profile; an overwrite that brings a library frees the
-				// one it replaces.
+				// half-imported profile. An overwrite that brings a library frees what it
+				// can of the old one first, so the import checks that one itself.
 				const incoming = [
 					...(data.media_library?.items ?? []).map(
 						(item) => libraryFiles.get(item.archivePath)?.length ?? 0
 					),
 					...[...mediaFiles.values()].map((bytes) => bytes.length)
 				].reduce((sum, size) => sum + size, 0);
-				const freed =
-					overwriteProfileId && data.media_library
-						? await mediaLibraryBytes(overwriteProfileId)
-						: 0;
-				try {
-					await requireStorageQuota(user.id, Math.max(0, incoming - freed));
-				} catch (err) {
-					if (isHttpError(err)) return fail(err.status, { error: err.body.message });
-					throw err;
-				}
+				const replacesLibrary = !!overwriteProfileId && !!data.media_library;
+				if (!replacesLibrary) await requireStorageQuota(user.id, incoming);
 
 				// Import data (document text comes from the archive, so it is passed in)
 				const result = await importExportData(data, user.id, {
@@ -205,7 +196,8 @@ export const actions: Actions = {
 					documentTexts,
 					templateAssets,
 					libraryFiles,
-					applicationFiles
+					applicationFiles,
+					pictureBytes: replacesLibrary ? incoming : undefined
 				});
 
 				// Import media files if present
@@ -282,6 +274,8 @@ export const actions: Actions = {
 			if (isRedirect(e)) {
 				throw e;
 			}
+			// Over the storage budget, with nothing changed.
+			if (isHttpError(e)) return fail(e.status, { error: e.body.message });
 			if (e instanceof ImportArchiveTooLargeError) return fail(413, { error: e.message });
 			console.error('Import failed:', e);
 			const message = e instanceof Error ? e.message : 'Import failed';

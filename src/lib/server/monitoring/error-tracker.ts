@@ -5,6 +5,11 @@
  */
 
 import { config } from '#lib/server/config.ts';
+import {
+	stackWithoutQuotedAnswer,
+	withoutQuotedAnswer,
+	withoutQuotedAnswers
+} from './quoted-answers';
 import { Sentry } from './sentry';
 
 export interface ErrorContext {
@@ -58,9 +63,18 @@ class ErrorTracker {
 	 */
 	private emit({ level, message, error, timestamp, ...context }: LogContext): void {
 		const { write, prefix } = CONSOLE[level];
+		// Sentry's side of this is cut in its `beforeSend`.
+		const said = withoutQuotedAnswers(context);
 		write(
-			`${prefix} ${message}`,
-			error ? { name: error.name, message: error.message, stack: error.stack, ...context } : context
+			`${prefix} ${withoutQuotedAnswer(message)}`,
+			error
+				? {
+						name: error.name,
+						message: withoutQuotedAnswer(error.message),
+						stack: stackWithoutQuotedAnswer(error),
+						...said
+					}
+				: said
 		);
 
 		if (!process.env.SENTRY_DSN) return;

@@ -212,9 +212,9 @@ export const featureTeasers: FeatureTeaser[] = [
 		pitch:
 			'Already use an AI assistant elsewhere, such as Claude? Connect it to your profile over the Model Context Protocol (MCP).',
 		points: [
-			'A key per app, and you choose what each may see and do.',
+			'Sign in from the app, and choose what it may see and do.',
 			'It can suggest changes, but rewriting what you wrote always waits for your approval.',
-			'Revoke a key any time, and it stops working at once.'
+			'Revoke an app any time, and it stops working at once.'
 		],
 		guide: 'connected-apps',
 		picture: {

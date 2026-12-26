@@ -38,6 +38,19 @@ describe('checkPublicHttpUrl', () => {
 		}
 	});
 
+	it('reads a name that ends in a dot as the name without it', () => {
+		for (const u of [
+			'http://localhost./',
+			'http://database.:5432/',
+			'http://metadata.google.internal./',
+			'http://nas.local./',
+			'http://127.0.0.1./'
+		]) {
+			expect(isPublicHttpUrl(u), u).toBe(false);
+		}
+		expect(isPublicHttpUrl('https://jobs.example.com./search')).toBe(true);
+	});
+
 	it('rejects the cloud metadata endpoint and other link-local addresses', () => {
 		expect(isPublicHttpUrl('http://169.254.169.254/latest/meta-data/')).toBe(false);
 		expect(isPublicHttpUrl('http://metadata.google.internal/computeMetadata/v1/')).toBe(false);
@@ -55,6 +68,16 @@ describe('checkPublicHttpUrl', () => {
 			'http://[::ffff:10.0.0.1]/'
 		]) {
 			expect(isPublicHttpUrl(u), u).toBe(false);
+		}
+	});
+
+	it('rejects the reserved and multicast ranges, and nothing beside them', () => {
+		const reserved = '192.0.0.8 198.18.0.1 198.19.255.1 224.0.0.1 240.0.0.1 255.255.255.255';
+		for (const address of [...reserved.split(' '), 'ff02::1', 'fec0::1', '64:ff9b:1::a00:1']) {
+			expect(isPrivateAddress(address), address).toBe(true);
+		}
+		for (const address of ['192.0.1.8', '198.17.0.1', '198.20.0.1', '223.255.255.1']) {
+			expect(isPrivateAddress(address), address).toBe(false);
 		}
 	});
 

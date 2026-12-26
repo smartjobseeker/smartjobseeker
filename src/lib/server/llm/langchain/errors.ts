@@ -3,6 +3,7 @@
  */
 import { recordProviderRefusal } from '../provider-refusals.js';
 import { isRetryableError } from '#lib/server/utils/retry.ts';
+import { withoutQuotedAnswer } from '#lib/server/monitoring/quoted-answers.ts';
 
 /**
  * Base class for LLM errors
@@ -175,8 +176,9 @@ export function handleLLMError(error: unknown, provider: string, model: string):
 	const messageLower = originalMessage.toLowerCase();
 
 	// Brief error log - full details are stored in ai_chat.error field
+	const loggedMessage = withoutQuotedAnswer(originalMessage);
 	const truncatedMessage =
-		originalMessage.length > 150 ? originalMessage.substring(0, 150) + '...' : originalMessage;
+		loggedMessage.length > 150 ? loggedMessage.substring(0, 150) + '...' : loggedMessage;
 	console.error(`[LLM Error] ${provider}/${model}: ${truncatedMessage}`);
 
 	// Check for quota/balance errors (402, insufficient balance, quota exceeded,

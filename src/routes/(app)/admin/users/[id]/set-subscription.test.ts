@@ -33,6 +33,7 @@ vi.mock('#lib/server/account/delete.ts', () => ({
 	requestAccountDeletion: vi.fn(),
 	SubscriptionCancelError: class extends Error {}
 }));
+vi.mock('#lib/server/account/approve.ts', () => ({ announceApproval: vi.fn() }));
 vi.mock('#lib/server/account/suspend.ts', () => ({
 	suspendAccount: vi.fn(),
 	unsuspendAccount: vi.fn()

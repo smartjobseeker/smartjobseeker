@@ -43,7 +43,8 @@ vi.mock('#lib/server/profile/field-variants.ts', () => ({
 	loadFieldVariants: async () => [],
 	applyFieldVariants: () => {}
 }));
-vi.mock('#lib/server/profile/skill-words.ts', () => ({
+vi.mock('#lib/server/profile/skill-words.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/profile/skill-words.ts')>()),
 	loadDocumentSkillWords: async () => [],
 	applySkillWords: () => {}
 }));
@@ -183,6 +184,40 @@ describe('the public page of a site with a private CV page', () => {
 		expect(mockIncrement).toHaveBeenCalledWith(3);
 		expect(mockGiveKey).toHaveBeenCalledWith(expect.anything(), expect.any(URL), 1, 'abc', null);
 		expect(data?.cvHref).toBe('/p/alex/portfolio/cv');
+	});
+});
+
+describe('what the theme says about its owner', () => {
+	const theme = {
+		...SPLIT,
+		config: {
+			...SPLIT.config,
+			businessFooter: true,
+			siteUrl: 'https://alex-morgan.example',
+			footerNote: 'Made by Alex Morgan'
+		}
+	};
+	const business = {
+		company_name: 'Alex Morgan Software',
+		vat_id: 'NL001234567B01',
+		profile_versions: [
+			{ id: 5, toggles: [] },
+			{ id: 77, toggles: ['anonymous'] }
+		]
+	};
+
+	it('is left out for the link to an anonymous version', async () => {
+		mockThemeById.mockResolvedValue(theme);
+		mockProfile.mockResolvedValue(profile(business));
+		const named = (await run()).data;
+		expect(named?.business).toMatchObject({ name: 'Alex Morgan Software' });
+		expect(named?.theme).toEqual(theme);
+		expect(named?.seo).toMatchObject({ canonicalUrl: 'https://alex-morgan.example' });
+
+		mockAccess.mockResolvedValue({ ...PUBLIC, accessType: 'token', versionId: 77 });
+		const { data } = await run('/p/alex/portfolio?t=abc');
+		expect(data).toMatchObject({ versionId: 77, business: null, page: 'home' });
+		expect(json([data?.theme, data?.seo])).not.toMatch(/alex.morgan/i);
 	});
 });
 

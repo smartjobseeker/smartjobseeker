@@ -10,6 +10,7 @@ describe('isPublicApiRoute', () => {
 		'/api/webhooks/stripe',
 		'/api/mcp',
 		'/api/mcp/upload',
+		'/api/oauth/token',
 		'/api/auth/sign-in/email',
 		'/api/health'
 	])('lets %s through to its own check', (pathname) => {
@@ -21,6 +22,7 @@ describe('isPublicApiRoute', () => {
 		'/api/email',
 		'/api/email/inbound-extra',
 		'/api/mcpx',
+		'/api/oauthx',
 		'/api/debugger',
 		'/api/webhooks/other',
 		'/api/jobs/import/suggest',

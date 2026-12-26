@@ -8,11 +8,8 @@ import { followupRequestSchema, parseBody } from '#lib/server/validation/api-sch
 import { createApplicationQuestionFollowup } from '#lib/server/ai-chat/application-question-followup.ts';
 import { generateApplicationQuestionAnswer } from '#lib/server/ai-chat/application-question.ts';
 import { trackGeneration } from '#lib/server/ai-chat/ai-generation-status.ts';
-import {
-	QUESTION_VERSIONS,
-	SentVersionError,
-	trimVersionsFrom
-} from '#lib/server/ai-chat/entity-versions.ts';
+import { QUESTION_VERSIONS, type TrimmedTrail } from '#lib/server/ai-chat/entity-versions.ts';
+import { removeReplacedTurn, writeInPlaceOf } from '#lib/server/ai-chat/replace-turn.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
@@ -38,8 +35,17 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		);
 	}
 
-	const { followupRequest, includeOriginalContext, updateContent, mode, replaceVersionId } =
-		parseBody(followupRequestSchema, await request.json());
+	const {
+		followupRequest,
+		includeOriginalContext,
+		updateContent,
+		mode,
+		replaceVersionId,
+		lastShownId
+	} = parseBody(followupRequestSchema, await request.json());
+
+	// Before anything is removed: a message refused for credits must cost no text.
+	await requireCredits(user.id, 5);
 
 	// If replacing a version, delete it and all subsequent versions first, then
 	// restore the ai_chat pointer to the last remaining version — via the engine.
@@ -51,16 +57,20 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// yet". Only generate/advice can start a thread with a message attached.
 	let restartMode: 'generate' | 'advice' | null = null;
 	let leftByAi = false;
+	let replaced: TrimmedTrail | null = null;
+	const setAiChat = (aiChatId: number | null) =>
+		db
+			.update(application_questions)
+			.set({ ai_chat_id: aiChatId })
+			.where(eq(application_questions.id, questionId));
 	if (replaceVersionId) {
-		let trimmed: Awaited<ReturnType<typeof trimVersionsFrom>>;
-		try {
-			trimmed = await trimVersionsFrom(QUESTION_VERSIONS, questionId, replaceVersionId);
-		} catch (error) {
-			if (!(error instanceof SentVersionError)) throw error;
-			return json({ success: false, message: error.message }, { status: 409 });
-		}
+		const trimmed = await removeReplacedTurn(QUESTION_VERSIONS, questionId, {
+			replaceVersionId,
+			lastShownId
+		});
 		const { existed, removedSource, aiChatId } = trimmed;
 		leftByAi = trimmed.leftByAi;
+		replaced = trimmed.trail;
 		if (!existed) {
 			return json(
 				{ success: false, message: 'Version not found' },
@@ -69,33 +79,28 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				}
 			);
 		}
-		await db
-			.update(application_questions)
-			.set({
-				ai_chat_id: aiChatId
-			})
-			.where(eq(application_questions.id, questionId));
+		await setAiChat(aiChatId);
 		if (!aiChatId) {
 			restartMode = removedSource === 'ai_advice' ? 'advice' : 'generate';
 		}
 	}
 
-	await requireCredits(user.id, 5);
-
 	const result = await trackGeneration('question', questionId, mode ?? 'followup', () =>
-		restartMode
-			? generateApplicationQuestionAnswer(questionId, {
-					mode: restartMode,
-					instructions: followupRequest,
-					leftByAi
-				})
-			: createApplicationQuestionFollowup(
-					questionId,
-					followupRequest,
-					includeOriginalContext,
-					updateContent,
-					mode
-				)
+		writeInPlaceOf(QUESTION_VERSIONS, questionId, replaced, setAiChat, () =>
+			restartMode
+				? generateApplicationQuestionAnswer(questionId, {
+						mode: restartMode,
+						instructions: followupRequest,
+						leftByAi
+					})
+				: createApplicationQuestionFollowup(
+						questionId,
+						followupRequest,
+						includeOriginalContext,
+						updateContent,
+						mode
+					)
+		)
 	);
 
 	if (!result.success) {

@@ -29,6 +29,9 @@ export const PUBLIC_API_ROUTES = [
 	// deliberately, so that neither kind of credential can be presented where
 	// the other belongs.
 	'/api/mcp',
+	// How an app signs in to it: a code or a refresh token in the body, each a
+	// secret of its own. `register` has none to check and gives nothing away.
+	'/api/oauth',
 	// Inbound email from EmailConnect and Mailgun, and preview's re-broadcast of
 	// it to dev: each provider's signature when its key is configured, the shared
 	// broadcast secret for a relayed copy.

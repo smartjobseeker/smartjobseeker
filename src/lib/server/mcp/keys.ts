@@ -21,6 +21,7 @@ import { mcp_keys, profiles, users } from '#lib/server/db/schema.ts';
 import { decryptCredential, encryptCredential } from '#lib/server/auth/crypto.ts';
 import { recordSeen } from '#lib/server/account/last-seen.ts';
 import { accountBlock } from '#lib/server/auth/account-block.ts';
+import { cleanClientText } from '#lib/server/mcp/client-text.ts';
 
 /**
  * Distinct from `sjs_` so the two kinds of credential are told apart before any
@@ -124,11 +125,13 @@ export async function verifyMcpKey(key: string): Promise<VerifiedMcpKey | null> 
 }
 
 /**
- * The key an upload link was issued to, if it would still verify.
+ * The key an upload link or a sign-in token was issued to, if it would still
+ * verify.
  *
  * Every check `verifyMcpKey` makes, found by id, because a link carries the
  * key's id and never its secret. A key revoked, expired or moved to another
- * profile since takes its outstanding links with it. See `upload-grants.ts`.
+ * profile since takes its outstanding links with it. See `upload-grants.ts`,
+ * and `oauth/grants.ts` for the tokens of a connection that has no key.
  */
 export async function verifyMcpKeyById(keyId: number): Promise<VerifiedMcpKey | null> {
 	return findLiveKey(eq(mcp_keys.id, keyId));
@@ -212,24 +215,6 @@ const CLIENT_VERSION_MAX = 50;
 export interface McpClientInfo {
 	name: string | null;
 	version: string | null;
-}
-
-/**
- * One `clientInfo` string, made fit to show.
- *
- * Format characters are dropped, because a right-to-left override can make one
- * name read as another. Control characters and runs of whitespace fold to one
- * space. The cut is by code point, which is how Postgres counts a varchar, so
- * it never splits a surrogate pair. Anything that is not a non-empty string is
- * null.
- */
-function cleanClientText(value: unknown, max: number): string | null {
-	if (typeof value !== 'string') return null;
-	const text = value
-		.replace(/\p{Cf}/gu, '')
-		.replace(/[\p{Cc}\s]+/gu, ' ')
-		.trim();
-	return text ? Array.from(text).slice(0, max).join('').trim() : null;
 }
 
 /**
@@ -351,6 +336,8 @@ export interface McpKeyListing {
 	/** What the last client to connect called itself; see `mcp_keys.client_name`. */
 	clientName: string | null;
 	clientVersion: string | null;
+	/** Where the app signed in from; null for a pasted key. See `mcp_keys.oauth_redirect_host`. */
+	signedInFrom: string | null;
 	createdAt: Date;
 	/** The key itself where it is still readable, for a client that needs re-configuring. */
 	key: string | null;
@@ -370,6 +357,7 @@ export async function listMcpKeys(userId: string): Promise<McpKeyListing[]> {
 			last_used: mcp_keys.last_used,
 			client_name: mcp_keys.client_name,
 			client_version: mcp_keys.client_version,
+			oauth_redirect_host: mcp_keys.oauth_redirect_host,
 			date_created: mcp_keys.date_created,
 			key_encrypted: mcp_keys.key_encrypted
 		})
@@ -395,6 +383,7 @@ export async function listMcpKeys(userId: string): Promise<McpKeyListing[]> {
 		lastUsed: row.last_used,
 		clientName: row.client_name,
 		clientVersion: row.client_version,
+		signedInFrom: row.oauth_redirect_host,
 		createdAt: row.date_created,
 		key: readStoredMcpKey(row.key_encrypted)
 	}));

@@ -21,6 +21,8 @@ export function timelineDeletes(
 	let pendingDelete = $state<{
 		versionId: number;
 		scope: DeleteScope;
+		/** As it was when the question was asked: what came since is not in its counts. */
+		lastShownId: number;
 		laterTurns: number;
 		versions: number;
 		keepsMessage: boolean;
@@ -31,9 +33,9 @@ export function timelineDeletes(
 	 * the inline editors are keyed by entry index, so after a rewind they would
 	 * point at whatever moved into that slot.
 	 */
-	function runDelete(versionId: number, scope: DeleteScope) {
+	function runDelete(versionId: number, scope: DeleteScope, lastShownId: number) {
 		turns.run('followup', async () => {
-			await host.onDelete!(versionId, scope);
+			await host.onDelete!(versionId, scope, lastShownId);
 			editing.stopEditing();
 			turns.editingFeedbackIndex = null;
 			view.userExpanded = false;
@@ -49,13 +51,15 @@ export function timelineDeletes(
 		const entry = host.conversation[entryIndex];
 		const laterTurns = host.conversation.length - 1 - entryIndex;
 		const versions = trail.versionsRemovedFrom(entryIndex);
+		const lastShownId = trail.lastShownId!;
 		if (laterTurns === 0 && versions === 0) {
-			runDelete(entry.versionId, scope);
+			runDelete(entry.versionId, scope, lastShownId);
 			return;
 		}
 		pendingDelete = {
 			versionId: entry.versionId,
 			scope,
+			lastShownId,
 			laterTurns,
 			versions,
 			keepsMessage: scope === 'response' && !!entry.userRequest

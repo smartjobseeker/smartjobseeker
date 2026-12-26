@@ -9,8 +9,8 @@
  */
 
 import { isHttpError } from '@sveltejs/kit';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { dbDirect, queryRawDirect } from '#lib/server/db/index.ts';
+import { and, eq, inArray, isNull, notExists, notInArray, sql } from 'drizzle-orm';
+import { dbDirect, inDirectTransaction, queryRawDirect } from '#lib/server/db/index.ts';
 import {
 	media_items,
 	media_presets,
@@ -69,7 +69,13 @@ function validOrientation(value: unknown): number {
 export async function importMediaLibrary(
 	profileId: number,
 	library: ExportedMediaLibrary,
-	files: Map<string, Buffer>
+	files: Map<string, Buffer>,
+	/**
+	 * Refuse a library that does not fit the storage budget, rather than restore
+	 * what does. For an overwrite: the pictures it replaces are gone by now, and
+	 * only undoing the import brings them back.
+	 */
+	{ allOrNothing = false }: { allOrNothing?: boolean } = {}
 ): Promise<MediaLibraryIdMaps> {
 	const maps = emptyMediaLibraryIdMaps();
 	const now = new Date();
@@ -129,12 +135,15 @@ export async function importMediaLibrary(
 			const width = sideways ? prepared.height : prepared.width;
 			const height = sideways ? prepared.width : prepared.height;
 			const stem = (item.label || 'image').slice(0, 100);
-			const stored = await uploadFile({
+			const original = {
 				filename: `${stem}${FORMAT_EXTENSIONS[prepared.format]}`,
 				buffer: prepared.bytes,
 				title: stem,
 				mimeType: FORMAT_MIME_TYPES[prepared.format]
-			});
+			};
+			// A savepoint, or a row that fails here takes the whole import along.
+			// The insert below has one of its own.
+			const stored = await inDirectTransaction(() => uploadFile(original));
 			let row: { id: number };
 			try {
 				row = await insertWithinBudget(owner?.user_id ?? null, prepared.bytes.length, {
@@ -158,6 +167,7 @@ export async function importMediaLibrary(
 			if (item.template?.kind && item.template.slug) maps.itemTemplates.set(item.id, item.template);
 		} catch (error) {
 			if (isHttpError(error) && error.status === 403) {
+				if (allOrNothing) throw error;
 				// Over the media budget: what is restored stays, the rest is skipped.
 				console.warn(`[Import] Media budget reached; the rest of the library is not restored.`);
 				overBudget = true;
@@ -357,13 +367,39 @@ export async function restoreItemTemplates(
 }
 
 /**
+ * The items an application, post or template still shows. Asked once the rows
+ * the archive replaces are gone, so what is left is what the overwrite keeps.
+ */
+async function itemsStillShown(profileId: number): Promise<number[]> {
+	const rows = await queryRawDirect<{ item_id: number }>(sql`
+		SELECT DISTINCT r.item_id
+		  FROM media_renditions r
+		  JOIN media_items i ON i.id = r.item_id
+		 WHERE i.profile_id = ${profileId}
+		   AND (EXISTS (SELECT 1 FROM application_media WHERE rendition_id = r.id)
+		     OR EXISTS (SELECT 1 FROM post_images WHERE rendition_id = r.id)
+		     OR EXISTS (SELECT 1 FROM posts WHERE cover_id = r.id)
+		     OR EXISTS (SELECT 1 FROM presentation_template_assets WHERE rendition_id = r.id))
+	`);
+	return rows.map((row) => row.item_id);
+}
+
+/**
  * Empty a profile's library before an overwrite import that carries one, so
  * the import does not stack a second copy of every picture on the first.
- * Only called when the archive has a library to put back.
+ * Only called when the archive has a library to put back, and after
+ * `deleteProfileChildren`: a picture that something kept still shows stays,
+ * though the archive may bring a copy of it, because the kept row names this
+ * one.
  */
 export async function deleteProfileMediaLibrary(profileId: number): Promise<void> {
+	const kept = await itemsStillShown(profileId);
+	const replaced = and(
+		eq(media_items.profile_id, profileId),
+		kept.length > 0 ? notInArray(media_items.id, kept) : undefined
+	);
 	const items = await dbDirect.query.media_items.findMany({
-		where: eq(media_items.profile_id, profileId),
+		where: replaced,
 		columns: { id: true, file_id: true },
 		with: { renditions: { columns: { file_id: true } } }
 	});
@@ -371,7 +407,20 @@ export async function deleteProfileMediaLibrary(profileId: number): Promise<void
 		item.file_id,
 		...item.renditions.map((r) => r.file_id).filter((id): id is string => !!id)
 	]);
-	await dbDirect.delete(media_items).where(eq(media_items.profile_id, profileId));
-	await dbDirect.delete(media_presets).where(eq(media_presets.profile_id, profileId));
+	await dbDirect.delete(media_items).where(replaced);
+	// A preset a kept picture was cut for cannot go before it.
+	await dbDirect
+		.delete(media_presets)
+		.where(
+			and(
+				eq(media_presets.profile_id, profileId),
+				notExists(
+					dbDirect
+						.select({ id: media_renditions.id })
+						.from(media_renditions)
+						.where(eq(media_renditions.preset_id, media_presets.id))
+				)
+			)
+		);
 	if (fileIds.length) await reapFileRefs({ fileIds, mediaPaths: [] });
 }

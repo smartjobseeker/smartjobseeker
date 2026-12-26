@@ -16,7 +16,7 @@
  */
 
 import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm';
-import { dbDirect as db } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import { certificates } from '#lib/server/db/schema.ts';
 import { requireProfileStorageRoom } from '#lib/server/uploads/storage-room.ts';
 import { uploadFile } from '#lib/server/files.ts';
@@ -99,7 +99,8 @@ export async function prepareCertificateFile(
 async function reapQuietly(fileIds: string[]): Promise<void> {
 	if (fileIds.length === 0) return;
 	try {
-		const { failures } = await reapFileRefs({ fileIds, mediaPaths: [] });
+		// A savepoint when an import is around it: this is allowed to fail.
+		const { failures } = await inDirectTransaction(() => reapFileRefs({ fileIds, mediaPaths: [] }));
 		for (const failure of failures) {
 			console.warn(`[certificate-file] could not unlink ${failure.path}: ${failure.error}`);
 		}

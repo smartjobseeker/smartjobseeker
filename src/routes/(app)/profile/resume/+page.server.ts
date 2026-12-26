@@ -1,6 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
-import { dbDirect as db } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import {
 	profiles,
 	profile_versions,
@@ -10,12 +10,16 @@ import {
 } from '#lib/server/db/schema.ts';
 import { eq, and, asc, inArray, isNull } from 'drizzle-orm';
 import { getSelectedProfileId } from '../utils';
-import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
-import { chargeCredits } from '#lib/server/billing/credits.ts';
+import {
+	generateChargedVersionPdfs,
+	pdfsUnpaid
+} from '#lib/server/profile/charged-version-pdfs.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 import { DEFAULT_TEMPLATE_ID, templateForStorage } from '#lib/resume-templates.ts';
 import { getResumeTemplatesForProfile } from '#lib/server/profile/resume-templates.ts';
 import { BASE_LOCALE, isKnownLocale, LOCALES } from '#lib/resume-translations.ts';
+import { holdVersions } from '#lib/server/profile/anonymity.ts';
+import { removeNamedPdfs } from '#lib/server/profile/stored-version-pdfs.ts';
 import { createVersion, VersionError } from '#lib/server/profile/versions.ts';
 import {
 	filesOutOfDate,
@@ -246,30 +250,41 @@ export const actions: Actions = {
 		// this form did not check, so two versions could share every item tag.
 		let created: { id: number; slug: string };
 		try {
-			created = await createVersion(profileId, { name, slug });
+			created = await inDirectTransaction(async () => {
+				await holdVersions(profileId, 'update');
+				const made = await createVersion(profileId, { name, slug });
+				for (const parentId of extendsIds) {
+					const parent = await db.query.profile_versions.findFirst({
+						where: and(
+							eq(profile_versions.id, parentId),
+							eq(profile_versions.profile_id, profileId)
+						)
+					});
+					if (parent) {
+						await db.insert(profile_version_extensions).values({
+							extender_id: made.id,
+							extended_id: parentId
+						});
+					}
+				}
+				// Built on an anonymous version it is one too, and an earlier version
+				// can have had this slug and left its PDFs.
+				await removeNamedPdfs(profileId);
+				return made;
+			});
 		} catch (e) {
 			if (e instanceof VersionError) return fail(400, { error: e.message });
 			throw e;
 		}
 		slug = created.slug;
 
-		for (const parentId of extendsIds) {
-			const parent = await db.query.profile_versions.findFirst({
-				where: and(eq(profile_versions.id, parentId), eq(profile_versions.profile_id, profileId))
-			});
-			if (parent) {
-				await db.insert(profile_version_extensions).values({
-					extender_id: created.id,
-					extended_id: parentId
-				});
-			}
+		// The version is saved whether or not its PDFs can be paid for.
+		const unpaid = await pdfsUnpaid(user.id);
+		if (!unpaid) {
+			generateChargedVersionPdfs(user.id, profileId, slug.trim()).catch(console.error);
 		}
 
-		await requireCredits(user.id, 1);
-		await chargeCredits(user.id, 1, 'pdf_export', 'PDF export');
-		generateVersionPdfs(profileId, slug.trim()).catch(console.error);
-
-		return { success: true };
+		return { success: true, pdfsNotMade: unpaid };
 	},
 
 	generateExports: async ({ request, locals, cookies }) => {
@@ -299,8 +314,21 @@ export const actions: Actions = {
 		const locale = isKnownLocale(rawLocale) && rawLocale !== BASE_LOCALE ? rawLocale : null;
 
 		await requireCredits(user.id, 1);
-		await chargeCredits(user.id, 1, 'pdf_export', 'PDF export');
-		await generateVersionPdfs(profileId, slug, templateForStorage(templateId), locale);
+		try {
+			const made = await generateChargedVersionPdfs(
+				user.id,
+				profileId,
+				slug,
+				templateForStorage(templateId),
+				locale
+			);
+			if (!made) return fail(400, { error: 'This profile has no address yet' });
+		} catch (err) {
+			console.error('[profile/resume] PDF render failed for', slug, err);
+			return fail(500, {
+				error: "The PDFs couldn't be made, and no credit was used. Try again in a moment."
+			});
+		}
 
 		return { success: true, generatedSlug: slug, template: templateId, locale };
 	},
@@ -323,7 +351,12 @@ export const actions: Actions = {
 		const rawLocale = (formData.get('locale') as string) || '';
 		// loadCompleteProfile checks ownership and resolves the language.
 		const complete = await loadCompleteProfile(profile.slug, user.id, rawLocale || null);
-		await generateCompleteProfileExports(complete);
+		try {
+			await generateCompleteProfileExports(complete);
+		} catch (err) {
+			console.error('[profile/resume] Complete profile render failed:', err);
+			return fail(500, { error: "The files couldn't be made. Try again in a moment." });
+		}
 
 		return { success: true, generatedSlug: COMPLETE_EXPORT_TYPE };
 	}

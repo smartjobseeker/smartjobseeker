@@ -2,40 +2,44 @@
  * Per-link scrape-run cap for demo users.
  *
  * Each demo link can set a `max_runs` ceiling so a single demo can't drain the
- * host's credits or pound their device beyond the device-rate budget. Counts
- * the demo user's runs (across their cloned profile's tasks) against the cap.
+ * host's credits or pound their device beyond the device-rate budget. The count
+ * is kept on the link (`runs_used`), out of the visitor's reach: counting the
+ * runs on record gave them back to whoever deleted the search.
  */
 
-import { count, eq } from 'drizzle-orm';
+import { and, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { demo_links, profiles, search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
+import { demo_links } from '#lib/server/db/schema.ts';
 
-export interface DemoRunCapResult {
-	allowed: boolean;
-	used: number;
-	max: number | null;
-}
+export type DemoRunResult = { taken: true } | { taken: false; max: number };
 
 /**
- * Check whether a demo user may start another run. Returns allowed=true (with
- * max=null) for demo users whose link has no cap, or if no link is found.
+ * Count one run against a demo user's link, unless it has had them all. Check
+ * and count are one statement, so two runs started at once cannot both be the
+ * last one. Call it in the transaction that records the run (`tx`), so a run
+ * that is not recorded is not counted either.
+ *
+ * A demo user without a link, or with one that sets no limit, may always run.
  */
-export async function checkDemoRunCap(demoUserId: string): Promise<DemoRunCapResult> {
-	const link = await db.query.demo_links.findFirst({
-		where: eq(demo_links.demo_user_id, demoUserId),
-		columns: { max_runs: true }
-	});
-	if (!link || link.max_runs == null) {
-		return { allowed: true, used: 0, max: null };
-	}
+export async function takeDemoRun(
+	demoUserId: string,
+	tx: Pick<typeof db, 'update' | 'select'>
+): Promise<DemoRunResult> {
+	const counted = await tx
+		.update(demo_links)
+		.set({ runs_used: sql`${demo_links.runs_used} + 1` })
+		.where(
+			and(
+				eq(demo_links.demo_user_id, demoUserId),
+				or(isNull(demo_links.max_runs), lt(demo_links.runs_used, demo_links.max_runs))
+			)
+		)
+		.returning({ id: demo_links.id });
+	if (counted.length > 0) return { taken: true };
 
-	// Runs the demo user has triggered = runs whose task's profile is theirs.
-	const [{ value }] = await db
-		.select({ value: count() })
-		.from(search_task_runs)
-		.innerJoin(search_tasks, eq(search_tasks.id, search_task_runs.search_task_id))
-		.innerJoin(profiles, eq(profiles.id, search_tasks.profile_id))
-		.where(eq(profiles.user_id, demoUserId));
-
-	return { allowed: value < link.max_runs, used: value, max: link.max_runs };
+	const [link] = await tx
+		.select({ max: demo_links.max_runs })
+		.from(demo_links)
+		.where(eq(demo_links.demo_user_id, demoUserId));
+	return link?.max == null ? { taken: true } : { taken: false, max: link.max };
 }

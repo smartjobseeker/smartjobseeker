@@ -1,21 +1,13 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getProfileForPublicPage } from '#lib/server/profile/default.ts';
-import { getLatestExportWithFile } from '#lib/server/profile/export-files.ts';
+import { contentDisposition } from '#lib/server/files.ts';
+import { getLatestExportWithFile, legacyExportFormat } from '#lib/server/profile/export-files.ts';
 import { checkProfileAccess, getVersionSlugById } from '#lib/server/profile/access-control.ts';
 import { incrementTokenVisit } from '#lib/server/auth/token-validation.ts';
 import { templateForStorage } from '#lib/resume-templates.ts';
 import { isAnonymousChain } from '#lib/server/profile/anonymity.ts';
 import { BASE_LOCALE, isKnownLocale } from '#lib/resume-translations.ts';
-
-/**
- * Transform version slug to export_format
- * Converts "fullstack-django" to "CV (Fullstack Django)"
- */
-function transformVersionToExportFormat(versionSlug: string, docType: 'Resume' | 'CV'): string {
-	const formatted = versionSlug.replace(/-/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
-	return `${docType} (${formatted})`;
-}
 
 export const GET: RequestHandler = async ({ params, url, locals, request }) => {
 	const { slug } = params;
@@ -73,7 +65,7 @@ export const GET: RequestHandler = async ({ params, url, locals, request }) => {
 
 		// Fall back to transformed format for backward compatibility
 		if (!exportWithFile) {
-			const transformedFormat = transformVersionToExportFormat(effectiveVersion, 'CV');
+			const transformedFormat = legacyExportFormat(effectiveVersion, 'CV');
 			exportWithFile = await getLatestExportWithFile({
 				profileId: profile.id,
 				exportType: 'cv',
@@ -132,7 +124,7 @@ export const GET: RequestHandler = async ({ params, url, locals, request }) => {
 	return new Response(new Uint8Array(exportWithFile.buffer), {
 		headers: {
 			'Content-Type': 'application/pdf',
-			'Content-Disposition': `inline; filename="${filename}"`,
+			'Content-Disposition': contentDisposition(filename, true),
 			'Cache-Control': cacheControl,
 			ETag: etag
 		}

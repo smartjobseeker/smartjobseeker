@@ -8,22 +8,31 @@ rewrite what you wrote without your approval.
 
 ## Connecting an app
 
-On **[Connected Apps](/data/connected-apps)**, name the key, pick the profile it
-may reach, choose what the app may do and see (below), and click **Create key**.
-Most clients need just two things: the server address shown on that page, and
-the key as a bearer token. The page tells you when the app first connects, and
-keeps showing the key in case you need to set a client up again.
+Copy the server address from **[Connected Apps](/data/connected-apps)** and add
+it to the app. The app then opens a page here where you sign in, pick the
+profile it may reach, choose what it may do and see (below), and click
+**Allow**. That page also says where the access goes. If it names a site you
+weren't using, click **Cancel**.
 
-For Claude Code that is one command:
+- **Claude** (web, desktop and phone): add a **custom connector** with the
+  address.
+- **ChatGPT**: add the address as an MCP server in its settings.
+- **Claude Code**: run this, then `/mcp` to sign in.
 
 ```
-claude mcp add --transport http smart-job-seeker \
-  https://YOUR-ADDRESS/api/mcp \
-  --header "Authorization: Bearer sjsmcp_your-key-here"
+claude mcp add --transport http smart-job-seeker https://YOUR-ADDRESS/api/mcp
 ```
 
-For Claude Desktop and most other clients, add a **custom connector** with the
-same address and paste the key where it asks for a token.
+An app you use stays connected. One that hasn't been used for 90 days has to
+ask you again.
+
+### With a key instead
+
+A script of your own, or an app that can't sign in, needs a key. On
+[Connected Apps](/data/connected-apps), name it, make the same choices, and
+click **Create key**. Give the app the address, and the key as a bearer token.
+The page tells you when the app first connects, and keeps showing the key in
+case you need to set the app up again.
 
 ## What it may do
 
@@ -51,8 +60,8 @@ wait for you too.
 
 Pending requests and applied changes are on
 **[Recent Changes](/data/ai-changes)**, where most applied changes can be
-undone. Revoke a key any time on [Connected Apps](/data/connected-apps): it
-stops working at once. Each key shows which app last used it, and when.
+undone. Revoke an app any time on [Connected Apps](/data/connected-apps): it
+stops working at once. Each one shows which app last used it, and when.
 
 ## What it can't do
 

@@ -37,6 +37,9 @@ export interface TextEditorOptions {
 	onDraft?: () => void;
 }
 
+/** A step the server refused for what the text looks like now, which the page may not show yet. */
+class OutOfDateError extends Error {}
+
 export function textEditor(options: TextEditorOptions) {
 	const { ensureExists = async () => options.id() } = options;
 
@@ -48,7 +51,7 @@ export function textEditor(options: TextEditorOptions) {
 		});
 		const result = await res.json();
 		if (!result.success) {
-			throw new Error(
+			throw new (res.status === 409 ? OutOfDateError : Error)(
 				result.message || (step === 'generate' ? 'Generation failed' : 'Follow-up failed')
 			);
 		}
@@ -68,29 +71,53 @@ export function textEditor(options: TextEditorOptions) {
 			.catch(() => null);
 		if (result?.type !== 'success') {
 			const reason = result?.type === 'failure' ? result.data?.error : null;
-			throw new Error(
+			throw new (result?.type === 'failure' && result.status === 409 ? OutOfDateError : Error)(
 				typeof reason === 'string' ? reason : "That change couldn't be saved. Please try again."
 			);
 		}
 	}
 
-	async function onSaveVersion(content: string, opts: { deleteAfterVersionId?: number } = {}) {
-		await postAction(await ensureExists(), 'save', {
-			content,
-			...(opts.deleteAfterVersionId
-				? { deleteAfterVersionId: String(opts.deleteAfterVersionId) }
-				: {})
-		});
+	/** Refresh the page after a step, and also when it was refused for being out of date. */
+	async function refreshing(step: () => Promise<void>) {
+		try {
+			await step();
+		} catch (e) {
+			if (e instanceof OutOfDateError) await refreshAll().catch(() => {});
+			throw e;
+		}
 		await refreshAll();
+	}
+
+	async function onSaveVersion(
+		content: string,
+		opts: { deleteAfterVersionId?: number; lastShownId?: number } = {}
+	) {
+		const id = await ensureExists();
+		await refreshing(() =>
+			postAction(id, 'save', {
+				content,
+				...(opts.deleteAfterVersionId
+					? {
+							deleteAfterVersionId: String(opts.deleteAfterVersionId),
+							lastShownId: String(opts.lastShownId)
+						}
+					: {})
+			})
+		);
 	}
 
 	const steps = {
 		onSaveVersion,
 
 		/** Remove one entry, and what follows it. 'response' keeps the message that asked for it. */
-		async onDelete(versionId: number, scope: DeleteScope) {
-			await postAction(options.id(), 'deleteEntry', { versionId: String(versionId), scope });
-			await refreshAll();
+		onDelete(versionId: number, scope: DeleteScope, lastShownId: number) {
+			return refreshing(() =>
+				postAction(options.id(), 'deleteEntry', {
+					versionId: String(versionId),
+					scope,
+					lastShownId: String(lastShownId)
+				})
+			);
 		},
 
 		async onGenerate(mode: 'generate' | 'advice' | 'auto', instructions?: string) {
@@ -121,14 +148,21 @@ export function textEditor(options: TextEditorOptions) {
 
 		async onSendFollowup(
 			text: string,
-			opts: { updateContent: boolean; replaceVersionId?: number; mode?: 'apply_advice' }
+			opts: {
+				updateContent: boolean;
+				replaceVersionId?: number;
+				lastShownId?: number;
+				mode?: 'apply_advice';
+			}
 		) {
-			await callAi(await ensureExists(), 'followup', {
-				followupRequest: text,
-				includeOriginalContext: true,
-				...opts
-			});
-			await refreshAll();
+			const id = await ensureExists();
+			await refreshing(() =>
+				callAi(id, 'followup', {
+					followupRequest: text,
+					includeOriginalContext: true,
+					...opts
+				})
+			);
 		}
 	};
 

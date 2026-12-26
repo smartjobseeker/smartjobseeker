@@ -17,6 +17,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** Tables named in a delete()/insert(), in call order. */
 const deleted: string[] = [];
+/** What a select finds in a table, until something is deleted from it. */
+const stored: Record<string, Record<string, unknown>[]> = {};
+const updated: Record<string, unknown>[] = [];
+/** The condition each delete of `profile_versions` had. */
+const versionsDeleted: string[] = [];
 const inserted: { table: string; values: Record<string, unknown> }[] = [];
 /** What the certificate-file helpers were asked, and when, relative to the deletes. */
 const certificateFileCalls: string[] = [];
@@ -45,6 +50,11 @@ const TABLES = [
 	'side_project_technologies',
 	'profile_versions',
 	'profile_version_extensions',
+	'profile_tokens',
+	'profile_version_overrides',
+	'profile_version_skill_words',
+	'profile_field_variant_templates',
+	'profile_document_projects',
 	'applications',
 	'application_letters',
 	'application_questions',
@@ -72,14 +82,59 @@ vi.mock('drizzle-orm', () => ({
 	eq: (a: unknown, b: unknown) => ({ op: 'eq', a, b }),
 	and: (...args: unknown[]) => ({ op: 'and', args }),
 	ne: (a: unknown, b: unknown) => ({ op: 'ne', a, b }),
+	asc: (a: unknown) => a,
+	inArray: (a: unknown, b: unknown) => ({ op: 'inArray', a, b }),
+	isNull: (a: unknown) => ({ op: 'isNull', a }),
+	isNotNull: (a: unknown) => ({ op: 'isNotNull', a }),
 	sql: Object.assign(() => ({ op: 'sql' }), { raw: () => ({ op: 'sql' }) })
 }));
 
+/** How many deletes had been asked for when the versions were held, and what the budget was asked. */
+const held: number[] = [];
+const budgetAsked: unknown[][] = [];
+let budgetFull = false;
+vi.mock('#lib/server/profile/anonymity.ts', async (original) => ({
+	...(await original<typeof import('#lib/server/profile/anonymity.ts')>()),
+	holdVersions: async (...args: unknown[]) => {
+		expect(args).toEqual([1, 'update']);
+		held.push(deleted.length);
+	}
+}));
+vi.mock('#lib/server/billing/require-storage-quota.ts', () => ({
+	requireStorageQuota: async (...args: unknown[]) => {
+		budgetAsked.push([...args, [...cleared], certificateFileCalls.at(-1)]);
+		if (budgetFull) throw new Error('Storage limit reached');
+	}
+}));
+vi.mock('../import-media-library', async (original) => ({
+	...(await original<typeof import('../import-media-library')>()),
+	deleteProfileMediaLibrary: async () => void cleared.push('library'),
+	importMediaLibrary: async (...args: unknown[]) => {
+		expect(args[3]).toEqual({ allOrNothing: true });
+		cleared.push('restored');
+		return { items: new Map(), renditions: new Map(), itemTemplates: new Map() };
+	}
+}));
+
+/** Whose PDFs were looked through for a name, and whether the versions were back by then. */
+const namedPdfsRemoved: { profileId: number; versions: number }[] = [];
+vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({
+	removeNamedPdfs: (profileId: number) => {
+		const versions = inserted.filter((i) => i.table === 'profile_versions').length;
+		namedPdfsRemoved.push({ profileId, versions });
+		return Promise.resolve();
+	}
+}));
 vi.mock('#lib/server/profile/generate-version-pdfs.ts', () => ({
 	generateVersionPdfs: () => Promise.resolve()
 }));
+/** What was cleared through a helper of its own rather than a delete here. */
+const cleared: string[] = [];
 vi.mock('../import-documents', () => ({
-	deleteProfileDocuments: () => Promise.resolve(),
+	deleteProfileDocuments: () => {
+		cleared.push('documents');
+		return Promise.resolve();
+	},
 	// The real shape, which an imported role writes its new id into.
 	emptyCreatedProjectIds: () => ({
 		workExperienceIdByIndex: [],
@@ -117,8 +172,11 @@ vi.mock('#lib/server/profile/certificate-file.ts', () => ({
 	}
 }));
 vi.mock('../import-templates', () => ({
-	deleteProfilePresentationTemplates: () => Promise.resolve(),
-	importResumeTemplates: () => Promise.resolve(0)
+	deleteProfilePresentationTemplates: () => {
+		cleared.push('templates');
+		return Promise.resolve();
+	},
+	importResumeTemplates: () => Promise.resolve({ imported: 1, templateIds: new Map() })
 }));
 // What is filed under an application has a test of its own
 // (account-work-round-trip.test.ts); the payloads here carry none.
@@ -132,6 +190,9 @@ function chain(result: unknown) {
 	const obj: Record<string, unknown> = {};
 	const self = () => obj;
 	Object.assign(obj, {
+		from: self,
+		innerJoin: self,
+		orderBy: self,
 		where: self,
 		set: self,
 		returning: () => Promise.resolve(result),
@@ -153,19 +214,33 @@ vi.mock('#lib/server/db/index.ts', () => {
 		};
 	}
 	return {
+		inDirectTransaction: (work: () => unknown) => work(),
 		dbDirect: {
 			query,
 			delete: (t: { __table: string }) => {
 				deleted.push(t.__table);
-				return chain([]);
+				delete stored[t.__table];
+				const done = chain([]);
+				// Which rows, where a table is not cleared whole.
+				done.where = (condition: unknown) => {
+					if (t.__table === 'profile_versions') versionsDeleted.push(JSON.stringify(condition));
+					return done;
+				};
+				return done;
 			},
+			select: () => ({ from: (t: { __table: string }) => chain(stored[t.__table] ?? []) }),
 			insert: (t: { __table: string }) => ({
 				values: (values: Record<string, unknown>) => {
 					inserted.push({ table: t.__table, values });
 					return chain([{ id: 1 }]);
 				}
 			}),
-			update: () => chain([])
+			update: () => ({
+				set: (values: Record<string, unknown>) => {
+					updated.push(values);
+					return chain([]);
+				}
+			})
 		}
 	};
 });
@@ -211,6 +286,51 @@ describe('overwrite import at profile scope', () => {
 		deleted.length = 0;
 		inserted.length = 0;
 		certificateFileCalls.length = 0;
+		versionsDeleted.length = 0;
+		updated.length = 0;
+		for (const table of Object.keys(stored)) delete stored[table];
+		cleared.length = 0;
+		namedPdfsRemoved.length = 0;
+		held.length = 0;
+		budgetAsked.length = 0;
+		budgetFull = false;
+	});
+
+	// Held after a delete, a PDF being stored and the import wait on each other.
+	it('holds the versions before it deletes anything', async () => {
+		await importExportData(profileExport(), 'u1', { overwriteProfileId: 1 });
+		expect(held).toEqual([0]);
+		expect(deleted.length).toBeGreaterThan(0);
+	});
+
+	describe('with a media library', () => {
+		const replace = (pictureBytes?: number) =>
+			importExportData(
+				profileExport({ media_library: { items: [], renditions: [], presets: [] } }),
+				'u1',
+				{ overwriteProfileId: 1, libraryFiles: new Map(), pictureBytes }
+			);
+
+		// The certificates' files count too, and are nobody's until they are back.
+		it('asks whether the pictures fit once what stays is all that is there', async () => {
+			await replace(80);
+			expect(budgetAsked).toEqual([['u1', 80, ['library'], 'restore 1 cka']]);
+			expect(cleared).toEqual(['library', 'restored']);
+		});
+
+		it('stops before it stores one when they do not', async () => {
+			budgetFull = true;
+			await expect(replace(80)).rejects.toThrow('Storage limit reached');
+			expect(cleared).not.toContain('restored');
+		});
+	});
+
+	// The stored PDFs stay, by slug, and the version that has it now may be anonymous.
+	it('takes down the PDFs that name the owner of a version that is anonymous now', async () => {
+		const payload = profileExport() as unknown as { profile: { profile_versions: unknown[] } };
+		payload.profile.profile_versions = [{ slug: 'full-stack', toggles: ['anonymous'] }];
+		await importExportData(payload as never, 'u1', { overwriteProfileId: 1 });
+		expect(namedPdfsRemoved).toEqual([{ profileId: 1, versions: 1 }]);
 	});
 
 	it('keeps the certificate files its payload cannot carry', async () => {
@@ -253,11 +373,60 @@ describe('overwrite import at profile scope', () => {
 	});
 
 	it('clears those tables when the payload is full-account', async () => {
-		await importExportData(fullExport(), 'u1', { overwriteProfileId: 1 });
+		await importExportData(fullExport({ posts: [] }), 'u1', { overwriteProfileId: 1 });
 
 		expect(deleted).toEqual(
 			expect.arrayContaining(['applications', 'people', 'project_stories', 'cheat_sheets', 'posts'])
 		);
+		// Their versions go with them.
+		expect(versionsDeleted[0]).not.toContain('isNull');
+	});
+
+	it('keeps the posts when the payload is from before there were any', async () => {
+		await importExportData(fullExport(), 'u1', { overwriteProfileId: 1 });
+
+		expect(deleted).toContain('project_stories');
+		expect(deleted).not.toContain('posts');
+	});
+
+	it('leaves the versions made for an application', async () => {
+		await importExportData(profileExport(), 'u1', { overwriteProfileId: 1 });
+
+		expect(versionsDeleted).toHaveLength(1);
+		expect(versionsDeleted[0]).toContain('"op":"isNull"');
+	});
+
+	it('closes them to everyone else, and keeps a nameless one nameless', async () => {
+		// Nameless through the library version it builds on, which is replaced.
+		stored.profile_versions = [
+			{ id: 7, slug: 'for-a-job', applicationId: 42, toggles: ['compact'] },
+			{ id: 5, slug: 'nameless', applicationId: null, toggles: ['anonymous'] }
+		];
+		stored.profile_version_extensions = [{ extender_id: 7, extended_id: 5 }];
+
+		await importExportData(profileExport(), 'u1', { overwriteProfileId: 1 });
+
+		expect(deleted).toContain('profile_tokens');
+		expect(updated).toContainEqual({ public_resume_version_id: null });
+		expect(updated).toContainEqual({ public_cv_version_id: null });
+		expect(updated).toContainEqual({ toggles: ['compact', 'anonymous'] });
+	});
+
+	it('clears documents and templates only for an archive that has them', async () => {
+		await importExportData(profileExport(), 'u1', { overwriteProfileId: 1 });
+		expect(cleared).toEqual([]);
+
+		// A manifest without the texts, as a bare JSON export has, restores none.
+		const carries = { documents: [{}], resume_templates: [{}] };
+		await importExportData(profileExport(carries), 'u1', { overwriteProfileId: 1 });
+		expect(cleared).toEqual(['templates']);
+
+		cleared.length = 0;
+		await importExportData(profileExport(carries), 'u1', {
+			overwriteProfileId: 1,
+			documentTexts: new Map()
+		});
+		expect(cleared).toEqual(['documents', 'templates']);
 	});
 });
 

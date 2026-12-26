@@ -3,15 +3,15 @@
  */
 import type { Actions } from './$types';
 import { fail } from '@sveltejs/kit';
-import { dbDirect as db } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
 import { applications, profile_versions } from '#lib/server/db/schema.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import { getLatestExport } from '#lib/server/profile/export-files.ts';
-import {
-	generateVersionPdfs,
-	regenerateStoredPdfs
-} from '#lib/server/profile/generate-version-pdfs.ts';
+import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
+import { holdVersions, isAnonymousVersion } from '#lib/server/profile/anonymity.ts';
+import { printAgain } from '#lib/server/profile/print-again.ts';
+import { removeStoredPdfs, storedPdfs } from '#lib/server/profile/stored-version-pdfs.ts';
 import { withAnonymous } from '#lib/resume-anonymity.ts';
 import { readSentAs } from './sent-document.server';
 
@@ -158,11 +158,11 @@ export const documentActions = {
 	 * Mark this application as read without names, or not.
 	 *
 	 * Writes the application and its own tailored version together (see
-	 * `applications.anonymous`), then renders that version's PDFs again, awaited:
-	 * a file stored before the switch still carries the name, and the next one
-	 * the applicant downloads is the one that has to be anonymous. Every
-	 * template and language it was ever exported in, not only the recorded
-	 * pair, because any of them is one link away.
+	 * `applications.anonymous`), takes down the PDFs that carry the name when it
+	 * became anonymous, and renders them again, awaited: the next one the
+	 * applicant downloads is the one that has to be anonymous. Every template
+	 * and language it was ever exported in, not only the recorded pair, because
+	 * any of them is one link away.
 	 *
 	 * A library version is left alone. Other applications send it too, so
 	 * making it anonymous is a decision for Resumes & CVs; the card says so when
@@ -185,40 +185,46 @@ export const documentActions = {
 		if (!app) return fail(404, { error: 'Application not found' });
 
 		const anonymous = (await request.formData()).get('anonymous') === 'on';
-		await db
-			.update(applications)
-			.set({ anonymous, date_updated: new Date() })
-			.where(eq(applications.id, appId));
+		// Together or not at all: an application marked anonymous whose stored
+		// PDFs were then not taken down would go on naming the applicant.
+		const { again, takenDown } = await inDirectTransaction(async () => {
+			await holdVersions(profileId, 'update');
+			await db
+				.update(applications)
+				.set({ anonymous, date_updated: new Date() })
+				.where(eq(applications.id, appId));
 
-		const own = await db.query.profile_versions.findFirst({
-			where: and(
-				eq(profile_versions.profile_id, profileId),
-				eq(profile_versions.application_id, appId)
-			),
-			columns: { id: true, slug: true, toggles: true }
+			const own = await db.query.profile_versions.findFirst({
+				where: and(
+					eq(profile_versions.profile_id, profileId),
+					eq(profile_versions.application_id, appId)
+				),
+				columns: { id: true, slug: true, toggles: true }
+			});
+			if (!own?.slug) return { again: [], takenDown: false };
+
+			const wasAnonymous = await isAnonymousVersion(profileId, own.id);
+			// Not `date_updated`: that stamps when a run last decided this document,
+			// and this decides nothing about what it contains.
+			await db
+				.update(profile_versions)
+				.set({ toggles: withAnonymous(own.toggles, anonymous) })
+				.where(eq(profile_versions.id, own.id));
+
+			const stored = await storedPdfs(profileId, [own.slug]);
+			const named = anonymous && !wasAnonymous;
+			if (named) await removeStoredPdfs(profileId, [own.slug]);
+			return { again: stored, takenDown: named };
 		});
-		if (!own?.slug) return { success: true, anonymousSaved: true, pdfError: null };
-
-		// Not `date_updated`: that stamps when a run last decided this document,
-		// and this decides nothing about what it contains.
-		await db
-			.update(profile_versions)
-			.set({ toggles: withAnonymous(own.toggles, anonymous) })
-			.where(eq(profile_versions.id, own.id));
 
 		// Saved either way, like setCvSent: a failed render is a line on the page,
 		// and the PDF button on the row is the retry.
-		try {
-			await regenerateStoredPdfs(profileId, [own.slug]);
-		} catch (err) {
-			console.error('[tailor-version] PDF render failed for', own.slug, err);
-			return {
-				success: true,
-				anonymousSaved: true,
-				pdfError:
-					"Saved, but the PDF couldn't be made again, so the stored one may still name you. Use the PDF button on the row to try again."
-			};
+		let pdfError: string | null = null;
+		if (!(await printAgain(profileId, again))) {
+			pdfError = takenDown
+				? "Saved, and the PDFs that named you are gone, but a new one couldn't be made. Use the PDF button on the row to try again."
+				: "Saved, but a PDF couldn't be made again, so the stored one may be from before this change. Use the PDF button on the row to try again.";
 		}
-		return { success: true, anonymousSaved: true, pdfError: null };
+		return { success: true, anonymousSaved: true, pdfError };
 	}
 } satisfies Actions;

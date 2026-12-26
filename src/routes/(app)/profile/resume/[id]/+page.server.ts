@@ -1,20 +1,24 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
-import { dbDirect as db, queryRaw, sql } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction, queryRaw, sql } from '#lib/server/db/index.ts';
 import { profile_versions, profile_version_extensions, profiles } from '#lib/server/db/schema.ts';
 import { eq, and, ne, asc, isNull } from 'drizzle-orm';
 import { getSelectedProfileId } from '../../utils';
 import {
-	generateVersionPdfs,
-	regenerateStoredPdfs
-} from '#lib/server/profile/generate-version-pdfs.ts';
-import { anonymityReach, anonymousThrough } from '#lib/server/profile/anonymity.ts';
+	generateChargedVersionPdfs,
+	pdfsUnpaid
+} from '#lib/server/profile/charged-version-pdfs.ts';
+import { printAgain } from '#lib/server/profile/print-again.ts';
+import {
+	removeStoredPdfs,
+	storedPdfs,
+	type StoredPdfs
+} from '#lib/server/profile/stored-version-pdfs.ts';
+import { anonymousThrough, holdVersions, versionAnonymity } from '#lib/server/profile/anonymity.ts';
 import { versionDeleteImpact } from '#lib/server/profile/version-tags.ts';
 import { deleteVersion, renameVersion, VersionError } from '#lib/server/profile/versions.ts';
-import { chargeCredits } from '#lib/server/billing/credits.ts';
-import { requireCredits } from '#lib/server/billing/require-credits.ts';
 import { buildToggles } from '#lib/resume-contact-fields.ts';
-import { isAnonymous, withAnonymous } from '#lib/resume-anonymity.ts';
+import { withAnonymous } from '#lib/resume-anonymity.ts';
 import { isTailoredSlug } from '#lib/version-overrides.ts';
 import { withRemotePlaceHidden } from '#lib/work-mode.ts';
 import { wordingStatesFor } from '#lib/server/profile/field-variants.ts';
@@ -212,110 +216,155 @@ export const actions: Actions = {
 		// preserves any non-contact toggles (e.g. "nationality") already stored.
 		const visibleContacts = formData.getAll('contactVisible').map(String);
 		const anonymous = formData.get('anonymous') === 'on';
-		const anonymityChanged = anonymous !== isAnonymous(existing.toggles);
 		const toggles = withRemotePlaceHidden(
 			withAnonymous(buildToggles(visibleContacts, existing.toggles), anonymous),
 			formData.get('remoteWithoutPlace') === 'on'
 		);
 
-		// Name and slug through the rules every caller keeps (renameVersion): a slug
-		// unique on the profile, never one a tag would read as a base template, and
-		// carried to the item tags and sent-records that name the version by it.
+		// All of it or nothing: a version saved as anonymous whose stored PDFs
+		// were then not taken down would go on naming the applicant.
+		let again: StoredPdfs[];
 		try {
-			await renameVersion(profileId, id, { name, slug: newSlug });
+			again = await inDirectTransaction(async () => {
+				await holdVersions(profileId, 'update');
+				const before = await versionAnonymity(profileId);
+
+				// Name and slug through the rules every caller keeps (renameVersion): a slug
+				// unique on the profile, never one a tag would read as a base template, and
+				// carried to the item tags and sent-records that name the version by it.
+				await renameVersion(profileId, id, { name, slug: newSlug });
+				await db
+					.update(profile_versions)
+					.set({ toggles, date_updated: new Date() })
+					.where(eq(profile_versions.id, id));
+
+				// Update public resume/cv version on profile
+				const profile = await db.query.profiles.findFirst({
+					where: eq(profiles.id, profileId),
+					columns: {
+						public_resume_version_id: true,
+						public_cv_version_id: true,
+						base_resume_version_id: true,
+						base_cv_version_id: true
+					}
+				});
+
+				const profileUpdate: {
+					public_resume_version_id?: number | null;
+					public_cv_version_id?: number | null;
+					base_resume_version_id?: number | null;
+					base_cv_version_id?: number | null;
+				} = {};
+
+				if (setPublicResume) {
+					if (profile?.public_resume_version_id !== id) {
+						profileUpdate.public_resume_version_id = id;
+					}
+				} else if (profile?.public_resume_version_id === id) {
+					profileUpdate.public_resume_version_id = null;
+				}
+
+				if (setPublicCv) {
+					if (profile?.public_cv_version_id !== id) {
+						profileUpdate.public_cv_version_id = id;
+					}
+				} else if (profile?.public_cv_version_id === id) {
+					profileUpdate.public_cv_version_id = null;
+				}
+
+				if (setBaseResume) {
+					if (profile?.base_resume_version_id !== id) {
+						profileUpdate.base_resume_version_id = id;
+					}
+				} else if (profile?.base_resume_version_id === id) {
+					profileUpdate.base_resume_version_id = null;
+				}
+
+				if (setBaseCv) {
+					if (profile?.base_cv_version_id !== id) {
+						profileUpdate.base_cv_version_id = id;
+					}
+				} else if (profile?.base_cv_version_id === id) {
+					profileUpdate.base_cv_version_id = null;
+				}
+
+				if (Object.keys(profileUpdate).length > 0) {
+					await db.update(profiles).set(profileUpdate).where(eq(profiles.id, profileId));
+				}
+
+				// Update extensions: remove old, add new ones
+				await db
+					.delete(profile_version_extensions)
+					.where(eq(profile_version_extensions.extender_id, id));
+
+				for (const parentId of extendsIds) {
+					const parent = await db.query.profile_versions.findFirst({
+						where: and(
+							eq(profile_versions.id, parentId),
+							eq(profile_versions.profile_id, profileId)
+						)
+					});
+					if (parent) {
+						await db.insert(profile_version_extensions).values({
+							extender_id: id,
+							extended_id: parentId
+						});
+					}
+				}
+
+				// Which documents this save made anonymous, or named again: this version's
+				// and those of every version built on it.
+				const changed = [...(await versionAnonymity(profileId))].filter(
+					([versionId, now]) => now.anonymous !== (before.get(versionId)?.anonymous ?? false)
+				);
+				// Stored under the slug each had before this save, and made again under
+				// the one it has now.
+				const slugs = new Map(
+					changed.flatMap(([versionId, now]) =>
+						[before.get(versionId)?.slug, now.slug].flatMap((slug) =>
+							slug && now.slug ? [[slug, now.slug] as const] : []
+						)
+					)
+				);
+				const stored = new Map(
+					(await storedPdfs(profileId, [...slugs.keys()])).map((pdfs) => {
+						const renamed = { ...pdfs, slug: slugs.get(pdfs.slug) ?? pdfs.slug };
+						return [JSON.stringify(renamed), renamed];
+					})
+				);
+				// The stored PDFs of one made anonymous name the applicant, so they go now,
+				// under the slug it had before this save too.
+				await removeStoredPdfs(
+					profileId,
+					changed
+						.filter(([, now]) => now.anonymous)
+						.flatMap(([versionId, now]) => [now.slug, before.get(versionId)?.slug])
+						.filter((slug) => typeof slug === 'string')
+				);
+				return [...stored.values()];
+			});
 		} catch (e) {
 			if (e instanceof VersionError) return fail(400, { error: e.message });
 			throw e;
 		}
-		await db
-			.update(profile_versions)
-			.set({ toggles, date_updated: new Date() })
-			.where(eq(profile_versions.id, id));
 
-		// Update public resume/cv version on profile
-		const profile = await db.query.profiles.findFirst({
-			where: eq(profiles.id, profileId),
-			columns: {
-				public_resume_version_id: true,
-				public_cv_version_id: true,
-				base_resume_version_id: true,
-				base_cv_version_id: true
-			}
-		});
-
-		const profileUpdate: {
-			public_resume_version_id?: number | null;
-			public_cv_version_id?: number | null;
-			base_resume_version_id?: number | null;
-			base_cv_version_id?: number | null;
-		} = {};
-
-		if (setPublicResume) {
-			if (profile?.public_resume_version_id !== id) {
-				profileUpdate.public_resume_version_id = id;
-			}
-		} else if (profile?.public_resume_version_id === id) {
-			profileUpdate.public_resume_version_id = null;
-		}
-
-		if (setPublicCv) {
-			if (profile?.public_cv_version_id !== id) {
-				profileUpdate.public_cv_version_id = id;
-			}
-		} else if (profile?.public_cv_version_id === id) {
-			profileUpdate.public_cv_version_id = null;
-		}
-
-		if (setBaseResume) {
-			if (profile?.base_resume_version_id !== id) {
-				profileUpdate.base_resume_version_id = id;
-			}
-		} else if (profile?.base_resume_version_id === id) {
-			profileUpdate.base_resume_version_id = null;
-		}
-
-		if (setBaseCv) {
-			if (profile?.base_cv_version_id !== id) {
-				profileUpdate.base_cv_version_id = id;
-			}
-		} else if (profile?.base_cv_version_id === id) {
-			profileUpdate.base_cv_version_id = null;
-		}
-
-		if (Object.keys(profileUpdate).length > 0) {
-			await db.update(profiles).set(profileUpdate).where(eq(profiles.id, profileId));
-		}
-
-		// Update extensions: remove old, add new ones
-		await db
-			.delete(profile_version_extensions)
-			.where(eq(profile_version_extensions.extender_id, id));
-
-		for (const parentId of extendsIds) {
-			const parent = await db.query.profile_versions.findFirst({
-				where: and(eq(profile_versions.id, parentId), eq(profile_versions.profile_id, profileId))
-			});
-			if (parent) {
-				await db.insert(profile_version_extensions).values({
-					extender_id: id,
-					extended_id: parentId
+		// The plain pair of this version costs a credit. Making the others again
+		// is free, and waits for neither the credit nor that pair to succeed.
+		const unpaid = await pdfsUnpaid(user.id);
+		const isPlainPair = (pdfs: StoredPdfs) =>
+			pdfs.slug === newSlug && !pdfs.template && !pdfs.locale;
+		void (async () => {
+			let made = false;
+			if (!unpaid) {
+				made = await generateChargedVersionPdfs(user.id, profileId, newSlug).catch((err) => {
+					console.error('[profile/resume] PDF render failed for', newSlug, err);
+					return false;
 				});
 			}
-		}
+			await printAgain(profileId, made ? again.filter((pdfs) => !isPlainPair(pdfs)) : again);
+		})().catch(console.error);
 
-		await requireCredits(user.id, 1);
-		await chargeCredits(user.id, 1, 'pdf_export', 'PDF export');
-		// Turning anonymity on or off changes every document this version prints,
-		// and every one built on it: their stored PDFs are rendered again after
-		// this one, in turn, or they would go on naming the applicant (or not).
-		generateVersionPdfs(profileId, newSlug)
-			.then(async () => {
-				if (!anonymityChanged) return;
-				await regenerateStoredPdfs(profileId, await anonymityReach(profileId, id));
-			})
-			.catch(console.error);
-
-		return { success: true };
+		return { success: true, pdfsNotMade: again.some(isPlainPair) ? null : unpaid };
 	},
 
 	delete: async ({ request, locals, cookies, params }) => {

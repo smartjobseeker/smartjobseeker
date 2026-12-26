@@ -9,7 +9,13 @@ vi.mock('#lib/tools/get-env.ts', () => ({
 		key === 'SJS_APP_URL_HOST' ? 'https://jobs.example.com' : fallback
 }));
 
-import { inviteMail, passwordResetMail, signupNotice, welcomeMail } from '../account-emails';
+import {
+	activationMail,
+	inviteMail,
+	passwordResetMail,
+	signupNotice,
+	welcomeMail
+} from '../account-emails';
 
 const user = { id: 'u1', email: 'alex.morgan@example.com', name: 'Alex <Morgan>' };
 
@@ -28,6 +34,21 @@ describe('welcomeMail', () => {
 		expect(welcomeMail(user, false).html).toContain('Wait for your place.');
 		expect(welcomeMail(user, true).html).not.toContain('Wait for your place.');
 		expect(welcomeMail(user, true).html).toContain('confirm your email address');
+	});
+});
+
+describe('activationMail', () => {
+	it('has the way to sign in when the address is confirmed', () => {
+		const mail = activationMail(user, true);
+		expect(mail).toMatchObject({ to: user.email, type: 'activation', userId: 'u1' });
+		expect(mail.html).toContain('href="https://jobs.example.com/login"');
+		expect(mail.html).not.toContain('confirm your email address');
+	});
+
+	it('asks for the confirmation first when it is not', () => {
+		const mail = activationMail(user, false);
+		expect(mail.html).toContain('confirm your email address');
+		expect(mail.html).not.toContain('/login');
 	});
 });
 

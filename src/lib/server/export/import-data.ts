@@ -3,7 +3,7 @@
  */
 
 import { eq, and } from 'drizzle-orm';
-import { dbDirect } from '#lib/server/db/index.ts';
+import { dbDirect, inDirectTransaction } from '#lib/server/db/index.ts';
 import { profiles, profile_field_variant_templates } from '#lib/server/db/schema.ts';
 import { importDocuments } from './import-documents';
 import { importTranslations, type CreatedTranslationIds } from './import-translations';
@@ -27,10 +27,15 @@ import {
 	deleteProfileChildren,
 	getUniqueProfileName,
 	buildProfileUpdateData,
-	generateUniqueSlug
+	generateUniqueSlug,
+	whatArchiveBrings
 } from './import-data/profile';
 import { importProfileEntities, slotSources, gallerySources } from './import-data/profile-entities';
 import { importFullAccountEntities } from './import-data/account-entities';
+import { readKeptWork, relinkKeptWork, type KeptWork } from './import-data/kept-work';
+import { holdVersions } from '#lib/server/profile/anonymity.ts';
+import { requireStorageQuota } from '#lib/server/billing/require-storage-quota.ts';
+import { removeNamedPdfs } from '#lib/server/profile/stored-version-pdfs.ts';
 
 interface ImportOptions {
 	overwriteProfileId?: number;
@@ -43,6 +48,12 @@ interface ImportOptions {
 	libraryFiles?: Map<string, Buffer>;
 	/** What is attached to a full account's applications, keyed by archive path. */
 	applicationFiles?: Map<string, Buffer>;
+	/**
+	 * How much the archive's pictures take. Given for an overwrite that brings a
+	 * library, it is held to the storage budget once the one it replaces is
+	 * gone, and SvelteKit's 403 undoes the import when it does not fit.
+	 */
+	pictureBytes?: number;
 }
 
 interface ImportResult {
@@ -66,12 +77,21 @@ interface ImportResult {
 }
 
 /**
- * Import export data into the database
+ * Import export data into the database, all of it or nothing: an overwrite
+ * deletes first, and an import cut off after that left an emptied profile.
  */
-export async function importExportData(
+export function importExportData(
 	data: ExportData,
 	userId: string,
 	options: ImportOptions = {}
+): Promise<ImportResult> {
+	return inDirectTransaction(() => importInTransaction(data, userId, options));
+}
+
+async function importInTransaction(
+	data: ExportData,
+	userId: string,
+	options: ImportOptions
 ): Promise<ImportResult> {
 	const { overwriteProfileId, documentTexts, templateAssets, libraryFiles, applicationFiles } =
 		options;
@@ -85,6 +105,9 @@ export async function importExportData(
 	// Certificate files the overwrite would otherwise drop: the payload carries
 	// none. See `certificateFilesByName`.
 	let keptCertificateFiles: Map<string, string[]> | null = null;
+	// What the overwrite leaves in place but names rows that it replaces.
+	let keptWork: KeptWork | null = null;
+	const brings = whatArchiveBrings(data, documentTexts !== undefined);
 
 	// Track old path -> new path mapping for media files
 	const mediaPathMapping = new Map<string, string>();
@@ -99,9 +122,15 @@ export async function importExportData(
 			throw new Error('Profile not found or not owned by user');
 		}
 
+		// Before the first delete: a PDF being stored holds these rows too, and one
+		// that got between the delete and the lock would wait on this import while
+		// it waits on the PDF.
+		await holdVersions(overwriteProfileId, 'update');
+
 		// Clear the child records this payload is able to replace
 		keptCertificateFiles = await certificateFilesByName(overwriteProfileId);
-		await deleteProfileChildren(overwriteProfileId, data.scope);
+		keptWork = await readKeptWork(overwriteProfileId, brings);
+		await deleteProfileChildren(overwriteProfileId, brings);
 		// The library only when the archive brings one to put back.
 		if (library) await deleteProfileMediaLibrary(overwriteProfileId);
 
@@ -153,7 +182,15 @@ export async function importExportData(
 	let mediaMaps: MediaLibraryIdMaps = emptyMediaLibraryIdMaps();
 	let librarySlots = new Set<string>();
 	if (library && libraryFiles) {
-		mediaMaps = await importMediaLibrary(profileId, library, libraryFiles);
+		// Only here is it known what the old library freed: a picture still shown
+		// stayed, and the kept certificates have their files back. Before any file
+		// is written, so a refusal leaves none behind.
+		if (options.pictureBytes !== undefined) {
+			await requireStorageQuota(userId, options.pictureBytes);
+		}
+		mediaMaps = await importMediaLibrary(profileId, library, libraryFiles, {
+			allOrNothing: overwriteProfileId !== undefined
+		});
 		librarySlots = await restoreSlotRenditions(
 			mediaMaps,
 			slotSources(p, profileId, translationIds)
@@ -216,6 +253,12 @@ export async function importExportData(
 			await dbDirect.insert(profile_field_variant_templates).values(defaults).onConflictDoNothing();
 		}
 	}
+
+	// Last, when every row the archive brings is there to point at.
+	if (keptWork) await relinkKeptWork(profileId, keptWork);
+	// The stored PDFs stay with the profile, by slug: a version the archive has as
+	// anonymous finds those of the one it replaced.
+	if (overwriteProfileId) await removeNamedPdfs(profileId);
 
 	return {
 		profileId,

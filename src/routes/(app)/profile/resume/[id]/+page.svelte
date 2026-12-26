@@ -142,6 +142,15 @@
 		</div>
 	{/if}
 
+	{#if form && 'pdfsNotMade' in form && form.pdfsNotMade}
+		<div
+			role="status"
+			class="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-[var(--dash-text)]"
+		>
+			The version is saved, but its PDFs weren't made again. {form.pdfsNotMade}
+		</div>
+	{/if}
+
 	<form method="POST" action="?/update" use:enhance>
 		<Card padding="responsive">
 			<div class="space-y-6">

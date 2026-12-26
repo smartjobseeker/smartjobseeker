@@ -28,6 +28,7 @@ import {
 } from '#lib/server/profile/portfolio-themes.ts';
 import { givePortfolioKey, readPortfolioKey } from '#lib/server/profile/portfolio-key.ts';
 import { hasPrivateCv, type PortfolioTheme } from '#lib/portfolio-themes.ts';
+import { anonymousTheme, isAnonymousChain } from '#lib/server/profile/anonymity.ts';
 import { pageProfile } from '#lib/server/profile/page-profile.ts';
 import { homePageProfile } from '#lib/server/profile/portfolio-pages.ts';
 import { subjectLabels, type SubjectLabels } from '#lib/server/posts/subject-labels.ts';
@@ -49,6 +50,7 @@ export interface PortfolioSite {
 	/** The share token in the URL, when there was one. */
 	token: string | null;
 	versionId: number;
+	/** Without what names the owner when the version is anonymous (`anonymousTheme`). */
 	theme: PortfolioTheme;
 }
 
@@ -145,6 +147,8 @@ export async function resolvePortfolioSite(req: PortfolioSiteRequest): Promise<P
 				: 'Not found'
 		);
 	}
+
+	if (isAnonymousChain(profile.profile_versions, versionId)) theme = anonymousTheme(theme);
 
 	return { profile, owner, access, holdsKey, token, versionId, theme };
 }

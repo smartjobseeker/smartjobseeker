@@ -143,8 +143,8 @@ export async function insertWithinBudget(
 	return db.transaction(async (tx) => {
 		if (userId) {
 			await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`media-quota:${userId}`}))`);
-			// Reads its usage on its own connection, which is still safe under the
-			// lock: whoever held it before has committed by the time it is ours.
+			// Safe under the lock, whichever connection reads the usage: whoever
+			// held it before has committed by the time it is ours.
 			await requireStorageQuota(userId, bytes);
 		}
 		const [row] = await tx.insert(media_items).values(values).returning();
@@ -237,14 +237,4 @@ export function toItemView(row: MediaItemRow, bytes: number | null): MediaItemVi
 		previewUrl: itemPreviewUrl(row.id),
 		originalUrl: `/api/media/items/${row.id}/original`
 	};
-}
-
-/** The stored size of every original in a profile's library. */
-export async function mediaLibraryBytes(profileId: number): Promise<number> {
-	const rows = await db.query.media_items.findMany({
-		where: eq(media_items.profile_id, profileId),
-		columns: { id: true },
-		with: { file: { columns: { filesize: true } } }
-	});
-	return rows.reduce((sum, row) => sum + (row.file?.filesize ?? 0), 0);
 }

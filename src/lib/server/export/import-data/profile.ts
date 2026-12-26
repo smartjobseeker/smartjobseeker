@@ -1,7 +1,7 @@
 /**
  * The profile row an import writes to: its name, slug and fields, and clearing it first.
  */
-import { eq, and, ne } from 'drizzle-orm';
+import { eq, and, isNull, ne } from 'drizzle-orm';
 import { dbDirect } from '#lib/server/db/index.ts';
 import {
 	profiles,
@@ -34,6 +34,7 @@ import {
 import { deleteProfileDocuments } from '../import-documents';
 import { deleteProfileTranslations } from '../import-translations';
 import { deleteProfilePresentationTemplates } from '../import-templates';
+import { detachDocuments } from './kept-work';
 import type { ExportData, ExportedProfileData } from '../types';
 
 /**
@@ -63,6 +64,34 @@ export async function getUniqueProfileName(
 	return `${baseName} ${suffix}`;
 }
 
+/** What an archive can put back beside the CV itself. */
+export interface ArchiveBrings {
+	documents: boolean;
+	templates: boolean;
+	/** Stories and cheat sheets. */
+	stories: boolean;
+	posts: boolean;
+	/** With their letters, answers, people and the versions made for them. */
+	applications: boolean;
+}
+
+/**
+ * A key an archive does not have means it was made without that, by a profile
+ * export or by one from before the thing existed. It does not mean there were
+ * none, so what the profile has of it stays.
+ */
+export function whatArchiveBrings(data: ExportData, hasDocumentTexts: boolean): ArchiveBrings {
+	const full = data.scope === 'full' ? data : null;
+	return {
+		// Their text is in the archive's files: a manifest alone restores nothing.
+		documents: Boolean(data.documents?.length && hasDocumentTexts),
+		templates: Boolean(data.resume_templates?.length),
+		stories: full !== null,
+		posts: full?.posts !== undefined,
+		applications: full?.applications !== undefined
+	};
+}
+
 /**
  * Clear the child records an overwrite import is about to replace.
  *
@@ -70,18 +99,23 @@ export async function getUniqueProfileName(
  * runs for `scope: 'full'` alone, so anything it restores must be deleted under
  * the same condition — otherwise a profile-scope import silently empties tables
  * it never carried. That asymmetry is what cost the salary expectations below.
+ * So what goes beside the CV itself is named, by `whatArchiveBrings`. What stays
+ * but names a row deleted here is the caller's to point at the new ones
+ * (kept-work.ts).
  */
 export async function deleteProfileChildren(
 	profileId: number,
-	scope: ExportData['scope']
+	brings: ArchiveBrings
 ): Promise<void> {
 	// Documents first — the ones hanging off a work experience would otherwise
-	// survive their parent as unattached rows (ON DELETE SET NULL).
-	await deleteProfileDocuments(profileId);
+	// survive their parent as unattached rows (ON DELETE SET NULL), and the
+	// others go with their project whether or not the archive has them.
+	if (brings.documents) await deleteProfileDocuments(profileId);
+	else await detachDocuments(profileId);
 
 	// Sidecars keyed by entity id: stale rows would point at recreated entities.
 	await deleteProfileTranslations(profileId);
-	await deleteProfilePresentationTemplates(profileId);
+	if (brings.templates) await deleteProfilePresentationTemplates(profileId);
 
 	// Delete simple child records
 	await dbDirect.delete(highlights).where(eq(highlights.profile_id, profileId));
@@ -92,12 +126,11 @@ export async function deleteProfileChildren(
 		.where(eq(profile_field_variants.profile_id, profileId));
 	await dbDirect.delete(references).where(eq(references.profile_id, profileId));
 	await dbDirect.delete(certificates).where(eq(certificates.profile_id, profileId));
-	// Stories and cheat sheets travel in the full-account payload only.
-	if (scope === 'full') {
+	if (brings.stories) {
 		await dbDirect.delete(project_stories).where(eq(project_stories.profile_id, profileId));
 		await dbDirect.delete(cheat_sheets).where(eq(cheat_sheets.profile_id, profileId));
-		await dbDirect.delete(posts).where(eq(posts.profile_id, profileId));
 	}
+	if (brings.posts) await dbDirect.delete(posts).where(eq(posts.profile_id, profileId));
 	// The `salary_expectations` table was retired on 2026-09-22, finishing what the
 	// April 2026 salary overhaul started: that overhaul moved the salary payload to
 	// the profile-level `salary_settings` fields and stopped writing the table, and
@@ -159,9 +192,14 @@ export async function deleteProfileChildren(
 	}
 	await dbDirect.delete(side_projects).where(eq(side_projects.profile_id, profileId));
 
-	// Delete profile versions and extensions
+	// Delete profile versions and extensions. A version made for an application
+	// travels with it, and stays when the applications do.
+	const replaced = and(
+		eq(profile_versions.profile_id, profileId),
+		brings.applications ? undefined : isNull(profile_versions.application_id)
+	);
 	const vers = await dbDirect.query.profile_versions.findMany({
-		where: eq(profile_versions.profile_id, profileId),
+		where: replaced,
 		columns: { id: true }
 	});
 	for (const v of vers) {
@@ -172,13 +210,13 @@ export async function deleteProfileChildren(
 			.delete(profile_version_extensions)
 			.where(eq(profile_version_extensions.extended_id, v.id));
 	}
-	await dbDirect.delete(profile_versions).where(eq(profile_versions.profile_id, profileId));
+	await dbDirect.delete(profile_versions).where(replaced);
 
 	// Delete applications and children — full-account payloads only, for the same
 	// reason as the stories above. Deleting a profile's whole application history
 	// on an import that cannot restore a single row of it is the worst version of
 	// this mistake available in this function.
-	if (scope === 'full') {
+	if (brings.applications) {
 		const apps = await dbDirect.query.applications.findMany({
 			where: eq(applications.profile_id, profileId),
 			columns: { id: true }

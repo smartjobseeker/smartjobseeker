@@ -149,6 +149,16 @@ describe('POST /api/email/inbound, who sent it', () => {
 		expect(logged).not.toContain('481516');
 		log.mockRestore();
 	});
+
+	it('logs a relay address without its token', async () => {
+		const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+		await post('', {}, payload.replace('support@', 'verify-a1b2c3d4e5f6@'));
+
+		const logged = JSON.stringify(log.mock.calls);
+		expect(logged).toContain('to=verify-…@example.com');
+		expect(logged).not.toContain('a1b2c3d4e5f6');
+		log.mockRestore();
+	});
 });
 
 describe('POST /api/email/inbound, what is passed on to other instances', () => {

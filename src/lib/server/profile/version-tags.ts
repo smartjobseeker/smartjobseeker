@@ -6,7 +6,7 @@
  * reach them without that module and everything it imports.
  */
 import { and, eq, sql, type SQL } from 'drizzle-orm';
-import { dbDirect as db, queryRaw } from '#lib/server/db/index.ts';
+import { dbDirect as db, queryRaw, queryRawDirect } from '#lib/server/db/index.ts';
 import { profile_versions, profiles } from '#lib/server/db/schema.ts';
 import {
 	onlyOnVersion,
@@ -137,7 +137,7 @@ export async function retagVersionSlug(
 	let touched = 0;
 
 	for (const { table, scope } of TAGGED_TABLES) {
-		const rows = await queryRaw<{ id: number; tags: unknown }>(
+		const rows = await queryRawDirect<{ id: number; tags: unknown }>(
 			sql`SELECT id, tags FROM ${sql.raw(table)}
 			     WHERE ${scope(profileId)}
 			       -- Some rows store a JSON null rather than a SQL NULL, and
@@ -154,7 +154,7 @@ export async function retagVersionSlug(
 				to === null ? retireVersionTag(before, slug, moveTo) : renameTagSlug(before, slug, to);
 			if (next.length === before.length && next.every((tag, i) => tag === before[i])) continue;
 
-			await queryRaw(
+			await queryRawDirect(
 				sql`UPDATE ${sql.raw(table)}
 				       SET tags = ${next.length > 0 ? JSON.stringify(next) : null}::json
 				     WHERE id = ${row.id}`

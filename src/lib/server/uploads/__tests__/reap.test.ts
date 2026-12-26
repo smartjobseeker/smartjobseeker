@@ -59,6 +59,7 @@ import {
 	findUnnamedUploads,
 	reapFileRefs
 } from '../reap';
+import { runInAmbientTransaction } from '#lib/server/db/ambient-transaction.ts';
 
 const dialect = new PgDialect();
 
@@ -156,6 +157,26 @@ describe('reapFileRefs', () => {
 		expect(result.blobsUnlinked).toBe(0);
 		// The failure did not stop the media that came after it.
 		expect(result.mediaUnlinked).toBe(1);
+	});
+
+	// The caller has its answer by then, so nobody else can say it.
+	it('logs an unlink that fails after the commit it waited for', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		mockQuery.mockResolvedValueOnce(FK_ROWS).mockResolvedValueOnce([{ filename_disk: 'a.pdf' }]);
+		mockDeleteUpload.mockRejectedValueOnce(new Error('EACCES: permission denied'));
+		const database = {
+			transaction: <T>(body: (tx: never) => Promise<T>) => body(database as never)
+		};
+
+		await runInAmbientTransaction(database, async () => {
+			await reapFileRefs({ fileIds: ['id-a'], mediaPaths: [] });
+			expect(mockDeleteUpload).not.toHaveBeenCalled();
+		});
+
+		expect(error).toHaveBeenCalledWith(expect.any(String), [
+			{ path: 'files/a.pdf', error: 'EACCES: permission denied' }
+		]);
+		error.mockRestore();
 	});
 
 	it('reports a thrown non-Error as a string rather than losing it', async () => {

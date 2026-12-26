@@ -46,7 +46,8 @@ vi.mock('#lib/server/profile/field-variants.ts', () => ({
 	loadFieldVariants: async () => [],
 	applyFieldVariants: () => {}
 }));
-vi.mock('#lib/server/profile/skill-words.ts', () => ({
+vi.mock('#lib/server/profile/skill-words.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/profile/skill-words.ts')>()),
 	loadDocumentSkillWords: async () => [],
 	applySkillWords: () => {}
 }));
@@ -74,7 +75,8 @@ const PROFILE = {
 	email_address: 'alex@example.com',
 	phone_number: null,
 	public_portfolio_theme_id: 9,
-	public_portfolio_version_id: 5
+	public_portfolio_version_id: 5,
+	profile_versions: []
 };
 
 async function run(path: string, user: { id: string } | null = null) {
@@ -101,6 +103,40 @@ beforeEach(() => {
 	mockThemeById.mockResolvedValue(SPLIT);
 	mockThemes.mockResolvedValue([SPLIT]);
 	mockReadKey.mockResolvedValue(null);
+});
+
+describe('what the theme says about its owner', () => {
+	const theme = {
+		...SPLIT,
+		config: {
+			...SPLIT.config,
+			businessFooter: true,
+			siteUrl: 'https://alex-morgan.example',
+			footerNote: 'Made by Alex Morgan'
+		}
+	};
+	const business = {
+		company_name: 'Alex Morgan Software',
+		vat_id: 'NL001234567B01',
+		profile_versions: [
+			{ id: 5, toggles: [] },
+			{ id: 77, toggles: ['anonymous'] }
+		]
+	};
+
+	it('is left out for the key to an anonymous version', async () => {
+		mockThemeById.mockResolvedValue(theme);
+		mockProfile.mockResolvedValue({ ...PROFILE, ...business });
+		mockReadKey.mockResolvedValue({ token: 'abc', tokenId: 3, versionId: 5 });
+		const named = await run('/p/alex/portfolio/cv');
+		expect(named.data?.business).toMatchObject({ name: 'Alex Morgan Software' });
+		expect(named.data?.theme).toEqual(theme);
+
+		mockReadKey.mockResolvedValue({ token: 'abc', tokenId: 3, versionId: 77 });
+		const { data } = await run('/p/alex/portfolio/cv');
+		expect(data).toMatchObject({ versionId: 77, business: null, page: 'cv' });
+		expect(JSON.stringify(data?.theme)).not.toMatch(/alex.morgan/i);
+	});
 });
 
 describe('the private CV page', () => {

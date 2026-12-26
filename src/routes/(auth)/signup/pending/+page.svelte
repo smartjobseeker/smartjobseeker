@@ -52,8 +52,8 @@
 				<span class="font-semibold text-[var(--dash-primary)]">1.</span>
 				<p class="text-[var(--dash-text-secondary)]">
 					<strong class="text-[var(--dash-text)]">Confirm your email address.</strong> We've sent you
-					a link — you'll need to click it before you can sign in. Check your spam folder if it hasn't
-					arrived in a few minutes.
+					a link, and you'll need to click it before you can sign in. Check your spam folder if it hasn't
+					arrived in a few minutes. It works for an hour; after that, signing in sends you a new one.
 				</p>
 			</div>
 			{#if data.awaitsApproval}

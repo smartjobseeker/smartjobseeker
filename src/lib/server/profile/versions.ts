@@ -9,14 +9,17 @@
  * without widening an item (retagVersionSlug).
  */
 import { and, asc, eq, isNull, ne, or, sql } from 'drizzle-orm';
-import { dbDirect as db } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import {
 	applications,
 	profile_version_extensions,
 	profile_versions,
 	profiles
 } from '#lib/server/db/schema.ts';
+import { withAnonymous } from '#lib/resume-anonymity.ts';
 import { isReservedVersionSlug, isTailoredSlug } from '#lib/version-overrides.ts';
+import { holdVersions, versionAnonymity } from './anonymity';
+import { removeNamedPdfs } from './stored-version-pdfs';
 import { retagVersionSlug } from './version-tags';
 
 /** A rule a version change broke, worded for the person who asked for it. */
@@ -153,20 +156,29 @@ export async function renameVersion(
 		if (problem) throw new VersionError(problem);
 	}
 
-	await db
-		.update(profile_versions)
-		.set({ name, slug, date_updated: new Date() })
-		.where(eq(profile_versions.id, id));
-
-	if (existing.slug && slug && slug !== existing.slug) {
+	await inDirectTransaction(async () => {
+		// Before the row's own change: a PDF being stored takes the rows in order.
+		await holdVersions(profileId, 'update');
 		await db
-			.update(applications)
-			.set({ cv_version_sent: slug, date_updated: new Date() })
-			.where(
-				and(eq(applications.profile_id, profileId), eq(applications.cv_version_sent, existing.slug))
-			);
-		await retagVersionSlug(profileId, existing.slug, slug);
-	}
+			.update(profile_versions)
+			.set({ name, slug, date_updated: new Date() })
+			.where(eq(profile_versions.id, id));
+
+		if (existing.slug && slug && slug !== existing.slug) {
+			await db
+				.update(applications)
+				.set({ cv_version_sent: slug, date_updated: new Date() })
+				.where(
+					and(
+						eq(applications.profile_id, profileId),
+						eq(applications.cv_version_sent, existing.slug)
+					)
+				);
+			await retagVersionSlug(profileId, existing.slug, slug);
+			// An earlier version can have had this slug, and left its PDFs.
+			await removeNamedPdfs(profileId);
+		}
+	});
 
 	return {
 		before: { name: existing.name, slug: existing.slug },
@@ -180,7 +192,8 @@ export async function renameVersion(
  * Items tagged for it alone go to `moveTo` (another library version's slug),
  * or with none given stay off every document; see versionDeleteImpact for the
  * list to decide on. Applications sent with it keep that record: deleting a
- * document does not un-send it.
+ * document does not un-send it. A version that was anonymous only because it
+ * builds on this one stays anonymous, by its own setting from then on.
  */
 export async function deleteVersion(
 	profileId: number,
@@ -222,15 +235,33 @@ export async function deleteVersion(
 		await db.update(profiles).set(unpublish).where(eq(profiles.id, profileId));
 	}
 
-	await db
-		.delete(profile_version_extensions)
-		.where(
-			or(
-				eq(profile_version_extensions.extender_id, id),
-				eq(profile_version_extensions.extended_id, id)
-			)
-		);
-	await db.delete(profile_versions).where(eq(profile_versions.id, id));
+	// All of it or nothing: a version left without the base that made it anonymous
+	// would name the applicant on links they have already sent.
+	await inDirectTransaction(async () => {
+		await holdVersions(profileId, 'update');
+		const before = await versionAnonymity(profileId);
+		await db
+			.delete(profile_version_extensions)
+			.where(
+				or(
+					eq(profile_version_extensions.extender_id, id),
+					eq(profile_version_extensions.extended_id, id)
+				)
+			);
+		await db.delete(profile_versions).where(eq(profile_versions.id, id));
+		const now = await versionAnonymity(profileId);
+		for (const [versionId, { anonymous }] of now) {
+			if (anonymous || !before.get(versionId)?.anonymous) continue;
+			const version = await db.query.profile_versions.findFirst({
+				where: eq(profile_versions.id, versionId),
+				columns: { toggles: true }
+			});
+			await db
+				.update(profile_versions)
+				.set({ toggles: withAnonymous(version?.toggles, true) })
+				.where(eq(profile_versions.id, versionId));
+		}
+	});
 
 	// Overrides cascade with the row; tags naming its slug do not, and a later
 	// version reusing the slug would inherit them.

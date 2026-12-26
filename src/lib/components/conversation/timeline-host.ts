@@ -37,9 +37,22 @@ export interface TimelineProps {
 	 */
 	onSendFollowup: (
 		text: string,
-		opts: { updateContent: boolean; replaceVersionId?: number; mode?: 'apply_advice' }
+		opts: {
+			updateContent: boolean;
+			replaceVersionId?: number;
+			lastShownId?: number;
+			mode?: 'apply_advice';
+		}
 	) => Promise<void>;
-	onSaveVersion: (content: string, opts: { deleteAfterVersionId?: number }) => Promise<void>;
+	/**
+	 * `lastShownId`, here and in the other two that remove entries, is the last
+	 * one the timeline showed when it was asked for: the server removes none after
+	 * it, which another tab or a connected app may have added since.
+	 */
+	onSaveVersion: (
+		content: string,
+		opts: { deleteAfterVersionId?: number; lastShownId?: number }
+	) => Promise<void>;
 	/**
 	 * Optional: put a version in use as the entity's text without trimming later
 	 * versions, for a text that is never finished (a story, a cheat sheet, a
@@ -67,7 +80,7 @@ export interface TimelineProps {
 	 * drop the whole exchange. Enables the per-entry delete + "regenerate"
 	 * affordances; without it the timeline is append-only.
 	 */
-	onDelete?: (versionId: number, scope: DeleteScope) => Promise<void>;
+	onDelete?: (versionId: number, scope: DeleteScope, lastShownId: number) => Promise<void>;
 	/**
 	 * Optional: have the assistant do it, in the chat beside the page, whose
 	 * versions arrive in this timeline. Takes the place of every AI step of

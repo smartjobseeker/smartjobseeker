@@ -2,6 +2,7 @@
  * Everything that hangs off a profile, in the order the references need.
  */
 import { dbDirect } from '#lib/server/db/index.ts';
+import { afterCommit } from '#lib/server/db/ambient-transaction.ts';
 import {
 	highlights,
 	education,
@@ -487,11 +488,12 @@ export async function importProfileEntities(
 		}
 	}
 
-	// Generate PDFs for all imported versions (fire-and-forget)
+	// Generate PDFs for all imported versions (fire-and-forget), once they are
+	// there for the page that prints them to read.
 	for (const pv of p.profile_versions ?? []) {
 		const slug = pv.slug || pv.name;
 		if (slug) {
-			generateVersionPdfs(profileId, slug).catch(console.error);
+			await afterCommit(() => void generateVersionPdfs(profileId, slug).catch(console.error));
 		}
 	}
 

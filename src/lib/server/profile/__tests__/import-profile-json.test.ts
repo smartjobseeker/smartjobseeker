@@ -6,9 +6,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock the database with Drizzle-style API
 vi.mock('#lib/server/db/index.ts', () => ({
+	inDirectTransaction: (work: () => unknown) => work(),
 	dbDirect: {
+		delete: vi.fn(),
 		query: {
 			profiles: {
+				findFirst: vi.fn(),
 				findMany: vi.fn()
 			}
 		}
@@ -36,9 +39,28 @@ vi.mock('#lib/server/profile/certificate-file.ts', () => ({
 	restoreCertificateFiles: () => Promise.resolve()
 }));
 
-import { getUniqueProfileName } from '../import-profile-json';
+// The same goes for what an overwrite leaves in place.
+vi.mock('#lib/server/export/import-data/kept-work.ts', () => ({}));
+const hold = vi.hoisted(() => vi.fn());
+vi.mock('../anonymity', () => ({ holdVersions: hold }));
+vi.mock('../stored-version-pdfs', () => ({ removeNamedPdfs: vi.fn() }));
+
+import { getUniqueProfileName, importProfileFromJson } from '../import-profile-json';
 import { dbDirect } from '#lib/server/db/index.ts';
-import { findMany } from '../../__tests__/db-mocks';
+import { findFirst, findMany } from '../../__tests__/db-mocks';
+
+describe('importProfileFromJson', () => {
+	// Held after a delete, a PDF being stored and the import wait on each other.
+	it('holds the versions of a profile it replaces before it deletes anything', async () => {
+		findFirst(dbDirect.query.profiles).mockResolvedValueOnce({ id: 1, name: 'Alex Morgan' });
+		hold.mockRejectedValueOnce(new Error('held'));
+		await expect(
+			importProfileFromJson({ profile: {} } as never, 'user-123', { overwriteProfileId: 1 })
+		).rejects.toThrow('held');
+		expect(hold).toHaveBeenCalledWith(1, 'update');
+		expect(dbDirect.delete).not.toHaveBeenCalled();
+	});
+});
 
 describe('getUniqueProfileName', () => {
 	beforeEach(() => {

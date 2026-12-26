@@ -8,10 +8,15 @@
  * opts in (`businessFooter`), and the load passes this block beside the page
  * profile rather than moving the columns onto the public list, which would put
  * them on every page.
+ *
+ * Read off the full row, it also passes by what makes a page anonymous
+ * (anonymiseTree), so an anonymous version is checked for here: a business is
+ * usually named after its owner, and its numbers look them up.
  */
 
 import type { PortfolioTheme } from '#lib/portfolio-themes.ts';
 import { themeLayout } from '#lib/portfolio-themes.ts';
+import { isAnonymousChain } from '#lib/server/profile/anonymity.ts';
 
 /** What the footer prints. Each line null when its column is empty. */
 export interface PortfolioBusiness {
@@ -35,6 +40,7 @@ interface BusinessColumns {
 	vat_id?: string | null;
 	kvk_number?: string | null;
 	country_code?: string | null;
+	profile_versions: Parameters<typeof isAnonymousChain>[0];
 }
 
 const countryName = (code: string | null | undefined): string | null => {
@@ -51,14 +57,19 @@ const line = (...parts: (string | null | undefined)[]): string | null =>
 		.filter(Boolean)
 		.join(' ') || null;
 
-/** The footer's business block, or null when the theme does not show one or there is nothing in it. */
+/**
+ * The footer's business block, or null when the theme does not show one, the
+ * version the page renders is anonymous, or there is nothing in it.
+ */
 export function portfolioBusiness(
 	profile: BusinessColumns,
-	theme: PortfolioTheme | null
+	theme: PortfolioTheme | null,
+	versionId: number | null | undefined
 ): PortfolioBusiness | null {
 	if (!theme || themeLayout(theme.config) !== 'showcase' || !theme.config.businessFooter) {
 		return null;
 	}
+	if (isAnonymousChain(profile.profile_versions, versionId)) return null;
 	const cityOnly = !!theme.config.businessCityOnly;
 	const business: PortfolioBusiness = {
 		name: line(profile.company_name),

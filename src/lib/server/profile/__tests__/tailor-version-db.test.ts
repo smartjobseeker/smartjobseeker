@@ -46,7 +46,9 @@ const {
 	mockLexical,
 	mockListVariants,
 	mockCreateVariant,
-	mockSetVersionWording
+	mockSetVersionWording,
+	mockRemoveNamed,
+	state
 } = vi.hoisted(() => {
 	const find = {
 		applications: { findFirst: vi.fn() },
@@ -118,14 +120,31 @@ const {
 		mockLexical: vi.fn(),
 		mockListVariants: vi.fn(),
 		mockCreateVariant: vi.fn(),
-		mockSetVersionWording: vi.fn()
+		mockSetVersionWording: vi.fn(),
+		mockRemoveNamed: vi.fn(),
+		state: { inTransaction: false }
 	};
 });
 
 vi.mock('#lib/server/db/index.ts', () => ({
+	inDirectTransaction: async (work: () => Promise<unknown>) => {
+		const outer = state.inTransaction;
+		state.inTransaction = true;
+		try {
+			return await work();
+		} finally {
+			state.inTransaction = outer;
+		}
+	},
 	dbDirect: dbMock,
-	queryRaw: (query: SQL) => mockQueryRaw(query)
+	queryRaw: (query: SQL) => mockQueryRaw(query),
+	queryRawDirect: (query: SQL) => mockQueryRaw(query)
 }));
+vi.mock('#lib/server/profile/anonymity.ts', async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	holdVersions: vi.fn()
+}));
+vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({ removeNamedPdfs: mockRemoveNamed }));
 vi.mock('#lib/server/profile/default.ts', () => ({
 	PROFILE_INCLUDE: {},
 	getProfileByIdentifier: (...args: unknown[]) => mockGetProfile(...args)
@@ -172,6 +191,7 @@ import {
 	versionDeleteImpact,
 	versionItemStates
 } from '../tailor-version';
+import { holdVersions } from '#lib/server/profile/anonymity.ts';
 import {
 	bullet,
 	category,
@@ -434,6 +454,15 @@ describe('promoteToLibrary', () => {
 		);
 	});
 
+	it('holds the versions before it changes one', async () => {
+		vi.mocked(holdVersions).mockImplementationOnce(async () => {
+			expect(state.inTransaction).toBe(true);
+			expect(updates).toEqual([]);
+		});
+		await promote({ profileId: 1, applicationId: 12 });
+		expect(holdVersions).toHaveBeenCalledExactlyOnceWith(1, 'update');
+	});
+
 	it('takes the version out of the application and gives it a library slug', async () => {
 		const result = await promote({ profileId: 1, applicationId: 12, name: 'Senior Backend!' });
 
@@ -444,6 +473,12 @@ describe('promoteToLibrary', () => {
 			slug: 'senior-backend',
 			name: 'Senior Backend!'
 		});
+	});
+
+	it('takes down PDFs an earlier version left under the new slug, in the same step', async () => {
+		mockRemoveNamed.mockImplementation(async () => expect(state.inTransaction).toBe(true));
+		await promote({ profileId: 1, applicationId: 12 });
+		expect(mockRemoveNamed).toHaveBeenCalledExactlyOnceWith(1);
 	});
 
 	it('falls back to the version’s own name, and then to a constant', async () => {
@@ -664,6 +699,20 @@ describe('setItemStateForApplication', () => {
 		expect(inserts.find((i) => i.table === profile_version_overrides)?.values).toMatchObject({
 			version_id: 77
 		});
+	});
+
+	// Its slug is the application's, so the PDFs of a version that was discarded
+	// before the application became anonymous are waiting under it.
+	it('takes down PDFs that name the applicant, once the version is there', async () => {
+		find.profile_versions.findFirst.mockResolvedValue(undefined);
+		returning.set(profile_versions, [{ id: 77 }]);
+		mockRemoveNamed.mockImplementation(async () => {
+			expect(state.inTransaction).toBe(true);
+			expect(inserts.some((i) => i.table === profile_versions)).toBe(true);
+		});
+
+		await toggle({ entityId: 10, on: false });
+		expect(mockRemoveNamed).toHaveBeenCalledExactlyOnceWith(1);
 	});
 });
 

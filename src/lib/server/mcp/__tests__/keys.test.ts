@@ -329,6 +329,7 @@ describe('isAwaitingClient', () => {
 			lastUsed: null,
 			clientName: null,
 			clientVersion: null,
+			signedInFrom: null,
 			createdAt: new Date(now.getTime() - 60_000),
 			key: null,
 			...overrides

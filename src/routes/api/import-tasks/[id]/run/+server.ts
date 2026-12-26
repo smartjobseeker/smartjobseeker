@@ -16,7 +16,7 @@ import { computeImportTaskBlockers, providerRequiresDevice } from '#lib/import-t
 import { config } from '#lib/server/config.ts';
 import { getDeviceById, getPreferredDevice } from '#lib/server/sjs-browser-status.ts';
 import { checkDeviceRateBudget } from '#lib/server/device-rate-budget.ts';
-import { checkDemoRunCap } from '#lib/server/demo/run-cap.ts';
+import { takeDemoRun } from '#lib/server/demo/run-cap.ts';
 
 /**
  * POST /api/import-tasks/[id]/run
@@ -57,15 +57,6 @@ export const POST: RequestHandler = async ({ params, locals }) => {
 	// Pre-check: user needs at least ~15 credits for a minimal scrape
 	if (!isStaff) {
 		await requireCredits(user.id, 15);
-	}
-
-	// Demo users are capped per-link so one demo can't drain credits / pound the
-	// host's device beyond the device-rate budget.
-	if ((user as { is_demo?: boolean }).is_demo) {
-		const cap = await checkDemoRunCap(user.id);
-		if (!cap.allowed) {
-			throw error(429, `This demo is limited to ${cap.max} import runs (used ${cap.used}).`);
-		}
 	}
 
 	// Check if this search is already running in BullMQ
@@ -157,27 +148,38 @@ export const POST: RequestHandler = async ({ params, locals }) => {
 		}
 	}
 
-	// Create a run record with a snapshot of current scraping settings
-	const [run] = await db
-		.insert(search_task_runs)
-		.values({
-			search_task_id: searchTaskId,
-			status: 'queued',
-			triggered_by: 'user',
-			// Attribute the run to the device it will execute on, for exact per-device
-			// footprint accounting (device-rate-budget.ts). Null when no device is used.
-			api_key_id: resolvedDevice?.apiKeyId ?? null,
-			settings: {
-				max_jobs: searchTask.max_jobs,
-				skip_existing: searchTask.skip_existing,
-				skip_first: searchTask.skip_first,
-				stop_after_duplicates:
-					((searchTask as Record<string, unknown>).stop_after_duplicates as number | null) ?? null,
-				browser_provider: searchTask.browser_provider,
-				...(isFeed ? { fetch_mode: 'feed' } : {})
-			}
-		})
-		.returning();
+	// Create a run record with a snapshot of current scraping settings.
+	const run = await db.transaction(async (tx) => {
+		// Demo users are capped per-link so one demo can't drain credits / pound the
+		// host's device beyond the device-rate budget. Last of the checks, since it
+		// counts the run.
+		if ((user as { is_demo?: boolean }).is_demo) {
+			const demo = await takeDemoRun(user.id, tx);
+			if (!demo.taken) throw error(429, `This demo is limited to ${demo.max} import runs.`);
+		}
+		const [created] = await tx
+			.insert(search_task_runs)
+			.values({
+				search_task_id: searchTaskId,
+				status: 'queued',
+				triggered_by: 'user',
+				// Attribute the run to the device it will execute on, for exact per-device
+				// footprint accounting (device-rate-budget.ts). Null when no device is used.
+				api_key_id: resolvedDevice?.apiKeyId ?? null,
+				settings: {
+					max_jobs: searchTask.max_jobs,
+					skip_existing: searchTask.skip_existing,
+					skip_first: searchTask.skip_first,
+					stop_after_duplicates:
+						((searchTask as Record<string, unknown>).stop_after_duplicates as number | null) ??
+						null,
+					browser_provider: searchTask.browser_provider,
+					...(isFeed ? { fetch_mode: 'feed' } : {})
+				}
+			})
+			.returning();
+		return created;
+	});
 
 	// Update search_tasks status to queued
 	await db

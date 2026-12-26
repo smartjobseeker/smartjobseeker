@@ -37,7 +37,8 @@
 							turns.run('followup', () =>
 								host.onSendFollowup(entry.userRequest!, {
 									updateContent: true,
-									replaceVersionId: entry.versionId
+									replaceVersionId: entry.versionId,
+									lastShownId: versions.lastShownId
 								})
 							)}
 						class="flex items-center gap-1 text-xs text-[var(--dash-primary)] transition-colors hover:text-[var(--dash-primary-hover)]"
@@ -75,7 +76,8 @@
 					turns.run('followup', async () => {
 						await host.onSendFollowup(turns.editingFeedbackText, {
 							updateContent: true,
-							replaceVersionId: entry.versionId
+							replaceVersionId: entry.versionId,
+							lastShownId: versions.lastShownId
 						});
 						turns.feedbackText = '';
 						turns.editingFeedbackIndex = null;

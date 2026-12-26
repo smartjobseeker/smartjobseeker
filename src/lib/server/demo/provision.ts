@@ -351,7 +351,9 @@ export async function cloneProfileInto(
 		applySalary: true,
 		// How the owner talks to their own assistant, not part of the material being
 		// demonstrated — a cloned "reply in Dutch" would greet every demo user in it.
-		applyDirectives: false
+		applyDirectives: false,
+		// The source's own custom sites are part of what is shown.
+		anySite: true
 	});
 
 	// Last, after every write above has stamped the profile as changed now: the

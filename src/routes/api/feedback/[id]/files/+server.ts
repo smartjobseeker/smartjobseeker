@@ -3,7 +3,7 @@ import { error } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and } from 'drizzle-orm';
 import { user_feedback, user_feedback_files, files } from '#lib/server/db/schema.ts';
-import { getFile } from '#lib/server/files.ts';
+import { contentDisposition, getFile } from '#lib/server/files.ts';
 
 export const GET: RequestHandler = async ({ params, url, locals }) => {
 	const user = locals.user;
@@ -49,7 +49,7 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 	return new Response(new Uint8Array(buffer), {
 		headers: {
 			'Content-Type': fileMeta?.type || 'application/octet-stream',
-			'Content-Disposition': `attachment; filename="${fileMeta?.filename_download || 'file'}"`
+			'Content-Disposition': contentDisposition(fileMeta?.filename_download)
 		}
 	});
 };

@@ -197,7 +197,17 @@
 		<div
 			class="rounded-lg border border-green-400 bg-green-50 p-4 dark:border-green-600 dark:bg-green-900/20"
 		>
-			<p class="text-sm text-green-700 dark:text-green-400">Operation completed successfully.</p>
+			<p class="text-sm text-green-700 dark:text-green-400">
+				{form.message ?? 'Operation completed successfully.'}
+			</p>
+		</div>
+	{/if}
+
+	{#if form?.warning}
+		<div
+			class="rounded-lg border border-yellow-400 bg-yellow-50 p-4 dark:border-yellow-600 dark:bg-yellow-900/20"
+		>
+			<p class="text-sm text-yellow-700 dark:text-yellow-400">{form.warning}</p>
 		</div>
 	{/if}
 

@@ -8,6 +8,7 @@ import { and, dbDirect as db, eq, isNotNull, lte, notInArray } from '#lib/server
 import { search_task_runs, search_tasks, users } from '#lib/server/db/schema.ts';
 import { describeSpendBlock, getSpendEligibility } from '#lib/server/account/spend-eligibility.ts';
 import { getBalance } from '#lib/server/billing/credits.ts';
+import { takeDemoRun } from '#lib/server/demo/run-cap.ts';
 import { PLATFORM_PAUSED } from '#lib/job-platforms/taxonomy.ts';
 import {
 	addScrapeJob,
@@ -61,7 +62,7 @@ function loadDueTasks() {
 /**
  * Push a due task to its next slot instead of leaving it due.
  *
- * Shared by the two "not now" gates in the cycle below, so the timezone
+ * Shared by the "not now" gates in the cycle below, so the timezone
  * precedence (the user's setting, then the profile's location, then the
  * browser's, then UTC) lives in one place. Without it a skipped task stays due
  * and is re-evaluated every 60 seconds, which is a log line a minute per task.
@@ -208,33 +209,46 @@ async function runSchedulerCycle(rt: WorkerRuntime, options: SchedulerOptions): 
 			}
 
 			try {
-				// Create run record
-				const [run] = await db
-					.insert(search_task_runs)
-					.values({
-						search_task_id: searchTask.id,
-						status: 'queued',
-						triggered_by: 'scheduler',
-						// The device the run will execute on, for the per-device count.
-						api_key_id: deviceApiKeyId,
-						settings: {
-							max_jobs: searchTask.max_jobs,
-							skip_existing: searchTask.skip_existing,
-							skip_first: searchTask.skip_first,
-							stop_after_duplicates: searchTask.stop_after_duplicates ?? null,
-							browser_provider: searchTask.browser_provider,
-							...(searchTask.job_platform?.fetch_mode === 'feed' ? { fetch_mode: 'feed' } : {})
-						}
-					})
-					.returning();
+				const owner = await db.query.users.findFirst({
+					where: eq(users.id, userId),
+					columns: { timezone: true, is_demo: true }
+				});
+
+				// Create run record. A demo's runs count against its link's limit, as
+				// they do for the Run button: its visitor can set a schedule too.
+				const run = await db.transaction(async (tx) => {
+					if (owner?.is_demo && !(await takeDemoRun(userId, tx)).taken) return null;
+					const [created] = await tx
+						.insert(search_task_runs)
+						.values({
+							search_task_id: searchTask.id,
+							status: 'queued',
+							triggered_by: 'scheduler',
+							// The device the run will execute on, for the per-device count.
+							api_key_id: deviceApiKeyId,
+							settings: {
+								max_jobs: searchTask.max_jobs,
+								skip_existing: searchTask.skip_existing,
+								skip_first: searchTask.skip_first,
+								stop_after_duplicates: searchTask.stop_after_duplicates ?? null,
+								browser_provider: searchTask.browser_provider,
+								...(searchTask.job_platform?.fetch_mode === 'feed' ? { fetch_mode: 'feed' } : {})
+							}
+						})
+						.returning();
+					return created;
+				});
+				if (!run) {
+					console.log(
+						`⏭️  [Scheduler] Skipping task ${searchTask.id}: demo has used the import runs its link allows`
+					);
+					await deferScheduledTask(searchTask);
+					continue;
+				}
 
 				// Update search_tasks status
-				const userRecordForSchedule = await db.query.users.findFirst({
-					where: eq(users.id, userId),
-					columns: { timezone: true }
-				});
 				const schedTz =
-					userRecordForSchedule?.timezone ||
+					owner?.timezone ||
 					searchTask.profile.location_timezone ||
 					searchTask.profile.browser_timezone ||
 					'UTC';

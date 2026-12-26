@@ -15,12 +15,13 @@
  * (anonymity-check.ts).
  */
 
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { applications, profile_versions, profiles } from '#lib/server/db/schema.ts';
 import { isAnonymous } from '#lib/resume-anonymity.ts';
 import { templateLabel } from '#lib/resume-template-labels.ts';
 import type { ResumeTemplate } from '#lib/resume-templates.ts';
+import type { PortfolioTheme, PortfolioThemeConfig } from '#lib/portfolio-themes.ts';
 import { versionChain } from '#lib/server/profile/skill-words.ts';
 
 interface ChainVersion {
@@ -39,14 +40,22 @@ export function isAnonymousChain(
 	return versionChain(versions, versionId).some((id) => isAnonymous(byId.get(id)?.toggles));
 }
 
-/** The same, for a caller that has a version's slug and no tree (the PDF render). */
-export async function isAnonymousVersion(profileId: number, slug: string): Promise<boolean> {
+/**
+ * The same, for a caller that has a version's slug (the PDF render) or its id
+ * (a portfolio's favicon) and no tree.
+ */
+export async function isAnonymousVersion(
+	profileId: number,
+	slugOrId: string | number
+): Promise<boolean> {
 	const versions = await db.query.profile_versions.findMany({
 		where: eq(profile_versions.profile_id, profileId),
 		columns: { id: true, slug: true, toggles: true },
 		with: { extension_links: { columns: { extended_id: true } } }
 	});
-	const root = versions.find((version) => version.slug === slug);
+	const root = versions.find((version) =>
+		typeof slugOrId === 'number' ? version.id === slugOrId : version.slug === slugOrId
+	);
 	return root ? isAnonymousChain(versions, root.id) : false;
 }
 
@@ -72,18 +81,40 @@ export async function anonymousThrough(
 }
 
 /**
- * The version and every version built on it, by slug: the documents whose
- * anonymity a change to this one decides.
+ * Every version of the profile, by id, and whether its documents are anonymous
+ * through itself or a version it builds on. Read before and after a change, it
+ * says which documents the change made anonymous, or stopped being so: ticking
+ * the box and building on an anonymous version do the same, and both reach the
+ * versions built on that one.
  */
-export async function anonymityReach(profileId: number, versionId: number): Promise<string[]> {
+export async function versionAnonymity(
+	profileId: number
+): Promise<Map<number, { slug: string | null; anonymous: boolean }>> {
 	const versions = await db.query.profile_versions.findMany({
 		where: eq(profile_versions.profile_id, profileId),
-		columns: { id: true, slug: true },
+		columns: { id: true, slug: true, toggles: true },
 		with: { extension_links: { columns: { extended_id: true } } }
 	});
-	return versions
-		.filter((version) => versionChain(versions, version.id).includes(versionId))
-		.flatMap((version) => (version.slug ? [version.slug] : []));
+	return new Map(
+		versions.map(({ id, slug }) => [id, { slug, anonymous: isAnonymousChain(versions, id) }])
+	);
+}
+
+/**
+ * Hold the profile's versions until the transaction this is called in ends, so
+ * that storing a document and changing who it names take turns. Without it a
+ * file could be stored between the two halves of a switch to anonymous: after
+ * the old files were removed, before the switch could be seen.
+ *
+ * `update` for the switch, `share` for a render, which only has to keep it out.
+ */
+export async function holdVersions(profileId: number, lock: 'update' | 'share'): Promise<void> {
+	await db
+		.select({ id: profile_versions.id })
+		.from(profile_versions)
+		.where(eq(profile_versions.profile_id, profileId))
+		.orderBy(asc(profile_versions.id))
+		.for(lock);
 }
 
 /** What names the applicant, read off the profile row before a page drops any of it. */
@@ -379,4 +410,50 @@ export const ANONYMOUS_WRITING_NOTE =
 export function anonymousTemplate<T extends ResumeTemplate | null>(template: T): T {
 	if (!template) return template;
 	return { ...template, config: { ...template.config, contact: {} } } as T;
+}
+
+/**
+ * Which of a portfolio theme's settings can say whose site it is: its pictures
+ * (a portrait, a logo with a name in it), its web address and every text the
+ * owner typed. The rest is how the site looks and what it shows.
+ *
+ * Every setting is in here, so a new one does not compile until it is decided
+ * about.
+ */
+const THEME_NAMES_OWNER: Record<keyof PortfolioThemeConfig, boolean> = {
+	assets: true,
+	thumbnail: true,
+	siteUrl: true,
+	titles: true,
+	contactIntro: true,
+	footerNote: true,
+	footerNoteUrl: true,
+	layout: false,
+	accent: false,
+	fonts: false,
+	palette: false,
+	colorScheme: false,
+	schemeSwitcher: false,
+	animations: false,
+	logoTint: false,
+	plainQuotes: false,
+	headerArt: false,
+	sections: false,
+	briefRolesAfterYears: false,
+	achievementsPerRole: false,
+	businessFooter: false,
+	businessCityOnly: false,
+	privateCv: false
+};
+
+/**
+ * The theme an anonymous version of a portfolio wears: the same look, without
+ * what names its owner. Its own name and slug go too ("Alex's site"): no page
+ * prints them, and every page carries the theme in its source.
+ */
+export function anonymousTheme(theme: PortfolioTheme): PortfolioTheme {
+	const kept = Object.entries(theme.config ?? {}).filter(
+		([key]) => THEME_NAMES_OWNER[key as keyof PortfolioThemeConfig] === false
+	);
+	return { ...theme, name: '', slug: '', config: Object.fromEntries(kept) };
 }

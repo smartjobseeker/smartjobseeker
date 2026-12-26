@@ -106,8 +106,16 @@
 						{/if}
 						{#if form.summary.tasksSkippedUnknownPlatform.length > 0}
 							<li class="text-[var(--dash-warning)]">
-								Skipped {form.summary.tasksSkippedUnknownPlatform.length} task(s) for unknown platforms:
+								Skipped {form.summary.tasksSkippedUnknownPlatform.length} task(s) for sites that are not
+								available here:
 								{form.summary.tasksSkippedUnknownPlatform.join(', ')}
+							</li>
+						{/if}
+						{#if form.summary.tasksSkippedUrl.length > 0}
+							<li class="break-all text-[var(--dash-warning)]">
+								Skipped {form.summary.tasksSkippedUrl.length} task(s) with a search URL that can't be
+								used:
+								{form.summary.tasksSkippedUrl.join(', ')}
 							</li>
 						{/if}
 						{#if form.summary.tasksWithoutCredential.length > 0}

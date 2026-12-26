@@ -6,6 +6,7 @@ import {
 	getProfileName,
 	type SettingsExportOptions
 } from '#lib/server/export/index.ts';
+import { contentDisposition } from '#lib/server/files.ts';
 
 function parseFlag(url: URL, key: string): boolean {
 	const v = url.searchParams.get(key);
@@ -38,7 +39,7 @@ export const GET: RequestHandler = async ({ locals, cookies, url }) => {
 	return new Response(json, {
 		headers: {
 			'Content-Type': 'application/json',
-			'Content-Disposition': `attachment; filename="${filename}"`
+			'Content-Disposition': contentDisposition(filename)
 		}
 	});
 };

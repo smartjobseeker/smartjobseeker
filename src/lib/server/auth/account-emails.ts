@@ -1,7 +1,7 @@
 /**
- * The mails around having an account: the invite, the welcome, the password
- * reset, and the note to the operator that someone signed up. Verifying an
- * address is in ./verification-email.ts, two-step sign-in in
+ * The mails around having an account: the invite, the welcome, the approval,
+ * the password reset, and the note to the operator that someone signed up.
+ * Verifying an address is in ./verification-email.ts, two-step sign-in in
  * ./second-factor.ts.
  */
 
@@ -55,6 +55,29 @@ export function welcomeMail(user: { id: string; email: string }, approved: boole
         <p>There's nothing else you need to do.</p>`
 		}),
 		type: 'welcome',
+		userId: user.id
+	};
+}
+
+/**
+ * The account is approved, which the welcome promised to say. `verified`: its
+ * address is confirmed, so signing in works right away.
+ */
+export function activationMail(
+	user: { id: string; email: string },
+	verified: boolean
+): AccountMail {
+	return {
+		to: user.email,
+		subject: `Your ${APP_NAME} account is activated`,
+		html: mailHtml({
+			title: 'Your account is activated',
+			body: verified
+				? `<p>Your place is ready. Sign in with the email address and password you signed up with.</p>
+        ${button(appLink('/login'), 'Sign in')}`
+				: `<p>Your place is ready. One step is left: <strong>confirm your email address</strong>. We've sent a new link in a separate message, and you can sign in once you've followed it.</p>`
+		}),
+		type: 'activation',
 		userId: user.id
 	};
 }
