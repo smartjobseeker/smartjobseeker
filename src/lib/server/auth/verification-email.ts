@@ -56,7 +56,7 @@ export function verificationMail(
 		subject: 'Verify your email address',
 		html: mailHtml({
 			title: 'Verify your email address',
-			body: `<p>Confirm that this address is yours, and you can sign in. The link works for 1 hour.</p>
+			body: `<p>Confirm that this address is yours, and you can sign in. The link works for 1 hour; after that, signing in sends you a new one.</p>
         ${button(url, 'Verify email address')}
         <p>If you didn't ask for this, you can ignore this email.</p>`
 		}),

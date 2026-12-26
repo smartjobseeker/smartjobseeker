@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { authClient } from '#lib/auth-client.ts';
+	import { confirmedURL } from '#lib/confirm-address.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
@@ -12,12 +13,6 @@
 	let { data }: { data: PageData } = $props();
 
 	const wantedQuery = $derived(data.wanted ? `redirect=${encodeURIComponent(data.wanted)}` : '');
-
-	// Where the confirmation link in the signup mail lands: the sign-in form,
-	// saying the address is confirmed, still carrying the page the visitor was
-	// on its way to. Without it better-auth sends the link to `/`, the front
-	// page, which says nothing about what just happened.
-	const confirmedURL = $derived(`/login?verified=1${wantedQuery ? `&${wantedQuery}` : ''}`);
 
 	let name = $state('');
 	let email = $state('');
@@ -91,7 +86,7 @@
 
 		try {
 			const result = await authClient.signUp.email(
-				{ name, email, password, callbackURL: confirmedURL },
+				{ name, email, password, callbackURL: confirmedURL(data.wanted) },
 				// Sent as a header rather than a body field: better-auth validates
 				// the signup body against the user model, and a captcha nonce has no
 				// business being on it.

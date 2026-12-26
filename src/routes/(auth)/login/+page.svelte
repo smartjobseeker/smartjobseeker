@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { authClient } from '#lib/auth-client.ts';
+	import { NOT_CONFIRMED, sendNewConfirmLink } from '#lib/confirm-address.ts';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import Spinner from '#lib/components/Spinner.svelte';
@@ -19,6 +20,8 @@
 	let email = $state('');
 	let password = $state('');
 	let error = $state('');
+	// A new confirmation link is on its way: news, not an error.
+	let linkSent = $state('');
 	let loading = $state(false);
 
 	// Two-step sign-in. The password was right and the account asks for a
@@ -84,6 +87,7 @@
 	async function handleSubmit(e: Event) {
 		e.preventDefault();
 		error = '';
+		linkSent = '';
 		loading = true;
 
 		try {
@@ -91,6 +95,19 @@
 				email,
 				password
 			});
+
+			// The password was right, so this is the account's owner, and the link
+			// from signing up has probably run out.
+			if (result.error?.code === NOT_CONFIRMED) {
+				const link = await sendNewConfirmLink(
+					(request) => authClient.sendVerificationEmail(request),
+					email,
+					data.wanted
+				);
+				if (link.sent) linkSent = link.message;
+				else error = link.message;
+				return;
+			}
 
 			if (result.error) {
 				error = result.error.message || 'Login failed';
@@ -220,11 +237,15 @@
 				{/if}
 			</div>
 
-			{#if data.verified && data.verifyError}
+			{#if linkSent}
+				<div class="rounded-md bg-[var(--dash-success-light)] p-4" role="status">
+					<p class="text-sm text-[var(--dash-success)]">{linkSent}</p>
+				</div>
+			{:else if data.verified && data.verifyError}
 				<div class="rounded-md bg-[var(--dash-error-light)] p-4">
 					<p class="text-sm text-[var(--dash-error)]">
 						That confirmation link has expired or was already used. Sign in, and if your address
-						still needs confirming you'll be told how.
+						still needs confirming we'll send you a new one.
 					</p>
 				</div>
 			{:else if data.verified}

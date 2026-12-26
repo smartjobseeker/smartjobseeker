@@ -5,6 +5,7 @@
  * moment the account is activated, and until 2026-12-26 nothing sent it.
  */
 
+import { confirmedURL } from '#lib/confirm-address.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
 import { activationMail } from '#lib/server/auth/account-emails.ts';
 import { auth } from '#lib/server/auth/better-auth.ts';
@@ -30,7 +31,7 @@ export async function announceApproval(user: ApprovedAccount): Promise<boolean> 
 	// first: the activation mail says it is there.
 	if (!user.emailVerified) {
 		await auth.api.sendVerificationEmail({
-			body: { email: user.email, callbackURL: '/login?verified=1' },
+			body: { email: user.email, callbackURL: confirmedURL() },
 			headers: new Headers()
 		});
 	}
