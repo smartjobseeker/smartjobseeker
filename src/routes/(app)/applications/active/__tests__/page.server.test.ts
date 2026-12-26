@@ -30,7 +30,7 @@ const app = (id: number, status: string, company: string) => ({
 	interview_rounds: null,
 	snoozed_until: null,
 	application_sent_date: null,
-	date_created: new Date('2026-01-01'),
+	date_created: new Date(),
 	job: { title: 'Developer', company, job_platform: null }
 });
 

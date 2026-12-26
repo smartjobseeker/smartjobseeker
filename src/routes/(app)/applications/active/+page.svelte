@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { ActionData, PageData } from './$types';
+	import type { ActionData, PageData, SubmitFunction } from './$types';
 	import { goto } from '$app/navigation';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { SvelteURLSearchParams } from 'svelte/reactivity';
+	import { SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faArrowDownWideShort,
@@ -30,7 +30,13 @@
 		getStatusColor,
 		isFinishedStatus
 	} from '#lib/application-status.ts';
-	import { finishedFrom, isFollowUpDue, sortOptions } from '#lib/application-ranking.ts';
+	import {
+		IDLE_AFTER_DAYS,
+		isFollowUpDue,
+		isIdle,
+		sectionHeadings,
+		sortOptions
+	} from '#lib/application-ranking.ts';
 	import { isSnoozed, snoozePresets, snoozeUntil } from '#lib/application-snooze.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -48,20 +54,24 @@
 
 	// Tabs rather than a filter: an application that finishes drops below
 	// everything still in play, and with "Finished" inside a dropdown it looked
-	// gone. "Snoozed" is only offered once something is in it.
+	// gone. "Snoozed" and "Gone quiet" are only offered once something is in them.
+	const OFFERED_WHEN_FILLED = ['snoozed', 'quiet'];
 	const groups = [
 		{ value: 'all', label: 'All' },
 		{ value: 'active', label: 'Active' },
 		{ value: 'action', label: 'Needs Action' },
 		{ value: 'interviews', label: 'Upcoming Interviews' },
 		{ value: 'snoozed', label: 'Snoozed' },
+		{ value: 'quiet', label: 'Gone quiet' },
 		{ value: 'finished', label: 'Finished' }
 	];
 	let tabs = $derived(
 		groups
 			.filter(
 				({ value }) =>
-					value !== 'snoozed' || data.groupCounts.snoozed > 0 || data.currentGroup === 'snoozed'
+					!OFFERED_WHEN_FILLED.includes(value) ||
+					data.groupCounts[value] > 0 ||
+					data.currentGroup === value
 			)
 			.map(({ value, label }) => ({
 				value,
@@ -85,17 +95,43 @@
 		)
 	);
 
-	/**
-	 * Where the "Finished" heading goes, -1 for nowhere. Only the smart order
-	 * puts them together at the end.
-	 */
-	let finishedAt = $derived(data.currentSort === 'smart' ? finishedFrom(applications) : -1);
+	/** Only the smart order keeps each kind together, so only it has headings. */
+	let headings = $derived(
+		data.currentSort === 'smart'
+			? sectionHeadings(applications, data.today)
+			: new Map<number, string>()
+	);
+
+	// Closing several at once, on the Gone quiet tab. What is ticked is read
+	// against the list, so an application that left it is not closed unseen.
+	const CLOSE_FORM = 'close-applications';
+	const ticked = new SvelteSet<number>();
+	let selecting = $derived(data.currentGroup === 'quiet' && applications.length > 0);
+	let tickedCount = $derived(applications.filter((app) => ticked.has(app.id)).length);
+	let closing = $state(false);
+
+	// A form here posts to "?/name", which has no query of its own, and SvelteKit 3
+	// goes to where a form posts: every one of them threw the list back to All.
+	const stayHere: SubmitFunction = () => {
+		openDropdown = null;
+		return async ({ update }) => await update({ navigate: false });
+	};
+
+	function toggleAll(checked: boolean) {
+		ticked.clear();
+		if (checked) for (const app of applications) ticked.add(app.id);
+	}
+
+	function countOf(n: number): string {
+		return n === 1 ? '1 application' : `${n} applications`;
+	}
 
 	const EMPTY_TITLES: Record<string, string> = {
 		active: 'No active applications',
 		action: 'Nothing needs you right now',
 		interviews: 'No upcoming interviews',
 		snoozed: 'Nothing snoozed',
+		quiet: 'Nothing has gone quiet',
 		finished: 'No finished applications'
 	};
 
@@ -104,6 +140,7 @@
 		action: 'Applications waiting for a step from you show here.',
 		interviews: 'Applications with an interview booked show here.',
 		snoozed: 'Applications you snooze show here until they come back.',
+		quiet: `Open applications with nothing new for ${IDLE_AFTER_DAYS} days show here.`,
 		finished: 'Once an application has a result, it shows here.'
 	};
 
@@ -200,6 +237,21 @@
 		{#if form?.error}
 			<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-4">
 				<p class="text-sm text-[var(--dash-error)]">{form.error}</p>
+			</div>
+		{/if}
+
+		{#if form?.closed?.length}
+			<div
+				role="status"
+				class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-3 text-sm text-[var(--dash-text)]"
+			>
+				<span>{countOf(form.closed.length)} closed as {getStatusLabel(form.closedAs)}.</span>
+				<form method="POST" action="?/reopen" use:enhance={stayHere}>
+					<input type="hidden" name="closed" value={JSON.stringify(form.closed)} />
+					<button type="submit" class="font-medium text-[var(--dash-primary)] hover:underline">
+						Undo
+					</button>
+				</form>
 			</div>
 		{/if}
 
@@ -472,130 +524,174 @@
 						'Your job applications will appear here. Start by applying to jobs from the matches page.')}
 			/>
 		{:else}
+			{#if selecting}
+				<!-- The ticks are in the list below and belong to this form by its id. -->
+				<form
+					id={CLOSE_FORM}
+					method="POST"
+					action="?/close"
+					class="space-y-3"
+					use:enhance={() => {
+						closing = true;
+						return async ({ result, update }) => {
+							await update({ reset: false, navigate: false });
+							closing = false;
+							if (result.type === 'success') ticked.clear();
+						};
+					}}
+				>
+					<p class="text-sm text-[var(--dash-text-secondary)]">
+						Nothing has happened on these for {IDLE_AFTER_DAYS} days or more. One moves back to Active
+						as soon as something does. Close the ones you're done with.
+					</p>
+					<div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+						<label class="flex items-center gap-2 text-[var(--dash-text)]">
+							<input
+								type="checkbox"
+								checked={tickedCount === applications.length}
+								indeterminate={tickedCount > 0 && tickedCount < applications.length}
+								onchange={(e) => toggleAll(e.currentTarget.checked)}
+							/>
+							{tickedCount > 0 ? `${tickedCount} selected` : 'Select all'}
+						</label>
+						<div class="flex flex-wrap items-center gap-2">
+							<span class="text-[var(--dash-text-secondary)]">Close as</span>
+							{#each ['withdrawn', 'position_closed'] as status (status)}
+								<button
+									type="submit"
+									name="status"
+									value={status}
+									disabled={tickedCount === 0 || closing}
+									class="rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-2.5 py-1.5 text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-border)] disabled:cursor-not-allowed disabled:opacity-50"
+								>
+									{getStatusLabel(status)}
+								</button>
+							{/each}
+						</div>
+					</div>
+				</form>
+			{/if}
 			<div class="space-y-3">
 				{#each applications as app, i (app.id)}
 					{@const followUp = isFollowUpDue(app, data.today)}
 					{@const snoozed = isSnoozed(app, data.today)}
-					{#if i === finishedAt}
-						<h2 class="pt-4 text-base font-semibold text-[var(--dash-text)]">Finished</h2>
+					<!-- Gone quiet is past nudging, though the menu can still record one. -->
+					{@const nudge = followUp && !isIdle(app, data.today)}
+					{#if headings.has(i)}
+						<h2 class="text-base font-semibold text-[var(--dash-text)] {i > 0 ? 'pt-4' : ''}">
+							{headings.get(i)}
+						</h2>
 					{/if}
 					<!-- Relative wrapper so the snooze control can sit OUTSIDE the anchor:
 				     the card is one link, and a button nested in it would be a second
 				     interactive element inside the first. -->
-					<div class="relative">
-						<ApplicationCard {app} today={data.today} timeFormat={data.timeFormat} menuSpace />
+					<div class="flex items-center gap-3">
+						{#if selecting}
+							<input
+								type="checkbox"
+								form={CLOSE_FORM}
+								name="id"
+								value={app.id}
+								checked={ticked.has(app.id)}
+								onchange={(e) =>
+									e.currentTarget.checked ? ticked.add(app.id) : ticked.delete(app.id)}
+								aria-label="Select {app.job?.title || 'this application'}"
+							/>
+						{/if}
+						<div class="relative min-w-0 flex-1">
+							<ApplicationCard {app} today={data.today} timeFormat={data.timeFormat} menuSpace />
 
-						<!-- Snooze / resume. Inside [data-dropdown] so the window click-outside
+							<!-- Snooze / resume. Inside [data-dropdown] so the window click-outside
 					     handler does not close the menu on the click that opened it. -->
-						<div class="absolute top-2.5 right-2.5" data-dropdown="snooze-{app.id}">
-							<button
-								type="button"
-								onclick={() => toggleDropdown(`snooze-${app.id}`)}
-								title={snoozed
-									? 'Snoozed'
-									: followUp
-										? 'Follow up or snooze'
-										: 'Snooze this application'}
-								aria-label={snoozed
-									? 'Snoozed'
-									: followUp
-										? 'Follow up or snooze'
-										: 'Snooze this application'}
-								class="flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] {snoozed
-									? 'text-[var(--dash-text)]'
-									: followUp
-										? 'text-[var(--dash-warning)]'
-										: 'text-[var(--dash-text-muted)]'}"
-							>
-								<FontAwesomeIcon
-									icon={snoozed ? faPlay : followUp ? faBell : faMugHot}
-									class="h-3.5 w-3.5"
-								/>
-							</button>
-
-							{#if openDropdown === `snooze-${app.id}`}
-								<div
-									class="absolute top-full right-0 z-20 mt-1 min-w-[170px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
+							<div class="absolute top-2.5 right-2.5" data-dropdown="snooze-{app.id}">
+								<button
+									type="button"
+									onclick={() => toggleDropdown(`snooze-${app.id}`)}
+									title={snoozed
+										? 'Snoozed'
+										: followUp
+											? 'Follow up or snooze'
+											: 'Snooze this application'}
+									aria-label={snoozed
+										? 'Snoozed'
+										: followUp
+											? 'Follow up or snooze'
+											: 'Snooze this application'}
+									class="flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] {snoozed
+										? 'text-[var(--dash-text)]'
+										: nudge
+											? 'text-[var(--dash-warning)]'
+											: 'text-[var(--dash-text-muted)]'}"
 								>
-									{#if snoozed}
-										<form
-											method="POST"
-											action="?/resume"
-											use:enhance={() => {
-												openDropdown = null;
-												return async ({ update }) => await update();
-											}}
-										>
-											<input type="hidden" name="id" value={app.id} />
-											<button
-												type="submit"
-												class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-											>
-												<FontAwesomeIcon icon={faPlay} class="h-3 w-3 opacity-60" />
-												Resume now
-											</button>
-										</form>
-										<div class="my-1 border-t border-[var(--dash-border)]"></div>
-									{/if}
-									{#if followUp}
-										<form
-											method="POST"
-											action="?/followedUp"
-											use:enhance={() => {
-												openDropdown = null;
-												return async ({ update }) => await update();
-											}}
-										>
-											<input type="hidden" name="id" value={app.id} />
-											<button
-												type="submit"
-												class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-											>
-												<FontAwesomeIcon icon={faBell} class="h-3 w-3 opacity-60" />
-												Mark followed up
-											</button>
-										</form>
-										<div class="my-1 border-t border-[var(--dash-border)]"></div>
-									{/if}
-									<p
-										class="px-3 py-1 text-[10px] tracking-wide text-[var(--dash-text-muted)] uppercase"
+									<FontAwesomeIcon
+										icon={snoozed ? faPlay : nudge ? faBell : faMugHot}
+										class="h-3.5 w-3.5"
+									/>
+								</button>
+
+								{#if openDropdown === `snooze-${app.id}`}
+									<div
+										class="absolute top-full right-0 z-20 mt-1 min-w-[170px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
 									>
-										{snoozed ? 'Snooze again for' : 'Snooze for'}
-									</p>
-									{#each snoozePresets as preset (preset.value)}
-										<form
-											method="POST"
-											action="?/snooze"
-											use:enhance={() => {
-												openDropdown = null;
-												return async ({ update }) => await update();
-											}}
+										{#if snoozed}
+											<form method="POST" action="?/resume" use:enhance={stayHere}>
+												<input type="hidden" name="id" value={app.id} />
+												<button
+													type="submit"
+													class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
+												>
+													<FontAwesomeIcon icon={faPlay} class="h-3 w-3 opacity-60" />
+													Resume now
+												</button>
+											</form>
+											<div class="my-1 border-t border-[var(--dash-border)]"></div>
+										{/if}
+										{#if followUp}
+											<form method="POST" action="?/followedUp" use:enhance={stayHere}>
+												<input type="hidden" name="id" value={app.id} />
+												<button
+													type="submit"
+													class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
+												>
+													<FontAwesomeIcon icon={faBell} class="h-3 w-3 opacity-60" />
+													Mark followed up
+												</button>
+											</form>
+											<div class="my-1 border-t border-[var(--dash-border)]"></div>
+										{/if}
+										<p
+											class="px-3 py-1 text-[10px] tracking-wide text-[var(--dash-text-muted)] uppercase"
 										>
-											<input type="hidden" name="id" value={app.id} />
-											<input
-												type="hidden"
-												name="until"
-												value={snoozeUntil(preset.days, data.today)}
-											/>
-											<button
-												type="submit"
-												class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-											>
-												<FontAwesomeIcon icon={faClock} class="h-3 w-3 opacity-60" />
-												{preset.label}
-											</button>
-										</form>
-									{/each}
-									<div class="my-1 border-t border-[var(--dash-border)]"></div>
-									<a
-										href={resolve('/(app)/applications/[id]', { id: String(app.id) })}
-										class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)]"
-									>
-										<FontAwesomeIcon icon={faCalendar} class="h-3 w-3 opacity-60" />
-										Pick a date…
-									</a>
-								</div>
-							{/if}
+											{snoozed ? 'Snooze again for' : 'Snooze for'}
+										</p>
+										{#each snoozePresets as preset (preset.value)}
+											<form method="POST" action="?/snooze" use:enhance={stayHere}>
+												<input type="hidden" name="id" value={app.id} />
+												<input
+													type="hidden"
+													name="until"
+													value={snoozeUntil(preset.days, data.today)}
+												/>
+												<button
+													type="submit"
+													class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
+												>
+													<FontAwesomeIcon icon={faClock} class="h-3 w-3 opacity-60" />
+													{preset.label}
+												</button>
+											</form>
+										{/each}
+										<div class="my-1 border-t border-[var(--dash-border)]"></div>
+										<a
+											href={resolve('/(app)/applications/[id]', { id: String(app.id) })}
+											class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)]"
+										>
+											<FontAwesomeIcon icon={faCalendar} class="h-3 w-3 opacity-60" />
+											Pick a date…
+										</a>
+									</div>
+								{/if}
+							</div>
 						</div>
 					</div>
 				{/each}

@@ -10,6 +10,12 @@ import {
 	STAGE_COLUMNS,
 	writeApplicationStatus
 } from '#lib/server/applications/status.ts';
+import {
+	closeApplications,
+	isClosingStatus,
+	parseClosed,
+	reopenApplications
+} from '#lib/server/applications/close.ts';
 import { writeApplicationSnooze } from '#lib/server/applications/snooze.ts';
 import { attachLastActivity } from '#lib/server/applications/activity.ts';
 import {
@@ -177,6 +183,43 @@ export const actions: Actions = {
 		if (!written) return fail(404, { error: 'Application not found' });
 
 		return { success: true };
+	},
+
+	/**
+	 * Close several at once, from the Gone quiet tab. Answers with what they
+	 * were, which is what the page's Undo sends to `reopen`.
+	 */
+	close: async ({ request, locals, cookies }) => {
+		const user = locals.user;
+		if (!user) return fail(401, { error: 'Not authenticated' });
+
+		const profileId = await getSelectedProfileId(cookies, user.id);
+		if (!profileId) return fail(400, { error: 'No profile selected' });
+
+		const formData = await request.formData();
+		const status = formData.get('status');
+		if (!isClosingStatus(status)) {
+			return fail(400, { error: 'Choose Discontinued or Position closed.' });
+		}
+		const ids = formData.getAll('id').map(Number);
+		if (ids.length === 0 || ids.some((id) => !Number.isInteger(id))) {
+			return fail(400, { error: 'Choose the applications to close.' });
+		}
+
+		return { closedAs: status, closed: await closeApplications(ids, profileId, status) };
+	},
+
+	reopen: async ({ request, locals, cookies }) => {
+		const user = locals.user;
+		if (!user) return fail(401, { error: 'Not authenticated' });
+
+		const profileId = await getSelectedProfileId(cookies, user.id);
+		if (!profileId) return fail(400, { error: 'No profile selected' });
+
+		const closed = parseClosed((await request.formData()).get('closed'));
+		if (!closed) return fail(400, { error: 'Could not undo that.' });
+
+		return { reopened: await reopenApplications(closed, profileId) };
 	},
 
 	// Pausing from the list rather than only from the application page: the case

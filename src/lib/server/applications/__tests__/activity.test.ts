@@ -9,7 +9,11 @@
  * page that calls it.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { application_records, application_status_log } from '#lib/server/db/schema.ts';
+import {
+	application_letters,
+	application_records,
+	application_status_log
+} from '#lib/server/db/schema.ts';
 
 let moves: { application: number; moved: Date | null }[] = [];
 let records: {
@@ -17,6 +21,7 @@ let records: {
 	happened: string | null;
 	recorded: Date | null;
 }[] = [];
+let letters: { application: number; made: Date | null; edited: Date | null }[] = [];
 
 vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: {
@@ -29,7 +34,9 @@ vi.mock('#lib/server/db/index.ts', () => ({
 								? moves
 								: table === application_records
 									? records
-									: []
+									: table === application_letters
+										? letters
+										: []
 						)
 				})
 			})
@@ -42,6 +49,7 @@ const { attachLastActivity } = await import('#lib/server/applications/activity.t
 beforeEach(() => {
 	moves = [];
 	records = [];
+	letters = [];
 });
 
 const row = (over: Record<string, unknown> = {}) => ({
@@ -55,6 +63,29 @@ async function activityOf(over: Record<string, unknown> = {}) {
 	const [only] = await attachLastActivity([row(over)]);
 	return only.last_activity;
 }
+
+describe('last_worked_on', () => {
+	const workedOn = async (over: Record<string, unknown> = {}) =>
+		(await attachLastActivity([row(over)]))[0];
+
+	it('counts an edit of the application and of its letters, which activity does not', async () => {
+		const edited = new Date('2026-06-01T00:00:00Z');
+		const byRow = await workedOn({ date_updated: edited });
+		expect(byRow.last_worked_on).toEqual(edited);
+		expect(byRow.last_activity).toEqual(new Date('2026-01-10T00:00:00Z'));
+
+		letters = [{ application: 1, made: new Date('2026-05-01T00:00:00Z'), edited }];
+		const byLetter = await workedOn();
+		expect(byLetter.last_worked_on).toEqual(edited);
+		expect(byLetter.last_activity).toEqual(new Date('2026-01-10T00:00:00Z'));
+	});
+
+	it('is never before the last activity', async () => {
+		moves = [{ application: 1, moved: new Date('2026-08-01T00:00:00Z') }];
+		const { last_worked_on } = await workedOn({ date_updated: new Date('2026-02-01') });
+		expect(last_worked_on).toEqual(new Date('2026-08-01T00:00:00Z'));
+	});
+});
 
 describe('attachLastActivity', () => {
 	it('queries nothing for an empty list', async () => {

@@ -15,13 +15,15 @@ import {
 	countGroups,
 	daysQuiet,
 	defaultSort,
-	finishedFrom,
 	followUpAfterDays,
 	GROUP_RULES,
+	IDLE_AFTER_DAYS,
 	hasUpcomingInterview,
 	isFollowUpDue,
+	isIdle,
 	isSortKey,
 	needsAction,
+	sectionHeadings,
 	sortApplications,
 	stageRank,
 	tiers,
@@ -41,7 +43,8 @@ function app(over: Partial<Rankable> = {}): Rankable {
 		snoozed_until: null,
 		application_sent_date: null,
 		last_activity: null,
-		date_created: new Date('2026-01-01'),
+		// Recent, so nothing has gone quiet unless a test makes it so.
+		date_created: new Date('2026-09-01'),
 		...over
 	};
 }
@@ -147,7 +150,7 @@ describe('isFollowUpDue', () => {
 
 	it('never nudges an unsent draft, which is in the top tier instead', () => {
 		// Nobody to follow up with: the draft's next step is to send it.
-		const draft = quietFor(90, { status_step: 'Preparing', application_sent_date: null });
+		const draft = quietFor(29, { status_step: 'Preparing', application_sent_date: null });
 
 		expect(isFollowUpDue(draft, DAY)).toBe(false);
 		expect(applicationTier(draft, DAY)).toBe(tiers.action);
@@ -165,7 +168,7 @@ describe('isFollowUpDue', () => {
 	});
 
 	it('does not nudge something that is already your move', () => {
-		const yours = quietFor(90, invited);
+		const yours = quietFor(29, invited);
 		expect(isFollowUpDue(yours, DAY)).toBe(false);
 		expect(applicationTier(yours, DAY)).toBe(tiers.action);
 	});
@@ -182,8 +185,8 @@ describe('what the overview counts', () => {
 
 	it('needs action: an unsent draft and a silent employer, not one still within its time', () => {
 		expect(needsAction(app({ status_step: 'Preparing' }), DAY)).toBe(true);
-		const sent = { status_step: 'Applied', application_sent_date: '2026-08-01' };
-		expect(needsAction(app({ ...sent, last_activity: '2026-08-01' }), DAY)).toBe(true);
+		const sent = { status_step: 'Applied', application_sent_date: '2026-08-15' };
+		expect(needsAction(app({ ...sent, last_activity: '2026-08-15' }), DAY)).toBe(true);
 		expect(needsAction(app({ ...sent, last_activity: '2026-09-04' }), DAY)).toBe(false);
 	});
 
@@ -233,6 +236,7 @@ describe('the tabs of the list', () => {
 			action: 2,
 			interviews: 1,
 			snoozed: 1,
+			quiet: 0,
 			finished: 4
 		});
 	});
@@ -244,15 +248,75 @@ describe('the tabs of the list', () => {
 		expect(Object.values(rest).every((n) => n === 0)).toBe(true);
 	});
 
-	it('draws the line where the finished ones start in the smart order', () => {
-		const list = sortApplications(mixed(), 'smart', DAY);
-		expect(finishedFrom(list)).toBe(4);
+	it('moves one that has gone quiet out of Active and Needs Action', () => {
+		const forgotten = app({ status_step: 'Preparing', date_created: new Date('2026-05-01') });
+		expect(countGroups([forgotten], DAY)).toMatchObject({
+			all: 1,
+			active: 0,
+			action: 0,
+			quiet: 1,
+			finished: 0
+		});
 	});
 
-	it('draws no line when all or none are finished', () => {
-		expect(finishedFrom([app({ status: 'rejected' }), app({ status: 'accepted' })])).toBe(-1);
-		expect(finishedFrom([app(), app()])).toBe(-1);
-		expect(finishedFrom([])).toBe(-1);
+	it('heads the ones gone quiet and the finished ones in the smart order', () => {
+		const list = sortApplications([...mixed(), quietFor(50), quietFor(60)], 'smart', DAY);
+		expect([...sectionHeadings(list, DAY)]).toEqual([
+			[4, 'Gone quiet'],
+			[6, 'Finished']
+		]);
+	});
+
+	it('heads the first section too when nothing is in play', () => {
+		const list = sortApplications([app({ status: 'rejected' }), quietFor(50)], 'smart', DAY);
+		expect([...sectionHeadings(list, DAY)]).toEqual([
+			[0, 'Gone quiet'],
+			[1, 'Finished']
+		]);
+	});
+
+	it('draws no heading over a list of one kind', () => {
+		expect(
+			sectionHeadings([app({ status: 'rejected' }), app({ status: 'accepted' })], DAY)
+		).toEqual(new Map());
+		expect(sectionHeadings([quietFor(50)], DAY).size).toBe(0);
+		expect(sectionHeadings([app(), app()], DAY).size).toBe(0);
+		expect(sectionHeadings([], DAY).size).toBe(0);
+	});
+});
+
+describe('isIdle', () => {
+	it('starts at the limit, for a draft as much as for one that was sent', () => {
+		expect(isIdle(quietFor(IDLE_AFTER_DAYS - 1), DAY)).toBe(false);
+		expect(isIdle(quietFor(IDLE_AFTER_DAYS), DAY)).toBe(true);
+		const draft = { status_step: 'Preparing', application_sent_date: null };
+		expect(applicationTier(quietFor(IDLE_AFTER_DAYS, draft), DAY)).toBe(tiers.idle);
+	});
+
+	it('leaves room for the nudge to follow up first', () => {
+		for (const days of Object.values(followUpAfterDays)) {
+			expect(days).toBeLessThan(IDLE_AFTER_DAYS);
+		}
+	});
+
+	it('counts the applicant working on it, not only activity', () => {
+		expect(isIdle(quietFor(90, { last_worked_on: '2026-09-01' }), DAY)).toBe(false);
+	});
+
+	it('gives one back from a snooze its month', () => {
+		expect(isIdle(quietFor(90, { snoozed_until: '2026-09-01' }), DAY)).toBe(false);
+		expect(isIdle(quietFor(90, { snoozed_until: '2026-07-01' }), DAY)).toBe(true);
+	});
+
+	it('never while an interview is booked, and counts from the last one held', () => {
+		expect(isIdle(quietFor(90, booked('2026-10-20')), DAY)).toBe(false);
+		expect(isIdle(quietFor(90, booked('2026-09-01')), DAY)).toBe(false);
+		expect(isIdle(quietFor(90, booked('2026-07-01')), DAY)).toBe(true);
+	});
+
+	it('never a snoozed or finished one', () => {
+		expect(isIdle(quietFor(90, { snoozed_until: '2026-12-01' }), DAY)).toBe(false);
+		expect(isIdle(quietFor(90, { status: 'withdrawn' }), DAY)).toBe(false);
 	});
 });
 
@@ -348,18 +412,20 @@ describe('the tiers', () => {
 		expect(order([negotiating, draft])).toEqual([draft.id, negotiating.id]);
 	});
 
-	it('orders the five tiers', () => {
+	it('orders the six tiers', () => {
 		const finished = app({ status: 'rejected' });
 		const snoozed = app({ ...invited, snoozed_until: '2026-10-01' });
 		const waiting = quietFor(2, interviewed());
-		const quiet = quietFor(40);
+		const idle = quietFor(40);
+		const quiet = quietFor(20);
 		const needsYou = app({ status: 'applying', status_step: 'Preparing' });
 
-		expect(order([finished, snoozed, waiting, quiet, needsYou])).toEqual([
+		expect(order([finished, idle, snoozed, waiting, quiet, needsYou])).toEqual([
 			needsYou.id,
 			quiet.id,
 			waiting.id,
 			snoozed.id,
+			idle.id,
 			finished.id
 		]);
 	});
@@ -367,9 +433,9 @@ describe('the tiers', () => {
 	it('lifts a stale application above a fresher one further along', () => {
 		// The inversion the quiet tier exists for. Under a plain stage sort the
 		// interview wins; but it is two days into a normal wait and needs nothing,
-		// while the application has heard nothing for six weeks.
+		// while the application has heard nothing for three weeks.
 		const freshInterview = quietFor(2, interviewed());
-		const staleApplication = quietFor(42);
+		const staleApplication = quietFor(21);
 
 		expect(order([freshInterview, staleApplication])).toEqual([
 			staleApplication.id,
@@ -378,7 +444,7 @@ describe('the tiers', () => {
 	});
 
 	it('orders the quiet tier longest-silent first, inverting the waiting tier', () => {
-		const quieter = quietFor(60);
+		const quieter = quietFor(28);
 		const quiet = quietFor(20);
 
 		expect(order([quiet, quieter])).toEqual([quieter.id, quiet.id]);
@@ -391,7 +457,7 @@ describe('the tiers', () => {
 	});
 
 	it('still ranks stage above silence inside the quiet tier', () => {
-		const longQuietApplication = quietFor(60);
+		const longQuietApplication = quietFor(28);
 		const shortQuietInterview = quietFor(10, interviewed());
 
 		expect(order([longQuietApplication, shortQuietInterview])).toEqual([
