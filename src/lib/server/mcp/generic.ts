@@ -335,9 +335,9 @@ export function genericTools(
 				`- "person": someone on their applications, by the id read_application ` +
 				`lists. Their details go, and their place on every application. To take ` +
 				`them off one application only, the applicant does that on its People ` +
-				`card. This one can be undone.\n` +
+				`card. They approve it once, and can undo it.\n` +
 				`- "related_link": a link on an entry, by the "link_id" ` +
-				`read_profile_section returns. This one can be undone.\n` +
+				`read_profile_section returns. They approve it once, and can undo it.\n` +
 				`- "resume_version": by the id list_resume_versions returns, which also ` +
 				`says how many entries are tagged for that version alone. Those go to the ` +
 				`version named in "move_to", or stay off every document when none is ` +

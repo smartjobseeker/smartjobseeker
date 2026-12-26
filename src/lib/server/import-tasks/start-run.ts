@@ -6,7 +6,6 @@
 import { eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { search_tasks } from '#lib/server/db/schema.ts';
-import { config } from '#lib/server/config.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 import { checkDeviceRateBudget } from '#lib/server/device-rate-budget.ts';
 import {
@@ -14,14 +13,10 @@ import {
 	getWaitingJobForSearch,
 	removeActiveJob
 } from '#lib/server/queue/scraper-queue.ts';
-import { getDeviceById, getPreferredDevice } from '#lib/server/sjs-browser-status.ts';
-import {
-	computeImportTaskBlockers,
-	importStartUrl,
-	providerRequiresDevice
-} from '#lib/import-tasks/readiness.ts';
+import { importStartUrl } from '#lib/import-tasks/readiness.ts';
 import { type ImportTaskUser, type Refused, refuse } from './outcome.ts';
 import { queueImportRun } from './queue-run.ts';
+import { deviceForTask, taskBlockers } from './task-blockers.ts';
 
 /** What a minimal import costs. The worker charges the real amount afterwards. */
 const MIN_RUN_CREDITS = 15;
@@ -73,31 +68,10 @@ export async function startImportRun(
 		return refuse(400, 'Job search has no search URL and the platform has no URL configured');
 	}
 
-	// The authoritative gate. The detail page and the overview list show the same
-	// blockers from the same function, but a task can only start once it has none.
-	// A feed platform's run queries the ATS corpus on the worker: no browser, so
-	// no device, and nothing to sign in to (planning/ATS-FEEDS.md).
-	const needsDevice =
-		task.job_platform?.fetch_mode !== 'feed' &&
-		providerRequiresDevice(task.browser_provider, config.browserProvider);
-	const device = !needsDevice
-		? null
-		: task.sjsbrowser_api_key
-			? await getDeviceById(user.id, task.sjsbrowser_api_key)
-			: await getPreferredDevice(user.id);
-	const blockers = computeImportTaskBlockers({
-		platformId: task.platform_id,
-		platformName: task.job_platform?.name ?? null,
-		taskSearchUrl: task.search_url,
-		platformSearchPageUrl: task.job_platform?.search_page_url ?? null,
-		platformUrl: task.job_platform?.url ?? null,
-		platformLoginPageUrl: task.job_platform?.login_page_url ?? null,
-		browserProvider: task.browser_provider,
-		serverBrowserProvider: config.browserProvider,
-		deviceConnected: !needsDevice || !!device,
-		fetchMode: task.job_platform?.fetch_mode ?? null,
-		platformStatus: task.job_platform?.status ?? null
-	});
+	// The authoritative gate. The detail page, the overview list and the MCP read
+	// show the same blockers, but a task can only start once it has none.
+	const device = await deviceForTask(task, user.id);
+	const blockers = taskBlockers(task, !!device);
 	if (blockers.length > 0) return refuse(400, blockers.map((b) => b.detail).join(' '));
 
 	// A shared device serves several users, and this keeps what it asks of a job

@@ -209,7 +209,11 @@ export const CHAT_HELD_BACK_READS = [
 	'list_pending_changes',
 	// The library is read to name a picture to a project's picture verbs, and
 	// the chat is offered none of them (project-image-capabilities.ts).
-	'list_media'
+	'list_media',
+	// Import tasks have a form of their own, and the chat's room for tools is
+	// short (planning/IMPORT-TASKS-MCP.md).
+	'list_job_platforms',
+	'list_import_tasks'
 ] as const;
 
 /**
@@ -231,7 +235,7 @@ export function withoutProfileId(tool: McpTool): McpTool {
 }
 
 /**
- * The read tools as the chat binds them: twelve of the sixteen, without
+ * The read tools as the chat binds them: twelve of the eighteen, without
  * `profile_id`, and naming the size the chat reads at where a description
  * names the server's, so the model expects the slice it gets.
  */

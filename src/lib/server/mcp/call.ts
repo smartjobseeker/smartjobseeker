@@ -78,6 +78,7 @@ import {
 } from './call/read-texts';
 import { listChanges, listPendingChanges } from './call/read-changes';
 import { readGuide } from './call/read-guide';
+import { listImportTasks, listJobPlatforms } from './call/read-imports';
 
 export { type ReadActor, type ToolResult } from './call/result';
 
@@ -231,6 +232,10 @@ export async function readTool(name: ReadTool, args: Args, key: ReadActor): Prom
 			return listChanges(args, key);
 		case 'list_media':
 			return listMedia(key);
+		case 'list_job_platforms':
+			return listJobPlatforms(key);
+		case 'list_import_tasks':
+			return listImportTasks(args, key);
 		case 'read_guide':
 			return readGuide(args, key);
 		default:

@@ -1,13 +1,14 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { and, asc, desc, eq, inArray, isNotNull, or } from 'drizzle-orm';
-import { job_platforms, profiles, search_tasks } from '#lib/server/db/schema.ts';
+import { and, desc, eq } from 'drizzle-orm';
+import { profiles, search_tasks } from '#lib/server/db/schema.ts';
 import { config } from '#lib/server/config.ts';
 import { listApiKeys } from '#lib/server/auth/api-key.ts';
 import { listSharedWithMe } from '#lib/server/device-shares.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import { createImportTask } from '#lib/server/import-tasks/create-task.ts';
+import { sitesOffered } from '#lib/server/import-tasks/sites-offered.ts';
 import { isDemoAccount } from '#lib/server/utils/api-helpers.ts';
 import { toLoginMode } from '#lib/import-tasks/sign-in.ts';
 import { z } from 'zod';
@@ -81,51 +82,20 @@ export const load: PageServerLoad = async ({ parent }) => {
 		}
 	}
 
-	// Platforms the add-task form will offer.
-	//
-	// `search_page_url` used to be required here, on the assumption that every
-	// import drives a search form. Curated-listing sites don't have one — their
-	// landing page *is* the job list — and the requirement silently hid 12 of
-	// the 26 published platforms, SvelteJobs among them, even though the form's
-	// own help text names it as the example of a leave-keywords-empty site. The
-	// scraper falls back to `url` for exactly this case, so the form can too.
-	//
-	// Plus the user's own custom sites, by ownership rather than by inference.
-	// `created_by_user_id` is the authority; the third clause only keeps a
-	// platform visible when one of this profile's existing tasks already points
-	// at it, so a task created before the column existed does not lose its entry
-	// in the dropdown.
-	const ownPlatformIds = await db
-		.selectDistinct({ id: search_tasks.platform_id })
-		.from(search_tasks)
-		.where(and(eq(search_tasks.profile_id, profileId), isNotNull(search_tasks.platform_id)));
-	const ownIds = ownPlatformIds.map((r) => r.id).filter((id): id is number => id !== null);
-
-	const importablePlatforms = await db
-		.select({
-			id: job_platforms.id,
-			key: job_platforms.key,
-			name: job_platforms.name,
-			url: job_platforms.url,
-			search_page_url: job_platforms.search_page_url,
-			// Whether the site asks for a sign-in. The add form used to pin every
-			// platform picked here to login_mode "none", which on a gated site
-			// produces a task that can never log in and never says so; it now
-			// derives the mode from this column instead.
-			login_page_url: job_platforms.login_page_url,
-			// `feed` platforms search the worker's ATS corpus: no browser, device
-			// or sign-in. The add form hides those parts for them.
-			fetch_mode: job_platforms.fetch_mode
+	// Platforms the add-task form will offer. A site needs no `search_page_url`
+	// to be here: a curated-listing site's landing page *is* the job list, and the
+	// scraper falls back to `url` for it.
+	const importablePlatforms = (await sitesOffered(user.id, profileId)).map(
+		({ id, key, name, url, search_page_url, login_page_url, fetch_mode }) => ({
+			id,
+			key,
+			name,
+			url,
+			search_page_url,
+			login_page_url,
+			fetch_mode
 		})
-		.from(job_platforms)
-		.where(
-			or(
-				eq(job_platforms.status, 'published'),
-				eq(job_platforms.created_by_user_id, user.id),
-				ownIds.length > 0 ? inArray(job_platforms.id, ownIds) : undefined
-			)
-		)
-		.orderBy(asc(job_platforms.id));
+	);
 
 	return {
 		searchTasks,

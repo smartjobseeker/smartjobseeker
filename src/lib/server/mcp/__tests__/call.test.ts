@@ -2944,7 +2944,7 @@ describe('list_devices', () => {
 });
 
 describe('request_upload', () => {
-	const ask = (args: Record<string, unknown>, key = KEY) =>
+	const ask = (args: Record<string, unknown>, key: Parameters<typeof callTool>[2] = KEY) =>
 		callTool('request_upload', { profile_id: 12, ...args }, key);
 
 	it('hands out the link of each kind', async () => {
