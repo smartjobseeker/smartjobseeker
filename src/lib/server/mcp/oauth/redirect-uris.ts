@@ -69,3 +69,16 @@ export function redirectPlace(uri: string): RedirectPlace {
 	if (url.protocol === 'https:') return { kind: 'web', name: url.host };
 	return { kind: 'device', name: APP_SCHEMES[url.protocol] ?? 'localhost' };
 }
+
+/** Pages that only pass the code on to VS Code, on whichever computer it runs. */
+const DEVICE_RELAYS = new Set(['vscode.dev', 'insiders.vscode.dev']);
+
+/**
+ * Whether the app itself is a website, so that one person has it once. A
+ * program can also use an https address, which is still shown as where access
+ * goes, but it may be installed on several computers.
+ */
+export function isWebsiteApp(uri: string): boolean {
+	const place = redirectPlace(uri);
+	return place.kind === 'web' && !DEVICE_RELAYS.has(place.name);
+}

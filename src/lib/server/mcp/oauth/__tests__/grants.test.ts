@@ -306,15 +306,17 @@ describe('signing in again', () => {
 		expect(tables.mcp_keys[0].revoked).toBe(false);
 	});
 
-	it.each(['http://localhost:4100/callback', 'cursor://anysphere.cursor/callback'])(
-		'keeps both for a program on a computer (%s), which may be two computers',
-		async (address) => {
-			const laptop = await connect({ redirectUri: address });
-			const desktop = await connect({ redirectUri: address });
-			expect(await works(laptop)).toBe(true);
-			expect(await works(desktop)).toBe(true);
-		}
-	);
+	it.each([
+		'http://localhost:4100/callback',
+		'cursor://anysphere.cursor/callback',
+		'https://vscode.dev/redirect',
+		'https://insiders.vscode.dev/redirect'
+	])('keeps both for a program on a computer (%s), which may be two computers', async (address) => {
+		const laptop = await connect({ redirectUri: address });
+		const desktop = await connect({ redirectUri: address });
+		expect(await works(laptop)).toBe(true);
+		expect(await works(desktop)).toBe(true);
+	});
 });
 
 describe('an access token', () => {

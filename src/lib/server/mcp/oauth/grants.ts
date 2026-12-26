@@ -30,7 +30,7 @@ import {
 	type McpScope,
 	type VerifiedMcpKey
 } from '#lib/server/mcp/keys.ts';
-import { redirectPlace } from './redirect-uris';
+import { isWebsiteApp, redirectPlace } from './redirect-uris';
 import {
 	ACCESS_TOKEN_PREFIX,
 	CODE_PREFIX,
@@ -196,8 +196,7 @@ async function replaceEarlier(
 	tx: Tx,
 	code: { user_id: string; profile_id: number; client_id: string; redirect_uri: string }
 ): Promise<void> {
-	const place = redirectPlace(code.redirect_uri);
-	if (place.kind !== 'web') return;
+	if (!isWebsiteApp(code.redirect_uri)) return;
 	await tx
 		.update(mcp_keys)
 		.set({ revoked: true })
@@ -205,7 +204,7 @@ async function replaceEarlier(
 			and(
 				eq(mcp_keys.user_id, code.user_id),
 				eq(mcp_keys.profile_id, code.profile_id),
-				eq(mcp_keys.oauth_redirect_host, place.name),
+				eq(mcp_keys.oauth_redirect_host, redirectPlace(code.redirect_uri).name),
 				eq(mcp_keys.revoked, false),
 				inArray(
 					mcp_keys.id,
