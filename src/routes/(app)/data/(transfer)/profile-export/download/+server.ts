@@ -5,7 +5,7 @@ import { eq, and } from 'drizzle-orm';
 import { profile_exports } from '#lib/server/db/schema.ts';
 import { requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { getSelectedProfileId } from '../../../../profile/utils';
-import { getFile } from '#lib/server/files.ts';
+import { contentDisposition, getFile } from '#lib/server/files.ts';
 
 export const GET: RequestHandler = async ({ url, locals, cookies }) => {
 	const user = requireAuth(locals);
@@ -56,7 +56,7 @@ export const GET: RequestHandler = async ({ url, locals, cookies }) => {
 	return new Response(new Uint8Array(fileBuffer), {
 		headers: {
 			'Content-Type': contentType,
-			'Content-Disposition': `attachment; filename="${filename}"`
+			'Content-Disposition': contentDisposition(filename)
 		}
 	});
 };

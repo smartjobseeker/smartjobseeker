@@ -13,7 +13,7 @@ import {
 	parseResumeWithLLM,
 	validateJsonResume
 } from '#lib/server/resume/index.ts';
-import { getFile } from '#lib/server/files.ts';
+import { contentDisposition, getFile } from '#lib/server/files.ts';
 import { recordStaffAccess } from '#lib/server/admin-access/request.ts';
 import { logImportEvent } from '#lib/server/import-log.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
@@ -73,7 +73,7 @@ export const GET: RequestHandler = async (event) => {
 	return new Response(new Uint8Array(buffer), {
 		headers: {
 			'Content-Type': mimeType,
-			'Content-Disposition': `attachment; filename="${fileName}"`
+			'Content-Disposition': contentDisposition(fileName)
 		}
 	});
 };

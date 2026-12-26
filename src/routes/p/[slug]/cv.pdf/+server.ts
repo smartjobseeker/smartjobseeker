@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getProfileForPublicPage } from '#lib/server/profile/default.ts';
+import { contentDisposition } from '#lib/server/files.ts';
 import { getLatestExportWithFile } from '#lib/server/profile/export-files.ts';
 import { checkProfileAccess, getVersionSlugById } from '#lib/server/profile/access-control.ts';
 import { incrementTokenVisit } from '#lib/server/auth/token-validation.ts';
@@ -132,7 +133,7 @@ export const GET: RequestHandler = async ({ params, url, locals, request }) => {
 	return new Response(new Uint8Array(exportWithFile.buffer), {
 		headers: {
 			'Content-Type': 'application/pdf',
-			'Content-Disposition': `inline; filename="${filename}"`,
+			'Content-Disposition': contentDisposition(filename, true),
 			'Cache-Control': cacheControl,
 			ETag: etag
 		}

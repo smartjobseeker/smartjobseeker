@@ -84,21 +84,36 @@ export function isSupportedUpload(filename: string): boolean {
 }
 
 /**
- * A `Content-Disposition` value for a stored file.
+ * A `Content-Disposition` value for a file whose name somebody chose.
  *
- * The name comes from `filename_download`, which is whatever the uploader
- * called their file — so it can hold quotes and newlines, and a header built by
- * concatenation would either break or carry them. Both forms are emitted: the
- * quoted one for old clients, `filename*` for anything with a non-ASCII name.
+ * That name can hold quotes, newlines and any script, and a header holds none
+ * of them: `new Response` throws on a character past Latin-1, so a name in
+ * Polish, or with the long dash a word processor writes, made the file
+ * impossible to download. Both forms are emitted: the quoted one in plain
+ * ASCII for old clients, and `filename*` with the name as it is, which every
+ * current browser prefers.
  */
 export function contentDisposition(name: string | null | undefined, inline = false): string {
 	const clean =
 		(name ?? '')
+			// Half of a pair, from a name cut off inside an emoji: encodeURIComponent
+			// throws on one.
+			.replace(/\p{Surrogate}/gu, '')
 			.split(/[\\/]/)
 			.pop()
-			?.replace(/["\r\n]/g, '')
+			?.replace(/["\p{Cc}]/gu, '')
 			.trim() || 'file';
-	return `${inline ? 'inline' : 'attachment'}; filename="${clean}"; filename*=UTF-8''${encodeURIComponent(clean)}`;
+	const ascii = clean
+		.normalize('NFKD')
+		.replace(/\p{M}/gu, '')
+		.replace(/[^\x20-\x7e]/gu, '_')
+		.replace(/["\\/]/g, '_');
+	// The four encodeURIComponent leaves alone that RFC 5987 does not allow.
+	const encoded = encodeURIComponent(clean).replace(
+		/['()*]/g,
+		(c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+	);
+	return `${inline ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
 export async function uploadFile(options: UploadFileOptions): Promise<UploadedFile> {
