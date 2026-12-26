@@ -10,7 +10,8 @@
  *
  * Only for a site that is published, and only its published theme: this is
  * asked for without a share token or a key, so it answers what any visitor
- * of the public page is shown and nothing else. No icon is a 404, not the
+ * of the public page is shown and nothing else: none for an anonymous version,
+ * whose page shows none (`anonymousTheme`). No icon is a 404, not the
  * app's icon: on such a domain `/favicon.svg` may lead straight back here.
  */
 
@@ -18,6 +19,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { profiles } from '#lib/server/db/schema.ts';
+import { isAnonymousVersion } from '#lib/server/profile/anonymity.ts';
 import { publicPagesClosed } from '#lib/server/profile/access-control.ts';
 import { getPortfolioThemeById } from '#lib/server/profile/portfolio-themes.ts';
 import { assetUrl } from '#lib/presentation-templates.ts';
@@ -46,6 +48,10 @@ export const GET: RequestHandler = async ({ params, setHeaders }) => {
 			: undefined);
 	if (!profile || (await publicPagesClosed(profile.user_id))) throw error(404, 'Not found');
 	if (!profile.public_portfolio_theme_id || !profile.public_portfolio_version_id) {
+		throw error(404, 'Not found');
+	}
+
+	if (await isAnonymousVersion(profile.id, profile.public_portfolio_version_id)) {
 		throw error(404, 'Not found');
 	}
 

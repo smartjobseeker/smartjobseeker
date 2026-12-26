@@ -21,6 +21,7 @@ import { applications, profile_versions, profiles } from '#lib/server/db/schema.
 import { isAnonymous } from '#lib/resume-anonymity.ts';
 import { templateLabel } from '#lib/resume-template-labels.ts';
 import type { ResumeTemplate } from '#lib/resume-templates.ts';
+import type { PortfolioTheme, PortfolioThemeConfig } from '#lib/portfolio-themes.ts';
 import { versionChain } from '#lib/server/profile/skill-words.ts';
 
 interface ChainVersion {
@@ -39,14 +40,22 @@ export function isAnonymousChain(
 	return versionChain(versions, versionId).some((id) => isAnonymous(byId.get(id)?.toggles));
 }
 
-/** The same, for a caller that has a version's slug and no tree (the PDF render). */
-export async function isAnonymousVersion(profileId: number, slug: string): Promise<boolean> {
+/**
+ * The same, for a caller that has a version's slug (the PDF render) or its id
+ * (a portfolio's favicon) and no tree.
+ */
+export async function isAnonymousVersion(
+	profileId: number,
+	slugOrId: string | number
+): Promise<boolean> {
 	const versions = await db.query.profile_versions.findMany({
 		where: eq(profile_versions.profile_id, profileId),
 		columns: { id: true, slug: true, toggles: true },
 		with: { extension_links: { columns: { extended_id: true } } }
 	});
-	const root = versions.find((version) => version.slug === slug);
+	const root = versions.find((version) =>
+		typeof slugOrId === 'number' ? version.id === slugOrId : version.slug === slugOrId
+	);
 	return root ? isAnonymousChain(versions, root.id) : false;
 }
 
@@ -379,4 +388,50 @@ export const ANONYMOUS_WRITING_NOTE =
 export function anonymousTemplate<T extends ResumeTemplate | null>(template: T): T {
 	if (!template) return template;
 	return { ...template, config: { ...template.config, contact: {} } } as T;
+}
+
+/**
+ * Which of a portfolio theme's settings can say whose site it is: its pictures
+ * (a portrait, a logo with a name in it), its web address and every text the
+ * owner typed. The rest is how the site looks and what it shows.
+ *
+ * Every setting is in here, so a new one does not compile until it is decided
+ * about.
+ */
+const THEME_NAMES_OWNER: Record<keyof PortfolioThemeConfig, boolean> = {
+	assets: true,
+	thumbnail: true,
+	siteUrl: true,
+	titles: true,
+	contactIntro: true,
+	footerNote: true,
+	footerNoteUrl: true,
+	layout: false,
+	accent: false,
+	fonts: false,
+	palette: false,
+	colorScheme: false,
+	schemeSwitcher: false,
+	animations: false,
+	logoTint: false,
+	plainQuotes: false,
+	headerArt: false,
+	sections: false,
+	briefRolesAfterYears: false,
+	achievementsPerRole: false,
+	businessFooter: false,
+	businessCityOnly: false,
+	privateCv: false
+};
+
+/**
+ * The theme an anonymous version of a portfolio wears: the same look, without
+ * what names its owner. Its own name and slug go too ("Alex's site"): no page
+ * prints them, and every page carries the theme in its source.
+ */
+export function anonymousTheme(theme: PortfolioTheme): PortfolioTheme {
+	const kept = Object.entries(theme.config ?? {}).filter(
+		([key]) => THEME_NAMES_OWNER[key as keyof PortfolioThemeConfig] === false
+	);
+	return { ...theme, name: '', slug: '', config: Object.fromEntries(kept) };
 }

@@ -75,7 +75,8 @@ const PROFILE = {
 	email_address: 'alex@example.com',
 	phone_number: null,
 	public_portfolio_theme_id: 9,
-	public_portfolio_version_id: 5
+	public_portfolio_version_id: 5,
+	profile_versions: []
 };
 
 async function run(path: string, user: { id: string } | null = null) {
@@ -104,8 +105,16 @@ beforeEach(() => {
 	mockReadKey.mockResolvedValue(null);
 });
 
-describe('the business footer', () => {
-	const theme = { ...SPLIT, config: { ...SPLIT.config, businessFooter: true } };
+describe('what the theme says about its owner', () => {
+	const theme = {
+		...SPLIT,
+		config: {
+			...SPLIT.config,
+			businessFooter: true,
+			siteUrl: 'https://alex-morgan.example',
+			footerNote: 'Made by Alex Morgan'
+		}
+	};
 	const business = {
 		company_name: 'Alex Morgan Software',
 		vat_id: 'NL001234567B01',
@@ -121,10 +130,12 @@ describe('the business footer', () => {
 		mockReadKey.mockResolvedValue({ token: 'abc', tokenId: 3, versionId: 5 });
 		const named = await run('/p/alex/portfolio/cv');
 		expect(named.data?.business).toMatchObject({ name: 'Alex Morgan Software' });
+		expect(named.data?.theme).toEqual(theme);
 
 		mockReadKey.mockResolvedValue({ token: 'abc', tokenId: 3, versionId: 77 });
 		const { data } = await run('/p/alex/portfolio/cv');
-		expect(data).toMatchObject({ versionId: 77, business: null });
+		expect(data).toMatchObject({ versionId: 77, business: null, page: 'cv' });
+		expect(JSON.stringify(data?.theme)).not.toMatch(/alex.morgan/i);
 	});
 });
 

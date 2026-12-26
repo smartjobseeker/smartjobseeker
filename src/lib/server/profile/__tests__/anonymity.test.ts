@@ -10,7 +10,9 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-const dbMock = vi.hoisted(() => ({ query: {} as Record<string, { findFirst: unknown }> }));
+const dbMock = vi.hoisted(() => ({
+	query: {} as Record<string, { findFirst?: unknown; findMany?: unknown }>
+}));
 vi.mock('#lib/server/db/index.ts', () => ({
 	db: {},
 	dbDirect: dbMock
@@ -20,8 +22,10 @@ const {
 	anonymiseProfileData,
 	anonymiseTree,
 	anonymousTemplate,
+	anonymousTheme,
 	identityOf,
 	isAnonymousChain,
+	isAnonymousVersion,
 	isOwnBusiness,
 	leadsToApplicant,
 	writingAnonymity
@@ -252,6 +256,55 @@ describe('anonymousTemplate', () => {
 		expect(anonymousTemplate(template).config).toEqual({ accent: '#ff0', contact: {} });
 		expect(template.config.contact).toEqual({ email: 'alex@brand.example' });
 		expect(anonymousTemplate(null)).toBeNull();
+	});
+});
+
+describe('anonymousTheme', () => {
+	const look = {
+		layout: 'showcase' as const,
+		palette: { light: { bright: '#123456' } },
+		privateCv: true,
+		plainQuotes: false
+	};
+
+	it('keeps the look and leaves out the pictures, the address and the texts', () => {
+		const theme = {
+			id: 1,
+			name: "Alex's site",
+			slug: 'alexs-site',
+			config: {
+				...look,
+				assets: { photo: 'a', logo: 'b', favicon: 'c', ogImage: 'd', hero: 'e' },
+				thumbnail: 'f',
+				siteUrl: 'https://alexmorgan.example',
+				titles: { about: 'About Alex' },
+				contactIntro: 'Write to Alex',
+				footerNote: 'By [Alex]',
+				footerNoteUrl: 'https://alexmorgan.example'
+			}
+		};
+		expect(anonymousTheme(theme)).toEqual({ id: 1, name: '', slug: '', config: look });
+		expect(theme.config.assets.photo).toBe('a');
+	});
+
+	it('leaves out a setting this build does not know', () => {
+		const config = { ...look, tagline: 'Hi, I am Alex' };
+		expect(anonymousTheme({ id: 1, name: '', slug: '', config }).config).toEqual(look);
+	});
+});
+
+describe('isAnonymousVersion', () => {
+	it('finds the version by its slug or its id', async () => {
+		dbMock.query.profile_versions = {
+			findMany: async () => [
+				{ id: 5, slug: 'named', toggles: [], extension_links: [] },
+				{ id: 6, slug: 'blind', toggles: [ANONYMOUS_TOGGLE], extension_links: [] }
+			]
+		};
+		expect(await isAnonymousVersion(1, 'blind')).toBe(true);
+		expect(await isAnonymousVersion(1, 6)).toBe(true);
+		expect(await isAnonymousVersion(1, 'named')).toBe(false);
+		expect(await isAnonymousVersion(1, 5)).toBe(false);
 	});
 });
 

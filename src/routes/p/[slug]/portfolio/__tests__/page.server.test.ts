@@ -187,8 +187,16 @@ describe('the public page of a site with a private CV page', () => {
 	});
 });
 
-describe('the business footer', () => {
-	const theme = { ...SPLIT, config: { ...SPLIT.config, businessFooter: true } };
+describe('what the theme says about its owner', () => {
+	const theme = {
+		...SPLIT,
+		config: {
+			...SPLIT.config,
+			businessFooter: true,
+			siteUrl: 'https://alex-morgan.example',
+			footerNote: 'Made by Alex Morgan'
+		}
+	};
 	const business = {
 		company_name: 'Alex Morgan Software',
 		vat_id: 'NL001234567B01',
@@ -201,11 +209,15 @@ describe('the business footer', () => {
 	it('is left out for the link to an anonymous version', async () => {
 		mockThemeById.mockResolvedValue(theme);
 		mockProfile.mockResolvedValue(profile(business));
-		expect((await run()).data?.business).toMatchObject({ name: 'Alex Morgan Software' });
+		const named = (await run()).data;
+		expect(named?.business).toMatchObject({ name: 'Alex Morgan Software' });
+		expect(named?.theme).toEqual(theme);
+		expect(named?.seo).toMatchObject({ canonicalUrl: 'https://alex-morgan.example' });
 
 		mockAccess.mockResolvedValue({ ...PUBLIC, accessType: 'token', versionId: 77 });
 		const { data } = await run('/p/alex/portfolio?t=abc');
-		expect(data).toMatchObject({ versionId: 77, business: null });
+		expect(data).toMatchObject({ versionId: 77, business: null, page: 'home' });
+		expect(json([data?.theme, data?.seo])).not.toMatch(/alex.morgan/i);
 	});
 });
 

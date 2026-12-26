@@ -29,6 +29,7 @@ import {
 import { isKnownLocale } from '#lib/resume-translations.ts';
 import { applyTranslations, loadTranslator } from '#lib/server/profile/translations.ts';
 import { applyFieldVariants, loadFieldVariants } from '#lib/server/profile/field-variants.ts';
+import { anonymousTheme, isAnonymousChain } from '#lib/server/profile/anonymity.ts';
 import { pageProfile } from '#lib/server/profile/page-profile.ts';
 import { applySkillWords, loadDocumentSkillWords } from '#lib/server/profile/skill-words.ts';
 import { withoutContact } from '#lib/server/profile/portfolio-contact.ts';
@@ -108,6 +109,7 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, setHe
 
 	// A site without a private CV page prints its career on its one page.
 	if (!hasPrivateCv(theme.config)) redirect(303, hrefs.home);
+	if (isAnonymousChain(profile.profile_versions, versionId)) theme = anonymousTheme(theme);
 
 	// The overlays every page applies, in the same order (see
 	// server/profile/field-variants.ts).

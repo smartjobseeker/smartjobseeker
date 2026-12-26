@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mockProfile = vi.fn();
 const mockClosed = vi.fn();
 const mockThemeById = vi.fn();
+const mockAnonymous = vi.fn();
 
 vi.mock('#lib/server/db/index.ts', () => ({
 	db: { query: { profiles: { findFirst: () => mockProfile() } } }
@@ -17,6 +18,9 @@ vi.mock('#lib/server/db/schema.ts', () => ({ profiles: { slug: 'slug', id: 'id' 
 vi.mock('drizzle-orm', () => ({ eq: () => ({}), and: () => ({}), isNull: () => ({}) }));
 vi.mock('#lib/server/profile/access-control.ts', () => ({
 	publicPagesClosed: () => mockClosed()
+}));
+vi.mock('#lib/server/profile/anonymity.ts', () => ({
+	isAnonymousVersion: (...args: unknown[]) => mockAnonymous(...args)
 }));
 vi.mock('#lib/server/profile/portfolio-themes.ts', () => ({
 	getPortfolioThemeById: (...args: unknown[]) => mockThemeById(...args)
@@ -50,6 +54,7 @@ describe('portfolio favicon', () => {
 	beforeEach(() => {
 		mockProfile.mockReset().mockResolvedValue(PROFILE);
 		mockClosed.mockReset().mockResolvedValue(false);
+		mockAnonymous.mockReset().mockResolvedValue(false);
 		mockThemeById.mockReset().mockResolvedValue({ config: { assets: { favicon: ICON } } });
 	});
 
@@ -79,6 +84,12 @@ describe('portfolio favicon', () => {
 		mockProfile.mockResolvedValue({ ...PROFILE, public_portfolio_theme_id: null });
 		expect((await get()).status).toBe(404);
 		expect(mockThemeById).not.toHaveBeenCalled();
+	});
+
+	it('is a 404 when the version it publishes is anonymous', async () => {
+		mockAnonymous.mockResolvedValue(true);
+		expect((await get()).status).toBe(404);
+		expect(mockAnonymous).toHaveBeenCalledWith(1, 5);
 	});
 
 	it('is a 404 when the theme has no icon, or names something that is not a file', async () => {
