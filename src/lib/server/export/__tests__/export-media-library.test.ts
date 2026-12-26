@@ -8,6 +8,7 @@
  * checks the remapping the library depends on: a rendition names its item and
  * its preset by source id or key, and a slot names its rendition.
  */
+import { error } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getTableName, type Table } from 'drizzle-orm';
 import sharp from 'sharp';
@@ -69,6 +70,14 @@ vi.mock('#lib/server/db/index.ts', () => {
 		}
 	};
 });
+
+/** Refuses a picture past this many, as a full storage budget does. */
+let roomFor = Infinity;
+vi.mock('#lib/server/billing/require-storage-quota.ts', () => ({
+	requireStorageQuota: async () => {
+		if (roomFor-- <= 0) error(403, 'Storage limit reached');
+	}
+}));
 
 let png: Buffer;
 vi.mock('#lib/server/files.ts', () => ({
@@ -272,6 +281,23 @@ describe('the media library, exported and imported again', () => {
 			{ side_project_id: 5, rendition_id: 'new-cover', sort: 0 },
 			{ side_project_id: 5, rendition_id: 'new-second', sort: 1 }
 		]);
+	});
+
+	it('restores what fits the budget, or refuses all of it for an overwrite', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { library, files } = await buildMediaLibraryExport(1);
+		stored = { media_presets: [], profiles: [{ user_id: 'user-1' }] };
+		const archive = new Map(files.map((f) => [f.archivePath, f.buffer]));
+		try {
+			roomFor = 1;
+			expect((await importMediaLibrary(2, library, archive)).items.size).toBe(1);
+			roomFor = 1;
+			await expect(
+				importMediaLibrary(2, library, archive, { allOrNothing: true })
+			).rejects.toMatchObject({ status: 403 });
+		} finally {
+			roomFor = Infinity;
+		}
 	});
 
 	it('keeps a rendition whose shared preset this database lacks, as a free crop', async () => {

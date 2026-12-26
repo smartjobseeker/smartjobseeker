@@ -102,14 +102,15 @@ vi.mock('#lib/server/profile/anonymity.ts', async (original) => ({
 }));
 vi.mock('#lib/server/billing/require-storage-quota.ts', () => ({
 	requireStorageQuota: async (...args: unknown[]) => {
-		budgetAsked.push([...args, cleared.includes('library')]);
+		budgetAsked.push([...args, [...cleared], certificateFileCalls.at(-1)]);
 		if (budgetFull) throw new Error('Storage limit reached');
 	}
 }));
 vi.mock('../import-media-library', async (original) => ({
 	...(await original<typeof import('../import-media-library')>()),
 	deleteProfileMediaLibrary: async () => void cleared.push('library'),
-	importMediaLibrary: async () => {
+	importMediaLibrary: async (...args: unknown[]) => {
+		expect(args[3]).toEqual({ allOrNothing: true });
 		cleared.push('restored');
 		return { items: new Map(), renditions: new Map(), itemTemplates: new Map() };
 	}
@@ -310,10 +311,11 @@ describe('overwrite import at profile scope', () => {
 				{ overwriteProfileId: 1, libraryFiles: new Map(), pictureBytes }
 			);
 
-		it('asks whether the pictures fit once the old ones are gone', async () => {
+		// The certificates' files count too, and are nobody's until they are back.
+		it('asks whether the pictures fit once what stays is all that is there', async () => {
 			await replace(80);
-			expect(budgetAsked).toEqual([['u1', 80, true]]);
-			expect(cleared).toContain('restored');
+			expect(budgetAsked).toEqual([['u1', 80, ['library'], 'restore 1 cka']]);
+			expect(cleared).toEqual(['library', 'restored']);
 		});
 
 		it('stops before it stores one when they do not', async () => {

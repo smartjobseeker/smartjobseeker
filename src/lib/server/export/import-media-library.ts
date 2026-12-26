@@ -69,7 +69,13 @@ function validOrientation(value: unknown): number {
 export async function importMediaLibrary(
 	profileId: number,
 	library: ExportedMediaLibrary,
-	files: Map<string, Buffer>
+	files: Map<string, Buffer>,
+	/**
+	 * Refuse a library that does not fit the storage budget, rather than restore
+	 * what does. For an overwrite: the pictures it replaces are gone by now, and
+	 * only undoing the import brings them back.
+	 */
+	{ allOrNothing = false }: { allOrNothing?: boolean } = {}
 ): Promise<MediaLibraryIdMaps> {
 	const maps = emptyMediaLibraryIdMaps();
 	const now = new Date();
@@ -161,6 +167,7 @@ export async function importMediaLibrary(
 			if (item.template?.kind && item.template.slug) maps.itemTemplates.set(item.id, item.template);
 		} catch (error) {
 			if (isHttpError(error) && error.status === 403) {
+				if (allOrNothing) throw error;
 				// Over the media budget: what is restored stays, the rest is skipped.
 				console.warn(`[Import] Media budget reached; the rest of the library is not restored.`);
 				overBudget = true;

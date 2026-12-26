@@ -50,7 +50,7 @@ interface ImportOptions {
 	applicationFiles?: Map<string, Buffer>;
 	/**
 	 * How much the archive's pictures take. Given for an overwrite that brings a
-	 * library, it is held to the storage budget once the library it replaces is
+	 * library, it is held to the storage budget once the one it replaces is
 	 * gone, and SvelteKit's 403 undoes the import when it does not fit.
 	 */
 	pictureBytes?: number;
@@ -132,14 +132,7 @@ async function importInTransaction(
 		keptWork = await readKeptWork(overwriteProfileId, brings);
 		await deleteProfileChildren(overwriteProfileId, brings);
 		// The library only when the archive brings one to put back.
-		if (library) {
-			await deleteProfileMediaLibrary(overwriteProfileId);
-			// Only here is it known what the old library frees: what is still shown
-			// stays. Before any file is written, so a refusal leaves none behind.
-			if (options.pictureBytes !== undefined) {
-				await requireStorageQuota(userId, options.pictureBytes);
-			}
-		}
+		if (library) await deleteProfileMediaLibrary(overwriteProfileId);
 
 		// Generate unique name (excluding self)
 		const baseName = p.name || existingProfile.name || 'Imported Profile';
@@ -189,7 +182,15 @@ async function importInTransaction(
 	let mediaMaps: MediaLibraryIdMaps = emptyMediaLibraryIdMaps();
 	let librarySlots = new Set<string>();
 	if (library && libraryFiles) {
-		mediaMaps = await importMediaLibrary(profileId, library, libraryFiles);
+		// Only here is it known what the old library freed: a picture still shown
+		// stayed, and the kept certificates have their files back. Before any file
+		// is written, so a refusal leaves none behind.
+		if (options.pictureBytes !== undefined) {
+			await requireStorageQuota(userId, options.pictureBytes);
+		}
+		mediaMaps = await importMediaLibrary(profileId, library, libraryFiles, {
+			allOrNothing: overwriteProfileId !== undefined
+		});
 		librarySlots = await restoreSlotRenditions(
 			mediaMaps,
 			slotSources(p, profileId, translationIds)
