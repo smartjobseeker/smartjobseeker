@@ -29,6 +29,7 @@
 					: 'every day'}
 	{@const prefHour = searchTask.schedule_preferred_hour ?? 9}
 	{@const ampm = prefHour < 12 ? 'AM' : 'PM'}
+	{@const at = searchTask.job_platform?.fetch_mode === 'feed' ? 'at' : 'around'}
 	{@const h12 = prefHour === 0 ? 12 : prefHour > 12 ? prefHour - 12 : prefHour}
 	<div class="mt-4 space-y-1.5">
 		<h3 class="text-xs font-medium tracking-wide text-[var(--dash-text-secondary)] uppercase">
@@ -38,7 +39,9 @@
 			<div class="flex items-center gap-2">
 				<FontAwesomeIcon icon={faCalendar} class="h-3 w-3" />
 				<span>
-					Auto-runs {freqLabel} at {h12}:00 {ampm}{userTimezone
+					Auto-runs {freqLabel}
+					{at}
+					{h12}:00 {ampm}{userTimezone
 						? ` (${userTimezone.split('/').pop()?.replace(/_/g, ' ')})`
 						: ''}
 				</span>

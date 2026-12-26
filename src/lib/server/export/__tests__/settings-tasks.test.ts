@@ -5,8 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const platforms = [
-	{ id: 1, key: 'jobboard' },
-	{ id: 2, key: 'someone-elses' }
+	{ id: 1, key: 'jobboard', fetch_mode: 'browser' },
+	{ id: 2, key: 'someone-elses', fetch_mode: 'browser' }
 ];
 let isAdmin = false;
 let demo: { is_demo?: boolean; is_demo_template?: boolean } = {};
@@ -107,6 +107,14 @@ describe('the address of an imported task', () => {
 		expect((await importTasks([{ search_url }])).tasksSkippedUrl).toEqual([]);
 		expect(inserted[0]).toMatchObject({ search_url, platform_id: 1 });
 	});
+
+	it('is refused from a file in a demo, and kept in the copy the app makes for one', async () => {
+		demo = { is_demo: true };
+		const search_url = 'https://jobs.example.com/search?q=react';
+		const summary = await importTasks([{ search_url }, { search_url: null }]);
+		expect(summary).toMatchObject({ tasksInserted: 1, tasksSkippedUrl: [search_url] });
+		expect((await importTasks([{ search_url }], { anySite: true })).tasksSkippedUrl).toEqual([]);
+	});
 });
 
 describe('the limits of an imported task', () => {
@@ -179,8 +187,15 @@ describe('the site of an imported task', () => {
 });
 
 describe('the schedule of an imported task', () => {
-	beforeEach(() => void vi.useFakeTimers({ now: new Date('2026-12-20T10:00:00Z') }));
-	afterEach(() => void vi.useRealTimers());
+	beforeEach(() => {
+		vi.useFakeTimers({ now: new Date('2026-12-20T10:00:00Z') });
+		vi.spyOn(Math, 'random').mockReturnValue(0);
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+		platforms[0].fetch_mode = 'browser';
+	});
 
 	const daily = { schedule_interval_hours: 24, schedule_preferred_hour: 9 };
 	const imported = async (task: Record<string, unknown>) => {
@@ -198,6 +213,17 @@ describe('the schedule of an imported task', () => {
 		expect(
 			await imported({ schedule_interval_hours: 168, schedule_preferred_hour: 12 })
 		).toMatchObject({ next_scheduled_run: new Date('2026-12-20T11:00:00Z') });
+	});
+
+	it('starts some time after its hour, except for a feed', async () => {
+		vi.spyOn(Math, 'random').mockReturnValue(0.5);
+		expect(await imported(daily)).toMatchObject({
+			next_scheduled_run: new Date('2026-12-21T08:22:30Z')
+		});
+		platforms[0].fetch_mode = 'feed';
+		expect(await imported(daily)).toMatchObject({
+			next_scheduled_run: new Date('2026-12-21T08:00:00Z')
+		});
 	});
 
 	it('goes by UTC for an applicant whose time zone nobody knows', async () => {

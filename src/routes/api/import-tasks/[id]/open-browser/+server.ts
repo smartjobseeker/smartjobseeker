@@ -3,7 +3,11 @@ import type { RequestHandler } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { search_tasks } from '#lib/server/db/schema.ts';
-import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
+import {
+	parseIntParam,
+	refuseDemoBrowserControl,
+	requireAuth
+} from '#lib/server/utils/api-helpers.ts';
 import { resolveTunnelDevice } from '#lib/server/sjs-browser-status.ts';
 import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { tunnelControlFetch } from '#lib/server/tunnel-control.ts';
@@ -23,6 +27,7 @@ import { tunnelControlFetch } from '#lib/server/tunnel-control.ts';
  */
 export const POST: RequestHandler = async ({ params, locals, request }) => {
 	const user = requireAuth(locals);
+	refuseDemoBrowserControl(user);
 	const taskId = parseIntParam(params.id, 'import task');
 
 	const task = await db.query.search_tasks.findFirst({

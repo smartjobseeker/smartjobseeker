@@ -346,6 +346,7 @@
 	{#if showAddForm}
 		<SimplifiedAddTaskForm
 			platforms={data.importablePlatforms}
+			allowCustom={!data.isDemo}
 			defaultMaxJobs={data.defaultMaxJobs}
 			{preferredDevice}
 			deviceStatusChecked={desktopStatusChecked}
@@ -524,9 +525,10 @@
 									{@const prefHour = search.schedule_preferred_hour ?? 9}
 									{@const h12 = prefHour === 0 ? 12 : prefHour > 12 ? prefHour - 12 : prefHour}
 									{@const ampm = prefHour < 12 ? 'AM' : 'PM'}
+									{@const at = search.job_platform?.fetch_mode === 'feed' ? 'at' : 'around'}
 									<span
 										class="rounded-full bg-purple-500/10 px-2 py-0.5 text-xs whitespace-nowrap text-purple-600 dark:text-purple-400"
-										title="Scheduled auto-run at {h12}:00 {ampm}"
+										title="Scheduled auto-run {at} {h12}:00 {ampm}"
 									>
 										{days >= 14
 											? `Every ${days / 7} weeks`
@@ -534,7 +536,9 @@
 												? 'Weekly'
 												: days > 1
 													? `Every ${days} days`
-													: 'Daily'} at {h12}
+													: 'Daily'}
+										{at}
+										{h12}
 										{ampm}
 									</span>
 								{/if}

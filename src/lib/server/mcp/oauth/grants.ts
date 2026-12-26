@@ -14,7 +14,7 @@
  * connection ends and the person signs in again.
  */
 
-import { and, eq, isNull, lt, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, or } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import {
 	mcp_keys,
@@ -30,7 +30,7 @@ import {
 	type McpScope,
 	type VerifiedMcpKey
 } from '#lib/server/mcp/keys.ts';
-import { redirectPlace } from './redirect-uris';
+import { isWebsiteApp, redirectPlace } from './redirect-uris';
 import {
 	ACCESS_TOKEN_PREFIX,
 	CODE_PREFIX,
@@ -160,6 +160,7 @@ export async function redeemCode(
 	const scope = code.scope as McpScope;
 	const readScope = code.read_scope as McpReadScope;
 	return db.transaction(async (tx) => {
+		await replaceEarlier(tx, code);
 		const [connection] = await tx
 			.insert(mcp_keys)
 			.values({
@@ -179,6 +180,41 @@ export async function redeemCode(
 		const tokens = await issue(tx, connection.id, code.client_id, now);
 		return { ...tokens, scope, readScope };
 	});
+}
+
+/**
+ * End what this app had on this profile before. An app disconnected in its own
+ * settings rarely tells us, so signing in again would leave the old connection
+ * on Connected Apps next to the new one, still usable by whoever holds its
+ * tokens.
+ *
+ * Only for an app that is a website. A program on someone's computer has the
+ * same client id on each of their computers, and those are connections of their
+ * own: replacing them would have a laptop and a desktop sign each other out.
+ */
+async function replaceEarlier(
+	tx: Tx,
+	code: { user_id: string; profile_id: number; client_id: string; redirect_uri: string }
+): Promise<void> {
+	if (!isWebsiteApp(code.redirect_uri)) return;
+	await tx
+		.update(mcp_keys)
+		.set({ revoked: true })
+		.where(
+			and(
+				eq(mcp_keys.user_id, code.user_id),
+				eq(mcp_keys.profile_id, code.profile_id),
+				eq(mcp_keys.oauth_redirect_host, redirectPlace(code.redirect_uri).name),
+				eq(mcp_keys.revoked, false),
+				inArray(
+					mcp_keys.id,
+					tx
+						.select({ id: mcp_oauth_tokens.mcp_key_id })
+						.from(mcp_oauth_tokens)
+						.where(eq(mcp_oauth_tokens.client_id, code.client_id))
+				)
+			)
+		);
 }
 
 /** Trade a refresh token for a new pair. */

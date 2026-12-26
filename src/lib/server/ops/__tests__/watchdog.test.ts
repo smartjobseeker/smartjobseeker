@@ -32,6 +32,26 @@ function quiet(): Signals {
 const keys = (s: Signals) => evaluateSignals(s, t).map((a) => a.key);
 
 describe('evaluateSignals', () => {
+	it('fires on a daily job at once, and on a frequent one only when it keeps failing', () => {
+		const now = Date.UTC(2026, 11, 26, 8);
+		const job = (name: string, intervalMin: number, failingMin: number) => ({
+			name,
+			intervalMs: intervalMin * 60_000,
+			since: now - failingMin * 60_000,
+			error: 'deadlock detected'
+		});
+		const s = quiet();
+		s.failingJobs = [job('Account erasure', 24 * 60, 1), job('ATS sweep', 15, 29)];
+		const [alert, ...rest] = evaluateSignals(s, t, now);
+		expect(alert.key).toBe('job-failing:Account erasure');
+		expect(alert.detail).toContain('deadlock detected');
+		expect(alert.detail).toContain('every 24 hours');
+		expect(rest).toEqual([]);
+
+		s.failingJobs = [job('ATS sweep', 15, 30)];
+		expect(evaluateSignals(s, t, now).map((a) => a.key)).toEqual(['job-failing:ATS sweep']);
+	});
+
 	it('fires nothing on a quiet system', () => {
 		expect(keys(quiet())).toEqual([]);
 	});

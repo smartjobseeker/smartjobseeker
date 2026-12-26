@@ -9,7 +9,12 @@ import {
 	search_tasks,
 	users
 } from '#lib/server/db/schema.ts';
-import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
+import {
+	DEMO_ADDRESS_REFUSED,
+	isDemoAccount,
+	parseIntParam,
+	requireAuth
+} from '#lib/server/utils/api-helpers.ts';
 import { parseBody, searchTaskUpdateSchema } from '#lib/server/validation/api-schemas.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
 import { platformOpenTo } from '#lib/server/job-platforms/access.ts';
@@ -18,6 +23,7 @@ import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { config } from '#lib/server/config.ts';
 import type { PreferredPlace } from '#lib/data/places.ts';
 import { nextSlotAtHour } from '#lib/server/utils/zoned-hour.ts';
+import { spreadRunSlot } from '#lib/import-tasks/run-spread.ts';
 
 /**
  * PATCH /api/import-tasks/[id]
@@ -30,7 +36,10 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
 
 	const searchTask = await db.query.search_tasks.findFirst({
 		where: eq(search_tasks.id, searchTaskId),
-		with: { profile: { columns: { user_id: true } } }
+		with: {
+			profile: { columns: { user_id: true } },
+			job_platform: { columns: { fetch_mode: true } }
+		}
 	});
 
 	if (!searchTask) {
@@ -77,6 +86,9 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
 	if (body.search_url !== undefined) {
 		// Same navigation target the create action guards, reachable here too.
 		if (body.search_url) {
+			if (isDemoAccount(user) && body.search_url !== searchTask.search_url) {
+				throw error(403, DEMO_ADDRESS_REFUSED);
+			}
 			const verdict = checkPublicHttpUrl(body.search_url);
 			if (!verdict.ok) throw error(400, `That search URL can't be used: ${verdict.reason}`);
 		}
@@ -198,7 +210,10 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
 			const tz = userRecord?.timezone || 'UTC';
 			// A schedule that was just set first runs at the next preferred hour,
 			// whatever the interval; the worker spaces the runs after that.
-			data.next_scheduled_run = nextSlotAtHour(preferredHour, tz);
+			data.next_scheduled_run = spreadRunSlot(
+				nextSlotAtHour(preferredHour, tz),
+				searchTask.job_platform?.fetch_mode
+			);
 		}
 	} else if (body.schedule_preferred_hour !== undefined && searchTask.schedule_interval_hours) {
 		// Only preferred hour changed, recalculate next run
@@ -207,7 +222,10 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
 			columns: { timezone: true }
 		});
 		const tz = userRecord?.timezone || 'UTC';
-		data.next_scheduled_run = nextSlotAtHour(body.schedule_preferred_hour, tz);
+		data.next_scheduled_run = spreadRunSlot(
+			nextSlotAtHour(body.schedule_preferred_hour, tz),
+			searchTask.job_platform?.fetch_mode
+		);
 	}
 
 	// Aliased past the `if (!searchTask) return` guard above: TS doesn't carry

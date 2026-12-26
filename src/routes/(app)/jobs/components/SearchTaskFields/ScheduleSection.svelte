@@ -5,6 +5,7 @@
 	import { faPenToSquare } from '@fortawesome/free-solid-svg-icons';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import { buildHourOptions } from '#lib/format-date.ts';
+	import { RUN_SPREAD_MINUTES } from '#lib/import-tasks/run-spread.ts';
 	import type { TaskFields } from './task-fields.svelte.ts';
 	import type { SearchTaskFieldsProps } from './types';
 
@@ -85,6 +86,11 @@
 						</a>
 					{/if}
 				</div>
+				{#if !fields.isFeed}
+					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
+						Starts at a different moment each time, up to {RUN_SPREAD_MINUTES} minutes after this.
+					</p>
+				{/if}
 			</div>
 		</div>
 	{/if}

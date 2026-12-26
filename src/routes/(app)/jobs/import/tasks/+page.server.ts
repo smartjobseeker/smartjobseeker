@@ -25,6 +25,7 @@ import {
 } from '#lib/import-tasks/custom-site.ts';
 import { toLoginMode } from '#lib/import-tasks/sign-in.ts';
 import { z } from 'zod';
+import { DEMO_ADDRESS_REFUSED, isDemoAccount } from '#lib/server/utils/api-helpers.ts';
 import { preferredPlaceSchema } from '#lib/server/validation/api-schemas.ts';
 import type { PreferredPlace } from '#lib/data/places.ts';
 
@@ -150,7 +151,8 @@ export const load: PageServerLoad = async ({ parent }) => {
 		defaultBrowserProvider: config.defaultBrowserProvider,
 		defaultMaxJobs: config.defaultMaxJobs,
 		apiKeyDevices,
-		importablePlatforms
+		importablePlatforms,
+		isDemo: isDemoAccount(user)
 	};
 };
 
@@ -412,6 +414,27 @@ async function getOrCreateCredentials(
 	return newPp.id;
 }
 
+/** Whether a demo posts an address other than the one its task already had. */
+function demoBringsAddress(
+	user: object,
+	form: {
+		platformIsNew: boolean;
+		platformUrl: string | null;
+		loginPageUrl: string | null;
+		search_url: string | null;
+		kept?: string | null;
+	}
+): boolean {
+	if (!isDemoAccount(user)) return false;
+	const search = form.search_url?.trim();
+	return (
+		form.platformIsNew ||
+		!!form.platformUrl?.trim() ||
+		!!form.loginPageUrl?.trim() ||
+		(!!search && search !== form.kept)
+	);
+}
+
 export const actions: Actions = {
 	create: async ({ request, locals, cookies }) => {
 		const user = locals.user;
@@ -484,6 +507,10 @@ export const actions: Actions = {
 		// have no search input to fill, so we just navigate and extract. The
 		// scraper checks for keywords/filters at run time and skips form-fill
 		// when there's nothing to apply.
+
+		if (demoBringsAddress(user, { platformIsNew, platformUrl, loginPageUrl, search_url })) {
+			return fail(403, { error: DEMO_ADDRESS_REFUSED });
+		}
 
 		// Both of these end up as a navigation target for a real browser, so
 		// neither may point inside our own network. See public-url.ts.
@@ -732,6 +759,18 @@ export const actions: Actions = {
 
 		if (!existing) {
 			return fail(404, { error: 'Job search not found' });
+		}
+
+		if (
+			demoBringsAddress(user, {
+				platformIsNew,
+				platformUrl,
+				loginPageUrl,
+				search_url,
+				kept: existing.search_url
+			})
+		) {
+			return fail(403, { error: DEMO_ADDRESS_REFUSED });
 		}
 
 		// Both of these end up as a navigation target for a real browser, so

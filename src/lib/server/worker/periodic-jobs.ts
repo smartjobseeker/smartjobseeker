@@ -13,13 +13,31 @@
  * place to forget.
  */
 
+/** How a cycle says that part of its work failed. */
+export type ReportFailure = (error: unknown) => void;
+
+/** A job whose latest cycle failed. */
+export interface FailingJob {
+	name: string;
+	intervalMs: number;
+	/** When its first failed cycle in a row ended, in ms. */
+	since: number;
+	/** What went wrong last, on one line. */
+	error: string;
+}
+
 export interface PeriodicJob {
 	/** Log label, and the registry key: two jobs may not share one. */
 	name: string;
 	/** Delay between ticks, in milliseconds. */
 	intervalMs: number;
-	/** One cycle of the job. */
-	run: () => void | Promise<void>;
+	/**
+	 * One cycle of the job. A cycle that catches its own errors, so one failed
+	 * part doesn't stop the rest, passes them to `failed`. That marks the job as
+	 * failing until a cycle gets through clean, which is what the operator
+	 * watchdog alerts on. A cycle that throws is marked the same way.
+	 */
+	run: (failed: ReportFailure) => void | Promise<void>;
 	/**
 	 * Run one cycle before scheduling the first tick.
 	 *
@@ -39,7 +57,19 @@ export interface PeriodicJob {
 	runAtStart?: boolean | 'background';
 }
 
+/**
+ * The error on one line, for an alert that leaves the box. The database's own
+ * message rather than drizzle's around it, which quotes the query and its
+ * values.
+ */
+function oneLine(error: unknown): string {
+	const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+	const message = cause instanceof Error ? cause.message : String(cause);
+	return message.split('\n')[0].slice(0, 300);
+}
+
 export class PeriodicJobs {
+	private readonly failures = new Map<string, FailingJob>();
 	private readonly handles = new Map<string, ReturnType<typeof setInterval>>();
 	private stopped = false;
 
@@ -78,7 +108,7 @@ export class PeriodicJobs {
 			void tick();
 			return;
 		}
-		if (job.runAtStart) await job.run();
+		if (job.runAtStart) await this.cycle(job);
 		if (this.stopped) return;
 		this.handles.set(job.name, setInterval(this.tick(job), job.intervalMs));
 	}
@@ -114,7 +144,7 @@ export class PeriodicJobs {
 
 			inFlight = true;
 			try {
-				await job.run();
+				await this.cycle(job);
 			} catch (err) {
 				// Without this the rejection reaches process.on("unhandledRejection")
 				// with no way to tell which of the twelve jobs threw.
@@ -127,6 +157,39 @@ export class PeriodicJobs {
 				}
 			}
 		};
+	}
+
+	/** Run one cycle and keep whether it failed. Rethrows what the cycle throws. */
+	private async cycle(job: PeriodicJob): Promise<void> {
+		let error: unknown;
+		let failed = false;
+		const report: ReportFailure = (err) => {
+			// The first is the one to read: what follows is often its result.
+			if (!failed) error = err;
+			failed = true;
+		};
+		try {
+			await job.run(report);
+		} catch (err) {
+			report(err);
+			throw err;
+		} finally {
+			if (failed) {
+				this.failures.set(job.name, {
+					name: job.name,
+					intervalMs: job.intervalMs,
+					since: this.failures.get(job.name)?.since ?? Date.now(),
+					error: oneLine(error)
+				});
+			} else {
+				this.failures.delete(job.name);
+			}
+		}
+	}
+
+	/** The jobs whose latest cycle failed. */
+	failing(): FailingJob[] {
+		return [...this.failures.values()];
 	}
 
 	/** Names of the jobs currently scheduled, in registration order. */

@@ -29,7 +29,10 @@ vi.mock('#lib/server/db/index.ts', () => {
 		return steps;
 	};
 	const db = {
-		query: { verification_email_addresses: { findFirst: async () => address } },
+		query: {
+			verification_email_addresses: { findFirst: async () => address },
+			users: { findFirst: async () => ({ is_demo: false }) }
+		},
 		insert: () => chain([{ id: 1 }]),
 		update: () => chain([]),
 		select: () => chain([])

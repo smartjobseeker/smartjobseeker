@@ -35,6 +35,20 @@ export function refuseDemoBrowserControl(user: object): void {
 	}
 }
 
+export const DEMO_ADDRESS_REFUSED =
+	"A demo can't use a site or a web address of its own. Pick a site from the list.";
+
+/**
+ * Whether this is a demo account, which may not say what address an import
+ * opens: the same browser as above goes there, signed in as its owner, and the
+ * demo watches. Checking the host would not help, since the job sites are where
+ * the owner is signed in. So a demo keeps the addresses it was given and the
+ * ones of the published sites, and everything that stores one asks this.
+ */
+export function isDemoAccount(user: object): boolean {
+	return !!(user as { is_demo?: boolean | null }).is_demo;
+}
+
 /**
  * Require a staff (or admin) viewer, or throw 403.
  *

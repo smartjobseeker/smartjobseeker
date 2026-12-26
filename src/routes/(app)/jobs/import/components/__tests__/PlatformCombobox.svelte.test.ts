@@ -182,3 +182,19 @@ describe('PlatformCombobox', () => {
 		expect(CUSTOM_PLATFORM_ID).toBe(-1);
 	});
 });
+
+describe('PlatformCombobox without the create row', () => {
+	test('offers only the listed sites, and Enter on no match picks nothing', async () => {
+		const onCustom = vi.fn();
+		render(PlatformCombobox, { platforms, value: null, onCustom, allowCustom: false, id: 'site' });
+		const input = screen.getByRole('combobox') as HTMLInputElement;
+		await fireEvent.focus(input);
+		expect(screen.getAllByRole('option')).toHaveLength(platforms.length);
+
+		await fireEvent.input(input, { target: { value: 'mail.example.com' } });
+		expect(screen.queryAllByRole('option')).toHaveLength(0);
+		await fireEvent.keyDown(input, { key: 'ArrowDown' });
+		await fireEvent.keyDown(input, { key: 'Enter' });
+		expect(onCustom).not.toHaveBeenCalled();
+	});
+});

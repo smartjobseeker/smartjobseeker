@@ -14,9 +14,11 @@ import {
 	profiles,
 	search_task_runs,
 	search_tasks,
+	users,
 	verification_email_addresses
 } from '#lib/server/db/schema.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
+import { isDemoAccount } from '#lib/server/utils/api-helpers.ts';
 import { parseVerificationEmail } from './verification-parser';
 
 /**
@@ -246,6 +248,17 @@ export async function processInboundEmail(params: {
 	// owner of the address.
 	const chargeTo = blockedRun?.taskOwnerId ?? verifyAddr.profile?.user_id ?? null;
 	const parsed = await parseVerificationEmail(subject, bodyText, bodyHtml, chargeTo);
+
+	// The import opens the link, and a demo's imports run in somebody else's
+	// browser. Whoever has the address can mail it any link, so for a demo only a
+	// code is taken; see `isDemoAccount`.
+	if (parsed?.link && verifyAddr.profile?.user_id) {
+		const owner = await db.query.users.findFirst({
+			where: eq(users.id, verifyAddr.profile.user_id),
+			columns: { is_demo: true }
+		});
+		if (owner && isDemoAccount(owner)) delete parsed.link;
+	}
 
 	// 4. Store the email record
 	const [emailRecord] = await db

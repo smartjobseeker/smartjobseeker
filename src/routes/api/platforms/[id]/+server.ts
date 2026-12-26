@@ -3,7 +3,12 @@ import type { RequestHandler } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { job_platforms, search_tasks } from '#lib/server/db/schema.ts';
-import { requireAuth, parseIntParam } from '#lib/server/utils/api-helpers.ts';
+import {
+	DEMO_ADDRESS_REFUSED,
+	isDemoAccount,
+	parseIntParam,
+	requireAuth
+} from '#lib/server/utils/api-helpers.ts';
 import { platformUpdateSchema, parseBody } from '#lib/server/validation/api-schemas.ts';
 import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { LOGIN_PAGE_URL_MAX } from '#lib/import-tasks/custom-site.ts';
@@ -40,6 +45,7 @@ import { LOGIN_PAGE_URL_MAX } from '#lib/import-tasks/custom-site.ts';
  */
 export const PATCH: RequestHandler = async ({ params, locals, request }) => {
 	const user = requireAuth(locals);
+	if (isDemoAccount(user)) throw error(403, DEMO_ADDRESS_REFUSED);
 	const platformId = parseIntParam(params.id, 'platform');
 
 	const platform = await db.query.job_platforms.findFirst({

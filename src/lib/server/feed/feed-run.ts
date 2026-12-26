@@ -33,6 +33,8 @@ import {
 } from '#lib/server/jobs/listed-people.ts';
 import { triggerMatchForImport } from '#lib/server/job/match-trigger.ts';
 import { chargeCredits } from '#lib/server/billing/credits.ts';
+import { spendBlock } from '#lib/server/ai-chat/utils.ts';
+import { isFatalLLMError } from '#lib/server/llm/index.ts';
 import {
 	getRunningStatus,
 	importErrorStatus,
@@ -40,9 +42,14 @@ import {
 	JobCancelledError,
 	shouldAbortRun,
 	updateRunStatus,
-	type RunContext
+	type RunContext,
+	type StatusUpdate
 } from '#lib/server/import-runs/run-status.ts';
-import { markItemCompleted, markItemError } from '#lib/server/import-runs/run-items.ts';
+import {
+	markItemCompleted,
+	markItemError,
+	markRemainingItemsSkipped
+} from '#lib/server/import-runs/run-items.ts';
 import { setRunLogger } from '#lib/server/import-runs/run-log.ts';
 import { createRunLogger } from '#lib/server/import-runs/run-logger.ts';
 import { upsertJob } from '#lib/server/jobs/upsert-job.ts';
@@ -158,17 +165,49 @@ async function finishCancelled(ctx: RunContext) {
 		.where(eq(search_tasks.id, ctx.searchTaskId));
 }
 
+/** The model could not read a posting; `cause` is the provider's error, when there was one. */
+export class ExtractionFailedError extends Error {}
+
+/** The account can pay for no more model calls, so the rest of the run cannot be read. */
+class AccountBlockedError extends Error {}
+
+/**
+ * Whether a failed posting means every next one fails too, and with what: the
+ * provider refuses calls, or the account has used up its plan. Null when it
+ * was about this posting.
+ */
+async function endOfRunError(err: unknown, profileId: number): Promise<Error | null> {
+	if (!(err instanceof ExtractionFailedError)) return null;
+	if (isFatalLLMError(err.cause)) return err;
+	const blocked = await spendBlock(profileId);
+	return blocked ? new AccountBlockedError(blocked, { cause: err }) : null;
+}
+
+/** The status of a run that ended early, with the jobs it had already brought in. */
+function endedEarlyStatus(err: unknown, completed: number): StatusUpdate {
+	const status = importErrorStatus(err);
+	if (err instanceof AccountBlockedError) status.status_message = err.message;
+	if (completed === 0) return status;
+	return {
+		...importOutcomeStatus(completed, 1),
+		status_message: `${completed} ${completed === 1 ? 'job' : 'jobs'} imported, then stopped: ${status.status_message}`
+	};
+}
+
 /**
  * Promote one hit: extract once if nobody has, upsert, link to the profile.
  * Returns the job id and whether this profile is new to the job. Exported
  * for the corpus funnel's measurement (planning/CORPUS-MATCHING.md), which
  * promotes its picks the way a feed task does and has no run to log to.
+ *
+ * A posting the model could not read is not stored, and throws. It would have
+ * no skills to match on, and everyone who met the posting later would be given
+ * that job instead of a new try. Left alone, the next run tries it again.
  */
 export async function promote(
 	hit: Hit,
 	profileId: number,
-	platformId: number,
-	log: Pick<ReturnType<typeof createRunLogger>, 'warn'>
+	platformId: number
 ): Promise<{ jobId: number; created: boolean; linked: boolean }> {
 	if (hit.job_id) {
 		const linked = await db
@@ -197,9 +236,10 @@ export async function promote(
 		}
 	);
 	if (!parsed) {
-		// The typed fields and the text are enough for a job; the skills the
-		// model would have added arrive with the next rescrape. Say so.
-		log.warn(`Extraction gave nothing for "${hit.title}": ${failure?.message ?? 'no result'}`);
+		throw new ExtractionFailedError(
+			`The posting could not be read: ${failure?.message ?? 'no result'}`,
+			{ cause: failure?.cause }
+		);
 	}
 	const result = await upsertJob(
 		postingToJobData(hit, parsed),
@@ -221,6 +261,7 @@ export async function promote(
 export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Promise<FeedRunResult> {
 	const log = createRunLogger(ctx.runId);
 	setRunLogger(ctx.runId);
+	let completed = 0;
 	try {
 		await updateRunStatus(ctx, getRunningStatus('Searching career-site feeds'));
 		const task = await loadTask(ctx.searchTaskId);
@@ -260,14 +301,13 @@ export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Prom
 			);
 		}
 
-		let completed = 0;
 		let failed = 0;
 		let newlyLinked = 0;
 		for (const [i, hit] of hits.entries()) {
 			if (await shouldAbortRun(ctx.runId, signal)) throw new JobCancelledError();
 			const position = i + 1;
 			try {
-				const r = await promote(hit, profileId, platformId, log);
+				const r = await promote(hit, profileId, platformId);
 				await markItemCompleted(ctx.runId, position, r.jobId, r.created);
 				completed++;
 				if (r.linked) newlyLinked++;
@@ -281,9 +321,25 @@ export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Prom
 				const message = err instanceof Error ? err.message : String(err);
 				await markItemError(ctx.runId, position, message.slice(0, 500), hit.source_url);
 				log.error(`Failed on "${hit.title}": ${message}`);
+				const ending = await endOfRunError(err, profileId);
+				if (ending) throw ending;
 			}
 		}
 
+		// A Stop during the last posting: the check above ran before it.
+		if (await shouldAbortRun(ctx.runId, signal)) throw new JobCancelledError();
+
+		if (completed === 0 && failed > 0) {
+			// Nothing came of it, so nothing is charged.
+			await updateRunStatus(ctx, {
+				...importOutcomeStatus(0, failed),
+				status_message:
+					failed === 1
+						? 'The one new posting could not be imported. The next run tries it again.'
+						: `None of the ${failed} new postings could be imported. The next run tries them again.`
+			});
+			return { jobsProcessed: 0 };
+		}
 		await updateRunStatus(ctx, importOutcomeStatus(completed, failed));
 
 		const cost = FEED_IMPORT_BASE_CREDITS + newlyLinked;
@@ -305,7 +361,9 @@ export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Prom
 			await finishCancelled(ctx);
 			throw err;
 		}
-		await updateRunStatus(ctx, importErrorStatus(err));
+		const status = endedEarlyStatus(err, completed);
+		await updateRunStatus(ctx, status);
+		await markRemainingItemsSkipped(ctx.runId, `Not reached: ${status.status_message}`);
 		throw err;
 	} finally {
 		setRunLogger(null);

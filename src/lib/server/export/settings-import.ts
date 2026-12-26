@@ -24,10 +24,12 @@ import {
 } from '#lib/server/ai-chat/directives.ts';
 import { config } from '#lib/server/config.ts';
 import { platformOpenTo } from '#lib/server/job-platforms/access.ts';
+import { isDemoAccount } from '#lib/server/utils/api-helpers.ts';
 import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { isTaskBrowserProvider } from '#lib/import-tasks/readiness.ts';
 import { deviceLocaleFor } from '#lib/server/sjs-browser-locale.ts';
 import { nextSlotAtHour } from '#lib/server/utils/zoned-hour.ts';
+import { spreadRunSlot } from '#lib/import-tasks/run-spread.ts';
 import { refreshPayFitQuietly } from '#lib/server/salary/pay-fit-store.ts';
 
 /** A file's `match_config.places`, held to what the settings page could have saved. */
@@ -83,6 +85,15 @@ async function scheduleTimezone(userId: string, profileId: number): Promise<stri
 	});
 	if (user?.is_demo || user?.is_demo_template) return null;
 	return (await deviceLocaleFor(userId, profileId)).timezone ?? 'UTC';
+}
+
+/** Whether a file may not bring addresses into this account; see `isDemoAccount`. */
+async function belongsToDemo(userId: string): Promise<boolean> {
+	const user = await db.query.users.findFirst({
+		where: eq(users.id, userId),
+		columns: { is_demo: true }
+	});
+	return !!user && isDemoAccount(user);
 }
 
 /** The rows of `platforms` this account may point a task at (job-platforms/access.ts). */
@@ -169,7 +180,11 @@ export async function importSettings(
 
 	const knownPlatforms = taskKeys.length
 		? await db
-				.select({ id: job_platforms.id, key: job_platforms.key })
+				.select({
+					id: job_platforms.id,
+					key: job_platforms.key,
+					fetch_mode: job_platforms.fetch_mode
+				})
 				.from(job_platforms)
 				.where(inArray(job_platforms.key, taskKeys))
 		: [];
@@ -178,7 +193,10 @@ export async function importSettings(
 	const platformRows = options.anySite
 		? knownPlatforms
 		: await openPlatforms(knownPlatforms, userId, profileId);
+	const addressesRefused =
+		!options.anySite && tasks.some((t) => t.search_url) && (await belongsToDemo(userId));
 	const platformIdByKey = new Map(platformRows.map((p) => [p.key, p.id]));
+	const fetchModeById = new Map(knownPlatforms.map((p) => [p.id, p.fetch_mode]));
 
 	// Existing platform_profiles on the target profile (per-profile runtime
 	// state). These already wrap a credential and can be linked directly.
@@ -246,7 +264,7 @@ export async function importSettings(
 
 			// A real browser opens it, so it is held to what the task forms take. A
 			// task without its address would search something else, so it goes whole.
-			if (t.search_url && !checkPublicHttpUrl(String(t.search_url)).ok) {
+			if (t.search_url && (addressesRefused || !checkPublicHttpUrl(String(t.search_url)).ok)) {
 				summary.tasksSkippedUrl.push(String(t.search_url));
 				continue;
 			}
@@ -304,7 +322,10 @@ export async function importSettings(
 				// interval. The worker spaces the runs after that.
 				next_scheduled_run:
 					timezone !== null && schedule.interval !== null
-						? nextSlotAtHour(schedule.hour, timezone)
+						? spreadRunSlot(
+								nextSlotAtHour(schedule.hour, timezone),
+								platformId !== null ? fetchModeById.get(platformId) : null
+							)
 						: null,
 				login_mode: taskSetting(t, 'login_mode'),
 				search_location: t.search_location,

@@ -76,6 +76,8 @@
 
 	interface Props {
 		platforms: ImportablePlatform[];
+		/** Whether a site that is not in the list may be added. Not in a demo. */
+		allowCustom?: boolean;
 		defaultMaxJobs: number | null;
 		/**
 		 * Connected device to pin the new task to, or null when none is
@@ -88,8 +90,14 @@
 		onCancel: () => void;
 	}
 
-	let { platforms, defaultMaxJobs, preferredDevice, deviceStatusChecked, onCancel }: Props =
-		$props();
+	let {
+		platforms,
+		allowCustom = true,
+		defaultMaxJobs,
+		preferredDevice,
+		deviceStatusChecked,
+		onCancel
+	}: Props = $props();
 
 	/**
 	 * Nothing is selected until the user picks. The old `<select>` had to open
@@ -271,6 +279,7 @@
 			<PlatformCombobox
 				id="add-platform"
 				{platforms}
+				{allowCustom}
 				bind:value={platformId}
 				onCustom={adoptTypedSite}
 			/>
