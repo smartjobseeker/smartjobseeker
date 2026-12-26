@@ -93,3 +93,17 @@ it('still closes what they have open when the queue is out of reach', async () =
 	await expect(endDeviceUse(12, 'friend')).resolves.toBeUndefined();
 	expect(state.endTurn).toHaveBeenCalled();
 });
+
+it('ends the turn on the device even when the queue never answers', async () => {
+	vi.useFakeTimers();
+	try {
+		state.waiting = [{ taskId: 7 }];
+		state.remove.mockReturnValue(new Promise(() => {}));
+		const ended = endDeviceUse(9, 'user-1');
+		await vi.advanceTimersByTimeAsync(5000);
+		await ended;
+		expect(state.endTurn).toHaveBeenCalledWith(9, 'user-1');
+	} finally {
+		vi.useRealTimers();
+	}
+});

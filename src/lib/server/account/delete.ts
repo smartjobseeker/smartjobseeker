@@ -155,16 +155,12 @@ export async function revokeAccess(userId: string, at: Date): Promise<void> {
 		.where(eq(api_keys.user_id, userId))
 		.returning({ id: api_keys.id });
 	await db.update(mcp_keys).set({ revoked: true }).where(eq(mcp_keys.user_id, userId));
-	// A device key is checked when the device connects, so a device that is
-	// connected now stays usable on the revoked key until it is dropped.
-	for (const key of revokedKeys) await disconnectDevice(key.id);
 
 	// Stop granting other people access to this account's devices and logins.
 	const shared = await db
 		.delete(device_shares)
 		.where(eq(device_shares.shared_with, userId))
 		.returning({ apiKeyId: device_shares.api_key_id });
-	for (const { apiKeyId } of shared) await endDeviceUse(apiKeyId, userId);
 	await db.delete(credential_shares).where(eq(credential_shares.shared_with, userId));
 	await db
 		.update(demo_links)
@@ -180,6 +176,12 @@ export async function revokeAccess(userId: string, at: Date): Promise<void> {
 		.where(
 			sql`${search_tasks.profile_id} IN (SELECT id FROM ${profiles} WHERE user_id = ${userId})`
 		);
+
+	// Last, since these ask other services, which may be slow. A device key is
+	// checked when the device connects, so a device that is connected now stays
+	// usable on the revoked key until it is dropped.
+	for (const key of revokedKeys) await disconnectDevice(key.id);
+	for (const { apiKeyId } of shared) await endDeviceUse(apiKeyId, userId);
 }
 
 /**

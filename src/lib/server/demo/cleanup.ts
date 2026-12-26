@@ -69,9 +69,6 @@ export async function cleanupExpiredDemoLinks(): Promise<DemoCleanupResult> {
 			// Guard with is_demo so we never touch a real account by accident.
 			.where(and(inArray(users.id, demoUserIds), eq(users.is_demo, true)));
 		usersDeactivated = res.rowCount ?? 0;
-		// What they were watching closes with it.
-		for (const { apiKeyId, userId } of unshared) await endDeviceUse(apiKeyId, userId);
-
 		// And the keys the demo account made while it could: a device key and a
 		// connected-app key authenticate on a bearer token and never see the
 		// session that was just dropped. Guarded on is_demo like the rest.
@@ -81,6 +78,10 @@ export async function cleanupExpiredDemoLinks(): Promise<DemoCleanupResult> {
 			.where(and(inArray(users.id, demoUserIds), eq(users.is_demo, true)));
 		await db.update(api_keys).set({ revoked: true }).where(inArray(api_keys.user_id, demoUsers));
 		await db.update(mcp_keys).set({ revoked: true }).where(inArray(mcp_keys.user_id, demoUsers));
+
+		// What they had waiting or open on a device ends with it. Last, since it
+		// asks other services, which may be slow.
+		for (const { apiKeyId, userId } of unshared) await endDeviceUse(apiKeyId, userId);
 	}
 
 	// Mark revoked links that were already expired-by-time as 'expired' too, and
