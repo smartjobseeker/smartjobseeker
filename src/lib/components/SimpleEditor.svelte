@@ -67,6 +67,9 @@
 	let element: HTMLDivElement;
 	let bubbleMenuElement: HTMLDivElement;
 	let editor: Editor | null = $state(null);
+	// What a form counts when this is pasted into it: the copied text, which has the
+	// blank lines between paragraphs and none of the formatting.
+	let chars = $state(0);
 
 	let destroyed = false;
 
@@ -108,6 +111,7 @@
 			editable,
 			...(markdown ? { contentType: 'markdown' as const } : {}),
 			onUpdate: ({ editor: ed }) => {
+				chars = ed.getText().length;
 				if (markdown) {
 					// The serializer HTML-encodes every text node; callers store this
 					// string and show it as plain text, so undo that. See
@@ -126,6 +130,7 @@
 				})
 			}
 		});
+		chars = editor.getText().length;
 	}
 
 	// Sync editable state and reset content when leaving edit mode (e.g. on Cancel).
@@ -310,6 +315,12 @@
 
 	<!-- Editor -->
 	<div bind:this={element} class="prose prose-sm max-w-none text-[var(--dash-text)]"></div>
+	{#if editable}
+		<p class="px-3 pb-1.5 text-right text-xs text-[var(--dash-text-muted)] tabular-nums">
+			{chars.toLocaleString('en-US')}
+			{chars === 1 ? 'character' : 'characters'}
+		</p>
+	{/if}
 </div>
 
 <!-- Bubble menu (shown on text selection). Absolute from the start: hidden, it
