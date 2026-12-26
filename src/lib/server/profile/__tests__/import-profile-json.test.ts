@@ -38,6 +38,7 @@ vi.mock('#lib/server/profile/certificate-file.ts', () => ({
 
 // The same goes for what an overwrite leaves in place.
 vi.mock('#lib/server/export/import-data/kept-work.ts', () => ({}));
+vi.mock('../stored-version-pdfs', () => ({ removeNamedPdfs: vi.fn() }));
 
 import { getUniqueProfileName } from '../import-profile-json';
 import { dbDirect } from '#lib/server/db/index.ts';

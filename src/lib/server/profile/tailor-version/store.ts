@@ -2,7 +2,7 @@
  * Saving a tailored version and the decisions behind it.
  */
 import { and, eq, isNull } from 'drizzle-orm';
-import { dbDirect as db } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import {
 	applications,
 	profile_version_extensions,
@@ -10,6 +10,8 @@ import {
 	profile_versions,
 	profiles
 } from '#lib/server/db/schema.ts';
+import { holdVersions } from '#lib/server/profile/anonymity.ts';
+import { removeNamedPdfs } from '#lib/server/profile/stored-version-pdfs.ts';
 import { tailoredSlugFor } from '#lib/version-overrides.ts';
 import { withAnonymous } from '#lib/resume-anonymity.ts';
 import type { Decision } from '#lib/tailoring.ts';
@@ -38,14 +40,32 @@ export async function defaultBaseSlug(profileId: number, docType: string): Promi
 	return version?.slug ?? '';
 }
 
-/** Create the application's version, or reuse the one it already has. */
-export async function upsertTailoredVersion(opts: {
+interface TailoredVersion {
 	profileId: number;
 	applicationId: number;
 	baseSlug: string;
 	jobTitle: string;
 	company: string;
-}): Promise<number> {
+}
+
+/**
+ * Create the application's version, or reuse the one it already has.
+ *
+ * Its slug is the application's, so a version made after one was discarded
+ * finds that one's PDFs under its name, and one moved to another base keeps
+ * its own. Where it is anonymous now, those that name the applicant go in the
+ * same step.
+ */
+export function upsertTailoredVersion(opts: TailoredVersion): Promise<number> {
+	return inDirectTransaction(async () => {
+		await holdVersions(opts.profileId, 'update');
+		const id = await writeTailoredVersion(opts);
+		await removeNamedPdfs(opts.profileId);
+		return id;
+	});
+}
+
+async function writeTailoredVersion(opts: TailoredVersion): Promise<number> {
 	const { profileId, applicationId, baseSlug, jobTitle, company } = opts;
 	const base = baseSlug
 		? await db.query.profile_versions.findFirst({

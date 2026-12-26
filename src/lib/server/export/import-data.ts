@@ -33,6 +33,7 @@ import {
 import { importProfileEntities, slotSources, gallerySources } from './import-data/profile-entities';
 import { importFullAccountEntities } from './import-data/account-entities';
 import { readKeptWork, relinkKeptWork, type KeptWork } from './import-data/kept-work';
+import { removeNamedPdfs } from '#lib/server/profile/stored-version-pdfs.ts';
 
 interface ImportOptions {
 	overwriteProfileId?: number;
@@ -234,6 +235,9 @@ async function importInTransaction(
 
 	// Last, when every row the archive brings is there to point at.
 	if (keptWork) await relinkKeptWork(profileId, keptWork);
+	// The stored PDFs stay with the profile, by slug: a version the archive has as
+	// anonymous finds those of the one it replaced.
+	if (overwriteProfileId) await removeNamedPdfs(profileId);
 
 	return {
 		profileId,

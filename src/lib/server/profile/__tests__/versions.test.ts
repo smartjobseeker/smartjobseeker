@@ -6,17 +6,38 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockFindFirst, mockFindMany, mockProfileFindFirst, writes, mockRetag } = vi.hoisted(() => ({
+const {
+	mockFindFirst,
+	mockFindMany,
+	mockProfileFindFirst,
+	writes,
+	mockRetag,
+	mockRemoveNamed,
+	mockAnonymity,
+	state
+} = vi.hoisted(() => ({
 	mockFindFirst: vi.fn(),
 	mockFindMany: vi.fn(),
 	mockProfileFindFirst: vi.fn(),
 	writes: [] as { op: string; table: string; values?: Record<string, unknown> }[],
-	mockRetag: vi.fn()
+	mockRetag: vi.fn(),
+	mockRemoveNamed: vi.fn(),
+	mockAnonymity: vi.fn(),
+	state: { inTransaction: false }
 }));
 
 const tableName = (t: unknown) => (t as { __table: string }).__table;
 
 vi.mock('#lib/server/db/index.ts', () => ({
+	inDirectTransaction: async (work: () => Promise<unknown>) => {
+		const outer = state.inTransaction;
+		state.inTransaction = true;
+		try {
+			return await work();
+		} finally {
+			state.inTransaction = outer;
+		}
+	},
 	dbDirect: {
 		query: {
 			profile_versions: { findFirst: mockFindFirst, findMany: mockFindMany },
@@ -54,6 +75,8 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 }));
 
 vi.mock('../version-tags', () => ({ retagVersionSlug: mockRetag }));
+vi.mock('../anonymity', () => ({ holdVersions: vi.fn(), versionAnonymity: mockAnonymity }));
+vi.mock('../stored-version-pdfs', () => ({ removeNamedPdfs: mockRemoveNamed }));
 
 import {
 	createVersion,
@@ -72,6 +95,7 @@ beforeEach(() => {
 	writes.length = 0;
 	mockFindFirst.mockResolvedValue(undefined);
 	mockFindMany.mockResolvedValue([]);
+	mockAnonymity.mockResolvedValue(new Map());
 	mockProfileFindFirst.mockResolvedValue({
 		public_resume_version_id: null,
 		public_cv_version_id: null
@@ -114,6 +138,13 @@ describe('renameVersion', () => {
 		expect(mockRetag).toHaveBeenCalledWith(1, 'frontend', 'full-stack');
 	});
 
+	it('takes down PDFs an earlier version left under the new slug, in the same step', async () => {
+		mockFindFirst.mockResolvedValueOnce(frontend);
+		mockRemoveNamed.mockImplementation(async () => expect(state.inTransaction).toBe(true));
+		await renameVersion(1, 7, { slug: 'full-stack' });
+		expect(mockRemoveNamed).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
 	it('changes only the name when the slug stays', async () => {
 		mockFindFirst.mockResolvedValueOnce(frontend);
 		await renameVersion(1, 7, { name: 'Front' });
@@ -129,6 +160,28 @@ describe('renameVersion', () => {
 });
 
 describe('deleteVersion', () => {
+	it('keeps a version anonymous that was so only through it', async () => {
+		const anonymity = (child: boolean) =>
+			new Map([
+				[8, { slug: 'child', anonymous: child }],
+				[9, { slug: 'other', anonymous: false }]
+			]);
+		mockAnonymity
+			.mockImplementationOnce(async () => {
+				expect(state.inTransaction).toBe(true);
+				return anonymity(true);
+			})
+			.mockResolvedValueOnce(anonymity(false));
+		mockFindFirst
+			.mockResolvedValueOnce(frontend)
+			.mockResolvedValueOnce({ toggles: ['nationality'] });
+
+		await deleteVersion(1, 7);
+
+		const changed = writes.filter((w) => w.op === 'update' && w.table === 'profile_versions');
+		expect(changed.map((w) => w.values)).toEqual([{ toggles: ['nationality', 'anonymous'] }]);
+	});
+
 	it('unpublishes it, unlinks it, and retires its slug into the version named', async () => {
 		mockFindFirst.mockResolvedValueOnce(frontend);
 		mockFindMany.mockResolvedValue([

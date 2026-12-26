@@ -39,9 +39,9 @@ vi.mock('#lib/server/profile/anonymity.ts', () => ({
 }));
 vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({
 	storedPdfs: mocks.stored,
-	removeStoredPdfs: mocks.remove,
-	printAgain: mocks.print
+	removeStoredPdfs: mocks.remove
 }));
+vi.mock('#lib/server/profile/print-again.ts', () => ({ printAgain: mocks.print }));
 
 import { documentActions } from '../document-actions.server';
 

@@ -332,6 +332,7 @@ export async function reapFileRefs(refs: FileRefs): Promise<ReapResult> {
 		mediaUnlinked: 0,
 		failures: []
 	};
+	let returned = false;
 
 	if (refs.fileIds.length > 0) {
 		const notReferenced = await notReferencedCondition();
@@ -356,7 +357,8 @@ export async function reapFileRefs(refs: FileRefs): Promise<ReapResult> {
 
 		// Inside a transaction the bytes wait for its commit, since a rollback
 		// brings the rows back but not the files. The counts then say nothing of
-		// them; one that could not be unlinked is left to the unnamed-upload sweep.
+		// them, so one that could not be unlinked is logged here, and is left to
+		// the unnamed-upload sweep.
 		await afterCommit(async () => {
 			for (const row of rows) {
 				if (!row.filename_disk) continue;
@@ -369,6 +371,9 @@ export async function reapFileRefs(refs: FileRefs): Promise<ReapResult> {
 						error: err instanceof Error ? err.message : String(err)
 					});
 				}
+			}
+			if (returned && result.failures.length > 0) {
+				console.error('[reap] files left behind after a commit:', result.failures);
 			}
 		});
 	}
@@ -385,6 +390,7 @@ export async function reapFileRefs(refs: FileRefs): Promise<ReapResult> {
 		}
 	}
 
+	returned = true;
 	return result;
 }
 

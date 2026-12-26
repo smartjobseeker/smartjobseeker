@@ -9,10 +9,21 @@ const mocks = vi.hoisted(() => ({
 	charge: vi.fn(),
 	complete: vi.fn(),
 	available: 10,
-	requireCredits: vi.fn()
+	requireCredits: vi.fn(),
+	removeNamed: vi.fn(),
+	inTransaction: false
 }));
 
 vi.mock('#lib/server/db/index.ts', () => ({
+	inDirectTransaction: async (work: () => Promise<unknown>) => {
+		const outer = mocks.inTransaction;
+		mocks.inTransaction = true;
+		try {
+			return await work();
+		} finally {
+			mocks.inTransaction = outer;
+		}
+	},
 	dbDirect: {
 		query: {
 			profile_versions: { findFirst: async () => ({ id: 7 }) },
@@ -23,6 +34,9 @@ vi.mock('#lib/server/db/index.ts', () => ({
 vi.mock('../../utils', () => ({ getSelectedProfileId: async () => 12 }));
 vi.mock('#lib/server/profile/generate-version-pdfs.ts', () => ({
 	generateVersionPdfs: mocks.generate
+}));
+vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({
+	removeNamedPdfs: mocks.removeNamed
 }));
 vi.mock('#lib/server/profile/complete-profile.ts', () => ({ loadCompleteProfile: vi.fn() }));
 vi.mock('#lib/server/profile/complete-profile-exports.ts', () => ({
@@ -104,6 +118,12 @@ describe('generating a version’s PDFs', () => {
 
 describe('creating a version', () => {
 	const create = () => actions.create(event({ name: 'Frontend' }));
+
+	it('takes down PDFs that name the applicant under its slug, in the same step', async () => {
+		mocks.removeNamed.mockImplementation(async () => expect(mocks.inTransaction).toBe(true));
+		await create();
+		expect(mocks.removeNamed).toHaveBeenCalledExactlyOnceWith(12);
+	});
 
 	it('costs a credit once its PDFs are made', async () => {
 		expect(await create()).toEqual({ success: true, pdfsNotMade: null });

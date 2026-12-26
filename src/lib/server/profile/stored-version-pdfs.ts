@@ -11,7 +11,6 @@ import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import { files, profile_exports } from '#lib/server/db/schema.ts';
 import { holdVersions, versionAnonymity } from '#lib/server/profile/anonymity.ts';
 import { legacyExportFormat } from '#lib/server/profile/export-files.ts';
-import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
 import { reapFileRefs, type ReapResult } from '#lib/server/uploads/reap.ts';
 
 /** One pair of documents (resume and CV) a version was exported as. */
@@ -65,7 +64,7 @@ export async function storedPdfs(profileId: number, slugs: string[]): Promise<St
  * Take down every stored PDF of these versions, older ones included: the
  * routes serve the newest that is left. They stop being served with the one
  * delete of their rows; the files follow, and one that cannot be removed is
- * logged and left to the orphaned-file sweep. Called in the transaction that
+ * logged (reap.ts) and left to the orphaned-file sweep. Called in the transaction that
  * makes them anonymous, so that neither happens without the other.
  */
 export async function removeStoredPdfs(profileId: number, slugs: string[]): Promise<void> {
@@ -78,30 +77,12 @@ export async function removeStoredPdfs(profileId: number, slugs: string[]): Prom
 	try {
 		// Its own savepoint: in a caller's transaction, a failure here must not
 		// undo the removal.
-		const { failures } = await inDirectTransaction(() =>
+		await inDirectTransaction(() =>
 			reapFileRefs({ fileIds: removed.map(({ fileId }) => fileId), mediaPaths: [] })
 		);
-		if (failures.length > 0) console.error('[stored-version-pdfs] Files left behind:', failures);
 	} catch (err) {
 		console.error('[stored-version-pdfs] Files left behind:', err);
 	}
-}
-
-/**
- * Render these again, one at a time. One that fails is logged and the rest
- * still get their turn. True when none failed.
- */
-export async function printAgain(profileId: number, pdfs: StoredPdfs[]): Promise<boolean> {
-	let allMade = true;
-	for (const { slug, template, locale } of pdfs) {
-		try {
-			await generateVersionPdfs(profileId, slug, template, locale);
-		} catch (err) {
-			allMade = false;
-			console.error('[stored-version-pdfs] PDF render failed for', slug, template, locale, err);
-		}
-	}
-	return allMade;
 }
 
 /** A stored PDF of an anonymous version, made while the version still named its owner. */
@@ -171,10 +152,15 @@ export async function namedPdfs(profileId: number): Promise<NamedPdf[]> {
 }
 
 /**
- * Take those down, and say which they were. All of a profile's or none: unlike
- * removeStoredPdfs, a failure is the caller's to see, who can run it again.
- * A file something else still points at, such as the CV sent with an
- * application, stays (`filesRetained`).
+ * Take those down, and say which they were. For every change that can leave an
+ * anonymous version with PDFs from before it was one: a version tailored again
+ * under the slug a discarded one had, one built on another base, a replaced
+ * profile. Called in the transaction that makes the change.
+ *
+ * All of a profile's or none: unlike removeStoredPdfs, a failure is the
+ * caller's to see, whose change is then undone with it. A file something else
+ * still points at, such as the CV sent with an application, stays
+ * (`filesRetained`).
  */
 export async function removeNamedPdfs(
 	profileId: number

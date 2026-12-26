@@ -89,6 +89,15 @@ vi.mock('drizzle-orm', () => ({
 	sql: Object.assign(() => ({ op: 'sql' }), { raw: () => ({ op: 'sql' }) })
 }));
 
+/** Whose PDFs were looked through for a name, and whether the versions were back by then. */
+const namedPdfsRemoved: { profileId: number; versions: number }[] = [];
+vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({
+	removeNamedPdfs: (profileId: number) => {
+		const versions = inserted.filter((i) => i.table === 'profile_versions').length;
+		namedPdfsRemoved.push({ profileId, versions });
+		return Promise.resolve();
+	}
+}));
 vi.mock('#lib/server/profile/generate-version-pdfs.ts', () => ({
 	generateVersionPdfs: () => Promise.resolve()
 }));
@@ -254,6 +263,15 @@ describe('overwrite import at profile scope', () => {
 		updated.length = 0;
 		for (const table of Object.keys(stored)) delete stored[table];
 		cleared.length = 0;
+		namedPdfsRemoved.length = 0;
+	});
+
+	// The stored PDFs stay, by slug, and the version that has it now may be anonymous.
+	it('takes down the PDFs that name the owner of a version that is anonymous now', async () => {
+		const payload = profileExport() as unknown as { profile: { profile_versions: unknown[] } };
+		payload.profile.profile_versions = [{ slug: 'full-stack', toggles: ['anonymous'] }];
+		await importExportData(payload as never, 'u1', { overwriteProfileId: 1 });
+		expect(namedPdfsRemoved).toEqual([{ profileId: 1, versions: 1 }]);
 	});
 
 	it('keeps the certificate files its payload cannot carry', async () => {

@@ -13,8 +13,7 @@ const mocks = vi.hoisted(() => ({
 	reap: vi.fn(),
 	hold: vi.fn(),
 	versions: new Map<number, { slug: string | null; anonymous: boolean }>(),
-	inTransaction: false,
-	generate: vi.fn()
+	inTransaction: false
 }));
 
 vi.mock('#lib/server/db/index.ts', () => {
@@ -50,17 +49,8 @@ vi.mock('#lib/server/profile/anonymity.ts', () => ({
 	versionAnonymity: async () => mocks.versions
 }));
 vi.mock('#lib/server/uploads/reap.ts', () => ({ reapFileRefs: mocks.reap }));
-vi.mock('#lib/server/profile/generate-version-pdfs.ts', () => ({
-	generateVersionPdfs: mocks.generate
-}));
 
-import {
-	namedPdfs,
-	printAgain,
-	removeNamedPdfs,
-	removeStoredPdfs,
-	storedPdfs
-} from '../stored-version-pdfs';
+import { namedPdfs, removeNamedPdfs, removeStoredPdfs, storedPdfs } from '../stored-version-pdfs';
 
 const params = (at = 0) => new PgDialect().sqlToQuery(mocks.wheres[at] as SQL).params;
 
@@ -75,7 +65,6 @@ beforeEach(() => {
 		[2, { slug: 'backend', anonymous: false }]
 	]);
 	mocks.reap.mockResolvedValue({ failures: [] });
-	mocks.generate.mockResolvedValue(true);
 });
 
 describe('removeStoredPdfs', () => {
@@ -118,23 +107,6 @@ describe('storedPdfs', () => {
 			{ slug: 'full-stack', template: null, locale: null },
 			{ slug: 'full-stack', template: 'acme', locale: 'nl' }
 		]);
-	});
-});
-
-describe('printAgain', () => {
-	const pdfs = [
-		{ slug: 'full-stack', template: null, locale: null },
-		{ slug: 'full-stack', template: 'acme', locale: 'nl' }
-	];
-
-	it('goes on after one that fails, and says one did', async () => {
-		mocks.generate.mockRejectedValueOnce(new Error('no browser'));
-		expect(await printAgain(12, pdfs)).toBe(false);
-		expect(mocks.generate).toHaveBeenLastCalledWith(12, 'full-stack', 'acme', 'nl');
-	});
-
-	it('is true when all are made', async () => {
-		expect(await printAgain(12, pdfs)).toBe(true);
 	});
 });
 

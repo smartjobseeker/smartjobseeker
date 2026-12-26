@@ -2,9 +2,10 @@
  * Turning a tailored version into one of the applicant's own library versions.
  */
 import { and, eq } from 'drizzle-orm';
-import { dbDirect as db } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import { applications, profile_versions } from '#lib/server/db/schema.ts';
 import { isReservedVersionSlug } from '#lib/version-overrides.ts';
+import { removeNamedPdfs } from '../stored-version-pdfs';
 import { retagVersionSlug } from '../version-tags';
 
 /**
@@ -43,23 +44,27 @@ export async function promoteToLibrary(opts: {
 	const slug = await uniqueLibrarySlug(profileId, name);
 	const oldSlug = version.slug;
 
-	await db
-		.update(profile_versions)
-		.set({ application_id: null, slug, name, date_updated: new Date() })
-		.where(eq(profile_versions.id, version.id));
-
-	if (oldSlug && oldSlug !== slug) {
+	await inDirectTransaction(async () => {
 		await db
-			.update(applications)
-			.set({ cv_version_sent: slug, date_updated: new Date() })
-			.where(
-				and(eq(applications.profile_id, profileId), eq(applications.cv_version_sent, oldSlug))
-			);
-		// The other slug-keyed reference. Overrides survive a rename on their own
-		// — they key on the version's id — but item tags name the slug, so a skill
-		// added to this version by tag would drop off it here.
-		await retagVersionSlug(profileId, oldSlug, slug);
-	}
+			.update(profile_versions)
+			.set({ application_id: null, slug, name, date_updated: new Date() })
+			.where(eq(profile_versions.id, version.id));
+
+		if (oldSlug && oldSlug !== slug) {
+			await db
+				.update(applications)
+				.set({ cv_version_sent: slug, date_updated: new Date() })
+				.where(
+					and(eq(applications.profile_id, profileId), eq(applications.cv_version_sent, oldSlug))
+				);
+			// The other slug-keyed reference. Overrides survive a rename on their own
+			// — they key on the version's id — but item tags name the slug, so a skill
+			// added to this version by tag would drop off it here.
+			await retagVersionSlug(profileId, oldSlug, slug);
+		}
+		// An earlier version can have had this slug, and left its PDFs.
+		await removeNamedPdfs(profileId);
+	});
 
 	return { slug, name };
 }

@@ -34,6 +34,7 @@ import {
 import type { ExportedProfile } from './export-profile-json';
 import { freeSlug } from '#lib/server/posts/slug.ts';
 import { generateVersionPdfs } from './generate-version-pdfs';
+import { removeNamedPdfs } from './stored-version-pdfs';
 import { toDateString } from '#lib/tools/date-utils.ts';
 import { asWorkMode } from '#lib/work-mode.ts';
 import {
@@ -638,6 +639,9 @@ async function importInTransaction(
 	}
 
 	if (keptWork) await relinkKeptWork(profileId, keptWork);
+	// The stored PDFs stay with the profile, by slug: a version the archive has as
+	// anonymous finds those of the one it replaced.
+	if (overwriteProfileId) await removeNamedPdfs(profileId);
 
 	return { profileId, profileName: finalName };
 }

@@ -8,8 +8,8 @@ import {
 	generateChargedVersionPdfs,
 	pdfsUnpaid
 } from '#lib/server/profile/charged-version-pdfs.ts';
+import { printAgain } from '#lib/server/profile/print-again.ts';
 import {
-	printAgain,
 	removeStoredPdfs,
 	storedPdfs,
 	type StoredPdfs
@@ -317,9 +317,20 @@ export const actions: Actions = {
 				const changed = [...(await versionAnonymity(profileId))].filter(
 					([versionId, now]) => now.anonymous !== (before.get(versionId)?.anonymous ?? false)
 				);
-				const stored = await storedPdfs(
-					profileId,
-					changed.map(([, now]) => now.slug).filter((slug) => slug !== null)
+				// Stored under the slug each had before this save, and made again under
+				// the one it has now.
+				const slugs = new Map(
+					changed.flatMap(([versionId, now]) =>
+						[before.get(versionId)?.slug, now.slug].flatMap((slug) =>
+							slug && now.slug ? [[slug, now.slug] as const] : []
+						)
+					)
+				);
+				const stored = new Map(
+					(await storedPdfs(profileId, [...slugs.keys()])).map((pdfs) => {
+						const renamed = { ...pdfs, slug: slugs.get(pdfs.slug) ?? pdfs.slug };
+						return [JSON.stringify(renamed), renamed];
+					})
 				);
 				// The stored PDFs of one made anonymous name the applicant, so they go now,
 				// under the slug it had before this save too.
@@ -330,7 +341,7 @@ export const actions: Actions = {
 						.flatMap(([versionId, now]) => [now.slug, before.get(versionId)?.slug])
 						.filter((slug) => typeof slug === 'string')
 				);
-				return stored;
+				return [...stored.values()];
 			});
 		} catch (e) {
 			if (e instanceof VersionError) return fail(400, { error: e.message });

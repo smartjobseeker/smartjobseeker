@@ -10,11 +10,8 @@ import { getSelectedProfileId } from '../../../profile/utils';
 import { getLatestExport } from '#lib/server/profile/export-files.ts';
 import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
 import { holdVersions, isAnonymousVersion } from '#lib/server/profile/anonymity.ts';
-import {
-	printAgain,
-	removeStoredPdfs,
-	storedPdfs
-} from '#lib/server/profile/stored-version-pdfs.ts';
+import { printAgain } from '#lib/server/profile/print-again.ts';
+import { removeStoredPdfs, storedPdfs } from '#lib/server/profile/stored-version-pdfs.ts';
 import { withAnonymous } from '#lib/resume-anonymity.ts';
 import { readSentAs } from './sent-document.server';
 

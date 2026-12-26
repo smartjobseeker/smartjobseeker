@@ -48,11 +48,12 @@ vi.mock('#lib/server/db/index.ts', () => ({
 		insert: vi.fn(() => ({ values: vi.fn().mockResolvedValue(undefined) }))
 	},
 	inDirectTransaction: async (work: () => Promise<unknown>) => {
+		const outer = inTransaction;
 		inTransaction = true;
 		try {
 			return await work();
 		} finally {
-			inTransaction = false;
+			inTransaction = outer;
 		}
 	},
 	queryRaw: vi.fn().mockResolvedValue([]),
@@ -108,6 +109,9 @@ const mockPrintAgain = vi.fn();
 vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({
 	storedPdfs: (...a: unknown[]) => mockStoredPdfs(...a),
 	removeStoredPdfs: (...a: unknown[]) => mockRemoveStoredPdfs(...a),
+	removeNamedPdfs: vi.fn()
+}));
+vi.mock('#lib/server/profile/print-again.ts', () => ({
 	printAgain: (...a: unknown[]) => mockPrintAgain(...a)
 }));
 
@@ -321,6 +325,18 @@ describe('library version editor', () => {
 			anonymity(false, true, 'old-name');
 			await save();
 			expect(mockRemoveStoredPdfs.mock.calls[0][1]).toContain('old-name');
+		});
+
+		it('makes the ones under its old slug again under the new one', async () => {
+			credits = 0;
+			anonymity(false, true, 'old-name');
+			const old = { ...styled, slug: 'old-name' };
+			mockStoredPdfs.mockResolvedValue([{ ...plain, slug: 'old-name' }, old, child]);
+			expect(await save()).toEqual({ success: true, pdfsNotMade: null });
+			expect(mockStoredPdfs).toHaveBeenCalledWith(12, ['old-name', 'frontend', 'frontend-eu']);
+			await vi.waitFor(() =>
+				expect(mockPrintAgain).toHaveBeenCalledWith(12, [plain, styled, child])
+			);
 		});
 
 		it('does all of it without a credit', async () => {
