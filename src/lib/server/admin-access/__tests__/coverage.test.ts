@@ -40,9 +40,13 @@ const ADMIN_AREA = ['(app)/admin/', 'api/admin/'];
  */
 const MOUNTED_OVER = ['(app)/billing/', 'api/billing/', 'api/webhooks/', '(site)/(home)/'];
 
-/** Asking for a flag, by any of the names the code uses for it. */
+/**
+ * Asking for a flag, by any of the names the code uses for it, or handing the
+ * user to a function that asks: the import task rules read the flag themselves
+ * (`lib/server/import-tasks/`), so a route that calls one opens what it opens.
+ */
 const ASKS_FOR_A_FLAG =
-	/\bis_staff\b|\bis_admin\b|\bisStaffViewer\b|\bisStaffUser\b|\brequireStaff\b|\badminUser\b/;
+	/\bis_staff\b|\bis_admin\b|\bisStaffViewer\b|\bisStaffUser\b|\brequireStaff\b|\badminUser\b|\b(?:create|update)ImportTask\(|\bstartImportRun\(/;
 
 /** What the hook's table covers, and what a handler says for itself. */
 const TABLE = 'recorded: STAFF_REACH' as const;
