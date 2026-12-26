@@ -42,4 +42,76 @@ describe('redactSecrets', () => {
 		expect(res.text).toContain('[REDACTED:stripe-key]');
 		expect(res.count).toBe(2);
 	});
+
+	it.each([
+		['a JSON key', '{"password": "hunter2hunter2"}', '{"password": "[REDACTED]"}'],
+		['minified JSON', '{"db":{"api_key":"abcd1234efgh"}}', '{"db":{"api_key":"[REDACTED]"}}'],
+		['a Python dict', "{'secret': 'abcd1234efgh'}", "{'secret': '[REDACTED]'}"],
+		[
+			'a database URL',
+			'DATABASE_URL=postgres://app:s3cr3tpass@db/app',
+			'DATABASE_URL=postgres://app:[REDACTED]@db/app'
+		],
+		[
+			'a bearer header',
+			'Authorization: Bearer abcdefghijklmnopqrstuvwxyz',
+			'Authorization: Bearer [REDACTED]'
+		],
+		[
+			'a basic header in code',
+			`{ 'Authorization': 'Basic dXNlcjpwYXNz' }`,
+			`{ 'Authorization': 'Basic [REDACTED]' }`
+		],
+		['a model key', 'key sk-proj-abc123def456ghi789jkl0', 'key [REDACTED:api-key]'],
+		['a header with dashes', 'x-api-key: abcd1234efgh', 'x-api-key: [REDACTED]']
+	])('redacts %s', (_what, text, expected) => {
+		expect(redactSecrets(text)).toEqual({ text: expected, count: 1 });
+	});
+
+	it.each(['ENCRYPTED PRIVATE KEY', 'PGP PRIVATE KEY BLOCK', 'PRIVATE KEY'])(
+		'redacts a %s',
+		(label) => {
+			const res = redactSecrets(`a\n-----BEGIN ${label}-----\nMIIEabc\n-----END ${label}-----\nb`);
+			expect(res).toEqual({ text: 'a\n[REDACTED:private-key]\nb', count: 1 });
+		}
+	);
+
+	it.each([
+		'author: Alexandria',
+		'https://example.com:8080/docs/@scope/pkg',
+		'class="sk-loading-spinner-container"',
+		'The bearer authentication-mechanism is described below.'
+	])('leaves %s', (text) => {
+		expect(redactSecrets(text)).toEqual({ text, count: 0 });
+	});
+
+	it('counts a secret once, and finds nothing in its own output', () => {
+		const once = redactSecrets('STRIPE_SECRET_KEY=sk_live_' + 'b'.repeat(24));
+		expect(once.count).toBe(1);
+		expect(redactSecrets(once.text)).toEqual({ text: once.text, count: 0 });
+	});
+
+	// Each of these took time by the square of its length, or could have: at this
+	// size the first two would hold the process for minutes.
+	it.each([
+		'eyJ-',
+		'auth',
+		'auth-',
+		'-----BEGIN PRIVATE KEY-----',
+		'xoxb-',
+		'sk-a',
+		'://a:',
+		'bearer ',
+		'authorization: ',
+		'token = ',
+		'token ',
+		'a',
+		' ',
+		'eyJaaaaaaaaaa.'
+	])('reads a megabyte of %j in time', (shape) => {
+		const text = shape.repeat(Math.ceil(1_000_000 / shape.length));
+		const started = performance.now();
+		redactSecrets(text);
+		expect(performance.now() - started).toBeLessThan(2_000);
+	});
 });
