@@ -24,7 +24,10 @@ claude mcp add --transport http smart-job-seeker https://YOUR-ADDRESS/api/mcp
 ```
 
 An app you use stays connected. One that hasn't been used for 90 days has to
-ask you again.
+ask you again. When you connect a website such as Claude or ChatGPT again for the
+same profile, the new connection replaces the old one. Programs on your computer,
+such as Claude Code, get a connection for each time you sign in, so you can use
+them on more than one computer.
 
 ### With a key instead
 
@@ -61,7 +64,8 @@ wait for you too.
 Pending requests and applied changes are on
 **[Recent Changes](/data/ai-changes)**, where most applied changes can be
 undone. Revoke an app any time on [Connected Apps](/data/connected-apps): it
-stops working at once. Each one shows which app last used it, and when.
+stops working at once. Do it there even if you disconnected in the app itself,
+since not every app tells us. Each one shows which app last used it, and when.
 
 ## What it can't do
 

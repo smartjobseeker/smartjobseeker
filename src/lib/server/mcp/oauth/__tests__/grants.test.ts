@@ -9,6 +9,8 @@
 import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { CodeRequest } from '../grants';
+
 type Row = Record<string, unknown>;
 type Test = (row: Row) => boolean;
 type Column = { col: string };
@@ -36,6 +38,10 @@ vi.mock('drizzle-orm', () => ({
 		(a: Column, b: Date): Test =>
 		(row) =>
 			(row[a.col] as Date) < b,
+	inArray:
+		(a: Column, found: { rows: Row[] }): Test =>
+		(row) =>
+			found.rows.some((other) => Object.values(other)[0] === row[a.col]),
 	isNull:
 		(a: Column): Test =>
 		(row) =>
@@ -51,7 +57,14 @@ vi.mock('drizzle-orm', () => ({
 }));
 
 vi.mock('#lib/server/db/schema.ts', () => ({
-	mcp_keys: table('mcp_keys', ['id', 'revoked', 'expires_at']),
+	mcp_keys: table('mcp_keys', [
+		'id',
+		'user_id',
+		'profile_id',
+		'oauth_redirect_host',
+		'revoked',
+		'expires_at'
+	]),
 	mcp_oauth_codes: table('mcp_oauth_codes', [
 		'id',
 		'code_hash',
@@ -62,6 +75,7 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 	mcp_oauth_tokens: table('mcp_oauth_tokens', [
 		'id',
 		'mcp_key_id',
+		'client_id',
 		'access_hash',
 		'access_expires_at',
 		'refresh_hash',
@@ -80,19 +94,17 @@ vi.mock('#lib/server/db/index.ts', () => {
 			from: (t: { __name: string }) => {
 				const read = {
 					innerJoin: () => read,
-					where: (test: Test) => ({
-						limit: async (n: number) =>
-							rows(t)
-								.filter(test)
-								.slice(0, n)
-								.map((row) =>
-									fields
-										? Object.fromEntries(
-												Object.entries(fields).map(([k, { col }]) => [k, row[col]])
-											)
-										: { ...row }
-								)
-					})
+					where: (test: Test) => {
+						const found = rows(t)
+							.filter(test)
+							.map((row) =>
+								fields
+									? Object.fromEntries(Object.entries(fields).map(([k, { col }]) => [k, row[col]]))
+									: { ...row }
+							);
+						// `rows` is for a query used inside another one's condition.
+						return { rows: found, limit: async (n: number) => found.slice(0, n) };
+					}
 				};
 				return read;
 			}
@@ -152,7 +164,7 @@ const verifier = 'v'.repeat(43);
 const redirectUri = 'https://assistant.example/callback';
 const clientId = 'https://assistant.example/client.json';
 
-const allow = () =>
+const allow = (over: Partial<CodeRequest> = {}) =>
 	createAuthorizationCode(
 		{
 			userId: 'user-1',
@@ -162,7 +174,8 @@ const allow = () =>
 			name: 'Assistant',
 			clientId,
 			redirectUri,
-			codeChallenge: createHash('sha256').update(verifier).digest('base64url')
+			codeChallenge: createHash('sha256').update(verifier).digest('base64url'),
+			...over
 		},
 		START
 	);
@@ -170,8 +183,10 @@ const allow = () =>
 const redeem = (code: string, over: Record<string, string> = {}, at = START) =>
 	redeemCode({ code, clientId, redirectUri, verifier, ...over }, at);
 
-async function connect() {
-	const tokens = await redeem((await allow())!);
+async function connect(over: Partial<CodeRequest> = {}) {
+	const code = (await allow(over))!;
+	const { clientId: app = clientId, redirectUri: address = redirectUri } = over;
+	const tokens = await redeem(code, { clientId: app, redirectUri: address });
 	if (!tokens) throw new Error('did not connect');
 	return tokens;
 }
@@ -246,6 +261,60 @@ describe('a code', () => {
 		expect(await redeem(code)).toBeNull();
 		expect(tables.mcp_keys ?? []).toHaveLength(0);
 	});
+});
+
+describe('signing in again', () => {
+	const works = async (tokens: { accessToken: string }) =>
+		(await verifyAccessToken(tokens.accessToken, START)) !== null;
+
+	it('replaces what the same website had on the profile', async () => {
+		const first = await connect({ readScope: 'documents' });
+		const second = await connect();
+		expect(await works(first)).toBe(false);
+		expect(await refreshTokens({ refreshToken: first.refreshToken, clientId }, START)).toBeNull();
+		expect(await works(second)).toBe(true);
+		expect(tables.mcp_keys.map((key) => key.revoked)).toEqual([true, false]);
+	});
+
+	it('replaces nothing when the code is refused', async () => {
+		const first = await connect();
+		expect(await redeem((await allow())!, { verifier: 'w'.repeat(43) })).toBeNull();
+		expect(await works(first)).toBe(true);
+	});
+
+	it.each([
+		['another profile', { profileId: 13 }],
+		['another app on the same site', { clientId: 'https://assistant.example/other.json' }],
+		['the same app at another address', { redirectUri: 'https://elsewhere.example/callback' }]
+	])('leaves %s alone', async (_what, over) => {
+		tables.profiles.push({ ...tables.profiles[0], id: 13 });
+		const first = await connect();
+		await connect(over);
+		expect(await works(first)).toBe(true);
+	});
+
+	it("leaves someone else's connection with the same app alone", async () => {
+		const first = await connect();
+		tables.mcp_keys[0].user_id = 'user-2';
+		await connect();
+		expect(await works(first)).toBe(true);
+	});
+
+	it('leaves a pasted key alone', async () => {
+		tables.mcp_keys = [{ id: 900, user_id: 'user-1', profile_id: 12, revoked: false }];
+		await connect();
+		expect(tables.mcp_keys[0].revoked).toBe(false);
+	});
+
+	it.each(['http://localhost:4100/callback', 'cursor://anysphere.cursor/callback'])(
+		'keeps both for a program on a computer (%s), which may be two computers',
+		async (address) => {
+			const laptop = await connect({ redirectUri: address });
+			const desktop = await connect({ redirectUri: address });
+			expect(await works(laptop)).toBe(true);
+			expect(await works(desktop)).toBe(true);
+		}
+	);
 });
 
 describe('an access token', () => {
