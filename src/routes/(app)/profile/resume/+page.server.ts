@@ -10,8 +10,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { eq, and, asc, inArray, isNull } from 'drizzle-orm';
 import { getSelectedProfileId } from '../utils';
-import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
-import { chargeCredits } from '#lib/server/billing/credits.ts';
+import { generateChargedVersionPdfs } from '#lib/server/profile/charged-version-pdfs.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 import { DEFAULT_TEMPLATE_ID, templateForStorage } from '#lib/resume-templates.ts';
 import { getResumeTemplatesForProfile } from '#lib/server/profile/resume-templates.ts';
@@ -266,8 +265,7 @@ export const actions: Actions = {
 		}
 
 		await requireCredits(user.id, 1);
-		await chargeCredits(user.id, 1, 'pdf_export', 'PDF export');
-		generateVersionPdfs(profileId, slug.trim()).catch(console.error);
+		generateChargedVersionPdfs(user.id, profileId, slug.trim()).catch(console.error);
 
 		return { success: true };
 	},
@@ -299,8 +297,21 @@ export const actions: Actions = {
 		const locale = isKnownLocale(rawLocale) && rawLocale !== BASE_LOCALE ? rawLocale : null;
 
 		await requireCredits(user.id, 1);
-		await chargeCredits(user.id, 1, 'pdf_export', 'PDF export');
-		await generateVersionPdfs(profileId, slug, templateForStorage(templateId), locale);
+		try {
+			const made = await generateChargedVersionPdfs(
+				user.id,
+				profileId,
+				slug,
+				templateForStorage(templateId),
+				locale
+			);
+			if (!made) return fail(400, { error: 'This profile has no address yet' });
+		} catch (err) {
+			console.error('[profile/resume] PDF render failed for', slug, err);
+			return fail(500, {
+				error: "The PDFs couldn't be made, and no credit was used. Try again in a moment."
+			});
+		}
 
 		return { success: true, generatedSlug: slug, template: templateId, locale };
 	},

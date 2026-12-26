@@ -1,0 +1,66 @@
+/**
+ * When a version's PDFs count as made. The caller charges on the answer, and a
+ * page that came back as an error must not be printed over the last good file.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+	profile: null as Record<string, unknown> | null,
+	statuses: [] as number[],
+	store: vi.fn(),
+	close: vi.fn()
+}));
+
+vi.mock('#lib/server/db/index.ts', () => ({
+	dbDirect: { query: { profiles: { findFirst: async () => mocks.profile } } }
+}));
+vi.mock('#lib/server/browser/utils.ts', () => ({
+	launchBrowser: async () => ({
+		newPage: async () => ({
+			setViewportSize: async () => {},
+			evaluate: async () => {},
+			goto: async () => {
+				const status = mocks.statuses.shift() ?? 200;
+				return { ok: () => status < 300, status: () => status };
+			}
+		}),
+		close: mocks.close
+	})
+}));
+vi.mock('#lib/server/profile/render-auth.ts', () => ({ authenticateRenderPage: vi.fn() }));
+vi.mock('#lib/server/profile/anonymity.ts', () => ({ isAnonymousVersion: async () => false }));
+vi.mock('#lib/server/profile/page-breaks.ts', () => ({
+	printKeepingEntriesWhole: async () => Buffer.from('%PDF')
+}));
+vi.mock('#lib/server/profile/exports.ts', () => ({ createProfileExport: mocks.store }));
+vi.mock('#lib/server/utils/export-url-builder.ts', () => ({ buildExportUrl: () => '' }));
+
+import { generateVersionPdfs } from '../generate-version-pdfs';
+
+beforeEach(() => {
+	vi.clearAllMocks();
+	vi.spyOn(console, 'log').mockImplementation(() => {});
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	mocks.profile = { slug: 'alex-morgan', name: 'Alex Morgan', user_id: 'user-1' };
+	mocks.statuses = [];
+});
+
+describe('generateVersionPdfs', () => {
+	it('is true once the resume and the CV are stored', async () => {
+		expect(await generateVersionPdfs(12, 'frontend')).toBe(true);
+		expect(mocks.store.mock.calls.map(([file]) => file.exportType)).toEqual(['resume', 'cv']);
+	});
+
+	it('is false for a profile with no page to print', async () => {
+		mocks.profile = { slug: null, name: 'Alex Morgan', user_id: 'user-1' };
+		expect(await generateVersionPdfs(12, 'frontend')).toBe(false);
+		expect(mocks.store).not.toHaveBeenCalled();
+	});
+
+	it.each([404, 500])('fails on a page that answers %i, and stores nothing', async (status) => {
+		mocks.statuses = [status];
+		await expect(generateVersionPdfs(12, 'frontend')).rejects.toThrow(`answered ${status}`);
+		expect(mocks.store).not.toHaveBeenCalled();
+		expect(mocks.close).toHaveBeenCalledOnce();
+	});
+});

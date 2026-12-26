@@ -4,14 +4,11 @@ import { dbDirect as db, queryRaw, sql } from '#lib/server/db/index.ts';
 import { profile_versions, profile_version_extensions, profiles } from '#lib/server/db/schema.ts';
 import { eq, and, ne, asc, isNull } from 'drizzle-orm';
 import { getSelectedProfileId } from '../../utils';
-import {
-	generateVersionPdfs,
-	regenerateStoredPdfs
-} from '#lib/server/profile/generate-version-pdfs.ts';
+import { generateChargedVersionPdfs } from '#lib/server/profile/charged-version-pdfs.ts';
+import { regenerateStoredPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
 import { anonymityReach, anonymousThrough } from '#lib/server/profile/anonymity.ts';
 import { versionDeleteImpact } from '#lib/server/profile/version-tags.ts';
 import { deleteVersion, renameVersion, VersionError } from '#lib/server/profile/versions.ts';
-import { chargeCredits } from '#lib/server/billing/credits.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 import { buildToggles } from '#lib/resume-contact-fields.ts';
 import { isAnonymous, withAnonymous } from '#lib/resume-anonymity.ts';
@@ -304,11 +301,10 @@ export const actions: Actions = {
 		}
 
 		await requireCredits(user.id, 1);
-		await chargeCredits(user.id, 1, 'pdf_export', 'PDF export');
 		// Turning anonymity on or off changes every document this version prints,
 		// and every one built on it: their stored PDFs are rendered again after
 		// this one, in turn, or they would go on naming the applicant (or not).
-		generateVersionPdfs(profileId, newSlug)
+		generateChargedVersionPdfs(user.id, profileId, newSlug)
 			.then(async () => {
 				if (!anonymityChanged) return;
 				await regenerateStoredPdfs(profileId, await anonymityReach(profileId, id));

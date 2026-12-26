@@ -16,6 +16,7 @@ const mockProfileFindFirst = vi.fn();
 const mockGetSelectedProfileId = vi.fn();
 const mockRetagVersionSlug = vi.fn();
 const mockGenerateVersionPdfs = vi.fn();
+const mockChargeCredits = vi.fn();
 
 /** Every `update(table).set(values)` the action performs, in order. */
 const updates: { table: unknown; values: Record<string, unknown> }[] = [];
@@ -91,7 +92,9 @@ vi.mock('#lib/server/profile/version-tags.ts', () => ({
 	versionDeleteImpact: vi.fn().mockResolvedValue(null)
 }));
 
-vi.mock('#lib/server/billing/credits.ts', () => ({ chargeCredits: vi.fn() }));
+vi.mock('#lib/server/billing/credits.ts', () => ({
+	chargeCredits: (...a: unknown[]) => mockChargeCredits(...a)
+}));
 vi.mock('#lib/server/billing/require-credits.ts', () => ({ requireCredits: vi.fn() }));
 vi.mock('#lib/resume-contact-fields.ts', () => ({ buildToggles: vi.fn(() => []) }));
 vi.mock('#lib/version-overrides.ts', () => ({
@@ -127,7 +130,7 @@ describe('library version editor', () => {
 			public_cv_version_id: null
 		});
 		mockRetagVersionSlug.mockResolvedValue(0);
-		mockGenerateVersionPdfs.mockReturnValue(Promise.resolve());
+		mockGenerateVersionPdfs.mockResolvedValue(true);
 		// Default: the version exists, and no other version claims the new slug.
 		// Looked up twice: by the action, and by the shared rule it calls
 		// (renameVersion, deleteVersion in $lib/server/profile/versions).
@@ -204,6 +207,27 @@ describe('library version editor', () => {
 			expect(mockVersionFindFirst).toHaveBeenCalledTimes(3);
 			expect(mockRetagVersionSlug).not.toHaveBeenCalled();
 			expect(updates.some((u) => tableOf(u) === 'applications')).toBe(false);
+		});
+	});
+
+	describe('the credit for the PDFs a save makes', () => {
+		const save = () => actions.update(createEvent({ slug: 'frontend', name: 'Frontend' }));
+
+		it('is charged once they are made', async () => {
+			await save();
+			await vi.waitFor(() => expect(mockChargeCredits).toHaveBeenCalledOnce());
+			expect(mockChargeCredits.mock.calls[0].slice(0, 3)).toEqual(['user-1', 1, 'pdf_export']);
+			expect(mockChargeCredits.mock.invocationCallOrder[0]).toBeGreaterThan(
+				mockGenerateVersionPdfs.mock.invocationCallOrder[0]
+			);
+		});
+
+		it('is not charged when they fail, and the save stands', async () => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			mockGenerateVersionPdfs.mockRejectedValue(new Error('no browser'));
+			expect(await save()).toEqual({ success: true });
+			await vi.waitFor(() => expect(logged).toHaveBeenCalled());
+			expect(mockChargeCredits).not.toHaveBeenCalled();
 		});
 	});
 

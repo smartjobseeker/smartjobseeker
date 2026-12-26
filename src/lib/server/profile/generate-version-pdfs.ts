@@ -103,12 +103,16 @@ const DOC_TYPES = [
 	{ type: 'cv', display: 'CV' }
 ] as const;
 
+/**
+ * Render and store a version's resume and CV. True once both are; false for a
+ * profile that has no page to print. Anything that goes wrong throws.
+ */
 export async function generateVersionPdfs(
 	profileId: number,
 	versionSlug: string,
 	template: string | null = null,
 	locale: string | null = null
-): Promise<void> {
+): Promise<boolean> {
 	const profile = await db.query.profiles.findFirst({
 		where: eq(profiles.id, profileId),
 		columns: { slug: true, name: true, user_id: true }
@@ -116,12 +120,12 @@ export async function generateVersionPdfs(
 
 	if (!profile?.slug) {
 		console.error(`[generate-version-pdfs] Profile ${profileId} not found or missing slug`);
-		return;
+		return false;
 	}
 
 	if (!profile.user_id) {
 		console.error(`[generate-version-pdfs] Profile ${profileId} has no user_id`);
-		return;
+		return false;
 	}
 
 	// An anonymous document's file name is the first thing its reader sees of it.
@@ -150,10 +154,14 @@ export async function generateVersionPdfs(
 				`[generate-version-pdfs] Generating ${doc.display} PDF for "${versionSlug}"${templateLabel}${localeLabel}...`
 			);
 
-			await page.goto(url, {
+			const response = await page.goto(url, {
 				waitUntil: 'networkidle',
 				timeout: 30000
 			});
+			// An error page prints as well as any other, over the last good file.
+			if (!response?.ok()) {
+				throw new Error(`${doc.display} page answered ${response?.status() ?? 'nothing'}`);
+			}
 
 			await settleForPrint(page);
 
@@ -188,6 +196,7 @@ export async function generateVersionPdfs(
 		}
 
 		console.log(`[generate-version-pdfs] Done generating PDFs for version "${versionSlug}"`);
+		return true;
 	} finally {
 		await context.close();
 	}
