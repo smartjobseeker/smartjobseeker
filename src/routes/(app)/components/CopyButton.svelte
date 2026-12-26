@@ -6,13 +6,16 @@
 		text,
 		size = 'md',
 		label = '',
-		title = 'Copy'
+		title = 'Copy',
+		bordered = false
 	}: {
 		text: string;
 		size?: 'sm' | 'md';
 		label?: string;
 		/** Tooltip — worth overriding when the label alone doesn't say what gets copied. */
 		title?: string;
+		/** With an edge, in a row of small buttons that have one. */
+		bordered?: boolean;
 	} = $props();
 
 	let copied = $state(false);
@@ -35,7 +38,9 @@
 <button
 	type="button"
 	onclick={copy}
-	class="inline-flex items-center gap-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
+	class="inline-flex items-center text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)] {bordered
+		? 'gap-1 rounded border border-[var(--dash-border)] px-2 py-1 hover:bg-[var(--dash-bg)]'
+		: 'gap-1.5'}"
 	title={copied ? 'Copied!' : title}
 >
 	{#key copied}

@@ -641,3 +641,15 @@ describe('ConversationTimeline marks', () => {
 		expect(button('Mark as final')).toBeNull();
 	});
 });
+
+describe('ConversationTimeline copy button', () => {
+	it('copies the version it is under, as plain text', async () => {
+		const writeText = vi.fn(async () => {});
+		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+		renderTimeline([turn({ type: 'manual_edit', content: 'I **led** a team:\n\n- four people' })]);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+		expect(writeText).toHaveBeenCalledWith('I led a team:\n\n- four people');
+		await waitFor(() => expect(screen.getByText('Copied!')).toBeTruthy());
+	});
+});

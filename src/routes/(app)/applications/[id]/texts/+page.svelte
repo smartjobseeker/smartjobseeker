@@ -28,6 +28,7 @@
 	import { LETTER_TYPE_LABELS, letterLabel } from '#lib/texts/letter-label.ts';
 	import TextStatus from '../../components/TextStatus.svelte';
 	import { reloadOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
+	import { copyText } from '#lib/texts/copy-text.ts';
 	import { letterHasMarks, textStatus } from '#lib/texts/text-marks.ts';
 	import { compareTexts, textKey } from '#lib/texts/text-order.ts';
 
@@ -797,7 +798,7 @@
 
 							{#snippet headerActions()}
 								{#if answer}
-									<CopyButton text={answer} size="sm" title="Copy the answer" />
+									<CopyButton text={copyText(answer)} size="sm" title="Copy the answer" />
 								{/if}
 								<button
 									type="button"
