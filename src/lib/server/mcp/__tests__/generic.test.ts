@@ -252,6 +252,17 @@ describe('routing a call', () => {
 		}
 	});
 
+	it('reads an empty "move_to" as none, as clients fill in what is optional', () => {
+		for (const move_to of [null, '', ' ']) {
+			for (const section of ['skill', 'person', 'related_link', 'resume_version']) {
+				const routed = route('delete_entry', { section, entry_id: 1, move_to });
+				expect(routed, section).toMatchObject({ capability: `delete_${section}` });
+				const { args } = routed as { args: Record<string, unknown> };
+				expect(Object.keys(args).join(' '), section).not.toContain('move_to');
+			}
+		}
+	});
+
 	it('takes the other kinds on the delete alone', () => {
 		const edit = route('edit_entry', { section: 'person', entry_id: 7, fields: { name: 'x' } });
 		expect((edit as { error: string }).error).toContain('Unknown section "person"');

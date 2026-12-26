@@ -410,12 +410,12 @@ function routeOtherDelete(
 	const id = args.entry_id ?? args[arg];
 	if (id !== undefined) out[arg] = id;
 
-	if ('move_to' in args && !('move_to' in fields)) {
+	if (given(args.move_to) && !('move_to' in fields)) {
 		return { error: `"move_to" is for a "resume_version" only. No request was made.` };
 	}
 	for (const [name, full] of Object.entries(fields)) {
 		const value = args[name] ?? args[full];
-		if (value !== undefined) out[full] = value;
+		if (given(value)) out[full] = value;
 	}
 
 	return {
@@ -427,6 +427,10 @@ function routeOtherDelete(
 		}
 	};
 }
+
+/** Some clients fill in every optional argument, with null or an empty text. */
+const given = (value: unknown) =>
+	value !== undefined && value !== null && !(typeof value === 'string' && value.trim() === '');
 
 const quoted = (names: string[]) => names.map((name) => `"${name}"`).join(', ');
 
@@ -486,7 +490,7 @@ export function routeGeneric(
 		return { error: `${tool} does not take "${section}". It takes: ${sections.join(', ')}.` };
 	}
 
-	if (verb === 'delete' && 'move_to' in args) {
+	if (verb === 'delete' && given(args.move_to)) {
 		return { error: `"move_to" is for a "resume_version" only. No request was made.` };
 	}
 
