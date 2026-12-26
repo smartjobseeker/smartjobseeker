@@ -43,7 +43,8 @@ export type PublicUrlResult = PublicUrlOk | PublicUrlRejected;
 /**
  * True when `host` is an IP literal inside a range that never belongs to a
  * public job board: loopback, RFC1918, link-local (which covers the cloud
- * metadata endpoint at 169.254.169.254), CGNAT, and their IPv6 equivalents.
+ * metadata endpoint at 169.254.169.254), CGNAT, multicast and reserved ranges,
+ * and their IPv6 equivalents.
  */
 export function isPrivateAddress(host: string): boolean {
 	// IPv6 arrives from `URL` wrapped in brackets.
@@ -51,13 +52,16 @@ export function isPrivateAddress(host: string): boolean {
 
 	const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(bare);
 	if (v4) {
-		const [a, b] = v4.slice(1).map(Number);
+		const [a, b, c] = v4.slice(1).map(Number);
 		if ([a, b].some((n) => n > 255)) return true; // malformed, refuse rather than guess
 		if (a === 0 || a === 10 || a === 127) return true;
 		if (a === 169 && b === 254) return true; // link-local + cloud metadata
 		if (a === 172 && b >= 16 && b <= 31) return true;
 		if (a === 192 && b === 168) return true;
 		if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+		if (a === 192 && b === 0 && c === 0) return true; // protocol assignments
+		if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking, used as a private range
+		if (a >= 224) return true; // multicast, reserved and broadcast
 		return false;
 	}
 
@@ -66,6 +70,8 @@ export function isPrivateAddress(host: string): boolean {
 		if (!groups) return true; // not an address we can read: refuse rather than guess
 		if ((groups[0] & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
 		if ((groups[0] & 0xfe00) === 0xfc00) return true; // unique-local fc00::/7
+		if ((groups[0] & 0xffc0) === 0xfec0) return true; // site-local fec0::/10, retired
+		if ((groups[0] & 0xff00) === 0xff00) return true; // multicast ff00::/8
 
 		// The forms that carry an IPv4 address inside them, each checked as that
 		// address. `URL` writes all of them in hex (`::ffff:10.0.0.1` comes back
@@ -83,6 +89,8 @@ export function isPrivateAddress(host: string): boolean {
 		if (groups[0] === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every((g) => g === 0)) {
 			return embedded(groups[6], groups[7]);
 		}
+		// `64:ff9b:1::/48`, NAT64 for a network's own use.
+		if (groups[0] === 0x64 && groups[1] === 0xff9b && groups[2] === 1) return true;
 		// `2002:AABB:CCDD::/48`, 6to4, routed to the IPv4 address in its prefix.
 		if (groups[0] === 0x2002) return embedded(groups[1], groups[2]);
 		return false;

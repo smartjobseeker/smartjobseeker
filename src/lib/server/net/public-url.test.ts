@@ -71,6 +71,16 @@ describe('checkPublicHttpUrl', () => {
 		}
 	});
 
+	it('rejects the reserved and multicast ranges, and nothing beside them', () => {
+		const reserved = '192.0.0.8 198.18.0.1 198.19.255.1 224.0.0.1 240.0.0.1 255.255.255.255';
+		for (const address of [...reserved.split(' '), 'ff02::1', 'fec0::1', '64:ff9b:1::a00:1']) {
+			expect(isPrivateAddress(address), address).toBe(true);
+		}
+		for (const address of ['192.0.1.8', '198.17.0.1', '198.20.0.1', '223.255.255.1']) {
+			expect(isPrivateAddress(address), address).toBe(false);
+		}
+	});
+
 	it('allows 172.32.x, which is outside the private block', () => {
 		expect(isPublicHttpUrl('http://172.32.0.1/')).toBe(true);
 	});
