@@ -591,7 +591,11 @@ export const mcp_keys = pgTable(
 		/** The one profile this key may read and write. Never inferred at call time. */
 		profile_id: integer().notNull(),
 		name: varchar({ length: 255 }).notNull(),
-		key_hash: varchar({ length: 64 }).notNull(),
+		/**
+		 * SHA-256 of the pasted key. Null on a connection made by signing in: it
+		 * has no key of its own, and `mcp_oauth_tokens` holds what verifies.
+		 */
+		key_hash: varchar({ length: 64 }),
 		/**
 		 * AES-256-GCM, same as `api_keys.key_encrypted` and for the same reason:
 		 * this is pasted into a long-lived client config, and the owner has to be
@@ -640,6 +644,13 @@ export const mcp_keys = pgTable(
 		 */
 		client_name: varchar({ length: 100 }),
 		client_version: varchar({ length: 50 }),
+		/**
+		 * Where the app sent the person back to when it connected by signing in:
+		 * a host (`claude.ai`), or `localhost` for an app on their own computer.
+		 * Null for a pasted key. Unlike `client_name` this was checked, since the
+		 * code that made the connection was delivered there.
+		 */
+		oauth_redirect_host: varchar({ length: 255 }),
 		revoked: boolean().default(false).notNull(),
 		date_created: timestamp({ withTimezone: true, mode: 'date' })
 			.default(sql`CURRENT_TIMESTAMP`)
@@ -659,6 +670,102 @@ export const mcp_keys = pgTable(
 			columns: [table.profile_id],
 			foreignColumns: [profiles.id],
 			name: 'mcp_keys_profile_foreign'
+		}).onDelete('cascade')
+	]
+);
+
+/**
+ * Authorization codes: what an app gets when someone allows it on
+ * `/oauth/authorize`, and trades once for a connection (`mcp/oauth/grants.ts`).
+ *
+ * The person's choices wait here, because there is no `mcp_keys` row until the
+ * app has proved it is the one that asked. Creating it on "Allow" would list an
+ * app that never came back.
+ */
+export const mcp_oauth_codes = pgTable(
+	'mcp_oauth_codes',
+	{
+		id: serial().primaryKey().notNull(),
+		code_hash: varchar({ length: 64 }).notNull(),
+		user_id: text().notNull(),
+		profile_id: integer().notNull(),
+		scope: varchar({ length: 16 }).notNull(),
+		read_scope: varchar({ length: 16 }).notNull(),
+		/** What the connection will be called: the app's own name for itself. */
+		name: varchar({ length: 255 }).notNull(),
+		client_id: text().notNull(),
+		redirect_uri: text().notNull(),
+		/** PKCE, S256. Always there: a request without one is refused. */
+		code_challenge: varchar({ length: 128 }).notNull(),
+		expires_at: timestamp({ withTimezone: true, mode: 'date' }).notNull(),
+		used_at: timestamp({ withTimezone: true, mode: 'date' }),
+		/** The connection it became, so a code presented twice can end it. */
+		mcp_key_id: integer(),
+		date_created: timestamp({ withTimezone: true, mode: 'date' })
+			.default(sql`CURRENT_TIMESTAMP`)
+			.notNull()
+	},
+	(table) => [
+		uniqueIndex('mcp_oauth_codes_code_hash_key').on(table.code_hash),
+		index('mcp_oauth_codes_user_idx').on(table.user_id),
+		index('mcp_oauth_codes_profile_idx').on(table.profile_id),
+		index('mcp_oauth_codes_key_idx').on(table.mcp_key_id),
+		index('mcp_oauth_codes_expires_idx').on(table.expires_at),
+		foreignKey({
+			columns: [table.user_id],
+			foreignColumns: [users.id],
+			name: 'mcp_oauth_codes_user_foreign'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.profile_id],
+			foreignColumns: [profiles.id],
+			name: 'mcp_oauth_codes_profile_foreign'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.mcp_key_id],
+			foreignColumns: [mcp_keys.id],
+			name: 'mcp_oauth_codes_key_foreign'
+		}).onDelete('cascade')
+	]
+);
+
+/**
+ * The tokens of a connection made by signing in: an access token and the
+ * refresh token that replaces both, one row per pair.
+ *
+ * They hold no rights of their own. The `mcp_keys` row does, and it is read on
+ * every call, so revoking the connection ends every token at once and nothing
+ * here has to be found and deleted.
+ *
+ * A row stays after its refresh token is used, until that token would have
+ * expired. That is what tells a stolen copy presented later from a token that
+ * never existed.
+ */
+export const mcp_oauth_tokens = pgTable(
+	'mcp_oauth_tokens',
+	{
+		id: serial().primaryKey().notNull(),
+		mcp_key_id: integer().notNull(),
+		/** The app it was issued to; only that app may refresh it. */
+		client_id: text().notNull(),
+		access_hash: varchar({ length: 64 }).notNull(),
+		access_expires_at: timestamp({ withTimezone: true, mode: 'date' }).notNull(),
+		refresh_hash: varchar({ length: 64 }).notNull(),
+		refresh_expires_at: timestamp({ withTimezone: true, mode: 'date' }).notNull(),
+		refresh_used_at: timestamp({ withTimezone: true, mode: 'date' }),
+		date_created: timestamp({ withTimezone: true, mode: 'date' })
+			.default(sql`CURRENT_TIMESTAMP`)
+			.notNull()
+	},
+	(table) => [
+		uniqueIndex('mcp_oauth_tokens_access_hash_key').on(table.access_hash),
+		uniqueIndex('mcp_oauth_tokens_refresh_hash_key').on(table.refresh_hash),
+		index('mcp_oauth_tokens_key_idx').on(table.mcp_key_id),
+		index('mcp_oauth_tokens_expires_idx').on(table.refresh_expires_at),
+		foreignKey({
+			columns: [table.mcp_key_id],
+			foreignColumns: [mcp_keys.id],
+			name: 'mcp_oauth_tokens_key_foreign'
 		}).onDelete('cascade')
 	]
 );
