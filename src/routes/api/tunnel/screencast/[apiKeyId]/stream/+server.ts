@@ -24,7 +24,7 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 	const everyMs =
 		url.searchParams.get('pace') === 'steer' ? SCREEN_EVERY_MS.steer : SCREEN_EVERY_MS.watch;
 
-	return new Response(screenStream(apiKeyId, { everyMs }), {
+	return new Response(screenStream(apiKeyId, user.id, { everyMs }), {
 		headers: {
 			'Content-Type': 'text/event-stream',
 			'Cache-Control': 'no-cache, no-store',

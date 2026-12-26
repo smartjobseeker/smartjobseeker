@@ -60,6 +60,11 @@ export interface ImportTaskReadinessInput {
 	 */
 	deviceConnected: boolean;
 	/**
+	 * Whether the task names the device it runs on. One that names none runs on
+	 * whichever is connected, so there is nothing to pick for it.
+	 */
+	deviceChosen: boolean;
+	/**
 	 * `job_platforms.fetch_mode`. A `feed` platform's run queries the ATS corpus
 	 * on the worker (planning/ATS-FEEDS.md): no browser, no device, no sign-in,
 	 * so none of those blockers apply to it.
@@ -101,6 +106,24 @@ export function providerRequiresDevice(
 }
 
 /**
+ * Where an import starts, in precedence order: the task's own URL (one the user
+ * pasted, which wins over any form-fill), the platform's search page that the
+ * form-fill flow drives, else the platform's base URL, because a curated-listing
+ * site's landing page *is* the job list.
+ *
+ * The readiness check, the Run button and the scheduler all ask this: a task the
+ * UI calls runnable but the worker then skips is worse than one that never
+ * offered to run.
+ */
+export function importStartUrl(input: {
+	taskSearchUrl: string | null;
+	platformSearchPageUrl?: string | null;
+	platformUrl?: string | null;
+}): string | null {
+	return input.taskSearchUrl || input.platformSearchPageUrl || input.platformUrl || null;
+}
+
+/**
  * The unmet requirements that prevent this task from running, in fix-priority
  * order. Empty array ⇒ the task is runnable.
  */
@@ -127,14 +150,9 @@ export function computeImportTaskBlockers(input: ImportTaskReadinessInput): Impo
 		return blockers;
 	}
 
-	// Same precedence the worker and the run endpoint use to pick a starting
-	// page. Keep the three in step: a task the UI calls runnable but the worker
-	// then skips is worse than a task that never offered to run.
 	if (input.fetchMode === 'feed') return blockers;
 
-	const effectiveSearchUrl =
-		input.taskSearchUrl || input.platformSearchPageUrl || input.platformUrl;
-	if (!effectiveSearchUrl) {
+	if (!importStartUrl(input)) {
 		blockers.push({
 			key: 'search_url',
 			title: 'No search URL',
@@ -150,8 +168,9 @@ export function computeImportTaskBlockers(input: ImportTaskReadinessInput): Impo
 		blockers.push({
 			key: 'device',
 			title: 'No browser device connected',
-			detail:
-				'This import runs on your own browser. Connect the desktop app or a self-hosted device, then pick it for this task.'
+			detail: input.deviceChosen
+				? "The device picked for this task isn't connected. Turn it on, or pick another one on the task's page."
+				: 'This import runs on your own browser. Connect the desktop app or a self-hosted device, and it runs there.'
 		});
 	}
 

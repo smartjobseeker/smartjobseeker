@@ -56,6 +56,8 @@ vi.mock('#lib/server/db/index.ts', () => {
 const engine = vi.hoisted(() => ({
 	ensureBaselineVersion: vi.fn(),
 	readVersion: vi.fn(),
+	reopenFinal: vi.fn(),
+	restoreFinal: vi.fn(),
 	scoreVersionUse: vi.fn(),
 	syncLiveText: vi.fn()
 }));
@@ -226,7 +228,7 @@ describe('markLoggedEmailSent', () => {
 		await markLoggedEmailSent(3, logged);
 		expect(updates.map((u) => u.values)).toEqual([
 			{ sent_on: '2026-12-01' },
-			{ final: false },
+			{ final: false, was_final: false },
 			{ final: true }
 		]);
 	});
@@ -249,7 +251,7 @@ describe('markVersion', () => {
 		expect(await markVersion(QUESTION_VERSIONS, 7, 5, 'final', null)).toBe(true);
 		expect(updates.map((u) => u.values)).toEqual([
 			{ undecided: false },
-			{ final: false },
+			{ final: false, was_final: false },
 			{ final: true }
 		]);
 		expect(engine.syncLiveText).toHaveBeenCalledWith(QUESTION_VERSIONS, 7);
@@ -271,14 +273,17 @@ describe('markVersion', () => {
 	it('stops a version waiting once it is accepted, and moves the text', async () => {
 		await markVersion(LETTER_VERSIONS, 3, 2, 'accepted', 'v1');
 		expect(updates.map((u) => u.values)).toEqual([{ undecided: false }, { waiting: false }]);
+		// A version that was final before it no longer is.
+		expect(engine.reopenFinal).toHaveBeenCalledWith(LETTER_VERSIONS, 3, 2);
 		expect(engine.syncLiveText).toHaveBeenCalledWith(LETTER_VERSIONS, 3);
 	});
 
-	it('settles the assistant’s later versions with the one chosen, not a connected app’s', async () => {
-		await markVersion(LETTER_VERSIONS, 3, 2, 'accepted', 'v1');
+	it('settles the later versions with the one chosen', async () => {
+		await markVersion(LETTER_VERSIONS, 3, 2, 'final', 'v1');
 		const { sql, params } = new PgDialect().sqlToQuery(conditions[0] as SQL);
-		expect(sql).toMatch(/"id" = \$2 or \(.*"id" > \$3 and .*"source" <> \$4\)/);
-		expect(params).toEqual([3, 2, 2, 'agent_revision']);
+		expect(sql).toMatch(/"id" >= \$2/);
+		expect(params).toEqual([3, 2]);
+		expect(engine.reopenFinal).not.toHaveBeenCalled();
 	});
 
 	it('takes the day it was sent, and settles nothing when a mark goes', async () => {
@@ -286,7 +291,7 @@ describe('markVersion', () => {
 		expect(updates.at(-1)?.values).toEqual({ sent_on: '2026-12-20' });
 		updates.length = 0;
 		await markVersion(LETTER_VERSIONS, 3, 2, 'draft', 'v1');
-		expect(updates.map((u) => u.values)).toEqual([{ final: false }]);
+		expect(updates.map((u) => u.values)).toEqual([{ final: false, was_final: false }]);
 	});
 
 	it('lets go of the logged entry when an email was not sent after all', async () => {
@@ -326,6 +331,8 @@ describe('unuseVersion', () => {
 		expect(updates).toEqual([
 			{ table: 'letter_versions', values: { waiting: true, undecided: true } }
 		]);
+		// What was final before it is again.
+		expect(engine.restoreFinal).toHaveBeenCalledWith(LETTER_VERSIONS, 3);
 		// Emptied: the letter may have said nothing before it.
 		expect(engine.syncLiveText).toHaveBeenCalledWith(LETTER_VERSIONS, 3, { emptied: true });
 	});

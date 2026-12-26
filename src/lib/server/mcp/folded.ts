@@ -45,7 +45,9 @@ import { textFieldNames } from '#lib/server/ai-chat/text-version-capabilities.ts
 import { LINK_SUBJECT_KINDS } from '#lib/server/profile/related-links.ts';
 import { PROFILE_RESOURCES } from '#lib/server/profile/resources.ts';
 import { TEXT_KINDS, TEXT_KIND_NAMES } from '#lib/server/texts/profile-texts.ts';
+import { OTHER_DELETES } from './generic';
 import type { ToolAnnotations } from './tiers';
+import { UPLOAD_KINDS } from './upload-kinds';
 
 export const FOLDED_TOOL_NAMES = [
 	'add_text_version',
@@ -224,8 +226,28 @@ function membersOf(fold: Fold, capabilities: readonly Capability[]): Member[] {
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/**
+ * Each name the generic list leaves out, with the tool that stands in for it:
+ * the folds here, the deletes `delete_entry` takes beside the sections, and the
+ * three upload links.
+ */
+const STANDS_IN = new Map<string, { tool: string; selector: string; value: string }>([
+	...[...FOLD_BY_CAPABILITY].map(
+		([name, { fold, member }]) =>
+			[name, { tool: fold.name, selector: fold.selector, value: member.value }] as const
+	),
+	...Object.entries(OTHER_DELETES).map(
+		([value, { capability }]) =>
+			[capability as string, { tool: 'delete_entry', selector: 'section', value }] as const
+	),
+	...Object.entries(UPLOAD_KINDS).map(
+		([value, name]) =>
+			[name as string, { tool: 'request_upload', selector: 'kind', value }] as const
+	)
+]);
+
 const MEMBER_NAME = new RegExp(
-	`\\b(${[...FOLD_BY_CAPABILITY.keys()]
+	`\\b(${[...STANDS_IN.keys()]
 		// Longest first, so a name that begins another is not taken for it.
 		.sort((a, b) => b.length - a.length)
 		.map(escaped)
@@ -252,10 +274,9 @@ const EVERY_KIND =
  */
 export function namingFolded(text: string, bare = false): string {
 	let out = text.replace(MEMBER_NAME, (name) => {
-		const found = FOLD_BY_CAPABILITY.get(name);
+		const found = STANDS_IN.get(name);
 		if (!found) return name;
-		const { fold, member } = found;
-		return bare ? fold.name : `${fold.name} (${fold.selector} "${member.value}")`;
+		return bare ? found.tool : `${found.tool} (${found.selector} "${found.value}")`;
 	});
 	for (const fold of FOLDS) out = out.replaceAll(fold.placeholder, fold.name);
 	return out.replace(EVERY_KIND, '$1');

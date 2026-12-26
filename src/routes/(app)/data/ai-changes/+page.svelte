@@ -29,6 +29,7 @@
 		shrinkage,
 		summarizeValue,
 		type AnalysedChange,
+		type ChangeFact,
 		type ChangePicture,
 		type FieldChange,
 		type OrderGroup
@@ -57,6 +58,7 @@
 	const opensInPlace = (change: FieldChange) =>
 		!change.order &&
 		!change.pictures &&
+		!change.facts &&
 		isLong(change) &&
 		change.from.length <= OPEN_DIFF_MAX_CHARS &&
 		change.to.length <= OPEN_DIFF_MAX_CHARS;
@@ -189,6 +191,8 @@
 					{:else if change.order}
 						<!-- A reorder adds and removes nothing, so it reads as its list. -->
 						{@render orderList(change.order)}
+					{:else if change.facts}
+						{@render factList(change.facts)}
 					{:else if inPlace.includes(change)}
 						{@render textDiff(analyseChanges([change])[0])}
 					{:else}
@@ -402,6 +406,16 @@
 	</div>
 {/snippet}
 
+<!-- One of several things a change does (an import it starts), point by point. -->
+{#snippet factList(facts: ChangeFact[])}
+	<dl class="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
+		{#each facts as fact, i (i)}
+			<dt class="text-[var(--dash-text-muted)]">{fact.label}</dt>
+			<dd class="min-w-0">{fact.value}</dd>
+		{/each}
+	</dl>
+{/snippet}
+
 <!--
 	The top of a card: what the change does, and under it the entry it does it
 	to. The title is the capability's, written for the chat, where "Correct this
@@ -613,7 +627,7 @@
 
 	{#if form?.error}
 		<p
-			class="rounded-lg border p-3 text-sm"
+			class="rounded-lg border p-3 text-sm whitespace-pre-line"
 			style="background-color: var(--dash-error-light); border-color: var(--dash-error); color: var(--dash-error);"
 		>
 			{form.error}
@@ -768,6 +782,10 @@
 							</span>
 						{/if}
 					</div>
+
+					{#if entry.report}
+						<p class="mt-3 text-sm whitespace-pre-line">{entry.report}</p>
+					{/if}
 
 					{#if entry.changes.length > 0}
 						{@render changeList(entry.changes, false)}

@@ -109,6 +109,10 @@ export function describeChangeLines(change: ProposedChange): string[] {
 		]);
 	}
 
+	if (change.facts) {
+		return [`${label}:`, ...change.facts.map((fact) => `    ${fact.label}: ${fact.value}`)];
+	}
+
 	const wasEmpty = from === EMPTY;
 	const isEmpty = to === EMPTY;
 

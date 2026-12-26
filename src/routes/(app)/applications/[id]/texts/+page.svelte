@@ -27,6 +27,8 @@
 	import EntryMeta from '../../../profile/components/EntryMeta.svelte';
 	import { LETTER_TYPE_LABELS, letterLabel } from '#lib/texts/letter-label.ts';
 	import TextStatus from '../../components/TextStatus.svelte';
+	import { reloadOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
+	import { copyText } from '#lib/texts/copy-text.ts';
 	import { letterHasMarks, textStatus } from '#lib/texts/text-marks.ts';
 	import { compareTexts, textKey } from '#lib/texts/text-order.ts';
 
@@ -41,6 +43,9 @@
 	let showAddQuestion = $state(false);
 	let showAddMenu = $state(false);
 	let reorderMode = $state(false);
+
+	// The order being dragged is built from `data`.
+	reloadOnAppliedChange(() => reorderMode);
 
 	// Add form states
 	let newQuestion = $state('');
@@ -793,7 +798,7 @@
 
 							{#snippet headerActions()}
 								{#if answer}
-									<CopyButton text={answer} size="sm" title="Copy the answer" />
+									<CopyButton text={copyText(answer)} size="sm" title="Copy the answer" />
 								{/if}
 								<button
 									type="button"

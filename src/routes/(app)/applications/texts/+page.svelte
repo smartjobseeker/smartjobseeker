@@ -18,6 +18,7 @@
 	import EntryMeta from '../../profile/components/EntryMeta.svelte';
 	import FilterTabs from '../../components/FilterTabs.svelte';
 	import TextStatus from '../components/TextStatus.svelte';
+	import { reloadOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { letterHasMarks, textStatus } from '#lib/texts/text-marks.ts';
 	import { letterLabel } from '#lib/texts/letter-label.ts';
 
@@ -25,6 +26,8 @@
 
 	let items = $derived(data.items);
 	let currentType = $derived(data.currentType);
+
+	reloadOnAppliedChange();
 
 	const typeFilters = [
 		{ value: 'all', label: 'All', icon: faLayerGroup },

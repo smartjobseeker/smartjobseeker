@@ -533,7 +533,7 @@ describe('a payload someone wrote by hand', () => {
 		);
 		expect(updated.filter((row) => row.table === 'letter_versions')).toEqual([
 			{ table: 'letter_versions', values: { sent_on: '2026-12-01' } },
-			{ table: 'letter_versions', values: { final: false } },
+			{ table: 'letter_versions', values: { final: false, was_final: false } },
 			{ table: 'letter_versions', values: { final: true } }
 		]);
 

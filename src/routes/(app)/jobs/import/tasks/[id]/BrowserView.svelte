@@ -4,6 +4,8 @@
 	import BrowserLogs from './BrowserLogs.svelte';
 	import InterventionControls from './InterventionControls.svelte';
 	import LiveScreen from './LiveScreen.svelte';
+	import TakeOver from './TakeOver.svelte';
+	import { takeOverOffer, type TakeOverOffer } from './take-over';
 	import { browserInput } from './browser-input.svelte';
 	import type { InterventionProps } from './intervention';
 	import type { TimeStyle } from './run-format';
@@ -41,7 +43,12 @@
 	}: {
 		open: boolean;
 		searchTask: { id: number; sjsbrowser_api_key: number | null };
-		preferredDevice: { apiKeyId: number; apiKeyName: string } | null;
+		preferredDevice: {
+			apiKeyId: number;
+			apiKeyName: string;
+			isShared: boolean;
+			ownerOnly?: boolean;
+		} | null;
 		isTunnelMode: boolean;
 		localVncUrl: string | null;
 		isDemo: boolean;
@@ -81,9 +88,12 @@
 	let vncUrl = $state<string | null>(null);
 	let vncError = $state<string | null>(null);
 	let vncConnecting = $state(false);
+	/** Somebody else has the browser, and this user may end that. */
+	let vncTakeOver = $state<TakeOverOffer | null>(null);
 
 	async function startVnc() {
 		vncError = null;
+		vncTakeOver = null;
 		vncConnecting = true;
 
 		try {
@@ -96,13 +106,19 @@
 				vncError = 'No connected device to drive VNC against';
 				return;
 			}
-			const res = await fetch(`/api/tunnel/vnc/${targetApiKeyId}`, { method: 'POST' });
+			const res = await fetch(`/api/tunnel/vnc/${targetApiKeyId}`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				// Whose browser to open: the device keeps one per profile.
+				body: JSON.stringify({ taskId: searchTask.id })
+			});
 			if (!res.ok) {
 				const err = await res.json().catch(() => ({
 					message: 'Failed to start VNC'
 				}));
 				stopVnc();
 				vncError = err.message || err.error || 'Failed to start VNC';
+				vncTakeOver = takeOverOffer(err);
 				return;
 			}
 
@@ -135,10 +151,19 @@
 	// (the $effect below), and one picture at a time from the refresh button.
 	let screenshotSrc = $state<string | null>(null);
 	let screenshotLoading = $state(false);
+	let takenBack = $state(false);
 
 	function showScreenshot(src: string) {
 		if (screenshotSrc?.startsWith('blob:')) URL.revokeObjectURL(screenshotSrc);
 		screenshotSrc = src;
+		screenshotLoading = false;
+	}
+
+	/** Nothing of this user's is open on the device, or it is not connected. */
+	function showNothing(byOwner: boolean) {
+		takenBack = byOwner;
+		if (screenshotSrc?.startsWith('blob:')) URL.revokeObjectURL(screenshotSrc);
+		screenshotSrc = null;
 		screenshotLoading = false;
 	}
 
@@ -177,6 +202,12 @@
 	const screenApiKeyId = $derived(
 		searchTask.sjsbrowser_api_key ?? preferredDevice?.apiKeyId ?? null
 	);
+	/** Somebody else's device, which shows its browser to nobody but them. */
+	const ownersEyesOnly = $derived(
+		!!preferredDevice?.isShared &&
+			!!preferredDevice.ownerOnly &&
+			preferredDevice.apiKeyId === screenApiKeyId
+	);
 	$effect(() => {
 		const apiKeyId = screenApiKeyId;
 		if (!(open && isTunnelMode && browserViewMode === 'screenshot' && apiKeyId)) return;
@@ -184,7 +215,7 @@
 		untrack(() => {
 			screenshotLoading = !screenshotSrc;
 		});
-		return followScreen(apiKeyId, steer, showScreenshot);
+		return followScreen(apiKeyId, steer, showScreenshot, showNothing);
 	});
 
 	onDestroy(() => {
@@ -414,9 +445,24 @@
 									icon={faCamera}
 									class="mb-2 h-6 w-6 text-[var(--dash-text-muted)]"
 								/>
-								<p class="text-sm text-[var(--dash-text-muted)]">No screenshot available</p>
+								<p class="text-sm text-[var(--dash-text-muted)]">
+									{#if takenBack}
+										The owner of this device took the browser back
+									{:else if ownersEyesOnly}
+										Only the owner of this device can see its browser
+									{:else}
+										Nothing of yours is open in this browser
+									{/if}
+								</p>
 								<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-									Make sure a device is connected
+									{#if ownersEyesOnly}
+										Your import does run on it. If it waits for something in the browser, ask the
+										owner to do it there.
+									{:else if isDemo}
+										You see it here while your import runs
+									{:else}
+										You see it here while your import runs. To open it yourself, choose Interactive.
+									{/if}
 								</p>
 							</div>
 						</div>
@@ -434,7 +480,8 @@
 					<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
 						<div class="text-center">
 							<Spinner size="w-6 h-6" color="var(--dash-text-muted)" class="mb-2" />
-							<p class="text-sm text-[var(--dash-text-muted)]">Connecting to browser...</p>
+							<p class="text-sm text-[var(--dash-text-muted)]">Opening your browser...</p>
+							<p class="mt-1 text-xs text-[var(--dash-text-muted)]">This can take half a minute</p>
 						</div>
 					</div>
 				{:else if localVncUrl}
@@ -452,9 +499,18 @@
 								<p class="text-sm text-[var(--dash-error)]">
 									{vncError}
 								</p>
-								<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-									Check that the device is connected
-								</p>
+								{#if vncTakeOver}
+									<div class="mt-2">
+										<TakeOver
+											offer={vncTakeOver}
+											onfree={startVnc}
+											onrefused={(message, offer) => {
+												vncError = message;
+												vncTakeOver = offer;
+											}}
+										/>
+									</div>
+								{/if}
 							{:else}
 								<p class="text-sm text-[var(--dash-text-muted)]">Browser running on your device</p>
 								<p class="mt-1 text-xs text-[var(--dash-text-muted)]">

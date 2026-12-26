@@ -214,3 +214,20 @@ describe('describeChangeLines', () => {
 		]);
 	});
 });
+
+describe('a change with facts', () => {
+	it('is listed point by point under the thing it is about', () => {
+		expect(
+			describeChangeLines({
+				field: 'task.1',
+				label: 'Example Board: react',
+				from: '—',
+				to: 'Keywords: react; Runs: Once now',
+				facts: [
+					{ label: 'Keywords', value: 'react' },
+					{ label: 'Runs', value: 'Once now' }
+				]
+			})
+		).toEqual(['Example Board: react:', '    Keywords: react', '    Runs: Once now']);
+	});
+});

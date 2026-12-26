@@ -14,7 +14,12 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { PgDialect, QueryBuilder } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
 
-const { mockFindMany } = vi.hoisted(() => ({ mockFindMany: vi.fn() }));
+const { mockFindMany, endDeviceUse } = vi.hoisted(() => ({
+	mockFindMany: vi.fn(),
+	endDeviceUse: vi.fn()
+}));
+
+vi.mock('#lib/server/device-use.ts', () => ({ endDeviceUse }));
 
 /** Every update issued, as (table name, values, rendered where). */
 const updates: { table: string; values: Record<string, unknown>; where: string }[] = [];
@@ -27,8 +32,13 @@ vi.mock('#lib/server/db/index.ts', async () => {
 		dbDirect: {
 			query: { demo_links: { findMany: mockFindMany } },
 			// Deletes are the access half and already covered by the link flip;
-			// swallow them so the test speaks only about the spend half.
-			delete: () => ({ where: async () => ({ rowCount: 0 }) }),
+			// swallowed, but for the shares that went, whose turns end.
+			delete: () => ({
+				where: () =>
+					Object.assign(Promise.resolve({ rowCount: 0 }), {
+						returning: async () => [{ apiKeyId: 12, userId: 'demo-user-1' }]
+					})
+			}),
 			// Real query builder, so `inArray(col, <subquery>)` renders as it would
 			// in production instead of against a hand-made stand-in.
 			select: (cols: Record<string, unknown>) => qb.select(cols as never),
@@ -76,6 +86,12 @@ describe('cleanupExpiredDemoLinks', () => {
 		expect(result.usersDeactivated).toBe(1);
 		// The match settings are left as they are.
 		expect(updates.find((u) => u.table === 'match_config')).toBeUndefined();
+	});
+
+	it('cuts the demo off the devices it was shown', async () => {
+		mockFindMany.mockResolvedValue([STALE_LINK]);
+		await cleanupExpiredDemoLinks();
+		expect(endDeviceUse).toHaveBeenCalledWith(12, 'demo-user-1');
 	});
 
 	// A key authenticates on its own token, so dropping the sessions and

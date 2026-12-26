@@ -130,6 +130,11 @@
 		}
 	});
 	const { versions, turns, view, editing, deletes } = timeline;
+
+	/** What the page scrolls to. */
+	function holdLastEntry(el: HTMLElement) {
+		turns.lastEntryEl = el;
+	}
 </script>
 
 {#if generating}
@@ -144,18 +149,23 @@
 	</div>
 {/if}
 
-{#if versions.newerDraft}
-	<p class="text-sm text-[var(--dash-text-secondary)]">
-		Version {versions.newerDraft.text} is {versions.newerDraft.mark}, so that is your {applyNoun} now.
-		Version {versions.newerDraft.draft}
-		is a newer draft.
-	</p>
-{:else if versions.waiting.length && versions.live}
+{#if versions.waiting.length && versions.live}
 	<p class="text-sm text-[var(--dash-text-secondary)]">
 		{versions.writer} wrote version {versions.entryVersionNums[
 			versions.indexOf({ id: Math.max(...versions.waiting) })
 		]}. Your {applyNoun}
 		is still version {versions.entryVersionNums[versions.indexOf(versions.live)]} until you use it.
+	</p>
+{:else if versions.newerDraft}
+	<p class="text-sm text-[var(--dash-text-secondary)]">
+		Version {versions.newerDraft.text} is {versions.newerDraft.mark}, so that is your {applyNoun} now.
+		Version {versions.newerDraft.draft}
+		is a newer draft.
+	</p>
+{:else if versions.reopened}
+	<p class="text-sm text-[var(--dash-text-secondary)]">
+		Version {versions.reopened.was} was final. Your {applyNoun} is version {versions.reopened.now} now,
+		a draft until you mark it as final.
 	</p>
 {/if}
 
@@ -202,23 +212,16 @@
 	<div class="space-y-3">
 		{#each conversation as entry, i (i)}
 			{#if !view.collapsed || i >= editing.firstShown || versions.alwaysShown(entry)}
-				{#if i === conversation.length - 1}
-					<div bind:this={turns.lastEntryEl} class="scroll-mt-16">
-						<TimelineEntry
-							{timeline}
-							{entry}
-							versionNum={versions.entryVersionNums[i]}
-							entryIndex={i}
-						/>
-					</div>
-				{:else}
+				<!-- The same element for every entry. In a branch of its own the last one was
+				     mounted again when another arrived, and an edit of it lost what was typed. -->
+				<div class="scroll-mt-16" {@attach i === conversation.length - 1 && holdLastEntry}>
 					<TimelineEntry
 						{timeline}
 						{entry}
 						versionNum={versions.entryVersionNums[i]}
 						entryIndex={i}
 					/>
-				{/if}
+				</div>
 			{/if}
 		{/each}
 	</div>

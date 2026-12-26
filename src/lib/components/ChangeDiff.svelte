@@ -37,9 +37,9 @@
 
 	// Not a reorder's: its names joined into one string are long, but the list
 	// its surface renders is already the whole of it. A change to pictures is
-	// shown as the pictures, for the same reason.
+	// shown as the pictures, and one with facts as those, for the same reason.
 	const longChanges = $derived(
-		changes.filter((change) => !change.order && !change.pictures && isLong(change))
+		changes.filter((change) => !change.order && !change.pictures && !change.facts && isLong(change))
 	);
 
 	// Only while expanded, and only the long ones: see `analyseChanges`. A page

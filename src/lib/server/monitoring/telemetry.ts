@@ -55,15 +55,15 @@ export type { ProcessComponent } from './sentry';
 export type { LangfuseObservationType } from '@langfuse/tracing';
 
 /** Which sampling rate a trace falls under. It rides in the context `startTrace` sets up. */
-export type SampleGroup = 'matcher' | 'default';
+export type SampleGroup = 'matcher' | 'import' | 'default';
 
 /**
  * The share of traces kept, per environment and group; a group not listed keeps
- * everything. The matcher is most of the volume and the least interesting call
- * by call, so it is the one sampled.
+ * everything. The matcher and, on development, the job imports are most of the
+ * volume and the least interesting call by call, so they are the ones sampled.
  */
 const SAMPLE_RATES: Record<string, Partial<Record<SampleGroup, number>>> = {
-	development: { matcher: 0.25 },
+	development: { matcher: 0.25, import: 0.25 },
 	preview: { matcher: 0.05 },
 	production: { matcher: 0.05 }
 };

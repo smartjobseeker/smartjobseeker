@@ -4,6 +4,7 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { formatRunTime } from './run-format';
 	import type { PageData } from './$types';
+	import { scheduleWords } from '#lib/import-tasks/schedule-words.ts';
 	import { faCalendar } from '@fortawesome/free-solid-svg-icons';
 
 	let {
@@ -18,19 +19,6 @@
 </script>
 
 {#if searchTask.schedule_interval_hours}
-	{@const intervalDays = searchTask.schedule_interval_hours / 24}
-	{@const freqLabel =
-		intervalDays >= 14
-			? `every ${intervalDays / 7} weeks`
-			: intervalDays >= 7
-				? 'every week'
-				: intervalDays > 1
-					? `every ${intervalDays} days`
-					: 'every day'}
-	{@const prefHour = searchTask.schedule_preferred_hour ?? 9}
-	{@const ampm = prefHour < 12 ? 'AM' : 'PM'}
-	{@const at = searchTask.job_platform?.fetch_mode === 'feed' ? 'at' : 'around'}
-	{@const h12 = prefHour === 0 ? 12 : prefHour > 12 ? prefHour - 12 : prefHour}
 	<div class="mt-4 space-y-1.5">
 		<h3 class="text-xs font-medium tracking-wide text-[var(--dash-text-secondary)] uppercase">
 			Schedule
@@ -39,11 +27,11 @@
 			<div class="flex items-center gap-2">
 				<FontAwesomeIcon icon={faCalendar} class="h-3 w-3" />
 				<span>
-					Auto-runs {freqLabel}
-					{at}
-					{h12}:00 {ampm}{userTimezone
-						? ` (${userTimezone.split('/').pop()?.replace(/_/g, ' ')})`
-						: ''}
+					Auto-runs {scheduleWords(
+						searchTask.schedule_interval_hours,
+						searchTask.schedule_preferred_hour ?? 9,
+						searchTask.job_platform?.fetch_mode === 'feed'
+					)}{userTimezone ? ` (${userTimezone.split('/').pop()?.replace(/_/g, ' ')})` : ''}
 				</span>
 			</div>
 			{#if searchTask.next_scheduled_run}

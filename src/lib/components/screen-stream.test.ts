@@ -9,6 +9,10 @@ class FakeSource {
 	onopen: (() => void) | null = null;
 	onmessage: ((e: { data: string }) => void) | null = null;
 	onerror: (() => void) | null = null;
+	readonly named: Record<string, (e: { data: string }) => void> = {};
+	addEventListener(name: string, listener: (e: { data: string }) => void) {
+		this.named[name] = listener;
+	}
 	constructor(readonly url: string) {
 		FakeSource.all.push(this);
 	}
@@ -58,6 +62,15 @@ describe('followScreen', () => {
 		expect(FakeSource.all[0].url).toBe('/api/tunnel/screencast/7/stream?pace=steer');
 		FakeSource.all[0].onmessage?.({ data: 'QQ==' });
 		expect(frames).toEqual(['data:image/jpeg;base64,QQ==']);
+		stop();
+	});
+
+	it('passes on that there is nothing to show', () => {
+		const onNothing = vi.fn();
+		const stop = followScreen(7, false, () => {}, onNothing);
+		FakeSource.all[0].named.nothing({ data: '' });
+		FakeSource.all[0].named.nothing({ data: 'taken-back' });
+		expect(onNothing.mock.calls).toEqual([[false], [true]]);
 		stop();
 	});
 

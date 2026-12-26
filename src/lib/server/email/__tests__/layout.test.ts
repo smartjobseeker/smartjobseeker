@@ -11,7 +11,7 @@ vi.mock('#lib/tools/get-env.ts', () => ({
 }));
 
 import { appLink, button, card, details, linkify, mailHtml, panel } from '../layout';
-import { htmlToText } from '../plain-text';
+import { htmlToText } from '#lib/utils/html-to-text.ts';
 
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
 

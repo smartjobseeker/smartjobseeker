@@ -24,6 +24,7 @@ import { isVersionCapability } from '../version-capabilities';
 import { isBasicInfoCapability } from '../basic-info-capability';
 import { isRelatedLinkCapability } from '../related-link-capabilities';
 import { isPeopleCapability } from '../people-capabilities';
+import { isImportTaskCapability } from '../import-task-capabilities';
 
 let applicationRow: unknown = null;
 let jobRow: unknown = null;
@@ -1595,7 +1596,7 @@ describe('the registry as a whole', () => {
 		// An entry's related-link verbs are out on the same terms: MCP only, and
 		// `resolve` answers null for every page (related-link-capabilities.ts).
 		// Added here they measured 26,610. The people verbs likewise
-		// (people-capabilities.ts).
+		// (people-capabilities.ts), and the import tasks (import-task-capabilities.ts).
 		const live = (Object.keys(CAPABILITIES) as Capability[])
 			.filter(
 				(capability) =>
@@ -1610,6 +1611,7 @@ describe('the registry as a whole', () => {
 					!isBasicInfoCapability(capability) &&
 					!isRelatedLinkCapability(capability) &&
 					!isPeopleCapability(capability) &&
+					!isImportTaskCapability(capability) &&
 					capability !== 'add_jobs'
 			)
 			.map((capability) => ({ capability, targets: [{ id: 1, label: 'x' }], current: {} }));

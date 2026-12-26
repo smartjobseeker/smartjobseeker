@@ -60,12 +60,16 @@ import {
 	PROFILE_ID_PROPERTY,
 	RATIONALE_PROPERTY
 } from './tools/types';
+import { IMPORT_TASKS_PAGE } from '#lib/server/ai-chat/import-task-fields.ts';
+import { START_IMPORT_TASKS } from '#lib/server/ai-chat/start-import-capability.ts';
+import { AGENT_GUIDE_SLUGS, JOB_SEARCH_SETUP } from './agent-guides';
 import { READ_TOOLS, DOCUMENT_TOOLS, readTools } from './tools/read-tools';
 import { renderVersions, MCP_CAPABILITIES, writeToolsFor } from './tools/write-tools';
 import {
 	uploadTool,
 	imageUploadTool,
 	jobsUploadTool,
+	requestUploadTool,
 	setUpBrowserTool,
 	listDevicesTool
 } from './tools/upload-tools';
@@ -113,7 +117,9 @@ export async function toolsFor(
 	).map((name) =>
 		name === 'read_profile_section' && generic
 			? genericSectionRead(scope !== 'read')
-			: readTools[name]
+			: name === 'read_guide' && scope !== 'read'
+				? guideForAgents()
+				: readTools[name]
 	);
 
 	if (scope === 'read') return generic ? tools.map(namingListed) : tools;
@@ -132,9 +138,7 @@ export async function toolsFor(
 					versions
 				)
 			: []),
-		uploadTool,
-		imageUploadTool,
-		jobsUploadTool,
+		...(generic ? [requestUploadTool] : [uploadTool, imageUploadTool, jobsUploadTool]),
 		setUpBrowserTool,
 		listDevicesTool,
 		// The per-section list takes the paragraphs every add, edit, tag, reorder and
@@ -153,6 +157,22 @@ export async function toolsFor(
 	// on, as one each (folded.ts), and every description naming the tools this
 	// list has.
 	return generic ? foldTools(listed, MCP_CAPABILITIES).map(namingListed) : listed;
+}
+
+/** `read_guide` for a key that can change things: with the agent's own guides (agent-guides.ts). */
+function guideForAgents(): McpTool {
+	const tool = readTools.read_guide;
+	const { section } = tool.inputSchema.properties as Record<string, { enum: string[] }>;
+	return {
+		...tool,
+		description:
+			`${tool.description}\n\n` +
+			`"${JOB_SEARCH_SETUP}" is written for you: read it before you set up job imports for them.`,
+		inputSchema: {
+			...tool.inputSchema,
+			properties: { section: { ...section, enum: [...section.enum, ...AGENT_GUIDE_SLUGS] } }
+		}
+	};
 }
 
 /**
@@ -210,7 +230,11 @@ export const CHAT_HELD_BACK_READS = [
 	'list_pending_changes',
 	// The library is read to name a picture to a project's picture verbs, and
 	// the chat is offered none of them (project-image-capabilities.ts).
-	'list_media'
+	'list_media',
+	// Import tasks have a form of their own, and the chat's room for tools is
+	// short (planning/IMPORT-TASKS-MCP.md).
+	'list_job_platforms',
+	'list_import_tasks'
 ] as const;
 
 /**
@@ -232,7 +256,7 @@ export function withoutProfileId(tool: McpTool): McpTool {
 }
 
 /**
- * The read tools as the chat binds them: twelve of the sixteen, without
+ * The read tools as the chat binds them: twelve of the eighteen, without
  * `profile_id`, and naming the size the chat reads at where a description
  * names the server's, so the model expects the slice it gets.
  */
@@ -258,6 +282,9 @@ export function pageFor(capability: Capability): { name: string; path: string } 
 	// Without this the applied-result has no "remove it again from…" line, which
 	// is the only thing that tells the applicant where a wrong row went.
 	if (capability === 'add_application') return APPLICATION_COLLECTION;
+	if (capability === 'add_import_task' || capability === START_IMPORT_TASKS) {
+		return IMPORT_TASKS_PAGE;
+	}
 	// Versions are made, renamed and deleted on one page, with no section.
 	if (isVersionCapability(capability)) return RESUME_VERSIONS_PAGE;
 	// The settings row has a page and no section, so `sectionFor` cannot find it

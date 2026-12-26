@@ -17,6 +17,7 @@
 	import EntryMeta from '../../components/EntryMeta.svelte';
 	import ConfirmModal from '../../components/ConfirmModal.svelte';
 	import { goto, refreshAll } from '$app/navigation';
+	import { reloadOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { resolve } from '$app/paths';
 
 	/**
@@ -96,6 +97,9 @@
 
 	// --- Reorder mode ---
 	let reorderMode = $state(false);
+
+	// The order being dragged is built from `data`.
+	reloadOnAppliedChange(() => reorderMode);
 	let reorderSaving = $state(false);
 	interface DndItem {
 		id: string;

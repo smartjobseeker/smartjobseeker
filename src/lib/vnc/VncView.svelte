@@ -19,6 +19,7 @@ It fills its parent, which sets the size.
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faPaste, faRotateRight } from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
+	import { VIEW_TAKEN_BACK } from './close-codes.ts';
 	import { clipboardShortcut, fromCutText, isMacPlatform, toCutText } from './clipboard.ts';
 
 	interface Props {
@@ -128,7 +129,16 @@ It fills its parent, which sets the size.
 		const { default: RFBClient } = await import('@novnc/novnc');
 		if (mine !== attempt || !screen) return;
 
-		const client = new RFBClient(screen, websocketUrl(target), {
+		// Made here and handed over, because noVNC does not pass on why the server
+		// closed it. The listener comes before noVNC's own, so the reason is known
+		// when noVNC says it is disconnected.
+		const socket = new WebSocket(websocketUrl(target));
+		let takenBack = false;
+		socket.addEventListener('close', (e) => {
+			takenBack = e.code === VIEW_TAKEN_BACK;
+		});
+
+		const client = new RFBClient(screen, socket, {
 			shared: true,
 			credentials: knownPassword !== undefined ? { password: knownPassword } : undefined
 		});
@@ -158,7 +168,9 @@ It fills its parent, which sets the size.
 			if (status === 'password') return;
 			const clean = (e as CustomEvent<{ clean: boolean }>).detail?.clean;
 			status = 'closed';
-			problem = clean ? 'The browser view was closed.' : 'The connection to the browser was lost.';
+			if (takenBack) problem = 'The owner of this device took the browser back.';
+			else if (clean) problem = 'The browser view was closed.';
+			else problem = 'The connection to the browser was lost.';
 		});
 		client.addEventListener('clipboard', (e) => {
 			if (rfb !== client) return;

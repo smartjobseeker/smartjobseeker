@@ -255,7 +255,7 @@ function linksNote(section: string): string {
 	return (
 		`\n\nEach entry's "related_links" are pages about it that are not its own site, ` +
 		`each with a note saying what it is. add_${section}_related_link adds one; ` +
-		`edit_related_link and delete_related_link take a "link_id".`
+		`its "link_id" is how edit_related_link and delete_related_link name it.`
 	);
 }
 
@@ -432,9 +432,8 @@ export async function listMedia(key: ReadActor): Promise<ToolResult> {
 		mediaUsage(key.profileId)
 	]);
 	if (items.length === 0) {
-		return ok(`Their media library is empty. request_image_upload puts a picture into it.`, {
-			media: []
-		});
+		const empty = `Their media library is empty. request_image_upload puts a picture into it.`;
+		return ok(key.listing === 'generic' ? namingFolded(empty) : empty, { media: [] });
 	}
 
 	const byItem = usesByItem(uses);

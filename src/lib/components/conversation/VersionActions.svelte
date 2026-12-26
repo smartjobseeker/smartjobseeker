@@ -6,6 +6,9 @@
 	 * its tooltip and its accessible name.
 	 */
 	import Spinner from '#lib/components/Spinner.svelte';
+	import { copyText } from '#lib/texts/copy-text.ts';
+	// The app shell's own button, beside the ones ConversationTimeline takes from there.
+	import CopyButton from '../../../routes/(app)/components/CopyButton.svelte';
 	import DeleteActions from './DeleteActions.svelte';
 	import MarkButton from './MarkButton.svelte';
 	import type { ConversationEntry } from '#lib/server/ai-chat/entity-versions.ts';
@@ -83,6 +86,13 @@
 			</button>
 		{/if}
 	{/if}
+	<CopyButton
+		text={copyText(entry.content ?? '')}
+		size="sm"
+		label="Copy"
+		title="Copy the text of this version"
+		bordered
+	/>
 	<DeleteActions {timeline} {entry} {entryIndex} />
 	{#if host.onMarkVersion}
 		<div class="ml-auto flex flex-wrap items-center gap-1.5 max-sm:gap-2">

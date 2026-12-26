@@ -5,7 +5,7 @@
  * there in full: a reset link cut at its `?` is a link that does not work.
  */
 import { describe, expect, it } from 'vitest';
-import { decodeEntities, htmlToText } from '../plain-text';
+import { decodeEntities, htmlToText } from './html-to-text.ts';
 
 describe('htmlToText', () => {
 	it('keeps paragraphs and headings apart and drops the indentation of the source', () => {

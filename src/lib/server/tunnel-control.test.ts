@@ -7,9 +7,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getEnv } from '#lib/tools/get-env.ts';
 import {
+	endDeviceTurn,
 	isTunnelControlCaller,
 	TUNNEL_CONTROL_HEADER,
+	TUNNEL_PROFILE_HEADER,
+	TUNNEL_USER_HEADER,
 	tunnelControlFetch,
+	tunnelControlFetchAs,
 	tunnelControlToken,
 	tunnelControlUrl
 } from './tunnel-control';
@@ -92,5 +96,35 @@ describe('tunnelControlFetch', () => {
 		const headers = new Headers(init?.headers);
 		expect(headers.get(TUNNEL_CONTROL_HEADER)).toBe(tunnelControlToken());
 		expect(headers.get('content-type')).toBe('application/json');
+	});
+});
+
+describe('asking for one person', () => {
+	it('names the person and the profile, and is signed as the app', async () => {
+		const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{}'));
+		vi.stubGlobal('fetch', fetchMock);
+
+		await tunnelControlFetchAs({ userId: 'user-1', profileId: 5 }, '/vnc-token/7', {
+			method: 'POST'
+		});
+		await tunnelControlFetchAs({ userId: 'user-1' }, '/screencast/7/frame');
+
+		const [opening, watching] = fetchMock.mock.calls.map(([, init]) => new Headers(init?.headers));
+		expect(opening.get(TUNNEL_USER_HEADER)).toBe('user-1');
+		expect(opening.get(TUNNEL_PROFILE_HEADER)).toBe('5');
+		expect(opening.get(TUNNEL_CONTROL_HEADER)).toBe(tunnelControlToken());
+		expect(watching.get(TUNNEL_USER_HEADER)).toBe('user-1');
+		expect(watching.has(TUNNEL_PROFILE_HEADER)).toBe(false);
+	});
+
+	it('ends their turn without failing when the tunnel server is down', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => {
+				throw new Error('connection refused');
+			})
+		);
+		await expect(endDeviceTurn(7, 'user-1')).resolves.toBeUndefined();
 	});
 });

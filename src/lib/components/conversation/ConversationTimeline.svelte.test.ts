@@ -6,15 +6,17 @@
  * and a connected app's writes are all `agent_revision`. Both were labelled
  * "revised" on a first version, with nothing before it to revise.
  */
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import type { ComponentProps } from 'svelte';
+import { tick, type ComponentProps } from 'svelte';
 import ConversationTimeline from './ConversationTimeline.svelte';
+import { live } from '#lib/components/live-updates.svelte.ts';
 import { draftServer } from '#lib/texts/__tests__/draft-server.ts';
 import type { ConversationEntry, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
 
 // Scrolling to the latest turn after a navigation; there is no router here.
-vi.mock('$app/navigation', () => ({ afterNavigate: () => {}, refreshAll: async () => {} }));
+const refreshAll = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('$app/navigation', () => ({ afterNavigate: () => {}, refreshAll }));
 
 // The clock and timezone the applicant chose, as the `(app)` layout loads them.
 vi.mock('$app/state', () => ({
@@ -176,6 +178,55 @@ describe('ConversationTimeline versions written elsewhere', () => {
 
 		expect(diff()?.textContent).toContain('six');
 		expect(screen.getAllByRole('button', { name: 'Hide changes' }).length).toBeGreaterThan(0);
+	});
+
+	describe('when the live stamp says an agent wrote', () => {
+		const stamp = (applied: string) => {
+			live.stamp = { unread: 0, notifications: '', changes: null, applied, printed: null };
+		};
+		beforeEach(() => {
+			stamp('1');
+			refreshAll.mockClear();
+		});
+		afterEach(() => {
+			live.stamp = null;
+		});
+
+		it('reloads, also in the middle of an edit, which stays', async () => {
+			const first = turn({ type: 'manual_edit', content: 'I led a team of four.' });
+			const { rerender } = renderTimeline([first], { onMarkVersion: vi.fn() });
+			await tick();
+			expect(refreshAll).not.toHaveBeenCalled();
+			await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+			const editor = await waitFor(() => {
+				const found = document.querySelector('[contenteditable="true"]');
+				expect(found).toBeTruthy();
+				return found;
+			});
+
+			stamp('2');
+			await waitFor(() => expect(refreshAll).toHaveBeenCalledTimes(1));
+			const theirs = { type: 'agent_revision' as const, waiting: true, undecided: true };
+			await rerender({
+				conversation: [first, turn({ ...theirs, content: 'I led a team of six.' })]
+			});
+			expect(screen.getByText('Waiting for you')).toBeTruthy();
+			// The same editor, not one that starts from the version again.
+			expect(document.querySelector('[contenteditable="true"]') === editor).toBe(true);
+		});
+
+		it('waits for a turn, which reloads by itself', async () => {
+			let done = () => {};
+			const onMarkVersion = vi.fn(() => new Promise<void>((resolve) => (done = resolve)));
+			renderTimeline([turn({ type: 'manual_edit', content: 'I led a team.' })], { onMarkVersion });
+			await fireEvent.click(screen.getByRole('button', { name: 'Mark as final' }));
+
+			stamp('2');
+			await tick();
+			expect(refreshAll).not.toHaveBeenCalled();
+			done();
+			await waitFor(() => expect(refreshAll).toHaveBeenCalledTimes(1));
+		});
 	});
 
 	it('does not open the diffs of another text opened on the same page', async () => {
@@ -540,13 +591,30 @@ describe('ConversationTimeline marks', () => {
 		expect(button('Save')).toBeTruthy();
 	});
 
-	it('does not offer "Use" beside a final text, which only a new final changes', () => {
-		renderTimeline(marked({ final: true }, { type: 'agent_revision', waiting: true }), {
-			onMarkVersion: vi.fn()
-		});
+	it('offers "Use" beside a final text, which stays the text until then', () => {
+		const theirs = { type: 'agent_revision' as const, waiting: true, undecided: true };
+		renderTimeline(marked({ final: true }, theirs), { onMarkVersion: vi.fn() });
+		expect(button('Use as answer')).toBeTruthy();
+		expect(screen.getByText(/Your answer is still version 1 until you use it/)).toBeTruthy();
+	});
+
+	it('does not offer "Use" beside a sent text, which only a new final changes', () => {
+		const theirs = { type: 'agent_revision' as const, waiting: true, undecided: true };
+		renderTimeline(marked({ sentOn: '2026-12-24' }, theirs), { onMarkVersion: vi.fn() });
 		expect(button('Use as answer')).toBeNull();
 		expect(button('Mark as final')).toBeTruthy();
-		expect(screen.getByText(/Version 1 is final, so that is your answer now/)).toBeTruthy();
+		expect(screen.getByText(/Version 1 is sent, so that is your answer now/)).toBeTruthy();
+	});
+
+	it('says that a text is a draft again once the user went on after a final version', () => {
+		const said = () => screen.queryByText(/Version 1 was final\. Your answer is version 2 now/);
+		const { unmount } = renderTimeline(marked({ wasFinal: true }, {}), { onMarkVersion: vi.fn() });
+		expect(said()).toBeTruthy();
+		expect(screen.queryByText('Final')).toBeNull();
+		unmount();
+
+		renderTimeline(marked({ wasFinal: true }, { final: true }), { onMarkVersion: vi.fn() });
+		expect(said()).toBeNull();
 	});
 
 	it('keeps a sent version: no delete from there back, and an edit is added after it', async () => {
@@ -571,5 +639,17 @@ describe('ConversationTimeline marks', () => {
 		});
 		expect(screen.getByText('In use')).toBeTruthy();
 		expect(button('Mark as final')).toBeNull();
+	});
+});
+
+describe('ConversationTimeline copy button', () => {
+	it('copies the version it is under, as plain text', async () => {
+		const writeText = vi.fn(async () => {});
+		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+		renderTimeline([turn({ type: 'manual_edit', content: 'I **led** a team:\n\n- four people' })]);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+		expect(writeText).toHaveBeenCalledWith('I led a team:\n\n- four people');
+		await waitFor(() => expect(screen.getByText('Copied!')).toBeTruthy());
 	});
 });

@@ -8,6 +8,8 @@ import { eq, and } from 'drizzle-orm';
 import { profiles } from '#lib/server/db/schema.ts';
 import { isStaffViewer } from '#lib/server/auth/guards.ts';
 
+export { DEMO_ADDRESS_REFUSED, isDemoAccount } from './demo-account.ts';
+
 /**
  * Require authenticated user from locals, or throw 401.
  */
@@ -33,20 +35,6 @@ export function refuseDemoBrowserControl(user: object): void {
 	if ((user as { is_demo?: boolean }).is_demo) {
 		error(403, "Interactive control isn't available in demo mode");
 	}
-}
-
-export const DEMO_ADDRESS_REFUSED =
-	"A demo can't use a site or a web address of its own. Pick a site from the list.";
-
-/**
- * Whether this is a demo account, which may not say what address an import
- * opens: the same browser as above goes there, signed in as its owner, and the
- * demo watches. Checking the host would not help, since the job sites are where
- * the owner is signed in. So a demo keeps the addresses it was given and the
- * ones of the published sites, and everything that stores one asks this.
- */
-export function isDemoAccount(user: object): boolean {
-	return !!(user as { is_demo?: boolean | null }).is_demo;
 }
 
 /**

@@ -25,7 +25,8 @@ An Import Task is a saved job-board search that SJS runs for you, in your own
 browser or on a device shared with you ([Devices & sharing](/guide/devices)).
 Add them on [Job Import](/jobs/import). On boards that need a login, you sign in
 once and the browser remembers it. Put the tasks you rely on **on a schedule**
-and new jobs arrive by themselves.
+and new jobs arrive by themselves. If you use an AI app such as Claude, it can [set
+them up with you](/guide/connected-apps).
 
 ## 3. Read your top matches first
 

@@ -9,7 +9,20 @@ export interface DeviceStatus {
 	clientVersion: string;
 	/** The image under it, which only moves on a pull. See staleImage(). */
 	imageVersion?: string;
+	/** It can't keep people apart, or not yet, so nobody else is given its browser. */
+	ownerOnly?: boolean;
+	/** It runs the desktop app, not the browser image. */
+	desktop?: boolean;
 }
+
+/** What the device's owner is told when nobody else is given its browser. */
+export function ownerOnlyNote(status: Pick<DeviceStatus, 'ownerOnly' | 'desktop'>): string | null {
+	if (!status.ownerOnly) return null;
+	return status.desktop
+		? "Only you can see this browser. People you share it with can import on it, but if a site asks them to sign in or prove they're human, you have to do that here."
+		: "Only you can open this browser. People you share it with can import on it, and can open it once you've updated its image.";
+}
+
 export interface PreferredDevice extends DeviceStatus {
 	isShared: boolean;
 	ownerLabel: string | null;

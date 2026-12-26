@@ -22,6 +22,7 @@ import { isTextCommitCapability } from '#lib/server/ai-chat/text-commit-capabili
 import { projectImageAlwaysAsks } from '#lib/server/ai-chat/project-image-capabilities.ts';
 import { relatedLinkAlwaysAsks } from '#lib/server/ai-chat/related-link-capabilities.ts';
 import { peopleAlwaysAsks } from '#lib/server/ai-chat/people-capabilities.ts';
+import { START_IMPORT_TASKS } from '#lib/server/ai-chat/start-import-capability.ts';
 import {
 	TEXT_CREATE_CAPABILITY_NAMES,
 	isTextCreateCapability,
@@ -67,6 +68,7 @@ import { type McpTool, PROFILE_ID_PROPERTY, RATIONALE_PROPERTY } from './types';
 const CREATE_CAPABILITY_NAMES: Capability[] = [
 	'add_application',
 	'add_jobs',
+	'add_import_task',
 	...TEXT_CREATE_CAPABILITY_NAMES.filter((capability) => !targetingFor(capability))
 ];
 
@@ -92,6 +94,8 @@ export const MCP_CAPABILITIES: Capability[] = [
 	...REORDER_CAPABILITY_NAMES,
 	...DELETE_CAPABILITY_NAMES,
 	...TAG_CAPABILITY_NAMES,
+	// On the profile, and named by none of the groups above: it takes several tasks.
+	START_IMPORT_TASKS,
 	// The other three version verbs name a version by id, so they are in
 	// ENTITY_CAPABILITY_NAMES with their targeting; making one names none.
 	'add_resume_version'
@@ -389,6 +393,7 @@ export function writeTool(
 		projectImageAlwaysAsks(capability) ||
 		relatedLinkAlwaysAsks(capability) ||
 		peopleAlwaysAsks(capability) ||
+		capability === START_IMPORT_TASKS ||
 		(isVersionCapability(capability) && capability !== 'add_resume_version');
 
 	const properties: Record<string, unknown> = { profile_id: PROFILE_ID_PROPERTY };

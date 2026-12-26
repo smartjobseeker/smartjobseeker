@@ -603,6 +603,8 @@ export const letter_versions = pgTable(
 		user_request: text(),
 		/** The version the applicant is satisfied with, one per text. */
 		final: boolean().default(false).notNull(),
+		/** It was final until the applicant wrote or used a later one, which is a draft again. */
+		was_final: boolean().default(false).notNull(),
 		/** The day this version went out. Kept when a later one is written. */
 		sent_on: date(),
 		/**
@@ -650,6 +652,8 @@ export const question_versions = pgTable(
 		user_request: text(),
 		/** The version the applicant is satisfied with, one per text. */
 		final: boolean().default(false).notNull(),
+		/** It was final until the applicant wrote or used a later one, which is a draft again. */
+		was_final: boolean().default(false).notNull(),
 		/** The day this version went out. Kept when a later one is written. */
 		sent_on: date(),
 		/**

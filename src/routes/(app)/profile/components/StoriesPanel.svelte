@@ -22,6 +22,7 @@
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faChevronRight, faLink, faPlus } from '@fortawesome/free-solid-svg-icons';
+	import { reloadOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import { storyCategoryLabel } from '#lib/interview/story-categories.ts';
 
 	export interface StoryRow {
@@ -66,6 +67,8 @@
 		work_experience_project: 'work_experience_project_id',
 		side_project: 'side_project_id'
 	} as const;
+
+	reloadOnAppliedChange();
 
 	let error = $state<string | null>(null);
 

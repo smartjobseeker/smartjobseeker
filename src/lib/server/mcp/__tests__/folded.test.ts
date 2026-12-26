@@ -192,6 +192,12 @@ describe('text that names a per-kind tool', () => {
 		expect(namingFolded('Write it with add_letter_version afterwards.')).toBe(
 			'Write it with add_text_version (kind "letter") afterwards.'
 		);
+		expect(namingFolded('To take them off, use delete_person.')).toBe(
+			'To take them off, use delete_entry (section "person").'
+		);
+		expect(namingFolded('Call request_jobs_upload first.')).toBe(
+			'Call request_upload (kind "jobs") first.'
+		);
 		expect(namingFolded('add_work_experience_project_related_link adds one')).toBe(
 			'add_related_link (section "work_experience_project") adds one'
 		);

@@ -1,4 +1,4 @@
-import { deserialize } from '$app/forms';
+import { deserialize, type ActionResult } from '$app/forms';
 import { refreshAll } from '$app/navigation';
 import type { DeleteScope, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
 import type { VersionMark } from '#lib/texts/text-marks.ts';
@@ -40,6 +40,12 @@ export interface TextEditorOptions {
 /** A step the server refused for what the text looks like now, which the page may not show yet. */
 class OutOfDateError extends Error {}
 
+/** Why a form action did not save, for the user: what it said, or that it didn't work. */
+export function saveProblem(result: ActionResult | null): string {
+	const reason = result?.type === 'failure' ? result.data?.error : null;
+	return typeof reason === 'string' ? reason : "That change couldn't be saved. Please try again.";
+}
+
 export function textEditor(options: TextEditorOptions) {
 	const { ensureExists = async () => options.id() } = options;
 
@@ -70,9 +76,8 @@ export function textEditor(options: TextEditorOptions) {
 			.then(deserialize)
 			.catch(() => null);
 		if (result?.type !== 'success') {
-			const reason = result?.type === 'failure' ? result.data?.error : null;
 			throw new (result?.type === 'failure' && result.status === 409 ? OutOfDateError : Error)(
-				typeof reason === 'string' ? reason : "That change couldn't be saved. Please try again."
+				saveProblem(result)
 			);
 		}
 	}

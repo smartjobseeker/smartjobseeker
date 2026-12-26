@@ -33,13 +33,16 @@ vi.mock('#lib/server/db/index.ts', () => {
 	};
 });
 vi.mock('#lib/server/demo/run-cap.ts', () => ({ takeDemoRun: mocks.take }));
-vi.mock('#lib/server/billing/require-credits.ts', () => ({ requireCredits: vi.fn() }));
+vi.mock('#lib/server/billing/credits.ts', () => ({
+	getBalance: async () => ({ available: 1000 }),
+	outOfCreditsMessage: () => ''
+}));
 vi.mock('#lib/server/sjs-browser-status.ts', () => ({
 	getDeviceById: vi.fn(),
 	getPreferredDevice: vi.fn()
 }));
 vi.mock('#lib/server/device-rate-budget.ts', () => ({ checkDeviceRateBudget: vi.fn() }));
-vi.mock('#lib/server/queue/index.ts', () => ({
+vi.mock('#lib/server/queue/scraper-queue.ts', () => ({
 	addScrapeJob: mocks.addScrapeJob,
 	getActiveJobForSearch: async () => null,
 	getWaitingJobForSearch: async () => null,

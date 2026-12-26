@@ -97,12 +97,20 @@ function resolveQueue(fetchMode?: string | null): Queue<ScrapeJobData, ScrapeJob
 /**
  * Add a scrape job to the appropriate queue based on the platform's fetch mode
  */
-export async function addScrapeJob(data: ScrapeJobData, options?: { priority?: number }) {
+export async function addScrapeJob(
+	data: ScrapeJobData,
+	options?: {
+		priority?: number;
+		/** How long it waits before it may start, in ms. */
+		delay?: number;
+	}
+) {
 	const queue = resolveQueue(data.fetchMode);
 	const jobId = `scrape-${data.searchTaskId}-${data.runId}`;
 	return queue.add('scrape', data, {
 		jobId,
-		priority: options?.priority
+		priority: options?.priority,
+		delay: options?.delay
 	});
 }
 

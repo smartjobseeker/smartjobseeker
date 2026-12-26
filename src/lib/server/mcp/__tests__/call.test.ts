@@ -857,6 +857,28 @@ describe("an entry's related links", () => {
 		expect(result.structuredContent?.review_at).toMatch(/#request-101$/);
 	});
 
+	it('removes one through delete_entry, and answers in the words of that call', async () => {
+		const asked = await callTool(
+			'delete_entry',
+			{ profile_id: 12, section: 'related_link', entry_id: 72, rationale: 'Out of date.' },
+			KEY
+		);
+		expect(asked.structuredContent?.applied).toBe(false);
+		expect(createRequest).toHaveBeenCalledWith(
+			expect.objectContaining({ capability: 'delete_related_link' })
+		);
+
+		// "link_id is required" would name an argument the call does not have.
+		const unnamed = await callTool(
+			'delete_entry',
+			{ profile_id: 12, section: 'related_link', rationale: 'x' },
+			KEY
+		);
+		expect(unnamed.isError).toBe(true);
+		expect(unnamed.content[0].text).toContain('entry_id is required');
+		expect(unnamed.content[0].text).not.toContain('link_id');
+	});
+
 	it("refuses another profile's link", async () => {
 		const result = await callTool(
 			'delete_related_link',
@@ -2918,5 +2940,42 @@ describe('list_devices', () => {
 		devices.live = [];
 		const result = await callTool('list_devices', { profile_id: 12 }, KEY);
 		expect(result.content[0].text).toContain('set_up_browser');
+	});
+});
+
+describe('request_upload', () => {
+	const ask = (args: Record<string, unknown>, key: Parameters<typeof callTool>[2] = KEY) =>
+		callTool('request_upload', { profile_id: 12, ...args }, key);
+
+	it('hands out the link of each kind', async () => {
+		const picture = await ask({ kind: 'picture', filename: 'home.png', picture_kind: 'logo' });
+		expect(picture.structuredContent).toMatchObject({ filename: 'home.png', kind: 'logo' });
+
+		const jobs = await ask({ kind: 'jobs', filename: 'jobs.csv' });
+		expect(jobs.structuredContent?.upload_id).toEqual(expect.any(String));
+	});
+
+	it('files a picture as "other" when nothing says what it is', async () => {
+		// The tool's own "kind" is not the library's, and must not arrive as it.
+		const picture = await ask({ kind: 'picture', filename: 'home.png' });
+		expect(picture.structuredContent?.kind).toBe('other');
+	});
+
+	it('asks for the entry a file goes on', async () => {
+		const file = await ask({ kind: 'activity_file', filename: 'offer.pdf' });
+		expect(file.isError).toBe(true);
+		expect(file.content[0].text).toContain('application_id is required');
+	});
+
+	it('names the kinds when it is given none of them', async () => {
+		const none = await ask({ kind: 'image', filename: 'home.png' });
+		expect(none.isError).toBe(true);
+		expect(none.content[0].text).toContain('activity_file, picture, jobs');
+	});
+
+	it('is refused to a read-only key', async () => {
+		const result = await ask({ kind: 'jobs', filename: 'jobs.csv' }, withScope('read'));
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain('read-only');
 	});
 });

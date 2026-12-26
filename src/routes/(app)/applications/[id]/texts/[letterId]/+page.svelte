@@ -1,16 +1,16 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import type { ActionData, PageData } from './$types';
 	import { resolve } from '$app/paths';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { afterNavigate, goto, refreshAll } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faArrowLeft, faCheck, faPaperPlane, faTrash } from '@fortawesome/free-solid-svg-icons';
+	import { faArrowLeft, faPaperPlane, faTrash } from '@fortawesome/free-solid-svg-icons';
 	import { track } from '#lib/tools/analytics.ts';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
+	import EditableHeading from '../../../../components/EditableHeading.svelte';
 	import ConfirmModal from '../../../../profile/components/ConfirmModal.svelte';
-	import { LETTER_TYPE_LABELS, letterLabel } from '#lib/texts/letter-label.ts';
+	import { LETTER_TYPE_LABELS } from '#lib/texts/letter-label.ts';
 	import TextStatus from '../../../components/TextStatus.svelte';
 	import { letterHasMarks, markedEntries, textStatus } from '#lib/texts/text-marks.ts';
 	import { textEditor, turnLabels } from '../../../../components/text-editor';
@@ -35,11 +35,6 @@
 	let typeLabel = $derived(letterTypes[letter.letter_type] || letter.letter_type);
 	let placeholder = $derived(`Write your ${typeLabel.toLowerCase()} here...`);
 
-	// What the lists call it, which is the name where it has one. The heading
-	// says that and the placeholder above stays on the type: "Write your cheat
-	// sheet, second interview here..." names the row rather than the writing.
-	let displayName = $derived(letterLabel(letter.letter_type, letter.title));
-
 	// An email links to Activity entries at both ends (letter-email.ts): the one
 	// it answers, picked here, and the one "Mark as sent" writes. The layout
 	// already lists the entries, without their text, which is all a picker needs.
@@ -59,21 +54,6 @@
 			? `${resolve('/(app)/applications/[id]/activity', { id: String(appId) })}#r${sentEntry.id}`
 			: ''
 	);
-
-	// Mirrors the cheat sheet editor: local state so an invalidate cannot clobber
-	// a name being typed, and the Save button appears only once it differs from
-	// what the server holds. Empty is a real value here, so an emptied field is
-	// dirty too: clearing the name puts the type back.
-	let name = $state(untrack(() => data.letter.title ?? ''));
-	let syncedName = untrack(() => data.letter.title ?? '');
-	$effect(() => {
-		const serverVal = data.letter.title ?? '';
-		if (serverVal !== syncedName) {
-			syncedName = serverVal;
-			name = serverVal;
-		}
-	});
-	let nameDirty = $derived(name.trim() !== (data.letter.title ?? ''));
 
 	// Which text the timeline is on. A letter created under it is still the same
 	// one, so what is being typed stays where it is.
@@ -165,9 +145,6 @@
 		}
 	};
 
-	/** Enter in an unchanged name saves nothing, so it makes no letter either. */
-	const onRename: SubmitFunction = (input) => (nameDirty ? onThisLetter(input) : input.cancel());
-
 	// A cheat sheet is never finished or sent: one of its versions is in use.
 	let marks = $derived(letterHasMarks(letter.letter_type));
 	let status = $derived(textStatus(letter.content, markedEntries(conversation)));
@@ -209,36 +186,19 @@
 
 	<!-- Header -->
 	<div class="flex flex-wrap items-center justify-between gap-3">
-		<div>
-			<h2 class="text-xl font-bold text-[var(--dash-text)]">{displayName}</h2>
-			<!--
-				Naming is optional, so the field carries the type as its placeholder:
-				empty means "call it a cover letter", which is what the list will do.
-				It only earns a Save button once it differs from what is stored.
-			-->
-			<form
-				method="POST"
-				action="?/rename"
-				use:enhance={onRename}
-				class="mt-2 flex items-start gap-2"
-			>
-				<input
+		<div class="min-w-0 basis-full sm:flex-1 sm:basis-0">
+			<!-- Naming is optional: without a name it goes by its type, as in the lists. -->
+			{#key textKey}
+				<EditableHeading
+					value={letter.title ?? ''}
+					fallback={typeLabel}
+					action="?/rename"
 					name="title"
-					bind:value={name}
-					placeholder={typeLabel}
-					aria-label="Name for this {typeLabel.toLowerCase()}"
-					class="w-64 max-w-full rounded-md border border-[var(--dash-border)] px-2 py-1 text-sm focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
+					label="Name for this {typeLabel.toLowerCase()}"
+					editLabel="Rename"
+					beforeSave={onThisLetter}
 				/>
-				{#if nameDirty}
-					<button
-						type="submit"
-						class="flex items-center gap-1.5 rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-sm whitespace-nowrap text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
-					>
-						<FontAwesomeIcon icon={faCheck} class="h-3.5 w-3.5" />
-						{name.trim() ? 'Save name' : 'Clear name'}
-					</button>
-				{/if}
-			</form>
+			{/key}
 			<div class="mt-1 flex items-center gap-3">
 				{#if marks && status !== 'empty'}<TextStatus {status} />{/if}
 				{#if letter.date_updated || letter.date_created}

@@ -25,6 +25,26 @@ import { getEnv } from '#lib/tools/get-env.ts';
 /** The header a control request carries its token in. */
 export const TUNNEL_CONTROL_HEADER = 'x-sjs-tunnel-control';
 
+/**
+ * Who a request for a device's screen is for, and the profile of theirs to open
+ * it on. The tunnel server shows one person at a time the browser, on their own
+ * Chrome profile, so it has to know who that is.
+ */
+export const TUNNEL_USER_HEADER = 'x-sjs-tunnel-user';
+export const TUNNEL_PROFILE_HEADER = 'x-sjs-tunnel-profile';
+
+/**
+ * On an answer without a picture: the device's owner took the browser back from
+ * this person.
+ */
+export const TUNNEL_TAKEN_BACK_HEADER = 'x-sjs-tunnel-taken-back';
+
+export interface TunnelViewer {
+	userId: string;
+	/** Needed to open the browser; watching it takes only the user. */
+	profileId?: number;
+}
+
 /** What the token is a hash of, besides the secret. Change it to retire every token. */
 const PURPOSE = 'sjs-tunnel-control-v1';
 
@@ -57,6 +77,52 @@ export function tunnelControlFetch(path: string, init: RequestInit = {}): Promis
 	const token = tunnelControlToken();
 	if (token) headers.set(TUNNEL_CONTROL_HEADER, token);
 	return fetch(tunnelControlUrl(path), { ...init, headers });
+}
+
+/**
+ * `tunnelControlFetch` for the endpoints that show or steer a device's screen.
+ * The caller has checked that the viewer may use the device and that the
+ * profile is theirs.
+ */
+export function tunnelControlFetchAs(
+	viewer: TunnelViewer,
+	path: string,
+	init: RequestInit = {}
+): Promise<Response> {
+	const headers = new Headers(init.headers);
+	headers.set(TUNNEL_USER_HEADER, viewer.userId);
+	if (viewer.profileId !== undefined) headers.set(TUNNEL_PROFILE_HEADER, String(viewer.profileId));
+	return tunnelControlFetch(path, { ...init, headers });
+}
+
+/**
+ * How long the app waits for the tunnel server to open the browser for
+ * someone: the device may first restart Chrome on their profile, which it gets
+ * 35 seconds for, and a page has 10 seconds to open after that.
+ */
+export const OPEN_BROWSER_TIMEOUT_MS = 50_000;
+
+/** The statuses to pass on as they are; anything else is a 502 or 500 of ours. */
+export function tunnelRefusalStatus(status: number, otherwise: number): number {
+	return [400, 403, 404, 409].includes(status) ? status : otherwise;
+}
+
+/**
+ * Close what this person has open on a device they may no longer use. A live
+ * view is checked when it opens and not again, so it would outlive the share.
+ *
+ * Best effort and never throws, like `disconnectDevice` below: without a
+ * tunnel server there is no live view.
+ */
+export async function endDeviceTurn(apiKeyId: number, userId: string): Promise<void> {
+	try {
+		await tunnelControlFetchAs({ userId }, `/end-turn/${apiKeyId}`, {
+			method: 'POST',
+			signal: AbortSignal.timeout(5000)
+		});
+	} catch (err) {
+		console.warn(`[tunnel-control] Could not end the turn on key ${apiKeyId}:`, err);
+	}
 }
 
 /**

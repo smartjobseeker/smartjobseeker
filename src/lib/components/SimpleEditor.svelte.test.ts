@@ -92,3 +92,36 @@ describe('SimpleEditor mounting', () => {
 		expect(show('The second text.').textContent).toContain('The second text.');
 	});
 });
+
+describe('SimpleEditor character count', () => {
+	const count = (container: HTMLElement) =>
+		[...container.querySelectorAll('p')]
+			.map((p) => p.textContent.trim().replace(/\s+/g, ' '))
+			.find((text) => /^[\d,]+ characters?$/.test(text));
+	const show = (content: string, editable = true) =>
+		render(SimpleEditor, { content, editable, markdown: true }).container;
+
+	it('counts what a form gets: the blank lines, not the formatting', async () => {
+		const container = show('**Hello** [world](https://example.com)\n\nBye');
+		// "Hello world", an empty line, "Bye".
+		await waitFor(() => expect(count(container)).toBe('16 characters'));
+	});
+
+	it('follows what is typed', async () => {
+		const container = show('');
+		await waitFor(() => expect(container.querySelector('.tiptap')).toBeTruthy());
+		expect(count(container)).toBe('0 characters');
+
+		const { editor } = container.querySelector('.tiptap') as Element & { editor: EditorType };
+		editor.commands.insertContent('a');
+		await waitFor(() => expect(count(container)).toBe('1 character'));
+		editor.commands.insertContent('b'.repeat(1233));
+		await waitFor(() => expect(count(container)).toBe('1,234 characters'));
+	});
+
+	it('is not under a text that is only read', async () => {
+		const container = show('Some text.', false);
+		await waitFor(() => expect(container.textContent).toContain('Some text.'));
+		expect(count(container)).toBeUndefined();
+	});
+});

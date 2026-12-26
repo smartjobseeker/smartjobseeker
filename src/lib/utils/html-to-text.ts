@@ -1,5 +1,6 @@
 /**
- * The plain text part of a mail, read off its HTML.
+ * Plain text read off the app's own HTML: the text part of a mail, and a letter or
+ * an answer on its way to the clipboard (`copyText`).
  *
  * A mail with an empty text part reads as blank in a program that shows text
  * only, and some filters score it as spam. Every mail here is written as HTML,

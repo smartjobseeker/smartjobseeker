@@ -4,7 +4,7 @@
  * Separate from `/api/mcp` because it is not JSON-RPC and must not be: a file
  * arriving as a tool argument travels through the model's context, which for
  * anything worth attaching costs more tokens than a context window holds. The
- * agent asks for a link with `request_file_upload` and then PUTs the file here
+ * agent asks for a link with `request_upload` and then PUTs the file here
  * itself, so the bytes are never seen by the model at all.
  *
  * ## The link is the credential
@@ -18,9 +18,9 @@
  * door used to require the key too; `upload-grants.ts` says why that asked
  * agents for something their clients keep from them.
  *
- * Three kinds of grant come through it. `request_file_upload`'s puts a file on
- * an activity entry; `request_image_upload`'s puts a picture into the profile's
- * media library, for a project's screenshots or logo; `request_jobs_upload`'s
+ * Three kinds of grant come through it. An `activity_file`'s puts a file on
+ * an activity entry; a `picture`'s puts a picture into the profile's
+ * media library, for a project's screenshots or logo; a `jobs` one's
  * keeps a file of job postings for `add_jobs` to read. They are signed apart,
  * so no link can be spent as another.
  */
@@ -133,10 +133,7 @@ async function putMedia(grant: VerifiedMediaGrant, request: Request): Promise<Re
 		});
 	} catch (err) {
 		if (isSpent(err)) {
-			return json(
-				{ error: 'This link has been used. Call request_image_upload for a new one.' },
-				409
-			);
+			return json({ error: 'This link has been used. Call request_upload for a new one.' }, 409);
 		}
 		if (err instanceof MediaUploadError) return json({ error: err.message }, 400);
 		if (isHttpError(err)) return json({ error: err.body.message }, err.status);
@@ -171,10 +168,7 @@ async function putJobs(grant: VerifiedJobsGrant, request: Request): Promise<Resp
 		await storeJobUpload(grant.profileId, grant.uploadId, grant.filename, body);
 	} catch (err) {
 		if (isSpent(err)) {
-			return json(
-				{ error: 'This link has been used. Call request_jobs_upload for a new one.' },
-				409
-			);
+			return json({ error: 'This link has been used. Call request_upload for a new one.' }, 409);
 		}
 		throw err;
 	}
@@ -192,10 +186,7 @@ async function putJobs(grant: VerifiedJobsGrant, request: Request): Promise<Resp
 export const PUT: RequestHandler = async ({ request, url }) => {
 	const grantToken = url.searchParams.get('grant');
 	if (!grantToken) {
-		return json(
-			{ error: 'No grant. Call request_file_upload or request_image_upload first.' },
-			400
-		);
+		return json({ error: 'No grant. Call request_upload first.' }, 400);
 	}
 
 	const media = verifyMediaGrant(grantToken);
@@ -207,7 +198,7 @@ export const PUT: RequestHandler = async ({ request, url }) => {
 	const grant = verifyUploadGrant(grantToken);
 	if (!grant) {
 		return json(
-			{ error: 'That upload link is not valid any more. Call request_file_upload for a new one.' },
+			{ error: 'That upload link is not valid any more. Call request_upload for a new one.' },
 			403
 		);
 	}

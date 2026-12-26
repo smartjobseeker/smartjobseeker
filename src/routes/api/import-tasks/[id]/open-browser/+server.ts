@@ -10,7 +10,8 @@ import {
 } from '#lib/server/utils/api-helpers.ts';
 import { resolveTunnelDevice } from '#lib/server/sjs-browser-status.ts';
 import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
-import { tunnelControlFetch } from '#lib/server/tunnel-control.ts';
+import { OPEN_BROWSER_TIMEOUT_MS, tunnelControlFetchAs } from '#lib/server/tunnel-control.ts';
+import { refusedToOpen } from '#lib/server/tunnel-refusal.ts';
 
 /**
  * POST /api/import-tasks/[id]/open-browser
@@ -80,15 +81,18 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 	}
 
 	try {
-		const res = await tunnelControlFetch(`/open-page/${device.apiKeyId}`, {
+		const viewer = { userId: user.id, profileId: task.profile_id };
+		const res = await tunnelControlFetchAs(viewer, `/open-page/${device.apiKeyId}`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ url }),
-			signal: AbortSignal.timeout(15_000)
+			signal: AbortSignal.timeout(OPEN_BROWSER_TIMEOUT_MS)
 		});
 		if (!res.ok) {
-			const data = await res.json().catch(() => ({ error: 'Unknown error' }));
-			throw error(res.status === 404 ? 404 : 502, data.error || 'Failed to open page');
+			return await refusedToOpen(res, device.apiKeyId, {
+				status: 502,
+				message: 'Failed to open page'
+			});
 		}
 		return json({ ok: true, url, apiKeyId: device.apiKeyId });
 	} catch (err) {

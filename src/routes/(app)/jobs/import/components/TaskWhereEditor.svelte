@@ -16,12 +16,7 @@
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import type { Place, PreferredPlace } from '#lib/data/places.ts';
-
-	export interface TaskWhere {
-		search_places: PreferredPlace[] | null;
-		search_location: string | null;
-		search_remote_anywhere: boolean;
-	}
+	import { textParts, whereOf, type TaskWhere, type Where } from '#lib/import-tasks/where.ts';
 
 	interface Props {
 		taskId: number;
@@ -31,31 +26,6 @@
 	}
 
 	let { taskId, feed, initial, onSaved }: Props = $props();
-
-	type Where = { places: PreferredPlace[]; text: string | null; remote: boolean };
-	const REMOTE_WORD = /^(remote|anywhere|worldwide|global)$/i;
-	const textParts = (text: string | null | undefined) =>
-		(text ?? '')
-			.split(/[,;\n]+/)
-			.map((t) => t.trim())
-			.filter(Boolean);
-
-	function whereOf(row: TaskWhere, isFeed: boolean): Where {
-		const places = [...(row.search_places ?? [])];
-		if (!isFeed) {
-			return {
-				places: places.slice(0, 1),
-				text: row.search_location?.trim() || null,
-				remote: row.search_remote_anywhere
-			};
-		}
-		const parts = textParts(row.search_location);
-		return {
-			places,
-			text: parts.filter((t) => !REMOTE_WORD.test(t)).join(', ') || null,
-			remote: row.search_remote_anywhere || parts.some((t) => REMOTE_WORD.test(t))
-		};
-	}
 
 	// The page keys this component on the task id, so the first values are the task's.
 	const first = untrack(() => whereOf(initial, feed));

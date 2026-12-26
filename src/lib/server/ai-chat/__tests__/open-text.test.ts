@@ -215,13 +215,31 @@ describe('what the prompt says', () => {
 		row = { ...row, committed: 'Mine.' };
 		vi.spyOn(CAPABILITIES.add_letter_version, 'current').mockResolvedValue({
 			text: 'Newer.',
-			status: 'final'
+			status: 'final',
+			went_out: true
 		});
 		trail = { count: 2, latest: { id: 2, content: 'Newer.', source: 'manual_edit' } };
 		const prompt = await promptOf();
 		expect(prompt).toContain('marked an earlier version as final');
 		expect(prompt).toContain('stays the version they marked final');
 		expect(prompt).not.toContain('press "Use"');
+	});
+
+	it('has a new version of a final letter wait for "Use", which makes it a draft', async () => {
+		row = { ...row, marks: true, committed: 'Mine.' };
+		const current = vi.spyOn(CAPABILITIES.add_letter_version, 'current');
+		current.mockResolvedValue({ text: 'Mine.', status: 'final' });
+		trail = { count: 1, latest: { id: 1, content: 'Mine.', source: 'manual_edit' } };
+		const first = await promptOf();
+		expect(first).toContain('press "Use"');
+		expect(first).toContain('makes it a draft again');
+		expect(first).not.toContain('This version waits');
+
+		// The assistant's own after it waits; one the user passed over does not.
+		current.mockResolvedValue({ text: 'Mine.', draft_text: 'Shorter.', status: 'final' });
+		expect(await promptOf()).toContain('This version waits');
+		current.mockResolvedValue({ text: 'Newer.', status: 'final' });
+		expect(await promptOf()).toContain('marked an earlier version as final');
 	});
 
 	it('gives an answer its question whole, and the length rule', async () => {

@@ -9,11 +9,14 @@
 		faStar,
 		faTriangleExclamation
 	} from '@fortawesome/free-solid-svg-icons';
+	import { reloadOnAppliedChange } from '#lib/components/applied-change.svelte.ts';
 	import Card from '../../components/Card.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	let newTitle = $state('');
+
+	reloadOnAppliedChange();
 
 	const STATUS_LABELS: Record<string, string> = {
 		draft: 'Draft',

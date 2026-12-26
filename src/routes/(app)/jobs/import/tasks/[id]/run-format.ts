@@ -109,6 +109,8 @@ export function relativeTime(date: Date | string | null, time: TimeStyle): strin
 	const diffHours = Math.floor(diffMs / 3600000);
 	const diffDays = Math.floor(diffMs / 86400000);
 
+	// A run that waits its turn on a device has its start ahead of it.
+	if (diffMs < -60000) return `in ${Math.ceil(-diffMs / 60000)}m`;
 	if (diffMins < 1) return 'Just now';
 	if (diffMins < 60) return `${diffMins}m ago`;
 	if (diffHours < 24) return `${diffHours}h ago`;

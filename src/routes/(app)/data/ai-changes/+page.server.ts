@@ -305,6 +305,9 @@ export const load: PageServerLoad = async ({ parent, locals, depends }) => {
 			// Preferred over `whereInstead` where there is one: a capability that
 			// knows what it left behind says it better than a page name can.
 			applicantNote: notes.get(entry.id) ?? null,
+			// What came of a change that did several things, some of which can fail.
+			// Not beside a note, which has said it already.
+			report: notes.get(entry.id) ? null : (entry.target.report ?? null),
 			link: entryLinks[i],
 			// The request this was approved as, where it was one. Null for a change
 			// that applied on its own, which is most of them.

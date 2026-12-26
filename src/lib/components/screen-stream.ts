@@ -20,12 +20,15 @@ const REOPEN_LONGEST_MS = 60_000;
 /**
  * Show each new picture of device `apiKeyId` through `onFrame`, as an image
  * URL. `steer` asks for them four times as often, for a user steering the
- * browser by hand. Returns the function that stops it.
+ * browser by hand. `onNothing` is called when there is nothing to show: no
+ * device, or nothing of this user's open on it, `takenBack` when that is because
+ * the device's owner took the browser back. Returns the function that stops it.
  */
 export function followScreen(
 	apiKeyId: number,
 	steer: boolean,
-	onFrame: (src: string) => void
+	onFrame: (src: string) => void,
+	onNothing?: (takenBack: boolean) => void
 ): () => void {
 	const url = `/api/tunnel/screencast/${apiKeyId}/stream${steer ? '?pace=steer' : ''}`;
 	let source: EventSource | null = null;
@@ -40,6 +43,9 @@ export function followScreen(
 			reopenMs = REOPEN_FIRST_MS;
 		};
 		opened.onmessage = (e: MessageEvent<string>) => onFrame(`data:image/jpeg;base64,${e.data}`);
+		opened.addEventListener('nothing', (e: MessageEvent<string>) =>
+			onNothing?.(e.data === 'taken-back')
+		);
 		opened.onerror = () => {
 			// Still connecting: the browser is reopening it by itself.
 			if (source !== opened || opened.readyState !== EventSource.CLOSED) return;

@@ -17,6 +17,7 @@ import type { VersionCapability } from '../version-capabilities';
 import type { ProjectImageCapability } from '../project-image-capabilities';
 import type { RelatedLinkCapability } from '../related-link-capabilities';
 import type { PeopleCapability } from '../people-capabilities';
+import type { ImportTaskCapability } from '../import-task-capabilities';
 import type { EditSource } from '../edit-log';
 import type { TierDecision } from '#lib/server/mcp/tiers.ts';
 import type { ProposedChange } from './prompt';
@@ -57,7 +58,8 @@ export type Capability =
 	| VersionCapability
 	| ProjectImageCapability
 	| RelatedLinkCapability
-	| PeopleCapability;
+	| PeopleCapability
+	| ImportTaskCapability;
 
 /** The concrete row a capability acts on, once resolved from the page entity. */
 export interface CapabilityTarget {

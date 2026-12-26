@@ -63,7 +63,6 @@ import {
 	type TextKind
 } from '#lib/server/texts/profile-texts.ts';
 import { normalizeForKind } from './text-version-capabilities';
-import { APP_SOURCE } from '#lib/texts/text-marks.ts';
 import { sameText } from '#lib/utils/same-text.ts';
 import type { VersionSource } from './entity-versions';
 import type {
@@ -341,12 +340,7 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 					? {
 							final_version_id: current[field] ?? null,
 							undecided_version_ids: (current.versions as TrailEntry[])
-								.filter(
-									(entry) =>
-										entry.undecided &&
-										(entry.id === versionId ||
-											(entry.id > versionId && entry.source !== APP_SOURCE))
-								)
+								.filter((entry) => entry.undecided && entry.id >= versionId)
 								.map((entry) => entry.id)
 						}
 					: {}),

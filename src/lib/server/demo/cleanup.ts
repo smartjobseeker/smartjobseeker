@@ -34,6 +34,7 @@ import {
 	sessions,
 	users
 } from '#lib/server/db/schema.ts';
+import { endDeviceUse } from '#lib/server/device-use.ts';
 
 export interface DemoCleanupResult {
 	linksExpired: number;
@@ -57,7 +58,10 @@ export async function cleanupExpiredDemoLinks(): Promise<DemoCleanupResult> {
 	if (demoUserIds.length > 0) {
 		// Force logout + stop scraping + block API for the minted demo users.
 		await db.delete(sessions).where(inArray(sessions.userId, demoUserIds));
-		await db.delete(device_shares).where(inArray(device_shares.shared_with, demoUserIds));
+		const unshared = await db
+			.delete(device_shares)
+			.where(inArray(device_shares.shared_with, demoUserIds))
+			.returning({ apiKeyId: device_shares.api_key_id, userId: device_shares.shared_with });
 		await db.delete(credential_shares).where(inArray(credential_shares.shared_with, demoUserIds));
 		const res = await db
 			.update(users)
@@ -65,7 +69,6 @@ export async function cleanupExpiredDemoLinks(): Promise<DemoCleanupResult> {
 			// Guard with is_demo so we never touch a real account by accident.
 			.where(and(inArray(users.id, demoUserIds), eq(users.is_demo, true)));
 		usersDeactivated = res.rowCount ?? 0;
-
 		// And the keys the demo account made while it could: a device key and a
 		// connected-app key authenticate on a bearer token and never see the
 		// session that was just dropped. Guarded on is_demo like the rest.
@@ -75,6 +78,10 @@ export async function cleanupExpiredDemoLinks(): Promise<DemoCleanupResult> {
 			.where(and(inArray(users.id, demoUserIds), eq(users.is_demo, true)));
 		await db.update(api_keys).set({ revoked: true }).where(inArray(api_keys.user_id, demoUsers));
 		await db.update(mcp_keys).set({ revoked: true }).where(inArray(mcp_keys.user_id, demoUsers));
+
+		// What they had waiting or open on a device ends with it. Last, since it
+		// asks other services, which may be slow.
+		for (const { apiKeyId, userId } of unshared) await endDeviceUse(apiKeyId, userId);
 	}
 
 	// Mark revoked links that were already expired-by-time as 'expired' too, and

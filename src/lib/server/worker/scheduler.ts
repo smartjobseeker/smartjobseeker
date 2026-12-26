@@ -5,18 +5,15 @@
  * slot.
  */
 import { and, dbDirect as db, eq, isNotNull, lte, notInArray } from '#lib/server/db/index.ts';
-import { search_task_runs, search_tasks, users } from '#lib/server/db/schema.ts';
+import { search_tasks, users } from '#lib/server/db/schema.ts';
 import { describeSpendBlock, getSpendEligibility } from '#lib/server/account/spend-eligibility.ts';
 import { getBalance } from '#lib/server/billing/credits.ts';
-import { takeDemoRun } from '#lib/server/demo/run-cap.ts';
+import { queueImportRun } from '#lib/server/import-tasks/queue-run.ts';
 import { PLATFORM_PAUSED } from '#lib/job-platforms/taxonomy.ts';
-import {
-	addScrapeJob,
-	getActiveJobForSearch,
-	getWaitingJobForSearch
-} from '#lib/server/queue/scraper-queue.ts';
+import { getActiveJobForSearch, getWaitingJobForSearch } from '#lib/server/queue/scraper-queue.ts';
 import { notifyOutOfCredits } from './out-of-credits-notice.ts';
 import { calculateNextScheduledRun } from './scheduling.ts';
+import { importStartUrl } from '#lib/import-tasks/readiness.ts';
 import { spreadRunSlot } from '#lib/import-tasks/run-spread.ts';
 import type { WorkerRuntime } from './runtime.ts';
 
@@ -132,16 +129,11 @@ async function runSchedulerCycle(rt: WorkerRuntime, options: SchedulerOptions): 
 				continue;
 			}
 
-			// Where the scraper starts, in precedence order: the task's own
-			// search_url (a URL the user pasted, which wins over any form-fill), the
-			// platform's search_page_url (driven by the form-fill flow), else the
-			// platform's base url — curated-listing sites have no search entry page
-			// because their landing page *is* the job list. Mirrors the run endpoint
-			// and computeImportTaskBlockers; change all three together.
-			const effectiveSearchUrl =
-				searchTask.search_url ||
-				searchTask.job_platform?.search_page_url ||
-				searchTask.job_platform?.url;
+			const effectiveSearchUrl = importStartUrl({
+				taskSearchUrl: searchTask.search_url,
+				platformSearchPageUrl: searchTask.job_platform?.search_page_url,
+				platformUrl: searchTask.job_platform?.url
+			});
 			if (!effectiveSearchUrl) {
 				console.log(
 					`⏭️  [Scheduler] Skipping task ${searchTask.id}: no search_url on task and no URL on platform`
@@ -219,31 +211,29 @@ async function runSchedulerCycle(rt: WorkerRuntime, options: SchedulerOptions): 
 					columns: { timezone: true, is_demo: true }
 				});
 
-				// Create run record. A demo's runs count against its link's limit, as
-				// they do for the Run button: its visitor can set a schedule too.
-				const run = await db.transaction(async (tx) => {
-					if (owner?.is_demo && !(await takeDemoRun(userId, tx)).taken) return null;
-					const [created] = await tx
-						.insert(search_task_runs)
-						.values({
-							search_task_id: searchTask.id,
-							status: 'queued',
-							triggered_by: 'scheduler',
-							// The device the run will execute on, for the per-device count.
-							api_key_id: deviceApiKeyId,
-							settings: {
-								max_jobs: searchTask.max_jobs,
-								skip_existing: searchTask.skip_existing,
-								skip_first: searchTask.skip_first,
-								stop_after_duplicates: searchTask.stop_after_duplicates ?? null,
-								browser_provider: searchTask.browser_provider,
-								...(searchTask.job_platform?.fetch_mode === 'feed' ? { fetch_mode: 'feed' } : {})
-							}
-						})
-						.returning();
-					return created;
+				const schedTz =
+					owner?.timezone ||
+					searchTask.profile.location_timezone ||
+					searchTask.profile.browser_timezone ||
+					'UTC';
+				const run = await queueImportRun(searchTask, {
+					triggeredBy: 'scheduler',
+					searchUrl: effectiveSearchUrl,
+					apiKeyId: deviceApiKeyId,
+					// A demo's runs count against its link's limit, as they do for the Run
+					// button: its visitor can set a schedule too.
+					demoUserId: owner?.is_demo ? userId : null,
+					statusMessage: 'Scheduled run waiting in queue',
+					nextScheduledRun: spreadRunSlot(
+						calculateNextScheduledRun(
+							searchTask.schedule_interval_hours ?? 24,
+							searchTask.schedule_preferred_hour ?? 9,
+							schedTz
+						),
+						searchTask.job_platform?.fetch_mode
+					)
 				});
-				if (!run) {
+				if (!run.queued) {
 					console.log(
 						`⏭️  [Scheduler] Skipping task ${searchTask.id}: demo has used the import runs its link allows`
 					);
@@ -251,48 +241,9 @@ async function runSchedulerCycle(rt: WorkerRuntime, options: SchedulerOptions): 
 					continue;
 				}
 
-				// Update search_tasks status
-				const schedTz =
-					owner?.timezone ||
-					searchTask.profile.location_timezone ||
-					searchTask.profile.browser_timezone ||
-					'UTC';
-				await db
-					.update(search_tasks)
-					.set({
-						status: 'queued',
-						status_message: 'Scheduled run waiting in queue',
-						date_updated: new Date(),
-						next_scheduled_run: spreadRunSlot(
-							calculateNextScheduledRun(
-								searchTask.schedule_interval_hours ?? 24,
-								searchTask.schedule_preferred_hour ?? 9,
-								schedTz
-							),
-							searchTask.job_platform?.fetch_mode
-						)
-					})
-					.where(eq(search_tasks.id, searchTask.id));
-
-				// Add to BullMQ
-				const job = await addScrapeJob({
-					searchTaskId: searchTask.id,
-					runId: run.id,
-					searchUrl: effectiveSearchUrl,
-					platformId: String(searchTask.platform_id),
-					triggeredBy: 'scheduler',
-					browserProvider: searchTask.browser_provider,
-					...(searchTask.job_platform?.fetch_mode === 'feed' ? { fetchMode: 'feed' as const } : {}),
-					...(searchTask.search_term ? { searchTerm: searchTask.search_term } : {})
-				});
-
-				// Update run with BullMQ job ID
-				await db
-					.update(search_task_runs)
-					.set({ bullmq_job_id: job.id })
-					.where(eq(search_task_runs.id, run.id));
-
-				console.log(`📅 [Scheduler] Queued scheduled run for task ${searchTask.id}, run ${run.id}`);
+				console.log(
+					`📅 [Scheduler] Queued scheduled run for task ${searchTask.id}, run ${run.runId}`
+				);
 			} catch (err) {
 				console.error(`❌ [Scheduler] Failed to queue task ${searchTask.id}:`, err);
 			}

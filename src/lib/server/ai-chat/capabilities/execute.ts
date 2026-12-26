@@ -297,7 +297,13 @@ async function prepareWrite(
 	// A capability whose write is not a field patch overrides this: `hide_*`
 	// carries no fields, so the narrowing would give `{}` and an undo would have
 	// nothing to put back. See CapabilityDef.beforeImage.
-	const previous = await beforeImageOf(capability, target, current, actor, fields, context);
+	let previous: Record<string, unknown>;
+	try {
+		previous = await beforeImageOf(capability, target, current, actor, fields, context);
+	} catch (err) {
+		if (err instanceof ApplyRefusal) return { ok: false, reason: 'invalid', error: err.message };
+		throw err;
+	}
 
 	// Against the image read just now. When a write follows, it follows inside
 	// the same call, so the window between this check and the write is

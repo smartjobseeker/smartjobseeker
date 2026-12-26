@@ -35,6 +35,7 @@ import {
 	isRelatedLinkCapability
 } from '../related-link-capabilities';
 import { PEOPLE_CAPABILITY_NAMES, isPeopleCapability } from '../people-capabilities';
+import { IMPORT_TASK_CAPABILITY_NAMES, isImportTaskCapability } from '../import-task-capabilities';
 import { PROFILE_RESOURCES, PROFILE_RESOURCE_NAMES } from '#lib/server/profile/resources.ts';
 
 const TEXT = formatAbilityManifest();
@@ -119,6 +120,7 @@ describe('formatAbilityManifest', () => {
 			if (isProjectImageCapability(capability)) continue;
 			if (isRelatedLinkCapability(capability)) continue;
 			if (isPeopleCapability(capability)) continue;
+			if (isImportTaskCapability(capability)) continue;
 			if (capability === 'add_jobs') continue;
 			expect(TEXT, capability).toContain(CAPABILITIES[capability].title);
 		}
@@ -169,6 +171,12 @@ describe('formatAbilityManifest', () => {
 		// And the people on an application: a card on its page.
 		// See people-capabilities.ts.
 		for (const capability of PEOPLE_CAPABILITY_NAMES) {
+			expect(TEXT, capability).not.toContain(CAPABILITIES[capability].title);
+		}
+
+		// And the import tasks: the task form and the task's page.
+		// See import-task-capabilities.ts.
+		for (const capability of IMPORT_TASK_CAPABILITY_NAMES) {
 			expect(TEXT, capability).not.toContain(CAPABILITIES[capability].title);
 		}
 

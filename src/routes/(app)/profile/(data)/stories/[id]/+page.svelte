@@ -1,24 +1,22 @@
 <script lang="ts">
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
-	import { untrack } from 'svelte';
 	import type { ActionData, PageData } from './$types';
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import {
-		faArrowLeft,
-		faBook,
-		faCheck,
-		faNewspaper,
-		faRobot
-	} from '@fortawesome/free-solid-svg-icons';
+	import { faArrowLeft, faNewspaper, faRobot } from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../../components/Card.svelte';
+	import EditableHeading from '../../../../components/EditableHeading.svelte';
 	import ConfirmModal from '../../../components/ConfirmModal.svelte';
 	import DeleteEntry from '../../../components/DeleteEntry.svelte';
-	import { refreshAfterSave, textEditor, turnLabels } from '../../../../components/text-editor';
+	import {
+		refreshAfterSave,
+		saveProblem,
+		textEditor,
+		turnLabels
+	} from '../../../../components/text-editor';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
-	import { followStored } from '#lib/utils/follow-stored.ts';
 	import StarEditor from './StarEditor.svelte';
 	import { STORY_CATEGORIES } from '#lib/interview/story-categories.ts';
 
@@ -28,29 +26,28 @@
 	let storyId = $derived(data.story.id);
 	let conversation = $derived(data.conversation);
 
-	// Title and category are seeded from `data` and follow the server row (an AI
-	// draft names an untitled story), except where the user is changing them. The
-	// STAR fields do the same in StarEditor.
-	const seed = () => ({ title: data.story.title ?? '', category: data.story.category ?? '' });
-	let meta = $state(untrack(seed));
-	let known = untrack(seed);
-	let knownId = untrack(() => data.story.id);
-	$effect(() => {
-		const next = seed();
-		// Another story on the same page: nothing typed belongs to it.
-		const sameStory = data.story.id === knownId;
-		meta = sameStory ? untrack(() => followStored({ ...meta }, known, next)) : next;
-		known = next;
-		knownId = data.story.id;
-	});
-
-	let metaDirty = $derived(
-		meta.title.trim().length > 0 &&
-			(meta.title.trim() !== (data.story.title ?? '') ||
-				meta.category !== (data.story.category ?? ''))
+	// ---- Category: saved as soon as it is picked ----
+	let category = $derived(story.category ?? '');
+	let savingCategory = $state(false);
+	let categoryError = $state('');
+	// A story that was imported or written by a connected app can carry one that
+	// is not in the list. Without an option of its own the field would look empty.
+	let ownCategory = $derived(
+		STORY_CATEGORIES.some((c) => c.value === story.category) ? null : story.category
 	);
-
-	const categories = STORY_CATEGORIES;
+	const saveCategory: SubmitFunction = () => {
+		savingCategory = true;
+		categoryError = '';
+		return async ({ result, update }) => {
+			if (result.type === 'failure' || result.type === 'error') {
+				categoryError = saveProblem(result);
+				category = story.category ?? '';
+			} else {
+				await refreshAfterSave()({ update });
+			}
+			savingCategory = false;
+		};
+	};
 
 	const editor = textEditor({
 		api: 'stories',
@@ -180,10 +177,21 @@
 	</a>
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 
-	<div class="flex items-center gap-3">
-		<FontAwesomeIcon icon={faBook} class="h-6 w-6 text-[var(--dash-primary)]" />
-		<h2 class="text-xl font-bold text-[var(--dash-text)]">Story</h2>
-		<form method="POST" action="?/writePost" use:enhance class="ml-auto">
+	<div class="flex flex-wrap items-start justify-between gap-3">
+		<div class="min-w-0 basis-full sm:flex-1 sm:basis-0">
+			{#key story.id}
+				<EditableHeading
+					value={story.title ?? ''}
+					fallback="Untitled story"
+					action="?/saveTitle"
+					name="title"
+					label="Title"
+					editLabel="Rename"
+					required
+				/>
+			{/key}
+		</div>
+		<form method="POST" action="?/writePost" use:enhance>
 			<button
 				type="submit"
 				class="flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-sm text-[var(--dash-text)] transition-colors hover:border-[var(--dash-primary)]"
@@ -308,55 +316,36 @@
 				</ul>
 			</div>
 		{/each}
-	</Card>
 
-	<!-- Title + category (saved independently of the STAR versioning) -->
-	<Card padding="md">
-		<form method="POST" action="?/saveMeta" use:enhance={refreshAfterSave}>
-			<div class="grid grid-cols-1 items-end gap-3 md:grid-cols-[1fr_1fr_auto]">
-				<div>
-					<label
-						for="story-title"
-						class="mb-1 block text-sm font-medium text-[var(--dash-text-secondary)]"
-					>
-						Title <span class="text-[var(--dash-error)]">*</span>
-					</label>
-					<input
-						id="story-title"
-						name="title"
-						bind:value={meta.title}
-						placeholder="e.g. Led the migration off a jammed job queue"
-						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-					/>
-				</div>
-				<div>
-					<label
-						for="story-category"
-						class="mb-1 block text-sm font-medium text-[var(--dash-text-secondary)]"
-					>
-						Category
-					</label>
-					<select
-						id="story-category"
-						name="category"
-						bind:value={meta.category}
-						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-					>
-						<option value="">Select a category</option>
-						{#each categories as cat (cat.value)}
-							<option value={cat.value}>{cat.label}</option>
-						{/each}
-					</select>
-				</div>
-				{#if metaDirty}
-					<button
-						type="submit"
-						class="flex items-center gap-1.5 rounded-lg bg-[var(--dash-primary)] px-3 py-2 text-sm whitespace-nowrap text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
-					>
-						<FontAwesomeIcon icon={faCheck} class="h-3.5 w-3.5" /> Save
-					</button>
-				{/if}
-			</div>
+		<form
+			method="POST"
+			action="?/saveCategory"
+			use:enhance={saveCategory}
+			class="mt-4 border-t border-[var(--dash-border)] pt-4"
+		>
+			<label
+				for="story-category"
+				class="mb-1 block text-sm font-medium text-[var(--dash-text-secondary)]"
+			>
+				Category
+			</label>
+			<select
+				id="story-category"
+				name="category"
+				bind:value={category}
+				disabled={savingCategory}
+				onchange={(e) => e.currentTarget.form?.requestSubmit()}
+				class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none disabled:opacity-60"
+			>
+				<option value="">No category</option>
+				{#if ownCategory}<option value={ownCategory}>{ownCategory}</option>{/if}
+				{#each STORY_CATEGORIES as cat (cat.value)}
+					<option value={cat.value}>{cat.label}</option>
+				{/each}
+			</select>
+			{#if categoryError}
+				<p role="alert" class="mt-2 text-sm text-[var(--dash-error)]">{categoryError}</p>
+			{/if}
 		</form>
 	</Card>
 

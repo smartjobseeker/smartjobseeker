@@ -12,7 +12,11 @@ import {
 	TAG_MEANINGS
 } from '#lib/server/ai-chat/contract-rules.ts';
 import { PLAIN_WRITING } from '#lib/server/ai-chat/plain-writing.ts';
+import { JOB_SEARCH_SETUP } from '../agent-guides';
 import type { ToolListing } from './types';
+
+/** Areas a key that can change things reaches enough of to be told so apart from the rest. */
+const REACHED_BY_TOOLS = ['Job Import', 'Add Jobs', 'Devices'];
 
 /**
  * What the client is told at initialize, before it has seen a single tool.
@@ -44,6 +48,9 @@ export function instructionsFor(
 ): string {
 	const documents = readScope === 'documents';
 	const generic = listing === 'generic';
+	const areas = APP_AREAS.map((area) => area.name).filter(
+		(name) => scope === 'read' || !REACHED_BY_TOOLS.includes(name)
+	);
 
 	return [
 		`This server reads and changes one job applicant's own record — the profile ` +
@@ -54,9 +61,8 @@ export function instructionsFor(
 
 		`Jobs are the exception to "their own": a posting is shared between everyone ` +
 			`it matched, so only the ones they typed in by hand can be changed, and only ` +
-			`the ones they imported or applied to can be read at all. Postings that reach ` +
-			`them another way, such as a recruiter's mail or an agency's spreadsheet, are ` +
-			`added with add_jobs.`,
+			`the ones they imported or applied to can be read at all. Postings from ` +
+			`elsewhere, such as a recruiter's mail, are added with add_jobs.`,
 
 		`A question about an application is usually a question about more than the ` +
 			`application. What was sent and what has happened since is read_application` +
@@ -98,15 +104,24 @@ export function instructionsFor(
 		// app's own writing prompts carry, so both write to one standard.
 		PLAIN_WRITING,
 
+		// What to look up, what to ask and in which order is a page of text, and
+		// this has to fit in what a client shows. So it says only where that is.
+		...(scope === 'read'
+			? []
+			: [
+					`To set up their job search (sites, import tasks, a browser), read ` +
+						`read_guide's "${JOB_SEARCH_SETUP}" first.`
+				]),
+
 		// The gap this closes is the mirror of the chat's: an agent holding fifty
 		// tools reads the absence of a tool as the absence of the feature, and
 		// tells the applicant their own app cannot do a thing it does. Named
 		// areas, so the answer is "that is on this page" rather than a refusal.
 		// Same list the assistant is given in-app — see ability-manifest.ts.
-		`This server is not the whole product, and most of it has no tool here: ` +
-			`${APP_AREAS.map((area) => area.name).join(', ')}. ` +
-			`When what they want is one of those, name it and say it is theirs to do, ` +
-			`rather than reporting that it cannot be done.`,
+		`Most of the app has no tool here: ` +
+			`${areas.join(', ')}. ` +
+			`When they want one of those, name it and say it is theirs to do, not that it ` +
+			`cannot be done.`,
 
 		// Names above and addresses there: with the paths, the list took 600 of the
 		// characters a client shows. What is said here is when to call it, since a

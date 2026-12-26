@@ -60,7 +60,9 @@
 		untrack(() => {
 			screenshotLoading = !screenshotSrc;
 		});
-		return followScreen(id, false, showScreenshot);
+		return followScreen(id, false, showScreenshot, () => {
+			screenshotLoading = false;
+		});
 	});
 
 	onDestroy(() => {
