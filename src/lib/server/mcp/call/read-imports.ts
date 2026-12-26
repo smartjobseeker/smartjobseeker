@@ -8,6 +8,7 @@ import {
 	SOURCE_APPLIED_FILTER_NAMES,
 	defaultValueKey
 } from '#lib/job-platforms/search-filters.ts';
+import { whereNames, whereOf } from '#lib/import-tasks/where.ts';
 import { PLATFORM_PAUSED } from '#lib/job-platforms/taxonomy.ts';
 import {
 	type ImportTaskState,
@@ -124,14 +125,15 @@ export async function listJobPlatforms(key: ReadActor): Promise<ToolResult> {
 
 /** One task, in the words the tools and the task form use. */
 function shown(task: ImportTaskState) {
-	const places = (task.search_places ?? []).map((place) => place.label);
+	const isFeed = task.job_platform?.fetch_mode === 'feed';
+	const where = whereOf(task, isFeed);
 	return {
 		task_id: task.id,
 		platform: task.job_platform ? { id: task.job_platform.id, name: task.job_platform.name } : null,
 		note: task.note,
 		keywords: task.search_term,
-		places: places.length > 0 ? places : task.search_location ? [task.search_location] : [],
-		remote_anywhere: task.search_remote_anywhere,
+		places: whereNames(where, isFeed),
+		remote_anywhere: where.remote,
 		filters: filtersOf(task.search_filters),
 		// Said and not shown: the address is the user's, and can carry a session.
 		starts_at_own_address: !!task.search_url,

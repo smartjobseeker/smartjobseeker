@@ -67,6 +67,7 @@ import { type McpTool, PROFILE_ID_PROPERTY, RATIONALE_PROPERTY } from './types';
 const CREATE_CAPABILITY_NAMES: Capability[] = [
 	'add_application',
 	'add_jobs',
+	'add_import_task',
 	...TEXT_CREATE_CAPABILITY_NAMES.filter((capability) => !targetingFor(capability))
 ];
 

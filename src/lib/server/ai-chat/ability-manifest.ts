@@ -58,6 +58,7 @@ import { isReorderCapability } from './reorder-capabilities';
 import { isDeleteCapability } from './delete-capabilities';
 import { isTagCapability } from './tag-capabilities';
 import { isVersionCapability } from './version-capabilities';
+import { isImportTaskCapability } from './import-task-capabilities';
 import { isProjectImageCapability } from './project-image-capabilities';
 import { isRelatedLinkCapability } from './related-link-capabilities';
 import { isPeopleCapability } from './people-capabilities';
@@ -276,7 +277,8 @@ function entityCapabilities(): Capability[] {
 	// and `text-create-capabilities.ts`. So are a project's picture verbs
 	// (`project-image-capabilities.ts`) and an entry's related links
 	// (`related-link-capabilities.ts`) and the people on an application
-	// (`people-capabilities.ts`), and `add_jobs`, whose door in the app
+	// (`people-capabilities.ts`), the import tasks
+	// (`import-task-capabilities.ts`), and `add_jobs`, whose door in the app
 	// is the Add Jobs page (`add-jobs-capability.ts`).
 	return (Object.keys(CAPABILITIES) as Capability[]).filter(
 		(c) =>
@@ -291,6 +293,7 @@ function entityCapabilities(): Capability[] {
 			!isProjectImageCapability(c) &&
 			!isRelatedLinkCapability(c) &&
 			!isPeopleCapability(c) &&
+			!isImportTaskCapability(c) &&
 			c !== 'add_jobs'
 	);
 }

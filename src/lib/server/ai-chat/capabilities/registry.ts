@@ -12,6 +12,7 @@ import { VERSION_CAPABILITIES } from '../version-capabilities';
 import { PROJECT_IMAGE_CAPABILITIES } from '../project-image-capabilities';
 import { RELATED_LINK_CAPABILITIES } from '../related-link-capabilities';
 import { PEOPLE_CAPABILITIES } from '../people-capabilities';
+import { IMPORT_TASK_CAPABILITIES } from '../import-task-capabilities';
 import { addJobs } from '../add-jobs-capability';
 import type { Capability, CapabilityDef } from './types';
 import { editJobDetails, editJobDescription, editJobSkills } from './jobs';
@@ -45,5 +46,6 @@ export const CAPABILITIES: Record<Capability, CapabilityDef> = {
 	...VERSION_CAPABILITIES,
 	...PROJECT_IMAGE_CAPABILITIES,
 	...RELATED_LINK_CAPABILITIES,
-	...PEOPLE_CAPABILITIES
+	...PEOPLE_CAPABILITIES,
+	...IMPORT_TASK_CAPABILITIES
 };

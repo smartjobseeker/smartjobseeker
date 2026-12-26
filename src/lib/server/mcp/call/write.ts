@@ -10,6 +10,7 @@ import {
 	type CapabilityActor,
 	type CapabilityTarget
 } from '#lib/server/ai-chat/capabilities.ts';
+import { ApplyRefusal } from '#lib/server/ai-chat/apply-refusal.ts';
 import { coerceField } from '#lib/server/utils/field-kinds.ts';
 import { readOwnedRows } from '#lib/server/profile/write.ts';
 import {
@@ -339,6 +340,15 @@ export async function runWrite(
 	);
 
 	if (disposition === 'request') {
+		let image: Record<string, unknown>;
+		try {
+			image = def.beforeImage
+				? await def.beforeImage(target, current, actor, fields, { source: 'mcp', approval: {} })
+				: previous;
+		} catch (err) {
+			if (err instanceof ApplyRefusal) return fail(say(err.message));
+			throw err;
+		}
 		// Asking again for the same entry is revising: the applicant asked for
 		// other wording, and this is it. Whatever already waits there, from this
 		// app or another, is folded into this one. See `createRequest`.
@@ -349,9 +359,7 @@ export async function runWrite(
 			capability,
 			target,
 			fields,
-			previous: def.beforeImage
-				? await def.beforeImage(target, current, actor, fields, { source: 'mcp', approval: {} })
-				: previous,
+			previous: image,
 			rationale,
 			asked: Object.keys(sent),
 			current

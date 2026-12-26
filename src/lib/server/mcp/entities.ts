@@ -78,6 +78,12 @@ import {
 } from '#lib/server/ai-chat/related-link-capabilities.ts';
 import { readOwnedLink } from '#lib/server/profile/related-links.ts';
 import { personLinks, readOwnedPerson } from '#lib/server/applications/people.ts';
+import {
+	IMPORT_TASKS_PAGE,
+	importTaskLabel,
+	importTaskPath
+} from '#lib/server/ai-chat/import-task-capabilities.ts';
+import { readTaskToEdit } from '#lib/server/import-tasks/task-to-edit.ts';
 import { PROFILE_RESOURCES } from '#lib/server/profile/resources.ts';
 import { readOwnedRow } from '#lib/server/profile/write.ts';
 import { rowPagePath } from '#lib/server/profile/row-page.ts';
@@ -95,13 +101,21 @@ export interface EntityTargeting {
 		| 'side_project'
 		| 'work_experience_project'
 		| 'related_link'
-		| 'person';
+		| 'person'
+		| 'import_task';
 	/**
 	 * The argument that names the row. Domain-named, because it is one; a
 	 * project is a profile row, so it is named the way every profile row is.
 	 */
 	arg:
-		'job_id' | 'application_id' | 'text_id' | 'version_id' | 'entry_id' | 'link_id' | 'person_id';
+		| 'job_id'
+		| 'application_id'
+		| 'text_id'
+		| 'version_id'
+		| 'entry_id'
+		| 'link_id'
+		| 'person_id'
+		| 'task_id';
 	/** The schema description for that argument. */
 	argDescription: string;
 	/** The tool that hands out ids, named in every refusal that needs one. */
@@ -111,7 +125,8 @@ export interface EntityTargeting {
 		| 'list_texts'
 		| 'list_resume_versions'
 		| 'read_profile_section'
-		| 'read_application';
+		| 'read_application'
+		| 'list_import_tasks';
 	resolve(id: number, actor: CapabilityActor): Promise<EntityResolution>;
 	/**
 	 * Where a person changes this by hand — for a result that has to say so.
@@ -440,6 +455,26 @@ const personTargeting: EntityTargeting = {
 	}
 };
 
+const importTaskTargeting: EntityTargeting = {
+	entity: 'import_task',
+	arg: 'task_id',
+	argDescription: 'Which import task, by the id returned from list_import_tasks.',
+	listTool: 'list_import_tasks',
+	page: (target) => ({ name: 'import task', path: importTaskPath(target.id) }),
+	collection: IMPORT_TASKS_PAGE,
+	resolve: async (id, actor) => {
+		const task = await readTaskToEdit(actor.profileId, id);
+		if (!task) {
+			return {
+				error:
+					`There is no import task ${id} on this profile. Call list_import_tasks for the ` +
+					`current ones.`
+			};
+		}
+		return { target: { id, label: importTaskLabel(task), path: importTaskPath(id) } };
+	}
+};
+
 export const ENTITY_TARGETING: Partial<Record<Capability, EntityTargeting>> = {
 	edit_job_details: jobTargeting,
 	edit_job_description: jobTargeting,
@@ -469,7 +504,8 @@ export const ENTITY_TARGETING: Partial<Record<Capability, EntityTargeting>> = {
 	// and the delete the person.
 	add_person: applicationTargeting,
 	edit_person: personTargeting,
-	delete_person: personTargeting
+	delete_person: personTargeting,
+	edit_import_task: importTaskTargeting
 };
 
 export const ENTITY_CAPABILITY_NAMES = Object.keys(ENTITY_TARGETING) as Capability[];
