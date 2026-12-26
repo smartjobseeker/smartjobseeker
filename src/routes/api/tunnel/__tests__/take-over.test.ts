@@ -22,13 +22,13 @@ vi.mock('#lib/server/tunnel-control.ts', async (original) => ({
 
 import { POST } from '../take-over/[apiKeyId]/+server';
 
-const takeOver = (what: string, user: object = { id: 'owner' }) =>
+const takeOver = (what: string, user: object = { id: 'owner' }, runId?: unknown) =>
 	POST({
 		params: { apiKeyId: '12' },
 		locals: { user },
 		request: new Request('https://app.example', {
 			method: 'POST',
-			body: JSON.stringify({ takeOver: what })
+			body: JSON.stringify({ takeOver: what, runId })
 		})
 	} as never);
 
@@ -58,14 +58,23 @@ describe('POST /api/tunnel/take-over/[apiKeyId]', () => {
 			{ free: false, runId: null },
 			{ free: true, runId: null }
 		);
-		expect((await takeOver('import')).status).toBe(200);
+		expect((await takeOver('import', { id: 'owner' }, 70)).status).toBe(200);
 		expect(mocks.requestRunStop.mock.calls).toEqual([[70, 'taken back']]);
 		expect(asked().map(([, path]) => path)).toEqual([
-			'/take-over/12?import=any',
+			'/take-over/12?import=70',
 			'/take-over/12?import=70',
 			'/take-over/12?import=70',
 			'/take-over/12?import=70'
 		]);
+	});
+
+	it('has to be told which import, so another one is not stopped in its place', async () => {
+		for (const runId of [undefined, 'any', '70&x']) {
+			await expect(takeOver('import', { id: 'owner' }, runId)).rejects.toMatchObject({
+				status: 400
+			});
+		}
+		expect(mocks.tunnel).not.toHaveBeenCalled();
 	});
 
 	it('is refused to someone the device is only shared with, and to a demo', async () => {
@@ -79,11 +88,15 @@ describe('POST /api/tunnel/take-over/[apiKeyId]', () => {
 
 	it('offers again when an import has started instead', async () => {
 		mocks.tunnel.mockResolvedValue(
-			Response.json({ error: 'An import runs', takeOver: 'import' }, { status: 409 })
+			Response.json({ error: 'An import runs', takeOver: 'import', runId: 71 }, { status: 409 })
 		);
 		const response = await takeOver('browser');
 		expect(response.status).toBe(409);
-		expect(await response.json()).toMatchObject({ takeOver: 'import', apiKeyId: 12 });
+		expect(await response.json()).toMatchObject({
+			takeOver: 'import',
+			runId: 71,
+			apiKeyId: 12
+		});
 		expect(mocks.requestRunStop).not.toHaveBeenCalled();
 	});
 });

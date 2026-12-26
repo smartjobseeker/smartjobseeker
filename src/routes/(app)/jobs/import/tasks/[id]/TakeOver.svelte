@@ -30,7 +30,7 @@
 			const res = await fetch(`/api/tunnel/take-over/${offer.apiKeyId}`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ takeOver: offer.takeOver })
+				body: JSON.stringify({ takeOver: offer.takeOver, runId: offer.runId })
 			});
 			if (res.ok) return onfree();
 			const body = await res.json().catch(() => null);

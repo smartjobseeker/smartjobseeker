@@ -25,15 +25,22 @@ const ASK_AGAIN_MS = 500;
  * else's turn on it. Answers once the browser is free, so the page can open it
  * for the owner the ordinary way, on their own profile.
  *
- * Body: { takeOver }, what they agreed to end as it was offered to them: a
- * 'browser' opened by hand, or an 'import', which is stopped the way its own
- * Stop button does it.
+ * Body: { takeOver, runId }, what they agreed to end as it was offered to them:
+ * a 'browser' opened by hand, or the 'import' `runId`, which is stopped the way
+ * its own Stop button does it.
  */
 export const POST: RequestHandler = async ({ locals, params, request }) => {
 	const user = requireAuth(locals);
 	refuseDemoBrowserControl(user);
 	const apiKeyId = parseIntParam(params.apiKeyId, 'apiKeyId');
-	const body = (await request.json().catch(() => null)) as { takeOver?: unknown } | null;
+	const body = (await request.json().catch(() => null)) as {
+		takeOver?: unknown;
+		runId?: unknown;
+	} | null;
+	const importToEnd = body?.takeOver === 'import' ? body.runId : null;
+	if (importToEnd !== null && !Number.isSafeInteger(importToEnd)) {
+		throw error(400, 'Which import to stop is missing');
+	}
 
 	// A share is not enough here: the device has to be theirs.
 	const own = await db.query.api_keys.findFirst({
@@ -46,10 +53,10 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	});
 	if (!own) throw error(403, 'Only the owner of this device can take the browser back');
 
-	let stopping: number | null = null;
+	const which = importToEnd === null ? '' : `?import=${importToEnd}`;
+	let stopping = false;
 	const giveUpAt = Date.now() + STOP_WAIT_MS;
 	while (Date.now() < giveUpAt) {
-		const which: string = body?.takeOver === 'import' ? `?import=${stopping ?? 'any'}` : '';
 		let res: Response;
 		try {
 			res = await tunnelControlFetchAs({ userId: user.id }, `/take-over/${apiKeyId}${which}`, {
@@ -67,8 +74,8 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 		}
 		const { free, runId } = (await res.json()) as { free: boolean; runId: number | null };
 		if (free) return json({ ok: true });
-		if (runId !== null && stopping === null) {
-			stopping = runId;
+		if (runId !== null && !stopping) {
+			stopping = true;
 			await requestRunStop(runId, STOPPED_BY_DEVICE_OWNER);
 		}
 		await wait(ASK_AGAIN_MS);

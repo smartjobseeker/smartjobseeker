@@ -6,10 +6,13 @@
 export interface TakeOverOffer {
 	apiKeyId: number;
 	takeOver: 'browser' | 'import';
+	/** The import, which is the only one a yes to this ends. */
+	runId?: number;
 }
 
 export function takeOverOffer(body: unknown): TakeOverOffer | null {
-	const { apiKeyId, takeOver } = (body ?? {}) as Partial<TakeOverOffer>;
+	const { apiKeyId, takeOver, runId } = (body ?? {}) as Partial<TakeOverOffer>;
 	if (typeof apiKeyId !== 'number') return null;
-	return takeOver === 'browser' || takeOver === 'import' ? { apiKeyId, takeOver } : null;
+	if (takeOver === 'browser') return { apiKeyId, takeOver };
+	return takeOver === 'import' && typeof runId === 'number' ? { apiKeyId, takeOver, runId } : null;
 }
