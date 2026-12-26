@@ -39,7 +39,7 @@ vi.mock('#lib/server/sjs-browser-status.ts', () => ({
 	getPreferredDevice: vi.fn()
 }));
 vi.mock('#lib/server/device-rate-budget.ts', () => ({ checkDeviceRateBudget: vi.fn() }));
-vi.mock('#lib/server/queue/index.ts', () => ({
+vi.mock('#lib/server/queue/scraper-queue.ts', () => ({
 	addScrapeJob: mocks.addScrapeJob,
 	getActiveJobForSearch: async () => null,
 	getWaitingJobForSearch: async () => null,

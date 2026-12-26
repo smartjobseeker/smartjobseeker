@@ -4,25 +4,14 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { search_task_run_items, search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
-import {
-	addScrapeJob,
-	getActiveJobForSearch,
-	getWaitingJobForSearch,
-	removeActiveJob,
-	removeWaitingJob
-} from '#lib/server/queue/index.ts';
-import { requireCredits } from '#lib/server/billing/require-credits.ts';
-import { computeImportTaskBlockers, providerRequiresDevice } from '#lib/import-tasks/readiness.ts';
-import { config } from '#lib/server/config.ts';
-import { getDeviceById, getPreferredDevice } from '#lib/server/sjs-browser-status.ts';
-import { checkDeviceRateBudget } from '#lib/server/device-rate-budget.ts';
-import { takeDemoRun } from '#lib/server/demo/run-cap.ts';
+import { removeActiveJob, removeWaitingJob } from '#lib/server/queue/scraper-queue.ts';
+import { startImportRun } from '#lib/server/import-tasks/start-run.ts';
 
 /**
  * POST /api/import-tasks/[id]/run
  *
- * Triggers a scrape for the given job search.
- * Creates a run record and adds the job to the BullMQ queue.
+ * Triggers a scrape for the given job search, once `import-tasks/start-run.ts`
+ * finds nothing against it.
  *
  * Response:
  * - { status: 'queued', runId: N } - Job has been queued
@@ -33,194 +22,11 @@ export const POST: RequestHandler = async ({ params, locals }) => {
 	const user = requireAuth(locals);
 	const searchTaskId = parseIntParam(params.id, 'job search');
 
-	// Get the job search and verify ownership
-	const searchTask = await db.query.search_tasks.findFirst({
-		where: eq(search_tasks.id, searchTaskId),
-		with: {
-			profile: true,
-			job_platform: true
-		}
-	});
+	const outcome = await startImportRun(searchTaskId, user);
+	if (!outcome.ok) throw error(outcome.status, outcome.error);
 
-	if (!searchTask) {
-		throw error(404, 'Job search not found');
-	}
-
-	// Verify the user owns this profile
-	if (searchTask.profile.user_id !== user.id) {
-		throw error(403, 'Not authorized to run this job search');
-	}
-
-	const isStaff =
-		!!(user as { is_staff?: boolean }).is_staff || !!(user as { is_admin?: boolean }).is_admin;
-
-	// Pre-check: user needs at least ~15 credits for a minimal scrape
-	if (!isStaff) {
-		await requireCredits(user.id, 15);
-	}
-
-	// Check if this search is already running in BullMQ
-	const activeJob = await getActiveJobForSearch(searchTaskId);
-	if (activeJob) {
-		// Check if the DB thinks it's actually running
-		// If DB says idle/error but BullMQ says active, the job is stale — clean it up
-		if (
-			searchTask.status !== 'running' &&
-			searchTask.status !== 'queued' &&
-			searchTask.status !== 'blocked'
-		) {
-			console.log(
-				`[API] Cleaning up stale BullMQ job for search ${searchTaskId} (DB status: ${searchTask.status})`
-			);
-			await removeActiveJob(searchTaskId);
-		} else {
-			return json({ status: 'already_running' });
-		}
-	}
-
-	// Check if already in queue
-	const waitingJob = await getWaitingJobForSearch(searchTaskId);
-	if (waitingJob) {
-		return json({ status: 'already_queued' });
-	}
-
-	// Validate required fields
-	if (!searchTask.platform_id) {
-		throw error(400, 'Job search has no platform configured');
-	}
-
-	// The scraper needs *some* URL to navigate to, in precedence order: the
-	// task's own search_url (a URL the user pasted, which wins over form-fill),
-	// the platform's search_page_url that the form-fill flow drives, else the
-	// platform's base url — curated-listing sites have no search entry page
-	// because their landing page *is* the job list. Mirrors the scheduler in
-	// worker.ts and computeImportTaskBlockers; change all three together.
-	const effectiveSearchUrl =
-		searchTask.search_url ||
-		searchTask.job_platform?.search_page_url ||
-		searchTask.job_platform?.url;
-	if (!effectiveSearchUrl) {
-		throw error(400, 'Job search has no search URL and the platform has no URL configured');
-	}
-
-	// Refuse to start a task that isn't fully configured (e.g. needs a connected
-	// device or login credentials). This is the authoritative gate — the detail
-	// page and overview list surface the same blockers from the same function,
-	// but a task can only actually be launched once it has none.
-	// A feed platform's run queries the ATS corpus on the worker: no browser,
-	// so no device, no VNC, and nothing to sign in to (planning/ATS-FEEDS.md).
-	const isFeed = searchTask.job_platform?.fetch_mode === 'feed';
-	let deviceConnected = true;
-	let resolvedDevice: Awaited<ReturnType<typeof getDeviceById>> = null;
-	if (!isFeed && providerRequiresDevice(searchTask.browser_provider, config.browserProvider)) {
-		resolvedDevice = searchTask.sjsbrowser_api_key
-			? await getDeviceById(user.id, searchTask.sjsbrowser_api_key)
-			: await getPreferredDevice(user.id);
-		deviceConnected = !!resolvedDevice;
-	}
-	const blockers = computeImportTaskBlockers({
-		platformId: searchTask.platform_id,
-		platformName: searchTask.job_platform?.name ?? null,
-		taskSearchUrl: searchTask.search_url,
-		platformSearchPageUrl: searchTask.job_platform?.search_page_url ?? null,
-		platformUrl: searchTask.job_platform?.url ?? null,
-		platformLoginPageUrl: searchTask.job_platform?.login_page_url ?? null,
-		browserProvider: searchTask.browser_provider,
-		serverBrowserProvider: config.browserProvider,
-		deviceConnected,
-		fetchMode: searchTask.job_platform?.fetch_mode ?? null,
-		platformStatus: searchTask.job_platform?.status ?? null
-	});
-	if (blockers.length > 0) {
-		throw error(400, blockers.map((b) => b.detail).join(' '));
-	}
-
-	// Per-device / per-sharee rate budget: a shared device serves several users,
-	// and this keeps what it asks of a job board to a person's pace. Staff bypass.
-	if (resolvedDevice && !isStaff) {
-		const budget = await checkDeviceRateBudget({
-			apiKeyId: resolvedDevice.apiKeyId,
-			requesterId: user.id,
-			isShared: resolvedDevice.isShared
-		});
-		if (!budget.allowed) {
-			throw error(429, budget.error ?? 'Rate limit reached for this device');
-		}
-	}
-
-	// Create a run record with a snapshot of current scraping settings.
-	const run = await db.transaction(async (tx) => {
-		// Demo users are capped per-link so one demo can't drain credits / pound the
-		// host's device beyond the device-rate budget. Last of the checks, since it
-		// counts the run.
-		if ((user as { is_demo?: boolean }).is_demo) {
-			const demo = await takeDemoRun(user.id, tx);
-			if (!demo.taken) throw error(429, `This demo is limited to ${demo.max} import runs.`);
-		}
-		const [created] = await tx
-			.insert(search_task_runs)
-			.values({
-				search_task_id: searchTaskId,
-				status: 'queued',
-				triggered_by: 'user',
-				// Attribute the run to the device it will execute on, for exact per-device
-				// footprint accounting (device-rate-budget.ts). Null when no device is used.
-				api_key_id: resolvedDevice?.apiKeyId ?? null,
-				settings: {
-					max_jobs: searchTask.max_jobs,
-					skip_existing: searchTask.skip_existing,
-					skip_first: searchTask.skip_first,
-					stop_after_duplicates:
-						((searchTask as Record<string, unknown>).stop_after_duplicates as number | null) ??
-						null,
-					browser_provider: searchTask.browser_provider,
-					...(isFeed ? { fetch_mode: 'feed' } : {})
-				}
-			})
-			.returning();
-		return created;
-	});
-
-	// Update search_tasks status to queued
-	await db
-		.update(search_tasks)
-		.set({
-			status: 'queued',
-			status_message: 'Waiting in queue',
-			date_updated: new Date()
-		})
-		.where(eq(search_tasks.id, searchTaskId));
-
-	// Add to BullMQ queue (routed to the desktop or feed queue)
-	const job = await addScrapeJob({
-		searchTaskId,
-		runId: run.id,
-		searchUrl: effectiveSearchUrl,
-		platformId: String(searchTask.platform_id),
-		triggeredBy: 'user',
-		browserProvider: searchTask.browser_provider,
-		...(isFeed ? { fetchMode: 'feed' as const } : {}),
-		...(searchTask.search_term ? { searchTerm: searchTask.search_term } : {})
-	});
-
-	// Update run with BullMQ job ID
-	await db
-		.update(search_task_runs)
-		.set({ bullmq_job_id: job.id })
-		.where(eq(search_task_runs.id, run.id));
-
-	// Note: actual credit charging happens in the worker after scrape completion
-	// based on dynamic factors (job count, browser time, etc.)
-
-	console.log(
-		`[API] Queued scrape for job search ${searchTaskId}, run ${run.id}, BullMQ job ${job.id}`
-	);
-
-	return json({
-		status: 'queued',
-		runId: run.id,
-		jobId: job.id
-	});
+	const { ok: _ok, ...started } = outcome;
+	return json(started);
 };
 
 /**

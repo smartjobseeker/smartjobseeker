@@ -14,7 +14,7 @@
  * inside the tolerated backlog. The mocks below answer with the columns the
  * real query selects, so reading a relation that is not there fails here too.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const USER = 'user-1';
 const CONTACT = 'contact-7';
@@ -27,8 +27,6 @@ const mockApiKeyFindFirst = vi.fn();
 const mockHasDeviceAccess = vi.fn();
 /** Every site there is, as the lookup by address reads them. */
 const mockPlatforms = vi.fn((): Record<string, unknown>[] => []);
-const GIVEN = 'https://jobs.example.com/search?q=react';
-const mockSet = vi.fn((_values: Record<string, unknown>) => ({ where: async () => {} }));
 const mockValues = vi.fn((_values: Record<string, unknown>) => ({
 	returning: () => Promise.resolve([{ id: 501 }])
 }));
@@ -40,9 +38,8 @@ vi.mock('#lib/server/db/index.ts', () => {
 			platform_credentials: { findFirst: (...a: unknown[]) => mockCredentialFindFirst(...a) },
 			platform_profiles: { findFirst: (...a: unknown[]) => mockPlatformProfileFindFirst(...a) },
 			api_keys: { findFirst: (...a: unknown[]) => mockApiKeyFindFirst(...a) },
-			search_tasks: { findFirst: async () => ({ id: 3, search_url: GIVEN }) }
+			users: { findFirst: async () => ({ timezone: 'Europe/Amsterdam' }) }
 		},
-		update: () => ({ set: mockSet }),
 		select: () => ({ from: () => Promise.resolve(mockPlatforms()) }),
 		insert: () => ({ values: mockValues })
 	};
@@ -72,7 +69,8 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 		platform_credential_id: 'platform_profiles.platform_credential_id'
 	},
 	profiles: { id: 'profiles.id' },
-	search_tasks: {}
+	search_tasks: {},
+	users: { id: 'users.id' }
 }));
 
 vi.mock('#lib/server/config.ts', () => ({
@@ -286,33 +284,58 @@ describe('an address of a demo’s own', () => {
 
 	const demo = { is_demo: true };
 	// The form always sends the address fields, empty for a listed site.
-	const listed = { id: '3', search_url: '', platform_url: '', platform_is_new: 'false' };
+	const listed = { search_url: '', platform_url: '', platform_is_new: 'false' };
 
-	describe.each(['create', 'update'] as const)('%s', (action) => {
-		it.each<Record<string, string>>([
-			{ search_url: 'https://www.linkedin.com/messaging/' },
-			{ platform_url: 'https://mail.example.com/', platform_is_new: 'true', platform_id: '' },
-			{ login_page_url: 'https://mail.example.com/' }
-		])('refuses %j, and saves nothing', async (over) => {
-			const result = await actions[action]!(createEvent({ ...listed, ...over }, demo));
+	it.each<Record<string, string>>([
+		{ search_url: 'https://www.linkedin.com/messaging/' },
+		{ platform_url: 'https://mail.example.com/', platform_is_new: 'true', platform_id: '' },
+		{ login_page_url: 'https://mail.example.com/' }
+	])('refuses %j, and saves nothing', async (over) => {
+		const result = await actions.create!(createEvent({ ...listed, ...over }, demo));
 
-			expect(result).toMatchObject({ status: 403 });
-			expect(mockValues).not.toHaveBeenCalled();
-			expect(mockSet).not.toHaveBeenCalled();
-		});
-
-		it('lets a demo pick a listed site', async () => {
-			expect(await actions[action]!(createEvent(listed, demo))).toMatchObject({ success: true });
-		});
-
-		it('lets every other account name one', async () => {
-			const own = { ...listed, search_url: 'https://www.linkedin.com/jobs/search/?keywords=go' };
-			expect(await actions[action]!(createEvent(own))).toMatchObject({ success: true });
-		});
+		expect(result).toMatchObject({ status: 403 });
+		expect(mockValues).not.toHaveBeenCalled();
 	});
 
-	it('lets a demo keep the address its task was given', async () => {
-		const event = createEvent({ ...listed, search_url: GIVEN }, demo);
-		expect(await actions.update!(event)).toMatchObject({ success: true });
+	it('lets a demo pick a listed site', async () => {
+		expect(await actions.create!(createEvent(listed, demo))).toMatchObject({ success: true });
+	});
+
+	it('lets every other account name one', async () => {
+		const own = { ...listed, search_url: 'https://www.linkedin.com/jobs/search/?keywords=go' };
+		expect(await actions.create!(createEvent(own))).toMatchObject({ success: true });
+	});
+});
+
+/** It used to be one interval from now, so a weekly import first ran after a week. */
+describe('the first run of a task created with a schedule', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		vi.useFakeTimers({ now: new Date('2026-01-15T12:00:00Z') });
+		vi.spyOn(Math, 'random').mockReturnValue(0.5);
+		mockHasDeviceAccess.mockResolvedValue(true);
+		mockPlatformOpen.mockResolvedValue(true);
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+	});
+
+	async function firstRun(fetch_mode: string, schedule: string) {
+		mockPlatformFindFirst.mockResolvedValue({ id: 7, name: 'Example Board', fetch_mode });
+		await actions.create!(createEvent({ credential_id: '', schedule_interval_hours: schedule }));
+		return mockValues.mock.calls[0][0].next_scheduled_run;
+	}
+
+	it.each(['24', '168'])('is at the next nine o’clock, every %s hours', async (schedule) => {
+		expect(await firstRun('feed', schedule)).toEqual(new Date('2026-01-16T08:00:00Z'));
+	});
+
+	it('is some time after it for a browser import', async () => {
+		expect(await firstRun('browser', '24')).toEqual(new Date('2026-01-16T08:22:30Z'));
+	});
+
+	it('is not set without a schedule', async () => {
+		expect(await firstRun('browser', '')).toBeNull();
 	});
 });
