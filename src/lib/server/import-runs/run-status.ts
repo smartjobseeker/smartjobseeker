@@ -7,7 +7,7 @@
  * feed run (`feed/feed-run.ts`) uses them as they are; a browser import adds
  * its own failure ladder and partial-result wording on top.
  */
-import { dbDirect, eq, sql } from '#lib/server/db/index.ts';
+import { and, dbDirect, eq, notInArray, sql } from '#lib/server/db/index.ts';
 import { job_platforms, search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
 import { clearAuthBlock, evaluateAuthBlock } from '#lib/server/import-tasks/auth-block.ts';
 import type { FailureKind } from '#lib/import-tasks/failure-kinds.ts';
@@ -67,6 +67,10 @@ export class JobCancelledError extends Error {
 /**
  * Update both the search_task_runs and search_tasks tables.
  * Keeps them in sync so the dashboard can show current status from either.
+ *
+ * Progress (`running`, `blocked`) is not written over a Stop. The stop sets the
+ * run to `stopping` and waits for the run to notice; a progress line written in
+ * between used to put `running` back, and the stop was forgotten.
  */
 export async function updateRunStatus(ctx: RunContext, statusUpdate: StatusUpdate): Promise<void> {
 	// Update the run record
@@ -85,7 +89,17 @@ export async function updateRunStatus(ctx: RunContext, statusUpdate: StatusUpdat
 	if (['success', 'partial', 'error'].includes(statusUpdate.status)) {
 		runData.finished_at = new Date();
 	}
-	await dbDirect.update(search_task_runs).set(runData).where(eq(search_task_runs.id, ctx.runId));
+	const thisRun = eq(search_task_runs.id, ctx.runId);
+	if (statusUpdate.status === 'running' || statusUpdate.status === 'blocked') {
+		const written = await dbDirect
+			.update(search_task_runs)
+			.set(runData)
+			.where(and(thisRun, notInArray(search_task_runs.status, ['stopping', 'cancelled'])))
+			.returning({ id: search_task_runs.id });
+		if (written.length === 0) return;
+	} else {
+		await dbDirect.update(search_task_runs).set(runData).where(thisRun);
+	}
 
 	// Platform signals: when a run reaches a terminal state, count it against
 	// its platform. "success" with any outcome → success; "partial" → success
