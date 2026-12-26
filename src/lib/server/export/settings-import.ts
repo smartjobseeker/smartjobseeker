@@ -44,6 +44,20 @@ function browserProviderFrom(value: unknown): string | null {
 }
 
 /**
+ * A setting of a file's task, held to what the task page takes. Anything else is
+ * left out, and the column's own default stands.
+ */
+function taskSetting<K extends 'max_jobs' | 'skip_first' | 'stop_after_duplicates' | 'login_mode'>(
+	task: ExportedSearchTask,
+	key: K
+): z.output<(typeof searchTaskUpdateSchema.shape)[K]> | undefined {
+	const parsed = searchTaskUpdateSchema.shape[key].safeParse(task[key]);
+	return parsed.success
+		? (parsed.data as z.output<(typeof searchTaskUpdateSchema.shape)[K]>)
+		: undefined;
+}
+
+/**
  * A file's schedule, held to what the task page takes: another interval is no
  * schedule, and another hour is the default one.
  */
@@ -59,8 +73,8 @@ function scheduleFrom(task: ExportedSearchTask): { interval: number | null; hour
  * The time zone an imported schedule starts in, which is what gets it a next run:
  * the scheduler only picks up a task that has one. Null for a demo account, and for
  * the template the demos are copied from, whose schedules are kept unstarted. A
- * demo's searches run on the browser of whoever made its link, so many at most as
- * the link allows, and the scheduler does not count them.
+ * demo's searches run on the browser of whoever made its link, and only so many
+ * of them, which is not for an imported schedule to spend.
  */
 async function scheduleTimezone(userId: string, profileId: number): Promise<string | null> {
 	const user = await db.query.users.findFirst({
@@ -275,12 +289,12 @@ export async function importSettings(
 				navigation_type: t.navigation_type,
 				stripped_html: t.stripped_html,
 				is_active: t.is_active,
-				max_jobs: t.max_jobs,
+				max_jobs: taskSetting(t, 'max_jobs'),
 				browser_provider: browserProviderFrom(t.browser_provider),
 				search_term: t.search_term,
 				skip_existing: t.skip_existing,
-				skip_first: t.skip_first,
-				stop_after_duplicates: t.stop_after_duplicates,
+				skip_first: taskSetting(t, 'skip_first'),
+				stop_after_duplicates: taskSetting(t, 'stop_after_duplicates'),
 				keep_minimized: t.keep_minimized,
 				ui_preferences: t.ui_preferences as Record<string, unknown>,
 				note: t.note,
@@ -292,7 +306,7 @@ export async function importSettings(
 					timezone !== null && schedule.interval !== null
 						? nextSlotAtHour(schedule.hour, timezone)
 						: null,
-				login_mode: t.login_mode,
+				login_mode: taskSetting(t, 'login_mode'),
 				search_location: t.search_location,
 				// Places as the match config's are taken: a list that is not
 				// places is left out, and the text beside them still reads.

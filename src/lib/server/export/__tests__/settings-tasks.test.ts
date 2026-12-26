@@ -109,6 +109,25 @@ describe('the address of an imported task', () => {
 	});
 });
 
+describe('the limits of an imported task', () => {
+	const limits = { max_jobs: 50, skip_first: 2, stop_after_duplicates: 5, login_mode: 'manual' };
+
+	it('are kept when the task page takes them', async () => {
+		await importTasks([limits]);
+		expect(inserted[0]).toMatchObject(limits);
+	});
+
+	it.each([
+		['max_jobs', -1],
+		['skip_first', 0],
+		['stop_after_duplicates', 'many'],
+		['login_mode', 'anything']
+	])('leave %s to its default for %j', async (key, value) => {
+		await importTasks([{ ...limits, [key]: value }]);
+		expect(inserted[0]).toMatchObject({ ...limits, [key]: undefined });
+	});
+});
+
 describe('the browser of an imported task', () => {
 	const provider = async (browser_provider: unknown) => {
 		await importTasks([{ browser_provider }]);
