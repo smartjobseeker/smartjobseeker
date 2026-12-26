@@ -43,6 +43,11 @@ files. That needs a recent image: until you update it, only you can open the
 browser, and the Devices page says so. They do use your internet connection, so
 share with people you trust.
 
+The **desktop app** can't keep people apart like that, so only you can see its
+browser. People you share it with can still import on it. When a site asks them
+to sign in or to prove they're human, you have to do that for them on your
+computer, so for sharing, Docker on a NAS or home server works better.
+
 ## Fair-use limits
 
 So that a device doesn't ask a job board for more than a person reasonably

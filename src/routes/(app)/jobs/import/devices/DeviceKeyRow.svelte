@@ -12,7 +12,13 @@
 		faUndo
 	} from '@fortawesome/free-solid-svg-icons';
 	import CopyButton from '../../../components/CopyButton.svelte';
-	import { formatDate, formatRelativeTime, staleImage, type DeviceStatus } from './device-format';
+	import {
+		formatDate,
+		formatRelativeTime,
+		ownerOnlyNote,
+		staleImage,
+		type DeviceStatus
+	} from './device-format';
 	import type { DeviceKeys } from './device-keys.svelte';
 
 	let {
@@ -151,10 +157,9 @@
 						{/if}
 					{/if}
 				</p>
-				{#if deviceStatus?.ownerOnly}
+				{#if deviceStatus && ownerOnlyNote(deviceStatus)}
 					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-						Only you can open this browser. People you share it with can import on it, and can open
-						it once you've updated its image.
+						{ownerOnlyNote(deviceStatus)}
 					</p>
 				{/if}
 			{/if}

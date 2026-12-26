@@ -20,6 +20,8 @@ export interface PreferredDevice {
 	clientVersion: string;
 	isShared: boolean;
 	ownerLabel: string | null;
+	/** Nobody but the device's owner is given its browser. */
+	ownerOnly?: boolean;
 }
 
 export function desktopStatus(data: () => PageData, searchTask: () => PageData['searchTask']) {

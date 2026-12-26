@@ -40,10 +40,13 @@ export interface SjsBrowserDevice {
 	 */
 	imageVersion?: string;
 	/**
-	 * Nobody but its owner is given the browser: its image can't keep pages out of
-	 * the owner's network and people out of each other's profiles.
+	 * Nobody but its owner is given the browser: the desktop app, or an older
+	 * image, can't keep pages out of the owner's network and people out of each
+	 * other's profiles.
 	 */
 	ownerOnly?: boolean;
+	/** It runs the desktop app, not the browser image. */
+	desktop?: boolean;
 }
 
 export interface SjsBrowserStatus {

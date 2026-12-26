@@ -43,7 +43,12 @@
 	}: {
 		open: boolean;
 		searchTask: { id: number; sjsbrowser_api_key: number | null };
-		preferredDevice: { apiKeyId: number; apiKeyName: string } | null;
+		preferredDevice: {
+			apiKeyId: number;
+			apiKeyName: string;
+			isShared: boolean;
+			ownerOnly?: boolean;
+		} | null;
 		isTunnelMode: boolean;
 		localVncUrl: string | null;
 		isDemo: boolean;
@@ -196,6 +201,12 @@
 	// refresh and status check, which would reopen the stream each time.
 	const screenApiKeyId = $derived(
 		searchTask.sjsbrowser_api_key ?? preferredDevice?.apiKeyId ?? null
+	);
+	/** Somebody else's device, which shows its browser to nobody but them. */
+	const ownersEyesOnly = $derived(
+		!!preferredDevice?.isShared &&
+			!!preferredDevice.ownerOnly &&
+			preferredDevice.apiKeyId === screenApiKeyId
 	);
 	$effect(() => {
 		const apiKeyId = screenApiKeyId;
@@ -437,12 +448,17 @@
 								<p class="text-sm text-[var(--dash-text-muted)]">
 									{#if takenBack}
 										The owner of this device took the browser back
+									{:else if ownersEyesOnly}
+										Only the owner of this device can see its browser
 									{:else}
 										Nothing of yours is open in this browser
 									{/if}
 								</p>
 								<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-									{#if isDemo}
+									{#if ownersEyesOnly}
+										Your import does run on it. If it waits for something in the browser, ask the
+										owner to do it there.
+									{:else if isDemo}
 										You see it here while your import runs
 									{:else}
 										You see it here while your import runs. To open it yourself, choose Interactive.
