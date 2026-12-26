@@ -9,7 +9,12 @@ import {
 	search_tasks,
 	users
 } from '#lib/server/db/schema.ts';
-import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
+import {
+	DEMO_ADDRESS_REFUSED,
+	isDemoAccount,
+	parseIntParam,
+	requireAuth
+} from '#lib/server/utils/api-helpers.ts';
 import { parseBody, searchTaskUpdateSchema } from '#lib/server/validation/api-schemas.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
 import { platformOpenTo } from '#lib/server/job-platforms/access.ts';
@@ -81,6 +86,9 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
 	if (body.search_url !== undefined) {
 		// Same navigation target the create action guards, reachable here too.
 		if (body.search_url) {
+			if (isDemoAccount(user) && body.search_url !== searchTask.search_url) {
+				throw error(403, DEMO_ADDRESS_REFUSED);
+			}
 			const verdict = checkPublicHttpUrl(body.search_url);
 			if (!verdict.ok) throw error(400, `That search URL can't be used: ${verdict.reason}`);
 		}

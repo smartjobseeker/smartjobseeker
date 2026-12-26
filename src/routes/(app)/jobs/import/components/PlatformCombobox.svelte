@@ -41,10 +41,18 @@
 		 * search doubles as the first field of the add-a-site form.
 		 */
 		onCustom?: (query: string) => void;
+		/** Whether to offer the create row. */
+		allowCustom?: boolean;
 		id?: string;
 	}
 
-	let { platforms, value = $bindable(), onCustom, id = 'platform-combobox' }: Props = $props();
+	let {
+		platforms,
+		value = $bindable(),
+		onCustom,
+		allowCustom = true,
+		id = 'platform-combobox'
+	}: Props = $props();
 
 	let query = $state('');
 	let open = $state(false);
@@ -137,7 +145,7 @@
 	}
 
 	function commitActive() {
-		if (activeIndex === createIndex) {
+		if (allowCustom && activeIndex === createIndex) {
 			chooseCustom();
 			return;
 		}
@@ -146,7 +154,8 @@
 	}
 
 	function move(delta: number) {
-		const last = createIndex;
+		const last = allowCustom ? createIndex : createIndex - 1;
+		if (last < 0) return;
 		const next = activeIndex + delta;
 		// Wrap, so ArrowUp from the top reaches the create row in one press.
 		activeIndex = next < 0 ? last : next > last ? 0 : next;
@@ -231,7 +240,7 @@
 			onkeydown={onKeydown}
 			onfocus={openList}
 			onclick={openList}
-			placeholder="Search sites, or type a name or URL to add one"
+			placeholder={allowCustom ? 'Search sites, or type a name or URL to add one' : 'Search sites'}
 			class="w-full rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] py-1.5 pr-8 pl-2 text-sm text-[var(--dash-text)]"
 		/>
 		<FontAwesomeIcon
@@ -259,31 +268,33 @@
 			{@render group('Sites we can search', searchable, 0)}
 			{@render group('Listing pages (imported as-is)', listingOnly, searchable.length)}
 
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
-			<li
-				id={optionId(createIndex)}
-				role="option"
-				aria-selected={isCustom}
-				data-active={activeIndex === createIndex}
-				class="mt-1 flex cursor-pointer items-center gap-2 border-t border-[var(--dash-border)] px-2 py-1.5 text-sm {activeIndex ===
-				createIndex
-					? 'bg-[var(--dash-bg)]'
-					: ''}"
-				onmouseenter={() => (activeIndex = createIndex)}
-				onclick={chooseCustom}
-			>
-				<FontAwesomeIcon icon={faPlus} class="h-3 w-3 text-[var(--dash-primary)]" />
-				<span class="truncate text-[var(--dash-text)]">
-					{#if query.trim()}
-						<!-- Quoted, because the search is often a fragment rather than a
+			{#if allowCustom}
+				<!-- svelte-ignore a11y_click_events_have_key_events -->
+				<li
+					id={optionId(createIndex)}
+					role="option"
+					aria-selected={isCustom}
+					data-active={activeIndex === createIndex}
+					class="mt-1 flex cursor-pointer items-center gap-2 border-t border-[var(--dash-border)] px-2 py-1.5 text-sm {activeIndex ===
+					createIndex
+						? 'bg-[var(--dash-bg)]'
+						: ''}"
+					onmouseenter={() => (activeIndex = createIndex)}
+					onclick={chooseCustom}
+				>
+					<FontAwesomeIcon icon={faPlus} class="h-3 w-3 text-[var(--dash-primary)]" />
+					<span class="truncate text-[var(--dash-text)]">
+						{#if query.trim()}
+							<!-- Quoted, because the search is often a fragment rather than a
 						     name: unquoted, a search for "in" reads "Add in as a new
 						     site", which parses as a sentence and means nothing. -->
-						Add <span class="font-medium">“{query.trim()}”</span> as a new site
-					{:else}
-						Add a site we don’t have yet
-					{/if}
-				</span>
-			</li>
+							Add <span class="font-medium">“{query.trim()}”</span> as a new site
+						{:else}
+							Add a site we don’t have yet
+						{/if}
+					</span>
+				</li>
+			{/if}
 
 			{#if ordered.length === 0 && query.trim()}
 				<li role="presentation" class="px-2 pt-1 pb-1.5 text-xs text-[var(--dash-text-muted)]">

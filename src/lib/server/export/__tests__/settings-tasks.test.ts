@@ -107,6 +107,14 @@ describe('the address of an imported task', () => {
 		expect((await importTasks([{ search_url }])).tasksSkippedUrl).toEqual([]);
 		expect(inserted[0]).toMatchObject({ search_url, platform_id: 1 });
 	});
+
+	it('is refused from a file in a demo, and kept in the copy the app makes for one', async () => {
+		demo = { is_demo: true };
+		const search_url = 'https://jobs.example.com/search?q=react';
+		const summary = await importTasks([{ search_url }, { search_url: null }]);
+		expect(summary).toMatchObject({ tasksInserted: 1, tasksSkippedUrl: [search_url] });
+		expect((await importTasks([{ search_url }], { anySite: true })).tasksSkippedUrl).toEqual([]);
+	});
 });
 
 describe('the limits of an imported task', () => {

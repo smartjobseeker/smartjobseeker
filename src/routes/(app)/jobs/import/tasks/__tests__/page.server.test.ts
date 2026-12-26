@@ -27,6 +27,8 @@ const mockApiKeyFindFirst = vi.fn();
 const mockHasDeviceAccess = vi.fn();
 /** Every site there is, as the lookup by address reads them. */
 const mockPlatforms = vi.fn((): Record<string, unknown>[] => []);
+const GIVEN = 'https://jobs.example.com/search?q=react';
+const mockSet = vi.fn((_values: Record<string, unknown>) => ({ where: async () => {} }));
 const mockValues = vi.fn((_values: Record<string, unknown>) => ({
 	returning: () => Promise.resolve([{ id: 501 }])
 }));
@@ -37,8 +39,10 @@ vi.mock('#lib/server/db/index.ts', () => {
 			job_platforms: { findFirst: (...a: unknown[]) => mockPlatformFindFirst(...a) },
 			platform_credentials: { findFirst: (...a: unknown[]) => mockCredentialFindFirst(...a) },
 			platform_profiles: { findFirst: (...a: unknown[]) => mockPlatformProfileFindFirst(...a) },
-			api_keys: { findFirst: (...a: unknown[]) => mockApiKeyFindFirst(...a) }
+			api_keys: { findFirst: (...a: unknown[]) => mockApiKeyFindFirst(...a) },
+			search_tasks: { findFirst: async () => ({ id: 3, search_url: GIVEN }) }
 		},
+		update: () => ({ set: mockSet }),
 		select: () => ({ from: () => Promise.resolve(mockPlatforms()) }),
 		insert: () => ({ values: mockValues })
 	};
@@ -95,13 +99,14 @@ import { actions } from '../+page.server';
 type CreateEvent = Parameters<NonNullable<typeof actions.create>>[0];
 
 /** A create on an existing platform with credential 40 and device 9 picked. */
-function createEvent(): CreateEvent {
+function createEvent(over: Record<string, string> = {}, user: object = {}): CreateEvent {
 	const fd = new FormData();
 	fd.set('platform_id', '7');
 	fd.set('credential_id', '40');
 	fd.set('sjsbrowser_api_key', String(DEVICE));
+	for (const [name, value] of Object.entries(over)) fd.set(name, value);
 	return {
-		locals: { user: { id: USER } },
+		locals: { user: { id: USER, ...user } },
 		cookies: {},
 		request: { formData: async () => fd }
 	} as unknown as CreateEvent;
@@ -259,5 +264,55 @@ describe('create action: a site added by its address', () => {
 
 		expect(rows).toHaveLength(1);
 		expect(rows[0].platform_id).toBe(72);
+	});
+});
+
+/** The import opens the address in somebody else's signed-in browser, and the demo watches. */
+describe('an address of a demo’s own', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockPlatformFindFirst.mockResolvedValue({
+			id: 7,
+			name: 'LinkedIn',
+			search_page_url: 'https://www.linkedin.com/jobs/',
+			login_page_url: null,
+			created_by_user_id: null
+		});
+		mockCredentialFindFirst.mockResolvedValue({ id: 40 });
+		mockHasDeviceAccess.mockResolvedValue(true);
+		mockPlatformOpen.mockResolvedValue(true);
+		credentialOwnedBy(USER);
+	});
+
+	const demo = { is_demo: true };
+	// The form always sends the address fields, empty for a listed site.
+	const listed = { id: '3', search_url: '', platform_url: '', platform_is_new: 'false' };
+
+	describe.each(['create', 'update'] as const)('%s', (action) => {
+		it.each<Record<string, string>>([
+			{ search_url: 'https://www.linkedin.com/messaging/' },
+			{ platform_url: 'https://mail.example.com/', platform_is_new: 'true', platform_id: '' },
+			{ login_page_url: 'https://mail.example.com/' }
+		])('refuses %j, and saves nothing', async (over) => {
+			const result = await actions[action]!(createEvent({ ...listed, ...over }, demo));
+
+			expect(result).toMatchObject({ status: 403 });
+			expect(mockValues).not.toHaveBeenCalled();
+			expect(mockSet).not.toHaveBeenCalled();
+		});
+
+		it('lets a demo pick a listed site', async () => {
+			expect(await actions[action]!(createEvent(listed, demo))).toMatchObject({ success: true });
+		});
+
+		it('lets every other account name one', async () => {
+			const own = { ...listed, search_url: 'https://www.linkedin.com/jobs/search/?keywords=go' };
+			expect(await actions[action]!(createEvent(own))).toMatchObject({ success: true });
+		});
+	});
+
+	it('lets a demo keep the address its task was given', async () => {
+		const event = createEvent({ ...listed, search_url: GIVEN }, demo);
+		expect(await actions.update!(event)).toMatchObject({ success: true });
 	});
 });

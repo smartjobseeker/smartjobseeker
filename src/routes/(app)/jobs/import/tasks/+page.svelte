@@ -346,6 +346,7 @@
 	{#if showAddForm}
 		<SimplifiedAddTaskForm
 			platforms={data.importablePlatforms}
+			allowCustom={!data.isDemo}
 			defaultMaxJobs={data.defaultMaxJobs}
 			{preferredDevice}
 			deviceStatusChecked={desktopStatusChecked}

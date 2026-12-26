@@ -24,6 +24,7 @@ import {
 } from '#lib/server/ai-chat/directives.ts';
 import { config } from '#lib/server/config.ts';
 import { platformOpenTo } from '#lib/server/job-platforms/access.ts';
+import { isDemoAccount } from '#lib/server/utils/api-helpers.ts';
 import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { isTaskBrowserProvider } from '#lib/import-tasks/readiness.ts';
 import { deviceLocaleFor } from '#lib/server/sjs-browser-locale.ts';
@@ -84,6 +85,15 @@ async function scheduleTimezone(userId: string, profileId: number): Promise<stri
 	});
 	if (user?.is_demo || user?.is_demo_template) return null;
 	return (await deviceLocaleFor(userId, profileId)).timezone ?? 'UTC';
+}
+
+/** Whether a file may not bring addresses into this account; see `isDemoAccount`. */
+async function belongsToDemo(userId: string): Promise<boolean> {
+	const user = await db.query.users.findFirst({
+		where: eq(users.id, userId),
+		columns: { is_demo: true }
+	});
+	return !!user && isDemoAccount(user);
 }
 
 /** The rows of `platforms` this account may point a task at (job-platforms/access.ts). */
@@ -183,6 +193,8 @@ export async function importSettings(
 	const platformRows = options.anySite
 		? knownPlatforms
 		: await openPlatforms(knownPlatforms, userId, profileId);
+	const addressesRefused =
+		!options.anySite && tasks.some((t) => t.search_url) && (await belongsToDemo(userId));
 	const platformIdByKey = new Map(platformRows.map((p) => [p.key, p.id]));
 	const fetchModeById = new Map(knownPlatforms.map((p) => [p.id, p.fetch_mode]));
 
@@ -252,7 +264,7 @@ export async function importSettings(
 
 			// A real browser opens it, so it is held to what the task forms take. A
 			// task without its address would search something else, so it goes whole.
-			if (t.search_url && !checkPublicHttpUrl(String(t.search_url)).ok) {
+			if (t.search_url && (addressesRefused || !checkPublicHttpUrl(String(t.search_url)).ok)) {
 				summary.tasksSkippedUrl.push(String(t.search_url));
 				continue;
 			}
