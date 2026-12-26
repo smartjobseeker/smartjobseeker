@@ -184,8 +184,9 @@ describe('the unsaved edit of a text', () => {
 		await page.goto(`/applications/${APP_ID}/texts/new?type=cover_letter`, {
 			waitUntil: 'networkidle'
 		});
+		await page.getByRole('button', { name: 'Rename' }).click();
 		await page.getByRole('textbox', { name: /^Name for this/ }).fill(PROBE);
-		await page.getByRole('button', { name: 'Save name' }).click();
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
 		await page.waitForURL(/\/texts\/\d+$/);
 		const made = Number(page.url().split('/').at(-1));
 		moreLetterIds.push(made);
