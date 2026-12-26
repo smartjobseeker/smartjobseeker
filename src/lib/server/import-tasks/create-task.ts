@@ -7,7 +7,7 @@ import { search_tasks } from '#lib/server/db/schema.ts';
 import { config } from '#lib/server/config.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
 import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
-import { DEMO_ADDRESS_REFUSED, isDemoAccount } from '#lib/server/utils/api-helpers.ts';
+import { DEMO_ADDRESS_REFUSED, isDemoAccount } from '#lib/server/utils/demo-account.ts';
 import { isTaskBrowserProvider } from '#lib/import-tasks/readiness.ts';
 import {
 	LOGIN_PAGE_URL_MAX,

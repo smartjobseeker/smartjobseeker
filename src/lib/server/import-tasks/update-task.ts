@@ -11,7 +11,7 @@ import { hasCredentialAccess } from '#lib/server/credential-shares.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
 import { platformOpenTo } from '#lib/server/job-platforms/access.ts';
 import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
-import { DEMO_ADDRESS_REFUSED, isDemoAccount } from '#lib/server/utils/api-helpers.ts';
+import { DEMO_ADDRESS_REFUSED, isDemoAccount } from '#lib/server/utils/demo-account.ts';
 import type { searchTaskUpdateSchema } from '#lib/server/validation/api-schemas.ts';
 import { addAccount, bindAccountToProfile, deviceFitsAccount } from './accounts.ts';
 import { type ImportTaskUser, type Refused, refuse } from './outcome.ts';
