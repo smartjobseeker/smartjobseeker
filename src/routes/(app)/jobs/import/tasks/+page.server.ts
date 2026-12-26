@@ -239,24 +239,18 @@ async function getOrCreatePlatform(
 			status: job_platforms.status
 		})
 		.from(job_platforms);
-	// Only a site this account may pick, the rule the id path above follows.
-	// Another account's custom row on the same host used to match too, and its
-	// owner chose the sign-in page this task's import would open and sign in
-	// on. Admins are held to it here as well: an address is not a choice of
-	// somebody's row, which they can still pick from the list. The site
-	// everyone shares comes before one's own.
-	const sameHost = candidates
-		.filter((p) => hostKey(p.url) === domain)
-		.sort((a, b) => Number(b.status === 'published') - Number(a.status === 'published'));
-	let existing: (typeof candidates)[number] | undefined;
-	for (const candidate of sameHost) {
-		if (!createdByUserId) break;
-		const who = { userId: createdByUserId, profileId: asker.profileId };
-		if (await platformOpenTo(candidate.id, who)) {
-			existing = candidate;
-			break;
-		}
-	}
+	// Only a published site or the account's own. Another account's custom row
+	// on the same host used to match too, and its owner chose the sign-in page
+	// this task's import would open and sign in on. This is narrower than
+	// platformOpenTo, which the id path above asks: that also opens a site one
+	// of the profile's tasks already uses, and a task may have come by such a
+	// row through this very lookup. Admins get no more here either: an address
+	// is not a choice of somebody's row, which they can still pick by id. The
+	// site everyone shares comes before one's own.
+	const sameHost = candidates.filter((p) => hostKey(p.url) === domain);
+	const existing =
+		sameHost.find((p) => p.status === 'published') ??
+		sameHost.find((p) => createdByUserId !== null && p.created_by_user_id === createdByUserId);
 	if (existing) {
 		// The row is shared, so what the user typed only fills gaps, and only on
 		// a row they own. Writing their search page onto a published platform

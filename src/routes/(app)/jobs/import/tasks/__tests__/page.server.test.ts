@@ -226,17 +226,12 @@ describe('create action: a site added by its address', () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
-		// The rule itself, over the rows above (job-platforms/access.ts).
-		mockPlatformOpen.mockImplementation(
-			async (id: number, who: { userId: string; isAdmin?: boolean }) =>
-				who.isAdmin ||
-				mockPlatforms().some(
-					(p) => p.id === id && (p.status === 'published' || p.created_by_user_id === who.userId)
-				)
-		);
+		// What the id path asks says yes to all: for an admin, and for a site a
+		// task of this profile already uses. The lookup must not lean on it.
+		mockPlatformOpen.mockResolvedValue(true);
 	});
 
-	it('does not take another account’s site and its sign-in page', async () => {
+	it('does not take another account’s site and its sign-in page, used before or not', async () => {
 		mockPlatforms.mockReturnValue([site(70, 'someone-else')]);
 
 		const [platform, task] = await addSite();
