@@ -18,6 +18,7 @@ import { requireCredits } from '#lib/server/billing/require-credits.ts';
 import { DEFAULT_TEMPLATE_ID, templateForStorage } from '#lib/resume-templates.ts';
 import { getResumeTemplatesForProfile } from '#lib/server/profile/resume-templates.ts';
 import { BASE_LOCALE, isKnownLocale, LOCALES } from '#lib/resume-translations.ts';
+import { holdVersions } from '#lib/server/profile/anonymity.ts';
 import { removeNamedPdfs } from '#lib/server/profile/stored-version-pdfs.ts';
 import { createVersion, VersionError } from '#lib/server/profile/versions.ts';
 import {
@@ -250,6 +251,7 @@ export const actions: Actions = {
 		let created: { id: number; slug: string };
 		try {
 			created = await inDirectTransaction(async () => {
+				await holdVersions(profileId, 'update');
 				const made = await createVersion(profileId, { name, slug });
 				for (const parentId of extendsIds) {
 					const parent = await db.query.profile_versions.findFirst({

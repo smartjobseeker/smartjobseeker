@@ -5,6 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import { applications, profile_versions } from '#lib/server/db/schema.ts';
 import { isReservedVersionSlug } from '#lib/version-overrides.ts';
+import { holdVersions } from '#lib/server/profile/anonymity.ts';
 import { removeNamedPdfs } from '../stored-version-pdfs';
 import { retagVersionSlug } from '../version-tags';
 
@@ -45,6 +46,8 @@ export async function promoteToLibrary(opts: {
 	const oldSlug = version.slug;
 
 	await inDirectTransaction(async () => {
+		// Before the row's own change: a PDF being stored takes the rows in order.
+		await holdVersions(profileId, 'update');
 		await db
 			.update(profile_versions)
 			.set({ application_id: null, slug, name, date_updated: new Date() })

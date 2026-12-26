@@ -33,6 +33,8 @@ import {
 import { importProfileEntities, slotSources, gallerySources } from './import-data/profile-entities';
 import { importFullAccountEntities } from './import-data/account-entities';
 import { readKeptWork, relinkKeptWork, type KeptWork } from './import-data/kept-work';
+import { holdVersions } from '#lib/server/profile/anonymity.ts';
+import { requireStorageQuota } from '#lib/server/billing/require-storage-quota.ts';
 import { removeNamedPdfs } from '#lib/server/profile/stored-version-pdfs.ts';
 
 interface ImportOptions {
@@ -46,6 +48,12 @@ interface ImportOptions {
 	libraryFiles?: Map<string, Buffer>;
 	/** What is attached to a full account's applications, keyed by archive path. */
 	applicationFiles?: Map<string, Buffer>;
+	/**
+	 * How much the archive's pictures take. Given for an overwrite that brings a
+	 * library, it is held to the storage budget once the library it replaces is
+	 * gone, and SvelteKit's 403 undoes the import when it does not fit.
+	 */
+	pictureBytes?: number;
 }
 
 interface ImportResult {
@@ -114,12 +122,24 @@ async function importInTransaction(
 			throw new Error('Profile not found or not owned by user');
 		}
 
+		// Before the first delete: a PDF being stored holds these rows too, and one
+		// that got between the delete and the lock would wait on this import while
+		// it waits on the PDF.
+		await holdVersions(overwriteProfileId, 'update');
+
 		// Clear the child records this payload is able to replace
 		keptCertificateFiles = await certificateFilesByName(overwriteProfileId);
 		keptWork = await readKeptWork(overwriteProfileId, brings);
 		await deleteProfileChildren(overwriteProfileId, brings);
 		// The library only when the archive brings one to put back.
-		if (library) await deleteProfileMediaLibrary(overwriteProfileId);
+		if (library) {
+			await deleteProfileMediaLibrary(overwriteProfileId);
+			// Only here is it known what the old library frees: what is still shown
+			// stays. Before any file is written, so a refusal leaves none behind.
+			if (options.pictureBytes !== undefined) {
+				await requireStorageQuota(userId, options.pictureBytes);
+			}
+		}
 
 		// Generate unique name (excluding self)
 		const baseName = p.name || existingProfile.name || 'Imported Profile';

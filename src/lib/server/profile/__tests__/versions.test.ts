@@ -14,6 +14,7 @@ const {
 	mockRetag,
 	mockRemoveNamed,
 	mockAnonymity,
+	mockHold,
 	state
 } = vi.hoisted(() => ({
 	mockFindFirst: vi.fn(),
@@ -23,6 +24,7 @@ const {
 	mockRetag: vi.fn(),
 	mockRemoveNamed: vi.fn(),
 	mockAnonymity: vi.fn(),
+	mockHold: vi.fn(),
 	state: { inTransaction: false }
 }));
 
@@ -75,7 +77,7 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 }));
 
 vi.mock('../version-tags', () => ({ retagVersionSlug: mockRetag }));
-vi.mock('../anonymity', () => ({ holdVersions: vi.fn(), versionAnonymity: mockAnonymity }));
+vi.mock('../anonymity', () => ({ holdVersions: mockHold, versionAnonymity: mockAnonymity }));
 vi.mock('../stored-version-pdfs', () => ({ removeNamedPdfs: mockRemoveNamed }));
 
 import {
@@ -124,6 +126,16 @@ describe('createVersion', () => {
 });
 
 describe('renameVersion', () => {
+	it('holds the versions before it changes one', async () => {
+		mockFindFirst.mockResolvedValueOnce(frontend);
+		mockHold.mockImplementationOnce(async () => {
+			expect(state.inTransaction).toBe(true);
+			expect(writes).toEqual([]);
+		});
+		await renameVersion(1, 7, { slug: 'full-stack' });
+		expect(mockHold).toHaveBeenCalledExactlyOnceWith(1, 'update');
+	});
+
 	it('carries a new slug to the sent-records and the item tags', async () => {
 		mockFindFirst.mockResolvedValueOnce(frontend); // the version; no clash after it
 		await renameVersion(1, 7, { name: 'Full-stack Engineer', slug: 'full-stack' });

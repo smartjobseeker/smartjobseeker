@@ -191,6 +191,7 @@ import {
 	versionDeleteImpact,
 	versionItemStates
 } from '../tailor-version';
+import { holdVersions } from '#lib/server/profile/anonymity.ts';
 import {
 	bullet,
 	category,
@@ -451,6 +452,15 @@ describe('promoteToLibrary', () => {
 		await expect(promote({ profileId: 1, applicationId: 12 })).rejects.toThrow(
 			'no tailored version'
 		);
+	});
+
+	it('holds the versions before it changes one', async () => {
+		vi.mocked(holdVersions).mockImplementationOnce(async () => {
+			expect(state.inTransaction).toBe(true);
+			expect(updates).toEqual([]);
+		});
+		await promote({ profileId: 1, applicationId: 12 });
+		expect(holdVersions).toHaveBeenCalledExactlyOnceWith(1, 'update');
 	});
 
 	it('takes the version out of the application and gives it a library slug', async () => {

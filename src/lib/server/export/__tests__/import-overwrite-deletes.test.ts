@@ -89,6 +89,32 @@ vi.mock('drizzle-orm', () => ({
 	sql: Object.assign(() => ({ op: 'sql' }), { raw: () => ({ op: 'sql' }) })
 }));
 
+/** How many deletes had been asked for when the versions were held, and what the budget was asked. */
+const held: number[] = [];
+const budgetAsked: unknown[][] = [];
+let budgetFull = false;
+vi.mock('#lib/server/profile/anonymity.ts', async (original) => ({
+	...(await original<typeof import('#lib/server/profile/anonymity.ts')>()),
+	holdVersions: async (...args: unknown[]) => {
+		expect(args).toEqual([1, 'update']);
+		held.push(deleted.length);
+	}
+}));
+vi.mock('#lib/server/billing/require-storage-quota.ts', () => ({
+	requireStorageQuota: async (...args: unknown[]) => {
+		budgetAsked.push([...args, cleared.includes('library')]);
+		if (budgetFull) throw new Error('Storage limit reached');
+	}
+}));
+vi.mock('../import-media-library', async (original) => ({
+	...(await original<typeof import('../import-media-library')>()),
+	deleteProfileMediaLibrary: async () => void cleared.push('library'),
+	importMediaLibrary: async () => {
+		cleared.push('restored');
+		return { items: new Map(), renditions: new Map(), itemTemplates: new Map() };
+	}
+}));
+
 /** Whose PDFs were looked through for a name, and whether the versions were back by then. */
 const namedPdfsRemoved: { profileId: number; versions: number }[] = [];
 vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({
@@ -264,6 +290,37 @@ describe('overwrite import at profile scope', () => {
 		for (const table of Object.keys(stored)) delete stored[table];
 		cleared.length = 0;
 		namedPdfsRemoved.length = 0;
+		held.length = 0;
+		budgetAsked.length = 0;
+		budgetFull = false;
+	});
+
+	// Held after a delete, a PDF being stored and the import wait on each other.
+	it('holds the versions before it deletes anything', async () => {
+		await importExportData(profileExport(), 'u1', { overwriteProfileId: 1 });
+		expect(held).toEqual([0]);
+		expect(deleted.length).toBeGreaterThan(0);
+	});
+
+	describe('with a media library', () => {
+		const replace = (pictureBytes?: number) =>
+			importExportData(
+				profileExport({ media_library: { items: [], renditions: [], presets: [] } }),
+				'u1',
+				{ overwriteProfileId: 1, libraryFiles: new Map(), pictureBytes }
+			);
+
+		it('asks whether the pictures fit once the old ones are gone', async () => {
+			await replace(80);
+			expect(budgetAsked).toEqual([['u1', 80, true]]);
+			expect(cleared).toContain('restored');
+		});
+
+		it('stops before it stores one when they do not', async () => {
+			budgetFull = true;
+			await expect(replace(80)).rejects.toThrow('Storage limit reached');
+			expect(cleared).not.toContain('restored');
+		});
 	});
 
 	// The stored PDFs stay, by slug, and the version that has it now may be anonymous.

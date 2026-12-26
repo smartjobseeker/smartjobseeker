@@ -238,13 +238,3 @@ export function toItemView(row: MediaItemRow, bytes: number | null): MediaItemVi
 		originalUrl: `/api/media/items/${row.id}/original`
 	};
 }
-
-/** The stored size of every original in a profile's library. */
-export async function mediaLibraryBytes(profileId: number): Promise<number> {
-	const rows = await db.query.media_items.findMany({
-		where: eq(media_items.profile_id, profileId),
-		columns: { id: true },
-		with: { file: { columns: { filesize: true } } }
-	});
-	return rows.reduce((sum, row) => sum + (row.file?.filesize ?? 0), 0);
-}

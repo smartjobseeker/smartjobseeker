@@ -35,6 +35,7 @@ vi.mock('../../utils', () => ({ getSelectedProfileId: async () => 12 }));
 vi.mock('#lib/server/profile/generate-version-pdfs.ts', () => ({
 	generateVersionPdfs: mocks.generate
 }));
+vi.mock('#lib/server/profile/anonymity.ts', () => ({ holdVersions: vi.fn() }));
 vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({
 	removeNamedPdfs: mocks.removeNamed
 }));

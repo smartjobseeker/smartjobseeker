@@ -157,6 +157,8 @@ export async function renameVersion(
 	}
 
 	await inDirectTransaction(async () => {
+		// Before the row's own change: a PDF being stored takes the rows in order.
+		await holdVersions(profileId, 'update');
 		await db
 			.update(profile_versions)
 			.set({ name, slug, date_updated: new Date() })

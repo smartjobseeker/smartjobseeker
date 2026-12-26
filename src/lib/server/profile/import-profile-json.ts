@@ -34,6 +34,7 @@ import {
 import type { ExportedProfile } from './export-profile-json';
 import { freeSlug } from '#lib/server/posts/slug.ts';
 import { generateVersionPdfs } from './generate-version-pdfs';
+import { holdVersions } from './anonymity';
 import { removeNamedPdfs } from './stored-version-pdfs';
 import { toDateString } from '#lib/tools/date-utils.ts';
 import { asWorkMode } from '#lib/work-mode.ts';
@@ -108,6 +109,9 @@ async function importInTransaction(
 		if (!existingProfile) {
 			throw new Error('Profile not found or not owned by user');
 		}
+
+		// Before the first delete, for the reason `importExportData` gives.
+		await holdVersions(overwriteProfileId, 'update');
 
 		// Delete all child records (cascade doesn't always work for all relations)
 		keptCertificateFiles = await certificateFilesByName(overwriteProfileId);
