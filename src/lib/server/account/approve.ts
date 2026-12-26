@@ -12,7 +12,7 @@ import { auth } from '#lib/server/auth/better-auth.ts';
 export interface ApprovedAccount {
 	id: string;
 	email: string;
-	emailVerified: boolean;
+	emailVerified: boolean | null;
 	suspended_at: Date | null;
 	deletion_requested_at: Date | null;
 }
@@ -34,6 +34,6 @@ export async function announceApproval(user: ApprovedAccount): Promise<boolean> 
 			headers: new Headers()
 		});
 	}
-	await sendEmail(activationMail(user, user.emailVerified));
+	await sendEmail(activationMail(user, user.emailVerified === true));
 	return true;
 }
