@@ -648,8 +648,27 @@ describe('ConversationTimeline copy button', () => {
 		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
 		renderTimeline([turn({ type: 'manual_edit', content: 'I **led** a team:\n\n- four people' })]);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+		// At the top of the version and again below its text.
+		const copies = screen.getAllByRole('button', { name: 'Copy' });
+		expect(copies).toHaveLength(2);
+		await fireEvent.click(copies[0]);
 		expect(writeText).toHaveBeenCalledWith('I led a team:\n\n- four people');
-		await waitFor(() => expect(screen.getByText('Copied!')).toBeTruthy());
+		await waitFor(() => expect(screen.getByRole('button', { name: 'Copied!' })).toBeTruthy());
+		// The check says so: a word beside it would move the header around.
+		expect(screen.queryByText('Copied!')).toBeNull();
+	});
+
+	it('is the only tool on a first version, which has nothing to compare with', () => {
+		renderTimeline([turn({ type: 'manual_edit', content: 'I led a team.' })]);
+		expect(screen.getAllByRole('button', { name: 'Copy' })).toHaveLength(2);
+		expect(screen.queryByRole('button', { name: 'Show changes' })).toBeNull();
+	});
+
+	it('goes away while a version is being edited', async () => {
+		renderTimeline([turn({ type: 'manual_edit', content: 'I led a team.' })], {
+			onMarkVersion: vi.fn()
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+		expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
 	});
 });
