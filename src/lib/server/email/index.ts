@@ -25,6 +25,7 @@ export type EmailType =
 	| 'verification'
 	| 'email_change'
 	| 'welcome'
+	| 'activation'
 	| 'admin_notification'
 	| 'invite'
 	| 'purchase_confirmation'
