@@ -353,9 +353,7 @@ export async function cloneProfileInto(
 		// demonstrated — a cloned "reply in Dutch" would greet every demo user in it.
 		applyDirectives: false,
 		// The source's own custom sites are part of what is shown.
-		anySite: true,
-		// They would run by themselves on the browser of whoever made the link.
-		startSchedules: false
+		anySite: true
 	});
 
 	// Last, after every write above has stamped the profile as changed now: the

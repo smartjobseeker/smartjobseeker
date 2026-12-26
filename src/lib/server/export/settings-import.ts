@@ -55,6 +55,22 @@ function scheduleFrom(task: ExportedSearchTask): { interval: number | null; hour
 	};
 }
 
+/**
+ * The time zone an imported schedule starts in, which is what gets it a next run:
+ * the scheduler only picks up a task that has one. Null for a demo account, and for
+ * the template the demos are copied from, whose schedules are kept unstarted. A
+ * demo's searches run on the browser of whoever made its link, so many at most as
+ * the link allows, and the scheduler does not count them.
+ */
+async function scheduleTimezone(userId: string, profileId: number): Promise<string | null> {
+	const user = await db.query.users.findFirst({
+		where: eq(users.id, userId),
+		columns: { is_demo: true, is_demo_template: true }
+	});
+	if (user?.is_demo || user?.is_demo_template) return null;
+	return (await deviceLocaleFor(userId, profileId)).timezone ?? 'UTC';
+}
+
 /** The rows of `platforms` this account may point a task at (job-platforms/access.ts). */
 async function openPlatforms<T extends { id: number }>(
 	platforms: T[],
@@ -83,11 +99,6 @@ export interface SettingsImportOptions {
 	 * never for a file.
 	 */
 	anySite?: boolean;
-	/**
-	 * Set false to import a schedule without starting it. For a demo account,
-	 * whose searches run on the link creator's own browser.
-	 */
-	startSchedules?: boolean;
 }
 
 export interface SettingsImportSummary {
@@ -196,11 +207,8 @@ export async function importSettings(
 		}
 	}
 
-	// The scheduler only picks up a task that has a next run.
-	const startsAny =
-		options.startSchedules !== false && tasks.some((t) => scheduleFrom(t).interval !== null);
-	const timezone = startsAny
-		? ((await deviceLocaleFor(userId, profileId)).timezone ?? 'UTC')
+	const timezone = tasks.some((t) => scheduleFrom(t).interval !== null)
+		? await scheduleTimezone(userId, profileId)
 		: null;
 
 	await db.transaction(async (tx) => {

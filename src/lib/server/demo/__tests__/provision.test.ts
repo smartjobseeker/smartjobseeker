@@ -274,12 +274,9 @@ describe('cloneProfileInto', () => {
 		);
 	});
 
-	it('takes the tasks on the source’s own custom sites along, and starts none of them', async () => {
+	it('takes the tasks on the source’s own custom sites along', async () => {
 		await cloneProfileInto(7, 'user-1');
-		expect(mockImportSettings.mock.calls[0][3]).toMatchObject({
-			anySite: true,
-			startSchedules: false
-		});
+		expect(mockImportSettings.mock.calls[0][3]).toMatchObject({ anySite: true });
 	});
 
 	it('replaces the matches of a profile it writes over, and only of that one', async () => {

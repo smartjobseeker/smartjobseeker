@@ -9,6 +9,7 @@ const platforms = [
 	{ id: 2, key: 'someone-elses' }
 ];
 let isAdmin = false;
+let demo: { is_demo?: boolean; is_demo_template?: boolean } = {};
 const inserted: Record<string, unknown>[] = [];
 const events: string[] = [];
 
@@ -36,7 +37,7 @@ vi.mock('#lib/server/db/index.ts', async () => {
 					where: () => Object.assign(Promise.resolve(rows(table)), { orderBy: async () => [] })
 				})
 			}),
-			query: { users: { findFirst: async () => ({ is_admin: isAdmin }) } },
+			query: { users: { findFirst: async () => ({ is_admin: isAdmin, ...demo }) } },
 			transaction: async (work: (t: unknown) => Promise<void>) => work(tx)
 		}
 	};
@@ -81,6 +82,7 @@ beforeEach(() => {
 	inserted.length = 0;
 	events.length = 0;
 	isAdmin = false;
+	demo = {};
 	config.localBrowserAllowed = false;
 	localeFor.mockReset().mockResolvedValue({ timezone: 'Europe/Amsterdam', languages: [] });
 	openTo.mockReset().mockImplementation(async (id: number) => id === 1);
@@ -162,8 +164,8 @@ describe('the schedule of an imported task', () => {
 	afterEach(() => void vi.useRealTimers());
 
 	const daily = { schedule_interval_hours: 24, schedule_preferred_hour: 9 };
-	const imported = async (task: Record<string, unknown>, options = {}) => {
-		await importTasks([task], options);
+	const imported = async (task: Record<string, unknown>) => {
+		await importTasks([task]);
 		return inserted.at(-1);
 	};
 
@@ -208,10 +210,12 @@ describe('the schedule of an imported task', () => {
 		});
 	});
 
-	it('is kept but not started for a demo account', async () => {
-		expect(await imported(daily, { startSchedules: false })).toMatchObject({
-			...daily,
-			next_scheduled_run: null
-		});
-	});
+	// Whoever imports it: the copy a demo starts with, or a file its visitor brings.
+	it.each([{ is_demo: true }, { is_demo_template: true }])(
+		'is kept but not started for an account with %j',
+		async (account) => {
+			demo = account;
+			expect(await imported(daily)).toMatchObject({ ...daily, next_scheduled_run: null });
+		}
+	);
 });
