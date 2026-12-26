@@ -125,8 +125,10 @@
 			editorProps: {
 				// Inset from the border it has while it can be edited. Read only it has
 				// none, and its text lines up with what is around it.
+				// The count's line under it takes the other 22px of 200, so the buttons
+				// below stay where they are on a screen that just fits them.
 				attributes: () => ({
-					class: editable ? 'focus:outline-none px-3 py-2 min-h-[200px]' : 'focus:outline-none'
+					class: editable ? 'focus:outline-none px-3 py-2 min-h-[178px]' : 'focus:outline-none'
 				})
 			}
 		});
