@@ -1,5 +1,12 @@
-import { dbDirect } from '#lib/server/db/index.ts';
-import { eq, and, ne } from 'drizzle-orm';
+import { dbDirect, inDirectTransaction } from '#lib/server/db/index.ts';
+import { afterCommit } from '#lib/server/db/ambient-transaction.ts';
+import {
+	detachDocuments,
+	readKeptWork,
+	relinkKeptWork,
+	type KeptWork
+} from '#lib/server/export/import-data/kept-work.ts';
+import { eq, and, isNull, ne } from 'drizzle-orm';
 import {
 	profiles,
 	highlights,
@@ -66,10 +73,19 @@ export async function getUniqueProfileName(
 	return `${baseName} ${suffix}`;
 }
 
-export async function importProfileFromJson(
+/** All of it or nothing, as `importExportData` is. */
+export function importProfileFromJson(
 	data: ExportedProfile,
 	userId: string,
 	options: ImportOptions = {}
+): Promise<{ profileId: number; profileName: string }> {
+	return inDirectTransaction(() => importInTransaction(data, userId, options));
+}
+
+async function importInTransaction(
+	data: ExportedProfile,
+	userId: string,
+	options: ImportOptions
 ): Promise<{ profileId: number; profileName: string }> {
 	const p = data.profile;
 	const { overwriteProfileId } = options;
@@ -79,6 +95,8 @@ export async function importProfileFromJson(
 	// Certificate files the overwrite would otherwise drop: the payload carries
 	// none. See `certificateFilesByName`.
 	let keptCertificateFiles: Map<string, string[]> | null = null;
+	// What this file does not carry stays, and names rows that it replaces.
+	let keptWork: KeptWork | null = null;
 
 	if (overwriteProfileId) {
 		// Overwrite existing profile - delete all child records first
@@ -92,16 +110,31 @@ export async function importProfileFromJson(
 
 		// Delete all child records (cascade doesn't always work for all relations)
 		keptCertificateFiles = await certificateFilesByName(overwriteProfileId);
+		const brings = {
+			documents: false,
+			templates: false,
+			stories: p.project_stories !== undefined,
+			posts: p.posts !== undefined,
+			applications: false
+		};
+		keptWork = await readKeptWork(overwriteProfileId, brings);
+		await detachDocuments(overwriteProfileId);
 		await dbDirect.delete(highlights).where(eq(highlights.profile_id, overwriteProfileId));
 		await dbDirect.delete(education).where(eq(education.profile_id, overwriteProfileId));
 		await dbDirect.delete(languages).where(eq(languages.profile_id, overwriteProfileId));
 		await dbDirect.delete(references).where(eq(references.profile_id, overwriteProfileId));
 		await dbDirect.delete(certificates).where(eq(certificates.profile_id, overwriteProfileId));
-		await dbDirect
-			.delete(project_stories)
-			.where(eq(project_stories.profile_id, overwriteProfileId));
-		await dbDirect.delete(cheat_sheets).where(eq(cheat_sheets.profile_id, overwriteProfileId));
-		await dbDirect.delete(posts).where(eq(posts.profile_id, overwriteProfileId));
+		if (brings.stories) {
+			await dbDirect
+				.delete(project_stories)
+				.where(eq(project_stories.profile_id, overwriteProfileId));
+		}
+		if (p.cheat_sheets !== undefined) {
+			await dbDirect.delete(cheat_sheets).where(eq(cheat_sheets.profile_id, overwriteProfileId));
+		}
+		if (brings.posts) {
+			await dbDirect.delete(posts).where(eq(posts.profile_id, overwriteProfileId));
+		}
 
 		// Delete tech skills (need to delete skills before categories)
 		const techCats = await dbDirect.query.tech_skill_categories.findMany({
@@ -159,9 +192,14 @@ export async function importProfileFromJson(
 		}
 		await dbDirect.delete(side_projects).where(eq(side_projects.profile_id, overwriteProfileId));
 
-		// Delete profile versions and extensions
+		// Delete profile versions and extensions, but not a version made for an
+		// application: this file has none.
+		const replaced = and(
+			eq(profile_versions.profile_id, overwriteProfileId),
+			isNull(profile_versions.application_id)
+		);
 		const vers = await dbDirect.query.profile_versions.findMany({
-			where: eq(profile_versions.profile_id, overwriteProfileId),
+			where: replaced,
 			columns: { id: true }
 		});
 		for (const v of vers) {
@@ -172,9 +210,7 @@ export async function importProfileFromJson(
 				.delete(profile_version_extensions)
 				.where(eq(profile_version_extensions.extended_id, v.id));
 		}
-		await dbDirect
-			.delete(profile_versions)
-			.where(eq(profile_versions.profile_id, overwriteProfileId));
+		await dbDirect.delete(profile_versions).where(replaced);
 
 		// Update the profile itself with deduplicated name
 		const baseName = p.name || existingProfile.name || 'Imported Profile';
@@ -592,13 +628,16 @@ export async function importProfileFromJson(
 		}
 	}
 
-	// Generate PDFs for all imported versions (fire-and-forget)
+	// Generate PDFs for all imported versions (fire-and-forget), once they are
+	// there for the page that prints them to read.
 	for (const pv of p.profile_versions ?? []) {
 		const slug = pv.slug || pv.name;
 		if (slug) {
-			generateVersionPdfs(profileId, slug).catch(console.error);
+			await afterCommit(() => void generateVersionPdfs(profileId, slug).catch(console.error));
 		}
 	}
+
+	if (keptWork) await relinkKeptWork(profileId, keptWork);
 
 	return { profileId, profileName: finalName };
 }

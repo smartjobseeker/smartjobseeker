@@ -27,7 +27,7 @@
  * recognised as an asset stays in the config untouched.
  */
 
-import { dbDirect } from '#lib/server/db/index.ts';
+import { dbDirect, inDirectTransaction } from '#lib/server/db/index.ts';
 import { eq, inArray } from 'drizzle-orm';
 import {
 	media_renditions,
@@ -185,14 +185,16 @@ export async function importResumeTemplates(
 						.trim()
 						.slice(0, 100) || 'asset';
 				const filename = `${stem}${FORMAT_EXTENSIONS[format]}`;
-				const uploaded = await uploadFile({
+				const upload = {
 					// Template artwork is served publicly from `/assets/[id]`, so an
 					// image loses its EXIF on the way in (see public-image.ts).
 					buffer: await stripImageMetadata(buffer),
 					filename,
 					title: filename,
 					mimeType: FORMAT_MIME_TYPES[format]
-				});
+				};
+				// A savepoint, or a row that fails here takes the whole import along.
+				const uploaded = await inDirectTransaction(() => uploadFile(upload));
 				idMap.set(asset.file_id, uploaded.id);
 				stored.add(uploaded.id);
 				assetsRestored++;

@@ -19,6 +19,7 @@ const uploads: { filename: string; mimeType?: string; buffer: Buffer }[] = [];
 const assetRows: { key: string; file_id: string | null; rendition_id: string | null }[] = [];
 
 vi.mock('#lib/server/db/index.ts', () => ({
+	inDirectTransaction: (work: () => unknown) => work(),
 	dbDirect: {
 		query: {
 			presentation_templates: { findMany: async () => [] },

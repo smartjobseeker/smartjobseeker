@@ -10,7 +10,7 @@
 
 import { isHttpError } from '@sveltejs/kit';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { dbDirect, queryRawDirect } from '#lib/server/db/index.ts';
+import { dbDirect, inDirectTransaction, queryRawDirect } from '#lib/server/db/index.ts';
 import {
 	media_items,
 	media_presets,
@@ -129,12 +129,15 @@ export async function importMediaLibrary(
 			const width = sideways ? prepared.height : prepared.width;
 			const height = sideways ? prepared.width : prepared.height;
 			const stem = (item.label || 'image').slice(0, 100);
-			const stored = await uploadFile({
+			const original = {
 				filename: `${stem}${FORMAT_EXTENSIONS[prepared.format]}`,
 				buffer: prepared.bytes,
 				title: stem,
 				mimeType: FORMAT_MIME_TYPES[prepared.format]
-			});
+			};
+			// A savepoint, or a row that fails here takes the whole import along.
+			// The insert below has one of its own.
+			const stored = await inDirectTransaction(() => uploadFile(original));
 			let row: { id: number };
 			try {
 				row = await insertWithinBudget(owner?.user_id ?? null, prepared.bytes.length, {

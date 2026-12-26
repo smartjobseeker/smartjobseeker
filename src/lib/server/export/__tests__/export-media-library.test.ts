@@ -61,6 +61,7 @@ vi.mock('#lib/server/db/index.ts', () => {
 		transaction: (fn: (tx: unknown) => unknown) => fn(dbDirect)
 	};
 	return {
+		inDirectTransaction: (work: () => unknown) => work(),
 		dbDirect,
 		queryRawDirect: (query: { queryChunks?: unknown[] }) => {
 			updated.push({ sql: JSON.stringify(query.queryChunks ?? []), values: [] });

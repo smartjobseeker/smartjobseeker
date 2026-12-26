@@ -36,6 +36,9 @@ vi.mock('#lib/server/profile/certificate-file.ts', () => ({
 	restoreCertificateFiles: () => Promise.resolve()
 }));
 
+// The same goes for what an overwrite leaves in place.
+vi.mock('#lib/server/export/import-data/kept-work.ts', () => ({}));
+
 import { getUniqueProfileName } from '../import-profile-json';
 import { dbDirect } from '#lib/server/db/index.ts';
 import { findMany } from '../../__tests__/db-mocks';

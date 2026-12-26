@@ -3,7 +3,7 @@
  */
 
 import { eq, and } from 'drizzle-orm';
-import { dbDirect } from '#lib/server/db/index.ts';
+import { dbDirect, inDirectTransaction } from '#lib/server/db/index.ts';
 import { profiles, profile_field_variant_templates } from '#lib/server/db/schema.ts';
 import { importDocuments } from './import-documents';
 import { importTranslations, type CreatedTranslationIds } from './import-translations';
@@ -27,10 +27,12 @@ import {
 	deleteProfileChildren,
 	getUniqueProfileName,
 	buildProfileUpdateData,
-	generateUniqueSlug
+	generateUniqueSlug,
+	whatArchiveBrings
 } from './import-data/profile';
 import { importProfileEntities, slotSources, gallerySources } from './import-data/profile-entities';
 import { importFullAccountEntities } from './import-data/account-entities';
+import { readKeptWork, relinkKeptWork, type KeptWork } from './import-data/kept-work';
 
 interface ImportOptions {
 	overwriteProfileId?: number;
@@ -66,12 +68,21 @@ interface ImportResult {
 }
 
 /**
- * Import export data into the database
+ * Import export data into the database, all of it or nothing: an overwrite
+ * deletes first, and an import cut off after that left an emptied profile.
  */
-export async function importExportData(
+export function importExportData(
 	data: ExportData,
 	userId: string,
 	options: ImportOptions = {}
+): Promise<ImportResult> {
+	return inDirectTransaction(() => importInTransaction(data, userId, options));
+}
+
+async function importInTransaction(
+	data: ExportData,
+	userId: string,
+	options: ImportOptions
 ): Promise<ImportResult> {
 	const { overwriteProfileId, documentTexts, templateAssets, libraryFiles, applicationFiles } =
 		options;
@@ -85,6 +96,9 @@ export async function importExportData(
 	// Certificate files the overwrite would otherwise drop: the payload carries
 	// none. See `certificateFilesByName`.
 	let keptCertificateFiles: Map<string, string[]> | null = null;
+	// What the overwrite leaves in place but names rows that it replaces.
+	let keptWork: KeptWork | null = null;
+	const brings = whatArchiveBrings(data, documentTexts !== undefined);
 
 	// Track old path -> new path mapping for media files
 	const mediaPathMapping = new Map<string, string>();
@@ -101,7 +115,8 @@ export async function importExportData(
 
 		// Clear the child records this payload is able to replace
 		keptCertificateFiles = await certificateFilesByName(overwriteProfileId);
-		await deleteProfileChildren(overwriteProfileId, data.scope);
+		keptWork = await readKeptWork(overwriteProfileId, brings);
+		await deleteProfileChildren(overwriteProfileId, brings);
 		// The library only when the archive brings one to put back.
 		if (library) await deleteProfileMediaLibrary(overwriteProfileId);
 
@@ -216,6 +231,9 @@ export async function importExportData(
 			await dbDirect.insert(profile_field_variant_templates).values(defaults).onConflictDoNothing();
 		}
 	}
+
+	// Last, when every row the archive brings is there to point at.
+	if (keptWork) await relinkKeptWork(profileId, keptWork);
 
 	return {
 		profileId,

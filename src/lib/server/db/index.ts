@@ -6,6 +6,11 @@ import * as schema from './schema';
 import * as relations from './relations';
 import { logIdleClientError, poolOptions } from './pool-options';
 import { keepValuesOutOfQueryErrors } from './query-errors';
+import {
+	followAmbientTransaction,
+	runInAmbientTransaction,
+	type Transactional
+} from './ambient-transaction';
 import type { SQL } from 'drizzle-orm';
 
 const allSchema = { ...schema, ...relations };
@@ -44,7 +49,17 @@ const directPool = new pg.Pool({
 	...poolOptions()
 });
 directPool.on('error', logIdleClientError('direct pool'));
-export const dbDirect = drizzle(directPool, { schema: allSchema });
+const direct = drizzle(directPool, { schema: allSchema });
+export const dbDirect = followAmbientTransaction(direct);
+
+/**
+ * All or nothing for everything `work` does through `dbDirect`, however deep.
+ * `db`, the other pool, takes no part. See ambient-transaction.ts for what must
+ * not be done inside.
+ */
+export function inDirectTransaction<T>(work: () => Promise<T>): Promise<T> {
+	return runInAmbientTransaction(direct as unknown as Transactional, work);
+}
 
 /**
  * Execute a raw SQL query and return typed rows.

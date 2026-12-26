@@ -17,6 +17,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** Tables named in a delete()/insert(), in call order. */
 const deleted: string[] = [];
+/** The condition each delete of `profile_versions` had. */
+const versionsDeleted: string[] = [];
 const inserted: { table: string; values: Record<string, unknown> }[] = [];
 /** What the certificate-file helpers were asked, and when, relative to the deletes. */
 const certificateFileCalls: string[] = [];
@@ -45,6 +47,10 @@ const TABLES = [
 	'side_project_technologies',
 	'profile_versions',
 	'profile_version_extensions',
+	'profile_version_overrides',
+	'profile_version_skill_words',
+	'profile_field_variant_templates',
+	'profile_document_projects',
 	'applications',
 	'application_letters',
 	'application_questions',
@@ -72,14 +78,23 @@ vi.mock('drizzle-orm', () => ({
 	eq: (a: unknown, b: unknown) => ({ op: 'eq', a, b }),
 	and: (...args: unknown[]) => ({ op: 'and', args }),
 	ne: (a: unknown, b: unknown) => ({ op: 'ne', a, b }),
+	asc: (a: unknown) => a,
+	inArray: (a: unknown, b: unknown) => ({ op: 'inArray', a, b }),
+	isNull: (a: unknown) => ({ op: 'isNull', a }),
+	isNotNull: (a: unknown) => ({ op: 'isNotNull', a }),
 	sql: Object.assign(() => ({ op: 'sql' }), { raw: () => ({ op: 'sql' }) })
 }));
 
 vi.mock('#lib/server/profile/generate-version-pdfs.ts', () => ({
 	generateVersionPdfs: () => Promise.resolve()
 }));
+/** What was cleared through a helper of its own rather than a delete here. */
+const cleared: string[] = [];
 vi.mock('../import-documents', () => ({
-	deleteProfileDocuments: () => Promise.resolve(),
+	deleteProfileDocuments: () => {
+		cleared.push('documents');
+		return Promise.resolve();
+	},
 	// The real shape, which an imported role writes its new id into.
 	emptyCreatedProjectIds: () => ({
 		workExperienceIdByIndex: [],
@@ -117,8 +132,11 @@ vi.mock('#lib/server/profile/certificate-file.ts', () => ({
 	}
 }));
 vi.mock('../import-templates', () => ({
-	deleteProfilePresentationTemplates: () => Promise.resolve(),
-	importResumeTemplates: () => Promise.resolve(0)
+	deleteProfilePresentationTemplates: () => {
+		cleared.push('templates');
+		return Promise.resolve();
+	},
+	importResumeTemplates: () => Promise.resolve({ imported: 1, templateIds: new Map() })
 }));
 // What is filed under an application has a test of its own
 // (account-work-round-trip.test.ts); the payloads here carry none.
@@ -132,6 +150,9 @@ function chain(result: unknown) {
 	const obj: Record<string, unknown> = {};
 	const self = () => obj;
 	Object.assign(obj, {
+		from: self,
+		innerJoin: self,
+		orderBy: self,
 		where: self,
 		set: self,
 		returning: () => Promise.resolve(result),
@@ -153,12 +174,20 @@ vi.mock('#lib/server/db/index.ts', () => {
 		};
 	}
 	return {
+		inDirectTransaction: (work: () => unknown) => work(),
 		dbDirect: {
 			query,
 			delete: (t: { __table: string }) => {
 				deleted.push(t.__table);
-				return chain([]);
+				const done = chain([]);
+				// Which rows, where a table is not cleared whole.
+				done.where = (condition: unknown) => {
+					if (t.__table === 'profile_versions') versionsDeleted.push(JSON.stringify(condition));
+					return done;
+				};
+				return done;
 			},
+			select: () => chain([]),
 			insert: (t: { __table: string }) => ({
 				values: (values: Record<string, unknown>) => {
 					inserted.push({ table: t.__table, values });
@@ -211,6 +240,8 @@ describe('overwrite import at profile scope', () => {
 		deleted.length = 0;
 		inserted.length = 0;
 		certificateFileCalls.length = 0;
+		versionsDeleted.length = 0;
+		cleared.length = 0;
 	});
 
 	it('keeps the certificate files its payload cannot carry', async () => {
@@ -253,11 +284,44 @@ describe('overwrite import at profile scope', () => {
 	});
 
 	it('clears those tables when the payload is full-account', async () => {
-		await importExportData(fullExport(), 'u1', { overwriteProfileId: 1 });
+		await importExportData(fullExport({ posts: [] }), 'u1', { overwriteProfileId: 1 });
 
 		expect(deleted).toEqual(
 			expect.arrayContaining(['applications', 'people', 'project_stories', 'cheat_sheets', 'posts'])
 		);
+		// Their versions go with them.
+		expect(versionsDeleted[0]).not.toContain('isNull');
+	});
+
+	it('keeps the posts when the payload is from before there were any', async () => {
+		await importExportData(fullExport(), 'u1', { overwriteProfileId: 1 });
+
+		expect(deleted).toContain('project_stories');
+		expect(deleted).not.toContain('posts');
+	});
+
+	it('leaves the versions made for an application', async () => {
+		await importExportData(profileExport(), 'u1', { overwriteProfileId: 1 });
+
+		expect(versionsDeleted).toHaveLength(1);
+		expect(versionsDeleted[0]).toContain('"op":"isNull"');
+	});
+
+	it('clears documents and templates only for an archive that has them', async () => {
+		await importExportData(profileExport(), 'u1', { overwriteProfileId: 1 });
+		expect(cleared).toEqual([]);
+
+		// A manifest without the texts, as a bare JSON export has, restores none.
+		const carries = { documents: [{}], resume_templates: [{}] };
+		await importExportData(profileExport(carries), 'u1', { overwriteProfileId: 1 });
+		expect(cleared).toEqual(['templates']);
+
+		cleared.length = 0;
+		await importExportData(profileExport(carries), 'u1', {
+			overwriteProfileId: 1,
+			documentTexts: new Map()
+		});
+		expect(cleared).toEqual(['documents', 'templates']);
 	});
 });
 
