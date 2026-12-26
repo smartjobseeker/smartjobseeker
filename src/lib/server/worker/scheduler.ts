@@ -8,11 +8,11 @@ import { and, dbDirect as db, eq, isNotNull, lte, notInArray } from '#lib/server
 import { search_tasks, users } from '#lib/server/db/schema.ts';
 import { describeSpendBlock, getSpendEligibility } from '#lib/server/account/spend-eligibility.ts';
 import { getBalance } from '#lib/server/billing/credits.ts';
-import { queueImportRun } from '#lib/server/import-tasks/queue-run.ts';
+import { type DevicePace, queueImportRun } from '#lib/server/import-tasks/queue-run.ts';
 import { PLATFORM_PAUSED } from '#lib/job-platforms/taxonomy.ts';
 import { getActiveJobForSearch, getWaitingJobForSearch } from '#lib/server/queue/scraper-queue.ts';
 import { notifyOutOfCredits } from './out-of-credits-notice.ts';
-import { calculateNextScheduledRun } from './scheduling.ts';
+import { calculateNextScheduledRun, scheduledBudgetAction } from './scheduling.ts';
 import { importStartUrl } from '#lib/import-tasks/readiness.ts';
 import { spreadRunSlot } from '#lib/import-tasks/run-spread.ts';
 import type { WorkerRuntime } from './runtime.ts';
@@ -28,7 +28,12 @@ export type ScheduledTask = NonNullable<Awaited<ReturnType<typeof loadDueTasks>>
  * or `skip` this cycle (the check itself failed).
  */
 export type DeviceGateResult =
-	| { action: 'go'; apiKeyId: number | null }
+	| {
+			action: 'go';
+			apiKeyId: number | null;
+			/** Asked again when the run is recorded: a person may start one in between. */
+			pace?: DevicePace;
+	  }
 	| { action: 'wait' }
 	| { action: 'defer' }
 	| { action: 'skip' };
@@ -195,6 +200,7 @@ async function runSchedulerCycle(rt: WorkerRuntime, options: SchedulerOptions): 
 			// device. Without a gate (an install with no browser import) there is
 			// nothing to check.
 			let deviceApiKeyId: number | null = null;
+			let pace: DevicePace | undefined;
 			if (searchTask.job_platform?.fetch_mode !== 'feed' && options.deviceGate) {
 				const gate = await options.deviceGate(searchTask, userId);
 				if (gate.action === 'wait' || gate.action === 'skip') continue;
@@ -203,6 +209,7 @@ async function runSchedulerCycle(rt: WorkerRuntime, options: SchedulerOptions): 
 					continue;
 				}
 				deviceApiKeyId = gate.apiKeyId;
+				pace = gate.pace;
 			}
 
 			try {
@@ -220,6 +227,7 @@ async function runSchedulerCycle(rt: WorkerRuntime, options: SchedulerOptions): 
 					triggeredBy: 'scheduler',
 					searchUrl: effectiveSearchUrl,
 					apiKeyId: deviceApiKeyId,
+					...(pace ? { pace } : {}),
 					// A demo's runs count against its link's limit, as they do for the Run
 					// button: its visitor can set a schedule too.
 					demoUserId: owner?.is_demo ? userId : null,
@@ -233,6 +241,15 @@ async function runSchedulerCycle(rt: WorkerRuntime, options: SchedulerOptions): 
 						searchTask.job_platform?.fetch_mode
 					)
 				});
+				if (!run.queued && 'budget' in run) {
+					// Still due after a 'wait', so the next cycle asks again.
+					const action = scheduledBudgetAction(run.budget);
+					console.log(
+						`⏭️  [Scheduler] Task ${searchTask.id}: its device took another run (${run.budget.reason})`
+					);
+					if (action === 'defer') await deferScheduledTask(searchTask);
+					continue;
+				}
 				if (!run.queued) {
 					console.log(
 						`⏭️  [Scheduler] Skipping task ${searchTask.id}: demo has used the import runs its link allows`
