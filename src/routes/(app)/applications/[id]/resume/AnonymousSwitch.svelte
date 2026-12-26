@@ -3,9 +3,9 @@
 	 * Whether this application is read without the applicant's name.
 	 *
 	 * Saved the moment it changes, because saving is what makes the stored PDF
-	 * anonymous: the action renders this application's version again (see
-	 * `setAnonymous`), and until it has, the file one link away still names
-	 * them. The spinner stays up for that whole render.
+	 * anonymous: the action takes down the files that name them and renders this
+	 * application's version again (see `setAnonymous`). The spinner stays up for
+	 * that whole render.
 	 */
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';

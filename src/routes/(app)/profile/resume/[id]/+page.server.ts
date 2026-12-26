@@ -4,14 +4,20 @@ import { dbDirect as db, queryRaw, sql } from '#lib/server/db/index.ts';
 import { profile_versions, profile_version_extensions, profiles } from '#lib/server/db/schema.ts';
 import { eq, and, ne, asc, isNull } from 'drizzle-orm';
 import { getSelectedProfileId } from '../../utils';
-import { generateChargedVersionPdfs } from '#lib/server/profile/charged-version-pdfs.ts';
-import { regenerateStoredPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
-import { anonymityReach, anonymousThrough } from '#lib/server/profile/anonymity.ts';
+import {
+	generateChargedVersionPdfs,
+	pdfsUnpaid
+} from '#lib/server/profile/charged-version-pdfs.ts';
+import {
+	printAgain,
+	removeStoredPdfs,
+	storedPdfs
+} from '#lib/server/profile/stored-version-pdfs.ts';
+import { anonymousThrough, versionAnonymity } from '#lib/server/profile/anonymity.ts';
 import { versionDeleteImpact } from '#lib/server/profile/version-tags.ts';
 import { deleteVersion, renameVersion, VersionError } from '#lib/server/profile/versions.ts';
-import { requireCredits } from '#lib/server/billing/require-credits.ts';
 import { buildToggles } from '#lib/resume-contact-fields.ts';
-import { isAnonymous, withAnonymous } from '#lib/resume-anonymity.ts';
+import { withAnonymous } from '#lib/resume-anonymity.ts';
 import { isTailoredSlug } from '#lib/version-overrides.ts';
 import { withRemotePlaceHidden } from '#lib/work-mode.ts';
 import { wordingStatesFor } from '#lib/server/profile/field-variants.ts';
@@ -209,11 +215,12 @@ export const actions: Actions = {
 		// preserves any non-contact toggles (e.g. "nationality") already stored.
 		const visibleContacts = formData.getAll('contactVisible').map(String);
 		const anonymous = formData.get('anonymous') === 'on';
-		const anonymityChanged = anonymous !== isAnonymous(existing.toggles);
 		const toggles = withRemotePlaceHidden(
 			withAnonymous(buildToggles(visibleContacts, existing.toggles), anonymous),
 			formData.get('remoteWithoutPlace') === 'on'
 		);
+
+		const before = await versionAnonymity(profileId);
 
 		// Name and slug through the rules every caller keeps (renameVersion): a slug
 		// unique on the profile, never one a tag would read as a base template, and
@@ -300,18 +307,42 @@ export const actions: Actions = {
 			}
 		}
 
-		await requireCredits(user.id, 1);
-		// Turning anonymity on or off changes every document this version prints,
-		// and every one built on it: their stored PDFs are rendered again after
-		// this one, in turn, or they would go on naming the applicant (or not).
-		generateChargedVersionPdfs(user.id, profileId, newSlug)
-			.then(async () => {
-				if (!anonymityChanged) return;
-				await regenerateStoredPdfs(profileId, await anonymityReach(profileId, id));
-			})
-			.catch(console.error);
+		// Which documents this save made anonymous, or named again: this version's
+		// and those of every version built on it.
+		const changed = [...(await versionAnonymity(profileId))].filter(
+			([versionId, now]) => now.anonymous !== (before.get(versionId)?.anonymous ?? false)
+		);
+		const again = await storedPdfs(
+			profileId,
+			changed.map(([, now]) => now.slug).filter((slug) => slug !== null)
+		);
+		// The stored PDFs of one made anonymous name the applicant, so they go now,
+		// under the slug it had before this save too.
+		await removeStoredPdfs(
+			profileId,
+			changed
+				.filter(([, now]) => now.anonymous)
+				.flatMap(([versionId, now]) => [now.slug, before.get(versionId)?.slug])
+				.filter((slug) => typeof slug === 'string')
+		);
 
-		return { success: true };
+		// The plain pair of this version costs a credit. Making the others again
+		// is free, and waits for neither the credit nor that pair to succeed.
+		const unpaid = await pdfsUnpaid(user.id);
+		const isPlainPair = (pdfs: (typeof again)[number]) =>
+			pdfs.slug === newSlug && !pdfs.template && !pdfs.locale;
+		void (async () => {
+			let made = false;
+			if (!unpaid) {
+				made = await generateChargedVersionPdfs(user.id, profileId, newSlug).catch((err) => {
+					console.error('[profile/resume] PDF render failed for', newSlug, err);
+					return false;
+				});
+			}
+			await printAgain(profileId, made ? again.filter((pdfs) => !isPlainPair(pdfs)) : again);
+		})().catch(console.error);
+
+		return { success: true, pdfsNotMade: again.some(isPlainPair) ? null : unpaid };
 	},
 
 	delete: async ({ request, locals, cookies, params }) => {

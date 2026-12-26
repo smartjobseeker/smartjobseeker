@@ -1,7 +1,7 @@
 import { launchBrowser } from '#lib/server/browser/utils.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { and, eq, inArray } from 'drizzle-orm';
-import { profile_exports, profiles } from '#lib/server/db/schema.ts';
+import { eq } from 'drizzle-orm';
+import { profiles } from '#lib/server/db/schema.ts';
 import { createProfileExport } from '#lib/server/profile/exports.ts';
 import { isAnonymousVersion } from '#lib/server/profile/anonymity.ts';
 import { printKeepingEntriesWhole } from '#lib/server/profile/page-breaks.ts';
@@ -169,6 +169,12 @@ export async function generateVersionPdfs(
 			// page and splits nothing else (page-breaks.ts).
 			const buffer = await printKeepingEntriesWhole(page, pdfSettingsFor(template));
 
+			// Made anonymous while this was printing: the files stored before that
+			// have been taken down (stored-version-pdfs.ts), and this is one more.
+			if (!anonymous && (await isAnonymousVersion(profileId, versionSlug))) {
+				throw new Error(`"${versionSlug}" was made anonymous while its PDFs were printing`);
+			}
+
 			const displayName = anonymous ? null : profile.name || `Profile ${profileId}`;
 			const docLabel = doc.type === 'cv' ? 'CV' : 'Resume';
 			const filename = `${[displayName, docLabel, versionSlug, template, locale]
@@ -199,35 +205,5 @@ export async function generateVersionPdfs(
 		return true;
 	} finally {
 		await context.close();
-	}
-}
-
-/**
- * Render again every PDF already stored for these versions, in each template
- * and language it was exported in.
- *
- * For a change to everything a version prints rather than to one pair of its
- * documents: a version made anonymous otherwise left each stored file naming
- * the applicant until something else happened to render that one again, and
- * the PDF route serves the stored file. One render at a time.
- */
-export async function regenerateStoredPdfs(profileId: number, slugs: string[]): Promise<void> {
-	if (slugs.length === 0) return;
-	const stored = await db
-		.selectDistinct({
-			slug: profile_exports.export_format,
-			template: profile_exports.template,
-			locale: profile_exports.locale
-		})
-		.from(profile_exports)
-		.where(
-			and(
-				eq(profile_exports.profile_id, profileId),
-				eq(profile_exports.file_type, 'pdf'),
-				inArray(profile_exports.export_format, slugs)
-			)
-		);
-	for (const { slug, template, locale } of stored) {
-		if (slug) await generateVersionPdfs(profileId, slug, template, locale);
 	}
 }

@@ -10,7 +10,10 @@ import {
 } from '#lib/server/db/schema.ts';
 import { eq, and, asc, inArray, isNull } from 'drizzle-orm';
 import { getSelectedProfileId } from '../utils';
-import { generateChargedVersionPdfs } from '#lib/server/profile/charged-version-pdfs.ts';
+import {
+	generateChargedVersionPdfs,
+	pdfsUnpaid
+} from '#lib/server/profile/charged-version-pdfs.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 import { DEFAULT_TEMPLATE_ID, templateForStorage } from '#lib/resume-templates.ts';
 import { getResumeTemplatesForProfile } from '#lib/server/profile/resume-templates.ts';
@@ -264,10 +267,13 @@ export const actions: Actions = {
 			}
 		}
 
-		await requireCredits(user.id, 1);
-		generateChargedVersionPdfs(user.id, profileId, slug.trim()).catch(console.error);
+		// The version is saved whether or not its PDFs can be paid for.
+		const unpaid = await pdfsUnpaid(user.id);
+		if (!unpaid) {
+			generateChargedVersionPdfs(user.id, profileId, slug.trim()).catch(console.error);
+		}
 
-		return { success: true };
+		return { success: true, pdfsNotMade: unpaid };
 	},
 
 	generateExports: async ({ request, locals, cookies }) => {
@@ -334,7 +340,12 @@ export const actions: Actions = {
 		const rawLocale = (formData.get('locale') as string) || '';
 		// loadCompleteProfile checks ownership and resolves the language.
 		const complete = await loadCompleteProfile(profile.slug, user.id, rawLocale || null);
-		await generateCompleteProfileExports(complete);
+		try {
+			await generateCompleteProfileExports(complete);
+		} catch (err) {
+			console.error('[profile/resume] Complete profile render failed:', err);
+			return fail(500, { error: "The files couldn't be made. Try again in a moment." });
+		}
 
 		return { success: true, generatedSlug: COMPLETE_EXPORT_TYPE };
 	}

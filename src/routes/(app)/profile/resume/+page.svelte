@@ -382,6 +382,15 @@
 		</div>
 	{/if}
 
+	{#if form && 'pdfsNotMade' in form && form.pdfsNotMade}
+		<div
+			role="status"
+			class="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-[var(--dash-text)]"
+		>
+			The version is saved, but its PDFs weren't made. {form.pdfsNotMade}
+		</div>
+	{/if}
+
 	<!-- Add Form -->
 	{#if showAddForm}
 		<form

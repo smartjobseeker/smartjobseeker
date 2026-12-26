@@ -28,6 +28,7 @@ const {
 	isAnonymousVersion,
 	isOwnBusiness,
 	leadsToApplicant,
+	versionAnonymity,
 	writingAnonymity
 } = await import('../anonymity');
 const { pageIsAnonymous, pageProfile } = await import('../page-profile');
@@ -305,6 +306,23 @@ describe('isAnonymousVersion', () => {
 		expect(await isAnonymousVersion(1, 6)).toBe(true);
 		expect(await isAnonymousVersion(1, 'named')).toBe(false);
 		expect(await isAnonymousVersion(1, 5)).toBe(false);
+	});
+});
+
+describe('versionAnonymity', () => {
+	it('counts a version built on an anonymous one', async () => {
+		dbMock.query.profile_versions = {
+			findMany: async () => [
+				{ id: 5, slug: 'named', toggles: [], extension_links: [] },
+				{ id: 6, slug: 'blind', toggles: [ANONYMOUS_TOGGLE], extension_links: [] },
+				{ id: 7, slug: 'built-on', toggles: [], extension_links: [{ extended_id: 6 }] }
+			]
+		};
+		expect([...(await versionAnonymity(1))]).toEqual([
+			[5, { slug: 'named', anonymous: false }],
+			[6, { slug: 'blind', anonymous: true }],
+			[7, { slug: 'built-on', anonymous: true }]
+		]);
 	});
 });
 

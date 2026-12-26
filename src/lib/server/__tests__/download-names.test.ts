@@ -39,6 +39,7 @@ vi.mock('#lib/server/profile/default.ts', () => ({
 	getProfileForPublicPage: async () => ({ id: 12, profile_versions: [] })
 }));
 vi.mock('#lib/server/profile/export-files.ts', () => ({
+	legacyExportFormat: (slug: string) => slug,
 	getLatestExportWithFile: async () => ({
 		export: { file_id: 'file-1' },
 		buffer: Buffer.from('pdf')

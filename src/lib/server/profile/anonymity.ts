@@ -81,18 +81,23 @@ export async function anonymousThrough(
 }
 
 /**
- * The version and every version built on it, by slug: the documents whose
- * anonymity a change to this one decides.
+ * Every version of the profile, by id, and whether its documents are anonymous
+ * through itself or a version it builds on. Read before and after a change, it
+ * says which documents the change made anonymous, or stopped being so: ticking
+ * the box and building on an anonymous version do the same, and both reach the
+ * versions built on that one.
  */
-export async function anonymityReach(profileId: number, versionId: number): Promise<string[]> {
+export async function versionAnonymity(
+	profileId: number
+): Promise<Map<number, { slug: string | null; anonymous: boolean }>> {
 	const versions = await db.query.profile_versions.findMany({
 		where: eq(profile_versions.profile_id, profileId),
-		columns: { id: true, slug: true },
+		columns: { id: true, slug: true, toggles: true },
 		with: { extension_links: { columns: { extended_id: true } } }
 	});
-	return versions
-		.filter((version) => versionChain(versions, version.id).includes(versionId))
-		.flatMap((version) => (version.slug ? [version.slug] : []));
+	return new Map(
+		versions.map(({ id, slug }) => [id, { slug, anonymous: isAnonymousChain(versions, id) }])
+	);
 }
 
 /** What names the applicant, read off the profile row before a page drops any of it. */

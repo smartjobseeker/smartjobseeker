@@ -7,11 +7,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	generate: vi.fn(),
 	charge: vi.fn(),
+	complete: vi.fn(),
+	available: 10,
 	requireCredits: vi.fn()
 }));
 
 vi.mock('#lib/server/db/index.ts', () => ({
-	dbDirect: { query: { profile_versions: { findFirst: async () => ({ id: 7 }) } } }
+	dbDirect: {
+		query: {
+			profile_versions: { findFirst: async () => ({ id: 7 }) },
+			profiles: { findFirst: async () => ({ slug: 'alex-morgan' }) }
+		}
+	}
 }));
 vi.mock('../../utils', () => ({ getSelectedProfileId: async () => 12 }));
 vi.mock('#lib/server/profile/generate-version-pdfs.ts', () => ({
@@ -20,7 +27,7 @@ vi.mock('#lib/server/profile/generate-version-pdfs.ts', () => ({
 vi.mock('#lib/server/profile/complete-profile.ts', () => ({ loadCompleteProfile: vi.fn() }));
 vi.mock('#lib/server/profile/complete-profile-exports.ts', () => ({
 	COMPLETE_EXPORT_TYPE: 'complete',
-	generateCompleteProfileExports: vi.fn()
+	generateCompleteProfileExports: mocks.complete
 }));
 vi.mock('#lib/server/profile/resume-templates.ts', () => ({
 	getResumeTemplatesForProfile: async () => []
@@ -29,7 +36,11 @@ vi.mock('#lib/server/profile/versions.ts', () => ({
 	createVersion: async () => ({ id: 7, slug: 'frontend' }),
 	VersionError: class extends Error {}
 }));
-vi.mock('#lib/server/billing/credits.ts', () => ({ chargeCredits: mocks.charge }));
+vi.mock('#lib/server/billing/credits.ts', () => ({
+	chargeCredits: mocks.charge,
+	getBalance: async () => ({ available: mocks.available }),
+	outOfCreditsMessage: () => 'No credits left.'
+}));
 vi.mock('#lib/server/billing/require-credits.ts', () => ({
 	requireCredits: mocks.requireCredits
 }));
@@ -50,6 +61,7 @@ beforeEach(() => {
 	vi.resetAllMocks();
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	mocks.generate.mockResolvedValue(true);
+	mocks.available = 10;
 });
 
 describe('generating a version’s PDFs', () => {
@@ -94,14 +106,38 @@ describe('creating a version', () => {
 	const create = () => actions.create(event({ name: 'Frontend' }));
 
 	it('costs a credit once its PDFs are made', async () => {
-		expect(await create()).toEqual({ success: true });
+		expect(await create()).toEqual({ success: true, pdfsNotMade: null });
 		await vi.waitFor(() => expect(mocks.charge).toHaveBeenCalledOnce());
 	});
 
 	it('costs nothing when they fail', async () => {
 		mocks.generate.mockRejectedValue(new Error('no browser'));
-		expect(await create()).toEqual({ success: true });
+		expect(await create()).toEqual({ success: true, pdfsNotMade: null });
 		await vi.waitFor(() => expect(console.error).toHaveBeenCalled());
 		expect(mocks.charge).not.toHaveBeenCalled();
+	});
+
+	it('works without a credit, and says the PDFs were not made', async () => {
+		mocks.available = 0;
+		expect(await create()).toEqual({ success: true, pdfsNotMade: 'No credits left.' });
+		expect(mocks.generate).not.toHaveBeenCalled();
+		expect(mocks.charge).not.toHaveBeenCalled();
+	});
+});
+
+describe('generating the complete profile', () => {
+	const generate = () => actions.generateComplete(event({}));
+
+	it('makes both files', async () => {
+		expect(await generate()).toMatchObject({ success: true });
+		expect(mocks.complete).toHaveBeenCalledOnce();
+	});
+
+	it('says so on the page when it fails', async () => {
+		mocks.complete.mockRejectedValue(new Error('page answered 500'));
+		expect(await generate()).toMatchObject({
+			status: 500,
+			data: { error: expect.stringContaining("couldn't be made") }
+		});
 	});
 });

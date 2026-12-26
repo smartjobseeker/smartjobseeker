@@ -87,15 +87,31 @@ vi.mock('#lib/server/profile/generate-version-pdfs.ts', () => ({
 	generateVersionPdfs: (...a: unknown[]) => mockGenerateVersionPdfs(...a)
 }));
 
+const mockAnonymity = vi.fn();
+vi.mock('#lib/server/profile/anonymity.ts', () => ({
+	versionAnonymity: (...a: unknown[]) => mockAnonymity(...a),
+	anonymousThrough: vi.fn()
+}));
+const mockStoredPdfs = vi.fn();
+const mockRemoveStoredPdfs = vi.fn();
+const mockPrintAgain = vi.fn();
+vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({
+	storedPdfs: (...a: unknown[]) => mockStoredPdfs(...a),
+	removeStoredPdfs: (...a: unknown[]) => mockRemoveStoredPdfs(...a),
+	printAgain: (...a: unknown[]) => mockPrintAgain(...a)
+}));
+
 vi.mock('#lib/server/profile/version-tags.ts', () => ({
 	retagVersionSlug: (...a: unknown[]) => mockRetagVersionSlug(...a),
 	versionDeleteImpact: vi.fn().mockResolvedValue(null)
 }));
 
 vi.mock('#lib/server/billing/credits.ts', () => ({
-	chargeCredits: (...a: unknown[]) => mockChargeCredits(...a)
+	chargeCredits: (...a: unknown[]) => mockChargeCredits(...a),
+	getBalance: async () => ({ available: credits }),
+	outOfCreditsMessage: () => 'No credits left.'
 }));
-vi.mock('#lib/server/billing/require-credits.ts', () => ({ requireCredits: vi.fn() }));
+let credits = 10;
 vi.mock('#lib/resume-contact-fields.ts', () => ({ buildToggles: vi.fn(() => []) }));
 vi.mock('#lib/version-overrides.ts', () => ({
 	isTailoredSlug: vi.fn(() => false),
@@ -131,6 +147,11 @@ describe('library version editor', () => {
 		});
 		mockRetagVersionSlug.mockResolvedValue(0);
 		mockGenerateVersionPdfs.mockResolvedValue(true);
+		credits = 10;
+		mockAnonymity.mockReset().mockResolvedValue(new Map());
+		mockStoredPdfs.mockResolvedValue([]);
+		mockRemoveStoredPdfs.mockResolvedValue(undefined);
+		mockPrintAgain.mockResolvedValue(true);
 		// Default: the version exists, and no other version claims the new slug.
 		// Looked up twice: by the action, and by the shared rule it calls
 		// (renameVersion, deleteVersion in $lib/server/profile/versions).
@@ -225,9 +246,96 @@ describe('library version editor', () => {
 		it('is not charged when they fail, and the save stands', async () => {
 			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 			mockGenerateVersionPdfs.mockRejectedValue(new Error('no browser'));
-			expect(await save()).toEqual({ success: true });
+			expect(await save()).toEqual({ success: true, pdfsNotMade: null });
 			await vi.waitFor(() => expect(logged).toHaveBeenCalled());
 			expect(mockChargeCredits).not.toHaveBeenCalled();
+		});
+
+		it('when there is none: the save stands, and says the PDFs were not made', async () => {
+			credits = 0;
+			expect(await save()).toEqual({ success: true, pdfsNotMade: 'No credits left.' });
+			await vi.waitFor(() => expect(mockPrintAgain).toHaveBeenCalled());
+			expect(updates.some((u) => tableOf(u) === 'profile_versions')).toBe(true);
+			expect(mockGenerateVersionPdfs).not.toHaveBeenCalled();
+			expect(mockChargeCredits).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('a save that changes who a document names', () => {
+		const plain = { slug: 'frontend', template: null, locale: null };
+		const styled = { slug: 'frontend', template: 'acme', locale: 'nl' };
+		const child = { slug: 'frontend-eu', template: null, locale: null };
+		/** Whether 7 and 8, built on it, are anonymous before the save and after. */
+		const anonymity = (before: boolean, after: boolean, oldSlug = 'frontend') => {
+			const state = (anonymous: boolean, slug: string) =>
+				new Map([
+					[7, { slug, anonymous }],
+					[8, { slug: 'frontend-eu', anonymous }],
+					[9, { slug: 'backend', anonymous: false }]
+				]);
+			mockAnonymity
+				.mockResolvedValueOnce(state(before, oldSlug))
+				.mockResolvedValueOnce(state(after, 'frontend'));
+			mockStoredPdfs.mockResolvedValue([plain, styled, child]);
+		};
+		const save = () =>
+			actions.update(createEvent({ slug: 'frontend', name: 'Frontend', anonymous: 'on' }));
+
+		it('takes down the PDFs that name them before the save answers, then makes them again', async () => {
+			anonymity(false, true);
+			await save();
+			expect(mockStoredPdfs).toHaveBeenCalledWith(12, ['frontend', 'frontend-eu']);
+			expect(mockRemoveStoredPdfs.mock.calls[0][1]).toEqual(
+				expect.arrayContaining(['frontend', 'frontend-eu'])
+			);
+			expect(mockRemoveStoredPdfs.mock.calls[0][1]).not.toContain('backend');
+			// What to make again is read off the rows, so before they go.
+			expect(mockStoredPdfs.mock.invocationCallOrder[0]).toBeLessThan(
+				mockRemoveStoredPdfs.mock.invocationCallOrder[0]
+			);
+			// The plain pair came with the save.
+			await vi.waitFor(() => expect(mockPrintAgain).toHaveBeenCalledWith(12, [styled, child]));
+		});
+
+		it('takes down the ones under the slug it had before, too', async () => {
+			anonymity(false, true, 'old-name');
+			await save();
+			expect(mockRemoveStoredPdfs.mock.calls[0][1]).toContain('old-name');
+		});
+
+		it('does all of it without a credit', async () => {
+			credits = 0;
+			anonymity(false, true);
+			expect(await save()).toEqual({ success: true, pdfsNotMade: null });
+			expect(mockRemoveStoredPdfs.mock.calls[0][1]).toContain('frontend');
+			await vi.waitFor(() =>
+				expect(mockPrintAgain).toHaveBeenCalledWith(12, [plain, styled, child])
+			);
+			expect(mockChargeCredits).not.toHaveBeenCalled();
+		});
+
+		it('makes the others when the plain pair fails', async () => {
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			mockGenerateVersionPdfs.mockRejectedValue(new Error('no browser'));
+			anonymity(false, true);
+			await save();
+			await vi.waitFor(() =>
+				expect(mockPrintAgain).toHaveBeenCalledWith(12, [plain, styled, child])
+			);
+		});
+
+		it('takes nothing down when it names them again', async () => {
+			anonymity(true, false);
+			await save();
+			expect(mockRemoveStoredPdfs).toHaveBeenCalledWith(12, []);
+			await vi.waitFor(() => expect(mockPrintAgain).toHaveBeenCalledWith(12, [styled, child]));
+		});
+
+		it('leaves the stored PDFs alone when nothing changed', async () => {
+			anonymity(true, true);
+			await save();
+			expect(mockStoredPdfs).toHaveBeenCalledWith(12, []);
+			expect(mockRemoveStoredPdfs).toHaveBeenCalledWith(12, []);
 		});
 	});
 

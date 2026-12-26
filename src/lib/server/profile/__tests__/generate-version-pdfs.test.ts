@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	profile: null as Record<string, unknown> | null,
 	statuses: [] as number[],
+	anonymous: [] as boolean[],
 	store: vi.fn(),
 	close: vi.fn()
 }));
@@ -28,7 +29,9 @@ vi.mock('#lib/server/browser/utils.ts', () => ({
 	})
 }));
 vi.mock('#lib/server/profile/render-auth.ts', () => ({ authenticateRenderPage: vi.fn() }));
-vi.mock('#lib/server/profile/anonymity.ts', () => ({ isAnonymousVersion: async () => false }));
+vi.mock('#lib/server/profile/anonymity.ts', () => ({
+	isAnonymousVersion: async () => mocks.anonymous.shift() ?? false
+}));
 vi.mock('#lib/server/profile/page-breaks.ts', () => ({
 	printKeepingEntriesWhole: async () => Buffer.from('%PDF')
 }));
@@ -36,6 +39,7 @@ vi.mock('#lib/server/profile/exports.ts', () => ({ createProfileExport: mocks.st
 vi.mock('#lib/server/utils/export-url-builder.ts', () => ({ buildExportUrl: () => '' }));
 
 import { generateVersionPdfs } from '../generate-version-pdfs';
+import { completeProfilePdf } from '../complete-profile-pdf';
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -43,6 +47,7 @@ beforeEach(() => {
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	mocks.profile = { slug: 'alex-morgan', name: 'Alex Morgan', user_id: 'user-1' };
 	mocks.statuses = [];
+	mocks.anonymous = [];
 });
 
 describe('generateVersionPdfs', () => {
@@ -61,6 +66,26 @@ describe('generateVersionPdfs', () => {
 		mocks.statuses = [status];
 		await expect(generateVersionPdfs(12, 'frontend')).rejects.toThrow(`answered ${status}`);
 		expect(mocks.store).not.toHaveBeenCalled();
+		expect(mocks.close).toHaveBeenCalledOnce();
+	});
+
+	it('stores nothing that names them once the version was made anonymous meanwhile', async () => {
+		mocks.anonymous = [false, true];
+		await expect(generateVersionPdfs(12, 'frontend')).rejects.toThrow('made anonymous');
+		expect(mocks.store).not.toHaveBeenCalled();
+	});
+});
+
+describe('completeProfilePdf', () => {
+	const print = () => completeProfilePdf({ slug: 'alex-morgan', userId: 'user-1', locale: null });
+
+	it('prints the page', async () => {
+		expect(String(await print())).toBe('%PDF');
+	});
+
+	it.each([404, 500])('fails on a page that answers %i', async (status) => {
+		mocks.statuses = [status];
+		await expect(print()).rejects.toThrow(`answered ${status}`);
 		expect(mocks.close).toHaveBeenCalledOnce();
 	});
 });

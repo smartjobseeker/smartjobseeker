@@ -25,6 +25,16 @@ interface ExportQuery {
 }
 
 /**
+ * The `export_format` a version's exports were stored under before it was the
+ * slug itself: "fullstack-django" as "Resume (Fullstack Django)". The PDF
+ * routes still fall back to it.
+ */
+export function legacyExportFormat(versionSlug: string, docType: 'Resume' | 'CV'): string {
+	const formatted = versionSlug.replace(/-/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
+	return `${docType} (${formatted})`;
+}
+
+/**
  * Find the latest export matching the given criteria
  * @param query - Export query parameters
  * @returns Export record with file details, or null if not found
