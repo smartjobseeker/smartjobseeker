@@ -8,9 +8,31 @@
  * cut off there. The stored record of the call (`ai_chats.error`) keeps it.
  */
 
-/** What each kind of error writes right before it starts quoting. */
-const QUOTE_STARTS =
-	/failed_generation\\*"\s*:|Failed to parse\. Text:|Could not parse output:|unrecognised \S{1,100} envelope:/;
+/**
+ * What each kind of error writes right before it starts quoting. A new error
+ * that quotes an answer belongs here, and in the test with its real message.
+ */
+const QUOTE_STARTS = new RegExp(
+	[
+		// Groq, refusing an answer that is not the JSON it was asked for.
+		/failed_generation\\*"\s*:/,
+		// Ours, around an answer that does not parse (llm/langchain/generate.ts,
+		// llm/langchain.ts, llm/structured-envelope.ts).
+		/Response was:/,
+		/Last 200 chars:/,
+		/echoed the schema instead of answering:/,
+		/unrecognised \S{1,100} envelope:/,
+		// LangChain's parsers: an answer, a list, a tool call's arguments.
+		/Failed to parse\. Text:/,
+		/Could not parse output:/,
+		/Function \\*"[^"\\]{1,100}\\*" arguments:/,
+		// JSON.parse, which quotes the text around the place it stopped. Often the
+		// `cause` of one of the above, and Sentry sends causes too.
+		/Unexpected token [^"]{1,10}, (?=(?:\.\.\.)?\\*")/
+	]
+		.map((start) => start.source)
+		.join('|')
+);
 
 /** The message up to where it quotes an answer; any other message as it is. */
 export function withoutQuotedAnswer(message: string): string {

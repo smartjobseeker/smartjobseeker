@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => vi.stubEnv('SENTRY_DSN', 'http://key@127.0.0.1:9/1'));
 
+import { parseToolCall } from '@langchain/core/output_parsers/openai_tools';
 import { withRetry } from '#lib/server/utils/retry.ts';
 import { errorTracker } from '../error-tracker';
 import {
@@ -19,16 +20,55 @@ const refused =
 	'400 {"error":{"message":"Failed to validate JSON.","code":"json_validate_failed",' +
 	`"failed_generation":"{\\"summary\\": \\"${PRIVATE}\\"}"}}`;
 
+/** The message of whatever this throws. */
+function messageOf(work: () => unknown): string {
+	try {
+		work();
+	} catch (error) {
+		return (error as Error).message;
+	}
+	throw new Error('nothing was thrown');
+}
+
+// Thrown by the code that throws them, so a new wording fails here.
+const unread = messageOf(() => JSON.parse(PRIVATE));
+const unreadInside = messageOf(() => JSON.parse(`{"note": ${PRIVATE}, and more after it}`));
+const unreadCall = messageOf(() =>
+	parseToolCall({
+		id: '1',
+		type: 'function',
+		function: { name: 'edit_story', arguments: `{"text": "${PRIVATE}` }
+	})
+);
+
 describe('withoutQuotedAnswer', () => {
 	it.each([
 		['a refusal', refused, 'json_validate_failed'],
 		['one inside another message', JSON.stringify({ said: refused }), 'json_validate_failed'],
 		['a parser', `Failed to parse. Text: "${PRIVATE}". Error: x`, 'Failed to parse'],
 		['a list parser', `Could not parse output: ${PRIVATE}`, 'Could not parse output'],
+		['JSON.parse', unread, 'Unexpected token'],
+		['JSON.parse further in', unreadInside, 'Unexpected token'],
+		['a tool call', unreadCall, 'edit_story'],
+		[
+			'our own parse error',
+			`Failed to parse JSON response from groq: ${unread}\nResponse was: ${PRIVATE}`,
+			'response from groq'
+		],
+		[
+			'our own schema error, with what was wrong',
+			`Failed to parse JSON response from groq: [{"expected":"int"}]\nResponse was: ${PRIVATE}`,
+			'"expected":"int"'
+		],
+		[
+			'a truncated answer',
+			`groq JSON response appears truncated. Response length: 900 chars. Last 200 chars: ...${PRIVATE}`,
+			'900 chars'
+		],
 		['an envelope', `unrecognised skills envelope: {"a":"${PRIVATE}"}`, 'skills envelope']
 	])('cuts %s where the quote starts', (_what, message, kept) => {
 		expect(withoutQuotedAnswer(message)).toContain(kept);
-		expect(withoutQuotedAnswer(message)).not.toContain(PRIVATE);
+		expect(withoutQuotedAnswer(message)).not.toContain('Alex');
 	});
 
 	it('leaves any other message, and what is not text', () => {
@@ -68,6 +108,19 @@ describe('an answer refused on every attempt', () => {
 		await Sentry.close(0);
 		vi.restoreAllMocks();
 		vi.unstubAllEnvs();
+	});
+
+	it('is not in the cause of an error either', async () => {
+		const cause = new SyntaxError(unread);
+		Sentry.captureException(new Error('The answer could not be read', { cause }));
+
+		await vi.waitFor(() => expect(events).toHaveLength(1));
+		// The messages alone: a frame carries the source around it, which is this file.
+		const [event] = events.splice(0) as { exception: { values: { value: string }[] } }[];
+		const said = event.exception.values.map((exception) => exception.value);
+		expect(said).toHaveLength(2);
+		expect(said.join()).toContain('Unexpected token');
+		expect(said.join()).not.toContain('Alex');
 	});
 
 	it('is in neither the event, the retries under it nor the log', async () => {
