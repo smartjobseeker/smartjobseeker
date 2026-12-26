@@ -38,6 +38,19 @@ describe('checkPublicHttpUrl', () => {
 		}
 	});
 
+	it('reads a name that ends in a dot as the name without it', () => {
+		for (const u of [
+			'http://localhost./',
+			'http://database.:5432/',
+			'http://metadata.google.internal./',
+			'http://nas.local./',
+			'http://127.0.0.1./'
+		]) {
+			expect(isPublicHttpUrl(u), u).toBe(false);
+		}
+		expect(isPublicHttpUrl('https://jobs.example.com./search')).toBe(true);
+	});
+
 	it('rejects the cloud metadata endpoint and other link-local addresses', () => {
 		expect(isPublicHttpUrl('http://169.254.169.254/latest/meta-data/')).toBe(false);
 		expect(isPublicHttpUrl('http://metadata.google.internal/computeMetadata/v1/')).toBe(false);

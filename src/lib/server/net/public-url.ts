@@ -141,7 +141,9 @@ export function checkPublicHttpUrl(raw: string | null | undefined): PublicUrlRes
 		return { ok: false, reason: 'Only http:// and https:// addresses are supported.' };
 	}
 
-	const host = url.hostname.toLowerCase();
+	// Without the dot a full DNS name may end in: `localhost.` and `database.`
+	// resolve like the names without it, and matched nothing below.
+	const host = url.hostname.toLowerCase().replace(/\.+$/, '');
 	if (!host) return { ok: false, reason: 'That URL has no host.' };
 
 	if (BLOCKED_HOSTS.has(host) || BLOCKED_HOST_SUFFIXES.some((s) => host.endsWith(s))) {
