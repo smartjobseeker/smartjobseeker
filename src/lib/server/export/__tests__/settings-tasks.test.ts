@@ -1,0 +1,152 @@
+/**
+ * The search tasks in a settings file, held to what the task forms take: a
+ * person can edit the file, and a real browser opens what its tasks name.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const platforms = [
+	{ id: 1, key: 'jobboard' },
+	{ id: 2, key: 'someone-elses' }
+];
+let isAdmin = false;
+const inserted: Record<string, unknown>[] = [];
+const events: string[] = [];
+
+vi.mock('#lib/server/db/index.ts', async () => {
+	const { job_platforms } = await vi.importActual<typeof import('#lib/server/db/schema.ts')>(
+		'#lib/server/db/schema.ts'
+	);
+	const tx = {
+		insert: () => ({ values: async (row: Record<string, unknown>) => void inserted.push(row) }),
+		delete: () => ({
+			where: () => ({
+				returning: async () => {
+					events.push('delete');
+					return [{ id: 9 }];
+				}
+			})
+		})
+	};
+	const rows = (table: unknown) => (table === job_platforms ? platforms : []);
+	return {
+		db: {},
+		dbDirect: {
+			select: () => ({
+				from: (table: unknown) => ({
+					where: () => Object.assign(Promise.resolve(rows(table)), { orderBy: async () => [] })
+				})
+			}),
+			query: { users: { findFirst: async () => ({ is_admin: isAdmin }) } },
+			transaction: async (work: (t: unknown) => Promise<void>) => work(tx)
+		}
+	};
+});
+
+const openTo = vi.fn();
+vi.mock('#lib/server/job-platforms/access.ts', () => ({
+	platformOpenTo: async (id: number, who: unknown) => {
+		events.push('ask');
+		return openTo(id, who);
+	}
+}));
+const config = vi.hoisted(() => ({ localBrowserAllowed: false }));
+vi.mock('#lib/server/config.ts', () => ({ config }));
+
+const { importSettings } = await import('../settings-import');
+type SettingsFile = Parameters<typeof importSettings>[2];
+
+function importTasks(tasks: Record<string, unknown>[], options = {}) {
+	const file = {
+		version: '1.0',
+		exported_at: '2026-12-20T10:00:00Z',
+		scope: 'settings',
+		search_tasks: tasks.map((t) => ({ platform_key: 'jobboard', search_url: null, ...t }))
+	} as unknown as SettingsFile;
+	return importSettings(12, 'user-1', file, {
+		replaceExistingTasks: false,
+		applyMatchConfig: false,
+		applyEmailDigest: false,
+		applySalary: false,
+		applyDirectives: false,
+		...options
+	});
+}
+
+beforeEach(() => {
+	inserted.length = 0;
+	events.length = 0;
+	isAdmin = false;
+	config.localBrowserAllowed = false;
+	openTo.mockReset().mockImplementation(async (id: number) => id === 1);
+});
+
+describe('the address of an imported task', () => {
+	it.each([
+		'http://localhost:5432/',
+		'http://169.254.169.254/latest/meta-data',
+		'http://192.168.1.10/',
+		'http://database/',
+		'file:///etc/passwd',
+		'not an address'
+	])('leaves out the task with %s, and says so', async (search_url) => {
+		const summary = await importTasks([{ search_url }, { search_url: null }]);
+		expect(summary).toMatchObject({ tasksInserted: 1, tasksSkippedUrl: [search_url] });
+		expect(inserted).toEqual([expect.objectContaining({ search_url: null })]);
+	});
+
+	it('is kept when it is on the internet', async () => {
+		const search_url = 'https://jobs.example.com/search?q=react';
+		expect((await importTasks([{ search_url }])).tasksSkippedUrl).toEqual([]);
+		expect(inserted[0]).toMatchObject({ search_url, platform_id: 1 });
+	});
+});
+
+describe('the browser of an imported task', () => {
+	const provider = async (browser_provider: unknown) => {
+		await importTasks([{ browser_provider }]);
+		return inserted.at(-1)?.browser_provider;
+	};
+
+	it('is one the task form offers, or the choice of the server', async () => {
+		expect(await provider('tunnel')).toBe('tunnel');
+		expect(await provider('anything')).toBeNull();
+		expect(await provider({ local: true })).toBeNull();
+		expect(await provider(null)).toBeNull();
+	});
+
+	it('is the local one only where the server allows it', async () => {
+		expect(await provider('local')).toBeNull();
+		config.localBrowserAllowed = true;
+		expect(await provider('local')).toBe('local');
+	});
+});
+
+describe('the site of an imported task', () => {
+	const both = [{}, { platform_key: 'someone-elses' }];
+
+	it('is one this account may pick', async () => {
+		const summary = await importTasks(both);
+		expect(summary).toMatchObject({
+			tasksInserted: 1,
+			tasksSkippedUnknownPlatform: ['someone-elses']
+		});
+		expect(inserted.map((t) => t.platform_id)).toEqual([1]);
+		expect(openTo).toHaveBeenCalledWith(2, { userId: 'user-1', profileId: 12, isAdmin: false });
+	});
+
+	it('is asked about as an admin for an admin', async () => {
+		isAdmin = true;
+		await importTasks(both);
+		expect(openTo).toHaveBeenCalledWith(2, { userId: 'user-1', profileId: 12, isAdmin: true });
+	});
+
+	it('is asked about while the tasks it replaces are still there', async () => {
+		await importTasks(both, { replaceExistingTasks: true });
+		expect(events).toEqual(['ask', 'ask', 'delete']);
+	});
+
+	it('is any site for a copy the app makes itself', async () => {
+		expect((await importTasks(both, { anySite: true })).tasksInserted).toBe(2);
+		expect(openTo).not.toHaveBeenCalled();
+	});
+});

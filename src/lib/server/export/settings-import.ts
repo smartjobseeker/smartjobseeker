@@ -9,7 +9,8 @@ import {
 	profiles,
 	job_platforms,
 	platform_profiles,
-	platform_credentials
+	platform_credentials,
+	users
 } from '#lib/server/db/schema.ts';
 import type { SettingsExportData } from './settings-types';
 import { salaryFromExport, storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
@@ -18,10 +19,40 @@ import {
 	MAX_STATEMENT_CHARS,
 	writeDirectives
 } from '#lib/server/ai-chat/directives.ts';
+import { config } from '#lib/server/config.ts';
+import { platformOpenTo } from '#lib/server/job-platforms/access.ts';
+import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
+import { isTaskBrowserProvider } from '#lib/import-tasks/readiness.ts';
 import { refreshPayFitQuietly } from '#lib/server/salary/pay-fit-store.ts';
 
 /** A file's `match_config.places`, held to what the settings page could have saved. */
 const PLACES = z.array(preferredPlaceSchema).max(20);
+
+/**
+ * The browser a file's task may name, held to what the task forms take, or null
+ * for the server's own choice: a file from another instance can name one this
+ * instance does not offer, and the task is still good without it.
+ */
+function browserProviderFrom(value: unknown): string | null {
+	if (!isTaskBrowserProvider(value)) return null;
+	return value === 'local' && !config.localBrowserAllowed ? null : value;
+}
+
+/** The rows of `platforms` this account may point a task at (job-platforms/access.ts). */
+async function openPlatforms<T extends { id: number }>(
+	platforms: T[],
+	userId: string,
+	profileId: number
+): Promise<T[]> {
+	if (platforms.length === 0) return [];
+	const user = await db.query.users.findFirst({
+		where: eq(users.id, userId),
+		columns: { is_admin: true }
+	});
+	const who = { userId, profileId, isAdmin: !!user?.is_admin };
+	const open = await Promise.all(platforms.map((p) => platformOpenTo(p.id, who)));
+	return platforms.filter((_, i) => open[i]);
+}
 
 export interface SettingsImportOptions {
 	replaceExistingTasks: boolean;
@@ -29,12 +60,21 @@ export interface SettingsImportOptions {
 	applyEmailDigest: boolean;
 	applySalary: boolean;
 	applyDirectives: boolean;
+	/**
+	 * Take the tasks on any site, also one the target account could not pick
+	 * itself. For a copy the app makes from a profile it holds (a demo account),
+	 * never for a file.
+	 */
+	anySite?: boolean;
 }
 
 export interface SettingsImportSummary {
 	tasksDeleted: number;
 	tasksInserted: number;
+	/** Sites this instance does not have, or that are not open to this account. */
 	tasksSkippedUnknownPlatform: string[];
+	/** Search URLs an import may not open, such as one inside a private network. */
+	tasksSkippedUrl: string[];
 	tasksWithoutCredential: string[];
 	platformProfilesCreated: number;
 	matchConfigUpdated: boolean;
@@ -63,6 +103,7 @@ export async function importSettings(
 		tasksDeleted: 0,
 		tasksInserted: 0,
 		tasksSkippedUnknownPlatform: [],
+		tasksSkippedUrl: [],
 		tasksWithoutCredential: [],
 		platformProfilesCreated: 0,
 		matchConfigUpdated: false,
@@ -79,12 +120,17 @@ export async function importSettings(
 		new Set(tasks.map((t) => t.platform_key).filter((k): k is string => k !== null))
 	);
 
-	const platformRows = taskKeys.length
+	const knownPlatforms = taskKeys.length
 		? await db
 				.select({ id: job_platforms.id, key: job_platforms.key })
 				.from(job_platforms)
 				.where(inArray(job_platforms.key, taskKeys))
 		: [];
+	// Asked before the import replaces any task: a site one of them uses stays
+	// open to this profile.
+	const platformRows = options.anySite
+		? knownPlatforms
+		: await openPlatforms(knownPlatforms, userId, profileId);
 	const platformIdByKey = new Map(platformRows.map((p) => [p.key, p.id]));
 
 	// Existing platform_profiles on the target profile (per-profile runtime
@@ -147,6 +193,13 @@ export async function importSettings(
 				continue;
 			}
 
+			// A real browser opens it, so it is held to what the task forms take. A
+			// task without its address would search something else, so it goes whole.
+			if (t.search_url && !checkPublicHttpUrl(String(t.search_url)).ok) {
+				summary.tasksSkippedUrl.push(String(t.search_url));
+				continue;
+			}
+
 			let platformProfileId =
 				platformId !== null ? (ppIdByPlatformId.get(platformId) ?? null) : null;
 
@@ -180,12 +233,12 @@ export async function importSettings(
 				profile_id: profileId,
 				platform_id: platformId,
 				platform_profile_id: platformProfileId,
-				search_url: t.search_url,
+				search_url: t.search_url || null,
 				navigation_type: t.navigation_type,
 				stripped_html: t.stripped_html,
 				is_active: t.is_active,
 				max_jobs: t.max_jobs,
-				browser_provider: t.browser_provider,
+				browser_provider: browserProviderFrom(t.browser_provider),
 				search_term: t.search_term,
 				skip_existing: t.skip_existing,
 				skip_first: t.skip_first,
