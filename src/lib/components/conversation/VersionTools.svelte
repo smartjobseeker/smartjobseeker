@@ -2,8 +2,9 @@
 	/**
 	 * The small tools for reading a version: its changes, and copying its text.
 	 *
-	 * Icons only, apart from the buttons under it that change something. What each
-	 * does is its tooltip and its accessible name.
+	 * Quieter than the buttons under it, which change something. Copying is known by
+	 * its icon. Comparing with the version before is not, and a phone has no tooltip
+	 * to explain it, so that one keeps a word.
 	 */
 	import { copyText } from '#lib/texts/copy-text.ts';
 	// The app shell's own button, beside the ones ConversationTimeline takes from there.
@@ -35,11 +36,12 @@
 			onclick={onToggleDiff}
 			aria-label={toggleLabel}
 			title={toggleLabel}
-			class="flex h-6 w-6 items-center justify-center rounded transition-colors max-sm:h-8 max-sm:w-8 {showingDiff
+			class="flex h-6 items-center gap-1 rounded px-1.5 text-xs font-normal tracking-normal normal-case transition-colors max-sm:h-8 max-sm:px-2 {showingDiff
 				? 'bg-[var(--dash-primary)]/20 text-[var(--dash-primary)] hover:bg-[var(--dash-primary)]/30'
 				: 'text-[var(--dash-text-secondary)] hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)]'}"
 		>
 			<FontAwesomeIcon icon={faRightLeft} class="h-3 w-3" />
+			Changes
 		</button>
 	{/if}
 	<CopyButton

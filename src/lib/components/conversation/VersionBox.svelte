@@ -10,7 +10,7 @@
 	import DraftStatus from './DraftStatus.svelte';
 	import VersionActions from './VersionActions.svelte';
 	import VersionTools from './VersionTools.svelte';
-	import { formatEntryDate } from './entry-format';
+	import { formatEntryDate, isLongText } from './entry-format';
 	import type { ConversationEntry } from '#lib/server/ai-chat/entity-versions.ts';
 	import type { Timeline } from './timeline.svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -142,11 +142,10 @@
 		{:else if showingDiff}
 			{@const prevContent = versions.getPreviousContent(entryIndex) || ''}
 			{@const diff = markdownDiff(prevContent, entry.content || '')}
-			{#if !diff.marked}
-				<p class="mb-2 text-xs text-[var(--dash-text-muted)] italic">
-					No words changed, only line breaks or spacing.
-				</p>
-			{/if}
+			<p class="mb-2 text-xs text-[var(--dash-text-muted)] italic">
+				Compared with version {versionNum - 1}{#if !diff.marked}: no words changed, only line breaks
+					or spacing{/if}
+			</p>
 			<!-- `tiptap` for the editor's own text styles (SimpleEditor), so the -->
 			<!-- changes read like the version they are of. -->
 			<div data-diff class="tiptap prose prose-sm max-w-none text-[var(--dash-text)]">
@@ -215,8 +214,10 @@
 			<!-- Below the buttons: it comes and goes while they are being clicked. -->
 			{#if editing.draft}<DraftStatus draft={editing.draft} />{/if}
 		{:else if !editing.isEditing}
-			<!-- Again below the text, for one too long to scroll back up. -->
-			<div class="mt-2 flex justify-end">{@render tools()}</div>
+			<!-- Again below a text that can have scrolled the header off the screen. -->
+			{#if isLongText(entry.content ?? '')}
+				<div class="mt-2 flex justify-end">{@render tools()}</div>
+			{/if}
 			<VersionActions {timeline} {entry} {entryIndex} {inUse} {isLive} />
 		{/if}
 	</div>
