@@ -20,6 +20,7 @@ vi.mock('#lib/server/db/index.ts', () => {
 		return Object.assign(Promise.resolve(mocks.rows), { returning: async () => mocks.rows });
 	};
 	return {
+		inDirectTransaction: (work: () => unknown) => work(),
 		dbDirect: {
 			selectDistinct: () => ({ from: () => ({ where }) }),
 			delete: () => {

@@ -1,9 +1,9 @@
 import { launchBrowser } from '#lib/server/browser/utils.ts';
-import { dbDirect as db } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { profiles } from '#lib/server/db/schema.ts';
 import { createProfileExport } from '#lib/server/profile/exports.ts';
-import { isAnonymousVersion } from '#lib/server/profile/anonymity.ts';
+import { holdVersions, versionAnonymity } from '#lib/server/profile/anonymity.ts';
 import { printKeepingEntriesWhole } from '#lib/server/profile/page-breaks.ts';
 import { buildExportUrl } from '#lib/server/utils/export-url-builder.ts';
 import { authenticateRenderPage } from '#lib/server/profile/render-auth.ts';
@@ -129,7 +129,9 @@ export async function generateVersionPdfs(
 	}
 
 	// An anonymous document's file name is the first thing its reader sees of it.
-	const anonymous = await isAnonymousVersion(profileId, versionSlug);
+	const [versionId, version] =
+		[...(await versionAnonymity(profileId))].find(([, v]) => v.slug === versionSlug) ?? [];
+	const anonymous = version?.anonymous ?? false;
 
 	const context = await launchBrowser({ headless: true });
 
@@ -169,12 +171,6 @@ export async function generateVersionPdfs(
 			// page and splits nothing else (page-breaks.ts).
 			const buffer = await printKeepingEntriesWhole(page, pdfSettingsFor(template));
 
-			// Made anonymous while this was printing: the files stored before that
-			// have been taken down (stored-version-pdfs.ts), and this is one more.
-			if (!anonymous && (await isAnonymousVersion(profileId, versionSlug))) {
-				throw new Error(`"${versionSlug}" was made anonymous while its PDFs were printing`);
-			}
-
 			const displayName = anonymous ? null : profile.name || `Profile ${profileId}`;
 			const docLabel = doc.type === 'cv' ? 'CV' : 'Resume';
 			const filename = `${[displayName, docLabel, versionSlug, template, locale]
@@ -183,17 +179,29 @@ export async function generateVersionPdfs(
 
 			const sourceUrl = buildExportUrl({ route });
 
-			await createProfileExport({
-				profileId,
-				fileBuffer: buffer,
-				filename,
-				fileType: 'pdf',
-				exportType: doc.type,
-				exportFormat: versionSlug,
-				template,
-				locale,
-				description: `${doc.display} (${versionSlug})${templateLabel}${localeLabel} - Generated ${new Date().toISOString()}`,
-				sourceUrl
+			await inDirectTransaction(async () => {
+				// The version can be made anonymous while this prints, or renamed on
+				// the way. The files stored before that have been taken down
+				// (stored-version-pdfs.ts), and this would be one more.
+				if (versionId !== undefined) {
+					await holdVersions(profileId, 'share');
+					const now = (await versionAnonymity(profileId)).get(versionId);
+					if (now?.slug !== versionSlug || (now.anonymous && !anonymous)) {
+						throw new Error(`"${versionSlug}" was changed while its PDFs were printing`);
+					}
+				}
+				await createProfileExport({
+					profileId,
+					fileBuffer: buffer,
+					filename,
+					fileType: 'pdf',
+					exportType: doc.type,
+					exportFormat: versionSlug,
+					template,
+					locale,
+					description: `${doc.display} (${versionSlug})${templateLabel}${localeLabel} - Generated ${new Date().toISOString()}`,
+					sourceUrl
+				});
 			});
 
 			console.log(

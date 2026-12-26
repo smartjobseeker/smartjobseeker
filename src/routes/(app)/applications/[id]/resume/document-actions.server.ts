@@ -3,13 +3,13 @@
  */
 import type { Actions } from './$types';
 import { fail } from '@sveltejs/kit';
-import { dbDirect as db } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
 import { applications, profile_versions } from '#lib/server/db/schema.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import { getLatestExport } from '#lib/server/profile/export-files.ts';
 import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
-import { isAnonymousVersion } from '#lib/server/profile/anonymity.ts';
+import { holdVersions, isAnonymousVersion } from '#lib/server/profile/anonymity.ts';
 import {
 	printAgain,
 	removeStoredPdfs,
@@ -188,31 +188,37 @@ export const documentActions = {
 		if (!app) return fail(404, { error: 'Application not found' });
 
 		const anonymous = (await request.formData()).get('anonymous') === 'on';
-		await db
-			.update(applications)
-			.set({ anonymous, date_updated: new Date() })
-			.where(eq(applications.id, appId));
+		// Together or not at all: an application marked anonymous whose stored
+		// PDFs were then not taken down would go on naming the applicant.
+		const { again, takenDown } = await inDirectTransaction(async () => {
+			await holdVersions(profileId, 'update');
+			await db
+				.update(applications)
+				.set({ anonymous, date_updated: new Date() })
+				.where(eq(applications.id, appId));
 
-		const own = await db.query.profile_versions.findFirst({
-			where: and(
-				eq(profile_versions.profile_id, profileId),
-				eq(profile_versions.application_id, appId)
-			),
-			columns: { id: true, slug: true, toggles: true }
+			const own = await db.query.profile_versions.findFirst({
+				where: and(
+					eq(profile_versions.profile_id, profileId),
+					eq(profile_versions.application_id, appId)
+				),
+				columns: { id: true, slug: true, toggles: true }
+			});
+			if (!own?.slug) return { again: [], takenDown: false };
+
+			const wasAnonymous = await isAnonymousVersion(profileId, own.id);
+			// Not `date_updated`: that stamps when a run last decided this document,
+			// and this decides nothing about what it contains.
+			await db
+				.update(profile_versions)
+				.set({ toggles: withAnonymous(own.toggles, anonymous) })
+				.where(eq(profile_versions.id, own.id));
+
+			const stored = await storedPdfs(profileId, [own.slug]);
+			const named = anonymous && !wasAnonymous;
+			if (named) await removeStoredPdfs(profileId, [own.slug]);
+			return { again: stored, takenDown: named };
 		});
-		if (!own?.slug) return { success: true, anonymousSaved: true, pdfError: null };
-
-		const wasAnonymous = await isAnonymousVersion(profileId, own.id);
-		// Not `date_updated`: that stamps when a run last decided this document,
-		// and this decides nothing about what it contains.
-		await db
-			.update(profile_versions)
-			.set({ toggles: withAnonymous(own.toggles, anonymous) })
-			.where(eq(profile_versions.id, own.id));
-
-		const again = await storedPdfs(profileId, [own.slug]);
-		const takenDown = anonymous && !wasAnonymous;
-		if (takenDown) await removeStoredPdfs(profileId, [own.slug]);
 
 		// Saved either way, like setCvSent: a failed render is a line on the page,
 		// and the PDF button on the row is the retry.

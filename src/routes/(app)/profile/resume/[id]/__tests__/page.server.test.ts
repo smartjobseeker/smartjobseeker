@@ -33,6 +33,7 @@ const mockDelete = vi.fn((table: unknown) => {
 	return { where: vi.fn().mockResolvedValue(undefined) };
 });
 
+let inTransaction = false;
 vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: {
 		query: {
@@ -45,6 +46,14 @@ vi.mock('#lib/server/db/index.ts', () => ({
 		update: (table: unknown) => mockUpdate(table),
 		delete: (table: unknown) => mockDelete(table),
 		insert: vi.fn(() => ({ values: vi.fn().mockResolvedValue(undefined) }))
+	},
+	inDirectTransaction: async (work: () => Promise<unknown>) => {
+		inTransaction = true;
+		try {
+			return await work();
+		} finally {
+			inTransaction = false;
+		}
 	},
 	queryRaw: vi.fn().mockResolvedValue([]),
 	sql: Object.assign(vi.fn(), { raw: vi.fn() })
@@ -89,6 +98,7 @@ vi.mock('#lib/server/profile/generate-version-pdfs.ts', () => ({
 
 const mockAnonymity = vi.fn();
 vi.mock('#lib/server/profile/anonymity.ts', () => ({
+	holdVersions: vi.fn(),
 	versionAnonymity: (...a: unknown[]) => mockAnonymity(...a),
 	anonymousThrough: vi.fn()
 }));
@@ -295,6 +305,16 @@ describe('library version editor', () => {
 			);
 			// The plain pair came with the save.
 			await vi.waitFor(() => expect(mockPrintAgain).toHaveBeenCalledWith(12, [styled, child]));
+		});
+
+		it('does not save the switch when they cannot be taken down', async () => {
+			anonymity(false, true);
+			mockRemoveStoredPdfs.mockImplementation(async () => {
+				expect(inTransaction).toBe(true);
+				throw new Error('database gone');
+			});
+			await expect(save()).rejects.toThrow('database gone');
+			expect(mockGenerateVersionPdfs).not.toHaveBeenCalled();
 		});
 
 		it('takes down the ones under the slug it had before, too', async () => {

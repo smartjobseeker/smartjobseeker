@@ -15,7 +15,7 @@
  * (anonymity-check.ts).
  */
 
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { applications, profile_versions, profiles } from '#lib/server/db/schema.ts';
 import { isAnonymous } from '#lib/resume-anonymity.ts';
@@ -98,6 +98,23 @@ export async function versionAnonymity(
 	return new Map(
 		versions.map(({ id, slug }) => [id, { slug, anonymous: isAnonymousChain(versions, id) }])
 	);
+}
+
+/**
+ * Hold the profile's versions until the transaction this is called in ends, so
+ * that storing a document and changing who it names take turns. Without it a
+ * file could be stored between the two halves of a switch to anonymous: after
+ * the old files were removed, before the switch could be seen.
+ *
+ * `update` for the switch, `share` for a render, which only has to keep it out.
+ */
+export async function holdVersions(profileId: number, lock: 'update' | 'share'): Promise<void> {
+	await db
+		.select({ id: profile_versions.id })
+		.from(profile_versions)
+		.where(eq(profile_versions.profile_id, profileId))
+		.orderBy(asc(profile_versions.id))
+		.for(lock);
 }
 
 /** What names the applicant, read off the profile row before a page drops any of it. */

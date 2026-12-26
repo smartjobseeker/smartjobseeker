@@ -7,13 +7,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	profile: null as Record<string, unknown> | null,
 	statuses: [] as number[],
-	anonymous: [] as boolean[],
+	versions: [] as { slug: string; anonymous: boolean }[],
+	order: [] as string[],
 	store: vi.fn(),
 	close: vi.fn()
 }));
 
 vi.mock('#lib/server/db/index.ts', () => ({
-	dbDirect: { query: { profiles: { findFirst: async () => mocks.profile } } }
+	dbDirect: { query: { profiles: { findFirst: async () => mocks.profile } } },
+	inDirectTransaction: async (work: () => Promise<unknown>) => {
+		mocks.order.push('begin');
+		await work();
+		mocks.order.push('commit');
+	}
 }));
 vi.mock('#lib/server/browser/utils.ts', () => ({
 	launchBrowser: async () => ({
@@ -30,7 +36,12 @@ vi.mock('#lib/server/browser/utils.ts', () => ({
 }));
 vi.mock('#lib/server/profile/render-auth.ts', () => ({ authenticateRenderPage: vi.fn() }));
 vi.mock('#lib/server/profile/anonymity.ts', () => ({
-	isAnonymousVersion: async () => mocks.anonymous.shift() ?? false
+	holdVersions: async (_: number, lock: string) => mocks.order.push(lock),
+	versionAnonymity: async () => {
+		mocks.order.push('read');
+		const now = mocks.versions.length > 1 ? mocks.versions.shift() : mocks.versions[0];
+		return new Map(now ? [[7, now]] : []);
+	}
 }));
 vi.mock('#lib/server/profile/page-breaks.ts', () => ({
 	printKeepingEntriesWhole: async () => Buffer.from('%PDF')
@@ -47,7 +58,8 @@ beforeEach(() => {
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	mocks.profile = { slug: 'alex-morgan', name: 'Alex Morgan', user_id: 'user-1' };
 	mocks.statuses = [];
-	mocks.anonymous = [];
+	mocks.versions = [{ slug: 'frontend', anonymous: false }];
+	mocks.order = [];
 });
 
 describe('generateVersionPdfs', () => {
@@ -69,10 +81,19 @@ describe('generateVersionPdfs', () => {
 		expect(mocks.close).toHaveBeenCalledOnce();
 	});
 
-	it('stores nothing that names them once the version was made anonymous meanwhile', async () => {
-		mocks.anonymous = [false, true];
-		await expect(generateVersionPdfs(12, 'frontend')).rejects.toThrow('made anonymous');
+	it.each([
+		['made anonymous', { slug: 'frontend', anonymous: true }],
+		['renamed and made anonymous', { slug: 'blind', anonymous: true }]
+	])('stores nothing once the version was %s meanwhile', async (_, now) => {
+		mocks.versions = [{ slug: 'frontend', anonymous: false }, now];
+		await expect(generateVersionPdfs(12, 'frontend')).rejects.toThrow('was changed');
 		expect(mocks.store).not.toHaveBeenCalled();
+	});
+
+	it('looks and stores while the versions are held', async () => {
+		mocks.store.mockImplementation(async () => mocks.order.push('store'));
+		await generateVersionPdfs(12, 'frontend');
+		expect(mocks.order.slice(0, 6)).toEqual(['read', 'begin', 'share', 'read', 'store', 'commit']);
 	});
 });
 

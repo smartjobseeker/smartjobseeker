@@ -8,10 +8,19 @@ const mocks = vi.hoisted(() => ({
 	was: vi.fn(),
 	stored: vi.fn(),
 	remove: vi.fn(),
-	print: vi.fn()
+	print: vi.fn(),
+	inTransaction: false
 }));
 
 vi.mock('#lib/server/db/index.ts', () => ({
+	inDirectTransaction: async (work: () => Promise<unknown>) => {
+		mocks.inTransaction = true;
+		try {
+			return await work();
+		} finally {
+			mocks.inTransaction = false;
+		}
+	},
 	dbDirect: {
 		query: {
 			applications: { findFirst: async () => ({ id: 5 }) },
@@ -24,7 +33,10 @@ vi.mock('../../../../profile/utils', () => ({ getSelectedProfileId: async () => 
 vi.mock('../sent-document.server', () => ({ readSentAs: vi.fn() }));
 vi.mock('#lib/server/profile/export-files.ts', () => ({ getLatestExport: vi.fn() }));
 vi.mock('#lib/server/profile/generate-version-pdfs.ts', () => ({ generateVersionPdfs: vi.fn() }));
-vi.mock('#lib/server/profile/anonymity.ts', () => ({ isAnonymousVersion: mocks.was }));
+vi.mock('#lib/server/profile/anonymity.ts', () => ({
+	holdVersions: vi.fn(),
+	isAnonymousVersion: mocks.was
+}));
 vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({
 	storedPdfs: mocks.stored,
 	removeStoredPdfs: mocks.remove,
@@ -61,6 +73,20 @@ describe('setAnonymous', () => {
 		expect(mocks.remove.mock.invocationCallOrder[0]).toBeLessThan(
 			mocks.print.mock.invocationCallOrder[0]
 		);
+	});
+
+	it('does not save the switch when they cannot be taken down', async () => {
+		mocks.remove.mockImplementation(async () => {
+			expect(mocks.inTransaction).toBe(true);
+			throw new Error('database gone');
+		});
+		await expect(mark(true)).rejects.toThrow('database gone');
+		expect(mocks.print).not.toHaveBeenCalled();
+	});
+
+	it('makes the new ones after the switch is saved', async () => {
+		mocks.print.mockImplementation(async () => !mocks.inTransaction);
+		expect(await mark(true)).toMatchObject({ pdfError: null });
 	});
 
 	it('says they are gone when a new one fails', async () => {

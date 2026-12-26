@@ -7,7 +7,7 @@
  * rendered: a render that fails then leaves no file, not one with their name.
  */
 import { and, eq, inArray } from 'drizzle-orm';
-import { dbDirect as db } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import { profile_exports } from '#lib/server/db/schema.ts';
 import { legacyExportFormat } from '#lib/server/profile/export-files.ts';
 import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
@@ -64,7 +64,8 @@ export async function storedPdfs(profileId: number, slugs: string[]): Promise<St
  * Take down every stored PDF of these versions, older ones included: the
  * routes serve the newest that is left. They stop being served with the one
  * delete of their rows; the files follow, and one that cannot be removed is
- * logged and left to the orphaned-file sweep.
+ * logged and left to the orphaned-file sweep. Called in the transaction that
+ * makes them anonymous, so that neither happens without the other.
  */
 export async function removeStoredPdfs(profileId: number, slugs: string[]): Promise<void> {
 	if (slugs.length === 0) return;
@@ -74,10 +75,11 @@ export async function removeStoredPdfs(profileId: number, slugs: string[]): Prom
 		.returning({ fileId: profile_exports.file_id });
 	if (removed.length === 0) return;
 	try {
-		const { failures } = await reapFileRefs({
-			fileIds: removed.map(({ fileId }) => fileId),
-			mediaPaths: []
-		});
+		// Its own savepoint: in a caller's transaction, a failure here must not
+		// undo the removal.
+		const { failures } = await inDirectTransaction(() =>
+			reapFileRefs({ fileIds: removed.map(({ fileId }) => fileId), mediaPaths: [] })
+		);
 		if (failures.length > 0) console.error('[stored-version-pdfs] Files left behind:', failures);
 	} catch (err) {
 		console.error('[stored-version-pdfs] Files left behind:', err);

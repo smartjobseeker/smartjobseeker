@@ -124,7 +124,8 @@ const {
 
 vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: dbMock,
-	queryRaw: (query: SQL) => mockQueryRaw(query)
+	queryRaw: (query: SQL) => mockQueryRaw(query),
+	queryRawDirect: (query: SQL) => mockQueryRaw(query)
 }));
 vi.mock('#lib/server/profile/default.ts', () => ({
 	PROFILE_INCLUDE: {},
