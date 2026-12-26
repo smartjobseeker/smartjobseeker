@@ -24,7 +24,12 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	}
 }));
 
-import { requestRunStop, STOPPED_BY_DEVICE_OWNER, stoppedMessage } from './stop-run';
+import {
+	requestRunStop,
+	STOPPED_BY_DEVICE_OWNER,
+	STOPPED_NO_ACCESS,
+	stoppedMessage
+} from './stop-run';
 
 beforeEach(() => {
 	state.updates = [];
@@ -54,8 +59,10 @@ it('leaves a run alone that has ended, and its task', async () => {
 });
 
 it('keeps the reason for the final message, and nothing else that stood there', async () => {
-	state.message = STOPPED_BY_DEVICE_OWNER;
-	expect(await stoppedMessage(70, 'Cancelled by user')).toBe(STOPPED_BY_DEVICE_OWNER);
+	for (const reason of [STOPPED_BY_DEVICE_OWNER, STOPPED_NO_ACCESS]) {
+		state.message = reason;
+		expect(await stoppedMessage(70, 'Cancelled by user')).toBe(reason);
+	}
 	state.message = 'an older error';
 	expect(await stoppedMessage(70, 'Cancelled by user')).toBe('Cancelled by user');
 });

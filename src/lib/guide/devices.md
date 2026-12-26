@@ -35,8 +35,13 @@ import runs or when you open it yourself, and so do they. While someone else has
 it open, your import waits until they're done. It's your device, so you can take
 the browser back at any time: choose **Open Browser** on an import of yours, then
 **Take over**. That closes it for the other person, or stops their import if one
-is running, and they're told you did. They do use your internet
-connection, so share with people you trust.
+is running, and they're told you did. When you stop sharing the device with
+someone, an import of theirs that is running on it stops too.
+
+They can't open your router or other machines in your home, or each other's
+files. That needs a recent image: until you update it, only you can open the
+browser, and the Devices page says so. They do use your internet connection, so
+share with people you trust.
 
 ## Fair-use limits
 

@@ -151,6 +151,12 @@
 						{/if}
 					{/if}
 				</p>
+				{#if deviceStatus?.ownerOnly}
+					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
+						Only you can open this browser. People you share it with can import on it, and can open
+						it once you've updated its image.
+					</p>
+				{/if}
 			{/if}
 		</div>
 

@@ -9,6 +9,8 @@ export interface DeviceStatus {
 	clientVersion: string;
 	/** The image under it, which only moves on a pull. See staleImage(). */
 	imageVersion?: string;
+	/** Its image can't keep people apart yet, so nobody else is given its browser. */
+	ownerOnly?: boolean;
 }
 export interface PreferredDevice extends DeviceStatus {
 	isShared: boolean;

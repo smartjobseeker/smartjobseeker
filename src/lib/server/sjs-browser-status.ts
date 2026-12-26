@@ -39,6 +39,11 @@ export interface SjsBrowserDevice {
 	 * report it. Treat unknown as "cannot tell", not as "matches".
 	 */
 	imageVersion?: string;
+	/**
+	 * Nobody but its owner is given the browser: its image can't keep pages out of
+	 * the owner's network and people out of each other's profiles.
+	 */
+	ownerOnly?: boolean;
 }
 
 export interface SjsBrowserStatus {
