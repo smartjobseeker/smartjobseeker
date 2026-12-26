@@ -48,6 +48,13 @@ interface TokenCost extends TokenRates {
 	 * so that the day something does cross the line, the number moves.
 	 */
 	longContext?: TokenRates & { thresholdTokens: number };
+	/**
+	 * Rates that REPLACE all of the above from `from` on, for a price change
+	 * the provider has announced. A new entry rather than an edit, so a call
+	 * keeps the price of the day it was made: /admin/costs prices past months
+	 * from this table every time it loads.
+	 */
+	next?: TokenRates & { from: Date };
 }
 
 /**
@@ -60,7 +67,7 @@ interface TokenCost extends TokenRates {
  * directories' exported *symbols*, not their contents — it would not notice a
  * rate that had been fixed on one side only. Change both, keep them identical.
  *
- * Last updated: 2026-10-05
+ * Last updated: 2026-12-26
  */
 const PROVIDER_COSTS: Record<string, TokenCost> = {
 	/**
@@ -157,12 +164,22 @@ const PROVIDER_COSTS: Record<string, TokenCost> = {
 	 * as unavailable for 3.5-flash-lite, and cached tokens then bill at the full
 	 * input rate, which is the safe direction to be wrong in.
 	 *
-	 * ⚠️ 3.8-flash is on an introductory rate that DOUBLES to 1.5e-6 / 7.5e-6 on
-	 * 2027-01-01. It also spends roughly as many hidden thinking tokens as
-	 * visible output ones, all billed at the output rate, so its real cost runs
-	 * near double what this table computes from a recorded output count.
+	 * 3.8-flash's introductory rate doubles on 2027-01-01 (checked against the
+	 * pricing page on 2026-12-26). The credit weight doubled with it:
+	 * MODEL_CREDIT_WEIGHTS in cloud's credits.ts. It also thinks more than it
+	 * writes, billed at the output rate, so pass `reasoningTokens`.
 	 */
-	'gemini/gemini-3.8-flash': { input: 0.75e-6, output: 3.75e-6, cachedInput: 0.075e-6 },
+	'gemini/gemini-3.8-flash': {
+		input: 0.75e-6,
+		output: 3.75e-6,
+		cachedInput: 0.075e-6,
+		next: {
+			from: new Date('2027-01-01T00:00:00Z'),
+			input: 1.5e-6,
+			output: 7.5e-6,
+			cachedInput: 0.15e-6
+		}
+	},
 	'gemini/gemini-3.5-flash-lite': { input: 0.3e-6, output: 2.5e-6 },
 	'gemini/gemini-3.1-flash-lite': { input: 0.25e-6, output: 1.5e-6 },
 
@@ -175,6 +192,24 @@ const PROVIDER_COSTS: Record<string, TokenCost> = {
 	'cerebras/llama-3.1-70b': { input: 0.6e-6, output: 0.6e-6 },
 	'cerebras/llama-3.1-8b': { input: 0.1e-6, output: 0.1e-6 }
 };
+
+/**
+ * Every moment a price in the table changes, oldest first.
+ *
+ * A caller that sums calls before pricing them has to keep the calls on either
+ * side of each of these apart, or one half is billed at the other's rate.
+ */
+export const RATE_CHANGE_DATES: Date[] = [
+	...new Set(Object.values(PROVIDER_COSTS).flatMap((c) => (c.next ? [c.next.from.getTime()] : [])))
+]
+	.sort((a, b) => a - b)
+	.map((t) => new Date(t));
+
+/** The rates in force at `at`, on the long-context tier or the standard one. */
+function ratesAt(cost: TokenCost, at: Date, longContext: boolean): TokenRates {
+	if (cost.next && at >= cost.next.from) return cost.next;
+	return longContext && cost.longContext ? cost.longContext : cost;
+}
 
 /**
  * Models we've already complained about, so a missing price is one line in the
@@ -204,6 +239,8 @@ const warnedMissingPricing = new Set<string>();
  * subset. Gemini 2.5's thoughts are the case. Omitting it prices only the
  * visible answer, which is how every gemini-2.5-pro call was priced until
  * 2026-09-24, and errs low.
+ *
+ * `at` is when the call was made, for a model whose price changes on a date.
  */
 export function estimateProviderCostUsd(
 	provider: string,
@@ -211,7 +248,8 @@ export function estimateProviderCostUsd(
 	inputTokens: number,
 	outputTokens: number,
 	cachedInputTokens = 0,
-	reasoningTokens = 0
+	reasoningTokens = 0,
+	at: Date = new Date()
 ): number | null {
 	const key = `${provider}/${model}`;
 	const cost = PROVIDER_COSTS[key];
@@ -227,8 +265,11 @@ export function estimateProviderCostUsd(
 		return null;
 	}
 
-	const rates =
-		cost.longContext && inputTokens > cost.longContext.thresholdTokens ? cost.longContext : cost;
+	const rates = ratesAt(
+		cost,
+		at,
+		cost.longContext != null && inputTokens > cost.longContext.thresholdTokens
+	);
 
 	// Clamped because it is a subset: a provider reporting more cached tokens
 	// than input tokens would otherwise produce a negative fresh-token count and
@@ -261,6 +302,9 @@ export function estimateProviderCostUsd(
  * different threshold ever enters the table, this argument has to become
  * per-model and the grouping with it.
  *
+ * The same goes for time: every call in the group must fall between the same
+ * two {@link RATE_CHANGE_DATES}, and `at` is when any one of them was made.
+ *
  * Returns null for an unpriced provider/model, same as the per-call function.
  */
 export function estimateGroupCostUsd(
@@ -272,13 +316,14 @@ export function estimateGroupCostUsd(
 		cachedInputTokens?: number;
 		reasoningTokens?: number;
 	},
-	longContext = false
+	longContext = false,
+	at: Date = new Date()
 ): number | null {
 	const key = `${provider}/${model}`;
 	const cost = PROVIDER_COSTS[key];
 	if (!cost) return null;
 
-	const rates = longContext && cost.longContext ? cost.longContext : cost;
+	const rates = ratesAt(cost, at, longContext);
 	const cached = Math.min(Math.max(totals.cachedInputTokens ?? 0, 0), totals.inputTokens);
 	const fresh = totals.inputTokens - cached;
 

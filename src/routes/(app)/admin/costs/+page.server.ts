@@ -19,7 +19,8 @@ import { inArray, desc, sql } from 'drizzle-orm';
 import { subscriptions, users as usersTable } from '#lib/server/db/schema.ts';
 import {
 	estimateGroupCostUsd,
-	LONG_CONTEXT_THRESHOLD_TOKENS
+	LONG_CONTEXT_THRESHOLD_TOKENS,
+	RATE_CHANGE_DATES
 } from '#lib/server/billing/provider-costs.ts';
 import { promptTemplates } from '#lib/server/ai-chat/prompt-templates.ts';
 import { adminLoad } from '#lib/server/auth/guards.ts';
@@ -45,6 +46,15 @@ const promptKeyByPrefix = new Map<string, string>(
 	])
 );
 
+/**
+ * How many price changes a call came after: calls that share it, a model and a
+ * context tier share one rate, so they can be summed before pricing.
+ */
+const ratePeriod = sql`width_bucket(c.date_created, ARRAY[${sql.join(
+	RATE_CHANGE_DATES.map((d) => sql`${d.toISOString()}`),
+	sql`, `
+)}]::timestamptz[])`;
+
 interface CostRow {
 	input_tokens: number;
 	cached_input_tokens: number;
@@ -55,6 +65,8 @@ interface CostRow {
 	cache_hits: number;
 	failed: number;
 	long_context: boolean;
+	/** When the group's first call was made, which dates its rates. */
+	first_call: string | Date;
 	provider: string | null;
 	model: string | null;
 }
@@ -71,7 +83,8 @@ function priceRow(row: CostRow): number | null {
 			cachedInputTokens: Number(row.cached_input_tokens),
 			reasoningTokens: Number(row.reasoning_tokens)
 		},
-		row.long_context
+		row.long_context,
+		new Date(row.first_call)
 	);
 }
 
@@ -111,6 +124,8 @@ export const load: PageServerLoad = adminLoad(async ({ parent, url }) => {
 			c.provider AS provider,
 			c.model AS model,
 			COALESCE(c.input_tokens, 0) > ${LONG_CONTEXT_THRESHOLD_TOKENS} AS long_context,
+			${ratePeriod} AS rate_period,
+			MIN(c.date_created) AS first_call,
 			COUNT(*)::int AS calls,
 			COUNT(*) FILTER (WHERE c.input_tokens IS NULL AND c.error IS NULL)::int AS cache_hits,
 			COUNT(*) FILTER (WHERE c.error IS NOT NULL)::int AS failed,
@@ -122,7 +137,7 @@ export const load: PageServerLoad = adminLoad(async ({ parent, url }) => {
 		FROM ai_chats c
 		LEFT JOIN profiles p ON p.id = c.profile_id
 		WHERE c.date_created >= ${periodStart} AND c.date_created < ${periodEnd}
-		GROUP BY 1, 2, 3, 4
+		GROUP BY 1, 2, 3, 4, 5
 	`);
 
 	// The text prefix is only computed for rows with no key, so it never splits
@@ -135,6 +150,8 @@ export const load: PageServerLoad = adminLoad(async ({ parent, url }) => {
 			c.provider AS provider,
 			c.model AS model,
 			COALESCE(c.input_tokens, 0) > ${LONG_CONTEXT_THRESHOLD_TOKENS} AS long_context,
+			${ratePeriod} AS rate_period,
+			MIN(c.date_created) AS first_call,
 			COUNT(*)::int AS calls,
 			COUNT(*) FILTER (WHERE c.input_tokens IS NULL AND c.error IS NULL)::int AS cache_hits,
 			COUNT(*) FILTER (WHERE c.error IS NOT NULL)::int AS failed,
@@ -144,7 +161,7 @@ export const load: PageServerLoad = adminLoad(async ({ parent, url }) => {
 			COALESCE(SUM(c.reasoning_tokens), 0)::bigint AS reasoning_tokens
 		FROM ai_chats c
 		WHERE c.date_created >= ${periodStart} AND c.date_created < ${periodEnd}
-		GROUP BY 1, 2, 3, 4, 5
+		GROUP BY 1, 2, 3, 4, 5, 6
 	`);
 
 	const rows = (byUserAndModel as unknown as { rows?: unknown[] }).rows ?? byUserAndModel;
