@@ -206,7 +206,10 @@
 	// "Sign in now" from the sign-in section. Same Chrome as the scrape, so the
 	// session created here is the one the next run finds already signed in.
 	const signInPageUrl = $derived(searchTask?.job_platform?.login_page_url ?? null);
-	const canSignInNow = $derived(isTunnelMode && desktop.connected && !!signInPageUrl);
+	// Not for a demo, which may watch the browser but not steer it.
+	const canSignInNow = $derived(
+		isTunnelMode && desktop.connected && !!signInPageUrl && !data.isDemo
+	);
 	function signInNow() {
 		if (!signInPageUrl) return;
 		openBrowser(signInPageUrl);
