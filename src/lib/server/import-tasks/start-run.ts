@@ -17,6 +17,7 @@ import { importStartUrl } from '#lib/import-tasks/readiness.ts';
 import { type ImportTaskUser, type Refused, refuse } from './outcome.ts';
 import { queueImportRun } from './queue-run.ts';
 import { deviceForTask, taskBlockers } from './task-blockers.ts';
+import type { TaskRow } from './task-lock.ts';
 import { MIN_RUN_CREDITS } from './unpaid-run.ts';
 
 export type StartedRun =
@@ -37,8 +38,12 @@ export async function startImportRun(
 	 * `mayWait`: a device that ran an import moments ago takes this one in its turn,
 	 * a few minutes later, where one person pressing Run is told to come back. For a
 	 * set of tasks started together, whose second would never start otherwise.
+	 *
+	 * `onlyIf`: what must hold of the task for this start, as the sentence that says
+	 * why not, or null. Asked of the row the run is made from, and again of the row
+	 * as it is when the run is recorded, which nobody can change in between.
 	 */
-	options: { mayWait?: boolean } = {}
+	options: { mayWait?: boolean; onlyIf?: (task: TaskRow) => string | null } = {}
 ): Promise<StartedRun | Refused> {
 	const task = await db.query.search_tasks.findFirst({
 		where: eq(search_tasks.id, taskId),
@@ -51,6 +56,8 @@ export async function startImportRun(
 	if (task.profile.user_id !== user.id) {
 		return refuse(403, 'Not authorized to run this job search');
 	}
+	const changed = options.onlyIf?.(task);
+	if (changed) return refuse(409, changed);
 
 	const isStaff = !!user.is_staff || !!user.is_admin;
 	if (!isStaff) {
@@ -108,9 +115,11 @@ export async function startImportRun(
 		apiKeyId: device?.apiKeyId ?? null,
 		demoUserId: user.is_demo ? user.id : null,
 		statusMessage: startAt ? 'Waiting its turn on the device' : 'Waiting in queue',
-		...(startAt ? { startAt } : {})
+		...(startAt ? { startAt } : {}),
+		...(options.onlyIf ? { onlyIf: options.onlyIf } : {})
 	});
 	if (!run.queued) {
+		if ('refused' in run) return refuse(409, run.refused);
 		return refuse(429, `This demo is limited to ${run.demoMax} import runs.`);
 	}
 

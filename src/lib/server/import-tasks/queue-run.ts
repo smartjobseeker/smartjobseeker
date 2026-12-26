@@ -10,6 +10,7 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
 import { takeDemoRun } from '#lib/server/demo/run-cap.ts';
 import { addScrapeJob } from '#lib/server/queue/scraper-queue.ts';
+import { lockTask, type TaskCondition } from './task-lock.ts';
 
 /** What of a task its run is made from. */
 export type QueueableTask = Pick<
@@ -25,7 +26,9 @@ export type QueueableTask = Pick<
 > & { job_platform: { fetch_mode: string | null } | null };
 
 export type QueuedRun =
-	{ queued: true; runId: number; jobId: string | undefined } | { queued: false; demoMax: number };
+	| { queued: true; runId: number; jobId: string | undefined }
+	| { queued: false; demoMax: number }
+	| { queued: false; refused: string };
 
 export async function queueImportRun(
 	task: QueueableTask,
@@ -49,11 +52,19 @@ export async function queueImportRun(
 		startAt?: Date;
 		/** The task's next slot, when this run was a scheduled one. */
 		nextScheduledRun?: Date;
+		/** What must hold of the task at the moment its run is recorded. */
+		onlyIf?: TaskCondition;
 	}
 ): Promise<QueuedRun> {
 	const isFeed = task.job_platform?.fetch_mode === 'feed';
 
-	const recorded = await db.transaction<{ runId: number } | { demoMax: number }>(async (tx) => {
+	const recorded = await db.transaction<
+		{ runId: number } | { demoMax: number } | { refused: string }
+	>(async (tx) => {
+		if (run.onlyIf) {
+			const refused = await lockTask(tx, task.id, run.onlyIf);
+			if (refused) return { refused };
+		}
 		// In the transaction that records the run, and last of all the checks,
 		// since it counts it.
 		if (run.demoUserId !== null) {
@@ -81,7 +92,7 @@ export async function queueImportRun(
 			.returning();
 		return { runId: created.id };
 	});
-	if ('demoMax' in recorded) return { queued: false, demoMax: recorded.demoMax };
+	if (!('runId' in recorded)) return { queued: false, ...recorded };
 
 	await db
 		.update(search_tasks)

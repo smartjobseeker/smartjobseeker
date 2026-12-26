@@ -16,6 +16,7 @@ import type { searchTaskUpdateSchema } from '#lib/server/validation/api-schemas.
 import { addAccount, bindAccountToProfile, deviceFitsAccount } from './accounts.ts';
 import { type ImportTaskUser, type Refused, refuse } from './outcome.ts';
 import { DEFAULT_SCHEDULE_HOUR, firstScheduledRun } from './schedule.ts';
+import { lockTask, type TaskCondition, type Tx } from './task-lock.ts';
 
 export type ImportTaskChanges = z.infer<typeof searchTaskUpdateSchema>;
 
@@ -23,8 +24,11 @@ export type ImportTaskChanges = z.infer<typeof searchTaskUpdateSchema>;
 export async function updateImportTask(
 	searchTaskId: number,
 	body: ImportTaskChanges,
-	/** `isStaff` counts an admin who is acting as this user. */
-	{ user, isStaff }: { user: ImportTaskUser; isStaff: boolean }
+	/**
+	 * `isStaff` counts an admin who is acting as this user. `onlyIf`: what must hold
+	 * of the task at the moment it is written.
+	 */
+	{ user, isStaff, onlyIf }: { user: ImportTaskUser; isStaff: boolean; onlyIf?: TaskCondition }
 ): Promise<{ ok: true } | Refused> {
 	const searchTask = await db.query.search_tasks.findFirst({
 		where: eq(search_tasks.id, searchTaskId),
@@ -208,7 +212,18 @@ export async function updateImportTask(
 	}
 
 	if (Object.keys(data).length > 0) {
-		await db.update(search_tasks).set(data).where(eq(search_tasks.id, searchTaskId));
+		const write = (to: Tx | typeof db) =>
+			to.update(search_tasks).set(data).where(eq(search_tasks.id, searchTaskId));
+		if (!onlyIf) {
+			await write(db);
+			return { ok: true };
+		}
+		const refused = await db.transaction(async (tx) => {
+			const reason = await lockTask(tx, searchTaskId, onlyIf);
+			if (!reason) await write(tx);
+			return reason;
+		});
+		if (refused) return refuse(409, refused);
 	}
 
 	return { ok: true };

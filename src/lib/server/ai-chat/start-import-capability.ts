@@ -26,6 +26,7 @@ import {
 } from '#lib/server/import-tasks/read-tasks.ts';
 import { DEFAULT_SCHEDULE_HOUR } from '#lib/server/import-tasks/schedule.ts';
 import { startImportRun } from '#lib/server/import-tasks/start-run.ts';
+import type { TaskRow } from '#lib/server/import-tasks/task-lock.ts';
 import { importTaskUser } from '#lib/server/import-tasks/task-to-edit.ts';
 import { type ImportTaskChanges, updateImportTask } from '#lib/server/import-tasks/update-task.ts';
 import { usageEstimate } from '#lib/server/import-tasks/usage-estimate.ts';
@@ -87,7 +88,7 @@ function chosen(fields: Record<string, unknown>, current: Record<string, unknown
 	return idsOf(fields).flatMap((id) => rows.get(id) ?? []);
 }
 
-const scheduleOf = (task: ImportTaskRow): TaskSchedule => ({
+const scheduleOf = (task: TaskRow): TaskSchedule => ({
 	is_active: task.is_active,
 	schedule_interval_hours: task.schedule_interval_hours,
 	schedule_preferred_hour: task.schedule_preferred_hour ?? DEFAULT_SCHEDULE_HOUR
@@ -114,7 +115,7 @@ const runsBySchedule = (schedule: TaskSchedule) =>
 const inWords = (schedule: TaskSchedule, feed: boolean) =>
 	scheduleWords(schedule.schedule_interval_hours ?? 24, schedule.schedule_preferred_hour, feed);
 
-function fingerprint(task: ImportTaskRow): string {
+function fingerprint(task: TaskRow): string {
 	const decides = [
 		task.platform_id,
 		task.search_url,
@@ -195,9 +196,15 @@ async function startOne(
 	after: TaskSchedule | null,
 	user: ImportTaskUser
 ): Promise<{ started: boolean; said: string }> {
+	// Until its run is recorded a new task is still a draft, which an agent may
+	// change at once, and the ones before it took a while.
+	const approved = fingerprint(task);
+	const onlyIf = (now: TaskRow) =>
+		fingerprint(now) === approved ? null : 'It was changed just now.';
+
 	let said = '';
 	if (runNow) {
-		const run = await startImportRun(task.id, user, { mayWait: true });
+		const run = await startImportRun(task.id, user, { mayWait: true, onlyIf });
 		if (!run.ok) return { started: false, said: `not started. ${run.error}` };
 		said =
 			run.status !== 'queued'
@@ -209,7 +216,8 @@ async function startOne(
 	if (after) {
 		const set = await updateImportTask(task.id, after satisfies ImportTaskChanges, {
 			user,
-			isStaff: false
+			isStaff: false,
+			onlyIf
 		});
 		if (!set.ok) {
 			return {
@@ -383,13 +391,7 @@ site can ignore the keywords. Only then ask for a schedule.
 		for (const task of chosen(fields, current)) {
 			let outcome: { started: boolean; said: string };
 			try {
-				// Read again: until its own run is queued a new task is still a draft, which
-				// an agent may change at once, and the ones before it took a while.
-				const [now] = await importTaskRows(actor.profileId, task.id);
-				outcome =
-					now && fingerprint(now) === fingerprint(task)
-						? await startOne(now, runNow, scheduleAfter(fields, now), user)
-						: { started: false, said: 'not started. It was changed just now.' };
+				outcome = await startOne(task, runNow, scheduleAfter(fields, task), user);
 			} catch (e) {
 				// The ones before it have started, so this cannot fail them all.
 				console.error(`[imports] could not start task ${task.id} from a request`, e);

@@ -42,8 +42,10 @@ import {
 	deleteDraftTask,
 	importTaskUser,
 	readTaskToEdit,
+	stillDraft,
 	type TaskToEdit
 } from '#lib/server/import-tasks/task-to-edit.ts';
+import type { TaskCondition } from '#lib/server/import-tasks/task-lock.ts';
 import { type ImportTaskChanges, updateImportTask } from '#lib/server/import-tasks/update-task.ts';
 import { absoluteUrl } from '#lib/server/mcp/call/result.ts';
 import { resolvePlaceText } from '#lib/server/places.ts';
@@ -428,10 +430,15 @@ function columnsFor(
 
 const writesWhere = (fields: Record<string, unknown>) => PLACES in fields || REMOTE in fields;
 
-async function update(actor: CapabilityActor, taskId: number, body: ImportTaskChanges) {
+async function update(
+	actor: CapabilityActor,
+	taskId: number,
+	body: ImportTaskChanges,
+	onlyIf?: TaskCondition
+) {
 	const user = await importTaskUser(actor.profileId);
 	if (!user) throw new ApplyRefusal('That profile is no longer there.');
-	const outcome = await updateImportTask(taskId, body, { user, isStaff: false });
+	const outcome = await updateImportTask(taskId, body, { user, isStaff: false, onlyIf });
 	if (!outcome.ok) throw new ApplyRefusal(outcome.error);
 }
 
@@ -455,8 +462,8 @@ const editImportTask: CapabilityDef = {
 	contract: `Change what an import task searches for, or pause it. Send only what
 changes; a list is written whole, and null or an empty list clears a field.
 
-A task that is paused, has no schedule and never ran changes at once. A change
-to any other waits for the applicant's approval, because it is a search they
+A task you added that is paused, has no schedule and never ran changes at once.
+A change to any other waits for the applicant's approval, because it is a search they
 already let run. A call that sends only "${PAUSED}" applies at once.
 
 - "${PAUSED}": true pauses the task's schedule. To run, schedule or resume one,
@@ -514,13 +521,6 @@ The site of a task, and an address it opens, are changed on its page.`,
 	apply: async (target, fields, current, actor, context) => {
 		const task = taskOf(current);
 		if (!task) throw new ApplyRefusal('That import task is no longer there.');
-		// The tier was decided on an earlier read. A task started since is no draft.
-		if (!context?.approval && waits(fields, task)) {
-			throw new ApplyRefusal(
-				'That task was started while you were changing it, so the change needs their ' +
-					'approval now. Send it again.'
-			);
-		}
 		const feed = isFeed(task.job_platform);
 		const where = writesWhere(fields) ? await whereAfter(fields, feed, whereOf(task, feed)) : null;
 		await update(
@@ -534,7 +534,9 @@ The site of a task, and an address it opens, are changed on its page.`,
 					search_location: where.text,
 					search_remote_anywhere: where.remote
 				}
-			)
+			),
+			// The tier was decided on an earlier read, and a task started since is no draft.
+			context?.approval || onlyPauses(fields) ? undefined : stillDraft
 		);
 	},
 

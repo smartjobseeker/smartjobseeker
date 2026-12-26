@@ -301,8 +301,8 @@ describe('approving', () => {
 			});
 		expect(await approve(request)).toMatchObject({ ok: true });
 		expect(state.start.mock.calls.map(([id, , options]) => [id, options])).toEqual([
-			[1, { mayWait: true }],
-			[2, { mayWait: true }]
+			[1, { mayWait: true, onlyIf: expect.any(Function) }],
+			[2, { mayWait: true, onlyIf: expect.any(Function) }]
 		]);
 		expect(state.update).toHaveBeenCalledTimes(2);
 		expect(state.update.mock.calls[0].slice(0, 2)).toEqual([
@@ -384,13 +384,25 @@ describe('a task changed after it was asked for', () => {
 
 	it('is not started when it changes while the ones before it start', async () => {
 		const request = await filed(RUN);
-		state.start.mockImplementation(async () => {
+		// As the start asks it, of the row it has locked.
+		state.start.mockImplementation(async (id, _user, { onlyIf }) => {
+			const error = onlyIf(state.rows[id - 1]);
 			state.rows[1] = row(2, { search_term: 'anything' });
-			return { ok: true, status: 'queued', runId: 1, jobId: 'a' };
+			return error ? { ok: false, status: 409, error } : { ok: true, status: 'queued', runId: id };
 		});
 		expect(await approve(request)).toMatchObject({ ok: true });
-		expect(state.start.mock.calls.map(([id]) => id)).toEqual([1]);
-		expect(state.logged.mock.calls[0][0].target.report).toContain('search 2: not started');
+		expect(state.logged.mock.calls[0][0].target.report).toBe(
+			'Example Board: search 1: started.\n' +
+				'Example Board: search 2: not started. It was changed just now.'
+		);
+	});
+
+	it('is put on no schedule when it changed since either', async () => {
+		await approve(await filed({ ...DAILY, 'import.run_now': false }));
+		const { onlyIf } = state.update.mock.calls[0][2];
+		expect(onlyIf(row(1))).toBeNull();
+		expect(onlyIf(row(1, { search_term: 'anything' }))).toContain('changed');
+		expect(onlyIf(row(1, { is_active: true }))).toContain('changed');
 	});
 
 	it('stands while nothing changed, without asking after devices again', async () => {

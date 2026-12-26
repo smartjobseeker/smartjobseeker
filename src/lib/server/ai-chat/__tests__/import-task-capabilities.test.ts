@@ -49,6 +49,7 @@ const state = vi.hoisted(() => ({
 	create: vi.fn(),
 	update: vi.fn(),
 	remove: vi.fn(),
+	stillDraft: vi.fn(),
 	file: vi.fn()
 }));
 
@@ -56,7 +57,8 @@ vi.mock('#lib/server/import-tasks/task-to-edit.ts', () => ({
 	importTaskUser: async () => state.user,
 	readTaskToEdit: async (profileId: number, id: number) =>
 		profileId === PROFILE && state.task?.id === id ? state.task : null,
-	deleteDraftTask: state.remove
+	deleteDraftTask: state.remove,
+	stillDraft: state.stillDraft
 }));
 vi.mock('#lib/server/import-tasks/sites-offered.ts', () => ({
 	sitesOffered: async () => [BOARD, FEED, LISTING, CLOSED]
@@ -326,17 +328,21 @@ describe('edit_import_task', () => {
 		expect(state.update).not.toHaveBeenCalled();
 	});
 
-	it('refuses a direct write to a task that was started after its tier was decided', async () => {
-		task({ draft: false });
-		const target = { id: 7, label: 'x' };
+	it('writes only while it is a draft, unless they approved it or it only pauses', async () => {
+		const run = (fields: Record<string, unknown>, options = {}) =>
+			executeCapability('edit_import_task', { id: 7, label: 'x' }, ACTOR, fields, 'mcp', options);
+		const condition = () => state.update.mock.lastCall?.[2].onlyIf;
 		const fields = { 'import.keywords': 'svelte' };
-		const direct = await executeCapability('edit_import_task', target, ACTOR, fields, 'mcp');
-		expect(direct).toMatchObject({ ok: false, reason: 'invalid' });
 
-		const approved = await executeCapability('edit_import_task', target, ACTOR, fields, 'mcp', {
-			expected: { 'import.keywords': 'react developer' }
-		});
-		expect(approved).toMatchObject({ ok: true });
+		await run(fields);
+		expect(condition()).toBe(state.stillDraft);
+		await run({ 'import.paused': true });
+		expect(condition()).toBeUndefined();
+		await run(fields, { expected: { 'import.keywords': 'react developer' } });
+		expect(condition()).toBeUndefined();
+
+		state.update.mockResolvedValue({ ok: false, status: 409, error: 'started since' });
+		expect(await run(fields)).toMatchObject({ ok: false, reason: 'invalid' });
 	});
 
 	it('refuses an approval when the search has changed since it was asked for', async () => {
@@ -446,7 +452,7 @@ describe('what neither tool can do', () => {
 
 		await write('edit_import_task', { task_id: 7, 'import.note': 'x', ...sneaked });
 		expect(changed()).toEqual({ note: 'x' });
-		expect(state.update.mock.calls[0][2]).toEqual({
+		expect(state.update.mock.calls[0][2]).toMatchObject({
 			user: { id: 'user-1', is_demo },
 			isStaff: false
 		});
