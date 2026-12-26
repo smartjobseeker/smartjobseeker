@@ -58,9 +58,11 @@
 import { today } from '#lib/application-records.ts';
 import { isSnoozed, type Snoozable } from '#lib/application-snooze.ts';
 import {
+	activeStatuses,
 	currentRoundIndex,
 	finishedStatuses,
 	getStepperPhase,
+	isFinishedStatus,
 	nextStep,
 	stageRanksFor,
 	type InterviewRound
@@ -130,16 +132,47 @@ export function hasUpcomingInterview(app: Rankable, on: string = today()): boole
 }
 
 /**
- * The groups of the list that take more than a query, by the name in its URL.
- * Overview counts its tiles with them, so a tile opens as many as it says.
+ * Still in the pipeline and not parked: the Active tab, and what the dashboard
+ * lists and counts.
+ */
+function isInPlay(app: Rankable, on: string = today()): boolean {
+	return activeStatuses.includes(app.status) && !isSnoozed(app, on);
+}
+
+/**
+ * The tabs of the list that hold part of it, by the name in their URL.
+ * Overview counts its tiles with the same questions, so a tile opens as many
+ * as it says. "All" has no rule, and neither has a name nobody knows.
  *
  * A Map, because the name comes from the address bar: in an object
  * `__proto__` finds something too, and calling that broke the page.
  */
 export const GROUP_RULES: ReadonlyMap<string, typeof needsAction> = new Map([
-	['action', needsAction],
-	['interviews', hasUpcomingInterview]
-]);
+	['active', isInPlay],
+	['action', (app, on = today()) => isInPlay(app, on) && needsAction(app, on)],
+	['interviews', (app, on = today()) => isInPlay(app, on) && hasUpcomingInterview(app, on)],
+	['snoozed', (app, on = today()) => applicationTier(app, on) === tiers.snoozed],
+	['finished', (app) => isFinishedStatus(app.status)]
+] satisfies [string, typeof needsAction][]);
+
+/** How many of `apps` each tab holds, "all" included. */
+export function countGroups(apps: Rankable[], on: string = today()): Record<string, number> {
+	const counts: Record<string, number> = { all: apps.length };
+	for (const [group, rule] of GROUP_RULES) {
+		counts[group] = apps.filter((app) => rule(app, on)).length;
+	}
+	return counts;
+}
+
+/**
+ * Where the finished applications start in a list in the smart order, which
+ * keeps them last. -1 when there is no line to draw: none are finished, or all
+ * are.
+ */
+export function finishedFrom(apps: Rankable[]): number {
+	const first = apps.findIndex((app) => isFinishedStatus(app.status));
+	return first === 0 ? -1 : first;
+}
 
 /**
  * How long silence stays normal, per phase, in days since the last activity.

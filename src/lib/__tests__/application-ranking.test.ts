@@ -12,8 +12,10 @@ import type { InterviewRound } from '#lib/application-status.ts';
 import {
 	applicationTier,
 	compareApplications,
+	countGroups,
 	daysQuiet,
 	defaultSort,
+	finishedFrom,
 	followUpAfterDays,
 	GROUP_RULES,
 	hasUpcomingInterview,
@@ -209,6 +211,49 @@ describe('what the overview counts', () => {
 			expect(GROUP_RULES.get(group)).toBeUndefined();
 		}
 	);
+});
+
+describe('the tabs of the list', () => {
+	const booked: InterviewRound[] = [{ kind: 'Technical', date: DAY, time: null, with: null }];
+	const mixed = () => [
+		app({ status_step: 'Preparing' }),
+		app({ status: 'interviewing', interview_rounds: booked }),
+		quietFor(2),
+		app({ status_step: 'Preparing', snoozed_until: '2026-09-20' }),
+		app({ status: 'accepted' }),
+		app({ status: 'rejected' }),
+		app({ status: 'withdrawn' }),
+		app({ status: 'position_closed' })
+	];
+
+	it('counts what each of them holds', () => {
+		expect(countGroups(mixed(), DAY)).toEqual({
+			all: 8,
+			active: 3,
+			action: 2,
+			interviews: 1,
+			snoozed: 1,
+			finished: 4
+		});
+	});
+
+	it('holds a finished application under Finished only, even one still snoozed', () => {
+		const over = app({ status: 'rejected', snoozed_until: '2026-09-20' });
+		const { all, finished, ...rest } = countGroups([over], DAY);
+		expect({ all, finished }).toEqual({ all: 1, finished: 1 });
+		expect(Object.values(rest).every((n) => n === 0)).toBe(true);
+	});
+
+	it('draws the line where the finished ones start in the smart order', () => {
+		const list = sortApplications(mixed(), 'smart', DAY);
+		expect(finishedFrom(list)).toBe(4);
+	});
+
+	it('draws no line when all or none are finished', () => {
+		expect(finishedFrom([app({ status: 'rejected' }), app({ status: 'accepted' })])).toBe(-1);
+		expect(finishedFrom([app(), app()])).toBe(-1);
+		expect(finishedFrom([])).toBe(-1);
+	});
 });
 
 describe('daysQuiet', () => {
