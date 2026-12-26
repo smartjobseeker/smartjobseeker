@@ -15,15 +15,16 @@ function text(
 const ordered = (texts: OrderedText[]) => [...texts].sort(compareTexts).map(textKey);
 
 describe('compareTexts', () => {
-	it('puts the newest added first, whatever was edited since', () => {
+	it('puts letters first, newest on top, then questions as they were added', () => {
 		// Nothing here carries date_updated: the last edit has no say.
 		expect(
 			ordered([
+				text('question', 3, day(27)),
+				text('letter', 8, day(16)),
 				text('question', 1, day(17)),
-				text('letter', 9, day(24)),
-				text('question', 3, day(27))
+				text('letter', 9, day(24))
 			])
-		).toEqual(['question:3', 'letter:9', 'question:1']);
+		).toEqual(['letter:9', 'letter:8', 'question:1', 'question:3']);
 	});
 
 	it('keeps texts added together in the order they came in', () => {
@@ -38,15 +39,19 @@ describe('compareTexts', () => {
 
 	it('reads dates that arrive as strings', () => {
 		expect(
-			ordered([text('question', 1, '2026-09-17T10:00:00Z'), text('question', 2, day(27))])
-		).toEqual(['question:2', 'question:1']);
+			ordered([text('question', 2, day(27)), text('question', 1, '2026-09-17T10:00:00Z')])
+		).toEqual(['question:1', 'question:2']);
 	});
 
-	it('puts a text with no date last', () => {
-		expect(ordered([text('letter', 1, null), text('question', 2, day(1))])).toEqual([
-			'question:2',
-			'letter:1'
-		]);
+	it('puts a text with no date last among its own kind', () => {
+		expect(
+			ordered([
+				text('question', 1, null),
+				text('letter', 1, null),
+				text('question', 2, day(1)),
+				text('letter', 2, day(1))
+			])
+		).toEqual(['letter:2', 'letter:1', 'question:2', 'question:1']);
 	});
 
 	it('follows the manual order once there is one, across both kinds', () => {
@@ -59,15 +64,17 @@ describe('compareTexts', () => {
 		).toEqual(['question:1', 'question:3', 'letter:9']);
 	});
 
-	it('puts a text added after the manual order on top, newest first', () => {
+	it('puts a letter added after the manual order above it and a question below it', () => {
 		expect(
 			ordered([
+				text('question', 5, day(29)),
 				text('question', 1, day(17), 0),
+				text('letter', 10, day(28)),
 				text('question', 4, day(28)),
 				text('letter', 9, day(24), 1),
-				text('question', 5, day(29))
+				text('letter', 11, day(29))
 			])
-		).toEqual(['question:5', 'question:4', 'question:1', 'letter:9']);
+		).toEqual(['letter:11', 'letter:10', 'question:1', 'letter:9', 'question:4', 'question:5']);
 	});
 
 	it('has a last word for a letter and a question added at the same moment', () => {

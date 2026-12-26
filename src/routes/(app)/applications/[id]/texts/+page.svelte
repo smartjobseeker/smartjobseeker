@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy, tick } from 'svelte';
 	import type { ActionData, PageData } from './$types';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
@@ -52,6 +53,26 @@
 	let newAnswer = $state('');
 	// When set, jump to the new question's dedicated editor after adding.
 	let openAfterAdd = $state(false);
+
+	// The questions just added. They go to the bottom of the list while the add
+	// form is on top, so the page scrolls to them and marks them for a moment.
+	let justAdded = $state<number[]>([]);
+	let justAddedTimer: ReturnType<typeof setTimeout> | undefined;
+	onDestroy(() => clearTimeout(justAddedTimer));
+
+	async function showAdded(ids: number[]) {
+		if (ids.length === 0) return;
+		// The Letters tab would hide them.
+		if (currentType === 'letters') currentType = 'all';
+		justAdded = ids;
+		clearTimeout(justAddedTimer);
+		justAddedTimer = setTimeout(() => (justAdded = []), 2500);
+		await tick();
+		const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		document
+			.getElementById(`question-${ids[0]}`)
+			?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
+	}
 
 	// Paste-and-extract states
 	type DupChoice = 'skip' | 'add' | 'fill';
@@ -196,12 +217,13 @@
 			result,
 			update
 		}: {
-			result: { type: string };
+			result: { type: string; data?: { questionIds?: number[] } };
 			update: () => Promise<void>;
 		}) => {
 			await update();
 			if (result.type === 'success') {
 				cancelPaste();
+				await showAdded(result.data?.questionIds ?? []);
 			}
 		};
 	}
@@ -210,9 +232,9 @@
 	type QuestionItem = (typeof questions)[0] & { itemType: 'question' };
 	type Item = LetterItem | QuestionItem;
 
-	// One list in one order on every tab, the tabs only filtering it: newest
-	// added first, or the applicant's own once they reorder. Not by last edit,
-	// which moved a text to the top every time it was saved.
+	// One list in one order on every tab, the tabs only filtering it: letters
+	// newest first, then questions as they were added, or the applicant's own
+	// order once they reorder. See $lib/texts/text-order.ts.
 	let allItems = $derived(
 		[
 			...letters.map((l): Item => ({ ...l, itemType: 'letter' })),
@@ -273,6 +295,8 @@
 							qid: String(qid)
 						})
 					);
+				} else if (qid) {
+					await showAdded([qid]);
 				}
 			} else {
 				openAfterAdd = false;
@@ -700,6 +724,7 @@
 			itemKey={textKey}
 			type="application-texts"
 			label="texts"
+			resetTitle="Discard the manual order: letters newest first, then questions in the order you added them"
 			disabled={showAddQuestion || showPaste}
 		>
 			{#snippet row(item)}
@@ -774,42 +799,51 @@
 					{:else}
 						{@const answer = (item as QuestionItem).answer}
 						{@const status = textStatus(answer, (item as QuestionItem).question_versions)}
-						<ItemCard
-							id={item.id}
-							href={resolve('/(app)/applications/[id]/texts/questions/[qid]', {
-								id: String(app.id),
-								qid: String(item.id)
-							})}
-							icon={faQuestionCircle}
-							iconColor="text-purple-600"
+						<div
+							id="question-{item.id}"
+							class="rounded-lg ring-[var(--dash-primary)] transition-shadow duration-500 {justAdded.includes(
+								item.id
+							)
+								? 'ring-2'
+								: 'ring-0'}"
 						>
-							{#snippet title()}
-								{(item as QuestionItem).question}
-							{/snippet}
+							<ItemCard
+								id={item.id}
+								href={resolve('/(app)/applications/[id]/texts/questions/[qid]', {
+									id: String(app.id),
+									qid: String(item.id)
+								})}
+								icon={faQuestionCircle}
+								iconColor="text-purple-600"
+							>
+								{#snippet title()}
+									{(item as QuestionItem).question}
+								{/snippet}
 
-							{#snippet subtitle()}
-								<span>{formatDate(item.date_updated || item.date_created)}</span>
-								{#if status !== 'empty'}<TextStatus {status} />{/if}
-							{/snippet}
+								{#snippet subtitle()}
+									<span>{formatDate(item.date_updated || item.date_created)}</span>
+									{#if status !== 'empty'}<TextStatus {status} />{/if}
+								{/snippet}
 
-							{#snippet meta()}
-								<EntryMeta counts={[]} missing={answer ? null : 'Not answered yet'} />
-							{/snippet}
+								{#snippet meta()}
+									<EntryMeta counts={[]} missing={answer ? null : 'Not answered yet'} />
+								{/snippet}
 
-							{#snippet headerActions()}
-								{#if answer}
-									<CopyButton text={copyText(answer)} size="sm" title="Copy the answer" />
-								{/if}
-								<button
-									type="button"
-									onclick={() => (deleteItem = { id: item.id, type: 'question' })}
-									class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-red-500"
-									aria-label="Delete question"
-								>
-									<FontAwesomeIcon icon={faTrash} class="h-4 w-4" />
-								</button>
-							{/snippet}
-						</ItemCard>
+								{#snippet headerActions()}
+									{#if answer}
+										<CopyButton text={copyText(answer)} size="sm" title="Copy the answer" />
+									{/if}
+									<button
+										type="button"
+										onclick={() => (deleteItem = { id: item.id, type: 'question' })}
+										class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-red-500"
+										aria-label="Delete question"
+									>
+										<FontAwesomeIcon icon={faTrash} class="h-4 w-4" />
+									</button>
+								{/snippet}
+							</ItemCard>
+						</div>
 					{/if}
 				{/each}
 			</div>

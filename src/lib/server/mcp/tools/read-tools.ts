@@ -340,7 +340,7 @@ only the ones that serve every application alike.`,
 				limit: {
 					type: 'integer',
 					description:
-						`How many of each kind, newest first. Default ${TEXT_PAGE_DEFAULT}, ` +
+						`How many of each kind, the newest ones. Default ${TEXT_PAGE_DEFAULT}, ` +
 						`max ${TEXT_PAGE_MAX}.`
 				}
 			},

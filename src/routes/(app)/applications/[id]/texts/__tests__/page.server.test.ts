@@ -11,9 +11,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mockAppFindFirst = vi.fn();
 const mockQFindMany = vi.fn();
 const mockLFindMany = vi.fn();
-const mockValues = vi.fn().mockResolvedValue(undefined);
 const mockReturning = vi.fn().mockResolvedValue([{ id: 99 }]);
-const mockInsert = vi.fn().mockReturnValue({ values: mockValues, returning: mockReturning });
+const mockValues = vi.fn().mockReturnValue({ returning: mockReturning });
+const mockInsert = vi.fn().mockReturnValue({ values: mockValues });
 const mockUpdateWhere = vi.fn().mockResolvedValue(undefined);
 const mockUpdateSet = vi.fn().mockReturnValue({ where: mockUpdateWhere });
 const mockUpdate = vi.fn().mockReturnValue({ set: mockUpdateSet });
@@ -86,7 +86,8 @@ function createEvent(
 describe('createQuestions action', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		mockValues.mockResolvedValue(undefined);
+		mockReturning.mockResolvedValue([{ id: 99 }]);
+		mockValues.mockReturnValue({ returning: mockReturning });
 		mockUpdateWhere.mockResolvedValue(undefined);
 		mockUpdateSet.mockReturnValue({ where: mockUpdateWhere });
 		mockUpdate.mockReturnValue({ set: mockUpdateSet });
@@ -173,6 +174,17 @@ describe('createQuestions action', () => {
 		// set in the order it was pasted.
 		expect(inserted.every((row: { sort?: unknown }) => row.sort === undefined)).toBe(true);
 		expect(inserted[0].date_created).toBe(inserted[1].date_created);
+	});
+
+	it('names the questions it added, so the page can show them', async () => {
+		mockReturning.mockResolvedValueOnce([{ id: 101 }, { id: 102 }]);
+		const res = await actions.createQuestions!(
+			createEvent([
+				{ question: 'Q1', answer: '' },
+				{ question: 'Q2', answer: '' }
+			])
+		);
+		expect(res).toMatchObject({ questionIds: [101, 102] });
 	});
 
 	it('trims whitespace on questions and answers', async () => {
@@ -264,7 +276,7 @@ describe('reorder action', () => {
 		mockUpdate.mockReturnValue({ set: mockUpdateSet });
 		mockGetSelectedProfileId.mockResolvedValue(12);
 		mockAppFindFirst.mockResolvedValue({ id: 1, profile_id: 12 });
-		// In date order: question 3 (newest), letter 9, questions 1 and 2 (pasted together).
+		// Before any drag: letter 9, questions 1 and 2 (pasted together), question 3 (newest).
 		mockLFindMany.mockResolvedValue([{ id: 9, sort: null, date_created: day(20) }]);
 		mockQFindMany.mockResolvedValue([
 			{ id: 1, sort: null, date_created: day(17) },
@@ -282,15 +294,15 @@ describe('reorder action', () => {
 	});
 
 	it('moves only the texts a filtered tab showed, leaving the other kind in place', async () => {
-		// The Questions tab: the letter was second and stays second.
+		// The Questions tab: the letter was first and stays first.
 		await actions.reorder!(reorderEvent(['question:2', 'question:1', 'question:3']));
-		expect(written()).toEqual(['question:2=0', 'letter:9=1', 'question:1=2', 'question:3=3']);
+		expect(written()).toEqual(['letter:9=0', 'question:2=1', 'question:1=2', 'question:3=3']);
 	});
 
 	it('keeps a text the posted order does not know about where it is', async () => {
 		// A tab opened before question 3 was added.
 		await actions.reorder!(reorderEvent(['question:2', 'letter:9', 'question:1']));
-		expect(written()).toEqual(['question:3=0', 'question:2=1', 'letter:9=2', 'question:1=3']);
+		expect(written()).toEqual(['question:2=0', 'letter:9=1', 'question:1=2', 'question:3=3']);
 	});
 
 	it("ignores keys that are not this application's texts, and malformed ones", async () => {
