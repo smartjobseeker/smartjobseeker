@@ -131,7 +131,8 @@ describe('stories on the profile', () => {
 		expect(sheetId).toMatch(/^\d+$/);
 		createdSheet = Number(sheetId);
 		await page.waitForLoadState('networkidle');
-		expect(await page.getByRole('heading', { name: 'Cheat sheet', exact: true }).count()).toBe(1);
+		// Its title is the page's heading.
+		expect(await page.getByRole('heading', { name: 'New cheat sheet' }).count()).toBe(1);
 		expect(
 			await page
 				.locator('a[href="/profile/cheat-sheets"]', { hasText: 'Back to cheat sheets' })
