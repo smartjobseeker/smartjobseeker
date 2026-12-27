@@ -1,7 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
 import { listApiKeys } from '#lib/server/auth/api-key.ts';
-import { listSharedWithMe } from '#lib/server/device-shares.ts';
+import { listOpenDeviceInvites, listSharedWithMe } from '#lib/server/device-shares.ts';
 import { getDesktopDownloads } from '#lib/server/desktop-release.ts';
 
 export const load: PageServerLoad = async ({ parent, cookies }) => {
@@ -27,6 +27,7 @@ export const load: PageServerLoad = async ({ parent, cookies }) => {
 	return {
 		apiKeys,
 		sharedDevices,
+		openInvites: await listOpenDeviceInvites(layoutData.user.id),
 		setupExpanded,
 		// Not awaited: SvelteKit streams it, so a slow GitHub never holds up
 		// the page. The links fall back to the release page until it lands.

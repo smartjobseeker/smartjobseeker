@@ -15,6 +15,7 @@ import {
 	accountRef,
 	cancelAccountDeletion,
 	requestAccountDeletion,
+	revokeAccess,
 	SubscriptionCancelError
 } from '#lib/server/account/delete.ts';
 import { forgetAccountInAccessLog } from '#lib/server/admin-access/log.ts';
@@ -137,10 +138,36 @@ export const actions: Actions = {
 				})
 				.where(eq(usersTable.id, params.id))
 				.returning();
-			return { user, approvedNow: is_approved && !before.is_approved };
+			return {
+				user,
+				approvedNow: is_approved && !before.is_approved,
+				unapprovedNow: !is_approved && before.is_approved
+			};
 		});
 		if (!saved) {
 			return fail(404, { error: 'User not found' });
+		}
+
+		if (saved.unapprovedNow) {
+			// The flag is asked for on the next request. What is open now, and what a
+			// key reaches, goes the way a suspension ends it (SEC-072).
+			try {
+				await revokeAccess(saved.user.id, new Date());
+			} catch (err) {
+				console.error('[admin] Failed to end the access of an unapproved account:', err);
+				return {
+					success: true,
+					warning:
+						'The approval is gone, but not everything the account had open could be ended. ' +
+						'Suspend the account to try again.'
+				};
+			}
+			return {
+				success: true,
+				message:
+					'Saved. The account is signed out, its device keys and app keys no longer work, ' +
+					'and its imports are paused.'
+			};
 		}
 
 		if (saved.approvedNow) {

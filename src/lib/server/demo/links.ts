@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { api_keys, type DemoLinks, demo_link_devices, demo_links } from '#lib/server/db/schema.ts';
+import { cutOffDemoUsers } from './cleanup.ts';
 
 /** Generated as a url-safe random token (~32 chars). */
 function generateToken(): string {
@@ -69,13 +70,18 @@ export async function createDemoLink(params: CreateDemoLinkParams): Promise<Demo
 	return link;
 }
 
-/** Revoke a link (the creator's only). Does not delete the demo user yet — the
- * cleanup job reaps it once revoked/expired. */
+/**
+ * Revoke a link (the creator's only) and end what its demo account can reach,
+ * right away (SEC-044). The link stays `revoked`, so the hourly sweep does it
+ * once more, for an account that was still being made.
+ */
 export async function revokeDemoLink(linkId: number, createdBy: string): Promise<void> {
-	await db
+	const [link] = await db
 		.update(demo_links)
 		.set({ status: 'revoked' })
-		.where(and(eq(demo_links.id, linkId), eq(demo_links.created_by, createdBy)));
+		.where(and(eq(demo_links.id, linkId), eq(demo_links.created_by, createdBy)))
+		.returning({ demoUserId: demo_links.demo_user_id });
+	if (link?.demoUserId) await cutOffDemoUsers([link.demoUserId]);
 }
 
 export interface DemoLinkListItem extends DemoLinks {
