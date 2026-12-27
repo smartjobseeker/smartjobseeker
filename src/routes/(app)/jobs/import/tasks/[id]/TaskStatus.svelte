@@ -19,6 +19,7 @@
 	let {
 		searchTask,
 		canStart,
+		isStarting = false,
 		time,
 		intervention,
 		showForceStop,
@@ -27,6 +28,8 @@
 		searchTask: PageData['searchTask'];
 		/** Nothing is left that stops it from running. */
 		canStart: boolean;
+		/** Start was pressed and the server has not answered: what is stored is the run before. */
+		isStarting?: boolean;
 		time: TimeStyle;
 		intervention: InterventionProps;
 		showForceStop: boolean;
@@ -43,7 +46,19 @@
 </script>
 
 <div class="flex min-w-0 items-center gap-3">
-	{#if searchTask.status === 'queued'}
+	{#if isStarting}
+		<div
+			class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--dash-primary-light)]"
+		>
+			<Spinner size="w-5 h-5" color="var(--dash-primary)" />
+		</div>
+		<div class="min-w-0">
+			<p class="font-medium text-[var(--dash-text)]">Starting...</p>
+			<p class="text-sm text-[var(--dash-text-secondary)]">
+				Importing jobs from {searchTask.job_platform?.name || 'platform'}
+			</p>
+		</div>
+	{:else if searchTask.status === 'queued'}
 		<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-500/20">
 			<FontAwesomeIcon icon={faClock} class="h-5 w-5 text-blue-500" />
 		</div>

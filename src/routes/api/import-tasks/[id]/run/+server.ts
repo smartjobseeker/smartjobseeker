@@ -180,6 +180,8 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		statusMessage: searchTask.status_message,
 		lastRun: searchTask.last_run,
 		jobsFound: searchTask.last_run_jobs_found,
+		authBlockKind: searchTask.auth_block_kind,
+		autoDisabledAt: searchTask.auto_disabled_at,
 		currentRunId: latestRun?.id,
 		currentRunStatus: latestRun?.status,
 		nextScheduledRun: (searchTask as Record<string, unknown>).next_scheduled_run ?? null

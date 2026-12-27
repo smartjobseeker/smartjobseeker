@@ -346,13 +346,14 @@
 			<TaskStatus
 				{searchTask}
 				canStart={blockers.length === 0}
+				isStarting={control.isStarting}
 				{time}
 				{intervention}
 				showForceStop={control.showForceStop}
 				forceStop={control.forceStop}
 			/>
 
-			{#if searchTask.auth_block_kind}
+			{#if searchTask.auth_block_kind && !control.isStarting && !runUnderWay}
 				<!-- The status line above says "Failed — Platform login failed"; this
 				     says what to do about it, which is the part nobody can work out
 				     from the error. -->
@@ -406,7 +407,7 @@
 			{/if}
 
 			<!-- Active run details (jobs/logs) shown inline in status card -->
-			{#if runs.featuredRun}
+			{#if runs.featuredRun && !control.isStarting}
 				<div class="flex items-center gap-1.5 text-xs text-[var(--dash-text-muted)]">
 					<span>Run</span>
 					<span class="font-mono">#{runs.featuredRun.id}</span>
