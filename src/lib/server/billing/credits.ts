@@ -41,6 +41,8 @@ export function calculateScrapeCost(params: ScrapeCostParams): number {
 export interface CreditBalance {
 	plan: string;
 	used: number;
+	/** The part of `used` that is the last period's overdraft. */
+	carried: number;
 	allowance: number;
 	extra: number;
 	available: number;
@@ -66,6 +68,7 @@ export async function getBalance(_userId: string): Promise<CreditBalance> {
 	return {
 		plan: 'explorer',
 		used: 0,
+		carried: 0,
 		allowance: 999999,
 		extra: 0,
 		available: 999999,

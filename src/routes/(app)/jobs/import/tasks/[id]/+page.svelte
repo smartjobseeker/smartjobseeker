@@ -1,13 +1,12 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { resolve } from '$app/paths';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { untrack } from 'svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import Card from '../../../../components/Card.svelte';
-	import ImportTaskBlockerList from '../../components/ImportTaskBlockerList.svelte';
 	import AuthBlockNotice from '../../components/AuthBlockNotice.svelte';
 	import { computeImportTaskBlockers } from '#lib/import-tasks/readiness.ts';
+	import { signInStep, signInStepCopy, toLoginMode } from '#lib/import-tasks/sign-in.ts';
 	import SearchTaskFields from '../../../components/SearchTaskFields.svelte';
 	import { searchTaskDisplayName } from '#lib/format.ts';
 	import { page } from '$app/state';
@@ -18,6 +17,7 @@
 	import RunDetails from './RunDetails.svelte';
 	import RunHistory from './RunHistory.svelte';
 	import SearchSource from './SearchSource.svelte';
+	import SetupSteps from './SetupSteps.svelte';
 	import TaskControls from './TaskControls.svelte';
 	import TaskHeader from './TaskHeader.svelte';
 	import TaskSchedule from './TaskSchedule.svelte';
@@ -27,12 +27,7 @@
 	import { taskControl } from './task-control.svelte';
 	import { taskNote } from './task-note.svelte';
 	import { taskRuns } from './task-runs.svelte';
-	import {
-		faCheck,
-		faCopy,
-		faDesktop,
-		faExclamationTriangle
-	} from '@fortawesome/free-solid-svg-icons';
+	import { faCheck, faCopy, faDesktop } from '@fortawesome/free-solid-svg-icons';
 
 	let { data }: { data: PageData } = $props();
 
@@ -69,6 +64,8 @@
 	/** Somebody else has the browser and this user may end that; `url` is what they wanted to open. */
 	let browserTakeOver = $state<{ offer: TakeOverOffer; url?: string } | null>(null);
 	let showBrowser = $state(false);
+	/** The device the sign-in page was opened on, for the step after it. */
+	let signInOpenedOn = $state<number | null>(null);
 
 	const runs = taskRuns(() => searchTask.id);
 	let browserView = $state<ReturnType<typeof BrowserView>>();
@@ -85,6 +82,7 @@
 		control.errorMessage = null;
 		openBrowserMessage = null;
 		browserTakeOver = null;
+		signInOpenedOn = null;
 
 		showBrowser = false;
 		control.currentRunId = null;
@@ -205,6 +203,7 @@
 			// interact with the new tab without a second click.
 			showBrowser = true;
 			browserView?.setViewMode('vnc');
+			if (url && url === signInPageUrl) signInOpenedOn = data.apiKeyId ?? null;
 		} catch (err) {
 			console.error(err);
 			openBrowserMessage = 'Failed to open browser';
@@ -224,6 +223,25 @@
 		if (!signInPageUrl) return;
 		openBrowser(signInPageUrl);
 	}
+
+	// Asked for ahead of a run when none has found the device signed in yet. Not
+	// before the first device check, or it would flash by on every visit.
+	const deviceId = $derived(
+		searchTask.sjsbrowser_api_key ?? desktop.preferredDevice?.apiKeyId ?? null
+	);
+	const signInAsked = $derived(
+		desktop.checked && !data.isDemo
+			? signInStep({
+					mode: toLoginMode(searchTask.login_mode),
+					hasSignInPage: !!signInPageUrl,
+					usesDevice: isTunnelMode,
+					deviceId,
+					deviceConnected: desktop.connected,
+					signedInDevices: data.signedInDeviceIds
+				})
+			: null
+	);
+	const signInOpened = $derived(signInOpenedOn !== null && signInOpenedOn === deviceId);
 
 	const intervention = $derived({
 		isMagicLink,
@@ -247,29 +265,21 @@
 <div class="space-y-6" use:armOn={note.field.arm}>
 	<TaskHeader {searchTask} {note} />
 
-	<!-- Setup-needed banner: the task can't run until these are resolved. -->
-	{#if blockers.length > 0}
-		<Card padding="lg">
-			<div class="flex items-start gap-3">
-				<div
-					class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--dash-warning-light)]"
-				>
-					<FontAwesomeIcon
-						icon={faExclamationTriangle}
-						class="h-4 w-4 text-[var(--dash-warning)]"
-					/>
-				</div>
-				<div class="min-w-0 space-y-2">
-					<div>
-						<p class="font-medium text-[var(--dash-text)]">Finish setup to run this import</p>
-						<p class="text-sm text-[var(--dash-text-secondary)]">
-							Complete the {blockers.length === 1 ? 'step' : 'steps'} below before starting:
-						</p>
-					</div>
-					<ImportTaskBlockerList {blockers} />
-				</div>
-			</div>
-		</Card>
+	{#if !control.browserLive && !control.isQueued}
+		<SetupSteps
+			{blockers}
+			signIn={signInAsked}
+			signInCopy={signInStepCopy({
+				platformName: searchTask.job_platform?.name,
+				hasRun: !!searchTask.last_run,
+				scheduled: !!searchTask.is_active && searchTask.schedule_interval_hours != null,
+				opened: signInOpened
+			})}
+			platformName={searchTask.job_platform?.name ?? null}
+			{signInOpened}
+			{isOpeningBrowser}
+			onSignIn={signInNow}
+		/>
 	{/if}
 
 	<!-- Scrape Status -->
@@ -283,6 +293,7 @@
 
 			<TaskStatus
 				{searchTask}
+				canStart={blockers.length === 0}
 				{time}
 				{intervention}
 				showForceStop={control.showForceStop}
@@ -303,30 +314,14 @@
 
 			<TaskSchedule {searchTask} userTimezone={data.userTimezone} {time} />
 
-			{#if isTunnelMode && desktop.checked}
-				<div
-					class="flex items-center gap-2 text-xs {isTunnelMode && !desktop.connected
-						? 'text-amber-600'
-						: 'text-[var(--dash-text-secondary)]'}"
-				>
-					<FontAwesomeIcon
-						icon={faDesktop}
-						class="h-3 w-3 {desktop.connected ? 'text-green-500' : ''}"
-					/>
-					{#if desktop.preferredDevice}
-						{desktop.preferredDevice.apiKeyName}
-						{#if desktop.preferredDevice.isShared && desktop.preferredDevice.ownerLabel}
-							<span class="text-[var(--dash-text-muted)]">
-								(shared by {desktop.preferredDevice.ownerLabel})
-							</span>
-						{/if}
-					{:else}
-						No device connected — <a
-							href={resolve('jobs/import/devices')}
-							class="underline hover:text-amber-700"
-						>
-							Setup guide
-						</a>
+			{#if isTunnelMode && desktop.preferredDevice}
+				<div class="flex items-center gap-2 text-xs text-[var(--dash-text-secondary)]">
+					<FontAwesomeIcon icon={faDesktop} class="h-3 w-3 text-green-500" />
+					{desktop.preferredDevice.apiKeyName}
+					{#if desktop.preferredDevice.isShared && desktop.preferredDevice.ownerLabel}
+						<span class="text-[var(--dash-text-muted)]">
+							(shared by {desktop.preferredDevice.ownerLabel})
+						</span>
 					{/if}
 				</div>
 			{/if}
@@ -386,14 +381,6 @@
 					{time}
 					standalone
 				/>
-			{/if}
-
-			<!-- Missing config warning: task needs either a platform (scraper
-           drives the search form at runtime) or a legacy direct search_url. -->
-			{#if !searchTask.platform_id && !searchTask.search_url}
-				<p class="text-sm text-[var(--dash-warning)]">
-					No platform selected. Please select a platform to start importing.
-				</p>
 			{/if}
 		</div>
 	</Card>

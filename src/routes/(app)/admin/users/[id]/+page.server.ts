@@ -546,7 +546,7 @@ export const actions: Actions = {
 		// Zero credits used; keep the allowance and the purchased-credit wallet untouched.
 		await db
 			.update(credit_balances)
-			.set({ credits_used: 0 })
+			.set({ credits_used: 0, credits_carried: 0 })
 			.where(eq(credit_balances.user_id, params.id));
 
 		return { success: true };

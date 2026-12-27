@@ -1114,6 +1114,20 @@
       "when": 1798290028943,
       "tag": "0158_text_versions_was_final",
       "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1798384552824,
+      "tag": "0159_site_sign_ins",
+      "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1798386579096,
+      "tag": "0160_credits_carried",
+      "breakpoints": true
     }
   ]
 }

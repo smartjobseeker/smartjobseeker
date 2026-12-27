@@ -1,0 +1,35 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import SetupSteps from './SetupSteps.svelte';
+
+const onSignIn = vi.fn();
+const props = {
+	blockers: [],
+	signIn: 'now' as const,
+	signInCopy: { title: 'Sign in to Acme Jobs before the first run', detail: 'Why.' },
+	platformName: 'Acme Jobs',
+	signInOpened: false,
+	isOpeningBrowser: false,
+	onSignIn
+};
+
+describe('SetupSteps', () => {
+	it('opens the sign-in page when asked', async () => {
+		render(SetupSteps, { props });
+		await fireEvent.click(screen.getByRole('button', { name: 'Sign in now' }));
+		expect(onSignIn).toHaveBeenCalledOnce();
+	});
+
+	it('puts connecting a device first, and names the sign-in as what follows', () => {
+		const device = { key: 'device' as const, title: 'No browser device connected', detail: '' };
+		render(SetupSteps, { props: { ...props, blockers: [device], signIn: 'after_device' } });
+		expect(screen.getByRole('link', { name: 'Connect a device' })).toBeTruthy();
+		expect(screen.getByText(/sign in to Acme Jobs here/)).toBeTruthy();
+		expect(screen.queryByRole('button')).toBeNull();
+	});
+
+	it('shows nothing when nothing is left to do', () => {
+		render(SetupSteps, { props: { ...props, signIn: null } });
+		expect(screen.queryByText(/Sign in/)).toBeNull();
+	});
+});

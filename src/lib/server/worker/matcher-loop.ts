@@ -66,6 +66,7 @@ import {
 	recordProviderOutage
 } from './matcher-decisions.ts';
 import { notifyOutOfCredits } from './out-of-credits-notice.ts';
+import { MIN_MATCH_CREDITS, queuedMatchBlock } from './queued-match-block.ts';
 import { isBenignWorkerError, type WorkerRuntime } from './runtime.ts';
 
 // Matcher configuration
@@ -163,6 +164,11 @@ export function createMatchWorker(rt: WorkerRuntime): Worker<MatchJobData, Match
 
 						return { score: 0, skip_reason: 'filtered_out' };
 					}
+
+					// Only here, where the model is about to be called: the filter above
+					// costs nothing.
+					const blocked = await queuedMatchBlock(profileId, { houseCharge });
+					if (blocked) throw new Error(`Job #${jobId} not scored: ${blocked}`);
 
 					const matchResult = await calculateMatch(
 						profileId,
@@ -459,7 +465,7 @@ async function runMatcherCycle(
 			}
 
 			const balance = await getBalance(profileOwner.user_id);
-			if (balance.available < 5) {
+			if (balance.available < MIN_MATCH_CREDITS) {
 				if (cycleCount % 10 === 1) {
 					console.log(
 						`⏳ [Matcher] Cycle ${cycleCount}: Profile ${profileId} out of credits (${balance.available} available), skipping`
