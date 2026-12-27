@@ -40,9 +40,30 @@ export const postKind: CreatableKindDef = {
 	read: async (id, profileId) => {
 		const row = await db.query.posts.findFirst({
 			where: and(eq(posts.id, id), eq(posts.profile_id, profileId)),
-			columns: { id: true, title: true, content: true, status: true }
+			columns: {
+				id: true,
+				title: true,
+				content: true,
+				status: true,
+				published_at: true,
+				summary: true,
+				cover_id: true,
+				canonical_url: true,
+				indexable: true,
+				featured: true
+			}
 		});
-		return row ? postRow(row) : null;
+		if (!row) return null;
+		// A create sets none of these. `published_at` stays after an unpublish.
+		const workedOn =
+			row.status !== 'draft' ||
+			!!row.published_at ||
+			!!row.summary ||
+			!!row.cover_id ||
+			!!row.canonical_url ||
+			row.indexable ||
+			row.featured;
+		return { ...postRow(row), workedOn };
 	},
 	create: {
 		owner: 'profile',

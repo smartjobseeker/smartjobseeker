@@ -687,8 +687,8 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 		 * Delete the row this add made, while it is still as it made it.
 		 *
 		 * One made with its text goes together with that text, as long as nothing
-		 * else has happened to it: no second version, no other wording, and not
-		 * marked final or sent.
+		 * else has happened to it: no second version, no other wording, not marked
+		 * final or sent, and nothing done beside the text (`workedOn`).
 		 *
 		 * One made empty has two refusals, and both are "somebody has put
 		 * something here since":
@@ -709,6 +709,10 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 			if (!row) return;
 
 			const where = `Delete it from your ${def.collection.name} page instead.`;
+			const workedOn =
+				`This ${noun} has been worked on since it was added, and undoing the add ` +
+				`would delete that work with it. ${where}`;
+			if (row.workedOn) throw new Error(workedOn);
 
 			if (t.version !== undefined) {
 				const [added, versions, marks] = await Promise.all([
@@ -722,12 +726,7 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 					versions === 1 &&
 					!marks.get(t.id)?.length &&
 					(committed ? sameText(committed, added.content) : !!t.waiting);
-				if (!untouched) {
-					throw new Error(
-						`This ${noun} has been worked on since it was added, and undoing the add ` +
-							`would delete that work with it. ${where}`
-					);
-				}
+				if (!untouched) throw new Error(workedOn);
 			} else if (row.committed && row.committed.trim()) {
 				throw new Error(
 					`This ${noun} has text on it now${nouns.separate ? ` (its ${nouns.text})` : ''}, ` +

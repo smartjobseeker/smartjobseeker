@@ -111,6 +111,13 @@ export interface TextRow {
 	 * calls `setText` on it.
 	 */
 	marks?: boolean;
+	/**
+	 * Something beside the text was done to it: a post that was published, or
+	 * given a summary or a cover. Undoing the add that made the row would delete
+	 * that with it, so it is refused then. Absent for a kind with nothing of the
+	 * sort, and only `read` answers it.
+	 */
+	workedOn?: boolean;
 }
 
 /**

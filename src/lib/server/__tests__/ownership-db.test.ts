@@ -295,6 +295,41 @@ describeDb('whose rows a write may touch', () => {
 		});
 	});
 
+	describe('a post an app added with its text', () => {
+		const add = async () => {
+			const { add_post } = capabilities.CAPABILITIES;
+			const target = { id: ALEX.profileId, label: 'Posts' };
+			const fields = { post_title: 'The outage', post_text: 'What happened.' };
+			const created = await add_post.apply(target, fields, {}, ALEX, {
+				source: 'mcp',
+				approval: { stored: { post_text: '' } }
+			});
+			return { undo: () => add_post.revert!(created!, {}, ALEX), id: created!.id };
+		};
+		const exists = async (id: number) =>
+			(await client.query('SELECT id FROM posts WHERE id = $1', [id])).rows.length === 1;
+
+		it('goes with its text when the add is undone', async () => {
+			const post = await add();
+			await post.undo();
+			expect(await exists(post.id)).toBe(false);
+		});
+
+		it.each([
+			['published', `status = 'published', published_at = now()`],
+			['published, and taken off again', `published_at = now()`],
+			['given a summary', `summary = 'Short'`],
+			['given an address elsewhere', `canonical_url = 'https://example.com/post'`],
+			['opened to search engines', `indexable = true`],
+			['pinned to the home page', `featured = true`]
+		])('stays once it was %s', async (_what, change) => {
+			const post = await add();
+			await client.query(`UPDATE posts SET ${change} WHERE id = $1`, [post.id]);
+			await expect(post.undo()).rejects.toThrow(/worked on since/);
+			expect(await exists(post.id)).toBe(true);
+		});
+	});
+
 	it('an application is open to a change by its own profile only', async () => {
 		await client.query(
 			`INSERT INTO applications (id, profile_id) VALUES (1, ${ALEX.profileId}), (2, ${ROBIN.profileId})`
