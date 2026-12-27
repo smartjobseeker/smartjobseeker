@@ -134,28 +134,52 @@ export async function recordDeviceRun(
  * without one, it was counted nowhere yet. It counts there (SEC-075).
  */
 export async function moveRunToDevice(runId: number, apiKeyId: number): Promise<void> {
-	await db.transaction(async (tx) => {
-		const [run] = await tx
-			.update(search_task_runs)
-			.set({ api_key_id: apiKeyId })
-			.where(eq(search_task_runs.id, runId))
-			.returning({
-				startedAt: search_task_runs.started_at,
-				taskId: search_task_runs.search_task_id
-			});
-		if (!run) return;
-		const counted = await tx
-			.update(device_runs)
-			.set({ api_key_id: apiKeyId })
-			.where(eq(device_runs.run_id, runId))
-			.returning({ id: device_runs.id });
-		if (counted.length > 0) return;
-		await recordDeviceRun(tx, {
-			apiKeyId,
-			userId: await taskOwner(tx, run.taskId),
-			runId,
-			startedAt: run.startedAt
+	await db.transaction((tx) => moveRun(tx, runId, apiKeyId));
+}
+
+/**
+ * The same to a device that is somebody else's, held to what a run started there
+ * is held to: its limits were not asked when this one was queued elsewhere.
+ * Answers the refusal, with the run left where it was.
+ */
+export async function moveRunToSharedDevice(
+	runId: number,
+	apiKeyId: number,
+	requesterId: string
+): Promise<RateBudgetResult> {
+	return await db.transaction(async (tx) => {
+		await lockDeviceRuns(tx, apiKeyId);
+		const budget = await checkDeviceRateBudget({ apiKeyId, requesterId, isShared: true }, tx);
+		if (budget.allowed) await moveRun(tx, runId, apiKeyId);
+		return budget;
+	});
+}
+
+async function moveRun(
+	tx: Pick<typeof db, 'select' | 'insert' | 'update' | 'delete'>,
+	runId: number,
+	apiKeyId: number
+): Promise<void> {
+	const [run] = await tx
+		.update(search_task_runs)
+		.set({ api_key_id: apiKeyId })
+		.where(eq(search_task_runs.id, runId))
+		.returning({
+			startedAt: search_task_runs.started_at,
+			taskId: search_task_runs.search_task_id
 		});
+	if (!run) return;
+	const counted = await tx
+		.update(device_runs)
+		.set({ api_key_id: apiKeyId })
+		.where(eq(device_runs.run_id, runId))
+		.returning({ id: device_runs.id });
+	if (counted.length > 0) return;
+	await recordDeviceRun(tx, {
+		apiKeyId,
+		userId: await taskOwner(tx, run.taskId),
+		runId,
+		startedAt: run.startedAt
 	});
 }
 
