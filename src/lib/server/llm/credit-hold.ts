@@ -2,14 +2,15 @@
  * A place held on an account's credits while a model call it pays for runs.
  *
  * A call is charged after it answers, from a balance read before it started, so
- * requests sent together all read the same balance and all pass. This counts
- * the calls an account has running, and refuses one more when the credits left
- * would not cover those before it (SEC-023).
+ * requests sent together all read the same balance and all pass. This lines an
+ * account's calls up, and one whose credits may be used up by those before it
+ * waits for them to finish (SEC-023). It is refused when they did use them up,
+ * or when the wait gets too long.
  *
- * A call with no other beside it is never refused here: whether an account may
+ * A call with no other before it is never refused here: whether an account may
  * start at all is asked by its caller (`requireCredits`, `spendBlock`).
  *
- * The count is a Redis sorted set per account, shared by the app and the
+ * The line is a Redis sorted set per account, shared by the app and the
  * worker, and fails open like the day counters: with no Redis the calls run,
  * and what they overspend comes off the next period.
  */
@@ -24,6 +25,25 @@ export const HOLD_CREDITS = 5;
 /** After this a hold is left over from a process that died, and is dropped. */
 const HOLD_TTL_MS = 10 * 60 * 1000;
 
+/** How long a call waits for those before it, and how often it looks. */
+const MAX_WAIT_MS = 20_000;
+const POLL_MS = 500;
+
+/** With more calls than this before it, a call is refused rather than left waiting. */
+const MAX_AHEAD = 10;
+
+/**
+ * Join the line and say how many are before you. On Redis's own clock and in
+ * one step, so nobody who joins later is ever put in front.
+ */
+const JOIN = `
+local t = redis.call('TIME')
+local now = t[1] * 1000000 + t[2]
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - ARGV[2] * 1000)
+redis.call('ZADD', KEYS[1], now, ARGV[1])
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return redis.call('ZRANK', KEYS[1], ARGV[1])`;
+
 const TOO_MANY_AT_ONCE =
 	'Too much is running at once for the credits you have left. Wait for it to finish and try again.';
 
@@ -35,39 +55,53 @@ export class CreditHoldError extends Error {
 }
 
 /**
- * Run `call`, its charge included, with a hold on `userId`'s credits. Throws
- * CreditHoldError, before `call` starts, when the calls already running may use
- * up what is left. `userId` null holds nothing: the house pays, or nobody.
+ * Run `call`, its charge included, with a hold on `userId`'s credits, after a
+ * wait when the calls before it may use up what is left. Throws
+ * CreditHoldError, before `call` starts, when no credits came free for it.
+ * `userId` null holds nothing: the house pays, or nobody.
  */
 export async function withCreditHold<T>(userId: string | null, call: () => Promise<T>): Promise<T> {
 	if (!userId) return call();
 
 	const key = `credit-holds:${userId}`;
 	const id = randomUUID();
-	const now = Date.now();
-	// One transaction, so of two calls that start together one counts the other.
-	const running = await failOpen('[Credit hold] add', 'running without a hold', (client) =>
-		client
-			.multi()
-			.zremrangebyscore(key, 0, now - HOLD_TTL_MS)
-			.zadd(key, now, id)
-			.zcard(key)
-			.pexpire(key, HOLD_TTL_MS)
-			.exec()
-			.then((replies) => Number(replies?.[2]?.[1]))
+	const ahead = await failOpen('[Credit hold] add', 'running without a hold', async (client) =>
+		Number(await client.eval(JOIN, 1, key, id, HOLD_TTL_MS))
 	);
 
 	try {
-		// The balance is read after the hold is in: a call that has finished since
-		// is then either still counted or already charged.
-		if (running !== null && running > 1) {
-			const { available } = await getBalance(userId);
-			if (available <= (running - 1) * HOLD_CREDITS) throw new CreditHoldError();
-		}
+		if (ahead) await waitForCredits(userId, key, id, ahead);
 		return await call();
 	} finally {
 		await failOpen('[Credit hold] remove', 'leaving it to expire', (client) =>
 			client.zrem(key, id)
 		);
+	}
+}
+
+/** Returns once the credits left cover the calls before this one; throws when they won't. */
+async function waitForCredits(
+	userId: string,
+	key: string,
+	id: string,
+	ahead: number
+): Promise<void> {
+	const deadline = Date.now() + MAX_WAIT_MS;
+	for (;;) {
+		// Read after the place in line: a call that left it since is charged by now.
+		const { available } = await getBalance(userId);
+		if (available > ahead * HOLD_CREDITS) return;
+		if (available <= 0 || ahead > MAX_AHEAD || Date.now() >= deadline) throw new CreditHoldError();
+		// The balance takes several queries, so it is read again only when a call
+		// before this one is done.
+		let rank: number | null;
+		do {
+			await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+			rank = await failOpen('[Credit hold] look', 'running without a hold', (client) =>
+				client.zrank(key, id)
+			);
+			if (rank === null) return;
+		} while (rank === ahead && Date.now() < deadline);
+		ahead = rank;
 	}
 }

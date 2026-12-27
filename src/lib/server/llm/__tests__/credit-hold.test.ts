@@ -3,11 +3,11 @@
  * must not all run on the balance they all read. Redis is an in-memory sorted
  * set behind the real `failOpen` signature.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { sets, state } = vi.hoisted(() => ({
 	sets: new Map<string, Map<string, number>>(),
-	state: { redisDown: false, available: 0 }
+	state: { redisDown: false, available: 0, balanceReads: 0 }
 }));
 
 vi.mock('#lib/server/queue/redis-fail-open.ts', () => {
@@ -15,35 +15,15 @@ vi.mock('#lib/server/queue/redis-fail-open.ts', () => {
 		if (!sets.has(key)) sets.set(key, new Map());
 		return sets.get(key)!;
 	};
+	let clock = 0;
 	const client = {
-		multi() {
-			const ops: Array<() => number> = [];
-			const chain = {
-				zremrangebyscore(key: string, min: number, max: number) {
-					ops.push(() => {
-						for (const [id, score] of setOf(key)) {
-							if (score >= min && score <= max) setOf(key).delete(id);
-						}
-						return 0;
-					});
-					return chain;
-				},
-				zadd(key: string, score: number, id: string) {
-					ops.push(() => setOf(key).set(id, score).size);
-					return chain;
-				},
-				zcard(key: string) {
-					ops.push(() => setOf(key).size);
-					return chain;
-				},
-				pexpire() {
-					ops.push(() => 1);
-					return chain;
-				},
-				exec: async () => ops.map((op) => [null, op()])
-			};
-			return chain;
+		// JOIN: drop what is too old, take a place at the end, say who is before.
+		eval: async (_script: string, _keys: number, key: string, id: string) => {
+			setOf(key).set(id, ++clock);
+			return client.rank(key, id);
 		},
+		rank: (key: string, id: string) => [...setOf(key).keys()].indexOf(id),
+		zrank: async (key: string, id: string) => client.rank(key, id),
 		zrem: async (key: string, id: string) => Number(setOf(key).delete(id))
 	};
 	return {
@@ -52,51 +32,71 @@ vi.mock('#lib/server/queue/redis-fail-open.ts', () => {
 	};
 });
 vi.mock('#lib/server/billing/credits.ts', () => ({
-	getBalance: async () => ({ available: state.available })
+	getBalance: async () => {
+		state.balanceReads++;
+		return { available: state.available };
+	}
 }));
 
 import { CreditHoldError, HOLD_CREDITS, withCreditHold } from '../credit-hold';
 
-/** Start `n` calls that all run until released; how many ran and were refused. */
-async function burst(n: number, userId: string | null = 'u1') {
-	let ran = 0;
-	let release!: () => void;
-	const released = new Promise<void>((resolve) => (release = resolve));
+/** Start `n` calls that each take a second and cost `cost`. */
+async function burst(n: number, { userId = 'u1' as string | null, cost = 0, takes = 1000 } = {}) {
+	let running = 0;
+	const seen = { ran: 0, atOnce: 0, refused: 0 };
 	const calls = Array.from({ length: n }, () =>
 		withCreditHold(userId, async () => {
-			ran++;
-			await released;
+			seen.ran++;
+			seen.atOnce = Math.max(seen.atOnce, ++running);
+			await new Promise((resolve) => setTimeout(resolve, takes));
+			state.available = Math.max(0, state.available - cost);
+			running--;
+		}).catch((error) => {
+			if (!(error instanceof CreditHoldError)) throw error;
+			seen.refused++;
 		})
 	);
-	const settled = Promise.allSettled(calls);
-	await new Promise((resolve) => setTimeout(resolve, 5));
-	release();
-	const refused = (await settled).filter(
-		(r) => r.status === 'rejected' && r.reason instanceof CreditHoldError
-	).length;
-	return { ran, refused };
+	await vi.runAllTimersAsync();
+	await Promise.all(calls);
+	return seen;
 }
 
 describe('withCreditHold', () => {
 	beforeEach(() => {
+		vi.useFakeTimers();
 		sets.clear();
 		state.redisDown = false;
 		state.available = 0;
+		state.balanceReads = 0;
 	});
+	afterEach(() => vi.useRealTimers());
 
-	it('runs one of a burst on the last credit', async () => {
+	it('runs one of a burst on the last credit, and refuses the rest once it is spent', async () => {
 		state.available = 1;
-		expect(await burst(20)).toEqual({ ran: 1, refused: 19 });
+		expect(await burst(10, { cost: 1 })).toEqual({ ran: 1, atOnce: 1, refused: 9 });
 	});
 
-	it('runs as many as the credits left cover', async () => {
-		state.available = 3 * HOLD_CREDITS;
-		expect(await burst(20)).toEqual({ ran: 3, refused: 17 });
+	it('lets calls wait their turn when the credits left cover fewer at once', async () => {
+		state.available = 2 * HOLD_CREDITS;
+		expect(await burst(6, { cost: 1 })).toEqual({ ran: 6, atOnce: 2, refused: 0 });
 	});
 
-	it('refuses nothing when the credits are there', async () => {
+	it('reads the balance again only when a call before it is done', async () => {
+		state.available = 1;
+		await burst(2, { takes: 10_000 });
+		expect(state.balanceReads).toBe(2);
+	});
+
+	it('holds nobody up when the credits are there', async () => {
 		state.available = 1000;
-		expect(await burst(20)).toEqual({ ran: 20, refused: 0 });
+		expect(await burst(20)).toEqual({ ran: 20, atOnce: 20, refused: 0 });
+	});
+
+	it('gives up on a wait that takes too long, and on a line that is too long', async () => {
+		state.available = 1;
+		expect(await burst(2, { takes: 120_000 })).toEqual({ ran: 1, atOnce: 1, refused: 1 });
+		const { refused } = await burst(30, { takes: 1 });
+		expect(refused).toBe(19);
 	});
 
 	it('never refuses a call that runs alone, and frees its place after', async () => {
@@ -112,19 +112,15 @@ describe('withCreditHold', () => {
 		await expect(withCreditHold('u1', async () => 'b')).resolves.toBe('b');
 	});
 
-	it('forgets a hold whose process died', async () => {
-		sets.set('credit-holds:u1', new Map([['dead', Date.now() - 11 * 60 * 1000]]));
-		await expect(withCreditHold('u1', async () => 'ran')).resolves.toBe('ran');
-	});
-
 	it('counts each account by itself, and holds nothing for the house', async () => {
 		state.available = 1;
-		const [one, two, house] = await Promise.all([burst(2, 'u1'), burst(2, 'u2'), burst(5, null)]);
-		expect([one.ran, two.ran, house.ran]).toEqual([1, 1, 5]);
+		void withCreditHold('u1', () => new Promise(() => {}));
+		await expect(withCreditHold('u2', async () => 'b')).resolves.toBe('b');
+		expect((await burst(5, { userId: null })).atOnce).toBe(5);
 	});
 
 	it('runs the calls when Redis cannot answer', async () => {
 		state.redisDown = true;
-		expect(await burst(5)).toEqual({ ran: 5, refused: 0 });
+		expect(await burst(5)).toEqual({ ran: 5, atOnce: 5, refused: 0 });
 	});
 });

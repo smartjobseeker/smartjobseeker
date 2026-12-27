@@ -7,6 +7,7 @@
  * spend or credit check runs, and the model is a mock that returns a fixed
  * answer and usage.
  */
+import { CreditHoldError } from '#lib/server/llm/credit-hold.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { inserts, updates, mockGenerate, holds, owner } = vi.hoisted(() => ({
@@ -61,7 +62,8 @@ vi.mock('#lib/server/llm/index.ts', async (importOriginal) => ({
 	generateChatCompletionTracked: mockGenerate
 }));
 
-vi.mock('#lib/server/llm/credit-hold.ts', () => ({
+vi.mock('#lib/server/llm/credit-hold.ts', async (original) => ({
+	...(await original<typeof import('#lib/server/llm/credit-hold.ts')>()),
 	withCreditHold: (userId: string | null, call: () => unknown) => {
 		holds.push(userId);
 		return call();
@@ -209,5 +211,15 @@ describe('createAndGenerateAiChat: the record of the call', () => {
 		expect(result.success).toBe(false);
 		const failed = updates.find((u) => 'error' in u);
 		expect(failed).toMatchObject({ reasoning_tokens: 8000, duration_ms: expect.any(Number) });
+	});
+
+	it('says it as it is when no credits came free, and hands on the error', async () => {
+		mockGenerate.mockReset().mockRejectedValue(new CreditHoldError());
+		const result = await run();
+		expect(result).toMatchObject({
+			success: false,
+			message: expect.stringMatching(/^Too much is running at once/),
+			cause: expect.any(CreditHoldError)
+		});
 	});
 });

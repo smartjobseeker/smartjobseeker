@@ -13,6 +13,7 @@ import {
 	translateFields,
 	type FieldToTranslate
 } from '#lib/server/profile/auto-translate.ts';
+import { CreditHoldError } from '#lib/server/llm/credit-hold.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 import { BASE_LOCALE, isKnownLocale, translationKey } from '#lib/resume-translations.ts';
 
@@ -87,6 +88,7 @@ export const POST: RequestHandler = async ({ locals, cookies, request }) => {
 	try {
 		translated = await translateFields(targets, locale, user.id);
 	} catch (e) {
+		if (e instanceof CreditHoldError) error(429, e.message);
 		console.error('[auto-translate] LLM error:', e);
 		error(502, 'Translation service failed');
 	}

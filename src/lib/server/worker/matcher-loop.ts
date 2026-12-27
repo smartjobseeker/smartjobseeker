@@ -46,6 +46,7 @@ import { getBalance } from '#lib/server/billing/credits.ts';
 import { errorTracker } from '#lib/server/monitoring/error-tracker.ts';
 import { traceStep } from '#lib/server/monitoring/telemetry.ts';
 import { isFatalLLMError } from '#lib/server/llm/index.ts';
+import { CreditHoldError } from '#lib/server/llm/credit-hold.ts';
 import { exportProfile } from '#lib/server/profile/export.ts';
 import { getRedisClient } from '#lib/server/queue/redis.ts';
 import type { MatchJobData, MatchJobResult } from '#lib/server/queue/match-queue.ts';
@@ -581,6 +582,13 @@ async function runMatcherCycle(
 					stats.matched++;
 					getProfileStats(profileId).totalMatched++;
 				} catch (error) {
+					// Not a failure: the account's other calls used up its credits. The
+					// next cycle asks whether it may spend before it starts.
+					if ((error as { cause?: unknown } | null)?.cause instanceof CreditHoldError) {
+						console.log(`⏸️  [Matcher] Job #${job.id} waits for credits`);
+						processed++;
+						break;
+					}
 					console.error(
 						`❌ [Matcher] Failed to match job #${job.id}:`,
 						error instanceof Error ? error.message : String(error)
