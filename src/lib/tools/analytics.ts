@@ -91,7 +91,10 @@ export function identify(data: IdentifyData): void {
  * Whether a visit to this page may be counted. Not where the address is what opens
  * it (a share link, an invitation): the statistics would keep it (SEC-015).
  */
-export function countsVisit(routeId: string | null, url: URL): boolean {
+export function countsVisit(
+	routeId: string | null,
+	url: { searchParams: Pick<URLSearchParams, 'has'> }
+): boolean {
 	return !routeId?.includes('[token]') && !url.searchParams.has('t');
 }
 
