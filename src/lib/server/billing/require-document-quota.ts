@@ -17,3 +17,11 @@ export async function requireDocumentQuota(
 ): Promise<void> {
 	// No-op: unlimited in OSS.
 }
+
+/**
+ * How many more bytes of extracted text the user's plan takes. Asked before an
+ * archive is unpacked, so one never becomes more text than could be kept.
+ */
+export async function documentBytesLeft(_userId: string): Promise<number> {
+	return Infinity; // Unlimited in OSS.
+}

@@ -415,7 +415,10 @@
 	<!-- Existing Exports -->
 	{#if exports.length > 0}
 		<div>
-			<h2 class="mb-4 text-lg font-semibold text-[var(--dash-text)]">Previous Exports</h2>
+			<h2 class="text-lg font-semibold text-[var(--dash-text)]">Previous Exports</h2>
+			<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
+				The newest {data.keptExports} are kept. Download one to keep it longer.
+			</p>
 			<div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
 				{#each exports as exp (exp.id)}
 					<a

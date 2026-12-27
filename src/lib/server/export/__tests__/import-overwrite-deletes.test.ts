@@ -93,6 +93,8 @@ vi.mock('drizzle-orm', () => ({
 const held: number[] = [];
 const budgetAsked: unknown[][] = [];
 let budgetFull = false;
+/** Off for a new profile, whose slug has to be free. */
+let profileFound = true;
 vi.mock('#lib/server/profile/anonymity.ts', async (original) => ({
 	...(await original<typeof import('#lib/server/profile/anonymity.ts')>()),
 	holdVersions: async (...args: unknown[]) => {
@@ -105,6 +107,10 @@ vi.mock('#lib/server/billing/require-storage-quota.ts', () => ({
 		budgetAsked.push([...args, [...cleared], certificateFileCalls.at(-1)]);
 		if (budgetFull) throw new Error('Storage limit reached');
 	}
+}));
+const documentsAsked: unknown[][] = [];
+vi.mock('#lib/server/billing/require-document-quota.ts', () => ({
+	requireDocumentQuota: async (...args: unknown[]) => void documentsAsked.push(args)
 }));
 vi.mock('../import-media-library', async (original) => ({
 	...(await original<typeof import('../import-media-library')>()),
@@ -135,6 +141,7 @@ vi.mock('../import-documents', () => ({
 		cleared.push('documents');
 		return Promise.resolve();
 	},
+	documentTextBytes: () => 30,
 	// The real shape, which an imported role writes its new id into.
 	emptyCreatedProjectIds: () => ({
 		workExperienceIdByIndex: [],
@@ -207,7 +214,9 @@ vi.mock('#lib/server/db/index.ts', () => {
 	for (const t of TABLES) {
 		query[t] = {
 			findFirst: () =>
-				Promise.resolve(t === 'profiles' ? { id: 1, name: 'Existing', user_id: 'u1' } : undefined),
+				Promise.resolve(
+					t === 'profiles' && profileFound ? { id: 1, name: 'Existing', user_id: 'u1' } : undefined
+				),
 			// One existing application, so the per-application deletes of letters
 			// and answers actually fire and can be asserted on.
 			findMany: () => Promise.resolve(t === 'applications' ? [{ id: 42 }] : [])
@@ -217,6 +226,7 @@ vi.mock('#lib/server/db/index.ts', () => {
 		inDirectTransaction: (work: () => unknown) => work(),
 		dbDirect: {
 			query,
+			execute: () => Promise.resolve(),
 			delete: (t: { __table: string }) => {
 				deleted.push(t.__table);
 				delete stored[t.__table];
@@ -293,7 +303,9 @@ describe('overwrite import at profile scope', () => {
 		namedPdfsRemoved.length = 0;
 		held.length = 0;
 		budgetAsked.length = 0;
+		documentsAsked.length = 0;
 		budgetFull = false;
+		profileFound = true;
 	});
 
 	// Held after a delete, a PDF being stored and the import wait on each other.
@@ -304,15 +316,15 @@ describe('overwrite import at profile scope', () => {
 	});
 
 	describe('with a media library', () => {
-		const replace = (pictureBytes?: number) =>
+		const replace = (storedBytes?: number) =>
 			importExportData(
 				profileExport({ media_library: { items: [], renditions: [], presets: [] } }),
 				'u1',
-				{ overwriteProfileId: 1, libraryFiles: new Map(), pictureBytes }
+				{ overwriteProfileId: 1, libraryFiles: new Map(), storedBytes }
 			);
 
 		// The certificates' files count too, and are nobody's until they are back.
-		it('asks whether the pictures fit once what stays is all that is there', async () => {
+		it('asks whether the files fit once what stays is all that is there', async () => {
 			await replace(80);
 			expect(budgetAsked).toEqual([['u1', 80, ['library'], 'restore 1 cka']]);
 			expect(cleared).toEqual(['library', 'restored']);
@@ -322,6 +334,25 @@ describe('overwrite import at profile scope', () => {
 			budgetFull = true;
 			await expect(replace(80)).rejects.toThrow('Storage limit reached');
 			expect(cleared).not.toContain('restored');
+		});
+
+		it('asks for a new profile too, and for its documents against theirs', async () => {
+			profileFound = false;
+			await importExportData(profileExport({ documents: [{}, {}] }), 'u1', {
+				documentTexts: new Map(),
+				storedBytes: 80
+			});
+			expect(budgetAsked.map(([user, bytes]) => [user, bytes])).toEqual([['u1', 80]]);
+			expect(documentsAsked).toEqual([['u1', 60, 2]]);
+		});
+
+		// The demo and the seed scripts copy a profile: nobody is spending a plan.
+		it('asks nothing when no count is given', async () => {
+			profileFound = false;
+			await importExportData(profileExport({ documents: [{}] }), 'u1', {
+				documentTexts: new Map()
+			});
+			expect([budgetAsked, documentsAsked]).toEqual([[], []]);
 		});
 	});
 

@@ -31,12 +31,16 @@ import type { ProjectKind } from '#lib/server/documents/project-corpus.ts';
 import { parseIntParam, requireAuth, requireProfileAccess } from '#lib/server/utils/api-helpers.ts';
 import { checkSpecialCategoriesConsent } from '#lib/server/legal/special-categories.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
-import { requireDocumentQuota } from '#lib/server/billing/require-document-quota.ts';
+import {
+	documentBytesLeft,
+	requireDocumentQuota
+} from '#lib/server/billing/require-document-quota.ts';
 import { requireStorageQuota } from '#lib/server/billing/require-storage-quota.ts';
 import {
 	deriveNoteTitle,
 	DocumentExtractError,
 	type ExtractedProject,
+	extractLimitsWithin,
 	extractNote,
 	extractUpload
 } from '#lib/server/documents/extract.ts';
@@ -145,6 +149,12 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// the same post has already claimed it.
 	const uploadTitle = uploads.length === 1 && !noteText ? title : null;
 
+	// The text of every file here together, which is held until all are read. An
+	// archive is unpacked only as far as the plan has room for, because a small
+	// one can hold hundreds of MB (SEC-008).
+	const textRoom = extractLimitsWithin(await documentBytesLeft(user.id)).maxTotalUncompressed;
+	let textHeld = 0;
+
 	for (const file of uploads) {
 		if (file.size > MAX_UPLOAD_BYTES) {
 			errors.push({
@@ -180,7 +190,11 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				});
 				continue;
 			}
-			const extracted = await extractUpload({ filename: file.name, bytes });
+			const extracted = await extractUpload(
+				{ filename: file.name, bytes },
+				extractLimitsWithin(Math.max(0, textRoom - textHeld))
+			);
+			textHeld += extracted.totalBytes;
 			pending.push({
 				kind: 'text',
 				input: {
@@ -195,6 +209,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			});
 		} catch (err) {
 			if (err instanceof DocumentExtractError) {
+				// Too much for the plan is said as the plan's refusal.
+				if (err.tooLarge) {
+					await requireDocumentQuota(user.id, textRoom + 1, pending.length + 1);
+				}
 				errors.push({ filename: file.name, error: err.message });
 			} else {
 				throw err;

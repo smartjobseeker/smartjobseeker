@@ -10,7 +10,12 @@ import {
 	search_tasks
 } from '#lib/server/db/schema.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
-import { createProfileExport } from '#lib/server/profile/exports.ts';
+import {
+	createProfileExport,
+	dropOlderDataExports,
+	KEPT_DATA_EXPORTS
+} from '#lib/server/profile/exports.ts';
+import { consumeUploadQuota } from '#lib/server/middleware/rate-limit.ts';
 import { buildExportUrl } from '#lib/server/utils/export-url-builder.ts';
 import {
 	buildProfileExport,
@@ -87,6 +92,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 
 	return {
 		exports,
+		keptExports: KEPT_DATA_EXPORTS,
 		contents,
 		profileId: layoutData.selectedProfile.id,
 		profileName: layoutData.selectedProfile.name
@@ -103,6 +109,12 @@ export const actions: Actions = {
 		const profileId = await getSelectedProfileId(cookies, user.id);
 		if (!profileId) {
 			return fail(400, { error: 'No profile selected' });
+		}
+		// Not an upload, but it fills the same disk (SEC-021).
+		if ((await consumeUploadQuota(user.id)) !== null) {
+			return fail(429, {
+				error: 'You have made a lot of exports in a short time. Please try again later.'
+			});
 		}
 
 		const formData = await request.formData();
@@ -171,6 +183,10 @@ export const actions: Actions = {
 				description: `${scopeLabel} export${contentsLabel} for ${profileName}`,
 				sourceUrl
 			});
+			// The export is made either way.
+			await dropOlderDataExports(profileId).catch((err) =>
+				console.error('Could not remove older exports:', err)
+			);
 
 			return { success: true };
 		} catch (error) {

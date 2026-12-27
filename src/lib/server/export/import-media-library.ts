@@ -25,7 +25,6 @@ import {
 	isMediaKind,
 	isMediaMask,
 	isOutputFormat,
-	OUTPUT_EXTENSIONS,
 	type SafeZone
 } from '#lib/media-library.ts';
 import {
@@ -33,7 +32,7 @@ import {
 	FORMAT_MIME_TYPES,
 	prepareOriginal
 } from '#lib/server/media/originals.ts';
-import { OUTPUT_MIME_TYPES } from '#lib/server/media/renditions.ts';
+import { MAX_DRAWN_EDGE } from '#lib/server/media/render.ts';
 import { insertWithinBudget } from '#lib/server/media/items.ts';
 import type { ExportedMediaLibrary } from './types';
 
@@ -66,6 +65,11 @@ function validOrientation(value: unknown): number {
 		: 1;
 }
 
+/** Whether the app would draw a picture this large (SEC-009). */
+function drawable(size: { width: number; height: number }): boolean {
+	return Math.round(size.width) <= MAX_DRAWN_EDGE && Math.round(size.height) <= MAX_DRAWN_EDGE;
+}
+
 export async function importMediaLibrary(
 	profileId: number,
 	library: ExportedMediaLibrary,
@@ -84,6 +88,7 @@ export async function importMediaLibrary(
 	const ownPresets = new Map<number, number>();
 	for (const preset of library.presets ?? []) {
 		if (!preset.platform || !preset.slot || !(preset.width > 0) || !(preset.height > 0)) continue;
+		if (!drawable(preset)) continue;
 		const [row] = await dbDirect
 			.insert(media_presets)
 			.values({
@@ -112,7 +117,7 @@ export async function importMediaLibrary(
 	// metadata an archive from elsewhere might carry), but its orientation and
 	// size come from the row: the stored bytes no longer say which way is up.
 	// Each insert goes through the account's media budget under its lock, like
-	// an upload; the import route checks the archive's total up front, and this
+	// an upload; the import checks the total of the archive up front, and this
 	// is what holds if another upload lands in between.
 	const owner = await dbDirect.query.profiles.findFirst({
 		where: eq(profiles.id, profileId),
@@ -208,7 +213,7 @@ export async function importMediaLibrary(
 
 	for (const rendition of library.renditions ?? []) {
 		const itemId = maps.items.get(rendition.item_id);
-		if (!itemId || !isOutputFormat(rendition.format)) continue;
+		if (!itemId || !isOutputFormat(rendition.format) || !drawable(rendition)) continue;
 		const dims = itemDims.get(itemId);
 		if (!dims) continue;
 		const presetId = !rendition.preset
@@ -222,18 +227,9 @@ export async function importMediaLibrary(
 			dims.height
 		);
 
-		let fileId: string | null = null;
-		const bytes = rendition.archivePath ? files.get(rendition.archivePath) : undefined;
-		if (bytes) {
-			const stored = await uploadFile({
-				filename: `rendition-${rendition.width}x${rendition.height}${OUTPUT_EXTENSIONS[rendition.format]}`,
-				buffer: bytes,
-				title: `Rendition of media item ${itemId}`,
-				mimeType: OUTPUT_MIME_TYPES[rendition.format]
-			});
-			fileId = stored.id;
-		}
-
+		// Without the bytes the archive has for it: they are served to anyone as
+		// they are, and count toward no budget. The app draws it again from the
+		// original, the first time it is asked for (SEC-022).
 		const inserted = await dbDirect
 			.insert(media_renditions)
 			.values({
@@ -247,7 +243,7 @@ export async function importMediaLibrary(
 				height: Math.max(1, Math.round(rendition.height)),
 				format: rendition.format,
 				quality: rendition.quality ?? null,
-				file_id: fileId,
+				file_id: null,
 				date_created: rendition.date_created ? new Date(rendition.date_created) : now
 			})
 			.onConflictDoNothing()
@@ -259,7 +255,6 @@ export async function importMediaLibrary(
 		}
 		// Two archive renditions that became one here (a preset this database
 		// lacks made both free crops of the same shape): the first one stands.
-		if (fileId) await deleteFile(fileId).catch(() => {});
 		const existing = await dbDirect.query.media_renditions.findFirst({
 			where: and(
 				eq(media_renditions.item_id, itemId),

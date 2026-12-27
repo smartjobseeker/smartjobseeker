@@ -29,6 +29,7 @@ import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { Buffer } from 'buffer';
 import { createMediaItem } from '#lib/server/media/items.ts';
 import { MediaUploadError } from '#lib/server/media/originals.ts';
+import { consumeUploadQuota, UPLOAD_LIMIT_MESSAGE } from '#lib/server/middleware/rate-limit.ts';
 import { assignThemeSlot, clearThemeSlot, SlotError } from '#lib/server/media/slots.ts';
 import { THEME_MEDIA_SLOTS, type Crop } from '#lib/media-library.ts';
 import { getSelectedProfileId } from '../utils';
@@ -349,6 +350,10 @@ export const actions: Actions = {
 		const file = form.get('file');
 		if (!(file instanceof File) || file.size === 0) {
 			return fail(400, { error: 'Choose an image to upload.' });
+		}
+		const userId = event.locals.user?.id;
+		if (userId && (await consumeUploadQuota(userId)) !== null) {
+			return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
 		}
 
 		try {

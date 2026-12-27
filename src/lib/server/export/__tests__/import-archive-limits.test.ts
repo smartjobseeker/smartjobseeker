@@ -9,7 +9,7 @@
  */
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
-import { ImportArchiveTooLargeError, parseExportZip } from '../export-zip';
+import { ImportArchiveTooLargeError, MAX_IMPORT_DATA_BYTES, parseExportZip } from '../export-zip';
 
 const MB = 1024 * 1024;
 
@@ -71,6 +71,55 @@ describe('parseExportZip', () => {
 	it('holds the manifest to the same ceiling', async () => {
 		const zip = await archive({ 'data.json': `{"pad":"${'x'.repeat(2 * MB)}"}` });
 		await expect(parseExportZip(zip, 1 * MB)).rejects.toBeInstanceOf(ImportArchiveTooLargeError);
+	});
+
+	// Below the shared ceiling, since it is parsed as well as held.
+	it('holds the manifest to a ceiling of its own', async () => {
+		const zip = await archive({ 'data.json': ' '.repeat(MAX_IMPORT_DATA_BYTES + 1) + '{}' });
+		await expect(parseExportZip(zip)).rejects.toThrow(
+			/"data\.json" in this archive is more than 30 MB/
+		);
+	});
+
+	// The import stores a file per row, so one file named twice takes twice the room.
+	it('counts what it will store, as often as the manifest names it', async () => {
+		const zip = await archive({
+			'data.json': manifest(['templates/a.png', 'templates/a.png', 'templates/gone.png']),
+			'templates/a.png': Buffer.alloc(100, 7)
+		});
+		expect((await parseExportZip(zip)).storedBytes).toBe(200);
+	});
+
+	it('leaves a template image that the library brings as a rendition', async () => {
+		const { resume_templates, ...rest } = JSON.parse(manifest(['templates/a.png']));
+		resume_templates[0].assets[0].rendition = true;
+		const read = async (renditions: { id: string }[]) => {
+			const zip = await archive({
+				'data.json': JSON.stringify({ ...rest, resume_templates, media_library: { renditions } }),
+				'templates/a.png': Buffer.alloc(100, 7)
+			});
+			return (await parseExportZip(zip)).storedBytes;
+		};
+		expect(await read([{ id: resume_templates[0].assets[0].file_id }])).toBe(0);
+		expect(await read([])).toBe(100);
+	});
+
+	it('counts the originals of a library, and leaves its renditions', async () => {
+		const zip = await archive({
+			'data.json': JSON.stringify({
+				version: '2.0',
+				media_library: {
+					items: [{ archivePath: 'media-library/originals/1.png' }],
+					renditions: [{ archivePath: 'media-library/renditions/2.png' }],
+					presets: []
+				}
+			}),
+			'media-library/originals/1.png': Buffer.alloc(100, 7),
+			'media-library/renditions/2.png': Buffer.alloc(50, 7)
+		});
+		const { storedBytes, libraryFiles } = await parseExportZip(zip);
+		expect(storedBytes).toBe(100);
+		expect([...libraryFiles.keys()]).toEqual(['media-library/originals/1.png']);
 	});
 
 	// The declared size is the archive's own word. With it forged to zero, the

@@ -4,9 +4,9 @@
  *
  * An item is nothing without its original, so the library travels only in an
  * archive that carries media. Each original goes in as it is stored (already
- * clean of metadata); each rendition that has been drawn goes in too, so a
- * slot restored from the archive shows the very same file it showed before
- * rather than a fresh draw of it.
+ * clean of metadata); each rendition that has been drawn goes in too, for
+ * whoever opens the archive. An import reads how it was cut and draws it again
+ * from the original.
  */
 
 import { asc, eq, inArray } from 'drizzle-orm';

@@ -14,6 +14,13 @@ import sharp, { type Sharp, type SharpOptions } from 'sharp';
 import type { Crop, OutputFormat } from '#lib/media-library.ts';
 import { MAX_ORIGINAL_PIXELS, type StoredFormat } from './originals';
 
+/**
+ * The longest side a picture is drawn at, more than any site asks for. A draw
+ * enlarges a crop to its size, so without a limit the size alone sets what one
+ * costs, and `/assets` draws for anyone (SEC-009).
+ */
+export const MAX_DRAWN_EDGE = 8000;
+
 export interface RenderInput {
 	original: Buffer;
 	format: StoredFormat;
@@ -156,6 +163,11 @@ export async function renderImage(
 	input: RenderInput,
 	target: RenderTarget
 ): Promise<RenderedImage> {
+	if (!(target.width <= MAX_DRAWN_EDGE && target.height <= MAX_DRAWN_EDGE)) {
+		throw new Error(
+			`A picture is drawn at ${MAX_DRAWN_EDGE} pixels a side at most, not ${target.width}x${target.height}`
+		);
+	}
 	const sideways = input.orientation >= 5;
 	const storedWidth = sideways ? input.height : input.width;
 	const storedHeight = sideways ? input.width : input.height;

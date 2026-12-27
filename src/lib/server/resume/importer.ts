@@ -33,6 +33,7 @@ import type {
 	SkillCategory,
 	WorkExperience
 } from './types';
+import { withinProfileLimit } from '#lib/server/profile/quota.ts';
 import { asWorkMode } from '#lib/work-mode.ts';
 
 /**
@@ -49,7 +50,7 @@ function parseDate(value: string | undefined | null): string | null {
 /**
  * Create a new profile from resume data
  * @param data - Parsed resume data
- * @param userId - User ID to link the profile to
+ * @param userId - User ID to link the profile to, whose plan it counts against
  * @param sourceFileId - Optional file UUID of the source CV
  */
 export async function createProfileFromResume(
@@ -83,30 +84,32 @@ export async function createProfileFromResume(
 	}
 
 	// Create the profile
-	const [profile] = await dbDirect
-		.insert(profiles)
-		.values({
-			name: data.basics.name,
-			title: data.basics.title || null,
-			slug: finalSlug,
-			user_id: userId,
-			is_default: false,
-			location: data.basics.location || null,
-			phone_number: data.basics.phone || null,
-			email_address: data.basics.email || null,
-			personal_website: data.basics.website || null,
-			subtitle: data.basics.subtitle || null,
-			core_stack: data.basics.coreStack || null,
-			linkedin_profile: data.basics.linkedin || null,
-			github_profile: data.basics.github || null,
-			stackoverflow_profile: data.basics.stackoverflow || null,
-			headline: data.basics.headline || null,
-			summary: data.basics.summary || null,
-			source_cv: sourceFileId || null,
-			date_created: new Date(),
-			date_updated: new Date()
-		})
-		.returning();
+	const [profile] = await withinProfileLimit(userId, () =>
+		dbDirect
+			.insert(profiles)
+			.values({
+				name: data.basics.name,
+				title: data.basics.title || null,
+				slug: finalSlug,
+				user_id: userId,
+				is_default: false,
+				location: data.basics.location || null,
+				phone_number: data.basics.phone || null,
+				email_address: data.basics.email || null,
+				personal_website: data.basics.website || null,
+				subtitle: data.basics.subtitle || null,
+				core_stack: data.basics.coreStack || null,
+				linkedin_profile: data.basics.linkedin || null,
+				github_profile: data.basics.github || null,
+				stackoverflow_profile: data.basics.stackoverflow || null,
+				headline: data.basics.headline || null,
+				summary: data.basics.summary || null,
+				source_cv: sourceFileId || null,
+				date_created: new Date(),
+				date_updated: new Date()
+			})
+			.returning()
+	);
 
 	// Create a default Resume / CV version
 	await dbDirect.insert(profile_versions).values({
