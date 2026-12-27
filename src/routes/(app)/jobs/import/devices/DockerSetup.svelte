@@ -10,8 +10,8 @@
 <!-- Docker instructions -->
 <p>
 	Run sjs-browser as a Docker container on a NAS (TrueNAS, Synology, Unraid) or any server with
-	Docker. The container auto-updates the SJS code on its own — no Watchtower or platform-level
-	auto-update needed.
+	Docker. It keeps the SJS code up to date by itself; Chrome comes with the image, see Updates
+	below.
 </p>
 
 <div class="mt-3 space-y-3">
@@ -35,19 +35,25 @@
 			set
 			<code class="rounded bg-[var(--dash-bg)] px-1"> SJS_BROWSER_CHANNEL=v1.0.6 </code>. To opt out
 			entirely: set it to
-			<code class="rounded bg-[var(--dash-bg)] px-1">disabled</code>. Chrome and the base OS only
-			change with a new image, so every month or two
-			{#if setup.dockerMethod === 'compose'}
-				run <code class="rounded bg-[var(--dash-bg)] px-1">
+			<code class="rounded bg-[var(--dash-bg)] px-1">disabled</code>.
+		</p>
+		<p class="mt-1 text-xs text-[var(--dash-text-secondary)]">
+			Chrome and its security fixes only come with a new image.
+			{#if setup.dockerMethod === 'truenas'}
+				TrueNAS shows an <strong>Update</strong> button on the app when there is one.
+			{:else if setup.updateImage}
+				The updater checks for one every night, and restarts the browser when it finds one.
+			{:else if setup.dockerMethod === 'compose'}
+				Every month or two, run
+				<code class="rounded bg-[var(--dash-bg)] px-1">
 					docker compose pull && docker compose up -d
-				</code>.
-			{:else if setup.dockerMethod === 'run'}
-				run <code class="rounded bg-[var(--dash-bg)] px-1">
-					docker pull gitaarik036/sjs-browser:latest
-				</code>, remove the container and run the command above again. The volume keeps your
-				sign-ins.
+				</code>, or tick the box above.
 			{:else}
-				update the app in TrueNAS, or save it again under Edit: it pulls the newest image then.
+				Every month or two, run
+				<code class="rounded bg-[var(--dash-bg)] px-1">
+					docker pull gitaarik036/sjs-browser:latest
+				</code>, remove the container and run the command above again, or tick the box above. The
+				volume keeps your sign-ins.
 			{/if}
 		</p>
 	</div>

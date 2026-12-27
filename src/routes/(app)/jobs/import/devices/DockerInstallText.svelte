@@ -13,7 +13,8 @@
 		dockerInstallText(setup.dockerMethod, {
 			serverUrl: setup.sjsBrowserUrl,
 			deviceKey,
-			env: setup.deviceEnv
+			env: setup.deviceEnv,
+			updateImage: setup.updateImage
 		})
 	);
 </script>
@@ -55,6 +56,24 @@
 		<strong>Custom Config</strong> and save.
 	{/if}
 </p>
+
+{#if setup.dockerMethod !== 'truenas'}
+	<label class="mb-2 flex items-start gap-2 text-xs text-[var(--dash-text-secondary)]">
+		<input type="checkbox" class="mt-0.5" bind:checked={setup.updateImage} />
+		<span>
+			<span class="text-[var(--dash-text)]">Also update Chrome automatically</span>, at night. Adds
+			<a
+				href="https://github.com/nicholas-fedor/watchtower"
+				target="_blank"
+				rel="noopener"
+				class="underline"
+			>
+				Watchtower
+			</a>, a separate open-source tool. It only updates this container, but it needs full control
+			of Docker on that machine.
+		</span>
+	</label>
+{/if}
 
 <div class="relative">
 	<div

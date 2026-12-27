@@ -9,13 +9,19 @@ describe('DockerInstallText', () => {
 			sjsBrowserUrl: 'wss://sjs.example/tunnel',
 			desktopServer: null,
 			deviceEnv: {},
-			dockerMethod: 'compose' as DockerMethod
+			dockerMethod: 'compose' as DockerMethod,
+			updateImage: false
 		});
 		const steps = render(DockerInstallText, { setup, deviceKey: 'placeholder' });
 		const newKey = render(DockerInstallText, { setup, deviceKey: 'sjs_new' });
 
+		await fireEvent.click(screen.getAllByRole('checkbox')[0]);
+		expect(steps.container.querySelector('pre')?.textContent).toContain('docker.sock');
+		expect(newKey.container.querySelector('pre')?.textContent).toContain('docker.sock');
+
 		await fireEvent.click(screen.getAllByRole('tab', { name: 'TrueNAS' })[0]);
 
+		expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
 		for (const [view, key] of [
 			[steps, 'placeholder'],
 			[newKey, 'sjs_new']

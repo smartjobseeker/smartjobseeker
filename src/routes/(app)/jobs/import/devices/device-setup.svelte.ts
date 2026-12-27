@@ -24,6 +24,8 @@ export function deviceSetup() {
 
 	// Which way of running the container is shown, in the steps and for a new key.
 	let dockerMethod = $state<DockerMethod>('compose');
+	// Off until chosen: the updater gets the Docker socket, which is root on the machine.
+	let updateImage = $state(false);
 
 	onMount(() => {
 		deviceEnv = deviceLocaleEnv({
@@ -47,6 +49,12 @@ export function deviceSetup() {
 		},
 		set dockerMethod(method: DockerMethod) {
 			dockerMethod = method;
+		},
+		get updateImage() {
+			return updateImage;
+		},
+		set updateImage(on: boolean) {
+			updateImage = on;
 		}
 	};
 }

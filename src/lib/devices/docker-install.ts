@@ -27,6 +27,29 @@ export interface DockerInstall {
 	deviceKey: string;
 	/** The time zone and languages to report (sjs-browser-locale.ts). */
 	env: Record<string, string>;
+	/** Add an updater that pulls new images. TrueNAS has its own, so not there. */
+	updateImage?: boolean;
+}
+
+/** Watchtower's maintained fork: the original was archived in December 2025. */
+const UPDATER_IMAGE = 'nickfedor/watchtower';
+
+/**
+ * Keeps the updater to these two containers. Without a scope it would update
+ * everything on the machine, and stop a Watchtower that already runs there. It
+ * needs the label itself too, or that other one stops it.
+ */
+const UPDATER_SCOPE = 'sjs-browser';
+const UPDATER_LABEL = `com.centurylinklabs.watchtower.scope=${UPDATER_SCOPE}`;
+
+/** At night where the person lives, as an update restarts the browser. */
+function updaterEnvironment({ env }: DockerInstall): [string, string][] {
+	return [
+		['WATCHTOWER_SCOPE', UPDATER_SCOPE],
+		['WATCHTOWER_SCHEDULE', '17 4 * * *'],
+		['WATCHTOWER_CLEANUP', 'true'],
+		...(env.TZ ? [['TZ', env.TZ] as [string, string]] : [])
+	];
 }
 
 function environment({ serverUrl, deviceKey, env }: DockerInstall): [string, string][] {
@@ -39,6 +62,8 @@ function environment({ serverUrl, deviceKey, env }: DockerInstall): [string, str
  * the image itself whenever it is deployed again.
  */
 function composeFile(install: DockerInstall, { alwaysPull }: { alwaysPull: boolean }): string {
+	const updateImage = install.updateImage && !alwaysPull;
+	const labels = ['    labels:', `      - "${UPDATER_LABEL}"`];
 	return [
 		'services:',
 		'  sjs-browser:',
@@ -46,6 +71,7 @@ function composeFile(install: DockerInstall, { alwaysPull }: { alwaysPull: boole
 		...(alwaysPull ? ['    pull_policy: always'] : []),
 		'    restart: unless-stopped',
 		'    shm_size: "512m"',
+		...(updateImage ? labels : []),
 		'    volumes:',
 		'      - chrome_data:/data',
 		'    environment:',
@@ -55,6 +81,19 @@ function composeFile(install: DockerInstall, { alwaysPull }: { alwaysPull: boole
 		'        limits:',
 		'          memory: 2G',
 		'          cpus: "2"',
+		...(updateImage
+			? [
+					'',
+					'  updater:',
+					`    image: ${UPDATER_IMAGE}`,
+					'    restart: unless-stopped',
+					...labels,
+					'    volumes:',
+					'      - /var/run/docker.sock:/var/run/docker.sock',
+					'    environment:',
+					...updaterEnvironment(install).map(([name, value]) => `      ${name}: "${value}"`)
+				]
+			: []),
 		'',
 		'volumes:',
 		'  chrome_data:'
@@ -62,15 +101,29 @@ function composeFile(install: DockerInstall, { alwaysPull }: { alwaysPull: boole
 }
 
 function runCommand(install: DockerInstall): string {
-	return [
+	const label = `--label ${UPDATER_LABEL}`;
+	const browser = [
 		'docker run -d',
 		'--name sjs-browser',
 		'--restart unless-stopped',
 		'--shm-size 512m',
 		'-v sjs_chrome_data:/data',
+		...(install.updateImage ? [label] : []),
 		...environment(install).map(([name, value]) => `-e ${name}="${value}"`),
 		SJS_BROWSER_IMAGE
 	].join(' \\\n  ');
+	if (!install.updateImage) return browser;
+
+	const updater = [
+		'docker run -d',
+		'--name sjs-browser-updater',
+		'--restart unless-stopped',
+		'-v /var/run/docker.sock:/var/run/docker.sock',
+		label,
+		...updaterEnvironment(install).map(([name, value]) => `-e ${name}="${value}"`),
+		UPDATER_IMAGE
+	].join(' \\\n  ');
+	return `${browser}\n\n${updater}`;
 }
 
 export function dockerInstallText(method: DockerMethod, install: DockerInstall): string {

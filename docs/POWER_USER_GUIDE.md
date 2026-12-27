@@ -182,13 +182,16 @@ The model works best when a technical host looks after a small circle:
 ## Keeping your device updated
 
 The Docker client auto-updates its SJS code from **signed** releases on startup
-and every few hours — no Watchtower needed. To pin or opt out:
+and every few hours. To pin or opt out:
 
-- Pin a version: `SJS_BROWSER_CHANNEL=v0.5.27`
+- Pin a version: `SJS_BROWSER_CHANNEL=v1.0.6`
 - Opt out of auto-update: `SJS_BROWSER_CHANNEL=disabled`
 
-Pull a new **image** occasionally (`docker compose pull`) for Chrome/base-OS
-bumps. See [sjs-browser](https://github.com/smartjobseeker/browser) for the
+Chrome and the base OS only change with a new **image**. Pull one every month or
+two (`docker compose pull && docker compose up -d`), use the **Update** button on
+TrueNAS, or tick **Also update Chrome automatically** on the Devices page, which
+adds a Watchtower limited to this container. That is off by default because it
+needs the Docker socket. See [sjs-browser](https://github.com/smartjobseeker/browser) for the
 release-signing and verification details.
 
 ---

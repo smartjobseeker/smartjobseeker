@@ -38,6 +38,25 @@ describe('dockerInstallText', () => {
 		expect(truenas.replace('    pull_policy: always\n', '')).toBe(compose);
 	});
 
+	test.each(['compose', 'run'] as const)('%s: the updater keeps to its own scope', (method) => {
+		const text = dockerInstallText(method, { ...install, updateImage: true });
+		// On the browser and on the updater itself, or another Watchtower stops it.
+		expect(text.match(/com\.centurylinklabs\.watchtower\.scope=sjs-browser/g)).toHaveLength(2);
+		expect(text).toMatch(/WATCHTOWER_SCOPE(: |=)"sjs-browser"/);
+		expect(text).toContain('nickfedor/watchtower');
+		// Its schedule is in the person's own time zone, like the browser.
+		expect(text.match(/TZ(: |=)"Europe\/Amsterdam"/g)).toHaveLength(2);
+	});
+
+	test('nothing gets the Docker socket unless asked, and TrueNAS never does', () => {
+		for (const { id } of DOCKER_METHODS) {
+			expect(dockerInstallText(id, install)).not.toContain('docker.sock');
+		}
+		expect(dockerInstallText('truenas', { ...install, updateImage: true })).toBe(
+			dockerInstallText('truenas', install)
+		);
+	});
+
 	test('the run command continues on every line but the last, which is the image', () => {
 		const lines = dockerInstallText('run', { ...install, env: {} }).split('\n');
 		expect(lines.slice(0, -1).every((line) => line.endsWith(' \\'))).toBe(true);
