@@ -17,7 +17,8 @@ vi.unmock('#lib/tools/get-env.ts');
 vi.mock('#lib/server/billing/require-document-quota.ts', async () => {
 	const { queryRawDirect, sql } = await import('#lib/server/db/index.ts');
 	return {
-		requireDocumentQuota: async () => {
+		requireDocumentQuota: async (_user: string, _bytes: number, documents: number) => {
+			if (documents === 0) return;
 			const [{ n }] = await queryRawDirect<{ n: number }>(
 				sql`SELECT count(*)::int AS n FROM profile_document_projects`
 			);
@@ -67,5 +68,35 @@ describeDb('room for documents', () => {
 		expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
 		const { rows } = await client.query('SELECT count(*)::int AS n FROM profile_document_projects');
 		expect(rows[0].n).toBe(1);
+	});
+
+	it('is measured once the store before is done', async () => {
+		const { withDocumentRoom } = await import('./room.ts');
+		await client.query('DELETE FROM profile_document_projects');
+		await client.query(
+			`INSERT INTO profile_document_projects (id, profile_id, kind, title, total_bytes)
+			 VALUES (900, 101, 'note', 'Note', 0)`
+		);
+		await client.query('DELETE FROM profile_document_projects WHERE id <> 900');
+		const { queryRawDirect, sql } = await import('#lib/server/db/index.ts');
+		const seen: number[] = [];
+		const grow = () =>
+			withDocumentRoom(
+				'owner',
+				async () => {
+					const [{ n }] = await queryRawDirect<{ n: number }>(
+						sql`SELECT total_bytes::int AS n FROM profile_document_projects WHERE id = 900`
+					);
+					seen.push(n);
+					return 0;
+				},
+				0,
+				() =>
+					queryRawDirect(
+						sql`UPDATE profile_document_projects SET total_bytes = total_bytes + 1 WHERE id = 900`
+					)
+			);
+		await Promise.all([grow(), grow(), grow()]);
+		expect(seen).toEqual([0, 1, 2]);
 	});
 });

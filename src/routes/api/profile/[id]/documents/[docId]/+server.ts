@@ -71,7 +71,7 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 	const docId = parseIntParam(params.docId, 'document');
 	await requireProfileAccess(profileId, user.id);
 
-	const note = await requireNote(docId, profileId);
+	await requireNote(docId, profileId);
 	const body = await request.json().catch(() => null);
 	const text = typeof body?.text === 'string' ? body.text : '';
 	const givenTitle = typeof body?.title === 'string' ? body.title : null;
@@ -89,7 +89,11 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 	await requireCredits(user.id, 3);
 
 	// Only growth is chargeable against the quota; a shorter note frees space.
-	const growth = Math.max(0, extracted.totalBytes - note.total_bytes);
+	// Against the note as it is by then, or edits at once each claim the same room.
+	const growth = async () => {
+		const now = await requireNote(docId, profileId);
+		return Math.max(0, extracted.totalBytes - now.total_bytes);
+	};
 	await withDocumentRoom(user.id, growth, 0, () => replaceNoteContent(docId, title, extracted));
 
 	// Re-summarize, best-effort — the edit is saved either way, and stale
