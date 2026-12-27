@@ -8,6 +8,8 @@
  * cut off there. The stored record of the call (`ai_chats.error`) keeps it.
  */
 
+import { mapStrings } from '#lib/monitoring/map-strings.ts';
+
 /**
  * What each kind of error writes right before it starts quoting. A new error
  * that quotes an answer belongs here, and in the test with its real message.
@@ -49,19 +51,7 @@ export function stackWithoutQuotedAnswer(error: Error): string | undefined {
 	return stack === undefined || stack.includes(said) ? stack : withoutQuotedAnswer(stack);
 }
 
-/** How deep a logged value is read. Nothing the app logs is nested further. */
-const MAX_DEPTH = 8;
-
 /** Every string in a logged value, cut the same way. Class instances stay as they are. */
-export function withoutQuotedAnswers<T>(value: T, depth = 0): T {
-	if (typeof value === 'string') return withoutQuotedAnswer(value) as T;
-	if (!value || typeof value !== 'object' || depth >= MAX_DEPTH) return value;
-	if (Array.isArray(value)) {
-		return value.map((item) => withoutQuotedAnswers(item, depth + 1)) as T;
-	}
-	const prototype = Object.getPrototypeOf(value);
-	if (prototype !== Object.prototype && prototype !== null) return value;
-	return Object.fromEntries(
-		Object.entries(value).map(([key, item]) => [key, withoutQuotedAnswers(item, depth + 1)])
-	) as T;
+export function withoutQuotedAnswers<T>(value: T): T {
+	return mapStrings(value, withoutQuotedAnswer);
 }
