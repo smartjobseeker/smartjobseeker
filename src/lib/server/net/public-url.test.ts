@@ -81,6 +81,15 @@ describe('checkPublicHttpUrl', () => {
 		}
 	});
 
+	it('covers the CGNAT range to both its ends, and nothing beside it', () => {
+		for (const address of ['100.64.0.0', '100.127.255.255']) {
+			expect(isPrivateAddress(address), address).toBe(true);
+		}
+		for (const address of ['100.63.255.255', '100.128.0.0', '101.64.0.1']) {
+			expect(isPrivateAddress(address), address).toBe(false);
+		}
+	});
+
 	it('allows 172.32.x, which is outside the private block', () => {
 		expect(isPublicHttpUrl('http://172.32.0.1/')).toBe(true);
 	});
