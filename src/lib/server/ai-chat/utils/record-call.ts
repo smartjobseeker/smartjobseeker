@@ -13,6 +13,7 @@ import type {
 import { promptFingerprint } from '../prompt-fingerprint';
 import { tokensToCost } from '#lib/server/billing/credits.ts';
 import { estimateProviderCostUsd } from '#lib/server/billing/provider-costs.ts';
+import { withCreditHold } from '#lib/server/llm/credit-hold.ts';
 import { recordedTraceId } from '#lib/server/monitoring/telemetry.ts';
 import type { RetrievalRecord } from '#lib/server/documents/retrieval-record.ts';
 import type { CapabilityRecord } from '../capability-record';
@@ -92,8 +93,28 @@ export interface RecordedCall {
  *
  * createAndGenerateAiChat makes one of these per generation; the assistant's
  * agent makes one per round of its loop, the later rounds under the first.
+ *
+ * Runs under a hold on the owner's credits (llm/credit-hold.ts), and throws
+ * before anything is recorded when too much of theirs is already running.
  */
 export async function recordCall(opts: RecordCallOptions): Promise<RecordedCall> {
+	const payer = opts.charge === false ? null : await ownerOf(opts.profileId);
+	return withCreditHold(payer, () => recordChargedCall(opts, payer));
+}
+
+async function ownerOf(profileId: number): Promise<string | null> {
+	const profile = await db.query.profiles.findFirst({
+		where: eq(profiles.id, profileId),
+		columns: { user_id: true }
+	});
+	return profile?.user_id ?? null;
+}
+
+/** The call, its row and its charge to `payer`; null charges nobody. */
+async function recordChargedCall(
+	opts: RecordCallOptions,
+	payer: string | null
+): Promise<RecordedCall> {
 	const { profileId, assembled } = opts;
 	const { promptKey, template: promptTemplate } = assembled;
 	const { provider: activeProvider, model: activeModel } = assembled.route;
@@ -205,36 +226,30 @@ export async function recordCall(opts: RecordCallOptions): Promise<RecordedCall>
 		.where(eq(ai_chats.id, aiChat.id));
 
 	// Charge credits if we have a user and usage
-	if (usage && creditsCost > 0) {
-		const profileForCredits = await db.query.profiles.findFirst({
-			where: eq(profiles.id, profileId),
-			columns: { user_id: true }
-		});
-		if (profileForCredits?.user_id) {
-			const { chargeCredits } = await import('#lib/server/billing/credits.ts');
-			const providerCostUsd = estimateProviderCostUsd(
-				ranOn.provider,
-				ranOn.model,
-				usage.inputTokens,
-				usage.outputTokens,
-				usage.cachedInputTokens,
-				usage.reasoningTokens
-			);
-			await chargeCredits(
-				profileForCredits.user_id,
-				creditsCost,
-				'ai_generation',
-				`${promptKey} (${usage.totalTokens} tokens)`,
-				{
-					aiChatId: aiChat.id,
-					promptKey,
-					tokens: usage,
-					provider: ranOn.provider,
-					model: ranOn.model,
-					providerCostUsd
-				}
-			);
-		}
+	if (usage && creditsCost > 0 && payer) {
+		const { chargeCredits } = await import('#lib/server/billing/credits.ts');
+		const providerCostUsd = estimateProviderCostUsd(
+			ranOn.provider,
+			ranOn.model,
+			usage.inputTokens,
+			usage.outputTokens,
+			usage.cachedInputTokens,
+			usage.reasoningTokens
+		);
+		await chargeCredits(
+			payer,
+			creditsCost,
+			'ai_generation',
+			`${promptKey} (${usage.totalTokens} tokens)`,
+			{
+				aiChatId: aiChat.id,
+				promptKey,
+				tokens: usage,
+				provider: ranOn.provider,
+				model: ranOn.model,
+				providerCostUsd
+			}
+		);
 	}
 
 	return { aiChatId: aiChat.id, result: completionResult, durationMs };

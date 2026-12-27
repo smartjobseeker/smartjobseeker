@@ -3,6 +3,7 @@
  * Filters jobs based on preferences and calculates LLM-based match scores
  */
 
+import { CreditHoldError } from '#lib/server/llm/credit-hold.ts';
 import { dbDirect as db, desc, eq } from '#lib/server/db/index.ts';
 import { collected_data, profiles } from '#lib/server/db/schema.ts';
 import {
@@ -163,7 +164,7 @@ export async function traceMatch<T extends { score: number; skip_reason: SkipRea
  * over its size limit included, so a Jev outage costs the prompt's price rather
  * than the job's skill matches.
  */
-async function matchLeftoverSkills(
+export async function matchLeftoverSkills(
 	profileId: number,
 	skills: string[],
 	charge?: boolean
@@ -186,6 +187,7 @@ async function matchLeftoverSkills(
 		// prompt is a cacheable prefix. Keep it that way.
 		{ profileDataExclude: NON_SKILL_FIELDS, charge }
 	);
+	if (result.cause instanceof CreditHoldError) throw result.cause;
 	return result.success && Array.isArray(result.response?.matched_skills)
 		? result.response.matched_skills
 		: [];
@@ -350,6 +352,10 @@ async function scoreMatch(
 				})
 			);
 		} catch (error) {
+			// Out of credits halfway: a score without the skills would stay too low.
+			if (error instanceof CreditHoldError) {
+				throw new Error(`Skills not matched: ${error.message}`, { cause: error });
+			}
 			console.warn(`[Matcher] Failed to extract matched skills for job ${job.id}:`, error);
 		}
 	}

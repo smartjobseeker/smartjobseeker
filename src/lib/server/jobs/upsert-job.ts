@@ -3,7 +3,17 @@
  * Contains: URL normalization, platform lookup, job upsert, salary formatting
  */
 
-import { dbDirect as db, eq, and, or, like, isNull, sql } from '#lib/server/db/index.ts';
+import { asc } from 'drizzle-orm';
+import {
+	dbDirect as db,
+	eq,
+	and,
+	or,
+	like,
+	isNull,
+	queryRawDirect,
+	sql
+} from '#lib/server/db/index.ts';
 import {
 	job_platforms,
 	jobs as jobsTable,
@@ -13,6 +23,15 @@ import {
 import { normalizeJobUrl } from '#lib/server/job/normalize-url.ts';
 import { importWithoutListedPeople } from '#lib/server/jobs/person-removal.ts';
 import { currentRemover } from '#lib/server/jobs/posting-removals.ts';
+import {
+	isOtherPosting,
+	isSamePosting,
+	isStub,
+	muchShorter,
+	postingId,
+	textOverlap,
+	type PostingIdentity
+} from '#lib/server/jobs/same-posting.ts';
 import { triggerMatchForImport } from '#lib/server/job/match-trigger.ts';
 import { classifyRegion } from '#lib/data/job-taxonomy.ts';
 import {
@@ -140,6 +159,100 @@ export async function getPlatformIdFromUrl(url: string): Promise<number | null> 
 // ============================================================================
 
 /**
+ * The rows of `jobs` this profile holds, by importing or applying (the rule of
+ * `job-access.ts`). No profile holds nothing: compared with NULL, no row counts.
+ */
+const heldBy = (profileId: number | null) => sql`(
+    EXISTS (SELECT 1 FROM job_importers held WHERE held.job_id = ${jobsTable.id} AND held.profile_id = ${profileId})
+    OR EXISTS (SELECT 1 FROM applications held WHERE held.job_id = ${jobsTable.id} AND held.profile_id = ${profileId})
+  )`;
+
+/**
+ * The job this profile already holds that is the posting being imported,
+ * whatever date either was read with (`same-posting.ts`).
+ *
+ * Only among the jobs the profile holds: an import does not reach into another
+ * account's job on the strength of a URL, which anyone can put on a page. And
+ * only browser imports, never a hand-entered job or a feed's row, for the
+ * reasons `upsertJob` gives where it matches by content.
+ *
+ * And only among jobs of the board being read, its ids included. The address
+ * is whatever the page gave, so a listing elsewhere that links to an Indeed
+ * posting would otherwise be written over the Indeed job.
+ *
+ * The oldest one wins, so that copies stored before 2026-12-27 are left behind
+ * together until `scripts/merge-job-copies.ts` folds them.
+ */
+async function findHeldPosting(
+	posting: PostingIdentity,
+	platformId: number | null,
+	profileId: number
+) {
+	const id = postingId(posting.source_url);
+	// Narrows the rows down; isSamePosting decides. The id holds letters,
+	// digits and nothing LIKE treats as a wildcard.
+	const mentionsId = id
+		? sql`${jobsTable.source_url} LIKE ${`%${id.slice(id.indexOf(':') + 1)}%`}`
+		: sql`FALSE`;
+	const candidates = await db.query.jobs.findMany({
+		where: and(
+			eq(jobsTable.created_manually, false),
+			heldBy(profileId),
+			sql`NOT EXISTS (SELECT 1 FROM ats_postings feed WHERE feed.job_id = ${jobsTable.id})`,
+			platformId === null
+				? isNull(jobsTable.job_platform_id)
+				: eq(jobsTable.job_platform_id, platformId),
+			or(mentionsId, sql`lower(${jobsTable.title}) = lower(${posting.title})`)
+		),
+		orderBy: asc(jobsTable.id)
+	});
+	return (
+		candidates.find(
+			(job) => id && postingId(job.source_url) === id && isSamePosting(job, posting)
+		) ?? candidates.find((job) => isSamePosting(job, posting))
+	);
+}
+
+/** The profiles that hold a job, by importing it or applying to it. */
+async function holdersOf(jobId: number) {
+	const rows = await queryRawDirect<{ profile_id: number; applied: boolean }>(sql`
+    SELECT profile_id, bool_or(applied) AS applied FROM (
+      SELECT profile_id, false AS applied FROM job_importers WHERE job_id = ${jobId}
+      UNION ALL SELECT profile_id, true FROM applications WHERE job_id = ${jobId}
+    ) held
+    GROUP BY profile_id
+  `);
+	return rows.map((r) => ({ profile_id: Number(r.profile_id), applied: r.applied }));
+}
+
+const hasSkills = (job: { skills_required: unknown; skills_preferred: unknown }) =>
+	[job.skills_required, job.skills_preferred].some(
+		(list) => Array.isArray(list) && list.length > 0
+	);
+
+/**
+ * Whether the stored text of a job stays when it is read again: when the new
+ * reading has none or far less (a page half loaded, or the same one summed up),
+ * or says the same. Nearly all of it is there already then, and it is not much
+ * longer, since the stored one may have been cut short itself.
+ */
+function keepsText(stored: string | null, read: string | null): boolean {
+	if (!stored?.trim()) return false;
+	if (!read?.trim() || muchShorter(read, stored)) return true;
+	const overlap = textOverlap(stored, read);
+	return overlap !== null && overlap >= 0.9 && read.length <= stored.length * 1.15;
+}
+
+/** Record that a profile's import brought in, or came across, this job. */
+async function recordImport(jobId: number, profileId: number): Promise<void> {
+	await db
+		.insert(job_importers)
+		.values({ job_id: jobId, profile_id: profileId })
+		.onConflictDoNothing({ target: [job_importers.job_id, job_importers.profile_id] });
+	await triggerMatchForImport(profileId, jobId);
+}
+
+/**
  * Create or update job in database
  * @param jobData Job data extracted by the scraper
  * @param sourceUrl URL where the job was found (can be null if not determinable)
@@ -257,16 +370,30 @@ export async function upsertJob(
 			? null
 			: rawCompany;
 
-	// Find existing job: by ID if provided, otherwise by content matching
+	const posting: PostingIdentity = {
+		source_url: normalizedUrl,
+		title,
+		company: effectiveCompany,
+		office_location: locationForMatching,
+		job_description: jobData.job_description
+	};
+
+	// Find existing job: by ID if provided, then the profile's own copy of this
+	// posting, then by content matching
 	let existing;
 	if (existingJobId) {
 		// Direct lookup by ID (for re-scraping)
 		existing = await db.query.jobs.findFirst({
 			where: eq(jobsTable.id, existingJobId)
 		});
-	} else {
+	} else if (!fromFeed && importedByProfileId) {
+		existing = await findHeldPosting(posting, numericPlatformId, importedByProfileId);
+	}
+	if (!existing && !existingJobId) {
 		// Match by content: title + job_poster + date_posted + office_location
-		// Office location can be null for remote jobs or when info is absent - null matches null
+		// Office location can be null for remote jobs or when info is absent - null matches null.
+		// Two companies can agree on all four, so a row that is visibly another
+		// posting is passed over (`isOtherPosting`).
 		//
 		// Never a hand-entered job. Those belong to whoever typed them in
 		// (oss jobs/manual-jobs.ts): merging a scrape into one overwrote what
@@ -285,8 +412,16 @@ export async function upsertJob(
 		// would leave a feed pointing at it. "A feed's row" is the same test
 		// the app uses: a corpus posting points at it.
 		const feedRow = sql`EXISTS (SELECT 1 FROM ats_postings feed WHERE feed.job_id = ${jobsTable.id})`;
-		existing = await db.query.jobs.findFirst({
+		//
+		// And a browser import only into a job this profile holds. What a
+		// browser hands over is its owner's word, so on a shared row either
+		// account could change the text and the link the other one sees, and a
+		// row whose account is gone still has that account's. Anyone else gets
+		// a row of their own (until 2026-12-27 they joined the one there was),
+		// and an import nobody is named for finds none.
+		const sameDay = await db.query.jobs.findMany({
 			where: and(
+				fromFeed ? undefined : heldBy(importedByProfileId ?? null),
 				eq(jobsTable.created_manually, false),
 				fromFeed ? feedRow : sql`NOT ${feedRow}`,
 				eq(jobsTable.title, title),
@@ -295,8 +430,17 @@ export async function upsertJob(
 				locationForMatching
 					? eq(jobsTable.office_location, locationForMatching)
 					: isNull(jobsTable.office_location)
-			)
+			),
+			orderBy: asc(jobsTable.id)
 		});
+		// An id says nothing on another board: the address is whatever the page
+		// gave, and a listing there may link to this one.
+		existing = sameDay.find(
+			(job) =>
+				!isOtherPosting(job, posting) &&
+				(job.job_platform_id === numericPlatformId ||
+					!isOtherPosting(job, { ...posting, source_url: null }))
+		);
 	}
 
 	// Default status to "hiring" if not explicitly set
@@ -331,6 +475,113 @@ export async function upsertJob(
 	};
 
 	if (existing) {
+		// What an import that ran into a job it knows leaves as it is. Asking
+		// for this job again by its id (a re-read) replaces everything instead.
+		const cameAcross = !existingJobId;
+
+		// The first date it was read with is the closest to when it was posted:
+		// a board that shows none reads as "today" on every run, and a job that
+		// is new every morning never sinks in the list.
+		if (existing.date_posted && (cameAcross || !jobData.date_posted)) {
+			baseJobData.date_posted = existing.date_posted;
+		}
+
+		let appliedTo = false;
+		if (cameAcross && !fromFeed && importedByProfileId) {
+			const holders = await holdersOf(existing.id);
+			if (holders.some((h) => h.profile_id !== importedByProfileId)) {
+				// Shared from before accounts got rows of their own: noted as still
+				// there, and otherwise left as both of them know it.
+				await db
+					.update(jobsTable)
+					.set({ last_scraped: currentDate, scrape_count: (existing.scrape_count || 0) + 1 })
+					.where(eq(jobsTable.id, existing.id));
+				await recordImport(existing.id, importedByProfileId);
+				log(`      💾 Job #${existing.id} is still up`);
+				return { id: existing.id, created: false, normalizedUrl };
+			}
+
+			appliedTo = holders.some((h) => h.applied);
+			// What this reading does not say was said before, and stays. For a
+			// job they applied to the stored one goes first: it is the record of
+			// what they applied to, and only its gaps are filled.
+			const settle = <T>(stored: T, read: T): T =>
+				appliedTo ? (stored ?? read) : (read ?? stored);
+
+			baseJobData.title = settle(existing.title, title) ?? title;
+			baseJobData.company = settle(existing.company, baseJobData.company);
+			baseJobData.closes_on = settle(existing.closes_on, baseJobData.closes_on);
+			baseJobData.office_location = settle(existing.office_location, baseJobData.office_location);
+			baseJobData.region = classifyRegion(baseJobData.office_location);
+			multiSelectData.work_location = settle(
+				existing.work_location as string[] | null,
+				multiSelectData.work_location
+			);
+			multiSelectData.job_types = settle(
+				existing.job_types as string[] | null,
+				multiSelectData.job_types
+			);
+			multiSelectData.experience_levels = settle(
+				existing.experience_levels as string[] | null,
+				multiSelectData.experience_levels
+			);
+			effectiveJobPoster = settle(existing.job_poster, effectiveJobPoster) ?? effectiveJobPoster;
+
+			// An amount goes with its currency and its period, so pay is one thing.
+			const statesPay = (job: { salary_min: number | null; salary_max: number | null }) =>
+				job.salary_min !== null || job.salary_max !== null;
+			if (statesPay(existing) && (appliedTo || !statesPay(jobData))) {
+				const { salary_min, salary_max, salary_currency, salary_period, salary_duration_weeks } =
+					existing;
+				const pay = {
+					salary_min,
+					salary_max,
+					salary_currency,
+					salary_period,
+					salary_duration_weeks
+				};
+				Object.assign(baseJobData, pay);
+				jobData = { ...jobData, ...pay };
+			}
+
+			// The model words the same page a little differently every time, and
+			// each new wording was scored again. So the text and what was read
+			// from it stay while the posting says what it said.
+			const textStays = appliedTo
+				? !isStub(existing.job_description) ||
+					muchShorter(jobData.job_description, existing.job_description)
+				: keepsText(existing.job_description, jobData.job_description);
+			if (textStays) {
+				baseJobData.job_description = existing.job_description;
+				baseJobData.company_description = existing.company_description;
+				baseJobData.source_html_stripped = existing.source_html_stripped;
+				jobData = {
+					...jobData,
+					job_description: existing.job_description,
+					ai_chat_extraction: existing.ai_chat_extraction
+				};
+			} else {
+				baseJobData.company_description ??= existing.company_description;
+			}
+			if (hasSkills(existing) && (textStays || !hasSkills(jobData))) {
+				jobData = {
+					...jobData,
+					skills_required: existing.skills_required as string[] | null,
+					skills_preferred: existing.skills_preferred as string[] | null,
+					responsibilities: existing.responsibilities as string[] | null,
+					soft_skills: existing.soft_skills as string[] | null
+				};
+			}
+		}
+
+		// The address follows the posting: a repost has a new one, and a row
+		// another company's job was written over still has that job's. Not of a
+		// job they applied to: that is where they applied. Nor to another board.
+		const mayMove =
+			cameAcross && !fromFeed && !appliedTo && existing.job_platform_id === numericPlatformId;
+		const newId = mayMove ? postingId(normalizedUrl) : null;
+		const movedTo = newId && newId !== postingId(existing.source_url) ? normalizedUrl : null;
+
 		// Detect changes before updating
 		const changes: UpsertResult['changes'] = {};
 
@@ -378,6 +629,7 @@ export async function upsertJob(
 			.set({
 				...baseJobData,
 				...multiSelectData,
+				...(movedTo ? { source_url: movedTo } : {}),
 				job_poster: effectiveJobPoster,
 				status: effectiveStatus,
 				skills_required: jobData.skills_required,
@@ -424,16 +676,7 @@ export async function upsertJob(
 
 		// Record who imported this job
 		if (importedByProfileId) {
-			await db
-				.insert(job_importers)
-				.values({
-					job_id: existing.id,
-					profile_id: importedByProfileId
-				})
-				.onConflictDoNothing({
-					target: [job_importers.job_id, job_importers.profile_id]
-				});
-			await triggerMatchForImport(importedByProfileId, existing.id);
+			await recordImport(existing.id, importedByProfileId);
 		}
 
 		log(`      💾 Updated job #${existing.id}`);
@@ -467,11 +710,7 @@ export async function upsertJob(
 
 		// Record who imported this job
 		if (importedByProfileId) {
-			await db.insert(job_importers).values({
-				job_id: newJob.id,
-				profile_id: importedByProfileId
-			});
-			await triggerMatchForImport(importedByProfileId, newJob.id);
+			await recordImport(newJob.id, importedByProfileId);
 		}
 
 		log(`      💾 Created job #${newJob.id}`);

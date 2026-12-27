@@ -113,6 +113,8 @@ const FLAG_USES: Record<string, string> = {
 		'tells the two-step sign-in card whether the account itself holds rights',
 	'(auth)/oauth/authorize/+page.server.ts':
 		'refuses to connect an app for an admin who has the account open',
+	'(auth)/connect-device/+page.server.ts':
+		'refuses to connect a device for an admin who has the account open',
 	'(auth)/accept-terms/+page.server.ts':
 		'an admin with an account open is not asked to accept its terms for it',
 	'(auth)/signup/invite/+page.server.ts': 'gives a new account the flags its invitation carries',

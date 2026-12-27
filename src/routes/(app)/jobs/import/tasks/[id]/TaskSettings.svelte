@@ -33,16 +33,23 @@
 	// Delete task
 	let isDeleting = $state(false);
 	let showDeleteConfirm = $state(false);
+	let deleteError = $state('');
 
 	async function deleteTask() {
 		isDeleting = true;
+		deleteError = '';
 		try {
 			const res = await fetch(`/api/import-tasks/${taskId}`, {
 				method: 'DELETE'
 			});
 			if (res.ok) {
 				goto(resolve('jobs/import/tasks'));
+				return;
 			}
+			const answer = await res.json().catch(() => null);
+			deleteError = answer?.message ?? 'Deleting did not work. Please try again.';
+		} catch {
+			deleteError = 'Deleting did not work. Please try again.';
 		} finally {
 			isDeleting = false;
 		}
@@ -94,6 +101,9 @@
 							</button>
 						</div>
 					</div>
+					{#if deleteError}
+						<p role="alert" class="mt-2 text-sm text-red-500">{deleteError}</p>
+					{/if}
 				{:else}
 					<button
 						onclick={() => (showDeleteConfirm = true)}

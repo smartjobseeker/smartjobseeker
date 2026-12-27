@@ -50,8 +50,8 @@
  * **Create the text itself.** These verbs reach a row that exists and do
  * nothing else. Starting one is a separate verb, in
  * `text-create-capabilities.ts`, which names the row (a title, a letter's type,
- * a question as the employer asked it) and leaves the text empty, so the words
- * still arrive here, as a version somebody takes. Proposing versions of things
+ * a question as the employer asked it) and may carry its first text, recorded
+ * as a version by the same rules as here. Proposing versions of things
  * nobody asked for is how a timeline fills with work nobody wanted, and the
  * guard against it is the duplicate check on the create rather than the
  * absence of one.

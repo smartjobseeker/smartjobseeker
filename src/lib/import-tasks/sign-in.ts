@@ -57,8 +57,8 @@ export function toLoginMode(value: unknown): LoginMode {
  *
  * "manual" costs nothing when the browser is already signed in — the login
  * phase checks that first and walks straight past — and when it is not, the
- * first run stops and asks, which is the only moment the user can actually be
- * taught what this site needs.
+ * task page asks for it ahead of the first run (`signInStep`), and a run that
+ * starts anyway stops and asks.
  */
 export function defaultLoginMode(hasSignInPage: boolean): LoginMode {
 	return hasSignInPage ? 'manual' : 'none';
@@ -133,9 +133,72 @@ export function explainMissingSignInPage(
 /**
  * What the add form says about a site it already knows needs a sign-in. A
  * statement rather than a control: at add time the user has no credentials to
- * hand and no reason to choose, and the task page is the very next screen.
+ * hand and no reason to choose, and the task page, which is the very next
+ * screen, offers the sign-in itself (`signInStep`).
  */
 export function signInNoticeForNewTask(platformName?: string | null): string {
 	const site = platformName?.trim() || 'This site';
-	return `${site} asks you to sign in. The first run stops at the sign-in page so you can sign in yourself, and the browser stays signed in after that.`;
+	return `${site} asks you to sign in. Once the task is added, its page lets you do that before the first run, and your browser stays signed in after that.`;
+}
+
+/**
+ * Whether to ask for a sign-in ahead of the next run: `now`, `after_device`
+ * when a device has to be connected first, or null for no need to.
+ *
+ * It asks and never blocks: sessions expire, and what we know of them is only
+ * what the last run found, so Start stays available either way.
+ */
+export type SignInStep = 'now' | 'after_device' | null;
+
+export function signInStep(input: {
+	mode: LoginMode;
+	hasSignInPage: boolean;
+	/** The task runs in the browser on the user's device. */
+	usesDevice: boolean;
+	/** The device it would run on: the task's own, else the one connected. */
+	deviceId: number | null;
+	deviceConnected: boolean;
+	/** Where this profile is known to be signed in to the site. */
+	signedInDevices: readonly number[];
+}): SignInStep {
+	if (!input.usesDevice || !signInApplies(input.mode, input.hasSignInPage)) return null;
+	const signedIn =
+		input.deviceId === null
+			? input.signedInDevices.length > 0
+			: input.signedInDevices.includes(input.deviceId);
+	if (signedIn) return null;
+	return input.deviceConnected ? 'now' : 'after_device';
+}
+
+/** What the task's page says when `signInStep` asks for a sign-in. */
+export function signInStepCopy(input: {
+	platformName?: string | null;
+	hasRun: boolean;
+	scheduled: boolean;
+	/** The sign-in page was just opened for them. */
+	opened: boolean;
+	/** The device runs the desktop app, whose browser only opens from the app itself. */
+	desktopApp?: boolean;
+}): { title: string; detail: string } {
+	const site = input.platformName?.trim() || 'this site';
+	const title = `Sign in to ${site} before the ${input.hasRun ? 'next' : 'first'} run`;
+	if (input.opened) {
+		return {
+			title,
+			detail: `${site[0].toUpperCase()}${site.slice(1)}'s sign-in page is open in your browser. Once you're signed in there, close Browser View and press Start.`
+		};
+	}
+	const otherwise = input.scheduled
+		? "If you don't, a scheduled run fails at the sign-in page: it can't wait for you."
+		: "If you don't, the run stops at the sign-in page and waits for you.";
+	if (input.desktopApp) {
+		return {
+			title,
+			detail: `Choose "Open Browser" in the desktop app and sign in to ${site} there. That browser stays signed in for later runs, and your password never leaves your device. ${otherwise}`
+		};
+	}
+	return {
+		title,
+		detail: `Imports use the browser on your device, which stays signed in for later runs. Your password never leaves it. ${otherwise}`
+	};
 }

@@ -204,8 +204,21 @@ describe('assistant modes', () => {
 		await b.page.setViewportSize({ width: 390, height: 800 });
 		await b.page.goto('/home');
 		await b.page.waitForLoadState('networkidle');
+		// Its button comes with the menu: above the menu's own, clear of the links.
+		const ask = b.page.getByRole('button', { name: 'Ask your assistant' });
+		expect(await ask.count()).toBe(0);
 		await b.page.getByRole('button', { name: 'Open menu' }).click();
-		await b.page.getByRole('button', { name: 'Ask your assistant' }).click();
+		const askBox = await box(ask);
+		const closeMenu = b.page.locator('button[aria-label="Close menu"].rounded-full');
+		expect(askBox.y + askBox.height).toBeLessThan((await box(closeMenu)).y);
+		expect(askBox.x).toBeGreaterThan((await box(b.page.locator('aside:has(nav)'))).width);
+
+		// The menu's button closes it again, and says so.
+		expect(await closeMenu.locator('svg').getAttribute('data-icon')).toBe('xmark');
+		await closeMenu.click();
+		await ask.waitFor({ state: 'detached' });
+		await b.page.getByRole('button', { name: 'Open menu' }).click();
+		await ask.click();
 		await panel.waitFor();
 		expect(await box(panel)).toEqual({ x: 0, y: 0, width: 390, height: 800 });
 		expect(await panel.getByRole('button', { name: 'Focus on the chat' }).count()).toBe(0);
@@ -215,5 +228,28 @@ describe('assistant modes', () => {
 		await panel.getByRole('link', { name: 'your skills' }).click();
 		await b.page.waitForURL('**/profile/skills');
 		await panel.waitFor({ state: 'detached' });
+	});
+
+	it('keeps a feedback draft clear of the menu button on a phone', async () => {
+		await b.page.setViewportSize({ width: 390, height: 800 });
+		await b.page.goto('/home');
+		await b.page.waitForLoadState('networkidle');
+		const menu = b.page.getByRole('button', { name: 'Open menu' });
+		await menu.click();
+		await b.page.getByRole('button', { name: 'Send Feedback' }).click();
+		await b.page.locator('textarea').first().fill('half a thought');
+		await b.page
+			.getByRole('button', { name: 'Minimize feedback' })
+			.first()
+			.click({
+				position: { x: 5, y: 100 }
+			});
+
+		const draft = b.page.getByRole('button', { name: 'Restore feedback draft' });
+		await draft.waitFor();
+		const draftBox = await box(draft);
+		expect(draftBox.y + draftBox.height).toBeLessThan((await box(menu)).y);
+		await menu.click();
+		expect(await draft.isVisible()).toBe(false);
 	});
 });

@@ -22,6 +22,8 @@ export interface PreferredDevice {
 	ownerLabel: string | null;
 	/** Nobody but the device's owner is given its browser. */
 	ownerOnly?: boolean;
+	/** It runs the desktop app, where only its own user can open the browser. */
+	desktop?: boolean;
 }
 
 export function desktopStatus(data: () => PageData, searchTask: () => PageData['searchTask']) {

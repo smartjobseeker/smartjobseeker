@@ -20,7 +20,11 @@ import {
 import { importProfileFromJson } from '#lib/server/profile/import-profile-json.ts';
 import { exportProfile } from '#lib/server/profile/export.ts';
 import { profileQuotaFailure } from '#lib/server/profile/quota.ts';
+import { getBalance, outOfCreditsMessage } from '#lib/server/billing/credits.ts';
 import type { ExportedProfile } from '#lib/server/profile/export-profile-json.ts';
+
+/** What reading a CV costs, as /api/resume/parse asks. */
+const RESUME_PARSE_CREDITS = 3;
 
 export const load: PageServerLoad = async ({ parent }) => {
 	await parent();
@@ -93,6 +97,13 @@ export const actions: Actions = {
 		// The CV is kept as the profile's source, so it counts against storage.
 		const full = await storageQuotaFailure(user.id, file.size);
 		if (full) return full;
+
+		// Not `requireCredits`, which answers with an error page: the form shows
+		// this, and a profile can still be made by hand. JSON, above, is free.
+		const balance = await getBalance(user.id);
+		if (balance.available < RESUME_PARSE_CREDITS) {
+			return fail(403, { error: outOfCreditsMessage(balance) });
+		}
 
 		let fileId: string | undefined;
 

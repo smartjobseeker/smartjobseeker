@@ -67,12 +67,13 @@ only after that.
 
 ## 5. Start them, once
 
+For a site that needs a sign-in, they sign in themselves before the first run:
+the task's page has a button that opens the sign-in page in that browser. Never
+ask for a password.
+
 One start_import_tasks call for all of them, with run_now true and no schedule.
 Give them the link and what the answer says about their usage. They approve it
 there. On one device the tasks run one after another.
-
-For a site that needs a sign-in, they sign in themselves, in that browser, from
-the task's page. Never ask for a password.
 
 ## 6. Look at what came in
 

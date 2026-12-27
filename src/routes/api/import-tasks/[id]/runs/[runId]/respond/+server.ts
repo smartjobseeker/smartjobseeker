@@ -4,6 +4,7 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and } from 'drizzle-orm';
 import { search_tasks, search_task_runs } from '#lib/server/db/schema.ts';
 import { requireAuth, parseIntParam } from '#lib/server/utils/api-helpers.ts';
+import { requestRunStop } from '#lib/server/import-tasks/stop-run.ts';
 
 /**
  * Valid user responses for scraper feedback
@@ -74,23 +75,11 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 	// Update the run with the user's response
 	await db
 		.update(search_task_runs)
-		.set({
-			user_response: response,
-			// If cancelling, also update status immediately
-			...(response === 'cancel' ? { status: 'cancelled' } : {})
-		})
+		.set({ user_response: response })
 		.where(eq(search_task_runs.id, runId));
 
-	// If cancelling, also update the search_tasks table
-	if (response === 'cancel') {
-		await db
-			.update(search_tasks)
-			.set({
-				status: 'cancelled',
-				status_message: 'Cancelled by user'
-			})
-			.where(eq(search_tasks.id, searchTaskId));
-	}
+	// The same as Stop: the worker ends the run, and charges it as stopped.
+	if (response === 'cancel') await requestRunStop(runId);
 
 	return json({
 		success: true,

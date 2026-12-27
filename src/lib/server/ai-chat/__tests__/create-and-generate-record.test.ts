@@ -7,9 +7,12 @@
  * spend or credit check runs, and the model is a mock that returns a fixed
  * answer and usage.
  */
+import { CreditHoldError } from '#lib/server/llm/credit-hold.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { inserts, updates, mockGenerate } = vi.hoisted(() => ({
+const { inserts, updates, mockGenerate, holds, owner } = vi.hoisted(() => ({
+	holds: [] as (string | null)[],
+	owner: { user_id: null as string | null },
 	inserts: [] as Record<string, unknown>[],
 	updates: [] as Record<string, unknown>[],
 	mockGenerate: vi.fn()
@@ -18,7 +21,7 @@ const { inserts, updates, mockGenerate } = vi.hoisted(() => ({
 vi.mock('#lib/server/db/index.ts', () => ({
 	db: {
 		query: {
-			profiles: { findFirst: vi.fn().mockResolvedValue({ user_id: null }) },
+			profiles: { findFirst: async () => owner },
 			ai_chats: {
 				findFirst: vi.fn().mockResolvedValue({
 					id: 7,
@@ -59,6 +62,22 @@ vi.mock('#lib/server/llm/index.ts', async (importOriginal) => ({
 	generateChatCompletionTracked: mockGenerate
 }));
 
+vi.mock('#lib/server/llm/credit-hold.ts', async (original) => ({
+	...(await original<typeof import('#lib/server/llm/credit-hold.ts')>()),
+	withCreditHold: (userId: string | null, call: () => unknown) => {
+		holds.push(userId);
+		return call();
+	}
+}));
+vi.mock('#lib/server/account/spend-eligibility.ts', () => ({
+	getSpendEligibility: async () => ({ allowed: true })
+}));
+vi.mock('#lib/server/billing/credits.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/billing/credits.ts')>()),
+	getBalance: async () => ({ available: 100 }),
+	chargeCredits: async () => undefined
+}));
+
 import { createAndGenerateAiChat } from '../utils';
 import { promptTemplates } from '../prompt-templates';
 import { promptFingerprint } from '../prompt-fingerprint';
@@ -68,6 +87,8 @@ describe('createAndGenerateAiChat: the record of the call', () => {
 	beforeEach(() => {
 		inserts.length = 0;
 		updates.length = 0;
+		holds.length = 0;
+		owner.user_id = null;
 		mockGenerate.mockReset().mockResolvedValue({
 			content: 'short',
 			usage: {
@@ -82,6 +103,19 @@ describe('createAndGenerateAiChat: the record of the call', () => {
 
 	const run = () =>
 		createAndGenerateAiChat(1, 'compact_job_description', { jobDescription: 'A long posting' });
+
+	it("runs under a hold on the owner's credits, and under none when the house pays", async () => {
+		owner.user_id = 'u1';
+		await run();
+		await createAndGenerateAiChat(
+			1,
+			'compact_job_description',
+			{ jobDescription: 'A long posting' },
+			undefined,
+			{ charge: false }
+		);
+		expect(holds).toEqual(['u1', null]);
+	});
 
 	it('stores the prompt key and the fingerprint of the template that ran', async () => {
 		const result = await run();
@@ -177,5 +211,15 @@ describe('createAndGenerateAiChat: the record of the call', () => {
 		expect(result.success).toBe(false);
 		const failed = updates.find((u) => 'error' in u);
 		expect(failed).toMatchObject({ reasoning_tokens: 8000, duration_ms: expect.any(Number) });
+	});
+
+	it('says it as it is when no credits came free, and hands on the error', async () => {
+		mockGenerate.mockReset().mockRejectedValue(new CreditHoldError());
+		const result = await run();
+		expect(result).toMatchObject({
+			success: false,
+			message: expect.stringMatching(/^Too much is running at once/),
+			cause: expect.any(CreditHoldError)
+		});
 	});
 });

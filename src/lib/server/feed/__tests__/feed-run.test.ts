@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 	charge: vi.fn(),
 	spendBlock: vi.fn(),
 	shouldAbort: vi.fn(),
+	byOwner: true,
 	updateRunStatus: vi.fn(),
 	itemCompleted: vi.fn(),
 	itemError: vi.fn(),
@@ -39,6 +40,10 @@ vi.mock('#lib/server/db/index.ts', async () => {
 	};
 	return { and, eq, inArray, sql, dbDirect, db: dbDirect };
 });
+vi.mock('#lib/server/import-tasks/stop-run.ts', () => ({
+	stoppedByItsOwner: async () => mocks.byOwner,
+	stoppedMessage: async (_runId: number, byUser: string) => byUser
+}));
 vi.mock('#lib/server/jobs/parse-job-description.ts', () => ({
 	parseJobDescriptionResult: mocks.parse
 }));
@@ -153,7 +158,8 @@ describe('a posting the model cannot read', () => {
 			status_message: "1 job imported, then stopped: You've used up your plan for this month.",
 			last_run_jobs_found: 1
 		});
-		expect(mocks.charge).not.toHaveBeenCalled();
+		// The base with the job: it ended on the person's side, not on ours.
+		expect(mocks.charge.mock.calls.map((call) => call[1])).toEqual([FEED_IMPORT_BASE_CREDITS + 1]);
 	});
 });
 
@@ -168,6 +174,33 @@ describe('stopping a feed run', () => {
 		await expect(runFeedImport(ctx)).rejects.toThrow('cancelled');
 
 		expect(lastStatus()).toMatchObject({ status: 'running' });
+		// Stopped at the very end, it still brought in three jobs.
+		expect(mocks.charge).toHaveBeenCalledOnce();
+		expect(mocks.charge.mock.calls[0][1]).toBe(FEED_IMPORT_BASE_CREDITS + 3);
+	});
+
+	it('charges nothing when it had brought in nothing yet', async () => {
+		mocks.shouldAbort.mockResolvedValue(true);
+		await expect(runFeedImport(ctx)).rejects.toThrow('cancelled');
 		expect(mocks.charge).not.toHaveBeenCalled();
+	});
+});
+
+describe('what a feed run that ends early costs', () => {
+	it('is the jobs alone when somebody else stopped it', async () => {
+		mocks.byOwner = false;
+		mocks.shouldAbort.mockResolvedValueOnce(false).mockResolvedValue(true);
+		await expect(runFeedImport(ctx)).rejects.toThrow('cancelled');
+		mocks.byOwner = true;
+		expect(mocks.charge.mock.calls.map((call) => call[1])).toEqual([1]);
+	});
+
+	it('is the jobs alone when the provider stopped it', async () => {
+		const cause = new LLMQuotaExceededError('no balance', 'groq', 'model');
+		mocks.parse
+			.mockResolvedValueOnce(READ)
+			.mockResolvedValue({ parsed: null, failure: { message: 'failed', cause } });
+		await expect(runFeedImport(ctx)).rejects.toThrow();
+		expect(mocks.charge.mock.calls.map((call) => call[1])).toEqual([1]);
 	});
 });

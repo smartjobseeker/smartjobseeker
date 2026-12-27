@@ -27,6 +27,10 @@
  * derives the same key, whose hash `api_keys` already holds under a unique
  * index, and the insert is refused. Spending the token is the key existing.
  *
+ * A key can be deleted, though, and its row went with it, so the token worked
+ * again for what was left of its hour (SEC-040). So a spent nonce is also
+ * remembered in Redis for as long as its token could be traded.
+ *
  * The cost of deriving is that whoever holds both `SJS_AUTH_SECRET` and a
  * token can compute the key. That secret already signs every session cookie,
  * so its holder can be anyone they like here; it adds nothing to lose.
@@ -53,6 +57,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { getEnv } from '#lib/tools/get-env.ts';
 import { API_KEY_PREFIX, insertApiKey } from '#lib/server/auth/api-key.ts';
+import { failOpen } from '#lib/server/queue/redis-fail-open.ts';
 import { verifyMcpKeyById } from './keys.ts';
 
 /**
@@ -143,6 +148,37 @@ function isUniqueViolation(err: unknown): boolean {
 	return e?.code === '23505' || e?.cause?.code === '23505';
 }
 
+/**
+ * Make the device key a signed grant leads to, or null when the grant was
+ * spent before. `lifetimeMs` is how long such a grant can be traded.
+ *
+ * Without Redis only the key's row stands in the way, as described above.
+ */
+export async function createDerivedKey(
+	grant: { userId: string; name: string; nonce: string },
+	lifetimeMs: number
+): Promise<{ id: number; key: string } | null> {
+	const spent = `device-grant:spent:${grant.nonce}`;
+	const seen = await failOpen('[Device grant] lookup', 'going by the key alone', (redis) =>
+		redis.exists(spent)
+	);
+	if (seen) return null;
+
+	let created: { id: number; key: string };
+	try {
+		created = await insertApiKey(grant.userId, grant.name, deviceKeyFor(grant.nonce));
+	} catch (err) {
+		if (isUniqueViolation(err)) return null;
+		throw err;
+	}
+	// After the insert, so a trade that failed for another reason can be tried
+	// again. Two at once are told apart by the unique index.
+	await failOpen('[Device grant] remembering', 'going by the key alone', (redis) =>
+		redis.set(spent, '1', 'PX', lifetimeMs)
+	);
+	return created;
+}
+
 /** Trade a token for a device key, once. */
 export async function redeemEnrolToken(token: string, nowMs = Date.now()): Promise<Redeemed> {
 	const grant = verifyEnrolGrant(token, nowMs);
@@ -174,19 +210,15 @@ export async function redeemEnrolToken(token: string, nowMs = Date.now()): Promi
 		};
 	}
 
-	try {
-		const created = await insertApiKey(grant.userId, grant.name, deviceKeyFor(grant.nonce));
-		return { ok: true, apiKeyId: created.id, key: created.key, name: grant.name };
-	} catch (err) {
-		if (isUniqueViolation(err)) {
-			return {
-				ok: false,
-				status: 409,
-				error:
-					'This enrolment token was already used. A device that lost the key it was ' +
-					'given needs a new token, or the key from the My Devices page.'
-			};
-		}
-		throw err;
+	const created = await createDerivedKey(grant, ENROL_MAX_AGE_MS);
+	if (!created) {
+		return {
+			ok: false,
+			status: 409,
+			error:
+				'This enrolment token was already used. A device that lost the key it was ' +
+				'given needs a new token, or the key from the My Devices page.'
+		};
 	}
+	return { ok: true, apiKeyId: created.id, key: created.key, name: grant.name };
 }

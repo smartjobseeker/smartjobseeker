@@ -16,7 +16,8 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { resolve } from 'node:path';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { describeDb, openScratch, urlFor } from '#lib/test-utils/scratch-db.ts';
 
 // oss's test setup mocks the database and the environment for every test;
 // this one runs against a real database, so it takes both back.
@@ -24,24 +25,6 @@ vi.unmock('#lib/server/db/index.ts');
 vi.unmock('#lib/tools/get-env.ts');
 
 const SCRATCH = 'sjs_test_put_versions_back';
-const baseUrl = process.env.SJS_POSTGRES_URL_HOST;
-const urlFor = (database: string) => {
-	const u = new URL(baseUrl!);
-	u.pathname = `/${database}`;
-	return u.toString();
-};
-
-async function reachable(url: string) {
-	const probe = new pg.Client({ connectionString: url });
-	try {
-		await probe.connect();
-	} catch {
-		return false;
-	}
-	await probe.end();
-	return true;
-}
-const describeDb = baseUrl && (await reachable(urlFor('postgres'))) ? describe : describe.skip;
 
 describeDb('the versions a failed turn was to replace', () => {
 	let admin: pg.Client;
@@ -50,10 +33,7 @@ describeDb('the versions a failed turn was to replace', () => {
 	let letter: number;
 
 	beforeAll(async () => {
-		admin = new pg.Client({ connectionString: urlFor('postgres') });
-		await admin.connect();
-		await admin.query(`DROP DATABASE IF EXISTS ${SCRATCH} WITH (FORCE)`);
-		await admin.query(`CREATE DATABASE ${SCRATCH}`);
+		admin = await openScratch(SCRATCH);
 		client = new pg.Client({ connectionString: urlFor(SCRATCH) });
 		await client.connect();
 		await migrate(drizzle(client), {

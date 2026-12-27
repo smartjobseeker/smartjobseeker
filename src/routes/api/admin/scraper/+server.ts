@@ -17,6 +17,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { cancelWaitingRun } from '#lib/server/import-tasks/cancel-waiting.ts';
+import { requestRunStop, STOPPED_BY_STAFF } from '#lib/server/import-tasks/stop-run.ts';
 import { searchTaskDisplayName } from '#lib/format.ts';
 import {
 	addScrapeJob,
@@ -342,7 +343,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 				if (run.status !== 'stopping') {
 					await db
 						.update(search_task_runs)
-						.set({ status: 'stopping' })
+						.set({ status: 'stopping', error_message: STOPPED_BY_STAFF })
 						.where(eq(search_task_runs.id, run.id));
 				}
 				await db
@@ -463,10 +464,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			return json({ status: 'not_found' });
 		}
 
-		await db
-			.update(search_task_runs)
-			.set({ status: 'stopping' })
-			.where(eq(search_task_runs.id, runningRun.id));
+		await requestRunStop(runningRun.id, STOPPED_BY_STAFF);
 
 		await db
 			.update(search_tasks)

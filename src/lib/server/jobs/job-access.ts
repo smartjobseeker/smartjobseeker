@@ -1,8 +1,10 @@
 /**
  * Who may see a job.
  *
- * `jobs` holds one row per posting, however many profiles it reached. That is
- * how postings are stored. It does not decide who sees one. A profile sees a
+ * `jobs` holds one row per feed posting, however many profiles it reached, and
+ * for a posting a browser read one row per profile that read it (since
+ * 2026-12-27, `upsert-job.ts`; before that, two profiles could share one).
+ * That is how postings are stored. It does not decide who sees one. A profile sees a
  * job when it **holds** it: it has a `job_importers` row for it (its own
  * search read the posting, its feed task or the nightly pick brought it in,
  * or the person typed it in), or it applied to it.

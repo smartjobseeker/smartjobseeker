@@ -1,0 +1,1 @@
+ALTER TABLE "credit_balances" ADD COLUMN "credits_carried" integer DEFAULT 0 NOT NULL;

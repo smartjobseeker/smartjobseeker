@@ -317,6 +317,16 @@ export interface CapabilityDef {
 	 */
 	waitingRequests?: 'merge' | 'replace';
 	/**
+	 * For an `add_*`: whether a new request asks for the same new entry as one
+	 * already waiting, given the fields of both. The new one then takes its place
+	 * and keeps the fields it was not sent, as an edit does.
+	 *
+	 * Absent, every add is an entry of its own: two of them on one profile are two
+	 * new rows. Set where the second could never be applied after the first, so a
+	 * second card is a revision and not a second row.
+	 */
+	revisesWaiting?(fields: Record<string, unknown>, waiting: Record<string, unknown>): boolean;
+	/**
 	 * How much friction one write of this capability earns, where the generic
 	 * grading gets it wrong. Return null to fall through to it.
 	 *

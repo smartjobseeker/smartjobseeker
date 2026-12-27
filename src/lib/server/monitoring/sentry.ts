@@ -6,6 +6,10 @@
  */
 
 import * as Sentry from '@sentry/sveltekit';
+import {
+	eventWithoutAddressSecrets,
+	withoutConsoleLines
+} from '#lib/monitoring/address-secrets.ts';
 import { environmentForHost } from '#lib/monitoring/environment.ts';
 import { isFrameworkClientError } from '#lib/monitoring/sentry-filters.ts';
 import { withoutQuotedAnswer, withoutQuotedAnswers } from './quoted-answers';
@@ -42,6 +46,7 @@ export function initSentry(component: ProcessComponent) {
 		// is what somebody typed, a password or a letter. Nor a frame's variables,
 		// which hold the same once `includeLocalVariables` is ever turned on.
 		dataCollection: { userInfo: false, httpBodies: [], stackFrameVariables: false },
+		beforeBreadcrumb: withoutConsoleLines,
 		beforeSend(event) {
 			const value = event.exception?.values?.[0]?.value;
 			if (isFrameworkClientError(value)) return null;
@@ -56,7 +61,7 @@ export function initSentry(component: ProcessComponent) {
 			event.breadcrumbs = withoutQuotedAnswers(event.breadcrumbs);
 			event.contexts = withoutQuotedAnswers(event.contexts);
 			event.extra = withoutQuotedAnswers(event.extra);
-			return event;
+			return eventWithoutAddressSecrets(event);
 		}
 	});
 

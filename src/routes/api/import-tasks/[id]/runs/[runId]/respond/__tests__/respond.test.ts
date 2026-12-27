@@ -43,6 +43,9 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 	}
 }));
 
+// Cancelling goes through this: cancel.test.ts.
+vi.mock('#lib/server/import-tasks/stop-run.ts', () => ({ requestRunStop: vi.fn() }));
+
 import { POST } from '../+server';
 
 function createEvent(
@@ -159,37 +162,5 @@ describe('POST /api/import-tasks/[id]/runs/[runId]/respond', () => {
 		const data = await res.json();
 		expect(data.success).toBe(true);
 		expect(data.response).toBe('skip');
-	});
-
-	it("cancels run and job search on 'cancel'", async () => {
-		mockSearchTasksFindFirst.mockResolvedValueOnce({
-			id: 1,
-			profile: { user_id: 'user-1' }
-		});
-		mockRunsFindFirst.mockResolvedValueOnce({ id: 10, status: 'running' });
-
-		const res = await POST(createEvent({ response: 'cancel' }));
-		const data = await res.json();
-		expect(data.success).toBe(true);
-		expect(data.message).toBe('Run cancelled');
-
-		// Both run and search task should be updated
-		expect(mockUpdateFn).toHaveBeenCalledTimes(2);
-
-		// First call: update the run
-		expect(mockUpdateSet).toHaveBeenCalledWith(
-			expect.objectContaining({
-				user_response: 'cancel',
-				status: 'cancelled'
-			})
-		);
-
-		// Second call: update the search task
-		expect(mockUpdateSet).toHaveBeenCalledWith(
-			expect.objectContaining({
-				status: 'cancelled',
-				status_message: 'Cancelled by user'
-			})
-		);
 	});
 });

@@ -17,6 +17,7 @@ import {
 	writingFallback,
 	z
 } from '#lib/server/llm/index.ts';
+import { CreditHoldError } from '#lib/server/llm/credit-hold.ts';
 import { getSchemaForPrompt } from '#lib/server/schemas/ai-prompt-schemas.ts';
 import { describeSpendBlock, getSpendEligibility } from '#lib/server/account/spend-eligibility.ts';
 import {
@@ -441,6 +442,8 @@ async function generateAiChat(
 ): Promise<{
 	success: boolean;
 	message: string;
+	/** The error itself, where a caller treats it apart (CreditHoldError). */
+	cause?: unknown;
 	aiChat?: {
 		id: number;
 		profile_id: number;
@@ -582,6 +585,11 @@ async function generateAiChat(
 		// Re-throw fatal LLM errors so they can abort scraping
 		if (isFatalLLMError(error)) {
 			throw error;
+		}
+
+		// Already written for the person who asked, and the matcher tells it apart.
+		if (error instanceof CreditHoldError) {
+			return { success: false, message: error.message, cause: error };
 		}
 
 		// The model answering in an unusable shape is a retryable hiccup, not

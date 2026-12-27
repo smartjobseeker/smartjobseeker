@@ -6,12 +6,15 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 const state = vi.hoisted(() => ({
 	updates: [] as { table: string; values: Record<string, unknown>; params: unknown[] }[],
 	stopped: [] as { taskId: number }[],
-	message: null as string | null
+	message: null as string | null,
+	run: null as Record<string, unknown> | null
 }));
 
 vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: {
-		query: { search_task_runs: { findFirst: async () => ({ error_message: state.message }) } },
+		query: {
+			search_task_runs: { findFirst: async () => state.run ?? { error_message: state.message } }
+		},
 		update: (table: never) => ({
 			set: (values: Record<string, unknown>) => ({
 				where: (where: SQL) => {
@@ -25,9 +28,12 @@ vi.mock('#lib/server/db/index.ts', () => ({
 }));
 
 import {
+	FORCE_STOPPED,
 	requestRunStop,
 	STOPPED_BY_DEVICE_OWNER,
+	STOPPED_BY_STAFF,
 	STOPPED_NO_ACCESS,
+	stoppedByItsOwner,
 	stoppedMessage
 } from './stop-run';
 
@@ -35,6 +41,7 @@ beforeEach(() => {
 	state.updates = [];
 	state.stopped = [{ taskId: 5 }];
 	state.message = null;
+	state.run = null;
 });
 
 it('asks the run to stop, for the worker to end it', async () => {
@@ -59,10 +66,22 @@ it('leaves a run alone that has ended, and its task', async () => {
 });
 
 it('keeps the reason for the final message, and nothing else that stood there', async () => {
-	for (const reason of [STOPPED_BY_DEVICE_OWNER, STOPPED_NO_ACCESS]) {
+	for (const reason of [STOPPED_BY_DEVICE_OWNER, STOPPED_NO_ACCESS, STOPPED_BY_STAFF]) {
 		state.message = reason;
 		expect(await stoppedMessage(70, 'Cancelled by user')).toBe(reason);
 	}
 	state.message = 'an older error';
 	expect(await stoppedMessage(70, 'Cancelled by user')).toBe('Cancelled by user');
+});
+
+it.each([
+	['Stop', 'stopping', null, true],
+	['Force stop', 'cancelled', FORCE_STOPPED, true],
+	['the device’s owner', 'stopping', STOPPED_BY_DEVICE_OWNER, false],
+	['staff', 'stopping', STOPPED_BY_STAFF, false],
+	['staff, and forced after', 'cancelled', STOPPED_BY_STAFF, false],
+	['a restart', 'running', null, false]
+])('tells the person’s own stop: %s', async (_what, status, error_message, own) => {
+	state.run = { status, error_message };
+	expect(await stoppedByItsOwner(70)).toBe(own);
 });

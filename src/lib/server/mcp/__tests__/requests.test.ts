@@ -98,6 +98,13 @@ vi.mock('#lib/server/ai-chat/capabilities.ts', () => ({
 			beforeImage: () => {},
 			waitingRequests: 'replace'
 		},
+		// An add that can tell it is the same new row, asked for again.
+		add_letter: {
+			title: 'Start a new letter',
+			beforeImage: () => {},
+			revisesWaiting: (fields: Record<string, unknown>, waiting: Record<string, unknown>) =>
+				fields.letter_type === waiting.letter_type
+		},
 		add_work_experience_technology: { title: 'Add a role technology', parent }
 	},
 	// The real comparison is canonical JSON per key; plain JSON is enough here.
@@ -209,6 +216,13 @@ describe('approveRequest', () => {
 		const outcome = await approveRequest(101, ACTOR);
 
 		expect(outcome).toMatchObject({ ok: false, reason: 'failed' });
+		expect(state.updates.some((u) => u.status === 'pending')).toBe(true);
+	});
+
+	it('puts the request back when the write breaks off, and passes the error on', async () => {
+		executeCapability.mockRejectedValue(new Error('connection lost'));
+
+		await expect(approveRequest(101, ACTOR)).rejects.toThrow('connection lost');
 		expect(state.updates.some((u) => u.status === 'pending')).toBe(true);
 	});
 
@@ -800,6 +814,41 @@ describe('createRequest, with requests already waiting on the entry', () => {
 
 		expect(filed.replaced).toEqual([100]);
 		expect(filed.carried).toEqual([{ id: 100, fields: ['work_experience.title'] }]);
+	});
+
+	it('takes an add that is the same new row as a revision of it', async () => {
+		// "Make it shorter", said before they approved the letter. Two cards would
+		// be one to approve and one that is refused as a duplicate of it.
+		state.rows = [waiting(100, { letter_type: 'cover_letter', letter_text: 'Dear team, …' })];
+
+		const filed = await ask(
+			{ letter_type: 'cover_letter', letter_text: 'Hello' },
+			{ capability: 'add_letter' }
+		);
+
+		expect(filed).toMatchObject({ replaced: [100], carried: [] });
+		expect(state.inserts[0].fields).toEqual({
+			letter_type: 'cover_letter',
+			letter_text: 'Hello'
+		});
+	});
+
+	it('keeps the text of the add it revises when the new one sends none', async () => {
+		state.rows = [waiting(100, { letter_type: 'cover_letter', letter_text: 'Dear team, …' })];
+
+		const filed = await ask({ letter_type: 'cover_letter' }, { capability: 'add_letter' });
+
+		expect(filed.carried).toEqual([{ id: 100, fields: ['letter_text'] }]);
+		expect(state.inserts[0].fields).toMatchObject({ letter_text: 'Dear team, …' });
+	});
+
+	it('leaves an add of another row alone', async () => {
+		state.rows = [waiting(100, { letter_type: 'email', letter_text: 'Hi' })];
+
+		const filed = await ask({ letter_type: 'cover_letter' }, { capability: 'add_letter' });
+
+		expect(filed.replaced).toEqual([]);
+		expect(state.updates).toEqual([]);
 	});
 
 	it('never treats two adds as a draft and its revision', async () => {

@@ -20,6 +20,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { resolve } from 'node:path';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describeDb, openScratch, urlFor } from '#lib/test-utils/scratch-db.ts';
 import type { TaskCondition } from './task-lock.ts';
 
 // oss's test setup mocks the database and the environment for every test;
@@ -33,24 +34,6 @@ vi.mock('#lib/server/queue/scraper-queue.ts', () => ({
 }));
 
 const SCRATCH = 'sjs_test_import_task_lock';
-const baseUrl = process.env.SJS_POSTGRES_URL_HOST;
-const urlFor = (database: string) => {
-	const u = new URL(baseUrl!);
-	u.pathname = `/${database}`;
-	return u.toString();
-};
-
-async function reachable(url: string) {
-	const probe = new pg.Client({ connectionString: url });
-	try {
-		await probe.connect();
-	} catch {
-		return false;
-	}
-	await probe.end();
-	return true;
-}
-const describeDb = baseUrl && (await reachable(urlFor('postgres'))) ? describe : describe.skip;
 
 const PROFILE = 101;
 const TASK = 7;
@@ -66,10 +49,7 @@ describeDb('starting import tasks', () => {
 	let capabilities: typeof import('#lib/server/ai-chat/capabilities.ts').CAPABILITIES;
 
 	beforeAll(async () => {
-		admin = new pg.Client({ connectionString: urlFor('postgres') });
-		await admin.connect();
-		await admin.query(`DROP DATABASE IF EXISTS ${SCRATCH} WITH (FORCE)`);
-		await admin.query(`CREATE DATABASE ${SCRATCH}`);
+		admin = await openScratch(SCRATCH);
 		client = new pg.Client({ connectionString: urlFor(SCRATCH) });
 		await client.connect();
 		await migrate(drizzle(client), {
@@ -162,6 +142,53 @@ describeDb('starting import tasks', () => {
 			);
 			expect(Number(waiting.count)).toBe(1);
 		});
+
+	it.each(['running', 'blocked', 'stopping'])('keeps a task whose run is %s', async (status) => {
+		const { deleteImportTask } = await import('./delete-task.ts');
+		await client.query(
+			`INSERT INTO search_task_runs (search_task_id, status, triggered_by) VALUES ($1, $2, 'user')`,
+			[TASK, status]
+		);
+		expect(await deleteImportTask(TASK)).toMatch(/running|still stopping/);
+		expect(await runs()).toBe(1);
+
+		await client.query(`UPDATE search_task_runs SET status = 'cancelled'`);
+		expect(await deleteImportTask(TASK)).toBeNull();
+		expect(await runs()).toBe(0);
+	});
+
+	it('keeps a task whose run was forced to stop until the worker has ended it', async () => {
+		const { deleteImportTask } = await import('./delete-task.ts');
+		const { FORCE_STOPPED, STOPPED_BY_DEVICE_OWNER, STOP_TIMED_OUT } =
+			await import('./stop-run.ts');
+		const ended = async (message: string) => {
+			await client.query('DELETE FROM search_task_runs');
+			await client.query(
+				`INSERT INTO search_task_runs (search_task_id, status, triggered_by, error_message, finished_at)
+				 VALUES ($1, 'cancelled', 'user', $2, now() - interval '10 seconds')`,
+				[TASK, message]
+			);
+		};
+		// Forced after somebody else's stop, it keeps their reason.
+		for (const message of [STOPPED_BY_DEVICE_OWNER, STOP_TIMED_OUT, FORCE_STOPPED]) {
+			await ended(message);
+			expect(await deleteImportTask(TASK)).toContain('still stopping');
+		}
+		// The worker writes its own end over it, as it charges.
+		await client.query(`UPDATE search_task_runs SET error_message = 'Cancelled by user'`);
+		expect(await deleteImportTask(TASK)).toBeNull();
+	});
+
+	it('does not wait for a worker that never answers a forced stop', async () => {
+		const { deleteImportTask } = await import('./delete-task.ts');
+		const { FORCE_STOPPED } = await import('./stop-run.ts');
+		await client.query(
+			`INSERT INTO search_task_runs (search_task_id, status, triggered_by, error_message, finished_at)
+			 VALUES ($1, 'cancelled', 'user', $2, now() - interval '5 minutes')`,
+			[TASK, FORCE_STOPPED]
+		);
+		expect(await deleteImportTask(TASK)).toBeNull();
+	});
 
 	it('does not start what an edit changed first', async () => {
 		const first = held(tasks.stillDraft);

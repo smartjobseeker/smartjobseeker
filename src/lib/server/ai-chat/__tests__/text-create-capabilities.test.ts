@@ -1,13 +1,11 @@
 /**
  * Tests for the verbs that START a text.
  *
- * The property every one of these is about: a create decides what NAMES the row
- * and nothing else. The version verbs guarantee that a text changes only when a
- * person takes a version from its timeline, and a create that could carry
- * content would walk around that guarantee on the one row where it matters
- * most: a new one, which has no timeline and no diff and would simply BE
- * whatever the agent sent. A suite that only checked "a row was written" would
- * pass just as happily for the implementation that broke it.
+ * The property every one of these is about: a create names the row, and a text
+ * sent with it is only ever a version. It becomes the text when the applicant
+ * approved the card that showed it, or as the draft of an empty letter or
+ * answer. Put on a story or a post directly, it would be a document nobody
+ * read, so there it waits in the timeline.
  *
  * The second thing under test is the split the letter introduced. Two kinds
  * hang off the profile and are named by a title; one hangs off an application
@@ -59,12 +57,22 @@ let textRow: {
 	label: string;
 	applicationId: number | null;
 	committed: string | null;
+	marks?: boolean;
 } | null = null;
 let versionCount = 0;
+/** The content of the version an add made, and whether it is marked final or sent. */
+let versionText: string | null = null;
+let marked: unknown[] = [];
+const recordVersion = vi.fn();
+const setText = vi.fn();
 
 vi.mock('../entity-versions', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../entity-versions')>()),
-	countVersions: () => Promise.resolve(versionCount)
+	countVersions: () => Promise.resolve(versionCount),
+	recordVersion: (...args: unknown[]) => recordVersion(...args),
+	readVersion: (_vt: unknown, _entity: number, id: number) =>
+		Promise.resolve(versionText === null ? null : { id, content: versionText }),
+	summarizeMarks: (_vt: unknown, [id]: number[]) => Promise.resolve(new Map([[id, marked]]))
 }));
 
 vi.mock('#lib/server/applications/profile-applications.ts', () => ({
@@ -102,6 +110,10 @@ vi.mock('#lib/server/texts/profile-texts.ts', async (importOriginal) => {
 				Promise.resolve(
 					textRow && profileId === 12 ? { ...textRow, id, path: `/texts/${kind}/${id}` } : null
 				),
+			setText: (id: number, profileId: number, content: string | null) => {
+				setText(kind, id, profileId, content);
+				return Promise.resolve();
+			},
 			create: {
 				...create,
 				...(create.about
@@ -180,6 +192,11 @@ beforeEach(() => {
 	removed.mockClear();
 	textRow = { id: 77, label: 'Untitled', applicationId: OWNED_APPLICATION, committed: null };
 	versionCount = 0;
+	versionText = null;
+	marked = [];
+	setText.mockClear();
+	recordVersion.mockReset();
+	recordVersion.mockResolvedValue({ id: 900, waiting: false });
 });
 
 describe('which kinds may be started at all', () => {
@@ -249,12 +266,9 @@ describe('which of the two cheat sheets a create starts', () => {
 });
 
 describe('what a create is allowed to decide', () => {
-	it('takes naming fields and offers nowhere to put the text', () => {
-		// The whole design in one assertion. A content field here would make the
-		// first version of every agent-made text invisible to the timeline that is
-		// supposed to gate it. What a create may take is the field its def names,
-		// plus the optional name a choice carries where its choice cannot tell two
-		// rows apart, and nothing else.
+	it('takes the fields that name the row and an optional first text', () => {
+		// The text is never required: an applicant may ask for a letter to be
+		// started and write it themselves.
 		for (const capability of TEXT_CREATE_CAPABILITY_NAMES) {
 			const kind = capability.slice('add_'.length) as (typeof TEXT_CREATE_KIND_NAMES)[number];
 			const create = TEXT_KINDS[kind].create;
@@ -262,7 +276,8 @@ describe('what a create is allowed to decide', () => {
 				create.field,
 				...(create.decides === 'choice' && create.named ? [create.named.field] : []),
 				...(create.about?.kindField ? [create.about.kindField] : []),
-				...(create.about ? [create.about.idField] : [])
+				...(create.about ? [create.about.idField] : []),
+				kind === 'question' ? 'question_answer' : `${kind}_text`
 			];
 			const fields = Object.keys(TEXT_CREATE_CAPABILITIES[capability].fields);
 			expect(fields, capability).toEqual(allowed);
@@ -280,7 +295,8 @@ describe('what a create is allowed to decide', () => {
 		expect(Object.keys(TEXT_CREATE_CAPABILITIES.add_letter.fields)).toEqual([
 			'letter_type',
 			'letter_title',
-			'reply_to_entry_id'
+			'reply_to_entry_id',
+			'letter_text'
 		]);
 		expect(TEXT_CREATE_CAPABILITIES.add_letter.requiredFields).toEqual(['letter_type']);
 	});
@@ -358,7 +374,7 @@ describe('what a create is allowed to decide', () => {
 		expect(note).toContain('77');
 	});
 
-	it('says in the contract that the text comes later', () => {
+	it('says in the contract that without a text the row is empty', () => {
 		for (const capability of TEXT_CREATE_CAPABILITY_NAMES) {
 			const contract = TEXT_CREATE_CAPABILITIES[capability].contract;
 			expect(contract, capability).toContain('created empty');
@@ -633,8 +649,8 @@ describe('starting a question', () => {
 		'Describe a time you shipped something under a deadline you did not set. ' +
 		'Include what you cut to make it, who you told, and what you would do differently now.';
 
-	it('takes the question and nothing to answer it with', () => {
-		expect(Object.keys(add().fields)).toEqual(['question_asked']);
+	it('takes the question, and an answer apart from it', () => {
+		expect(Object.keys(add().fields)).toEqual(['question_asked', 'question_answer']);
 		expect(add().requiredFields).toEqual(['question_asked']);
 	});
 
@@ -665,7 +681,7 @@ describe('starting a question', () => {
 		});
 		expect(add().validate({ question_asked: 'x'.repeat(QUESTION_MAX + 1) }, state)).toEqual({
 			ok: false,
-			error: expect.stringContaining('add_question_version')
+			error: expect.stringContaining('question_answer')
 		});
 	});
 
@@ -742,7 +758,12 @@ describe('what a story is about', () => {
 		stateFor('add_story').then((state) => ({ state, valid: add.validate(fields, state) }));
 
 	it('offers the pair on a story and on no other kind', () => {
-		expect(Object.keys(add.fields)).toEqual(['story_title', 'story_about_kind', 'story_about_id']);
+		expect(Object.keys(add.fields)).toEqual([
+			'story_title',
+			'story_about_kind',
+			'story_about_id',
+			'story_text'
+		]);
 		expect(add.fields.story_about_id).toBe('int');
 		expect(add.requiredFields).toEqual(['story_title']);
 		expect(add.contract).toContain('"story_about_kind" and "story_about_id" are optional');
@@ -833,5 +854,151 @@ describe('what a story is about', () => {
 			story_about_id: 5
 		});
 		expect(valid.ok).toBe(false);
+	});
+});
+
+/**
+ * A create that carries its first text, so that a key that asks first asks once.
+ * It used to take two approvals: an empty row, and then what goes on it.
+ */
+describe('a create that brings its text', () => {
+	const letter = TEXT_CREATE_CAPABILITIES.add_letter;
+	const sheet = TEXT_CREATE_CAPABILITIES.add_cheat_sheet;
+	const LETTER = { letter_type: 'cover_letter', letter_text: '  Dear Sam,\n\nI build APIs.  ' };
+	const TEXT = 'Dear Sam,\n\nI build APIs.';
+	const SHEET = { cheat_sheet_title: 'Notice period', cheat_sheet_text: 'One month.' };
+	const APPROVED = { source: 'mcp' as const, approval: { stored: {} } };
+	const DIRECT = { source: 'mcp' as const };
+
+	it('records it as the version the applicant approved', async () => {
+		textRow = { ...textRow!, marks: true };
+		const made = await letter.apply(APPLICATION, LETTER, {}, ACTOR, APPROVED);
+
+		expect(recordVersion).toHaveBeenCalledWith(TEXT_KINDS.letter.versions, {
+			entityId: 77,
+			content: TEXT,
+			source: 'agent_revision',
+			approved: true
+		});
+		// A letter's text follows its versions, so nothing else writes it.
+		expect(setText).not.toHaveBeenCalled();
+		expect(made).toEqual({
+			id: 77,
+			label: 'Cover letter',
+			path: '/texts/letter/77',
+			version: 900
+		});
+	});
+
+	it('puts an approved text on a kind whose text does not follow its versions', async () => {
+		await sheet.apply(PROFILE, SHEET, {}, ACTOR, APPROVED);
+		expect(setText).toHaveBeenCalledWith('cheat_sheet', 77, 12, 'One month.');
+	});
+
+	it('leaves a text nobody approved waiting in the timeline', async () => {
+		const made = await sheet.apply(PROFILE, SHEET, {}, ACTOR, DIRECT);
+
+		expect(recordVersion.mock.calls[0][1]).toMatchObject({ approved: false });
+		expect(setText).not.toHaveBeenCalled();
+		expect(made).toMatchObject({ version: 900, waiting: true });
+		expect(sheet.appliedNote?.(made!, null)).toContain('waiting in its timeline');
+	});
+
+	it('says a letter written directly is a draft, and does not ask for its text again', async () => {
+		textRow = { ...textRow!, marks: true };
+		const made = await letter.apply(APPLICATION, LETTER, {}, ACTOR, DIRECT);
+		const note = letter.appliedNote?.(made!, null);
+
+		expect(made).not.toHaveProperty('waiting');
+		expect(note).toContain('draft');
+		expect(note).not.toContain('add_letter_version');
+	});
+
+	it('records no version for a blank text', async () => {
+		const made = await letter.apply(
+			APPLICATION,
+			{ letter_type: 'cover_letter', letter_text: '  \n' },
+			{},
+			ACTOR,
+			APPROVED
+		);
+		expect(recordVersion).not.toHaveBeenCalled();
+		expect(made).not.toHaveProperty('version');
+	});
+
+	it('takes the row away again when its text could not be written', async () => {
+		// Left behind, it is an empty letter, and approving once more is refused as
+		// a duplicate of it.
+		recordVersion.mockRejectedValue(new Error('connection lost'));
+
+		await expect(letter.apply(APPLICATION, LETTER, {}, ACTOR, APPROVED)).rejects.toThrow(
+			'connection lost'
+		);
+		expect(removed).toHaveBeenCalledWith('letter', 77, OWNED_APPLICATION);
+	});
+
+	it('says on the card whether approving brings the text', async () => {
+		const image = (fields: Record<string, unknown>) =>
+			letter.beforeImage!(APPLICATION, {}, ACTOR, fields);
+
+		expect(letter.approvalNote?.(await image(LETTER))).toContain('with this text');
+		expect(letter.approvalNote?.(await image({ letter_type: 'cover_letter' }))).toContain(
+			'no text yet'
+		);
+	});
+
+	describe('undoing it', () => {
+		const CREATED = { id: 77, label: 'Cover letter', version: 900 };
+		beforeEach(() => {
+			versionText = TEXT;
+			versionCount = 1;
+			textRow = { ...textRow!, committed: TEXT };
+		});
+
+		it('removes the row together with the text it came with', async () => {
+			await letter.revert?.(CREATED, {}, ACTOR);
+			expect(removed).toHaveBeenCalledWith('letter', 77, OWNED_APPLICATION);
+		});
+
+		it('removes one whose text still waits', async () => {
+			textRow = { ...textRow!, committed: null };
+			await sheet.revert?.({ ...CREATED, waiting: true }, {}, ACTOR);
+			expect(removed).toHaveBeenCalledWith('cheat_sheet', 77, 12);
+		});
+
+		it.each([
+			['the text was edited', () => (textRow = { ...textRow!, committed: 'Dear Alex,' })],
+			['the text was emptied', () => (textRow = { ...textRow!, committed: null })],
+			['a version was added', () => (versionCount = 2)],
+			['it was marked final or sent', () => (marked = [{ id: 900, final: true }])],
+			['its version is gone', () => (versionText = null)]
+		])('refuses once %s', async (_what, change) => {
+			change();
+			await expect(letter.revert?.(CREATED, {}, ACTOR)).rejects.toThrow(/worked on since/);
+			expect(removed).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('asked again while the first still waits', () => {
+		it('is the same letter when it would have the same name', () => {
+			const revises = letter.revisesWaiting!;
+			expect(revises(LETTER, { letter_type: 'cover_letter' })).toBe(true);
+			expect(revises(LETTER, { letter_type: 'Cover_Letter', letter_title: ' ' })).toBe(true);
+			expect(revises(LETTER, { letter_type: 'cover_letter', letter_title: 'Shorter' })).toBe(false);
+			expect(revises(LETTER, { letter_type: 'email' })).toBe(false);
+			const titled = (letter_type: string) => ({ letter_type, letter_title: 'For the team' });
+			expect(revises(titled('cover_letter'), titled('email'))).toBe(false);
+		});
+
+		it('is another row under another title or question', () => {
+			expect(sheet.revisesWaiting!(SHEET, { cheat_sheet_title: 'notice  period' })).toBe(true);
+			expect(sheet.revisesWaiting!(SHEET, { cheat_sheet_title: 'Salary' })).toBe(false);
+			expect(
+				TEXT_CREATE_CAPABILITIES.add_question.revisesWaiting!(
+					{ question_asked: 'Why us?' },
+					{ question_asked: 'Why now?' }
+				)
+			).toBe(false);
+		});
 	});
 });

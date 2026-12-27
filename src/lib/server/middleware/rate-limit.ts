@@ -258,6 +258,16 @@ export const oauthConsentRateLimiter = new RateLimiter({
 });
 
 /**
+ * The desktop app trading its sign-in for a device key, keyed on the address.
+ * What it checks is signed, so this is about load and not about guessing.
+ */
+export const deviceSignInRateLimiter = new RateLimiter({
+	name: 'device_sign_in',
+	maxTokens: 20,
+	refillRate: 0.2
+});
+
+/**
  * Reports of a public blog post, keyed on the reporter's address by the
  * caller. Anyone may report, signed in or not, which is what makes it worth
  * a limit: a script filing reports in a loop would bury the real ones in the

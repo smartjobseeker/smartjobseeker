@@ -1,0 +1,126 @@
+/**
+ * The hold a model call takes on its account's credits: calls sent together
+ * must not all run on the balance they all read. Redis is an in-memory sorted
+ * set behind the real `failOpen` signature.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { sets, state } = vi.hoisted(() => ({
+	sets: new Map<string, Map<string, number>>(),
+	state: { redisDown: false, available: 0, balanceReads: 0 }
+}));
+
+vi.mock('#lib/server/queue/redis-fail-open.ts', () => {
+	const setOf = (key: string) => {
+		if (!sets.has(key)) sets.set(key, new Map());
+		return sets.get(key)!;
+	};
+	let clock = 0;
+	const client = {
+		// JOIN: drop what is too old, take a place at the end, say who is before.
+		eval: async (_script: string, _keys: number, key: string, id: string) => {
+			setOf(key).set(id, ++clock);
+			return client.rank(key, id);
+		},
+		rank: (key: string, id: string) => [...setOf(key).keys()].indexOf(id),
+		zrank: async (key: string, id: string) => client.rank(key, id),
+		zrem: async (key: string, id: string) => Number(setOf(key).delete(id))
+	};
+	return {
+		failOpen: async (_what: string, _fallback: string, run: (c: typeof client) => unknown) =>
+			state.redisDown ? null : run(client)
+	};
+});
+vi.mock('#lib/server/billing/credits.ts', () => ({
+	getBalance: async () => {
+		state.balanceReads++;
+		return { available: state.available };
+	}
+}));
+
+import { CreditHoldError, HOLD_CREDITS, withCreditHold } from '../credit-hold';
+
+/** Start `n` calls that each take a second and cost `cost`. */
+async function burst(n: number, { userId = 'u1' as string | null, cost = 0, takes = 1000 } = {}) {
+	let running = 0;
+	const seen = { ran: 0, atOnce: 0, refused: 0 };
+	const calls = Array.from({ length: n }, () =>
+		withCreditHold(userId, async () => {
+			seen.ran++;
+			seen.atOnce = Math.max(seen.atOnce, ++running);
+			await new Promise((resolve) => setTimeout(resolve, takes));
+			state.available = Math.max(0, state.available - cost);
+			running--;
+		}).catch((error) => {
+			if (!(error instanceof CreditHoldError)) throw error;
+			seen.refused++;
+		})
+	);
+	await vi.runAllTimersAsync();
+	await Promise.all(calls);
+	return seen;
+}
+
+describe('withCreditHold', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		sets.clear();
+		state.redisDown = false;
+		state.available = 0;
+		state.balanceReads = 0;
+	});
+	afterEach(() => vi.useRealTimers());
+
+	it('runs one of a burst on the last credit, and refuses the rest once it is spent', async () => {
+		state.available = 1;
+		expect(await burst(10, { cost: 1 })).toEqual({ ran: 1, atOnce: 1, refused: 9 });
+	});
+
+	it('lets calls wait their turn when the credits left cover fewer at once', async () => {
+		state.available = 2 * HOLD_CREDITS;
+		expect(await burst(6, { cost: 1 })).toEqual({ ran: 6, atOnce: 2, refused: 0 });
+	});
+
+	it('reads the balance again only when a call before it is done', async () => {
+		state.available = 1;
+		await burst(2, { takes: 10_000 });
+		expect(state.balanceReads).toBe(2);
+	});
+
+	it('holds nobody up when the credits are there', async () => {
+		state.available = 1000;
+		expect(await burst(20)).toEqual({ ran: 20, atOnce: 20, refused: 0 });
+	});
+
+	it('gives up on a wait that takes too long, and on a line that is too long', async () => {
+		state.available = 1;
+		expect(await burst(2, { takes: 120_000 })).toEqual({ ran: 1, atOnce: 1, refused: 1 });
+		const { refused } = await burst(30, { takes: 1 });
+		expect(refused).toBe(19);
+	});
+
+	it('never refuses a call that runs alone, and frees its place after', async () => {
+		await withCreditHold('u1', async () => 'a');
+		await expect(withCreditHold('u1', async () => 'b')).resolves.toBe('b');
+	});
+
+	it('frees the place of a call that failed', async () => {
+		const failing = withCreditHold('u1', async () => {
+			throw new Error('provider down');
+		});
+		await expect(failing).rejects.toThrow('provider down');
+		await expect(withCreditHold('u1', async () => 'b')).resolves.toBe('b');
+	});
+
+	it('counts each account by itself, and holds nothing for the house', async () => {
+		state.available = 1;
+		void withCreditHold('u1', () => new Promise(() => {}));
+		await expect(withCreditHold('u2', async () => 'b')).resolves.toBe('b');
+		expect((await burst(5, { userId: null })).atOnce).toBe(5);
+	});
+
+	it('runs the calls when Redis cannot answer', async () => {
+		state.redisDown = true;
+		expect(await burst(5)).toEqual({ ran: 5, atOnce: 5, refused: 0 });
+	});
+});

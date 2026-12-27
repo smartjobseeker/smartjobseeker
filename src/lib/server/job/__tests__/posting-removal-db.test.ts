@@ -27,7 +27,8 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { resolve } from 'node:path';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { describeDb, openScratch, urlFor } from '#lib/test-utils/scratch-db.ts';
 
 // oss's test setup mocks the database and the environment for every test;
 // this one runs against a real database, so it takes both back.
@@ -37,12 +38,6 @@ import { SPELLING_LIST, SPELLINGS } from '#lib/server/jobs/__tests__/removal-spe
 import { buildRemover } from '#lib/server/jobs/person-removal.ts';
 
 const SCRATCH = 'sjs_test_posting_removal';
-const baseUrl = process.env.SJS_POSTGRES_URL_HOST;
-const urlFor = (database: string) => {
-	const u = new URL(baseUrl!);
-	u.pathname = `/${database}`;
-	return u.toString();
-};
 
 // Importing a job queues a match for it; nothing here needs Redis.
 vi.mock('#lib/server/queue/match-queue.ts', () => ({
@@ -66,18 +61,6 @@ const CLEANED = `We build with Python.\n\nQuestions? Contact ${MARK} (${MARK}) o
 const ALEX = 101;
 let boardId: number;
 let atsBoardId: number;
-
-async function reachable(url: string) {
-	const probe = new pg.Client({ connectionString: url });
-	try {
-		await probe.connect();
-	} catch {
-		return false;
-	}
-	await probe.end();
-	return true;
-}
-const describeDb = baseUrl && (await reachable(urlFor('postgres'))) ? describe : describe.skip;
 
 /** What a search's run hands `upsertJob`. */
 function posting(
@@ -152,10 +135,7 @@ describeDb('a person taken out of postings stays out', () => {
 		)[0];
 
 	beforeAll(async () => {
-		admin = new pg.Client({ connectionString: urlFor('postgres') });
-		await admin.connect();
-		await admin.query(`DROP DATABASE IF EXISTS ${SCRATCH} WITH (FORCE)`);
-		await admin.query(`CREATE DATABASE ${SCRATCH}`);
+		admin = await openScratch(SCRATCH);
 		client = new pg.Client({ connectionString: urlFor(SCRATCH) });
 		await client.connect();
 		await migrate(drizzle(client), {

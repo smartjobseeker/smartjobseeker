@@ -8,6 +8,7 @@ import { listApiKeys } from '#lib/server/auth/api-key.ts';
 import { listSharedWithMe } from '#lib/server/device-shares.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import { createImportTask } from '#lib/server/import-tasks/create-task.ts';
+import { deleteImportTask } from '#lib/server/import-tasks/delete-task.ts';
 import { sitesOffered } from '#lib/server/import-tasks/sites-offered.ts';
 import { isDemoAccount } from '#lib/server/utils/api-helpers.ts';
 import { toLoginMode } from '#lib/import-tasks/sign-in.ts';
@@ -252,7 +253,8 @@ export const actions: Actions = {
 			return fail(404, { error: 'Job search not found' });
 		}
 
-		await db.delete(search_tasks).where(eq(search_tasks.id, id));
+		const refused = await deleteImportTask(id);
+		if (refused) return fail(409, { error: refused });
 
 		return { success: true };
 	}

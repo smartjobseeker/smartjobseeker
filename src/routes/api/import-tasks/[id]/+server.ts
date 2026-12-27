@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { search_tasks } from '#lib/server/db/schema.ts';
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { parseBody, searchTaskUpdateSchema } from '#lib/server/validation/api-schemas.ts';
+import { deleteImportTask } from '#lib/server/import-tasks/delete-task.ts';
 import { updateImportTask } from '#lib/server/import-tasks/update-task.ts';
 
 /**
@@ -54,7 +55,8 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 		throw error(403, 'Not authorized');
 	}
 
-	await db.delete(search_tasks).where(eq(search_tasks.id, searchTaskId));
+	const refused = await deleteImportTask(searchTaskId);
+	if (refused) throw error(409, refused);
 
 	return json({ ok: true });
 };

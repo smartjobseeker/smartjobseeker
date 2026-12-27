@@ -46,6 +46,7 @@ import { getBalance } from '#lib/server/billing/credits.ts';
 import { errorTracker } from '#lib/server/monitoring/error-tracker.ts';
 import { traceStep } from '#lib/server/monitoring/telemetry.ts';
 import { isFatalLLMError } from '#lib/server/llm/index.ts';
+import { CreditHoldError } from '#lib/server/llm/credit-hold.ts';
 import { exportProfile } from '#lib/server/profile/export.ts';
 import { getRedisClient } from '#lib/server/queue/redis.ts';
 import type { MatchJobData, MatchJobResult } from '#lib/server/queue/match-queue.ts';
@@ -66,6 +67,7 @@ import {
 	recordProviderOutage
 } from './matcher-decisions.ts';
 import { notifyOutOfCredits } from './out-of-credits-notice.ts';
+import { MIN_MATCH_CREDITS, queuedMatchBlock } from './queued-match-block.ts';
 import { isBenignWorkerError, type WorkerRuntime } from './runtime.ts';
 
 // Matcher configuration
@@ -163,6 +165,11 @@ export function createMatchWorker(rt: WorkerRuntime): Worker<MatchJobData, Match
 
 						return { score: 0, skip_reason: 'filtered_out' };
 					}
+
+					// Only here, where the model is about to be called: the filter above
+					// costs nothing.
+					const blocked = await queuedMatchBlock(profileId, { houseCharge });
+					if (blocked) throw new Error(`Job #${jobId} not scored: ${blocked}`);
 
 					const matchResult = await calculateMatch(
 						profileId,
@@ -459,7 +466,7 @@ async function runMatcherCycle(
 			}
 
 			const balance = await getBalance(profileOwner.user_id);
-			if (balance.available < 5) {
+			if (balance.available < MIN_MATCH_CREDITS) {
 				if (cycleCount % 10 === 1) {
 					console.log(
 						`⏳ [Matcher] Cycle ${cycleCount}: Profile ${profileId} out of credits (${balance.available} available), skipping`
@@ -575,6 +582,13 @@ async function runMatcherCycle(
 					stats.matched++;
 					getProfileStats(profileId).totalMatched++;
 				} catch (error) {
+					// Not a failure: the account's other calls used up its credits. The
+					// next cycle asks whether it may spend before it starts.
+					if ((error as { cause?: unknown } | null)?.cause instanceof CreditHoldError) {
+						console.log(`⏸️  [Matcher] Job #${job.id} waits for credits`);
+						processed++;
+						break;
+					}
 					console.error(
 						`❌ [Matcher] Failed to match job #${job.id}:`,
 						error instanceof Error ? error.message : String(error)

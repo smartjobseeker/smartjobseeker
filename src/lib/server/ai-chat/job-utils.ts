@@ -134,7 +134,8 @@ export async function runProfileAiChat<T>(
 				success: false,
 				message: result.message,
 				response: null,
-				aiChatId: null
+				aiChatId: null,
+				cause: result.cause
 			};
 		}
 

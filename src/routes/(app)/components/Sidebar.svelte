@@ -408,14 +408,14 @@
 	}
 
 	function toggleMobileMenu() {
+		if (sidebarState.mobileOpen) {
+			closeMobileMenu();
+			return;
+		}
 		// Close any open header dropdown first
 		overlayState.onclose?.();
-		sidebarState.mobileOpen = !sidebarState.mobileOpen;
-		if (sidebarState.mobileOpen) {
-			overlayState.onclose = closeMobileMenu;
-		} else {
-			overlayState.onclose = null;
-		}
+		sidebarState.mobileOpen = true;
+		overlayState.onclose = closeMobileMenu;
 	}
 </script>
 
@@ -426,8 +426,31 @@
 	class="fixed right-4 bottom-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--dash-primary)] text-white shadow-lg transition-colors hover:bg-[var(--dash-primary-hover)] lg:hidden"
 	aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
 >
-	<FontAwesomeIcon icon={mobileMenuOpen ? faTimes : faBars} class="h-6 w-6" />
+	<!-- Two icons, since the component does not redraw when its icon changes -->
+	{#if mobileMenuOpen}
+		<FontAwesomeIcon icon={faTimes} class="h-6 w-6" />
+	{:else}
+		<FontAwesomeIcon icon={faBars} class="h-6 w-6" />
+	{/if}
 </button>
+
+<!-- The assistant, above the menu button for as long as the menu is open: in
+     reach on a phone, without a second button over every page. Desktop has
+     AgentChat's launcher. -->
+{#if mobileMenuOpen}
+	<button
+		type="button"
+		onclick={() => {
+			closeMobileMenu();
+			agentChatState.open = true;
+		}}
+		class="fixed right-4 bottom-[5.25rem] z-50 flex h-11 items-center gap-2 rounded-full bg-[var(--dash-primary)] px-4 text-sm font-medium text-white shadow-lg transition-colors hover:bg-[var(--dash-primary-hover)] lg:hidden"
+		aria-label="Ask your assistant"
+	>
+		<FontAwesomeIcon icon={faRobot} class="h-4 w-4" />
+		Ask
+	</button>
+{/if}
 
 <!-- Sidebar -->
 <aside
@@ -665,20 +688,5 @@
 				{/if}
 			</div>
 		{/if}
-
-		<!-- Assistant entry — mobile only (desktop uses the floating launcher) -->
-		<div class="mt-2 border-t border-[var(--dash-border)] pt-2 lg:hidden">
-			<button
-				type="button"
-				onclick={() => {
-					closeMobileMenu();
-					agentChatState.open = true;
-				}}
-				class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-			>
-				<FontAwesomeIcon icon={faRobot} class="h-4 w-4 text-[var(--dash-primary)]" />
-				<span>Ask your assistant</span>
-			</button>
-		</div>
 	</nav>
 </aside>

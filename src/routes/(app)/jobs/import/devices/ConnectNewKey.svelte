@@ -1,10 +1,11 @@
 <script lang="ts">
-	// Connecting the device key just made: the key, a command with it filled in, and
+	// Connecting the device key just made: the key, what to run with it filled in, and
 	// whether the device is online yet.
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faTimes } from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../components/Card.svelte';
 	import CopyButton from '../../../components/CopyButton.svelte';
+	import DockerInstallText from './DockerInstallText.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import type { DeviceConnections } from './device-connections.svelte';
 	import type { DeviceKeys } from './device-keys.svelte';
@@ -21,16 +22,6 @@
 	let newKeyConnected = $derived(
 		keys.newlyCreatedKeyId !== null &&
 			connections.devices.some((d) => d.apiKeyId === keys.newlyCreatedKeyId)
-	);
-
-	let newKeyDockerCmd = $derived(
-		keys.newlyCreatedKey
-			? `docker run -d --name sjs-browser --restart unless-stopped \\
-  --shm-size 512m -v sjs_chrome_data:/data \\
-  -e SJS_SERVER_URL="${setup.sjsBrowserUrl}" \\
-  -e SJS_API_TOKEN="${keys.newlyCreatedKey}" \\
-${setup.deviceRunLines}  gitaarik036/sjs-browser:latest`
-			: ''
 	);
 </script>
 
@@ -68,17 +59,8 @@ ${setup.deviceRunLines}  gitaarik036/sjs-browser:latest`
 			</button>
 		</div>
 
-		<!-- Pre-filled docker command -->
-		<div class="relative">
-			<div
-				class="overflow-x-auto rounded-lg bg-[var(--dash-bg)] p-3 pr-10 font-mono text-xs text-[var(--dash-text-secondary)]"
-			>
-				<pre class="whitespace-pre">{newKeyDockerCmd}</pre>
-			</div>
-			<div class="absolute top-2 right-2">
-				<CopyButton text={newKeyDockerCmd} />
-			</div>
-		</div>
+		<!-- Pre-filled docker command or file -->
+		<DockerInstallText {setup} deviceKey={keys.newlyCreatedKey} />
 
 		<!-- Or use the raw key -->
 		<div class="mt-2 flex items-center gap-2 text-xs">

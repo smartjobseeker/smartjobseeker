@@ -12,6 +12,7 @@
 		faTrash
 	} from '@fortawesome/free-solid-svg-icons';
 	import { feedbackState } from './feedback-state.svelte';
+	import { sidebarState } from './sidebar-state.svelte';
 
 	let isOpen = $derived(feedbackState.open);
 	let isMinimized = $derived(feedbackState.minimized);
@@ -99,12 +100,15 @@
 	}
 </script>
 
-<!-- Minimized pill — shows when there's a draft -->
+<!-- Minimized pill — shows when there's a draft. Below lg it sits above the menu
+     button, and leaves that place to the assistant while the menu is open. -->
 {#if isMinimized && hasDraft && !chatCoversPage()}
 	<button
 		type="button"
 		onclick={restore}
-		class="fixed right-6 bottom-6 z-40 flex items-center gap-2 rounded-full bg-[var(--dash-primary)] px-3 py-2 text-white shadow-lg transition-all hover:scale-105 hover:bg-[var(--dash-primary-hover)] max-lg:right-4 max-lg:bottom-4"
+		class="fixed right-6 bottom-6 z-40 flex items-center gap-2 rounded-full bg-[var(--dash-primary)] px-3 py-2 text-white shadow-lg transition-all hover:scale-105 hover:bg-[var(--dash-primary-hover)] max-lg:right-4 max-lg:bottom-[5.25rem] {sidebarState.mobileOpen
+			? 'max-lg:hidden'
+			: ''}"
 		style:right={chatPanelWidth() ? `calc(1.5rem + ${chatPanelWidth()}px)` : undefined}
 		aria-label="Restore feedback draft"
 	>

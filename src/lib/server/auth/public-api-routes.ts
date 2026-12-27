@@ -32,6 +32,9 @@ export const PUBLIC_API_ROUTES = [
 	// How an app signs in to it: a code or a refresh token in the body, each a
 	// secret of its own. `register` has none to check and gives nothing away.
 	'/api/oauth',
+	// The desktop app trading the code its owner allowed for a device key: a
+	// signed code and the PKCE verifier only the app has.
+	'/api/device-sign-in',
 	// Inbound email from EmailConnect and Mailgun, and preview's re-broadcast of
 	// it to dev: each provider's signature when its key is configured, the shared
 	// broadcast secret for a relayed copy.

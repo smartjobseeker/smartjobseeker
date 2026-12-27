@@ -57,9 +57,10 @@ with Docker. It stays connected around the clock and auto-updates itself.
 Best when: you want to import on a schedule, or **share the device with other
 people** (they can only use it while it's online).
 
-> The **Devices** page in the app generates a ready-to-run command with your
-> server URL and key already filled in — copy it from there rather than hand-
-> editing. A representative `docker-compose.yml`:
+> The **Devices** page in the app has a compose file, a `docker run` command and
+> the YAML for a TrueNAS custom app, with your server URL and key already filled
+> in. Copy it from there rather than hand-editing. A representative
+> `docker-compose.yml`:
 
 ```yaml
 services:
@@ -92,8 +93,8 @@ couple of months for Chrome and base-OS updates.
 
 1. In the app, go to **Job Import → Devices**.
 2. Click **New Key**, give it a name (e.g. _"NAS"_ or _"My Laptop"_).
-3. The **connect wizard** shows a pre-filled `docker run` command (key already
-   injected) and a **live status** that flips to ✅ **Connected** the moment
+3. The **connect wizard** shows a pre-filled compose file, `docker run` command or
+   TrueNAS YAML (key already injected) and a **live status** that flips to ✅ **Connected** the moment
    your device comes online.
 
 Each physical device needs its own key. Keys can be revoked or renamed any time
@@ -181,13 +182,19 @@ The model works best when a technical host looks after a small circle:
 ## Keeping your device updated
 
 The Docker client auto-updates its SJS code from **signed** releases on startup
-and every few hours — no Watchtower needed. To pin or opt out:
+and every few hours. To pin or opt out:
 
-- Pin a version: `SJS_BROWSER_CHANNEL=v0.5.27`
-- Opt out of auto-update: `SJS_BROWSER_CHANNEL=disabled`
+- Pin a version: `SJS_BROWSER_CHANNEL=v1.0.6`
+- Opt out of auto-update: `SJS_BROWSER_CHANNEL=disabled`, or untick **Update the
+  SJS code automatically** on the Devices page before you copy. A new container
+  then runs the code in its image; one that updated itself before stays on the
+  version it fetched last.
 
-Pull a new **image** occasionally (`docker compose pull`) for Chrome/base-OS
-bumps. See [sjs-browser](https://github.com/smartjobseeker/browser) for the
+Chrome and the base OS only change with a new **image**. Pull one every month or
+two (`docker compose pull && docker compose up -d`), use the **Update** button on
+TrueNAS, or tick **Also update Chrome automatically** on the Devices page, which
+adds a Watchtower limited to this container. That is off by default because it
+needs the Docker socket. See [sjs-browser](https://github.com/smartjobseeker/browser) for the
 release-signing and verification details.
 
 ---

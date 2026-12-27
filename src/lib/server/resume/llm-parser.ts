@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { generateChatCompletionTracked } from '#lib/server/llm/index.ts';
 import type { ChatMessage } from '#lib/server/llm/index.ts';
+import { withCreditHold } from '#lib/server/llm/credit-hold.ts';
 import { config } from '#lib/server/config.ts';
 import type { ResumeData } from './types';
 import { liftWorkMode } from './work-mode-from-location';
@@ -244,6 +245,10 @@ const RESUME_MODEL = 'openai/gpt-oss-120b';
  * @throws Error if parsing fails or name cannot be extracted
  */
 export async function parseResumeWithLLM(resumeText: string, userId?: string): Promise<ResumeData> {
+	return withCreditHold(userId ?? null, () => parseCharged(resumeText, userId));
+}
+
+async function parseCharged(resumeText: string, userId?: string): Promise<ResumeData> {
 	const userPrompt = `Extract structured resume data from the following text:\n\n${resumeText}`;
 
 	const messages: ChatMessage[] = [

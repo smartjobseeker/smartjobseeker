@@ -1,5 +1,9 @@
 import * as Sentry from '@sentry/sveltekit';
 import { PUBLIC_SENTRY_DSN } from '$app/env/public';
+import {
+	eventWithoutAddressSecrets,
+	withoutConsoleLines
+} from '#lib/monitoring/address-secrets.ts';
 import { environmentForHost } from '#lib/monitoring/environment.ts';
 import { isFrameworkClientError } from '#lib/monitoring/sentry-filters.ts';
 
@@ -35,9 +39,10 @@ if (dsn) {
 		tracesSampleRate: 0,
 		// Sentry 11 has the server infer the sender's IP by default; 10 did not.
 		dataCollection: { userInfo: false },
+		beforeBreadcrumb: withoutConsoleLines,
 		beforeSend(event) {
 			const value = event.exception?.values?.[0]?.value;
-			return isFrameworkClientError(value) ? null : event;
+			return isFrameworkClientError(value) ? null : eventWithoutAddressSecrets(event);
 		}
 	});
 }

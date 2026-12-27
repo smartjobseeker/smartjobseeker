@@ -17,6 +17,19 @@ vi.mock('#lib/server/auth/api-key.ts', () => ({
 	insertApiKey: (...args: unknown[]) => insertApiKey(...args)
 }));
 
+/** What was remembered as spent, and for how long. */
+const spent = new Map<string, number>();
+let redisUp = true;
+vi.mock('#lib/server/queue/redis-fail-open.ts', () => ({
+	failOpen: async (_what: string, _fallback: string, run: (redis: unknown) => unknown) =>
+		redisUp
+			? run({
+					exists: async (key: string) => (spent.has(key) ? 1 : 0),
+					set: async (key: string, _value: string, _px: 'PX', ms: number) => spent.set(key, ms)
+				})
+			: null
+}));
+
 const { ENROL_MAX_AGE_MS, deviceKeyFor, redeemEnrolToken, signEnrolGrant, verifyEnrolGrant } =
 	await import('../device-enrolment');
 const { signJobsGrant } = await import('../upload-grants');
@@ -96,6 +109,8 @@ describe('redeemEnrolToken', () => {
 	beforeEach(() => {
 		verifyMcpKeyById.mockReset();
 		insertApiKey.mockReset();
+		spent.clear();
+		redisUp = true;
 		verifyMcpKeyById.mockResolvedValue({ keyId: 9, userId: 'user-abc', scope: 'write' });
 		insertApiKey.mockImplementation((_u: string, _n: string, key: string) =>
 			Promise.resolve({ id: 41, key })
@@ -112,6 +127,23 @@ describe('redeemEnrolToken', () => {
 		insertApiKey.mockRejectedValue(Object.assign(new Error('dup'), { code: '23505' }));
 		const result = await redeemEnrolToken(signEnrolGrant(GRANT));
 		expect(result).toMatchObject({ ok: false, status: 409 });
+	});
+
+	it('refuses a second trade after the device was deleted, and its key with it', async () => {
+		const token = signEnrolGrant(GRANT);
+		expect(await redeemEnrolToken(token)).toMatchObject({ ok: true });
+		expect([...spent.values()]).toEqual([ENROL_MAX_AGE_MS]);
+		// The insert would succeed again: nothing holds the key's hash any more.
+		expect(await redeemEnrolToken(token)).toMatchObject({ ok: false, status: 409 });
+		expect(insertApiKey).toHaveBeenCalledTimes(1);
+	});
+
+	it('leaves a token good when making the key failed, and works without Redis', async () => {
+		const token = signEnrolGrant(GRANT);
+		insertApiKey.mockRejectedValueOnce(new Error('connection lost'));
+		await expect(redeemEnrolToken(token)).rejects.toThrow('connection lost');
+		redisUp = false;
+		expect(await redeemEnrolToken(token)).toMatchObject({ ok: true });
 	});
 
 	it('refuses when the issuing key is gone, or belongs to someone else', async () => {
