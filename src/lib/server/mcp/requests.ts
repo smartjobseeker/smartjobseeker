@@ -748,7 +748,14 @@ export async function approveRequest(
 		settled.fields,
 		'mcp',
 		{ expected: row.previous }
-	);
+	).catch(async (e: unknown) => {
+		// A write that broke off is no decision either. The error is what the
+		// caller has to hear, also when putting the request back fails with it.
+		await release(requestId).catch((r: unknown) =>
+			console.error(`[requests] ${requestId} failed and is still marked approved`, r)
+		);
+		throw e;
+	});
 
 	if (!outcome.ok) {
 		await release(requestId);

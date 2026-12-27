@@ -219,6 +219,13 @@ describe('approveRequest', () => {
 		expect(state.updates.some((u) => u.status === 'pending')).toBe(true);
 	});
 
+	it('puts the request back when the write breaks off, and passes the error on', async () => {
+		executeCapability.mockRejectedValue(new Error('connection lost'));
+
+		await expect(approveRequest(101, ACTOR)).rejects.toThrow('connection lost');
+		expect(state.updates.some((u) => u.status === 'pending')).toBe(true);
+	});
+
 	it('refuses a request written against text that has changed since, and keeps it', async () => {
 		// Two requests for one field: approving the older after the newer would put
 		// the older wording back. The write path says the before-image moved.
