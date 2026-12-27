@@ -14,7 +14,12 @@ import {
 	storedPdfs,
 	type StoredPdfs
 } from '#lib/server/profile/stored-version-pdfs.ts';
-import { anonymousThrough, holdVersions, versionAnonymity } from '#lib/server/profile/anonymity.ts';
+import {
+	anonymousThrough,
+	holdVersions,
+	keepsMoreBack,
+	versionAnonymity
+} from '#lib/server/profile/anonymity.ts';
 import { versionDeleteImpact } from '#lib/server/profile/version-tags.ts';
 import { deleteVersion, renameVersion, VersionError } from '#lib/server/profile/versions.ts';
 import { buildToggles } from '#lib/resume-contact-fields.ts';
@@ -221,8 +226,8 @@ export const actions: Actions = {
 			formData.get('remoteWithoutPlace') === 'on'
 		);
 
-		// All of it or nothing: a version saved as anonymous whose stored PDFs
-		// were then not taken down would go on naming the applicant.
+		// All of it or nothing: a version saved as anonymous, or without a phone
+		// number, whose stored PDFs were then not taken down would go on showing it.
 		let again: StoredPdfs[];
 		try {
 			again = await inDirectTransaction(async () => {
@@ -312,10 +317,12 @@ export const actions: Actions = {
 					}
 				}
 
-				// Which documents this save made anonymous, or named again: this version's
-				// and those of every version built on it.
+				// Which documents this save made anonymous, or named again, or took a
+				// detail from: this version's and those of every version built on it.
 				const changed = [...(await versionAnonymity(profileId))].filter(
-					([versionId, now]) => now.anonymous !== (before.get(versionId)?.anonymous ?? false)
+					([versionId, now]) =>
+						now.anonymous !== (before.get(versionId)?.anonymous ?? false) ||
+						keepsMoreBack(before.get(versionId), now)
 				);
 				// Stored under the slug each had before this save, and made again under
 				// the one it has now.
@@ -332,12 +339,12 @@ export const actions: Actions = {
 						return [JSON.stringify(renamed), renamed];
 					})
 				);
-				// The stored PDFs of one made anonymous name the applicant, so they go now,
-				// under the slug it had before this save too.
+				// The stored PDFs of those that keep more back still show it, so they go
+				// now, under the slug it had before this save too.
 				await removeStoredPdfs(
 					profileId,
 					changed
-						.filter(([, now]) => now.anonymous)
+						.filter(([versionId, now]) => keepsMoreBack(before.get(versionId), now))
 						.flatMap(([versionId, now]) => [now.slug, before.get(versionId)?.slug])
 						.filter((slug) => typeof slug === 'string')
 				);
