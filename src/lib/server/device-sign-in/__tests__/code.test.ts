@@ -21,6 +21,18 @@ vi.mock('#lib/server/auth/api-key.ts', () => ({
 	insertApiKey: (...args: unknown[]) => insertApiKey(...args)
 }));
 
+const spent = new Set<string>();
+let redisUp = true;
+vi.mock('#lib/server/queue/redis-fail-open.ts', () => ({
+	failOpen: async (_what: string, _fallback: string, run: (redis: unknown) => unknown) =>
+		redisUp
+			? run({
+					exists: async (key: string) => (spent.has(key) ? 1 : 0),
+					set: async (key: string) => spent.add(key)
+				})
+			: null
+}));
+
 const { CODE_MAX_AGE_MS, redeemDeviceCode, signDeviceCode, verifyDeviceCode } =
 	await import('../code');
 const { signEnrolGrant, verifyEnrolGrant } = await import('#lib/server/mcp/device-enrolment.ts');
@@ -31,6 +43,8 @@ const GRANT = { userId: 'user-abc', name: 'Home: laptop', challenge: CHALLENGE }
 const NOW = 1_760_000_000_000;
 
 beforeEach(() => {
+	spent.clear();
+	redisUp = true;
 	owner = { is_approved: true, deletion_requested_at: null, suspended_at: null };
 	insertApiKey
 		.mockReset()
@@ -86,7 +100,15 @@ describe('redeemDeviceCode', () => {
 		expect(insertApiKey).not.toHaveBeenCalled();
 	});
 
-	it('derives the same key for the same code, which is what makes it single use', async () => {
+	it('is single use, also once the device it made was deleted', async () => {
+		const code = signDeviceCode(GRANT);
+		expect(await redeemDeviceCode({ code, verifier: VERIFIER })).toMatchObject({ ok: true });
+		expect(await redeemDeviceCode({ code, verifier: VERIFIER })).toMatchObject({ status: 409 });
+		expect(insertApiKey).toHaveBeenCalledTimes(1);
+	});
+
+	it('derives the same key for the same code, so without Redis its row still refuses', async () => {
+		redisUp = false;
 		const code = signDeviceCode(GRANT);
 		await redeemDeviceCode({ code, verifier: VERIFIER });
 		insertApiKey.mockImplementationOnce(async (_user, _name, key) => {

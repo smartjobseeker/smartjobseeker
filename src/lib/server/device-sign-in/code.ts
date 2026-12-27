@@ -8,8 +8,8 @@
  * has.
  *
  * Signed and single use without a table, the way `mcp/device-enrolment.ts`
- * explains: the key is derived from the code's nonce, so a second trade lands
- * on a `key_hash` that exists and is refused. What it leads to is an ordinary
+ * explains: the key is derived from the code's nonce, and a spent nonce is not
+ * traded again. What it leads to is an ordinary
  * device key, listed and revoked on My Devices.
  */
 
@@ -19,8 +19,7 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { users } from '#lib/server/db/schema.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
 import { accountBlock } from '#lib/server/auth/account-block.ts';
-import { insertApiKey } from '#lib/server/auth/api-key.ts';
-import { deviceKeyFor, isUniqueViolation } from '#lib/server/mcp/device-enrolment.ts';
+import { createDerivedKey } from '#lib/server/mcp/device-enrolment.ts';
 import { verifierMatches } from '#lib/server/mcp/oauth/secrets.ts';
 
 /** The app trades it the moment the browser brings it. */
@@ -100,13 +99,7 @@ export async function redeemDeviceCode(
 		return { ok: false, status: 403, error: 'This account cannot connect a device right now.' };
 	}
 
-	try {
-		const created = await insertApiKey(grant.userId, grant.name, deviceKeyFor(grant.nonce));
-		return { ok: true, id: created.id, key: created.key, name: grant.name };
-	} catch (err) {
-		if (isUniqueViolation(err)) {
-			return { ok: false, status: 409, error: `This sign-in was already used. ${AGAIN}` };
-		}
-		throw err;
-	}
+	const created = await createDerivedKey(grant, CODE_MAX_AGE_MS);
+	if (!created) return { ok: false, status: 409, error: `This sign-in was already used. ${AGAIN}` };
+	return { ok: true, id: created.id, key: created.key, name: grant.name };
 }
