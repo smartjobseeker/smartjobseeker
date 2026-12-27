@@ -22,6 +22,7 @@ import {
 	KeptVersionError,
 	latestContent,
 	recordVersionIfChanged,
+	versionRefusal,
 	scoreVersionUse,
 	trimVersionsAfter,
 	type VersionBinding
@@ -160,6 +161,8 @@ export function versionActions(kind: TextKind, textParams: TextParams) {
 			const content = raw ? normalizeForKind(kind, raw) : null;
 
 			if (row.marks && !content) return fail(400, { error: 'There is no text to save' });
+			const refused = await versionRefusal(versions, id, content);
+			if (refused) return fail(400, { error: refused });
 
 			// Saving onto an earlier version removes everything recorded after it.
 			// What the save is then a change *to* is that version, not the text the

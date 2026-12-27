@@ -236,6 +236,27 @@ export const mcpRateLimiter = new RateLimiter({
 });
 
 /**
+ * The same calls, keyed on the account. A key is free to make and brings a
+ * bucket of its own, so without this ten keys are ten times the limit above
+ * (SEC-007). Room for a few agents working at once.
+ */
+export const mcpAccountRateLimiter = new RateLimiter({
+	name: 'mcp_account',
+	maxTokens: 90,
+	refillRate: 3
+});
+
+/**
+ * New devices trading a token at `/api/mcp/device-enrol`, keyed on the address:
+ * nobody is signed in, and the body is read before the token can be checked.
+ */
+export const deviceEnrolRateLimiter = new RateLimiter({
+	name: 'device_enrol',
+	maxTokens: 20,
+	refillRate: 0.2
+});
+
+/**
  * Apps signing in to the MCP server: registering, trading a code, refreshing.
  * Keyed on the address, since nobody is signed in yet. Loose, because a hosted
  * assistant calls for all its users from a few addresses; what these calls

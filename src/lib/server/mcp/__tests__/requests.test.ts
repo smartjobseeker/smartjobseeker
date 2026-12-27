@@ -107,9 +107,10 @@ vi.mock('#lib/server/ai-chat/capabilities.ts', () => ({
 		},
 		add_work_experience_technology: { title: 'Add a role technology', parent }
 	},
-	// The real comparison is canonical JSON per key; plain JSON is enough here.
+	// The real comparison is canonical JSON per key; plain JSON is enough here. It
+	// counts a key that only one side has, as the real one does for a guarded key.
 	changedSince: (_c: string, stored: Record<string, unknown>, fresh: Record<string, unknown>) =>
-		Object.keys(stored).filter(
+		[...new Set([...Object.keys(stored), ...Object.keys(fresh)])].filter(
 			(key) => JSON.stringify(stored[key] ?? null) !== JSON.stringify(fresh[key] ?? null)
 		),
 	executeCapability: (...args: unknown[]) => executeCapability(...args),
@@ -802,6 +803,13 @@ describe('createRequest, with requests already waiting on the entry', () => {
 
 		expect(filed).toMatchObject({ replaced: [100], carried: [], overlapping: [] });
 		expect(state.inserts[0].fields).toEqual({ letter_content: 'Hello' });
+	});
+
+	it('keeps the reasons it carries over within a limit', async () => {
+		state.rows = [waiting(100, { 'work_experience.title': 'Lead Engineer' }, 'x'.repeat(20_000))];
+		await ask({ 'work_experience.summary': 'c' });
+		expect(String(state.inserts[0].rationale)).toHaveLength(8000);
+		expect(state.inserts[0].rationale).toContain('Adjusted as they asked.');
 	});
 
 	it('merges two requests for the details of one application', async () => {

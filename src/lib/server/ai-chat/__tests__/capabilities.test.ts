@@ -2701,6 +2701,15 @@ describe('changedSince', () => {
 		).toEqual(['salary_max']);
 	});
 
+	it('counts a declared key that came in since, and not one that is still empty', () => {
+		// The text was a draft when the request was made, and has a mark now.
+		const text = { 'letter.content': 'Dear' };
+		expect(changedSince('add_letter_version', text, { ...text, status: 'final' })).toEqual([
+			'status'
+		]);
+		expect(changedSince('add_letter_version', text, { ...text, status: undefined })).toEqual([]);
+	});
+
 	it('checks only the declared keys of a custom before-image', () => {
 		// A reorder stores display names beside the order; a rename moves the names
 		// and leaves the order right.

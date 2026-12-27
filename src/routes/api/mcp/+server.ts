@@ -12,8 +12,14 @@
  * to a row there, and nothing past `verify` can tell them apart.
  */
 
+import { isHttpError } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { createRateLimitResponse, mcpRateLimiter } from '#lib/server/middleware/rate-limit.ts';
+import {
+	createRateLimitResponse,
+	mcpAccountRateLimiter,
+	mcpRateLimiter
+} from '#lib/server/middleware/rate-limit.ts';
+import { readJson } from '#lib/server/utils/api-helpers.ts';
 import { checkMcpAllowance, recordMcpCall } from '#lib/server/billing/require-mcp-allowance.ts';
 import { callTool, type ToolResult } from '#lib/server/mcp/call.ts';
 import { recordMcpClient, verifyMcpKey, type VerifiedMcpKey } from '#lib/server/mcp/keys.ts';
@@ -32,6 +38,12 @@ import {
 	type RpcResponse
 } from '#lib/server/mcp/protocol.ts';
 import { instructionsFor, toolsFor, type ToolListing } from '#lib/server/mcp/tools.ts';
+
+/**
+ * The largest message read. Files go through an upload link, so what arrives
+ * here is text, and the longest of it is a handful of pasted job postings.
+ */
+const MAX_MESSAGE_BYTES = 2 * 1024 * 1024;
 
 /**
  * The bearer token, and only the bearer token.
@@ -178,6 +190,13 @@ async function handleMessage(
 	}
 }
 
+function rpcResponse(message: RpcResponse, status = 200): Response {
+	return new Response(JSON.stringify(message), {
+		status,
+		headers: { 'content-type': 'application/json' }
+	});
+}
+
 export const POST: RequestHandler = async ({ request, url }) => {
 	const token = bearer(request);
 	if (!token) return unauthorized(url, false);
@@ -192,6 +211,10 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	if (!(await mcpRateLimiter.consumeKey(`mcp:${key.keyId}`))) {
 		return createRateLimitResponse(mcpRateLimiter.retryAfterSeconds());
 	}
+	// And on the account, which can make as many keys as it likes.
+	if (!(await mcpAccountRateLimiter.consumeKey(`mcp-user:${key.userId}`))) {
+		return createRateLimitResponse(mcpAccountRateLimiter.retryAfterSeconds());
+	}
 
 	// `?tools=per-section` on the server's address asks for the list from before
 	// the generic verbs: one tool per section and verb (mcp/tools.ts ToolListing).
@@ -200,46 +223,34 @@ export const POST: RequestHandler = async ({ request, url }) => {
 
 	let body: unknown;
 	try {
-		body = await request.json();
-	} catch {
-		return new Response(JSON.stringify(rpcError(null, RPC.PARSE_ERROR, 'Invalid JSON.')), {
-			status: 400,
-			headers: { 'content-type': 'application/json' }
-		});
+		body = await readJson(request, MAX_MESSAGE_BYTES);
+	} catch (e) {
+		const tooLarge = isHttpError(e) && e.status === 413;
+		return rpcResponse(
+			tooLarge
+				? rpcError(null, RPC.INVALID_REQUEST, 'That message is too large.')
+				: rpcError(null, RPC.PARSE_ERROR, 'Invalid JSON.'),
+			tooLarge ? 413 : 400
+		);
 	}
 
-	// A batch is an array. Answering one is not: a batch of only notifications
-	// gets 202 with no body, which is what tells a client its notification was
+	// One message per request. The protocol version served has no batches
+	// (`mcp/protocol.ts`), and an array would run any number of calls for the
+	// one token the rate limit took above (SEC-007).
+	if (Array.isArray(body)) {
+		return rpcResponse(
+			rpcError(null, RPC.INVALID_REQUEST, 'Batches are not supported. Send one message.'),
+			400
+		);
+	}
+	if (!isRpcRequest(body)) {
+		return rpcResponse(rpcError(null, RPC.INVALID_REQUEST, 'Not a JSON-RPC 2.0 request.'));
+	}
+
+	const response = await handleMessage(body, key, url.origin, listing);
+	// A notification gets 202 with no body, which tells the client it was
 	// accepted rather than ignored.
-	const messages = Array.isArray(body) ? body : [body];
-	if (messages.length === 0) {
-		return new Response(JSON.stringify(rpcError(null, RPC.INVALID_REQUEST, 'Empty batch.')), {
-			status: 400,
-			headers: { 'content-type': 'application/json' }
-		});
-	}
-
-	const responses: RpcResponse[] = [];
-	for (const message of messages) {
-		if (!isRpcRequest(message)) {
-			responses.push(rpcError(null, RPC.INVALID_REQUEST, 'Not a JSON-RPC 2.0 request.'));
-			continue;
-		}
-		// Sequentially, not in parallel: two writes in one batch against the same
-		// row would otherwise each read the current values before the other wrote,
-		// and both would record a before-image of the same original.
-		const response = await handleMessage(message, key, url.origin, listing);
-		if (response) responses.push(response);
-	}
-
-	if (responses.length === 0) {
-		return new Response(null, { status: 202 });
-	}
-
-	return new Response(JSON.stringify(Array.isArray(body) ? responses : responses[0]), {
-		status: 200,
-		headers: { 'content-type': 'application/json' }
-	});
+	return response ? rpcResponse(response) : new Response(null, { status: 202 });
 };
 
 /**

@@ -567,6 +567,31 @@ export async function countVersions(vt: VersionBinding, entityId: number): Promi
 	return Number(row?.n ?? 0);
 }
 
+/** The longest text a version holds: about forty pages. */
+export const VERSION_CHARS_MAX = 100_000;
+
+/** The most versions one text keeps. A page of a text reads all of them. */
+export const VERSIONS_MAX = 1000;
+
+/**
+ * Why this text cannot take another version, or null when it can. For the
+ * places where someone sends one for free, which nothing else would limit
+ * (SEC-064). What the app's own AI writes is paid for in credits.
+ */
+export async function versionRefusal(
+	vt: VersionBinding,
+	entityId: number,
+	content: string | null
+): Promise<string | null> {
+	if (content && content.length > VERSION_CHARS_MAX) {
+		return `That is ${content.length} characters, and a text can have ${VERSION_CHARS_MAX}.`;
+	}
+	if ((await countVersions(vt, entityId)) >= VERSIONS_MAX) {
+		return `This text has ${VERSIONS_MAX} versions, which is the most it can keep. Delete some first.`;
+	}
+	return null;
+}
+
 /** Whether this text's versions carry marks: not a letter that is a cheat sheet. */
 async function carriesMarks(vt: VersionBinding, entityId: number): Promise<boolean> {
 	if (!vt.marks) return false;
@@ -603,6 +628,10 @@ export async function recordVersion(
 ): Promise<{ id: number; waiting: boolean }> {
 	// A blank text is no text: a review with nothing to rewrite can answer "".
 	const content = v.content?.trim() ? v.content : null;
+	// Where a person or an app sends the text, `versionRefusal` says it nicely first.
+	if (content && content.length > VERSION_CHARS_MAX) {
+		throw new Error(`A version of ${content.length} characters is over the limit.`);
+	}
 	const undecided =
 		!!content && v.source !== 'manual_edit' && !v.approved && (await carriesMarks(vt, v.entityId));
 	const waiting = undecided && (await latestContent(vt, v.entityId)) !== null;

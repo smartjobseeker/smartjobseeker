@@ -21,6 +21,7 @@ import { findAttachableRecord } from '#lib/server/applications/record-files.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
 import type { VerifiedMcpKey } from '../keys';
 import { isUploadKind, UPLOAD_KIND_NAMES } from '../upload-kinds';
+import { putsFilesDirectly } from '../tiers';
 import { type Args, type ToolResult, fail, argInt, ok, absoluteUrl } from './result';
 
 /* ------------------------------------------------------------------ *
@@ -38,6 +39,16 @@ export async function requestUpload(args: Args, key: VerifiedMcpKey): Promise<To
 	return requestImageUpload({ ...rest, kind: pictureKind }, key);
 }
 
+/** Why a key that may not put files in is refused, and what to do instead. */
+function noDirectFiles(what: string): string {
+	return (
+		`This key cannot ${what}: a file is stored as soon as it is sent, with nothing for the ` +
+		`applicant to approve, so it takes a key set to "Add things directly". They can change ` +
+		`that on the Connected Apps page (${absoluteUrl('/data/connected-apps')}), or add the ` +
+		`file in the app themselves.`
+	);
+}
+
 /**
  * Mint a link for putting one file on one entry.
  *
@@ -48,12 +59,7 @@ export async function requestUpload(args: Args, key: VerifiedMcpKey): Promise<To
  * fifteen minutes later in an HTTP status it may not read.
  */
 export async function requestFileUpload(args: Args, key: VerifiedMcpKey): Promise<ToolResult> {
-	if (key.scope === 'read') {
-		return fail(
-			`This key is read-only, so it cannot attach anything. Its scope is set on ` +
-				`the applicant's MCP keys page.`
-		);
-	}
+	if (!putsFilesDirectly(key.scope)) return fail(noDirectFiles('attach anything'));
 
 	const applicationId = argInt(args, 'application_id');
 	if (applicationId === null) {
@@ -127,12 +133,7 @@ export async function requestFileUpload(args: Args, key: VerifiedMcpKey): Promis
 }
 
 export async function requestImageUpload(args: Args, key: VerifiedMcpKey): Promise<ToolResult> {
-	if (key.scope === 'read') {
-		return fail(
-			`This key is read-only, so it cannot upload anything. Its scope is set on ` +
-				`the applicant's MCP keys page.`
-		);
-	}
+	if (!putsFilesDirectly(key.scope)) return fail(noDirectFiles('upload a picture'));
 
 	const filename = typeof args.filename === 'string' ? args.filename.trim() : '';
 	if (!filename) return fail('filename is required, with its extension.');
@@ -276,7 +277,9 @@ export async function setUpBrowser(args: Args, key: VerifiedMcpKey): Promise<Too
 			localeNote +
 			`On its first start the container trades the token for its own device key and ` +
 			`keeps it in its volume, so later starts need no token. The token is good for ` +
-			`${minutes} minutes, once. Then call list_devices to see it connect; ` +
+			`${minutes} minutes, once. The device then waits: tell the user to confirm it on ` +
+			`${absoluteUrl('/jobs/import/devices')}, which only they can do, and it connects ` +
+			`within a minute or so. list_devices says whether it is waiting or connected, and ` +
 			`docker logs sjs-browser shows what it is doing.\n\n` +
 			`If the container stops with "SJS_API_TOKEN is required", the image is older than ` +
 			`enrolment tokens: pull it again. If it says the token was already used, the ` +
@@ -301,6 +304,10 @@ export async function setUpBrowser(args: Args, key: VerifiedMcpKey): Promise<Too
 }
 
 export async function listDevices(key: VerifiedMcpKey): Promise<ToolResult> {
+	// Its tool is not in a read key's list, and naming it anyway gets no further.
+	if (key.scope === 'read') {
+		return fail(`This key is read-only, so it cannot list the user's devices.`);
+	}
 	const [keys, status] = await Promise.all([
 		listApiKeys(key.userId),
 		fetchUserSjsBrowserStatus(key.userId)
@@ -311,7 +318,8 @@ export async function listDevices(key: VerifiedMcpKey): Promise<ToolResult> {
 		return {
 			name: k.name,
 			connected: !!d,
-			revoked: k.revoked,
+			waiting_for_confirmation: k.awaits_confirmation,
+			revoked: k.revoked && !k.awaits_confirmation,
 			created: k.date_created?.toISOString() ?? null,
 			last_used: k.last_used?.toISOString() ?? null,
 			...(d ? { connected_at: d.connectedAt, client_version: d.clientVersion } : {})
@@ -325,7 +333,15 @@ export async function listDevices(key: VerifiedMcpKey): Promise<ToolResult> {
 	}
 	const lines = devices.map(
 		(d) =>
-			`- ${d.name}: ${d.revoked ? 'revoked' : d.connected ? `connected (v${d.client_version})` : 'not connected'}`
+			`- ${d.name}: ${
+				d.waiting_for_confirmation
+					? `waiting for the user to confirm it on ${absoluteUrl('/jobs/import/devices')}`
+					: d.revoked
+						? 'revoked'
+						: d.connected
+							? `connected (v${d.client_version})`
+							: 'not connected'
+			}`
 	);
 	const note =
 		status.status === 'unavailable'

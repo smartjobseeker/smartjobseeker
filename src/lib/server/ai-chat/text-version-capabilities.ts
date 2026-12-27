@@ -65,6 +65,7 @@ import {
 	ensureBaselineVersion,
 	readVersion,
 	recordVersion,
+	VERSIONS_MAX,
 	summarizeMarks,
 	type VersionSource
 } from './entity-versions';
@@ -167,6 +168,9 @@ async function currentState(
 		...(working && trail?.working?.id !== trail?.latest?.id ? { draft_text: working } : {})
 	};
 }
+
+/** The longest note an app keeps beside its version. */
+const NOTE_MAX = 4000;
 
 /**
  * What approving this version does, as its request records it: the text it takes
@@ -348,6 +352,26 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 				return { ok: false, error: `The version has no text — "${content}" is required.` };
 			}
 
+			if (proposed.length > TEXT_READ_CHARS) {
+				return {
+					ok: false,
+					error:
+						`That is ${proposed.length} characters, and a version from an app is at most ` +
+						`${TEXT_READ_CHARS}, which is what one read returns.`
+				};
+			}
+			if (typeof fields[note] === 'string' && fields[note].length > NOTE_MAX) {
+				return { ok: false, error: `"${note}" is at most ${NOTE_MAX} characters.` };
+			}
+			if (Number(state.versions) >= VERSIONS_MAX) {
+				return {
+					ok: false,
+					error:
+						`This ${def.noun} has ${VERSIONS_MAX} versions, the most it can keep. The ` +
+						`applicant deletes some in the app first (${def.collection.path}).`
+				};
+			}
+
 			const existing = typeof state.text === 'string' ? state.text : '';
 
 			// Refused rather than truncated. A text this long came back from
@@ -436,8 +460,9 @@ function capabilityFor(kind: TextKind): CapabilityDef {
 				: image;
 		},
 		// The text it would replace. One that has been sent since has none, which counts
-		// as changed too.
-		guardedKeys: [content],
+		// as changed too. And its mark: one marked final since is not the draft the
+		// request was shown to replace.
+		guardedKeys: [content, 'status'],
 		// A version is the complete text, so asking again is other wording for it.
 		waitingRequests: 'replace',
 

@@ -344,6 +344,20 @@ describe('the turn', () => {
 	});
 
 	describe('the caps', () => {
+		it('holds the read budget within one round, whose calls all run at once', async () => {
+			const each = 8000;
+			const asked = Array.from({ length: 5 }, (_, i) => call('read_job', { job_id: i }, `b${i}`));
+			const { world } = await run([says('', asked), says('Enough.')], { readChars: each });
+			const shown = world.calls[1].messages
+				.slice(-asked.length)
+				.filter((m) => (m as { content: string }).content.startsWith('xxx'));
+			// The one that crosses the budget is shown whole, those after it are not.
+			expect(shown).toHaveLength(Math.ceil(MAX_READ_CHARS / each));
+			expect((world.calls[1].messages.at(-1) as { content: string }).content).toContain(
+				'Not shown'
+			);
+		});
+
 		it('holds the model to the last round: told so in the last result, it cannot call again', async () => {
 			const always = (round: number) =>
 				says('', [call('read_job', { job_id: round }, `r${round}`)]);
