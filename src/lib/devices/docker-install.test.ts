@@ -38,6 +38,13 @@ describe('dockerInstallText', () => {
 		expect(truenas.replace('    pull_policy: always\n', '')).toBe(compose);
 	});
 
+	test.each(DOCKER_METHODS)('$label: the code updates itself unless turned off', ({ id }) => {
+		expect(dockerInstallText(id, install)).not.toContain('SJS_BROWSER_CHANNEL');
+		expect(dockerInstallText(id, { ...install, updateCode: false })).toMatch(
+			/SJS_BROWSER_CHANNEL(: |=)"disabled"/
+		);
+	});
+
 	test.each(['compose', 'run'] as const)('%s: the updater keeps to its own scope', (method) => {
 		const text = dockerInstallText(method, { ...install, updateImage: true });
 		// On the browser and on the updater itself, or another Watchtower stops it.

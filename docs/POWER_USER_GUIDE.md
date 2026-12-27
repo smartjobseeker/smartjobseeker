@@ -185,7 +185,10 @@ The Docker client auto-updates its SJS code from **signed** releases on startup
 and every few hours. To pin or opt out:
 
 - Pin a version: `SJS_BROWSER_CHANNEL=v1.0.6`
-- Opt out of auto-update: `SJS_BROWSER_CHANNEL=disabled`
+- Opt out of auto-update: `SJS_BROWSER_CHANNEL=disabled`, or untick **Update the
+  SJS code automatically** on the Devices page before you copy. A new container
+  then runs the code in its image; one that updated itself before stays on the
+  version it fetched last.
 
 Chrome and the base OS only change with a new **image**. Pull one every month or
 two (`docker compose pull && docker compose up -d`), use the **Update** button on

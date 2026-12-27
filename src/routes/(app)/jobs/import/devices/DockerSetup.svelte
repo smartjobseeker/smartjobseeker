@@ -10,8 +10,7 @@
 <!-- Docker instructions -->
 <p>
 	Run sjs-browser as a Docker container on a NAS (TrueNAS, Synology, Unraid) or any server with
-	Docker. It keeps the SJS code up to date by itself; Chrome comes with the image, see Updates
-	below.
+	Docker.
 </p>
 
 <div class="mt-3 space-y-3">
@@ -22,20 +21,24 @@
 	<div>
 		<p class="mb-1 text-xs font-medium text-[var(--dash-text)]">Updates</p>
 		<p class="text-xs text-[var(--dash-text-secondary)]">
-			On every container restart and every six hours, sjs-browser fetches the latest signed release
-			tarball from <a
-				href="https://github.com/smartjobseeker/browser/releases"
-				target="_blank"
-				rel="noopener"
-				class="underline"
-			>
-				GitHub
-			</a>
-			and verifies its signature against a public key baked into the image. To pin a specific version:
-			set
-			<code class="rounded bg-[var(--dash-bg)] px-1"> SJS_BROWSER_CHANNEL=v1.0.6 </code>. To opt out
-			entirely: set it to
-			<code class="rounded bg-[var(--dash-bg)] px-1">disabled</code>.
+			{#if setup.updateCode}
+				On every container restart and every six hours, sjs-browser fetches the latest signed
+				release from <a
+					href="https://github.com/smartjobseeker/browser/releases"
+					target="_blank"
+					rel="noopener"
+					class="underline"
+				>
+					GitHub
+				</a>
+				and verifies its signature against a public key baked into the image. To stay on one version,
+				set
+				<code class="rounded bg-[var(--dash-bg)] px-1">SJS_BROWSER_CHANNEL</code> to it, as in
+				<code class="rounded bg-[var(--dash-bg)] px-1">v1.0.6</code>.
+			{:else}
+				A new container runs the SJS code that came with its image, so a new image brings newer
+				code. One that has updated itself before stays on the version it fetched last.
+			{/if}
 		</p>
 		<p class="mt-1 text-xs text-[var(--dash-text-secondary)]">
 			Chrome and its security fixes only come with a new image.

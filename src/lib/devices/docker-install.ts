@@ -27,6 +27,11 @@ export interface DockerInstall {
 	deviceKey: string;
 	/** The time zone and languages to report (sjs-browser-locale.ts). */
 	env: Record<string, string>;
+	/**
+	 * False stops the container from fetching new SJS code itself. Only then is
+	 * it in the text: updating is the image's own default.
+	 */
+	updateCode?: boolean;
 	/** Add an updater that pulls new images. TrueNAS has its own, so not there. */
 	updateImage?: boolean;
 }
@@ -52,8 +57,18 @@ function updaterEnvironment({ env }: DockerInstall): [string, string][] {
 	];
 }
 
-function environment({ serverUrl, deviceKey, env }: DockerInstall): [string, string][] {
-	return [['SJS_SERVER_URL', serverUrl], ['SJS_API_TOKEN', deviceKey], ...Object.entries(env)];
+function environment({
+	serverUrl,
+	deviceKey,
+	env,
+	updateCode = true
+}: DockerInstall): [string, string][] {
+	return [
+		['SJS_SERVER_URL', serverUrl],
+		['SJS_API_TOKEN', deviceKey],
+		...Object.entries(env),
+		...(updateCode ? [] : [['SJS_BROWSER_CHANNEL', 'disabled'] as [string, string]])
+	];
 }
 
 /**

@@ -14,6 +14,7 @@
 			serverUrl: setup.sjsBrowserUrl,
 			deviceKey,
 			env: setup.deviceEnv,
+			updateCode: setup.updateCode,
 			updateImage: setup.updateImage
 		})
 	);
@@ -57,6 +58,13 @@
 	{/if}
 </p>
 
+<label class="mb-2 flex items-start gap-2 text-xs text-[var(--dash-text-secondary)]">
+	<input type="checkbox" class="mt-0.5" bind:checked={setup.updateCode} />
+	<span>
+		<span class="text-[var(--dash-text)]">Update the SJS code automatically</span>. Recommended: a
+		device that falls behind can stop working with the server.
+	</span>
+</label>
 {#if setup.dockerMethod !== 'truenas'}
 	<label class="mb-2 flex items-start gap-2 text-xs text-[var(--dash-text-secondary)]">
 		<input type="checkbox" class="mt-0.5" bind:checked={setup.updateImage} />

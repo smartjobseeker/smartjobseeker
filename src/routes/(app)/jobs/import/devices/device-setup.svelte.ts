@@ -24,6 +24,8 @@ export function deviceSetup() {
 
 	// Which way of running the container is shown, in the steps and for a new key.
 	let dockerMethod = $state<DockerMethod>('compose');
+	// Whether the container fetches new SJS code itself, as the image does by default.
+	let updateCode = $state(true);
 	// Off until chosen: the updater gets the Docker socket, which is root on the machine.
 	let updateImage = $state(false);
 
@@ -49,6 +51,12 @@ export function deviceSetup() {
 		},
 		set dockerMethod(method: DockerMethod) {
 			dockerMethod = method;
+		},
+		get updateCode() {
+			return updateCode;
+		},
+		set updateCode(on: boolean) {
+			updateCode = on;
 		},
 		get updateImage() {
 			return updateImage;
