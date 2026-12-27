@@ -3,7 +3,7 @@
  * with no connection, and choosing Interactive did nothing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import BrowserView from './BrowserView.svelte';
 
 vi.mock('#lib/components/screen-stream.ts', () => ({ followScreen: () => () => {} }));
@@ -41,6 +41,19 @@ describe('BrowserView', () => {
 		await rerender({ open: true });
 		component.setViewMode('vnc');
 		await waitFor(() => expect(fetched).toHaveBeenCalledTimes(2));
+	});
+
+	it('says what to do after signing in only when opened for that', async () => {
+		const signIn = { site: 'Acme Jobs', onstart: vi.fn(), ondone: vi.fn() };
+		const { rerender } = render(BrowserView, { props });
+		expect(screen.queryByText(/Once you're signed in/)).toBeNull();
+
+		await rerender({ signIn });
+		expect(screen.getByText(/signed in to Acme Jobs/)).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: "I'm signed in, start import" }));
+		expect(signIn.onstart).toHaveBeenCalledOnce();
+		await fireEvent.click(screen.getByRole('button', { name: 'Just close' }));
+		expect(signIn.ondone).toHaveBeenCalledOnce();
 	});
 
 	it('tries again when Interactive is chosen after it failed', async () => {

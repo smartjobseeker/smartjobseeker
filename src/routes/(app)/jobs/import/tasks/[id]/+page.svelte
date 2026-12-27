@@ -10,6 +10,7 @@
 	import SearchTaskFields from '../../../components/SearchTaskFields.svelte';
 	import { searchTaskDisplayName } from '#lib/format.ts';
 	import { page } from '$app/state';
+	import { refreshAll } from '$app/navigation';
 	import type { TimeFormat } from '#lib/format-date.ts';
 	import BrowserView from './BrowserView.svelte';
 	import TakeOver from './TakeOver.svelte';
@@ -266,6 +267,33 @@
 	});
 	const signInOpened = $derived(signInOpenedOn !== null && signInOpenedOn === deviceId);
 
+	/** The run looks for itself whether they are, and stops at the sign-in page if not. */
+	function startSignedIn() {
+		showBrowser = false;
+		void control.startScrape();
+	}
+
+	/** Signed in, and no run yet: written down, so the page stops asking. */
+	async function finishSignIn() {
+		const apiKeyId = signInOpenedOn;
+		showBrowser = false;
+		openBrowserMessage = null;
+		try {
+			const res = await fetch(`/api/import-tasks/${searchTask.id}/signed-in`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ apiKeyId })
+			});
+			if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message);
+			await refreshAll();
+			signInOpenedOn = null;
+		} catch (err) {
+			console.error(err);
+			openBrowserMessage =
+				"Couldn't save that you signed in. You can still press Start: the import checks it.";
+		}
+	}
+
 	const intervention = $derived({
 		isMagicLink,
 		isVerification,
@@ -451,6 +479,13 @@
 		{runs}
 		{time}
 		{intervention}
+		signIn={signInOpened && signInAsked === 'now' && !runUnderWay
+			? {
+					site: searchTask.job_platform?.name ?? 'the site',
+					onstart: startSignedIn,
+					ondone: finishSignIn
+				}
+			: null}
 	/>
 
 	<RunHistory {runs} taskId={searchTask.id} {profileSkillLevels} {time} />

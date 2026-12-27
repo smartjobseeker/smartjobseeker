@@ -39,7 +39,8 @@
 		currentRunId,
 		runs,
 		time,
-		intervention
+		intervention,
+		signIn = null
 	}: {
 		open: boolean;
 		searchTask: { id: number; sjsbrowser_api_key: number | null };
@@ -57,6 +58,8 @@
 		runs: TaskRuns;
 		time: TimeStyle;
 		intervention: InterventionProps;
+		/** The user opened this to sign in to the site ahead of a run: what they do once they have. */
+		signIn?: { site: string; onstart: () => void; ondone: () => void } | null;
 	} = $props();
 
 	// Survives closing the popup, like everything declared here: the page keeps this
@@ -545,7 +548,29 @@
 			</div>
 			<!-- Intervention controls — a bottom bar below the browser view (not an
              overlay) so the page stays visible while you fill fields. -->
-			{#if isBlocked && showInterventionControls}
+			{#if signIn}
+				<div
+					class="flex shrink-0 flex-col gap-2 border-t border-[var(--dash-border)] p-3 sm:flex-row sm:items-center sm:justify-end"
+				>
+					<p class="text-sm text-[var(--dash-text-secondary)] sm:mr-auto">
+						Once you're signed in to {signIn.site}:
+					</p>
+					<button
+						type="button"
+						onclick={signIn.ondone}
+						class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-4 py-2 text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg-hover)]"
+					>
+						Just close
+					</button>
+					<button
+						type="button"
+						onclick={signIn.onstart}
+						class="rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
+					>
+						I'm signed in, start import
+					</button>
+				</div>
+			{:else if isBlocked && showInterventionControls}
 				<InterventionControls {input} {...intervention} />
 			{/if}
 		</Card>
