@@ -57,9 +57,10 @@ with Docker. It stays connected around the clock and auto-updates itself.
 Best when: you want to import on a schedule, or **share the device with other
 people** (they can only use it while it's online).
 
-> The **Devices** page in the app generates a ready-to-run command with your
-> server URL and key already filled in — copy it from there rather than hand-
-> editing. A representative `docker-compose.yml`:
+> The **Devices** page in the app has a compose file, a `docker run` command and
+> the YAML for a TrueNAS custom app, with your server URL and key already filled
+> in. Copy it from there rather than hand-editing. A representative
+> `docker-compose.yml`:
 
 ```yaml
 services:
@@ -92,8 +93,8 @@ couple of months for Chrome and base-OS updates.
 
 1. In the app, go to **Job Import → Devices**.
 2. Click **New Key**, give it a name (e.g. _"NAS"_ or _"My Laptop"_).
-3. The **connect wizard** shows a pre-filled `docker run` command (key already
-   injected) and a **live status** that flips to ✅ **Connected** the moment
+3. The **connect wizard** shows a pre-filled compose file, `docker run` command or
+   TrueNAS YAML (key already injected) and a **live status** that flips to ✅ **Connected** the moment
    your device comes online.
 
 Each physical device needs its own key. Keys can be revoked or renamed any time

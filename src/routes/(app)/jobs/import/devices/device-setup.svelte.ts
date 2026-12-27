@@ -6,6 +6,7 @@
  */
 import { onMount } from 'svelte';
 import { desktopServerFor, tunnelUrlFor } from '#lib/devices/connect-target.ts';
+import type { DockerMethod } from '#lib/devices/docker-install.ts';
 import { deviceLanguages, deviceLocaleEnv, deviceTimeZone } from '#lib/sjs-browser-locale.ts';
 
 export function deviceSetup() {
@@ -20,16 +21,9 @@ export function deviceSetup() {
 	// a time zone's or a language tag's shape get through, so they need no
 	// quoting beyond the commands' own.
 	let deviceEnv = $state<Record<string, string>>({});
-	const deviceRunLines = $derived(
-		Object.entries(deviceEnv)
-			.map(([name, value]) => `  -e ${name}="${value}" \\\n`)
-			.join('')
-	);
-	const deviceComposeLines = $derived(
-		Object.entries(deviceEnv)
-			.map(([name, value]) => `      ${name}: "${value}"\n`)
-			.join('')
-	);
+
+	// Which way of running the container is shown, in the steps and for a new key.
+	let dockerMethod = $state<DockerMethod>('compose');
 
 	onMount(() => {
 		deviceEnv = deviceLocaleEnv({
@@ -48,11 +42,11 @@ export function deviceSetup() {
 		get deviceEnv() {
 			return deviceEnv;
 		},
-		get deviceRunLines() {
-			return deviceRunLines;
+		get dockerMethod() {
+			return dockerMethod;
 		},
-		get deviceComposeLines() {
-			return deviceComposeLines;
+		set dockerMethod(method: DockerMethod) {
+			dockerMethod = method;
 		}
 	};
 }

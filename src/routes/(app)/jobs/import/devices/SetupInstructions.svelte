@@ -12,6 +12,7 @@
 	import { faGithub } from '@fortawesome/free-brands-svg-icons';
 	import Card from '../../../components/Card.svelte';
 	import DesktopDownloads from '#lib/components/devices/DesktopDownloads.svelte';
+	import { DEVICE_KEY_PLACEHOLDER } from '#lib/devices/docker-install.ts';
 	import DockerSetup from './DockerSetup.svelte';
 	import type { DeviceSetup } from './device-setup.svelte';
 
@@ -62,7 +63,7 @@
 				>
 					1
 				</span>
-				<div class="flex-1">
+				<div class="min-w-0 flex-1">
 					<p class="mb-2 text-[var(--dash-text)]">Install</p>
 
 					<!-- Install type tabs -->
@@ -208,9 +209,11 @@
 						</p>
 					{:else}
 						<p>
-							Replace <code class="rounded bg-[var(--dash-bg)] px-1 text-xs">
-								your-api-key-here
-							</code> in the config with your device key and start the container.
+							Once you create the key, the text to paste appears below with the key filled in. Or
+							put the key in yourself, where it says
+							<code class="rounded bg-[var(--dash-bg)] px-1 text-xs">
+								{DEVICE_KEY_PLACEHOLDER}
+							</code>.
 						</p>
 					{/if}
 				</div>
