@@ -21,6 +21,7 @@
  * verbatim) rather than fail the whole operation.
  */
 
+import { withTitleLevels } from '#lib/data/job-normalize.ts';
 import { prepareJobTextForLlm } from './posting-text';
 import { type ExtractedHeader, sanitizeExtractedHeader } from './extracted-header';
 import { recoverPostingHeader } from './header-recovery';
@@ -286,7 +287,10 @@ async function extractJob(text: string, opts: JobParseOptions): Promise<JobParse
 		closes_on: closingDateOrNull(data.closes_on),
 		location: header.location,
 		remote: data.remote ?? null,
-		experience_levels: data.experience_levels ?? null,
+		experience_levels: withTitleLevels(
+			header.title ?? opts.searchContext?.title ?? null,
+			data.experience_levels ?? null
+		),
 		job_type: data.job_type ?? null,
 		salary_min: data.salary_min ?? null,
 		salary_max: data.salary_max ?? null,
