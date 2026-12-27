@@ -170,7 +170,12 @@ export async function createRequest(opts: {
 			isStaff: false
 		})) ?? null;
 
-	const waiting = await pendingOnEntry(opts.profileId, opts.capability, opts.target.id);
+	const waiting = await pendingOnEntry(
+		opts.profileId,
+		opts.capability,
+		opts.target.id,
+		opts.fields
+	);
 	const fold = foldsInto(opts.capability)
 		? foldWaiting(opts, waiting)
 		: CAPABILITIES[opts.capability]?.waitingRequests === 'replace'
@@ -236,6 +241,7 @@ interface Fold {
 function foldsInto(capability: Capability): boolean {
 	const def = CAPABILITIES[capability];
 	if (!def) return false;
+	if (def.revisesWaiting) return true;
 	return def.waitingRequests
 		? def.waitingRequests === 'merge'
 		: !def.beforeImage && !def.writesOneState;
@@ -253,16 +259,20 @@ const NOTHING_FOLDED: Fold = {
  * The pending requests for this verb on this entry, oldest first, from any app.
  *
  * An add names the list it adds to, not a row: two of them on one profile are
- * two new entries, never a draft and its revision. A version of a text is the
- * exception: it names the text.
+ * two new entries, never a draft and its revision. Two exceptions: a version of
+ * a text names the text, and an add that can tell it is the same new entry
+ * says so (`revisesWaiting`).
  */
 async function pendingOnEntry(
 	profileId: number,
 	capability: Capability,
-	targetId: number
+	targetId: number,
+	fields: Record<string, unknown>
 ): Promise<WaitingRequest[]> {
-	const namesRow = CAPABILITIES[capability]?.waitingRequests === 'replace';
-	if (capability.startsWith('add_') && !namesRow) return [];
+	const def = CAPABILITIES[capability];
+	const revises = def?.revisesWaiting;
+	const namesRow = def?.waitingRequests === 'replace';
+	if (capability.startsWith('add_') && !namesRow && !revises) return [];
 
 	const rows = await db
 		.select({
@@ -282,7 +292,9 @@ async function pendingOnEntry(
 			)
 		);
 
-	return (rows as WaitingRequest[]).sort((a, b) => a.id - b.id);
+	return (rows as WaitingRequest[])
+		.filter((request) => !revises || revises(fields, request.fields))
+		.sort((a, b) => a.id - b.id);
 }
 
 /** Every waiting request is folded in; its fields the new one does not answer travel with it. */

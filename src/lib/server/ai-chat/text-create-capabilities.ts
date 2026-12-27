@@ -7,17 +7,26 @@
  * sentence moved rather than being quietly falsified: a version verb still
  * cannot bring a text into existence, and these verbs do nothing else.
  *
- * ## What a create is allowed to decide, which is what names the row and no more
+ * ## The text it may carry, and who reads it first
  *
  * The property the version verbs are built on is that a text changes only when
- * a person takes a version from its timeline. A create that accepted content
- * would walk straight around it: on a new row the content IS the text, there
- * is no version and no diff, so a whole document would land on the profile
- * having been read by nobody. So these make an EMPTY row, and the words arrive
- * afterwards through `add_<kind>_version` like everyone else's do.
+ * a person takes a version from its timeline. A create used to take no text at
+ * all to protect that, so the words always came in a second call. On a key that
+ * asks first, that was two approvals of one thing: an empty row, with nothing
+ * to judge, and then its text.
  *
- * That is also why the pair is two calls rather than one convenient one. The
- * seam between them is the approval.
+ * So a create may carry the first text, and it lands as a version like any
+ * other. What reads it before it counts differs with how the write came about:
+ *
+ *  - **Approved from a request.** The card showed the whole text, so the yes
+ *    makes it the text, as approving a version does.
+ *  - **Written directly.** It is what a version written to an empty text is: the
+ *    draft of a letter or an answer, and for the kinds without marks a version
+ *    waiting in the timeline, with the text itself still empty.
+ *
+ * Asked again before they decided, for a row of the same name, it revises the
+ * waiting request (`revisesWaiting`). Two cards that make the same row are one
+ * that can be approved and one that is refused after it.
  *
  * ## Which kinds, and the three shapes they arrive in
  *
@@ -43,8 +52,8 @@
  *
  * ## Tier, and why this is not a request
  *
- * `tiers.ts` grades by what a write replaces, and this replaces nothing: an
- * empty row on a page that lists them, removable in one click. Tier 1, the same
+ * `tiers.ts` grades by what a write replaces, and this replaces nothing: a new
+ * row on a page that lists them, removable in one click. Tier 1, the same
  * answer it gives every `add_`. The burst ceiling still applies, so an agent in
  * a loop fills a review queue rather than the applicant's pages.
  */
@@ -59,7 +68,9 @@ import {
 	type TextCreateDef,
 	type TextSubject
 } from '#lib/server/texts/profile-texts.ts';
-import { countVersions } from './entity-versions';
+import { sameText } from '#lib/utils/same-text.ts';
+import { countVersions, readVersion, recordVersion, summarizeMarks } from './entity-versions';
+import { normalizeForKind } from './text-version-capabilities';
 import type { CapabilityDef, CapabilityTarget } from './capabilities';
 
 /** How many existing rows the model is shown, so it makes no second copy. */
@@ -83,6 +94,15 @@ export function isTextCreateCapability(name: string): name is TextCreateCapabili
 /** The wire name this kind's one decision goes by, from the def declaring it. */
 export function textCreateFieldName(kind: CreatableTextKind): string {
 	return TEXT_KINDS[kind].create.field;
+}
+
+/**
+ * The wire name of the first text a create may carry: `letter_text`, and
+ * `question_answer` where the text is not the row itself. Not the version
+ * verb's `letter_content`: no two subjects in the registry share a field name.
+ */
+export function textCreateTextField(kind: CreatableTextKind): string {
+	return `${kind}_${nounsOf(kind).separate ? nounsOf(kind).text : 'text'}`;
 }
 
 /** Whether an agent may start one of these without naming an application. */
@@ -166,6 +186,28 @@ function namedFieldOf(create: TextCreateDef): { field: string; maxLength: number
 function nameSent(fields: Record<string, unknown>, field: string): string {
 	const raw = fields[field];
 	return typeof raw === 'string' ? raw.trim() : '';
+}
+
+/** What a kind's text has to look like, where its version verb asks for more than prose. */
+function textRules(kind: CreatableTextKind): string {
+	switch (kind) {
+		case 'story':
+			return `
+  Write it under the headings "## Situation", "## Task", "## Action",
+  "## Result" and "## Reflection", in that order, leaving out an empty one.`;
+		case 'post':
+			return `
+  Markdown, in their first-person voice, only from what they told you. Leave out
+  client names, an employer's internal systems and confidential figures unless
+  they said these are public. This does not publish it.`;
+		case 'letter':
+		case 'question':
+			return `
+  Read what it answers first: read_job for what the employer asked, and
+  read_profile_section for what the applicant has.`;
+		default:
+			return '';
+	}
 }
 
 /**
@@ -296,30 +338,21 @@ name that says what it is for.`
 			? `Write the ${text} on the existing one instead, with add_${kind}_version.`
 			: `Add to the existing one instead, with add_${kind}_version.`;
 
-	const decided =
-		create.decides === 'choice'
-			? named
-				? 'the type and the name'
-				: 'the type'
-			: create.decides === 'prompt'
-				? `the ${noun}`
-				: 'the title';
-
 	// Where the row and its text are one thing the version verb writes the row
 	// itself; a question's version verb writes the answer under it, and saying
 	// "write the question with add_question_version" would send the agent to
 	// rewrite what the employer asked.
-	const empty = separate
-		? `**It is created empty.** This call decides ${decided} and nothing else. There
-is no field here for the ${text}, and that is the point. Write the ${text} with
-add_${kind}_version afterwards, using the id this returns, and the applicant
-takes that version from the timeline the way they take every other one. Do not
-report the ${text} as written until you have made that second call.`
-		: `**It is created empty.** This call decides ${decided} and nothing else. There
-is no field here for the ${noun}'s text, and that is the point. Write the ${noun}
-itself with add_${kind}_version afterwards, using the id this returns, and the
-applicant takes that version from the timeline the way they take every other
-one. Do not report the ${noun} as written until you have made that second call.`;
+	const textField = textCreateTextField(kind);
+	const carries = `- "${textField}" is optional: the COMPLETE ${text}. Send it here when you have it,
+  so the applicant has one thing to approve and not two.${textRules(kind)}`;
+
+	const empty = `**Without "${textField}" it is created empty.** Write the ${text} with
+add_${kind}_version afterwards, using the id this returns. With it, the result
+says whether it waits for approval, is a draft, or is a version for them to
+take: report that, never a finished ${text}.
+
+While a request for it waits, calling again for the same ${noun} revises it, and
+what you leave out stays as it was.`;
 
 	// A question is not the applicant's to ask for: the employer asked it or it
 	// is not one. The question an agent is most likely to invent is the one it
@@ -337,9 +370,10 @@ have to read, understand and delete.`;
 	const placement = create.placement ? `\n${create.placement}\n` : '';
 	const about = create.about ? `\n${create.about.contract}` : '';
 
-	return `${separate ? `Start a new ${noun}, with no ${text} yet.` : `Start a new ${noun}, empty.`}
+	return `Start a new ${noun}, with its ${separate ? text : 'text'} when you have it.
 ${placement}
 ${decides}${naming}${about}
+${carries}
 
 ${empty}
 ${owner}
@@ -358,6 +392,12 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 	const nouns = nounsOf(kind);
 	const noun = nouns.row;
 	const about = create.about;
+	const textField = textCreateTextField(kind);
+	/** The first text a call sent, as its version stores it. Empty for none. */
+	const textSent = (fields: Record<string, unknown>): string => {
+		const text = nameSent(fields, textField);
+		return text && normalizeForKind(kind, text);
+	};
 
 	return {
 		title: `Start a new ${noun}`,
@@ -434,7 +474,8 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 			[field]: 'string',
 			...(named ? { [named.field]: 'string' as const } : {}),
 			...(about?.kindField ? { [about.kindField]: 'string' as const } : {}),
-			...(about ? { [about.idField]: 'int' as const } : {})
+			...(about ? { [about.idField]: 'int' as const } : {}),
+			[textField]: 'string'
 		},
 		requiredFields: [field],
 
@@ -474,7 +515,7 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 					error:
 						`That title is ${sent.length} characters and the column holds ` +
 						`${create.maxLength}. It names the ${noun} in a list; the content goes ` +
-						`in a version, not in here.`
+						`in "${textField}", not in here.`
 				};
 			}
 
@@ -486,8 +527,7 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 					error:
 						`That is ${sent.length} characters, and one ${noun} runs to at most ` +
 						`${create.maxLength} here. Send one ${noun} per call, as it was asked. If ` +
-						`this holds the ${nouns.text} as well, that goes in add_${kind}_version once ` +
-						`the ${noun} exists.`
+						`this holds the ${nouns.text} as well, that goes in "${textField}".`
 				};
 			}
 
@@ -509,7 +549,7 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 					error:
 						`That name is ${name.length} characters and the column holds ` +
 						`${named.maxLength}. It names the ${def.noun} in a list; the content goes ` +
-						`in a version, not in here.`
+						`in "${textField}", not in here.`
 				};
 			}
 
@@ -559,7 +599,32 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 			return { ok: true };
 		},
 
-		apply: async (target, fields): Promise<CapabilityTarget> => {
+		// The text this replaces, which is none. Kept so the card and the result can
+		// say what approving does with the text (`approvalNote`), and guarding
+		// nothing, since there is no row yet that could have changed.
+		beforeImage: (_target, _current, _actor, fields) =>
+			Promise.resolve(textSent(fields) ? { [textField]: '' } : {}),
+
+		approvalNote: (previous) =>
+			textField in previous
+				? `Approving starts the ${noun} with this ${nouns.separate ? nouns.text : 'text'} on it.`
+				: `Approving starts the ${noun} with no ${nouns.separate ? nouns.text : 'text'} yet. ` +
+					`That is asked for separately.`,
+
+		// Two waiting creates that would make the same row: the second is refused
+		// once the first is approved, so it is the first one, asked for again.
+		revisesWaiting: (fields, waiting) => {
+			const value = normalize(create, fields[field]);
+			const other = normalize(create, waiting[field]);
+			if (!value || !other) return false;
+			if (create.decides === 'choice' && value !== other) return false;
+			return sameLabel(
+				labelFor(create, value, named && nameSent(fields, named.field)),
+				labelFor(create, other, named && nameSent(waiting, named.field))
+			);
+		},
+
+		apply: async (target, fields, _current, actor, context): Promise<CapabilityTarget> => {
 			const value = normalize(create, fields[field]);
 			if (!value) {
 				// Unreachable: `validate` runs first on both paths that reach here and
@@ -591,18 +656,42 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 			// downstream can rebuild it: a letter's page is under the application it
 			// belongs to. The changes feed links the entry to it — without this an
 			// agent's new text is the one row in the history you cannot click.
-			return { id: created.id, label: created.label, path: created.path };
+			const made = { id: created.id, label: created.label, path: created.path };
+
+			const text = textSent(fields);
+			if (!text) return made;
+
+			try {
+				const approved = !!context?.approval;
+				const marks = !!(await def.read(created.id, actor.profileId))?.marks;
+				const { id: version } = await recordVersion(def.versions, {
+					entityId: created.id,
+					content: text,
+					source: 'agent_revision',
+					approved
+				});
+				// Without marks nothing follows the versions, so the text is put there.
+				if (approved && !marks) await def.setText(created.id, actor.profileId, text);
+				return { ...made, version, ...(approved || marks ? {} : { waiting: true }) };
+			} catch (err) {
+				// Without its text this is a row nobody asked for, and trying again would
+				// be refused as a duplicate of it.
+				await create
+					.remove(created.id, target.id)
+					.catch((e: unknown) => console.error(`[add_${kind}] left row ${created.id} behind`, e));
+				throw err;
+			}
 		},
 
 		/**
-		 * Delete the row this add made, while it is still the empty row it made.
+		 * Delete the row this add made, while it is still as it made it.
 		 *
-		 * What this verb creates is a shell: a title or a type and no text, which
-		 * the agent is told to fill with `add_${kind}_version` next. The half-done
-		 * state is the common one, and until now the only way out of it was to
-		 * find the row on its own page.
+		 * One made with its text goes together with that text, as long as nothing
+		 * else has happened to it: no second version, no other wording, and not
+		 * marked final or sent.
 		 *
-		 * Two refusals, and both are "somebody has put something here since":
+		 * One made empty has two refusals, and both are "somebody has put
+		 * something here since":
 		 *
 		 *  - **Text on it.** Committed through `setText`, by the applicant or by a
 		 *    version they accepted. The row is no longer the empty one this made.
@@ -621,14 +710,32 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 
 			const where = `Delete it from your ${def.collection.name} page instead.`;
 
-			if (row.committed && row.committed.trim()) {
+			if (t.version !== undefined) {
+				const [added, versions, marks] = await Promise.all([
+					readVersion(def.versions, t.id, t.version),
+					countVersions(def.versions, t.id),
+					summarizeMarks(def.versions, [t.id])
+				]);
+				const committed = row.committed?.trim() ? row.committed : null;
+				const untouched =
+					!!added?.content &&
+					versions === 1 &&
+					!marks.get(t.id)?.length &&
+					(committed ? sameText(committed, added.content) : !!t.waiting);
+				if (!untouched) {
+					throw new Error(
+						`This ${noun} has been worked on since it was added, and undoing the add ` +
+							`would delete that work with it. ${where}`
+					);
+				}
+			} else if (row.committed && row.committed.trim()) {
 				throw new Error(
 					`This ${noun} has text on it now${nouns.separate ? ` (its ${nouns.text})` : ''}, ` +
 						`and undoing the add would delete that text with it. ${where}`
 				);
 			}
 
-			if ((await countVersions(def.versions, t.id)) > 0) {
+			if (t.version === undefined && (await countVersions(def.versions, t.id)) > 0) {
 				throw new Error(
 					`This ${noun} has a version waiting in its timeline, which undoing ` +
 						`the add would delete unread. Decide on that version first, or ` +
@@ -652,15 +759,29 @@ function capabilityFor(kind: CreatableTextKind): CapabilityDef {
 		// not the thing the agent has to be told: it has made an empty row and its
 		// own job is half done. A question is not empty to look at, since it
 		// carries the employer's words, so the note says what it lacks instead.
-		appliedNote: (target, page) =>
-			`"${target.label}" exists now and ` +
-			`${nouns.separate ? `has no ${nouns.text} yet` : 'is EMPTY'}. ` +
-			`Write its ${nouns.separate ? nouns.text : 'text'} with ` +
-			`add_${kind}_version using id ${target.id}, which ` +
-			(kind === 'letter' || kind === 'question'
-				? `is its draft at once while it is empty; a later version waits for the applicant`
-				: `puts a version in its timeline for the applicant to take`) +
-			`${page ? `, and remove it again from ${page.path} if it was not wanted` : ''}.`
+		appliedNote: (target, page) => {
+			const remove = page ? `, and remove it again from ${page.path} if it was not wanted` : '';
+			if (target.version !== undefined) {
+				const text = nouns.separate ? nouns.text : 'text';
+				return target.waiting
+					? `"${target.label}" exists now, and its ${text} is a version waiting in its ` +
+							`timeline: the ${noun} itself is empty until the applicant uses it. Tell them ` +
+							`it is waiting${remove}.`
+					: `"${target.label}" exists now, with this ${text} as its draft. It is not a finished ` +
+							`${nouns.text}: the applicant reads it and marks a version final. Tell them it is ` +
+							`there${remove}.`;
+			}
+			return (
+				`"${target.label}" exists now and ` +
+				`${nouns.separate ? `has no ${nouns.text} yet` : 'is EMPTY'}. ` +
+				`Write its ${nouns.separate ? nouns.text : 'text'} with ` +
+				`add_${kind}_version using id ${target.id}, which ` +
+				(kind === 'letter' || kind === 'question'
+					? `is its draft at once while it is empty; a later version waits for the applicant`
+					: `puts a version in its timeline for the applicant to take`) +
+				`${remove}.`
+			);
+		}
 	};
 }
 

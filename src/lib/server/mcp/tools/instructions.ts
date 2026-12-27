@@ -48,6 +48,7 @@ export function instructionsFor(
 ): string {
 	const documents = readScope === 'documents';
 	const generic = listing === 'generic';
+	const asksFirst = scope === 'propose';
 	const areas = APP_AREAS.map((area) => area.name).filter(
 		(name) => scope === 'read' || !REACHED_BY_TOOLS.includes(name)
 	);
@@ -140,8 +141,11 @@ export function instructionsFor(
 			? `Five of those are partly reachable here: resume versions ` +
 				`(list_resume_versions, the *_resume_version tools, and tag_entry for what ` +
 				`prints on one), and letters, answers, stories, cheat sheets and posts ` +
-				`(list_texts and read_text, and each takes a new version: it waits for ` +
-				`them, except on an empty letter or answer). The rest of those pages is theirs to do.`
+				`(list_texts and read_text; each takes a new version, ` +
+				(asksFirst
+					? `and approving it uses it`
+					: `which waits for them, except on an empty letter or answer`) +
+				`; send a new one with its text). The rest is theirs to do.`
 			: `Five of those overlap with tools here. The versions on Resumes & CVs are ` +
 				`listed by list_resume_versions, and can be made, renamed, deleted or made ` +
 				`public with the *_resume_version tools; what prints on one is ` +
@@ -153,7 +157,10 @@ export function instructionsFor(
 				`are readable with list_texts and read_text, and each can take a NEW VERSION ` +
 				`in its timeline: a proposal that waits for them to use it, not a change to ` +
 				`the text. Where that call is itself a request, approving it uses the version. ` +
-				`Only a letter or an answer that is still empty takes it at once, as a draft. ` +
+				(asksFirst
+					? ''
+					: `Only a letter or an answer that is still empty takes it at once, as a draft. `) +
+				`A new one is started with its text in the same call. ` +
 				`Making one of those versions the text is a separate verb again ` +
 				`(use_<kind>_version), and it is a request every time: it replaces prose ` +
 				`they are going to send, so it goes to them to approve like any other ` +

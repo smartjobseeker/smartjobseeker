@@ -531,6 +531,18 @@ describe('what the client is told before it sees a tool', () => {
 		}
 	});
 
+	it('does not promise a key that asks first that a text lands at once', () => {
+		// An agent told that an empty letter takes its text at once said so to the
+		// applicant, and the text was waiting for their approval.
+		for (const listing of ['generic', 'per_section'] as const) {
+			const asks = instructionsFor('documents', 'propose', listing);
+			expect(asks, listing).not.toMatch(/at once, as a draft|except on an empty letter/);
+			expect(instructionsFor('documents', 'write', listing), listing).toMatch(
+				/at once, as a draft|except on an empty letter/
+			);
+		}
+	});
+
 	it('keeps what is true of every key at either scope', () => {
 		for (const scope of ['record', 'documents'] as const) {
 			const instructions = instructionsFor(scope);

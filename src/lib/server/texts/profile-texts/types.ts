@@ -116,10 +116,9 @@ export interface TextRow {
 /**
  * What a create decides, for the kinds an agent may start.
  *
- * One value, and never the text. A create that accepted content would walk
- * around the property the version verbs exist to preserve: on a new row the
- * content IS the text, with no version and no diff, so a whole document would
- * land on the record having been read by nobody.
+ * One value, which names the row. A first text may come with the call, and
+ * `insert` never sees it: it is recorded as a version afterwards, so it is read
+ * before it counts like every other (`text-create-capabilities.ts`).
  *
  * Three shapes, because the four creatable kinds are named three different
  * ways. A story and a cheat sheet are named by a subject the applicant
