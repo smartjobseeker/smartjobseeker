@@ -482,8 +482,7 @@
 		signIn={signInOpened && signInAsked === 'now' && !runUnderWay
 			? {
 					site: searchTask.job_platform?.name ?? 'the site',
-					onstart: startSignedIn,
-					ondone: finishSignIn
+					ondone: (startImport) => (startImport ? startSignedIn() : finishSignIn())
 				}
 			: null}
 	/>

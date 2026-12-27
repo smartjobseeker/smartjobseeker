@@ -43,17 +43,19 @@ describe('BrowserView', () => {
 		await waitFor(() => expect(fetched).toHaveBeenCalledTimes(2));
 	});
 
-	it('says what to do after signing in only when opened for that', async () => {
-		const signIn = { site: 'Acme Jobs', onstart: vi.fn(), ondone: vi.fn() };
+	it('asks whether to start the import too, only when opened to sign in', async () => {
+		const signIn = { site: 'Acme Jobs', ondone: vi.fn() };
 		const { rerender } = render(BrowserView, { props });
-		expect(screen.queryByText(/Once you're signed in/)).toBeNull();
+		expect(screen.queryByRole('button', { name: "I'm signed in" })).toBeNull();
 
 		await rerender({ signIn });
-		expect(screen.getByText(/signed in to Acme Jobs/)).toBeTruthy();
-		await fireEvent.click(screen.getByRole('button', { name: "I'm signed in, start import" }));
-		expect(signIn.onstart).toHaveBeenCalledOnce();
-		await fireEvent.click(screen.getByRole('button', { name: 'Just close' }));
-		expect(signIn.ondone).toHaveBeenCalledOnce();
+		expect(screen.getByText(/Sign in to Acme Jobs/)).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: "I'm signed in" }));
+		expect(signIn.ondone).toHaveBeenLastCalledWith(true);
+
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Start import' }));
+		await fireEvent.click(screen.getByRole('button', { name: "I'm signed in" }));
+		expect(signIn.ondone).toHaveBeenLastCalledWith(false);
 	});
 
 	it('tries again when Interactive is chosen after it failed', async () => {

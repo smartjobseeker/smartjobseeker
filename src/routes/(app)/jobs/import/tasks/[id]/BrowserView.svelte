@@ -59,7 +59,7 @@
 		time: TimeStyle;
 		intervention: InterventionProps;
 		/** The user opened this to sign in to the site ahead of a run: what they do once they have. */
-		signIn?: { site: string; onstart: () => void; ondone: () => void } | null;
+		signIn?: { site: string; ondone: (startImport: boolean) => void } | null;
 	} = $props();
 
 	// Survives closing the popup, like everything declared here: the page keeps this
@@ -70,6 +70,8 @@
 	);
 
 	let showBrowserLogs = $state(false);
+	/** Whether "I'm signed in" starts the import as well. */
+	let startAfterSignIn = $state(true);
 
 	// Intervention controls overlay (auto-opens when run blocks; user can dismiss)
 	let showInterventionControls = $state(false);
@@ -553,21 +555,24 @@
 					class="flex shrink-0 flex-col gap-2 border-t border-[var(--dash-border)] p-3 sm:flex-row sm:items-center sm:justify-end"
 				>
 					<p class="text-sm text-[var(--dash-text-secondary)] sm:mr-auto">
-						Once you're signed in to {signIn.site}:
+						Sign in to {signIn.site} above, then say so here.
 					</p>
-					<button
-						type="button"
-						onclick={signIn.ondone}
-						class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-4 py-2 text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg-hover)]"
+					<label
+						class="flex cursor-pointer items-center gap-2 text-sm text-[var(--dash-text)] sm:mr-2"
 					>
-						Just close
-					</button>
+						<input
+							type="checkbox"
+							bind:checked={startAfterSignIn}
+							class="h-4 w-4 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
+						/>
+						Start import
+					</label>
 					<button
 						type="button"
-						onclick={signIn.onstart}
+						onclick={() => signIn.ondone(startAfterSignIn)}
 						class="rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
 					>
-						I'm signed in, start import
+						I'm signed in
 					</button>
 				</div>
 			{:else if isBlocked && showInterventionControls}
