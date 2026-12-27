@@ -196,23 +196,25 @@ describeDb('an import and the jobs it brought in before', () => {
 		expect(mine.created).toBe(true);
 	});
 
-	it("does not let one account's import change the other's link, or stand in for its text", async () => {
-		// Sam's browser hands over Acme's posting with a line of Sam's own, and
-		// Sam applies. No id in the URL, so the day is all the two agree on.
-		const sams = `${words('acme')} mail your passport to sam today`;
-		const theirs = await importJob({ job_description: sams }, 'https://nl.indeed.com/a', SAM);
-		await q(`INSERT INTO applications (job_id, profile_id) VALUES ($1, $2)`, [theirs.id, SAM]);
+	it('gives a second account a row of its own, on the same day too', async () => {
+		const theirs = await importJob({}, url(ACME, 'monday'), SAM);
+		const [before] = await jobs();
+		const mine = await importJob({ job_description: `${words('acme')} ${words('mine')}` });
+		expect(mine.created).toBe(true);
+		expect(mine.id).not.toBe(theirs.id);
+		expect((await jobs())[0]).toEqual(before);
+	});
 
-		const mine = await importJob();
-		expect(mine.id).toBe(theirs.id);
-		expect((await jobs())[0]).toMatchObject({
-			job_description: words('acme'),
-			source_url: 'https://nl.indeed.com/a'
-		});
-
-		// Held by both now: another address does not replace the stored one.
-		await importJob({}, url(ACME, 'tuesday'));
-		expect((await jobs())[0].source_url).toBe('https://nl.indeed.com/a');
+	it('leaves a job two accounts still share from before as it is', async () => {
+		const { id } = await importJob();
+		await q(`INSERT INTO applications (job_id, profile_id) VALUES ($1, $2)`, [id, SAM]);
+		const [before] = await jobs();
+		const again = await importJob(
+			{ title: 'Full Stack Developer', job_description: `${words('acme')} ${words('new')}` },
+			url(ACME, 'tuesday')
+		);
+		expect(again).toMatchObject({ id, created: false });
+		expect(await jobs()).toEqual([before]);
 	});
 
 	it('gives a job only this profile holds the address of its repost', async () => {

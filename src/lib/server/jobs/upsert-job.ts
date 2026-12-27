@@ -394,8 +394,18 @@ export async function upsertJob(
 		// would leave a feed pointing at it. "A feed's row" is the same test
 		// the app uses: a corpus posting points at it.
 		const feedRow = sql`EXISTS (SELECT 1 FROM ats_postings feed WHERE feed.job_id = ${jobsTable.id})`;
+		//
+		// Nor into a browser import that only other accounts hold. What a
+		// browser hands over is its owner's word, so on a shared row either
+		// account could change the text and the link the other one sees. The
+		// second account gets a row of its own (until 2026-12-27 it joined).
+		const someoneElses = sql`(
+      EXISTS (SELECT 1 FROM job_importers other WHERE other.job_id = ${jobsTable.id} AND other.profile_id <> ${importedByProfileId ?? null})
+      OR EXISTS (SELECT 1 FROM applications other WHERE other.job_id = ${jobsTable.id} AND other.profile_id <> ${importedByProfileId ?? null})
+    )`;
 		const sameDay = await db.query.jobs.findMany({
 			where: and(
+				fromFeed || !importedByProfileId ? undefined : sql`NOT ${someoneElses}`,
 				eq(jobsTable.created_manually, false),
 				fromFeed ? feedRow : sql`NOT ${feedRow}`,
 				eq(jobsTable.title, title),
@@ -453,16 +463,19 @@ export async function upsertJob(
 			baseJobData.date_posted = existing.date_posted;
 		}
 
-		// A row can be shared: two accounts that read one posting on one day hold
-		// it together. What another account's browser read is not vouched for, so
-		// stored text stands in for this reading only where this profile already
-		// held the job, and the address changes only where nobody else does.
-		const holders =
-			cameAcross && !fromFeed && importedByProfileId ? await holdersOf(existing.id) : [];
-		const alreadyMine = holders.some((h) => h.profile_id === importedByProfileId);
-		const onlyMine = alreadyMine && holders.length === 1;
+		if (cameAcross && !fromFeed && importedByProfileId) {
+			const holders = await holdersOf(existing.id);
+			if (holders.some((h) => h.profile_id !== importedByProfileId)) {
+				// Shared from before accounts got rows of their own: noted as still
+				// there, and otherwise left as both of them know it.
+				await db
+					.update(jobsTable)
+					.set({ last_scraped: currentDate, scrape_count: (existing.scrape_count || 0) + 1 })
+					.where(eq(jobsTable.id, existing.id));
+				log(`      💾 Job #${existing.id} is still up`);
+				return { id: existing.id, created: false, normalizedUrl };
+			}
 
-		if (alreadyMine) {
 			baseJobData.company ??= existing.company;
 			baseJobData.job_description ??= existing.job_description;
 			if (!baseJobData.office_location) {
@@ -473,7 +486,7 @@ export async function upsertJob(
 			// each new wording was scored again. So the text and what was read
 			// from it stay while the posting says what it said, and always once
 			// they applied: it is then the record of what they applied to.
-			const appliedTo = holders.some((h) => h.profile_id === importedByProfileId && h.applied);
+			const appliedTo = holders.some((h) => h.applied);
 			if (appliedTo || saysTheSame(existing, jobData)) {
 				baseJobData.job_description = existing.job_description;
 				baseJobData.company_description = existing.company_description;
@@ -492,7 +505,7 @@ export async function upsertJob(
 
 		// The address follows the posting: a repost has a new one, and a row
 		// another company's job was written over still has that job's.
-		const newId = onlyMine ? postingId(normalizedUrl) : null;
+		const newId = cameAcross && !fromFeed ? postingId(normalizedUrl) : null;
 		const movedTo = newId && newId !== postingId(existing.source_url) ? normalizedUrl : null;
 
 		// Detect changes before updating
