@@ -25,6 +25,7 @@ describe('readDeviceSignInRequest', () => {
 	it.each([
 		['no port', { port: '' }],
 		['a system port', { port: '80' }],
+		['the last of the system ports', { port: '1023' }],
 		['a port that does not exist', { port: '70000' }],
 		['a host in place of a port', { port: '1@evil.example' }],
 		['a port with more behind it', { port: '49152/x' }],

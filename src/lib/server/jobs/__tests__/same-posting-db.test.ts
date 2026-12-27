@@ -54,6 +54,14 @@ const url = (jk: string, visit: string) =>
 const ACME = 'aaaaaaaaaaaaaaaa';
 const GLOBEX = 'bbbbbbbbbbbbbbbb';
 
+/** Makes job $1 one that a career-site feed brought in. */
+const FEED_POSTING = `
+	WITH board AS (INSERT INTO ats_boards (provider, slug, status)
+		VALUES ('greenhouse', 'acme-' || $1::int, 'live') RETURNING id)
+	INSERT INTO ats_postings (board_id, external_id, title, content_text, source_url, raw,
+		published_at, first_seen_at, job_id)
+	SELECT id, 'p1', 'Developer', 'A job.', 'https://example.com/p1', '{}', now(), now(), $1::int FROM board`;
+
 /** What a search's run hands `upsertJob`: no poster, and no date, as Indeed shows none. */
 function read(over: Record<string, unknown> = {}) {
 	return {
@@ -213,17 +221,51 @@ describeDb('an import and the jobs it brought in before', () => {
 		expect((await jobs())[0]).toEqual(before);
 	});
 
-	it('leaves a job two accounts still share from before as it is', async () => {
-		const { id } = await importJob();
+	it('leaves a job alone that another account only applied to', async () => {
+		const { id } = await importJob({}, url(ACME, 'monday'), SAM);
 		await q(`INSERT INTO applications (job_id, profile_id) VALUES ($1, $2)`, [id, SAM]);
-		const [before] = await jobs();
-		const again = await importJob(
-			{ title: 'Full Stack Developer', job_description: `${words('acme')} ${words('new')}` },
-			url(ACME, 'tuesday')
-		);
-		expect(again).toMatchObject({ id, created: false });
-		expect(await jobs()).toEqual([before]);
+		await q(`DELETE FROM job_importers WHERE job_id = $1`, [id]);
+		expect((await importJob()).created).toBe(true);
 	});
+
+	it.each([
+		['typed in by hand', `UPDATE jobs SET created_manually = true WHERE id = $1`],
+		['from a career-site feed', FEED_POSTING]
+	])('neither writes over nor folds a job %s', async (_, make) => {
+		const { id } = await importJob();
+		await q(make, [id]);
+		const [before] = await jobs();
+
+		const own = await importJob({ job_description: `${words('acme')} ${words('new')}` });
+
+		expect(own.created).toBe(true);
+		expect((await jobs())[0]).toEqual(before);
+		expect(await merge.findCopies()).toEqual([]);
+	});
+
+	it('does not fold two copies when another account holds one of them too', async () => {
+		await importJob();
+		const { id } = await importJob({}, url(ACME, 'tuesday'), SAM);
+		await q(`UPDATE job_importers SET profile_id = $2 WHERE job_id = $1`, [id, ALEX]);
+		expect(await merge.findCopies()).toHaveLength(1);
+		await q(`INSERT INTO applications (job_id, profile_id) VALUES ($1, $2)`, [id, SAM]);
+		expect(await merge.findCopies()).toEqual([]);
+	});
+
+	it.each(['job_importers', 'applications'])(
+		'leaves a job two accounts still share from before as it is (%s)',
+		async (heldThrough) => {
+			const { id } = await importJob();
+			await q(`INSERT INTO ${heldThrough} (job_id, profile_id) VALUES ($1, $2)`, [id, SAM]);
+			const [before] = await jobs();
+			const again = await importJob(
+				{ title: 'Full Stack Developer', job_description: `${words('acme')} ${words('new')}` },
+				url(ACME, 'tuesday')
+			);
+			expect(again).toMatchObject({ id, created: false });
+			expect(await jobs()).toEqual([before]);
+		}
+	);
 
 	it('gives a job only this profile holds the address of its repost', async () => {
 		const { id } = await importJob();
@@ -370,8 +412,21 @@ describeDb('an import and the jobs it brought in before', () => {
 					ALEX
 				);
 				expect(listed.id).not.toBe(id);
+				// Or the next one finds this row and never gets to the other.
+				await q(`DELETE FROM jobs WHERE id = $1`, [listed.id]);
 			}
 			expect(await row(id!)).toEqual(before);
+
+			// The same posting there is the same job, which keeps its own address.
+			const same = await upsertJob(
+				read({ job_poster: 'Acme' }),
+				url(GLOBEX, 'linked'),
+				otherBoard,
+				undefined,
+				ALEX
+			);
+			expect(same.id).toBe(id);
+			expect((await row(id!)).source_url).toBe(before.source_url);
 		} finally {
 			await q(`DELETE FROM jobs`);
 			await q(`DELETE FROM job_platforms WHERE id = $1`, [otherBoard]);

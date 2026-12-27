@@ -17,14 +17,15 @@ vi.mock('#lib/server/auth/api-key.ts', () => ({
 	insertApiKey: (...args: unknown[]) => insertApiKey(...args)
 }));
 
-const spent = new Set<string>();
+/** What was remembered as spent, and for how long. */
+const spent = new Map<string, number>();
 let redisUp = true;
 vi.mock('#lib/server/queue/redis-fail-open.ts', () => ({
 	failOpen: async (_what: string, _fallback: string, run: (redis: unknown) => unknown) =>
 		redisUp
 			? run({
 					exists: async (key: string) => (spent.has(key) ? 1 : 0),
-					set: async (key: string) => spent.add(key)
+					set: async (key: string, _value: string, _px: 'PX', ms: number) => spent.set(key, ms)
 				})
 			: null
 }));
@@ -131,6 +132,7 @@ describe('redeemEnrolToken', () => {
 	it('refuses a second trade after the device was deleted, and its key with it', async () => {
 		const token = signEnrolGrant(GRANT);
 		expect(await redeemEnrolToken(token)).toMatchObject({ ok: true });
+		expect([...spent.values()]).toEqual([ENROL_MAX_AGE_MS]);
 		// The insert would succeed again: nothing holds the key's hash any more.
 		expect(await redeemEnrolToken(token)).toMatchObject({ ok: false, status: 409 });
 		expect(insertApiKey).toHaveBeenCalledTimes(1);

@@ -2,16 +2,24 @@
  * The code is what stands between a request and a new device key on an account,
  * so most cases here are refusals.
  */
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const insertApiKey = vi.fn();
 let owner: Record<string, unknown> | undefined;
+let asked: SQL | undefined;
 
 vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: {
 		select: () => ({
-			from: () => ({ where: () => ({ limit: async () => (owner ? [owner] : []) }) })
+			from: () => ({
+				where: (condition: SQL) => {
+					asked = condition;
+					return { limit: async () => (owner ? [owner] : []) };
+				}
+			})
 		})
 	}
 }));
@@ -21,20 +29,22 @@ vi.mock('#lib/server/auth/api-key.ts', () => ({
 	insertApiKey: (...args: unknown[]) => insertApiKey(...args)
 }));
 
-const spent = new Set<string>();
+/** What was remembered as spent, and for how long. */
+const spent = new Map<string, number>();
 let redisUp = true;
 vi.mock('#lib/server/queue/redis-fail-open.ts', () => ({
 	failOpen: async (_what: string, _fallback: string, run: (redis: unknown) => unknown) =>
 		redisUp
 			? run({
 					exists: async (key: string) => (spent.has(key) ? 1 : 0),
-					set: async (key: string) => spent.add(key)
+					set: async (key: string, _value: string, _px: 'PX', ms: number) => spent.set(key, ms)
 				})
 			: null
 }));
 
 const { CODE_MAX_AGE_MS, redeemDeviceCode, signDeviceCode, verifyDeviceCode } =
 	await import('../code');
+const { getEnv } = await import('#lib/tools/get-env.ts');
 const { signEnrolGrant, verifyEnrolGrant } = await import('#lib/server/mcp/device-enrolment.ts');
 
 const VERIFIER = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
@@ -66,6 +76,15 @@ describe('signDeviceCode / verifyDeviceCode', () => {
 		expect(verifyDeviceCode(code, NOW - 1)).toBeNull();
 	});
 
+	it('refuses one signed without a time, which would never go stale', () => {
+		const payload = `device-sign-in:soon:user-abc:nonce:${CHALLENGE}:Laptop`;
+		const signature = createHmac('sha256', getEnv('SJS_AUTH_SECRET'))
+			.update(payload)
+			.digest('base64url');
+		const code = `${Buffer.from(payload).toString('base64url')}.${signature}`;
+		expect(verifyDeviceCode(code, NOW)).toBeNull();
+	});
+
 	it('refuses a code edited after signing, and garbage', () => {
 		const [encoded, signature] = signDeviceCode(GRANT, NOW).split('.');
 		const payload = Buffer.from(encoded, 'base64url').toString();
@@ -89,6 +108,11 @@ describe('redeemDeviceCode', () => {
 		const [userId, name, key] = insertApiKey.mock.calls[0];
 		expect([userId, name]).toEqual(['user-abc', 'Home: laptop']);
 		expect(key).toMatch(/^sjs_[0-9a-f]{64}$/);
+		// The account that was looked at is theirs.
+		expect(new PgDialect().sqlToQuery(asked!)).toMatchObject({
+			sql: '"users"."id" = $1',
+			params: ['user-abc']
+		});
 	});
 
 	it('gives nothing to someone who has the code but did not ask for it', async () => {
@@ -105,6 +129,8 @@ describe('redeemDeviceCode', () => {
 		expect(await redeemDeviceCode({ code, verifier: VERIFIER })).toMatchObject({ ok: true });
 		expect(await redeemDeviceCode({ code, verifier: VERIFIER })).toMatchObject({ status: 409 });
 		expect(insertApiKey).toHaveBeenCalledTimes(1);
+		// Remembered for as long as the code could be traded.
+		expect([...spent.values()]).toEqual([CODE_MAX_AGE_MS]);
 	});
 
 	it('derives the same key for the same code, so without Redis its row still refuses', async () => {
@@ -120,6 +146,7 @@ describe('redeemDeviceCode', () => {
 
 	it.each([
 		['is gone', undefined],
+		['is not approved', { is_approved: false }],
 		['was suspended since', { is_approved: true, suspended_at: new Date() }],
 		['is being deleted', { is_approved: true, deletion_requested_at: new Date() }]
 	])('refuses when the account %s', async (_what, account) => {
