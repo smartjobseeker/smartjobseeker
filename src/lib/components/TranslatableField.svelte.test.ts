@@ -74,6 +74,18 @@ describe('TranslatableField multiline', () => {
 		expect(source?.className).toContain('absolute');
 	});
 
+	test('says why the AI translated nothing', async () => {
+		translations.setActive('nl');
+		render(TranslatableField, { ...FIELD, value: 'Base text' });
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => Response.json({ message: 'Too many requests.' }, { status: 429 }))
+		);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto-translate' }));
+		expect((await screen.findByRole('alert')).textContent).toBe('Too many requests.');
+	});
+
 	test('growth is capped so a long value cannot run off the form', () => {
 		render(TranslatableField, { ...FIELD, value: 'Base text', rows: 5, maxRows: 9 });
 		const el = screen.getByRole('textbox') as HTMLTextAreaElement;

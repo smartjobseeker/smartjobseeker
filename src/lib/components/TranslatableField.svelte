@@ -193,6 +193,7 @@
 	let editing = $state(false);
 
 	let aiBusy = $state(false);
+	let aiError = $state('');
 	async function aiTranslate() {
 		if (aiBusy) return;
 		const { entity: e, id: i, field: f } = target;
@@ -204,6 +205,7 @@
 			return;
 		}
 		aiBusy = true;
+		aiError = '';
 		try {
 			const res = await fetch('/api/translations/auto', {
 				method: 'POST',
@@ -214,9 +216,12 @@
 				const data = await res.json();
 				const v = data.translations?.[0]?.value;
 				if (typeof v === 'string') translations.setLocal(e, i, f, v);
+			} else {
+				const body = await res.json().catch(() => null);
+				aiError = body?.message ?? 'Translation failed.';
 			}
 		} catch {
-			// best-effort; the field just stays as-is
+			aiError = 'Translation failed.';
 		} finally {
 			aiBusy = false;
 		}
@@ -380,6 +385,10 @@
 				own: false
 			})}
 		</div>
+	{/if}
+
+	{#if aiError && !onBase && canTranslate}
+		<p role="alert" class="mt-1 text-xs text-[var(--dash-error)]">{aiError}</p>
 	{/if}
 
 	<!-- Same in every language, so a switch does not change the field's height. -->
