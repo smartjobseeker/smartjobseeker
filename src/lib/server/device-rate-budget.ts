@@ -22,7 +22,7 @@
 
 import { db } from '#lib/server/db/index.ts';
 import { and, desc, eq, gt, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
-import { device_runs, search_task_runs } from '#lib/server/db/schema.ts';
+import { device_runs, profiles, search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
 import { CANCELLED_BEFORE_START } from '#lib/server/import-tasks/stop-run.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -91,6 +91,20 @@ export async function lockDeviceRuns(
 	await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`device-runs:${apiKeyId}`}))`);
 }
 
+/** The account whose task this is; null for a profile without one. */
+export async function taskOwner(
+	tx: Pick<typeof db, 'select'>,
+	taskId: number | null
+): Promise<string | null> {
+	if (taskId === null) return null;
+	const [profile] = await tx
+		.select({ userId: profiles.user_id })
+		.from(search_tasks)
+		.innerJoin(profiles, eq(profiles.id, search_tasks.profile_id))
+		.where(eq(search_tasks.id, taskId));
+	return profile?.userId ?? null;
+}
+
 /**
  * Write down that this run was given this device, in the transaction that
  * records the run. Older ones of the device count for nothing any more and go.
@@ -115,14 +129,33 @@ export async function recordDeviceRun(
 	});
 }
 
-/** A run went to another device than it was recorded on: it counts there (SEC-075). */
+/**
+ * A run went to another device than it was recorded on, or to its first: queued
+ * without one, it was counted nowhere yet. It counts there (SEC-075).
+ */
 export async function moveRunToDevice(runId: number, apiKeyId: number): Promise<void> {
 	await db.transaction(async (tx) => {
-		await tx
+		const [run] = await tx
 			.update(search_task_runs)
 			.set({ api_key_id: apiKeyId })
-			.where(eq(search_task_runs.id, runId));
-		await tx.update(device_runs).set({ api_key_id: apiKeyId }).where(eq(device_runs.run_id, runId));
+			.where(eq(search_task_runs.id, runId))
+			.returning({
+				startedAt: search_task_runs.started_at,
+				taskId: search_task_runs.search_task_id
+			});
+		if (!run) return;
+		const counted = await tx
+			.update(device_runs)
+			.set({ api_key_id: apiKeyId })
+			.where(eq(device_runs.run_id, runId))
+			.returning({ id: device_runs.id });
+		if (counted.length > 0) return;
+		await recordDeviceRun(tx, {
+			apiKeyId,
+			userId: await taskOwner(tx, run.taskId),
+			runId,
+			startedAt: run.startedAt
+		});
 	});
 }
 

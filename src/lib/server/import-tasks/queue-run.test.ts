@@ -22,20 +22,18 @@ vi.mock('#lib/server/db/index.ts', () => {
 			return { returning: async () => [{ id: 40, started_at: STARTED }] };
 		}
 	});
-	const joined = { innerJoin: () => ({ where: async () => [{ userId: 'user-1' }] }) };
-	const select = () => ({ from: () => joined });
 	return {
 		dbDirect: {
 			update,
-			transaction: (run: (tx: unknown) => unknown) =>
-				run(Object.assign(mocks.tx, { insert, select }))
+			transaction: (run: (tx: unknown) => unknown) => run(Object.assign(mocks.tx, { insert }))
 		}
 	};
 });
 vi.mock('#lib/server/device-rate-budget.ts', () => ({
 	lockDeviceRuns: mocks.lock,
 	checkDeviceRateBudget: mocks.budget,
-	recordDeviceRun: mocks.record
+	recordDeviceRun: mocks.record,
+	taskOwner: async () => 'user-1'
 }));
 vi.mock('./task-lock.ts', () => ({
 	lockTask: mocks.lockTask,
