@@ -8,6 +8,7 @@
 
 import { z } from 'zod';
 import { generateChatCompletionCharged } from '#lib/server/llm/charged.ts';
+import { withCreditHold } from '#lib/server/llm/credit-hold.ts';
 import { config } from '#lib/server/config.ts';
 import { LOCALES } from '#lib/resume-translations.ts';
 
@@ -38,6 +39,18 @@ export async function translateFields(
 	chargeTo: string | null,
 	model: string = config.llmTranslateModel,
 	provider: string | undefined = config.llmTranslateProvider
+): Promise<Map<number, string>> {
+	return withCreditHold(chargeTo, () =>
+		translateInChunks(fields, locale, chargeTo, model, provider)
+	);
+}
+
+async function translateInChunks(
+	fields: FieldToTranslate[],
+	locale: string,
+	chargeTo: string | null,
+	model: string,
+	provider: string | undefined
 ): Promise<Map<number, string>> {
 	const language = LOCALES.find((l) => l.code === locale)?.label ?? locale;
 	const result = new Map<number, string>();
