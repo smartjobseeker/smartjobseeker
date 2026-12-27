@@ -230,6 +230,9 @@ export const credit_balances = pgTable(
 		user_id: text().notNull(),
 		period: varchar({ length: 10 }).notNull(),
 		credits_used: integer().default(0).notNull(),
+		// The part of `credits_used` the period started with: what the one before
+		// it used past its allowance. Kept so the billing page can say so.
+		credits_carried: integer().default(0).notNull(),
 		credits_allowance: integer().default(0).notNull(),
 		// The plan `credits_allowance` was last worked out for. A different plan
 		// in the same period is a plan change, and an upgrade then adds only the
