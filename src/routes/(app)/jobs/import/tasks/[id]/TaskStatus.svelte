@@ -18,12 +18,15 @@
 
 	let {
 		searchTask,
+		canStart,
 		time,
 		intervention,
 		showForceStop,
 		forceStop
 	}: {
 		searchTask: PageData['searchTask'];
+		/** Nothing is left that stops it from running. */
+		canStart: boolean;
 		time: TimeStyle;
 		intervention: InterventionProps;
 		showForceStop: boolean;
@@ -205,7 +208,11 @@
 		</div>
 		<div class="min-w-0">
 			<p class="font-medium text-[var(--dash-text)]">Never run</p>
-			<p class="text-sm text-[var(--dash-text-secondary)]">Click "Start" to begin importing jobs</p>
+			<p class="text-sm text-[var(--dash-text-secondary)]">
+				{canStart
+					? 'Click "Start" to begin importing jobs'
+					: 'It can start once the setup above is done'}
+			</p>
 		</div>
 	{/if}
 </div>

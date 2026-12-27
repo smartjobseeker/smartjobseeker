@@ -9,6 +9,7 @@ import { getOrCreateVerificationAddress } from '#lib/server/email/verification-r
 import { listApiKeys } from '#lib/server/auth/api-key.ts';
 import { listSharedWithMe } from '#lib/server/device-shares.ts';
 import { listSharedCredentialsWithMe } from '#lib/server/credential-shares.ts';
+import { signedInDevices } from '#lib/server/import-tasks/site-sign-ins.ts';
 import { getProfileSkillLevels } from '#lib/server/job/match-utils.ts';
 
 export const load: PageServerLoad = async ({ params, parent }) => {
@@ -102,6 +103,11 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 			});
 		}
 	}
+
+	// Where a run last found this profile signed in to the site.
+	const signedInDeviceIds = searchTask.platform_id
+		? await signedInDevices(layoutData.selectedProfile.id, searchTask.platform_id)
+		: [];
 
 	// Check if user is staff or admin.
 	//
@@ -208,6 +214,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	return {
 		searchTask,
 		platformCredentials,
+		signedInDeviceIds,
 		profileSkillLevels,
 		profileId: layoutData.selectedProfile.id,
 		isStaff,
