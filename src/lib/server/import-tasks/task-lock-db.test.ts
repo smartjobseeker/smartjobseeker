@@ -515,11 +515,89 @@ describeDb('starting import tasks', () => {
 			expect(await ask(false)).toEqual({ allowed: true });
 		});
 
+		it('still counts the runs of a task that is deleted', async () => {
+			const { deleteImportTask } = await import('./delete-task.ts');
+			const { checkDeviceRateBudget } = await import('#lib/server/device-rate-budget.ts');
+			const ask = (isShared: boolean) =>
+				checkDeviceRateBudget({ apiKeyId: DEVICE, requesterId: 'owner', isShared });
+			for (let i = 0; i < 10; i++) {
+				expect(await ask(true)).toEqual({ allowed: true });
+				await queueImportRun(asRead(11), {
+					triggeredBy: 'user',
+					searchUrl: 'https://jobs.example.com',
+					apiKeyId: DEVICE,
+					demoUserId: null,
+					statusMessage: ''
+				});
+				// It ran, an hour ago, and the task goes and comes back.
+				await client.query(
+					`UPDATE search_task_runs SET status = 'success', finished_at = now(),
+					   started_at = now() - interval '1 hour'`
+				);
+				await client.query(
+					`UPDATE device_runs SET started_at = now() - interval '1 hour' WHERE run_id IS NOT NULL`
+				);
+				expect(await deleteImportTask(11)).toBeNull();
+				await client.query(
+					`INSERT INTO search_tasks (id, profile_id, platform_id) VALUES (11, ${PROFILE}, 900)`
+				);
+			}
+			expect(await runs()).toBe(0);
+			expect(await ask(true)).toMatchObject({ allowed: false, reason: 'sharee_daily' });
+		});
+
+		it('forgets what is older than a day, and a turn that never came', async () => {
+			const { checkDeviceRateBudget } = await import('#lib/server/device-rate-budget.ts');
+			await client.query(
+				`INSERT INTO device_runs (api_key_id, user_id, started_at)
+				 VALUES (${DEVICE}, 'owner', now() - interval '25 hours'),
+				        (${DEVICE}, 'owner', now() + interval '10 minutes')`
+			);
+			// Its task was deleted before the planned moment, so nobody waits for it.
+			expect(
+				await checkDeviceRateBudget({ apiKeyId: DEVICE, requesterId: 'owner', isShared: false })
+			).toEqual({ allowed: true });
+			await queueImportRun(asRead(11), {
+				triggeredBy: 'user',
+				searchUrl: 'https://jobs.example.com',
+				apiKeyId: DEVICE,
+				demoUserId: null,
+				statusMessage: ''
+			});
+			const { n } = await one('SELECT count(*)::int AS n FROM device_runs');
+			expect(n).toBe(2);
+		});
+
+		it('counts a run on the device it went to', async () => {
+			const { checkDeviceRateBudget, moveRunToDevice } =
+				await import('#lib/server/device-rate-budget.ts');
+			await client.query(
+				`INSERT INTO api_keys (id, user_id, name, key_hash) VALUES (52, 'owner', 'Laptop', 'l')`
+			);
+			const run = await queueImportRun(asRead(11), {
+				triggeredBy: 'user',
+				searchUrl: 'https://jobs.example.com',
+				apiKeyId: DEVICE,
+				demoUserId: null,
+				statusMessage: ''
+			});
+			if (!run.queued) throw new Error('not queued');
+			await moveRunToDevice(run.runId, 52);
+			const ask = (apiKeyId: number) =>
+				checkDeviceRateBudget({ apiKeyId, requesterId: 'owner', isShared: false });
+			expect(await ask(DEVICE)).toEqual({ allowed: true });
+			expect(await ask(52)).toMatchObject({ allowed: false, reason: 'device_spacing' });
+		});
+
 		it('stops at the daily limit of a person it is shared with', async () => {
 			await client.query(
-				`INSERT INTO search_task_runs (search_task_id, status, triggered_by, api_key_id, started_at)
-				 SELECT 11, 'success', 'user', ${DEVICE}, now() - n * interval '1 hour'
-				 FROM generate_series(1, 8) n`
+				`WITH run AS (
+				   INSERT INTO search_task_runs (search_task_id, status, triggered_by, api_key_id, started_at)
+				   SELECT 11, 'success', 'user', ${DEVICE}, now() - n * interval '1 hour'
+				   FROM generate_series(1, 8) n RETURNING id, api_key_id, started_at
+				 )
+				 INSERT INTO device_runs (api_key_id, user_id, run_id, started_at)
+				 SELECT api_key_id, 'owner', id, started_at FROM run`
 			);
 			const outcomes = await startAll({ isShared: true, mayWait: true });
 			expect(outcomes.filter((run) => run.queued)).toHaveLength(2);

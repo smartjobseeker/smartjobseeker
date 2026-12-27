@@ -7,11 +7,12 @@
  */
 import { eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
+import { profiles, search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
 import {
 	checkDeviceRateBudget,
 	lockDeviceRuns,
-	type RateBudgetResult
+	type RateBudgetResult,
+	recordDeviceRun
 } from '#lib/server/device-rate-budget.ts';
 import { takeDemoRun } from '#lib/server/demo/run-cap.ts';
 import { addScrapeJob } from '#lib/server/queue/scraper-queue.ts';
@@ -144,6 +145,19 @@ export async function queueImportRun(
 				}
 			})
 			.returning();
+		if (run.apiKeyId !== null) {
+			const [profile] = await tx
+				.select({ userId: profiles.user_id })
+				.from(search_tasks)
+				.innerJoin(profiles, eq(profiles.id, search_tasks.profile_id))
+				.where(eq(search_tasks.id, task.id));
+			await recordDeviceRun(tx, {
+				apiKeyId: run.apiKeyId,
+				userId: profile?.userId ?? null,
+				runId: created.id,
+				startedAt: created.started_at
+			});
+		}
 		return { runId: created.id, startAt };
 	});
 	if (!('runId' in recorded)) return { queued: false, ...recorded };

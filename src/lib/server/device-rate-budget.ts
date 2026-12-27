@@ -14,16 +14,15 @@
  * The owner running their own device is subject to the device guard but not the
  * per-sharee cap.
  *
- * Runs carry the resolved device on `search_task_runs.api_key_id` (set at
- * enqueue, by the run endpoint and by the scheduler alike), so the per-device count is exact regardless of whether the task
- * pinned a device or used the preferred-device fallback. The per-sharee count
- * joins run → task → profile to attribute the run to its triggering user (only
- * the profile owner can run a task, so that user is the sharee).
+ * Counted from `device_runs`, where each run is written down as it is recorded,
+ * by the run endpoint and the scheduler alike, with the device it was given and
+ * whose task it is. Not from the runs themselves: those go with their task, and
+ * a person who deletes it would have their runs back (SEC-074).
  */
 
 import { db } from '#lib/server/db/index.ts';
-import { and, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
-import { profiles, search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
+import { and, desc, eq, gt, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { device_runs, search_task_runs } from '#lib/server/db/schema.ts';
 import { CANCELLED_BEFORE_START } from '#lib/server/import-tasks/stop-run.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -37,24 +36,34 @@ export const SHAREE_MAX_RUNS_PER_DAY = 10; // per non-owner sharee on a device
  * A run that ended before it began never opened a browser, so it counts for
  * nothing here. Not only the ones `import-tasks/cancel-waiting.ts` ended: a run
  * that waits its turn starts at a planned moment, and whatever ends it before
- * that leaves its end ahead of its start.
+ * that leaves its end ahead of its start. One whose task is deleted since counts
+ * once its moment has come: nothing says any more how it ended.
  */
 const began = () =>
 	or(
-		isNull(search_task_runs.finished_at),
-		gt(search_task_runs.finished_at, search_task_runs.started_at)
+		and(isNull(device_runs.run_id), lte(device_runs.started_at, sql`now()`)),
+		and(
+			isNotNull(device_runs.run_id),
+			or(
+				isNull(search_task_runs.finished_at),
+				gt(search_task_runs.finished_at, search_task_runs.started_at)
+			)
+		)
 	);
 
 /**
  * One its own account took back while it waited, which held the device's next
  * turns until then. It counts for that person and for nothing else: without a
  * limit, starts that are taken back and asked again keep everyone else off the
- * device (SEC-076).
+ * device (SEC-076). So does one that went with its task before its moment came.
  */
 const takenBack = () =>
-	and(
-		eq(search_task_runs.status, 'cancelled'),
-		eq(search_task_runs.error_message, CANCELLED_BEFORE_START)
+	or(
+		isNull(device_runs.run_id),
+		and(
+			eq(search_task_runs.status, 'cancelled'),
+			eq(search_task_runs.error_message, CANCELLED_BEFORE_START)
+		)
 	);
 
 export interface RateBudgetResult {
@@ -83,6 +92,41 @@ export async function lockDeviceRuns(
 }
 
 /**
+ * Write down that this run was given this device, in the transaction that
+ * records the run. Older ones of the device count for nothing any more and go.
+ */
+export async function recordDeviceRun(
+	tx: Pick<typeof db, 'insert' | 'delete'>,
+	run: { apiKeyId: number; userId: string | null; runId: number; startedAt: Date }
+): Promise<void> {
+	await tx
+		.delete(device_runs)
+		.where(
+			and(
+				eq(device_runs.api_key_id, run.apiKeyId),
+				lt(device_runs.started_at, new Date(Date.now() - DAY_MS))
+			)
+		);
+	await tx.insert(device_runs).values({
+		api_key_id: run.apiKeyId,
+		user_id: run.userId,
+		run_id: run.runId,
+		started_at: run.startedAt
+	});
+}
+
+/** A run went to another device than it was recorded on: it counts there (SEC-075). */
+export async function moveRunToDevice(runId: number, apiKeyId: number): Promise<void> {
+	await db.transaction(async (tx) => {
+		await tx
+			.update(search_task_runs)
+			.set({ api_key_id: apiKeyId })
+			.where(eq(search_task_runs.id, runId));
+		await tx.update(device_runs).set({ api_key_id: apiKeyId }).where(eq(device_runs.run_id, runId));
+	});
+}
+
+/**
  * Check whether a scrape run may be enqueued on `apiKeyId` by `requesterId`.
  * `isShared` is true when the requester is a sharee (not the device owner).
  */
@@ -99,18 +143,14 @@ export async function checkDeviceRateBudget(
 
 	// All runs on this device in the last 24h, newest first — gives both the
 	// device-level count and the most-recent run (for spacing) in one query.
-	// Exact: api_key_id is recorded on every run at enqueue.
 	const deviceRuns = await from
-		.select({ started_at: search_task_runs.started_at })
-		.from(search_task_runs)
+		.select({ started_at: device_runs.started_at })
+		.from(device_runs)
+		.leftJoin(search_task_runs, eq(search_task_runs.id, device_runs.run_id))
 		.where(
-			and(
-				eq(search_task_runs.api_key_id, params.apiKeyId),
-				gt(search_task_runs.started_at, since),
-				began()
-			)
+			and(eq(device_runs.api_key_id, params.apiKeyId), gt(device_runs.started_at, since), began())
 		)
-		.orderBy(desc(search_task_runs.started_at));
+		.orderBy(desc(device_runs.started_at));
 
 	if (deviceRuns.length >= DEVICE_MAX_RUNS_PER_DAY) {
 		return {
@@ -123,15 +163,14 @@ export async function checkDeviceRateBudget(
 	// Per-sharee daily cap — only for non-owners.
 	if (params.isShared) {
 		const shareeRuns = await from
-			.select({ id: search_task_runs.id })
-			.from(search_task_runs)
-			.innerJoin(search_tasks, eq(search_task_runs.search_task_id, search_tasks.id))
-			.innerJoin(profiles, eq(search_tasks.profile_id, profiles.id))
+			.select({ id: device_runs.id })
+			.from(device_runs)
+			.leftJoin(search_task_runs, eq(search_task_runs.id, device_runs.run_id))
 			.where(
 				and(
-					eq(search_task_runs.api_key_id, params.apiKeyId),
-					eq(profiles.user_id, params.requesterId),
-					gt(search_task_runs.started_at, since),
+					eq(device_runs.api_key_id, params.apiKeyId),
+					eq(device_runs.user_id, params.requesterId),
+					gt(device_runs.started_at, since),
 					or(began(), takenBack())
 				)
 			);

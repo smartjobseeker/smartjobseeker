@@ -8,27 +8,34 @@ const mocks = vi.hoisted(() => ({
 	budget: vi.fn(),
 	lockTask: vi.fn(),
 	unfinished: vi.fn(),
+	record: vi.fn(),
 	tx: {}
 }));
+
+const STARTED = vi.hoisted(() => new Date('2026-12-27T10:00:00Z'));
 
 vi.mock('#lib/server/db/index.ts', () => {
 	const update = () => ({ set: () => ({ where: async () => {} }) });
 	const insert = () => ({
 		values: (row: unknown) => {
 			mocks.values(row);
-			return { returning: async () => [{ id: 40 }] };
+			return { returning: async () => [{ id: 40, started_at: STARTED }] };
 		}
 	});
+	const joined = { innerJoin: () => ({ where: async () => [{ userId: 'user-1' }] }) };
+	const select = () => ({ from: () => joined });
 	return {
 		dbDirect: {
 			update,
-			transaction: (run: (tx: unknown) => unknown) => run(Object.assign(mocks.tx, { insert }))
+			transaction: (run: (tx: unknown) => unknown) =>
+				run(Object.assign(mocks.tx, { insert, select }))
 		}
 	};
 });
 vi.mock('#lib/server/device-rate-budget.ts', () => ({
 	lockDeviceRuns: mocks.lock,
-	checkDeviceRateBudget: mocks.budget
+	checkDeviceRateBudget: mocks.budget,
+	recordDeviceRun: mocks.record
 }));
 vi.mock('./task-lock.ts', () => ({
 	lockTask: mocks.lockTask,
@@ -77,6 +84,12 @@ it('counts the device’s runs behind its lock, in the transaction that records 
 	);
 	expect(order).toEqual([...order].sort((a, b) => a - b));
 	expect(mocks.values.mock.calls[0][0]).not.toHaveProperty('started_at');
+	expect(mocks.record).toHaveBeenCalledExactlyOnceWith(mocks.tx, {
+		apiKeyId: 9,
+		userId: 'user-1',
+		runId: 40,
+		startedAt: STARTED
+	});
 	expect(mocks.addScrapeJob.mock.calls[0][1]).toBeUndefined();
 });
 
@@ -88,6 +101,8 @@ it('takes the device’s lock for staff too, and the task’s alone without a de
 	expect(mocks.lockTask).toHaveBeenCalledTimes(2);
 	expect(mocks.budget).not.toHaveBeenCalled();
 	expect(mocks.values).toHaveBeenCalledTimes(2);
+	// Staff's run counts for whoever comes next; one without a device for nobody.
+	expect(mocks.record).toHaveBeenCalledOnce();
 });
 
 it('records nothing for a device that ran an import moments ago', async () => {
