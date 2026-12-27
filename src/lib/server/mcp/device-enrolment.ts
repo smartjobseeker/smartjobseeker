@@ -138,7 +138,7 @@ export type Redeemed =
 	| { ok: true; apiKeyId: number; key: string; name: string }
 	| { ok: false; status: number; error: string };
 
-function isUniqueViolation(err: unknown): boolean {
+export function isUniqueViolation(err: unknown): boolean {
 	const e = err as { code?: string; cause?: { code?: string } } | null;
 	return e?.code === '23505' || e?.cause?.code === '23505';
 }

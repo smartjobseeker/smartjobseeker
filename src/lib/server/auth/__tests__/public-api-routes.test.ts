@@ -11,6 +11,7 @@ describe('isPublicApiRoute', () => {
 		'/api/mcp',
 		'/api/mcp/upload',
 		'/api/oauth/token',
+		'/api/device-sign-in',
 		'/api/auth/sign-in/email',
 		'/api/health'
 	])('lets %s through to its own check', (pathname) => {
@@ -23,6 +24,7 @@ describe('isPublicApiRoute', () => {
 		'/api/email/inbound-extra',
 		'/api/mcpx',
 		'/api/oauthx',
+		'/api/device-shares',
 		'/api/debugger',
 		'/api/webhooks/other',
 		'/api/jobs/import/suggest',
