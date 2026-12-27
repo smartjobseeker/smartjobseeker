@@ -50,6 +50,8 @@ describe('postingId', () => {
 		['https://www.linkedin.com/jobs/search-results/?keywords=x'],
 		['https://notindeed.com/viewjob?jk=cccccccccccccccc'],
 		['https://indeed.com.example.org/viewjob?jk=cccccccccccccccc'],
+		['https://indeed.xyz/viewjob?jk=cccccccccccccccc'],
+		['ftp://www.indeed.com/viewjob?jk=cccccccccccccccc'],
 		['https://example.com/jobs/123'],
 		['not a url'],
 		[null]

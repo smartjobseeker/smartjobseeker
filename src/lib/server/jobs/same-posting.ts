@@ -40,6 +40,37 @@ const SAME_TEXT = 0.6;
 const SAME_TEXT_OTHER_ID = 0.8;
 
 /**
+ * The boards' own domains, written out: `indeed.<anything>` would take the word
+ * of whoever registered the rest. One that is missing costs only the id.
+ */
+const DOMAINS = {
+	linkedin: ['linkedin.com'],
+	indeed: ['indeed.com', 'indeed.co.uk', 'indeed.nl', 'indeed.de', 'indeed.fr', 'indeed.ca'],
+	glassdoor: [
+		'com',
+		'nl',
+		'co.uk',
+		'ie',
+		'de',
+		'at',
+		'ch',
+		'fr',
+		'be',
+		'es',
+		'it',
+		'ca',
+		'com.au',
+		'co.nz',
+		'co.in',
+		'sg',
+		'com.hk',
+		'com.br',
+		'com.mx',
+		'com.ar'
+	].map((tld) => `glassdoor.${tld}`)
+};
+
+/**
  * The id the board itself gives a posting, read off its URL, as `indeed:<id>`.
  * Null for a site not known here, whose jobs are recognised by the rest.
  *
@@ -55,8 +86,10 @@ export function postingId(url: string | null | undefined): string | null {
 	} catch {
 		return null;
 	}
+	if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
 	const host = parsed.hostname.toLowerCase();
-	const on = (site: string) => new RegExp(`(^|\\.)${site}\\.[a-z]{2,3}(\\.[a-z]{2})?$`).test(host);
+	const on = (site: keyof typeof DOMAINS) =>
+		DOMAINS[site].some((domain) => host === domain || host.endsWith(`.${domain}`));
 	const param = (name: string, shape: RegExp) => {
 		const value = parsed.searchParams.get(name);
 		return value && shape.test(value) ? value.toLowerCase() : null;

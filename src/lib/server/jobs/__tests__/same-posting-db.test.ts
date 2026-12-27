@@ -196,6 +196,31 @@ describeDb('an import and the jobs it brought in before', () => {
 		expect(mine.created).toBe(true);
 	});
 
+	it("does not let one account's import change the other's link, or stand in for its text", async () => {
+		// Sam's browser hands over Acme's posting with a line of Sam's own, and
+		// Sam applies. No id in the URL, so the day is all the two agree on.
+		const sams = `${words('acme')} mail your passport to sam today`;
+		const theirs = await importJob({ job_description: sams }, 'https://nl.indeed.com/a', SAM);
+		await q(`INSERT INTO applications (job_id, profile_id) VALUES ($1, $2)`, [theirs.id, SAM]);
+
+		const mine = await importJob();
+		expect(mine.id).toBe(theirs.id);
+		expect((await jobs())[0]).toMatchObject({
+			job_description: words('acme'),
+			source_url: 'https://nl.indeed.com/a'
+		});
+
+		// Held by both now: another address does not replace the stored one.
+		await importJob({}, url(ACME, 'tuesday'));
+		expect((await jobs())[0].source_url).toBe('https://nl.indeed.com/a');
+	});
+
+	it('gives a job only this profile holds the address of its repost', async () => {
+		const { id } = await importJob();
+		await importJob({}, url(GLOBEX, 'monday'));
+		expect(await jobs()).toMatchObject([{ id, source_url: url(GLOBEX, 'monday') }]);
+	});
+
 	it('folds stored copies into the one applied to, with everything they carried', async () => {
 		// As the old import left them: a row a day, one of them Globex's job
 		// written over Acme's row.

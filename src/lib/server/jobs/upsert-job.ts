@@ -4,9 +4,17 @@
  */
 
 import { asc } from 'drizzle-orm';
-import { dbDirect as db, eq, and, or, like, isNull, sql } from '#lib/server/db/index.ts';
 import {
-	applications,
+	dbDirect as db,
+	eq,
+	and,
+	or,
+	like,
+	isNull,
+	queryRawDirect,
+	sql
+} from '#lib/server/db/index.ts';
+import {
 	job_platforms,
 	jobs as jobsTable,
 	job_matches,
@@ -193,6 +201,18 @@ async function findHeldPosting(
 			(job) => id && postingId(job.source_url) === id && isSamePosting(job, posting)
 		) ?? candidates.find((job) => isSamePosting(job, posting))
 	);
+}
+
+/** The profiles that hold a job, by importing it or applying to it. */
+async function holdersOf(jobId: number) {
+	const rows = await queryRawDirect<{ profile_id: number; applied: boolean }>(sql`
+    SELECT profile_id, bool_or(applied) AS applied FROM (
+      SELECT profile_id, false AS applied FROM job_importers WHERE job_id = ${jobId}
+      UNION ALL SELECT profile_id, true FROM applications WHERE job_id = ${jobId}
+    ) held
+    GROUP BY profile_id
+  `);
+	return rows.map((r) => ({ profile_id: Number(r.profile_id), applied: r.applied }));
 }
 
 /**
@@ -433,7 +453,16 @@ export async function upsertJob(
 			baseJobData.date_posted = existing.date_posted;
 		}
 
-		if (cameAcross && !fromFeed) {
+		// A row can be shared: two accounts that read one posting on one day hold
+		// it together. What another account's browser read is not vouched for, so
+		// stored text stands in for this reading only where this profile already
+		// held the job, and the address changes only where nobody else does.
+		const holders =
+			cameAcross && !fromFeed && importedByProfileId ? await holdersOf(existing.id) : [];
+		const alreadyMine = holders.some((h) => h.profile_id === importedByProfileId);
+		const onlyMine = alreadyMine && holders.length === 1;
+
+		if (alreadyMine) {
 			baseJobData.company ??= existing.company;
 			baseJobData.job_description ??= existing.job_description;
 			if (!baseJobData.office_location) {
@@ -443,11 +472,8 @@ export async function upsertJob(
 			// The model words the same page a little differently every time, and
 			// each new wording was scored again. So the text and what was read
 			// from it stay while the posting says what it said, and always once
-			// someone applied: it is then the record of what they applied to.
-			const appliedTo = await db.query.applications.findFirst({
-				where: eq(applications.job_id, existing.id),
-				columns: { id: true }
-			});
+			// they applied: it is then the record of what they applied to.
+			const appliedTo = holders.some((h) => h.profile_id === importedByProfileId && h.applied);
 			if (appliedTo || saysTheSame(existing, jobData)) {
 				baseJobData.job_description = existing.job_description;
 				baseJobData.company_description = existing.company_description;
@@ -466,7 +492,7 @@ export async function upsertJob(
 
 		// The address follows the posting: a repost has a new one, and a row
 		// another company's job was written over still has that job's.
-		const newId = cameAcross ? postingId(normalizedUrl) : null;
+		const newId = onlyMine ? postingId(normalizedUrl) : null;
 		const movedTo = newId && newId !== postingId(existing.source_url) ? normalizedUrl : null;
 
 		// Detect changes before updating
