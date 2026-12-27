@@ -28,7 +28,8 @@ import {
 	createRequest,
 	pendingRequestIds,
 	requestPath,
-	requestUrl
+	requestUrl,
+	TooManyWaiting
 } from '../requests';
 import { dispositionFor, isUnchanged, tierForWrite } from '../tiers';
 import { pageFor, sectionFor } from '../tools';
@@ -369,12 +370,6 @@ async function writeOrAsk(
 	);
 
 	if (disposition === 'request') {
-		if ((await countRequests(key.profileId, ['pending'])) >= MAX_WAITING_REQUESTS) {
-			return fail(
-				`${MAX_WAITING_REQUESTS} changes already wait for the applicant, so no more can be ` +
-					`asked for now. They decide on them at ${absoluteUrl('/data/ai-changes')}. Tell them so.`
-			);
-		}
 		let image: Record<string, unknown>;
 		try {
 			image = def.beforeImage
@@ -397,8 +392,18 @@ async function writeOrAsk(
 			previous: image,
 			rationale,
 			asked: Object.keys(sent),
-			current
+			current,
+			maxWaiting: MAX_WAITING_REQUESTS
+		}).catch((err: unknown) => {
+			if (err instanceof TooManyWaiting) return null;
+			throw err;
 		});
+		if (!filed) {
+			return fail(
+				`${MAX_WAITING_REQUESTS} changes already wait for the applicant, so no more can be ` +
+					`asked for now. They decide on them at ${absoluteUrl('/data/ai-changes')}. Tell them so.`
+			);
+		}
 		const { id: requestId, replaced, carried, overlapping } = filed;
 
 		// A revision they asked for in the conversation is not news, and the

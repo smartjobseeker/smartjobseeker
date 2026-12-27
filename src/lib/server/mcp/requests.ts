@@ -126,6 +126,9 @@ export interface FiledRequest {
 	previous: Record<string, unknown>;
 }
 
+/** The pile is full, and the request would have come on top of it. */
+export class TooManyWaiting extends Error {}
+
 /**
  * File a request, folding in what is already waiting on the same entry.
  *
@@ -160,6 +163,8 @@ export async function createRequest(opts: {
 	asked: string[];
 	/** The entry as it is now, to tell whether a carried field still applies. */
 	current: Record<string, unknown>;
+	/** Refuse with `TooManyWaiting` at this many, unless it takes another's place. */
+	maxWaiting?: number;
 }): Promise<FiledRequest> {
 	// The parent row the fields name, kept by id beside the name. Asked here,
 	// when the request is made, because that is the one moment the name is known
@@ -181,6 +186,14 @@ export async function createRequest(opts: {
 		: CAPABILITIES[opts.capability]?.waitingRequests === 'replace'
 			? { ...NOTHING_FOLDED, replaced: waiting.map((request) => request.id) }
 			: coverWaiting(opts.fields, waiting);
+
+	if (
+		opts.maxWaiting !== undefined &&
+		fold.replaced.length === 0 &&
+		(await countRequests(opts.profileId)) >= opts.maxWaiting
+	) {
+		throw new TooManyWaiting();
+	}
 
 	const fields = { ...fold.fields, ...opts.fields };
 	const previous = { ...fold.previous, ...opts.previous };
