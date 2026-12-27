@@ -150,7 +150,9 @@ export async function moveRunToSharedDevice(
 	return await db.transaction(async (tx) => {
 		await lockDeviceRuns(tx, apiKeyId);
 		const budget = await checkDeviceRateBudget({ apiKeyId, requesterId, isShared: true }, tx);
-		if (budget.allowed) await moveRun(tx, runId, apiKeyId);
+		// From now, not from when it was queued: that may be long ago, and the next
+		// one is held to a few minutes after this one.
+		if (budget.allowed) await moveRun(tx, runId, apiKeyId, new Date());
 		return budget;
 	});
 }
@@ -158,11 +160,13 @@ export async function moveRunToSharedDevice(
 async function moveRun(
 	tx: Pick<typeof db, 'select' | 'insert' | 'update' | 'delete'>,
 	runId: number,
-	apiKeyId: number
+	apiKeyId: number,
+	startsAt?: Date
 ): Promise<void> {
+	const start = startsAt ? { started_at: startsAt } : {};
 	const [run] = await tx
 		.update(search_task_runs)
-		.set({ api_key_id: apiKeyId })
+		.set({ api_key_id: apiKeyId, ...start })
 		.where(eq(search_task_runs.id, runId))
 		.returning({
 			startedAt: search_task_runs.started_at,
@@ -171,7 +175,7 @@ async function moveRun(
 	if (!run) return;
 	const counted = await tx
 		.update(device_runs)
-		.set({ api_key_id: apiKeyId })
+		.set({ api_key_id: apiKeyId, ...start })
 		.where(eq(device_runs.run_id, runId))
 		.returning({ id: device_runs.id });
 	if (counted.length > 0) return;
