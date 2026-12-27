@@ -53,7 +53,8 @@ such as only contract work, goes in their match settings (edit_match_config).
 A "browser" site is searched in a browser on their own device, and a "feed" site
 needs none. When no device is connected, set one up first: set_up_browser if you
 have a shell on a machine with Docker that stays on, otherwise they install the
-desktop app from [Devices](/jobs/import/devices). A friend's shared device works
+desktop app from [Devices](/jobs/import/devices). A device you set up waits there
+until they confirm it, so send them that link. A friend's shared device works
 too. If they want to do that later, make the tasks anyway: a task made without a
 device runs on the one they connect, with nothing to pick.
 

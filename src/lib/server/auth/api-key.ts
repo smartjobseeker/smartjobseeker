@@ -8,7 +8,7 @@
 
 import crypto from 'crypto';
 import { db } from '#lib/server/db/index.ts';
-import { and, eq } from 'drizzle-orm';
+import { and, count, eq } from 'drizzle-orm';
 import { api_keys } from '#lib/server/db/schema.ts';
 import { getErrorMessage } from '#lib/server/utils/errors.ts';
 import { decryptCredential, encryptCredential } from './crypto';
@@ -176,7 +176,9 @@ export async function insertApiKey(
 	userId: string,
 	name: string,
 	key: string,
-	expiresAt?: Date
+	expiresAt?: Date,
+	/** Unusable until the owner confirms it: see the column in the schema. */
+	awaitsConfirmation = false
 ): Promise<{ id: number; key: string }> {
 	const [created] = await db
 		.insert(api_keys)
@@ -185,7 +187,9 @@ export async function insertApiKey(
 			name,
 			key_hash: hashApiKey(key),
 			key_encrypted: encryptCredential(key),
-			expires_at: expiresAt
+			expires_at: expiresAt,
+			revoked: awaitsConfirmation,
+			awaits_confirmation: awaitsConfirmation
 		})
 		.returning({ id: api_keys.id });
 
@@ -202,11 +206,20 @@ export async function revokeApiKey(keyId: number, userId: string): Promise<boole
 	return (result.rowCount ?? 0) > 0;
 }
 
-/** Re-activate a revoked API key. */
+/** How many of the user's devices wait for their confirmation. */
+export async function countAwaitingConfirmation(userId: string): Promise<number> {
+	const [{ value }] = await db
+		.select({ value: count() })
+		.from(api_keys)
+		.where(and(eq(api_keys.user_id, userId), eq(api_keys.awaits_confirmation, true)));
+	return value;
+}
+
+/** Re-activate a revoked API key, or confirm one that waits for its owner. */
 export async function activateApiKey(keyId: number, userId: string): Promise<boolean> {
 	const result = await db
 		.update(api_keys)
-		.set({ revoked: false })
+		.set({ revoked: false, awaits_confirmation: false })
 		.where(and(eq(api_keys.id, keyId), eq(api_keys.user_id, userId), eq(api_keys.revoked, true)));
 
 	return (result.rowCount ?? 0) > 0;
@@ -277,7 +290,8 @@ export async function listApiKeys(userId: string) {
 			date_created: true,
 			expires_at: true,
 			last_used: true,
-			revoked: true
+			revoked: true,
+			awaits_confirmation: true
 		},
 		orderBy: (api_keys, { desc }) => desc(api_keys.date_created)
 	});

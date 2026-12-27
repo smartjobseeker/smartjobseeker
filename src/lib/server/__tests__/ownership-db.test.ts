@@ -37,6 +37,7 @@ describeDb('whose rows a write may touch', () => {
 	let client: pg.Client;
 	let app: typeof import('#lib/server/db/index.ts');
 	let keys: typeof import('../mcp/keys');
+	let deviceKeys: typeof import('../auth/api-key');
 	let requests: typeof import('../mcp/requests');
 	let editLog: typeof import('../ai-chat/edit-log');
 	let write: typeof import('../profile/write');
@@ -75,6 +76,7 @@ describeDb('whose rows a write may touch', () => {
 		process.env.SJS_DATABASE_URL = urlFor(SCRATCH);
 		app = await import('#lib/server/db/index.ts');
 		keys = await import('../mcp/keys');
+		deviceKeys = await import('../auth/api-key');
 		requests = await import('../mcp/requests');
 		editLog = await import('../ai-chat/edit-log');
 		write = await import('../profile/write');
@@ -173,6 +175,44 @@ describeDb('whose rows a write may touch', () => {
 			expect(await keys.renameMcpKey(3, 'alex', 'mine')).toBe(false);
 			expect(await keys.revokeMcpKey(3, 'alex')).toBe(false);
 			expect(await stored()).toEqual(before);
+		});
+	});
+
+	describe('a device a connected app set up', () => {
+		const works = async () => (await deviceKeys.verifyApiKey(`sjs_${'a'.repeat(64)}`)) !== null;
+		let id: number;
+
+		beforeEach(async () => {
+			process.env.SJS_CREDENTIALS_KEY ??= 'a'.repeat(64);
+			await client.query('TRUNCATE api_keys CASCADE');
+			({ id } = await deviceKeys.insertApiKey(
+				'alex',
+				'Home NAS',
+				`sjs_${'a'.repeat(64)}`,
+				undefined,
+				true
+			));
+		});
+
+		it('does nothing until its owner confirms it', async () => {
+			expect(await works()).toBe(false);
+			expect(await deviceKeys.countAwaitingConfirmation('alex')).toBe(1);
+			expect(await deviceKeys.countAwaitingConfirmation('robin')).toBe(0);
+
+			expect(await deviceKeys.activateApiKey(id, 'alex')).toBe(true);
+			expect(await works()).toBe(true);
+			expect(await deviceKeys.countAwaitingConfirmation('alex')).toBe(0);
+		});
+
+		it('is not confirmed by someone else', async () => {
+			expect(await deviceKeys.activateApiKey(id, 'robin')).toBe(false);
+			expect(await works()).toBe(false);
+		});
+
+		it('is not held when its owner made the key', async () => {
+			await client.query('TRUNCATE api_keys CASCADE');
+			await deviceKeys.insertApiKey('alex', 'Home NAS', `sjs_${'a'.repeat(64)}`);
+			expect(await works()).toBe(true);
 		});
 	});
 

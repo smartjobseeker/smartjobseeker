@@ -10,11 +10,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const verifyMcpKeyById = vi.fn();
 const insertApiKey = vi.fn();
+const countAwaitingConfirmation = vi.fn();
+const tellOwnerOfWaitingDevice = vi.fn();
 
 vi.mock('../keys.ts', () => ({ verifyMcpKeyById: (id: number) => verifyMcpKeyById(id) }));
 vi.mock('#lib/server/auth/api-key.ts', () => ({
 	API_KEY_PREFIX: 'sjs_',
-	insertApiKey: (...args: unknown[]) => insertApiKey(...args)
+	insertApiKey: (...args: unknown[]) => insertApiKey(...args),
+	countAwaitingConfirmation: (id: string) => countAwaitingConfirmation(id)
+}));
+vi.mock('../device-waiting-notice.ts', () => ({
+	tellOwnerOfWaitingDevice: (...args: unknown[]) => tellOwnerOfWaitingDevice(...args)
 }));
 
 /** What was remembered as spent, and for how long. */
@@ -109,9 +115,16 @@ describe('redeemEnrolToken', () => {
 	beforeEach(() => {
 		verifyMcpKeyById.mockReset();
 		insertApiKey.mockReset();
+		countAwaitingConfirmation.mockReset().mockResolvedValue(0);
+		tellOwnerOfWaitingDevice.mockReset();
 		spent.clear();
 		redisUp = true;
-		verifyMcpKeyById.mockResolvedValue({ keyId: 9, userId: 'user-abc', scope: 'write' });
+		verifyMcpKeyById.mockResolvedValue({
+			keyId: 9,
+			userId: 'user-abc',
+			scope: 'write',
+			name: 'Claude'
+		});
 		insertApiKey.mockImplementation((_u: string, _n: string, key: string) =>
 			Promise.resolve({ id: 41, key })
 		);
@@ -120,7 +133,33 @@ describe('redeemEnrolToken', () => {
 	it('makes the derived key, named as the agent said, on the user who issued it', async () => {
 		const result = await redeemEnrolToken(signEnrolGrant(GRANT));
 		expect(result).toEqual({ ok: true, apiKeyId: 41, key: deviceKeyFor(NONCE), name: 'Home NAS' });
-		expect(insertApiKey).toHaveBeenCalledWith('user-abc', 'Home NAS', deviceKeyFor(NONCE));
+		expect(insertApiKey).toHaveBeenCalledWith(
+			'user-abc',
+			'Home NAS',
+			deviceKeyFor(NONCE),
+			undefined,
+			true
+		);
+	});
+
+	it('leaves the device waiting for its owner, and tells them which app made it', async () => {
+		await redeemEnrolToken(signEnrolGrant(GRANT));
+		expect(insertApiKey.mock.calls[0][4]).toBe(true);
+		expect(tellOwnerOfWaitingDevice).toHaveBeenCalledWith('user-abc', {
+			device: 'Home NAS',
+			app: 'Claude'
+		});
+	});
+
+	it('makes no more devices while five wait, and spends no token on the refusal', async () => {
+		countAwaitingConfirmation.mockResolvedValue(5);
+		const token = signEnrolGrant(GRANT);
+		expect(await redeemEnrolToken(token)).toMatchObject({ ok: false, status: 409 });
+		expect(insertApiKey).not.toHaveBeenCalled();
+		expect(tellOwnerOfWaitingDevice).not.toHaveBeenCalled();
+
+		countAwaitingConfirmation.mockResolvedValue(4);
+		expect(await redeemEnrolToken(token)).toMatchObject({ ok: true });
 	});
 
 	it('refuses a second trade, which lands on a key that exists', async () => {
