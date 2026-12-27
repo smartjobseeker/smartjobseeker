@@ -5,6 +5,49 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.72.0] - 2026-12-27
+
+84 commits since v0.71.0.
+
+### Added
+
+- Browser import: a live view of the browser the import runs in, with a bar on top for pasting, a button to say you have signed in, and a choice to start.
+- Browser import is left out where no worker can run it, rather than failing there.
+- Billing shows how much document text your plan still allows.
+- A device that a connected app sets up waits for its owner to confirm it.
+- The filters that Dribbble, Glassdoor and X-Team cannot apply are recorded on the run.
+
+### Changed
+
+- Each import task runs once, on the device its card names, and says so when that device is offline.
+- Uploads, imports and prints share one set of limits, and a run that moves to a shared device is held to that device's limits from the moment it moves.
+- Clean-ups, the digest and the rate refresh now run on the worker.
+- A posting that cannot be scored is no longer charged.
+- A failed AI attempt that the provider still billed is charged.
+- Connected apps, keys and requests are limited in what they can do.
+
+### Fixed
+
+- Sign-in: failed password attempts are counted, an email change ends with the old address, and access ends at once when it is taken back.
+- Admins see only their own devices and profiles in demo links and account views, and only what ends with the account they are viewing.
+- Published site addresses are visible only to admins.
+- Portfolio pages no longer show hidden fields or link tokens, and the page's own address passes the visit check.
+- Profiles: stored PDFs drop details that their version hides, and draft versions follow the same rules.
+- Applications: an attached archive is unpacked only up to a set limit.
+- Templates: configs, pictures and simultaneous runs are bounded.
+- Documents: edited notes are measured against what is stored, and uploads and imports share one limit.
+- Translations say why a translation was refused.
+- Import: a queued run whose job is lost ends cleanly, a stop is recorded in one step, and an expired live view is fetched again by itself.
+- Import: the last run's result is no longer shown while a new one starts, and the Dutch label for remote work is recognised in a board's filter.
+- Import: a run that gets its device after it was queued is counted, and a device's runs are counted apart from the tasks they belong to.
+- MCP: a waiting change can still be revised when a hundred are already waiting.
+- Scraper: a browser tab is read only when the click opened it, or when it comes from the job site itself.
+- Scraper: the LinkedIn filters tick reliably, a Dutch board's filters confirm correctly, and a remote-only switch stays off when hybrid is also wanted.
+- Scraper: a crashed import is charged and ends before the run reads as over, and a mail is ignored when the import does not wait for one.
+- Scraper: the browser closing or the site not loading is reported as such.
+- Browser tunnel: a live view ends after fifteen minutes, and the time a device is borrowed counts for everyone together.
+- Release deploys: a rollback goes only to a version that was deployed before.
+
 ## [0.71.0] - 2026-12-27
 
 71 commits since v0.70.2.
