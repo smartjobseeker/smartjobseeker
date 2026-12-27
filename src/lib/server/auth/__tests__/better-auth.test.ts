@@ -13,7 +13,8 @@ const mocks = vi.hoisted(() => ({
 	env: {} as Record<string, string>,
 	sendEmail: vi.fn(),
 	terms: '2026-01-01' as string | null,
-	allow: vi.fn()
+	allow: vi.fn(),
+	allowTry: vi.fn()
 }));
 
 vi.mock('better-auth/adapters/drizzle', async () => {
@@ -38,7 +39,8 @@ vi.mock('#lib/server/email/index.ts', () => ({ sendEmail: mocks.sendEmail }));
 vi.mock('#lib/server/contacts.ts', () => ({ claimRequestsFor: async () => undefined }));
 vi.mock('#lib/server/legal/texts.ts', () => ({ termsVersion: () => mocks.terms }));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
-	emailChangeRateLimiter: { consumeKey: mocks.allow }
+	emailChangeRateLimiter: { consumeKey: mocks.allow },
+	passwordTryRateLimiter: { consumeKey: mocks.allowTry }
 }));
 
 mocks.env.SJS_AUTH_SECRET = 'a-secret-for-tests-that-is-long-enough';
@@ -93,6 +95,7 @@ beforeEach(() => {
 	delete mocks.env.SJS_REGISTRATION_APPROVAL;
 	mocks.sendEmail.mockReset().mockResolvedValue({});
 	mocks.allow.mockReset().mockResolvedValue(true);
+	mocks.allowTry.mockReset().mockResolvedValue(true);
 });
 
 describe('changing the address of an account', () => {
@@ -106,7 +109,7 @@ describe('changing the address of an account', () => {
 		const res = await change(cookie, { currentPassword: PASSWORD });
 
 		expect(res.status).toBe(200);
-		await vi.waitFor(() => expect(mailTypes()).toEqual(['email_change', 'email_change']));
+		await vi.waitFor(() => expect(mailTypes()).toEqual(['email_change', 'security_notice']));
 		expect(mocks.sendEmail.mock.calls.map(([mail]) => mail.to)).toEqual([
 			'new@acme.io',
 			'alex@acme.io'
@@ -151,6 +154,63 @@ describe('changing the address of an account', () => {
 	it('asks a visitor without a session for one, and counts nothing', async () => {
 		expect((await change('', { currentPassword: PASSWORD })).status).toBe(401);
 		expect(mocks.allow).not.toHaveBeenCalled();
+	});
+});
+
+describe('the link that changes the address', () => {
+	/** Ask for a change and answer the path of the link that was mailed for it. */
+	async function linkFor(cookie: string): Promise<string> {
+		mocks.sendEmail.mockClear();
+		await post('/change-email', { newEmail: 'new@acme.io', currentPassword: PASSWORD }, { cookie });
+		await vi.waitFor(() => expect(mocks.sendEmail).toHaveBeenCalled());
+		const [, token] = /token=([\w.-]+)/.exec(mocks.sendEmail.mock.calls[0][0].html)!;
+		return `/verify-email?token=${token}`;
+	}
+	const follow = (path: string) =>
+		auth.handler(new Request(`http://localhost:5173/api/auth${path}`));
+
+	it('changes it, without a session', async () => {
+		const link = await linkFor(await signedIn());
+		expect((await follow(link)).status).toBe(200);
+		expect(mocks.store.users[0].email).toBe('new@acme.io');
+	});
+
+	it('is worth nothing once the password was changed after it', async () => {
+		const cookie = await signedIn();
+		const link = await linkFor(cookie);
+		vi.useFakeTimers({ now: Date.now() + 5_000, toFake: ['Date'] });
+		try {
+			const changed = await post(
+				'/change-password',
+				{ currentPassword: PASSWORD, newPassword: 'another horse battery' },
+				{ cookie }
+			);
+			expect(changed.status).toBe(200);
+			expect((await follow(link)).status).toBe(401);
+		} finally {
+			vi.useRealTimers();
+		}
+		expect(mocks.store.users[0].email).toBe('alex@acme.io');
+	});
+});
+
+describe('guessing the password from an open session', () => {
+	it('has no endpoint that only says whether it is right', async () => {
+		const cookie = await signedIn();
+		expect((await post('/verify-password', { password: PASSWORD }, { cookie })).status).toBe(404);
+	});
+
+	it.each([
+		['/change-password', { currentPassword: PASSWORD, newPassword: 'another horse battery' }],
+		['/two-factor/enable', { password: PASSWORD }],
+		['/two-factor/disable', { password: PASSWORD }],
+		['/two-factor/get-totp-uri', { password: PASSWORD }],
+		['/two-factor/generate-backup-codes', { password: PASSWORD }]
+	])('is counted per account on %s', async (path, body) => {
+		const cookie = await signedIn();
+		mocks.allowTry.mockResolvedValue(false);
+		expect((await post(path, body, { cookie })).status).toBe(429);
+		expect(mocks.allowTry).toHaveBeenCalledWith(mocks.store.users[0].id);
 	});
 });
 

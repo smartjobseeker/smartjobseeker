@@ -22,10 +22,13 @@ import { emailChangeNotice, verificationMail } from '#lib/server/auth/verificati
 import {
 	approvesOnSignup,
 	confirmEmailChange,
+	countPasswordTry,
 	guardEmailChange,
 	guardSignup,
+	isOutdatedEmailChange,
 	lookalikeSignupFields,
-	signupTermsFields
+	signupTermsFields,
+	takesPassword
 } from '#lib/server/auth/signup-gate.ts';
 import { userAdditionalFields } from '#lib/server/auth/user-fields.ts';
 import {
@@ -102,6 +105,13 @@ export const auth = betterAuth({
 	},
 
 	/**
+	 * It tells a session whether a password is right, a hundred times in ten
+	 * seconds, and nothing here asks it. The password is what stands between
+	 * somebody at an open session and the account (SEC-014).
+	 */
+	disabledPaths: ['/verify-password'],
+
+	/**
 	 * Rate limiting is enabled by better-auth only when NODE_ENV=production
 	 * (create-context: `enabled: options.rateLimit?.enabled ?? isProduction`),
 	 * which the production compose sets. The global default of 100 requests per
@@ -142,6 +152,17 @@ export const auth = betterAuth({
 					guardEmailChange(ctx);
 					if (session) await confirmEmailChange(ctx, session.user.id);
 				}
+			}
+			// The other requests that take the password, counted per account so that
+			// an open session is no way to guess it.
+			if (ctx.request && takesPassword(ctx.path)) {
+				const session = await getSessionFromCtx(ctx);
+				if (session) await countPasswordTry(session.user.id);
+			}
+			// A change of address asked for before the password was changed is off:
+			// that is what the notice to the old address says to do (SEC-014).
+			if (ctx.path === '/verify-email' && (await isOutdatedEmailChange(ctx))) {
+				return { context: { ...ctx, query: { ...ctx.query, token: 'outdated' } } };
 			}
 			// No remembered devices: a code check never sets the cookie that would
 			// let a browser skip the second step (second-factor.ts says why).

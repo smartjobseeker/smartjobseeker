@@ -17,7 +17,10 @@ import { forwardedAddress } from '#lib/server/net/forwarded-address.ts';
 import { autoApproveSignups, registrationOpen } from '#lib/server/auth/registration.ts';
 import { isDisposableEmail } from '#lib/server/auth/disposable-email.ts';
 import { termsVersion } from '#lib/server/legal/texts.ts';
-import { emailChangeRateLimiter } from '#lib/server/middleware/rate-limit.ts';
+import {
+	emailChangeRateLimiter,
+	passwordTryRateLimiter
+} from '#lib/server/middleware/rate-limit.ts';
 
 const TERMS_MESSAGE =
 	'Please accept the terms of service and privacy policy. If you already did, reload the page: they have changed since it loaded.';
@@ -161,6 +164,65 @@ export async function confirmEmailChange<C extends EmailChangeContext<C>>(
 		});
 	}
 	await ctx.context.password.checkPassword(userId, { ...ctx, body: { password } });
+}
+
+const PASSWORD_PATHS = new Set([
+	'/change-password',
+	'/two-factor/enable',
+	'/two-factor/disable',
+	'/two-factor/get-totp-uri',
+	'/two-factor/generate-backup-codes'
+]);
+
+/** Whether the endpoint asks a signed-in person for their password. */
+export const takesPassword = (path: string | undefined) => PASSWORD_PATHS.has(path ?? '');
+
+/** Refuse a try at the account's password once there were too many. */
+export async function countPasswordTry(userId: string): Promise<void> {
+	if (await passwordTryRateLimiter.consumeKey(userId)) return;
+	throw new APIError('TOO_MANY_REQUESTS', {
+		message: 'Too many tries. Please try again later, or reset your password.'
+	});
+}
+
+/** What `isOutdatedEmailChange` needs of better-auth's endpoint context. */
+interface VerifyEmailContext {
+	query?: { token?: unknown } | null;
+	context: {
+		internalAdapter: {
+			findAccounts: (
+				userId: string
+			) => Promise<{ providerId: string; password?: string | null; updatedAt: Date }[]>;
+		};
+	};
+}
+
+/**
+ * Whether the link is one that changes an account's address, made before the
+ * account's password was last set. The link is a signed token that is stored
+ * nowhere, so a new password did not cancel it.
+ *
+ * The signature is not looked at: better-auth does that next, and all this can
+ * do is refuse.
+ */
+export async function isOutdatedEmailChange(ctx: VerifyEmailContext): Promise<boolean> {
+	const claims = tokenClaims(ctx.query?.token);
+	if (!claims?.updateTo || typeof claims.userId !== 'string') return false;
+	const accounts = await ctx.context.internalAdapter.findAccounts(claims.userId);
+	const passwordSet = accounts.find((account) => account.password)?.updatedAt;
+	if (!passwordSet) return false;
+	// `iat` is in whole seconds.
+	const madeAt = typeof claims.iat === 'number' ? claims.iat : 0;
+	return Math.floor(new Date(passwordSet).getTime() / 1000) > madeAt;
+}
+
+function tokenClaims(token: unknown): Record<string, unknown> | null {
+	if (typeof token !== 'string') return null;
+	try {
+		return JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString());
+	} catch {
+		return null;
+	}
 }
 
 /**

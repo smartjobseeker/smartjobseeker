@@ -336,6 +336,17 @@ export const emailChangeRateLimiter = new RateLimiter({
 });
 
 /**
+ * Requests of a signed-in person that take their password (a new password,
+ * two-step sign-in), keyed on the account: each is a guess at it. Ten at once,
+ * then one every six minutes.
+ */
+export const passwordTryRateLimiter = new RateLimiter({
+	name: 'password_try',
+	maxTokens: 10,
+	refillRate: 10 / 3600
+});
+
+/**
  * Sign-in mail to one address (a reset, a verification, a change, a welcome),
  * keyed on the kind of mail and the recipient by `sendEmail`. The limits on the
  * endpoints count per caller, so many callers together could still fill one

@@ -89,7 +89,9 @@ export function emailChangeNotice(
         <p>If this was you, there is nothing to do here.</p>
         <p>If it was not, sign in and change your password now, which signs every other device out, and then check the address under Settings.</p>`
 		}),
-		type: 'email_change',
+		// Not one of the kinds that are counted per mailbox: the caller chooses how
+		// many changes there are, and the one that goes unannounced (SEC-014).
+		type: 'security_notice',
 		userId: user.id
 	};
 }
