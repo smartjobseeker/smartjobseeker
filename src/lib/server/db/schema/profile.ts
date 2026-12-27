@@ -280,6 +280,10 @@ export const profiles = pgTable(
 		// "activiteitenomschrijving"). Private like the rest of the block.
 		business_activities: text(),
 		about_me_text: text(),
+		// What they want next, written for employers: a job site's "what are you
+		// looking for" box. Private on the portfolio site and out of the AI
+		// snapshot (see page-profile.ts and export.ts).
+		looking_for_text: text(),
 		meta_image_url: varchar({ length: 500 }),
 		dev_start_year: integer(),
 		python_js_start_year: integer(),

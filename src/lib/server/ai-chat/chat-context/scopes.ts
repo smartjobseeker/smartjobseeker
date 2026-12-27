@@ -438,18 +438,28 @@ const ROUTE_SCOPES: Record<string, RouteScope> = {
 		}
 	},
 	/**
-	 * Basic Info, where the profile row's own texts are edited by hand. Only
-	 * here: the capability shows all five texts and their translations in full,
+	 * About You and Basic Info, where the profile row's own texts are edited by
+	 * hand. Only here: the capability shows all six texts and their translations in full,
 	 * which a section page already near its budget cannot also carry, and the
-	 * ability manifest names this page everywhere else.
+	 * ability manifest names the page everywhere else.
 	 */
+	'/profile/about': {
+		...PROFILE_SCOPE,
+		capabilities: ['edit_profile'],
+		hint: {
+			page:
+				'the texts about them: subtitle, headline, summary, About Me, and Looking For ' +
+				'(what they want in their next job)',
+			subject: null
+		}
+	},
 	'/profile/edit': {
 		...PROFILE_SCOPE,
 		capabilities: ['edit_profile'],
 		hint: {
 			page:
-				'their Basic Info: name, contact details, and the title, headline, summary ' +
-				'and About Me at the top of their profile',
+				'their Basic Info: photo, name, title, contact details and links. The other ' +
+				'texts of their profile are on About You',
 			subject: null
 		}
 	},

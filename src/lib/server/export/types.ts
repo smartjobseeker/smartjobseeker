@@ -351,6 +351,7 @@ export interface ExportedProfileData {
 	headline?: string;
 	summary?: string;
 	about_me_text?: string;
+	looking_for_text?: string;
 	nationality?: string;
 	location_url?: string;
 	location_timezone?: string;

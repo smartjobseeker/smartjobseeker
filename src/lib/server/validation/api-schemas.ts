@@ -368,6 +368,7 @@ export const profileUpdateSchema = z.object({
 	// characters) — that belongs to the wording the applicant keeps for it, not
 	// to the column every wording is stored in.
 	about_me_text: optionalTrimmedString(20000),
+	looking_for_text: optionalTrimmedString(5000),
 	email_address: optionalTrimmedString(),
 	phone_number: optionalTrimmedString(),
 	personal_website: optionalTrimmedString(),

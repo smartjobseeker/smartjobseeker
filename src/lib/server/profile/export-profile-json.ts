@@ -24,6 +24,7 @@ export interface ExportedProfile {
 		headline?: string;
 		summary?: string;
 		about_me_text?: string;
+		looking_for_text?: string;
 		nationality?: string;
 		location_url?: string;
 		location_timezone?: string;
@@ -467,6 +468,7 @@ export async function buildProfileJsonExport(
 			headline: baseProfile.headline || undefined,
 			summary: baseProfile.summary || undefined,
 			about_me_text: baseProfile.about_me_text || undefined,
+			looking_for_text: baseProfile.looking_for_text || undefined,
 			nationality: baseProfile.nationality || undefined,
 			location_url: baseProfile.location_url || undefined,
 			location_timezone: baseProfile.location_timezone || undefined,

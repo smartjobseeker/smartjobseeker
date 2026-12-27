@@ -1,6 +1,6 @@
 /**
  * `edit_profile` — the texts on the profile row itself: title, subtitle,
- * headline, summary and About Me.
+ * headline, summary, About Me and Looking For.
  *
  * ## Why this is hand-written
  *
@@ -15,7 +15,7 @@
  *
  * ## Translations
  *
- * The page translates all five, so this carries a twin per column per language
+ * The pages translate all of them, so this carries a twin per column per language
  * (`profile.summary.nl`) exactly as a section's edit verb does, through the same
  * helpers: `section-translations.ts` takes the profile row as an owner beside
  * the sections. The tiering, the before-image and the undo then hold for the
@@ -58,8 +58,8 @@ export function isBasicInfoCapability(capability: string): capability is BasicIn
 	return (BASIC_INFO_CAPABILITY_NAMES as string[]).includes(capability);
 }
 
-/** What the card and the prompt call the row, as the profile navigation names its page. */
-const LABEL = 'your Basic Info';
+/** What the card and the prompt call the row. */
+const LABEL = 'your profile texts';
 
 /** `summary` on the wire: `profile.summary`, the way every section prefixes its fields. */
 function wireName(column: BasicInfoColumn): string {
@@ -107,7 +107,7 @@ const FIELDS: Record<string, FieldKind> = Object.fromEntries(
  * the profile block is built from a snapshot that is refreshed lazily, and on
  * this page the row is the subject. A model asked to rewrite the summary should
  * be looking at the summary as it stands, not as it stood when the snapshot was
- * taken. Five fields, and the page offers nothing else that competes for the
+ * taken. Six fields, and the page offers nothing else that competes for the
  * budget.
  */
 function renderState(current: Record<string, unknown>): string {
@@ -122,7 +122,7 @@ function renderState(current: Record<string, unknown>): string {
 }
 
 const editProfile: CapabilityDef = {
-	title: 'Change the title, subtitle, headline, summary or About Me',
+	title: 'Change title, subtitle, headline, summary, About Me or Looking For',
 	singleton: true,
 
 	/** The actor's own profile, whatever page this is. There is nothing else it could be. */
@@ -182,6 +182,10 @@ starts from:
 - "profile.summary" — the paragraph that opens their CV.
 - "profile.about_me_text" — "About me": the longer bio, in the first person,
   that they paste into LinkedIn and their own site. No CV prints it.
+- "profile.looking_for_text" — "Looking for": what they want in their next job,
+  a few sentences in the first person, written for employers to read and pasted
+  into a job site's own box. No CV prints it. Never guess what they want: write
+  only what they told you or what their match settings say.
 
 Each is the default wording. A CV version can print one of their alternative
 wordings instead, picked on that version's page in Resumes & CVs
@@ -192,8 +196,8 @@ A value replaces the field whole. Rewording, reordering and shortening what
 their profile says is the job; a skill, an employer, a figure or a number of
 years that is not in their profile does not go in, however well it would read.
 
-Their name, contact details, links and location are on the same page and are
-not yours to change. Send them to Basic Info (/profile/edit) for those.`,
+Their name, contact details, links and location are not yours to change. Send
+them to Basic Info (/profile/edit) for those.`,
 
 	renderState,
 

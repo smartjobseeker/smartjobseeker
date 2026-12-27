@@ -94,6 +94,7 @@ export const PROFILE_COLUMNS = {
 	headline: true,
 	summary: true,
 	about_me_text: true,
+	looking_for_text: true,
 	core_stack: true,
 	nationality: true,
 	location: true,

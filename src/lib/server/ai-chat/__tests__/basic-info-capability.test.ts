@@ -11,14 +11,18 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-type Row = Record<'title' | 'subtitle' | 'headline' | 'summary' | 'about_me_text', string | null>;
+type Row = Record<
+	'title' | 'subtitle' | 'headline' | 'summary' | 'about_me_text' | 'looking_for_text',
+	string | null
+>;
 
 const ROW: Row = {
 	title: 'Senior Engineer',
 	subtitle: null,
 	headline: 'Builds web platforms.',
 	summary: 'The summary they wrote.',
-	about_me_text: 'The bio they wrote.'
+	about_me_text: 'The bio they wrote.',
+	looking_for_text: 'A small product team.'
 };
 
 let stored: Row | null = ROW;
@@ -94,13 +98,14 @@ describe('targeting', () => {
 describe('fields', () => {
 	const english = () => Object.keys(def.fields).filter((field) => field.split('.').length === 2);
 
-	it('reaches the five texts and nothing else on the row', () => {
+	it('reaches the six texts and nothing else on the row', () => {
 		expect(english()).toEqual([
 			'profile.title',
 			'profile.subtitle',
 			'profile.headline',
 			'profile.summary',
-			'profile.about_me_text'
+			'profile.about_me_text',
+			'profile.looking_for_text'
 		]);
 		for (const column of ['name', 'slug', 'email_address', 'phone_number', 'location']) {
 			expect(def.fields).not.toHaveProperty(`profile.${column}`);
@@ -116,14 +121,15 @@ describe('fields', () => {
 });
 
 describe('current', () => {
-	it('is the five texts alone on a profile that has never translated anything', async () => {
+	it('is the six texts alone on a profile that has never translated anything', async () => {
 		const current = await def.current(TARGET, ACTOR);
 		expect(current).toEqual({
 			'profile.title': 'Senior Engineer',
 			'profile.subtitle': null,
 			'profile.headline': 'Builds web platforms.',
 			'profile.summary': 'The summary they wrote.',
-			'profile.about_me_text': 'The bio they wrote.'
+			'profile.about_me_text': 'The bio they wrote.',
+			'profile.looking_for_text': 'A small product team.'
 		});
 	});
 

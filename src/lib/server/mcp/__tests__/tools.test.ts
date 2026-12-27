@@ -388,7 +388,7 @@ describe('the profile row', () => {
 		return Object.keys(tool.inputSchema.properties ?? {});
 	}
 
-	it('edits the five texts without naming an entry', () => {
+	it('edits the six texts without naming an entry', () => {
 		// One row, and the key already says whose: an `entry_id` here would be an
 		// argument with exactly one right answer for the agent to get wrong.
 		const tool = byName.get('edit_profile')!;
@@ -400,6 +400,7 @@ describe('the profile row', () => {
 			'profile.headline',
 			'profile.summary',
 			'profile.about_me_text',
+			'profile.looking_for_text',
 			'rationale'
 		]);
 	});
@@ -423,7 +424,7 @@ describe('the profile row', () => {
 			enum: string[];
 		};
 		expect(section.enum[0]).toBe('profile');
-		expect(pageFor('edit_profile')).toEqual({ name: 'Basic Info', path: '/profile/edit' });
+		expect(pageFor('edit_profile')).toEqual({ name: 'About You', path: '/profile/about' });
 		expect(sectionFor('edit_profile')).toBeNull();
 	});
 });

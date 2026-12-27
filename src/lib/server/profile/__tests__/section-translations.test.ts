@@ -95,13 +95,14 @@ describe('the profile row', () => {
 	// Not a section, and translated like one: its texts' twins are named, parsed
 	// and refused exactly as a section's are, so `edit_profile` needs none of
 	// this written again.
-	it('translates the five texts an agent writes, and not the location', () => {
+	it('translates the six texts an agent writes, and not the location', () => {
 		expect(translatableColumns('profile')).toEqual([
 			'title',
 			'subtitle',
 			'headline',
 			'summary',
-			'about_me_text'
+			'about_me_text',
+			'looking_for_text'
 		]);
 		// The overlay translates the location as well; no agent writes it.
 		expect(TRANSLATABLE_FIELDS).toContainEqual(

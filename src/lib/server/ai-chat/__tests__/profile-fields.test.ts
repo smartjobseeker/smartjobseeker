@@ -169,6 +169,13 @@ describe('profile field lists (composed from CORE)', () => {
 		expect(ASSISTANT_PROFILE_FIELDS).toContain('about_me_text');
 	});
 
+	it('keeps what they are looking for out of the snapshot', () => {
+		// Every key of the snapshot reaches the match score unless it is named in
+		// NON_FIT_FIELDS, and this text would move scores. A letter that reads it
+		// needs it added here, and to NON_FIT_FIELDS and NON_SKILL_FIELDS with it.
+		expect(EXPORTED_PROFILE_KEYS).not.toContain('looking_for_text');
+	});
+
 	it('keeps what the applicant charges out of every document generator', () => {
 		// Salary is the assistant's alone, for a different reason than the bio:
 		// it answers "what do I charge", and it has no business being written

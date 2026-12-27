@@ -26,6 +26,7 @@ const PROFILE_FIELDS: Record<string, FieldKind> = {
 	headline: 'string',
 	summary: 'string',
 	about_me_text: 'string',
+	looking_for_text: 'string',
 	email_address: 'string',
 	phone_number: 'string',
 	personal_website: 'string',

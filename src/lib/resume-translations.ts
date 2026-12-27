@@ -97,6 +97,7 @@ export const TRANSLATABLE_FIELDS: TranslatableField[] = [
 	{ entity: 'profile', field: 'headline', label: 'Headline' },
 	{ entity: 'profile', field: 'summary', label: 'Summary' },
 	{ entity: 'profile', field: 'about_me_text', label: 'About me' },
+	{ entity: 'profile', field: 'looking_for_text', label: 'Looking for' },
 	{ entity: 'profile', field: 'location', label: 'Location' },
 	// What the applicant's business does. No document prints it, but its homes
 	// are in more than one language: a Dutch KvK register, an English contract
@@ -188,6 +189,7 @@ const MULTILINE_FIELDS = new Set([
 	'outcome',
 	'note',
 	'about_me_text',
+	'looking_for_text',
 	'business_activities',
 	// A reference is a paragraph someone else wrote; `text` is translatable on
 	// no other entity, so this does not widen anything else.

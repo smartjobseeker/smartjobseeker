@@ -148,6 +148,7 @@
 					href: '/profile/edit',
 					icon: faUserTie,
 					alsoActiveFor: [
+						'/profile/about',
 						'/profile/work-experience',
 						'/profile/education',
 						'/profile/skills',
