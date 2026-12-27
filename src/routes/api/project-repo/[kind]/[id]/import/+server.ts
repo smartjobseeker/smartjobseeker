@@ -29,6 +29,7 @@ import {
 	extractLimitsWithin,
 	extractUpload
 } from '#lib/server/documents/extract.ts';
+import { withDocumentRoom } from '#lib/server/documents/room.ts';
 import { saveExtractedProject } from '#lib/server/documents/store.ts';
 import { setProjectSummary } from '#lib/server/documents/store.ts';
 import { summarizeProject } from '#lib/server/documents/summarize.ts';
@@ -123,27 +124,27 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			throw err;
 		});
 
-		await requireDocumentQuota(user.id, extracted.totalBytes, 1);
-
-		const saved = await saveExtractedProject(
-			{
-				profileId: project.profileId,
-				filename,
-				title: `${ref.owner}/${ref.repo} @ ${sha.slice(0, 7)}`,
-				sideProjectId: kind === 'side_project' ? projectId : null,
-				workExperienceProjectId: kind === 'work_experience_project' ? projectId : null,
-				kind: 'github_repo',
-				source: {
-					type: 'github_repo',
-					owner: ref.owner,
-					repo: ref.repo,
-					ref: meta.defaultBranch,
-					sha,
-					visibility: meta.isPrivate ? 'private' : 'public',
-					url: meta.htmlUrl
-				}
-			},
-			extracted
+		const saved = await withDocumentRoom(user.id, extracted.totalBytes, 1, () =>
+			saveExtractedProject(
+				{
+					profileId: project.profileId,
+					filename,
+					title: `${ref.owner}/${ref.repo} @ ${sha.slice(0, 7)}`,
+					sideProjectId: kind === 'side_project' ? projectId : null,
+					workExperienceProjectId: kind === 'work_experience_project' ? projectId : null,
+					kind: 'github_repo',
+					source: {
+						type: 'github_repo',
+						owner: ref.owner,
+						repo: ref.repo,
+						ref: meta.defaultBranch,
+						sha,
+						visibility: meta.isPrivate ? 'private' : 'public',
+						url: meta.htmlUrl
+					}
+				},
+				extracted
+			)
 		);
 
 		let summary: string | null = null;

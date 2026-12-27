@@ -346,6 +346,22 @@ describe('overwrite import at profile scope', () => {
 			expect(documentsAsked).toEqual([['u1', 60, 2]]);
 		});
 
+		it('refuses a library with more pictures or sizes than anyone has', async () => {
+			const bring = (library: object) =>
+				importExportData(
+					profileExport({ media_library: { items: [], renditions: [], presets: [], ...library } }),
+					'u1',
+					{ overwriteProfileId: 1, libraryFiles: new Map(), storedBytes: 0 }
+				);
+			const many = (n: number) => Array.from({ length: n }, () => ({}));
+			await expect(bring({ renditions: many(1001) })).rejects.toThrow(/1001 cut pictures/);
+			await expect(bring({ presets: many(201) })).rejects.toThrow(/201 picture sizes/);
+			// Before anything is deleted.
+			expect(deleted).toEqual([]);
+			await bring({ renditions: many(1000), presets: many(200) });
+			expect(cleared).toContain('restored');
+		});
+
 		// The demo and the seed scripts copy a profile: nobody is spending a plan.
 		it('asks nothing when no count is given', async () => {
 			profileFound = false;

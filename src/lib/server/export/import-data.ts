@@ -12,6 +12,7 @@ import {
 	deleteProfileMediaLibrary,
 	emptyMediaLibraryIdMaps,
 	importMediaLibrary,
+	requireImportableLibrary,
 	restoreItemTemplates,
 	templateKey,
 	restoreProjectGalleries,
@@ -104,6 +105,7 @@ async function importInTransaction(
 	const library = data.media_library && libraryFiles ? data.media_library : null;
 	const p = data.profile;
 	requireImportableVersions(p.profile_versions);
+	if (library) requireImportableLibrary(library);
 
 	let profileId: number;
 	let finalName: string;
@@ -186,10 +188,8 @@ async function importInTransaction(
 	// shown stayed, and the kept certificates have their files back. Before any
 	// file is written, and with no other import or upload in between.
 	if (options.storedBytes !== undefined) {
-		if (options.storedBytes > 0) {
-			await lockStorageBudget(dbDirect, userId);
-			await requireStorageQuota(userId, options.storedBytes);
-		}
+		await lockStorageBudget(dbDirect, userId);
+		if (options.storedBytes > 0) await requireStorageQuota(userId, options.storedBytes);
 		if (data.documents?.length && documentTexts) {
 			const bytes = data.documents.reduce(
 				(sum, document) => sum + documentTextBytes(document, documentTexts),
@@ -248,7 +248,8 @@ async function importInTransaction(
 			profileId,
 			data.resume_templates,
 			templateAssets ?? new Map(),
-			mediaMaps.renditions
+			mediaMaps.renditions,
+			new Set((data.media_library?.renditions ?? []).map((r) => r.id))
 		);
 		templatesImported = result.imported;
 		await restoreItemTemplates(mediaMaps, result.templateIds);

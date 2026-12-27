@@ -15,11 +15,9 @@ import type { RequestHandler } from './$types';
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { requireRowActor } from '#lib/server/profile/write-http.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
-import { requireDocumentQuota } from '#lib/server/billing/require-document-quota.ts';
 import {
 	askInterviewQuestions,
 	cleanAnswers,
-	interviewNote,
 	loadInterviewContext,
 	saveInterviewNote,
 	writeFromInterview
@@ -58,10 +56,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		}
 		case 'save': {
 			if (answers.length === 0) error(400, 'There are no answers to keep.');
-			const note = interviewNote(ctx.project.name, answers, new Date());
-			await requireDocumentQuota(user.id, note.text.length, 1);
 			await requireCredits(user.id, 1);
-			const saved = await saveInterviewNote(ctx, answers);
+			const saved = await saveInterviewNote(ctx, answers, user.id);
 			return json({ note: saved });
 		}
 		default:

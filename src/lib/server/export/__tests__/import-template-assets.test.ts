@@ -107,6 +107,32 @@ describe('importResumeTemplates', () => {
 		expect(result.assetsRestored).toBe(0);
 	});
 
+	// Its bytes were not counted: the library's rendition is what brings it back.
+	it('stores no copy of a rendition the library lists but could not restore', async () => {
+		const bring = (listed: string[]) =>
+			importResumeTemplates(
+				1,
+				[
+					{
+						name: 'T',
+						slug: 't',
+						config: { assets: { badge: SOURCE_ID } },
+						assets: [
+							{ file_id: SOURCE_ID, filename: 'b.png', archivePath: 'a/badge', rendition: true }
+						]
+					}
+				] as never,
+				new Map([['a/badge', PNG]]),
+				new Map(),
+				new Set(listed)
+			);
+		await bring([SOURCE_ID]);
+		expect(uploads).toHaveLength(0);
+		// An archive without a library has only this copy.
+		await bring([]);
+		expect(uploads).toHaveLength(1);
+	});
+
 	it('writes no asset row for a file the archive did not bring', async () => {
 		await importResumeTemplates(
 			1,

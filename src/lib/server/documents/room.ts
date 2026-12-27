@@ -1,0 +1,26 @@
+/**
+ * Storing documents within what the plan takes, one store at a time per account.
+ */
+import { dbDirect, inDirectTransaction } from '#lib/server/db/index.ts';
+import { requireDocumentQuota } from '#lib/server/billing/require-document-quota.ts';
+import { lockStorageBudget } from '#lib/server/uploads/storage-room.ts';
+
+/**
+ * Do `store` when the plan has room for this many bytes of text and new
+ * documents, and throw SvelteKit's 403 when it has not. No other store of the
+ * account gets in between: several at once would each fit a limit that together
+ * they break. Keep `store` to writing rows, since the account waits for it: a
+ * summary by the model comes after.
+ */
+export function withDocumentRoom<T>(
+	userId: string,
+	bytes: number,
+	documents: number,
+	store: () => Promise<T>
+): Promise<T> {
+	return inDirectTransaction(async () => {
+		await lockStorageBudget(dbDirect, userId);
+		await requireDocumentQuota(userId, bytes, documents);
+		return store();
+	});
+}

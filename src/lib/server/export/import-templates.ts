@@ -110,7 +110,13 @@ export async function importResumeTemplates(
 	 * Source rendition id -> restored rendition id, when the archive carried the
 	 * media library: a theme slot that showed a rendition shows one again.
 	 */
-	renditionIds: Map<string, string> = new Map()
+	renditionIds: Map<string, string> = new Map(),
+	/**
+	 * Every rendition the archive's library lists, restored or not. The archive's
+	 * own copy of one is never stored in its place: it was not counted against the
+	 * storage budget (`parseExportZip`).
+	 */
+	listedRenditions: ReadonlySet<string> = new Set()
 ): Promise<{
 	imported: number;
 	assetsRestored: number;
@@ -161,6 +167,7 @@ export async function importResumeTemplates(
 				assetsRestored++;
 				continue;
 			}
+			if (asset.rendition && listedRenditions.has(asset.file_id)) continue;
 			const buffer = assetBuffers.get(asset.archivePath);
 			if (!buffer) {
 				console.warn(`[Import] Template asset missing from archive: ${asset.archivePath}`);

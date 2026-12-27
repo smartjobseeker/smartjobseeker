@@ -5,7 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ left: 0, save: vi.fn(), room: [] as number[] }));
 
-vi.mock('#lib/server/db/index.ts', () => ({ dbDirect: {} }));
+vi.mock('#lib/server/db/index.ts', () => ({
+	dbDirect: { execute: async () => {} },
+	inDirectTransaction: (work: () => unknown) => work()
+}));
 vi.mock('#lib/server/files.ts', () => ({}));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({ consumeUploadQuota: async () => null }));
 vi.mock('#lib/server/utils/api-helpers.ts', () => ({

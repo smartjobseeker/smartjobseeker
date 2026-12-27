@@ -35,6 +35,7 @@ import {
 import { MAX_DRAWN_EDGE } from '#lib/server/media/render.ts';
 import { insertWithinBudget } from '#lib/server/media/items.ts';
 import type { ExportedMediaLibrary } from './types';
+import { ImportArchiveTooLargeError } from './export-zip';
 
 export interface MediaLibraryIdMaps {
 	/** Source item id -> new item id. */
@@ -68,6 +69,26 @@ function validOrientation(value: unknown): number {
 /** Whether the app would draw a picture this large (SEC-009). */
 function drawable(size: { width: number; height: number }): boolean {
 	return Math.round(size.width) <= MAX_DRAWN_EDGE && Math.round(size.height) <= MAX_DRAWN_EDGE;
+}
+
+/**
+ * Far more cut pictures and sizes of their own than anyone has. They bring no
+ * files, so the storage budget does not hold them, but each is a row and a
+ * picture to draw when somebody asks for it.
+ */
+export const MAX_IMPORT_RENDITIONS = 1000;
+export const MAX_IMPORT_PRESETS = 200;
+
+/** Refuse a library with more of either, before anything is written. */
+export function requireImportableLibrary(library: ExportedMediaLibrary): void {
+	const over = (count: number, what: string, most: number) => {
+		if (count <= most) return;
+		throw new ImportArchiveTooLargeError(
+			`This file holds ${count} ${what}, and an import takes ${most} at most.`
+		);
+	};
+	over(library.renditions?.length ?? 0, 'cut pictures', MAX_IMPORT_RENDITIONS);
+	over(library.presets?.length ?? 0, 'picture sizes', MAX_IMPORT_PRESETS);
 }
 
 export async function importMediaLibrary(

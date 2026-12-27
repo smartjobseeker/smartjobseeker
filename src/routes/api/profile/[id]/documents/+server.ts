@@ -44,7 +44,9 @@ import {
 	extractNote,
 	extractUpload
 } from '#lib/server/documents/extract.ts';
+import { withDocumentRoom } from '#lib/server/documents/room.ts';
 import {
+	type SavedDocumentProject,
 	type SaveDocumentProjectInput,
 	type SaveMediaProjectInput,
 	saveExtractedProject,
@@ -255,31 +257,37 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			(sum, p) => sum + (p.kind === 'text' ? p.extracted.totalBytes : 0),
 			0
 		);
-		await requireDocumentQuota(user.id, totalBytes, pending.length);
 		// An image is kept as a file, so it also counts against storage. A text
 		// document keeps only its extracted text, which the line above counts.
 		const imageBytes = pending.reduce(
 			(sum, p) => sum + (p.kind === 'media' ? p.image.bytes.length : 0),
 			0
 		);
-		if (imageBytes > 0) await requireStorageQuota(user.id, imageBytes);
+		const stored = await withDocumentRoom(user.id, totalBytes, pending.length, async () => {
+			if (imageBytes > 0) await requireStorageQuota(user.id, imageBytes);
+			const rows: { p: (typeof pending)[number]; saved: SavedDocumentProject }[] = [];
+			for (const p of pending) {
+				if (p.kind === 'media') {
+					// The blob lands before the row that names it: a row must not point
+					// at a file that does not exist yet.
+					const file = await uploadFile({
+						filename: p.image.filename,
+						buffer: p.image.bytes,
+						title: p.input.title ?? p.input.filename
+					});
+					rows.push({ p, saved: await saveMediaProject({ ...p.input, fileId: file.id }) });
+				} else {
+					rows.push({ p, saved: await saveExtractedProject(p.input, p.extracted) });
+				}
+			}
+			return rows;
+		});
 
-		for (const p of pending) {
+		for (const { p, saved } of stored) {
 			if (p.kind === 'media') {
-				// The blob lands before the row that names it. The reverse would
-				// point a row at a file that does not exist yet; this way a failure
-				// between the two leaves an unreferenced `files` row, which is
-				// exactly what the orphan sweep is for.
-				const stored = await uploadFile({
-					filename: p.image.filename,
-					buffer: p.image.bytes,
-					title: p.input.title ?? p.input.filename
-				});
-				const saved = await saveMediaProject({ ...p.input, fileId: stored.id });
 				created.push({ ...saved, summary: null, keywords: null });
 				continue;
 			}
-			const saved = await saveExtractedProject(p.input, p.extracted);
 			// Summarize into reference notes + keywords (best-effort; the upload
 			// still succeeds if the LLM step fails).
 			let summary: string | null = null;
