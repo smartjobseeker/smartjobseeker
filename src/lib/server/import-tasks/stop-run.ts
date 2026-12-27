@@ -35,20 +35,27 @@ export const MAY_STILL_RUN = [...REASONS, FORCE_STOPPED, STOP_TIMED_OUT];
 
 /** Ask a run to stop. False when it was not running any more. */
 export async function requestRunStop(runId: number, reason?: string): Promise<boolean> {
-	const [run] = await db
-		.update(search_task_runs)
-		.set({ status: 'stopping', ...(reason && { error_message: reason }) })
-		.where(
-			and(eq(search_task_runs.id, runId), inArray(search_task_runs.status, ['running', 'blocked']))
-		)
-		.returning({ taskId: search_task_runs.search_task_id });
-	if (!run) return false;
+	// Together: how long a stop has waited is read off the task (run-recovery.ts),
+	// which in between would still have its change from before.
+	return await db.transaction(async (tx) => {
+		const [run] = await tx
+			.update(search_task_runs)
+			.set({ status: 'stopping', ...(reason && { error_message: reason }) })
+			.where(
+				and(
+					eq(search_task_runs.id, runId),
+					inArray(search_task_runs.status, ['running', 'blocked'])
+				)
+			)
+			.returning({ taskId: search_task_runs.search_task_id });
+		if (!run) return false;
 
-	await db
-		.update(search_tasks)
-		.set({ status: 'stopping', status_message: 'Stopping...', date_updated: new Date() })
-		.where(eq(search_tasks.id, run.taskId));
-	return true;
+		await tx
+			.update(search_tasks)
+			.set({ status: 'stopping', status_message: 'Stopping...', date_updated: new Date() })
+			.where(eq(search_tasks.id, run.taskId));
+		return true;
+	});
 }
 
 /** What a run that has now stopped says: why, when somebody else stopped it. */

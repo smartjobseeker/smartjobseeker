@@ -10,11 +10,8 @@ const state = vi.hoisted(() => ({
 	run: null as Record<string, unknown> | null
 }));
 
-vi.mock('#lib/server/db/index.ts', () => ({
-	dbDirect: {
-		query: {
-			search_task_runs: { findFirst: async () => state.run ?? { error_message: state.message } }
-		},
+vi.mock('#lib/server/db/index.ts', () => {
+	const tx = {
 		update: (table: never) => ({
 			set: (values: Record<string, unknown>) => ({
 				where: (where: SQL) => {
@@ -24,8 +21,17 @@ vi.mock('#lib/server/db/index.ts', () => ({
 				}
 			})
 		})
-	}
-}));
+	};
+	return {
+		// No `update` outside a transaction: the two go together.
+		dbDirect: {
+			query: {
+				search_task_runs: { findFirst: async () => state.run ?? { error_message: state.message } }
+			},
+			transaction: (run: (t: typeof tx) => unknown) => run(tx)
+		}
+	};
+});
 
 import {
 	FORCE_STOPPED,
