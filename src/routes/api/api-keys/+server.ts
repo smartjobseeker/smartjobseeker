@@ -11,7 +11,7 @@ import { createApiKey, listApiKeys } from '#lib/server/auth/api-key.ts';
  */
 export const GET: RequestHandler = async ({ locals }) => {
 	const user = requireAuth(locals);
-	const keys = await listApiKeys(user.id);
+	const keys = await listApiKeys(user.id, { withKeys: !locals.adminUser });
 	return json({ keys });
 };
 

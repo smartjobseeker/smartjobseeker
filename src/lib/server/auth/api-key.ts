@@ -273,14 +273,19 @@ function upgradeStoredKey(id: number, key: string): void {
 }
 
 /**
- * List a user's API keys, each with its key decrypted for display.
+ * List a user's API keys. With `withKeys` each has its key decrypted, for the
+ * person themselves to read: never in an admin's view of their account, since a
+ * key used later leaves nothing in the record of that view (SEC-028).
  *
  * `key_plain` on the way out is accurate — it is the plain key — even though
  * the column behind it is `key_encrypted`. Null means unreadable (see
  * readStoredKey), which the devices page already renders as "no reveal button"
  * rather than as an error.
  */
-export async function listApiKeys(userId: string) {
+export async function listApiKeys(
+	userId: string,
+	{ withKeys = false }: { withKeys?: boolean } = {}
+) {
 	const rows = await db.query.api_keys.findMany({
 		where: eq(api_keys.user_id, userId),
 		columns: {
@@ -297,6 +302,7 @@ export async function listApiKeys(userId: string) {
 	});
 
 	return rows.map(({ key_encrypted, ...rest }) => {
+		if (!withKeys) return { ...rest, key_plain: null };
 		const key = readStoredKey(key_encrypted);
 		// Unchanged by the round trip means it was never encrypted — a legacy row.
 		if (key !== null && key === key_encrypted) upgradeStoredKey(rest.id, key);

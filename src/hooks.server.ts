@@ -27,6 +27,7 @@ import {
 } from '#lib/server/auth/gated-path.ts';
 import { accountBlock, type AccountState } from '#lib/server/auth/guards.ts';
 import { recordSeen } from '#lib/server/account/last-seen.ts';
+import { ADMIN_VIEW_REFUSAL, refusedInAdminView } from '#lib/server/auth/admin-view.ts';
 import { recordOrRefuse } from '#lib/server/admin-access/request.ts';
 import {
 	SECOND_FACTOR_SETTINGS_PATH,
@@ -272,6 +273,15 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 			}
 			return json({ error: block.message }, { status: 403 });
 		}
+	}
+
+	// Some things an admin leaves to the person whose account they have open.
+	if (event.locals.adminUser && refusedInAdminView(gated, event.request.method)) {
+		if (event.request.headers.get('x-sveltekit-action') === 'true') {
+			const refusal = { status: 403, message: ADMIN_VIEW_REFUSAL };
+			return json({ type: 'error', status: 403, error: refusal });
+		}
+		return json({ error: ADMIN_VIEW_REFUSAL }, { status: 403 });
 	}
 
 	// Enforce admin on every /admin/* route, for the same reason the /api/ gate

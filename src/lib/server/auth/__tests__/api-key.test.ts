@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	generateApiKey,
 	hashApiKey,
+	listApiKeys,
 	readStoredKey,
 	verifyApiKey,
 	verifyApiKeyDetailed
@@ -10,12 +11,14 @@ import { encryptCredential } from '../crypto';
 
 // Mock the db module with Drizzle-style API
 const mockFindFirst = vi.fn();
+const stored = vi.hoisted(() => ({ rows: [] as unknown[] }));
 
 vi.mock('#lib/server/db/index.ts', () => ({
 	db: {
 		query: {
 			api_keys: {
-				findFirst: (...args: unknown[]) => mockFindFirst(...args)
+				findFirst: (...args: unknown[]) => mockFindFirst(...args),
+				findMany: async () => stored.rows
 			}
 		},
 		update: vi.fn(() => ({
@@ -244,5 +247,16 @@ describe('readStoredKey', () => {
 	it('returns null for an empty or absent value', () => {
 		expect(readStoredKey(null)).toBeNull();
 		expect(readStoredKey('')).toBeNull();
+	});
+});
+
+describe('listApiKeys', () => {
+	it('gives the keys themselves only when they are asked for', async () => {
+		const key = `sjs_${'b'.repeat(64)}`;
+		stored.rows = [{ id: 1, name: 'NAS', key_encrypted: encryptCredential(key) }];
+		expect(await listApiKeys('user-1')).toEqual([{ id: 1, name: 'NAS', key_plain: null }]);
+		expect(await listApiKeys('user-1', { withKeys: true })).toEqual([
+			{ id: 1, name: 'NAS', key_plain: key }
+		]);
 	});
 });

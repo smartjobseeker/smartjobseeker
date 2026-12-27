@@ -94,6 +94,12 @@ const FLAG_USES: Record<string, string> = {
 	'(app)/feedback/+page.server.ts':
 		'marks which replies on their own tickets came from support; reads no flag of the viewer',
 
+	// Less than the person sees, or nothing of theirs.
+	'(app)/data/connected-apps/+page.server.ts': 'leaves the keys out for an admin',
+	'(app)/jobs/import/devices/+page.server.ts': 'leaves the keys out for an admin',
+	'api/api-keys/+server.ts': 'leaves the keys out for an admin',
+	'demo/[token]/+page.server.ts': 'tells the admin their own address',
+
 	// The assistant: the page context resolves only a job the profile holds
 	// (`resolveEntity`), and the flag widens which of those it may edit.
 	'api/ai/agent/+server.ts': 'edit rights on a job the profile already holds',
