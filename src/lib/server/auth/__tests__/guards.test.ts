@@ -39,6 +39,7 @@ describe('requireAuth', () => {
 	});
 
 	it('preserves search params in redirect', () => {
+		expect.assertions(2);
 		try {
 			requireAuth(createMockEvent(null, '/jobs', '?page=2'));
 		} catch (e) {
@@ -132,6 +133,7 @@ describe('redirectIfAuthenticated', () => {
 
 	it('redirects to / by default when authenticated', () => {
 		const user = { id: 'user-1' };
+		expect.assertions(2);
 		try {
 			redirectIfAuthenticated(createMockEvent(user));
 		} catch (e) {
@@ -143,6 +145,7 @@ describe('redirectIfAuthenticated', () => {
 
 	it('redirects to custom path when authenticated', () => {
 		const user = { id: 'user-1' };
+		expect.assertions(2);
 		try {
 			redirectIfAuthenticated(createMockEvent(user), '/home');
 		} catch (e) {

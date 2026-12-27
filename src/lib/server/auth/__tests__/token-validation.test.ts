@@ -28,6 +28,7 @@ vi.mock('drizzle-orm', () => ({
 }));
 
 import { validateToken, incrementTokenVisit, touchTokenVisit } from '../token-validation';
+import { hashToken } from '../token-generator';
 
 describe('validateToken', () => {
 	beforeEach(() => {
@@ -83,6 +84,22 @@ describe('validateToken', () => {
 		const result = await validateToken('some-token', 1);
 		expect(result.valid).toBe(false);
 		expect(result.error).toBe('Access token has expired');
+	});
+
+	it('accepts a link whose expiry is still ahead', async () => {
+		const expiresAt = new Date(Date.now() + 60_000);
+		mockFindFirstToken.mockResolvedValue({
+			id: 1,
+			status: 'published',
+			profile_version: 10,
+			expires_at: expiresAt,
+			visit_limit: null,
+			visit_count: 0
+		});
+		mockFindFirstVersion.mockResolvedValue({ profile_id: 1 });
+		const result = await validateToken('some-token', 1);
+		expect(result.valid).toBe(true);
+		expect(result.expiresAt).toBe(expiresAt);
 	});
 
 	it('returns invalid when visit limit exceeded', async () => {
@@ -166,7 +183,8 @@ describe('validateToken', () => {
 	it('looks up token by hash, not plain text', async () => {
 		mockFindFirstToken.mockResolvedValue(null);
 		await validateToken('my-token', 1);
-		expect(mockFindFirstToken).toHaveBeenCalled();
+		// `eq` is mocked to hand back the value it compares with.
+		expect(mockFindFirstToken).toHaveBeenCalledWith({ where: hashToken('my-token') });
 	});
 });
 
