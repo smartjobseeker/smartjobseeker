@@ -177,6 +177,8 @@ export function signInStepCopy(input: {
 	scheduled: boolean;
 	/** The sign-in page was just opened for them. */
 	opened: boolean;
+	/** The device runs the desktop app, whose browser only opens from the app itself. */
+	desktopApp?: boolean;
 }): { title: string; detail: string } {
 	const site = input.platformName?.trim() || 'this site';
 	const title = `Sign in to ${site} before the ${input.hasRun ? 'next' : 'first'} run`;
@@ -189,6 +191,12 @@ export function signInStepCopy(input: {
 	const otherwise = input.scheduled
 		? "If you don't, a scheduled run fails at the sign-in page: it can't wait for you."
 		: "If you don't, the run stops at the sign-in page and waits for you.";
+	if (input.desktopApp) {
+		return {
+			title,
+			detail: `Choose "Open Browser" in the desktop app and sign in to ${site} there. That browser stays signed in for later runs, and your password never leaves your device. ${otherwise}`
+		};
+	}
 	return {
 		title,
 		detail: `Imports use the browser on your device, which stays signed in for later runs. Your password never leaves it. ${otherwise}`

@@ -28,6 +28,12 @@ describe('SetupSteps', () => {
 		expect(screen.queryByRole('button')).toBeNull();
 	});
 
+	it('offers no button for a desktop app, whose browser it cannot open', () => {
+		render(SetupSteps, { props: { ...props, desktopApp: true } });
+		expect(screen.getByText('Why.')).toBeTruthy();
+		expect(screen.queryByRole('button')).toBeNull();
+	});
+
 	it('shows nothing when nothing is left to do', () => {
 		render(SetupSteps, { props: { ...props, signIn: null } });
 		expect(screen.queryByText(/Sign in/)).toBeNull();

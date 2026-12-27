@@ -163,6 +163,12 @@ describe('signInStepCopy', () => {
 		expect(signInStepCopy({ ...first, scheduled: true }).detail).toMatch(/fails/);
 	});
 
+	it('sends a desktop app user to the app, which alone can open its browser', () => {
+		expect(signInStepCopy({ ...first, desktopApp: true }).detail).toMatch(
+			/"Open Browser" in the desktop app/
+		);
+	});
+
 	it('says what is next once the page is open', () => {
 		const opened = signInStepCopy({ ...first, platformName: null, opened: true });
 		expect(opened.detail).toMatch(/^This site's sign-in page is open.*press Start\.$/);

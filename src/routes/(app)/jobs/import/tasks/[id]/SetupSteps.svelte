@@ -21,6 +21,7 @@
 		platformName,
 		signInOpened,
 		isOpeningBrowser,
+		desktopApp = false,
 		onSignIn
 	}: {
 		blockers: ImportTaskBlocker[];
@@ -29,6 +30,8 @@
 		platformName: string | null;
 		signInOpened: boolean;
 		isOpeningBrowser: boolean;
+		/** The device runs the desktop app, whose browser only opens from the app itself. */
+		desktopApp?: boolean;
 		onSignIn: () => void;
 	} = $props();
 
@@ -76,22 +79,24 @@
 					<p class="font-medium text-[var(--dash-text)]">{signInCopy.title}</p>
 					<p class="text-sm text-[var(--dash-text-secondary)]">{signInCopy.detail}</p>
 				</div>
-				<button
-					type="button"
-					onclick={onSignIn}
-					disabled={isOpeningBrowser}
-					class="flex items-center gap-2 rounded-lg px-4 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 {signInOpened
-						? 'border border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)]'
-						: 'bg-[var(--dash-primary)] text-white hover:bg-[var(--dash-primary-hover)]'}"
-				>
-					{#if isOpeningBrowser}
-						<Spinner size="w-4 h-4" />
-						Opening...
-					{:else}
-						<FontAwesomeIcon icon={faRightToBracket} class="h-4 w-4" />
-						{signInOpened ? 'Open the sign-in page again' : 'Sign in now'}
-					{/if}
-				</button>
+				{#if !desktopApp}
+					<button
+						type="button"
+						onclick={onSignIn}
+						disabled={isOpeningBrowser}
+						class="flex items-center gap-2 rounded-lg px-4 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 {signInOpened
+							? 'border border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)]'
+							: 'bg-[var(--dash-primary)] text-white hover:bg-[var(--dash-primary-hover)]'}"
+					>
+						{#if isOpeningBrowser}
+							<Spinner size="w-4 h-4" />
+							Opening...
+						{:else}
+							<FontAwesomeIcon icon={faRightToBracket} class="h-4 w-4" />
+							{signInOpened ? 'Open the sign-in page again' : 'Sign in now'}
+						{/if}
+					</button>
+				{/if}
 			</div>
 		</div>
 	</Card>

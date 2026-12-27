@@ -217,7 +217,11 @@
 	const signInPageUrl = $derived(searchTask?.job_platform?.login_page_url ?? null);
 	// Not for a demo, which may watch the browser but not steer it.
 	const canSignInNow = $derived(
-		isTunnelMode && desktop.connected && !!signInPageUrl && !data.isDemo
+		isTunnelMode &&
+			desktop.connected &&
+			!desktop.preferredDevice?.desktop &&
+			!!signInPageUrl &&
+			!data.isDemo
 	);
 	function signInNow() {
 		if (!signInPageUrl) return;
@@ -229,8 +233,12 @@
 	const deviceId = $derived(
 		searchTask.sjsbrowser_api_key ?? desktop.preferredDevice?.apiKeyId ?? null
 	);
+	// Somebody else's computer: only they can open its browser.
+	const othersDesktop = $derived(
+		!!desktop.preferredDevice?.desktop && !!desktop.preferredDevice.isShared
+	);
 	const signInAsked = $derived(
-		desktop.checked && !data.isDemo
+		desktop.checked && !data.isDemo && !othersDesktop
 			? signInStep({
 					mode: toLoginMode(searchTask.login_mode),
 					hasSignInPage: !!signInPageUrl,
@@ -241,6 +249,11 @@
 				})
 			: null
 	);
+	const runUnderWay = $derived(control.browserLive || control.isQueued);
+	// A run uses that browser and closes its pages, so the page is not open after it.
+	$effect(() => {
+		if (runUnderWay) signInOpenedOn = null;
+	});
 	const signInOpened = $derived(signInOpenedOn !== null && signInOpenedOn === deviceId);
 
 	const intervention = $derived({
@@ -265,22 +278,22 @@
 <div class="space-y-6" use:armOn={note.field.arm}>
 	<TaskHeader {searchTask} {note} />
 
-	{#if !control.browserLive && !control.isQueued}
-		<SetupSteps
-			{blockers}
-			signIn={signInAsked}
-			signInCopy={signInStepCopy({
-				platformName: searchTask.job_platform?.name,
-				hasRun: !!searchTask.last_run,
-				scheduled: !!searchTask.is_active && searchTask.schedule_interval_hours != null,
-				opened: signInOpened
-			})}
-			platformName={searchTask.job_platform?.name ?? null}
-			{signInOpened}
-			{isOpeningBrowser}
-			onSignIn={signInNow}
-		/>
-	{/if}
+	<SetupSteps
+		{blockers}
+		signIn={runUnderWay ? null : signInAsked}
+		signInCopy={signInStepCopy({
+			platformName: searchTask.job_platform?.name,
+			hasRun: !!searchTask.last_run,
+			scheduled: !!searchTask.is_active && searchTask.schedule_interval_hours != null,
+			opened: signInOpened,
+			desktopApp: !!desktop.preferredDevice?.desktop
+		})}
+		platformName={searchTask.job_platform?.name ?? null}
+		{signInOpened}
+		{isOpeningBrowser}
+		onSignIn={signInNow}
+		desktopApp={!!desktop.preferredDevice?.desktop}
+	/>
 
 	<!-- Scrape Status -->
 	<Card padding="lg">
