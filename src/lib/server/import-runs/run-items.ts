@@ -5,7 +5,7 @@
  * Allows the dashboard to show progress and results for each job.
  */
 
-import { and, dbDirect as db, eq, inArray } from '#lib/server/db/index.ts';
+import { and, dbDirect as db, eq, inArray, ne } from '#lib/server/db/index.ts';
 import { search_task_run_items } from '#lib/server/db/schema.ts';
 
 /** What a run item starts from: a job seen on a results page, before it is opened. */
@@ -58,6 +58,9 @@ export async function markItemProcessing(runId: number, position: number): Promi
 		);
 }
 
+/** On an item that was skipped because the profile already had its job. */
+export const ALREADY_IMPORTED = 'Already imported';
+
 /**
  * Update an item as successfully completed
  */
@@ -65,7 +68,9 @@ export async function markItemCompleted(
 	runId: number,
 	position: number,
 	jobId: number,
-	wasCreated: boolean
+	wasCreated: boolean,
+	/** Skipped because the profile has the job from before: not charged (cloud run-charge.ts). */
+	{ alreadyHad = false }: { alreadyHad?: boolean } = {}
 ): Promise<void> {
 	await db
 		.update(search_task_run_items)
@@ -73,10 +78,17 @@ export async function markItemCompleted(
 			status: 'completed',
 			job_id: jobId,
 			was_created: wasCreated,
+			status_message: alreadyHad ? ALREADY_IMPORTED : null,
 			processed_at: new Date()
 		})
 		.where(
-			and(eq(search_task_run_items.run_id, runId), eq(search_task_run_items.position, position))
+			and(
+				eq(search_task_run_items.run_id, runId),
+				eq(search_task_run_items.position, position),
+				// A run that is tried again meets the jobs it brought in itself: those
+				// stay on record as brought in.
+				alreadyHad ? ne(search_task_run_items.status, 'completed') : undefined
+			)
 		);
 }
 

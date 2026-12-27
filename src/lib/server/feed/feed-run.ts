@@ -50,6 +50,7 @@ import {
 	markItemError,
 	markRemainingItemsSkipped
 } from '#lib/server/import-runs/run-items.ts';
+import { stoppedByItsOwner, stoppedMessage } from '#lib/server/import-tasks/stop-run.ts';
 import { setRunLogger } from '#lib/server/import-runs/run-log.ts';
 import { createRunLogger } from '#lib/server/import-runs/run-logger.ts';
 import { upsertJob } from '#lib/server/jobs/upsert-job.ts';
@@ -146,9 +147,10 @@ async function loadTask(searchTaskId: number) {
 }
 
 async function finishCancelled(ctx: RunContext) {
+	const message = await stoppedMessage(ctx.runId, 'Stopped by user');
 	await db
 		.update(search_task_runs)
-		.set({ status: 'cancelled', error_message: 'Stopped by user', finished_at: new Date() })
+		.set({ status: 'cancelled', error_message: message, finished_at: new Date() })
 		.where(eq(search_task_runs.id, ctx.runId));
 	await db
 		.update(search_task_run_items)
@@ -161,7 +163,7 @@ async function finishCancelled(ctx: RunContext) {
 		);
 	await db
 		.update(search_tasks)
-		.set({ status: 'idle', status_message: 'Stopped by user', date_updated: new Date() })
+		.set({ status: 'idle', status_message: message, date_updated: new Date() })
 		.where(eq(search_tasks.id, ctx.searchTaskId));
 }
 
@@ -373,8 +375,10 @@ export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Prom
 	} catch (err) {
 		if (err instanceof JobCancelledError) {
 			log.info('Stopped by user', { audience: 'user' });
+			// Asked first: finishing writes over what tells.
+			const byOwner = await stoppedByItsOwner(ctx.runId);
 			await finishCancelled(ctx);
-			await charge(endedEarlyCost(newlyLinked, true));
+			await charge(endedEarlyCost(newlyLinked, byOwner));
 			throw err;
 		}
 		const status = endedEarlyStatus(err, completed);

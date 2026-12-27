@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 	charge: vi.fn(),
 	spendBlock: vi.fn(),
 	shouldAbort: vi.fn(),
+	byOwner: true,
 	updateRunStatus: vi.fn(),
 	itemCompleted: vi.fn(),
 	itemError: vi.fn(),
@@ -39,6 +40,10 @@ vi.mock('#lib/server/db/index.ts', async () => {
 	};
 	return { and, eq, inArray, sql, dbDirect, db: dbDirect };
 });
+vi.mock('#lib/server/import-tasks/stop-run.ts', () => ({
+	stoppedByItsOwner: async () => mocks.byOwner,
+	stoppedMessage: async (_runId: number, byUser: string) => byUser
+}));
 vi.mock('#lib/server/jobs/parse-job-description.ts', () => ({
 	parseJobDescriptionResult: mocks.parse
 }));
@@ -182,6 +187,14 @@ describe('stopping a feed run', () => {
 });
 
 describe('what a feed run that ends early costs', () => {
+	it('is the jobs alone when somebody else stopped it', async () => {
+		mocks.byOwner = false;
+		mocks.shouldAbort.mockResolvedValueOnce(false).mockResolvedValue(true);
+		await expect(runFeedImport(ctx)).rejects.toThrow('cancelled');
+		mocks.byOwner = true;
+		expect(mocks.charge.mock.calls.map((call) => call[1])).toEqual([1]);
+	});
+
 	it('is the jobs alone when the provider stopped it', async () => {
 		const cause = new LLMQuotaExceededError('no balance', 'groq', 'model');
 		mocks.parse
