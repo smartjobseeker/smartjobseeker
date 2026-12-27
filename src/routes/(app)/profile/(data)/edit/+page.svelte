@@ -4,7 +4,6 @@
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
-		faCamera,
 		faEnvelope,
 		faGlobe,
 		faMapMarkerAlt,
@@ -41,7 +40,7 @@
 	const loaded = untrack(() => data.profile);
 	let photoUrl = $state(getProfilePhotoUrl(loaded));
 
-	const PERSONAL = ['name', 'slug'] as const;
+	const PERSONAL = ['name'] as const;
 	const CONTACT = [
 		'email_address',
 		'phone_number',
@@ -62,7 +61,6 @@
 	// Form values - Personal Information
 	const loadedPersonal = textsOf(PERSONAL, loaded);
 	let name = $state(loadedPersonal.name);
-	let slug = $state(loadedPersonal.slug);
 
 	// Form values - Contact Information
 	const loadedContact = textsOf(CONTACT, loaded);
@@ -101,12 +99,11 @@
 		save: saveSection,
 		onSaved: (v) => {
 			name = v.name;
-			slug = v.slug;
 		},
 		equal: recordsEqual,
 		debounceMs: 700
 	});
-	$effect(() => personalInfoField.set({ name, slug }));
+	$effect(() => personalInfoField.set({ name }));
 
 	const contactField = autoSaveField<Record<string, string>>({
 		armOnInteraction: true,
@@ -205,11 +202,11 @@
 <div class="space-y-6">
 	<SectionHeader title="Basic Info" icon={faUser} />
 
-	<!-- Profile Photo Section -->
+	<!-- Photo and name -->
 	<Card padding="lg">
 		<h2 class="mb-4 flex items-center gap-2 text-lg font-semibold text-[var(--dash-text)]">
-			<FontAwesomeIcon icon={faCamera} class="h-5 w-5 text-[var(--dash-primary)]" />
-			Profile Photo
+			<FontAwesomeIcon icon={faUser} class="h-5 w-5 text-[var(--dash-primary)]" />
+			Personal Information
 		</h2>
 
 		<MediaUpload
@@ -217,20 +214,12 @@
 			entityId={profile.id}
 			field="photo"
 			currentUrl={photoUrl}
-			label=""
+			label="Profile Photo"
 			onUpload={(url) => (photoUrl = url)}
 			onDelete={() => (photoUrl = null)}
 		/>
-	</Card>
 
-	<!-- Personal Information -->
-	<Card padding="lg">
-		<h2 class="mb-4 flex items-center gap-2 text-lg font-semibold text-[var(--dash-text)]">
-			<FontAwesomeIcon icon={faUser} class="h-5 w-5 text-[var(--dash-primary)]" />
-			Personal Information
-		</h2>
-
-		<div class="grid grid-cols-1 gap-4 md:grid-cols-2" use:armOn={personalInfoField.arm}>
+		<div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2" use:armOn={personalInfoField.arm}>
 			<div>
 				<label for="name" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
 					Full Name <span class="text-[var(--dash-error)]">*</span>
@@ -243,26 +232,6 @@
 					required
 					class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 				/>
-			</div>
-
-			<div>
-				<label for="slug" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					Profile URL
-				</label>
-				<div class="flex items-center gap-2">
-					<span class="text-sm text-[var(--dash-text-secondary)]">/p/</span>
-					<input
-						type="text"
-						id="slug"
-						bind:value={slug}
-						autocomplete="off"
-						placeholder="your-profile-name"
-						class="flex-1 rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-					/>
-				</div>
-				<p class="mt-1 text-xs text-[var(--dash-text-secondary)]">
-					Used in your public profile URL. Only lowercase letters, numbers, and hyphens.
-				</p>
 			</div>
 		</div>
 

@@ -7,6 +7,7 @@
 	import { resolve } from '$app/paths';
 	import EmptyState from '../components/EmptyState.svelte';
 	import ItemCard from '../components/ItemCard.svelte';
+	import ProfileUrlCard from './ProfileUrlCard.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -380,4 +381,6 @@
 			</div>
 		{/if}
 	{/if}
+
+	<ProfileUrlCard profileId={data.profileId} slug={data.profileSlug} />
 </div>

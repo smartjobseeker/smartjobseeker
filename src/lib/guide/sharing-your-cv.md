@@ -10,6 +10,9 @@ profile URL shows it, to anyone, without expiring. It's the link for a portfolio
 site, an email signature or a profile elsewhere. Set neither and that URL
 doesn't work.
 
+The address itself is set under **Profile URL** on [Share Links](/profile/share).
+Changing it breaks every link you sent before, public and private.
+
 ## Private links
 
 **[Share Links](/profile/share)** makes a separate, unguessable link for one
