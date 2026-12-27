@@ -13,7 +13,6 @@ import { asc, eq, inArray } from 'drizzle-orm';
 import { dbDirect } from '#lib/server/db/index.ts';
 import { media_items, media_presets, media_renditions } from '#lib/server/db/schema.ts';
 import { getFile } from '#lib/server/files.ts';
-import { isOutputFormat, OUTPUT_EXTENSIONS } from '#lib/media-library.ts';
 import { FORMAT_EXTENSIONS, type StoredFormat } from '#lib/server/media/originals.ts';
 import {
 	MEDIA_ITEM_COLUMNS,
@@ -103,24 +102,15 @@ export async function buildMediaLibraryExport(
 				where: inArray(media_renditions.item_id, [...exportedItemIds]),
 				columns: MEDIA_RENDITION_COLUMNS,
 				with: {
-					preset: { columns: { id: true, key: true, profile_id: true } },
-					file: { columns: { id: true } }
+					preset: { columns: { id: true, key: true, profile_id: true } }
 				}
 			})
 		: [];
 
+	// Without their pictures: they are drawn again from the original, the import
+	// reads none, and a library can hold a thousand (SEC-020).
 	const renditions: ExportedMediaRendition[] = [];
 	for (const row of renditionRows) {
-		let archivePath: string | undefined;
-		if (row.file && isOutputFormat(row.format)) {
-			try {
-				const buffer = await getFile(row.file.id);
-				archivePath = `${MEDIA_LIBRARY_ARCHIVE_DIR}/renditions/${row.id}${OUTPUT_EXTENSIONS[row.format]}`;
-				files.push({ archivePath, buffer });
-			} catch {
-				// A cache that is gone is drawn again after import.
-			}
-		}
 		renditions.push({
 			id: row.id,
 			item_id: row.item_id,
@@ -137,8 +127,7 @@ export async function buildMediaLibraryExport(
 			height: row.height,
 			format: row.format,
 			quality: row.quality,
-			date_created: row.date_created?.toISOString() ?? null,
-			archivePath
+			date_created: row.date_created?.toISOString() ?? null
 		});
 	}
 

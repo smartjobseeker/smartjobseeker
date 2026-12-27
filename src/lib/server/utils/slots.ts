@@ -43,3 +43,28 @@ export function createSlots(max: number): Slots {
 		}
 	};
 }
+
+/** At most so many at once for each key, and no waiting: one more is refused. */
+export interface Turns {
+	/** A function that ends the turn, or null when the key has all of its turns. */
+	enter(key: string): (() => void) | null;
+}
+
+export function createTurns(max: number): Turns {
+	const held = new Map<string, number>();
+	return {
+		enter(key) {
+			const now = held.get(key) ?? 0;
+			if (now >= max) return null;
+			held.set(key, now + 1);
+			let mine = true;
+			return () => {
+				if (!mine) return;
+				mine = false;
+				const left = (held.get(key) ?? 1) - 1;
+				if (left > 0) held.set(key, left);
+				else held.delete(key);
+			};
+		}
+	};
+}

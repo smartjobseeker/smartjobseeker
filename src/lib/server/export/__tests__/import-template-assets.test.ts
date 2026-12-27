@@ -16,6 +16,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const uploads: { filename: string; mimeType?: string; buffer: Buffer }[] = [];
+const templateRows: unknown[] = [];
 const assetRows: { key: string; file_id: string | null; rendition_id: string | null }[] = [];
 
 vi.mock('#lib/server/db/index.ts', () => ({
@@ -27,7 +28,10 @@ vi.mock('#lib/server/db/index.ts', () => ({
 		},
 		insert: () => ({
 			values: (values: unknown) => ({
-				returning: async () => [{ id: 7 }],
+				returning: async () => {
+					templateRows.push(values);
+					return [{ id: 7 }];
+				},
 				onConflictDoNothing: async () => {
 					assetRows.push(...(values as typeof assetRows));
 				}
@@ -105,6 +109,39 @@ describe('importResumeTemplates', () => {
 		// The template itself still comes in, without the picture.
 		expect(result.imported).toBe(1);
 		expect(result.assetsRestored).toBe(0);
+	});
+
+	// Each would put 36 characters where one was, a million times over (SEC-008).
+	it('takes no short text for the id of an asset', async () => {
+		const config = { colour: 'a7a7a7' };
+		await importResumeTemplates(
+			1,
+			[
+				{
+					name: 'T',
+					slug: 't',
+					config,
+					assets: [{ file_id: '7', filename: 'b.png', archivePath: 'a/badge' }]
+				}
+			] as never,
+			new Map([['a/badge', PNG]])
+		);
+		expect(uploads).toHaveLength(0);
+		expect(templateRows.at(-1)).toMatchObject({ config: expect.objectContaining(config) });
+	});
+
+	it('leaves out a template whose config is a flood of text', async () => {
+		const template = (length: number) => ({
+			name: 'T',
+			slug: 't',
+			config: { x: '7'.repeat(length) }
+		});
+		const result = await importResumeTemplates(
+			1,
+			[template(600_000), template(1000)] as never,
+			new Map()
+		);
+		expect(result.imported).toBe(1);
 	});
 
 	// Its bytes were not counted: the library's rendition is what brings it back.

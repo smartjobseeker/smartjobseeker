@@ -1,11 +1,10 @@
 /**
  * Export a profile's presentation templates (`presentation_templates`).
  *
- * A template is config plus a handful of images the config points at by file
- * id — `config.assets.*` and `config.thumbnail` today, but the shape is the
- * template author's to change. Rather than hard-code those keys, this walks the
- * config for anything that looks like a file id and checks it against the file
- * store, so an asset added under a new key still travels.
+ * A template is config plus a handful of images, one row each in
+ * `presentation_template_assets`. The files that travel are the ones those rows
+ * name, never an id that only stands in the config: an imported config can hold
+ * the id of anybody's file, and the archive would hand it over.
  *
  * The config itself is exported with the ids in it, and the importer rewrites
  * them once the assets have new ids. That keeps a template with no assets a
@@ -41,30 +40,6 @@ import {
 } from '#lib/resume-templates.ts';
 import type { ExportedResumeTemplate, ExportedTemplateAsset, TemplateAssetPayload } from './types';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Every UUID-shaped string value anywhere in the config. */
-export function collectFileIdCandidates(config: unknown): string[] {
-	const found = new Set<string>();
-
-	const walk = (node: unknown) => {
-		if (typeof node === 'string') {
-			if (UUID_RE.test(node)) found.add(node);
-			return;
-		}
-		if (Array.isArray(node)) {
-			node.forEach(walk);
-			return;
-		}
-		if (node && typeof node === 'object') {
-			Object.values(node as Record<string, unknown>).forEach(walk);
-		}
-	};
-
-	walk(config);
-	return [...found];
-}
-
 export async function buildTemplateExport(
 	profileId: number,
 	includeAssets: boolean
@@ -98,13 +73,12 @@ export async function buildTemplateExport(
 				: folded;
 
 		if (includeAssets) {
-			const candidates = collectFileIdCandidates(config);
+			const slots = row.presentation_template_assets;
+			const fileIds = slots.flatMap((slot) => slot.file_id ?? []);
 
-			// One query decides which candidates are real files; a UUID in the
-			// config that isn't in the file store is left alone.
-			const known = candidates.length
+			const known = fileIds.length
 				? await dbDirect.query.files.findMany({
-						where: inArray(files.id, candidates),
+						where: inArray(files.id, fileIds),
 						columns: { id: true, filename_download: true }
 					})
 				: [];
@@ -125,14 +99,15 @@ export async function buildTemplateExport(
 			// A slot showing a media library rendition (a portfolio theme's images
 			// since 2026-11) travels as its picture, marked, so an archive that also
 			// carries the library can restore it as a rendition again.
-			const knownIds = new Set(known.map((file) => file.id));
-			const others = candidates.filter((id) => !knownIds.has(id));
-			const renditions = others.length
+			const renditionIds = slots.flatMap((slot) => slot.rendition_id ?? []);
+			const renditions = renditionIds.length
 				? await dbDirect
 						.select({ id: media_renditions.id })
 						.from(media_renditions)
 						.innerJoin(media_items, eq(media_items.id, media_renditions.item_id))
-						.where(and(inArray(media_renditions.id, others), eq(media_items.profile_id, profileId)))
+						.where(
+							and(inArray(media_renditions.id, renditionIds), eq(media_items.profile_id, profileId))
+						)
 				: [];
 			for (const { id } of renditions) {
 				try {

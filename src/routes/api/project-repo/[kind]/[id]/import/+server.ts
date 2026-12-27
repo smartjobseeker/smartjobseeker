@@ -29,7 +29,7 @@ import {
 	extractLimitsWithin,
 	extractUpload
 } from '#lib/server/documents/extract.ts';
-import { withDocumentRoom } from '#lib/server/documents/room.ts';
+import { unpackSlots, withDocumentRoom } from '#lib/server/documents/room.ts';
 import { saveExtractedProject } from '#lib/server/documents/store.ts';
 import { setProjectSummary } from '#lib/server/documents/store.ts';
 import { summarizeProject } from '#lib/server/documents/summarize.ts';
@@ -113,39 +113,44 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		const wait = await consumeUploadQuota(user.id);
 		if (wait !== null) return uploadLimitResponse(wait);
 
-		const bytes = await fetchRepoArchive(ref, sha, signal, token);
-		const filename = `${ref.owner}-${ref.repo}-${sha.slice(0, 7)}.zip`;
-		// Only as far as the plan has room for.
-		const limits = extractLimitsWithin(await documentBytesLeft(user.id));
-		const extracted = await extractUpload({ filename, bytes }, limits).catch(async (err) => {
-			if (err instanceof DocumentExtractError && err.tooLarge) {
-				await requireDocumentQuota(user.id, limits.maxTotalUncompressed + 1, 1);
-			}
-			throw err;
-		});
+		const { extracted, saved } = await unpackSlots.run(async () => {
+			// The wait for a slot is not the download's.
+			const inTime = AbortSignal.timeout(120_000);
+			const bytes = await fetchRepoArchive(ref, sha, inTime, token);
+			const filename = `${ref.owner}-${ref.repo}-${sha.slice(0, 7)}.zip`;
+			// Only as far as the plan has room for.
+			const limits = extractLimitsWithin(await documentBytesLeft(user.id));
+			const extracted = await extractUpload({ filename, bytes }, limits).catch(async (err) => {
+				if (err instanceof DocumentExtractError && err.tooLarge) {
+					await requireDocumentQuota(user.id, limits.maxTotalUncompressed + 1, 1);
+				}
+				throw err;
+			});
 
-		const saved = await withDocumentRoom(user.id, extracted.totalBytes, 1, () =>
-			saveExtractedProject(
-				{
-					profileId: project.profileId,
-					filename,
-					title: `${ref.owner}/${ref.repo} @ ${sha.slice(0, 7)}`,
-					sideProjectId: kind === 'side_project' ? projectId : null,
-					workExperienceProjectId: kind === 'work_experience_project' ? projectId : null,
-					kind: 'github_repo',
-					source: {
-						type: 'github_repo',
-						owner: ref.owner,
-						repo: ref.repo,
-						ref: meta.defaultBranch,
-						sha,
-						visibility: meta.isPrivate ? 'private' : 'public',
-						url: meta.htmlUrl
-					}
-				},
-				extracted
-			)
-		);
+			const saved = await withDocumentRoom(user.id, extracted.totalBytes, 1, () =>
+				saveExtractedProject(
+					{
+						profileId: project.profileId,
+						filename,
+						title: `${ref.owner}/${ref.repo} @ ${sha.slice(0, 7)}`,
+						sideProjectId: kind === 'side_project' ? projectId : null,
+						workExperienceProjectId: kind === 'work_experience_project' ? projectId : null,
+						kind: 'github_repo',
+						source: {
+							type: 'github_repo',
+							owner: ref.owner,
+							repo: ref.repo,
+							ref: meta.defaultBranch,
+							sha,
+							visibility: meta.isPrivate ? 'private' : 'public',
+							url: meta.htmlUrl
+						}
+					},
+					extracted
+				)
+			);
+			return { extracted, saved };
+		});
 
 		let summary: string | null = null;
 		let keywords: string[] | null = null;

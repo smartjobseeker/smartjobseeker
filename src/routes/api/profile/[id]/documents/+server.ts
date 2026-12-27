@@ -44,7 +44,7 @@ import {
 	extractNote,
 	extractUpload
 } from '#lib/server/documents/extract.ts';
-import { withDocumentRoom } from '#lib/server/documents/room.ts';
+import { unpackSlots, withDocumentRoom } from '#lib/server/documents/room.ts';
 import {
 	type SavedDocumentProject,
 	type SaveDocumentProjectInput,
@@ -151,35 +151,55 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// the same post has already claimed it.
 	const uploadTitle = uploads.length === 1 && !noteText ? title : null;
 
-	// The text of every file here together, which is held until all are read. An
-	// archive is unpacked only as far as the plan has room for, because a small
-	// one can hold hundreds of MB (SEC-008).
-	const textRoom = extractLimitsWithin(await documentBytesLeft(user.id)).maxTotalUncompressed;
-	let textHeld = 0;
+	const stored = await unpackSlots.run(async () => {
+		// The text of every file here together, which is held until all are read. An
+		// archive is unpacked only as far as the plan has room for, because a small
+		// one can hold hundreds of MB (SEC-008).
+		const textRoom = extractLimitsWithin(await documentBytesLeft(user.id)).maxTotalUncompressed;
+		let textHeld = 0;
 
-	for (const file of uploads) {
-		if (file.size > MAX_UPLOAD_BYTES) {
-			errors.push({
-				filename: file.name,
-				error: 'File exceeds the 100MB upload limit.'
-			});
-			continue;
-		}
-		try {
-			const bytes = new Uint8Array(await file.arrayBuffer());
-			// Classified once here so the two paths cannot disagree about what a
-			// file is; `extractUpload` sniffs again on its own, which costs a read
-			// of the first bytes and keeps it correct when called from elsewhere.
-			if (sniffUploadKind(bytes, file.name) === 'media') {
-				if (file.size > MAX_MEDIA_UPLOAD_BYTES) {
-					errors.push({
-						filename: file.name,
-						error: `Image exceeds the ${Math.round(MAX_MEDIA_UPLOAD_BYTES / (1024 * 1024))}MB limit.`
+		for (const file of uploads) {
+			if (file.size > MAX_UPLOAD_BYTES) {
+				errors.push({
+					filename: file.name,
+					error: 'File exceeds the 100MB upload limit.'
+				});
+				continue;
+			}
+			try {
+				const bytes = new Uint8Array(await file.arrayBuffer());
+				// Classified once here so the two paths cannot disagree about what a
+				// file is; `extractUpload` sniffs again on its own, which costs a read
+				// of the first bytes and keeps it correct when called from elsewhere.
+				if (sniffUploadKind(bytes, file.name) === 'media') {
+					if (file.size > MAX_MEDIA_UPLOAD_BYTES) {
+						errors.push({
+							filename: file.name,
+							error: `Image exceeds the ${Math.round(MAX_MEDIA_UPLOAD_BYTES / (1024 * 1024))}MB limit.`
+						});
+						continue;
+					}
+					pending.push({
+						kind: 'media',
+						input: {
+							profileId,
+							filename: file.name,
+							title: uploadTitle,
+							workExperienceId,
+							workExperienceProjectId,
+							sideProjectId
+						},
+						image: await normalizeImage({ filename: file.name, bytes })
 					});
 					continue;
 				}
+				const extracted = await extractUpload(
+					{ filename: file.name, bytes },
+					extractLimitsWithin(Math.max(0, textRoom - textHeld))
+				);
+				textHeld += extracted.totalBytes;
 				pending.push({
-					kind: 'media',
+					kind: 'text',
 					input: {
 						profileId,
 						filename: file.name,
@@ -188,68 +208,48 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 						workExperienceProjectId,
 						sideProjectId
 					},
-					image: await normalizeImage({ filename: file.name, bytes })
+					extracted
 				});
-				continue;
-			}
-			const extracted = await extractUpload(
-				{ filename: file.name, bytes },
-				extractLimitsWithin(Math.max(0, textRoom - textHeld))
-			);
-			textHeld += extracted.totalBytes;
-			pending.push({
-				kind: 'text',
-				input: {
-					profileId,
-					filename: file.name,
-					title: uploadTitle,
-					workExperienceId,
-					workExperienceProjectId,
-					sideProjectId
-				},
-				extracted
-			});
-		} catch (err) {
-			if (err instanceof DocumentExtractError) {
-				// Too much for the plan is said as the plan's refusal.
-				if (err.tooLarge) {
-					await requireDocumentQuota(user.id, textRoom + 1, pending.length + 1);
+			} catch (err) {
+				if (err instanceof DocumentExtractError) {
+					// Too much for the plan is said as the plan's refusal.
+					if (err.tooLarge) {
+						await requireDocumentQuota(user.id, textRoom + 1, pending.length + 1);
+					}
+					errors.push({ filename: file.name, error: err.message });
+				} else {
+					throw err;
 				}
-				errors.push({ filename: file.name, error: err.message });
-			} else {
-				throw err;
 			}
 		}
-	}
 
-	if (noteText) {
-		try {
-			const noteTitle = deriveNoteTitle(title, noteText);
-			pending.push({
-				kind: 'text',
-				input: {
-					profileId,
-					filename: null,
-					title: noteTitle,
-					workExperienceId,
-					workExperienceProjectId,
-					sideProjectId,
-					kind: 'note',
-					source: { type: 'paste' }
-				},
-				extracted: extractNote({ title: noteTitle, text: noteText })
-			});
-		} catch (err) {
-			if (err instanceof DocumentExtractError) {
-				errors.push({ filename: 'Note', error: err.message });
-			} else {
-				throw err;
+		if (noteText) {
+			try {
+				const noteTitle = deriveNoteTitle(title, noteText);
+				pending.push({
+					kind: 'text',
+					input: {
+						profileId,
+						filename: null,
+						title: noteTitle,
+						workExperienceId,
+						workExperienceProjectId,
+						sideProjectId,
+						kind: 'note',
+						source: { type: 'paste' }
+					},
+					extracted: extractNote({ title: noteTitle, text: noteText })
+				});
+			} catch (err) {
+				if (err instanceof DocumentExtractError) {
+					errors.push({ filename: 'Note', error: err.message });
+				} else {
+					throw err;
+				}
 			}
 		}
-	}
 
-	const created = [];
-	if (pending.length > 0) {
+		if (pending.length === 0) return [];
 		// Images add no extracted text, so they cost nothing against the byte
 		// budget — but each is still a document project, and the per-plan cap on
 		// how many of those a profile may hold counts them like anything else.
@@ -263,7 +263,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			(sum, p) => sum + (p.kind === 'media' ? p.image.bytes.length : 0),
 			0
 		);
-		const stored = await withDocumentRoom(user.id, totalBytes, pending.length, async () => {
+		return await withDocumentRoom(user.id, totalBytes, pending.length, async () => {
 			if (imageBytes > 0) await requireStorageQuota(user.id, imageBytes);
 			const rows: { p: (typeof pending)[number]; saved: SavedDocumentProject }[] = [];
 			for (const p of pending) {
@@ -282,24 +282,26 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			}
 			return rows;
 		});
+	});
 
-		for (const { p, saved } of stored) {
-			if (p.kind === 'media') {
-				created.push({ ...saved, summary: null, keywords: null });
-				continue;
-			}
-			// Summarize into reference notes + keywords (best-effort; the upload
-			// still succeeds if the LLM step fails).
-			let summary: string | null = null;
-			let keywords: string[] | null = null;
-			const result = await summarizeProject(profileId, p.extracted.files).catch(() => null);
-			if (result) {
-				await setProjectSummary(saved.id, result.summary, result.keywords);
-				summary = result.summary || null;
-				keywords = result.keywords.length > 0 ? result.keywords : null;
-			}
-			created.push({ ...saved, summary, keywords });
+	const created = [];
+
+	for (const { p, saved } of stored) {
+		if (p.kind === 'media') {
+			created.push({ ...saved, summary: null, keywords: null });
+			continue;
 		}
+		// Summarize into reference notes + keywords (best-effort; the upload
+		// still succeeds if the LLM step fails).
+		let summary: string | null = null;
+		let keywords: string[] | null = null;
+		const result = await summarizeProject(profileId, p.extracted.files).catch(() => null);
+		if (result) {
+			await setProjectSummary(saved.id, result.summary, result.keywords);
+			summary = result.summary || null;
+			keywords = result.keywords.length > 0 ? result.keywords : null;
+		}
+		created.push({ ...saved, summary, keywords });
 	}
 
 	return json({ success: true, created, errors });

@@ -18,7 +18,7 @@ import {
 	validateJsonResume
 } from '#lib/server/resume/index.ts';
 import { cvUploadTitle, ownUploadedCv } from '#lib/server/resume/source-cv.ts';
-import { importSlots } from '#lib/server/export/import-slots.ts';
+import { importSlots, withImportTurn } from '#lib/server/export/import-slots.ts';
 import { importProfileFromJson } from '#lib/server/profile/import-profile-json.ts';
 import { exportProfile } from '#lib/server/profile/export.ts';
 import { profileQuotaFailure, withinProfileLimit } from '#lib/server/profile/quota.ts';
@@ -286,62 +286,63 @@ export const actions: Actions = {
 	/**
 	 * Import profile from JSON export
 	 */
-	import: async ({ request, locals }) => {
-		const user = locals.user;
-		if (!user) {
-			return fail(401, { error: 'Not authenticated' });
-		}
+	import: async ({ request, locals }) =>
+		withImportTurn(locals.user?.id, async () => {
+			const user = locals.user;
+			if (!user) {
+				return fail(401, { error: 'Not authenticated' });
+			}
 
-		const formData = await request.formData();
-		const file = formData.get('file') as File | null;
+			const formData = await request.formData();
+			const file = formData.get('file') as File | null;
 
-		if (!file || file.size === 0) {
-			return fail(400, { error: 'Please select a JSON file to import' });
-		}
-		if ((await consumeUploadQuota(user.id)) !== null) {
-			return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
-		}
+			if (!file || file.size === 0) {
+				return fail(400, { error: 'Please select a JSON file to import' });
+			}
+			if ((await consumeUploadQuota(user.id)) !== null) {
+				return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
+			}
 
-		if (!file.name.endsWith('.json') && file.type !== 'application/json') {
-			return fail(400, { error: 'Please upload a JSON file' });
-		}
+			if (!file.name.endsWith('.json') && file.type !== 'application/json') {
+				return fail(400, { error: 'Please upload a JSON file' });
+			}
 
-		const MAX_SIZE = 10 * 1024 * 1024;
-		if (file.size > MAX_SIZE) {
-			return fail(400, { error: 'File is too large. Maximum size is 10MB.' });
-		}
+			const MAX_SIZE = 10 * 1024 * 1024;
+			if (file.size > MAX_SIZE) {
+				return fail(400, { error: 'File is too large. Maximum size is 10MB.' });
+			}
 
-		const release = await importSlots.take();
-		try {
-			let data: ExportedProfile;
+			const release = await importSlots.take();
 			try {
-				const text = await file.text();
-				data = JSON.parse(text);
-			} catch {
-				return fail(400, { error: 'Invalid JSON file' });
+				let data: ExportedProfile;
+				try {
+					const text = await file.text();
+					data = JSON.parse(text);
+				} catch {
+					return fail(400, { error: 'Invalid JSON file' });
+				}
+
+				if (!data.profile) {
+					return fail(400, {
+						error: 'Invalid export format: missing profile data'
+					});
+				}
+
+				const refused = await profileQuotaFailure(user.id);
+				if (refused) return refused;
+
+				let result: { profileId: number; profileName: string };
+				try {
+					result = await withinProfileLimit(user.id, () => importProfileFromJson(data, user.id));
+				} catch (e) {
+					if (isHttpError(e)) return fail(e.status, { error: e.body.message });
+					const message = e instanceof Error ? e.message : 'Import failed';
+					return fail(500, { error: message });
+				}
+
+				redirect(303, `/profile/start?profile=${result.profileId}&created=true`);
+			} finally {
+				release();
 			}
-
-			if (!data.profile) {
-				return fail(400, {
-					error: 'Invalid export format: missing profile data'
-				});
-			}
-
-			const refused = await profileQuotaFailure(user.id);
-			if (refused) return refused;
-
-			let result: { profileId: number; profileName: string };
-			try {
-				result = await withinProfileLimit(user.id, () => importProfileFromJson(data, user.id));
-			} catch (e) {
-				if (isHttpError(e)) return fail(e.status, { error: e.body.message });
-				const message = e instanceof Error ? e.message : 'Import failed';
-				return fail(500, { error: message });
-			}
-
-			redirect(303, `/profile/start?profile=${result.profileId}&created=true`);
-		} finally {
-			release();
-		}
-	}
+		})
 };

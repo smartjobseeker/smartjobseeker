@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSlots } from '../slots';
+import { createSlots, createTurns } from '../slots';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -43,5 +43,20 @@ describe('createSlots', () => {
 		void slots.take().then(() => (second = true));
 		await settle();
 		expect(second).toBe(false);
+	});
+});
+
+describe('createTurns', () => {
+	it('refuses one too many for a key, and lets another key in', () => {
+		const turns = createTurns(2);
+		const leave = turns.enter('a')!;
+		turns.enter('a');
+		expect(turns.enter('a')).toBeNull();
+		expect(turns.enter('b')).not.toBeNull();
+		// Ending the same turn twice frees one place, not two.
+		leave();
+		leave();
+		expect(turns.enter('a')).not.toBeNull();
+		expect(turns.enter('a')).toBeNull();
 	});
 });
