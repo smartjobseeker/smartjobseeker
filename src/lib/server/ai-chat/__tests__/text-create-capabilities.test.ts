@@ -968,6 +968,7 @@ describe('a create that brings its text', () => {
 
 		it.each([
 			['the text was edited', () => (textRow = { ...textRow!, committed: 'Dear Alex,' })],
+			['the text was emptied', () => (textRow = { ...textRow!, committed: null })],
 			['a version was added', () => (versionCount = 2)],
 			['it was marked final or sent', () => (marked = [{ id: 900, final: true }])],
 			['its version is gone', () => (versionText = null)]
@@ -985,6 +986,8 @@ describe('a create that brings its text', () => {
 			expect(revises(LETTER, { letter_type: 'Cover_Letter', letter_title: ' ' })).toBe(true);
 			expect(revises(LETTER, { letter_type: 'cover_letter', letter_title: 'Shorter' })).toBe(false);
 			expect(revises(LETTER, { letter_type: 'email' })).toBe(false);
+			const titled = (letter_type: string) => ({ letter_type, letter_title: 'For the team' });
+			expect(revises(titled('cover_letter'), titled('email'))).toBe(false);
 		});
 
 		it('is another row under another title or question', () => {

@@ -233,6 +233,42 @@ describeDb('whose rows a write may touch', () => {
 		});
 	});
 
+	describe('a story asked for twice', () => {
+		const ask = (actor: typeof ALEX, text: string) =>
+			requests.createRequest({
+				profileId: actor.profileId,
+				source: 'mcp',
+				mcpKeyId: null,
+				capability: 'add_story',
+				// One id for both, so that only the profile tells their requests apart.
+				target: { id: 1, label: 'Stories' },
+				fields: { story_title: 'The outage', story_text: text },
+				previous: { story_text: '' },
+				rationale: '',
+				asked: ['story_title', 'story_text'],
+				current: {}
+			});
+
+		it('replaces the request that still waits, and never another profile’s', async () => {
+			const robins = await ask(ROBIN, 'robin’s');
+			const first = await ask(ALEX, 'first');
+			expect(first.replaced).toEqual([]);
+
+			expect((await ask(ALEX, 'second')).replaced).toEqual([first.id]);
+			const { rows } = await client.query('SELECT status FROM capability_requests WHERE id = $1', [
+				robins.id
+			]);
+			expect(rows).toEqual([{ status: 'pending' }]);
+		});
+
+		it('is a request of its own once the first was decided', async () => {
+			const first = await ask(ALEX, 'first');
+			expect(await requests.rejectRequest(first.id, ALEX)).toMatchObject({ ok: true });
+
+			expect((await ask(ALEX, 'second')).replaced).toEqual([]);
+		});
+	});
+
 	describe('a change in the history', () => {
 		const lastEdit = async () =>
 			(await client.query('SELECT max(id) AS id FROM capability_edits')).rows[0].id as number;
