@@ -9,6 +9,10 @@
  *   career-site postings those tasks search (`worker/feed-workers.ts`);
  * - the scheduler, which queues each task's scheduled runs, and the recovery
  *   that settles runs a crash, a lost job or a stop left open.
+ * - the clean-ups (`worker/housekeeping.ts`): what is kept for a set time is
+ *   deleted after it, and an account is erased once its 30 days are over;
+ * - the email digest of new matches, and the exchange rates and stored fits
+ *   that pay and requirements are judged with.
  *
  * Browser import (a search task on a site with no public feed) is not part of
  * this repository. An install without it (`SJS_BROWSER_IMPORT` unset) does not
@@ -42,6 +46,9 @@ import {
 	startStoppingCheck
 } from '#lib/server/worker/run-recovery.ts';
 import { startScheduler } from '#lib/server/worker/scheduler.ts';
+import { startEmailDigest } from '#lib/server/worker/email-digest.ts';
+import { startFxRefresh, startRequirementFitRefresh } from '#lib/server/worker/salary-refresh.ts';
+import { startHousekeeping } from '#lib/server/worker/housekeeping.ts';
 
 const rt = new WorkerRuntime();
 const feed = createFeedWorker(rt);
@@ -80,8 +87,12 @@ async function startup(): Promise<void> {
 
 	await startMatcherLoop(rt);
 	await startScheduler(rt);
+	await startEmailDigest(rt);
 	await startStoppingCheck(rt);
 	await startQueuedCheck(rt);
+	await startFxRefresh(rt);
+	await startRequirementFitRefresh(rt);
+	await startHousekeeping(rt);
 	await startAtsSweep(rt);
 
 	console.log('✅ [Worker] Waiting for jobs...\n');
