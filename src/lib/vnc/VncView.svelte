@@ -10,6 +10,9 @@ A paste puts the text on the remote clipboard first and then presses Ctrl+V
 there, so the remote browser does a real paste into whatever has focus. The
 encoding and the shortcuts are in `clipboard.ts`, with why.
 
+The Paste button is in a bar above the picture, not on top of it: there it
+would cover the remote browser's tabs and address bar.
+
 It fills its parent, which sets the size.
 -->
 <script lang="ts">
@@ -385,137 +388,151 @@ It fills its parent, which sets the size.
 	}
 </script>
 
-<div class="relative h-full w-full overflow-hidden bg-black">
-	<div
-		bind:this={screen}
-		class="absolute inset-0"
-		role="application"
-		aria-label={title}
-		onkeydowncapture={onKeyDown}
-		onkeyupcapture={onKeyUp}
-		onpaste={onPaste}
-		onfocusout={releaseHeldKeys}
-	></div>
-
-	{#if status === 'connecting'}
-		<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
-			<div class="text-center">
-				<Spinner size="w-6 h-6" color="var(--dash-text-muted)" class="mb-2" />
-				<p class="text-sm text-[var(--dash-text-muted)]">Connecting to the browser...</p>
-			</div>
-		</div>
-	{:else if status === 'password'}
-		<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)] p-4">
-			<form class="w-full max-w-xs space-y-2" onsubmit={submitPassword}>
-				<label for="vnc-password" class="block text-sm text-[var(--dash-text)]">
-					This browser view asks for its password
-				</label>
-				<input
-					id="vnc-password"
-					type="password"
-					autocomplete="off"
-					bind:value={typedPassword}
-					class="w-full rounded border border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1 text-sm text-[var(--dash-text)]"
-				/>
-				{#if problem}
-					<p class="text-xs text-[var(--dash-error)]">{problem}</p>
-				{/if}
-				<button
-					type="submit"
-					disabled={!typedPassword}
-					class="rounded bg-[var(--dash-primary)] px-3 py-1 text-sm text-white disabled:opacity-50"
-				>
-					Connect
-				</button>
-			</form>
-		</div>
-	{:else if status === 'closed'}
-		<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
-			<div class="text-center">
-				<p class="text-sm text-[var(--dash-text-muted)]">{problem}</p>
-				<button
-					type="button"
-					onclick={reconnect}
-					class="mt-2 inline-flex items-center gap-1.5 rounded border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-1 text-sm text-[var(--dash-text)] hover:bg-[var(--dash-bg)]"
-				>
-					<FontAwesomeIcon icon={faRotateRight} class="h-3 w-3" />
-					Reconnect
-				</button>
-			</div>
-		</div>
-	{/if}
-
+<div class="flex h-full w-full flex-col overflow-hidden">
 	{#if status === 'connected'}
-		<div class="absolute right-2 bottom-2 flex flex-col items-end gap-1.5">
-			{#if notice}
-				<p class="rounded bg-black/75 px-2 py-1 text-xs text-white" role="status">{notice}</p>
-			{/if}
-			{#if copyWaiting}
-				<div class="flex items-center gap-2 rounded bg-black/75 px-2 py-1 text-xs text-white">
-					<span>Text copied in the browser</span>
-					<button type="button" class="underline" onclick={copyWaitingText}>
-						Copy to your clipboard
-					</button>
-					<button
-						type="button"
-						class="opacity-75 hover:opacity-100"
-						aria-label="Dismiss"
-						onclick={() => (copyWaiting = null)}
-					>
-						✕
-					</button>
-				</div>
-			{/if}
-			{#if pasteBoxOpen}
-				<form
-					class="w-72 space-y-1.5 rounded border border-[var(--dash-border)] bg-[var(--dash-card)] p-2 shadow-lg"
-					onsubmit={(e) => {
-						e.preventDefault();
-						sendPasteBox();
-					}}
-				>
-					<label for="vnc-paste-box" class="block text-xs text-[var(--dash-text-secondary)]">
-						Your browser did not hand over the clipboard. Paste the text here and send it.
-					</label>
-					<!-- The box opens because the user asked to paste: the text goes straight into it. -->
-					<!-- svelte-ignore a11y_autofocus -->
-					<textarea
-						id="vnc-paste-box"
-						rows="3"
-						autofocus
-						bind:value={pasteBoxText}
-						class="w-full rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1 text-sm text-[var(--dash-text)]"
-					></textarea>
-					<div class="flex justify-end gap-2">
-						<button
-							type="button"
-							class="px-2 py-0.5 text-xs text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]"
-							onclick={() => {
-								pasteBoxOpen = false;
-								pasteBoxText = '';
-							}}
-						>
-							Cancel
-						</button>
-						<button
-							type="submit"
-							disabled={!pasteBoxText}
-							class="rounded bg-[var(--dash-primary)] px-2 py-0.5 text-xs text-white disabled:opacity-50"
-						>
-							Send to the browser
-						</button>
-					</div>
-				</form>
-			{/if}
+		<div
+			class="flex shrink-0 items-center gap-2 border-b border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1.5"
+		>
 			<button
 				type="button"
 				onclick={() => void pasteFromClipboard()}
-				class="inline-flex items-center gap-1.5 rounded bg-black/60 px-2 py-1 text-xs text-white opacity-80 transition-opacity hover:opacity-100"
+				class="inline-flex shrink-0 items-center gap-1.5 rounded bg-[var(--dash-primary)] px-3 py-1 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
 				title="Paste your clipboard into the browser, where its cursor is ({pasteKeys} works too)"
 			>
-				<FontAwesomeIcon icon={faPaste} class="h-3 w-3" />
+				<FontAwesomeIcon icon={faPaste} class="h-3.5 w-3.5" />
 				Paste
 			</button>
+			<p class="min-w-0 truncate text-xs text-[var(--dash-text-secondary)]">
+				Click a field in the browser first<span class="hidden sm:inline">
+					({pasteKeys} works too)
+				</span>
+			</p>
 		</div>
 	{/if}
+
+	<div class="relative min-h-0 flex-1 overflow-hidden bg-black">
+		<div
+			bind:this={screen}
+			class="absolute inset-0"
+			role="application"
+			aria-label={title}
+			onkeydowncapture={onKeyDown}
+			onkeyupcapture={onKeyUp}
+			onpaste={onPaste}
+			onfocusout={releaseHeldKeys}
+		></div>
+
+		{#if status === 'connecting'}
+			<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
+				<div class="text-center">
+					<Spinner size="w-6 h-6" color="var(--dash-text-muted)" class="mb-2" />
+					<p class="text-sm text-[var(--dash-text-muted)]">Connecting to the browser...</p>
+				</div>
+			</div>
+		{:else if status === 'password'}
+			<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)] p-4">
+				<form class="w-full max-w-xs space-y-2" onsubmit={submitPassword}>
+					<label for="vnc-password" class="block text-sm text-[var(--dash-text)]">
+						This browser view asks for its password
+					</label>
+					<input
+						id="vnc-password"
+						type="password"
+						autocomplete="off"
+						bind:value={typedPassword}
+						class="w-full rounded border border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1 text-sm text-[var(--dash-text)]"
+					/>
+					{#if problem}
+						<p class="text-xs text-[var(--dash-error)]">{problem}</p>
+					{/if}
+					<button
+						type="submit"
+						disabled={!typedPassword}
+						class="rounded bg-[var(--dash-primary)] px-3 py-1 text-sm text-white disabled:opacity-50"
+					>
+						Connect
+					</button>
+				</form>
+			</div>
+		{:else if status === 'closed'}
+			<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
+				<div class="text-center">
+					<p class="text-sm text-[var(--dash-text-muted)]">{problem}</p>
+					<button
+						type="button"
+						onclick={reconnect}
+						class="mt-2 inline-flex items-center gap-1.5 rounded border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-1 text-sm text-[var(--dash-text)] hover:bg-[var(--dash-bg)]"
+					>
+						<FontAwesomeIcon icon={faRotateRight} class="h-3 w-3" />
+						Reconnect
+					</button>
+				</div>
+			</div>
+		{/if}
+
+		{#if status === 'connected'}
+			<div class="absolute top-2 left-2 flex flex-col items-start gap-1.5">
+				{#if notice}
+					<p class="rounded bg-black/75 px-2 py-1 text-xs text-white" role="status">{notice}</p>
+				{/if}
+				{#if copyWaiting}
+					<div class="flex items-center gap-2 rounded bg-black/75 px-2 py-1 text-xs text-white">
+						<span>Text copied in the browser</span>
+						<button type="button" class="underline" onclick={copyWaitingText}>
+							Copy to your clipboard
+						</button>
+						<button
+							type="button"
+							class="opacity-75 hover:opacity-100"
+							aria-label="Dismiss"
+							onclick={() => (copyWaiting = null)}
+						>
+							✕
+						</button>
+					</div>
+				{/if}
+				{#if pasteBoxOpen}
+					<form
+						class="w-72 space-y-1.5 rounded border border-[var(--dash-border)] bg-[var(--dash-card)] p-2 shadow-lg"
+						onsubmit={(e) => {
+							e.preventDefault();
+							sendPasteBox();
+						}}
+					>
+						<label for="vnc-paste-box" class="block text-xs text-[var(--dash-text-secondary)]">
+							Your browser did not hand over the clipboard. Paste the text here and send it.
+						</label>
+						<!-- The box opens because the user asked to paste: the text goes straight into it. -->
+						<!-- svelte-ignore a11y_autofocus -->
+						<textarea
+							id="vnc-paste-box"
+							rows="3"
+							autofocus
+							bind:value={pasteBoxText}
+							class="w-full rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1 text-sm text-[var(--dash-text)]"
+						></textarea>
+						<div class="flex justify-end gap-2">
+							<button
+								type="button"
+								class="px-2 py-0.5 text-xs text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]"
+								onclick={() => {
+									pasteBoxOpen = false;
+									pasteBoxText = '';
+								}}
+							>
+								Cancel
+							</button>
+							<button
+								type="submit"
+								disabled={!pasteBoxText}
+								class="rounded bg-[var(--dash-primary)] px-2 py-0.5 text-xs text-white disabled:opacity-50"
+							>
+								Send to the browser
+							</button>
+						</div>
+					</form>
+				{/if}
+			</div>
+		{/if}
+	</div>
 </div>
