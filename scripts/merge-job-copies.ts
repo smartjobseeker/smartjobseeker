@@ -23,7 +23,9 @@ async function main() {
 	const groups = (await findCopies()).sort((a, b) => b.drop.length - a.drop.length);
 	const copies = groups.reduce((n, g) => n + g.drop.length, 0);
 
-	for (const { keep, drop, date_posted, source_url } of groups) {
+	for (const group of groups) {
+		const { keep, drop, date_posted, source_url, status, text_from, skills_from, facts_from } =
+			group;
 		const all = [keep, ...drop];
 		const others = [...new Set(all.map((c) => c.company))].filter((c) => c !== keep.company);
 		const notes = [
@@ -31,6 +33,12 @@ async function main() {
 			keep.marked && 'marked',
 			date_posted !== keep.date_posted && `date ${keep.date_posted} -> ${date_posted}`,
 			source_url !== keep.source_url && 'URL from a copy',
+			status !== keep.status && `${keep.status} -> ${status}`,
+			text_from &&
+				`text from #${text_from.id} (${keep.job_description?.length ?? 0} -> ${text_from.job_description?.length ?? 0} characters)`,
+			skills_from && `skills from #${skills_from.id}`,
+			(text_from || skills_from) && 'scored again',
+			...Object.entries(facts_from).map(([fact, from]) => `${fact} from #${from.id}`),
 			others.length > 0 && `also as: ${others.join(' / ')}`,
 			drop.filter((c) => c.applied).length > 0 &&
 				`${drop.filter((c) => c.applied).length} more applied to`

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	isOtherPosting,
 	isSamePosting,
+	namesAnotherPlace,
 	postingId,
 	textOverlap,
 	type PostingIdentity
@@ -97,6 +98,20 @@ describe('isSamePosting', () => {
 	});
 });
 
+describe('namesAnotherPlace', () => {
+	const at = (office_location: string | null) => ({ office_location });
+	it.each([
+		['Utrecht', 'Den Haag', true],
+		['Utrecht', '3528 Utrecht', false],
+		['Utrecht', 'Utrecht (Remote)', false],
+		['Utrecht', null, false],
+		['Utrecht', '', false]
+	])('%s and %s: %s', (a, b, other) => {
+		expect(namesAnotherPlace(at(a), at(b))).toBe(other);
+		expect(namesAnotherPlace(at(b), at(a))).toBe(other);
+	});
+});
+
 describe('isOtherPosting', () => {
 	it('tells two companies with the same title on the same day apart', () => {
 		const globex = job({
@@ -106,6 +121,10 @@ describe('isOtherPosting', () => {
 		});
 		expect(isOtherPosting(job(), globex)).toBe(true);
 		expect(isOtherPosting(job(), { ...globex, source_url: null })).toBe(true);
+	});
+	it('tells them apart by the text alone, when no company or id does', () => {
+		const other = job({ source_url: null, company: null, job_description: words('globex') });
+		expect(isOtherPosting(job(), other)).toBe(true);
 	});
 	it('has nothing against a row with no company and no id', () => {
 		expect(
@@ -124,6 +143,17 @@ describe('groupCopies', () => {
 		holders: '1',
 		applied: false,
 		marked: false,
+		status: 'hiring',
+		last_scraped: `2026-12-${String(id).padStart(2, '0')} 06:00:00`,
+		has_skills: true,
+		states: {
+			closing: false,
+			pay: false,
+			place: true,
+			arrangement: false,
+			types: false,
+			levels: false
+		},
 		...over
 	});
 
@@ -154,6 +184,62 @@ describe('groupCopies', () => {
 			[2, [4, 5]]
 		]);
 		expect(groups[1].source_url).toBe(INDEED('bbbbbbbbbbbbbbbb'));
+	});
+
+	it('keeps the openings in two cities apart when a copy names no city', () => {
+		const at = (jk: string, office_location: string | null) => ({
+			source_url: INDEED(jk),
+			office_location
+		});
+		const groups = groupCopies([
+			copy(1, at('aaaaaaaaaaaaaaaa', 'Utrecht')),
+			copy(2, at('aaaaaaaaaaaaaaaa', null)),
+			copy(3, at('bbbbbbbbbbbbbbbb', 'Den Haag')),
+			copy(4, at('bbbbbbbbbbbbbbbb', null))
+		]);
+		expect(groups.map((g) => [g.keep.id, g.drop.map((c) => c.id)])).toEqual([
+			[1, [2]],
+			[3, [4]]
+		]);
+	});
+
+	it('does not go by an id across two boards', () => {
+		const other = { job_platform_id: 2, job_description: words('elsewhere') };
+		expect(groupCopies([copy(1), copy(2, other)])).toEqual([]);
+	});
+
+	it('takes the text of the newest full copy when its own is a stub or far shorter', () => {
+		const from = (...jobs: StoredCopy[]) => {
+			const [group] = groupCopies(jobs);
+			return [group.keep.id, group.text_from?.id ?? null, group.skills_from?.id ?? null];
+		};
+		const stub = { job_description: 'Loading', has_skills: false };
+		const half = { job_description: words('acme', 25) };
+		expect(from(copy(1, stub), copy(2), copy(3), copy(4, stub))).toEqual([1, 3, 3]);
+		expect(from(copy(1, half), copy(2))).toEqual([1, 2, 2]);
+		expect(from(copy(1), copy(2, half))).toEqual([1, null, null]);
+		// Only the skills are missing: the text stays.
+		expect(from(copy(1, { has_skills: false }), copy(2))).toEqual([1, null, 2]);
+		// Its own skills stay when the better text came without any.
+		expect(from(copy(1, half), copy(2, { has_skills: false }))).toEqual([1, 2, null]);
+		// The record of what they applied to, unless there is none.
+		expect(from(copy(1, { ...half, applied: true }), copy(2))).toEqual([1, null, null]);
+		expect(from(copy(1, { ...stub, applied: true }), copy(2))).toEqual([1, 2, 2]);
+	});
+
+	it('has the status of the newest read, and the pay and closing date it last stated', () => {
+		const states = { ...copy(1).states, pay: true, closing: true };
+		const jobs = (over: Partial<StoredCopy>) => [
+			copy(1, { states, ...over }),
+			copy(2, { states }),
+			copy(3, { status: 'closed' })
+		];
+		const [group] = groupCopies(jobs({}));
+		expect(group.status).toBe('closed');
+		expect(group.facts_from).toMatchObject({ pay: { id: 2 }, closing: { id: 2 } });
+		const [applied] = groupCopies(jobs({ applied: true }));
+		expect(applied.status).toBe('closed');
+		expect(applied.facts_from).toEqual({});
 	});
 
 	it('never folds across who holds them', () => {

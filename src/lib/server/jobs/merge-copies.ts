@@ -12,14 +12,26 @@
  *
  * The job that stays is the one applied to, else one with a mark on it (saved,
  * not interested), else the oldest. It takes over what hangs off the others:
- * applications, marks, resources, match history, run items. It keeps its own
- * text and score, gets the first date the posting was read with, and the URL
- * most of the copies agree on, since a row another company's job was written
- * over still carries that job's.
+ * applications, marks, resources, match history, run items. It gets the first
+ * date the posting was read with, and the URL most of the copies agree on,
+ * since a row another company's job was written over still carries that job's.
+ *
+ * Its text and skills stay its own unless they are no good: none, or far less
+ * than a copy has, from a page read before it had loaded. Then the newest full
+ * copy's come over and the job is scored again. Status, closing date and pay
+ * are the newest that any copy states. For a job applied to, what it says is
+ * the record of that, so only its gaps are filled, and its status still moves.
  */
 import { sql } from 'drizzle-orm';
 import { dbDirect as db, queryRawDirect, sqlJoin } from '#lib/server/db/index.ts';
-import { isSamePosting, postingId, type PostingIdentity } from '#lib/server/jobs/same-posting.ts';
+import {
+	isSamePosting,
+	isStub,
+	muchShorter,
+	namesAnotherPlace,
+	postingId,
+	type PostingIdentity
+} from '#lib/server/jobs/same-posting.ts';
 
 export interface StoredCopy extends PostingIdentity {
 	id: number;
@@ -30,7 +42,33 @@ export interface StoredCopy extends PostingIdentity {
 	holders: string;
 	applied: boolean;
 	marked: boolean;
+	status: string;
+	/** When it was last read, in a form that sorts. */
+	last_scraped: string | null;
+	has_skills: boolean;
+	states: Record<Fact, boolean>;
 }
+
+/** What a posting may state, and the columns that say it. Each moves as one. */
+const FACTS = {
+	closing: ['closes_on'],
+	pay: ['salary_min', 'salary_max', 'salary_currency', 'salary_period', 'salary_duration_weeks'],
+	place: ['office_location', 'region'],
+	arrangement: ['work_location'],
+	types: ['job_types'],
+	levels: ['experience_levels']
+} as const;
+export type Fact = keyof typeof FACTS;
+/** The facts that change while a posting is up, so that the newest one counts. */
+const MOVES: Fact[] = ['closing', 'pay'];
+
+const TEXT = [
+	'job_description',
+	'company_description',
+	'source_html_stripped',
+	'ai_chat_extraction'
+];
+const SKILLS = ['skills_required', 'skills_preferred', 'responsibilities', 'soft_skills'];
 
 export interface CopyGroup {
 	keep: StoredCopy;
@@ -38,6 +76,34 @@ export interface CopyGroup {
 	drop: StoredCopy[];
 	date_posted: string | null;
 	source_url: string | null;
+	status: string;
+	/** The copy whose text the job takes over, if its own is no good. */
+	text_from: StoredCopy | null;
+	/** The copy whose skills it takes over: that one, or any if it has none itself. */
+	skills_from: StoredCopy | null;
+	/** The copy each of these comes from, where that is not the job itself. */
+	facts_from: Partial<Record<Fact, StoredCopy>>;
+}
+
+/** The copies to take text and skills from, or null where the job's own will do. */
+function betterReading(
+	keep: StoredCopy,
+	newestFirst: StoredCopy[]
+): Pick<CopyGroup, 'text_from' | 'skills_from'> {
+	const longest = newestFirst.reduce((a, b) =>
+		(b.job_description?.length ?? 0) > (a.job_description?.length ?? 0) ? b : a
+	).job_description;
+	const isFull = (c: StoredCopy) =>
+		!isStub(c.job_description) && !muchShorter(c.job_description, longest);
+
+	let text_from: StoredCopy | null = null;
+	if (keep.applied ? isStub(keep.job_description) : !isFull(keep)) {
+		const full = newestFirst.filter((c) => c !== keep && isFull(c));
+		text_from = full.find((c) => c.has_skills) ?? full[0] ?? null;
+	}
+	if (text_from?.has_skills) return { text_from, skills_from: text_from };
+	const skills_from = keep.has_skills ? null : (newestFirst.find((c) => c.has_skills) ?? null);
+	return { text_from, skills_from };
 }
 
 /** Which job stays, and what it gets from the others. `copies` is never empty. */
@@ -60,51 +126,74 @@ function groupOf(copies: StoredCopy[]): CopyGroup {
 			? keep.source_url
 			: byAge.findLast((c) => postingId(c.source_url) === id)!.source_url;
 
+	const newestFirst = [...copies].sort(
+		(a, b) => (b.last_scraped ?? '').localeCompare(a.last_scraped ?? '') || b.id - a.id
+	);
+	const facts_from: CopyGroup['facts_from'] = {};
+	for (const fact of Object.keys(FACTS) as Fact[]) {
+		if (keep.states[fact] && (keep.applied || !MOVES.includes(fact))) continue;
+		const source = newestFirst.find((c) => c.states[fact]);
+		if (source && source !== keep) facts_from[fact] = source;
+	}
+
 	return {
 		keep,
 		drop: byAge.filter((c) => c !== keep),
 		date_posted: byAge.find((c) => c.date_posted)?.date_posted ?? null,
-		source_url: url
+		source_url: url,
+		status: newestFirst[0].status,
+		...betterReading(keep, newestFirst),
+		facts_from
 	};
 }
 
 /** The groups of two or more among these jobs. Pure, so the rule is testable. */
 export function groupCopies(jobs: StoredCopy[]): CopyGroup[] {
-	const parent = new Map(jobs.map((j) => [j.id, j.id]));
-	const root = (id: number): number => {
-		let at = id;
-		while (parent.get(at) !== at) at = parent.get(at)!;
-		return at;
-	};
+	const groupOfJob = new Map(jobs.map((job) => [job.id, [job]]));
 
-	// Only jobs that share an id, or a title on one board, can be copies.
-	const buckets = new Map<string, StoredCopy[]>();
-	const put = (key: string, job: StoredCopy) => {
+	// Only jobs off one board that share an id or a title can be copies.
+	const sharingId = new Map<string, StoredCopy[]>();
+	const sharingTitle = new Map<string, StoredCopy[]>();
+	const put = (buckets: Map<string, StoredCopy[]>, key: string, job: StoredCopy) => {
 		const bucket = buckets.get(key);
 		if (bucket) bucket.push(job);
 		else buckets.set(key, [job]);
 	};
 	for (const job of jobs) {
+		const from = `${job.holders} ${job.job_platform_id}`;
 		const id = postingId(job.source_url);
-		if (id) put(`${job.holders} ${id}`, job);
-		put(`${job.holders} ${job.job_platform_id} ${job.title?.toLowerCase()}`, job);
+		if (id) put(sharingId, `${from} ${id}`, job);
+		put(sharingTitle, `${from} ${job.title?.toLowerCase()}`, job);
 	}
-	for (const bucket of buckets.values()) {
+
+	// "The same posting" does not carry over from pair to pair: a copy that
+	// names no place matches the opening in one city and the one in another.
+	// So two groups join only if nobody in one names another place than somebody
+	// in the other. Under one id the place is only read differently.
+	const cityApart = (a: StoredCopy, b: StoredCopy) =>
+		namesAnotherPlace(a, b) &&
+		(postingId(a.source_url) === null || postingId(a.source_url) !== postingId(b.source_url));
+	// By id first, so that each posting is whole before reposts are looked at.
+	for (const bucket of [...sharingId.values(), ...sharingTitle.values()]) {
 		for (let i = 0; i < bucket.length; i++) {
 			for (let j = i + 1; j < bucket.length; j++) {
-				const [a, b] = [root(bucket[i].id), root(bucket[j].id)];
-				if (a !== b && isSamePosting(bucket[i], bucket[j])) parent.set(b, a);
+				const [a, b] = [groupOfJob.get(bucket[i].id)!, groupOfJob.get(bucket[j].id)!];
+				if (a === b || !isSamePosting(bucket[i], bucket[j])) continue;
+				if (a.some((x) => b.some((y) => cityApart(x, y)))) continue;
+				a.push(...b);
+				for (const job of b) groupOfJob.set(job.id, a);
 			}
 		}
 	}
 
-	const groups = new Map<number, StoredCopy[]>();
-	for (const job of jobs) {
-		const at = root(job.id);
-		groups.set(at, [...(groups.get(at) ?? []), job]);
-	}
-	return [...groups.values()].filter((g) => g.length > 1).map(groupOf);
+	return [...new Set(groupOfJob.values())].filter((g) => g.length > 1).map(groupOf);
 }
+
+/** Whether a json column holds a list with something in it. */
+const filled = (column: string) =>
+	sql.raw(
+		`(CASE WHEN json_typeof(${column}) = 'array' THEN json_array_length(${column}) > 0 ELSE false END)`
+	);
 
 /** Every group of copies stored now. */
 export async function findCopies(): Promise<CopyGroup[]> {
@@ -118,7 +207,17 @@ export async function findCopies(): Promise<CopyGroup[]> {
         ) h
       ), '') AS holders,
       EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id) AS applied,
-      EXISTS (SELECT 1 FROM job_statuses s WHERE s.job_id = j.id) AS marked
+      EXISTS (SELECT 1 FROM job_statuses s WHERE s.job_id = j.id) AS marked,
+      j.status, to_char(j.last_scraped AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') AS last_scraped,
+      ${filled('j.skills_required')} OR ${filled('j.skills_preferred')} AS has_skills,
+      json_build_object(
+        'closing', j.closes_on IS NOT NULL,
+        'pay', j.salary_min IS NOT NULL OR j.salary_max IS NOT NULL,
+        'place', j.office_location IS NOT NULL,
+        'arrangement', ${filled('j.work_location')},
+        'types', ${filled('j.job_types')},
+        'levels', ${filled('j.experience_levels')}
+      ) AS states
     FROM jobs j
     JOIN job_platforms p ON p.id = j.job_platform_id AND p.fetch_mode = 'browser'
     WHERE NOT j.created_manually
@@ -184,6 +283,7 @@ export async function mergeCopies(group: CopyGroup): Promise<void> {
       UPDATE jobs SET
         date_posted = ${group.date_posted},
         source_url = ${group.source_url},
+        status = ${group.status},
         scrape_count = totals.reads,
         last_scraped = totals.last_read
       FROM (
@@ -191,6 +291,24 @@ export async function mergeCopies(group: CopyGroup): Promise<void> {
         FROM jobs WHERE id IN (${all})
       ) totals
       WHERE jobs.id = ${keep}`);
+
+		const take = (columns: readonly string[], from: StoredCopy) =>
+			tx.execute(sql`
+        UPDATE jobs SET ${sql.raw(columns.map((c) => `${c} = copy.${c}`).join(', '))}
+        FROM jobs copy WHERE jobs.id = ${keep} AND copy.id = ${from.id}`);
+		if (group.text_from) await take(TEXT, group.text_from);
+		if (group.skills_from) await take(SKILLS, group.skills_from);
+		for (const [fact, from] of Object.entries(group.facts_from)) {
+			await take(FACTS[fact as Fact], from);
+		}
+		// As the import does when it finds a job changed: the score is of a text
+		// or a status it no longer has.
+		const closed = group.status === 'closed' && group.keep.status !== 'closed';
+		if (group.text_from || group.skills_from || closed) {
+			await tx.execute(
+				sql`UPDATE job_matches SET rescore_requested_at = now() WHERE job_id = ${keep}`
+			);
+		}
 
 		// Takes their remaining marks, matches and importer rows along.
 		await tx.execute(sql`DELETE FROM jobs WHERE id IN (${dropped})`);

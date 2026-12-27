@@ -231,6 +231,203 @@ describeDb('an import and the jobs it brought in before', () => {
 		expect(await jobs()).toMatchObject([{ id, source_url: url(GLOBEX, 'monday') }]);
 	});
 
+	/** The row as stored, all columns. */
+	const row = async (id: number) =>
+		(
+			await q<Record<string, unknown>>(
+				`SELECT *, closes_on::text AS closes_on FROM jobs WHERE id = $1`,
+				[id]
+			)
+		)[0];
+	const FULL = {
+		salary_min: 60000,
+		salary_max: 80000,
+		salary_currency: 'EUR',
+		salary_period: 'year',
+		closes_on: '2026-12-31',
+		job_type: 'permanent',
+		experience_levels: ['senior'],
+		remote: 'hybrid'
+	};
+	const FACTS = [
+		'salary_min',
+		'salary_max',
+		'salary_currency',
+		'salary_period',
+		'closes_on',
+		'job_types',
+		'experience_levels',
+		'work_location'
+	];
+
+	it('keeps what an earlier read said when the next one misses it', async () => {
+		const { id } = await importJob(FULL);
+		const before = await row(id!);
+		for (const fact of FACTS) expect(before[fact], fact).not.toBeNull();
+		await importJob({}, url(ACME, 'tuesday'));
+		const after = await row(id!);
+		for (const fact of FACTS) expect(after[fact], fact).toEqual(before[fact]);
+
+		// One that does say it is newer.
+		await importJob({ ...FULL, salary_max: 90000, closes_on: '2027-01-15' });
+		expect(await row(id!)).toMatchObject({ salary_max: 90000, closes_on: '2027-01-15' });
+	});
+
+	it('takes pay over whole, never an amount in the currency of the one before', async () => {
+		const { id } = await importJob(FULL);
+		await importJob({ salary_min: 500, salary_period: 'day' });
+		expect(await row(id!)).toMatchObject({
+			salary_min: 500,
+			salary_max: null,
+			salary_currency: null,
+			salary_period: 'day'
+		});
+	});
+
+	it('leaves a job applied to as it was, gaps aside, and still notes that it closed', async () => {
+		const { id } = await importJob({ ...FULL, closes_on: null });
+		await q(`INSERT INTO applications (job_id, profile_id) VALUES ($1, $2)`, [id, ALEX]);
+		const before = await row(id!);
+		await importJob(
+			{
+				...FULL,
+				title: 'Senior Full Stack Developer',
+				company: 'Acme Holding',
+				location: 'Den Haag',
+				salary_max: 90000,
+				closes_on: '2027-01-15',
+				status: 'closed'
+			},
+			url(ACME, 'tuesday')
+		);
+		// Under a new id as well: a repost of it.
+		await importJob({ ...FULL, status: 'closed' }, url(GLOBEX, 'monday'));
+		const after = await row(id!);
+		for (const same of [
+			'title',
+			'company',
+			'office_location',
+			'region',
+			'source_url',
+			'salary_max',
+			'job_description'
+		]) {
+			expect(after[same], same).toEqual(before[same]);
+		}
+		expect(after).toMatchObject({ closes_on: '2027-01-15', status: 'closed' });
+		expect(await jobs()).toHaveLength(1);
+	});
+
+	it.each([
+		['a page read before it had loaded', 'Loading the job'],
+		['nothing at all', null],
+		['the same posting summed up', words('summary', 20)]
+	])('keeps a full text and its skills over %s', async (_, job_description) => {
+		const { id } = await importJob();
+		await importJob({ job_description, skills_required: ['Loading'] });
+		expect(await row(id!)).toMatchObject({
+			job_description: words('acme'),
+			skills_required: ['Python']
+		});
+	});
+
+	it('takes the full text once the page did load', async () => {
+		const { id } = await importJob({ job_description: 'Loading the job', skills_required: null });
+		await importJob();
+		expect(await row(id!)).toMatchObject({
+			job_description: words('acme'),
+			skills_required: ['Python']
+		});
+	});
+
+	it('changes no stored job when nobody is named for the import', async () => {
+		const { id } = await importJob();
+		const before = await row(id!);
+		const nobodys = await upsertJob(
+			read({ job_description: `${words('acme')} ${words('new')}` }),
+			url(ACME, 'monday'),
+			board
+		);
+		expect(nobodys.id).not.toBe(id);
+		expect(await row(id!)).toEqual(before);
+	});
+
+	it('does not take the word of another board for an id', async () => {
+		const [{ id: otherBoard }] = await q<{ id: number }>(
+			`INSERT INTO job_platforms (name, key, url, fetch_mode, status)
+			 VALUES ('Example Board', 'example', 'https://board.example.com', 'browser', 'published') RETURNING id`
+		);
+		try {
+			// Once found by its id, and once as posted the same day by the same poster.
+			const { id } = await importJob({ job_poster: 'Acme' });
+			const before = await row(id!);
+			for (const job_poster of [null, 'Acme']) {
+				const listed = await upsertJob(
+					read({ job_poster, job_description: words('elsewhere') }),
+					url(ACME, 'linked'),
+					otherBoard,
+					undefined,
+					ALEX
+				);
+				expect(listed.id).not.toBe(id);
+			}
+			expect(await row(id!)).toEqual(before);
+		} finally {
+			await q(`DELETE FROM jobs`);
+			await q(`DELETE FROM job_platforms WHERE id = $1`, [otherBoard]);
+		}
+	});
+
+	it('knows a job this profile applied to without importing it', async () => {
+		const { id } = await importJob();
+		await q(`DELETE FROM job_importers WHERE job_id = $1`, [id]);
+		await q(`INSERT INTO applications (job_id, profile_id) VALUES ($1, $2)`, [id, ALEX]);
+		await daysAgo(id!, 3);
+		expect(await importJob({}, url(ACME, 'tuesday'))).toMatchObject({ id, created: false });
+		expect(await q(`SELECT profile_id FROM job_importers WHERE job_id = $1`, [id])).toEqual([
+			{ profile_id: ALEX }
+		]);
+	});
+
+	it('notes who came across a job two accounts share', async () => {
+		const { id } = await importJob();
+		await q(`INSERT INTO applications (job_id, profile_id) VALUES ($1, $2)`, [id, SAM]);
+		await importJob({}, url(ACME, 'tuesday'), SAM);
+		expect(
+			await q(`SELECT profile_id FROM job_importers WHERE job_id = $1 ORDER BY 1`, [id])
+		).toEqual([{ profile_id: ALEX }, { profile_id: SAM }]);
+	});
+
+	it('folds a full copy into the stub that stays, with what the newest read said', async () => {
+		const { id } = await importJob({ job_description: 'Loading', skills_required: null });
+		await q(`INSERT INTO job_matches (job_id, profile_id, score) VALUES ($1, $2, 10)`, [id, ALEX]);
+		// As the old import left it: a row of its own the next day.
+		const [{ id: full }] = await q<{ id: number }>(
+			`INSERT INTO jobs (title, company, job_poster, office_location, job_description, date_posted,
+				source_url, job_platform_id, status, skills_required, salary_max, salary_currency, last_scraped)
+			 VALUES ('Full Stack Developer', 'Acme', 'Indeed', 'Utrecht', $1, '2026-12-02', $2, $3, 'closed',
+				'["Python"]', 80000, 'EUR', now() + interval '1 day') RETURNING id`,
+			[words('acme'), url(ACME, 'tuesday'), board]
+		);
+		await q(`INSERT INTO job_importers (job_id, profile_id) VALUES ($1, $2)`, [full, ALEX]);
+
+		for (const group of await merge.findCopies()) await merge.mergeCopies(group);
+
+		expect(await jobs()).toHaveLength(1);
+		expect(await row(id!)).toMatchObject({
+			job_description: words('acme'),
+			skills_required: ['Python'],
+			salary_max: 80000,
+			salary_currency: 'EUR',
+			status: 'closed'
+		});
+		expect(
+			await q(`SELECT 1 FROM job_matches WHERE job_id = $1 AND rescore_requested_at IS NOT NULL`, [
+				id
+			])
+		).toHaveLength(1);
+	});
+
 	it('folds stored copies into the one applied to, with everything they carried', async () => {
 		// As the old import left them: a row a day, one of them Globex's job
 		// written over Acme's row.

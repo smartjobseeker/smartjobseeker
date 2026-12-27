@@ -36,6 +36,8 @@ export interface PostingIdentity {
 
 /** Enough of the text in common to be one posting, when the id or the day agrees too. */
 const SAME_TEXT = 0.6;
+/** So little in common that it is another posting, whatever else agrees. */
+const OTHER_TEXT = 0.1;
 /** What it takes without an id in common: a repost, or a board whose URLs carry none. */
 const SAME_TEXT_OTHER_ID = 0.8;
 
@@ -138,6 +140,27 @@ export function textOverlap(a: string | null, b: string | null): number | null {
 	return shared / small.size;
 }
 
+/** A text too short to compare, or to match on: a page read before it had loaded. */
+export const isStub = (text: string | null) => wordTriples(text).size < 10;
+
+/** Far shorter than the other: a page half loaded, or the same one summed up. */
+export const muchShorter = (text: string | null, other: string | null) =>
+	(text?.length ?? 0) < (other?.length ?? 0) * 0.6;
+
+/**
+ * Both name a place, and not the same one. "Utrecht" and "3528 Utrecht" are one
+ * place read twice, so a name that holds the whole of the other is no difference.
+ */
+export function namesAnotherPlace(
+	a: Pick<PostingIdentity, 'office_location'>,
+	b: Pick<PostingIdentity, 'office_location'>
+): boolean {
+	const [x, y] = [a, b].map((job) => new Set(nameKey(job.office_location).split(' ')));
+	if (x.has('') || y.has('')) return false;
+	const [small, large] = x.size <= y.size ? [x, y] : [y, x];
+	return [...small].some((word) => !large.has(word));
+}
+
 function sameTitleAndCompany(a: PostingIdentity, b: PostingIdentity): boolean {
 	const [title, company] = [nameKey(a.title), nameKey(a.company)];
 	return !!title && !!company && title === nameKey(b.title) && company === nameKey(b.company);
@@ -160,8 +183,7 @@ export function isSamePosting(a: PostingIdentity, b: PostingIdentity): boolean {
 	if (id && id === postingId(b.source_url)) {
 		return sameTitleAndCompany(a, b) || overlap >= SAME_TEXT;
 	}
-	const [hereAt, thereAt] = [nameKey(a.office_location), nameKey(b.office_location)];
-	if (hereAt && thereAt && hereAt !== thereAt) return false;
+	if (namesAnotherPlace(a, b)) return false;
 	return sameTitleAndCompany(a, b) && overlap >= SAME_TEXT_OTHER_ID;
 }
 
@@ -174,6 +196,7 @@ export function isOtherPosting(a: PostingIdentity, b: PostingIdentity): boolean 
 	if (isSamePosting(a, b)) return false;
 	const overlap = textOverlap(a.job_description, b.job_description);
 	if (overlap !== null && overlap >= SAME_TEXT) return false;
+	if (overlap !== null && overlap < OTHER_TEXT) return true;
 	const [idA, idB] = [postingId(a.source_url), postingId(b.source_url)];
 	if (idA && idB && idA !== idB) return true;
 	const [companyA, companyB] = [nameKey(a.company), nameKey(b.company)];
