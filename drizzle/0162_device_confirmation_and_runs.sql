@@ -6,6 +6,7 @@ CREATE TABLE "device_runs" (
 	"started_at" timestamp (6) with time zone NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "api_keys" ADD COLUMN "awaits_confirmation" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "device_runs" ADD CONSTRAINT "device_runs_api_key_id_fkey" FOREIGN KEY ("api_key_id") REFERENCES "public"."api_keys"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "device_runs" ADD CONSTRAINT "device_runs_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "device_runs" ADD CONSTRAINT "device_runs_run_id_fkey" FOREIGN KEY ("run_id") REFERENCES "public"."search_task_runs"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint

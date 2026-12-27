@@ -1,1 +1,0 @@
-ALTER TABLE "api_keys" ADD COLUMN "awaits_confirmation" boolean DEFAULT false NOT NULL;
