@@ -163,6 +163,20 @@ describeDb('starting import tasks', () => {
 			expect(Number(waiting.count)).toBe(1);
 		});
 
+	it.each(['running', 'blocked', 'stopping'])('keeps a task whose run is %s', async (status) => {
+		const { deleteImportTask } = await import('./delete-task.ts');
+		await client.query(
+			`INSERT INTO search_task_runs (search_task_id, status, triggered_by) VALUES ($1, $2, 'user')`,
+			[TASK, status]
+		);
+		expect(await deleteImportTask(TASK)).toContain('Stop it first');
+		expect(await runs()).toBe(1);
+
+		await client.query(`UPDATE search_task_runs SET status = 'cancelled'`);
+		expect(await deleteImportTask(TASK)).toBeNull();
+		expect(await runs()).toBe(0);
+	});
+
 	it('does not start what an edit changed first', async () => {
 		const first = held(tasks.stillDraft);
 		const edited = edit(first.onlyIf);

@@ -27,6 +27,7 @@ vi.mock('#lib/server/db/index.ts', () => ({
 import {
 	requestRunStop,
 	STOPPED_BY_DEVICE_OWNER,
+	STOPPED_BY_STAFF,
 	STOPPED_NO_ACCESS,
 	stoppedMessage
 } from './stop-run';
@@ -59,7 +60,7 @@ it('leaves a run alone that has ended, and its task', async () => {
 });
 
 it('keeps the reason for the final message, and nothing else that stood there', async () => {
-	for (const reason of [STOPPED_BY_DEVICE_OWNER, STOPPED_NO_ACCESS]) {
+	for (const reason of [STOPPED_BY_DEVICE_OWNER, STOPPED_NO_ACCESS, STOPPED_BY_STAFF]) {
 		state.message = reason;
 		expect(await stoppedMessage(70, 'Cancelled by user')).toBe(reason);
 	}

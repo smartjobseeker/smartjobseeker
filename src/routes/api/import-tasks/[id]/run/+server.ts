@@ -7,7 +7,11 @@ import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { removeActiveJob } from '#lib/server/queue/scraper-queue.ts';
 import { cancelWaitingRun } from '#lib/server/import-tasks/cancel-waiting.ts';
 import { startImportRun } from '#lib/server/import-tasks/start-run.ts';
-import { requestRunStop } from '#lib/server/import-tasks/stop-run.ts';
+import {
+	FORCE_STOPPED,
+	requestRunStop,
+	stoppedMessage
+} from '#lib/server/import-tasks/stop-run.ts';
 
 /**
  * POST /api/import-tasks/[id]/run
@@ -74,7 +78,8 @@ export const DELETE: RequestHandler = async ({ params, locals, url }) => {
 				.update(search_task_runs)
 				.set({
 					status: 'cancelled',
-					error_message: 'Force stopped by user',
+					// Somebody else's stop stays theirs: it decides what is charged.
+					error_message: await stoppedMessage(stoppingRun.id, FORCE_STOPPED),
 					finished_at: new Date()
 				})
 				.where(eq(search_task_runs.id, stoppingRun.id));

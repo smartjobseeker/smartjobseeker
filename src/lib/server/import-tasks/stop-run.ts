@@ -1,7 +1,7 @@
 /**
  * Asking a running import to stop: the person themselves ("Stop" on their
- * import), the owner of the device it runs on, who takes the browser back, or
- * the tunnel server when the person may not use that device any more.
+ * import), the owner of the device it runs on, who takes the browser back, the
+ * tunnel server when the person may not use that device any more, or staff.
  *
  * A run is asked and not ended here. The worker sees `stopping`, aborts the
  * scrape and writes the final `cancelled`, so what was imported stays and the
@@ -15,7 +15,11 @@ import { search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
 /** What the person whose import it was reads on it, when they did not stop it themselves. */
 export const STOPPED_BY_DEVICE_OWNER = "Stopped: the device's owner took the browser back";
 export const STOPPED_NO_ACCESS = 'Stopped: you can no longer use the device it ran on';
-const REASONS: unknown[] = [STOPPED_BY_DEVICE_OWNER, STOPPED_NO_ACCESS];
+export const STOPPED_BY_STAFF = 'Stopped by the Smart Job Seeker team';
+const REASONS: unknown[] = [STOPPED_BY_DEVICE_OWNER, STOPPED_NO_ACCESS, STOPPED_BY_STAFF];
+
+/** On a run the person ended themselves without waiting for the worker. */
+export const FORCE_STOPPED = 'Force stopped by user';
 
 /** Ask a run to stop. False when it was not running any more. */
 export async function requestRunStop(runId: number, reason?: string): Promise<boolean> {
