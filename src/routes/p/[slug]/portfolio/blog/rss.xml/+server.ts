@@ -41,7 +41,8 @@ export const GET: RequestHandler = async ({ params, url, locals, cookies }) => {
 
 	const posts = await listPublishedPosts(profile.id, profile.user_id, siteSubjectLabels(site));
 	const sitePublic = !!profile.public_portfolio_theme_id && !!profile.public_portfolio_version_id;
-	const indexable = sitePublic && posts.some((p) => p.indexable);
+	const indexable =
+		sitePublic && site.access.accessType !== 'token' && posts.some((p) => p.indexable);
 	const language = posts.find((p) => p.language)?.language ?? null;
 
 	const items = posts

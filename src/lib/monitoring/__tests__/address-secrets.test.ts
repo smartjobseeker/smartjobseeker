@@ -25,6 +25,14 @@ describe('withoutAddressSecrets', () => {
 		['/demo/SECRET', '/demo/…'],
 		['/reset-password/SECRET', '/reset-password/…'],
 		[`${HOST}/p/jane/cv.pdf?t=SECRET`, `${HOST}/p/jane/cv.pdf`],
+		[
+			'https://api.telegram.org/bot123:SECRET-a_b/sendMessage',
+			'https://api.telegram.org/bot…/sendMessage'
+		],
+		[
+			'https://api.telegram.org/bot123%3ASECRET/sendMessage',
+			'https://api.telegram.org/bot…/sendMessage'
+		],
 		['/login?next=%2Finvite%2FSECRET#top', '/login']
 	])('cuts %s', (address, expected) => {
 		expect(withoutAddressSecrets(address)).toBe(expected);
@@ -36,12 +44,17 @@ describe('withoutAddressSecrets', () => {
 		).toBe(`Failed to fetch "${HOST}/a" (from /invite/…)`);
 	});
 
-	it.each(['/jobs/12', '/applications/3/texts/9', 'Is it on? Yes', 'a ? b : c', '/invite', ''])(
-		'leaves %j alone',
-		(text) => {
-			expect(withoutAddressSecrets(text)).toBe(text);
-		}
-	);
+	it.each([
+		'/jobs/12',
+		'/applications/3/texts/9',
+		'/bots/12',
+		'Is it on? Yes',
+		'a ? b : c',
+		'/invite',
+		''
+	])('leaves %j alone', (text) => {
+		expect(withoutAddressSecrets(text)).toBe(text);
+	});
 });
 
 function eventFullOfSecrets(): ErrorEvent {
@@ -60,6 +73,10 @@ function eventFullOfSecrets(): ErrorEvent {
 			{
 				category: 'http',
 				data: { url: `${HOST}/x`, 'http.query': '?t=SECRET', 'url.query': 'SECRET' }
+			},
+			{
+				category: 'http',
+				data: { url: 'https://api.telegram.org/bot123:SECRET/sendMessage', status_code: 429 }
 			}
 		],
 		contexts: { custom: { metadata: { link: '/demo/SECRET' } } },

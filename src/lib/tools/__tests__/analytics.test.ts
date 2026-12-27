@@ -53,3 +53,43 @@ describe('track', () => {
 		expect(() => track('signup_completed', { from: 'test' })).not.toThrow();
 	});
 });
+
+describe('what the statistics keep of an address (SEC-015)', () => {
+	const at = (path: string) => new URL(path, 'https://app.example.com');
+
+	it('counts no visit to a page its address opens', async () => {
+		const { countsVisit } = await import('../analytics');
+
+		expect(countsVisit('/p/[slug]/(document)/s/[token]', at('/p/alex/s/SECRET'))).toBe(false);
+		expect(countsVisit('/(auth)/invite/[token]', at('/invite/SECRET'))).toBe(false);
+		expect(countsVisit('/p/[slug]/portfolio', at('/p/alex/portfolio?t=SECRET'))).toBe(false);
+		expect(countsVisit('/p/[slug]/portfolio', at('/p/alex/portfolio?lang=nl'))).toBe(true);
+		expect(countsVisit(null, at('/nowhere'))).toBe(true);
+	});
+
+	it('sends nothing for such a page reached from another one', async () => {
+		const { countedPayload } = await import('../analytics');
+
+		expect(countedPayload('event', { url: at('/p/alex/s/SECRET').href })).toBeNull();
+		expect(countedPayload('event', { url: '/invite/SECRET' })).toBeNull();
+	});
+
+	it('drops the query and keeps what names a campaign', async () => {
+		const { countedPayload } = await import('../analytics');
+
+		expect(
+			countedPayload('event', {
+				url: at('/signup/invite?token=SECRET&utm_source=news#SECRET').href,
+				referrer: at('/invite/SECRET?t=SECRET').href,
+				title: 'Sign up'
+			})
+		).toEqual({
+			url: 'https://app.example.com/signup/invite?utm_source=news',
+			referrer: 'https://app.example.com/invite/…',
+			title: 'Sign up'
+		});
+		expect(countedPayload('event', { url: '/jobs?next=%2Fdemo%2FSECRET' })).toEqual({
+			url: '/jobs'
+		});
+	});
+});

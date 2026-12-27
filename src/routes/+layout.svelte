@@ -5,8 +5,9 @@
 	import '../app.css';
 	import './(app)/dashboard.css';
 	import { onMount, untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { initializeTheme, themeState, updateDOM } from '#lib/stores/theme.svelte.ts';
-	import { identify } from '#lib/tools/analytics.ts';
+	import { countedPayload, countsVisit, identify } from '#lib/tools/analytics.ts';
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
 
@@ -31,11 +32,13 @@
 	// and only happens for people who turned it on at /data/privacy; see
 	// users.analytics_consented_at in the schema for why.
 	onMount(() => {
-		if (data.umamiUrl && data.umamiWebsiteId) {
+		if (data.umamiUrl && data.umamiWebsiteId && countsVisit(page.route.id, page.url)) {
+			(window as { sjsBeforeSend?: typeof countedPayload }).sjsBeforeSend = countedPayload;
 			const script = document.createElement('script');
 			script.defer = true;
 			script.src = `${data.umamiUrl}/script.js`;
 			script.dataset.websiteId = data.umamiWebsiteId;
+			script.dataset.beforeSend = 'sjsBeforeSend';
 			script.onload = () => {
 				const consented = (data.user as { analytics_consented_at?: Date | null } | null)
 					?.analytics_consented_at;

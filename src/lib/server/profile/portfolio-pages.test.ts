@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { featuredKey, siteLists, type Row } from '#lib/components/PortfolioSite/site-lists.ts';
 import { keySkillLines } from '#lib/components/PortfolioSite/key-skills.ts';
+import { withoutTags } from './without-tags';
 import { homePageProfile, portfolioHrefs, sitePageProfile } from './portfolio-pages';
 
 /**
@@ -94,7 +95,6 @@ describe('homePageProfile', () => {
 				id: 10,
 				name: 'NowCorp',
 				sort: undefined,
-				tags: null,
 				logo_id: 'logo-uuid',
 				work_experience_projects: [tree().work_experiences[0].work_experience_projects[0]]
 			}
@@ -234,7 +234,7 @@ describe('homePageProfile', () => {
 				tech_skills: [
 					{ id: 90, name: 'Go' },
 					{ id: 92, name: 'Rust' },
-					{ id: 93, name: 'Zig', tags: ['!resume', '!cv'] },
+					{ id: 93, name: 'Zig' },
 					{ id: 94, name: 'Elixir' }
 				]
 			}
@@ -281,6 +281,33 @@ describe('portfolioHrefs', () => {
  * layout chooses the same rows again; what matters is that a row switched off
  * the site is not in the page's data, which anyone can read.
  */
+describe('the tags of what a page shows (SEC-012)', () => {
+	const shown = () => {
+		const t = tree();
+		t.side_projects[0].tags = ['app-91', 'portfolio'];
+		t.highlights.push({ id: 99, type: 'contact_for', text: 'Off the site', tags: ['!portfolio'] });
+		t.references.push({ id: 98, text: 'Off the site', tags: ['app-91'] });
+		return t;
+	};
+	// Version 1 is app-91, so its rows are on the page.
+	const versions = [{ id: 1, slug: 'app-91', toggles: [], extension_links: [] }];
+
+	test.each([
+		['the public half', homePageProfile],
+		['the whole site', sitePageProfile]
+	])('stay on the server for %s, and the row stays on the page', (_name, cut) => {
+		const page = cut({ ...shown(), profile_versions: versions }, 1);
+		expect(JSON.stringify({ ...page, profile_versions: [] })).not.toContain('tags');
+		expect(JSON.stringify({ ...page, profile_versions: [] })).not.toContain('app-91');
+		expect(siteLists(page, 1).sideProjects.map((p) => p.name)).toContain('Side A');
+	});
+
+	test('a row they keep off the site does not come back without them', () => {
+		const page = homePageProfile(shown(), null);
+		expect(JSON.stringify(page)).not.toContain('Off the site');
+	});
+});
+
 describe('sitePageProfile', () => {
 	const OFF = ['!portfolio'];
 
@@ -400,7 +427,7 @@ describe('sitePageProfile', () => {
 		] as const) {
 			expect(ids(cut[list])).toEqual(ids(whole[list]));
 		}
-		expect(cut.skillCategories).toEqual(whole.skillCategories);
+		expect(cut.skillCategories).toEqual(withoutTags(whole.skillCategories));
 		expect(ids(cut.show(cut.work[0].work_experience_achievements, 'achievement'))).toEqual(
 			ids(whole.show(whole.work[0].work_experience_achievements, 'achievement'))
 		);
