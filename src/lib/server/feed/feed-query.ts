@@ -23,6 +23,7 @@ import type {
 } from '../ats/types.js';
 import type { AtsPostings } from '#lib/server/db/schema.ts';
 import type { Place } from '#lib/data/places.ts';
+import { MAX_JOBS_PER_RUN } from '#lib/import-tasks/limits.ts';
 import type { ParsedJobDescription } from '#lib/server/jobs/parse-job-description.ts';
 
 export interface FeedCriteria {
@@ -120,7 +121,9 @@ export function feedCriteriaFrom(task: FeedTaskFields): FeedCriteria {
 		countries: [...countries],
 		remoteAnywhere: !!task.search_remote_anywhere || where.remoteAnywhere,
 		unreadLocations: where.unread,
-		limit: task.max_jobs && task.max_jobs > 0 ? task.max_jobs : DEFAULT_LIMIT
+		// Capped here too: a task saved before there was a maximum keeps its number.
+		limit:
+			task.max_jobs && task.max_jobs > 0 ? Math.min(task.max_jobs, MAX_JOBS_PER_RUN) : DEFAULT_LIMIT
 	};
 }
 

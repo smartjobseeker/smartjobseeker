@@ -42,10 +42,13 @@ const LISTING = { ...BOARD, id: 5, name: 'Example Listing', search_page_url: nul
 const CLOSED = { ...BOARD, id: 6, name: 'Example Closed', status: 'paused' };
 
 const PROFILE = 12;
+const SHARED = { id: 9, name: 'Home NAS', sharedBy: 'Alex Morgan' };
 const state = vi.hoisted(() => ({
 	task: null as Record<string, unknown> | null,
 	user: { id: 'user-1', is_demo: false },
-	device: null as { apiKeyId: number } | null,
+	device: null as { id: number; name: string; sharedBy: string | null } | null,
+	/** The devices this account may use. */
+	usable: [9],
 	create: vi.fn(),
 	update: vi.fn(),
 	remove: vi.fn(),
@@ -65,8 +68,12 @@ vi.mock('#lib/server/import-tasks/sites-offered.ts', () => ({
 }));
 vi.mock('#lib/server/import-tasks/create-task.ts', () => ({ createImportTask: state.create }));
 vi.mock('#lib/server/import-tasks/update-task.ts', () => ({ updateImportTask: state.update }));
-vi.mock('#lib/server/sjs-browser-status.ts', () => ({
-	getPreferredDevice: async () => state.device
+vi.mock('#lib/server/import-tasks/runs-on.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/import-tasks/runs-on.ts')>()),
+	runsOn: async (id: number | null) =>
+		id !== null && state.usable.includes(id)
+			? { pinned: true, device: { ...state.device, id } }
+			: { pinned: false, device: state.device }
 }));
 vi.mock('#lib/server/places.ts', () => ({
 	resolvePlaceText: async (name: string) => ({
@@ -134,6 +141,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	state.user = { id: 'user-1', is_demo: false };
 	state.device = null;
+	state.usable = [9];
 	state.create.mockResolvedValue({ ok: true, taskId: 501 });
 	state.update.mockResolvedValue({ ok: true });
 	state.remove.mockResolvedValue(true);
@@ -150,7 +158,7 @@ beforeEach(() => {
 
 describe('add_import_task', () => {
 	it('makes a task that is paused and on no schedule, on the device that is connected', async () => {
-		state.device = { apiKeyId: 9 };
+		state.device = SHARED;
 		const { text, isError } = await write('add_import_task', {
 			'import.platform_id': 3,
 			'import.keywords': ' react developer ',
@@ -179,7 +187,7 @@ describe('add_import_task', () => {
 	});
 
 	it('gives a feed several places, and no device', async () => {
-		state.device = { apiKeyId: 9 };
+		state.device = SHARED;
 		await write('add_import_task', {
 			'import.platform_id': 4,
 			'import.places': ['Haarlem', 'Ghent'],
@@ -217,6 +225,11 @@ describe('add_import_task', () => {
 			'keywords where there is no search',
 			{ 'import.platform_id': 5, 'import.keywords': 'react' },
 			'has no search to fill in'
+		],
+		[
+			'a place longer than a name',
+			{ 'import.platform_id': 4, 'import.places': ['x'.repeat(201)] },
+			'200 characters'
 		],
 		[
 			'two places in one location box',
@@ -261,8 +274,64 @@ describe('add_import_task', () => {
 		).toEqual([
 			['Job site', 'Example Board'],
 			['Where', HAARLEM.label],
-			['Work location', 'On-site']
+			['Work location', 'On-site'],
+			['Runs on', 'Whichever device is connected when it runs, your own first']
 		]);
+	});
+
+	describe('the device of a task that waits for them', () => {
+		const asked = async (site: number) => {
+			await write('add_import_task', { 'import.platform_id': site }, 'propose');
+			const { fields, previous } = state.file.mock.calls[0][0];
+			return JSON.parse(JSON.stringify({ fields, previous }));
+		};
+		const runsOnCard = ({ fields, previous }: Awaited<ReturnType<typeof asked>>) =>
+			describeProposalChanges('add_import_task', fields, previous).find(
+				({ label }) => label === 'Runs on'
+			)?.to;
+		const approve = ({ fields, previous }: Awaited<ReturnType<typeof asked>>) =>
+			executeCapability('add_import_task', { id: PROFILE, label: 'x' }, ACTOR, fields, 'mcp', {
+				expected: previous
+			});
+
+		it('is on the card with who shared it, and is the one it gets', async () => {
+			state.device = SHARED;
+			const request = await asked(3);
+			expect(runsOnCard(request)).toBe('Home NAS, shared by Alex Morgan');
+
+			// Another one is connected by the time they approve.
+			state.device = { id: 10, name: 'Desktop', sharedBy: null };
+			expect(await approve(request)).toMatchObject({ ok: true });
+			expect(made()).toMatchObject({ deviceId: 9, browserProvider: 'tunnel' });
+		});
+
+		it('is none when the card named none, or one that is no longer theirs to use', async () => {
+			const none = await asked(3);
+			state.device = SHARED;
+			await approve(none);
+			expect(made().deviceId).toBeNull();
+
+			state.file.mockClear();
+			state.create.mockClear();
+			const shared = await asked(3);
+			state.usable = [];
+			await approve(shared);
+			expect(made().deviceId).toBeNull();
+		});
+
+		it('is none for a request from before cards named one', async () => {
+			state.device = SHARED;
+			const request = await asked(3);
+			delete request.previous.device;
+			expect(runsOnCard(request)).toBeUndefined();
+			await approve(request);
+			expect(made().deviceId).toBeNull();
+		});
+
+		it('is not on the card of a feed', async () => {
+			state.device = SHARED;
+			expect(runsOnCard(await asked(4))).toBeUndefined();
+		});
 	});
 
 	it('is undone by deleting the task, until it has been started', async () => {

@@ -3,6 +3,7 @@
  * corpus posting plus the model's extraction to the `jobData` upsertJob takes.
  */
 import { describe, expect, it } from 'vitest';
+import { MAX_JOBS_PER_RUN } from '#lib/import-tasks/limits.ts';
 import { describeCriteria, feedCriteriaFrom, parseWhere, postingToJobData } from '../feed-query.js';
 
 describe('feedCriteriaFrom', () => {
@@ -44,6 +45,11 @@ describe('feedCriteriaFrom', () => {
 		expect(c.countries).toEqual([]);
 		expect(c.sinceDays).toBeNull();
 		expect(c.limit).toBe(25);
+	});
+
+	it('never asks for more postings than one run takes', () => {
+		const task = { search_term: null, search_location: null, search_filters: null };
+		expect(feedCriteriaFrom({ ...task, max_jobs: 2_000_000 }).limit).toBe(MAX_JOBS_PER_RUN);
 	});
 
 	it('keeps the words it could not read as countries, for the log', () => {

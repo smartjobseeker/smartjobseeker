@@ -30,6 +30,7 @@ vi.mock('#lib/server/db/index.ts', () => ({
 import {
 	FORCE_STOPPED,
 	requestRunStop,
+	STOP_TIMED_OUT,
 	STOPPED_BY_DEVICE_OWNER,
 	STOPPED_BY_STAFF,
 	STOPPED_NO_ACCESS,
@@ -77,6 +78,7 @@ it('keeps the reason for the final message, and nothing else that stood there', 
 it.each([
 	['Stop', 'stopping', null, true],
 	['Force stop', 'cancelled', FORCE_STOPPED, true],
+	['a Stop nobody answered', 'cancelled', STOP_TIMED_OUT, true],
 	['the device’s owner', 'stopping', STOPPED_BY_DEVICE_OWNER, false],
 	['staff', 'stopping', STOPPED_BY_STAFF, false],
 	['staff, and forced after', 'cancelled', STOPPED_BY_STAFF, false],

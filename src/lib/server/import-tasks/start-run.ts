@@ -30,6 +30,8 @@ export type StartedRun =
 	  }
 	| { ok: true; status: 'already_running' | 'already_queued' };
 
+const STILL_STOPPING = 'This import is still stopping. Try again in a minute.';
+
 export async function startImportRun(
 	taskId: number,
 	user: ImportTaskUser,
@@ -65,6 +67,8 @@ export async function startImportRun(
 	}
 
 	if (await getActiveJobForSearch(taskId)) {
+		// Its worker still has to end it. Taking the job away would keep it from that.
+		if (task.status === 'stopping') return refuse(409, STILL_STOPPING);
 		// A job the queue calls active while the task says it stopped is stale.
 		if (task.status !== 'running' && task.status !== 'queued' && task.status !== 'blocked') {
 			console.log(
@@ -114,6 +118,13 @@ export async function startImportRun(
 	});
 	if (!run.queued) {
 		if ('refused' in run) return refuse(409, run.refused);
+		if ('unfinished' in run) {
+			if (run.unfinished === 'stopping') return refuse(409, STILL_STOPPING);
+			return {
+				ok: true,
+				status: run.unfinished === 'waiting' ? 'already_queued' : 'already_running'
+			};
+		}
 		if ('budget' in run) {
 			return refuse(429, run.budget.error ?? 'Rate limit reached for this device');
 		}

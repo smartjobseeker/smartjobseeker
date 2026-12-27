@@ -24,6 +24,7 @@
 import { db } from '#lib/server/db/index.ts';
 import { and, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { profiles, search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
+import { CANCELLED_BEFORE_START } from '#lib/server/import-tasks/stop-run.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -42,6 +43,18 @@ const began = () =>
 	or(
 		isNull(search_task_runs.finished_at),
 		gt(search_task_runs.finished_at, search_task_runs.started_at)
+	);
+
+/**
+ * One its own account took back while it waited, which held the device's next
+ * turns until then. It counts for that person and for nothing else: without a
+ * limit, starts that are taken back and asked again keep everyone else off the
+ * device (SEC-076).
+ */
+const takenBack = () =>
+	and(
+		eq(search_task_runs.status, 'cancelled'),
+		eq(search_task_runs.error_message, CANCELLED_BEFORE_START)
 	);
 
 export interface RateBudgetResult {
@@ -119,7 +132,7 @@ export async function checkDeviceRateBudget(
 					eq(search_task_runs.api_key_id, params.apiKeyId),
 					eq(profiles.user_id, params.requesterId),
 					gt(search_task_runs.started_at, since),
-					began()
+					or(began(), takenBack())
 				)
 			);
 

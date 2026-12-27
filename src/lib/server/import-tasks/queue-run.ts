@@ -15,7 +15,8 @@ import {
 } from '#lib/server/device-rate-budget.ts';
 import { takeDemoRun } from '#lib/server/demo/run-cap.ts';
 import { addScrapeJob } from '#lib/server/queue/scraper-queue.ts';
-import { lockTask, type TaskCondition } from './task-lock.ts';
+import { endUnstartedRun } from './cancel-waiting.ts';
+import { lockTask, type TaskCondition, unfinishedRuns } from './task-lock.ts';
 
 /** Who a run on a device is counted for (device-rate-budget.ts). */
 export interface DevicePace {
@@ -39,6 +40,7 @@ export type QueueableTask = Pick<
 	| 'skip_first'
 	| 'stop_after_duplicates'
 	| 'browser_provider'
+	| 'sjsbrowser_api_key'
 > & { job_platform: { fetch_mode: string | null } | null };
 
 export type QueuedRun =
@@ -51,7 +53,11 @@ export type QueuedRun =
 	  }
 	| { queued: false; demoMax: number }
 	| { queued: false; budget: RateBudgetResult }
-	| { queued: false; refused: string };
+	| { queued: false; refused: string }
+	/** The task has a run that has not ended, and gets no second one. */
+	| { queued: false; unfinished: 'waiting' | 'running' | 'stopping' };
+
+const DEVICE_CHANGED = 'It was set to another device just now. Try again.';
 
 export async function queueImportRun(
 	task: QueueableTask,
@@ -82,15 +88,26 @@ export async function queueImportRun(
 		| { demoMax: number }
 		| { budget: RateBudgetResult }
 		| { refused: string }
+		| { unfinished: 'waiting' | 'running' | 'stopping' }
 	>(async (tx) => {
-		// The device before the task, for every run: recording one touches the task's
-		// row too, so two starts of one task that lock them in a different order
-		// wait for each other. Staff's runs too: they are counted for whoever comes
-		// next.
+		// The device before the task, for every run: two starts of one task that lock
+		// them in a different order wait for each other. Staff's runs too: they are
+		// counted for whoever comes next.
 		if (run.apiKeyId !== null) await lockDeviceRuns(tx, run.apiKeyId);
-		if (run.onlyIf) {
-			const refused = await lockTask(tx, task.id, run.onlyIf);
-			if (refused) return { refused };
+		// The task always, also without a device: the caller asked whether it has a run
+		// before this one had the lock, and so did every other start sent with it
+		// (SEC-061).
+		const refused = await lockTask(tx, task.id, async (now) => {
+			// The device was picked from the task as the caller read it, and the run is
+			// counted on that one (SEC-075).
+			if (now.sjsbrowser_api_key !== task.sjsbrowser_api_key) return DEVICE_CHANGED;
+			return (await run.onlyIf?.(now, tx)) ?? null;
+		});
+		if (refused) return { refused };
+		const unfinished = await unfinishedRuns(tx, task.id);
+		if (unfinished.length > 0) {
+			if (unfinished.includes('stopping')) return { unfinished: 'stopping' };
+			return { unfinished: unfinished.every((s) => s === 'queued') ? 'waiting' : 'running' };
 		}
 		// When it may start, for a run that waits its turn. Recorded as the run's
 		// start, which is what the next run on the device is spaced from and what the
@@ -155,7 +172,12 @@ export async function queueImportRun(
 			...(task.search_term ? { searchTerm: task.search_term } : {})
 		},
 		startAt ? { delay: Math.max(0, startAt.getTime() - Date.now()) } : undefined
-	);
+	).catch(async (err) => {
+		// Nothing will ever run it, and a run that has not ended keeps the task from
+		// starting again.
+		await endUnstartedRun(runId, task.id, 'Could not be queued');
+		throw err;
+	});
 
 	await db
 		.update(search_task_runs)

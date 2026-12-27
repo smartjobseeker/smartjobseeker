@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { FEATURED_RESULT_MAX, FEATURED_SUMMARY_MAX } from '#lib/featured-card.ts';
+import { MAX_JOBS_PER_RUN } from '#lib/import-tasks/limits.ts';
 import { LOGIN_MODES } from '#lib/import-tasks/sign-in.ts';
 import { TASK_BROWSER_PROVIDERS } from '#lib/import-tasks/readiness.ts';
 import { MAX_BELOW_ASK_TOLERANCE_PCT } from '#lib/salary/pay-fit.ts';
@@ -273,6 +274,12 @@ const newCredentialSchema = z.object({
 	username: requiredTrimmedString('Username')
 });
 
+const jobsPerRun = z
+	.number()
+	.int()
+	.positive('max_jobs must be a positive integer')
+	.max(MAX_JOBS_PER_RUN, `One run imports at most ${MAX_JOBS_PER_RUN} jobs`);
+
 export const searchTaskUpdateSchema = z.object({
 	note: trimmedString().max(500).optional().nullable(),
 	search_url: httpUrl('search_url').optional().nullable(),
@@ -284,15 +291,7 @@ export const searchTaskUpdateSchema = z.object({
 	is_active: z.boolean().optional(),
 	platform_id: z.union([z.null(), z.number().int()]).optional(),
 	max_jobs: z
-		.union([
-			z.null(),
-			z.number().int().positive('max_jobs must be a positive integer'),
-			z
-				.string()
-				.regex(/^\d+$/)
-				.transform(Number)
-				.pipe(z.number().int().positive('max_jobs must be a positive integer'))
-		])
+		.union([z.null(), jobsPerRun, z.string().regex(/^\d+$/).transform(Number).pipe(jobsPerRun)])
 		.optional(),
 	skip_existing: z.boolean().optional(),
 	stop_after_duplicates: z

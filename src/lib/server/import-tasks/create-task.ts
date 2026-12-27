@@ -14,6 +14,7 @@ import {
 	SEARCH_PAGE_URL_MAX,
 	resolveCustomSiteSearchUrl
 } from '#lib/import-tasks/custom-site.ts';
+import { MAX_JOBS_PER_RUN } from '#lib/import-tasks/limits.ts';
 import type { LoginMode } from '#lib/import-tasks/sign-in.ts';
 import type { PreferredPlace } from '#lib/data/places.ts';
 import { accountUsable, addAccount, bindAccountToProfile, deviceFitsAccount } from './accounts.ts';
@@ -178,7 +179,7 @@ export async function createImportTask(
 			status: 'idle',
 			browser_provider: input.browserProvider || defaultBrowserProvider,
 			sjsbrowser_api_key: deviceId,
-			max_jobs: input.maxJobs,
+			max_jobs: input.maxJobs && Math.min(input.maxJobs, MAX_JOBS_PER_RUN),
 			skip_first: input.skipFirst,
 			stop_after_duplicates: input.stopAfterDuplicates,
 			skip_existing: input.skipExisting,

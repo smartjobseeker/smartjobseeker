@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
 	addScrapeJob: vi.fn(),
 	lock: vi.fn(),
 	budget: vi.fn(),
+	lockTask: vi.fn(),
+	unfinished: vi.fn(),
 	tx: {}
 }));
 
@@ -28,6 +30,10 @@ vi.mock('#lib/server/device-rate-budget.ts', () => ({
 	lockDeviceRuns: mocks.lock,
 	checkDeviceRateBudget: mocks.budget
 }));
+vi.mock('./task-lock.ts', () => ({
+	lockTask: mocks.lockTask,
+	unfinishedRuns: mocks.unfinished
+}));
 vi.mock('#lib/server/demo/run-cap.ts', () => ({ takeDemoRun: vi.fn() }));
 vi.mock('#lib/server/queue/scraper-queue.ts', () => ({ addScrapeJob: mocks.addScrapeJob }));
 
@@ -36,6 +42,7 @@ import { type QueueableTask, queueImportRun } from './queue-run.ts';
 const TASK = {
 	id: 7,
 	platform_id: 1,
+	sjsbrowser_api_key: 9,
 	job_platform: { fetch_mode: 'browser' }
 } as QueueableTask;
 const RUN = {
@@ -53,6 +60,8 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	mocks.addScrapeJob.mockResolvedValue({ id: 'job' });
 	mocks.budget.mockResolvedValue({ allowed: true });
+	mocks.lockTask.mockImplementation(async (_tx, _id, condition) => condition(TASK));
+	mocks.unfinished.mockResolvedValue([]);
 });
 
 it('counts the device’s runs behind its lock, in the transaction that records this one', async () => {
@@ -63,7 +72,7 @@ it('counts the device’s runs behind its lock, in the transaction that records 
 	});
 	expect(mocks.lock).toHaveBeenCalledExactlyOnceWith(mocks.tx, 9);
 	expect(mocks.budget).toHaveBeenCalledExactlyOnceWith({ apiKeyId: 9, ...pace }, mocks.tx);
-	const order = [mocks.lock, mocks.budget, mocks.values].map(
+	const order = [mocks.lock, mocks.lockTask, mocks.budget, mocks.values].map(
 		(mock) => mock.mock.invocationCallOrder[0]
 	);
 	expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -71,11 +80,12 @@ it('counts the device’s runs behind its lock, in the transaction that records 
 	expect(mocks.addScrapeJob.mock.calls[0][1]).toBeUndefined();
 });
 
-it('takes the lock for staff too, and nothing for a run without a device', async () => {
+it('takes the device’s lock for staff too, and the task’s alone without a device', async () => {
 	await queueImportRun(TASK, RUN);
 	expect(mocks.lock).toHaveBeenCalledOnce();
 	await queueImportRun(TASK, { ...RUN, apiKeyId: null });
 	expect(mocks.lock).toHaveBeenCalledOnce();
+	expect(mocks.lockTask).toHaveBeenCalledTimes(2);
 	expect(mocks.budget).not.toHaveBeenCalled();
 	expect(mocks.values).toHaveBeenCalledTimes(2);
 });
@@ -104,4 +114,16 @@ it.each(['device_daily', 'sharee_daily'])('never waits out a daily limit: %s', a
 	const refused = await queueImportRun(TASK, { ...RUN, pace: { ...pace, mayWait: true } });
 	expect(refused).toMatchObject({ queued: false, budget: { reason } });
 	expect(mocks.values).not.toHaveBeenCalled();
+});
+
+it.each([
+	[['queued'], 'waiting'],
+	[['queued', 'running'], 'running'],
+	[['blocked'], 'running'],
+	[['running', 'stopping'], 'stopping']
+])('records no second run beside %j', async (statuses, unfinished) => {
+	mocks.unfinished.mockResolvedValue(statuses);
+	expect(await queueImportRun(TASK, { ...RUN, pace })).toEqual({ queued: false, unfinished });
+	expect(mocks.values).not.toHaveBeenCalled();
+	expect(mocks.addScrapeJob).not.toHaveBeenCalled();
 });

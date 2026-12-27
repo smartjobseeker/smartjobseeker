@@ -7,9 +7,9 @@
  * writes, so an edit and a start that meet go one after the other and the second
  * sees what the first did.
  */
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { dbDirect } from '#lib/server/db/index.ts';
-import { search_tasks } from '#lib/server/db/schema.ts';
+import { search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
 
 export type Tx = Parameters<Parameters<typeof dbDirect.transaction>[0]>[0];
 export type TaskRow = typeof search_tasks.$inferSelect;
@@ -36,4 +36,20 @@ export async function lockTask(
 		.where(eq(search_tasks.id, taskId))
 		.for('update');
 	return task ? condition(task, tx) : 'That import task is no longer there.';
+}
+
+const UNFINISHED = ['queued', 'running', 'blocked', 'stopping'];
+
+/**
+ * The status of each run of a task that has not ended. For a caller that holds
+ * the task's lock: a run is only recorded under it (queue-run.ts).
+ */
+export async function unfinishedRuns(tx: Tx, taskId: number): Promise<string[]> {
+	const runs = await tx
+		.select({ status: search_task_runs.status })
+		.from(search_task_runs)
+		.where(
+			and(eq(search_task_runs.search_task_id, taskId), inArray(search_task_runs.status, UNFINISHED))
+		);
+	return runs.map((run) => run.status);
 }
