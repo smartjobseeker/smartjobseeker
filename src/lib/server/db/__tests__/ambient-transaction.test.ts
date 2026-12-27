@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	afterCommit,
 	followAmbientTransaction,
+	onRollback,
 	runInAmbientTransaction,
 	type Transactional
 } from '../ambient-transaction';
@@ -122,5 +123,37 @@ describe('afterCommit', () => {
 		const task = vi.fn();
 		await afterCommit(task);
 		expect(task).toHaveBeenCalledOnce();
+	});
+});
+
+describe('onRollback', () => {
+	const failing = (task: () => unknown) => async () => {
+		await onRollback(task);
+		throw new Error('no');
+	};
+
+	it('happens after a rollback, of it or of the savepoint it was asked in', async () => {
+		const task = vi.fn();
+		await run(failing(task)).catch(() => {});
+		expect(task).toHaveBeenCalledOnce();
+		await run(() => run(failing(task)).catch(() => {}));
+		expect(task).toHaveBeenCalledTimes(2);
+	});
+
+	it('happens when only the transaction around its savepoint fails', async () => {
+		const task = vi.fn();
+		await run(async () => {
+			await run(async () => void (await onRollback(task)));
+			expect(task).not.toHaveBeenCalled();
+			throw new Error('no');
+		}).catch(() => {});
+		expect(task).toHaveBeenCalledOnce();
+	});
+
+	it('does not happen after a commit, nor outside a transaction', async () => {
+		const task = vi.fn();
+		await run(async () => void (await onRollback(task)));
+		await onRollback(task);
+		expect(task).not.toHaveBeenCalled();
 	});
 });

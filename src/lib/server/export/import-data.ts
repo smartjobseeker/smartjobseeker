@@ -5,13 +5,14 @@
 import { eq, and } from 'drizzle-orm';
 import { dbDirect, inDirectTransaction } from '#lib/server/db/index.ts';
 import { profiles, profile_field_variant_templates } from '#lib/server/db/schema.ts';
-import { importDocuments } from './import-documents';
+import { documentTextBytes, importDocuments } from './import-documents';
 import { importTranslations, type CreatedTranslationIds } from './import-translations';
 import { importResumeTemplates } from './import-templates';
 import {
 	deleteProfileMediaLibrary,
 	emptyMediaLibraryIdMaps,
 	importMediaLibrary,
+	requireImportableLibrary,
 	restoreItemTemplates,
 	templateKey,
 	restoreProjectGalleries,
@@ -35,6 +36,9 @@ import { importFullAccountEntities } from './import-data/account-entities';
 import { readKeptWork, relinkKeptWork, type KeptWork } from './import-data/kept-work';
 import { holdVersions } from '#lib/server/profile/anonymity.ts';
 import { requireStorageQuota } from '#lib/server/billing/require-storage-quota.ts';
+import { requireDocumentQuota } from '#lib/server/billing/require-document-quota.ts';
+import { lockStorageBudget } from '#lib/server/uploads/storage-room.ts';
+import { requireImportableVersions } from '#lib/server/profile/imported-versions.ts';
 import { removeNamedPdfs } from '#lib/server/profile/stored-version-pdfs.ts';
 
 interface ImportOptions {
@@ -49,11 +53,12 @@ interface ImportOptions {
 	/** What is attached to a full account's applications, keyed by archive path. */
 	applicationFiles?: Map<string, Buffer>;
 	/**
-	 * How much the archive's pictures take. Given for an overwrite that brings a
-	 * library, it is held to the storage budget once the one it replaces is
-	 * gone, and SvelteKit's 403 undoes the import when it does not fit.
+	 * What the archive's files take once stored (`parseExportZip`'s
+	 * `storedBytes`). Given, the import is held to the account's plan, its
+	 * documents too, and SvelteKit's 403 undoes it when it does not fit. Left
+	 * out by what spends nobody's plan: the demo's copies and the seeds.
 	 */
-	pictureBytes?: number;
+	storedBytes?: number;
 }
 
 interface ImportResult {
@@ -99,6 +104,8 @@ async function importInTransaction(
 	// nothing to restore.
 	const library = data.media_library && libraryFiles ? data.media_library : null;
 	const p = data.profile;
+	requireImportableVersions(p.profile_versions);
+	if (library) requireImportableLibrary(library);
 
 	let profileId: number;
 	let finalName: string;
@@ -176,18 +183,28 @@ async function importInTransaction(
 	);
 	if (keptCertificateFiles) await restoreCertificateFiles(profileId, keptCertificateFiles);
 
+	// Every file and document the archive brings, against the plan (SEC-020,
+	// SEC-022). Only here is it known what an overwrite freed: a picture still
+	// shown stayed, and the kept certificates have their files back. Before any
+	// file is written, and with no other import or upload in between.
+	if (options.storedBytes !== undefined) {
+		await lockStorageBudget(dbDirect, userId);
+		if (options.storedBytes > 0) await requireStorageQuota(userId, options.storedBytes);
+		if (data.documents?.length && documentTexts) {
+			const bytes = data.documents.reduce(
+				(sum, document) => sum + documentTextBytes(document, documentTexts),
+				0
+			);
+			await requireDocumentQuota(userId, bytes, data.documents.length);
+		}
+	}
+
 	// The media library, and the slots that show its pictures. Before the
 	// applications, whose records name renditions, and the templates, whose
 	// theme slots may too.
 	let mediaMaps: MediaLibraryIdMaps = emptyMediaLibraryIdMaps();
 	let librarySlots = new Set<string>();
 	if (library && libraryFiles) {
-		// Only here is it known what the old library freed: a picture still shown
-		// stayed, and the kept certificates have their files back. Before any file
-		// is written, so a refusal leaves none behind.
-		if (options.pictureBytes !== undefined) {
-			await requireStorageQuota(userId, options.pictureBytes);
-		}
 		mediaMaps = await importMediaLibrary(profileId, library, libraryFiles, {
 			allOrNothing: overwriteProfileId !== undefined
 		});
@@ -231,7 +248,8 @@ async function importInTransaction(
 			profileId,
 			data.resume_templates,
 			templateAssets ?? new Map(),
-			mediaMaps.renditions
+			mediaMaps.renditions,
+			new Set((data.media_library?.renditions ?? []).map((r) => r.id))
 		);
 		templatesImported = result.imported;
 		await restoreItemTemplates(mediaMaps, result.templateIds);

@@ -22,7 +22,7 @@ It fills its parent, which sets the size.
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faPaste, faRotateRight } from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
-	import { VIEW_TAKEN_BACK } from './close-codes.ts';
+	import { VIEW_EXPIRED, VIEW_TAKEN_BACK } from './close-codes.ts';
 	import { clipboardShortcut, fromCutText, isMacPlatform, toCutText } from './clipboard.ts';
 
 	interface Props {
@@ -35,7 +35,8 @@ It fills its parent, which sets the size.
 		/**
 		 * Called for Reconnect instead of connecting to `url` again, when that URL
 		 * works only once (a tunnel's live view carries a one-time token). The
-		 * caller fetches a new one and passes it in as `url`.
+		 * caller fetches a new one and passes it in as `url`. Called without a press
+		 * of the button too, when the server ends a view for its age.
 		 */
 		onreconnect?: () => void;
 	}
@@ -136,9 +137,9 @@ It fills its parent, which sets the size.
 		// closed it. The listener comes before noVNC's own, so the reason is known
 		// when noVNC says it is disconnected.
 		const socket = new WebSocket(websocketUrl(target));
-		let takenBack = false;
+		let closeCode: number | undefined;
 		socket.addEventListener('close', (e) => {
-			takenBack = e.code === VIEW_TAKEN_BACK;
+			closeCode = e.code;
 		});
 
 		const client = new RFBClient(screen, socket, {
@@ -170,8 +171,14 @@ It fills its parent, which sets the size.
 			forgetHeldKeys();
 			if (status === 'password') return;
 			const clean = (e as CustomEvent<{ clean: boolean }>).detail?.clean;
+			if (closeCode === VIEW_EXPIRED && onreconnect) {
+				status = 'connecting';
+				onreconnect();
+				return;
+			}
 			status = 'closed';
-			if (takenBack) problem = 'The owner of this device took the browser back.';
+			if (closeCode === VIEW_TAKEN_BACK)
+				problem = 'The owner of this device took the browser back.';
 			else if (clean) problem = 'The browser view was closed.';
 			else problem = 'The connection to the browser was lost.';
 		});

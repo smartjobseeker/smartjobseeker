@@ -9,6 +9,7 @@ import { writeFile, readFile, mkdir, unlink } from 'node:fs/promises';
 import { join, extname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { dbDirect as db } from '#lib/server/db/index.ts';
+import { onRollback } from '#lib/server/db/ambient-transaction.ts';
 import { eq } from 'drizzle-orm';
 import { files } from '#lib/server/db/schema.ts';
 
@@ -127,6 +128,9 @@ export async function uploadFile(options: UploadFileOptions): Promise<UploadedFi
 	// `wx` with a caller's id: a file already there under it is a second use of
 	// the same id, and refusing beats writing over the first.
 	await writeFile(filePath, options.buffer, options.id ? { flag: 'wx' } : undefined);
+	// Undone with the row when a later statement fails: without it nothing names
+	// these bytes, so no budget counts them and no erasure finds them (SEC-021).
+	onRollback(() => unlink(filePath).catch(() => {}));
 
 	try {
 		await db.insert(files).values({

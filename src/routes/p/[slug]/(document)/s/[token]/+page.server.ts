@@ -24,14 +24,19 @@ import {
 } from '#lib/server/profile/skill-words.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, url, locals, cookies }) => {
+export const load: PageServerLoad = async ({ params, url, locals, cookies, setHeaders }) => {
 	const { slug, token: tokenString } = params;
+
+	// What a share link opens is not for search engines (SEC-032).
+	setHeaders({ 'X-Robots-Tag': 'noindex, nofollow' });
 
 	// Get profile by slug
 	const profile = await getProfileForPublicPage(slug);
 
+	// The answers up to where the link proves to be this profile's are one and the
+	// same, so that none of them tells whether the profile exists (SEC-031).
 	if (!profile) {
-		throw error(404, `Profile not found`);
+		throw error(404, 'This link is not valid');
 	}
 
 	// Find the token
@@ -44,10 +49,6 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies }) => 
 		throw error(404, 'This link is not valid');
 	}
 
-	if (token.status !== 'published') {
-		throw error(403, 'This link has been disabled');
-	}
-
 	// Verify the token belongs to this profile
 	const profileVersion = await db.query.profile_versions.findFirst({
 		where: eq(profile_versions.id, token.profile_version),
@@ -55,7 +56,11 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies }) => 
 	});
 
 	if (!profileVersion || profileVersion.profile_id !== profile.id) {
-		throw error(404, 'This link is not valid for this profile');
+		throw error(404, 'This link is not valid');
+	}
+
+	if (token.status !== 'published') {
+		throw error(403, 'This link has been disabled');
 	}
 
 	if (token.expires_at && token.expires_at < new Date()) {

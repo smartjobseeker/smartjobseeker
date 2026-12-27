@@ -3,6 +3,7 @@
  * its address.
  */
 import { eq } from 'drizzle-orm';
+import { PLATFORM_DRAFT } from '#lib/job-platforms/taxonomy.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { job_platforms } from '#lib/server/db/schema.ts';
 import { platformOpenTo } from '#lib/server/job-platforms/access.ts';
@@ -57,6 +58,7 @@ export async function resolveSite(
 				search_page_url: true,
 				login_page_url: true,
 				created_by_user_id: true,
+				status: true,
 				fetch_mode: true
 			}
 		});
@@ -72,8 +74,7 @@ export async function resolveSite(
 		// account on the instance. Nothing in the UI sends it on this path any
 		// more, so this is the belt to that braces: the action is a POST anyone
 		// authenticated can shape.
-		const ownsRow = row.created_by_user_id === createdByUserId;
-		if (ownsRow && !row.login_page_url && loginPageUrl) {
+		if (isOwnDraft(row, createdByUserId) && !row.login_page_url && loginPageUrl) {
 			await db
 				.update(job_platforms)
 				.set({ login_page_url: loginPageUrl })
@@ -135,7 +136,7 @@ export async function resolveSite(
 		// dropped the login URL the user had just typed — the create path a few
 		// lines down stored it, so whether it survived depended on nothing the
 		// user could see.
-		const isOwn = existing.created_by_user_id === createdByUserId;
+		const isOwn = isOwnDraft(existing, createdByUserId);
 		const fill: Partial<{ search_page_url: string; login_page_url: string }> = {};
 		if (isOwn && !existing.search_page_url && searchPageUrl) {
 			fill.search_page_url = searchPageUrl;
@@ -191,6 +192,18 @@ export async function resolveSite(
 		searchPageUrl: platform.search_page_url,
 		fetchMode: platform.fetch_mode
 	};
+}
+
+/**
+ * Whether what this account typed may fill the row's empty addresses: it added
+ * the site, and the site is still a draft. A published one is everyone's, also
+ * where the row still names who added it (SEC-066).
+ */
+function isOwnDraft(
+	row: { created_by_user_id: string | null; status: string },
+	userId: string
+): boolean {
+	return row.created_by_user_id === userId && row.status === PLATFORM_DRAFT;
 }
 
 /**

@@ -6,6 +6,22 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
+/** What a step would record in the trace, which nothing here sends. */
+const recorded: { statusMessage?: string }[] = [];
+vi.mock('#lib/server/monitoring/telemetry.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/monitoring/telemetry.ts')>()),
+	traceStep: async (
+		_name: string,
+		_kind: string,
+		work: () => Promise<unknown>,
+		describe: (result: unknown) => { statusMessage?: string }
+	) => {
+		const result = await work();
+		recorded.push(describe(result));
+		return result;
+	}
+}));
+
 vi.mock('#lib/server/ai-chat/capabilities.ts', () => ({
 	CAPABILITIES: {
 		edit_language: {
@@ -45,6 +61,7 @@ import {
 	dedupeProposals,
 	lastTextVersions,
 	readProposal,
+	traceProposal,
 	renderDropNotice,
 	versionReceipt
 } from '../proposals';
@@ -271,5 +288,17 @@ describe('versions of the open text', () => {
 		).toEqual({ label: 'Version 4', path: '/applications/16/texts/3' });
 		expect(versionReceipt({ disposition: 'refused', created_row: null, target })).toBeNull();
 		expect(versionReceipt({ disposition: null, created_row: null, target })).toBeNull();
+	});
+});
+
+describe('traceProposal', () => {
+	it('records the kind of a dropped proposal, and not the reason, which may quote the profile', async () => {
+		const why = 'it names "Example Clinic", which is not on the profile';
+		await traceProposal({ capability: 'edit_language' } as never, async () => ({
+			ok: false,
+			drop: { what: null, why, kind: 'invalid' }
+		}));
+		expect(recorded.at(-1)?.statusMessage).toBe('dropped: invalid');
+		expect(JSON.stringify(recorded.at(-1))).not.toContain('Example Clinic');
 	});
 });

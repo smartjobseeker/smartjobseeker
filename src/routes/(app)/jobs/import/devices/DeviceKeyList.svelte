@@ -22,9 +22,12 @@
 		openShareModal: (keyId: number) => void;
 	} = $props();
 
-	let sortedApiKeys = $derived(
-		[...apiKeys].sort((a, b) => Number(!!a.revoked) - Number(!!b.revoked))
-	);
+	// What waits for an answer first, what is revoked last.
+	function rank(key: (typeof apiKeys)[number]): number {
+		if (key.awaits_confirmation) return 0;
+		return key.revoked ? 2 : 1;
+	}
+	let sortedApiKeys = $derived([...apiKeys].sort((a, b) => rank(a) - rank(b)));
 
 	// Cleanup hints. A key gets flagged when:
 	//   - duplicate: another non-revoked key shares the same name (leftover

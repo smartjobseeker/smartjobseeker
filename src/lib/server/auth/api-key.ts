@@ -8,7 +8,7 @@
 
 import crypto from 'crypto';
 import { db } from '#lib/server/db/index.ts';
-import { and, eq } from 'drizzle-orm';
+import { and, count, eq } from 'drizzle-orm';
 import { api_keys } from '#lib/server/db/schema.ts';
 import { getErrorMessage } from '#lib/server/utils/errors.ts';
 import { decryptCredential, encryptCredential } from './crypto';
@@ -176,7 +176,9 @@ export async function insertApiKey(
 	userId: string,
 	name: string,
 	key: string,
-	expiresAt?: Date
+	expiresAt?: Date,
+	/** Unusable until the owner confirms it: see the column in the schema. */
+	awaitsConfirmation = false
 ): Promise<{ id: number; key: string }> {
 	const [created] = await db
 		.insert(api_keys)
@@ -185,7 +187,9 @@ export async function insertApiKey(
 			name,
 			key_hash: hashApiKey(key),
 			key_encrypted: encryptCredential(key),
-			expires_at: expiresAt
+			expires_at: expiresAt,
+			revoked: awaitsConfirmation,
+			awaits_confirmation: awaitsConfirmation
 		})
 		.returning({ id: api_keys.id });
 
@@ -202,11 +206,20 @@ export async function revokeApiKey(keyId: number, userId: string): Promise<boole
 	return (result.rowCount ?? 0) > 0;
 }
 
-/** Re-activate a revoked API key. */
+/** How many of the user's devices wait for their confirmation. */
+export async function countAwaitingConfirmation(userId: string): Promise<number> {
+	const [{ value }] = await db
+		.select({ value: count() })
+		.from(api_keys)
+		.where(and(eq(api_keys.user_id, userId), eq(api_keys.awaits_confirmation, true)));
+	return value;
+}
+
+/** Re-activate a revoked API key, or confirm one that waits for its owner. */
 export async function activateApiKey(keyId: number, userId: string): Promise<boolean> {
 	const result = await db
 		.update(api_keys)
-		.set({ revoked: false })
+		.set({ revoked: false, awaits_confirmation: false })
 		.where(and(eq(api_keys.id, keyId), eq(api_keys.user_id, userId), eq(api_keys.revoked, true)));
 
 	return (result.rowCount ?? 0) > 0;
@@ -260,14 +273,19 @@ function upgradeStoredKey(id: number, key: string): void {
 }
 
 /**
- * List a user's API keys, each with its key decrypted for display.
+ * List a user's API keys. With `withKeys` each has its key decrypted, for the
+ * person themselves to read: never in an admin's view of their account, since a
+ * key used later leaves nothing in the record of that view (SEC-028).
  *
  * `key_plain` on the way out is accurate — it is the plain key — even though
  * the column behind it is `key_encrypted`. Null means unreadable (see
  * readStoredKey), which the devices page already renders as "no reveal button"
  * rather than as an error.
  */
-export async function listApiKeys(userId: string) {
+export async function listApiKeys(
+	userId: string,
+	{ withKeys = false }: { withKeys?: boolean } = {}
+) {
 	const rows = await db.query.api_keys.findMany({
 		where: eq(api_keys.user_id, userId),
 		columns: {
@@ -277,12 +295,14 @@ export async function listApiKeys(userId: string) {
 			date_created: true,
 			expires_at: true,
 			last_used: true,
-			revoked: true
+			revoked: true,
+			awaits_confirmation: true
 		},
 		orderBy: (api_keys, { desc }) => desc(api_keys.date_created)
 	});
 
 	return rows.map(({ key_encrypted, ...rest }) => {
+		if (!withKeys) return { ...rest, key_plain: null };
 		const key = readStoredKey(key_encrypted);
 		// Unchanged by the round trip means it was never encrypted — a legacy row.
 		if (key !== null && key === key_encrypted) upgradeStoredKey(rest.id, key);

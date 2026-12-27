@@ -28,8 +28,9 @@
 			value: 'write',
 			label: 'Add things directly',
 			blurb:
-				'It can add new entries and fill in blanks without asking. Rewriting anything you wrote, ' +
-				'and hiding entries, still needs your approval — that never changes.'
+				'It can add new entries, fill in blanks, attach files and pause an import task without ' +
+				'asking. Rewriting anything you wrote, and hiding entries, still needs your approval. ' +
+				'That never changes.'
 		}
 	];
 

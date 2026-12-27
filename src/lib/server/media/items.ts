@@ -2,7 +2,7 @@
  * Media items: adding an original to a profile's library, and taking one out.
  */
 
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import {
 	media_items,
@@ -12,6 +12,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { deleteFile, uploadFile } from '#lib/server/files.ts';
 import { requireStorageQuota } from '#lib/server/billing/require-storage-quota.ts';
+import { lockStorageBudget } from '#lib/server/uploads/storage-room.ts';
 import {
 	isMediaKind,
 	itemPreviewUrl,
@@ -127,8 +128,8 @@ export async function createMediaItem(input: NewMediaItem): Promise<MediaItemRow
  * One store at a time per account between the budget check and the insert:
  * two stores at once could otherwise both fit under the cap that together
  * they break. The budget counts every file the account holds, but only media
- * stores take this lock; the other kinds are smaller, rarer and rate limited,
- * so a race there overshoots by one file at most. Every insert into
+ * stores and an archive's import take this lock; the other kinds are smaller,
+ * rarer and rate limited, so a race there overshoots by one file at most. Every insert into
  * `media_items` goes through here (an upload, a banner drawing, an archive's
  * library being restored); the conversion script is the one exception, since
  * it moves pictures the account already has.
@@ -142,7 +143,7 @@ export async function insertWithinBudget(
 ): Promise<MediaItemRow> {
 	return db.transaction(async (tx) => {
 		if (userId) {
-			await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`media-quota:${userId}`}))`);
+			await lockStorageBudget(tx, userId);
 			// Safe under the lock, whichever connection reads the usage: whoever
 			// held it before has committed by the time it is ours.
 			await requireStorageQuota(userId, bytes);

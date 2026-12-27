@@ -49,7 +49,11 @@ export interface ExtractedProject {
 
 /** Thrown when an upload can't be extracted (unsupported / empty / bad zip). */
 export class DocumentExtractError extends Error {
-	constructor(message: string) {
+	constructor(
+		message: string,
+		/** Set when an archive held more than the limits it was read against. */
+		readonly tooLarge = false
+	) {
 		super(message);
 		this.name = 'DocumentExtractError';
 	}
@@ -63,6 +67,14 @@ export const DEFAULT_EXTRACT_LIMITS: SafeUnzipLimits = {
 	extractExtensions: DEFAULT_EXTRACT_EXTENSIONS,
 	ignoreGlobs: DEFAULT_IGNORE_GLOBS
 };
+
+/** The default limits, with an archive held to `bytes` when that is less (SEC-008). */
+export function extractLimitsWithin(bytes: number): SafeUnzipLimits {
+	return {
+		...DEFAULT_EXTRACT_LIMITS,
+		maxTotalUncompressed: Math.min(DEFAULT_EXTRACT_LIMITS.maxTotalUncompressed, bytes)
+	};
+}
 
 const PDF_MIME = 'application/pdf';
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -298,7 +310,7 @@ async function extractArchive(
 		result = await safeUnzip(bytes, limits);
 	} catch (err) {
 		if (err instanceof SafeUnzipError) {
-			throw new DocumentExtractError(err.message);
+			throw new DocumentExtractError(err.message, err.tooLarge);
 		}
 		throw err;
 	}

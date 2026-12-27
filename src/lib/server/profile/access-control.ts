@@ -115,20 +115,24 @@ export async function checkProfileAccess(
 			};
 		}
 
-		return {
-			allowed: false,
-			statusCode: 401,
-			message: validationResult.error || 'Invalid or expired access token',
-			accessType: 'token'
-		};
+		// A link made for this profile that has run out says so to whoever has it.
+		if (validationResult.known) {
+			return {
+				allowed: false,
+				statusCode: 401,
+				message: validationResult.error || 'Invalid or expired access token',
+				accessType: 'token'
+			};
+		}
 	}
 
-	// 4. Deny access
+	// 4. Deny access, with the answer a profile that does not exist gets: a slug is
+	// made from a name, so any other tells who has a profile here (SEC-031).
 	return {
 		allowed: false,
-		statusCode: 401,
-		message: 'This profile requires a valid access token',
-		accessType: 'public'
+		statusCode: 404,
+		message: 'Not found',
+		accessType: token ? 'token' : 'public'
 	};
 }
 

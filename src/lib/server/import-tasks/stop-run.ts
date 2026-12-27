@@ -21,6 +21,9 @@ const REASONS: string[] = [STOPPED_BY_DEVICE_OWNER, STOPPED_NO_ACCESS, STOPPED_B
 /** On a run the person ended themselves without waiting for the worker. */
 export const FORCE_STOPPED = 'Force stopped by user';
 
+/** On a run its own account took back while it waited its turn. */
+export const CANCELLED_BEFORE_START = 'Cancelled before start';
+
 /** On a run that was asked to stop and whose worker did not answer in time. */
 export const STOP_TIMED_OUT = 'Stop timed out';
 
@@ -62,7 +65,8 @@ export async function stoppedMessage(runId: number, byUser: string): Promise<str
  * Whether a run that is ending was stopped by the person it is for, which is
  * what it is charged by: somebody asked it to stop, and it was nobody else. A
  * restart and a crash look like a stop from inside the run, and leave it
- * `running` here. Forcing it skips the asking and writes the end itself. Ask
+ * `running` here. Forcing it skips the asking and writes the end itself, and so
+ * does a stop that got no answer in time, which keeps anyone else's reason. Ask
  * before writing how the run ended.
  */
 export async function stoppedByItsOwner(runId: number): Promise<boolean> {
@@ -70,6 +74,8 @@ export async function stoppedByItsOwner(runId: number): Promise<boolean> {
 		where: eq(search_task_runs.id, runId),
 		columns: { status: true, error_message: true }
 	});
-	if (run?.status === 'cancelled') return run.error_message === FORCE_STOPPED;
+	if (run?.status === 'cancelled') {
+		return run.error_message === FORCE_STOPPED || run.error_message === STOP_TIMED_OUT;
+	}
 	return run?.status === 'stopping' && !REASONS.includes(run.error_message ?? '');
 }

@@ -6,7 +6,8 @@ import { applications, application_letters, application_questions } from '#lib/s
 import {
 	ensureBaselineVersion,
 	QUESTION_VERSIONS,
-	recordVersion
+	recordVersion,
+	versionRefusal
 } from '#lib/server/ai-chat/entity-versions.ts';
 import { compareTexts, parseTextKey, placeInOrder, textKey } from '#lib/texts/text-order.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
@@ -145,6 +146,10 @@ export const actions: Actions = {
 			answers = new Map(appQuestions.map((q) => [q.id, q.answer]));
 			if (fills.some((f) => !answers.has(f.id))) {
 				return fail(400, { error: 'Invalid question to update' });
+			}
+			for (const f of fills) {
+				const refused = await versionRefusal(QUESTION_VERSIONS, f.id, f.answer);
+				if (refused) return fail(400, { error: refused });
 			}
 		}
 

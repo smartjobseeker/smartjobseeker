@@ -3,6 +3,8 @@
  * and an invite link for anyone else. Open while `keyId` is set.
  */
 
+import { refreshAll } from '$app/navigation';
+
 export interface ContactUser {
 	id: string;
 	name: string | null;
@@ -36,6 +38,7 @@ export function deviceSharing(onError: (message: string) => void) {
 			const body = await res.json();
 			if (res.ok) {
 				inviteLink = body.url;
+				await refreshAll(); // My Devices lists the invites that are open.
 			} else {
 				onError(body.error || 'Failed to create invite link');
 			}

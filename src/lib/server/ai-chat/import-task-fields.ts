@@ -25,6 +25,8 @@ export const REMOTE = 'import.remote_anywhere';
 export const NOTE = 'import.note';
 export const MAX_JOBS = 'import.max_jobs';
 export const PAUSED = 'import.paused';
+/** No field an agent sends: on a card, the device the task runs on. */
+export const DEVICE = 'import.device';
 export const filterField = (name: SearchFilterName) => `import.${name}`;
 
 /** One value each, as in the task form. The rest take several. */
@@ -38,13 +40,13 @@ export const LABELS: Record<string, string> = {
 	[MAX_JOBS]: 'Most jobs per run',
 	[NOTE]: 'Note',
 	[PAUSED]: 'Paused',
+	[DEVICE]: 'Runs on',
 	...Object.fromEntries(
 		SEARCH_FILTER_NAMES.map((name) => [filterField(name), SEARCH_FILTER_DEFINITIONS[name].label])
 	)
 };
 
-/** What a run reads at the most, whatever its task says. */
-export const JOBS_MAX = 100;
+export { MAX_JOBS_PER_RUN as JOBS_MAX } from '#lib/import-tasks/limits.ts';
 
 export const text = (value: unknown): string | null =>
 	(typeof value === 'string' && value.trim()) || null;

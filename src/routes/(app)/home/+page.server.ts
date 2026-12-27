@@ -21,6 +21,7 @@ import { attachLastActivity } from '#lib/server/applications/activity.ts';
 import { today } from '#lib/application-records.ts';
 import { summarizeSearchTasks } from '#lib/search-task-status.ts';
 import { getMatchCounts } from '#lib/server/job/match-counts.ts';
+import { SITE_COLUMNS } from '#lib/server/job-platforms/columns.ts';
 import { visibleJobsOnly } from '#lib/server/jobs/job-access.ts';
 import { getProfileSkillLevels } from '#lib/server/job/match-utils.ts';
 import { saveJob, unsaveJob, rejectJob, unrejectJob } from '#lib/server/job/job-actions.ts';
@@ -246,7 +247,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 			with: {
 				job: {
 					with: {
-						job_platform: true
+						job_platform: { columns: SITE_COLUMNS }
 					}
 				}
 			},

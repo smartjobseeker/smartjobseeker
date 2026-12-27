@@ -19,8 +19,17 @@ import { profile_document_projects } from '#lib/server/db/schema.ts';
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { requireRowActor } from '#lib/server/profile/write-http.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
-import { requireDocumentQuota } from '#lib/server/billing/require-document-quota.ts';
-import { DocumentExtractError, extractUpload } from '#lib/server/documents/extract.ts';
+import {
+	documentBytesLeft,
+	requireDocumentQuota
+} from '#lib/server/billing/require-document-quota.ts';
+import { consumeUploadQuota, uploadLimitResponse } from '#lib/server/middleware/rate-limit.ts';
+import {
+	DocumentExtractError,
+	extractLimitsWithin,
+	extractUpload
+} from '#lib/server/documents/extract.ts';
+import { withDocumentRoom } from '#lib/server/documents/room.ts';
 import { saveExtractedProject } from '#lib/server/documents/store.ts';
 import { setProjectSummary } from '#lib/server/documents/store.ts';
 import { summarizeProject } from '#lib/server/documents/summarize.ts';
@@ -99,31 +108,43 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			});
 		}
 
+		// It is unpacked and read like an uploaded archive, so it counts as one
+		// (SEC-008).
+		const wait = await consumeUploadQuota(user.id);
+		if (wait !== null) return uploadLimitResponse(wait);
+
 		const bytes = await fetchRepoArchive(ref, sha, signal, token);
 		const filename = `${ref.owner}-${ref.repo}-${sha.slice(0, 7)}.zip`;
-		const extracted = await extractUpload({ filename, bytes });
+		// Only as far as the plan has room for.
+		const limits = extractLimitsWithin(await documentBytesLeft(user.id));
+		const extracted = await extractUpload({ filename, bytes }, limits).catch(async (err) => {
+			if (err instanceof DocumentExtractError && err.tooLarge) {
+				await requireDocumentQuota(user.id, limits.maxTotalUncompressed + 1, 1);
+			}
+			throw err;
+		});
 
-		await requireDocumentQuota(user.id, extracted.totalBytes, 1);
-
-		const saved = await saveExtractedProject(
-			{
-				profileId: project.profileId,
-				filename,
-				title: `${ref.owner}/${ref.repo} @ ${sha.slice(0, 7)}`,
-				sideProjectId: kind === 'side_project' ? projectId : null,
-				workExperienceProjectId: kind === 'work_experience_project' ? projectId : null,
-				kind: 'github_repo',
-				source: {
-					type: 'github_repo',
-					owner: ref.owner,
-					repo: ref.repo,
-					ref: meta.defaultBranch,
-					sha,
-					visibility: meta.isPrivate ? 'private' : 'public',
-					url: meta.htmlUrl
-				}
-			},
-			extracted
+		const saved = await withDocumentRoom(user.id, extracted.totalBytes, 1, () =>
+			saveExtractedProject(
+				{
+					profileId: project.profileId,
+					filename,
+					title: `${ref.owner}/${ref.repo} @ ${sha.slice(0, 7)}`,
+					sideProjectId: kind === 'side_project' ? projectId : null,
+					workExperienceProjectId: kind === 'work_experience_project' ? projectId : null,
+					kind: 'github_repo',
+					source: {
+						type: 'github_repo',
+						owner: ref.owner,
+						repo: ref.repo,
+						ref: meta.defaultBranch,
+						sha,
+						visibility: meta.isPrivate ? 'private' : 'public',
+						url: meta.htmlUrl
+					}
+				},
+				extracted
+			)
 		);
 
 		let summary: string | null = null;

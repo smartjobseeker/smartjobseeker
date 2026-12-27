@@ -1,5 +1,5 @@
 {
-  "id": "b9243bf5-84a1-450c-b62e-657d1e2a40b1",
+  "id": "cd36abd3-6ab7-4759-986d-9f8c1ee24e13",
   "prevId": "d6605425-132d-4c33-b889-4c86335c9de6",
   "version": "7",
   "dialect": "postgresql",
@@ -397,6 +397,13 @@
         },
         "revoked": {
           "name": "revoked",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "awaits_confirmation": {
+          "name": "awaits_confirmation",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -3061,12 +3068,6 @@
         },
         "about_me_text": {
           "name": "about_me_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "looking_for_text": {
-          "name": "looking_for_text",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -17872,6 +17873,141 @@
           "tableTo": "users",
           "columnsFrom": [
             "demo_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.device_runs": {
+      "name": "device_runs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "api_key_id": {
+          "name": "api_key_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp (6) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "device_runs_api_key_id_started_at_idx": {
+          "name": "device_runs_api_key_id_started_at_idx",
+          "columns": [
+            {
+              "expression": "api_key_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "started_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "device_runs_run_id_idx": {
+          "name": "device_runs_run_id_idx",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "device_runs_user_id_idx": {
+          "name": "device_runs_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "device_runs_api_key_id_fkey": {
+          "name": "device_runs_api_key_id_fkey",
+          "tableFrom": "device_runs",
+          "tableTo": "api_keys",
+          "columnsFrom": [
+            "api_key_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "device_runs_user_id_fkey": {
+          "name": "device_runs_user_id_fkey",
+          "tableFrom": "device_runs",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "device_runs_run_id_fkey": {
+          "name": "device_runs_run_id_fkey",
+          "tableFrom": "device_runs",
+          "tableTo": "search_task_runs",
+          "columnsFrom": [
+            "run_id"
           ],
           "columnsTo": [
             "id"

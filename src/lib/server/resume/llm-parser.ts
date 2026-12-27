@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { generateChatCompletionTracked } from '#lib/server/llm/index.ts';
 import type { ChatMessage } from '#lib/server/llm/index.ts';
 import { withCreditHold } from '#lib/server/llm/credit-hold.ts';
+import { chargeFailedAttempts } from '#lib/server/llm/failed-attempts.ts';
 import { config } from '#lib/server/config.ts';
 import type { ResumeData } from './types';
 import { liftWorkMode } from './work-mode-from-location';
@@ -265,7 +266,11 @@ async function parseCharged(resumeText: string, userId?: string): Promise<Resume
 			name: 'resume_data',
 			schema: ResumeDataSchema
 		}
+	}).catch(async (error: unknown) => {
+		await chargeFailedAttempts(userId ?? null, error, 'resume_data');
+		throw error;
 	});
+	await chargeFailedAttempts(userId ?? null, result, 'resume_data');
 
 	// Charge credits for AI resume parsing
 	const usage = result.usage;
@@ -310,8 +315,8 @@ async function parseCharged(resumeText: string, userId?: string): Promise<Resume
 		console.error(
 			'[Resume Parser] Missing basics.name. Response keys:',
 			Object.keys(resumeData),
-			'basics:',
-			JSON.stringify(resumeData.basics)?.substring(0, 200)
+			'basics keys:',
+			Object.keys(resumeData.basics ?? {})
 		);
 		throw new Error('Failed to extract profile name from resume');
 	}

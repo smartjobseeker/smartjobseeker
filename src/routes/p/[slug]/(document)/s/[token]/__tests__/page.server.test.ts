@@ -70,6 +70,8 @@ const LINK = {
 	view_mode: 'html'
 };
 
+const setHeaders = vi.fn();
+
 async function run(path = '/p/alex/s/abc') {
 	try {
 		const data = await (load as unknown as (e: unknown) => Promise<Record<string, unknown>>)({
@@ -77,12 +79,22 @@ async function run(path = '/p/alex/s/abc') {
 			url: new URL(`https://dev.example${path}`),
 			locals: {},
 			cookies: {},
+			setHeaders,
 			getClientAddress: () => '127.0.0.1'
 		});
-		return { data, status: 200, location: null };
+		return { data, status: 200, location: null, message: undefined };
 	} catch (e) {
-		const thrown = e as { status: number; location?: string };
-		return { data: null, status: thrown.status, location: thrown.location ?? null };
+		const thrown = e as {
+			status: number;
+			location?: string;
+			body?: { message: string };
+		};
+		return {
+			data: null,
+			status: thrown.status,
+			location: thrown.location ?? null,
+			message: thrown.body?.message
+		};
 	}
 }
 
@@ -133,7 +145,29 @@ describe('a portfolio share link', () => {
 	});
 });
 
+describe('a link that is not this profile’s', () => {
+	it('gets the answer a profile that does not exist gives (SEC-031)', async () => {
+		mockProfile.mockResolvedValueOnce(null);
+		const noProfile = await run();
+		mockToken.mockResolvedValueOnce(undefined);
+		const noLink = await run();
+		mockVersion.mockResolvedValueOnce({ profile_id: 2 });
+		mockToken.mockResolvedValueOnce({ ...LINK, status: 'draft' });
+		const disabledElsewhere = await run();
+
+		expect(noProfile).toMatchObject({ status: 404, message: 'This link is not valid' });
+		expect(noLink).toEqual(noProfile);
+		expect(disabledElsewhere).toEqual(noProfile);
+	});
+});
+
 describe('a resume link', () => {
+	it('is not for search engines (SEC-032)', async () => {
+		mockToken.mockResolvedValue({ ...LINK, format: 'resume' });
+		await run();
+		expect(setHeaders).toHaveBeenCalledWith({ 'X-Robots-Tag': 'noindex, nofollow' });
+	});
+
 	it('still renders where it lands, and leaves no key', async () => {
 		mockToken.mockResolvedValue({ ...LINK, format: 'resume' });
 		const res = await run();

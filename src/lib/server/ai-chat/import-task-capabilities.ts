@@ -37,6 +37,7 @@ import {
 import type { PreferredPlace } from '#lib/data/places.ts';
 import { config } from '#lib/server/config.ts';
 import { createImportTask } from '#lib/server/import-tasks/create-task.ts';
+import { type RunsOn, runsOn, runsOnWords } from '#lib/server/import-tasks/runs-on.ts';
 import { sitesOffered } from '#lib/server/import-tasks/sites-offered.ts';
 import {
 	deleteDraftTask,
@@ -49,11 +50,11 @@ import type { TaskCondition } from '#lib/server/import-tasks/task-lock.ts';
 import { type ImportTaskChanges, updateImportTask } from '#lib/server/import-tasks/update-task.ts';
 import { absoluteUrl } from '#lib/server/mcp/call/result.ts';
 import { resolvePlaceText } from '#lib/server/places.ts';
-import { getPreferredDevice } from '#lib/server/sjs-browser-status.ts';
 import type { FieldKind } from '#lib/server/utils/field-kinds.ts';
 import { ApplyRefusal } from './apply-refusal';
 import type { CapabilityActor, CapabilityDef, ProposedChange } from './capabilities';
 import {
+	DEVICE,
 	filterField,
 	IMPORT_TASKS_PAGE,
 	importTaskPath,
@@ -105,6 +106,7 @@ const SEARCH_FIELDS: Record<string, FieldKind> = {
 
 const TEXT_MAX = 500;
 const PLACES_MAX = 20;
+const PLACE_NAME_MAX = 200;
 
 /** The site as far as a search on it goes. */
 interface SearchedSite {
@@ -148,6 +150,9 @@ function searchProblem(
 		);
 	}
 	if (places.length > PLACES_MAX) return `${PLACES} takes at most ${PLACES_MAX} places.`;
+	if (places.some((place) => place.length > PLACE_NAME_MAX)) {
+		return `${PLACES}: a place is at most ${PLACE_NAME_MAX} characters.`;
+	}
 
 	if (isFeed(site)) return null;
 	if (places.length > 1) {
@@ -273,6 +278,14 @@ type OfferedSite = Awaited<ReturnType<typeof sitesOffered>>[number];
 const siteSent = (fields: Record<string, unknown>, current: Record<string, unknown>) =>
 	((current.sites ?? []) as OfferedSite[]).find((site) => site.id === fields[SITE]) ?? null;
 
+/** The device a new task is set to: the one connected now, if any. */
+async function connectedNow(actor: CapabilityActor): Promise<RunsOn | null> {
+	const user = await importTaskUser(actor.profileId);
+	if (!user) return null;
+	const { device } = await runsOn(null, user.id);
+	return { pinned: device !== null, device };
+}
+
 const addImportTask: CapabilityDef = {
 	title: 'Set up a job import',
 	fields: { [SITE]: 'int', ...SEARCH_FIELDS },
@@ -319,26 +332,51 @@ ${SEARCH_CONTRACT}`,
 		return problem ? { ok: false, error: problem } : { ok: true };
 	},
 
-	beforeImage: async (_target, current, _actor, fields) => {
+	beforeImage: async (_target, current, actor, fields, context) => {
 		const site = siteSent(fields, current);
 		const where = await whereAfter(fields, isFeed(site), NOWHERE);
-		return { site: site?.name ?? null, found: whereNames(where, isFeed(site)) };
+		const stored = context?.approval?.stored;
+		return {
+			site: site?.name ?? null,
+			found: whereNames(where, isFeed(site)),
+			// The one connected when the applicant is asked: approving sets the task to
+			// the device the card named, not to whichever is there by then (SEC-065).
+			device: stored ? (stored.device ?? null) : isFeed(site) ? null : await connectedNow(actor)
+		};
 	},
 	guardedKeys: [],
-	describeChanges: changes,
+	describeChanges: (fields, previous) => {
+		const device = previous.device as RunsOn | null | undefined;
+		return [
+			...changes(fields, previous),
+			...(device
+				? [{ field: DEVICE, label: LABELS[DEVICE], from: '—', to: runsOnWords(device) }]
+				: [])
+		];
+	},
 	approvalNote: () =>
 		'Approving makes the task, paused and without a schedule. It searches nothing until it is ' +
 		'started on its page.',
 
-	apply: async (_target, fields, current, actor) => {
+	apply: async (_target, fields, current, actor, context) => {
 		const site = siteSent(fields, current);
 		const user = await importTaskUser(actor.profileId);
 		if (!site || !user) throw new ApplyRefusal('That job site is no longer available.');
 		const feed = isFeed(site);
 		const where = await whereAfter(fields, feed, NOWHERE);
-		// On the device the task form would put it on: the one connected now. With
-		// none, the server's default, and the start says a device is missing.
-		const device = feed ? null : await getPreferredDevice(user.id);
+		// On the device the task form would put it on: the one connected now, or the
+		// one on the card they approved. With none, or one that is no longer theirs
+		// to use, the task is set to no device and the card for its start says so.
+		const stored = context?.approval?.stored;
+		const asked = stored
+			? (stored.device as RunsOn | null | undefined)
+			: feed
+				? null
+				: await connectedNow(actor);
+		const device =
+			asked?.device && (!stored || (await runsOn(asked.device.id, user.id)).pinned)
+				? asked.device
+				: null;
 		const keywords = text(fields[KEYWORDS]);
 		const note = text(fields[NOTE]);
 
@@ -362,7 +400,7 @@ ${SEARCH_CONTRACT}`,
 				loginMode: defaultLoginMode(!feed && !!site.login_page_url),
 				account: { credentialId: null, newUsername: null },
 				browserProvider: device ? 'tunnel' : null,
-				deviceId: device?.apiKeyId ?? null,
+				deviceId: device?.id ?? null,
 				maxJobs: Number(fields[MAX_JOBS]) || (config.defaultMaxJobs ?? 25),
 				skipFirst: null,
 				stopAfterDuplicates: 5,

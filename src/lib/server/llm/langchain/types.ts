@@ -237,6 +237,13 @@ export interface TokenUsage {
 	cachedInputTokens: number;
 }
 
+/** An attempt that gave no usable answer and that the provider billed. */
+export interface FailedAttempt {
+	provider: string;
+	model: string;
+	usage: TokenUsage;
+}
+
 /**
  * Result from an LLM call including content and token usage
  */
@@ -265,6 +272,12 @@ export interface CompletionResult {
 	 * gemini-2.5-pro charges unpriced.
 	 */
 	fallbackUsed?: { provider: string; model: string };
+	/**
+	 * The attempts before this answer that were billed and came to nothing. A
+	 * call that throws carries them on its error, under the same name. Whoever
+	 * charges the call charges these too (llm/failed-attempts.ts).
+	 */
+	failedAttempts?: FailedAttempt[];
 	/**
 	 * The Langfuse generation this answer came from, when its trace is being
 	 * recorded (llm/trace.ts): the `ai_chats` row keeps it, so what the applicant

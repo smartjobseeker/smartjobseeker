@@ -29,10 +29,12 @@
 
 import { createProfileFilter } from '#lib/components/ProfileDisplay/profile-filter.ts';
 import { isAnonymous } from '#lib/resume-anonymity.ts';
+import { isContactHidden } from '#lib/resume-contact-fields.ts';
 import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 import { anonymiseTree, identityOf } from '#lib/server/profile/anonymity.ts';
 import { withoutFieldVariants } from '#lib/server/profile/field-variants.ts';
 import { versionChain } from '#lib/server/profile/skill-words.ts';
+import { withoutTags } from '#lib/server/profile/without-tags.ts';
 
 /**
  * Profile columns a page may carry: what the renderers print, and the
@@ -124,6 +126,41 @@ export const PRIVATE_PROFILE_COLUMNS = [
 	'email_digest_send_to',
 	'printed_updated'
 ] as const;
+
+/**
+ * What a portfolio page carries of the columns above: what the site prints or links.
+ * `portfolio/+page.server.ts` takes the phone number out where nothing offers it.
+ */
+export const PORTFOLIO_PROFILE_COLUMNS: ReadonlyArray<(typeof PAGE_PROFILE_COLUMNS)[number]> = [
+	'slug',
+	'name',
+	'title',
+	'subtitle',
+	'headline',
+	'summary',
+	'about_me_text',
+	'email_address',
+	'phone_number',
+	'personal_website',
+	'linkedin_profile',
+	'github_profile',
+	'stackoverflow_profile',
+	'npm_profile',
+	'pypi_profile',
+	'location',
+	'profile_photo_id',
+	'meta_image_url'
+];
+
+/** The columns behind each contact field a version can hide (resume-contact-fields.ts). */
+const CONTACT_COLUMNS: Record<string, ReadonlyArray<(typeof PAGE_PROFILE_COLUMNS)[number]>> = {
+	email: ['email_address'],
+	phone: ['phone_number'],
+	location: ['location', 'location_url', 'location_timezone', 'country_code'],
+	website: ['personal_website'],
+	linkedin: ['linkedin_profile'],
+	github: ['github_profile']
+};
 
 type PrivateColumn = (typeof PRIVATE_PROFILE_COLUMNS)[number];
 
@@ -229,7 +266,7 @@ function documentRows(
 	document: PageDocument,
 	versionId: number | null | undefined
 ): void {
-	const { filterOnTags, filterReferences } = createProfileFilter(
+	const { filterOnTags, filterReferences, toggles } = createProfileFilter(
 		versions,
 		document,
 		versionId ?? null,
@@ -268,6 +305,12 @@ function documentRows(
 	page.certificates = filterOnTags(rows(page.certificates));
 	page.references = filterReferences(rows(page.references));
 	page.highlights = [];
+
+	// What the version hides in the document stays off the page's data (SEC-012).
+	for (const [key, columns] of Object.entries(CONTACT_COLUMNS)) {
+		if (isContactHidden(key, toggles)) for (const column of columns) page[column] = null;
+	}
+	if (!toggles.includes('nationality')) page.nationality = null;
 }
 
 /**
@@ -278,7 +321,10 @@ function documentRows(
  * Applied after the overlays, which need the whole tree. `locale` is the
  * document's, for the words an anonymous one prints in place of a name.
  * `document` is the document the page renders, for a route that renders one:
- * the tree then holds only the rows that document prints (`documentRows`).
+ * the tree then holds only the rows that document prints (`documentRows`). Without
+ * it the page is the portfolio's, whose rows portfolio-pages.ts chooses.
+ *
+ * A column left out here is null, as an empty one is, so the tree keeps its shape.
  */
 export function pageProfile<T extends { profile_versions?: ReadonlyArray<TreeVersion> | null }>(
 	profile: T,
@@ -293,7 +339,13 @@ export function pageProfile<T extends { profile_versions?: ReadonlyArray<TreeVer
 	for (const column of PRIVATE_PROFILE_COLUMNS) delete page[column];
 	const versions = pageVersions(profile.profile_versions ?? [], versionId);
 	page.profile_versions = versions;
-	if (document) documentRows(page, versions, document, versionId);
+	if (document) {
+		documentRows(page, versions, document, versionId);
+	} else {
+		for (const column of PAGE_PROFILE_COLUMNS) {
+			if (column in page && !PORTFOLIO_PROFILE_COLUMNS.includes(column)) page[column] = null;
+		}
+	}
 	if (pageIsAnonymous({ profile_versions: versions })) anonymiseTree(page, identity, locale);
-	return page as PageProfile<T>;
+	return (document ? withoutTags(page) : page) as PageProfile<T>;
 }

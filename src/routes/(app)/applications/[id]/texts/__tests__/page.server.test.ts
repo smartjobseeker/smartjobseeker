@@ -53,7 +53,11 @@ vi.mock('#lib/server/profile/selected-profile.ts', () => ({
 	getSelectedProfileId: (...a: unknown[]) => mockGetSelectedProfileId(...a)
 }));
 
-const engine = vi.hoisted(() => ({ ensureBaselineVersion: vi.fn(), recordVersion: vi.fn() }));
+const engine = vi.hoisted(() => ({
+	ensureBaselineVersion: vi.fn(),
+	recordVersion: vi.fn(),
+	versionRefusal: vi.fn(async (): Promise<string | null> => null)
+}));
 vi.mock('#lib/server/ai-chat/entity-versions.ts', () => ({ ...engine, QUESTION_VERSIONS: 'qv' }));
 
 import { actions } from '../+page.server';

@@ -4,7 +4,7 @@
  * keep two copies that drift apart.
  */
 
-import { error } from '@sveltejs/kit';
+import { error, type RequestEvent } from '@sveltejs/kit';
 import { getProfileForPublicPage } from '#lib/server/profile/default.ts';
 import { checkProfileAccess, getVersionIdBySlug } from '#lib/server/profile/access-control.ts';
 import { incrementTokenVisit } from '#lib/server/auth/token-validation.ts';
@@ -29,10 +29,11 @@ interface PublicDocumentEvent {
 	params: { slug: string };
 	url: URL;
 	locals: Pick<App.Locals, 'user' | 'documentLocale'>;
+	setHeaders: RequestEvent['setHeaders'];
 }
 
 export async function loadPublicDocument(
-	{ params, url, locals }: PublicDocumentEvent,
+	{ params, url, locals, setHeaders }: PublicDocumentEvent,
 	document: PageDocument
 ) {
 	const { slug } = params;
@@ -40,7 +41,7 @@ export async function loadPublicDocument(
 
 	const profile = await getProfileForPublicPage(slug);
 	if (!profile) {
-		throw error(404, `Profile not found: ${slug}`);
+		throw error(404, 'Not found');
 	}
 
 	const accessResult = await checkProfileAccess({
@@ -52,6 +53,9 @@ export async function loadPublicDocument(
 	if (!accessResult.allowed) {
 		throw error(accessResult.statusCode, accessResult.message);
 	}
+
+	// What a share link opens is not for search engines (SEC-032).
+	if (accessResult.accessType === 'token') setHeaders({ 'X-Robots-Tag': 'noindex, nofollow' });
 
 	// Increment visit counter if token was used
 	if (accessResult.accessType === 'token' && accessResult.tokenId) {

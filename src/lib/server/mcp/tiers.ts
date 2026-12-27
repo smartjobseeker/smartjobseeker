@@ -214,6 +214,16 @@ export type Disposition =
 	| 'refused';
 
 /**
+ * Whether a key may put a file on an entry or a picture in the library. Both
+ * are stored the moment they are sent and wait for nobody, so they are for a
+ * key that may write without asking. A file of job postings is not one of
+ * them: nothing reads it until `add_jobs`, which is graded like any write.
+ */
+export function putsFilesDirectly(scope: McpScope): boolean {
+	return scope === 'write';
+}
+
+/**
  * Combine the tier's floor with the credential's ceiling.
  *
  * Neither alone is the answer. The tier says how dangerous the write is; the

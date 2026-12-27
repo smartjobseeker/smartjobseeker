@@ -35,7 +35,7 @@ export const load: PageServerLoad = async ({ parent, locals, depends }) => {
 	// they forgot they minted against another profile is exactly the one worth
 	// showing them, and hiding it behind a profile switch is how it gets
 	// forgotten again.
-	const keys = await listMcpKeys(user.id);
+	const keys = await listMcpKeys(user.id, { withKeys: !locals.adminUser });
 	const now = new Date();
 
 	return {

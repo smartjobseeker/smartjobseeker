@@ -190,7 +190,10 @@ export async function createRequest(opts: {
 			(c) =>
 				`Carried over from request ${c.id}: ${waiting.find((w) => w.id === c.id)?.rationale ?? ''}`
 		)
-	].join('\n\n');
+	]
+		.join('\n\n')
+		// A reason carried over brings what it carried itself, once per revision.
+		.slice(0, CARRIED_RATIONALE_MAX);
 
 	const [row] = await db
 		.insert(capability_requests)
@@ -220,6 +223,9 @@ export async function createRequest(opts: {
 		previous
 	};
 }
+
+/** The longest reason stored, with those of the requests folded into it. */
+const CARRIED_RATIONALE_MAX = 8000;
 
 interface WaitingRequest {
 	id: number;
@@ -310,7 +316,13 @@ function foldWaiting(
 		const names = Object.keys(request.fields).filter(
 			(name) =>
 				!asked.has(name) &&
-				changedSince(opts.capability, { [name]: request.previous[name] }, opts.current).length === 0
+				// This field alone on both sides: a guarded one that only the current
+				// values have would count as changed.
+				changedSince(
+					opts.capability,
+					{ [name]: request.previous[name] },
+					{ [name]: opts.current[name] }
+				).length === 0
 		);
 		for (const name of names) {
 			fold.fields[name] = request.fields[name];

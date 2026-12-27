@@ -10,7 +10,8 @@
 import { CreditHoldError } from '#lib/server/llm/credit-hold.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { inserts, updates, mockGenerate, holds, owner } = vi.hoisted(() => ({
+const { charges, inserts, updates, mockGenerate, holds, owner } = vi.hoisted(() => ({
+	charges: [] as { userId: string; credits: number; failed?: boolean }[],
 	holds: [] as (string | null)[],
 	owner: { user_id: null as string | null },
 	inserts: [] as Record<string, unknown>[],
@@ -75,7 +76,15 @@ vi.mock('#lib/server/account/spend-eligibility.ts', () => ({
 vi.mock('#lib/server/billing/credits.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/billing/credits.ts')>()),
 	getBalance: async () => ({ available: 100 }),
-	chargeCredits: async () => undefined
+	chargeCredits: async (
+		userId: string,
+		credits: number,
+		_operation: string,
+		_description: string,
+		metadata: { failed?: boolean }
+	) => {
+		charges.push({ userId, credits, failed: metadata?.failed });
+	}
 }));
 
 import { createAndGenerateAiChat } from '../utils';
@@ -88,6 +97,7 @@ describe('createAndGenerateAiChat: the record of the call', () => {
 		inserts.length = 0;
 		updates.length = 0;
 		holds.length = 0;
+		charges.length = 0;
 		owner.user_id = null;
 		mockGenerate.mockReset().mockResolvedValue({
 			content: 'short',
@@ -115,6 +125,58 @@ describe('createAndGenerateAiChat: the record of the call', () => {
 			{ charge: false }
 		);
 		expect(holds).toEqual(['u1', null]);
+	});
+
+	describe('the attempts a provider billed and that answered nothing (SEC-010)', () => {
+		const failedAttempts = [
+			{
+				provider: 'groq',
+				model: 'openai/gpt-oss-120b',
+				usage: {
+					inputTokens: 9000,
+					outputTokens: 3000,
+					totalTokens: 12000,
+					cachedInputTokens: 0,
+					reasoningTokens: 0
+				}
+			}
+		];
+
+		it('are charged to the owner and on the row when the call fails', async () => {
+			owner.user_id = 'u1';
+			mockGenerate.mockRejectedValue(Object.assign(new Error('cut off'), { failedAttempts }));
+			await run().catch(() => undefined);
+			expect(charges).toEqual([{ userId: 'u1', credits: expect.any(Number), failed: true }]);
+			expect(updates.find((row) => row.error)).toMatchObject({
+				credits_charged: charges[0].credits
+			});
+		});
+
+		it('are charged beside the answer that came after them', async () => {
+			owner.user_id = 'u1';
+			const answer = await mockGenerate();
+			mockGenerate.mockResolvedValue({ ...answer, failedAttempts });
+			await run();
+			expect(charges.filter((charge) => charge.failed)).toHaveLength(1);
+			expect(updates.find((row) => row.credits_charged)?.credits_charged).toBe(
+				charges.reduce((sum, charge) => sum + charge.credits, 0)
+			);
+		});
+
+		it('cost the owner nothing when the house pays, or when none was billed', async () => {
+			owner.user_id = 'u1';
+			mockGenerate.mockRejectedValueOnce(new Error('503 Service Unavailable'));
+			await run().catch(() => undefined);
+			mockGenerate.mockRejectedValueOnce(Object.assign(new Error('cut off'), { failedAttempts }));
+			await createAndGenerateAiChat(
+				1,
+				'compact_job_description',
+				{ jobDescription: 'A long posting' },
+				undefined,
+				{ charge: false }
+			).catch(() => undefined);
+			expect(charges).toEqual([]);
+		});
 	});
 
 	it('stores the prompt key and the fingerprint of the template that ran', async () => {

@@ -65,6 +65,21 @@ export const documentActions = {
 
 		const formData = await request.formData();
 		const versionSlug = (formData.get('version_slug') as string) || null;
+		// Only a version this profile has: the save below prints it (SEC-006).
+		if (versionSlug) {
+			const version = await db.query.profile_versions.findFirst({
+				where: and(
+					eq(profile_versions.profile_id, profileId),
+					eq(profile_versions.slug, versionSlug)
+				),
+				columns: { id: true }
+			});
+			if (!version) {
+				return fail(400, {
+					error: 'That version is no longer there. Reload the page and pick one.'
+				});
+			}
+		}
 		// One of the two documents, whatever the form carried: the column says
 		// that a record exists, so it never holds anything a reader has to guess at.
 		const typeSent = formData.get('cv_type_sent') === 'cv' ? 'cv' : 'resume';

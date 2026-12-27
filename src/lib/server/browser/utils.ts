@@ -9,6 +9,7 @@
 import { existsSync } from 'fs';
 import { type BrowserContext, chromium } from 'patchright';
 import { config } from '#lib/server/config.ts';
+import { createSlots } from '#lib/server/utils/slots.ts';
 
 // Chrome installation paths to check (Linux)
 const CHROME_PATHS = [
@@ -18,6 +19,19 @@ const CHROME_PATHS = [
 	'/usr/bin/chromium-browser',
 	'/usr/bin/chromium'
 ];
+
+/**
+ * How many browsers run at once in this process; the rest wait (SEC-006). Each
+ * is a few hundred MB, on a machine that also runs the worker and the database.
+ */
+const MAX_BROWSERS = 2;
+const browserSlots = createSlots(MAX_BROWSERS);
+
+/**
+ * How long one browser may keep its slot. A document prints in seconds, so one
+ * still open after this hangs, and would keep everyone after it waiting.
+ */
+const MAX_BROWSER_MS = 5 * 60 * 1000;
 
 export interface BrowserLaunchOptions {
 	headless?: boolean;
@@ -63,8 +77,25 @@ export function findChromeExecutable(): string | undefined {
  * too. Callers only ever see the context, so without this nothing could close
  * the browser, and every CV print, page-fit check and banner left its Chrome
  * running until the container restarted (20 of them, about 1 GB, on dev).
+ *
+ * Waits when `MAX_BROWSERS` are open, so a caller closes the one it has before
+ * it asks for another.
  */
 export async function launchBrowser(options: BrowserLaunchOptions = {}): Promise<BrowserContext> {
+	const release = await browserSlots.take();
+	try {
+		return await openBrowser(options, release);
+	} catch (err) {
+		release();
+		throw err;
+	}
+}
+
+/** The launch itself, in a slot that `release` gives back once Chrome is gone. */
+async function openBrowser(
+	options: BrowserLaunchOptions,
+	release: () => void
+): Promise<BrowserContext> {
 	const executablePath = findChromeExecutable();
 
 	console.log(`🚀 Launching browser...`);
@@ -88,11 +119,21 @@ export async function launchBrowser(options: BrowserLaunchOptions = {}): Promise
 	// Await the browser inside close() itself, so a caller's
 	// `await context.close()` returns once Chrome is gone.
 	const closeContext = context.close.bind(context);
+	const closeBrowser = async () => {
+		clearTimeout(overdue);
+		await browser.close().catch(() => {});
+		release();
+	};
+	const overdue = setTimeout(() => {
+		console.error(`[browser] still open after ${MAX_BROWSER_MS / 60_000} minutes, closing it`);
+		void closeBrowser();
+	}, MAX_BROWSER_MS);
+	overdue.unref();
 	context.close = async (closeOptions) => {
 		try {
 			await closeContext(closeOptions);
 		} finally {
-			await browser.close().catch(() => {});
+			await closeBrowser();
 		}
 	};
 

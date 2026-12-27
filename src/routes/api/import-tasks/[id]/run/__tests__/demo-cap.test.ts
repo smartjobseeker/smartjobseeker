@@ -32,6 +32,11 @@ vi.mock('#lib/server/db/index.ts', () => {
 		}
 	};
 });
+// The lock and what it finds: `import-tasks/task-lock-db.test.ts`.
+vi.mock('#lib/server/import-tasks/task-lock.ts', () => ({
+	lockTask: async () => null,
+	unfinishedRuns: async () => []
+}));
 vi.mock('#lib/server/demo/run-cap.ts', () => ({ takeDemoRun: mocks.take }));
 vi.mock('#lib/server/billing/credits.ts', () => ({
 	getBalance: async () => ({ available: 1000 }),

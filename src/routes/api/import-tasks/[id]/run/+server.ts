@@ -8,6 +8,7 @@ import { removeActiveJob } from '#lib/server/queue/scraper-queue.ts';
 import { cancelWaitingRun } from '#lib/server/import-tasks/cancel-waiting.ts';
 import { startImportRun } from '#lib/server/import-tasks/start-run.ts';
 import {
+	CANCELLED_BEFORE_START,
 	FORCE_STOPPED,
 	requestRunStop,
 	stoppedMessage
@@ -113,7 +114,7 @@ export const DELETE: RequestHandler = async ({ params, locals, url }) => {
 	}
 
 	// Try to remove from queue if waiting
-	if (await cancelWaitingRun(searchTaskId, 'Cancelled before start')) {
+	if (await cancelWaitingRun(searchTaskId, CANCELLED_BEFORE_START)) {
 		return json({ status: 'removed_from_queue' });
 	}
 

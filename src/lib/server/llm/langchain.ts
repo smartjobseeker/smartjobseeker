@@ -21,6 +21,7 @@ import type {
 	ChatMessage,
 	ChatCompletionOptions,
 	CompletionResult,
+	FailedAttempt,
 	TokenUsage,
 	StructuredOutputConfig
 } from './langchain/types.js';
@@ -124,6 +125,12 @@ function refuseSchemaEcho(
 	throw Object.assign(failure, { usage: result.usage });
 }
 
+/** The error with the billed attempts on it, for whoever charges the call. */
+function withFailedAttempts(error: unknown, failedAttempts: FailedAttempt[]): unknown {
+	if (failedAttempts.length === 0 || typeof error !== 'object' || error === null) return error;
+	return Object.assign(error, { failedAttempts });
+}
+
 /**
  * Generate chat completion with token usage tracking.
  * Returns both the content and token usage for credit billing.
@@ -176,6 +183,9 @@ async function completeTracked(
 		throw new LLMQuotaExceededError(error.message, provider || config.llmProvider, model);
 	}
 
+	// Billed and answered nothing. The caller charges for them (failed-attempts.ts).
+	const failedAttempts: FailedAttempt[] = [];
+
 	const attempt = (activeProvider: string | undefined, activeModel: string) =>
 		traceAttempt(
 			{
@@ -193,6 +203,9 @@ async function completeTracked(
 				// Tallied per attempt, failures included: a provider bills a generation
 				// that failed validation, and the retry pays again (llm/spend-limit.ts).
 				const ranOn = activeProvider || config.llmProvider;
+				const noteFailure = (usage: TokenUsage | null | undefined) => {
+					if (usage) failedAttempts.push({ provider: ranOn, model: activeModel, usage });
+				};
 				let result: CompletionResult;
 				try {
 					result = await generateWithLangChain(
@@ -206,17 +219,18 @@ async function completeTracked(
 					);
 				} catch (error) {
 					const usage = (error as { usage?: TokenUsage | null })?.usage;
+					noteFailure(usage);
 					if (usage) await recordSpend(ranOn, activeModel, usage);
 					throw error;
 				}
 				if (result.usage) await recordSpend(ranOn, activeModel, result.usage);
 				if (structuredOutput) {
-					refuseSchemaEcho(
-						result,
-						structuredOutput.name,
-						activeProvider || config.llmProvider,
-						activeModel
-					);
+					try {
+						refuseSchemaEcho(result, structuredOutput.name, ranOn, activeModel);
+					} catch (error) {
+						noteFailure(result.usage);
+						throw error;
+					}
 				}
 				return result;
 			}
@@ -233,17 +247,19 @@ async function completeTracked(
 		});
 	} catch (primaryError) {
 		const fallback = usableFallback(options.fallback, provider || config.llmProvider, model);
-		if (!fallback || !isFallbackEligible(primaryError)) throw primaryError;
+		if (!fallback || !isFallbackEligible(primaryError)) {
+			throw withFailedAttempts(primaryError, failedAttempts);
+		}
 
 		/**
-		 * The primary's failed attempts are not free, and they are not recorded
-		 * anywhere: a provider bills a failed generation like a successful one, but
-		 * `ai_chats` holds one row per call with one provider/model on it, and what
-		 * that row ends up holding is whatever ANSWERED. So a call that failed over
-		 * under-reports by whatever the primary burned. Bounded by how rare a
-		 * failover is, and the alternative — a second row for a call the user made
-		 * once — would corrupt every count that groups by prompt. The log line is
-		 * where that spend is visible.
+		 * The primary's failed attempts are not free: a provider bills a failed
+		 * generation like a successful one, but `ai_chats` holds one row per call
+		 * with one provider/model on it, and what that row ends up holding is
+		 * whatever ANSWERED. So the row of a call that failed over under-reports its
+		 * tokens by whatever the primary burned. A second row for a call the user
+		 * made once would corrupt every count that groups by prompt. The charge for
+		 * them (failed-attempts.ts) and this log line are where that spend is
+		 * visible.
 		 */
 		errorTracker.logWarning('LLM primary failed; trying the fallback provider', {
 			operation: 'generateChatCompletionTracked',
@@ -279,9 +295,10 @@ async function completeTracked(
 					metadata: { fallback: `${fallback.provider}/${fallback.model}` }
 				}
 			);
-			throw primaryError;
+			throw withFailedAttempts(primaryError, failedAttempts);
 		}
 	}
+	if (failedAttempts.length > 0) result = { ...result, failedAttempts };
 
 	// Cache the raw content. Keyed on the model that was ASKED for, including
 	// when the fallback answered: the next identical request asks for the primary

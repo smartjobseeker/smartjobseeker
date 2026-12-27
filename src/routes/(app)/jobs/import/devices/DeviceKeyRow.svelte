@@ -104,7 +104,13 @@
 					<p class="truncate font-medium text-[var(--dash-text)]">
 						{key.name}
 					</p>
-					{#if key.revoked}
+					{#if key.awaits_confirmation}
+						<span
+							class="w-fit rounded-full bg-amber-500/10 px-2 py-0.5 text-xs text-amber-600 dark:text-amber-400"
+						>
+							Waiting for you
+						</span>
+					{:else if key.revoked}
 						<span
 							class="w-fit rounded-full bg-[var(--dash-bg)] px-2 py-0.5 text-xs text-[var(--dash-text-muted)]"
 						>
@@ -220,17 +226,19 @@
 							Rename
 						</button>
 						{#if key.revoked}
-							<button
-								type="button"
-								onclick={() => {
-									keys.activateApiKey(key.id);
-									menuOpenKeyId = null;
-								}}
-								class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--dash-success)] transition-colors hover:bg-[var(--dash-bg)]"
-							>
-								<FontAwesomeIcon icon={faUndo} class="h-3.5 w-3.5" />
-								Re-activate
-							</button>
+							{#if !key.awaits_confirmation}
+								<button
+									type="button"
+									onclick={() => {
+										keys.activateApiKey(key.id);
+										menuOpenKeyId = null;
+									}}
+									class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--dash-success)] transition-colors hover:bg-[var(--dash-bg)]"
+								>
+									<FontAwesomeIcon icon={faUndo} class="h-3.5 w-3.5" />
+									Re-activate
+								</button>
+							{/if}
 							<button
 								type="button"
 								onclick={() => {
@@ -271,6 +279,31 @@
 			</div>
 		</div>
 	</div>
+
+	{#if key.awaits_confirmation}
+		<div class="mt-3 ml-5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+			<p class="text-[var(--dash-text)]">
+				A connected app set up this device. Confirm it only if you asked for it: it gets your
+				searches, and job sites are signed in to as you on it.
+			</p>
+			<div class="mt-2 flex items-center gap-2">
+				<button
+					type="button"
+					onclick={() => keys.activateApiKey(key.id)}
+					class="rounded-md bg-[var(--dash-primary)] px-3 py-1.5 text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
+				>
+					Confirm this device
+				</button>
+				<button
+					type="button"
+					onclick={() => keys.deleteApiKey(key.id)}
+					class="px-3 py-1.5 text-[var(--dash-error)] transition-colors hover:underline"
+				>
+					Not mine, delete it
+				</button>
+			</div>
+		</div>
+	{/if}
 
 	{#if visibleKeyId === key.id && key.key_plain}
 		<div class="mt-2 ml-5">

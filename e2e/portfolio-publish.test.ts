@@ -70,7 +70,7 @@ afterAll(async () => {
 describe('portfolio publishing', () => {
 	it('serves nothing at the public URL before anything is published', async () => {
 		const res = await request(`/p/${profileSlug}/portfolio`, { auth: false });
-		expect(res.status).toBe(401);
+		expect(res.status).toBe(404);
 	});
 
 	it('serves the site once a theme and a version are published', async () => {
@@ -109,6 +109,6 @@ describe('portfolio publishing', () => {
 		expect(down.type).toBe('success');
 
 		const res = await request(`/p/${profileSlug}/portfolio`, { auth: false });
-		expect(res.status).toBe(401);
+		expect(res.status).toBe(404);
 	});
 });

@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({ run: vi.fn(), directives: vi.fn() }));
 vi.mock('#lib/server/db/index.ts', () => ({ dbDirect: {} }));
 vi.mock('#lib/server/ai-chat/job-utils.ts', () => ({ runProfileAiChat: h.run }));
 vi.mock('#lib/server/ai-chat/directives.ts', () => ({ directivesText: h.directives }));
+vi.mock('#lib/server/documents/room.ts', () => ({ withDocumentRoom: vi.fn() }));
 vi.mock('#lib/server/documents/store.ts', () => ({
 	saveExtractedProject: vi.fn(),
 	setProjectSummary: vi.fn()

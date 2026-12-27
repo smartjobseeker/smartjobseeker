@@ -30,7 +30,7 @@ import { db } from '#lib/server/db/index.ts';
 import { asc, eq } from 'drizzle-orm';
 import { application_records, applications } from '#lib/server/db/schema.ts';
 import { getFile } from '#lib/server/files.ts';
-import { extractUpload } from '#lib/server/documents/extract.ts';
+import { extractLimitsWithin, extractUpload } from '#lib/server/documents/extract.ts';
 import { getRecordTypeLabel } from '#lib/application-records.ts';
 import { PRIVATE_DETAIL_CATEGORIES, type StoredDetail } from '#lib/application-details.ts';
 
@@ -381,6 +381,12 @@ interface ExtractableRow {
 }
 
 /**
+ * What an archive attached to an application may unpack to. Far more text than a
+ * prompt takes, and little enough to hold while it is read (SEC-008).
+ */
+const MAX_ATTACHMENT_TEXT_BYTES = 25 * 1024 * 1024;
+
+/**
  * Return a file-backed row's extracted text, extracting and caching it on first
  * use. Terminal states ("extracted"/"skipped") short-circuit; any failure is
  * recorded as "skipped" so it is never retried, and never fails the caller —
@@ -413,7 +419,10 @@ async function ensureExtracted(row: ExtractableRow, cached: string | null): Prom
 	try {
 		const buffer = await getFile(row.file_id);
 		const filename = row.file?.filename_download || 'document';
-		const result = await extractUpload({ filename, bytes: buffer });
+		const result = await extractUpload(
+			{ filename, bytes: buffer },
+			extractLimitsWithin(MAX_ATTACHMENT_TEXT_BYTES)
+		);
 		const text = result.files
 			.map((f) => f.text)
 			.join('\n\n')

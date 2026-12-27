@@ -66,7 +66,7 @@ export async function resolvePortfolioSite(req: PortfolioSiteRequest): Promise<P
 
 	const profile = await getProfileForPublicPage(slug);
 	if (!profile) {
-		throw error(404, `Profile not found: ${slug}`);
+		throw error(404, 'Not found');
 	}
 
 	let access: AccessControlResult = await checkProfileAccess({

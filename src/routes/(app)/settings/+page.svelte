@@ -32,6 +32,8 @@
 	let emailSaved = $state(false);
 	let emailError = $state('');
 	let emailOpen = $state(false);
+	// Asked for on the server too: whoever changes the address has the account.
+	let emailPassword = $state('');
 
 	const originalEmail = page.data.user.email;
 	const emailChanged = $derived(email !== originalEmail);
@@ -149,17 +151,20 @@
 	});
 
 	async function saveEmail() {
-		if (!emailChanged || !email.trim()) return;
+		if (!emailChanged || !email.trim() || !emailPassword) return;
 
 		emailSaving = true;
 		emailError = '';
 		emailSaved = false;
 
 		try {
-			const result = await authClient.changeEmail({
+			// A field of ours beside better-auth's own (auth/signup-gate.ts).
+			const change = {
 				newEmail: email.trim(),
-				callbackURL: '/settings'
-			});
+				callbackURL: '/settings',
+				currentPassword: emailPassword
+			};
+			const result = await authClient.changeEmail(change);
 
 			if (result.error) {
 				emailError = result.error.message || 'Failed to update email';
@@ -167,6 +172,7 @@
 			}
 
 			emailSaved = true;
+			emailPassword = '';
 			setTimeout(() => (emailSaved = false), 5000);
 		} catch {
 			emailError = 'Network error, please try again';
@@ -253,6 +259,23 @@
 						</p>
 					</div>
 
+					<div>
+						<label
+							for="email-password"
+							class="mb-1.5 block text-sm font-medium text-[var(--dash-text)]"
+						>
+							Current password
+						</label>
+						<input
+							type="password"
+							id="email-password"
+							bind:value={emailPassword}
+							autocomplete="current-password"
+							class="w-full max-w-sm rounded-md border border-[var(--dash-border-input)] bg-[var(--dash-card)] px-3 py-2 text-sm text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:outline-none"
+							style="--tw-ring-color: var(--dash-primary);"
+						/>
+					</div>
+
 					{#if emailError}
 						<p class="text-sm" style="color: var(--dash-error);">{emailError}</p>
 					{/if}
@@ -268,7 +291,7 @@
 						<button
 							type="button"
 							onclick={saveEmail}
-							disabled={emailSaving || !emailChanged || !email.trim()}
+							disabled={emailSaving || !emailChanged || !email.trim() || !emailPassword}
 							class="flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm font-medium text-white transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
 						>
 							{#if emailSaving}
@@ -286,6 +309,7 @@
 							onclick={() => {
 								emailOpen = false;
 								email = originalEmail;
+								emailPassword = '';
 								emailError = '';
 							}}
 							class="px-4 py-2 text-sm font-medium text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"

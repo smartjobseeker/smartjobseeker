@@ -58,7 +58,11 @@ export interface SafeUnzipResult {
 }
 
 export class SafeUnzipError extends Error {
-	constructor(message: string) {
+	constructor(
+		message: string,
+		/** Set when the archive holds more than `maxTotalUncompressed`. */
+		readonly tooLarge = false
+	) {
 		super(message);
 		this.name = 'SafeUnzipError';
 	}
@@ -243,7 +247,10 @@ export async function safeUnzip(
 
 	const skip = (path: string, reason: SkipReason) => skipped.push({ path, reason });
 	const tooLargeInTotal = () =>
-		new SafeUnzipError('Archive exceeds the maximum total uncompressed size (possible zip bomb).');
+		new SafeUnzipError(
+			'Archive exceeds the maximum total uncompressed size (possible zip bomb).',
+			true
+		);
 
 	// JSZip.files preserves central-directory order; iterate deterministically.
 	for (const rawName of Object.keys(zip.files)) {

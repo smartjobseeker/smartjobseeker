@@ -307,6 +307,9 @@
 					style="--tw-ring-color: var(--dash-primary);"
 				/>
 			</div>
+			<p class="text-sm text-[var(--dash-text-muted)]">
+				Turning this on signs you out everywhere else.
+			</p>
 			{#if error}
 				<p class="text-sm" style="color: var(--dash-error);">{error}</p>
 			{/if}

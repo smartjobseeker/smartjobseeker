@@ -1,7 +1,7 @@
 /** The live view says why the server ended it, which noVNC itself does not pass on. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { VIEW_TAKEN_BACK } from './close-codes';
+import { VIEW_EXPIRED, VIEW_TAKEN_BACK } from './close-codes';
 
 class FakeSocket extends EventTarget {
 	static last: FakeSocket;
@@ -48,6 +48,16 @@ it.each([
 	FakeSocket.last.dispatchEvent(Object.assign(new Event('close'), { code }));
 	clients[0].dispatchEvent(new CustomEvent('disconnect', { detail: { clean: false } }));
 	await screen.findByText(text);
+});
+
+it('asks for a new view by itself when this one was open as long as one may be', async () => {
+	const onreconnect = vi.fn();
+	render(VncView, { props: { url: 'ws://device/view', password: 'x', onreconnect } });
+	await waitFor(() => expect(clients).toHaveLength(1));
+	FakeSocket.last.dispatchEvent(Object.assign(new Event('close'), { code: VIEW_EXPIRED }));
+	clients[0].dispatchEvent(new CustomEvent('disconnect', { detail: { clean: true } }));
+	expect(onreconnect).toHaveBeenCalledOnce();
+	expect(screen.queryByRole('button', { name: 'Reconnect' })).toBeNull();
 });
 
 it('offers Paste above the picture once connected, and sends the clipboard', async () => {

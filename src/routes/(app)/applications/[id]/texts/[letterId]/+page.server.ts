@@ -7,6 +7,7 @@ import { application_letters, applications } from '#lib/server/db/schema.ts';
 import { getSelectedProfileId } from '../../../../profile/utils';
 import {
 	recordVersion,
+	VERSION_CHARS_MAX,
 	LETTER_VERSIONS,
 	type VersionSource
 } from '#lib/server/ai-chat/entity-versions.ts';
@@ -92,6 +93,9 @@ export const actions: Actions = {
 		const source = (formData.get('source') as string) || 'manual_edit';
 
 		if (!letterType) return fail(400, { error: 'Letter type is required' });
+		if (content && content.length > VERSION_CHARS_MAX) {
+			return fail(400, { error: `A text can have ${VERSION_CHARS_MAX} characters.` });
+		}
 
 		const [newLetter] = await db
 			.insert(application_letters)

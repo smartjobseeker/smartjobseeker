@@ -18,7 +18,7 @@ import {
 	SHAREE_MAX_RUNS_PER_DAY
 } from '#lib/server/device-rate-budget.ts';
 
-// db.select(...).from(...).innerJoin(...)[.innerJoin(...)].where(...)[.orderBy(...)]
+// db.select(...).from(...).leftJoin(...).where(...)[.orderBy(...)]
 // resolves to the next queued result array. One queued entry is consumed per
 // db.select() call (device query first, then the optional sharee query).
 let selectResults: unknown[][] = [];
@@ -28,7 +28,7 @@ let wheres: string[] = [];
 function makeChain() {
 	const result = selectResults.shift() ?? [];
 	const chain: Record<string, unknown> = {};
-	for (const m of ['from', 'innerJoin', 'where', 'orderBy']) {
+	for (const m of ['from', 'leftJoin', 'where', 'orderBy']) {
 		chain[m] = () => chain;
 	}
 	chain.where = (where: SQL) => {

@@ -51,9 +51,19 @@ describe('validateToken', () => {
 			visit_limit: null,
 			visit_count: 0
 		});
+		mockFindFirstVersion.mockResolvedValue({ profile_id: 1 });
 		const result = await validateToken('some-token', 1);
 		expect(result.valid).toBe(false);
+		expect(result.known).toBe(true);
 		expect(result.error).toBe('Access token is no longer valid');
+	});
+
+	it('knows a disabled link only at the profile it was made for (SEC-031)', async () => {
+		mockFindFirstToken.mockResolvedValue({ id: 1, status: 'draft', profile_version: 10 });
+		mockFindFirstVersion.mockResolvedValue({ profile_id: 999 });
+		const result = await validateToken('some-token', 1);
+		expect(result.valid).toBe(false);
+		expect(result.known).toBeUndefined();
 	});
 
 	it("returns invalid when profile version doesn't match profile", async () => {

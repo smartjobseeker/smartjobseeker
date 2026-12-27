@@ -1,12 +1,17 @@
 /**
  * Import event logging — writes to import_logs DB table.
  * Used by the resume parse endpoint and the diff apply action.
+ *
+ * The line it also prints names the user by id alone: the address and the
+ * file's name, often a person's, are in the table, which goes with the account
+ * (SEC-017).
  */
 
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { import_logs } from '#lib/server/db/schema.ts';
 import type { ResumeData } from '#lib/server/resume/types.ts';
 import type { DiffApplyPayload } from '#lib/server/resume/apply-diff.ts';
+import { withoutQuotedAnswer } from './monitoring/quoted-answers';
 
 type User = { id: string; email?: string | null };
 
@@ -104,7 +109,7 @@ export async function logImportEvent<E extends keyof EventMap>(
 			const sections = summariseSections(parsedData);
 			const docType = detectDocType(parsedData);
 			console.log(
-				`[Import] Parse: user=${user.email || user.id} file="${fileName}" format=${fileFormat} type=${docType} sections=${JSON.stringify(sections)}`
+				`[Import] Parse: user=${user.id} format=${fileFormat} type=${docType} sections=${JSON.stringify(sections)}`
 			);
 			await db.insert(import_logs).values({
 				user_id: user.id,
@@ -120,7 +125,7 @@ export async function logImportEvent<E extends keyof EventMap>(
 		} else if (event === 'parse_error') {
 			const { fileName, fileFormat, error, fileId } = opts as ParseErrorOpts;
 			console.error(
-				`[Import] Parse failed: user=${user.email || user.id} file="${fileName}" format=${fileFormat} error="${error}"`
+				`[Import] Parse failed: user=${user.id} format=${fileFormat} error="${withoutQuotedAnswer(error)}"`
 			);
 			await db.insert(import_logs).values({
 				user_id: user.id,
@@ -135,7 +140,7 @@ export async function logImportEvent<E extends keyof EventMap>(
 			const { profileId, payload } = opts as ApplyOpts;
 			const changes = summariseChanges(payload);
 			console.log(
-				`[Import] Apply: user=${user.email || user.id} profile=${profileId} changes=${JSON.stringify(changes)}`
+				`[Import] Apply: user=${user.id} profile=${profileId} changes=${JSON.stringify(changes)}`
 			);
 			await db.insert(import_logs).values({
 				user_id: user.id,
@@ -147,7 +152,7 @@ export async function logImportEvent<E extends keyof EventMap>(
 		} else if (event === 'apply_error') {
 			const { profileId, error } = opts as ApplyErrorOpts;
 			console.error(
-				`[Import] Apply failed: user=${user.email || user.id} profile=${profileId} error="${error}"`
+				`[Import] Apply failed: user=${user.id} profile=${profileId} error="${withoutQuotedAnswer(error)}"`
 			);
 			await db.insert(import_logs).values({
 				user_id: user.id,

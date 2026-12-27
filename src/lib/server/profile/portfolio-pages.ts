@@ -12,6 +12,7 @@
 
 import { siteLists, type Row, type SiteLists } from '#lib/components/PortfolioSite/site-lists.ts';
 import { lineSkills } from '#lib/components/PortfolioSite/key-skills.ts';
+import { withoutTags } from '#lib/server/profile/without-tags.ts';
 
 /**
  * Highlights the public page prints: the Services box beside the About me.
@@ -20,7 +21,7 @@ import { lineSkills } from '#lib/components/PortfolioSite/key-skills.ts';
 const HOME_HIGHLIGHT_TYPES = new Set(['contact_for']);
 
 /** Role columns a featured project needs from its role on the public page. */
-const ROLE_COLUMNS = ['id', 'name', 'sort', 'tags', 'logo_id'] as const;
+const ROLE_COLUMNS = ['id', 'name', 'sort', 'logo_id'] as const;
 
 /**
  * What a featured role adds to those for its own slide (work-slides.ts
@@ -44,8 +45,7 @@ const pick = (row: Row, columns: readonly string[]): Row =>
 
 /**
  * A list under a featured entry as the site shows it: only the rows its filter
- * keeps, each cut to its text and what the filter reads (id and tags), so the
- * page decides the same from what is left. The slide prints only what the
+ * keeps, each cut to its id and its text. The slide prints only what the
  * filter keeps, but a row it drops would still be in the page's data, and a
  * row is switched off the site precisely to keep it off the public page.
  */
@@ -55,24 +55,22 @@ function shownRows(
 	entity: string | undefined,
 	text: 'description' | 'name'
 ): Row[] {
-	return show(rows, entity).map((row) => ({ id: row.id, [text]: row[text], tags: row.tags }));
+	return show(rows, entity).map((row) => ({ id: row.id, [text]: row[text] }));
 }
 
 /**
  * The Skills as far as the Key skills box reads them (key-skills.ts): each
  * group the site shows, with only the skills its line names. A group keeps its
- * icon and what the filter reads, a skill its name as well, and the group's
- * heading, the other skills and their levels stay on the server.
+ * icon and a skill its name; the group's heading, the other skills and their
+ * levels stay on the server.
  */
 function keySkillGroups(skillCategories: SiteLists['skillCategories']): Row[] {
 	return skillCategories.map((group) => ({
 		id: group.id,
-		tags: group.tags,
 		fa_icon: group.fa_icon,
 		tech_skills: lineSkills(group).map((skill) => ({
 			id: skill.id,
-			name: skill.name,
-			tags: skill.tags
+			name: skill.name
 		}))
 	}));
 }
@@ -83,13 +81,12 @@ function keySkillGroups(skillCategories: SiteLists['skillCategories']): Row[] {
  * skills box names, and nothing else of the career.
  *
  * A featured project keeps its whole row, since the public page prints it in
- * full. Its role keeps only what that needs (its name and logo) and what the
- * site's filter reads (id and tags), so the page decides what shows exactly as
- * it would have from the whole tree; the role's achievements, technologies,
- * summary and other projects stay on the server. A featured role is printed
+ * full. Its role keeps only what that needs (its name and logo); the role's
+ * achievements, technologies, summary and other projects stay on the server. A featured role is printed
  * itself, so it keeps what its slide prints as well, and still none of the
  * projects nobody featured. Whatever a featured entry has switched off the
- * site (an achievement, a technology) stays on the server too. Takes the tree
+ * site (an achievement, a technology) stays on the server too, and so do the
+ * tags that decided it (`withoutTags`). Takes the tree
  * `pageProfile` returned, after the overlays, and `versionId` is the version
  * it renders.
  */
@@ -135,7 +132,7 @@ export function homePageProfile<T extends Row>(page: T, versionId: number | null
 		})
 		.filter((role) => featuredRoles.has(role.id) || role.work_experience_projects.length > 0);
 
-	return {
+	return withoutTags({
 		...page,
 		summary: null,
 		work_experiences: roles,
@@ -145,12 +142,15 @@ export function homePageProfile<T extends Row>(page: T, versionId: number | null
 				...p,
 				side_project_technologies: shownRows(show, p.side_project_technologies, undefined, 'name')
 			})),
-		highlights: ((page.highlights ?? []) as Row[]).filter((h) => HOME_HIGHLIGHT_TYPES.has(h.type)),
+		highlights: show(page.highlights as Row[] | undefined).filter((h) =>
+			HOME_HIGHLIGHT_TYPES.has(h.type)
+		),
+		references: show(page.references as Row[] | undefined),
 		tech_skill_categories: keySkillGroups(skillCategories),
 		educations: [],
 		certificates: [],
 		languages: []
-	};
+	});
 }
 
 /**
@@ -161,7 +161,8 @@ export function homePageProfile<T extends Row>(page: T, versionId: number | null
  * by list and with the entity it names for each, made on the server first.
  * The page makes the same choices again from what is left, so it prints what
  * it printed; a row switched off the site, or tagged for another version, is
- * no longer in the page's data for anyone who opens its source.
+ * no longer in the page's data for anyone who opens its source, nor are the
+ * tags, which name the owner's other versions (`withoutTags`).
  *
  * A side project's achievements are not filtered here because the layouts
  * print them all. A list a layout starts filtering has to be added here.
@@ -169,7 +170,7 @@ export function homePageProfile<T extends Row>(page: T, versionId: number | null
  */
 export function sitePageProfile<T extends Row>(page: T, versionId: number | null): T {
 	const { show } = siteLists(page, versionId);
-	return {
+	return withoutTags({
 		...page,
 		work_experiences: show(page.work_experiences as Row[] | undefined, 'work_experience').map(
 			(role) => ({
@@ -196,7 +197,7 @@ export function sitePageProfile<T extends Row>(page: T, versionId: number | null
 		languages: show(page.languages as Row[] | undefined),
 		references: show(page.references as Row[] | undefined),
 		highlights: show(page.highlights as Row[] | undefined)
-	};
+	});
 }
 
 /**

@@ -32,8 +32,9 @@ import {
 } from '../requests';
 import { dispositionFor, isUnchanged, tierForWrite } from '../tiers';
 import { pageFor, sectionFor } from '../tools';
+import { holdWrite } from '../writes-under-way';
 import type { VerifiedMcpKey } from '../keys';
-import { type Args, argInt, type ToolResult, fail, ok } from './result';
+import { absoluteUrl, type Args, argInt, type ToolResult, fail, ok } from './result';
 
 /* ------------------------------------------------------------------ *
  * Writes
@@ -225,10 +226,32 @@ export interface Wording {
 	short: Record<string, string>;
 }
 
+/** The longest "why". It is kept with the request and read back on every list of them. */
+const RATIONALE_MAX = 2000;
+
+/** How many requests may wait on one profile: more than anyone would read through. */
+const MAX_WAITING_REQUESTS = 100;
+
 export async function runWrite(
 	capability: Capability,
 	args: Args,
 	key: VerifiedMcpKey,
+	wording?: Wording
+): Promise<ToolResult> {
+	const place = holdWrite(key.profileId);
+	try {
+		return await writeOrAsk(capability, args, key, place.others, wording);
+	} finally {
+		place.release();
+	}
+}
+
+async function writeOrAsk(
+	capability: Capability,
+	args: Args,
+	key: VerifiedMcpKey,
+	/** Writes on this profile that were under way when this one came in. */
+	othersUnderWay: number,
 	wording?: Wording
 ): Promise<ToolResult> {
 	const actor: CapabilityActor = { profileId: key.profileId, isStaff: false };
@@ -313,13 +336,19 @@ export async function runWrite(
 	if (!rationale) {
 		return fail('rationale is required — the applicant reads it when deciding.');
 	}
+	if (rationale.length > RATIONALE_MAX) {
+		return fail(
+			`rationale is ${rationale.length} characters, and at most ${RATIONALE_MAX} are kept. ` +
+				`Say in a few sentences why.`
+		);
+	}
 
 	const alreadyWritten = await recentDirectWrites(key.profileId);
 	const decision = tierForWrite({
 		capability,
 		current,
 		fields,
-		recentDirectWrites: alreadyWritten
+		recentDirectWrites: alreadyWritten + othersUnderWay
 	});
 	const disposition = dispositionFor(decision.tier, key.scope);
 
@@ -340,6 +369,12 @@ export async function runWrite(
 	);
 
 	if (disposition === 'request') {
+		if ((await countRequests(key.profileId, ['pending'])) >= MAX_WAITING_REQUESTS) {
+			return fail(
+				`${MAX_WAITING_REQUESTS} changes already wait for the applicant, so no more can be ` +
+					`asked for now. They decide on them at ${absoluteUrl('/data/ai-changes')}. Tell them so.`
+			);
+		}
 		let image: Record<string, unknown>;
 		try {
 			image = def.beforeImage

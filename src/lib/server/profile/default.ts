@@ -163,8 +163,10 @@ const PROFILE_INCLUDE = {
 			// free — see components/ProfileDisplay/profile-filter.ts.
 			overrides: true
 		},
-		orderBy: asc(profile_versions.sort),
-		where: eq(profile_versions.status, 'published')
+		// Every version, whatever its `status`: nothing in the app sets one from
+		// draft to published, and a version missing here is a public page that
+		// doesn't know what its owner hid on it (SEC-005).
+		orderBy: asc(profile_versions.sort)
 	}
 } as const;
 

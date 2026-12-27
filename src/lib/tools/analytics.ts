@@ -1,4 +1,5 @@
 import { browser } from '$app/env';
+import { hasTokenPath, withoutAddressSecrets } from '#lib/monitoring/address-secrets.ts';
 import { getWindowVariable } from './window';
 
 /**
@@ -84,4 +85,38 @@ export function identify(data: IdentifyData): void {
 	enqueue((umami) => {
 		if (typeof umami.identify === 'function') umami.identify(data);
 	});
+}
+
+/**
+ * Whether a visit to this page may be counted. Not where the address is what opens
+ * it (a share link, an invitation): the statistics would keep it (SEC-015).
+ */
+export function countsVisit(
+	routeId: string | null,
+	url: { searchParams: Pick<URLSearchParams, 'has'> }
+): boolean {
+	return !routeId?.includes('[token]') && !url.searchParams.has('t');
+}
+
+type StatisticsPayload = { url?: string; referrer?: string };
+
+/** The address with only the part of its query that names a campaign. */
+function countedAddress(address: string): string {
+	const query = new URLSearchParams(address.split('#')[0].split('?')[1] ?? '');
+	for (const name of [...query.keys()]) if (!name.startsWith('utm_')) query.delete(name);
+	return withoutAddressSecrets(address.split(/[?#]/)[0]) + (query.size ? `?${query}` : '');
+}
+
+/**
+ * What the script passes everything it is about to send through. A query can hold a
+ * token too (an invitation's, a password reset's), and somebody can go on to a page
+ * `countsVisit` leaves out without the script loading again. Null sends nothing.
+ */
+export function countedPayload<T extends StatisticsPayload>(_type: string, payload: T): T | null {
+	if (payload.url && hasTokenPath(payload.url)) return null;
+	return {
+		...payload,
+		...(payload.url && { url: countedAddress(payload.url) }),
+		...(payload.referrer && { referrer: countedAddress(payload.referrer) })
+	};
 }

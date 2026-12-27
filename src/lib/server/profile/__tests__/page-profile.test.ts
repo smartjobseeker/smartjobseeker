@@ -9,6 +9,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { getTableColumns } from 'drizzle-orm';
+import { createProfileFilter } from '#lib/components/ProfileDisplay/profile-filter.ts';
 import { profiles } from '#lib/server/db/schema.ts';
 
 vi.mock('#lib/server/db/index.ts', () => ({
@@ -16,7 +17,7 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: {}
 }));
 
-const { PAGE_PROFILE_COLUMNS, PRIVATE_PROFILE_COLUMNS, pageProfile } =
+const { PAGE_PROFILE_COLUMNS, PORTFOLIO_PROFILE_COLUMNS, PRIVATE_PROFILE_COLUMNS, pageProfile } =
 	await import('../page-profile');
 
 /** A version as getProfileByIdentifier loads it. */
@@ -238,5 +239,88 @@ describe('pageProfile for a document', () => {
 		expect(original.work_experiences).toHaveLength(3);
 		expect(original.work_experiences[0].work_experience_achievements).toHaveLength(3);
 		expect(original.highlights).toHaveLength(1);
+	});
+});
+
+/** The columns, which the renderers hide by the same toggles and the page still carried. */
+describe('the contact details a page carries (SEC-012)', () => {
+	const CONTACT = {
+		email_address: 'alex@example.com',
+		phone_number: '+31 6 0000 0000',
+		location: 'Utrecht',
+		location_url: 'https://maps.example.com/utrecht',
+		location_timezone: 'CET',
+		country_code: 'NL',
+		personal_website: 'https://alex.example.com',
+		linkedin_profile: 'https://linkedin.example.com/alex',
+		github_profile: 'https://github.example.com/alex',
+		nationality: 'Dutch'
+	};
+	const withToggles = (base: string[], own: string[]) => ({
+		...tree(),
+		...CONTACT,
+		profile_versions: [
+			version(10, 'fullstack', 'Full-stack', [], { toggles: base }),
+			version(11, 'app-92', 'Tailored', [10], { toggles: own })
+		]
+	});
+
+	it('are on a document as far as its version shows them', () => {
+		const page = pageProfile(
+			withToggles(['hide:phone', 'hide:location'], ['hide:github']),
+			11,
+			null,
+			'cv'
+		);
+		expect(page).toMatchObject({
+			email_address: CONTACT.email_address,
+			personal_website: CONTACT.personal_website,
+			linkedin_profile: CONTACT.linkedin_profile,
+			phone_number: null,
+			location: null,
+			location_url: null,
+			location_timezone: null,
+			country_code: null,
+			github_profile: null
+		});
+	});
+
+	it('include the nationality only where a version prints it', () => {
+		expect(pageProfile(withToggles([], []), 11, null, 'cv').nationality).toBeNull();
+		expect(pageProfile(withToggles([], []), null, null, 'cv').nationality).toBeNull();
+		expect(pageProfile(withToggles(['nationality'], []), 11, null, 'cv').nationality).toBe('Dutch');
+	});
+
+	it('are on a portfolio page only where the site prints them', () => {
+		const page = pageProfile(withToggles([], []), 11) as Record<string, unknown>;
+		expect(page.email_address).toBe(CONTACT.email_address);
+		for (const column of PAGE_PROFILE_COLUMNS) {
+			if (!PORTFOLIO_PROFILE_COLUMNS.includes(column)) expect(page[column] ?? null).toBeNull();
+		}
+		expect(page.nationality).toBeNull();
+		expect(page.location_timezone).toBeNull();
+	});
+});
+
+describe('the tags on a document’s rows (SEC-012)', () => {
+	it('stay on the server, and the same rows print without them', () => {
+		const tagged = {
+			...tree(),
+			work_experiences: [
+				{
+					id: 3,
+					name: 'Acme',
+					tags: ['fullstack', 'app-92'],
+					start_date: new Date(0),
+					work_experience_projects: [{ id: 4, name: 'Billing', tags: ['app-92'] }]
+				}
+			]
+		};
+		const page = pageProfile(tagged, 11, null, 'resume');
+		expect(JSON.stringify(page.work_experiences)).not.toContain('tags');
+		expect(page.work_experiences[0].start_date).toEqual(new Date(0));
+		const { filterOnTags } = createProfileFilter(page.profile_versions, 'resume', 11, '');
+		expect(filterOnTags(page.work_experiences)).toHaveLength(1);
+		expect(page.work_experiences[0].work_experience_projects).toEqual([{ id: 4, name: 'Billing' }]);
 	});
 });

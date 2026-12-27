@@ -21,7 +21,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { profile_document_files, profile_document_projects } from '#lib/server/db/schema.ts';
 import { parseIntParam, requireAuth, requireProfileAccess } from '#lib/server/utils/api-helpers.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
-import { requireDocumentQuota } from '#lib/server/billing/require-document-quota.ts';
+import { withDocumentRoom } from '#lib/server/documents/room.ts';
 import {
 	deriveNoteTitle,
 	DocumentExtractError,
@@ -71,7 +71,7 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 	const docId = parseIntParam(params.docId, 'document');
 	await requireProfileAccess(profileId, user.id);
 
-	const note = await requireNote(docId, profileId);
+	await requireNote(docId, profileId);
 	const body = await request.json().catch(() => null);
 	const text = typeof body?.text === 'string' ? body.text : '';
 	const givenTitle = typeof body?.title === 'string' ? body.title : null;
@@ -85,12 +85,16 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 		throw err;
 	}
 
-	// Only growth is chargeable against the quota; a shorter note frees space.
-	await requireDocumentQuota(user.id, Math.max(0, extracted.totalBytes - note.total_bytes), 0);
 	// Affordability floor; the per-token charge happens inside summarizeProject.
 	await requireCredits(user.id, 3);
 
-	await replaceNoteContent(docId, title, extracted);
+	// Only growth is chargeable against the quota; a shorter note frees space.
+	// Against the note as it is by then, or edits at once each claim the same room.
+	const growth = async () => {
+		const now = await requireNote(docId, profileId);
+		return Math.max(0, extracted.totalBytes - now.total_bytes);
+	};
+	await withDocumentRoom(user.id, growth, 0, () => replaceNoteContent(docId, title, extracted));
 
 	// Re-summarize, best-effort — the edit is saved either way, and stale
 	// reference notes are visibly stale next to text that no longer says that.

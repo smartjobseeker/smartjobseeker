@@ -13,6 +13,7 @@ import { chargeCredits, tokensToCost } from '#lib/server/billing/credits.ts';
 import { estimateProviderCostUsd } from '#lib/server/billing/provider-costs.ts';
 import { config } from '#lib/server/config.ts';
 import { errorTracker } from '#lib/server/monitoring/error-tracker.ts';
+import { chargeFailedAttempts } from './failed-attempts';
 import {
 	completionOutput,
 	generateChatCompletionTracked,
@@ -30,10 +31,11 @@ import {
  *
  * The charge is made as soon as the call returns and before its output is
  * parsed, as the resume parser does: the provider bills an answer the caller
- * then rejects exactly like one it keeps. A call that throws charges nothing,
- * as in `createAndGenerateAiChat`, and neither does a response-cache hit, which
- * spent nothing. A charge that fails is logged, never thrown: the work is done
- * by then, and losing it over a ledger write helps nobody.
+ * then rejects exactly like one it keeps. The attempts that failed before the
+ * answer, or instead of one, are charged too when they reported what they used
+ * (failed-attempts.ts). A response-cache hit spent nothing and charges nothing.
+ * A charge that fails is logged, never thrown: the work is done by then, and
+ * losing it over a ledger write helps nobody.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as generateChatCompletion
 export async function generateChatCompletionCharged<T = any>(
@@ -53,7 +55,14 @@ export async function generateChatCompletionCharged(
 	messages: ChatMessage[],
 	options: ChatCompletionOptions = {}
 ): Promise<string> {
-	const result = await generateChatCompletionTracked(messages, options);
+	let result: CompletionResult;
+	try {
+		result = await generateChatCompletionTracked(messages, options);
+	} catch (error) {
+		await chargeFailedAttempts(userId, error, options.promptKey);
+		throw error;
+	}
+	await chargeFailedAttempts(userId, result, options.promptKey);
 	if (userId) await chargeCompletion(userId, result, options);
 	return completionOutput(result, options);
 }

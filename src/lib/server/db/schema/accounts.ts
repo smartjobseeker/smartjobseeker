@@ -326,6 +326,13 @@ export const api_keys = pgTable(
 		last_used: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
 		revoked: boolean().default(false).notNull(),
 		/**
+		 * Set on a device a connected app set up, until its owner confirms it on
+		 * My Devices. Such a key is `revoked` as well, so everything that turns
+		 * a revoked device away turns this one away too: this column only says
+		 * why, and lets the page ask.
+		 */
+		awaits_confirmation: boolean().default(false).notNull(),
+		/**
 		 * The key itself, AES-256-GCM encrypted (see auth/crypto.ts).
 		 *
 		 * Stored at all — unlike a password — because this is a DEVICE key: it gets

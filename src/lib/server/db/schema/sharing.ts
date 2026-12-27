@@ -14,7 +14,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { users, api_keys } from './accounts';
-import { platform_credentials } from './scraping';
+import { platform_credentials, search_task_runs } from './scraping';
 
 /**
  * Cross-user credential sharing. Owner = platform_credentials.user_id;
@@ -79,6 +79,45 @@ export const device_shares = pgTable(
 			foreignColumns: [api_keys.id],
 			name: 'device_shares_api_key_id_fkey'
 		}).onDelete('cascade')
+	]
+);
+
+/**
+ * The runs a device was given in the last day, for its limits
+ * (device-rate-budget.ts). A row of its own beside the run's, because the run
+ * goes with its task: counted from those, a person a device is shared with got
+ * their runs back by deleting the task (SEC-074). `run_id` is null from then on.
+ */
+export const device_runs = pgTable(
+	'device_runs',
+	{
+		id: serial().primaryKey().notNull(),
+		api_key_id: integer().notNull(),
+		// Whose task it was. Null for a profile without an account.
+		user_id: text(),
+		run_id: integer(),
+		// As the run's own: the moment it is planned for, when it waits its turn.
+		started_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }).notNull()
+	},
+	(table) => [
+		index('device_runs_api_key_id_started_at_idx').on(table.api_key_id, table.started_at),
+		index('device_runs_run_id_idx').on(table.run_id),
+		index('device_runs_user_id_idx').on(table.user_id),
+		foreignKey({
+			columns: [table.api_key_id],
+			foreignColumns: [api_keys.id],
+			name: 'device_runs_api_key_id_fkey'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.user_id],
+			foreignColumns: [users.id],
+			name: 'device_runs_user_id_fkey'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.run_id],
+			foreignColumns: [search_task_runs.id],
+			name: 'device_runs_run_id_fkey'
+		}).onDelete('set null')
 	]
 );
 

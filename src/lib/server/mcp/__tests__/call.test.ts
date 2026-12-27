@@ -1634,9 +1634,58 @@ describe('tier 2 — nothing is written', () => {
 		expect(executeCapability).not.toHaveBeenCalled();
 		expect(result.structuredContent?.applied).toBe(false);
 	});
+
+	it('counts the writes sent at the same moment, which are in no log yet', async () => {
+		// Every one of them reads the same count: 18 of the 20 there may be.
+		recentDirectWrites.mockResolvedValue(18);
+
+		const results = await Promise.all(
+			['Spanish', 'German', 'French', 'Greek', 'Czech'].map((name) =>
+				callTool(
+					'add_language',
+					{ profile_id: 12, 'language.name': name, rationale: 'They said so.' },
+					KEY
+				)
+			)
+		);
+
+		expect(results.filter((r) => r.structuredContent?.applied)).toHaveLength(2);
+		expect(executeCapability).toHaveBeenCalledTimes(2);
+
+		// And they are let go again when they are done.
+		const next = await callTool(
+			'add_language',
+			{ profile_id: 12, 'language.name': 'Danish', rationale: 'They said so.' },
+			KEY
+		);
+		expect(next.structuredContent?.applied).toBe(true);
+	});
+
+	it('takes no more requests once a hundred wait', async () => {
+		countRequests.mockResolvedValue(100);
+		const result = await callTool(
+			'add_language',
+			{ profile_id: 12, 'language.name': 'Spanish', rationale: 'They said so.' },
+			withScope('propose')
+		);
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain('/data/ai-changes');
+		expect(createRequest).not.toHaveBeenCalled();
+	});
 });
 
 describe('refusals the agent can act on', () => {
+	it('refuses a rationale longer than anyone reads', async () => {
+		const result = await callTool(
+			'add_language',
+			{ profile_id: 12, 'language.name': 'Spanish', rationale: 'x'.repeat(2001) },
+			KEY
+		);
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain('2000');
+		expect(executeCapability).not.toHaveBeenCalled();
+	});
+
 	it('says which fields exist when none were recognised', async () => {
 		const result = await callTool(
 			'edit_work_experience',
@@ -2944,6 +2993,14 @@ describe('list_devices', () => {
 	});
 });
 
+describe('list_devices', () => {
+	it('is refused to a read-only key that names it anyway', async () => {
+		const result = await callTool('list_devices', { profile_id: 12 }, withScope('read'));
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain('read-only');
+	});
+});
+
 describe('request_upload', () => {
 	const ask = (args: Record<string, unknown>, key: Parameters<typeof callTool>[2] = KEY) =>
 		callTool('request_upload', { profile_id: 12, ...args }, key);
@@ -2972,6 +3029,20 @@ describe('request_upload', () => {
 		const none = await ask({ kind: 'image', filename: 'home.png' });
 		expect(none.isError).toBe(true);
 		expect(none.content[0].text).toContain('activity_file, picture, jobs');
+	});
+
+	it('hands a key that asks first only the link for job postings', async () => {
+		const asks = withScope('propose');
+		const picture = await ask({ kind: 'picture', filename: 'home.png' }, asks);
+		const file = await ask(
+			{ kind: 'activity_file', filename: 'offer.pdf', application_id: 1, record_id: 2 },
+			asks
+		);
+		for (const refused of [picture, file]) {
+			expect(refused.isError).toBe(true);
+			expect(refused.content[0].text).toContain('Add things directly');
+		}
+		expect((await ask({ kind: 'jobs', filename: 'jobs.csv' }, asks)).isError).toBeFalsy();
 	});
 
 	it('is refused to a read-only key', async () => {

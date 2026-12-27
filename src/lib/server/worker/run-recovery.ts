@@ -144,17 +144,21 @@ const STOPPING_CHECK_INTERVAL_MS = 60 * 1000; // check every 60s
  */
 export async function recoverStoppingRuns(): Promise<void> {
 	try {
-		const stuckStoppingRuns = await db.query.search_task_runs.findMany({
-			where: and(
-				eq(search_task_runs.status, 'stopping'),
-				lt(search_task_runs.started_at, new Date(Date.now() - STOPPING_TIMEOUT_MS))
-			),
+		const stoppingRuns = await db.query.search_task_runs.findMany({
+			where: eq(search_task_runs.status, 'stopping'),
 			with: {
 				search_task: {
-					columns: { id: true }
+					columns: { id: true, date_updated: true }
 				}
 			}
 		});
+		// Counted from the stop, which its task has as its last change: from the
+		// start of the run, any import over two minutes old was ended here before
+		// its worker had seen the stop (SEC-023).
+		const longAgo = Date.now() - STOPPING_TIMEOUT_MS;
+		const stuckStoppingRuns = stoppingRuns.filter(
+			(run) => (run.search_task?.date_updated ?? run.started_at).getTime() < longAgo
+		);
 
 		for (const run of stuckStoppingRuns) {
 			console.log(

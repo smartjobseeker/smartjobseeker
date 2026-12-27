@@ -106,6 +106,22 @@ describeDb('a letter that goes on after its final version', () => {
 		expect(await stands()).toEqual({ text: 'Two.', final: null, was: 'One.' });
 	});
 
+	it('takes no text over the limit, and no version past the last it keeps', async () => {
+		await write('One.');
+		await expect(write('x'.repeat(engine.VERSION_CHARS_MAX + 1))).rejects.toThrow('over the limit');
+
+		const refusal = (content: string) =>
+			engine.versionRefusal(engine.LETTER_VERSIONS, letter, content);
+		expect(await refusal('x'.repeat(engine.VERSION_CHARS_MAX + 1))).toContain('characters');
+		expect(await refusal('Two.')).toBeNull();
+		await client.query(
+			`INSERT INTO letter_versions (letter, content, source)
+			 SELECT $1, 'v' || n, 'manual_edit' FROM generate_series(1, $2::int) n`,
+			[letter, engine.VERSIONS_MAX - 1]
+		);
+		expect(await refusal('Two.')).toContain('most it can keep');
+	});
+
 	it('stays final beside what an AI wrote, until they use it', async () => {
 		await mark(await write('One.'), 'final');
 		const theirs = await write('Theirs.', 'ai_revision');

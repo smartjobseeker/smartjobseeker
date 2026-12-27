@@ -30,6 +30,7 @@ import { runProfileAiChat } from '#lib/server/ai-chat/job-utils.ts';
 import { directivesText } from '#lib/server/ai-chat/directives.ts';
 import { toFirstPerson } from '#lib/server/github/project-proposals.ts';
 import { extractNote } from '#lib/server/documents/extract.ts';
+import { withDocumentRoom } from '#lib/server/documents/room.ts';
 import { saveExtractedProject, setProjectSummary } from '#lib/server/documents/store.ts';
 import { summarizeProject } from '#lib/server/documents/summarize.ts';
 import { normalizeSkill } from '#lib/skills.ts';
@@ -375,22 +376,26 @@ export function interviewNote(
 export async function saveInterviewNote(
 	ctx: InterviewContext,
 	answers: InterviewAnswer[],
+	/** Whose plan it counts against. */
+	userId: string,
 	now = new Date()
 ): Promise<{ id: number; title: string } | null> {
 	if (cleanAnswers(answers).length === 0) return null;
 	const note = interviewNote(ctx.project.name, answers, now);
 	const extracted = extractNote(note);
-	const saved = await saveExtractedProject(
-		{
-			profileId: ctx.profileId,
-			filename: null,
-			title: note.title,
-			workExperienceId: ctx.workExperienceId,
-			workExperienceProjectId: ctx.projectId,
-			kind: 'note',
-			source: { type: 'interview' }
-		},
-		extracted
+	const saved = await withDocumentRoom(userId, extracted.totalBytes, 1, () =>
+		saveExtractedProject(
+			{
+				profileId: ctx.profileId,
+				filename: null,
+				title: note.title,
+				workExperienceId: ctx.workExperienceId,
+				workExperienceProjectId: ctx.projectId,
+				kind: 'note',
+				source: { type: 'interview' }
+			},
+			extracted
+		)
 	);
 	const summary = await summarizeProject(ctx.profileId, extracted.files).catch(() => null);
 	if (summary) await setProjectSummary(saved.id, summary.summary, summary.keywords);

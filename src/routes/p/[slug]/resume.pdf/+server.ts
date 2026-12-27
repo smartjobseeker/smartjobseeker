@@ -20,7 +20,7 @@ export const GET: RequestHandler = async ({ params, url, locals, request }) => {
 	const profile = await getProfileForPublicPage(slug);
 
 	if (!profile) {
-		throw error(404, `Profile not found: ${slug}`);
+		throw error(404, 'Not found');
 	}
 
 	// Check access control
@@ -113,11 +113,14 @@ export const GET: RequestHandler = async ({ params, url, locals, request }) => {
 	// copy — while an unchanged file still returns a cheap 304.
 	const etag = `"${exportWithFile.export.file_id}"`;
 	const cacheControl = 'private, no-cache, must-revalidate';
+	// What a share link opens is not for search engines (SEC-032).
+	const robots: Record<string, string> =
+		accessResult.accessType === 'token' ? { 'X-Robots-Tag': 'noindex, nofollow' } : {};
 
 	if (request.headers.get('if-none-match') === etag) {
 		return new Response(null, {
 			status: 304,
-			headers: { ETag: etag, 'Cache-Control': cacheControl }
+			headers: { ETag: etag, 'Cache-Control': cacheControl, ...robots }
 		});
 	}
 
@@ -126,7 +129,8 @@ export const GET: RequestHandler = async ({ params, url, locals, request }) => {
 			'Content-Type': 'application/pdf',
 			'Content-Disposition': contentDisposition(filename, true),
 			'Cache-Control': cacheControl,
-			ETag: etag
+			ETag: etag,
+			...robots
 		}
 	});
 };

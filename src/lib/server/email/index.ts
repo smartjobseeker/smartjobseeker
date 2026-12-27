@@ -10,6 +10,7 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { sent_emails } from '#lib/server/db/schema.ts';
 import { isReservedAddress } from './reserved-address.ts';
 import { htmlToText } from '#lib/utils/html-to-text.ts';
+import { authMailRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 
 /**
  * The global endpoint hands a request to the region nearest to where it came
@@ -34,6 +35,34 @@ export type EmailType =
 	| 'security_notice'
 	| 'service_notice';
 
+/**
+ * Mail a stranger can have sent by typing an address: counted per recipient
+ * (SEC-024). Everything else is sent by the app or an admin on their own.
+ */
+const COUNTED_PER_RECIPIENT: ReadonlySet<EmailType | undefined> = new Set<EmailType>([
+	'password_reset',
+	'verification',
+	'email_change',
+	'welcome'
+]);
+
+/** One mailbox, however its address was written: `Name+tag@` arrives at `name@`. */
+function mailbox(address: string): string {
+	return address
+		.trim()
+		.toLowerCase()
+		.replace(/\+[^@]*(?=@)/, '');
+}
+
+/**
+ * A mail as the log may have it: its kind and whose it is. The recipient and
+ * the subject are in `sent_emails`, which an erased account's rows leave and
+ * this log does not (SEC-017).
+ */
+function logLabel(options: { type?: EmailType; userId?: string }): string {
+	return `${options.type ?? 'unknown'} mail${options.userId ? ` for user ${options.userId}` : ''}`;
+}
+
 export async function sendEmail(options: {
 	to: string;
 	subject: string;
@@ -57,7 +86,7 @@ export async function sendEmail(options: {
 	// Still written to the log: it is where the sign-in or reset link of a test
 	// account can be read.
 	if (isReservedAddress(options.to)) {
-		console.log(`[email] Not sending "${options.subject}" to ${options.to}: a reserved address`);
+		console.log(`[email] Not sending a ${logLabel(options)}: a reserved address`);
 		await logEmail(options, 'skipped');
 		return { skipped: true };
 	}
@@ -69,10 +98,22 @@ export async function sendEmail(options: {
 		);
 	}
 
+	if (
+		COUNTED_PER_RECIPIENT.has(options.type) &&
+		!(await authMailRateLimiter.consumeKey(`${options.type}:${mailbox(options.to)}`))
+	) {
+		console.warn(`[email] Not sending a ${logLabel(options)}: too many to this address`);
+		await logEmail(options, 'skipped', 'Too many mails of this kind to this address');
+		return { skipped: true };
+	}
+
 	const fromEmail = options.from || (getEnv('SJS_EMAIL_FROM', 'noreply@example.com') as string);
 	const apiBase = getEnv('SJS_SMTP2GO_API_BASE', SMTP2GO_API_BASE).replace(/\/+$/, '');
 
-	console.log(`[email] Sending "${options.subject}" to ${options.to}`);
+	console.log(`[email] Sending a ${logLabel(options)}`);
+	// The provider's own words can repeat the address, and an error is logged by
+	// whoever catches it.
+	const unaddressed = (text: string) => text.replaceAll(options.to, 'the recipient');
 
 	try {
 		const response = await fetch(`${apiBase}/email/send`, {
@@ -92,7 +133,7 @@ export async function sendEmail(options: {
 		});
 
 		if (!response.ok) {
-			const body = await response.text();
+			const body = unaddressed(await response.text());
 			console.error(`[email] SMTP2GO HTTP error (${response.status}):`, body);
 			throw new Error(`SMTP2GO API error (${response.status}): ${body}`);
 		}
@@ -100,8 +141,9 @@ export async function sendEmail(options: {
 		const result = await response.json();
 
 		if (result.data?.failed > 0) {
-			console.error(`[email] SMTP2GO delivery failed:`, result.data.failures);
-			throw new Error(`SMTP2GO delivery failed: ${result.data.failures.join(', ')}`);
+			const failures = unaddressed(result.data.failures.join(', '));
+			console.error(`[email] SMTP2GO delivery failed: ${failures}`);
+			throw new Error(`SMTP2GO delivery failed: ${failures}`);
 		}
 
 		console.log(`[email] Sent successfully (id: ${result.data?.email_id || 'n/a'})`);

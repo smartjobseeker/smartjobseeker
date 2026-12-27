@@ -2,29 +2,17 @@
  * Render a blog post's markdown for its public page.
  *
  * The same rules as `safe-markdown.ts`, which the app uses for LLM output (raw
- * HTML escaped to inert text, links limited to http, https and mailto), plus
- * three that only a public page needs:
+ * HTML escaped to inert text, links limited to http, https and mailto, images
+ * only of our own), plus two that only a public page needs:
  *
  * - **Links say they are user content.** Every link carries `rel="ugc"`, and
  *   `nofollow` too unless the post may be indexed. A noindex page whose links
  *   pass nothing is worth nothing to a spammer and as much as ever to a job
  *   seeker linking it from a CV; see planning/BLOG.md, Decisions.
- * - **Images come from the media library.** Only our own renditions
- *   (`/assets/<id>`) render as images. Anything else would hotlink whatever
- *   was pasted, and a tracking pixel in a post logs every reader; it renders
- *   as its alt text instead.
  * - **Headings start at h2.** The post's title is the page's h1.
  */
 import { Marked, type Tokens } from 'marked';
-import { escapeHtml, safeUrl } from './safe-markdown';
-
-/** A media library rendition as the public route serves it. */
-const RENDITION_PATH = /^\/assets\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Whether a markdown image source is one of our own renditions. */
-export function isRenditionPath(src: string | null | undefined): boolean {
-	return !!src && RENDITION_PATH.test(src.trim());
-}
+import { escapeHtml, isRenditionPath, safeUrl } from './safe-markdown';
 
 function instance(indexable: boolean): Marked {
 	const rel = indexable ? 'ugc noopener' : 'ugc nofollow noopener';

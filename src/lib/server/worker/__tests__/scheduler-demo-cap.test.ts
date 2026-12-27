@@ -38,6 +38,11 @@ vi.mock('#lib/server/db/index.ts', async () => {
 		}
 	};
 });
+// The lock and what it finds: `import-tasks/task-lock-db.test.ts`.
+vi.mock('#lib/server/import-tasks/task-lock.ts', () => ({
+	lockTask: async () => null,
+	unfinishedRuns: async () => []
+}));
 // The real one counts on the demo link: `demo/__tests__/run-cap-db.test.ts`.
 vi.mock('#lib/server/demo/run-cap.ts', () => ({
 	takeDemoRun: async () =>

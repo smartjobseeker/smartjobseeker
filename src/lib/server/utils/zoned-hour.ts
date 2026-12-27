@@ -4,6 +4,23 @@
  * (oss) and the scheduler (cloud worker) share one calculation.
  */
 
+/**
+ * The first of these the runtime knows, or UTC. A profile's time zone is free
+ * text, and `Intl` throws on one it does not know (SEC-067).
+ */
+export function firstKnownTimezone(...zones: (string | null | undefined)[]): string {
+	for (const zone of zones) {
+		if (!zone) continue;
+		try {
+			new Intl.DateTimeFormat('en-US', { timeZone: zone });
+			return zone;
+		} catch {
+			// Not one it knows: the next.
+		}
+	}
+	return 'UTC';
+}
+
 /** How far the zone's wall clock is ahead of UTC at `instant`, in ms. */
 function offsetAt(instant: number, timezone: string): number {
 	const parts = new Intl.DateTimeFormat('en-US', {

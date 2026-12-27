@@ -10,6 +10,7 @@ import { getSelectedProfileId } from '../../../profile/utils';
 import { createImportTask } from '#lib/server/import-tasks/create-task.ts';
 import { deleteImportTask } from '#lib/server/import-tasks/delete-task.ts';
 import { sitesOffered } from '#lib/server/import-tasks/sites-offered.ts';
+import { SITE_COLUMNS } from '#lib/server/job-platforms/columns.ts';
 import { isDemoAccount } from '#lib/server/utils/api-helpers.ts';
 import { toLoginMode } from '#lib/import-tasks/sign-in.ts';
 import { z } from 'zod';
@@ -30,7 +31,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 		db.query.search_tasks.findMany({
 			where: eq(search_tasks.profile_id, profileId),
 			with: {
-				job_platform: true,
+				job_platform: { columns: SITE_COLUMNS },
 				platform_profile: true
 			},
 			orderBy: desc(search_tasks.date_created)
