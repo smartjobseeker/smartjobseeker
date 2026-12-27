@@ -205,6 +205,14 @@ describeDb('an import and the jobs it brought in before', () => {
 		expect((await jobs())[0]).toEqual(before);
 	});
 
+	it('does not take over a job whose account is gone', async () => {
+		const { id } = await importJob({}, url(ACME, 'monday'), SAM);
+		await q(`DELETE FROM job_importers WHERE job_id = $1`, [id]);
+		const [before] = await jobs();
+		expect((await importJob()).created).toBe(true);
+		expect((await jobs())[0]).toEqual(before);
+	});
+
 	it('leaves a job two accounts still share from before as it is', async () => {
 		const { id } = await importJob();
 		await q(`INSERT INTO applications (job_id, profile_id) VALUES ($1, $2)`, [id, SAM]);

@@ -395,17 +395,18 @@ export async function upsertJob(
 		// the app uses: a corpus posting points at it.
 		const feedRow = sql`EXISTS (SELECT 1 FROM ats_postings feed WHERE feed.job_id = ${jobsTable.id})`;
 		//
-		// Nor into a browser import that only other accounts hold. What a
+		// And a browser import only into a job this profile holds. What a
 		// browser hands over is its owner's word, so on a shared row either
-		// account could change the text and the link the other one sees. The
-		// second account gets a row of its own (until 2026-12-27 it joined).
-		const someoneElses = sql`(
-      EXISTS (SELECT 1 FROM job_importers other WHERE other.job_id = ${jobsTable.id} AND other.profile_id <> ${importedByProfileId ?? null})
-      OR EXISTS (SELECT 1 FROM applications other WHERE other.job_id = ${jobsTable.id} AND other.profile_id <> ${importedByProfileId ?? null})
+		// account could change the text and the link the other one sees, and a
+		// row whose account is gone still has that account's. Anyone else gets
+		// a row of their own (until 2026-12-27 they joined the one there was).
+		const heldByMe = sql`(
+      EXISTS (SELECT 1 FROM job_importers held WHERE held.job_id = ${jobsTable.id} AND held.profile_id = ${importedByProfileId ?? null})
+      OR EXISTS (SELECT 1 FROM applications held WHERE held.job_id = ${jobsTable.id} AND held.profile_id = ${importedByProfileId ?? null})
     )`;
 		const sameDay = await db.query.jobs.findMany({
 			where: and(
-				fromFeed || !importedByProfileId ? undefined : sql`NOT ${someoneElses}`,
+				fromFeed || !importedByProfileId ? undefined : heldByMe,
 				eq(jobsTable.created_manually, false),
 				fromFeed ? feedRow : sql`NOT ${feedRow}`,
 				eq(jobsTable.title, title),
