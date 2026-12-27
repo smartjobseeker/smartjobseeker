@@ -61,12 +61,29 @@ describe('computeImportTaskBlockers', () => {
 		expect(isImportTaskRunnable(ready)).toBe(true);
 	});
 
-	it('tells only a task that names a device to pick another', () => {
+	it('names the device a task is set to, and one that is connected instead', () => {
+		const offline = {
+			...ready,
+			browserProvider: 'tunnel',
+			deviceConnected: false,
+			deviceChosen: true,
+			deviceName: 'Home server'
+		};
+		const [alone] = computeImportTaskBlockers(offline);
+		expect(alone.title).toBe('Home server is not connected');
+		expect(alone.detail).toContain('set to run on Home server');
+		expect(alone.detail).not.toContain('is connected');
+
+		const [other] = computeImportTaskBlockers({ ...offline, otherDeviceName: 'Laptop' });
+		expect(other.detail).toContain('Laptop is connected.');
+	});
+
+	it('tells only a task that names a device to choose another', () => {
 		const offline = { ...ready, browserProvider: 'tunnel' };
 		expect(keys(offline)).toEqual(['device']);
-		expect(computeImportTaskBlockers(offline)[0].detail).not.toMatch(/pick/);
+		expect(computeImportTaskBlockers(offline)[0].detail).not.toMatch(/choose/);
 		const [named] = computeImportTaskBlockers({ ...offline, deviceChosen: true });
-		expect(named.detail).toContain('pick another one');
+		expect(named.detail).toContain('choose another device');
 	});
 
 	it('flags a missing platform and stops there', () => {

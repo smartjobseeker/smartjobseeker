@@ -34,6 +34,12 @@
 		onchange?.(v);
 	}
 
+	let deviceSelect = $state<HTMLSelectElement>();
+	export function focusDevice() {
+		deviceSelect?.scrollIntoView({ block: 'center' });
+		deviceSelect?.focus({ preventScroll: true });
+	}
+
 	function selectDevice(e: Event) {
 		const select = e.target as HTMLSelectElement;
 		sjsBrowserApiKey = select.value ? parseInt(select.value, 10) : null;
@@ -81,6 +87,8 @@
 	{#if value === 'tunnel' && devices.length > 0}
 		<div class="mt-2">
 			<select
+				bind:this={deviceSelect}
+				aria-label="Device"
 				{disabled}
 				value={sjsBrowserApiKey ?? ''}
 				onchange={selectDevice}

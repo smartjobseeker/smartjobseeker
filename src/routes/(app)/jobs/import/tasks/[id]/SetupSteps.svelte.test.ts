@@ -28,6 +28,15 @@ describe('SetupSteps', () => {
 		expect(screen.queryByRole('button')).toBeNull();
 	});
 
+	it('sends a task set to an offline device to its device setting', async () => {
+		const device = { key: 'device' as const, title: 'Home server is not connected', detail: '' };
+		const onChooseDevice = vi.fn();
+		render(SetupSteps, { props: { ...props, blockers: [device], signIn: null, onChooseDevice } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Choose another device' }));
+		expect(onChooseDevice).toHaveBeenCalledOnce();
+		expect(screen.queryByRole('link', { name: 'Connect a device' })).toBeNull();
+	});
+
 	it('offers no button for a desktop app, whose browser it cannot open', () => {
 		render(SetupSteps, { props: { ...props, desktopApp: true } });
 		expect(screen.getByText('Why.')).toBeTruthy();

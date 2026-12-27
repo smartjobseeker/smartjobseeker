@@ -69,6 +69,7 @@
 
 	const runs = taskRuns(() => searchTask.id);
 	let browserView = $state<ReturnType<typeof BrowserView>>();
+	let taskFieldsForm = $state<ReturnType<typeof SearchTaskFields>>();
 
 	// Reset all page state when navigating between different search tasks. The
 	// task itself follows `data` (see `searchTask`); this is everything else.
@@ -140,6 +141,9 @@
 	// and the overview list shows, so the banner never disagrees with the gate.
 	// Device status is optimistic until the live check resolves, so the device
 	// blocker doesn't flash before we actually know.
+	const chosenDevice = $derived(
+		desktop.devices.find((d) => d.apiKeyId === searchTask.sjsbrowser_api_key) ?? null
+	);
 	let blockers = $derived(
 		computeImportTaskBlockers({
 			platformId: searchTask.platform_id,
@@ -150,8 +154,13 @@
 			platformLoginPageUrl: searchTask.job_platform?.login_page_url ?? null,
 			browserProvider: searchTask.browser_provider ?? null,
 			serverBrowserProvider: data.browserProvider,
-			deviceConnected: !isTunnelMode ? true : desktop.checked ? desktop.connected : true,
+			// The chosen device's own mark as well: right after a switch, `connected`
+			// still answers for the device before it.
+			deviceConnected:
+				!isTunnelMode || !desktop.checked || desktop.connected || !!chosenDevice?.connected,
 			deviceChosen: !!searchTask.sjsbrowser_api_key,
+			deviceName: chosenDevice?.apiKeyName,
+			otherDeviceName: desktop.devices.find((d) => d.connected)?.apiKeyName,
 			fetchMode: searchTask.job_platform?.fetch_mode ?? null,
 			platformStatus: searchTask.job_platform?.status ?? null,
 			browserImportAvailable: data.browserImport
@@ -293,6 +302,7 @@
 		{signInOpened}
 		{isOpeningBrowser}
 		onSignIn={signInNow}
+		onChooseDevice={searchTask.sjsbrowser_api_key ? () => taskFieldsForm?.showDevicePicker() : null}
 		desktopApp={!!desktop.preferredDevice?.desktop}
 	/>
 
@@ -405,6 +415,7 @@
 	<Card padding="lg">
 		{#key data.searchTask.id}
 			<SearchTaskFields
+				bind:this={taskFieldsForm}
 				localBrowserAllowed={data.localBrowserAllowed}
 				serverBrowserProvider={data.browserProvider}
 				{searchTask}

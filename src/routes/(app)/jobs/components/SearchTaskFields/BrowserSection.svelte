@@ -22,10 +22,16 @@
 	> & { fields: TaskFields } = $props();
 
 	const { browserConfigField, isTunnelMode } = $derived(fields);
+
+	let toggle = $state<ReturnType<typeof BrowserProviderToggle>>();
+	export function focusDevice() {
+		toggle?.focusDevice();
+	}
 </script>
 
 <div class="space-y-3">
 	<BrowserProviderToggle
+		bind:this={toggle}
 		bind:value={fields.browserProvider}
 		bind:sjsBrowserApiKey={fields.sjsBrowserApiKey}
 		{localBrowserAllowed}
@@ -57,6 +63,8 @@
 				{/if}
 			{:else if desktopConnected}
 				Device connected
+			{:else if fields.sjsBrowserApiKey}
+				This device is not connected. Turn it on, or choose another one above.
 			{:else}
 				No device connected — <a
 					href={resolve('jobs/import/devices')}
