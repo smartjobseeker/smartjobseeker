@@ -258,11 +258,10 @@ export function taskControl({
 				return;
 			}
 
-			// If cancelled, update UI immediately
+			// The worker ends the run, as after Stop; polling shows when it has.
 			if (response === 'cancel') {
-				searchTask().status = 'cancelled';
-				searchTask().status_message = 'Cancelled by user';
-				stopPolling();
+				searchTask().status = 'stopping';
+				searchTask().status_message = 'Stopping...';
 				closeBrowser();
 				await runs.loadRuns();
 			}

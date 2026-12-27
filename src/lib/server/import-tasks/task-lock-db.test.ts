@@ -169,12 +169,41 @@ describeDb('starting import tasks', () => {
 			`INSERT INTO search_task_runs (search_task_id, status, triggered_by) VALUES ($1, $2, 'user')`,
 			[TASK, status]
 		);
-		expect(await deleteImportTask(TASK)).toContain('Stop it first');
+		expect(await deleteImportTask(TASK)).toMatch(/running|still stopping/);
 		expect(await runs()).toBe(1);
 
 		await client.query(`UPDATE search_task_runs SET status = 'cancelled'`);
 		expect(await deleteImportTask(TASK)).toBeNull();
 		expect(await runs()).toBe(0);
+	});
+
+	it('keeps a task whose run was forced to stop until the worker has ended it', async () => {
+		const { deleteImportTask } = await import('./delete-task.ts');
+		const { FORCE_STOPPED } = await import('./stop-run.ts');
+		const forced = async (ago: string) => {
+			await client.query('DELETE FROM search_task_runs');
+			await client.query(
+				`INSERT INTO search_task_runs (search_task_id, status, triggered_by, error_message, finished_at)
+				 VALUES ($1, 'cancelled', 'user', $2, now() - $3::interval)`,
+				[TASK, FORCE_STOPPED, ago]
+			);
+		};
+		await forced('10 seconds');
+		expect(await deleteImportTask(TASK)).toContain('still stopping');
+		// The worker writes its own end over it, as it charges.
+		await client.query(`UPDATE search_task_runs SET error_message = 'Cancelled by user'`);
+		expect(await deleteImportTask(TASK)).toBeNull();
+	});
+
+	it('does not wait for a worker that never answers a forced stop', async () => {
+		const { deleteImportTask } = await import('./delete-task.ts');
+		const { FORCE_STOPPED } = await import('./stop-run.ts');
+		await client.query(
+			`INSERT INTO search_task_runs (search_task_id, status, triggered_by, error_message, finished_at)
+			 VALUES ($1, 'cancelled', 'user', $2, now() - interval '5 minutes')`,
+			[TASK, FORCE_STOPPED]
+		);
+		expect(await deleteImportTask(TASK)).toBeNull();
 	});
 
 	it('does not start what an edit changed first', async () => {

@@ -4,25 +4,44 @@
  * Not while one of them is going: the run would read on with nobody to charge
  * for the jobs it brought in, since the charge finds its payer through the run.
  */
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, gt, inArray, or } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
+import { FORCE_STOPPED } from './stop-run.ts';
 import { lockTask } from './task-lock.ts';
 
 const GOING = ['running', 'blocked', 'stopping'];
+/**
+ * A forced stop writes the end before the worker knows of it. The worker
+ * writes its own over it within seconds, and charges. One that never does was
+ * stuck, and does not keep the task.
+ */
+const FORCED_MS = 2 * 60 * 1000;
 
 /** Null when it is gone, or the sentence that says why it is not. */
 export async function deleteImportTask(taskId: number): Promise<string | null> {
 	return db.transaction(async (tx) => {
 		const refused = await lockTask(tx, taskId, async () => {
 			const [run] = await tx
-				.select({ id: search_task_runs.id })
+				.select({ status: search_task_runs.status })
 				.from(search_task_runs)
 				.where(
-					and(eq(search_task_runs.search_task_id, taskId), inArray(search_task_runs.status, GOING))
+					and(
+						eq(search_task_runs.search_task_id, taskId),
+						or(
+							inArray(search_task_runs.status, GOING),
+							and(
+								eq(search_task_runs.error_message, FORCE_STOPPED),
+								gt(search_task_runs.finished_at, new Date(Date.now() - FORCED_MS))
+							)
+						)
+					)
 				)
 				.limit(1);
-			return run ? 'This import is running. Stop it first, then delete the task.' : null;
+			if (!run) return null;
+			return run.status === 'running' || run.status === 'blocked'
+				? 'This import is running. Stop it first, then delete the task.'
+				: 'This import is still stopping. Try again in a minute.';
 		});
 		if (!refused) await tx.delete(search_tasks).where(eq(search_tasks.id, taskId));
 		return refused;

@@ -185,8 +185,14 @@ export async function shouldAbortRun(runId: number, signal?: AbortSignal): Promi
 		columns: { status: true }
 	});
 
+	// Gone with its task: there is nobody to read on for.
+	if (!run) {
+		log(`🛑 Run ${runId} is gone`);
+		return true;
+	}
+
 	// If status is "cancelled" or "error" (set by cancel endpoint), abort
-	if (run && run.status !== 'running' && run.status !== 'blocked') {
+	if (run.status !== 'running' && run.status !== 'blocked') {
 		log(`🛑 Run ${runId} was cancelled`);
 		return true;
 	}
