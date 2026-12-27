@@ -5,3 +5,13 @@
 export function loggedRecipient(recipient: string): string {
 	return recipient.replace(/verify-[^@\s]*/gi, 'verify-…');
 }
+
+/**
+ * A sender as the log may have it: the domain, which says what kind of mail it
+ * was. The whole address is in `inbound_emails`, which is pruned and the log is
+ * not (SEC-017).
+ */
+export function loggedSender(from: string): string {
+	const domain = /@([^@\s<>"]+)/.exec(from)?.[1];
+	return domain ? `…@${domain}` : 'an address without a domain';
+}

@@ -111,7 +111,7 @@ async function runEmailDigestCycle(rt: WorkerRuntime, failed: ReportFailure): Pr
 					.where(eq(profiles.id, profile.id));
 
 				console.log(
-					`📧 [Email Digest] Sent ${digestJobs.length} job(s) to ${recipients.join(', ')} (profile ${profile.id})`
+					`📧 [Email Digest] Sent ${digestJobs.length} job(s) to ${recipients.length} address(es) (profile ${profile.id})`
 				);
 			} catch (err) {
 				failed(err);

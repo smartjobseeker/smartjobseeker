@@ -325,6 +325,29 @@ export const contactRequestRateLimiter = new RateLimiter({
 });
 
 /**
+ * Changes of the sign-in address, keyed on the account. Each one mails an
+ * address nobody has confirmed, and each is a guess at the password. Five at
+ * once, then one every twelve minutes.
+ */
+export const emailChangeRateLimiter = new RateLimiter({
+	name: 'email_change',
+	maxTokens: 5,
+	refillRate: 5 / 3600
+});
+
+/**
+ * Sign-in mail to one address (a reset, a verification, a change, a welcome),
+ * keyed on the kind of mail and the recipient by `sendEmail`. The limits on the
+ * endpoints count per caller, so many callers together could still fill one
+ * inbox (SEC-024). Five at once, then one every twelve minutes.
+ */
+export const authMailRateLimiter = new RateLimiter({
+	name: 'auth_mail',
+	maxTokens: 5,
+	refillRate: 5 / 3600
+});
+
+/**
  * "Send the digest now", keyed on the account. The digest goes to the address
  * typed into the profile, which nothing verifies, so without a limit the
  * button mailed any address as often as it was pressed. It is there to try

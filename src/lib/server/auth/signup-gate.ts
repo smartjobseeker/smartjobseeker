@@ -17,6 +17,7 @@ import { forwardedAddress } from '#lib/server/net/forwarded-address.ts';
 import { autoApproveSignups, registrationOpen } from '#lib/server/auth/registration.ts';
 import { isDisposableEmail } from '#lib/server/auth/disposable-email.ts';
 import { termsVersion } from '#lib/server/legal/texts.ts';
+import { emailChangeRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 
 const TERMS_MESSAGE =
 	'Please accept the terms of service and privacy policy. If you already did, reload the page: they have changed since it loaded.';
@@ -123,6 +124,45 @@ export function guardEmailChange(ctx: SignupGateContext): void {
 	}
 }
 
+/** What `confirmEmailChange` needs of better-auth's endpoint context. */
+interface EmailChangeContext<C> {
+	body?: { currentPassword?: unknown } | null;
+	context: {
+		password: { checkPassword: (userId: string, ctx: C) => Promise<boolean> };
+	};
+}
+
+/**
+ * Hold an email change to the account's password and to a few an hour.
+ *
+ * The change is made by a link that needs no session, so whoever starts it has
+ * the account once the link is followed, and signing them out afterwards stops
+ * nothing. The password is what someone at another person's open session does
+ * not have (SEC-014). better-auth's endpoint asks for none and drops the field,
+ * so the check is here, called from `hooks.before`. An account without a
+ * password is refused: it can set one with a reset.
+ *
+ * Counted per account because each change mails an address its owner has not
+ * confirmed (SEC-024), and before the password so that guesses count.
+ */
+export async function confirmEmailChange<C extends EmailChangeContext<C>>(
+	ctx: C,
+	userId: string
+): Promise<void> {
+	if (!(await emailChangeRateLimiter.consumeKey(userId))) {
+		throw new APIError('TOO_MANY_REQUESTS', {
+			message: 'Too many tries to change the email address. Please try again later.'
+		});
+	}
+	const password = ctx.body?.currentPassword;
+	if (typeof password !== 'string' || !password) {
+		throw new APIError('BAD_REQUEST', {
+			message: 'Enter your current password to change your email address.'
+		});
+	}
+	await ctx.context.password.checkPassword(userId, { ...ctx, body: { password } });
+}
+
 /**
  * Whether the account this signup creates starts approved.
  *
@@ -150,4 +190,18 @@ export function signupTermsFields(
 	const terms = termsVersion();
 	if (!terms || ctx.headers?.get('x-terms-version') !== terms) return {};
 	return { terms_version: terms, terms_accepted_at: new Date() };
+}
+
+/**
+ * The same columns for the user better-auth makes up when a signup names an
+ * address that has an account already, so its answer reads like any other
+ * (SEC-036). It hands over no request, and needs none: only a signup over HTTP
+ * gets there, past `guardSignup`, which held it to the current terms.
+ */
+export function lookalikeSignupFields(): Record<string, unknown> {
+	const terms = termsVersion();
+	return {
+		is_approved: autoApproveSignups(),
+		...(terms ? { terms_version: terms, terms_accepted_at: new Date() } : {})
+	};
 }

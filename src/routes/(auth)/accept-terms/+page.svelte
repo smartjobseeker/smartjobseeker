@@ -50,9 +50,10 @@
 			</button>
 		</form>
 
+		<form id="sign-out" method="POST" action={resolve('logout')}></form>
 		<p class="text-center text-sm text-[var(--dash-text-secondary)]">
 			Don't agree? You can
-			<a class="underline" href={resolve('logout')}>sign out</a>, or
+			<button type="submit" form="sign-out" class="underline">sign out</button>, or
 			<a class="underline" href={resolve('data/delete')}>delete your account</a> and its data.
 		</p>
 	</div>

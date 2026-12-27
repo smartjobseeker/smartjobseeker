@@ -39,11 +39,13 @@
 			</p>
 		{/if}
 
-		<a
-			href={resolve('logout')}
-			class="inline-block text-sm font-medium text-[var(--dash-primary)] hover:text-[var(--dash-primary-hover)]"
-		>
-			Sign out
-		</a>
+		<form method="POST" action={resolve('logout')}>
+			<button
+				type="submit"
+				class="text-sm font-medium text-[var(--dash-primary)] hover:text-[var(--dash-primary-hover)]"
+			>
+				Sign out
+			</button>
+		</form>
 	</div>
 </div>
