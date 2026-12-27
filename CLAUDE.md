@@ -17,8 +17,10 @@ passed CI: GitHub refuses a direct push. The maintainer's work, whoever or
 whatever writes it, is committed to `dev`, one long-lived branch. Everyone else
 branches off `main` and opens a PR against it.
 
-- `dev` goes to `main` in one PR per release (`npm run release` in the hosted
-  repo opens and merges it).
+- `dev` goes to `main` in one PR per release, from a branch `release/vX.Y.Z`
+  taken from it (`npm run release` in the hosted repo makes the branch, opens and
+  merges the PR, and merges the branch back into `dev`). A fix for a release under
+  way goes on its branch; `dev` goes on with the next one.
 - **Merge with a merge commit, never squash or rebase.** Both give the commits
   new ids, and then `dev` and `main` drift apart and the hosted repo's submodule
   pointer names a commit `main` doesn't have. GitHub offers only the merge
