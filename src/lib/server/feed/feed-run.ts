@@ -258,15 +258,42 @@ export async function promote(
 	return { jobId: result.id, created: !!result.created, linked: true };
 }
 
+/**
+ * What a run that ended early costs: the jobs it brought in, and the base with
+ * them when it ended on the person's side (they stopped it, or their plan ran
+ * out) and not on ours. A run that brought in nothing costs nothing.
+ */
+function endedEarlyCost(newlyLinked: number, theirSide: boolean): number {
+	if (newlyLinked === 0) return 0;
+	return newlyLinked + (theirSide ? FEED_IMPORT_BASE_CREDITS : 0);
+}
+
 export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Promise<FeedRunResult> {
 	const log = createRunLogger(ctx.runId);
 	setRunLogger(ctx.runId);
 	let completed = 0;
+	let newlyLinked = 0;
+	let userId: string | null = null;
+	/** Never throws: the run is over by then, however it ended. */
+	const charge = async (cost: number) => {
+		if (!userId || cost <= 0) return;
+		try {
+			await chargeCredits(userId, cost, 'feed_import', `Feed import: ${newlyLinked} jobs`, {
+				runId: ctx.runId,
+				searchTaskId: ctx.searchTaskId,
+				jobsProcessed: completed,
+				newlyLinked,
+				cost
+			});
+		} catch (err) {
+			log.warn(`Could not charge ${cost} credits: ${err instanceof Error ? err.message : err}`);
+		}
+	};
 	try {
 		await updateRunStatus(ctx, getRunningStatus('Searching career-site feeds'));
 		const task = await loadTask(ctx.searchTaskId);
 		const profileId = task.profile_id;
-		const userId = task.profile!.user_id!;
+		userId = task.profile!.user_id!;
 		const platformId = task.job_platform!.id;
 		const criteria = feedCriteriaFrom(task);
 		log.info(`Feed search on ${task.job_platform!.name}: ${describeCriteria(criteria)}`, {
@@ -302,7 +329,6 @@ export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Prom
 		}
 
 		let failed = 0;
-		let newlyLinked = 0;
 		for (const [i, hit] of hits.entries()) {
 			if (await shouldAbortRun(ctx.runId, signal)) throw new JobCancelledError();
 			const position = i + 1;
@@ -342,28 +368,19 @@ export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Prom
 		}
 		await updateRunStatus(ctx, importOutcomeStatus(completed, failed));
 
-		const cost = FEED_IMPORT_BASE_CREDITS + newlyLinked;
-		try {
-			await chargeCredits(userId, cost, 'feed_import', `Feed import: ${newlyLinked} jobs`, {
-				runId: ctx.runId,
-				searchTaskId: ctx.searchTaskId,
-				jobsProcessed: completed,
-				newlyLinked,
-				cost
-			});
-		} catch (err) {
-			log.warn(`Could not charge ${cost} credits: ${err instanceof Error ? err.message : err}`);
-		}
+		await charge(FEED_IMPORT_BASE_CREDITS + newlyLinked);
 		return { jobsProcessed: completed };
 	} catch (err) {
 		if (err instanceof JobCancelledError) {
 			log.info('Stopped by user', { audience: 'user' });
 			await finishCancelled(ctx);
+			await charge(endedEarlyCost(newlyLinked, true));
 			throw err;
 		}
 		const status = endedEarlyStatus(err, completed);
 		await updateRunStatus(ctx, status);
 		await markRemainingItemsSkipped(ctx.runId, `Not reached: ${status.status_message}`);
+		await charge(endedEarlyCost(newlyLinked, err instanceof AccountBlockedError));
 		throw err;
 	} finally {
 		setRunLogger(null);
