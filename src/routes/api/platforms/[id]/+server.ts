@@ -10,6 +10,7 @@ import {
 	requireAuth
 } from '#lib/server/utils/api-helpers.ts';
 import { platformUpdateSchema, parseBody } from '#lib/server/validation/api-schemas.ts';
+import { PLATFORM_DRAFT } from '#lib/job-platforms/taxonomy.ts';
 import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { LOGIN_PAGE_URL_MAX } from '#lib/import-tasks/custom-site.ts';
 
@@ -19,8 +20,8 @@ import { LOGIN_PAGE_URL_MAX } from '#lib/import-tasks/custom-site.ts';
  * Update platform fields (e.g. login_page_url).
  *
  * Staff can always edit. A normal user can edit only a platform they added
- * themselves (`created_by_user_id`), and only while no other account has a
- * task on it.
+ * themselves (`created_by_user_id`), and only while it is a draft and no other
+ * account has a task on it.
  *
  * The rule used to be looser — "no other account uses it" alone, inferred
  * from tasks because the owner column did not exist yet — and that was a hole
@@ -67,9 +68,14 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
 			throw error(403, 'Only the account that added this site can change its sign-in page');
 		}
 
-		// Even an owned row is shared once an admin promotes it to published
-		// and other accounts start tasks on it. Their runs would follow the
-		// change too, so at that point it becomes an admin edit.
+		// Publishing clears the owner, but a row published before it did still
+		// names one (SEC-066).
+		if (platform.status !== PLATFORM_DRAFT) {
+			throw error(403, 'This site is published now, so only an admin can change its sign-in page');
+		}
+
+		// A draft can have other accounts' tasks on it too, from when it was
+		// published. Their runs would follow the change, so it is an admin edit.
 		const tasksForPlatform = await db.query.search_tasks.findMany({
 			where: eq(search_tasks.platform_id, platformId),
 			columns: { id: true },

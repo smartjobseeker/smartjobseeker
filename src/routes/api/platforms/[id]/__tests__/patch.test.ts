@@ -54,7 +54,13 @@ const SOMEONE_ELSE = 'user-2';
 /** An admin-curated platform: no owner. */
 const curated = { id: 7, name: 'Glassdoor', created_by_user_id: null, login_page_url: null };
 /** A site this user pasted into the add form. */
-const mine = { ...curated, id: 8, name: 'Acme Careers', created_by_user_id: ME };
+const mine = {
+	...curated,
+	id: 8,
+	name: 'Acme Careers',
+	status: 'draft',
+	created_by_user_id: ME
+};
 /** A site another user pasted. */
 const theirs = { ...curated, id: 9, name: 'Other Careers', created_by_user_id: SOMEONE_ELSE };
 
@@ -111,6 +117,13 @@ describe('PATCH /api/platforms/[id]', () => {
 	it('refuses an owned site once another account has a task on it', async () => {
 		mocks.platformsFindFirst.mockResolvedValueOnce(mine);
 		mocks.searchTasksFindMany.mockResolvedValueOnce([taskOwnedBy(ME), taskOwnedBy(SOMEONE_ELSE)]);
+		await expect(PATCH(patchEvent(GOOD_URL))).rejects.toMatchObject({ status: 403 });
+		expect(mocks.update).not.toHaveBeenCalled();
+	});
+
+	// A site published before publishing cleared the owner still names one.
+	it.each(['published', 'paused'])('refuses the owner once the site is %s', async (status) => {
+		mocks.platformsFindFirst.mockResolvedValueOnce({ ...mine, status });
 		await expect(PATCH(patchEvent(GOOD_URL))).rejects.toMatchObject({ status: 403 });
 		expect(mocks.update).not.toHaveBeenCalled();
 	});

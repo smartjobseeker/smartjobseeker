@@ -169,6 +169,20 @@ describe('create action: device paired with a credential', () => {
 	});
 });
 
+it('saves no more jobs a run than one run takes', async () => {
+	mockPlatformFindFirst.mockResolvedValue({ id: 7, name: 'Example Feed', fetch_mode: 'feed' });
+	mockPlatformOpen.mockResolvedValue(true);
+	for (const [sent, saved] of [
+		['2000000', 100],
+		['40', 40],
+		['', null]
+	] as const) {
+		mockValues.mockClear();
+		await actions.create!(createEvent({ credential_id: '', max_jobs: sent }));
+		expect(mockValues.mock.calls[0][0].max_jobs).toBe(saved);
+	}
+});
+
 /**
  * The site's id is a form field. The form offers the sites this account may
  * pick; a post can name any other.
