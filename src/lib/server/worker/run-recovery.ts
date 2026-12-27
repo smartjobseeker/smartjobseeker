@@ -16,7 +16,7 @@ import {
 	search_tasks
 } from '#lib/server/db/schema.ts';
 import { evaluateAuthBlock } from '#lib/server/import-tasks/auth-block.ts';
-import { stoppedMessage } from '#lib/server/import-tasks/stop-run.ts';
+import { STOP_TIMED_OUT, stoppedMessage } from '#lib/server/import-tasks/stop-run.ts';
 import { getDesktopQueue, getFeedQueue } from '#lib/server/queue/scraper-queue.ts';
 import type { StatusUpdate } from '#lib/server/import-runs/run-status.ts';
 import { restartVerdict } from './restart-recovery.ts';
@@ -161,7 +161,7 @@ export async function recoverStoppingRuns(): Promise<void> {
 				`⚠️  Auto-recovering stuck stopping run ${run.id} (search task ${run.search_task_id})`
 			);
 
-			const message = await stoppedMessage(run.id, 'Stop timed out');
+			const message = await stoppedMessage(run.id, STOP_TIMED_OUT);
 			await db
 				.update(search_task_runs)
 				.set({

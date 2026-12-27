@@ -16,10 +16,19 @@ import { search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
 export const STOPPED_BY_DEVICE_OWNER = "Stopped: the device's owner took the browser back";
 export const STOPPED_NO_ACCESS = 'Stopped: you can no longer use the device it ran on';
 export const STOPPED_BY_STAFF = 'Stopped by the Smart Job Seeker team';
-const REASONS: unknown[] = [STOPPED_BY_DEVICE_OWNER, STOPPED_NO_ACCESS, STOPPED_BY_STAFF];
+const REASONS = [STOPPED_BY_DEVICE_OWNER, STOPPED_NO_ACCESS, STOPPED_BY_STAFF];
 
 /** On a run the person ended themselves without waiting for the worker. */
 export const FORCE_STOPPED = 'Force stopped by user';
+
+/** On a run that was asked to stop and whose worker did not answer in time. */
+export const STOP_TIMED_OUT = 'Stop timed out';
+
+/**
+ * What a cancelled run can say while its worker is still at it: these ends are
+ * written without the worker, and a forced one keeps somebody else's reason.
+ */
+export const MAY_STILL_RUN = [...REASONS, FORCE_STOPPED, STOP_TIMED_OUT];
 
 /** Ask a run to stop. False when it was not running any more. */
 export async function requestRunStop(runId: number, reason?: string): Promise<boolean> {

@@ -179,17 +179,21 @@ describeDb('starting import tasks', () => {
 
 	it('keeps a task whose run was forced to stop until the worker has ended it', async () => {
 		const { deleteImportTask } = await import('./delete-task.ts');
-		const { FORCE_STOPPED } = await import('./stop-run.ts');
-		const forced = async (ago: string) => {
+		const { FORCE_STOPPED, STOPPED_BY_DEVICE_OWNER, STOP_TIMED_OUT } =
+			await import('./stop-run.ts');
+		const ended = async (message: string) => {
 			await client.query('DELETE FROM search_task_runs');
 			await client.query(
 				`INSERT INTO search_task_runs (search_task_id, status, triggered_by, error_message, finished_at)
-				 VALUES ($1, 'cancelled', 'user', $2, now() - $3::interval)`,
-				[TASK, FORCE_STOPPED, ago]
+				 VALUES ($1, 'cancelled', 'user', $2, now() - interval '10 seconds')`,
+				[TASK, message]
 			);
 		};
-		await forced('10 seconds');
-		expect(await deleteImportTask(TASK)).toContain('still stopping');
+		// Forced after somebody else's stop, it keeps their reason.
+		for (const message of [STOPPED_BY_DEVICE_OWNER, STOP_TIMED_OUT, FORCE_STOPPED]) {
+			await ended(message);
+			expect(await deleteImportTask(TASK)).toContain('still stopping');
+		}
 		// The worker writes its own end over it, as it charges.
 		await client.query(`UPDATE search_task_runs SET error_message = 'Cancelled by user'`);
 		expect(await deleteImportTask(TASK)).toBeNull();

@@ -7,13 +7,13 @@
 import { and, eq, gt, inArray, or } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
-import { FORCE_STOPPED } from './stop-run.ts';
+import { MAY_STILL_RUN } from './stop-run.ts';
 import { lockTask } from './task-lock.ts';
 
 const GOING = ['running', 'blocked', 'stopping'];
 /**
- * A forced stop writes the end before the worker knows of it. The worker
- * writes its own over it within seconds, and charges. One that never does was
+ * A stop that was forced or timed out writes the end before the worker knows of
+ * it. The worker ends and charges it within seconds. One that never does was
  * stuck, and does not keep the task.
  */
 const FORCED_MS = 2 * 60 * 1000;
@@ -31,7 +31,8 @@ export async function deleteImportTask(taskId: number): Promise<string | null> {
 						or(
 							inArray(search_task_runs.status, GOING),
 							and(
-								eq(search_task_runs.error_message, FORCE_STOPPED),
+								eq(search_task_runs.status, 'cancelled'),
+								inArray(search_task_runs.error_message, MAY_STILL_RUN),
 								gt(search_task_runs.finished_at, new Date(Date.now() - FORCED_MS))
 							)
 						)
