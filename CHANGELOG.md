@@ -5,6 +5,15 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.70.2] - 2026-12-27
+
+2 commits since v0.70.1.
+
+### Fixed
+
+- Tunnel connections now answer a malformed upgrade request with a proper error instead of failing silently (SEC-002).
+- A broken frame on a connection that has already failed is now handled cleanly rather than causing an error (SEC-002).
+
 ## [0.70.1] - 2026-12-26
 
 31 commits since v0.70.0.
