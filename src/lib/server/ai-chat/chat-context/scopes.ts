@@ -448,7 +448,7 @@ const ROUTE_SCOPES: Record<string, RouteScope> = {
 		capabilities: ['edit_profile'],
 		hint: {
 			page:
-				'the texts about them: subtitle, headline, summary, About Me, and Looking For ' +
+				'the texts about them: title, subtitle, headline, summary, About Me, and Looking For ' +
 				'(what they want in their next job)',
 			subject: null
 		}
@@ -458,8 +458,8 @@ const ROUTE_SCOPES: Record<string, RouteScope> = {
 		capabilities: ['edit_profile'],
 		hint: {
 			page:
-				'their Basic Info: photo, name, title, contact details and links. The other ' +
-				'texts of their profile are on About You',
+				'their Basic Info: photo, name, contact details and links. The texts of their ' +
+				'profile, title included, are on About You',
 			subject: null
 		}
 	},

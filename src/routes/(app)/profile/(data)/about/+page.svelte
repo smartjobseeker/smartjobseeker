@@ -18,11 +18,19 @@
 
 	const profile = $derived(data.profile);
 
-	const TEXTS = ['subtitle', 'headline', 'summary', 'about_me_text', 'looking_for_text'] as const;
+	const TEXTS = [
+		'title',
+		'subtitle',
+		'headline',
+		'summary',
+		'about_me_text',
+		'looking_for_text'
+	] as const;
 
 	// Seeded once and saved by itself from then on, like Basic Info. `follow`
 	// mounts it again when the assistant rewrote a text (`edit_profile`).
 	const loaded = untrack(() => textsOf(TEXTS, data.profile));
+	let title = $state(loaded.title);
 	let subtitle = $state(loaded.subtitle);
 	let headline = $state(loaded.headline);
 	let summary = $state(loaded.summary);
@@ -35,6 +43,7 @@
 		follow: () => textsOf(TEXTS, data.profile),
 		save: (fields, prev) => saveProfileFields(profile.id, fields, prev),
 		onSaved: (v) => {
+			title = v.title;
 			subtitle = v.subtitle;
 			headline = v.headline;
 			summary = v.summary;
@@ -44,7 +53,9 @@
 		equal: recordsEqual,
 		debounceMs: 700
 	});
-	$effect(() => textsField.set({ subtitle, headline, summary, about_me_text, looking_for_text }));
+	$effect(() =>
+		textsField.set({ title, subtitle, headline, summary, about_me_text, looking_for_text })
+	);
 
 	/** The text on the language tab that is open: what the count and Copy are about. */
 	const shown = (field: string, english: string) =>
@@ -78,6 +89,17 @@
 			<TranslatableField
 				entity="profile"
 				id={profile.id}
+				field="title"
+				autocomplete="off"
+				label="Professional Title"
+				bind:value={title}
+				placeholder="e.g., Senior Software Engineer"
+				hint="Shown under your name on your resumes, CVs and portfolio site."
+			/>
+
+			<TranslatableField
+				entity="profile"
+				id={profile.id}
 				field="subtitle"
 				autocomplete="off"
 				label="Subtitle"
@@ -85,7 +107,7 @@
 				rows={2}
 				bind:value={subtitle}
 				placeholder="e.g., Full-Stack Developer"
-				hint="Your role or specialty in one sentence. Shown under your name on the standard CV and on your portfolio site."
+				hint="Your role or specialty in one sentence. Shown under your title on the standard CV and on your portfolio site."
 			/>
 
 			<TranslatableField

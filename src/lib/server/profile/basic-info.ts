@@ -11,7 +11,7 @@
  * of role.
  *
  * Six columns, not the row. Name, contact details, links and location are on
- * Basic Info, with the title, and are deliberately left out: an agent talked into swapping
+ * Basic Info, and are deliberately left out: an agent talked into swapping
  * the email address on someone's CV is the attack that matters on this row,
  * and nobody needs one to change their phone number. The slug is a public URL.
  */
@@ -40,10 +40,7 @@ export type BasicInfo = Record<BasicInfoColumn, string | null>;
  */
 export const PROFILE_ROW = 'profile';
 
-/**
- * Where a person edits them, named as the profile navigation names it. The
- * title alone is on Basic Info (/profile/edit), beside the name.
- */
+/** Where a person edits them, named as the profile navigation names it. */
 export const PROFILE_TEXTS_PAGE = { name: 'About You', path: '/profile/about' };
 
 export function isBasicInfoColumn(column: string): column is BasicInfoColumn {

@@ -35,15 +35,13 @@
 	const profile = $derived(data.profile);
 
 	// Every card below starts from the profile as it was at mount and owns its
-	// values from then on: each saves itself. The assistant can rewrite the
-	// title from the chat panel (`edit_profile`), and an agent's change mounts the page again rather than
-	// leaving these cards on the old text for the next save to put back: from
-	// the chat panel at once, from anywhere else once a card's `follow` says
-	// `data` holds something it has not saved.
+	// values from then on: each saves itself. A change made anywhere else mounts
+	// the page again, once a card's `follow` says `data` holds something it has
+	// not saved, rather than leaving the old text for the next save to put back.
 	const loaded = untrack(() => data.profile);
 	let photoUrl = $state(getProfilePhotoUrl(loaded));
 
-	const PERSONAL = ['name', 'slug', 'title'] as const;
+	const PERSONAL = ['name', 'slug'] as const;
 	const CONTACT = [
 		'email_address',
 		'phone_number',
@@ -65,7 +63,6 @@
 	const loadedPersonal = textsOf(PERSONAL, loaded);
 	let name = $state(loadedPersonal.name);
 	let slug = $state(loadedPersonal.slug);
-	let title = $state(loadedPersonal.title);
 
 	// Form values - Contact Information
 	const loadedContact = textsOf(CONTACT, loaded);
@@ -105,12 +102,11 @@
 		onSaved: (v) => {
 			name = v.name;
 			slug = v.slug;
-			title = v.title;
 		},
 		equal: recordsEqual,
 		debounceMs: 700
 	});
-	$effect(() => personalInfoField.set({ name, slug, title }));
+	$effect(() => personalInfoField.set({ name, slug }));
 
 	const contactField = autoSaveField<Record<string, string>>({
 		armOnInteraction: true,
@@ -267,18 +263,6 @@
 				<p class="mt-1 text-xs text-[var(--dash-text-secondary)]">
 					Used in your public profile URL. Only lowercase letters, numbers, and hyphens.
 				</p>
-			</div>
-
-			<div>
-				<TranslatableField
-					entity="profile"
-					id={profile.id}
-					field="title"
-					autocomplete="off"
-					label="Professional Title"
-					bind:value={title}
-					placeholder="e.g., Senior Software Engineer"
-				/>
 			</div>
 		</div>
 
