@@ -104,6 +104,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 		searchTaskSort: (uiPrefs.searchTaskSort as string) ?? 'added',
 		localBrowserAllowed: config.localBrowserAllowed,
 		serverBrowserProvider: config.browserProvider,
+		browserImport: config.browserImport,
 		defaultBrowserProvider: config.defaultBrowserProvider,
 		defaultMaxJobs: config.defaultMaxJobs,
 		apiKeyDevices,

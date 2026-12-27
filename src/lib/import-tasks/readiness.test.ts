@@ -131,6 +131,25 @@ describe('computeImportTaskBlockers', () => {
 	// The server holds no platform passwords (2026-11-14): the user signs in
 	// once in the browser, and a lapsed session is a run-time stop, not a
 	// reason to refuse the start.
+	it('blocks a browser import on an install without it, and says nothing else', () => {
+		const blockers = computeImportTaskBlockers({
+			...ready,
+			platformSearchPageUrl: null,
+			browserProvider: 'tunnel',
+			browserImportAvailable: false
+		});
+		expect(blockers.map((b) => b.key)).toEqual(['browser_import']);
+		expect(blockers[0].detail).toContain('SvelteJobs publishes no feed');
+	});
+
+	it('runs a feed import on an install without browser import', () => {
+		expect(keys({ ...ready, fetchMode: 'feed', browserImportAvailable: false })).toEqual([]);
+	});
+
+	it('takes browser import as there when the caller does not say', () => {
+		expect(keys({ ...ready, browserImportAvailable: undefined })).toEqual([]);
+	});
+
 	it('never blocks a gated platform on a saved login', () => {
 		const gated = {
 			...ready,

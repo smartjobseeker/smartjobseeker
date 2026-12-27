@@ -167,6 +167,8 @@ export interface AppConfig {
 	redisPort: number;
 
 	// Scraping
+	/** Whether this install has the worker that imports through a browser. */
+	browserImport: boolean;
 	browserProvider: string;
 	defaultBrowserProvider: string;
 	defaultMaxJobs: number | null;
@@ -562,6 +564,10 @@ function loadConfig(): AppConfig {
 		redisPort: parseInt(getEnv('REDIS_PORT', '6379'), 10),
 
 		// Scraping
+		// Whether this install has the worker that imports through a browser. It
+		// is not part of this repository, so the default is no: sites without a
+		// feed are then not offered, and a task on one says why it cannot run.
+		browserImport: getEnv('SJS_BROWSER_IMPORT', 'false') === 'true',
 		browserProvider: getEnv('SJS_BROWSER_PROVIDER', 'local'),
 		defaultBrowserProvider: getEnv('SJS_DEFAULT_BROWSER_PROVIDER', 'local'),
 		defaultMaxJobs: (() => {

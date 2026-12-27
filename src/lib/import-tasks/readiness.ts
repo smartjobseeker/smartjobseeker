@@ -17,7 +17,8 @@
 
 import { PLATFORM_PAUSED } from '../job-platforms/taxonomy';
 
-export type ImportTaskBlockerKey = 'platform' | 'paused' | 'search_url' | 'device';
+export type ImportTaskBlockerKey =
+	'platform' | 'paused' | 'browser_import' | 'search_url' | 'device';
 
 export interface ImportTaskBlocker {
 	key: ImportTaskBlockerKey;
@@ -75,6 +76,12 @@ export interface ImportTaskReadinessInput {
 	 * none of its tasks run (`#lib/job-platforms/taxonomy.ts`).
 	 */
 	platformStatus?: string | null;
+	/**
+	 * Whether this install can import through a browser at all
+	 * (`config.browserImport`). Without it only a `feed` platform's task runs.
+	 * Left out means yes, for callers that have no install to ask.
+	 */
+	browserImportAvailable?: boolean;
 }
 
 /**
@@ -151,6 +158,16 @@ export function computeImportTaskBlockers(input: ImportTaskReadinessInput): Impo
 	}
 
 	if (input.fetchMode === 'feed') return blockers;
+
+	if (input.browserImportAvailable === false) {
+		blockers.push({
+			key: 'browser_import',
+			title: 'Browser import not installed',
+			detail: `${input.platformName || 'This platform'} publishes no feed, so importing from it needs a browser, and this install has no browser import. Choose a platform that has a feed.`
+		});
+		// A search page or a device would not make it run.
+		return blockers;
+	}
 
 	if (!importStartUrl(input)) {
 		blockers.push({

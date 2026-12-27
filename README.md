@@ -32,8 +32,8 @@ What that means if you run this repo on its own:
 - ✅ Adding jobs by hand: paste one posting or several at once on
   `/jobs/import/add`, or through the MCP tools.
 - ⚠️ **Browser import is not available**: a search task on a site with no
-  public feed needs the closed-source worker, and its runs are cancelled as
-  stuck in the queue.
+  public feed needs the closed-source worker. Those sites are not offered when
+  you add a task, and a task that is on one says why it does not run.
 
 ## Features
 

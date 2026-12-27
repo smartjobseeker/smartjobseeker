@@ -223,6 +223,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		canEditSignInPage,
 		subscriptionRenewDate: subscription?.currentPeriodEnd ?? null,
 		browserProvider: config.browserProvider,
+		browserImport: config.browserImport,
 		localBrowserAllowed: config.localBrowserAllowed,
 		uiPreferences: (searchTask.ui_preferences ?? {}) as Record<string, unknown>,
 		verificationEmailAddress: verificationAddress.fullAddress,

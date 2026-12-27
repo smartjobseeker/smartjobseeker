@@ -52,6 +52,7 @@ vi.mock('#lib/server/account/spend-eligibility.ts', () => ({
 vi.mock('#lib/server/billing/credits.ts', () => ({
 	getBalance: async () => ({ available: 1000 })
 }));
+vi.mock('#lib/server/config.ts', () => ({ config: { browserImport: true } }));
 vi.mock('#lib/server/queue/scraper-queue.ts', () => ({
 	getActiveJobForSearch: async () => null,
 	getWaitingJobForSearch: async () => null,

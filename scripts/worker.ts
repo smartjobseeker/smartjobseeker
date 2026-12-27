@@ -11,8 +11,8 @@
  *   that settles runs a crash, a lost job or a stop left open.
  *
  * Browser import (a search task on a site with no public feed) is not part of
- * this repository; on an install without it, such a run is cancelled as stuck
- * in its queue.
+ * this repository. An install without it (`SJS_BROWSER_IMPORT` unset) does not
+ * offer those sites, and the scheduler leaves a task on one alone.
  *
  *   npm run worker            # needs Postgres and Redis, as the app does
  *

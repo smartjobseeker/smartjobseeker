@@ -153,7 +153,8 @@
 			deviceConnected: !isTunnelMode ? true : desktop.checked ? desktop.connected : true,
 			deviceChosen: !!searchTask.sjsbrowser_api_key,
 			fetchMode: searchTask.job_platform?.fetch_mode ?? null,
-			platformStatus: searchTask.job_platform?.status ?? null
+			platformStatus: searchTask.job_platform?.status ?? null,
+			browserImportAvailable: data.browserImport
 		})
 	);
 

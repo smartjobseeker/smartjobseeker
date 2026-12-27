@@ -6,6 +6,7 @@
  */
 import { and, dbDirect as db, eq, isNotNull, lte, notInArray } from '#lib/server/db/index.ts';
 import { search_tasks, users } from '#lib/server/db/schema.ts';
+import { config } from '#lib/server/config.ts';
 import { describeSpendBlock, getSpendEligibility } from '#lib/server/account/spend-eligibility.ts';
 import { getBalance } from '#lib/server/billing/credits.ts';
 import { type DevicePace, queueImportRun } from '#lib/server/import-tasks/queue-run.ts';
@@ -143,6 +144,16 @@ async function runSchedulerCycle(rt: WorkerRuntime, options: SchedulerOptions): 
 				console.log(
 					`⏭️  [Scheduler] Skipping task ${searchTask.id}: no search_url on task and no URL on platform`
 				);
+				continue;
+			}
+
+			// An install without browser import has nothing that would pick the run
+			// up: it would wait in its queue until the recovery cancelled it.
+			if (searchTask.job_platform?.fetch_mode !== 'feed' && !config.browserImport) {
+				console.log(
+					`⏭️  [Scheduler] Skipping task ${searchTask.id}: this install has no browser import`
+				);
+				await deferScheduledTask(searchTask);
 				continue;
 			}
 
