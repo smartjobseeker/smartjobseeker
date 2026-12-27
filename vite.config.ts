@@ -70,6 +70,19 @@ export default defineConfig({
 		],
 		hmr: process.env.SJS_HOSTNAME
 			? { host: process.env.SJS_HOSTNAME, protocol: 'wss', clientPort: 443 }
+			: undefined,
+		// The live view of a device's browser is a websocket on the worker. In
+		// front of a server the reverse proxy sends it there; on localhost there
+		// is none, and the view waited for an answer until it timed out. Only
+		// this path: the worker checks the one-time token it carries.
+		proxy: process.env.SJS_TUNNEL_HOST
+			? {
+					'^/tunnel/vnc/\\d+(\\?|$)': {
+						target: `ws://${process.env.SJS_TUNNEL_HOST}:${process.env.SJS_TUNNEL_PORT || '9333'}`,
+						ws: true,
+						rewrite: (path: string) => path.replace(/^\/tunnel/, '')
+					}
+				}
 			: undefined
 		// No `fs.allow` for `uploads/`.
 		//

@@ -140,12 +140,24 @@
 	}
 
 	export function setViewMode(mode: BrowserViewMode) {
-		if (mode === browserViewMode) return;
+		// Interactive again is a retry, unless it is up or on its way.
+		if (mode === browserViewMode && (mode === 'screenshot' || vncEnabled || vncConnecting)) return;
 		// Stop the other mode
 		if (mode === 'screenshot' && vncEnabled) stopVnc();
 		browserViewMode = mode;
 		if (mode === 'vnc') startVnc();
 	}
+
+	// Closed, however that happened (the page closes it too): the live view ends,
+	// and the next opening starts from the pictures. Left on interactive it came
+	// back with no connection and a button that took it for already chosen.
+	$effect(() => {
+		if (open) return;
+		stopVnc();
+		vncError = null;
+		vncTakeOver = null;
+		browserViewMode = 'screenshot';
+	});
 
 	// The device's screen in screenshot mode: a stream while the view is open
 	// (the $effect below), and one picture at a time from the refresh button.
@@ -230,7 +242,6 @@
 
 	function close() {
 		open = false;
-		if (vncEnabled) stopVnc();
 	}
 </script>
 
