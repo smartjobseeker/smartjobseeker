@@ -128,6 +128,9 @@ export async function generateWithLangChain(
 	tools?: BoundTools
 ): Promise<CompletionResult> {
 	const provider = providerOverride || config.llmProvider;
+	// What the provider billed for the reply, as soon as there is one, so an
+	// error about what it says can carry it.
+	let usage: TokenUsage | null = null;
 
 	try {
 		// Create the appropriate LangChain model
@@ -184,6 +187,7 @@ export async function generateWithLangChain(
 				const result = await chatModel.invoke(langChainMessages, {
 					response_format: { type: 'json_object' }
 				} as Parameters<typeof chatModel.invoke>[1]);
+				usage = extractTokenUsage(result);
 				const responseContent =
 					typeof result.content === 'string' ? result.content : String(result.content);
 
@@ -290,7 +294,6 @@ export async function generateWithLangChain(
 				}
 
 				// Validate against Zod schema
-				const usage = extractTokenUsage(result);
 				try {
 					const validated = zodSchema.parse(normalizedParsed);
 					return { content: JSON.stringify(validated), usage };
@@ -372,7 +375,7 @@ export async function generateWithLangChain(
 					.withStructuredOutput(zodSchema, options)
 					.invoke(langChainMessages));
 			}
-			const usage = extractTokenUsage(raw);
+			usage = extractTokenUsage(raw);
 
 			/**
 			 * A null parse is a FAILED generation, and it used to be reported as a
@@ -438,7 +441,7 @@ export async function generateWithLangChain(
 		// Regular text completion
 		const result = await chatModel.invoke(langChainMessages);
 		const responseContent = result.content;
-		const usage = extractTokenUsage(result);
+		usage = extractTokenUsage(result);
 
 		if (typeof responseContent !== 'string') {
 			throw new Error('Expected string response from LangChain model');
@@ -458,9 +461,9 @@ export async function generateWithLangChain(
 		try {
 			handleLLMError(error, provider, model);
 		} catch (classified) {
-			const usage = (error as { usage?: TokenUsage })?.usage;
-			if (usage && typeof classified === 'object' && classified !== null) {
-				Object.assign(classified, { usage });
+			const spent = (error as { usage?: TokenUsage | null })?.usage ?? usage;
+			if (spent && typeof classified === 'object' && classified !== null) {
+				Object.assign(classified, { usage: spent });
 			}
 			throw classified;
 		}
@@ -544,7 +547,7 @@ async function generateWithTools(
 	}));
 	const content = replyText(result.content);
 	if (toolCalls.length === 0 && !content) {
-		throw new Error(`No content returned from ${provider}`);
+		throw Object.assign(new Error(`No content returned from ${provider}`), { usage });
 	}
 	// A round with calls forbidden is the reply, yet Gemini calls anyway now
 	// and then, with mode NONE in the request (smoke case "a person the index

@@ -7,6 +7,7 @@ import { eq } from 'drizzle-orm';
 import { ai_chats, profiles } from '#lib/server/db/schema.ts';
 import { config } from '#lib/server/config.ts';
 import { errorTracker } from '#lib/server/monitoring/error-tracker.ts';
+import { withoutQuotedAnswer } from '#lib/server/monitoring/quoted-answers.ts';
 import {
 	type ChatMessage,
 	extractionFallback,
@@ -559,9 +560,8 @@ async function generateAiChat(
 		// call really spent when the failure carries them. A structured-output
 		// failure is billed by the provider exactly like a success, and this is
 		// the only path that can record it — the usual save happens after a
-		// return that never came. The user is not charged credits for it (that
-		// is further down the success path), but the cost is real and belongs in
-		// the table that tracks cost.
+		// return that never came. The credits for it were charged where the
+		// call failed (llm/failed-attempts.ts).
 		if (aiChatId) {
 			const usage = (error as { usage?: TokenUsage })?.usage;
 			await db
@@ -579,7 +579,9 @@ async function generateAiChat(
 						: {})
 				})
 				.where(eq(ai_chats.id, aiChatId));
-			console.error(`      📋 Error details: ai_chat ID ${aiChatId}: ${errorMessage}`);
+			console.error(
+				`      📋 Error details: ai_chat ID ${aiChatId}: ${withoutQuotedAnswer(errorMessage)}`
+			);
 		}
 
 		// Re-throw fatal LLM errors so they can abort scraping

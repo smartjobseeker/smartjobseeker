@@ -23,8 +23,33 @@ const BatchSchema = z.object({
 	items: z.array(z.object({ i: z.number(), t: z.string() }))
 });
 
-/** Fields per LLM call — keeps each response comfortably within output limits. */
-export const CHUNK_SIZE = 20;
+/**
+ * Fields and characters per LLM call — keeps each response comfortably within
+ * output limits. The characters matter as much as the count: twenty long texts
+ * in one call are an answer that is cut off, paid for and of no use (SEC-010).
+ */
+const CHUNK_SIZE = 20;
+const CHUNK_CHARS = 8000;
+
+/** Room for the answer to one field that is longer than a chunk on its own. */
+const LONG_FIELD_MAX_TOKENS = 16384;
+
+/** The fields as they go to the model, one array per call, in order. */
+export function translationChunks<F extends { base: string }>(fields: F[]): F[][] {
+	const chunks: F[][] = [];
+	let chars = 0;
+	for (const field of fields) {
+		const last = chunks.at(-1);
+		if (last && last.length < CHUNK_SIZE && chars + field.base.length <= CHUNK_CHARS) {
+			last.push(field);
+			chars += field.base.length;
+		} else {
+			chunks.push([field]);
+			chars = field.base.length;
+		}
+	}
+	return chunks;
+}
 
 /**
  * Translate `fields` into `locale`. Returns a map from the field's index (in
@@ -55,9 +80,11 @@ async function translateInChunks(
 	const language = LOCALES.find((l) => l.code === locale)?.label ?? locale;
 	const result = new Map<number, string>();
 
-	for (let start = 0; start < fields.length; start += CHUNK_SIZE) {
-		const chunk = fields.slice(start, start + CHUNK_SIZE);
-		const items = chunk.map((f, k) => ({ i: start + k, t: f.base }));
+	let start = 0;
+	for (const chunk of translationChunks(fields)) {
+		const first = start;
+		const items = chunk.map((f, k) => ({ i: first + k, t: f.base }));
+		start += chunk.length;
 
 		const parsed = await generateChatCompletionCharged<z.infer<typeof BatchSchema>>(
 			chargeTo,
@@ -104,6 +131,7 @@ async function translateInChunks(
 				provider,
 				structuredOutput: { name: 'translate_fields', schema: BatchSchema },
 				temperature: 0.3,
+				maxTokens: chunk[0].base.length > CHUNK_CHARS ? LONG_FIELD_MAX_TOKENS : undefined,
 				promptKey: 'translate_fields'
 			}
 		);

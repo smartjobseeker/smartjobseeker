@@ -14,7 +14,9 @@ import { promptFingerprint } from '../prompt-fingerprint';
 import { tokensToCost } from '#lib/server/billing/credits.ts';
 import { estimateProviderCostUsd } from '#lib/server/billing/provider-costs.ts';
 import { withCreditHold } from '#lib/server/llm/credit-hold.ts';
+import { chargeFailedAttempts } from '#lib/server/llm/failed-attempts.ts';
 import { recordedTraceId } from '#lib/server/monitoring/telemetry.ts';
+import { withoutQuotedAnswer } from '#lib/server/monitoring/quoted-answers.ts';
 import type { RetrievalRecord } from '#lib/server/documents/retrieval-record.ts';
 import type { CapabilityRecord } from '../capability-record';
 import { writingAnonymity } from '#lib/server/profile/anonymity.ts';
@@ -160,11 +162,15 @@ async function recordChargedCall(
 		// The provider bills a failed call like a successful one, and the row is
 		// the one place left that can say what it cost.
 		const usage = (error as { usage?: TokenUsage } | null)?.usage;
+		const failedCredits = await chargeFailedAttempts(payer, error, promptKey, {
+			aiChatId: aiChat.id
+		});
 		await db
 			.update(ai_chats)
 			.set({
 				error: error instanceof Error ? error.message : 'Unknown error',
 				duration_ms: Math.round(performance.now() - callStarted),
+				credits_charged: failedCredits || null,
 				...(usage
 					? {
 							input_tokens: usage.inputTokens,
@@ -177,7 +183,7 @@ async function recordChargedCall(
 			})
 			.where(eq(ai_chats.id, aiChat.id));
 		console.error(
-			`      📋 Error details: ai_chat ID ${aiChat.id}: ${error instanceof Error ? error.message : String(error)}`
+			`      📋 Error details: ai_chat ID ${aiChat.id}: ${withoutQuotedAnswer(error instanceof Error ? error.message : String(error))}`
 		);
 		throw error;
 	}
@@ -208,6 +214,10 @@ async function recordChargedCall(
 			? tokensToCost(usage.totalTokens, ranOn.provider, ranOn.model)
 			: 0;
 
+	const failedCredits = await chargeFailedAttempts(payer, completionResult, promptKey, {
+		aiChatId: aiChat.id
+	});
+
 	await db
 		.update(ai_chats)
 		.set({
@@ -220,7 +230,7 @@ async function recordChargedCall(
 			cached_input_tokens: usage?.cachedInputTokens ?? null,
 			reasoning_tokens: usage?.reasoningTokens ?? null,
 			duration_ms: durationMs,
-			credits_charged: creditsCost || null,
+			credits_charged: creditsCost + failedCredits || null,
 			observation_id: completionResult.observationId ?? null
 		})
 		.where(eq(ai_chats.id, aiChat.id));

@@ -9,8 +9,8 @@ import { getProfileByIdentifier } from '#lib/server/profile/default.ts';
 import { collectTranslatable } from '#lib/server/profile/translations.ts';
 import { touchProfile } from '#lib/server/profile/touch-profile.ts';
 import {
-	CHUNK_SIZE,
 	translateFields,
+	translationChunks,
 	type FieldToTranslate
 } from '#lib/server/profile/auto-translate.ts';
 import { CreditHoldError } from '#lib/server/llm/credit-hold.ts';
@@ -81,8 +81,8 @@ export const POST: RequestHandler = async ({ locals, cookies, request }) => {
 		return json({ translations: [], count: 0 });
 	}
 
-	// A credit a call at least: the fields go to the model CHUNK_SIZE at a time.
-	await requireCredits(user.id, Math.ceil(targets.length / CHUNK_SIZE));
+	// A credit a call at least.
+	await requireCredits(user.id, translationChunks(targets).length);
 
 	let translated: Map<number, string>;
 	try {
