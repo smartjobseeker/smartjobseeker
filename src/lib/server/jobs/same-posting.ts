@@ -1,0 +1,148 @@
+/**
+ * Are two imported jobs the same posting?
+ *
+ * Asked by the import before it writes a job (`upsert-job.ts`), and by the
+ * pass that folds the copies already stored into one (`merge-copies.ts`).
+ *
+ * Until 2026-12-27 the import compared title, poster, location and posted date
+ * and nothing else, which was wrong both ways:
+ *
+ * - **Too strict on the date.** Indeed and Glassdoor rarely show one, so the
+ *   import fills in today, and the next day's run did not know its own job
+ *   again. LinkedIn says "2 months ago", which is read as another date every
+ *   day. On dev, 1,545 stored jobs from those three were about 240 postings.
+ * - **Too loose on the company**, which it did not look at. The poster of a
+ *   posting off a board is usually the board, so two companies looking for a
+ *   "Senior Software Engineer" on one day shared a row: the second replaced
+ *   the first one's text and kept its URL.
+ *
+ * So the date is left out, and the board's own id, the company and the text
+ * decide. The id alone is not enough, because a row the old rule overwrote
+ * carries the id of the job that was there before. The text separates them
+ * without a close call: measured on those 1,545 rows, two readings of one
+ * posting under differently spelled companies ("Acme NL", "Acme Netherlands
+ * Holding") shared over 80% of their word triples, and two companies'
+ * postings under one id 2% or less.
+ */
+import { duplicateKey } from '#lib/server/jobs/held-duplicate.ts';
+
+export interface PostingIdentity {
+	source_url: string | null;
+	title: string | null;
+	company: string | null;
+	office_location: string | null;
+	job_description: string | null;
+}
+
+/** Enough of the text in common to be one posting, when the id or the day agrees too. */
+const SAME_TEXT = 0.6;
+/** What it takes without an id in common: a repost, or a board whose URLs carry none. */
+const SAME_TEXT_OTHER_ID = 0.8;
+
+/**
+ * The id the board itself gives a posting, read off its URL, as `indeed:<id>`.
+ * Null for a site not known here, whose jobs are recognised by the rest.
+ *
+ * The rest of such a URL is about the visit (`tk`, `guid`, `cs`, `pos`,
+ * `referralSearchId`) and differs on every run, which is why comparing whole
+ * URLs finds nothing.
+ */
+export function postingId(url: string | null | undefined): string | null {
+	if (!url) return null;
+	let parsed: URL;
+	try {
+		parsed = new URL(url);
+	} catch {
+		return null;
+	}
+	const host = parsed.hostname.toLowerCase();
+	const on = (site: string) => new RegExp(`(^|\\.)${site}\\.[a-z]{2,3}(\\.[a-z]{2})?$`).test(host);
+	const param = (name: string, shape: RegExp) => {
+		const value = parsed.searchParams.get(name);
+		return value && shape.test(value) ? value.toLowerCase() : null;
+	};
+
+	if (on('indeed')) {
+		// `vjk` is the posting open beside a list of results.
+		const id = param('jk', /^[0-9a-f]{8,}$/i) ?? param('vjk', /^[0-9a-f]{8,}$/i);
+		return id && `indeed:${id}`;
+	}
+	if (on('glassdoor')) {
+		const id = param('jl', /^\d{6,}$/) ?? param('jobListingId', /^\d{6,}$/);
+		return id && `glassdoor:${id}`;
+	}
+	if (on('linkedin')) {
+		// /jobs/view/123 or /jobs/view/some-title-at-company-123
+		const viewed = parsed.pathname.match(/^\/jobs\/view\/(?:[^/]*-)?(\d{6,})\/?$/)?.[1];
+		const id = viewed ?? param('currentJobId', /^\d{6,}$/);
+		return id && `linkedin:${id}`;
+	}
+	return null;
+}
+
+/** `duplicateKey` without the invisible characters some boards put inside a name. */
+const nameKey = (value: string | null) =>
+	duplicateKey(value?.replace(/[\u200b-\u200d\ufeff]/g, ''));
+
+function wordTriples(text: string | null): Set<string> {
+	const words = (text ?? '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+	const triples = new Set<string>();
+	for (let i = 0; i + 2 < words.length; i++) triples.add(words.slice(i, i + 3).join(' '));
+	return triples;
+}
+
+/**
+ * How much of the shorter text is in the longer one, 0 to 1, or null when
+ * either has too few words to say. Of the shorter one, because a page is
+ * sometimes read before all of it has loaded.
+ */
+export function textOverlap(a: string | null, b: string | null): number | null {
+	const [x, y] = [wordTriples(a), wordTriples(b)];
+	const [small, large] = x.size <= y.size ? [x, y] : [y, x];
+	if (small.size < 10) return null;
+	let shared = 0;
+	for (const triple of small) if (large.has(triple)) shared++;
+	return shared / small.size;
+}
+
+function sameTitleAndCompany(a: PostingIdentity, b: PostingIdentity): boolean {
+	const [title, company] = [nameKey(a.title), nameKey(a.company)];
+	return !!title && !!company && title === nameKey(b.title) && company === nameKey(b.company);
+}
+
+/**
+ * The same posting, whatever day either was read.
+ *
+ * With one id: when title and company agree, or when the text does (a company
+ * retitles its posting, and a board names the employer one day and the agency
+ * the next).
+ *
+ * Without: only for the same title at the same company with nearly the same
+ * text, and never when both name a place and the places differ. An opening
+ * per city is an opening each.
+ */
+export function isSamePosting(a: PostingIdentity, b: PostingIdentity): boolean {
+	const id = postingId(a.source_url);
+	const overlap = textOverlap(a.job_description, b.job_description) ?? 0;
+	if (id && id === postingId(b.source_url)) {
+		return sameTitleAndCompany(a, b) || overlap >= SAME_TEXT;
+	}
+	const [hereAt, thereAt] = [nameKey(a.office_location), nameKey(b.office_location)];
+	if (hereAt && thereAt && hereAt !== thereAt) return false;
+	return sameTitleAndCompany(a, b) && overlap >= SAME_TEXT_OTHER_ID;
+}
+
+/**
+ * Whether two jobs that already agree on title, poster, place and posted date
+ * are nonetheless two postings: the check the old rule lacked. Says no unless
+ * something speaks against them, since those four agreeing is a good sign.
+ */
+export function isOtherPosting(a: PostingIdentity, b: PostingIdentity): boolean {
+	if (isSamePosting(a, b)) return false;
+	const overlap = textOverlap(a.job_description, b.job_description);
+	if (overlap !== null && overlap >= SAME_TEXT) return false;
+	const [idA, idB] = [postingId(a.source_url), postingId(b.source_url)];
+	if (idA && idB && idA !== idB) return true;
+	const [companyA, companyB] = [nameKey(a.company), nameKey(b.company)];
+	return !!companyA && !!companyB && companyA !== companyB;
+}

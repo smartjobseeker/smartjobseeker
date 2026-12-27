@@ -3,8 +3,10 @@
  * Contains: URL normalization, platform lookup, job upsert, salary formatting
  */
 
+import { asc } from 'drizzle-orm';
 import { dbDirect as db, eq, and, or, like, isNull, sql } from '#lib/server/db/index.ts';
 import {
+	applications,
 	job_platforms,
 	jobs as jobsTable,
 	job_matches,
@@ -13,6 +15,13 @@ import {
 import { normalizeJobUrl } from '#lib/server/job/normalize-url.ts';
 import { importWithoutListedPeople } from '#lib/server/jobs/person-removal.ts';
 import { currentRemover } from '#lib/server/jobs/posting-removals.ts';
+import {
+	isOtherPosting,
+	isSamePosting,
+	postingId,
+	textOverlap,
+	type PostingIdentity
+} from '#lib/server/jobs/same-posting.ts';
 import { triggerMatchForImport } from '#lib/server/job/match-trigger.ts';
 import { classifyRegion } from '#lib/data/job-taxonomy.ts';
 import {
@@ -140,6 +149,72 @@ export async function getPlatformIdFromUrl(url: string): Promise<number | null> 
 // ============================================================================
 
 /**
+ * The job this profile already holds that is the posting being imported,
+ * whatever date either was read with (`same-posting.ts`).
+ *
+ * Only among the jobs the profile holds: an import does not reach into another
+ * account's job on the strength of a URL, which anyone can put on a page. And
+ * only browser imports, never a hand-entered job or a feed's row, for the
+ * reasons `upsertJob` gives where it matches by content.
+ *
+ * The oldest one wins, so that copies stored before 2026-12-27 are left behind
+ * together until `scripts/merge-job-copies.ts` folds them.
+ */
+async function findHeldPosting(
+	posting: PostingIdentity,
+	platformId: number | null,
+	profileId: number
+) {
+	const id = postingId(posting.source_url);
+	// Narrows the rows down; isSamePosting decides. The id holds letters,
+	// digits and nothing LIKE treats as a wildcard.
+	const mentionsId = id
+		? sql`${jobsTable.source_url} LIKE ${`%${id.slice(id.indexOf(':') + 1)}%`}`
+		: sql`FALSE`;
+	const candidates = await db.query.jobs.findMany({
+		where: and(
+			eq(jobsTable.created_manually, false),
+			sql`EXISTS (SELECT 1 FROM job_importers held WHERE held.job_id = ${jobsTable.id} AND held.profile_id = ${profileId})`,
+			sql`NOT EXISTS (SELECT 1 FROM ats_postings feed WHERE feed.job_id = ${jobsTable.id})`,
+			or(
+				mentionsId,
+				and(
+					sql`lower(${jobsTable.title}) = lower(${posting.title})`,
+					platformId === null
+						? isNull(jobsTable.job_platform_id)
+						: eq(jobsTable.job_platform_id, platformId)
+				)
+			)
+		),
+		orderBy: asc(jobsTable.id)
+	});
+	return (
+		candidates.find(
+			(job) => id && postingId(job.source_url) === id && isSamePosting(job, posting)
+		) ?? candidates.find((job) => isSamePosting(job, posting))
+	);
+}
+
+/**
+ * Whether a new reading of a job adds nothing to the stored one: nearly all of
+ * the text is there already, it is not much longer (the stored one may have
+ * been cut short), and the stored one has skills to be scored on.
+ */
+function saysTheSame(
+	stored: { job_description: string | null; skills_required: unknown },
+	read: { job_description: string | null; skills_required: string[] | null }
+): boolean {
+	const hasSkills = Array.isArray(stored.skills_required) && stored.skills_required.length > 0;
+	if (!hasSkills && read.skills_required?.length) return false;
+	const overlap = textOverlap(stored.job_description, read.job_description);
+	return (
+		overlap !== null &&
+		overlap >= 0.9 &&
+		read.job_description!.length <= stored.job_description!.length * 1.15
+	);
+}
+
+/**
  * Create or update job in database
  * @param jobData Job data extracted by the scraper
  * @param sourceUrl URL where the job was found (can be null if not determinable)
@@ -257,16 +332,30 @@ export async function upsertJob(
 			? null
 			: rawCompany;
 
-	// Find existing job: by ID if provided, otherwise by content matching
+	const posting: PostingIdentity = {
+		source_url: normalizedUrl,
+		title,
+		company: effectiveCompany,
+		office_location: locationForMatching,
+		job_description: jobData.job_description
+	};
+
+	// Find existing job: by ID if provided, then the profile's own copy of this
+	// posting, then by content matching
 	let existing;
 	if (existingJobId) {
 		// Direct lookup by ID (for re-scraping)
 		existing = await db.query.jobs.findFirst({
 			where: eq(jobsTable.id, existingJobId)
 		});
-	} else {
+	} else if (!fromFeed && importedByProfileId) {
+		existing = await findHeldPosting(posting, numericPlatformId, importedByProfileId);
+	}
+	if (!existing && !existingJobId) {
 		// Match by content: title + job_poster + date_posted + office_location
-		// Office location can be null for remote jobs or when info is absent - null matches null
+		// Office location can be null for remote jobs or when info is absent - null matches null.
+		// Two companies can agree on all four, so a row that is visibly another
+		// posting is passed over (`isOtherPosting`).
 		//
 		// Never a hand-entered job. Those belong to whoever typed them in
 		// (oss jobs/manual-jobs.ts): merging a scrape into one overwrote what
@@ -285,7 +374,7 @@ export async function upsertJob(
 		// would leave a feed pointing at it. "A feed's row" is the same test
 		// the app uses: a corpus posting points at it.
 		const feedRow = sql`EXISTS (SELECT 1 FROM ats_postings feed WHERE feed.job_id = ${jobsTable.id})`;
-		existing = await db.query.jobs.findFirst({
+		const sameDay = await db.query.jobs.findMany({
 			where: and(
 				eq(jobsTable.created_manually, false),
 				fromFeed ? feedRow : sql`NOT ${feedRow}`,
@@ -295,8 +384,10 @@ export async function upsertJob(
 				locationForMatching
 					? eq(jobsTable.office_location, locationForMatching)
 					: isNull(jobsTable.office_location)
-			)
+			),
+			orderBy: asc(jobsTable.id)
 		});
+		existing = sameDay.find((job) => !isOtherPosting(job, posting));
 	}
 
 	// Default status to "hiring" if not explicitly set
@@ -331,6 +422,53 @@ export async function upsertJob(
 	};
 
 	if (existing) {
+		// What an import that ran into a job it knows leaves as it is. Asking
+		// for this job again by its id (a re-read) replaces everything instead.
+		const cameAcross = !existingJobId;
+
+		// The first date it was read with is the closest to when it was posted:
+		// a board that shows none reads as "today" on every run, and a job that
+		// is new every morning never sinks in the list.
+		if (existing.date_posted && (cameAcross || !jobData.date_posted)) {
+			baseJobData.date_posted = existing.date_posted;
+		}
+
+		if (cameAcross && !fromFeed) {
+			baseJobData.company ??= existing.company;
+			baseJobData.job_description ??= existing.job_description;
+			if (!baseJobData.office_location) {
+				baseJobData.office_location = existing.office_location;
+				baseJobData.region = existing.region;
+			}
+			// The model words the same page a little differently every time, and
+			// each new wording was scored again. So the text and what was read
+			// from it stay while the posting says what it said, and always once
+			// someone applied: it is then the record of what they applied to.
+			const appliedTo = await db.query.applications.findFirst({
+				where: eq(applications.job_id, existing.id),
+				columns: { id: true }
+			});
+			if (appliedTo || saysTheSame(existing, jobData)) {
+				baseJobData.job_description = existing.job_description;
+				baseJobData.company_description = existing.company_description;
+				baseJobData.source_html_stripped = existing.source_html_stripped;
+				jobData = {
+					...jobData,
+					job_description: existing.job_description,
+					skills_required: existing.skills_required as string[] | null,
+					skills_preferred: existing.skills_preferred as string[] | null,
+					responsibilities: existing.responsibilities as string[] | null,
+					soft_skills: existing.soft_skills as string[] | null,
+					ai_chat_extraction: existing.ai_chat_extraction
+				};
+			}
+		}
+
+		// The address follows the posting: a repost has a new one, and a row
+		// another company's job was written over still has that job's.
+		const newId = cameAcross ? postingId(normalizedUrl) : null;
+		const movedTo = newId && newId !== postingId(existing.source_url) ? normalizedUrl : null;
+
 		// Detect changes before updating
 		const changes: UpsertResult['changes'] = {};
 
@@ -378,6 +516,7 @@ export async function upsertJob(
 			.set({
 				...baseJobData,
 				...multiSelectData,
+				...(movedTo ? { source_url: movedTo } : {}),
 				job_poster: effectiveJobPoster,
 				status: effectiveStatus,
 				skills_required: jobData.skills_required,
