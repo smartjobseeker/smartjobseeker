@@ -92,12 +92,13 @@ jobs:
           if [ "$BEHIND" -gt 0 ]; then
             echo "::warning::Branch is $BEHIND commit(s) behind origin/$BASE_REF — consider rebasing." >&2
           fi
-      # Not for dev, the long-lived branch: main is merged back into it after
-      # somebody else's PR, and rebasing it would rewrite commits that other
-      # checkouts and cloud's submodule pointer already have.
+      # Not for a release, which is a branch taken from dev, nor for dev itself,
+      # the long-lived one: main is merged back into it after somebody else's
+      # PR, and rebasing it would rewrite commits that other checkouts and
+      # cloud's submodule pointer already have.
       - name: Check no merge of base into feature branch
         if: >-
-          github.head_ref != 'dev' ||
+          (github.head_ref != 'dev' && !startsWith(github.head_ref, 'release/')) ||
           github.event.pull_request.head.repo.full_name != github.repository
         env:
           BASE_REF: ${{ github.base_ref }}

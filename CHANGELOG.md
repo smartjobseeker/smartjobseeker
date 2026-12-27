@@ -5,6 +5,41 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.71.0] - 2026-12-27
+
+71 commits since v0.70.2.
+
+### Added
+
+- Assistant sits above the menu button on a phone, so it can be reached there.
+- Desktop app connects by signing in, with no key to paste.
+- Docker install shows each method in its own tab, with YAML for TrueNAS.
+- Docker install can offer to keep the container's image up to date, and the SJS code's auto-update can be turned off.
+- Feed imports charge for the jobs a run brought in when it ends early, and the period's carried-over usage is shown.
+- Job-site sign-in is offered before the first import run, only where it works.
+- Model calls can wait for credits instead of being refused, and credits are asked for before every model call.
+- Writing tools over MCP (letter, answer, story, cheat sheet, post) start with their text.
+
+### Changed
+
+- A period starts with the last one's overdraft, and the billing view says so.
+- Imports charge only for new jobs.
+- An import that is cancelled or deleted stops cleanly, and the worker ends it.
+- An import says which jobs it only skipped, and who stopped a feed run.
+- Browser imports are stored as the importing profile's own job, and matched only against that profile's jobs.
+- A running import keeps its task until the worker confirms the stop.
+
+### Fixed
+
+- Imported postings are recognised again, and other companies' jobs are left alone.
+- An import that reads less of a posting no longer overwrites what the job already says.
+- Imports charge the right person when deleted, forced or stopped by staff.
+- A used sign-in code or setup token keeps working after its device is deleted, and credit-period overdrafts carry over correctly.
+- Error reports keep link tokens and console lines out of them.
+- Writing tools over MCP keep a post that was worked on when its add is undone, and put a request back when its write breaks off.
+- An import task deleted mid-run stores no job, and a run whose task is gone stops reading.
+- Runs whose child reported a failure are left alone.
+
 ## [0.70.2] - 2026-12-27
 
 2 commits since v0.70.1.
