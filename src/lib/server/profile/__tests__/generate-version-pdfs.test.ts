@@ -7,9 +7,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	profile: null as Record<string, unknown> | null,
 	statuses: [] as number[],
-	versions: [] as { slug: string; anonymous: boolean }[],
+	versions: [] as { slug: string; anonymous: boolean; hidden?: string[] }[],
 	order: [] as string[],
 	browser: vi.fn(),
+	opened: vi.fn(),
 	store: vi.fn(),
 	close: vi.fn()
 }));
@@ -30,6 +31,7 @@ vi.mock('#lib/server/browser/utils.ts', () => ({
 				setViewportSize: async () => {},
 				evaluate: async () => {},
 				goto: async () => {
+					mocks.opened();
 					const status = mocks.statuses.shift() ?? 200;
 					return { ok: () => status < 300, status: () => status };
 				}
@@ -39,12 +41,14 @@ vi.mock('#lib/server/browser/utils.ts', () => ({
 	}
 }));
 vi.mock('#lib/server/profile/render-auth.ts', () => ({ authenticateRenderPage: vi.fn() }));
-vi.mock('#lib/server/profile/anonymity.ts', () => ({
+vi.mock('#lib/server/profile/anonymity.ts', async (original) => ({
+	keepsMoreBack: (await original<typeof import('#lib/server/profile/anonymity.ts')>())
+		.keepsMoreBack,
 	holdVersions: async (_: number, lock: string) => mocks.order.push(lock),
 	versionAnonymity: async () => {
 		mocks.order.push('read');
 		const now = mocks.versions.length > 1 ? mocks.versions.shift() : mocks.versions[0];
-		return new Map(now ? [[7, now]] : []);
+		return new Map(now ? [[7, { hidden: [], ...now }]] : []);
 	}
 }));
 vi.mock('#lib/server/profile/page-breaks.ts', () => ({
@@ -88,6 +92,10 @@ describe('generateVersionPdfs', () => {
 
 	it.each([
 		['made anonymous', { slug: 'frontend', anonymous: true }],
+		[
+			'told to hide the phone number',
+			{ slug: 'frontend', anonymous: false, hidden: ['hide:phone'] }
+		],
 		['renamed and made anonymous', { slug: 'blind', anonymous: true }]
 	])('stores nothing once the version was %s meanwhile', async (_, now) => {
 		const then = { slug: 'frontend', anonymous: false };
@@ -102,6 +110,7 @@ describe('generateVersionPdfs', () => {
 			{ slug: 'blind', anonymous: true }
 		];
 		await expect(generateVersionPdfs(12, 'frontend')).rejects.toThrow('was changed');
+		expect(mocks.opened).not.toHaveBeenCalled();
 		expect(mocks.store).not.toHaveBeenCalled();
 		expect(mocks.close).toHaveBeenCalledOnce();
 	});
@@ -122,6 +131,14 @@ describe('generateVersionPdfs', () => {
 		];
 		await generateVersionPdfs(12, 'frontend');
 		expect(mocks.store.mock.calls[0][0].filename).not.toContain('Alex');
+	});
+
+	it('goes by the name the profile has once it prints', async () => {
+		mocks.browser.mockImplementation(async () => {
+			mocks.profile = { slug: 'alex-m', name: 'Alex M', user_id: 'user-1' };
+		});
+		await generateVersionPdfs(12, 'frontend');
+		expect(mocks.store.mock.calls[0][0].filename).toContain('Alex M ');
 	});
 
 	it('looks and stores while the versions are held', async () => {
@@ -167,6 +184,18 @@ describe('asking for a print that is waiting for a browser', () => {
 		browser.open();
 		browser.open();
 		expect(await Promise.all([dutch, later])).toEqual([true, true]);
+	});
+
+	it('joins no print of another version, or of another profile', async () => {
+		const browser = heldBrowser();
+		const prints = [
+			generateVersionPdfs(12, 'frontend'),
+			generateVersionPdfs(12, 'backend').catch(() => false),
+			generateVersionPdfs(13, 'frontend')
+		];
+		await vi.waitFor(() => expect(browser.asked()).toBe(3));
+		for (const _ of prints) browser.open();
+		await Promise.all(prints);
 	});
 
 	it('is not in the way of the next try when no browser came', async () => {

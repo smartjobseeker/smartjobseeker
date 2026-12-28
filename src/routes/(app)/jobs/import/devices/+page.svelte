@@ -30,6 +30,12 @@
 	const keys = deviceKeys(connections.pollOwned);
 	const sharing = deviceSharing((message) => (keys.errorMessage = message));
 	let preferredDevice = $derived(connections.preferredDevice);
+	const sharedConnected = $derived(
+		sharedDevices.some((share) => {
+			const status = connections.getSharedDeviceStatus(share.api_key.id);
+			return status && !status.ownerOnly;
+		})
+	);
 </script>
 
 <svelte:head>
@@ -69,7 +75,7 @@
 								Connected
 							</span>
 						{:else}
-							No Device Connected
+							{sharedConnected ? 'No Device of Your Own Connected' : 'No Device Connected'}
 						{/if}
 					</p>
 					{#if preferredDevice}
@@ -86,7 +92,9 @@
 						</p>
 					{:else if connections.status !== 'checking'}
 						<p class="text-sm text-[var(--dash-text-muted)]">
-							Follow the setup steps below to connect
+							{sharedConnected
+								? 'Choose the shared device below on the page of each task it should run, or follow the setup steps to connect your own'
+								: 'Follow the setup steps below to connect'}
 						</p>
 					{/if}
 				</div>

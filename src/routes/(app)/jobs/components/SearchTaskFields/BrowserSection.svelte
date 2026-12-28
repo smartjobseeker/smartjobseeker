@@ -21,6 +21,8 @@
 		>
 	> & { fields: TaskFields } = $props();
 
+	// A task that names no browser runs on the server's default, which is the
+	// user's device wherever there is no other: the list of devices goes with it.
 	const { browserConfigField, isTunnelMode } = $derived(fields);
 
 	let toggle = $state<ReturnType<typeof BrowserProviderToggle>>();
@@ -32,7 +34,10 @@
 <div class="space-y-3">
 	<BrowserProviderToggle
 		bind:this={toggle}
-		bind:value={fields.browserProvider}
+		bind:value={
+			() => (isTunnelMode ? 'tunnel' : fields.browserProvider),
+			(chosen) => (fields.browserProvider = chosen)
+		}
 		bind:sjsBrowserApiKey={fields.sjsBrowserApiKey}
 		{localBrowserAllowed}
 		{devices}
