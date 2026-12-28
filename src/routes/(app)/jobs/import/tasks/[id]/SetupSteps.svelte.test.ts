@@ -37,6 +37,16 @@ describe('SetupSteps', () => {
 		expect(screen.queryByRole('link', { name: 'Connect a device' })).toBeNull();
 	});
 
+	it('lets a task without a device take one that is shared', async () => {
+		const device = { key: 'device' as const, title: 'No browser device connected', detail: '' };
+		const onChooseDevice = vi.fn();
+		render(SetupSteps, {
+			props: { ...props, blockers: [device], signIn: null, deviceSet: false, onChooseDevice }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Choose a shared device' }));
+		expect(onChooseDevice).toHaveBeenCalledOnce();
+	});
+
 	it('offers no button for a desktop app, whose browser it cannot open', () => {
 		render(SetupSteps, { props: { ...props, desktopApp: true } });
 		expect(screen.getByText('Why.')).toBeTruthy();

@@ -365,7 +365,11 @@
 		{signInOpened}
 		{isOpeningBrowser}
 		onSignIn={signInNow}
-		onChooseDevice={searchTask.sjsbrowser_api_key ? () => taskFieldsForm?.showDevicePicker() : null}
+		deviceSet={!!searchTask.sjsbrowser_api_key}
+		onChooseDevice={searchTask.sjsbrowser_api_key ||
+		desktop.devices.some((d) => d.shared && d.connected && !d.ownerOnly)
+			? () => taskFieldsForm?.showDevicePicker()
+			: null}
 		desktopApp={!!desktop.preferredDevice?.desktop}
 	/>
 
