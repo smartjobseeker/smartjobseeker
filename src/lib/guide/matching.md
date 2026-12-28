@@ -8,8 +8,9 @@ are worth reading.
 [Match Config](/jobs/import/config) holds your standing preferences: job types,
 remote, hybrid or on-site, locations and experience levels. A job is only scored
 if it fits those and shares at least one skill with your profile, which is why
-some jobs in your list have no score. Locations are matched as words, not on a
-map, so write the place names you'd expect to see in a posting.
+some jobs in your list have no score. Pick your locations from the list: a city
+counts within the distance you set, 75 km unless you change it, and a country or
+region counts anywhere in it.
 
 ## Jobs found for you
 

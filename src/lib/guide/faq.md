@@ -9,14 +9,14 @@ don't install anything. See [Devices & sharing](/guide/devices).
 
 The app isn't code-signed yet, so both warn the first time. On Windows, click
 **More info**, then **Run anyway**. On a Mac, go to **System Settings → Privacy
-& Security** and click **Open Anyway**. The [Devices page](/jobs/import/devices)
+& Security** and click **Open Anyway**. The [My Devices page](/jobs/import/devices)
 shows the steps for your system.
 
 ## Why isn't my device connecting?
 
 Check that the desktop app or container is running, that it points at the server
-the Devices page names, and that the key is a **device key** (it starts with
-`sjs_`). The Devices page turns green within seconds of the device coming
+the My Devices page names, and that the key is a **device key** (it starts with
+`sjs_`). The My Devices page turns green within seconds of the device coming
 online.
 
 ## A search got rate-limited. Why?
@@ -51,8 +51,8 @@ yet, so both still warn on first launch.
 
 ## What uses my plan?
 
-Running a job search, matching the jobs it finds, and AI writing. Everything
-else is free. When your plan runs out you can add extra usage. See
+Running a job search, matching the jobs it finds, AI writing and PDF exports.
+Everything else is free. When your plan runs out you can add extra usage. See
 **[Usage & costs](/guide/usage)**.
 
 ## Can I delete my account?
