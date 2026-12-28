@@ -136,13 +136,14 @@ npm run docker:ats:seed          # seed the career-site boards (once)
 npm run docker:ats:sweep         # sweep the boards now instead of at night
 
 # Database (Drizzle)
-npx drizzle-kit push             # apply schema changes in dev
+npm run docker:db:migrate:new    # write a migration for a schema change
+npm run docker:db:migrate:deploy # apply it
 npm run docker:db:backup         # back up the local database
 
 # Quality
 npm run check                    # type checking
 npm run test                     # unit tests (Vitest)
-npx deno fmt                     # format
+npm run format                   # format (Prettier)
 ```
 
 See the [docs](docs/) directory for more:

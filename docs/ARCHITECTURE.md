@@ -255,7 +255,7 @@ When contributing to the codebase:
 1. Use Svelte 5 runes patterns (no `export let`)
 2. Add TypeScript types for all functions
 3. Write tests for new features
-4. Run `npx deno fmt` before committing
+4. Run `npm run format` before committing
 5. Follow existing code organization
 
 See [TESTING.md](TESTING.md) for testing guidelines.

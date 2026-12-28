@@ -344,11 +344,10 @@ function loadConfig(): AppConfig {
 	 * providers are not even in the same vector space. Those degrade correctly
 	 * already (the matcher's provider-unavailable pause, isEmbeddingConfigured).
 	 *
-	 * Why the app provider is the default target: preview and production set no
-	 * SJS_LLM_WRITING_PROVIDER at all, so they already write on it. The fallback
-	 * is therefore a model this project ships writing on rather than an untried
-	 * one that first runs during an incident — which matters because llm:smoke
-	 * and the golden sets only ever validate the CONFIGURED pair.
+	 * Why the app provider is the default target: it is the one other provider
+	 * sure to have a key. Where writing runs on a provider of its own, no text is
+	 * written on this one until that one fails: llm:smoke and the golden sets
+	 * only ever validate the CONFIGURED pair, so try it before relying on it.
 	 *
 	 * gpt-oss-120b is the shallower writer of the two and a 131k window against
 	 * gemini-3.8-flash's 1M, so the app provider is the available answer rather
