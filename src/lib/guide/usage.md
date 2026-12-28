@@ -26,8 +26,9 @@ about €8 all in.
 
 **AI writing**, charged by how much text the model read and wrote. A typical
 cover letter costs 10 to 20 cents. It needs at least 5 cents left to start. A
-try that fails costs nothing. If many fail in one day, AI writing pauses until
-midnight UTC, and your allowance is untouched.
+try that fails costs nothing. If many fail in one day, everything that uses your
+plan pauses until midnight UTC, searches and matching too, and your allowance is
+untouched.
 
 **PDF export**: 1 cent per document.
 
