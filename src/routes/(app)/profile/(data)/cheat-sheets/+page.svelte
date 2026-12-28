@@ -172,6 +172,7 @@
 		type="button"
 		onclick={addCheatSheet}
 		disabled={creatingSheet}
+		aria-label="Add cheat sheet"
 		class="flex items-center justify-center gap-2 rounded-lg bg-[var(--dash-primary)] p-3 text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-60 sm:px-4 sm:py-2"
 	>
 		<FontAwesomeIcon icon={faPlus} class="h-5 w-5 sm:h-4 sm:w-4" />
