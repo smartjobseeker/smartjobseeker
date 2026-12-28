@@ -190,7 +190,8 @@
 		class="sticky bottom-0 z-10 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-4 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] sm:p-6"
 	>
 		<input type="hidden" name="payload" value="" />
-		<div class="flex items-center justify-between">
+		<!-- pr-12 keeps the buttons clear of the round assistant and menu buttons in the corner. -->
+		<div class="flex items-center justify-between pr-12">
 			<button
 				type="button"
 				onclick={onBack}

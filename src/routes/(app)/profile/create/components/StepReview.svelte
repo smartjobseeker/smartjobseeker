@@ -181,7 +181,8 @@
 			</div>
 		{/if}
 
-		<div class="flex justify-end gap-2">
+		<!-- pr-12 keeps the buttons clear of the round assistant and menu buttons in the corner. -->
+		<div class="flex justify-end gap-2 pr-12">
 			<button
 				type="button"
 				onclick={onBack}
