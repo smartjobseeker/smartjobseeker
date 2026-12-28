@@ -27,7 +27,10 @@ export interface TextOf {
 export interface TextLeft {
 	/** An AI wrote it, so it is not to be kept as the applicant's own. */
 	leftByAi?: boolean;
-	/** The text from before the removed turn, which the message is about. */
+	/**
+	 * The text from before the removed turn, which the message is about. Not when
+	 * the applicant wrote the text on the row: the turn goes on from theirs.
+	 */
 	before?: string | null;
 }
 
@@ -60,12 +63,13 @@ export async function removeReplacedTurn(
 	// The first of two with one text wrote it. One that waits was never the text.
 	const same = text?.trim() && !trail.kept.some(holds) ? trail.removed.filter(holds) : [];
 	const held = same.find((version) => !version.waiting) ?? same[0] ?? null;
+	const leftByAi = held !== null && held.source !== 'manual_edit';
 	const before = trail.kept.findLast((version) => contentOf(version).trim());
 	const replaced: ReplacedTurn = {
 		trail,
 		held,
-		leftByAi: held !== null && held.source !== 'manual_edit',
-		before: held && before ? contentOf(before) : null
+		leftByAi,
+		before: leftByAi && before ? contentOf(before) : null
 	};
 	return { ...trimmed, replaced };
 }
@@ -87,7 +91,7 @@ export async function writeInPlaceOf<T extends { success: boolean }>(
 	let written = false;
 	try {
 		// The applicant's own goes back first, or the turn keeps a copy without its marks.
-		if (!replaced.leftByAi && !replaced.before) await keepTextInUse(text, replaced);
+		if (!replaced.leftByAi) await keepTextInUse(text, replaced);
 		const result = await write();
 		written = result.success;
 		return result;
