@@ -252,11 +252,16 @@
 	</Card>
 
 	<Card padding="responsive">
-		<span class="font-medium text-[var(--dash-text)]">Where do you live?</span>
+		<label for="start-place" class="font-medium text-[var(--dash-text)]">Where do you live?</label>
 		<span class="mt-1 mb-2 block text-sm text-[var(--dash-text-secondary)]">
 			Your city. Remote jobs are matched to its country.
 		</span>
-		<PlacePicker bind:value={place} onpick={onPlacePicked} placeholder="e.g. Lisbon" />
+		<PlacePicker
+			id="start-place"
+			bind:value={place}
+			onpick={onPlacePicked}
+			placeholder="e.g. Lisbon"
+		/>
 
 		{#if placeOnSite}
 			<span class="mt-4 block font-medium text-[var(--dash-text)]">Other places to work</span>
