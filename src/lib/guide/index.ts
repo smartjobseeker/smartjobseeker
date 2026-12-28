@@ -21,6 +21,7 @@ import usage from './usage.md?raw';
 import yourData from './your-data.md?raw';
 import faq from './faq.md?raw';
 import gettingHelp from './getting-help.md?raw';
+import { Marked } from 'marked';
 import { GUIDE_SECTIONS, type GuideSlug } from './sections';
 
 export { guideDescription, sectionMarkdown } from './sections';
@@ -55,4 +56,31 @@ export const guideSections: GuideSection[] = GUIDE_SECTIONS.map((section) => ({
 
 export function getGuideSection(slug: string): GuideSection | undefined {
 	return guideSections.find((s) => s.slug === slug);
+}
+
+/** The id a guide heading gets, so a link can point at it: "Fair-use limits" is `fair-use-limits`. */
+export function headingId(html: string): string {
+	return html
+		.toLowerCase()
+		.replace(/<[^>]*>/g, '')
+		.replace(/&[a-z#0-9]+;/g, '')
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-+|-+$/g, '');
+}
+
+const guideMarked = new Marked({
+	renderer: {
+		heading({ tokens, depth }) {
+			const inner = this.parser.parseInline(tokens);
+			return `<h${depth} id="${headingId(inner)}">${inner}</h${depth}>\n`;
+		}
+	}
+});
+
+/**
+ * A section's markdown as its page shows it. Every heading carries an id, so
+ * a link such as `/guide/devices#fair-use-limits` lands on that part.
+ */
+export function renderGuideHtml(markdown: string): string {
+	return guideMarked.parse(markdown, { async: false });
 }
