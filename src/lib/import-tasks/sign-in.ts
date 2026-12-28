@@ -61,7 +61,7 @@ export function signInHelp(signInFirst: boolean, platformName?: string | null): 
 	const site = platformName?.trim() || 'This site';
 	const what = signInFirst
 		? `Imports from ${site} run signed in.`
-		: `${site} shows its jobs to anyone, so signing in is up to you. It can show you more of them.`;
+		: `${site} shows its jobs to anyone, so signing in is up to you. If you do, it may show you more jobs, and ones that fit you better.`;
 	return `${what} You sign in yourself, in the browser on your device, which stays signed in for later runs. Your password never leaves it.`;
 }
 
