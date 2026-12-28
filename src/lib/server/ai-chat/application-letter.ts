@@ -11,7 +11,7 @@ import type { ContextSource, GenerationContextOption } from './generation-contex
 import { letterQuery } from './relevance-queries';
 import { LETTER_PROFILE_FIELDS } from './profile-fields';
 import {
-	keepTextBeforeTurn,
+	ensureBaselineVersion,
 	LETTER_VERSIONS,
 	newestToRevise,
 	recordVersion
@@ -79,7 +79,7 @@ export async function generateApplicationLetter(
 	 */
 	additionalContext?: string,
 	mode: 'generate' | 'advice' | 'review' | 'auto' = 'generate',
-	/** The text on the row is a removed draft this one takes the place of (`trimVersionsFrom`). */
+	/** An AI wrote the text on the row, in a turn this one replaces (`writeInPlaceOf`). */
 	leftByAi = false
 ): Promise<{
 	success: boolean;
@@ -257,10 +257,7 @@ export async function generateApplicationLetter(
 
 		// Preserve a pre-version-era letter as a baseline before this AI turn, so
 		// the original survives instead of the AI version becoming the only one.
-		await keepTextBeforeTurn(LETTER_VERSIONS, letterId, letter.content, {
-			leftByAi,
-			wrote: mode !== 'advice' && !!letterContent?.trim()
-		});
+		if (!leftByAi) await ensureBaselineVersion(LETTER_VERSIONS, letterId, letter.content);
 
 		const updateData: Record<string, unknown> = {
 			ai_chat_id: aiChat.id,

@@ -146,7 +146,7 @@ describe('alternative field wordings', () => {
 
 		try {
 			// ── written in the profile editor ──
-			await b.page.goto('/profile/edit');
+			await b.page.goto('/profile/about');
 			await b.page.waitForLoadState('networkidle');
 
 			// The summary's block, named rather than counted. This was `.last()`

@@ -63,7 +63,8 @@ async function texts(): Promise<BasicInfo> {
 			subtitle: profiles.subtitle,
 			headline: profiles.headline,
 			summary: profiles.summary,
-			about_me_text: profiles.about_me_text
+			about_me_text: profiles.about_me_text,
+			looking_for_text: profiles.looking_for_text
 		})
 		.from(profiles)
 		.where(eq(profiles.id, profileId));

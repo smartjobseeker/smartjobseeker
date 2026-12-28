@@ -367,6 +367,7 @@ export async function buildProfileExport(
 		headline: profile.headline || undefined,
 		summary: profile.summary || undefined,
 		about_me_text: profile.about_me_text || undefined,
+		looking_for_text: profile.looking_for_text || undefined,
 		nationality: profile.nationality || undefined,
 		location_url: profile.location_url || undefined,
 		location_timezone: profile.location_timezone || undefined,

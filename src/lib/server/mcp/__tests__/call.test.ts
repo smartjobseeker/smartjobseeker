@@ -167,7 +167,8 @@ const BASIC_INFO = {
 	subtitle: null,
 	headline: 'Builds web platforms.',
 	summary: 'What the applicant wrote about themselves.',
-	about_me_text: 'A longer bio.'
+	about_me_text: 'A longer bio.',
+	looking_for_text: null
 };
 vi.mock('#lib/server/profile/basic-info.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/profile/basic-info.ts')>()),
@@ -2512,7 +2513,7 @@ describe('the profile row', () => {
 		const sections = result.structuredContent?.sections as { section: string }[];
 		expect(sections[0]).toMatchObject({ section: 'profile' });
 		expect(result.structuredContent?.tools).toMatchObject({ profile: ['edit_profile'] });
-		expect(result.content[0].text).toContain('profile (Basic Info)');
+		expect(result.content[0].text).toContain('profile (About You)');
 	});
 
 	it('is read with its values in the text, which is all the chat sees', async () => {

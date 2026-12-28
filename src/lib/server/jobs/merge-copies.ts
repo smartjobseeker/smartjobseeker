@@ -29,7 +29,9 @@ import {
 	isStub,
 	muchShorter,
 	namesAnotherPlace,
+	postingAddress,
 	postingId,
+	sharesId,
 	type PostingIdentity
 } from '#lib/server/jobs/same-posting.ts';
 
@@ -161,7 +163,7 @@ export function groupCopies(jobs: StoredCopy[]): CopyGroup[] {
 	};
 	for (const job of jobs) {
 		const from = `${job.holders} ${job.job_platform_id}`;
-		const id = postingId(job.source_url);
+		const id = postingId(job.source_url) ?? postingAddress(job.source_url);
 		if (id) put(sharingId, `${from} ${id}`, job);
 		put(sharingTitle, `${from} ${job.title?.toLowerCase()}`, job);
 	}
@@ -170,9 +172,7 @@ export function groupCopies(jobs: StoredCopy[]): CopyGroup[] {
 	// names no place matches the opening in one city and the one in another.
 	// So two groups join only if nobody in one names another place than somebody
 	// in the other. Under one id the place is only read differently.
-	const cityApart = (a: StoredCopy, b: StoredCopy) =>
-		namesAnotherPlace(a, b) &&
-		(postingId(a.source_url) === null || postingId(a.source_url) !== postingId(b.source_url));
+	const cityApart = (a: StoredCopy, b: StoredCopy) => namesAnotherPlace(a, b) && !sharesId(a, b);
 	// By id first, so that each posting is whole before reposts are looked at.
 	for (const bucket of [...sharingId.values(), ...sharingTitle.values()]) {
 		for (let i = 0; i < bucket.length; i++) {

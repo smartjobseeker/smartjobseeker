@@ -76,7 +76,7 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 
 import { getInterpolatedPrompts } from '../ai-chat/utils';
 import { generateAiChatResponse } from '../ai-chat/response-generate';
-import { AIMessage } from '@langchain/core/messages';
+import { AIMessage, type BaseMessage } from '@langchain/core/messages';
 import { llmCache } from '../llm/cache';
 
 describe('generateAiChatResponse', () => {
@@ -121,7 +121,7 @@ describe('generateAiChatResponse', () => {
 		);
 	});
 
-	it('should call Groq API with correct parameters', async () => {
+	it('sends the prompts as they came back, the system one first', async () => {
 		const mockPrompts = {
 			systemPrompt: 'You are helpful',
 			userPrompt: 'Tell me a joke',
@@ -135,8 +135,12 @@ describe('generateAiChatResponse', () => {
 
 		await generateAiChatResponse(1);
 
-		// LangChain handles the model invocation internally
-		expect(mockInvoke).toHaveBeenCalled();
+		expect(getInterpolatedPrompts).toHaveBeenCalledWith(1);
+		const [sent] = mockInvoke.mock.calls[0] as [BaseMessage[]];
+		expect(sent.map((m) => [m.getType(), m.content])).toEqual([
+			['system', 'You are helpful'],
+			['human', 'Tell me a joke']
+		]);
 	});
 
 	// A regenerate asks for a new answer, so a second one within the cache's TTL
@@ -203,24 +207,6 @@ describe('generateAiChatResponse', () => {
 		expect(result.message).toContain('No content returned from groq');
 	});
 
-	it('should handle empty choices array', async () => {
-		const mockPrompts = {
-			systemPrompt: 'You are helpful',
-			userPrompt: 'Tell me a joke',
-			promptKey: null,
-			promptFingerprint: null
-		};
-
-		vi.mocked(getInterpolatedPrompts).mockResolvedValueOnce(mockPrompts);
-
-		mockInvoke.mockResolvedValueOnce(new AIMessage(''));
-
-		const result = await generateAiChatResponse(1);
-
-		expect(result.success).toBe(false);
-		expect(result.message).toContain('No content returned from groq');
-	});
-
 	it('should handle database update error', async () => {
 		const mockPrompts = {
 			systemPrompt: 'You are helpful',
@@ -241,26 +227,6 @@ describe('generateAiChatResponse', () => {
 		expect(result.success).toBe(false);
 		expect(result.message).toContain('Error generating response');
 		expect(result.message).toContain('Database connection failed');
-	});
-
-	it('should use variable interpolation before sending to Groq', async () => {
-		const mockPrompts = {
-			systemPrompt: 'Use this schema: {user_schema} to structure response',
-			userPrompt: 'Use this data: {user_data} to answer',
-			promptKey: null,
-			promptFingerprint: null
-		};
-
-		// The utility should have already interpolated these
-		vi.mocked(getInterpolatedPrompts).mockResolvedValueOnce(mockPrompts);
-
-		mockInvoke.mockResolvedValueOnce(new AIMessage('Response with interpolated data'));
-
-		const result = await generateAiChatResponse(1);
-
-		// The prompts should be interpolated before being sent to LLM
-		expect(mockInvoke).toHaveBeenCalled();
-		expect(result.success).toBe(true);
 	});
 
 	it('should process multiple responses correctly', async () => {

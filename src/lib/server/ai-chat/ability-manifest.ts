@@ -64,7 +64,7 @@ import { isRelatedLinkCapability } from './related-link-capabilities';
 import { isPeopleCapability } from './people-capabilities';
 import { MATCH_CONFIG_CAPABILITY_NAMES } from './match-config-capability';
 import { isBasicInfoCapability } from './basic-info-capability';
-import { BASIC_INFO_PAGE } from '#lib/server/profile/basic-info.ts';
+import { PROFILE_TEXTS_PAGE } from '#lib/server/profile/basic-info.ts';
 import { DIRECTIVE_CAPABILITY_NAMES, DIRECTIVES_PAGE } from './directive-capability';
 
 /** One area of the app, as the navigation names it. */
@@ -379,8 +379,8 @@ export function formatAbilityManifest(areas: readonly AppArea[] = APP_AREAS): st
 		`- On each profile page listed above: correct or add an entry. Hiding or ` +
 			`unhiding one is offered on ${join(hideable)} only.`,
 		groups.basicInfo.length
-			? `- On ${BASIC_INFO_PAGE.name} (${BASIC_INFO_PAGE.path}): ` +
-				`${groups.basicInfo.join(' · ')}. Not their name or contact details.`
+			? `- On ${PROFILE_TEXTS_PAGE.name} (${PROFILE_TEXTS_PAGE.path}): ` +
+				`${groups.basicInfo.join(' · ')}. Not name or contact info.`
 			: '',
 		// Short on purpose: this block ships on every turn on every page, and its
 		// size is ratcheted. What the config cannot do is stated here in one

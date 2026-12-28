@@ -41,7 +41,7 @@ describe('generateSlug', () => {
 	});
 
 	it('removes accents', () => {
-		expect(generateSlug('cafe resume')).toBe('cafe-resume');
+		expect(generateSlug('Café Résumé')).toBe('cafe-resume');
 	});
 
 	it('removes special characters', () => {
@@ -69,11 +69,11 @@ describe('generateSlug', () => {
 	});
 
 	it('handles unicode names', () => {
-		expect(generateSlug('Jose Garcia')).toBe('jose-garcia');
+		expect(generateSlug('José García')).toBe('jose-garcia');
 	});
 
 	it('handles German umlauts', () => {
-		expect(generateSlug('Arger uber Odland')).toBe('arger-uber-odland');
+		expect(generateSlug('Ärger über Ödland')).toBe('arger-uber-odland');
 	});
 
 	it('trims whitespace', () => {

@@ -5,14 +5,16 @@ import { eq } from 'drizzle-orm';
 import { profiles, users } from '#lib/server/db/schema.ts';
 import { requireAuth, parseIntParam, requireProfileAccess } from '#lib/server/utils/api-helpers.ts';
 import { sendDigestEmail } from '#lib/server/email/digest.ts';
+import {
+	DIGEST_FREQUENCIES,
+	DIGEST_MIN_SCORES,
+	isDigestHour
+} from '#lib/server/email/digest-settings.ts';
 import { loadDigestMatches } from '#lib/server/email/digest-matches.ts';
 import {
 	createRateLimitResponse,
 	digestSendNowRateLimiter
 } from '#lib/server/middleware/rate-limit.ts';
-
-const ALLOWED_FREQUENCIES = [1, 2, 3, 5, 7, 14];
-const ALLOWED_MIN_SCORES = [50, 60, 70, 80, 90];
 
 /*
  * Who a digest goes to: the account's own address, and nobody else.
@@ -90,22 +92,22 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 	}
 
 	if (body.frequency_days !== undefined) {
-		if (!ALLOWED_FREQUENCIES.includes(body.frequency_days)) {
-			throw error(400, `frequency_days must be one of: ${ALLOWED_FREQUENCIES.join(', ')}`);
+		if (!DIGEST_FREQUENCIES.includes(body.frequency_days)) {
+			throw error(400, `frequency_days must be one of: ${DIGEST_FREQUENCIES.join(', ')}`);
 		}
 		profileUpdate.email_digest_frequency_days = body.frequency_days;
 	}
 
 	if (body.min_score !== undefined) {
-		if (!ALLOWED_MIN_SCORES.includes(body.min_score)) {
-			throw error(400, `min_score must be one of: ${ALLOWED_MIN_SCORES.join(', ')}`);
+		if (!DIGEST_MIN_SCORES.includes(body.min_score)) {
+			throw error(400, `min_score must be one of: ${DIGEST_MIN_SCORES.join(', ')}`);
 		}
 		profileUpdate.email_digest_min_score = body.min_score;
 	}
 
 	if (body.preferred_hour !== undefined) {
 		const hour = body.preferred_hour;
-		if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+		if (!isDigestHour(hour)) {
 			throw error(400, 'preferred_hour must be an integer between 0 and 23');
 		}
 		profileUpdate.email_digest_preferred_hour = hour;

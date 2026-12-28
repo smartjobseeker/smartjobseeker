@@ -139,6 +139,18 @@
 		return groups;
 	});
 
+	/**
+	 * The change the last Apply made, for the notice that links to it. Its card
+	 * moves from the waiting list to the history, which can be a long way down.
+	 */
+	const justApplied = $derived.by(() => {
+		const approved = form && 'approved' in form ? form.approved : null;
+		if (!approved) return null;
+		return (
+			data.entries.find((entry) => entry.fromRequest === approved && !entry.revertedAt) ?? null
+		);
+	});
+
 	/** The picture a change card shows full size, while it is open. */
 	let viewing = $state<ChangePicture | null>(null);
 
@@ -632,6 +644,19 @@
 		>
 			{form.error}
 		</p>
+	{/if}
+
+	{#if justApplied}
+		<div
+			role="status"
+			class="rounded-lg border border-[var(--dash-success)] bg-[var(--dash-success-light)] p-3"
+		>
+			<p class="text-sm text-[var(--dash-success)]">
+				<FontAwesomeIcon icon={faCheck} class="mr-1 h-3.5 w-3.5" />
+				Applied
+			</p>
+			{@render cardHeading(justApplied.title, justApplied.target.label, justApplied.link)}
+		</div>
 	{/if}
 
 	{#if data.pending.length > 0}

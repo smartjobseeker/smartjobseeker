@@ -399,17 +399,16 @@ export async function recoverStaleRuns(): Promise<void> {
 				)
 				.where(eq(search_task_runs.id, run.id));
 
-			// The interrupted attempt's open items are over either way: a resumed
-			// run starts from the top and writes its own.
-			await db
-				.update(search_task_run_items)
-				.set({ status: 'cancelled' })
-				.where(
-					and(
-						eq(search_task_run_items.run_id, run.id),
-						inArray(search_task_run_items.status, ['processing', 'pending'])
-					)
-				);
+			// The interrupted attempt's open items are over either way. A resumed
+			// run starts from the top and numbers its own from 1 again, and items
+			// are addressed by run and position, so any left here would be filled
+			// in along with them and every job show twice.
+			const openItems = and(
+				eq(search_task_run_items.run_id, run.id),
+				inArray(search_task_run_items.status, ['processing', 'pending'])
+			);
+			if (resume) await db.delete(search_task_run_items).where(openItems);
+			else await db.update(search_task_run_items).set({ status: 'cancelled' }).where(openItems);
 
 			if (run.search_task) {
 				await db

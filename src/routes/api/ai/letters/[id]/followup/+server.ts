@@ -7,8 +7,12 @@ import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { followupRequestSchema, parseBody } from '#lib/server/validation/api-schemas.ts';
 import { createApplicationLetterFollowup } from '#lib/server/ai-chat/application-letter-followup.ts';
 import { generateApplicationLetter } from '#lib/server/ai-chat/application-letter.ts';
-import { LETTER_VERSIONS, type TrimmedTrail } from '#lib/server/ai-chat/entity-versions.ts';
-import { removeReplacedTurn, writeInPlaceOf } from '#lib/server/ai-chat/replace-turn.ts';
+import {
+	removeReplacedTurn,
+	type ReplacedTurn,
+	type TextOf,
+	writeInPlaceOf
+} from '#lib/server/ai-chat/replace-turn.ts';
 import { trackGeneration } from '#lib/server/ai-chat/ai-generation-status.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 
@@ -56,21 +60,20 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// message as its brief, rather than failing with "does not have an ai_chats
 	// yet". Only generate/advice can start a thread with a message attached.
 	let restartMode: 'generate' | 'advice' | null = null;
-	let leftByAi = false;
-	let replaced: TrimmedTrail | null = null;
+	let replaced: ReplacedTurn | null = null;
+	const text: TextOf = { kind: 'letter', id: letterId, profileId: letter.application.profile_id };
 	const setAiChat = (aiChatId: number | null) =>
 		db
 			.update(application_letters)
 			.set({ ai_chat_id: aiChatId })
 			.where(eq(application_letters.id, letterId));
 	if (replaceVersionId) {
-		const trimmed = await removeReplacedTurn(LETTER_VERSIONS, letterId, {
+		const trimmed = await removeReplacedTurn(text, {
 			replaceVersionId,
 			lastShownId
 		});
 		const { existed, removedSource, aiChatId } = trimmed;
-		leftByAi = trimmed.leftByAi;
-		replaced = trimmed.trail;
+		replaced = trimmed.replaced;
 		if (!existed) {
 			return json(
 				{ success: false, message: 'Version not found' },
@@ -86,15 +89,16 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	}
 
 	const result = await trackGeneration('letter', letterId, mode ?? 'followup', () =>
-		writeInPlaceOf(LETTER_VERSIONS, letterId, replaced, setAiChat, () =>
+		writeInPlaceOf(text, replaced, setAiChat, () =>
 			restartMode
-				? generateApplicationLetter(letterId, followupRequest, restartMode, leftByAi)
+				? generateApplicationLetter(letterId, followupRequest, restartMode, replaced?.leftByAi)
 				: createApplicationLetterFollowup(
 						letterId,
 						followupRequest,
 						includeOriginalContext,
 						updateContent,
-						mode
+						mode,
+						replaced ?? undefined
 					)
 		)
 	);

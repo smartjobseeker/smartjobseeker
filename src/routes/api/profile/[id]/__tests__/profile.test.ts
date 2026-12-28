@@ -159,6 +159,13 @@ describe('PATCH /api/profile/[id]', () => {
 		expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining(business));
 	});
 
+	it('saves what they are looking for', async () => {
+		mockFindFirst.mockResolvedValueOnce({ id: 1, slug: 'test' });
+		const body = { looking_for_text: 'A small product team.' };
+		expect((await PATCH(createEvent({ body }))).status).toBe(200);
+		expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining(body));
+	});
+
 	it('only updates allowed fields', async () => {
 		mockFindFirst.mockResolvedValueOnce({ id: 1, slug: 'test' });
 		const event = createEvent({

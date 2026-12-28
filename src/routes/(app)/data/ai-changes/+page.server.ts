@@ -12,7 +12,7 @@ import {
 	requestIdsByEdit,
 	requestStanding
 } from '#lib/server/mcp/requests.ts';
-import { targetingFor } from '#lib/server/mcp/entities.ts';
+import { APPLICATION_COLLECTION, targetingFor } from '#lib/server/mcp/entities.ts';
 import type { Capability, CapabilityActor } from '#lib/server/ai-chat/capabilities.ts';
 import { PROFILE_RESOURCES, type ProfileResourceName } from '#lib/server/profile/resources.ts';
 import { rowPagePath } from '#lib/server/profile/row-page.ts';
@@ -36,6 +36,8 @@ function pageOf(capability: string): { name: string; path: string } | null {
 	// A profile-wide set with a page and no section, which neither registry below
 	// can place.
 	if (capability === 'edit_directives') return DIRECTIVES_PAGE;
+	// Makes an application rather than naming one, so it has no targeting to ask.
+	if (capability === 'add_application') return APPLICATION_COLLECTION;
 	const resource = capability.slice(capability.indexOf('_') + 1) as ProfileResourceName;
 	return (
 		PROFILE_RESOURCES[resource]?.page ?? targetingFor(capability as Capability)?.collection ?? null
@@ -80,6 +82,10 @@ async function linkFor(
 ): Promise<string | null> {
 	const { capability, target, applied } = change;
 	if (target.path) return target.path;
+
+	// Applied, its target is the application it made. Built here and not logged
+	// as a `path`, so the ones already in the history link as well.
+	if (capability === 'add_application' && applied) return `/applications/${target.id}`;
 
 	const verb = capability.slice(0, capability.indexOf('_'));
 	const resource = capability.slice(capability.indexOf('_') + 1);

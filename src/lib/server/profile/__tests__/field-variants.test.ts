@@ -185,6 +185,7 @@ describe('the vocabulary', () => {
 		// document, or a printed field the run stops considering.
 		const printed = PRINTED_VARIANT_FIELDS.map((f) => `${f.entity}.${f.field}`);
 		expect(printed).not.toContain('profile.about_me_text');
+		expect(printed).not.toContain('profile.looking_for_text');
 		expect(printed).not.toContain('profile.business_activities');
 		expect(printed).toContain('profile.summary');
 		expect(printed).toContain('work_experience.position');

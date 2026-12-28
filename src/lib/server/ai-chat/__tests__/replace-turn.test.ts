@@ -11,18 +11,24 @@ vi.mock('../entity-versions', async (importOriginal) => ({
 	putVersionsBack
 }));
 
-import { POST_VERSIONS, SentVersionError, UnseenVersionError } from '../entity-versions';
+vi.mock('#lib/server/texts/profile-texts.ts', () => ({
+	TEXT_KINDS: { post: { versions: 'post versions', read: async () => null } }
+}));
+
+import { SentVersionError, UnseenVersionError } from '../entity-versions';
 import { removeReplacedTurn, writeInPlaceOf } from '../replace-turn';
+
+const POST = { kind: 'post', id: 3, profileId: 1 } as const;
+const VERSIONS = 'post versions';
 
 describe('removeReplacedTurn', () => {
 	beforeEach(() => vi.clearAllMocks());
-	const remove = () =>
-		removeReplacedTurn(POST_VERSIONS, 3, { replaceVersionId: 5, lastShownId: 8 });
+	const remove = () => removeReplacedTurn(POST, { replaceVersionId: 5, lastShownId: 8 });
 
 	it('removes up to what the page showed', async () => {
-		trimVersionsFrom.mockResolvedValue({ existed: true });
-		expect(await remove()).toEqual({ existed: true });
-		expect(trimVersionsFrom).toHaveBeenCalledWith(POST_VERSIONS, 3, 5, 8);
+		trimVersionsFrom.mockResolvedValue({ existed: true, trail: { kept: [], removed: [] } });
+		expect(await remove()).toMatchObject({ existed: true });
+		expect(trimVersionsFrom).toHaveBeenCalledWith(VERSIONS, 3, 5, 8);
 	});
 
 	it.each([new SentVersionError(), new UnseenVersionError()])(
@@ -44,12 +50,13 @@ describe('writeInPlaceOf', () => {
 		vi.clearAllMocks();
 		putVersionsBack.mockReset().mockResolvedValue(7);
 	});
-	const replaced = { kept: [], removed: [{ id: 5, content: 'The old one.' }] };
+	const trail = { kept: [], removed: [{ id: 5, content: 'The old one.' }] };
+	const replaced = { trail, held: null };
 	const setAiChat = vi.fn(async () => {});
 	const write = (
 		turn: () => Promise<{ success: boolean }>,
 		over: typeof replaced | null = replaced
-	) => writeInPlaceOf(POST_VERSIONS, 3, over, setAiChat, turn);
+	) => writeInPlaceOf(POST, over, setAiChat, turn);
 
 	it('leaves the replaced turn out once the new one is written', async () => {
 		expect(await write(async () => ({ success: true }))).toEqual({ success: true });
@@ -59,7 +66,7 @@ describe('writeInPlaceOf', () => {
 
 	it('puts it back, thread and all, when the new one fails', async () => {
 		expect(await write(async () => ({ success: false }))).toEqual({ success: false });
-		expect(putVersionsBack).toHaveBeenCalledWith(POST_VERSIONS, 3, replaced);
+		expect(putVersionsBack).toHaveBeenCalledWith(VERSIONS, 3, trail);
 		expect(setAiChat).toHaveBeenCalledWith(7);
 	});
 

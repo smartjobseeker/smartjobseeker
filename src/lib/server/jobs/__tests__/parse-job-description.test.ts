@@ -259,3 +259,48 @@ Het programma BZB werkt aan opdrachten toegekend door het bestuursteam van de Ha
 		expect(parsed).toMatchObject({ title: 'AI Engineer', company: null });
 	});
 });
+
+describe('parseJobDescription: the level a title names', () => {
+	const levels = async (
+		title: string | null,
+		experience_levels: string[] | null,
+		searchTitle?: string
+	) => {
+		respond({ title, experience_levels });
+		const parsed = await parseJobDescription(PASTE, {
+			profileId: 1,
+			...(searchTitle ? { searchContext: { title: searchTitle } } : {})
+		});
+		return parsed?.experience_levels;
+	};
+
+	it.each([
+		['Senior Engineer (Full-Stack, Web3)', ['mid'], ['senior']],
+		['Lead JavaScript/ TypeScript Developer', ['mid'], ['lead']],
+		['Sr. Software Engineer', null, ['senior']],
+		['Senior/Lead Backend Engineer', ['mid'], ['senior', 'lead']],
+		['Medior/Senior Developer', ['mid'], ['mid', 'senior']],
+		['Junior/Senior Developer', ['junior'], ['junior', 'senior']]
+	])('%s, read as %j, is %j', async (title, read, expected) => {
+		expect(await levels(title, read)).toEqual(expected);
+	});
+
+	it.each([
+		['Senior Engineer', ['mid', 'senior']],
+		['Tech Lead', ['senior']],
+		['Full-Stack Engineer', ['mid']],
+		['Lead Generation Specialist', ['junior']],
+		['Senior Living Caregiver', ['entry']],
+		['Leadership Coach', null],
+		['Lead Development Representative', ['mid']],
+		['Trainee Team Lead Support', ['entry']],
+		['Internship, Senior Management Office', ['internship']],
+		['Graduate Engineer (reports to Senior Engineer)', ['entry']]
+	])('%s keeps %j', async (title, read) => {
+		expect(await levels(title, read)).toEqual(read);
+	});
+
+	it('goes by the title on the search page when the posting gave none', async () => {
+		expect(await levels(null, ['mid'], 'Senior Engineer')).toEqual(['senior']);
+	});
+});

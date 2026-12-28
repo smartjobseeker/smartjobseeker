@@ -15,7 +15,12 @@ import {
 	platform_credentials,
 	users
 } from '#lib/server/db/schema.ts';
-import type { ExportedSearchTask, SettingsExportData } from './settings-types';
+import type { ExportedEmailDigest, ExportedSearchTask, SettingsExportData } from './settings-types';
+import {
+	DIGEST_FREQUENCIES,
+	DIGEST_MIN_SCORES,
+	isDigestHour
+} from '#lib/server/email/digest-settings.ts';
 import { salaryFromExport, storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
 import {
 	isDirectiveTopic,
@@ -69,6 +74,26 @@ function scheduleFrom(task: ExportedSearchTask): { interval: number | null; hour
 	return {
 		interval: schedule_interval_hours.safeParse(task.schedule_interval_hours).data ?? null,
 		hour: schedule_preferred_hour.safeParse(task.schedule_preferred_hour).data ?? 9
+	};
+}
+
+/**
+ * A file's email digest, held to what its settings page takes. Anything else is
+ * left out, and the profile keeps what it has.
+ */
+function digestFrom(digest: ExportedEmailDigest): Partial<typeof profiles.$inferInsert> {
+	const { enabled, frequency_days, min_score, preferred_hour, send_to } = digest;
+	return {
+		...(typeof enabled === 'boolean' ? { email_digest_enabled: enabled } : {}),
+		...(DIGEST_FREQUENCIES.includes(frequency_days)
+			? { email_digest_frequency_days: frequency_days }
+			: {}),
+		...(DIGEST_MIN_SCORES.includes(min_score) ? { email_digest_min_score: min_score } : {}),
+		...(isDigestHour(preferred_hour) ? { email_digest_preferred_hour: preferred_hour } : {}),
+		// Nothing reads it any more; it only travels.
+		...(['profile', 'account', 'both'].includes(send_to as string)
+			? { email_digest_send_to: send_to }
+			: {})
 	};
 }
 
@@ -444,18 +469,11 @@ export async function importSettings(
 		}
 
 		if (options.applyEmailDigest && data.email_digest) {
-			const d = data.email_digest;
-			await tx
-				.update(profiles)
-				.set({
-					email_digest_enabled: d.enabled,
-					email_digest_frequency_days: d.frequency_days,
-					email_digest_min_score: d.min_score,
-					email_digest_preferred_hour: d.preferred_hour,
-					email_digest_send_to: d.send_to
-				})
-				.where(eq(profiles.id, profileId));
-			summary.emailDigestUpdated = true;
+			const digest = digestFrom(data.email_digest);
+			if (Object.keys(digest).length > 0) {
+				await tx.update(profiles).set(digest).where(eq(profiles.id, profileId));
+				summary.emailDigestUpdated = true;
+			}
 		}
 
 		if (options.applySalary && data.salary) {

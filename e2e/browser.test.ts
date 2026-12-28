@@ -268,14 +268,8 @@ describe('jobs page', () => {
 		const searchInput = b.page.locator('input[placeholder*="earch"]');
 		await searchInput.fill('test query');
 
-		// Clear button should appear
-		const clearBtn = b.page
-			.locator('input[placeholder*="earch"] + button, input[placeholder*="earch"] ~ button')
-			.first();
-		if (await clearBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
-			await clearBtn.click();
-			expect(await searchInput.inputValue()).toBe('');
-		}
+		await b.page.getByRole('button', { name: 'Clear search' }).click();
+		expect(await searchInput.inputValue()).toBe('');
 	});
 });
 
@@ -668,7 +662,7 @@ describe('profile edit and save', () => {
 	}
 
 	/**
-	 * Basic Info auto-saves on a 700ms debounce — there is no Save button. Blur to
+	 * About you auto-saves on a 700ms debounce — there is no Save button. Blur to
 	 * flush the pending save, then wait for the indicator to settle.
 	 */
 	async function saveAndReload() {
@@ -694,6 +688,8 @@ describe('profile edit and save', () => {
 	});
 
 	it('can edit and save the professional title', async () => {
+		await b.page.goto('/profile/about');
+		await b.page.waitForLoadState('networkidle');
 		originalTitle = await titleInput().inputValue();
 
 		await typeTitle(testTitle);
@@ -843,16 +839,7 @@ describe('export page', () => {
 		// Submit export with "Profile Only" (default selection)
 		const exportBtn = b.page.getByRole('button', { name: /export.*json/i });
 		await exportBtn.click();
-		await b.page.waitForTimeout(5000);
-
-		// After export, should show the export in the list or success
-		const mainText = await b.page.locator('main').textContent();
-		const hasResult =
-			mainText.includes('Download') ||
-			mainText.includes('JSON') ||
-			mainText.includes('Profile') ||
-			mainText.includes('ago');
-		expect(hasResult).toBe(true);
+		await b.page.getByText('Data exported successfully').waitFor();
 	});
 });
 

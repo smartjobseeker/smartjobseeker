@@ -37,6 +37,7 @@ import type { ExportedProfileKey } from '#lib/server/profile/export.ts';
 import type { RetrievalRecord } from '#lib/server/documents/retrieval-record.ts';
 import type { CapabilityRecord } from './capability-record';
 import { loadProfileData, renderProfileData } from './profile-data';
+import { LOOKING_FOR_NOTE } from './profile-fields';
 import {
 	ANONYMOUS_WRITING_NOTE,
 	anonymiseProfileData,
@@ -235,7 +236,10 @@ export async function assembleGeneration(
 		...assembled,
 		...promptValues(customVariables ?? {})
 	};
-	// After the layering, so it follows whichever profile block won it.
+	// Both notes after the layering, so they follow whichever profile block won it.
+	if (dataJson.looking_for_text && interpolationVariables.data) {
+		interpolationVariables.data += `\n\n${LOOKING_FOR_NOTE}`;
+	}
 	if (anonymity && interpolationVariables.data) {
 		interpolationVariables.data += `\n\n${ANONYMOUS_WRITING_NOTE}`;
 	}

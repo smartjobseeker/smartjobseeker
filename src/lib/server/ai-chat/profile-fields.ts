@@ -72,6 +72,7 @@ export const ASSISTANT_PROFILE_FIELDS: ExportedProfileKey[] = [
 	'languages',
 	'references',
 	'about_me_text',
+	'looking_for_text',
 	// What they charge. Measured 2026-09-22: asked "what do you think I charge?"
 	// the assistant named a monthly and an hourly figure, both reconstructed from
 	// numbers in past application negotiations, because no salary store reached
@@ -99,8 +100,24 @@ export const ASSISTANT_PROFILE_FIELDS: ExportedProfileKey[] = [
 export const LETTER_PROFILE_FIELDS: ExportedProfileKey[] = [
 	...CORE_PROFILE_FIELDS,
 	'location',
-	'languages'
+	'languages',
+	'looking_for_text'
 ];
+
+/**
+ * How to use `looking_for_text`, put after the profile of every prompt that
+ * carries one (utils.ts). With the profile rather than in each template, so a
+ * list that gains the field gains the rule with it, and an applicant who wrote
+ * nothing there pays for neither.
+ *
+ * The risks it is for: a letter that praises the employer for something the
+ * posting never said, because the applicant wants it, and one that tells an
+ * employer how their job falls short of it.
+ */
+export const LOOKING_FOR_NOTE = `NOTE: "looking_for_text" is what the applicant wants in their next job. It is a wish, not experience, and says nothing about this employer.
+- Use it for why they want a job, and only where the posting itself shows the same thing. Say it in one sentence at most, in words that fit the text.
+- Never claim or suggest that this job, team or company offers something from it that the posting does not mention.
+- In a text for the employer, leave out what this job does not offer. When you talk to the applicant, you can point it out.`;
 
 /**
  * Blob keys that can never answer "does the candidate have this skill", removed
@@ -150,6 +167,7 @@ export const NON_SKILL_FIELDS: ExportedProfileKey[] = [
 	'location',
 	'location_timezone',
 	'location_url',
+	'looking_for_text',
 	'name',
 	'nationality',
 	'personal_website',

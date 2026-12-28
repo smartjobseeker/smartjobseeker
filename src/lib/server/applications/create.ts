@@ -23,7 +23,7 @@
  * knows nothing gets the blank application the form has always made.
  */
 
-import { db } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import { applications, application_status_log } from '#lib/server/db/schema.ts';
 import type { ParsedJobDescription } from '#lib/server/jobs/parse-job-description.ts';
 import {
@@ -114,35 +114,42 @@ export const parseForNewApplication = parsePastedPosting;
  * knows the application is further along says so afterwards, through
  * `writeApplicationStatus`, which is the one writer that keeps the log and the
  * columns in step.
+ *
+ * All of it or none: an approved request that failed goes back to waiting, so
+ * an add that broke off halfway would be there twice after the next approval.
  */
 export async function createApplication(input: NewApplicationInput): Promise<CreatedApplication> {
 	const { profileId, job = null, parsed = null, reviewed = false } = input;
 	const now = new Date();
 
-	const jobId =
-		job && describesAJob(job) ? await insertManualJob(profileId, job, parsed, reviewed, now) : null;
+	return inDirectTransaction(async () => {
+		const jobId =
+			job && describesAJob(job)
+				? await insertManualJob(profileId, job, parsed, reviewed, now)
+				: null;
 
-	const [application] = await db
-		.insert(applications)
-		.values({
-			job_id: jobId,
-			profile_id: profileId,
-			status: 'applying',
-			status_step: 'Preparing',
+		const [application] = await db
+			.insert(applications)
+			.values({
+				job_id: jobId,
+				profile_id: profileId,
+				status: 'applying',
+				status_step: 'Preparing',
+				date_created: now,
+				date_updated: now,
+				// application_seen_date is a Drizzle date() column (string mode).
+				application_seen_date: now.toISOString().split('T')[0]
+			})
+			.returning({ id: applications.id });
+
+		await db.insert(application_status_log).values({
+			application: application.id,
 			date_created: now,
-			date_updated: now,
-			// application_seen_date is a Drizzle date() column (string mode).
-			application_seen_date: now.toISOString().split('T')[0]
-		})
-		.returning({ id: applications.id });
+			from_status: null,
+			to_status: 'applying',
+			step: 'Preparing'
+		});
 
-	await db.insert(application_status_log).values({
-		application: application.id,
-		date_created: now,
-		from_status: null,
-		to_status: 'applying',
-		step: 'Preparing'
+		return { applicationId: application.id, jobId };
 	});
-
-	return { applicationId: application.id, jobId };
 }

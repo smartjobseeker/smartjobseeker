@@ -371,8 +371,16 @@ describe('anonymiseProfileData', () => {
 			side_projects: source.side_projects,
 			certificates: source.certificates
 		};
-		const data = anonymiseProfileData(blob, identityOf(source));
-		for (const key of ['name', 'email_address', 'phone_number', 'location', 'nationality']) {
+		const wish = { looking_for_text: 'I live in Utrecht and want a team nearby.' };
+		const data = anonymiseProfileData({ ...blob, ...wish }, identityOf(source));
+		for (const key of [
+			'name',
+			'email_address',
+			'phone_number',
+			'location',
+			'nationality',
+			'looking_for_text'
+		]) {
 			expect(data, key).not.toHaveProperty(key);
 		}
 		expect(data).not.toHaveProperty('references');

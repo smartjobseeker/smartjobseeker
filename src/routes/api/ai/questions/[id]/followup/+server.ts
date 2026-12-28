@@ -8,8 +8,12 @@ import { followupRequestSchema, parseBody } from '#lib/server/validation/api-sch
 import { createApplicationQuestionFollowup } from '#lib/server/ai-chat/application-question-followup.ts';
 import { generateApplicationQuestionAnswer } from '#lib/server/ai-chat/application-question.ts';
 import { trackGeneration } from '#lib/server/ai-chat/ai-generation-status.ts';
-import { QUESTION_VERSIONS, type TrimmedTrail } from '#lib/server/ai-chat/entity-versions.ts';
-import { removeReplacedTurn, writeInPlaceOf } from '#lib/server/ai-chat/replace-turn.ts';
+import {
+	removeReplacedTurn,
+	type ReplacedTurn,
+	type TextOf,
+	writeInPlaceOf
+} from '#lib/server/ai-chat/replace-turn.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
@@ -56,21 +60,24 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// message as its brief, rather than failing with "does not have an ai_chats
 	// yet". Only generate/advice can start a thread with a message attached.
 	let restartMode: 'generate' | 'advice' | null = null;
-	let leftByAi = false;
-	let replaced: TrimmedTrail | null = null;
+	let replaced: ReplacedTurn | null = null;
+	const text: TextOf = {
+		kind: 'question',
+		id: questionId,
+		profileId: question.application.profile_id
+	};
 	const setAiChat = (aiChatId: number | null) =>
 		db
 			.update(application_questions)
 			.set({ ai_chat_id: aiChatId })
 			.where(eq(application_questions.id, questionId));
 	if (replaceVersionId) {
-		const trimmed = await removeReplacedTurn(QUESTION_VERSIONS, questionId, {
+		const trimmed = await removeReplacedTurn(text, {
 			replaceVersionId,
 			lastShownId
 		});
 		const { existed, removedSource, aiChatId } = trimmed;
-		leftByAi = trimmed.leftByAi;
-		replaced = trimmed.trail;
+		replaced = trimmed.replaced;
 		if (!existed) {
 			return json(
 				{ success: false, message: 'Version not found' },
@@ -86,19 +93,20 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	}
 
 	const result = await trackGeneration('question', questionId, mode ?? 'followup', () =>
-		writeInPlaceOf(QUESTION_VERSIONS, questionId, replaced, setAiChat, () =>
+		writeInPlaceOf(text, replaced, setAiChat, () =>
 			restartMode
 				? generateApplicationQuestionAnswer(questionId, {
 						mode: restartMode,
 						instructions: followupRequest,
-						leftByAi
+						leftByAi: replaced?.leftByAi
 					})
 				: createApplicationQuestionFollowup(
 						questionId,
 						followupRequest,
 						includeOriginalContext,
 						updateContent,
-						mode
+						mode,
+						replaced ?? undefined
 					)
 		)
 	);

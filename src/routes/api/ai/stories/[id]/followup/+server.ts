@@ -7,8 +7,12 @@ import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { followupRequestSchema, parseBody } from '#lib/server/validation/api-schemas.ts';
 import { createProfileStoryFollowup } from '#lib/server/ai-chat/profile-story-followup.ts';
 import { generateProfileStory } from '#lib/server/ai-chat/profile-story.ts';
-import { STORY_VERSIONS, type TrimmedTrail } from '#lib/server/ai-chat/entity-versions.ts';
-import { removeReplacedTurn, writeInPlaceOf } from '#lib/server/ai-chat/replace-turn.ts';
+import {
+	removeReplacedTurn,
+	type ReplacedTurn,
+	type TextOf,
+	writeInPlaceOf
+} from '#lib/server/ai-chat/replace-turn.ts';
 import { trackGeneration } from '#lib/server/ai-chat/ai-generation-status.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 
@@ -53,18 +57,17 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// that STARTED the thread, there's nothing left to follow up on — restart the
 	// same kind of turn with the edited message as its brief instead.
 	let restartMode: 'generate' | 'advice' | null = null;
-	let leftByAi = false;
-	let replaced: TrimmedTrail | null = null;
+	let replaced: ReplacedTurn | null = null;
+	const text: TextOf = { kind: 'story', id: storyId, profileId: story.profile_id };
 	const setAiChat = (aiChatId: number | null) =>
 		db.update(project_stories).set({ ai_chat_id: aiChatId }).where(eq(project_stories.id, storyId));
 	if (replaceVersionId) {
-		const trimmed = await removeReplacedTurn(STORY_VERSIONS, storyId, {
+		const trimmed = await removeReplacedTurn(text, {
 			replaceVersionId,
 			lastShownId
 		});
 		const { existed, removedSource, aiChatId } = trimmed;
-		leftByAi = trimmed.leftByAi;
-		replaced = trimmed.trail;
+		replaced = trimmed.replaced;
 		if (!existed) {
 			return json(
 				{ success: false, message: 'Version not found' },
@@ -80,19 +83,20 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	}
 
 	const result = await trackGeneration('story', storyId, mode ?? 'followup', () =>
-		writeInPlaceOf(STORY_VERSIONS, storyId, replaced, setAiChat, () =>
+		writeInPlaceOf(text, replaced, setAiChat, () =>
 			restartMode
 				? generateProfileStory(storyId, {
 						mode: restartMode,
 						instructions: followupRequest,
-						leftByAi
+						leftByAi: replaced?.leftByAi
 					})
 				: createProfileStoryFollowup(
 						storyId,
 						followupRequest,
 						includeOriginalContext,
 						updateContent,
-						mode
+						mode,
+						replaced ?? undefined
 					)
 		)
 	);

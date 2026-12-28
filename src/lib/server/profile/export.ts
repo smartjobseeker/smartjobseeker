@@ -52,6 +52,13 @@ const PROFILE_SNAPSHOT_COLUMNS = {
 	headline: true,
 	summary: true,
 	about_me_text: true,
+	/**
+	 * What they want in their next job, in their own words. For letters,
+	 * application answers and the assistant (profile-fields.ts); the match score
+	 * and the skill pass are kept away from it by NON_FIT_FIELDS and
+	 * NON_SKILL_FIELDS.
+	 */
+	looking_for_text: true,
 	nationality: true,
 	location_url: true,
 	location_timezone: true,

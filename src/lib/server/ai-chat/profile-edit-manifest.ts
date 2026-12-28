@@ -33,7 +33,7 @@ import {
 	type ProfileResourceName
 } from '#lib/server/profile/resources.ts';
 import { countOwnedRows } from '#lib/server/profile/write.ts';
-import { BASIC_INFO_PAGE } from '#lib/server/profile/basic-info.ts';
+import { PROFILE_TEXTS_PAGE } from '#lib/server/profile/basic-info.ts';
 
 export interface ManifestSection {
 	name: ProfileResourceName;
@@ -67,7 +67,7 @@ export function formatProfileEditManifest(sections: ManifestSection[]): string {
 	const lines = [
 		// Not a section, so it has no count: the profile row's own texts, which
 		// exist for as long as the profile does. See `profile/basic-info.ts`.
-		`- Title, subtitle, headline, summary and About Me — on their ${BASIC_INFO_PAGE.name} page.`,
+		`- Title, subtitle, headline, summary, About Me, Looking For — ${PROFILE_TEXTS_PAGE.name} page.`,
 		...sections.map(({ name, rows }) => {
 			const { page, title } = PROFILE_RESOURCES[name];
 			return `- ${title} — ${describeCount(rows)}. On their ${page.name} page.`;

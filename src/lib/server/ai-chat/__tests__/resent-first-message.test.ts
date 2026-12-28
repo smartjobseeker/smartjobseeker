@@ -1,9 +1,9 @@
 /**
  * The message behind a first draft is edited and sent again, and this time the AI
  * answers with advice, or with nothing. The draft's version is gone while the row
- * still says it, so it becomes a version again, and the AI's: the timeline cannot show
- * a text no version holds, and the next save takes it for the applicant's own. It is
- * never cleared: a post can be published, and an empty answer is no reason to.
+ * still says it. It is not recorded as the applicant's own, and the row is never
+ * cleared: a post can be published, and an empty answer is no reason to. That the draft
+ * is a version again afterwards is `writeInPlaceOf`'s (replace-turn-db.test.ts).
  *
  * And the first review of a letter or an answer: of the newest version, not the text.
  */
@@ -36,7 +36,7 @@ vi.mock('#lib/server/db/index.ts', () => {
 });
 
 const engine = vi.hoisted(() => ({
-	keepTextBeforeTurn: vi.fn(),
+	ensureBaselineVersion: vi.fn(),
 	latestContent: vi.fn(),
 	newestToRevise: vi.fn(),
 	recordVersion: vi.fn()
@@ -110,36 +110,27 @@ const KINDS = [
 ] as const;
 
 describe.each(KINDS)('a first message sent again on a %s', (_, send, column) => {
-	const kept = () => {
-		const [, id, text, turn] = engine.keepTextBeforeTurn.mock.calls[0];
-		return { id, text, turn };
-	};
-
 	it.each([
 		['advice', 'advice', 'Start with the numbers.'],
 		['an empty answer', 'generate', JSON.stringify({ text: '', feedback: '' })],
 		['only spaces', 'generate', JSON.stringify({ text: ' \n', feedback: '' })]
-	] as const)('keeps the draft when the AI comes back with %s', async (_, mode, response) => {
-		ask.mockResolvedValue({ success: true, aiChat: { id: 9, response } });
-		expect(await send(mode, true)).toMatchObject({ success: true });
-		expect(kept()).toEqual({
-			id: 3,
-			text: expect.stringContaining(DRAFT),
-			turn: { leftByAi: true, wrote: false }
-		});
-		expect(written[0]).not.toHaveProperty(column);
-	});
+	] as const)(
+		'leaves the draft alone when the AI comes back with %s',
+		async (_, mode, response) => {
+			ask.mockResolvedValue({ success: true, aiChat: { id: 9, response } });
+			expect(await send(mode, true)).toMatchObject({ success: true });
+			expect(engine.ensureBaselineVersion).not.toHaveBeenCalled();
+			expect(written[0]).not.toHaveProperty(column);
+		}
+	);
 
-	it('lets a new draft take its place', async () => {
-		const response = JSON.stringify({ text: 'A new draft.', feedback: '' });
-		ask.mockResolvedValue({ success: true, aiChat: { id: 9, response } });
-		await send('generate', true);
-		expect(kept().turn).toEqual({ leftByAi: true, wrote: true });
-	});
-
-	it('goes by the applicant’s own text otherwise', async () => {
+	it('keeps any other text as the applicant’s own', async () => {
 		await send('advice');
-		expect(kept().turn.leftByAi).toBeFalsy();
+		expect(engine.ensureBaselineVersion).toHaveBeenCalledWith(
+			expect.anything(),
+			3,
+			expect.stringContaining(DRAFT)
+		);
 	});
 });
 

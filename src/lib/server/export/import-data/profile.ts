@@ -261,6 +261,7 @@ export function buildProfileUpdateData(p: ExportedProfileData, name: string) {
 		headline: p.headline || null,
 		summary: p.summary || null,
 		about_me_text: p.about_me_text || null,
+		looking_for_text: p.looking_for_text || null,
 		nationality: p.nationality || null,
 		location_url: p.location_url || null,
 		location_timezone: p.location_timezone || null,

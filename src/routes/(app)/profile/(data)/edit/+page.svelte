@@ -4,7 +4,6 @@
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
-		faCamera,
 		faEnvelope,
 		faGlobe,
 		faMapMarkerAlt,
@@ -20,45 +19,28 @@
 	} from '@fortawesome/free-brands-svg-icons';
 	import SectionHeader from '../../components/SectionHeader.svelte';
 	import Card from '../../../components/Card.svelte';
-	import CopyButton from '../../../components/CopyButton.svelte';
 	import MediaUpload from '#lib/components/MediaUpload.svelte';
-	import { autoSaveField, diffPayload, recordsEqual } from '#lib/components/auto-save.svelte.ts';
+	import { autoSaveField, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
-	import AutoTranslateProfile from '#lib/components/AutoTranslateProfile.svelte';
 	import CountrySelect from '../../../jobs/components/CountrySelect.svelte';
 	import PlacePicker from '#lib/components/PlacePicker.svelte';
 	import type { Place } from '#lib/data/places.ts';
 	import { getProfilePhotoUrl } from '#lib/utils/profile-photo-url.ts';
+	import { saveProfileFields, textsOf } from '../profile-card.ts';
 
 	let { data }: { data: PageData } = $props();
 
 	const profile = $derived(data.profile);
 
 	// Every card below starts from the profile as it was at mount and owns its
-	// values from then on: each saves itself. The assistant can rewrite the
-	// title, subtitle, headline, summary and About Me from the chat panel
-	// (`edit_profile`), and an agent's change mounts the page again rather than
-	// leaving these cards on the old text for the next save to put back: from
-	// the chat panel at once, from anywhere else once a card's `follow` says
-	// `data` holds something it has not saved.
+	// values from then on: each saves itself. A change made anywhere else mounts
+	// the page again, once a card's `follow` says `data` holds something it has
+	// not saved, rather than leaving the old text for the next save to put back.
 	const loaded = untrack(() => data.profile);
 	let photoUrl = $state(getProfilePhotoUrl(loaded));
 
-	/** A card's columns as its form holds them: unset is ''. */
-	function textsOf<K extends string>(keys: readonly K[], p: PageData['profile']) {
-		const row: Record<string, unknown> = p ?? {};
-		return Object.fromEntries(keys.map((k) => [k, String(row[k] || '')])) as Record<K, string>;
-	}
-	const PERSONAL = [
-		'name',
-		'slug',
-		'title',
-		'subtitle',
-		'headline',
-		'summary',
-		'about_me_text'
-	] as const;
+	const PERSONAL = ['name'] as const;
 	const CONTACT = [
 		'email_address',
 		'phone_number',
@@ -79,12 +61,6 @@
 	// Form values - Personal Information
 	const loadedPersonal = textsOf(PERSONAL, loaded);
 	let name = $state(loadedPersonal.name);
-	let slug = $state(loadedPersonal.slug);
-	let title = $state(loadedPersonal.title);
-	let subtitle = $state(loadedPersonal.subtitle);
-	let headline = $state(loadedPersonal.headline);
-	let summary = $state(loadedPersonal.summary);
-	let about_me_text = $state(loadedPersonal.about_me_text);
 
 	// Form values - Contact Information
 	const loadedContact = textsOf(CONTACT, loaded);
@@ -104,20 +80,8 @@
 	let npm_profile = $state(loadedSocial.npm_profile);
 	let pypi_profile = $state(loadedSocial.pypi_profile);
 
-	async function saveSection(fields: Record<string, string>, prev: Record<string, string>) {
-		const changed = diffPayload(fields, prev);
-		if (Object.keys(changed).length === 0) return;
-
-		const response = await fetch(`/api/profile/${profile.id}`, {
-			method: 'PATCH',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(changed)
-		});
-		if (!response.ok) {
-			const error = await response.json().catch(() => ({}));
-			throw new Error(error.message || error.error || `Save failed (${response.status})`);
-		}
-	}
+	const saveSection = (fields: Record<string, string>, prev: Record<string, string>) =>
+		saveProfileFields(profile.id, fields, prev);
 
 	// Enable a card's auto-save only once the user actually interacts with it.
 	// A dev full-reload or browser autofill can repopulate the bound inputs with
@@ -135,19 +99,11 @@
 		save: saveSection,
 		onSaved: (v) => {
 			name = v.name;
-			slug = v.slug;
-			title = v.title;
-			subtitle = v.subtitle;
-			headline = v.headline;
-			summary = v.summary;
-			about_me_text = v.about_me_text;
 		},
 		equal: recordsEqual,
 		debounceMs: 700
 	});
-	$effect(() =>
-		personalInfoField.set({ name, slug, title, subtitle, headline, summary, about_me_text })
-	);
+	$effect(() => personalInfoField.set({ name }));
 
 	const contactField = autoSaveField<Record<string, string>>({
 		armOnInteraction: true,
@@ -246,11 +202,11 @@
 <div class="space-y-6">
 	<SectionHeader title="Basic Info" icon={faUser} />
 
-	<!-- Profile Photo Section -->
+	<!-- Photo and name -->
 	<Card padding="lg">
 		<h2 class="mb-4 flex items-center gap-2 text-lg font-semibold text-[var(--dash-text)]">
-			<FontAwesomeIcon icon={faCamera} class="h-5 w-5 text-[var(--dash-primary)]" />
-			Profile Photo
+			<FontAwesomeIcon icon={faUser} class="h-5 w-5 text-[var(--dash-primary)]" />
+			Personal Information
 		</h2>
 
 		<MediaUpload
@@ -258,20 +214,12 @@
 			entityId={profile.id}
 			field="photo"
 			currentUrl={photoUrl}
-			label=""
+			label="Profile Photo"
 			onUpload={(url) => (photoUrl = url)}
 			onDelete={() => (photoUrl = null)}
 		/>
-	</Card>
 
-	<!-- Personal Information -->
-	<Card padding="lg">
-		<h2 class="mb-4 flex items-center gap-2 text-lg font-semibold text-[var(--dash-text)]">
-			<FontAwesomeIcon icon={faUser} class="h-5 w-5 text-[var(--dash-primary)]" />
-			Personal Information
-		</h2>
-
-		<div class="grid grid-cols-1 gap-4 md:grid-cols-2" use:armOn={personalInfoField.arm}>
+		<div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2" use:armOn={personalInfoField.arm}>
 			<div>
 				<label for="name" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
 					Full Name <span class="text-[var(--dash-error)]">*</span>
@@ -285,124 +233,12 @@
 					class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 				/>
 			</div>
-
-			<div>
-				<label for="slug" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					Profile URL
-				</label>
-				<div class="flex items-center gap-2">
-					<span class="text-sm text-[var(--dash-text-secondary)]">/p/</span>
-					<input
-						type="text"
-						id="slug"
-						bind:value={slug}
-						autocomplete="off"
-						placeholder="your-profile-name"
-						class="flex-1 rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-					/>
-				</div>
-				<p class="mt-1 text-xs text-[var(--dash-text-secondary)]">
-					Used in your public profile URL. Only lowercase letters, numbers, and hyphens.
-				</p>
-			</div>
-
-			<div>
-				<TranslatableField
-					entity="profile"
-					id={profile.id}
-					field="title"
-					autocomplete="off"
-					label="Professional Title"
-					bind:value={title}
-					placeholder="e.g., Senior Software Engineer"
-				/>
-			</div>
-
-			<div>
-				<TranslatableField
-					entity="profile"
-					id={profile.id}
-					field="subtitle"
-					autocomplete="off"
-					label="Subtitle"
-					multiline
-					rows={2}
-					bind:value={subtitle}
-					placeholder="e.g., Full-Stack Developer"
-					hint="One sentence describing your role or specialty"
-				/>
-			</div>
-
-			<div>
-				<TranslatableField
-					entity="profile"
-					id={profile.id}
-					field="headline"
-					autocomplete="off"
-					label="Headline"
-					multiline
-					rows={2}
-					bind:value={headline}
-					placeholder="A short tagline about yourself"
-					hint="One sentence summarizing your professional focus"
-				/>
-			</div>
-
-			<div class="md:col-span-2">
-				<TranslatableField
-					entity="profile"
-					id={profile.id}
-					field="summary"
-					autocomplete="off"
-					label="Professional Summary"
-					multiline
-					rows={4}
-					bind:value={summary}
-					placeholder="Write a brief professional summary..."
-				/>
-			</div>
-
-			<!--
-				The long bio, and the one field on this page no document prints. It
-				is here because the places that DO take it — a LinkedIn About, a
-				portfolio page, a conference bio — are places the applicant fills in
-				by hand, and keeping the text anywhere else means keeping it twice.
-				Hence the copy button: pasting it somewhere is the whole workflow,
-				and the counter is next to it because every one of those places has
-				a limit and none of them tell you before you paste.
-			-->
-			<div class="md:col-span-2">
-				<TranslatableField
-					entity="profile"
-					id={profile.id}
-					field="about_me_text"
-					autocomplete="off"
-					label="About Me"
-					multiline
-					rows={8}
-					maxRows={24}
-					bind:value={about_me_text}
-					placeholder="The longer bio you use on LinkedIn, a portfolio site, a personal page..."
-					hint="A few paragraphs about you, for profile pages rather than resumes. Not printed on any resume or CV."
-				>
-					{#if about_me_text.trim()}
-						<div class="mt-1 flex items-center justify-between gap-3">
-							<span class="text-xs text-[var(--dash-text-secondary)]">
-								{about_me_text.length.toLocaleString()} characters
-							</span>
-							<CopyButton text={about_me_text} size="sm" label="Copy" title="Copy the About text" />
-						</div>
-					{/if}
-				</TranslatableField>
-			</div>
 		</div>
 
 		<div class="mt-4 flex justify-end">
 			<AutoSaveIndicator field={personalInfoField} />
 		</div>
 	</Card>
-
-	<AutoTranslateProfile />
 
 	<!-- Contact Information -->
 	<Card padding="lg">

@@ -18,6 +18,7 @@ import {
 	type FollowupMode,
 	type FollowupResult
 } from './entity-followup';
+import type { TextLeft } from './replace-turn';
 import type { GenerationContextOption } from './generation-context';
 import { buildConversationMessages } from './conversation-messages';
 import {
@@ -52,7 +53,9 @@ export async function createProfilePostFollowup(
 	followupRequest: string,
 	includeOriginalContext?: boolean,
 	updateContent?: boolean,
-	mode?: FollowupMode
+	mode?: FollowupMode,
+	/** The text on the row, when this turn replaces the one that wrote it (`writeInPlaceOf`). */
+	left: TextLeft = {}
 ): Promise<FollowupResult> {
 	const message = applicantMessage(followupRequest, mode);
 	let promptType: string | undefined;
@@ -64,11 +67,12 @@ export async function createProfilePostFollowup(
 		const post = await db.query.posts.findFirst({ where: eq(posts.id, postId) });
 		if (post) {
 			const inUse = post.content?.trim() || null;
-			await ensureBaselineVersion(POST_VERSIONS, postId, inUse);
+			if (!left.leftByAi) await ensureBaselineVersion(POST_VERSIONS, postId, inUse);
 			// A review is of the newest version, and so is the text written from it; any
-			// other change goes on from the text in use.
+			// other change goes on from the text in use, or from what that was before
+			// the turn this one replaces.
 			const newest = await reviewedContent(POST_VERSIONS, postId, mode);
-			const currentContent = newest ?? inUse;
+			const currentContent = newest ?? left.before ?? inUse;
 			const subject = await readPostSubject(postId);
 			const postContext = buildPostContext({ ...post, subject: subject.label });
 

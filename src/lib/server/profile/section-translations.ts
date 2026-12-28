@@ -361,7 +361,7 @@ export function translationRefusal(
 				`"${field}" is in ${localeLabel(locale)}, and their CV has no ${localeLabel(locale)} ` +
 				`version to add it to` +
 				(languages.length > 0 ? ` (it exists in ${languageList(languages)} only)` : '') +
-				`. They start a language themselves, with "AI translation" on /profile/edit or ` +
+				`. They start a language themselves, with "AI translation" on /profile/about or ` +
 				`a field's language tab`
 			);
 		}

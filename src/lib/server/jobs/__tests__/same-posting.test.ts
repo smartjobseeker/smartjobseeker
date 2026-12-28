@@ -3,6 +3,7 @@ import {
 	isOtherPosting,
 	isSamePosting,
 	namesAnotherPlace,
+	postingAddress,
 	postingId,
 	textOverlap,
 	type PostingIdentity
@@ -59,6 +60,39 @@ describe('postingId', () => {
 	])('has none for %s', (url) => expect(postingId(url)).toBeNull());
 });
 
+describe('postingAddress', () => {
+	it.each([
+		['https://jobs.example.com/jobs/3266/', 'https://jobs.example.com/jobs/3266'],
+		[
+			'https://example.com/jobs/4746866-video-producer?utm_source=x',
+			'https://example.com/jobs/4746866-video-producer'
+		],
+		[
+			'https://example.com/acme/34e9f726-4461-4ef7-9724-a0aba8c72a76',
+			'https://example.com/acme/34e9f726-4461-4ef7-9724-a0aba8c72a76'
+		],
+		[
+			'https://example.com/jobs/producer-4746866.html',
+			'https://example.com/jobs/producer-4746866.html'
+		],
+		['https://example.com/jobs/2026', 'https://example.com/jobs/2026']
+	])('is the address of %s', (url, address) => expect(postingAddress(url)).toBe(address));
+
+	it.each([
+		['https://example.com/jobs'],
+		['https://example.com/jobs?page=1002&salary=50000'],
+		['https://example.com/2026/jobs'],
+		['https://example.com/vacatures-2026'],
+		['https://example.com/jobs/in-10115-berlin'],
+		['https://example.com/jobs/3266#job-1'],
+		// A board whose own id counts, and not the address.
+		['https://www.linkedin.com/jobs/view/4400000002'],
+		['ftp://example.com/jobs/3266'],
+		['not a url'],
+		[null]
+	])('has none for %s', (url) => expect(postingAddress(url)).toBeNull());
+});
+
 describe('textOverlap', () => {
 	it('compares the shorter text, so half a page is the same page', () => {
 		expect(textOverlap(words('a', 100), words('a', 40))).toBe(1);
@@ -93,6 +127,25 @@ describe('isSamePosting', () => {
 		expect(isSamePosting(job(), other)).toBe(false);
 		expect(isSamePosting(job(), { ...other, office_location: null })).toBe(true);
 	});
+	it('knows a posting by its address on a site that names no company', () => {
+		const nameless = job({
+			source_url: 'https://jobs.example.com/jobs/3266',
+			company: null,
+			job_description: words('acme')
+		});
+		expect(isSamePosting(nameless, { ...nameless })).toBe(true);
+		expect(isSamePosting(nameless, { ...nameless, title: 'Developer' })).toBe(true);
+		// A page read before it had loaded.
+		expect(isSamePosting(nameless, { ...nameless, job_description: null })).toBe(true);
+		expect(isSamePosting(nameless, { ...nameless, job_description: words('other') })).toBe(false);
+		expect(
+			isSamePosting(nameless, { ...nameless, source_url: 'https://jobs.example.com/jobs/3265' })
+		).toBe(false);
+	});
+	it('does not take the address of a list for a posting', () => {
+		const beside = job({ source_url: 'https://example.com/jobs', company: null });
+		expect(isSamePosting(beside, { ...beside })).toBe(false);
+	});
 	it('sees through invisible characters in a name', () => {
 		expect(isSamePosting(job(), job({ company: 'Ac\u200bme', job_description: null }))).toBe(true);
 	});
@@ -125,6 +178,17 @@ describe('isOtherPosting', () => {
 	it('tells them apart by the text alone, when no company or id does', () => {
 		const other = job({ source_url: null, company: null, job_description: words('globex') });
 		expect(isOtherPosting(job(), other)).toBe(true);
+	});
+	it('tells them apart by their addresses on a site that names no company', () => {
+		const at = (id: number, text: string) =>
+			job({
+				source_url: `https://jobs.example.com/jobs/${id}`,
+				company: null,
+				office_location: null,
+				job_description: `${words('about us', 40)} ${text}`
+			});
+		expect(isOtherPosting(at(3266, words('first')), at(3265, words('second')))).toBe(true);
+		expect(isOtherPosting(at(3266, words('first')), at(3266, words('second')))).toBe(false);
 	});
 	it('has nothing against a row with no company and no id', () => {
 		expect(
@@ -240,6 +304,18 @@ describe('groupCopies', () => {
 		const [applied] = groupCopies(jobs({ applied: true }));
 		expect(applied.status).toBe('closed');
 		expect(applied.facts_from).toEqual({});
+	});
+
+	it('folds the copies of a posting that names no company, by its address', () => {
+		const nameless = { source_url: 'https://jobs.example.com/jobs/3266', company: null };
+		const next = { ...nameless, source_url: 'https://jobs.example.com/jobs/3265' };
+		const groups = groupCopies([
+			copy(1, nameless),
+			copy(2, next),
+			copy(3, { ...nameless, title: 'Full Stack Developer (Utrecht)' }),
+			copy(4, nameless)
+		]);
+		expect(groups.map((g) => [g.keep.id, g.drop.map((c) => c.id)])).toEqual([[1, [3, 4]]]);
 	});
 
 	it('never folds across who holds them', () => {

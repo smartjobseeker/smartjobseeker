@@ -25,10 +25,8 @@ let createdSheet: number | null = null;
 
 describe('stories on the profile', () => {
 	const b = useBrowser();
-	const errors: string[] = [];
 
 	beforeAll(async () => {
-		b.page.on('pageerror', (e) => errors.push(e.message));
 		await loginViaUI(b.page);
 	});
 
@@ -114,7 +112,7 @@ describe('stories on the profile', () => {
 		// No sidebar entry points at the old page.
 		expect(await page.locator('a[href="/applications/interview"]').count()).toBe(0);
 
-		expect(errors).toEqual([]);
+		expect(b.pageErrors).toEqual([]);
 	});
 
 	it('starts a cheat sheet from its tab, and the editor answers at its old address', async () => {
@@ -143,6 +141,6 @@ describe('stories on the profile', () => {
 		await page.waitForLoadState('networkidle');
 		expect(new URL(page.url()).pathname).toBe(`/profile/cheat-sheets/${sheetId}`);
 
-		expect(errors).toEqual([]);
+		expect(b.pageErrors).toEqual([]);
 	});
 });

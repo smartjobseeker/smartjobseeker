@@ -63,7 +63,6 @@ npm run docker:cli               # Access app container shell
 npm run docker:db:cli            # Access PostgreSQL CLI
 
 # Database operations
-npx drizzle-kit push             # Push schema changes to DB (dev)
 npm run docker:db:migrate:new    # Generate a migration file
 npm run docker:db:migrate:deploy # Apply migration files
 npm run docker:db:backup         # Backup database
@@ -78,7 +77,6 @@ npm run docker:export-profiles-pdf
 npm run check                    # Type checking
 npm run lint                     # ESLint
 npm run format                   # Prettier
-npx deno fmt                     # Deno formatter
 
 # Testing
 npm run test                     # Run all tests
@@ -106,8 +104,8 @@ npm run test:ui                 # Test UI dashboard
 
 ### Code Quality
 
-- Format code with `npx deno fmt` after changes
-- For `.svelte` files: `npx deno fmt --unstable-component`
+- Format code with `npm run format` after changes. Not with `deno fmt`, which
+  can't format `.svelte` files properly
 - Run type checking: `npm run check`
 - Run linter: `npm run lint`
 
@@ -161,15 +159,17 @@ smart-job-seeker/
 The project uses Drizzle ORM with the schema defined in `src/lib/server/db/schema.ts`.
 
 1. **Edit schema**: `src/lib/server/db/schema.ts`
-2. **Push changes** (dev): `npx drizzle-kit push`
-3. **Generate migration** (production): `npx drizzle-kit generate`
-4. **Apply migrations**: `npx drizzle-kit migrate`
+2. **Generate the migration**: `npm run docker:db:migrate:new`
+3. **Apply it**: `npm run docker:db:migrate:deploy`
+
+Dev and production run the same migration files, and CI checks that they build
+what the schema describes. See [drizzle/README.md](../drizzle/README.md).
 
 ### Database Scripts
 
 ```bash
-npm run docker:db:migrate              # Run migrations
 npm run docker:db:migrate:new          # Create new migration
+npm run docker:db:migrate:deploy       # Apply migrations
 npm run docker:db:backup               # Backup database
 npm run docker:db:restore              # Restore database
 ```
@@ -256,7 +256,7 @@ AI features are served through direct API routes at `/api/ai/`:
 npm run check           # Type checking and svelte-check
 npm run lint           # ESLint and Prettier
 npm run test          # All tests must pass
-npx deno fmt          # Format all code
+npm run format        # Format all code
 ```
 
 ### Standards

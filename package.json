@@ -1,7 +1,7 @@
 {
 	"name": "smart-job-seeker",
 	"private": true,
-	"version": "0.72.0",
+	"version": "0.73.0",
 	"type": "module",
 	"imports": {
 		"#lib": "./src/lib/index.ts",
@@ -162,7 +162,7 @@
 		"zod-to-json-schema": "^3.25.2"
 	},
 	"volta": {
-		"node": "22.14.0"
+		"node": "26.15.1"
 	},
 	"overrides": {
 		"@fortawesome/fontawesome-common-types": "^7.3.1",

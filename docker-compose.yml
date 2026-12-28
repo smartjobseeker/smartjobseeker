@@ -23,6 +23,9 @@ services:
     build: .
     working_dir: /app
     restart: unless-stopped
+    # Docker's own init as PID 1: it cleans up dead child processes, which npm
+    # does not, so they piled up for as long as the container ran.
+    init: true
     ports:
       - 127.0.0.1:${SJS_APP_PORT:-5173}:5173
     volumes:
@@ -81,6 +84,8 @@ services:
     build: .
     working_dir: /app
     restart: unless-stopped
+    # As for the app: cleans up dead child processes.
+    init: true
     volumes:
       - .:/app
       - node_modules:/app/node_modules

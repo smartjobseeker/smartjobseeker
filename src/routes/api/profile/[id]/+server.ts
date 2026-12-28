@@ -26,6 +26,7 @@ const PROFILE_FIELDS: Record<string, FieldKind> = {
 	headline: 'string',
 	summary: 'string',
 	about_me_text: 'string',
+	looking_for_text: 'string',
 	email_address: 'string',
 	phone_number: 'string',
 	personal_website: 'string',
@@ -46,8 +47,7 @@ const PROFILE_FIELDS: Record<string, FieldKind> = {
 	kvk_number: 'string',
 	business_activities: 'string',
 	browser_language: 'string',
-	browser_timezone: 'string',
-	browser_country_code: 'string'
+	browser_timezone: 'string'
 };
 
 export const PATCH: RequestHandler = async ({ params, request, locals }) => {

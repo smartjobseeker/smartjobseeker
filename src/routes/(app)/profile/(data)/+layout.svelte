@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
+		faAlignLeft,
 		faBriefcase,
 		faBuilding,
 		faCertificate,
@@ -22,6 +23,7 @@
 
 	const tabs = [
 		{ label: 'Basic Info', href: '/profile/edit', icon: faUser },
+		{ label: 'About You', href: '/profile/about', icon: faAlignLeft },
 		{ label: 'Skills', href: '/profile/skills', icon: faWrench },
 		{ label: 'Experience', href: '/profile/work-experience', icon: faBriefcase },
 		{ label: 'Side Projects', href: '/profile/side-projects', icon: faCode },

@@ -104,7 +104,7 @@ section has no such control at all: every entry prints, and there is nothing
 to propose.
 
 "profile" is not a list: it is the profile's own title, subtitle, headline,
-summary and About Me, returned as one entry with no id. edit_profile changes
+summary, About Me and Looking For, returned as one entry with no id. edit_profile changes
 them.`,
 		inputSchema: {
 			type: 'object',

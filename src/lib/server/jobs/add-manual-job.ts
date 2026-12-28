@@ -21,7 +21,8 @@
  * from `add-job-batch.ts`, with a batch id so the upload can be undone.
  */
 
-import { db } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
+import { afterCommit } from '#lib/server/db/ambient-transaction.ts';
 import { job_importers, jobs } from '#lib/server/db/schema.ts';
 import {
 	parseJobDescription,
@@ -80,8 +81,9 @@ export async function parsePastedPosting(
 }
 
 /**
- * Write the job, link it to the profile and queue its match. All three or
- * none.
+ * Write the job and link it to the profile, both or neither, and queue its
+ * match once they are there. Called inside another `inDirectTransaction`, it
+ * is part of that one: a job whose application could not be written goes too.
  *
  * `parsed` fills the blanks; `reviewed` says the caller's fields were shown
  * against that parse before they were sent, so a field the user cleared
@@ -133,46 +135,47 @@ export async function insertManualJob(
 	const effectiveSourceUrl = pick(job.source_url, parsed?.source_url ?? null);
 	const platformId = await detectPlatformId(effectiveSourceUrl);
 
-	const [created] = await db
-		.insert(jobs)
-		.values({
-			title: pick(job.title, parsed?.title ?? null),
-			company: pick(job.company, parsed?.company ?? null),
-			company_description: parsed?.company_description ?? null,
-			job_poster: pick(job.job_poster, parsed?.job_poster ?? null),
-			office_location: effectiveLocation,
-			region: classifyRegion(effectiveLocation),
-			source_url: effectiveSourceUrl,
-			// Keep the original paste verbatim as the description.
-			job_description: job.job_description ?? null,
-			salary_min: pick(job.salary_min, parsed?.salary_min ?? null),
-			salary_max: pick(job.salary_max, parsed?.salary_max ?? null),
-			salary_currency: pick(job.salary_currency, parsed?.salary_currency ?? null),
-			salary_period: normalizeSalaryPeriod(effectiveSalaryPeriod) || effectiveSalaryPeriod,
-			salary_duration_weeks: parsed?.salary_duration_weeks ?? null,
-			work_location: workLocation,
-			job_types: jobTypes,
-			experience_levels: experienceLevels,
-			skills_required: parsed?.skills_required ?? null,
-			skills_preferred: parsed?.skills_preferred ?? null,
-			responsibilities: parsed?.responsibilities ?? null,
-			soft_skills: parsed?.soft_skills ?? null,
-			date_posted: pick(datePosted, parsedDatePosted),
-			closes_on: pick(datePostedOrNull(job.closes_on ?? null), parsed?.closes_on ?? null),
-			source_html_stripped: parsed?.source_html_stripped ?? null,
-			ai_chat_extraction: parsed?.ai_chat_extraction ?? null,
-			job_platform_id: platformId,
-			created_manually: true,
-			status: parsed?.status ?? 'hiring',
-			date_created: now,
-			date_updated: now
-		})
-		.returning({ id: jobs.id });
+	return inDirectTransaction(async () => {
+		const [created] = await db
+			.insert(jobs)
+			.values({
+				title: pick(job.title, parsed?.title ?? null),
+				company: pick(job.company, parsed?.company ?? null),
+				company_description: parsed?.company_description ?? null,
+				job_poster: pick(job.job_poster, parsed?.job_poster ?? null),
+				office_location: effectiveLocation,
+				region: classifyRegion(effectiveLocation),
+				source_url: effectiveSourceUrl,
+				// Keep the original paste verbatim as the description.
+				job_description: job.job_description ?? null,
+				salary_min: pick(job.salary_min, parsed?.salary_min ?? null),
+				salary_max: pick(job.salary_max, parsed?.salary_max ?? null),
+				salary_currency: pick(job.salary_currency, parsed?.salary_currency ?? null),
+				salary_period: normalizeSalaryPeriod(effectiveSalaryPeriod) || effectiveSalaryPeriod,
+				salary_duration_weeks: parsed?.salary_duration_weeks ?? null,
+				work_location: workLocation,
+				job_types: jobTypes,
+				experience_levels: experienceLevels,
+				skills_required: parsed?.skills_required ?? null,
+				skills_preferred: parsed?.skills_preferred ?? null,
+				responsibilities: parsed?.responsibilities ?? null,
+				soft_skills: parsed?.soft_skills ?? null,
+				date_posted: pick(datePosted, parsedDatePosted),
+				closes_on: pick(datePostedOrNull(job.closes_on ?? null), parsed?.closes_on ?? null),
+				source_html_stripped: parsed?.source_html_stripped ?? null,
+				ai_chat_extraction: parsed?.ai_chat_extraction ?? null,
+				job_platform_id: platformId,
+				created_manually: true,
+				status: parsed?.status ?? 'hiring',
+				date_created: now,
+				date_updated: now
+			})
+			.returning({ id: jobs.id });
 
-	await db
-		.insert(job_importers)
-		.values({ job_id: created.id, profile_id: profileId, source: 'manual', batch_id: batchId });
-	await triggerMatchForImport(profileId, created.id);
-
-	return created.id;
+		await db
+			.insert(job_importers)
+			.values({ job_id: created.id, profile_id: profileId, source: 'manual', batch_id: batchId });
+		await afterCommit(() => triggerMatchForImport(profileId, created.id));
+		return created.id;
+	});
 }

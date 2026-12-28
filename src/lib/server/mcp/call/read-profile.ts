@@ -28,7 +28,7 @@ import {
 	translatedLocales,
 	translationField
 } from '#lib/server/profile/section-translations.ts';
-import { BASIC_INFO_PAGE, PROFILE_ROW } from '#lib/server/profile/basic-info.ts';
+import { PROFILE_TEXTS_PAGE, PROFILE_ROW } from '#lib/server/profile/basic-info.ts';
 import { sectionFor, MCP_CAPABILITIES } from '../tools';
 import { namingFolded } from '../folded';
 import { GENERIC_TOOL_NAMES, genericSections } from '../generic';
@@ -122,7 +122,7 @@ export async function listProfileSections(key: ReadActor): Promise<ToolResult> {
 		{
 			section: PROFILE_ROW,
 			entries: 1,
-			page: BASIC_INFO_PAGE.name,
+			page: PROFILE_TEXTS_PAGE.name,
 			...(generic ? {} : { tools: ['edit_profile'] })
 		},
 		...counts.map(({ name, rows }) => {
@@ -158,7 +158,7 @@ export async function listProfileSections(key: ReadActor): Promise<ToolResult> {
 
 	const lines = sections.map((s) =>
 		s.section === PROFILE_ROW
-			? `- ${s.section} (${s.page}): their title, subtitle, headline, summary and About Me`
+			? `- ${s.section} (${s.page}): their title, subtitle, headline, summary, About Me and Looking For`
 			: `- ${s.section} (${s.page}): ${s.entries} ${s.entries === 1 ? 'entry' : 'entries'}`
 	);
 
@@ -191,13 +191,13 @@ export async function listProfileSections(key: ReadActor): Promise<ToolResult> {
  *
  * The values go in the text as well as the payload, where a section's text lists
  * only labels. A section's rows are in the chat's profile block already; these
- * five are the subject when they are asked for, and the chat reads the text
+ * texts are the subject when they are asked for, and the chat reads the text
  * alone.
  */
 async function readProfileRow(key: ReadActor): Promise<ToolResult> {
 	const actor: CapabilityActor = { profileId: key.profileId, isStaff: false };
 	const current = await CAPABILITIES.edit_profile.current(
-		{ id: key.profileId, label: BASIC_INFO_PAGE.name },
+		{ id: key.profileId, label: PROFILE_TEXTS_PAGE.name },
 		actor
 	);
 	const languages = languagesOf(current);
@@ -217,14 +217,14 @@ async function readProfileRow(key: ReadActor): Promise<ToolResult> {
 			: '';
 
 	return ok(
-		`Their profile's own texts, from their ${BASIC_INFO_PAGE.name} page ` +
-			`(${BASIC_INFO_PAGE.path}). One entry with no id: edit_profile changes it.\n\n` +
+		`Their profile's own texts, from their ${PROFILE_TEXTS_PAGE.name} page ` +
+			`(${PROFILE_TEXTS_PAGE.path}). One entry with no id: edit_profile changes it.\n\n` +
 			lines.join('\n') +
 			translated,
 		{
 			section: PROFILE_ROW,
 			hideable: false,
-			entries: [{ label: BASIC_INFO_PAGE.name, fields }]
+			entries: [{ label: PROFILE_TEXTS_PAGE.name, fields }]
 		}
 	);
 }

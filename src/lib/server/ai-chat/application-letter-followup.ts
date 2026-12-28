@@ -12,6 +12,7 @@ import {
 	type FollowupMode,
 	type FollowupResult
 } from './entity-followup';
+import type { TextLeft } from './replace-turn';
 import type { GenerationContextOption } from './generation-context';
 import { LETTER_PROFILE_FIELDS } from './profile-fields';
 import { buildConversationMessages } from './conversation-messages';
@@ -72,7 +73,9 @@ export async function createApplicationLetterFollowup(
 	followupRequest: string,
 	includeOriginalContext?: boolean,
 	updateContent?: boolean,
-	mode?: FollowupMode
+	mode?: FollowupMode,
+	/** The text on the row, when this turn replaces the one that wrote it (`writeInPlaceOf`). */
+	left: TextLeft = {}
 ): Promise<FollowupResult> {
 	const message = applicantMessage(followupRequest, mode);
 	// For review or followup_letter mode, look up letter and job context
@@ -98,7 +101,8 @@ export async function createApplicationLetterFollowup(
 		if (letterRecord) {
 			// Preserve a pre-version-era letter as a baseline before this followup
 			// records its own version, so the user's original survives.
-			await ensureBaselineVersion(LETTER_VERSIONS, letterId, letterRecord.content);
+			if (!left.leftByAi)
+				await ensureBaselineVersion(LETTER_VERSIONS, letterId, letterRecord.content);
 
 			// How much of what has happened so far the revision sees depends on
 			// the type; see letterRecordDetail.

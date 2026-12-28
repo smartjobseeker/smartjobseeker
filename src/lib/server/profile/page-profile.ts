@@ -105,6 +105,8 @@ export const PRIVATE_PROFILE_COLUMNS = [
 	'vat_id',
 	'kvk_number',
 	'business_activities',
+	// Says they are looking, which a current employer may read.
+	'looking_for_text',
 	// What the picks and the matcher read; a page prints `location`.
 	'place',
 	'whatsapp_number',
@@ -114,7 +116,6 @@ export const PRIVATE_PROFILE_COLUMNS = [
 	'browser_user_agent',
 	'browser_language',
 	'browser_timezone',
-	'browser_country_code',
 	'ui_preferences',
 	'email_digest_enabled',
 	'email_digest_frequency_days',

@@ -142,12 +142,16 @@ const NOT_WORDABLE = new Set([
 
 /**
  * Fields no document prints. About Me is the long bio a profile SITE wants
- * (a LinkedIn About, a portfolio page), and the business activities are for a
- * register or a contract; both are prose worth keeping two of, and neither
- * has a document to be chosen by, so the version picker and the tailoring run
- * skip them.
+ * (a LinkedIn About, a portfolio page), Looking For is for a job site's own
+ * box, and the business activities are for a register or a contract. All are
+ * prose worth keeping two of, and none has a document to be chosen by, so the
+ * version picker and the tailoring run skip them.
  */
-const NOT_PRINTED = new Set(['profile:about_me_text', 'profile:business_activities']);
+const NOT_PRINTED = new Set([
+	'profile:about_me_text',
+	'profile:looking_for_text',
+	'profile:business_activities'
+]);
 
 /**
  * The fields the job's document panel offers "write one for this job" on
@@ -169,7 +173,8 @@ const SUGGESTED = new Set([
 const LABELS: Record<string, string> = {
 	'profile:title': 'Professional Title',
 	'profile:summary': 'Professional Summary',
-	'profile:about_me_text': 'About Me'
+	'profile:about_me_text': 'About Me',
+	'profile:looking_for_text': 'Looking For'
 };
 
 const PLACEHOLDERS: Record<string, string> = {
@@ -179,6 +184,8 @@ const PLACEHOLDERS: Record<string, string> = {
 	'profile:summary': 'Write a brief professional summary...',
 	'profile:about_me_text':
 		'The longer bio you use on LinkedIn, a portfolio site, a personal page...',
+	'profile:looking_for_text':
+		'e.g., A small product team where I work on both backend and frontend...',
 	'work_experience:position': 'e.g., Senior Software Engineer'
 };
 
@@ -186,7 +193,8 @@ const ROWS: Record<string, number> = {
 	'profile:subtitle': 2,
 	'profile:headline': 2,
 	'profile:summary': 4,
-	'profile:about_me_text': 8
+	'profile:about_me_text': 8,
+	'profile:looking_for_text': 5
 };
 
 const fieldKey = (entity: string, field: string) => `${entity}:${field}`;

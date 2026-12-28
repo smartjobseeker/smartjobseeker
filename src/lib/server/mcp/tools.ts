@@ -50,7 +50,7 @@ import type { McpReadScope, McpScope } from './keys';
 import { PROFILE_RESOURCES } from '#lib/server/profile/resources.ts';
 import type { ProfileActor } from '#lib/server/profile/write.ts';
 import { isBasicInfoCapability } from '#lib/server/ai-chat/basic-info-capability.ts';
-import { BASIC_INFO_PAGE } from '#lib/server/profile/basic-info.ts';
+import { PROFILE_TEXTS_PAGE } from '#lib/server/profile/basic-info.ts';
 import { DIRECTIVES_PAGE } from '#lib/server/ai-chat/directive-capability.ts';
 import { foldTools, namingFolded } from './folded';
 import { genericToolFor, genericTools, sectionFor } from './generic';
@@ -293,8 +293,8 @@ export function pageFor(capability: Capability): { name: string; path: string } 
 	if (capability === 'edit_match_config') return MATCH_CONFIG_PAGE;
 	// The same shape: a profile-wide set with one page and no section.
 	if (capability === 'edit_directives') return DIRECTIVES_PAGE;
-	// And the profile row's own texts, which are on its Basic Info page.
-	if (isBasicInfoCapability(capability)) return BASIC_INFO_PAGE;
+	// And the profile row's own texts, which are on its About You page.
+	if (isBasicInfoCapability(capability)) return PROFILE_TEXTS_PAGE;
 	if (isTextCreateCapability(capability)) {
 		return TEXT_KINDS[kindForTextCreateCapability(capability)].collection;
 	}

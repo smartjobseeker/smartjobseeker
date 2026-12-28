@@ -50,7 +50,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 			.where(eq(profile_translations.profile_id, selectedProfile.id))
 	]);
 
-	if (!profile?.slug) redirect(302, '/profile/edit');
+	if (!profile?.slug) redirect(302, '/profile/share');
 
 	const translated = new Set(translatedLocaleRows.map((r) => r.locale));
 	const locales = LOCALES.filter((l) => l.code === BASE_LOCALE || translated.has(l.code));

@@ -23,7 +23,12 @@
  * posting under differently spelled companies ("Acme NL", "Acme Netherlands
  * Holding") shared over 80% of their word triples, and two companies'
  * postings under one id 2% or less.
+ *
+ * Any other site's posting is known by its address, when that ends in a number
+ * or key of its own (since 2026-12-28). Until then such a site had only title
+ * and company to go by, and one that names no company got a copy a day.
  */
+import { normalizeJobUrl } from '#lib/server/job/normalize-url.ts';
 import { duplicateKey } from '#lib/server/jobs/held-duplicate.ts';
 
 export interface PostingIdentity {
@@ -115,6 +120,53 @@ export function postingId(url: string | null | undefined): string | null {
 	return null;
 }
 
+/**
+ * The address of a posting on a site `postingId` does not know, when it ends in
+ * a number or a key of the site's own: `/jobs/3266`, `/jobs/4746866-producer`,
+ * `/job/Some-Title_~0211`. Null for any other, a list of jobs above all: what a
+ * run reads beside a list has the list's address, whichever job it is. So a
+ * number between words (`/jobs/in-10115-berlin`) and a year beside them
+ * (`/vacatures-2026`) are no key.
+ */
+export function postingAddress(url: string | null | undefined): string | null {
+	if (!url || postingId(url)) return null;
+	let parsed: URL;
+	try {
+		parsed = new URL(normalizeJobUrl(url));
+	} catch {
+		return null;
+	}
+	if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+	// `#job-3` is the place in one run's list, not a posting.
+	if (parsed.hash) return null;
+	const last = parsed.pathname.split('/').filter(Boolean).at(-1) ?? '';
+	return endsInKey(last) ? parsed.toString() : null;
+}
+
+function endsInKey(name: string): boolean {
+	if (/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(name)) return true;
+	const parts = name
+		.replace(/\.[a-z]{2,5}$/i, '')
+		.split(/[-_~]+/)
+		.filter(Boolean);
+	return [parts[0], parts.at(-1)].some(
+		(part) => /\d{4,}/.test(part ?? '') && !(parts.length > 1 && /^(?:19|20)\d\d$/.test(part ?? ''))
+	);
+}
+
+/** The board's own id for a posting, or else its address. */
+const keyOf = (job: Pick<PostingIdentity, 'source_url'>) =>
+	postingId(job.source_url) ?? postingAddress(job.source_url);
+
+/** Both carry one id of the board's: the one `postingId` reads, or else one address. */
+export function sharesId(
+	a: Pick<PostingIdentity, 'source_url'>,
+	b: Pick<PostingIdentity, 'source_url'>
+): boolean {
+	const key = keyOf(a);
+	return key !== null && key === keyOf(b);
+}
+
 /** `duplicateKey` without the invisible characters some boards put inside a name. */
 const nameKey = (value: string | null) =>
 	duplicateKey(value?.replace(/[\u200b-\u200d\ufeff]/g, ''));
@@ -166,25 +218,35 @@ function sameTitleAndCompany(a: PostingIdentity, b: PostingIdentity): boolean {
 	return !!title && !!company && title === nameKey(b.title) && company === nameKey(b.company);
 }
 
+/** One title, and neither names a company: a site that shows its own name only. */
+function sameTitleNoCompany(a: PostingIdentity, b: PostingIdentity): boolean {
+	const title = nameKey(a.title);
+	return !!title && title === nameKey(b.title) && !nameKey(a.company) && !nameKey(b.company);
+}
+
 /**
  * The same posting, whatever day either was read.
  *
  * With one id: when title and company agree, or when the text does (a company
  * retitles its posting, and a board names the employer one day and the agency
- * the next).
+ * the next). Where no company is named, the title will do unless the texts are
+ * plainly two.
  *
  * Without: only for the same title at the same company with nearly the same
  * text, and never when both name a place and the places differ. An opening
  * per city is an opening each.
  */
 export function isSamePosting(a: PostingIdentity, b: PostingIdentity): boolean {
-	const id = postingId(a.source_url);
-	const overlap = textOverlap(a.job_description, b.job_description) ?? 0;
-	if (id && id === postingId(b.source_url)) {
-		return sameTitleAndCompany(a, b) || overlap >= SAME_TEXT;
+	const overlap = textOverlap(a.job_description, b.job_description);
+	if (sharesId(a, b)) {
+		return (
+			sameTitleAndCompany(a, b) ||
+			(overlap ?? 0) >= SAME_TEXT ||
+			(sameTitleNoCompany(a, b) && (overlap === null || overlap >= OTHER_TEXT))
+		);
 	}
 	if (namesAnotherPlace(a, b)) return false;
-	return sameTitleAndCompany(a, b) && overlap >= SAME_TEXT_OTHER_ID;
+	return sameTitleAndCompany(a, b) && (overlap ?? 0) >= SAME_TEXT_OTHER_ID;
 }
 
 /**
@@ -197,7 +259,7 @@ export function isOtherPosting(a: PostingIdentity, b: PostingIdentity): boolean 
 	const overlap = textOverlap(a.job_description, b.job_description);
 	if (overlap !== null && overlap >= SAME_TEXT) return false;
 	if (overlap !== null && overlap < OTHER_TEXT) return true;
-	const [idA, idB] = [postingId(a.source_url), postingId(b.source_url)];
+	const [idA, idB] = [keyOf(a), keyOf(b)];
 	if (idA && idB && idA !== idB) return true;
 	const [companyA, companyB] = [nameKey(a.company), nameKey(b.company)];
 	return !!companyA && !!companyB && companyA !== companyB;

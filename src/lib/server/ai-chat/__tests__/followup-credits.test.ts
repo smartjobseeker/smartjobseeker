@@ -15,9 +15,8 @@ const { requireCredits, trimVersionsFrom, putVersionsBack, write, updated } = vi
 }));
 
 const profile = { user_id: 'user-1' };
-vi.mock('#lib/server/db/index.ts', () => ({
-	db: {},
-	dbDirect: {
+vi.mock('#lib/server/db/index.ts', () => {
+	const db = {
 		query: new Proxy(
 			{},
 			{
@@ -27,8 +26,9 @@ vi.mock('#lib/server/db/index.ts', () => ({
 			}
 		),
 		update: () => ({ set: (values: unknown) => ({ where: async () => void updated(values) }) })
-	}
-}));
+	};
+	return { db, dbDirect: db };
+});
 vi.mock('#lib/server/billing/require-credits.ts', () => ({ requireCredits }));
 vi.mock('../entity-versions', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../entity-versions')>()),
@@ -63,7 +63,7 @@ describe.each(routes)('a changed message on %s', (_what, load) => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		requireCredits.mockReset().mockResolvedValue(undefined);
-		trimVersionsFrom.mockResolvedValue({ existed: true, aiChatId: 7, leftByAi: false, trail });
+		trimVersionsFrom.mockResolvedValue({ existed: true, aiChatId: 7, trail });
 		putVersionsBack.mockResolvedValue(9);
 		write.mockResolvedValue({ success: true });
 	});
@@ -105,7 +105,7 @@ describe.each(routes)('a changed message on %s', (_what, load) => {
 	});
 
 	it('puts back the first turn of a thread, which starts over', async () => {
-		trimVersionsFrom.mockResolvedValue({ existed: true, aiChatId: null, leftByAi: true, trail });
+		trimVersionsFrom.mockResolvedValue({ existed: true, aiChatId: null, trail });
 		write.mockRejectedValue(new Error('No connection'));
 		await expect(send()).rejects.toThrow('No connection');
 		expect(updated.mock.calls).toEqual([[{ ai_chat_id: null }], [{ ai_chat_id: 9 }]]);

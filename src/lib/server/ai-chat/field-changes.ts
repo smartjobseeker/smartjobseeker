@@ -57,8 +57,9 @@ const FIELD_LABELS: Record<string, string> = {
 	author_email: 'Their email',
 	author_phone: 'Their phone',
 	institution: 'School',
-	// The profile row's bio, as its page labels it.
-	about_me_text: 'About me'
+	// Texts of the profile row, as their page labels them.
+	about_me_text: 'About me',
+	looking_for_text: 'Looking for'
 };
 
 export function labelFor(field: string): string {

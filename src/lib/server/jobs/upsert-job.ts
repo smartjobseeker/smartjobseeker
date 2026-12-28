@@ -28,7 +28,9 @@ import {
 	isSamePosting,
 	isStub,
 	muchShorter,
+	postingAddress,
 	postingId,
+	sharesId,
 	textOverlap,
 	type PostingIdentity
 } from '#lib/server/jobs/same-posting.ts';
@@ -191,9 +193,12 @@ async function findHeldPosting(
 	const id = postingId(posting.source_url);
 	// Narrows the rows down; isSamePosting decides. The id holds letters,
 	// digits and nothing LIKE treats as a wildcard.
+	const address = postingAddress(posting.source_url);
 	const mentionsId = id
 		? sql`${jobsTable.source_url} LIKE ${`%${id.slice(id.indexOf(':') + 1)}%`}`
-		: sql`FALSE`;
+		: address
+			? eq(jobsTable.source_url, address)
+			: sql`FALSE`;
 	const candidates = await db.query.jobs.findMany({
 		where: and(
 			eq(jobsTable.created_manually, false),
@@ -207,9 +212,8 @@ async function findHeldPosting(
 		orderBy: asc(jobsTable.id)
 	});
 	return (
-		candidates.find(
-			(job) => id && postingId(job.source_url) === id && isSamePosting(job, posting)
-		) ?? candidates.find((job) => isSamePosting(job, posting))
+		candidates.find((job) => sharesId(job, posting) && isSamePosting(job, posting)) ??
+		candidates.find((job) => isSamePosting(job, posting))
 	);
 }
 

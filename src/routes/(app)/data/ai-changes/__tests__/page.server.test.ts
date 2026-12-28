@@ -82,6 +82,7 @@ vi.mock('#lib/server/mcp/entities.ts', () => {
 		collection: { name: 'Applications', path: '/applications' }
 	};
 	return {
+		APPLICATION_COLLECTION: application.collection,
 		targetingFor: (capability: string) =>
 			['update_application_status', 'add_activity_record'].includes(capability) ? application : null
 	};
@@ -294,6 +295,17 @@ describe('where the changes feed links', () => {
 		expect(await links()).toEqual({
 			pending: ['/applications/74', '/applications/74'],
 			entries: ['/applications/74', '/applications']
+		});
+	});
+
+	it('sends an added application to the application, and to the list until it is added', async () => {
+		// Asked for, the target is the profile; applied, the application it made.
+		state.pending = [request('add_application', { id: 12, label: 'their applications' })];
+		state.entries = [entry('add_application', { id: 91, label: 'Engineer at Acme Corp' })];
+
+		expect(await links()).toEqual({
+			pending: ['/applications'],
+			entries: ['/applications/91']
 		});
 	});
 

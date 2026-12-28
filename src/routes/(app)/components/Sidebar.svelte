@@ -48,6 +48,7 @@
 		faSliders,
 		faTimes,
 		faTriangleExclamation,
+		faBolt,
 		faUser,
 		faUserSlash,
 		faUsers,
@@ -56,13 +57,14 @@
 	} from '@fortawesome/free-solid-svg-icons';
 	import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 
-	const planIcons: Record<string, { icon: IconDefinition; color: string; activeColor: string }> = {
-		explorer: { icon: faCompass, color: 'text-green-500', activeColor: 'text-green-200' },
-		seeker: { icon: faBinoculars, color: 'text-blue-500', activeColor: 'text-blue-200' },
-		hunter: { icon: faCrosshairs, color: 'text-amber-500', activeColor: 'text-amber-200' },
-		contractor: { icon: faBuilding, color: 'text-purple-500', activeColor: 'text-purple-200' }
+	const planIcons: Record<string, { icon: IconDefinition; color: string }> = {
+		explorer: { icon: faCompass, color: 'text-green-500' },
+		seeker: { icon: faBinoculars, color: 'text-blue-500' },
+		hunter: { icon: faCrosshairs, color: 'text-amber-500' },
+		contractor: { icon: faBuilding, color: 'text-purple-500' }
 	};
 
+	import { extraUsageEuros, usageBar } from '#lib/usage-bar.ts';
 	import type { CreditBalance } from '#lib/server/billing/credits.ts';
 	import type { PaymentIssue } from '#lib/server/billing/subscription.ts';
 
@@ -73,6 +75,22 @@
 
 	let planIcon = $derived(planIcons[creditBalance?.plan ?? 'explorer'] ?? planIcons.explorer);
 	let planLabel = $derived((creditBalance?.plan ?? 'Free').replace(/^./, (c) => c.toUpperCase()));
+
+	const onBilling = $derived(page.url.pathname.startsWith('/billing'));
+	const usage = $derived(creditBalance ? usageBar(creditBalance) : null);
+	const extraLeft = $derived(
+		creditBalance ? extraUsageEuros(creditBalance.extra, creditBalance.creditsPerEuro) : ''
+	);
+	const usageTitle = $derived.by(() => {
+		if (!creditBalance || !usage) return undefined;
+		const used = `${usage.usedPct}% of your ${planLabel} plan used`;
+		const days = Math.max(
+			0,
+			Math.ceil((new Date(creditBalance.periodEnd).getTime() - Date.now()) / 86400000)
+		);
+		const extra = usage.onExtra ? `, ${extraLeft} of extra usage left` : '';
+		return `${used}${extra} · plan resets in ${days}d`;
+	});
 
 	interface MenuItem {
 		label: string;
@@ -148,6 +166,7 @@
 					href: '/profile/edit',
 					icon: faUserTie,
 					alsoActiveFor: [
+						'/profile/about',
 						'/profile/work-experience',
 						'/profile/education',
 						'/profile/skills',
@@ -537,26 +556,41 @@
 			{/each}
 		</ul>
 
-		<!-- Plan & Usage -->
+		<!-- Plan & Usage: one item for what is being used now. The plan and how much
+		     of it is used, or the extra usage left once the plan is at 100%. Without
+		     the fill or border of a button, which a bar doesn't sit well on. -->
 		<div class="mt-3 border-t border-[var(--dash-border)] pt-3">
 			<a
 				href={resolve('billing')}
 				onclick={closeMobileMenu}
-				class="
-          flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors {page.url.pathname.startsWith(
-					'/billing'
-				)
-					? 'bg-[var(--dash-primary)] text-white'
-					: 'text-[var(--dash-text)] hover:bg-[var(--dash-bg)]'}
-        "
+				title={usageTitle}
+				aria-current={onBilling ? 'page' : undefined}
+				class="block px-2.5 py-1 text-sm transition-colors hover:text-[var(--dash-primary)] {onBilling
+					? 'text-[var(--dash-primary)]'
+					: 'text-[var(--dash-text)]'}"
 			>
-				<FontAwesomeIcon
-					icon={planIcon.icon}
-					class="h-4 w-4 {page.url.pathname.startsWith('/billing')
-						? planIcon.activeColor
-						: planIcon.color}"
-				/>
-				<span class="font-medium">{planLabel} Plan</span>
+				<span class="flex items-center gap-2">
+					{#if usage?.onExtra}
+						<FontAwesomeIcon icon={faBolt} class="h-4 w-4 text-[var(--dash-primary)]" />
+						<span class="font-medium whitespace-nowrap">Extra usage</span>
+					{:else}
+						<FontAwesomeIcon icon={planIcon.icon} class="h-4 w-4 {planIcon.color}" />
+						<span class="font-medium whitespace-nowrap">{planLabel} Plan</span>
+					{/if}
+					{#if usage}
+						<span class="ml-auto text-xs whitespace-nowrap text-[var(--dash-text-secondary)]">
+							{usage.onExtra ? `${extraLeft} left` : `${usage.usedPct}%`}
+						</span>
+					{/if}
+				</span>
+				{#if usage}
+					<span class="mt-2 block h-1 overflow-hidden rounded-full bg-[var(--dash-border)]">
+						<span
+							class="block h-full rounded-full transition-all {usage.color}"
+							style="width: {usage.width}%"
+						></span>
+					</span>
+				{/if}
 			</a>
 			{#if paymentIssue}
 				<a
@@ -567,48 +601,6 @@
 				>
 					<FontAwesomeIcon icon={faTriangleExclamation} class="h-3 w-3" />
 					Payment failed
-				</a>
-			{/if}
-			{#if creditBalance}
-				<!-- The plan's allowance only; extra usage is spent after it (see /billing). -->
-				{@const usedPct =
-					creditBalance.allowance > 0
-						? Math.min(100, Math.round((creditBalance.used / creditBalance.allowance) * 100))
-						: 0}
-				{@const onExtra = usedPct >= 100 && creditBalance.extra > 0}
-				{@const daysLeft = creditBalance.periodEnd
-					? Math.max(
-							0,
-							Math.ceil((new Date(creditBalance.periodEnd).getTime() - Date.now()) / 86400000)
-						)
-					: null}
-				<a
-					href={resolve('billing')}
-					onclick={closeMobileMenu}
-					class="group mx-2.5 mt-1.5 block"
-					title="{onExtra ? 'Plan used up, now using extra usage' : `${usedPct}% used`}{daysLeft !=
-					null
-						? ` · resets in ${daysLeft}d`
-						: ''}"
-				>
-					<div
-						class="mb-1 flex items-center justify-between text-[10px] text-[var(--dash-text-secondary)]"
-					>
-						<span>{onExtra ? 'On extra usage' : `${usedPct}% used`}</span>
-						{#if daysLeft != null}<span>resets in {daysLeft}d</span>{/if}
-					</div>
-					<div class="h-1 overflow-hidden rounded-full bg-[var(--dash-border)]">
-						<div
-							class="h-full rounded-full transition-all {onExtra
-								? 'bg-[var(--dash-primary)]'
-								: usedPct >= 90
-									? 'bg-red-500'
-									: usedPct >= 75
-										? 'bg-amber-500'
-										: 'bg-[var(--dash-primary)]'}"
-							style="width: {usedPct}%"
-						></div>
-					</div>
 				</a>
 			{/if}
 		</div>

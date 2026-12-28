@@ -45,6 +45,9 @@ export interface CreditBalance {
 	carried: number;
 	allowance: number;
 	extra: number;
+	/** What `extra` was right after the last purchase, less refunds: a full bar. */
+	extraFull: number;
+	creditsPerEuro: number;
 	available: number;
 	period: string;
 	periodEnd: Date;
@@ -71,6 +74,8 @@ export async function getBalance(_userId: string): Promise<CreditBalance> {
 		carried: 0,
 		allowance: 999999,
 		extra: 0,
+		extraFull: 0,
+		creditsPerEuro: 100,
 		available: 999999,
 		period: now.toISOString().split('T')[0],
 		periodEnd,
@@ -111,6 +116,11 @@ export async function grantCreditPurchase(_params: {
 	metadata?: Record<string, unknown>;
 }): Promise<boolean> {
 	return true;
+}
+
+/** Cloud counts the account's purchases of extra usage here; OSS sells none. */
+export async function getTopUps(_userId: string): Promise<{ count: number; lastCents: number }> {
+	return { count: 0, lastCents: 0 };
 }
 
 /** Pure math, shared with the cloud version. */

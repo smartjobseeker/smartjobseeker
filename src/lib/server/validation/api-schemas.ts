@@ -367,6 +367,7 @@ export const profileUpdateSchema = z.object({
 	// characters) — that belongs to the wording the applicant keeps for it, not
 	// to the column every wording is stored in.
 	about_me_text: optionalTrimmedString(20000),
+	looking_for_text: optionalTrimmedString(5000),
 	email_address: optionalTrimmedString(),
 	phone_number: optionalTrimmedString(),
 	personal_website: optionalTrimmedString(),
@@ -392,16 +393,7 @@ export const profileUpdateSchema = z.object({
 	kvk_number: optionalTrimmedString(50),
 	business_activities: optionalTrimmedString(5000),
 	browser_language: optionalTrimmedString(50),
-	browser_timezone: optionalTrimmedString(100),
-	browser_country_code: z
-		.string()
-		.trim()
-		.toUpperCase()
-		.refine((val) => !val || /^[A-Z]{2}$/.test(val), {
-			message: 'browser_country_code must be a 2-letter country code'
-		})
-		.optional()
-		.nullable()
+	browser_timezone: optionalTrimmedString(100)
 });
 
 // Education update
