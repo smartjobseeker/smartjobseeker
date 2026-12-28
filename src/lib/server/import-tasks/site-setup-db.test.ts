@@ -16,7 +16,17 @@ vi.unmock('#lib/tools/get-env.ts');
 const world = vi.hoisted(() => ({
 	connected: true,
 	credits: 1000,
+	browserImport: true,
 	queued: [] as number[]
+}));
+// What this install can do must not come from where the test runs.
+vi.mock('#lib/server/config.ts', () => ({
+	config: {
+		browserProvider: 'tunnel',
+		get browserImport() {
+			return world.browserImport;
+		}
+	}
 }));
 vi.mock('#lib/server/sjs-browser-status.ts', () => {
 	const device = async () => (world.connected ? { apiKeyId: 3, apiKeyName: 'Laptop' } : null);
@@ -69,7 +79,7 @@ describeDb('setting up a site', () => {
 	});
 
 	beforeEach(async () => {
-		Object.assign(world, { connected: true, credits: 1000, queued: [] });
+		Object.assign(world, { connected: true, credits: 1000, browserImport: true, queued: [] });
 		await client.query('DELETE FROM search_tasks');
 		await client.query('DELETE FROM job_platforms');
 		await client.query(`
@@ -131,6 +141,12 @@ describeDb('setting up a site', () => {
 		world.connected = true;
 		await client.query(`UPDATE job_platforms SET search_page_url = 'http://192.168.1.1/'`);
 		expect(await start()).toBe(400);
+	});
+
+	it('refuses on an install that does not import through a browser', async () => {
+		world.browserImport = false;
+		expect(await start()).toBe(400);
+		expect(world.queued).toEqual([]);
 	});
 
 	it('does one at a time, also for two clicks at once', async () => {
