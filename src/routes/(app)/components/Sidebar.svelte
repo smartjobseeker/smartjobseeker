@@ -48,6 +48,7 @@
 		faSliders,
 		faTimes,
 		faTriangleExclamation,
+		faBolt,
 		faUser,
 		faUserSlash,
 		faUsers,
@@ -572,7 +573,8 @@
 				</a>
 			{/if}
 			{#if creditBalance}
-				<!-- The plan's allowance, and once that is used up the extra usage left. -->
+				<!-- The plan's allowance, and once that is used up the extra usage left,
+				     under it with a bar of its own. -->
 				{@const bar = usageBar(creditBalance)}
 				{@const extraLeft = extraUsageEuros(creditBalance.extra, creditBalance.creditsPerEuro)}
 				{@const daysLeft = creditBalance.periodEnd
@@ -592,11 +594,19 @@
 					<div
 						class="mb-1 flex items-center justify-between text-[10px] text-[var(--dash-text-secondary)]"
 					>
-						<span>{bar.onExtra ? `${extraLeft} extra left` : `${bar.usedPct}% used`}</span>
-						{#if daysLeft != null}
-							<span>{bar.onExtra ? 'plan resets' : 'resets'} in {daysLeft}d</span>
-						{/if}
+						<span>{bar.onExtra ? 'Plan used up' : `${bar.usedPct}% used`}</span>
+						{#if daysLeft != null}<span>resets in {daysLeft}d</span>{/if}
 					</div>
+					{#if bar.onExtra}
+						<div class="h-1 rounded-full bg-[var(--dash-text-muted)] opacity-50"></div>
+						<div class="mt-2 mb-1 flex items-center justify-between text-[10px]">
+							<span class="font-semibold text-[var(--dash-primary)]">
+								<FontAwesomeIcon icon={faBolt} class="mr-0.5 h-2 w-2" />
+								On extra usage
+							</span>
+							<span class="font-medium text-[var(--dash-text)]">{extraLeft} left</span>
+						</div>
+					{/if}
 					<div class="h-1 overflow-hidden rounded-full bg-[var(--dash-border)]">
 						<div
 							class="h-full rounded-full transition-all {bar.color}"

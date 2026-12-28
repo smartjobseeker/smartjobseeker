@@ -6,7 +6,7 @@ type Usage = Pick<CreditBalance, 'used' | 'allowance' | 'extra' | 'extraFull'>;
 export interface UsageBar {
 	/** How much of the plan's allowance is used, 0 to 100. */
 	usedPct: number;
-	/** The plan is used up and bought usage is being spent: the bar shows that. */
+	/** The plan is used up and bought usage is being spent: that is the live bar. */
 	onExtra: boolean;
 	/** How much of the extra usage is left, 0 to 100. */
 	extraPct: number;
@@ -17,10 +17,11 @@ export interface UsageBar {
 
 /**
  * The bar on Plan & Usage and the small one in the sidebar. It fills up with
- * the plan's allowance. Once that is used up it shows the extra usage that was
- * bought instead, full after a purchase and draining from there. They stay two
- * bars because they work differently: the plan starts again every month, and
- * extra usage lasts until it is spent.
+ * the plan's allowance. Once that is used up it stands for the extra usage that
+ * was bought, full after a purchase and draining from there, and the pages put
+ * a full grey bar for the plan above it. They stay two bars because they work
+ * differently: the plan starts again every month, and extra usage lasts until
+ * it is spent.
  */
 export function usageBar({ used, allowance, extra, extraFull }: Usage): UsageBar {
 	const usedPct =
