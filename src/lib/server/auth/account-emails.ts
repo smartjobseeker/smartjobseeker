@@ -148,7 +148,7 @@ export function inviteMail(opts: {
 		subject: `You're invited to ${APP_NAME}`,
 		html: mailHtml({
 			title: "You've been invited!",
-			body: `<p>You've been invited to join ${APP_NAME}.</p>
+			body: `<p>You've been invited to try ${APP_NAME}. It collects postings from the job boards you use, scores each one against your profile, and helps you write the CV and letter for the ones worth your time.</p>
         ${
 					plan
 						? `<p>Your account comes with the <strong>${escapeHtml(plan.name)}</strong> plan for ${plan.months} ${plan.months === 1 ? 'month' : 'months'}.</p>`
