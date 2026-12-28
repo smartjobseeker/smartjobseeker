@@ -95,6 +95,15 @@ it('asks for no device for a feed, and holds it to none', async () => {
 	expect(mocks.queueImportRun.mock.calls[0][1]).not.toHaveProperty('pace');
 });
 
+it('runs its owner’s import on a device that runs no others', async () => {
+	const own = { apiKeyId: 9, isShared: false, ownerOnly: true };
+	mocks.preferredDevice.mockResolvedValue(own);
+	expect(await startImportRun(7, USER)).toMatchObject({ status: 'queued' });
+	task({ sjsbrowser_api_key: 9 });
+	mocks.deviceById.mockResolvedValue(own);
+	expect(await startImportRun(7, USER)).toMatchObject({ status: 'queued' });
+});
+
 describe('is refused', () => {
 	it.each<[string, () => void, number]>([
 		['a task that is not there', () => (mocks.task = null), 404],

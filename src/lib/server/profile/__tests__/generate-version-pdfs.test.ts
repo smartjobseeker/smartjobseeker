@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 	versions: [] as { slug: string; anonymous: boolean }[],
 	order: [] as string[],
 	browser: vi.fn(),
+	opened: vi.fn(),
 	store: vi.fn(),
 	close: vi.fn()
 }));
@@ -30,6 +31,7 @@ vi.mock('#lib/server/browser/utils.ts', () => ({
 				setViewportSize: async () => {},
 				evaluate: async () => {},
 				goto: async () => {
+					mocks.opened();
 					const status = mocks.statuses.shift() ?? 200;
 					return { ok: () => status < 300, status: () => status };
 				}
@@ -102,6 +104,7 @@ describe('generateVersionPdfs', () => {
 			{ slug: 'blind', anonymous: true }
 		];
 		await expect(generateVersionPdfs(12, 'frontend')).rejects.toThrow('was changed');
+		expect(mocks.opened).not.toHaveBeenCalled();
 		expect(mocks.store).not.toHaveBeenCalled();
 		expect(mocks.close).toHaveBeenCalledOnce();
 	});
@@ -167,6 +170,18 @@ describe('asking for a print that is waiting for a browser', () => {
 		browser.open();
 		browser.open();
 		expect(await Promise.all([dutch, later])).toEqual([true, true]);
+	});
+
+	it('joins no print of another version, or of another profile', async () => {
+		const browser = heldBrowser();
+		const prints = [
+			generateVersionPdfs(12, 'frontend'),
+			generateVersionPdfs(12, 'backend').catch(() => false),
+			generateVersionPdfs(13, 'frontend')
+		];
+		await vi.waitFor(() => expect(browser.asked()).toBe(3));
+		for (const _ of prints) browser.open();
+		await Promise.all(prints);
 	});
 
 	it('is not in the way of the next try when no browser came', async () => {
