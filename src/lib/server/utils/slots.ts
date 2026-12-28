@@ -3,8 +3,9 @@
  * waits for a turn.
  *
  * Turns go in the order they were asked for, unless the asker says who they are
- * for: then whoever holds the fewest slots goes first, so that one person's
- * long line does not stand in front of everybody else's (SEC-006).
+ * for: then whoever holds the fewest slots goes first, and of those whoever had
+ * a turn longest ago, so that the long lines of a few people do not stand in
+ * front of everybody else's (SEC-006).
  *
  * For work that is heavy in itself (a browser, an archive in memory), where a
  * rate limit does not help: what hurts is how many run together. Whoever holds
@@ -33,6 +34,9 @@ export function createSlots(max: number, { maxWaiting = Infinity } = {}): Slots 
 	const waiting: { owner?: string; start: () => void }[] = [];
 	/** Slots in use by each owner that holds any. */
 	const using = new Map<string, number>();
+	/** When each owner last got a slot, counted in slots handed out while there was a line. */
+	const lastTurn = new Map<string | undefined, number>();
+	let turns = 0;
 
 	function count(owner: string | undefined, by: 1 | -1) {
 		if (owner === undefined) return;
@@ -40,14 +44,23 @@ export function createSlots(max: number, { maxWaiting = Infinity } = {}): Slots 
 		if (now > 0) using.set(owner, now);
 		else using.delete(owner);
 	}
+	function start(owner: string | undefined) {
+		count(owner, 1);
+		lastTurn.set(owner, ++turns);
+	}
 	const usedBy = (owner?: string) => (owner === undefined ? 0 : (using.get(owner) ?? 0));
 
-	/** The longest waiting of those whose owner has the fewest slots. */
+	/** Whether `a` goes before `b`, which asked earlier. */
+	function goesFirst(a: string | undefined, b: string | undefined) {
+		const fewer = usedBy(a) - usedBy(b);
+		return fewer !== 0 ? fewer < 0 : (lastTurn.get(a) ?? 0) < (lastTurn.get(b) ?? 0);
+	}
+
 	function next() {
 		if (waiting.length === 0) return undefined;
 		let best = 0;
 		for (let i = 1; i < waiting.length; i++) {
-			if (usedBy(waiting[i].owner) < usedBy(waiting[best].owner)) best = i;
+			if (goesFirst(waiting[i].owner, waiting[best].owner)) best = i;
 		}
 		return waiting.splice(best, 1)[0];
 	}
@@ -55,7 +68,7 @@ export function createSlots(max: number, { maxWaiting = Infinity } = {}): Slots 
 	async function take(owner?: string): Promise<() => void> {
 		if (free > 0) {
 			free--;
-			count(owner, 1);
+			start(owner);
 		} else {
 			if (owner !== undefined && waiting.filter((w) => w.owner === owner).length >= maxWaiting) {
 				throw new TooManyWaitingError();
@@ -70,9 +83,13 @@ export function createSlots(max: number, { maxWaiting = Infinity } = {}): Slots 
 			// Handed straight to the next in line, so nobody new gets in between.
 			const following = next();
 			if (following) {
-				count(following.owner, 1);
+				start(following.owner);
 				following.start();
-			} else free++;
+			} else {
+				free++;
+				// Nobody is waiting, so nobody has to be let in before another.
+				for (const owner of lastTurn.keys()) if (usedBy(owner) === 0) lastTurn.delete(owner);
+			}
 		};
 	}
 
