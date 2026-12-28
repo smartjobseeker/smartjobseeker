@@ -405,6 +405,7 @@
 								chat.markPasted(e.clipboardData?.getData('text/plain'))}
 							ondrop={(e: DragEvent) => chat.markPasted(e.dataTransfer?.getData('text/plain'))}
 							placeholder="Ask your assistant…"
+							aria-label="Message to your assistant"
 							minRows={focused ? 2 : 1}
 							maxRows={focused ? 14 : 5}
 							class="flex-1 rounded-lg border border-[var(--dash-border)] bg-transparent px-3 py-2 text-sm text-[var(--dash-text)] placeholder-[var(--dash-text-muted)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
