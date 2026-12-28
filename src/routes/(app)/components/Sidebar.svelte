@@ -557,17 +557,17 @@
 		</ul>
 
 		<!-- Plan & Usage: one item for what is being used now. The plan and how much
-		     of it is used, or the extra usage left once the plan is at 100%. A card and
-		     not a menu link, since a bar on the filled active link reads badly. -->
+		     of it is used, or the extra usage left once the plan is at 100%. Without
+		     the fill or border of a button, which a bar doesn't sit well on. -->
 		<div class="mt-3 border-t border-[var(--dash-border)] pt-3">
 			<a
 				href={resolve('billing')}
 				onclick={closeMobileMenu}
 				title={usageTitle}
 				aria-current={onBilling ? 'page' : undefined}
-				class="block rounded-lg border px-2.5 pt-2 pb-2.5 text-sm text-[var(--dash-text)] transition-colors {onBilling
-					? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/5'
-					: 'border-[var(--dash-border)] hover:bg-[var(--dash-bg)]'}"
+				class="block px-2.5 py-1 text-sm transition-colors hover:text-[var(--dash-primary)] {onBilling
+					? 'text-[var(--dash-primary)]'
+					: 'text-[var(--dash-text)]'}"
 			>
 				<span class="flex items-center gap-2">
 					{#if usage?.onExtra}
