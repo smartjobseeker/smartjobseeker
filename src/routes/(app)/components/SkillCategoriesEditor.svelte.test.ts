@@ -125,4 +125,25 @@ describe('SkillCategoriesEditor', () => {
 		expect(onremove.mock.calls[0][0].name).toBe('Beta');
 		expect(renderedNames()).toEqual(['Alpha', 'Gamma']);
 	});
+
+	test('one set of Show switches serves every category', async () => {
+		// Each category drew its own copy of the same three settings.
+		const categories = $state<CategoryItem[]>([
+			{ name: 'Frontend', skills: [{ name: 'React', level: 'expert', yearsExperience: 5 }] },
+			{ name: 'Backend', skills: [{ name: 'Go', level: 'beginner' }] }
+		]);
+		render(SkillCategoriesEditor, { categories });
+
+		const level = screen.getByRole('button', { name: 'Level' });
+		expect(screen.getAllByRole('button', { name: 'Level' })).toHaveLength(1);
+		expect(screen.getAllByRole('button', { name: 'Years' })).toHaveLength(1);
+		expect(level.getAttribute('aria-pressed')).toBe('false');
+		expect(screen.queryByText('Expert')).toBeNull();
+
+		await fireEvent.click(level);
+
+		expect(level.getAttribute('aria-pressed')).toBe('true');
+		expect(screen.getByText('Expert')).toBeTruthy();
+		expect(screen.getByText('Beginner')).toBeTruthy();
+	});
 });

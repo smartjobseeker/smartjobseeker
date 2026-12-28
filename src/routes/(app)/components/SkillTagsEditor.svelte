@@ -55,6 +55,12 @@
 		showLevel?: boolean;
 		showExperience?: boolean;
 		showVersionTags?: boolean;
+		/**
+		 * Whether the list draws its own Level, Experience and Versions switches.
+		 * The skills page draws one set for all its categories instead, since
+		 * the switches were the same three settings in every category anyway.
+		 */
+		viewSwitches?: boolean;
 		onupdate?: (skill: SkillItem) => void;
 		oncreate?: (skill: SkillItem) => void;
 		onremove?: (skill: SkillItem) => void;
@@ -85,6 +91,7 @@
 		showLevel = $bindable(false),
 		showExperience = $bindable(false),
 		showVersionTags = $bindable(false),
+		viewSwitches = true,
 		onupdate,
 		oncreate,
 		onremove,
@@ -379,7 +386,7 @@
 
 <!-- Legend bar -->
 <div class="mb-2 flex items-center gap-1.5">
-	{#if showLevelToggle}
+	{#if viewSwitches && showLevelToggle}
 		<button
 			type="button"
 			onclick={() => (showLevel = !showLevel)}
@@ -397,7 +404,7 @@
 			Level
 		</button>
 	{/if}
-	{#if showExperienceToggle}
+	{#if viewSwitches && showExperienceToggle}
 		<button
 			type="button"
 			onclick={() => (showExperience = !showExperience)}
@@ -415,7 +422,7 @@
 			Experience
 		</button>
 	{/if}
-	{#if showVersionTagsToggle}
+	{#if viewSwitches && showVersionTagsToggle}
 		<button
 			type="button"
 			onclick={() => (showVersionTags = !showVersionTags)}
