@@ -20,6 +20,7 @@ import {
 import { cancelUnpaidRun } from '#lib/server/import-tasks/unpaid-run.ts';
 import { importErrorStatus } from '#lib/server/import-runs/run-status.ts';
 import { laneCount } from './lanes.ts';
+import { MAX_STALLS } from './restart-recovery.ts';
 import {
 	handleRunJobFailed,
 	type ActiveRuns,
@@ -67,6 +68,7 @@ export function createFeedWorker(rt: WorkerRuntime): {
 		{
 			connection: rt.connection,
 			concurrency: laneCount(process.env.SJS_FEED_IMPORT_CONCURRENCY),
+			maxStalledCount: MAX_STALLS,
 			autorun: false
 		}
 	);
