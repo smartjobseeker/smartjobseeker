@@ -86,9 +86,7 @@ export function proposalOf(check: SiteCheck, now: SiteSettings): SiteCheckPropos
 	if (check.access === 'sign_in' && !now.sign_in_first && signInUrl) {
 		next.sign_in_first = true;
 		next.login_page_url = signInUrl;
-		changes.push(
-			now.login_page_url ? 'Sign in first' : `Sign in first, on ${signInUrl}`
-		);
+		changes.push(now.login_page_url ? 'Sign in first' : `Sign in first, on ${signInUrl}`);
 	}
 
 	for (const name of SOURCE_APPLIED_FILTER_NAMES) {
