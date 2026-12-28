@@ -19,6 +19,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { PreferredPlace } from '../../../data/places';
+import type { RunKind, SiteCheck } from '../../../job-platforms/site-check';
 import { api_keys, users } from './accounts';
 import { profiles } from './profile';
 import { jobs } from './jobs';
@@ -371,6 +372,9 @@ export const search_form_probe_runs = pgTable(
 		 *  job_platforms row — admin first creates the platform with name + base
 		 *  URL, then triggers discovery to fill in login_page_url + a preset. */
 		platform_id: integer().notNull(),
+		/** `form_test` fills the search form in and submits it, `site_check` only
+		 *  reads the page (lib/job-platforms/site-check.ts). */
+		kind: varchar({ length: 20 }).$type<RunKind>().notNull().default('form_test'),
 		/** Snapshot of the platform's URL at the moment the run was queued. */
 		target_url: text().notNull(),
 		/** queued | running | success | error | cancelled */
@@ -414,6 +418,8 @@ export const search_form_probe_runs = pgTable(
 					  }
 				>;
 				notes?: string[];
+				/** What a run of kind `site_check` found. */
+				site_check?: SiteCheck;
 			}>()
 			.default({})
 			.notNull(),
