@@ -371,13 +371,14 @@ export const signupDomainRateLimiter = new RateLimiter({
 });
 
 /**
- * Whether an account's move to a mail domain was counted above today, keyed on
- * the two: asking again brings that domain no other account.
+ * One account's moves to one mail domain, keyed on the two. Each counts above,
+ * so without this one account could use up the domain's number. Three at once,
+ * then three a day.
  */
 export const domainMoveRateLimiter = new RateLimiter({
 	name: 'domain_move',
-	maxTokens: 1,
-	refillRate: 1 / 86400
+	maxTokens: 3,
+	refillRate: 3 / 86400
 });
 
 /**

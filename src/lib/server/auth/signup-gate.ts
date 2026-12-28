@@ -214,12 +214,15 @@ export async function movesToTakenMailbox(
 	const newEmail = ctx.body?.newEmail;
 	// This runs before the endpoint has looked at it, which refuses anything else.
 	if (!isAddress(newEmail)) return false;
-	// Once a day for an account on a domain, or one account could use up the
-	// number of everybody there.
-	if (await domainMoveRateLimiter.consumeKey(`${userId}:${registeredDomain(newEmail)}`)) {
-		const message = await domainRefusal(newEmail);
-		if (message) throw new APIError('TOO_MANY_REQUESTS', { message });
+	// A few a day for one account on one domain, or it could use up the number of
+	// everybody there.
+	if (!(await domainMoveRateLimiter.consumeKey(`${userId}:${registeredDomain(newEmail)}`))) {
+		throw new APIError('TOO_MANY_REQUESTS', {
+			message: 'Too many tries to change the email address. Please try again tomorrow.'
+		});
 	}
+	const message = await domainRefusal(newEmail);
+	if (message) throw new APIError('TOO_MANY_REQUESTS', { message });
 	const holder = await accountAtMailbox(newEmail, userId);
 	if (holder) tellMailbox(holder, newEmail);
 	return !!holder;
