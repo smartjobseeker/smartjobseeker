@@ -5,6 +5,46 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.73.0] - 2026-12-28
+
+73 commits since v0.72.0.
+
+### Added
+
+- The sidebar shows your plan or extra usage as one light card, with the extra usage left and a clear note while extra usage is running.
+- Top-ups show what they added and how much extra usage is left.
+- Letters, answers and the assistant now read what a job's posting looks for.
+- The professional title sits on About you, and the texts about you have a tab for what you look for.
+- The changes page links to the application after you approve it.
+- The scraper tells a site without a search box apart from a form that failed, and says so instead of retrying.
+- A browser import interrupted by a deploy resumes where it stopped.
+
+### Changed
+
+- The profile URL moved to share links, with its own save button.
+- The privacy policy says that Sentry keeps error reports.
+- Scroll in the browser moves in whole notches of the wheel.
+
+### Fixed
+
+- An interrupted import's jobs stay apart from its next try, and a resumed import no longer lists its jobs twice.
+- A resumed import's items are worded the same way as in dev.
+- A stopping worker gets the full 30 seconds it counts on.
+- A job's list address is no longer taken for the posting's address.
+- A posting on a site that names no company is recognised by its address.
+- Senior or lead in a job title decides the level, and a title that names a place is read correctly.
+- A new application is saved whole or not at all.
+- Sending a changed message continues from your own text, and a removed AI draft is no longer taken for your text.
+- A message that brings only advice keeps the text in use, and the version that wrote a text is put back with its marks.
+- An anonymous application leaves out the looking-for text.
+- An export keeps the choices you made after exporting.
+- An imported email digest is held to what its settings page allows.
+- A full plan shows as 100% used, above the extra usage bar.
+
+### Removed
+
+- The browser country on the profile, which nothing used.
+
 ## [0.72.0] - 2026-12-27
 
 84 commits since v0.71.0.
