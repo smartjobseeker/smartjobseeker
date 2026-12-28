@@ -361,8 +361,10 @@ export const authMailRateLimiter = new RateLimiter({
 /**
  * New accounts per mail domain, keyed on the domain somebody registered: whoever
  * owns one has as many mailboxes on it as they like (SEC-025). Moving an account
- * to the domain counts too, or it would be the way around. The large public
- * providers are not counted (`email/mailbox.ts`). Ten at once, then ten a day.
+ * to the domain counts too, or it would be the way around. Counted once the
+ * address is confirmed, so nobody uses up the number of a domain they have no
+ * mail on (SEC-088). The large public providers are not counted
+ * (`email/mailbox.ts`). Ten at once, then ten a day.
  */
 export const signupDomainRateLimiter = new RateLimiter({
 	name: 'signup_domain',
@@ -371,9 +373,8 @@ export const signupDomainRateLimiter = new RateLimiter({
 });
 
 /**
- * One account's moves to one mail domain, keyed on the two. Each counts above,
- * so without this one account could use up the domain's number. Three at once,
- * then three a day.
+ * One account's moves to one mail domain, keyed on the two: each mails an address
+ * there that nobody has confirmed. Three at once, then three a day.
  */
 export const domainMoveRateLimiter = new RateLimiter({
 	name: 'domain_move',

@@ -249,28 +249,7 @@ describe('one account per mailbox', () => {
 		await vi.waitFor(() => expect(mailTypes()).toContain('email_change'));
 	});
 
-	it('refuses past the number a mail domain has for a day', async () => {
-		mocks.allowDomain.mockResolvedValue(false);
-		expect((await signUp('alex@mail.acme.io')).status).toBe(429);
-		expect(mocks.allowDomain).toHaveBeenCalledWith('acme.io');
-		expect(mocks.store.users).toHaveLength(0);
-		// Strangers share a large provider, so nobody uses up its number.
-		expect((await signUp('alex@gmail.com')).status).toBe(200);
-	});
-
-	it('counts a move to a domain as well, since it frees the old mailbox', async () => {
-		const cookie = await signedIn();
-		mocks.allowDomain.mockResolvedValue(false);
-		const res = await post(
-			'/change-email',
-			{ newEmail: 'one@another.io', currentPassword: PASSWORD },
-			{ cookie }
-		);
-		expect(res.status).toBe(429);
-		expect(mocks.allowDomain).toHaveBeenLastCalledWith('another.io');
-	});
-
-	it('holds one account to a few moves, so that it cannot use up a domain', async () => {
+	it('holds one account to a few moves, since each mails an address there', async () => {
 		const cookie = await signedIn();
 		mocks.allowDomain.mockClear();
 		mocks.sendEmail.mockClear();
@@ -300,17 +279,88 @@ describe('one account per mailbox', () => {
 	});
 });
 
+/** Follow a link to an address, as a browser does. */
+const follow = (path: string) => auth.handler(new Request(`http://localhost:5173/api/auth${path}`));
+/** The path of the link in the last mail of this kind to this address. */
+async function mailedLink(type: string, to: string): Promise<string> {
+	const sent = () =>
+		mocks.sendEmail.mock.calls
+			.map(([mail]) => mail)
+			.findLast((m) => m.type === type && m.to === to);
+	await vi.waitFor(() => expect(sent()).toBeTruthy());
+	return `/verify-email?token=${/token=([\w.-]+)/.exec(sent().html)![1]}`;
+}
+
+describe('the number of accounts a mail domain has for a day', () => {
+	const user = (email: string) => mocks.store.users.find((u) => u.email === email);
+
+	beforeEach(() => {
+		mocks.env.SJS_REGISTRATION_APPROVAL = 'auto';
+	});
+
+	it('is not used by signing up, only by confirming the address, once', async () => {
+		await signUp('alex@mail.acme.io');
+		expect(mocks.allowDomain).not.toHaveBeenCalled();
+
+		const link = await mailedLink('verification', 'alex@mail.acme.io');
+		expect((await follow(link)).status).toBe(200);
+		expect((await follow(link)).status).toBe(200);
+
+		expect(mocks.allowDomain.mock.calls).toEqual([['acme.io']]);
+		expect(user('alex@mail.acme.io')).toMatchObject({ emailVerified: true, is_approved: true });
+	});
+
+	it('is not used by a link somebody made up', async () => {
+		await signUp('alex@acme.io');
+		const claims = Buffer.from(JSON.stringify({ email: 'alex@acme.io' })).toString('base64url');
+		expect((await follow(`/verify-email?token=e30.${claims}.x`)).status).toBe(401);
+		expect(mocks.allowDomain).not.toHaveBeenCalled();
+	});
+
+	it('has an account past it confirmed, and waiting for a person', async () => {
+		await signUp('alex@acme.io');
+		const link = await mailedLink('verification', 'alex@acme.io');
+		mocks.sendEmail.mockClear();
+		mocks.allowDomain.mockResolvedValue(false);
+
+		expect((await follow(link)).status).toBe(200);
+
+		expect(user('alex@acme.io')).toMatchObject({ emailVerified: true, is_approved: false });
+		await vi.waitFor(() => expect(mailTypes()).toEqual(['admin_notification']));
+		expect(mocks.sendEmail.mock.calls[0][0].html).toContain('waiting for your approval');
+	});
+
+	it('takes no approval from an admin, and says nothing twice of one that waits anyway', async () => {
+		await signUp('alex@acme.io');
+		const link = await mailedLink('verification', 'alex@acme.io');
+		Object.assign(user('alex@acme.io')!, { is_admin: true });
+		mocks.allowDomain.mockResolvedValue(false);
+		await follow(link);
+		expect(user('alex@acme.io')!.is_approved).toBe(true);
+
+		mocks.env.SJS_REGISTRATION_APPROVAL = 'manual';
+		await signUp('sam@acme.io');
+		const other = await mailedLink('verification', 'sam@acme.io');
+		await vi.waitFor(() => expect(mailTypes()).toContain('admin_notification'));
+		mocks.sendEmail.mockClear();
+		await follow(other);
+		expect(user('sam@acme.io')).toMatchObject({ emailVerified: true, is_approved: false });
+		expect(mocks.sendEmail).not.toHaveBeenCalled();
+	});
+
+	it('does not hold for a provider that strangers share', async () => {
+		await signUp('alex@gmail.com');
+		await follow(await mailedLink('verification', 'alex@gmail.com'));
+		expect(mocks.allowDomain).not.toHaveBeenCalled();
+	});
+});
+
 describe('the link that changes the address', () => {
 	/** Ask for a change and answer the path of the link that was mailed for it. */
-	async function linkFor(cookie: string): Promise<string> {
-		mocks.sendEmail.mockClear();
-		await post('/change-email', { newEmail: 'new@acme.io', currentPassword: PASSWORD }, { cookie });
-		await vi.waitFor(() => expect(mocks.sendEmail).toHaveBeenCalled());
-		const [, token] = /token=([\w.-]+)/.exec(mocks.sendEmail.mock.calls[0][0].html)!;
-		return `/verify-email?token=${token}`;
+	async function linkFor(cookie: string, newEmail = 'new@acme.io'): Promise<string> {
+		await post('/change-email', { newEmail, currentPassword: PASSWORD }, { cookie });
+		return await mailedLink('email_change', newEmail);
 	}
-	const follow = (path: string) =>
-		auth.handler(new Request(`http://localhost:5173/api/auth${path}`));
 
 	it('changes it, without a session', async () => {
 		const link = await linkFor(await signedIn());
@@ -323,6 +373,44 @@ describe('the link that changes the address', () => {
 		await signUp('new+first@acme.io');
 		expect((await follow(link)).status).toBe(401);
 		expect(mocks.store.users[0].email).toBe('alex@acme.io');
+	});
+
+	it('changes it to another spelling of the mailbox the account has', async () => {
+		const link = await linkFor(await signedIn(), 'alex+jobs@acme.io');
+		expect((await follow(link)).status).toBe(200);
+		expect(mocks.store.users[0].email).toBe('alex+jobs@acme.io');
+	});
+
+	it('gives a mailbox to one of two accounts that move there at the same moment', async () => {
+		const mine = await linkFor(await signedIn(), 'new+1@acme.io');
+		await signedIn('sam@acme.io');
+		const session = await signedIn('sam@acme.io');
+		const theirs = await linkFor(session, 'new+2@acme.io');
+		mocks.allowMailbox.mockClear();
+		mocks.allowMailbox.mockResolvedValueOnce(true).mockResolvedValue(false);
+
+		const answers = await Promise.all([follow(mine), follow(theirs)]);
+
+		expect(answers.map((r) => r.status).sort()).toEqual([200, 401]);
+		expect(mocks.allowMailbox.mock.calls).toEqual([['new@acme.io'], ['new@acme.io']]);
+		expect(mocks.store.users.filter((u) => /^new/.test(u.email as string))).toHaveLength(1);
+	});
+
+	it('counts for the domain, once, and is worth nothing past its number', async () => {
+		const cookie = await signedIn();
+		const link = await linkFor(cookie, 'one@another.io');
+		expect(mocks.allowDomain).not.toHaveBeenCalled();
+		await follow(link);
+		expect((await follow(link)).status).toBe(401);
+		expect(mocks.allowDomain.mock.calls).toEqual([['another.io']]);
+
+		mocks.allowDomain.mockResolvedValue(false);
+		const next = await linkFor(await signedIn('one@another.io'), 'two@third.io');
+		const page = '/login?confirmed=1';
+		const res = await follow(`${next}&callbackURL=${encodeURIComponent(page)}`);
+		expect(res.status).toBe(302);
+		expect(res.headers.get('location')).toBe(`${page}&error=INVALID_TOKEN`);
+		expect(mocks.store.users[0].email).toBe('one@another.io');
 	});
 
 	it('is worth nothing once the password was changed after it', async () => {

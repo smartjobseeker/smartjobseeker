@@ -7,11 +7,42 @@
  */
 import { z } from 'zod';
 
-/** Providers that ignore more than a tag, each with the names it goes by. */
-const PROVIDERS: { domains: string[]; ignored: RegExp }[] = [
-	{ domains: ['gmail.com', 'googlemail.com'], ignored: /\./g },
-	{ domains: ['proton.me', 'protonmail.com', 'pm.me'], ignored: /[._-]/g }
+/**
+ * Providers where one name goes by several domains, and what each reads as the
+ * same name. From their own help pages (2026-12-28). One whose accounts can only
+ * have extra names of their own choosing can't be told here, such as Posteo's
+ * aliases or iCloud's Hide My Email.
+ */
+const PROVIDERS: { domains: string[]; same?: (local: string) => string }[] = [
+	{ domains: ['gmail.com', 'googlemail.com'], same: (local) => local.replace(/\./g, '') },
+	{
+		domains: ['proton.me', 'protonmail.com', 'protonmail.ch', 'pm.me'],
+		same: (local) => local.replace(/[._-]/g, '')
+	},
+	{ domains: ['icloud.com', 'me.com', 'mac.com'] },
+	{
+		domains: ['yandex.ru', 'yandex.com', 'yandex.by', 'yandex.kz', 'ya.ru'],
+		same: (local) => local.replace(/-/g, '.')
+	}
 ];
+
+/** Where `anything@name.fastmail.com` arrives at `name@fastmail.com`. */
+const NAME_AS_SUBDOMAIN = new Set(['fastmail.com', 'fastmail.fm']);
+
+/**
+ * Yahoo's disposable addresses are `name-keyword@`, and no Yahoo name has a
+ * hyphen of its own. Its public domains only: `yahoo.acme.io` is anybody's.
+ */
+const isYahoo = (domain: string): boolean =>
+	domain === 'ymail.com' ||
+	domain === 'rocketmail.com' ||
+	(domain.startsWith('yahoo.') && isPublicMailProvider(domain));
+
+/** The marks that start a tag at this domain, for a character class. */
+export const tagMarks = (domain: string): string => (isYahoo(domain) ? '+-' : '+');
+
+const withoutTag = (local: string, domain: string): string =>
+	local.replace(new RegExp(`[${tagMarks(domain)}].*$`), '');
 
 /** The two halves of an address, in lower case; null when it is not one. */
 function split(address: string): { local: string; domain: string } | null {
@@ -31,10 +62,18 @@ export function sameProviderDomains(domain: string): string[] {
 export function mailboxOf(address: string): string {
 	const parts = split(address);
 	if (!parts) return address.trim().toLowerCase();
+	const [first, ...rest] = parts.domain.split('.');
+	if (NAME_AS_SUBDOMAIN.has(rest.join('.'))) return `${first}@${rest.join('.')}`;
 	const provider = PROVIDERS.find((p) => p.domains.includes(parts.domain));
-	let local = parts.local.replace(/\+.*$/, '');
-	if (provider) local = local.replace(provider.ignored, '');
+	const tagless = withoutTag(parts.local, parts.domain);
+	const local = provider?.same?.(tagless) ?? tagless;
 	return `${local || parts.local}@${provider?.domains[0] ?? parts.domain}`;
+}
+
+/** The domain on which every name arrives in this mailbox, where its provider has that. */
+export function subdomainOf(mailbox: string): string | null {
+	const parts = split(mailbox);
+	return parts && NAME_AS_SUBDOMAIN.has(parts.domain) ? `${parts.local}.${parts.domain}` : null;
 }
 
 /** Second levels under a country's own name that anyone registers below: `acme.co.uk`. */
@@ -67,15 +106,15 @@ export function registeredDomain(address: string): string | null {
 const PUBLIC_PROVIDERS = new Set(
 	`gmail.com googlemail.com outlook.com hotmail.com live.com msn.com passport.com
 	yahoo.com ymail.com rocketmail.com aol.com icloud.com me.com mac.com
-	proton.me protonmail.com pm.me fastmail.com zoho.com zohomail.eu mail.com
+	proton.me protonmail.com protonmail.ch pm.me fastmail.com fastmail.fm zoho.com zohomail.eu mail.com
 	tutanota.com tuta.com tuta.io posteo.de posteo.net mailbox.org hey.com
-	gmx.com gmx.net gmx.de gmx.at gmx.ch web.de t-online.de freenet.de
+	gmx.com gmx.net gmx.de gmx.at gmx.ch web.de mail.de t-online.de freenet.de
 	orange.fr wanadoo.fr free.fr sfr.fr laposte.net
 	libero.it virgilio.it tiscali.it alice.it tim.it
 	ziggo.nl kpnmail.nl planet.nl hetnet.nl home.nl xs4all.nl telenet.be skynet.be proximus.be
 	bluewin.ch btinternet.com sky.com virginmedia.com talktalk.net
 	telia.com sapo.pt seznam.cz email.cz centrum.cz wp.pl o2.pl onet.pl interia.pl abv.bg ukr.net
-	yandex.ru yandex.com mail.ru rambler.ru
+	yandex.ru yandex.com yandex.by yandex.kz ya.ru mail.ru rambler.ru
 	comcast.net verizon.net att.net sbcglobal.net bellsouth.net cox.net charter.net
 	shaw.ca rogers.com sympatico.ca bigpond.com optusnet.com.au xtra.co.nz
 	uol.com.br bol.com.br terra.com.br rediffmail.com
