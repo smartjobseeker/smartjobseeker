@@ -22,7 +22,7 @@ vi.mock('#lib/server/sjs-browser-status.ts', () => ({
 import { runsOn, runsOnWords } from './runs-on.ts';
 
 const words = async (id: number | null) => runsOnWords(await runsOn(id, 'user-1'));
-const ANY = 'Whichever device is connected when it runs, your own first';
+const ANY = 'Whichever of your own devices is connected when it runs';
 
 beforeEach(() => {
 	state.key = { id: 9, name: 'Home NAS', user_id: 'user-1', revoked: false };
@@ -42,13 +42,7 @@ it('is the connected one when the task is set to none it may use', async () => {
 	expect(await words(9)).toBe(`${ANY}. Now that is Laptop`);
 	state.key!.revoked = false;
 	state.access = false;
-	state.connected = {
-		apiKeyId: 5,
-		apiKeyName: 'Studio',
-		isShared: true,
-		ownerLabel: 'Sam One'
-	};
-	expect(await words(9)).toBe(`${ANY}. Now that is Studio, shared by Sam One`);
+	expect(await words(9)).toBe(`${ANY}. Now that is Laptop`);
 	state.connected = null;
 	expect(await words(null)).toBe(ANY);
 });

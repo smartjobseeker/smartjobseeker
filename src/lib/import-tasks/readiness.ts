@@ -62,11 +62,16 @@ export interface ImportTaskReadinessInput {
 	deviceConnected: boolean;
 	/**
 	 * Whether the task names the device it runs on. One that names none runs on
-	 * whichever is connected, so there is nothing to pick for it.
+	 * whichever of the user's own is connected. A shared one has to be named.
 	 */
 	deviceChosen: boolean;
 	/** That device's name, so the message can say which one is off. */
 	deviceName?: string | null;
+	/**
+	 * That device is somebody else's and runs its owner's imports only, since it
+	 * can't keep other people's out of the owner's network (SEC-077).
+	 */
+	deviceOwnerOnly?: boolean;
 	/** Another device that is connected, which the task could run on instead. */
 	otherDeviceName?: string | null;
 	/**
@@ -134,12 +139,27 @@ export function importStartUrl(input: {
 	return input.taskSearchUrl || input.platformSearchPageUrl || input.platformUrl || null;
 }
 
-const NO_DEVICE: ImportTaskBlocker = {
-	key: 'device',
-	title: 'No browser device connected',
-	detail:
-		'This import runs on your own browser. Connect the desktop app or a self-hosted device, and it runs there.'
-};
+/** The task names no device and none of the user's own is connected. */
+function noDevice({ otherDeviceName }: ImportTaskReadinessInput): ImportTaskBlocker {
+	return {
+		key: 'device',
+		title: 'No browser device connected',
+		detail:
+			'This import runs on your own browser. Connect the desktop app or a self-hosted device, and it runs there. ' +
+			(otherDeviceName
+				? `Or choose ${otherDeviceName} on the task's page: a device that is shared with you runs only the tasks you choose it for.`
+				: "A device that is shared with you runs only the tasks you choose it for, on the task's page.")
+	};
+}
+
+/** The task names a shared device that runs its owner's imports only. */
+function ownersDevice({ deviceName }: ImportTaskReadinessInput): ImportTaskBlocker {
+	return {
+		key: 'device',
+		title: `${deviceName || "This task's device"} runs only its owner's imports`,
+		detail: `${deviceName || 'The device this task is set to'} is shared with you, but it can't keep other people's imports out of its owner's home network. Its owner has to update it, or share a Docker device instead of the desktop app. Until then, choose another device on the task's page.`
+	};
+}
 
 /**
  * The task names a device and that one is off. It says which: "no device
@@ -207,7 +227,12 @@ export function computeImportTaskBlockers(input: ImportTaskReadinessInput): Impo
 		providerRequiresDevice(input.browserProvider, input.serverBrowserProvider) &&
 		!input.deviceConnected
 	) {
-		blockers.push(input.deviceChosen ? chosenDeviceOffline(input) : NO_DEVICE);
+		blockers.push(input.deviceChosen ? chosenDeviceOffline(input) : noDevice(input));
+	} else if (
+		providerRequiresDevice(input.browserProvider, input.serverBrowserProvider) &&
+		input.deviceOwnerOnly
+	) {
+		blockers.push(ownersDevice(input));
 	}
 
 	// Signing in is never a blocker. A gated platform used to need a saved

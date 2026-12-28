@@ -12,11 +12,11 @@ import {
 	requestIdsByEdit,
 	requestStanding
 } from '#lib/server/mcp/requests.ts';
-import { APPLICATION_COLLECTION, targetingFor } from '#lib/server/mcp/entities.ts';
+import { targetingFor } from '#lib/server/mcp/entities.ts';
+import { listPageFor } from '#lib/server/mcp/tools.ts';
 import type { Capability, CapabilityActor } from '#lib/server/ai-chat/capabilities.ts';
 import { PROFILE_RESOURCES, type ProfileResourceName } from '#lib/server/profile/resources.ts';
 import { rowPagePath } from '#lib/server/profile/row-page.ts';
-import { DIRECTIVES_PAGE } from '#lib/server/ai-chat/directive-capability.ts';
 import { deletedWithChange } from '#lib/server/ai-chat/delete-capabilities.ts';
 
 /**
@@ -26,22 +26,9 @@ import { deletedWithChange } from '#lib/server/ai-chat/delete-capabilities.ts';
  * or one whose undo the registry refused. The honest response is the same one
  * the assistant gives for a section it cannot reach from a page: name the page
  * and send them there.
- *
- * Two registries again, because two things write here: a profile section names
- * its own page, and a job or an application names the list it lives on. Only
- * the second needed adding — `add_activity_record` was the one verb in the feed
- * whose fallback answer was nothing at all.
  */
 function pageOf(capability: string): { name: string; path: string } | null {
-	// A profile-wide set with a page and no section, which neither registry below
-	// can place.
-	if (capability === 'edit_directives') return DIRECTIVES_PAGE;
-	// Makes an application rather than naming one, so it has no targeting to ask.
-	if (capability === 'add_application') return APPLICATION_COLLECTION;
-	const resource = capability.slice(capability.indexOf('_') + 1) as ProfileResourceName;
-	return (
-		PROFILE_RESOURCES[resource]?.page ?? targetingFor(capability as Capability)?.collection ?? null
-	);
+	return listPageFor(capability as Capability);
 }
 
 function pageFor(capability: string): string | null {

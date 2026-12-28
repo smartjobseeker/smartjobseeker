@@ -6,6 +6,8 @@
 		apiKeyId: number;
 		apiKeyName: string;
 		connected: boolean;
+		/** Shared with the user, and it runs only its owner's imports. */
+		ownerOnly?: boolean;
 	}
 
 	interface Props {
@@ -94,10 +96,17 @@
 				onchange={selectDevice}
 				class="rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1 text-xs text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 			>
-				<option value="">Any connected device</option>
+				<option value="">Any connected device of mine</option>
 				{#each devices as device (device.apiKeyId)}
-					<option value={device.apiKeyId}>
-						{device.apiKeyName}{device.connected ? '' : ' (offline)'}
+					<option
+						value={device.apiKeyId}
+						disabled={device.ownerOnly && device.apiKeyId !== sjsBrowserApiKey}
+					>
+						{device.apiKeyName}{device.ownerOnly
+							? " (runs only its owner's imports)"
+							: device.connected
+								? ''
+								: ' (offline)'}
 					</option>
 				{/each}
 			</select>

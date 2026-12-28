@@ -275,7 +275,7 @@ describe('add_import_task', () => {
 			['Job site', 'Example Board'],
 			['Where', HAARLEM.label],
 			['Work location', 'On-site'],
-			['Runs on', 'Whichever device is connected when it runs, your own first']
+			['Runs on', 'Whichever of your own devices is connected when it runs']
 		]);
 	});
 

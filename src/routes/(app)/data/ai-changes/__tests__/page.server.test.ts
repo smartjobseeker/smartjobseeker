@@ -82,14 +82,20 @@ vi.mock('#lib/server/mcp/entities.ts', () => {
 		collection: { name: 'Applications', path: '/applications' }
 	};
 	return {
-		APPLICATION_COLLECTION: application.collection,
 		targetingFor: (capability: string) =>
 			['update_application_status', 'add_activity_record'].includes(capability) ? application : null
 	};
 });
-vi.mock('#lib/server/ai-chat/directive-capability.ts', () => ({
-	DIRECTIVES_PAGE: { name: 'Directives', path: '/data/directives' }
-}));
+// The pages of the verbs with neither a section nor a row. `tools.test.ts` holds
+// the real one to an answer for every capability.
+vi.mock('#lib/server/mcp/tools.ts', () => {
+	const pages: Record<string, { name: string; path: string }> = {
+		add_application: { name: 'Applications', path: '/applications' },
+		edit_directives: { name: 'Directives', path: '/data/directives' },
+		edit_profile: { name: 'About You', path: '/profile/about' }
+	};
+	return { listPageFor: (capability: string) => pages[capability] ?? null };
+});
 vi.mock('#lib/server/profile/row-page.ts', () => ({
 	rowPagePath: (name: string, _actor: unknown, id: number) => {
 		state.rowReads.push(`${name} ${id}`);
@@ -326,6 +332,18 @@ describe('where the changes feed links', () => {
 		state.entries = [entry('edit_directives', { id: 12, label: 'your directives' })];
 
 		expect((await links()).entries).toEqual(['/data/directives']);
+	});
+
+	it('sends a change of the profile texts to their page, asked for or applied', async () => {
+		// No section and no row to name: the target is the profile itself.
+		const target = { id: 12, label: 'your profile texts' };
+		state.pending = [request('edit_profile', target)];
+		state.entries = [entry('edit_profile', target)];
+
+		expect(await links()).toEqual({
+			pending: ['/profile/about'],
+			entries: ['/profile/about']
+		});
 	});
 });
 

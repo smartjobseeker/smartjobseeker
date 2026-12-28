@@ -110,7 +110,9 @@ export async function evaluateAuthBlock(
 	const relayAddress =
 		remedy.kind === 'auth_verification' ? await relayAddressFor(task.profile_id) : null;
 	const deviceLabel =
-		remedy.kind === 'device_unavailable' ? await deviceLabelFor(searchTaskId) : null;
+		remedy.kind === 'device_unavailable' || remedy.kind === 'device_owner_only'
+			? await deviceLabelFor(searchTaskId)
+			: null;
 	const explanation = explainAuthBlock(remedy.kind, {
 		platform,
 		taskLabel,

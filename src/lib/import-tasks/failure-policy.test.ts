@@ -279,6 +279,9 @@ describe('decideAuthBlockRemedy', () => {
 		// Not an auth failure, but the same futility: no unattended retry can
 		// bring a switched-off machine back, so it arms the same policy.
 		expect(decide(runs(deviceFail, deviceFail, deviceFail)).act).toBe('backoff');
+		// Nor make a device run what it runs for its owner only.
+		const ownersOnly = { kind: 'device_owner_only' as const };
+		expect(decide(runs(ownersOnly, ownersOnly, ownersOnly)).act).toBe('backoff');
 		const otherKinds: FailureKind[] = [
 			'platform_unreachable',
 			'automation_error',
@@ -297,6 +300,31 @@ describe('decideAuthBlockRemedy', () => {
 });
 
 describe('explainAuthBlock', () => {
+	it("sends a task on somebody else's device to another one, not to a login", () => {
+		const said = explainAuthBlock('device_owner_only', {
+			platform: 'LinkedIn',
+			taskLabel: 'Senior TypeScript',
+			deviceLabel: "Sam's laptop",
+			disabled: false,
+			retryInHours: 72
+		});
+		expect(said.message).toContain("“Sam's laptop” is shared with you");
+		expect(said.message).toContain("Choose another device on the task's page");
+		expect(said.message).not.toMatch(/log in|online/);
+	});
+
+	it('tells only a task without a device that a shared one has to be chosen', () => {
+		const said = (deviceLabel: string | null) =>
+			explainAuthBlock('device_unavailable', {
+				platform: 'LinkedIn',
+				taskLabel: null,
+				deviceLabel,
+				disabled: false
+			}).message;
+		expect(said(null)).toContain('shares with you');
+		expect(said('NAS')).not.toContain('shares with you');
+	});
+
 	const ctx = { platform: 'LinkedIn', taskLabel: 'Senior TypeScript' };
 
 	describe('device_unavailable', () => {

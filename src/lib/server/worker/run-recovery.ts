@@ -19,7 +19,7 @@ import { evaluateAuthBlock } from '#lib/server/import-tasks/auth-block.ts';
 import { STOP_TIMED_OUT, stoppedMessage } from '#lib/server/import-tasks/stop-run.ts';
 import { getDesktopQueue, getFeedQueue } from '#lib/server/queue/scraper-queue.ts';
 import type { StatusUpdate } from '#lib/server/import-runs/run-status.ts';
-import { restartVerdict } from './restart-recovery.ts';
+import { INTERRUPTED_TOO_OFTEN, restartVerdict, stalledTooOften } from './restart-recovery.ts';
 import { queuedRunVerdict } from './stale-queued.ts';
 import type { WorkerRuntime } from './runtime.ts';
 
@@ -70,10 +70,18 @@ export async function handleRunJobFailed(
 		// Classify the raw error the way the run itself would. Without this the
 		// crash path would leave `failure_kind` null and a task that only ever
 		// dies here would never be diagnosable.
-		const classified = isCancellation ? null : classify(error);
+		// A worker that kept dying says nothing about the task, so that is ours.
+		const interrupted = stalledTooOften(error);
+		const classified = isCancellation
+			? null
+			: interrupted
+				? { failure_kind: 'infrastructure' as const }
+				: classify(error);
 		const statusMessage = isCancellation
 			? await stoppedMessage(job.data.runId, 'Stopped by user')
-			: error.message.slice(0, 255);
+			: interrupted
+				? INTERRUPTED_TOO_OFTEN
+				: error.message.slice(0, 255);
 
 		await db
 			.update(search_task_runs)
@@ -85,8 +93,8 @@ export async function handleRunJobFailed(
 			})
 			.where(eq(search_task_runs.id, job.data.runId));
 
-		// Cancel any pending run items
-		if (isCancellation) {
+		// Nothing comes back to the items that were still open
+		if (isCancellation || interrupted) {
 			await db
 				.update(search_task_run_items)
 				.set({ status: 'cancelled' })

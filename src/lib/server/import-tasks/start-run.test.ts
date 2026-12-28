@@ -95,6 +95,15 @@ it('asks for no device for a feed, and holds it to none', async () => {
 	expect(mocks.queueImportRun.mock.calls[0][1]).not.toHaveProperty('pace');
 });
 
+it('runs its owner’s import on a device that runs no others', async () => {
+	const own = { apiKeyId: 9, isShared: false, ownerOnly: true };
+	mocks.preferredDevice.mockResolvedValue(own);
+	expect(await startImportRun(7, USER)).toMatchObject({ status: 'queued' });
+	task({ sjsbrowser_api_key: 9 });
+	mocks.deviceById.mockResolvedValue(own);
+	expect(await startImportRun(7, USER)).toMatchObject({ status: 'queued' });
+});
+
 describe('is refused', () => {
 	it.each<[string, () => void, number]>([
 		['a task that is not there', () => (mocks.task = null), 404],
@@ -102,6 +111,14 @@ describe('is refused', () => {
 		['a task without a site', () => task({ platform_id: null, job_platform: null }), 400],
 		['a site we stopped reading', () => task({}, { status: 'paused' }), 400],
 		['no device connected', () => mocks.preferredDevice.mockResolvedValue(null), 400],
+		[
+			'a shared device that runs only its owner’s imports',
+			() => {
+				task({ sjsbrowser_api_key: 9 });
+				mocks.deviceById.mockResolvedValue({ apiKeyId: 9, isShared: true, ownerOnly: true });
+			},
+			400
+		],
 		[
 			'at the queue: a device past its limits',
 			() => mocks.queueImportRun.mockResolvedValue({ queued: false, budget: { allowed: false } }),

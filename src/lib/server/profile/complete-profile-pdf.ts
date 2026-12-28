@@ -17,7 +17,7 @@ const APP_INTERNAL_URL = 'http://localhost:5173';
 export async function completeProfilePdf(
 	complete: Pick<CompleteProfile, 'slug' | 'userId' | 'locale'>
 ): Promise<Buffer> {
-	const context = await launchBrowser({ headless: true });
+	const context = await launchBrowser({ headless: true, owner: complete.userId });
 	try {
 		const page = await context.newPage();
 		await page.setViewportSize({ width: 1200, height: 1600 });

@@ -25,27 +25,35 @@
 		kind,
 		disabled = false,
 		platform,
-		taskLabel = null
+		taskLabel = null,
+		deviceLabel = null
 	}: {
 		kind: string | null;
 		disabled?: boolean;
 		platform: string;
 		taskLabel?: string | null;
+		/** The device the task is set to. */
+		deviceLabel?: string | null;
 	} = $props();
 
 	let failureKind = $derived(toFailureKind(kind));
-	let isDevice = $derived(failureKind === 'device_unavailable');
+	let ownersDevice = $derived(failureKind === 'device_owner_only');
+	let isDevice = $derived(failureKind === 'device_unavailable' || ownersDevice);
 	let heading = $derived(
-		isDevice
-			? disabled
-				? 'Switched off — your device was offline'
-				: "Can't reach your device"
-			: disabled
-				? 'Switched off — login needs you'
-				: "Can't log in — needs you once"
+		ownersDevice
+			? "That device runs only its owner's imports"
+			: isDevice
+				? disabled
+					? 'Switched off — your device was offline'
+					: "Can't reach your device"
+				: disabled
+					? 'Switched off — login needs you'
+					: "Can't log in — needs you once"
 	);
 	let explanation = $derived(
-		failureKind ? explainAuthBlock(failureKind, { platform, taskLabel, disabled }) : null
+		failureKind
+			? explainAuthBlock(failureKind, { platform, taskLabel, disabled, deviceLabel })
+			: null
 	);
 	// The first paragraph restates what the row already shows; the rest is the
 	// part worth reading here.

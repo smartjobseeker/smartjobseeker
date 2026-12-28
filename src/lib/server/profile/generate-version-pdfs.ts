@@ -3,7 +3,7 @@ import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { profiles } from '#lib/server/db/schema.ts';
 import { createProfileExport } from '#lib/server/profile/exports.ts';
-import { holdVersions, versionAnonymity } from '#lib/server/profile/anonymity.ts';
+import { holdVersions, keepsMoreBack, versionAnonymity } from '#lib/server/profile/anonymity.ts';
 import { printKeepingEntriesWhole } from '#lib/server/profile/page-breaks.ts';
 import { buildExportUrl } from '#lib/server/utils/export-url-builder.ts';
 import { authenticateRenderPage } from '#lib/server/profile/render-auth.ts';
@@ -103,45 +103,87 @@ const DOC_TYPES = [
 	{ type: 'cv', display: 'CV' }
 ] as const;
 
+/** Prints that wait for a browser, by what they print. */
+const waiting = new Map<string, Promise<boolean>>();
+
 /**
  * Render and store a version's resume and CV. True once both are; false for a
  * profile that has no page to print. Anything that goes wrong throws.
+ *
+ * Asking again while the same print waits for a browser gets that one: it reads
+ * the page once it has started, so it will hold whatever was changed since.
  */
-export async function generateVersionPdfs(
+export function generateVersionPdfs(
 	profileId: number,
 	versionSlug: string,
 	template: string | null = null,
 	locale: string | null = null
 ): Promise<boolean> {
-	const profile = await db.query.profiles.findFirst({
-		where: eq(profiles.id, profileId),
-		columns: { slug: true, name: true, user_id: true }
-	});
+	const key = JSON.stringify([profileId, versionSlug, template, locale]);
+	const same = waiting.get(key);
+	if (same) return same;
 
-	if (!profile?.slug) {
+	const started = () => {
+		if (waiting.get(key) === print) waiting.delete(key);
+	};
+	const print: Promise<boolean> = printVersion(
+		profileId,
+		versionSlug,
+		template,
+		locale,
+		started
+	).finally(started);
+	waiting.set(key, print);
+	return print;
+}
+
+async function printVersion(
+	profileId: number,
+	versionSlug: string,
+	template: string | null,
+	locale: string | null,
+	started: () => void
+): Promise<boolean> {
+	const readProfile = () =>
+		db.query.profiles.findFirst({
+			where: eq(profiles.id, profileId),
+			columns: { slug: true, name: true, user_id: true }
+		});
+	const owner = await readProfile();
+
+	if (!owner?.slug) {
 		console.error(`[generate-version-pdfs] Profile ${profileId} not found or missing slug`);
 		return false;
 	}
 
-	if (!profile.user_id) {
+	if (!owner.user_id) {
 		console.error(`[generate-version-pdfs] Profile ${profileId} has no user_id`);
 		return false;
 	}
 
-	// An anonymous document's file name is the first thing its reader sees of it.
-	const [versionId, version] =
+	/** The version of that name as it is now; no id when there is none. */
+	const named = async () =>
 		[...(await versionAnonymity(profileId))].find(([, v]) => v.slug === versionSlug) ?? [];
-	const anonymous = version?.anonymous ?? false;
+	const [versionId] = await named();
 
-	const context = await launchBrowser({ headless: true });
+	const context = await launchBrowser({ headless: true, owner: owner.user_id });
+	// From here on it reads what it prints, so a change after this needs a new one.
+	started();
 
 	try {
+		const [profile, [nowId, version]] = await Promise.all([readProfile(), named()]);
+		if (!profile?.slug || profile.user_id !== owner.user_id || nowId !== versionId) {
+			throw new Error(`"${versionSlug}" was changed while its PDFs waited for a browser`);
+		}
+		// An anonymous document's file name is the first thing its reader sees of it.
+		const anonymous = version?.anonymous ?? false;
+
 		const page = await context.newPage();
 		await page.setViewportSize({ width: 1200, height: 1600 });
 
 		// The owner's view of the page, asked for with the internal render
 		// headers, which only requests to the app carry.
-		await authenticateRenderPage(page, APP_INTERNAL_URL, profile.user_id);
+		await authenticateRenderPage(page, APP_INTERNAL_URL, owner.user_id);
 
 		const templateQuery = template ? `&template=${template}` : '';
 		const templateLabel = template ? ` [${template}]` : '';
@@ -180,15 +222,13 @@ export async function generateVersionPdfs(
 			const sourceUrl = buildExportUrl({ route });
 
 			await inDirectTransaction(async () => {
-				// The version can be made anonymous while this prints, or renamed on
-				// the way. The files stored before that have been taken down
+				// The version can be made anonymous while this prints, told to hide a
+				// detail, or renamed on the way. The files stored before that have been taken down
 				// (stored-version-pdfs.ts), and this would be one more.
-				if (versionId !== undefined) {
-					await holdVersions(profileId, 'share');
-					const now = (await versionAnonymity(profileId)).get(versionId);
-					if (now?.slug !== versionSlug || (now.anonymous && !anonymous)) {
-						throw new Error(`"${versionSlug}" was changed while its PDFs were printing`);
-					}
+				await holdVersions(profileId, 'share');
+				const [storedId, now] = await named();
+				if (storedId !== versionId || (now && keepsMoreBack(version, now))) {
+					throw new Error(`"${versionSlug}" was changed while its PDFs were printing`);
 				}
 				await createProfileExport({
 					profileId,

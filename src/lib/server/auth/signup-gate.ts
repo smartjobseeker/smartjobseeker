@@ -16,10 +16,22 @@ import { verifyTurnstileToken } from '#lib/server/auth/turnstile.ts';
 import { forwardedAddress } from '#lib/server/net/forwarded-address.ts';
 import { autoApproveSignups, registrationOpen } from '#lib/server/auth/registration.ts';
 import { isDisposableEmail } from '#lib/server/auth/disposable-email.ts';
+import { accountAtMailbox } from '#lib/server/auth/account-at-mailbox.ts';
+import { accountExistsMail } from '#lib/server/auth/account-emails.ts';
+import { sendEmail } from '#lib/server/email/index.ts';
+import {
+	isAddress,
+	isPublicMailProvider,
+	mailboxOf,
+	registeredDomain
+} from '#lib/server/email/mailbox.ts';
 import { termsVersion } from '#lib/server/legal/texts.ts';
 import {
+	domainMoveRateLimiter,
 	emailChangeRateLimiter,
-	passwordTryRateLimiter
+	passwordTryRateLimiter,
+	signupDomainRateLimiter,
+	signupMailboxRateLimiter
 } from '#lib/server/middleware/rate-limit.ts';
 
 const TERMS_MESSAGE =
@@ -114,6 +126,67 @@ export async function guardSignup(ctx: SignupGateContext): Promise<void> {
 			message: 'Captcha verification failed. Please reload the page and try again.'
 		});
 	}
+
+	// After the captcha, so that a script cannot use up a domain's number for
+	// the people on it. An address that has an account counts like any other, or
+	// the answer would tell the two apart (SEC-036).
+	// An address that is none is better-auth's to refuse.
+	if (isAddress(ctx.body?.email)) {
+		const message = await domainRefusal(ctx.body.email);
+		if (message) throw new APIError('TOO_MANY_REQUESTS', { message });
+	}
+}
+
+/**
+ * Count one more account on a mail domain. Answers what to tell the person when
+ * the domain had its number for today, or null when there is room.
+ */
+export async function domainRefusal(address: string): Promise<string | null> {
+	const domain = registeredDomain(address);
+	if (!domain || isPublicMailProvider(domain)) return null;
+	if (await signupDomainRateLimiter.consumeKey(domain)) return null;
+	return `Many accounts were made with ${domain} addresses today. Please try again tomorrow, or use another address.`;
+}
+
+/**
+ * Whether an account may be made for this mailbox, and which one is in the way.
+ * Holds the mailbox for a moment, so that two requests at once get one account
+ * between them.
+ */
+export async function claimMailbox(
+	email: string
+): Promise<{ free: boolean; holder: { id: string; email: string } | null }> {
+	const first = await signupMailboxRateLimiter.consumeKey(mailboxOf(email));
+	const holder = await accountAtMailbox(email);
+	return { free: first && !holder, holder };
+}
+
+/**
+ * One account per mailbox: `name+tag@` arrives where `name@` does, and each
+ * account comes with a free allowance (SEC-025). Called from the user-create
+ * database hook, for a signup over HTTP only.
+ *
+ * better-auth answers a FORBIDDEN from that hook as it does a signup with a
+ * taken address: a user that looks new, after the same password hash. So the
+ * page says nothing about the account that is there, and the mailbox is told.
+ */
+export async function refuseSecondAccount(
+	email: string,
+	ctx: { path?: string; request?: Request } | null
+): Promise<void> {
+	if (!ctx?.request || ctx.path !== '/sign-up/email') return;
+	const { free, holder } = await claimMailbox(email);
+	if (holder) tellMailbox(holder, email);
+	if (!free) {
+		throw new APIError('FORBIDDEN', { message: 'This mailbox has an account already.' });
+	}
+}
+
+/** Not awaited: how long the mail takes would tell what the answer does not. */
+export function tellMailbox(holder: { id: string; email: string }, asked: string): void {
+	void sendEmail(accountExistsMail(holder, asked)).catch((err) =>
+		console.error('[auth] Failed to tell a mailbox about its account:', err)
+	);
 }
 
 /**
@@ -125,6 +198,34 @@ export function guardEmailChange(ctx: SignupGateContext): void {
 	if (typeof ctx.body?.newEmail === 'string' && isDisposableEmail(ctx.body.newEmail)) {
 		throw new APIError('BAD_REQUEST', { message: DISPOSABLE_MESSAGE });
 	}
+}
+
+/**
+ * The same for one account per mailbox and a number per domain: a move frees
+ * the old mailbox for another signup. Called after the password was checked.
+ *
+ * True when another account has the mailbox. The caller then answers what
+ * better-auth does for a taken address, which is that a mail is on its way.
+ */
+export async function movesToTakenMailbox(
+	ctx: SignupGateContext,
+	userId: string
+): Promise<boolean> {
+	const newEmail = ctx.body?.newEmail;
+	// This runs before the endpoint has looked at it, which refuses anything else.
+	if (!isAddress(newEmail)) return false;
+	// A few a day for one account on one domain, or it could use up the number of
+	// everybody there.
+	if (!(await domainMoveRateLimiter.consumeKey(`${userId}:${registeredDomain(newEmail)}`))) {
+		throw new APIError('TOO_MANY_REQUESTS', {
+			message: 'Too many tries to change the email address. Please try again tomorrow.'
+		});
+	}
+	const message = await domainRefusal(newEmail);
+	if (message) throw new APIError('TOO_MANY_REQUESTS', { message });
+	const holder = await accountAtMailbox(newEmail, userId);
+	if (holder) tellMailbox(holder, newEmail);
+	return !!holder;
 }
 
 /** What `confirmEmailChange` needs of better-auth's endpoint context. */
@@ -198,9 +299,10 @@ interface VerifyEmailContext {
 }
 
 /**
- * Whether the link is one that changes an account's address, made before the
- * account's password was last set. The link is a signed token that is stored
- * nowhere, so a new password did not cancel it.
+ * Whether the link is one that changes an account's address and is off by now:
+ * made before the account's password was last set, or to a mailbox that another
+ * account has since taken. The link is a signed token that is stored nowhere,
+ * so neither cancelled it.
  *
  * The signature is not looked at: better-auth does that next, and all this can
  * do is refuse.
@@ -208,6 +310,12 @@ interface VerifyEmailContext {
 export async function isOutdatedEmailChange(ctx: VerifyEmailContext): Promise<boolean> {
 	const claims = tokenClaims(ctx.query?.token);
 	if (!claims?.updateTo || typeof claims.userId !== 'string') return false;
+	if (
+		typeof claims.updateTo === 'string' &&
+		(await accountAtMailbox(claims.updateTo, claims.userId))
+	) {
+		return true;
+	}
 	const accounts = await ctx.context.internalAdapter.findAccounts(claims.userId);
 	const passwordSet = accounts.find((account) => account.password)?.updatedAt;
 	if (!passwordSet) return false;

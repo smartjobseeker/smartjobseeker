@@ -17,16 +17,16 @@ const mockShare = vi.fn();
 const mockAccept = vi.fn();
 const mockInviterIsAdmin = vi.fn();
 const mockCreate = vi.fn();
-const mockExisting = vi.fn();
+const mockMailbox = vi.fn();
+const mockDomain = vi.fn();
 const mockOpen = vi.fn();
 const mockLimit = vi.fn();
 const mockTerms = vi.fn();
 
-vi.mock('#lib/server/db/index.ts', () => ({
-	dbDirect: { query: { users: { findFirst: () => mockExisting() } } }
+vi.mock('#lib/server/auth/signup-gate.ts', () => ({
+	claimMailbox: (...a: unknown[]) => mockMailbox(...a),
+	domainRefusal: (...a: unknown[]) => mockDomain(...a)
 }));
-vi.mock('#lib/server/db/schema.ts', () => ({ users: { email: 'email' } }));
-vi.mock('drizzle-orm', () => ({ eq: () => ({}) }));
 vi.mock('#lib/server/device-shares.ts', () => ({
 	getDeviceInvite: () => mockInvite(),
 	claimDeviceInvite: () => mockClaim(),
@@ -76,7 +76,8 @@ beforeEach(() => {
 	mockLimit.mockResolvedValue(true);
 	mockOpen.mockReturnValue(true);
 	mockInviterIsAdmin.mockResolvedValue(false);
-	mockExisting.mockResolvedValue(undefined);
+	mockMailbox.mockResolvedValue({ free: true, holder: null });
+	mockDomain.mockResolvedValue(null);
 	mockInvite.mockResolvedValue({ inviterId: 'host', apiKeyId: 3 });
 	mockClaim.mockResolvedValue({ inviterId: 'host', apiKeyId: 3, putBack });
 	mockCreate.mockResolvedValue({ userId: 'new-user' });
@@ -112,7 +113,7 @@ describe('a new account from a device invite', () => {
 		mockLimit.mockResolvedValue(false);
 		expect(await submit()).toMatchObject({ status: 429 });
 		expect(mockInvite).not.toHaveBeenCalled();
-		expect(mockExisting).not.toHaveBeenCalled();
+		expect(mockMailbox).not.toHaveBeenCalled();
 	});
 
 	it('refuses a disposable address', async () => {
@@ -120,11 +121,36 @@ describe('a new account from a device invite', () => {
 		expect(mockClaim).not.toHaveBeenCalled();
 	});
 
-	it('never re-keys an account that already exists', async () => {
-		mockExisting.mockResolvedValue({ id: 'someone' });
-		expect(await submit()).toMatchObject({ status: 400 });
+	it('never re-keys an account that already exists, nor makes its mailbox a second', async () => {
+		mockMailbox.mockResolvedValue({ free: false, holder: { id: 'someone', email: 'a@acme.io' } });
+		expect(await submit({ email: 'alex+two@acme.io' })).toMatchObject({ status: 400 });
+		expect(mockMailbox).toHaveBeenCalledWith('alex+two@acme.io');
 		expect(mockClaim).not.toHaveBeenCalled();
 		expect(mockCreate).not.toHaveBeenCalled();
+	});
+
+	it('makes nothing while the mailbox is being given an account', async () => {
+		mockMailbox.mockResolvedValue({ free: false, holder: null });
+		expect(await submit()).toMatchObject({ status: 400 });
+		expect(mockClaim).not.toHaveBeenCalled();
+	});
+
+	it('refuses a mail domain that had its accounts for today', async () => {
+		mockDomain.mockResolvedValue('Many accounts were made with acme.io addresses today.');
+		expect(await submit()).toMatchObject({ status: 429 });
+		expect(mockCreate).not.toHaveBeenCalled();
+		expect(putBack).toHaveBeenCalledTimes(1);
+	});
+
+	it('counts nothing for a domain when no account comes of it', async () => {
+		mockClaim.mockResolvedValue(null);
+		await submit();
+		expect(mockDomain).not.toHaveBeenCalled();
+	});
+
+	it('takes one plain address, not a list of them', async () => {
+		expect(await submit({ email: 'alex+, sam@acme.io' })).toMatchObject({ status: 400 });
+		expect(mockMailbox).not.toHaveBeenCalled();
 	});
 });
 

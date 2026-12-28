@@ -24,4 +24,16 @@ describe('TaskStatus', () => {
 		expect(screen.queryByText('Platform login failed')).toBeNull();
 		expect(screen.getByText('Starting...')).toBeTruthy();
 	});
+
+	it('gives a failed run its own time, not that of the last one that worked', async () => {
+		const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+		const task = { status: 'error', status_message: 'Platform login failed', last_run: ago(72) };
+		const { rerender } = render(TaskStatus, {
+			props: { ...(props as object), searchTask: task } as never
+		});
+		expect(screen.queryByText(/ago/)).toBeNull();
+
+		await rerender({ run: { started_at: ago(3), finished_at: ago(2) } } as never);
+		expect(screen.getByText('2h ago')).toBeTruthy();
+	});
 });

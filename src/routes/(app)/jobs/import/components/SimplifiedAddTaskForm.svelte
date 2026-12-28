@@ -66,12 +66,10 @@
 		fetch_mode?: string | null;
 	};
 
-	/** The device a run would use, from `/api/tunnel/status/preferred`. */
+	/** The user's own connected device, from `/api/tunnel/status/preferred`. */
 	export type PreferredDevice = {
 		apiKeyId: number;
 		apiKeyName: string;
-		isShared: boolean;
-		ownerLabel: string | null;
 	};
 
 	interface Props {
@@ -80,8 +78,9 @@
 		allowCustom?: boolean;
 		defaultMaxJobs: number | null;
 		/**
-		 * Connected device to pin the new task to, or null when none is
-		 * connected. The parent already polls tunnel status for the overview
+		 * The user's own connected device to pin the new task to, or null when
+		 * none is. Never a shared one, which a person has to choose (SEC-026).
+		 * The parent already polls tunnel status for the overview
 		 * badges, so this is passed down rather than fetched again.
 		 */
 		preferredDevice: PreferredDevice | null;
@@ -209,13 +208,7 @@
 	const loginMode = $derived(defaultLoginMode(hasSignInPage));
 
 	const runsOnDevice = $derived(preferredDevice !== null);
-	const deviceLabel = $derived(
-		preferredDevice
-			? preferredDevice.isShared && preferredDevice.ownerLabel
-				? `${preferredDevice.apiKeyName}, shared by ${preferredDevice.ownerLabel}`
-				: preferredDevice.apiKeyName
-			: null
-	);
+	const deviceLabel = $derived(preferredDevice ? preferredDevice.apiKeyName : null);
 
 	/**
 	 * Everything below the site depends on which site it is (a search form or
@@ -526,7 +519,8 @@
 			{:else if runsOnDevice}
 				Runs on {deviceLabel}. Edit the task after creation for advanced options.
 			{:else}
-				Runs on your own device. Connect one before the first run.
+				Runs on your own device. Connect one before the first run, or choose one that is shared with
+				you on the task's page.
 			{/if}
 		</p>
 		<div class="flex justify-end gap-2">

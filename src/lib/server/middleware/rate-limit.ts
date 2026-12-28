@@ -359,6 +359,39 @@ export const authMailRateLimiter = new RateLimiter({
 });
 
 /**
+ * New accounts per mail domain, keyed on the domain somebody registered: whoever
+ * owns one has as many mailboxes on it as they like (SEC-025). Moving an account
+ * to the domain counts too, or it would be the way around. The large public
+ * providers are not counted (`email/mailbox.ts`). Ten at once, then ten a day.
+ */
+export const signupDomainRateLimiter = new RateLimiter({
+	name: 'signup_domain',
+	maxTokens: 10,
+	refillRate: 10 / 86400
+});
+
+/**
+ * One account's moves to one mail domain, keyed on the two. Each counts above,
+ * so without this one account could use up the domain's number. Three at once,
+ * then three a day.
+ */
+export const domainMoveRateLimiter = new RateLimiter({
+	name: 'domain_move',
+	maxTokens: 3,
+	refillRate: 3 / 86400
+});
+
+/**
+ * Accounts being made for one mailbox, keyed on it. Whether it has one already
+ * is a look in the database, which two requests at the same moment both pass.
+ */
+export const signupMailboxRateLimiter = new RateLimiter({
+	name: 'signup_mailbox',
+	maxTokens: 1,
+	refillRate: 1 / 30
+});
+
+/**
  * "Send the digest now", keyed on the account. The digest goes to the address
  * typed into the profile, which nothing verifies, so without a limit the
  * button mailed any address as often as it was pressed. It is there to try

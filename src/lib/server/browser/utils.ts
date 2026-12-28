@@ -25,7 +25,14 @@ const CHROME_PATHS = [
  * is a few hundred MB, on a machine that also runs the worker and the database.
  */
 const MAX_BROWSERS = 2;
-const browserSlots = createSlots(MAX_BROWSERS);
+
+/**
+ * How many one person may have waiting. Someone clicking through a resume gets
+ * nowhere near it, since a print of the same document waits only once
+ * (generate-version-pdfs.ts); a loop of requests is refused from here on.
+ */
+const MAX_WAITING = 20;
+const browserSlots = createSlots(MAX_BROWSERS, { maxWaiting: MAX_WAITING });
 
 /**
  * How long one browser may keep its slot. A document prints in seconds, so one
@@ -34,6 +41,8 @@ const browserSlots = createSlots(MAX_BROWSERS);
 const MAX_BROWSER_MS = 5 * 60 * 1000;
 
 export interface BrowserLaunchOptions {
+	/** The user it is for. People take turns when there is a line. */
+	owner: string;
 	headless?: boolean;
 	args?: string[];
 	viewport?: { width: number; height: number } | null;
@@ -79,10 +88,10 @@ export function findChromeExecutable(): string | undefined {
  * running until the container restarted (20 of them, about 1 GB, on dev).
  *
  * Waits when `MAX_BROWSERS` are open, so a caller closes the one it has before
- * it asks for another.
+ * it asks for another. Rejects when `owner` has `MAX_WAITING` in line.
  */
-export async function launchBrowser(options: BrowserLaunchOptions = {}): Promise<BrowserContext> {
-	const release = await browserSlots.take();
+export async function launchBrowser(options: BrowserLaunchOptions): Promise<BrowserContext> {
+	const release = await browserSlots.take(options.owner);
 	try {
 		return await openBrowser(options, release);
 	} catch (err) {

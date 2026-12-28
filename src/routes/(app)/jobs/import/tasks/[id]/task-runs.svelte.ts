@@ -6,7 +6,7 @@
  * that component goes.
  */
 import { onDestroy } from 'svelte';
-import { logsNotIn, type LogEntry, type Run, type RunItemsData } from './run-format';
+import { logsNotIn, runToFeature, type LogEntry, type Run, type RunItemsData } from './run-format';
 
 export function taskRuns(taskId: () => number) {
 	let runs = $state<Run[]>([]);
@@ -24,17 +24,12 @@ export function taskRuns(taskId: () => number) {
 	// Featured run = shown in the status card instead of history.
 	// Stays there for the lifetime of this page session (even after completing).
 	// On page load, we pick the currently active run (if any), or fall back to the
-	// most recent run. Once set, it sticks.
-	const activeRunStatuses = ['running', 'queued', 'blocked', 'stopping'];
+	// most recent run. Once set, it sticks, until a run that was started elsewhere
+	// (the schedule, a co-user) goes live: the status above is that run's by then.
 	let featuredRunId = $state<number | null>(null);
 	$effect(() => {
-		if (featuredRunId !== null) return; // already locked in
-		const active = runs.find((r) => activeRunStatuses.includes(r.status));
-		if (active) {
-			featuredRunId = active.id;
-		} else if (runs.length > 0) {
-			featuredRunId = runs[0].id; // most recent run (runs are sorted by date desc)
-		}
+		const next = runToFeature(runs, featuredRunId);
+		if (next !== featuredRunId) featuredRunId = next;
 	});
 	const featuredRun = $derived(
 		featuredRunId !== null ? (runs.find((r) => r.id === featuredRunId) ?? null) : null

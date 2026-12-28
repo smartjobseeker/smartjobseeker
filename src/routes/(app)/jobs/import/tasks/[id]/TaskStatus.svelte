@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Where the task stands, and what it asks of the user.
 	import type { InterventionProps } from './intervention';
-	import type { TimeStyle } from './run-format';
+	import type { Run, TimeStyle } from './run-format';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { formatRunTime, relativeTime } from './run-format';
@@ -20,6 +20,9 @@
 		searchTask,
 		canStart,
 		isStarting = false,
+		progress = null,
+		result = null,
+		run = null,
 		time,
 		intervention,
 		showForceStop,
@@ -30,11 +33,35 @@
 		canStart: boolean;
 		/** Start was pressed and the server has not answered: what is stored is the run before. */
 		isStarting?: boolean;
+		/** How far the run that is going has come. */
+		progress?: string | null;
+		/** What the last run brought in. */
+		result?: string | null;
+		/** The run this status is of; null until the runs are loaded. */
+		run?: Pick<Run, 'started_at' | 'finished_at'> | null;
 		time: TimeStyle;
 		intervention: InterventionProps;
 		showForceStop: boolean;
 		forceStop: () => void;
 	} = $props();
+
+	// The run's jobs load after the page, and the task holds the count until then.
+	const brought = $derived(
+		result ??
+			(searchTask.last_run_jobs_found
+				? `${searchTask.last_run_jobs_found} new ${searchTask.last_run_jobs_found === 1 ? 'job' : 'jobs'}`
+				: null)
+	);
+
+	// `last_run` is when a run last brought something in, so for one that failed
+	// or was stopped it is the time of an earlier run.
+	const endedAt = $derived(
+		run
+			? (run.finished_at ?? run.started_at)
+			: ['success', 'partial'].includes(searchTask.status ?? '')
+				? searchTask.last_run
+				: null
+	);
 
 	const {
 		isMagicLink,
@@ -44,6 +71,20 @@
 		copyVerificationEmail
 	} = $derived(intervention);
 </script>
+
+{#snippet ended(details: (string | null | undefined)[])}
+	<p class="text-sm text-[var(--dash-text-secondary)]">
+		{#if endedAt}
+			<span title={formatRunTime(endedAt, time)}>
+				{relativeTime(endedAt, time)}
+			</span>
+		{/if}
+		{#each details.filter(Boolean) as detail, i (i)}
+			{#if i > 0 || endedAt}&nbsp;·&nbsp;{/if}
+			{detail}
+		{/each}
+	</p>
+{/snippet}
 
 <div class="flex min-w-0 items-center gap-3">
 	{#if isStarting}
@@ -77,7 +118,7 @@
 				{searchTask.status_message || 'Running...'}
 			</p>
 			<p class="text-sm text-[var(--dash-text-secondary)]">
-				Importing jobs from {searchTask.job_platform?.name || 'platform'}
+				{progress ?? `Importing jobs from ${searchTask.job_platform?.name || 'platform'}`}
 			</p>
 		</div>
 	{:else if searchTask.status === 'blocked'}
@@ -151,13 +192,7 @@
 		</div>
 		<div class="min-w-0">
 			<p class="font-medium text-[var(--dash-text)]">Completed</p>
-			<p class="mt-1 text-sm text-[var(--dash-text-secondary)]">
-				{relativeTime(searchTask.last_run, time)}{#if searchTask.last_run_jobs_found}
-					&nbsp;•&nbsp; {searchTask.last_run_jobs_found} jobs found{/if}
-			</p>
-			<p class="text-xs text-[var(--dash-text-muted)]">
-				{formatRunTime(searchTask.last_run, time)}
-			</p>
+			{@render ended([brought ?? 'No new jobs'])}
 		</div>
 	{:else if searchTask.status === 'partial'}
 		<div
@@ -167,12 +202,7 @@
 		</div>
 		<div class="min-w-0">
 			<p class="font-medium text-[var(--dash-text)]">Completed with issues</p>
-			<p class="mt-1 text-sm text-[var(--dash-text-secondary)]">
-				{relativeTime(searchTask.last_run, time)} &nbsp;•&nbsp; {searchTask.status_message}
-			</p>
-			<p class="text-xs text-[var(--dash-text-muted)]">
-				{formatRunTime(searchTask.last_run, time)}
-			</p>
+			{@render ended([searchTask.status_message, brought])}
 		</div>
 	{:else if searchTask.status === 'error'}
 		<div
@@ -182,9 +212,7 @@
 		</div>
 		<div class="min-w-0">
 			<p class="font-medium text-[var(--dash-error)]">Failed</p>
-			<p class="text-sm text-[var(--dash-text-secondary)]">
-				{searchTask.status_message}
-			</p>
+			{@render ended([searchTask.status_message, result])}
 		</div>
 	{:else if searchTask.status === 'cancelled'}
 		<div
@@ -206,14 +234,8 @@
 			<FontAwesomeIcon icon={faCog} class="h-5 w-5 text-[var(--dash-text-muted)]" />
 		</div>
 		<div class="min-w-0">
-			<p class="font-medium text-[var(--dash-text)]">Idle</p>
-			<p class="mt-1 text-sm text-[var(--dash-text-secondary)]">
-				Last run: {relativeTime(searchTask.last_run, time)}{#if searchTask.last_run_jobs_found}
-					&nbsp;•&nbsp; {searchTask.last_run_jobs_found} jobs found{/if}
-			</p>
-			<p class="text-xs text-[var(--dash-text-muted)]">
-				{formatRunTime(searchTask.last_run, time)}
-			</p>
+			<p class="font-medium text-[var(--dash-text)]">Not running</p>
+			{@render ended([brought])}
 		</div>
 	{:else}
 		<div
@@ -224,9 +246,7 @@
 		<div class="min-w-0">
 			<p class="font-medium text-[var(--dash-text)]">Never run</p>
 			<p class="text-sm text-[var(--dash-text-secondary)]">
-				{canStart
-					? 'Click "Start" to begin importing jobs'
-					: 'It can start once the setup above is done'}
+				{canStart ? 'Press Start to import jobs' : 'It can start once the setup above is done'}
 			</p>
 		</div>
 	{/if}

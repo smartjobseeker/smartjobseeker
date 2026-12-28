@@ -7,14 +7,26 @@
 	import CopyButton from '../../../components/CopyButton.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { portalToBody } from '#lib/actions/portal.ts';
+	import type { DeviceConnections } from './device-connections.svelte';
+	import { ownerOnlyNote } from './device-format';
 	import type { DeviceSharing } from './device-sharing.svelte';
 
-	let { apiKeys, sharing }: { apiKeys: PageData['apiKeys']; sharing: DeviceSharing } = $props();
+	let {
+		apiKeys,
+		sharing,
+		connections
+	}: {
+		apiKeys: PageData['apiKeys'];
+		sharing: DeviceSharing;
+		connections: DeviceConnections;
+	} = $props();
 </script>
 
 <!-- Share Device Modal -->
 {#if sharing.keyId !== null}
 	{@const sharingKey = apiKeys.find((k) => k.id === sharing.keyId)}
+	{@const status = connections.getDeviceStatus(sharing.keyId)}
+	{@const notYet = status ? ownerOnlyNote(status) : null}
 	<div
 		use:portalToBody={{ onClose: () => sharing.close() }}
 		class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
@@ -38,6 +50,9 @@
 			</div>
 
 			<div class="p-4">
+				{#if notYet}
+					<p class="mb-4 text-sm text-[var(--dash-warning)]">{notYet}</p>
+				{/if}
 				{#if sharing.loading}
 					<div class="flex items-center justify-center py-8">
 						<Spinner size="w-6 h-6" />

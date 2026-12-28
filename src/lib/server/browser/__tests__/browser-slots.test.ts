@@ -8,7 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const { launch } = vi.hoisted(() => ({ launch: vi.fn() }));
 vi.mock('patchright', () => ({ chromium: { launch } }));
 
-import { launchBrowser } from '../utils';
+import { launchBrowser as launchFor } from '../utils';
+
+const launchBrowser = (owner = 'alex') => launchFor({ owner });
 
 const fakeBrowser = () => {
 	const context = { close: vi.fn(async () => {}) };
@@ -82,6 +84,18 @@ describe('launchBrowser', () => {
 		await settle();
 		expect(broken.close).toHaveBeenCalled();
 		expect(third).toHaveBeenCalledOnce();
+	});
+
+	it('lets somebody else go before the rest of a line, and ends the line at twenty', async () => {
+		const { open } = await full();
+		const line = Array.from({ length: 19 }, () => launchBrowser().catch(() => {}));
+		await expect(launchBrowser()).rejects.toThrow('Too many');
+		const other = vi.fn();
+		void launchBrowser('sam').then(other);
+		await open[0].close();
+		await settle();
+		expect(other).toHaveBeenCalledOnce();
+		expect(line).toHaveLength(19);
 	});
 
 	it('closes one that hangs, so the rest get their turn', async () => {

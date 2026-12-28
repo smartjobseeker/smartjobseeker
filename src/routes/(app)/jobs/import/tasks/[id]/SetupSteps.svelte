@@ -22,6 +22,7 @@
 		signInOpened,
 		isOpeningBrowser,
 		desktopApp = false,
+		deviceSet = true,
 		onChooseDevice = null,
 		onSignIn
 	}: {
@@ -33,7 +34,9 @@
 		isOpeningBrowser: boolean;
 		/** The device runs the desktop app, whose browser only opens from the app itself. */
 		desktopApp?: boolean;
-		/** Goes to the task's device setting. Null for a task that names no device. */
+		/** Whether the task names a device. */
+		deviceSet?: boolean;
+		/** Goes to the task's device setting. Null when there is nothing to choose. */
 		onChooseDevice?: (() => void) | null;
 		onSignIn: () => void;
 	} = $props();
@@ -61,7 +64,7 @@
 								class="inline-flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
 							>
 								<FontAwesomeIcon icon={faDesktop} class="h-4 w-4" />
-								Choose another device
+								{deviceSet ? 'Choose another device' : 'Choose a shared device'}
 							</button>
 							<a
 								href={resolve('/(app)/jobs/import/devices')}

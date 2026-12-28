@@ -20,15 +20,16 @@ describe('requireImportableVersions', () => {
 });
 
 describe('printImportedVersions', () => {
-	it('prints one after another across imports, each once, past a failure', async () => {
+	it('prints an import one after another, each once, past a failure', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
-		let open = 0;
+		const open = new Map<number, number>();
 		let most = 0;
 		const printed: string[] = [];
 		generate.mockImplementation(async (profileId: number, slug: string) => {
-			most = Math.max(most, ++open);
+			open.set(profileId, (open.get(profileId) ?? 0) + 1);
+			most = Math.max(most, open.get(profileId)!);
 			await new Promise((resolve) => setTimeout(resolve, 1));
-			open--;
+			open.set(profileId, open.get(profileId)! - 1);
 			printed.push(`${profileId}/${slug}`);
 			if (slug === 'broken') throw new Error('no');
 		});
@@ -36,7 +37,9 @@ describe('printImportedVersions', () => {
 			printImportedVersions(1, [{ slug: 'a' }, { slug: 'broken' }, { slug: 'a' }, { name: 'B' }]),
 			printImportedVersions(2, [{ slug: 'c' }, {}])
 		]);
-		expect(printed).toEqual(['1/a', '1/broken', '1/B', '2/c']);
+		expect(printed.filter((p) => p.startsWith('1/'))).toEqual(['1/a', '1/broken', '1/B']);
 		expect(most).toBe(1);
+		// Another person's import does not wait for all of the first.
+		expect(printed.indexOf('2/c')).toBeLessThan(printed.indexOf('1/B'));
 	});
 });

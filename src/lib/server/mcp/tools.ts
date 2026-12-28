@@ -39,7 +39,7 @@
 
 import type { Capability } from '#lib/server/ai-chat/capabilities.ts';
 import { libraryVersions } from '#lib/server/ai-chat/tag-capabilities.ts';
-import { APPLICATION_COLLECTION, RESUME_VERSIONS_PAGE } from './entities';
+import { APPLICATION_COLLECTION, RESUME_VERSIONS_PAGE, targetingFor } from './entities';
 import { isVersionCapability } from '#lib/server/ai-chat/version-capabilities.ts';
 import {
 	isTextCreateCapability,
@@ -303,4 +303,19 @@ export function pageFor(capability: Capability): { name: string; path: string } 
 	if (!section) return null;
 	const resource = PROFILE_RESOURCES[section];
 	return resource ? { name: resource.page.name, path: resource.page.path } : null;
+}
+
+/**
+ * The page that lists what this capability changes, whichever kind it is.
+ *
+ * `pageFor` leaves out the verbs that name a job, an application or a text,
+ * because their page needs the row's id. The changes feed wants the list for
+ * those too, when the row's own page is not known. Every capability has an
+ * answer here, and a test holds them to it: the feed once kept a list of its
+ * own, and a change of the profile texts had no link because it was not on it.
+ */
+export function listPageFor(capability: Capability): { name: string; path: string } | null {
+	// Makes jobs and names none, so neither of the two below can place it.
+	if (capability === 'add_jobs') return targetingFor('edit_job_details')?.collection ?? null;
+	return pageFor(capability) ?? targetingFor(capability)?.collection ?? null;
 }

@@ -55,8 +55,8 @@ needs none. When no device is connected, set one up first: set_up_browser if you
 have a shell on a machine with Docker that stays on, otherwise they install the
 desktop app from [Devices](/jobs/import/devices). A device you set up waits there
 until they confirm it, so send them that link. A friend's shared device works
-too. If they want to do that later, make the tasks anyway: a task made without a
-device runs on the one they connect, with nothing to pick.
+too, but only for the tasks they choose it for themselves, on each task's page. If they want to do that later, make the tasks anyway: a task made without a
+device runs on the one of their own they connect, with nothing to pick.
 
 ## 4. Make the tasks
 

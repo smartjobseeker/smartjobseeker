@@ -48,17 +48,17 @@ export async function withBlockers(
 	userId: string
 ): Promise<ImportTaskState[]> {
 	// Asked once per device, not once per task: each is a call to the worker.
-	const connected = new Map<number | null, Promise<boolean>>();
-	const hasDevice = (task: ImportTaskRow) => {
-		if (!needsDevice(task)) return Promise.resolve(false);
+	const connected = new Map<number | null, ReturnType<typeof deviceForTask>>();
+	const deviceOf = (task: ImportTaskRow) => {
+		if (!needsDevice(task)) return Promise.resolve(null);
 		const known = connected.get(task.sjsbrowser_api_key);
 		if (known) return known;
-		const asked = deviceForTask(task, userId).then((device) => !!device);
+		const asked = deviceForTask(task, userId);
 		connected.set(task.sjsbrowser_api_key, asked);
 		return asked;
 	};
 	return Promise.all(
-		rows.map(async (task) => ({ ...task, blockers: taskBlockers(task, await hasDevice(task)) }))
+		rows.map(async (task) => ({ ...task, blockers: taskBlockers(task, await deviceOf(task)) }))
 	);
 }
 

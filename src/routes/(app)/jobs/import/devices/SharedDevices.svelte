@@ -55,6 +55,9 @@
 								{/if}
 								&middot; connected {formatRelativeTime(sharedStatus.connectedAt)}
 								&middot; shared by {ownerLabel}
+								{#if sharedStatus.ownerOnly}
+									&middot; runs only its owner's imports for now
+								{/if}
 							{:else}
 								Shared by {ownerLabel}
 								{#if share.date_created}
@@ -69,7 +72,7 @@
 		<div
 			class="border-t border-[var(--dash-border)] px-4 py-3 text-xs text-[var(--dash-text-secondary)]"
 		>
-			Select these devices on the Import Tasks page to import jobs through them.
+			A shared device runs only the tasks you choose it for, on the task's page.
 		</div>
 	</Card>
 {/if}

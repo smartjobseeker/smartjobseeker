@@ -1,6 +1,7 @@
 /**
- * What worker startup does with one run the previous worker left unfinished.
- * Pure, so the rule is testable without Redis.
+ * What becomes of a run whose worker went away: at the next worker's startup,
+ * and when BullMQ gives up on its job. Pure, so the rules are testable
+ * without Redis.
  */
 
 export type RestartVerdict = 'resume' | 'cancel';
@@ -29,4 +30,23 @@ const WILL_RUN_STATES = new Set([
 export function restartVerdict(input: { status: string; jobState: string }): RestartVerdict {
 	if (input.status === 'stopping') return 'cancel';
 	return WILL_RUN_STATES.has(input.jobState) ? 'resume' : 'cancel';
+}
+
+/**
+ * How often an import's job may come back after its worker was killed outright
+ * (`maxStalledCount`). BullMQ's own default is once, so a second crash or
+ * reboot ended an import that would have finished. It stays bounded because
+ * the import may be what takes the worker down.
+ */
+export const MAX_STALLS = 3;
+
+/** What a run says that was started again as often as is allowed. */
+export const INTERRUPTED_TOO_OFTEN = 'Interrupted by server restarts too many times';
+
+/**
+ * Whether BullMQ failed the job because its worker kept dying under it. The
+ * message is all it gives: the error is made from the text its script stored.
+ */
+export function stalledTooOften(error: Error): boolean {
+	return error.message.startsWith('job stalled more than');
 }

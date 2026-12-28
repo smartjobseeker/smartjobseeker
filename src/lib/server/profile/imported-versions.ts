@@ -18,26 +18,21 @@ export function requireImportableVersions(versions: readonly unknown[] | null | 
 	}
 }
 
-let printing: Promise<void> = Promise.resolve();
-
 /**
- * Print an import's versions one after another, behind those of any import
- * before it. Nobody is waiting for these, and one line of them leaves a
- * browser free for whoever asks for a PDF meanwhile (SEC-006). Never rejects.
+ * Print an import's versions one after another, so that it has one in the line
+ * for a browser at a time (SEC-006). Another person's import does not wait for
+ * all of them: people take turns there (browser/utils.ts). Never rejects.
  */
-export function printImportedVersions(
+export async function printImportedVersions(
 	profileId: number,
 	versions: readonly ImportedVersion[] | null | undefined
 ): Promise<void> {
 	const slugs = new Set((versions ?? []).flatMap((v) => v.slug || v.name || []));
-	printing = printing.then(async () => {
-		for (const slug of slugs) {
-			try {
-				await generateVersionPdfs(profileId, slug);
-			} catch (err) {
-				console.error(`[import] No PDF for version "${slug}" of profile ${profileId}:`, err);
-			}
+	for (const slug of slugs) {
+		try {
+			await generateVersionPdfs(profileId, slug);
+		} catch (err) {
+			console.error(`[import] No PDF for version "${slug}" of profile ${profileId}:`, err);
 		}
-	});
-	return printing;
+	}
 }

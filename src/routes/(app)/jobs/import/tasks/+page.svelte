@@ -18,6 +18,7 @@
 	import { formatDateTime as fmtDateTime } from '#lib/format-date.ts';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import PlatformLogo from '#lib/components/PlatformLogo.svelte';
+	import { connectedSharedDevices } from './shared-devices.ts';
 	import SimplifiedAddTaskForm from '../components/SimplifiedAddTaskForm.svelte';
 	import ImportTaskBlockerBadge from '../components/ImportTaskBlockerBadge.svelte';
 	import AuthBlockNotice from '../components/AuthBlockNotice.svelte';
@@ -102,49 +103,50 @@
 		}
 	});
 
-	// Desktop scraper connection status — the device that would be used by default.
-	// Prefers user's own connected devices, then connected devices shared with them.
+	// Desktop scraper connection status — the device that would be used by default:
+	// one of the user's own. A shared one runs only the tasks it is chosen for.
 	interface PreferredDevice {
 		apiKeyId: number;
 		apiKeyName: string;
 		connectedAt: string;
 		lastHeartbeat: string;
 		clientVersion: string;
-		isShared: boolean;
-		ownerLabel: string | null;
 	}
 	let preferredDevice = $state<PreferredDevice | null>(null);
 	let connectedDeviceIds = $state<number[]>([]);
+	/** Of those, the shared ones that run only their owner's imports. */
+	let ownerOnlyIds = $state<number[]>([]);
 	let desktopStatusChecked = $state(false);
 	let desktopConnected = $derived(preferredDevice !== null);
+	/** With none of their own connected: a shared one that is, for the tasks set to it. */
+	let sharedDevice = $derived(
+		preferredDevice
+			? undefined
+			: data.apiKeyDevices.find(
+					(d) =>
+						d.shared &&
+						connectedDeviceIds.includes(d.apiKeyId) &&
+						!ownerOnlyIds.includes(d.apiKeyId)
+				)
+	);
 
 	let anyTaskUsesDesktop = $derived(searchTasks.some((s) => s.browser_provider === 'tunnel'));
 
 	async function checkDesktopStatus() {
 		const sharedKeyIds = data.apiKeyDevices.filter((d) => d.shared).map((d) => d.apiKeyId);
 		try {
-			const [preferredRes, profileRes, sharedResults] = await Promise.all([
+			const [preferredRes, profileRes, shared] = await Promise.all([
 				fetch(`/api/tunnel/status/preferred`),
 				fetch(`/api/tunnel/status`),
-				Promise.all(
-					sharedKeyIds.map(async (apiKeyId) => {
-						try {
-							const res = await fetch(`/api/tunnel/status?apiKeyId=${apiKeyId}`);
-							if (!res.ok) return null;
-							const body = await res.json();
-							return (body.devices ?? []).length > 0 ? apiKeyId : null;
-						} catch {
-							return null;
-						}
-					})
-				)
+				connectedSharedDevices(sharedKeyIds)
 			]);
 			preferredDevice = (await preferredRes.json()).device ?? null;
 			const profileStatus = await profileRes.json();
 			const ownIds: number[] = (profileStatus.devices ?? []).map(
 				(d: { apiKeyId: number }) => d.apiKeyId
 			);
-			connectedDeviceIds = [...ownIds, ...sharedResults.filter((id): id is number => id !== null)];
+			connectedDeviceIds = [...ownIds, ...shared.map((d) => d.apiKeyId)];
+			ownerOnlyIds = shared.filter((d) => d.ownerOnly).map((d) => d.apiKeyId);
 		} catch {
 			preferredDevice = null;
 			connectedDeviceIds = [];
@@ -256,8 +258,11 @@
 			deviceChosen: !!search.sjsbrowser_api_key,
 			deviceName: data.apiKeyDevices.find((d) => d.apiKeyId === search.sjsbrowser_api_key)
 				?.apiKeyName,
-			otherDeviceName: data.apiKeyDevices.find((d) => connectedDeviceIds.includes(d.apiKeyId))
-				?.apiKeyName,
+			deviceOwnerOnly:
+				!!search.sjsbrowser_api_key && ownerOnlyIds.includes(search.sjsbrowser_api_key),
+			otherDeviceName: data.apiKeyDevices.find(
+				(d) => connectedDeviceIds.includes(d.apiKeyId) && !ownerOnlyIds.includes(d.apiKeyId)
+			)?.apiKeyName,
 			fetchMode: search.job_platform?.fetch_mode ?? null,
 			platformStatus: search.job_platform?.status ?? null,
 			browserImportAvailable: data.browserImport
@@ -284,21 +289,18 @@
 			{#if desktopStatusChecked && (anyTaskUsesDesktop || desktopConnected)}
 				<div class="flex items-center gap-2 text-xs text-[var(--dash-text-secondary)]">
 					<span
-						class="h-2 w-2 rounded-full {desktopConnected
+						class="h-2 w-2 rounded-full {desktopConnected || sharedDevice
 							? 'bg-green-500'
 							: 'bg-[var(--dash-text-muted)]'}"
 					></span>
 					<FontAwesomeIcon
 						icon={faDesktop}
-						class="h-3 w-3 {desktopConnected ? 'text-green-500' : ''}"
+						class="h-3 w-3 {desktopConnected || sharedDevice ? 'text-green-500' : ''}"
 					/>
 					{#if preferredDevice}
 						{preferredDevice.apiKeyName}
-						{#if preferredDevice.isShared && preferredDevice.ownerLabel}
-							<span class="text-[var(--dash-text-muted)]">
-								(shared by {preferredDevice.ownerLabel})
-							</span>
-						{/if}
+					{:else if sharedDevice}
+						{sharedDevice.apiKeyName}, for the tasks set to it
 					{:else}
 						No device connected — <a
 							href={resolve('jobs/import/devices')}
@@ -637,6 +639,9 @@
 										disabled={!!search.auto_disabled_at}
 										platform={search.job_platform?.name ?? 'the platform'}
 										taskLabel={search.note?.trim() || search.search_term?.trim() || null}
+										deviceLabel={data.apiKeyDevices.find(
+											(d) => d.apiKeyId === search.sjsbrowser_api_key
+										)?.apiKeyName}
 									/>
 								{/if}
 							</div>

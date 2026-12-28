@@ -94,7 +94,7 @@ export async function startImportRun(
 	// The authoritative gate. The detail page, the overview list and the MCP read
 	// show the same blockers, but a task can only start once it has none.
 	const device = await deviceForTask(task, user.id);
-	const blockers = taskBlockers(task, !!device);
+	const blockers = taskBlockers(task, device);
 	if (blockers.length > 0) return refuse(400, blockers.map((b) => b.detail).join(' '));
 
 	const run = await queueImportRun(task, {
