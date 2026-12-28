@@ -27,8 +27,11 @@ import {
 	guardSignup,
 	isOutdatedEmailChange,
 	lookalikeSignupFields,
+	movesToTakenMailbox,
+	refuseSecondAccount,
 	signupTermsFields,
-	takesPassword
+	takesPassword,
+	tellMailbox
 } from '#lib/server/auth/signup-gate.ts';
 import { userAdditionalFields } from '#lib/server/auth/user-fields.ts';
 import {
@@ -150,7 +153,10 @@ export const auth = betterAuth({
 				}
 				if (ctx.path === '/change-email') {
 					guardEmailChange(ctx);
-					if (session) await confirmEmailChange(ctx, session.user.id);
+					if (session) {
+						await confirmEmailChange(ctx, session.user.id);
+						if (await movesToTakenMailbox(ctx, session.user.id)) return ctx.json({ status: true });
+					}
 				}
 			}
 			// The other requests that take the password, counted per account so that
@@ -160,7 +166,8 @@ export const auth = betterAuth({
 				if (session) await countPasswordTry(session.user.id);
 			}
 			// A change of address asked for before the password was changed is off:
-			// that is what the notice to the old address says to do (SEC-014).
+			// that is what the notice to the old address says to do (SEC-014). So is
+			// one to a mailbox that has an account by now (SEC-025).
 			if (ctx.path === '/verify-email' && (await isOutdatedEmailChange(ctx))) {
 				return { context: { ...ctx, query: { ...ctx.query, token: 'outdated' } } };
 			}
@@ -273,6 +280,8 @@ export const auth = betterAuth({
 			...lookalikeSignupFields(),
 			id
 		}),
+		/** The answer above says nothing, so the mailbox hears why no link came. */
+		onExistingUserSignUp: async ({ user }) => tellMailbox(user, user.email),
 		/**
 		 * A reset signs every device out. Someone resets a password they have
 		 * lost, or one they think somebody else has, and in the second case the
@@ -327,6 +336,7 @@ export const auth = betterAuth({
 				// approved; the email verification still stands in front of it.
 				// A stranger's signup also records the terms it agreed to.
 				before: async (user, ctx) => {
+					await refuseSecondAccount(user.email, ctx);
 					return {
 						data: {
 							...user,

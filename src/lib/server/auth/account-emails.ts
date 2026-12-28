@@ -60,6 +60,30 @@ export function welcomeMail(user: { id: string; email: string }, approved: boole
 }
 
 /**
+ * To a mailbox that has an account already, when its address, or another one
+ * that arrives there, is given for a second. The page says nothing of it, since
+ * whoever typed the address may not be the one who reads its mail (SEC-036).
+ */
+export function accountExistsMail(
+	account: { id: string; email: string },
+	asked: string
+): AccountMail {
+	return {
+		to: asked,
+		subject: `You already have a ${APP_NAME} account`,
+		html: mailHtml({
+			title: 'You already have an account',
+			body: `<p>Someone, probably you, asked to use <strong>${escapeHtml(asked)}</strong> for a ${APP_NAME} account. This mailbox already has one, and there is one account per mailbox.</p>
+        <p>Sign in with <strong>${escapeHtml(account.email)}</strong>. If you don't know the password any more, choose "Forgot password" on that page.</p>
+        ${button(appLink('/login'), 'Sign in')}
+        <p>If you didn't ask for this, you can ignore this email.</p>`
+		}),
+		type: 'account_exists',
+		userId: account.id
+	};
+}
+
+/**
  * The account is approved, which the welcome promised to say. `verified`: its
  * address is confirmed, so signing in works right away.
  */

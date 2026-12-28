@@ -8,6 +8,7 @@
 import { getEnv } from '#lib/tools/get-env.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { sent_emails } from '#lib/server/db/schema.ts';
+import { mailboxOf } from './mailbox.ts';
 import { isReservedAddress } from './reserved-address.ts';
 import { htmlToText } from '#lib/utils/html-to-text.ts';
 import { authMailRateLimiter } from '#lib/server/middleware/rate-limit.ts';
@@ -27,6 +28,7 @@ export type EmailType =
 	| 'email_change'
 	| 'welcome'
 	| 'activation'
+	| 'account_exists'
 	| 'admin_notification'
 	| 'invite'
 	| 'purchase_confirmation'
@@ -43,16 +45,9 @@ const COUNTED_PER_RECIPIENT: ReadonlySet<EmailType | undefined> = new Set<EmailT
 	'password_reset',
 	'verification',
 	'email_change',
-	'welcome'
+	'welcome',
+	'account_exists'
 ]);
-
-/** One mailbox, however its address was written: `Name+tag@` arrives at `name@`. */
-function mailbox(address: string): string {
-	return address
-		.trim()
-		.toLowerCase()
-		.replace(/\+[^@]*(?=@)/, '');
-}
 
 /**
  * A mail as the log may have it: its kind and whose it is. The recipient and
@@ -100,7 +95,7 @@ export async function sendEmail(options: {
 
 	if (
 		COUNTED_PER_RECIPIENT.has(options.type) &&
-		!(await authMailRateLimiter.consumeKey(`${options.type}:${mailbox(options.to)}`))
+		!(await authMailRateLimiter.consumeKey(`${options.type}:${mailboxOf(options.to)}`))
 	) {
 		console.warn(`[email] Not sending a ${logLabel(options)}: too many to this address`);
 		await logEmail(options, 'skipped', 'Too many mails of this kind to this address');

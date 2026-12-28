@@ -1,8 +1,5 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
-import { dbDirect as db } from '#lib/server/db/index.ts';
-import { eq } from 'drizzle-orm';
-import { users } from '#lib/server/db/schema.ts';
 import {
 	acceptDeviceInvite,
 	claimDeviceInvite,
@@ -12,6 +9,7 @@ import {
 } from '#lib/server/device-shares.ts';
 import { createOrLinkAccount } from '#lib/server/auth/invite-account.ts';
 import { isDisposableEmail } from '#lib/server/auth/disposable-email.ts';
+import { claimMailbox, domainRefusal } from '#lib/server/auth/signup-gate.ts';
 import { registrationOpen } from '#lib/server/auth/registration.ts';
 import { inviteSignupRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 import { acceptedTermsField, recordTermsAcceptance } from '#lib/server/legal/record.ts';
@@ -102,14 +100,18 @@ export const actions: Actions = {
 		// SECURITY: never re-key an existing account from a device invite — the
 		// email here is supplied by whoever opened the link, so re-keying would be
 		// account takeover. Existing users must log in and accept while signed in.
-		const existing = await db.query.users.findFirst({
-			where: eq(users.email, email),
-			columns: { id: true }
-		});
-		if (existing) {
+		//
+		// Nor a second account for one mailbox, or more a day than a mail domain
+		// has: any account can mint invites, so this would be the way around both
+		// (SEC-025).
+		const crowded = await domainRefusal(email);
+		if (crowded) return fail(429, { error: crowded });
+		const mailbox = await claimMailbox(email);
+		if (!mailbox.free) {
 			return fail(400, {
-				error:
-					'An account with that email already exists. Please log in first, then open this link again to accept.'
+				error: mailbox.holder
+					? 'This mailbox already has an account. Please log in first, then open this link again to accept.'
+					: 'An account is being made for this mailbox already. Please try again in a minute.'
 			});
 		}
 

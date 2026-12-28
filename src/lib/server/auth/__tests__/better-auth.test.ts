@@ -14,7 +14,9 @@ const mocks = vi.hoisted(() => ({
 	sendEmail: vi.fn(),
 	terms: '2026-01-01' as string | null,
 	allow: vi.fn(),
-	allowTry: vi.fn()
+	allowTry: vi.fn(),
+	allowDomain: vi.fn(),
+	allowMailbox: vi.fn()
 }));
 
 vi.mock('better-auth/adapters/drizzle', async () => {
@@ -40,8 +42,19 @@ vi.mock('#lib/server/contacts.ts', () => ({ claimRequestsFor: async () => undefi
 vi.mock('#lib/server/legal/texts.ts', () => ({ termsVersion: () => mocks.terms }));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	emailChangeRateLimiter: { consumeKey: mocks.allow },
-	passwordTryRateLimiter: { consumeKey: mocks.allowTry }
+	passwordTryRateLimiter: { consumeKey: mocks.allowTry },
+	signupDomainRateLimiter: { consumeKey: mocks.allowDomain },
+	signupMailboxRateLimiter: { consumeKey: mocks.allowMailbox }
 }));
+vi.mock('#lib/server/auth/account-at-mailbox.ts', async () => {
+	const { mailboxOf } = await import('#lib/server/email/mailbox.ts');
+	return {
+		accountAtMailbox: async (address: string, except?: string) =>
+			mocks.store.users.find(
+				(u) => u.id !== except && mailboxOf(u.email as string) === mailboxOf(address)
+			) ?? null
+	};
+});
 
 mocks.env.SJS_AUTH_SECRET = 'a-secret-for-tests-that-is-long-enough';
 mocks.env.SJS_APP_URL_HOST = 'http://localhost:5173';
@@ -96,6 +109,8 @@ beforeEach(() => {
 	mocks.sendEmail.mockReset().mockResolvedValue({});
 	mocks.allow.mockReset().mockResolvedValue(true);
 	mocks.allowTry.mockReset().mockResolvedValue(true);
+	mocks.allowDomain.mockReset().mockResolvedValue(true);
+	mocks.allowMailbox.mockReset().mockResolvedValue(true);
 });
 
 describe('changing the address of an account', () => {
@@ -157,6 +172,96 @@ describe('changing the address of an account', () => {
 	});
 });
 
+describe('one account per mailbox', () => {
+	const emails = () => mocks.store.users.map((u) => u.email);
+
+	it('makes no second one for a tag, answers as for a taken address, and mails the mailbox', async () => {
+		await signUp('alex@acme.io');
+		await vi.waitFor(() => expect(mailTypes()).toHaveLength(3));
+		mocks.sendEmail.mockClear();
+
+		const taken = await signUp('alex@acme.io');
+		const alias = await signUp('Alex+two@acme.io');
+
+		expect([taken.status, alias.status]).toEqual([200, 200]);
+		const [a, b] = [await taken.json(), await alias.json()];
+		expect(Object.keys(b.user).sort()).toEqual(Object.keys(a.user).sort());
+		expect(b.user.email).toBe('alex+two@acme.io');
+		expect(emails()).toEqual(['alex@acme.io']);
+		expect(mocks.store.accounts).toHaveLength(1);
+		await vi.waitFor(() => expect(mailTypes()).toEqual(['account_exists', 'account_exists']));
+		const [, [mail]] = mocks.sendEmail.mock.calls;
+		expect(mail.to).toBe('alex+two@acme.io');
+		expect(mail.html).toContain('alex@acme.io');
+	});
+
+	it('makes one of two that are asked for at the same moment', async () => {
+		mocks.allowMailbox.mockResolvedValueOnce(true).mockResolvedValue(false);
+		const answers = await Promise.all([signUp('alex+1@acme.io'), signUp('alex+2@acme.io')]);
+		expect(answers.map((r) => r.status)).toEqual([200, 200]);
+		expect(mocks.store.users).toHaveLength(1);
+		expect(mocks.allowMailbox).toHaveBeenCalledWith('alex@acme.io');
+	});
+
+	it('does not hold for the accounts our own code makes', async () => {
+		await signUp('alex@acme.io');
+		await auth.api.signUpEmail({
+			body: { email: 'alex+invited@acme.io', password: PASSWORD, name: 'Alex' }
+		});
+		expect(emails()).toEqual(['alex@acme.io', 'alex+invited@acme.io']);
+	});
+
+	it('moves no account to a mailbox another one has, and says nothing of it', async () => {
+		await signUp('sam@acme.io');
+		const cookie = await signedIn();
+		mocks.sendEmail.mockClear();
+
+		const move = (newEmail: string, currentPassword = PASSWORD) =>
+			post('/change-email', { newEmail, currentPassword }, { cookie });
+		// Not without the password: it sends mail.
+		expect((await move('sam+x@acme.io', 'a guess')).status).toBe(400);
+		expect(mocks.sendEmail).not.toHaveBeenCalled();
+
+		const res = await move('sam+x@acme.io');
+
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ status: true });
+		await vi.waitFor(() => expect(mailTypes()).toEqual(['account_exists']));
+	});
+
+	it('lets an account move within its own mailbox', async () => {
+		const cookie = await signedIn();
+		mocks.sendEmail.mockClear();
+		await post(
+			'/change-email',
+			{ newEmail: 'alex+jobs@acme.io', currentPassword: PASSWORD },
+			{ cookie }
+		);
+		await vi.waitFor(() => expect(mailTypes()).toContain('email_change'));
+	});
+
+	it('refuses past the number a mail domain has for a day', async () => {
+		mocks.allowDomain.mockResolvedValue(false);
+		expect((await signUp('alex@mail.acme.io')).status).toBe(429);
+		expect(mocks.allowDomain).toHaveBeenCalledWith('acme.io');
+		expect(mocks.store.users).toHaveLength(0);
+		// Strangers share a large provider, so nobody uses up its number.
+		expect((await signUp('alex@gmail.com')).status).toBe(200);
+	});
+
+	it('counts a move to a domain as well, since it frees the old mailbox', async () => {
+		const cookie = await signedIn();
+		mocks.allowDomain.mockResolvedValue(false);
+		const res = await post(
+			'/change-email',
+			{ newEmail: 'one@another.io', currentPassword: PASSWORD },
+			{ cookie }
+		);
+		expect(res.status).toBe(429);
+		expect(mocks.allowDomain).toHaveBeenLastCalledWith('another.io');
+	});
+});
+
 describe('the link that changes the address', () => {
 	/** Ask for a change and answer the path of the link that was mailed for it. */
 	async function linkFor(cookie: string): Promise<string> {
@@ -173,6 +278,13 @@ describe('the link that changes the address', () => {
 		const link = await linkFor(await signedIn());
 		expect((await follow(link)).status).toBe(200);
 		expect(mocks.store.users[0].email).toBe('new@acme.io');
+	});
+
+	it('is worth nothing once another account has the mailbox', async () => {
+		const link = await linkFor(await signedIn());
+		await signUp('new+first@acme.io');
+		expect((await follow(link)).status).toBe(401);
+		expect(mocks.store.users[0].email).toBe('alex@acme.io');
 	});
 
 	it('is worth nothing once the password was changed after it', async () => {
