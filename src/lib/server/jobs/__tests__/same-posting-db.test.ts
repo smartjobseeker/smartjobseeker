@@ -154,6 +154,21 @@ describeDb('an import and the jobs it brought in before', () => {
 		]);
 	});
 
+	it('knows a posting that names no company by its address, on any day', async () => {
+		const at = 'https://jobs.example.com/jobs/3266';
+		const first = await importJob({ company: null }, at);
+		await daysAgo(first.id!, 1);
+
+		const again = await importJob({ company: null }, `${at}/`);
+		expect(again).toMatchObject({ id: first.id, created: false });
+		// Retitled, so the title does not find it.
+		const retitled = await importJob({ company: null, title: 'Developer, Full Stack' }, at);
+		expect(retitled.id).toBe(first.id);
+
+		const next = await importJob({ company: null }, 'https://jobs.example.com/jobs/3265');
+		expect(next.created).toBe(true);
+	});
+
 	it('does not score it again for being worded a little differently', async () => {
 		const { id } = await importJob();
 		await q(`INSERT INTO job_matches (job_id, profile_id, score) VALUES ($1, $2, 80)`, [id, ALEX]);
