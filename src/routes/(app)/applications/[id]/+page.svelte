@@ -2,6 +2,10 @@
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import type { ActionData, PageData } from './$types';
 	import { enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { onMount } from 'svelte';
+	import { withoutFlag } from '#lib/url-flag.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faArrowRight,
@@ -137,6 +141,18 @@
 
 	let showDeleteConfirm = $state(false);
 	let showMore = $state(false);
+	// Just made by Start Application on a job (`?started`). Read once and taken
+	// out of the address, so Back or a reload doesn't bring the notice back.
+	let justStarted = $state(false);
+	let startedNoticeClosed = $state(false);
+	onMount(() => {
+		const rest = withoutFlag(page.url, 'started');
+		if (!rest) return;
+		justStarted = true;
+		// The page's own address, already resolved.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
+		goto(rest, { replace: true, reset: false });
+	});
 </script>
 
 {#if form?.error}
@@ -144,6 +160,35 @@
 		<p class="text-sm text-[var(--dash-error)]">{form.error}</p>
 	</div>
 {/if}
+
+<!-- Always on the page, so a screen reader announces the notice when it appears. -->
+<div role="status">
+	{#if justStarted && !startedNoticeClosed}
+		<div
+			class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-[var(--dash-success-light)] p-4"
+		>
+			<p class="flex-1 text-sm text-[var(--dash-success)]">
+				Application started. Didn't mean to? You can delete it.
+			</p>
+			<div class="flex gap-2">
+				<button
+					type="button"
+					onclick={() => (showDeleteConfirm = true)}
+					class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/20"
+				>
+					Delete it
+				</button>
+				<button
+					type="button"
+					onclick={() => (startedNoticeClosed = true)}
+					class="rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
+				>
+					Keep it
+				</button>
+			</div>
+		</div>
+	{/if}
+</div>
 
 <div class="space-y-6 pb-8">
 	<!-- Title -->

@@ -567,7 +567,10 @@ export const actions: Actions = {
 			step: 'Preparing'
 		});
 
-		redirect(302, `/applications/${application.id}`);
+		// `?started` has the page say it was just made and offer to delete it:
+		// the button makes it at once, and someone pressing it to see what it
+		// does had no way back from there.
+		redirect(302, `/applications/${application.id}?started`);
 	},
 
 	rematchJob: async ({ locals, cookies, params }) => {
