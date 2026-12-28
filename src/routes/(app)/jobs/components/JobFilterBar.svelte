@@ -65,6 +65,7 @@
 						filters.openDropdown = null;
 					}}
 					placeholder="Search..."
+					aria-label="Search jobs"
 					class="w-full rounded-l-md border border-[var(--dash-border)] bg-[var(--dash-bg)] py-1.5 pr-7 pl-7 text-xs text-[var(--dash-text)] placeholder-[var(--dash-text-muted)] focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 				/>
 				{#if filters.searchInput}
