@@ -26,7 +26,7 @@ describe('removeReplacedTurn', () => {
 	const remove = () => removeReplacedTurn(POST, { replaceVersionId: 5, lastShownId: 8 });
 
 	it('removes up to what the page showed', async () => {
-		trimVersionsFrom.mockResolvedValue({ existed: true });
+		trimVersionsFrom.mockResolvedValue({ existed: true, trail: { kept: [], removed: [] } });
 		expect(await remove()).toMatchObject({ existed: true });
 		expect(trimVersionsFrom).toHaveBeenCalledWith(VERSIONS, 3, 5, 8);
 	});
@@ -51,7 +51,7 @@ describe('writeInPlaceOf', () => {
 		putVersionsBack.mockReset().mockResolvedValue(7);
 	});
 	const trail = { kept: [], removed: [{ id: 5, content: 'The old one.' }] };
-	const replaced = { trail, leftByAi: false, rewound: null };
+	const replaced = { trail, held: null };
 	const setAiChat = vi.fn(async () => {});
 	const write = (
 		turn: () => Promise<{ success: boolean }>,

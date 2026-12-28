@@ -12,7 +12,7 @@ import { applicationQuestionQuery } from './relevance-queries';
 import { CORE_PROFILE_FIELDS } from './profile-fields';
 import type { ExportedProfileKey } from '#lib/server/profile/export.ts';
 import {
-	keepTextBeforeTurn,
+	ensureBaselineVersion,
 	newestToRevise,
 	QUESTION_VERSIONS,
 	recordVersion
@@ -64,7 +64,7 @@ export async function generateApplicationQuestionAnswer(
 		 * turn's message and the applicant can edit it and regenerate.
 		 */
 		instructions?: string;
-		/** The text on the row is a removed draft this one takes the place of (`trimVersionsFrom`). */
+		/** An AI wrote the text on the row, in a turn this one replaces (`writeInPlaceOf`). */
 		leftByAi?: boolean;
 	}
 ): Promise<{
@@ -212,10 +212,8 @@ export async function generateApplicationQuestionAnswer(
 	try {
 		// Preserve a pre-version-era answer as a baseline before this AI turn, so
 		// the original survives instead of the AI version becoming the only one.
-		await keepTextBeforeTurn(QUESTION_VERSIONS, questionId, question.answer, {
-			leftByAi: opts?.leftByAi,
-			wrote: !!answerText?.trim()
-		});
+		if (!opts?.leftByAi)
+			await ensureBaselineVersion(QUESTION_VERSIONS, questionId, question.answer);
 
 		await db
 			.update(application_questions)

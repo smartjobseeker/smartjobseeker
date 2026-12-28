@@ -20,7 +20,7 @@ import { cheat_sheets } from '#lib/server/db/schema.ts';
 import { createAndGenerateAiChat, instructionsBlock } from './utils';
 import {
 	CHEATSHEET_VERSIONS,
-	keepTextBeforeTurn,
+	ensureBaselineVersion,
 	latestContent,
 	recordVersion
 } from './entity-versions';
@@ -59,7 +59,7 @@ export async function generateProfileCheatSheet(
 	opts?: {
 		mode?: 'generate' | 'advice' | 'review' | 'auto';
 		instructions?: string;
-		/** The text on the row is a removed draft this one takes the place of (`trimVersionsFrom`). */
+		/** An AI wrote the text on the row, in a turn this one replaces (`writeInPlaceOf`). */
 		leftByAi?: boolean;
 	}
 ): Promise<{ success: boolean; message: string; text?: string }> {
@@ -166,10 +166,8 @@ export async function generateProfileCheatSheet(
 
 	try {
 		// Preserve any pre-AI content (normalized to Markdown) as a baseline first.
-		await keepTextBeforeTurn(CHEATSHEET_VERSIONS, cheatSheetId, currentContent, {
-			leftByAi: opts?.leftByAi,
-			wrote: !!sheetContent
-		});
+		if (!opts?.leftByAi)
+			await ensureBaselineVersion(CHEATSHEET_VERSIONS, cheatSheetId, currentContent);
 
 		const commitContent = (mode === 'generate' || mode === 'auto') && sheetContent;
 		await db

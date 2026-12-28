@@ -152,7 +152,6 @@ vi.mock('#lib/server/monitoring/telemetry.ts', () => ({ sendsToLangfuse: () => s
 import {
 	buildConversation,
 	ensureBaselineVersion,
-	keepTextBeforeTurn,
 	LETTER_VERSIONS,
 	QUESTION_VERSIONS,
 	readVersion,
@@ -357,7 +356,6 @@ describe('entity-versions engine', () => {
 				removedSource: 'ai_revision',
 				aiChatId: 88,
 				remainingContent: 'v2',
-				leftByAi: false,
 				trail: { kept: [rows[0]], removed: [rows[1]] }
 			});
 			// The ai_chat lookup filters out rows that carry none — a manual save
@@ -368,20 +366,6 @@ describe('entity-versions engine', () => {
 					and: expect.arrayContaining([{ isNotNull: 'sv.chat' }])
 				})
 			);
-		});
-
-		it.each([
-			[true, ['ai_generation']],
-			[true, ['ai_generation', 'ai_revision']],
-			[false, ['ai_generation', 'manual_edit']],
-			[false, []]
-		])('says %s to the row holding only what an AI wrote, after %j', async (left, sources) => {
-			mockLimit.mockResolvedValueOnce([{ id: 12, source: 'ai_generation' }]); // target
-			mockOrderByRows.mockResolvedValueOnce(
-				sources.map((source, i) => ({ id: 12 + i, content: 'A text', source }))
-			);
-			const res = await trimVersionsFrom(STORY_VERSIONS, 4, 12, 14);
-			expect(res).toMatchObject({ remainingContent: null, leftByAi: left });
 		});
 
 		it('reports a missing target without deleting anything', async () => {
@@ -752,31 +736,6 @@ describe('entity-versions engine', () => {
 		] as const)('for %s', async (_, mode, lastSource, expected) => {
 			mockLimit.mockResolvedValue([{ source: lastSource, content: 'The newest' }]);
 			expect(await reviewedContent(STORY_VERSIONS, 4, mode)).toBe(expected);
-		});
-	});
-
-	describe('keepTextBeforeTurn', () => {
-		const inserted = () => mockInsertValues.mock.calls.map(([row]) => row);
-
-		it('makes a removed draft the AI’s version again when the turn wrote nothing', async () => {
-			await keepTextBeforeTurn(STORY_VERSIONS, 4, 'The draft.', { leftByAi: true, wrote: false });
-			expect(inserted()).toEqual([
-				expect.objectContaining({ story: 4, content: 'The draft.', source: 'ai_generation' })
-			]);
-		});
-
-		it('leaves it out when a new draft takes its place, or something was saved meanwhile', async () => {
-			await keepTextBeforeTurn(STORY_VERSIONS, 4, 'The draft.', { leftByAi: true, wrote: true });
-			mockLimit.mockResolvedValueOnce([{ content: 'Typed meanwhile.' }]);
-			await keepTextBeforeTurn(STORY_VERSIONS, 4, 'The draft.', { leftByAi: true, wrote: false });
-			expect(inserted()).toEqual([]);
-		});
-
-		it('keeps any other text as the applicant’s own', async () => {
-			await keepTextBeforeTurn(STORY_VERSIONS, 4, 'Typed.', { wrote: true });
-			expect(inserted()).toEqual([
-				expect.objectContaining({ story: 4, content: 'Typed.', source: 'manual_edit' })
-			]);
 		});
 	});
 

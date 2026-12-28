@@ -15,7 +15,7 @@ import { eq } from 'drizzle-orm';
 import { project_stories } from '#lib/server/db/schema.ts';
 import { createAndGenerateAiChat, instructionsBlock } from './utils';
 import {
-	keepTextBeforeTurn,
+	ensureBaselineVersion,
 	latestContent,
 	recordVersion,
 	STORY_VERSIONS
@@ -67,7 +67,7 @@ export async function generateProfileStory(
 	opts?: {
 		mode?: 'generate' | 'advice' | 'review' | 'auto';
 		instructions?: string;
-		/** The text on the row is a removed draft this one takes the place of (`trimVersionsFrom`). */
+		/** An AI wrote the text on the row, in a turn this one replaces (`writeInPlaceOf`). */
 		leftByAi?: boolean;
 	}
 ): Promise<{ success: boolean; message: string; text?: string }> {
@@ -183,10 +183,7 @@ export async function generateProfileStory(
 
 	try {
 		// Preserve any pre-AI manual STAR content as a baseline version first.
-		await keepTextBeforeTurn(STORY_VERSIONS, storyId, currentStar, {
-			leftByAi: opts?.leftByAi,
-			wrote: !!storyMarkdown
-		});
+		if (!opts?.leftByAi) await ensureBaselineVersion(STORY_VERSIONS, storyId, currentStar);
 
 		const commitColumns = (mode === 'generate' || mode === 'auto') && storyMarkdown;
 		await db

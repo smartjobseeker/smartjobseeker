@@ -17,7 +17,12 @@ import { db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { posts } from '#lib/server/db/schema.ts';
 import { createAndGenerateAiChat, instructionsBlock } from './utils';
-import { POST_VERSIONS, keepTextBeforeTurn, latestContent, recordVersion } from './entity-versions';
+import {
+	POST_VERSIONS,
+	ensureBaselineVersion,
+	latestContent,
+	recordVersion
+} from './entity-versions';
 import type { GenerationContextOption } from './generation-context';
 import { CORE_PROFILE_FIELDS } from './profile-fields';
 import { buildPostContext, buildSourceMaterial } from './text-about';
@@ -45,7 +50,7 @@ export async function generateProfilePost(
 	opts?: {
 		mode?: 'generate' | 'advice' | 'review' | 'auto';
 		instructions?: string;
-		/** The text on the row is a removed draft this one takes the place of (`trimVersionsFrom`). */
+		/** An AI wrote the text on the row, in a turn this one replaces (`writeInPlaceOf`). */
 		leftByAi?: boolean;
 	}
 ): Promise<{ success: boolean; message: string; text?: string }> {
@@ -132,10 +137,7 @@ export async function generateProfilePost(
 	}
 
 	try {
-		await keepTextBeforeTurn(POST_VERSIONS, postId, currentContent, {
-			leftByAi: opts?.leftByAi,
-			wrote: !!postText
-		});
+		if (!opts?.leftByAi) await ensureBaselineVersion(POST_VERSIONS, postId, currentContent);
 		const commit = mode !== 'review' && mode !== 'advice' && postText;
 		await db
 			.update(posts)

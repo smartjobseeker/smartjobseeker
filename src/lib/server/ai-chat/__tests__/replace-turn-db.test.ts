@@ -18,11 +18,15 @@ vi.unmock('#lib/tools/get-env.ts');
 
 // The model. What it answers is each case's own.
 const answer = vi.hoisted(() => ({ value: null as string | null }));
+/** What the model was given. */
+const asked = vi.hoisted(() => vi.fn());
 vi.mock('../create-followup', () => ({
-	createFollowupAiChat: async () =>
-		answer.value === null
+	createFollowupAiChat: async (...given: unknown[]) => {
+		asked(JSON.stringify(given));
+		return answer.value === null
 			? { success: false, message: 'The model is down' }
-			: { success: true, message: 'ok', aiChat: { id: 3, response: answer.value } }
+			: { success: true, message: 'ok', aiChat: { id: 3, response: answer.value } };
+	}
 }));
 
 const SCRATCH = 'sjs_test_replace_turn';
@@ -99,12 +103,17 @@ const text = async (kind: Kind, id: number) => {
 };
 
 /** What the followup route of each kind does with a changed message. */
-async function sendAgain(kind: Kind, id: number, replaceVersionId: number) {
+async function sendAgain(
+	kind: Kind,
+	id: number,
+	replaceVersionId: number,
+	lastShownId = replaceVersionId
+) {
 	const of = { kind, id, profileId: PROFILE };
 	const setAiChat = (aiChatId: number | null) => setTextThread(kind, id, aiChatId);
 	const { replaced, aiChatId } = await turns.removeReplacedTurn(of, {
 		replaceVersionId,
-		lastShownId: replaceVersionId
+		lastShownId
 	});
 	await setAiChat(aiChatId);
 	const followups = {
@@ -119,7 +128,7 @@ async function sendAgain(kind: Kind, id: number, replaceVersionId: number) {
 	};
 	const followup = await followups[kind]();
 	return await turns.writeInPlaceOf(of, replaced, setAiChat, () =>
-		followup(id, 'Another message', true, true, 'feedback', replaced.leftByAi)
+		followup(id, 'Another message', true, true, 'feedback', replaced)
 	);
 }
 
@@ -147,6 +156,7 @@ describeDb('a changed message sent again', () => {
 
 	beforeEach(() => {
 		answer.value = ADVICE;
+		asked.mockClear();
 	});
 
 	afterAll(async () => {
@@ -170,8 +180,8 @@ describeDb('a changed message sent again', () => {
 			expect(await sendAgain(kind, id, draft)).toMatchObject({ success: true });
 			expect(await text(kind, id)).toBe('The draft.');
 			expect(await trail(kind, id)).toEqual([
-				{ content: expect.stringContaining('The draft.'), source: 'ai_generation' },
 				{ content: null, source: 'ai_advice' },
+				{ content: expect.stringContaining('The draft.'), source: 'ai_generation' },
 				{ content: null, source: 'ai_advice' }
 			]);
 		});
@@ -191,31 +201,114 @@ describeDb('a changed message sent again', () => {
 		});
 	});
 
-	describe.each(WITHOUT_MARKS)('on a %s with an older version', (kind) => {
+	describe.each(WITHOUT_MARKS)('on a %s with older versions', (kind) => {
+		const LINES = 'The second.\nOf two lines.';
 		let id: number;
 		let second: number;
 		beforeEach(async () => {
-			id = await make(kind, 'The second.');
+			id = await make(kind, LINES);
 			await version(kind, id, 'The first.', 'manual_edit', 1);
-			second = await version(kind, id, 'The second.', 'ai_revision', 2);
+			await version(kind, id, 'Never picked.', 'ai_review', 1);
+			second = await version(kind, id, LINES, 'ai_revision', 2);
 		});
+		const put = (value: string) =>
+			client.query(`UPDATE ${KINDS[kind].table} SET ${KINDS[kind].column} = $1 WHERE id = $2`, [
+				value,
+				id
+			]);
+		const sources = async () => (await trail(kind, id)).map((v) => v.source);
 
-		it('goes back to that version when only advice comes back', async () => {
+		it('keeps the text in use, as the version it was, when only advice comes back', async () => {
 			await sendAgain(kind, id, second);
-			expect(await text(kind, id)).toBe('The first.');
+			expect(await text(kind, id)).toBe(LINES);
+			expect(await sources()).toEqual(['manual_edit', 'ai_review', 'ai_revision', 'ai_advice']);
+			const { rows } = await client.query(
+				`SELECT content, user_request, ai_chat FROM ${KINDS[kind].trail} WHERE id = $1`,
+				[second]
+			);
+			expect(rows).toEqual([{ content: as(kind, LINES), user_request: null, ai_chat: null }]);
 		});
 
-		it('has the removed text back when the model fails', async () => {
+		it('knows it with the line endings a form sends', async () => {
+			await put(LINES.replace('\n', '\r\n'));
+			await sendAgain(kind, id, second);
+			expect(await sources()).toEqual(['manual_edit', 'ai_review', 'ai_revision', 'ai_advice']);
+		});
+
+		it('asks about the text from before the removed turn', async () => {
+			await sendAgain(kind, id, second);
+			expect(asked.mock.calls[0][0]).toMatch(/"current(Post|Sheet|Star)":"[^"]*The first\./);
+			expect(asked.mock.calls[0][0]).not.toContain('The second.');
+		});
+
+		it('leaves it out when a new text comes back', async () => {
+			answer.value = NEW_TEXT;
+			await sendAgain(kind, id, second);
+			expect(await sources()).toEqual(['manual_edit', 'ai_review', 'ai_revision']);
+			expect(JSON.stringify(await trail(kind, id))).not.toContain('The second.');
+		});
+
+		it('has the removed version back when the model fails', async () => {
+			const before = await trail(kind, id);
 			answer.value = null;
 			await sendAgain(kind, id, second);
-			expect(await text(kind, id)).toBe('The second.');
+			expect(await text(kind, id)).toBe(LINES);
+			expect(await trail(kind, id)).toEqual(before);
 		});
 
 		it('leaves a text that is not one of the removed versions', async () => {
-			const { table, column } = KINDS[kind];
-			await client.query(`UPDATE ${table} SET ${column} = 'Picked earlier.' WHERE id = $1`, [id]);
+			await put('Picked earlier.');
 			await sendAgain(kind, id, second);
 			expect(await text(kind, id)).toBe('Picked earlier.');
+			expect(await sources()).toEqual(['manual_edit', 'ai_review', 'ai_advice']);
 		});
+	});
+
+	it.each(ALL)(
+		'keeps whose text it was on a %s with an edit of one’s own before it',
+		async (kind) => {
+			const id = await make(kind, 'In use.');
+			await version(kind, id, null, 'ai_advice', 1);
+			const draft = await version(kind, id, 'The draft.', 'ai_generation', 2);
+			await version(kind, id, 'My own.', 'manual_edit', null);
+			const last = await version(kind, id, 'In use.', 'ai_revision', 2);
+			await sendAgain(kind, id, draft, last);
+			expect((await trail(kind, id)).map((v) => v.source)).toEqual([
+				'ai_advice',
+				'ai_revision',
+				'ai_advice'
+			]);
+		}
+	);
+
+	it.each(ALL)('keeps an own text on a %s, also when a new one comes back', async (kind) => {
+		answer.value = NEW_TEXT;
+		const id = await make(kind, 'My own.');
+		await version(kind, id, null, 'ai_advice', 1);
+		const draft = await version(kind, id, 'The draft.', 'ai_generation', 2);
+		const last = await version(kind, id, 'My own.', 'manual_edit', null);
+		await sendAgain(kind, id, draft, last);
+		expect((await trail(kind, id)).map((v) => v.source).sort()).toEqual([
+			'ai_advice',
+			'ai_revision',
+			'manual_edit'
+		]);
+	});
+
+	it('keeps the text in use of a cheat sheet on an application, which a new one waits beside', async () => {
+		answer.value = NEW_TEXT;
+		const id = await make('letter', 'The draft.');
+		await client.query(`UPDATE application_letters SET letter_type = 'cheat_sheet' WHERE id = $1`, [
+			id
+		]);
+		await version('letter', id, null, 'ai_advice', 1);
+		const draft = await version('letter', id, 'The draft.', 'ai_generation', 2);
+		await sendAgain('letter', id, draft);
+		expect(await text('letter', id)).toBe('The draft.');
+		expect(await trail('letter', id)).toEqual([
+			{ content: null, source: 'ai_advice' },
+			{ content: 'The draft.', source: 'ai_generation' },
+			{ content: 'A new draft.', source: 'ai_revision' }
+		]);
 	});
 });

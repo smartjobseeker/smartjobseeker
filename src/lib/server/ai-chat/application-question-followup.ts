@@ -18,6 +18,7 @@ import {
 	type FollowupMode,
 	type FollowupResult
 } from './entity-followup';
+import type { TextLeft } from './replace-turn';
 import type { GenerationContextOption } from './generation-context';
 import { buildConversationMessages } from './conversation-messages';
 import {
@@ -64,8 +65,8 @@ export async function createApplicationQuestionFollowup(
 	includeOriginalContext?: boolean,
 	updateContent?: boolean,
 	mode?: FollowupMode,
-	/** The text on the row is a removed draft (`trimVersionsFrom`), so not the applicant's own. */
-	leftByAi = false
+	/** The text on the row, when this turn replaces the one that wrote it (`writeInPlaceOf`). */
+	left: TextLeft = {}
 ): Promise<FollowupResult> {
 	const message = applicantMessage(followupRequest, mode);
 	// For review or answer-revision mode, look up the question + job context.
@@ -89,7 +90,7 @@ export async function createApplicationQuestionFollowup(
 		if (questionRecord) {
 			// Preserve a pre-version-era answer as a baseline before this followup
 			// records its own version, so the user's original survives.
-			if (!leftByAi)
+			if (!left.leftByAi)
 				await ensureBaselineVersion(QUESTION_VERSIONS, questionId, questionRecord.answer);
 
 			// The job, what has already happened on the application, and the files on

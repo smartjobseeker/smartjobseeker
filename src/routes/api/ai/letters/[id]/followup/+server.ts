@@ -98,7 +98,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 						includeOriginalContext,
 						updateContent,
 						mode,
-						replaced?.leftByAi
+						replaced ?? undefined
 					)
 		)
 	);

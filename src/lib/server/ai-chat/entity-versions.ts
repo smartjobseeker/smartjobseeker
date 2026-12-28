@@ -476,15 +476,11 @@ export async function summarizeMarks(
  * It goes before turns that hold no text. A delete takes everything after it, so
  * behind an old advice turn the user's own text would go along with the advice.
  * Call this before recording an AI/manual version on a pre-existing entity.
- *
- * `source` is the applicant, but for a draft whose version was removed and that the
- * row still holds (`writeInPlaceOf`).
  */
 export async function ensureBaselineVersion(
 	vt: VersionBinding,
 	entityId: number,
-	existingContent: string | null,
-	source: 'manual_edit' | 'ai_generation' = 'manual_edit'
+	existingContent: string | null
 ): Promise<void> {
 	if (!existingContent?.trim()) return;
 	const hasOne = async (tx: Pick<typeof db, 'select'>) => {
@@ -496,8 +492,6 @@ export async function ensureBaselineVersion(
 		return existing.length > 0;
 	};
 	if (await hasOne(db)) return;
-	// As `recordVersion` has it: an AI's text that is the text, not yet looked at.
-	const undecided = source !== 'manual_edit' && (await carriesMarks(vt, entityId));
 
 	const added = await db.transaction(async (tx) => {
 		// Two first writes at once would each add a baseline, and each write the turns
@@ -515,8 +509,7 @@ export async function ensureBaselineVersion(
 		const baseline = {
 			[vt.fkName]: entityId,
 			content: existingContent,
-			source,
-			...(undecided ? { undecided } : {})
+			source: 'manual_edit' as const
 		};
 		// A version keeps its id, which a draft or a waiting request can name. A turn
 		// without a text is named by nothing, so those are written again behind this one.
@@ -540,26 +533,6 @@ export async function ensureBaselineVersion(
 		return true;
 	});
 	if (added) await syncLiveText(vt, entityId);
-}
-
-/**
- * Keep what a text says before an AI turn is recorded on it: as the applicant's own
- * when no version holds it yet.
- *
- * `leftByAi` is what a removed draft left on the row (`trimVersionsFrom`). A new
- * draft takes its place. A turn that wrote none, advice or an empty answer, leaves
- * it the text, so it is a version again: the AI's, as it was. Without one the
- * timeline cannot show it, and the next save takes it for the applicant's.
- */
-export async function keepTextBeforeTurn(
-	vt: VersionBinding,
-	entityId: number,
-	text: string | null,
-	turn: { leftByAi?: boolean; wrote: boolean }
-): Promise<void> {
-	if (!turn.leftByAi) return await ensureBaselineVersion(vt, entityId, text);
-	if (turn.wrote || !text?.trim() || (await latestContent(vt, entityId)) !== null) return;
-	await recordVersion(vt, { entityId, content: text, source: 'ai_generation' });
 }
 
 /**
@@ -1001,10 +974,8 @@ export interface TrimmedTrail {
  * Also reports the removed row's `source`: when the trim leaves no thread
  * behind there is nothing to follow up on, and the caller has to restart the
  * same *kind* of turn from scratch (see the followup endpoints' restart path).
- * `leftByAi` says the text still on the row is only what a model wrote in the
- * removed versions, so that restart does not keep it as the applicant's own
- * (`keepTextBeforeTurn`). `trail` is what `putVersionsBack` needs when the turn
- * this makes room for fails.
+ * `trail` is what `putVersionsBack` needs when the turn this makes room for fails,
+ * and says which removed version the row still holds (`removeReplacedTurn`).
  */
 export async function trimVersionsFrom(
 	vt: VersionBinding,
@@ -1016,7 +987,6 @@ export async function trimVersionsFrom(
 	removedSource: VersionSource | null;
 	aiChatId: number | null;
 	remainingContent: string | null;
-	leftByAi: boolean;
 	trail: TrimmedTrail;
 }> {
 	const target = await db
@@ -1030,7 +1000,6 @@ export async function trimVersionsFrom(
 			removedSource: null,
 			aiChatId: null,
 			remainingContent: null,
-			leftByAi: false,
 			trail: { kept: [], removed: [] }
 		};
 	}
@@ -1047,7 +1016,6 @@ export async function trimVersionsFrom(
 		kept: rows.filter((row) => (row.id as number) < fromId),
 		removed: rows.filter((row) => (row.id as number) >= fromId)
 	};
-	const texts = trail.removed.filter((row) => String(row.content ?? '').trim());
 	await db.delete(vt.table).where(fromHere);
 
 	const aiChatId = await latestAiChat(vt, entityId);
@@ -1061,10 +1029,6 @@ export async function trimVersionsFrom(
 		removedSource: (target[0].source as VersionSource) ?? null,
 		aiChatId,
 		remainingContent,
-		leftByAi:
-			remainingContent === null &&
-			texts.length > 0 &&
-			texts.every((version) => version.source !== 'manual_edit'),
 		trail
 	};
 }
