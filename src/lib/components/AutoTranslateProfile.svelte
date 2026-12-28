@@ -30,10 +30,10 @@
 					data.count > 0
 						? `Translated ${data.count} field${data.count === 1 ? '' : 's'}. Switch a field's tab to review.`
 						: 'Nothing to translate — everything is already done.';
-			} else if (res.status === 403) {
-				// Out of usage: the server's message says what to do about it.
+			} else if (res.status === 403 || res.status === 429) {
+				// Out of usage, or too much at once: the server's message says which.
 				const body = await res.json().catch(() => null);
-				message = body?.message ?? 'Not enough usage remaining to translate.';
+				message = body?.message ?? 'This can’t be translated right now. Try again later.';
 			} else {
 				message = 'Translation failed — check the AI provider is configured.';
 			}

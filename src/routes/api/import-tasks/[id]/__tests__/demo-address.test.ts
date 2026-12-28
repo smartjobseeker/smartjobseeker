@@ -28,7 +28,7 @@ vi.mock('#lib/server/db/index.ts', () => {
 		update: () => ({
 			set: (values: Record<string, unknown>) => {
 				saved.push(values);
-				return { where: async () => {} };
+				return { where: () => ({ returning: async () => [{ id: 5 }] }) };
 			}
 		})
 	};

@@ -13,6 +13,7 @@ import { platformUpdateSchema, parseBody } from '#lib/server/validation/api-sche
 import { PLATFORM_DRAFT } from '#lib/job-platforms/taxonomy.ts';
 import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { LOGIN_PAGE_URL_MAX } from '#lib/import-tasks/custom-site.ts';
+import { ownDraft } from '#lib/server/job-platforms/own-draft.ts';
 
 /**
  * PATCH /api/platforms/[id]
@@ -48,6 +49,10 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
 	const user = requireAuth(locals);
 	if (isDemoAccount(user)) throw error(403, DEMO_ADDRESS_REFUSED);
 	const platformId = parseIntParam(params.id, 'platform');
+
+	// Before anything is asked of the row: a body can be held back for minutes, and
+	// the answers below would be from before an admin published the site (SEC-066).
+	const data = parseBody(platformUpdateSchema, await request.json());
 
 	const platform = await db.query.job_platforms.findFirst({
 		where: eq(job_platforms.id, platformId)
@@ -89,8 +94,6 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
 		}
 	}
 
-	const data = parseBody(platformUpdateSchema, await request.json());
-
 	if (data.login_page_url) {
 		if (data.login_page_url.length > LOGIN_PAGE_URL_MAX) {
 			throw error(
@@ -104,10 +107,14 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
 		}
 	}
 
-	await db
+	const changed = await db
 		.update(job_platforms)
 		.set({ ...data, date_updated: new Date() })
-		.where(eq(job_platforms.id, platformId));
+		.where(isStaff ? eq(job_platforms.id, platformId) : ownDraft(platformId, user.id))
+		.returning({ id: job_platforms.id });
+	if (changed.length === 0) {
+		throw error(403, 'This site is published now, so only an admin can change its sign-in page');
+	}
 
 	return json({ ok: true });
 };

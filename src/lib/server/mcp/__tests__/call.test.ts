@@ -457,6 +457,7 @@ vi.mock('#lib/server/db/index.ts', () => ({
 }));
 
 const { callTool, readTool } = await import('../call');
+const { TooManyWaiting } = await import('../requests');
 
 const KEY = {
 	keyId: 3,
@@ -1662,15 +1663,15 @@ describe('tier 2 — nothing is written', () => {
 	});
 
 	it('takes no more requests once a hundred wait', async () => {
-		countRequests.mockResolvedValue(100);
+		createRequest.mockRejectedValue(new TooManyWaiting());
 		const result = await callTool(
 			'add_language',
 			{ profile_id: 12, 'language.name': 'Spanish', rationale: 'They said so.' },
 			withScope('propose')
 		);
+		expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ maxWaiting: 100 }));
 		expect(result.isError).toBe(true);
 		expect(result.content[0].text).toContain('/data/ai-changes');
-		expect(createRequest).not.toHaveBeenCalled();
 	});
 });
 

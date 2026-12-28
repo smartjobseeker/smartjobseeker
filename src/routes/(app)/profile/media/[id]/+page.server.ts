@@ -183,7 +183,11 @@ export const actions: Actions = {
 			height: preset.height,
 			format: chooseFormat(preset.formats, item.has_alpha)
 		});
-		await ensureRendered(renditionId);
+		if (!(await ensureRendered(renditionId))) {
+			return fail(409, {
+				error: 'This cut could not be made. Remove pictures you no longer use and try again.'
+			});
+		}
 		await pruneSupersededCrops(item.id, preset.id, renditionId);
 		return { saved: preset.id };
 	},

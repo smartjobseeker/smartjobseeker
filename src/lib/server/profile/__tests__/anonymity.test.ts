@@ -28,6 +28,7 @@ const {
 	isAnonymousVersion,
 	isOwnBusiness,
 	leadsToApplicant,
+	keepsMoreBack,
 	versionAnonymity,
 	writingAnonymity
 } = await import('../anonymity');
@@ -319,10 +320,31 @@ describe('versionAnonymity', () => {
 			]
 		};
 		expect([...(await versionAnonymity(1))]).toEqual([
-			[5, { slug: 'named', anonymous: false }],
-			[6, { slug: 'blind', anonymous: true }],
-			[7, { slug: 'built-on', anonymous: true }]
+			[5, { slug: 'named', anonymous: false, hidden: ['nationality'] }],
+			[6, { slug: 'blind', anonymous: true, hidden: ['nationality'] }],
+			[7, { slug: 'built-on', anonymous: true, hidden: ['nationality'] }]
 		]);
+	});
+
+	it('names what a version keeps back, through one it builds on too', async () => {
+		dbMock.query.profile_versions = {
+			findMany: async () => [
+				{ id: 5, slug: 'base', toggles: ['hide:phone', 'nationality'], extension_links: [] },
+				{ id: 7, slug: 'on', toggles: ['hide:email'], extension_links: [{ extended_id: 5 }] }
+			]
+		};
+		const versions = await versionAnonymity(1);
+		expect(versions.get(5)?.hidden).toEqual(['hide:phone']);
+		expect(versions.get(7)?.hidden.sort()).toEqual(['hide:email', 'hide:phone']);
+	});
+
+	it('knows when a stored document shows more than the version does now', () => {
+		const version = (hidden: string[], anonymous = false) => ({ slug: 'cv', anonymous, hidden });
+		expect(keepsMoreBack(version([]), version(['hide:phone']))).toBe(true);
+		expect(keepsMoreBack(version(['hide:phone']), version([]))).toBe(false);
+		expect(keepsMoreBack(version(['hide:phone']), version(['hide:phone']))).toBe(false);
+		expect(keepsMoreBack(version([]), version([], true))).toBe(true);
+		expect(keepsMoreBack(version([], true), version([]))).toBe(false);
 	});
 });
 

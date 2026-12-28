@@ -98,7 +98,9 @@ vi.mock('#lib/server/profile/generate-version-pdfs.ts', () => ({
 }));
 
 const mockAnonymity = vi.fn();
-vi.mock('#lib/server/profile/anonymity.ts', () => ({
+vi.mock('#lib/server/profile/anonymity.ts', async (original) => ({
+	keepsMoreBack: (await original<typeof import('#lib/server/profile/anonymity.ts')>())
+		.keepsMoreBack,
 	holdVersions: vi.fn(),
 	versionAnonymity: (...a: unknown[]) => mockAnonymity(...a),
 	anonymousThrough: vi.fn()
@@ -280,16 +282,21 @@ describe('library version editor', () => {
 		const styled = { slug: 'frontend', template: 'acme', locale: 'nl' };
 		const child = { slug: 'frontend-eu', template: null, locale: null };
 		/** Whether 7 and 8, built on it, are anonymous before the save and after. */
-		const anonymity = (before: boolean, after: boolean, oldSlug = 'frontend') => {
-			const state = (anonymous: boolean, slug: string) =>
+		const anonymity = (
+			before: boolean,
+			after: boolean,
+			oldSlug = 'frontend',
+			hiddenAfter: string[] = []
+		) => {
+			const state = (anonymous: boolean, slug: string, hidden: string[] = []) =>
 				new Map([
-					[7, { slug, anonymous }],
-					[8, { slug: 'frontend-eu', anonymous }],
-					[9, { slug: 'backend', anonymous: false }]
+					[7, { slug, anonymous, hidden }],
+					[8, { slug: 'frontend-eu', anonymous, hidden }],
+					[9, { slug: 'backend', anonymous: false, hidden: [] }]
 				]);
 			mockAnonymity
 				.mockResolvedValueOnce(state(before, oldSlug))
-				.mockResolvedValueOnce(state(after, 'frontend'));
+				.mockResolvedValueOnce(state(after, 'frontend', hiddenAfter));
 			mockStoredPdfs.mockResolvedValue([plain, styled, child]);
 		};
 		const save = () =>
@@ -365,6 +372,18 @@ describe('library version editor', () => {
 			await save();
 			expect(mockRemoveStoredPdfs).toHaveBeenCalledWith(12, []);
 			await vi.waitFor(() => expect(mockPrintAgain).toHaveBeenCalledWith(12, [styled, child]));
+		});
+
+		it('takes down the ones that show a detail it hides now, and makes them again', async () => {
+			credits = 0;
+			anonymity(false, false, 'frontend', ['hide:phone']);
+			await save();
+			expect(mockRemoveStoredPdfs.mock.calls[0][1]).toEqual(
+				expect.arrayContaining(['frontend', 'frontend-eu'])
+			);
+			await vi.waitFor(() =>
+				expect(mockPrintAgain).toHaveBeenCalledWith(12, [plain, styled, child])
+			);
 		});
 
 		it('leaves the stored PDFs alone when nothing changed', async () => {

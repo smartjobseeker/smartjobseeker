@@ -1,6 +1,7 @@
 /**
  * Storing documents within what the plan takes, one store at a time per account.
  */
+import { createSlots } from '#lib/server/utils/slots.ts';
 import { dbDirect, inDirectTransaction } from '#lib/server/db/index.ts';
 import { requireDocumentQuota } from '#lib/server/billing/require-document-quota.ts';
 import { lockStorageBudget } from '#lib/server/uploads/storage-room.ts';
@@ -26,3 +27,9 @@ export function withDocumentRoom<T>(
 		return store();
 	});
 }
+
+/**
+ * Uploads whose text is being unpacked and stored. One can hold as much text as
+ * the plan has room for, so only two are in memory at once (SEC-008).
+ */
+export const unpackSlots = createSlots(2);

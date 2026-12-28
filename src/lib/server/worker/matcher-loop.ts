@@ -52,6 +52,7 @@ import { getRedisClient } from '#lib/server/queue/redis.ts';
 import type { MatchJobData, MatchJobResult } from '#lib/server/queue/match-queue.ts';
 import { recommendationOf } from '#lib/match-recommendation.ts';
 import { laneCount } from './lanes.ts';
+import { noteUnscorable, unscorableJobIds, wasBilled } from './unscorable-jobs.ts';
 import {
 	benchedJobIds,
 	clearJobFailure,
@@ -513,7 +514,9 @@ async function runMatcherCycle(
 			}
 		}
 
-		const benched = benchedJobIds(backoff, Date.now());
+		const benched = [
+			...new Set([...benchedJobIds(backoff, Date.now()), ...(await unscorableJobIds(profileId))])
+		];
 		const unmatchedJobs = await getUnmatchedJobs(
 			profileId,
 			config,
@@ -634,6 +637,7 @@ async function runMatcherCycle(
 						break;
 					}
 
+					if (wasBilled(error)) await noteUnscorable(profileId, job.id);
 					if (recordJobFailure(backoff, job.id, Date.now())) {
 						console.warn(
 							`⏭️  [Matcher] Job #${job.id} failed ${MAX_JOB_ATTEMPTS}x — leaving it out of the next batches`

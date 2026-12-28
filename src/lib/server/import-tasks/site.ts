@@ -7,6 +7,7 @@ import { PLATFORM_DRAFT } from '#lib/job-platforms/taxonomy.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { job_platforms } from '#lib/server/db/schema.ts';
 import { platformOpenTo } from '#lib/server/job-platforms/access.ts';
+import { ownDraft } from '#lib/server/job-platforms/own-draft.ts';
 
 export interface ResolvedSite {
 	id: number;
@@ -78,7 +79,7 @@ export async function resolveSite(
 			await db
 				.update(job_platforms)
 				.set({ login_page_url: loginPageUrl })
-				.where(eq(job_platforms.id, id));
+				.where(ownDraft(id, createdByUserId));
 		}
 		return {
 			id: row.id,
@@ -145,7 +146,7 @@ export async function resolveSite(
 			fill.login_page_url = loginPageUrl;
 		}
 		if (Object.keys(fill).length > 0) {
-			await db.update(job_platforms).set(fill).where(eq(job_platforms.id, existing.id));
+			await db.update(job_platforms).set(fill).where(ownDraft(existing.id, createdByUserId));
 		}
 		return {
 			id: existing.id,

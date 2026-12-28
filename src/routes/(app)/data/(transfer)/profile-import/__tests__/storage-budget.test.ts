@@ -46,13 +46,13 @@ vi.mock('#lib/server/export/index.ts', () => ({
 
 import { actions } from '../+page.server';
 
-async function restore(importMode: 'overwrite' | 'new') {
+async function restore(importMode: 'overwrite' | 'new', user = 'user-1') {
 	const form = new FormData();
 	form.set('file', new File(['zip'], 'archive.zip', { type: 'application/zip' }));
 	form.set('importMode', importMode);
 	try {
 		return await actions.import({
-			locals: { user: { id: 'user-1' } },
+			locals: { user: { id: user } },
 			cookies: {},
 			request: { formData: async () => form }
 		} as never);
@@ -106,7 +106,7 @@ describe('how many imports run at once', () => {
 			() => new Promise((_, reject) => fail.push(() => reject(new Error('no'))))
 		);
 		vi.spyOn(console, 'error').mockImplementation(() => {});
-		const all = [restore('new'), restore('new'), restore('new')];
+		const all = ['user-1', 'user-2', 'user-3'].map((user) => restore('new', user));
 		await vi.waitFor(() => expect(fail).toHaveLength(2));
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		expect(fail).toHaveLength(2);

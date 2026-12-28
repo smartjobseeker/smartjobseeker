@@ -38,7 +38,7 @@
 			type="number"
 			min="1"
 			max={MAX_JOBS_PER_RUN}
-			placeholder="No limit"
+			placeholder="Default"
 			bind:value={fields.maxJobsInput}
 			onblur={maxJobsField.flush}
 			autocomplete="off"

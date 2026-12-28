@@ -204,11 +204,10 @@ describe('the media library, exported and imported again', () => {
 				preset_id: 'preset'
 			})
 		).toEqual([]);
-		// Originals always, a rendition's bytes when it had been drawn.
+		// The originals only: a rendition is drawn again from one, drawn before or not.
 		expect(files.map((f) => f.archivePath).sort()).toEqual([
 			'media-library/originals/10.png',
-			'media-library/originals/11.png',
-			`media-library/renditions/${uuid(31)}.png`
+			'media-library/originals/11.png'
 		]);
 		expect(library.renditions[0].preset).toEqual({ own: 21 });
 		expect(library.renditions[1].preset).toEqual({ key: 'linkedin-background' });
@@ -243,7 +242,6 @@ describe('the media library, exported and imported again', () => {
 		expect(renditions[0].preset_id).not.toBe(21);
 		// The archive had the first one's bytes, and they are not kept: whatever an
 		// archive calls a rendition is served to anyone and counts toward no budget.
-		expect(library.renditions[0].archivePath).toBeTruthy();
 		expect(renditions.map((r) => r.file_id)).toEqual([null, null]);
 		expect(maps.itemTemplates.get(11)).toEqual({ kind: 'banner', slug: 'linkedin' });
 	});

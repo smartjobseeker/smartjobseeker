@@ -11,17 +11,25 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { profiles, search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
-import { removeWaitingJob } from '#lib/server/queue/scraper-queue.ts';
+import { getActiveJobForSearch, removeWaitingJob } from '#lib/server/queue/scraper-queue.ts';
 import { STOPPED_NO_ACCESS } from './stop-run.ts';
 
-/** False when the task has no run waiting: none at all, or one that has started. */
+/**
+ * False when the task has no run waiting: none at all, or one that has started.
+ *
+ * A run whose job the queue has lost counts as waiting: it can never start, and
+ * until it ends the task can't start another. `bullmq_job_id` tells it from one
+ * whose job is about to be added.
+ */
 export async function cancelWaitingRun(taskId: number, reason: string): Promise<boolean> {
-	if (!(await removeWaitingJob(taskId))) return false;
+	const removed = await removeWaitingJob(taskId);
+	if (!removed && (await getActiveJobForSearch(taskId))) return false;
 
 	const run = await db.query.search_task_runs.findFirst({
 		where: and(eq(search_task_runs.search_task_id, taskId), eq(search_task_runs.status, 'queued')),
 		orderBy: desc(search_task_runs.started_at)
 	});
+	if (!removed && !run?.bullmq_job_id) return false;
 	await endUnstartedRun(run?.id ?? null, taskId, reason);
 	return true;
 }

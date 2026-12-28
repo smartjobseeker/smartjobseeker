@@ -125,7 +125,8 @@ const {
 	requestIdsByEdit,
 	requestPath,
 	requestStanding,
-	requestUrl
+	requestUrl,
+	TooManyWaiting
 } = await import('../requests');
 
 const ACTOR = { profileId: 12, isStaff: false };
@@ -645,7 +646,12 @@ describe('createRequest, with requests already waiting on the entry', () => {
 
 	const ask = (
 		fields: Record<string, unknown>,
-		opts: { capability?: string; asked?: string[]; current?: Record<string, unknown> } = {}
+		opts: {
+			capability?: string;
+			asked?: string[];
+			current?: Record<string, unknown>;
+			maxWaiting?: number;
+		} = {}
 	) =>
 		createRequest({
 			profileId: 12,
@@ -659,7 +665,8 @@ describe('createRequest, with requests already waiting on the entry', () => {
 			),
 			rationale: 'Adjusted as they asked.',
 			asked: opts.asked ?? Object.keys(fields),
-			current: opts.current ?? ENTRY
+			current: opts.current ?? ENTRY,
+			maxWaiting: opts.maxWaiting
 		});
 
 	const waiting = (
@@ -742,6 +749,21 @@ describe('createRequest, with requests already waiting on the entry', () => {
 			'work_experience.summary',
 			'work_experience.title'
 		]);
+	});
+
+	it('refuses one more when the pile is full, and still takes one that replaces another', async () => {
+		// The count is read off the same mocked select as the waiting requests.
+		state.rows = [{ ...waiting(100, { 'match.a': 1, 'match.b': 2 }), value: 100 }];
+		const more = ask({ 'match.a': 3 }, { capability: 'edit_match_config', maxWaiting: 100 });
+		await expect(more).rejects.toBeInstanceOf(TooManyWaiting);
+		expect(state.inserts).toEqual([]);
+
+		state.rows = [{ ...waiting(100, { 'match.a': 1 }), value: 100 }];
+		const instead = await ask(
+			{ 'match.a': 3 },
+			{ capability: 'edit_match_config', maxWaiting: 100 }
+		);
+		expect(instead.replaced).toEqual([100]);
 	});
 
 	it('does not carry a field the new call sent and left as it is', async () => {
