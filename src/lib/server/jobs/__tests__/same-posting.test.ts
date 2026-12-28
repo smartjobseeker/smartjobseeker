@@ -70,13 +70,20 @@ describe('postingAddress', () => {
 		[
 			'https://example.com/acme/34e9f726-4461-4ef7-9724-a0aba8c72a76',
 			'https://example.com/acme/34e9f726-4461-4ef7-9724-a0aba8c72a76'
-		]
+		],
+		[
+			'https://example.com/jobs/producer-4746866.html',
+			'https://example.com/jobs/producer-4746866.html'
+		],
+		['https://example.com/jobs/2026', 'https://example.com/jobs/2026']
 	])('is the address of %s', (url, address) => expect(postingAddress(url)).toBe(address));
 
 	it.each([
 		['https://example.com/jobs'],
 		['https://example.com/jobs?page=1002&salary=50000'],
 		['https://example.com/2026/jobs'],
+		['https://example.com/vacatures-2026'],
+		['https://example.com/jobs/in-10115-berlin'],
 		['https://example.com/jobs/3266#job-1'],
 		// A board whose own id counts, and not the address.
 		['https://www.linkedin.com/jobs/view/4400000002'],
@@ -171,6 +178,17 @@ describe('isOtherPosting', () => {
 	it('tells them apart by the text alone, when no company or id does', () => {
 		const other = job({ source_url: null, company: null, job_description: words('globex') });
 		expect(isOtherPosting(job(), other)).toBe(true);
+	});
+	it('tells them apart by their addresses on a site that names no company', () => {
+		const at = (id: number, text: string) =>
+			job({
+				source_url: `https://jobs.example.com/jobs/${id}`,
+				company: null,
+				office_location: null,
+				job_description: `${words('about us', 40)} ${text}`
+			});
+		expect(isOtherPosting(at(3266, words('first')), at(3265, words('second')))).toBe(true);
+		expect(isOtherPosting(at(3266, words('first')), at(3266, words('second')))).toBe(false);
 	});
 	it('has nothing against a row with no company and no id', () => {
 		expect(
