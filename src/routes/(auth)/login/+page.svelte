@@ -254,6 +254,13 @@
 						Your email address is confirmed. Sign in to continue.
 					</p>
 				</div>
+			{:else if data.invited}
+				<div class="rounded-md bg-[var(--dash-success-light)] p-4" role="status">
+					<p class="text-sm text-[var(--dash-success)]">
+						Your account is set up. Sign in with the password you just chose. If we ask you to
+						confirm your email address first, the link is in your inbox.
+					</p>
+				</div>
 			{/if}
 			{#if step === 'code'}
 				<form class="mt-8 space-y-6" onsubmit={handleCode}>

@@ -21,6 +21,9 @@ export const load: PageServerLoad = async (event) => {
 		// better-auth appends `error` to it when the token was bad.
 		verified: event.url.searchParams.has('verified'),
 		verifyError: event.url.searchParams.get('error'),
+		// An invite was just taken up (`/signup/invite`, `/invite/[token]`): the
+		// account exists and has the password just chosen.
+		invited: event.url.searchParams.has('invited'),
 		// Where someone locked out of two-step sign-in writes to. The support
 		// address only: this page is public, and an operator's own address is
 		// not ours to print on it.
