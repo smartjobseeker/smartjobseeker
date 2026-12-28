@@ -106,6 +106,15 @@ describe('generateVersionPdfs', () => {
 		expect(mocks.close).toHaveBeenCalledOnce();
 	});
 
+	it('prints nothing when a version took the name meanwhile', async () => {
+		mocks.versions = [
+			{ slug: 'another', anonymous: false },
+			{ slug: 'frontend', anonymous: true }
+		];
+		await expect(generateVersionPdfs(12, 'frontend')).rejects.toThrow('was changed');
+		expect(mocks.store).not.toHaveBeenCalled();
+	});
+
 	it('names the file by what the version is once it prints', async () => {
 		mocks.versions = [
 			{ slug: 'frontend', anonymous: false },

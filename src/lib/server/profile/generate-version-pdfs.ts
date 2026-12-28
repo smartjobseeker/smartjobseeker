@@ -159,16 +159,18 @@ async function printVersion(
 		return false;
 	}
 
-	const byId = async () => [...(await versionAnonymity(profileId))];
-	const versionId = (await byId()).find(([, v]) => v.slug === versionSlug)?.[0];
+	/** The version of that name as it is now; no id when there is none. */
+	const named = async () =>
+		[...(await versionAnonymity(profileId))].find(([, v]) => v.slug === versionSlug) ?? [];
+	const [versionId] = await named();
 
 	const context = await launchBrowser({ headless: true, owner: profile.user_id });
 	// From here on it reads what it prints, so a change after this needs a new one.
 	started();
 
 	try {
-		const version = (await byId()).find(([id]) => id === versionId)?.[1];
-		if (versionId !== undefined && version?.slug !== versionSlug) {
+		const [nowId, version] = await named();
+		if (nowId !== versionId) {
 			throw new Error(`"${versionSlug}" was changed while its PDFs waited for a browser`);
 		}
 		// An anonymous document's file name is the first thing its reader sees of it.
@@ -221,12 +223,10 @@ async function printVersion(
 				// The version can be made anonymous while this prints, or renamed on
 				// the way. The files stored before that have been taken down
 				// (stored-version-pdfs.ts), and this would be one more.
-				if (versionId !== undefined) {
-					await holdVersions(profileId, 'share');
-					const now = (await versionAnonymity(profileId)).get(versionId);
-					if (now?.slug !== versionSlug || (now.anonymous && !anonymous)) {
-						throw new Error(`"${versionSlug}" was changed while its PDFs were printing`);
-					}
+				await holdVersions(profileId, 'share');
+				const [storedId, now] = await named();
+				if (storedId !== versionId || (now?.anonymous && !anonymous)) {
+					throw new Error(`"${versionSlug}" was changed while its PDFs were printing`);
 				}
 				await createProfileExport({
 					profileId,
