@@ -12,7 +12,7 @@
  * entities on the way in, so seeding markdown would measure the round trip and
  * not the serializer this helper inverts.
  */
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/svelte';
 import type { Content, Editor as EditorType, Extensions } from '@tiptap/core';
 import { decodeMarkdownEntities } from '#lib/utils/markdown-entities.ts';
@@ -123,5 +123,21 @@ describe('SimpleEditor character count', () => {
 		const container = show('Some text.', false);
 		await waitFor(() => expect(container.textContent).toContain('Some text.'));
 		expect(count(container)).toBeUndefined();
+	});
+});
+
+describe('SimpleEditor extensions', () => {
+	it('registers Link once, the one SimpleEditor configures', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { container } = render(SimpleEditor, {
+			content: 'A [link](https://example.com)',
+			editable: true,
+			markdown: true
+		});
+		await waitFor(() => expect(container.querySelector('a')).not.toBeNull());
+		expect(warn.mock.calls.flat().join(' ')).not.toMatch(/Duplicate extension names/);
+		// The class comes from SimpleEditor's own Link, which a second Link hid.
+		expect(container.querySelector('a')?.className).toContain('cursor-pointer');
+		warn.mockRestore();
 	});
 });

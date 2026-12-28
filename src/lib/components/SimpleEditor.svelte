@@ -86,7 +86,9 @@
 
 	function build({ Editor, StarterKit, Placeholder, Link, BubbleMenu, Markdown }: TipTap) {
 		const extensions: Extensions = [
-			StarterKit,
+			// StarterKit brings a Link of its own since TipTap 3; the one below is
+			// configured, so StarterKit's stays out (two warned, and the first won).
+			StarterKit.configure({ link: false }),
 			Placeholder.configure({ placeholder }),
 			Link.configure({
 				openOnClick: false,
