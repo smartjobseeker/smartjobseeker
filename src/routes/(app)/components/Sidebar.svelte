@@ -63,6 +63,7 @@
 		contractor: { icon: faBuilding, color: 'text-purple-500', activeColor: 'text-purple-200' }
 	};
 
+	import { extraUsageEuros, usageBar } from '#lib/usage-bar.ts';
 	import type { CreditBalance } from '#lib/server/billing/credits.ts';
 	import type { PaymentIssue } from '#lib/server/billing/subscription.ts';
 
@@ -571,12 +572,9 @@
 				</a>
 			{/if}
 			{#if creditBalance}
-				<!-- The plan's allowance only; extra usage is spent after it (see /billing). -->
-				{@const usedPct =
-					creditBalance.allowance > 0
-						? Math.min(100, Math.round((creditBalance.used / creditBalance.allowance) * 100))
-						: 0}
-				{@const onExtra = usedPct >= 100 && creditBalance.extra > 0}
+				<!-- The plan's allowance, and once that is used up the extra usage left. -->
+				{@const bar = usageBar(creditBalance)}
+				{@const extraLeft = extraUsageEuros(creditBalance.extra, creditBalance.creditsPerEuro)}
 				{@const daysLeft = creditBalance.periodEnd
 					? Math.max(
 							0,
@@ -587,27 +585,22 @@
 					href={resolve('billing')}
 					onclick={closeMobileMenu}
 					class="group mx-2.5 mt-1.5 block"
-					title="{onExtra ? 'Plan used up, now using extra usage' : `${usedPct}% used`}{daysLeft !=
-					null
-						? ` · resets in ${daysLeft}d`
-						: ''}"
+					title="{bar.onExtra
+						? `Plan used up, ${extraLeft} extra usage left`
+						: `${bar.usedPct}% used`}{daysLeft != null ? ` · plan resets in ${daysLeft}d` : ''}"
 				>
 					<div
 						class="mb-1 flex items-center justify-between text-[10px] text-[var(--dash-text-secondary)]"
 					>
-						<span>{onExtra ? 'On extra usage' : `${usedPct}% used`}</span>
-						{#if daysLeft != null}<span>resets in {daysLeft}d</span>{/if}
+						<span>{bar.onExtra ? `${extraLeft} extra left` : `${bar.usedPct}% used`}</span>
+						{#if daysLeft != null}
+							<span>{bar.onExtra ? 'plan resets' : 'resets'} in {daysLeft}d</span>
+						{/if}
 					</div>
 					<div class="h-1 overflow-hidden rounded-full bg-[var(--dash-border)]">
 						<div
-							class="h-full rounded-full transition-all {onExtra
-								? 'bg-[var(--dash-primary)]'
-								: usedPct >= 90
-									? 'bg-red-500'
-									: usedPct >= 75
-										? 'bg-amber-500'
-										: 'bg-[var(--dash-primary)]'}"
-							style="width: {usedPct}%"
+							class="h-full rounded-full transition-all {bar.color}"
+							style="width: {bar.width}%"
 						></div>
 					</div>
 				</a>
