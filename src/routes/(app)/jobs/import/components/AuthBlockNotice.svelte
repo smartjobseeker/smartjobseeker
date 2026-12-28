@@ -25,12 +25,15 @@
 		kind,
 		disabled = false,
 		platform,
-		taskLabel = null
+		taskLabel = null,
+		deviceLabel = null
 	}: {
 		kind: string | null;
 		disabled?: boolean;
 		platform: string;
 		taskLabel?: string | null;
+		/** The device the task is set to. */
+		deviceLabel?: string | null;
 	} = $props();
 
 	let failureKind = $derived(toFailureKind(kind));
@@ -48,7 +51,9 @@
 					: "Can't log in — needs you once"
 	);
 	let explanation = $derived(
-		failureKind ? explainAuthBlock(failureKind, { platform, taskLabel, disabled }) : null
+		failureKind
+			? explainAuthBlock(failureKind, { platform, taskLabel, disabled, deviceLabel })
+			: null
 	);
 	// The first paragraph restates what the row already shows; the rest is the
 	// part worth reading here.

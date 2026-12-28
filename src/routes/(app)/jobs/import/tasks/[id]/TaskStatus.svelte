@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Where the task stands, and what it asks of the user.
 	import type { InterventionProps } from './intervention';
-	import type { TimeStyle } from './run-format';
+	import type { Run, TimeStyle } from './run-format';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { formatRunTime, relativeTime } from './run-format';
@@ -22,6 +22,7 @@
 		isStarting = false,
 		progress = null,
 		result = null,
+		run = null,
 		time,
 		intervention,
 		showForceStop,
@@ -36,6 +37,8 @@
 		progress?: string | null;
 		/** What the last run brought in. */
 		result?: string | null;
+		/** The run this status is of; null until the runs are loaded. */
+		run?: Pick<Run, 'started_at' | 'finished_at'> | null;
 		time: TimeStyle;
 		intervention: InterventionProps;
 		showForceStop: boolean;
@@ -50,6 +53,16 @@
 				: null)
 	);
 
+	// `last_run` is when a run last brought something in, so for one that failed
+	// or was stopped it is the time of an earlier run.
+	const endedAt = $derived(
+		run
+			? (run.finished_at ?? run.started_at)
+			: ['success', 'partial'].includes(searchTask.status ?? '')
+				? searchTask.last_run
+				: null
+	);
+
 	const {
 		isMagicLink,
 		isVerification,
@@ -61,13 +74,13 @@
 
 {#snippet ended(details: (string | null | undefined)[])}
 	<p class="text-sm text-[var(--dash-text-secondary)]">
-		{#if searchTask.last_run}
-			<span title={formatRunTime(searchTask.last_run, time)}>
-				{relativeTime(searchTask.last_run, time)}
+		{#if endedAt}
+			<span title={formatRunTime(endedAt, time)}>
+				{relativeTime(endedAt, time)}
 			</span>
 		{/if}
 		{#each details.filter(Boolean) as detail, i (i)}
-			{#if i > 0 || searchTask.last_run}&nbsp;·&nbsp;{/if}
+			{#if i > 0 || endedAt}&nbsp;·&nbsp;{/if}
 			{detail}
 		{/each}
 	</p>

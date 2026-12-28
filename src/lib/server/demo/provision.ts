@@ -23,6 +23,7 @@ import {
 import { auth } from '#lib/server/auth/better-auth.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
 import { insertDeviceShare } from '#lib/server/device-shares.ts';
+import { fetchUserSjsBrowserStatus } from '#lib/server/sjs-browser-status.ts';
 import { entityMap } from '#lib/server/export/entity-map.ts';
 import { copyApplicationsAndPrep } from './copy-applications.ts';
 import { fromFeed } from '#lib/server/jobs/job-access.ts';
@@ -387,19 +388,36 @@ async function cloneTemplateInto(userId: string): Promise<number> {
 }
 
 /**
+ * The device of the link that its tasks run on: one that takes other people's
+ * imports and is connected, then one that is not connected, which may be off for
+ * now. One that runs its owner's imports only comes last.
+ */
+async function linkDevice(link: DemoLinks): Promise<number | null> {
+	const devices = await db.query.demo_link_devices.findMany({
+		where: eq(demo_link_devices.demo_link_id, link.id),
+		columns: { api_key_id: true },
+		orderBy: (d, { asc }) => asc(d.api_key_id)
+	});
+	if (devices.length < 2) return devices[0]?.api_key_id ?? null;
+	const status = await fetchUserSjsBrowserStatus(link.created_by);
+	const rank = (id: number) => {
+		const connected = status.devices.find((d) => d.apiKeyId === id);
+		return !connected ? 1 : connected.ownerOnly ? 2 : 0;
+	};
+	return devices.map((d) => d.api_key_id).sort((a, b) => rank(a) - rank(b))[0];
+}
+
+/**
  * Set every import task of the copy to the link's device. A shared device runs
  * only the tasks that are set to it (`getPreferredDevice`), and whoever made the
  * link chose this one for them.
  */
 export async function setTasksToLinkDevice(link: DemoLinks, demoProfileId: number): Promise<void> {
-	const [device] = await db.query.demo_link_devices.findMany({
-		where: eq(demo_link_devices.demo_link_id, link.id),
-		columns: { api_key_id: true }
-	});
-	if (!device) return;
+	const deviceId = await linkDevice(link);
+	if (deviceId == null) return;
 	await db
 		.update(search_tasks)
-		.set({ sjsbrowser_api_key: device.api_key_id })
+		.set({ sjsbrowser_api_key: deviceId })
 		.where(
 			and(eq(search_tasks.profile_id, demoProfileId), isNull(search_tasks.sjsbrowser_api_key))
 		);
@@ -442,6 +460,12 @@ export async function resumeDemoUser(link: DemoLinks): Promise<DemoCredentials |
 		columns: { id: true }
 	});
 	if (!user) return null;
+	// A demo from before tasks were set to the link's device has some without one.
+	const copy = await db.query.profiles.findFirst({
+		where: eq(profiles.user_id, user.id),
+		columns: { id: true }
+	});
+	if (copy) await setTasksToLinkDevice(link, copy.id);
 	return {
 		userId: user.id,
 		email: demoEmail(link.token),

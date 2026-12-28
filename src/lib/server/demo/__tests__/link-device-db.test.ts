@@ -13,12 +13,18 @@ vi.unmock('#lib/server/db/index.ts');
 vi.unmock('#lib/tools/get-env.ts');
 vi.mock('#lib/server/auth/better-auth.ts', () => ({ auth: { api: {} } }));
 
+const online = vi.hoisted(() => ({ devices: [] as { apiKeyId: number; ownerOnly?: boolean }[] }));
+vi.mock('#lib/server/sjs-browser-status.ts', () => ({
+	fetchUserSjsBrowserStatus: async () => online
+}));
+
 const SCRATCH = 'sjs_test_demo_device';
 
 describeDb('setTasksToLinkDevice', () => {
 	let admin: pg.Client;
 	let client: pg.Client;
 	let setTasksToLinkDevice: typeof import('../provision').setTasksToLinkDevice;
+	let resumeDemoUser: typeof import('../provision').resumeDemoUser;
 
 	beforeAll(async () => {
 		admin = await openScratch(SCRATCH);
@@ -28,7 +34,7 @@ describeDb('setTasksToLinkDevice', () => {
 		process.env.SJS_POSTGRES_URL_HOST = urlFor(SCRATCH);
 		process.env.SJS_POSTGRES_URL_DOCKER = urlFor(SCRATCH);
 		process.env.SJS_DATABASE_URL = urlFor(SCRATCH);
-		({ setTasksToLinkDevice } = await import('../provision'));
+		({ setTasksToLinkDevice, resumeDemoUser } = await import('../provision'));
 		await client.query(`
 			INSERT INTO users (id, email, is_demo, is_approved) VALUES
 				('host', 'host@example.com', false, true), ('demo', 'demo@example.com', true, true);
@@ -59,5 +65,29 @@ describeDb('setTasksToLinkDevice', () => {
 		expect(await devices()).toEqual([null, 2, null]);
 		await setTasksToLinkDevice({ id: 1 } as never, 101);
 		expect(await devices()).toEqual([1, 2, null]);
+	});
+
+	const deviceOfTask = async () =>
+		(await client.query('SELECT sjsbrowser_api_key AS device FROM search_tasks WHERE id = 1'))
+			.rows[0].device;
+
+	it('sets them on a demo from before, when its link is opened again', async () => {
+		await client.query('UPDATE search_tasks SET sjsbrowser_api_key = NULL WHERE id = 1');
+		vi.stubEnv('SJS_AUTH_SECRET', 'test-secret');
+		await resumeDemoUser({ id: 1, token: 'l1', demo_user_id: 'demo' } as never);
+		expect(await deviceOfTask()).toBe(1);
+	});
+
+	it.each([
+		['the one that is connected', [{ apiKeyId: 2 }], 2],
+		['one that is off before one that refuses', [{ apiKeyId: 1, ownerOnly: true }], 2],
+		['the first when none is connected', [], 1]
+	])('takes, of two devices, %s', async (_, devices, device) => {
+		await client.query(`
+			INSERT INTO demo_link_devices (demo_link_id, api_key_id) VALUES (1, 2) ON CONFLICT DO NOTHING;
+			UPDATE search_tasks SET sjsbrowser_api_key = NULL WHERE id = 1`);
+		online.devices = devices;
+		await setTasksToLinkDevice({ id: 1, created_by: 'host' } as never, 101);
+		expect(await deviceOfTask()).toBe(device);
 	});
 });

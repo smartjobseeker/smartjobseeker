@@ -589,6 +589,24 @@ describeDb('starting import tasks', () => {
 			expect(await ask(52)).toMatchObject({ allowed: false, reason: 'device_spacing' });
 		});
 
+		it('counts a run the device refused for its person, and not for the device', async () => {
+			const { checkDeviceRateBudget } = await import('#lib/server/device-rate-budget.ts');
+			await client.query(
+				`WITH run AS (
+				   INSERT INTO search_task_runs
+				     (search_task_id, status, failure_kind, triggered_by, api_key_id, started_at, finished_at)
+				   SELECT 11, 'error', 'device_owner_only', 'scheduler', ${DEVICE}, now() - interval '1 minute', now()
+				   FROM generate_series(1, 10) RETURNING id, api_key_id, started_at
+				 )
+				 INSERT INTO device_runs (api_key_id, user_id, run_id, started_at)
+				 SELECT api_key_id, 'owner', id, started_at FROM run`
+			);
+			const ask = (isShared: boolean) =>
+				checkDeviceRateBudget({ apiKeyId: DEVICE, requesterId: 'owner', isShared });
+			expect(await ask(false)).toEqual({ allowed: true });
+			expect(await ask(true)).toMatchObject({ allowed: false, reason: 'sharee_daily' });
+		});
+
 		it('stops at the daily limit of a person it is shared with', async () => {
 			await client.query(
 				`WITH run AS (

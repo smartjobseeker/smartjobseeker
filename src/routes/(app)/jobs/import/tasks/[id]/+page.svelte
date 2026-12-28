@@ -393,6 +393,7 @@
 					isStarting={control.isStarting}
 					progress={runProgress(shownStats)?.text}
 					result={runResult(shownStats)}
+					run={shownRun}
 					{time}
 					{intervention}
 					showForceStop={control.showForceStop}
@@ -417,6 +418,7 @@
 					disabled={!!searchTask.auto_disabled_at}
 					platform={searchTask.job_platform?.name ?? 'the platform'}
 					taskLabel={searchTask.note?.trim() || searchTask.search_term?.trim() || null}
+					deviceLabel={chosenDevice?.apiKeyName}
 				/>
 			{/if}
 
@@ -443,12 +445,14 @@
 			{/if}
 		</div>
 
-		{#if shownRun}
-			{@const run = shownRun}
+		{#if runs.featuredRun}
 			<div class="border-t border-[var(--dash-border)]">
 				{#key taskId}
 					<SettingsSection section="run" title="Jobs and log" {taskId} {uiPreferences}>
-						<RunDetails {run} {runs} {taskId} {profileSkillLevels} {time} standalone />
+						<!-- The row stays while a run starts, or it would come back folded. -->
+						{#if shownRun}
+							<RunDetails run={shownRun} {runs} {taskId} {profileSkillLevels} {time} standalone />
+						{/if}
 					</SettingsSection>
 				{/key}
 			</div>

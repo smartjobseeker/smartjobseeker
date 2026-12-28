@@ -11,6 +11,16 @@ const browser = { isFeed: false, usesPlace: true };
 const stats = { total: 0, completed: 0, skipped: 0, error: 0, new: 0, existing: 0 };
 
 describe('searchSummary', () => {
+	it('names the address of a task that has its own', () => {
+		const task = { search_url: 'https://acme.example/jobs?q=python' };
+		expect(searchSummary(task, { isFeed: false, usesPlace: false })).toBe(
+			'What is at its Jobs URL'
+		);
+		expect(searchSummary(task, { isFeed: true, usesPlace: true })).toBe(
+			'Everything the site lists'
+		);
+	});
+
 	it('names the keywords, the place and the filters that are set', () => {
 		expect(
 			searchSummary(
