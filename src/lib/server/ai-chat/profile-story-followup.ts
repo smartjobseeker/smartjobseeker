@@ -68,7 +68,9 @@ export async function createProfileStoryFollowup(
 	followupRequest: string,
 	includeOriginalContext?: boolean,
 	updateContent?: boolean,
-	mode?: FollowupMode
+	mode?: FollowupMode,
+	/** The text on the row is a removed draft (`trimVersionsFrom`), so not the applicant's own. */
+	leftByAi = false
 ): Promise<FollowupResult> {
 	const message = applicantMessage(followupRequest, mode);
 	let promptType: string | undefined;
@@ -83,7 +85,7 @@ export async function createProfileStoryFollowup(
 		if (story) {
 			const inUse = serializeStarMarkdown(story);
 			// Preserve any pre-AI manual content as a baseline before this turn.
-			await ensureBaselineVersion(STORY_VERSIONS, storyId, inUse || null);
+			if (!leftByAi) await ensureBaselineVersion(STORY_VERSIONS, storyId, inUse || null);
 			// A review is of the newest version, and so is the text written from it; any
 			// other change goes on from the text in use.
 			const newest = await reviewedContent(STORY_VERSIONS, storyId, mode);

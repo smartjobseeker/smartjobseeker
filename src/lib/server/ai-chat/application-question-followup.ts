@@ -63,7 +63,9 @@ export async function createApplicationQuestionFollowup(
 	followupRequest: string,
 	includeOriginalContext?: boolean,
 	updateContent?: boolean,
-	mode?: FollowupMode
+	mode?: FollowupMode,
+	/** The text on the row is a removed draft (`trimVersionsFrom`), so not the applicant's own. */
+	leftByAi = false
 ): Promise<FollowupResult> {
 	const message = applicantMessage(followupRequest, mode);
 	// For review or answer-revision mode, look up the question + job context.
@@ -87,7 +89,8 @@ export async function createApplicationQuestionFollowup(
 		if (questionRecord) {
 			// Preserve a pre-version-era answer as a baseline before this followup
 			// records its own version, so the user's original survives.
-			await ensureBaselineVersion(QUESTION_VERSIONS, questionId, questionRecord.answer);
+			if (!leftByAi)
+				await ensureBaselineVersion(QUESTION_VERSIONS, questionId, questionRecord.answer);
 
 			// The job, what has already happened on the application, and the files on
 			// its Documents tab all come from the entity via the context provider —

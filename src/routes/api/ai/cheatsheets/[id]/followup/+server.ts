@@ -7,8 +7,12 @@ import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { followupRequestSchema, parseBody } from '#lib/server/validation/api-schemas.ts';
 import { createProfileCheatSheetFollowup } from '#lib/server/ai-chat/profile-cheatsheet-followup.ts';
 import { generateProfileCheatSheet } from '#lib/server/ai-chat/profile-cheatsheet.ts';
-import { CHEATSHEET_VERSIONS, type TrimmedTrail } from '#lib/server/ai-chat/entity-versions.ts';
-import { removeReplacedTurn, writeInPlaceOf } from '#lib/server/ai-chat/replace-turn.ts';
+import {
+	removeReplacedTurn,
+	type ReplacedTurn,
+	type TextOf,
+	writeInPlaceOf
+} from '#lib/server/ai-chat/replace-turn.ts';
 import { trackGeneration } from '#lib/server/ai-chat/ai-generation-status.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 
@@ -53,18 +57,17 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// that STARTED the thread, there's nothing left to follow up on — restart the
 	// same kind of turn with the edited message as its brief instead.
 	let restartMode: 'generate' | 'advice' | null = null;
-	let leftByAi = false;
-	let replaced: TrimmedTrail | null = null;
+	let replaced: ReplacedTurn | null = null;
+	const text: TextOf = { kind: 'cheat_sheet', id: cheatSheetId, profileId: sheet.profile_id };
 	const setAiChat = (aiChatId: number | null) =>
 		db.update(cheat_sheets).set({ ai_chat_id: aiChatId }).where(eq(cheat_sheets.id, cheatSheetId));
 	if (replaceVersionId) {
-		const trimmed = await removeReplacedTurn(CHEATSHEET_VERSIONS, cheatSheetId, {
+		const trimmed = await removeReplacedTurn(text, {
 			replaceVersionId,
 			lastShownId
 		});
 		const { existed, removedSource, aiChatId } = trimmed;
-		leftByAi = trimmed.leftByAi;
-		replaced = trimmed.trail;
+		replaced = trimmed.replaced;
 		if (!existed) {
 			return json(
 				{ success: false, message: 'Version not found' },
@@ -80,19 +83,20 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	}
 
 	const result = await trackGeneration('cheatsheet', cheatSheetId, mode ?? 'followup', () =>
-		writeInPlaceOf(CHEATSHEET_VERSIONS, cheatSheetId, replaced, setAiChat, () =>
+		writeInPlaceOf(text, replaced, setAiChat, () =>
 			restartMode
 				? generateProfileCheatSheet(cheatSheetId, {
 						mode: restartMode,
 						instructions: followupRequest,
-						leftByAi
+						leftByAi: replaced?.leftByAi
 					})
 				: createProfileCheatSheetFollowup(
 						cheatSheetId,
 						followupRequest,
 						includeOriginalContext,
 						updateContent,
-						mode
+						mode,
+						replaced?.leftByAi
 					)
 		)
 	);

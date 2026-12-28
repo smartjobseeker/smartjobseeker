@@ -72,7 +72,9 @@ export async function createApplicationLetterFollowup(
 	followupRequest: string,
 	includeOriginalContext?: boolean,
 	updateContent?: boolean,
-	mode?: FollowupMode
+	mode?: FollowupMode,
+	/** The text on the row is a removed draft (`trimVersionsFrom`), so not the applicant's own. */
+	leftByAi = false
 ): Promise<FollowupResult> {
 	const message = applicantMessage(followupRequest, mode);
 	// For review or followup_letter mode, look up letter and job context
@@ -98,7 +100,7 @@ export async function createApplicationLetterFollowup(
 		if (letterRecord) {
 			// Preserve a pre-version-era letter as a baseline before this followup
 			// records its own version, so the user's original survives.
-			await ensureBaselineVersion(LETTER_VERSIONS, letterId, letterRecord.content);
+			if (!leftByAi) await ensureBaselineVersion(LETTER_VERSIONS, letterId, letterRecord.content);
 
 			// How much of what has happened so far the revision sees depends on
 			// the type; see letterRecordDetail.

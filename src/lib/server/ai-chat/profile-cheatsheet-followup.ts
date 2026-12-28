@@ -57,7 +57,9 @@ export async function createProfileCheatSheetFollowup(
 	followupRequest: string,
 	includeOriginalContext?: boolean,
 	updateContent?: boolean,
-	mode?: FollowupMode
+	mode?: FollowupMode,
+	/** The text on the row is a removed draft (`trimVersionsFrom`), so not the applicant's own. */
+	leftByAi = false
 ): Promise<FollowupResult> {
 	const message = applicantMessage(followupRequest, mode);
 	let promptType: string | undefined;
@@ -72,7 +74,7 @@ export async function createProfileCheatSheetFollowup(
 		if (sheet) {
 			const inUse = htmlToMarkdown(sheet.content) || null;
 			// Preserve any pre-AI content as a baseline before this turn.
-			await ensureBaselineVersion(CHEATSHEET_VERSIONS, cheatSheetId, inUse);
+			if (!leftByAi) await ensureBaselineVersion(CHEATSHEET_VERSIONS, cheatSheetId, inUse);
 			// A review is of the newest version, and so is the text written from it; any
 			// other change goes on from the text in use.
 			const newest = await reviewedContent(CHEATSHEET_VERSIONS, cheatSheetId, mode);

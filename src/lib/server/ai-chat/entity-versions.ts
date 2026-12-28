@@ -476,11 +476,15 @@ export async function summarizeMarks(
  * It goes before turns that hold no text. A delete takes everything after it, so
  * behind an old advice turn the user's own text would go along with the advice.
  * Call this before recording an AI/manual version on a pre-existing entity.
+ *
+ * `source` is the applicant, but for a draft whose version was removed and that the
+ * row still holds (`writeInPlaceOf`).
  */
 export async function ensureBaselineVersion(
 	vt: VersionBinding,
 	entityId: number,
-	existingContent: string | null
+	existingContent: string | null,
+	source: 'manual_edit' | 'ai_generation' = 'manual_edit'
 ): Promise<void> {
 	if (!existingContent?.trim()) return;
 	const hasOne = async (tx: Pick<typeof db, 'select'>) => {
@@ -492,6 +496,8 @@ export async function ensureBaselineVersion(
 		return existing.length > 0;
 	};
 	if (await hasOne(db)) return;
+	// As `recordVersion` has it: an AI's text that is the text, not yet looked at.
+	const undecided = source !== 'manual_edit' && (await carriesMarks(vt, entityId));
 
 	const added = await db.transaction(async (tx) => {
 		// Two first writes at once would each add a baseline, and each write the turns
@@ -509,7 +515,8 @@ export async function ensureBaselineVersion(
 		const baseline = {
 			[vt.fkName]: entityId,
 			content: existingContent,
-			source: 'manual_edit' as const
+			source,
+			...(undecided ? { undecided } : {})
 		};
 		// A version keeps its id, which a draft or a waiting request can name. A turn
 		// without a text is named by nothing, so those are written again behind this one.
