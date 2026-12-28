@@ -118,6 +118,17 @@ export function relativeTime(date: Date | string | null, time: TimeStyle): strin
 	return formatRunTime(date, time);
 }
 
+/** How long until then: "in 5h 20m". */
+export function timeUntil(date: Date | string): string {
+	const diffMs = new Date(date).getTime() - Date.now();
+	if (diffMs <= 0) return 'due now';
+	const mins = Math.floor(diffMs / 60000);
+	const hours = Math.floor(mins / 60);
+	const days = Math.floor(hours / 24);
+	if (days >= 1) return `in ${days}d ${hours % 24}h`;
+	return hours > 0 ? `in ${hours}h ${mins % 60}m` : `in ${mins}m`;
+}
+
 export function getRunStatusColor(status: string): string {
 	switch (status) {
 		case 'success':
@@ -135,6 +146,27 @@ export function getRunStatusColor(status: string): string {
 		default:
 			return 'text-[var(--dash-text-secondary)]';
 	}
+}
+
+/** How a run ended, in the words the status card uses. */
+export function runStatusLabel(status: string): string {
+	switch (status) {
+		case 'success':
+			return 'Completed';
+		case 'partial':
+			return 'Completed with issues';
+		case 'error':
+			return 'Failed';
+		case 'blocked':
+			return 'Waiting for you';
+		default:
+			return status.charAt(0).toUpperCase() + status.slice(1);
+	}
+}
+
+export function startedBy(triggeredBy: string): string {
+	if (triggeredBy === 'user') return 'Started by hand';
+	return triggeredBy === 'scheduler' ? 'Started by the schedule' : `Started by ${triggeredBy}`;
 }
 
 export function getRunStatusIcon(status: string) {
@@ -237,4 +269,22 @@ export function getItemStatusBg(
 export function logsNotIn(existing: LogEntry[], logs: LogEntry[]): LogEntry[] {
 	const existingIds = new Set(existing.map((l) => l.id));
 	return logs.filter((l) => !existingIds.has(l.id));
+}
+
+const ACTIVE_RUN_STATUSES = ['running', 'queued', 'blocked', 'stopping'];
+
+/**
+ * The run the status card shows: the active one, else the newest. It keeps the
+ * one it has, until another goes live after that one ended.
+ */
+export function runToFeature(
+	runs: Pick<Run, 'id' | 'status'>[],
+	current: number | null
+): number | null {
+	const active = runs.find((r) => ACTIVE_RUN_STATUSES.includes(r.status));
+	if (current === null) return active?.id ?? runs[0]?.id ?? null;
+	const shown = runs.find((r) => r.id === current);
+	// One that was just started is not in the list yet.
+	if (!shown || !active || ACTIVE_RUN_STATUSES.includes(shown.status)) return current;
+	return active.id;
 }

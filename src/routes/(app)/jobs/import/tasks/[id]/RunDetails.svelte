@@ -2,6 +2,8 @@
 	// The jobs and the logs of one run, on two tabs.
 	import RunJobItem from './RunJobItem.svelte';
 	import type { TimeStyle } from './run-format';
+	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
+	import { faCheck, faCopy } from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { resolve } from '$app/paths';
 	import { formatTime as fmtTime } from '#lib/format-date.ts';
@@ -27,6 +29,19 @@
 	} = $props();
 
 	const { tf, tz } = $derived(time);
+
+	/** The settings the run went with, which may not be the task's any more. */
+	const ranWith = $derived.by(() => {
+		const settings = run.settings;
+		if (!settings) return [];
+		return [
+			settings.max_jobs && `max: ${settings.max_jobs}`,
+			settings.skip_first && `skip first: ${settings.skip_first}`,
+			settings.skip_existing && 'skip duplicates',
+			settings.stop_after_duplicates && `stop after: ${settings.stop_after_duplicates} duplicates`,
+			settings.browser_provider
+		].filter(Boolean);
+	});
 </script>
 
 <div
@@ -48,12 +63,6 @@
 			}`}
 		>
 			Jobs
-			{#if runs.runItems[run.id]?.stats}
-				<span class="ml-1 text-xs text-[var(--dash-text-muted)]">
-					({runs.runItems[run.id].stats.new} new / {runs.runItems[run.id].stats.total}
-					total)
-				</span>
-			{/if}
 		</button>
 		<button
 			onclick={() => {
@@ -226,4 +235,27 @@
 			{/if}
 		</div>
 	{/if}
+
+	<!-- What to name when asking about this run, and what it went with. -->
+	<div
+		class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--dash-border)] px-4 py-2 text-xs text-[var(--dash-text-muted)]"
+	>
+		<span class="flex items-center gap-1">
+			Run <span class="font-mono">#{run.id}</span>
+			<button
+				type="button"
+				onclick={() => runs.copyRunId(run.id)}
+				class="p-0.5 transition-colors hover:text-[var(--dash-primary)]"
+				aria-label="Copy run ID"
+			>
+				<FontAwesomeIcon
+					icon={runs.copiedRunId === run.id ? faCheck : faCopy}
+					class="h-3 w-3 {runs.copiedRunId === run.id ? 'text-green-600' : ''}"
+				/>
+			</button>
+		</span>
+		{#each ranWith as setting (setting)}
+			<span>{setting}</span>
+		{/each}
+	</div>
 </div>

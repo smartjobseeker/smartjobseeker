@@ -2,12 +2,13 @@
 	import type { PageData } from './$types';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { untrack } from 'svelte';
-	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import Card from '../../../../components/Card.svelte';
 	import AuthBlockNotice from '../../components/AuthBlockNotice.svelte';
 	import { computeImportTaskBlockers } from '#lib/import-tasks/readiness.ts';
 	import { signInStep, signInStepCopy, toLoginMode } from '#lib/import-tasks/sign-in.ts';
 	import SearchTaskFields from '../../../components/SearchTaskFields.svelte';
+	import SettingsSection from '../../../components/SearchTaskFields/SettingsSection.svelte';
+	import { runProgress, runResult, searchSummary } from '#lib/import-tasks/task-summary.ts';
 	import { searchTaskDisplayName } from '#lib/format.ts';
 	import { page } from '$app/state';
 	import { refreshAll } from '$app/navigation';
@@ -21,14 +22,14 @@
 	import SetupSteps from './SetupSteps.svelte';
 	import TaskControls from './TaskControls.svelte';
 	import TaskHeader from './TaskHeader.svelte';
-	import TaskSchedule from './TaskSchedule.svelte';
-	import TaskSettings from './TaskSettings.svelte';
+	import DeleteTask from './DeleteTask.svelte';
+	import TaskFacts from './TaskFacts.svelte';
 	import TaskStatus from './TaskStatus.svelte';
 	import { desktopStatus } from './desktop-status.svelte';
 	import { taskControl } from './task-control.svelte';
 	import { taskNote } from './task-note.svelte';
 	import { taskRuns } from './task-runs.svelte';
-	import { faCheck, faCopy, faDesktop } from '@fortawesome/free-solid-svg-icons';
+	import { relativeTime } from './run-format';
 
 	let { data }: { data: PageData } = $props();
 
@@ -169,6 +170,14 @@
 		})
 	);
 
+	// A browser task's place goes into the site's search form, which the scraper
+	// drives only with no Jobs URL of the task's own.
+	const usesPlace = $derived(
+		isFeed || (!!searchTask.job_platform?.search_page_url && !searchTask.search_url)
+	);
+
+	const uiPreferences = $derived(data.uiPreferences as Record<string, unknown>);
+
 	// The local browser is watched over the container's VNC (proxied at /vnc/);
 	// a tunnel run has its own screenshot / VNC views below, and a feed run has
 	// no browser.
@@ -268,6 +277,31 @@
 	});
 	const signInOpened = $derived(signInOpenedOn !== null && signInOpenedOn === deviceId);
 
+	/** Into the browser while no run has it. A run that has it offers Browser View instead. */
+	const browserLink = $derived.by(() => {
+		if (isFeed || control.browserLive) return null;
+		if (!isTunnelMode) {
+			return {
+				label: 'Browser View',
+				title: 'Show the browser this task runs in',
+				busy: false,
+				onclick: () => (showBrowser = true)
+			};
+		}
+		if (data.isDemo || !desktop.connected || (!searchTask.platform_id && !searchTask.search_url)) {
+			return null;
+		}
+		return {
+			label: 'Open Browser',
+			title: "Open the site in your device's browser without starting an import",
+			busy: isOpeningBrowser,
+			onclick: () => void openBrowser()
+		};
+	});
+
+	const shownRun = $derived(control.isStarting ? null : runs.featuredRun);
+	const shownStats = $derived(shownRun ? runs.runItems[shownRun.id]?.stats : undefined);
+
 	/** The run looks for itself whether they are, and stops at the sign-in page if not. */
 	function startSignedIn() {
 		showBrowser = false;
@@ -335,24 +369,36 @@
 		desktopApp={!!desktop.preferredDevice?.desktop}
 	/>
 
-	<!-- Scrape Status -->
-	<Card padding="lg">
-		<div class="space-y-3">
+	<!-- Where it stands, and the one button that matters -->
+	<Card>
+		<div class="space-y-4 p-4 sm:p-6">
 			{#if control.errorMessage}
 				<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-3">
 					<p class="text-sm text-[var(--dash-error)]">{control.errorMessage}</p>
 				</div>
 			{/if}
 
-			<TaskStatus
-				{searchTask}
-				canStart={blockers.length === 0}
-				isStarting={control.isStarting}
-				{time}
-				{intervention}
-				showForceStop={control.showForceStop}
-				forceStop={control.forceStop}
-			/>
+			<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+				<TaskStatus
+					{searchTask}
+					canStart={blockers.length === 0}
+					isStarting={control.isStarting}
+					progress={runProgress(shownStats)?.text}
+					result={runResult(shownStats)}
+					{time}
+					{intervention}
+					showForceStop={control.showForceStop}
+					forceStop={control.forceStop}
+				/>
+				<TaskControls
+					{searchTask}
+					{control}
+					{blockers}
+					{hasOtherRunning}
+					{isFeed}
+					bind:showBrowser
+				/>
+			</div>
 
 			{#if searchTask.auth_block_kind && !control.isStarting && !runUnderWay}
 				<!-- The status line above says "Failed — Platform login failed"; this
@@ -366,30 +412,11 @@
 				/>
 			{/if}
 
-			<TaskSchedule {searchTask} userTimezone={data.userTimezone} {time} />
-
-			{#if isTunnelMode && desktop.preferredDevice}
-				<div class="flex items-center gap-2 text-xs text-[var(--dash-text-secondary)]">
-					<FontAwesomeIcon icon={faDesktop} class="h-3 w-3 text-green-500" />
-					{desktop.preferredDevice.apiKeyName}
-					{#if desktop.preferredDevice.isShared && desktop.preferredDevice.ownerLabel}
-						<span class="text-[var(--dash-text-muted)]">
-							(shared by {desktop.preferredDevice.ownerLabel})
-						</span>
-					{/if}
-				</div>
-			{/if}
-
-			<TaskControls
+			<TaskFacts
 				{searchTask}
-				{control}
-				{blockers}
-				{hasOtherRunning}
-				{isTunnelMode}
-				isDemo={data.isDemo}
-				{isOpeningBrowser}
-				{openBrowser}
-				bind:showBrowser
+				{time}
+				device={isTunnelMode ? desktop.preferredDevice : null}
+				{browserLink}
 			/>
 
 			{#if openBrowserMessage}
@@ -406,67 +433,79 @@
 					/>
 				{/if}
 			{/if}
-
-			<!-- Active run details (jobs/logs) shown inline in status card -->
-			{#if runs.featuredRun && !control.isStarting}
-				<div class="flex items-center gap-1.5 text-xs text-[var(--dash-text-muted)]">
-					<span>Run</span>
-					<span class="font-mono">#{runs.featuredRun.id}</span>
-					<button
-						type="button"
-						onclick={() => runs.copyRunId(runs.featuredRun!.id)}
-						class="cursor-pointer p-0.5 text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-primary)]"
-						aria-label="Copy run ID"
-					>
-						<FontAwesomeIcon
-							icon={runs.copiedRunId === runs.featuredRun.id ? faCheck : faCopy}
-							class="h-3 w-3 {runs.copiedRunId === runs.featuredRun.id ? 'text-green-600' : ''}"
-						/>
-					</button>
-					{#if runs.copiedRunId === runs.featuredRun.id}
-						<span class="text-green-600">Copied!</span>
-					{/if}
-				</div>
-				<RunDetails
-					run={runs.featuredRun}
-					{runs}
-					taskId={searchTask.id}
-					{profileSkillLevels}
-					{time}
-					standalone
-				/>
-			{/if}
 		</div>
+
+		{#if shownRun}
+			{@const run = shownRun}
+			<div class="border-t border-[var(--dash-border)]">
+				{#key taskId}
+					<SettingsSection section="run" title="Jobs and log" {taskId} {uiPreferences}>
+						<RunDetails {run} {runs} {taskId} {profileSkillLevels} {time} standalone />
+					</SettingsSection>
+				{/key}
+			</div>
+		{/if}
 	</Card>
 
-	<SearchSource {searchTask} {isFeed} onChange={(saved) => Object.assign(searchTask, saved)} />
+	<!-- Every setting, folded to what it is on -->
+	{#key taskId}
+		<Card>
+			<h2 class="px-4 pt-4 pb-2 font-medium text-[var(--dash-text)] sm:px-6">Settings</h2>
+			<div class="divide-y divide-[var(--dash-border)]">
+				<SettingsSection
+					section="source"
+					title="Search"
+					summary={searchSummary(searchTask, { isFeed, usesPlace })}
+					{taskId}
+					{uiPreferences}
+				>
+					<SearchSource
+						{searchTask}
+						{isFeed}
+						{usesPlace}
+						onChange={(saved) => Object.assign(searchTask, saved)}
+					/>
+				</SettingsSection>
+				<SearchTaskFields
+					bind:this={taskFieldsForm}
+					localBrowserAllowed={data.localBrowserAllowed}
+					serverBrowserProvider={data.browserProvider}
+					{searchTask}
+					searchTaskId={taskId}
+					profileId={data.profileId}
+					platformCredentials={data.platformCredentials}
+					{uiPreferences}
+					desktopConnected={desktop.checked ? desktop.connected : null}
+					preferredDevice={desktop.preferredDevice}
+					devices={desktop.devices}
+					verificationEmailAddress={data.verificationEmailAddress}
+					userTimezone={time.tz || ''}
+					timeFormat={time.tf}
+					canEditSignInPage={data.canEditSignInPage}
+					onSignInNow={canSignInNow ? signInNow : null}
+					signingInNow={isOpeningBrowser}
+					isStaff={data.isStaff}
+				/>
+				<DeleteTask {taskId} />
+			</div>
+		</Card>
+	{/key}
 
-	<!-- Scrape Configuration -->
-	<Card padding="lg">
-		{#key data.searchTask.id}
-			<SearchTaskFields
-				bind:this={taskFieldsForm}
-				localBrowserAllowed={data.localBrowserAllowed}
-				serverBrowserProvider={data.browserProvider}
-				{searchTask}
-				searchTaskId={searchTask.id}
-				profileId={data.profileId}
-				platformCredentials={data.platformCredentials}
-				uiPreferences={data.uiPreferences as Record<string, unknown>}
-				desktopConnected={desktop.checked ? desktop.connected : null}
-				preferredDevice={desktop.preferredDevice}
-				devices={desktop.devices}
-				verificationEmailAddress={data.verificationEmailAddress}
-				userTimezone={time.tz || ''}
-				timeFormat={time.tf}
-				hideSourceFields={true}
-				canEditSignInPage={data.canEditSignInPage}
-				onSignInNow={canSignInNow ? signInNow : null}
-				signingInNow={isOpeningBrowser}
-				isStaff={data.isStaff}
-			/>
-		{/key}
-	</Card>
+	{#if runs.historyRuns.length > 0}
+		<Card>
+			{#key taskId}
+				<SettingsSection
+					section="history"
+					title="Earlier runs"
+					summary={`Last one ${relativeTime(runs.historyRuns[0].started_at, time)}`}
+					{taskId}
+					{uiPreferences}
+				>
+					<RunHistory {runs} {taskId} {profileSkillLevels} {time} />
+				</SettingsSection>
+			{/key}
+		</Card>
+	{/if}
 
 	<BrowserView
 		bind:this={browserView}
@@ -488,10 +527,4 @@
 				}
 			: null}
 	/>
-
-	<RunHistory {runs} taskId={searchTask.id} {profileSkillLevels} {time} />
-
-	{#key data.searchTask.id}
-		<TaskSettings taskId={data.searchTask.id} uiPreferences={data.uiPreferences} />
-	{/key}
 </div>

@@ -1,11 +1,10 @@
 <script lang="ts">
 	// The task's buttons: start and stop, the answers to a run that waits, and the
-	// browser.
+	// view of the browser while a run has it.
 	import type { PageData } from './$types';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faCheck,
-		faExternalLinkAlt,
 		faEye,
 		faEyeSlash,
 		faForward,
@@ -21,25 +20,32 @@
 		control,
 		blockers,
 		hasOtherRunning,
-		isTunnelMode,
-		isDemo,
-		isOpeningBrowser,
-		openBrowser,
+		isFeed,
 		showBrowser = $bindable()
 	}: {
 		searchTask: PageData['searchTask'];
 		control: TaskControl;
 		blockers: ImportTaskBlocker[];
 		hasOtherRunning: PageData['hasOtherRunning'];
-		isTunnelMode: boolean;
-		isDemo: boolean;
-		isOpeningBrowser: boolean;
-		openBrowser: () => void;
+		/** Its runs use no browser. */
+		isFeed: boolean;
 		showBrowser: boolean;
 	} = $props();
 </script>
 
-<div class="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+<div class="flex flex-wrap items-center gap-2 max-sm:*:flex-1 sm:shrink-0">
+	<!-- First: a run that waits for something wants it done there. -->
+	{#if !isFeed && control.browserLive}
+		<button
+			onclick={() => (showBrowser = !showBrowser)}
+			class="flex items-center justify-center gap-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg-hover)] sm:justify-start"
+			title="{showBrowser ? 'Hide' : 'Show'} browser view"
+		>
+			<FontAwesomeIcon icon={showBrowser ? faEyeSlash : faEye} class="h-4 w-4" />
+			<span class="whitespace-nowrap">Browser View</span>
+		</button>
+	{/if}
+
 	{#if searchTask.status === 'blocked'}
 		<button
 			onclick={() => control.sendFeedback('continue')}
@@ -68,7 +74,7 @@
 		<button
 			onclick={control.stopScrape}
 			disabled={control.isStopping || control.isStoppingStatus}
-			class="flex items-center justify-center gap-2 rounded-lg bg-[var(--dash-error)] px-4 py-2 text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50 sm:justify-start"
+			class="flex items-center justify-center gap-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-4 py-2 text-[var(--dash-error)] transition-colors hover:bg-[var(--dash-error-light)] disabled:cursor-not-allowed disabled:opacity-50 sm:justify-start"
 		>
 			{#if control.isStopping || control.isStoppingStatus}
 				<Spinner size="w-4 h-4" />
@@ -86,39 +92,11 @@
 		>
 			{#if control.isStarting}
 				<Spinner size="w-4 h-4" />
-				<span>{hasOtherRunning ? 'Enqueuing...' : 'Starting...'}</span>
+				<span>{hasOtherRunning ? 'Adding...' : 'Starting...'}</span>
 			{:else}
 				<FontAwesomeIcon icon={faPlay} class="h-4 w-4" />
-				<span>{hasOtherRunning ? 'Enqueue' : 'Start'}</span>
+				<span>{hasOtherRunning ? 'Add to queue' : 'Start'}</span>
 			{/if}
-		</button>
-	{/if}
-
-	{#if isTunnelMode && !isDemo && !control.browserLive}
-		<button
-			onclick={() => openBrowser()}
-			disabled={isOpeningBrowser || (!searchTask.platform_id && !searchTask.search_url)}
-			class="flex items-center justify-center gap-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg-hover)] disabled:cursor-not-allowed disabled:opacity-50 sm:justify-start"
-			title="Open the platform in your device's browser without starting an import"
-		>
-			{#if isOpeningBrowser}
-				<Spinner size="w-4 h-4" />
-				<span class="text-sm">Opening...</span>
-			{:else}
-				<FontAwesomeIcon icon={faExternalLinkAlt} class="h-4 w-4" />
-				<span class="text-sm">Open Browser</span>
-			{/if}
-		</button>
-	{/if}
-
-	{#if !isTunnelMode || control.browserLive}
-		<button
-			onclick={() => (showBrowser = !showBrowser)}
-			class="flex items-center justify-center gap-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg-hover)] sm:justify-start"
-			title="{showBrowser ? 'Hide' : 'Show'} browser view"
-		>
-			<FontAwesomeIcon icon={showBrowser ? faEyeSlash : faEye} class="h-4 w-4" />
-			<span class="text-sm">Browser View</span>
 		</button>
 	{/if}
 </div>

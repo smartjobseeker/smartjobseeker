@@ -5,7 +5,6 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faExternalLinkAlt } from '@fortawesome/free-solid-svg-icons';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
-	import Card from '../../../../components/Card.svelte';
 	import SourceEditor from '../../components/SourceEditor.svelte';
 	import TaskWhereEditor from '../../components/TaskWhereEditor.svelte';
 	import FilterEditor from '../../components/FilterEditor.svelte';
@@ -13,17 +12,20 @@
 	let {
 		searchTask,
 		isFeed,
+		usesPlace,
 		onChange
 	}: {
 		searchTask: PageData['searchTask'];
 		isFeed: boolean;
+		/** The run searches in a place that is set here. */
+		usesPlace: boolean;
 		/** Called with what one of the editors saved. */
 		onChange: (saved: Partial<PageData['searchTask']>) => void;
 	} = $props();
 </script>
 
 <!-- Search source: preset picker that owns search_url + search_term -->
-<Card padding="lg">
+<div>
 	{#key searchTask.id}
 		<!-- Two short fields (Jobs URL display + Search keywords input) share
            the row on wide screens; the wider Filter preferences block sits
@@ -72,7 +74,7 @@
 
 			<!-- A browser task's location goes into the site's search form, which
 			     the scraper drives only with no Jobs URL of the task's own. -->
-			{#if isFeed || (searchTask.job_platform?.search_page_url && !searchTask.search_url)}
+			{#if usesPlace}
 				<div class="mt-4">
 					<TaskWhereEditor
 						taskId={searchTask.id}
@@ -109,4 +111,4 @@
 			/>
 		</div>
 	{/key}
-</Card>
+</div>
