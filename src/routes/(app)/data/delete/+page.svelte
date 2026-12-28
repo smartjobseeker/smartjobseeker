@@ -59,10 +59,14 @@
 						Delete your account and everything in it
 					</h3>
 					<p class="mt-1 text-[var(--dash-text-secondary)]">
-						This deletes your account, all
-						<strong>{data.profileCount}</strong>
-						{data.profileCount === 1 ? 'profile' : 'profiles'} on it, and every file you have uploaded
-						— CVs, certificates, logos and attachments — from disk as well as from the database.
+						This deletes your account,
+						{#if data.profileCount === 1}
+							the profile on it,
+						{:else}
+							all <strong>{data.profileCount}</strong> profiles on it,
+						{/if}
+						and every file you have uploaded — CVs, certificates, logos and attachments — from disk as
+						well as from the database.
 					</p>
 
 					<p class="mt-3 text-[var(--dash-text-secondary)]">
