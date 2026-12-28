@@ -103,15 +103,46 @@ const DOC_TYPES = [
 	{ type: 'cv', display: 'CV' }
 ] as const;
 
+/** Prints that wait for a browser, by what they print. */
+const waiting = new Map<string, Promise<boolean>>();
+
 /**
  * Render and store a version's resume and CV. True once both are; false for a
  * profile that has no page to print. Anything that goes wrong throws.
+ *
+ * Asking again while the same print waits for a browser gets that one: it reads
+ * the page once it has started, so it will hold whatever was changed since.
  */
-export async function generateVersionPdfs(
+export function generateVersionPdfs(
 	profileId: number,
 	versionSlug: string,
 	template: string | null = null,
 	locale: string | null = null
+): Promise<boolean> {
+	const key = JSON.stringify([profileId, versionSlug, template, locale]);
+	const same = waiting.get(key);
+	if (same) return same;
+
+	const started = () => {
+		if (waiting.get(key) === print) waiting.delete(key);
+	};
+	const print: Promise<boolean> = printVersion(
+		profileId,
+		versionSlug,
+		template,
+		locale,
+		started
+	).finally(started);
+	waiting.set(key, print);
+	return print;
+}
+
+async function printVersion(
+	profileId: number,
+	versionSlug: string,
+	template: string | null,
+	locale: string | null,
+	started: () => void
 ): Promise<boolean> {
 	const profile = await db.query.profiles.findFirst({
 		where: eq(profiles.id, profileId),
@@ -128,14 +159,16 @@ export async function generateVersionPdfs(
 		return false;
 	}
 
-	// An anonymous document's file name is the first thing its reader sees of it.
-	const [versionId, version] =
-		[...(await versionAnonymity(profileId))].find(([, v]) => v.slug === versionSlug) ?? [];
-	const anonymous = version?.anonymous ?? false;
-
-	const context = await launchBrowser({ headless: true });
+	const context = await launchBrowser({ headless: true, owner: profile.user_id });
+	// From here on it reads what it prints, so a change after this needs a new one.
+	started();
 
 	try {
+		// An anonymous document's file name is the first thing its reader sees of it.
+		const [versionId, version] =
+			[...(await versionAnonymity(profileId))].find(([, v]) => v.slug === versionSlug) ?? [];
+		const anonymous = version?.anonymous ?? false;
+
 		const page = await context.newPage();
 		await page.setViewportSize({ width: 1200, height: 1600 });
 

@@ -221,6 +221,8 @@ export async function bannerSources(
 	templateId: number
 ): Promise<{
 	template: { id: number; name: string };
+	/** Whose it is, for a turn at the browser that draws it. */
+	owner: string;
 	config: BannerTemplateConfig;
 	sources: BannerSources;
 } | null> {
@@ -239,7 +241,14 @@ export async function bannerSources(
 
 	const profile = await db.query.profiles.findFirst({
 		where: eq(profiles.id, profileId),
-		columns: { id: true, name: true, title: true, headline: true, core_stack: true }
+		columns: {
+			id: true,
+			user_id: true,
+			name: true,
+			title: true,
+			headline: true,
+			core_stack: true
+		}
 	});
 	if (!profile) return null;
 
@@ -280,6 +289,7 @@ export async function bannerSources(
 
 	return {
 		template: { id: template.id, name: template.name },
+		owner: profile.user_id ?? `profile-${profileId}`,
 		config,
 		sources: {
 			words: {
@@ -323,7 +333,7 @@ export async function drawBannerTemplate(
 ): Promise<DrawnBanner[]> {
 	const loaded = await bannerSources(profileId, templateId);
 	if (!loaded) throw new Error('No such banner template.');
-	const { template, config, sources } = loaded;
+	const { template, owner, config, sources } = loaded;
 	const presetIds = (config.presetIds ?? []).filter((id) => Number.isInteger(id));
 	if (presetIds.length === 0) throw new Error('Choose at least one size to draw the banner at.');
 
@@ -335,7 +345,7 @@ export async function drawBannerTemplate(
 	});
 
 	const drawn: DrawnBanner[] = [];
-	const context = await launchBrowser({ headless: true });
+	const context = await launchBrowser({ headless: true, owner });
 	try {
 		const page = await context.newPage();
 		for (const preset of presets) {

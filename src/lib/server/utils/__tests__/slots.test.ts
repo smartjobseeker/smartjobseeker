@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSlots, createTurns } from '../slots';
+import { createSlots, createTurns, TooManyWaitingError } from '../slots';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -43,6 +43,47 @@ describe('createSlots', () => {
 		void slots.take().then(() => (second = true));
 		await settle();
 		expect(second).toBe(false);
+	});
+});
+
+describe('createSlots, by whose they are', () => {
+	/** Ask for a slot for each owner in turn; `end(i)` gives the i-th back. */
+	function line(slots: ReturnType<typeof createSlots>, owners: string[]) {
+		const started: string[] = [];
+		const releases: (() => void)[] = [];
+		owners.forEach((owner, i) => {
+			void slots.take(owner).then((release) => {
+				started.push(owner);
+				releases[i] = release;
+			});
+		});
+		return { started, end: (i: number) => (releases[i](), settle()) };
+	}
+
+	it('lets the next person in before the rest of a long line', async () => {
+		const { started, end } = line(createSlots(2), ['a', 'a', 'a', 'a', 'b', 'c']);
+		await settle();
+		expect(started).toEqual(['a', 'a']);
+		await end(0);
+		expect(started).toEqual(['a', 'a', 'b']);
+		await end(1);
+		// Nobody but b has one now: a asked before c.
+		expect(started).toEqual(['a', 'a', 'b', 'a']);
+		await end(4);
+		expect(started).toEqual(['a', 'a', 'b', 'a', 'c']);
+	});
+
+	it('refuses one more for a person with a full line, and nobody else', async () => {
+		const slots = createSlots(1, { maxWaiting: 2 });
+		const release = await slots.take('a');
+		const waiting = [slots.take('a'), slots.take('a')];
+		await expect(slots.take('a')).rejects.toBeInstanceOf(TooManyWaitingError);
+		void slots.take('b');
+		release();
+		await waiting[0];
+		// One got its turn, so there is room for another.
+		void slots.take('a');
+		await expect(slots.take('a')).rejects.toBeInstanceOf(TooManyWaitingError);
 	});
 });
 

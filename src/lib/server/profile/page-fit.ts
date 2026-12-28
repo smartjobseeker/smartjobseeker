@@ -102,7 +102,7 @@ export async function countVersionPages(
 
 	let context;
 	try {
-		context = await launchBrowser({ headless: true });
+		context = await launchBrowser({ headless: true, owner: profile.user_id });
 		const page = await context.newPage();
 		await page.setViewportSize({ width: 1200, height: 1600 });
 		// The render routes are public but version-aware; the internal render

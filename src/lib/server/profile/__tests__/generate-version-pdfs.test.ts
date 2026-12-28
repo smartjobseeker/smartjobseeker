@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 	statuses: [] as number[],
 	versions: [] as { slug: string; anonymous: boolean }[],
 	order: [] as string[],
+	browser: vi.fn(),
 	store: vi.fn(),
 	close: vi.fn()
 }));
@@ -22,17 +23,20 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	}
 }));
 vi.mock('#lib/server/browser/utils.ts', () => ({
-	launchBrowser: async () => ({
-		newPage: async () => ({
-			setViewportSize: async () => {},
-			evaluate: async () => {},
-			goto: async () => {
-				const status = mocks.statuses.shift() ?? 200;
-				return { ok: () => status < 300, status: () => status };
-			}
-		}),
-		close: mocks.close
-	})
+	launchBrowser: async (options: unknown) => {
+		await mocks.browser(options);
+		return {
+			newPage: async () => ({
+				setViewportSize: async () => {},
+				evaluate: async () => {},
+				goto: async () => {
+					const status = mocks.statuses.shift() ?? 200;
+					return { ok: () => status < 300, status: () => status };
+				}
+			}),
+			close: mocks.close
+		};
+	}
 }));
 vi.mock('#lib/server/profile/render-auth.ts', () => ({ authenticateRenderPage: vi.fn() }));
 vi.mock('#lib/server/profile/anonymity.ts', () => ({
@@ -54,6 +58,7 @@ import { completeProfilePdf } from '../complete-profile-pdf';
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	mocks.browser.mockReset();
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	mocks.profile = { slug: 'alex-morgan', name: 'Alex Morgan', user_id: 'user-1' };
@@ -94,6 +99,43 @@ describe('generateVersionPdfs', () => {
 		mocks.store.mockImplementation(async () => mocks.order.push('store'));
 		await generateVersionPdfs(12, 'frontend');
 		expect(mocks.order.slice(0, 6)).toEqual(['read', 'begin', 'share', 'read', 'store', 'commit']);
+	});
+});
+
+describe('asking for a print that is waiting for a browser', () => {
+	/** Browsers handed out by the test, one `open()` at a time. */
+	function heldBrowser() {
+		const line: (() => void)[] = [];
+		mocks.browser.mockImplementation(() => new Promise<void>((resolve) => line.push(resolve)));
+		return {
+			asked: () => mocks.browser.mock.calls.length,
+			open: () => line.shift()!()
+		};
+	}
+
+	it('waits once for the same document, and prints again what is asked after it started', async () => {
+		const browser = heldBrowser();
+		const first = generateVersionPdfs(12, 'frontend');
+		const second = generateVersionPdfs(12, 'frontend');
+		const dutch = generateVersionPdfs(12, 'frontend', null, 'nl');
+		await vi.waitFor(() => expect(browser.asked()).toBe(2));
+		expect(mocks.browser).toHaveBeenCalledWith(expect.objectContaining({ owner: 'user-1' }));
+
+		browser.open();
+		expect(await Promise.all([first, second])).toEqual([true, true]);
+		expect(mocks.store).toHaveBeenCalledTimes(2);
+
+		const later = generateVersionPdfs(12, 'frontend');
+		await vi.waitFor(() => expect(browser.asked()).toBe(3));
+		browser.open();
+		browser.open();
+		expect(await Promise.all([dutch, later])).toEqual([true, true]);
+	});
+
+	it('is not in the way of the next try when no browser came', async () => {
+		mocks.browser.mockRejectedValueOnce(new Error('Too many'));
+		await expect(generateVersionPdfs(12, 'frontend')).rejects.toThrow('Too many');
+		expect(await generateVersionPdfs(12, 'frontend')).toBe(true);
 	});
 });
 
