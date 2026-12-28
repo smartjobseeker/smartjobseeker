@@ -24,7 +24,7 @@ vi.mock('#lib/server/queue/scraper-queue.ts', () => {
 	return { getDesktopQueue: () => queue, getFeedQueue: () => queue };
 });
 
-const SCRATCH = 'sjs_test_recover_stale_runs';
+const SCRATCH = 'sjs_test_resumed_run_items';
 
 describeDb('the runs a killed worker left', () => {
 	let admin: pg.Client;
