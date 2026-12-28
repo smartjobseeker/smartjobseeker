@@ -57,11 +57,11 @@
 	} from '@fortawesome/free-solid-svg-icons';
 	import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 
-	const planIcons: Record<string, { icon: IconDefinition; color: string; activeColor: string }> = {
-		explorer: { icon: faCompass, color: 'text-green-500', activeColor: 'text-green-200' },
-		seeker: { icon: faBinoculars, color: 'text-blue-500', activeColor: 'text-blue-200' },
-		hunter: { icon: faCrosshairs, color: 'text-amber-500', activeColor: 'text-amber-200' },
-		contractor: { icon: faBuilding, color: 'text-purple-500', activeColor: 'text-purple-200' }
+	const planIcons: Record<string, { icon: IconDefinition; color: string }> = {
+		explorer: { icon: faCompass, color: 'text-green-500' },
+		seeker: { icon: faBinoculars, color: 'text-blue-500' },
+		hunter: { icon: faCrosshairs, color: 'text-amber-500' },
+		contractor: { icon: faBuilding, color: 'text-purple-500' }
 	};
 
 	import { extraUsageEuros, usageBar } from '#lib/usage-bar.ts';
@@ -557,50 +557,36 @@
 		</ul>
 
 		<!-- Plan & Usage: one item for what is being used now. The plan and how much
-		     of it is used, or the extra usage left once the plan is at 100%. -->
+		     of it is used, or the extra usage left once the plan is at 100%. A card and
+		     not a menu link, since a bar on the filled active link reads badly. -->
 		<div class="mt-3 border-t border-[var(--dash-border)] pt-3">
 			<a
 				href={resolve('billing')}
 				onclick={closeMobileMenu}
 				title={usageTitle}
-				class="block rounded-lg px-2.5 py-1.5 text-sm transition-colors {onBilling
-					? 'bg-[var(--dash-primary)] text-white'
-					: 'text-[var(--dash-text)] hover:bg-[var(--dash-bg)]'}"
+				aria-current={onBilling ? 'page' : undefined}
+				class="block rounded-lg border px-2.5 pt-2 pb-2.5 text-sm text-[var(--dash-text)] transition-colors {onBilling
+					? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/5'
+					: 'border-[var(--dash-border)] hover:bg-[var(--dash-bg)]'}"
 			>
 				<span class="flex items-center gap-2">
 					{#if usage?.onExtra}
-						<FontAwesomeIcon
-							icon={faBolt}
-							class="h-4 w-4 {onBilling ? '' : 'text-[var(--dash-primary)]'}"
-						/>
+						<FontAwesomeIcon icon={faBolt} class="h-4 w-4 text-[var(--dash-primary)]" />
 						<span class="font-medium whitespace-nowrap">Extra usage</span>
 					{:else}
-						<FontAwesomeIcon
-							icon={planIcon.icon}
-							class="h-4 w-4 {onBilling ? planIcon.activeColor : planIcon.color}"
-						/>
+						<FontAwesomeIcon icon={planIcon.icon} class="h-4 w-4 {planIcon.color}" />
 						<span class="font-medium whitespace-nowrap">{planLabel} Plan</span>
 					{/if}
 					{#if usage}
-						<span
-							class="ml-auto text-xs whitespace-nowrap {onBilling
-								? 'text-white/80'
-								: 'text-[var(--dash-text-secondary)]'}"
-						>
+						<span class="ml-auto text-xs whitespace-nowrap text-[var(--dash-text-secondary)]">
 							{usage.onExtra ? `${extraLeft} left` : `${usage.usedPct}%`}
 						</span>
 					{/if}
 				</span>
 				{#if usage}
-					<span
-						class="mt-1.5 block h-1 overflow-hidden rounded-full {onBilling
-							? 'bg-white/30'
-							: 'bg-[var(--dash-border)]'}"
-					>
+					<span class="mt-2 block h-1 overflow-hidden rounded-full bg-[var(--dash-border)]">
 						<span
-							class="block h-full rounded-full transition-all {onBilling
-								? 'bg-white'
-								: usage.color}"
+							class="block h-full rounded-full transition-all {usage.color}"
 							style="width: {usage.width}%"
 						></span>
 					</span>
