@@ -410,7 +410,13 @@
 				</div>
 			{/if}
 
-			<PlacePicker multiple radius bind:places placeholder="Add a city, country or region..." />
+			<PlacePicker
+				multiple
+				radius
+				bind:places
+				placeholder="Add a city, country or region..."
+				label="Add a preferred location"
+			/>
 
 			{#if placesField.status !== 'idle'}
 				<div class="mt-3">

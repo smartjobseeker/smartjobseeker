@@ -29,6 +29,7 @@
 		placeholder = 'Search a city, country or region...',
 		disabled = false,
 		id,
+		label,
 		onpick,
 		ontext
 	}: {
@@ -47,6 +48,8 @@
 		disabled?: boolean;
 		/** On the text input, for a `<label for>` outside the component. */
 		id?: string;
+		/** The text input's name, where no `<label for>` can point at it. */
+		label?: string;
 		/** After a pick (or a clear, with null), once `value` or `places` holds it. */
 		onpick?: (place: Place | null) => void;
 		/** After the typed text is kept (or cleared, with null). */
@@ -267,6 +270,7 @@
 	{:else}
 		<input
 			{id}
+			aria-label={label}
 			type="text"
 			autocomplete="off"
 			role="combobox"
