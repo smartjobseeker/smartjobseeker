@@ -165,8 +165,8 @@ export const platform_profiles = pgTable(
 );
 
 /**
- * The job sites a device's browser is signed in to, as the last run there found
- * it: the row is there while it was, and goes when a run meets the sign-in page.
+ * Whether a device's browser is signed in to a job site, as the last run there
+ * found it or the user said. No row is not a no: nothing has looked yet.
  * Per profile as well, since a device keeps separate cookies for each one.
  */
 export const site_sign_ins = pgTable(
@@ -175,6 +175,9 @@ export const site_sign_ins = pgTable(
 		profile_id: integer().notNull(),
 		platform_id: integer().notNull(),
 		api_key_id: integer().notNull(),
+		/** False: looked, and nobody was signed in. No row: never looked. */
+		signed_in: boolean().default(true).notNull(),
+		/** When that was found. */
 		signed_in_at: timestamp({ withTimezone: true, mode: 'date' })
 			.default(sql`CURRENT_TIMESTAMP`)
 			.notNull()
@@ -215,6 +218,10 @@ export const job_platforms = pgTable(
 		type: varchar({ length: 255 }),
 		key: varchar({ length: 255 }).notNull(),
 		login_page_url: varchar({ length: 255 }),
+		/** A run signs in before it opens the jobs. For a site that hides its jobs, or
+		 *  shows fewer of them, to a visitor who is not signed in. False leaves the
+		 *  sign-in to the user: a run stops only if the site sends it to a sign-in page. */
+		sign_in_first: boolean().default(false).notNull(),
 		/** Direct URL to the platform's search entry page (the page that hosts
 		 *  the keyword input + initial filter UI). Used by the search-form
 		 *  scraper to navigate before identifying form fields. Falls back to
