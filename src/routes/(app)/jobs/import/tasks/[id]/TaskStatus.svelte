@@ -20,6 +20,8 @@
 		searchTask,
 		canStart,
 		isStarting = false,
+		progress = null,
+		result = null,
 		time,
 		intervention,
 		showForceStop,
@@ -30,11 +32,23 @@
 		canStart: boolean;
 		/** Start was pressed and the server has not answered: what is stored is the run before. */
 		isStarting?: boolean;
+		/** How far the run that is going has come. */
+		progress?: string | null;
+		/** What the last run brought in. */
+		result?: string | null;
 		time: TimeStyle;
 		intervention: InterventionProps;
 		showForceStop: boolean;
 		forceStop: () => void;
 	} = $props();
+
+	// The run's jobs load after the page, and the task holds the count until then.
+	const brought = $derived(
+		result ??
+			(searchTask.last_run_jobs_found
+				? `${searchTask.last_run_jobs_found} new ${searchTask.last_run_jobs_found === 1 ? 'job' : 'jobs'}`
+				: null)
+	);
 
 	const {
 		isMagicLink,
@@ -44,6 +58,20 @@
 		copyVerificationEmail
 	} = $derived(intervention);
 </script>
+
+{#snippet ended(details: (string | null | undefined)[])}
+	<p class="text-sm text-[var(--dash-text-secondary)]">
+		{#if searchTask.last_run}
+			<span title={formatRunTime(searchTask.last_run, time)}>
+				{relativeTime(searchTask.last_run, time)}
+			</span>
+		{/if}
+		{#each details.filter(Boolean) as detail, i (i)}
+			{#if i > 0 || searchTask.last_run}&nbsp;·&nbsp;{/if}
+			{detail}
+		{/each}
+	</p>
+{/snippet}
 
 <div class="flex min-w-0 items-center gap-3">
 	{#if isStarting}
@@ -77,7 +105,7 @@
 				{searchTask.status_message || 'Running...'}
 			</p>
 			<p class="text-sm text-[var(--dash-text-secondary)]">
-				Importing jobs from {searchTask.job_platform?.name || 'platform'}
+				{progress ?? `Importing jobs from ${searchTask.job_platform?.name || 'platform'}`}
 			</p>
 		</div>
 	{:else if searchTask.status === 'blocked'}
@@ -151,13 +179,7 @@
 		</div>
 		<div class="min-w-0">
 			<p class="font-medium text-[var(--dash-text)]">Completed</p>
-			<p class="mt-1 text-sm text-[var(--dash-text-secondary)]">
-				{relativeTime(searchTask.last_run, time)}{#if searchTask.last_run_jobs_found}
-					&nbsp;•&nbsp; {searchTask.last_run_jobs_found} jobs found{/if}
-			</p>
-			<p class="text-xs text-[var(--dash-text-muted)]">
-				{formatRunTime(searchTask.last_run, time)}
-			</p>
+			{@render ended([brought ?? 'No new jobs'])}
 		</div>
 	{:else if searchTask.status === 'partial'}
 		<div
@@ -167,12 +189,7 @@
 		</div>
 		<div class="min-w-0">
 			<p class="font-medium text-[var(--dash-text)]">Completed with issues</p>
-			<p class="mt-1 text-sm text-[var(--dash-text-secondary)]">
-				{relativeTime(searchTask.last_run, time)} &nbsp;•&nbsp; {searchTask.status_message}
-			</p>
-			<p class="text-xs text-[var(--dash-text-muted)]">
-				{formatRunTime(searchTask.last_run, time)}
-			</p>
+			{@render ended([searchTask.status_message, brought])}
 		</div>
 	{:else if searchTask.status === 'error'}
 		<div
@@ -182,9 +199,7 @@
 		</div>
 		<div class="min-w-0">
 			<p class="font-medium text-[var(--dash-error)]">Failed</p>
-			<p class="text-sm text-[var(--dash-text-secondary)]">
-				{searchTask.status_message}
-			</p>
+			{@render ended([searchTask.status_message, result])}
 		</div>
 	{:else if searchTask.status === 'cancelled'}
 		<div
@@ -206,14 +221,8 @@
 			<FontAwesomeIcon icon={faCog} class="h-5 w-5 text-[var(--dash-text-muted)]" />
 		</div>
 		<div class="min-w-0">
-			<p class="font-medium text-[var(--dash-text)]">Idle</p>
-			<p class="mt-1 text-sm text-[var(--dash-text-secondary)]">
-				Last run: {relativeTime(searchTask.last_run, time)}{#if searchTask.last_run_jobs_found}
-					&nbsp;•&nbsp; {searchTask.last_run_jobs_found} jobs found{/if}
-			</p>
-			<p class="text-xs text-[var(--dash-text-muted)]">
-				{formatRunTime(searchTask.last_run, time)}
-			</p>
+			<p class="font-medium text-[var(--dash-text)]">Not running</p>
+			{@render ended([brought])}
 		</div>
 	{:else}
 		<div
@@ -224,9 +233,7 @@
 		<div class="min-w-0">
 			<p class="font-medium text-[var(--dash-text)]">Never run</p>
 			<p class="text-sm text-[var(--dash-text-secondary)]">
-				{canStart
-					? 'Click "Start" to begin importing jobs'
-					: 'It can start once the setup above is done'}
+				{canStart ? 'Press Start to import jobs' : 'It can start once the setup above is done'}
 			</p>
 		</div>
 	{/if}

@@ -58,16 +58,10 @@ export function taskFields(props: {
 	// do not apply; it filters by country instead (planning/ATS-FEEDS.md).
 	const isFeed = $derived(task?.job_platform?.fetch_mode === 'feed');
 
-	// Search term — free text, debounced.
-	let searchTermInput = $state<string>(task?.search_term ?? '');
-	// Where (feed tasks): countries and "remote", free text, debounced.
-	let searchLocationInput = $state<string>(task?.search_location ?? '');
 	// Arm every field on the first real interaction with the form, so a browser
 	// reload/autofill that repopulates a bound input does not trigger a save.
 	function armFields() {
 		for (const f of [
-			searchTermField,
-			searchLocationField,
 			maxJobsField,
 			skipExistingField,
 			stopAfterDuplicatesField,
@@ -80,39 +74,6 @@ export function taskFields(props: {
 			f.arm();
 		}
 	}
-
-	const searchTermField = autoSaveField<string | null>({
-		armOnInteraction: true,
-		initial: task?.search_term ?? null,
-		save: (v) => patchSearchTask({ search_term: v }),
-		onSaved: (v) => {
-			if (props.searchTask) props.searchTask.search_term = v;
-			searchTermInput = v ?? '';
-		},
-		equal: (a, b) => (a ?? '') === (b ?? ''),
-		debounceMs: 700
-	});
-	$effect(() => {
-		const v = searchTermInput.trim() || null;
-		searchTermField.set(v);
-	});
-	const searchLocationField = autoSaveField<string | null>({
-		armOnInteraction: true,
-		initial: task?.search_location ?? null,
-		save: (v) => patchSearchTask({ search_location: v }),
-		onSaved: (v) => {
-			if (props.searchTask) props.searchTask.search_location = v;
-			searchLocationInput = v ?? '';
-		},
-		equal: (a, b) => (a ?? '') === (b ?? ''),
-		debounceMs: 700
-	});
-	$effect(() => {
-		const v = searchLocationInput.trim() || null;
-		searchLocationField.set(v);
-	});
-
-	let showAdvancedSearch = $state(false);
 
 	// Max jobs — toggle + number.
 	let maxJobsEnabled = $state<boolean>(task?.max_jobs != null);
@@ -301,8 +262,6 @@ export function taskFields(props: {
 
 	function resync() {
 		if (props.searchTask) {
-			searchTermInput = props.searchTask.search_term ?? '';
-			searchLocationInput = props.searchTask.search_location ?? '';
 			maxJobsEnabled = props.searchTask.max_jobs != null;
 			maxJobsInput = props.searchTask.max_jobs?.toString() ?? '';
 			skipFirstEnabled = props.searchTask.skip_first != null;
@@ -318,8 +277,6 @@ export function taskFields(props: {
 			scheduleIntervalInput = props.searchTask.schedule_interval_hours?.toString() ?? '24';
 			schedulePreferredHour = props.searchTask.schedule_preferred_hour ?? 9;
 
-			searchTermField.reset(props.searchTask.search_term ?? null);
-			searchLocationField.reset(props.searchTask.search_location ?? null);
 			maxJobsField.reset(props.searchTask.max_jobs ?? null);
 			skipExistingField.reset(props.searchTask.skip_existing ?? false);
 			stopAfterDuplicatesField.reset(props.searchTask.stop_after_duplicates ?? null);
@@ -343,24 +300,6 @@ export function taskFields(props: {
 		},
 		get isTunnelMode() {
 			return isTunnelMode;
-		},
-		get searchTermInput() {
-			return searchTermInput;
-		},
-		set searchTermInput(value: string) {
-			searchTermInput = value;
-		},
-		get searchLocationInput() {
-			return searchLocationInput;
-		},
-		set searchLocationInput(value: string) {
-			searchLocationInput = value;
-		},
-		get showAdvancedSearch() {
-			return showAdvancedSearch;
-		},
-		set showAdvancedSearch(value: boolean) {
-			showAdvancedSearch = value;
 		},
 		get maxJobsEnabled() {
 			return maxJobsEnabled;
@@ -446,8 +385,6 @@ export function taskFields(props: {
 		set schedulePreferredHour(value: number) {
 			schedulePreferredHour = value;
 		},
-		searchTermField,
-		searchLocationField,
 		maxJobsField,
 		skipExistingField,
 		stopAfterDuplicatesField,

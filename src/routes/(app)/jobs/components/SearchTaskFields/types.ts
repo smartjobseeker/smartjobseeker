@@ -11,8 +11,6 @@ import type { TimeFormat } from '#lib/format-date.ts';
  * rendering a control with no value in it.
  */
 export interface SearchTaskFieldsRow {
-	search_term?: string | null;
-	search_location?: string | null;
 	max_jobs?: number | null;
 	platform_id?: number | null;
 	platform_credential_id?: number | null;
@@ -66,10 +64,6 @@ export interface SearchTaskFieldsProps {
 	verificationEmailAddress?: string | null;
 	userTimezone?: string;
 	timeFormat?: TimeFormat;
-	/** When true, hide the Search URL + Search Term inputs. The parent
-	 *  page is rendering a SourceEditor that owns those fields, so we
-	 *  don't show them here to avoid duplication. */
-	hideSourceFields?: boolean;
 	/**
 	 * Whether this user may write `job_platforms.login_page_url` for the
 	 * task's platform. Computed server-side with the same rule the PATCH
