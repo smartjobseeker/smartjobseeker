@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('#lib/server/auth/registration.ts', () => ({ registrationOpen: () => false }));
 vi.mock('#lib/server/support/address.ts', () => ({ supportAddress: () => null }));
+vi.mock('#lib/server/account/delete.ts', () => ({ DELETION_GRACE_DAYS: 30 }));
 
 import { load } from '../+page.server';
 
@@ -15,7 +16,12 @@ function loadAt(query: string) {
 		url: new URL(`http://localhost/login${query}`),
 		locals: {}
 	} as unknown as LoadEvent;
-	return load(event) as Promise<{ invited: boolean; verified: boolean; deleted: boolean }>;
+	return load(event) as Promise<{
+		invited: boolean;
+		verified: boolean;
+		deleted: boolean;
+		graceDays: number;
+	}>;
 }
 
 describe('login load', () => {
@@ -31,6 +37,9 @@ describe('login load', () => {
 	});
 
 	it('says an account was just deleted', async () => {
-		expect((await loadAt('?deleted')).deleted).toBe(true);
+		const data = await loadAt('?deleted');
+		expect(data.deleted).toBe(true);
+		// The notice says how long it can still be restored, as /data/delete did.
+		expect(data.graceDays).toBe(30);
 	});
 });

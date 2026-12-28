@@ -264,7 +264,7 @@
 			{:else if data.deleted}
 				<div class="rounded-md bg-[var(--dash-success-light)] p-4" role="status">
 					<p class="text-sm text-[var(--dash-success)]">
-						Your account is being deleted and you are signed out. It is erased for good after 30
+						Your account is being deleted and you are signed out. It is erased for good after {data.graceDays}
 						days. Until then it can still be restored{#if data.supportEmail}: write to
 							<a class="underline" href="mailto:{data.supportEmail}">{data.supportEmail}</a>{/if}.
 					</p>
