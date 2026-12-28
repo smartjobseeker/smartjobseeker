@@ -41,11 +41,14 @@ vi.mock('#lib/server/files.ts', () => ({
 	getFile: vi.fn().mockResolvedValue(Buffer.from('pretend bytes'))
 }));
 
-vi.mock('#lib/server/documents/extract.ts', () => ({
+vi.mock('#lib/server/documents/extract.ts', async (original) => ({
+	extractLimitsWithin: (await original<typeof import('#lib/server/documents/extract.ts')>())
+		.extractLimitsWithin,
 	extractUpload: vi.fn(() => Promise.resolve({ files: [{ text: state.extractedText }] }))
 }));
 
 const { extractRecordFile } = await import('../application-activity');
+const { extractUpload } = await import('#lib/server/documents/extract.ts');
 
 /** Six pages of a scan with no text layer, exactly as pdf-parse returns it. */
 const PAGE_MARKERS_ONLY = Array.from({ length: 6 }, (_, i) => `-- ${i + 1} of 6 --`).join(
@@ -75,6 +78,12 @@ describe('extractRecordFile', () => {
 			content: 'The real text of the contract.',
 			extraction_status: 'extracted'
 		});
+	});
+
+	it('unpacks an archive only as far as a prompt could ever need', async () => {
+		await extractRecordFile(73);
+		const [, limits] = vi.mocked(extractUpload).mock.lastCall!;
+		expect(limits?.maxTotalUncompressed).toBe(25 * 1024 * 1024);
 	});
 
 	it('treats page markers with nothing between them as no text', async () => {

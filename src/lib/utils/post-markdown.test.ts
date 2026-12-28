@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isRenditionPath, plainExcerpt, renderPostMarkdown } from './post-markdown';
+import { plainExcerpt, renderPostMarkdown } from './post-markdown';
+import { isRenditionPath } from './safe-markdown';
 
 const RENDITION = '/assets/0b7c1f2e-3d4a-4b5c-8d6e-7f8091a2b3c4';
 

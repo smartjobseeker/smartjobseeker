@@ -7,10 +7,22 @@
  * store adds. A replacement adds only the difference, since the file it
  * replaces is reaped after.
  */
-import { eq } from 'drizzle-orm';
+import { eq, sql, type SQL } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { files, profiles } from '#lib/server/db/schema.ts';
 import { requireStorageQuota } from '#lib/server/billing/require-storage-quota.ts';
+
+/**
+ * One store at a time for this account, until `tx` ends: two at once could each
+ * fit a budget that together they break. The reading after it sees whatever
+ * the one before committed.
+ */
+export async function lockStorageBudget(
+	tx: { execute(query: SQL): PromiseLike<unknown> },
+	userId: string
+): Promise<void> {
+	await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`media-quota:${userId}`}))`);
+}
 
 /** Throws SvelteKit's 403 when the profile's account has no room for `bytes`. */
 export async function requireProfileStorageRoom(

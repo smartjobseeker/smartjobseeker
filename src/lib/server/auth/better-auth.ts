@@ -21,9 +21,14 @@ import { claimRequestsFor } from '#lib/server/contacts.ts';
 import { emailChangeNotice, verificationMail } from '#lib/server/auth/verification-email.ts';
 import {
 	approvesOnSignup,
+	confirmEmailChange,
+	countPasswordTry,
 	guardEmailChange,
 	guardSignup,
-	signupTermsFields
+	isOutdatedEmailChange,
+	lookalikeSignupFields,
+	signupTermsFields,
+	takesPassword
 } from '#lib/server/auth/signup-gate.ts';
 import { userAdditionalFields } from '#lib/server/auth/user-fields.ts';
 import {
@@ -32,6 +37,29 @@ import {
 	withoutTrustDevice
 } from '#lib/server/auth/second-factor.ts';
 import { trustedProxies } from '#lib/server/net/forwarded-address.ts';
+
+/** The welcome to a new account, and the note to the admin that it exists. */
+async function sendSignupMails(
+	user: { id: string; email: string; name: string },
+	approved: boolean
+): Promise<void> {
+	// Skip welcome/admin emails for invited users (they already got an invite email)
+	const invite = await db.query.verifications.findFirst({
+		where: eq(verifications.identifier, `invite:${user.email}`)
+	});
+	if (invite) return;
+
+	await sendEmail(welcomeMail(user, approved)).catch((err) =>
+		console.error('[auth] Failed to send welcome email:', err)
+	);
+
+	const adminEmail = getEnv('SJS_ADMIN_EMAIL', '');
+	if (adminEmail) {
+		await sendEmail(
+			signupNotice(user, { to: adminEmail, instance: instanceName(), approved })
+		).catch((err) => console.error('[auth] Failed to send admin notification:', err));
+	}
+}
 
 export const auth = betterAuth({
 	database: drizzleAdapter(db, { provider: 'pg' }),
@@ -42,6 +70,13 @@ export const auth = betterAuth({
 		.map((o) => o.trim())
 		.filter(Boolean),
 	advanced: {
+		/**
+		 * Mail goes out after the answer, not before it: a request that waits for
+		 * a mail only when the address has an account tells the two apart by its
+		 * time (SEC-036). This process lives on, so nothing has to hold the task,
+		 * and better-auth writes a failure to the log itself.
+		 */
+		backgroundTasks: { handler: () => {} },
 		useSecureCookies:
 			getEnv('SJS_APP_URL_HOST', '').startsWith('https://') && !getEnv('SJS_TRUSTED_ORIGINS', ''),
 		ipAddress: {
@@ -68,6 +103,13 @@ export const auth = betterAuth({
 			trustedProxies: trustedProxies()
 		}
 	},
+
+	/**
+	 * It tells a session whether a password is right, a hundred times in ten
+	 * seconds, and nothing here asks it. The password is what stands between
+	 * somebody at an open session and the account (SEC-014).
+	 */
+	disabledPaths: ['/verify-password'],
 
 	/**
 	 * Rate limiting is enabled by better-auth only when NODE_ENV=production
@@ -106,8 +148,22 @@ export const auth = betterAuth({
 						message: "A demo account's sign-in details cannot be changed."
 					});
 				}
+				if (ctx.path === '/change-email') {
+					guardEmailChange(ctx);
+					if (session) await confirmEmailChange(ctx, session.user.id);
+				}
 			}
-			if (ctx.path === '/change-email') guardEmailChange(ctx);
+			// The other requests that take the password, counted per account so that
+			// an open session is no way to guess it.
+			if (ctx.request && takesPassword(ctx.path)) {
+				const session = await getSessionFromCtx(ctx);
+				if (session) await countPasswordTry(session.user.id);
+			}
+			// A change of address asked for before the password was changed is off:
+			// that is what the notice to the old address says to do (SEC-014).
+			if (ctx.path === '/verify-email' && (await isOutdatedEmailChange(ctx))) {
+				return { context: { ...ctx, query: { ...ctx.query, token: 'outdated' } } };
+			}
 			// No remembered devices: a code check never sets the cookie that would
 			// let a browser skip the second step (second-factor.ts says why).
 			const untrusting = withoutTrustDevice(ctx);
@@ -142,9 +198,10 @@ export const auth = betterAuth({
 		customRules: {
 			'/sign-in/email': { window: 60, max: 10 },
 			'/sign-up/email': { window: 60, max: 5 },
-			'/forget-password': { window: 60, max: 3 },
+			'/request-password-reset': { window: 60, max: 3 },
 			'/reset-password': { window: 60, max: 5 },
-			'/change-password': { window: 60, max: 5 }
+			'/change-password': { window: 60, max: 5 },
+			'/change-email': { window: 60, max: 5 }
 		}
 	},
 
@@ -206,6 +263,17 @@ export const auth = betterAuth({
 		 */
 		requireEmailVerification: true,
 		/**
+		 * What a signup with a taken address answers. better-auth builds a user
+		 * that looks new; it does not know the columns our create hook sets, and
+		 * without them the answer said the address was taken (SEC-036).
+		 */
+		customSyntheticUser: ({ coreFields, additionalFields, id }) => ({
+			...coreFields,
+			...additionalFields,
+			...lookalikeSignupFields(),
+			id
+		}),
+		/**
 		 * A reset signs every device out. Someone resets a password they have
 		 * lost, or one they think somebody else has, and in the second case the
 		 * sessions already open were the whole problem: they stayed signed in
@@ -245,6 +313,10 @@ export const auth = betterAuth({
 						!!(user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled
 					);
 					if (!change) return;
+					// A session opened with the password alone is what the second step is
+					// there to refuse, so turning it on ends them all (SEC-038). The
+					// browser that did it gets a new session from the plugin right after.
+					if (change === 'on') await ctx?.context.internalAdapter.deleteUserSessions(user.id);
 					await sendEmail(secondFactorNotice(user, change)).catch((err) =>
 						console.error('[auth] Failed to send the two-step sign-in notice:', err)
 					);
@@ -285,26 +357,11 @@ export const auth = betterAuth({
 					// them, on every seed run.
 					if (isReservedAddress(user.email)) return;
 
-					// Skip welcome/admin emails for invited users (they already got an invite email)
-					const invite = await db.query.verifications.findFirst({
-						where: eq(verifications.identifier, `invite:${user.email}`)
-					});
-					if (invite) return;
-
-					const adminEmail = getEnv('SJS_ADMIN_EMAIL', '');
-					const approved = user.is_approved === true;
-
-					// Notify the new user
-					await sendEmail(welcomeMail(user, approved)).catch((err) =>
-						console.error('[auth] Failed to send welcome email:', err)
+					// Not awaited: the answer to a signup must not take longer for an
+					// address that is new than for one that has an account (SEC-036).
+					void sendSignupMails(user, user.is_approved === true).catch((err) =>
+						console.error('[auth] Failed to send the signup mails:', err)
 					);
-
-					// Notify admin
-					if (adminEmail) {
-						await sendEmail(
-							signupNotice(user, { to: adminEmail, instance: instanceName(), approved })
-						).catch((err) => console.error('[auth] Failed to send admin notification:', err));
-					}
 				}
 			}
 		}

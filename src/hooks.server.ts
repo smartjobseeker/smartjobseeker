@@ -17,14 +17,17 @@ import { runtimeSources, withRuntimeSources } from '#lib/server/net/content-secu
 import { isCrossSiteForm } from '#lib/server/net/cross-site-form.ts';
 import { isPublicApiRoute } from '#lib/server/auth/public-api-routes.ts';
 import {
+	callsModel,
 	gatedPath,
 	isAdminArea,
 	isAdminPath,
 	isApiPath,
-	isAppWrite
+	isAppRoute,
+	isRead
 } from '#lib/server/auth/gated-path.ts';
 import { accountBlock, type AccountState } from '#lib/server/auth/guards.ts';
 import { recordSeen } from '#lib/server/account/last-seen.ts';
+import { ADMIN_VIEW_REFUSAL, refusedInAdminView } from '#lib/server/auth/admin-view.ts';
 import { recordOrRefuse } from '#lib/server/admin-access/request.ts';
 import {
 	SECOND_FACTOR_SETTINGS_PATH,
@@ -238,27 +241,30 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 		const block = accountBlock(event.locals.user as AccountState, !!event.locals.adminUser);
 		if (block) return json({ error: block.message }, { status: 403 });
 
-		// Throttle AI writes, for the same reason the auth gate above is central:
-		// a new /api/ai route should be covered by default rather than by
+		// Throttle what calls a model, for the same reason the auth gate above is
+		// central: a new /api/ai route should be covered by default rather than by
 		// remembering. Reads are exempt — opening the assistant fetches a
 		// transcript, and that must not spend from the bucket its next turn needs.
-		if (gated.startsWith('/api/ai/') && event.request.method !== 'GET') {
+		if (callsModel(gated, event.request.method)) {
 			if (!(await aiRateLimiter.consumeKey(event.locals.user.id))) {
 				return createRateLimitResponse(aiRateLimiter.retryAfterSeconds());
 			}
 		}
 	}
 
-	// The same account check for everything that writes under the app's pages.
+	// The same account check for everything under the app's pages.
 	// `requireAuth` runs from the `(app)` layout's load, and SvelteKit runs a
-	// form action before any load, so the layout covered the page and none of
-	// its actions: a suspended account, one waiting for approval and one with
+	// form action before any load and an endpoint without one, so the layout
+	// covered the page and neither its actions nor the downloads beside it
+	// (SEC-037): a suspended account, one waiting for approval and one with
 	// an erasure pending could each still post every form in the app, a new
 	// connected-app key among them. None of the actions checks more than
 	// "signed in", which stays theirs to refuse.
-	if (isAppWrite(event.route.id, event.request.method)) {
+	if (isAppRoute(event.route.id)) {
 		const block = accountBlock(event.locals.user as AccountState | null, !!event.locals.adminUser);
 		if (block) {
+			// What the layout answers a page with; an endpoint's answer is the same.
+			if (isRead(event.request.method)) redirect(302, block.page);
 			// A form submitted through `use:enhance` reads an action result, and
 			// this one sends the person to the page that explains. Anything else
 			// gets a refusal, for the reason the admin gate below gives.
@@ -267,6 +273,15 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 			}
 			return json({ error: block.message }, { status: 403 });
 		}
+	}
+
+	// Some things an admin leaves to the person whose account they have open.
+	if (event.locals.adminUser && refusedInAdminView(gated, event.request.method)) {
+		if (event.request.headers.get('x-sveltekit-action') === 'true') {
+			const refusal = { status: 403, message: ADMIN_VIEW_REFUSAL };
+			return json({ type: 'error', status: 403, error: refusal });
+		}
+		return json({ error: ADMIN_VIEW_REFUSAL }, { status: 403 });
 	}
 
 	// Enforce admin on every /admin/* route, for the same reason the /api/ gate

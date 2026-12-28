@@ -1,0 +1,313 @@
+/**
+ * The auth instance as it is configured, over an in-memory database: what a
+ * request to its endpoints does, which the options alone do not show.
+ *
+ * Mail is a mock, so a test can hold one back and see whether the answer waits
+ * for it.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MemoryDB } from 'better-auth/adapters/memory';
+
+const mocks = vi.hoisted(() => ({
+	store: {} as Record<string, Record<string, unknown>[]>,
+	env: {} as Record<string, string>,
+	sendEmail: vi.fn(),
+	terms: '2026-01-01' as string | null,
+	allow: vi.fn(),
+	allowTry: vi.fn()
+}));
+
+vi.mock('better-auth/adapters/drizzle', async () => {
+	const { memoryAdapter } = await import('better-auth/adapters/memory');
+	return { drizzleAdapter: () => memoryAdapter(mocks.store as MemoryDB) };
+});
+vi.mock('#lib/tools/get-env.ts', () => ({
+	getEnv: (key: string, fallback = '') => mocks.env[key] ?? fallback
+}));
+vi.mock('#lib/server/db/index.ts', () => {
+	const stored = {
+		query: {
+			// The one lookup of a user is by the id in the session.
+			users: { findFirst: async () => mocks.store.users.at(-1) },
+			verifications: { findFirst: async () => undefined }
+		},
+		insert: () => ({ values: async () => undefined })
+	};
+	return { db: stored, dbDirect: stored };
+});
+vi.mock('#lib/server/email/index.ts', () => ({ sendEmail: mocks.sendEmail }));
+vi.mock('#lib/server/contacts.ts', () => ({ claimRequestsFor: async () => undefined }));
+vi.mock('#lib/server/legal/texts.ts', () => ({ termsVersion: () => mocks.terms }));
+vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
+	emailChangeRateLimiter: { consumeKey: mocks.allow },
+	passwordTryRateLimiter: { consumeKey: mocks.allowTry }
+}));
+
+mocks.env.SJS_AUTH_SECRET = 'a-secret-for-tests-that-is-long-enough';
+mocks.env.SJS_APP_URL_HOST = 'http://localhost:5173';
+const { auth } = await import('../better-auth');
+
+const PASSWORD = 'correct horse battery';
+
+function post(path: string, body: unknown, headers: Record<string, string> = {}) {
+	return auth.handler(
+		new Request(`http://localhost:5173/api/auth${path}`, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				origin: 'http://localhost:5173',
+				...headers
+			},
+			body: JSON.stringify(body)
+		})
+	);
+}
+
+const signUp = (email: string) =>
+	post(
+		'/sign-up/email',
+		{ email, password: PASSWORD, name: 'Alex Morgan' },
+		{ 'x-terms-version': '2026-01-01' }
+	);
+
+/** An account with its address confirmed, and the cookie of a session of it. */
+async function signedIn(email = 'alex@acme.io'): Promise<string> {
+	if (!mocks.store.users.some((u) => u.email === email)) {
+		await signUp(email);
+		mocks.store.users.find((u) => u.email === email)!.emailVerified = true;
+	}
+	const res = await post('/sign-in/email', { email, password: PASSWORD });
+	expect(res.status).toBe(200);
+	return res.headers
+		.getSetCookie()
+		.map((c) => c.split(';')[0])
+		.join('; ');
+}
+
+const mailTypes = () => mocks.sendEmail.mock.calls.map(([mail]) => mail.type);
+
+beforeEach(() => {
+	for (const table of ['users', 'sessions', 'accounts', 'verifications', 'two_factors']) {
+		mocks.store[table] = [];
+	}
+	mocks.env.SJS_REGISTRATION_OPEN = 'true';
+	mocks.env.SJS_ADMIN_EMAIL = 'admin@acme.io';
+	delete mocks.env.SJS_REGISTRATION_APPROVAL;
+	mocks.sendEmail.mockReset().mockResolvedValue({});
+	mocks.allow.mockReset().mockResolvedValue(true);
+	mocks.allowTry.mockReset().mockResolvedValue(true);
+});
+
+describe('changing the address of an account', () => {
+	const change = (cookie: string, body: Record<string, unknown>) =>
+		post('/change-email', { newEmail: 'new@acme.io', ...body }, { cookie });
+
+	it('sends the link once the current password is given', async () => {
+		const cookie = await signedIn();
+		mocks.sendEmail.mockClear();
+
+		const res = await change(cookie, { currentPassword: PASSWORD });
+
+		expect(res.status).toBe(200);
+		await vi.waitFor(() => expect(mailTypes()).toEqual(['email_change', 'security_notice']));
+		expect(mocks.sendEmail.mock.calls.map(([mail]) => mail.to)).toEqual([
+			'new@acme.io',
+			'alex@acme.io'
+		]);
+	});
+
+	it.each([
+		['no password', {}],
+		['an empty one', { currentPassword: '' }],
+		['a wrong one', { currentPassword: 'not the password' }],
+		['something that is not text', { currentPassword: { length: 9 } }]
+	])('sends nothing with %s', async (_what, body) => {
+		const cookie = await signedIn();
+		mocks.sendEmail.mockClear();
+
+		const res = await change(cookie, body);
+
+		expect(res.status).toBe(400);
+		expect(mocks.sendEmail).not.toHaveBeenCalled();
+	});
+
+	it('sends nothing for an account without a password', async () => {
+		const cookie = await signedIn();
+		mocks.store.accounts = [];
+		mocks.sendEmail.mockClear();
+
+		expect((await change(cookie, { currentPassword: PASSWORD })).status).toBe(400);
+		expect(mocks.sendEmail).not.toHaveBeenCalled();
+	});
+
+	it('is counted per account, a wrong password included', async () => {
+		const cookie = await signedIn();
+		mocks.sendEmail.mockClear();
+		await change(cookie, { currentPassword: 'a guess' });
+		expect(mocks.allow).toHaveBeenCalledWith(mocks.store.users[0].id);
+
+		mocks.allow.mockResolvedValue(false);
+		expect((await change(cookie, { currentPassword: PASSWORD })).status).toBe(429);
+		expect(mocks.sendEmail).not.toHaveBeenCalled();
+	});
+
+	it('asks a visitor without a session for one, and counts nothing', async () => {
+		expect((await change('', { currentPassword: PASSWORD })).status).toBe(401);
+		expect(mocks.allow).not.toHaveBeenCalled();
+	});
+});
+
+describe('the link that changes the address', () => {
+	/** Ask for a change and answer the path of the link that was mailed for it. */
+	async function linkFor(cookie: string): Promise<string> {
+		mocks.sendEmail.mockClear();
+		await post('/change-email', { newEmail: 'new@acme.io', currentPassword: PASSWORD }, { cookie });
+		await vi.waitFor(() => expect(mocks.sendEmail).toHaveBeenCalled());
+		const [, token] = /token=([\w.-]+)/.exec(mocks.sendEmail.mock.calls[0][0].html)!;
+		return `/verify-email?token=${token}`;
+	}
+	const follow = (path: string) =>
+		auth.handler(new Request(`http://localhost:5173/api/auth${path}`));
+
+	it('changes it, without a session', async () => {
+		const link = await linkFor(await signedIn());
+		expect((await follow(link)).status).toBe(200);
+		expect(mocks.store.users[0].email).toBe('new@acme.io');
+	});
+
+	it('is worth nothing once the password was changed after it', async () => {
+		const cookie = await signedIn();
+		const link = await linkFor(cookie);
+		vi.useFakeTimers({ now: Date.now() + 5_000, toFake: ['Date'] });
+		try {
+			const changed = await post(
+				'/change-password',
+				{ currentPassword: PASSWORD, newPassword: 'another horse battery' },
+				{ cookie }
+			);
+			expect(changed.status).toBe(200);
+			expect((await follow(link)).status).toBe(401);
+		} finally {
+			vi.useRealTimers();
+		}
+		expect(mocks.store.users[0].email).toBe('alex@acme.io');
+	});
+});
+
+describe('guessing the password from an open session', () => {
+	it('has no endpoint that only says whether it is right', async () => {
+		const cookie = await signedIn();
+		expect((await post('/verify-password', { password: PASSWORD }, { cookie })).status).toBe(404);
+	});
+
+	it.each([
+		['/change-password', { currentPassword: PASSWORD, newPassword: 'another horse battery' }],
+		['/two-factor/enable', { password: PASSWORD }],
+		['/two-factor/disable', { password: PASSWORD }],
+		['/two-factor/get-totp-uri', { password: PASSWORD }],
+		['/two-factor/generate-backup-codes', { password: PASSWORD }]
+	])('is counted per account on %s', async (path, body) => {
+		const cookie = await signedIn();
+		mocks.allowTry.mockResolvedValue(false);
+		expect((await post(path, body, { cookie })).status).toBe(429);
+		expect(mocks.allowTry).toHaveBeenCalledWith(mocks.store.users[0].id);
+	});
+});
+
+describe('whether an address has an account', () => {
+	/** A mail provider that takes until the test ends. */
+	const neverSends = () => mocks.sendEmail.mockReturnValue(new Promise(() => {}));
+
+	it('does not show in how long a reset request takes', async () => {
+		await signUp('alex@acme.io');
+		mocks.sendEmail.mockClear();
+		neverSends();
+
+		const known = await post('/request-password-reset', { email: 'alex@acme.io' });
+		const unknown = await post('/request-password-reset', { email: 'nobody@acme.io' });
+
+		expect(await known.json()).toEqual(await unknown.json());
+		// It is on its way all the same.
+		expect(mailTypes()).toEqual(['password_reset']);
+	});
+
+	it('does not show in how long a signup takes', async () => {
+		neverSends();
+		expect((await signUp('alex@acme.io')).status).toBe(200);
+		await vi.waitFor(() => expect(mailTypes().sort()).toEqual(['verification', 'welcome']));
+	});
+
+	it.each(['manual', 'auto'])('does not show in the answer to a signup (%s)', async (approval) => {
+		mocks.env.SJS_REGISTRATION_APPROVAL = approval;
+		const shape = async (res: Response) => {
+			const body = await res.json();
+			const { id, email, createdAt, updatedAt, terms_accepted_at, ...rest } = body.user;
+			for (const date of [createdAt, updatedAt, terms_accepted_at]) {
+				expect(Date.parse(date)).toBeGreaterThan(Date.now() - 60_000);
+			}
+			// A column nobody filled is null out of Postgres and missing out of the
+			// in-memory store.
+			const filled = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null));
+			return { token: body.token, filled, keys: Object.keys(filled), id: id.length, email };
+		};
+
+		const fresh = await shape(await signUp('alex@acme.io'));
+		const taken = await shape(await signUp('alex@acme.io'));
+
+		expect(fresh.filled.terms_version).toBe('2026-01-01');
+		expect(fresh.filled.is_approved).toBe(approval === 'auto');
+		expect(taken).toEqual(fresh);
+		expect(mocks.store.users).toHaveLength(1);
+	});
+
+	it('tells both the account and the admin of a signup, and logs a mail that fails', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		mocks.sendEmail.mockRejectedValue(new Error('provider down'));
+
+		expect((await signUp('alex@acme.io')).status).toBe(200);
+
+		await vi.waitFor(() =>
+			expect(mailTypes().sort()).toEqual(['admin_notification', 'verification', 'welcome'])
+		);
+		await vi.waitFor(() => {
+			const said = error.mock.calls.map((args) => args.map(String).join(' ')).join('\n');
+			expect(said).toContain('Failed to send welcome email');
+			expect(said).toContain('Failed to run background task');
+		});
+		error.mockRestore();
+	});
+});
+
+describe('turning two-step sign-in on', () => {
+	it('ends the sessions that were opened with the password alone', async () => {
+		const other = await signedIn();
+		const mine = await signedIn();
+		expect(mocks.store.sessions).toHaveLength(2);
+
+		const enabled = await post('/two-factor/enable', { password: PASSWORD }, { cookie: mine });
+		const { totpURI } = await enabled.json();
+		// Asked for and not yet confirmed: nobody is signed out.
+		expect(mocks.store.sessions).toHaveLength(2);
+
+		const { createOTP } = await import('@better-auth/utils/otp');
+		const { base32 } = await import('@better-auth/utils/base32');
+		const secret = new TextDecoder().decode(
+			base32.decode(new URL(totpURI).searchParams.get('secret')!)
+		);
+		const verified = await post(
+			'/two-factor/verify-totp',
+			{ code: await createOTP(secret).totp() },
+			{ cookie: mine }
+		);
+		expect(verified.status).toBe(200);
+
+		const session = (cookie: string) =>
+			auth.api.getSession({ headers: new Headers({ cookie }) }).then((s) => s?.user.email ?? null);
+		const renewed = verified.headers
+			.getSetCookie()
+			.map((c) => c.split(';')[0])
+			.join('; ');
+		expect(await session(other)).toBeNull();
+		expect(await session(renewed)).toBe('alex@acme.io');
+	});
+});

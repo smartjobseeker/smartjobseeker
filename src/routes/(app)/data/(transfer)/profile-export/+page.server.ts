@@ -1,3 +1,4 @@
+import { exportSlots } from '#lib/server/export/import-slots.ts';
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
@@ -10,7 +11,12 @@ import {
 	search_tasks
 } from '#lib/server/db/schema.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
-import { createProfileExport } from '#lib/server/profile/exports.ts';
+import {
+	createProfileExport,
+	dropOlderDataExports,
+	KEPT_DATA_EXPORTS
+} from '#lib/server/profile/exports.ts';
+import { consumeUploadQuota } from '#lib/server/middleware/rate-limit.ts';
 import { buildExportUrl } from '#lib/server/utils/export-url-builder.ts';
 import {
 	buildProfileExport,
@@ -87,6 +93,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 
 	return {
 		exports,
+		keptExports: KEPT_DATA_EXPORTS,
 		contents,
 		profileId: layoutData.selectedProfile.id,
 		profileName: layoutData.selectedProfile.name
@@ -104,6 +111,12 @@ export const actions: Actions = {
 		if (!profileId) {
 			return fail(400, { error: 'No profile selected' });
 		}
+		// Not an upload, but it fills the same disk (SEC-021).
+		if ((await consumeUploadQuota(user.id)) !== null) {
+			return fail(429, {
+				error: 'You have made a lot of exports in a short time. Please try again later.'
+			});
+		}
 
 		const formData = await request.formData();
 		const scope = (formData.get('scope') as ExportScope) || 'profile';
@@ -119,6 +132,7 @@ export const actions: Actions = {
 		// The search settings travel unless the person unticked them.
 		const includeSettings = formData.get('includeSettings') !== 'false';
 
+		const release = await exportSlots.take();
 		try {
 			// Build export data
 			const options = { includeMedia: format === 'zip', includeDocuments, jobs, includeSettings };
@@ -171,6 +185,10 @@ export const actions: Actions = {
 				description: `${scopeLabel} export${contentsLabel} for ${profileName}`,
 				sourceUrl
 			});
+			// The export is made either way.
+			await dropOlderDataExports(profileId).catch((err) =>
+				console.error('Could not remove older exports:', err)
+			);
 
 			return { success: true };
 		} catch (error) {
@@ -178,6 +196,8 @@ export const actions: Actions = {
 			return fail(500, {
 				error: error instanceof Error ? error.message : 'Export failed'
 			});
+		} finally {
+			release();
 		}
 	}
 };

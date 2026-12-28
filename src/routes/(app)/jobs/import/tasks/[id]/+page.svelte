@@ -10,6 +10,7 @@
 	import SearchTaskFields from '../../../components/SearchTaskFields.svelte';
 	import { searchTaskDisplayName } from '#lib/format.ts';
 	import { page } from '$app/state';
+	import { refreshAll } from '$app/navigation';
 	import type { TimeFormat } from '#lib/format-date.ts';
 	import BrowserView from './BrowserView.svelte';
 	import TakeOver from './TakeOver.svelte';
@@ -69,6 +70,7 @@
 
 	const runs = taskRuns(() => searchTask.id);
 	let browserView = $state<ReturnType<typeof BrowserView>>();
+	let taskFieldsForm = $state<ReturnType<typeof SearchTaskFields>>();
 
 	// Reset all page state when navigating between different search tasks. The
 	// task itself follows `data` (see `searchTask`); this is everything else.
@@ -140,6 +142,9 @@
 	// and the overview list shows, so the banner never disagrees with the gate.
 	// Device status is optimistic until the live check resolves, so the device
 	// blocker doesn't flash before we actually know.
+	const chosenDevice = $derived(
+		desktop.devices.find((d) => d.apiKeyId === searchTask.sjsbrowser_api_key) ?? null
+	);
 	let blockers = $derived(
 		computeImportTaskBlockers({
 			platformId: searchTask.platform_id,
@@ -150,10 +155,16 @@
 			platformLoginPageUrl: searchTask.job_platform?.login_page_url ?? null,
 			browserProvider: searchTask.browser_provider ?? null,
 			serverBrowserProvider: data.browserProvider,
-			deviceConnected: !isTunnelMode ? true : desktop.checked ? desktop.connected : true,
+			// The chosen device's own mark as well: right after a switch, `connected`
+			// still answers for the device before it.
+			deviceConnected:
+				!isTunnelMode || !desktop.checked || desktop.connected || !!chosenDevice?.connected,
 			deviceChosen: !!searchTask.sjsbrowser_api_key,
+			deviceName: chosenDevice?.apiKeyName,
+			otherDeviceName: desktop.devices.find((d) => d.connected)?.apiKeyName,
 			fetchMode: searchTask.job_platform?.fetch_mode ?? null,
-			platformStatus: searchTask.job_platform?.status ?? null
+			platformStatus: searchTask.job_platform?.status ?? null,
+			browserImportAvailable: data.browserImport
 		})
 	);
 
@@ -256,6 +267,33 @@
 	});
 	const signInOpened = $derived(signInOpenedOn !== null && signInOpenedOn === deviceId);
 
+	/** The run looks for itself whether they are, and stops at the sign-in page if not. */
+	function startSignedIn() {
+		showBrowser = false;
+		void control.startScrape();
+	}
+
+	/** Signed in, and no run yet: written down, so the page stops asking. */
+	async function finishSignIn() {
+		const apiKeyId = signInOpenedOn;
+		showBrowser = false;
+		openBrowserMessage = null;
+		try {
+			const res = await fetch(`/api/import-tasks/${searchTask.id}/signed-in`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ apiKeyId })
+			});
+			if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message);
+			await refreshAll();
+			signInOpenedOn = null;
+		} catch (err) {
+			console.error(err);
+			openBrowserMessage =
+				"Couldn't save that you signed in. You can still press Start: the import checks it.";
+		}
+	}
+
 	const intervention = $derived({
 		isMagicLink,
 		isVerification,
@@ -292,6 +330,7 @@
 		{signInOpened}
 		{isOpeningBrowser}
 		onSignIn={signInNow}
+		onChooseDevice={searchTask.sjsbrowser_api_key ? () => taskFieldsForm?.showDevicePicker() : null}
 		desktopApp={!!desktop.preferredDevice?.desktop}
 	/>
 
@@ -307,13 +346,14 @@
 			<TaskStatus
 				{searchTask}
 				canStart={blockers.length === 0}
+				isStarting={control.isStarting}
 				{time}
 				{intervention}
 				showForceStop={control.showForceStop}
 				forceStop={control.forceStop}
 			/>
 
-			{#if searchTask.auth_block_kind}
+			{#if searchTask.auth_block_kind && !control.isStarting && !runUnderWay}
 				<!-- The status line above says "Failed — Platform login failed"; this
 				     says what to do about it, which is the part nobody can work out
 				     from the error. -->
@@ -367,7 +407,7 @@
 			{/if}
 
 			<!-- Active run details (jobs/logs) shown inline in status card -->
-			{#if runs.featuredRun}
+			{#if runs.featuredRun && !control.isStarting}
 				<div class="flex items-center gap-1.5 text-xs text-[var(--dash-text-muted)]">
 					<span>Run</span>
 					<span class="font-mono">#{runs.featuredRun.id}</span>
@@ -404,6 +444,7 @@
 	<Card padding="lg">
 		{#key data.searchTask.id}
 			<SearchTaskFields
+				bind:this={taskFieldsForm}
 				localBrowserAllowed={data.localBrowserAllowed}
 				serverBrowserProvider={data.browserProvider}
 				{searchTask}
@@ -439,6 +480,12 @@
 		{runs}
 		{time}
 		{intervention}
+		signIn={signInOpened && signInAsked === 'now' && !runUnderWay
+			? {
+					site: searchTask.job_platform?.name ?? 'the site',
+					ondone: (startImport) => (startImport ? startSignedIn() : finishSignIn())
+				}
+			: null}
 	/>
 
 	<RunHistory {runs} taskId={searchTask.id} {profileSkillLevels} {time} />

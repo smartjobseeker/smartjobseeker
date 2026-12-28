@@ -20,6 +20,8 @@ import {
 	type Crop,
 	type OutputFormat
 } from '#lib/media-library.ts';
+import { renditionRoomLeft } from '#lib/server/uploads/usage.ts';
+import { createSlots } from '#lib/server/utils/slots.ts';
 import { renderImage } from './render';
 import { renditionInUseCondition } from './references';
 import type { StoredFormat } from './originals';
@@ -32,6 +34,8 @@ export interface RenditionSpec {
 	height: number;
 	format: OutputFormat;
 }
+
+const drawSlots = createSlots(2);
 
 const FILES_DIR = join(process.cwd(), 'uploads', 'files');
 
@@ -141,6 +145,9 @@ export function renditionFilename(
  * Two requests may draw the same rendition at once; the write is a
  * compare-and-set on `file_id IS NULL`, and the loser deletes its copy, so a
  * rendition never ends up pointing at a file nobody else knows about.
+ *
+ * Null when it can't be drawn, also because the account's cut pictures take all
+ * the room they may have.
  */
 export async function ensureRendered(renditionId: string): Promise<RenderedRendition | null> {
 	const row = await db.query.media_renditions.findFirst({
@@ -186,63 +193,74 @@ export async function ensureRendered(renditionId: string): Promise<RenderedRendi
 		}
 	}
 
-	const original = await getFile(row.item.file_id);
-	const rendered = await renderImage(
-		{
-			original,
-			format: row.item.format as StoredFormat,
-			orientation: row.item.orientation,
-			width: row.item.width,
-			height: row.item.height
-		},
-		{
-			crop: { x: row.crop_x, y: row.crop_y, w: row.crop_w, h: row.crop_h },
-			width: row.width,
-			height: row.height,
-			format: row.format,
-			maxBytes: row.preset?.max_bytes ?? null
+	// Two at a time: one can be 64 megapixels, and its bytes are in memory. The
+	// room is looked at in the slot too, so that those waiting see what was stored.
+	const release = await drawSlots.take();
+	try {
+		if (!row.file && (await renditionRoomLeft(row.item.id)) <= 0) {
+			console.warn(`[media] rendition ${row.id} not drawn: the account has too many`);
+			return null;
 		}
-	);
-
-	const stored = await uploadFile({
-		filename: renditionFilename(
-			row.item.label,
-			row.preset ?? null,
-			row.width,
-			row.height,
-			row.format
-		),
-		buffer: rendered.bytes,
-		title: `Rendition of media item ${row.item.id}`,
-		mimeType: OUTPUT_MIME_TYPES[row.format]
-	});
-
-	const claimed = await db
-		.update(media_renditions)
-		.set({ file_id: stored.id, quality: rendered.quality })
-		.where(
-			row.file
-				? and(eq(media_renditions.id, row.id), eq(media_renditions.file_id, row.file.id))
-				: and(eq(media_renditions.id, row.id), isNull(media_renditions.file_id))
-		)
-		.returning({ id: media_renditions.id });
-
-	if (!claimed[0]) {
-		await deleteFile(stored.id);
-		const winner = await db.query.media_renditions.findFirst({
-			where: eq(media_renditions.id, row.id),
-			with: { file: { columns: { id: true, filename_disk: true, type: true, filesize: true } } }
-		});
-		if (!winner?.file?.filename_disk) return null;
-		return result(
-			winner.file.id,
-			winner.file.filename_disk,
-			winner.file.type ?? OUTPUT_MIME_TYPES[row.format],
-			winner.file.filesize ?? 0
+		const original = await getFile(row.item.file_id);
+		const rendered = await renderImage(
+			{
+				original,
+				format: row.item.format as StoredFormat,
+				orientation: row.item.orientation,
+				width: row.item.width,
+				height: row.item.height
+			},
+			{
+				crop: { x: row.crop_x, y: row.crop_y, w: row.crop_w, h: row.crop_h },
+				width: row.width,
+				height: row.height,
+				format: row.format,
+				maxBytes: row.preset?.max_bytes ?? null
+			}
 		);
+
+		const stored = await uploadFile({
+			filename: renditionFilename(
+				row.item.label,
+				row.preset ?? null,
+				row.width,
+				row.height,
+				row.format
+			),
+			buffer: rendered.bytes,
+			title: `Rendition of media item ${row.item.id}`,
+			mimeType: OUTPUT_MIME_TYPES[row.format]
+		});
+
+		const claimed = await db
+			.update(media_renditions)
+			.set({ file_id: stored.id, quality: rendered.quality })
+			.where(
+				row.file
+					? and(eq(media_renditions.id, row.id), eq(media_renditions.file_id, row.file.id))
+					: and(eq(media_renditions.id, row.id), isNull(media_renditions.file_id))
+			)
+			.returning({ id: media_renditions.id });
+
+		if (!claimed[0]) {
+			await deleteFile(stored.id);
+			const winner = await db.query.media_renditions.findFirst({
+				where: eq(media_renditions.id, row.id),
+				with: { file: { columns: { id: true, filename_disk: true, type: true, filesize: true } } }
+			});
+			if (!winner?.file?.filename_disk) return null;
+			return result(
+				winner.file.id,
+				winner.file.filename_disk,
+				winner.file.type ?? OUTPUT_MIME_TYPES[row.format],
+				winner.file.filesize ?? 0
+			);
+		}
+		if (row.file) await deleteFile(row.file.id);
+		return result(stored.id, stored.filename_disk, stored.type, stored.filesize, rendered.fits);
+	} finally {
+		release();
 	}
-	if (row.file) await deleteFile(row.file.id);
-	return result(stored.id, stored.filename_disk, stored.type, stored.filesize, rendered.fits);
 }
 
 /**

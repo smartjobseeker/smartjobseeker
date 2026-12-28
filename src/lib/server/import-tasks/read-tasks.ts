@@ -13,6 +13,7 @@ import {
 	search_tasks
 } from '#lib/server/db/schema.ts';
 import type { ImportTaskBlocker } from '#lib/import-tasks/readiness.ts';
+import { SITE_COLUMNS } from '#lib/server/job-platforms/columns.ts';
 import { deviceForTask, needsDevice, taskBlockers } from './task-blockers.ts';
 
 const RECENT_RUNS = 10;
@@ -26,16 +27,6 @@ export async function profileOwner(profileId: number): Promise<string | null> {
 	});
 	return profile?.user_id ?? null;
 }
-
-const SITE_COLUMNS = {
-	id: true,
-	name: true,
-	url: true,
-	status: true,
-	search_page_url: true,
-	login_page_url: true,
-	fetch_mode: true
-} as const;
 
 /** The profile's tasks, or the one of them. */
 export async function importTaskRows(profileId: number, taskId?: number) {

@@ -23,7 +23,8 @@ const engine = vi.hoisted(() => ({
 	latestContent: vi.fn(),
 	recordVersionIfChanged: vi.fn(),
 	scoreVersionUse: vi.fn(),
-	trimVersionsAfter: vi.fn()
+	trimVersionsAfter: vi.fn(),
+	versionRefusal: vi.fn()
 }));
 vi.mock('#lib/server/ai-chat/entity-versions.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/ai-chat/entity-versions.ts')>()),
@@ -56,6 +57,7 @@ beforeEach(() => {
 	selected.mockResolvedValue(12);
 	applicationSentOn = null;
 	marks.markedVersions.mockResolvedValue([]);
+	engine.versionRefusal.mockResolvedValue(null);
 	row = { id: 3, applicationId: null, committed: 'What it says.' };
 	for (const kind of ['letter', 'story', 'post'] as const) {
 		vi.spyOn(TEXT_KINDS[kind], 'read').mockImplementation(async (id, profileId) =>
@@ -112,6 +114,16 @@ describe('whose text it is', () => {
 });
 
 describe('save', () => {
+	it('writes nothing when the text cannot take another version, and says why', async () => {
+		engine.versionRefusal.mockResolvedValue('This text has 1000 versions.');
+		expect(await run('save', { content: 'New.' })).toMatchObject({
+			status: 400,
+			data: { error: 'This text has 1000 versions.' }
+		});
+		expect(setText).not.toHaveBeenCalled();
+		expect(engine.recordVersionIfChanged).not.toHaveBeenCalled();
+	});
+
 	it('keeps the text from before the trail, and records the new one against it', async () => {
 		await run('save', { content: '  New.  ' });
 		expect(engine.ensureBaselineVersion).toHaveBeenCalledWith(

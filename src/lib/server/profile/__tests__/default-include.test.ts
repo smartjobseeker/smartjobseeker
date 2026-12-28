@@ -17,6 +17,14 @@ const { PROFILE_INCLUDE } = await import('../default');
  * Nothing fails when one is missing: the line just prints shuffled, and reads
  * differently from the page it was edited on.
  */
+/**
+ * A public page takes what its owner hid from the version it shows. A version
+ * missing from the tree reads as one that hides nothing.
+ */
+test('every version is loaded, whatever its status', () => {
+	expect(PROFILE_INCLUDE.profile_versions).not.toHaveProperty('where');
+});
+
 describe('the order of a technology line', () => {
 	const role = PROFILE_INCLUDE.work_experiences.with;
 

@@ -25,7 +25,7 @@ import {
 	profile_versions,
 	profile_version_extensions
 } from '#lib/server/db/schema.ts';
-import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
+import { printImportedVersions } from '#lib/server/profile/imported-versions.ts';
 import { toDateString } from '#lib/tools/date-utils.ts';
 import { asWorkMode } from '#lib/work-mode.ts';
 import { emptyCreatedProjectIds, type CreatedProjectIds } from '../import-documents';
@@ -490,12 +490,7 @@ export async function importProfileEntities(
 
 	// Generate PDFs for all imported versions (fire-and-forget), once they are
 	// there for the page that prints them to read.
-	for (const pv of p.profile_versions ?? []) {
-		const slug = pv.slug || pv.name;
-		if (slug) {
-			await afterCommit(() => void generateVersionPdfs(profileId, slug).catch(console.error));
-		}
-	}
+	await afterCommit(() => void printImportedVersions(profileId, p.profile_versions));
 
 	// Track profile photo path for media import
 	if (p.profile_photo_path) {

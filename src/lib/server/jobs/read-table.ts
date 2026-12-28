@@ -35,6 +35,15 @@ const MAX_CELL_CHARS = 50_000;
  */
 const MAX_TABLE_CHARS = 5_000_000;
 
+/**
+ * One part of a workbook (a sheet, the shared strings) and all of them, as
+ * XML. A part is built into a tree before the limits above can count, at some
+ * thirty times its size in memory (SEC-008). A thousand rows of jobs is
+ * well under it.
+ */
+const MAX_XLSX_PART_BYTES = 5 * 1024 * 1024;
+const MAX_XLSX_BYTES = 30 * 1024 * 1024;
+
 const TOO_MUCH_TEXT =
 	'That sheet holds more text than we read in one go. Split it into smaller files.';
 
@@ -182,22 +191,27 @@ function excelDate(serial: number): string | null {
 
 async function readXlsx(bytes: Uint8Array): Promise<{ name: string | null; cells: string[][] }> {
 	let files: Map<string, string>;
+	let oversize: Set<string>;
 	try {
-		const { entries } = await safeUnzip(bytes, {
+		const { entries, skipped } = await safeUnzip(bytes, {
 			maxEntries: 2000,
-			maxTotalUncompressed: 200 * 1024 * 1024,
-			maxFileUncompressed: 100 * 1024 * 1024,
+			maxTotalUncompressed: MAX_XLSX_BYTES,
+			maxFileUncompressed: MAX_XLSX_PART_BYTES,
 			maxDepth: 8,
 			extractExtensions: ['xml', 'rels'],
 			ignoreGlobs: []
 		});
 		files = new Map(entries.map((e) => [e.path.toLowerCase(), new TextDecoder().decode(e.bytes)]));
+		oversize = new Set(
+			skipped.filter((s) => s.reason === 'oversize').map((s) => s.path.toLowerCase())
+		);
 	} catch (err) {
 		if (err instanceof SafeUnzipError)
-			throw new TableReadError("That isn't a readable .xlsx file.");
+			throw new TableReadError(err.tooLarge ? TOO_MUCH_TEXT : "That isn't a readable .xlsx file.");
 		throw err;
 	}
 	const xml = (path: string) => {
+		if (oversize.has(path.toLowerCase())) throw new TableReadError(TOO_MUCH_TEXT);
 		const text = files.get(path.toLowerCase());
 		return text ? loadHtml(text, { xml: true }) : null;
 	};
@@ -250,7 +264,12 @@ async function readXlsx(bytes: Uint8Array): Promise<{ name: string | null; cells
 		});
 	}
 
+	// Each file once, however many tabs a workbook says are in it.
+	const read = new Set<string>();
 	for (const sheet of sheets) {
+		const path = sheet.path.toLowerCase();
+		if (read.has(path)) continue;
+		read.add(path);
 		const doc = xml(sheet.path);
 		if (!doc) continue;
 		const cells: string[][] = [];

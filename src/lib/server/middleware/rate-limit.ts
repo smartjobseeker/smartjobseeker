@@ -236,6 +236,27 @@ export const mcpRateLimiter = new RateLimiter({
 });
 
 /**
+ * The same calls, keyed on the account. A key is free to make and brings a
+ * bucket of its own, so without this ten keys are ten times the limit above
+ * (SEC-007). Room for a few agents working at once.
+ */
+export const mcpAccountRateLimiter = new RateLimiter({
+	name: 'mcp_account',
+	maxTokens: 90,
+	refillRate: 3
+});
+
+/**
+ * New devices trading a token at `/api/mcp/device-enrol`, keyed on the address:
+ * nobody is signed in, and the body is read before the token can be checked.
+ */
+export const deviceEnrolRateLimiter = new RateLimiter({
+	name: 'device_enrol',
+	maxTokens: 20,
+	refillRate: 0.2
+});
+
+/**
  * Apps signing in to the MCP server: registering, trading a code, refreshing.
  * Keyed on the address, since nobody is signed in yet. Loose, because a hosted
  * assistant calls for all its users from a few addresses; what these calls
@@ -301,6 +322,40 @@ export const contactRequestRateLimiter = new RateLimiter({
 	name: 'contact_request',
 	maxTokens: 5,
 	refillRate: 1 / 600
+});
+
+/**
+ * Changes of the sign-in address, keyed on the account. Each one mails an
+ * address nobody has confirmed, and each is a guess at the password. Five at
+ * once, then one every twelve minutes.
+ */
+export const emailChangeRateLimiter = new RateLimiter({
+	name: 'email_change',
+	maxTokens: 5,
+	refillRate: 5 / 3600
+});
+
+/**
+ * Requests of a signed-in person that take their password (a new password,
+ * two-step sign-in), keyed on the account: each is a guess at it. Ten at once,
+ * then one every six minutes.
+ */
+export const passwordTryRateLimiter = new RateLimiter({
+	name: 'password_try',
+	maxTokens: 10,
+	refillRate: 10 / 3600
+});
+
+/**
+ * Sign-in mail to one address (a reset, a verification, a change, a welcome),
+ * keyed on the kind of mail and the recipient by `sendEmail`. The limits on the
+ * endpoints count per caller, so many callers together could still fill one
+ * inbox (SEC-024). Five at once, then one every twelve minutes.
+ */
+export const authMailRateLimiter = new RateLimiter({
+	name: 'auth_mail',
+	maxTokens: 5,
+	refillRate: 5 / 3600
 });
 
 /**

@@ -8,6 +8,7 @@
 
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { count, eq } from 'drizzle-orm';
+import { PLATFORM_PUBLISHED } from '#lib/job-platforms/taxonomy.ts';
 import {
 	job_platform_changes,
 	job_platforms,
@@ -78,7 +79,14 @@ export async function updatePlatformWithAudit(
 		setClause[field] = newValue;
 	}
 
-	if (changes.length === 0) {
+	// A site everyone uses is nobody's own: whoever added it as a draft may not
+	// set where others sign in or search (SEC-066). Also on a later save of one
+	// that was published before this was here.
+	if ((updates.status ?? existing.status) === PLATFORM_PUBLISHED && existing.created_by_user_id) {
+		setClause.created_by_user_id = null;
+	}
+
+	if (Object.keys(setClause).length === 0) {
 		return { changedFields: [] };
 	}
 

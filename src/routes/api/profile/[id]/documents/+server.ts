@@ -31,16 +31,22 @@ import type { ProjectKind } from '#lib/server/documents/project-corpus.ts';
 import { parseIntParam, requireAuth, requireProfileAccess } from '#lib/server/utils/api-helpers.ts';
 import { checkSpecialCategoriesConsent } from '#lib/server/legal/special-categories.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
-import { requireDocumentQuota } from '#lib/server/billing/require-document-quota.ts';
+import {
+	documentBytesLeft,
+	requireDocumentQuota
+} from '#lib/server/billing/require-document-quota.ts';
 import { requireStorageQuota } from '#lib/server/billing/require-storage-quota.ts';
 import {
 	deriveNoteTitle,
 	DocumentExtractError,
 	type ExtractedProject,
+	extractLimitsWithin,
 	extractNote,
 	extractUpload
 } from '#lib/server/documents/extract.ts';
+import { unpackSlots, withDocumentRoom } from '#lib/server/documents/room.ts';
 import {
+	type SavedDocumentProject,
 	type SaveDocumentProjectInput,
 	type SaveMediaProjectInput,
 	saveExtractedProject,
@@ -145,29 +151,55 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// the same post has already claimed it.
 	const uploadTitle = uploads.length === 1 && !noteText ? title : null;
 
-	for (const file of uploads) {
-		if (file.size > MAX_UPLOAD_BYTES) {
-			errors.push({
-				filename: file.name,
-				error: 'File exceeds the 100MB upload limit.'
-			});
-			continue;
-		}
-		try {
-			const bytes = new Uint8Array(await file.arrayBuffer());
-			// Classified once here so the two paths cannot disagree about what a
-			// file is; `extractUpload` sniffs again on its own, which costs a read
-			// of the first bytes and keeps it correct when called from elsewhere.
-			if (sniffUploadKind(bytes, file.name) === 'media') {
-				if (file.size > MAX_MEDIA_UPLOAD_BYTES) {
-					errors.push({
-						filename: file.name,
-						error: `Image exceeds the ${Math.round(MAX_MEDIA_UPLOAD_BYTES / (1024 * 1024))}MB limit.`
+	const stored = await unpackSlots.run(async () => {
+		// The text of every file here together, which is held until all are read. An
+		// archive is unpacked only as far as the plan has room for, because a small
+		// one can hold hundreds of MB (SEC-008).
+		const textRoom = extractLimitsWithin(await documentBytesLeft(user.id)).maxTotalUncompressed;
+		let textHeld = 0;
+
+		for (const file of uploads) {
+			if (file.size > MAX_UPLOAD_BYTES) {
+				errors.push({
+					filename: file.name,
+					error: 'File exceeds the 100MB upload limit.'
+				});
+				continue;
+			}
+			try {
+				const bytes = new Uint8Array(await file.arrayBuffer());
+				// Classified once here so the two paths cannot disagree about what a
+				// file is; `extractUpload` sniffs again on its own, which costs a read
+				// of the first bytes and keeps it correct when called from elsewhere.
+				if (sniffUploadKind(bytes, file.name) === 'media') {
+					if (file.size > MAX_MEDIA_UPLOAD_BYTES) {
+						errors.push({
+							filename: file.name,
+							error: `Image exceeds the ${Math.round(MAX_MEDIA_UPLOAD_BYTES / (1024 * 1024))}MB limit.`
+						});
+						continue;
+					}
+					pending.push({
+						kind: 'media',
+						input: {
+							profileId,
+							filename: file.name,
+							title: uploadTitle,
+							workExperienceId,
+							workExperienceProjectId,
+							sideProjectId
+						},
+						image: await normalizeImage({ filename: file.name, bytes })
 					});
 					continue;
 				}
+				const extracted = await extractUpload(
+					{ filename: file.name, bytes },
+					extractLimitsWithin(Math.max(0, textRoom - textHeld))
+				);
+				textHeld += extracted.totalBytes;
 				pending.push({
-					kind: 'media',
+					kind: 'text',
 					input: {
 						profileId,
 						filename: file.name,
@@ -176,60 +208,48 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 						workExperienceProjectId,
 						sideProjectId
 					},
-					image: await normalizeImage({ filename: file.name, bytes })
+					extracted
 				});
-				continue;
-			}
-			const extracted = await extractUpload({ filename: file.name, bytes });
-			pending.push({
-				kind: 'text',
-				input: {
-					profileId,
-					filename: file.name,
-					title: uploadTitle,
-					workExperienceId,
-					workExperienceProjectId,
-					sideProjectId
-				},
-				extracted
-			});
-		} catch (err) {
-			if (err instanceof DocumentExtractError) {
-				errors.push({ filename: file.name, error: err.message });
-			} else {
-				throw err;
+			} catch (err) {
+				if (err instanceof DocumentExtractError) {
+					// Too much for the plan is said as the plan's refusal.
+					if (err.tooLarge) {
+						await requireDocumentQuota(user.id, textRoom + 1, pending.length + 1);
+					}
+					errors.push({ filename: file.name, error: err.message });
+				} else {
+					throw err;
+				}
 			}
 		}
-	}
 
-	if (noteText) {
-		try {
-			const noteTitle = deriveNoteTitle(title, noteText);
-			pending.push({
-				kind: 'text',
-				input: {
-					profileId,
-					filename: null,
-					title: noteTitle,
-					workExperienceId,
-					workExperienceProjectId,
-					sideProjectId,
-					kind: 'note',
-					source: { type: 'paste' }
-				},
-				extracted: extractNote({ title: noteTitle, text: noteText })
-			});
-		} catch (err) {
-			if (err instanceof DocumentExtractError) {
-				errors.push({ filename: 'Note', error: err.message });
-			} else {
-				throw err;
+		if (noteText) {
+			try {
+				const noteTitle = deriveNoteTitle(title, noteText);
+				pending.push({
+					kind: 'text',
+					input: {
+						profileId,
+						filename: null,
+						title: noteTitle,
+						workExperienceId,
+						workExperienceProjectId,
+						sideProjectId,
+						kind: 'note',
+						source: { type: 'paste' }
+					},
+					extracted: extractNote({ title: noteTitle, text: noteText })
+				});
+			} catch (err) {
+				if (err instanceof DocumentExtractError) {
+					errors.push({ filename: 'Note', error: err.message });
+				} else {
+					throw err;
+				}
 			}
 		}
-	}
 
-	const created = [];
-	if (pending.length > 0) {
+		if (pending.length === 0) return [];
 		// Images add no extracted text, so they cost nothing against the byte
 		// budget — but each is still a document project, and the per-plan cap on
 		// how many of those a profile may hold counts them like anything else.
@@ -237,43 +257,51 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			(sum, p) => sum + (p.kind === 'text' ? p.extracted.totalBytes : 0),
 			0
 		);
-		await requireDocumentQuota(user.id, totalBytes, pending.length);
 		// An image is kept as a file, so it also counts against storage. A text
 		// document keeps only its extracted text, which the line above counts.
 		const imageBytes = pending.reduce(
 			(sum, p) => sum + (p.kind === 'media' ? p.image.bytes.length : 0),
 			0
 		);
-		if (imageBytes > 0) await requireStorageQuota(user.id, imageBytes);
+		return await withDocumentRoom(user.id, totalBytes, pending.length, async () => {
+			if (imageBytes > 0) await requireStorageQuota(user.id, imageBytes);
+			const rows: { p: (typeof pending)[number]; saved: SavedDocumentProject }[] = [];
+			for (const p of pending) {
+				if (p.kind === 'media') {
+					// The blob lands before the row that names it: a row must not point
+					// at a file that does not exist yet.
+					const file = await uploadFile({
+						filename: p.image.filename,
+						buffer: p.image.bytes,
+						title: p.input.title ?? p.input.filename
+					});
+					rows.push({ p, saved: await saveMediaProject({ ...p.input, fileId: file.id }) });
+				} else {
+					rows.push({ p, saved: await saveExtractedProject(p.input, p.extracted) });
+				}
+			}
+			return rows;
+		});
+	});
 
-		for (const p of pending) {
-			if (p.kind === 'media') {
-				// The blob lands before the row that names it. The reverse would
-				// point a row at a file that does not exist yet; this way a failure
-				// between the two leaves an unreferenced `files` row, which is
-				// exactly what the orphan sweep is for.
-				const stored = await uploadFile({
-					filename: p.image.filename,
-					buffer: p.image.bytes,
-					title: p.input.title ?? p.input.filename
-				});
-				const saved = await saveMediaProject({ ...p.input, fileId: stored.id });
-				created.push({ ...saved, summary: null, keywords: null });
-				continue;
-			}
-			const saved = await saveExtractedProject(p.input, p.extracted);
-			// Summarize into reference notes + keywords (best-effort; the upload
-			// still succeeds if the LLM step fails).
-			let summary: string | null = null;
-			let keywords: string[] | null = null;
-			const result = await summarizeProject(profileId, p.extracted.files).catch(() => null);
-			if (result) {
-				await setProjectSummary(saved.id, result.summary, result.keywords);
-				summary = result.summary || null;
-				keywords = result.keywords.length > 0 ? result.keywords : null;
-			}
-			created.push({ ...saved, summary, keywords });
+	const created = [];
+
+	for (const { p, saved } of stored) {
+		if (p.kind === 'media') {
+			created.push({ ...saved, summary: null, keywords: null });
+			continue;
 		}
+		// Summarize into reference notes + keywords (best-effort; the upload
+		// still succeeds if the LLM step fails).
+		let summary: string | null = null;
+		let keywords: string[] | null = null;
+		const result = await summarizeProject(profileId, p.extracted.files).catch(() => null);
+		if (result) {
+			await setProjectSummary(saved.id, result.summary, result.keywords);
+			summary = result.summary || null;
+			keywords = result.keywords.length > 0 ? result.keywords : null;
+		}
+		created.push({ ...saved, summary, keywords });
 	}
 
 	return json({ success: true, created, errors });

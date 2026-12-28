@@ -12,12 +12,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Hoisted so the mock factories below, which vitest lifts above the imports,
 // can hand these out before this file's own statements have run.
 const mocks = vi.hoisted(() => {
-	const updateWhere = vi.fn();
+	const returning = vi.fn();
+	const updateWhere = vi.fn((_where: unknown) => ({ returning }));
 	const updateSet = vi.fn(() => ({ where: updateWhere }));
 	const update = vi.fn(() => ({ set: updateSet }));
 	return {
 		platformsFindFirst: vi.fn(),
 		searchTasksFindMany: vi.fn(),
+		returning,
 		updateWhere,
 		updateSet,
 		update
@@ -35,11 +37,12 @@ vi.mock('#lib/server/db/index.ts', () => ({
 }));
 
 vi.mock('drizzle-orm', () => ({
-	eq: (_col: unknown, val: unknown) => val
+	eq: (_col: unknown, val: unknown) => val,
+	and: (...all: unknown[]) => all
 }));
 
 vi.mock('#lib/server/db/schema.ts', () => ({
-	job_platforms: { id: 'job_platforms.id' },
+	job_platforms: { id: 'job_platforms.id', status: 'status', created_by_user_id: 'maker' },
 	search_tasks: { platform_id: 'search_tasks.platform_id' }
 }));
 
@@ -54,7 +57,13 @@ const SOMEONE_ELSE = 'user-2';
 /** An admin-curated platform: no owner. */
 const curated = { id: 7, name: 'Glassdoor', created_by_user_id: null, login_page_url: null };
 /** A site this user pasted into the add form. */
-const mine = { ...curated, id: 8, name: 'Acme Careers', created_by_user_id: ME };
+const mine = {
+	...curated,
+	id: 8,
+	name: 'Acme Careers',
+	status: 'draft',
+	created_by_user_id: ME
+};
 /** A site another user pasted. */
 const theirs = { ...curated, id: 9, name: 'Other Careers', created_by_user_id: SOMEONE_ELSE };
 
@@ -80,7 +89,7 @@ describe('PATCH /api/platforms/[id]', () => {
 		mocks.platformsFindFirst.mockReset();
 		mocks.searchTasksFindMany.mockReset();
 		mocks.searchTasksFindMany.mockResolvedValue([]);
-		mocks.updateWhere.mockResolvedValue({});
+		mocks.returning.mockResolvedValue([{ id: 7 }]);
 	});
 
 	it('rejects unauthenticated', async () => {
@@ -113,6 +122,33 @@ describe('PATCH /api/platforms/[id]', () => {
 		mocks.searchTasksFindMany.mockResolvedValueOnce([taskOwnedBy(ME), taskOwnedBy(SOMEONE_ELSE)]);
 		await expect(PATCH(patchEvent(GOOD_URL))).rejects.toMatchObject({ status: 403 });
 		expect(mocks.update).not.toHaveBeenCalled();
+	});
+
+	// A site published before publishing cleared the owner still names one.
+	it.each(['published', 'paused'])('refuses the owner once the site is %s', async (status) => {
+		mocks.platformsFindFirst.mockResolvedValueOnce({ ...mine, status });
+		await expect(PATCH(patchEvent(GOOD_URL))).rejects.toMatchObject({ status: 403 });
+		expect(mocks.update).not.toHaveBeenCalled();
+	});
+
+	// A body that is held back until an admin has published the site.
+	it('writes only while it is still their draft, and says so when it is not', async () => {
+		mocks.platformsFindFirst.mockResolvedValueOnce(mine);
+		mocks.returning.mockResolvedValueOnce([]);
+		await expect(PATCH(patchEvent(GOOD_URL))).rejects.toMatchObject({ status: 403 });
+		expect(mocks.updateWhere).toHaveBeenCalledWith([7, 'draft', ME]);
+	});
+
+	it('reads the row only once the whole body is there', async () => {
+		const event = patchEvent(GOOD_URL);
+		let send = (_body: unknown) => {};
+		vi.spyOn(event.request, 'json').mockReturnValue(new Promise((done) => (send = done)));
+		mocks.platformsFindFirst.mockResolvedValue({ ...mine, status: 'published' });
+		const answer = PATCH(event);
+		await new Promise((done) => setTimeout(done));
+		expect(mocks.platformsFindFirst).not.toHaveBeenCalled();
+		send(GOOD_URL);
+		await expect(answer).rejects.toMatchObject({ status: 403 });
 	});
 
 	it('lets the owner edit a site nobody else uses, even with no task of their own yet', async () => {

@@ -17,7 +17,8 @@
 
 import { PLATFORM_PAUSED } from '../job-platforms/taxonomy';
 
-export type ImportTaskBlockerKey = 'platform' | 'paused' | 'search_url' | 'device';
+export type ImportTaskBlockerKey =
+	'platform' | 'paused' | 'browser_import' | 'search_url' | 'device';
 
 export interface ImportTaskBlocker {
 	key: ImportTaskBlockerKey;
@@ -64,6 +65,10 @@ export interface ImportTaskReadinessInput {
 	 * whichever is connected, so there is nothing to pick for it.
 	 */
 	deviceChosen: boolean;
+	/** That device's name, so the message can say which one is off. */
+	deviceName?: string | null;
+	/** Another device that is connected, which the task could run on instead. */
+	otherDeviceName?: string | null;
 	/**
 	 * `job_platforms.fetch_mode`. A `feed` platform's run queries the ATS corpus
 	 * on the worker (planning/ATS-FEEDS.md): no browser, no device, no sign-in,
@@ -75,6 +80,12 @@ export interface ImportTaskReadinessInput {
 	 * none of its tasks run (`#lib/job-platforms/taxonomy.ts`).
 	 */
 	platformStatus?: string | null;
+	/**
+	 * Whether this install can import through a browser at all
+	 * (`config.browserImport`). Without it only a `feed` platform's task runs.
+	 * Left out means yes, for callers that have no install to ask.
+	 */
+	browserImportAvailable?: boolean;
 }
 
 /**
@@ -123,6 +134,27 @@ export function importStartUrl(input: {
 	return input.taskSearchUrl || input.platformSearchPageUrl || input.platformUrl || null;
 }
 
+const NO_DEVICE: ImportTaskBlocker = {
+	key: 'device',
+	title: 'No browser device connected',
+	detail:
+		'This import runs on your own browser. Connect the desktop app or a self-hosted device, and it runs there.'
+};
+
+/**
+ * The task names a device and that one is off. It says which: "no device
+ * connected" reads as wrong to someone who has another one connected.
+ */
+function chosenDeviceOffline(input: ImportTaskReadinessInput): ImportTaskBlocker {
+	const { deviceName, otherDeviceName } = input;
+	const other = otherDeviceName ? ` ${otherDeviceName} is connected.` : '';
+	return {
+		key: 'device',
+		title: deviceName ? `${deviceName} is not connected` : "This task's device is not connected",
+		detail: `This task is set to run on ${deviceName || 'a device that is off'}. Turn it on, or choose another device on the task's page.${other}`
+	};
+}
+
 /**
  * The unmet requirements that prevent this task from running, in fix-priority
  * order. Empty array ⇒ the task is runnable.
@@ -152,6 +184,16 @@ export function computeImportTaskBlockers(input: ImportTaskReadinessInput): Impo
 
 	if (input.fetchMode === 'feed') return blockers;
 
+	if (input.browserImportAvailable === false) {
+		blockers.push({
+			key: 'browser_import',
+			title: 'Browser import not installed',
+			detail: `${input.platformName || 'This platform'} publishes no feed, so importing from it needs a browser, and this install has no browser import. Choose a platform that has a feed.`
+		});
+		// A search page or a device would not make it run.
+		return blockers;
+	}
+
 	if (!importStartUrl(input)) {
 		blockers.push({
 			key: 'search_url',
@@ -165,13 +207,7 @@ export function computeImportTaskBlockers(input: ImportTaskReadinessInput): Impo
 		providerRequiresDevice(input.browserProvider, input.serverBrowserProvider) &&
 		!input.deviceConnected
 	) {
-		blockers.push({
-			key: 'device',
-			title: 'No browser device connected',
-			detail: input.deviceChosen
-				? "The device picked for this task isn't connected. Turn it on, or pick another one on the task's page."
-				: 'This import runs on your own browser. Connect the desktop app or a self-hosted device, and it runs there.'
-		});
+		blockers.push(input.deviceChosen ? chosenDeviceOffline(input) : NO_DEVICE);
 	}
 
 	// Signing in is never a blocker. A gated platform used to need a saved

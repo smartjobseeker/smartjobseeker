@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+	MODEL_ROUTES,
+	callsModel,
 	gatedPath,
 	isAdminApiPath,
 	isAdminArea,
 	isAdminPath,
 	isApiPath,
-	isAppWrite
+	isAppRoute
 } from '../gated-path';
 import { isPublicApiRoute } from '../public-api-routes';
 
@@ -80,24 +82,25 @@ describe('gatedPath', () => {
 });
 
 /**
- * A form action runs before any load, so the `(app)` layout's guard covers a
- * page and none of its actions. The hook asks this to cover them.
+ * A form action runs before any load and an endpoint has none, so the `(app)`
+ * layout's guard covers a page and neither of those. The hook asks this to
+ * cover them.
  */
-describe('isAppWrite', () => {
-	it('is a write under the app pages', () => {
-		expect(isAppWrite('/(app)/data/connected-apps', 'POST')).toBe(true);
-		expect(isAppWrite('/(app)/profile/(data)/edit', 'post')).toBe(true);
-		expect(isAppWrite('/(app)/applications/[id]/activity/download', 'PUT')).toBe(true);
-		expect(isAppWrite('/(app)/jobs/[id]', 'DELETE')).toBe(true);
-	});
-
-	it('is not a read', () => {
-		for (const method of ['GET', 'HEAD', 'OPTIONS']) {
-			expect(isAppWrite('/(app)/data/connected-apps', method)).toBe(false);
+describe('isAppRoute', () => {
+	it('is every page and endpoint of the app', () => {
+		for (const id of [
+			'/(app)',
+			'/(app)/data/connected-apps',
+			'/(app)/jobs/list',
+			'/(app)/data/(transfer)/profile-export/download',
+			'/(app)/data/(transfer)/settings-export/download',
+			'/(app)/applications/[id]/activity/download'
+		]) {
+			expect(isAppRoute(id), id).toBe(true);
 		}
 	});
 
-	it('is not a write anywhere else', () => {
+	it('is nothing anywhere else', () => {
 		// The pages a shut-out account is sent to, sign-in, the public pages, and
 		// the API, which has its own gate.
 		for (const id of [
@@ -109,7 +112,37 @@ describe('isAppWrite', () => {
 			'/(application)/x',
 			null
 		]) {
-			expect(isAppWrite(id, 'POST')).toBe(false);
+			expect(isAppRoute(id)).toBe(false);
+		}
+	});
+});
+
+describe('callsModel', () => {
+	it.each([
+		'/api/ai/agent',
+		'/api/ai/letters/[id]/generate',
+		'/api/translations/auto',
+		'/api/resume/reparse',
+		'/api/project-interview/[kind]/[id]'
+	])('limits a write to %s', (path) => {
+		expect(callsModel(path, 'POST')).toBe(true);
+		expect(callsModel(path, 'GET')).toBe(false);
+	});
+
+	it.each(['/api/translations', '/api/translations/automatic', '/api/jobs/parse-description'])(
+		'leaves %s alone',
+		(path) => {
+			expect(callsModel(path, 'POST')).toBe(false);
+		}
+	);
+
+	it('names only routes that exist', () => {
+		const ids = Object.keys(import.meta.glob('/src/routes/api/**/+server.ts'));
+		for (const route of MODEL_ROUTES) {
+			expect(
+				ids.some((id) => id.startsWith(`/src/routes${route}/`)),
+				route
+			).toBe(true);
 		}
 	});
 });

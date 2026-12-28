@@ -5,7 +5,8 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 
 const state = vi.hoisted(() => ({
 	updates: [] as { table: string; values: Record<string, unknown>; params: unknown[] }[],
-	run: { id: 70 } as { id: number } | undefined,
+	run: undefined as { id: number; bullmq_job_id: string | null } | undefined,
+	active: undefined as object | undefined,
 	waiting: [] as { taskId: number }[],
 	asked: [] as unknown[],
 	order: [] as string[],
@@ -36,7 +37,10 @@ vi.mock('#lib/server/db/index.ts', () => {
 		}
 	};
 });
-vi.mock('#lib/server/queue/scraper-queue.ts', () => ({ removeWaitingJob: state.remove }));
+vi.mock('#lib/server/queue/scraper-queue.ts', () => ({
+	removeWaitingJob: state.remove,
+	getActiveJobForSearch: async () => state.active
+}));
 vi.mock('#lib/server/tunnel-control.ts', () => ({ endDeviceTurn: state.endTurn }));
 
 import { endDeviceUse } from '../device-use';
@@ -45,7 +49,8 @@ import { STOPPED_NO_ACCESS } from './stop-run';
 
 beforeEach(() => {
 	state.updates = [];
-	state.run = { id: 70 };
+	state.run = { id: 70, bullmq_job_id: 'scrape-5-70' };
+	state.active = undefined;
 	state.waiting = [];
 	state.order = [];
 	state.remove.mockReset().mockImplementation(async (taskId: number) => {
@@ -73,6 +78,22 @@ it('ends a waiting run the moment it began, so its planned start holds up nothin
 
 it('leaves a run alone that has started', async () => {
 	state.remove.mockResolvedValue(false);
+	state.active = {};
+	expect(await cancelWaitingRun(5, 'Cancelled before start')).toBe(false);
+	expect(state.updates).toEqual([]);
+});
+
+it('ends a run whose job the queue lost, which would keep the task from starting again', async () => {
+	state.remove.mockResolvedValue(false);
+	expect(await cancelWaitingRun(5, 'Cancelled before start')).toBe(true);
+	expect(state.updates[0]).toMatchObject({ values: { status: 'cancelled' }, params: [70] });
+});
+
+it('leaves a run alone whose job is about to be added, and a task without a run', async () => {
+	state.remove.mockResolvedValue(false);
+	state.run = { id: 70, bullmq_job_id: null };
+	expect(await cancelWaitingRun(5, 'Cancelled before start')).toBe(false);
+	state.run = undefined;
 	expect(await cancelWaitingRun(5, 'Cancelled before start')).toBe(false);
 	expect(state.updates).toEqual([]);
 });

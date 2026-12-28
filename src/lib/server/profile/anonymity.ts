@@ -22,6 +22,7 @@ import { isAnonymous } from '#lib/resume-anonymity.ts';
 import { templateLabel } from '#lib/resume-template-labels.ts';
 import type { ResumeTemplate } from '#lib/resume-templates.ts';
 import type { PortfolioTheme, PortfolioThemeConfig } from '#lib/portfolio-themes.ts';
+import { REMOTE_WITHOUT_PLACE_TOGGLE } from '#lib/work-mode.ts';
 import { versionChain } from '#lib/server/profile/skill-words.ts';
 
 interface ChainVersion {
@@ -80,6 +81,16 @@ export async function anonymousThrough(
 	return ancestor ? ancestor.name || ancestor.slug : null;
 }
 
+/** What a version's documents say about the applicant, and what they leave out. */
+export interface VersionNames {
+	slug: string | null;
+	anonymous: boolean;
+	/** The contact details and the like its documents don't show. */
+	hidden: string[];
+}
+
+const NATIONALITY_TOGGLE = 'nationality';
+
 /**
  * Every version of the profile, by id, and whether its documents are anonymous
  * through itself or a version it builds on. Read before and after a change, it
@@ -87,17 +98,40 @@ export async function anonymousThrough(
  * the box and building on an anonymous version do the same, and both reach the
  * versions built on that one.
  */
-export async function versionAnonymity(
-	profileId: number
-): Promise<Map<number, { slug: string | null; anonymous: boolean }>> {
+export async function versionAnonymity(profileId: number): Promise<Map<number, VersionNames>> {
 	const versions = await db.query.profile_versions.findMany({
 		where: eq(profile_versions.profile_id, profileId),
 		columns: { id: true, slug: true, toggles: true },
 		with: { extension_links: { columns: { extended_id: true } } }
 	});
 	return new Map(
-		versions.map(({ id, slug }) => [id, { slug, anonymous: isAnonymousChain(versions, id) }])
+		versions.map(({ id, slug }) => [
+			id,
+			{ slug, anonymous: isAnonymousChain(versions, id), hidden: hiddenInChain(versions, id) }
+		])
 	);
+}
+
+/** What the documents of a version keep back, through itself or one it builds on. */
+function hiddenInChain(versions: ReadonlyArray<ChainVersion>, versionId: number): string[] {
+	const byId = new Map(versions.map((version) => [version.id, version]));
+	const toggles = versionChain(versions, versionId).flatMap((id) => {
+		const own = byId.get(id)?.toggles;
+		return Array.isArray(own) ? own.map(String) : [];
+	});
+	const hidden = toggles.filter(
+		(toggle) => toggle.startsWith('hide:') || toggle === REMOTE_WITHOUT_PLACE_TOGGLE
+	);
+	// The one detail that prints only when it is asked for.
+	if (!toggles.includes(NATIONALITY_TOGGLE)) hidden.push(NATIONALITY_TOGGLE);
+	return [...new Set(hidden)];
+}
+
+/** Whether a stored document of the version may show what it keeps back by now. */
+export function keepsMoreBack(before: VersionNames | undefined, now: VersionNames): boolean {
+	if (!before) return false;
+	if (now.anonymous && !before.anonymous) return true;
+	return now.hidden.some((toggle) => !before.hidden.includes(toggle));
 }
 
 /**

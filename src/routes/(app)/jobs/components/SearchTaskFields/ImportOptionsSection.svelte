@@ -1,6 +1,7 @@
 <script lang="ts">
 	// How many jobs a run takes, and what it does with the ones it has seen.
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
+	import { MAX_JOBS_PER_RUN } from '#lib/import-tasks/limits.ts';
 	import type { TaskFields } from './task-fields.svelte.ts';
 
 	let { fields }: { fields: TaskFields } = $props();
@@ -36,7 +37,8 @@
 		<input
 			type="number"
 			min="1"
-			placeholder="No limit"
+			max={MAX_JOBS_PER_RUN}
+			placeholder="Default"
 			bind:value={fields.maxJobsInput}
 			onblur={maxJobsField.flush}
 			autocomplete="off"

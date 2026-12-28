@@ -41,23 +41,33 @@
  * up again, as an upload does: revoking the key, letting it expire or
  * narrowing it to `read` closes its tokens too. An MCP key still never
  * authenticates a device (see `keys.ts`): it can cause one device key to be
- * made, once, and the device shows on My Devices like any other.
+ * made, once.
  */
 
 /*
- * ## Why a propose key may do it
+ * ## The device waits for its owner
  *
- * A propose key's changes wait for the user's approval in the app. Setting up a
- * device needs none there, because it has one already: nothing happens until
- * the agent's command runs on the user's own machine, which the user approves
- * where it runs. The key it leads to is listed on My Devices and revoked there.
- * A read key may not: it was given to an agent meant to change nothing.
+ * Nothing makes the agent's command run on the user's own machine, and a
+ * device gets their searches and their sign-ins on job sites. So the key this
+ * makes does not work until the user confirms the device on My Devices, in a
+ * session of their own (`awaits_confirmation` in the schema). They are told by
+ * mail and by a notification that one is waiting. The device keeps asking the
+ * server in the meantime and connects once it is confirmed.
+ *
+ * That is why a propose key may do it: like its other changes, it waits for
+ * the user's yes in the app. A read key may not: it was given to an agent
+ * meant to change nothing.
  */
 
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { getEnv } from '#lib/tools/get-env.ts';
-import { API_KEY_PREFIX, insertApiKey } from '#lib/server/auth/api-key.ts';
+import {
+	API_KEY_PREFIX,
+	countAwaitingConfirmation,
+	insertApiKey
+} from '#lib/server/auth/api-key.ts';
 import { failOpen } from '#lib/server/queue/redis-fail-open.ts';
+import { tellOwnerOfWaitingDevice } from './device-waiting-notice.ts';
 import { verifyMcpKeyById } from './keys.ts';
 
 /**
@@ -69,6 +79,9 @@ export const ENROL_MAX_AGE_MS = 60 * 60 * 1000;
 
 /** The longest device name kept, the width of `api_keys.name`. */
 export const DEVICE_NAME_MAX = 255;
+
+/** How many devices of one account may wait to be confirmed. Each one is a mail. */
+const MAX_WAITING = 5;
 
 const DEVICE_GRANT = 'device';
 
@@ -152,11 +165,14 @@ function isUniqueViolation(err: unknown): boolean {
  * Make the device key a signed grant leads to, or null when the grant was
  * spent before. `lifetimeMs` is how long such a grant can be traded.
  *
+ * `awaitsConfirmation` makes a key that does nothing until its owner says yes.
+ *
  * Without Redis only the key's row stands in the way, as described above.
  */
 export async function createDerivedKey(
 	grant: { userId: string; name: string; nonce: string },
-	lifetimeMs: number
+	lifetimeMs: number,
+	{ awaitsConfirmation }: { awaitsConfirmation: boolean }
 ): Promise<{ id: number; key: string } | null> {
 	const spent = `device-grant:spent:${grant.nonce}`;
 	const seen = await failOpen('[Device grant] lookup', 'going by the key alone', (redis) =>
@@ -166,7 +182,13 @@ export async function createDerivedKey(
 
 	let created: { id: number; key: string };
 	try {
-		created = await insertApiKey(grant.userId, grant.name, deviceKeyFor(grant.nonce));
+		created = await insertApiKey(
+			grant.userId,
+			grant.name,
+			deviceKeyFor(grant.nonce),
+			undefined,
+			awaitsConfirmation
+		);
 	} catch (err) {
 		if (isUniqueViolation(err)) return null;
 		throw err;
@@ -210,7 +232,17 @@ export async function redeemEnrolToken(token: string, nowMs = Date.now()): Promi
 		};
 	}
 
-	const created = await createDerivedKey(grant, ENROL_MAX_AGE_MS);
+	if ((await countAwaitingConfirmation(grant.userId)) >= MAX_WAITING) {
+		return {
+			ok: false,
+			status: 409,
+			error:
+				'Several new devices already wait for the user to confirm them. They can confirm ' +
+				'or remove those on the My Devices page first.'
+		};
+	}
+
+	const created = await createDerivedKey(grant, ENROL_MAX_AGE_MS, { awaitsConfirmation: true });
 	if (!created) {
 		return {
 			ok: false,
@@ -220,5 +252,6 @@ export async function redeemEnrolToken(token: string, nowMs = Date.now()): Promi
 				'given needs a new token, or the key from the My Devices page.'
 		};
 	}
+	await tellOwnerOfWaitingDevice(grant.userId, { device: grant.name, app: key.name });
 	return { ok: true, apiKeyId: created.id, key: created.key, name: grant.name };
 }

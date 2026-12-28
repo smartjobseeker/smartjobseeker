@@ -16,6 +16,7 @@ import {
 	parseClosed,
 	reopenApplications
 } from '#lib/server/applications/close.ts';
+import { SITE_COLUMNS } from '#lib/server/job-platforms/columns.ts';
 import { writeApplicationSnooze } from '#lib/server/applications/snooze.ts';
 import { attachLastActivity } from '#lib/server/applications/activity.ts';
 import {
@@ -59,7 +60,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		with: {
 			job: {
 				with: {
-					job_platform: true
+					job_platform: { columns: SITE_COLUMNS }
 				}
 			}
 		},

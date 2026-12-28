@@ -64,7 +64,8 @@ describe('emailChangeNotice', () => {
 
 		expect(notice?.to).toBe('old@example.com');
 		expect(notice?.html).toContain('new@example.com');
-		expect(notice?.type).toBe('email_change');
+		// A kind of mail that is not counted, so that it always goes out.
+		expect(notice?.type).toBe('security_notice');
 	});
 
 	it('carries no link: there is nothing in it to click', () => {

@@ -5,3 +5,9 @@
 
 /** The owner of the device took the browser back. */
 export const VIEW_TAKEN_BACK = 4409;
+
+/**
+ * The view was open as long as one may be. The page asks for a new one at once,
+ * so nobody notices who may still have it (SEC-072).
+ */
+export const VIEW_EXPIRED = 4410;

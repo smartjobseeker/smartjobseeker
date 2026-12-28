@@ -1,5 +1,5 @@
 import type { Actions, PageServerLoad } from './$types';
-import { fail } from '@sveltejs/kit';
+import { fail, type RequestEvent } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { api_keys, profiles } from '#lib/server/db/schema.ts';
@@ -7,8 +7,14 @@ import { createDemoLink, listDemoLinks, revokeDemoLink } from '#lib/server/demo/
 import { getTemplateStatus, seedDemoTemplateFromProfile } from '#lib/server/demo/template.ts';
 import { adminActions, adminLoad } from '#lib/server/auth/guards.ts';
 
+/**
+ * The admin's own id, with somebody's account open too: the devices a link
+ * lends and the profile a demo starts from are never that person's (SEC-028).
+ */
+const adminId = ({ locals }: Pick<RequestEvent, 'locals'>) => (locals.adminUser ?? locals.user!).id;
+
 export const load: PageServerLoad = adminLoad(async (event) => {
-	const userId = event.locals.user!.id;
+	const userId = adminId(event);
 
 	const [links, devices, myProfiles, template] = await Promise.all([
 		listDemoLinks(userId),
@@ -41,7 +47,7 @@ export const load: PageServerLoad = adminLoad(async (event) => {
 
 export const actions: Actions = adminActions({
 	create: async (event) => {
-		const userId = event.locals.user!.id;
+		const userId = adminId(event);
 		const form = await event.request.formData();
 
 		const ttlSeconds = parseInt(form.get('ttl_seconds') as string, 10);
@@ -78,7 +84,7 @@ export const actions: Actions = adminActions({
 	},
 
 	revoke: async (event) => {
-		const userId = event.locals.user!.id;
+		const userId = adminId(event);
 		const form = await event.request.formData();
 		const linkId = parseInt(form.get('link_id') as string, 10);
 		if (!Number.isFinite(linkId)) return fail(400, { error: 'Bad link id.' });
@@ -87,7 +93,7 @@ export const actions: Actions = adminActions({
 	},
 
 	setTemplate: async (event) => {
-		const userId = event.locals.user!.id;
+		const userId = adminId(event);
 		const form = await event.request.formData();
 		const profileId = parseInt(form.get('profile_id') as string, 10);
 		if (!Number.isFinite(profileId)) {

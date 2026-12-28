@@ -19,6 +19,12 @@
 
 export const PLATFORM_STATUSES = ['draft', 'published', 'paused'] as const;
 
+/** What a site is while only the account that added it, and admins, work on it. */
+export const PLATFORM_DRAFT = 'draft';
+
+/** On offer to everyone. */
+export const PLATFORM_PUBLISHED = 'published';
+
 /** A platform whose tasks no longer run; see the note above. */
 export const PLATFORM_PAUSED = 'paused';
 

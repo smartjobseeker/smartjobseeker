@@ -19,6 +19,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
 import { isDemoAccount } from '#lib/server/utils/api-helpers.ts';
+import { loggedSender } from './logged-recipient';
 import { parseVerificationEmail } from './verification-parser';
 
 /**
@@ -174,7 +175,7 @@ export async function processInboundEmail(params: {
 			body_html: null,
 			status: 'dropped'
 		});
-		console.log(`[verification-relay] Unknown address, mail from ${fromAddress}`);
+		console.log(`[verification-relay] Unknown address, mail from ${loggedSender(fromAddress)}`);
 		return { success: false, message: 'Unknown verification email token', unknownToken: true };
 	}
 
@@ -190,7 +191,7 @@ export async function processInboundEmail(params: {
 			status: 'dropped'
 		});
 		console.log(
-			`[verification-relay] Disabled address for profile ${verifyAddr.profile_id} from ${fromAddress}`
+			`[verification-relay] Disabled address for profile ${verifyAddr.profile_id} from ${loggedSender(fromAddress)}`
 		);
 		return {
 			success: false,
@@ -281,7 +282,7 @@ export async function processInboundEmail(params: {
 	// Whether there was a code, never which: it signs somebody in.
 	console.log(
 		`[verification-relay] Email received for profile ${profileId}` +
-			` from ${fromAddress}: code=${parsed?.code ? 'yes' : 'none'}, link=${
+			` from ${loggedSender(fromAddress)}: code=${parsed?.code ? 'yes' : 'none'}, link=${
 				parsed?.link ? 'yes' : 'none'
 			}` +
 			` (confidence: ${parsed?.confidence || 'none'}, run: ${blockedRun?.id || 'none'})`

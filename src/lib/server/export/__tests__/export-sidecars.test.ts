@@ -22,7 +22,6 @@ vi.mock('#lib/server/files.ts', () => ({
 import { emptyTranslationIndexMaps, resolveTranslationTarget } from '../export-translations';
 import { exportFieldVariants } from '../export-profile';
 import { emptyCreatedTranslationIds, resolveTranslationEntity } from '../import-translations';
-import { collectFileIdCandidates } from '../export-templates';
 import { rewriteConfigFileIds, splitConfigAssets } from '../import-templates';
 import { foldAssetsIntoConfig } from '#lib/server/profile/presentation-templates.ts';
 
@@ -93,23 +92,6 @@ describe('translation targets', () => {
 describe('template assets', () => {
 	const BADGE = '8306a313-6958-4bba-b325-3a4fcd9ceffd';
 	const THUMB = '696aa4ad-010a-4e85-8cf2-87d77a1ea5f1';
-
-	it('finds file ids wherever the config puts them', () => {
-		const config = {
-			accent: '#FFD400',
-			assets: { badge: BADGE },
-			thumbnail: THUMB,
-			nested: [{ deeper: { alsoAnAsset: BADGE } }]
-		};
-
-		const found = collectFileIdCandidates(config);
-		expect(found).toHaveLength(2);
-		expect(found).toEqual(expect.arrayContaining([BADGE, THUMB]));
-	});
-
-	it('ignores values that merely look like config', () => {
-		expect(collectFileIdCandidates({ accent: '#FFD400', font: 'Poppins' })).toEqual([]);
-	});
 
 	it('rewrites every reference to a reuploaded asset', () => {
 		const config = { assets: { badge: BADGE }, thumbnail: THUMB, copy: [BADGE] };
@@ -185,8 +167,6 @@ describe('template assets across the archive boundary', () => {
 
 		expect(assets).toEqual([{ key: 'badge', fileId: BADGE }]);
 		expect(config).toEqual({ assets: { notAUuid: 'poppins' }, somethingElse: THUMB });
-		// And the wider export rule still sees it, so it is still exportable.
-		expect(collectFileIdCandidates(config)).toEqual([THUMB]);
 	});
 
 	it('passes a config with no assets through unchanged', () => {

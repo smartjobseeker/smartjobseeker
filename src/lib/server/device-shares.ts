@@ -6,7 +6,7 @@
  */
 
 import { db } from '#lib/server/db/index.ts';
-import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, like, sql } from 'drizzle-orm';
 import { api_keys, device_shares, users, verifications } from '#lib/server/db/schema.ts';
 import { areContacts, ensureAcceptedContact } from '#lib/server/contacts.ts';
 import { createNotification } from '#lib/server/notifications.ts';
@@ -322,6 +322,15 @@ interface DeviceInvitePayload {
 	apiKeyId: number;
 }
 
+function readInvite(value: string): DeviceInvitePayload | null {
+	try {
+		const payload = JSON.parse(value) as DeviceInvitePayload;
+		return payload.kind === 'device-share' ? payload : null;
+	} catch {
+		return null;
+	}
+}
+
 /** Mint a single-use device-invite link. Caller must own the device. */
 export async function createDeviceInvite(
 	apiKeyId: number,
@@ -362,7 +371,6 @@ export async function createDeviceInvite(
 export interface DeviceInviteInfo {
 	inviterId: string;
 	apiKeyId: number;
-	verificationId: string;
 	inviterName: string;
 	deviceName: string;
 }
@@ -375,15 +383,8 @@ export async function getDeviceInvite(token: string): Promise<DeviceInviteInfo |
 			gt(verifications.expiresAt, new Date())
 		)
 	});
-	if (!row) return null;
-
-	let payload: DeviceInvitePayload;
-	try {
-		payload = JSON.parse(row.value);
-	} catch {
-		return null;
-	}
-	if (payload.kind !== 'device-share') return null;
+	const payload = row && readInvite(row.value);
+	if (!payload) return null;
 
 	const [inviter, device] = await Promise.all([
 		db.query.users.findFirst({
@@ -399,22 +400,18 @@ export async function getDeviceInvite(token: string): Promise<DeviceInviteInfo |
 	return {
 		inviterId: payload.inviterId,
 		apiKeyId: payload.apiKeyId,
-		verificationId: row.id,
 		inviterName: inviter?.name || inviter?.email || 'Someone',
 		deviceName: device?.name || 'a device'
 	};
 }
 
 /**
- * A device invite taken out of circulation, for the one caller that makes an
- * account with it.
+ * A device invite taken out of circulation.
  *
- * `acceptDeviceInvite` consumes the link after the share exists, which is
- * fine for someone who is signed in: accepting twice shares once. The
- * logged-out path creates an account first, and with the link still live
- * until afterwards, several requests at once could each make one from a
- * single invite. So that path claims the link before it creates anything,
- * and puts it back if the account could not be made.
+ * With the link still live until the share exists, several requests at once
+ * could each get one from a single invite, and the logged-out path would make
+ * as many accounts. So both paths claim the link before they do anything, and
+ * put it back if nothing came of it.
  */
 export interface ClaimedDeviceInvite {
 	inviterId: string;
@@ -434,15 +431,8 @@ export async function claimDeviceInvite(token: string): Promise<ClaimedDeviceInv
 			)
 		)
 		.returning();
-	if (!row) return null;
-
-	let payload: DeviceInvitePayload;
-	try {
-		payload = JSON.parse(row.value);
-	} catch {
-		return null;
-	}
-	if (payload.kind !== 'device-share') return null;
+	const payload = row && readInvite(row.value);
+	if (!payload) return null;
 
 	return {
 		inviterId: payload.inviterId,
@@ -467,7 +457,91 @@ export async function shareClaimedDevice(
 	if (!result.success && result.error !== 'Device is already shared with this contact') {
 		return result;
 	}
+	if (result.success) await tellOwner(invite, inviteeId);
 	return { success: true };
+}
+
+/** An invite goes to whoever opens the link, so its owner hears who did (SEC-043). */
+async function tellOwner(
+	invite: Pick<ClaimedDeviceInvite, 'inviterId' | 'apiKeyId'>,
+	inviteeId: string
+): Promise<void> {
+	try {
+		const [invitee, device] = await Promise.all([
+			db.query.users.findFirst({
+				where: eq(users.id, inviteeId),
+				columns: { name: true, email: true }
+			}),
+			db.query.api_keys.findFirst({
+				where: eq(api_keys.id, invite.apiKeyId),
+				columns: { name: true }
+			})
+		]);
+		// With the address: a name is whatever they typed.
+		const who = [invitee?.name, invitee?.email && `(${invitee.email})`].filter(Boolean).join(' ');
+		await createNotification({
+			userId: invite.inviterId,
+			type: 'device_share',
+			title: `Your invite link for "${device?.name ?? 'a device'}" was used`,
+			message:
+				`${who || 'Someone'} can now import jobs through it. If that is not who you sent the ` +
+				`link to, take their access away under Share.`,
+			link: '/jobs/import/devices'
+		});
+	} catch (err) {
+		console.error('[device-shares] could not tell an owner their invite was used:', err);
+	}
+}
+
+export interface OpenDeviceInvite {
+	id: string;
+	deviceName: string;
+	createdAt: Date | null;
+	expiresAt: Date;
+}
+
+/**
+ * The invites this person sent that nobody has used yet. Without their links: a
+ * link is shown once, when it is made.
+ */
+export async function listOpenDeviceInvites(ownerId: string): Promise<OpenDeviceInvite[]> {
+	const [rows, devices] = await Promise.all([
+		db.query.verifications.findMany({
+			where: and(
+				like(verifications.identifier, `${DEVICE_INVITE_PREFIX}%`),
+				gt(verifications.expiresAt, new Date()),
+				// Narrows it down; whose it is, is decided below.
+				sql`position(${ownerId} in ${verifications.value}) > 0`
+			),
+			orderBy: desc(verifications.createdAt)
+		}),
+		db.query.api_keys.findMany({
+			where: and(eq(api_keys.user_id, ownerId), eq(api_keys.revoked, false)),
+			columns: { id: true, name: true }
+		})
+	]);
+	const names = new Map(devices.map((device) => [device.id, device.name]));
+	return rows.flatMap((row) => {
+		const invite = readInvite(row.value);
+		// One for a device that is gone no longer works.
+		if (invite?.inviterId !== ownerId || !names.has(invite.apiKeyId)) return [];
+		return {
+			id: row.id,
+			deviceName: names.get(invite.apiKeyId)!,
+			createdAt: row.createdAt,
+			expiresAt: row.expiresAt
+		};
+	});
+}
+
+/** Take back an invite nobody has used yet. False when it is not there, or not theirs. */
+export async function cancelDeviceInvite(id: string, ownerId: string): Promise<boolean> {
+	if (!(await listOpenDeviceInvites(ownerId)).some((invite) => invite.id === id)) return false;
+	const gone = await db
+		.delete(verifications)
+		.where(eq(verifications.id, id))
+		.returning({ id: verifications.id });
+	return gone.length > 0;
 }
 
 /** Whether the account that sent an invite is an admin's. */
@@ -480,9 +554,9 @@ export async function inviterIsAdmin(inviterId: string): Promise<boolean> {
 }
 
 /**
- * Accept a device invite for `inviteeId`: make them an accepted contact of the
- * inviter and share the device, then consume the link. Idempotent w.r.t. an
- * already-existing share.
+ * Accept a device invite for `inviteeId`: consume the link, make them an
+ * accepted contact of the inviter and share the device. An already-existing
+ * share is fine.
  */
 export async function acceptDeviceInvite(
 	token: string,
@@ -502,15 +576,19 @@ export async function acceptDeviceInvite(
 		};
 	}
 
-	await ensureAcceptedContact(invite.inviterId, inviteeId);
-
-	const result = await insertDeviceShare(invite.apiKeyId, invite.inviterId, inviteeId);
-	// An already-existing share is fine on accept — treat as success.
-	if (!result.success && result.error !== 'Device is already shared with this contact') {
-		return result;
+	const claimed = await claimDeviceInvite(token);
+	if (!claimed) {
+		return {
+			success: false,
+			error: 'This invite link is invalid or has expired.'
+		};
 	}
-
-	await db.delete(verifications).where(eq(verifications.id, invite.verificationId));
-
-	return { success: true };
+	try {
+		const result = await shareClaimedDevice(claimed, inviteeId);
+		if (!result.success) await claimed.putBack();
+		return result;
+	} catch (err) {
+		await claimed.putBack();
+		throw err;
+	}
 }

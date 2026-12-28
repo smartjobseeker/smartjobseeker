@@ -1,7 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect, isHttpError, isRedirect } from '@sveltejs/kit';
 import { consumeUploadQuota, UPLOAD_LIMIT_MESSAGE } from '#lib/server/middleware/rate-limit.ts';
-import { requireStorageQuota } from '#lib/server/billing/require-storage-quota.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import {
 	importExportData,
@@ -12,21 +11,39 @@ import {
 	importMediaFiles,
 	importArchiveSettings,
 	importSettings,
+	SettingsImportRefused,
 	validateSettingsExport,
+	MAX_IMPORT_DATA_BYTES,
 	type SettingsImportSummary,
 	type ExportData
 } from '#lib/server/export/index.ts';
+import { importSlots, withImportTurn } from '#lib/server/export/import-slots.ts';
 import { importProfileFromJson } from '#lib/server/profile/import-profile-json.ts';
 import type { ExportedProfile } from '#lib/server/profile/export-profile-json.ts';
 import { getProfileAsResumeData } from '#lib/server/resume/profile-to-resume-data.ts';
 import { applyDiffToProfile, type DiffApplyPayload } from '#lib/server/resume/apply-diff.ts';
 import { logImportEvent } from '#lib/server/import-log.ts';
 import { recordStaffAccess } from '#lib/server/admin-access/request.ts';
-import { profileQuotaFailure } from '#lib/server/profile/quota.ts';
+import { profileQuotaFailure, withinProfileLimit } from '#lib/server/profile/quota.ts';
 import { MATCH_CREDITS_ESTIMATE } from '#lib/server/billing/credits.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { desc } from 'drizzle-orm';
 import { import_logs } from '#lib/server/db/schema.ts';
+
+/**
+ * What the settings import and the reviewed changes of a CV take: text, a few KB
+ * of it. JSON takes many times its size in memory once parsed (SEC-008).
+ */
+const MAX_SMALL_JSON_BYTES = 1024 * 1024;
+
+/** Restore a file into a profile: an overwrite as it is, a new one within the plan's limit. */
+function restoring<T>(
+	userId: string,
+	overwriteProfileId: number | undefined,
+	restore: () => Promise<T>
+): Promise<T> {
+	return overwriteProfileId ? restore() : withinProfileLimit(userId, restore);
+}
 
 /**
  * The search settings an export carries, applied to the profile a restore
@@ -118,170 +135,181 @@ export const load: PageServerLoad = async (event) => {
 };
 
 export const actions: Actions = {
-	import: async ({ request, locals, cookies }) => {
-		const user = locals.user;
-		if (!user) {
-			return fail(401, { error: 'Not authenticated' });
-		}
-
-		const formData = await request.formData();
-		const file = formData.get('file') as File | null;
-		const importMode = formData.get('importMode') as string;
-
-		if (!file || file.size === 0) {
-			return fail(400, { error: 'Please select a file to import' });
-		}
-		if ((await consumeUploadQuota(user.id)) !== null) {
-			return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
-		}
-
-		const isZip = file.name.endsWith('.zip') || file.type === 'application/zip';
-		const isJson = file.name.endsWith('.json') || file.type === 'application/json';
-
-		if (!isZip && !isJson) {
-			return fail(400, { error: 'Please upload a JSON or ZIP file' });
-		}
-
-		const MAX_SIZE = 100 * 1024 * 1024; // 100MB for ZIP files with media
-		if (file.size > MAX_SIZE) {
-			return fail(400, { error: 'File is too large. Maximum size is 100MB.' });
-		}
-
-		let overwriteProfileId: number | undefined;
-		if (importMode === 'overwrite') {
-			const selectedId = await getSelectedProfileId(cookies, user.id);
-			if (!selectedId) {
-				return fail(400, { error: 'No profile selected to overwrite' });
+	import: async ({ request, locals, cookies }) =>
+		withImportTurn(locals.user?.id, async () => {
+			const user = locals.user;
+			if (!user) {
+				return fail(401, { error: 'Not authenticated' });
 			}
-			overwriteProfileId = selectedId;
-		} else {
-			// Only a new profile counts against the plan; overwriting one does not.
-			const refused = await profileQuotaFailure(user.id);
-			if (refused) return refused;
-		}
 
-		try {
-			if (isZip) {
-				// Handle ZIP import (v2.0 format with media)
-				const buffer = Buffer.from(await file.arrayBuffer());
-				const { data, mediaFiles, documentTexts, templateAssets, libraryFiles, applicationFiles } =
-					await parseExportZip(buffer);
+			const formData = await request.formData();
+			const file = formData.get('file') as File | null;
+			const importMode = formData.get('importMode') as string;
 
-				if (!validateExportData(data)) {
-					return fail(400, { error: 'Invalid export format in ZIP file' });
+			if (!file || file.size === 0) {
+				return fail(400, { error: 'Please select a file to import' });
+			}
+			if ((await consumeUploadQuota(user.id)) !== null) {
+				return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
+			}
+
+			const isZip = file.name.endsWith('.zip') || file.type === 'application/zip';
+			const isJson = file.name.endsWith('.json') || file.type === 'application/json';
+
+			if (!isZip && !isJson) {
+				return fail(400, { error: 'Please upload a JSON or ZIP file' });
+			}
+
+			const MAX_SIZE = 100 * 1024 * 1024; // 100MB for ZIP files with media
+			if (file.size > MAX_SIZE) {
+				return fail(400, { error: 'File is too large. Maximum size is 100MB.' });
+			}
+			if (!isZip && file.size > MAX_IMPORT_DATA_BYTES) {
+				const max = MAX_IMPORT_DATA_BYTES / (1024 * 1024);
+				return fail(400, { error: `File is too large. A JSON file can be ${max}MB at most.` });
+			}
+
+			let overwriteProfileId: number | undefined;
+			if (importMode === 'overwrite') {
+				const selectedId = await getSelectedProfileId(cookies, user.id);
+				if (!selectedId) {
+					return fail(400, { error: 'No profile selected to overwrite' });
 				}
-				// The person may leave out the jobs they did not apply to, each of
-				// which would be matched (and charged for) on this side. The ones
-				// behind applications always come along.
-				if (formData.get('jobs') === 'applied' && data.scope === 'full') {
-					data.jobs = [];
-				}
-
-				// The archive's pictures count against the storage budget the way
-				// uploads do. Checked before anything is written, so a refusal leaves no
-				// half-imported profile. An overwrite that brings a library frees what it
-				// can of the old one first, so the import checks that one itself.
-				const incoming = [
-					...(data.media_library?.items ?? []).map(
-						(item) => libraryFiles.get(item.archivePath)?.length ?? 0
-					),
-					...[...mediaFiles.values()].map((bytes) => bytes.length)
-				].reduce((sum, size) => sum + size, 0);
-				const replacesLibrary = !!overwriteProfileId && !!data.media_library;
-				if (!replacesLibrary) await requireStorageQuota(user.id, incoming);
-
-				// Import data (document text comes from the archive, so it is passed in)
-				const result = await importExportData(data, user.id, {
-					overwriteProfileId,
-					documentTexts,
-					templateAssets,
-					libraryFiles,
-					applicationFiles,
-					pictureBytes: replacesLibrary ? incoming : undefined
-				});
-
-				// Import media files if present
-				if (data.has_media && data.media_files) {
-					const mediaResult = await importMediaFiles(
-						mediaFiles,
-						data.media_files,
-						result.profileId,
-						result.mediaPathMapping,
-						result.librarySlots
-					);
-
-					if (mediaResult.failed > 0) {
-						console.warn('Some media files failed to import:', mediaResult.errors);
-					}
-				}
-
-				await applySettingsToNewProfile(data, result.profileId, overwriteProfileId, user.id);
-
-				console.log(
-					`[Import] Archive restored into profile ${result.profileId}: ` +
-						`${data.media_files?.length ?? 0} media, ${result.documentsImported} documents, ` +
-						`${result.translationsImported} translations, ${result.templatesImported} templates, ` +
-						`${result.applicationsImported} applications, ${result.jobsImported} other jobs`
-				);
-
-				redirect(302, `/home?profile=${result.profileId}`);
+				overwriteProfileId = selectedId;
 			} else {
-				// Handle JSON import
-				const text = await file.text();
-				let data: unknown;
+				// Only a new profile counts against the plan; overwriting one does not.
+				const refused = await profileQuotaFailure(user.id);
+				if (refused) return refused;
+			}
 
-				try {
-					data = JSON.parse(text);
-				} catch {
-					return fail(400, { error: 'Invalid JSON file' });
-				}
+			const release = await importSlots.take();
+			try {
+				if (isZip) {
+					// Handle ZIP import (v2.0 format with media)
+					const buffer = Buffer.from(await file.arrayBuffer());
+					const {
+						data,
+						mediaFiles,
+						documentTexts,
+						templateAssets,
+						libraryFiles,
+						applicationFiles,
+						storedBytes
+					} = await parseExportZip(buffer);
 
-				// Check format version
-				if (validateExportData(data)) {
-					// v2.0 format
-					const result = await importExportData(data as ExportData, user.id, {
-						overwriteProfileId
-					});
-					await applySettingsToNewProfile(
-						data as ExportData,
-						result.profileId,
-						overwriteProfileId,
-						user.id
-					);
-					redirect(302, `/home?profile=${result.profileId}`);
-				} else if (isLegacyFormat(data)) {
-					// Legacy v1.0 format - use old import function
-					const legacyData = data as ExportedProfile;
-
-					if (!legacyData.profile) {
-						return fail(400, {
-							error: 'Invalid export format: missing profile data'
-						});
+					if (!validateExportData(data)) {
+						return fail(400, { error: 'Invalid export format in ZIP file' });
+					}
+					// The person may leave out the jobs they did not apply to, each of
+					// which would be matched (and charged for) on this side. The ones
+					// behind applications always come along.
+					if (formData.get('jobs') === 'applied' && data.scope === 'full') {
+						data.jobs = [];
 					}
 
-					const result = await importProfileFromJson(legacyData, user.id, {
-						overwriteProfileId
-					});
+					// Import data (document text comes from the archive, so it is passed in)
+					const result = await restoring(user.id, overwriteProfileId, () =>
+						importExportData(data, user.id, {
+							overwriteProfileId,
+							documentTexts,
+							templateAssets,
+							libraryFiles,
+							applicationFiles,
+							// All of it counts against the plan, and one that does not fit
+							// leaves nothing behind.
+							storedBytes
+						})
+					);
+
+					// Import media files if present
+					if (data.has_media && data.media_files) {
+						const mediaResult = await importMediaFiles(
+							mediaFiles,
+							data.media_files,
+							result.profileId,
+							result.mediaPathMapping,
+							result.librarySlots
+						);
+
+						if (mediaResult.failed > 0) {
+							console.warn('Some media files failed to import:', mediaResult.errors);
+						}
+					}
+
+					await applySettingsToNewProfile(data, result.profileId, overwriteProfileId, user.id);
+
+					console.log(
+						`[Import] Archive restored into profile ${result.profileId}: ` +
+							`${data.media_files?.length ?? 0} media, ${result.documentsImported} documents, ` +
+							`${result.translationsImported} translations, ${result.templatesImported} templates, ` +
+							`${result.applicationsImported} applications, ${result.jobsImported} other jobs`
+					);
+
 					redirect(302, `/home?profile=${result.profileId}`);
 				} else {
-					return fail(400, {
-						error: 'Invalid export format: unrecognized structure'
-					});
+					// Handle JSON import
+					const text = await file.text();
+					let data: unknown;
+
+					try {
+						data = JSON.parse(text);
+					} catch {
+						return fail(400, { error: 'Invalid JSON file' });
+					}
+
+					// Check format version
+					if (validateExportData(data)) {
+						// v2.0 format
+						const exported = data as ExportData;
+						const result = await restoring(user.id, overwriteProfileId, () =>
+							importExportData(exported, user.id, {
+								overwriteProfileId
+							})
+						);
+						await applySettingsToNewProfile(
+							data as ExportData,
+							result.profileId,
+							overwriteProfileId,
+							user.id
+						);
+						redirect(302, `/home?profile=${result.profileId}`);
+					} else if (isLegacyFormat(data)) {
+						// Legacy v1.0 format - use old import function
+						const legacyData = data as ExportedProfile;
+
+						if (!legacyData.profile) {
+							return fail(400, {
+								error: 'Invalid export format: missing profile data'
+							});
+						}
+
+						const result = await restoring(user.id, overwriteProfileId, () =>
+							importProfileFromJson(legacyData, user.id, {
+								overwriteProfileId
+							})
+						);
+						redirect(302, `/home?profile=${result.profileId}`);
+					} else {
+						return fail(400, {
+							error: 'Invalid export format: unrecognized structure'
+						});
+					}
 				}
+			} catch (e) {
+				// Re-throw redirects - they're not errors
+				if (isRedirect(e)) {
+					throw e;
+				}
+				// Over one of the plan's limits, with nothing changed.
+				if (isHttpError(e)) return fail(e.status, { error: e.body.message });
+				if (e instanceof ImportArchiveTooLargeError) return fail(413, { error: e.message });
+				console.error('Import failed:', e);
+				const message = e instanceof Error ? e.message : 'Import failed';
+				return fail(500, { error: message });
+			} finally {
+				release();
 			}
-		} catch (e) {
-			// Re-throw redirects - they're not errors
-			if (isRedirect(e)) {
-				throw e;
-			}
-			// Over the storage budget, with nothing changed.
-			if (isHttpError(e)) return fail(e.status, { error: e.body.message });
-			if (e instanceof ImportArchiveTooLargeError) return fail(413, { error: e.message });
-			console.error('Import failed:', e);
-			const message = e instanceof Error ? e.message : 'Import failed';
-			return fail(500, { error: message });
-		}
-	},
+		}),
 
 	applyDiff: async ({ request, locals, cookies }) => {
 		const user = locals.user;
@@ -299,6 +327,12 @@ export const actions: Actions = {
 
 		if (!payloadJson) {
 			return fail(400, { error: 'No diff payload provided' });
+		}
+		if ((await consumeUploadQuota(user.id)) !== null) {
+			return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
+		}
+		if (Buffer.byteLength(payloadJson) > MAX_SMALL_JSON_BYTES) {
+			return fail(400, { error: 'These changes are too large. Maximum size is 1MB.' });
 		}
 
 		let payload: DiffApplyPayload;
@@ -324,71 +358,78 @@ export const actions: Actions = {
 	},
 
 	// Keep legacy action for backwards compatibility
-	importJson: async ({ request, locals, cookies }) => {
-		const user = locals.user;
-		if (!user) {
-			return fail(401, { error: 'Not authenticated' });
-		}
-
-		const formData = await request.formData();
-		const file = formData.get('file') as File | null;
-		const importMode = formData.get('importMode') as string;
-
-		if (!file || file.size === 0) {
-			return fail(400, { error: 'Please select a JSON file to import' });
-		}
-		if ((await consumeUploadQuota(user.id)) !== null) {
-			return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
-		}
-
-		if (!file.name.endsWith('.json') && file.type !== 'application/json') {
-			return fail(400, { error: 'Please upload a JSON file' });
-		}
-
-		const MAX_SIZE = 10 * 1024 * 1024;
-		if (file.size > MAX_SIZE) {
-			return fail(400, { error: 'File is too large. Maximum size is 10MB.' });
-		}
-
-		let data: ExportedProfile;
-		try {
-			const text = await file.text();
-			data = JSON.parse(text);
-		} catch {
-			return fail(400, { error: 'Invalid JSON file' });
-		}
-
-		if (!data.profile) {
-			return fail(400, {
-				error: 'Invalid export format: missing profile data'
-			});
-		}
-
-		if (importMode !== 'overwrite') {
-			const refused = await profileQuotaFailure(user.id);
-			if (refused) return refused;
-		}
-
-		let result: { profileId: number; profileName: string };
-		try {
-			if (importMode === 'overwrite') {
-				const profileId = await getSelectedProfileId(cookies, user.id);
-				if (!profileId) {
-					return fail(400, { error: 'No profile selected to overwrite' });
-				}
-				result = await importProfileFromJson(data, user.id, {
-					overwriteProfileId: profileId
-				});
-			} else {
-				result = await importProfileFromJson(data, user.id);
+	importJson: async ({ request, locals, cookies }) =>
+		withImportTurn(locals.user?.id, async () => {
+			const user = locals.user;
+			if (!user) {
+				return fail(401, { error: 'Not authenticated' });
 			}
-		} catch (e) {
-			const message = e instanceof Error ? e.message : 'Import failed';
-			return fail(500, { error: message });
-		}
 
-		redirect(302, `/home?profile=${result.profileId}`);
-	},
+			const formData = await request.formData();
+			const file = formData.get('file') as File | null;
+			const importMode = formData.get('importMode') as string;
+
+			if (!file || file.size === 0) {
+				return fail(400, { error: 'Please select a JSON file to import' });
+			}
+			if ((await consumeUploadQuota(user.id)) !== null) {
+				return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
+			}
+
+			if (!file.name.endsWith('.json') && file.type !== 'application/json') {
+				return fail(400, { error: 'Please upload a JSON file' });
+			}
+
+			const MAX_SIZE = 10 * 1024 * 1024;
+			if (file.size > MAX_SIZE) {
+				return fail(400, { error: 'File is too large. Maximum size is 10MB.' });
+			}
+
+			const release = await importSlots.take();
+			try {
+				let data: ExportedProfile;
+				try {
+					const text = await file.text();
+					data = JSON.parse(text);
+				} catch {
+					return fail(400, { error: 'Invalid JSON file' });
+				}
+
+				if (!data.profile) {
+					return fail(400, {
+						error: 'Invalid export format: missing profile data'
+					});
+				}
+
+				if (importMode !== 'overwrite') {
+					const refused = await profileQuotaFailure(user.id);
+					if (refused) return refused;
+				}
+
+				let result: { profileId: number; profileName: string };
+				try {
+					if (importMode === 'overwrite') {
+						const profileId = await getSelectedProfileId(cookies, user.id);
+						if (!profileId) {
+							return fail(400, { error: 'No profile selected to overwrite' });
+						}
+						result = await importProfileFromJson(data, user.id, {
+							overwriteProfileId: profileId
+						});
+					} else {
+						result = await withinProfileLimit(user.id, () => importProfileFromJson(data, user.id));
+					}
+				} catch (e) {
+					if (isHttpError(e)) return fail(e.status, { error: e.body.message });
+					const message = e instanceof Error ? e.message : 'Import failed';
+					return fail(500, { error: message });
+				}
+
+				redirect(302, `/home?profile=${result.profileId}`);
+			} finally {
+				release();
+			}
+		}),
 
 	/**
 	 * Search settings on their own (the settings-only export), applied to the
@@ -407,6 +448,15 @@ export const actions: Actions = {
 		const file = formData.get('file');
 		if (!(file instanceof File) || file.size === 0) {
 			return fail(400, { settingsError: 'No file uploaded' });
+		}
+		if ((await consumeUploadQuota(user.id)) !== null) {
+			return fail(429, { settingsError: UPLOAD_LIMIT_MESSAGE });
+		}
+		if (file.size > MAX_SMALL_JSON_BYTES) {
+			return fail(400, {
+				settingsError:
+					'File is too large for a settings export, which is 1MB at most. A profile archive goes in the form above.'
+			});
 		}
 
 		let parsed: unknown;
@@ -432,6 +482,7 @@ export const actions: Actions = {
 				applyDirectives: formData.get('applyDirectives') === 'on'
 			});
 		} catch (err) {
+			if (err instanceof SettingsImportRefused) return fail(409, { settingsError: err.message });
 			console.error('Settings import failed:', err);
 			return fail(500, {
 				settingsError: err instanceof Error ? err.message : 'Import failed'

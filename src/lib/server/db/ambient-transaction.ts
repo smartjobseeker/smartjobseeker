@@ -11,7 +11,8 @@
  * Two things follow from it:
  *
  * - What a rollback cannot undo has to wait. Unlinking a file, or starting work
- *   nobody awaits, goes through `afterCommit`.
+ *   nobody awaits, goes through `afterCommit`. What cannot wait, such as the
+ *   bytes of a file whose row is written here, is undone by `onRollback`.
  * - A failed statement ends the transaction, also when its error is caught.
  *   Code that means to carry on after one runs it in an `inDirectTransaction`
  *   of its own, which in here is a savepoint.
@@ -29,6 +30,7 @@ interface Ambient {
 	/** False once it committed or rolled back: its connection is someone else's by then. */
 	open: boolean;
 	afterCommit: (() => unknown)[];
+	onRollback: (() => unknown)[];
 }
 
 const ambient = new AsyncLocalStorage<Ambient>();
@@ -66,17 +68,31 @@ export async function runInAmbientTransaction<T>(
 ): Promise<T> {
 	const outer = current();
 	const afterCommit: Ambient['afterCommit'] = [];
-	const result = await (outer?.tx ?? direct).transaction(async (tx) => {
-		const store: Ambient = { tx, outer, open: true, afterCommit };
-		try {
-			return await ambient.run(store, work);
-		} finally {
-			store.open = false;
+	const onRollback: Ambient['onRollback'] = [];
+	let result: T;
+	try {
+		result = await (outer?.tx ?? direct).transaction(async (tx) => {
+			const store: Ambient = { tx, outer, open: true, afterCommit, onRollback };
+			try {
+				return await ambient.run(store, work);
+			} finally {
+				store.open = false;
+			}
+		});
+	} catch (err) {
+		for (const task of onRollback) {
+			try {
+				await task();
+			} catch (taskErr) {
+				console.error('[db] undoing work after a rollback failed:', taskErr);
+			}
 		}
-	});
+		throw err;
+	}
 	if (outer) {
-		// Not committed until the outermost one is.
+		// Neither committed nor safe from a rollback until the outermost one is.
 		outer.afterCommit.push(...afterCommit);
+		outer.onRollback.push(...onRollback);
 		return result;
 	}
 	for (const task of afterCommit) {
@@ -98,4 +114,13 @@ export async function afterCommit(task: () => unknown): Promise<void> {
 	const store = current();
 	if (store) store.afterCommit.push(task);
 	else await task();
+}
+
+/**
+ * Do this when the ambient transaction rolls back, the savepoint it was asked
+ * in or any around it, and not at all when it commits. Outside a transaction
+ * there is nothing to undo.
+ */
+export function onRollback(task: () => unknown): void {
+	current()?.onRollback.push(task);
 }

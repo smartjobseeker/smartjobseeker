@@ -126,6 +126,9 @@ export interface FiledRequest {
 	previous: Record<string, unknown>;
 }
 
+/** The pile is full, and the request would have come on top of it. */
+export class TooManyWaiting extends Error {}
+
 /**
  * File a request, folding in what is already waiting on the same entry.
  *
@@ -160,6 +163,8 @@ export async function createRequest(opts: {
 	asked: string[];
 	/** The entry as it is now, to tell whether a carried field still applies. */
 	current: Record<string, unknown>;
+	/** Refuse with `TooManyWaiting` at this many, unless it takes another's place. */
+	maxWaiting?: number;
 }): Promise<FiledRequest> {
 	// The parent row the fields name, kept by id beside the name. Asked here,
 	// when the request is made, because that is the one moment the name is known
@@ -182,6 +187,14 @@ export async function createRequest(opts: {
 			? { ...NOTHING_FOLDED, replaced: waiting.map((request) => request.id) }
 			: coverWaiting(opts.fields, waiting);
 
+	if (
+		opts.maxWaiting !== undefined &&
+		fold.replaced.length === 0 &&
+		(await countRequests(opts.profileId)) >= opts.maxWaiting
+	) {
+		throw new TooManyWaiting();
+	}
+
 	const fields = { ...fold.fields, ...opts.fields };
 	const previous = { ...fold.previous, ...opts.previous };
 	const rationale = [
@@ -190,7 +203,10 @@ export async function createRequest(opts: {
 			(c) =>
 				`Carried over from request ${c.id}: ${waiting.find((w) => w.id === c.id)?.rationale ?? ''}`
 		)
-	].join('\n\n');
+	]
+		.join('\n\n')
+		// A reason carried over brings what it carried itself, once per revision.
+		.slice(0, CARRIED_RATIONALE_MAX);
 
 	const [row] = await db
 		.insert(capability_requests)
@@ -220,6 +236,9 @@ export async function createRequest(opts: {
 		previous
 	};
 }
+
+/** The longest reason stored, with those of the requests folded into it. */
+const CARRIED_RATIONALE_MAX = 8000;
 
 interface WaitingRequest {
 	id: number;
@@ -310,7 +329,13 @@ function foldWaiting(
 		const names = Object.keys(request.fields).filter(
 			(name) =>
 				!asked.has(name) &&
-				changedSince(opts.capability, { [name]: request.previous[name] }, opts.current).length === 0
+				// This field alone on both sides: a guarded one that only the current
+				// values have would count as changed.
+				changedSince(
+					opts.capability,
+					{ [name]: request.previous[name] },
+					{ [name]: opts.current[name] }
+				).length === 0
 		);
 		for (const name of names) {
 			fold.fields[name] = request.fields[name];

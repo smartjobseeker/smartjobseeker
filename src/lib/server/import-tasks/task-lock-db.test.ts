@@ -4,8 +4,8 @@
  * no run may search for something the applicant did not see. It is the locks that
  * decide, so none of it shows without a database.
  *
- * And runs asked for at the same moment on one device, which are counted under a
- * lock for the same reason.
+ * And runs asked for at the same moment, of one task or on one device, which are
+ * counted under a lock for the same reason.
  *
  * Needs a Postgres server it may create a database on, read from
  * SJS_POSTGRES_URL_HOST, like `demo/__tests__/run-cap-db.test.ts`:
@@ -27,10 +27,12 @@ import type { TaskCondition } from './task-lock.ts';
 // this one runs against a real database, so it takes both back.
 vi.unmock('#lib/server/db/index.ts');
 vi.unmock('#lib/tools/get-env.ts');
+const addScrapeJob = vi.hoisted(() => vi.fn());
 vi.mock('#lib/server/queue/scraper-queue.ts', () => ({
-	addScrapeJob: async () => ({ id: 'job' }),
+	addScrapeJob,
 	getActiveJobForSearch: async () => undefined,
-	getWaitingJobForSearch: async () => undefined
+	getWaitingJobForSearch: async () => undefined,
+	removeWaitingJob: async () => true
 }));
 
 const SCRATCH = 'sjs_test_import_task_lock';
@@ -85,6 +87,7 @@ describeDb('starting import tasks', () => {
 
 	beforeEach(async () => {
 		vi.spyOn(console, 'log').mockImplementation(() => {});
+		addScrapeJob.mockReset().mockResolvedValue({ id: 'job' });
 		await client.query('DELETE FROM search_tasks');
 		await client.query('DELETE FROM capability_edits');
 		await client.query(
@@ -107,10 +110,13 @@ describeDb('starting import tasks', () => {
 			{ search_term: 'something else' },
 			{ user: USER, isStaff: false, onlyIf }
 		);
+	/** A task as its caller read it. */
+	const asRead = (id: number, fetch_mode = 'browser', sjsbrowser_api_key: number | null = null) =>
+		({ id, platform_id: 900, sjsbrowser_api_key, job_platform: { fetch_mode } }) as never;
 	const unchanged: TaskCondition = (task) =>
 		task.search_term === 'as shown' ? null : 'It was changed just now.';
 	const start = (onlyIf: TaskCondition) =>
-		queueImportRun({ id: TASK, platform_id: 900, job_platform: { fetch_mode: 'feed' } } as never, {
+		queueImportRun(asRead(TASK, 'feed'), {
 			triggeredBy: 'user',
 			searchUrl: 'https://jobs.example.com',
 			apiKeyId: null,
@@ -252,6 +258,74 @@ describeDb('starting import tasks', () => {
 		expect(await runs()).toBe(0);
 	});
 
+	it('runs a task once, however many starts of it come in together', async () => {
+		const outcomes = await Promise.all([1, 2, 3, 4, 5].map(() => startImportRun(TASK, USER)));
+		expect(outcomes.map((run) => run.ok && run.status).sort()).toEqual([
+			...Array(4).fill('already_queued'),
+			'queued'
+		]);
+		expect(await runs()).toBe(1);
+		expect(addScrapeJob).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		['running', { ok: true, status: 'already_running' }],
+		['blocked', { ok: true, status: 'already_running' }],
+		['stopping', { ok: false, status: 409, error: expect.stringContaining('still stopping') }]
+	])('starts none beside a run that is %s', async (status, answer) => {
+		await client.query(
+			`INSERT INTO search_task_runs (search_task_id, status, triggered_by) VALUES ($1, $2, 'user')`,
+			[TASK, status]
+		);
+		expect(await startImportRun(TASK, USER)).toMatchObject(answer);
+		expect(await runs()).toBe(1);
+	});
+
+	it('can be started again when its run never reached the queue', async () => {
+		addScrapeJob.mockRejectedValueOnce(new Error('redis is gone'));
+		await expect(startImportRun(TASK, USER)).rejects.toThrow('redis is gone');
+		expect(await one('SELECT status FROM search_tasks')).toEqual({ status: 'idle' });
+		expect(await startImportRun(TASK, USER)).toMatchObject({ status: 'queued' });
+	});
+
+	describe('settings imported in place of the tasks', () => {
+		const replace = async (options = {}) => {
+			const { importSettings } = await import('#lib/server/export/settings-import.ts');
+			return importSettings(PROFILE, 'owner', { search_tasks: [] } as never, {
+				replaceExistingTasks: true,
+				applyMatchConfig: false,
+				applyEmailDigest: false,
+				applySalary: false,
+				applyDirectives: false,
+				...options
+			});
+		};
+		const run = (status: string) =>
+			client.query(
+				`INSERT INTO search_task_runs (search_task_id, status, triggered_by)
+				 VALUES (${TASK}, $1, 'user')`,
+				[status]
+			);
+
+		it.each([
+			['running', 'is running'],
+			['stopping', 'still stopping']
+		])('are refused while one is %s, and nothing is deleted', async (status, why) => {
+			await run(status);
+			await expect(replace()).rejects.toThrow(why);
+			expect(await term()).toBe('as shown');
+			expect(await runs()).toBe(1);
+		});
+
+		it('replace what is not running, and the app’s own copy does so anyway', async () => {
+			await run('success');
+			expect(await replace()).toMatchObject({ tasksDeleted: 1 });
+			await client.query(`INSERT INTO search_tasks (id, profile_id) VALUES (${TASK}, ${PROFILE})`);
+			await run('running');
+			expect(await replace({ anySite: true })).toMatchObject({ tasksDeleted: 1 });
+		});
+	});
+
 	it('starts and schedules what was approved, when nothing touched it', async () => {
 		const actor = { profileId: PROFILE, isStaff: false };
 		const target = { id: PROFILE, label: 'Import Tasks' };
@@ -306,7 +380,7 @@ describeDb('starting import tasks', () => {
 		const startAll = (pace: { isShared: boolean; mayWait?: boolean }) =>
 			Promise.all(
 				[11, 12, 13, 14, 15, 16].map((id) =>
-					queueImportRun({ id, platform_id: 900, job_platform: null } as never, {
+					queueImportRun(asRead(id), {
 						triggeredBy: 'user',
 						searchUrl: 'https://jobs.example.com',
 						apiKeyId: DEVICE,
@@ -337,7 +411,7 @@ describeDb('starting import tasks', () => {
 
 		it('does not lock up when one task is started twice', async () => {
 			const start = (onlyIf?: TaskCondition) =>
-				queueImportRun({ id: 11, platform_id: 900, job_platform: null } as never, {
+				queueImportRun(asRead(11), {
 					triggeredBy: 'user',
 					searchUrl: 'https://jobs.example.com',
 					apiKeyId: DEVICE,
@@ -363,14 +437,167 @@ describeDb('starting import tasks', () => {
 			await waiting(2);
 			await client.query('COMMIT');
 
-			expect(await Promise.all(started)).toMatchObject([{ queued: true }, { queued: true }]);
+			expect(await Promise.all(started)).toMatchObject([
+				{ queued: true },
+				{ queued: false, unfinished: 'waiting' }
+			]);
+			expect(await runs()).toBe(1);
+		});
+
+		describe('a task that waits its turn there', () => {
+			const OTHER = 51;
+			const moveTo = (id: number | null) =>
+				updateImportTask(11, { sjsbrowser_api_key: id }, { user: USER, isStaff: false });
+			const device = async () =>
+				(await one('SELECT sjsbrowser_api_key FROM search_tasks WHERE id = 11')).sjsbrowser_api_key;
+			beforeEach(async () => {
+				await client.query(
+					`INSERT INTO api_keys (id, user_id, name, key_hash)
+					 VALUES (${OTHER}, 'owner', 'Desktop', 'other')`
+				);
+				await client.query(`UPDATE search_tasks SET sjsbrowser_api_key = ${DEVICE} WHERE id = 11`);
+			});
+			const startOn = (id: number) =>
+				queueImportRun(asRead(11, 'browser', id), {
+					triggeredBy: 'user',
+					searchUrl: 'https://jobs.example.com',
+					apiKeyId: id,
+					demoUserId: null,
+					statusMessage: ''
+				});
+
+			it('keeps its device until it has run', async () => {
+				expect(await startOn(DEVICE)).toMatchObject({ queued: true });
+				for (const other of [OTHER, null]) {
+					expect(await moveTo(other)).toMatchObject({
+						ok: false,
+						status: 409,
+						error: expect.stringContaining('waiting to start')
+					});
+				}
+				expect(await moveTo(DEVICE)).toEqual({ ok: true });
+				expect(await device()).toBe(DEVICE);
+
+				await client.query(`UPDATE search_task_runs SET status = 'success'`);
+				expect(await moveTo(OTHER)).toEqual({ ok: true });
+				expect(await device()).toBe(OTHER);
+			});
+
+			it('is not started on the one it was moved from meanwhile', async () => {
+				await moveTo(OTHER);
+				expect(await startOn(DEVICE)).toMatchObject({
+					queued: false,
+					refused: expect.stringContaining('another device')
+				});
+				expect(await runs()).toBe(0);
+			});
+		});
+
+		it('counts what a person it is shared with takes back, for them alone', async () => {
+			const { cancelWaitingRun } = await import('./cancel-waiting.ts');
+			const { CANCELLED_BEFORE_START } = await import('./stop-run.ts');
+			const { checkDeviceRateBudget } = await import('#lib/server/device-rate-budget.ts');
+			const ask = (isShared: boolean) =>
+				checkDeviceRateBudget({ apiKeyId: DEVICE, requesterId: 'owner', isShared });
+			for (let i = 0; i < 10; i++) {
+				expect(await ask(true)).toEqual({ allowed: true });
+				await queueImportRun(asRead(11), {
+					triggeredBy: 'user',
+					searchUrl: 'https://jobs.example.com',
+					apiKeyId: DEVICE,
+					demoUserId: null,
+					statusMessage: ''
+				});
+				await cancelWaitingRun(11, CANCELLED_BEFORE_START);
+			}
+			expect(await ask(true)).toMatchObject({ allowed: false, reason: 'sharee_daily' });
+			// Its owner is held up by none of them.
+			expect(await ask(false)).toEqual({ allowed: true });
+		});
+
+		it('still counts the runs of a task that is deleted', async () => {
+			const { deleteImportTask } = await import('./delete-task.ts');
+			const { checkDeviceRateBudget } = await import('#lib/server/device-rate-budget.ts');
+			const ask = (isShared: boolean) =>
+				checkDeviceRateBudget({ apiKeyId: DEVICE, requesterId: 'owner', isShared });
+			for (let i = 0; i < 10; i++) {
+				expect(await ask(true)).toEqual({ allowed: true });
+				await queueImportRun(asRead(11), {
+					triggeredBy: 'user',
+					searchUrl: 'https://jobs.example.com',
+					apiKeyId: DEVICE,
+					demoUserId: null,
+					statusMessage: ''
+				});
+				// It ran, an hour ago, and the task goes and comes back.
+				await client.query(
+					`UPDATE search_task_runs SET status = 'success', finished_at = now(),
+					   started_at = now() - interval '1 hour'`
+				);
+				await client.query(
+					`UPDATE device_runs SET started_at = now() - interval '1 hour' WHERE run_id IS NOT NULL`
+				);
+				expect(await deleteImportTask(11)).toBeNull();
+				await client.query(
+					`INSERT INTO search_tasks (id, profile_id, platform_id) VALUES (11, ${PROFILE}, 900)`
+				);
+			}
+			expect(await runs()).toBe(0);
+			expect(await ask(true)).toMatchObject({ allowed: false, reason: 'sharee_daily' });
+		});
+
+		it('forgets what is older than a day, and a turn that never came', async () => {
+			const { checkDeviceRateBudget } = await import('#lib/server/device-rate-budget.ts');
+			await client.query(
+				`INSERT INTO device_runs (api_key_id, user_id, started_at)
+				 VALUES (${DEVICE}, 'owner', now() - interval '25 hours'),
+				        (${DEVICE}, 'owner', now() + interval '10 minutes')`
+			);
+			// Its task was deleted before the planned moment, so nobody waits for it.
+			expect(
+				await checkDeviceRateBudget({ apiKeyId: DEVICE, requesterId: 'owner', isShared: false })
+			).toEqual({ allowed: true });
+			await queueImportRun(asRead(11), {
+				triggeredBy: 'user',
+				searchUrl: 'https://jobs.example.com',
+				apiKeyId: DEVICE,
+				demoUserId: null,
+				statusMessage: ''
+			});
+			const { n } = await one('SELECT count(*)::int AS n FROM device_runs');
+			expect(n).toBe(2);
+		});
+
+		it('counts a run on the device it went to', async () => {
+			const { checkDeviceRateBudget, moveRunToDevice } =
+				await import('#lib/server/device-rate-budget.ts');
+			await client.query(
+				`INSERT INTO api_keys (id, user_id, name, key_hash) VALUES (52, 'owner', 'Laptop', 'l')`
+			);
+			const run = await queueImportRun(asRead(11), {
+				triggeredBy: 'user',
+				searchUrl: 'https://jobs.example.com',
+				apiKeyId: DEVICE,
+				demoUserId: null,
+				statusMessage: ''
+			});
+			if (!run.queued) throw new Error('not queued');
+			await moveRunToDevice(run.runId, 52);
+			const ask = (apiKeyId: number) =>
+				checkDeviceRateBudget({ apiKeyId, requesterId: 'owner', isShared: false });
+			expect(await ask(DEVICE)).toEqual({ allowed: true });
+			expect(await ask(52)).toMatchObject({ allowed: false, reason: 'device_spacing' });
 		});
 
 		it('stops at the daily limit of a person it is shared with', async () => {
 			await client.query(
-				`INSERT INTO search_task_runs (search_task_id, status, triggered_by, api_key_id, started_at)
-				 SELECT 11, 'success', 'user', ${DEVICE}, now() - n * interval '1 hour'
-				 FROM generate_series(1, 8) n`
+				`WITH run AS (
+				   INSERT INTO search_task_runs (search_task_id, status, triggered_by, api_key_id, started_at)
+				   SELECT 11, 'success', 'user', ${DEVICE}, now() - n * interval '1 hour'
+				   FROM generate_series(1, 8) n RETURNING id, api_key_id, started_at
+				 )
+				 INSERT INTO device_runs (api_key_id, user_id, run_id, started_at)
+				 SELECT api_key_id, 'owner', id, started_at FROM run`
 			);
 			const outcomes = await startAll({ isShared: true, mayWait: true });
 			expect(outcomes.filter((run) => run.queued)).toHaveLength(2);

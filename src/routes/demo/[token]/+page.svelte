@@ -1,7 +1,10 @@
 <script lang="ts">
-	import type { PageData } from './$types';
+	import type { ActionData, PageData } from './$types';
 	import { resolve } from '$app/paths';
-	let { data }: { data: PageData } = $props();
+	let { data, form }: { data: PageData; form: ActionData } = $props();
+
+	const failed = $derived('error' in data || !!form?.error);
+	const signedInAs = $derived('signedInAs' in data ? data.signedInAs : undefined);
 </script>
 
 <svelte:head>
@@ -13,24 +16,48 @@
 >
 	<div class="w-full max-w-md space-y-4 text-center">
 		<h2 class="mt-6 text-3xl font-extrabold text-[var(--dash-text)]">
-			{#if data.error}
+			{#if failed}
 				Something went wrong
+			{:else if signedInAs !== undefined}
+				Open the demo?
 			{:else}
 				Demo link expired
 			{/if}
 		</h2>
 		<p class="text-[var(--dash-text-secondary)]">
-			{#if data.error}
+			{#if failed}
 				We couldn't start your demo. Please ask for a fresh link.
+			{:else if signedInAs !== undefined}
+				You are signed in{signedInAs ? ` as ${signedInAs}` : ''}. The demo is another account, so
+				this signs you out of yours. Anyone who has the demo link can see what you type in it.
 			{:else}
 				This demo link is no longer active. Ask for a new one to try Smart Job Seeker.
 			{/if}
 		</p>
-		<a
-			href={resolve('login')}
-			class="inline-block font-medium text-[var(--dash-primary)] hover:text-[var(--dash-primary-hover)]"
-		>
-			Go to login
-		</a>
+		{#if signedInAs !== undefined}
+			{#if !failed}
+				<form method="POST">
+					<button
+						type="submit"
+						class="inline-flex justify-center rounded-md bg-[var(--dash-primary)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
+					>
+						Open the demo
+					</button>
+				</form>
+			{/if}
+			<a
+				href={resolve('home')}
+				class="inline-block font-medium text-[var(--dash-primary)] hover:text-[var(--dash-primary-hover)]"
+			>
+				Go to your own account
+			</a>
+		{:else}
+			<a
+				href={resolve('login')}
+				class="inline-block font-medium text-[var(--dash-primary)] hover:text-[var(--dash-primary-hover)]"
+			>
+				Go to login
+			</a>
+		{/if}
 	</div>
 </div>

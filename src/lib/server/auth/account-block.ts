@@ -26,7 +26,7 @@ export interface AccountBlock {
  * Whether a signed-in account is shut out of the app, and why.
  *
  * One answer for every door: the pages (`requireAuth`), `/api/*` and the form
- * actions (both in hooks.server.ts), and MCP keys (`mcp/keys.ts`). They used
+ * actions and downloads under the pages (both in hooks.server.ts), and MCP keys (`mcp/keys.ts`). They used
  * to be three copies of these checks, and the doors without a copy stayed
  * open: a page's load ran the checks, but a form action runs before any load,
  * so a suspended account could still post every form in the app.

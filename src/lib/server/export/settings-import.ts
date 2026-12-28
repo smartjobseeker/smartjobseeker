@@ -25,6 +25,7 @@ import {
 import { config } from '#lib/server/config.ts';
 import { platformOpenTo } from '#lib/server/job-platforms/access.ts';
 import { isDemoAccount } from '#lib/server/utils/api-helpers.ts';
+import { runGoing } from '#lib/server/import-tasks/delete-task.ts';
 import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { isTaskBrowserProvider } from '#lib/import-tasks/readiness.ts';
 import { deviceLocaleFor } from '#lib/server/sjs-browser-locale.ts';
@@ -143,6 +144,9 @@ export interface SettingsImportSummary {
 	directivesSkipped: string[];
 }
 
+/** Nothing was imported, for a reason the person can do something about. */
+export class SettingsImportRefused extends Error {}
+
 export function validateSettingsExport(data: unknown): data is SettingsExportData {
 	if (!data || typeof data !== 'object') return false;
 	const d = data as Record<string, unknown>;
@@ -245,6 +249,28 @@ export async function importSettings(
 
 	await db.transaction(async (tx) => {
 		if (options.replaceExistingTasks) {
+			// As when a task is deleted on its page: a run that loses its task has
+			// nobody left to charge (SEC-023). Not for the app's own copy, which has
+			// written half a profile by now.
+			if (!options.anySite) {
+				const replaced = await tx
+					.select({ id: search_tasks.id })
+					.from(search_tasks)
+					.where(eq(search_tasks.profile_id, profileId))
+					.orderBy(asc(search_tasks.id))
+					.for('update');
+				const going = await runGoing(
+					tx,
+					replaced.map((task) => task.id)
+				);
+				if (going) {
+					throw new SettingsImportRefused(
+						going === 'running'
+							? 'One of your imports is running. Stop it first, or leave your import tasks as they are.'
+							: 'One of your imports is still stopping. Try again in a minute.'
+					);
+				}
+			}
 			const deleted = await tx
 				.delete(search_tasks)
 				.where(eq(search_tasks.profile_id, profileId))

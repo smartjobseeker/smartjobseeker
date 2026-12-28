@@ -78,7 +78,8 @@ describe('the log of an inbound mail', () => {
 		await routeInboundEmail(mail(`verify-${TOKEN}@smartjobseeker.com`) as never);
 
 		const text = JSON.stringify(logged);
-		expect(text).toContain('no-reply@jobs.example.com');
+		expect(text).toContain('…@jobs.example.com');
+		expect(text).not.toContain('no-reply@');
 		expect(text).not.toMatch(/481516|linksecret/);
 		expect(text).not.toContain(TOKEN);
 	});

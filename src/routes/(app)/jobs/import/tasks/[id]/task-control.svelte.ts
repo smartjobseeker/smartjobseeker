@@ -83,13 +83,12 @@ export function taskControl({
 			searchTask().status_message = 'Waiting in queue';
 			currentRunId = result.runId;
 
-			// Reload runs to show the new one
-			await runs.loadRuns();
-
-			// Feature this run in the status card (items/logs auto-loaded by $effect)
+			// Feature this run in the status card (items/logs auto-loaded by $effect).
+			// Before the list is loaded, or the run before it shows until then.
 			if (result.runId) {
 				runs.feature(result.runId);
 			}
+			await runs.loadRuns();
 
 			// Start polling for status updates
 			startPolling();
@@ -116,6 +115,8 @@ export function taskControl({
 				searchTask().status_message = result.statusMessage;
 				searchTask().last_run = result.lastRun;
 				searchTask().last_run_jobs_found = result.jobsFound;
+				searchTask().auth_block_kind = result.authBlockKind;
+				searchTask().auto_disabled_at = result.autoDisabledAt;
 				if (result.nextScheduledRun !== undefined) {
 					searchTask().next_scheduled_run = result.nextScheduledRun;
 				}

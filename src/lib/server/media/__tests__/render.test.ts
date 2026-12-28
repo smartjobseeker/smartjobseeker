@@ -123,6 +123,21 @@ describe('size and file size', () => {
 		expect(drawn.quality).toBeLessThan(92);
 	});
 
+	it('refuses to draw one larger than any site asks for', async () => {
+		const original = await photo();
+		const input = { original, format: 'png' as const, orientation: 1, width: 800, height: 800 };
+		const crop = { x: 0, y: 0, w: 800, h: 800 };
+		for (const [width, height] of [
+			[8001, 10],
+			[10, 8001],
+			[NaN, 10]
+		]) {
+			await expect(renderImage(input, { crop, width, height, format: 'png' })).rejects.toThrow(
+				/8000 pixels/
+			);
+		}
+	});
+
 	it('says so when no quality fits', async () => {
 		const original = await photo();
 		const drawn = await renderImage(

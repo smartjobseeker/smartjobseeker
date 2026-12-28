@@ -5,8 +5,10 @@
  * `marked`'s default renderer passes raw HTML through verbatim, so feeding its
  * output straight into `{@html}` is an XSS sink. This module uses an isolated
  * `Marked` instance (so other `marked()` call sites are unaffected) that:
- *   - escapes any raw HTML tokens to inert text, and
- *   - allowlists URL schemes on links and images (http/https/mailto only).
+ *   - escapes any raw HTML tokens to inert text,
+ *   - allowlists URL schemes on links (http/https/mailto only), and
+ *   - renders an image only when it is one of the app's own pictures: the
+ *     reader's browser fetches an image signed in, and at once (SEC-068).
  *
  * Markdown formatting (bold, lists, code, http(s) links) still renders.
  */
@@ -20,7 +22,15 @@ export function escapeHtml(value: unknown): string {
 		.replace(/"/g, '&quot;');
 }
 
-// Schemes allowed on links/images. An allowlist (rather than a denylist) is
+/** A picture as the public route serves it. */
+const RENDITION_PATH = /^\/assets\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Whether a markdown image source is one of our own renditions. */
+export function isRenditionPath(src: string | null | undefined): boolean {
+	return !!src && RENDITION_PATH.test(src.trim());
+}
+
+// Schemes allowed on links. An allowlist (rather than a denylist) is
 // used deliberately — see safeUrl.
 const SAFE_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
 
@@ -61,9 +71,9 @@ const md = new Marked({
 			return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
 		},
 		image(token: { href?: string; text?: string }) {
-			const href = safeUrl(token.href);
-			if (!href) return escapeHtml(token.text ?? '');
-			return `<img src="${escapeHtml(href)}" alt="${escapeHtml(token.text ?? '')}">`;
+			const alt = escapeHtml(token.text ?? '');
+			if (!isRenditionPath(token.href)) return alt;
+			return `<img src="${escapeHtml(token.href!.trim())}" alt="${alt}">`;
 		}
 	}
 });

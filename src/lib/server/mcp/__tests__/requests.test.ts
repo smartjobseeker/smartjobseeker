@@ -107,9 +107,10 @@ vi.mock('#lib/server/ai-chat/capabilities.ts', () => ({
 		},
 		add_work_experience_technology: { title: 'Add a role technology', parent }
 	},
-	// The real comparison is canonical JSON per key; plain JSON is enough here.
+	// The real comparison is canonical JSON per key; plain JSON is enough here. It
+	// counts a key that only one side has, as the real one does for a guarded key.
 	changedSince: (_c: string, stored: Record<string, unknown>, fresh: Record<string, unknown>) =>
-		Object.keys(stored).filter(
+		[...new Set([...Object.keys(stored), ...Object.keys(fresh)])].filter(
 			(key) => JSON.stringify(stored[key] ?? null) !== JSON.stringify(fresh[key] ?? null)
 		),
 	executeCapability: (...args: unknown[]) => executeCapability(...args),
@@ -124,7 +125,8 @@ const {
 	requestIdsByEdit,
 	requestPath,
 	requestStanding,
-	requestUrl
+	requestUrl,
+	TooManyWaiting
 } = await import('../requests');
 
 const ACTOR = { profileId: 12, isStaff: false };
@@ -644,7 +646,12 @@ describe('createRequest, with requests already waiting on the entry', () => {
 
 	const ask = (
 		fields: Record<string, unknown>,
-		opts: { capability?: string; asked?: string[]; current?: Record<string, unknown> } = {}
+		opts: {
+			capability?: string;
+			asked?: string[];
+			current?: Record<string, unknown>;
+			maxWaiting?: number;
+		} = {}
 	) =>
 		createRequest({
 			profileId: 12,
@@ -658,7 +665,8 @@ describe('createRequest, with requests already waiting on the entry', () => {
 			),
 			rationale: 'Adjusted as they asked.',
 			asked: opts.asked ?? Object.keys(fields),
-			current: opts.current ?? ENTRY
+			current: opts.current ?? ENTRY,
+			maxWaiting: opts.maxWaiting
 		});
 
 	const waiting = (
@@ -743,6 +751,21 @@ describe('createRequest, with requests already waiting on the entry', () => {
 		]);
 	});
 
+	it('refuses one more when the pile is full, and still takes one that replaces another', async () => {
+		// The count is read off the same mocked select as the waiting requests.
+		state.rows = [{ ...waiting(100, { 'match.a': 1, 'match.b': 2 }), value: 100 }];
+		const more = ask({ 'match.a': 3 }, { capability: 'edit_match_config', maxWaiting: 100 });
+		await expect(more).rejects.toBeInstanceOf(TooManyWaiting);
+		expect(state.inserts).toEqual([]);
+
+		state.rows = [{ ...waiting(100, { 'match.a': 1 }), value: 100 }];
+		const instead = await ask(
+			{ 'match.a': 3 },
+			{ capability: 'edit_match_config', maxWaiting: 100 }
+		);
+		expect(instead.replaced).toEqual([100]);
+	});
+
 	it('does not carry a field the new call sent and left as it is', async () => {
 		// Sending the value the entry already holds is "keep it", and the narrowing
 		// drops it before it gets here: the earlier wording must not come back.
@@ -802,6 +825,13 @@ describe('createRequest, with requests already waiting on the entry', () => {
 
 		expect(filed).toMatchObject({ replaced: [100], carried: [], overlapping: [] });
 		expect(state.inserts[0].fields).toEqual({ letter_content: 'Hello' });
+	});
+
+	it('keeps the reasons it carries over within a limit', async () => {
+		state.rows = [waiting(100, { 'work_experience.title': 'Lead Engineer' }, 'x'.repeat(20_000))];
+		await ask({ 'work_experience.summary': 'c' });
+		expect(String(state.inserts[0].rationale)).toHaveLength(8000);
+		expect(state.inserts[0].rationale).toContain('Adjusted as they asked.');
 	});
 
 	it('merges two requests for the details of one application', async () => {

@@ -1,5 +1,5 @@
 import type { Actions, PageServerLoad } from './$types';
-import { fail, redirect } from '@sveltejs/kit';
+import { fail, isHttpError, redirect } from '@sveltejs/kit';
 import { consumeUploadQuota, UPLOAD_LIMIT_MESSAGE } from '#lib/server/middleware/rate-limit.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
@@ -17,14 +17,19 @@ import {
 	type ResumeData,
 	validateJsonResume
 } from '#lib/server/resume/index.ts';
+import { cvUploadTitle, ownUploadedCv } from '#lib/server/resume/source-cv.ts';
+import { importSlots, withImportTurn } from '#lib/server/export/import-slots.ts';
 import { importProfileFromJson } from '#lib/server/profile/import-profile-json.ts';
 import { exportProfile } from '#lib/server/profile/export.ts';
-import { profileQuotaFailure } from '#lib/server/profile/quota.ts';
+import { profileQuotaFailure, withinProfileLimit } from '#lib/server/profile/quota.ts';
 import { getBalance, outOfCreditsMessage } from '#lib/server/billing/credits.ts';
 import type { ExportedProfile } from '#lib/server/profile/export-profile-json.ts';
 
 /** What reading a CV costs, as /api/resume/parse asks. */
 const RESUME_PARSE_CREDITS = 3;
+
+/** A CV as the review step posts it back: text, and never near this. Parsing takes many times it. */
+const MAX_RESUME_DATA_CHARS = 1024 * 1024;
 
 export const load: PageServerLoad = async ({ parent }) => {
 	await parent();
@@ -116,7 +121,7 @@ export const actions: Actions = {
 			const uploadResult = await uploadFile({
 				filename: file.name,
 				buffer,
-				title: `CV Upload - ${user.email || user.id}`,
+				title: cvUploadTitle(user),
 				description: 'CV/Resume uploaded during profile creation'
 			});
 			fileId = uploadResult.id;
@@ -165,6 +170,9 @@ export const actions: Actions = {
 		if (!dataJson) {
 			return fail(400, { error: 'No resume data provided' });
 		}
+		if (dataJson.length > MAX_RESUME_DATA_CHARS) {
+			return fail(400, { error: 'That is more text than a CV can hold.' });
+		}
 
 		let data: ResumeData;
 		try {
@@ -182,8 +190,9 @@ export const actions: Actions = {
 
 		let result;
 		try {
-			result = await createProfileFromResume(data, user.id, fileId || undefined);
+			result = await createProfileFromResume(data, user.id, await ownUploadedCv(fileId, user));
 		} catch (e) {
+			if (isHttpError(e)) return fail(e.status, { error: e.body.message });
 			console.error('[create] error:', e);
 			const message = e instanceof Error ? e.message : 'Profile creation failed';
 			return fail(500, { error: message });
@@ -239,16 +248,24 @@ export const actions: Actions = {
 		}
 
 		// Create the profile
-		const [profile] = await db
-			.insert(profiles)
-			.values({
-				name: name.trim(),
-				title: title?.trim() || null,
-				slug: finalSlug,
-				user_id: user.id,
-				is_default: false
-			})
-			.returning();
+		let profile: typeof profiles.$inferSelect;
+		try {
+			[profile] = await withinProfileLimit(user.id, () =>
+				db
+					.insert(profiles)
+					.values({
+						name: name.trim(),
+						title: title?.trim() || null,
+						slug: finalSlug,
+						user_id: user.id,
+						is_default: false
+					})
+					.returning()
+			);
+		} catch (e) {
+			if (isHttpError(e)) return fail(e.status, { error: e.body.message, name, title });
+			throw e;
+		}
 
 		// Create a default Resume / CV version
 		await db.insert(profile_versions).values({
@@ -269,56 +286,63 @@ export const actions: Actions = {
 	/**
 	 * Import profile from JSON export
 	 */
-	import: async ({ request, locals }) => {
-		const user = locals.user;
-		if (!user) {
-			return fail(401, { error: 'Not authenticated' });
-		}
+	import: async ({ request, locals }) =>
+		withImportTurn(locals.user?.id, async () => {
+			const user = locals.user;
+			if (!user) {
+				return fail(401, { error: 'Not authenticated' });
+			}
 
-		const formData = await request.formData();
-		const file = formData.get('file') as File | null;
+			const formData = await request.formData();
+			const file = formData.get('file') as File | null;
 
-		if (!file || file.size === 0) {
-			return fail(400, { error: 'Please select a JSON file to import' });
-		}
-		if ((await consumeUploadQuota(user.id)) !== null) {
-			return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
-		}
+			if (!file || file.size === 0) {
+				return fail(400, { error: 'Please select a JSON file to import' });
+			}
+			if ((await consumeUploadQuota(user.id)) !== null) {
+				return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
+			}
 
-		if (!file.name.endsWith('.json') && file.type !== 'application/json') {
-			return fail(400, { error: 'Please upload a JSON file' });
-		}
+			if (!file.name.endsWith('.json') && file.type !== 'application/json') {
+				return fail(400, { error: 'Please upload a JSON file' });
+			}
 
-		const MAX_SIZE = 10 * 1024 * 1024;
-		if (file.size > MAX_SIZE) {
-			return fail(400, { error: 'File is too large. Maximum size is 10MB.' });
-		}
+			const MAX_SIZE = 10 * 1024 * 1024;
+			if (file.size > MAX_SIZE) {
+				return fail(400, { error: 'File is too large. Maximum size is 10MB.' });
+			}
 
-		let data: ExportedProfile;
-		try {
-			const text = await file.text();
-			data = JSON.parse(text);
-		} catch {
-			return fail(400, { error: 'Invalid JSON file' });
-		}
+			const release = await importSlots.take();
+			try {
+				let data: ExportedProfile;
+				try {
+					const text = await file.text();
+					data = JSON.parse(text);
+				} catch {
+					return fail(400, { error: 'Invalid JSON file' });
+				}
 
-		if (!data.profile) {
-			return fail(400, {
-				error: 'Invalid export format: missing profile data'
-			});
-		}
+				if (!data.profile) {
+					return fail(400, {
+						error: 'Invalid export format: missing profile data'
+					});
+				}
 
-		const refused = await profileQuotaFailure(user.id);
-		if (refused) return refused;
+				const refused = await profileQuotaFailure(user.id);
+				if (refused) return refused;
 
-		let result: { profileId: number; profileName: string };
-		try {
-			result = await importProfileFromJson(data, user.id);
-		} catch (e) {
-			const message = e instanceof Error ? e.message : 'Import failed';
-			return fail(500, { error: message });
-		}
+				let result: { profileId: number; profileName: string };
+				try {
+					result = await withinProfileLimit(user.id, () => importProfileFromJson(data, user.id));
+				} catch (e) {
+					if (isHttpError(e)) return fail(e.status, { error: e.body.message });
+					const message = e instanceof Error ? e.message : 'Import failed';
+					return fail(500, { error: message });
+				}
 
-		redirect(303, `/profile/start?profile=${result.profileId}&created=true`);
-	}
+				redirect(303, `/profile/start?profile=${result.profileId}&created=true`);
+			} finally {
+				release();
+			}
+		})
 };

@@ -254,8 +254,13 @@
 			serverBrowserProvider: data.serverBrowserProvider,
 			deviceConnected,
 			deviceChosen: !!search.sjsbrowser_api_key,
+			deviceName: data.apiKeyDevices.find((d) => d.apiKeyId === search.sjsbrowser_api_key)
+				?.apiKeyName,
+			otherDeviceName: data.apiKeyDevices.find((d) => connectedDeviceIds.includes(d.apiKeyId))
+				?.apiKeyName,
 			fetchMode: search.job_platform?.fetch_mode ?? null,
-			platformStatus: search.job_platform?.status ?? null
+			platformStatus: search.job_platform?.status ?? null,
+			browserImportAvailable: data.browserImport
 		});
 	}
 

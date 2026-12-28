@@ -14,6 +14,8 @@ const state = vi.hoisted(() => ({
 	blockers: {} as Record<number, { key: string; detail: string }[]>,
 	eligible: true,
 	usage: 'About 20% of the plan.' as string | null,
+	/** The connected device a task without one of its own would take. */
+	connected: null as { id: number; name: string; sharedBy: string | null } | null,
 	estimate: vi.fn(),
 	start: vi.fn(),
 	update: vi.fn(),
@@ -33,6 +35,13 @@ vi.mock('#lib/server/import-tasks/read-tasks.ts', () => ({
 		),
 	withBlockers: async (rows: { id: number }[]) =>
 		rows.map((row) => ({ ...row, blockers: state.blockers[row.id] ?? [] }))
+}));
+vi.mock('#lib/server/import-tasks/runs-on.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/import-tasks/runs-on.ts')>()),
+	runsOn: async (id: number | null) =>
+		id === null
+			? { pinned: false, device: state.connected }
+			: { pinned: true, device: { id, name: 'Home NAS', sharedBy: 'Alex Morgan' } }
 }));
 vi.mock('#lib/server/import-tasks/usage-estimate.ts', () => ({
 	usageEstimate: async (...args: unknown[]) => {
@@ -67,6 +76,7 @@ import { runWrite } from '#lib/server/mcp/call/write.ts';
 import type { VerifiedMcpKey } from '#lib/server/mcp/keys.ts';
 import { writeTool } from '#lib/server/mcp/tools.ts';
 
+const MINE = { id: 8, name: 'Laptop', sharedBy: null };
 const NAME = 'start_import_tasks';
 const ACTOR = { profileId: PROFILE, isStaff: false };
 const TARGET = { id: PROFILE, label: 'Import Tasks', path: '/jobs/import/tasks' };
@@ -89,6 +99,7 @@ const row = (id: number, over: Record<string, unknown> = {}, mode = 'browser') =
 	stop_after_duplicates: 5,
 	skip_existing: true,
 	note: null,
+	sjsbrowser_api_key: null,
 	job_platform: { name: 'Example Board', fetch_mode: mode },
 	...over
 });
@@ -127,6 +138,7 @@ beforeEach(() => {
 	state.rows = [row(1), row(2), row(3, {}, 'feed')];
 	state.blockers = {};
 	state.eligible = true;
+	state.connected = MINE;
 	state.usage = 'About 20% of the plan.';
 	state.start.mockResolvedValue({ ok: true, status: 'queued', runId: 40, jobId: 'job' });
 	state.update.mockResolvedValue({ ok: true });
@@ -245,10 +257,23 @@ describe('the card', () => {
 					Where: 'Ghent',
 					'Work location': 'Remote',
 					'Most jobs per run': '25',
+					'Runs on':
+						'Whichever device is connected when it runs, your own first. Now that is Laptop',
 					Runs: 'Once now, and every day around 7:00 AM'
 				}
 			},
 			expect.objectContaining({ label: 'Example Board: search 2' })
+		]);
+	});
+
+	it('names the device a task is set to and who shared it, and none for a feed', async () => {
+		state.rows = [row(1, { sjsbrowser_api_key: 9 }), row(2), row(3, {}, 'feed')];
+		state.connected = null;
+		const cards = await card({ ...RUN, 'import.task_ids': [1, 2, 3] });
+		expect(cards.map(({ facts }) => facts['Runs on'])).toEqual([
+			'Home NAS, shared by Alex Morgan',
+			'Whichever device is connected when it runs, your own first',
+			undefined
 		]);
 	});
 
@@ -371,6 +396,7 @@ describe('a task changed after it was asked for', () => {
 		['another place', { search_location: 'Haarlem' }],
 		['fewer filters', { search_filters: {} }],
 		['more jobs', { max_jobs: 100 }],
+		['another device', { sjsbrowser_api_key: 9 }],
 		['another address', { search_url: 'https://other.example.com' }],
 		['a schedule of its own', { is_active: true, schedule_interval_hours: 24 }]
 	])('voids the request: %s', async (_what, change) => {
@@ -403,6 +429,32 @@ describe('a task changed after it was asked for', () => {
 		expect(onlyIf(row(1))).toBeNull();
 		expect(onlyIf(row(1, { search_term: 'anything' }))).toContain('changed');
 		expect(onlyIf(row(1, { is_active: true }))).toContain('changed');
+	});
+
+	it('does not start on a shared device the card did not name', async () => {
+		const request = await filed(RUN);
+		state.connected = { id: 9, name: 'Home NAS', sharedBy: 'Alex Morgan' };
+		expect(await approve(request)).toMatchObject({
+			ok: false,
+			error: expect.stringContaining('would now run on Home NAS, shared by Alex Morgan')
+		});
+		expect(state.start).not.toHaveBeenCalled();
+
+		// One it did name, and one of their own, are fine.
+		const named = await filed(RUN);
+		expect(await approve(named)).toMatchObject({ ok: true });
+		state.connected = { id: 10, name: 'Desktop', sharedBy: null };
+		expect(await approve(named)).toMatchObject({ ok: true });
+	});
+
+	it('has to be asked again when the request is from before cards named a device', async () => {
+		const request = await filed(RUN);
+		for (const task of request.previous.tasks as Record<string, unknown>[]) delete task.device;
+		expect(await approve(request)).toMatchObject({
+			ok: false,
+			error: expect.stringContaining('ask again')
+		});
+		expect(state.start).not.toHaveBeenCalled();
 	});
 
 	it('stands while nothing changed, without asking after devices again', async () => {

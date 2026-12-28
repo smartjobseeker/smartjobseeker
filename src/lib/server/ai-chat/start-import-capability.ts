@@ -24,6 +24,7 @@ import {
 	importTaskRows,
 	withBlockers
 } from '#lib/server/import-tasks/read-tasks.ts';
+import { type RunsOn, runsOn, runsOnWords } from '#lib/server/import-tasks/runs-on.ts';
 import { DEFAULT_SCHEDULE_HOUR } from '#lib/server/import-tasks/schedule.ts';
 import { startImportRun } from '#lib/server/import-tasks/start-run.ts';
 import type { TaskRow } from '#lib/server/import-tasks/task-lock.ts';
@@ -33,6 +34,7 @@ import { usageEstimate } from '#lib/server/import-tasks/usage-estimate.ts';
 import { ApplyRefusal } from './apply-refusal';
 import type { CapabilityDef } from './capabilities';
 import {
+	DEVICE,
 	filterField,
 	IMPORT_TASKS_PAGE,
 	importTaskLabel,
@@ -72,6 +74,8 @@ interface AskedTask {
 	facts: ChangeFact[];
 	/** Of everything that decides what it does. Not the columns: one may hold a private address. */
 	fingerprint: string;
+	/** The device the card names. Null for a feed, which needs none; absent from an older request. */
+	device?: RunsOn | null;
 	before: TaskSchedule;
 	/** Null when its schedule stays as it is. */
 	after: TaskSchedule | null;
@@ -128,6 +132,7 @@ function fingerprint(task: TaskRow): string {
 		task.skip_first,
 		task.stop_after_duplicates,
 		task.skip_existing,
+		task.sjsbrowser_api_key,
 		scheduleOf(task)
 	];
 	return createHash('sha256').update(JSON.stringify(decides)).digest('hex');
@@ -138,7 +143,8 @@ function factsOf(
 	task: ImportTaskRow,
 	runNow: boolean,
 	before: TaskSchedule,
-	after: TaskSchedule | null
+	after: TaskSchedule | null,
+	device: RunsOn | null
 ): ChangeFact[] {
 	const feed = isFeed(task.job_platform);
 	const search = searchFields(task);
@@ -169,6 +175,7 @@ function factsOf(
 		...(search[REMOTE] === true ? [fact(REMOTE)] : []),
 		...SEARCH_FILTER_NAMES.map(filterField).filter(set).map(fact),
 		{ label: LABELS[MAX_JOBS], value: String(jobsPerRun(task)) },
+		...(device ? [{ label: LABELS[DEVICE], value: runsOnWords(device) }] : []),
 		{ label: 'Runs', value: `${when[0].toUpperCase()}${when.slice(1)}` }
 	];
 }
@@ -185,6 +192,19 @@ async function blockedTasks(tasks: ImportTaskRow[], runNow: boolean, userId: str
 			? [`${importTaskLabel(task)} (task ${task.id}): ${blockers.map((b) => b.detail).join(' ')}`]
 			: [];
 	});
+}
+
+/** What each of these tasks runs on, looked up once per device. Null for a feed. */
+async function devicesOf(tasks: ImportTaskRow[], userId: string): Promise<(RunsOn | null)[]> {
+	const found = new Map<number | null, Promise<RunsOn>>();
+	return Promise.all(
+		tasks.map((task) => {
+			if (isFeed(task.job_platform)) return null;
+			const set = task.sjsbrowser_api_key;
+			if (!found.has(set)) found.set(set, runsOn(set, userId));
+			return found.get(set)!;
+		})
+	);
 }
 
 const minutesUntil = (at: Date) => Math.max(1, Math.ceil((at.getTime() - Date.now()) / 60_000));
@@ -305,14 +325,19 @@ site can ignore the keywords. Only then ask for a schedule.
 	beforeImage: async (_target, current, actor, fields, context) => {
 		const runNow = fields[RUN_NOW] === true;
 		const tasks = chosen(fields, current);
-		const asked = tasks.map((task): AskedTask => {
+		const user = await importTaskUser(actor.profileId);
+		if (!user) throw new ApplyRefusal('That profile is no longer there.');
+		const devices = await devicesOf(tasks, user.id);
+		const asked = tasks.map((task, i): AskedTask => {
 			const before = scheduleOf(task);
 			const after = scheduleAfter(fields, task);
+			const device = devices[i];
 			return {
 				id: task.id,
 				label: importTaskLabel(task),
-				facts: factsOf(task, runNow, before, after),
+				facts: factsOf(task, runNow, before, after, device),
 				fingerprint: fingerprint(task),
+				device,
 				before,
 				after
 			};
@@ -322,6 +347,12 @@ site can ignore the keywords. Only then ask for a schedule.
 		// refusal could not say which of the tasks it is.
 		const stored = context?.approval?.stored;
 		if (stored) {
+			if (askedOf(stored).some((task) => task.device === undefined)) {
+				throw new ApplyRefusal(
+					'This was asked before a request said which device an import runs on. Have the app ' +
+						'ask again, and the new request says so.'
+				);
+			}
 			const now = new Map(asked.map((task) => [task.id, task.fingerprint]));
 			const moved = askedOf(stored).filter((task) => now.get(task.id) !== task.fingerprint);
 			if (moved.length > 0) {
@@ -330,11 +361,27 @@ site can ignore the keywords. Only then ask for a schedule.
 						`asked, so what would run is not what this card shows.`
 				);
 			}
+			// A task that is set to no device takes the one that is connected, which can
+			// have become somebody else's since.
+			const shownDevice = new Map(
+				askedOf(stored).map((task) => [task.id, task.device?.device?.id])
+			);
+			const elsewhere = asked.find(
+				({ id, device }) =>
+					device?.pinned === false &&
+					device.device?.sharedBy &&
+					device.device.id !== shownDevice.get(id)
+			);
+			if (elsewhere) {
+				const { name, sharedBy } = elsewhere.device!.device!;
+				throw new ApplyRefusal(
+					`"${elsewhere.label}" would now run on ${name}, shared by ${sharedBy}, which this ` +
+						`card does not show. Connect your own device, or have the app ask again.`
+				);
+			}
 			return { tasks: asked, usage: stored.usage ?? null };
 		}
 
-		const user = await importTaskUser(actor.profileId);
-		if (!user) throw new ApplyRefusal('That profile is no longer there.');
 		const blocked = await blockedTasks(tasks, runNow, user.id);
 		if (blocked.length > 0) {
 			throw new ApplyRefusal(

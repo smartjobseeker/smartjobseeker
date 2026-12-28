@@ -22,6 +22,7 @@
 		signInOpened,
 		isOpeningBrowser,
 		desktopApp = false,
+		onChooseDevice = null,
 		onSignIn
 	}: {
 		blockers: ImportTaskBlocker[];
@@ -32,6 +33,8 @@
 		isOpeningBrowser: boolean;
 		/** The device runs the desktop app, whose browser only opens from the app itself. */
 		desktopApp?: boolean;
+		/** Goes to the task's device setting. Null for a task that names no device. */
+		onChooseDevice?: (() => void) | null;
 		onSignIn: () => void;
 	} = $props();
 
@@ -50,13 +53,32 @@
 				<p class="font-medium text-[var(--dash-text)]">Finish setup to run this import</p>
 				<ImportTaskBlockerList {blockers} />
 				{#if needsDevice}
-					<a
-						href={resolve('/(app)/jobs/import/devices')}
-						class="inline-flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
-					>
-						<FontAwesomeIcon icon={faDesktop} class="h-4 w-4" />
-						Connect a device
-					</a>
+					{#if onChooseDevice}
+						<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+							<button
+								type="button"
+								onclick={onChooseDevice}
+								class="inline-flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
+							>
+								<FontAwesomeIcon icon={faDesktop} class="h-4 w-4" />
+								Choose another device
+							</button>
+							<a
+								href={resolve('/(app)/jobs/import/devices')}
+								class="text-sm text-[var(--dash-primary)] hover:underline"
+							>
+								Your devices
+							</a>
+						</div>
+					{:else}
+						<a
+							href={resolve('/(app)/jobs/import/devices')}
+							class="inline-flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
+						>
+							<FontAwesomeIcon icon={faDesktop} class="h-4 w-4" />
+							Connect a device
+						</a>
+					{/if}
 					{#if signIn}
 						<p class="text-sm text-[var(--dash-text-secondary)]">
 							After that, you can sign in to {platformName ?? 'the site'} here, before the import runs.

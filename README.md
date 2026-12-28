@@ -19,7 +19,7 @@ Smart Job Seeker is built from several components. This repo is the open one:
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Web app and worker** (this repository) | ✅ open source (AGPLv3)                                                                                                                | SvelteKit app + PostgreSQL: profiles & portfolio, job and application management, AI writing features, and the dashboard that schedules import runs. Its background worker (`scripts/worker.ts`) does the profile↔job **matching** and the **feed import**: it reads public career-site boards (Greenhouse, Lever, Ashby, Recruitee) and job boards that publish their postings (Remote OK, We Work Remotely) into a corpus, and a search task on one of them imports the postings that fit. |
 | **Device client**                        | ✅ open source: [`sjs-browser`](https://github.com/smartjobseeker/browser), [`sjs-desktop`](https://github.com/smartjobseeker/desktop) | Runs a real browser on **your own device** and connects to the SJS servers to receive navigation instructions, which it executes locally against the job sites (CDP bridge, live view). `sjs-browser` is a headless/Docker build; `sjs-desktop` is a Tauri desktop app. Both are separate public repos.                                                                                                                                                                                      |
-| **Browser import worker**                | 🔒 closed source                                                                                                                       | Runs on the SJS servers. Imports from job sites that publish no feed: decides how to navigate each site, streams those instructions to your device client, and performs the **LLM-based job extraction** on the pages it returns.                                                                                                                                                                                                                                                            |
+| **Browser import worker**                | 🔒 closed source                                                                                                                       | Runs on the SJS servers. Imports from job sites that publish no feed: decides how to navigate each site, streams those instructions to your device client, and reads the pages it returns with the prompts in this repository.                                                                                                                                                                                                                                                               |
 
 What that means if you run this repo on its own:
 
@@ -32,8 +32,8 @@ What that means if you run this repo on its own:
 - ✅ Adding jobs by hand: paste one posting or several at once on
   `/jobs/import/add`, or through the MCP tools.
 - ⚠️ **Browser import is not available**: a search task on a site with no
-  public feed needs the closed-source worker, and its runs are cancelled as
-  stuck in the queue.
+  public feed needs the closed-source worker. Those sites are not offered when
+  you add a task, and a task that is on one says why it does not run.
 
 ## Features
 
@@ -152,6 +152,11 @@ See the [docs](docs/) directory for more:
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md) — system architecture
 - [TESTING.md](docs/TESTING.md) — testing framework
 - [POWER_USER_GUIDE.md](docs/POWER_USER_GUIDE.md) — hosting a device for job imports
+
+## Contributing
+
+Issues are welcome; pull requests are not taken yet. See
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

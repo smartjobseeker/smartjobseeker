@@ -10,9 +10,19 @@
  * once; a second trade of the same token is a 409.
  */
 
+import { isHttpError } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { clientAddress } from '#lib/server/net/forwarded-address.ts';
 import { redeemEnrolToken, verifyEnrolGrant } from '#lib/server/mcp/device-enrolment.ts';
-import { createRateLimitResponse, mcpRateLimiter } from '#lib/server/middleware/rate-limit.ts';
+import {
+	createRateLimitResponse,
+	deviceEnrolRateLimiter,
+	mcpRateLimiter
+} from '#lib/server/middleware/rate-limit.ts';
+import { readJson } from '#lib/server/utils/api-helpers.ts';
+
+/** A token is a few hundred characters: the longest is a 255-character name and a signature. */
+const MAX_BODY_BYTES = 4 * 1024;
 
 function json(body: unknown, status = 200): Response {
 	return new Response(JSON.stringify(body), {
@@ -21,11 +31,17 @@ function json(body: unknown, status = 200): Response {
 	});
 }
 
-export const POST: RequestHandler = async ({ request }) => {
+export const POST: RequestHandler = async (event) => {
+	// Before the body is read: anyone can send one (SEC-047).
+	if (!(await deviceEnrolRateLimiter.consumeKey(clientAddress(event) ?? 'unknown'))) {
+		return createRateLimitResponse(deviceEnrolRateLimiter.retryAfterSeconds());
+	}
+
 	let token: unknown;
 	try {
-		token = ((await request.json()) as { token?: unknown })?.token;
-	} catch {
+		token = ((await readJson(event.request, MAX_BODY_BYTES)) as { token?: unknown })?.token;
+	} catch (e) {
+		if (isHttpError(e) && e.status === 413) return json({ error: 'That is too large.' }, 413);
 		return json({ error: 'Send JSON: { "token": "<enrolment token>" }.' }, 400);
 	}
 	if (typeof token !== 'string' || !token) {

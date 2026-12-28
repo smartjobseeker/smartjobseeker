@@ -339,11 +339,15 @@ export interface McpKeyListing {
 	/** Where the app signed in from; null for a pasted key. See `mcp_keys.oauth_redirect_host`. */
 	signedInFrom: string | null;
 	createdAt: Date;
-	/** The key itself where it is still readable, for a client that needs re-configuring. */
+	/** The key itself where it is asked for and still readable, for a client that needs re-configuring. */
 	key: string | null;
 }
 
-export async function listMcpKeys(userId: string): Promise<McpKeyListing[]> {
+/** `withKeys` is for the person themselves, never for an admin's view of their account (SEC-028). */
+export async function listMcpKeys(
+	userId: string,
+	{ withKeys = false }: { withKeys?: boolean } = {}
+): Promise<McpKeyListing[]> {
 	const rows = await db
 		.select({
 			id: mcp_keys.id,
@@ -385,7 +389,7 @@ export async function listMcpKeys(userId: string): Promise<McpKeyListing[]> {
 		clientVersion: row.client_version,
 		signedInFrom: row.oauth_redirect_host,
 		createdAt: row.date_created,
-		key: readStoredMcpKey(row.key_encrypted)
+		key: withKeys ? readStoredMcpKey(row.key_encrypted) : null
 	}));
 }
 

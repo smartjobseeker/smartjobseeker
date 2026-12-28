@@ -161,6 +161,13 @@ describe('a task that already has a job', () => {
 		expect(mocks.queueImportRun).not.toHaveBeenCalled();
 	});
 
+	it('is left to its worker while it stops', async () => {
+		task({ status: 'stopping' });
+		mocks.active.mockResolvedValue({});
+		expect(await startImportRun(7, USER)).toMatchObject({ ok: false, status: 409 });
+		expect(mocks.removeActive).not.toHaveBeenCalled();
+	});
+
 	it('starts again when that job is a leftover', async () => {
 		task({ status: 'error' });
 		mocks.active.mockResolvedValue({});

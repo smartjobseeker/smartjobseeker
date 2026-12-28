@@ -85,12 +85,14 @@
 			<span>Settings</span>
 		</a>
 
-		<a
-			href={resolve('logout')}
-			class="flex items-center gap-2 px-4 py-2 text-sm text-[var(--dash-error)] transition-colors hover:bg-[var(--dash-bg)]"
-		>
-			<FontAwesomeIcon icon={faSignOutAlt} class="h-4 w-4" />
-			<span>Sign out</span>
-		</a>
+		<form method="POST" action={resolve('logout')}>
+			<button
+				type="submit"
+				class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-[var(--dash-error)] transition-colors hover:bg-[var(--dash-bg)]"
+			>
+				<FontAwesomeIcon icon={faSignOutAlt} class="h-4 w-4" />
+				<span>Sign out</span>
+			</button>
+		</form>
 	</div>
 </HeaderDropdown>

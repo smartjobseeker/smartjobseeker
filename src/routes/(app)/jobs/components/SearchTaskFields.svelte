@@ -9,7 +9,7 @@
 	 * with mode="add"), and it went in 2026-09-05; a task is created there and
 	 * edited here.
 	 */
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faChevronDown, faChevronRight } from '@fortawesome/free-solid-svg-icons';
@@ -103,6 +103,15 @@
 	);
 	const { isFeed, isTunnelMode, armFields } = $derived(fields);
 
+	let browserSection = $state<ReturnType<typeof BrowserSection>>();
+
+	/** Opens the browser section and puts the focus on the task's device. */
+	export async function showDevicePicker() {
+		sectionOpen.browser = true;
+		await tick();
+		browserSection?.focusDevice();
+	}
+
 	// Prevent browser form restoration from causing dirty state on page load/refresh.
 	// Browsers can restore previous input values after Svelte hydration, which
 	// bind:value picks up. Re-sync UI state from props after mount and re-seed
@@ -172,6 +181,7 @@
 
 			{#if sectionOpen.browser}
 				<BrowserSection
+					bind:this={browserSection}
 					{fields}
 					{localBrowserAllowed}
 					{devices}

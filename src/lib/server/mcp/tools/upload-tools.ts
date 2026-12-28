@@ -215,6 +215,9 @@ your own context.
   added until then, and an upload no call reads is removed after a day. Send
   postings you hold as text to add_jobs as "jobs_text" instead.
 
+The first two are stored as they arrive, so they take a key that may add things
+directly. One that asks first gets only the link for "jobs".
+
 Then PUT the file's bytes to the "upload_url" this returns, as the raw body, not
 multipart, base64 or JSON: curl -X PUT --data-binary @<path> "<upload_url>"
 The link carries the permission, so no key or authorization header goes with it.
@@ -292,8 +295,8 @@ way yet; the user installs it from the My Devices page.
 This returns the commands to run. They carry a one-time enrolment token, which
 the container trades for its own device key on its first start: no key
 passes through this conversation. The token is good for an hour, once. Show
-the user the commands before you run them, and call list_devices afterwards
-to see the device connect.`,
+the user the commands before you run them. The device then waits until they
+confirm it on the My Devices page; list_devices shows whether they did.`,
 	inputSchema: {
 		type: 'object',
 		properties: {

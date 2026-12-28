@@ -2,7 +2,12 @@ import type { PageServerLoad } from './$types';
 import { error, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
-import { platform_credentials, profiles, search_tasks } from '#lib/server/db/schema.ts';
+import {
+	job_platforms,
+	platform_credentials,
+	profiles,
+	search_tasks
+} from '#lib/server/db/schema.ts';
 import { config } from '#lib/server/config.ts';
 import { getActiveSubscription } from '#lib/server/billing/subscription.ts';
 import { getOrCreateVerificationAddress } from '#lib/server/email/verification-relay.ts';
@@ -10,6 +15,8 @@ import { listApiKeys } from '#lib/server/auth/api-key.ts';
 import { listSharedWithMe } from '#lib/server/device-shares.ts';
 import { listSharedCredentialsWithMe } from '#lib/server/credential-shares.ts';
 import { signedInDevices } from '#lib/server/import-tasks/site-sign-ins.ts';
+import { SITE_COLUMNS } from '#lib/server/job-platforms/columns.ts';
+import { PLATFORM_DRAFT } from '#lib/job-platforms/taxonomy.ts';
 import { getProfileSkillLevels } from '#lib/server/job/match-utils.ts';
 
 export const load: PageServerLoad = async ({ params, parent }) => {
@@ -30,7 +37,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 			eq(search_tasks.profile_id, layoutData.selectedProfile.id)
 		),
 		with: {
-			job_platform: true,
+			job_platform: { columns: SITE_COLUMNS },
 			platform_profile: {
 				columns: {
 					id: true,
@@ -180,8 +187,8 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	// May this user edit the platform's sign-in page URL?
 	//
 	// Mirrors the rule in `PATCH /api/platforms/[id]` exactly: staff always,
-	// and a normal user only for a site they added themselves that no *other*
-	// account has a task on. The row is global, and `login_page_url` is where
+	// and a normal user only for a site they added themselves that is still a
+	// draft and that no *other* account has a task on. The row is global, and `login_page_url` is where
 	// every user's browser is sent to sign in (and where a run types the
 	// account's email), so the curated platforms (no owner) are admin-only
 	// whatever their usage. Computed here
@@ -190,9 +197,14 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	// isStaff note above).
 	let canEditSignInPage = isStaff;
 	if (!canEditSignInPage && user && searchTask.platform_id) {
-		const ownsPlatform =
-			!!searchTask.job_platform?.created_by_user_id &&
-			searchTask.job_platform.created_by_user_id === user.id;
+		const ownsPlatform = await db.query.job_platforms.findFirst({
+			where: and(
+				eq(job_platforms.id, searchTask.platform_id),
+				eq(job_platforms.created_by_user_id, user.id),
+				eq(job_platforms.status, PLATFORM_DRAFT)
+			),
+			columns: { id: true }
+		});
 		if (ownsPlatform) {
 			const foreignUse = await db
 				.select({ id: search_tasks.id })
@@ -223,6 +235,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		canEditSignInPage,
 		subscriptionRenewDate: subscription?.currentPeriodEnd ?? null,
 		browserProvider: config.browserProvider,
+		browserImport: config.browserImport,
 		localBrowserAllowed: config.localBrowserAllowed,
 		uiPreferences: (searchTask.ui_preferences ?? {}) as Record<string, unknown>,
 		verificationEmailAddress: verificationAddress.fullAddress,

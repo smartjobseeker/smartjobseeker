@@ -27,7 +27,10 @@
 
 import { isHttpError } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { verifyMcpKeyById } from '#lib/server/mcp/keys.ts';
+import { recentDirectWrites } from '#lib/server/mcp/burst.ts';
+import { verifyMcpKeyById, type VerifiedMcpKey } from '#lib/server/mcp/keys.ts';
+import { createNotification } from '#lib/server/notifications.ts';
+import { putsFilesDirectly } from '#lib/server/mcp/tiers.ts';
 import {
 	MAX_UPLOAD_BYTES,
 	verifyJobsGrant,
@@ -75,8 +78,12 @@ async function readBody(request: Request): Promise<Buffer | Response> {
 	return buffer;
 }
 
-/** The same key checks an entry grant gets, for either kind of grant. */
-async function keyRefusal(grant: { keyId: number; profileId: number }): Promise<Response | null> {
+/** The key behind a grant, checked again now, or the response that refuses it. */
+async function keyFor(
+	grant: { keyId: number; profileId: number },
+	/** Whether the file lands where the applicant sees it, with nothing to approve. */
+	storedDirectly: boolean
+): Promise<Response | VerifiedMcpKey> {
 	// Before the lookup, so a link replayed in a loop costs a counter, not a query.
 	if (!(await mcpRateLimiter.consumeKey(`mcp:${grant.keyId}`))) {
 		return createRateLimitResponse(mcpRateLimiter.retryAfterSeconds());
@@ -96,11 +103,38 @@ async function keyRefusal(grant: { keyId: number; profileId: number }): Promise<
 	if (key.scope === 'read') {
 		return json({ error: 'This key is read-only, so it cannot upload anything.' }, 403);
 	}
+	if (storedDirectly && !putsFilesDirectly(key.scope)) {
+		return json(
+			{ error: 'This key asks before changing anything, so it cannot put a file in directly.' },
+			403
+		);
+	}
 	// The account's upload quota, shared with every upload page in the app: a
 	// link per file is cheap to ask for, so the links alone bound nothing.
 	const wait = await consumeUploadQuota(key.userId);
 	if (wait !== null) return uploadLimitResponse(wait);
-	return null;
+	return key;
+}
+
+/**
+ * Tell the applicant a file went onto an application of theirs. The change
+ * list has the entry and not the file, so on an entry that was there already
+ * nothing else would say it. Not while an app is writing: that was told when it
+ * began, and a notice per file is one nobody reads.
+ */
+async function tellOfFile(key: VerifiedMcpKey, grant: { applicationId: number; filename: string }) {
+	try {
+		if ((await recentDirectWrites(key.profileId)) > 0) return;
+		await createNotification({
+			userId: key.userId,
+			type: 'capability_request',
+			title: 'A connected app attached a file',
+			message: `${key.name} put "${grant.filename}" on one of your applications.`,
+			link: `/applications/${grant.applicationId}`
+		});
+	} catch (e) {
+		console.error('[mcp] a file was attached but the applicant was not notified', e);
+	}
 }
 
 /** A Postgres unique violation or a file already on disk: the grant's file id is taken. */
@@ -115,8 +149,8 @@ function isSpent(err: unknown): boolean {
  * logo. Nothing shows it yet: the agent names it next, by the id this returns.
  */
 async function putMedia(grant: VerifiedMediaGrant, request: Request): Promise<Response> {
-	const refused = await keyRefusal(grant);
-	if (refused) return refused;
+	const key = await keyFor(grant, true);
+	if (key instanceof Response) return key;
 
 	const body = await readBody(request);
 	if (body instanceof Response) return body;
@@ -158,8 +192,8 @@ async function putMedia(grant: VerifiedMediaGrant, request: Request): Promise<Re
  * it yet: the call that names it does that, and answers with what it added.
  */
 async function putJobs(grant: VerifiedJobsGrant, request: Request): Promise<Response> {
-	const refused = await keyRefusal(grant);
-	if (refused) return refused;
+	const key = await keyFor(grant, false);
+	if (key instanceof Response) return key;
 
 	const body = await readBody(request);
 	if (body instanceof Response) return body;
@@ -203,8 +237,8 @@ export const PUT: RequestHandler = async ({ request, url }) => {
 		);
 	}
 
-	const refused = await keyRefusal(grant);
-	if (refused) return refused;
+	const key = await keyFor(grant, true);
+	if (key instanceof Response) return key;
 
 	const buffer = await readBody(request);
 	if (buffer instanceof Response) return buffer;
@@ -221,6 +255,7 @@ export const PUT: RequestHandler = async ({ request, url }) => {
 	});
 
 	if ('error' in result) return json({ error: result.error }, 409);
+	await tellOfFile(key, grant);
 
 	return json({
 		attached: true,

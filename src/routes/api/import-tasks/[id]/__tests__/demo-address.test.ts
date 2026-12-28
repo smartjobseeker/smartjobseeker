@@ -21,12 +21,14 @@ vi.mock('#lib/server/db/index.ts', () => {
 				}),
 				findMany: async () => []
 			},
-			job_platforms: { findFirst: async () => ({ id: 5, created_by_user_id: 'user-1' }) }
+			job_platforms: {
+				findFirst: async () => ({ id: 5, status: 'draft', created_by_user_id: 'user-1' })
+			}
 		},
 		update: () => ({
 			set: (values: Record<string, unknown>) => {
 				saved.push(values);
-				return { where: async () => {} };
+				return { where: () => ({ returning: async () => [{ id: 5 }] }) };
 			}
 		})
 	};

@@ -1,11 +1,13 @@
 /**
  * Saving an account tells its owner of an approval when that save is the one
- * that approved it, and never on any other save.
+ * that approved it, and never on any other save. One that takes the approval
+ * away ends what the account has open.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
 	announceApproval: vi.fn(),
+	revokeAccess: vi.fn(),
 	/** The row before the save, or none. */
 	before: [] as { is_approved: boolean }[]
 }));
@@ -33,6 +35,7 @@ vi.mock('#lib/server/account/delete.ts', () => ({
 	accountRef: vi.fn(),
 	cancelAccountDeletion: vi.fn(),
 	requestAccountDeletion: vi.fn(),
+	revokeAccess: mocks.revokeAccess,
 	SubscriptionCancelError: class extends Error {}
 }));
 vi.mock('#lib/server/account/suspend.ts', () => ({
@@ -99,6 +102,28 @@ describe('update', () => {
 		expect(await save({ is_approved: 'on' })).toMatchObject({
 			success: true,
 			warning: expect.stringContaining('could not be sent')
+		});
+	});
+
+	it('ends the access of an account it unapproves, and of no other', async () => {
+		await save({});
+		mocks.before = [{ is_approved: true }];
+		await save({ is_approved: 'on' });
+		expect(mocks.revokeAccess).not.toHaveBeenCalled();
+
+		expect(await save({})).toMatchObject({
+			success: true,
+			message: expect.stringContaining('signed out')
+		});
+		expect(mocks.revokeAccess).toHaveBeenCalledExactlyOnceWith('user-1', expect.any(Date));
+	});
+
+	it('says so when that could not all be ended', async () => {
+		mocks.before = [{ is_approved: true }];
+		mocks.revokeAccess.mockRejectedValueOnce(new Error('the database is away'));
+		expect(await save({})).toMatchObject({
+			success: true,
+			warning: expect.stringContaining('could be ended')
 		});
 	});
 

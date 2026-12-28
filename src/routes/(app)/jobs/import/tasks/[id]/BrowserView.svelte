@@ -39,7 +39,8 @@
 		currentRunId,
 		runs,
 		time,
-		intervention
+		intervention,
+		signIn = null
 	}: {
 		open: boolean;
 		searchTask: { id: number; sjsbrowser_api_key: number | null };
@@ -57,6 +58,8 @@
 		runs: TaskRuns;
 		time: TimeStyle;
 		intervention: InterventionProps;
+		/** The user opened this to sign in to the site ahead of a run: what they do once they have. */
+		signIn?: { site: string; ondone: (startImport: boolean) => void } | null;
 	} = $props();
 
 	// Survives closing the popup, like everything declared here: the page keeps this
@@ -67,6 +70,8 @@
 	);
 
 	let showBrowserLogs = $state(false);
+	/** Whether "I'm signed in" starts the import as well. */
+	let startAfterSignIn = $state(true);
 
 	// Intervention controls overlay (auto-opens when run blocks; user can dismiss)
 	let showInterventionControls = $state(false);
@@ -140,12 +145,24 @@
 	}
 
 	export function setViewMode(mode: BrowserViewMode) {
-		if (mode === browserViewMode) return;
+		// Interactive again is a retry, unless it is up or on its way.
+		if (mode === browserViewMode && (mode === 'screenshot' || vncEnabled || vncConnecting)) return;
 		// Stop the other mode
 		if (mode === 'screenshot' && vncEnabled) stopVnc();
 		browserViewMode = mode;
 		if (mode === 'vnc') startVnc();
 	}
+
+	// Closed, however that happened (the page closes it too): the live view ends,
+	// and the next opening starts from the pictures. Left on interactive it came
+	// back with no connection and a button that took it for already chosen.
+	$effect(() => {
+		if (open) return;
+		stopVnc();
+		vncError = null;
+		vncTakeOver = null;
+		browserViewMode = 'screenshot';
+	});
 
 	// The device's screen in screenshot mode: a stream while the view is open
 	// (the $effect below), and one picture at a time from the refresh button.
@@ -230,7 +247,6 @@
 
 	function close() {
 		open = false;
-		if (vncEnabled) stopVnc();
 	}
 </script>
 
@@ -534,7 +550,32 @@
 			</div>
 			<!-- Intervention controls — a bottom bar below the browser view (not an
              overlay) so the page stays visible while you fill fields. -->
-			{#if isBlocked && showInterventionControls}
+			{#if signIn}
+				<div
+					class="flex shrink-0 flex-col gap-2 border-t border-[var(--dash-border)] p-3 sm:flex-row sm:items-center sm:justify-end"
+				>
+					<p class="text-sm text-[var(--dash-text-secondary)] sm:mr-auto">
+						Sign in to {signIn.site} above, then say so here.
+					</p>
+					<label
+						class="flex cursor-pointer items-center gap-2 text-sm text-[var(--dash-text)] sm:mr-2"
+					>
+						<input
+							type="checkbox"
+							bind:checked={startAfterSignIn}
+							class="h-4 w-4 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
+						/>
+						Start import
+					</label>
+					<button
+						type="button"
+						onclick={() => signIn.ondone(startAfterSignIn)}
+						class="rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
+					>
+						I'm signed in
+					</button>
+				</div>
+			{:else if isBlocked && showInterventionControls}
 				<InterventionControls {input} {...intervention} />
 			{/if}
 		</Card>

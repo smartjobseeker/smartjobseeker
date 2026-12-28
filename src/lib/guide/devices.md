@@ -17,7 +17,9 @@ is.
   want to **share with others**.
 
 Go to **[Job Import → Devices](/jobs/import/devices)**, click **New Key**, and
-the wizard walks you through it. The full host setup is in the
+the wizard walks you through it. When a connected app sets up a device for you, it
+waits on that page, and does nothing until you press **Confirm this device**. You get
+a mail when one is waiting. The full host setup is in the
 [Power User Guide](https://github.com/smartjobseeker/smartjobseeker/blob/main/docs/POWER_USER_GUIDE.md)
 on GitHub.
 

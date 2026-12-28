@@ -61,12 +61,29 @@ describe('computeImportTaskBlockers', () => {
 		expect(isImportTaskRunnable(ready)).toBe(true);
 	});
 
-	it('tells only a task that names a device to pick another', () => {
+	it('names the device a task is set to, and one that is connected instead', () => {
+		const offline = {
+			...ready,
+			browserProvider: 'tunnel',
+			deviceConnected: false,
+			deviceChosen: true,
+			deviceName: 'Home server'
+		};
+		const [alone] = computeImportTaskBlockers(offline);
+		expect(alone.title).toBe('Home server is not connected');
+		expect(alone.detail).toContain('set to run on Home server');
+		expect(alone.detail).not.toContain('is connected');
+
+		const [other] = computeImportTaskBlockers({ ...offline, otherDeviceName: 'Laptop' });
+		expect(other.detail).toContain('Laptop is connected.');
+	});
+
+	it('tells only a task that names a device to choose another', () => {
 		const offline = { ...ready, browserProvider: 'tunnel' };
 		expect(keys(offline)).toEqual(['device']);
-		expect(computeImportTaskBlockers(offline)[0].detail).not.toMatch(/pick/);
+		expect(computeImportTaskBlockers(offline)[0].detail).not.toMatch(/choose/);
 		const [named] = computeImportTaskBlockers({ ...offline, deviceChosen: true });
-		expect(named.detail).toContain('pick another one');
+		expect(named.detail).toContain('choose another device');
 	});
 
 	it('flags a missing platform and stops there', () => {
@@ -131,6 +148,25 @@ describe('computeImportTaskBlockers', () => {
 	// The server holds no platform passwords (2026-11-14): the user signs in
 	// once in the browser, and a lapsed session is a run-time stop, not a
 	// reason to refuse the start.
+	it('blocks a browser import on an install without it, and says nothing else', () => {
+		const blockers = computeImportTaskBlockers({
+			...ready,
+			platformSearchPageUrl: null,
+			browserProvider: 'tunnel',
+			browserImportAvailable: false
+		});
+		expect(blockers.map((b) => b.key)).toEqual(['browser_import']);
+		expect(blockers[0].detail).toContain('SvelteJobs publishes no feed');
+	});
+
+	it('runs a feed import on an install without browser import', () => {
+		expect(keys({ ...ready, fetchMode: 'feed', browserImportAvailable: false })).toEqual([]);
+	});
+
+	it('takes browser import as there when the caller does not say', () => {
+		expect(keys({ ...ready, browserImportAvailable: undefined })).toEqual([]);
+	});
+
 	it('never blocks a gated platform on a saved login', () => {
 		const gated = {
 			...ready,

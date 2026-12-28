@@ -20,7 +20,7 @@ import { application_records, profile_document_projects } from '#lib/server/db/s
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { requireRowActor } from '#lib/server/profile/write-http.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
-import { requireDocumentQuota } from '#lib/server/billing/require-document-quota.ts';
+import { withDocumentRoom } from '#lib/server/documents/room.ts';
 import { DocumentExtractError } from '#lib/server/documents/extract.ts';
 import { buildRecordDocument } from '#lib/server/documents/from-record.ts';
 import { saveExtractedProject, setProjectSummary } from '#lib/server/documents/store.ts';
@@ -118,16 +118,16 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			application: { id: record.application.id, job: record.application.job ?? null }
 		});
 
-		await requireDocumentQuota(user.id, extracted.totalBytes, 1);
-
-		const saved = await saveExtractedProject(
-			{
-				...input,
-				profileId: actor.profileId,
-				sideProjectId: kind === 'side_project' ? projectId : null,
-				workExperienceProjectId: kind === 'work_experience_project' ? projectId : null
-			},
-			extracted
+		const saved = await withDocumentRoom(user.id, extracted.totalBytes, 1, () =>
+			saveExtractedProject(
+				{
+					...input,
+					profileId: actor.profileId,
+					sideProjectId: kind === 'side_project' ? projectId : null,
+					workExperienceProjectId: kind === 'work_experience_project' ? projectId : null
+				},
+				extracted
+			)
 		);
 
 		// Best-effort, exactly as for an upload: the copy stands if the LLM step

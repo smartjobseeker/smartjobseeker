@@ -204,11 +204,10 @@ describe('the media library, exported and imported again', () => {
 				preset_id: 'preset'
 			})
 		).toEqual([]);
-		// Originals always, a rendition's bytes when it had been drawn.
+		// The originals only: a rendition is drawn again from one, drawn before or not.
 		expect(files.map((f) => f.archivePath).sort()).toEqual([
 			'media-library/originals/10.png',
-			'media-library/originals/11.png',
-			`media-library/renditions/${uuid(31)}.png`
+			'media-library/originals/11.png'
 		]);
 		expect(library.renditions[0].preset).toEqual({ own: 21 });
 		expect(library.renditions[1].preset).toEqual({ key: 'linkedin-background' });
@@ -241,9 +240,9 @@ describe('the media library, exported and imported again', () => {
 		expect(madePreset?.values.profile_id).toBe(2);
 		expect(renditions.map((r) => r.preset_id)).toEqual([expect.any(Number), 77]);
 		expect(renditions[0].preset_id).not.toBe(21);
-		// Drawn bytes came along for the first; the second is drawn after import.
-		expect(renditions[0].file_id).toBeTruthy();
-		expect(renditions[1].file_id).toBeNull();
+		// The archive had the first one's bytes, and they are not kept: whatever an
+		// archive calls a rendition is served to anyone and counts toward no budget.
+		expect(renditions.map((r) => r.file_id)).toEqual([null, null]);
 		expect(maps.itemTemplates.get(11)).toEqual({ kind: 'banner', slug: 'linkedin' });
 	});
 
@@ -298,6 +297,33 @@ describe('the media library, exported and imported again', () => {
 		} finally {
 			roomFor = Infinity;
 		}
+	});
+
+	// Drawing one takes memory by its size, and an archive can write any number.
+	it('leaves out a preset and a rendition larger than the app draws', async () => {
+		const { library, files } = await buildMediaLibraryExport(1);
+		stored = { media_presets: [] };
+		const [preset] = library.presets;
+		const [first] = library.renditions;
+		const sizes = [
+			[8000, 8000],
+			[8001, 10],
+			[10, 60_000],
+			[NaN, 10]
+		];
+		library.presets = sizes.map(([width, height], id) => ({ ...preset, id, width, height }));
+		library.renditions = sizes.map(([width, height], i) => ({
+			...first,
+			id: uuid(500 + i),
+			preset: null,
+			width,
+			height
+		}));
+		await importMediaLibrary(2, library, new Map(files.map((f) => [f.archivePath, f.buffer])));
+		const widths = (table: string) =>
+			inserted.filter((r) => r.table === table).map((r) => r.values.width);
+		expect(widths('media_presets')).toEqual([8000]);
+		expect(widths('media_renditions')).toEqual([8000]);
 	});
 
 	it('keeps a rendition whose shared preset this database lacks, as a free crop', async () => {

@@ -33,7 +33,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import type { ExportedProfile } from './export-profile-json';
 import { freeSlug } from '#lib/server/posts/slug.ts';
-import { generateVersionPdfs } from './generate-version-pdfs';
+import { printImportedVersions, requireImportableVersions } from './imported-versions';
 import { holdVersions } from './anonymity';
 import { removeNamedPdfs } from './stored-version-pdfs';
 import { toDateString } from '#lib/tools/date-utils.ts';
@@ -91,6 +91,7 @@ async function importInTransaction(
 ): Promise<{ profileId: number; profileName: string }> {
 	const p = data.profile;
 	const { overwriteProfileId } = options;
+	requireImportableVersions(p.profile_versions);
 
 	let profileId: number;
 	let finalName: string;
@@ -635,12 +636,7 @@ async function importInTransaction(
 
 	// Generate PDFs for all imported versions (fire-and-forget), once they are
 	// there for the page that prints them to read.
-	for (const pv of p.profile_versions ?? []) {
-		const slug = pv.slug || pv.name;
-		if (slug) {
-			await afterCommit(() => void generateVersionPdfs(profileId, slug).catch(console.error));
-		}
-	}
+	await afterCommit(() => void printImportedVersions(profileId, p.profile_versions));
 
 	if (keptWork) await relinkKeptWork(profileId, keptWork);
 	// The stored PDFs stay with the profile, by slug: a version the archive has as

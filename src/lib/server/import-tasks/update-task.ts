@@ -16,7 +16,11 @@ import type { searchTaskUpdateSchema } from '#lib/server/validation/api-schemas.
 import { addAccount, bindAccountToProfile, deviceFitsAccount } from './accounts.ts';
 import { type ImportTaskUser, type Refused, refuse } from './outcome.ts';
 import { DEFAULT_SCHEDULE_HOUR, firstScheduledRun } from './schedule.ts';
-import { lockTask, type TaskCondition, type Tx } from './task-lock.ts';
+import { lockTask, type TaskCondition, type Tx, unfinishedRuns } from './task-lock.ts';
+
+const WAITS_ON_DEVICE =
+	'This import is waiting to start on the device it was started for. Cancel it first, or ' +
+	'change the device once it has run.';
 
 export type ImportTaskChanges = z.infer<typeof searchTaskUpdateSchema>;
 
@@ -214,12 +218,22 @@ export async function updateImportTask(
 	if (Object.keys(data).length > 0) {
 		const write = (to: Tx | typeof db) =>
 			to.update(search_tasks).set(data).where(eq(search_tasks.id, searchTaskId));
-		if (!onlyIf) {
+		const device = data.sjsbrowser_api_key;
+		if (!onlyIf && device === undefined) {
 			await write(db);
 			return { ok: true };
 		}
+		// A waiting run is counted on the device it was queued for, and would run on
+		// the new one (SEC-075).
+		const stands: TaskCondition = async (task, tx) => {
+			const refused = await onlyIf?.(task, tx);
+			if (refused || device === undefined || device === task.sjsbrowser_api_key) {
+				return refused ?? null;
+			}
+			return (await unfinishedRuns(tx, searchTaskId)).includes('queued') ? WAITS_ON_DEVICE : null;
+		};
 		const refused = await db.transaction(async (tx) => {
-			const reason = await lockTask(tx, searchTaskId, onlyIf);
+			const reason = await lockTask(tx, searchTaskId, stands);
 			if (!reason) await write(tx);
 			return reason;
 		});

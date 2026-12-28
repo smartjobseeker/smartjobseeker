@@ -36,7 +36,12 @@ export type {
 // Export functions
 export { buildProfileExport, getProfileName } from './export-profile';
 export { buildFullExport } from './export-full';
-export { createExportZip, ImportArchiveTooLargeError, parseExportZip } from './export-zip';
+export {
+	createExportZip,
+	ImportArchiveTooLargeError,
+	MAX_IMPORT_DATA_BYTES,
+	parseExportZip
+} from './export-zip';
 
 // Import functions
 export { importExportData, validateExportData, isLegacyFormat } from './import-data';
@@ -54,6 +59,7 @@ export {
 } from './settings-export';
 export {
 	importSettings,
+	SettingsImportRefused,
 	importArchiveSettings,
 	validateSettingsExport,
 	type SettingsImportOptions,

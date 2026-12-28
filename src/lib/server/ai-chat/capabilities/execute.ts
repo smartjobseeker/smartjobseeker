@@ -211,7 +211,12 @@ export function changedSince(
 	const def = CAPABILITIES[capability];
 	if (!def) return [];
 	const keys = def.beforeImage ? (def.guardedKeys ?? []) : Object.keys(stored);
-	return keys.filter((key) => key in stored && canonical(stored[key]) !== canonical(fresh[key]));
+	return keys.filter(
+		(key) =>
+			// A key the stored image lacks and the fresh one has came in since: a text
+			// that was a draft then and is marked final now (SEC-071).
+			(key in stored || fresh[key] != null) && canonical(stored[key]) !== canonical(fresh[key])
+	);
 }
 
 function staleError(moved: string[]): string {

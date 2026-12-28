@@ -1,3 +1,4 @@
+<!-- Open to a signed-in visitor too: an expired reset link sends them here. -->
 <script lang="ts">
 	import { authClient } from '#lib/auth-client.ts';
 	import { resolve } from '$app/paths';

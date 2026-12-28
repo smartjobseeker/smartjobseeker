@@ -8,6 +8,7 @@
 	import Spinner from '#lib/components/Spinner.svelte';
 	import ConnectNewKey from './ConnectNewKey.svelte';
 	import DeviceKeyList from './DeviceKeyList.svelte';
+	import OpenInvites from './OpenInvites.svelte';
 	import SetupInstructions from './SetupInstructions.svelte';
 	import ShareDeviceModal from './ShareDeviceModal.svelte';
 	import SharedDevices from './SharedDevices.svelte';
@@ -111,6 +112,8 @@
 	{/if}
 
 	<DeviceKeyList {apiKeys} {keys} {connections} openShareModal={sharing.open} />
+
+	<OpenInvites invites={data.openInvites} />
 
 	<SharedDevices {sharedDevices} {connections} />
 </div>

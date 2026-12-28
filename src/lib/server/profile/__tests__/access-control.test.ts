@@ -86,7 +86,7 @@ describe('checkProfileAccess', () => {
 				routeType: 'portfolio'
 			})
 		);
-		expect(result).toMatchObject({ allowed: false, statusCode: 401 });
+		expect(result).toMatchObject({ allowed: false, statusCode: 404 });
 	});
 
 	it('denies the CV while only the portfolio is published', async () => {
@@ -96,7 +96,7 @@ describe('checkProfileAccess', () => {
 				routeType: 'cv'
 			})
 		);
-		expect(result).toMatchObject({ allowed: false, statusCode: 401 });
+		expect(result).toMatchObject({ allowed: false, statusCode: 404 });
 	});
 
 	it('denies a route whose publish column is missing from the row entirely', async () => {
@@ -173,9 +173,10 @@ describe('checkProfileAccess', () => {
 		expect(mockValidateToken).toHaveBeenCalledWith('valid-token', 1);
 	});
 
-	it('denies with invalid token', async () => {
+	it('tells the holder of this profile’s own link why it stopped working', async () => {
 		mockValidateToken.mockResolvedValueOnce({
 			valid: false,
+			known: true,
 			error: 'Token expired'
 		});
 		const result = await checkProfileAccess(
@@ -193,7 +194,8 @@ describe('checkProfileAccess', () => {
 
 	it('uses default error message when token validation has no error', async () => {
 		mockValidateToken.mockResolvedValueOnce({
-			valid: false
+			valid: false,
+			known: true
 		});
 		const result = await checkProfileAccess(
 			opts({
@@ -203,12 +205,22 @@ describe('checkProfileAccess', () => {
 		expect(result.message).toBe('Invalid or expired access token');
 	});
 
+	it('answers a token that is not this profile’s like a profile that does not exist', async () => {
+		mockValidateToken.mockResolvedValueOnce({ valid: false, error: 'not for this profile' });
+		expect(await checkProfileAccess(opts({ token: 'a-guess' }))).toMatchObject({
+			allowed: false,
+			statusCode: 404,
+			message: 'Not found'
+		});
+	});
+
 	// No access
 	it('denies access when no public version, no user, no token', async () => {
 		const result = await checkProfileAccess(opts());
 		expect(result).toMatchObject({
 			allowed: false,
-			statusCode: 401,
+			statusCode: 404,
+			message: 'Not found',
 			accessType: 'public'
 		});
 	});

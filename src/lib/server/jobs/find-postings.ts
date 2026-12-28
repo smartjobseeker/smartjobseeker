@@ -16,7 +16,7 @@
  */
 
 import { DocumentExtractError, extractUpload } from '#lib/server/documents/extract.ts';
-import { extOf } from '#lib/server/documents/sniff.ts';
+import { extOf, sniffUploadKind } from '#lib/server/documents/sniff.ts';
 import { isTableFile, readTable, TableReadError } from '#lib/server/jobs/read-table.ts';
 import {
 	jobPostingsInHtml,
@@ -61,11 +61,12 @@ function structuredPostings(filename: string, bytes: Uint8Array): StructuredPost
 }
 
 async function textOfFile(filename: string, bytes: Uint8Array): Promise<string> {
+	// Said before it is unpacked, which could be hundreds of MB (SEC-008).
+	if (sniffUploadKind(bytes, filename) === 'zip') {
+		throw new FindPostingsError('Upload the file itself rather than a ZIP.');
+	}
 	try {
 		const extracted = await extractUpload({ filename, bytes });
-		if (extracted.kind === 'archive') {
-			throw new FindPostingsError('Upload the file itself rather than a ZIP.');
-		}
 		return extracted.files.map((f) => f.text).join('\n\n');
 	} catch (err) {
 		if (err instanceof DocumentExtractError) throw new FindPostingsError(err.message);

@@ -181,8 +181,9 @@ export async function readProposal(
 
 /**
  * One proposal as a `tool` observation of the turn's trace: what the model asked
- * for, and what became of it. A dropped one is a WARNING with the reason the
- * user was given.
+ * for, and what became of it. A dropped one is a WARNING with the kind of
+ * reason. Not the reason itself: some quote the profile, and a status message
+ * leaves the process as it is, where an input or an output is masked.
  */
 export function traceProposal(
 	candidate: ProposalCandidate,
@@ -195,7 +196,7 @@ export function traceProposal(
 					input: candidate,
 					output: { target: result.proposal.target, fields: result.proposal.fields }
 				}
-			: { input: candidate, level: 'WARNING', statusMessage: result.drop.why }
+			: { input: candidate, level: 'WARNING', statusMessage: `dropped: ${result.drop.kind}` }
 	);
 }
 

@@ -19,6 +19,10 @@ vi.mock('#lib/server/db/index.ts', async () => {
 	);
 	const tx = {
 		insert: () => ({ values: async (row: Record<string, unknown>) => void inserted.push(row) }),
+		// The tasks a file replaces, locked and asked about: `task-lock-db.test.ts`.
+		select: () => ({
+			from: () => ({ where: () => ({ orderBy: () => ({ for: async () => [] }) }) })
+		}),
 		delete: () => ({
 			where: () => ({
 				returning: async () => {

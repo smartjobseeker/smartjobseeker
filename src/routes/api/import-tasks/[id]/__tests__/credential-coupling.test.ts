@@ -50,8 +50,16 @@ vi.mock('#lib/server/db/index.ts', () => ({
 			users: { findFirst: (...a: unknown[]) => mockUsersFindFirst(...a) }
 		},
 		update: (...a: unknown[]) => mockUpdateFn(...a),
-		insert: (...a: unknown[]) => mockInsertFn(...a)
+		insert: (...a: unknown[]) => mockInsertFn(...a),
+		transaction: (work: (tx: unknown) => unknown) =>
+			work({ update: (...a: unknown[]) => mockUpdateFn(...a) })
 	}
+}));
+
+// The lock and what it finds: `import-tasks/task-lock-db.test.ts`.
+vi.mock('#lib/server/import-tasks/task-lock.ts', () => ({
+	lockTask: async () => null,
+	unfinishedRuns: async () => []
 }));
 
 vi.mock('drizzle-orm', () => ({

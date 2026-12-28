@@ -44,6 +44,11 @@ vi.mock('#lib/server/export/import-data/kept-work.ts', () => ({}));
 const hold = vi.hoisted(() => vi.fn());
 vi.mock('../anonymity', () => ({ holdVersions: hold }));
 vi.mock('../stored-version-pdfs', () => ({ removeNamedPdfs: vi.fn() }));
+// Has its own test, and prints through the whole PDF code.
+vi.mock('../imported-versions', () => ({
+	requireImportableVersions: vi.fn(),
+	printImportedVersions: vi.fn()
+}));
 
 import { getUniqueProfileName, importProfileFromJson } from '../import-profile-json';
 import { dbDirect } from '#lib/server/db/index.ts';

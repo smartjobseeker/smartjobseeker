@@ -84,6 +84,20 @@ export function resolveParentIds(
 }
 
 /**
+ * The text an archive brings for one document: what the document quota counts,
+ * so it is measured here and never taken from the archive's word (SEC-022).
+ */
+export function documentTextBytes(
+	document: ExportedDocument,
+	documentTexts: Map<string, string>
+): number {
+	return (document.files ?? []).reduce(
+		(sum, file) => sum + Buffer.byteLength(documentTexts.get(file.archivePath) ?? '', 'utf8'),
+		0
+	);
+}
+
+/**
  * Insert the documents from an export. Returns how many attachments landed.
  */
 export async function importDocuments(
@@ -113,7 +127,7 @@ export async function importDocuments(
 				skipped: document.skipped ?? null,
 				file_count: document.file_count ?? 0,
 				total_chars: document.total_chars ?? 0,
-				total_bytes: document.total_bytes ?? 0,
+				total_bytes: documentTextBytes(document, documentTexts),
 				sort: document.sort ?? null,
 				date_created: now,
 				date_updated: now

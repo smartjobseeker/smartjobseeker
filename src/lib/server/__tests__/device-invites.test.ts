@@ -8,6 +8,9 @@
  *   - acceptDeviceInvite establishes an accepted contact, shares the device,
  *     and consumes the invite on success
  *   - an already-existing share is treated as success (idempotent accept)
+ *
+ * Two accepting at once, telling the owner, and the open invites:
+ * `device-invites-db.test.ts`.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +24,9 @@ const mockVerificationsFindFirst = vi.fn();
 // ── Mock Drizzle insert / delete chains ────────────────────────────────────
 const mockInsertValues = vi.fn().mockResolvedValue({});
 const mockInsertFn = vi.fn().mockReturnValue({ values: mockInsertValues });
-const mockDeleteWhere = vi.fn().mockResolvedValue({ rowCount: 1 });
+// The claim: `delete … returning` hands the invite to one caller.
+const mockClaim = vi.fn();
+const mockDeleteWhere = vi.fn(() => ({ returning: mockClaim }));
 const mockDeleteFn = vi.fn().mockReturnValue({ where: mockDeleteWhere });
 
 vi.mock('#lib/server/db/index.ts', () => ({
@@ -107,7 +112,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	mockInsertFn.mockReturnValue({ values: mockInsertValues });
 	mockDeleteFn.mockReturnValue({ where: mockDeleteWhere });
-	mockDeleteWhere.mockResolvedValue({ rowCount: 1 });
+	mockClaim.mockResolvedValue([inviteRow(VALID_PAYLOAD)]);
 });
 
 describe('createDeviceInvite', () => {
@@ -179,6 +184,8 @@ describe('acceptDeviceInvite', () => {
 		expect(res.error).toMatch(/your own/i);
 		expect(mockEnsureAcceptedContact).not.toHaveBeenCalled();
 		expect(mockInsertFn).not.toHaveBeenCalled();
+		// And the link still works for whoever it was meant for.
+		expect(mockDeleteFn).not.toHaveBeenCalled();
 	});
 
 	it('makes an accepted contact, shares the device, and consumes the invite', async () => {

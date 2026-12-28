@@ -18,6 +18,14 @@ vi.mock('#lib/server/mcp/keys.ts', () => ({
 	verifyMcpKeyById: (...a: unknown[]) => verifyMcpKeyById(...a)
 }));
 
+const createNotification = vi.fn();
+vi.mock('#lib/server/notifications.ts', () => ({
+	createNotification: (...a: unknown[]) => createNotification(...a)
+}));
+
+const recentDirectWrites = vi.fn();
+vi.mock('#lib/server/mcp/burst.ts', () => ({ recentDirectWrites: () => recentDirectWrites() }));
+
 vi.mock('#lib/server/applications/record-files.ts', () => ({
 	attachFileToRecord: (...a: unknown[]) => attachFileToRecord(...a)
 }));
@@ -53,6 +61,8 @@ beforeEach(() => {
 	verifyMcpKeyById.mockReset().mockResolvedValue(LIVE_KEY);
 	attachFileToRecord.mockReset().mockResolvedValue({ fileId: 'f1', extracted: true });
 	consumeUploadQuota.mockReset().mockResolvedValue(null);
+	createNotification.mockReset();
+	recentDirectWrites.mockReset().mockResolvedValue(0);
 });
 
 describe('PUT /api/mcp/upload', () => {
@@ -97,6 +107,25 @@ describe('PUT /api/mcp/upload', () => {
 
 	it('refuses when the key has been narrowed to read', async () => {
 		verifyMcpKeyById.mockResolvedValue({ ...LIVE_KEY, scope: 'read' });
+
+		expect((await put(signUploadGrant(GRANT, 'invite.eml'))).status).toBe(403);
+		expect(attachFileToRecord).not.toHaveBeenCalled();
+	});
+
+	it('tells the applicant, once while the app is at it', async () => {
+		await put(signUploadGrant(GRANT, 'invite.eml'));
+		expect(createNotification).toHaveBeenCalledWith(
+			expect.objectContaining({ userId: 3, link: '/applications/77' })
+		);
+
+		createNotification.mockClear();
+		recentDirectWrites.mockResolvedValue(2);
+		await put(signUploadGrant(GRANT, 'invite.eml'));
+		expect(createNotification).not.toHaveBeenCalled();
+	});
+
+	it('refuses a key that asks before it changes anything: a file waits for nobody', async () => {
+		verifyMcpKeyById.mockResolvedValue({ ...LIVE_KEY, scope: 'propose' });
 
 		expect((await put(signUploadGrant(GRANT, 'invite.eml'))).status).toBe(403);
 		expect(attachFileToRecord).not.toHaveBeenCalled();

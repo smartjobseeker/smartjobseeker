@@ -357,6 +357,20 @@ export function buildAssistantTurnGraph<Input, Outcome, P extends Prepared>(
 			})
 		);
 
+		// A round's calls run at once, so their size is only known now. What is
+		// past the turn's budget is left out here, or one answer with twelve reads
+		// in it puts more than three times the budget in the context (SEC-048).
+		let read = state.readChars;
+		for (const done of executed) {
+			if (done.kind !== 'read' || done.fromMemo || done.isError) continue;
+			if (read >= MAX_READ_CHARS) {
+				done.content = `Not shown: this turn's budget of ${MAX_READ_CHARS.toLocaleString('en-US')} characters is spent.`;
+				done.isError = true;
+				continue;
+			}
+			read += done.content.length;
+		}
+
 		const reads: ReadRecord[] = executed
 			.filter((done) => done.kind === 'read')
 			.map((done) => ({

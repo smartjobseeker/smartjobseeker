@@ -40,13 +40,20 @@ import { listPublishedPosts, pickTeasers, postsByProject } from '#lib/server/pos
 import { subjectLabels } from '#lib/server/posts/subject-labels.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, url, locals, cookies }) => {
+export const load: PageServerLoad = async ({ params, url, locals, cookies, setHeaders }) => {
 	const { slug } = params;
 	// Access, version and theme, as every page of the public site works them
 	// out; see server/profile/portfolio-site.ts.
 	const site = await resolvePortfolioSite({ slug, url, locals, cookies });
 	const { profile, owner, holdsKey, token, versionId, theme } = site;
 	const accessResult = site.access;
+
+	// Reached through a share link or as a preview, the site is not for search
+	// engines, as its work pages and blog are not (SEC-032).
+	const published = !!profile.public_portfolio_theme_id && !!profile.public_portfolio_version_id;
+	if (!published || accessResult.accessType !== 'public') {
+		setHeaders({ 'X-Robots-Tag': 'noindex, nofollow' });
+	}
 
 	// The same three overlays the documents apply, in the same order — see
 	// server/profile/field-variants.ts.
@@ -83,21 +90,22 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies }) => 
 	// The blog's latest and featured posts, for the home page's Writing section,
 	// and each project's own, for its section. Subjects are named off the tree
 	// the page renders, so a link never names what the page leaves out.
-	const published = await listPublishedPosts(
+	const publishedPosts = await listPublishedPosts(
 		profile.id,
 		profile.user_id,
 		subjectLabels(visible, versionId)
 	);
-	const posts = pickTeasers(published);
+	const posts = pickTeasers(publishedPosts);
 
 	return {
 		posts,
-		projectPosts: postsByProject(published),
+		projectPosts: postsByProject(publishedPosts),
 		blogHref: posts.length
 			? `/p/${encodeURIComponent(profile.slug ?? slug)}/portfolio/blog` +
 				(accessResult.accessType === 'token' && token ? `?t=${encodeURIComponent(token)}` : '')
 			: null,
-		profile: gated?.profile ?? visible,
+		// The layout without the button prints no phone number (SEC-012).
+		profile: gated?.profile ?? { ...visible, phone_number: null },
 		contact: gated?.contact ?? null,
 		// Private columns the theme chose to print in its footer; read off the
 		// full row, since the page profile carries none of them.

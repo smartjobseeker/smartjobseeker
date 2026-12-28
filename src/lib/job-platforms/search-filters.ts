@@ -265,10 +265,14 @@ export const SEARCH_FILTER_CATEGORY_ALIASES: Record<SearchFilterName, string[]> 
  * Per-(filter, option_key) synonyms for the option labels themselves.
  * Helps when a platform labels e.g. work_location.onsite as "On site"
  * (with space) or "In office" instead of our canonical "On-site".
+ *
+ * A board shows its own language to a visitor from another country, so a label
+ * can be in one of those too. Add the words a board was seen using.
  */
 export const OPTION_LABEL_ALIASES: Partial<Record<SearchFilterName, Record<string, string[]>>> = {
 	work_location: {
-		remote: ['remote'],
+		// "Thuiswerk" is nl.indeed.com's.
+		remote: ['remote', 'thuiswerk'],
 		hybrid: ['hybrid'],
 		onsite: ['on-site', 'on site', 'onsite', 'in person', 'in-person', 'in office']
 	},

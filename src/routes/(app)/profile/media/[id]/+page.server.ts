@@ -21,6 +21,7 @@ import {
 	updateMediaItem
 } from '#lib/server/media/items.ts';
 import { MediaUploadError } from '#lib/server/media/originals.ts';
+import { consumeUploadQuota, UPLOAD_LIMIT_MESSAGE } from '#lib/server/middleware/rate-limit.ts';
 import { mediaUsage } from '#lib/server/media/usage.ts';
 import {
 	createOwnPreset,
@@ -182,7 +183,11 @@ export const actions: Actions = {
 			height: preset.height,
 			format: chooseFormat(preset.formats, item.has_alpha)
 		});
-		await ensureRendered(renditionId);
+		if (!(await ensureRendered(renditionId))) {
+			return fail(409, {
+				error: 'This cut could not be made. Remove pictures you no longer use and try again.'
+			});
+		}
 		await pruneSupersededCrops(item.id, preset.id, renditionId);
 		return { saved: preset.id };
 	},
@@ -201,13 +206,16 @@ export const actions: Actions = {
 
 	/** A new version of this picture: a new item that replaces this one. */
 	uploadVersion: async (event) => {
-		const { profileId } = await profileFor(event);
+		const { profileId, userId } = await profileFor(event);
 		const item = await itemForProfile(Number(event.params.id), profileId);
 		if (!item) return fail(404, { error: 'No such picture.' });
 		const form = await event.request.formData();
 		const file = form.get('file');
 		if (!(file instanceof File) || file.size === 0) {
 			return fail(400, { error: 'Choose the new version to upload.' });
+		}
+		if ((await consumeUploadQuota(userId)) !== null) {
+			return fail(429, { error: UPLOAD_LIMIT_MESSAGE });
 		}
 		let created;
 		try {

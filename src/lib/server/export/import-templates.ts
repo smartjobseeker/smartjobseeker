@@ -48,6 +48,9 @@ import { DEFAULT_TEMPLATE_KIND, isTemplateKind } from '#lib/presentation-templat
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** A config is colours, fonts and choices: a few kB. The budget does not count it. */
+const MAX_CONFIG_CHARS = 500_000;
+
 /** Unambiguous key for the (kind, slug) uniqueness the table enforces. */
 const slugKey = (kind: string, slug: string) => JSON.stringify([kind, slug]);
 
@@ -56,10 +59,8 @@ const slugKey = (kind: string, slug: string) => JSON.stringify([kind, slug]);
  * them.
  *
  * Only the two shapes the format has ever used are read: `config.assets.*` and
- * the top-level `thumbnail`. This is deliberately narrower than the export's
- * walk-anything-uuid-shaped rule — that rule exists so an unknown key still
- * *travels*, and a value this does not recognise is left in the config, where
- * it stays exportable and does no harm.
+ * the top-level `thumbnail`. A value this does not recognise is left in the
+ * config, where it does no harm: an export takes files from the asset rows only.
  */
 export function splitConfigAssets(config: unknown): {
 	config: unknown;
@@ -110,7 +111,13 @@ export async function importResumeTemplates(
 	 * Source rendition id -> restored rendition id, when the archive carried the
 	 * media library: a theme slot that showed a rendition shows one again.
 	 */
-	renditionIds: Map<string, string> = new Map()
+	renditionIds: Map<string, string> = new Map(),
+	/**
+	 * Every rendition the archive's library lists, restored or not. The archive's
+	 * own copy of one is never stored in its place: it was not counted against the
+	 * storage budget (`parseExportZip`).
+	 */
+	listedRenditions: ReadonlySet<string> = new Set()
 ): Promise<{
 	imported: number;
 	assetsRestored: number;
@@ -149,11 +156,18 @@ export async function importResumeTemplates(
 	}
 
 	for (const template of templates) {
+		if ((JSON.stringify(template.config)?.length ?? 0) > MAX_CONFIG_CHARS) {
+			console.warn('[Import] Template skipped, its config is too large');
+			continue;
+		}
 		const idMap = new Map<string, string>();
 		// The files this template's assets were stored as, just now.
 		const stored = new Set<string>();
 
 		for (const asset of template.assets ?? []) {
+			// The id is what the config is searched for, so it has to be one: a short
+			// text that stands in it a million times would each become a uuid (SEC-008).
+			if (!UUID_RE.test(asset.file_id)) continue;
 			const rendition = asset.rendition ? renditionIds.get(asset.file_id) : undefined;
 			if (rendition) {
 				idMap.set(asset.file_id, rendition);
@@ -161,6 +175,7 @@ export async function importResumeTemplates(
 				assetsRestored++;
 				continue;
 			}
+			if (asset.rendition && listedRenditions.has(asset.file_id)) continue;
 			const buffer = assetBuffers.get(asset.archivePath);
 			if (!buffer) {
 				console.warn(`[Import] Template asset missing from archive: ${asset.archivePath}`);

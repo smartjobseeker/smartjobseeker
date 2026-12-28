@@ -380,13 +380,23 @@ describe('listMcpKeys', () => {
 		};
 		state.rows = [row, { ...row, id: 8, last_used: null, client_name: null, client_version: null }];
 
-		const [used, unused] = await listMcpKeys('user-1');
+		const [used, unused] = await listMcpKeys('user-1', { withKeys: true });
 		expect(used).toMatchObject({
 			status: 'connected',
 			clientName: 'Claude Code',
 			clientVersion: '2.1.282'
 		});
 		expect(unused).toMatchObject({ status: 'waiting', clientName: null, clientVersion: null });
+	});
+});
+
+describe('the keys themselves', () => {
+	const key = `${MCP_KEY_PREFIX}${'a'.repeat(64)}`;
+
+	it('are in the list only when they are asked for', async () => {
+		state.rows = [{ id: 7, key_encrypted: `enc:${key}` }];
+		expect((await listMcpKeys('user-1'))[0].key).toBeNull();
+		expect((await listMcpKeys('user-1', { withKeys: true }))[0].key).toBe(key);
 	});
 });
 

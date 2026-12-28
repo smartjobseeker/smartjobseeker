@@ -17,6 +17,9 @@ import { mapStrings } from './map-strings.ts';
  */
 const TOKEN_PATHS = /\/(reset-password|invite|demo|s)\/[^/?#\s"'<>()]+/g;
 
+/** The address of the alert bot's API, which has the bot's token as its first segment (SEC-052). */
+const BOT_PATHS = /\/bot\d+(?::|%3A)[^/?#\s"'<>()]+/gi;
+
 /** A stretch of text that could be an address: it ends where one would. */
 const UNBROKEN = /[^\s"'<>()]+/g;
 
@@ -28,8 +31,12 @@ export function withoutAddressSecrets(text: string): string {
 			// A question mark with no slash before it is punctuation.
 			return query > 0 && run.lastIndexOf('/', query) !== -1 ? run.slice(0, query) : run;
 		})
-		.replace(TOKEN_PATHS, '/$1/…');
+		.replace(TOKEN_PATHS, '/$1/…')
+		.replace(BOT_PATHS, '/bot…');
 }
+
+/** Whether an address is one of those with a token in its path. */
+export const hasTokenPath = (address: string): boolean => address.search(TOKEN_PATHS) !== -1;
 
 /** What the SDK calls the query and fragment it takes off a request's address. */
 const SPLIT_OFF = ['http.query', 'url.query', 'http.fragment', 'url.fragment'];

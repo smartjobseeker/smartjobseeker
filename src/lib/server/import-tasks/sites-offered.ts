@@ -5,8 +5,13 @@
  *
  * Ownership is `created_by_user_id`. The last clause is for a task from before
  * that column existed, so its site does not vanish from the form.
+ *
+ * An install without browser import (`config.browserImport`) offers only the
+ * sites that have a feed: a task on any other could never run. A site a task
+ * already points at stays, so that task can still be opened and changed.
  */
 import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
+import { config } from '#lib/server/config.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { job_platforms, search_tasks } from '#lib/server/db/schema.ts';
 
@@ -36,8 +41,10 @@ export async function sitesOffered(userId: string, profileId: number) {
 		.from(job_platforms)
 		.where(
 			or(
-				eq(job_platforms.status, 'published'),
-				eq(job_platforms.created_by_user_id, userId),
+				and(
+					or(eq(job_platforms.status, 'published'), eq(job_platforms.created_by_user_id, userId)),
+					config.browserImport ? undefined : eq(job_platforms.fetch_mode, 'feed')
+				),
 				usedIds.length > 0 ? inArray(job_platforms.id, usedIds) : undefined
 			)
 		)

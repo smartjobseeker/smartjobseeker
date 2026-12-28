@@ -19,6 +19,7 @@ import {
 	type OutputFormat,
 	type SafeZone
 } from '#lib/media-library.ts';
+import { MAX_DRAWN_EDGE } from './render';
 import { deleteUnusedRenditions } from './renditions';
 
 type PresetRow = typeof media_presets.$inferSelect;
@@ -76,8 +77,8 @@ export function parsePresetForm(form: FormData): NewPreset | string {
 	if (!Number.isInteger(width) || !Number.isInteger(height) || width < 16 || height < 16) {
 		return 'Give the size in whole pixels, at least 16 each way.';
 	}
-	if (width > 8000 || height > 8000)
-		return 'That is bigger than any site asks for (8000 pixels a side at most).';
+	if (width > MAX_DRAWN_EDGE || height > MAX_DRAWN_EDGE)
+		return `That is bigger than any site asks for (${MAX_DRAWN_EDGE} pixels a side at most).`;
 	const formats = form.getAll('formats').map(String).filter(isOutputFormat);
 	const maxKb = Number(text('maxKb'));
 	const kind = text('kind');

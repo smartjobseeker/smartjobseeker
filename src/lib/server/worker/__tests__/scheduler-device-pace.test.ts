@@ -6,8 +6,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
 	updates: [] as Record<string, unknown>[],
-	queue: vi.fn()
+	queue: vi.fn(),
+	config: { browserImport: true }
 }));
+
+vi.mock('#lib/server/config.ts', () => ({ config: state.config }));
 
 vi.mock('#lib/server/db/index.ts', async () => ({
 	...(await vi.importActual<object>('drizzle-orm')),
@@ -59,6 +62,7 @@ beforeEach(() => {
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	state.updates = [];
 	state.queue.mockReset();
+	state.config.browserImport = true;
 });
 
 it.each([
@@ -75,4 +79,15 @@ it.each([
 	});
 	expect(state.queue.mock.calls[0][1]).toMatchObject({ apiKeyId: 9, pace });
 	expect(state.updates).toHaveLength(moved);
+});
+
+it('moves a browser import to its next slot on an install without browser import', async () => {
+	state.config.browserImport = false;
+	const rt = {
+		isRunning: () => true,
+		periodicJobs: { start: (job: { run: () => unknown }) => job.run() }
+	};
+	await startScheduler(rt as unknown as WorkerRuntime);
+	expect(state.queue).not.toHaveBeenCalled();
+	expect(state.updates).toHaveLength(1);
 });

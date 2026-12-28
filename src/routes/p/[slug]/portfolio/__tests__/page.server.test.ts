@@ -95,7 +95,9 @@ function profile(over: Record<string, unknown> = {}) {
 }
 
 const PUBLIC = { allowed: true, statusCode: 200, accessType: 'public', versionId: 5 };
-const REFUSED = { allowed: false, statusCode: 401, message: 'nope', accessType: 'public' };
+const REFUSED = { allowed: false, statusCode: 404, message: 'Not found', accessType: 'public' };
+
+const setHeaders = vi.fn();
 
 async function run(path = '/p/alex/portfolio') {
 	try {
@@ -104,6 +106,7 @@ async function run(path = '/p/alex/portfolio') {
 			url: new URL(`https://dev.example${path}`),
 			locals: { user: null },
 			cookies: {},
+			setHeaders,
 			getClientAddress: () => '127.0.0.1'
 		});
 		return { data, status: 200 };
@@ -130,6 +133,15 @@ describe('the public page of a site with a private CV page', () => {
 		expect(json(data?.profile)).toContain('Payments rewrite');
 		expect(json(data?.profile)).not.toContain('Admin cleanup');
 		expect(json(data?.profile)).not.toContain('Cut costs 40%');
+	});
+
+	it('is for search engines when it is published, and not through a share link', async () => {
+		const noindex = { 'X-Robots-Tag': 'noindex, nofollow' };
+		await run();
+		expect(setHeaders).not.toHaveBeenCalledWith(noindex);
+		mockAccess.mockResolvedValue({ ...PUBLIC, accessType: 'token', tokenId: 3 });
+		await run('/p/alex/portfolio?t=abc');
+		expect(setHeaders).toHaveBeenCalledWith(noindex);
 	});
 
 	it('names no way to the CV page to a visitor without the key', async () => {
@@ -161,13 +173,13 @@ describe('the public page of a site with a private CV page', () => {
 	it('stays closed to a visitor with neither', async () => {
 		mockProfile.mockResolvedValue(profile({ public_portfolio_theme_id: null }));
 		mockAccess.mockResolvedValue(REFUSED);
-		expect((await run()).status).toBe(401);
+		expect((await run()).status).toBe(404);
 	});
 
 	it('does not let a key stand in for a token in the URL that was refused', async () => {
 		mockAccess.mockResolvedValue({ ...REFUSED, accessType: 'token' });
 		mockReadKey.mockResolvedValue({ token: 'abc', tokenId: 3, versionId: 77 });
-		expect((await run('/p/alex/portfolio?t=revoked')).status).toBe(401);
+		expect((await run('/p/alex/portfolio?t=revoked')).status).toBe(404);
 	});
 
 	it('takes a portfolio link in the URL as a key too, so its menu works', async () => {

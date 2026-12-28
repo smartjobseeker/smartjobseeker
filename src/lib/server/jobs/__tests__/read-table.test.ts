@@ -119,6 +119,24 @@ describe('readTable', () => {
 		await expect(readTable('jobs.xlsx', file)).rejects.toThrow(/more text than we read/);
 	});
 
+	// Skipped, its cells would come back blank and look like the file's own.
+	it.each(['xl/sharedStrings.xml', 'xl/worksheets/sheet1.xml'])(
+		'refuses an XLSX whose %s is too large to read',
+		async (large) => {
+			const parts: Record<string, string> = {
+				'xl/workbook.xml': `<workbook xmlns:r="r"><sheets><sheet name="S" r:id="rId1"/></sheets></workbook>`,
+				'xl/_rels/workbook.xml.rels': `<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>`,
+				'xl/sharedStrings.xml': `<sst><si><t>Title</t></si></sst>`,
+				'xl/worksheets/sheet1.xml': `<worksheet><sheetData><row><c t="s"><v>0</v></c></row><row><c><v>1</v></c></row></sheetData></worksheet>`
+			};
+			parts[large] += ' '.repeat(6 * 1024 * 1024);
+			const zip = new JSZip();
+			for (const [path, xml] of Object.entries(parts)) zip.file(path, xml);
+			const file = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+			await expect(readTable('jobs.xlsx', file)).rejects.toThrow(/more text than we read/);
+		}
+	);
+
 	it('refuses an XLSX that is not a ZIP', async () => {
 		await expect(readTable('jobs.xlsx', bytes('not a zip'))).rejects.toThrow(/readable \.xlsx/);
 	});

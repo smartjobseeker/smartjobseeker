@@ -99,7 +99,8 @@ export async function redeemDeviceCode(
 		return { ok: false, status: 403, error: 'This account cannot connect a device right now.' };
 	}
 
-	const created = await createDerivedKey(grant, CODE_MAX_AGE_MS);
+	// Its owner pressed Allow in the app a moment ago, so there is nothing to confirm.
+	const created = await createDerivedKey(grant, CODE_MAX_AGE_MS, { awaitsConfirmation: false });
 	if (!created) return { ok: false, status: 409, error: `This sign-in was already used. ${AGAIN}` };
 	return { ok: true, id: created.id, key: created.key, name: grant.name };
 }

@@ -49,8 +49,11 @@ vi.mock('#lib/server/profile/write-http.ts', () => ({
 vi.mock('#lib/server/billing/require-credits.ts', () => ({
 	requireCredits: (...a: unknown[]) => mockRequireCredits(...a)
 }));
-vi.mock('#lib/server/billing/require-document-quota.ts', () => ({
-	requireDocumentQuota: (...a: unknown[]) => mockRequireQuota(...a)
+vi.mock('#lib/server/documents/room.ts', () => ({
+	withDocumentRoom: async (...a: unknown[]) => {
+		await mockRequireQuota(...a.slice(0, 3));
+		return (a[3] as () => unknown)();
+	}
 }));
 vi.mock('#lib/server/documents/store.ts', () => ({
 	saveExtractedProject: (...a: unknown[]) => mockSave(...a),

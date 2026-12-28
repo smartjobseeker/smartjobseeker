@@ -5,6 +5,8 @@ import { hashToken } from './token-generator';
 
 export interface TokenValidationResult {
 	valid: boolean;
+	/** It was made for this profile, whether or not it still opens it. */
+	known?: boolean;
 	profileVersionId?: number;
 	error?: string;
 	tokenId?: number;
@@ -49,13 +51,6 @@ export async function validateToken(
 		};
 	}
 
-	if (token.status !== 'published') {
-		return {
-			valid: false,
-			error: 'Access token is no longer valid'
-		};
-	}
-
 	// Look up the profile_version to verify profile ownership
 	const profileVersion = await db.query.profile_versions.findFirst({
 		where: eq(profile_versions.id, token.profile_version),
@@ -69,9 +64,18 @@ export async function validateToken(
 		};
 	}
 
+	if (token.status !== 'published') {
+		return {
+			valid: false,
+			known: true,
+			error: 'Access token is no longer valid'
+		};
+	}
+
 	if (token.expires_at && token.expires_at < new Date()) {
 		return {
 			valid: false,
+			known: true,
 			error: 'Access token has expired'
 		};
 	}
@@ -79,6 +83,7 @@ export async function validateToken(
 	if (visitLimit && token.visit_limit !== null && token.visit_count >= token.visit_limit) {
 		return {
 			valid: false,
+			known: true,
 			error: 'Access token visit limit exceeded'
 		};
 	}

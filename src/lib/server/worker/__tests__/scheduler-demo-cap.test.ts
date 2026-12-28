@@ -38,6 +38,11 @@ vi.mock('#lib/server/db/index.ts', async () => {
 		}
 	};
 });
+// The lock and what it finds: `import-tasks/task-lock-db.test.ts`.
+vi.mock('#lib/server/import-tasks/task-lock.ts', () => ({
+	lockTask: async () => null,
+	unfinishedRuns: async () => []
+}));
 // The real one counts on the demo link: `demo/__tests__/run-cap-db.test.ts`.
 vi.mock('#lib/server/demo/run-cap.ts', () => ({
 	takeDemoRun: async () =>
@@ -52,6 +57,7 @@ vi.mock('#lib/server/account/spend-eligibility.ts', () => ({
 vi.mock('#lib/server/billing/credits.ts', () => ({
 	getBalance: async () => ({ available: 1000 })
 }));
+vi.mock('#lib/server/config.ts', () => ({ config: { browserImport: true } }));
 vi.mock('#lib/server/queue/scraper-queue.ts', () => ({
 	getActiveJobForSearch: async () => null,
 	getWaitingJobForSearch: async () => null,

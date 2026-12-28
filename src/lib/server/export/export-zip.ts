@@ -32,6 +32,14 @@ const MAX_IMPORT_DOCUMENT_BYTES = 100 * 1024 * 1024;
  */
 export const MAX_IMPORT_INFLATED_BYTES = 400 * 1024 * 1024;
 
+/**
+ * Ceiling on an import's data: `data.json`, or a JSON file on its own. Parsed,
+ * JSON can take fifteen times its size in memory, and past Node's limit that
+ * ends the process instead of throwing (SEC-008). A full account of years is a
+ * few MB.
+ */
+export const MAX_IMPORT_DATA_BYTES = 30 * 1024 * 1024;
+
 /** Ceiling on the entries an import ZIP may hold. A profile has hundreds at most. */
 export const MAX_IMPORT_ENTRIES = 20_000;
 
@@ -52,18 +60,25 @@ export class ImportArchiveTooLargeError extends Error {
  */
 function inflateWithin(limit: number) {
 	let used = 0;
-	const tooLarge = () =>
-		new ImportArchiveTooLargeError(
-			`This archive unpacks to more than ${Math.round(limit / (1024 * 1024))} MB, which is more than an import takes.`
-		);
 
-	return async function read(file: JSZip.JSZipObject): Promise<Buffer> {
+	return async function read(
+		file: JSZip.JSZipObject,
+		/** A ceiling of this entry's own, below what is left of the shared one. */
+		own = Infinity
+	): Promise<Buffer> {
+		const room = Math.min(limit - used, own);
+		const tooLarge = () =>
+			new ImportArchiveTooLargeError(
+				room === own
+					? `"${file.name}" in this archive is more than ${Math.round(own / (1024 * 1024))} MB, which is more than an import takes.`
+					: `This archive unpacks to more than ${Math.round(limit / (1024 * 1024))} MB, which is more than an import takes.`
+			);
 		const declared = declaredSize(file);
-		if (declared !== null && used + declared > limit) throw tooLarge();
+		if (declared !== null && declared > room) throw tooLarge();
 
 		let bytes: Buffer;
 		try {
-			bytes = await inflateEntry(file, limit - used);
+			bytes = await inflateEntry(file, room);
 		} catch (err) {
 			throw err instanceof InflateLimitError ? tooLarge() : err;
 		}
@@ -125,6 +140,12 @@ export async function parseExportZip(
 	templateAssets: Map<string, Buffer>;
 	libraryFiles: Map<string, Buffer>;
 	applicationFiles: Map<string, Buffer>;
+	/**
+	 * What the files above take once stored, each counted as often as the
+	 * manifest names it, since the import stores one per row. Document text is
+	 * not in it: that has a quota of its own.
+	 */
+	storedBytes: number;
 }> {
 	const zip = await JSZip.loadAsync(zipBuffer);
 	if (Object.keys(zip.files).length > MAX_IMPORT_ENTRIES) {
@@ -133,6 +154,12 @@ export async function parseExportZip(
 		);
 	}
 	const read = inflateWithin(maxInflatedBytes);
+	let storedBytes = 0;
+	const readStored = async (file: JSZip.JSZipObject) => {
+		const bytes = await read(file);
+		storedBytes += bytes.length;
+		return bytes;
+	};
 
 	// Read JSON data
 	const dataFile = zip.file('data.json');
@@ -140,7 +167,7 @@ export async function parseExportZip(
 		throw new Error('Invalid export ZIP: missing data.json');
 	}
 
-	const dataJson = (await read(dataFile)).toString('utf-8');
+	const dataJson = (await read(dataFile, MAX_IMPORT_DATA_BYTES)).toString('utf-8');
 	const data = JSON.parse(dataJson) as ExportData;
 
 	// Read media files
@@ -150,7 +177,7 @@ export async function parseExportZip(
 		for (const mediaFile of data.media_files) {
 			const file = zip.file(mediaFile.archivePath);
 			if (file) {
-				const buffer = await read(file);
+				const buffer = await readStored(file);
 				mediaFiles.set(mediaFile.path, buffer);
 			}
 		}
@@ -184,27 +211,30 @@ export async function parseExportZip(
 
 	// Read CV template assets, keyed by archive path like the document text is.
 	const templateAssets = new Map<string, Buffer>();
+	const libraryRenditions = new Set((data.media_library?.renditions ?? []).map((r) => r.id));
 
 	for (const template of data.resume_templates ?? []) {
 		for (const asset of template.assets ?? []) {
+			// Shown again through the library's own rendition, so nothing is stored.
+			if (asset.rendition && libraryRenditions.has(asset.file_id)) continue;
 			const file = zip.file(asset.archivePath);
 			if (file) {
-				templateAssets.set(asset.archivePath, await read(file));
+				templateAssets.set(asset.archivePath, await readStored(file));
 			}
 		}
 	}
 
-	// Read the media library's files, by the archive paths its rows name.
+	// Read the media library's originals, by the archive paths its rows name. The
+	// renditions beside them are drawn again (import-media-library.ts).
 	const libraryFiles = new Map<string, Buffer>();
 	const library = data.media_library;
 	if (library) {
-		const paths = [
-			...(library.items ?? []).map((item) => item.archivePath),
-			...(library.renditions ?? []).map((r) => r.archivePath)
-		].filter((path): path is string => typeof path === 'string' && path.length > 0);
+		const paths = (library.items ?? [])
+			.map((item) => item.archivePath)
+			.filter((path) => typeof path === 'string' && path.length > 0);
 		for (const path of paths) {
 			const file = zip.file(path);
-			if (file) libraryFiles.set(path, await read(file));
+			if (file) libraryFiles.set(path, await readStored(file));
 		}
 	}
 
@@ -222,9 +252,17 @@ export async function parseExportZip(
 		for (const path of paths) {
 			if (typeof path !== 'string' || !path.startsWith('applications/')) continue;
 			const file = zip.file(path);
-			if (file) applicationFiles.set(path, await read(file));
+			if (file) applicationFiles.set(path, await readStored(file));
 		}
 	}
 
-	return { data, mediaFiles, documentTexts, templateAssets, libraryFiles, applicationFiles };
+	return {
+		data,
+		mediaFiles,
+		documentTexts,
+		templateAssets,
+		libraryFiles,
+		applicationFiles,
+		storedBytes
+	};
 }

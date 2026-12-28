@@ -4,7 +4,7 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import { getEnv } from '#lib/tools/get-env.ts';
 import { createRateLimitResponse, webhookRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 import { routeInboundEmail } from '#lib/server/email/inbound-router.ts';
-import { loggedRecipient } from '#lib/server/email/logged-recipient.ts';
+import { loggedRecipient, loggedSender } from '#lib/server/email/logged-recipient.ts';
 import { normalizeHeaders } from '#lib/server/email/headers.ts';
 import { db } from '#lib/server/db/index.ts';
 import { inbound_emails } from '#lib/server/db/schema.ts';
@@ -254,7 +254,7 @@ export const POST: RequestHandler = async (event) => {
 		// Who to and who from. Not the subject: a sign-in code is as often there
 		// as in the body.
 		console.log(
-			`[email/inbound] Received email to=${loggedRecipient(recipient)} from=${fromAddress}`
+			`[email/inbound] Received email to=${loggedRecipient(recipient)} from=${loggedSender(fromAddress)}`
 		);
 
 		// Route the email based on recipient address

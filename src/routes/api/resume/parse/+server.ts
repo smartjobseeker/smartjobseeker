@@ -15,6 +15,7 @@ import {
 	parseResumeWithLLM,
 	validateJsonResume
 } from '#lib/server/resume/index.ts';
+import { cvUploadTitle } from '#lib/server/resume/source-cv.ts';
 import { uploadFile } from '#lib/server/files.ts';
 import { logImportEvent } from '#lib/server/import-log.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
@@ -111,7 +112,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const uploadResult = await uploadFile({
 			filename: file.name,
 			buffer,
-			title: `CV Upload - ${user.email || user.id}`,
+			title: cvUploadTitle(user),
 			description: 'CV/Resume uploaded during profile import'
 		});
 		fileId = uploadResult.id;

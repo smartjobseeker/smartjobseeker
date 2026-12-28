@@ -40,15 +40,42 @@ export function isAdminArea(path: string): boolean {
 }
 
 /**
- * Whether a request writes under the app's signed-in pages: a form action or
- * an endpoint in the `(app)` group, with a method that is not a read.
+ * Whether the route is one of the app's signed-in pages, or an endpoint beside
+ * them: anything in the `(app)` group.
  *
  * Read off the route id like the gates above, so it is the code about to run
  * that decides, not the spelling of the URL. The pages an account is sent to
  * when it is shut out (`/suspended`, `/deletion-pending`, `/signup/pending`)
- * are in the `(auth)` group, so their own forms stay open.
+ * are in the `(auth)` group, so they and their own forms stay open.
  */
-export function isAppWrite(routeId: string | null, method: string): boolean {
-	if (!routeId || !(routeId === '/(app)' || routeId.startsWith('/(app)/'))) return false;
-	return !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
+export function isAppRoute(routeId: string | null): boolean {
+	return routeId === '/(app)' || !!routeId?.startsWith('/(app)/');
+}
+
+/** Whether a method only reads. */
+export function isRead(method: string): boolean {
+	return ['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
+}
+
+/**
+ * The endpoints outside `/api/ai/` where a press of a button calls a model,
+ * which share its rate limit (SEC-010). Left out are the ones the app itself
+ * calls many times in a row: a list of pasted postings is read one request at a
+ * time, and uploads have a quota of their own (`consumeUploadQuota`).
+ */
+export const MODEL_ROUTES = [
+	'/api/ai',
+	'/api/translations/auto',
+	'/api/resume/reparse',
+	'/api/jobs/[id]/match-explanation',
+	'/api/project-suggestions',
+	'/api/project-interview',
+	'/api/project-repo/[kind]/[id]/import',
+	'/api/project-sources/[kind]/[id]/from-record',
+	'/api/profile/[id]/documents/[docId]/reparse'
+];
+
+/** Whether a request to this path may call a model, on the account's credits. */
+export function callsModel(path: string, method: string): boolean {
+	return !isRead(method) && MODEL_ROUTES.some((r) => path === r || path.startsWith(`${r}/`));
 }
