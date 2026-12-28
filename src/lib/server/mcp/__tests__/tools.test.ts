@@ -610,7 +610,7 @@ describe('rules every tool of a kind shares', () => {
 });
 
 describe('the version verbs', () => {
-	const kinds = ['letter', 'question', 'story', 'cheat_sheet'] as const;
+	const kinds = ['letter', 'question', 'story', 'cheat_sheet', 'post'] as const;
 
 	it('can all be reached by an id', () => {
 		// Asserted here rather than at module load, where a throw would take the
@@ -655,7 +655,7 @@ describe('the version verbs', () => {
 });
 
 describe('the commit verbs', () => {
-	const kinds = ['letter', 'question', 'story', 'cheat_sheet'] as const;
+	const kinds = ['letter', 'question', 'story', 'cheat_sheet', 'post'] as const;
 
 	it('can all be reached by an id', () => {
 		// Same assertion the version verbs get, and needed for the same reason: a

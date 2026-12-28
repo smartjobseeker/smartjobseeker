@@ -24,7 +24,7 @@ vi.mock('#lib/server/db/index.ts', () => ({
 }));
 
 vi.mock('drizzle-orm', () => ({
-	eq: vi.fn((_col: unknown, val: unknown) => val)
+	eq: vi.fn((col: unknown, val: unknown) => [col, val])
 }));
 
 vi.mock('#lib/server/db/schema.ts', () => ({
@@ -121,10 +121,8 @@ describe('getProfileSkills', () => {
 	it('queries with correct profile filter', async () => {
 		mockWhere.mockResolvedValueOnce([]);
 		await getProfileSkills(42);
-		expect(mockSelect).toHaveBeenCalled();
-		expect(mockFrom).toHaveBeenCalled();
-		expect(mockInnerJoin).toHaveBeenCalled();
-		expect(mockWhere).toHaveBeenCalled();
+		expect(mockWhere).toHaveBeenCalledWith(['tech_skill_categories.profile_id', 42]);
+		expect(mockLanguageWhere).toHaveBeenCalledWith(['languages.profile_id', 42]);
 	});
 });
 

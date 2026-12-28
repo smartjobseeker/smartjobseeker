@@ -14,8 +14,8 @@ vi.mock('#lib/server/db/index.ts', () => ({
 			job_matches: { findFirst: mockFindFirst }
 		}
 	},
-	eq: vi.fn(),
-	and: vi.fn()
+	eq: vi.fn((col: unknown, val: unknown) => [col, val]),
+	and: vi.fn((...args: unknown[]) => args)
 }));
 
 vi.mock('#lib/server/db/schema.ts', () => ({
@@ -81,6 +81,13 @@ describe('needsRematching', () => {
 	it('queries with correct profile and job IDs', async () => {
 		mockFindFirst.mockResolvedValueOnce(null);
 		await needsRematching(42, 99, { date_updated: null });
-		expect(mockFindFirst).toHaveBeenCalledOnce();
+		expect(mockFindFirst).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({
+				where: [
+					['profile_id', 42],
+					['job_id', 99]
+				]
+			})
+		);
 	});
 });

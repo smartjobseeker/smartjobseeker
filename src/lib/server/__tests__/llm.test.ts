@@ -23,12 +23,14 @@ vi.mock('../config', () => ({
 
 // Create hoisted mocks for LangChain
 const {
+	mockGroqOptions,
 	mockInvoke,
 	mockWithStructuredOutput,
 	mockGeminiInvoke,
 	mockGeminiWithStructuredOutput,
 	mockGeminiStructuredInvoke
 } = vi.hoisted(() => ({
+	mockGroqOptions: vi.fn(),
 	mockInvoke: vi.fn(),
 	mockWithStructuredOutput: vi.fn(),
 	mockGeminiInvoke: vi.fn(),
@@ -54,7 +56,9 @@ vi.mock('@langchain/google-genai', () => ({
 // Mock LangChain Groq
 vi.mock('@langchain/groq', () => ({
 	ChatGroq: class ChatGroq {
-		constructor() {}
+		constructor(options: unknown) {
+			mockGroqOptions(options);
+		}
 		async invoke(messages: unknown) {
 			return mockInvoke(messages);
 		}
@@ -269,8 +273,8 @@ describe('generateChatCompletion', () => {
 			temperature: 0.5
 		});
 
-		expect(mockInvoke).toHaveBeenCalledWith(
-			expect.arrayContaining([expect.objectContaining({ content: 'Test' })])
+		expect(mockGroqOptions).toHaveBeenCalledWith(
+			expect.objectContaining({ model: 'custom-model', maxTokens: 1024, temperature: 0.5 })
 		);
 	});
 

@@ -126,14 +126,12 @@ describe('PlatformCombobox', () => {
 		const { input } = setup(16);
 		await fireEvent.focus(input);
 		await fireEvent.input(input, { target: { value: 'e' } });
+		expect(optionNames()[1]).toMatch(/^Indeed/);
 		await fireEvent.keyDown(input, { key: 'ArrowDown' });
 		await fireEvent.keyDown(input, { key: 'Enter' });
 
 		expect(input.getAttribute('aria-expanded')).toBe('false');
-		// Whatever it landed on, it committed a real platform rather than the
-		// create row, which is what a keyboard user expects from the second item.
-		expect(input.value).not.toBe('A site we don’t have yet');
-		expect(input.value.length).toBeGreaterThan(0);
+		expect(input.value).toBe('Indeed');
 	});
 
 	test('ArrowUp from the top reaches the create row in one press', async () => {
