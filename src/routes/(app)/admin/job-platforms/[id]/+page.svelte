@@ -332,8 +332,8 @@
 			<div>
 				<h3 class="text-sm font-medium text-[var(--dash-text)]">Discovery</h3>
 				<p class="mt-1 text-xs text-[var(--dash-text-secondary)]">
-					Discovery auto-detects this platform's search URL template + filter parameters by probing
-					the search form and clicking each filter option. Start runs on the discovery page.
+					Check whether the site asks for a sign-in and which filters it has, or test its search
+					form.
 				</p>
 				{#if data.discoveryRuns.length > 0}
 					{@const lastRun = data.discoveryRuns[0]}

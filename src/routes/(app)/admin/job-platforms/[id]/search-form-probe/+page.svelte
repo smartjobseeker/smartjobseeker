@@ -1,5 +1,6 @@
 <script lang="ts">
-	import type { PageData } from './$types';
+	import type { ActionData, PageData } from './$types';
+	import type { RunKind } from '#lib/job-platforms/site-check.ts';
 	import { resolve } from '$app/paths';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -20,7 +21,7 @@
 	import SearchFormProbeRunCard from '../../components/SearchFormProbeRunCard.svelte';
 	import BrowserViewModal from '../../components/BrowserViewModal.svelte';
 
-	let { data }: { data: PageData } = $props();
+	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	type DiscoveryRun = (typeof data.runs)[number];
 
@@ -102,7 +103,7 @@
 		if (featuredPollTimer) clearInterval(featuredPollTimer);
 	});
 
-	async function startDiscovery() {
+	async function start(kind: RunKind) {
 		if (!canStart) return;
 		starting = true;
 		startError = null;
@@ -112,6 +113,7 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					platform_id: data.platform.id,
+					kind,
 					sjsbrowser_api_key_id: selectedDeviceId ? Number(selectedDeviceId) : null
 				})
 			});
@@ -192,7 +194,7 @@
 
 	function statusSubtext(run: DiscoveryRun | null): string {
 		if (!run) {
-			return 'No runs yet — start a discovery.';
+			return 'Nothing was run on this site yet.';
 		}
 		const when = new Date(run.started_at).toLocaleString();
 		if (run.status === 'queued') return `Run #${run.id} · waiting for worker since ${when}`;
@@ -240,9 +242,9 @@
 			{data.platform.name} discovery
 		</h1>
 		<p class="text-sm text-[var(--dash-text-secondary)]">
-			Run discovery to auto-detect this platform's search URL template + filter parameters.
-			Discovery probes the search form and filter widgets. On a site that is signed in to first,
-			sign in on the device before you start one.
+			Check the site opens its search page and reads it: whether it asks for a sign-in, and which of
+			our filters it has. Nothing is filled in. Test the form fills in a fixed search and sends it.
+			On a site that is signed in to first, sign in on the device before you test the form.
 		</p>
 	</div>
 
@@ -314,17 +316,30 @@
 				{:else if !isActive}
 					<button
 						type="button"
-						onclick={startDiscovery}
+						onclick={() => start('form_test')}
+						disabled={!canStart}
+						class="inline-flex items-center gap-1.5 rounded border border-[var(--dash-border)] px-3 py-2 text-sm hover:bg-[var(--dash-bg)] disabled:opacity-60"
+					>
+						Test the form
+					</button>
+					<button
+						type="button"
+						onclick={() => start('site_check')}
 						disabled={!canStart}
 						class="inline-flex items-center gap-1.5 rounded bg-[var(--dash-primary)] px-4 py-2 text-sm text-white hover:bg-[var(--dash-primary-hover)] disabled:opacity-60"
 					>
 						<FontAwesomeIcon icon={faPlay} class="h-3.5 w-3.5" />
-						{starting ? 'Queuing…' : featuredRun ? 'Start new run' : 'Start discovery'}
+						{starting ? 'Queuing…' : 'Check the site'}
 					</button>
 				{/if}
 			</div>
 		</div>
 
+		{#if form?.error}
+			<p class="text-xs text-red-600 dark:text-red-400">{form.error}</p>
+		{:else if form?.saved}
+			<p class="text-xs text-green-600 dark:text-green-400">Saved.</p>
+		{/if}
 		{#if startError}
 			<p class="text-xs text-red-600 dark:text-red-400">{startError}</p>
 		{/if}
@@ -405,6 +420,9 @@
 								<div class="min-w-0 flex-1">
 									<div class="flex flex-wrap items-baseline gap-2">
 										<span class="font-mono text-sm text-[var(--dash-text)]">Run #{run.id}</span>
+										<span class="text-xs text-[var(--dash-text-secondary)]">
+											{run.kind === 'site_check' ? 'site check' : 'form test'}
+										</span>
 										<span class="text-xs text-[var(--dash-text-muted)]">
 											{new Date(run.started_at).toLocaleString()}
 										</span>
@@ -428,7 +446,15 @@
 						</button>
 						{#if expanded}
 							<div class="border-t border-[var(--dash-border)] px-4 pt-2 pb-4">
-								<SearchFormProbeRunCard initialRun={run} hideBrowserView={true} {deviceLabel} />
+								<!-- Again when it ends: the card starts from the run it was given. -->
+								{#key run.status}
+									<SearchFormProbeRunCard
+										initialRun={run}
+										hideBrowserView={true}
+										site={data.platform}
+										{deviceLabel}
+									/>
+								{/key}
 								<p class="mt-3 text-xs text-[var(--dash-text-muted)]">
 									<a
 										href={resolve('/(app)/admin/job-platforms/search-form-probe/[id]', {

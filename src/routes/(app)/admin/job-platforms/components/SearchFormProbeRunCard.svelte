@@ -21,6 +21,8 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faCheck, faCopy, faDesktop } from '@fortawesome/free-solid-svg-icons';
 	import BrowserViewModal from './BrowserViewModal.svelte';
+	import SiteCheckResult from './SiteCheckResult.svelte';
+	import type { SiteCheck, SiteSettings } from '#lib/job-platforms/site-check.ts';
 
 	type DiscoveryRun = {
 		id: number;
@@ -42,6 +44,7 @@
 			results_map?: unknown;
 			configure_warnings?: string[];
 			notes?: string[];
+			site_check?: SiteCheck;
 		} | null;
 		applied_at: Date | string | null;
 		applied_platform_id: number | null;
@@ -62,10 +65,18 @@
 		 *  discovery page, where the status box at the top owns the button so we
 		 *  don't show two of them for the latest run. */
 		hideBrowserView?: boolean;
+		/** The site's settings, where a check of it can be saved. */
+		site?: SiteSettings;
 		deviceLabel: (apiKeyId: number | null) => string | null;
 	}
 
-	let { initialRun, initialLogs = [], hideBrowserView = false, deviceLabel }: Props = $props();
+	let {
+		initialRun,
+		initialLogs = [],
+		hideBrowserView = false,
+		site,
+		deviceLabel
+	}: Props = $props();
 
 	// The card owns the run from here: polling replaces it, and the initial*
 	// props are only where it starts.
@@ -281,6 +292,10 @@
 						</dd>
 					{/if}
 				</dl>
+
+				{#if findings.site_check}
+					<SiteCheckResult check={findings.site_check} runId={run.id} {site} />
+				{/if}
 
 				{#if (findings.configure_warnings?.length ?? 0) > 0}
 					<div class="border-t border-[var(--dash-border)] pt-2">

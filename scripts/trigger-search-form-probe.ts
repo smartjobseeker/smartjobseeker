@@ -7,6 +7,7 @@
  * Usage (from cloud/):
  *   npm run trigger-search-form-probe -- <platform-id>
  *   npm run trigger-search-form-probe -- <platform-id> --device <api-key-id>
+ *   npm run trigger-search-form-probe -- <platform-id> --check    # only read the page
  *
  * Skips ownership and credit checks — do not expose this on a public host.
  */
@@ -62,25 +63,29 @@ async function main() {
 		process.exit(1);
 	}
 	let deviceLabel: string | null = null;
+	// A run on a device is somebody's; without an earlier run, its owner's.
+	let startedBy = previousRun?.triggered_by_user_id ?? null;
 	if (deviceId !== null) {
 		const dev = await db.query.api_keys.findFirst({
 			where: eq(api_keys.id, deviceId),
-			columns: { id: true, name: true }
+			columns: { id: true, name: true, user_id: true }
 		});
 		if (!dev) {
 			console.error(`Device ${deviceId} not found`);
 			process.exit(1);
 		}
 		deviceLabel = dev.name;
+		startedBy ??= dev.user_id;
 	}
 
 	const [run] = await db
 		.insert(search_form_probe_runs)
 		.values({
 			platform_id: platform.id,
+			kind: process.argv.includes('--check') ? 'site_check' : 'form_test',
 			target_url: platform.url,
 			status: 'queued',
-			triggered_by_user_id: previousRun?.triggered_by_user_id ?? null,
+			triggered_by_user_id: startedBy,
 			sjsbrowser_api_key_id: deviceId
 		})
 		.returning();
@@ -88,7 +93,7 @@ async function main() {
 	const job = await addSearchFormProbeJob({
 		discoveryRunId: run.id,
 		targetUrl: platform.url,
-		triggeredByUserId: previousRun?.triggered_by_user_id ?? 'trigger-discover'
+		triggeredByUserId: startedBy ?? 'trigger-discover'
 	});
 
 	await db

@@ -14,6 +14,8 @@ import { desc, eq } from 'drizzle-orm';
 import { job_platforms, search_form_probe_runs } from '#lib/server/db/schema.ts';
 import { requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { addSearchFormProbeJob } from '#lib/server/queue/search-form-probe-queue.ts';
+import { isRunKind } from '#lib/job-platforms/site-check.ts';
+import { isPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
 
 function requireAdmin(locals: App.Locals) {
@@ -39,7 +41,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	const body = (await request.json()) as {
 		platform_id?: number;
 		sjsbrowser_api_key_id?: number | null;
+		kind?: unknown;
 	};
+	const kind = body.kind ?? 'form_test';
+	if (!isRunKind(kind)) throw error(400, 'Unknown kind of run');
 	const platformId = Number(body.platform_id);
 	if (!Number.isInteger(platformId) || platformId <= 0) {
 		throw error(400, 'platform_id is required');
@@ -47,7 +52,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 
 	const platform = await db.query.job_platforms.findFirst({
 		where: eq(job_platforms.id, platformId),
-		columns: { id: true, url: true, name: true }
+		columns: { id: true, url: true, name: true, search_page_url: true }
 	});
 	if (!platform) throw error(404, 'Platform not found');
 	if (!platform.url) throw error(400, 'Platform has no base URL');
@@ -59,6 +64,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	}
 	if (!['http:', 'https:'].includes(parsed.protocol)) {
 		throw error(400, 'Platform URL must be http(s)');
+	}
+
+	if (kind === 'site_check' && !isPublicHttpUrl(platform.search_page_url || platform.url)) {
+		throw error(400, 'The search page is not a public address');
 	}
 
 	const deviceId = body.sjsbrowser_api_key_id ?? null;
@@ -76,6 +85,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		.insert(search_form_probe_runs)
 		.values({
 			platform_id: platform.id,
+			kind,
 			target_url: parsed.toString(),
 			status: 'queued',
 			triggered_by_user_id: user.id,
