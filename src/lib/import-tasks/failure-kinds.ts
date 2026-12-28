@@ -86,7 +86,12 @@ export const FAILURE_KINDS = [
 	 *  last because kinds are append-only. Before it, these runs were
 	 *  `auth_unknown` and the notification said the cause could not be read
 	 *  from the page. */
-	'auth_password'
+	'auth_password',
+	/** The task has search words and the site shows no box to type them in
+	 *  (Wellfound once signed in: a role to pick and a "Filters" panel). Not
+	 *  `interaction_failed`: nothing went wrong that a second try could get
+	 *  right, and the way out is a task without search words. */
+	'no_search_box'
 ] as const;
 
 export type FailureKind = (typeof FAILURE_KINDS)[number];

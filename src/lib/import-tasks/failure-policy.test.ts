@@ -283,6 +283,7 @@ describe('decideAuthBlockRemedy', () => {
 			'platform_unreachable',
 			'automation_error',
 			'interaction_failed',
+			'no_search_box',
 			'timeout',
 			'browser_disconnected',
 			'access_denied',
