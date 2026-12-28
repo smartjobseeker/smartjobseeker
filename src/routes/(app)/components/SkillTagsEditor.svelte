@@ -322,6 +322,11 @@
 		pushEditHistory();
 	}
 
+	/** A skill just added has no name yet: the popup's first job is to get one. */
+	function focusWhenNew(input: HTMLInputElement) {
+		if (editingIsNew) input.focus();
+	}
+
 	function addSkill() {
 		skills = [...skills, { name: '' }];
 		editingIndex = skills.length - 1;
@@ -593,6 +598,7 @@
 								type="text"
 								bind:value={skills[index].name}
 								placeholder="Skill name"
+								{@attach focusWhenNew}
 								class="w-full rounded border border-[var(--dash-border)] bg-transparent px-2 py-1.5 text-sm text-[var(--dash-text)] focus:ring-1 focus:ring-[var(--dash-primary)] focus:outline-none"
 								onkeydown={(e) => {
 									if (e.key === 'Enter') confirmEditing();
