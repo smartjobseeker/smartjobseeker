@@ -5,7 +5,7 @@
  * Allows the dashboard to show progress and results for each job.
  */
 
-import { and, dbDirect as db, eq, inArray, ne } from '#lib/server/db/index.ts';
+import { and, dbDirect as db, eq, inArray, isNull, ne } from '#lib/server/db/index.ts';
 import { search_task_run_items } from '#lib/server/db/schema.ts';
 
 /** What a run item starts from: a job seen on a results page, before it is opened. */
@@ -47,22 +47,50 @@ export async function insertRunItems(
 }
 
 /**
+ * The item of this attempt at `position`. A run that is tried again numbers its
+ * items from 1 once more, and a completed one is what an earlier attempt brought
+ * in: that stays as it is.
+ */
+const openItem = (runId: number, position: number) =>
+	and(
+		eq(search_task_run_items.run_id, runId),
+		eq(search_task_run_items.position, position),
+		ne(search_task_run_items.status, 'completed')
+	);
+
+/**
  * Update an item's status to "processing"
  */
 export async function markItemProcessing(runId: number, position: number): Promise<void> {
 	await db
 		.update(search_task_run_items)
 		.set({ status: 'processing' })
-		.where(
-			and(eq(search_task_run_items.run_id, runId), eq(search_task_run_items.position, position))
-		);
+		.where(openItem(runId, position));
 }
 
 /** On an item that was skipped because the profile already had its job. */
 export const ALREADY_IMPORTED = 'Already imported';
 
+/** Whether this run brought the job in itself, so has it on its list already. */
+async function broughtIn(runId: number, jobId: number): Promise<boolean> {
+	const [item] = await db
+		.select({ id: search_task_run_items.id })
+		.from(search_task_run_items)
+		.where(
+			and(
+				eq(search_task_run_items.run_id, runId),
+				eq(search_task_run_items.job_id, jobId),
+				eq(search_task_run_items.status, 'completed'),
+				isNull(search_task_run_items.status_message)
+			)
+		)
+		.limit(1);
+	return item !== undefined;
+}
+
 /**
- * Update an item as successfully completed
+ * Update an item as successfully completed. One that is `alreadyHad` because this
+ * run brought it in, before it was tried again, is not listed a second time.
  */
 export async function markItemCompleted(
 	runId: number,
@@ -72,6 +100,10 @@ export async function markItemCompleted(
 	/** Skipped because the profile has the job from before: not charged (cloud run-charge.ts). */
 	{ alreadyHad = false }: { alreadyHad?: boolean } = {}
 ): Promise<void> {
+	if (alreadyHad && (await broughtIn(runId, jobId))) {
+		await db.delete(search_task_run_items).where(openItem(runId, position));
+		return;
+	}
 	await db
 		.update(search_task_run_items)
 		.set({
@@ -81,15 +113,7 @@ export async function markItemCompleted(
 			status_message: alreadyHad ? ALREADY_IMPORTED : null,
 			processed_at: new Date()
 		})
-		.where(
-			and(
-				eq(search_task_run_items.run_id, runId),
-				eq(search_task_run_items.position, position),
-				// A run that is tried again meets the jobs it brought in itself: those
-				// stay on record as brought in.
-				alreadyHad ? ne(search_task_run_items.status, 'completed') : undefined
-			)
-		);
+		.where(openItem(runId, position));
 }
 
 /**
@@ -111,9 +135,7 @@ export async function markItemSkipped(
 			...(sourceUrl ? { source_url: sourceUrl.slice(0, 2048) } : {}),
 			processed_at: new Date()
 		})
-		.where(
-			and(eq(search_task_run_items.run_id, runId), eq(search_task_run_items.position, position))
-		);
+		.where(openItem(runId, position));
 }
 
 /**
@@ -134,9 +156,7 @@ export async function markItemError(
 			...(sourceUrl ? { source_url: sourceUrl.slice(0, 2048) } : {}),
 			processed_at: new Date()
 		})
-		.where(
-			and(eq(search_task_run_items.run_id, runId), eq(search_task_run_items.position, position))
-		);
+		.where(openItem(runId, position));
 }
 
 /**
