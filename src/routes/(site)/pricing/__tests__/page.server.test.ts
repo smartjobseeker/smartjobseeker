@@ -28,7 +28,17 @@ vi.mock('#lib/server/auth/registration.ts', () => ({ registrationOpen: () => tru
 
 import { load } from '../+page.server.ts';
 
-const page = async () => (await load({ locals: {} } as never))!;
+interface Pricing {
+	plans: {
+		id: string;
+		priceMonthly: number;
+		available: boolean;
+		limits: { extraCredits: boolean };
+	}[];
+	extraUsageFromEuro: number | null;
+	costExamples: { label: string; euros: number }[];
+}
+const page = async () => (await load({ locals: {} } as never)) as Pricing;
 
 beforeEach(() => {
 	stripe.price = null;
