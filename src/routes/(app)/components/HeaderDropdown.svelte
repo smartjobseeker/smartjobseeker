@@ -9,9 +9,11 @@
 		children: Snippet;
 		width?: string;
 		onopen?: () => void;
+		/** What the button opens, for a screen reader: the trigger is often only an icon. */
+		label?: string;
 	}
 
-	let { trigger, children, width = 'w-64', onopen }: Props = $props();
+	let { trigger, children, width = 'w-64', onopen, label }: Props = $props();
 	let isOpen = $state(false);
 
 	// Close on navigation
@@ -41,7 +43,7 @@
 </script>
 
 <div class="relative">
-	<button type="button" onclick={toggle}>
+	<button type="button" onclick={toggle} aria-label={label} aria-expanded={isOpen}>
 		{@render trigger({ isOpen })}
 	</button>
 

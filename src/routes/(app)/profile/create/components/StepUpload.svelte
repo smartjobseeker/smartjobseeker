@@ -297,6 +297,7 @@
 				id="file-input"
 				type="file"
 				name="file"
+				aria-label="Choose a CV or resume file"
 				accept=".pdf,.docx,.json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/html,application/json"
 				onchange={handleFileSelect}
 				class="absolute inset-0 h-full w-full cursor-pointer opacity-0"

@@ -41,6 +41,7 @@
 			href={resolve('home')}
 			onclick={handleLogoClick}
 			class="flex shrink-0 items-center gap-3 px-4 lg:w-60"
+			aria-label="Smart Job Seeker, home"
 		>
 			<svg
 				class="h-7 w-7 text-[var(--dash-chrome-text)]"
