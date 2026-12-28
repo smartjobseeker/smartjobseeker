@@ -159,14 +159,19 @@ async function printVersion(
 		return false;
 	}
 
+	const byId = async () => [...(await versionAnonymity(profileId))];
+	const versionId = (await byId()).find(([, v]) => v.slug === versionSlug)?.[0];
+
 	const context = await launchBrowser({ headless: true, owner: profile.user_id });
 	// From here on it reads what it prints, so a change after this needs a new one.
 	started();
 
 	try {
+		const version = (await byId()).find(([id]) => id === versionId)?.[1];
+		if (versionId !== undefined && version?.slug !== versionSlug) {
+			throw new Error(`"${versionSlug}" was changed while its PDFs waited for a browser`);
+		}
 		// An anonymous document's file name is the first thing its reader sees of it.
-		const [versionId, version] =
-			[...(await versionAnonymity(profileId))].find(([, v]) => v.slug === versionSlug) ?? [];
 		const anonymous = version?.anonymous ?? false;
 
 		const page = await context.newPage();

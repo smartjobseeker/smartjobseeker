@@ -90,15 +90,43 @@ describe('generateVersionPdfs', () => {
 		['made anonymous', { slug: 'frontend', anonymous: true }],
 		['renamed and made anonymous', { slug: 'blind', anonymous: true }]
 	])('stores nothing once the version was %s meanwhile', async (_, now) => {
-		mocks.versions = [{ slug: 'frontend', anonymous: false }, now];
+		const then = { slug: 'frontend', anonymous: false };
+		mocks.versions = [then, then, now];
 		await expect(generateVersionPdfs(12, 'frontend')).rejects.toThrow('was changed');
 		expect(mocks.store).not.toHaveBeenCalled();
+	});
+
+	it('prints nothing of a version that was renamed while it waited for a browser', async () => {
+		mocks.versions = [
+			{ slug: 'frontend', anonymous: false },
+			{ slug: 'blind', anonymous: true }
+		];
+		await expect(generateVersionPdfs(12, 'frontend')).rejects.toThrow('was changed');
+		expect(mocks.store).not.toHaveBeenCalled();
+		expect(mocks.close).toHaveBeenCalledOnce();
+	});
+
+	it('names the file by what the version is once it prints', async () => {
+		mocks.versions = [
+			{ slug: 'frontend', anonymous: false },
+			{ slug: 'frontend', anonymous: true }
+		];
+		await generateVersionPdfs(12, 'frontend');
+		expect(mocks.store.mock.calls[0][0].filename).not.toContain('Alex');
 	});
 
 	it('looks and stores while the versions are held', async () => {
 		mocks.store.mockImplementation(async () => mocks.order.push('store'));
 		await generateVersionPdfs(12, 'frontend');
-		expect(mocks.order.slice(0, 6)).toEqual(['read', 'begin', 'share', 'read', 'store', 'commit']);
+		expect(mocks.order.slice(0, 7)).toEqual([
+			'read',
+			'read',
+			'begin',
+			'share',
+			'read',
+			'store',
+			'commit'
+		]);
 	});
 });
 
