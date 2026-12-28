@@ -3,33 +3,7 @@
  */
 
 import type { CheerioAPI } from 'cheerio';
-import type { Element } from 'domhandler';
 import { loadHtml } from './load';
-
-/**
- * Extract all links matching a pattern from HTML
- * @param html HTML content to extract links from
- * @param pattern Optional regex pattern to filter links
- * @returns Array of URLs found in the HTML
- */
-export function extractLinks(html: string, pattern?: RegExp): string[] {
-	const links: string[] = [];
-	const $ = loadHtml(html);
-
-	$('a[href]').each((_: number, elem: Element) => {
-		const url = $(elem).attr('href');
-
-		if (!url) return;
-
-		if (pattern && !pattern.test(url)) return;
-
-		if (!links.includes(url)) {
-			links.push(url);
-		}
-	});
-
-	return links;
-}
 
 /**
  * Extract source URL from HTML meta tags and structured data.

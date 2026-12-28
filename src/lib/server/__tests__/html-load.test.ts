@@ -3,7 +3,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ParentNode } from 'domhandler';
 import { htmlToText } from '../ats/html-text';
-import { extractLinks } from '../html/extract';
 import { loadHtml, MAX_HTML_DEPTH } from '../html/load';
 import { stripHtmlForLlm } from '../html/strip';
 import { htmlToText as jsonLdText } from '../jobs/json-ld-postings';
@@ -57,7 +56,6 @@ describe('what reads a page', () => {
 			expect(stripHtmlForLlm(html)).toContain('the job');
 			expect(htmlToText(html)).toContain('the job');
 			expect(jsonLdText(html)).toContain('the job');
-			expect(extractLinks(html)).toEqual([]);
 		});
 	}
 });
