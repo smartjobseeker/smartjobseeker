@@ -249,7 +249,7 @@ async function main(): Promise<void> {
 	if (!FULL) {
 		// The full run prints a CV, which is the same machinery and more.
 		await check('page to PDF', async () => {
-			const context = await launchBrowser({ headless: true });
+			const context = await launchBrowser({ headless: true, owner: 'check-release' });
 			try {
 				const page = await context.newPage();
 				await page.goto(`${APP}/terms`, { waitUntil: 'load', timeout: 30_000 });
