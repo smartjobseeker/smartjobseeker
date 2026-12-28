@@ -39,8 +39,6 @@ export const PUBLIC_API_ROUTES = [
 	// it to dev: each provider's signature when its key is configured, the shared
 	// broadcast secret for a relayed copy.
 	'/api/email/inbound',
-	// A Bearer DEBUG_API_KEY; 503 when none is configured.
-	'/api/debug',
 	// Stripe's signature, checked by cloud's billing overlay; the OSS stub is a 404.
 	'/api/webhooks/stripe',
 	// Uptime monitors. No caller to authenticate: it answers three booleans

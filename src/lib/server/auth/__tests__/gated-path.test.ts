@@ -45,7 +45,7 @@ describe('gatedPath', () => {
 	});
 
 	it('keeps a public API route public by its route id', () => {
-		expect(isPublicApiRoute(gatedPath('/api/debug/run/[id]/screenshots/[file]', '/x'))).toBe(true);
+		expect(isPublicApiRoute(gatedPath('/api/oauth/token', '/x'))).toBe(true);
 		expect(isPublicApiRoute(gatedPath('/api/health', '/x'))).toBe(true);
 		expect(isPublicApiRoute(gatedPath('/api/contacts/[id]', '/x'))).toBe(false);
 	});
