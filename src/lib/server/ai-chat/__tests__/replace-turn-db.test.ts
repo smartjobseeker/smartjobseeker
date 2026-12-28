@@ -345,6 +345,24 @@ describeDb('a changed message sent again', () => {
 		}
 	);
 
+	it('keeps an own letter that has the date of the version before it, when the turn fails', async () => {
+		answer.value = null;
+		const id = await make('letter', 'My own.');
+		await version('letter', id, null, 'ai_advice', 1);
+		const draft = await version('letter', id, 'The draft.', 'ai_generation', 2);
+		const own = await version('letter', id, 'My own.', 'manual_edit', null);
+		await client.query(`UPDATE letter_versions SET date_created = '2026-01-02' WHERE letter = $1`, [
+			id
+		]);
+		await sendAgain('letter', id, draft, own);
+		expect(await text('letter', id)).toBe('My own.');
+		expect((await trail('letter', id)).map((v) => v.content)).toEqual([
+			null,
+			'The draft.',
+			'My own.'
+		]);
+	});
+
 	it('keeps the text in use of a cheat sheet on an application, which a new one waits beside', async () => {
 		answer.value = NEW_TEXT;
 		const id = await make('letter', 'The draft.');
