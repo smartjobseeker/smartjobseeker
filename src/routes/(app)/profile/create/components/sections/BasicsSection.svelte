@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faChevronDown, faChevronUp, faUser } from '@fortawesome/free-solid-svg-icons';
 	import type { ResumeBasics } from '#lib/server/resume/types.ts';
@@ -13,6 +14,14 @@
 	const uid = $props.id();
 
 	let isExpanded = $state(true);
+	let nameInput = $state<HTMLInputElement>();
+
+	/** Opens the section and puts the cursor in Full Name, for a profile created without one. */
+	export async function focusName() {
+		isExpanded = true;
+		await tick();
+		nameInput?.focus();
+	}
 </script>
 
 <Card class="overflow-hidden">
@@ -45,6 +54,7 @@
 					<input
 						id="{uid}-name"
 						type="text"
+						bind:this={nameInput}
 						bind:value={basics.name}
 						class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 					/>

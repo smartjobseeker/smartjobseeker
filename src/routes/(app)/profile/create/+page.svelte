@@ -1,13 +1,14 @@
 <script lang="ts">
-	import type { ActionData } from './$types';
+	import type { ActionData, PageData } from './$types';
 	import type { ResumeData } from '#lib/server/resume/types.ts';
 	import { faUser } from '@fortawesome/free-solid-svg-icons';
 	import SectionHeader from '../components/SectionHeader.svelte';
 
 	import StepUpload from './components/StepUpload.svelte';
 	import StepReview from './components/StepReview.svelte';
+	import { manualStart } from './lib/manual-start';
 
-	let { form }: { form: ActionData } = $props();
+	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	// Wizard state
 	let showReview = $state(false);
@@ -22,7 +23,7 @@
 	let error = $derived<string | null>(form?.error || null);
 
 	function handleSkipToManual() {
-		parsedData = { basics: { name: '' } };
+		parsedData = manualStart(data.user);
 		reviewSource = 'manual';
 		showReview = true;
 		error = null;

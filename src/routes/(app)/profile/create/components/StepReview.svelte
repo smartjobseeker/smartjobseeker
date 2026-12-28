@@ -63,8 +63,12 @@
 		references: editableData.references.length
 	});
 
-	// Validation
+	// Validation. The name message waits for a try: shown from the start, it read
+	// as an error on a form nobody had touched yet.
 	let isValid = $derived(editableData.basics?.name?.trim().length > 0);
+	let tried = $state(false);
+	// A CV read without a name lands here too, with Full Name far above the button.
+	let basicsSection = $state<ReturnType<typeof BasicsSection>>();
 </script>
 
 <div class="space-y-4">
@@ -141,7 +145,7 @@
 	{/if}
 
 	<!-- Editable sections -->
-	<BasicsSection bind:basics={editableData.basics} />
+	<BasicsSection bind:this={basicsSection} bind:basics={editableData.basics} />
 	<WorkSection bind:work={editableData.work} />
 	<EducationSection bind:education={editableData.education} />
 	<SkillsSection bind:skills={editableData.skills} />
@@ -153,7 +157,13 @@
 	<form
 		method="POST"
 		action="?/create"
-		use:enhance={({ formData }) => {
+		use:enhance={({ formData, cancel }) => {
+			tried = true;
+			if (!isValid) {
+				cancel();
+				basicsSection?.focusName();
+				return;
+			}
 			formData.set('data', JSON.stringify($state.snapshot(editableData)));
 			onLoadingChange(true);
 			return async ({ result, update }) => {
@@ -173,8 +183,9 @@
 			<input type="hidden" name="fileId" value={fileId} />
 		{/if}
 
-		{#if !isValid}
+		{#if tried && !isValid}
 			<div
+				role="alert"
 				class="mb-4 rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-4"
 			>
 				<p class="text-sm text-[var(--dash-error)]">Please enter a name to continue.</p>
@@ -193,7 +204,7 @@
 
 			<button
 				type="submit"
-				disabled={!isValid || isLoading}
+				disabled={isLoading}
 				class="flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
 			>
 				{#if isLoading}
