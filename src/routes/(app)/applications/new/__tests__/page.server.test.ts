@@ -65,7 +65,13 @@ vi.mock('#lib/server/db/index.ts', () => {
 		},
 		insert: (table: { __table?: string } | undefined) => mockInsert(table)
 	};
-	return { db: handle, dbDirect: handle, queryRaw: vi.fn(), sql: vi.fn() };
+	return {
+		db: handle,
+		dbDirect: handle,
+		inDirectTransaction: (work: () => Promise<unknown>) => work(),
+		queryRaw: vi.fn(),
+		sql: vi.fn()
+	};
 });
 
 vi.mock('drizzle-orm', () => ({

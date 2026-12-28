@@ -37,7 +37,11 @@ vi.mock('#lib/server/db/index.ts', () => {
 			});
 		}
 	});
-	return { db: { insert }, dbDirect: { insert } };
+	return {
+		db: { insert },
+		dbDirect: { insert },
+		inDirectTransaction: (work: () => Promise<unknown>) => work()
+	};
 });
 
 const mockTriggerMatch = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
