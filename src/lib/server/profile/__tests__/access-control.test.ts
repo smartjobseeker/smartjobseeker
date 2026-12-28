@@ -114,7 +114,8 @@ describe('checkProfileAccess', () => {
 		mockValidateToken.mockResolvedValueOnce({
 			valid: true,
 			profileVersionId: 15,
-			tokenId: 99
+			tokenId: 99,
+			format: 'cv'
 		});
 		const result = await checkProfileAccess(
 			opts({
@@ -157,7 +158,8 @@ describe('checkProfileAccess', () => {
 		mockValidateToken.mockResolvedValueOnce({
 			valid: true,
 			profileVersionId: 15,
-			tokenId: 99
+			tokenId: 99,
+			format: 'cv'
 		});
 		const result = await checkProfileAccess(
 			opts({
@@ -203,6 +205,59 @@ describe('checkProfileAccess', () => {
 			})
 		);
 		expect(result.message).toBe('Invalid or expired access token');
+	});
+
+	// A link opens the document it was made for and no other (SEC-030)
+	it.each([
+		['resume', 'cv'],
+		['cv', 'resume'],
+		['portfolio', 'resume'],
+		['portfolio', 'cv'],
+		['resume', 'portfolio'],
+		['cv', 'portfolio']
+	] as const)('answers a %s link on the %s like a link nobody made', async (format, routeType) => {
+		mockValidateToken.mockResolvedValueOnce({
+			valid: true,
+			profileVersionId: 15,
+			tokenId: 99,
+			format
+		});
+		expect(await checkProfileAccess(opts({ token: 'a-link', routeType }))).toMatchObject({
+			allowed: false,
+			statusCode: 404,
+			message: 'Not found'
+		});
+	});
+
+	it.each(['resume', 'cv', 'portfolio'] as const)(
+		'opens the %s with a link made for it',
+		async (routeType) => {
+			mockValidateToken.mockResolvedValueOnce({
+				valid: true,
+				profileVersionId: 15,
+				tokenId: 99,
+				format: routeType
+			});
+			expect(await checkProfileAccess(opts({ token: 'a-link', routeType }))).toMatchObject({
+				allowed: true,
+				accessType: 'token',
+				versionId: 15,
+				tokenFormat: routeType
+			});
+		}
+	);
+
+	it('does not open the CV for a resume link while the CV is published either', async () => {
+		mockValidateToken.mockResolvedValueOnce({
+			valid: true,
+			profileVersionId: 15,
+			tokenId: 99,
+			format: 'resume'
+		});
+		const result = await checkProfileAccess(
+			opts({ profile: { ...baseProfile, public_cv_version_id: 10 }, token: 'a-link' })
+		);
+		expect(result).toMatchObject({ allowed: false, statusCode: 404 });
 	});
 
 	it('answers a token that is not this profile’s like a profile that does not exist', async () => {

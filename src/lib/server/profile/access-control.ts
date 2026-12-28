@@ -102,7 +102,12 @@ export async function checkProfileAccess(
 	if (token) {
 		const validationResult = await validateToken(token, profile.id);
 
-		if (validationResult.valid) {
+		// A link opens the document it was made for, and its PDF, not every
+		// document of its version: a link made for the resume used to open the
+		// CV too, with its CV-only rows and the references, and the portfolio
+		// with them (SEC-030). One made for another document is answered like
+		// a link nobody made.
+		if (validationResult.valid && validationResult.format === routeType) {
 			return {
 				allowed: true,
 				statusCode: 200,
@@ -116,7 +121,7 @@ export async function checkProfileAccess(
 		}
 
 		// A link made for this profile that has run out says so to whoever has it.
-		if (validationResult.known) {
+		if (!validationResult.valid && validationResult.known) {
 			return {
 				allowed: false,
 				statusCode: 401,
