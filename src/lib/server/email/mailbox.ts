@@ -5,6 +5,7 @@
  * `name+tag@` arrives at `name@`, so one mailbox has any number of addresses.
  * An allowance or a limit per address is then none at all (SEC-024, SEC-025).
  */
+import { z } from 'zod';
 
 /** Providers that ignore more than a tag, each with the names it goes by. */
 const PROVIDERS: { domains: string[]; ignored: RegExp }[] = [
@@ -80,9 +81,26 @@ const PUBLIC_PROVIDERS = new Set(
 	uol.com.br bol.com.br terra.com.br rediffmail.com
 	qq.com foxmail.com 163.com 126.com sina.com naver.com daum.net hanmail.net`.split(/\s+/)
 );
-/** Those with a name per country: `hotmail.co.uk`, `live.nl`, `yahoo.fr`. */
-const PER_COUNTRY = /^(?:outlook|hotmail|live|yahoo|ymail)\.(?:com?\.)?[a-z]{2}$/;
-
-export function isPublicMailProvider(domain: string): boolean {
-	return PUBLIC_PROVIDERS.has(domain) || PER_COUNTRY.test(domain);
+/**
+ * Those with a name per country, each written out: a pattern would also take
+ * the names under other countries, which are anybody's to register.
+ */
+const PER_COUNTRY: Record<string, string> = {
+	hotmail: 'at be ca ch co.jp co.uk com.ar com.br de dk es fi fr gr it nl no se',
+	live: 'at be ca cl co.uk co.za com.ar com.au com.mx com.pt de dk fr ie it jp nl no se',
+	outlook:
+		'at be cl co.id co.il co.th com.ar com.au com.br com.gr com.tr com.vn cz de dk es fr hu ie in it jp kr pt sa sk',
+	yahoo:
+		'at be ca ch co.id co.in co.jp co.nz co.uk co.za com.ar com.au com.br com.hk com.mx com.my com.ph com.sg com.tr com.tw com.vn de dk es fr gr ie in it nl no pl ro se'
+};
+for (const [name, countries] of Object.entries(PER_COUNTRY)) {
+	for (const country of countries.split(' ')) PUBLIC_PROVIDERS.add(`${name}.${country}`);
 }
+
+export const isPublicMailProvider = (domain: string): boolean => PUBLIC_PROVIDERS.has(domain);
+
+/**
+ * One plain address, as better-auth reads one. What a request calls an address
+ * may be a list of them, or a letter: check before looking it up or mailing it.
+ */
+export const isAddress = (value: unknown): value is string => z.email().safeParse(value).success;

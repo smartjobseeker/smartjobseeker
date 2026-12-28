@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isPublicMailProvider, mailboxOf, registeredDomain, sameProviderDomains } from '../mailbox';
+import {
+	isAddress,
+	isPublicMailProvider,
+	mailboxOf,
+	registeredDomain,
+	sameProviderDomains
+} from '../mailbox';
 
 describe('mailboxOf', () => {
 	it.each([
@@ -29,6 +35,23 @@ describe('mailboxOf', () => {
 	});
 });
 
+describe('isAddress', () => {
+	it('takes one plain address and nothing around it', () => {
+		expect(isAddress('alex+jobs@acme.io')).toBe(true);
+		for (const other of [
+			'alex+, sam@evil.io, x@acme.io',
+			'alex+<b>hi</b>@acme.io',
+			'Alex <alex@acme.io>',
+			'alex@acme.io\nBcc: sam@evil.io',
+			'alex',
+			7,
+			null
+		]) {
+			expect(isAddress(other)).toBe(false);
+		}
+	});
+});
+
 describe('registeredDomain', () => {
 	it.each([
 		['a@acme.io', 'acme.io'],
@@ -52,7 +75,7 @@ describe('isPublicMailProvider', () => {
 		'knows %s',
 		(domain) => expect(isPublicMailProvider(domain)).toBe(true)
 	);
-	it.each(['acme.io', 'gmail.acme.io', 'yahoo.acme.io', 'live.example', ''])(
+	it.each(['acme.io', 'gmail.acme.io', 'yahoo.acme.io', 'live.zz', 'hotmail.co.zz', ''])(
 		'does not take %s for one',
 		(domain) => expect(isPublicMailProvider(domain)).toBe(false)
 	);

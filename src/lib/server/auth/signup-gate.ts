@@ -19,9 +19,15 @@ import { isDisposableEmail } from '#lib/server/auth/disposable-email.ts';
 import { accountAtMailbox } from '#lib/server/auth/account-at-mailbox.ts';
 import { accountExistsMail } from '#lib/server/auth/account-emails.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
-import { isPublicMailProvider, mailboxOf, registeredDomain } from '#lib/server/email/mailbox.ts';
+import {
+	isAddress,
+	isPublicMailProvider,
+	mailboxOf,
+	registeredDomain
+} from '#lib/server/email/mailbox.ts';
 import { termsVersion } from '#lib/server/legal/texts.ts';
 import {
+	domainMoveRateLimiter,
 	emailChangeRateLimiter,
 	passwordTryRateLimiter,
 	signupDomainRateLimiter,
@@ -124,7 +130,11 @@ export async function guardSignup(ctx: SignupGateContext): Promise<void> {
 	// After the captcha, so that a script cannot use up a domain's number for
 	// the people on it. An address that has an account counts like any other, or
 	// the answer would tell the two apart (SEC-036).
-	if (typeof ctx.body?.email === 'string') await countForDomain(ctx.body.email);
+	// An address that is none is better-auth's to refuse.
+	if (isAddress(ctx.body?.email)) {
+		const message = await domainRefusal(ctx.body.email);
+		if (message) throw new APIError('TOO_MANY_REQUESTS', { message });
+	}
 }
 
 /**
@@ -136,11 +146,6 @@ export async function domainRefusal(address: string): Promise<string | null> {
 	if (!domain || isPublicMailProvider(domain)) return null;
 	if (await signupDomainRateLimiter.consumeKey(domain)) return null;
 	return `Many accounts were made with ${domain} addresses today. Please try again tomorrow, or use another address.`;
-}
-
-async function countForDomain(address: string): Promise<void> {
-	const message = await domainRefusal(address);
-	if (message) throw new APIError('TOO_MANY_REQUESTS', { message });
 }
 
 /**
@@ -207,8 +212,14 @@ export async function movesToTakenMailbox(
 	userId: string
 ): Promise<boolean> {
 	const newEmail = ctx.body?.newEmail;
-	if (typeof newEmail !== 'string') return false;
-	await countForDomain(newEmail);
+	// This runs before the endpoint has looked at it, which refuses anything else.
+	if (!isAddress(newEmail)) return false;
+	// Once a day for an account on a domain, or one account could use up the
+	// number of everybody there.
+	if (await domainMoveRateLimiter.consumeKey(`${userId}:${registeredDomain(newEmail)}`)) {
+		const message = await domainRefusal(newEmail);
+		if (message) throw new APIError('TOO_MANY_REQUESTS', { message });
+	}
 	const holder = await accountAtMailbox(newEmail, userId);
 	if (holder) tellMailbox(holder, newEmail);
 	return !!holder;

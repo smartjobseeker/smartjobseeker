@@ -138,7 +138,19 @@ describe('a new account from a device invite', () => {
 	it('refuses a mail domain that had its accounts for today', async () => {
 		mockDomain.mockResolvedValue('Many accounts were made with acme.io addresses today.');
 		expect(await submit()).toMatchObject({ status: 429 });
-		expect(mockClaim).not.toHaveBeenCalled();
+		expect(mockCreate).not.toHaveBeenCalled();
+		expect(putBack).toHaveBeenCalledTimes(1);
+	});
+
+	it('counts nothing for a domain when no account comes of it', async () => {
+		mockClaim.mockResolvedValue(null);
+		await submit();
+		expect(mockDomain).not.toHaveBeenCalled();
+	});
+
+	it('takes one plain address, not a list of them', async () => {
+		expect(await submit({ email: 'alex+, sam@acme.io' })).toMatchObject({ status: 400 });
+		expect(mockMailbox).not.toHaveBeenCalled();
 	});
 });
 

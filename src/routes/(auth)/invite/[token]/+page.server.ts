@@ -9,6 +9,7 @@ import {
 } from '#lib/server/device-shares.ts';
 import { createOrLinkAccount } from '#lib/server/auth/invite-account.ts';
 import { isDisposableEmail } from '#lib/server/auth/disposable-email.ts';
+import { isAddress } from '#lib/server/email/mailbox.ts';
 import { claimMailbox, domainRefusal } from '#lib/server/auth/signup-gate.ts';
 import { registrationOpen } from '#lib/server/auth/registration.ts';
 import { inviteSignupRateLimiter } from '#lib/server/middleware/rate-limit.ts';
@@ -60,7 +61,7 @@ export const actions: Actions = {
 		const password = formData.get('password') as string;
 		const confirmPassword = formData.get('confirm_password') as string;
 
-		if (!email || !email.includes('@')) {
+		if (!isAddress(email)) {
 			return fail(400, { error: 'A valid email is required' });
 		}
 		if (!password || password.length < 8) {
@@ -104,8 +105,6 @@ export const actions: Actions = {
 		// Nor a second account for one mailbox, or more a day than a mail domain
 		// has: any account can mint invites, so this would be the way around both
 		// (SEC-025).
-		const crowded = await domainRefusal(email);
-		if (crowded) return fail(429, { error: crowded });
 		const mailbox = await claimMailbox(email);
 		if (!mailbox.free) {
 			return fail(400, {
@@ -121,6 +120,13 @@ export const actions: Actions = {
 		const claimed = await claimDeviceInvite(token);
 		if (!claimed) {
 			return fail(400, { error: 'This invite link is invalid or has expired.' });
+		}
+		// Counted last, so that a try that makes nothing takes no place of a
+		// colleague's.
+		const crowded = await domainRefusal(email);
+		if (crowded) {
+			await claimed.putBack();
+			return fail(429, { error: crowded });
 		}
 
 		let userId: string;

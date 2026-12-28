@@ -371,6 +371,16 @@ export const signupDomainRateLimiter = new RateLimiter({
 });
 
 /**
+ * Whether an account's move to a mail domain was counted above today, keyed on
+ * the two: asking again brings that domain no other account.
+ */
+export const domainMoveRateLimiter = new RateLimiter({
+	name: 'domain_move',
+	maxTokens: 1,
+	refillRate: 1 / 86400
+});
+
+/**
  * Accounts being made for one mailbox, keyed on it. Whether it has one already
  * is a look in the database, which two requests at the same moment both pass.
  */

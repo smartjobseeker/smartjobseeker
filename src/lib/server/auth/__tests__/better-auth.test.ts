@@ -16,7 +16,8 @@ const mocks = vi.hoisted(() => ({
 	allow: vi.fn(),
 	allowTry: vi.fn(),
 	allowDomain: vi.fn(),
-	allowMailbox: vi.fn()
+	allowMailbox: vi.fn(),
+	firstMove: vi.fn()
 }));
 
 vi.mock('better-auth/adapters/drizzle', async () => {
@@ -44,6 +45,7 @@ vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	emailChangeRateLimiter: { consumeKey: mocks.allow },
 	passwordTryRateLimiter: { consumeKey: mocks.allowTry },
 	signupDomainRateLimiter: { consumeKey: mocks.allowDomain },
+	domainMoveRateLimiter: { consumeKey: mocks.firstMove },
 	signupMailboxRateLimiter: { consumeKey: mocks.allowMailbox }
 }));
 vi.mock('#lib/server/auth/account-at-mailbox.ts', async () => {
@@ -111,6 +113,7 @@ beforeEach(() => {
 	mocks.allowTry.mockReset().mockResolvedValue(true);
 	mocks.allowDomain.mockReset().mockResolvedValue(true);
 	mocks.allowMailbox.mockReset().mockResolvedValue(true);
+	mocks.firstMove.mockReset().mockResolvedValue(true);
 });
 
 describe('changing the address of an account', () => {
@@ -259,6 +262,33 @@ describe('one account per mailbox', () => {
 		);
 		expect(res.status).toBe(429);
 		expect(mocks.allowDomain).toHaveBeenLastCalledWith('another.io');
+	});
+
+	it('counts a move once a day, so that one account cannot use up a domain', async () => {
+		const cookie = await signedIn();
+		mocks.allowDomain.mockClear();
+		mocks.firstMove.mockResolvedValue(false);
+		const res = await post(
+			'/change-email',
+			{ newEmail: 'one@another.io', currentPassword: PASSWORD },
+			{ cookie }
+		);
+		expect(res.status).toBe(200);
+		expect(mocks.firstMove).toHaveBeenCalledWith(`${mocks.store.users[0].id}:another.io`);
+		expect(mocks.allowDomain).not.toHaveBeenCalled();
+	});
+
+	it('mails nobody for an address that is really a list, or a letter', async () => {
+		await signUp('sam@acme.io');
+		const cookie = await signedIn();
+		mocks.sendEmail.mockClear();
+		const res = await post(
+			'/change-email',
+			{ newEmail: 'sam+, one@another.io, Look here@acme.io', currentPassword: PASSWORD },
+			{ cookie }
+		);
+		expect(res.status).toBe(400);
+		expect(mocks.sendEmail).not.toHaveBeenCalled();
 	});
 });
 
