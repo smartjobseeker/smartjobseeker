@@ -295,6 +295,24 @@ describeDb('a changed message sent again', () => {
 		]);
 	});
 
+	it.each(WITHOUT_MARKS)(
+		'goes on from an own text on a %s with an older one, and keeps it',
+		async (kind) => {
+			answer.value = NEW_TEXT;
+			const id = await make(kind, 'My own.');
+			await version(kind, id, 'The first.', 'ai_generation', 1);
+			const second = await version(kind, id, 'The second.', 'ai_revision', 2);
+			const last = await version(kind, id, 'My own.', 'manual_edit', null);
+			await sendAgain(kind, id, second, last);
+			expect(asked.mock.calls[0][0]).toContain('My own.');
+			expect((await trail(kind, id)).map((v) => v.source).sort()).toEqual([
+				'ai_generation',
+				'ai_revision',
+				'manual_edit'
+			]);
+		}
+	);
+
 	it.each(ALL)('keeps whose text it was on a %s that a review repeated', async (kind) => {
 		const id = await make(kind, 'The draft.');
 		await version(kind, id, null, 'ai_advice', 1);
