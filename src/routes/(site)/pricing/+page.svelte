@@ -21,7 +21,8 @@
 
 	// The plan people land on. With four plans the third is the intended
 	// default; with one (the self-hosted OSS build) there is nothing to feature.
-	const featured = $derived(data.plans.length > 2 ? data.plans[2].id : null);
+	const featured = $derived(data.plans[2]?.available ? data.plans[2].id : null);
+	const allAvailable = $derived(data.plans.every((plan) => plan.available));
 
 	// Where a plan's button leads. Signed in it is an upgrade; signed out it is
 	// the funnel's entry: the signup form when registration is open.
@@ -43,6 +44,11 @@
 				Every plan includes the whole product: profiles, tailored CVs, application tracking,
 				interview prep. What differs is how much AI work you can put through it each month.
 			</p>
+			{#if !allAvailable}
+				<p class="mx-auto mt-4 max-w-2xl font-medium">
+					Paid plans aren't for sale yet. Until they are, everybody starts on the free plan.
+				</p>
+			{/if}
 		</header>
 
 		<div
@@ -93,16 +99,22 @@
 						</div>
 					{/if}
 
-					<a
-						href={resolve(next)}
-						onclick={() => track('pricing_plan_clicked', { plan: plan.id, next })}
-						class="mt-6 inline-flex justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-colors"
-						style={plan.id === featured
-							? 'background-color: var(--dash-primary); color: white;'
-							: 'border: 1px solid var(--dash-border); color: var(--dash-text);'}
-					>
-						{data.signedIn ? 'Choose plan' : data.registrationOpen ? 'Create account' : 'Sign in'}
-					</a>
+					{#if plan.available}
+						<a
+							href={resolve(next)}
+							onclick={() => track('pricing_plan_clicked', { plan: plan.id, next })}
+							class="mt-6 inline-flex justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-colors"
+							style={plan.id === featured
+								? 'background-color: var(--dash-primary); color: white;'
+								: 'border: 1px solid var(--dash-border); color: var(--dash-text);'}
+						>
+							{data.signedIn ? 'Choose plan' : data.registrationOpen ? 'Create account' : 'Sign in'}
+						</a>
+					{:else}
+						<p class="mt-6 py-2 text-center text-sm text-[var(--dash-text-secondary)]">
+							Not for sale yet
+						</p>
+					{/if}
 				</div>
 			{/each}
 		</div>
