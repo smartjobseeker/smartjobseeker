@@ -19,7 +19,9 @@ describe('renderGuideHtml', () => {
 });
 
 describe('links between guide pages', () => {
-	const ids = new Map(
+	// Keyed by string: a link's target is whatever the markdown says, and a
+	// slug that is no page should fail the check, not the type.
+	const ids = new Map<string, Set<string>>(
 		guideSections.map((s) => [
 			s.slug,
 			new Set([...renderGuideHtml(s.markdown).matchAll(/ id="([^"]+)"/g)].map((m) => m[1]))

@@ -96,7 +96,13 @@ describe('TranslatableField multiline', () => {
 
 describe('TranslatableField label', () => {
 	test('names the text box, in one line and in many', () => {
-		render(TranslatableField, { ...FIELD, field: 'location', multiline: false, label: 'Location' });
+		render(TranslatableField, {
+			...FIELD,
+			field: 'location',
+			value: 'Remote',
+			multiline: false,
+			label: 'Location'
+		});
 		expect(screen.getByRole('textbox', { name: 'Location' })).toBeTruthy();
 	});
 
