@@ -279,7 +279,8 @@ describe('parseJobDescription: the level a title names', () => {
 		['Lead JavaScript/ TypeScript Developer', ['mid'], ['lead']],
 		['Sr. Software Engineer', null, ['senior']],
 		['Senior/Lead Backend Engineer', ['mid'], ['senior', 'lead']],
-		['Medior/Senior Developer', ['mid'], ['mid', 'senior']]
+		['Medior/Senior Developer', ['mid'], ['mid', 'senior']],
+		['Junior/Senior Developer', ['junior'], ['junior', 'senior']]
 	])('%s, read as %j, is %j', async (title, read, expected) => {
 		expect(await levels(title, read)).toEqual(expected);
 	});
@@ -290,7 +291,11 @@ describe('parseJobDescription: the level a title names', () => {
 		['Full-Stack Engineer', ['mid']],
 		['Lead Generation Specialist', ['junior']],
 		['Senior Living Caregiver', ['entry']],
-		['Leadership Coach', null]
+		['Leadership Coach', null],
+		['Lead Development Representative', ['mid']],
+		['Trainee Team Lead Support', ['entry']],
+		['Internship, Senior Management Office', ['internship']],
+		['Graduate Engineer (reports to Senior Engineer)', ['entry']]
 	])('%s keeps %j', async (title, read) => {
 		expect(await levels(title, read)).toEqual(read);
 	});
