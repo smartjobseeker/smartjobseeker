@@ -55,6 +55,10 @@ export interface CreditBalance {
 	/** The most one day may use; 0 means no daily limit. */
 	dailyLimit: number;
 	dayEnd: Date;
+	/** Credits of failed calls since 00:00 UTC, which cost nothing. */
+	failedToday: number;
+	/** The most failed calls may count in one day; 0 means no limit. */
+	failedLimit: number;
 }
 
 /**
@@ -81,7 +85,9 @@ export async function getBalance(_userId: string): Promise<CreditBalance> {
 		periodEnd,
 		usedToday: 0,
 		dailyLimit: 0,
-		dayEnd: periodEnd
+		dayEnd: periodEnd,
+		failedToday: 0,
+		failedLimit: 0
 	};
 }
 
@@ -102,6 +108,11 @@ export async function chargeCredits(
 	_description?: string,
 	_metadata?: Record<string, unknown>
 ): Promise<void> {
+	// No-op: no credit tracking in OSS
+}
+
+/** Count failed model calls against a daily limit — no-op in OSS. */
+export async function countFailedCredits(_userId: string, _amount: number): Promise<void> {
 	// No-op: no credit tracking in OSS
 }
 

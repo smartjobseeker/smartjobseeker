@@ -1,7 +1,8 @@
 /**
  * The attempts a provider billed and that gave no usable answer, from the call to the
- * account that pays for them (SEC-010). A provider that is down bills nothing, and
- * nobody is charged for that.
+ * account they count for (SEC-010). They cost it no credits: they count against its
+ * daily limit for failed calls. A provider that is down bills nothing, and nothing is
+ * counted for that.
  *
  * The model and the ledger are mocks; the retries, the fallback and the credit
  * arithmetic are the real ones.
@@ -23,7 +24,11 @@ vi.mock('#lib/server/config.ts', () => ({
 	}
 }));
 
-const { invoke, chargeCredits } = vi.hoisted(() => ({ invoke: vi.fn(), chargeCredits: vi.fn() }));
+const { invoke, chargeCredits, countFailedCredits } = vi.hoisted(() => ({
+	invoke: vi.fn(),
+	chargeCredits: vi.fn(),
+	countFailedCredits: vi.fn()
+}));
 
 vi.mock('@langchain/google-genai', () => ({
 	ChatGoogleGenerativeAI: class ChatGoogleGenerativeAI {
@@ -40,7 +45,8 @@ vi.mock('../spend-limit.js', async (importOriginal) => ({
 }));
 vi.mock('#lib/server/billing/credits.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/billing/credits.ts')>()),
-	chargeCredits
+	chargeCredits,
+	countFailedCredits
 }));
 
 import { generateChatCompletionCharged } from '../charged';
@@ -66,53 +72,46 @@ const call = (userId: string | null = 'alex') =>
 	});
 
 const charges = () =>
-	chargeCredits.mock.calls.map(([userId, credits, operation, description, metadata]) => ({
-		userId,
-		credits,
-		operation,
-		description,
-		failed: (metadata as { failed?: boolean }).failed ?? false
-	}));
+	chargeCredits.mock.calls.map(([userId, credits, operation]) => ({ userId, credits, operation }));
+const counted = () =>
+	countFailedCredits.mock.calls.map(([userId, credits]) => ({ userId, credits }));
 
 beforeEach(() => {
 	invoke.mockReset();
 	chargeCredits.mockReset().mockResolvedValue(undefined);
+	countFailedCredits.mockReset().mockResolvedValue(undefined);
 });
 
 describe('a call that comes to nothing', () => {
-	it('is charged for what the provider billed', async () => {
+	it('counts what the provider billed against the daily limit, and charges nothing', async () => {
 		invoke.mockImplementation(async () => useless());
 		await expect(call()).rejects.toThrow();
 
-		expect(charges()).toEqual(
-			Array(invoke.mock.calls.length).fill({
-				userId: 'alex',
-				credits: expect.any(Number),
-				operation: 'ai_generation',
-				description: 'translate_fields, failed attempt (12000 tokens)',
-				failed: true
-			})
+		expect(counted()).toEqual(
+			Array(invoke.mock.calls.length).fill({ userId: 'alex', credits: expect.any(Number) })
 		);
-		expect(charges()[0].credits).toBeGreaterThan(0);
+		expect(counted()[0].credits).toBeGreaterThan(0);
+		expect(chargeCredits).not.toHaveBeenCalled();
 	});
 
-	it('costs nothing when the provider is down', async () => {
+	it('counts nothing when the provider is down', async () => {
 		invoke.mockRejectedValue(outage());
 		await expect(call()).rejects.toThrow();
 		expect(invoke.mock.calls.length).toBeGreaterThan(1);
+		expect(countFailedCredits).not.toHaveBeenCalled();
 		expect(chargeCredits).not.toHaveBeenCalled();
 	});
 
-	it('charges nobody when the call was made for nobody', async () => {
+	it('counts for nobody when the call was made for nobody', async () => {
 		invoke.mockImplementation(async () => useless());
 		await expect(call(null)).rejects.toThrow();
-		expect(chargeCredits).not.toHaveBeenCalled();
+		expect(countFailedCredits).not.toHaveBeenCalled();
 	});
 
-	it('still ends in its own error when the charge fails', async () => {
+	it('still ends in its own error when the count fails', async () => {
 		invoke.mockImplementation(async () => useless());
-		chargeCredits.mockRejectedValue(new Error('database is down'));
-		await expect(call()).rejects.not.toThrow('database is down');
+		countFailedCredits.mockRejectedValue(new Error('redis is down'));
+		await expect(call()).rejects.not.toThrow('redis is down');
 	});
 });
 
@@ -120,14 +119,17 @@ describe('a call that is answered at last', () => {
 	it('pays for the answer alone after an outage', async () => {
 		invoke.mockRejectedValueOnce(outage()).mockResolvedValue(billed('An answer.'));
 		expect(await call()).toBe('An answer.');
-		expect(charges().map((c) => c.failed)).toEqual([false]);
+		expect(charges()).toEqual([
+			{ userId: 'alex', credits: expect.any(Number), operation: 'ai_generation' }
+		]);
+		expect(countFailedCredits).not.toHaveBeenCalled();
 	});
 });
 
 describe('a structured answer', () => {
-	it('is charged for each draw, the echoed schema and the answer after it', async () => {
+	it('counts each useless draw, the echoed schema before the answer', async () => {
 		const { generateChatCompletionTracked } = await import('../langchain');
-		const { chargeFailedAttempts, failedAttemptsOf } = await import('../failed-attempts');
+		const { countFailedAttempts, failedAttemptsOf } = await import('../failed-attempts');
 		const { z } = await import('zod');
 		invoke
 			.mockResolvedValueOnce(billed('{"cause":"string"}'))
@@ -148,7 +150,8 @@ describe('a structured answer', () => {
 				usage: expect.objectContaining({ totalTokens: 12000 })
 			}
 		]);
-		expect(await chargeFailedAttempts('alex', result, 'cause')).toBeGreaterThan(0);
-		expect(charges().map((c) => c.failed)).toEqual([true]);
+		expect(await countFailedAttempts('alex', result, 'cause')).toBeGreaterThan(0);
+		expect(counted()).toHaveLength(1);
+		expect(chargeCredits).not.toHaveBeenCalled();
 	});
 });

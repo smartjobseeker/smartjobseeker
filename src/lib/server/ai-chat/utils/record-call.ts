@@ -14,7 +14,7 @@ import { promptFingerprint } from '../prompt-fingerprint';
 import { tokensToCost } from '#lib/server/billing/credits.ts';
 import { estimateProviderCostUsd } from '#lib/server/billing/provider-costs.ts';
 import { withCreditHold } from '#lib/server/llm/credit-hold.ts';
-import { chargeFailedAttempts } from '#lib/server/llm/failed-attempts.ts';
+import { countFailedAttempts } from '#lib/server/llm/failed-attempts.ts';
 import { recordedTraceId } from '#lib/server/monitoring/telemetry.ts';
 import { withoutQuotedAnswer } from '#lib/server/monitoring/quoted-answers.ts';
 import type { RetrievalRecord } from '#lib/server/documents/retrieval-record.ts';
@@ -160,17 +160,16 @@ async function recordChargedCall(
 		completionResult = await opts.call();
 	} catch (error) {
 		// The provider bills a failed call like a successful one, and the row is
-		// the one place left that can say what it cost.
+		// the one place left that can say what it used. The account pays nothing
+		// for it; it counts against its daily limit for failed calls.
 		const usage = (error as { usage?: TokenUsage } | null)?.usage;
-		const failedCredits = await chargeFailedAttempts(payer, error, promptKey, {
-			aiChatId: aiChat.id
-		});
+		await countFailedAttempts(payer, error, promptKey);
 		await db
 			.update(ai_chats)
 			.set({
 				error: error instanceof Error ? error.message : 'Unknown error',
 				duration_ms: Math.round(performance.now() - callStarted),
-				credits_charged: failedCredits || null,
+				credits_charged: null,
 				...(usage
 					? {
 							input_tokens: usage.inputTokens,
@@ -214,9 +213,7 @@ async function recordChargedCall(
 			? tokensToCost(usage.totalTokens, ranOn.provider, ranOn.model)
 			: 0;
 
-	const failedCredits = await chargeFailedAttempts(payer, completionResult, promptKey, {
-		aiChatId: aiChat.id
-	});
+	await countFailedAttempts(payer, completionResult, promptKey);
 
 	await db
 		.update(ai_chats)
@@ -230,7 +227,7 @@ async function recordChargedCall(
 			cached_input_tokens: usage?.cachedInputTokens ?? null,
 			reasoning_tokens: usage?.reasoningTokens ?? null,
 			duration_ms: durationMs,
-			credits_charged: creditsCost + failedCredits || null,
+			credits_charged: creditsCost || null,
 			observation_id: completionResult.observationId ?? null
 		})
 		.where(eq(ai_chats.id, aiChat.id));
