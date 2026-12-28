@@ -108,8 +108,10 @@
 
 	function handleExport() {
 		exporting = true;
-		return async ({ update }: { update: () => Promise<void> }) => {
-			await update();
+		return async ({ update }: { update: (options?: { reset?: boolean }) => Promise<void> }) => {
+			// A reset unticks what goes into the archive, and the next export
+			// would leave it out.
+			await update({ reset: false });
 			exporting = false;
 		};
 	}
