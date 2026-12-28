@@ -40,9 +40,9 @@ export interface SjsBrowserDevice {
 	 */
 	imageVersion?: string;
 	/**
-	 * Nobody but its owner is given the browser: the desktop app, or an older
-	 * image, can't keep pages out of the owner's network and people out of each
-	 * other's profiles.
+	 * Nobody but its owner is given the browser, nor has an import run on it: the
+	 * desktop app, or an older image, can't keep pages out of the owner's network
+	 * and people out of each other's profiles.
 	 */
 	ownerOnly?: boolean;
 	/** It runs the desktop app, not the browser image. */
@@ -75,76 +75,27 @@ export async function fetchUserSjsBrowserStatus(userId: string): Promise<SjsBrow
 }
 
 /**
- * Pick the device that would be used for scraping by default.
+ * The device a task runs on when it is set to none: the user's own that is
+ * connected, the oldest key first, so the choice is stable when they add one.
+ * Null when none of theirs is connected.
  *
- * Rule:
- *   1. Prefer the user's own connected devices.
- *   2. Fall back to connected devices shared with the user.
- *   3. Within each tier, sort by api_key.date_created ASC (oldest first) so
- *      the choice is stable when new devices are added.
- *
- * Returns null when no relevant device is connected.
+ * Never one that is shared with them. Sharing asks the receiver nothing, and
+ * their sign-in name, and where the relay answers the site's check their whole
+ * sign-in, would go to somebody else's browser without their word for it. A
+ * shared device runs a task that is set to it, and no other (SEC-026).
  */
 export async function getPreferredDevice(userId: string): Promise<PreferredDevice | null> {
-	const ownStatus = await fetchUserSjsBrowserStatus(userId);
-	if (ownStatus.devices.length > 0) {
-		const ownedKeys = await db.query.api_keys.findMany({
-			where: eq(api_keys.user_id, userId),
-			columns: { id: true, date_created: true }
-		});
-		const dateMap = new Map(ownedKeys.map((k) => [k.id, k.date_created?.getTime() ?? 0]));
-		const pick = [...ownStatus.devices].sort(
-			(a, b) => (dateMap.get(a.apiKeyId) ?? 0) - (dateMap.get(b.apiKeyId) ?? 0)
-		)[0];
-		return { ...pick, isShared: false, ownerLabel: null };
-	}
-
-	const shares = await db.query.device_shares.findMany({
-		where: eq(device_shares.shared_with, userId),
-		columns: { id: true },
-		with: {
-			api_key: {
-				columns: {
-					id: true,
-					name: true,
-					user_id: true,
-					date_created: true
-				}
-			}
-		}
+	const { devices } = await fetchUserSjsBrowserStatus(userId);
+	if (devices.length === 0) return null;
+	const ownedKeys = await db.query.api_keys.findMany({
+		where: eq(api_keys.user_id, userId),
+		columns: { id: true, date_created: true }
 	});
-	if (shares.length === 0) return null;
-
-	const ownerIds = [...new Set(shares.map((s) => s.api_key.user_id))];
-	const statuses = await Promise.all(
-		ownerIds.map(async (uid) => [uid, await fetchUserSjsBrowserStatus(uid)] as const)
-	);
-	const statusByOwner = new Map(statuses);
-
-	const candidates: Array<{ device: SjsBrowserDevice; ownerUserId: string; sortKey: number }> = [];
-	for (const share of shares) {
-		const status = statusByOwner.get(share.api_key.user_id);
-		if (!status) continue;
-		const device = status.devices.find((d) => d.apiKeyId === share.api_key.id);
-		if (!device) continue;
-		candidates.push({
-			device,
-			ownerUserId: share.api_key.user_id,
-			sortKey: share.api_key.date_created?.getTime() ?? 0
-		});
-	}
-	if (candidates.length === 0) return null;
-
-	candidates.sort((a, b) => a.sortKey - b.sortKey);
-	const pick = candidates[0];
-
-	const owner = await db.query.users.findFirst({
-		where: eq(users.id, pick.ownerUserId),
-		columns: { name: true, email: true }
-	});
-	const ownerLabel = owner?.name || owner?.email || null;
-
-	return { ...pick.device, isShared: true, ownerLabel };
+	const dateMap = new Map(ownedKeys.map((k) => [k.id, k.date_created?.getTime() ?? 0]));
+	const pick = [...devices].sort(
+		(a, b) => (dateMap.get(a.apiKeyId) ?? 0) - (dateMap.get(b.apiKeyId) ?? 0)
+	)[0];
+	return { ...pick, isShared: false, ownerLabel: null };
 }
 
 /**
@@ -153,7 +104,7 @@ export async function getPreferredDevice(userId: string): Promise<PreferredDevic
  * user has access to, or null when nothing relevant is connected.
  *
  *   1. If the caller passed an explicit `apiKeyId`, validate access and use it.
- *   2. Otherwise auto-pick via getPreferredDevice (own first, then shared).
+ *   2. Otherwise the user's own connected one (getPreferredDevice).
  */
 export async function resolveTunnelDevice(
 	userId: string,

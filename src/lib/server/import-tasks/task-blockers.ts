@@ -47,7 +47,10 @@ export async function deviceForTask(task: TaskToCheck, userId: string) {
 		: getPreferredDevice(userId);
 }
 
-export function taskBlockers(task: TaskToCheck, hasDevice: boolean): ImportTaskBlocker[] {
+export function taskBlockers(
+	task: TaskToCheck,
+	device: Awaited<ReturnType<typeof deviceForTask>>
+): ImportTaskBlocker[] {
 	return computeImportTaskBlockers({
 		platformId: task.platform_id,
 		platformName: task.job_platform?.name ?? null,
@@ -57,7 +60,9 @@ export function taskBlockers(task: TaskToCheck, hasDevice: boolean): ImportTaskB
 		platformLoginPageUrl: task.job_platform?.login_page_url ?? null,
 		browserProvider: task.browser_provider,
 		serverBrowserProvider: config.browserProvider,
-		deviceConnected: !needsDevice(task) || hasDevice,
+		deviceConnected: !needsDevice(task) || !!device,
+		deviceName: device?.apiKeyName,
+		deviceOwnerOnly: !!device?.isShared && !!device.ownerOnly,
 		deviceChosen: !!task.sjsbrowser_api_key,
 		fetchMode: task.job_platform?.fetch_mode ?? null,
 		platformStatus: task.job_platform?.status ?? null,

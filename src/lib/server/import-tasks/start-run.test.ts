@@ -103,6 +103,14 @@ describe('is refused', () => {
 		['a site we stopped reading', () => task({}, { status: 'paused' }), 400],
 		['no device connected', () => mocks.preferredDevice.mockResolvedValue(null), 400],
 		[
+			'a shared device that runs only its owner’s imports',
+			() => {
+				task({ sjsbrowser_api_key: 9 });
+				mocks.deviceById.mockResolvedValue({ apiKeyId: 9, isShared: true, ownerOnly: true });
+			},
+			400
+		],
+		[
 			'at the queue: a device past its limits',
 			() => mocks.queueImportRun.mockResolvedValue({ queued: false, budget: { allowed: false } }),
 			429

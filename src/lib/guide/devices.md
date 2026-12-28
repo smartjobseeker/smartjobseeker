@@ -6,7 +6,9 @@ a device of your own, or one a friend shares with you.
 ## Using a device shared with you
 
 If a friend sent you an invite link, **there's nothing to set up**: their device
-is shared with you. Create an Import Task and run it. It works while their
+is shared with you. Create an Import Task, choose their device on its page, and
+run it. A shared device only ever runs the tasks you choose it for, since the
+sites see you sign in from there. It works while their
 device is online, and the [Devices](/jobs/import/devices) page shows whether it
 is.
 
@@ -41,14 +43,12 @@ is running, and they're told you did. When you stop sharing the device with
 someone, an import of theirs that is running on it stops too.
 
 They can't open your router or other machines in your home, or each other's
-files. That needs a recent image: until you update it, only you can open the
-browser, and the Devices page says so. They do use your internet connection, so
+files. That needs a recent image: until you update it, only your own imports run
+on the device, and the Devices page says so. They do use your internet connection, so
 share with people you trust.
 
-The **desktop app** can't keep people apart like that, so only you can see its
-browser. People you share it with can still import on it. When a site asks them
-to sign in or to prove they're human, you have to do that for them on your
-computer, so for sharing, Docker on a NAS or home server works better.
+The **desktop app** can't keep people apart like that, so it runs only your own
+imports. To share, run a device with Docker on a NAS or home server.
 
 ## Fair-use limits
 

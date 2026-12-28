@@ -9,7 +9,7 @@
  */
 
 import { createHmac } from 'node:crypto';
-import { and, eq, type SQL } from 'drizzle-orm';
+import { and, eq, isNull, type SQL } from 'drizzle-orm';
 import { dbDirect as db, queryRawDirect, sql } from '#lib/server/db/index.ts';
 import {
 	credential_shares,
@@ -476,6 +476,25 @@ async function wireDemoCredentials(
 	}
 }
 
+/**
+ * Set every import task of the copy to the link's device. A shared device runs
+ * only the tasks that are set to it (`getPreferredDevice`), and whoever made the
+ * link chose this one for them.
+ */
+export async function setTasksToLinkDevice(link: DemoLinks, demoProfileId: number): Promise<void> {
+	const [device] = await db.query.demo_link_devices.findMany({
+		where: eq(demo_link_devices.demo_link_id, link.id),
+		columns: { api_key_id: true }
+	});
+	if (!device) return;
+	await db
+		.update(search_tasks)
+		.set({ sjsbrowser_api_key: device.api_key_id })
+		.where(
+			and(eq(search_tasks.profile_id, demoProfileId), isNull(search_tasks.sjsbrowser_api_key))
+		);
+}
+
 /** Grant the demo user access to every device on the link. */
 async function grantLinkDevices(link: DemoLinks, userId: string): Promise<void> {
 	const devices = await db.query.demo_link_devices.findMany({
@@ -498,6 +517,7 @@ export async function provisionDemoUser(link: DemoLinks): Promise<DemoCredential
 	const profileId = await cloneTemplateInto(creds.userId);
 	await grantLinkDevices(link, creds.userId);
 	await wireDemoCredentials(link, creds.userId, profileId);
+	await setTasksToLinkDevice(link, profileId);
 	await db.update(demo_links).set({ demo_user_id: creds.userId }).where(eq(demo_links.id, link.id));
 	return creds;
 }

@@ -146,7 +146,11 @@ export interface FiringAlert {
 }
 
 /** Failure kinds that are not ours to act on. */
-const NOT_OUR_FAILURES: readonly string[] = [...AUTH_SETUP_FAILURE_KINDS, 'device_unavailable'];
+const NOT_OUR_FAILURES: readonly string[] = [
+	...AUTH_SETUP_FAILURE_KINDS,
+	'device_unavailable',
+	'device_owner_only'
+];
 
 export function evaluateSignals(
 	s: Signals,

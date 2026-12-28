@@ -81,9 +81,31 @@ describe('computeImportTaskBlockers', () => {
 	it('tells only a task that names a device to choose another', () => {
 		const offline = { ...ready, browserProvider: 'tunnel' };
 		expect(keys(offline)).toEqual(['device']);
-		expect(computeImportTaskBlockers(offline)[0].detail).not.toMatch(/choose/);
+		expect(computeImportTaskBlockers(offline)[0].detail).not.toContain('another device');
 		const [named] = computeImportTaskBlockers({ ...offline, deviceChosen: true });
 		expect(named.detail).toContain('choose another device');
+	});
+
+	it('says a shared device has to be chosen, and names one that is connected', () => {
+		const offline = { ...ready, browserProvider: 'tunnel' };
+		expect(computeImportTaskBlockers(offline)[0].detail).toContain('shared with you');
+		const [shared] = computeImportTaskBlockers({ ...offline, otherDeviceName: "Sam's NAS" });
+		expect(shared.detail).toContain("choose Sam's NAS");
+	});
+
+	it("stops a task on a shared device that runs only its owner's imports", () => {
+		const theirs = {
+			...ready,
+			browserProvider: 'tunnel',
+			deviceConnected: true,
+			deviceChosen: true,
+			deviceName: "Sam's laptop",
+			deviceOwnerOnly: true
+		};
+		const blockers = computeImportTaskBlockers(theirs);
+		expect(blockers.map((b) => b.key)).toEqual(['device']);
+		expect(blockers[0].title).toBe("Sam's laptop runs only its owner's imports");
+		expect(keys({ ...theirs, browserProvider: 'local' })).toEqual([]);
 	});
 
 	it('flags a missing platform and stops there', () => {

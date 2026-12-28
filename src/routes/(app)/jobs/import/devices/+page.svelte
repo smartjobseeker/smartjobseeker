@@ -83,9 +83,6 @@
 								</span>
 							{/if}
 							&middot; connected {formatRelativeTime(preferredDevice.connectedAt)}
-							{#if preferredDevice.isShared && preferredDevice.ownerLabel}
-								&middot; shared by {preferredDevice.ownerLabel}
-							{/if}
 						</p>
 					{:else if connections.status !== 'checking'}
 						<p class="text-sm text-[var(--dash-text-muted)]">
@@ -118,4 +115,4 @@
 	<SharedDevices {sharedDevices} {connections} />
 </div>
 
-<ShareDeviceModal {apiKeys} {sharing} />
+<ShareDeviceModal {apiKeys} {sharing} {connections} />

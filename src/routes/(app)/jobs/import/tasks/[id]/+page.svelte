@@ -161,7 +161,8 @@
 				!isTunnelMode || !desktop.checked || desktop.connected || !!chosenDevice?.connected,
 			deviceChosen: !!searchTask.sjsbrowser_api_key,
 			deviceName: chosenDevice?.apiKeyName,
-			otherDeviceName: desktop.devices.find((d) => d.connected)?.apiKeyName,
+			deviceOwnerOnly: !!chosenDevice?.ownerOnly,
+			otherDeviceName: desktop.devices.find((d) => d.connected && !d.ownerOnly)?.apiKeyName,
 			fetchMode: searchTask.job_platform?.fetch_mode ?? null,
 			platformStatus: searchTask.job_platform?.status ?? null,
 			browserImportAvailable: data.browserImport

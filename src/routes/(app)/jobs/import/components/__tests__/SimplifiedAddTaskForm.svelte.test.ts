@@ -36,8 +36,6 @@ function ownDevice(overrides: Partial<PreferredDevice> = {}): PreferredDevice {
 	return {
 		apiKeyId: 42,
 		apiKeyName: 'NAS',
-		isShared: false,
-		ownerLabel: null,
 		...overrides
 	};
 }
@@ -80,16 +78,6 @@ describe('SimplifiedAddTaskForm — where the task runs', () => {
 		expect(hiddenValue(container, 'sjsbrowser_api_key')).toBeNull();
 	});
 
-	test('uses a shared device the same way as an own one', () => {
-		const container = renderForm(
-			ownDevice({ apiKeyId: 7, apiKeyName: "Alex's NAS", isShared: true, ownerLabel: 'Alex' })
-		);
-
-		expect(hiddenValue(container, 'browser_provider')).toBe('tunnel');
-		expect(hiddenValue(container, 'sjsbrowser_api_key')).toBe('7');
-		expect(screen.getByText(/shared by Alex/)).toBeDefined();
-	});
-
 	test('names the device it will run on', () => {
 		renderForm(ownDevice());
 		expect(screen.getByText(/Runs on NAS/)).toBeDefined();
@@ -98,6 +86,7 @@ describe('SimplifiedAddTaskForm — where the task runs', () => {
 	test('asks for a device when there is none', () => {
 		renderForm(null);
 		expect(screen.getByText(/Connect one before the first run/)).toBeDefined();
+		expect(screen.getByText(/choose one that is shared with\s+you/)).toBeDefined();
 	});
 
 	test('does not claim a destination before the status check resolves', () => {

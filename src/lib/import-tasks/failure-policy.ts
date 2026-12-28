@@ -382,6 +382,9 @@ export function explainAuthBlock(kind: FailureKind, ctx: ExplainContext): Explan
 		// platform", which blames the job site for a machine sitting at home.
 		case 'device_unavailable': {
 			const device = ctx.deviceLabel ? `“${ctx.deviceLabel}”` : 'the device it imports with';
+			const shared = ctx.deviceLabel
+				? ''
+				: ` A device somebody shares with you runs it only once you choose that device on the task's page.`;
 			return {
 				title: `${subject} can't reach your device`,
 				message: ctx.disabled
@@ -392,7 +395,7 @@ export function explainAuthBlock(kind: FailureKind, ctx: ExplainContext): Explan
 ` +
 						`An import uses the browser on your own machine, so nothing can happen while that machine ` +
 						`is off, asleep, or disconnected. Bring it back online, check it still shows ` +
-						`as connected under Devices, then switch the task back on.`
+						`as connected under Devices, then switch the task back on.${shared}`
 					: `${what} has waited for ${device} to come online on its last few scheduled runs ` +
 						`and found nothing there. It will keep trying ${everyN} instead of daily, so ` +
 						`nothing is lost.
@@ -401,8 +404,22 @@ export function explainAuthBlock(kind: FailureKind, ctx: ExplainContext): Explan
 						`An import uses the browser on your own machine, so a run can ` +
 						`only start while that machine is on and connected. Check it is awake and ` +
 						`that it still shows as connected under Devices — the next scheduled run ` +
-						`picks up by itself once it is, and there is nothing to re-enter.`,
+						`picks up by itself once it is, and there is nothing to re-enter.${shared}`,
 				statusMessage: short('your device was not connected')
+			};
+		}
+		case 'device_owner_only': {
+			const device = ctx.deviceLabel ? `“${ctx.deviceLabel}”` : 'The device it is set to';
+			return {
+				title: `${subject} can't run on that device`,
+				message:
+					(ctx.disabled
+						? `Switched off ${ctx.taskLabel ? what : `your ${ctx.platform} import`}: it has been set to a device that doesn't run it for weeks.`
+						: `${what} is set to a device that doesn't run it. It will keep trying ${everyN} instead of daily.`) +
+					`\n\n${device} is shared with you, but it can't keep other people's imports out of its owner's ` +
+					`home network, so it runs only its owner's. Choose another device on the task's page, or ask its ` +
+					`owner to update it, or to share a Docker device instead of the desktop app.`,
+				statusMessage: short("the shared device runs only its owner's imports")
 			};
 		}
 		case 'auth_verification': {

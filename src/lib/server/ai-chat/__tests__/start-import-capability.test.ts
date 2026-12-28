@@ -257,8 +257,7 @@ describe('the card', () => {
 					Where: 'Ghent',
 					'Work location': 'Remote',
 					'Most jobs per run': '25',
-					'Runs on':
-						'Whichever device is connected when it runs, your own first. Now that is Laptop',
+					'Runs on': 'Whichever of your own devices is connected when it runs. Now that is Laptop',
 					Runs: 'Once now, and every day around 7:00 AM'
 				}
 			},
@@ -272,7 +271,7 @@ describe('the card', () => {
 		const cards = await card({ ...RUN, 'import.task_ids': [1, 2, 3] });
 		expect(cards.map(({ facts }) => facts['Runs on'])).toEqual([
 			'Home NAS, shared by Alex Morgan',
-			'Whichever device is connected when it runs, your own first',
+			'Whichever of your own devices is connected when it runs',
 			undefined
 		]);
 	});

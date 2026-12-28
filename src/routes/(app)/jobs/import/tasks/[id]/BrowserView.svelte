@@ -219,7 +219,7 @@
 	const screenApiKeyId = $derived(
 		searchTask.sjsbrowser_api_key ?? preferredDevice?.apiKeyId ?? null
 	);
-	/** Somebody else's device, which shows its browser to nobody but them. */
+	/** Somebody else's device, which runs only their imports. */
 	const ownersEyesOnly = $derived(
 		!!preferredDevice?.isShared &&
 			!!preferredDevice.ownerOnly &&
@@ -465,15 +465,14 @@
 									{#if takenBack}
 										The owner of this device took the browser back
 									{:else if ownersEyesOnly}
-										Only the owner of this device can see its browser
+										This device runs only its owner's imports
 									{:else}
 										Nothing of yours is open in this browser
 									{/if}
 								</p>
 								<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
 									{#if ownersEyesOnly}
-										Your import does run on it. If it waits for something in the browser, ask the
-										owner to do it there.
+										Choose another device for this task.
 									{:else if isDemo}
 										You see it here while your import runs
 									{:else}

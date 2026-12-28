@@ -23,11 +23,7 @@ export async function runsOn(apiKeyId: number | null, userId: string): Promise<R
 	const now = await getPreferredDevice(userId);
 	return {
 		pinned: false,
-		device: now && {
-			id: now.apiKeyId,
-			name: now.apiKeyName,
-			sharedBy: now.isShared ? (now.ownerLabel ?? SOMEBODY) : null
-		}
+		device: now && { id: now.apiKeyId, name: now.apiKeyName, sharedBy: null }
 	};
 }
 
@@ -52,6 +48,6 @@ const named = ({ name, sharedBy }: NonNullable<RunsOn['device']>) =>
 
 export function runsOnWords({ pinned, device }: RunsOn): string {
 	if (pinned && device) return named(device);
-	const any = 'Whichever device is connected when it runs, your own first';
+	const any = 'Whichever of your own devices is connected when it runs';
 	return device ? `${any}. Now that is ${named(device)}` : any;
 }

@@ -91,7 +91,12 @@ export const FAILURE_KINDS = [
 	 *  (Wellfound once signed in: a role to pick and a "Filters" panel). Not
 	 *  `interaction_failed`: nothing went wrong that a second try could get
 	 *  right, and the way out is a task without search words. */
-	'no_search_box'
+	'no_search_box',
+	/** The task is set to a device somebody shares, and that device runs its
+	 *  owner's imports only: the desktop app and older images can't keep other
+	 *  people's out of the owner's network (SEC-077). A person has to choose
+	 *  another device, or its owner to update it. */
+	'device_owner_only'
 ] as const;
 
 export type FailureKind = (typeof FAILURE_KINDS)[number];
@@ -141,7 +146,8 @@ export function isAuthSetupFailure(kind: FailureKind | null | undefined): boolea
  */
 export const HUMAN_INTERVENTION_FAILURE_KINDS: readonly FailureKind[] = [
 	...AUTH_SETUP_FAILURE_KINDS,
-	'device_unavailable'
+	'device_unavailable',
+	'device_owner_only'
 ];
 
 /** True for failures no unattended retry can clear. */

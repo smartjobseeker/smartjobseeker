@@ -35,6 +35,7 @@ export interface SiteRecord {
 const NOT_THE_SITE: readonly FailureKind[] = [
 	'device_unavailable',
 	'device_browser_failed',
+	'device_owner_only',
 	'browser_disconnected',
 	'infrastructure',
 	'llm_unavailable'
