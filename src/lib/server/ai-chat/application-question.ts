@@ -23,6 +23,7 @@ export const QUESTION_PROFILE_FIELDS: ExportedProfileKey[] = [
 	...CORE_PROFILE_FIELDS,
 	'location',
 	'languages',
+	'looking_for_text',
 	'project_stories',
 	'references'
 ];

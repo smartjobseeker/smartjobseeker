@@ -88,6 +88,8 @@ vi.mock('#lib/server/billing/credits.ts', async (importOriginal) => ({
 }));
 
 import { createAndGenerateAiChat } from '../utils';
+import { loadProfileData } from '../profile-data';
+import { LOOKING_FOR_NOTE } from '../profile-fields';
 import { promptTemplates } from '../prompt-templates';
 import { promptFingerprint } from '../prompt-fingerprint';
 import { promptVariables } from '../render-prompt';
@@ -212,6 +214,25 @@ describe('createAndGenerateAiChat: the record of the call', () => {
 
 		expect(mockGenerate).toHaveBeenCalledTimes(1);
 		expect(mockGenerate.mock.calls[0][1]).toMatchObject({ promptKey: 'compact_job_description' });
+	});
+
+	it('says how to use what they are looking for, only when the profile has it', async () => {
+		const template = promptTemplates.answer_application_question;
+		const values = Object.fromEntries(
+			[...promptVariables(template.system_prompt), ...promptVariables(template.user_prompt)]
+				.filter((name) => name !== 'data')
+				.map((name) => [name, ''])
+		);
+		const systemPrompt = async (data: Record<string, unknown>) => {
+			vi.mocked(loadProfileData).mockResolvedValueOnce({ schema: {}, data });
+			await createAndGenerateAiChat(1, 'answer_application_question', values);
+			return JSON.stringify(mockGenerate.mock.calls.at(-1)?.[0]);
+		};
+		const note = JSON.stringify(LOOKING_FOR_NOTE).slice(1, -1);
+
+		expect(await systemPrompt({ looking_for_text: 'A small product team.' })).toContain(note);
+		expect(await systemPrompt({ looking_for_text: null })).not.toContain(note);
+		expect(await systemPrompt({ title: 'Engineer' })).not.toContain(note);
 	});
 
 	// A writing prompt runs because someone asked for a text, and asking again

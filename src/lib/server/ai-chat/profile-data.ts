@@ -257,6 +257,11 @@ export async function loadProfileData(
  * too, and joined the snapshot for the assistant only. It was never in a
  * score, so listing it here moves none.
  *
+ * `looking_for_text` is what they want, not what they can do. It would move a
+ * score the way the salary did, by a sentence written for employers. Whether a
+ * note of their own should count is a question for the golden set
+ * (sjs-ops planning/LOOKING-FOR.md, Step 3).
+ *
  * Dropping the identity FIELDS is not the same as scrubbing identity, and this
  * does not claim to. A name still reaches the model wherever the applicant's
  * own prose carries it -- the dev profile has an eponymous employer, "Alex
@@ -272,6 +277,7 @@ export const NON_FIT_FIELDS: ExportedProfileKey[] = [
 	'email_address',
 	'kvk_number',
 	'location_url',
+	'looking_for_text',
 	'name',
 	'nationality',
 	'phone_number',

@@ -8,6 +8,7 @@ import {
 	EXPORTED_PROFILE_KEYS,
 	PROFILE_SNAPSHOT_COLUMN_NAMES
 } from '#lib/server/profile/export.ts';
+import { NON_FIT_FIELDS, NON_SKILL_FIELDS } from '../profile-data';
 import { STORY_PROFILE_FIELDS } from '../profile-story';
 import { CHEATSHEET_PROFILE_FIELDS } from '../profile-cheatsheet';
 import { QUESTION_PROFILE_FIELDS } from '../application-question';
@@ -89,6 +90,7 @@ describe('profile field lists (composed from CORE)', () => {
 				'educations',
 				'certificates',
 				'tech_skill_categories',
+				'looking_for_text',
 				'languages'
 			])
 		);
@@ -110,6 +112,7 @@ describe('profile field lists (composed from CORE)', () => {
 				'educations',
 				'certificates',
 				'tech_skill_categories',
+				'looking_for_text',
 				'languages',
 				'project_stories',
 				'references'
@@ -120,6 +123,15 @@ describe('profile field lists (composed from CORE)', () => {
 	const SALARY_FIELDS = ['salary_employed', 'salary_freelance', 'salary_adjustments'];
 
 	const BUSINESS_FIELDS = ['company_name', 'kvk_number', 'business_activities'];
+
+	it('gives what they are looking for to letters, answers and the assistant only', () => {
+		for (const list of [LETTER_PROFILE_FIELDS, QUESTION_PROFILE_FIELDS, ASSISTANT_PROFILE_FIELDS]) {
+			expect(list).toContain('looking_for_text');
+		}
+		for (const list of [CORE_PROFILE_FIELDS, STORY_PROFILE_FIELDS, CHEATSHEET_PROFILE_FIELDS]) {
+			expect(list).not.toContain('looking_for_text');
+		}
+	});
 
 	it('ASSISTANT = the letter fields plus references, the long bio, salary and business', () => {
 		expect(set(ASSISTANT_PROFILE_FIELDS)).toEqual(
@@ -169,11 +181,12 @@ describe('profile field lists (composed from CORE)', () => {
 		expect(ASSISTANT_PROFILE_FIELDS).toContain('about_me_text');
 	});
 
-	it('keeps what they are looking for out of the snapshot', () => {
-		// Every key of the snapshot reaches the match score unless it is named in
-		// NON_FIT_FIELDS, and this text would move scores. A letter that reads it
-		// needs it added here, and to NON_FIT_FIELDS and NON_SKILL_FIELDS with it.
-		expect(EXPORTED_PROFILE_KEYS).not.toContain('looking_for_text');
+	it('keeps what they are looking for out of the match score and the skill pass', () => {
+		// Every key of the snapshot reaches both unless it is named in these, and
+		// a wish is neither fit nor a skill.
+		expect(EXPORTED_PROFILE_KEYS).toContain('looking_for_text');
+		expect(NON_FIT_FIELDS).toContain('looking_for_text');
+		expect(NON_SKILL_FIELDS).toContain('looking_for_text');
 	});
 
 	it('keeps what the applicant charges out of every document generator', () => {

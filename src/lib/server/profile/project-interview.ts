@@ -287,7 +287,9 @@ export async function askInterviewQuestions(
 			projectContext: renderInterviewContext(ctx),
 			answers: renderAnswers(answered),
 			maxQuestions: String(MAX_QUESTIONS)
-		}
+		},
+		// About one project they did, which what they want next says nothing about.
+		{ profileDataExclude: ['looking_for_text'] }
 	);
 	if (!result.success || !result.response) return null;
 	const questions = cleanQuestions(

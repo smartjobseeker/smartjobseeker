@@ -163,7 +163,7 @@
 				maxRows={16}
 				bind:value={looking_for_text}
 				placeholder="e.g., A small product team where I work on both backend and frontend..."
-				hint="What you want in your next job, written for employers. Copy it to job sites that ask. Not on your resumes, CVs or portfolio site."
+				hint="What you want in your next job, written for employers. Your letters and answers use it where it fits the job, and you can copy it to job sites that ask. Not on your resumes, CVs or portfolio site."
 			>
 				{@render copyLine(shown('looking_for_text', looking_for_text), 'Looking For')}
 			</TranslatableField>
