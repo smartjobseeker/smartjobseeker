@@ -26,12 +26,10 @@ const HEADLINE =
 
 describe("a role's tabs", () => {
 	const b = useBrowser();
-	const errors: string[] = [];
 	let roleId = 0;
 	let original: string | null = null;
 
 	beforeAll(async () => {
-		b.page.on('pageerror', (e) => errors.push(e.message));
 		await loginViaUI(b.page);
 	});
 
@@ -71,7 +69,7 @@ describe("a role's tabs", () => {
 		await expect.poll(() => headline.inputValue(), { timeout: 10000 }).toBe(typed);
 		await page.reload();
 		await expect.poll(() => headline.inputValue(), { timeout: 10000 }).toBe(typed);
-		expect(errors).toEqual([]);
+		expect(b.pageErrors).toEqual([]);
 	});
 
 	it("counts a role's projects, and goes back from one to the Projects tab", async () => {
@@ -98,7 +96,7 @@ describe("a role's tabs", () => {
 			);
 			const tab = page.getByRole('link', { name: /^Projects/ });
 			expect(await tab.textContent()).toContain(String(count));
-			expect(errors).toEqual([]);
+			expect(b.pageErrors).toEqual([]);
 		} finally {
 			sql(`DELETE FROM work_experience_projects WHERE id = ${Number(project)}`);
 		}

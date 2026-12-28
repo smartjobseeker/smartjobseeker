@@ -28,7 +28,7 @@ describe('AutoGrowTextarea', () => {
 
 	beforeAll(async () => {
 		await loginViaUI(b.page);
-		await b.page.goto('/profile/edit');
+		await b.page.goto('/profile/about');
 		await b.page.waitForLoadState('networkidle');
 	});
 
@@ -94,13 +94,24 @@ describe('AutoGrowTextarea', () => {
 	it('does not trip the ResizeObserver loop guard while resizing', async () => {
 		// resize() writes height from inside the observer's own callback, so a
 		// missing width guard would report "loop completed with undelivered
-		// notifications" as a page error.
-		const errors: string[] = [];
-		b.page.on('pageerror', (e) => errors.push(String(e)));
+		// notifications". That is an `error` event on the window and no exception,
+		// so only a listener in the page hears it, and only in the page's own
+		// world: evaluate runs in one of its own here unless told not to.
+		const inPage = { isolatedContext: false };
+		type Heard = Window & { loopErrors?: string[] };
+		await b.page.evaluate(
+			() => {
+				const heard: string[] = ((window as Heard).loopErrors = []);
+				window.addEventListener('error', (e) => heard.push(e.message));
+			},
+			undefined,
+			inPage
+		);
 		for (const width of [1280, 900, 640, 900, 1280]) {
 			await b.page.setViewportSize({ width, height: 720 });
 			await b.page.waitForTimeout(150);
 		}
-		expect(errors.filter((e) => /ResizeObserver/i.test(e))).toEqual([]);
+		const errors = await b.page.evaluate(() => (window as Heard).loopErrors, undefined, inPage);
+		expect(errors?.filter((e) => /ResizeObserver/i.test(e))).toEqual([]);
 	});
 });

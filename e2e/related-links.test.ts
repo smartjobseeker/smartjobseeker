@@ -21,10 +21,8 @@ const STORY_TITLE = 'Related links e2e probe story';
 
 describe('related links', () => {
 	const b = useBrowser();
-	const errors: string[] = [];
 
 	beforeAll(async () => {
-		b.page.on('pageerror', (e) => errors.push(e.message));
 		await loginViaUI(b.page);
 	});
 
@@ -95,6 +93,6 @@ describe('related links', () => {
 			.poll(() => sql(`SELECT count(*) FROM related_links WHERE url = '${URL_SAVED}'`)[0][0])
 			.toBe('0');
 
-		expect(errors).toEqual([]);
+		expect(b.pageErrors).toEqual([]);
 	});
 });

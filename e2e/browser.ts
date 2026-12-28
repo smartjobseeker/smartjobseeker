@@ -54,6 +54,22 @@ async function watchPagePolicy(context: BrowserContext, page: Page, found: strin
 	await cdp.send('Audits.enable');
 }
 
+/**
+ * Record what a page throws, a rejected promise nobody handled included. Read
+ * over CDP, because this driver never enables the events `pageerror` is made
+ * of: a listener for it hears nothing (tried on 2026-12-28).
+ */
+async function watchPageErrors(context: BrowserContext, page: Page, found: string[]) {
+	const cdp = await context.newCDPSession(page);
+	cdp.on('Runtime.exceptionThrown', ({ exceptionDetails: details }) => {
+		const text = details.exception?.description ?? details.text;
+		// Vite's own reload socket, which the test browser may not reach.
+		if (text.includes('/@vite/client')) return;
+		found.push(text);
+	});
+	await cdp.send('Runtime.enable');
+}
+
 let browser: Browser | null = null;
 let appUrl: string | null = null;
 
@@ -77,6 +93,7 @@ export function useBrowser() {
 	let context: BrowserContext;
 	let page: Page;
 	const policyViolations: string[] = [];
+	const pageErrors: string[] = [];
 
 	beforeAll(async () => {
 		const url = getAppUrl();
@@ -87,6 +104,7 @@ export function useBrowser() {
 		});
 		page = await context.newPage();
 		await watchPagePolicy(context, page, policyViolations);
+		await watchPageErrors(context, page, pageErrors);
 		// A page a test opens itself (a link in a new tab) is watched too.
 		context.on('page', (opened) => {
 			if (opened === page) return;
@@ -114,7 +132,9 @@ export function useBrowser() {
 		},
 		get context() {
 			return context;
-		}
+		},
+		/** What `page` has thrown so far. */
+		pageErrors
 	};
 }
 
