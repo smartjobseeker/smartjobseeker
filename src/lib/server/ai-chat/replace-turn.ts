@@ -39,8 +39,6 @@ export interface ReplacedTurn extends TextLeft {
 }
 
 const contentOf = (version: Record<string, unknown>) => (version.content as string | null) ?? '';
-/** What waits for the applicant's yes, and need not have been the text at all. */
-const PROPOSED = ['ai_review', 'agent_revision'];
 
 /** `trimVersionsFrom`, answering 409 with the reason when it takes too much along. */
 export async function removeReplacedTurn(
@@ -59,11 +57,10 @@ export async function removeReplacedTurn(
 
 	const { trail } = trimmed;
 	const holds = (version: Record<string, unknown>) => sameText(contentOf(version), text);
-	const held =
-		text?.trim() && !trail.kept.some(holds) ? (trail.removed.findLast(holds) ?? null) : null;
-	const before = trail.kept.findLast(
-		(version) => contentOf(version).trim() && !PROPOSED.includes(version.source as string)
-	);
+	// The first of two with one text wrote it. One that waits was never the text.
+	const same = text?.trim() && !trail.kept.some(holds) ? trail.removed.filter(holds) : [];
+	const held = same.find((version) => !version.waiting) ?? same[0] ?? null;
+	const before = trail.kept.findLast((version) => contentOf(version).trim());
 	const replaced: ReplacedTurn = {
 		trail,
 		held,
@@ -89,6 +86,8 @@ export async function writeInPlaceOf<T extends { success: boolean }>(
 	const { versions } = TEXT_KINDS[text.kind];
 	let written = false;
 	try {
+		// The applicant's own goes back first, or the turn keeps a copy without its marks.
+		if (!replaced.leftByAi && !replaced.before) await keepTextInUse(text, replaced);
 		const result = await write();
 		written = result.success;
 		return result;
@@ -111,7 +110,8 @@ export async function writeInPlaceOf<T extends { success: boolean }>(
  * version's text in use. That is a version again then, with its own author and in its
  * own place, but without the message and the reply that went: without one the timeline
  * cannot show the text in use, and the next save overwrites it or takes it for the
- * applicant's own. The text itself stays as it is, since a post can be public.
+ * applicant's own. The text itself is left alone here, since a post can be public; one
+ * with marks has already followed the versions that are left.
  */
 async function keepTextInUse({ kind, id, profileId }: TextOf, { held }: ReplacedTurn) {
 	if (!held) return;

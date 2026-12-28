@@ -208,7 +208,7 @@ describeDb('a changed message sent again', () => {
 		beforeEach(async () => {
 			id = await make(kind, LINES);
 			await version(kind, id, 'The first.', 'manual_edit', 1);
-			await version(kind, id, 'Never picked.', 'ai_review', 1);
+			await version(kind, id, 'The improved.', 'ai_review', 1);
 			second = await version(kind, id, LINES, 'ai_revision', 2);
 		});
 		const put = (value: string) =>
@@ -237,7 +237,7 @@ describeDb('a changed message sent again', () => {
 
 		it('asks about the text from before the removed turn', async () => {
 			await sendAgain(kind, id, second);
-			expect(asked.mock.calls[0][0]).toMatch(/"current(Post|Sheet|Star)":"[^"]*The first\./);
+			expect(asked.mock.calls[0][0]).toMatch(/"current(Post|Sheet|Star)":"[^"]*The improved\./);
 			expect(asked.mock.calls[0][0]).not.toContain('The second.');
 		});
 
@@ -294,6 +294,38 @@ describeDb('a changed message sent again', () => {
 			'manual_edit'
 		]);
 	});
+
+	it.each(ALL)('keeps whose text it was on a %s that a review repeated', async (kind) => {
+		const id = await make(kind, 'The draft.');
+		await version(kind, id, null, 'ai_advice', 1);
+		const draft = await version(kind, id, 'The draft.', 'ai_generation', 2);
+		const review = await version(kind, id, 'The draft.', 'ai_review', 2);
+		await sendAgain(kind, id, draft, review);
+		expect((await trail(kind, id)).map((v) => v.source)).toEqual([
+			'ai_advice',
+			'ai_generation',
+			'ai_advice'
+		]);
+	});
+
+	it.each([ADVICE, NEW_TEXT, null])(
+		'keeps an own letter final when %s comes back',
+		async (value) => {
+			answer.value = value;
+			const id = await make('letter', 'My own.');
+			await version('letter', id, null, 'ai_advice', 1);
+			const draft = await version('letter', id, 'The draft.', 'ai_generation', 2);
+			const own = await version('letter', id, 'My own.', 'manual_edit', null);
+			await client.query('UPDATE letter_versions SET final = true WHERE id = $1', [own]);
+			await sendAgain('letter', id, draft, own);
+			expect(await text('letter', id)).toBe('My own.');
+			const { rows } = await client.query(
+				`SELECT id, final FROM letter_versions WHERE letter = $1 AND content = 'My own.'`,
+				[id]
+			);
+			expect(rows).toEqual([{ id: own, final: true }]);
+		}
+	);
 
 	it('keeps the text in use of a cheat sheet on an application, which a new one waits beside', async () => {
 		answer.value = NEW_TEXT;
