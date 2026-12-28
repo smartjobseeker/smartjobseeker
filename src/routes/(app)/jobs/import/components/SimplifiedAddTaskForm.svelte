@@ -25,20 +25,10 @@
 	 *
 	 * ## No sign-in question here
 	 *
-	 * This form used to ask for a login page URL, and that was the wrong
-	 * question at the wrong time. At add time the user usually cannot say
-	 * whether a board is gated; a URL on its own does nothing without a person
-	 * signing in in the browser; and the field only ever appeared for custom sites,
-	 * where we have the least chance of knowing. Meanwhile every platform
-	 * picked from the dropdown was pinned to `login_mode: "none"`, so the 14
-	 * of 24 published platforms that *do* have a sign-in page produced tasks
-	 * that could never log in and said nothing about it.
-	 *
-	 * So the form states what it knows and asks nothing: a gated platform gets
-	 * `defaultLoginMode` ("manual", which costs nothing when the browser is
-	 * already signed in and otherwise stops the first run to ask) plus a line
-	 * saying so. Everything else about signing in lives on the task page,
-	 * which is the very next screen after this form succeeds.
+	 * At add time the user usually cannot say whether a board is gated, so the
+	 * form asks nothing and says what it knows: a site that is signed in to first
+	 * gets a line saying so. Signing in itself is on the task page, which is the
+	 * very next screen after this form succeeds.
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
@@ -50,7 +40,7 @@
 	import FilterPicker from './FilterPicker.svelte';
 	import PlatformCombobox from './PlatformCombobox.svelte';
 	import { CUSTOM_PLATFORM_ID } from '#lib/import-tasks/custom-site.ts';
-	import { defaultLoginMode, signInNoticeForNewTask } from '#lib/import-tasks/sign-in.ts';
+	import { signInNoticeForNewTask, signsInFirst } from '#lib/import-tasks/sign-in.ts';
 	import PlacePicker from '#lib/components/PlacePicker.svelte';
 	import type { Place, PreferredPlace } from '#lib/data/places.ts';
 
@@ -60,8 +50,9 @@
 		name: string;
 		url: string;
 		search_page_url: string | null;
-		/** Set when the site asks for a sign-in. Null means public. */
 		login_page_url: string | null;
+		/** A run signs in before it opens the jobs. */
+		sign_in_first: boolean;
 		/** `browser` is scraped in a browser; `feed` queries the ATS corpus on the worker. */
 		fetch_mode?: string | null;
 	};
@@ -187,16 +178,9 @@
 	 * the create action apply the server's own default. That defers to operator
 	 * config instead of pinning the row to a provider forever.
 	 */
-	/**
-	 * Whether the site we are about to import from asks for a sign-in.
-	 *
-	 * Known only for platforms we already have a row for. A site the user is
-	 * adding by URL has no `login_page_url` yet by definition, so the honest
-	 * answer is "we don't know" and the task starts without a login; the first
-	 * run is what finds out, and the task page is where it gets fixed.
-	 */
 	const isFeed = $derived(!isCustom && selectedPlatform?.fetch_mode === 'feed');
-	const hasSignInPage = $derived(!isCustom && !isFeed && !!selectedPlatform?.login_page_url);
+	// Not known for a site the user is adding: the first run finds out.
+	const signInFirst = $derived(!isCustom && signsInFirst(selectedPlatform));
 	// Where (planning/STRUCTURED-LOCATIONS.md, Phase 3): a feed task's places
 	// and "remote from anywhere"; a browser task's one place, or a text kept as
 	// typed, for the site's own location box.
@@ -205,7 +189,6 @@
 	let browserPlace = $state<Place | null>(null);
 	let browserText = $state<string | null>(null);
 	const searchPlaces = $derived(isFeed ? feedPlaces : browserPlace ? [browserPlace] : []);
-	const loginMode = $derived(defaultLoginMode(hasSignInPage));
 
 	const runsOnDevice = $derived(preferredDevice !== null);
 	const deviceLabel = $derived(preferredDevice ? preferredDevice.apiKeyName : null);
@@ -276,7 +259,7 @@
 				bind:value={platformId}
 				onCustom={adoptTypedSite}
 			/>
-			{#if hasSignInPage}
+			{#if signInFirst}
 				<p class="flex items-start gap-2 text-xs text-[var(--dash-text-secondary)]">
 					<FontAwesomeIcon
 						icon={faCircleInfo}
@@ -498,7 +481,6 @@
 	{:else}
 		<input type="hidden" name="browser_provider" value="" />
 	{/if}
-	<input type="hidden" name="login_mode" value={loginMode} />
 	<input type="hidden" name="max_jobs" value={String(defaultMaxJobs ?? 25)} />
 	<input type="hidden" name="stop_after_duplicates" value="5" />
 	<input type="hidden" name="skip_existing" value="true" />

@@ -34,6 +34,7 @@ const site = (over: Record<string, unknown> = {}) => ({
 	status: 'published',
 	fetch_mode: 'browser',
 	login_page_url: null,
+	sign_in_first: false,
 	unsupported_filters: {},
 	...over
 });
@@ -72,7 +73,7 @@ beforeEach(() => {
 describe('list_job_platforms', () => {
 	it('says how a site is read, and what stands in the way', async () => {
 		mocks.sites = [
-			site({ login_page_url: 'https://jobs.example.com/login' }),
+			site({ login_page_url: 'https://jobs.example.com/login', sign_in_first: true }),
 			site({ id: 2, name: 'Example Feed', fetch_mode: 'feed' })
 		];
 		mocks.records = new Map([

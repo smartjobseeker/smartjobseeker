@@ -31,7 +31,6 @@
 		finished_at: Date | string | null;
 		error_message: string | null;
 		triggered_by_user_id: string | null;
-		platform_credential_id: number | null;
 		sjsbrowser_api_key_id: number | null;
 		bullmq_job_id: string | null;
 		findings: {
@@ -63,17 +62,10 @@
 		 *  discovery page, where the status box at the top owns the button so we
 		 *  don't show two of them for the latest run. */
 		hideBrowserView?: boolean;
-		credentialLabel: (id: number | null) => string;
 		deviceLabel: (apiKeyId: number | null) => string | null;
 	}
 
-	let {
-		initialRun,
-		initialLogs = [],
-		hideBrowserView = false,
-		credentialLabel,
-		deviceLabel
-	}: Props = $props();
+	let { initialRun, initialLogs = [], hideBrowserView = false, deviceLabel }: Props = $props();
 
 	// The card owns the run from here: polling replaces it, and the initial*
 	// props are only where it starts.
@@ -185,12 +177,6 @@
 					</button>
 					<span>·</span>
 					<span>Started {new Date(run.started_at).toLocaleString()}</span>
-					<span>·</span>
-					<span>
-						Credential: <span class="text-[var(--dash-text)]">
-							{credentialLabel(run.platform_credential_id)}
-						</span>
-					</span>
 					{#if devName}
 						<span>·</span>
 						<span>Device: <span class="text-[var(--dash-text)]">{devName}</span></span>

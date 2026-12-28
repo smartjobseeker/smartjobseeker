@@ -5,7 +5,12 @@
 	import Card from '../../../../components/Card.svelte';
 	import AuthBlockNotice from '../../components/AuthBlockNotice.svelte';
 	import { computeImportTaskBlockers } from '#lib/import-tasks/readiness.ts';
-	import { signInStep, signInStepCopy, toLoginMode } from '#lib/import-tasks/sign-in.ts';
+	import {
+		signInStateOn,
+		signInStep,
+		signInStepCopy,
+		signsInFirst
+	} from '#lib/import-tasks/sign-in.ts';
 	import SearchTaskFields from '../../../components/SearchTaskFields.svelte';
 	import SettingsSection from '../../../components/SearchTaskFields/SettingsSection.svelte';
 	import { runProgress, runResult, searchSummary } from '#lib/import-tasks/task-summary.ts';
@@ -63,8 +68,8 @@
 
 	let isOpeningBrowser = $state(false);
 	let openBrowserMessage = $state<string | null>(null);
-	/** Somebody else has the browser and this user may end that; `url` is what they wanted to open. */
-	let browserTakeOver = $state<{ offer: TakeOverOffer; url?: string } | null>(null);
+	/** Somebody else has the browser and this user may end that; `toSignIn` is what they opened it for. */
+	let browserTakeOver = $state<{ offer: TakeOverOffer; toSignIn: boolean } | null>(null);
 	let showBrowser = $state(false);
 	/** The device the sign-in page was opened on, for the step after it. */
 	let signInOpenedOn = $state<number | null>(null);
@@ -153,7 +158,6 @@
 			taskSearchUrl: searchTask.search_url ?? null,
 			platformSearchPageUrl: searchTask.job_platform?.search_page_url ?? null,
 			platformUrl: searchTask.job_platform?.url ?? null,
-			platformLoginPageUrl: searchTask.job_platform?.login_page_url ?? null,
 			browserProvider: searchTask.browser_provider ?? null,
 			serverBrowserProvider: data.browserProvider,
 			// The chosen device's own mark as well: right after a switch, `connected`
@@ -194,7 +198,7 @@
 	// dismissing banners, manual logins) persist into the next scrape. Auto-
 	// opens the VNC browser view so the user lands on an interactive
 	// session immediately.
-	async function openBrowser(url?: string) {
+	async function openBrowser(toSignIn = false) {
 		if (isTunnelMode && !desktop.connected) {
 			openBrowserMessage =
 				'No device is connected. Connect the desktop app or self-hosted tunnel first.';
@@ -208,23 +212,22 @@
 			const res = await fetch(`/api/import-tasks/${searchTask.id}/open-browser`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				// The endpoint defaults to the platform's search page; the
-				// sign-in button overrides it so the user lands on the login
-				// form rather than on a job list that will bounce them to it.
-				body: JSON.stringify(url ? { url } : {})
+				// The endpoint defaults to the platform's search page; signing in
+				// starts on the login form, or on the site's front page.
+				body: JSON.stringify(toSignIn && signInUrl ? { url: signInUrl } : {})
 			});
 			const data = await res.json().catch(() => ({}));
 			if (!res.ok) {
 				openBrowserMessage = data.message || data.error || 'Failed to open browser';
 				const offer = takeOverOffer(data);
-				browserTakeOver = offer && { offer, url };
+				browserTakeOver = offer && { offer, toSignIn };
 				return;
 			}
 			// Surface the browser panel and switch to VNC so the user can
 			// interact with the new tab without a second click.
 			showBrowser = true;
 			browserView?.setViewMode('vnc');
-			if (url && url === signInPageUrl) signInOpenedOn = data.apiKeyId ?? null;
+			if (toSignIn) signInOpenedOn = data.apiKeyId ?? null;
 		} catch (err) {
 			console.error(err);
 			openBrowserMessage = 'Failed to open browser';
@@ -235,18 +238,19 @@
 
 	// "Sign in now" from the sign-in section. Same Chrome as the scrape, so the
 	// session created here is the one the next run finds already signed in.
-	const signInPageUrl = $derived(searchTask?.job_platform?.login_page_url ?? null);
+	const signInUrl = $derived(
+		searchTask.job_platform?.login_page_url || searchTask.job_platform?.url || null
+	);
 	// Not for a demo, which may watch the browser but not steer it.
 	const canSignInNow = $derived(
 		isTunnelMode &&
 			desktop.connected &&
 			!desktop.preferredDevice?.desktop &&
-			!!signInPageUrl &&
+			!!signInUrl &&
 			!data.isDemo
 	);
 	function signInNow() {
-		if (!signInPageUrl) return;
-		openBrowser(signInPageUrl);
+		void openBrowser(true);
 	}
 
 	// Asked for ahead of a run when none has found the device signed in yet. Not
@@ -258,15 +262,15 @@
 	const othersDesktop = $derived(
 		!!desktop.preferredDevice?.desktop && !!desktop.preferredDevice.isShared
 	);
+	const signInFirst = $derived(signsInFirst(searchTask.job_platform));
 	const signInAsked = $derived(
 		desktop.checked && !data.isDemo && !othersDesktop
 			? signInStep({
-					mode: toLoginMode(searchTask.login_mode),
-					hasSignInPage: !!signInPageUrl,
+					signInFirst,
 					usesDevice: isTunnelMode,
 					deviceId,
 					deviceConnected: desktop.connected,
-					signedInDevices: data.signedInDeviceIds
+					found: data.signIns
 				})
 			: null
 	);
@@ -426,13 +430,13 @@
 			{#if openBrowserMessage}
 				<p class="text-sm text-[var(--dash-warning)]">{openBrowserMessage}</p>
 				{#if browserTakeOver}
-					{@const { offer, url } = browserTakeOver}
+					{@const { offer, toSignIn } = browserTakeOver}
 					<TakeOver
 						{offer}
-						onfree={() => openBrowser(url)}
+						onfree={() => openBrowser(toSignIn)}
 						onrefused={(message, next) => {
 							openBrowserMessage = message;
-							browserTakeOver = next && { offer: next, url };
+							browserTakeOver = next && { offer: next, toSignIn };
 						}}
 					/>
 				{/if}
@@ -476,18 +480,18 @@
 					serverBrowserProvider={data.browserProvider}
 					{searchTask}
 					searchTaskId={taskId}
-					profileId={data.profileId}
-					platformCredentials={data.platformCredentials}
+					signInState={signInStateOn(deviceId, data.signIns)}
 					{uiPreferences}
 					desktopConnected={desktop.checked ? desktop.connected : null}
 					preferredDevice={desktop.preferredDevice}
 					devices={desktop.devices}
-					verificationEmailAddress={data.verificationEmailAddress}
+					verificationEmailAddress={data.asksForCodes ? data.verificationEmailAddress : null}
 					userTimezone={time.tz || ''}
 					timeFormat={time.tf}
 					canEditSignInPage={data.canEditSignInPage}
-					onSignInNow={canSignInNow ? signInNow : null}
-					signingInNow={isOpeningBrowser}
+					onSignIn={canSignInNow ? signInNow : null}
+					signingIn={isOpeningBrowser}
+					desktopApp={!!desktop.preferredDevice?.desktop}
 					isStaff={data.isStaff}
 				/>
 				<DeleteTask {taskId} />
@@ -524,7 +528,7 @@
 		{runs}
 		{time}
 		{intervention}
-		signIn={signInOpened && signInAsked === 'now' && !runUnderWay
+		signIn={signInOpened && !runUnderWay
 			? {
 					site: searchTask.job_platform?.name ?? 'the site',
 					ondone: (startImport) => (startImport ? startSignedIn() : finishSignIn())

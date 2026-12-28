@@ -41,13 +41,11 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 
 	// Parse optional overrides from request body
 	const overrides: {
-		credentialId?: number;
 		browserProvider?: string;
 		keepMinimized?: boolean;
 	} = {};
 	try {
 		const body = await request.json();
-		if (body.credentialId) overrides.credentialId = Number(body.credentialId);
 		if (body.browserProvider) overrides.browserProvider = body.browserProvider;
 		if (body.keepMinimized !== undefined) {
 			overrides.keepMinimized = body.keepMinimized;

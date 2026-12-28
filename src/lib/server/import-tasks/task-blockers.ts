@@ -22,7 +22,6 @@ export interface TaskToCheck {
 		url: string;
 		status: string;
 		search_page_url: string | null;
-		login_page_url: string | null;
 		fetch_mode: string;
 	} | null;
 }
@@ -57,7 +56,6 @@ export function taskBlockers(
 		taskSearchUrl: task.search_url,
 		platformSearchPageUrl: task.job_platform?.search_page_url ?? null,
 		platformUrl: task.job_platform?.url ?? null,
-		platformLoginPageUrl: task.job_platform?.login_page_url ?? null,
 		browserProvider: task.browser_provider,
 		serverBrowserProvider: config.browserProvider,
 		deviceConnected: !needsDevice(task) || !!device,

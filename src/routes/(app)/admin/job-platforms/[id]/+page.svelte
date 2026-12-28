@@ -37,6 +37,7 @@
 	let type = $state(loaded.type ?? '');
 	let status = $state(loaded.status);
 	let loginPageUrl = $state(loaded.login_page_url ?? '');
+	let signInFirst = $state(loaded.sign_in_first);
 	let searchPageUrl = $state(loaded.search_page_url ?? '');
 
 	// A row with a value outside the vocabulary keeps it as an option, so
@@ -268,6 +269,15 @@
 					placeholder="https://example.com/login"
 					class="w-full rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1 text-sm text-[var(--dash-text)]"
 				/>
+				<label class="mt-2 flex items-center gap-2 text-sm text-[var(--dash-text)]">
+					<input
+						type="checkbox"
+						name="sign_in_first"
+						bind:checked={signInFirst}
+						class="h-4 w-4 rounded border-[var(--dash-border)]"
+					/>
+					Imports sign in here before they open the jobs
+				</label>
 			</div>
 			<div class="md:col-span-2">
 				<label
@@ -322,15 +332,9 @@
 			<div>
 				<h3 class="text-sm font-medium text-[var(--dash-text)]">Discovery</h3>
 				<p class="mt-1 text-xs text-[var(--dash-text-secondary)]">
-					Discovery auto-detects this platform's search URL template + filter parameters by logging
-					in, probing the search form, and clicking each filter option. Configure credentials and
-					start runs on the discovery page.
+					Discovery auto-detects this platform's search URL template + filter parameters by probing
+					the search form and clicking each filter option. Start runs on the discovery page.
 				</p>
-				{#if !data.platform.login_page_url}
-					<p class="mt-2 text-xs text-amber-600 dark:text-amber-400">
-						Set a login page URL above first — discovery requires login.
-					</p>
-				{/if}
 				{#if data.discoveryRuns.length > 0}
 					{@const lastRun = data.discoveryRuns[0]}
 					<p class="mt-2 text-xs text-[var(--dash-text-muted)]">

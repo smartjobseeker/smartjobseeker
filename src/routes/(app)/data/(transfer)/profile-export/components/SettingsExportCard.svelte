@@ -134,15 +134,8 @@
 			<FontAwesomeIcon icon={faInfoCircle} class="mt-0.5 h-5 w-5 text-[var(--dash-text-muted)]" />
 			<div class="space-y-2 text-sm text-[var(--dash-text-secondary)]">
 				<p>
-					Devices (self-hosted browser API keys) and platform credentials (logins) are <strong>
-						not
-					</strong> included — they are tied to the specific server and user account, so they need to
-					be set up manually on the target instance.
-				</p>
-				<p>
-					On import, tasks auto-link to one of your existing credentials for the same platform
-					(credentials are user-scoped, so they're shared across your profiles). Tasks for platforms
-					you haven't set up a credential for are imported without a linked credential.
+					Devices, and the job sites you signed in to on them, are <strong>not</strong> included. Set
+					up a device on the other instance and sign in there.
 				</p>
 			</div>
 		</div>

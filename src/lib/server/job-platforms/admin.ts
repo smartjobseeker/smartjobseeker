@@ -29,6 +29,7 @@ export type EditablePlatformFields = {
 	type?: string | null;
 	key?: string;
 	login_page_url?: string | null;
+	sign_in_first?: boolean;
 	search_page_url?: string | null;
 };
 
@@ -39,6 +40,7 @@ const EDITABLE_FIELDS = [
 	'type',
 	'key',
 	'login_page_url',
+	'sign_in_first',
 	'search_page_url'
 ] as const satisfies ReadonlyArray<keyof EditablePlatformFields>;
 

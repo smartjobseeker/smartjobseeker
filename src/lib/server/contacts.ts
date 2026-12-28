@@ -388,15 +388,14 @@ export async function declineContact(contactId: number, userId: string): Promise
 }
 
 /**
- * Remove a contact (either user can remove). Cascades to any device or
- * credential shares between the two users in either direction — those are
+ * Remove a contact (either user can remove). Cascades to any device
+ * shares between the two users in either direction — those are
  * meaningless once the contact relationship is gone.
  *
  * Order matters: cascade runs first, while the contact relationship still
  * exists, then the contact row is deleted. If the cascade fails the contact
  * stays and the caller can retry — better than leaving orphaned shares
- * behind that would still be honored by `hasCredentialAccess` /
- * `hasDeviceAccess`.
+ * behind that would still be honored by `hasDeviceAccess`.
  */
 export async function removeContact(contactId: number, userId: string): Promise<boolean> {
 	const contact = await db.query.contacts.findFirst({
@@ -410,7 +409,7 @@ export async function removeContact(contactId: number, userId: string): Promise<
 
 	// A request to an address with no account has nothing shared to revoke.
 	if (contact.recipient_id) {
-		const { revokeAllSharesBetweenContacts } = await import('#lib/server/credential-shares.ts');
+		const { revokeAllSharesBetweenContacts } = await import('#lib/server/device-shares.ts');
 		await revokeAllSharesBetweenContacts(contact.requester_id, contact.recipient_id);
 	}
 

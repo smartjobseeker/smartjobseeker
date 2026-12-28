@@ -5,14 +5,12 @@ import {
 } from '#lib/server/validation/api-schemas.ts';
 import { z } from 'zod';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { eq, and, inArray, asc } from 'drizzle-orm';
+import { eq, inArray, asc } from 'drizzle-orm';
 import {
 	search_tasks,
 	match_config,
 	profiles,
 	job_platforms,
-	platform_profiles,
-	platform_credentials,
 	users
 } from '#lib/server/db/schema.ts';
 import type { ExportedEmailDigest, ExportedSearchTask, SettingsExportData } from './settings-types';
@@ -55,7 +53,7 @@ function browserProviderFrom(value: unknown): string | null {
  * A setting of a file's task, held to what the task page takes. Anything else is
  * left out, and the column's own default stands.
  */
-function taskSetting<K extends 'max_jobs' | 'skip_first' | 'stop_after_duplicates' | 'login_mode'>(
+function taskSetting<K extends 'max_jobs' | 'skip_first' | 'stop_after_duplicates'>(
 	task: ExportedSearchTask,
 	key: K
 ): z.output<(typeof searchTaskUpdateSchema.shape)[K]> | undefined {
@@ -159,8 +157,6 @@ export interface SettingsImportSummary {
 	tasksSkippedUnknownPlatform: string[];
 	/** Search URLs an import may not open, such as one inside a private network. */
 	tasksSkippedUrl: string[];
-	tasksWithoutCredential: string[];
-	platformProfilesCreated: number;
 	matchConfigUpdated: boolean;
 	emailDigestUpdated: boolean;
 	salaryUpdated: boolean;
@@ -191,8 +187,6 @@ export async function importSettings(
 		tasksInserted: 0,
 		tasksSkippedUnknownPlatform: [],
 		tasksSkippedUrl: [],
-		tasksWithoutCredential: [],
-		platformProfilesCreated: 0,
 		matchConfigUpdated: false,
 		emailDigestUpdated: false,
 		salaryUpdated: false,
@@ -226,47 +220,6 @@ export async function importSettings(
 		!options.anySite && tasks.some((t) => t.search_url) && (await belongsToDemo(userId));
 	const platformIdByKey = new Map(platformRows.map((p) => [p.key, p.id]));
 	const fetchModeById = new Map(knownPlatforms.map((p) => [p.id, p.fetch_mode]));
-
-	// Existing platform_profiles on the target profile (per-profile runtime
-	// state). These already wrap a credential and can be linked directly.
-	const platformIds = platformRows.map((p) => p.id);
-	const ppRows = platformIds.length
-		? await db
-				.select({ id: platform_profiles.id, platform_id: platform_profiles.platform_id })
-				.from(platform_profiles)
-				.where(
-					and(
-						eq(platform_profiles.profile_id, profileId),
-						inArray(platform_profiles.platform_id, platformIds)
-					)
-				)
-		: [];
-	const ppIdByPlatformId = new Map(ppRows.map((r) => [r.platform_id!, r.id]));
-
-	// Credentials live on the user, not the profile. If the user has a
-	// credential for a platform but this profile has no platform_profiles
-	// row pointing at it, we'll auto-create one on import.
-	const credRows = platformIds.length
-		? await db
-				.select({
-					id: platform_credentials.id,
-					platform_id: platform_credentials.platform_id
-				})
-				.from(platform_credentials)
-				.where(
-					and(
-						eq(platform_credentials.user_id, userId),
-						inArray(platform_credentials.platform_id, platformIds)
-					)
-				)
-				.orderBy(asc(platform_credentials.id))
-		: [];
-	const credIdByPlatformId = new Map<number, number>();
-	for (const c of credRows) {
-		if (!credIdByPlatformId.has(c.platform_id)) {
-			credIdByPlatformId.set(c.platform_id, c.id);
-		}
-	}
 
 	const timezone = tasks.some((t) => scheduleFrom(t).interval !== null)
 		? await scheduleTimezone(userId, profileId)
@@ -303,8 +256,6 @@ export async function importSettings(
 			summary.tasksDeleted = deleted.length;
 		}
 
-		const missingCredentialKeys = new Set<string>();
-
 		for (const t of tasks) {
 			const platformId = t.platform_key ? (platformIdByKey.get(t.platform_key) ?? null) : null;
 
@@ -320,32 +271,6 @@ export async function importSettings(
 				continue;
 			}
 
-			let platformProfileId =
-				platformId !== null ? (ppIdByPlatformId.get(platformId) ?? null) : null;
-
-			if (platformProfileId === null && platformId !== null) {
-				const credId = credIdByPlatformId.get(platformId) ?? null;
-				if (credId !== null) {
-					// Target profile has no platform_profiles row for this platform
-					// but the user owns a credential — wire one up so the task can use it.
-					const [created] = await tx
-						.insert(platform_profiles)
-						.values({
-							profile_id: profileId,
-							platform_id: platformId,
-							platform_credential_id: credId,
-							date_created: new Date(),
-							date_updated: new Date()
-						})
-						.returning({ id: platform_profiles.id });
-					platformProfileId = created.id;
-					ppIdByPlatformId.set(platformId, platformProfileId);
-					summary.platformProfilesCreated += 1;
-				} else if (t.platform_key) {
-					missingCredentialKeys.add(t.platform_key);
-				}
-			}
-
 			const schedule = scheduleFrom(t);
 			await tx.insert(search_tasks).values({
 				status: 'idle',
@@ -353,7 +278,6 @@ export async function importSettings(
 				date_updated: new Date(),
 				profile_id: profileId,
 				platform_id: platformId,
-				platform_profile_id: platformProfileId,
 				search_url: t.search_url || null,
 				navigation_type: t.navigation_type,
 				stripped_html: t.stripped_html,
@@ -378,7 +302,6 @@ export async function importSettings(
 								platformId !== null ? fetchModeById.get(platformId) : null
 							)
 						: null,
-				login_mode: taskSetting(t, 'login_mode'),
 				search_location: t.search_location,
 				// Places as the match config's are taken: a list that is not
 				// places is left out, and the text beside them still reads.
@@ -402,8 +325,6 @@ export async function importSettings(
 			});
 			summary.tasksInserted += 1;
 		}
-
-		summary.tasksWithoutCredential = Array.from(missingCredentialKeys);
 
 		if (options.applyMatchConfig && data.match_config) {
 			const existing = await tx.query.match_config.findFirst({

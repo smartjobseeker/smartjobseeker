@@ -26,8 +26,8 @@ export const load: PageServerLoad = adminLoad(async ({ params, locals }) => {
 	});
 	if (!platform) error(404, 'Platform not found');
 
-	const [{ credentials, devices, profileId }, runs] = await Promise.all([
-		loadSearchFormProbeFormData(platformId, user.id),
+	const [{ devices }, runs] = await Promise.all([
+		loadSearchFormProbeFormData(user.id),
 		db.query.search_form_probe_runs.findMany({
 			where: eq(search_form_probe_runs.platform_id, platformId),
 			orderBy: desc(search_form_probe_runs.started_at),
@@ -35,5 +35,5 @@ export const load: PageServerLoad = adminLoad(async ({ params, locals }) => {
 		})
 	]);
 
-	return { platform, credentials, devices, profileId, runs };
+	return { platform, devices, runs };
 });

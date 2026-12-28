@@ -88,16 +88,6 @@
 						<li>
 							{form.summary.tasksInserted} import task{form.summary.tasksInserted === 1 ? '' : 's'} added
 						</li>
-						{#if form.summary.platformProfilesCreated > 0}
-							<li>
-								Auto-linked existing credential{form.summary.platformProfilesCreated === 1
-									? ''
-									: 's'} for {form.summary.platformProfilesCreated} platform{form.summary
-									.platformProfilesCreated === 1
-									? ''
-									: 's'}
-							</li>
-						{/if}
 						{#if form.summary.matchConfigUpdated}
 							<li>Match config updated</li>
 						{/if}
@@ -135,13 +125,6 @@
 								{form.summary.tasksSkippedUrl.join(', ')}
 							</li>
 						{/if}
-						{#if form.summary.tasksWithoutCredential.length > 0}
-							<li class="text-[var(--dash-warning)]">
-								No credential configured on this profile for: {form.summary.tasksWithoutCredential.join(
-									', '
-								)} — those tasks were imported without a linked credential.
-							</li>
-						{/if}
 					</ul>
 				</div>
 			</div>
@@ -158,8 +141,7 @@
 			<div class="flex-1">
 				<h3 class="mb-1 font-medium text-[var(--dash-text)]">Import search settings only</h3>
 				<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
-					Upload a settings.json file exported from another Smart Job Seeker instance. Imported
-					tasks will auto-link to this profile's existing platform credentials when available.
+					Upload a settings.json file exported from another Smart Job Seeker instance.
 				</p>
 
 				<form

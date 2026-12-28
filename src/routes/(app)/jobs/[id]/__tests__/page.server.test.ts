@@ -58,7 +58,6 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 	job_matches: { job_id: 'jm.job_id', profile_id: 'jm.profile_id' },
 	job_statuses: {},
 	jobs: { id: 'jobs.id' },
-	platform_credentials: {},
 	profiles: {},
 	search_task_run_items: {},
 	search_tasks: {}

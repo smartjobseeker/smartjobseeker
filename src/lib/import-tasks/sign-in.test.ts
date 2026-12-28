@@ -1,102 +1,68 @@
 import { describe, expect, it } from 'vitest';
 import {
-	defaultLoginMode,
-	describeLoginMode,
-	explainMissingSignInPage,
-	isLoginMode,
-	loginModeOptions,
-	signInApplies,
+	signInHelp,
 	signInNoticeForNewTask,
+	signInStateOn,
 	signInStep,
 	signInStepCopy,
-	toLoginMode
+	signInSummary,
+	signsInFirst
 } from './sign-in';
 
-describe('isLoginMode / toLoginMode', () => {
-	it('accepts the two modes the column stores', () => {
-		for (const mode of ['manual', 'none']) {
-			expect(isLoginMode(mode), mode).toBe(true);
+const found = (apiKeyId: number, signedIn: boolean) => ({ apiKeyId, signedIn });
+
+describe('signsInFirst', () => {
+	const site = { login_page_url: 'https://jobs.example.com/login', sign_in_first: true };
+
+	it('takes the site saying so and a page to do it on', () => {
+		expect(signsInFirst(site)).toBe(true);
+		expect(signsInFirst({ ...site, sign_in_first: false })).toBe(false);
+		expect(signsInFirst({ ...site, login_page_url: null })).toBe(false);
+	});
+
+	it('is never so for a feed, which no browser opens, or without a site', () => {
+		expect(signsInFirst({ ...site, fetch_mode: 'feed' })).toBe(false);
+		expect(signsInFirst(null)).toBe(false);
+	});
+});
+
+describe('signInStateOn', () => {
+	it('goes by the device a run would use', () => {
+		const both = [found(50, true), found(51, false)];
+		expect(signInStateOn(50, both)).toBe('signed_in');
+		expect(signInStateOn(51, both)).toBe('signed_out');
+		expect(signInStateOn(52, both)).toBeNull();
+	});
+
+	it('goes by any of them while the device is not known', () => {
+		expect(signInStateOn(null, [found(50, false), found(51, true)])).toBe('signed_in');
+		expect(signInStateOn(null, [found(50, false)])).toBe('signed_out');
+		expect(signInStateOn(null, [])).toBeNull();
+	});
+});
+
+describe('signInSummary', () => {
+	// Before, a task on an open site read "Runs without signing in", also to
+	// somebody who had just signed in there.
+	it('says what was found, on any site', () => {
+		expect(signInSummary('signed_in', true)).toBe('Signed in');
+		expect(signInSummary('signed_in', false, 'Home NAS')).toBe('Signed in on Home NAS');
+		expect(signInSummary('signed_out', true)).toBe('Not signed in');
+		expect(signInSummary(null, true)).toBe('Not checked yet');
+	});
+
+	it('adds that it is optional where a run goes in without', () => {
+		expect(signInSummary('signed_out', false)).toBe('Not signed in · optional');
+		expect(signInSummary(null, false)).toBe('Not checked yet · optional');
+	});
+});
+
+describe('signInHelp', () => {
+	it('names the site, and says where the password stays', () => {
+		for (const first of [true, false]) {
+			expect(signInHelp(first, 'LinkedIn')).toMatch(/LinkedIn.*password never leaves/);
 		}
-	});
-
-	// "auto" typed a password the server held. The server holds none since
-	// 2026-11-14, so the value is no longer a mode; old rows were migrated.
-	it('rejects anything else, the retired "auto" included', () => {
-		for (const value of ['', 'auto', 'AUTO', 'login', null, undefined, 1, {}]) {
-			expect(isLoginMode(value), String(value)).toBe(false);
-		}
-	});
-
-	it('falls back to signing in rather than leaving a chooser blank', () => {
-		expect(toLoginMode('none')).toBe('none');
-		expect(toLoginMode(null)).toBe('manual');
-		expect(toLoginMode('auto')).toBe('manual');
-		expect(toLoginMode('nonsense')).toBe('manual');
-	});
-});
-
-describe('defaultLoginMode', () => {
-	// The add form hardcoded "none" for every platform picked from the
-	// dropdown, so a LinkedIn task could never log in and nothing said so.
-	it('offers to sign in when the site has a sign-in page', () => {
-		expect(defaultLoginMode(true)).toBe('manual');
-	});
-
-	it('stays out of the way when it has none', () => {
-		expect(defaultLoginMode(false)).toBe('none');
-	});
-});
-
-describe('signInApplies', () => {
-	it('is true only when a mode that logs in meets a page to log in on', () => {
-		expect(signInApplies('manual', true)).toBe(true);
-	});
-
-	it('is false for both silent no-ops', () => {
-		// Mode asks for a login, platform has no page: handleLoginPhase returns
-		// immediately and the run walks into the wall.
-		expect(signInApplies('manual', false)).toBe(false);
-		// Platform has a page, mode skips it.
-		expect(signInApplies('none', true)).toBe(false);
-	});
-});
-
-describe('loginModeOptions', () => {
-	it('offers both modes, signing in first', () => {
-		expect(loginModeOptions('LinkedIn').map((o) => o.key)).toEqual(['manual', 'none']);
-	});
-
-	it('names the site so the choice reads as being about that site', () => {
-		const manual = describeLoginMode('manual', 'LinkedIn');
-		expect(manual.help).toContain('LinkedIn');
-	});
-
-	it('falls back to a neutral noun when the platform has no name yet', () => {
-		const manual = describeLoginMode('manual', null);
-		expect(manual.help).toContain('this site');
-	});
-
-	// Users of the old three-way chooser inferred from a login URL field that
-	// storing a password was mandatory. The help now says it never leaves the
-	// browser, and no option may claim to store one.
-	it('says the password stays in the browser, and no mode stores one', () => {
-		expect(describeLoginMode('manual').help).toMatch(/never leaves your browser/i);
-		for (const option of loginModeOptions()) {
-			expect(option.help, option.key).not.toMatch(/we store/i);
-		}
-	});
-});
-
-describe('explainMissingSignInPage', () => {
-	it('warns when a task asks to sign in somewhere we have no sign-in page for', () => {
-		const message = explainMissingSignInPage('manual', false, 'Acme Careers');
-		expect(message).toContain('Acme Careers');
-		expect(message).toMatch(/no sign-in page/i);
-	});
-
-	it('says nothing when the page exists or the task never signs in', () => {
-		expect(explainMissingSignInPage('manual', true, 'LinkedIn')).toBeNull();
-		expect(explainMissingSignInPage('none', false, 'RemoteOK')).toBeNull();
+		expect(signInHelp(false, null)).toMatch(/^This site shows its jobs to anyone/);
 	});
 });
 
@@ -114,22 +80,25 @@ describe('signInNoticeForNewTask', () => {
 
 describe('signInStep', () => {
 	const gated = {
-		mode: 'manual' as const,
-		hasSignInPage: true,
+		signInFirst: true,
 		usesDevice: true,
 		deviceId: 50,
 		deviceConnected: true,
-		signedInDevices: []
+		found: []
 	};
 
 	it('asks when no run has found the device signed in', () => {
 		expect(signInStep(gated)).toBe('now');
 		// The laptop's cookies are not the NAS's.
-		expect(signInStep({ ...gated, signedInDevices: [51] })).toBe('now');
+		expect(signInStep({ ...gated, found: [found(51, true)] })).toBe('now');
+	});
+
+	it('asks again when the last run found it signed out', () => {
+		expect(signInStep({ ...gated, found: [found(50, false)] })).toBe('now');
 	});
 
 	it('stops asking once one has', () => {
-		expect(signInStep({ ...gated, signedInDevices: [50] })).toBeNull();
+		expect(signInStep({ ...gated, found: [found(50, true)] })).toBeNull();
 	});
 
 	it('comes after connecting a device', () => {
@@ -140,12 +109,11 @@ describe('signInStep', () => {
 
 	it('does not ask while the device it would run on is unknown but another is signed in', () => {
 		const offline = { ...gated, deviceId: null, deviceConnected: false };
-		expect(signInStep({ ...offline, signedInDevices: [50] })).toBeNull();
+		expect(signInStep({ ...offline, found: [found(50, true)] })).toBeNull();
 	});
 
 	it('stays away where a run signs in to nothing, or not on a device', () => {
-		expect(signInStep({ ...gated, mode: 'none' })).toBeNull();
-		expect(signInStep({ ...gated, hasSignInPage: false })).toBeNull();
+		expect(signInStep({ ...gated, signInFirst: false })).toBeNull();
 		expect(signInStep({ ...gated, usesDevice: false })).toBeNull();
 	});
 });

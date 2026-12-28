@@ -14,11 +14,9 @@
 		faDesktop,
 		faPlay,
 		faStop,
-		faTimes,
-		faTriangleExclamation
+		faTimes
 	} from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
-	import CredentialSelector from '../../../../jobs/components/CredentialSelector.svelte';
 	import SearchFormProbeRunCard from '../../components/SearchFormProbeRunCard.svelte';
 	import BrowserViewModal from '../../components/BrowserViewModal.svelte';
 
@@ -26,24 +24,10 @@
 
 	type DiscoveryRun = (typeof data.runs)[number];
 
-	// Scraper options state. Default credential + device come from whatever
-	// the most recent run used, falling back to the first available cred. The
-	// user can change them on the page; clicking Start bakes the current
-	// selection into the new run.
-	// These are defaults, taken once at mount; the selector can add a
-	// credential to the list, which is why it is local state.
+	// Scraper options state. The default device is the one the most recent run
+	// used, taken once at mount.
 	const loaded = untrack(() => data);
 	const initialMostRecentRun = loaded.runs[0] ?? null;
-	let credentials = $state(loaded.credentials);
-	let selectedCredentialId = $state<string>(
-		initialMostRecentRun?.platform_credential_id != null &&
-			loaded.credentials.some((c) => c.id === initialMostRecentRun.platform_credential_id)
-			? String(initialMostRecentRun.platform_credential_id)
-			: loaded.credentials[0]
-				? String(loaded.credentials[0].id)
-				: ''
-	);
-	let loginMode = $state('manual');
 	let selectedDeviceId = $state<string>(
 		initialMostRecentRun?.sjsbrowser_api_key_id != null
 			? String(initialMostRecentRun.sjsbrowser_api_key_id)
@@ -81,9 +65,7 @@
 	}
 
 	const isActive = $derived(featuredRun !== null && !isTerminal(featuredRun.status));
-	const canStart = $derived(
-		Boolean(data.platform.login_page_url) && Boolean(selectedCredentialId) && !isActive && !starting
-	);
+	const canStart = $derived(!isActive && !starting);
 	const canViewBrowser = $derived(
 		featuredRun !== null && isActive && Boolean(featuredRun.sjsbrowser_api_key_id)
 	);
@@ -130,7 +112,6 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					platform_id: data.platform.id,
-					platform_credential_id: Number(selectedCredentialId),
 					sjsbrowser_api_key_id: selectedDeviceId ? Number(selectedDeviceId) : null
 				})
 			});
@@ -211,7 +192,7 @@
 
 	function statusSubtext(run: DiscoveryRun | null): string {
 		if (!run) {
-			return 'No runs yet — pick a credential below and start a discovery.';
+			return 'No runs yet — start a discovery.';
 		}
 		const when = new Date(run.started_at).toLocaleString();
 		if (run.status === 'queued') return `Run #${run.id} · waiting for worker since ${when}`;
@@ -234,13 +215,6 @@
 	}
 
 	const iconClasses = $derived(statusBoxIconClasses(featuredRun?.status));
-
-	function credentialLabel(id: number | null): string {
-		if (id == null) return '(no credential)';
-		const cred = data.credentials.find((c) => c.id === id);
-		if (!cred) return `#${id}`;
-		return cred.username ?? '(no username)';
-	}
 
 	function deviceLabel(apiKeyId: number | null): string | null {
 		if (apiKeyId == null) return null;
@@ -267,31 +241,10 @@
 		</h1>
 		<p class="text-sm text-[var(--dash-text-secondary)]">
 			Run discovery to auto-detect this platform's search URL template + filter parameters.
-			Discovery logs in first (so it can reach gated listings), then probes the search form and
-			filter widgets.
+			Discovery probes the search form and filter widgets. On a site that is signed in to first,
+			sign in on the device before you start one.
 		</p>
 	</div>
-
-	{#if !data.platform.login_page_url}
-		<div
-			class="flex items-start gap-2 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
-		>
-			<FontAwesomeIcon icon={faTriangleExclamation} class="mt-0.5 h-4 w-4 shrink-0" />
-			<div>
-				<p class="font-medium">Platform has no login page URL.</p>
-				<p class="mt-1">
-					Discovery requires login, so we need to know where the login form is.
-					<a
-						href={resolve('/(app)/admin/job-platforms/[id]', { id: String(data.platform.id) })}
-						class="font-medium underline"
-					>
-						Set it on the platform
-					</a>
-					first, then come back here.
-				</p>
-			</div>
-		</div>
-	{/if}
 
 	<!-- Status box: status of the current/new run + Start / Cancel / Browser view. -->
 	<section
@@ -327,11 +280,8 @@
 				</p>
 				{#if featuredRun}
 					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-						Credential: <span class="text-[var(--dash-text)]">
-							{credentialLabel(featuredRun.platform_credential_id)}
-						</span>
 						{#if featuredRun.sjsbrowser_api_key_id}
-							· Device: <span class="text-[var(--dash-text)]">
+							Device: <span class="text-[var(--dash-text)]">
 								{deviceLabel(featuredRun.sjsbrowser_api_key_id) ??
 									`#${featuredRun.sjsbrowser_api_key_id}`}
 							</span>
@@ -388,29 +338,13 @@
 		{/if}
 	</section>
 
-	<!-- Scraper options: credentials + device that the next run will use. -->
+	<!-- Scraper options: the device that the next run will use. -->
 	<section class="space-y-3">
 		<h2 class="text-xs font-medium tracking-wide text-[var(--dash-text-muted)] uppercase">
 			Import options
 		</h2>
 		<div class="space-y-4 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-4">
-			{#if data.profileId !== null}
-				<CredentialSelector
-					bind:credentials
-					bind:selectedId={selectedCredentialId}
-					bind:loginMode
-					platformId={data.platform.id}
-					profileId={data.profileId}
-					platformName={data.platform.name}
-					hideLoginMode={true}
-				/>
-			{:else}
-				<p class="text-xs text-amber-600 dark:text-amber-400">
-					Can't load credential picker — admin user has no profile yet.
-				</p>
-			{/if}
-
-			<div class="border-t border-[var(--dash-border)] pt-3">
+			<div>
 				<label
 					class="mb-1 block text-xs font-medium text-[var(--dash-text-secondary)]"
 					for="discovery-device"
@@ -478,12 +412,9 @@
 											<span class="text-xs text-green-600 dark:text-green-400">applied</span>
 										{/if}
 									</div>
-									<div class="mt-0.5 text-xs text-[var(--dash-text-secondary)]">
-										{credentialLabel(run.platform_credential_id)}
-										{#if devName}
-											· {devName}
-										{/if}
-									</div>
+									{#if devName}
+										<div class="mt-0.5 text-xs text-[var(--dash-text-secondary)]">{devName}</div>
+									{/if}
 									{#if run.error_message && run.status === 'error'}
 										<div class="mt-0.5 truncate text-xs text-red-600 dark:text-red-400">
 											{run.error_message}
@@ -497,12 +428,7 @@
 						</button>
 						{#if expanded}
 							<div class="border-t border-[var(--dash-border)] px-4 pt-2 pb-4">
-								<SearchFormProbeRunCard
-									initialRun={run}
-									hideBrowserView={true}
-									{credentialLabel}
-									{deviceLabel}
-								/>
+								<SearchFormProbeRunCard initialRun={run} hideBrowserView={true} {deviceLabel} />
 								<p class="mt-3 text-xs text-[var(--dash-text-muted)]">
 									<a
 										href={resolve('/(app)/admin/job-platforms/search-form-probe/[id]', {

@@ -15,9 +15,7 @@ import {
 	resolveCustomSiteSearchUrl
 } from '#lib/import-tasks/custom-site.ts';
 import { MAX_JOBS_PER_RUN } from '#lib/import-tasks/limits.ts';
-import type { LoginMode } from '#lib/import-tasks/sign-in.ts';
 import type { PreferredPlace } from '#lib/data/places.ts';
-import { accountUsable, addAccount, bindAccountToProfile, deviceFitsAccount } from './accounts.ts';
 import { type ImportTaskUser, type Refused, refuse } from './outcome.ts';
 import { DEFAULT_SCHEDULE_HOUR, firstScheduledRun } from './schedule.ts';
 import { type ChosenSite, resolveSite } from './site.ts';
@@ -37,9 +35,6 @@ export interface NewImportTask {
 	searchFilters: Record<string, string | string[]>;
 	note: string | null;
 	isActive: boolean;
-	loginMode: LoginMode;
-	/** The account to sign in with: a saved one, or a username to save. */
-	account: { credentialId: number | null; newUsername: string | null };
 	browserProvider: string | null;
 	deviceId: number | null;
 	maxJobs: number | null;
@@ -140,15 +135,9 @@ export async function createImportTask(
 	});
 	if (!searchUrl.ok) return refuse(400, searchUrl.error);
 
-	const accountId = platform ? await resolveAccount(input.account, platform.id, who) : null;
-
-	// One of the user's own devices, or one a contact shared with them. A device
-	// that does not go with the account is dropped rather than refused: the user
-	// can pick again on the task's page.
+	// One of the user's own devices, or one a contact shared with them.
 	const deviceId =
-		input.deviceId !== null &&
-		(await hasDeviceAccess(input.deviceId, user.id)) &&
-		(await deviceFitsAccount(accountId, input.deviceId, user.id)) === 'fits'
+		input.deviceId !== null && (await hasDeviceAccess(input.deviceId, user.id))
 			? input.deviceId
 			: null;
 
@@ -172,8 +161,6 @@ export async function createImportTask(
 			search_remote_anywhere: input.searchRemoteAnywhere,
 			search_filters: input.searchFilters,
 			platform_id: platform?.id ?? null,
-			platform_profile_id: accountId,
-			login_mode: input.loginMode,
 			is_active: input.isActive,
 			profile_id: profileId,
 			status: 'idle',
@@ -193,22 +180,4 @@ export async function createImportTask(
 		.returning();
 
 	return { ok: true, taskId: task.id };
-}
-
-/** The profile's row for the picked or typed account; null for none, or one it may not use. */
-async function resolveAccount(
-	account: NewImportTask['account'],
-	platformId: number,
-	{ user, profileId }: { user: ImportTaskUser; profileId: number }
-): Promise<number | null> {
-	let credentialId: number | null = null;
-	if (account.newUsername) {
-		credentialId = await addAccount(user.id, platformId, account.newUsername);
-	} else if (
-		account.credentialId !== null &&
-		(await accountUsable(account.credentialId, platformId, user.id))
-	) {
-		credentialId = account.credentialId;
-	}
-	return credentialId === null ? null : bindAccountToProfile(profileId, platformId, credentialId);
 }

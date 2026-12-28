@@ -145,11 +145,6 @@
 	<RescrapeMonitor
 		jobId={job.id}
 		sourceUrl={job.source_url}
-		platformName={job.job_platform?.name ?? null}
-		platformCredentials={data.rescrapeConfig?.platformCredentials ?? []}
-		platformId={data.rescrapeConfig?.platformId ?? 0}
-		profileId={data.profileId}
-		selectedCredentialId={data.rescrapeConfig?.selectedCredentialId ?? 'none'}
 		loginUrl={data.rescrapeConfig?.loginUrl ?? null}
 		defaultBrowserProvider={data.rescrapeConfig?.browserProvider ?? null}
 		defaultKeepMinimized={data.rescrapeConfig?.keepMinimized ?? true}

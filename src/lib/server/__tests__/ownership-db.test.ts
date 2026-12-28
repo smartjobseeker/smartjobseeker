@@ -41,7 +41,6 @@ describeDb('whose rows a write may touch', () => {
 	let requests: typeof import('../mcp/requests');
 	let editLog: typeof import('../ai-chat/edit-log');
 	let write: typeof import('../profile/write');
-	let shares: typeof import('../credential-shares');
 	let capabilities: typeof import('../ai-chat/capabilities');
 
 	const highlights = async () =>
@@ -80,7 +79,6 @@ describeDb('whose rows a write may touch', () => {
 		requests = await import('../mcp/requests');
 		editLog = await import('../ai-chat/edit-log');
 		write = await import('../profile/write');
-		shares = await import('../credential-shares');
 		capabilities = await import('../ai-chat/capabilities');
 	}, 120_000);
 
@@ -380,23 +378,5 @@ describeDb('whose rows a write may touch', () => {
 		expect(await authorize(target(1), ALEX)).toBe(true);
 		expect(await authorize(target(2), ROBIN)).toBe(true);
 		expect(await authorize(target(2), ALEX)).toBe(false);
-	});
-
-	it('a site account is usable by its owner and whom it was shared with', async () => {
-		await client.query(`
-			INSERT INTO job_platforms (id, key, name, url) VALUES
-				(9001, 'a-job-site', 'A job site', 'https://example.com');
-			INSERT INTO platform_credentials (id, user_id, platform_id, username) VALUES
-				(1, 'alex', 9001, 'shared'), (2, 'alex', 9001, 'private');
-			INSERT INTO credential_shares (platform_credential_id, shared_with) VALUES (1, 'robin');
-		`);
-		const usable = async (user: string) => [
-			await shares.hasCredentialAccess(1, user),
-			await shares.hasCredentialAccess(2, user)
-		];
-
-		expect(await usable('alex')).toEqual([true, true]);
-		expect(await usable('robin')).toEqual([true, false]);
-		expect(await usable('sam')).toEqual([false, false]);
 	});
 });

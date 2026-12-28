@@ -49,22 +49,14 @@ export const load: PageServerLoad = adminLoad(async ({ params, locals }) => {
 		.where(eq(search_form_probe_debug.discovery_run_id, id))
 		.orderBy(asc(search_form_probe_debug.captured_at));
 
-	// Credentials/devices are only used to render friendly labels for the
-	// credential + device the run used — credential management itself lives
-	// on the per-platform discovery page. profileId is forwarded so the
-	// browser-view modal can poll tunnel screenshots when the run was routed
-	// through a desktop device.
-	const formData = run.platform_id
-		? await loadSearchFormProbeFormData(run.platform_id, user.id)
-		: { credentials: [], devices: [], profileId: null };
+	// Only to name the device the run used.
+	const { devices } = await loadSearchFormProbeFormData(user.id);
 
 	return {
 		run,
 		platform,
 		logs,
 		debugData,
-		credentials: formData.credentials,
-		devices: formData.devices,
-		profileId: formData.profileId
+		devices
 	};
 });

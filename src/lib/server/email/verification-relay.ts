@@ -10,7 +10,7 @@ import { db } from '#lib/server/db/index.ts';
 import { and, desc, eq, or } from 'drizzle-orm';
 import {
 	inbound_emails,
-	platform_profiles,
+	api_keys,
 	profiles,
 	search_task_runs,
 	search_tasks,
@@ -200,6 +200,7 @@ export async function processInboundEmail(params: {
 	}
 
 	const profileId = verifyAddr.profile_id;
+	const ownerId = verifyAddr.profile?.user_id ?? null;
 
 	// Update last_used_at
 	await db
@@ -213,14 +214,10 @@ export async function processInboundEmail(params: {
 	//
 	// The run can be either:
 	//   (a) on a task this profile owns (the normal case), OR
-	//   (b) a contact's task that uses one of THIS profile's credentials via
-	//       credential sharing — the credential owner forwards the verification
-	//       email from their account, so the relay must match by the credential's
-	//       profile_id, not the run's profile_id.
+	//   (b) a demo's task, running on a device of this address's user: the demo is
+	//       signed in there as that user, so the site mails the code to them.
 	//
-	// Security: we only match (b) when the task references a platform_profile
-	// belonging to the verifying profile. The contact never sees the verify
-	// address or the email — only the scraper, server-side.
+	// The demo never sees the address or the email, only the worker does.
 	const blockedRunResults = await db
 		.select({
 			id: search_task_runs.id,
@@ -229,12 +226,16 @@ export async function processInboundEmail(params: {
 		})
 		.from(search_task_runs)
 		.innerJoin(search_tasks, eq(search_task_runs.search_task_id, search_tasks.id))
-		.leftJoin(platform_profiles, eq(platform_profiles.id, search_tasks.platform_profile_id))
 		.leftJoin(profiles, eq(profiles.id, search_tasks.profile_id))
+		.leftJoin(users, eq(users.id, profiles.user_id))
+		.leftJoin(api_keys, eq(api_keys.id, search_task_runs.api_key_id))
 		.where(
 			and(
 				eq(search_task_runs.status, 'blocked'),
-				or(eq(search_tasks.profile_id, profileId), eq(platform_profiles.profile_id, profileId))
+				or(
+					eq(search_tasks.profile_id, profileId),
+					ownerId ? and(eq(users.is_demo, true), eq(api_keys.user_id, ownerId)) : undefined
+				)
 			)
 		)
 		.orderBy(desc(search_task_runs.started_at))
@@ -243,8 +244,8 @@ export async function processInboundEmail(params: {
 	const blockedRun = blockedRunResults[0] ?? null;
 
 	// 3. Parse the email. When that takes the model, its tokens are charged to
-	// whoever's run the email unblocks: through a shared credential that is the
-	// contact running the task, not the owner whose inbox received it, just as
+	// whoever's run the email unblocks: through a demo that is the demo
+	// running the task, not the owner whose inbox received it, just as
 	// the scrape itself is charged to the task's owner. With no run, to the
 	// owner of the address.
 	const chargeTo = blockedRun?.taskOwnerId ?? verifyAddr.profile?.user_id ?? null;

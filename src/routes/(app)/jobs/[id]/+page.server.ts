@@ -10,8 +10,6 @@ import {
 	job_matches,
 	job_statuses,
 	jobs as jobsTable,
-	platform_credentials,
-	profiles,
 	search_task_run_items,
 	search_tasks
 } from '#lib/server/db/schema.ts';
@@ -340,36 +338,14 @@ export const load: PageServerLoad = async ({ parent, params, locals }) => {
 		});
 	}
 
-	// Load rescrape config data: credentials, browser provider, etc.
+	// Load rescrape config data: browser provider, etc.
 	let rescrapeConfig: {
-		platformCredentials: { id: number; username: string | null }[];
-		platformId: number;
-		selectedCredentialId: string;
 		loginUrl: string | null;
 		browserProvider: string | null;
 		keepMinimized: boolean;
 	} | null = null;
 	if (isStaff && job.job_platform_id) {
-		// Resolve the user owning this profile, then list their user-wide
-		// credentials for this platform — the rescrape picker lets staff
-		// choose any of the owner's logins.
-		const ownerProfile = await db.query.profiles.findFirst({
-			where: eq(profiles.id, profileId),
-			columns: { user_id: true }
-		});
-		const platformCredentials = ownerProfile?.user_id
-			? await db.query.platform_credentials.findMany({
-					where: and(
-						eq(platform_credentials.user_id, ownerProfile.user_id),
-						eq(platform_credentials.platform_id, job.job_platform_id)
-					),
-					columns: { id: true, username: true }
-				})
-			: [];
-
-		// Fetch job search settings for this platform + profile. Resolves the
-		// credential id via the platform_profiles binding so the rescrape picker
-		// can pre-select the right credential.
+		// Job search settings for this platform + profile.
 		const searchTask = await db.query.search_tasks.findFirst({
 			where: and(
 				eq(search_tasks.platform_id, job.job_platform_id),
@@ -380,16 +356,11 @@ export const load: PageServerLoad = async ({ parent, params, locals }) => {
 				keep_minimized: true
 			},
 			with: {
-				job_platform: { columns: { login_page_url: true } },
-				platform_profile: { columns: { platform_credential_id: true } }
+				job_platform: { columns: { login_page_url: true } }
 			}
 		});
 
 		rescrapeConfig = {
-			platformCredentials,
-			platformId: job.job_platform_id,
-			selectedCredentialId:
-				searchTask?.platform_profile?.platform_credential_id?.toString() ?? 'none',
 			loginUrl: searchTask?.job_platform?.login_page_url ?? null,
 			browserProvider: searchTask?.browser_provider ?? null,
 			keepMinimized: searchTask?.keep_minimized ?? true

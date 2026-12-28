@@ -3,7 +3,6 @@
  */
 
 // Platform authentication
-export { updateLoginError } from './platform';
 
 // Credential encryption
 export { encryptCredential, decryptCredential } from './crypto';

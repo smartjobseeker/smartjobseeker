@@ -64,6 +64,7 @@ type CreateValues = {
 	status: string;
 	type: string | null;
 	login_page_url: string | null;
+	sign_in_first: boolean;
 	search_page_url: string | null;
 };
 
@@ -74,6 +75,7 @@ const EMPTY_VALUES: CreateValues = {
 	status: 'draft',
 	type: null,
 	login_page_url: null,
+	sign_in_first: false,
 	search_page_url: null
 };
 
@@ -101,6 +103,7 @@ export const actions: Actions = adminActions({
 			status: String(formData.get('status') ?? '').trim() || 'draft',
 			type: parseNullableString(formData.get('type')),
 			login_page_url: parseNullableString(formData.get('login_page_url')),
+			sign_in_first: formData.get('sign_in_first') === 'on',
 			search_page_url: parseNullableString(formData.get('search_page_url'))
 		};
 
@@ -154,7 +157,7 @@ export const actions: Actions = adminActions({
 			});
 		}
 
-		// Straight to the detail page — presets, discovery and credentials all
+		// Straight to the detail page — presets and discovery
 		// live there, and a new platform needs at least one of them.
 		redirect(303, `/admin/job-platforms/${platformId}`);
 	}

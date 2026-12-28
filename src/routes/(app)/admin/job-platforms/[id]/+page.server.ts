@@ -83,6 +83,7 @@ export const actions: Actions = adminActions({
 				type: parseNullableString(formData.get('type')),
 				status: parseString(formData.get('status')),
 				login_page_url: parseNullableString(formData.get('login_page_url')),
+				sign_in_first: formData.get('sign_in_first') === 'on',
 				search_page_url: parseNullableString(formData.get('search_page_url'))
 			});
 			return { success: true, savedFields: result.changedFields };

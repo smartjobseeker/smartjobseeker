@@ -73,7 +73,6 @@ export const GET: RequestHandler = async ({ params, request }) => {
 					schedule_preferred_hour: true,
 					next_scheduled_run: true,
 					note: true,
-					login_mode: true,
 					keep_minimized: true,
 					max_jobs: true,
 					skip_existing: true,

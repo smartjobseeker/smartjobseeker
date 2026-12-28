@@ -12,12 +12,9 @@ import { createHmac } from 'node:crypto';
 import { and, eq, isNull, type SQL } from 'drizzle-orm';
 import { dbDirect as db, queryRawDirect, sql } from '#lib/server/db/index.ts';
 import {
-	credential_shares,
 	demo_link_devices,
 	demo_links,
 	type DemoLinks,
-	platform_credentials,
-	platform_profiles,
 	profiles,
 	search_tasks,
 	subscriptions,
@@ -390,93 +387,6 @@ async function cloneTemplateInto(userId: string): Promise<number> {
 }
 
 /**
- * Wire the demo user's cloned tasks to log in with the link creator's
- * credentials, so scrapers work without any manual login (the demo UI has no
- * interactive control). For each platform the tasks target, share the creator's
- * credential, point the task's platform_profiles binding at it, and force
- * `login_mode: auto`. Tasks for platforms the creator has no credential for are
- * left as-is (public scraping still works).
- */
-async function wireDemoCredentials(
-	link: DemoLinks,
-	demoUserId: string,
-	demoProfileId: number
-): Promise<void> {
-	// A shared credential must run on a device owned by the credential owner
-	// (the link creator). Pin to one of the link's devices — they're all the
-	// creator's. Without a device, shared credentials can't run, so skip wiring.
-	const linkDevices = await db.query.demo_link_devices.findMany({
-		where: eq(demo_link_devices.demo_link_id, link.id),
-		columns: { api_key_id: true }
-	});
-	const primaryDeviceId = linkDevices[0]?.api_key_id;
-	if (primaryDeviceId == null) return;
-
-	const tasks = await db.query.search_tasks.findMany({
-		where: eq(search_tasks.profile_id, demoProfileId),
-		columns: { id: true, platform_id: true, platform_profile_id: true }
-	});
-
-	const platformIds = Array.from(
-		new Set(tasks.map((t) => t.platform_id).filter((id): id is number => id != null))
-	);
-
-	for (const platformId of platformIds) {
-		const credential = await db.query.platform_credentials.findFirst({
-			where: and(
-				eq(platform_credentials.user_id, link.created_by),
-				eq(platform_credentials.platform_id, platformId)
-			),
-			columns: { id: true },
-			orderBy: (c, { asc }) => asc(c.id)
-		});
-		if (!credential) continue; // public scrape / no login available — leave task
-
-		// Share the creator's credential with the demo user (the link is the
-		// authorization, so this bypasses the contact gate).
-		await db
-			.insert(credential_shares)
-			.values({
-				platform_credential_id: credential.id,
-				shared_with: demoUserId
-			})
-			.onConflictDoNothing();
-
-		for (const task of tasks.filter((t) => t.platform_id === platformId)) {
-			// Reuse the binding row importSettings made, else create one.
-			let bindingId = task.platform_profile_id;
-			if (!bindingId) {
-				const [pp] = await db
-					.insert(platform_profiles)
-					.values({
-						profile_id: demoProfileId,
-						platform_id: platformId,
-						platform_credential_id: credential.id,
-						status: 'active'
-					})
-					.returning({ id: platform_profiles.id });
-				bindingId = pp.id;
-			} else {
-				await db
-					.update(platform_profiles)
-					.set({ platform_credential_id: credential.id, status: 'active' })
-					.where(eq(platform_profiles.id, bindingId));
-			}
-
-			await db
-				.update(search_tasks)
-				.set({
-					platform_profile_id: bindingId,
-					login_mode: 'auto',
-					// Pin the owner's device so the shared-credential coupling holds.
-					sjsbrowser_api_key: primaryDeviceId
-				})
-				.where(eq(search_tasks.id, task.id));
-		}
-	}
-}
-
-/**
  * Set every import task of the copy to the link's device. A shared device runs
  * only the tasks that are set to it (`getPreferredDevice`), and whoever made the
  * link chose this one for them.
@@ -516,7 +426,6 @@ export async function provisionDemoUser(link: DemoLinks): Promise<DemoCredential
 	const creds = await mintDemoUser(link);
 	const profileId = await cloneTemplateInto(creds.userId);
 	await grantLinkDevices(link, creds.userId);
-	await wireDemoCredentials(link, creds.userId, profileId);
 	await setTasksToLinkDevice(link, profileId);
 	await db.update(demo_links).set({ demo_user_id: creds.userId }).where(eq(demo_links.id, link.id));
 	return creds;

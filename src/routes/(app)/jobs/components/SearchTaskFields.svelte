@@ -13,7 +13,8 @@
 	 */
 	import { onMount } from 'svelte';
 	import { armOn } from '#lib/actions/arm-on.ts';
-	import { amountSummary, scheduleSummary, signInSummary } from '#lib/import-tasks/task-summary.ts';
+	import { signInSummary, signsInFirst } from '#lib/import-tasks/sign-in.ts';
+	import { amountSummary, scheduleSummary } from '#lib/import-tasks/task-summary.ts';
 	import AdvancedSection from './SearchTaskFields/AdvancedSection.svelte';
 	import BrowserSection from './SearchTaskFields/BrowserSection.svelte';
 	import ImportOptionsSection from './SearchTaskFields/ImportOptionsSection.svelte';
@@ -21,7 +22,6 @@
 	import SettingsSection from './SearchTaskFields/SettingsSection.svelte';
 	import SignInSection from './SearchTaskFields/SignInSection.svelte';
 	import { taskFields } from './SearchTaskFields/task-fields.svelte.ts';
-	import { taskSignIn } from './SearchTaskFields/task-sign-in.svelte.ts';
 	import type { SearchTaskFieldsProps } from './SearchTaskFields/types';
 
 	let {
@@ -29,8 +29,6 @@
 		serverBrowserProvider,
 		searchTask = null,
 		searchTaskId = 0,
-		profileId = 0,
-		platformCredentials = [],
 		uiPreferences = {},
 		desktopConnected = null,
 		preferredDevice = null,
@@ -39,8 +37,10 @@
 		userTimezone = '',
 		timeFormat = '12h',
 		canEditSignInPage = false,
-		onSignInNow = null,
-		signingInNow = false,
+		signInState = null,
+		onSignIn = null,
+		signingIn = false,
+		desktopApp = false,
 		isStaff = false
 	}: SearchTaskFieldsProps = $props();
 
@@ -55,23 +55,6 @@
 			return serverBrowserProvider;
 		}
 	});
-	const signIn = taskSignIn(
-		{
-			get searchTask() {
-				return searchTask;
-			},
-			get platformCredentials() {
-				return platformCredentials;
-			},
-			get devices() {
-				return devices;
-			},
-			get verificationEmailAddress() {
-				return verificationEmailAddress;
-			}
-		},
-		fields
-	);
 	const { isFeed, isTunnelMode, armFields } = $derived(fields);
 
 	// What each row says while it is folded. Read off the task, which every field
@@ -105,7 +88,6 @@
 	// the auto-save helpers so the $effects don't trip a spurious save.
 	onMount(() => {
 		fields.resync();
-		signIn.resync();
 	});
 </script>
 
@@ -132,23 +114,26 @@
 
 	{#if !isFeed}
 		{#if searchTask?.platform_id}
-			{@const platformId = searchTask.platform_id}
 			<SettingsSection
 				section="auth"
 				title="Signing in"
-				summary={signInSummary(row)}
+				summary={signInSummary(
+					signInState,
+					signsInFirst(row.job_platform),
+					preferredDevice?.apiKeyName
+				)}
 				taskId={searchTaskId}
 				{uiPreferences}
 			>
 				<div class="max-w-xl space-y-3">
 					<SignInSection
-						{signIn}
 						{searchTask}
-						{platformId}
-						{profileId}
+						{signInState}
 						{canEditSignInPage}
-						{onSignInNow}
-						{signingInNow}
+						{onSignIn}
+						{signingIn}
+						{desktopApp}
+						deviceMissing={isTunnelMode && !desktopConnected}
 						{verificationEmailAddress}
 					/>
 				</div>
