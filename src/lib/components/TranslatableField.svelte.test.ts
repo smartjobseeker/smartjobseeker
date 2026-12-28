@@ -93,3 +93,16 @@ describe('TranslatableField multiline', () => {
 		expect(el.style.resize).toBe('none');
 	});
 });
+
+describe('TranslatableField label', () => {
+	test('names the text box, in one line and in many', () => {
+		render(TranslatableField, { ...FIELD, field: 'location', multiline: false, label: 'Location' });
+		expect(screen.getByRole('textbox', { name: 'Location' })).toBeTruthy();
+	});
+
+	test('names the box a translation is typed into', () => {
+		translations.setActive('nl');
+		render(TranslatableField, { ...FIELD, value: 'Base text', label: 'Summary' });
+		expect(screen.getByRole('textbox', { name: 'Summary' })).toBeTruthy();
+	});
+});

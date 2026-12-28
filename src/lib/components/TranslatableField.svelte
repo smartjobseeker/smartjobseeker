@@ -117,6 +117,8 @@
 		wordings: offerWordings = true,
 		children
 	}: Props = $props();
+	/** The text box's id, so the field's label names it. One box shows at a time. */
+	const boxId = $props.id();
 
 	// A translation needs a persisted row id; disable tabs until the entity is
 	// saved (e.g. on a freshly-created record). A wording needs one too.
@@ -299,9 +301,9 @@
 <div data-field-variants={canWord ? field : undefined}>
 	<div class="mb-1 flex items-center justify-between gap-2">
 		{#if label}
-			<span class="block text-sm font-medium text-[var(--dash-text)]">
+			<label for={boxId} class="block text-sm font-medium text-[var(--dash-text)]">
 				{label}{#if required}<span class="text-[var(--dash-error)]">*</span>{/if}
-			</span>
+			</label>
 		{/if}
 		<div class="ml-auto flex min-w-0 items-center gap-1.5">
 			{#if alternatives.length > 0}
@@ -582,6 +584,7 @@
 		<AutoGrowTextarea
 			minRows={rows}
 			{maxRows}
+			id={boxId}
 			required={opts.own && required}
 			placeholder={opts.placeholder}
 			onkeydown={opts.own ? onkeydown : undefined}
@@ -595,6 +598,7 @@
 	{:else}
 		<input
 			type="text"
+			id={boxId}
 			required={opts.own && required}
 			placeholder={opts.placeholder}
 			onkeydown={opts.own ? onkeydown : undefined}
