@@ -15,7 +15,7 @@ function loadAt(query: string) {
 		url: new URL(`http://localhost/login${query}`),
 		locals: {}
 	} as unknown as LoadEvent;
-	return load(event) as Promise<{ invited: boolean; verified: boolean }>;
+	return load(event) as Promise<{ invited: boolean; verified: boolean; deleted: boolean }>;
 }
 
 describe('login load', () => {
@@ -27,5 +27,10 @@ describe('login load', () => {
 		const data = await loadAt('');
 		expect(data.invited).toBe(false);
 		expect(data.verified).toBe(false);
+		expect(data.deleted).toBe(false);
+	});
+
+	it('says an account was just deleted', async () => {
+		expect((await loadAt('?deleted')).deleted).toBe(true);
 	});
 });

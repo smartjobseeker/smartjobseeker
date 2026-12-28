@@ -24,6 +24,8 @@ export const load: PageServerLoad = async (event) => {
 		// An invite was just taken up (`/signup/invite`, `/invite/[token]`): the
 		// account exists and has the password just chosen.
 		invited: event.url.searchParams.has('invited'),
+		// An account was just deleted from `/data/delete`, which signed it out.
+		deleted: event.url.searchParams.has('deleted'),
 		// Where someone locked out of two-step sign-in writes to. The support
 		// address only: this page is public, and an operator's own address is
 		// not ours to print on it.
