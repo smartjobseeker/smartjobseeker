@@ -92,6 +92,10 @@ describe('generateVersionPdfs', () => {
 
 	it.each([
 		['made anonymous', { slug: 'frontend', anonymous: true }],
+		[
+			'told to hide the phone number',
+			{ slug: 'frontend', anonymous: false, hidden: ['hide:phone'] }
+		],
 		['renamed and made anonymous', { slug: 'blind', anonymous: true }]
 	])('stores nothing once the version was %s meanwhile', async (_, now) => {
 		const then = { slug: 'frontend', anonymous: false };

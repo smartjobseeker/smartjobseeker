@@ -3,7 +3,7 @@ import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { profiles } from '#lib/server/db/schema.ts';
 import { createProfileExport } from '#lib/server/profile/exports.ts';
-import { holdVersions, versionAnonymity } from '#lib/server/profile/anonymity.ts';
+import { holdVersions, keepsMoreBack, versionAnonymity } from '#lib/server/profile/anonymity.ts';
 import { printKeepingEntriesWhole } from '#lib/server/profile/page-breaks.ts';
 import { buildExportUrl } from '#lib/server/utils/export-url-builder.ts';
 import { authenticateRenderPage } from '#lib/server/profile/render-auth.ts';
@@ -222,12 +222,12 @@ async function printVersion(
 			const sourceUrl = buildExportUrl({ route });
 
 			await inDirectTransaction(async () => {
-				// The version can be made anonymous while this prints, or renamed on
-				// the way. The files stored before that have been taken down
+				// The version can be made anonymous while this prints, told to hide a
+				// detail, or renamed on the way. The files stored before that have been taken down
 				// (stored-version-pdfs.ts), and this would be one more.
 				await holdVersions(profileId, 'share');
 				const [storedId, now] = await named();
-				if (storedId !== versionId || (now?.anonymous && !anonymous)) {
+				if (storedId !== versionId || (now && keepsMoreBack(version, now))) {
 					throw new Error(`"${versionSlug}" was changed while its PDFs were printing`);
 				}
 				await createProfileExport({
