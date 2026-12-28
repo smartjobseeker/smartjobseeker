@@ -14,8 +14,11 @@
 	PDF's text, so a line wraps on screen where it wraps in the PDF.
 
 	- A screen narrower than the sheet shrinks it to fit, the way a PDF viewer
-	  fits a page, instead of cutting it off at the side. On a phone the text gets
-	  small, as a PDF's does, and pinching zooms in.
+	  fits a page, instead of cutting it off at the side.
+	- Except the built-in sheet on a phone (under 640px): shrunk, its text was
+	  about 6px high, so a recruiter opening a share link couldn't read it. There
+	  DocumentSheet takes the screen's width and this leaves it at 1×. A
+	  template's sheet still shrinks: its sidebar has no phone layout yet.
 	- A wide screen enlarges it. At its printed size it reads small on a desktop
 	  monitor, and browser zoom is per site, so zooming in on the resume would
 	  also zoom the app.
@@ -46,6 +49,11 @@
 		 */
 		.document-screen-scale {
 			zoom: min(1, tan(atan2(100vw - 32px, 794px)));
+		}
+	}
+	@media screen and (width < 40rem) {
+		.document-screen-scale:has(:global(.document-sheet)) {
+			zoom: 1;
 		}
 	}
 	@media screen and (min-width: 1100px) {
