@@ -350,7 +350,6 @@ export const profiles = pgTable(
 		browser_language: varchar({ length: 50 }),
 		browser_timezone: varchar({ length: 100 }),
 		ui_preferences: jsonb().default({}),
-		browser_country_code: varchar({ length: 10 }),
 		/**
 		 * What they ask to be paid, one ask per kind of work: a salary per month
 		 * or year with what the job pays besides (`EmployedSettings`), and a rate

@@ -116,7 +116,6 @@ export const PRIVATE_PROFILE_COLUMNS = [
 	'browser_user_agent',
 	'browser_language',
 	'browser_timezone',
-	'browser_country_code',
 	'ui_preferences',
 	'email_digest_enabled',
 	'email_digest_frequency_days',
