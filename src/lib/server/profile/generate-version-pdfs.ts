@@ -144,17 +144,19 @@ async function printVersion(
 	locale: string | null,
 	started: () => void
 ): Promise<boolean> {
-	const profile = await db.query.profiles.findFirst({
-		where: eq(profiles.id, profileId),
-		columns: { slug: true, name: true, user_id: true }
-	});
+	const readProfile = () =>
+		db.query.profiles.findFirst({
+			where: eq(profiles.id, profileId),
+			columns: { slug: true, name: true, user_id: true }
+		});
+	const owner = await readProfile();
 
-	if (!profile?.slug) {
+	if (!owner?.slug) {
 		console.error(`[generate-version-pdfs] Profile ${profileId} not found or missing slug`);
 		return false;
 	}
 
-	if (!profile.user_id) {
+	if (!owner.user_id) {
 		console.error(`[generate-version-pdfs] Profile ${profileId} has no user_id`);
 		return false;
 	}
@@ -164,13 +166,13 @@ async function printVersion(
 		[...(await versionAnonymity(profileId))].find(([, v]) => v.slug === versionSlug) ?? [];
 	const [versionId] = await named();
 
-	const context = await launchBrowser({ headless: true, owner: profile.user_id });
+	const context = await launchBrowser({ headless: true, owner: owner.user_id });
 	// From here on it reads what it prints, so a change after this needs a new one.
 	started();
 
 	try {
-		const [nowId, version] = await named();
-		if (nowId !== versionId) {
+		const [profile, [nowId, version]] = await Promise.all([readProfile(), named()]);
+		if (!profile?.slug || profile.user_id !== owner.user_id || nowId !== versionId) {
 			throw new Error(`"${versionSlug}" was changed while its PDFs waited for a browser`);
 		}
 		// An anonymous document's file name is the first thing its reader sees of it.
@@ -181,7 +183,7 @@ async function printVersion(
 
 		// The owner's view of the page, asked for with the internal render
 		// headers, which only requests to the app carry.
-		await authenticateRenderPage(page, APP_INTERNAL_URL, profile.user_id);
+		await authenticateRenderPage(page, APP_INTERNAL_URL, owner.user_id);
 
 		const templateQuery = template ? `&template=${template}` : '';
 		const templateLabel = template ? ` [${template}]` : '';

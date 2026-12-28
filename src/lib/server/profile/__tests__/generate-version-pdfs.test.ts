@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	profile: null as Record<string, unknown> | null,
 	statuses: [] as number[],
-	versions: [] as { slug: string; anonymous: boolean }[],
+	versions: [] as { slug: string; anonymous: boolean; hidden?: string[] }[],
 	order: [] as string[],
 	browser: vi.fn(),
 	opened: vi.fn(),
@@ -41,12 +41,14 @@ vi.mock('#lib/server/browser/utils.ts', () => ({
 	}
 }));
 vi.mock('#lib/server/profile/render-auth.ts', () => ({ authenticateRenderPage: vi.fn() }));
-vi.mock('#lib/server/profile/anonymity.ts', () => ({
+vi.mock('#lib/server/profile/anonymity.ts', async (original) => ({
+	keepsMoreBack: (await original<typeof import('#lib/server/profile/anonymity.ts')>())
+		.keepsMoreBack,
 	holdVersions: async (_: number, lock: string) => mocks.order.push(lock),
 	versionAnonymity: async () => {
 		mocks.order.push('read');
 		const now = mocks.versions.length > 1 ? mocks.versions.shift() : mocks.versions[0];
-		return new Map(now ? [[7, now]] : []);
+		return new Map(now ? [[7, { hidden: [], ...now }]] : []);
 	}
 }));
 vi.mock('#lib/server/profile/page-breaks.ts', () => ({
@@ -125,6 +127,14 @@ describe('generateVersionPdfs', () => {
 		];
 		await generateVersionPdfs(12, 'frontend');
 		expect(mocks.store.mock.calls[0][0].filename).not.toContain('Alex');
+	});
+
+	it('goes by the name the profile has once it prints', async () => {
+		mocks.browser.mockImplementation(async () => {
+			mocks.profile = { slug: 'alex-m', name: 'Alex M', user_id: 'user-1' };
+		});
+		await generateVersionPdfs(12, 'frontend');
+		expect(mocks.store.mock.calls[0][0].filename).toContain('Alex M ');
 	});
 
 	it('looks and stores while the versions are held', async () => {
