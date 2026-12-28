@@ -76,6 +76,22 @@
 	let planIcon = $derived(planIcons[creditBalance?.plan ?? 'explorer'] ?? planIcons.explorer);
 	let planLabel = $derived((creditBalance?.plan ?? 'Free').replace(/^./, (c) => c.toUpperCase()));
 
+	const onBilling = $derived(page.url.pathname.startsWith('/billing'));
+	const usage = $derived(creditBalance ? usageBar(creditBalance) : null);
+	const extraLeft = $derived(
+		creditBalance ? extraUsageEuros(creditBalance.extra, creditBalance.creditsPerEuro) : ''
+	);
+	const usageTitle = $derived.by(() => {
+		if (!creditBalance || !usage) return undefined;
+		const used = `${usage.usedPct}% of your ${planLabel} plan used`;
+		const days = Math.max(
+			0,
+			Math.ceil((new Date(creditBalance.periodEnd).getTime() - Date.now()) / 86400000)
+		);
+		const extra = usage.onExtra ? `, ${extraLeft} of extra usage left` : '';
+		return `${used}${extra} · plan resets in ${days}d`;
+	});
+
 	interface MenuItem {
 		label: string;
 		href: string;
@@ -540,26 +556,55 @@
 			{/each}
 		</ul>
 
-		<!-- Plan & Usage -->
+		<!-- Plan & Usage: one item for what is being used now. The plan and how much
+		     of it is used, or the extra usage left once the plan is at 100%. -->
 		<div class="mt-3 border-t border-[var(--dash-border)] pt-3">
 			<a
 				href={resolve('billing')}
 				onclick={closeMobileMenu}
-				class="
-          flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors {page.url.pathname.startsWith(
-					'/billing'
-				)
+				title={usageTitle}
+				class="block rounded-lg px-2.5 py-1.5 text-sm transition-colors {onBilling
 					? 'bg-[var(--dash-primary)] text-white'
-					: 'text-[var(--dash-text)] hover:bg-[var(--dash-bg)]'}
-        "
+					: 'text-[var(--dash-text)] hover:bg-[var(--dash-bg)]'}"
 			>
-				<FontAwesomeIcon
-					icon={planIcon.icon}
-					class="h-4 w-4 {page.url.pathname.startsWith('/billing')
-						? planIcon.activeColor
-						: planIcon.color}"
-				/>
-				<span class="font-medium">{planLabel} Plan</span>
+				<span class="flex items-center gap-2">
+					{#if usage?.onExtra}
+						<FontAwesomeIcon
+							icon={faBolt}
+							class="h-4 w-4 {onBilling ? '' : 'text-[var(--dash-primary)]'}"
+						/>
+						<span class="font-medium whitespace-nowrap">Extra usage</span>
+					{:else}
+						<FontAwesomeIcon
+							icon={planIcon.icon}
+							class="h-4 w-4 {onBilling ? planIcon.activeColor : planIcon.color}"
+						/>
+						<span class="font-medium whitespace-nowrap">{planLabel} Plan</span>
+					{/if}
+					{#if usage}
+						<span
+							class="ml-auto text-xs whitespace-nowrap {onBilling
+								? 'text-white/80'
+								: 'text-[var(--dash-text-secondary)]'}"
+						>
+							{usage.onExtra ? `${extraLeft} left` : `${usage.usedPct}%`}
+						</span>
+					{/if}
+				</span>
+				{#if usage}
+					<span
+						class="mt-1.5 block h-1 overflow-hidden rounded-full {onBilling
+							? 'bg-white/30'
+							: 'bg-[var(--dash-border)]'}"
+					>
+						<span
+							class="block h-full rounded-full transition-all {onBilling
+								? 'bg-white'
+								: usage.color}"
+							style="width: {usage.width}%"
+						></span>
+					</span>
+				{/if}
 			</a>
 			{#if paymentIssue}
 				<a
@@ -570,49 +615,6 @@
 				>
 					<FontAwesomeIcon icon={faTriangleExclamation} class="h-3 w-3" />
 					Payment failed
-				</a>
-			{/if}
-			{#if creditBalance}
-				<!-- The plan's allowance, and once that is used up the extra usage left,
-				     under it with a bar of its own. -->
-				{@const bar = usageBar(creditBalance)}
-				{@const extraLeft = extraUsageEuros(creditBalance.extra, creditBalance.creditsPerEuro)}
-				{@const daysLeft = creditBalance.periodEnd
-					? Math.max(
-							0,
-							Math.ceil((new Date(creditBalance.periodEnd).getTime() - Date.now()) / 86400000)
-						)
-					: null}
-				<a
-					href={resolve('billing')}
-					onclick={closeMobileMenu}
-					class="group mx-2.5 mt-1.5 block"
-					title="{bar.onExtra
-						? `Plan used up, ${extraLeft} extra usage left`
-						: `${bar.usedPct}% used`}{daysLeft != null ? ` · plan resets in ${daysLeft}d` : ''}"
-				>
-					<div
-						class="mb-1 flex items-center justify-between text-[10px] text-[var(--dash-text-secondary)]"
-					>
-						<span>{bar.onExtra ? 'Plan used up' : `${bar.usedPct}% used`}</span>
-						{#if daysLeft != null}<span>resets in {daysLeft}d</span>{/if}
-					</div>
-					{#if bar.onExtra}
-						<div class="h-1 rounded-full bg-[var(--dash-text-muted)] opacity-50"></div>
-						<div class="mt-2 mb-1 flex items-center justify-between text-[10px]">
-							<span class="font-semibold text-[var(--dash-primary)]">
-								<FontAwesomeIcon icon={faBolt} class="mr-0.5 h-2 w-2" />
-								On extra usage
-							</span>
-							<span class="font-medium text-[var(--dash-text)]">{extraLeft} left</span>
-						</div>
-					{/if}
-					<div class="h-1 overflow-hidden rounded-full bg-[var(--dash-border)]">
-						<div
-							class="h-full rounded-full transition-all {bar.color}"
-							style="width: {bar.width}%"
-						></div>
-					</div>
 				</a>
 			{/if}
 		</div>
