@@ -21,9 +21,13 @@ export function searchSummary(
 	task: Partial<TaskWhere> & {
 		search_term?: string | null;
 		search_filters?: unknown;
+		search_url?: string | null;
 	},
 	{ isFeed, usesPlace }: { isFeed: boolean; usesPlace: boolean }
 ): string {
+	// Its own address is where it looks, whatever else is filled in.
+	if (task.search_url && !isFeed) return 'What is at its Jobs URL';
+
 	const parts: string[] = [];
 	const term = task.search_term?.trim();
 	if (term) parts.push(term);

@@ -23,6 +23,7 @@
 import { db } from '#lib/server/db/index.ts';
 import { and, desc, eq, gt, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { device_runs, profiles, search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
+import type { FailureKind } from '#lib/import-tasks/failure-kinds.ts';
 import { CANCELLED_BEFORE_START } from '#lib/server/import-tasks/stop-run.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -32,18 +33,23 @@ export const DEVICE_MIN_RUN_SPACING_MS = 3 * 60 * 1000; // ≥3 min between runs
 export const DEVICE_MAX_RUNS_PER_DAY = 40; // footprint ceiling per device/IP
 export const SHAREE_MAX_RUNS_PER_DAY = 10; // per non-owner sharee on a device
 
+const REFUSED_BY_DEVICE: FailureKind = 'device_owner_only';
+
 /**
  * A run that ended before it began never opened a browser, so it counts for
  * nothing here. Not only the ones `import-tasks/cancel-waiting.ts` ended: a run
  * that waits its turn starts at a planned moment, and whatever ends it before
  * that leaves its end ahead of its start. One whose task is deleted since counts
- * once its moment has come: nothing says any more how it ended.
+ * once its moment has come: nothing says any more how it ended. Nor one that the
+ * device refused, since it runs its owner's imports only: its owner would wait
+ * for turns that somebody else's schedule takes for nothing (SEC-077).
  */
 const began = () =>
 	or(
 		and(isNull(device_runs.run_id), lte(device_runs.started_at, sql`now()`)),
 		and(
 			isNotNull(device_runs.run_id),
+			sql`${search_task_runs.failure_kind} IS DISTINCT FROM ${REFUSED_BY_DEVICE}`,
 			or(
 				isNull(search_task_runs.finished_at),
 				gt(search_task_runs.finished_at, search_task_runs.started_at)
@@ -55,11 +61,13 @@ const began = () =>
  * One its own account took back while it waited, which held the device's next
  * turns until then. It counts for that person and for nothing else: without a
  * limit, starts that are taken back and asked again keep everyone else off the
- * device (SEC-076). So does one that went with its task before its moment came.
+ * device (SEC-076). So does one that went with its task before its moment came,
+ * and one the device refused.
  */
 const takenBack = () =>
 	or(
 		isNull(device_runs.run_id),
+		eq(search_task_runs.failure_kind, REFUSED_BY_DEVICE),
 		and(
 			eq(search_task_runs.status, 'cancelled'),
 			eq(search_task_runs.error_message, CANCELLED_BEFORE_START)

@@ -206,6 +206,12 @@ describe('one account per mailbox', () => {
 		expect(mocks.allowMailbox).toHaveBeenCalledWith('alex@acme.io');
 	});
 
+	it('makes none while another request holds the mailbox, whose account is not there yet', async () => {
+		mocks.allowMailbox.mockResolvedValue(false);
+		expect((await signUp('alex@acme.io')).status).toBe(200);
+		expect(mocks.store.users).toHaveLength(0);
+	});
+
 	it('does not hold for the accounts our own code makes', async () => {
 		await signUp('alex@acme.io');
 		await auth.api.signUpEmail({
