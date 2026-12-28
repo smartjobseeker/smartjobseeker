@@ -25,7 +25,7 @@ vi.mock('#lib/server/ai-chat/tag-capabilities.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/ai-chat/tag-capabilities.ts')>()),
 	libraryVersions: () => Promise.resolve(['acme', 'fullstack-django'])
 }));
-import { CAPABILITIES } from '#lib/server/ai-chat/capabilities.ts';
+import { CAPABILITIES, type Capability } from '#lib/server/ai-chat/capabilities.ts';
 import { ENTITY_CAPABILITY_NAMES, targetingFor } from '../entities';
 import {
 	TEXT_CREATE_CAPABILITY_NAMES,
@@ -37,6 +37,7 @@ import {
 	instructionsFor,
 	isReadTool,
 	MCP_CAPABILITIES,
+	listPageFor,
 	pageFor,
 	READ_TOOLS,
 	sectionFor,
@@ -426,6 +427,21 @@ describe('the profile row', () => {
 		expect(section.enum[0]).toBe('profile');
 		expect(pageFor('edit_profile')).toEqual({ name: 'About You', path: '/profile/about' });
 		expect(sectionFor('edit_profile')).toBeNull();
+	});
+});
+
+describe('listPageFor', () => {
+	it('has a page for every capability, so no change in the feed is without a link', () => {
+		const without = (Object.keys(CAPABILITIES) as Capability[]).filter(
+			(capability) => !listPageFor(capability)?.path.startsWith('/')
+		);
+		expect(without).toEqual([]);
+	});
+
+	it('names the list of what a verb about one row changes', () => {
+		expect(listPageFor('update_application_status')?.path).toBe('/applications');
+		expect(listPageFor('add_jobs')?.path).toBe('/jobs');
+		expect(listPageFor('edit_profile')?.path).toBe('/profile/about');
 	});
 });
 
