@@ -63,6 +63,12 @@ export interface DirectiveTopicDef {
 	/** What belongs under it, in one clause — the model files by this. */
 	what: string;
 	/**
+	 * The same, as the Directives page says it to the person it is about. `what`
+	 * speaks of them to the model ("how to present them"), and shown as it was
+	 * it read as the app talking about someone else.
+	 */
+	shown: string;
+	/**
 	 * Which generations read a directive on this topic.
 	 *
 	 * Decided by the topic rather than by the model per row: a writing rule that
@@ -79,26 +85,31 @@ export const DIRECTIVE_TOPICS = {
 	domains: {
 		label: 'Domains',
 		what: 'industries, sectors and kinds of work they will or will not take on',
+		shown: 'Industries, sectors and kinds of work you will or will not take on.',
 		appliesTo: ['chat']
 	},
 	positioning: {
 		label: 'Positioning',
 		what: 'how to present them: what to lead with, what to play up or down',
+		shown: 'How to present you: what to lead with, what to play up or down.',
 		appliesTo: ['chat', 'letters', 'answers']
 	},
 	writing_style: {
 		label: 'Writing style',
 		what: 'how anything written for them should read: tone, length, phrases to use or avoid',
+		shown: 'How anything written for you should read: tone, length, phrases to use or avoid.',
 		appliesTo: ['chat', 'letters', 'answers']
 	},
 	personal_details: {
 		label: 'Personal details',
 		what: 'personal information that may or may not appear in what you write for them',
+		shown: 'Personal information that may or may not appear in what is written for you.',
 		appliesTo: ['chat', 'letters', 'answers']
 	},
 	working_with_you: {
 		label: 'Working with you',
 		what: 'how they want you to work with them: language, level of detail, what to ask first',
+		shown: 'How the assistant should work with you: language, level of detail, what to ask first.',
 		appliesTo: ['chat']
 	}
 } satisfies Record<string, DirectiveTopicDef>;

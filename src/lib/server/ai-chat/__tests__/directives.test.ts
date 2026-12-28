@@ -64,6 +64,7 @@ vi.mock('#lib/server/db/index.ts', () => ({
 
 const {
 	DIRECTIVE_TOPIC_NAMES,
+	DIRECTIVE_TOPICS,
 	DIRECTIVES_CEILING_CHARS,
 	DIRECTIVES_UNREADABLE,
 	MAX_STATEMENT_CHARS,
@@ -286,5 +287,15 @@ describe('writing', () => {
 		await expect(writeDirectives(3, { salary: '90/h' }, 'chat')).rejects.toThrow('Unknown');
 		await expect(writeDirectives(3, { domains: '   ' }, 'chat')).rejects.toThrow('Empty');
 		expect(ops).toEqual([]);
+	});
+});
+
+describe('the topics on the Directives page', () => {
+	it.each(DIRECTIVE_TOPIC_NAMES)('%s speaks to the person, not of them', (topic) => {
+		// The model's clause says "them"; shown as it was, the page read as the
+		// app talking about someone else.
+		const { shown, what } = DIRECTIVE_TOPICS[topic];
+		expect(shown).not.toMatch(/\b(they|them|their)\b/i);
+		expect(shown).not.toBe(what);
 	});
 });
