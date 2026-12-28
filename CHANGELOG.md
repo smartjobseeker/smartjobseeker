@@ -5,6 +5,35 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+27 commits since v0.73.0.
+
+## [0.74.0] - 2026-12-28
+
+### Added
+
+- Account signup allows one account per mailbox and up to ten per mail domain per day.
+
+### Changed
+
+- An import's task page is simpler: it shows its status and a Start button.
+- A shared device is offered for tasks that have none, and is used only where its owner chose it.
+- Accounts are limited to one per mailbox, with ten per mail domain per day.
+
+### Fixed
+
+- PDF printing takes turns at the browser, so simultaneous prints no longer collide.
+- A print is refused when another version has already taken its name, and a newer version is looked up again after waiting for the browser.
+- A newcomer can print before a profile with many long lines, and printing uses the name the profile has at that time.
+- A print no longer stores output from before a detail was hidden.
+- A refused device run no longer uses up a device's turn.
+- An older demo link now uses the device it was created with.
+- An import's task page shows the right message.
+- An import survives its worker being killed more than once, keeps its jobs when the worker is killed too often, and closes its open jobs when it is given up with none.
+- Every AI change links to its page.
+- Pricing shows only the plans this server can sell, and a price is named for paid plans only where they can be bought.
+- Email addresses are checked before they are looked up, counted or mailed, and every change of address counts toward its mail domain's limit.
+- A device runs an import only where the device's block allows it.
+
 ## [0.73.0] - 2026-12-28
 
 73 commits since v0.72.0.
