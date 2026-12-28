@@ -118,6 +118,17 @@
 	let ownerOnlyIds = $state<number[]>([]);
 	let desktopStatusChecked = $state(false);
 	let desktopConnected = $derived(preferredDevice !== null);
+	/** With none of their own connected: a shared one that is, for the tasks set to it. */
+	let sharedDevice = $derived(
+		preferredDevice
+			? undefined
+			: data.apiKeyDevices.find(
+					(d) =>
+						d.shared &&
+						connectedDeviceIds.includes(d.apiKeyId) &&
+						!ownerOnlyIds.includes(d.apiKeyId)
+				)
+	);
 
 	let anyTaskUsesDesktop = $derived(searchTasks.some((s) => s.browser_provider === 'tunnel'));
 
@@ -278,16 +289,18 @@
 			{#if desktopStatusChecked && (anyTaskUsesDesktop || desktopConnected)}
 				<div class="flex items-center gap-2 text-xs text-[var(--dash-text-secondary)]">
 					<span
-						class="h-2 w-2 rounded-full {desktopConnected
+						class="h-2 w-2 rounded-full {desktopConnected || sharedDevice
 							? 'bg-green-500'
 							: 'bg-[var(--dash-text-muted)]'}"
 					></span>
 					<FontAwesomeIcon
 						icon={faDesktop}
-						class="h-3 w-3 {desktopConnected ? 'text-green-500' : ''}"
+						class="h-3 w-3 {desktopConnected || sharedDevice ? 'text-green-500' : ''}"
 					/>
 					{#if preferredDevice}
 						{preferredDevice.apiKeyName}
+					{:else if sharedDevice}
+						{sharedDevice.apiKeyName}, for the tasks set to it
 					{:else}
 						No device connected — <a
 							href={resolve('jobs/import/devices')}
@@ -626,6 +639,9 @@
 										disabled={!!search.auto_disabled_at}
 										platform={search.job_platform?.name ?? 'the platform'}
 										taskLabel={search.note?.trim() || search.search_term?.trim() || null}
+										deviceLabel={data.apiKeyDevices.find(
+											(d) => d.apiKeyId === search.sjsbrowser_api_key
+										)?.apiKeyName}
 									/>
 								{/if}
 							</div>
