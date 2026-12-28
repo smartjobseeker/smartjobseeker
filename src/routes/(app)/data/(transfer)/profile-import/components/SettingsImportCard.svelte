@@ -31,6 +31,7 @@
 	let applySalary = $state(true);
 	let applyDirectives = $state(true);
 	let importing = $state(false);
+	let fileInput = $state<HTMLInputElement>();
 
 	function handleFileChange(event: Event) {
 		const input = event.target as HTMLInputElement;
@@ -40,8 +41,24 @@
 
 	function handleImport() {
 		importing = true;
-		return async ({ update }: { update: () => Promise<void> }) => {
-			await update();
+		return async ({
+			result,
+			update
+		}: {
+			result: { type: string };
+			update: (options?: { reset?: boolean }) => Promise<void>;
+		}) => {
+			// A reset would untick what to apply, and the next file would be
+			// imported without it.
+			await update({ reset: false });
+			if (result.type === 'success') {
+				// Except the one that deletes: it is chosen for one file at a
+				// time. The file goes too, so it is not imported twice.
+				replaceExistingTasks = false;
+				file = null;
+				fileName = '';
+				if (fileInput) fileInput.value = '';
+			}
 			importing = false;
 		};
 	}
@@ -160,6 +177,7 @@
 							name="file"
 							accept="application/json,.json"
 							required
+							bind:this={fileInput}
 							onchange={handleFileChange}
 							class="sr-only"
 						/>
