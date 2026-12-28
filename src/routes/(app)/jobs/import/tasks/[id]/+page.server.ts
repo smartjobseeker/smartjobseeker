@@ -2,7 +2,7 @@ import type { PageServerLoad } from './$types';
 import { error, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq, inArray, ne } from 'drizzle-orm';
-import { job_platforms, profiles, search_tasks } from '#lib/server/db/schema.ts';
+import { search_tasks } from '#lib/server/db/schema.ts';
 import { config } from '#lib/server/config.ts';
 import { getActiveSubscription } from '#lib/server/billing/subscription.ts';
 import { getOrCreateVerificationAddress } from '#lib/server/email/verification-relay.ts';
@@ -10,7 +10,8 @@ import { listApiKeys } from '#lib/server/auth/api-key.ts';
 import { listSharedWithMe } from '#lib/server/device-shares.ts';
 import { hasAskedForCode, signInsFound } from '#lib/server/import-tasks/site-sign-ins.ts';
 import { SITE_COLUMNS } from '#lib/server/job-platforms/columns.ts';
-import { PLATFORM_DRAFT } from '#lib/job-platforms/taxonomy.ts';
+import { isTheirsAlone } from '#lib/server/job-platforms/own-draft.ts';
+import { lastSiteSetup } from '#lib/server/import-tasks/site-setup.ts';
 import { getProfileSkillLevels } from '#lib/server/job/match-utils.ts';
 
 export const load: PageServerLoad = async ({ params, parent }) => {
@@ -125,28 +126,9 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	// rather than guessed in the component, because a field that renders and
 	// then 403s on save is the failure this page has already had once (see the
 	// isStaff note above).
-	let canEditSignInPage = isStaff;
-	if (!canEditSignInPage && user && searchTask.platform_id) {
-		const ownsPlatform = await db.query.job_platforms.findFirst({
-			where: and(
-				eq(job_platforms.id, searchTask.platform_id),
-				eq(job_platforms.created_by_user_id, user.id),
-				eq(job_platforms.status, PLATFORM_DRAFT)
-			),
-			columns: { id: true }
-		});
-		if (ownsPlatform) {
-			const foreignUse = await db
-				.select({ id: search_tasks.id })
-				.from(search_tasks)
-				.innerJoin(profiles, eq(profiles.id, search_tasks.profile_id))
-				.where(
-					and(eq(search_tasks.platform_id, searchTask.platform_id), ne(profiles.user_id, user.id))
-				)
-				.limit(1);
-			canEditSignInPage = foreignUse.length === 0;
-		}
-	}
+	const ownSite =
+		!!user && !!searchTask.platform_id && (await isTheirsAlone(searchTask.platform_id, user.id));
+	const canEditSignInPage = isStaff || ownSite;
 
 	// Skill proficiency map for the task's profile so the expanded
 	// job-detail panel can highlight matched skills with strong/weak
@@ -162,6 +144,9 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		isDemo,
 		hasOtherRunning: !!otherRunning,
 		canEditSignInPage,
+		// A site they added themselves can be set up from here.
+		ownSite: ownSite && !isDemo,
+		siteSetup: ownSite ? await lastSiteSetup(searchTaskId, searchTask.platform_id!) : null,
 		subscriptionRenewDate: subscription?.currentPeriodEnd ?? null,
 		browserProvider: config.browserProvider,
 		browserImport: config.browserImport,

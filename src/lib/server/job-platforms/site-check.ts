@@ -1,7 +1,8 @@
 /**
- * Taking over what a site check found, when an admin says so. Never done by the
- * check itself: a browser that is signed in, in another country or shown a trial
- * version of the page would then change the site for everybody.
+ * Taking over what a site check found. On a site that others use only when an
+ * admin says so: a browser that is signed in, in another country or shown a trial
+ * version of the page would else change it for everybody. On a site somebody added
+ * for themselves it follows the check they asked for.
  */
 import { and, eq } from 'drizzle-orm';
 import { proposalOf, type SiteSettings } from '#lib/job-platforms/site-check.ts';
@@ -11,6 +12,7 @@ import {
 	job_platforms,
 	search_form_probe_runs
 } from '#lib/server/db/schema.ts';
+import { isTheirsAlone } from '#lib/server/job-platforms/own-draft.ts';
 import { isPublicHttpUrl } from '#lib/server/net/public-url.ts';
 
 export type ApplyResult = { ok: true; changes: string[] } | { ok: false; error: string };
@@ -26,7 +28,9 @@ const text = (value: unknown): string | null =>
 export async function applySiteCheck(
 	platformId: number,
 	runId: number,
-	userId: string
+	userId: string,
+	/** Set for an admin's yes. Without it the site has to be this account's alone. */
+	{ asAdmin }: { asAdmin: boolean }
 ): Promise<ApplyResult> {
 	return db.transaction(async (tx): Promise<ApplyResult> => {
 		const [run] = await tx
@@ -50,6 +54,10 @@ export async function applySiteCheck(
 			.from(job_platforms)
 			.where(eq(job_platforms.id, platformId))
 			.for('update');
+		// Asked with the row held, since an admin may publish it meanwhile.
+		if (!row || (!asAdmin && !(await isTheirsAlone(platformId, userId, tx)))) {
+			return { ok: false, error: 'This site is not yours alone to change.' };
+		}
 		const now: SiteSettings = { ...row, unsupported_filters: row.unsupported_filters ?? {} };
 		const { settings, changes } = proposalOf(check, now);
 		if (settings && settings.login_page_url !== now.login_page_url) {

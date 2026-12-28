@@ -50,7 +50,10 @@ describeDb('taking over a site check', () => {
 		await client.connect();
 		await migrate(drizzle(client), { migrationsFolder: MIGRATIONS });
 		await client.query(
-			`INSERT INTO users (id, email, is_approved) VALUES ('admin', 'admin@example.com', true)`
+			`INSERT INTO users (id, email, is_approved) VALUES
+				('admin', 'admin@example.com', true), ('alex', 'alex@example.com', true),
+				('sam', 'sam@example.com', true);
+			 INSERT INTO profiles (id, user_id, title) VALUES (101, 'alex', 'A'), (102, 'sam', 'S')`
 		);
 		process.env.SJS_POSTGRES_URL_HOST = urlFor(SCRATCH);
 		process.env.SJS_POSTGRES_URL_DOCKER = urlFor(SCRATCH);
@@ -93,7 +96,7 @@ describeDb('taking over a site check', () => {
 
 	it('changes the filters it is sure of, and writes that down', async () => {
 		const id = await run(open);
-		expect(await applySiteCheck(SITE, id, 'admin')).toMatchObject({ ok: true });
+		expect(await applySiteCheck(SITE, id, 'admin', { asAdmin: true })).toMatchObject({ ok: true });
 		expect((await row()).unsupported_filters).toEqual({ work_location: ['hybrid'] });
 		expect(await history()).toEqual([
 			{
@@ -110,13 +113,16 @@ describeDb('taking over a site check', () => {
 
 	it('changes nothing the second time', async () => {
 		const id = await run(open);
-		await applySiteCheck(SITE, id, 'admin');
-		expect(await applySiteCheck(SITE, id, 'admin')).toEqual({ ok: true, changes: [] });
+		await applySiteCheck(SITE, id, 'admin', { asAdmin: true });
+		expect(await applySiteCheck(SITE, id, 'admin', { asAdmin: true })).toEqual({
+			ok: true,
+			changes: []
+		});
 		expect(await history()).toHaveLength(1);
 	});
 
 	it('lets imports sign in first, on the page that came', async () => {
-		await applySiteCheck(SITE, await run(wall), 'admin');
+		await applySiteCheck(SITE, await run(wall), 'admin', { asAdmin: true });
 		expect(await row()).toMatchObject({
 			sign_in_first: true,
 			login_page_url: 'https://board.example.com/login'
@@ -129,15 +135,41 @@ describeDb('taking over a site check', () => {
 
 	it('refuses a sign-in page inside a network', async () => {
 		const id = await run({ ...wall, sign_in_url: 'http://192.168.1.1/login' });
-		expect(await applySiteCheck(SITE, id, 'admin')).toMatchObject({ ok: false });
+		expect(await applySiteCheck(SITE, id, 'admin', { asAdmin: true })).toMatchObject({ ok: false });
 		expect((await row()).sign_in_first).toBe(false);
 	});
 
 	it('refuses the check of another site, and one that did not finish', async () => {
-		expect(await applySiteCheck(SITE + 1, await run(open), 'admin')).toMatchObject({ ok: false });
-		expect(await applySiteCheck(SITE, await run(open, 'error'), 'admin')).toMatchObject({
+		expect(
+			await applySiteCheck(SITE + 1, await run(open), 'admin', { asAdmin: true })
+		).toMatchObject({ ok: false });
+		expect(
+			await applySiteCheck(SITE, await run(open, 'error'), 'admin', { asAdmin: true })
+		).toMatchObject({
 			ok: false
 		});
 		expect(await history()).toEqual([]);
+	});
+
+	it('saves the check of a user only on a site that is theirs alone', async () => {
+		const apply = async () =>
+			(await applySiteCheck(SITE, await run(open), 'alex', { asAdmin: false })).ok;
+		const site = (set: string) =>
+			client.query(`UPDATE job_platforms SET ${set} WHERE id = ${SITE}`);
+
+		await site(`status = 'draft', created_by_user_id = 'sam'`);
+		expect(await apply()).toBe(false);
+		await site(`status = 'published', created_by_user_id = 'alex'`);
+		expect(await apply()).toBe(false);
+		await site(`status = 'draft'`);
+		await client.query(
+			`INSERT INTO search_tasks (id, profile_id, platform_id) VALUES (1, 102, ${SITE})`
+		);
+		expect(await apply()).toBe(false);
+		expect((await row()).unsupported_filters).toEqual({ work_location: ['remote'] });
+
+		await client.query('DELETE FROM search_tasks');
+		expect(await apply()).toBe(true);
+		expect((await row()).unsupported_filters).toEqual({ work_location: ['hybrid'] });
 	});
 });

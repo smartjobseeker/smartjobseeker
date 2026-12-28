@@ -50,7 +50,7 @@ export const actions: Actions = adminActions({
 		if (!Number.isInteger(platformId) || !Number.isInteger(runId)) {
 			return fail(400, { error: 'Which check?' });
 		}
-		const result = await applySiteCheck(platformId, runId, locals.user.id);
+		const result = await applySiteCheck(platformId, runId, locals.user.id, { asAdmin: true });
 		return result.ok ? { saved: result.changes } : fail(400, { error: result.error });
 	}
 });

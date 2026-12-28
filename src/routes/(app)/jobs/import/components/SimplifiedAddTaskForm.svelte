@@ -55,6 +55,8 @@
 		sign_in_first: boolean;
 		/** `browser` is scraped in a browser; `feed` queries the ATS corpus on the worker. */
 		fetch_mode?: string | null;
+		/** Choices it was found to have no filter for. */
+		unsupported_filters?: Record<string, string[]> | null;
 	};
 
 	/** The user's own connected device, from `/api/tunnel/status/preferred`. */
@@ -417,7 +419,7 @@
 						{filterCount > 0 ? `(${filterCount} set)` : '(optional)'}
 					</span>
 				</p>
-				<FilterPicker bind:filters compact={true} />
+				<FilterPicker bind:filters compact={true} site={selectedPlatform} />
 				{#if !keywordsApply}
 					<p class="mt-3 text-xs text-[var(--dash-text-muted)]">
 						With no search form to drive, sort, date posted and work location can't be set on the

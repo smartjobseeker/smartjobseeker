@@ -375,6 +375,9 @@ export const search_form_probe_runs = pgTable(
 		/** `form_test` fills the search form in and submits it, `site_check` only
 		 *  reads the page (lib/job-platforms/site-check.ts). */
 		kind: varchar({ length: 20 }).$type<RunKind>().notNull().default('form_test'),
+		/** The import task whose owner set up the site they added. Null for a run by
+		 *  an admin. Gone with the task, since it says who looked at which site. */
+		search_task_id: integer(),
 		/** Snapshot of the platform's URL at the moment the run was queued. */
 		target_url: text().notNull(),
 		/** queued | running | success | error | cancelled */
@@ -384,7 +387,7 @@ export const search_form_probe_runs = pgTable(
 			.notNull(),
 		finished_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
 		error_message: text(),
-		/** User-id of the admin who triggered the run. */
+		/** User-id of whoever started the run. */
 		triggered_by_user_id: text(),
 		/** Credential to use for login, drawn from platform_credentials.
 		 *  Optional — if null, discovery proceeds without login (and gated sites
@@ -434,7 +437,13 @@ export const search_form_probe_runs = pgTable(
 			columns: [table.platform_id],
 			foreignColumns: [job_platforms.id],
 			name: 'search_form_probe_runs_platform_id_fkey'
-		}).onDelete('cascade')
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.search_task_id],
+			foreignColumns: [search_tasks.id],
+			name: 'search_form_probe_runs_search_task_id_fkey'
+		}).onDelete('cascade'),
+		index('search_form_probe_runs_search_task_id_idx').on(table.search_task_id)
 	]
 );
 

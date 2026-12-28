@@ -1,0 +1,3 @@
+ALTER TABLE "search_form_probe_runs" ADD COLUMN "search_task_id" integer;--> statement-breakpoint
+ALTER TABLE "search_form_probe_runs" ADD CONSTRAINT "search_form_probe_runs_search_task_id_fkey" FOREIGN KEY ("search_task_id") REFERENCES "public"."search_tasks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "search_form_probe_runs_search_task_id_idx" ON "search_form_probe_runs" USING btree ("search_task_id");

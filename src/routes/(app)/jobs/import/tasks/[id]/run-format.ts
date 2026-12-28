@@ -18,6 +18,8 @@ export interface Run {
 	finished_at: string | null;
 	jobs_found: number | null;
 	error_message: string | null;
+	/** One of FAILURE_KINDS, on a run that failed. */
+	failure_kind?: string | null;
 	triggered_by: string;
 	settings: RunSettings | null;
 }

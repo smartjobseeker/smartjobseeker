@@ -25,6 +25,7 @@
 	import RunHistory from './RunHistory.svelte';
 	import SearchSource from './SearchSource.svelte';
 	import SetupSteps from './SetupSteps.svelte';
+	import SiteSetup from './SiteSetup.svelte';
 	import TaskControls from './TaskControls.svelte';
 	import TaskHeader from './TaskHeader.svelte';
 	import DeleteTask from './DeleteTask.svelte';
@@ -303,6 +304,31 @@
 		};
 	});
 
+	// Setting up a site they added comes before the first import. After that it is
+	// one of the settings, unless the import could not find its way on the site.
+	const siteName = $derived(searchTask.job_platform?.name ?? 'the site');
+	const canSetUpSite = $derived(data.ownSite && isTunnelMode && !searchTask.search_url);
+	const setupUpFront = $derived(
+		canSetUpSite &&
+			blockers.length === 0 &&
+			!runUnderWay &&
+			(!searchTask.last_run || runs.featuredRun?.failure_kind === 'interaction_failed')
+	);
+	const setupNotNow = $derived(
+		blockers.length > 0
+			? 'Your device has to be connected.'
+			: runUnderWay
+				? 'Possible again after this import.'
+				: null
+	);
+	async function siteWasSetUp() {
+		await refreshAll();
+		// This page keeps its own copy of the task (see `searchTask`).
+		if (searchTask.id === data.searchTask.id) {
+			searchTask.job_platform = data.searchTask.job_platform;
+		}
+	}
+
 	const shownRun = $derived(control.isStarting ? null : runs.featuredRun);
 	const shownStats = $derived(shownRun ? runs.runItems[shownRun.id]?.stats : undefined);
 
@@ -376,6 +402,15 @@
 			: null}
 		desktopApp={!!desktop.preferredDevice?.desktop}
 	/>
+
+	{#if setupUpFront}
+		{#key taskId}
+			<Card padding="lg">
+				<h2 class="mb-1 font-medium text-[var(--dash-text)]">Set up {siteName}</h2>
+				<SiteSetup {taskId} {siteName} initial={data.siteSetup} onDone={siteWasSetUp} />
+			</Card>
+		{/key}
+	{/if}
 
 	<!-- Where it stands, and the one button that matters -->
 	<Card>
@@ -478,6 +513,23 @@
 						onChange={(saved) => Object.assign(searchTask, saved)}
 					/>
 				</SettingsSection>
+				{#if canSetUpSite && !setupUpFront}
+					<SettingsSection
+						section="site_setup"
+						title="Site setup"
+						summary={data.siteSetup?.status === 'done' ? 'Done' : 'Not done'}
+						{taskId}
+						{uiPreferences}
+					>
+						<SiteSetup
+							{taskId}
+							{siteName}
+							initial={data.siteSetup}
+							notNow={setupNotNow}
+							onDone={siteWasSetUp}
+						/>
+					</SettingsSection>
+				{/if}
 				<SearchTaskFields
 					bind:this={taskFieldsForm}
 					localBrowserAllowed={data.localBrowserAllowed}

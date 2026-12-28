@@ -13,6 +13,7 @@
 	 * place. Values stored as the canonical option keys per
 	 * SEARCH_FILTER_DEFINITIONS.
 	 */
+	import { missingFilterNotes } from '#lib/import-tasks/site-setup.ts';
 	import {
 		SEARCH_FILTER_DEFINITIONS,
 		SEARCH_FILTER_NAMES,
@@ -26,9 +27,15 @@
 		/** Compact layout for inline use in the add form vs roomier layout for
 		 *  the dedicated edit-page section. */
 		compact?: boolean;
+		/** The chosen site, to say which of the choices it has no filter for. */
+		site?: { name: string; unsupported_filters?: Record<string, string[]> | null } | null;
 	}
 
-	let { filters = $bindable({}), compact = false }: Props = $props();
+	let { filters = $bindable({}), compact = false, site = null }: Props = $props();
+
+	const notes = $derived(
+		site ? missingFilterNotes(filters, site.unsupported_filters, site.name) : []
+	);
 
 	/** Multi-select intent — checkbox group instead of single dropdown.
 	 *  hours_commitment and employment_type replaced the multi-select job_type
@@ -152,3 +159,7 @@
 		{/if}
 	{/each}
 </div>
+
+{#each notes as note (note)}
+	<p class="mt-3 text-xs text-[var(--dash-text-secondary)]">{note}</p>
+{/each}
