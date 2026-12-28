@@ -79,7 +79,10 @@ export function normalizeExperienceLevels(levels: string[] | null): string[] | n
 /** Words that name a level in a job title, less the uses that name something else. */
 const TITLE_LEVELS: [level: string, pattern: RegExp][] = [
 	['senior', /\b(?:senior|sr)\b(?![ -]+(?:living|care|citizens?|housing|home)\b)/i],
-	['lead', /\blead\b(?![ -]+(?:gen|generation|generator)\b)/i]
+	[
+		'lead',
+		/\blead\b(?![ -]+(?:gen|generation|generator|qualification|nurturing|development rep(?:resentative)?)\b)/i
+	]
 ];
 const SENIOR_OR_ABOVE = new Set([
 	'mid_senior',
@@ -90,6 +93,7 @@ const SENIOR_OR_ABOVE = new Set([
 	'director',
 	'executive'
 ]);
+const BELOW_MID = new Set(['internship', 'entry', 'junior']);
 
 /**
  * The levels of a posting, with "Senior" or "Lead" in its title put above what
@@ -100,8 +104,10 @@ const SENIOR_OR_ABOVE = new Set([
  * for senior work. Telling the model that the title wins did not change its
  * answers (tried on 38 stored postings, 2026-12-28), so it is decided here.
  *
- * Levels that already reach senior are left alone. The lower ones stay only
- * when the title names one as well ("Medior/Senior Developer").
+ * Levels that already reach senior are left alone. So are the ones below mid:
+ * the word is about somebody else then ("Trainee Team Lead Support",
+ * "Internship, Senior Management Office"). When the title names a lower level as
+ * well, the posting has both ("Medior/Senior Developer").
  */
 export function withTitleLevels(title: string | null, levels: string[] | null): string[] | null {
 	if (!title) return levels;
@@ -109,5 +115,6 @@ export function withTitleLevels(title: string | null, levels: string[] | null): 
 	if (!named.length) return levels;
 	const read = normalizeExperienceLevels(levels) ?? [];
 	if (read.some((level) => SENIOR_OR_ABOVE.has(level))) return levels;
-	return /\b(?:junior|jr|medior|mid)\b/i.test(title) ? [...read, ...named] : named;
+	if (/\b(?:junior|jr|medior|mid)\b/i.test(title)) return [...read, ...named];
+	return read.some((level) => BELOW_MID.has(level)) ? levels : named;
 }

@@ -4,13 +4,15 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
 	run: {} as Record<string, unknown> | undefined,
 	available: 0,
+	kept: [] as { id: number }[],
 	end: vi.fn(),
 	notify: vi.fn()
 }));
 
 vi.mock('#lib/server/db/index.ts', () => {
 	const joined = { innerJoin: () => joined, where: async () => (state.run ? [state.run] : []) };
-	return { dbDirect: { select: () => ({ from: () => joined }) } };
+	const items = { where: () => ({ limit: async () => state.kept }) };
+	return { dbDirect: { select: () => ({ from: () => ({ ...items, innerJoin: () => joined }) }) } };
 });
 vi.mock('#lib/server/billing/credits.ts', () => ({
 	getBalance: async () => ({ available: state.available }),
@@ -29,6 +31,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	state.run = queued;
 	state.available = MIN_RUN_CREDITS - 1;
+	state.kept = [];
 });
 
 it('is cancelled before it begins, and they are told', async () => {
@@ -40,6 +43,7 @@ it('is cancelled before it begins, and they are told', async () => {
 it.each([
 	['there is enough left', () => (state.available = MIN_RUN_CREDITS)],
 	['it had begun before a restart', () => (state.run = { ...queued, status: 'running' })],
+	['it brought in jobs before a restart', () => (state.kept = [{ id: 1 }])],
 	['it was stopped meanwhile', () => (state.run = { ...queued, status: 'stopping' })],
 	['a member of staff started it', () => (state.run = { ...queued, isStaff: true })],
 	['it is no longer there', () => (state.run = undefined)]

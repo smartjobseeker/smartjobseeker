@@ -124,7 +124,9 @@ export function postingId(url: string | null | undefined): string | null {
  * The address of a posting on a site `postingId` does not know, when it ends in
  * a number or a key of the site's own: `/jobs/3266`, `/jobs/4746866-producer`,
  * `/job/Some-Title_~0211`. Null for any other, a list of jobs above all: what a
- * run reads beside a list has the list's address, whichever job it is.
+ * run reads beside a list has the list's address, whichever job it is. So a
+ * number between words (`/jobs/in-10115-berlin`) and a year beside them
+ * (`/vacatures-2026`) are no key.
  */
 export function postingAddress(url: string | null | undefined): string | null {
 	if (!url || postingId(url)) return null;
@@ -138,16 +140,31 @@ export function postingAddress(url: string | null | undefined): string | null {
 	// `#job-3` is the place in one run's list, not a posting.
 	if (parsed.hash) return null;
 	const last = parsed.pathname.split('/').filter(Boolean).at(-1) ?? '';
-	return /\d{4,}|[0-9a-f]{8}-[0-9a-f]{4}-/i.test(last) ? parsed.toString() : null;
+	return endsInKey(last) ? parsed.toString() : null;
 }
+
+function endsInKey(name: string): boolean {
+	if (/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(name)) return true;
+	const parts = name
+		.replace(/\.[a-z]{2,5}$/i, '')
+		.split(/[-_~]+/)
+		.filter(Boolean);
+	return [parts[0], parts.at(-1)].some(
+		(part) => /\d{4,}/.test(part ?? '') && !(parts.length > 1 && /^(?:19|20)\d\d$/.test(part ?? ''))
+	);
+}
+
+/** The board's own id for a posting, or else its address. */
+const keyOf = (job: Pick<PostingIdentity, 'source_url'>) =>
+	postingId(job.source_url) ?? postingAddress(job.source_url);
 
 /** Both carry one id of the board's: the one `postingId` reads, or else one address. */
 export function sharesId(
 	a: Pick<PostingIdentity, 'source_url'>,
 	b: Pick<PostingIdentity, 'source_url'>
 ): boolean {
-	const key = postingId(a.source_url) ?? postingAddress(a.source_url);
-	return key !== null && key === (postingId(b.source_url) ?? postingAddress(b.source_url));
+	const key = keyOf(a);
+	return key !== null && key === keyOf(b);
 }
 
 /** `duplicateKey` without the invisible characters some boards put inside a name. */
@@ -242,7 +259,7 @@ export function isOtherPosting(a: PostingIdentity, b: PostingIdentity): boolean 
 	const overlap = textOverlap(a.job_description, b.job_description);
 	if (overlap !== null && overlap >= SAME_TEXT) return false;
 	if (overlap !== null && overlap < OTHER_TEXT) return true;
-	const [idA, idB] = [postingId(a.source_url), postingId(b.source_url)];
+	const [idA, idB] = [keyOf(a), keyOf(b)];
 	if (idA && idB && idA !== idB) return true;
 	const [companyA, companyB] = [nameKey(a.company), nameKey(b.company)];
 	return !!companyA && !!companyB && companyA !== companyB;

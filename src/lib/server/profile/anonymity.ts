@@ -264,7 +264,8 @@ const IDENTITY_COLUMNS = [
 	'country_code',
 	'profile_photo_id',
 	'meta_image_url',
-	'about_me_text'
+	'about_me_text',
+	'looking_for_text'
 ] as const;
 
 type Row = Record<string, unknown>;
