@@ -187,22 +187,22 @@
 	     would be a half-width card holding one line. -->
 	<div class="grid grid-cols-1 gap-6 {job ? 'md:grid-cols-2' : ''}">
 		<!-- Status Widget (top of page) -->
-		<Card padding="lg">
-			<div class="space-y-3">
-				<div class="mb-2 flex items-center gap-2">
-					<FontAwesomeIcon
-						icon={faClipboardList}
-						class="h-4 w-4 text-[var(--dash-text-secondary)]"
-					/>
-					<h2 class="text-sm font-semibold tracking-wide text-[var(--dash-text)] uppercase">
-						Status
-					</h2>
-				</div>
+		<!-- Usually the shorter of the two, so its parts spread over the height the
+		     job card gives the row, and snoozing sits in a footer level with the
+		     job card's. -->
+		<Card padding="lg" class="flex flex-col">
+			<div class="mb-5 flex items-center gap-2">
+				<FontAwesomeIcon icon={faClipboardList} class="h-4 w-4 text-[var(--dash-text-secondary)]" />
+				<h2 class="text-sm font-semibold tracking-wide text-[var(--dash-text)] uppercase">
+					Status
+				</h2>
+			</div>
 
+			<div class="flex grow flex-col justify-between gap-6">
 				<button
 					type="button"
 					onclick={() => openStatusPicker()}
-					class="flex w-full items-center gap-5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-5 py-4 text-left transition-colors hover:border-[var(--dash-primary)]"
+					class="flex w-full items-center gap-5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] p-5 text-left transition-colors hover:border-[var(--dash-primary)]"
 				>
 					<div class="min-w-0 flex-1 space-y-1.5">
 						<p
@@ -240,21 +240,24 @@
 					</span>
 				</button>
 
-				<!-- Where it stands, drawn: applied, each round, the offer. -->
-				<StatusTrack
-					status={app.status}
-					step={app.status_step}
-					{rounds}
-					{sent}
-					today={data.today}
-					timeFormat={data.timeFormat}
-					onaddround={() => openStatusPicker(true)}
-				/>
+				<!-- Where it stands, drawn: applied, each round, the offer. Centred in
+				     the room left, also where no quick update follows it. -->
+				<div class="my-auto">
+					<StatusTrack
+						status={app.status}
+						step={app.status_step}
+						{rounds}
+						{sent}
+						today={data.today}
+						timeFormat={data.timeFormat}
+						onaddround={() => openStatusPicker(true)}
+					/>
+				</div>
 
 				<!-- Quick update: one-tap transitions for the current phase -->
 				{#if quickActions.length > 0}
-					<div class="pt-1">
-						<p class="mb-2 text-xs text-[var(--dash-text-muted)]">Quick update</p>
+					<div>
+						<p class="mb-2.5 text-xs text-[var(--dash-text-muted)]">Quick update</p>
 						<div class="flex flex-wrap gap-2">
 							{#each quickActions as qa (qa.label)}
 								{#if qa.addsRound}
@@ -296,128 +299,128 @@
 						</div>
 					</div>
 				{/if}
+			</div>
 
-				<!-- Snooze: parking your own work on this, which is a different axis from
+			<!-- Snooze: parking your own work on this, which is a different axis from
 				     the status above and so does not touch it. -->
-				<div class="border-t border-[var(--dash-border)] pt-3">
-					{#if snoozed && app.snoozed_until}
-						<div class="flex flex-wrap items-center justify-between gap-2">
-							<div class="min-w-0">
-								<p
-									class="flex items-center gap-1.5 text-sm font-medium text-[var(--dash-text-secondary)]"
-								>
-									<FontAwesomeIcon icon={faMugHot} class="h-3.5 w-3.5" />
-									Snoozed until {formatDate(app.snoozed_until)} — {describeSnooze(
-										app.snoozed_until,
-										data.today
-									)}
+			<div class="-mx-6 mt-6 -mb-6 border-t border-[var(--dash-border)] px-6 py-3">
+				{#if snoozed && app.snoozed_until}
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<div class="min-w-0">
+							<p
+								class="flex items-center gap-1.5 text-sm font-medium text-[var(--dash-text-secondary)]"
+							>
+								<FontAwesomeIcon icon={faMugHot} class="h-3.5 w-3.5" />
+								Snoozed until {formatDate(app.snoozed_until)} — {describeSnooze(
+									app.snoozed_until,
+									data.today
+								)}
+							</p>
+							{#if app.snooze_reason}
+								<p class="mt-0.5 text-xs text-[var(--dash-text-muted)] italic">
+									{app.snooze_reason}
 								</p>
-								{#if app.snooze_reason}
-									<p class="mt-0.5 text-xs text-[var(--dash-text-muted)] italic">
-										{app.snooze_reason}
-									</p>
-								{/if}
-							</div>
-							<div class="flex items-center gap-2">
-								<form method="POST" action="?/updateSnooze" use:enhance={snoozeSubmit}>
-									<input type="hidden" name="until" value="" />
-									<button
-										type="submit"
-										disabled={snoozeSaving}
-										class="flex items-center gap-1.5 rounded-lg border border-[var(--dash-primary)] px-3 py-1.5 text-sm font-medium text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-primary)]/10 disabled:opacity-50"
-									>
-										<FontAwesomeIcon icon={faPlay} class="h-3 w-3" />
-										Resume now
-									</button>
-								</form>
-								<button
-									type="button"
-									onclick={() => (snoozeOpen = !snoozeOpen)}
-									class="text-xs text-[var(--dash-text-muted)] underline-offset-2 hover:underline"
-								>
-									Change
-								</button>
-							</div>
+							{/if}
 						</div>
-					{:else}
-						<button
-							type="button"
-							onclick={() => (snoozeOpen = !snoozeOpen)}
-							class="flex items-center gap-1.5 text-xs text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text-secondary)]"
-						>
-							<FontAwesomeIcon icon={faMugHot} class="h-3 w-3" />
-							Snooze this application
-						</button>
-					{/if}
-
-					{#if snoozeOpen}
-						<form
-							method="POST"
-							action="?/updateSnooze"
-							use:enhance={snoozeSubmit}
-							class="mt-3 space-y-3 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] p-3"
-						>
-							<div class="flex flex-wrap gap-2">
-								{#each snoozePresets as preset (preset.value)}
-									<button
-										type="button"
-										onclick={() => (customUntil = snoozeUntil(preset.days, data.today))}
-										class="rounded-lg border px-3 py-1.5 text-sm transition-colors {customUntil ===
-										snoozeUntil(preset.days, data.today)
-											? 'border-[var(--dash-primary)] text-[var(--dash-primary)]'
-											: 'border-[var(--dash-border)] text-[var(--dash-text-secondary)] hover:border-[var(--dash-text-muted)]'}"
-									>
-										{preset.label}
-									</button>
-								{/each}
-							</div>
-
-							<div class="flex flex-wrap items-end gap-3">
-								<label class="flex flex-col gap-1 text-xs text-[var(--dash-text-muted)]">
-									Comes back on
-									<input
-										type="date"
-										name="until"
-										bind:value={customUntil}
-										min={snoozeUntil(1, data.today)}
-										required
-										class="rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1.5 text-sm text-[var(--dash-text)]"
-									/>
-								</label>
-								<label
-									class="flex min-w-[180px] flex-1 flex-col gap-1 text-xs text-[var(--dash-text-muted)]"
-								>
-									Why (optional)
-									<input
-										type="text"
-										name="reason"
-										bind:value={snoozeReason}
-										maxlength="255"
-										placeholder="Too many in flight right now"
-										class="rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1.5 text-sm text-[var(--dash-text)]"
-									/>
-								</label>
-							</div>
-
-							<div class="flex items-center gap-2">
+						<div class="flex items-center gap-2">
+							<form method="POST" action="?/updateSnooze" use:enhance={snoozeSubmit}>
+								<input type="hidden" name="until" value="" />
 								<button
 									type="submit"
-									disabled={snoozeSaving || !customUntil}
-									class="rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50"
+									disabled={snoozeSaving}
+									class="flex items-center gap-1.5 rounded-lg border border-[var(--dash-primary)] px-3 py-1.5 text-sm font-medium text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-primary)]/10 disabled:opacity-50"
 								>
-									{snoozed ? 'Update snooze' : 'Snooze'}
+									<FontAwesomeIcon icon={faPlay} class="h-3 w-3" />
+									Resume now
 								</button>
+							</form>
+							<button
+								type="button"
+								onclick={() => (snoozeOpen = !snoozeOpen)}
+								class="text-xs text-[var(--dash-text-muted)] underline-offset-2 hover:underline"
+							>
+								Change
+							</button>
+						</div>
+					</div>
+				{:else}
+					<button
+						type="button"
+						onclick={() => (snoozeOpen = !snoozeOpen)}
+						class="flex items-center gap-1.5 text-xs text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text-secondary)]"
+					>
+						<FontAwesomeIcon icon={faMugHot} class="h-3 w-3" />
+						Snooze this application
+					</button>
+				{/if}
+
+				{#if snoozeOpen}
+					<form
+						method="POST"
+						action="?/updateSnooze"
+						use:enhance={snoozeSubmit}
+						class="mt-3 space-y-3 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] p-3"
+					>
+						<div class="flex flex-wrap gap-2">
+							{#each snoozePresets as preset (preset.value)}
 								<button
 									type="button"
-									onclick={closeSnooze}
-									class="px-2 py-1.5 text-sm text-[var(--dash-text-muted)] hover:text-[var(--dash-text-secondary)]"
+									onclick={() => (customUntil = snoozeUntil(preset.days, data.today))}
+									class="rounded-lg border px-3 py-1.5 text-sm transition-colors {customUntil ===
+									snoozeUntil(preset.days, data.today)
+										? 'border-[var(--dash-primary)] text-[var(--dash-primary)]'
+										: 'border-[var(--dash-border)] text-[var(--dash-text-secondary)] hover:border-[var(--dash-text-muted)]'}"
 								>
-									Cancel
+									{preset.label}
 								</button>
-							</div>
-						</form>
-					{/if}
-				</div>
+							{/each}
+						</div>
+
+						<div class="flex flex-wrap items-end gap-3">
+							<label class="flex flex-col gap-1 text-xs text-[var(--dash-text-muted)]">
+								Comes back on
+								<input
+									type="date"
+									name="until"
+									bind:value={customUntil}
+									min={snoozeUntil(1, data.today)}
+									required
+									class="rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1.5 text-sm text-[var(--dash-text)]"
+								/>
+							</label>
+							<label
+								class="flex min-w-[180px] flex-1 flex-col gap-1 text-xs text-[var(--dash-text-muted)]"
+							>
+								Why (optional)
+								<input
+									type="text"
+									name="reason"
+									bind:value={snoozeReason}
+									maxlength="255"
+									placeholder="Too many in flight right now"
+									class="rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1.5 text-sm text-[var(--dash-text)]"
+								/>
+							</label>
+						</div>
+
+						<div class="flex items-center gap-2">
+							<button
+								type="submit"
+								disabled={snoozeSaving || !customUntil}
+								class="rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50"
+							>
+								{snoozed ? 'Update snooze' : 'Snooze'}
+							</button>
+							<button
+								type="button"
+								onclick={closeSnooze}
+								class="px-2 py-1.5 text-sm text-[var(--dash-text-muted)] hover:text-[var(--dash-text-secondary)]"
+							>
+								Cancel
+							</button>
+						</div>
+					</form>
+				{/if}
 			</div>
 		</Card>
 
