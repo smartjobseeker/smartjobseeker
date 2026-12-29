@@ -584,6 +584,14 @@ export function getQuickStatusActions(status: string, step: string | null): Quic
 		step: null,
 		tone: 'negative'
 	};
+	// The applicant stopping, at any point before it ends. This is how one is
+	// set aside: there is no archive besides it, and Reopen undoes it.
+	const discontinued: QuickStatusAction = {
+		label: 'Discontinued',
+		status: 'withdrawn',
+		step: null,
+		tone: 'negative'
+	};
 
 	switch (getStepperPhase(status)) {
 		case 'applying': {
@@ -620,6 +628,7 @@ export function getQuickStatusActions(status: string, step: string | null): Quic
 							}
 						]
 					: []),
+				discontinued,
 				notSelected
 			];
 		}
@@ -633,12 +642,13 @@ export function getQuickStatusActions(status: string, step: string | null): Quic
 					addsRound: true
 				},
 				{ label: 'Got an offer', status: 'negotiating', step: 'Offer received', tone: 'positive' },
+				discontinued,
 				notSelected
 			];
 		case 'negotiating':
 			return [
 				{ label: 'Accepted', status: 'accepted', step: null, tone: 'positive' },
-				{ label: 'Discontinued', status: 'withdrawn', step: null, tone: 'negative' },
+				discontinued,
 				notSelected
 			];
 		case 'result':
