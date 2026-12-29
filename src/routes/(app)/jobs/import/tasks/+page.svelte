@@ -300,7 +300,7 @@
 <div class="space-y-4">
 	{#if !showAddForm && needsLook}
 		<div
-			class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-sm"
+			class="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-sm"
 		>
 			<FontAwesomeIcon
 				icon={faExclamationTriangle}
@@ -308,13 +308,16 @@
 					? 'text-[var(--dash-error)]'
 					: 'text-[var(--dash-warning)]'}"
 			/>
-			<SearchTaskCounts {summary} current={filter} />
+			<SearchTaskCounts {summary} chips current={filter} />
 			{#if filter}
+				<span class="text-xs text-[var(--dash-text-secondary)]">
+					Showing {summary[filter]} of {summary.total} tasks
+				</span>
 				<a
 					href={resolve('jobs/import/tasks')}
-					class="ml-auto text-[var(--dash-primary)] hover:underline"
+					class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-1 text-xs font-medium text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-border)]"
 				>
-					Show all {summary.total}
+					Clear filter
 				</a>
 			{/if}
 		</div>

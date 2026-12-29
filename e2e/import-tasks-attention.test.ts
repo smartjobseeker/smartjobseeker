@@ -42,7 +42,7 @@ describe('import tasks that need a look', () => {
 		await row(SWITCHED_OFF).waitFor();
 		expect(await row(FAILING).count()).toBe(0);
 
-		await page.getByRole('link', { name: /Show all/ }).click();
+		await page.getByRole('link', { name: 'Clear filter', exact: true }).click();
 		await row(FINE).waitFor();
 		expect(await row(FAILING).count()).toBe(1);
 	});
