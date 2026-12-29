@@ -14,6 +14,7 @@ import { termsVersion } from '#lib/server/legal/texts.ts';
 import { describeDb, MIGRATIONS, openScratch, urlFor } from '#lib/test-utils/scratch-db.ts';
 
 const mocks = vi.hoisted(() => ({ signUpEmail: vi.fn() }));
+const terms = vi.hoisted(() => ({ fails: false }));
 
 vi.unmock('#lib/server/db/index.ts');
 vi.unmock('#lib/tools/get-env.ts');
@@ -21,6 +22,14 @@ vi.mock('#lib/server/auth/better-auth.ts', () => ({
 	auth: { api: { signUpEmail: mocks.signUpEmail } }
 }));
 vi.mock('#lib/server/auth/signup-gate.ts', () => ({ countInvitedAddress: async () => undefined }));
+vi.mock('#lib/server/legal/record.ts', async (original) => {
+	const real = await original<typeof import('#lib/server/legal/record.ts')>();
+	const recordTermsAcceptance: typeof real.recordTermsAcceptance = async (...args) => {
+		if (terms.fails) throw new Error('the database is away');
+		return real.recordTermsAcceptance(...args);
+	};
+	return { ...real, recordTermsAcceptance };
+});
 vi.mock('#lib/server/email/index.ts', () => ({ sendEmail: async () => undefined }));
 vi.mock('#lib/server/account/approve.ts', () => ({ announceApproval: async () => false }));
 vi.mock('#lib/server/account/delete.ts', () => ({
@@ -59,6 +68,7 @@ describeDb('an unused invite to an account that exists', () => {
 	});
 
 	beforeEach(async () => {
+		terms.fails = false;
 		mocks.signUpEmail.mockReset().mockRejectedValue(new Error('no account is made here'));
 		await client.query('DELETE FROM verifications');
 		await client.query('DELETE FROM users');
@@ -202,7 +212,7 @@ describeDb('an unused invite to an account that exists', () => {
 		expect((await client.query('SELECT 1 FROM accounts')).rows).toEqual([]);
 	});
 
-	it('is dropped by the migration when it was sent before and still holds rights', async () => {
+	it('is dropped by the migration when it still holds rights from before', async () => {
 		const row = (id: string, value: object) =>
 			client.query(
 				`INSERT INTO verifications (id, identifier, value, "expiresAt")
@@ -216,6 +226,8 @@ describeDb('an unused invite to an account that exists', () => {
 		const rights = { is_approved: true, is_staff: false, is_admin: false };
 		await row('old', { token: 'a', name: '', ...rights });
 		await row('typed', { token: 'b', name: '', ...rights, inviterId: 'admin-1' });
+		await row('taken', { token: 'd', name: '', ...rights, inviterId: 'admin-1' });
+		await client.query(`INSERT INTO users (id, email) VALUES ('user-3', 'Taken@example.com')`);
 		await row('new', { token: 'c', name: '', accountId: 'user-1' });
 		await row('device', { inviterId: 'admin-1' });
 		const file = readdirSync(MIGRATIONS).find((name) => name.endsWith('_old_account_invites.sql'));
@@ -224,12 +236,27 @@ describeDb('an unused invite to an account that exists', () => {
 		// A new instance's first admin is invited without an inviter, before any admin exists.
 		await client.query('UPDATE users SET is_admin = false');
 		await client.query(sql);
-		expect(await storedInvites()).toHaveLength(4);
+		expect(await storedInvites()).toHaveLength(5);
 
 		await client.query('UPDATE users SET is_admin = true');
 		await client.query(sql);
 		const { rows } = await client.query('SELECT id FROM verifications ORDER BY id');
 		expect(rows.map((r) => r.id)).toEqual(['device', 'new', 'typed']);
+	});
+
+	it('is used up with the account signed in to, also when the terms cannot be recorded', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		terms.fails = true;
+		await act('send_invite');
+		const [{ token }] = await storedInvites();
+		expect(await takeUp(token)).toMatchObject({ status: 302 });
+		expect(console.error).toHaveBeenCalled();
+	});
+
+	it('is found by an address an admin typed with capitals', async () => {
+		await act('update', { email: ' Alex@Example.org ', ...ALL });
+		const { rows } = await client.query(`SELECT email FROM users WHERE id = 'user-1'`);
+		expect(rows).toEqual([{ email: 'alex@example.org' }]);
 	});
 
 	it('does not open another account that has the address now', async () => {

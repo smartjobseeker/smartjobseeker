@@ -128,7 +128,11 @@ export const actions: Actions = {
 			return fail(400, { error: message });
 		}
 
-		await recordTermsAcceptance(userId);
+		// The invite is used up by now, so a retry is no way out of a failure here.
+		// Terms that are not on record are asked for again after sign-in.
+		await recordTermsAcceptance(userId).catch((err) =>
+			console.error('[invite] Failed to record the accepted terms:', err)
+		);
 
 		// Plan / shared devices the inviting admin attached. Best-effort by
 		// design: the account is already created, so a device revoked since the

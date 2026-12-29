@@ -112,12 +112,13 @@ export const actions: Actions = {
 
 		const formData = await request.formData();
 		const name = formData.get('name') as string;
-		const email = formData.get('email') as string;
+		// Lowercased as better-auth stores it, and as sign-in and an invite look it up.
+		const email = ((formData.get('email') as string | null) ?? '').trim().toLowerCase();
 		const is_approved = formData.get('is_approved') === 'on';
 		const is_staff = formData.get('is_staff') === 'on';
 		const is_admin = formData.get('is_admin') === 'on';
 
-		if (!email?.trim()) {
+		if (!email) {
 			return fail(400, { error: 'Email is required' });
 		}
 
@@ -144,7 +145,7 @@ export const actions: Actions = {
 				.update(usersTable)
 				.set({
 					name: name?.trim() || null,
-					email: email.trim(),
+					email,
 					is_approved,
 					is_staff,
 					is_admin,
