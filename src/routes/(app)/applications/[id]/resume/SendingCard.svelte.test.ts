@@ -269,12 +269,13 @@ describe('the contents', () => {
 	test('mark regenerating as due once the profile changed', () => {
 		const { unmount } = mount({ tailored: TAILORED, app: sent, items: [SKILLS] });
 		expect(screen.getByRole('button', { name: 'Tailor again' })).toBeTruthy();
+		expect(screen.queryByText('Your profile changed')).toBeNull();
 		unmount();
 
 		mount({ tailored: TAILORED, app: sent, items: [SKILLS], profileMovedOn: true });
-		const button = screen.getByRole('button', { name: 'Your profile changed: tailor again' });
+		expect(screen.getByText('Your profile changed')).toBeTruthy();
+		const button = screen.getByRole('button', { name: 'Tailor again' });
 		expect(button.closest('form')?.getAttribute('action')).toBe('?/tailorVersion');
-		expect(screen.queryByRole('button', { name: 'Tailor again' })).toBeNull();
 	});
 
 	test('say when the last run fell short, and nothing when it did not', () => {

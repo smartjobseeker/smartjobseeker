@@ -106,6 +106,9 @@
 			<input type="hidden" name="template" value={template ?? ''} />
 			<input type="hidden" name="locale" value={locale ?? ''} />
 			<input type="hidden" name="base_slug" value={tailored.baseSlug ?? ''} />
+			{#if profileMovedOn}
+				<span class="text-xs text-amber-700 dark:text-amber-400">Your profile changed</span>
+			{/if}
 			<button
 				type="submit"
 				disabled={working}
@@ -115,7 +118,7 @@
 					: 'text-[var(--dash-primary)] hover:underline'}"
 			>
 				<FontAwesomeIcon icon={working ? faCircleNotch : faRotate} spin={working} class="h-3 w-3" />
-				{profileMovedOn ? 'Your profile changed: tailor again' : 'Tailor again'}
+				Tailor again
 			</button>
 		</form>
 
