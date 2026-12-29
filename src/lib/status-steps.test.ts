@@ -152,6 +152,25 @@ describe('which round they are at', () => {
 		]);
 	});
 
+	it('is open again when a round marked as done gets a new day', () => {
+		const held = round({ kind: 'Intro', current: true, done: true });
+		const app = { status: 'interviewing', interview_rounds: [held] };
+		const moved = saveRound(app, 0, { ...held, date: '2026-10-08' }, false, TODAY);
+		expect(moved.rounds).toEqual([round({ kind: 'Intro', date: '2026-10-08', current: true })]);
+	});
+
+	it('does not open the round before again when the current one is removed', () => {
+		const app = {
+			status: 'interviewing',
+			interview_rounds: [round({ kind: 'Intro' }), round({ kind: 'Technical', current: true })]
+		} as StatusFacts;
+		const left = removeRound(app, 1, TODAY).rounds;
+		expect(left).toEqual([round({ kind: 'Intro', current: true, done: true })]);
+		expect(stepActions({ ...app, interview_rounds: left }, { sent: true, on: TODAY }).next).toEqual(
+			expect.arrayContaining([expect.objectContaining({ label: 'Invited to a next round' })])
+		);
+	});
+
 	it('goes to the one before when the current one is removed', () => {
 		const app = { status: 'interviewing', interview_rounds: [first, { ...second, current: true }] };
 		expect(removeRound(app as StatusFacts, 1).rounds).toEqual([{ ...first, current: true }]);
@@ -175,7 +194,7 @@ describe('stepActions', () => {
 
 	it('goes from sending it to being invited', () => {
 		expect(labels({ status: 'applying', status_step: 'Preparing' }, false)).toEqual([
-			['Mark as applied'],
+			['Done'],
 			null
 		]);
 		expect(labels({ status: 'applying', status_step: 'Applied' })).toEqual([
@@ -187,12 +206,25 @@ describe('stepActions', () => {
 	it('books a round, then says it is done, then where it led', () => {
 		const intro = round({ kind: 'Intro' });
 		expect(labels(at(intro))).toEqual([['Set a date', "It's done"], 'Back to applied']);
-		expect(labels(at({ ...intro, date: '2026-10-08' }))[0]).toEqual(["It's done"]);
+		expect(labels(at({ ...intro, date: '2026-10-08' }))[0]).toEqual(['Done']);
 		expect(labels(at({ ...intro, done: true }))).toEqual([
 			['Invited to a next round', 'Got an offer'],
 			'Not done yet'
 		]);
 		expect(labels(at({ ...intro, kind: 'Final', done: true }))[0]).toEqual(['Got an offer']);
+	});
+
+	it('says which one finishes what is next to do, and none when it is up to them', () => {
+		const finishing = (app: StatusFacts) =>
+			stepActions(app, { sent: true, on: TODAY })
+				.next.filter((a) => a.completes)
+				.map((a) => a.label);
+		const intro = round({ kind: 'Intro' });
+		expect(finishing({ status: 'applying', status_step: 'Preparing' })).toEqual(['Done']);
+		expect(finishing({ status: 'applying', status_step: 'Applied' })).toEqual([]);
+		expect(finishing(at(intro))).toEqual(['Set a date']);
+		expect(finishing(at({ ...intro, date: '2026-10-08' }))).toEqual(['Done']);
+		expect(finishing(at({ ...intro, done: true }))).toEqual([]);
 	});
 
 	it('goes on to the round planned next, and there', () => {

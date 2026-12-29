@@ -79,16 +79,20 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 
 const markTextsSent = vi.hoisted(() => vi.fn());
 const unmarkTextsSent = vi.hoisted(() => vi.fn());
+const moveTextsSent = vi.hoisted(() => vi.fn());
 vi.mock('#lib/server/texts/version-marks.ts', () => ({
 	markApplicationTextsSent: markTextsSent,
+	moveApplicationTextsSent: moveTextsSent,
 	unmarkApplicationTextsSent: unmarkTextsSent
 }));
 
 import {
+	appliedDateError,
 	RELABELLED_STATUSES,
 	revertApplicationStatus,
 	statusForModel,
-	writeApplicationStatus
+	writeApplicationStatus,
+	writeAppliedDate
 } from '../status';
 
 const PROFILE = 12;
@@ -312,6 +316,23 @@ describe('writeApplicationStatus', () => {
 
 		expect(written()).not.toHaveProperty('application_sent_date');
 		expect(markTextsSent).not.toHaveBeenCalled();
+	});
+
+	it('takes the date back when the applicant says it was not sent after all', async () => {
+		moveTextsSent.mockClear();
+		const unsent = move({ status: 'applying', step: 'Preparing', rounds: [] });
+		await writeApplicationStatus(APP, PROFILE, unsent, { clearAppliedDate: true });
+		expect(written()?.application_sent_date).toBeNull();
+		expect(moveTextsSent).toHaveBeenCalledExactlyOnceWith(APP, '2026-08-01', null);
+
+		// Not for a caller that did not ask: its undo could not put the date back.
+		updates.length = 0;
+		await writeApplicationStatus(APP, PROFILE, unsent);
+		expect(written()).not.toHaveProperty('application_sent_date');
+		// Nor for any other move.
+		updates.length = 0;
+		await writeApplicationStatus(APP, PROFILE, move(), { clearAppliedDate: true });
+		expect(written()).not.toHaveProperty('application_sent_date');
 	});
 
 	it('does not date an application that ended before it went out', async () => {
@@ -596,5 +617,42 @@ describe('statusForModel', () => {
 			'rejected reads "Not selected", withdrawn reads "Discontinued" and ' +
 				'position_closed reads "Position closed"'
 		);
+	});
+});
+
+describe('the day they applied', () => {
+	beforeEach(() => {
+		markTextsSent.mockClear();
+		moveTextsSent.mockClear();
+	});
+
+	it('is a day that exists and is not still to come', () => {
+		expect(appliedDateError('2026-12-01', '2026-12-29')).toBeNull();
+		expect(appliedDateError('2026-12-29', '2026-12-29')).toBeNull();
+		expect(appliedDateError('2026-12-30', '2026-12-29')).toMatch(/future/);
+		for (const wrong of ['', '2026-02-30', '1 Dec', null]) {
+			expect(appliedDateError(wrong, '2026-12-29'), String(wrong)).toMatch(/a date/);
+		}
+	});
+
+	it('is put right with the texts that went out that day, and no timeline row', async () => {
+		expect(await writeAppliedDate(APP, PROFILE, '2026-07-28')).toBe(true);
+		expect(written()?.application_sent_date).toBe('2026-07-28');
+		expect(moveTextsSent).toHaveBeenCalledExactlyOnceWith(APP, '2026-08-01', '2026-07-28');
+		expect(inserts).toHaveLength(0);
+	});
+
+	it('marks the texts sent when there was no day yet', async () => {
+		applicationRow = { ...applicationRow, application_sent_date: null };
+		await writeAppliedDate(APP, PROFILE, '2026-07-28');
+		expect(markTextsSent).toHaveBeenCalledExactlyOnceWith(APP, '2026-07-28');
+		expect(moveTextsSent).not.toHaveBeenCalled();
+	});
+
+	it('writes nothing for the same day, or for an application of someone else', async () => {
+		expect(await writeAppliedDate(APP, PROFILE, '2026-08-01')).toBe(true);
+		applicationRow = null;
+		expect(await writeAppliedDate(APP, PROFILE, '2026-07-28')).toBe(false);
+		expect(updates).toHaveLength(0);
 	});
 });

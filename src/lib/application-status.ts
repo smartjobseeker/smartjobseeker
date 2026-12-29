@@ -407,10 +407,11 @@ export function markCurrentRound(
 }
 
 /**
- * Add a round at the end, and settle which one they are at. Behind a round that
- * is done, the new one is the next thing. Behind one still to come it is only
- * planned, unless `movesOn`: then an undated round counts as passed. The marker
- * is written only where the dates alone would say something else.
+ * Add a round at the end, and settle which one they are at. Behind a last round
+ * that is done, the new one is the next thing. Behind one still to come, or with
+ * others planned before it, it is only planned, unless `movesOn`: then an undated
+ * round counts as passed. A planned round always leaves the marker on the one
+ * they are at: the dates may say the same today and something else tomorrow.
  */
 export function appendRound(
 	rounds: readonly InterviewRound[],
@@ -421,9 +422,43 @@ export function appendRound(
 	const at = currentRoundIndex(rounds, on);
 	if (at === -1) return all;
 	const state = roundState(rounds, at, on);
-	const passed = state === 'done' || (movesOn && state === 'unscheduled');
-	const next = passed ? Math.min(at + 1, all.length - 1) : at;
-	return currentRoundIndex(all, on) === next ? all : markCurrentRound(all, next);
+	const passed = movesOn ? state !== 'upcoming' : state === 'done' && at === rounds.length - 1;
+	if (!passed) return markCurrentRound(all, at);
+	return currentRoundIndex(all, on) === at + 1 ? all : markCurrentRound(all, at + 1);
+}
+
+/**
+ * "They invited me to the next one": the round planned for it when there is one,
+ * of the kind they named or else the nearest without a date, and a new one when
+ * there is not. The round they are at counts as passed, unless its day is still
+ * to come.
+ */
+export function inviteToRound(
+	rounds: readonly InterviewRound[],
+	said: Partial<InterviewRound>,
+	on: string = today()
+): InterviewRound[] {
+	const at = currentRoundIndex(rounds, on);
+	const planned = rounds
+		.map((round, index) => ({ round, index }))
+		.filter(({ round, index }) => at !== -1 && index > at && !round.date && !round.done);
+	const target = planned.find(({ round }) => round.kind === said.kind) ?? planned[0];
+	if (!target) return appendRound(rounds, { ...blankRound(), ...said }, { movesOn: true, on });
+	const all = rounds.map((round, i) => (i === target.index ? { ...round, ...said } : round));
+	return markCurrentRound(all, roundState(rounds, at, on) === 'upcoming' ? at : target.index);
+}
+
+/**
+ * A round as it was changed. One marked as done that gets another date from
+ * today on is not behind them after all.
+ */
+export function changedRound(
+	before: InterviewRound,
+	after: InterviewRound,
+	on: string = today()
+): InterviewRound {
+	const { done, ...open } = after;
+	return done && after.date && after.date !== before.date && after.date >= on ? open : after;
 }
 
 /**

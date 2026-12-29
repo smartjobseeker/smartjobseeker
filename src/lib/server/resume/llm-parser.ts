@@ -9,6 +9,7 @@ import type { ChatMessage } from '#lib/server/llm/index.ts';
 import { withCreditHold } from '#lib/server/llm/credit-hold.ts';
 import { failedAttemptCounter } from '#lib/server/llm/failed-attempts.ts';
 import { config } from '#lib/server/config.ts';
+import { importedOtherProfiles } from '#lib/other-profiles.ts';
 import type { ResumeData } from './types';
 import { liftWorkMode } from './work-mode-from-location';
 import { tokensToCost, chargeCredits } from '#lib/server/billing/credits.ts';
@@ -108,7 +109,9 @@ const ResumeBasicsSchema = z.object({
 	location: nullableString,
 	website: nullableString,
 	linkedin: nullableString,
-	github: nullableString
+	github: nullableString,
+	/** Goes into `otherProfiles` once it is read. */
+	stackoverflow: nullableString
 });
 
 const WorkExperienceSchema = z.object({
@@ -316,6 +319,12 @@ async function parseCharged(resumeText: string, userId?: string): Promise<Resume
 		);
 		throw new Error('Failed to extract profile name from resume');
 	}
+
+	const { stackoverflow, ...basics } = resumeData.basics as ResumeData['basics'] & {
+		stackoverflow?: string;
+	};
+	const otherProfiles = importedOtherProfiles({ stackoverflow_profile: stackoverflow });
+	resumeData.basics = otherProfiles.length ? { ...basics, otherProfiles } : basics;
 
 	// Filter out entries with missing identity fields and coerce required DB fields.
 	// After filtering, convert empty arrays to undefined so the diff engine

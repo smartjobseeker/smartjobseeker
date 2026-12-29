@@ -3,11 +3,13 @@ import {
 	acceptedStages,
 	appendRound,
 	canEndUnsent,
+	changedRound,
 	currentRoundIndex,
 	describeNextStep,
 	endingsFrom,
 	finishedStatuses,
 	formatRoundWhen,
+	inviteToRound,
 	isComparedStatus,
 	isFinishedStatus,
 	markCurrentRound,
@@ -335,12 +337,71 @@ describe('rounds planned ahead', () => {
 		]);
 	});
 
+	it('do not become the current round when its day has passed', () => {
+		const booked = { ...intro, date: '2026-10-08' };
+		const rounds = appendRound([booked], technical, { on: TODAY });
+		expect(currentRoundIndex(rounds, TODAY)).toBe(0);
+		expect(currentRoundIndex(rounds, '2026-10-09')).toBe(0);
+		expect(nextStep({ status: 'interviewing', interview_rounds: rounds }, '2026-10-09')).toEqual(
+			expect.objectContaining({ label: 'Awaiting result', waiting: true })
+		);
+	});
+
+	it('do not move them on when one more is planned behind those', () => {
+		const done = [{ ...intro, current: true as const, done: true as const }, technical];
+		expect(currentRoundIndex(appendRound(done, team, { on: TODAY }), TODAY)).toBe(0);
+	});
+
+	it('are what an invitation fills in, and a new round is added only without one', () => {
+		const at = (rounds: InterviewRound[]) => currentRoundIndex(rounds, TODAY);
+		const said = { kind: 'Technical', date: '2026-10-08' };
+
+		const invited = inviteToRound(planned, said, TODAY);
+		expect(invited.map((r) => [r.kind, r.date])).toEqual([
+			['Intro', null],
+			['Technical', '2026-10-08'],
+			['Team', null]
+		]);
+		expect(at(invited)).toBe(1);
+
+		// The one of the kind they named, or else the nearest.
+		expect(at(inviteToRound(planned, { kind: 'Team' }, TODAY))).toBe(2);
+		expect(inviteToRound(planned, { kind: 'Case' }, TODAY).map((r) => r.kind)).toEqual([
+			'Intro',
+			'Case',
+			'Team'
+		]);
+
+		// Invited to the next one while this one is still to come.
+		const booked = [{ ...planned[0], date: '2026-10-05' }, technical];
+		expect(at(inviteToRound(booked, said, TODAY))).toBe(0);
+
+		expect(inviteToRound([intro], said, TODAY)).toHaveLength(2);
+		expect(inviteToRound([], said, TODAY)).toEqual([round(said)]);
+	});
+
 	it('keep the marker through the gate, on one round only', () => {
 		expect(parseRounds([planned[0], { ...technical, current: true, done: true }])).toEqual({
 			ok: true,
 			rounds: [planned[0], { ...technical, done: true }]
 		});
 		expect(sameRounds(planned, markCurrentRound(planned, 1))).toBe(false);
+	});
+});
+
+describe('changedRound', () => {
+	const done = round({ date: '2026-09-20', done: true });
+
+	it('is not done any more when it gets another day from today on', () => {
+		expect(changedRound(done, { ...done, date: '2026-10-08' }, TODAY)).toEqual(
+			round({ date: '2026-10-08' })
+		);
+	});
+
+	it('stays done when its day is only put right, or is left as it was', () => {
+		expect(changedRound(done, { ...done, date: '2026-09-21' }, TODAY).done).toBe(true);
+		const early = round({ date: '2026-10-08' });
+		expect(changedRound(early, { ...early, done: true }, TODAY).done).toBe(true);
 	});
 });
 
