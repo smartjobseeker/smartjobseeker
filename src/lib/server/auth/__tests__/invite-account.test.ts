@@ -127,6 +127,13 @@ describe('an address somebody typed', () => {
 		expect(written()).not.toHaveProperty('emailVerified');
 		expect(mocks.countInvitedAddress).not.toHaveBeenCalled();
 	});
+
+	it('leaves an account that is there unconfirmed', async () => {
+		mocks.existing = { id: 'u0', emailVerified: false, is_approved: true };
+		await createOrLinkAccount({ ...invite, flags: { is_approved: true } });
+		expect(written()).not.toHaveProperty('emailVerified');
+		expect(mocks.countInvitedAddress).not.toHaveBeenCalled();
+	});
 });
 
 describe('an address typed with capitals', () => {

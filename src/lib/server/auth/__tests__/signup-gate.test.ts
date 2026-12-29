@@ -22,8 +22,13 @@ vi.mock('#lib/server/auth/registration.ts', () => ({ autoApproveSignups, registr
 vi.mock('#lib/server/auth/turnstile.ts', () => ({ verifyTurnstileToken }));
 vi.mock('#lib/server/legal/texts.ts', () => ({ termsVersion }));
 
-const { approvesOnSignup, guardEmailChange, guardSignup, signupTermsFields } =
-	await import('../signup-gate');
+const {
+	approvesOnSignup,
+	guardConfirmedAddress,
+	guardEmailChange,
+	guardSignup,
+	signupTermsFields
+} = await import('../signup-gate');
 
 /**
  * A request-bearing context, as the router builds one. It carries the
@@ -223,5 +228,22 @@ describe('signupTermsFields', () => {
 	it('records nothing for a version the gate would have refused', () => {
 		expect(signupTermsFields(signup('2000-01-01'))).toEqual({});
 		expect(signupTermsFields(signup())).toEqual({});
+	});
+});
+
+describe('guardConfirmedAddress', () => {
+	const at = (path: string) => ({
+		path,
+		query: {},
+		redirect: () => new Error('refused')
+	});
+
+	it('looks only at the link that confirms an address, never at another update', async () => {
+		// Asked of every update of an account. Anywhere but /verify-email it must
+		// neither hold a mailbox nor count a domain, nor refuse.
+		await expect(
+			guardConfirmedAddress({ email: 'alex@acme.io' }, at('/update-user'))
+		).resolves.toBeUndefined();
+		await expect(guardConfirmedAddress({ email: 'alex@acme.io' }, null)).resolves.toBeUndefined();
 	});
 });
