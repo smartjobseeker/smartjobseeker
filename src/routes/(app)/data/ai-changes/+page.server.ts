@@ -16,6 +16,7 @@ import { targetingFor } from '#lib/server/mcp/entities.ts';
 import { listPageFor } from '#lib/server/mcp/tools.ts';
 import type { Capability, CapabilityActor } from '#lib/server/ai-chat/capabilities.ts';
 import { PROFILE_RESOURCES, type ProfileResourceName } from '#lib/server/profile/resources.ts';
+import { BASIC_INFO_PAGE, EDIT_BASIC_INFO } from '#lib/server/profile/profile-row-history.ts';
 import { rowPagePath } from '#lib/server/profile/row-page.ts';
 import { deletedWithChange } from '#lib/server/ai-chat/delete-capabilities.ts';
 
@@ -28,6 +29,7 @@ import { deletedWithChange } from '#lib/server/ai-chat/delete-capabilities.ts';
  * and send them there.
  */
 function pageOf(capability: string): { name: string; path: string } | null {
+	if (capability === EDIT_BASIC_INFO) return BASIC_INFO_PAGE;
 	return listPageFor(capability as Capability);
 }
 

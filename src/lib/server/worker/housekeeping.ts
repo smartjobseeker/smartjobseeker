@@ -33,6 +33,7 @@ import {
 	adminAccessRetentionDays,
 	pruneAdminAccessLog
 } from '#lib/server/admin-access/retention.ts';
+import { FIELD_HISTORY_DAYS, pruneFieldHistory } from '#lib/server/profile/field-history.ts';
 import { pruneExpiredContactRequests } from '#lib/server/contacts.ts';
 import { pruneOrphanedSiteSetups } from '#lib/server/import-tasks/site-setup.ts';
 import { pruneFailedCvUploads } from '#lib/server/resume/failed-upload-retention.ts';
@@ -442,6 +443,28 @@ export async function startFailedCvUploadPrune(rt: WorkerRuntime): Promise<void>
 	});
 }
 
+/** The applicant's own edits, past the window and not among a field's last versions. */
+export async function startFieldHistoryPrune(rt: WorkerRuntime): Promise<void> {
+	await rt.periodicJobs.start({
+		name: 'Field history prune',
+		intervalMs: 24 * 60 * 60 * 1000,
+		runAtStart: true,
+		run: async (failed) => {
+			try {
+				const deleted = await pruneFieldHistory();
+				if (deleted > 0) {
+					console.log(
+						`🧹 [Field history] Deleted ${deleted} edit(s) older than ${FIELD_HISTORY_DAYS} days`
+					);
+				}
+			} catch (e) {
+				console.error('🧹 [Field history] Prune failed:', e);
+				failed(e);
+			}
+		}
+	});
+}
+
 export async function startContactRequestPrune(rt: WorkerRuntime): Promise<void> {
 	await rt.periodicJobs.start({
 		name: 'Contact request prune',
@@ -664,6 +687,7 @@ export async function startHousekeeping(rt: WorkerRuntime): Promise<void> {
 	await startJobPrune(rt);
 	await startFailedCvUploadPrune(rt);
 	await startContactRequestPrune(rt);
+	await startFieldHistoryPrune(rt);
 	await startSiteSetupPrune(rt);
 	await startAuthPrune(rt);
 	await startAdminAccessPrune(rt);

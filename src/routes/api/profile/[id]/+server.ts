@@ -6,6 +6,7 @@ import { profiles } from '#lib/server/db/schema.ts';
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { coerceFields, type FieldKind } from '#lib/server/utils/field-kinds.ts';
 import { parseBody, profileUpdateSchema } from '#lib/server/validation/api-schemas.ts';
+import { recordProfileRowEdit } from '#lib/server/profile/profile-row-history.ts';
 import { asOtherProfiles } from '#lib/other-profiles.ts';
 import type { Place } from '#lib/data/places.ts';
 
@@ -54,8 +55,7 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 
 	// Verify ownership
 	const profile = await db.query.profiles.findFirst({
-		where: and(eq(profiles.id, profileId), eq(profiles.user_id, user.id)),
-		columns: { id: true, slug: true }
+		where: and(eq(profiles.id, profileId), eq(profiles.user_id, user.id))
 	});
 
 	if (!profile) {
@@ -111,6 +111,8 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 			printed_updated: new Date()
 		})
 		.where(eq(profiles.id, profileId));
+
+	await recordProfileRowEdit(profileId, coerced.values, profile);
 
 	return json({ success: true });
 };

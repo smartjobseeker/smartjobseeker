@@ -1,0 +1,1 @@
+ALTER TABLE "capability_edits" ADD COLUMN "date_updated" timestamp with time zone;
