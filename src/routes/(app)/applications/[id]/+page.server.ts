@@ -3,67 +3,22 @@ import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
 import { deleteApplication } from '#lib/server/applications/delete.ts';
-import { application_records, applications, job_matches } from '#lib/server/db/schema.ts';
+import { applications, job_matches } from '#lib/server/db/schema.ts';
 import {
 	appliedDateError,
 	applicationStatusError,
-	entryStage,
 	STAGE_COLUMNS,
 	writeApplicationStatus,
 	writeAppliedDate
 } from '#lib/server/applications/status.ts';
-import {
-	parseRounds,
-	sameRounds,
-	type InterviewRound,
-	type StatusFacts
-} from '#lib/application-status.ts';
+import { parseRounds, sameRounds, type InterviewRound } from '#lib/application-status.ts';
 import { writeApplicationSnooze } from '#lib/server/applications/snooze.ts';
 import { snoozeError } from '#lib/application-snooze.ts';
-import { clampRecordTitle, deriveRecordTitle, today } from '#lib/application-records.ts';
-import { deriveRecordMetadata } from '#lib/server/ai-chat/record-derivation.ts';
-import { summarizeApplication } from '#lib/server/ai-chat/application-summary.ts';
+import { addNoteEntry } from '#lib/server/applications/note-entry.ts';
 import { isStaffViewer } from '#lib/server/auth/guards.ts';
 import { canEditJobContent } from '#lib/server/jobs/edit-job.ts';
+import { normalizeSalaryPeriod } from '#lib/salary/conversion.ts';
 import { getSelectedProfileId } from '../../profile/utils';
-
-/**
- * Put a note on the application's timeline and let the rest of it hear.
- *
- * The note box and "not right?" on the Key facts card both land here, as a
- * `note` entry: the kind the summariser reads as the applicant's own words,
- * above whatever the documents around it say. The same passes as the Activity
- * composer, in its order: derivation first (a title for a long note, the
- * people it names), then the summariser, which rebuilds the key facts with
- * this note in them. The type is passed as decided so derivation cannot
- * re-file a note as a message, and a correction's title as well, so it stays
- * findable as one on the timeline.
- */
-async function addNoteEntry(
-	app: StatusFacts & { id: number },
-	profileId: number,
-	content: string,
-	title?: string
-): Promise<void> {
-	const [created] = await db
-		.insert(application_records)
-		.values({
-			application_id: app.id,
-			record_type: 'note',
-			title: title ? clampRecordTitle(title) : deriveRecordTitle(content),
-			content,
-			step: entryStage(app),
-			event_date: today(),
-			extraction_status: 'none',
-			date_created: new Date()
-		})
-		.returning({ id: application_records.id });
-
-	await deriveRecordMetadata(created.id, profileId, {
-		decided: { record_type: true, title: !!title }
-	});
-	await summarizeApplication(app.id, profileId);
-}
 
 /** What the job card says beyond the job itself: the skills you have, and whether its text can be added. */
 export const load: PageServerLoad = async ({ parent, locals }) => {
@@ -266,6 +221,81 @@ export const actions: Actions = {
 				(was ? `\n\nThis replaces what was picked out before: ${was}` : ''),
 			`Correction: ${label}`
 		);
+		return { success: true };
+	},
+
+	/**
+	 * What they offered or agreed on, put right: another amount, or none at all.
+	 *
+	 * The offer is read out of the activity entries and read again whenever one
+	 * changes, so what is right goes there, as the applicant's own note, which
+	 * the reader puts above the documents. It is set here as well: the amount
+	 * they just typed has to be the one they see, also when the model was down
+	 * or read the note another way.
+	 */
+	correctPay: async ({ request, locals, cookies, params }) => {
+		const user = locals.user;
+		if (!user) return fail(401, { error: 'Not authenticated' });
+
+		const profileId = await getSelectedProfileId(cookies, user.id);
+		if (!profileId) return fail(400, { error: 'No profile selected' });
+
+		const appId = parseInt(params.id);
+		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
+
+		const own = and(eq(applications.id, appId), eq(applications.profile_id, profileId));
+		const columns = { id: true, offer_terms: true, ...STAGE_COLUMNS } as const;
+		const existing = await db.query.applications.findFirst({ where: own, columns });
+		if (!existing) return fail(404, { error: 'Application not found' });
+
+		const formData = await request.formData();
+		const accepted = existing.status === 'accepted';
+		const title = accepted ? 'Correction: agreed pay' : 'Correction: offered pay';
+
+		if (formData.get('none')) {
+			await addNoteEntry(
+				existing,
+				profileId,
+				accepted
+					? 'Correction: no pay has been agreed for this job. Any amount named in the other entries is not an agreement or an offer, so there is no offer.'
+					: 'Correction: they have not made an offer for this job. Any amount named in the other entries is not an offer.',
+				title
+			);
+			await db.update(applications).set({ offer_terms: null }).where(own);
+			return { success: true };
+		}
+
+		const amount = parseFloat((formData.get('amount') as string) ?? '');
+		const currency = ((formData.get('currency') as string) ?? '').trim().toUpperCase();
+		const period = normalizeSalaryPeriod(formData.get('period') as string);
+		if (!(amount > 0) || !/^[A-Z]{3}$/.test(currency) || !period) {
+			return fail(400, { error: 'Fill in the amount, the currency and the period' });
+		}
+
+		await addNoteEntry(
+			existing,
+			profileId,
+			`Correction: the pay ${accepted ? 'agreed' : 'offered'} for this job is ${amount} ${currency} gross per ${period}. This is the offer as it stands and replaces any other amount in the other entries.`,
+			title
+		);
+		// Read again: the note's own pass may have just rewritten the other terms.
+		const now = await db.query.applications.findFirst({ where: own, columns });
+		await db
+			.update(applications)
+			.set({
+				offer_terms: {
+					bonus: null,
+					equity: null,
+					start_date: null,
+					respond_by: null,
+					notes: null,
+					...(now?.offer_terms ?? existing.offer_terms),
+					base: amount,
+					currency,
+					period
+				}
+			})
+			.where(own);
 		return { success: true };
 	},
 

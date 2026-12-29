@@ -358,8 +358,16 @@
 
 	<!-- Offer: above everything else it competes with, because a response
        deadline is the most time-critical thing this page can carry. -->
-	{#if hasOfferContent(app.offer_terms)}
-		<OfferCard offer={app.offer_terms} {activityHref} extractedAt={app.context_summary_at} />
+	{#if hasOfferContent(app.offer_terms) || app.status === 'accepted' || getStepperPhase(app.status) === 'negotiating'}
+		<OfferCard
+			applicationId={app.id}
+			offer={hasOfferContent(app.offer_terms) ? app.offer_terms : null}
+			accepted={app.status === 'accepted'}
+			postedCurrency={job?.salary_currency ?? null}
+			postedPeriod={job?.salary_period ?? null}
+			{activityHref}
+			extractedAt={app.context_summary_at}
+		/>
 	{/if}
 
 	<ActivitySummaryCard
