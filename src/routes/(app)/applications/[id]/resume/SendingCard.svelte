@@ -1,8 +1,9 @@
 <script lang="ts">
 	/**
 	 * The first section: what is being sent. The record when there is one, and
-	 * otherwise the version tailored for this job, or the offer to make one, with
-	 * the version picker a click away. The host page must
+	 * otherwise the offer to tailor, with the general versions a click away. Once
+	 * a version is tailored for the job the general ones are out of the picture,
+	 * and what is left to choose is how it goes out. The host page must
 	 * expose `clearCvSent`, and what the parts below ask for.
 	 */
 	import { enhance } from '$app/forms';
@@ -14,9 +15,9 @@
 	import type { TailorBase } from './tailor-base.svelte.ts';
 	import type { DocumentChoice } from './document-choice.svelte.ts';
 	import type { DocumentForJobData } from './document-for-job';
+	import FormatPicker from './FormatPicker.svelte';
 	import RecordedDocument from './RecordedDocument.svelte';
 	import SectionHeading from './SectionHeading.svelte';
-	import TailoredUnsent from './TailoredUnsent.svelte';
 	import TailorOffer from './TailorOffer.svelte';
 	import VersionPicker from './VersionPicker.svelte';
 
@@ -32,7 +33,6 @@
 		hasJob,
 		templates,
 		availableLocales,
-		pdfKeys,
 		anonymousSlugs,
 		anonymityHits,
 		specWarning
@@ -47,7 +47,6 @@
 		| 'hasJob'
 		| 'templates'
 		| 'availableLocales'
-		| 'pdfKeys'
 		| 'anonymousSlugs'
 		| 'anonymityHits'
 		| 'specWarning'
@@ -96,12 +95,13 @@
 			{/each}
 		</div>
 
-		{#if pickerOpen}
+		{#if tailored}
+			<FormatPicker {app} {choice} {tailored} {templates} {availableLocales} />
+		{:else if pickerOpen}
 			<VersionPicker
 				{app}
 				{choice}
 				{versions}
-				{tailored}
 				{coverage}
 				{defaultBase}
 				{profileSlug}
@@ -110,11 +110,7 @@
 				{availableLocales}
 			/>
 		{:else}
-			{#if tailored}
-				<TailoredUnsent {app} {choice} {tailored} {profileSlug} {pdfKeys} />
-			{:else}
-				<TailorOffer {choice} {base} {versions} {templates} {availableLocales} {specWarning} />
-			{/if}
+			<TailorOffer {choice} {base} {versions} {templates} {availableLocales} {specWarning} />
 			<!-- The other case, kept quiet: a job that isn't really in here, or
 			     one that doesn't need its own document. -->
 			<div class="mt-4 border-t border-[var(--dash-border)] pt-3">
@@ -129,13 +125,9 @@
 		{/if}
 	{/if}
 
-	{#if recorded && tailored && !choseTailored && !picking}
-		<TailoredUnsent {app} {choice} {tailored} {profileSlug} {pdfKeys} />
-	{/if}
-
 	<!-- Not with a version tailored for this job: that is the one in use unless
-	     another is, so there is no "nothing" to go back to. Change picks another,
-	     and deleting it clears the record with it. -->
+	     another is, so there is no "nothing" to go back to. Deleting it
+	     clears the record with it. -->
 	{#if recorded && !tailored}
 		<div class="mt-4">
 			{#if confirmingClear}

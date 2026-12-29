@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
-	 * Picking which of the applicant's versions goes to this job, or the one
-	 * tailored for it. The host page must expose `setCvSent`.
+	 * Picking which of the applicant's general versions goes to this job, while
+	 * none is tailored for it. The host page must expose `setCvSent`.
 	 */
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -16,7 +16,6 @@
 		app,
 		choice,
 		versions,
-		tailored,
 		coverage,
 		defaultBase,
 		profileSlug,
@@ -27,7 +26,6 @@
 		DocumentForJobData,
 		| 'app'
 		| 'versions'
-		| 'tailored'
 		| 'coverage'
 		| 'defaultBase'
 		| 'profileSlug'
@@ -49,20 +47,6 @@
 		handleCvSubmit,
 		cancelPicking
 	} = $derived(choice);
-
-	/**
-	 * A tailored version about to be sent as the other type. It is one selection,
-	 * made for the type it was tailored as: a CV's was never cut to a page, and
-	 * a resume's was. Sending it as the other one is allowed, and regenerating
-	 * (which posts the type picked here) is what makes it that document.
-	 */
-	let tailoredAsOther = $derived(
-		!!tailored &&
-			versionSlug === tailored.slug &&
-			app.cv_version_sent === tailored.slug &&
-			!!app.cv_type_sent &&
-			app.cv_type_sent !== docType
-	);
 
 	/**
 	 * Whether "no version" names something sendable.
@@ -143,11 +127,6 @@
 			{#each versions as v (v.slug)}
 				<option value={v.slug}>{v.name}{covLabel(v.slug)}</option>
 			{/each}
-			{#if tailored}
-				<option value={tailored.slug}>
-					{tailored.name} — tailored for this job{covLabel(tailored.slug)}
-				</option>
-			{/if}
 		</select>
 		<!-- The label says when the save is also a render. Exports are
 	     keyed by version, template and language together, so a
@@ -189,11 +168,4 @@
 			</button>
 		{/if}
 	</div>
-	{#if tailoredAsOther}
-		<p class="mt-2 text-xs text-[var(--dash-text-secondary)]">
-			{docType === 'resume'
-				? 'This was tailored as a CV, which has no page limit. Regenerate it below to fit it to a resume’s length.'
-				: 'This was tailored as a resume, so lines were left out to fit the page. Regenerate it below to get them back on the CV.'}
-		</p>
-	{/if}
 </form>

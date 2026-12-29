@@ -124,7 +124,6 @@
 			{hasJob}
 			{templates}
 			{availableLocales}
-			{pdfKeys}
 			{anonymousSlugs}
 			{anonymityHits}
 			{specWarning}

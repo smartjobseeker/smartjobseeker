@@ -27,7 +27,8 @@
 		choice: DocumentChoice;
 	} = $props();
 
-	const { recordedLabel, choseTailored, recordedHasPdf, makingPdf, cvSaved } = $derived(choice);
+	const { recordedLabel, hasTailored, choseTailored, recordedHasPdf, makingPdf, cvSaved } =
+		$derived(choice);
 
 	/** What the record says it went out as, named — blank for the defaults. */
 	let sentTemplateName = $derived(
@@ -151,17 +152,21 @@
 			</form>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{/if}
-		<button
-			type="button"
-			onclick={() => {
-				choice.picking = true;
-				choice.touched = false;
-			}}
-			class="inline-flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:border-[var(--dash-primary)]/60 hover:text-[var(--dash-primary)]"
-		>
-			<FontAwesomeIcon icon={faPen} class="h-3 w-3" />
-			Change
-		</button>
+		<!-- With a tailored version only its format is left to choose. A record that
+		     names another one from before then stays what it says. -->
+		{#if choseTailored || !hasTailored}
+			<button
+				type="button"
+				onclick={() => {
+					choice.picking = true;
+					choice.touched = false;
+				}}
+				class="inline-flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:border-[var(--dash-primary)]/60 hover:text-[var(--dash-primary)]"
+			>
+				<FontAwesomeIcon icon={faPen} class="h-3 w-3" />
+				{hasTailored ? 'Format' : 'Change'}
+			</button>
+		{/if}
 	</div>
 </div>
 {#if cvSaved}

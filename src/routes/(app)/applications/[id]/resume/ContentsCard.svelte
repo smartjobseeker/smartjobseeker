@@ -125,7 +125,6 @@
 			{versions}
 			{docType}
 			{changeCount}
-			recordedHere={choseTailored}
 			{profileMovedOn}
 			template={app.cv_template_sent}
 			locale={app.cv_locale_sent}

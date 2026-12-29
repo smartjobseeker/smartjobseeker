@@ -26,7 +26,6 @@
 		versions,
 		docType,
 		changeCount,
-		recordedHere,
 		profileMovedOn = false,
 		template = null,
 		locale = null
@@ -36,8 +35,6 @@
 		docType: DocType;
 		/** How many changes deleting it throws away. */
 		changeCount: number;
-		/** Whether the send record names this version, which deleting it clears. */
-		recordedHere: boolean;
 		/**
 		 * Whether the profile changed since a run last decided this document.
 		 *
@@ -166,8 +163,8 @@
 		>
 			<p class="flex-1 text-xs text-[var(--dash-text)]">
 				Delete this version and its {changeCount}
-				{changeCount === 1 ? 'change' : 'changes'}? Your general versions and your profile stay as
-				they are{recordedHere ? ", but the record of what you're sending clears with it" : ''}.
+				{changeCount === 1 ? 'change' : 'changes'}? You can then use a general version, or tailor
+				again.
 			</p>
 			<form
 				method="POST"

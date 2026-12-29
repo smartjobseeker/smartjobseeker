@@ -46,7 +46,7 @@ export const documentActions = {
 		});
 		if (own) {
 			return fail(400, {
-				error: 'This job has a tailored version. Pick another one, or delete it.'
+				error: 'This job has a tailored version. Delete that one first.'
 			});
 		}
 

@@ -70,6 +70,18 @@ export function documentChoice(
 		return app.cv_type_sent ? '' : (defaultBase?.[docType] ?? '');
 	}
 	let versionSlug = $state<string>(initialVersionSlug());
+	/**
+	 * What is being picked: this job's own version once it has one. Without one,
+	 * what the picker was put on, unless that is gone, as the tailored version is
+	 * once it is deleted.
+	 */
+	const pickedSlug = $derived(
+		tailored
+			? tailored.slug
+			: versionSlug && !nameOf(versionSlug)
+				? initialVersionSlug()
+				: versionSlug
+	);
 	/** Whether the picker has been touched this visit — see `describing`. */
 	let touched = $state(false);
 
@@ -112,14 +124,14 @@ export function documentChoice(
 			)
 	);
 	const pickedHasPdf = $derived(
-		!versionSlug || pdfKeys.includes(exportKey(docType, versionSlug, templateSlug, localeCode))
+		!pickedSlug || pdfKeys.includes(exportKey(docType, pickedSlug, templateSlug, localeCode))
 	);
 
 	/**
 	 * The picker also stands in when there is nothing else to offer: no version
 	 * tailored for this job, and no job to tailor one against.
 	 */
-	const pickerOpen = $derived(picking || (!hasJob && !tailored));
+	const pickerOpen = $derived(!tailored && (picking || !hasJob));
 
 	/**
 	 * What the record currently claims, in the SAVED values rather than the
@@ -202,6 +214,9 @@ export function documentChoice(
 		get recorded() {
 			return recorded;
 		},
+		get hasTailored() {
+			return !!tailored;
+		},
 		get choseTailored() {
 			return choseTailored;
 		},
@@ -242,7 +257,7 @@ export function documentChoice(
 			picking = value;
 		},
 		get versionSlug() {
-			return versionSlug;
+			return pickedSlug;
 		},
 		set versionSlug(value: string) {
 			versionSlug = value;

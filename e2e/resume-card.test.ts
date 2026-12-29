@@ -37,14 +37,6 @@ const APP_ID = 16;
  * model call, a toggle spends nothing, and both end at the same place — a
  * version owned by this application, recorded as what goes out.
  */
-/**
- * The button that reopens the version picker. The sections further down each
- * have a "Change" of their own for a wording, so the name alone is five
- * buttons; this one is the card's, the only one that expands nothing.
- */
-const changeVersionButton = (page: Page) =>
-	page.locator('button:not([aria-expanded])').filter({ hasText: /^\s*Change\s*$/ });
-
 async function ensureTailored(page: Page) {
 	// Exact: the send record's own button is "Regenerate the PDF".
 	if (await page.getByRole('button', { name: 'Regenerate', exact: true }).count()) return;
@@ -88,39 +80,24 @@ describe('resume page', () => {
 			'tailored for this job'
 		);
 		expect(await b.page.getByLabel('Version to send').count()).toBe(0);
-		expect(await b.page.getByRole('button', { name: /^Use this one/ }).count()).toBe(0);
 		// Nothing to go back to while a tailored version exists.
 		expect(await b.page.getByRole('button', { name: /Clear this record/ }).count()).toBe(0);
 	});
 
-	it('keeps the library one click away, and quiet', async () => {
-		await changeVersionButton(b.page).click();
-		const picker = b.page.getByLabel('Version to send');
-		await picker.waitFor({ state: 'visible' });
-		// The tailored version is selectable here too, so "Change" is never a
-		// one-way door out of it.
-		expect(await picker.innerText()).toContain('tailored for this job');
+	it('asks only how the tailored version goes out, not which version', async () => {
+		await b.page.getByRole('button', { name: 'Format', exact: true }).click();
+		await b.page.getByRole('button', { name: 'CV', exact: true }).waitFor({ state: 'visible' });
+		expect(await b.page.getByLabel('Version to send').count()).toBe(0);
+		expect(await b.page.getByRole('button', { name: /general version$/ }).count()).toBe(1); // "Keep as a …"
 
 		await b.page.getByRole('button', { name: /^Cancel$/ }).click();
 		await b.page.getByText('· tailored for this job').waitFor({ state: 'visible' });
-		expect(await b.page.getByLabel('Version to send').count()).toBe(0);
 	});
 
-	// The contents edit the tailored version whatever the record names. Sending a
-	// library version while one exists used to say nothing about that, so a
-	// toggle read as an edit to the document you were sending.
-	it('says when the version it edits is not the one you are sending', async () => {
-		await changeVersionButton(b.page).click();
-		await b.page.getByLabel('Version to send').selectOption({ index: 1 });
-		await commitPickedVersion(b.page);
-
-		const instead = b.page.getByRole('button', { name: /^Use this one instead$/ });
-		await instead.waitFor({ state: 'visible' });
-		expect(await b.page.getByText('· tailored for this job').count()).toBe(1);
-		expect(await b.page.getByText(/which you aren't sending right now/).count()).toBe(1);
-
-		await instead.click();
-		await instead.waitFor({ state: 'detached' });
-		await b.page.getByText('· tailored for this job').waitFor({ state: 'visible' });
+	it('goes back to the general versions once the tailored one is deleted', async () => {
+		await b.page.getByTitle('Delete this tailored version').click();
+		await b.page.getByRole('button', { name: /Delete it/ }).click();
+		await b.page.getByRole('button', { name: 'Use a general version' }).click();
+		await b.page.getByLabel('Version to send').waitFor({ state: 'visible' });
 	});
 });

@@ -47,15 +47,8 @@ describe('what the sending section leads with', () => {
 		expect(picker()).toBeNull();
 	});
 
-	test('the tailored version once there is one, not the general ones', () => {
-		mount({ tailored: TAILORED });
-		expect(screen.getByRole('button', { name: 'Use this one' })).toBeTruthy();
-		expect(screen.queryByRole('button', { name: 'Tailor a resume for this job' })).toBeNull();
-		expect(picker()).toBeNull();
-	});
-
 	test('the general versions a click away, on the one usually sent', async () => {
-		mount({ tailored: TAILORED });
+		mount();
 		await fireEvent.click(useGeneral());
 		expect(picker()?.value).toBe('backend');
 
@@ -71,13 +64,40 @@ describe('what the sending section leads with', () => {
 		expect(picker()).not.toBeNull();
 	});
 
-	test('the record, with the tailored version as the alternative', () => {
+	test('only the format to choose, once a version is tailored', async () => {
+		const { container } = mount({
+			tailored: TAILORED,
+			app: { cv_type_sent: 'resume', cv_version_sent: 'app-25' },
+			templates: [{ slug: 'citrus', name: 'Citrus' }]
+		});
+		expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Format' }));
+
+		expect(picker()).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Use a general version' })).toBeNull();
+		expect(screen.getByLabelText('Template')).toBeTruthy();
+		// It is the tailored version that is saved, whatever was picked before.
+		const form = container.querySelector('form[action="?/setCvSent"]');
+		expect(form?.querySelector<HTMLInputElement>('[name="version_slug"]')?.value).toBe('app-25');
+	});
+
+	test('the general versions again, once the tailored one is deleted', async () => {
+		const { rerender } = mount({
+			tailored: TAILORED,
+			app: { cv_type_sent: 'resume', cv_version_sent: 'app-25' }
+		});
+		await rerender({ tailored: null, app: { cv_type_sent: null, cv_version_sent: null } });
+		await fireEvent.click(useGeneral());
+		expect(picker()?.value).toBe('backend');
+	});
+
+	test('an older record of another version, left as it is', () => {
 		mount({
 			tailored: TAILORED,
 			app: { cv_type_sent: 'resume', cv_version_sent: 'backend' }
 		});
-		expect(screen.getByRole('button', { name: 'Use this one instead' })).toBeTruthy();
-		expect(screen.queryByRole('button', { name: 'Use a general version' })).toBeNull();
+		expect(screen.getByText('Backend Engineer', { selector: 'p' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: /^(Format|Change)$/ })).toBeNull();
 	});
 
 	test('a record can be cleared only when nothing is tailored', () => {
