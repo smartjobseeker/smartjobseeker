@@ -86,8 +86,8 @@ export async function buildProfileExport(
 				// Library only. The payload keys versions by slug and carries no
 				// application reference, so an exported tailored version would be
 				// restored as a library one — quietly polluting the list it was
-				// designed to stay out of. Known limitation: a tailored version does
-				// not survive a full export/import round trip.
+				// designed to stay out of. In a full export it is with its
+				// application (export-account-work.ts).
 				where: (t, { isNull }) => isNull(t.application_id),
 				columns: VERSION_COLUMNS,
 				with: {
@@ -186,8 +186,8 @@ export async function buildProfileExport(
 			},
 			field_variants: {
 				columns: FIELD_VARIANT_COLUMNS,
-				// Text written for one job goes with that job's version, which no
-				// archive holds.
+				// Text written for one job goes with that job's version
+				// (export-account-work.ts).
 				where: (t, { isNull }) => isNull(t.version_id),
 				orderBy: [asc(profile_field_variants.sort), asc(profile_field_variants.id)]
 			},

@@ -254,7 +254,7 @@ async function knownRows(profileId: number): Promise<KnownRow[]> {
 	}
 
 	// Last: a wording is of a field on any of the rows above, or the profile's.
-	// Not the text written for one version: no archive has it (see `ownText`).
+	// Not the text written for one version: it goes with that version (`ownText`).
 	const wordings = await dbDirect
 		.select()
 		.from(profile_field_variants)

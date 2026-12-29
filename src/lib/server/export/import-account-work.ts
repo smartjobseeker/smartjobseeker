@@ -28,6 +28,7 @@ import {
 	letter_versions,
 	people,
 	post_versions,
+	profile_field_variants,
 	profile_version_extensions,
 	profile_version_overrides,
 	profile_version_skill_words,
@@ -35,8 +36,9 @@ import {
 	question_versions,
 	story_versions
 } from '#lib/server/db/schema.ts';
+import { isVariantField } from '#lib/field-variants.ts';
 import { uploadFile } from '#lib/server/files.ts';
-import { tailoredSlugFor } from '#lib/version-overrides.ts';
+import { OVERRIDE_ENTITIES, tailoredSlugFor } from '#lib/version-overrides.ts';
 import {
 	APPLICATION_COLUMNS,
 	APPLICATION_DERIVED,
@@ -54,7 +56,8 @@ import {
 	TIMELINE_ENTRY_DERIVED,
 	VERSION_COLUMNS,
 	VERSION_DECISION_COLUMNS,
-	VERSION_SKILL_WORD_COLUMNS
+	VERSION_SKILL_WORD_COLUMNS,
+	VERSION_TEXT_COLUMNS
 } from './export-columns';
 import { listOf, restored } from './export-rows';
 import { entityAtPosition } from './entity-map';
@@ -207,16 +210,44 @@ async function importTailoredVersions(
 			} as typeof profile_versions.$inferInsert)
 			.returning({ id: profile_versions.id });
 
-		for (const decision of listOf(version.decisions)) {
-			const row = entityAtPosition((decision as { target?: unknown } | null)?.target, ctx.created);
+		const decide = async (row: ReturnType<typeof entityAtPosition>, decision: unknown) => {
 			const fields = restored(profile_version_overrides, VERSION_DECISION_COLUMNS, decision);
-			if (!row || typeof fields.action !== 'string') continue;
+			if (!row || typeof fields.action !== 'string') return;
 			await dbDirect.insert(profile_version_overrides).values({
 				...fields,
 				version_id: created.id,
 				entity_type: row.entity_type,
 				entity_id: row.entity_id
 			} as typeof profile_version_overrides.$inferInsert);
+		};
+		for (const decision of listOf(version.decisions)) {
+			const target = (decision as { target?: unknown } | null)?.target;
+			await decide(entityAtPosition(target, ctx.created), decision);
+		}
+
+		for (const text of listOf(version.texts)) {
+			if (!text || typeof text !== 'object') continue;
+			const { target, decision } = text as Record<string, unknown>;
+			const row = entityAtPosition(target, ctx.created);
+			const fields = restored(profile_field_variants, VERSION_TEXT_COLUMNS, text);
+			if (!row || !fields.value || !isVariantField(row.entity_type, fields.field)) continue;
+			const [written] = await dbDirect
+				.insert(profile_field_variants)
+				.values({
+					label: 'For one job',
+					...fields,
+					profile_id: ctx.profileId,
+					version_id: created.id,
+					entity_type: row.entity_type,
+					entity_id: row.entity_id,
+					date_created: new Date(),
+					date_updated: new Date()
+				} as typeof profile_field_variants.$inferInsert)
+				.returning({ id: profile_field_variants.id });
+			await decide(
+				{ entity_type: OVERRIDE_ENTITIES.fieldVariant, entity_id: written.id },
+				decision
+			);
 		}
 
 		for (const word of listOf(version.skill_words)) {

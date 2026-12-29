@@ -40,6 +40,7 @@ import {
 	letter_versions,
 	people,
 	post_versions,
+	profile_field_variants,
 	profile_version_extensions,
 	profile_version_overrides,
 	profile_version_skill_words,
@@ -48,7 +49,7 @@ import {
 	story_versions
 } from '#lib/server/db/schema.ts';
 import { getFile } from '#lib/server/files.ts';
-import { tailoredSlugFor } from '#lib/version-overrides.ts';
+import { OVERRIDE_ENTITIES, tailoredSlugFor } from '#lib/version-overrides.ts';
 import {
 	APPLICATION_COLUMNS,
 	APPLICATION_LETTER_COLUMNS,
@@ -67,7 +68,8 @@ import {
 	TIMELINE_ENTRY_COLUMNS,
 	VERSION_COLUMNS,
 	VERSION_DECISION_COLUMNS,
-	VERSION_SKILL_WORD_COLUMNS
+	VERSION_SKILL_WORD_COLUMNS,
+	VERSION_TEXT_COLUMNS
 } from './export-columns';
 import { carried } from './export-rows';
 import { entityPosition } from './entity-map';
@@ -87,7 +89,8 @@ import type {
 	ExportedTextVersion,
 	ExportedTimelineEntry,
 	ExportedVersionDecision,
-	ExportedVersionSkillWord
+	ExportedVersionSkillWord,
+	ExportedVersionText
 } from './types';
 
 /** The texts that keep their earlier versions, and where each keeps them. */
@@ -207,6 +210,29 @@ async function tailoredVersions(
 			return target ? [{ target, ...carried(override, VERSION_DECISION_COLUMNS) }] : [];
 		});
 		if (decisions.length) exported.decisions = decisions;
+
+		// Text written for this version alone is not among the profile's wordings,
+		// so it has no position there, and its decision goes with it.
+		const written = await dbDirect
+			.select()
+			.from(profile_field_variants)
+			.where(eq(profile_field_variants.version_id, version.id))
+			.orderBy(asc(profile_field_variants.id));
+		const texts = written.flatMap((text): ExportedVersionText[] => {
+			const target = entityPosition(text.entity_type, text.entity_id, positions);
+			if (!target) return [];
+			const decision = overrides.find(
+				(o) => o.entity_type === OVERRIDE_ENTITIES.fieldVariant && o.entity_id === text.id
+			);
+			return [
+				{
+					target,
+					...carried(text, VERSION_TEXT_COLUMNS),
+					...(decision ? { decision: carried(decision, VERSION_DECISION_COLUMNS) } : {})
+				}
+			];
+		});
+		if (texts.length) exported.texts = texts;
 
 		const words = await dbDirect
 			.select()
