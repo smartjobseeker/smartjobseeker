@@ -5,6 +5,7 @@ import {
 	namesAnotherPlace,
 	postingAddress,
 	postingId,
+	postingKey,
 	textOverlap,
 	type PostingIdentity
 } from '../same-posting';
@@ -91,6 +92,23 @@ describe('postingAddress', () => {
 		['not a url'],
 		[null]
 	])('has none for %s', (url) => expect(postingAddress(url)).toBeNull());
+});
+
+describe('postingKey', () => {
+	it.each([
+		['https://example.com/jobs/4746866', 'example.com/4746866'],
+		['https://www.example.com/en/jobs/4746866-video-producer?from=list', 'example.com/4746866'],
+		['https://example.com/jobs/Video-Producer_~4746866/', 'example.com/4746866'],
+		[
+			'https://example.com/34E9F726-4461-4ef7-9724-a0aba8c72a76-producer',
+			'example.com/34e9f726-4461-4ef7-9724-a0aba8c72a76'
+		],
+		// Which of two is the posting's own can't be told: a postcode, a date.
+		['https://example.com/jobs/4746866-producer-10115', 'example.com/4746866-10115'],
+		['https://www.linkedin.com/jobs/view/4400000002', 'linkedin:4400000002'],
+		['https://example.com/jobs/producer', null],
+		[null, null]
+	])('reads the number off %s', (url, key) => expect(postingKey(url)).toBe(key));
 });
 
 describe('textOverlap', () => {

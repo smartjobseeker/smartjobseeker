@@ -139,19 +139,35 @@ export function postingAddress(url: string | null | undefined): string | null {
 	if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
 	// `#job-3` is the place in one run's list, not a posting.
 	if (parsed.hash) return null;
-	const last = parsed.pathname.split('/').filter(Boolean).at(-1) ?? '';
-	return endsInKey(last) ? parsed.toString() : null;
+	return ownKey(parsed) ? parsed.toString() : null;
 }
 
-function endsInKey(name: string): boolean {
-	if (/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(name)) return true;
+/** The number or key an address ends in, or null. One at each end counts as both. */
+function ownKey({ pathname }: URL): string | null {
+	const name = pathname.split('/').filter(Boolean).at(-1) ?? '';
+	const uuid = name.match(/[0-9a-f]{8}-[0-9a-f]{4}-(?:[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?/i);
+	if (uuid) return uuid[0].toLowerCase();
 	const parts = name
 		.replace(/\.[a-z]{2,5}$/i, '')
 		.split(/[-_~]+/)
 		.filter(Boolean);
-	return [parts[0], parts.at(-1)].some(
+	const keys = [parts[0], parts.at(-1)].filter(
 		(part) => /\d{4,}/.test(part ?? '') && !(parts.length > 1 && /^(?:19|20)\d\d$/.test(part ?? ''))
 	);
+	return [...new Set(keys)].join('-').toLowerCase() || null;
+}
+
+/**
+ * What tells a posting from the others on its site, whatever else its address
+ * says: `indeed:<id>`, or the site with its own number. So `/jobs/4746866`,
+ * `/en/jobs/4746866` and `/jobs/4746866-producer` are one. Null when the address
+ * has no such number.
+ */
+export function postingKey(url: string | null | undefined): string | null {
+	const address = postingAddress(url);
+	if (!address) return postingId(url);
+	const parsed = new URL(address);
+	return `${parsed.hostname.replace(/^www\./, '')}/${ownKey(parsed)}`;
 }
 
 /** The board's own id for a posting, or else its address. */
