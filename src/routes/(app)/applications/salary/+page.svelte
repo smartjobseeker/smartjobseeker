@@ -8,7 +8,12 @@
 	import type { PageData } from './$types';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faBuilding, faLaptop, faMoneyBillWave } from '@fortawesome/free-solid-svg-icons';
+	import {
+		faBuilding,
+		faCircleQuestion,
+		faLaptop,
+		faMoneyBillWave
+	} from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../components/Card.svelte';
 	import SectionHeader from '../../profile/components/SectionHeader.svelte';
 	import { resolve } from '$app/paths';
@@ -140,18 +145,17 @@
 		freelanceField.arm();
 	}}
 >
-	<SectionHeader title="Salary Prep" icon={faMoneyBillWave} />
-
-	<p class="text-sm text-[var(--dash-text-secondary)]">
-		Your salary ask and your freelance rate, and what each leaves you after tax and costs. Jobs and
-		applications compare their pay with these.
-		<a
-			href={resolve('/(site)/guide/[slug]', { slug: 'salary-prep' })}
-			class="text-[var(--dash-primary)] hover:underline"
-		>
-			Read the guide
-		</a>.
-	</p>
+	<SectionHeader title="Salary Prep" icon={faMoneyBillWave}>
+		{#snippet actions()}
+			<a
+				href={resolve('/(site)/guide/[slug]', { slug: 'salary-prep' })}
+				class="flex items-center gap-1.5 text-sm text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-primary)]"
+			>
+				<FontAwesomeIcon icon={faCircleQuestion} class="h-3.5 w-3.5" />
+				How it works
+			</a>
+		{/snippet}
+	</SectionHeader>
 
 	<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
 		{#if employedOn}
