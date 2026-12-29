@@ -190,6 +190,8 @@ export const techSkillUpdateSchema = z.object({
 
 /** A profile on a site of the applicant's choosing (lib/other-profiles.ts). */
 const otherProfileSchema = z.object({
+	id: z.string().max(32).optional(),
+	documents: z.boolean().optional(),
 	name: z.string().trim().min(1).max(MAX_PROFILE_NAME),
 	url: z.string().transform((value, ctx) => {
 		const url = profileUrl(value);

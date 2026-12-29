@@ -6,7 +6,7 @@ import { profiles } from '#lib/server/db/schema.ts';
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { coerceFields, type FieldKind } from '#lib/server/utils/field-kinds.ts';
 import { parseBody, profileUpdateSchema } from '#lib/server/validation/api-schemas.ts';
-import type { OtherProfile } from '#lib/other-profiles.ts';
+import { asOtherProfiles } from '#lib/other-profiles.ts';
 import type { Place } from '#lib/data/places.ts';
 
 /**
@@ -104,7 +104,7 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 		.set({
 			...coerced.values,
 			...(place !== undefined ? { place: place as Place | null } : {}),
-			...(other_profiles !== undefined ? { other_profiles: other_profiles as OtherProfile[] } : {}),
+			...(other_profiles !== undefined ? { other_profiles: asOtherProfiles(other_profiles) } : {}),
 			date_updated: new Date(),
 			// Most of these fields print; the few that do not (the slug) cost one
 			// "out of date" too many on the Resumes & CVs page, not a missed one.

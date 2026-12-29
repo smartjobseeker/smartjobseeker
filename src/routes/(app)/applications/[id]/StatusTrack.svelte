@@ -8,9 +8,10 @@
 	 * the application is interviewing, a dashed node after the last round adds
 	 * the next one, unless that round was the final one, after which the next
 	 * thing is an offer. Every state shown is worked out from the rounds' dates
-	 * by `roundState`, so a round turns from booked to behind them on its own.
+	 * by `currentRoundIndex`, so a round turns from booked to behind them on its own.
 	 *
-	 * Each step is a button that opens it for editing (StatusStepPanel.svelte).
+	 * Each step is a button that shows it below the track (StatusStepPanel.svelte),
+	 * where the stage and what to do next are.
 	 */
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faCheck, faPlus, faXmark } from '@fortawesome/free-solid-svg-icons';
@@ -22,7 +23,6 @@
 		getStepperPhase,
 		MAX_ROUNDS,
 		roundName,
-		roundState,
 		type InterviewRound
 	} from '#lib/application-status.ts';
 	import type { TimeFormat } from '#lib/format-date.ts';
@@ -30,23 +30,21 @@
 
 	let {
 		status,
-		step,
 		rounds,
 		sent,
 		today,
 		timeFormat = '24h',
-		open = null,
+		open,
 		onselect
 	}: {
 		status: string;
-		step: string | null;
 		rounds: readonly InterviewRound[];
 		/** Whether the application has gone out, which puts "Applied" behind it. */
 		sent: boolean;
 		today: string;
 		timeFormat?: TimeFormat;
-		/** The step whose panel is open. */
-		open?: StepKey | null;
+		/** The step shown below the track. */
+		open: StepKey;
 		/** Every step is a button that calls this with the step to open. */
 		onselect: (key: StepKey) => void;
 	} = $props();
@@ -78,8 +76,7 @@
 				? {
 						key: 'applied',
 						title: 'Applied',
-						// A stage in their own words: nothing else on the page shows it.
-						lines: phase === 'applying' && step && step !== 'Applied' ? [step] : [],
+						lines: [],
 						mark: 'done',
 						badge: 'check'
 					}
@@ -87,7 +84,7 @@
 					? {
 							key: 'applied',
 							title: 'Applying',
-							lines: step ? [step] : [],
+							lines: [],
 							mark: 'current',
 							badge: null
 						}
@@ -104,9 +101,7 @@
 			// Past the interviews, the rounds planned after the last one held never came.
 			const planned = rounds.some((round) => round.current);
 			rounds.forEach((round, i) => {
-				const state = roundState(rounds, i, today);
 				const lines = [formatRoundWhen(round.date, round.time, timeFormat)];
-				if (interviewing && i === at && state === 'done') lines.push('Awaiting result');
 				const skipped = !interviewing && planned && i > at;
 				list.push({
 					key: `round-${i}`,
@@ -141,8 +136,7 @@
 			list.push({
 				key: 'result',
 				title: getStatusLabel(status),
-				// The job's own stage under the result: "Started", or "Ended" once it is over.
-				lines: step ? [step] : [],
+				lines: [],
 				mark: 'won',
 				badge: 'check'
 			});
@@ -150,7 +144,7 @@
 			list.push({
 				key: 'offer',
 				title: 'Offer',
-				lines: phase === 'negotiating' && step ? [step] : [],
+				lines: [],
 				mark: phase === 'negotiating' ? 'current' : 'ahead',
 				badge: null
 			});
@@ -210,7 +204,7 @@
 				{/if}
 				<button
 					type="button"
-					aria-expanded={open === point.key}
+					aria-pressed={open === point.key}
 					onclick={() => onselect(point.key)}
 					class="group flex w-full flex-col items-center rounded-lg pb-1"
 				>

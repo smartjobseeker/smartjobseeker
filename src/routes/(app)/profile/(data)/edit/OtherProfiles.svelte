@@ -14,6 +14,7 @@
 	import {
 		MAX_OTHER_PROFILES,
 		MAX_PROFILE_NAME,
+		newProfileId,
 		profileHost,
 		profileUrl,
 		suggestedProfileName,
@@ -28,9 +29,10 @@
 	let { initial, onchange }: Props = $props();
 
 	interface Row {
-		id: number;
+		id: string;
 		name: string;
 		url: string;
+		documents: boolean;
 		/** The host whose icon shows: set on leaving the field, not per keystroke. */
 		host: string | null;
 		noIcon: boolean;
@@ -38,11 +40,11 @@
 		visited: boolean;
 	}
 
-	let nextId = 0;
-	const rowOf = ({ name, url }: OtherProfile): Row => ({
-		id: nextId++,
+	const rowOf = ({ id, name, url, documents }: OtherProfile): Row => ({
+		id,
 		name,
 		url,
+		documents,
 		host: profileHost(url),
 		noIcon: false,
 		visited: false
@@ -58,7 +60,12 @@
 			if (!row.url.trim() && !row.name.trim()) continue;
 			const url = profileUrl(row.url);
 			if (!url) return null;
-			out.push({ name: row.name.trim() || suggestedProfileName(url), url });
+			out.push({
+				id: row.id,
+				name: row.name.trim() || suggestedProfileName(url),
+				url,
+				documents: row.documents
+			});
 		}
 		return out;
 	}
@@ -98,7 +105,7 @@
 	}
 
 	function add() {
-		rows.push(rowOf({ name: '', url: '' }));
+		rows.push(rowOf({ id: newProfileId(), name: '', url: '', documents: false }));
 	}
 
 	function remove(row: Row) {
@@ -158,6 +165,17 @@
 						placeholder={suggestedProfileName(row.url) || 'Name'}
 						class={inputClass}
 					/>
+					<label
+						class="flex cursor-pointer items-center gap-1.5 text-sm text-[var(--dash-text)] md:col-span-2"
+					>
+						<input
+							type="checkbox"
+							bind:checked={row.documents}
+							onchange={changed}
+							class="rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
+						/>
+						Show on resumes and CVs
+					</label>
 				</div>
 				<button
 					type="button"

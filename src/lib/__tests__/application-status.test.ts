@@ -397,7 +397,7 @@ describe('formatRoundWhen and describeNextStep', () => {
 		];
 		expect(describeNextStep({ status: 'interviewing', interview_rounds }, TODAY)).toEqual({
 			lead: null,
-			text: 'Round 2 scheduled for Thu, Oct 8, 15:30'
+			text: 'Scheduled for Thu, Oct 8, 15:30'
 		});
 		expect(describeNextStep({ status: 'rejected' }, TODAY)).toBeNull();
 	});

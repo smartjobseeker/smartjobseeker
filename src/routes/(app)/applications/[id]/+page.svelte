@@ -10,8 +10,6 @@
 		faArrowRight,
 		faCalendar,
 		faClipboardList,
-		faCalendarCheck,
-		faClock,
 		faMugHot,
 		faPlay
 	} from '@fortawesome/free-solid-svg-icons';
@@ -19,7 +17,6 @@
 	import DeleteApplication from './DeleteApplication.svelte';
 	import {
 		canEndUnsent,
-		describeNextStep,
 		formatRoundWhen,
 		getStatusLabel,
 		getStatusDotColor,
@@ -44,7 +41,7 @@
 		snoozeUntil
 	} from '#lib/application-snooze.ts';
 	import { formatDate as fmtDate } from '#lib/format-date.ts';
-	import { currentStepKey, type StepKey } from '#lib/status-steps.ts';
+	import { currentStepKey, roundOf, type StepKey } from '#lib/status-steps.ts';
 	// The first use of Kit's typed route resolution in this codebase. Every other
 	// internal link here is a template string and sits in the lint baseline; new
 	// ones may as well be checked at build time, which is what the rule wants.
@@ -56,11 +53,20 @@
 	let job = $derived(app.job);
 
 	// Status widget
-	// The step of the track that is open for editing under it.
-	let openStep = $state<StepKey | null>(null);
 	let rounds = $derived(app.interview_rounds ?? []);
+	// The step below the track: the one the application is at, unless they picked
+	// another. A picked round can be gone by now, taken out from the chat.
+	let currentStep = $derived(currentStepKey(app, data.today));
+	let pickedStep = $state<StepKey | null>(null);
+	let shownStep = $derived(
+		pickedStep && roundOf(pickedStep) < rounds.length ? pickedStep : currentStep
+	);
+	// Counts saves and cancels, which start the panel afresh.
+	let panelRun = $state(0);
+	let panelKey = $derived(
+		JSON.stringify([shownStep, panelRun, app.status, app.status_step, rounds])
+	);
 	let next = $derived(nextStep(app, data.today));
-	let nextLine = $derived(describeNextStep(app, data.today, data.timeFormat));
 	// Out of applying, or applying and waiting on a reply: either way it went out.
 	// A `draft` is the old column default for one that has not. An ending that
 	// can come before sending (`canEndUnsent`) says neither, so there it is the
@@ -72,8 +78,9 @@
 				: getStepperPhase(app.status) !== 'applying' || !!next?.waiting)
 	);
 
-	function toggleStep(key: StepKey) {
-		openStep = openStep === key ? null : key;
+	function showStep(key: StepKey | null) {
+		pickedStep = key;
+		panelRun++;
 		snoozeOpen = false;
 	}
 
@@ -242,89 +249,49 @@
 			</div>
 
 			<div class="flex grow flex-col">
-				<!-- One indicator in two equal halves: the status in words, and the
-				     same drawn as a track. A click on a step opens it below them, and one
-				     on the status opens the step it is at. It takes the height the job
-				     card leaves over. -->
+				<!-- The phase and the track of all of them on top. Below it the stage it
+				     is at, what to do now and the ways on from there, or another step
+				     picked on the track. The top takes the height the job card leaves over. -->
 				<div
-					class="grid grow grid-rows-[1fr_1fr_auto] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] transition-colors has-[>button:hover]:border-[var(--dash-primary)]"
+					class="grid grow grid-rows-[1fr_auto] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)]"
 				>
-					<button
-						type="button"
-						aria-expanded={openStep === currentStepKey(app, data.today)}
-						onclick={() => toggleStep(currentStepKey(app, data.today))}
-						class="flex flex-col items-center justify-center rounded-t-lg px-4 pt-6 pb-3 text-center"
-					>
-						<div class="min-w-0 space-y-2">
-							<p
-								class="text-lg font-semibold tracking-wide uppercase {getStatusDotColor(
-									app.status
-								)}"
-							>
-								{getStatusLabel(app.status)}
-							</p>
-							<!-- What to do or wait for. The stage is on the track below. -->
-							{#if next && nextLine}
-								{@const scheduled = !!next.date}
-								<p
-									class="text-sm font-medium text-balance {next.waiting
-										? 'text-[var(--dash-text-muted)]'
-										: scheduled
-											? 'text-[var(--dash-success)]'
-											: 'text-[var(--dash-primary)]'}"
-								>
-									{#if nextLine.lead && !snoozed}
-										<span class="mr-0.5 font-semibold text-[var(--dash-text)]">
-											{nextLine.lead}:
-										</span>
-									{/if}
-									<!-- What is up to them, or booked, has its icon. Your own move has "Now:". -->
-									{#if next.waiting || scheduled}
-										<FontAwesomeIcon
-											icon={next.waiting ? faClock : faCalendarCheck}
-											class="mr-1 inline h-3.5 w-3.5"
-										/>
-									{/if}
-									{nextLine.text}
-								</p>
-							{/if}
-						</div>
-					</button>
-
-					<!-- Where it stands, drawn: applied, each round, the offer. -->
-					<div class="flex min-w-0 flex-col justify-center px-3 pt-3 pb-6">
+					<div class="flex min-w-0 flex-col justify-center gap-5 px-3 py-6">
+						<p
+							class="text-center text-lg font-semibold tracking-wide uppercase {getStatusDotColor(
+								app.status
+							)}"
+						>
+							{getStatusLabel(app.status)}
+						</p>
 						<StatusTrack
 							status={app.status}
-							step={app.status_step}
 							{rounds}
 							{sent}
 							today={data.today}
 							timeFormat={data.timeFormat}
-							open={openStep}
-							onselect={toggleStep}
+							open={shownStep}
+							onselect={showStep}
 						/>
 					</div>
-					{#if openStep}
-						{#key openStep}
-							<StatusStepPanel
-								{app}
-								stepKey={openStep}
-								{sent}
-								today={data.today}
-								onsnooze={snoozed
-									? undefined
-									: () => {
-											openStep = null;
-											snoozeOpen = true;
-										}}
-								onclose={() => (openStep = null)}
-							/>
-						{/key}
-					{:else if snoozeOpen && !snoozed}
+					{#if snoozeOpen && !snoozed}
 						<div class="space-y-3 border-t border-[var(--dash-border)] p-4">
 							<h3 class="text-sm font-semibold text-[var(--dash-text)]">Snooze</h3>
 							{@render snoozeForm()}
 						</div>
+					{:else}
+						{#key panelKey}
+							<StatusStepPanel
+								{app}
+								stepKey={shownStep}
+								{sent}
+								{snoozed}
+								today={data.today}
+								timeFormat={data.timeFormat}
+								onsnooze={() => (snoozeOpen = true)}
+								onopen={showStep}
+								onclose={() => showStep(null)}
+							/>
+						{/key}
 					{/if}
 				</div>
 			</div>

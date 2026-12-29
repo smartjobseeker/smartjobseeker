@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { untrack } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
@@ -434,7 +435,11 @@
 		<h3 class="mb-1 text-sm font-medium text-[var(--dash-text)]">Other profiles</h3>
 		<p class="mb-3 text-sm text-[var(--dash-text-secondary)]">
 			Any other site you have a profile on. They show on your portfolio site and in your complete
-			profile, under the name you give them here. Your resumes and CVs don't print them.
+			profile, under the name you give them here. Tick the ones to print on your resumes and CVs
+			too. You can still hide any link, LinkedIn and GitHub included, on a single
+			<a href={resolve('profile/resume')} class="text-[var(--dash-primary)] hover:underline">
+				resume version
+			</a>.
 		</p>
 		<OtherProfiles
 			bind:this={otherProfiles}

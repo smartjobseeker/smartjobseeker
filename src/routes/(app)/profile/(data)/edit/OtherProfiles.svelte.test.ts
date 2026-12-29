@@ -7,7 +7,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { OtherProfile } from '#lib/other-profiles.ts';
 import OtherProfiles from './OtherProfiles.svelte';
 
-const gitlab = { name: 'GitLab', url: 'https://gitlab.com/alex' };
+const gitlab = { id: 'abc1', name: 'GitLab', url: 'https://gitlab.com/alex', documents: false };
 let component: ReturnType<typeof mount> | null = null;
 
 function list(initial: OtherProfile[] = []) {
@@ -47,7 +47,14 @@ test('names a new profile after its domain and shows the icon of the site', () =
 	l.fill(l.inputs('url')[0], 'gitlab.com/alex');
 	expect(l.inputs('text')[0].value).toBe('Gitlab');
 	expect(l.target.querySelector('img')?.getAttribute('src')).toBe('/api/site-logo/gitlab.com');
-	expect(l.onchange).toHaveBeenLastCalledWith([{ name: 'Gitlab', url: 'https://gitlab.com/alex' }]);
+	expect(l.onchange).toHaveBeenLastCalledWith([
+		{
+			id: expect.any(String),
+			name: 'Gitlab',
+			url: 'https://gitlab.com/alex',
+			documents: false
+		}
+	]);
 });
 
 test('a suggested name follows the address, one the applicant typed stays', () => {
@@ -68,6 +75,16 @@ test('holds the save while an address is no address, and says so once it is left
 	expect(l.target.textContent).not.toContain("isn't saved yet");
 	l.fill(l.inputs('url')[0], 'https://git');
 	expect(l.target.textContent).toContain("isn't saved yet");
+});
+
+test('ticking one for resumes, and changing its address, keep its id', () => {
+	const l = list([gitlab]);
+	l.target.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click();
+	flushSync();
+	l.fill(l.inputs('url')[0], 'https://gitlab.com/alexm');
+	expect(l.onchange).toHaveBeenLastCalledWith([
+		{ ...gitlab, url: 'https://gitlab.com/alexm', documents: true }
+	]);
 });
 
 test('removes one', () => {

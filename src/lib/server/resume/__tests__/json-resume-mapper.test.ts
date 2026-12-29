@@ -124,7 +124,7 @@ describe('mapJsonResumeToInternal', () => {
 		expect(result.basics.location).toBe('San Francisco, California, US');
 		expect(result.basics.linkedin).toBe('https://linkedin.com/in/johndoe');
 		expect(result.basics.github).toBe('https://github.com/johndoe');
-		expect(result.basics.otherProfiles).toEqual([
+		expect(result.basics.otherProfiles).toMatchObject([
 			{ name: 'Stack Overflow', url: 'https://stackoverflow.com/users/123456' }
 		]);
 	});
@@ -363,7 +363,7 @@ describe('mapJsonResumeToInternal', () => {
 
 		expect(result.basics.linkedin).toBe('https://linkedin.com/in/john');
 		expect(result.basics.github).toBe('https://github.com/john');
-		expect(result.basics.otherProfiles).toEqual([
+		expect(result.basics.otherProfiles).toMatchObject([
 			{ name: 'stackoverflow', url: 'https://stackoverflow.com/users/123' },
 			{ name: 'Mastodon', url: 'https://mastodon.example/@john' }
 		]);

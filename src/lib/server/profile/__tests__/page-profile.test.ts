@@ -285,6 +285,23 @@ describe('the contact details a page carries (SEC-012)', () => {
 		});
 	});
 
+	it('include a profile on another site only when it is ticked and the version shows it', () => {
+		const other = (id: string, documents: boolean) => ({
+			id,
+			name: id,
+			url: `https://${id}.example.com/alex`,
+			documents
+		});
+		const source = {
+			...withToggles(['hide:other:b'], []),
+			other_profiles: [other('a', true), other('b', true), other('c', false)]
+		};
+		const ids = (page: { other_profiles: Array<{ id: string }> }) =>
+			page.other_profiles.map((p) => p.id);
+		expect(ids(pageProfile(source, 11, null, 'cv'))).toEqual(['a']);
+		expect(ids(pageProfile(source, 11))).toEqual(['a', 'b', 'c']);
+	});
+
 	it('include the nationality only where a version prints it', () => {
 		expect(pageProfile(withToggles([], []), 11, null, 'cv').nationality).toBeNull();
 		expect(pageProfile(withToggles([], []), null, null, 'cv').nationality).toBeNull();

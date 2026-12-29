@@ -482,3 +482,20 @@ describe('StructuredResume — the entries the PDF export keeps whole', () => {
 		]);
 	});
 });
+
+describe('StructuredResume — profiles on other sites', () => {
+	const others = [
+		{ id: 'a1', name: 'Code', url: 'https://gitlab.com/alex', documents: true },
+		{ id: 'b1', name: 'npm', url: 'https://www.npmjs.com/~alex', documents: false },
+		{ id: 'c1', name: 'Blog', url: 'https://alex.example.com', documents: true }
+	];
+
+	test('prints every ticked one in the contact block', () => {
+		render(StructuredResume, {
+			props: { config: {}, profile: { ...profile([]), other_profiles: others } }
+		});
+		expect(screen.getByText('https://gitlab.com/alex')).toBeTruthy();
+		expect(screen.getByText('https://alex.example.com')).toBeTruthy();
+		expect(screen.queryByText('https://www.npmjs.com/~alex')).toBeNull();
+	});
+});

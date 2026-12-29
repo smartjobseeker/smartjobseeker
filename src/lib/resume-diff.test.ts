@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { diffResumeData } from './resume-diff';
+import { asOtherProfiles } from './other-profiles';
 import type { Certificate, ResumeData, SideProject } from '#lib/server/resume/types.ts';
 
 const withCertificates = (certificates: Certificate[]): ResumeData => ({
@@ -111,8 +112,10 @@ describe('diffResumeData — a role’s work mode', () => {
 });
 
 describe('diffResumeData — other profiles', () => {
-	const gitlab = { name: 'GitLab', url: 'https://gitlab.com/alex' };
-	const npm = { name: 'npm', url: 'https://www.npmjs.com/~alex' };
+	const [gitlab, npm] = asOtherProfiles([
+		{ name: 'GitLab', url: 'https://gitlab.com/alex' },
+		{ name: 'npm', url: 'https://www.npmjs.com/~alex' }
+	]);
 	const field = (current: (typeof npm)[] | undefined, incoming: (typeof npm)[] | undefined) =>
 		diffResumeData(
 			{ basics: { name: 'Alex Morgan', otherProfiles: current } },
@@ -128,8 +131,8 @@ describe('diffResumeData — other profiles', () => {
 
 	it('is no change when the source has none, or the same ones', () => {
 		expect(field([gitlab], undefined)?.changed).toBe(false);
-		expect(field([gitlab], [{ name: 'gitlab', url: 'http://gitlab.com/alex/' }])?.changed).toBe(
-			false
-		);
+		expect(
+			field([gitlab], [{ ...gitlab, name: 'gitlab', url: 'http://gitlab.com/alex/' }])?.changed
+		).toBe(false);
 	});
 });
