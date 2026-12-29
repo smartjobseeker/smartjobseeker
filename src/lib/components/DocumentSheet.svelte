@@ -59,11 +59,8 @@
 	 * shrunk to fit, the text came out about 6px high. Lines then break where the
 	 * screen needs. The PDF never sees this, being printed at 1200px.
 	 *
-	 * In dark mode the sheet is dark on screen (the style below): someone who
-	 * set their system dark reads a resume that way too, and an HTML page can
-	 * follow that where a PDF can't. It goes by the theme class app.html puts on
-	 * <html>, so the system setting, or the one picked in the app. Print and the
-	 * PDF export render print media, and stay white.
+	 * In dark mode the document layout draws the sheet dark on screen, by
+	 * `document-sheet` too; print and the PDF stay white.
 	 */
 	import type { Snippet } from 'svelte';
 
@@ -75,19 +72,3 @@
 >
 	{@render children()}
 </article>
-
-<style>
-	@media screen {
-		:global(.theme-dark) .document-sheet {
-			background: #1c2026;
-			color: #e4e7eb;
-		}
-		/* The renderers' hover:text-slate-600 is for a white sheet. */
-		:global(.theme-dark) .document-sheet :global(a:hover) {
-			color: #a3adb8;
-		}
-		:global(.theme-dark) .document-sheet :global(.border-slate-300) {
-			border-color: #4b5563;
-		}
-	}
-</style>
