@@ -15,17 +15,19 @@
 	interface Props {
 		/** Take-home pay a year, or null without an ask. */
 		takeHome: number | null;
+		/** What a year brings besides the take-home pay. Amounts of 0 are left out. */
+		onTop: { label: string; amount: number }[];
 		lines: CalculationLine<K>[];
 		currency: string;
 		onchange: (setting: K, value: number) => void;
 	}
 
-	let { takeHome, lines, currency, onchange }: Props = $props();
+	let { takeHome, onTop, lines, currency, onchange }: Props = $props();
 </script>
 
 <div class="mt-4 rounded-lg bg-[var(--dash-bg-inset)] px-4 py-3">
 	<div class="flex items-baseline justify-between gap-2">
-		<span class="text-sm text-[var(--dash-text-secondary)]">Take-home</span>
+		<span class="text-sm whitespace-nowrap text-[var(--dash-text-secondary)]">Take-home</span>
 		<span class="text-right">
 			<span class="text-xl font-semibold text-[var(--dash-text)]">
 				{#if takeHome == null}–{:else}<CopyAmount amount={takeHome / 12} {currency} />{/if}
@@ -34,6 +36,12 @@
 			{#if takeHome != null}
 				<span class="block text-xs text-[var(--dash-text-muted)]">
 					<CopyAmount amount={takeHome} {currency} /> a year
+					{#each onTop.filter((part) => part.amount > 0) as part (part.label)}
+						<span class="ml-1 inline-block whitespace-nowrap">
+							+ <CopyAmount amount={part.amount} {currency} />
+							{part.label}
+						</span>
+					{/each}
 				</span>
 			{/if}
 		</span>

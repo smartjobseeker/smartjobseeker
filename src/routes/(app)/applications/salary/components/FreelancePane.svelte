@@ -95,6 +95,7 @@
 
 	<TakeHome
 		takeHome={year?.takeHome ?? null}
+		onTop={[{ label: 'pension', amount: year?.pension ?? 0 }]}
 		lines={freelanceLines(settings)}
 		currency={settings.currency}
 		onchange={(setting, value) => (settings[setting] = value)}

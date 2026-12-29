@@ -76,6 +76,10 @@
 
 	<TakeHome
 		takeHome={year?.takeHome ?? null}
+		onTop={[
+			{ label: 'pension', amount: year?.pension ?? 0 },
+			{ label: 'benefits', amount: year?.benefits ?? 0 }
+		]}
 		lines={employedLines(settings)}
 		currency={settings.currency}
 		onchange={(setting, value) => (settings[setting] = value)}
