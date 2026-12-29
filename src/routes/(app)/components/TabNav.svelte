@@ -165,7 +165,13 @@
 	});
 
 	// Move the row containing the active tab to the bottom,
-	// and reverse the remaining rows so they stack bottom-to-top
+	// and reverse the remaining rows so they stack bottom-to-top.
+	//
+	// On purpose, as with a stack of paper folders: the open tab belongs to the
+	// page under it, so it sits on the bottom row, joined to the page, with no
+	// row of other tabs in between. That a tab is on another row on the next
+	// page is the cost of that. A draft that kept the rows in place and only
+	// outlined the open tab was turned down for this reason (2026-12-29).
 	function reorderForActiveTab(allRows: Tab[][]): Tab[][] {
 		const activeHref = tabs.find((t) => isActive(t.href))?.href;
 		if (activeHref && allRows.length > 1) {
