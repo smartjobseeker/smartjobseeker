@@ -3,7 +3,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
 import { pruneUnlinkedPeople } from '#lib/server/applications/people.ts';
-import { application_records, applications } from '#lib/server/db/schema.ts';
+import { application_records, applications, job_matches } from '#lib/server/db/schema.ts';
 import {
 	applicationStatusError,
 	entryStage,
@@ -63,15 +63,21 @@ async function addNoteEntry(
 	await summarizeApplication(app.id, profileId);
 }
 
-/** Whether the job card can offer to add the posting's text. */
+/** What the job card says beyond the job itself: the skills you have, and whether its text can be added. */
 export const load: PageServerLoad = async ({ parent, locals }) => {
 	const { application, profileId } = await parent();
 	const job = application.job;
-	return {
-		canEditJob:
-			!!job &&
-			(await canEditJobContent(job.id, profileId, job.created_manually, isStaffViewer(locals)))
-	};
+	if (!job) return { matchedSkills: null, canEditJob: false };
+
+	const [match, canEditJob] = await Promise.all([
+		db.query.job_matches.findFirst({
+			where: and(eq(job_matches.job_id, job.id), eq(job_matches.profile_id, profileId)),
+			columns: { matched_skills: true }
+		}),
+		canEditJobContent(job.id, profileId, job.created_manually, isStaffViewer(locals))
+	]);
+
+	return { matchedSkills: match?.matched_skills ?? null, canEditJob };
 };
 
 export const actions: Actions = {

@@ -8,8 +8,22 @@ const EMPLOYER =
 
 describe('skillGlance', () => {
 	it('keeps the order of the posting and counts the ones past the limit', () => {
-		expect(skillGlance(['Go', 'Python', 'Go', 'Helm'], 2)).toEqual({
-			shown: ['Go', 'Python'],
+		expect(skillGlance(['Go', 'Python', 'Go', 'Helm'], null, 2)).toEqual({
+			shown: [
+				{ name: 'Go', matched: false },
+				{ name: 'Python', matched: false }
+			],
+			more: 1
+		});
+	});
+
+	it('puts the skills you have first, so the limit does not hide them', () => {
+		expect(skillGlance(['Go', 'Python', 'Helm', 'SQL'], ['SQL', 'Python', 'CSS'], 3)).toEqual({
+			shown: [
+				{ name: 'Python', matched: true },
+				{ name: 'SQL', matched: true },
+				{ name: 'Go', matched: false }
+			],
 			more: 1
 		});
 	});

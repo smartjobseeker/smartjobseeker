@@ -421,7 +421,7 @@
 			</div>
 		</Card>
 
-		<JobCard {job} canEditJob={data.canEditJob} />
+		<JobCard {job} matchedSkills={data.matchedSkills} canEditJob={data.canEditJob} />
 	</div>
 
 	<!-- Offer: above everything else it competes with, because a response

@@ -1,8 +1,9 @@
 /**
  * What the job card on an application's overview shows of a job: enough to
- * remember what it was without opening the job page, which has the rest. How
- * well it fits is left out on purpose: that was for deciding whether to
- * apply, and by then it is decided.
+ * remember what it was without opening the job page, which has the rest. The
+ * match score is left out on purpose: that was for deciding whether to apply,
+ * and by then it is decided. The skills you have are marked, since those are
+ * the ones to talk about.
  */
 
 /** How many skill pills the card holds before it says how many are left. */
@@ -24,13 +25,20 @@ const strings = (value: unknown): string[] =>
 
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim();
 
-/** The skills a posting requires, in its order, up to a limit. */
+/**
+ * The skills a posting requires, up to a limit. The ones the match found on the
+ * profile come first, so the limit never hides one behind a skill you lack;
+ * within each group the posting's order stays.
+ */
 export function skillGlance(
 	required: unknown,
+	matchedSkills?: unknown,
 	limit = GLANCE_SKILLS
-): { shown: string[]; more: number } {
-	const all = [...new Set(strings(required))];
-	return { shown: all.slice(0, limit), more: Math.max(0, all.length - limit) };
+): { shown: { name: string; matched: boolean }[]; more: number } {
+	const held = new Set(strings(matchedSkills));
+	const all = [...new Set(strings(required))].map((name) => ({ name, matched: held.has(name) }));
+	const ordered = [...all.filter((s) => s.matched), ...all.filter((s) => !s.matched)];
+	return { shown: ordered.slice(0, limit), more: Math.max(0, ordered.length - limit) };
 }
 
 /**

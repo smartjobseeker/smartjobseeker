@@ -2,7 +2,7 @@
 	/*
 	 * The job this application is for, beside its status: a quick reminder of
 	 * what it was about, and the ways to the rest. Its name and the short facts
-	 * are at the top of the page (JobHeading.svelte). How well it fits is left
+	 * are at the top of the page (JobHeading.svelte). The match score is left
 	 * out: that stops mattering once you apply (job-glance.ts).
 	 *
 	 * A job added by hand can be a title and a link and nothing else. That one
@@ -15,6 +15,7 @@
 	import {
 		faArrowRight,
 		faBriefcase,
+		faCheck,
 		faExternalLinkAlt,
 		faPlus
 	} from '@fortawesome/free-solid-svg-icons';
@@ -24,14 +25,16 @@
 
 	let {
 		job,
+		matchedSkills,
 		canEditJob
 	}: {
 		job: PageData['application']['job'];
+		matchedSkills: PageData['matchedSkills'];
 		canEditJob: boolean;
 	} = $props();
 
 	let role = $derived(roleExcerpt(job?.job_description, job?.company_description));
-	let skills = $derived(skillGlance(job?.skills_required));
+	let skills = $derived(skillGlance(job?.skills_required, matchedSkills));
 </script>
 
 <!-- A column whose body grows, so the footer stays at the bottom when the row
@@ -66,11 +69,18 @@
 				<div>
 					<h3 class="text-xs text-[var(--dash-text-muted)]">Skills they ask for</h3>
 					<ul class="mt-2 flex flex-wrap gap-1.5">
-						{#each skills.shown as skill (skill)}
+						{#each skills.shown as skill (skill.name)}
 							<li
-								class="rounded bg-[var(--dash-bg)] px-2 py-0.5 text-xs text-[var(--dash-text-secondary)]"
+								class="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs {skill.matched
+									? 'bg-[var(--dash-success-light)] text-[var(--dash-success)]'
+									: 'bg-[var(--dash-bg)] text-[var(--dash-text-secondary)]'}"
+								title={skill.matched ? 'On your profile' : undefined}
 							>
-								{skill}
+								{#if skill.matched}
+									<FontAwesomeIcon icon={faCheck} class="h-2.5 w-2.5" />
+									<span class="sr-only">On your profile:</span>
+								{/if}
+								{skill.name}
 							</li>
 						{/each}
 						{#if skills.more > 0}
