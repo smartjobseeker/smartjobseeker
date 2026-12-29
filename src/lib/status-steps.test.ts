@@ -3,6 +3,7 @@ import type { InterviewRound, StatusFacts } from './application-status.ts';
 import {
 	addRound,
 	canMarkCurrent,
+	goToRound,
 	currentStepKey,
 	moveToStage,
 	removeRound,
@@ -113,6 +114,18 @@ describe('which round they are at', () => {
 
 	it('cannot be a round whose follow-up is booked already', () => {
 		expect(canMarkCurrent([first, second], 0, TODAY)).toBe(false);
+	});
+
+	it('is a round marked as done again when they go back to it, booked follow-up or not', () => {
+		const rounds = [round({ kind: 'Intro', done: true }), { ...second, date: '2090-01-06' }];
+		expect(canMarkCurrent(rounds, 0, TODAY)).toBe(true);
+		const app = { status: 'negotiating', interview_rounds: rounds };
+		const back = goToRound(app, 0, rounds[0]);
+		expect(back.status).toBe('interviewing');
+		expect(back.rounds[0]).toEqual(round({ kind: 'Intro', current: true }));
+		expect(currentStepKey({ status: back.status, interview_rounds: back.rounds }, TODAY)).toBe(
+			'round-0'
+		);
 	});
 
 	it('stays when a round is planned behind it', () => {

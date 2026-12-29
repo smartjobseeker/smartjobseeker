@@ -25,9 +25,7 @@
 		getStatusDotColor,
 		getStatusBgColor,
 		getStatusColor,
-		getQuickStatusActions,
 		getStepperPhase,
-		isFinishedStatus,
 		nextStep
 	} from '#lib/application-status.ts';
 	import StatusStepPanel from './StatusStepPanel.svelte';
@@ -60,8 +58,6 @@
 	// Status widget
 	// The step of the track that is open for editing under it.
 	let openStep = $state<StepKey | null>(null);
-	let quickSaving = $state(false);
-	let quickActions = $derived(getQuickStatusActions(app.status, app.status_step));
 	let rounds = $derived(app.interview_rounds ?? []);
 	let next = $derived(nextStep(app, data.today));
 	let nextLine = $derived(describeNextStep(app, data.today, data.timeFormat));
@@ -78,6 +74,7 @@
 
 	function toggleStep(key: StepKey) {
 		openStep = openStep === key ? null : key;
+		snoozeOpen = false;
 	}
 
 	// Snooze. Beside the status rather than inside it: pausing your own work on
@@ -85,11 +82,6 @@
 	let snoozed = $derived(isSnoozed(app, data.today));
 	let snoozeOpen = $state(false);
 	let snoozeSaving = $state(false);
-	// Which quick update the snooze button goes before: the first that ends it. An
-	// application that is over has nothing left to put off, so none there.
-	let snoozeAt = $derived(
-		isFinishedStatus(app.status) ? -1 : quickActions.findIndex((qa) => qa.tone === 'negative')
-	);
 	let customUntil = $state('');
 	let snoozeReason = $state('');
 
@@ -106,14 +98,6 @@
 			snoozeSaving = false;
 			closeSnooze();
 		};
-	};
-
-	const quickToneClass: Record<string, string> = {
-		advance:
-			'border-[var(--dash-primary)] text-[var(--dash-primary)] hover:bg-[var(--dash-primary)]/10',
-		positive: 'border-green-400 text-green-600 hover:bg-green-50',
-		negative:
-			'border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:border-[var(--dash-text-muted)] hover:text-[var(--dash-text-secondary)]'
 	};
 
 	function formatDate(date: Date | string | null): string {
@@ -177,12 +161,7 @@
 </div>
 
 {#snippet snoozeForm()}
-	<form
-		method="POST"
-		action="?/updateSnooze"
-		use:enhance={snoozeSubmit}
-		class="mt-3 space-y-3 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] p-3"
-	>
+	<form method="POST" action="?/updateSnooze" use:enhance={snoozeSubmit} class="space-y-3">
 		<div class="flex flex-wrap gap-2">
 			{#each snoozePresets as preset (preset.value)}
 				<button
@@ -262,7 +241,7 @@
 				</h2>
 			</div>
 
-			<div class="flex grow flex-col gap-6">
+			<div class="flex grow flex-col">
 				<!-- One indicator in two equal halves: the status in words, and the
 				     same drawn as a track. A click on a step opens it below them, and one
 				     on the status opens the step it is at. It takes the height the job
@@ -332,86 +311,25 @@
 								stepKey={openStep}
 								{sent}
 								today={data.today}
-								before={{
-									applicationId: app.id,
-									resume: !!app.cv_type_sent,
-									texts: app.application_letters.length + app.application_questions.length,
-									posting: job?.source_url ?? null
-								}}
+								onsnooze={snoozed
+									? undefined
+									: () => {
+											openStep = null;
+											snoozeOpen = true;
+										}}
 								onclose={() => (openStep = null)}
 							/>
 						{/key}
+					{:else if snoozeOpen && !snoozed}
+						<div class="space-y-3 border-t border-[var(--dash-border)] p-4">
+							<h3 class="text-sm font-semibold text-[var(--dash-text)]">Snooze</h3>
+							{@render snoozeForm()}
+						</div>
 					{/if}
 				</div>
-
-				<!-- Quick update: one-tap transitions for the current phase -->
-				{#if quickActions.length > 0}
-					<div>
-						<p class="mb-2.5 text-xs text-[var(--dash-text-muted)]">Quick update</p>
-						<div class="flex flex-wrap gap-2">
-							{#each quickActions as qa, i (qa.label)}
-								<!-- Between the ways forward and the ways to stop. It parks your own
-							     work and leaves the status alone. -->
-								{#if i === snoozeAt && !snoozed}
-									<button
-										type="button"
-										aria-expanded={snoozeOpen}
-										onclick={() => (snoozeOpen = !snoozeOpen)}
-										class="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors {snoozeOpen
-											? quickToneClass.advance
-											: quickToneClass.negative}"
-									>
-										<FontAwesomeIcon icon={faMugHot} class="h-3 w-3" />
-										Snooze
-									</button>
-								{/if}
-								{#if qa.addsRound}
-									<button
-										type="button"
-										aria-expanded={openStep === 'add'}
-										onclick={() => toggleStep('add')}
-										class="rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors {quickToneClass[
-											qa.tone
-										]}"
-									>
-										{qa.label}
-									</button>
-								{:else}
-									<form
-										method="POST"
-										action="?/updateStatus"
-										use:enhance={() => {
-											quickSaving = true;
-											return async ({ update }) => {
-												await update();
-												quickSaving = false;
-												openStep = null;
-											};
-										}}
-									>
-										<input type="hidden" name="status" value={qa.status} />
-										<input type="hidden" name="step" value={qa.step ?? ''} />
-										<button
-											type="submit"
-											disabled={quickSaving}
-											class="rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 {quickToneClass[
-												qa.tone
-											]}"
-										>
-											{qa.label}
-										</button>
-									</form>
-								{/if}
-							{/each}
-						</div>
-						{#if snoozeOpen && !snoozed}
-							{@render snoozeForm()}
-						{/if}
-					</div>
-				{/if}
 			</div>
 
-			<!-- Shown only while it is parked. Snoozing itself is one of the quick updates. -->
+			<!-- Shown only while it is parked. Snoozing itself is on the step it is at. -->
 			{#if snoozed && app.snoozed_until}
 				<div class="-mx-6 mt-6 -mb-6 border-t border-[var(--dash-border)] px-6 py-3">
 					<div class="flex flex-wrap items-center justify-between gap-2">
@@ -454,7 +372,7 @@
 					</div>
 
 					{#if snoozeOpen}
-						{@render snoozeForm()}
+						<div class="mt-3">{@render snoozeForm()}</div>
 					{/if}
 				</div>
 			{/if}

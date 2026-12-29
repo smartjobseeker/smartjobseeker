@@ -125,16 +125,25 @@ export function addRound(
 	};
 }
 
+/** A round they say they are at now, so one marked as done is not done after all. */
+export function goToRound(app: StatusFacts, index: number, round: InterviewRound): StatusMove {
+	const { done: _, ...open } = round;
+	return saveRound(app, index, open, true);
+}
+
 /** Whether saying "I'm at this round" would change anything, and would hold. */
 export function canMarkCurrent(
 	rounds: readonly InterviewRound[],
 	index: number,
 	on: string = today()
 ): boolean {
-	return (
-		currentRoundIndex(rounds, on) !== index &&
-		currentRoundIndex(markCurrentRound(rounds, index), on) === index
+	if (currentRoundIndex(rounds, on) === index) return false;
+	const { rounds: after } = goToRound(
+		{ status: 'interviewing', interview_rounds: [...rounds] },
+		index,
+		rounds[index]
 	);
+	return currentRoundIndex(after, on) === index;
 }
 
 /** Without the round they are at, they are at the one before it. */

@@ -5,10 +5,9 @@ import {
 	canEndUnsent,
 	currentRoundIndex,
 	describeNextStep,
+	endingsFrom,
 	finishedStatuses,
 	formatRoundWhen,
-	getQuickStatusActions,
-	getStepperPhase,
 	isComparedStatus,
 	isFinishedStatus,
 	markCurrentRound,
@@ -32,92 +31,34 @@ function round(over: Partial<InterviewRound> = {}): InterviewRound {
 	return { kind: null, date: null, time: null, with: null, ...over };
 }
 
-// The vocabulary is advisory for a person (the editor offers "Custom…") but the
-// assistant is held to it: `update_application_status` refuses a stage these
-// tables do not list. So anything the APP itself writes into the column has to
-// be in them, or the app can reach a state its own capability would have
-// rejected, and an undo of that state fails validation.
-describe('the quick status actions', () => {
-	const everyQuickAction = statusOptions.flatMap(({ value }) =>
-		[null, ...stepsFor(value)].flatMap((step) =>
-			getQuickStatusActions(value, step).map((quick) => ({ from: `${value}/${step}`, quick }))
-		)
-	);
-
-	it('cover something, since an empty sweep would pass every assertion below', () => {
-		expect(everyQuickAction.length).toBeGreaterThan(0);
-	});
-
-	it('write a stage the status actually has', () => {
-		for (const { from, quick } of everyQuickAction) {
-			if (quick.step === null) continue;
-			expect(stepsFor(quick.status), `${from} → ${quick.label}`).toContain(quick.step);
-		}
-	});
-
-	it('leave the stage off interviewing, whose position is its round, and off every ending but accepted', () => {
-		for (const { from, quick } of everyQuickAction) {
-			const phase = getStepperPhase(quick.status);
-			if (phase !== 'interviewing' && (phase !== 'result' || quick.status === 'accepted')) continue;
-			expect(quick.step, `${from} → ${quick.label}`).toBeNull();
-		}
-	});
-
-	it('move a job they have taken along: started, ended, and started again from ended', () => {
-		const moves = (step: string | null) =>
-			getQuickStatusActions('accepted', step).map((q) => [q.label, q.step]);
-		expect(moves(null)).toEqual([
-			['Started', acceptedStages.started],
-			['Ended', acceptedStages.ended]
-		]);
-		expect(moves(acceptedStages.signed)).toEqual(moves(null));
-		expect(moves(acceptedStages.started)).toEqual([['Ended', acceptedStages.ended]]);
-		expect(moves(acceptedStages.ended)).toEqual([['Started again', acceptedStages.started]]);
-		// Nothing moves after the other endings.
-		for (const status of ['rejected', 'withdrawn', 'position_closed']) {
-			expect(getQuickStatusActions(status, null), status).toEqual([]);
-		}
-	});
-
-	it('open the editor for a new round rather than posting a blank one', () => {
-		// A round is worth its date and kind. Every way into interviewing from the
-		// quick row, and every way to the next round, goes through the editor.
-		for (const { from, quick } of everyQuickAction) {
-			if (quick.status !== 'interviewing') continue;
-			expect(quick.addsRound, `${from} → ${quick.label}`).toBe(true);
-		}
-		expect(getQuickStatusActions('applying', 'Applied').map((q) => q.label)).toContain(
-			'Invited to interview'
-		);
-		expect(getQuickStatusActions('interviewing', null).map((q) => q.label)).toContain('Next round');
-	});
-
-	it('let the applicant stop it at every phase before it ends', () => {
+describe('endingsFrom', () => {
+	it('lets the applicant stop it, and the employer say no, at every point before it ends', () => {
 		// Discontinued is how one is set aside: there is no separate archive.
 		for (const [status, step] of [
-			['applying', null],
+			['draft', null],
 			['applying', 'Applied'],
 			['interviewing', null],
 			['negotiating', 'Offer received']
 		] as const) {
-			expect(
-				getQuickStatusActions(status, step).some((q) => q.status === 'withdrawn'),
-				`${status}/${step}`
-			).toBe(true);
+			expect(endingsFrom(status, step), status).toEqual(
+				expect.arrayContaining(['withdrawn', 'rejected'])
+			);
 		}
 	});
 
-	it('offer a closed position only before the application went out', () => {
+	it('offers a closed position only before the application went out', () => {
 		// A posting gone before they applied is how this usually ends. One taken
 		// down after ends nothing: employers keep going through what they have.
-		const closes = (step: string | null) =>
-			getQuickStatusActions('applying', step).some((q) => q.status === 'position_closed');
-		expect(closes(null)).toBe(true);
-		expect(closes('Preparing')).toBe(true);
-		expect(closes('Applied')).toBe(false);
-		expect(
-			getQuickStatusActions('interviewing', null).some((q) => q.status === 'position_closed')
-		).toBe(false);
+		const closes = (status: string, step: string | null) =>
+			endingsFrom(status, step).includes('position_closed');
+		expect(closes('applying', null)).toBe(true);
+		expect(closes('applying', 'Preparing')).toBe(true);
+		expect(closes('applying', 'Applied')).toBe(false);
+		expect(closes('interviewing', null)).toBe(false);
+	});
+
+	it('has none for one that is over', () => {
+		for (const status of finishedStatuses) expect(endingsFrom(status, null), status).toEqual([]);
 	});
 });
 

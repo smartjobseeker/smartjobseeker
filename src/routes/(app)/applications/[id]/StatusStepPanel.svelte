@@ -1,26 +1,20 @@
 <script lang="ts">
 	/*
 	 * One step of the status track, open for editing under it. Holds only what
-	 * can be said about that step: what is left before sending, one round, a
-	 * stage, or which ending it was.
-	 * Moving on is mostly the quick updates' job; this puts things right and
-	 * goes back. What a button writes is worked out in status-steps.ts.
+	 * can be said about that step: that it was sent, one round, a stage, or which
+	 * ending it was. The step the application is at also has the ways to stop or
+	 * pause it. What a button writes is worked out in status-steps.ts.
 	 */
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import {
-		faArrowUpRightFromSquare,
-		faCircle,
-		faCircleCheck,
-		faXmark
-	} from '@fortawesome/free-solid-svg-icons';
-	import { resolve } from '$app/paths';
-	import ExternalLink from '#lib/components/ExternalLink.svelte';
+	import { faMugHot, faXmark } from '@fortawesome/free-solid-svg-icons';
 	import {
 		blankRound,
 		currentRoundIndex,
 		defaultStepByStatus,
+		endingsFrom,
+		getStatusLabel,
 		isFinishedStatus,
 		resultOptions,
 		roundKinds,
@@ -34,6 +28,8 @@
 	import {
 		addRound,
 		canMarkCurrent,
+		currentStepKey,
+		goToRound,
 		moveToStage,
 		removeRound,
 		roundOf,
@@ -48,7 +44,7 @@
 		stepKey,
 		sent,
 		today,
-		before,
+		onsnooze,
 		onclose
 	}: {
 		app: StatusFacts;
@@ -56,8 +52,8 @@
 		/** Whether the application has gone out. */
 		sent: boolean;
 		today: string;
-		/** What there is to send, shown while it has not gone out. */
-		before: { applicationId: number; resume: boolean; texts: number; posting: string | null };
+		/** Opens the snooze form. Without it, one that is snoozed already, there is no such button. */
+		onsnooze?: () => void;
 		onclose: () => void;
 	} = $props();
 	// Links the labels to their controls.
@@ -117,6 +113,11 @@
 	let detailsOpen = $state(!!(start.round.date || start.round.time || start.round.with));
 	let kindHint = $derived(roundKinds.find((k) => k.value === kind)?.hint);
 
+	// Stopping or pausing it is said on the step it is at.
+	const endings = untrack(() =>
+		stepKey === currentStepKey(app, today) ? endingsFrom(app.status, app.status_step ?? null) : []
+	);
+
 	let noteOpen = $state(false);
 	let removing = $state(false);
 	// A round with nothing open to edit has nothing to save, only things to say of it.
@@ -126,7 +127,7 @@
 	let title = $derived(
 		isRound
 			? start.name || 'Add a round'
-			: { applied: sent ? 'Applied' : 'Before you apply', offer: 'Offer', result: 'Result' }[
+			: { applied: sent ? 'Applied' : 'Applying', offer: 'Offer', result: 'Result' }[
 					stepKey as string
 				]
 	);
@@ -139,7 +140,7 @@
 				: isRound
 					? addRound(app, round)
 					: moveToStage(app, stageStatus, step),
-		here: () => saveRound(app, start.index, round, true),
+		here: () => goToRound(app, start.index, round),
 		done: () => saveRound(app, start.index, { ...round, done: true }, true),
 		undone: () => {
 			const { done: _, ...rest } = round;
@@ -147,7 +148,9 @@
 		},
 		applied: () => moveToStage(app, 'applying', 'Applied'),
 		preparing: () => moveToStage(app, 'applying', 'Preparing'),
-		remove: () => removeRound(app, start.index)
+		remove: () => removeRound(app, start.index),
+		accepted: () => moveToStage(app, 'accepted', null),
+		...Object.fromEntries(endings.map((status) => [status, () => moveToStage(app, status, null)]))
 	});
 
 	function pickResult(value: string) {
@@ -177,13 +180,6 @@
 	>
 		{label}
 	</button>
-{/snippet}
-
-{#snippet tick(done: boolean)}
-	<FontAwesomeIcon
-		icon={done ? faCircleCheck : faCircle}
-		class="h-3 w-3 {done ? 'text-[var(--dash-success)]' : 'text-[var(--dash-border)]'}"
-	/>
 {/snippet}
 
 {#snippet quiet(label: string, onclick: () => void)}
@@ -281,50 +277,6 @@
 				/>
 			</div>
 		{/if}
-	{/if}
-
-	{#if stepKey === 'applied' && !sent && start.place === 'here'}
-		<ul class="space-y-1.5 text-sm">
-			{#if before.posting}
-				<li class="flex items-center gap-2">
-					<FontAwesomeIcon
-						icon={faArrowUpRightFromSquare}
-						class="h-3 w-3 text-[var(--dash-text-muted)]"
-					/>
-					<ExternalLink
-						href={before.posting}
-						target="_blank"
-						rel="noopener"
-						class="text-[var(--dash-primary)] hover:underline"
-					>
-						Open the posting
-					</ExternalLink>
-				</li>
-			{/if}
-			<li class="flex items-center gap-2">
-				{@render tick(before.resume)}
-				<a
-					href={resolve('/(app)/applications/[id]/resume', { id: String(before.applicationId) })}
-					class="text-[var(--dash-primary)] hover:underline"
-				>
-					{before.resume ? 'Resume or CV chosen' : 'Choose the resume or CV to send'}
-				</a>
-			</li>
-			<li class="flex items-center gap-2">
-				{@render tick(before.texts > 0)}
-				<a
-					href={resolve('/(app)/applications/[id]/texts', { id: String(before.applicationId) })}
-					class="text-[var(--dash-primary)] hover:underline"
-				>
-					{before.texts > 0
-						? `${before.texts} letter${before.texts === 1 ? '' : 's'} or answer${before.texts === 1 ? '' : 's'}`
-						: 'Write a letter or answers'}
-				</a>
-				{#if before.texts === 0}
-					<span class="text-xs text-[var(--dash-text-muted)]">if they ask for it</span>
-				{/if}
-			</li>
-		</ul>
 	{/if}
 
 	{#if stepKey === 'result'}
@@ -433,6 +385,16 @@
 					{/if}
 				</button>
 			{/if}
+			{#if stepKey === 'offer' && start.place === 'here'}
+				<button
+					type="submit"
+					value="accepted"
+					disabled={saving}
+					class="rounded-lg border border-green-400 px-3 py-1.5 text-sm font-medium text-green-600 transition-colors hover:bg-green-500/10 disabled:opacity-50"
+				>
+					I accepted it
+				</button>
+			{/if}
 			{#if start.index !== -1}
 				{#if start.place === 'back'}
 					<button
@@ -488,4 +450,20 @@
 			</span>
 		{/if}
 	</div>
+
+	{#if endings.length > 0 && !removing}
+		<div class="flex flex-wrap gap-2 border-t border-[var(--dash-border)] pt-3">
+			{#if onsnooze}
+				<button type="button" onclick={onsnooze} class="flex items-center gap-1.5 {plainClass}">
+					<FontAwesomeIcon icon={faMugHot} class="h-3 w-3" />
+					Snooze
+				</button>
+			{/if}
+			{#each endings as status (status)}
+				<button type="submit" value={status} disabled={saving} class={plainClass}>
+					{getStatusLabel(status)}
+				</button>
+			{/each}
+		</div>
+	{/if}
 </form>
