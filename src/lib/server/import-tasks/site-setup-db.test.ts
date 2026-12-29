@@ -209,4 +209,23 @@ describeDb('setting up a site', () => {
 		}
 		expect(await start()).toBe(429);
 	});
+
+	it("deletes a deleted task's setups after a day, and keeps an admin's checks", async () => {
+		await client.query(`UPDATE users SET is_admin = (id = 'sam')`);
+		await client.query(`
+			INSERT INTO search_form_probe_runs
+				(platform_id, kind, search_task_id, target_url, status, triggered_by_user_id, started_at)
+			VALUES
+				(${SITE}, 'site_check', NULL, 'https://a', 'success', 'alex', now() - interval '25 hours'),
+				(${SITE}, 'site_check', NULL, 'https://b', 'success', 'alex', now() - interval '1 hour'),
+				(${SITE}, 'site_check', ${TASK}, 'https://c', 'success', 'alex', now() - interval '25 hours'),
+				(${SITE}, 'site_check', NULL, 'https://d', 'success', 'sam', now() - interval '25 hours')
+		`);
+		expect(await setup.pruneOrphanedSiteSetups()).toBe(1);
+		const { rows } = await client.query(
+			'SELECT target_url FROM search_form_probe_runs ORDER BY target_url'
+		);
+		expect(rows.map((r) => r.target_url)).toEqual(['https://b', 'https://c', 'https://d']);
+		await client.query('UPDATE users SET is_admin = false');
+	});
 });

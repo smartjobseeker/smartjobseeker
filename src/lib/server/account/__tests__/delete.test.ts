@@ -59,6 +59,7 @@ vi.mock('#lib/server/db/schema.ts', () => {
 		'notifications',
 		'profiles',
 		'purchase_withdrawals',
+		'search_form_probe_runs',
 		'search_tasks',
 		'sent_emails',
 		'sessions',
@@ -283,7 +284,7 @@ describe('eraseAccount', () => {
 		expect(marks[0]).toBe('collect');
 	});
 
-	it('clears the six tables that carry a user_id with no foreign key', async () => {
+	it('clears the seven tables that carry a user_id with no foreign key', async () => {
 		await eraseAccount('u1');
 		const deleted = tablesTouched('delete');
 		// These do not cascade. If this list ever shrinks, rows survive erasure.
@@ -297,6 +298,8 @@ describe('eraseAccount', () => {
 				// cascade does not reach these.
 				'feedback_replies',
 				'user_feedback_subscribers',
+				// The sites it set up, kept past their task to count a day's setups.
+				'search_form_probe_runs',
 				'users'
 			])
 		);

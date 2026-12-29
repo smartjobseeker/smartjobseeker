@@ -376,7 +376,9 @@ export const search_form_probe_runs = pgTable(
 		 *  reads the page (lib/job-platforms/site-check.ts). */
 		kind: varchar({ length: 20 }).$type<RunKind>().notNull().default('form_test'),
 		/** The import task whose owner set up the site they added. Null for a run by
-		 *  an admin. Gone with the task, since it says who looked at which site. */
+		 *  an admin, and for a user's setup whose task was deleted: that one stays a
+		 *  day, to count toward the day's setups, and then goes, since it says who
+		 *  looked at which site (pruneOrphanedSiteSetups in site-setup.ts). */
 		search_task_id: integer(),
 		/** Snapshot of the platform's URL at the moment the run was queued. */
 		target_url: text().notNull(),
