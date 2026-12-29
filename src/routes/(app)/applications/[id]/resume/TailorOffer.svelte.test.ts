@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import type { DocumentChoice } from './document-choice.svelte.ts';
 import type { TailorBase } from './tailor-base.svelte.ts';
 
@@ -17,7 +17,6 @@ function mount(over: { templates?: (typeof CITRUS)[]; availableLocales?: (typeof
 		docType: 'resume',
 		docLabel: 'resume',
 		working: false,
-		picking: false,
 		templateSlug: 'default',
 		localeCode: 'en',
 		track: () => {}
@@ -36,7 +35,6 @@ function mount(over: { templates?: (typeof CITRUS)[]; availableLocales?: (typeof
 		specWarning: null,
 		...over
 	});
-	return choice;
 }
 
 describe('the offer to tailor', () => {
@@ -50,12 +48,6 @@ describe('the offer to tailor', () => {
 	test('asks for a template when they have several', () => {
 		mount({ templates: [CITRUS, ACME] });
 		expect(screen.getByLabelText('Template')).toBeTruthy();
-	});
-
-	test('leads to the version picker', async () => {
-		const choice = mount({});
-		await fireEvent.click(screen.getByRole('button', { name: 'Use a general version' }));
-		expect(choice.picking).toBe(true);
 	});
 
 	test('names the version it builds on without explaining the pick', () => {

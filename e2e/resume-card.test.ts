@@ -91,9 +91,10 @@ describe('resume page', () => {
 		// job by name, rather than leaving it to be found in a dropdown.
 		const sendThis = b.page.getByRole('button', { name: /^Send this one$/ });
 		await sendThis.waitFor({ state: 'visible' });
+		expect(await b.page.getByLabel('Version to send').count()).toBe(0);
 
 		await sendThis.click();
-		await b.page.waitForLoadState('networkidle');
+		await sendThis.waitFor({ state: 'detached' });
 
 		// Recorded: a statement, and no picker left open asking the same question.
 		// Waited for rather than snapshotted — `isVisible()` does not retry, and
@@ -129,7 +130,7 @@ describe('resume page', () => {
 
 		const instead = b.page.getByRole('button', { name: /^Send this one instead$/ });
 		await instead.waitFor({ state: 'visible' });
-		expect(await b.page.getByText(/You also have a resume tailored for this job/).count()).toBe(1);
+		expect(await b.page.getByText('· tailored for this job').count()).toBe(1);
 		expect(await b.page.getByText(/which you aren't sending right now/).count()).toBe(1);
 
 		await instead.click();
