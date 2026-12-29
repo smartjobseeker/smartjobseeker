@@ -18,6 +18,7 @@ import {
 	type AtsBoardJobResult
 } from '#lib/server/queue/ats-board-queue.ts';
 import { cancelUnpaidRun } from '#lib/server/import-tasks/unpaid-run.ts';
+import { asBackgroundWork } from '#lib/server/llm/background-work.ts';
 import { importErrorStatus } from '#lib/server/import-runs/run-status.ts';
 import { laneCount } from './lanes.ts';
 import { MAX_STALLS } from './restart-recovery.ts';
@@ -60,7 +61,7 @@ export function createFeedWorker(rt: WorkerRuntime): {
 			if (await cancelUnpaidRun(job.data.runId)) return { jobsProcessed: 0 };
 			active.set(jobId, { runId: job.data.runId, jobId });
 			try {
-				return await runFeedImport(job.data, signal ?? undefined);
+				return await asBackgroundWork(() => runFeedImport(job.data, signal ?? undefined));
 			} finally {
 				active.delete(jobId);
 			}

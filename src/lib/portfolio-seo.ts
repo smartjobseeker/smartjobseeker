@@ -16,6 +16,7 @@
 
 import { assetUrl } from '#lib/presentation-templates.ts';
 import { getProfilePhotoUrl } from '#lib/utils/profile-photo-url.ts';
+import { asOtherProfiles } from '#lib/other-profiles.ts';
 import type { PortfolioThemeConfig } from '#lib/portfolio-themes.ts';
 
 /** The addresses a page needs for its head; worked out on the server, which knows the app's own. */
@@ -78,9 +79,7 @@ export function personJsonLd(
 	const sameAs = [
 		profile.linkedin_profile,
 		profile.github_profile,
-		profile.pypi_profile,
-		profile.npm_profile,
-		profile.stackoverflow_profile
+		...asOtherProfiles(profile.other_profiles).map(({ url }) => url)
 	]
 		.map(web)
 		.filter((url): url is string => !!url);

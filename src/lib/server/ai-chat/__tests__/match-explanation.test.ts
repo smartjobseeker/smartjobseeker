@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -172,5 +173,15 @@ describe('match explanation', () => {
 		h.run.mockResolvedValue({ success: false, message: 'rate limited', response: null });
 		await expect(ensureMatchExplanation(1, 9)).rejects.toThrow('rate limited');
 		expect(h.set).not.toHaveBeenCalled();
+	});
+
+	it('fails without the text the model wrote, which its callers would log', async () => {
+		h.findMatch.mockResolvedValue(JEV_MATCH);
+		const message = 'No valid answer. Response was: {"summary":"Alex led the team"}';
+		h.run.mockResolvedValue({ success: false, message, cause: new Error(message) });
+
+		const failure = await ensureMatchExplanation(1, 9).catch((error: unknown) => error);
+		expect(inspect(failure)).toContain('No valid answer');
+		expect(inspect(failure)).not.toContain('Alex');
 	});
 });

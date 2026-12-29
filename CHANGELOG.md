@@ -5,6 +5,64 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.76.0] - 2026-12-29
+
+82 commits since v0.75.0.
+
+### Added
+
+- Applications: stop or snooze an application from the step it is at, and snooze from the quick updates
+- Applications: plan interview rounds ahead and see which round you are at
+- Applications: one actions menu on each card, with discontinue and delete
+- Applications: mark the skills you have on the job card
+- Applications: job facts under the title, and what the job is about on the card
+- Applications: "Now" marks your next step, unless it is snoozed
+- Profile: add a profile on any site
+- Resume: print your other profiles on resumes and CVs
+- Salary: show how take-home pay is calculated on request, and adjust the settings inside the calculation
+- Salary: open each line of the take-home summary to adjust it, and copy an amount by clicking it
+- Salary: show the pension beside the yearly take-home pay
+- Import: show failing tasks above the list, and filter by them
+
+### Changed
+
+- Applications: the status and its track are one indicator, and the stage and next step share a line
+- Applications: the status card shows only what to do next, and uses the height beside the job card
+- Applications: the job card on the overview is redesigned
+- Applications: the track's steps are buttons, and the status is edited on the track instead of in a dialog
+- Applications: a tailored resume leads once there is one, and the offer to tailor says less
+- Applications: "To do" is set apart from the step itself
+- Versions: versions not made for one job are called general versions
+- Profile: the name and photo sit side by side on wide screens
+- Account: initials show the first and last name of a person
+- Salary: the guide is linked from the header, in place of the intro, and the tax note says to use the average rate in place of the disclaimer
+- Import: a run that misses a filter says so and ends as a success
+
+### Fixed
+
+- Applications: links with accents are compared in one spelling
+- Applications: a profile address with pages behind it still knows its handle
+- Applications: a planned round stays planned until you get to it
+- Applications: tailored resumes made before tailoring existed are recorded
+- Applications: a cleared resume choice is left alone by the migration
+- Assistant: a first talk with nothing technical is treated as an intro
+- Salary: an ask keeps its cents
+- Import: a stack overflow link on a resume is read again
+- Import: most of a job's locations are kept when the list is cut, and a job with many locations saves
+- Import: a login block is explained, and a missing sign-in is asked for once on a task's page
+- Import: a job the site could not open is skipped instead of asking for help
+- Import: a page that crashes the browser no longer stops the run, and the next run picks up the jobs the crash left
+- Import: the job list is found past a script, a filter that loses keywords is noticed, and "show more" reads only what it added
+- Email: a code mail is read while other model calls run, and the model is asked about a mail only while an import waits
+- Model calls: calls stop at the daily limit, others' text is kept to half of it, and error logs no longer keep what the model wrote
+- Billing: matching and imports get a share of the failed-call limit
+- Account: tightened how account invites are accepted
+
+### Removed
+
+- Salary: the side-by-side pay comparison
+- Salary: the adjustments by job
+
 ## [0.75.0] - 2026-12-29
 
 90 commits since v0.74.0.

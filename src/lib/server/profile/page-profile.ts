@@ -29,7 +29,7 @@
 
 import { createProfileFilter } from '#lib/components/ProfileDisplay/profile-filter.ts';
 import { isAnonymous } from '#lib/resume-anonymity.ts';
-import { isContactHidden } from '#lib/resume-contact-fields.ts';
+import { isContactHidden, printedOtherProfiles } from '#lib/resume-contact-fields.ts';
 import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 import { anonymiseTree, identityOf } from '#lib/server/profile/anonymity.ts';
 import { withoutFieldVariants } from '#lib/server/profile/field-variants.ts';
@@ -60,9 +60,7 @@ export const PAGE_PROFILE_COLUMNS = [
 	'personal_website',
 	'linkedin_profile',
 	'github_profile',
-	'stackoverflow_profile',
-	'npm_profile',
-	'pypi_profile',
+	'other_profiles',
 	'nationality',
 	'location',
 	'location_url',
@@ -143,9 +141,7 @@ export const PORTFOLIO_PROFILE_COLUMNS: ReadonlyArray<(typeof PAGE_PROFILE_COLUM
 	'personal_website',
 	'linkedin_profile',
 	'github_profile',
-	'stackoverflow_profile',
-	'npm_profile',
-	'pypi_profile',
+	'other_profiles',
 	'location',
 	'profile_photo_id',
 	'meta_image_url'
@@ -309,6 +305,7 @@ function documentRows(
 	for (const [key, columns] of Object.entries(CONTACT_COLUMNS)) {
 		if (isContactHidden(key, toggles)) for (const column of columns) page[column] = null;
 	}
+	page.other_profiles = printedOtherProfiles(page.other_profiles, toggles);
 	if (!toggles.includes('nationality')) page.nationality = null;
 }
 

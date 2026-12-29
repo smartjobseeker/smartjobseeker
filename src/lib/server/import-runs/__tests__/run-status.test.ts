@@ -63,3 +63,10 @@ describe('updateRunStatus', () => {
 		expect(mocks.writes).toHaveLength(2);
 	});
 });
+
+describe('importOutcomeStatus', () => {
+	it('does not call it "nothing new" when every job failed', () => {
+		expect(importOutcomeStatus(0, 4).status_message).toBe('Completed with some errors');
+		expect(importOutcomeStatus(0).status_message).toBe('No new jobs found');
+	});
+});

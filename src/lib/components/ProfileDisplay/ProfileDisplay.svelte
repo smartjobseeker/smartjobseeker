@@ -15,7 +15,7 @@
 	} from '#lib/resume-template-labels.ts';
 	import ContactItem from './ContactItem.svelte';
 	import { createProfileFilter } from './profile-filter';
-	import { isContactHidden } from '#lib/resume-contact-fields.ts';
+	import { isContactHidden, printedOtherProfiles } from '#lib/resume-contact-fields.ts';
 	import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 	import { resumeDocumentDescription, resumeDocumentTitle } from '#lib/resume-head.ts';
 	import { hidesRemotePlace, rolePlace } from '#lib/work-mode.ts';
@@ -37,6 +37,8 @@
 		personal_website: string | null;
 		linkedin_profile: string | null;
 		github_profile: string | null;
+		/** jsonb, read through `printedOtherProfiles`. */
+		other_profiles?: unknown;
 		summary: string | null;
 		work_experiences: Array<{
 			name: string | null;
@@ -177,7 +179,10 @@
 		linkedin: showContact('linkedin', profile.linkedin_profile),
 		github: showContact('github', profile.github_profile)
 	});
-	const anyContact = $derived(Object.values(contactVisible).some(Boolean));
+	const otherProfiles = $derived(printedOtherProfiles(profile.other_profiles, toggles));
+	const anyContact = $derived(
+		Object.values(contactVisible).some(Boolean) || otherProfiles.length > 0
+	);
 
 	// Share-link preview (LinkedIn, Slack, WhatsApp) is built from these two.
 	const headTitle = $derived(resumeDocumentTitle(profile));
@@ -288,6 +293,12 @@
 						/>
 					</li>
 				{/if}
+
+				{#each otherProfiles as other (other.id)}
+					<li>
+						<ContactItem label={other.name} href={other.url} content={other.url} />
+					</li>
+				{/each}
 			</ul>
 		</section>
 	{/if}

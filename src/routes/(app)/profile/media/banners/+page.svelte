@@ -61,10 +61,10 @@
 	/>
 
 	<p class="max-w-3xl text-sm text-[var(--dash-text-secondary)]">
-		A banner made from your profile: your name, your title (or a resume version's wording of it) and
-		a last line, in a portfolio theme's colours. Drawing it makes one picture per size you choose,
-		filed in your media library as a new version of the last drawing, so every platform that still
-		shows the old one is listed there.
+		A banner made from your profile: your name, your title (or a general version's wording of it)
+		and a last line, in a portfolio theme's colours. Drawing it makes one picture per size you
+		choose, filed in your media library as a new version of the last drawing, so every platform that
+		still shows the old one is listed there.
 	</p>
 
 	{#if form && 'error' in form && form.error}

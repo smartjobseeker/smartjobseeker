@@ -29,7 +29,7 @@ describe('AuthBlockNotice', () => {
 		// exists to answer the question that raises — what do I do about it —
 		// so it drops the opening paragraph and renders the advice.
 		render(AuthBlockNotice, BASE);
-		expect(screen.getByText(/Run now/)).toBeTruthy();
+		expect(screen.getByText(/press Start/)).toBeTruthy();
 		expect(screen.getByText(/remembers the device/)).toBeTruthy();
 	});
 
@@ -40,7 +40,7 @@ describe('AuthBlockNotice', () => {
 		render(AuthBlockNotice, { ...BASE, kind: 'auth_credentials' });
 		expect(screen.getByText(/Sign in once more/)).toBeTruthy();
 		expect(screen.queryByText(/stored/)).toBeNull();
-		expect(screen.queryByText(/Run now/)).toBeNull();
+		expect(screen.queryByText(/press Start/)).toBeNull();
 	});
 
 	test('renders nothing when the task is not blocked', () => {

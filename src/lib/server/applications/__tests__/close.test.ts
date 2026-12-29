@@ -14,7 +14,9 @@ const { rows, write, revert, set } = vi.hoisted(() => ({
 
 vi.mock('#lib/server/db/index.ts', () => ({
 	db: {
-		query: { applications: { findMany: async () => rows.value } },
+		query: {
+			applications: { findMany: async () => rows.value, findFirst: async () => rows.value[0] }
+		},
 		update: () => ({ set })
 	}
 }));
@@ -27,7 +29,13 @@ vi.mock('../status.ts', () => ({
 	revertApplicationStatus: revert
 }));
 
-import { closeApplications, isClosingStatus, parseClosed, reopenApplications } from '../close.ts';
+import {
+	closeApplications,
+	discontinueApplication,
+	isClosingStatus,
+	parseClosed,
+	reopenApplications
+} from '../close.ts';
 
 const UPDATED = '2026-08-01T10:00:00.000Z';
 const CLOSED_AT = '2026-10-01T10:00:00.000Z';
@@ -87,6 +95,33 @@ describe('closeApplications', () => {
 	it('offers only the endings that do not claim it was sent', () => {
 		expect(['withdrawn', 'position_closed'].every(isClosingStatus)).toBe(true);
 		expect(['rejected', 'accepted', 'applying', null].some(isClosingStatus)).toBe(false);
+	});
+});
+
+describe('discontinueApplication', () => {
+	it('closes one that has not gone quiet, and answers with what it was', async () => {
+		const updated = new Date();
+		rows.value = [{ ...draft(1, 'interviewing'), date_updated: updated }];
+		expect(await discontinueApplication(1, 7)).toEqual({
+			id: 1,
+			status: 'interviewing',
+			step: 'Preparing',
+			updated: updated.toISOString(),
+			closedAt: expect.any(String)
+		});
+		expect(write).toHaveBeenCalledWith(1, 7, {
+			status: 'withdrawn',
+			step: null,
+			description: null
+		});
+	});
+
+	it('does not overwrite an ending, or touch one that is not there', async () => {
+		rows.value = [draft(1, 'accepted')];
+		expect(await discontinueApplication(1, 7)).toBeNull();
+		rows.value = [];
+		expect(await discontinueApplication(1, 7)).toBeNull();
+		expect(write).not.toHaveBeenCalled();
 	});
 });
 

@@ -14,6 +14,7 @@ const state = {
 	educationRow: { id: 42 } as { id: number } | null,
 	skillRow: { id: 7 } as { id: number } | null,
 	projectRow: { id: 9 } as { id: number } | null,
+	otherProfiles: null as unknown,
 	updates: [] as Record<string, unknown>[],
 	inserts: [] as Record<string, unknown>[]
 };
@@ -21,7 +22,9 @@ const state = {
 vi.mock('#lib/server/db/index.ts', () => {
 	const dbMock = {
 		query: {
-			profiles: { findFirst: () => Promise.resolve({ id: 1 }) },
+			profiles: {
+				findFirst: () => Promise.resolve({ id: 1, other_profiles: state.otherProfiles })
+			},
 			education: { findFirst: () => Promise.resolve(state.educationRow) },
 			tech_skills: { findFirst: () => Promise.resolve(state.skillRow) },
 			tech_skill_categories: { findFirst: () => Promise.resolve({ id: 3 }) },
@@ -116,5 +119,19 @@ describe('numeric fields arriving as strings', () => {
 			education: { added: [{ institution: 'Uni', graduationYear: 2015 }] }
 		});
 		expect(written('graduation_year')).toBe(2015);
+	});
+});
+
+describe('other profiles, which the review sends back as text', () => {
+	it('adds the new ones and leaves what is stored as it was', async () => {
+		const stored = { id: 'abc1', name: 'GitLab', url: 'https://gitlab.com/alex', documents: true };
+		state.otherProfiles = [stored];
+		await applyDiffToProfile(1, 'user-1', {
+			basics: { otherProfiles: 'GitLab: https://gitlab.com/alex\nnpm: https://npmjs.com/~alex' }
+		} as never);
+		expect(written('other_profiles')).toEqual([
+			stored,
+			expect.objectContaining({ name: 'npm', url: 'https://npmjs.com/~alex', documents: false })
+		]);
 	});
 });

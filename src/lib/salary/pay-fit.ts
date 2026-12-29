@@ -11,8 +11,8 @@
  * A posting is read the way the application's Salary tab reads it, and the
  * rules live here so the two cannot drift: a rate or a fee is compared with the
  * freelance ask and a salary with the salary ask, decided by the job's types and
- * the period its pay is quoted in, through the same `askForJob` (region asks and
- * adjustments included).
+ * the period its pay is quoted in, through the same `askForJob` (region asks
+ * included).
  *
  * Anything it cannot read is null, and null is never filtered: no pay, no
  * period, no currency, a fixed price, a currency without an exchange rate, no
@@ -20,12 +20,7 @@
  * Hiding a good job on a misread is worse than showing a poor one.
  */
 
-import {
-	JOB_TYPES,
-	WORK_LOCATIONS,
-	buildNormalizeMap,
-	getPatterns
-} from '#lib/data/job-taxonomy.ts';
+import { JOB_TYPES, buildNormalizeMap } from '#lib/data/job-taxonomy.ts';
 import {
 	convertCurrency,
 	normalizeSalaryPeriod,
@@ -38,15 +33,11 @@ import {
 	wantedModes,
 	type EmployedSettings,
 	type FreelanceSettings,
-	type JobContext,
-	type SalaryAdjustments,
 	type SalaryMode
 } from './settings';
 import { grossPayPerYear, unitsPerYear } from './take-home';
 
 const jobTypeNormalize = buildNormalizeMap(JOB_TYPES);
-const workLocationNormalize = buildNormalizeMap(WORK_LOCATIONS);
-const workLocationPatterns = getPatterns(WORK_LOCATIONS);
 
 function strings(raw: unknown): string[] {
 	return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [];
@@ -55,36 +46,6 @@ function strings(raw: unknown): string[] {
 /** A job's types as canonical taxonomy values (`contract`, `full_time`, ...). */
 export function canonicalJobTypes(raw: unknown): string[] {
 	return strings(raw).map((t) => jobTypeNormalize.get(t.toLowerCase()) ?? t.toLowerCase());
-}
-
-/** A posting's work location as the arrangement the adjustments are keyed by. */
-export function salaryWorkArrangement(location: string): string {
-	const lower = location.toLowerCase().trim();
-	const canonical = workLocationNormalize.get(lower);
-	if (canonical) return canonical;
-	for (const p of workLocationPatterns) {
-		if (p.mode === 'includes' && lower.includes(p.pattern)) return p.canonical;
-		if (p.mode === 'startsWith' && lower.startsWith(p.pattern)) return p.canonical;
-	}
-	return lower;
-}
-
-/**
- * What the adjustments need to know about a job, from its columns. Postings
- * never say what kind of company it is, so a caller that knows passes it.
- */
-export function jobContextFor(
-	job: { job_types: unknown; work_location: unknown; region: string | null | undefined },
-	companyType?: string
-): JobContext {
-	const types = canonicalJobTypes(job.job_types);
-	const locations = strings(job.work_location);
-	return {
-		employment_type: ['internship', 'part_time', 'full_time'].find((t) => types.includes(t)),
-		work_arrangement: locations.length > 0 ? salaryWorkArrangement(locations[0]) : undefined,
-		company_type: companyType || undefined,
-		region: job.region ?? undefined
-	};
 }
 
 /**
@@ -117,7 +78,6 @@ export function postedPayKind(
 export type Asks = {
 	employed: EmployedSettings | null;
 	freelance: FreelanceSettings | null;
-	adjustments: SalaryAdjustments;
 };
 
 /** The columns of a posting that say what it pays and what kind of job it is. */
@@ -127,7 +87,6 @@ export type PostedPay = {
 	salary_currency: string | null;
 	salary_period: string | null;
 	job_types: unknown;
-	work_location: unknown;
 	region: string | null;
 };
 
@@ -186,11 +145,10 @@ export function payFit(job: PostedPay, asks: Asks, rates: FxRates): PayFit | nul
 	if (inEuros == null || inEuros < low || inEuros > high) return null;
 
 	const kind = postedPayKind(period, canonicalJobTypes(job.job_types));
-	const context = jobContextFor(job);
 
 	if (kind === 'employed' && (period === 'month' || period === 'year')) {
 		const e = asks.employed;
-		const ask = e && askForJob('employed', e, asks.adjustments, context);
+		const ask = e && askForJob(e, job.region);
 		if (!e || !ask) return null;
 		const offered = convertCurrency(grossPayPerYear(e, top, period), currency, ask.currency, rates);
 		const wanted = grossPayPerYear(e, ask.amount, e.period);
@@ -200,7 +158,7 @@ export function payFit(job: PostedPay, asks: Asks, rates: FxRates): PayFit | nul
 
 	if (kind === 'freelance' && period !== 'year') {
 		const f = asks.freelance;
-		const ask = f && askForJob('freelance', f, asks.adjustments, context);
+		const ask = f && askForJob(f, job.region);
 		if (!f || !ask) return null;
 		const offered = convertCurrency(top * unitsPerYear(f, period), currency, ask.currency, rates);
 		const wanted = ask.amount * unitsPerYear(f, f.unit);

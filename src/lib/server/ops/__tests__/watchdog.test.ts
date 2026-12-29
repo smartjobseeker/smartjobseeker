@@ -52,6 +52,32 @@ describe('evaluateSignals', () => {
 		expect(evaluateSignals(s, t, now).map((a) => a.key)).toEqual(['job-failing:ATS sweep']);
 	});
 
+	it('tells about a site that keeps missing a filter, once per site', () => {
+		const miss = (selection: string, inARow: number, over = {}) => ({
+			platformId: 9,
+			platformName: 'Acme Jobs',
+			published: true,
+			selection,
+			runs: inARow,
+			missed: inARow,
+			inARow,
+			lastAt: new Date(),
+			...over
+		});
+		const s = quiet();
+		s.filterMisses = [
+			miss('work_location=remote', 3),
+			miss('work_location=hybrid', 4),
+			miss('time_posted=past_week', 2),
+			miss('work_location=remote', 5, { platformId: 10, published: false })
+		];
+		const alerts = evaluateSignals(s, t);
+		expect(alerts.map((a) => a.key)).toEqual(['filters-missed:9']);
+		expect(alerts[0].detail).toContain('Remote');
+		expect(alerts[0].detail).toContain('last 4 runs');
+		expect(alerts[0].remindMs).toBeGreaterThan(REMIND_MS);
+	});
+
 	it('fires nothing on a quiet system', () => {
 		expect(keys(quiet())).toEqual([]);
 	});

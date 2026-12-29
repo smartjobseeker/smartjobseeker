@@ -1,18 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
 	acceptedStages,
+	appendRound,
 	canEndUnsent,
+	changedRound,
 	currentRoundIndex,
 	describeNextStep,
+	endingsFrom,
 	finishedStatuses,
 	formatRoundWhen,
-	getQuickStatusActions,
-	getStepperPhase,
+	inviteToRound,
 	isComparedStatus,
 	isFinishedStatus,
+	markCurrentRound,
 	nextStep,
 	parseRounds,
 	roundKindValues,
+	roundName,
 	roundState,
 	sameRounds,
 	stageLabel,
@@ -29,92 +33,34 @@ function round(over: Partial<InterviewRound> = {}): InterviewRound {
 	return { kind: null, date: null, time: null, with: null, ...over };
 }
 
-// The vocabulary is advisory for a person (the editor offers "Custom…") but the
-// assistant is held to it: `update_application_status` refuses a stage these
-// tables do not list. So anything the APP itself writes into the column has to
-// be in them, or the app can reach a state its own capability would have
-// rejected, and an undo of that state fails validation.
-describe('the quick status actions', () => {
-	const everyQuickAction = statusOptions.flatMap(({ value }) =>
-		[null, ...stepsFor(value)].flatMap((step) =>
-			getQuickStatusActions(value, step).map((quick) => ({ from: `${value}/${step}`, quick }))
-		)
-	);
-
-	it('cover something, since an empty sweep would pass every assertion below', () => {
-		expect(everyQuickAction.length).toBeGreaterThan(0);
-	});
-
-	it('write a stage the status actually has', () => {
-		for (const { from, quick } of everyQuickAction) {
-			if (quick.step === null) continue;
-			expect(stepsFor(quick.status), `${from} → ${quick.label}`).toContain(quick.step);
-		}
-	});
-
-	it('leave the stage off interviewing, whose position is its round, and off every ending but accepted', () => {
-		for (const { from, quick } of everyQuickAction) {
-			const phase = getStepperPhase(quick.status);
-			if (phase !== 'interviewing' && (phase !== 'result' || quick.status === 'accepted')) continue;
-			expect(quick.step, `${from} → ${quick.label}`).toBeNull();
-		}
-	});
-
-	it('move a job they have taken along: started, ended, and started again from ended', () => {
-		const moves = (step: string | null) =>
-			getQuickStatusActions('accepted', step).map((q) => [q.label, q.step]);
-		expect(moves(null)).toEqual([
-			['Started', acceptedStages.started],
-			['Ended', acceptedStages.ended]
-		]);
-		expect(moves(acceptedStages.signed)).toEqual(moves(null));
-		expect(moves(acceptedStages.started)).toEqual([['Ended', acceptedStages.ended]]);
-		expect(moves(acceptedStages.ended)).toEqual([['Started again', acceptedStages.started]]);
-		// Nothing moves after the other endings.
-		for (const status of ['rejected', 'withdrawn', 'position_closed']) {
-			expect(getQuickStatusActions(status, null), status).toEqual([]);
-		}
-	});
-
-	it('open the editor for a new round rather than posting a blank one', () => {
-		// A round is worth its date and kind. Every way into interviewing from the
-		// quick row, and every way to the next round, goes through the editor.
-		for (const { from, quick } of everyQuickAction) {
-			if (quick.status !== 'interviewing') continue;
-			expect(quick.addsRound, `${from} → ${quick.label}`).toBe(true);
-		}
-		expect(getQuickStatusActions('applying', 'Applied').map((q) => q.label)).toContain(
-			'Invited to interview'
-		);
-		expect(getQuickStatusActions('interviewing', null).map((q) => q.label)).toContain('Next round');
-	});
-
-	it('let the applicant stop it at every phase before it ends', () => {
+describe('endingsFrom', () => {
+	it('lets the applicant stop it, and the employer say no, at every point before it ends', () => {
 		// Discontinued is how one is set aside: there is no separate archive.
 		for (const [status, step] of [
-			['applying', null],
+			['draft', null],
 			['applying', 'Applied'],
 			['interviewing', null],
 			['negotiating', 'Offer received']
 		] as const) {
-			expect(
-				getQuickStatusActions(status, step).some((q) => q.status === 'withdrawn'),
-				`${status}/${step}`
-			).toBe(true);
+			expect(endingsFrom(status, step), status).toEqual(
+				expect.arrayContaining(['withdrawn', 'rejected'])
+			);
 		}
 	});
 
-	it('offer a closed position only before the application went out', () => {
+	it('offers a closed position only before the application went out', () => {
 		// A posting gone before they applied is how this usually ends. One taken
 		// down after ends nothing: employers keep going through what they have.
-		const closes = (step: string | null) =>
-			getQuickStatusActions('applying', step).some((q) => q.status === 'position_closed');
-		expect(closes(null)).toBe(true);
-		expect(closes('Preparing')).toBe(true);
-		expect(closes('Applied')).toBe(false);
-		expect(
-			getQuickStatusActions('interviewing', null).some((q) => q.status === 'position_closed')
-		).toBe(false);
+		const closes = (status: string, step: string | null) =>
+			endingsFrom(status, step).includes('position_closed');
+		expect(closes('applying', null)).toBe(true);
+		expect(closes('applying', 'Preparing')).toBe(true);
+		expect(closes('applying', 'Applied')).toBe(false);
+		expect(closes('interviewing', null)).toBe(false);
+	});
+
+	it('has none for one that is over', () => {
+		for (const status of finishedStatuses) expect(endingsFrom(status, null), status).toEqual([]);
 	});
 });
 
@@ -267,7 +213,7 @@ describe('nextStep', () => {
 	it('asks you to book a round you were invited to', () => {
 		const rounds = [round({ kind: 'Intro', date: '2026-09-20' }), round({ kind: 'Technical' })];
 		expect(nextStep({ status: 'interviewing', interview_rounds: rounds }, TODAY)).toMatchObject({
-			label: 'Schedule round 2',
+			label: 'Schedule technical interview',
 			waiting: false
 		});
 		expect(nextStep({ status: 'interviewing', interview_rounds: [] }, TODAY)?.label).toBe(
@@ -347,6 +293,135 @@ describe('parseRounds', () => {
 	});
 });
 
+describe('rounds planned ahead', () => {
+	const intro = round({ kind: 'Intro' });
+	const technical = round({ kind: 'Technical' });
+	const team = round({ kind: 'Team' });
+	const planned = [{ ...intro, current: true as const }, technical, team];
+
+	it('stay ahead of the round marked as the current one', () => {
+		expect(currentRoundIndex(planned, TODAY)).toBe(0);
+		expect(planned.map((_, i) => roundState(planned, i, TODAY))).toEqual([
+			'unscheduled',
+			'unscheduled',
+			'unscheduled'
+		]);
+		const later = markCurrentRound(planned, 1);
+		expect(currentRoundIndex(later, TODAY)).toBe(1);
+		expect(roundState(later, 0, TODAY)).toBe('done');
+		expect(later.filter((r) => r.current)).toHaveLength(1);
+	});
+
+	it('wait for a result once the current one is done, until the next is booked', () => {
+		const done = [{ ...planned[0], done: true as const }, technical, team];
+		const app = (interview_rounds: InterviewRound[]) => ({
+			status: 'interviewing',
+			interview_rounds
+		});
+		expect(nextStep(app(done), TODAY)).toMatchObject({ label: 'Awaiting result', waiting: true });
+		const booked = [done[0], { ...technical, date: '2026-10-08' }, team];
+		expect(currentRoundIndex(booked, TODAY)).toBe(1);
+		// The day after, it waits for that one, not for the team round nobody booked.
+		expect(currentRoundIndex(booked, '2026-10-09')).toBe(1);
+		expect(nextStep(app(booked), '2026-10-09')?.label).toBe('Awaiting result');
+	});
+
+	it('are added behind a round still to come, and are the next thing behind one that is done', () => {
+		expect(currentRoundIndex(appendRound([intro], technical, { on: TODAY }), TODAY)).toBe(0);
+		const past = { ...intro, date: '2026-09-20' };
+		expect(appendRound([past], technical, { on: TODAY })).toEqual([past, technical]);
+		expect(currentRoundIndex([past, technical], TODAY)).toBe(1);
+		expect(appendRound([intro], technical, { movesOn: true, on: TODAY })).toEqual([
+			intro,
+			technical
+		]);
+	});
+
+	it('do not become the current round when its day has passed', () => {
+		const booked = { ...intro, date: '2026-10-08' };
+		const rounds = appendRound([booked], technical, { on: TODAY });
+		expect(currentRoundIndex(rounds, TODAY)).toBe(0);
+		expect(currentRoundIndex(rounds, '2026-10-09')).toBe(0);
+		expect(nextStep({ status: 'interviewing', interview_rounds: rounds }, '2026-10-09')).toEqual(
+			expect.objectContaining({ label: 'Awaiting result', waiting: true })
+		);
+	});
+
+	it('do not move them on when one more is planned behind those', () => {
+		const done = [{ ...intro, current: true as const, done: true as const }, technical];
+		expect(currentRoundIndex(appendRound(done, team, { on: TODAY }), TODAY)).toBe(0);
+	});
+
+	it('are what an invitation fills in, and a new round is added only without one', () => {
+		const at = (rounds: InterviewRound[]) => currentRoundIndex(rounds, TODAY);
+		const said = { kind: 'Technical', date: '2026-10-08' };
+
+		const invited = inviteToRound(planned, said, TODAY);
+		expect(invited.map((r) => [r.kind, r.date])).toEqual([
+			['Intro', null],
+			['Technical', '2026-10-08'],
+			['Team', null]
+		]);
+		expect(at(invited)).toBe(1);
+
+		// The one of the kind they named, or else the nearest.
+		expect(at(inviteToRound(planned, { kind: 'Team' }, TODAY))).toBe(2);
+		expect(inviteToRound(planned, { kind: 'Case' }, TODAY).map((r) => r.kind)).toEqual([
+			'Intro',
+			'Case',
+			'Team'
+		]);
+
+		// Invited to the next one while this one is still to come.
+		const booked = [{ ...planned[0], date: '2026-10-05' }, technical];
+		expect(at(inviteToRound(booked, said, TODAY))).toBe(0);
+
+		expect(inviteToRound([intro], said, TODAY)).toHaveLength(2);
+		expect(inviteToRound([], said, TODAY)).toEqual([round(said)]);
+	});
+
+	it('keep the marker through the gate, on one round only', () => {
+		expect(parseRounds([planned[0], { ...technical, current: true, done: true }])).toEqual({
+			ok: true,
+			rounds: [planned[0], { ...technical, done: true }]
+		});
+		expect(sameRounds(planned, markCurrentRound(planned, 1))).toBe(false);
+	});
+});
+
+describe('changedRound', () => {
+	const done = round({ date: '2026-09-20', done: true });
+
+	it('is not done any more when it gets another day from today on', () => {
+		expect(changedRound(done, { ...done, date: '2026-10-08' }, TODAY)).toEqual(
+			round({ date: '2026-10-08' })
+		);
+	});
+
+	it('stays done when its day is only put right, or is left as it was', () => {
+		expect(changedRound(done, { ...done, date: '2026-09-21' }, TODAY).done).toBe(true);
+		const early = round({ date: '2026-10-08' });
+		expect(changedRound(early, { ...early, done: true }, TODAY).done).toBe(true);
+	});
+});
+
+describe('roundName', () => {
+	it('is the kind in full, their own words, or the number when nobody said', () => {
+		const rounds = [
+			round({ kind: 'Technical' }),
+			round({ kind: 'Coffee with Robin' }),
+			round(),
+			round({ kind: 'Technical' })
+		];
+		expect(rounds.map((_, i) => roundName(rounds, i))).toEqual([
+			'Technical interview',
+			'Coffee with Robin',
+			'Round 3',
+			'Technical interview 2'
+		]);
+	});
+});
+
 describe('sameRounds', () => {
 	it('compares field by field, whatever order the keys came back in', () => {
 		// jsonb hands keys back in its own order, not the order they were written.
@@ -368,12 +443,24 @@ describe('formatRoundWhen and describeNextStep', () => {
 		expect(formatRoundWhen(null, '15:30')).toBe('');
 	});
 
-	it('put the booking after the label, and leave a label without one alone', () => {
-		const booked = { label: 'Scheduled', waiting: false, date: '2026-10-08', time: '15:30' };
-		expect(describeNextStep(booked)).toBe('Scheduled for Thu, Oct 8, 15:30');
-		expect(
-			describeNextStep({ label: 'Awaiting result', waiting: true, date: null, time: null })
-		).toBe('Awaiting result');
+	it('say whose move it is, and which round is booked', () => {
+		expect(describeNextStep({ status: 'applying', status_step: 'Preparing' }, TODAY)).toEqual({
+			lead: 'Now',
+			text: 'Send application'
+		});
+		expect(describeNextStep({ status: 'applying', status_step: 'Applied' }, TODAY)).toEqual({
+			lead: null,
+			text: 'Awaiting response'
+		});
+		const interview_rounds = [
+			round({ date: '2026-09-20' }),
+			round({ date: '2026-10-08', time: '15:30' })
+		];
+		expect(describeNextStep({ status: 'interviewing', interview_rounds }, TODAY)).toEqual({
+			lead: null,
+			text: 'Scheduled for Thu, Oct 8, 15:30'
+		});
+		expect(describeNextStep({ status: 'rejected' }, TODAY)).toBeNull();
 	});
 });
 

@@ -3,6 +3,7 @@
  * Used for CV/resume parsing and profile creation
  */
 
+import type { OtherProfile } from '#lib/other-profiles.ts';
 import type { WorkMode } from '#lib/work-mode.ts';
 
 /**
@@ -18,7 +19,7 @@ export interface ResumeBasics {
 	website?: string;
 	linkedin?: string;
 	github?: string;
-	stackoverflow?: string;
+	otherProfiles?: OtherProfile[];
 	headline?: string;
 	subtitle?: string;
 	coreStack?: string;

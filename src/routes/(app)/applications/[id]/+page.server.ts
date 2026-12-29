@@ -1,9 +1,9 @@
-import type { Actions } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
-import { pruneUnlinkedPeople } from '#lib/server/applications/people.ts';
-import { application_records, applications } from '#lib/server/db/schema.ts';
+import { deleteApplication } from '#lib/server/applications/delete.ts';
+import { application_records, applications, job_matches } from '#lib/server/db/schema.ts';
 import {
 	applicationStatusError,
 	entryStage,
@@ -21,6 +21,8 @@ import { snoozeError } from '#lib/application-snooze.ts';
 import { clampRecordTitle, deriveRecordTitle, today } from '#lib/application-records.ts';
 import { deriveRecordMetadata } from '#lib/server/ai-chat/record-derivation.ts';
 import { summarizeApplication } from '#lib/server/ai-chat/application-summary.ts';
+import { isStaffViewer } from '#lib/server/auth/guards.ts';
+import { canEditJobContent } from '#lib/server/jobs/edit-job.ts';
 import { getSelectedProfileId } from '../../profile/utils';
 
 /**
@@ -60,6 +62,23 @@ async function addNoteEntry(
 	});
 	await summarizeApplication(app.id, profileId);
 }
+
+/** What the job card says beyond the job itself: the skills you have, and whether its text can be added. */
+export const load: PageServerLoad = async ({ parent, locals }) => {
+	const { application, profileId } = await parent();
+	const job = application.job;
+	if (!job) return { matchedSkills: null, canEditJob: false };
+
+	const [match, canEditJob] = await Promise.all([
+		db.query.job_matches.findFirst({
+			where: and(eq(job_matches.job_id, job.id), eq(job_matches.profile_id, profileId)),
+			columns: { matched_skills: true }
+		}),
+		canEditJobContent(job.id, profileId, job.created_manually, isStaffViewer(locals))
+	]);
+
+	return { matchedSkills: match?.matched_skills ?? null, canEditJob };
+};
 
 export const actions: Actions = {
 	updateStatus: async ({ request, locals, cookies, params }) => {
@@ -237,14 +256,9 @@ export const actions: Actions = {
 		const appId = parseInt(params.id);
 		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
 
-		const existing = await db.query.applications.findFirst({
-			where: and(eq(applications.id, appId), eq(applications.profile_id, profileId))
-		});
-		if (!existing) return fail(404, { error: 'Application not found' });
-
-		await db.delete(applications).where(eq(applications.id, appId));
-		// The people who were on it alone go with it (applications/people.ts).
-		await pruneUnlinkedPeople(profileId);
+		if (!(await deleteApplication(appId, profileId))) {
+			return fail(404, { error: 'Application not found' });
+		}
 
 		redirect(303, '/applications/active');
 	}

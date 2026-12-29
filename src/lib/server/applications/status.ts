@@ -198,14 +198,21 @@ export function settleStatusChange(
 	return { status: next.status, step, rounds };
 }
 
+/** The rounds without the ones only planned: past the one they are at, and undated. */
+function happened(rounds: InterviewRound[]): InterviewRound[] {
+	const at = currentRoundIndex(rounds, today());
+	return rounds.filter((round, i) => i <= at || round.date);
+}
+
 /**
  * Whether two states differ in anything the timeline records: the status, the
  * stage, or a round's kind, date or time. Who a round is with is detail kept on
- * the round, and correcting a name is not an event.
+ * the round, and correcting a name is not an event. Neither is planning a round
+ * ahead of the one they are at: it becomes one when it is booked or reached.
  */
 export function isLoggedChange(a: SettledStatus, b: SettledStatus): boolean {
 	const shape = (rounds: InterviewRound[]) =>
-		JSON.stringify(rounds.map((r) => [r.kind, r.date, r.time]));
+		JSON.stringify(happened(rounds).map((r) => [r.kind, r.date, r.time]));
 	return a.status !== b.status || a.step !== b.step || shape(a.rounds) !== shape(b.rounds);
 }
 
@@ -220,10 +227,10 @@ export function isLoggedChange(a: SettledStatus, b: SettledStatus): boolean {
  */
 function timelineEntry(state: SettledStatus): { step: string | null; date: string | null } {
 	if (getStepperPhase(state.status) !== 'interviewing') return { step: state.step, date: null };
-	const last = state.rounds.length - 1;
-	return last === -1
-		? { step: null, date: null }
-		: { step: roundLabel(state.rounds[last], last), date: state.rounds[last].date };
+	const latest = happened(state.rounds).at(-1);
+	return latest
+		? { step: roundLabel(latest, state.rounds.indexOf(latest)), date: latest.date }
+		: { step: null, date: null };
 }
 
 /**

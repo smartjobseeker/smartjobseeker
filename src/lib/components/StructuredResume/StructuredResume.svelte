@@ -1,13 +1,19 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faEnvelope, faGlobe, faLocationDot, faPhone } from '@fortawesome/free-solid-svg-icons';
+	import {
+		faEnvelope,
+		faGlobe,
+		faLink,
+		faLocationDot,
+		faPhone
+	} from '@fortawesome/free-solid-svg-icons';
 	import { faGithub, faLinkedin } from '@fortawesome/free-brands-svg-icons';
 	import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 	import { formatCertificateYears, formatDateRangeCompact } from '#lib/tools/date-utils.ts';
 	import { createProfileFilter } from '../ProfileDisplay/profile-filter';
 	import type { VersionObj } from '../ProfileDisplay/profile-filter';
-	import { isContactHidden } from '#lib/resume-contact-fields.ts';
+	import { isContactHidden, printedOtherProfiles } from '#lib/resume-contact-fields.ts';
 	import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 	import { assetUrl, documentSections, type ResumeTemplateConfig } from '#lib/resume-templates.ts';
 	import { templateColour, templateFont } from '#lib/presentation-templates.ts';
@@ -77,6 +83,8 @@
 		personal_website: string | null;
 		linkedin_profile: string | null;
 		github_profile: string | null;
+		/** jsonb, read through `printedOtherProfiles`. */
+		other_profiles?: unknown;
 		summary: string | null;
 		work_experiences: WorkExperience[];
 		educations: Education[];
@@ -216,7 +224,12 @@
 				key: 'linkedin',
 				text: contactText('linkedin', profile.linkedin_profile)
 			},
-			{ icon: 'github', key: 'github', text: contactText('github', profile.github_profile) }
+			{ icon: 'github', key: 'github', text: contactText('github', profile.github_profile) },
+			...printedOtherProfiles(profile.other_profiles, toggles).map(({ id, url }) => ({
+				icon: 'link',
+				key: `other:${id}`,
+				text: url
+			}))
 		].filter((c) => !!c.text && !isContactHidden(c.key, toggles))
 	);
 
@@ -239,7 +252,8 @@
 			pin: faLocationDot,
 			globe: faGlobe,
 			linkedin: faLinkedin,
-			github: faGithub
+			github: faGithub,
+			link: faLink
 		} as Record<string, IconDefinition>
 	)[name]}
 	{#if def}<FontAwesomeIcon icon={def} />{/if}
@@ -305,7 +319,7 @@
 							{#if contacts.length > 0}
 								<div class="block">
 									<h2>{templateLabel('contactDetails', locale)}</h2>
-									{#each contacts as c (c.icon)}
+									{#each contacts as c (c.key)}
 										<div class="contact-row">
 											<span class="ci">{@render icon(c.icon)}</span>
 											<span>{c.text}</span>

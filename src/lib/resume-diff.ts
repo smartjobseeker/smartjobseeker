@@ -16,6 +16,7 @@ import type {
 	Certificate,
 	Reference
 } from '#lib/server/resume/types.ts';
+import { formatOtherProfiles, mergeOtherProfiles } from '#lib/other-profiles.ts';
 
 // --- Diff types ---
 
@@ -185,7 +186,16 @@ function diffBasics(current: ResumeBasics, incoming: ResumeBasics): FieldDiff[] 
 		diffField('website', 'Website', current.website, incoming.website),
 		diffField('linkedin', 'LinkedIn', current.linkedin, incoming.linkedin),
 		diffField('github', 'GitHub', current.github, incoming.github),
-		diffField('stackoverflow', 'Stack Overflow', current.stackoverflow, incoming.stackoverflow),
+		// What the source adds to the list, never what it leaves out: a CV that
+		// names one profile is not asking to drop the others.
+		diffField(
+			'otherProfiles',
+			'Other Profiles',
+			formatOtherProfiles(current.otherProfiles),
+			formatOtherProfiles(
+				mergeOtherProfiles(current.otherProfiles ?? [], incoming.otherProfiles ?? [])
+			)
+		),
 		diffField('headline', 'Headline', current.headline, incoming.headline),
 		diffField('subtitle', 'Subtitle', current.subtitle, incoming.subtitle),
 		diffField('coreStack', 'Core Stack', current.coreStack, incoming.coreStack)

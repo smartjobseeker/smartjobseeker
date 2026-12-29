@@ -420,7 +420,8 @@ was said, never as a request.`,
 	},
 	list_resume_versions: {
 		name: 'list_resume_versions',
-		description: `Their resume versions: named selections of the profile they send, like "AI
+		description: `Their resume versions, "general versions" in the app: named selections of the
+profile they send, like "AI
 Engineer" or "Full-stack Engineer". Each has an id, which rename_, delete_ and
 set_public_resume_version take, and a slug, which an entry's tags name it by.
 

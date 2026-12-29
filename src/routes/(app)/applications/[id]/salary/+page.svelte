@@ -24,15 +24,13 @@
 	import {
 		askForJob,
 		modesForJobTypes,
-		type AppliedAdjustment,
 		type EmployedSettings,
 		type FreelanceSettings,
 		type JobAsk,
-		type JobContext,
 		type SalaryMode
 	} from '#lib/salary/settings.ts';
 	import { grossPayPerYear, rateAsSalary, salaryAsRate } from '#lib/salary/take-home.ts';
-	import { canonicalJobTypes, jobContextFor, postedPayKind } from '#lib/salary/pay-fit.ts';
+	import { canonicalJobTypes, postedPayKind } from '#lib/salary/pay-fit.ts';
 	import { isSalarySingleValue } from '#lib/format.ts';
 	import { REGIONS, buildDisplayMap } from '#lib/data/job-taxonomy.ts';
 
@@ -62,24 +60,6 @@
 		{ value: 'week', label: 'Week' },
 		{ value: 'month', label: 'Month' },
 		{ value: 'year', label: 'Year' }
-	];
-
-	const adjustmentLabels: Record<string, string> = {
-		part_time: 'Part-time',
-		internship: 'Internship',
-		remote: 'Remote',
-		hybrid: 'Hybrid',
-		onsite: 'On-site',
-		startup: 'Startup',
-		corporate: 'Corporate',
-		agency: 'Agency or consultancy',
-		consultancy: 'Consultancy'
-	};
-
-	const companyTypes = [
-		{ value: 'startup', label: 'Startup' },
-		{ value: 'corporate', label: 'Corporate' },
-		{ value: 'agency', label: 'Agency or consultancy' }
 	];
 
 	function getPeriodLabel(period: string | null | undefined): string {
@@ -116,25 +96,6 @@
 	const jobTypes = $derived(canonicalJobTypes(job?.job_types));
 	/** Which asks this job is priced in, most likely first. */
 	const modes = $derived(modesForJobTypes(jobTypes));
-
-	/** Postings rarely say what kind of company it is, so they say it here, for this page only. */
-	let companyType = $state('');
-	const hasCompanyAdjustments = $derived(
-		Object.keys(data.adjustments.company_type ?? {}).length > 0
-	);
-
-	// Read the way the job list's pay check reads it (lib/salary/pay-fit.ts), so a
-	// job this tab prices at your ask is not one the list hides as below it.
-	const jobContext = $derived<JobContext>(
-		jobContextFor(
-			{
-				job_types: job?.job_types,
-				work_location: job?.work_location,
-				region: job?.region
-			},
-			companyType
-		)
-	);
 
 	type AskOption = { period: SalaryPeriod; label: string; amount: number };
 	type Suggestion = {
@@ -207,7 +168,7 @@
 		const out: Suggestion[] = [];
 		for (const mode of modes) {
 			if (mode === 'employed' && data.employed?.amount != null) {
-				const ask = askForJob('employed', data.employed, data.adjustments, jobContext);
+				const ask = askForJob(data.employed, job?.region);
 				if (ask) {
 					out.push({
 						mode,
@@ -219,7 +180,7 @@
 				}
 			}
 			if (mode === 'freelance' && data.freelance?.amount != null) {
-				const ask = askForJob('freelance', data.freelance, data.adjustments, jobContext);
+				const ask = askForJob(data.freelance, job?.region);
 				if (ask) {
 					out.push({
 						mode,
@@ -233,11 +194,6 @@
 		}
 		return out;
 	});
-
-	const describeAdjustments = (applied: AppliedAdjustment[]) =>
-		applied
-			.map((a) => `${adjustmentLabels[a.option] ?? a.option} ${a.pct > 0 ? '+' : ''}${a.pct}%`)
-			.join(', ');
 
 	// Apply suggested rate to the salary form
 	function useSuggested(option: AskOption, currency: string) {
@@ -310,23 +266,6 @@
 		);
 	});
 </script>
-
-{#snippet companyPicker()}
-	{#if hasCompanyAdjustments}
-		<label class="flex items-center gap-2 text-xs text-[var(--dash-text-secondary)]">
-			Company type
-			<select
-				bind:value={companyType}
-				class="rounded-md border border-[var(--dash-border-input)] bg-[var(--dash-card)] px-2 py-1 text-xs text-[var(--dash-text)] focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-			>
-				<option value="">Not set</option>
-				{#each companyTypes as type (type.value)}
-					<option value={type.value}>{type.label}</option>
-				{/each}
-			</select>
-		</label>
-	{/if}
-{/snippet}
 
 <div class="space-y-6">
 	{#if form?.error}
@@ -517,7 +456,6 @@
 						{#if suggestions.length > 0}
 							<div class="space-y-2 border-t border-[var(--dash-border)] pt-3">
 								<p class="text-xs text-[var(--dash-text-muted)]">Use what Salary Prep works out:</p>
-								{@render companyPicker()}
 								{#each suggestions as suggestion (suggestion.mode)}
 									<div class="flex flex-wrap items-center gap-2">
 										<span class="w-36 text-xs text-[var(--dash-text-secondary)]">
@@ -592,7 +530,6 @@
 								enter your own
 							</button>.
 						</p>
-						{@render companyPicker()}
 						{#each suggestions as suggestion (suggestion.mode)}
 							<div>
 								<p
@@ -601,9 +538,7 @@
 									{suggestion.title}
 								</p>
 								<p class="mt-0.5 mb-2 text-xs text-[var(--dash-text-muted)]">
-									{suggestion.base}{#if suggestion.ask.applied.length > 0}, adjusted: {describeAdjustments(
-											suggestion.ask.applied
-										)}{/if}.
+									{suggestion.base}.
 								</p>
 								<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
 									{#each suggestion.options as option (option.period)}

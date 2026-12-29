@@ -28,8 +28,10 @@ branches off `main` and opens a PR against it.
 - After any other PR lands on `main` (a contributor's, Dependabot's), bring it
   into `dev`: `git fetch && git merge origin/main`.
 - Never rebase or force-push `dev`.
-- Push `dev` after each finished feature or fix, wait for its CI run, and fix
-  what fails first.
+- Push `dev` after each finished feature or fix; small related fixes can go
+  together in one push. Watch its CI run in the background and carry on working.
+  If it fails, fixing it comes before anything else. Don't call the work
+  CI-checked until the run is green.
 
 ## Conventions
 

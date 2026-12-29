@@ -36,8 +36,9 @@ export function holdsNothing(app: DeletableApplication): boolean {
 	);
 }
 
+/** For one that holds something, or where what it holds isn't known. */
+export const DELETE_WARNING = "Its letters, answers and activity go with it. This can't be undone.";
+
 export function deleteApplicationMessage(app: DeletableApplication): string {
-	return holdsNothing(app)
-		? 'Nothing has been added to it yet.'
-		: "Its letters, answers and activity go with it. This can't be undone.";
+	return holdsNothing(app) ? 'Nothing has been added to it yet.' : DELETE_WARNING;
 }

@@ -1,28 +1,30 @@
 <script lang="ts">
 	/**
 	 * Salary Prep: a salary ask and a freelance rate, each in its own unit with
-	 * its own assumptions, and what one is worth as the other. See
+	 * its own assumptions, and what it leaves a month. See
 	 * lib/salary/settings.ts for why they are two asks and not one hourly rate.
 	 */
 	import { untrack } from 'svelte';
 	import type { PageData } from './$types';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faBuilding, faLaptop, faMoneyBillWave } from '@fortawesome/free-solid-svg-icons';
+	import {
+		faBuilding,
+		faCircleQuestion,
+		faLaptop,
+		faMoneyBillWave
+	} from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../components/Card.svelte';
 	import SectionHeader from '../../profile/components/SectionHeader.svelte';
 	import { resolve } from '$app/paths';
 	import { autoSaveField, type AutoSaveField } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import {
-		normalizeAdjustments,
 		normalizeEmployed,
 		normalizeFreelance,
 		type EmployedSettings,
 		type FreelanceSettings
 	} from '#lib/salary/settings.ts';
-	import AdjustmentsCard from './components/AdjustmentsCard.svelte';
-	import Comparison from './components/Comparison.svelte';
 	import EmployedPane from './components/EmployedPane.svelte';
 	import FreelancePane from './components/FreelancePane.svelte';
 
@@ -45,7 +47,6 @@
 	// that kind of work. The other one waits behind a button.
 	let employedOn = $state(loaded.employed != null || loaded.wanted.employed);
 	let freelanceOn = $state(loaded.freelance != null || loaded.wanted.freelance);
-	let adjustments = $state(loaded.adjustments);
 
 	async function postAction(action: string, settings: string) {
 		const formData = new FormData();
@@ -104,16 +105,6 @@
 		}
 	);
 	$effect(() => freelanceField.set(freelanceOn ? JSON.stringify(freelance) : 'null'));
-
-	const adjustmentsField = askField(
-		'saveAdjustments',
-		JSON.stringify(loaded.adjustments),
-		(saved) => {
-			if (saved !== JSON.stringify(adjustments))
-				adjustments = normalizeAdjustments(JSON.parse(saved));
-		}
-	);
-	$effect(() => adjustmentsField.set(JSON.stringify(adjustments)));
 </script>
 
 <svelte:head>
@@ -152,21 +143,19 @@
 	use:armOn={() => {
 		employedField.arm();
 		freelanceField.arm();
-		adjustmentsField.arm();
 	}}
 >
-	<SectionHeader title="Salary Prep" icon={faMoneyBillWave} />
-
-	<p class="text-sm text-[var(--dash-text-secondary)]">
-		Your salary ask and your freelance rate, and what each leaves you after tax and costs. Jobs and
-		applications compare their pay with these.
-		<a
-			href={resolve('/(site)/guide/[slug]', { slug: 'salary-prep' })}
-			class="text-[var(--dash-primary)] hover:underline"
-		>
-			Read the guide
-		</a>.
-	</p>
+	<SectionHeader title="Salary Prep" icon={faMoneyBillWave}>
+		{#snippet actions()}
+			<a
+				href={resolve('/(site)/guide/[slug]', { slug: 'salary-prep' })}
+				class="flex items-center gap-1.5 text-sm text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-primary)]"
+			>
+				<FontAwesomeIcon icon={faCircleQuestion} class="h-3.5 w-3.5" />
+				How it works
+			</a>
+		{/snippet}
+	</SectionHeader>
 
 	<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
 		{#if employedOn}
@@ -180,7 +169,7 @@
 			{@render addPane(
 				'Employed',
 				faBuilding,
-				'Your match settings look for freelance work only. Add a salary to see what a job would have to pay to match your rate.',
+				'Your match settings look for freelance work only. Add a salary to see what it leaves you a month.',
 				'Add a salary ask',
 				() => (employedOn = true),
 				employedField
@@ -198,22 +187,11 @@
 			{@render addPane(
 				'Freelance',
 				faLaptop,
-				'Your match settings look for employment only. Add a rate to see what freelancing would have to pay to match your salary.',
+				'Your match settings look for employment only. Add a rate to see what it leaves you a month.',
 				'Add a freelance rate',
 				() => (freelanceOn = true),
 				freelanceField
 			)}
 		{/if}
 	</div>
-
-	{#if employedOn && freelanceOn}
-		<Comparison {employed} {freelance} fxRates={data.fxRates} />
-	{/if}
-
-	<AdjustmentsCard
-		bind:adjustments
-		employed={employedOn ? employed : null}
-		freelance={freelanceOn ? freelance : null}
-		save={adjustmentsField}
-	/>
 </div>

@@ -47,6 +47,7 @@ import {
 } from '#lib/resume-template-labels.ts';
 import { externalHref } from '#lib/utils/external-href.ts';
 import { rolePlace } from '#lib/work-mode.ts';
+import { asOtherProfiles } from '#lib/other-profiles.ts';
 
 /** A link the document prints: its text, and where it goes when it can go somewhere. */
 export interface CompleteLink {
@@ -122,9 +123,8 @@ export interface CompleteProfileTree {
 	personal_website?: Text;
 	linkedin_profile?: Text;
 	github_profile?: Text;
-	stackoverflow_profile?: Text;
-	npm_profile?: Text;
-	pypi_profile?: Text;
+	/** jsonb, read through `asOtherProfiles`. */
+	other_profiles?: unknown;
 	nationality?: Text;
 	work_experiences?: Array<{
 		name?: Text;
@@ -359,9 +359,7 @@ export function completeProfileDocument(
 		...link(t('contactWebsite'), profile.personal_website),
 		...link('LinkedIn', profile.linkedin_profile),
 		...link('GitHub', profile.github_profile),
-		...link('Stack Overflow', profile.stackoverflow_profile),
-		...link('npm', profile.npm_profile),
-		...link('PyPI', profile.pypi_profile)
+		...asOtherProfiles(profile.other_profiles).flatMap(({ name, url }) => link(name, url))
 	];
 
 	/**

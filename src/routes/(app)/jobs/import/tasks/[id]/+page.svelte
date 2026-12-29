@@ -6,6 +6,7 @@
 	import AuthBlockNotice from '../../components/AuthBlockNotice.svelte';
 	import { computeImportTaskBlockers } from '#lib/import-tasks/readiness.ts';
 	import {
+		blockNoticeNeeded,
 		signInStateOn,
 		signInStep,
 		signInStepCopy,
@@ -276,6 +277,19 @@
 			: null
 	);
 	const runUnderWay = $derived(control.browserLive || control.isQueued);
+	const showBlockNotice = $derived(
+		!control.isStarting &&
+			!runUnderWay &&
+			blockNoticeNeeded({
+				kind: searchTask.auth_block_kind,
+				switchedOff: !!searchTask.auto_disabled_at,
+				checking: isTunnelMode && !desktop.checked,
+				step: signInAsked,
+				stepHidden: blockers.length > 0 && !blockers.some((blocker) => blocker.key === 'device'),
+				deviceId: isTunnelMode ? deviceId : null,
+				found: data.signIns
+			})
+	);
 	// A run uses that browser and closes its pages, so the page is not open after it.
 	$effect(() => {
 		if (runUnderWay) signInOpenedOn = null;
@@ -386,7 +400,6 @@
 		signIn={runUnderWay ? null : signInAsked}
 		signInCopy={signInStepCopy({
 			platformName: searchTask.job_platform?.name,
-			hasRun: !!searchTask.last_run,
 			scheduled: !!searchTask.is_active && searchTask.schedule_interval_hours != null,
 			opened: signInOpened,
 			desktopApp: !!desktop.preferredDevice?.desktop
@@ -444,10 +457,10 @@
 				/>
 			</div>
 
-			{#if searchTask.auth_block_kind && !control.isStarting && !runUnderWay}
+			{#if showBlockNotice}
 				<!-- The status line above says "Failed — Platform login failed"; this
 				     says what to do about it, which is the part nobody can work out
-				     from the error. -->
+				     from the error. A sign-in alone is asked for at the top instead. -->
 				<AuthBlockNotice
 					kind={searchTask.auth_block_kind}
 					disabled={!!searchTask.auto_disabled_at}

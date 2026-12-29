@@ -150,8 +150,8 @@
 			/>
 			{#if sending.fromLibrary}
 				<span>
-					You're sending {sending.label}, a version from your library, and it prints your name.
-					Tailor a version for this job, or make {sending.label} anonymous in Resumes &amp; CVs.
+					You're sending {sending.label}, a general version, and it prints your name. Tailor a
+					version for this job, or make {sending.label} anonymous in Resumes &amp; CVs.
 				</span>
 			{:else}
 				<span>

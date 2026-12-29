@@ -4,8 +4,8 @@
  * moving, a run that has hung for three hours, every scheduled run failing on
  * our side, a matcher loop that stopped scoring, a nightly clean-up or account
  * erasure that failed and was only logged, the LLM bill heading for the
- * daily cap, or a provider refusing calls over its own bill. Those are what
- * this checks, every few minutes, from inside the worker.
+ * daily cap, a provider refusing calls over its own bill, or a job site whose
+ * search form keeps refusing a filter. Those are what this checks, every few minutes, from inside the worker.
  *
  * What it cannot see is itself: a dead worker, or a dead box, runs no
  * watchdog. That is /api/health's job, read by something outside (see
@@ -37,6 +37,8 @@ import { getMatchQueue } from '#lib/server/queue/match-queue.ts';
 import { matcherLastBeatAgeMs } from '#lib/server/job/matcher-state.ts';
 import { AUTH_SETUP_FAILURE_KINDS } from '#lib/import-tasks/failure-kinds.ts';
 import type { FailingJob } from '#lib/server/worker/periodic-jobs.ts';
+import { filterLabel } from '#lib/import-tasks/filter-outcome.ts';
+import { type FilterMiss, readFilterMisses } from '#lib/server/import-runs/filter-outcome.ts';
 import { sendOpsNotice, type OpsNotice } from './notify';
 
 /** How often the worker runs a check. */
@@ -44,6 +46,9 @@ export const WATCHDOG_INTERVAL_MS = 5 * 60_000;
 
 /** A still-firing alert is repeated this often. */
 export const REMIND_MS = 6 * 60 * 60_000;
+
+/** For what is worth fixing but breaks nothing meanwhile. */
+export const REMIND_SLOW_MS = 7 * 24 * 60 * 60_000;
 
 export interface QueueSignal {
 	name: string;
@@ -73,6 +78,8 @@ export interface Signals {
 	matcherBeatMin?: number | null;
 	/** The worker's recurring jobs whose latest cycle failed. */
 	failingJobs?: FailingJob[];
+	/** Filters the job sites' search forms would not take. */
+	filterMisses?: FilterMiss[];
 }
 
 export interface Thresholds {
@@ -86,9 +93,14 @@ export interface Thresholds {
 	providerRefusalWindowMin: number;
 	/** Optional so a caller's fixed set of thresholds keeps working; 15 when left out. */
 	matcherSilentMin?: number;
+	/** Runs in a row that miss a filter before anyone is told; 3 when left out. */
+	filterMissRuns?: number;
 }
 
 const DEFAULT_MATCHER_SILENT_MIN = 15;
+
+/** One miss is often a popup that opened late. */
+const DEFAULT_FILTER_MISS_RUNS = 3;
 
 /**
  * Queues that are filled in one go and worked off over hours. The nightly
@@ -129,7 +141,8 @@ export function thresholdsFromEnv(): Thresholds {
 		providerRefusalWindowMin: numberEnv('SJS_ALERT_PROVIDER_REFUSAL_WINDOW_MIN', 15),
 		// The loop beats before every profile and every job, so a quarter of an
 		// hour of silence is a loop that stopped, not one busy with a backlog.
-		matcherSilentMin: numberEnv('SJS_ALERT_MATCHER_SILENT_MIN', DEFAULT_MATCHER_SILENT_MIN)
+		matcherSilentMin: numberEnv('SJS_ALERT_MATCHER_SILENT_MIN', DEFAULT_MATCHER_SILENT_MIN),
+		filterMissRuns: numberEnv('SJS_ALERT_FILTER_MISS_RUNS', DEFAULT_FILTER_MISS_RUNS)
 	};
 }
 
@@ -143,6 +156,8 @@ export interface FiringAlert {
 	key: string;
 	summary: string;
 	detail: string;
+	/** How often to repeat it while it lasts; REMIND_MS when left out. */
+	remindMs?: number;
 }
 
 /** Failure kinds that are not ours to act on. */
@@ -224,6 +239,28 @@ export function evaluateSignals(
 			key: `job-failing:${job.name}`,
 			summary: `Background job failing: ${job.name}`,
 			detail: `Failing since ${new Date(job.since).toISOString()}: ${job.error}\n\nIt runs every ${job.intervalMs >= 60 * 60_000 ? `${Math.round(job.intervalMs / 3_600_000)} hours` : `${Math.round(job.intervalMs / 60_000)} minutes`}. The worker log has the full error. This clears once a run gets through.`
+		});
+	}
+
+	// Only the sites everyone is offered: one a user added is theirs, and its
+	// name has no place in an alert. One alert per site, whatever it misses.
+	const missRuns = t.filterMissRuns ?? DEFAULT_FILTER_MISS_RUNS;
+	const missesBySite = new Map<number, FilterMiss[]>();
+	for (const miss of s.filterMisses ?? []) {
+		if (!miss.published || miss.inARow < missRuns) continue;
+		missesBySite.set(miss.platformId, [...(missesBySite.get(miss.platformId) ?? []), miss]);
+	}
+	for (const [platformId, misses] of missesBySite) {
+		const site = misses[0].platformName;
+		alerts.push({
+			key: `filters-missed:${platformId}`,
+			summary: `Imports from ${site} keep missing a filter`,
+			detail:
+				misses
+					.map((m) => `${filterLabel(m.selection)}, missed by the last ${m.inARow} runs.`)
+					.join('\n') +
+				`\n\nFix it, or list it as not offered on the site's page under Admin, Job Platforms. Users see no warning for this.`,
+			remindMs: REMIND_SLOW_MS
 		});
 	}
 
@@ -335,10 +372,18 @@ export async function collectSignals(t: Thresholds, now: number = Date.now()): P
 		console.warn('[Ops] Could not read the matcher heartbeat:', err);
 	}
 
+	let filterMisses: FilterMiss[] | undefined;
+	try {
+		filterMisses = await readFilterMisses();
+	} catch (err) {
+		console.warn('[Ops] Could not read the missed filters:', err);
+	}
+
 	const stuckRow = stuck.rows[0];
 	return {
 		queues,
 		matcherBeatMin,
+		filterMisses,
 		stuckRuns: {
 			count: Number(stuckRow?.count ?? 0),
 			oldestMin: stuckRow?.oldest_min == null ? null : Number(stuckRow.oldest_min)
@@ -371,7 +416,7 @@ export class Watchdog {
 			if (!prev) {
 				this.active.set(alert.key, { alert, lastSentAt: now });
 				await this.notify({ subject: alert.summary, body: alert.detail });
-			} else if (now - prev.lastSentAt >= REMIND_MS) {
+			} else if (now - prev.lastSentAt >= (alert.remindMs ?? REMIND_MS)) {
 				this.active.set(alert.key, { alert, lastSentAt: now });
 				await this.notify({ subject: `Still: ${alert.summary}`, body: alert.detail });
 			} else {

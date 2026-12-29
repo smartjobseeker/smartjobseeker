@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
-	 * The offer to build a document for this job, and the way past it to one of
-	 * the applicant's own versions. The host page must expose `tailorVersion`.
+	 * The offer to build a document for this job. The host page must expose
+	 * `tailorVersion`.
 	 */
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -24,7 +24,13 @@
 	} = $props();
 
 	const { docType, docLabel, working, track } = $derived(choice);
-	const { baseSlug, baseName, baseWhy, showBasePicker, reachLabel } = $derived(base);
+	const { baseSlug, baseName, showBasePicker, reachLabel } = $derived(base);
+
+	/**
+	 * One template of their own is an exception to the standard one, not a choice
+	 * to make on every job, so the offer doesn't ask. The version picker does.
+	 */
+	const offeredTemplates = $derived(templates.length > 1 ? templates : []);
 </script>
 
 <!-- The offer. One button, and the base stated under it rather than
@@ -32,11 +38,6 @@
 <form method="POST" action="?/tailorVersion" use:enhance={track}>
 	<input type="hidden" name="doc_type" value={docType} />
 	<input type="hidden" name="base_slug" value={baseSlug} />
-	<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
-		Build a {docLabel} for this job: it picks what to <em>show</em> from everything on your profile —
-		which achievements, which side projects, and any skill this job requires that your document would
-		otherwise hide. It never rewrites your words.
-	</p>
 	{#if specWarning}
 		<!-- Before the button, not after the result: every pass below keys off
 	     the job's required skills, and with none it quietly does less and
@@ -47,7 +48,7 @@
 			{specWarning.message}
 		</p>
 	{/if}
-	<PresentationControls {choice} {templates} {availableLocales} />
+	<PresentationControls {choice} templates={offeredTemplates} {availableLocales} />
 	<button
 		type="submit"
 		disabled={working}
@@ -62,19 +63,14 @@
 		{/if}
 	</button>
 	<p class="mt-2 text-[10px] text-[var(--dash-text-secondary)]">
-		<!-- A fact and a link, not an explanation. Basing on the version you
-	     already send is the obvious thing to do, and saying why the
-	     obvious thing was done is noise in front of a button — the
-	     sentence that lived here explained the base at length and was
-	     read as "this decides the contents" twice by the person who
-	     built it. `baseWhy` is set only when the ranking overrode that
-	     default, which is the one time the choice is worth a word. -->
+		<!-- A fact and a link. Why this one was suggested is not said: the
+	     picker behind "Change" shows what each version puts out of reach. -->
 		Based on
 		<strong class="font-medium">
 			{baseName || `your plain ${docLabel}`}
-		</strong>{#if baseWhy}
-			— {baseWhy}{/if}.
+		</strong>
 		{#if versions.length > 0}
+			·
 			<button
 				type="button"
 				onclick={() => (base.showBasePicker = !showBasePicker)}
@@ -103,15 +99,3 @@
 		</select>
 	{/if}
 </form>
-
-<!-- The other case, kept quiet: a job that isn't really in here, or one
-     that doesn't need its own document. -->
-<div class="mt-4 border-t border-[var(--dash-border)] pt-3">
-	<button
-		type="button"
-		onclick={() => (choice.picking = true)}
-		class="text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-	>
-		Or send one of my versions as it is →
-	</button>
-</div>

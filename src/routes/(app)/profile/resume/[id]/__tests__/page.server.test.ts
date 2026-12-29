@@ -128,7 +128,10 @@ vi.mock('#lib/server/billing/credits.ts', () => ({
 	outOfCreditsMessage: () => 'No credits left.'
 }));
 let credits = 10;
-vi.mock('#lib/resume-contact-fields.ts', () => ({ buildToggles: vi.fn(() => []) }));
+vi.mock('#lib/resume-contact-fields.ts', async (original) => ({
+	...(await original<typeof import('#lib/resume-contact-fields.ts')>()),
+	buildToggles: vi.fn(() => [])
+}));
 vi.mock('#lib/version-overrides.ts', () => ({
 	isTailoredSlug: vi.fn(() => false),
 	isReservedVersionSlug: vi.fn(() => false)

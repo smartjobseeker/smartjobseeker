@@ -40,6 +40,8 @@
 
 <!-- Job Description -->
 {#if job.job_description || canEditContent}
+	<!-- Where the application overview's "Add the posting" lands. -->
+	<div id="description" class="scroll-mt-20"></div>
 	<Card padding="lg">
 		<div class="mb-4 flex items-start justify-between gap-4">
 			<h2 class="text-lg font-semibold text-[var(--dash-text)]">Job Description</h2>

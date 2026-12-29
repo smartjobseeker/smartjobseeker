@@ -35,6 +35,7 @@ import type {
 	Reference
 } from './types';
 import { reapCertificateFiles } from '#lib/server/profile/certificate-file.ts';
+import { asOtherProfiles, mergeOtherProfiles, parseOtherProfiles } from '#lib/other-profiles.ts';
 import { asWorkMode } from '#lib/work-mode.ts';
 
 export interface DiffApplyPayload {
@@ -131,7 +132,6 @@ const basicsFieldMap: Record<string, string> = {
 	website: 'personal_website',
 	linkedin: 'linkedin_profile',
 	github: 'github_profile',
-	stackoverflow: 'stackoverflow_profile',
 	headline: 'headline',
 	subtitle: 'subtitle',
 	coreStack: 'core_stack'
@@ -225,7 +225,7 @@ export async function applyDiffToProfile(
 ): Promise<void> {
 	const profile = await dbDirect.query.profiles.findFirst({
 		where: and(eq(profiles.id, profileId), eq(profiles.user_id, userId)),
-		columns: { id: true }
+		columns: { id: true, other_profiles: true }
 	});
 	if (!profile) throw new Error('Profile not found or not owned by user');
 
@@ -236,6 +236,15 @@ export async function applyDiffToProfile(
 			printed_updated: new Date()
 		};
 		for (const [field, value] of Object.entries(payload.basics)) {
+			if (field === 'otherProfiles') {
+				// The review shows the list as text and sends that back, so what is
+				// stored stays as it is, and the new ones go after it.
+				updateData.other_profiles = mergeOtherProfiles(
+					asOtherProfiles(profile.other_profiles),
+					parseOtherProfiles(value)
+				);
+				continue;
+			}
 			const dbField = basicsFieldMap[field];
 			if (dbField) {
 				updateData[dbField] = (typeof value === 'string' ? value.trim() : value) || null;

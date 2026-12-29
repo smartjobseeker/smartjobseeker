@@ -1,6 +1,7 @@
 import { dbDirect } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { profiles, work_experiences } from '#lib/server/db/schema.ts';
+import type { OtherProfile } from '#lib/other-profiles.ts';
 
 export interface ExportedProfile {
 	profile: {
@@ -13,6 +14,8 @@ export interface ExportedProfile {
 		personal_website?: string;
 		linkedin_profile?: string;
 		github_profile?: string;
+		other_profiles?: OtherProfile[];
+		/** One field per site, in exports made before 2026-12-29. */
 		stackoverflow_profile?: string;
 		npm_profile?: string;
 		pypi_profile?: string;
@@ -457,9 +460,7 @@ export async function buildProfileJsonExport(
 			personal_website: baseProfile.personal_website || undefined,
 			linkedin_profile: baseProfile.linkedin_profile || undefined,
 			github_profile: baseProfile.github_profile || undefined,
-			stackoverflow_profile: baseProfile.stackoverflow_profile || undefined,
-			npm_profile: baseProfile.npm_profile || undefined,
-			pypi_profile: baseProfile.pypi_profile || undefined,
+			other_profiles: baseProfile.other_profiles ?? undefined,
 			signal_profile: baseProfile.signal_profile || undefined,
 			whatsapp_number: baseProfile.whatsapp_number || undefined,
 			telegram_username: baseProfile.telegram_username || undefined,

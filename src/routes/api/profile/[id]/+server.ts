@@ -6,6 +6,7 @@ import { profiles } from '#lib/server/db/schema.ts';
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { coerceFields, type FieldKind } from '#lib/server/utils/field-kinds.ts';
 import { parseBody, profileUpdateSchema } from '#lib/server/validation/api-schemas.ts';
+import { asOtherProfiles } from '#lib/other-profiles.ts';
 import type { Place } from '#lib/data/places.ts';
 
 /**
@@ -35,9 +36,6 @@ const PROFILE_FIELDS: Record<string, FieldKind> = {
 	location_timezone: 'string',
 	linkedin_profile: 'string',
 	github_profile: 'string',
-	stackoverflow_profile: 'string',
-	npm_profile: 'string',
-	pypi_profile: 'string',
 	country_code: 'string',
 	company_name: 'string',
 	street_address: 'string',
@@ -93,8 +91,9 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 		data.slug = slug;
 	}
 
-	// The picked place is an object, which no field kind is: the schema checked it.
-	const { place, ...fields } = data;
+	// The picked place and the other profiles are objects, which no field kind is:
+	// the schema checked them.
+	const { place, other_profiles, ...fields } = data;
 	const coerced = coerceFields(PROFILE_FIELDS, fields);
 	if (!coerced.ok) {
 		error(400, coerced.error);
@@ -105,6 +104,7 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 		.set({
 			...coerced.values,
 			...(place !== undefined ? { place: place as Place | null } : {}),
+			...(other_profiles !== undefined ? { other_profiles: asOtherProfiles(other_profiles) } : {}),
 			date_updated: new Date(),
 			// Most of these fields print; the few that do not (the slug) cost one
 			// "out of date" too many on the Resumes & CVs page, not a missed one.

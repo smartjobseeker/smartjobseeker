@@ -1,5 +1,6 @@
 /** The runs of an import task as the page's parts read them, and how each piece is worded and coloured. */
 import { faCheck, faCog, faExclamationTriangle, faTimes } from '@fortawesome/free-solid-svg-icons';
+import type { FilterOutcome } from '#lib/import-tasks/filter-outcome.ts';
 import { formatSalaryRange } from '#lib/format.ts';
 import { formatDateTime, type TimeFormat } from '#lib/format-date.ts';
 
@@ -20,6 +21,8 @@ export interface Run {
 	error_message: string | null;
 	/** One of FAILURE_KINDS, on a run that failed. */
 	failure_kind?: string | null;
+	/** Which filters it could set on the site; null when it filled in no form. */
+	filter_outcome?: FilterOutcome | null;
 	triggered_by: string;
 	settings: RunSettings | null;
 }

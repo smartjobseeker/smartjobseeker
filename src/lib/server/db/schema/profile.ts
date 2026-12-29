@@ -22,6 +22,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { Place } from '../../../data/places';
+import type { OtherProfile } from '../../../other-profiles';
 import { media_renditions, files } from './files';
 import { presentation_templates, profile_versions } from './versions';
 import { users } from './accounts';
@@ -255,7 +256,6 @@ export const profiles = pgTable(
 		core_stack: varchar({ length: 255 }),
 		linkedin_profile: varchar({ length: 255 }),
 		github_profile: varchar({ length: 255 }),
-		stackoverflow_profile: varchar({ length: 255 }),
 		headline: varchar({ length: 255 }),
 		summary: text(),
 		nationality: varchar({ length: 255 }),
@@ -265,8 +265,9 @@ export const profiles = pgTable(
 		country_code: varchar({ length: 10 }),
 		is_default: boolean().default(false),
 		slug: varchar({ length: 255 }),
-		npm_profile: varchar({ length: 255 }),
-		pypi_profile: varchar({ length: 255 }),
+		// Profiles on any other site, in the applicant's order and under the names
+		// they gave them (lib/other-profiles.ts).
+		other_profiles: jsonb().$type<OtherProfile[]>(),
 		company_name: varchar({ length: 255 }),
 		street_address: varchar({ length: 255 }),
 		postal_code: varchar({ length: 20 }),
@@ -362,7 +363,7 @@ export const profiles = pgTable(
 		 */
 		salary_employed: jsonb(),
 		salary_freelance: jsonb(),
-		/** Percentages by kind of job, applied to either ask (`SalaryAdjustments`). */
+		/** Percentages by kind of job. Not applied since 2026-12-29 (`SalaryAdjustments`). */
 		salary_adjustments: json(),
 		email_digest_enabled: boolean().default(false),
 		email_digest_frequency_days: integer().default(7),

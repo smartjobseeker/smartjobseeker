@@ -135,7 +135,13 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		// Search tasks for this profile
 		db.query.search_tasks.findMany({
 			where: eq(search_tasks.profile_id, profileId),
-			columns: { is_active: true, status: true }
+			columns: {
+				is_active: true,
+				status: true,
+				status_message: true,
+				auto_disabled_at: true,
+				user_paused_at: true
+			}
 		}),
 
 		// Whether anything matched at all comes from the shared getMatchCounts

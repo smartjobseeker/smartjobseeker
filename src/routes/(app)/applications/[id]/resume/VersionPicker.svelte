@@ -122,7 +122,7 @@
 
 {#if !hasJob}
 	<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
-		Link a job to this application to tailor a {docLabel} for it. Until then, record which of your versions
+		Link a job to this application to tailor a {docLabel} for it. Until then, pick the general version
 		you're sending.
 	</p>
 {/if}

@@ -5,12 +5,13 @@
 	import Card from '../../../components/Card.svelte';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import type { SaveStatus } from '#lib/components/auto-save.svelte.ts';
-	import { formatCurrency, type FxRates } from '#lib/salary/conversion.ts';
+	import { employedLines } from '#lib/salary/calculation.ts';
+	import type { FxRates } from '#lib/salary/conversion.ts';
 	import type { EmployedPeriod, EmployedSettings } from '#lib/salary/settings.ts';
 	import { employedYear, grossPayPerYear } from '#lib/salary/take-home.ts';
 	import AskInput from './AskInput.svelte';
-	import NumberField from './NumberField.svelte';
 	import RegionAsks from './RegionAsks.svelte';
+	import TakeHome from './TakeHome.svelte';
 	import { periodLabel, PERIODS } from './salary-ui';
 
 	interface Props {
@@ -24,7 +25,6 @@
 	let { settings = $bindable(), fxRates, save, onremove }: Props = $props();
 
 	const year = $derived(employedYear(settings));
-	const money = (n: number) => formatCurrency(Math.round(n), settings.currency);
 	const monthly = $derived(settings.period === 'month');
 
 	/** Same gross pay in the new period, so switching never changes what they ask. */
@@ -39,16 +39,6 @@
 		settings.period = period;
 	}
 
-	const summary = $derived(
-		[
-			monthly ? `${settings.extraPayPct}% holiday pay` : null,
-			`${settings.pensionPct}% pension`,
-			settings.benefitsPerYear > 0 ? `${money(settings.benefitsPerYear)} benefits` : null,
-			`${settings.taxPct}% tax`
-		]
-			.filter(Boolean)
-			.join(' · ')
-	);
 	const regionCount = $derived(Object.keys(settings.regions).length);
 </script>
 
@@ -84,87 +74,21 @@
 		onper={setPeriod}
 	/>
 
-	{#if year}
-		<div class="mt-4 rounded-lg bg-[var(--dash-bg-inset)] px-4 py-3">
-			<div class="flex items-baseline justify-between gap-2">
-				<span class="text-sm text-[var(--dash-text-secondary)]">Take-home</span>
-				<span>
-					<span class="text-xl font-semibold text-[var(--dash-text)]">
-						{money(year.takeHome / 12)}
-					</span>
-					<span class="text-xs text-[var(--dash-text-muted)]">a month</span>
-				</span>
-			</div>
-			<dl class="mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-xs">
-				<dt class="text-[var(--dash-text-muted)]">
-					Gross pay{monthly && settings.extraPayPct > 0 ? ', holiday pay included' : ''}
-				</dt>
-				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.grossPay)} a year</dd>
-				<dt class="text-[var(--dash-text-muted)]">Pension, paid by the employer</dt>
-				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.pension)} a year</dd>
-				{#if year.benefits > 0}
-					<dt class="text-[var(--dash-text-muted)]">Other benefits</dt>
-					<dd class="text-right text-[var(--dash-text-secondary)]">
-						{money(year.benefits)} a year
-					</dd>
-				{/if}
-				<dt class="text-[var(--dash-text-muted)]">Tax</dt>
-				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.tax)} a year</dd>
-			</dl>
-		</div>
-	{:else}
-		<p class="mt-4 text-sm text-[var(--dash-text-muted)]">
+	<TakeHome
+		takeHome={year?.takeHome ?? null}
+		onTop={[
+			{ label: 'pension', amount: year?.pension ?? 0 },
+			{ label: 'benefits', amount: year?.benefits ?? 0 }
+		]}
+		lines={employedLines(settings)}
+		currency={settings.currency}
+		onchange={(setting, value) => (settings[setting] = value)}
+	/>
+	{#if !year}
+		<p class="mt-2 text-sm text-[var(--dash-text-muted)]">
 			Enter a salary to see what it leaves you.
 		</p>
 	{/if}
-
-	<details class="group mt-4">
-		<summary
-			class="cursor-pointer text-sm text-[var(--dash-text-secondary)] select-none hover:text-[var(--dash-text)]"
-		>
-			What comes with it
-			<span class="ml-1 text-xs text-[var(--dash-text-muted)]">{summary}</span>
-		</summary>
-		<div class="mt-3 space-y-3">
-			{#if monthly}
-				<NumberField
-					label="Holiday pay and extra months"
-					hint="On top of 12 salaries. 8 is Dutch holiday pay; a 13th month adds 8.3."
-					value={settings.extraPayPct}
-					suffix="%"
-					max={100}
-					step={0.1}
-					onchange={(v) => (settings.extraPayPct = v)}
-				/>
-			{/if}
-			<NumberField
-				label="Pension the employer pays"
-				hint="Share of gross pay"
-				value={settings.pensionPct}
-				suffix="%"
-				max={100}
-				step={0.5}
-				onchange={(v) => (settings.pensionPct = v)}
-			/>
-			<NumberField
-				label="Other benefits"
-				hint="Lease car, allowances, bonus"
-				value={settings.benefitsPerYear}
-				suffix="a year"
-				step={100}
-				onchange={(v) => (settings.benefitsPerYear = v)}
-			/>
-			<NumberField
-				label="Tax"
-				hint="Income tax and employee contributions, share of gross pay"
-				value={settings.taxPct}
-				suffix="%"
-				max={100}
-				step={0.5}
-				onchange={(v) => (settings.taxPct = v)}
-			/>
-		</div>
-	</details>
 
 	<details class="mt-3" open={regionCount > 0}>
 		<summary

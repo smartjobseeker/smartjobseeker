@@ -1,11 +1,11 @@
 /**
  * Which of the applicant's versions a tailoring run builds on: the suggestion,
- * the reason for it, and the applicant's own pick over it.
+ * and the applicant's own pick over it.
  *
  * Call it while a component sets up. The pick outlives the form it is made in,
  * which goes away while the version picker is open.
  */
-import { hiddenSkillsKey, recommendBase, type BaseChoice } from '#lib/version-coverage.ts';
+import { hiddenSkillsKey, recommendBase } from '#lib/version-coverage.ts';
 import type { DocType } from '#lib/utils/profile-doc-url.ts';
 import type { DocumentChoice } from './document-choice.svelte.ts';
 import type { DocumentForJobData } from './document-for-job';
@@ -43,65 +43,39 @@ export function tailorBase(
 	 * curated. It cost four side projects the first time it happened, and the
 	 * version it produces carries an amber warning saying so. A version is the
 	 * right answer whenever there is one; which version is what the ranking and
-	 * these fallbacks decide, and every branch says why on screen.
+	 * these fallbacks decide.
 	 *
 	 * The ranking used to be skill coverage, which is now the wrong question:
 	 * a required skill the applicant has is pinned onto whatever this starts
 	 * from, so the base's coverage says nothing about the finished document.
 	 * What it still decides is which roles and skill groups are reachable —
 	 * see recommendBase. When nothing separates the versions on that, which is
-	 * the common case, no version is announced as the closest and the applicant's
-	 * own default answers instead.
+	 * the common case, the applicant's own default answers instead.
 	 */
-	function pickBase(dt: DocType): { slug: string; why: string } {
+	function pickBase(dt: DocType): string {
 		const winner = recommendBase(
 			dt,
 			versions.map((v) => v.slug),
 			{ outOfReach, coverage }
 		);
-		if (winner) return { slug: winner.versionSlug, why: reachWhy(winner) };
+		if (winner) return winner.versionSlug;
 
-		// The rest say nothing. Building on the version you send is what anyone
-		// would expect, and a line explaining it is a line the applicant has to
-		// read past on every visit to get to the button.
 		const fallback = defaultBase?.[dt] ?? '';
-		if (fallback && versions.some((v) => v.slug === fallback)) return { slug: fallback, why: '' };
-		if (versions.length > 0) return { slug: versions[0].slug, why: '' };
-		return { slug: '', why: '' };
-	}
-
-	/**
-	 * Why this one — in terms of what a base is actually for.
-	 *
-	 * Never "it names 3 of the 5 skills this job asks for" any more. That was
-	 * true of the version and irrelevant to the document, and it sat in the same
-	 * sentence as "what goes on the page is picked from everything on your
-	 * profile", contradicting it.
-	 */
-	function reachWhy(choice: BaseChoice): string {
-		if (choice.decidedBy === 'skills') {
-			return "the version that keeps the most of this job's required skills in reach";
-		}
-		const n = choice.outOfReach;
-		if (n === 0) return "the version that leaves none of this job's evidence out of reach";
-		return `the version that leaves the least out of reach — ${n} relevant ${n === 1 ? 'bullet' : 'bullets'} still sit on roles it doesn't print`;
+		if (fallback && versions.some((v) => v.slug === fallback)) return fallback;
+		return versions[0]?.slug ?? '';
 	}
 
 	/**
 	 * What choosing this base costs, appended to its name in the base picker —
-	 * the same number the suggestion ranks on, so the choice and its reason are
-	 * the same fact rather than two.
+	 * the same number the suggestion ranks on.
 	 */
 	function reachLabel(slug: string): string {
 		const n = outOfReach[hiddenSkillsKey(docType, slug)] ?? 0;
 		return n > 0 ? ` — ${n} relevant ${n === 1 ? 'bullet' : 'bullets'} out of reach` : '';
 	}
 
-	const baseChoice = $derived(pickBase(docType));
-	const baseSlug = $derived(chosenBase ?? baseChoice.slug);
+	const baseSlug = $derived(chosenBase ?? pickBase(docType));
 	const baseName = $derived(nameOf(baseSlug));
-	/** The reason only stands while the suggestion does. */
-	const baseWhy = $derived(chosenBase === null ? baseChoice.why : '');
 	let showBasePicker = $state(false);
 
 	return {
@@ -110,9 +84,6 @@ export function tailorBase(
 		},
 		get baseName() {
 			return baseName;
-		},
-		get baseWhy() {
-			return baseWhy;
 		},
 		get chosenBase() {
 			return chosenBase;

@@ -1,9 +1,8 @@
 <script lang="ts">
 	/**
-	 * The version built for this job, when the record names something
-	 * else. The contents section edits THAT version whatever the record
-	 * says, and without a word here a switch there reads as an edit to the
-	 * document named above. It did, to the person who built it.
+	 * The version built for this job, while it isn't the one recorded: the
+	 * answer on offer when nothing is, and the alternative when something else
+	 * is. The contents section edits THAT version either way, and says so.
 	 *
 	 * The host page must expose `setCvSent`.
 	 */
@@ -30,7 +29,7 @@
 		tailored: NonNullable<DocumentForJobData['tailored']>;
 	} = $props();
 
-	const { docType, docLabel, recorded, recordedLabel, saving, handleCvSubmit } = $derived(choice);
+	const { docType, recorded, saving, handleCvSubmit } = $derived(choice);
 
 	let tailoredHasPdf = $derived(
 		!!tailored &&
@@ -38,39 +37,20 @@
 	);
 </script>
 
-<div class="mt-3 rounded-lg border border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/5 p-3">
-	<p class="text-xs text-[var(--dash-text)]">
-		{#if recorded}
-			You also have a {docLabel} tailored for this job,
-			<strong class="font-medium">{tailored.name}</strong>, but you're sending {recordedLabel}.
-			“What's on it” below edits the tailored one.
-		{:else}
-			You have a {docLabel} tailored for this job:
-			<strong class="font-medium">{tailored.name}</strong>.
-		{/if}
-	</p>
-	<div class="mt-2 flex flex-wrap items-center gap-3">
-		<form method="POST" action="?/setCvSent" use:enhance={handleCvSubmit}>
-			<input type="hidden" name="cv_type_sent" value={docType} />
-			<input type="hidden" name="version_slug" value={tailored.slug} />
-			<!-- `setCvSent` writes the template and language from what it is
-		     given, so a form naming only the version would change the
-		     version AND silently reset the presentation. -->
-			<input type="hidden" name="template" value={app.cv_template_sent ?? ''} />
-			<input type="hidden" name="locale" value={app.cv_locale_sent ?? ''} />
-			<button
-				type="submit"
-				disabled={saving}
-				class="inline-flex items-center gap-1.5 rounded border border-[var(--dash-primary)]/40 bg-[var(--dash-card)] px-2 py-1 text-xs text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-primary)]/10 disabled:opacity-70"
-			>
-				<FontAwesomeIcon
-					icon={saving ? faCircleNotch : faCheck}
-					spin={saving}
-					class="h-2.5 w-2.5"
-				/>
-				{recorded ? 'Send this one instead' : 'Send this one'}
-			</button>
-		</form>
+<!-- The same row a recorded document gets, so it reads as the document it is. -->
+<div
+	class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--dash-border)] p-3 {recorded
+		? 'mt-3'
+		: 'bg-[var(--dash-bg)]'}"
+>
+	<div class="min-w-0">
+		<p class="truncate text-sm font-medium text-[var(--dash-text)]">
+			{tailored.name}<span class="font-normal text-[var(--dash-text-secondary)]">
+				· {docType === 'cv' ? 'CV' : 'Resume'} · tailored for this job
+			</span>
+		</p>
+	</div>
+	<div class="flex flex-wrap items-center gap-3">
 		{#if profileSlug}
 			<!-- eslint-disable svelte/no-navigation-without-resolve -->
 			<a
@@ -108,5 +88,28 @@
 			{/if}
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{/if}
+		<form method="POST" action="?/setCvSent" use:enhance={handleCvSubmit}>
+			<input type="hidden" name="cv_type_sent" value={docType} />
+			<input type="hidden" name="version_slug" value={tailored.slug} />
+			<!-- `setCvSent` writes the template and language from what it is
+		     given, so a form naming only the version would change the
+		     version AND silently reset the presentation. -->
+			<input type="hidden" name="template" value={app.cv_template_sent ?? ''} />
+			<input type="hidden" name="locale" value={app.cv_locale_sent ?? ''} />
+			<button
+				type="submit"
+				disabled={saving}
+				class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors disabled:opacity-70 {recorded
+					? 'border-[var(--dash-border)] text-[var(--dash-text-secondary)] hover:border-[var(--dash-primary)]/60 hover:text-[var(--dash-primary)]'
+					: 'border-transparent bg-[var(--dash-primary)] text-white hover:bg-[var(--dash-primary-hover)]'}"
+			>
+				<FontAwesomeIcon
+					icon={saving ? faCircleNotch : faCheck}
+					spin={saving}
+					class="h-2.5 w-2.5"
+				/>
+				{recorded ? 'Send this one instead' : 'Send this one'}
+			</button>
+		</form>
 	</div>
 </div>

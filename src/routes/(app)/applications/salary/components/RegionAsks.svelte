@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * Asks for jobs in one region, in that region's currency. Each replaces the
-	 * main ask for a job there, before the adjustments; a row left blank does not
+	 * main ask for a job there; a row left blank does not
 	 * price anything.
 	 */
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';

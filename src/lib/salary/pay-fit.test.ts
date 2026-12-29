@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { FxRates } from './conversion';
 import {
 	canonicalJobTypes,
-	jobContextFor,
 	payFit,
 	payFloor,
 	payVerdict,
@@ -18,8 +17,7 @@ const RATES: FxRates = { EUR: 1, USD: 1.08, GBP: 0.86 };
 /** €8,700 a month (8% holiday pay, so €112,752 a year) and €83 an hour over 1,680 hours. */
 const ASKS: Asks = {
 	employed: normalizeEmployed({ amount: 8700, period: 'month', currency: 'EUR' }),
-	freelance: normalizeFreelance({ amount: 83, unit: 'hour', currency: 'EUR' }),
-	adjustments: {}
+	freelance: normalizeFreelance({ amount: 83, unit: 'hour', currency: 'EUR' })
 };
 const SALARY_YEAR = 8700 * 12 * 1.08;
 const RATE_YEAR = 83 * 1680;
@@ -31,7 +29,6 @@ function job(fields: Partial<PostedPay>): PostedPay {
 		salary_currency: 'EUR',
 		salary_period: 'year',
 		job_types: ['Full-time'],
-		work_location: ['Remote'],
 		region: null,
 		...fields
 	};
@@ -94,7 +91,7 @@ describe('payFit', () => {
 		expect(onlyMin?.ratio).toBeCloseTo(110000 / SALARY_YEAR, 4);
 	});
 
-	it('prices the job with the region ask and the adjustments, as Salary Prep does', () => {
+	it('prices the job with the region ask, as Salary Prep does', () => {
 		const asks: Asks = {
 			...ASKS,
 			employed: normalizeEmployed({
@@ -102,8 +99,7 @@ describe('payFit', () => {
 				period: 'month',
 				currency: 'EUR',
 				regions: { us: { amount: 12000, currency: 'USD' } }
-			}),
-			adjustments: { work_arrangement: { onsite: 15 } }
+			})
 		};
 		const us = payFit(
 			job({ salary_max: 150000, salary_currency: 'USD', region: 'us' }),
@@ -111,9 +107,6 @@ describe('payFit', () => {
 			RATES
 		);
 		expect(us?.ratio).toBeCloseTo(150000 / (12000 * 12 * 1.08), 4);
-
-		const onsite = payFit(job({ salary_max: 110000, work_location: ['On-site'] }), asks, RATES);
-		expect(onsite?.ratio).toBeCloseTo(110000 / (8700 * 1.15 * 12 * 1.08), 4);
 	});
 
 	it('has nothing to say without pay, a period or a currency', () => {
@@ -195,17 +188,9 @@ describe('postedPayKind', () => {
 	});
 });
 
-describe('jobContextFor', () => {
-	it('reads the columns as scraped, labels and all', () => {
+describe('canonicalJobTypes', () => {
+	it('reads the column as scraped, labels and all', () => {
 		expect(canonicalJobTypes(['Full-time', 'Freelance', 42])).toEqual(['full_time', 'contract']);
-		expect(
-			jobContextFor({ job_types: ['Part-time'], work_location: ['Hybrid'], region: 'us' })
-		).toEqual({
-			employment_type: 'part_time',
-			work_arrangement: 'hybrid',
-			company_type: undefined,
-			region: 'us'
-		});
 	});
 });
 

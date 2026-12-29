@@ -22,7 +22,13 @@
  * what makes save-time cleanup possible: buildToggles() re-derives every
  * `hide:*` token from this registry, so a token for a field that was later
  * removed simply isn't regenerated.
+ *
+ * The applicant's profiles on other sites (lib/other-profiles.ts) are contact
+ * fields as well, one each, under `other:<id>`. They are the profile's, not
+ * this registry's, and one prints only once the applicant ticked it there.
  */
+import { asOtherProfiles, type OtherProfile } from './other-profiles.ts';
+
 export interface ContactFieldDef {
 	key: string;
 	label: string;
@@ -44,23 +50,54 @@ export function isContactHidden(key: string, toggles: string[] | unknown): boole
 	return Array.isArray(toggles) && toggles.includes(`hide:${key}`);
 }
 
+/** The contact key of a profile on another site. */
+export const otherContactKey = (id: string): string => `other:${id}`;
+
+/** The other profiles a document prints: ticked by the applicant, not hidden by its version. */
+export function printedOtherProfiles(stored: unknown, toggles: string[] | unknown): OtherProfile[] {
+	return asOtherProfiles(stored).filter(
+		({ id, documents }) => documents && !isContactHidden(otherContactKey(id), toggles)
+	);
+}
+
+/** The other profiles a version can hide: the ones the applicant ticked for documents. */
+export function otherContactFields(stored: unknown): ContactFieldDef[] {
+	return asOtherProfiles(stored)
+		.filter(({ documents }) => documents)
+		.map(({ id, name }) => ({ key: otherContactKey(id), label: name }));
+}
+
 /**
  * Build the `toggles` array to persist for a version, given the contact keys
  * the user wants VISIBLE. Contact `hide:*` tokens are regenerated fresh from
  * the registry, so any token for a removed/renamed field is dropped
  * automatically (self-cleaning). Non-contact toggles (e.g. "nationality") are
  * preserved untouched.
+ *
+ * `others` are the profiles on other sites: `offered`, the keys the user was
+ * shown a checkbox for, and `all`, every one the profile has. One they were not
+ * shown keeps the token it had, so unticking a profile and ticking it again
+ * doesn't print it on a version that hides it; one that is gone loses it.
  */
 export function buildToggles(
 	visibleContactKeys: Iterable<string>,
-	existingToggles: string[] | unknown
+	existingToggles: string[] | unknown,
+	others: { offered: string[]; all: string[] } = { offered: [], all: [] }
 ): string[] {
 	const visible = new Set(visibleContactKeys);
 	// Keep everything that isn't a contact hide-token; the `hide:` prefix is ours
 	// alone, so dropping all of them here also garbage-collects orphans.
 	const preserved = (Array.isArray(existingToggles) ? existingToggles : []).filter(
-		(t): t is string => typeof t === 'string' && !t.startsWith('hide:')
+		(t): t is string =>
+			typeof t === 'string' &&
+			(!t.startsWith('hide:') ||
+				others.all.some((key) => t === `hide:${key}` && !others.offered.includes(key)))
 	);
-	const hidden = CONTACT_FIELDS.filter((f) => !visible.has(f.key)).map((f) => `hide:${f.key}`);
+	const hidden = [
+		...CONTACT_FIELDS.map((f) => f.key),
+		...others.all.filter((key) => others.offered.includes(key))
+	]
+		.filter((key) => !visible.has(key))
+		.map((key) => `hide:${key}`);
 	return [...preserved, ...hidden];
 }

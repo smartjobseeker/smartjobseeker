@@ -8,7 +8,7 @@
  * job with a good pension look worse than it is.
  *
  * Flat percentages, not tax tables. The question is whether one offer beats the
- * other on the same footing, not what to file, and the page says so.
+ * other on the same footing, not what to file.
  */
 
 import { convertCurrency, type FxRates } from './conversion';

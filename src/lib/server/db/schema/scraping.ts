@@ -19,6 +19,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { PreferredPlace } from '../../../data/places';
+import type { FilterOutcome } from '../../../import-tasks/filter-outcome';
 import type { RunKind, SiteCheck } from '../../../job-platforms/site-check';
 import { api_keys, users } from './accounts';
 import { profiles } from './profile';
@@ -48,6 +49,10 @@ export const search_task_runs = pgTable(
 		settings: jsonb(),
 		verification_data: jsonb(),
 		pending_action: jsonb(),
+		// Which of the task's filters the run set on the site and which it could
+		// not, as `import-runs/filter-outcome.ts` writes it. Null for a run that
+		// filled in no search form, and on rows from before the column existed.
+		filter_outcome: jsonb().$type<FilterOutcome>(),
 		// Device the run executed on, resolved at enqueue (own or shared). Nullable:
 		// historical rows and provider-driven runs that use no device stay null.
 		// Powers exact per-device footprint accounting (device-rate-budget.ts).

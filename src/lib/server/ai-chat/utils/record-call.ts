@@ -5,6 +5,7 @@ import { db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { ai_chats, profiles } from '#lib/server/db/schema.ts';
 import type {
+	ChatCompletionOptions,
 	ChatMessage,
 	CompletionResult,
 	FallbackTarget,
@@ -14,7 +15,7 @@ import { promptFingerprint } from '../prompt-fingerprint';
 import { tokensToCost } from '#lib/server/billing/credits.ts';
 import { estimateProviderCostUsd } from '#lib/server/billing/provider-costs.ts';
 import { withCreditHold } from '#lib/server/llm/credit-hold.ts';
-import { countFailedAttempts } from '#lib/server/llm/failed-attempts.ts';
+import { failedAttemptCounter } from '#lib/server/llm/failed-attempts.ts';
 import { recordedTraceId } from '#lib/server/monitoring/telemetry.ts';
 import { withoutQuotedAnswer } from '#lib/server/monitoring/quoted-answers.ts';
 import type { RetrievalRecord } from '#lib/server/documents/retrieval-record.ts';
@@ -66,8 +67,11 @@ export interface RecordCallOptions {
 	retrieval?: RetrievalRecord | null;
 	/** Prior messages as the call sends them, for the row's full prompt. */
 	historyMessages?: ChatMessage[];
-	/** The call itself, made with whatever the caller binds: a schema, tools. */
-	call: () => Promise<CompletionResult>;
+	/**
+	 * The call itself, made with whatever the caller binds: a schema, tools. It
+	 * passes on the `onFailedAttempt` it is given, or what fails counts for nobody.
+	 */
+	call: (counting: Pick<ChatCompletionOptions, 'onFailedAttempt'>) => Promise<CompletionResult>;
 	/** What of the answer the row keeps; the content as it came unless said otherwise. */
 	storeResponse?: (content: string) => string;
 	/**
@@ -157,13 +161,14 @@ async function recordChargedCall(
 	const callStarted = performance.now();
 	let completionResult: CompletionResult;
 	try {
-		completionResult = await opts.call();
+		completionResult = await opts.call({
+			onFailedAttempt: failedAttemptCounter(payer, promptKey)
+		});
 	} catch (error) {
 		// The provider bills a failed call like a successful one, and the row is
 		// the one place left that can say what it used. The account pays nothing
-		// for it; it counts against its daily limit for failed calls.
+		// for it; it counted against its daily limit for failed calls as it failed.
 		const usage = (error as { usage?: TokenUsage } | null)?.usage;
-		await countFailedAttempts(payer, error, promptKey);
 		await db
 			.update(ai_chats)
 			.set({
@@ -212,8 +217,6 @@ async function recordChargedCall(
 		usage && opts.charge !== false
 			? tokensToCost(usage.totalTokens, ranOn.provider, ranOn.model)
 			: 0;
-
-	await countFailedAttempts(payer, completionResult, promptKey);
 
 	await db
 		.update(ai_chats)

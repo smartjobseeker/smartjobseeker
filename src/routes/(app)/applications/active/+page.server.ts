@@ -11,10 +11,12 @@ import {
 } from '#lib/server/applications/status.ts';
 import {
 	closeApplications,
+	discontinueApplication,
 	isClosingStatus,
 	parseClosed,
 	reopenApplications
 } from '#lib/server/applications/close.ts';
+import { deleteApplication } from '#lib/server/applications/delete.ts';
 import { SITE_COLUMNS } from '#lib/server/job-platforms/columns.ts';
 import { writeApplicationSnooze } from '#lib/server/applications/snooze.ts';
 import { attachLastActivity } from '#lib/server/applications/activity.ts';
@@ -208,6 +210,40 @@ export const actions: Actions = {
 		}
 
 		return { closedAs: status, closed: await closeApplications(ids, profileId, status) };
+	},
+
+	/** Close one from its menu, with the same answer as `close` for the Undo. */
+	discontinue: async ({ request, locals, cookies }) => {
+		const user = locals.user;
+		if (!user) return fail(401, { error: 'Not authenticated' });
+
+		const profileId = await getSelectedProfileId(cookies, user.id);
+		if (!profileId) return fail(400, { error: 'No profile selected' });
+
+		const id = Number((await request.formData()).get('id') || NaN);
+		if (!Number.isInteger(id)) return fail(400, { error: 'Invalid application ID' });
+
+		const closed = await discontinueApplication(id, profileId);
+		if (!closed) return fail(404, { error: 'That application is already closed or deleted.' });
+
+		return { closedAs: 'withdrawn', closed: [closed] };
+	},
+
+	/** Unlike the application page's delete, this stays on the open list. */
+	delete: async ({ request, locals, cookies }) => {
+		const user = locals.user;
+		if (!user) return fail(401, { error: 'Not authenticated' });
+
+		const profileId = await getSelectedProfileId(cookies, user.id);
+		if (!profileId) return fail(400, { error: 'No profile selected' });
+
+		const id = Number((await request.formData()).get('id') || NaN);
+		if (!Number.isInteger(id)) return fail(400, { error: 'Invalid application ID' });
+
+		if (!(await deleteApplication(id, profileId))) {
+			return fail(404, { error: 'Application not found' });
+		}
+		return { success: true };
 	},
 
 	reopen: async ({ request, locals, cookies }) => {

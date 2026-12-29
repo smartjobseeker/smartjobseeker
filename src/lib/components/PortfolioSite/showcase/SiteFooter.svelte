@@ -2,15 +2,11 @@
 	/** The dark footer: whose site it is, their links elsewhere, and the small print. */
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import {
-		faGithub,
-		faLinkedin,
-		faNpm,
-		faPython,
-		faStackOverflow
-	} from '@fortawesome/free-brands-svg-icons';
+	import { faGithub, faLinkedin } from '@fortawesome/free-brands-svg-icons';
+	import { faLink } from '@fortawesome/free-solid-svg-icons';
 	import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 	import { footerNoteParts, type PortfolioThemeConfig } from '#lib/portfolio-themes.ts';
+	import { asOtherProfiles } from '#lib/other-profiles.ts';
 	import { assetUrl } from '#lib/presentation-templates.ts';
 	import type { PortfolioBusiness } from '#lib/server/profile/portfolio-business.ts';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
@@ -36,9 +32,9 @@
 			[
 				[profile.linkedin_profile, faLinkedin, 'LinkedIn'],
 				[profile.github_profile, faGithub, 'GitHub'],
-				[profile.pypi_profile, faPython, 'PyPI'],
-				[profile.npm_profile, faNpm, 'npm'],
-				[profile.stackoverflow_profile, faStackOverflow, 'Stack Overflow']
+				// One plain icon for every other site: their own come in any colour, and
+				// a dark one disappears on this band.
+				...asOtherProfiles(profile.other_profiles).map(({ name, url }) => [url, faLink, name])
 			] as [string | null, IconDefinition, string][]
 		)
 			.map(([href, icon, label]) => [web(href), icon, label] as const)
@@ -88,7 +84,7 @@
 			</div>
 			{#if footerLinks.length}
 				<ul class="flex flex-col gap-2 text-right text-sm max-[350px]:self-end">
-					{#each footerLinks as [href, icon, label] (label)}
+					{#each footerLinks as [href, icon, label], index (index)}
 						<li>
 							<!-- eslint-disable svelte/no-navigation-without-resolve -- a profile URL the applicant typed in -->
 							<a

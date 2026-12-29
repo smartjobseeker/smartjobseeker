@@ -60,6 +60,10 @@ describe('personJsonLd', () => {
 					phone_number: '+31 6 0000 0000',
 					linkedin_profile: 'https://www.linkedin.com/in/jane',
 					github_profile: 'github.com/jane',
+					other_profiles: [
+						{ name: 'GitLab', url: 'https://gitlab.com/jane' },
+						{ name: 'Bad', url: 'javascript:alert(1)' }
+					],
 					personal_website: 'https://jane.example/'
 				},
 				{ assets: { photo: '3f4a9c02-1b7e-4d51-9c8a-2e6f70b1d4aa' } },
@@ -74,7 +78,7 @@ describe('personJsonLd', () => {
 			description: 'Builds things',
 			url: 'https://jane.example/',
 			image: 'https://dev.example.com/assets/3f4a9c02-1b7e-4d51-9c8a-2e6f70b1d4aa',
-			sameAs: ['https://www.linkedin.com/in/jane']
+			sameAs: ['https://www.linkedin.com/in/jane', 'https://gitlab.com/jane']
 		});
 	});
 

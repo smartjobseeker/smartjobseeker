@@ -123,6 +123,17 @@ describeDb('an import and the jobs it brought in before', () => {
 	const daysAgo = (id: number, days: number) =>
 		q(`UPDATE jobs SET date_posted = current_date - $2::int WHERE id = $1`, [id, days]);
 
+	it('stores a posting with more locations than the column holds, and knows it again', async () => {
+		const location = Array.from({ length: 30 }, (_, i) => `CITY ${i}, UNITED STATES`).join(' / ');
+		const long = read({ location, title: 'Developer '.repeat(40) });
+		const first = await upsertJob(long, url(ACME, '1'), String(board), undefined, ALEX);
+		const again = await upsertJob(long, url(ACME, '2'), String(board), undefined, ALEX);
+
+		expect(again.id).toBe(first.id);
+		const [job] = await q<{ office_location: string }>(`SELECT office_location FROM jobs`);
+		expect(job.office_location).toMatch(/^CITY 0, .*UNITED STATES$/);
+	});
+
 	it('knows a posting again the next day, and keeps the day it was first read', async () => {
 		const first = await importJob();
 		await daysAgo(first.id!, 3);

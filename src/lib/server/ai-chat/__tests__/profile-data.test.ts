@@ -178,11 +178,12 @@ describe('withCurrentKeys', () => {
 			salary_base_rate: 50,
 			salary_currency: 'EUR',
 			salary_region_overrides: {},
-			salary_adjustments: { work_arrangement: { onsite: 15 } }
+			salary_adjustments: { note: 'How to read these', work_arrangement: { onsite: 15 } }
 		};
+		// The percentages apply to nothing any more, so only the note is left of them.
 		expect(withCurrentKeys(stale)).toEqual({
 			name: 'Alex',
-			salary_adjustments: { work_arrangement: { onsite: 15 } }
+			salary_adjustments: { note: 'How to read these' }
 		});
 	});
 

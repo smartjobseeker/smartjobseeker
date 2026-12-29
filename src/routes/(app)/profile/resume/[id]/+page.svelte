@@ -43,8 +43,9 @@
 	let editBaseCv = $derived(data.baseCvVersionId === data.version.id);
 	let slugManual = $state(false);
 
+	const contactFields = $derived([...CONTACT_FIELDS, ...data.otherContacts]);
 	const contactVisibility = (toggles: unknown) =>
-		Object.fromEntries(CONTACT_FIELDS.map((f) => [f.key, !isContactHidden(f.key, toggles)]));
+		Object.fromEntries(contactFields.map((f) => [f.key, !isContactHidden(f.key, toggles)]));
 	// Deep `$state`, built inside a function: the checkboxes write one key at a
 	// time, which a bare `$derived` would not notice.
 	function contactState(toggles: unknown) {
@@ -118,7 +119,7 @@
 			class="flex items-center gap-2 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
 		>
 			<FontAwesomeIcon icon={faArrowLeft} class="h-4 w-4" />
-			<span class="text-sm">All Resume Versions</span>
+			<span class="text-sm">All General Versions</span>
 		</a>
 	</div>
 	<div class="flex items-center gap-2">
@@ -344,10 +345,17 @@
 					</h3>
 					<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
 						Uncheck a field to hide it on this version's resume &amp; CV. Fields you leave empty on
-						your profile never appear regardless.
+						your profile never appear regardless. Your profiles on other sites are listed here once
+						you tick them for resumes &amp; CVs on
+						<a href={resolve('profile/edit')} class="text-[var(--dash-primary)] hover:underline">
+							Basic Info
+						</a>.
 					</p>
 					<div class="flex flex-wrap gap-x-4 gap-y-2">
-						{#each CONTACT_FIELDS as field (field.key)}
+						{#each data.otherContacts as field (field.key)}
+							<input type="hidden" name="contactOffered" value={field.key} />
+						{/each}
+						{#each contactFields as field (field.key)}
 							<label
 								class="flex cursor-pointer items-center gap-1.5 text-sm text-[var(--dash-text)]"
 							>
@@ -610,7 +618,7 @@
 			</div>
 
 			<p class="text-sm text-[var(--dash-text-secondary)]">
-				Permanently remove this resume version. Associated share links may stop working.
+				Permanently remove this version. Associated share links may stop working.
 			</p>
 
 			<button
@@ -629,7 +637,7 @@
 <ConfirmModal
 	isOpen={showDeleteModal}
 	title="Delete Version"
-	message="Are you sure you want to delete this resume version? Associated share links may stop working. This action cannot be undone."
+	message="Are you sure you want to delete this version? Associated share links may stop working. This action cannot be undone."
 	confirmLabel="Delete"
 	onCancel={() => (showDeleteModal = false)}
 	onConfirm={() => {

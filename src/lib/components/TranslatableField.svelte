@@ -456,7 +456,7 @@
 					</div>
 				{:else}
 					<span class="text-[11px] text-[var(--dash-text-muted)]">
-						No resume versions yet. Make one under Resumes &amp; CVs.
+						No general versions yet. Make one under Resumes &amp; CVs.
 					</span>
 				{/if}
 			{/if}
@@ -617,7 +617,7 @@
 		Alternative wordings{label ? ` of ${label}` : ''}
 	</p>
 	<p class="mb-2 text-[11px] text-[var(--dash-text-secondary)]">
-		Another way to say this field, for a kind of job. A resume version picks one, or tailoring
+		Another way to say this field, for a kind of job. A general version picks one, or tailoring
 		chooses it; on its own it changes no document.
 	</p>
 	{#if alternatives.length > 0}

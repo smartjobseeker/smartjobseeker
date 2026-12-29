@@ -10,6 +10,7 @@
 		faSignOutAlt
 	} from '@fortawesome/free-solid-svg-icons';
 	import ThemeSwitcher from '#lib/components/ThemeSwitcher.svelte';
+	import { initials } from '#lib/initials.ts';
 	import HeaderDropdown from './HeaderDropdown.svelte';
 
 	interface Props {
@@ -17,9 +18,6 @@
 	}
 
 	let { user }: Props = $props();
-
-	const displayName = $derived(user.name || user.email);
-	const initial = $derived(displayName.charAt(0).toUpperCase());
 </script>
 
 <HeaderDropdown width="w-56" label="Account menu">
@@ -27,7 +25,7 @@
 		<div class="flex items-center gap-2 rounded-lg px-2 py-2 transition-colors hover:bg-white/10">
 			<div class="flex h-8 w-8 items-center justify-center rounded-full bg-white/20">
 				<span class="text-sm font-medium text-[var(--dash-chrome-text)]">
-					{initial}
+					{initials(user)}
 				</span>
 			</div>
 			<FontAwesomeIcon

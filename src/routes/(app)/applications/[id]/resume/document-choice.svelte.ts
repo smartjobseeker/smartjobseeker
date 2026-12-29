@@ -116,11 +116,10 @@ export function documentChoice(
 	);
 
 	/**
-	 * The picker stands in for the tailor button whenever tailoring isn't the
-	 * offer: no job to tailor against, or a tailored version already made (whose
-	 * own section below carries the regenerate).
+	 * The picker also stands in when there is nothing else to offer: no version
+	 * tailored for this job, and no job to tailor one against.
 	 */
-	const pickerOpen = $derived(picking || !hasJob || !!tailored);
+	const pickerOpen = $derived(picking || (!hasJob && !tailored));
 
 	/**
 	 * What the record currently claims, in the SAVED values rather than the
@@ -141,7 +140,7 @@ export function documentChoice(
 	function handleClear() {
 		return async ({ update }: { update: () => Promise<void> }) => {
 			await update();
-			versionSlug = '';
+			versionSlug = initialVersionSlug();
 			templateSlug = DEFAULT_TEMPLATE_ID;
 			localeCode = BASE_LOCALE;
 			touched = false;
@@ -189,8 +188,8 @@ export function documentChoice(
 	let makingPdf = $state(false);
 
 	function cancelPicking() {
-		versionSlug = app.cv_version_sent || '';
 		docType = app.cv_type_sent === 'cv' ? 'cv' : 'resume';
+		versionSlug = initialVersionSlug();
 		templateSlug = app.cv_template_sent || DEFAULT_TEMPLATE_ID;
 		localeCode = app.cv_locale_sent || BASE_LOCALE;
 		picking = false;

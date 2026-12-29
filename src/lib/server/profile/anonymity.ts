@@ -24,6 +24,7 @@ import type { ResumeTemplate } from '#lib/resume-templates.ts';
 import type { PortfolioTheme, PortfolioThemeConfig } from '#lib/portfolio-themes.ts';
 import { REMOTE_WITHOUT_PLACE_TOGGLE } from '#lib/work-mode.ts';
 import { versionChain } from '#lib/server/profile/skill-words.ts';
+import { asOtherProfiles } from '#lib/other-profiles.ts';
 
 interface ChainVersion {
 	id: number;
@@ -157,8 +158,8 @@ export interface Identity {
 	companyName: string | null;
 	/**
 	 * What a link that leads to the applicant contains: their handle on each
-	 * site they list (GitHub, LinkedIn, Stack Overflow, npm, PyPI) and their own
-	 * website's host. Lowercase.
+	 * site they list, the whole address of a profile on any other site, and
+	 * their own website's host. Lowercase.
 	 */
 	linkMarks: string[];
 }
@@ -189,16 +190,74 @@ function hostOf(url: string | null): string | null {
 	}
 }
 
+/** Path segments that name a page on any site, not a person. */
+const PAGE_SEGMENTS = new Set([
+	'about',
+	'account',
+	'activity',
+	'answers',
+	'articles',
+	'author',
+	'authors',
+	'badges',
+	'channel',
+	'citations',
+	'code',
+	'community',
+	'company',
+	'competitions',
+	'datasets',
+	'details',
+	'developer',
+	'developers',
+	'discussion',
+	'followers',
+	'following',
+	'home',
+	'index.html',
+	'member',
+	'members',
+	'models',
+	'notebooks',
+	'overview',
+	'packages',
+	'people',
+	'posts',
+	'profile',
+	'profiles',
+	'projects',
+	'public',
+	'questions',
+	'repositories',
+	'user',
+	'users'
+]);
+
+/**
+ * What a link to a profile on any site contains: its whole address, and the
+ * handle in it when one can be told. Any site means any shape of path, and a
+ * word that is no handle ("projects") would take unrelated links with it, so a
+ * segment marked as a handle (`@alex`, `~alex`) wins and page names don't count.
+ * Of what is left, the first and the last: a handle has pages behind it on one
+ * site (`/alex/reviews`) and stands behind a section on another (`/makers/alex`).
+ */
+function otherMarks(url: string): Array<string | null> {
+	const { hostname, pathname, search } = new URL(url);
+	const address = `${hostname.replace(/^www\./, '')}${pathname}${search}`
+		.toLowerCase()
+		.replace(/\/+$/, '');
+	const segments = pathname.toLowerCase().split('/').filter(Boolean);
+	const marked = segments.find((s) => /^[@~]./.test(s))?.slice(1);
+	if (marked) return [address, marked];
+	const words = segments.filter((s) => s.length >= 4 && !/^\d+$/.test(s) && !PAGE_SEGMENTS.has(s));
+	return [address, words[0] ?? null, words.at(-1) ?? null];
+}
+
 export function identityOf(profile: object): Identity {
 	const row = profile as Record<string, unknown>;
-	const handles = [
-		row.github_profile,
-		row.linkedin_profile,
-		row.stackoverflow_profile,
-		row.npm_profile,
-		row.pypi_profile
-	].map((url) => handleOf(text(url)));
-	const marks = [...handles, hostOf(text(row.personal_website))].filter(
+	const handles = [row.github_profile, row.linkedin_profile].map((url) => handleOf(text(url)));
+	const others = asOtherProfiles(row.other_profiles).flatMap(({ url }) => otherMarks(url));
+	const marks = [...handles, ...others, hostOf(text(row.personal_website))].filter(
 		// Short marks match too much of an unrelated URL to stand for a person.
 		(mark): mark is string => !!mark && mark.length >= 4
 	);
@@ -234,8 +293,16 @@ export function isOwnBusiness(employer: unknown, identity: Identity): boolean {
 
 /** Whether a link leads to the applicant: it carries one of their handles or their own host. */
 export function leadsToApplicant(url: unknown, identity: Identity): boolean {
-	const link = text(url)?.toLowerCase();
-	return !!link && identity.linkMarks.some((mark) => link.includes(mark));
+	const typed = text(url);
+	if (!typed) return false;
+	const links = [typed, encodedLink(typed)].map((link) => link.toLowerCase());
+	return identity.linkMarks.some((mark) => links.some((link) => link.includes(mark)));
+}
+
+/** A link as the marks are written, which come out of `URL`: `é` is `%C3%A9` there. */
+function encodedLink(link: string): string {
+	const address = /^[a-z][a-z0-9+.-]*:/i.test(link) ? link : `https://${link}`;
+	return URL.canParse(address) ? new URL(address).href : link;
 }
 
 /**
@@ -254,9 +321,7 @@ const IDENTITY_COLUMNS = [
 	'personal_website',
 	'linkedin_profile',
 	'github_profile',
-	'stackoverflow_profile',
-	'npm_profile',
-	'pypi_profile',
+	'other_profiles',
 	'nationality',
 	'location',
 	'location_url',

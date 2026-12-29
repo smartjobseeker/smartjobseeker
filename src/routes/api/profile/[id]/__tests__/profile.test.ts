@@ -236,7 +236,7 @@ describe('GET /api/profile/[id]/export.json', () => {
 			core_stack: null,
 			linkedin_profile: null,
 			github_profile: null,
-			stackoverflow_profile: null,
+			other_profiles: null,
 			headline: null,
 			summary: 'A developer',
 			nationality: null,

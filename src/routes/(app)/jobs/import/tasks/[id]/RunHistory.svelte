@@ -2,6 +2,7 @@
 	// The earlier runs of the task, each opening to its jobs and logs.
 	import RunDetails from './RunDetails.svelte';
 	import type { TimeStyle } from './run-format';
+	import { shownStatus } from '#lib/search-task-status.ts';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
@@ -31,6 +32,7 @@
 <div class="overflow-hidden rounded-lg border border-[var(--dash-border)]">
 	<div class="divide-y divide-[var(--dash-border)]">
 		{#each runs.historyRuns as run (run.id)}
+			{@const status = shownStatus(run.status, run.error_message)}
 			<div
 				class="bg-[var(--dash-card)] {runs.expandedRunId === run.id
 					? 'border-l-2 border-l-[var(--dash-primary)]'
@@ -49,22 +51,22 @@
 
 					<div
 						class={`flex h-6 w-6 items-center justify-center rounded-full ${
-							run.status === 'running' || run.status === 'queued'
+							status === 'running' || status === 'queued'
 								? 'bg-[var(--dash-primary-light)]'
-								: run.status === 'success'
+								: status === 'success'
 									? 'bg-[var(--dash-success-light)]'
-									: run.status === 'blocked' || run.status === 'partial'
+									: status === 'blocked' || status === 'partial'
 										? 'bg-[var(--dash-warning-light)]'
 										: 'bg-[var(--dash-error-light)]'
 						}`}
 					>
-						{#key run.status}
-							{#if run.status === 'running' || run.status === 'queued'}
+						{#key status}
+							{#if status === 'running' || status === 'queued'}
 								<Spinner size="w-3 h-3" color="var(--dash-primary)" />
 							{:else}
 								<FontAwesomeIcon
-									icon={getRunStatusIcon(run.status)}
-									class="h-3 w-3 {getRunStatusColor(run.status)}"
+									icon={getRunStatusIcon(status)}
+									class="h-3 w-3 {getRunStatusColor(status)}"
 								/>
 							{/if}
 						{/key}
@@ -72,15 +74,15 @@
 
 					<div class="min-w-0 flex-1">
 						<div class="flex items-center gap-2">
-							<span class={`font-medium ${getRunStatusColor(run.status)}`}>
-								{runStatusLabel(run.status)}
+							<span class={`font-medium ${getRunStatusColor(status)}`}>
+								{runStatusLabel(status)}
 							</span>
 							{#if run.jobs_found !== null}
 								<span class="text-sm text-[var(--dash-text-secondary)]">
 									• {run.jobs_found} new {run.jobs_found === 1 ? 'job' : 'jobs'}
 								</span>
 							{/if}
-							{#if run.error_message && run.status !== 'success'}
+							{#if run.error_message && status !== 'success'}
 								<span
 									class="inline-flex items-center rounded bg-[var(--dash-bg)] px-1.5 py-0 text-xs text-[var(--dash-text-muted)]"
 								>

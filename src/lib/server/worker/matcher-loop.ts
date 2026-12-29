@@ -46,6 +46,7 @@ import { getBalance } from '#lib/server/billing/credits.ts';
 import { errorTracker } from '#lib/server/monitoring/error-tracker.ts';
 import { traceStep } from '#lib/server/monitoring/telemetry.ts';
 import { isFatalLLMError } from '#lib/server/llm/index.ts';
+import { asBackgroundWork } from '#lib/server/llm/background-work.ts';
 import { CreditHoldError } from '#lib/server/llm/credit-hold.ts';
 import { exportProfile } from '#lib/server/profile/export.ts';
 import { getRedisClient } from '#lib/server/queue/redis.ts';
@@ -172,12 +173,14 @@ export function createMatchWorker(rt: WorkerRuntime): Worker<MatchJobData, Match
 					const blocked = await queuedMatchBlock(profileId, { houseCharge });
 					if (blocked) throw new Error(`Job #${jobId} not scored: ${blocked}`);
 
-					const matchResult = await calculateMatch(
-						profileId,
-						jobRecord,
-						config,
-						houseCharge ? false : undefined
-					);
+					const matchResult = await asBackgroundWork(() =>
+						calculateMatch(profileId, jobRecord, config, houseCharge ? false : undefined)
+					).catch(async (error: unknown) => {
+						// Counted with the loop's own, or the next import that meets this
+						// posting pays for three more tries (SEC-085).
+						if (wasBilled(error)) await noteUnscorable(profileId, jobId);
+						throw error;
+					});
 					await upsertJobMatch(matchResult);
 					await claim?.scored();
 
@@ -466,7 +469,7 @@ async function runMatcherCycle(
 				return stats;
 			}
 
-			const balance = await getBalance(profileOwner.user_id);
+			const balance = await getBalance(profileOwner.user_id, { background: true });
 			if (balance.available < MIN_MATCH_CREDITS) {
 				if (cycleCount % 10 === 1) {
 					console.log(
@@ -572,7 +575,7 @@ async function runMatcherCycle(
 				try {
 					console.log(`🔍 [Matcher] Matching job #${job.id} (${job.title || 'Untitled'})...`);
 
-					const matchResult = await calculateMatch(profileId, job, config);
+					const matchResult = await asBackgroundWork(() => calculateMatch(profileId, job, config));
 					await upsertJobMatch(matchResult);
 					await claim.scored();
 					clearJobFailure(backoff, job.id);

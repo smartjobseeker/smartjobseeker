@@ -126,6 +126,9 @@ const CURRENT_KEYS: ReadonlySet<string> = new Set(EXPORTED_PROFILE_KEYS);
  * salary columns retired on 2026-10-05 were exactly that: an old blob still
  * held `salary_base_rate`, which NON_FIT_FIELDS could no longer name, and it
  * would have reached `score_job_match`.
+ *
+ * The same goes for the percentages an older blob holds in `salary_adjustments`,
+ * which apply to nothing since 2026-12-29: only its note is left.
  */
 export function withCurrentKeys<T extends Record<string, unknown>>(blob: T): T {
 	if ('fields' in blob || 'relations' in blob) {
@@ -140,7 +143,12 @@ export function withCurrentKeys<T extends Record<string, unknown>>(blob: T): T {
 		}
 		return schema as T;
 	}
-	return Object.fromEntries(Object.entries(blob).filter(([k]) => CURRENT_KEYS.has(k))) as T;
+	const current = Object.fromEntries(Object.entries(blob).filter(([k]) => CURRENT_KEYS.has(k)));
+	const salary = current.salary_adjustments;
+	if (salary && typeof salary === 'object') {
+		current.salary_adjustments = 'note' in salary ? { note: salary.note } : {};
+	}
+	return current as T;
 }
 
 export async function loadProfileData(

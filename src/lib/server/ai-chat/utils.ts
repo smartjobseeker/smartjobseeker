@@ -18,6 +18,7 @@ import {
 	writingFallback,
 	z
 } from '#lib/server/llm/index.ts';
+import { isBackgroundWork } from '#lib/server/llm/background-work.ts';
 import { CreditHoldError } from '#lib/server/llm/credit-hold.ts';
 import { getSchemaForPrompt } from '#lib/server/schemas/ai-prompt-schemas.ts';
 import { describeSpendBlock, getSpendEligibility } from '#lib/server/account/spend-eligibility.ts';
@@ -343,7 +344,7 @@ export async function spendBlock(
 	}
 	if (opts.charge === false) return null;
 	const { getBalance, outOfCreditsMessage } = await import('#lib/server/billing/credits.ts');
-	const balance = await getBalance(profile.user_id);
+	const balance = await getBalance(profile.user_id, { background: isBackgroundWork() });
 	if (balance.available <= 0) return outOfCreditsMessage(balance);
 	return null;
 }
@@ -447,7 +448,7 @@ async function generateAiChat(
 ): Promise<{
 	success: boolean;
 	message: string;
-	/** The error itself, where a caller treats it apart (CreditHoldError). */
+	/** The error itself, for callers on the server. Not for a response: it names the model. */
 	cause?: unknown;
 	aiChat?: {
 		id: number;
@@ -503,7 +504,7 @@ async function generateAiChat(
 			capabilityRecord: options?.capabilityRecord ?? null,
 			historyMessages,
 			charge: options?.charge,
-			call: () =>
+			call: (counting) =>
 				generateChatCompletionTracked(
 					[
 						{ role: 'system', content: interpolatedSystemPrompt },
@@ -521,7 +522,8 @@ async function generateAiChat(
 						// A writing prompt runs because someone asked for a text, and asking
 						// again means they want a different one, not the cached copy. See
 						// ChatCompletionOptions.cache.
-						cache: !isWritingPrompt
+						cache: !isWritingPrompt,
+						...counting
 					}
 				),
 			// A structured answer is kept as the JSON it parsed to, or as it came
@@ -607,13 +609,16 @@ async function generateAiChat(
 		if (isLLMOutputValidationMessage(errorMessage)) {
 			return {
 				success: false,
-				message: "The assistant's answer didn't come back in a usable form. Please try again."
+				message: "The assistant's answer didn't come back in a usable form. Please try again.",
+				// The failed attempts are on it: worker/unscorable-jobs.ts counts the billed ones.
+				cause: error
 			};
 		}
 
 		return {
 			success: false,
-			message: `Error creating and generating ai_chats: ${errorMessage}`
+			message: `Error creating and generating ai_chats: ${errorMessage}`,
+			cause: error
 		};
 	}
 }
