@@ -7,15 +7,10 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faArrowDownWideShort,
-		faCalendar,
-		faBell,
 		faChevronDown,
-		faClock,
 		faGlobe,
 		faLayerGroup,
-		faMugHot,
 		faPaperPlane,
-		faPlay,
 		faPlus,
 		faSearch,
 		faTimes
@@ -23,21 +18,17 @@
 	import TabNav from '../../components/TabNav.svelte';
 	import SectionHeader from '../../profile/components/SectionHeader.svelte';
 	import EmptyState from '../../profile/components/EmptyState.svelte';
+	import ConfirmModal from '../../profile/components/ConfirmModal.svelte';
 	import ApplicationCard from '../components/ApplicationCard.svelte';
+	import ApplicationMenu from './ApplicationMenu.svelte';
+	import { DELETE_WARNING } from '#lib/application-delete.ts';
 	import {
 		statusOptions,
 		getStatusLabel,
 		getStatusColor,
 		isFinishedStatus
 	} from '#lib/application-status.ts';
-	import {
-		IDLE_AFTER_DAYS,
-		isFollowUpDue,
-		isIdle,
-		sectionHeadings,
-		sortOptions
-	} from '#lib/application-ranking.ts';
-	import { isSnoozed, snoozePresets, snoozeUntil } from '#lib/application-snooze.ts';
+	import { IDLE_AFTER_DAYS, sectionHeadings, sortOptions } from '#lib/application-ranking.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -110,6 +101,17 @@
 		openDropdown = null;
 		return async ({ update }) => await update({ navigate: false });
 	};
+
+	// One dialog for the whole list. The id stays after it closes, for the form.
+	let deleting = $state<{ id: number; title: string } | null>(null);
+	let confirmingDelete = $state(false);
+	let deleteForm: HTMLFormElement;
+
+	function askDelete(app: PageData['applications'][number]) {
+		openDropdown = null;
+		deleting = { id: app.id, title: app.job?.title || 'Unknown Position' };
+		confirmingDelete = true;
+	}
 
 	function toggleAll(checked: boolean) {
 		ticked.clear();
@@ -568,16 +570,12 @@
 			{/if}
 			<div class="space-y-3">
 				{#each applications as app, i (app.id)}
-					{@const followUp = isFollowUpDue(app, data.today)}
-					{@const snoozed = isSnoozed(app, data.today)}
-					<!-- Gone quiet is past nudging, though the menu can still record one. -->
-					{@const nudge = followUp && !isIdle(app, data.today)}
 					{#if headings.has(i)}
 						<h2 class="text-base font-semibold text-[var(--dash-text)] {i > 0 ? 'pt-4' : ''}">
 							{headings.get(i)}
 						</h2>
 					{/if}
-					<!-- Relative wrapper so the snooze control can sit OUTSIDE the anchor:
+					<!-- Relative wrapper so the menu can sit OUTSIDE the anchor:
 				     the card is one link, and a button nested in it would be a second
 				     interactive element inside the first. -->
 					<div class="flex items-center gap-3">
@@ -596,97 +594,14 @@
 						<div class="relative min-w-0 flex-1">
 							<ApplicationCard {app} today={data.today} timeFormat={data.timeFormat} menuSpace />
 
-							<!-- Snooze / resume. Inside [data-dropdown] so the window click-outside
-					     handler does not close the menu on the click that opened it. -->
-							<div class="absolute top-2.5 right-2.5" data-dropdown="snooze-{app.id}">
-								<button
-									type="button"
-									onclick={() => toggleDropdown(`snooze-${app.id}`)}
-									title={snoozed
-										? 'Snoozed'
-										: followUp
-											? 'Follow up or snooze'
-											: 'Snooze this application'}
-									aria-label={snoozed
-										? 'Snoozed'
-										: followUp
-											? 'Follow up or snooze'
-											: 'Snooze this application'}
-									class="flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-text)] {snoozed
-										? 'text-[var(--dash-text)]'
-										: nudge
-											? 'text-[var(--dash-warning)]'
-											: 'text-[var(--dash-text-muted)]'}"
-								>
-									<FontAwesomeIcon
-										icon={snoozed ? faPlay : nudge ? faBell : faMugHot}
-										class="h-3.5 w-3.5"
-									/>
-								</button>
-
-								{#if openDropdown === `snooze-${app.id}`}
-									<div
-										class="absolute top-full right-0 z-20 mt-1 min-w-[170px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
-									>
-										{#if snoozed}
-											<form method="POST" action="?/resume" use:enhance={stayHere}>
-												<input type="hidden" name="id" value={app.id} />
-												<button
-													type="submit"
-													class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-												>
-													<FontAwesomeIcon icon={faPlay} class="h-3 w-3 opacity-60" />
-													Resume now
-												</button>
-											</form>
-											<div class="my-1 border-t border-[var(--dash-border)]"></div>
-										{/if}
-										{#if followUp}
-											<form method="POST" action="?/followedUp" use:enhance={stayHere}>
-												<input type="hidden" name="id" value={app.id} />
-												<button
-													type="submit"
-													class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-												>
-													<FontAwesomeIcon icon={faBell} class="h-3 w-3 opacity-60" />
-													Mark followed up
-												</button>
-											</form>
-											<div class="my-1 border-t border-[var(--dash-border)]"></div>
-										{/if}
-										<p
-											class="px-3 py-1 text-[10px] tracking-wide text-[var(--dash-text-muted)] uppercase"
-										>
-											{snoozed ? 'Snooze again for' : 'Snooze for'}
-										</p>
-										{#each snoozePresets as preset (preset.value)}
-											<form method="POST" action="?/snooze" use:enhance={stayHere}>
-												<input type="hidden" name="id" value={app.id} />
-												<input
-													type="hidden"
-													name="until"
-													value={snoozeUntil(preset.days, data.today)}
-												/>
-												<button
-													type="submit"
-													class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-												>
-													<FontAwesomeIcon icon={faClock} class="h-3 w-3 opacity-60" />
-													{preset.label}
-												</button>
-											</form>
-										{/each}
-										<div class="my-1 border-t border-[var(--dash-border)]"></div>
-										<a
-											href={resolve('/(app)/applications/[id]', { id: String(app.id) })}
-											class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)]"
-										>
-											<FontAwesomeIcon icon={faCalendar} class="h-3 w-3 opacity-60" />
-											Pick a date…
-										</a>
-									</div>
-								{/if}
-							</div>
+							<ApplicationMenu
+								{app}
+								today={data.today}
+								open={openDropdown === `menu-${app.id}`}
+								onToggle={() => toggleDropdown(`menu-${app.id}`)}
+								onDelete={() => askDelete(app)}
+								submit={stayHere}
+							/>
 						</div>
 					</div>
 				{/each}
@@ -694,3 +609,19 @@
 		{/if}
 	</div>
 </TabNav>
+
+<form bind:this={deleteForm} method="POST" action="?/delete" use:enhance={stayHere} hidden>
+	<input type="hidden" name="id" value={deleting?.id ?? ''} />
+</form>
+
+<ConfirmModal
+	isOpen={confirmingDelete}
+	title="Delete this application?"
+	message={`${deleting?.title}\n\n${DELETE_WARNING}`}
+	confirmLabel="Delete"
+	onCancel={() => (confirmingDelete = false)}
+	onConfirm={() => {
+		confirmingDelete = false;
+		deleteForm.requestSubmit();
+	}}
+/>

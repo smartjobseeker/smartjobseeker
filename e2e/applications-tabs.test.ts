@@ -96,11 +96,43 @@ describe('the tabs of the applications list', () => {
 		expect(statuses()).toEqual(['applying', 'applying']);
 	});
 
+	it('discontinues one from its menu, puts it back, and deletes it', async () => {
+		const page = b.page;
+		const id = add('applying');
+		const status = () => sql(`SELECT status FROM applications WHERE id = ${id}`).map(([v]) => v);
+		const menu = page.locator(`[data-dropdown="menu-${id}"]`);
+		await page.goto('/applications/active?group=active', { waitUntil: 'networkidle' });
+
+		await menu.getByRole('button').first().click();
+		await menu.getByRole('button', { name: 'Discontinue' }).click();
+		await page.getByText('1 application closed as Discontinued.').waitFor();
+		await card(id).waitFor({ state: 'detached' });
+		expect(status()).toEqual(['withdrawn']);
+		await page.getByRole('button', { name: 'Undo' }).click();
+		await card(id).waitFor();
+		expect(status()).toEqual(['applying']);
+
+		await menu.getByRole('button').first().click();
+		await menu.getByRole('button', { name: 'Delete…' }).click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByRole('button', { name: 'Cancel' }).click();
+		await dialog.waitFor({ state: 'detached' });
+		expect(status()).toEqual(['applying']);
+
+		await menu.getByRole('button').first().click();
+		await menu.getByRole('button', { name: 'Delete…' }).click();
+		await dialog.getByRole('button', { name: 'Delete' }).click();
+		await card(id).waitFor({ state: 'detached' });
+		expect(status()).toEqual([]);
+		expect(new URL(page.url()).searchParams.get('group')).toBe('active');
+	});
+
 	it('stays on the open tab after a snooze', async () => {
 		const page = b.page;
 		await page.goto('/applications/active?group=active', { waitUntil: 'networkidle' });
-		const menu = page.locator(`[data-dropdown="snooze-${applying}"]`);
+		const menu = page.locator(`[data-dropdown="menu-${applying}"]`);
 		await menu.getByRole('button').first().click();
+		await menu.getByRole('button', { name: 'Snooze', exact: true }).click();
 		await menu.getByRole('button', { name: '1 week' }).click();
 		await card(applying).waitFor({ state: 'detached' });
 		expect(new URL(page.url()).searchParams.get('group')).toBe('active');
