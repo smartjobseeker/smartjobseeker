@@ -27,7 +27,7 @@
 
 <div class="mt-4 rounded-lg bg-[var(--dash-bg-inset)] px-4 py-3">
 	<div class="flex items-baseline justify-between gap-2">
-		<span class="text-sm whitespace-nowrap text-[var(--dash-text-secondary)]">Take-home</span>
+		<span class="text-sm whitespace-nowrap text-[var(--dash-text-secondary)]">Take-home pay</span>
 		<span class="text-right">
 			<span class="text-xl font-semibold text-[var(--dash-text)]">
 				{#if takeHome == null}–{:else}<CopyAmount amount={takeHome / 12} {currency} />{/if}
