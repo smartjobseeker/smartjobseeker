@@ -253,6 +253,20 @@ describeDb('an unused invite to an account that exists', () => {
 		expect(console.error).toHaveBeenCalled();
 	});
 
+	it.each([
+		['the address the account had, stored with capitals', 'Alex.Morgan@Example.com', ADDRESS],
+		['the address it gets', ADDRESS, 'alex@example.org']
+	])('is gone after a withdrawal, for %s', async (_what, had, gets) => {
+		await client.query('UPDATE users SET email = $1', [had]);
+		await client.query(
+			`INSERT INTO verifications (id, identifier, value, "expiresAt")
+			 VALUES ('typed', $1, '{"token":"t","is_admin":true}', now() + interval '1 day')`,
+			[`invite:${gets}`]
+		);
+		await act('update', { email: gets, is_approved: 'on' });
+		expect(await storedInvites()).toEqual([]);
+	});
+
 	it('is found by an address an admin typed with capitals', async () => {
 		await act('update', { email: ' Alex@Example.org ', ...ALL });
 		const { rows } = await client.query(`SELECT email FROM users WHERE id = 'user-1'`);

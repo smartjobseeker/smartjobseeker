@@ -5,6 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const ADDRESS = vi.hoisted(() => 'alex.morgan@example.com');
 const mocks = vi.hoisted(() => ({
 	announceApproval: vi.fn(),
 	revokeAccess: vi.fn(),
@@ -15,7 +16,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('#lib/server/db/index.ts', () => {
 	const tx = {
 		select: () => ({
-			from: () => ({ where: () => ({ for: async () => mocks.before }) })
+			from: () => ({
+				where: () => ({ for: async () => mocks.before.map((row) => ({ email: ADDRESS, ...row })) })
+			})
 		}),
 		update: () => ({
 			set: (values: object) => ({
@@ -60,7 +63,7 @@ type ActionEvent = Parameters<typeof actions.update>[0];
 
 function save(fields: Record<string, string>, admin = true) {
 	const body = new FormData();
-	for (const [name, value] of Object.entries({ email: 'alex.morgan@example.com', ...fields })) {
+	for (const [name, value] of Object.entries({ email: ADDRESS, ...fields })) {
 		body.set(name, value);
 	}
 	return actions.update({

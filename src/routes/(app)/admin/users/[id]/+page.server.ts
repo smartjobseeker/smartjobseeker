@@ -49,10 +49,13 @@ const INVITE_DAYS = 7;
 /**
  * Drop the unused invite to an address. Its link confirms the address, and an
  * invite made before the account was carries rights as well, so one left behind
- * gives back what an admin takes away (SEC-089).
+ * gives back what an admin takes away (SEC-089). Whatever its capitals: an
+ * account can have some in its address from before it was stored without them.
  */
 async function dropInvite(conn: Pick<typeof db, 'delete'>, address: string) {
-	await conn.delete(verifications).where(eq(verifications.identifier, `invite:${address}`));
+	await conn
+		.delete(verifications)
+		.where(eq(sql`lower(${verifications.identifier})`, `invite:${address.toLowerCase()}`));
 }
 
 export const load: PageServerLoad = adminLoad(async ({ params, parent }) => {
@@ -157,7 +160,10 @@ export const actions: Actions = {
 				(before.is_approved && !is_approved) ||
 				(before.is_staff && !is_staff) ||
 				(before.is_admin && !is_admin);
-			if (withdrawn || before.email !== user.email) await dropInvite(tx, before.email);
+			if (withdrawn || before.email !== user.email) {
+				await dropInvite(tx, before.email);
+				await dropInvite(tx, user.email);
+			}
 			return {
 				user,
 				approvedNow: is_approved && !before.is_approved,
