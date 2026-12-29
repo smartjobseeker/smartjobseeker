@@ -442,7 +442,9 @@ export const search_form_probe_runs = pgTable(
 			columns: [table.search_task_id],
 			foreignColumns: [search_tasks.id],
 			name: 'search_form_probe_runs_search_task_id_fkey'
-		}).onDelete('cascade'),
+			// Not cascade: a user's setups are counted by these rows, and deleting
+			// the task would let the next one start at once (site-setup.ts).
+		}).onDelete('set null'),
 		index('search_form_probe_runs_search_task_id_idx').on(table.search_task_id)
 	]
 );

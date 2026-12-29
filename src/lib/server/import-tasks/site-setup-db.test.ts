@@ -15,6 +15,7 @@ vi.unmock('#lib/tools/get-env.ts');
 
 const world = vi.hoisted(() => ({
 	connected: true,
+	shared: false,
 	credits: 1000,
 	browserImport: true,
 	queued: [] as number[]
@@ -29,7 +30,8 @@ vi.mock('#lib/server/config.ts', () => ({
 	}
 }));
 vi.mock('#lib/server/sjs-browser-status.ts', () => {
-	const device = async () => (world.connected ? { apiKeyId: 3, apiKeyName: 'Laptop' } : null);
+	const device = async () =>
+		world.connected ? { apiKeyId: 3, apiKeyName: 'Laptop', isShared: world.shared } : null;
 	return { getPreferredDevice: device, getDeviceById: device };
 });
 vi.mock('#lib/server/billing/credits.ts', () => ({
@@ -79,7 +81,13 @@ describeDb('setting up a site', () => {
 	});
 
 	beforeEach(async () => {
-		Object.assign(world, { connected: true, credits: 1000, browserImport: true, queued: [] });
+		Object.assign(world, {
+			connected: true,
+			shared: false,
+			credits: 1000,
+			browserImport: true,
+			queued: []
+		});
 		await client.query('DELETE FROM search_tasks');
 		await client.query('DELETE FROM job_platforms');
 		await client.query(`
@@ -172,10 +180,33 @@ describeDb('setting up a site', () => {
 		expect(await start()).toBe(200);
 	});
 
-	it('goes with the task', async () => {
-		await start();
+	it('refuses a device somebody shared with them', async () => {
+		world.shared = true;
+		expect(await start()).toBe(403);
+		expect(world.queued).toEqual([]);
+	});
+
+	it('outlives its task, so deleting the task neither frees the one running nor resets the count', async () => {
+		expect(await start()).toBe(200);
 		await client.query('DELETE FROM search_tasks');
-		const { rows } = await client.query('SELECT id FROM search_form_probe_runs');
-		expect(rows).toEqual([]);
+		const { rows } = await client.query('SELECT search_task_id FROM search_form_probe_runs');
+		expect(rows).toEqual([{ search_task_id: null }]);
+
+		await client.query(
+			`INSERT INTO search_tasks (id, profile_id, platform_id, browser_provider)
+				VALUES (${TASK}, 101, ${SITE}, 'tunnel')`
+		);
+		expect(await start()).toBe(409);
+		await finishAll();
+		for (let i = 1; i < SITE_SETUPS_A_DAY; i++) {
+			expect(await start()).toBe(200);
+			await finishAll();
+			await client.query('DELETE FROM search_tasks');
+			await client.query(
+				`INSERT INTO search_tasks (id, profile_id, platform_id, browser_provider)
+					VALUES (${TASK}, 101, ${SITE}, 'tunnel')`
+			);
+		}
+		expect(await start()).toBe(429);
 	});
 });

@@ -2,7 +2,7 @@
  * Starting the setup of a site that a user added, and what came of it. The worker
  * does the looking (cloud `search-form-probe/`) and saves what it found.
  */
-import { and, count, desc, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { SITE_SETUPS_A_DAY, type SiteSetup } from '#lib/import-tasks/site-setup.ts';
 import { getBalance, outOfCreditsMessage } from '#lib/server/billing/credits.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
@@ -45,6 +45,11 @@ export async function startSiteSetup(
 	if (!device || blockers.length > 0) {
 		return refuse(400, blockers.map((b) => b.detail).join(' ') || 'Connect a device first');
 	}
+	// A setup writes no device run, so a shared device's limits on runs would not
+	// hold for it: it opens a page in the owner's browser on the owner's line.
+	if (device.isShared) {
+		return refuse(403, 'A site can only be set up on a browser of your own');
+	}
 
 	const isStaff = !!user.is_staff || !!user.is_admin;
 	if (!isStaff) {
@@ -55,9 +60,11 @@ export async function startSiteSetup(
 	// Counted and added in one go, or two clicks at once would both be let in.
 	const run = await db.transaction(async (tx) => {
 		await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`site-setup:${user.id}`}))`);
+		// By who and what, not by task: the rows outlive a deleted task, so
+		// deleting one neither resets the day's count nor frees the one running.
 		const theirs = and(
 			eq(search_form_probe_runs.triggered_by_user_id, user.id),
-			isNotNull(search_form_probe_runs.search_task_id)
+			eq(search_form_probe_runs.kind, 'site_check')
 		);
 		const [busy] = await tx
 			.select({ id: search_form_probe_runs.id })
