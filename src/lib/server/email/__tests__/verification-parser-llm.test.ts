@@ -6,16 +6,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockCharged, account } = vi.hoisted(() => ({
 	mockCharged: vi.fn(),
-	account: { allowed: true, available: 100, held: [] as (string | null)[], asked: [] as unknown[] }
+	account: { allowed: true, available: 100, asked: [] as unknown[] }
 }));
 
 vi.mock('#lib/server/llm/charged.ts', () => ({ generateChatCompletionCharged: mockCharged }));
-vi.mock('#lib/server/llm/credit-hold.ts', () => ({
-	withCreditHold: (userId: string | null, call: () => unknown) => {
-		account.held.push(userId);
-		return call();
-	}
-}));
 vi.mock('#lib/server/account/spend-eligibility.ts', () => ({
 	getSpendEligibility: async () => ({ allowed: account.allowed })
 }));
@@ -35,13 +29,12 @@ const body = 'Tap the big button in the app and read out the word shown: ORBIT';
 describe('parseVerificationEmail: the model fallback', () => {
 	beforeEach(() => {
 		mockCharged.mockReset().mockResolvedValue('{"code": "ORBIT", "link": null}');
-		Object.assign(account, { allowed: true, available: 100, held: [], asked: [] });
+		Object.assign(account, { allowed: true, available: 100, asked: [] });
 	});
 
 	// Anybody can mail a relay address (SEC-091).
-	it('runs under a hold, on the balance of background work', async () => {
+	it('asks for the balance of background work', async () => {
 		await parseVerificationEmail(subject, body, null, 'user-7');
-		expect(account.held).toEqual(['user-7']);
 		expect(account.asked).toEqual([['user-7', { background: true }]]);
 	});
 

@@ -193,7 +193,6 @@ async function parseWithLLM(
 	try {
 		// Lazy import to avoid circular dependencies and keep the module light
 		const { generateChatCompletionCharged } = await import('#lib/server/llm/charged.ts');
-		const { withCreditHold } = await import('#lib/server/llm/credit-hold.ts');
 
 		// Build a clean text representation (prefer plain text, fall back to stripped HTML)
 		let emailContent = bodyText;
@@ -201,7 +200,12 @@ async function parseWithLLM(
 			emailContent = stripHtml(bodyHtml.slice(0, MAX_HTML_CHARS));
 		}
 		if (!emailContent) return null;
-		if (chargeTo && !(await maySpendOnMail(chargeTo))) return null;
+		if (chargeTo && !(await maySpendOnMail(chargeTo))) {
+			console.warn(
+				`[verification-parser] No pattern matched, and user ${chargeTo} may not spend on a model call now`
+			);
+			return null;
+		}
 
 		// Truncate to avoid large token usage
 		const maxLen = 2000;
@@ -222,19 +226,19 @@ Subject: ${subject || '(none)'}
 Email body:
 ${emailContent}`;
 
-		const response = await withCreditHold(chargeTo, () =>
-			generateChatCompletionCharged(
-				chargeTo,
-				[
-					{
-						role: 'system',
-						content:
-							'You extract verification codes and links from emails. Respond with only valid JSON, no explanation.'
-					},
-					{ role: 'user', content: prompt }
-				],
-				{ temperature: 0, maxTokens: 200, promptKey: 'verification_email' }
-			)
+		// Without a credit hold: one waits or refuses while other calls run, and a
+		// mail that is not read now is not read again.
+		const response = await generateChatCompletionCharged(
+			chargeTo,
+			[
+				{
+					role: 'system',
+					content:
+						'You extract verification codes and links from emails. Respond with only valid JSON, no explanation.'
+				},
+				{ role: 'user', content: prompt }
+			],
+			{ temperature: 0, maxTokens: 200, promptKey: 'verification_email' }
 		);
 
 		// Parse the response
