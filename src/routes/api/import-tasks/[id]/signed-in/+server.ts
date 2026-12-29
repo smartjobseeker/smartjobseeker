@@ -5,6 +5,7 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { search_tasks } from '#lib/server/db/schema.ts';
 import { noteSignIn } from '#lib/server/import-tasks/site-sign-ins.ts';
 import { resolveTunnelDevice } from '#lib/server/sjs-browser-status.ts';
+import { doneWithBrowser } from '#lib/server/tunnel-control.ts';
 import {
 	parseIntParam,
 	refuseDemoBrowserControl,
@@ -16,7 +17,8 @@ import {
  *
  * The user says they signed in to the task's site, in the browser on a device.
  * Their word is taken: it only stops the task's page from asking, and the next
- * run writes down what it finds there.
+ * run writes down what it finds there. It also says they are done with that
+ * browser, so imports that wait for it go on.
  *
  * Body: { apiKeyId: number }, the device the sign-in page was opened on.
  */
@@ -43,5 +45,6 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 		{ profileId: task.profile_id, platformId: task.platform_id, apiKeyId: device.apiKeyId },
 		true
 	);
+	await doneWithBrowser(device.apiKeyId, user.id);
 	return json({ ok: true });
 };

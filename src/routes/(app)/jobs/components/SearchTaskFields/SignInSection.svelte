@@ -13,6 +13,7 @@
 		canEditSignInPage,
 		onSignIn,
 		signingIn,
+		belowSignIn,
 		desktopApp,
 		deviceMissing,
 		verificationEmailAddress
@@ -26,7 +27,11 @@
 			| 'desktopApp'
 			| 'verificationEmailAddress'
 		>
-	> & { searchTask: SearchTaskFieldsRow; deviceMissing: boolean } = $props();
+	> &
+		Pick<SearchTaskFieldsProps, 'belowSignIn'> & {
+			searchTask: SearchTaskFieldsRow;
+			deviceMissing: boolean;
+		} = $props();
 
 	const site = $derived(searchTask.job_platform);
 
@@ -58,6 +63,7 @@
 			{signInState === 'signed_in' ? 'Sign in again' : 'Sign in'}
 		{/if}
 	</button>
+	{@render belowSignIn?.()}
 {:else if deviceMissing}
 	<p class="text-sm text-[var(--dash-text-muted)]">Connect a device to sign in.</p>
 {:else if desktopApp}

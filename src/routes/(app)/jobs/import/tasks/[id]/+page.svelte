@@ -70,7 +70,10 @@
 
 	let isOpeningBrowser = $state(false);
 	let openBrowserMessage = $state<string | null>(null);
-	/** Somebody else has the browser and this user may end that; `toSignIn` is what they opened it for. */
+	/** Which button they pressed to open the browser: what came of it is said under that one. */
+	type OpenedFrom = 'steps' | 'facts' | 'settings';
+	let openedFrom = $state<OpenedFrom>('facts');
+	/** Something else has the browser and this user may end that; `toSignIn` is what they opened it for. */
 	let browserTakeOver = $state<{ offer: TakeOverOffer; toSignIn: boolean } | null>(null);
 	let showBrowser = $state(false);
 	/** The device the sign-in page was opened on, for the step after it. */
@@ -200,7 +203,8 @@
 	// dismissing banners, manual logins) persist into the next scrape. Auto-
 	// opens the VNC browser view so the user lands on an interactive
 	// session immediately.
-	async function openBrowser(toSignIn = false) {
+	async function openBrowser(from: OpenedFrom, toSignIn = false) {
+		openedFrom = from;
 		if (isTunnelMode && !desktop.connected) {
 			openBrowserMessage =
 				'No device is connected. Connect the desktop app or self-hosted tunnel first.';
@@ -251,8 +255,8 @@
 			!!signInUrl &&
 			!data.isDemo
 	);
-	function signInNow() {
-		void openBrowser(true);
+	function signInNow(from: OpenedFrom) {
+		void openBrowser(from, true);
 	}
 
 	// Asked for ahead of a run when none has found the device signed in yet. Not
@@ -314,7 +318,7 @@
 			label: 'Open Browser',
 			title: "Open the site in your device's browser without starting an import",
 			busy: isOpeningBrowser,
-			onclick: () => void openBrowser()
+			onclick: () => void openBrowser('facts')
 		};
 	});
 
@@ -392,6 +396,23 @@
 	</title>
 </svelte:head>
 
+{#snippet openBrowserResult()}
+	{#if openBrowserMessage}
+		<p class="text-sm text-[var(--dash-warning)]">{openBrowserMessage}</p>
+		{#if browserTakeOver}
+			{@const { offer, toSignIn } = browserTakeOver}
+			<TakeOver
+				{offer}
+				onfree={() => openBrowser(openedFrom, toSignIn)}
+				onrefused={(message, next) => {
+					openBrowserMessage = message;
+					browserTakeOver = next && { offer: next, toSignIn };
+				}}
+			/>
+		{/if}
+	{/if}
+{/snippet}
+
 <div class="space-y-6" use:armOn={note.field.arm}>
 	<TaskHeader {searchTask} {note} />
 
@@ -407,7 +428,8 @@
 		platformName={searchTask.job_platform?.name ?? null}
 		{signInOpened}
 		{isOpeningBrowser}
-		onSignIn={signInNow}
+		onSignIn={() => signInNow('steps')}
+		belowSignIn={openedFrom === 'steps' ? openBrowserResult : undefined}
 		deviceSet={!!searchTask.sjsbrowser_api_key}
 		onChooseDevice={searchTask.sjsbrowser_api_key ||
 		desktop.devices.some((d) => d.shared && d.connected && !d.ownerOnly)
@@ -477,19 +499,8 @@
 				{browserLink}
 			/>
 
-			{#if openBrowserMessage}
-				<p class="text-sm text-[var(--dash-warning)]">{openBrowserMessage}</p>
-				{#if browserTakeOver}
-					{@const { offer, toSignIn } = browserTakeOver}
-					<TakeOver
-						{offer}
-						onfree={() => openBrowser(toSignIn)}
-						onrefused={(message, next) => {
-							openBrowserMessage = message;
-							browserTakeOver = next && { offer: next, toSignIn };
-						}}
-					/>
-				{/if}
+			{#if openedFrom === 'facts'}
+				{@render openBrowserResult()}
 			{/if}
 		</div>
 
@@ -558,7 +569,8 @@
 					userTimezone={time.tz || ''}
 					timeFormat={time.tf}
 					canEditSignInPage={data.canEditSignInPage}
-					onSignIn={canSignInNow ? signInNow : null}
+					onSignIn={canSignInNow ? () => signInNow('settings') : null}
+					belowSignIn={openedFrom === 'settings' ? openBrowserResult : undefined}
 					signingIn={isOpeningBrowser}
 					desktopApp={!!desktop.preferredDevice?.desktop}
 					isStaff={data.isStaff}

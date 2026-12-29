@@ -1,3 +1,4 @@
+import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import SetupSteps from './SetupSteps.svelte';
@@ -18,6 +19,13 @@ describe('SetupSteps', () => {
 		render(SetupSteps, { props });
 		await fireEvent.click(screen.getByRole('button', { name: 'Sign in now' }));
 		expect(onSignIn).toHaveBeenCalledOnce();
+	});
+
+	it('says under the button why the browser did not open', () => {
+		const belowSignIn = createRawSnippet(() => ({ render: () => '<p>It is in use</p>' }));
+		render(SetupSteps, { props: { ...props, belowSignIn } });
+		const button = screen.getByRole('button', { name: 'Sign in now' });
+		expect(button.nextElementSibling).toBe(screen.getByText('It is in use'));
 	});
 
 	it('puts connecting a device first, and names the sign-in as what follows', () => {

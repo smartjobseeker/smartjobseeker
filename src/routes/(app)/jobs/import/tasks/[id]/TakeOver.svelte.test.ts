@@ -40,6 +40,14 @@ describe('TakeOver', () => {
 		await waitFor(() => expect(onfree).toHaveBeenCalledOnce());
 	});
 
+	it('says so when it is an import of their own', async () => {
+		const offer = takeOverOffer({ apiKeyId: 12, takeOver: 'import', runId: 70, own: true })!;
+		render(TakeOver, { props: { offer, onfree, onrefused } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Stop it and open' }));
+		expect(ask.mock.calls[0][0]).toContain('Stop your other import');
+		await waitFor(() => expect(onfree).toHaveBeenCalledOnce());
+	});
+
 	it('does nothing without a yes', async () => {
 		ask.mockReturnValue(false);
 		await press('browser');

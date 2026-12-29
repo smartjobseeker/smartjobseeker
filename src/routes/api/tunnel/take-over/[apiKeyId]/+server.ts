@@ -8,6 +8,7 @@ import {
 	requireAuth
 } from '#lib/server/utils/api-helpers.ts';
 import { tunnelControlFetchAs } from '#lib/server/tunnel-control.ts';
+import { hasDeviceAccess } from '#lib/server/device-shares.ts';
 import { refusedToOpen } from '#lib/server/tunnel-refusal.ts';
 import { requestRunStop, STOPPED_BY_DEVICE_OWNER } from '#lib/server/import-tasks/stop-run.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
@@ -22,8 +23,8 @@ const ASK_AGAIN_MS = 500;
 
 /**
  * POST /api/tunnel/take-over/:apiKeyId — the device's owner ends somebody
- * else's turn on it. Answers once the browser is free, so the page can open it
- * for the owner the ordinary way, on their own profile.
+ * else's turn on it, or anybody ends their own import. Answers once the browser is free, so the page can open it
+ * for them the ordinary way, on their own profile.
  *
  * Body: { takeOver, runId }, what they agreed to end as it was offered to them:
  * a 'browser' opened by hand, or the 'import' `runId`, which is stopped the way
@@ -42,8 +43,9 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 		throw error(400, 'Which import to stop is missing');
 	}
 
-	// A share is not enough here: the device has to be theirs.
-	const own = await db.query.api_keys.findFirst({
+	// A share is enough to end their own import, and the tunnel server lets it end
+	// nothing else. For the rest the device has to be theirs.
+	const owned = await db.query.api_keys.findFirst({
 		where: and(
 			eq(api_keys.id, apiKeyId),
 			eq(api_keys.user_id, user.id),
@@ -51,7 +53,9 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 		),
 		columns: { id: true }
 	});
-	if (!own) throw error(403, 'Only the owner of this device can take the browser back');
+	if (!owned && (importToEnd === null || !(await hasDeviceAccess(apiKeyId, user.id)))) {
+		throw error(403, 'Only the owner of this device can take the browser back');
+	}
 
 	const which = importToEnd === null ? '' : `?import=${importToEnd}`;
 	let stopping = false;
@@ -72,11 +76,16 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 				message: 'The browser could not be taken back. Try again.'
 			});
 		}
-		const { free, runId } = (await res.json()) as { free: boolean; runId: number | null };
+		const { free, runId, own } = (await res.json()) as {
+			free: boolean;
+			runId: number | null;
+			own?: boolean;
+		};
 		if (free) return json({ ok: true });
 		if (runId !== null && !stopping) {
 			stopping = true;
-			await requestRunStop(runId, STOPPED_BY_DEVICE_OWNER);
+			// Their own is stopped like with its Stop button, which gives no reason.
+			await requestRunStop(runId, own ? undefined : STOPPED_BY_DEVICE_OWNER);
 		}
 		await wait(ASK_AGAIN_MS);
 	}

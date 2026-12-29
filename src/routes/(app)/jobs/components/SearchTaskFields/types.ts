@@ -1,6 +1,7 @@
 /**
  * What the settings half of an import task's page is given.
  */
+import type { Snippet } from 'svelte';
 import type { TimeFormat } from '#lib/format-date.ts';
 import type { SignInState } from '#lib/import-tasks/sign-in.ts';
 
@@ -73,6 +74,8 @@ export interface SearchTaskFieldsProps {
 	onSignIn?: (() => void) | null;
 	/** True while that request is in flight. */
 	signingIn?: boolean;
+	/** Shown under the sign-in button: what came of pressing it, when the browser did not open. */
+	belowSignIn?: Snippet;
 	/** The device runs the desktop app, whose browser only opens from the app itself. */
 	desktopApp?: boolean;
 	/** Staff flag — unlocks the per-action debug screenshots toggle. */

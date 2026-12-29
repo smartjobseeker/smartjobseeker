@@ -40,6 +40,7 @@
 		signInState = null,
 		onSignIn = null,
 		signingIn = false,
+		belowSignIn,
 		desktopApp = false,
 		isStaff = false
 	}: SearchTaskFieldsProps = $props();
@@ -132,6 +133,7 @@
 						{canEditSignInPage}
 						{onSignIn}
 						{signingIn}
+						{belowSignIn}
 						{desktopApp}
 						deviceMissing={isTunnelMode && !desktopConnected}
 						{verificationEmailAddress}

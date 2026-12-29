@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const noteSignIn = vi.hoisted(() => vi.fn(async () => {}));
+const doneWithBrowser = vi.hoisted(() => vi.fn(async () => {}));
 const task = vi.hoisted(() => ({
 	profile_id: 100,
 	platform_id: 5 as number | null,
@@ -9,6 +10,7 @@ const task = vi.hoisted(() => ({
 }));
 
 vi.mock('#lib/server/import-tasks/site-sign-ins.ts', () => ({ noteSignIn }));
+vi.mock('#lib/server/tunnel-control.ts', () => ({ doneWithBrowser }));
 vi.mock('#lib/server/sjs-browser-status.ts', () => ({
 	// Device 3 is the user's and connected; no other is.
 	resolveTunnelDevice: async (_user: string, id: string) => (id === '3' ? { apiKeyId: 3 } : null)
@@ -35,6 +37,7 @@ async function say(body: unknown, user: object | null = { id: 'user-1' }): Promi
 
 beforeEach(() => {
 	noteSignIn.mockClear();
+	doneWithBrowser.mockClear();
 	task.platform_id = 5;
 });
 
@@ -42,6 +45,8 @@ describe('POST signed-in', () => {
 	it('writes it down for the task’s profile and site, on that device', async () => {
 		expect(await say({ apiKeyId: 3 })).toBe(200);
 		expect(noteSignIn).toHaveBeenCalledWith({ profileId: 100, platformId: 5, apiKeyId: 3 }, true);
+		// Imports that wait for the browser go on.
+		expect(doneWithBrowser).toHaveBeenCalledWith(3, 'user-1');
 	});
 
 	it.each([
@@ -52,6 +57,7 @@ describe('POST signed-in', () => {
 	])('refuses %s', async (_who, body, user, status) => {
 		expect(await say(body, user)).toBe(status);
 		expect(noteSignIn).not.toHaveBeenCalled();
+		expect(doneWithBrowser).not.toHaveBeenCalled();
 	});
 
 	it('refuses a task without a site', async () => {

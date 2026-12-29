@@ -42,6 +42,13 @@ the browser back at any time: choose **Open Browser** on an import of yours, the
 is running, and they're told you did. When you stop sharing the device with
 someone, an import of theirs that is running on it stops too.
 
+While you have the browser open yourself, your own imports wait as well: until
+you say you're signed in, a minute after you close it, or five minutes after you
+last used it. An import you
+start by hand in that time doesn't wait. If another import of yours is already
+running when you choose **Open Browser**, you can stop it there or wait until
+it's done.
+
 They can't open your router or other machines in your home, or each other's
 files. That needs a recent image: until you update it, only your own imports run
 on the device, and the My Devices page says so. They do use your internet connection, so
