@@ -188,6 +188,19 @@ describe('identityOf — profiles on any site', () => {
 		expect(marks('https://design.example/amorgan/projects')).not.toContain('projects');
 	});
 
+	it('takes the handle when the address goes on behind it', () => {
+		for (const url of [
+			'https://data.example/amorgan/code',
+			'https://films.example/amorgan/reviews/latest',
+			'https://shop.example/makers/amorgan'
+		]) {
+			const identity = identityOf({ other_profiles: [{ name: 'Site', url }] });
+			expect(leadsToApplicant('https://data.example/amorgan/some-notebook', identity), url).toBe(
+				true
+			);
+		}
+	});
+
 	it('uses the host of a profile that has a domain to itself', () => {
 		expect(marks('https://alexmorgan.blog.example/')).toEqual(['alexmorgan.blog.example']);
 	});
