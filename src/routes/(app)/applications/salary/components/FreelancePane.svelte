@@ -11,7 +11,6 @@
 	import { freelanceYear, unitsPerYear } from '#lib/salary/take-home.ts';
 	import AskInput from './AskInput.svelte';
 	import Calculation from './Calculation.svelte';
-	import NumberField from './NumberField.svelte';
 	import RegionAsks from './RegionAsks.svelte';
 	import { unitLabel, UNITS } from './salary-ui';
 
@@ -133,69 +132,18 @@
 				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.tax)} a year</dd>
 			</dl>
 		</div>
-		<Calculation steps={freelanceSteps(settings)} {money} />
 	{:else}
 		<p class="mt-4 text-sm text-[var(--dash-text-muted)]">
 			Enter a rate to see what it leaves you.
 		</p>
 	{/if}
 
-	<details class="mt-3">
-		<summary
-			class="cursor-pointer text-sm text-[var(--dash-text-secondary)] select-none hover:text-[var(--dash-text)]"
-		>
-			Adjust the calculation
-			<span class="ml-1 text-xs text-[var(--dash-text-muted)]">{summary}</span>
-		</summary>
-		<div class="mt-3 space-y-3">
-			{#if fee}
-				<NumberField
-					label="Unpaid days off"
-					hint="Working days a year the fee does not pay for: leave beyond what the contract pays"
-					value={settings.unpaidDays}
-					suffix="days"
-					max={261}
-					onchange={(v) => (settings.unpaidDays = v)}
-				/>
-			{:else}
-				<NumberField
-					label="Billable hours"
-					hint="Hours you invoice in a year. Leave, holidays, sick days and finding work come off; 1,680 is 210 days."
-					value={settings.billableHours}
-					suffix="a year"
-					max={8760}
-					step={10}
-					onchange={(v) => (settings.billableHours = v)}
-				/>
-			{/if}
-			<NumberField
-				label="Costs and insurance"
-				hint="Disability cover, an accountant, equipment"
-				value={settings.costsPerYear}
-				suffix="a year"
-				step={100}
-				onchange={(v) => (settings.costsPerYear = v)}
-			/>
-			<NumberField
-				label="Pension you put aside"
-				hint="Share of profit, before tax"
-				value={settings.pensionPct}
-				suffix="%"
-				max={100}
-				step={0.5}
-				onchange={(v) => (settings.pensionPct = v)}
-			/>
-			<NumberField
-				label="Tax"
-				hint="Income tax and contributions, share of profit"
-				value={settings.taxPct}
-				suffix="%"
-				max={100}
-				step={0.5}
-				onchange={(v) => (settings.taxPct = v)}
-			/>
-		</div>
-	</details>
+	<Calculation
+		steps={freelanceSteps(settings)}
+		{summary}
+		{money}
+		onchange={(setting, value) => (settings[setting] = value)}
+	/>
 
 	<details class="mt-3" open={regionCount > 0}>
 		<summary

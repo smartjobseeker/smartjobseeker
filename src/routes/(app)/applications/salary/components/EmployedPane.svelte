@@ -11,7 +11,6 @@
 	import { employedYear, grossPayPerYear } from '#lib/salary/take-home.ts';
 	import AskInput from './AskInput.svelte';
 	import Calculation from './Calculation.svelte';
-	import NumberField from './NumberField.svelte';
 	import RegionAsks from './RegionAsks.svelte';
 	import { periodLabel, PERIODS } from './salary-ui';
 
@@ -114,60 +113,18 @@
 				{/if}
 			</dl>
 		</div>
-		<Calculation steps={employedSteps(settings)} {money} />
 	{:else}
 		<p class="mt-4 text-sm text-[var(--dash-text-muted)]">
 			Enter a salary to see what it leaves you.
 		</p>
 	{/if}
 
-	<details class="mt-3">
-		<summary
-			class="cursor-pointer text-sm text-[var(--dash-text-secondary)] select-none hover:text-[var(--dash-text)]"
-		>
-			Adjust the calculation
-			<span class="ml-1 text-xs text-[var(--dash-text-muted)]">{summary}</span>
-		</summary>
-		<div class="mt-3 space-y-3">
-			{#if monthly}
-				<NumberField
-					label="Holiday pay and extra months"
-					hint="On top of 12 salaries. 8 is Dutch holiday pay; a 13th month adds 8.3."
-					value={settings.extraPayPct}
-					suffix="%"
-					max={100}
-					step={0.1}
-					onchange={(v) => (settings.extraPayPct = v)}
-				/>
-			{/if}
-			<NumberField
-				label="Pension the employer pays"
-				hint="Share of gross pay"
-				value={settings.pensionPct}
-				suffix="%"
-				max={100}
-				step={0.5}
-				onchange={(v) => (settings.pensionPct = v)}
-			/>
-			<NumberField
-				label="Other benefits"
-				hint="Lease car, allowances, bonus"
-				value={settings.benefitsPerYear}
-				suffix="a year"
-				step={100}
-				onchange={(v) => (settings.benefitsPerYear = v)}
-			/>
-			<NumberField
-				label="Tax"
-				hint="Income tax and employee contributions, share of gross pay"
-				value={settings.taxPct}
-				suffix="%"
-				max={100}
-				step={0.5}
-				onchange={(v) => (settings.taxPct = v)}
-			/>
-		</div>
-	</details>
+	<Calculation
+		steps={employedSteps(settings)}
+		{summary}
+		{money}
+		onchange={(setting, value) => (settings[setting] = value)}
+	/>
 
 	<details class="mt-3" open={regionCount > 0}>
 		<summary
