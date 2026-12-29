@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { kitConfig } from './vite.config.ts';
+import { alias, kitConfig } from './vite.config.ts';
 
 // Two test projects so we can run server-side tests in node and Svelte
 // component tests in jsdom (the latter need the `browser` resolve condition
@@ -8,6 +8,7 @@ import { kitConfig } from './vite.config.ts';
 export default defineConfig({
 	// The dev server's own options, not a bare `sveltekit()`: see `kitConfig`.
 	plugins: [sveltekit(kitConfig())],
+	resolve: { alias },
 	test: {
 		// The dev container has real keys. Without this a test of a failure files it
 		// in GlitchTip: 315 times for one test by 2026-12-25. Tests that need a
