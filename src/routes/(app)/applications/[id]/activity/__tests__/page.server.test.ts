@@ -410,7 +410,7 @@ describe('load', () => {
 			id,
 			content,
 			digest: { gist, facts: [] },
-			digest_hash: digestHash({ ...entry, title: '', content: from })
+			digest_hash: digestHash({ ...entry, content: from })
 		};
 	};
 
