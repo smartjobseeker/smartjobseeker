@@ -169,6 +169,18 @@ function parseWithPatterns(
 }
 
 /**
+ * Whether a mail may cost this account a model call. Anybody can mail a relay
+ * address, so this asks what an import asks before it starts (SEC-091). Without
+ * it the patterns above still read the mail, for nothing.
+ */
+async function maySpendOnMail(userId: string): Promise<boolean> {
+	const { getSpendEligibility } = await import('#lib/server/account/spend-eligibility.ts');
+	if (!(await getSpendEligibility(userId)).allowed) return false;
+	const { getBalance } = await import('#lib/server/billing/credits.ts');
+	return (await getBalance(userId, { background: true })).available > 0;
+}
+
+/**
  * LLM-based extraction fallback.
  * Sends email content to a fast model to extract verification codes/links.
  */
@@ -181,6 +193,7 @@ async function parseWithLLM(
 	try {
 		// Lazy import to avoid circular dependencies and keep the module light
 		const { generateChatCompletionCharged } = await import('#lib/server/llm/charged.ts');
+		const { withCreditHold } = await import('#lib/server/llm/credit-hold.ts');
 
 		// Build a clean text representation (prefer plain text, fall back to stripped HTML)
 		let emailContent = bodyText;
@@ -188,6 +201,7 @@ async function parseWithLLM(
 			emailContent = stripHtml(bodyHtml.slice(0, MAX_HTML_CHARS));
 		}
 		if (!emailContent) return null;
+		if (chargeTo && !(await maySpendOnMail(chargeTo))) return null;
 
 		// Truncate to avoid large token usage
 		const maxLen = 2000;
@@ -208,17 +222,19 @@ Subject: ${subject || '(none)'}
 Email body:
 ${emailContent}`;
 
-		const response = await generateChatCompletionCharged(
-			chargeTo,
-			[
-				{
-					role: 'system',
-					content:
-						'You extract verification codes and links from emails. Respond with only valid JSON, no explanation.'
-				},
-				{ role: 'user', content: prompt }
-			],
-			{ temperature: 0, maxTokens: 200, promptKey: 'verification_email' }
+		const response = await withCreditHold(chargeTo, () =>
+			generateChatCompletionCharged(
+				chargeTo,
+				[
+					{
+						role: 'system',
+						content:
+							'You extract verification codes and links from emails. Respond with only valid JSON, no explanation.'
+					},
+					{ role: 'user', content: prompt }
+				],
+				{ temperature: 0, maxTokens: 200, promptKey: 'verification_email' }
+			)
 		);
 
 		// Parse the response

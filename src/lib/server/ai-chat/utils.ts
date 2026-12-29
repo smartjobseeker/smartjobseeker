@@ -448,7 +448,7 @@ async function generateAiChat(
 ): Promise<{
 	success: boolean;
 	message: string;
-	/** The error itself, where a caller treats it apart (CreditHoldError). */
+	/** The error itself, for callers on the server. Not for a response: it names the model. */
 	cause?: unknown;
 	aiChat?: {
 		id: number;
@@ -609,13 +609,16 @@ async function generateAiChat(
 		if (isLLMOutputValidationMessage(errorMessage)) {
 			return {
 				success: false,
-				message: "The assistant's answer didn't come back in a usable form. Please try again."
+				message: "The assistant's answer didn't come back in a usable form. Please try again.",
+				// The failed attempts are on it: worker/unscorable-jobs.ts counts the billed ones.
+				cause: error
 			};
 		}
 
 		return {
 			success: false,
-			message: `Error creating and generating ai_chats: ${errorMessage}`
+			message: `Error creating and generating ai_chats: ${errorMessage}`,
+			cause: error
 		};
 	}
 }

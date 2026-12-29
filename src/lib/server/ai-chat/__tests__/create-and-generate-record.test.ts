@@ -86,6 +86,8 @@ vi.mock('#lib/server/billing/credits.ts', async (importOriginal) => ({
 	}
 }));
 
+import { wasBilled } from '#lib/server/worker/unscorable-jobs.ts';
+import { runProfileAiChat } from '../job-utils';
 import { createAndGenerateAiChat } from '../utils';
 import { loadProfileData } from '../profile-data';
 import { LOOKING_FOR_NOTE } from '../profile-fields';
@@ -158,6 +160,21 @@ describe('createAndGenerateAiChat: the record of the call', () => {
 			expect(counted).toEqual([{ userId: 'u1', credits: expect.any(Number) }]);
 			expect(charges).toEqual([]);
 			expect(updates.find((row) => row.error)).toMatchObject({ credits_charged: null });
+		});
+
+		// The matcher stops asking about a posting by this (worker/unscorable-jobs.ts).
+		it.each([
+			'Failed to generate JSON matching score_job_match: no answer',
+			'Model output was cut off'
+		])('are still on what the matcher gets back, after "%s"', async (message) => {
+			mockGenerate.mockRejectedValue(
+				Object.assign(new Error(message), { failedAttempts: [failedAttempt] })
+			);
+			const result = await runProfileAiChat(1, 'compact_job_description', {
+				jobDescription: 'A long posting'
+			});
+			expect(result.success).toBe(false);
+			expect(wasBilled(new Error('not scored', { cause: result.cause }))).toBe(true);
 		});
 
 		it('count beside the answer that came after them, which alone is charged', async () => {

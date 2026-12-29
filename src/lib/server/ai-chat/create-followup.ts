@@ -203,7 +203,8 @@ export async function createFollowupAiChat(
 
 	// Validation outside try block
 	if (!result.success || !result.aiChat) {
-		return result;
+		// Without its `cause`: the routes send this to the browser as it is.
+		return { success: false, message: result.message };
 	}
 
 	// Step 5: Auto-update parent records
