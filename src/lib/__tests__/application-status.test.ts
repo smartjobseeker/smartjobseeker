@@ -370,7 +370,7 @@ describe('formatRoundWhen and describeNextStep', () => {
 
 	it('say whose move it is, and which round is booked', () => {
 		expect(describeNextStep({ status: 'applying', status_step: 'Preparing' }, TODAY)).toEqual({
-			lead: 'To do',
+			lead: 'Now',
 			text: 'Send application'
 		});
 		expect(describeNextStep({ status: 'applying', status_step: 'Applied' }, TODAY)).toEqual({

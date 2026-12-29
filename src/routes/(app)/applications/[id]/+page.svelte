@@ -233,7 +233,7 @@
 											class="mr-1 inline h-3.5 w-3.5"
 										/>
 									{/key}
-									{#if nextLine.lead}
+									{#if nextLine.lead && !snoozed}
 										<span class="font-normal text-[var(--dash-text-muted)]">{nextLine.lead}:</span>
 									{/if}
 									{nextLine.text}
