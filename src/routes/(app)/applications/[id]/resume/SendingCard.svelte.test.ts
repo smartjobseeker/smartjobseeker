@@ -266,6 +266,18 @@ describe('the contents', () => {
 		expect(form?.querySelector<HTMLInputElement>('[name="base_slug"]')?.value).toBe('backend');
 	});
 
+	test('mark regenerating as due once the profile changed', () => {
+		const { unmount } = mount({ tailored: TAILORED, app: sent, items: [SKILLS] });
+		expect(screen.getByRole('button', { name: 'Tailor again' })).toBeTruthy();
+		unmount();
+
+		mount({ tailored: TAILORED, app: sent, items: [SKILLS], profileMovedOn: true });
+		const button = screen.getByRole('button', { name: 'Out of date: tailor again' });
+		expect(button.closest('form')?.getAttribute('action')).toBe('?/tailorVersion');
+		expect(button.title).toContain('Your profile changed');
+		expect(screen.queryByRole('button', { name: 'Tailor again' })).toBeNull();
+	});
+
 	test('say when the last run fell short, and nothing when it did not', () => {
 		const run = { ranker: 'semantic', targetPages: 2, pages: 2 };
 		const { unmount } = mount({ tailored: TAILORED, app: sent, items: [SKILLS], lastRun: run });

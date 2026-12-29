@@ -43,8 +43,8 @@
 	{#if asOther}
 		<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
 			{docType === 'resume'
-				? 'This was tailored as a CV, which has no page limit. Regenerate it below to fit it to a resume’s length.'
-				: 'This was tailored as a resume, so lines were left out to fit the page. Regenerate it below to get them back on the CV.'}
+				? 'This was tailored as a CV, which has no page limit. Tailor it again below to fit it to a resume’s length.'
+				: 'This was tailored as a resume, so lines were left out to fit the page. Tailor it again below to get them back on the CV.'}
 		</p>
 	{/if}
 	<div class="flex gap-2">

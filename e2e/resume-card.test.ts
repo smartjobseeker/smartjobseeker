@@ -37,8 +37,7 @@ const APP_ID = 16;
  * version owned by this application, recorded as what goes out.
  */
 async function ensureTailored(page: Page) {
-	// Exact: the send record's own button is "Regenerate the PDF".
-	if (await page.getByRole('button', { name: 'Regenerate', exact: true }).count()) return;
+	if (await page.getByRole('button', { name: /tailor again$/i }).count()) return;
 
 	if (!(await page.getByRole('heading', { name: "What's on it" }).count())) {
 		await page.getByRole('button', { name: /Use a general version/ }).click();
@@ -65,9 +64,7 @@ describe('resume page', () => {
 			expect(await b.page.getByRole('heading', { name }).isVisible()).toBe(true);
 		}
 		// The tailored version's own actions sit with its contents, above them.
-		expect(await b.page.getByRole('button', { name: 'Regenerate', exact: true }).isVisible()).toBe(
-			true
-		);
+		expect(await b.page.getByRole('button', { name: /tailor again$/i }).isVisible()).toBe(true);
 	});
 
 	it('states what is being sent instead of re-asking', async () => {

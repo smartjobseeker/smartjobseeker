@@ -36,10 +36,11 @@
 		/**
 		 * Whether the profile changed since a run last decided this document.
 		 *
-		 * Not a warning: what was added is already printing — the version is a
-		 * sidecar of decisions over live data, not a snapshot. What is out of date
-		 * is the deciding, and the page budget it was fitted to. Said here because
-		 * the button that fixes it is right beside it.
+		 * What was added already prints: the version is decisions over live data,
+		 * not a snapshot. What is out of date is the deciding, and the page budget
+		 * it was fitted to. The button that fixes it says so, as the one for a
+		 * PDF does on Resumes & CVs, and names what it does: it chooses again,
+		 * where "Regenerate the PDF" only prints the same choices.
 		 */
 		profileMovedOn?: boolean;
 		/** The run that just finished, when one did; said only when it fell short. */
@@ -76,18 +77,12 @@
 		<!-- The embedding service being unreachable produced a visibly worse
 		     document with nothing anywhere to say why. -->
 		<p class="mb-2 text-xs text-amber-600">
-			Tailoring didn't fully work this time, so this is rougher than usual. Regenerate to try again.
+			Tailoring didn't fully work this time, so this is rougher than usual. Tailor again to retry.
 		</p>
 	{/if}
 	{#if lastRun?.pages && lastRun.targetPages !== null && lastRun.pages > lastRun.targetPages}
 		<p class="mb-2 text-xs text-[var(--dash-text-secondary)]">
 			This is {lastRun.pages} pages. Fitting it on {lastRun.targetPages} would have cut too much.
-		</p>
-	{/if}
-	{#if profileMovedOn}
-		<p class="mb-2 text-[10px] text-[var(--dash-text-secondary)]">
-			Your profile changed since this was built. New items already show, but the choices here don't
-			know about them yet.
 		</p>
 	{/if}
 
@@ -114,11 +109,15 @@
 			<button
 				type="submit"
 				disabled={working}
-				title="Tailor it again. Your own choices stay as they are."
-				class="inline-flex items-center gap-1.5 text-xs text-[var(--dash-primary)] hover:underline disabled:opacity-70"
+				title="{profileMovedOn
+					? 'Your profile changed after this was tailored. '
+					: ''}Chooses what fits this job again and makes a new PDF. Your own choices stay as they are."
+				class="inline-flex items-center gap-1.5 text-xs disabled:opacity-70 {profileMovedOn
+					? 'rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400'
+					: 'text-[var(--dash-primary)] hover:underline'}"
 			>
 				<FontAwesomeIcon icon={working ? faCircleNotch : faRotate} spin={working} class="h-3 w-3" />
-				Regenerate
+				{profileMovedOn ? 'Out of date: tailor again' : 'Tailor again'}
 			</button>
 		</form>
 
