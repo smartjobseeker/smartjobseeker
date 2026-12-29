@@ -24,6 +24,14 @@ vi.mock('drizzle-orm', async (original) => ({
 
 vi.mock('#lib/server/db/index.ts', () => {
 	const db = {
+		transaction: (run: (tx: unknown) => unknown) => run(db),
+		select: () => ({
+			from: () => ({
+				where: () => ({
+					for: async () => (mocks.existing ? [{ email: 'alex@acme.io', ...mocks.existing }] : [])
+				})
+			})
+		}),
 		query: {
 			users: {
 				findFirst: async ({ where }: { where: unknown }) => {

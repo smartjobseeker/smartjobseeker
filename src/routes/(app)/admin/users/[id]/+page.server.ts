@@ -236,12 +236,14 @@ export const actions: Actions = {
 		if (params.id === locals.user.id) {
 			return fail(400, { error: 'Cannot unverify your own address' });
 		}
-		const [user] = await db
-			.update(usersTable)
-			.set({ emailVerified: false, updatedAt: new Date() })
-			.where(eq(usersTable.id, params.id))
-			.returning({ email: usersTable.email });
-		if (user) await dropInvite(db, user.email);
+		await db.transaction(async (tx) => {
+			const [user] = await tx
+				.update(usersTable)
+				.set({ emailVerified: false, updatedAt: new Date() })
+				.where(eq(usersTable.id, params.id))
+				.returning({ email: usersTable.email });
+			if (user) await dropInvite(tx, user.email);
+		});
 		return { success: true, message: 'Email address marked as unverified.' };
 	},
 

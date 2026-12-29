@@ -4,6 +4,8 @@
  * address it was mailed to. The admin's actions and the link's page, against a
  * scratch database; skipped without SJS_POSTGRES_URL_HOST.
  */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
@@ -161,6 +163,73 @@ describeDb('an unused invite to an account that exists', () => {
 		expect(await open(token)).toMatchObject({ valid: false });
 		expect(await takeUp(token)).toMatchObject({ status: 400 });
 		expect(mocks.signUpEmail).not.toHaveBeenCalled();
+	});
+
+	it('gives nothing back when an admin withdraws a right while it is taken up', async () => {
+		// Typed under Admin > Users before the account was made, so it carries rights.
+		await client.query(
+			`INSERT INTO verifications (id, identifier, value, "expiresAt")
+			 VALUES ('v1', $1, $2, now() + interval '1 day')`,
+			[
+				`invite:${ADDRESS}`,
+				JSON.stringify({ token: 'typed', is_approved: true, is_staff: true, is_admin: true })
+			]
+		);
+		// The admin's save, open: it holds the account until it is committed.
+		const save = new pg.Client({ connectionString: urlFor(SCRATCH) });
+		await save.connect();
+		try {
+			await save.query('BEGIN');
+			await save.query(`UPDATE users SET is_admin = false WHERE id = 'user-1'`);
+			const taking = takeUp('typed');
+			await vi.waitFor(
+				async () => {
+					const { rows } = await client.query(
+						`SELECT 1 FROM pg_stat_activity
+						 WHERE datname = current_database() AND wait_event_type = 'Lock'`
+					);
+					expect(rows).toHaveLength(1);
+				},
+				{ timeout: 5000 }
+			);
+			await save.query('DELETE FROM verifications');
+			await save.query('COMMIT');
+			expect(await taking).toMatchObject({ status: 400 });
+		} finally {
+			await save.end();
+		}
+		expect(await user()).toMatchObject({ is_admin: false });
+		expect((await client.query('SELECT 1 FROM accounts')).rows).toEqual([]);
+	});
+
+	it('is dropped by the migration when it was sent before and still holds rights', async () => {
+		const row = (id: string, value: object) =>
+			client.query(
+				`INSERT INTO verifications (id, identifier, value, "expiresAt")
+				 VALUES ($1, $2, $3, now() + interval '1 day')`,
+				[
+					id,
+					id === 'device' ? 'device-invite:x' : `invite:${id}@example.com`,
+					JSON.stringify(value)
+				]
+			);
+		const rights = { is_approved: true, is_staff: false, is_admin: false };
+		await row('old', { token: 'a', name: '', ...rights });
+		await row('typed', { token: 'b', name: '', ...rights, inviterId: 'admin-1' });
+		await row('new', { token: 'c', name: '', accountId: 'user-1' });
+		await row('device', { inviterId: 'admin-1' });
+		const file = readdirSync(MIGRATIONS).find((name) => name.endsWith('_old_account_invites.sql'));
+		const sql = readFileSync(join(MIGRATIONS, file!), 'utf8');
+
+		// A new instance's first admin is invited without an inviter, before any admin exists.
+		await client.query('UPDATE users SET is_admin = false');
+		await client.query(sql);
+		expect(await storedInvites()).toHaveLength(4);
+
+		await client.query('UPDATE users SET is_admin = true');
+		await client.query(sql);
+		const { rows } = await client.query('SELECT id FROM verifications ORDER BY id');
+		expect(rows.map((r) => r.id)).toEqual(['device', 'new', 'typed']);
 	});
 
 	it('does not open another account that has the address now', async () => {

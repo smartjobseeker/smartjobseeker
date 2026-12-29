@@ -120,7 +120,8 @@ export const actions: Actions = {
 				},
 				// The invite went to this address and its token came back from it.
 				mailboxProven: true,
-				accountId: data.accountId
+				accountId: data.accountId,
+				inviteId: invite.id
 			}));
 		} catch (e: unknown) {
 			const message = e instanceof Error ? e.message : 'Failed to set up account';
