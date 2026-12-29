@@ -26,17 +26,23 @@ const mockGetSelectedProfileId = vi.fn();
 const mockParseJobDescription = vi.fn();
 const mockAddMatchJob = vi.fn().mockResolvedValue({ score: 77 });
 const mockDetectPlatformId = vi.fn().mockResolvedValue(null);
+const mockApplicationFindFirst = vi.fn();
+const mockInsertReturning = vi.fn();
+const mockInsertValues = vi.fn();
+const mockInsert = vi.fn().mockReturnValue({ values: mockInsertValues });
 
 vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: {
 		query: {
 			jobs: { findFirst: (...a: unknown[]) => mockJobFindFirst(...a) },
+			applications: { findFirst: (...a: unknown[]) => mockApplicationFindFirst(...a) },
 			job_importers: {
 				findFirst: (...a: unknown[]) => mockImporterFindFirst(...a)
 			}
 		},
 		update: (...a: unknown[]) => mockUpdate(...a),
-		delete: (...a: unknown[]) => mockDelete(...a)
+		delete: (...a: unknown[]) => mockDelete(...a),
+		insert: (...a: unknown[]) => mockInsert(...a)
 	},
 	queryRaw: vi.fn(),
 	sql: vi.fn()
@@ -58,7 +64,6 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 	job_matches: { job_id: 'jm.job_id', profile_id: 'jm.profile_id' },
 	job_statuses: {},
 	jobs: { id: 'jobs.id' },
-	platform_credentials: {},
 	profiles: {},
 	search_task_run_items: {},
 	search_tasks: {}
@@ -173,6 +178,12 @@ function resetMocks() {
 	mockImporterFindFirst.mockResolvedValue({ job_id: 3815 });
 	mockAddMatchJob.mockResolvedValue({ score: 77 });
 	mockDetectPlatformId.mockResolvedValue(null);
+	mockApplicationFindFirst.mockResolvedValue(undefined);
+	mockInsertReturning.mockResolvedValue([{ id: 501 }]);
+	mockInsertValues.mockReturnValue(
+		Object.assign(Promise.resolve(undefined), { returning: mockInsertReturning })
+	);
+	mockInsert.mockReturnValue({ values: mockInsertValues });
 }
 
 describe('updateDetails action', () => {
@@ -581,5 +592,26 @@ describe('updateDescription action', () => {
 		expect(mockUpdateSet).toHaveBeenCalledWith(
 			expect.objectContaining({ job_description: 'New description' })
 		);
+	});
+});
+
+describe('startApplication action', () => {
+	beforeEach(resetMocks);
+
+	it('opens a new application saying it was just started', async () => {
+		// The page offers to delete it from there: the button makes it at once.
+		await expect(actions.startApplication!(createEvent())).rejects.toMatchObject({
+			status: 302,
+			location: '/applications/501?started'
+		});
+	});
+
+	it('opens an existing application as it is', async () => {
+		mockApplicationFindFirst.mockResolvedValue({ id: 77 });
+		await expect(actions.startApplication!(createEvent())).rejects.toMatchObject({
+			status: 302,
+			location: '/applications/77'
+		});
+		expect(mockInsert).not.toHaveBeenCalled();
 	});
 });

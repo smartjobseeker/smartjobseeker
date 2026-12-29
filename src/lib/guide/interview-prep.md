@@ -9,8 +9,8 @@ keep them for every interview after.
 **Stories** are answers to behavioural questions in the **STAR** shape:
 situation, task, action, result, plus a reflection: what you learned from it.
 They live on your profile, on the role or project they are about: open a role
-under **[Experience](/profile/work-experience)** and write one in its Stories
-card. A role's page also lists the stories about its projects, so everything you
+under **[Experience](/profile/work-experience)** and write one on its **Stories**
+tab. A role's page also lists the stories about its projects, so everything you
 can tell about that job is in one place. When a story is linked, the AI uses the
 details of that role or project to write it. A story about nothing in particular
 is fine too, and is listed at the bottom of Experience until you link it.

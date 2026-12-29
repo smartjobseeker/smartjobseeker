@@ -21,6 +21,8 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faCheck, faCopy, faDesktop } from '@fortawesome/free-solid-svg-icons';
 	import BrowserViewModal from './BrowserViewModal.svelte';
+	import SiteCheckResult from './SiteCheckResult.svelte';
+	import type { SiteCheck, SiteSettings } from '#lib/job-platforms/site-check.ts';
 
 	type DiscoveryRun = {
 		id: number;
@@ -31,7 +33,6 @@
 		finished_at: Date | string | null;
 		error_message: string | null;
 		triggered_by_user_id: string | null;
-		platform_credential_id: number | null;
 		sjsbrowser_api_key_id: number | null;
 		bullmq_job_id: string | null;
 		findings: {
@@ -43,6 +44,7 @@
 			results_map?: unknown;
 			configure_warnings?: string[];
 			notes?: string[];
+			site_check?: SiteCheck;
 		} | null;
 		applied_at: Date | string | null;
 		applied_platform_id: number | null;
@@ -63,7 +65,8 @@
 		 *  discovery page, where the status box at the top owns the button so we
 		 *  don't show two of them for the latest run. */
 		hideBrowserView?: boolean;
-		credentialLabel: (id: number | null) => string;
+		/** The site's settings, where a check of it can be saved. */
+		site?: SiteSettings;
 		deviceLabel: (apiKeyId: number | null) => string | null;
 	}
 
@@ -71,7 +74,7 @@
 		initialRun,
 		initialLogs = [],
 		hideBrowserView = false,
-		credentialLabel,
+		site,
 		deviceLabel
 	}: Props = $props();
 
@@ -185,12 +188,6 @@
 					</button>
 					<span>·</span>
 					<span>Started {new Date(run.started_at).toLocaleString()}</span>
-					<span>·</span>
-					<span>
-						Credential: <span class="text-[var(--dash-text)]">
-							{credentialLabel(run.platform_credential_id)}
-						</span>
-					</span>
 					{#if devName}
 						<span>·</span>
 						<span>Device: <span class="text-[var(--dash-text)]">{devName}</span></span>
@@ -295,6 +292,10 @@
 						</dd>
 					{/if}
 				</dl>
+
+				{#if findings.site_check}
+					<SiteCheckResult check={findings.site_check} runId={run.id} {site} />
+				{/if}
 
 				{#if (findings.configure_warnings?.length ?? 0) > 0}
 					<div class="border-t border-[var(--dash-border)] pt-2">

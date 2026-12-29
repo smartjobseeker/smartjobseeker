@@ -26,7 +26,6 @@ import {
 	type SearchFilterValue
 } from '#lib/job-platforms/search-filters.ts';
 import { PLATFORM_PAUSED } from '#lib/job-platforms/taxonomy.ts';
-import { defaultLoginMode } from '#lib/import-tasks/sign-in.ts';
 import {
 	REMOTE_WORD,
 	type TaskWhere,
@@ -397,8 +396,6 @@ ${SEARCH_CONTRACT}`,
 				searchFilters: filtersAfter({}, fields),
 				note,
 				isActive: false,
-				loginMode: defaultLoginMode(!feed && !!site.login_page_url),
-				account: { credentialId: null, newUsername: null },
 				browserProvider: device ? 'tunnel' : null,
 				deviceId: device?.id ?? null,
 				maxJobs: Number(fields[MAX_JOBS]) || (config.defaultMaxJobs ?? 25),

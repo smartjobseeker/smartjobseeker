@@ -13,9 +13,6 @@ export interface SettingsExportData {
 
 export interface ExportedSearchTask {
 	// FK targets travel by platform key (job_platforms.key is unique).
-	// On import, platform_profile_id is auto-linked from the target profile's
-	// existing credential for that platform (a profile has at most one
-	// platform_profile per platform), or left null if none is configured.
 	platform_key: string | null;
 
 	search_url: string | null;
@@ -33,7 +30,6 @@ export interface ExportedSearchTask {
 	note: string | null;
 	schedule_interval_hours: number | null;
 	schedule_preferred_hour: number | null;
-	login_mode: string;
 	search_location: string | null;
 	/** Added with the place picker; a file from before it has none. */
 	search_places?: unknown;

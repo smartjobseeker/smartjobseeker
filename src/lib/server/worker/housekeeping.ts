@@ -34,6 +34,7 @@ import {
 	pruneAdminAccessLog
 } from '#lib/server/admin-access/retention.ts';
 import { pruneExpiredContactRequests } from '#lib/server/contacts.ts';
+import { pruneOrphanedSiteSetups } from '#lib/server/import-tasks/site-setup.ts';
 import { pruneFailedCvUploads } from '#lib/server/resume/failed-upload-retention.ts';
 import { applyRemovals, removalPassDue } from '#lib/server/jobs/apply-removals.ts';
 import type { ReportFailure } from './periodic-jobs.ts';
@@ -469,6 +470,25 @@ export async function startContactRequestPrune(rt: WorkerRuntime): Promise<void>
 	});
 }
 
+export async function startSiteSetupPrune(rt: WorkerRuntime): Promise<void> {
+	await rt.periodicJobs.start({
+		name: 'Site setup prune',
+		intervalMs: 24 * 60 * 60 * 1000,
+		runAtStart: true,
+		run: async (failed) => {
+			try {
+				const deleted = await pruneOrphanedSiteSetups();
+				if (deleted > 0) {
+					console.log(`🧹 [Import] Deleted ${deleted} site setup(s) of deleted tasks`);
+				}
+			} catch (e) {
+				console.error('🧹 [Import] Site setup prune failed:', e);
+				failed(e);
+			}
+		}
+	});
+}
+
 // Delete expired sign-in sessions and verification tokens, daily. better-auth
 // checks expiresAt on every read but never removes the row, so expired
 // sessions — each with an IP address and user agent — piled up by the
@@ -644,6 +664,7 @@ export async function startHousekeeping(rt: WorkerRuntime): Promise<void> {
 	await startJobPrune(rt);
 	await startFailedCvUploadPrune(rt);
 	await startContactRequestPrune(rt);
+	await startSiteSetupPrune(rt);
 	await startAuthPrune(rt);
 	await startAdminAccessPrune(rt);
 	await startPostingRemovalPass(rt);

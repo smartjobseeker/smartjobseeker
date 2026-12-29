@@ -133,6 +133,7 @@
 				errorMessage = null;
 				successMessage = null;
 			}}
+			aria-label={showAddForm ? 'Cancel' : 'Add Contact'}
 			class="flex items-center justify-center gap-2 rounded-lg bg-[var(--dash-primary)] p-3 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] sm:px-4 sm:py-2"
 		>
 			<FontAwesomeIcon icon={showAddForm ? faTimes : faPlus} class="h-5 w-5 sm:h-4 sm:w-4" />

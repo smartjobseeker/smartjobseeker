@@ -12,7 +12,8 @@ const platforms: ImportablePlatform[] = [
 		name: 'LinkedIn',
 		url: 'https://www.linkedin.com/',
 		search_page_url: 'https://www.linkedin.com/jobs/search/',
-		login_page_url: 'https://www.linkedin.com/login'
+		login_page_url: 'https://www.linkedin.com/login',
+		sign_in_first: true
 	},
 	{
 		id: 21,
@@ -20,7 +21,9 @@ const platforms: ImportablePlatform[] = [
 		name: 'RemoteOK',
 		url: 'https://remoteok.com/',
 		search_page_url: 'https://remoteok.com/remote-dev-jobs',
-		login_page_url: null
+		// It has accounts, and shows its jobs without one.
+		login_page_url: 'https://remoteok.com/login',
+		sign_in_first: false
 	}
 ];
 
@@ -152,14 +155,6 @@ describe('SimplifiedAddTaskForm — adding a site we do not have yet', () => {
 		expect(hiddenValue(container, 'login_page_url')).toBeNull();
 	});
 
-	test('leaves login off for a site we know nothing about yet', async () => {
-		const container = renderForm(null);
-		await pickOtherSite(container);
-		await fill(/Job search URL/, 'https://acme.example.com/jobs');
-
-		expect(hiddenValue(container, 'login_mode')).toBe('none');
-	});
-
 	test('carries a typed host into the search URL', async () => {
 		// Searching for a board we do not have should be the first step of
 		// adding it, not a dead end the user retypes their way out of.
@@ -202,17 +197,6 @@ describe('SimplifiedAddTaskForm — adding a site we do not have yet', () => {
 });
 
 describe('SimplifiedAddTaskForm — sites that ask you to sign in', () => {
-	// The form pinned login_mode="none" for everything picked from the
-	// dropdown, so a LinkedIn task could never log in, no blocker mentioned it,
-	// and the run came back empty.
-	test('a gated platform gets a task that will sign in', async () => {
-		const container = renderForm(null);
-		await pickPlatform('LinkedIn');
-
-		expect(hiddenValue(container, 'platform_id')).toBe('16');
-		expect(hiddenValue(container, 'login_mode')).toBe('manual');
-	});
-
 	test('says so, rather than asking a question the user cannot answer yet', async () => {
 		renderForm(null);
 		await pickPlatform('LinkedIn');
@@ -221,11 +205,10 @@ describe('SimplifiedAddTaskForm — sites that ask you to sign in', () => {
 		expect(screen.queryByLabelText(/Login page URL/)).toBeNull();
 	});
 
-	test('stays out of the way on a public board', async () => {
-		const container = renderForm(null);
+	test('stays out of the way on a public board, also one with a sign-in page', async () => {
+		renderForm(null);
 		await pickPlatform('RemoteOK');
 
-		expect(hiddenValue(container, 'login_mode')).toBe('none');
 		expect(screen.queryByText(/asks you to sign in/)).toBeNull();
 	});
 });

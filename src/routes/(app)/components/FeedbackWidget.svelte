@@ -192,6 +192,7 @@
 				<textarea
 					bind:value={message}
 					placeholder="What's on your mind?"
+					aria-label="Your feedback"
 					rows="4"
 					class="w-full resize-none rounded-lg border border-[var(--dash-border)] bg-transparent px-3 py-2 text-sm text-[var(--dash-text)] placeholder-[var(--dash-text-muted)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 				></textarea>

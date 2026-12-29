@@ -40,7 +40,7 @@ import { payBadge } from '#lib/salary/pay-fit.ts';
 // Decay only starts biting once a posting is genuinely old.
 //
 // All three are deliberately tunable — re-check the live distribution via
-// `npm run debug-match-stats` (GET /api/debug/match-stats) before changing them.
+// `npm run debug-match-stats` in cloud before changing them.
 const TOP_MATCH_AGE_GRACE_DAYS = 14; // jobs this fresh rank on pure score
 const TOP_MATCH_AGE_HALFLIFE_DAYS = 21; // ~3-week soft decay after the grace window
 const TOP_MATCH_MAX_AGE_DAYS = 60; // hard floor: never surface jobs older than this (real age)

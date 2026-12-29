@@ -19,11 +19,13 @@ import { passwordResetMail, signupNotice, welcomeMail } from '#lib/server/auth/a
 import { isReservedAddress } from '#lib/server/email/reserved-address.ts';
 import { claimRequestsFor } from '#lib/server/contacts.ts';
 import { emailChangeNotice, verificationMail } from '#lib/server/auth/verification-email.ts';
+import { signupMailHeld } from '#lib/server/auth/signup-mail.ts';
 import {
 	approvesOnSignup,
 	confirmEmailChange,
 	countPasswordTry,
 	guardEmailChange,
+	guardConfirmedAddress,
 	guardSignup,
 	isOutdatedEmailChange,
 	lookalikeSignupFields,
@@ -62,6 +64,23 @@ async function sendSignupMails(
 			signupNotice(user, { to: adminEmail, instance: instanceName(), approved })
 		).catch((err) => console.error('[auth] Failed to send admin notification:', err));
 	}
+}
+
+/**
+ * Whether an account that was approved by itself, or by a device invite, has to
+ * wait for a person after all. Tells the operator when it does.
+ */
+async function holdForApproval(email: string): Promise<boolean> {
+	const user = await db.query.users.findFirst({ where: eq(users.email, email) });
+	if (!user?.is_approved || user.is_staff || user.is_admin) return false;
+	const to = getEnv('SJS_ADMIN_EMAIL', '');
+	if (to) {
+		const notice = signupNotice(user, { to, instance: instanceName(), approved: false });
+		void sendEmail(notice).catch((err) =>
+			console.error('[auth] Failed to tell of an account that waits:', err)
+		);
+	}
+	return true;
 }
 
 export const auth = betterAuth({
@@ -166,8 +185,7 @@ export const auth = betterAuth({
 				if (session) await countPasswordTry(session.user.id);
 			}
 			// A change of address asked for before the password was changed is off:
-			// that is what the notice to the old address says to do (SEC-014). So is
-			// one to a mailbox that has an account by now (SEC-025).
+			// that is what the notice to the old address says to do (SEC-014).
 			if (ctx.path === '/verify-email' && (await isOutdatedEmailChange(ctx))) {
 				return { context: { ...ctx, query: { ...ctx.query, token: 'outdated' } } };
 			}
@@ -239,6 +257,8 @@ export const auth = betterAuth({
 		// Both signup verification and an email change arrive here; the stored
 		// address is what tells them apart. See verification-email.ts.
 		sendVerificationEmail: async ({ user, url }) => {
+			// An invite that was taken up proved the mailbox already (signup-mail.ts).
+			if (signupMailHeld()) return;
 			const stored = await db.query.users.findFirst({
 				where: eq(users.id, user.id),
 				columns: { email: true }
@@ -303,6 +323,12 @@ export const auth = betterAuth({
 	databaseHooks: {
 		user: {
 			update: {
+				before: async (data, ctx) => {
+					const crowded = await guardConfirmedAddress(data, ctx);
+					if (crowded && (await holdForApproval(crowded.waits))) {
+						return { data: { is_approved: false } };
+					}
+				},
 				// Tell the account when its two-step sign-in is turned on or off, so
 				// that neither happens without its owner hearing of it.
 				after: async (user, ctx) => {

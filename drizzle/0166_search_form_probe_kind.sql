@@ -1,0 +1,1 @@
+ALTER TABLE "search_form_probe_runs" ADD COLUMN "kind" varchar(20) DEFAULT 'form_test' NOT NULL;

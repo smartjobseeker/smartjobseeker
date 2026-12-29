@@ -77,6 +77,17 @@ export const TIMEZONE_OPTIONS = [
 	}
 ];
 
+/**
+ * The saved zone when the list above lacks it (UTC, or a browser's zone such as
+ * Europe/Kyiv), so a select can offer it as one more option. Without that it
+ * shows blank while the zone is saved and used. Null when the list has it, or
+ * when there is none.
+ */
+export function unlistedTimezone(tz: string | null | undefined): string | null {
+	if (!tz) return null;
+	return TIMEZONE_OPTIONS.some((g) => g.zones.includes(tz)) ? null : tz;
+}
+
 export function formatTzLabel(tz: string): string {
 	try {
 		const now = new Date();

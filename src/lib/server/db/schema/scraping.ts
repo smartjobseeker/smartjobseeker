@@ -19,6 +19,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { PreferredPlace } from '../../../data/places';
+import type { RunKind, SiteCheck } from '../../../job-platforms/site-check';
 import { api_keys, users } from './accounts';
 import { profiles } from './profile';
 import { jobs } from './jobs';
@@ -165,8 +166,8 @@ export const platform_profiles = pgTable(
 );
 
 /**
- * The job sites a device's browser is signed in to, as the last run there found
- * it: the row is there while it was, and goes when a run meets the sign-in page.
+ * Whether a device's browser is signed in to a job site, as the last run there
+ * found it or the user said. No row is not a no: nothing has looked yet.
  * Per profile as well, since a device keeps separate cookies for each one.
  */
 export const site_sign_ins = pgTable(
@@ -175,6 +176,9 @@ export const site_sign_ins = pgTable(
 		profile_id: integer().notNull(),
 		platform_id: integer().notNull(),
 		api_key_id: integer().notNull(),
+		/** False: looked, and nobody was signed in. No row: never looked. */
+		signed_in: boolean().default(true).notNull(),
+		/** When that was found. */
 		signed_in_at: timestamp({ withTimezone: true, mode: 'date' })
 			.default(sql`CURRENT_TIMESTAMP`)
 			.notNull()
@@ -215,6 +219,10 @@ export const job_platforms = pgTable(
 		type: varchar({ length: 255 }),
 		key: varchar({ length: 255 }).notNull(),
 		login_page_url: varchar({ length: 255 }),
+		/** A run signs in before it opens the jobs. For a site that hides its jobs, or
+		 *  shows fewer of them, to a visitor who is not signed in. False leaves the
+		 *  sign-in to the user: a run stops only if the site sends it to a sign-in page. */
+		sign_in_first: boolean().default(false).notNull(),
 		/** Direct URL to the platform's search entry page (the page that hosts
 		 *  the keyword input + initial filter UI). Used by the search-form
 		 *  scraper to navigate before identifying form fields. Falls back to
@@ -364,6 +372,14 @@ export const search_form_probe_runs = pgTable(
 		 *  job_platforms row — admin first creates the platform with name + base
 		 *  URL, then triggers discovery to fill in login_page_url + a preset. */
 		platform_id: integer().notNull(),
+		/** `form_test` fills the search form in and submits it, `site_check` only
+		 *  reads the page (lib/job-platforms/site-check.ts). */
+		kind: varchar({ length: 20 }).$type<RunKind>().notNull().default('form_test'),
+		/** The import task whose owner set up the site they added. Null for a run by
+		 *  an admin, and for a user's setup whose task was deleted: that one stays a
+		 *  day, to count toward the day's setups, and then goes, since it says who
+		 *  looked at which site (pruneOrphanedSiteSetups in site-setup.ts). */
+		search_task_id: integer(),
 		/** Snapshot of the platform's URL at the moment the run was queued. */
 		target_url: text().notNull(),
 		/** queued | running | success | error | cancelled */
@@ -373,7 +389,7 @@ export const search_form_probe_runs = pgTable(
 			.notNull(),
 		finished_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
 		error_message: text(),
-		/** User-id of the admin who triggered the run. */
+		/** User-id of whoever started the run. */
 		triggered_by_user_id: text(),
 		/** Credential to use for login, drawn from platform_credentials.
 		 *  Optional — if null, discovery proceeds without login (and gated sites
@@ -407,6 +423,8 @@ export const search_form_probe_runs = pgTable(
 					  }
 				>;
 				notes?: string[];
+				/** What a run of kind `site_check` found. */
+				site_check?: SiteCheck;
 			}>()
 			.default({})
 			.notNull(),
@@ -421,7 +439,15 @@ export const search_form_probe_runs = pgTable(
 			columns: [table.platform_id],
 			foreignColumns: [job_platforms.id],
 			name: 'search_form_probe_runs_platform_id_fkey'
-		}).onDelete('cascade')
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.search_task_id],
+			foreignColumns: [search_tasks.id],
+			name: 'search_form_probe_runs_search_task_id_fkey'
+			// Not cascade: a user's setups are counted by these rows, and deleting
+			// the task would let the next one start at once (site-setup.ts).
+		}).onDelete('set null'),
+		index('search_form_probe_runs_search_task_id_idx').on(table.search_task_id)
 	]
 );
 

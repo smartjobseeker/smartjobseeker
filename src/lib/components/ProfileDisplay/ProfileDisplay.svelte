@@ -209,11 +209,14 @@
 		<!-- An anonymous document has no name to lead with (server/profile/
 		     anonymity.ts), so the title takes its place rather than leaving the
 		     heading empty. -->
-		<h1 class="h-9 text-2xl font-bold">{profile.name || profile.title}<br /><br /></h1>
+		<!-- Minimum heights, not fixed ones: on a phone the sheet takes the
+		     screen's width (DocumentSheet), a long title wraps there, and a fixed
+		     height let its second line run over the next one. -->
+		<h1 class="min-h-9 text-2xl font-bold">{profile.name || profile.title}</h1>
 		{#if profile.name}
-			<h2 class="h-5 text-sm">{profile.title}<br /><br /></h2>
+			<h2 class="min-h-5 text-sm">{profile.title}</h2>
 		{/if}
-		<h2 class="mt-1 h-5 text-xs">{profile.subtitle}<br /><br /></h2>
+		<h2 class="mt-1 min-h-5 text-xs">{profile.subtitle}</h2>
 	</header>
 
 	<!-- Contact Details -->
@@ -391,11 +394,14 @@
 						)}
 					</div>
 
+					<!-- On one line in the PDF; on a phone, where the sheet takes the
+					     screen's width, a long address breaks rather than running
+					     past the screen's edge. -->
 					<div>
 						<ExternalLink
 							href={project.url}
 							target="_blank"
-							class="whitespace-nowrap underline hover:text-slate-600"
+							class="whitespace-nowrap underline hover:text-slate-600 max-sm:wrap-anywhere max-sm:whitespace-normal"
 						>
 							{project.url}
 						</ExternalLink>

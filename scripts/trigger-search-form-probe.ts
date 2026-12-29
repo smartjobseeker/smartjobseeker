@@ -1,26 +1,20 @@
 #!/usr/bin/env node
 /**
  * Dev-only: trigger a platform-discovery run without going through the admin
- * API. Mirrors POST /api/admin/search-form-probe. Picks credential + device by
- * reusing whatever the most recent run on this platform used, falling back to
- * the first available credential.
+ * API. Mirrors POST /api/admin/search-form-probe. Reuses the device
+ * of the most recent run on this platform, which has to be signed in there.
  *
  * Usage (from cloud/):
  *   npm run trigger-search-form-probe -- <platform-id>
- *   npm run trigger-search-form-probe -- <platform-id> --credential <platform-credential-id>
  *   npm run trigger-search-form-probe -- <platform-id> --device <api-key-id>
+ *   npm run trigger-search-form-probe -- <platform-id> --check    # only read the page
  *
  * Skips ownership and credit checks — do not expose this on a public host.
  */
 
 import { desc, eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import {
-	api_keys,
-	job_platforms,
-	search_form_probe_runs,
-	platform_credentials
-} from '#lib/server/db/schema.ts';
+import { api_keys, job_platforms, search_form_probe_runs } from '#lib/server/db/schema.ts';
 import { addSearchFormProbeJob } from '#lib/server/queue/search-form-probe-queue.ts';
 
 function parseFlag(name: string): string | null {
@@ -34,14 +28,14 @@ async function main() {
 	const platformId = platformArg ? parseInt(platformArg, 10) : NaN;
 	if (!Number.isFinite(platformId)) {
 		console.error(
-			'Usage: npm run trigger-search-form-probe -- <platform-id> [--credential <id>] [--device <api-key-id>]'
+			'Usage: npm run trigger-search-form-probe -- <platform-id> [--device <api-key-id>]'
 		);
 		process.exit(1);
 	}
 
 	const platform = await db.query.job_platforms.findFirst({
 		where: eq(job_platforms.id, platformId),
-		columns: { id: true, name: true, url: true, login_page_url: true }
+		columns: { id: true, name: true, url: true }
 	});
 	if (!platform) {
 		console.error(`Platform ${platformId} not found`);
@@ -51,50 +45,14 @@ async function main() {
 		console.error(`Platform ${platformId} has no base URL`);
 		process.exit(1);
 	}
-	if (!platform.login_page_url) {
-		console.error(
-			`Platform ${platformId} has no login_page_url — set one before running discovery`
-		);
-		process.exit(1);
-	}
-
 	const previousRun = await db.query.search_form_probe_runs.findFirst({
 		where: eq(search_form_probe_runs.platform_id, platform.id),
 		orderBy: desc(search_form_probe_runs.started_at),
 		columns: {
-			platform_credential_id: true,
 			sjsbrowser_api_key_id: true,
 			triggered_by_user_id: true
 		}
 	});
-
-	const credFlag = parseFlag('credential');
-	let credentialId: number | null = credFlag
-		? parseInt(credFlag, 10)
-		: (previousRun?.platform_credential_id ?? null);
-	if (credentialId === null) {
-		const firstCred = await db.query.platform_credentials.findFirst({
-			where: eq(platform_credentials.platform_id, platform.id),
-			columns: { id: true }
-		});
-		if (!firstCred) {
-			console.error(`No credentials for platform ${platformId} — create one first`);
-			process.exit(1);
-		}
-		credentialId = firstCred.id;
-	}
-	if (!Number.isFinite(credentialId)) {
-		console.error('Invalid --credential value');
-		process.exit(1);
-	}
-	const cred = await db.query.platform_credentials.findFirst({
-		where: eq(platform_credentials.id, credentialId!),
-		columns: { id: true, platform_id: true, username: true }
-	});
-	if (!cred || cred.platform_id !== platform.id) {
-		console.error(`Credential ${credentialId} not found or belongs to a different platform`);
-		process.exit(1);
-	}
 
 	const deviceFlag = parseFlag('device');
 	const deviceId: number | null = deviceFlag
@@ -105,26 +63,29 @@ async function main() {
 		process.exit(1);
 	}
 	let deviceLabel: string | null = null;
+	// A run on a device is somebody's; without an earlier run, its owner's.
+	let startedBy = previousRun?.triggered_by_user_id ?? null;
 	if (deviceId !== null) {
 		const dev = await db.query.api_keys.findFirst({
 			where: eq(api_keys.id, deviceId),
-			columns: { id: true, name: true }
+			columns: { id: true, name: true, user_id: true }
 		});
 		if (!dev) {
 			console.error(`Device ${deviceId} not found`);
 			process.exit(1);
 		}
 		deviceLabel = dev.name;
+		startedBy ??= dev.user_id;
 	}
 
 	const [run] = await db
 		.insert(search_form_probe_runs)
 		.values({
 			platform_id: platform.id,
+			kind: process.argv.includes('--check') ? 'site_check' : 'form_test',
 			target_url: platform.url,
 			status: 'queued',
-			triggered_by_user_id: previousRun?.triggered_by_user_id ?? null,
-			platform_credential_id: credentialId,
+			triggered_by_user_id: startedBy,
 			sjsbrowser_api_key_id: deviceId
 		})
 		.returning();
@@ -132,7 +93,7 @@ async function main() {
 	const job = await addSearchFormProbeJob({
 		discoveryRunId: run.id,
 		targetUrl: platform.url,
-		triggeredByUserId: previousRun?.triggered_by_user_id ?? 'trigger-discover'
+		triggeredByUserId: startedBy ?? 'trigger-discover'
 	});
 
 	await db
@@ -142,7 +103,6 @@ async function main() {
 
 	console.log(
 		`Queued discovery run ${run.id} for platform ${platform.id} (${platform.name})\n` +
-			`  credential: #${cred.id} (${cred.username ?? 'no username'})\n` +
 			`  device:     ${deviceLabel ? `#${deviceId} (${deviceLabel})` : '(none — local browser)'}\n` +
 			`  bullmq job: ${job.id ?? '(unknown)'}\n` +
 			`  watch logs: SELECT * FROM search_form_probe_logs WHERE discovery_run_id = ${run.id} ORDER BY id;`

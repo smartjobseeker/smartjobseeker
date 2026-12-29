@@ -33,8 +33,8 @@ contact details it prints, and whether it's the one behind your public link
 
 ## Tailored to a job
 
-From an application's **Document for this job** tab, SJS can build a version
-aimed at that posting. It picks what to **show** from your profile: which
+On an application's **Resume** tab, the **Document for this job** card can
+build a version aimed at that posting. It picks what to **show** from your profile: which
 achievements, which projects, which of the skills the job asks for. **It never
 rewrites your words.** It tells you how much of what the job asks for each
 version would print, and lists what it held back so you can put it back in one

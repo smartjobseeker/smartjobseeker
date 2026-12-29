@@ -328,6 +328,7 @@
 				id="import-file-input"
 				name="file"
 				type="file"
+				aria-label="Choose a file to import"
 				accept=".pdf,.docx,.json,.zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/json,application/zip"
 				onchange={handleFileSelect}
 				class="absolute inset-0 h-full w-full cursor-pointer opacity-0"

@@ -126,38 +126,40 @@ export async function guardSignup(ctx: SignupGateContext): Promise<void> {
 			message: 'Captcha verification failed. Please reload the page and try again.'
 		});
 	}
-
-	// After the captcha, so that a script cannot use up a domain's number for
-	// the people on it. An address that has an account counts like any other, or
-	// the answer would tell the two apart (SEC-036).
-	// An address that is none is better-auth's to refuse.
-	if (isAddress(ctx.body?.email)) {
-		const message = await domainRefusal(ctx.body.email);
-		if (message) throw new APIError('TOO_MANY_REQUESTS', { message });
-	}
 }
 
 /**
- * Count one more account on a mail domain. Answers what to tell the person when
- * the domain had its number for today, or null when there is room.
+ * Count one more account on a mail domain, and whether it had room today. Only
+ * for an address that was just confirmed: counted when an account was asked for,
+ * ten made-up addresses would close a domain to everyone on it (SEC-088).
  */
-export async function domainRefusal(address: string): Promise<string | null> {
+async function domainHasRoom(address: string): Promise<boolean> {
 	const domain = registeredDomain(address);
-	if (!domain || isPublicMailProvider(domain)) return null;
-	if (await signupDomainRateLimiter.consumeKey(domain)) return null;
-	return `Many accounts were made with ${domain} addresses today. Please try again tomorrow, or use another address.`;
+	if (!domain || isPublicMailProvider(domain)) return true;
+	return await signupDomainRateLimiter.consumeKey(domain);
+}
+
+/**
+ * Count an address that was confirmed without a link toward its domain's number
+ * for the day: one an admin's invite was mailed to (`/signup/invite`). Its
+ * account is never held back for it, since the admin chose that person; the
+ * count is so that strangers on the same domain still meet the number.
+ */
+export async function countInvitedAddress(address: string): Promise<void> {
+	await domainHasRoom(address);
 }
 
 /**
  * Whether an account may be made for this mailbox, and which one is in the way.
  * Holds the mailbox for a moment, so that two requests at once get one account
- * between them.
+ * between them. `forUserId`: the account that is moving there.
  */
 export async function claimMailbox(
-	email: string
+	email: string,
+	forUserId?: string
 ): Promise<{ free: boolean; holder: { id: string; email: string } | null }> {
 	const first = await signupMailboxRateLimiter.consumeKey(mailboxOf(email));
-	const holder = await accountAtMailbox(email);
+	const holder = await accountAtMailbox(email, forUserId);
 	return { free: first && !holder, holder };
 }
 
@@ -201,8 +203,9 @@ export function guardEmailChange(ctx: SignupGateContext): void {
 }
 
 /**
- * The same for one account per mailbox and a number per domain: a move frees
- * the old mailbox for another signup. Called after the password was checked.
+ * The same for one account per mailbox: a move frees the old mailbox for another
+ * signup. Called after the password was checked. `guardConfirmedAddress` looks
+ * again when the link is followed.
  *
  * True when another account has the mailbox. The caller then answers what
  * better-auth does for a taken address, which is that a mail is on its way.
@@ -214,15 +217,12 @@ export async function movesToTakenMailbox(
 	const newEmail = ctx.body?.newEmail;
 	// This runs before the endpoint has looked at it, which refuses anything else.
 	if (!isAddress(newEmail)) return false;
-	// A few a day for one account on one domain, or it could use up the number of
-	// everybody there.
+	// A few a day for one account on one domain: each mails an address there.
 	if (!(await domainMoveRateLimiter.consumeKey(`${userId}:${registeredDomain(newEmail)}`))) {
 		throw new APIError('TOO_MANY_REQUESTS', {
 			message: 'Too many tries to change the email address. Please try again tomorrow.'
 		});
 	}
-	const message = await domainRefusal(newEmail);
-	if (message) throw new APIError('TOO_MANY_REQUESTS', { message });
 	const holder = await accountAtMailbox(newEmail, userId);
 	if (holder) tellMailbox(holder, newEmail);
 	return !!holder;
@@ -298,11 +298,52 @@ interface VerifyEmailContext {
 	};
 }
 
+/** What `guardConfirmedAddress` needs of better-auth's endpoint context. */
+interface ConfirmContext {
+	path?: string;
+	query?: Record<string, unknown> | null;
+	redirect: (url: string) => Error;
+}
+
 /**
- * Whether the link is one that changes an account's address and is off by now:
- * made before the account's password was last set, or to a mailbox that another
- * account has since taken. The link is a signed token that is stored nowhere,
- * so neither cancelled it.
+ * The last look at an address, when the link to it is followed. Called from the
+ * user-update database hook, so after everything better-auth asks of the link:
+ * a made-up or used one counts for nothing here. Answers the address of an account
+ * that has to wait.
+ *
+ * - A move to a mailbox that has an account by now, or gets one this moment, is
+ *   refused (SEC-025, SEC-087). So is one to a domain that had its number.
+ * - A new account past its domain's number is kept, and waits for approval by
+ *   hand (SEC-088).
+ */
+export async function guardConfirmedAddress(
+	data: { email?: unknown; emailVerified?: unknown },
+	ctx: ConfirmContext | null
+): Promise<{ waits: string } | undefined> {
+	if (ctx?.path !== '/verify-email') return;
+	const claims = tokenClaims(ctx.query?.token);
+	if (typeof data.email === 'string') {
+		const { free } = await claimMailbox(data.email, String(claims?.userId));
+		if (!free || !(await domainHasRoom(data.email))) throw linkRefusal(ctx);
+		return;
+	}
+	if (data.emailVerified !== true || typeof claims?.email !== 'string') return;
+	if (!(await domainHasRoom(claims.email))) return { waits: claims.email };
+}
+
+/** What better-auth answers for a link that is worth nothing. */
+function linkRefusal(ctx: ConfirmContext): Error {
+	const back = ctx.query?.callbackURL;
+	if (typeof back !== 'string' || !back) {
+		return new APIError('UNAUTHORIZED', { message: 'Invalid token', code: 'INVALID_TOKEN' });
+	}
+	return ctx.redirect(`${back}${back.includes('?') ? '&' : '?'}error=INVALID_TOKEN`);
+}
+
+/**
+ * Whether the link is one that changes an account's address and is off by now,
+ * made before the account's password was last set. The link is a signed token
+ * that is stored nowhere, so the new password did not cancel it.
  *
  * The signature is not looked at: better-auth does that next, and all this can
  * do is refuse.
@@ -310,12 +351,6 @@ interface VerifyEmailContext {
 export async function isOutdatedEmailChange(ctx: VerifyEmailContext): Promise<boolean> {
 	const claims = tokenClaims(ctx.query?.token);
 	if (!claims?.updateTo || typeof claims.userId !== 'string') return false;
-	if (
-		typeof claims.updateTo === 'string' &&
-		(await accountAtMailbox(claims.updateTo, claims.userId))
-	) {
-		return true;
-	}
 	const accounts = await ctx.context.internalAdapter.findAccounts(claims.userId);
 	const passwordSet = accounts.find((account) => account.password)?.updatedAt;
 	if (!passwordSet) return false;

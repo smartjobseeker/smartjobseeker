@@ -183,7 +183,7 @@
 <Card padding="responsive">
 	<h3 class="mb-1 font-medium text-[var(--dash-text)]">Upload Your CV/Resume</h3>
 	<p class="mb-1 text-sm text-[var(--dash-text-secondary)]">
-		Upload a resume, or import from a previous export
+		Upload a resume to fill in your profile from it.
 	</p>
 	<p class="mb-1 text-xs text-[var(--dash-text-muted)]">
 		Have an export archive (.zip) from Smart Job Seeker? Restore it on
@@ -297,6 +297,7 @@
 				id="file-input"
 				type="file"
 				name="file"
+				aria-label="Choose a CV or resume file"
 				accept=".pdf,.docx,.json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/html,application/json"
 				onchange={handleFileSelect}
 				class="absolute inset-0 h-full w-full cursor-pointer opacity-0"

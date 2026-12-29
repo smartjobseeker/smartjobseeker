@@ -48,7 +48,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 			return {
 				topic,
 				label: DIRECTIVE_TOPICS[topic].label,
-				what: DIRECTIVE_TOPICS[topic].what,
+				what: DIRECTIVE_TOPICS[topic].shown,
 				usedBy: usedBy(held?.appliesTo ?? DIRECTIVE_TOPICS[topic].appliesTo),
 				live: held
 					? {

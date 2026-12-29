@@ -57,6 +57,7 @@
 		<select
 			bind:value={locale}
 			disabled={busy}
+			aria-label="Language to translate into"
 			class="rounded-md border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1.5 text-sm text-[var(--dash-text)] focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 		>
 			{#each targets as l (l.code)}

@@ -14,6 +14,7 @@
 	import type { Snippet } from 'svelte';
 	import { getStepperPhase } from '#lib/application-status.ts';
 	import TabNav from '../../components/TabNav.svelte';
+	import DeleteApplication from './DeleteApplication.svelte';
 
 	let { data, children }: { data: LayoutData; children: Snippet } = $props();
 
@@ -90,13 +91,19 @@
 	{#snippet header()}
 		<!-- Back link + title -->
 		<div class="mb-4">
-			<a
-				href={resolve('applications/active')}
-				class="inline-flex items-center gap-2 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-			>
-				<FontAwesomeIcon icon={faArrowLeft} class="h-4 w-4" />
-				<span class="text-sm">All Applications</span>
-			</a>
+			<!-- Delete sits up here, on every tab: it used to be under More at the
+			     foot of the Overview, and Start Application makes an application
+			     at once, so the way back has to be easy to find. -->
+			<div class="flex items-center justify-between gap-4">
+				<a
+					href={resolve('applications/active')}
+					class="inline-flex items-center gap-2 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
+				>
+					<FontAwesomeIcon icon={faArrowLeft} class="h-4 w-4" />
+					<span class="text-sm">All Applications</span>
+				</a>
+				<DeleteApplication app={{ ...app, people: data.people }} />
+			</div>
 			{#if app.job?.title || app.job?.company}
 				<!-- Title and company on one line: the title alone doesn't say which
 				     application you're looking at when two employers advertise the

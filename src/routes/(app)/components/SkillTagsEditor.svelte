@@ -55,6 +55,12 @@
 		showLevel?: boolean;
 		showExperience?: boolean;
 		showVersionTags?: boolean;
+		/**
+		 * Whether the list draws its own Level, Experience and Versions switches.
+		 * The skills page draws one set for all its categories instead, since
+		 * the switches were the same three settings in every category anyway.
+		 */
+		viewSwitches?: boolean;
 		onupdate?: (skill: SkillItem) => void;
 		oncreate?: (skill: SkillItem) => void;
 		onremove?: (skill: SkillItem) => void;
@@ -85,6 +91,7 @@
 		showLevel = $bindable(false),
 		showExperience = $bindable(false),
 		showVersionTags = $bindable(false),
+		viewSwitches = true,
 		onupdate,
 		oncreate,
 		onremove,
@@ -322,6 +329,11 @@
 		pushEditHistory();
 	}
 
+	/** A skill just added has no name yet: the popup's first job is to get one. */
+	function focusWhenNew(input: HTMLInputElement) {
+		if (editingIsNew) input.focus();
+	}
+
 	function addSkill() {
 		skills = [...skills, { name: '' }];
 		editingIndex = skills.length - 1;
@@ -374,7 +386,7 @@
 
 <!-- Legend bar -->
 <div class="mb-2 flex items-center gap-1.5">
-	{#if showLevelToggle}
+	{#if viewSwitches && showLevelToggle}
 		<button
 			type="button"
 			onclick={() => (showLevel = !showLevel)}
@@ -392,7 +404,7 @@
 			Level
 		</button>
 	{/if}
-	{#if showExperienceToggle}
+	{#if viewSwitches && showExperienceToggle}
 		<button
 			type="button"
 			onclick={() => (showExperience = !showExperience)}
@@ -410,7 +422,7 @@
 			Experience
 		</button>
 	{/if}
-	{#if showVersionTagsToggle}
+	{#if viewSwitches && showVersionTagsToggle}
 		<button
 			type="button"
 			onclick={() => (showVersionTags = !showVersionTags)}
@@ -593,6 +605,7 @@
 								type="text"
 								bind:value={skills[index].name}
 								placeholder="Skill name"
+								{@attach focusWhenNew}
 								class="w-full rounded border border-[var(--dash-border)] bg-transparent px-2 py-1.5 text-sm text-[var(--dash-text)] focus:ring-1 focus:ring-[var(--dash-primary)] focus:outline-none"
 								onkeydown={(e) => {
 									if (e.key === 'Enter') confirmEditing();

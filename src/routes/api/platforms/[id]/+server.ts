@@ -27,12 +27,10 @@ import { ownDraft } from '#lib/server/job-platforms/own-draft.ts';
  * The rule used to be looser — "no other account uses it" alone, inferred
  * from tasks because the owner column did not exist yet — and that was a hole
  * with a specific shape. `job_platforms` is global, and `login_page_url` is
- * where the scraper types a user's stored username and password in "auto"
- * mode. Under the old rule the first user to touch a curated platform that
+ * where every user's browser is sent to sign in. Under the old rule the first user to touch a curated platform that
  * nobody else had a task on yet (Glassdoor on a fresh instance, say) could
  * point its sign-in page at any public URL, and every account that later
- * created a task there with saved credentials would have them filled into
- * that page. Ownership closes it: the curated rows have no owner and so are
+ * created a task there would be asked to sign in on that page. Ownership closes it: the curated rows have no owner and so are
  * admin-only, and a custom site stays editable by whoever pasted it.
  *
  * `canEditSignInPage` in the task page's load mirrors this exactly, so the
@@ -107,9 +105,17 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
 		}
 	}
 
+	// Adding the page says the site has to be signed in to, and taking it away that
+	// it does not. Correcting one leaves that alone: a site can have a sign-in page
+	// and still show its jobs to anyone.
+	const signInFirst =
+		data.login_page_url === undefined || !!data.login_page_url === !!platform.login_page_url
+			? {}
+			: { sign_in_first: !!data.login_page_url };
+
 	const changed = await db
 		.update(job_platforms)
-		.set({ ...data, date_updated: new Date() })
+		.set({ ...data, ...signInFirst, date_updated: new Date() })
 		.where(isStaff ? eq(job_platforms.id, platformId) : ownDraft(platformId, user.id))
 		.returning({ id: job_platforms.id });
 	if (changed.length === 0) {

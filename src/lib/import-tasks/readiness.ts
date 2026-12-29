@@ -43,13 +43,6 @@ export interface ImportTaskReadinessInput {
 	 * Optional so existing callers that predate the fallback still type-check.
 	 */
 	platformUrl?: string | null;
-	/**
-	 * The platform's login page (`job_platforms.login_page_url`); null ⇒ public.
-	 * Not a blocker on its own: a gated platform is signed in to by the user,
-	 * in the browser, and the run stops to ask when the session has lapsed.
-	 * Kept on the input because the UI's sign-in section reads it.
-	 */
-	platformLoginPageUrl: string | null;
 	/** `search_tasks.browser_provider`; null ⇒ use the server default. */
 	browserProvider: string | null;
 	/** Server default provider (`config.browserProvider`), for the null case. */
@@ -240,13 +233,6 @@ export function computeImportTaskBlockers(input: ImportTaskReadinessInput): Impo
 	// platform passwords any more (2026-11-14), so the user signs in once in
 	// the browser and a run whose session has lapsed stops to ask (attended)
 	// or fails with an auth tag that the auth-block policy notifies on.
-	//
-	// Also deliberately *not* a blocker: a task set to sign in on a platform
-	// with no `login_page_url`. That combination does nothing at run time
-	// (`handleLoginPhase` returns immediately), but `login_mode` defaults to
-	// signing in at the column level, so every task ever created on a public
-	// board carries it. The sign-in section says so where the setting is
-	// edited instead — see `explainMissingSignInPage` in `sign-in.ts`.
 
 	return blockers;
 }

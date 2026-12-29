@@ -89,6 +89,21 @@ describe('the quick status actions', () => {
 		expect(getQuickStatusActions('interviewing', null).map((q) => q.label)).toContain('Next round');
 	});
 
+	it('let the applicant stop it at every phase before it ends', () => {
+		// Discontinued is how one is set aside: there is no separate archive.
+		for (const [status, step] of [
+			['applying', null],
+			['applying', 'Applied'],
+			['interviewing', null],
+			['negotiating', 'Offer received']
+		] as const) {
+			expect(
+				getQuickStatusActions(status, step).some((q) => q.status === 'withdrawn'),
+				`${status}/${step}`
+			).toBe(true);
+		}
+	});
+
 	it('offer a closed position only before the application went out', () => {
 		// A posting gone before they applied is how this usually ends. One taken
 		// down after ends nothing: employers keep going through what they have.

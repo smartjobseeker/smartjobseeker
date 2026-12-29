@@ -9,7 +9,7 @@ If a friend sent you an invite link, **there's nothing to set up**: their device
 is shared with you. Create an Import Task, choose their device on its page, and
 run it. A shared device only ever runs the tasks you choose it for, since the
 sites see you sign in from there. It works while their
-device is online, and the [Devices](/jobs/import/devices) page shows whether it
+device is online, and the [My Devices](/jobs/import/devices) page shows whether it
 is.
 
 ## Running your own device
@@ -18,7 +18,7 @@ is.
 - **Docker on a NAS or home server**: always on, and the right choice if you
   want to **share with others**.
 
-Go to **[Job Import → Devices](/jobs/import/devices)**, click **New Key**, and
+Go to **[Job Import → My Devices](/jobs/import/devices)**, click **New Key**, and
 the wizard walks you through it. When a connected app sets up a device for you, it
 waits on that page, and does nothing until you press **Confirm this device**. You get
 a mail when one is waiting. The full host setup is in the
@@ -44,7 +44,7 @@ someone, an import of theirs that is running on it stops too.
 
 They can't open your router or other machines in your home, or each other's
 files. That needs a recent image: until you update it, only your own imports run
-on the device, and the Devices page says so. They do use your internet connection, so
+on the device, and the My Devices page says so. They do use your internet connection, so
 share with people you trust.
 
 The **desktop app** can't keep people apart like that, so it runs only your own

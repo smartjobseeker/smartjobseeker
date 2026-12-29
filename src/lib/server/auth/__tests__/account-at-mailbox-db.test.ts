@@ -30,7 +30,10 @@ describeDb('accountAtMailbox', () => {
 		await client.query(`
 			INSERT INTO users (id, email) VALUES
 				('tagged', 'Alex.Morgan+jobs@gmail.com'),
-				('plain', 'sam.lee@example.com')`);
+				('plain', 'sam.lee@example.com'),
+				('subdomain', 'jobs@robin.fastmail.com'),
+				('keyword', 'robin-jobs@yahoo.com'),
+				('hyphen', 'robin-hayes@ya.ru')`);
 	}, 120_000);
 
 	afterAll(async () => {
@@ -44,6 +47,13 @@ describeDb('accountAtMailbox', () => {
 		['a tag on a domain where dots count', 'Sam.Lee+work@example.com', 'plain'],
 		['other dots on such a domain', 'samlee@example.com', undefined],
 		['the same name elsewhere', 'sam.lee@example.org', undefined],
+		['another name on the same subdomain', 'news@robin.fastmail.com', 'subdomain'],
+		['the name such a subdomain is of', 'robin+x@fastmail.com', 'subdomain'],
+		['another subdomain', 'jobs@sam.fastmail.com', undefined],
+		['another keyword of one Yahoo name', 'robin-news@yahoo.com', 'keyword'],
+		['the Yahoo name itself', 'robin@yahoo.com', 'keyword'],
+		['a dot for a hyphen at Yandex', 'robin.hayes@yandex.com', 'hyphen'],
+		['neither of them there', 'robinhayes@yandex.com', undefined],
 		['no address', 'sam.lee', undefined]
 	])('%s', async (_what, address, id) => {
 		expect((await accountAtMailbox(address))?.id).toBe(id);

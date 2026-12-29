@@ -10,7 +10,6 @@ import { and, desc, eq, gt, inArray, like, sql } from 'drizzle-orm';
 import { api_keys, device_shares, users, verifications } from '#lib/server/db/schema.ts';
 import { areContacts, ensureAcceptedContact } from '#lib/server/contacts.ts';
 import { createNotification } from '#lib/server/notifications.ts';
-import { revokeOrphanedCredentialShares } from '#lib/server/credential-shares.ts';
 import { endDeviceUse } from '#lib/server/device-use.ts';
 import { randomBytes } from 'node:crypto';
 
@@ -136,11 +135,6 @@ export async function unshareDevice(
 		// "pick a device for me". The pin outlived the share, and a scheduled
 		// run took it without asking whether the share was still there.
 		await unpinTasksFromDevice(apiKeyId, sharedWithUserId);
-
-		// Drop any credentials this owner had shared with the contact if no
-		// other devices of theirs remain shared — credentials are unusable
-		// without a device of the owner to run on.
-		await revokeOrphanedCredentialShares(ownerId, sharedWithUserId);
 	}
 
 	return (result.rowCount ?? 0) > 0;
@@ -591,4 +585,32 @@ export async function acceptDeviceInvite(
 		await claimed.putBack();
 		throw err;
 	}
+}
+
+/** Resolve all api_key ids owned by a user. */
+async function ownedApiKeyIds(ownerId: string): Promise<number[]> {
+	const keys = await db.query.api_keys.findMany({
+		where: eq(api_keys.user_id, ownerId),
+		columns: { id: true }
+	});
+	return keys.map((k) => k.id);
+}
+
+/** Unshare these devices from a user, and close what they have open on one. */
+async function endDeviceShares(apiKeyIds: number[], userId: string): Promise<void> {
+	const ended = await db
+		.delete(device_shares)
+		.where(and(inArray(device_shares.api_key_id, apiKeyIds), eq(device_shares.shared_with, userId)))
+		.returning({ apiKeyId: device_shares.api_key_id });
+	await Promise.all(ended.map(({ apiKeyId }) => endDeviceUse(apiKeyId, userId)));
+}
+
+/**
+ * Drop every device share between two users, in both directions.
+ * Used when a contact relationship is removed.
+ */
+export async function revokeAllSharesBetweenContacts(userA: string, userB: string): Promise<void> {
+	const [aKeys, bKeys] = await Promise.all([ownedApiKeyIds(userA), ownedApiKeyIds(userB)]);
+	if (aKeys.length > 0) await endDeviceShares(aKeys, userB);
+	if (bKeys.length > 0) await endDeviceShares(bKeys, userA);
 }

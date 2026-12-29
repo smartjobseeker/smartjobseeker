@@ -5,8 +5,6 @@ import { PUBLIC_API_ROUTES, isPublicApiRoute } from '../public-api-routes';
 describe('isPublicApiRoute', () => {
 	it.each([
 		'/api/email/inbound',
-		'/api/debug/queue',
-		'/api/debug/run/42/screenshots/step-1.png',
 		'/api/webhooks/stripe',
 		'/api/mcp',
 		'/api/mcp/upload',
@@ -25,7 +23,6 @@ describe('isPublicApiRoute', () => {
 		'/api/mcpx',
 		'/api/oauthx',
 		'/api/device-shares',
-		'/api/debugger',
 		'/api/webhooks/other',
 		'/api/jobs/import/suggest',
 		'/api/authorize',
@@ -33,6 +30,14 @@ describe('isPublicApiRoute', () => {
 	])('gates %s, which only shares a prefix with a public route', (pathname) => {
 		expect(isPublicApiRoute(pathname)).toBe(false);
 	});
+
+	// They took one static key and no session, and were removed with it.
+	it.each(['/api/debug/run/42', '/api/debug/queue', '/api/debug/match-stats'])(
+		'gates %s, whose debug endpoints are gone',
+		(pathname) => {
+			expect(isPublicApiRoute(pathname)).toBe(false);
+		}
+	);
 
 	// A stale entry is how '/api/jobs/import' kept exempting a route nobody
 	// meant to exempt after its own endpoints were deleted.

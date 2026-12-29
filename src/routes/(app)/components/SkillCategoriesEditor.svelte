@@ -436,6 +436,7 @@
 		bind:showLevel
 		bind:showExperience
 		bind:showVersionTags
+		viewSwitches={false}
 		oncreate={onskillcreate ? (skill) => onskillcreate(category, skill) : undefined}
 		onupdate={onskillupdate ? (skill) => onskillupdate(category, skill) : undefined}
 		onremove={onskillremove ? (skill) => onskillremove(category, skill) : undefined}
@@ -528,6 +529,43 @@
 	{/if}
 {/snippet}
 
+{#snippet viewSwitch(label: string, on: boolean, toggle: () => void)}
+	<button
+		type="button"
+		onclick={toggle}
+		aria-pressed={on}
+		class="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-medium transition-colors {on
+			? 'border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
+			: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'}"
+	>
+		{label}
+	</button>
+{/snippet}
+
+<!-- One set of switches for every category: what each skill shows beside its
+     name. Each category drew its own copy of the same three, small and grey,
+     and they read as labels. -->
+{#if hasAnyLevel || hasAnyExperience || hasAnyVersionTags}
+	<!-- Compact (profile create) sits in a card with no padding of its own: line
+	     the bar up with the category rows below. -->
+	<div
+		class="flex flex-wrap items-center gap-1.5 {compact ? 'px-3 pt-3 sm:px-4 sm:pt-4' : 'mb-3'}"
+		role="group"
+		aria-label="Show on each skill"
+	>
+		<span class="text-xs text-[var(--dash-text-secondary)]">Show on each skill:</span>
+		{#if hasAnyLevel}
+			{@render viewSwitch('Level', showLevel, () => (showLevel = !showLevel))}
+		{/if}
+		{#if hasAnyExperience}
+			{@render viewSwitch('Years', showExperience, () => (showExperience = !showExperience))}
+		{/if}
+		{#if hasAnyVersionTags}
+			{@render viewSwitch('Versions', showVersionTags, () => (showVersionTags = !showVersionTags))}
+		{/if}
+	</div>
+{/if}
+
 {#if compact}
 	<div class="divide-y divide-[var(--dash-border)]">
 		{#each categories as category (category)}
@@ -557,7 +595,7 @@
 						<button
 							type="button"
 							onclick={() => removeCategory(category)}
-							class="flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/20 hover:text-red-600"
+							class="flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:border-red-500/40 hover:text-red-500"
 							aria-label="Remove category"
 						>
 							<FontAwesomeIcon icon={faTrash} class="h-3 w-3" />
@@ -662,7 +700,7 @@
 						<button
 							type="button"
 							onclick={() => removeCategory(category)}
-							class="flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/20 hover:text-red-600"
+							class="flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:border-red-500/40 hover:text-red-500"
 							aria-label="Remove category"
 						>
 							<FontAwesomeIcon icon={faTrash} class="h-3 w-3" />

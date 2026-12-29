@@ -46,6 +46,16 @@ describe('outOfCreditsNotice', () => {
 		expect(notice.message).toContain('00:00 UTC');
 	});
 
+	it('names the failed calls when they reached their limit, whatever the plan holds', () => {
+		const failed = { ...spentPlan, used: 0, failedToday: 200, failedLimit: 200 };
+		const notice = outOfCreditsNotice('u1', failed);
+		expect(notice.key).toBe('credits-notice:u1:failed:2026-12-19');
+		expect(notice.liftsAt).toEqual(spentPlan.dayEnd);
+		expect(notice.title).toMatch(/failed/);
+		expect(outOfCreditsNotice('u1', { ...failed, failedToday: 199 }).key).not.toContain(':failed:');
+		expect(outOfCreditsNotice('u1', { ...failed, failedLimit: 0 }).key).not.toContain(':failed:');
+	});
+
 	it('treats a daily limit of 0 as no cap', () => {
 		const notice = outOfCreditsNotice('u1', { ...spentPlan, dailyLimit: 0, usedToday: 0 });
 		expect(notice.key).toContain(':period:');

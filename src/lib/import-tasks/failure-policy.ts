@@ -352,8 +352,7 @@ export function explainAuthBlock(kind: FailureKind, ctx: ExplainContext): Explan
 
 	// Deliberately vague about the remedy — each kind's own paragraph names it,
 	// and an opening that says "until someone confirms the login" would
-	// contradict the credentials case, where the fix may be the account's
-	// email address on the task page and no manual run at all.
+	// contradict the cases where there is nothing to confirm.
 	const opening = ctx.disabled
 		? `Switched off ${ctx.taskLabel ? what : `your ${ctx.platform} import`}. It has been ` +
 			`unable to log in for weeks, so it has stopped retrying — switch it back on once ` +
@@ -442,9 +441,9 @@ export function explainAuthBlock(kind: FailureKind, ctx: ExplainContext): Explan
 				title: `${subject} can't log in — account rejected`,
 				message:
 					`${opening}\n\n` +
-					`${ctx.platform} did not accept the account this task signs in with. Check the ` +
-					`email address on the task page, or sign in once yourself in the browser; the ` +
-					`next scheduled run picks the session up from there.`,
+					`${ctx.platform} did not accept the account you signed in with. Sign in once more ` +
+					`from the task's page, in the browser on your device; the next scheduled run ` +
+					`picks the session up from there.`,
 				statusMessage: short('sign-in account was rejected')
 			};
 		case 'auth_captcha':
@@ -488,17 +487,17 @@ export function explainAuthBlock(kind: FailureKind, ctx: ExplainContext): Explan
 			};
 		case 'auth_password':
 			// Not `oneTimeRun` either: there is no check to complete, only a
-			// password to type, and the reader should know why nobody typed it.
+			// sign-in form, and the reader should know why nobody filled it in.
 			return {
-				title: `${subject} can't log in — password needed`,
+				title: `${subject} asks you to sign in`,
 				message:
 					`${opening}\n\n` +
-					`${ctx.platform} asks for your password. It is not stored here, so a ` +
-					`scheduled run has nothing to type and stops at the sign-in page.\n\n` +
+					`${ctx.platform} asks you to sign in. Only you can do that, so a scheduled run ` +
+					`stops at the sign-in page.\n\n` +
 					`Open the task and hit Run now, then sign in in the browser window. The ` +
 					`browser stays signed in afterwards, so the scheduled runs go back to ` +
 					`working on their own.`,
-				statusMessage: short('sign in once with your password')
+				statusMessage: short('you need to sign in once')
 			};
 		case 'auth_terms':
 			return {

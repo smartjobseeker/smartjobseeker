@@ -31,7 +31,7 @@ them up with you](/guide/connected-apps).
 ## 3. Read your top matches first
 
 Imported jobs are scored against your profile. Start with your [top
-matches](/jobs?minScore=50). Lots of low scores usually means a search is too
+matches](/jobs?sort=top). Lots of low scores usually means a search is too
 broad. More in [Matching & alerts](/guide/matching).
 
 ## 4. Start from a suggestion, then make it yours

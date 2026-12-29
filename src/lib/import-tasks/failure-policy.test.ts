@@ -400,7 +400,7 @@ describe('explainAuthBlock', () => {
 	it('leaves the remedy to the paragraph that knows it', () => {
 		// The opening is shared, so it must not name a fix. Saying "until
 		// someone confirms the login" there contradicted the credentials case,
-		// where the fix is a password and there is nothing to confirm.
+		// where there is nothing to confirm.
 		const e = explainAuthBlock('auth_credentials', ctx);
 		expect(e.message).toContain('until the login is sorted out');
 		expect(e.message).not.toContain('confirms the login');
@@ -416,12 +416,11 @@ describe('explainAuthBlock', () => {
 		);
 	});
 
-	it('tells the credentials case to check the account, never to update a password', () => {
-		// The server stores no platform password (2026-11-14), so the only
-		// thing to correct is the email address the task signs in with.
+	it('tells the credentials case to sign in once more, never to update an account we keep', () => {
+		// The server holds no account of a job site, so there is none to correct.
 		const e = explainAuthBlock('auth_credentials', ctx);
-		expect(e.message).toContain('email address on the task page');
-		expect(e.message).not.toMatch(/stored|saved/i);
+		expect(e.message).toContain('Sign in once more');
+		expect(e.message).not.toMatch(/stored|saved|email address/i);
 	});
 
 	it('tells the passkey case the fix is on the platform', () => {
@@ -438,11 +437,10 @@ describe('explainAuthBlock', () => {
 		expect(e.message).not.toContain('complete the check');
 	});
 
-	it('tells the password case to sign in once, and that no password is stored', () => {
+	it('tells the sign-in case to do it once, and why a scheduled run cannot', () => {
 		const e = explainAuthBlock('auth_password', ctx);
-		expect(e.title).toContain('password needed');
-		expect(e.message).toContain('asks for your password');
-		expect(e.message).toContain('not stored');
+		expect(e.title).toContain('asks you to sign in');
+		expect(e.message).toContain('Only you can do that');
 		expect(e.message).toContain('sign in in the browser window');
 		// There is no stored password to update, and no check to complete.
 		expect(e.message).not.toMatch(/update|complete the check/i);

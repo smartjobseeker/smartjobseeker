@@ -17,13 +17,6 @@
 	let fullscreenTitle = $state('');
 	let fullscreenType = $state<'raw' | 'stripped'>('raw');
 
-	function credentialLabel(id: number | null): string {
-		if (id == null) return '(no credential)';
-		const cred = data.credentials.find((c) => c.id === id);
-		if (!cred) return `#${id}`;
-		return cred.username ?? '(no username)';
-	}
-
 	function deviceLabel(apiKeyId: number | null): string | null {
 		if (apiKeyId == null) return null;
 		const dev = data.devices.find((d) => d.apiKeyId === apiKeyId);
@@ -143,12 +136,7 @@
 		</h1>
 	</header>
 
-	<SearchFormProbeRunCard
-		initialRun={data.run}
-		initialLogs={data.logs}
-		{credentialLabel}
-		{deviceLabel}
-	/>
+	<SearchFormProbeRunCard initialRun={data.run} initialLogs={data.logs} {deviceLabel} />
 
 	<!-- HTML Debug Data Section -->
 	{#if data.debugData && data.debugData.length > 0}

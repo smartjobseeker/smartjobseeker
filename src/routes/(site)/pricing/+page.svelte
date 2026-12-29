@@ -99,22 +99,29 @@
 						</div>
 					{/if}
 
-					{#if plan.available}
-						<a
-							href={resolve(next)}
-							onclick={() => track('pricing_plan_clicked', { plan: plan.id, next })}
-							class="mt-6 inline-flex justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-colors"
-							style={plan.id === featured
-								? 'background-color: var(--dash-primary); color: white;'
-								: 'border: 1px solid var(--dash-border); color: var(--dash-text);'}
-						>
-							{data.signedIn ? 'Choose plan' : data.registrationOpen ? 'Create account' : 'Sign in'}
-						</a>
-					{:else}
-						<p class="mt-6 py-2 text-center text-sm text-[var(--dash-text-secondary)]">
-							Not for sale yet
-						</p>
-					{/if}
+					<!-- At the foot of the card, so the buttons line up when one card's text runs longer. -->
+					<div class="mt-auto pt-6">
+						{#if plan.available}
+							<a
+								href={resolve(next)}
+								onclick={() => track('pricing_plan_clicked', { plan: plan.id, next })}
+								class="flex justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-colors"
+								style={plan.id === featured
+									? 'background-color: var(--dash-primary); color: white;'
+									: 'border: 1px solid var(--dash-border); color: var(--dash-text);'}
+							>
+								{data.signedIn
+									? 'Choose plan'
+									: data.registrationOpen
+										? 'Create account'
+										: 'Sign in'}
+							</a>
+						{:else}
+							<p class="py-2 text-center text-sm text-[var(--dash-text-secondary)]">
+								Not for sale yet
+							</p>
+						{/if}
+					</div>
 				</div>
 			{/each}
 		</div>

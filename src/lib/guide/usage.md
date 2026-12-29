@@ -1,8 +1,8 @@
 # Usage & costs
 
 Your plan comes with a monthly allowance. It goes on what costs money to run: a
-real browser on a job board, and a language model reading or writing. Everything
-else is free. [Plan & Usage](/billing) shows how much you've used this month.
+real browser on a job board, a language model reading or writing, and making
+PDFs. Everything else is free. [Plan & Usage](/billing) shows how much you've used this month.
 
 When the allowance runs out, add **extra usage** there, from €5. It doesn't
 expire. If you add some every month, a bigger plan is cheaper.
@@ -26,7 +26,9 @@ about €8 all in.
 
 **AI writing**, charged by how much text the model read and wrote. A typical
 cover letter costs 10 to 20 cents. It needs at least 5 cents left to start. A
-try that fails can cost a little too, when the model did read and write.
+try that fails costs nothing. If many fail in one day, everything that uses your
+plan pauses until midnight UTC, searches and matching too, and your allowance is
+untouched.
 
 **PDF export**: 1 cent per document.
 

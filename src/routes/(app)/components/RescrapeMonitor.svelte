@@ -22,17 +22,11 @@
 	import Spinner from '#lib/components/Spinner.svelte';
 	import LogViewer from './LogViewer.svelte';
 	import { portalToBody } from '#lib/actions/portal.ts';
-	import CredentialSelector from '../jobs/components/CredentialSelector.svelte';
 	import BrowserProviderToggle from '../jobs/components/BrowserProviderToggle.svelte';
 
 	interface Props {
 		jobId: number;
 		sourceUrl: string | null;
-		platformName: string | null;
-		platformCredentials: { id: number; username: string | null }[];
-		platformId: number;
-		profileId: number;
-		selectedCredentialId: string;
 		loginUrl: string | null;
 		defaultBrowserProvider: string | null;
 		defaultKeepMinimized: boolean;
@@ -45,11 +39,6 @@
 	let {
 		jobId,
 		sourceUrl,
-		platformName,
-		platformCredentials,
-		platformId,
-		profileId,
-		selectedCredentialId: initialCredentialId,
 		loginUrl,
 		defaultBrowserProvider,
 		defaultKeepMinimized,
@@ -78,8 +67,6 @@
 	// and from then on the form and the polling own them.
 	const opened = untrack(() => ({
 		status: initialStatus,
-		credentials: platformCredentials,
-		credentialId: initialCredentialId,
 		browserProvider: defaultBrowserProvider,
 		keepMinimized: defaultKeepMinimized
 	}));
@@ -88,8 +75,6 @@
 	const resuming = opened.status === 'queued' || opened.status === 'scraping';
 
 	// Config state
-	let credentials = $state(opened.credentials);
-	let credentialId = $state(opened.credentialId);
 	let browserProvider = $state<string | null>(opened.browserProvider);
 	let keepMinimized = $state(opened.keepMinimized);
 	let started = $state(resuming);
@@ -132,9 +117,6 @@
 
 		try {
 			const body: Record<string, unknown> = {};
-			if (credentialId !== 'none') {
-				body.credentialId = parseInt(credentialId);
-			}
 			if (browserProvider !== null) body.browserProvider = browserProvider;
 			if (browserProvider === 'local') body.keepMinimized = keepMinimized;
 
@@ -375,21 +357,6 @@
 							<p class="text-sm text-[var(--dash-text-muted)]">Not configured</p>
 						{/if}
 					</div>
-
-					<!-- Account. A rescrape sends an account and nothing else, so the
-					     sign-in mode chooser has nothing to set here: pin the mode
-					     that lists accounts and hide it, as admin discovery does.
-					     Left unset, the list never rendered (since 41d86f56). -->
-					<CredentialSelector
-						bind:credentials
-						bind:selectedId={credentialId}
-						loginMode="manual"
-						hideLoginMode={true}
-						{platformId}
-						{profileId}
-						{platformName}
-						disabled={started}
-					/>
 
 					<!-- Browser Provider -->
 					<div>

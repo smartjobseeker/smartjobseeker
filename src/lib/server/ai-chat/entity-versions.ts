@@ -1059,7 +1059,8 @@ export async function putVersionsBack(
 			.from(vt.table)
 			.where(eq(vt.fk, entityId))
 			.orderBy(asc(vt.id));
-		const before = new Set(kept.map((row) => row.id));
+		// A removed one can be back already (`keepTextInUse`), and is no copy whatever its date.
+		const before = new Set([...kept, ...removed].map((row) => row.id));
 		const dates = new Set<number | undefined>(
 			kept.map(dateOf).filter((date) => date !== undefined)
 		);

@@ -277,3 +277,39 @@ export function rankProfileGaps(input: ProfileGapInput): ProfileGap[] {
 
 	return gaps;
 }
+
+/** What the profile's tab bar needs to know to mark the sections to fill first. */
+export interface ProfileTabInput {
+	hasName: boolean;
+	skillCount: number;
+	hasWorkExperience: boolean;
+	hasEducation: boolean;
+}
+
+/**
+ * The profile tabs that need filling in first, keyed by the tab's path, with
+ * the words its tooltip shows. The tab bar marks each with a dot.
+ *
+ * Only what a first CV and matching can't do without: the name every CV
+ * prints, and `isProfileReadyForMatching`'s own bar (skills, and a role or an
+ * education entry), so the dots go out when Getting Started's step 1 is done.
+ * Every other section is optional for someone, and a dot on each would mark
+ * eleven tabs and tell a new user nothing about where to start.
+ *
+ * With neither a role nor an education entry only Experience is marked: one
+ * of the two is enough, and a dot on both would read as "fill in both".
+ */
+export function profileTabAttention(input: ProfileTabInput): Record<string, string> {
+	const marks: Record<string, string> = {};
+	if (!input.hasName) marks['/profile/edit'] = 'Your name goes at the top of every CV';
+	if (input.skillCount < MIN_SKILLS_FOR_MATCHING) {
+		marks['/profile/skills'] =
+			input.skillCount === 0
+				? `No skills yet: matching needs at least ${MIN_SKILLS_FOR_MATCHING}`
+				: `${input.skillCount} of the ${MIN_SKILLS_FOR_MATCHING} skills matching needs`;
+	}
+	if (!input.hasWorkExperience && !input.hasEducation) {
+		marks['/profile/work-experience'] = 'No role or education yet: matching needs one of them';
+	}
+	return marks;
+}

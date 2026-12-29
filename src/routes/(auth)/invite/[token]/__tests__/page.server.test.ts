@@ -18,14 +18,12 @@ const mockAccept = vi.fn();
 const mockInviterIsAdmin = vi.fn();
 const mockCreate = vi.fn();
 const mockMailbox = vi.fn();
-const mockDomain = vi.fn();
 const mockOpen = vi.fn();
 const mockLimit = vi.fn();
 const mockTerms = vi.fn();
 
 vi.mock('#lib/server/auth/signup-gate.ts', () => ({
-	claimMailbox: (...a: unknown[]) => mockMailbox(...a),
-	domainRefusal: (...a: unknown[]) => mockDomain(...a)
+	claimMailbox: (...a: unknown[]) => mockMailbox(...a)
 }));
 vi.mock('#lib/server/device-shares.ts', () => ({
 	getDeviceInvite: () => mockInvite(),
@@ -77,7 +75,6 @@ beforeEach(() => {
 	mockOpen.mockReturnValue(true);
 	mockInviterIsAdmin.mockResolvedValue(false);
 	mockMailbox.mockResolvedValue({ free: true, holder: null });
-	mockDomain.mockResolvedValue(null);
 	mockInvite.mockResolvedValue({ inviterId: 'host', apiKeyId: 3 });
 	mockClaim.mockResolvedValue({ inviterId: 'host', apiKeyId: 3, putBack });
 	mockCreate.mockResolvedValue({ userId: 'new-user' });
@@ -90,6 +87,8 @@ describe('a new account from a device invite', () => {
 		expect(mockCreate).toHaveBeenCalledWith(
 			expect.objectContaining({ flags: { is_approved: true } })
 		);
+		// The address was typed here, so its own link confirms it.
+		expect(mockCreate.mock.calls[0][0]).not.toHaveProperty('mailboxProven');
 		expect(mockShare).toHaveBeenCalledWith(expect.objectContaining({ apiKeyId: 3 }), 'new-user');
 		expect(putBack).not.toHaveBeenCalled();
 	});
@@ -133,19 +132,6 @@ describe('a new account from a device invite', () => {
 		mockMailbox.mockResolvedValue({ free: false, holder: null });
 		expect(await submit()).toMatchObject({ status: 400 });
 		expect(mockClaim).not.toHaveBeenCalled();
-	});
-
-	it('refuses a mail domain that had its accounts for today', async () => {
-		mockDomain.mockResolvedValue('Many accounts were made with acme.io addresses today.');
-		expect(await submit()).toMatchObject({ status: 429 });
-		expect(mockCreate).not.toHaveBeenCalled();
-		expect(putBack).toHaveBeenCalledTimes(1);
-	});
-
-	it('counts nothing for a domain when no account comes of it', async () => {
-		mockClaim.mockResolvedValue(null);
-		await submit();
-		expect(mockDomain).not.toHaveBeenCalled();
 	});
 
 	it('takes one plain address, not a list of them', async () => {

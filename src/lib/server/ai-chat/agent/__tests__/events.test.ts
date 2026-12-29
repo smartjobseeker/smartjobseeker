@@ -9,11 +9,11 @@ describe('describeToolCall', () => {
 		).toBe('Reading entry 164 of application 83');
 		expect(describeToolCall({ name: 'read_job', args: { job_id: 7 } })).toBe('Reading job 7');
 		expect(describeToolCall({ name: 'list_applications', args: {} })).toBe(
-			'Listing their applications'
+			'Listing your applications'
 		);
 		expect(
 			describeToolCall({ name: 'read_profile_section', args: { section: 'work_experience' } })
-		).toBe('Reading their work experience');
+		).toBe('Reading your work experience');
 	});
 
 	it('names a write by the title of the change it proposes', () => {
@@ -35,6 +35,6 @@ describe('describeRead', () => {
 		expect(describeRead({ name: 'read_application', args: { application_id: 93 } })).toBe(
 			'application 93'
 		);
-		expect(describeRead({ name: 'list_jobs', args: {} })).toBe('their jobs');
+		expect(describeRead({ name: 'list_jobs', args: {} })).toBe('your jobs');
 	});
 });

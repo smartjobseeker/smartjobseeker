@@ -296,7 +296,7 @@ export const OPTION_LABEL_ALIASES: Partial<Record<SearchFilterName, Record<strin
 		month: ['past month', 'last month']
 	},
 	sort_by: {
-		newest: ['newest', 'most recent', 'date'],
+		newest: ['newest', 'most recent', 'latest', 'date'],
 		relevance: ['relevance', 'most relevant']
 	},
 	experience_level: {

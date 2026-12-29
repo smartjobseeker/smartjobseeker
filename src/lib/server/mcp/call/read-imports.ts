@@ -8,6 +8,7 @@ import {
 	SOURCE_APPLIED_FILTER_NAMES,
 	defaultValueKey
 } from '#lib/job-platforms/search-filters.ts';
+import { signsInFirst } from '#lib/import-tasks/sign-in.ts';
 import { whereNames, whereOf } from '#lib/import-tasks/where.ts';
 import { PLATFORM_PAUSED } from '#lib/job-platforms/taxonomy.ts';
 import {
@@ -90,7 +91,7 @@ export async function listJobPlatforms(key: ReadActor): Promise<ToolResult> {
 			name: site.name,
 			kind: site.fetch_mode === 'feed' ? ('feed' as const) : ('browser' as const),
 			paused: site.status === PLATFORM_PAUSED,
-			needs_sign_in: site.fetch_mode !== 'feed' && !!site.login_page_url,
+			needs_sign_in: signsInFirst(site),
 			// Only the filters a run sets on the site itself. The others are applied
 			// to what came back, on every site alike.
 			filters_it_lacks: Object.fromEntries(

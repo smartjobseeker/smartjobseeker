@@ -62,7 +62,6 @@ export async function buildSettingsExport(
 			note: task.note,
 			schedule_interval_hours: task.schedule_interval_hours,
 			schedule_preferred_hour: task.schedule_preferred_hour,
-			login_mode: task.login_mode,
 			search_location: task.search_location,
 			search_places: task.search_places,
 			search_remote_anywhere: task.search_remote_anywhere,

@@ -124,7 +124,12 @@
 	};
 </script>
 
-<HeaderDropdown bind:this={dropdown} width="w-80" onopen={() => loadNotifications()}>
+<HeaderDropdown
+	bind:this={dropdown}
+	width="w-80"
+	onopen={() => loadNotifications()}
+	label={badgeCount > 0 ? `Notifications, ${badgeCount} new` : 'Notifications'}
+>
 	{#snippet trigger()}
 		<div class="relative rounded-lg p-2 transition-colors hover:bg-white/10">
 			<FontAwesomeIcon icon={faBell} class="h-5 w-5 text-[var(--dash-chrome-text)]" />

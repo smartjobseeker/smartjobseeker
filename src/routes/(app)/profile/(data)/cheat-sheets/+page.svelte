@@ -172,6 +172,7 @@
 		type="button"
 		onclick={addCheatSheet}
 		disabled={creatingSheet}
+		aria-label="Add cheat sheet"
 		class="flex items-center justify-center gap-2 rounded-lg bg-[var(--dash-primary)] p-3 text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-60 sm:px-4 sm:py-2"
 	>
 		<FontAwesomeIcon icon={faPlus} class="h-5 w-5 sm:h-4 sm:w-4" />
@@ -191,8 +192,9 @@
 	</div>
 
 	<p class="text-sm text-[var(--dash-text-secondary)]">
-		Cheat sheets for every interview: your intro, strengths and weaknesses, your pitch. A cheat
-		sheet for one application goes on that application.
+		Cheat sheets for every interview: your intro, strengths and weaknesses, your pitch. They are for
+		you and never print on a resume or CV. A cheat sheet for one application goes on that
+		application.
 		<a
 			href={resolve('/(site)/guide/[slug]', { slug: 'interview-prep' })}
 			class="text-[var(--dash-primary)] hover:underline"

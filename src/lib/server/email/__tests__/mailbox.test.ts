@@ -14,7 +14,14 @@ describe('mailboxOf', () => {
 		['alex+a+b@acme.io', 'alex@acme.io'],
 		['a.l.e.x+1@gmail.com', 'alex@gmail.com'],
 		['alex@googlemail.com', 'alex@gmail.com'],
-		['al-e_x@pm.me', 'alex@proton.me']
+		['al-e_x@pm.me', 'alex@proton.me'],
+		['alex@protonmail.ch', 'alex@proton.me'],
+		['jobs@alex.fastmail.com', 'alex@fastmail.com'],
+		['alex+jobs@fastmail.com', 'alex@fastmail.com'],
+		['alex-jobs@yahoo.com', 'alex@yahoo.com'],
+		['alex-jobs@yahoo.co.uk', 'alex@yahoo.co.uk'],
+		['alex@me.com', 'alex@icloud.com'],
+		['alex-morgan@ya.ru', 'alex.morgan@yandex.ru']
 	])('reads %s as %s', (address, mailbox) => {
 		expect(mailboxOf(address)).toBe(mailbox);
 	});
@@ -22,6 +29,13 @@ describe('mailboxOf', () => {
 	it('keeps what a provider does tell apart', () => {
 		expect(mailboxOf('a.morgan@acme.io')).not.toBe(mailboxOf('amorgan@acme.io'));
 		expect(mailboxOf('a-morgan@gmail.com')).not.toBe(mailboxOf('amorgan@gmail.com'));
+		expect(mailboxOf('a.morgan@yandex.ru')).not.toBe(mailboxOf('amorgan@yandex.ru'));
+		expect(mailboxOf('alex@yahoo.de')).not.toBe(mailboxOf('alex@yahoo.com'));
+		expect(mailboxOf('alex@posteo.net')).not.toBe(mailboxOf('alex@posteo.de'));
+		expect(mailboxOf('a-morgan@acme.io')).toBe('a-morgan@acme.io');
+		expect(mailboxOf('a-morgan@yahoo.acme.io')).toBe('a-morgan@yahoo.acme.io');
+		expect(mailboxOf('jobs@alex.acme.io')).toBe('jobs@alex.acme.io');
+		expect(mailboxOf('jobs@a.b.fastmail.com')).toBe('jobs@a.b.fastmail.com');
 	});
 
 	it('leaves something to compare of an address that is all tag, or none', () => {

@@ -31,6 +31,7 @@
 	let applySalary = $state(true);
 	let applyDirectives = $state(true);
 	let importing = $state(false);
+	let fileInput = $state<HTMLInputElement>();
 
 	function handleFileChange(event: Event) {
 		const input = event.target as HTMLInputElement;
@@ -40,8 +41,24 @@
 
 	function handleImport() {
 		importing = true;
-		return async ({ update }: { update: () => Promise<void> }) => {
-			await update();
+		return async ({
+			result,
+			update
+		}: {
+			result: { type: string };
+			update: (options?: { reset?: boolean }) => Promise<void>;
+		}) => {
+			// A reset would untick what to apply, and the next file would be
+			// imported without it.
+			await update({ reset: false });
+			if (result.type === 'success') {
+				// Except the one that deletes: it is chosen for one file at a
+				// time. The file goes too, so it is not imported twice.
+				replaceExistingTasks = false;
+				file = null;
+				fileName = '';
+				if (fileInput) fileInput.value = '';
+			}
 			importing = false;
 		};
 	}
@@ -71,16 +88,6 @@
 						<li>
 							{form.summary.tasksInserted} import task{form.summary.tasksInserted === 1 ? '' : 's'} added
 						</li>
-						{#if form.summary.platformProfilesCreated > 0}
-							<li>
-								Auto-linked existing credential{form.summary.platformProfilesCreated === 1
-									? ''
-									: 's'} for {form.summary.platformProfilesCreated} platform{form.summary
-									.platformProfilesCreated === 1
-									? ''
-									: 's'}
-							</li>
-						{/if}
 						{#if form.summary.matchConfigUpdated}
 							<li>Match config updated</li>
 						{/if}
@@ -118,13 +125,6 @@
 								{form.summary.tasksSkippedUrl.join(', ')}
 							</li>
 						{/if}
-						{#if form.summary.tasksWithoutCredential.length > 0}
-							<li class="text-[var(--dash-warning)]">
-								No credential configured on this profile for: {form.summary.tasksWithoutCredential.join(
-									', '
-								)} — those tasks were imported without a linked credential.
-							</li>
-						{/if}
 					</ul>
 				</div>
 			</div>
@@ -141,8 +141,7 @@
 			<div class="flex-1">
 				<h3 class="mb-1 font-medium text-[var(--dash-text)]">Import search settings only</h3>
 				<p class="mb-4 text-sm text-[var(--dash-text-secondary)]">
-					Upload a settings.json file exported from another Smart Job Seeker instance. Imported
-					tasks will auto-link to this profile's existing platform credentials when available.
+					Upload a settings.json file exported from another Smart Job Seeker instance.
 				</p>
 
 				<form
@@ -160,6 +159,7 @@
 							name="file"
 							accept="application/json,.json"
 							required
+							bind:this={fileInput}
 							onchange={handleFileChange}
 							class="sr-only"
 						/>

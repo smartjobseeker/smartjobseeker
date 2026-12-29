@@ -2,6 +2,7 @@
  * What the settings half of an import task's page is given.
  */
 import type { TimeFormat } from '#lib/format-date.ts';
+import type { SignInState } from '#lib/import-tasks/sign-in.ts';
 
 /**
  * The fields of a `search_tasks` row this component reads.
@@ -13,8 +14,6 @@ import type { TimeFormat } from '#lib/format-date.ts';
 export interface SearchTaskFieldsRow {
 	max_jobs?: number | null;
 	platform_id?: number | null;
-	platform_credential_id?: number | null;
-	login_mode?: string | null;
 	browser_provider?: string | null;
 	keep_minimized?: boolean | null;
 	debug_screenshots?: boolean | null;
@@ -29,6 +28,8 @@ export interface SearchTaskFieldsRow {
 		name?: string | null;
 		url?: string | null;
 		login_page_url?: string | null;
+		/** A run signs in before it opens the jobs. */
+		sign_in_first?: boolean;
 		/** `feed`: the run queries the ATS corpus; no browser, device or sign-in. */
 		fetch_mode?: string | null;
 	} | null;
@@ -39,14 +40,6 @@ export interface SearchTaskFieldsProps {
 	serverBrowserProvider: string;
 	searchTask?: SearchTaskFieldsRow | null;
 	searchTaskId?: number;
-	profileId?: number;
-	platformCredentials?: Array<{
-		id: number;
-		username: string | null;
-		shared?: boolean;
-		owner_user_id?: string | null;
-		owner_label?: string | null;
-	}>;
 	uiPreferences?: Record<string, unknown>;
 	desktopConnected?: boolean | null;
 	preferredDevice?: {
@@ -61,6 +54,7 @@ export interface SearchTaskFieldsProps {
 		connected: boolean;
 		owner_user_id?: string | null;
 	}>;
+	/** Where the site's emailed codes can be forwarded. Null for a site that sent none. */
 	verificationEmailAddress?: string | null;
 	userTimezone?: string;
 	timeFormat?: TimeFormat;
@@ -70,15 +64,17 @@ export interface SearchTaskFieldsProps {
 	 * endpoint enforces, so the field cannot render and then 403.
 	 */
 	canEditSignInPage?: boolean;
+	/** What was last found on the device a run would use. */
+	signInState?: SignInState;
 	/**
-	 * Open the site in the task's own browser so the user can sign in by
-	 * hand. Only the tunnel provider can do this outside a run, so the
-	 * parent passes null when the button would not work and the section
-	 * explains the alternative instead of offering a dead control.
+	 * Opens the site in the task's own browser so the user can sign in there.
+	 * Null when that browser cannot be opened from here.
 	 */
-	onSignInNow?: (() => void) | null;
+	onSignIn?: (() => void) | null;
 	/** True while that request is in flight. */
-	signingInNow?: boolean;
+	signingIn?: boolean;
+	/** The device runs the desktop app, whose browser only opens from the app itself. */
+	desktopApp?: boolean;
 	/** Staff flag — unlocks the per-action debug screenshots toggle. */
 	isStaff?: boolean;
 }

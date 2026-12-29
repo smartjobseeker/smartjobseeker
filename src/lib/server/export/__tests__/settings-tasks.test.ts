@@ -122,7 +122,7 @@ describe('the address of an imported task', () => {
 });
 
 describe('the limits of an imported task', () => {
-	const limits = { max_jobs: 50, skip_first: 2, stop_after_duplicates: 5, login_mode: 'manual' };
+	const limits = { max_jobs: 50, skip_first: 2, stop_after_duplicates: 5 };
 
 	it('are kept when the task page takes them', async () => {
 		await importTasks([limits]);
@@ -132,8 +132,7 @@ describe('the limits of an imported task', () => {
 	it.each([
 		['max_jobs', -1],
 		['skip_first', 0],
-		['stop_after_duplicates', 'many'],
-		['login_mode', 'anything']
+		['stop_after_duplicates', 'many']
 	])('leave %s to its default for %j', async (key, value) => {
 		await importTasks([{ ...limits, [key]: value }]);
 		expect(inserted[0]).toMatchObject({ ...limits, [key]: undefined });

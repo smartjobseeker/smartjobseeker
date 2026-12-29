@@ -3,23 +3,19 @@
  *
  * GET  /api/admin/search-form-probe           — list recent runs
  * POST /api/admin/search-form-probe           — create + enqueue a new run on an
- *                                       existing job_platforms row, using
- *                                       the credentials + (optional) device
- *                                       configured on the per-platform
+ *                                       existing job_platforms row, on the
+ *                                       (optional) device picked on the per-platform
  *                                       discovery page
  */
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { desc, eq } from 'drizzle-orm';
-import {
-	job_platforms,
-	platform_credentials,
-	search_form_probe_runs
-} from '#lib/server/db/schema.ts';
+import { job_platforms, search_form_probe_runs } from '#lib/server/db/schema.ts';
 import { requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { addSearchFormProbeJob } from '#lib/server/queue/search-form-probe-queue.ts';
-import { hasCredentialAccess } from '#lib/server/credential-shares.ts';
+import { isRunKind } from '#lib/job-platforms/site-check.ts';
+import { isPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
 
 function requireAdmin(locals: App.Locals) {
@@ -44,9 +40,11 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	const user = requireAdmin(locals);
 	const body = (await request.json()) as {
 		platform_id?: number;
-		platform_credential_id?: number | null;
 		sjsbrowser_api_key_id?: number | null;
+		kind?: unknown;
 	};
+	const kind = body.kind ?? 'form_test';
+	if (!isRunKind(kind)) throw error(400, 'Unknown kind of run');
 	const platformId = Number(body.platform_id);
 	if (!Number.isInteger(platformId) || platformId <= 0) {
 		throw error(400, 'platform_id is required');
@@ -54,13 +52,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 
 	const platform = await db.query.job_platforms.findFirst({
 		where: eq(job_platforms.id, platformId),
-		columns: { id: true, url: true, name: true, login_page_url: true }
+		columns: { id: true, url: true, name: true, search_page_url: true }
 	});
 	if (!platform) throw error(404, 'Platform not found');
 	if (!platform.url) throw error(400, 'Platform has no base URL');
-	if (!platform.login_page_url) {
-		throw error(400, 'Platform has no login_page_url — set one before running discovery');
-	}
 	let parsed: URL;
 	try {
 		parsed = new URL(platform.url);
@@ -71,24 +66,8 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		throw error(400, 'Platform URL must be http(s)');
 	}
 
-	const credentialId = body.platform_credential_id ?? null;
-	if (credentialId === null) {
-		throw error(400, 'platform_credential_id is required — discovery needs a login');
-	}
-	if (!Number.isInteger(credentialId) || credentialId <= 0) {
-		throw error(400, 'Invalid platform_credential_id');
-	}
-	const cred = await db.query.platform_credentials.findFirst({
-		where: eq(platform_credentials.id, credentialId),
-		columns: { id: true, platform_id: true }
-	});
-	if (!cred) throw error(404, 'Credential not found');
-	if (cred.platform_id !== platform.id) {
-		throw error(400, 'Credential is for a different platform');
-	}
-	const canAccessCred = await hasCredentialAccess(cred.id, user.id);
-	if (!canAccessCred) {
-		throw error(403, "You don't have access to this credential");
+	if (kind === 'site_check' && !isPublicHttpUrl(platform.search_page_url || platform.url)) {
+		throw error(400, 'The search page is not a public address');
 	}
 
 	const deviceId = body.sjsbrowser_api_key_id ?? null;
@@ -106,10 +85,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		.insert(search_form_probe_runs)
 		.values({
 			platform_id: platform.id,
+			kind,
 			target_url: parsed.toString(),
 			status: 'queued',
 			triggered_by_user_id: user.id,
-			platform_credential_id: credentialId,
 			sjsbrowser_api_key_id: deviceId
 		})
 		.returning();

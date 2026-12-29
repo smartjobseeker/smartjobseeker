@@ -17,7 +17,7 @@
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { autoSaveField, diffPayload, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
-	import { formatTzLabel, TIMEZONE_OPTIONS } from '#lib/timezone.ts';
+	import { formatTzLabel, TIMEZONE_OPTIONS, unlistedTimezone } from '#lib/timezone.ts';
 	import {
 		buildHourOptions,
 		formatDateShort as fmtDateShort,
@@ -401,6 +401,9 @@
 						style="--tw-ring-color: var(--dash-primary);"
 					>
 						<option value="">Select timezone...</option>
+						{#if unlistedTimezone(digestTimezone)}
+							<option value={digestTimezone}>{formatTzLabel(digestTimezone)}</option>
+						{/if}
 						{#each TIMEZONE_OPTIONS as group (group.group)}
 							<optgroup label={group.group}>
 								{#each group.zones as tz (tz)}

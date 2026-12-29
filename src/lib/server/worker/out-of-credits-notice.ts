@@ -23,7 +23,8 @@ export const OUT_OF_CREDITS_NOTIFICATION_TYPE = 'credits_used_up';
 type NoticeBalance = Pick<
 	CreditBalance,
 	'used' | 'allowance' | 'extra' | 'period' | 'periodEnd' | 'usedToday' | 'dailyLimit' | 'dayEnd'
->;
+> &
+	Partial<Pick<CreditBalance, 'failedToday' | 'failedLimit'>>;
 
 export interface OutOfCreditsNotice {
 	/** Redis key marking this notice as sent, one per limit and period. */
@@ -40,6 +41,19 @@ export interface OutOfCreditsNotice {
  * (billing/credits.ts), which answers the same question for a refused request.
  */
 export function outOfCreditsNotice(userId: string, balance: NoticeBalance): OutOfCreditsNotice {
+	// Failed model calls have a daily limit of their own (billing/credits.ts),
+	// and past it nothing runs, whatever the plan holds.
+	const failedLimit = balance.failedLimit ?? 0;
+	if (failedLimit > 0 && (balance.failedToday ?? 0) >= failedLimit) {
+		return {
+			key: `credits-notice:${userId}:failed:${balance.dayEnd.toISOString().slice(0, 10)}`,
+			liftsAt: balance.dayEnd,
+			title: 'Too many AI requests failed today',
+			message:
+				'Your saved searches and job matching are paused until 00:00 UTC. Failed requests cost no credits, so your plan is untouched.'
+		};
+	}
+
 	const planLeft = Math.max(0, balance.allowance - balance.used) + balance.extra;
 	const dayLeft =
 		balance.dailyLimit > 0

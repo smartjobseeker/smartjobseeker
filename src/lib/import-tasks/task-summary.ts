@@ -11,7 +11,6 @@ import {
 } from '#lib/job-platforms/search-filters.ts';
 import { MAX_JOBS_PER_RUN } from './limits.ts';
 import { scheduleWords } from './schedule-words.ts';
-import { toLoginMode } from './sign-in.ts';
 import { whereNames, whereOf, type TaskWhere } from './where.ts';
 
 const SEPARATOR = ' · ';
@@ -79,14 +78,6 @@ export function amountSummary(task: {
 	if (task.stop_after_duplicates) parts.push(`stops after ${task.stop_after_duplicates} in a row`);
 	if (task.skip_first) parts.push(`skips the first ${task.skip_first}`);
 	return parts.join(SEPARATOR);
-}
-
-export function signInSummary(task: {
-	login_mode?: string | null;
-	job_platform?: { login_page_url?: string | null } | null;
-}): string {
-	if (toLoginMode(task.login_mode) === 'none') return 'Runs without signing in';
-	return task.job_platform?.login_page_url ? 'You sign in, in the browser' : 'Not needed';
 }
 
 export interface RunStats {

@@ -30,6 +30,7 @@
 	let type = $state(submitted?.type ?? '');
 	let status = $state(submitted?.status ?? 'draft');
 	let loginPageUrl = $state(submitted?.login_page_url ?? '');
+	let signInFirst = $state(submitted?.sign_in_first ?? false);
 	let searchPageUrl = $state(submitted?.search_page_url ?? '');
 
 	/** Mirrors the key convention already in the table: `We Work Remotely` →
@@ -52,6 +53,7 @@
 		type = '';
 		status = 'draft';
 		loginPageUrl = '';
+		signInFirst = false;
 		searchPageUrl = '';
 	}
 </script>
@@ -235,9 +237,15 @@
 						placeholder="https://example.com/login"
 						class="w-full rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1 text-sm text-[var(--dash-text)]"
 					/>
-					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-						Optional, but discovery needs it — leave it empty and you can still add it later.
-					</p>
+					<label class="mt-2 flex items-center gap-2 text-sm text-[var(--dash-text)]">
+						<input
+							type="checkbox"
+							name="sign_in_first"
+							bind:checked={signInFirst}
+							class="h-4 w-4 rounded border-[var(--dash-border)]"
+						/>
+						Imports sign in here before they open the jobs
+					</label>
 				</div>
 				<div class="md:col-span-2">
 					<label

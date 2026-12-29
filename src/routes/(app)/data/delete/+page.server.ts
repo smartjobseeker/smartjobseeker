@@ -76,7 +76,9 @@ export const actions: Actions = {
 		}
 
 		// The request revoked every session, this one included, so there is
-		// nothing to redirect back into.
-		redirect(303, '/deletion-pending');
+		// nothing to redirect back into, and `/deletion-pending` (which reads
+		// the signed-in user) would only bounce to a bare sign-in page. The
+		// sign-in page says what just happened instead.
+		redirect(303, '/login?deleted');
 	}
 };

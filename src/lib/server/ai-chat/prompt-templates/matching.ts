@@ -180,6 +180,12 @@ Provide your analysis in JSON format with:
 	 *
 	 * On the app model, as `score_job_match`'s text was, rather than the writing
 	 * model: the page is waiting for it.
+	 *
+	 * The prompt speaks of "the candidate", the text speaks to them: it is shown
+	 * on the job page to the person it is about, and it used to read "not present
+	 * in Alex's profile". `score_job_match`'s own text, which only shows when Jev
+	 * fails and the prompt scores instead, still speaks of them: changing it means
+	 * a new matcher golden run.
 	 */
 	explain_job_match: {
 		temperature: 0,
@@ -195,7 +201,9 @@ The score runs from 0 to 100:
 
 You are given how the score was reached: a verdict on each factor, which of the job's skills the profile shows, and the formal requirements (a degree, a language, a certificate) the profile does not show. Your text must agree with them and with the score. Do not call a weak match strong, and do not name as a strength what a verdict calls a gap. Every formal requirement listed as not shown is a gap: name it in the gaps, first if it is marked required, and do not call the match perfect or complete while one is listed.
 
-Base everything on what the candidate demonstrably has, not on skills they could likely learn or that are adjacent to what they know. Be objective and constructive, and specific: name the skills, the experience and the parts of the job you mean. Write in English, whatever language the posting is in.`,
+Base everything on what the candidate demonstrably has, not on skills they could likely learn or that are adjacent to what they know. Be objective and constructive, and specific: name the skills, the experience and the parts of the job you mean. Write in English, whatever language the posting is in.
+
+The candidate reads this text about themselves, so write to them: "you" and "your" ("Your profile shows five years of React, but not the Airflow this job is built on"). Never use their name, and never write "the candidate".`,
 		user_prompt: `## Candidate Profile
 
 {{data}}

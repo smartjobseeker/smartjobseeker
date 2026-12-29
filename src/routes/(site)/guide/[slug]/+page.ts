@@ -1,6 +1,10 @@
 import { error, redirect } from '@sveltejs/kit';
-import { marked } from 'marked';
-import { getGuideSection, guideDescription, sectionMarkdown } from '#lib/guide/index.ts';
+import {
+	getGuideSection,
+	guideDescription,
+	renderGuideHtml,
+	sectionMarkdown
+} from '#lib/guide/index.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ params, parent }) => {
@@ -13,7 +17,7 @@ export const load: PageLoad = async ({ params, parent }) => {
 	// Content is authored by us (trusted), so rendering its HTML is safe.
 	const { supportEmail } = await parent();
 	const markdown = sectionMarkdown(section.slug, section.markdown, supportEmail);
-	const html = marked.parse(markdown, { async: false });
+	const html = renderGuideHtml(markdown);
 	return {
 		slug: section.slug,
 		title: section.title,

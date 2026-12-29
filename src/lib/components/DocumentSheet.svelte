@@ -53,6 +53,14 @@
 	 * so a line wraps where it does in the PDF. In print the page sets the width
 	 * and the margins, so the sheet drops both. The templates (StructuredResume)
 	 * draw their own A4 sheet.
+	 *
+	 * On a phone (under 640px) the sheet takes the screen's width instead, and
+	 * the document layout leaves it unshrunk (`document-sheet` is how it knows):
+	 * shrunk to fit, the text came out about 6px high. Lines then break where the
+	 * screen needs. The PDF never sees this, being printed at 1200px.
+	 *
+	 * In dark mode the document layout draws the sheet dark on screen, by
+	 * `document-sheet` too; print and the PDF stay white.
 	 */
 	import type { Snippet } from 'svelte';
 
@@ -60,7 +68,7 @@
 </script>
 
 <article
-	class="mx-auto w-[782px] bg-white px-8 py-8 text-xs leading-relaxed text-black print:w-[initial] print:px-0 print:py-0"
+	class="document-sheet mx-auto w-[782px] bg-white px-8 py-8 text-xs leading-relaxed text-black max-sm:w-auto max-sm:px-4 max-sm:py-5 print:w-[initial] print:px-0 print:py-0"
 >
 	{@render children()}
 </article>

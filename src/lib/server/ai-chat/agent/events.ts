@@ -21,18 +21,22 @@ export const TURN_EVENT = 'assistant_turn';
 
 type Args = Record<string, unknown>;
 
-/** What a read is about, by the ids the call names. */
+/**
+ * What a read is about, by the ids the call names. Said to the user, about
+ * their own things: "your jobs". The model never sees these words; it is told
+ * its reads by tool name (`renderReadsLine`).
+ */
 const SUBJECTS: Record<string, (args: Args) => string> = {
-	read_profile_section: (a) => `their ${String(a.section ?? 'profile').replace(/_/g, ' ')}`,
-	list_jobs: () => 'their jobs',
+	read_profile_section: (a) => `your ${String(a.section ?? 'profile').replace(/_/g, ' ')}`,
+	list_jobs: () => 'your jobs',
 	read_job: (a) => `job ${a.job_id}`,
-	list_applications: () => 'their applications',
+	list_applications: () => 'your applications',
 	read_application: (a) => `application ${a.application_id}`,
-	list_texts: () => 'their texts',
+	list_texts: () => 'your texts',
 	read_text: (a) => `${String(a.kind ?? 'text').replace(/_/g, ' ')} ${a.text_id}`,
-	list_resume_versions: () => 'their resume versions',
+	list_resume_versions: () => 'your resume versions',
 	read_activity_entry: (a) => `entry ${a.entry_id} of application ${a.application_id}`,
-	list_documents: () => 'their documents',
+	list_documents: () => 'your documents',
 	read_document: (a) => `document ${a.document_id}`,
 	read_guide: (a) =>
 		a.section ? `the guide: ${String(a.section).replace(/-/g, ' ')}` : 'the guide'

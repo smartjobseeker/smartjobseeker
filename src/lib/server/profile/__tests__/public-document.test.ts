@@ -109,11 +109,28 @@ describe('a resume and a CV that are not published', () => {
 		expect((await visit('', 'alex')).map((a) => a.status)).toEqual([200, 200, 200, 200]);
 	});
 
+	// In the order visit() asks: resume, CV, resume.pdf, cv.pdf.
 	it('open with a link, and ask search engines to stay out', async () => {
-		mocks.token.mockResolvedValue({ valid: true, profileVersionId: 5, tokenId: 3 });
-		expect(await visit('?t=abc')).toEqual(
-			Array(4).fill({ status: 200, robots: 'noindex, nofollow' })
-		);
+		mocks.token.mockResolvedValue({
+			valid: true,
+			profileVersionId: 5,
+			tokenId: 3,
+			format: 'resume'
+		});
+		const open = { status: 200, robots: 'noindex, nofollow' };
+		const closed = { status: 404, message: 'Not found' };
+		expect(await visit('?t=abc')).toEqual([open, closed, open, closed]);
+	});
+
+	// A link made for one document opens it and its PDF, and nothing else of its
+	// version (SEC-030).
+	it.each([
+		['resume', [true, false, true, false]],
+		['cv', [false, true, false, true]],
+		['portfolio', [false, false, false, false]]
+	] as const)('open a %s link only where it was made for', async (format, opens) => {
+		mocks.token.mockResolvedValue({ valid: true, profileVersionId: 5, tokenId: 3, format });
+		expect((await visit('?t=abc')).map((a) => a.status)).toEqual(opens.map((o) => (o ? 200 : 404)));
 	});
 
 	it('say what is wrong with a link of theirs that ran out', async () => {
