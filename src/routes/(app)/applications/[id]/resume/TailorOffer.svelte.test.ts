@@ -27,7 +27,6 @@ function mount(over: { templates?: (typeof CITRUS)[]; availableLocales?: (typeof
 		base: {
 			baseSlug: 'backend',
 			baseName: 'Backend Engineer',
-			baseWhy: '',
 			showBasePicker: false,
 			reachLabel: () => ''
 		} as unknown as TailorBase,
@@ -55,7 +54,15 @@ describe('the offer to tailor', () => {
 
 	test('leads to the version picker', async () => {
 		const choice = mount({});
-		await fireEvent.click(screen.getByRole('button', { name: 'Use an existing version' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Use a general version' }));
 		expect(choice.picking).toBe(true);
+	});
+
+	test('names the version it builds on without explaining the pick', () => {
+		mount({});
+		const line = screen.getByText('Backend Engineer').closest('p');
+		expect(line?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			'Based on Backend Engineer · Change'
+		);
 	});
 });

@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * The offer to build a document for this job, and the way past it to one of
-	 * the applicant's own versions. The host page must expose `tailorVersion`.
+	 * the applicant's general versions. The host page must expose `tailorVersion`.
 	 */
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -24,7 +24,7 @@
 	} = $props();
 
 	const { docType, docLabel, working, track } = $derived(choice);
-	const { baseSlug, baseName, baseWhy, showBasePicker, reachLabel } = $derived(base);
+	const { baseSlug, baseName, showBasePicker, reachLabel } = $derived(base);
 
 	/**
 	 * One template of their own is an exception to the standard one, not a choice
@@ -63,19 +63,14 @@
 		{/if}
 	</button>
 	<p class="mt-2 text-[10px] text-[var(--dash-text-secondary)]">
-		<!-- A fact and a link, not an explanation. Basing on the version you
-	     already send is the obvious thing to do, and saying why the
-	     obvious thing was done is noise in front of a button — the
-	     sentence that lived here explained the base at length and was
-	     read as "this decides the contents" twice by the person who
-	     built it. `baseWhy` is set only when the ranking overrode that
-	     default, which is the one time the choice is worth a word. -->
+		<!-- A fact and a link. Why this one was suggested is not said: the
+	     picker behind "Change" shows what each version puts out of reach. -->
 		Based on
 		<strong class="font-medium">
 			{baseName || `your plain ${docLabel}`}
-		</strong>{#if baseWhy}
-			— {baseWhy}{/if}.
+		</strong>
 		{#if versions.length > 0}
+			·
 			<button
 				type="button"
 				onclick={() => (base.showBasePicker = !showBasePicker)}
@@ -113,6 +108,6 @@
 		onclick={() => (choice.picking = true)}
 		class="text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
 	>
-		Use an existing version
+		Use a general version
 	</button>
 </div>

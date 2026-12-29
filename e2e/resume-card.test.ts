@@ -50,7 +50,7 @@ async function ensureTailored(page: Page) {
 	if (await page.getByRole('button', { name: 'Regenerate', exact: true }).count()) return;
 
 	if (!(await page.getByRole('heading', { name: "What's on it" }).count())) {
-		await page.getByRole('button', { name: /Use an existing version/ }).click();
+		await page.getByRole('button', { name: /Use a general version/ }).click();
 		await page.getByLabel('Version to send').selectOption({ index: 1 });
 		await commitPickedVersion(page);
 	}

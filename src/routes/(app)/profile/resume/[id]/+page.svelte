@@ -118,7 +118,7 @@
 			class="flex items-center gap-2 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
 		>
 			<FontAwesomeIcon icon={faArrowLeft} class="h-4 w-4" />
-			<span class="text-sm">All Resume Versions</span>
+			<span class="text-sm">All General Versions</span>
 		</a>
 	</div>
 	<div class="flex items-center gap-2">
@@ -610,7 +610,7 @@
 			</div>
 
 			<p class="text-sm text-[var(--dash-text-secondary)]">
-				Permanently remove this resume version. Associated share links may stop working.
+				Permanently remove this version. Associated share links may stop working.
 			</p>
 
 			<button
@@ -629,7 +629,7 @@
 <ConfirmModal
 	isOpen={showDeleteModal}
 	title="Delete Version"
-	message="Are you sure you want to delete this resume version? Associated share links may stop working. This action cannot be undone."
+	message="Are you sure you want to delete this version? Associated share links may stop working. This action cannot be undone."
 	confirmLabel="Delete"
 	onCancel={() => (showDeleteModal = false)}
 	onConfirm={() => {

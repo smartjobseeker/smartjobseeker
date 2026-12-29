@@ -259,7 +259,7 @@
 							<!-- On the tailored version, say it the way the generator says it:
 				     an override row, keyed by the version's id. The tag route below
 				     edits the SKILL, so it survives the version it was meant for and
-				     names that version by slug — which "Keep in my versions"
+				     names that version by slug — which "Keep as a general version"
 				     renames. Same visible result here, a job-local decision that
 				     travels with the version. -->
 							<form

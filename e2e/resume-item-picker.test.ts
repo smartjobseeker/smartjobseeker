@@ -70,7 +70,7 @@ describe('what is on it', () => {
 	});
 
 	it('describes the library version you record', async () => {
-		await b.page.getByRole('button', { name: /Use an existing version/ }).click();
+		await b.page.getByRole('button', { name: /Use a general version/ }).click();
 		await b.page.getByLabel('Version to send').selectOption({ index: 1 });
 		await commitPickedVersion(b.page);
 

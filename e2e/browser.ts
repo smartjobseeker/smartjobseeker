@@ -202,7 +202,7 @@ async function acceptTerms(page: Page) {
 }
 
 /**
- * Commit the version chosen in "Use an existing version".
+ * Commit the version chosen in "Use a general version".
  *
  * The commit button is labelled
  * `{recorded ? 'Save' : 'Set'}{pickedHasPdf ? '' : ' & make the PDF'}` in
