@@ -5,8 +5,10 @@
 
 import { today } from '#lib/application-records.ts';
 import {
+	appendRound,
 	currentRoundIndex,
 	getStepperPhase,
+	markCurrentRound,
 	type InterviewRound,
 	type StatusFacts
 } from '#lib/application-status.ts';
@@ -85,34 +87,63 @@ export function moveToStage(app: StatusFacts, status: string, step: string | nul
 
 /**
  * Write one round, which leaves the status alone: the date of a round can be
- * put right long after the offer. With `reopen`, also go back to interviewing.
+ * put right long after the offer. With `here`, this is the round they are at,
+ * which from past the interviews also goes back to them.
  */
 export function saveRound(
 	app: StatusFacts,
 	index: number,
 	round: InterviewRound,
-	reopen = false
+	here = false
 ): StatusMove {
+	const rounds = (app.interview_rounds ?? []).map((old, i) => (i === index ? round : old));
 	return {
-		status: reopen ? 'interviewing' : settable(app.status),
-		step: reopen ? null : (app.status_step ?? null),
-		rounds: (app.interview_rounds ?? []).map((old, i) => (i === index ? round : old))
+		status: here ? 'interviewing' : settable(app.status),
+		step: here ? null : (app.status_step ?? null),
+		rounds: here ? markCurrentRound(rounds, index) : rounds
 	};
 }
 
-/** A new round, which means being invited to one: interviewing, from wherever it was. */
-export function addRound(app: StatusFacts, round: InterviewRound): StatusMove {
+/**
+ * A new round, which means interviewing, from wherever it was. Added while
+ * another is still to come, it is planned after that one (`appendRound`); added
+ * from past the interviews, it is the reason to be back in them.
+ */
+export function addRound(
+	app: StatusFacts,
+	round: InterviewRound,
+	on: string = today()
+): StatusMove {
+	const before = app.interview_rounds ?? [];
+	const back = before.length > 0 && phaseOf(app.status) !== 'interviewing';
 	return {
 		status: 'interviewing',
 		step: null,
-		rounds: [...(app.interview_rounds ?? []), round]
+		rounds: back
+			? markCurrentRound([...before, round], before.length)
+			: appendRound(before, round, { on })
 	};
 }
 
+/** Whether saying "I'm at this round" would change anything, and would hold. */
+export function canMarkCurrent(
+	rounds: readonly InterviewRound[],
+	index: number,
+	on: string = today()
+): boolean {
+	return (
+		currentRoundIndex(rounds, on) !== index &&
+		currentRoundIndex(markCurrentRound(rounds, index), on) === index
+	);
+}
+
+/** Without the round they are at, they are at the one before it. */
 export function removeRound(app: StatusFacts, index: number): StatusMove {
+	const before = app.interview_rounds ?? [];
+	const left = before.filter((_, i) => i !== index);
 	return {
 		status: settable(app.status),
 		step: app.status_step ?? null,
-		rounds: (app.interview_rounds ?? []).filter((_, i) => i !== index)
+		rounds: before[index]?.current ? markCurrentRound(left, Math.max(0, index - 1)) : left
 	};
 }

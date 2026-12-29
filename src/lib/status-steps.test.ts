@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { InterviewRound, StatusFacts } from './application-status.ts';
 import {
 	addRound,
+	canMarkCurrent,
 	currentStepKey,
 	moveToStage,
 	removeRound,
@@ -83,7 +84,7 @@ describe('what a change writes', () => {
 		expect(saveRound(offered, 1, second, true)).toEqual({
 			status: 'interviewing',
 			step: null,
-			rounds: [first, second]
+			rounds: [first, { ...second, current: true }]
 		});
 	});
 
@@ -99,6 +100,41 @@ describe('what a change writes', () => {
 			rounds: [first]
 		});
 		expect(removeRound(interviewing, 0).rounds).toEqual([second]);
+	});
+});
+
+describe('which round they are at', () => {
+	const planned = [round({ kind: 'Intro', current: true }), round({ kind: 'Technical' })];
+
+	it('can be said for a round that is planned, and not for the one they are at', () => {
+		expect(canMarkCurrent(planned, 1, TODAY)).toBe(true);
+		expect(canMarkCurrent(planned, 0, TODAY)).toBe(false);
+	});
+
+	it('cannot be a round whose follow-up is booked already', () => {
+		expect(canMarkCurrent([first, second], 0, TODAY)).toBe(false);
+	});
+
+	it('stays when a round is planned behind it', () => {
+		const app = { status: 'interviewing', interview_rounds: [round({ kind: 'Intro' })] };
+		expect(addRound(app, round({ kind: 'Team' }), TODAY).rounds.map((r) => !!r.current)).toEqual([
+			true,
+			false
+		]);
+	});
+
+	it('is the new round when it brings them back from an ending', () => {
+		const app = { status: 'rejected', interview_rounds: [first, second] };
+		expect(addRound(app, round(), TODAY).rounds.map((r) => !!r.current)).toEqual([
+			false,
+			false,
+			true
+		]);
+	});
+
+	it('goes to the one before when the current one is removed', () => {
+		const app = { status: 'interviewing', interview_rounds: [first, { ...second, current: true }] };
+		expect(removeRound(app as StatusFacts, 1).rounds).toEqual([{ ...first, current: true }]);
 	});
 });
 

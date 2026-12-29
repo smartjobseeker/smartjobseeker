@@ -23,7 +23,7 @@ describe('the status track of an application', () => {
 		const [status, step, rounds] = sql(
 			`SELECT status, coalesce(status_step, ''), coalesce(interview_rounds, '[]') FROM applications WHERE id = ${id}`
 		)[0];
-		return { status, step, rounds: JSON.parse(rounds) as Record<string, string | null>[] };
+		return { status, step, rounds: JSON.parse(rounds) as Record<string, unknown>[] };
 	};
 	const track = () => b.page.getByRole('list', { name: 'Where this application stands' });
 	const open = async (step: RegExp, title: string) => {
@@ -32,6 +32,7 @@ describe('the status track of an application', () => {
 		await panel.waitFor();
 		return panel;
 	};
+	const step = (name: RegExp) => track().getByRole('button', { name }).innerText();
 	const press = async (panel: Awaited<ReturnType<typeof open>>, name: string) => {
 		await panel.getByRole('button', { name, exact: true }).click();
 		await panel.waitFor({ state: 'detached' });
@@ -51,51 +52,63 @@ describe('the status track of an application', () => {
 		if (id) sql(`DELETE FROM applications WHERE id = ${id}`);
 	});
 
-	it('sets the stage of the step it is at', async () => {
-		const panel = await open(/^Applying/, 'Application');
-		await panel.getByLabel('Stage').selectOption('Applied');
-		await press(panel, 'Save');
+	it('marks it as applied from what is left to do', async () => {
+		const panel = await open(/^Applying/, 'Before you apply');
+		expect(await panel.innerText()).toContain('Choose the resume or CV to send');
+		await press(panel, 'Mark as applied');
 		expect(stored()).toMatchObject({ status: 'applying', step: 'Applied' });
 	});
 
-	it('adds the first round, and the next one', async () => {
-		let panel = await open(/^Interviews/, 'Round 1');
-		await panel.getByLabel('Kind').selectOption('Intro');
-		await panel.getByLabel('Date').fill('2026-01-05');
+	it('plans rounds ahead with only a kind, and stays at the first', async () => {
+		let panel = await open(/^Interviews/, 'Add a round');
+		expect(await panel.getByLabel('Date').count()).toBe(0);
+		await panel.getByRole('button', { name: 'Intro call' }).click();
 		await press(panel, 'Add round');
-		panel = await open(/^Next round/, 'Round 2');
-		await panel.getByLabel('With').fill('Robin (CTO)');
-		await press(panel, 'Add round');
-		const { status, rounds } = stored();
-		expect(status).toBe('interviewing');
-		expect(rounds.map((r) => [r.kind, r.date, r.with])).toEqual([
-			['Intro', '2026-01-05', null],
-			[null, null, 'Robin (CTO)']
+		for (const kind of ['Technical interview', 'Team interview']) {
+			panel = await open(/^Add round/, 'Add a round');
+			await panel.getByRole('button', { name: kind }).click();
+			await press(panel, 'Add round');
+		}
+		expect(stored().rounds.map((r) => [r.kind, !!r.current])).toEqual([
+			['Intro', true],
+			['Technical', false],
+			['Team', false]
 		]);
+		expect(await step(/^Intro call/)).toContain('(current)');
 	});
 
-	it('corrects one round and leaves the other alone', async () => {
-		const panel = await open(/^Round 1/, 'Round 1');
-		await panel.getByLabel('Date').fill('2026-01-06');
+	it('says a round is done, and which one they are at now', async () => {
+		await press(await open(/^Intro call/, 'Intro call'), "It's done");
+		expect(await step(/^Intro call/)).toContain('Awaiting result');
+		await press(await open(/^Technical interview/, 'Technical interview'), "I'm at this round now");
+		expect(await step(/^Technical interview/)).toContain('(current)');
+		expect(await step(/^Intro call/)).toContain('(done)');
+	});
+
+	it('takes a date for a round, and leaves the others alone', async () => {
+		const panel = await open(/^Technical interview/, 'Technical interview');
+		await panel.getByRole('button', { name: '+ Date, time, who' }).click();
+		await panel.getByLabel('Date').fill('2090-01-06');
 		await press(panel, 'Save');
-		expect(stored().rounds.map((r) => r.date)).toEqual(['2026-01-06', null]);
+		expect(stored().rounds.map((r) => r.date)).toEqual([null, '2090-01-06', null]);
 	});
 
 	it('removes a round only after asking', async () => {
-		const panel = await open(/^Round 2/, 'Round 2');
+		const panel = await open(/^Team interview/, 'Team interview');
 		await panel.getByRole('button', { name: 'Remove', exact: true }).click();
-		expect(stored().rounds).toHaveLength(2);
+		expect(stored().rounds).toHaveLength(3);
 		await press(panel, 'Remove');
-		expect(stored().rounds).toHaveLength(1);
+		expect(stored().rounds).toHaveLength(2);
 	});
 
-	it('moves on to the offer and back to the interviews', async () => {
+	it('moves on to the offer and back to a round', async () => {
 		let panel = await open(/^Offer/, 'Offer');
 		await press(panel, 'Move to here');
 		expect(stored()).toMatchObject({ status: 'negotiating', step: 'Offer received' });
-		panel = await open(/^Round 1/, 'Round 1');
+		panel = await open(/^Intro call/, 'Intro call');
 		await press(panel, 'Move back to here');
 		expect(stored()).toMatchObject({ status: 'interviewing', step: '' });
+		expect(stored().rounds.map((r) => !!r.current)).toEqual([true, false]);
 	});
 
 	it('changes which ending it was', async () => {
@@ -107,8 +120,8 @@ describe('the status track of an application', () => {
 	});
 
 	it('says that going back to applying drops the rounds', async () => {
-		const panel = await open(/^Applied/, 'Application');
-		expect(await panel.innerText()).toContain('removes the interview round');
+		const panel = await open(/^Applied/, 'Applied');
+		expect(await panel.innerText()).toContain('removes the 2 interview rounds');
 		await press(panel, 'Move back to here');
 		expect(stored()).toMatchObject({ status: 'applying', step: 'Applied', rounds: [] });
 	});

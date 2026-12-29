@@ -247,10 +247,10 @@ export function hasStages(status: string): boolean {
  * Stored as a list on the application (`applications.interview_rounds`) and
  * always written whole. Every field is optional, because a round is worth
  * recording the moment you are invited to it, before anyone has said when it is
- * or what it will be. Its NUMBER is its position in the list, and whether it is
+ * or what it will be. Its NUMBER is its position in the list. Whether it is
  * behind you, booked or still to arrange is worked out from its date by
- * `roundState`, never stored: a state someone has to move by hand after every
- * interview is the one that goes stale.
+ * `roundState`, since a state someone has to move by hand after every interview
+ * is the one that goes stale. `current` and `done` are for what no date says.
  */
 export interface InterviewRound {
 	/** From `roundKinds`, or the applicant's own words. Null when nobody has said. */
@@ -261,6 +261,14 @@ export interface InterviewRound {
 	time: string | null;
 	/** Who it is with, as they would write it: "Anna (CTO)". */
 	with: string | null;
+	/**
+	 * They said they are at this round. Needed once rounds are planned ahead: the
+	 * ones after it are still to come, dated or not. At most one round has it, and
+	 * a list without it is read from its dates alone (`currentRoundIndex`).
+	 */
+	current?: true;
+	/** They said it is behind them, for a round whose date nobody wrote down. */
+	done?: true;
 }
 
 /**
@@ -277,13 +285,49 @@ export interface InterviewRound {
  * new label every time.
  */
 export const roundKinds = [
-	{ value: 'Intro', hint: 'Getting to know each other: background, motivation, the role' },
-	{ value: 'Screening', hint: 'A recruiter, HR or automated check before the real rounds' },
-	{ value: 'Technical', hint: 'A technical interview, live coding or a system design' },
-	{ value: 'Assignment', hint: 'A take-home, case study, coding challenge or test' },
-	{ value: 'Team', hint: 'Meeting the people you would work with' },
-	{ value: 'Final', hint: 'The last round before a decision' },
-	{ value: 'References', hint: 'They call your references' }
+	{
+		value: 'Intro',
+		label: 'Intro call',
+		hint: 'Getting to know each other: background, motivation, the role'
+	},
+	{
+		value: 'Screening',
+		label: 'Screening',
+		hint: 'A recruiter, HR or automated check before the real rounds'
+	},
+	{
+		value: 'Hiring manager',
+		label: 'Hiring manager',
+		hint: 'The person you would report to, about the work and the team'
+	},
+	{
+		value: 'Technical',
+		label: 'Technical interview',
+		hint: 'A technical interview, live coding or a system design'
+	},
+	{
+		value: 'Assignment',
+		label: 'Assignment',
+		hint: 'A take-home, case study, coding challenge or test'
+	},
+	{
+		value: 'Presentation',
+		label: 'Presentation',
+		hint: 'You present: past work, a case or your assignment'
+	},
+	{ value: 'Team', label: 'Team interview', hint: 'Meeting the people you would work with' },
+	{
+		value: 'Culture',
+		label: 'Culture interview',
+		hint: 'How you work and what you value, nothing technical'
+	},
+	{
+		value: 'In person',
+		label: 'In-person meeting',
+		hint: 'Meeting face to face, usually at their office, nothing technical'
+	},
+	{ value: 'Final', label: 'Final interview', hint: 'The last round before a decision' },
+	{ value: 'References', label: 'Reference check', hint: 'They call your references' }
 ] as const;
 
 export const roundKindValues: string[] = roundKinds.map((kind) => kind.value);
@@ -310,18 +354,23 @@ export type RoundState = 'unscheduled' | 'upcoming' | 'done';
  *   this afternoon still reads as booked this morning; the next day it is done.
  * - `done`: dated before today, or undated with another round after it, which
  *   means it was moved past without anyone writing its date down.
- * - `unscheduled`: undated and the last round. Rounds are added as they come,
- *   never planned ahead, so an undated last round is one you have been invited
- *   to and not yet booked.
+ * - `unscheduled`: undated and the last round: one you have been invited to and
+ *   not yet booked.
+ *
+ * Where a round is marked as the current one, the marker says it instead: the
+ * undated ones before it are done, and it and the ones after it are not.
  */
 export function roundState(
 	rounds: readonly InterviewRound[],
 	index: number,
 	on: string = today()
 ): RoundState {
-	const { date } = rounds[index];
+	const { date, done } = rounds[index];
+	if (done) return 'done';
+	const marked = rounds.findIndex((round) => round.current);
+	if (marked !== -1 && index < marked) return 'done';
 	if (date) return date < on ? 'done' : 'upcoming';
-	return index === rounds.length - 1 ? 'unscheduled' : 'done';
+	return marked !== -1 || index === rounds.length - 1 ? 'unscheduled' : 'done';
 }
 
 /**
@@ -331,11 +380,70 @@ export function roundState(
  * The first open one rather than simply the last, because employers book two
  * rounds at once ("the technical on Tuesday, the team on Thursday"), and the
  * nearer one is the one to prepare for and the one the next step should name.
+ *
+ * With a marker it is that round, until it is done and the next one has a date:
+ * being booked for the next one is having passed this one. A next round without
+ * a date is only planned, so until then this one waits for its result.
  */
 export function currentRoundIndex(rounds: readonly InterviewRound[], on: string = today()): number {
 	if (rounds.length === 0) return -1;
+	let marked = rounds.findIndex((round) => round.current);
+	if (marked !== -1) {
+		while (roundState(rounds, marked, on) === 'done' && rounds[marked + 1]?.date) marked++;
+		return marked;
+	}
 	const open = rounds.findIndex((_, i) => roundState(rounds, i, on) !== 'done');
 	return open === -1 ? rounds.length - 1 : open;
+}
+
+/** Mark one round as the one they are at. */
+export function markCurrentRound(
+	rounds: readonly InterviewRound[],
+	index: number
+): InterviewRound[] {
+	return rounds.map(({ current: _, ...round }, i) =>
+		i === index ? { ...round, current: true } : round
+	);
+}
+
+/**
+ * Add a round at the end, and settle which one they are at. Behind a round that
+ * is done, the new one is the next thing. Behind one still to come it is only
+ * planned, unless `movesOn`: then an undated round counts as passed. The marker
+ * is written only where the dates alone would say something else.
+ */
+export function appendRound(
+	rounds: readonly InterviewRound[],
+	round: InterviewRound,
+	{ movesOn = false, on = today() }: { movesOn?: boolean; on?: string } = {}
+): InterviewRound[] {
+	const all = [...rounds, round];
+	const at = currentRoundIndex(rounds, on);
+	if (at === -1) return all;
+	const state = roundState(rounds, at, on);
+	const passed = state === 'done' || (movesOn && state === 'unscheduled');
+	const next = passed ? Math.min(at + 1, all.length - 1) : at;
+	return currentRoundIndex(all, on) === next ? all : markCurrentRound(all, next);
+}
+
+/**
+ * What a round is called: "Technical interview", its own words, or "Round 2"
+ * when nobody said. A second one of the same kind is "Technical interview 2".
+ */
+export function roundName(rounds: readonly InterviewRound[], index: number): string {
+	const { kind } = rounds[index];
+	if (!kind) return `Round ${index + 1}`;
+	const label = roundKinds.find((k) => k.value === kind)?.label ?? kind;
+	const nth = rounds.slice(0, index + 1).filter((round) => round.kind === kind).length;
+	return nth > 1 ? `${label} ${nth}` : label;
+}
+
+/** A round's name after a verb: "Schedule technical interview". Their own words stay as typed. */
+function roundNameInSentence(rounds: readonly InterviewRound[], index: number): string {
+	const name = roundName(rounds, index);
+	const { kind } = rounds[index];
+	const ours = !kind || roundKindValues.includes(kind);
+	return ours ? name.charAt(0).toLowerCase() + name.slice(1) : name;
 }
 
 /** "Round 2 · Technical", or "Round 2" when its kind was never said. `index` is 0-based. */
@@ -392,7 +500,16 @@ export function parseRounds(
 		if (who && who.length > MAX_WITH_CHARS) {
 			return { ok: false, error: `${which}: "with" is at most ${MAX_WITH_CHARS} characters.` };
 		}
-		rounds.push({ kind, date, time, with: who });
+		const said = raw as Record<string, unknown>;
+		rounds.push({
+			kind,
+			date,
+			time,
+			with: who,
+			// One round at most is the current one: the first that says so.
+			...(said.current === true && !rounds.some((round) => round.current) ? { current: true } : {}),
+			...(said.done === true ? { done: true } : {})
+		});
 	}
 	return { ok: true, rounds };
 }
@@ -405,7 +522,7 @@ export function parseRounds(
  */
 export function sameRounds(a: readonly InterviewRound[], b: readonly InterviewRound[]): boolean {
 	const fields = (rounds: readonly InterviewRound[]) =>
-		JSON.stringify(rounds.map((r) => [r.kind, r.date, r.time, r.with]));
+		JSON.stringify(rounds.map((r) => [r.kind, r.date, r.time, r.with, !!r.current, !!r.done]));
 	return fields(a) === fields(b);
 }
 
@@ -437,6 +554,17 @@ export function stageLabel(app: StatusFacts, on: string = today()): string | nul
 		return index === -1 ? null : roundLabel(rounds[index], index);
 	}
 	return app.status_step || null;
+}
+
+/**
+ * The stage as the applicant's own lists show it: a round by its name, where
+ * `stageLabel`, which the timeline and the assistant read, numbers it too.
+ */
+export function stageName(app: StatusFacts, on: string = today()): string | null {
+	const rounds = app.interview_rounds ?? [];
+	return getStepperPhase(app.status) === 'interviewing' && rounds.length > 0
+		? roundName(rounds, currentRoundIndex(rounds, on))
+		: stageLabel(app, on);
 }
 
 /**
@@ -488,7 +616,7 @@ export function nextStep(app: StatusFacts, on: string = today()): NextStep | nul
 			const round = rounds[index];
 			switch (roundState(rounds, index, on)) {
 				case 'unscheduled':
-					return yours(`Schedule round ${index + 1}`);
+					return yours(`Schedule ${roundNameInSentence(rounds, index)}`);
 				case 'upcoming':
 					return { label: 'Scheduled', waiting: false, date: round.date, time: round.time };
 				default:
@@ -548,7 +676,7 @@ function formatClock(time: string, timeFormat: TimeFormat): string {
 /**
  * The next step as one line that stands by itself: "Now: Send application"
  * when the move is the applicant's, "Awaiting response" when it is not, and
- * "Round 2 scheduled for Thu, Oct 8, 15:30" for a booked round, which names the
+ * "Intro call scheduled for Thu, Oct 8, 15:30" for a booked round, which names the
  * round because nothing beside it does. The "Now" comes apart as `lead`, so a
  * page can set it off from the step, and leave it out while the application is
  * snoozed. It is meant to press: what can wait is what snoozing is for.
@@ -561,9 +689,10 @@ export function describeNextStep(
 	const next = nextStep(app, on);
 	if (!next) return null;
 	if (next.date) {
-		const index = currentRoundIndex(app.interview_rounds ?? [], on);
+		const rounds = app.interview_rounds ?? [];
+		const name = roundName(rounds, currentRoundIndex(rounds, on));
 		const when = formatRoundWhen(next.date, next.time, timeFormat);
-		return { lead: null, text: `Round ${index + 1} scheduled for ${when}` };
+		return { lead: null, text: `${name} scheduled for ${when}` };
 	}
 	return { lead: next.waiting ? null : 'Now', text: next.label };
 }

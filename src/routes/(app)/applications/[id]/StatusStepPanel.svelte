@@ -1,27 +1,39 @@
 <script lang="ts">
 	/*
 	 * One step of the status track, open for editing under it. Holds only what
-	 * can be said about that step: a stage, one round, or which ending it was.
+	 * can be said about that step: what is left before sending, one round, a
+	 * stage, or which ending it was.
 	 * Moving on is mostly the quick updates' job; this puts things right and
 	 * goes back. What a button writes is worked out in status-steps.ts.
 	 */
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faXmark } from '@fortawesome/free-solid-svg-icons';
+	import {
+		faArrowUpRightFromSquare,
+		faCircle,
+		faCircleCheck,
+		faXmark
+	} from '@fortawesome/free-solid-svg-icons';
+	import { resolve } from '$app/paths';
+	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import {
 		blankRound,
+		currentRoundIndex,
 		defaultStepByStatus,
 		isFinishedStatus,
 		resultOptions,
 		roundKinds,
 		roundKindValues,
+		roundName,
+		roundState,
 		stepsFor,
 		type InterviewRound,
 		type StatusFacts
 	} from '#lib/application-status.ts';
 	import {
 		addRound,
+		canMarkCurrent,
 		moveToStage,
 		removeRound,
 		roundOf,
@@ -35,12 +47,17 @@
 		app,
 		stepKey,
 		sent,
+		today,
+		before,
 		onclose
 	}: {
 		app: StatusFacts;
 		stepKey: StepKey;
-		/** Whether the application has gone out, for the stage "Applied" starts on. */
+		/** Whether the application has gone out. */
 		sent: boolean;
+		today: string;
+		/** What there is to send, shown while it has not gone out. */
+		before: { applicationId: number; resume: boolean; texts: number; posting: string | null };
 		onclose: () => void;
 	} = $props();
 	// Links the labels to their controls.
@@ -63,13 +80,13 @@
 			round,
 			// The status whose stages are offered. None for a round.
 			status: status ?? '',
-			step:
-				place === 'here'
-					? (app.status_step ?? '')
-					: stepKey === 'applied' && sent
-						? 'Applied'
-						: (defaultStepByStatus[status ?? ''] ?? ''),
-			rounds: app.interview_rounds?.length ?? 0
+			step: place === 'here' ? (app.status_step ?? '') : (defaultStepByStatus[status ?? ''] ?? ''),
+			rounds: app.interview_rounds?.length ?? 0,
+			// Where this round stands, which decides what can be said of it.
+			atRound: index !== -1 && currentRoundIndex(app.interview_rounds ?? [], today) === index,
+			state: index === -1 ? null : roundState(app.interview_rounds ?? [], index, today),
+			canBeAt: index !== -1 && canMarkCurrent(app.interview_rounds ?? [], index, today),
+			name: index === -1 ? '' : roundName(app.interview_rounds ?? [], index)
 		};
 	});
 	const isRound = start.index !== -1 || untrack(() => stepKey) === 'add';
@@ -90,18 +107,28 @@
 		kind: kind.trim() || null,
 		date: date || null,
 		time: time || null,
-		with: who.trim() || null
+		with: who.trim() || null,
+		...(start.round.current ? { current: true } : {}),
+		...(start.round.done ? { done: true } : {})
 	});
+	// Picked once, so out of the way after that.
+	let kindOpen = $state(start.index === -1 || startKind === '');
+	// Optional, so out of the way until there is something in them.
+	let detailsOpen = $state(!!(start.round.date || start.round.time || start.round.with));
 	let kindHint = $derived(roundKinds.find((k) => k.value === kind)?.hint);
 
 	let noteOpen = $state(false);
 	let removing = $state(false);
+	// A round with nothing open to edit has nothing to save, only things to say of it.
+	let canSave = $derived(start.index === -1 || kindOpen || detailsOpen || noteOpen);
 	let saving = $state(false);
 
 	let title = $derived(
 		isRound
-			? `Round ${(start.index === -1 ? start.rounds : start.index) + 1}`
-			: { applied: 'Application', offer: 'Offer', result: 'Result' }[stepKey as string]
+			? start.name || 'Add a round'
+			: { applied: sent ? 'Applied' : 'Before you apply', offer: 'Offer', result: 'Result' }[
+					stepKey as string
+				]
 	);
 
 	/** What each button of the form writes. */
@@ -112,7 +139,14 @@
 				: isRound
 					? addRound(app, round)
 					: moveToStage(app, stageStatus, step),
-		reopen: () => saveRound(app, start.index, round, true),
+		here: () => saveRound(app, start.index, round, true),
+		done: () => saveRound(app, start.index, { ...round, done: true }, true),
+		undone: () => {
+			const { done: _, ...rest } = round;
+			return saveRound(app, start.index, rest);
+		},
+		applied: () => moveToStage(app, 'applying', 'Applied'),
+		preparing: () => moveToStage(app, 'applying', 'Preparing'),
 		remove: () => removeRound(app, start.index)
 	});
 
@@ -130,6 +164,37 @@
 	const plainClass =
 		'rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-sm text-[var(--dash-text)] transition-colors hover:border-[var(--dash-text-muted)] disabled:opacity-50';
 </script>
+
+{#snippet chip(label: string, on: boolean, hint: string, pick: () => void)}
+	<button
+		type="button"
+		aria-pressed={on}
+		title={hint || undefined}
+		onclick={pick}
+		class="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors {on
+			? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
+			: 'border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text-secondary)] hover:border-[var(--dash-text-muted)]'}"
+	>
+		{label}
+	</button>
+{/snippet}
+
+{#snippet tick(done: boolean)}
+	<FontAwesomeIcon
+		icon={done ? faCircleCheck : faCircle}
+		class="h-3 w-3 {done ? 'text-[var(--dash-success)]' : 'text-[var(--dash-border)]'}"
+	/>
+{/snippet}
+
+{#snippet quiet(label: string, onclick: () => void)}
+	<button
+		type="button"
+		{onclick}
+		class="text-xs text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text-secondary)]"
+	>
+		{label}
+	</button>
+{/snippet}
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
 
@@ -164,63 +229,102 @@
 	</div>
 
 	{#if isRound}
-		<div>
-			<label for="{uid}-kind" class={labelClass}>Kind</label>
-			<select
-				id="{uid}-kind"
-				value={customKind ? CUSTOM : kind}
-				onchange={(e) => {
-					customKind = e.currentTarget.value === CUSTOM;
-					kind = customKind ? '' : e.currentTarget.value;
-				}}
-				class={inputClass}
-			>
-				<option value="">Not known yet</option>
-				{#each roundKinds as option (option.value)}
-					<option value={option.value}>{option.value}</option>
-				{/each}
-				<option value={CUSTOM}>Custom...</option>
-			</select>
-			{#if customKind}
-				<input
-					type="text"
-					bind:value={kind}
-					maxlength="60"
-					placeholder="What kind of round"
-					aria-label="Custom kind"
-					class="mt-2 {inputClass}"
-				/>
-			{:else if kindHint}
-				<p class="mt-1 text-xs text-[var(--dash-text-muted)]">{kindHint}</p>
-			{/if}
-		</div>
-		<div class="grid grid-cols-2 gap-2">
-			<div class="min-w-0">
-				<label for="{uid}-date" class={labelClass}>Date</label>
-				<input id="{uid}-date" type="date" bind:value={date} class={inputClass} />
+		{#if kindOpen}
+			<div>
+				<div role="group" aria-label="Kind of round" class="flex flex-wrap gap-1.5">
+					{#each roundKinds as option (option.value)}
+						{@render chip(option.label, !customKind && kind === option.value, option.hint, () => {
+							customKind = false;
+							// A second click takes it back: not knowing the kind yet is fine.
+							kind = kind === option.value ? '' : option.value;
+						})}
+					{/each}
+					{@render chip('Other...', customKind, '', () => {
+						customKind = !customKind;
+						kind = '';
+					})}
+				</div>
+				{#if customKind}
+					<input
+						type="text"
+						bind:value={kind}
+						maxlength="60"
+						placeholder="What kind of round"
+						aria-label="Kind in your own words"
+						class="mt-2 {inputClass}"
+					/>
+				{:else if kindHint}
+					<p class="mt-1.5 text-xs text-[var(--dash-text-muted)]">{kindHint}</p>
+				{/if}
 			</div>
-			<div class="min-w-0">
-				<label for="{uid}-time" class={labelClass}>Time</label>
-				<input id="{uid}-time" type="time" bind:value={time} class={inputClass} />
-			</div>
-		</div>
-		<div>
-			<label for="{uid}-with" class={labelClass}>With</label>
-			<input
-				id="{uid}-with"
-				type="text"
-				bind:value={who}
-				maxlength="200"
-				placeholder="Who you meet, e.g. Anna (CTO)"
-				class={inputClass}
-			/>
-		</div>
-		{#if !date}
-			<p class="text-xs text-[var(--dash-text-muted)]">
-				Leave the date empty until it is booked. After that day, the round waits for its result on
-				its own.
-			</p>
 		{/if}
+		{#if detailsOpen}
+			<div class="grid grid-cols-2 gap-2">
+				<div class="min-w-0">
+					<label for="{uid}-date" class={labelClass}>Date</label>
+					<input id="{uid}-date" type="date" bind:value={date} class={inputClass} />
+				</div>
+				<div class="min-w-0">
+					<label for="{uid}-time" class={labelClass}>Time</label>
+					<input id="{uid}-time" type="time" bind:value={time} class={inputClass} />
+				</div>
+			</div>
+			<div>
+				<label for="{uid}-with" class={labelClass}>With</label>
+				<input
+					id="{uid}-with"
+					type="text"
+					bind:value={who}
+					maxlength="200"
+					placeholder="Who you meet, e.g. Anna (CTO)"
+					class={inputClass}
+				/>
+			</div>
+		{/if}
+	{/if}
+
+	{#if stepKey === 'applied' && !sent && start.place === 'here'}
+		<ul class="space-y-1.5 text-sm">
+			{#if before.posting}
+				<li class="flex items-center gap-2">
+					<FontAwesomeIcon
+						icon={faArrowUpRightFromSquare}
+						class="h-3 w-3 text-[var(--dash-text-muted)]"
+					/>
+					<ExternalLink
+						href={before.posting}
+						target="_blank"
+						rel="noopener"
+						class="text-[var(--dash-primary)] hover:underline"
+					>
+						Open the posting
+					</ExternalLink>
+				</li>
+			{/if}
+			<li class="flex items-center gap-2">
+				{@render tick(before.resume)}
+				<a
+					href={resolve('/(app)/applications/[id]/resume', { id: String(before.applicationId) })}
+					class="text-[var(--dash-primary)] hover:underline"
+				>
+					{before.resume ? 'Resume or CV chosen' : 'Choose the resume or CV to send'}
+				</a>
+			</li>
+			<li class="flex items-center gap-2">
+				{@render tick(before.texts > 0)}
+				<a
+					href={resolve('/(app)/applications/[id]/texts', { id: String(before.applicationId) })}
+					class="text-[var(--dash-primary)] hover:underline"
+				>
+					{before.texts > 0
+						? `${before.texts} letter${before.texts === 1 ? '' : 's'} or answer${before.texts === 1 ? '' : 's'}`
+						: 'Write a letter or answers'}
+				</a>
+				{#if before.texts === 0}
+					<span class="text-xs text-[var(--dash-text-muted)]">if they ask for it</span>
+				{/if}
+			</li>
+		</ul>
 	{/if}
 
 	{#if stepKey === 'result'}
@@ -241,7 +345,7 @@
 		</div>
 	{/if}
 
-	{#if !isRound && stages.length > 0}
+	{#if !isRound && stepKey !== 'applied' && stages.length > 0}
 		<div>
 			<label for="{uid}-step" class={labelClass}>Stage</label>
 			<select
@@ -299,32 +403,89 @@
 			<button type="submit" value="remove" disabled={saving} class={primaryClass}>Remove</button>
 			<button type="button" onclick={() => (removing = false)} class={plainClass}>Keep</button>
 		{:else}
-			<button type="submit" value="save" disabled={saving} class={primaryClass}>
-				{#if start.index !== -1 || start.place === 'here'}
-					{stepKey === 'add' ? 'Add round' : 'Save'}
-				{:else if stepKey === 'add'}
-					Add round
+			{#if stepKey === 'applied'}
+				{#if start.place === 'back'}
+					<button
+						type="submit"
+						value={sent ? 'applied' : 'preparing'}
+						disabled={saving}
+						class={primaryClass}
+					>
+						Move back to here
+					</button>
+				{:else if sent}
+					<button type="submit" value="preparing" disabled={saving} class={plainClass}>
+						Not sent yet after all
+					</button>
 				{:else}
-					{start.place === 'back' ? 'Move back to here' : 'Move to here'}
+					<button type="submit" value="applied" disabled={saving} class={primaryClass}>
+						Mark as applied
+					</button>
 				{/if}
-			</button>
-			{#if start.index !== -1 && start.place === 'back'}
-				<button type="submit" value="reopen" disabled={saving} class={plainClass}>
-					Move back to here
+			{:else if canSave}
+				<button type="submit" value="save" disabled={saving} class={primaryClass}>
+					{#if start.index !== -1}
+						Save
+					{:else if stepKey === 'add'}
+						Add round
+					{:else}
+						{{ here: 'Save', ahead: 'Move to here', back: 'Move back to here' }[start.place]}
+					{/if}
 				</button>
 			{/if}
-			{#if start.index !== -1 && start.rounds > 1}
-				<button type="button" onclick={() => (removing = true)} class={plainClass}> Remove </button>
+			{#if start.index !== -1}
+				{#if start.place === 'back'}
+					<button
+						type="submit"
+						value="here"
+						disabled={saving}
+						class={canSave ? plainClass : primaryClass}
+					>
+						Move back to here
+					</button>
+				{:else if start.canBeAt}
+					<button
+						type="submit"
+						value="here"
+						disabled={saving}
+						class={canSave ? plainClass : primaryClass}
+					>
+						I'm at this round now
+					</button>
+				{:else if start.atRound && start.round.done}
+					<button
+						type="submit"
+						value="undone"
+						disabled={saving}
+						class={canSave ? plainClass : primaryClass}
+					>
+						Not done yet
+					</button>
+				{:else if start.atRound && start.state !== 'done'}
+					<button
+						type="submit"
+						value="done"
+						disabled={saving}
+						class={canSave ? plainClass : primaryClass}
+					>
+						It's done
+					</button>
+				{/if}
 			{/if}
-			{#if !noteOpen}
-				<button
-					type="button"
-					onclick={() => (noteOpen = true)}
-					class="ml-auto text-xs text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text-secondary)]"
-				>
-					+ Add note
-				</button>
-			{/if}
+			<span class="ml-auto flex flex-wrap items-center gap-3">
+				{#if isRound && !kindOpen}
+					{@render quiet('Change kind', () => (kindOpen = true))}
+				{/if}
+				{#if isRound && !detailsOpen}
+					{@render quiet('+ Date, time, who', () => (detailsOpen = true))}
+				{/if}
+				{#if !noteOpen}
+					{@render quiet('+ Note', () => (noteOpen = true))}
+				{/if}
+				{#if start.index !== -1 && start.rounds > 1}
+					{@render quiet('Remove', () => (removing = true))}
+				{/if}
+			</span>
 		{/if}
 	</div>
 </form>

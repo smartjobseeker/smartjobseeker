@@ -327,7 +327,19 @@
 					</div>
 					{#if openStep}
 						{#key openStep}
-							<StatusStepPanel {app} stepKey={openStep} {sent} onclose={() => (openStep = null)} />
+							<StatusStepPanel
+								{app}
+								stepKey={openStep}
+								{sent}
+								today={data.today}
+								before={{
+									applicationId: app.id,
+									resume: !!app.cv_type_sent,
+									texts: app.application_letters.length + app.application_questions.length,
+									posting: job?.source_url ?? null
+								}}
+								onclose={() => (openStep = null)}
+							/>
 						{/key}
 					{/if}
 				</div>
