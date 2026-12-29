@@ -158,13 +158,10 @@ export const techSkillQuickAddSchema = z.object({
 /**
  * Change a skill the profile already has.
  *
- * `show_on` is the one-click lift the documents tab sends — "all", or a single
- * version slug to whitelist. The remaining fields are the fuller edit offered
- * from a job page; they're all optional, so a caller sends only what changed.
+ * Everything but the id is optional, so a caller sends only what changed.
  */
 export const techSkillUpdateSchema = z.object({
 	id: positiveInt(),
-	show_on: optionalTrimmedString(),
 	level: optionalTrimmedString(50),
 	category_id: positiveInt().optional().nullable(),
 	category_name: optionalTrimmedString(),
@@ -176,12 +173,8 @@ export const techSkillUpdateSchema = z.object({
 	 * The base templates the skill appears on, as a whole set — the skills
 	 * page's three Show-on switches, which each save themselves.
 	 *
-	 * Named for `setBaseTemplates` rather than after the switches' label, so it
-	 * cannot be read as a typo for `show_on` above. The two say different
-	 * things: `show_on` lifts a held-back skill onto somewhere, this one states
-	 * where it is shown and where it is not, all three at once. Sending the
-	 * whole set is what makes a switch unambiguous — an incremental "also show
-	 * it here" has no single right answer against a positive whitelist.
+	 * Sending the whole set is what makes a switch unambiguous: an incremental
+	 * "also show it here" has no single right answer against a positive whitelist.
 	 */
 	base_templates: z.array(z.string().trim().max(64)).optional()
 });

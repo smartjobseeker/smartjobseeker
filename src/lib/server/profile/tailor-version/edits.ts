@@ -11,7 +11,6 @@ import {
 } from '#lib/server/db/schema.ts';
 import { getProfileByIdentifier } from '#lib/server/profile/default.ts';
 import { OVERRIDE_ENTITIES, tailoredSlugFor } from '#lib/version-overrides.ts';
-import { undoneDecision } from '#lib/tailoring.ts';
 import {
 	isPrintedVariantField,
 	sameWording,
@@ -34,12 +33,10 @@ import { jobMatchRead } from './decisions';
 /**
  * Whether this profile holds the item an override is about to name.
  *
- * An override names its item by id alone, and the review diff prints the item's
- * text by looking that id up with no profile in the question (see
- * describeOverrides). A row written for somebody else's bullet would put their
- * words on this applicant's page. The renderer is scoped by the tree and prints
- * nothing for it, which is how the gap went unnoticed. A wording's owner is
- * checked the same way, where the row is written rather than where it is read.
+ * An override names its item by id alone, so a row can be written for somebody
+ * else's bullet. The renderer is scoped by the tree and prints nothing for it,
+ * which is how a gap here would go unnoticed. A wording's owner is checked the
+ * same way, where the row is written rather than where it is read.
  */
 function profileHoldsItem(profile: ProfileRow, entityType: string, entityId: number): boolean {
 	const holds = (list: ReadonlyArray<{ id: number }> | null | undefined) =>
@@ -87,8 +84,7 @@ function profileHoldsItem(profile: ProfileRow, entityType: string, entityId: num
  * sidecar a pure diff, and it made "put it back" the one choice a regeneration
  * could overrule: the run had hidden a bullet once, nothing stood in its way,
  * and it hid it again. A row that agrees with the base is how the applicant says
- * "I looked at this one", which is the one thing a run has to respect. The
- * review tells those rows apart from changes (see `keptAsBase`).
+ * "I looked at this one", which is the one thing a run has to respect.
  */
 export async function setItemStateForApplication(opts: {
 	profileId: number;
@@ -453,126 +449,5 @@ export async function removeSkillWordForApplication(opts: {
 				eq(profile_version_skill_words.version_id, version.id)
 			)
 		);
-	return { versionSlug: version.slug };
-}
-
-/**
- * Put one item back on the version already tailored for this application.
- *
- * The one-click fixes in the page's checks ("Put it back", a required skill the
- * document hides) are only offered once that version is the one being sent, so
- * unlike a toggle this never creates a version. A missing one means the page is
- * out of date, and making one here would record a document nobody looked at.
- */
-export async function includeInTailoredVersion(opts: {
-	profileId: number;
-	applicationId: number;
-	entityType: string;
-	entityId: number;
-}): Promise<{ versionSlug: string | null }> {
-	const { profileId, applicationId, entityType, entityId } = opts;
-
-	const profile = await getProfileByIdentifier(profileId);
-	if (!profile) throw new Error('Profile not found');
-	if (!profileHoldsItem(profile, entityType, entityId)) throw new Error('Item not found');
-
-	const version = await db.query.profile_versions.findFirst({
-		where: and(
-			eq(profile_versions.profile_id, profileId),
-			eq(profile_versions.application_id, applicationId)
-		),
-		columns: { id: true, slug: true }
-	});
-	if (!version) throw new Error('No tailored version for this application');
-
-	const now = new Date();
-	await db
-		.insert(profile_version_overrides)
-		.values({
-			version_id: version.id,
-			entity_type: entityType,
-			entity_id: entityId,
-			action: 'include',
-			reason: 'you asked for this back',
-			source: 'user',
-			date_created: now,
-			date_updated: now
-		})
-		.onConflictDoUpdate({
-			target: [
-				profile_version_overrides.version_id,
-				profile_version_overrides.entity_type,
-				profile_version_overrides.entity_id
-			],
-			set: {
-				action: 'include',
-				sort: null,
-				reason: 'you asked for this back',
-				source: 'user',
-				date_updated: now
-			}
-		});
-
-	return { versionSlug: version.slug };
-}
-
-/**
- * Take back one decision on this application's version, and keep it taken back.
- *
- * Tailoring's decisions are reversed into the applicant's own. Deleting the row,
- * which is what this used to do, returned the item to the base and left the
- * next regeneration free to make the same call again, so an "Undo" held only
- * until somebody pressed Regenerate. What the reversal is depends on what was
- * decided; see `undoneDecision`.
- *
- * The applicant's own decision is deleted instead. It is theirs to take back,
- * and what the item falls back to is the base as it stands.
- */
-export async function undoDecision(opts: {
-	profileId: number;
-	applicationId: number;
-	decisionId: number;
-}): Promise<{ versionSlug: string | null }> {
-	const { profileId, applicationId, decisionId } = opts;
-
-	// Ownership: the row must belong to a version owned by THIS application,
-	// which must belong to the selected profile.
-	const version = await db.query.profile_versions.findFirst({
-		where: and(
-			eq(profile_versions.profile_id, profileId),
-			eq(profile_versions.application_id, applicationId)
-		),
-		columns: { id: true, slug: true }
-	});
-	if (!version) throw new Error('No tailored version for this application');
-
-	const thisRow = () =>
-		and(
-			eq(profile_version_overrides.id, decisionId),
-			eq(profile_version_overrides.version_id, version.id)
-		);
-	const row = await db.query.profile_version_overrides.findFirst({
-		where: thisRow(),
-		columns: { id: true, entity_type: true, action: true, sort: true, source: true }
-	});
-	// Already gone, from a second tab or a regeneration in between.
-	if (!row) return { versionSlug: version.slug };
-
-	if (row.source === 'user') {
-		await db.delete(profile_version_overrides).where(thisRow());
-		return { versionSlug: version.slug };
-	}
-
-	const undone = undoneDecision(row);
-	await db
-		.update(profile_version_overrides)
-		.set({
-			action: undone.action,
-			sort: null,
-			reason: undone.reason,
-			source: 'user',
-			date_updated: new Date()
-		})
-		.where(thisRow());
 	return { versionSlug: version.slug };
 }

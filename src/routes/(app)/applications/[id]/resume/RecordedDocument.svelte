@@ -159,7 +159,6 @@
 				type="button"
 				onclick={() => {
 					choice.picking = true;
-					choice.touched = false;
 				}}
 				class="inline-flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:border-[var(--dash-primary)]/60 hover:text-[var(--dash-primary)]"
 			>

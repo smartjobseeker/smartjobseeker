@@ -2,8 +2,8 @@
  * Browser E2E for the "What's on it" section.
  *
  * The section is the only place an item nothing decided about can be reached:
- * no pass surfaced it and no pass dropped it, so it has no row in the diff, and
- * the alternative was editing tags on the profile — which changes every job
+ * no pass surfaced it and no pass dropped it, and the
+ * alternative was editing tags on the profile — which changes every job
  * that uses the version. For skills that is nearly all of them, since a run only
  * reaches the ones a job requires.
  *
@@ -99,21 +99,13 @@ describe('what is on it', () => {
 	});
 
 	// Putting an item back used to delete the row, so the next regeneration was
-	// free to hide it again. It is the applicant's choice now, and the changes
-	// view tells it apart from a change.
-	it('keeps putting an item back as your choice, without calling it a change', async () => {
+	// free to hide it again. It is the applicant's choice now.
+	it('keeps putting an item back as your choice', async () => {
 		const back = b.page.locator(`button[aria-label="${moved?.replace('Hide ', 'Show ')}"]`);
 		await back.click();
 		await b.page.waitForLoadState('networkidle');
 		await b.page.locator(`button[aria-label="${moved}"]`).waitFor({ state: 'visible' });
 		expect(await b.page.getByText('· yours').count()).toBe(1);
-
-		await b.page.getByRole('tab', { name: /Changes/ }).click();
-		await b.page.getByText('Put back the way it was').waitFor({ state: 'visible' });
-		// A string, not a regex: only string matches collapse the line break after the count.
-		expect(await b.page.getByText('0 changes against').count()).toBe(1);
-
-		await b.page.getByRole('tab', { name: /Everything/ }).click();
 	});
 
 	it('turns a whole role off and on, which tailoring itself may not', async () => {

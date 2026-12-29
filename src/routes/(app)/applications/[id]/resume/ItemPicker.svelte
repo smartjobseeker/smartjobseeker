@@ -14,17 +14,17 @@
 	import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 	import { wordingText, type WordingState } from '#lib/field-variants.ts';
 	import type { DocType } from '#lib/utils/profile-doc-url.ts';
+	import AddSkillWord from './AddSkillWord.svelte';
 	import JobWording from './JobWording.svelte';
 
 	/**
 	 * What is on this job's document, item by item, with a switch on each.
 	 *
-	 * The diff lists what tailoring changed. This lists everything —
-	 * including what nothing decided about, which was unreachable: an item no
-	 * pass surfaced and no pass dropped left no row anywhere on the page, so the
-	 * only way to reach it was to edit the tags on your profile. That changes
-	 * every job that uses the version, which is the one thing a per-job document
-	 * exists to avoid.
+	 * Everything, including what nothing decided about: an item no pass surfaced
+	 * and no pass dropped would otherwise be reachable only through the tags on
+	 * your profile. That changes every job that uses the version, which is the one
+	 * thing a per-job document exists to avoid. A row somebody did decide about
+	 * says why.
 	 *
 	 * It works before a tailored version exists, too. Toggling anything on a
 	 * library version creates one, extending that version — so "my CV has a
@@ -37,26 +37,37 @@
 	 * at a glance.
 	 *
 	 * A skill group also lists the words this version carries of its own: a
-	 * job's word for a skill the profile holds under another name, added from
-	 * the checks above. Dashed, because they are not profile skills, and taken
-	 * off rather than switched off, because off is simply not having one.
+	 * job's word for a skill the profile holds under another name. Dashed, because
+	 * they are not profile skills, and taken off rather than switched off, because
+	 * off is simply not having one. The words it could still carry are offered
+	 * under the groups.
 	 *
 	 * A switch says whether something prints. A few fields always print and can
 	 * be WORDED more than one way — the document's title and summary, and each
 	 * role's position — and those get a selector instead (JobWording): the top
 	 * of the document first, and a role's title inside the role.
 	 *
-	 * The host page must expose `setItemState`, `removeSkillWord` and `setWording`.
+	 * The host page must expose `setItemState`, `addSkillWord`, `removeSkillWord`
+	 * and `setWording`.
 	 */
 	let {
 		items,
 		wordings = [],
+		suggestions = [],
 		docType,
 		baseSlug
 	}: {
 		items: ItemGroup[];
 		/** What this document says for each field that has, or can have, wordings. */
 		wordings?: WordingState[];
+		/** The job's words for skills they have under another name, not listed yet. */
+		suggestions?: {
+			skill: string;
+			from: string | null;
+			categoryId: number | null;
+			anchorSkillId: number | null;
+			carriedBy: string | null;
+		}[];
 		docType: DocType;
 		/** What to build on, if the first toggle here is what creates the version. */
 		baseSlug: string;
@@ -105,6 +116,19 @@
 		if (!wording) return group.title;
 		return [wordingText(wording), wording.context].filter(Boolean).join(' at ') || group.title;
 	}
+
+	/** Where a suggested word can go: the groups that print, with the skills each prints. */
+	let wordGroups = $derived(
+		items
+			.filter((g) => g.section === 'skills' && g.on && g.entityId !== null)
+			.map((g) => ({
+				id: g.entityId as number,
+				name: g.title,
+				skills: g.rows
+					.filter((r) => r.entityType === OVERRIDE_ENTITIES.skill && r.on)
+					.map((r) => ({ id: r.entityId, name: r.label }))
+			}))
+	);
 
 	/** Roles unfolded this visit. */
 	let openRoles = $state<string[]>([]);
@@ -371,7 +395,7 @@
 								     back only when a version tag is the sole reason it is hidden
 								     (see canBringBack); one held off this document on purpose is
 								     the applicant's sentence about their own history, so it is
-								     named in the checks above and turned on here. -->
+								     only turned on here. -->
 								{@render groupSwitch(group, 'role')}
 							</div>
 
@@ -474,6 +498,26 @@
 							</div>
 						</div>
 					{/each}
+
+					{#if suggestions.length > 0}
+						<div class="flex flex-wrap items-center gap-1">
+							<span class="mr-1 text-[10px] text-[var(--dash-text-secondary)]">
+								Also in the job:
+							</span>
+							{#each suggestions as word (word.skill)}
+								<AddSkillWord
+									skill={word.skill}
+									from={word.from}
+									carriedBy={word.carriedBy}
+									groups={wordGroups}
+									suggested={word.categoryId}
+									anchor={word.anchorSkillId}
+									{docType}
+									{baseSlug}
+								/>
+							{/each}
+						</div>
+					{/if}
 				</div>
 			{:else}
 				{#each section.groups as group (group.key)}

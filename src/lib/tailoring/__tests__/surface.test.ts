@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
 	beyondReach,
 	canBringBack,
-	canSurface,
 	RECENCY_GRACE,
 	RECENCY_PENALTY,
 	surfaceScore,
@@ -179,41 +178,6 @@ describe('surfaceBar', () => {
 	});
 });
 
-describe('canSurface', () => {
-	it('passes a hidden bullet on a role the document prints', () => {
-		expect(canSurface(bullet(1, 10, 0.9, { visible: false, parentVisible: true }))).toBe(true);
-	});
-
-	it('refuses one whose role the document leaves out', () => {
-		// The role is filtered before its bullets are, so showing the bullet is not
-		// something an override can do — and offering it is worse than silence.
-		expect(canSurface(bullet(1, 10, 0.9, { visible: false, parentVisible: false }))).toBe(false);
-	});
-
-	it('treats a missing parent as nothing to worry about', () => {
-		expect(canSurface(bullet(1, 10, 0.9, { visible: false }))).toBe(true);
-	});
-
-	it('says nothing about what already prints', () => {
-		expect(canSurface(bullet(1, 10, 0.9))).toBe(false);
-	});
-
-	it('refuses what is not droppable, which is what surfacing is defined over', () => {
-		expect(
-			canSurface({
-				entityType: OVERRIDE_ENTITIES.skill,
-				entityId: 1,
-				parentId: null,
-				label: 'Django',
-				chars: 10,
-				visible: false,
-				pinned: false,
-				score: 0.9
-			})
-		).toBe(false);
-	});
-});
-
 describe('surfacing respects the parent', () => {
 	it("leaves a hidden role's bullet out of the diff however relevant it is", () => {
 		const decisions = selectForJob(
@@ -235,10 +199,8 @@ describe('canBringBack', () => {
 
 	it('reaches a bullet whose role is hidden only by a version tag', () => {
 		// "Show this on X" is not a statement about this document, and a run can
-		// write the role's include in the same pass — which is the only reason
-		// canSurface refuses the same item.
+		// write the role's include in the same pass.
 		expect(canBringBack(onHiddenRole({ parentHeldBack: 'version' }))).toBe(true);
-		expect(canSurface(onHiddenRole({ parentHeldBack: 'version' }))).toBe(false);
 	});
 
 	it('leaves the applicant their own judgement about a role', () => {
@@ -254,9 +216,31 @@ describe('canBringBack', () => {
 		expect(canBringBack(onHiddenRole({}))).toBe(false);
 	});
 
-	it('agrees with canSurface about everything else', () => {
+	it('passes a hidden bullet on a role the document prints', () => {
 		expect(canBringBack(bullet(1, 10, 0.9, { visible: false, parentVisible: true }))).toBe(true);
+	});
+
+	it('treats a missing parent as nothing to worry about', () => {
+		expect(canBringBack(bullet(1, 10, 0.9, { visible: false }))).toBe(true);
+	});
+
+	it('says nothing about what already prints', () => {
 		expect(canBringBack(bullet(1, 10, 0.9))).toBe(false);
+	});
+
+	it('refuses what is not droppable, which is what surfacing is defined over', () => {
+		expect(
+			canBringBack({
+				entityType: OVERRIDE_ENTITIES.skill,
+				entityId: 1,
+				parentId: null,
+				label: 'Django',
+				chars: 10,
+				visible: false,
+				pinned: false,
+				score: 0.9
+			})
+		).toBe(false);
 	});
 });
 

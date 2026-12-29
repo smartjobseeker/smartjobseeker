@@ -2,9 +2,7 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faFileAlt } from '@fortawesome/free-solid-svg-icons';
 	import { tailorBase } from './tailor-base.svelte.ts';
-	import ChecksCard from './ChecksCard.svelte';
 	import ContentsCard from './ContentsCard.svelte';
-	import { documentChecks } from './document-checks.svelte.ts';
 	import { documentChoice } from './document-choice.svelte.ts';
 	import type { DocumentForJobProps } from './document-for-job';
 	import SendingCard from './SendingCard.svelte';
@@ -25,41 +23,28 @@
 	 * which is every new user, no longer meets an empty dropdown as the first
 	 * thing on the page.
 	 *
-	 * Between the record and the tailoring sit three different ways a document
-	 * can fail this job — a required skill it holds back, a skill the match
-	 * credits you for without the word appearing anywhere, and relevant work it
-	 * leaves out. They are separate strips because they are separate failures
-	 * with separate fixes; collapsing them into one "gaps" list would lose which
-	 * lever applies.
-	 *
-	 * Three sections, one question each: what is being sent, how it holds up
-	 * against this job, and what is on the version built for it. They were one
-	 * card, and nothing marked where one question ended and the next began, so a
-	 * switch in the last read as an edit to the document named in the first. It
-	 * is that only when the record names the tailored version, which is why the
-	 * first section now says so whenever it doesn't.
+	 * Two sections, one question each: what is being sent, and what is on it.
+	 * There was a third, between them, on how the document holds up against the
+	 * job, and the contents had a second view listing what tailoring changed. Both
+	 * went (2026-12-29, planning/TAILORED-VERSIONS.md D42): tailoring already acts
+	 * on what the checks reported, and the list of what is on and off, with the
+	 * reason on each row, is where anything gets changed.
 	 *
 	 * The host page must expose `setCvSent`, `clearCvSent`, `tailorVersion`,
-	 * `includeInTailored`, `discardTailored`, `keepDecision`, `rejectDecision`,
-	 * `promoteTailored`, `setItemState`, `addSkillWord`, `removeSkillWord` and
-	 * `generatePdfs`.
+	 * `discardTailored`, `promoteTailored`, `setItemState`, `setWording`,
+	 * `addSkillWord`, `removeSkillWord` and `generatePdfs`.
 	 */
 	let {
 		app,
 		versions,
 		tailored,
 		profileMovedOn,
-		decisions,
-		gaps,
 		items,
 		wordings,
 		coverage,
 		creditedNotNamed,
 		jobWords = [],
-		skillGroups = [],
-		exclusions,
 		outOfReach,
-		heldBackParents,
 		defaultBase,
 		profileSlug,
 		hasJob,
@@ -72,27 +57,8 @@
 		specWarning = null
 	}: DocumentForJobProps = $props();
 
-	const choice = documentChoice(
-		() => ({ app, versions, tailored, defaultBase, hasJob, pdfKeys }),
-		() => {
-			checks.lifted = [];
-		}
-	);
+	const choice = documentChoice(() => ({ app, versions, tailored, defaultBase, hasJob, pdfKeys }));
 	const base = tailorBase(() => ({ versions, defaultBase, outOfReach, coverage }), choice);
-	const checks = documentChecks(
-		() => ({
-			app,
-			tailored,
-			coverage,
-			exclusions,
-			heldBackParents,
-			creditedNotNamed,
-			jobWords,
-			items,
-			skillGroups
-		}),
-		choice
-	);
 
 	const sending = $derived(
 		choice.recorded
@@ -109,16 +75,6 @@
 			!!sending &&
 			(!sending.anonymous || (anonymityHits ?? []).some((hit) => hit.kind !== 'hometown'))
 	);
-
-	/**
-	 * Which view of the contents is showing. Everything by default, because that
-	 * is where the switches are; a run that has just finished opens on what it
-	 * changed, which is the part worth reading right then.
-	 */
-	let contentsView = $state<'everything' | 'changes'>('everything');
-	$effect(() => {
-		if (lastRun) contentsView = 'changes';
-	});
 </script>
 
 <div>
@@ -144,22 +100,16 @@
 			{specWarning}
 		/>
 
-		{#if hasJob}
-			<ChecksCard {choice} {checks} {tailored} {creditedNotNamed} />
-		{/if}
-
 		{#if items.length > 0 || tailored}
 			<ContentsCard
 				{choice}
-				bind:contentsView
 				{app}
-				{versions}
 				{tailored}
 				{profileMovedOn}
-				{decisions}
-				{gaps}
 				{items}
 				{wordings}
+				{coverage}
+				{creditedNotNamed}
 				{jobWords}
 				{lastRun}
 				{sending}

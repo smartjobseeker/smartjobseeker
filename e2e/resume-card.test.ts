@@ -1,9 +1,8 @@
 /**
  * Browser E2E for the application's resume page.
  *
- * The page is one question — "what goes to this job?" — in three sections:
- * what is being sent, how it holds up against the job, and what is on the
- * version built for it. Most of what can break is which state renders, and
+ * The page is one question — "what goes to this job?" — in two sections: what is
+ * being sent, and what is on it. Most of what can break is which state renders, and
  * whether the sections agree about which document they mean: the contents
  * section edits the tailored version whatever the record names, and a record
  * naming something else used to leave that unsaid.
@@ -53,7 +52,7 @@ async function ensureTailored(page: Page) {
 describe('resume page', () => {
 	const b = useBrowser();
 
-	it('asks its three questions in three sections', async () => {
+	it('asks its two questions in two sections', async () => {
 		await loginViaUI(b.page);
 		await b.page.goto(`/applications/${APP_ID}/resume`);
 		await b.page.waitForLoadState('networkidle');
@@ -62,7 +61,7 @@ describe('resume page', () => {
 		expect(await b.page.getByRole('heading', { name: 'Document for this job' }).isVisible()).toBe(
 			true
 		);
-		for (const name of ['Sending', 'Check against the job', "What's on it"]) {
+		for (const name of ['Sending', "What's on it"]) {
 			expect(await b.page.getByRole('heading', { name }).isVisible()).toBe(true);
 		}
 		// The tailored version's own actions sit with its contents, above them.

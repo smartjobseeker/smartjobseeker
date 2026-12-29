@@ -2,31 +2,29 @@
 	/**
 	 * The third section: what is on the version built for this job, or what
 	 * would be. The host page must expose what `TailoredActions`,
-	 * `TailoredDetails`, `ItemPicker` and `AnonymousSwitch` ask for.
+	 * `ItemPicker` and `AnonymousSwitch` ask for.
 	 */
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faLayerGroup } from '@fortawesome/free-solid-svg-icons';
+	import { hiddenSkillsKey } from '#lib/version-coverage.ts';
 	import Card from '../../../components/Card.svelte';
 	import AnonymousCheck from './AnonymousCheck.svelte';
 	import AnonymousSwitch from './AnonymousSwitch.svelte';
 	import ItemPicker from './ItemPicker.svelte';
 	import TailoredActions from './TailoredActions.svelte';
-	import TailoredDetails from './TailoredDetails.svelte';
 	import type { DocumentChoice } from './document-choice.svelte.ts';
 	import type { DocumentForJobData } from './document-for-job';
 	import type { SendingDocument } from './types';
 
 	let {
 		choice,
-		contentsView = $bindable(),
 		app,
-		versions,
 		tailored,
 		profileMovedOn,
-		decisions,
-		gaps,
 		items,
 		wordings,
+		coverage,
+		creditedNotNamed,
 		jobWords,
 		lastRun,
 		sending,
@@ -34,25 +32,22 @@
 	}: Pick<
 		DocumentForJobData,
 		| 'app'
-		| 'versions'
 		| 'tailored'
 		| 'profileMovedOn'
-		| 'decisions'
-		| 'gaps'
 		| 'items'
 		| 'wordings'
+		| 'coverage'
+		| 'creditedNotNamed'
 		| 'jobWords'
 		| 'lastRun'
 		| 'anonymityHits'
 	> & {
 		choice: DocumentChoice;
-		/** Which view of the contents is showing; the card above decides when it changes by itself. */
-		contentsView: 'everything' | 'changes';
 		/** What is recorded as going out; null when nothing is. */
 		sending: SendingDocument | null;
 	} = $props();
 
-	const { docType, docLabel, nameOf, recordedLabel, choseTailored, pickerBase } = $derived(choice);
+	const { docType, docLabel, pickerBase } = $derived(choice);
 
 	let itemTotal = $derived(items.reduce((n, group) => n + group.rows.length, 0));
 	/** Counted against what actually prints: a row inside a hidden role does not. */
@@ -60,11 +55,19 @@
 		items.reduce((n, group) => n + (group.on ? group.rows.filter((r) => r.on).length : 0), 0)
 	);
 	/**
-	 * Decisions that change the document (see Decision.keptAsBase), and the
-	 * words it carries of its own.
+	 * The job's words for skills they have under another name, that this document
+	 * does not list yet. One already printed inside a longer name says so: a
+	 * keyword search finds "API" in "API design", a reader may not.
 	 */
-	let changeCount = $derived(decisions.filter((d) => !d.keptAsBase).length + jobWords.length);
-	let tailoredBaseName = $derived(tailored?.baseSlug ? nameOf(tailored.baseSlug) : '');
+	let suggestions = $derived.by(() => {
+		const key = (name: string) => name.trim().toLowerCase();
+		const added = new Set(jobWords.map((word) => key(word.name)));
+		const slug = tailored?.slug ?? app.cv_version_sent ?? '';
+		const carried = coverage[hiddenSkillsKey(docType, slug)]?.carried ?? {};
+		return creditedNotNamed
+			.filter((credit) => !added.has(key(credit.skill)))
+			.map((credit) => ({ ...credit, carriedBy: carried[key(credit.skill)] ?? null }));
+	});
 </script>
 
 <Card padding="lg">
@@ -73,85 +76,27 @@
 			<FontAwesomeIcon icon={faLayerGroup} class="h-3.5 w-3.5 text-[var(--dash-primary)]" />
 			What's on it
 		</h3>
-		{#if tailored}
-			<!-- Two answers about one document: what prints, and what was changed
-		     against the version it builds on. They were two lists, one above
-		     the other, and read as two things. -->
-			<div
-				role="tablist"
-				aria-label="What to list"
-				class="inline-flex overflow-hidden rounded-lg border border-[var(--dash-border)] text-xs"
-			>
-				<button
-					type="button"
-					role="tab"
-					aria-selected={contentsView === 'everything'}
-					onclick={() => (contentsView = 'everything')}
-					class="px-3 py-1.5 transition-colors {contentsView === 'everything'
-						? 'bg-[var(--dash-primary)]/10 font-medium text-[var(--dash-primary)]'
-						: 'text-[var(--dash-text-secondary)] hover:bg-[var(--dash-bg)]'}"
-				>
-					Everything <span class="text-[10px] opacity-80">{itemsShowing} of {itemTotal}</span>
-				</button>
-				<button
-					type="button"
-					role="tab"
-					aria-selected={contentsView === 'changes'}
-					onclick={() => (contentsView = 'changes')}
-					class="border-l border-[var(--dash-border)] px-3 py-1.5 transition-colors {contentsView ===
-					'changes'
-						? 'bg-[var(--dash-primary)]/10 font-medium text-[var(--dash-primary)]'
-						: 'text-[var(--dash-text-secondary)] hover:bg-[var(--dash-bg)]'}"
-				>
-					Changes <span class="text-[10px] opacity-80">{changeCount}</span>
-				</button>
-			</div>
-		{:else}
-			<span class="text-xs text-[var(--dash-text-secondary)]">
-				{itemsShowing} of {itemTotal} items print
-			</span>
-		{/if}
+		<span class="text-xs text-[var(--dash-text-secondary)]">
+			{itemsShowing} of {itemTotal} items print
+		</span>
 	</div>
 
-	<!-- Which document the switches below edit, said before the first one.
-     Everything else on this page is about the document being SENT; this
-     section is about the tailored version whether or not it is sent. -->
-	<p class="text-xs text-[var(--dash-text-secondary)]">
-		{#if tailored}
-			<span class="font-medium text-[var(--dash-text)]">{tailored.name}</span>, the {docLabel}
-			tailored for this job{#if !choseTailored}, which you aren't sending right now{/if}. Changes
-			here apply to this job only; your general versions and your profile stay as they are.
-		{:else}
-			<span class="font-medium text-[var(--dash-text)]">{recordedLabel}</span>. Changing anything
-			here makes a version of it just for this job, and {recordedLabel} itself stays as it is.
-		{/if}
-	</p>
+	<p class="text-xs text-[var(--dash-text-secondary)]">Changes here are for this job only.</p>
 
 	{#if tailored}
 		<TailoredActions
 			{tailored}
-			{versions}
 			{docType}
-			{changeCount}
 			{profileMovedOn}
+			{lastRun}
 			template={app.cv_template_sent}
 			locale={app.cv_locale_sent}
 		/>
 	{/if}
 
 	<div class="mt-4 border-t border-[var(--dash-border)] pt-4">
-		{#if tailored && contentsView === 'changes'}
-			<TailoredDetails
-				{tailored}
-				{decisions}
-				words={jobWords}
-				{gaps}
-				{docType}
-				baseName={tailoredBaseName}
-				{lastRun}
-			/>
-		{:else if items.length > 0}
-			<ItemPicker {items} {wordings} {docType} baseSlug={pickerBase} />
+		{#if items.length > 0}
+			<ItemPicker {items} {wordings} {suggestions} {docType} baseSlug={pickerBase} />
 		{:else}
 			<p class="text-xs text-[var(--dash-text-secondary)]">
 				Nothing on this {docLabel} to list yet.

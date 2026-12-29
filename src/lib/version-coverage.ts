@@ -21,17 +21,6 @@ export interface HiddenSkill {
 	 * report the gap rather than offer a button that appears to do nothing.
 	 */
 	liftable: boolean;
-	/**
-	 * A skill the document DOES print that carries this one's name as a whole
-	 * word — "SQL optimization" for "SQL", "AWS EC2" for "AWS". Null when
-	 * nothing does.
-	 *
-	 * Not a verdict, a fact. A keyword search for the required skill finds it
-	 * there already; a person skimming a skills list may not read it as the
-	 * same claim. Which of those two readers matters is per application, so the
-	 * skill stays offered and the caller says this alongside it.
-	 */
-	carriedBy: string | null;
 }
 
 /** What one candidate document does with the skills this job requires. */
@@ -46,9 +35,9 @@ export interface VersionCoverage {
 	hidden: HiddenSkill[];
 	/**
 	 * Required skills this document does not name but prints inside a longer
-	 * name, keyed by the lowercased requirement: "api" → "API design". The
-	 * same fact `HiddenSkill.carriedBy` states for a skill the profile holds,
-	 * for the ones it holds under no name of their own.
+	 * name, keyed by the lowercased requirement: "api" → "API design". Not a
+	 * verdict, a fact: a keyword search finds the word there already, and a
+	 * person skimming a skills list may not.
 	 */
 	carried: Record<string, string>;
 	/**

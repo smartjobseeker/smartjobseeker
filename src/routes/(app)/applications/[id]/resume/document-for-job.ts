@@ -5,7 +5,7 @@ import type { LeakHit } from '#lib/resume-anonymity.ts';
 import type { ItemGroup } from '#lib/tailoring.ts';
 import type { WordingState } from '#lib/field-variants.ts';
 import type { VersionCoverage } from '#lib/version-coverage.ts';
-import type { Decision, LastRun } from './types';
+import type { LastRun } from './types';
 
 export interface DocumentForJobProps {
 	app: {
@@ -24,8 +24,6 @@ export interface DocumentForJobProps {
 	tailored: { id: number; slug: string; name: string; baseSlug?: string | null } | null;
 	/** Whether the profile changed since a run last decided that version. */
 	profileMovedOn: boolean;
-	decisions: Decision[];
-	gaps: string[];
 	/** Everything the document being sent could print — see ItemPicker. */
 	items: ItemGroup[];
 	/** What it says for each field that can be worded more than one way — see JobWording. */
@@ -56,33 +54,13 @@ export interface DocumentForJobProps {
 		beforeSkillId: number | null;
 		group: string;
 	}[];
-	/** Every skill group on the profile, for where a word can go. */
-	skillGroups?: { id: number; name: string; skills: { id: number; name: string }[] }[];
-	/** Per document, the relevant things it leaves out. Keyed like `coverage`. */
-	exclusions: Record<
-		string,
-		Array<{ entityType: string; entityId: number; label: string; score: number }>
-	>;
 	/**
 	 * Per document, how many relevant bullets sit on roles it does not print —
 	 * the one thing a base still decides that varies between them. Keyed like
-	 * `coverage`, and absent for a document that strands nothing.
+	 * `coverage`, and absent for a document that strands nothing. Empty once a
+	 * version is tailored, when there is no base left to suggest.
 	 */
 	outOfReach: Record<string, number>;
-	/**
-	 * Per document, the roles it keeps off itself that hold work this job asks
-	 * about — the part of `outOfReach` that has a name and a fix.
-	 */
-	heldBackParents: Record<
-		string,
-		Array<{
-			entityType: string;
-			entityId: number;
-			label: string;
-			count: number;
-			reason: 'template' | 'profile';
-		}>
-	>;
 	/** What this profile sends when nobody names a version, per document type. */
 	defaultBase: { resume: string; cv: string } | undefined;
 	profileSlug: string | undefined;

@@ -117,7 +117,6 @@
 		<select
 			name="version_slug"
 			bind:value={choice.versionSlug}
-			onchange={() => (choice.touched = true)}
 			aria-label="Version to send"
 			class="flex-1 rounded-md border border-[var(--dash-border)] px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 		>

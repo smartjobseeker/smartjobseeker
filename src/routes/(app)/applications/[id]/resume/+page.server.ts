@@ -16,15 +16,10 @@ import { exportKey } from '#lib/utils/profile-doc-url.ts';
 import { getVersionCoverage } from '#lib/server/profile/hidden-required-skills.ts';
 import { specWarning } from '#lib/version-coverage.ts';
 import {
-	decisionsForVersion,
-	describeOverrides,
 	jobMatchRead,
-	relevantExclusionsByVersion,
-	versionItemStates,
-	type VersionReach
+	outOfReachByVersion,
+	versionItemStates
 } from '#lib/server/profile/tailor-version.ts';
-import { baseOnByItem, keptAsBase } from '#lib/tailoring.ts';
-import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 import { wordingStatesFor } from '#lib/server/profile/field-variants.ts';
 import { isAnonymousChain } from '#lib/server/profile/anonymity.ts';
 import { loadSkillWords, suggestPlace } from '#lib/server/profile/skill-words.ts';
@@ -213,22 +208,17 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 			}
 		: null;
 
-	// The annotated diff, and what selection cannot fix. Both only matter once a
-	// tailored version exists, so neither costs anything until then.
-	const [decisions, matchRead, reach] = await Promise.all([
-		tailored ? decisionsForVersion(tailored.id).then(describeOverrides) : Promise.resolve([]),
+	const [matchRead, outOfReach] = await Promise.all([
 		layoutData.application?.job?.id
-			? jobMatchRead(layoutData.selectedProfile.id, layoutData.application.job.id, {
-					explain: !!tailored
-				})
-			: Promise.resolve({ gaps: [], matched: [], details: null }),
-		// What each candidate document leaves out that speaks to this job, and
-		// what it puts beyond reach entirely — the measure the base suggestion
-		// ranks on. Free after the first view: item vectors and the job's own
-		// vector are cached.
-		isNaN(applicationId)
-			? Promise.resolve<VersionReach>({ exclusions: {}, outOfReach: {}, heldBackParents: {} })
-			: relevantExclusionsByVersion({
+			? jobMatchRead(layoutData.selectedProfile.id, layoutData.application.job.id)
+			: Promise.resolve({ matched: [], details: null }),
+		// What each version would put beyond a run's reach, the measure the base
+		// suggestion ranks on, so only wanted while there is nothing tailored yet.
+		// Free after the first view: item vectors and the job's own vector are
+		// cached.
+		isNaN(applicationId) || tailored
+			? Promise.resolve<Record<string, number>>({})
+			: outOfReachByVersion({
 					profileId: layoutData.selectedProfile.id,
 					applicationId,
 					versionSlugs: ['', ...usable.map((v) => v.slug)]
@@ -273,7 +263,7 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 			return { skill, from, ...suggestPlace(skill, from, skillGroups) };
 		});
 
-	/** The words this job's own version carries, for the strip and the review. */
+	/** The words this job's own version carries, which are not suggested again. */
 	const jobWords = tailored
 		? (await loadSkillWords(layoutData.selectedProfile.id, [tailored.id])).map((word) => ({
 				id: word.id,
@@ -303,10 +293,7 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 					profileId: layoutData.selectedProfile.id,
 					applicationId: isNaN(applicationId) ? null : applicationId,
 					docType: panelType,
-					versionSlug: panelSlug,
-					// What "the way it was" means for each row: the version the tailored
-					// one extends, or, with nothing tailored yet, the version itself.
-					baseSlug: tailored ? tailored.baseSlug : undefined
+					versionSlug: panelSlug
 				});
 
 	/**
@@ -325,24 +312,6 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 					tailored?.id ?? versionIdOf(panelSlug)
 				);
 
-	/**
-	 * Which of the applicant's own decisions put an item back the way the base has
-	 * it. Every toggle is recorded now, so that a regeneration leaves it alone,
-	 * and the review would otherwise list "you put this back" under what the
-	 * document gained.
-	 */
-	const baseOn = baseOnByItem(items);
-	// The same question for a wording: what the version this one builds on says.
-	// Asked only when a decision is about one, which most documents never have.
-	const baseWordings =
-		tailored && decisions.some((d) => d.entityType === OVERRIDE_ENTITIES.fieldVariant)
-			? new Set(
-					(await wordingStatesFor(layoutData.selectedProfile.id, versionIdOf(tailored.baseSlug)))
-						.map((w) => w.pickedId)
-						.filter((id): id is number => id !== null)
-				)
-			: undefined;
-
 	return {
 		versions: usable
 			.filter((v) => v.application_id === null)
@@ -352,18 +321,9 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 		tailored,
 		profileMovedOn,
 		coverage,
-		decisions: decisions.map((d) => ({ ...d, keptAsBase: keptAsBase(d, baseOn, baseWordings) })),
-		gaps: matchRead.gaps,
 		creditedNotNamed,
 		jobWords,
-		skillGroups: skillGroups.map(({ id, name, tech_skills: skills }) => ({
-			id,
-			name: name ?? 'Skills',
-			skills: skills.map((s) => ({ id: s.id, name: s.name ?? '' }))
-		})),
-		exclusions: reach.exclusions,
-		outOfReach: reach.outOfReach,
-		heldBackParents: reach.heldBackParents,
+		outOfReach,
 		defaultBase,
 		templates: templates.map((t) => ({ slug: t.slug, name: t.name })),
 		availableLocales,

@@ -4,6 +4,15 @@ import type { ItemGroup } from '#lib/tailoring.ts';
 import type { DocumentForJobProps } from './document-for-job';
 
 vi.mock('$app/forms', () => ({ enhance: () => ({ destroy: () => {} }) }));
+// The form for a word keeps itself in view, which jsdom cannot measure.
+vi.stubGlobal(
+	'ResizeObserver',
+	class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	}
+);
 
 const { default: DocumentForJob } = await import('./DocumentForJob.svelte');
 
@@ -33,15 +42,11 @@ function mount(over: Partial<DocumentForJobProps> = {}) {
 		],
 		tailored: null,
 		profileMovedOn: false,
-		decisions: [],
-		gaps: [],
 		items: [],
 		wordings: [],
 		coverage: {},
 		creditedNotNamed: [],
-		exclusions: {},
 		outOfReach: {},
-		heldBackParents: {},
 		defaultBase: { resume: 'backend', cv: '' },
 		profileSlug: 'alex',
 		hasJob: true,
@@ -166,5 +171,115 @@ describe('an application read without names', () => {
 			items: [EDUCATION]
 		});
 		expect(container.querySelector('#anonymous-check')?.textContent).toContain('prints your name');
+	});
+});
+
+describe('the contents', () => {
+	const sent = { cv_type_sent: 'resume', cv_version_sent: 'app-25' };
+	const SKILLS: ItemGroup = {
+		key: 'tech_skill_category:4',
+		section: 'skills',
+		entityType: 'tech_skill_category',
+		entityId: 4,
+		title: 'Backend',
+		subtitle: null,
+		on: true,
+		rows: [
+			{
+				entityType: 'tech_skill',
+				entityId: 40,
+				label: 'Sentry',
+				on: true,
+				reason: '',
+				source: 'base',
+				score: null
+			},
+			{
+				entityType: 'tech_skill',
+				entityId: 41,
+				label: 'Kafka',
+				on: false,
+				reason: '',
+				source: 'base',
+				score: null
+			}
+		]
+	};
+	const credit = (skill: string, from: string | null = null) => ({
+		skill,
+		from,
+		categoryId: 4,
+		anchorSkillId: from ? 40 : null
+	});
+
+	test('are one list, with nothing to switch between', () => {
+		mount({ tailored: TAILORED, app: sent, items: [SKILLS] });
+		expect(screen.queryAllByRole('tab')).toHaveLength(0);
+		expect(screen.getByText(/1 of 2 items print/)).toBeTruthy();
+		expect(screen.queryByRole('heading', { name: 'Check against the job' })).toBeNull();
+	});
+
+	test('offer the words of the job they have under another name', async () => {
+		const { container } = mount({
+			tailored: TAILORED,
+			app: sent,
+			items: [SKILLS],
+			creditedNotNamed: [credit('Monitoring', 'Sentry'), credit('Testing')]
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Add Monitoring' }));
+
+		const form = container.querySelector('form[action="?/addSkillWord"]');
+		const value = (name: string) =>
+			form?.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${name}"]`)?.value;
+		expect(value('name')).toBe('Monitoring');
+		expect(value('category_id')).toBe('4');
+		expect(form?.textContent).toContain('You have it as Sentry.');
+		// Only what prints is a place to put it next to.
+		expect(form?.textContent).not.toContain('Kafka');
+	});
+
+	test('do not offer a word that is already on it', () => {
+		mount({
+			tailored: TAILORED,
+			app: sent,
+			items: [SKILLS],
+			creditedNotNamed: [credit('Monitoring', 'Sentry'), credit('Testing')],
+			jobWords: [
+				{
+					id: 1,
+					name: 'monitoring',
+					reason: null,
+					categoryId: 4,
+					beforeSkillId: null,
+					group: 'Backend'
+				}
+			]
+		});
+		expect(screen.queryByRole('button', { name: 'Add Monitoring' })).toBeNull();
+		expect(screen.getByRole('button', { name: 'Add Testing' })).toBeTruthy();
+	});
+
+	test('regenerate on the version it was built on, without asking which', () => {
+		const { container } = mount({ tailored: TAILORED, app: sent, items: [SKILLS] });
+		const form = container.querySelector('form[action="?/tailorVersion"]');
+		expect(form?.querySelector('select')).toBeNull();
+		expect(form?.querySelector<HTMLInputElement>('[name="base_slug"]')?.value).toBe('backend');
+	});
+
+	test('say when the last run fell short, and nothing when it did not', () => {
+		const run = { ranker: 'semantic', targetPages: 2, pages: 2 };
+		const { unmount } = mount({ tailored: TAILORED, app: sent, items: [SKILLS], lastRun: run });
+		expect(screen.queryByText(/pages\. Fitting/)).toBeNull();
+		expect(screen.queryByText(/rougher than usual/)).toBeNull();
+		unmount();
+
+		mount({
+			tailored: TAILORED,
+			app: sent,
+			items: [SKILLS],
+			lastRun: { ...run, ranker: 'lexical', pages: 3 }
+		});
+		expect(screen.getByText(/This is 3 pages\. Fitting it on 2/)).toBeTruthy();
+		expect(screen.getByText(/rougher than usual/)).toBeTruthy();
 	});
 });

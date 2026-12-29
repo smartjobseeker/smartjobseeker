@@ -8,20 +8,17 @@ import { and, eq, or } from 'drizzle-orm';
 import {
 	applications,
 	profile_version_extensions,
-	profile_version_overrides,
 	profile_versions
 } from '#lib/server/db/schema.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import {
 	addSkillWordForApplication,
-	includeInTailoredVersion,
 	promoteToLibrary,
 	removeSkillWordForApplication,
 	retagVersionSlug,
 	setItemStateForApplication,
 	setWordingForApplication,
-	tailorVersionForApplication,
-	undoDecision
+	tailorVersionForApplication
 } from '#lib/server/profile/tailor-version.ts';
 import { isOverrideEntity } from '#lib/version-overrides.ts';
 import { isVariantEntity } from '#lib/field-variants.ts';
@@ -95,76 +92,6 @@ export const tailoringActions = {
 	},
 
 	/**
-	 * Take back one decision, durably. Tailoring's decisions become the
-	 * applicant's own reversal, so the next regeneration can't make the same call
-	 * again; the applicant's own decisions are simply deleted. See undoDecision.
-	 */
-	rejectDecision: async ({ request, locals, cookies, params }) => {
-		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
-
-		const appId = parseInt(params.id);
-		const formData = await request.formData();
-		const decisionId = parseInt((formData.get('decision_id') as string) || '');
-		if (isNaN(decisionId) || isNaN(appId)) return fail(400, { error: 'Invalid decision' });
-
-		try {
-			const { versionSlug } = await undoDecision({
-				profileId,
-				applicationId: appId,
-				decisionId
-			});
-			refreshPdfs(profileId, appId, versionSlug);
-			return { success: true };
-		} catch (error) {
-			return fail(404, {
-				error: error instanceof Error ? error.message : 'Could not undo that change.'
-			});
-		}
-	},
-
-	/**
-	 * Keep one decision through future regenerations by marking it the
-	 * applicant's own — `source` is what stops a rerun undoing a judgement
-	 * somebody made by hand.
-	 */
-	keepDecision: async ({ request, locals, cookies, params }) => {
-		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
-
-		const appId = parseInt(params.id);
-		const formData = await request.formData();
-		const decisionId = parseInt((formData.get('decision_id') as string) || '');
-		if (isNaN(decisionId) || isNaN(appId)) return fail(400, { error: 'Invalid decision' });
-
-		const version = await db.query.profile_versions.findFirst({
-			where: and(
-				eq(profile_versions.profile_id, profileId),
-				eq(profile_versions.application_id, appId)
-			),
-			columns: { id: true, slug: true }
-		});
-		if (!version) return fail(404, { error: 'No tailored version for this application' });
-
-		await db
-			.update(profile_version_overrides)
-			.set({ source: 'user', date_updated: new Date() })
-			.where(
-				and(
-					eq(profile_version_overrides.id, decisionId),
-					eq(profile_version_overrides.version_id, version.id)
-				)
-			);
-		return { success: true };
-	},
-
-	/**
 	 * Keep this version: move it into the library, decisions and all.
 	 *
 	 * The applicant is saying the selection made for one job is a document worth
@@ -198,52 +125,12 @@ export const tailoringActions = {
 		}
 	},
 
-	/**
-	 * Put one item back on the tailored version for this job.
-	 *
-	 * Recorded as the applicant's own decision, not the generator's, so a later
-	 * regeneration leaves it alone — asking for something back and having the
-	 * next run drop it again would make the control worthless.
-	 */
-	includeInTailored: async ({ request, locals, cookies, params }) => {
-		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
-
-		const appId = parseInt(params.id);
-		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
-
-		const formData = await request.formData();
-		const entityType = (formData.get('entity_type') as string) || '';
-		const entityId = parseInt((formData.get('entity_id') as string) || '');
-		if (!isOverrideEntity(entityType) || isNaN(entityId)) {
-			return fail(400, { error: 'Invalid item' });
-		}
-
-		try {
-			const { versionSlug } = await includeInTailoredVersion({
-				profileId,
-				applicationId: appId,
-				entityType,
-				entityId
-			});
-			refreshPdfs(profileId, appId, versionSlug);
-			return { success: true };
-		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Could not put that back.';
-			return fail(message.startsWith('No tailored version') ? 404 : 400, { error: message });
-		}
-	},
-
 	/** Throw the tailored version away; its decisions cascade with it. */
 	/**
 	 * Show or hide one item on this job's document.
 	 *
-	 * Generalises includeInTailored, which could only ever add and only ever to a
-	 * version that already existed. This one also creates that version, which is
-	 * what makes the panel work on a library version: editing what a document
+	 * Creates that version when there is none, which is what makes the panel work
+	 * on a library version: editing what a document
 	 * shows for one job IS tailoring it, and the first toggle is as good a moment
 	 * to say so as any.
 	 */
@@ -370,8 +257,8 @@ export const tailoringActions = {
 	},
 
 	/**
-	 * Put the job's own word for a skill on this job's version: the credited
-	 * strip's add. It used to add a profile skill, which duplicated one the
+	 * Put the job's own word for a skill on this job's version: the suggestions
+	 * under Skills. It used to add a profile skill, which duplicated one the
 	 * applicant already had and printed on every document. Creates the version
 	 * the way a toggle does, and records it as the document going out when it
 	 * does, for the same reason.

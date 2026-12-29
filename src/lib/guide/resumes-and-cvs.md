@@ -38,12 +38,15 @@ contact details it prints, and whether it's the one behind your public link
 On an application's **Resume** tab, the **Document for this job** card can
 build a version aimed at that posting. It picks what to **show** from your profile: which
 achievements, which projects, which of the skills the job asks for. **It never
-rewrites your words.** It tells you how much of what the job asks for each
-version would print, and lists what it held back so you can put it back in one
-click. **Keep as a general version** saves it with the others, to send to more
-jobs. To skip tailoring, press **Use a general version**. Once a job has a
-tailored version, that is the one it uses: **Format** sets its template and
-language, and deleting it lets you use a general version again.
+rewrites your words.** **What's on it** lists everything your profile holds, with
+what's on the document ticked: tick or untick anything, for this job only. Under
+its skills are words the job uses for something you have under another name, like
+"Monitoring" when you list Sentry. Click one to add it.
+
+**Keep as a general version** saves it with the others, to send to more jobs. To
+skip tailoring, press **Use a general version**. Once a job has a tailored
+version, that is the one it uses: **Format** sets its template and language, and
+deleting it lets you use a general version again.
 
 A **resume** is cut to one or two pages, in the language you send it in, so the
 lines that say least to this job go. A **CV** has no page limit: it keeps
@@ -51,8 +54,7 @@ everything the version it's based on shows, leads with what fits the job, and
 adds lines from your other versions that do.
 
 Record which document you sent: months later you can see what the interviewer
-read, and the page warns you when a document leaves out something the job asks
-for.
+read.
 
 ## Your complete profile
 

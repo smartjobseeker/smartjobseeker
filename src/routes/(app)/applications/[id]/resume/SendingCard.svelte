@@ -82,7 +82,6 @@
 					type="button"
 					onclick={() => {
 						choice.docType = opt.value;
-						choice.touched = true;
 					}}
 					class="px-3 py-1.5 text-sm transition-colors {docType === opt.value
 						? 'bg-[var(--dash-primary)]/10 font-medium text-[var(--dash-primary)]'

@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faCheck, faCircleNotch, faPen, faPlus } from '@fortawesome/free-solid-svg-icons';
+	import { faCircleNotch, faPlus } from '@fortawesome/free-solid-svg-icons';
 	import { clickOutside, keepInView } from '#lib/actions/popover.ts';
 	import type { DocType } from '#lib/utils/profile-doc-url.ts';
 
 	/**
-	 * A word this job's match credits through a related skill, and the one-step
-	 * way to put it on this job's document, or to move it once it is there.
+	 * A word this job asks for that they have under another name, and the way to
+	 * put it on this job's document. Once there it is a chip among its group's
+	 * skills, taken off where it stands (ItemPicker).
 	 *
 	 * It used to add a skill to the profile. The match had credited the word
 	 * through something the profile already holds, so every one of those was a
@@ -21,9 +22,7 @@
 	 * one. Appending was the first version, and it put "Monitoring" at the far
 	 * end of a group that holds Sentry.
 	 *
-	 * With `word` it is the same form for a word already added: Save moves it,
-	 * and "Take it off" removes it. The host page must expose `addSkillWord` and
-	 * `removeSkillWord`.
+	 * The host page must expose `addSkillWord`.
 	 */
 	let {
 		skill,
@@ -31,7 +30,7 @@
 		groups,
 		suggested = null,
 		anchor = null,
-		word = null,
+		carriedBy = null,
 		docType,
 		baseSlug
 	}: {
@@ -45,8 +44,8 @@
 		suggested?: number | null;
 		/** The skill it relates to, which it opens placed right after. */
 		anchor?: number | null;
-		/** The word as this job's version already holds it; absent when adding. */
-		word?: { id: number; categoryId: number; beforeSkillId: number | null } | null;
+		/** A skill already on the document whose name contains the word. */
+		carriedBy?: string | null;
 		docType: DocType;
 		/** What to build on, if this add is what creates the tailored version. */
 		baseSlug: string;
@@ -84,11 +83,6 @@
 
 	/** Right after the skill it relates to, when that skill is in this group. */
 	function placeIn(id: string): string {
-		if (word && String(word.categoryId) === id && word.beforeSkillId !== null) {
-			const held = String(word.beforeSkillId);
-			if (skillsIn(id).some((s) => String(s.id) === held)) return held;
-		}
-		if (word && String(word.categoryId) === id) return '';
 		const skills = skillsIn(id);
 		const at = skills.findIndex((s) => s.id === anchor);
 		return at === -1 ? '' : String(skills[at + 1]?.id ?? '');
@@ -99,45 +93,31 @@
 		if (!open) return;
 		error = null;
 		const home = groups.find((g) => g.skills.some((s) => s.id === anchor))?.id;
-		const start = word?.categoryId ?? home ?? suggested;
+		const start = home ?? suggested;
 		categoryId = String(groups.find((g) => g.id === start)?.id ?? groups[0]?.id ?? '');
 		beforeId = placeIn(categoryId);
 	}
 
+	/** Why it is offered, as far as anything is known about it. */
 	let credit = $derived(
-		from
-			? `Your match credits it through ${from}.`
-			: 'Your match infers it from your profile as a whole, not from one skill.'
+		[from ? `You have it as ${from}.` : '', carriedBy ? `“${carriedBy}” already contains it.` : '']
+			.filter(Boolean)
+			.join(' ')
 	);
 </script>
 
 <span class="relative inline-block">
-	{#if word}
-		<!-- On the document already: its own colour, and a pen rather than a plus. -->
-		<button
-			type="button"
-			onclick={toggle}
-			title="On this job's {docLabel}. Click to move it or take it off"
-			class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--dash-success)]/40 bg-[var(--dash-success-light)] px-2 py-0.5 align-middle text-xs text-[var(--dash-success)] transition-colors hover:border-[var(--dash-success)]"
-		>
-			<FontAwesomeIcon icon={faCheck} class="h-2.5 w-2.5" />
-			{skill}
-			<FontAwesomeIcon icon={faPen} class="h-2 w-2 opacity-60" />
-		</button>
-	{:else}
-		<button
-			type="button"
-			onclick={toggle}
-			title={from
-				? `Credited through ${from}. Click to put the word on this job's ${docLabel}`
-				: `Credited by this match. Click to put the word on this job's ${docLabel}`}
-			class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-[var(--dash-success)]/40 bg-[var(--dash-success-light)]/50 px-3 py-1 align-middle text-sm text-[var(--dash-success)]"
-		>
-			<FontAwesomeIcon icon={faCheck} class="h-3 w-3" />
-			{skill}
-			<FontAwesomeIcon icon={faPlus} class="h-2.5 w-2.5 opacity-60" />
-		</button>
-	{/if}
+	<button
+		type="button"
+		onclick={toggle}
+		aria-expanded={open}
+		aria-label="Add {skill}"
+		title={credit || `Add ${skill} to this job's ${docLabel}`}
+		class="inline-flex cursor-pointer items-center gap-1 rounded border border-dashed border-[var(--dash-border)] px-1.5 py-0.5 text-[10px] text-[var(--dash-text-secondary)] transition-colors hover:border-[var(--dash-primary)]/60 hover:text-[var(--dash-primary)]"
+	>
+		<FontAwesomeIcon icon={faPlus} class="h-2 w-2" />
+		{skill}
+	</button>
 
 	{#if open}
 		<!-- Mobile backdrop -->
@@ -166,14 +146,13 @@
 			<input type="hidden" name="name" value={skill} />
 			<input type="hidden" name="doc_type" value={docType} />
 			<input type="hidden" name="base_slug" value={baseSlug} />
-			{#if word}
-				<input type="hidden" name="word_id" value={word.id} />
-			{/if}
 
 			<p class="text-sm font-medium text-[var(--dash-text)]">
-				{#if word}“{skill}” on this job's {docLabel}{:else}Add “{skill}” to this job's {docLabel}{/if}
+				Add “{skill}” to this job's {docLabel}
 			</p>
-			<p class="text-[10px] leading-snug text-[var(--dash-text-muted)]">{credit}</p>
+			{#if credit}
+				<p class="text-[10px] leading-snug text-[var(--dash-text-muted)]">{credit}</p>
+			{/if}
 
 			{#if groups.length > 0}
 				<div>
@@ -219,29 +198,11 @@
 				</p>
 			{/if}
 
-			{#if !word}
-				<p class="text-[10px] leading-snug text-[var(--dash-text-muted)]">
-					Only on the version tailored for this job. Your profile and your other documents stay as
-					they are.
-				</p>
-			{/if}
-
 			{#if error}
 				<p class="text-[10px] text-[var(--dash-error)]">{error}</p>
 			{/if}
 
 			<div class="flex items-center justify-end gap-1.5 pt-1">
-				{#if word}
-					<!-- The same form, sent to the other action: it carries word_id. -->
-					<button
-						type="submit"
-						formaction="?/removeSkillWord"
-						disabled={saving}
-						class="mr-auto cursor-pointer text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-error)] hover:underline disabled:opacity-70"
-					>
-						Take it off
-					</button>
-				{/if}
 				<button
 					type="button"
 					onclick={() => (open = false)}
@@ -257,7 +218,7 @@
 					{#if saving}
 						<FontAwesomeIcon icon={faCircleNotch} spin class="h-3 w-3" />
 					{/if}
-					{word ? 'Save' : 'Add'}
+					Add
 				</button>
 			</div>
 		</form>

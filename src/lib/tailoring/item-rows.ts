@@ -1,14 +1,13 @@
 /**
  * The rows of the resume tab, where the choices are shown and undone.
  */
-import { OVERRIDE_ENTITIES, type OverrideAction } from '#lib/version-overrides.ts';
 
 /**
  * One item as the editing panel reads it: what it is, whether the document
  * prints it, and who decided that.
  *
- * The diff answers "what did tailoring change"; these answer "what is on it",
- * which is what you need to change something tailoring never decided about.
+ * It covers what a run never decided about too, since this is the only place
+ * to change that for one job.
  */
 export interface ItemRow {
 	entityType: string;
@@ -16,12 +15,6 @@ export interface ItemRow {
 	label: string;
 	/** Whether this document prints it. */
 	on: boolean;
-	/**
-	 * Whether the version this document builds on prints it: what "back the way
-	 * it was" means for this item. Absent when that version can't be resolved,
-	 * which is different from "it doesn't print there".
-	 */
-	baseOn?: boolean;
 	/** Why it is in that state, in terms the applicant can act on. */
 	reason: string;
 	/** Who put it there: the version's own tags, this feature, or the applicant. */
@@ -50,8 +43,6 @@ export interface ItemGroup {
 	subtitle: string | null;
 	/** Whether the section itself prints. A section that doesn't takes its rows with it. */
 	on: boolean;
-	/** Whether the base prints the group itself. See ItemRow.baseOn. */
-	baseOn?: boolean;
 	/**
 	 * Said instead of letting the switches imply something false, like side
 	 * projects on a template that has no projects section.
@@ -85,82 +76,4 @@ export interface SkillWordRow {
 	inherited: boolean;
 	/** The skill it prints in front of; null is the end of its group. */
 	beforeSkillId: number | null;
-}
-
-/**
- * What taking back one of tailoring's decisions leaves behind, recorded as the
- * applicant's own decision so the next regeneration can't make it again.
- *
- * Not always the opposite action. A "moved up" row is an include carrying a
- * position, and taking it back means "leave it where I had it", not "hide it":
- * the include stays and the position goes. A skill's position is where a
- * surfaced skill slots in beside its relatives, not a promotion, so taking one
- * back hides it again. And a wording pick taken back is an exclude on the pick:
- * the field then says what the version this one builds on says, which is the
- * profile's own value unless that version picked a wording itself.
- */
-export function undoneDecision(row: { entity_type: string; action: string; sort: number | null }): {
-	action: OverrideAction;
-	reason: string;
-} {
-	if (row.entity_type === OVERRIDE_ENTITIES.fieldVariant) {
-		return { action: 'exclude', reason: 'you took this wording back off' };
-	}
-	if (row.action === 'exclude') return { action: 'include', reason: 'you put this back' };
-	if (row.sort !== null && row.entity_type !== OVERRIDE_ENTITIES.skill) {
-		return { action: 'include', reason: 'you kept your own order' };
-	}
-	return { action: 'exclude', reason: 'you took this back off' };
-}
-
-/** What the base prints, per item and per group, keyed like an override row. */
-export function baseOnByItem(groups: ItemGroup[]): Map<string, boolean> {
-	const index = new Map<string, boolean>();
-	for (const group of groups) {
-		if (group.entityType && group.entityId !== null && group.baseOn !== undefined) {
-			index.set(`${group.entityType}:${group.entityId}`, group.baseOn);
-		}
-		for (const row of group.rows) {
-			if (row.baseOn !== undefined) index.set(`${row.entityType}:${row.entityId}`, row.baseOn);
-		}
-	}
-	return index;
-}
-
-/**
- * Whether a decision leaves its item exactly the way the base version has it.
- *
- * Only the applicant writes these: a toggle or an undo that puts something back.
- * They are decisions, because a regeneration has to leave them alone, but they
- * are not changes, and a review listing them under "Now showing" would claim
- * the document gained something it always had. An item the panel doesn't list
- * has no known base, so its row counts as a change, as every row did before.
- */
-export function keptAsBase(
-	decision: {
-		entityType: string;
-		entityId: number;
-		action: string;
-		sort: number | null;
-		source: string;
-	},
-	baseOn: Map<string, boolean>,
-	/**
-	 * The wordings the base prints, by variant id: the picks this version would
-	 * inherit. Left out, the base is taken to pick none, which is true of every
-	 * version that builds on nothing.
-	 */
-	baseWordings?: Set<number>
-): boolean {
-	if (decision.source !== 'user') return false;
-	// A wording agrees with the base when it leaves the field saying what the
-	// base says: picking the one the base picks, or taking back off one the base
-	// does not pick. Taking off the base's own pick is a change — this document
-	// then says the profile's value where the base says something else.
-	if (decision.entityType === OVERRIDE_ENTITIES.fieldVariant) {
-		return (decision.action === 'include') === (baseWordings?.has(decision.entityId) ?? false);
-	}
-	if (decision.sort !== null) return false;
-	const base = baseOn.get(`${decision.entityType}:${decision.entityId}`);
-	return base !== undefined && base === (decision.action === 'include');
 }

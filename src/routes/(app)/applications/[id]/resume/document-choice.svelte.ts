@@ -17,9 +17,7 @@ export function documentChoice(
 	props: () => Pick<
 		DocumentForJobData,
 		'app' | 'versions' | 'tailored' | 'defaultBase' | 'hasJob' | 'pdfKeys'
-	>,
-	/** Runs once the record is cleared. */
-	onCleared: () => void
+	>
 ) {
 	const { app, versions, tailored, defaultBase, hasJob, pdfKeys } = $derived(props());
 
@@ -82,8 +80,6 @@ export function documentChoice(
 				? initialVersionSlug()
 				: versionSlug
 	);
-	/** Whether the picker has been touched this visit — see `describing`. */
-	let touched = $state(false);
 
 	/**
 	 * Which template and which language the document goes out in.
@@ -144,20 +140,14 @@ export function documentChoice(
 			: `the plain ${app.cv_type_sent === 'cv' ? 'CV' : 'resume'}`
 	);
 
-	/**
-	 * Back to nothing recorded. The local picker has to be reset with it:
-	 * `touched` is component state, so a card that had been clicked would keep
-	 * describing a document against a record that no longer exists.
-	 */
+	/** Back to nothing recorded, and the picker back to where it opens. */
 	function handleClear() {
 		return async ({ update }: { update: () => Promise<void> }) => {
 			await update();
 			versionSlug = initialVersionSlug();
 			templateSlug = DEFAULT_TEMPLATE_ID;
 			localeCode = BASE_LOCALE;
-			touched = false;
 			picking = false;
-			onCleared();
 		};
 	}
 
@@ -261,12 +251,6 @@ export function documentChoice(
 		},
 		set versionSlug(value: string) {
 			versionSlug = value;
-		},
-		get touched() {
-			return touched;
-		},
-		set touched(value: boolean) {
-			touched = value;
 		},
 		get templateSlug() {
 			return templateSlug;

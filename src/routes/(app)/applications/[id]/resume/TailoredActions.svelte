@@ -8,33 +8,31 @@
 		faTrash
 	} from '@fortawesome/free-solid-svg-icons';
 	import type { DocType } from '#lib/utils/profile-doc-url.ts';
+	import type { LastRun } from './types';
 
 	/**
 	 * What can be done to the tailored version as a whole: build it again, keep
 	 * it as one of your own, or throw it away.
 	 *
-	 * Its own row above both views of the contents, because none of the three is
-	 * about one item, and each used to sit somewhere different: Delete beside the
-	 * send record when that record named the version and in the diff's header
-	 * when it didn't, Regenerate at the bottom of the diff.
+	 * Its own row above the contents, because none of the three is about one item.
+	 *
+	 * Which version it was built on is not asked again here: every eligible item
+	 * competes whatever the base, so for most jobs another one changes nothing.
+	 * It is chosen before tailoring, and a regeneration keeps it.
 	 *
 	 * The host page must expose `tailorVersion`, `promoteTailored` and
 	 * `discardTailored`.
 	 */
 	let {
 		tailored,
-		versions,
 		docType,
-		changeCount,
 		profileMovedOn = false,
+		lastRun = null,
 		template = null,
 		locale = null
 	}: {
 		tailored: { name: string; baseSlug?: string | null };
-		versions: { slug: string; name: string }[];
 		docType: DocType;
-		/** How many changes deleting it throws away. */
-		changeCount: number;
 		/**
 		 * Whether the profile changed since a run last decided this document.
 		 *
@@ -44,6 +42,8 @@
 		 * the button that fixes it is right beside it.
 		 */
 		profileMovedOn?: boolean;
+		/** The run that just finished, when one did; said only when it fell short. */
+		lastRun?: LastRun | null;
 		/**
 		 * The presentation this application records, in storage form (null is the
 		 * built-in template / base English), carried back into a regeneration.
@@ -52,11 +52,6 @@
 		locale?: string | null;
 	} = $props();
 
-	// Follows the version's real base until the applicant overrides it — a plain
-	// $state(...) would freeze whatever the first render saw and then ignore a
-	// rebase after the page invalidates.
-	let chosenBase = $state<string | null>(null);
-	let baseSlug = $derived(chosenBase ?? tailored.baseSlug ?? '');
 	let working = $state(false);
 	/**
 	 * Deleting destroys a generated version and every decision on it, and the
@@ -77,6 +72,18 @@
 <!-- Above the contents rather than under them: Delete sat a screen and a half
      down once before, where nobody found it. -->
 <div class="mt-3">
+	{#if lastRun?.ranker === 'lexical'}
+		<!-- The embedding service being unreachable produced a visibly worse
+		     document with nothing anywhere to say why. -->
+		<p class="mb-2 text-xs text-amber-600">
+			Tailoring didn't fully work this time, so this is rougher than usual. Regenerate to try again.
+		</p>
+	{/if}
+	{#if lastRun?.pages && lastRun.targetPages !== null && lastRun.pages > lastRun.targetPages}
+		<p class="mb-2 text-xs text-[var(--dash-text-secondary)]">
+			This is {lastRun.pages} pages. Fitting it on {lastRun.targetPages} would have cut too much.
+		</p>
+	{/if}
 	{#if profileMovedOn}
 		<p class="mb-2 text-[10px] text-[var(--dash-text-secondary)]">
 			Your profile changed since this was built. New items already show, but the choices here don't
@@ -103,24 +110,7 @@
 			     form of both defaults, which is what the action expects. -->
 			<input type="hidden" name="template" value={template ?? ''} />
 			<input type="hidden" name="locale" value={locale ?? ''} />
-			<!-- The base is re-offered here, not frozen at creation: regenerating
-			     against a different version of your own is the main reason to
-			     regenerate at all, and the action moves the extension to match. -->
-			<label for="tailor-rebase-slug" class="text-[10px] text-[var(--dash-text-secondary)]">
-				Built on
-			</label>
-			<select
-				id="tailor-rebase-slug"
-				name="base_slug"
-				value={baseSlug}
-				onchange={(e) => (chosenBase = e.currentTarget.value)}
-				class="rounded-md border border-[var(--dash-border)] px-2 py-1 text-xs focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-			>
-				<option value="">Your plain {docType === 'cv' ? 'CV' : 'resume'}</option>
-				{#each versions as v (v.slug)}
-					<option value={v.slug}>{v.name}</option>
-				{/each}
-			</select>
+			<input type="hidden" name="base_slug" value={tailored.baseSlug ?? ''} />
 			<button
 				type="submit"
 				disabled={working}
@@ -162,9 +152,7 @@
 			class="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--dash-error)]/30 bg-[var(--dash-error)]/5 p-3"
 		>
 			<p class="flex-1 text-xs text-[var(--dash-text)]">
-				Delete this version and its {changeCount}
-				{changeCount === 1 ? 'change' : 'changes'}? You can then use a general version, or tailor
-				again.
+				Delete this version? You can then use a general version, or tailor again.
 			</p>
 			<form
 				method="POST"

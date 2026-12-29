@@ -61,27 +61,15 @@ export {
 	reviewedSelection
 } from './tailor-version/review';
 export { markCoverage } from './tailor-version/coverage';
-export {
-	jobMatchRead,
-	decisionsForVersion,
-	type DescribedDecision,
-	describeOverrides
-} from './tailor-version/decisions';
+export { jobMatchRead } from './tailor-version/decisions';
 export { promoteToLibrary } from './tailor-version/library';
-export {
-	type ExcludedItem,
-	type HeldBackParent,
-	type VersionReach,
-	relevantExclusionsByVersion
-} from './tailor-version/reach';
+export { outOfReachByVersion } from './tailor-version/reach';
 export { versionItemStates } from './tailor-version/item-states';
 export {
 	setItemStateForApplication,
 	setWordingForApplication,
 	addSkillWordForApplication,
-	removeSkillWordForApplication,
-	includeInTailoredVersion,
-	undoDecision
+	removeSkillWordForApplication
 } from './tailor-version/edits';
 
 export interface TailorResult {

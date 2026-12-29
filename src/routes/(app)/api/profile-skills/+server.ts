@@ -186,10 +186,7 @@ export const PATCH: RequestHandler = async ({ request, locals, cookies }) => {
 
 	// Naming a version that doesn't exist would persist a tag no document ever
 	// activates — silently, and looking for all the world like it had worked.
-	const named = [
-		...(body.show_on && body.show_on !== SHOW_ON_ALL ? [body.show_on] : []),
-		...(body.versions ?? [])
-	];
+	const named = body.versions ?? [];
 	if (named.length > 0) {
 		const known = await db.query.profile_versions.findMany({
 			where: eq(profile_versions.profile_id, profileId),
@@ -203,10 +200,10 @@ export const PATCH: RequestHandler = async ({ request, locals, cookies }) => {
 	}
 
 	if (body.base_templates !== undefined) {
-		// The whole Show-on set, stated. First because it is the least ambiguous
-		// of the three: the others each settle visibility from a partial
-		// instruction, so a request carrying both would have to pick, and this is
-		// the one that said exactly where the skill goes.
+		// The whole Show-on set, stated. First because it is the less ambiguous
+		// of the two: the other settles visibility from a partial instruction, so a
+		// request carrying both would have to pick, and this is the one that said
+		// exactly where the skill goes.
 		//
 		// Applied to the STORED tags, which is what keeps a version tag the caller
 		// has not confirmed yet out of the write: `setBaseTemplates` rewrites the
@@ -217,9 +214,6 @@ export const PATCH: RequestHandler = async ({ request, locals, cookies }) => {
 			return json({ error: `Unknown template "${unknown}"` }, { status: 400 });
 		}
 		updates.tags = nullIfEmpty(setBaseTemplates(current, body.base_templates));
-	} else if (body.show_on != null) {
-		// The lift shorthand, which settles visibility on its own.
-		updates.tags = nullIfEmpty(tagsForShowOn(current, body.show_on));
 	} else if (body.profile_only !== undefined || body.versions !== undefined) {
 		let tags = current;
 		if (body.profile_only === false) {
