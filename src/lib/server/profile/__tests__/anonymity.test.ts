@@ -201,6 +201,23 @@ describe('identityOf — profiles on any site', () => {
 		}
 	});
 
+	it('knows a handle with accents, typed or encoded', () => {
+		const identity = identityOf({
+			other_profiles: [{ name: 'Site', url: 'https://social.example/@zoë-morgan' }],
+			linkedin_profile: 'https://www.linkedin.com/in/rené-morgan'
+		});
+		for (const link of [
+			'https://social.example/@zoë-morgan/1',
+			'social.example/zoë-morgan',
+			'https://social.example/@zo%C3%AB-morgan/1',
+			'https://www.linkedin.com/in/rené-morgan/details',
+			'https://www.linkedin.com/in/ren%C3%A9-morgan'
+		]) {
+			expect(leadsToApplicant(link, identity), link).toBe(true);
+		}
+		expect(leadsToApplicant('https://social.example/@someone', identity)).toBe(false);
+	});
+
 	it('uses the host of a profile that has a domain to itself', () => {
 		expect(marks('https://alexmorgan.blog.example/')).toEqual(['alexmorgan.blog.example']);
 	});

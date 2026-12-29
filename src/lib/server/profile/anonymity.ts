@@ -293,8 +293,16 @@ export function isOwnBusiness(employer: unknown, identity: Identity): boolean {
 
 /** Whether a link leads to the applicant: it carries one of their handles or their own host. */
 export function leadsToApplicant(url: unknown, identity: Identity): boolean {
-	const link = text(url)?.toLowerCase();
-	return !!link && identity.linkMarks.some((mark) => link.includes(mark));
+	const typed = text(url);
+	if (!typed) return false;
+	const links = [typed, encodedLink(typed)].map((link) => link.toLowerCase());
+	return identity.linkMarks.some((mark) => links.some((link) => link.includes(mark)));
+}
+
+/** A link as the marks are written, which come out of `URL`: `é` is `%C3%A9` there. */
+function encodedLink(link: string): string {
+	const address = /^[a-z][a-z0-9+.-]*:/i.test(link) ? link : `https://${link}`;
+	return URL.canParse(address) ? new URL(address).href : link;
 }
 
 /**
