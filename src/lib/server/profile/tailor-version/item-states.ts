@@ -270,7 +270,7 @@ export async function versionItemStates(opts: {
 	for (const role of profile.work_experiences ?? []) {
 		const title = [role.position, role.name].filter(Boolean).join(' at ') || `role ${role.id}`;
 		const rows = (byParent.get(role.id) ?? []).map((c) => describe(c, title));
-		if (rows.length === 0 && printed.roles.has(role.id)) continue;
+		// One with nothing under it too: the role itself is what gets switched.
 		groups.push({
 			key: `${OVERRIDE_ENTITIES.workExperience}:${role.id}`,
 			section: 'experience',

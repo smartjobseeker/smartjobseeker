@@ -317,9 +317,9 @@ describe('versionItemStates', () => {
 		});
 	});
 
-	// A role with nothing under it cannot be read off its bullets, and turning it
-	// on is the whole reason to look at the panel.
-	it('lists an empty role only when it is the thing that is off', async () => {
+	// The role itself is what gets switched. Left out while it printed, one
+	// could be shown on the page and not hidden again.
+	it('lists a role with nothing under it, whether it prints or not', async () => {
 		const empty = profileFixture({
 			work_experiences: [role(1, 'Engineer', [], { tags: ['!resume'] }), role(2, 'Advisor', [])],
 			profile_versions: [version(3, 'v1')]
@@ -327,8 +327,10 @@ describe('versionItemStates', () => {
 
 		const groups = await states(empty);
 
-		expect(groups.map((g) => g.entityId)).toEqual([1]);
-		expect(groups[0].on).toBe(false);
+		expect(groups.map((g) => [g.entityId, g.on])).toEqual([
+			[1, false],
+			[2, true]
+		]);
 	});
 
 	it('gives the side projects a group of their own', async () => {
