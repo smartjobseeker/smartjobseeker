@@ -14,6 +14,7 @@ import {
 	type FieldToTranslate
 } from '#lib/server/profile/auto-translate.ts';
 import { CreditHoldError } from '#lib/server/llm/credit-hold.ts';
+import { withoutQuotedAnswer } from '#lib/server/monitoring/quoted-answers.ts';
 import { requireCredits } from '#lib/server/billing/require-credits.ts';
 import { BASE_LOCALE, isKnownLocale, translationKey } from '#lib/resume-translations.ts';
 
@@ -89,7 +90,9 @@ export const POST: RequestHandler = async ({ locals, cookies, request }) => {
 		translated = await translateFields(targets, locale, user.id);
 	} catch (e) {
 		if (e instanceof CreditHoldError) error(429, e.message);
-		console.error('[auto-translate] LLM error:', e);
+		// The message alone, without the answer it can quote: that is CV text.
+		const message = withoutQuotedAnswer(e instanceof Error ? e.message : String(e));
+		console.error(`[auto-translate] LLM error: ${message}`);
 		error(502, 'Translation service failed');
 	}
 
