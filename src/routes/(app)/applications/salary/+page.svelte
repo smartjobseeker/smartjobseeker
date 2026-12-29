@@ -20,7 +20,6 @@
 		type EmployedSettings,
 		type FreelanceSettings
 	} from '#lib/salary/settings.ts';
-	import Comparison from './components/Comparison.svelte';
 	import EmployedPane from './components/EmployedPane.svelte';
 	import FreelancePane from './components/FreelancePane.svelte';
 
@@ -192,7 +191,7 @@
 		{/if}
 	</div>
 
-	{#if employedOn && freelanceOn}
-		<Comparison {employed} {freelance} fxRates={data.fxRates} />
-	{/if}
+	<p class="text-xs text-[var(--dash-text-muted)]">
+		Flat estimates from the numbers above, not tax advice.
+	</p>
 </div>

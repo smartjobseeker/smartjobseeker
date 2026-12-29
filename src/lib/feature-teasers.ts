@@ -134,7 +134,7 @@ export const featureTeasers: FeatureTeaser[] = [
 		pitch:
 			'Work out what you want before the call, in writing, and see every application measured against it.',
 		points: [
-			'A salary ask and a freelance rate side by side, each worked out in the other.',
+			'A salary ask and a freelance rate, each with what it leaves you after tax.',
 			'A different ask per region, in its own currency.',
 			'Each application shows whether your ask sits within, above or below its range.'
 		],

@@ -13,9 +13,8 @@ quiet weeks or pension. Each ask shows what it leaves you a month, from
 assumptions you can change. They're estimates for comparing offers, so don't use
 them for your tax return.
 
-With both set, you see them side by side: the freelance rate your salary is
-worth, and the salary your rate is worth. That last one is handy when a
-recruiter asks for a salary expectation and you've been quoting day rates.
+Click a line under the take-home pay to see how it's worked out and change
+what it's based on. Click any amount to copy it.
 
 ## Regions
 
