@@ -255,10 +255,22 @@ export const profile_field_variants = pgTable(
 		/** When to use it, in the applicant's words. Read by the tailoring run. */
 		note: text(),
 		sort: integer(),
+		/**
+		 * The one version it was written for: text edited on a job's own document,
+		 * which is that document's and goes with it. Null is a wording of the
+		 * profile's, for any version to pick.
+		 */
+		version_id: integer(),
 		date_created: timestamp({ withTimezone: true, mode: 'date' }),
 		date_updated: timestamp({ withTimezone: true, mode: 'date' })
 	},
 	(table): PgTableExtraConfigValue[] => [
+		index('profile_field_variants_version_idx').on(table.version_id),
+		foreignKey({
+			columns: [table.version_id],
+			foreignColumns: [profile_versions.id],
+			name: 'profile_field_variants_version_foreign'
+		}).onDelete('cascade'),
 		index('profile_field_variants_lookup').on(table.profile_id, table.field),
 		index('profile_field_variants_entity_idx').on(table.entity_type, table.entity_id),
 		foreignKey({

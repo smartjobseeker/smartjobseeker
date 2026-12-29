@@ -1226,6 +1226,13 @@
       "when": 1798568284706,
       "tag": "0174_edit_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1798572986455,
+      "tag": "0175_wordings_for_one_version",
+      "breakpoints": true
     }
   ]
 }

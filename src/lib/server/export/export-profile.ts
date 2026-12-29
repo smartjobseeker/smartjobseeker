@@ -186,6 +186,9 @@ export async function buildProfileExport(
 			},
 			field_variants: {
 				columns: FIELD_VARIANT_COLUMNS,
+				// Text written for one job goes with that job's version, which no
+				// archive holds.
+				where: (t, { isNull }) => isNull(t.version_id),
 				orderBy: [asc(profile_field_variants.sort), asc(profile_field_variants.id)]
 			},
 			references: {

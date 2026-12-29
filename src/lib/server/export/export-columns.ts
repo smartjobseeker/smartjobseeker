@@ -415,7 +415,9 @@ export const FIELD_VARIANT_COLUMNS = {
 	label: true,
 	value: true,
 	note: true,
-	sort: true
+	sort: true,
+	// Only the profile's own wordings are exported (export-profile.ts).
+	version_id: false
 } as const satisfies Decided<typeof profile_field_variants>;
 
 export const REFERENCE_COLUMNS = {
