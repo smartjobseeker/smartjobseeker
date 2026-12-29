@@ -10,10 +10,10 @@ import { deleteFile, uploadFile } from '#lib/server/files.ts';
 import { storageQuotaFailure } from '#lib/server/uploads/storage-quota-failure.ts';
 import { readFileIntoRecord } from '#lib/server/applications/record-files.ts';
 import { deriveRecordMetadata } from '#lib/server/ai-chat/record-derivation.ts';
+import { coerceDigest, digestReadsCurrentText } from '#lib/server/ai-chat/entry-digest.ts';
 import { summarizeApplication } from '#lib/server/ai-chat/application-summary.ts';
 import { entryStage, STAGE_COLUMNS } from '#lib/server/applications/status.ts';
 import type { StatusFacts } from '#lib/application-status.ts';
-import { projectTargetsForProfile } from '#lib/server/profile/project-targets.ts';
 import { Buffer } from 'buffer';
 
 /**
@@ -24,18 +24,19 @@ import { Buffer } from 'buffer';
  * layout still carries each entry's metadata — this query is the text.
  */
 export const load: PageServerLoad = async ({ parent }) => {
-	const { application, profileId } = await parent();
+	const { application } = await parent();
 
-	const [records, projectTargets] = await Promise.all([
-		db.query.application_records.findMany({
-			where: eq(application_records.application_id, application.id),
-			columns: { id: true, content: true }
-		}),
-		// For "copy to a project" on an entry: names only, both kinds. Loaded
-		// here rather than on demand because it is two small queries and the
-		// picker would otherwise open empty and fill in.
-		projectTargetsForProfile(profileId)
-	]);
+	const records = await db.query.application_records.findMany({
+		where: eq(application_records.application_id, application.id),
+		columns: {
+			id: true,
+			content: true,
+			record_type: true,
+			event_date: true,
+			digest: true,
+			digest_hash: true
+		}
+	});
 
 	return {
 		// Keyed by id rather than returned as a list, because the layout already
@@ -44,7 +45,17 @@ export const load: PageServerLoad = async ({ parent }) => {
 			number,
 			string
 		>,
-		projectTargets,
+		// What each long entry says in a sentence, written for the summariser and
+		// here the entry's line in the timeline. Not one written from other text.
+		// A transcript's speaker labels mean nothing to the person who was there.
+		recordGists: Object.fromEntries(
+			records.map((r) => [
+				r.id,
+				digestReadsCurrentText(r)
+					? (coerceDigest(r.digest)?.gist.replace(/\s*\(SPEAKER_\d+\)/g, '') ?? null)
+					: null
+			])
+		) as Record<number, string | null>,
 		// Label for the assistant's "I can see this page" chip. The entries
 		// themselves are resolved server-side — see ai-chat/chat-context.ts.
 		chatContext: { label: 'Application activity' }
