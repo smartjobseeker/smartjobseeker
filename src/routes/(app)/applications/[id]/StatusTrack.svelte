@@ -12,7 +12,7 @@
 	 * Each step is a button that opens it for editing (StatusStepPanel.svelte).
 	 */
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faCheck, faPlus, faXmark } from '@fortawesome/free-solid-svg-icons';
+	import { faCheck, faPencil, faPlus, faXmark } from '@fortawesome/free-solid-svg-icons';
 	import {
 		FINAL_ROUND_KIND,
 		currentRoundIndex,
@@ -188,7 +188,7 @@
 		{#each points as point, i (point.key)}
 			<li
 				data-point={point.key}
-				class="relative flex min-w-[4.75rem] flex-1 flex-col items-center px-1 text-center"
+				class="relative flex min-w-[5.125rem] flex-1 flex-col items-center px-0.5 text-center"
 			>
 				{#if i > 0}
 					<span
@@ -222,15 +222,19 @@
 							{point.badge}
 						{/if}
 					</span>
+					<!-- Drawn as a small button: a bare label did not look like one. -->
 					<span
-						class="mt-1.5 text-xs font-medium group-hover:text-[var(--dash-primary)] {open ===
+						class="mt-2 mb-0.5 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors group-hover:border-[var(--dash-primary)] group-hover:text-[var(--dash-primary)] {open ===
 						point.key
-							? 'text-[var(--dash-primary)] underline underline-offset-4'
+							? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
 							: point.mark === 'ahead' || point.mark === 'missed'
-								? 'text-[var(--dash-text-muted)]'
-								: 'text-[var(--dash-text)]'}"
+								? 'border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text-muted)]'
+								: 'border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text)]'}"
 					>
 						{point.title}
+						{#if point.mark !== 'ahead'}
+							<FontAwesomeIcon icon={faPencil} class="h-2.5 w-2.5 opacity-50" />
+						{/if}
 					</span>
 					{#each point.lines as line, j (j)}
 						<span class="text-[11px] leading-snug text-[var(--dash-text-muted)]">{line}</span>
