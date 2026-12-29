@@ -52,9 +52,8 @@ describe('the status track of an application', () => {
 		if (id) sql(`DELETE FROM applications WHERE id = ${id}`);
 	});
 
-	it('marks it as applied from what is left to do', async () => {
-		const panel = await open(/^Applying/, 'Before you apply');
-		expect(await panel.innerText()).toContain('Choose the resume or CV to send');
+	it('marks it as applied', async () => {
+		const panel = await open(/^Applying/, 'Applying');
 		await press(panel, 'Mark as applied');
 		expect(stored()).toMatchObject({ status: 'applying', step: 'Applied' });
 	});
@@ -111,8 +110,29 @@ describe('the status track of an application', () => {
 		expect(stored().rounds.map((r) => !!r.current)).toEqual([true, false]);
 	});
 
+	it('is snoozed from the step it is at, and brought back', async () => {
+		let panel = await open(/^Intro call/, 'Intro call');
+		await panel.getByRole('button', { name: 'Snooze' }).click();
+		await panel.waitFor({ state: 'detached' });
+		await b.page.getByRole('button', { name: '1 week' }).click();
+		await b.page.getByRole('button', { name: 'Snooze', exact: true }).click();
+		await b.page.getByText('Snoozed until').waitFor();
+		panel = await open(/^Intro call/, 'Intro call');
+		expect(await panel.getByRole('button', { name: 'Snooze' }).count()).toBe(0);
+		await b.page.getByRole('button', { name: 'Resume now' }).click();
+		await b.page.getByText('Snoozed until').waitFor({ state: 'detached' });
+		await panel.getByRole('button', { name: 'Close' }).click();
+	});
+
+	it('ends from the step it is at, and only from there', async () => {
+		let panel = await open(/^Technical interview/, 'Technical interview');
+		expect(await panel.getByRole('button', { name: 'Not selected' }).count()).toBe(0);
+		panel = await open(/^Intro call/, 'Intro call');
+		await press(panel, 'Not selected');
+		expect(stored()).toMatchObject({ status: 'rejected' });
+	});
+
 	it('changes which ending it was', async () => {
-		await b.page.getByRole('button', { name: 'Not selected', exact: true }).click();
 		const panel = await open(/^Not selected/, 'Result');
 		await panel.getByRole('button', { name: 'Position closed' }).click();
 		await press(panel, 'Save');

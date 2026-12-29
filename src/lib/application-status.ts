@@ -697,128 +697,25 @@ export function describeNextStep(
 	return { lead: next.waiting ? null : 'Now', text: next.label };
 }
 
-// --- Quick actions ---
-// One-tap status transitions surfaced directly on the application page, so users
-// can advance a pending application without opening a step of the track.
-
-export type QuickStatusAction = {
-	label: string;
-	status: string;
-	step: string | null;
-	tone: 'advance' | 'positive' | 'negative';
-	/**
-	 * Opens the editor with a new round to fill in, instead of posting. A round
-	 * is worth its date and its kind, which one tap cannot say, and a tap that
-	 * wrote a blank round would leave "Schedule round 2" behind for the applicant
-	 * to come back and fill in anyway.
-	 */
-	addsRound?: boolean;
-};
-
-export function getQuickStatusActions(status: string, step: string | null): QuickStatusAction[] {
-	const notSelected: QuickStatusAction = {
-		label: 'Not selected',
-		status: 'rejected',
-		step: null,
-		tone: 'negative'
-	};
-	// The applicant stopping, at any point before it ends. This is how one is
-	// set aside: there is no archive besides it, and an earlier step of the
-	// track takes it back.
-	const discontinued: QuickStatusAction = {
-		label: 'Discontinued',
-		status: 'withdrawn',
-		step: null,
-		tone: 'negative'
-	};
-
-	switch (getStepperPhase(status)) {
-		case 'applying': {
-			const notApplied = !step || step === 'Preparing';
-			return [
-				...(notApplied
-					? [
-							{
-								label: 'Mark as applied',
-								status: 'applying',
-								step: 'Applied',
-								tone: 'advance' as const
-							}
-						]
-					: []),
-				{
-					label: 'Invited to interview',
-					status: 'interviewing',
-					step: null,
-					tone: 'advance',
-					addsRound: true
-				},
-				// Only before it went out: a posting that is gone by then is the usual
-				// way this ends, and one taken down after they applied ends nothing,
-				// since employers often stop taking applications and keep going
-				// through the ones they have.
-				...(notApplied
-					? [
-							{
-								label: 'Position closed',
-								status: 'position_closed',
-								step: null,
-								tone: 'negative' as const
-							}
-						]
-					: []),
-				discontinued,
-				notSelected
-			];
-		}
-		case 'interviewing':
-			return [
-				{
-					label: 'Next round',
-					status: 'interviewing',
-					step: null,
-					tone: 'advance',
-					addsRound: true
-				},
-				{ label: 'Got an offer', status: 'negotiating', step: 'Offer received', tone: 'positive' },
-				discontinued,
-				notSelected
-			];
-		case 'negotiating':
-			return [
-				{ label: 'Accepted', status: 'accepted', step: null, tone: 'positive' },
-				discontinued,
-				notSelected
-			];
-		case 'result':
-			return acceptedQuickActions(status, step);
-		default:
-			return [];
-	}
-}
+// --- Ending it ---
 
 /**
- * The one-tap moves of a job they have taken: that they started, that it
- * ended, and from Ended that it started again, since a fixed term is sometimes
- * renewed and a door left open sometimes reopens. The other endings have none:
- * nothing moves after them.
+ * The endings an application can come to from where it is, other than the job
+ * taken. Offered on the step it is at (StatusStepPanel.svelte).
+ *
+ * "Discontinued" is how the applicant sets one aside at any point: there is no
+ * archive besides it, and an earlier step of the track takes it back.
+ *
+ * "Position closed" only before it went out: a posting that is gone by then is
+ * the usual way this ends, and one taken down after they applied ends nothing,
+ * since employers often stop taking applications and keep going through the ones
+ * they have. The result step can still say it.
  */
-function acceptedQuickActions(status: string, step: string | null): QuickStatusAction[] {
-	if (status !== 'accepted') return [];
-	const started: QuickStatusAction = {
-		label: 'Started',
-		status,
-		step: acceptedStages.started,
-		tone: 'advance'
-	};
-	const ended: QuickStatusAction = {
-		label: 'Ended',
-		status,
-		step: acceptedStages.ended,
-		tone: 'negative'
-	};
-	if (step === acceptedStages.ended) return [{ ...started, label: 'Started again' }];
-	return step === acceptedStages.started ? [ended] : [started, ended];
+export function endingsFrom(status: string, step: string | null): string[] {
+	if (isFinishedStatus(status)) return [];
+	const phase = status === 'draft' ? 'applying' : getStepperPhase(status);
+	const unsent = phase === 'applying' && (!step || step === 'Preparing');
+	return [...(unsent ? ['position_closed'] : []), 'withdrawn', 'rejected'];
 }
 
 // --- Status colors ---
