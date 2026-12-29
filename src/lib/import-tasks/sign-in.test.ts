@@ -139,7 +139,7 @@ describe('signInStepCopy', () => {
 
 	it('says what is next once the page is open', () => {
 		const opened = signInStepCopy({ ...first, platformName: null, opened: true });
-		expect(opened.detail).toMatch(/^This site's sign-in page is open.*press Start\.$/);
+		expect(opened.detail).toMatch(/^This site's sign-in page is open.*start the import\.$/);
 	});
 });
 

@@ -252,7 +252,9 @@ export function taskRuns(taskId: () => number) {
 		// Load items and logs if not already loaded
 		if (!runItems[run.id] && !loadingItems[run.id]) loadRunItems(run.id);
 		if (!runLogs[run.id] && !loadingLogs[run.id]) loadRunLogs(run.id);
-		// Start polling if not already
+		// Only while it can still change. A finished run stops its own polling, which
+		// runs this again: started whatever the status, it never ended.
+		if (!['running', 'blocked', 'queued'].includes(run.status)) return;
 		startItemPolling(run.id);
 		startLogPolling(run.id);
 	});

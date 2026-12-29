@@ -3,7 +3,7 @@
  * room, behind a button where there is not, and nowhere while no run has one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import Page from './+page.svelte';
 
 vi.mock('#lib/components/screen-stream.ts', () => ({ followScreen: () => () => {} }));
@@ -102,4 +102,54 @@ describe('the browser on the page of a task', () => {
 		expect(browser()).toBeNull();
 		expect(button()).toBeNull();
 	});
+});
+
+it.each([
+	[{ id: 9, status: 'running', note: null, site: 'Other' }, 'Add to queue'],
+	[null, 'Start']
+])('says what Start does while another import is under way', (otherImport, label) => {
+	show(true, 'idle');
+	screen.getByRole('button', { name: 'Start' });
+	cleanup();
+	render(Page, { props: { data: { ...(task(1, 'idle') as object), otherImport } as never } });
+	expect(screen.getByRole('button', { name: label })).toBeTruthy();
+	expect(screen.queryAllByText(/is running/)).toHaveLength(otherImport ? 1 : 0);
+});
+
+it.each([
+	['error', 'Try again'],
+	['success', 'Start'],
+	['cancelled', 'Start']
+])('offers to try again after an import that failed (%s)', (status, label) => {
+	show(true, status);
+	expect(screen.getByRole('button', { name: label })).toBeTruthy();
+});
+
+it('stops asking for the jobs and the log of a run that has ended', async () => {
+	vi.useRealTimers();
+	vi.useFakeTimers();
+	const asked: string[] = [];
+	const run = { id: 5, status: 'running', started_at: '2026-01-01', finished_at: null };
+	show(true, 'running');
+	vi.stubGlobal('fetch', async (url: string) => {
+		if (/\/runs\/5\//.test(url)) asked.push(url);
+		return Response.json({
+			status: run.status,
+			runStatus: run.status,
+			runs: [run],
+			logs: [],
+			items: [],
+			devices: []
+		});
+	});
+	cleanup();
+	render(Page, { props: { data: task(1, 'running') } });
+	await vi.advanceTimersByTimeAsync(9000);
+	expect(asked.length).toBeGreaterThan(4);
+
+	run.status = 'success';
+	await vi.advanceTimersByTimeAsync(9000);
+	asked.length = 0;
+	await vi.advanceTimersByTimeAsync(20_000);
+	expect(asked).toEqual([]);
 });

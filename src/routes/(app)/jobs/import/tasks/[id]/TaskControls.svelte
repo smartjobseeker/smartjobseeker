@@ -20,13 +20,18 @@
 		searchTask: PageData['searchTask'];
 		control: TaskControl;
 		blockers: ImportTaskBlocker[];
-		hasOtherRunning: PageData['hasOtherRunning'];
+		/** Another import is under way, so this one waits its turn. */
+		hasOtherRunning: boolean;
 		/** A run has a browser this user may see. */
 		canWatch: boolean;
 		/** The browser is shown in the page, not over it. */
 		wide: boolean;
 		showBrowser: boolean;
 	} = $props();
+
+	const startLabel = $derived(
+		hasOtherRunning ? 'Add to queue' : searchTask.status === 'error' ? 'Try again' : 'Start'
+	);
 </script>
 
 <div class="flex flex-wrap items-center gap-2 max-sm:*:flex-1 sm:shrink-0">
@@ -96,7 +101,7 @@
 				<span>{hasOtherRunning ? 'Adding...' : 'Starting...'}</span>
 			{:else}
 				<FontAwesomeIcon icon={faPlay} class="h-4 w-4" />
-				<span>{hasOtherRunning ? 'Add to queue' : 'Start'}</span>
+				<span>{startLabel}</span>
 			{/if}
 		</button>
 	{/if}

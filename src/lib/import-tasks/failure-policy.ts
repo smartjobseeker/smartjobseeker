@@ -365,7 +365,7 @@ export function explainAuthBlock(kind: FailureKind, ctx: ExplainContext): Explan
 	// a paused *or* backed-off task, and a successful one clears the block
 	// state by itself, so there is no second step to remember.
 	const oneTimeRun =
-		`Open the task and press Start, then complete the check in the browser window. ` +
+		`Open the task and start it, then complete the check in the browser window. ` +
 		`${ctx.platform} remembers the device afterwards, so the scheduled runs go back to ` +
 		`working on their own.`;
 
@@ -478,7 +478,7 @@ export function explainAuthBlock(kind: FailureKind, ctx: ExplainContext): Explan
 					`to the browser rather than to the page, so it takes the keyboard and ` +
 					`nothing typed reaches the form. ${ctx.platform} then refuses the ` +
 					`empty form, which looks exactly like a wrong password.\n\n` +
-					`Open the task and press Start: dismiss the passkey dialog in the browser ` +
+					`Open the task and start it: dismiss the passkey dialog in the browser ` +
 					`window and sign in with the password. ${ctx.platform} remembers the device ` +
 					`afterwards, so the scheduled runs go back to working on their own. To stop ` +
 					`it recurring, remove the passkeys registered on your ${ctx.platform} ` +
@@ -494,7 +494,7 @@ export function explainAuthBlock(kind: FailureKind, ctx: ExplainContext): Explan
 					`${opening}\n\n` +
 					`${ctx.platform} asks you to sign in. Only you can do that, so a scheduled run ` +
 					`stops at the sign-in page.\n\n` +
-					`Open the task and press Start, then sign in in the browser window. The ` +
+					`Open the task and start it, then sign in in the browser window. The ` +
 					`browser stays signed in afterwards, so the scheduled runs go back to ` +
 					`working on their own.`,
 				statusMessage: short('you need to sign in once')

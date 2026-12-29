@@ -68,15 +68,18 @@ export async function loadTask(id: string, layoutData: Layout) {
 	// the (shared, logged-in) browser.
 	const isDemo = (user as { is_demo?: boolean })?.is_demo || false;
 
-	// Check if any other search task for this profile is currently running/queued/blocked
-	const otherRunning = await db.query.search_tasks.findFirst({
+	// The profile's other import that is under way: the one that runs or waits for the
+	// user, before one that is only in the queue.
+	const othersUnderWay = await db.query.search_tasks.findMany({
 		where: and(
 			eq(search_tasks.profile_id, layoutData.selectedProfile.id),
 			ne(search_tasks.id, searchTaskId),
-			inArray(search_tasks.status, ['running', 'queued', 'blocked'])
+			inArray(search_tasks.status, ['running', 'queued', 'blocked', 'stopping'])
 		),
-		columns: { id: true }
+		columns: { id: true, status: true, note: true },
+		with: { job_platform: { columns: { name: true } } }
 	});
+	const other = othersUnderWay.find((task) => task.status !== 'queued') ?? othersUnderWay[0];
 
 	const subscription = user ? await getActiveSubscription(user.id) : null;
 
@@ -143,7 +146,14 @@ export async function loadTask(id: string, layoutData: Layout) {
 		profileId: layoutData.selectedProfile.id,
 		isStaff,
 		isDemo,
-		hasOtherRunning: !!otherRunning,
+		otherImport: other
+			? {
+					id: other.id,
+					status: other.status,
+					note: other.note,
+					site: other.job_platform?.name ?? null
+				}
+			: null,
 		canEditSignInPage,
 		// A site they added themselves can be set up from here.
 		ownSite: ownSite && !isDemo,

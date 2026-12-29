@@ -21,6 +21,7 @@
 	import BrowserView from './BrowserView.svelte';
 	import TakeOver from './TakeOver.svelte';
 	import { takeOverOffer, type TakeOverOffer } from './take-over';
+	import OtherImport from './OtherImport.svelte';
 	import RunDetails from './RunDetails.svelte';
 	import RunHistory from './RunHistory.svelte';
 	import ScheduleOffer from './ScheduleOffer.svelte';
@@ -112,7 +113,6 @@
 		closeBrowser: () => (showBrowser = false)
 	});
 
-	let hasOtherRunning = $derived(data.hasOtherRunning);
 	let isMagicLink = $derived(
 		control.isBlocked && searchTask.status_message?.includes('login link')
 	);
@@ -343,7 +343,7 @@
 		} catch (err) {
 			console.error(err);
 			openBrowserMessage =
-				"Couldn't save that you signed in. You can still press Start: the import checks it.";
+				"Couldn't save that you signed in. You can still start the import: it checks this itself.";
 		}
 	}
 
@@ -505,15 +505,21 @@
 					showForceStop={control.showForceStop}
 					forceStop={control.forceStop}
 				/>
-				<TaskControls
-					{searchTask}
-					{control}
-					{blockers}
-					{hasOtherRunning}
-					{canWatch}
-					wide={wide.current}
-					bind:showBrowser
-				/>
+				<div class="flex flex-col gap-2 sm:shrink-0 sm:items-end">
+					<TaskControls
+						{searchTask}
+						{control}
+						{blockers}
+						hasOtherRunning={!!data.otherImport}
+						{canWatch}
+						wide={wide.current}
+						bind:showBrowser
+					/>
+					<!-- What "Add to queue" waits for. -->
+					{#if data.otherImport && !control.browserLive}
+						<OtherImport other={data.otherImport} />
+					{/if}
+				</div>
 			</div>
 
 			{#if showBlockNotice}

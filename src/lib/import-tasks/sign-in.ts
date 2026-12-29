@@ -114,7 +114,7 @@ export function signInStepCopy(input: {
 	if (input.opened) {
 		return {
 			title,
-			detail: `${site[0].toUpperCase()}${site.slice(1)}'s sign-in page is open in your browser. Once you're signed in there, press Start.`
+			detail: `${site[0].toUpperCase()}${site.slice(1)}'s sign-in page is open in your browser. Once you're signed in there, start the import.`
 		};
 	}
 	const otherwise = input.scheduled
