@@ -1,0 +1,149 @@
+<script lang="ts">
+	/**
+	 * The document going out for this job: what it is called, the ways to look at
+	 * it, and what is on it.
+	 *
+	 * A general version sent while a tailored one is kept is only shown. What is
+	 * changed here is for this job only, so it would change the tailored version,
+	 * which is not the one on screen.
+	 *
+	 * The host page must expose `setCvSent`, and what the parts below ask for.
+	 */
+	import { enhance } from '$app/forms';
+	import { hiddenSkillsKey } from '#lib/version-coverage.ts';
+	import Card from '../../../components/Card.svelte';
+	import AnonymousCheck from './AnonymousCheck.svelte';
+	import AnonymousSwitch from './AnonymousSwitch.svelte';
+	import DocumentEditor from './DocumentEditor.svelte';
+	import DocumentHeader from './DocumentHeader.svelte';
+	import TailorAgain from './TailorAgain.svelte';
+	import type { DocumentChoice } from './document-choice.svelte.ts';
+	import type { DocumentForJobData } from './document-for-job';
+	import type { TailoringRun } from './tailoring-run.svelte.ts';
+	import type { SendingDocument } from './types';
+
+	let {
+		run,
+		choice,
+		app,
+		tailored,
+		document,
+		profileMovedOn,
+		items,
+		wordings,
+		coverage,
+		creditedNotNamed,
+		jobWords,
+		sending,
+		stillNamed,
+		profileSlug,
+		hasJob,
+		templates,
+		availableLocales,
+		anonymityHits
+	}: Pick<
+		DocumentForJobData,
+		| 'app'
+		| 'tailored'
+		| 'document'
+		| 'profileMovedOn'
+		| 'items'
+		| 'wordings'
+		| 'coverage'
+		| 'creditedNotNamed'
+		| 'jobWords'
+		| 'anonymityHits'
+		| 'profileSlug'
+		| 'hasJob'
+		| 'templates'
+		| 'availableLocales'
+	> & {
+		run: TailoringRun;
+		choice: DocumentChoice;
+		/** What is recorded as going out; null when nothing is. */
+		sending: SendingDocument | null;
+		/** Whether it goes out anonymously and names the applicant all the same. */
+		stillNamed: boolean;
+	} = $props();
+
+	const { docType, docLabel, pickerBase, recorded, choseTailored, saving, handleCvSubmit } =
+		$derived(choice);
+
+	/** Another version goes out while this job's own is kept. */
+	let setAside = $derived(!!tailored && recorded && !choseTailored);
+
+	/**
+	 * The job's words for skills they have under another name, that this document
+	 * does not list yet. One already printed inside a longer name says so: a
+	 * keyword search finds "API" in "API design", a reader may not.
+	 */
+	let suggestions = $derived.by(() => {
+		const key = (name: string) => name.trim().toLowerCase();
+		const added = new Set(jobWords.map((word) => key(word.name)));
+		const slug = tailored?.slug ?? app.cv_version_sent ?? '';
+		const carried = coverage[hiddenSkillsKey(docType, slug)]?.carried ?? {};
+		return creditedNotNamed
+			.filter((credit) => !added.has(key(credit.skill)))
+			.map((credit) => ({ ...credit, carriedBy: carried[key(credit.skill)] ?? null }));
+	});
+</script>
+
+<Card padding="lg">
+	<DocumentHeader {app} {choice} {tailored} {profileSlug} {templates} {availableLocales} />
+	{#if stillNamed}
+		<!-- Only the bad news: it has to be seen before the document is sent, and
+		     the check itself is at the end. -->
+		<p class="mt-2 text-xs text-amber-600">
+			This still names you. <a href="#anonymous-check" class="underline">See where</a>
+		</p>
+	{/if}
+
+	{#if tailored && setAside}
+		<form method="POST" action="?/setCvSent" use:enhance={handleCvSubmit} class="mt-3">
+			<input type="hidden" name="version_slug" value={tailored.slug} />
+			<input type="hidden" name="cv_type_sent" value={app.cv_type_sent} />
+			<input type="hidden" name="template" value={app.cv_template_sent ?? ''} />
+			<input type="hidden" name="locale" value={app.cv_locale_sent ?? ''} />
+			<button
+				type="submit"
+				disabled={saving}
+				class="text-xs text-[var(--dash-primary)] hover:underline disabled:opacity-70"
+			>
+				Back to the tailored {docLabel}
+			</button>
+		</form>
+	{:else if hasJob}
+		<TailorAgain
+			{run}
+			baseSlug={pickerBase}
+			again={!!tailored}
+			{docType}
+			profileMovedOn={!!tailored && profileMovedOn}
+			template={app.cv_template_sent}
+			locale={app.cv_locale_sent}
+		/>
+	{/if}
+
+	{#if document}
+		<div class="mt-4 border-t border-[var(--dash-border)] pt-4">
+			<DocumentEditor
+				{document}
+				items={setAside ? [] : items}
+				{wordings}
+				suggestions={setAside ? [] : suggestions}
+				{docType}
+				baseSlug={pickerBase}
+			/>
+		</div>
+	{/if}
+
+	<!-- Last, because few employers ask for it. -->
+	<div class="mt-4 border-t border-[var(--dash-border)] pt-4">
+		<AnonymousSwitch anonymous={!!app.anonymous} />
+		{#if app.anonymous && sending}
+			<div id="anonymous-check" class="mt-2 scroll-mt-20 pl-6">
+				<AnonymousCheck {sending} hits={anonymityHits} />
+			</div>
+		{/if}
+	</div>
+</Card>

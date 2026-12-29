@@ -36,10 +36,12 @@
 			? {
 					ranker: form.tailored.ranker,
 					targetPages: form.tailored.targetPages,
-					pages: form.tailored.pages
+					pages: form.tailored.pages,
+					changes: form.tailored.changes
 				}
 			: null
 	);
+	let tailoringError = $derived(form && 'tailoringFailed' in form ? form.error : null);
 
 	/**
 	 * What the save reported about the PDF it tried to render alongside it. The
@@ -61,6 +63,7 @@
 	{app}
 	versions={data.versions ?? []}
 	tailored={data.tailored ?? null}
+	document={data.document ?? null}
 	profileMovedOn={data.profileMovedOn ?? false}
 	items={data.items ?? []}
 	wordings={data.wordings ?? []}
@@ -75,7 +78,9 @@
 	anonymousSlugs={data.anonymousSlugs ?? []}
 	anonymityHits={data.anonymityHits ?? null}
 	{profileSlug}
+	tailoringNow={data.tailoringNow ?? null}
 	{lastRun}
+	{tailoringError}
 	specWarning={data.specWarning ?? null}
 	hasJob={!!app.job}
 />

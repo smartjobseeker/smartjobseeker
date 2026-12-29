@@ -3,7 +3,7 @@
  */
 import { and, eq } from 'drizzle-orm';
 import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
-import { applications, profile_versions } from '#lib/server/db/schema.ts';
+import { applications, profile_field_variants, profile_versions } from '#lib/server/db/schema.ts';
 import { isReservedVersionSlug } from '#lib/version-overrides.ts';
 import { holdVersions } from '#lib/server/profile/anonymity.ts';
 import { removeNamedPdfs } from '../stored-version-pdfs';
@@ -52,6 +52,11 @@ export async function promoteToLibrary(opts: {
 			.update(profile_versions)
 			.set({ application_id: null, slug, name, date_updated: new Date() })
 			.where(eq(profile_versions.id, version.id));
+		// What was written for the job is a wording of the library's from here on.
+		await db
+			.update(profile_field_variants)
+			.set({ version_id: null })
+			.where(eq(profile_field_variants.version_id, version.id));
 
 		if (oldSlug && oldSlug !== slug) {
 			await db

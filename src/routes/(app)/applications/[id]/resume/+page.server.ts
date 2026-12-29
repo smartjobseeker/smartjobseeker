@@ -20,10 +20,12 @@ import {
 	outOfReachByVersion,
 	versionItemStates
 } from '#lib/server/profile/tailor-version.ts';
+import { documentToEdit } from '#lib/server/profile/document-to-edit.ts';
 import { wordingStatesFor } from '#lib/server/profile/field-variants.ts';
 import { isAnonymousChain } from '#lib/server/profile/anonymity.ts';
 import { loadSkillWords, suggestPlace } from '#lib/server/profile/skill-words.ts';
 import { provenanceFor } from '#lib/match-provenance.ts';
+import { tailoringRunState } from '#lib/server/profile/tailoring-run.ts';
 import { recordedPdfLeaks } from './sent-document.server';
 import { tailoringActions } from './tailoring-actions.server';
 import { documentActions } from './document-actions.server';
@@ -276,49 +278,53 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 		: [];
 
 	/**
-	 * Everything the document being sent could print, for the panel that edits it.
-	 *
-	 * Described for the tailored version when there is one, else for whatever is
-	 * recorded — the two flows the panel serves. With nothing recorded there is
-	 * no document to describe, and the panel stays out of the way.
+	 * The document going out: the recorded one, or the tailored version while
+	 * nothing is recorded. With neither there is nothing to show.
 	 */
-	const panelType = layoutData.application?.cv_type_sent === 'cv' ? 'cv' : 'resume';
-	const panelSlug =
-		tailored?.slug ??
-		(layoutData.application?.cv_type_sent ? (layoutData.application?.cv_version_sent ?? '') : null);
-	const items =
-		panelSlug === null
-			? []
-			: await versionItemStates({
+	const application = layoutData.application;
+	const shownType = application?.cv_type_sent === 'cv' ? 'cv' : 'resume';
+	const shownSlug = application?.cv_type_sent
+		? (application.cv_version_sent ?? '')
+		: (tailored?.slug ?? null);
+	const shownId = shownSlug ? (usable.find((v) => v.slug === shownSlug)?.id ?? null) : null;
+	/** A general version sent while the tailored one is kept is shown, not edited. */
+	const editable = shownSlug !== null && (!tailored || shownSlug === tailored.slug);
+
+	const [items, wordings] = editable
+		? await Promise.all([
+				versionItemStates({
 					profileId: layoutData.selectedProfile.id,
 					applicationId: isNaN(applicationId) ? null : applicationId,
-					docType: panelType,
-					versionSlug: panelSlug
+					docType: shownType,
+					versionSlug: shownSlug
+				}),
+				wordingStatesFor(layoutData.selectedProfile.id, shownId)
+			])
+		: [[], []];
+	const document =
+		shownSlug === null
+			? null
+			: await documentToEdit({
+					profileId: layoutData.selectedProfile.id,
+					docType: shownType,
+					versionId: shownId,
+					templateSlug: application?.cv_template_sent ?? null,
+					lang: application?.cv_locale_sent ?? null,
+					items
 				});
-
-	/**
-	 * What the same document says for each field that can be worded more than
-	 * one way — its title, each role's position — for the panel's selectors.
-	 * Described for the version the panel describes: the job's own, or the
-	 * recorded library version, whose picks the job's version will inherit.
-	 */
-	const versionIdOf = (slug: string | null | undefined) =>
-		slug ? (usable.find((v) => v.slug === slug)?.id ?? null) : null;
-	const wordings =
-		panelSlug === null
-			? []
-			: await wordingStatesFor(
-					layoutData.selectedProfile.id,
-					tailored?.id ?? versionIdOf(panelSlug)
-				);
 
 	return {
 		versions: usable
 			.filter((v) => v.application_id === null)
 			.map(({ slug, name }) => ({ slug, name })),
+		document,
 		items,
 		wordings,
 		tailored,
+		/** Going on right now, whoever started it: see tailoring-run.svelte.ts. */
+		tailoringNow: isNaN(applicationId)
+			? null
+			: (await tailoringRunState(layoutData.selectedProfile.id, applicationId)).running,
 		profileMovedOn,
 		coverage,
 		creditedNotNamed,

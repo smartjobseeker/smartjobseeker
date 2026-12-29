@@ -1,22 +1,23 @@
-import { describe, expect, test, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import type { WordingState } from '#lib/field-variants.ts';
 
-// The forms post to the page's own action. What reaches the action is the
-// form's fields, which is what is asserted here; the round trip itself is the
-// framework's.
-vi.mock('$app/forms', () => ({ enhance: () => ({ destroy: () => {} }) }));
+// What reaches the action is the form's fields, asserted here; the answer is
+// handed to the callback the way the framework does.
+type Submitted = () => (event: { result: object; update: () => Promise<void> }) => Promise<void>;
+let submitted: Submitted;
+vi.mock('$app/forms', () => ({
+	enhance: (_form: HTMLFormElement, callback: Submitted) => {
+		submitted = callback;
+		return { destroy: () => {} };
+	}
+}));
 
 const { default: JobWording } = await import('./JobWording.svelte');
 
 /**
- * The selector for what one job's document calls something.
- *
- * The server side is tested in tailor-version-db.test.ts (what a choice writes)
- * and field-variants.test.ts (which wording then prints). This is the form in
- * between: whether each choice posts the field, the item and the pick the
- * action reads, since a selector that posted the wrong role would change
- * another role's title without an error anywhere.
+ * A text of one job's document, rewritten where it stands. The server side is
+ * tested in tailor-version-db.test.ts (what a choice writes).
  */
 
 function title(over: Partial<WordingState> = {}): WordingState {
@@ -50,127 +51,137 @@ function title(over: Partial<WordingState> = {}): WordingState {
 	};
 }
 
-const mount = (wording: WordingState) =>
-	render(JobWording, { wording, docType: 'resume', baseSlug: 'fullstack-python' });
+const submit = vi.fn();
+let field: HTMLElement;
+const onclose = vi.fn();
 
-/** The fields one form would post, by name. */
-function posted(form: HTMLFormElement): Record<string, string> {
-	return Object.fromEntries(
-		[...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[name]')].map((el) => [
-			el.name,
-			el.value
-		])
-	);
+beforeEach(() => {
+	submit.mockClear();
+	onclose.mockClear();
+	HTMLFormElement.prototype.requestSubmit = submit;
+	document.body.innerHTML =
+		'<div id="root"><h2 class="big" data-wording="x">Lead Engineer</h2></div>';
+	field = document.querySelector('h2')!;
+});
+
+const mount = (wording: WordingState = title()) =>
+	render(JobWording, {
+		wording,
+		field,
+		root: document.getElementById('root')!,
+		docType: 'resume',
+		baseSlug: 'fullstack-python',
+		onclose
+	});
+const text = () => screen.getByRole('textbox');
+async function type(value: string) {
+	text().textContent = value;
+	await fireEvent.input(text());
 }
-
-const open = () => fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+const button = (name: RegExp | string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const posted = () => Object.fromEntries(new FormData(document.querySelector('form')!));
 
 describe('JobWording', () => {
-	test('says what the document prints, and nothing more until asked', () => {
-		mount(title());
-		expect(screen.getByText('Position')).toBeTruthy();
-		expect(screen.getByText('Lead Engineer')).toBeTruthy();
-		expect(screen.queryByText('Something else for this job')).toBeNull();
+	test('is typed in where it stands, in a copy that leaves the page its own element', () => {
+		const { unmount } = mount();
+		expect(text().textContent).toBe('Lead Engineer');
+		expect(text().className).toBe('big');
+		expect(field.nextSibling).toBe(text());
+		expect(field.style.display).toBe('none');
+		expect(button('Use for this resume').disabled).toBe(true);
+
+		unmount();
+		expect(field.style.display).toBe('');
+		expect(screen.queryByRole('textbox')).toBeNull();
 	});
 
-	test('shows a title changed for this job beside the one it replaces', () => {
-		mount(title({ pickedId: 1, from: 'this', source: 'user', reason: 'you wrote this position' }));
-		expect(screen.getByText('Senior Python Engineer')).toBeTruthy();
-		expect(screen.getByText('instead of “Lead Engineer”')).toBeTruthy();
-		// Whose decision it was is said, as it is for an item's switch.
-		expect(screen.getByText(/you wrote this position/)).toBeTruthy();
-		expect(screen.getByText(/yours/)).toBeTruthy();
-	});
-
-	test('says where an inherited title comes from', () => {
-		mount(title({ pickedId: 1, from: 'inherited', inheritedFrom: 'Fullstack Python' }));
-		expect(screen.getByText(/From “Fullstack Python”, which this\s+resume builds on/)).toBeTruthy();
-	});
-
-	test('offers the profile’s own title, each alternative, and something new', async () => {
-		mount(title({ pickedId: 1, from: 'this' }));
-		await open();
-
-		const own = screen.getByRole('button', { name: /Lead Engineer.*your own position/s });
-		const python = screen.getByRole('button', { name: /Senior Python Engineer.*Gemeente/s });
-		const lead = screen.getByRole('button', { name: /^\s*Tech Lead\s*$/ });
-
-		// The one already printing is marked and cannot be chosen again.
-		expect(python.getAttribute('aria-pressed')).toBe('true');
-		expect((python as HTMLButtonElement).disabled).toBe(true);
-		expect(own.getAttribute('aria-pressed')).toBe('false');
-
-		// Each choice names the role and the field, so a pick lands on this role's
-		// title and no other's, and says what to build on if this is the first
-		// change made for the job.
-		const target = {
-			entity: 'work_experience',
-			entity_id: '9',
-			field: 'position',
-			doc_type: 'resume',
-			base_slug: 'fullstack-python'
-		};
-		expect(posted(own.closest('form') as HTMLFormElement)).toEqual({ ...target, pick: 'own' });
-		expect(posted(lead.closest('form') as HTMLFormElement)).toEqual({ ...target, pick: '2' });
-		expect((own.closest('form') as HTMLFormElement).getAttribute('action')).toBe('?/setWording');
-	});
-
-	test('a wording named after its own text is not listed twice', async () => {
-		mount(title());
-		await open();
-		// "Tech Lead" is both the label and the value of the second alternative.
-		expect(screen.getAllByText('Tech Lead')).toHaveLength(1);
-	});
-
-	test('posts written text as a new wording for this job', async () => {
-		mount(title());
-		await open();
-
-		const input = screen.getByLabelText('Something else for this job') as HTMLInputElement;
-		// Seeded with what the document says now: a new title is nearly always an
-		// edit of that.
-		expect(input.value).toBe('Lead Engineer');
-		const form = input.closest('form') as HTMLFormElement;
-		const use = within(form).getByRole('button', { name: /Use this/ }) as HTMLButtonElement;
-		// Nothing to save while it still says what the document already says.
-		expect(use.disabled).toBe(true);
-
-		await fireEvent.input(input, { target: { value: 'Python Tech Lead' } });
-		expect(use.disabled).toBe(false);
-		expect(posted(form)).toEqual({
+	test('is saved for this job when it is left', async () => {
+		mount();
+		await type('Python Tech Lead');
+		await fireEvent.pointerDown(document.body);
+		await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce());
+		expect(posted()).toEqual({
 			entity: 'work_experience',
 			entity_id: '9',
 			field: 'position',
 			pick: 'new',
+			text: 'Python Tech Lead',
 			doc_type: 'resume',
-			base_slug: 'fullstack-python',
-			text: 'Python Tech Lead'
+			base_slug: 'fullstack-python'
 		});
 	});
 
-	test('gives a summary room to be written in', async () => {
+	test('changes nothing on Escape, or when nothing was typed', async () => {
+		mount();
+		await fireEvent.pointerDown(document.body);
+		expect(onclose).toHaveBeenCalledOnce();
+		await type('Python Tech Lead');
+		await fireEvent.keyDown(text(), { key: 'Escape' });
+		expect(onclose).toHaveBeenCalledTimes(2);
+		expect(submit).not.toHaveBeenCalled();
+	});
+
+	test('takes Enter as done in a title, and as a new line in a summary', async () => {
+		const { unmount } = mount();
+		await type('Python Tech Lead');
+		await fireEvent.keyDown(text(), { key: 'Enter' });
+		await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce());
+		unmount();
+
+		mount(title({ multiline: true }));
+		await type('Python Tech Lead');
+		await fireEvent.keyDown(text(), { key: 'Enter' });
+		expect(submit).toHaveBeenCalledOnce();
+	});
+
+	test('goes back to the standard text, once this job says something else', async () => {
+		const { unmount } = mount();
+		expect(screen.queryByRole('button', { name: /Use default/ })).toBeNull();
+		unmount();
+
+		mount(title({ pickedId: 1, from: 'this' }));
+		await fireEvent.click(button('Use default position'));
+		await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce());
+		expect(posted()).toMatchObject({ pick: 'own', text: '' });
+	});
+
+	test('asks before it drops the text of this job', async () => {
+		const mine = { id: 3, label: 'Acme', value: 'Mine', note: null, templates: [], onlyHere: true };
+		mount(title({ pickedId: 3, from: 'this', options: [mine] }));
+		await fireEvent.click(button('Use default position'));
+		expect(submit).not.toHaveBeenCalled();
+		await fireEvent.click(button('Keep mine'));
+		await fireEvent.click(button('Use default position'));
+		await fireEvent.click(button('Delete and use default position'));
+		await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce());
+		expect(posted()).toMatchObject({ pick: 'own' });
+	});
+
+	test('offers the profile’s other wordings, and not the text of this job', async () => {
 		mount(
 			title({
-				key: 'profile:1:summary',
-				entity: 'profile',
-				entityId: 1,
-				field: 'summary',
-				label: 'Professional Summary',
-				context: null,
-				multiline: true,
-				rows: 4,
-				own: 'Engineer of long standing.',
-				options: []
+				pickedId: 3,
+				options: [
+					...title().options,
+					{ id: 3, label: 'Acme', value: 'Mine', note: null, templates: [], onlyHere: true }
+				]
 			})
 		);
-		await open();
-		const box = screen.getByLabelText('Something else for this job');
-		expect(box.tagName).toBe('TEXTAREA');
-		expect(posted(box.closest('form') as HTMLFormElement)).toMatchObject({
-			entity: 'profile',
-			entity_id: '1',
-			field: 'summary',
-			pick: 'new'
-		});
+		await fireEvent.click(button('Other wordings (2)'));
+		expect(screen.queryByText('Mine')).toBeNull();
+		await fireEvent.click(button('Tech Lead'));
+		await fireEvent.click(button('Delete and use the other'));
+		await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce());
+		expect(posted()).toMatchObject({ pick: '2' });
+	});
+
+	test('keeps what was typed when it could not be saved', async () => {
+		mount();
+		await type('Python Tech Lead');
+		const answer = submitted();
+		await answer({ result: { type: 'failure', data: { error: 'No.' } }, update: async () => {} });
+		expect(screen.getByRole('alert').textContent).toBe('No.');
+		expect(text().textContent).toBe('Python Tech Lead');
+		expect(onclose).not.toHaveBeenCalled();
 	});
 });

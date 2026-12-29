@@ -50,9 +50,6 @@ export async function wordingContextFor(
 	locked: Set<string>;
 	roleSwitches: Map<number, boolean>;
 } | null> {
-	const variants = await listFieldVariants(profileId);
-	if (variants.length === 0) return null;
-
 	const [tailored, base] = await Promise.all([
 		db.query.profile_versions.findFirst({
 			where: and(
@@ -72,6 +69,11 @@ export async function wordingContextFor(
 				})
 			: null
 	]);
+
+	const variants = await listFieldVariants(profileId, {
+		ofVersions: tailored ? [tailored.id] : []
+	});
+	if (variants.length === 0) return null;
 
 	const baseChain = base ? await versionChainFor(profileId, base.id) : [];
 	const rows = await wordingRowsFor([...(tailored ? [tailored.id] : []), ...baseChain]);

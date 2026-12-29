@@ -17,6 +17,7 @@
 	import { createProfileFilter } from './profile-filter';
 	import { isContactHidden, printedOtherProfiles } from '#lib/resume-contact-fields.ts';
 	import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
+	import { getDocumentEditing } from '#lib/components/document-editing.ts';
 	import { resumeDocumentDescription, resumeDocumentTitle } from '#lib/resume-head.ts';
 	import { hidesRemotePlace, rolePlace } from '#lib/work-mode.ts';
 	import {
@@ -140,6 +141,9 @@
 
 	let { profile, type = null, versionId = null, locale = null }: Props = $props();
 
+	// Only on the page that edits the document; undefined wherever it is shown.
+	const edit = getDocumentEditing();
+
 	// The profile tree arrives already overlaid with the locale's translations;
 	// the chrome around it is localized from the static dictionary.
 	const t = (key: TemplateLabelKey) => templateLabel(key, locale);
@@ -151,7 +155,7 @@
 	// whatever profile it is given rather than the first.
 	const versionFromUrl: string = $derived(page.url.searchParams.get('version') || '');
 	const { filterOnTags, filterReferences, filterSkillCategories, toggles } = $derived(
-		createProfileFilter(profile.profile_versions, type, versionId, versionFromUrl)
+		createProfileFilter(profile.profile_versions, type, versionId, versionFromUrl, edit?.decide)
 	);
 
 	const work_experiences = $derived(
@@ -167,6 +171,22 @@
 	const educations = $derived(filterOnTags(profile.educations, OVERRIDE_ENTITIES.education));
 
 	const skillGroups = $derived(filterSkillCategories(profile.tech_skill_categories ?? []));
+
+	/** A role's heading: the parts that are there, so none leaves an empty "| |". */
+	function roleLine(job: Profile['work_experiences'][number]) {
+		return [
+			{ is: 'name', text: job.name },
+			{
+				is: 'place',
+				text: rolePlace(job, locale, { hideRemotePlace: hidesRemotePlace(toggles) })
+			},
+			{ is: 'position', text: job.position },
+			{
+				is: 'dates',
+				text: formatDateRangeCompact(job.start_date, job.end_date, presentLabel)
+			}
+		].filter((part) => part.text);
+	}
 
 	// Contact fields show when set and not hidden by a `hide:<key>` version toggle.
 	const showContact = (key: string, value: string | null | undefined) =>
@@ -190,11 +210,13 @@
 </script>
 
 <svelte:head>
-	<title>{headTitle}</title>
-	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-	<meta name="description" content={headDescription} />
-	<meta property="og:title" content={headTitle} />
-	<meta property="og:description" content={headDescription} />
+	{#if !edit}
+		<title>{headTitle}</title>
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="description" content={headDescription} />
+		<meta property="og:title" content={headTitle} />
+		<meta property="og:description" content={headDescription} />
+	{/if}
 </svelte:head>
 
 <!-- A page never ends on a heading: it goes with the first lines under it. -->
@@ -217,11 +239,20 @@
 		<!-- Minimum heights, not fixed ones: on a phone the sheet takes the
 		     screen's width (DocumentSheet), a long title wraps there, and a fixed
 		     height let its second line run over the next one. -->
-		<h1 class="min-h-9 text-2xl font-bold">{profile.name || profile.title}</h1>
+		<h1
+			class="min-h-9 text-2xl font-bold"
+			{...profile.name ? undefined : edit?.wording('profile', profile, 'title')}
+		>
+			{profile.name || profile.title}
+		</h1>
 		{#if profile.name}
-			<h2 class="min-h-5 text-sm">{profile.title}</h2>
+			<h2 class="min-h-5 text-sm" {...edit?.wording('profile', profile, 'title')}>
+				{profile.title}
+			</h2>
 		{/if}
-		<h2 class="mt-1 min-h-5 text-xs">{profile.subtitle}</h2>
+		<h2 class="mt-1 min-h-5 text-xs" {...edit?.wording('profile', profile, 'subtitle')}>
+			{profile.subtitle}
+		</h2>
 	</header>
 
 	<!-- Contact Details -->
@@ -304,11 +335,13 @@
 	{/if}
 
 	<!-- Summary -->
-	{#if profile.summary}
+	{#if profile.summary || edit?.offers('profile', profile, 'summary')}
 		<section class="mt-4 mb-5.5">
 			{@render sectionHeading('summary')}
 
-			<p class={['mt-1', SHEET_PROSE]}>{profile.summary}</p>
+			<p class={['mt-1', SHEET_PROSE]} {...edit?.wording('profile', profile, 'summary')}>
+				{profile.summary}
+			</p>
 		</section>
 	{/if}
 
@@ -320,18 +353,19 @@
 			{#each work_experiences as job, index (index)}
 				<!-- The PDF export moves a role a page break splits onto the next page
 				     when that costs nothing (server/profile/page-breaks.ts). -->
-				<div class="mb-2.5" data-keep-whole>
+				<div class="mb-2.5" data-keep-whole {...edit?.group(OVERRIDE_ENTITIES.workExperience, job)}>
 					<!-- Joined, so a role with no place prints no empty "| |" between
 					     the bars. -->
 					<div class={['mb-1 break-after-avoid font-bold', SHEET_LEAD]}>
-						{[
-							job.name,
-							rolePlace(job, locale, { hideRemotePlace: hidesRemotePlace(toggles) }),
-							job.position,
-							formatDateRangeCompact(job.start_date, job.end_date, presentLabel)
-						]
-							.filter(Boolean)
-							.join(' | ')}
+						{#each roleLine(job) as part, pi (pi)}{pi > 0 ? ' | ' : ''}{#if edit}<span
+									{...part.is === 'name'
+										? edit.item(OVERRIDE_ENTITIES.workExperience, job)
+										: part.is === 'position'
+											? edit.wording(OVERRIDE_ENTITIES.workExperience, job, 'position')
+											: undefined}
+								>
+									{part.text}
+								</span>{:else}{part.text}{/if}{/each}
 					</div>
 
 					{#if job.note}
@@ -346,7 +380,9 @@
 						{#if filteredHighlights.length > 0}
 							<ul class={SHEET_BULLETS}>
 								{#each filteredHighlights as highlight, index (index)}
-									<li>{highlight.description}</li>
+									<li {...edit?.item(OVERRIDE_ENTITIES.achievement, highlight)}>
+										{highlight.description}
+									</li>
 								{/each}
 							</ul>
 						{/if}
@@ -358,7 +394,10 @@
 					     project's name with its summary overleaf. -->
 					{#each filterOnTags(job.work_experience_projects ?? [], OVERRIDE_ENTITIES.roleProject) as project, pi (pi)}
 						{@const summary = roleProjectSummary(project)}
-						<div class="mt-2 ml-3 break-inside-avoid">
+						<div
+							class="mt-2 ml-3 break-inside-avoid"
+							{...edit?.item(OVERRIDE_ENTITIES.roleProject, project)}
+						>
 							<div class={['font-semibold', SHEET_LEAD]}>
 								{roleProjectLine(project, presentLabel)}
 							</div>
@@ -379,24 +418,42 @@
 
 			<ul class={SHEET_LIST}>
 				{#each skillGroups as skillGroup, index (index)}
-					<li>
-						<span class="mr-1 font-bold">{skillGroup.name}:</span>
+					<li {...edit?.group(OVERRIDE_ENTITIES.skillCategory, skillGroup)}>
+						<span
+							class="mr-1 font-bold"
+							{...edit?.item(OVERRIDE_ENTITIES.skillCategory, skillGroup)}
+						>
+							{skillGroup.name}:
+						</span>
 						<span class="text-xs">
-							{skillGroup.tech_skills.map((s) => s.name ?? '').join(' | ')}
+							{#if edit}
+								{#each skillGroup.tech_skills as skill, si (si)}{si > 0 ? ' | ' : ''}<span
+										{...edit.item(OVERRIDE_ENTITIES.skill, skill)}
+									>
+										{skill.name}
+									</span>{/each}
+								{@render edit.skillsEnd?.(skillGroup)}
+							{:else}
+								{skillGroup.tech_skills.map((s) => s.name ?? '').join(' | ')}
+							{/if}
 						</span>
 					</li>
 				{/each}
 			</ul>
+			{@render edit?.afterSkills?.()}
 		</section>
 	{/if}
 
 	<!-- Side Projects -->
 	{#if sideProjects.length > 0}
-		<section class="my-4">
+		<section class="my-4" {...edit?.section(OVERRIDE_ENTITIES.sideProject, sideProjects)}>
 			{@render sectionHeading('sideProjects')}
 
 			{#each sideProjects as project, index (index)}
-				<div class="mb-3 break-inside-avoid">
+				<div
+					class="mb-3 break-inside-avoid"
+					{...edit?.item(OVERRIDE_ENTITIES.sideProject, project)}
+				>
 					<div class={['mb-0 font-bold', SHEET_LEAD]}>
 						{project.name}{#if project.project_role}{` | ${project.project_role}`}{/if} | {formatDateRangeCompact(
 							project.start_date,
@@ -426,11 +483,14 @@
 
 	<!-- Education -->
 	{#if educations.length > 0}
-		<section class="my-3">
+		<section class="my-3" {...edit?.section(OVERRIDE_ENTITIES.education, educations)}>
 			{@render sectionHeading('education')}
 
 			{#each educations as education, index (index)}
-				<div class="mb-2 break-inside-avoid">
+				<div
+					class="mb-2 break-inside-avoid"
+					{...edit?.item(OVERRIDE_ENTITIES.education, education)}
+				>
 					<div class="font-bold">
 						{education.area}, {education.study_type}{#if type === 'cv'},
 
@@ -497,11 +557,14 @@
 	{/if}
 
 	{#if references.length > 0}
-		<section class="mb-6">
+		<section class="mb-6" {...edit?.section(OVERRIDE_ENTITIES.reference, references)}>
 			{@render sectionHeading('references')}
 
 			{#each references as reference, index (index)}
-				<div class="mb-2 break-inside-avoid">
+				<div
+					class="mb-2 break-inside-avoid"
+					{...edit?.item(OVERRIDE_ENTITIES.reference, reference)}
+				>
 					<!--
 						Name and role on one line, comma-separated, the way the References
 						page labels the same row (`rowLabel` in profile/resources.ts) — a

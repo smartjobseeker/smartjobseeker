@@ -13,15 +13,16 @@ import { getProfileByIdentifier } from '#lib/server/profile/default.ts';
 import { OVERRIDE_ENTITIES, tailoredSlugFor } from '#lib/version-overrides.ts';
 import {
 	isPrintedVariantField,
-	sameWording,
 	variantFieldLabel,
 	variantsForTarget,
 	type VariantEntity
 } from '#lib/field-variants.ts';
 import {
 	createFieldVariant,
+	deleteVersionText,
 	isVariantOwned,
 	listFieldVariants,
+	rewriteVersionText,
 	ownFieldText,
 	setVersionWording
 } from '#lib/server/profile/field-variants.ts';
@@ -177,18 +178,13 @@ export async function setItemStateForApplication(opts: {
  * text written here. Written text is the case this exists for: an agency asks
  * for a title for this one job. Without it that meant going to the profile to
  * add an alternative, then to the version to pick it — two pages for one
- * intent, and for a title on three roles, six. Here the text is saved as a
- * wording of that field and picked for this job in one step, so it is also in
- * the list the next time a job wants it.
+ * intent, and for a title on three roles, six. Here the text is saved for this
+ * job's version alone and picked in one step. It is not offered to other jobs,
+ * writing it again changes it, and choosing anything else drops it.
  *
  * Text that is already one of the field's wordings picks that one rather than
  * adding a copy, and text that is the profile's own value picks nothing: the
  * list should not grow a second entry for a title typed twice.
- *
- * A new wording is named after the company it was written for, and its "when
- * to use it" note says the kind of role, because that is all that is known
- * about when it applies and it is what a later tailoring run has to match a
- * job against. Both are the applicant's to change on the profile.
  */
 export async function setWordingForApplication(opts: {
 	profileId: number;
@@ -217,44 +213,11 @@ export async function setWordingForApplication(opts: {
 	if (!application) throw new Error('Application not found');
 
 	const what = variantFieldLabel(entity, field).toLowerCase();
-	const options = variantsForTarget(await listFieldVariants(profileId), entity, entityId, field);
-	let variantId: number | null;
-	let reason: string;
-	if (choice === null) {
-		variantId = null;
-		reason = `you chose your own ${what} for this job`;
-	} else if (typeof choice === 'number') {
-		// Checked before a version is made for it: the id is the form's, and a
-		// wording of another field would otherwise leave an empty version behind.
-		if (!options.some((v) => v.id === choice)) throw new Error('Wording not found');
-		variantId = choice;
-		reason = `you chose this ${what} for this job`;
-	} else {
-		const written = choice.text.trim();
-		if (!written) throw new Error('Write the wording first.');
-		const existing = options.find((v) => sameWording(v.value, written));
-		if (sameWording(own, written)) {
-			variantId = null;
-			reason = `you chose your own ${what} for this job`;
-		} else if (existing) {
-			variantId = existing.id;
-			reason = `you chose this ${what} for this job`;
-		} else {
-			const jobTitle = text(application.job?.title).trim();
-			const created = await createFieldVariant({
-				profileId,
-				entity,
-				entityId,
-				field,
-				label: (text(application.job?.company).trim() || jobTitle || 'For one job').slice(0, 255),
-				value: written,
-				note: jobTitle ? `roles like ${jobTitle}` : null
-			});
-			variantId = created.id;
-			reason = `you wrote this ${what} for this job`;
-		}
-	}
-
+	// Compared to the letter: a capital put right on the page is a change. A form
+	// sends its line breaks as CRLF.
+	const plain = (value: string) => value.replace(/\r\n?/g, '\n').trim();
+	const written = choice !== null && typeof choice === 'object' ? plain(choice.text) : null;
+	if (written === '') throw new Error('Write the wording first.');
 	const existingVersion = await db.query.profile_versions.findFirst({
 		where: and(
 			eq(profile_versions.profile_id, profileId),
@@ -262,6 +225,19 @@ export async function setWordingForApplication(opts: {
 		),
 		columns: { id: true, slug: true }
 	});
+	const options = variantsForTarget(
+		await listFieldVariants(profileId, {
+			ofVersions: existingVersion ? [existingVersion.id] : []
+		}),
+		entity,
+		entityId,
+		field
+	);
+	// Checked before a version is made for it: the id is the form's, and a
+	// wording of another field would otherwise leave an empty version behind.
+	if (typeof choice === 'number' && !options.some((v) => v.id === choice)) {
+		throw new Error('Wording not found');
+	}
 	const versionId =
 		existingVersion?.id ??
 		(await upsertTailoredVersion({
@@ -273,7 +249,41 @@ export async function setWordingForApplication(opts: {
 		}));
 	const versionSlug = existingVersion?.slug ?? tailoredSlugFor(applicationId);
 
-	const written = await setVersionWording({
+	/** The text written for this job before, which is rewritten rather than added to. */
+	const mine = options.find((v) => v.version_id === versionId);
+	let variantId: number | null;
+	let reason = `you chose this ${what} for this job`;
+	if (written === null) {
+		variantId = typeof choice === 'number' ? choice : null;
+	} else if (plain(own) === written) {
+		variantId = null;
+	} else {
+		variantId =
+			options.find((v) => v !== mine && plain(v.value) === written)?.id ?? mine?.id ?? null;
+		if (variantId === null) {
+			const created = await createFieldVariant({
+				profileId,
+				entity,
+				entityId,
+				field,
+				label: (
+					text(application.job?.company).trim() ||
+					text(application.job?.title).trim() ||
+					'For one job'
+				).slice(0, 255),
+				value: written,
+				versionId
+			});
+			variantId = created.id;
+			reason = `you wrote this ${what} for this job`;
+		} else if (variantId === mine?.id) {
+			await rewriteVersionText(variantId, written);
+			reason = `you wrote this ${what} for this job`;
+		}
+	}
+	if (variantId === null) reason = `you chose your own ${what} for this job`;
+
+	const set = await setVersionWording({
 		profileId,
 		versionId,
 		entity,
@@ -282,7 +292,8 @@ export async function setWordingForApplication(opts: {
 		variantId,
 		reason
 	});
-	if (!written) throw new Error('Wording not found');
+	if (!set) throw new Error('Wording not found');
+	if (mine && variantId !== mine.id) await deleteVersionText(mine.id);
 
 	return { versionSlug, created: !existingVersion };
 }

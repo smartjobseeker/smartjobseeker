@@ -254,10 +254,16 @@ async function knownRows(profileId: number): Promise<KnownRow[]> {
 	}
 
 	// Last: a wording is of a field on any of the rows above, or the profile's.
+	// Not the text written for one version: no archive has it (see `ownText`).
 	const wordings = await dbDirect
 		.select()
 		.from(profile_field_variants)
-		.where(eq(profile_field_variants.profile_id, profileId))
+		.where(
+			and(
+				eq(profile_field_variants.profile_id, profileId),
+				isNull(profile_field_variants.version_id)
+			)
+		)
 		.orderBy(asc(profile_field_variants.sort), asc(profile_field_variants.id));
 	for (const w of wordings) {
 		const parent = { type: w.entity_type, id: w.entity_id };
@@ -333,6 +339,8 @@ export interface KeptWork {
 	about: Partial<Record<AboutTable, About[]>>;
 	overrides: (typeof profile_version_overrides.$inferSelect)[];
 	skillWords: (typeof profile_version_skill_words.$inferSelect)[];
+	/** The text written for a kept version alone. */
+	ownText: (typeof profile_field_variants.$inferSelect)[];
 	/** The library version a kept one builds on, and the profile's defaults, by slug. */
 	builtOn: { extenderId: number; slug: string }[];
 	bases: { base_resume_version_id: string | null; base_cv_version_id: string | null };
@@ -382,6 +390,12 @@ export async function readKeptWork(profileId: number, brings: ArchiveBrings): Pr
 					.select()
 					.from(profile_version_skill_words)
 					.where(inArray(profile_version_skill_words.version_id, kept))
+			: [],
+		ownText: kept.length
+			? await dbDirect
+					.select()
+					.from(profile_field_variants)
+					.where(inArray(profile_field_variants.version_id, kept))
 			: [],
 		builtOn: extensions.flatMap(({ extender_id, extended_id }) => {
 			const slug = extended_id === null ? null : slugOf.get(extended_id);
@@ -476,8 +490,21 @@ export async function relinkKeptWork(profileId: number, kept: KeptWork): Promise
 
 	// The kept versions' own rows went with what they named, by trigger and by
 	// cascade. One still there is about a row that stayed, and stands.
+	const ownTextNow = new Map<number, number>();
+	for (const { id, ...wording } of kept.ownText) {
+		const entityId =
+			wording.entity_type === 'profile' ? profileId : nowAt(wording.entity_type, wording.entity_id);
+		if (entityId === null) continue;
+		const [row] = await dbDirect
+			.insert(profile_field_variants)
+			.values({ ...wording, entity_id: entityId })
+			.returning({ id: profile_field_variants.id });
+		ownTextNow.set(id, row.id);
+	}
 	for (const { id: _id, ...decision } of kept.overrides) {
-		const entityId = nowAt(decision.entity_type, decision.entity_id);
+		const entityId =
+			(decision.entity_type === E.fieldVariant && ownTextNow.get(decision.entity_id)) ||
+			nowAt(decision.entity_type, decision.entity_id);
 		if (entityId === null) continue;
 		await dbDirect
 			.insert(profile_version_overrides)

@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import type { ItemGroup } from '#lib/tailoring.ts';
 import type { DocumentForJobProps } from './document-for-job';
@@ -14,23 +14,74 @@ vi.stubGlobal(
 	}
 );
 
+const invalidateAll = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('$app/navigation', () => ({ invalidateAll }));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/') } }));
+
 const { default: DocumentForJob } = await import('./DocumentForJob.svelte');
 
 /**
- * What the first section leads with. Mounted through the card, so that the
- * choice the parts share is the real one.
+ * What the page shows in each state. Mounted whole, so that the choice the
+ * parts share is the real one.
  */
-/** Enough for the contents to be listed. */
-const EDUCATION: ItemGroup = {
-	key: 'education',
-	section: 'education',
-	entityType: null,
-	entityId: null,
-	title: 'Education',
+/** One skill group, and the document that prints it. */
+const SKILLS: ItemGroup = {
+	key: 'tech_skill_category:4',
+	section: 'skills',
+	entityType: 'tech_skill_category',
+	entityId: 4,
+	title: 'Backend',
 	subtitle: null,
 	on: true,
-	rows: []
+	rows: [
+		{
+			entityType: 'tech_skill',
+			entityId: 40,
+			label: 'Sentry',
+			on: true,
+			reason: '',
+			source: 'base',
+			score: null
+		},
+		{
+			entityType: 'tech_skill',
+			entityId: 41,
+			label: 'Kafka',
+			on: false,
+			reason: '',
+			source: 'base',
+			score: null
+		}
+	]
 };
+const DOCUMENT = {
+	type: 'resume',
+	template: null,
+	versionId: null,
+	locale: 'en',
+	profile: {
+		id: 1,
+		name: 'Alex Morgan',
+		work_experiences: [],
+		educations: [],
+		languages: [],
+		certificates: [],
+		references: [],
+		side_projects: [],
+		highlights: [],
+		profile_versions: [],
+		tech_skill_categories: [
+			{
+				id: 4,
+				name: 'Backend',
+				tech_skills: [
+					{ id: 40, name: 'Sentry' },
+					{ id: 41, name: 'Kafka' }
+				]
+			}
+		]
+	}
+} as unknown as NonNullable<DocumentForJobProps['document']>;
 const TAILORED = { id: 9, slug: 'app-25', name: 'Code Reviewer', baseSlug: 'backend' };
 
 function mount(over: Partial<DocumentForJobProps> = {}) {
@@ -55,9 +106,10 @@ function mount(over: Partial<DocumentForJobProps> = {}) {
 }
 
 const picker = () => screen.queryByLabelText<HTMLSelectElement>('Version to send');
+const options = () => screen.getByRole('button', { name: 'Options' });
 const useGeneral = () => screen.getByRole('button', { name: 'Use a general version' });
 
-describe('what the sending section leads with', () => {
+describe('what the page leads with', () => {
 	test('the offer to tailor, when nothing is made or chosen', () => {
 		mount();
 		expect(screen.getByRole('button', { name: 'Tailor a resume for this job' })).toBeTruthy();
@@ -81,21 +133,73 @@ describe('what the sending section leads with', () => {
 		expect(picker()).not.toBeNull();
 	});
 
-	test('only the format to choose, once a version is tailored', async () => {
+	test('is titled after the document it is about', () => {
+		const { unmount } = mount();
+		expect(screen.getByRole('heading', { name: 'Tailor your resume' })).toBeTruthy();
+		unmount();
+		mount({ app: { cv_type_sent: 'cv', cv_version_sent: 'backend' } });
+		expect(screen.getByRole('heading', { name: 'Tailor your CV' })).toBeTruthy();
+	});
+
+	test('the tailored version, with the general ones behind Options', async () => {
 		const { container } = mount({
 			tailored: TAILORED,
 			app: { cv_type_sent: 'resume', cv_version_sent: 'app-25' },
 			templates: [{ slug: 'citrus', name: 'Citrus' }]
 		});
-		expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
-		await fireEvent.click(screen.getByRole('button', { name: 'Format' }));
-
+		expect(screen.getByRole('heading', { name: /Code Reviewer · tailored/ })).toBeTruthy();
+		expect(screen.getByRole('link', { name: 'Open' })).toBeTruthy();
 		expect(picker()).toBeNull();
-		expect(screen.queryByRole('button', { name: 'Use a general version' })).toBeNull();
+		expect(screen.queryByText('Backend Engineer')).toBeNull();
+
+		await fireEvent.click(options());
+		expect(picker()?.value).toBe('app-25');
 		expect(screen.getByLabelText('Template')).toBeTruthy();
-		// It is the tailored version that is saved, whatever was picked before.
-		const form = container.querySelector('form[action="?/setCvSent"]');
-		expect(form?.querySelector<HTMLInputElement>('[name="version_slug"]')?.value).toBe('app-25');
+		await fireEvent.change(picker()!, { target: { value: 'backend' } });
+		const form = container.querySelector<HTMLFormElement>('form[action="?/setCvSent"]');
+		expect(new FormData(form!).get('version_slug')).toBe('backend');
+
+		// Closed without saving, it opens on what goes out, not on the last look.
+		await fireEvent.click(options());
+		expect(picker()).toBeNull();
+		await fireEvent.click(options());
+		expect(picker()?.value).toBe('app-25');
+	});
+
+	test('a general version that goes out instead, and the way back', () => {
+		const { container } = mount({
+			tailored: TAILORED,
+			app: { cv_type_sent: 'resume', cv_version_sent: 'backend' },
+			items: [SKILLS],
+			document: DOCUMENT
+		});
+		expect(screen.getByRole('heading', { name: /Backend Engineer · general/ })).toBeTruthy();
+		// Shown, not changed: that would change the tailored version instead.
+		expect(screen.getByText('Alex Morgan')).toBeTruthy();
+		expect(screen.queryByRole('button', { name: /^(Hide|Show) / })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Tailor again' })).toBeNull();
+
+		const back = screen.getByRole('button', { name: 'Back to the tailored resume' });
+		const form = back.closest('form');
+		expect(form?.getAttribute('action')).toBe('?/setCvSent');
+		expect(new FormData(form!).get('version_slug')).toBe('app-25');
+		expect(container.querySelectorAll('form[action="?/setCvSent"]')).toHaveLength(1);
+	});
+
+	test('a general version to tailor, when nothing is tailored yet', () => {
+		mount({
+			app: { cv_type_sent: 'resume', cv_version_sent: 'frontend' },
+			items: [SKILLS],
+			document: DOCUMENT
+		});
+		expect(screen.getByRole('button', { name: 'Hide Sentry' })).toBeTruthy();
+		const form = screen.getByRole('button', { name: 'Tailor it for this job' }).closest('form');
+		expect(new FormData(form!).get('base_slug')).toBe('frontend');
+	});
+
+	test('a tailored version nothing records yet, with its options open', () => {
+		mount({ tailored: TAILORED });
+		expect(picker()?.value).toBe('app-25');
 	});
 
 	test('the general versions again, once the tailored one is deleted', async () => {
@@ -108,22 +212,16 @@ describe('what the sending section leads with', () => {
 		expect(picker()?.value).toBe('backend');
 	});
 
-	test('an older record of another version, left as it is', () => {
-		mount({
-			tailored: TAILORED,
-			app: { cv_type_sent: 'resume', cv_version_sent: 'backend' }
-		});
-		expect(screen.getByText('Backend Engineer', { selector: 'p' })).toBeTruthy();
-		expect(screen.queryByRole('button', { name: /^(Format|Change)$/ })).toBeNull();
-	});
-
-	test('a record can be cleared only when nothing is tailored', () => {
+	test('a record can be cleared only when nothing is tailored', async () => {
 		const app = { cv_type_sent: 'resume', cv_version_sent: 'backend' };
 		const { unmount } = mount({ app });
+		await fireEvent.click(options());
 		expect(screen.getByRole('button', { name: 'Clear this record' })).toBeTruthy();
 		unmount();
 		mount({ app, tailored: TAILORED });
+		await fireEvent.click(options());
 		expect(screen.queryByRole('button', { name: 'Clear this record' })).toBeNull();
+		expect(screen.getByRole('button', { name: 'Delete the tailored version' })).toBeTruthy();
 	});
 });
 
@@ -168,7 +266,8 @@ describe('an application read without names', () => {
 	test('warns when what goes out is a general version that prints the name', () => {
 		const { container } = mount({
 			app: { cv_type_sent: 'resume', cv_version_sent: 'backend', anonymous: true },
-			items: [EDUCATION]
+			items: [SKILLS],
+			document: DOCUMENT
 		});
 		expect(container.querySelector('#anonymous-check')?.textContent).toContain('prints your name');
 	});
@@ -176,35 +275,6 @@ describe('an application read without names', () => {
 
 describe('the contents', () => {
 	const sent = { cv_type_sent: 'resume', cv_version_sent: 'app-25' };
-	const SKILLS: ItemGroup = {
-		key: 'tech_skill_category:4',
-		section: 'skills',
-		entityType: 'tech_skill_category',
-		entityId: 4,
-		title: 'Backend',
-		subtitle: null,
-		on: true,
-		rows: [
-			{
-				entityType: 'tech_skill',
-				entityId: 40,
-				label: 'Sentry',
-				on: true,
-				reason: '',
-				source: 'base',
-				score: null
-			},
-			{
-				entityType: 'tech_skill',
-				entityId: 41,
-				label: 'Kafka',
-				on: false,
-				reason: '',
-				source: 'base',
-				score: null
-			}
-		]
-	};
 	const credit = (skill: string, from: string | null = null) => ({
 		skill,
 		from,
@@ -212,18 +282,12 @@ describe('the contents', () => {
 		anchorSkillId: from ? 40 : null
 	});
 
-	test('are one list, with nothing to switch between', () => {
-		mount({ tailored: TAILORED, app: sent, items: [SKILLS] });
-		expect(screen.queryAllByRole('tab')).toHaveLength(0);
-		expect(screen.getByText(/1 of 2 items print/)).toBeTruthy();
-		expect(screen.queryByRole('heading', { name: 'Check against the job' })).toBeNull();
-	});
-
 	test('offer the words of the job they have under another name', async () => {
 		const { container } = mount({
 			tailored: TAILORED,
 			app: sent,
 			items: [SKILLS],
+			document: DOCUMENT,
 			creditedNotNamed: [credit('Monitoring', 'Sentry'), credit('Testing')]
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Add Monitoring' }));
@@ -243,6 +307,7 @@ describe('the contents', () => {
 			tailored: TAILORED,
 			app: sent,
 			items: [SKILLS],
+			document: DOCUMENT,
 			creditedNotNamed: [credit('Monitoring', 'Sentry'), credit('Testing')],
 			jobWords: [
 				{
@@ -260,19 +325,35 @@ describe('the contents', () => {
 	});
 
 	test('regenerate on the version it was built on, without asking which', () => {
-		const { container } = mount({ tailored: TAILORED, app: sent, items: [SKILLS] });
+		const { container } = mount({
+			tailored: TAILORED,
+			app: sent,
+			items: [SKILLS],
+			document: DOCUMENT
+		});
 		const form = container.querySelector('form[action="?/tailorVersion"]');
 		expect(form?.querySelector('select')).toBeNull();
 		expect(form?.querySelector<HTMLInputElement>('[name="base_slug"]')?.value).toBe('backend');
 	});
 
 	test('mark regenerating as due once the profile changed', () => {
-		const { unmount } = mount({ tailored: TAILORED, app: sent, items: [SKILLS] });
+		const { unmount } = mount({
+			tailored: TAILORED,
+			app: sent,
+			items: [SKILLS],
+			document: DOCUMENT
+		});
 		expect(screen.getByRole('button', { name: 'Tailor again' })).toBeTruthy();
 		expect(screen.queryByText('Your profile changed')).toBeNull();
 		unmount();
 
-		mount({ tailored: TAILORED, app: sent, items: [SKILLS], profileMovedOn: true });
+		mount({
+			tailored: TAILORED,
+			app: sent,
+			items: [SKILLS],
+			document: DOCUMENT,
+			profileMovedOn: true
+		});
 		expect(screen.getByText('Your profile changed')).toBeTruthy();
 		const button = screen.getByRole('button', { name: 'Tailor again' });
 		expect(button.closest('form')?.getAttribute('action')).toBe('?/tailorVersion');
@@ -280,7 +361,13 @@ describe('the contents', () => {
 
 	test('say when the last run fell short, and nothing when it did not', () => {
 		const run = { ranker: 'semantic', targetPages: 2, pages: 2 };
-		const { unmount } = mount({ tailored: TAILORED, app: sent, items: [SKILLS], lastRun: run });
+		const { unmount } = mount({
+			tailored: TAILORED,
+			app: sent,
+			items: [SKILLS],
+			document: DOCUMENT,
+			lastRun: run
+		});
 		expect(screen.queryByText(/pages\. Fitting/)).toBeNull();
 		expect(screen.queryByText(/rougher than usual/)).toBeNull();
 		unmount();
@@ -289,9 +376,65 @@ describe('the contents', () => {
 			tailored: TAILORED,
 			app: sent,
 			items: [SKILLS],
+			document: DOCUMENT,
 			lastRun: { ...run, ranker: 'lexical', pages: 3 }
 		});
 		expect(screen.getByText(/This is 3 pages\. Fitting it on 2/)).toBeTruthy();
 		expect(screen.getByText(/rougher than usual/)).toBeTruthy();
+	});
+});
+
+describe('a run that was already going when the page loaded', () => {
+	const sent = { cv_type_sent: 'resume', cv_version_sent: 'app-25' };
+	const answers = (...states: unknown[]) => {
+		const fetch = vi.fn(async () => ({ ok: true, json: async () => states.shift() }));
+		vi.stubGlobal('fetch', fetch);
+		return fetch;
+	};
+	const over = { running: null, outcome: null };
+
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	test('is waited for, and says what it changed', async () => {
+		const run = {
+			ranker: 'semantic',
+			targetPages: 2,
+			pages: 2,
+			changes: { on: 3, off: 1, reworded: 0 }
+		};
+		answers({ running: 'resume', outcome: null }, { ...over, outcome: { run } });
+		const props = { tailored: TAILORED, app: sent, items: [SKILLS], document: DOCUMENT };
+		const { rerender } = mount({ ...props, tailoringNow: 'resume' });
+
+		const button = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Tailor/ });
+		expect(button().textContent).toContain('Tailoring…');
+		expect(button().disabled).toBe(true);
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(invalidateAll).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(invalidateAll).toHaveBeenCalledOnce();
+
+		await rerender({ tailoringNow: null });
+		expect(button().disabled).toBe(false);
+		expect(screen.getByText('Done: 3 shown, 1 hidden.')).toBeTruthy();
+	});
+
+	test('shows the offer, not the half-made version, when it is the first one', () => {
+		answers();
+		mount({ tailored: TAILORED, tailoringNow: 'cv' });
+		expect(screen.getByRole('button', { name: 'Tailoring…' })).toBeTruthy();
+		expect(screen.getByRole('heading', { name: 'Tailor your CV' })).toBeTruthy();
+	});
+
+	test('that died says so', async () => {
+		answers(over);
+		const { rerender } = mount({ tailored: TAILORED, app: sent, tailoringNow: 'resume' });
+		await vi.advanceTimersByTimeAsync(2_000);
+		await rerender({ tailoringNow: null });
+		expect(screen.getByRole('alert').textContent).toContain('stopped before it was done');
 	});
 });
