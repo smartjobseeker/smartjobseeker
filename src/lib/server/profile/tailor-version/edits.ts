@@ -162,17 +162,17 @@ export async function setItemStateForApplication(opts: {
 		date_updated: now
 	});
 	const item = row(entityType, entityId);
-	await db
-		.insert(profile_version_overrides)
-		.values(within ? [row(within.entityType, within.entityId), item] : item)
-		.onConflictDoUpdate({
-			target: [
-				profile_version_overrides.version_id,
-				profile_version_overrides.entity_type,
-				profile_version_overrides.entity_id
-			],
-			set: { action, sort: null, reason, source: 'user', date_updated: now }
-		});
+	const insert = db.insert(profile_version_overrides);
+	await (
+		within ? insert.values([row(within.entityType, within.entityId), item]) : insert.values(item)
+	).onConflictDoUpdate({
+		target: [
+			profile_version_overrides.version_id,
+			profile_version_overrides.entity_type,
+			profile_version_overrides.entity_id
+		],
+		set: { action, sort: null, reason, source: 'user', date_updated: now }
+	});
 
 	return { versionSlug, created: !existing };
 }
