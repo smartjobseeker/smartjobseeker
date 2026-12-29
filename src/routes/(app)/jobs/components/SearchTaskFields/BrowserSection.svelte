@@ -13,13 +13,15 @@
 		localBrowserAllowed,
 		devices,
 		desktopConnected,
-		preferredDevice
+		preferredDevice,
+		onOpenBrowser = null
 	}: Required<
 		Pick<
 			SearchTaskFieldsProps,
 			'localBrowserAllowed' | 'devices' | 'desktopConnected' | 'preferredDevice'
 		>
-	> & { fields: TaskFields } = $props();
+	> &
+		Pick<SearchTaskFieldsProps, 'onOpenBrowser'> & { fields: TaskFields } = $props();
 
 	// A task that names no browser runs on the server's default, which is the
 	// user's device wherever there is no other: the list of devices goes with it.
@@ -77,6 +79,16 @@
 				>
 					Setup guide
 				</a>
+			{/if}
+			{#if onOpenBrowser}
+				<button
+					type="button"
+					onclick={onOpenBrowser}
+					title="Open the site there without starting an import, to change its language for example"
+					class="text-[var(--dash-primary)] hover:underline"
+				>
+					Open its browser
+				</button>
 			{/if}
 		</div>
 	{/if}

@@ -1,40 +1,39 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { armOn } from '#lib/actions/arm-on.ts';
-	import { untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { resolve } from '$app/paths';
 	import Card from '../../../../components/Card.svelte';
 	import AuthBlockNotice from '../../components/AuthBlockNotice.svelte';
 	import { computeImportTaskBlockers } from '#lib/import-tasks/readiness.ts';
 	import {
 		blockNoticeNeeded,
-		signInStateOn,
 		signInStep,
 		signInStepCopy,
 		signsInFirst
 	} from '#lib/import-tasks/sign-in.ts';
-	import SearchTaskFields from '../../../components/SearchTaskFields.svelte';
 	import SettingsSection from '../../../components/SearchTaskFields/SettingsSection.svelte';
 	import { runProgress, runResult, searchSummary } from '#lib/import-tasks/task-summary.ts';
 	import { searchTaskDisplayName } from '#lib/format.ts';
 	import { page } from '$app/state';
-	import { refreshAll } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import type { TimeFormat } from '#lib/format-date.ts';
 	import BrowserView from './BrowserView.svelte';
 	import TakeOver from './TakeOver.svelte';
 	import { takeOverOffer, type TakeOverOffer } from './take-over';
 	import RunDetails from './RunDetails.svelte';
 	import RunHistory from './RunHistory.svelte';
-	import SearchSource from './SearchSource.svelte';
+	import ScheduleOffer from './ScheduleOffer.svelte';
+	import SourceEditor from '../../components/SourceEditor.svelte';
 	import SetupSteps from './SetupSteps.svelte';
 	import SiteSetup from './SiteSetup.svelte';
 	import TaskControls from './TaskControls.svelte';
 	import TaskHeader from './TaskHeader.svelte';
-	import DeleteTask from './DeleteTask.svelte';
 	import TaskFacts from './TaskFacts.svelte';
 	import TaskStatus from './TaskStatus.svelte';
 	import { desktopStatus } from './desktop-status.svelte';
 	import { taskControl } from './task-control.svelte';
-	import { taskNote } from './task-note.svelte';
+	import { taskKind } from './task-kind';
 	import { taskRuns } from './task-runs.svelte';
 	import { relativeTime } from './run-format';
 
@@ -66,22 +65,18 @@
 	});
 	const profileSkillLevels = $derived(data.profileSkillLevels);
 
-	const note = taskNote(() => searchTask);
-
 	let isOpeningBrowser = $state(false);
 	let openBrowserMessage = $state<string | null>(null);
 	/** Which button they pressed to open the browser: what came of it is said under that one. */
-	type OpenedFrom = 'steps' | 'facts' | 'settings';
+	type OpenedFrom = 'steps' | 'facts';
 	let openedFrom = $state<OpenedFrom>('facts');
 	/** Something else has the browser and this user may end that; `toSignIn` is what they opened it for. */
 	let browserTakeOver = $state<{ offer: TakeOverOffer; toSignIn: boolean } | null>(null);
-	let showBrowser = $state(false);
 	/** The device the sign-in page was opened on, for the step after it. */
 	let signInOpenedOn = $state<number | null>(null);
 
 	const runs = taskRuns(() => searchTask.id);
 	let browserView = $state<ReturnType<typeof BrowserView>>();
-	let taskFieldsForm = $state<ReturnType<typeof SearchTaskFields>>();
 
 	// Reset all page state when navigating between different search tasks. The
 	// task itself follows `data` (see `searchTask`); this is everything else.
@@ -89,15 +84,12 @@
 	$effect(() => {
 		if (data.searchTask.id === currentSearchTaskId) return;
 		currentSearchTaskId = data.searchTask.id;
-		note.reset(data.searchTask.note ?? null);
-		// Reset transient input state
-		browserView?.resetInput();
 		control.errorMessage = null;
 		openBrowserMessage = null;
 		browserTakeOver = null;
 		signInOpenedOn = null;
 
-		showBrowser = false;
+		showBrowser = browserInPage;
 		control.currentRunId = null;
 		runs.reset();
 		// Reload runs for the new search task
@@ -139,15 +131,18 @@
 		setTimeout(() => (copiedVerifyEmail = false), 2000);
 	}
 
-	// A feed platform's run queries the ATS corpus on the worker: there is no
-	// browser to watch, open or connect (planning/ATS-FEEDS.md).
-	let isFeed = $derived(searchTask.job_platform?.fetch_mode === 'feed');
-	// Tunnel mode: uses desktop app browser (no VNC, no live URL by default)
-	let isTunnelMode = $derived(
-		!isFeed &&
-			(searchTask.browser_provider === 'tunnel' ||
-				(!searchTask.browser_provider && data.browserProvider === 'tunnel'))
-	);
+	const { isFeed, isTunnelMode, isSearched } = $derived(taskKind(searchTask, data));
+
+	/** Room for the browser in the page itself. Without it, it opens over the page. */
+	const wide = new MediaQuery('min-width: 1024px');
+	/** A run has a browser this user may see. A demo may not steer, which the local one can't prevent. */
+	const canWatch = $derived(control.browserLive && !isFeed && (isTunnelMode || !data.isDemo));
+	const browserInPage = $derived(canWatch && wide.current);
+	// Shown by itself for as long as a run has it; closing and opening it by hand holds
+	// until that changes.
+	let showBrowser = $derived(browserInPage);
+	let browserPlace = $state<HTMLDivElement>();
+
 	// Unmet requirements that stop this task from running (needs a connected
 	// device, login credentials, etc). Same computation the run endpoint enforces
 	// and the overview list shows, so the banner never disagrees with the gate.
@@ -177,12 +172,6 @@
 			platformStatus: searchTask.job_platform?.status ?? null,
 			browserImportAvailable: data.browserImport
 		})
-	);
-
-	// A browser task's place goes into the site's search form, which the scraper
-	// drives only with no Jobs URL of the task's own.
-	const usesPlace = $derived(
-		isFeed || (!!searchTask.job_platform?.search_page_url && !searchTask.search_url)
 	);
 
 	const uiPreferences = $derived(data.uiPreferences as Record<string, unknown>);
@@ -233,6 +222,8 @@
 			// interact with the new tab without a second click.
 			showBrowser = true;
 			browserView?.setViewMode('vnc');
+			await tick();
+			if (wide.current) browserPlace?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 			if (toSignIn) signInOpenedOn = data.apiKeyId ?? null;
 		} catch (err) {
 			console.error(err);
@@ -300,27 +291,13 @@
 	});
 	const signInOpened = $derived(signInOpenedOn !== null && signInOpenedOn === deviceId);
 
-	/** Into the browser while no run has it. A run that has it offers Browser View instead. */
-	const browserLink = $derived.by(() => {
-		if (isFeed || control.browserLive) return null;
-		if (!isTunnelMode) {
-			return {
-				label: 'Browser View',
-				title: 'Show the browser this task runs in',
-				busy: false,
-				onclick: () => (showBrowser = true)
-			};
-		}
-		if (data.isDemo || !desktop.connected || (!searchTask.platform_id && !searchTask.search_url)) {
-			return null;
-		}
-		return {
-			label: 'Open Browser',
-			title: "Open the site in your device's browser without starting an import",
-			busy: isOpeningBrowser,
-			onclick: () => void openBrowser('facts')
-		};
-	});
+	/** The settings page, open on one of its rows. */
+	function openSettings(section: string) {
+		void goto(
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the query comes after it
+			`${resolve('/(app)/jobs/import/tasks/[id]/settings', { id: String(taskId) })}?open=${section}`
+		);
+	}
 
 	// Setting up a site they added comes before the first import. After that it is
 	// one of the settings, unless the import could not find its way on the site.
@@ -331,13 +308,6 @@
 			blockers.length === 0 &&
 			!runUnderWay &&
 			(!searchTask.last_run || runs.featuredRun?.failure_kind === 'interaction_failed')
-	);
-	const setupNotNow = $derived(
-		blockers.length > 0
-			? 'Your device has to be connected.'
-			: runUnderWay
-				? 'Possible again after this import.'
-				: null
 	);
 	async function siteWasSetUp() {
 		await refreshAll();
@@ -377,6 +347,72 @@
 		}
 	}
 
+	// Asked for only before the first import, and once per visit: the field stays
+	// while they type, and after they saved.
+	const askKeywords = $derived.by(() => {
+		void taskId;
+		return untrack(() => {
+			const task = data.searchTask;
+			// An own site added with a search in its address is imported as it is.
+			const searchInAddress = data.ownSite && !!task.job_platform?.search_page_url?.includes('?');
+			return (
+				taskKind(task, data).isSearched &&
+				!searchInAddress &&
+				!task.search_term?.trim() &&
+				!task.last_run
+			);
+		});
+	});
+
+	let scheduleOfferClosed = $derived(Boolean(uiPreferences.schedule_offer_closed));
+	const offerSchedule = $derived(
+		!scheduleOfferClosed &&
+			!data.isDemo &&
+			!searchTask.schedule_interval_hours &&
+			blockers.length === 0 &&
+			!runUnderWay &&
+			!control.isStarting &&
+			searchTask.status === 'success' &&
+			(shownStats?.new ?? 0) > 0
+	);
+	function closeScheduleOffer() {
+		scheduleOfferClosed = true;
+		fetch(`/api/import-tasks/${taskId}/ui-preferences`, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ schedule_offer_closed: true })
+		}).catch(() => {});
+	}
+	async function wasScheduled() {
+		await refreshAll();
+		// This page keeps its own copy of the task (see `searchTask`).
+		if (searchTask.id === data.searchTask.id) {
+			searchTask.schedule_interval_hours = data.searchTask.schedule_interval_hours;
+			searchTask.next_scheduled_run = data.searchTask.next_scheduled_run;
+		}
+	}
+
+	// "Sign in now" and "Open its browser" on the settings page: the browser is shown here.
+	let browserAskedFor = $state<'sign_in' | 'open_browser' | null>(null);
+	onMount(() => {
+		const asked = (['sign_in', 'open_browser'] as const).find((name) =>
+			page.url.searchParams.has(name)
+		);
+		if (!asked) return;
+		browserAskedFor = asked;
+		void goto(resolve('/(app)/jobs/import/tasks/[id]', { id: String(taskId) }), {
+			replace: true,
+			reset: false
+		});
+	});
+	$effect(() => {
+		if (!browserAskedFor || !desktop.checked) return;
+		const toSignIn = browserAskedFor === 'sign_in';
+		browserAskedFor = null;
+		if (runUnderWay || data.isDemo) return;
+		if (!toSignIn || canSignInNow) untrack(() => void openBrowser('facts', toSignIn));
+	});
+
 	const intervention = $derived({
 		isMagicLink,
 		isVerification,
@@ -413,8 +449,8 @@
 	{/if}
 {/snippet}
 
-<div class="space-y-6" use:armOn={note.field.arm}>
-	<TaskHeader {searchTask} {note} />
+<div class="space-y-6">
+	<TaskHeader {searchTask} />
 
 	<SetupSteps
 		{blockers}
@@ -433,7 +469,7 @@
 		deviceSet={!!searchTask.sjsbrowser_api_key}
 		onChooseDevice={searchTask.sjsbrowser_api_key ||
 		desktop.devices.some((d) => d.shared && d.connected && !d.ownerOnly)
-			? () => taskFieldsForm?.showDevicePicker()
+			? () => openSettings('browser')
 			: null}
 		desktopApp={!!desktop.preferredDevice?.desktop}
 	/>
@@ -474,7 +510,8 @@
 					{control}
 					{blockers}
 					{hasOtherRunning}
-					{isFeed}
+					{canWatch}
+					wide={wide.current}
 					bind:showBrowser
 				/>
 			</div>
@@ -492,93 +529,85 @@
 				/>
 			{/if}
 
-			<TaskFacts
-				{searchTask}
-				{time}
-				device={isTunnelMode ? desktop.preferredDevice : null}
-				{browserLink}
-			/>
+			{#if askKeywords}
+				<div class="max-w-xl rounded-lg border border-[var(--dash-border)] p-4">
+					<p class="mb-3 text-sm text-[var(--dash-text)]">
+						What should it search for? Without keywords it imports everything {siteName} lists.
+					</p>
+					<SourceEditor
+						{taskId}
+						initial={{
+							platform_id: searchTask.platform_id ?? null,
+							search_term: searchTask.search_term ?? null,
+							search_filters: (searchTask.search_filters as Record<string, string | string[]>) ?? {}
+						}}
+						onSaved={(saved) => (searchTask.search_term = saved.search_term)}
+					/>
+				</div>
+			{/if}
+
+			<!-- Worked out for them when the task was made, so it is in sight before
+			     they press Start. -->
+			<p class="text-sm text-[var(--dash-text-secondary)]">
+				Search:
+				<span class="font-medium text-[var(--dash-text)]">
+					{searchSummary(searchTask, { isFeed, usesPlace: isSearched })}
+				</span>
+				<button
+					type="button"
+					onclick={() => openSettings('source')}
+					class="ml-2 text-[var(--dash-primary)] hover:underline"
+				>
+					Change
+				</button>
+			</p>
+
+			<TaskFacts {searchTask} {time} device={isTunnelMode ? desktop.preferredDevice : null} />
 
 			{#if openedFrom === 'facts'}
 				{@render openBrowserResult()}
 			{/if}
 		</div>
 
-		{#if runs.featuredRun}
-			<div class="border-t border-[var(--dash-border)]">
-				{#key taskId}
-					<SettingsSection section="run" title="Jobs and log" {taskId} {uiPreferences}>
-						<!-- The row stays while a run starts, or it would come back folded. -->
-						{#if shownRun}
-							<RunDetails run={shownRun} {runs} {taskId} {profileSkillLevels} {time} standalone />
-						{/if}
-					</SettingsSection>
-				{/key}
+		<div
+			bind:this={browserPlace}
+			class={showBrowser && wide.current ? 'border-t border-[var(--dash-border)]' : ''}
+		>
+			{#key taskId}
+				<BrowserView
+					bind:this={browserView}
+					bind:open={showBrowser}
+					inline={wide.current}
+					{searchTask}
+					preferredDevice={desktop.preferredDevice}
+					{isTunnelMode}
+					{localVncUrl}
+					isDemo={data.isDemo}
+					isBlocked={control.isBlocked}
+					currentRunId={control.currentRunId}
+					{runs}
+					{time}
+					{intervention}
+					signIn={signInOpened && !runUnderWay
+						? {
+								site: searchTask.job_platform?.name ?? 'the site',
+								ondone: (startImport) => (startImport ? startSignedIn() : finishSignIn())
+							}
+						: null}
+				/>
+			{/key}
+		</div>
+
+		{#if shownRun}
+			<div class="border-t border-[var(--dash-border)] p-4 sm:p-6">
+				<RunDetails run={shownRun} {runs} {taskId} {profileSkillLevels} {time} standalone />
 			</div>
 		{/if}
 	</Card>
 
-	<!-- Every setting, folded to what it is on -->
-	{#key taskId}
-		<Card>
-			<h2 class="px-4 pt-4 pb-2 font-medium text-[var(--dash-text)] sm:px-6">Settings</h2>
-			<div class="divide-y divide-[var(--dash-border)]">
-				<SettingsSection
-					section="source"
-					title="Search"
-					summary={searchSummary(searchTask, { isFeed, usesPlace })}
-					{taskId}
-					{uiPreferences}
-				>
-					<SearchSource
-						{searchTask}
-						{isFeed}
-						{usesPlace}
-						onChange={(saved) => Object.assign(searchTask, saved)}
-					/>
-				</SettingsSection>
-				{#if canSetUpSite && !setupUpFront}
-					<SettingsSection
-						section="site_setup"
-						title="Site setup"
-						summary={data.siteSetup?.status === 'done' ? 'Done' : 'Not done'}
-						{taskId}
-						{uiPreferences}
-					>
-						<SiteSetup
-							{taskId}
-							{siteName}
-							initial={data.siteSetup}
-							notNow={setupNotNow}
-							onDone={siteWasSetUp}
-						/>
-					</SettingsSection>
-				{/if}
-				<SearchTaskFields
-					bind:this={taskFieldsForm}
-					localBrowserAllowed={data.localBrowserAllowed}
-					serverBrowserProvider={data.browserProvider}
-					{searchTask}
-					searchTaskId={taskId}
-					signInState={signInStateOn(deviceId, data.signIns)}
-					{uiPreferences}
-					desktopConnected={desktop.checked ? desktop.connected : null}
-					preferredDevice={desktop.preferredDevice}
-					devices={desktop.devices}
-					verificationEmailAddress={data.asksForCodes ? data.verificationEmailAddress : null}
-					userTimezone={time.tz || ''}
-					timeFormat={time.tf}
-					canEditSignInPage={data.canEditSignInPage}
-					onSignIn={canSignInNow ? () => signInNow('settings') : null}
-					belowSignIn={openedFrom === 'settings' ? openBrowserResult : undefined}
-					signingIn={isOpeningBrowser}
-					desktopApp={!!desktop.preferredDevice?.desktop}
-					isStaff={data.isStaff}
-				/>
-				<DeleteTask {taskId} />
-			</div>
-		</Card>
-	{/key}
+	{#if offerSchedule}
+		<ScheduleOffer {taskId} {siteName} onScheduled={wasScheduled} onDismiss={closeScheduleOffer} />
+	{/if}
 
 	{#if runs.historyRuns.length > 0}
 		<Card>
@@ -595,25 +624,4 @@
 			{/key}
 		</Card>
 	{/if}
-
-	<BrowserView
-		bind:this={browserView}
-		bind:open={showBrowser}
-		{searchTask}
-		preferredDevice={desktop.preferredDevice}
-		{isTunnelMode}
-		{localVncUrl}
-		isDemo={data.isDemo}
-		isBlocked={control.isBlocked}
-		currentRunId={control.currentRunId}
-		{runs}
-		{time}
-		{intervention}
-		signIn={signInOpened && !runUnderWay
-			? {
-					site: searchTask.job_platform?.name ?? 'the site',
-					ondone: (startImport) => (startImport ? startSignedIn() : finishSignIn())
-				}
-			: null}
-	/>
 </div>

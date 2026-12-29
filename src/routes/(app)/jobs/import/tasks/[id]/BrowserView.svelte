@@ -1,6 +1,7 @@
 <script lang="ts">
-	// The popup that shows the browser an import runs in: a stream of pictures or a live
-	// view, its logs, and the controls for when the run waits for the user.
+	// The browser an import runs in: a stream of pictures or a live view, its logs, and
+	// the controls for when the run waits for the user. Part of the page where there is
+	// room (`inline`), a popup where there is not.
 	import BrowserLogs from './BrowserLogs.svelte';
 	import InterventionControls from './InterventionControls.svelte';
 	import LiveScreen from './LiveScreen.svelte';
@@ -30,6 +31,7 @@
 
 	let {
 		open = $bindable(),
+		inline = false,
 		searchTask,
 		preferredDevice,
 		isTunnelMode,
@@ -43,6 +45,8 @@
 		signIn = null
 	}: {
 		open: boolean;
+		/** In the page, which has the run's log and status around it already. */
+		inline?: boolean;
 		searchTask: { id: number; sjsbrowser_api_key: number | null };
 		preferredDevice: {
 			apiKeyId: number;
@@ -240,17 +244,336 @@
 		if (screenshotSrc?.startsWith('blob:')) URL.revokeObjectURL(screenshotSrc);
 	});
 
-	/** Clear what was typed, when the page moves to another task. */
-	export function resetInput() {
-		input.reset();
-	}
+	// Moving between the page and the popup (a tablet that is turned) draws the live
+	// view anew, and its address works once.
+	let wasInline = untrack(() => inline);
+	$effect.pre(() => {
+		if (inline === wasInline) return;
+		wasInline = inline;
+		untrack(() => {
+			if (!vncEnabled) return;
+			stopVnc();
+			void startVnc();
+		});
+	});
 
 	function close() {
 		open = false;
 	}
 </script>
 
-{#if open}
+{#snippet view()}
+	<div
+		class="flex shrink-0 items-center justify-between border-b border-[var(--dash-border)] px-3 py-2 sm:p-4"
+	>
+		<div class="flex items-center gap-2">
+			<FontAwesomeIcon icon={faDesktop} class="h-4 w-4 text-[var(--dash-text-secondary)]" />
+			<h2 class="hidden text-sm font-medium text-[var(--dash-text)] sm:block sm:text-base">
+				Browser View
+			</h2>
+			{#if isTunnelMode}
+				<span class="rounded bg-[var(--dash-bg)] px-2 py-0.5 text-xs text-[var(--dash-text-muted)]">
+					{preferredDevice?.apiKeyName ?? 'Desktop'}
+				</span>
+			{/if}
+		</div>
+		<div class="flex items-center gap-2">
+			{#if isTunnelMode}
+				<div class="flex overflow-hidden rounded border border-[var(--dash-border)]">
+					<button
+						onclick={() => setViewMode('screenshot')}
+						class="flex items-center gap-1 px-2 py-1 text-xs transition-colors {browserViewMode ===
+						'screenshot'
+							? 'bg-[var(--dash-primary)] text-white'
+							: 'bg-[var(--dash-bg)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'}"
+						title="Screenshot mode (auto-refreshing)"
+					>
+						<FontAwesomeIcon icon={faCamera} class="h-3 w-3" />
+						<span class="hidden sm:inline">Screenshot</span>
+					</button>
+					{#if !isDemo}
+						<button
+							onclick={() => setViewMode('vnc')}
+							disabled={vncConnecting}
+							class="flex items-center gap-1 border-l border-[var(--dash-border)] px-2 py-1 text-xs transition-colors {browserViewMode ===
+							'vnc'
+								? 'bg-[var(--dash-primary)] text-white'
+								: 'bg-[var(--dash-bg)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'}"
+							title="Interactive VNC mode"
+						>
+							<FontAwesomeIcon icon={faDesktop} class="h-3 w-3" />
+							<span class="hidden sm:inline">
+								{vncConnecting ? 'Connecting...' : 'Interactive'}
+							</span>
+						</button>
+					{/if}
+				</div>
+				{#if browserViewMode === 'screenshot'}
+					<!-- Inline (desktop) -->
+					{#if !isDemo}
+						<button
+							onclick={() => {
+								interactiveMode = !interactiveMode;
+							}}
+							class="hidden p-1 transition-colors sm:inline-flex {interactiveMode
+								? 'text-[var(--dash-primary)]'
+								: 'text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'}"
+							title="{interactiveMode ? 'Disable' : 'Enable'} interactive mode"
+						>
+							<FontAwesomeIcon icon={faHandPointer} class="h-3.5 w-3.5" />
+						</button>
+					{/if}
+					<button
+						onclick={fetchScreenshot}
+						class="hidden p-1 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)] sm:inline-flex"
+						title="Refresh screenshot"
+					>
+						<FontAwesomeIcon icon={faSync} class="h-3.5 w-3.5" />
+					</button>
+				{/if}
+			{/if}
+			{#if !inline}
+				<button
+					onclick={() => {
+						showBrowserLogs = !showBrowserLogs;
+						if (showBrowserLogs && runs.featuredRunId && !runs.runLogs[runs.featuredRunId]) {
+							runs.loadRunLogs(runs.featuredRunId);
+						}
+					}}
+					class="
+                rounded px-2 py-1 text-xs transition-colors {showBrowserLogs
+						? 'bg-[var(--dash-primary)] text-white'
+						: 'bg-[var(--dash-bg)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'}
+              "
+					title={showBrowserLogs ? 'Hide logs' : 'Show logs'}
+				>
+					<FontAwesomeIcon icon={faTerminal} class="mr-1 h-3 w-3" />
+					Logs
+				</button>
+			{/if}
+			<!-- Kebab menu for situational buttons on small screens -->
+			{#if isTunnelMode && browserViewMode === 'screenshot'}
+				<div class="relative sm:hidden">
+					<button
+						onclick={() => {
+							headerMenuOpen = !headerMenuOpen;
+						}}
+						class="p-1 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
+						aria-label="More actions"
+					>
+						<FontAwesomeIcon icon={faEllipsisV} class="h-4 w-4" />
+					</button>
+					{#if headerMenuOpen}
+						<!-- backdrop -->
+						<button
+							type="button"
+							class="fixed inset-0 z-30 cursor-default"
+							aria-label="Close menu"
+							onclick={() => {
+								headerMenuOpen = false;
+							}}
+						>
+						</button>
+						<div
+							class="absolute top-full right-0 z-40 mt-1 min-w-[180px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
+						>
+							{#if isTunnelMode && browserViewMode === 'screenshot'}
+								{#if !isDemo}
+									<button
+										onclick={() => {
+											interactiveMode = !interactiveMode;
+											headerMenuOpen = false;
+										}}
+										class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-[var(--dash-bg)] {interactiveMode
+											? 'text-[var(--dash-primary)]'
+											: 'text-[var(--dash-text)]'}"
+									>
+										<FontAwesomeIcon icon={faHandPointer} class="h-3.5 w-3.5" />
+										{interactiveMode ? 'Disable' : 'Enable'} interactive
+									</button>
+								{/if}
+								<button
+									onclick={() => {
+										fetchScreenshot();
+										headerMenuOpen = false;
+									}}
+									class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
+								>
+									<FontAwesomeIcon icon={faSync} class="h-3.5 w-3.5" />
+									Refresh screenshot
+								</button>
+							{/if}
+						</div>
+					{/if}
+				</div>
+			{/if}
+			<button
+				onclick={close}
+				title="Hide the browser"
+				aria-label="Hide the browser"
+				class="p-1 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
+			>
+				<FontAwesomeIcon icon={faTimes} class="h-4 w-4" />
+			</button>
+		</div>
+	</div>
+	<!-- Action-needed banner — hard to miss when blocked, replaces a cramped header badge -->
+	{#if isBlocked && !inline}
+		<div
+			class="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--dash-warning)]/30 bg-[var(--dash-warning-light)] px-3 py-2 text-sm"
+		>
+			<div class="flex min-w-0 items-center gap-2 font-medium text-[var(--dash-warning)]">
+				<FontAwesomeIcon icon={faExclamationTriangle} class="h-4 w-4 shrink-0" />
+				<span class="truncate">Action needed</span>
+			</div>
+			<button
+				onclick={() => {
+					showInterventionControls = !showInterventionControls;
+				}}
+				class="
+                shrink-0 rounded px-3 py-1 text-xs transition-colors {showInterventionControls
+					? 'bg-[var(--dash-warning)] text-white'
+					: 'border border-[var(--dash-warning)]/40 bg-[var(--dash-card)] text-[var(--dash-warning)] hover:bg-[var(--dash-warning)] hover:text-white'}
+              "
+			>
+				{showInterventionControls ? 'Hide controls' : 'Show controls'}
+			</button>
+		</div>
+	{/if}
+	<!-- Browser view: flex-fills on mobile, 16:9 aspect on desktop -->
+	<div class="relative min-h-0 w-full flex-1 sm:aspect-video sm:flex-initial">
+		{#if isTunnelMode && browserViewMode === 'screenshot'}
+			{#if screenshotSrc}
+				<LiveScreen src={screenshotSrc} interactive={interactiveMode} send={sendInput} />
+			{:else if screenshotLoading}
+				<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
+					<div class="text-center">
+						<Spinner size="w-6 h-6" color="var(--dash-text-muted)" class="mb-2" />
+						<p class="text-sm text-[var(--dash-text-muted)]">Loading screenshot...</p>
+					</div>
+				</div>
+			{:else}
+				<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
+					<div class="text-center">
+						<FontAwesomeIcon icon={faCamera} class="mb-2 h-6 w-6 text-[var(--dash-text-muted)]" />
+						<p class="text-sm text-[var(--dash-text-muted)]">
+							{#if takenBack}
+								The owner of this device took the browser back
+							{:else if ownersEyesOnly}
+								This device runs only its owner's imports
+							{:else}
+								Nothing of yours is open in this browser
+							{/if}
+						</p>
+						<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
+							{#if ownersEyesOnly}
+								Choose another device for this task.
+							{:else if isDemo}
+								You see it here while your import runs
+							{:else}
+								You see it here while your import runs. To open it yourself, choose Interactive.
+							{/if}
+						</p>
+					</div>
+				</div>
+			{/if}
+		{:else if vncEnabled && vncUrl}
+			<div class="absolute inset-0">
+				<VncView
+					url={vncUrl}
+					password="secret"
+					title="Interactive browser view"
+					onreconnect={startVnc}
+				/>
+			</div>
+		{:else if vncConnecting}
+			<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
+				<div class="text-center">
+					<Spinner size="w-6 h-6" color="var(--dash-text-muted)" class="mb-2" />
+					<p class="text-sm text-[var(--dash-text-muted)]">Opening your browser...</p>
+					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">This can take half a minute</p>
+				</div>
+			</div>
+		{:else if localVncUrl}
+			<div class="absolute inset-0">
+				<VncView url={localVncUrl} title="Browser view for manual intervention" />
+			</div>
+		{:else if isTunnelMode}
+			<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
+				<div class="text-center">
+					<FontAwesomeIcon icon={faDesktop} class="mb-2 h-6 w-6 text-[var(--dash-text-muted)]" />
+					{#if vncError}
+						<p class="text-sm text-[var(--dash-error)]">
+							{vncError}
+						</p>
+						{#if vncTakeOver}
+							<div class="mt-2">
+								<TakeOver
+									offer={vncTakeOver}
+									onfree={startVnc}
+									onrefused={(message, offer) => {
+										vncError = message;
+										vncTakeOver = offer;
+									}}
+								/>
+							</div>
+						{/if}
+					{:else}
+						<p class="text-sm text-[var(--dash-text-muted)]">Browser running on your device</p>
+						<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
+							Switch to "Interactive" for VNC browser control
+						</p>
+					{/if}
+				</div>
+			</div>
+		{:else}
+			<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
+				<div class="text-center">
+					<Spinner size="w-6 h-6" color="var(--dash-text-muted)" class="mb-2" />
+					<p class="text-sm text-[var(--dash-text-muted)]">Starting browser...</p>
+				</div>
+			</div>
+		{/if}
+		<!-- Logs overlay (on top of browser view, semi-transparent) -->
+		{#if showBrowserLogs && !inline}
+			<BrowserLogs {runs} taskId={searchTask.id} {time} />
+		{/if}
+	</div>
+	<!-- Intervention controls — a bottom bar below the browser view (not an
+             overlay) so the page stays visible while you fill fields. -->
+	{#if signIn}
+		<div
+			class="flex shrink-0 flex-col gap-2 border-t border-[var(--dash-border)] p-3 sm:flex-row sm:items-center sm:justify-end"
+		>
+			<p class="text-sm text-[var(--dash-text-secondary)] sm:mr-auto">
+				Sign in to {signIn.site} above, then say so here.
+			</p>
+			<label class="flex cursor-pointer items-center gap-2 text-sm text-[var(--dash-text)] sm:mr-2">
+				<input
+					type="checkbox"
+					bind:checked={startAfterSignIn}
+					class="h-4 w-4 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
+				/>
+				Start import
+			</label>
+			<button
+				type="button"
+				onclick={() => signIn.ondone(startAfterSignIn)}
+				class="rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
+			>
+				I'm signed in
+			</button>
+		</div>
+	{:else if isBlocked && (inline || showInterventionControls)}
+		<InterventionControls {input} {...intervention} />
+	{/if}
+{/snippet}
+
+{#if open && inline}
+	<div class="flex flex-col">
+		{@render view()}
+	</div>
+{:else if open}
 	<div
 		use:portalToBody={{
 			onClose: close
@@ -267,316 +590,7 @@
 		<Card
 			class="relative flex h-[100dvh] w-full flex-col overflow-hidden !rounded-none !border-0 shadow-2xl sm:h-auto sm:max-h-[90vh] sm:max-w-5xl sm:!rounded-lg sm:!border"
 		>
-			<div
-				class="flex shrink-0 items-center justify-between border-b border-[var(--dash-border)] px-3 py-2 sm:p-4"
-			>
-				<div class="flex items-center gap-2">
-					<FontAwesomeIcon icon={faDesktop} class="h-4 w-4 text-[var(--dash-text-secondary)]" />
-					<h2 class="hidden text-sm font-medium text-[var(--dash-text)] sm:block sm:text-base">
-						Browser View
-					</h2>
-					{#if isTunnelMode}
-						<span
-							class="rounded bg-[var(--dash-bg)] px-2 py-0.5 text-xs text-[var(--dash-text-muted)]"
-						>
-							{preferredDevice?.apiKeyName ?? 'Desktop'}
-						</span>
-					{/if}
-				</div>
-				<div class="flex items-center gap-2">
-					{#if isTunnelMode}
-						<div class="flex overflow-hidden rounded border border-[var(--dash-border)]">
-							<button
-								onclick={() => setViewMode('screenshot')}
-								class="flex items-center gap-1 px-2 py-1 text-xs transition-colors {browserViewMode ===
-								'screenshot'
-									? 'bg-[var(--dash-primary)] text-white'
-									: 'bg-[var(--dash-bg)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'}"
-								title="Screenshot mode (auto-refreshing)"
-							>
-								<FontAwesomeIcon icon={faCamera} class="h-3 w-3" />
-								<span class="hidden sm:inline">Screenshot</span>
-							</button>
-							{#if !isDemo}
-								<button
-									onclick={() => setViewMode('vnc')}
-									disabled={vncConnecting}
-									class="flex items-center gap-1 border-l border-[var(--dash-border)] px-2 py-1 text-xs transition-colors {browserViewMode ===
-									'vnc'
-										? 'bg-[var(--dash-primary)] text-white'
-										: 'bg-[var(--dash-bg)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'}"
-									title="Interactive VNC mode"
-								>
-									<FontAwesomeIcon icon={faDesktop} class="h-3 w-3" />
-									<span class="hidden sm:inline">
-										{vncConnecting ? 'Connecting...' : 'Interactive'}
-									</span>
-								</button>
-							{/if}
-						</div>
-						{#if browserViewMode === 'screenshot'}
-							<!-- Inline (desktop) -->
-							{#if !isDemo}
-								<button
-									onclick={() => {
-										interactiveMode = !interactiveMode;
-									}}
-									class="hidden p-1 transition-colors sm:inline-flex {interactiveMode
-										? 'text-[var(--dash-primary)]'
-										: 'text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'}"
-									title="{interactiveMode ? 'Disable' : 'Enable'} interactive mode"
-								>
-									<FontAwesomeIcon icon={faHandPointer} class="h-3.5 w-3.5" />
-								</button>
-							{/if}
-							<button
-								onclick={fetchScreenshot}
-								class="hidden p-1 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)] sm:inline-flex"
-								title="Refresh screenshot"
-							>
-								<FontAwesomeIcon icon={faSync} class="h-3.5 w-3.5" />
-							</button>
-						{/if}
-					{/if}
-					<button
-						onclick={() => {
-							showBrowserLogs = !showBrowserLogs;
-							if (showBrowserLogs && runs.featuredRunId && !runs.runLogs[runs.featuredRunId]) {
-								runs.loadRunLogs(runs.featuredRunId);
-							}
-						}}
-						class="
-                rounded px-2 py-1 text-xs transition-colors {showBrowserLogs
-							? 'bg-[var(--dash-primary)] text-white'
-							: 'bg-[var(--dash-bg)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'}
-              "
-						title={showBrowserLogs ? 'Hide logs' : 'Show logs'}
-					>
-						<FontAwesomeIcon icon={faTerminal} class="mr-1 h-3 w-3" />
-						Logs
-					</button>
-					<!-- Kebab menu for situational buttons on small screens -->
-					{#if isTunnelMode && browserViewMode === 'screenshot'}
-						<div class="relative sm:hidden">
-							<button
-								onclick={() => {
-									headerMenuOpen = !headerMenuOpen;
-								}}
-								class="p-1 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
-								aria-label="More actions"
-							>
-								<FontAwesomeIcon icon={faEllipsisV} class="h-4 w-4" />
-							</button>
-							{#if headerMenuOpen}
-								<!-- backdrop -->
-								<button
-									type="button"
-									class="fixed inset-0 z-30 cursor-default"
-									aria-label="Close menu"
-									onclick={() => {
-										headerMenuOpen = false;
-									}}
-								>
-								</button>
-								<div
-									class="absolute top-full right-0 z-40 mt-1 min-w-[180px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
-								>
-									{#if isTunnelMode && browserViewMode === 'screenshot'}
-										{#if !isDemo}
-											<button
-												onclick={() => {
-													interactiveMode = !interactiveMode;
-													headerMenuOpen = false;
-												}}
-												class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-[var(--dash-bg)] {interactiveMode
-													? 'text-[var(--dash-primary)]'
-													: 'text-[var(--dash-text)]'}"
-											>
-												<FontAwesomeIcon icon={faHandPointer} class="h-3.5 w-3.5" />
-												{interactiveMode ? 'Disable' : 'Enable'} interactive
-											</button>
-										{/if}
-										<button
-											onclick={() => {
-												fetchScreenshot();
-												headerMenuOpen = false;
-											}}
-											class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-										>
-											<FontAwesomeIcon icon={faSync} class="h-3.5 w-3.5" />
-											Refresh screenshot
-										</button>
-									{/if}
-								</div>
-							{/if}
-						</div>
-					{/if}
-					<button
-						onclick={close}
-						class="p-1 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
-					>
-						<FontAwesomeIcon icon={faTimes} class="h-4 w-4" />
-					</button>
-				</div>
-			</div>
-			<!-- Action-needed banner — hard to miss when blocked, replaces a cramped header badge -->
-			{#if isBlocked}
-				<div
-					class="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--dash-warning)]/30 bg-[var(--dash-warning-light)] px-3 py-2 text-sm"
-				>
-					<div class="flex min-w-0 items-center gap-2 font-medium text-[var(--dash-warning)]">
-						<FontAwesomeIcon icon={faExclamationTriangle} class="h-4 w-4 shrink-0" />
-						<span class="truncate">Action needed</span>
-					</div>
-					<button
-						onclick={() => {
-							showInterventionControls = !showInterventionControls;
-						}}
-						class="
-                shrink-0 rounded px-3 py-1 text-xs transition-colors {showInterventionControls
-							? 'bg-[var(--dash-warning)] text-white'
-							: 'border border-[var(--dash-warning)]/40 bg-[var(--dash-card)] text-[var(--dash-warning)] hover:bg-[var(--dash-warning)] hover:text-white'}
-              "
-					>
-						{showInterventionControls ? 'Hide controls' : 'Show controls'}
-					</button>
-				</div>
-			{/if}
-			<!-- Browser view: flex-fills on mobile, 16:9 aspect on desktop -->
-			<div class="relative min-h-0 w-full flex-1 sm:aspect-video sm:flex-initial">
-				{#if browserViewMode === 'screenshot'}
-					{#if screenshotSrc}
-						<LiveScreen src={screenshotSrc} interactive={interactiveMode} send={sendInput} />
-					{:else if screenshotLoading}
-						<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
-							<div class="text-center">
-								<Spinner size="w-6 h-6" color="var(--dash-text-muted)" class="mb-2" />
-								<p class="text-sm text-[var(--dash-text-muted)]">Loading screenshot...</p>
-							</div>
-						</div>
-					{:else}
-						<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
-							<div class="text-center">
-								<FontAwesomeIcon
-									icon={faCamera}
-									class="mb-2 h-6 w-6 text-[var(--dash-text-muted)]"
-								/>
-								<p class="text-sm text-[var(--dash-text-muted)]">
-									{#if takenBack}
-										The owner of this device took the browser back
-									{:else if ownersEyesOnly}
-										This device runs only its owner's imports
-									{:else}
-										Nothing of yours is open in this browser
-									{/if}
-								</p>
-								<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-									{#if ownersEyesOnly}
-										Choose another device for this task.
-									{:else if isDemo}
-										You see it here while your import runs
-									{:else}
-										You see it here while your import runs. To open it yourself, choose Interactive.
-									{/if}
-								</p>
-							</div>
-						</div>
-					{/if}
-				{:else if vncEnabled && vncUrl}
-					<div class="absolute inset-0">
-						<VncView
-							url={vncUrl}
-							password="secret"
-							title="Interactive browser view"
-							onreconnect={startVnc}
-						/>
-					</div>
-				{:else if vncConnecting}
-					<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
-						<div class="text-center">
-							<Spinner size="w-6 h-6" color="var(--dash-text-muted)" class="mb-2" />
-							<p class="text-sm text-[var(--dash-text-muted)]">Opening your browser...</p>
-							<p class="mt-1 text-xs text-[var(--dash-text-muted)]">This can take half a minute</p>
-						</div>
-					</div>
-				{:else if localVncUrl}
-					<div class="absolute inset-0">
-						<VncView url={localVncUrl} title="Browser view for manual intervention" />
-					</div>
-				{:else if isTunnelMode}
-					<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
-						<div class="text-center">
-							<FontAwesomeIcon
-								icon={faDesktop}
-								class="mb-2 h-6 w-6 text-[var(--dash-text-muted)]"
-							/>
-							{#if vncError}
-								<p class="text-sm text-[var(--dash-error)]">
-									{vncError}
-								</p>
-								{#if vncTakeOver}
-									<div class="mt-2">
-										<TakeOver
-											offer={vncTakeOver}
-											onfree={startVnc}
-											onrefused={(message, offer) => {
-												vncError = message;
-												vncTakeOver = offer;
-											}}
-										/>
-									</div>
-								{/if}
-							{:else}
-								<p class="text-sm text-[var(--dash-text-muted)]">Browser running on your device</p>
-								<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-									Switch to "Interactive" for VNC browser control
-								</p>
-							{/if}
-						</div>
-					</div>
-				{:else}
-					<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
-						<div class="text-center">
-							<Spinner size="w-6 h-6" color="var(--dash-text-muted)" class="mb-2" />
-							<p class="text-sm text-[var(--dash-text-muted)]">Starting browser...</p>
-						</div>
-					</div>
-				{/if}
-				<!-- Logs overlay (on top of browser view, semi-transparent) -->
-				{#if showBrowserLogs}
-					<BrowserLogs {runs} taskId={searchTask.id} {time} />
-				{/if}
-			</div>
-			<!-- Intervention controls — a bottom bar below the browser view (not an
-             overlay) so the page stays visible while you fill fields. -->
-			{#if signIn}
-				<div
-					class="flex shrink-0 flex-col gap-2 border-t border-[var(--dash-border)] p-3 sm:flex-row sm:items-center sm:justify-end"
-				>
-					<p class="text-sm text-[var(--dash-text-secondary)] sm:mr-auto">
-						Sign in to {signIn.site} above, then say so here.
-					</p>
-					<label
-						class="flex cursor-pointer items-center gap-2 text-sm text-[var(--dash-text)] sm:mr-2"
-					>
-						<input
-							type="checkbox"
-							bind:checked={startAfterSignIn}
-							class="h-4 w-4 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
-						/>
-						Start import
-					</label>
-					<button
-						type="button"
-						onclick={() => signIn.ondone(startAfterSignIn)}
-						class="rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
-					>
-						I'm signed in
-					</button>
-				</div>
-			{:else if isBlocked && showInterventionControls}
-				<InterventionControls {input} {...intervention} />
-			{/if}
+			{@render view()}
 		</Card>
 	</div>
 {/if}

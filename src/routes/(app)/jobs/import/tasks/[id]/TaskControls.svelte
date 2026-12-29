@@ -3,14 +3,7 @@
 	// view of the browser while a run has it.
 	import type { PageData } from './$types';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import {
-		faCheck,
-		faEye,
-		faEyeSlash,
-		faForward,
-		faPlay,
-		faStop
-	} from '@fortawesome/free-solid-svg-icons';
+	import { faCheck, faDesktop, faForward, faPlay, faStop } from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import type { ImportTaskBlocker } from '#lib/import-tasks/readiness.ts';
 	import type { TaskControl } from './task-control.svelte';
@@ -20,33 +13,41 @@
 		control,
 		blockers,
 		hasOtherRunning,
-		isFeed,
+		canWatch,
+		wide,
 		showBrowser = $bindable()
 	}: {
 		searchTask: PageData['searchTask'];
 		control: TaskControl;
 		blockers: ImportTaskBlocker[];
 		hasOtherRunning: PageData['hasOtherRunning'];
-		/** Its runs use no browser. */
-		isFeed: boolean;
+		/** A run has a browser this user may see. */
+		canWatch: boolean;
+		/** The browser is shown in the page, not over it. */
+		wide: boolean;
 		showBrowser: boolean;
 	} = $props();
 </script>
 
 <div class="flex flex-wrap items-center gap-2 max-sm:*:flex-1 sm:shrink-0">
 	<!-- First: a run that waits for something wants it done there. -->
-	{#if !isFeed && control.browserLive}
+	{#if canWatch && !showBrowser && !control.isStoppingStatus}
 		<button
-			onclick={() => (showBrowser = !showBrowser)}
-			class="flex items-center justify-center gap-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg-hover)] sm:justify-start"
-			title="{showBrowser ? 'Hide' : 'Show'} browser view"
+			onclick={() => (showBrowser = true)}
+			class="flex items-center justify-center gap-2 rounded-lg px-4 py-2 transition-colors max-sm:!basis-full {!wide ||
+			control.isBlocked
+				? 'bg-[var(--dash-primary)] font-medium text-white hover:bg-[var(--dash-primary-hover)]'
+				: 'border border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)]'}"
 		>
-			<FontAwesomeIcon icon={showBrowser ? faEyeSlash : faEye} class="h-4 w-4" />
-			<span class="whitespace-nowrap">Browser View</span>
+			<FontAwesomeIcon icon={faDesktop} class="h-4 w-4" />
+			<span class="whitespace-nowrap">
+				{control.isBlocked ? 'Open the browser' : 'Watch the browser'}
+			</span>
 		</button>
 	{/if}
 
-	{#if searchTask.status === 'blocked'}
+	<!-- The browser view has these two itself, right under the browser. -->
+	{#if searchTask.status === 'blocked' && !showBrowser}
 		<button
 			onclick={() => control.sendFeedback('continue')}
 			disabled={control.isSendingFeedback || control.feedbackSent}

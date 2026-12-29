@@ -33,7 +33,7 @@ describe('an import task', () => {
 	beforeAll(() => b.page.setDefaultTimeout(8000));
 	let first: number;
 	let second: number;
-	const noteInput = () => b.page.getByPlaceholder('e.g., Remote only, senior roles');
+	const noteInput = () => b.page.getByRole('textbox', { name: 'Note' });
 	const storedNote = (id: number) => sql(`select note from search_tasks where id = ${id}`)[0][0];
 
 	beforeAll(async () => {
@@ -52,31 +52,29 @@ describe('an import task', () => {
 		sql(`delete from search_tasks where id in (${first}, ${second}) and note like 'E2E %'`);
 	});
 
-	it('saves its note, and shows it when the editor closes', async () => {
-		await b.page.goto(`/jobs/import/tasks/${first}`);
+	it('saves its note, and shows it on the page of the task', async () => {
+		await b.page.goto(`/jobs/import/tasks/${first}/settings?open=note`);
 		await b.page.waitForLoadState('networkidle');
-		await b.page.getByTitle('Edit note').click();
 		expect(await noteInput().inputValue()).toBe('E2E first');
+		// A field saves once somebody touched it, which `fill` alone is not.
+		await noteInput().click();
 		await noteInput().fill('E2E first, changed');
-		await noteInput().press('Enter');
-		await expect.poll(() => storedNote(first), { timeout: 10000 }).toBe('E2E first, changed');
-		await b.page.getByText('E2E first, changed').waitFor();
+		// Straight back: the page waits for the save.
+		await b.page.getByRole('link', { name: 'Back to the import' }).click();
+		await b.page.getByText('E2E first, changed').first().waitFor();
+		expect(storedNote(first)).toBe('E2E first, changed');
 	});
 
 	it('takes nothing along to another task', async () => {
-		await b.page.getByTitle('Edit note').click();
-		await noteInput().waitFor();
 		await follow(b.page, `/jobs/import/tasks/${second}`);
+		await b.page.getByText('E2E second', { exact: true }).first().waitFor();
+		expect(await b.page.getByText('E2E first, changed').count()).toBe(0);
+		await b.page.getByText('second term').first().waitFor();
+	});
 
-		await b.page.getByText('E2E second', { exact: true }).waitFor();
-		expect(await noteInput().count()).toBe(0);
-		await b.page.getByTitle('Edit note').click();
-		expect(await noteInput().inputValue()).toBe('E2E second');
-		await noteInput().fill('E2E second, changed');
-		await noteInput().press('Enter');
-		await expect.poll(() => storedNote(second), { timeout: 10000 }).toBe('E2E second, changed');
-		// The first task keeps its own.
-		expect(storedNote(first)).toBe('E2E first, changed');
+	it('has no browser buttons while no import runs', async () => {
+		expect(await b.page.getByRole('button', { name: /(watch|open) the browser/i }).count()).toBe(0);
+		expect(await b.page.getByTitle('Hide the browser').count()).toBe(0);
 	});
 });
 
@@ -162,7 +160,7 @@ describe("an application's activity", () => {
 
 	it('deletes the entry it asked about, and only that one', async () => {
 		await card('E2E note').getByLabel('Actions').click();
-		await b.page.getByRole('button', { name: 'Delete', exact: true }).click();
+		await card('E2E note').getByRole('button', { name: 'Delete', exact: true }).click();
 		await b.page.getByText('Delete "E2E note"?').waitFor();
 		await b.page.getByRole('button', { name: 'Confirm' }).click();
 		await expect.poll(() => card('E2E note').count(), { timeout: 10000 }).toBe(0);

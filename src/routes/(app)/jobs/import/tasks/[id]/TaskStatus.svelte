@@ -138,7 +138,7 @@
 				{#if isMagicLink}
 					Paste the login URL from your email below, then click Continue
 				{:else}
-					Complete the action in the browser view, then click Continue
+					Complete the action in the browser, then click Continue
 				{/if}
 			</p>
 			{#if isVerification && verificationEmailAddress}

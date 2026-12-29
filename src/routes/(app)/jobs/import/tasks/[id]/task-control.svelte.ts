@@ -39,8 +39,8 @@ export function taskControl({
 	const isStoppingStatus = $derived(searchTask().status === 'stopping');
 	const needsIntervention = $derived(isRunning || isBlocked);
 	// A browser instance only actually exists once the run is live — queued runs
-	// haven't spun up Chrome yet. While it's live, offer "Browser View" (watch /
-	// intervene); otherwise offer "Open Browser" (manual no-scrape launch).
+	// haven't spun up Chrome yet. The page shows the browser, or a button for it, only
+	// while it's live.
 	const browserLive = $derived(isRunning || isBlocked || isStoppingStatus);
 
 	async function startScrape() {

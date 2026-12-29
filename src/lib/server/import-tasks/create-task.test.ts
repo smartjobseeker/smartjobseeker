@@ -1,5 +1,7 @@
 /**
- * Tests for the import-task create action's device check.
+ * Tests for the rules of creating an import task.
+ *
+ * First the device check.
  *
  * A task can pair a credential a contact shared with one of the devices
  * (sjs-browser API keys) the user can reach. The rule is the one the PATCH
@@ -60,7 +62,6 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 vi.mock('#lib/server/config.ts', () => ({
 	config: { localBrowserAllowed: true, defaultBrowserProvider: null }
 }));
-vi.mock('#lib/server/auth/api-key.ts', () => ({ listApiKeys: vi.fn() }));
 const mockPlatformOpen = vi.fn();
 vi.mock('#lib/server/job-platforms/access.ts', () => ({
 	platformOpenTo: (...a: unknown[]) => mockPlatformOpen(...a)
@@ -69,26 +70,44 @@ vi.mock('#lib/server/device-shares.ts', () => ({
 	hasDeviceAccess: (...a: unknown[]) => mockHasDeviceAccess(...a),
 	listSharedWithMe: vi.fn()
 }));
-vi.mock('../../../../profile/utils', () => ({
-	getSelectedProfileId: () => Promise.resolve(12)
-}));
+import { createImportTask, type NewImportTask } from './create-task.ts';
 
-import { actions } from '../+page.server';
-
-type CreateEvent = Parameters<NonNullable<typeof actions.create>>[0];
-
-/** A create on an existing platform with device 9 picked. */
-function createEvent(over: Record<string, string> = {}, user: object = {}): CreateEvent {
-	const fd = new FormData();
-	fd.set('platform_id', '7');
-	fd.set('sjsbrowser_api_key', String(DEVICE));
-	for (const [name, value] of Object.entries(over)) fd.set(name, value);
-	return {
-		locals: { user: { id: USER, ...user } },
-		cookies: {},
-		request: { formData: async () => fd }
-	} as unknown as CreateEvent;
+/** Creates a task on an existing platform with device 9 picked, but for what is given. */
+function create(over: Partial<NewImportTask> = {}, user: object = {}) {
+	return createImportTask(
+		{
+			site: { platformId: 7, isNew: false, url: null, name: null, loginPageUrl: null },
+			searchUrl: null,
+			searchTerm: null,
+			searchLocation: null,
+			searchPlaces: null,
+			searchRemoteAnywhere: false,
+			searchFilters: {},
+			note: null,
+			isActive: true,
+			browserProvider: null,
+			deviceId: DEVICE,
+			maxJobs: null,
+			skipFirst: null,
+			stopAfterDuplicates: null,
+			skipExisting: false,
+			keepMinimized: true,
+			scheduleIntervalHours: null,
+			...over
+		},
+		{ user: { id: USER, ...user }, profileId: 12 }
+	);
 }
+
+/** A site by its address, or a listed one with an address sent along. */
+const siteWith = (over: Partial<NewImportTask['site']>): NewImportTask['site'] => ({
+	platformId: 7,
+	isNew: false,
+	url: null,
+	name: null,
+	loginPageUrl: null,
+	...over
+});
 
 /** The device the task was saved with. */
 function savedDevice() {
@@ -96,7 +115,7 @@ function savedDevice() {
 	return mockValues.mock.calls[0][0].sjsbrowser_api_key;
 }
 
-describe('create action: the device a task runs on', () => {
+describe('creating a task: the device a task runs on', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mockPlatformFindFirst.mockResolvedValue({ id: 7, name: 'LinkedIn', login_page_url: null });
@@ -105,12 +124,12 @@ describe('create action: the device a task runs on', () => {
 
 	it('is one the user may use, and otherwise left open', async () => {
 		mockHasDeviceAccess.mockResolvedValue(true);
-		await actions.create!(createEvent());
+		await create();
 		expect(savedDevice()).toBe(DEVICE);
 
 		mockValues.mockClear();
 		mockHasDeviceAccess.mockResolvedValue(false);
-		await actions.create!(createEvent());
+		await create();
 		expect(savedDevice()).toBeNull();
 	});
 });
@@ -119,12 +138,12 @@ it('saves no more jobs a run than one run takes', async () => {
 	mockPlatformFindFirst.mockResolvedValue({ id: 7, name: 'Example Feed', fetch_mode: 'feed' });
 	mockPlatformOpen.mockResolvedValue(true);
 	for (const [sent, saved] of [
-		['2000000', 100],
-		['40', 40],
-		['', null]
+		[2000000, 100],
+		[40, 40],
+		[null, null]
 	] as const) {
 		mockValues.mockClear();
-		await actions.create!(createEvent({ credential_id: '', max_jobs: sent }));
+		await create({ maxJobs: sent });
 		expect(mockValues.mock.calls[0][0].max_jobs).toBe(saved);
 	}
 });
@@ -133,7 +152,7 @@ it('saves no more jobs a run than one run takes', async () => {
  * The site's id is a form field. The form offers the sites this account may
  * pick; a post can name any other.
  */
-describe('create action: a site this account may not pick', () => {
+describe('creating a task: a site this account may not pick', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mockPlatformFindFirst.mockResolvedValue({
@@ -149,7 +168,7 @@ describe('create action: a site this account may not pick', () => {
 	it('is refused as a site that is not there, and nothing is saved', async () => {
 		mockPlatformOpen.mockResolvedValue(false);
 
-		const result = await actions.create!(createEvent());
+		const result = await create();
 
 		expect(result).toMatchObject({ status: 400 });
 		expect(mockValues).not.toHaveBeenCalled();
@@ -161,7 +180,7 @@ describe('create action: a site this account may not pick', () => {
  * A custom site is found by its address. The row carries the sign-in page the
  * import opens and signs in on, so another account's row must not answer.
  */
-describe('create action: a site added by its address', () => {
+describe('creating a task: a site added by its address', () => {
 	const site = (id: number, owner: string | null, status = 'draft') => ({
 		id,
 		name: `Site ${id}`,
@@ -174,15 +193,18 @@ describe('create action: a site added by its address', () => {
 
 	/** Adds jobs.example.com, and returns the rows written: a site made for it comes first. */
 	async function addSite() {
-		const fd = new FormData();
-		fd.set('platform_is_new', 'true');
-		fd.set('platform_url', 'https://jobs.example.com/search?q=dev');
-		fd.set('login_page_url', 'https://jobs.example.com/login');
-		await actions.create!({
-			locals: { user: { id: USER, is_admin: true } },
-			cookies: {},
-			request: { formData: async () => fd }
-		} as unknown as CreateEvent);
+		await create(
+			{
+				site: siteWith({
+					platformId: null,
+					isNew: true,
+					url: 'https://jobs.example.com/search?q=dev',
+					loginPageUrl: 'https://jobs.example.com/login'
+				}),
+				deviceId: null
+			},
+			{ is_admin: true }
+		);
 		return mockValues.mock.calls.map(([values]) => values);
 	}
 
@@ -241,27 +263,25 @@ describe('an address of a demo’s own', () => {
 	});
 
 	const demo = { is_demo: true };
-	// The form always sends the address fields, empty for a listed site.
-	const listed = { search_url: '', platform_url: '', platform_is_new: 'false' };
 
-	it.each<Record<string, string>>([
-		{ search_url: 'https://www.linkedin.com/messaging/' },
-		{ platform_url: 'https://mail.example.com/', platform_is_new: 'true', platform_id: '' },
-		{ login_page_url: 'https://mail.example.com/' }
+	it.each<Partial<NewImportTask>>([
+		{ searchUrl: 'https://www.linkedin.com/messaging/' },
+		{ site: siteWith({ platformId: null, isNew: true, url: 'https://mail.example.com/' }) },
+		{ site: siteWith({ loginPageUrl: 'https://mail.example.com/' }) }
 	])('refuses %j, and saves nothing', async (over) => {
-		const result = await actions.create!(createEvent({ ...listed, ...over }, demo));
+		const result = await create(over, demo);
 
 		expect(result).toMatchObject({ status: 403 });
 		expect(mockValues).not.toHaveBeenCalled();
 	});
 
 	it('lets a demo pick a listed site', async () => {
-		expect(await actions.create!(createEvent(listed, demo))).toMatchObject({ success: true });
+		expect(await create({}, demo)).toMatchObject({ ok: true });
 	});
 
 	it('lets every other account name one', async () => {
-		const own = { ...listed, search_url: 'https://www.linkedin.com/jobs/search/?keywords=go' };
-		expect(await actions.create!(createEvent(own))).toMatchObject({ success: true });
+		const own = { searchUrl: 'https://www.linkedin.com/jobs/search/?keywords=go' };
+		expect(await create(own)).toMatchObject({ ok: true });
 	});
 });
 
@@ -279,21 +299,21 @@ describe('the first run of a task created with a schedule', () => {
 		vi.restoreAllMocks();
 	});
 
-	async function firstRun(fetch_mode: string, schedule: string) {
+	async function firstRun(fetch_mode: string, schedule: number | null) {
 		mockPlatformFindFirst.mockResolvedValue({ id: 7, name: 'Example Board', fetch_mode });
-		await actions.create!(createEvent({ credential_id: '', schedule_interval_hours: schedule }));
+		await create({ scheduleIntervalHours: schedule });
 		return mockValues.mock.calls[0][0].next_scheduled_run;
 	}
 
-	it.each(['24', '168'])('is at the next nine o’clock, every %s hours', async (schedule) => {
+	it.each([24, 168])('is at the next nine o’clock, every %s hours', async (schedule) => {
 		expect(await firstRun('feed', schedule)).toEqual(new Date('2026-01-16T08:00:00Z'));
 	});
 
 	it('is some time after it for a browser import', async () => {
-		expect(await firstRun('browser', '24')).toEqual(new Date('2026-01-16T08:22:30Z'));
+		expect(await firstRun('browser', 24)).toEqual(new Date('2026-01-16T08:22:30Z'));
 	});
 
 	it('is not set without a schedule', async () => {
-		expect(await firstRun('browser', '')).toBeNull();
+		expect(await firstRun('browser', null)).toBeNull();
 	});
 });

@@ -72,6 +72,8 @@ export interface SearchTaskFieldsProps {
 	 * Null when that browser cannot be opened from here.
 	 */
 	onSignIn?: (() => void) | null;
+	/** Opens the site in that browser without an import. Null when it cannot be opened from here. */
+	onOpenBrowser?: (() => void) | null;
 	/** True while that request is in flight. */
 	signingIn?: boolean;
 	/** Shown under the sign-in button: what came of pressing it, when the browser did not open. */

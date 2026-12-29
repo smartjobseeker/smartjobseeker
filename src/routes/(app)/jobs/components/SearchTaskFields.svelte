@@ -39,6 +39,7 @@
 		canEditSignInPage = false,
 		signInState = null,
 		onSignIn = null,
+		onOpenBrowser = null,
 		signingIn = false,
 		belowSignIn,
 		desktopApp = false,
@@ -158,6 +159,7 @@
 				{devices}
 				{desktopConnected}
 				{preferredDevice}
+				{onOpenBrowser}
 			/>
 		</SettingsSection>
 	{/if}

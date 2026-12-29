@@ -7,14 +7,11 @@ import { config } from '#lib/server/config.ts';
 import { listApiKeys } from '#lib/server/auth/api-key.ts';
 import { listSharedWithMe } from '#lib/server/device-shares.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
-import { createImportTask } from '#lib/server/import-tasks/create-task.ts';
+import { createQuickTask } from '#lib/server/import-tasks/quick-task.ts';
 import { deleteImportTask } from '#lib/server/import-tasks/delete-task.ts';
 import { sitesOffered } from '#lib/server/import-tasks/sites-offered.ts';
 import { SITE_COLUMNS } from '#lib/server/job-platforms/columns.ts';
 import { isDemoAccount } from '#lib/server/utils/api-helpers.ts';
-import { z } from 'zod';
-import { preferredPlaceSchema } from '#lib/server/validation/api-schemas.ts';
-import type { PreferredPlace } from '#lib/data/places.ts';
 
 export const load: PageServerLoad = async ({ parent }) => {
 	const layoutData = await parent();
@@ -105,7 +102,6 @@ export const load: PageServerLoad = async ({ parent }) => {
 		serverBrowserProvider: config.browserProvider,
 		browserImport: config.browserImport,
 		defaultBrowserProvider: config.defaultBrowserProvider,
-		defaultMaxJobs: config.defaultMaxJobs,
 		apiKeyDevices,
 		importablePlatforms,
 		isDemo: isDemoAccount(user)
@@ -124,95 +120,17 @@ export const actions: Actions = {
 			return fail(400, { error: 'No profile selected' });
 		}
 
+		// A site from the list by its id, or one by its address. What to search for
+		// is worked out from the profile (quick-task.ts).
 		const formData = await request.formData();
-		const note = formData.get('note') as string;
-		const search_url = formData.get('search_url') as string;
-		const search_term = formData.get('search_term') as string;
-		const search_location = formData.get('search_location') as string;
-		const search_filters_raw = formData.get('search_filters') as string;
-		let search_filters: Record<string, string | string[]> = {};
-		if (search_filters_raw) {
-			try {
-				const parsed = JSON.parse(search_filters_raw);
-				if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-					search_filters = Object.fromEntries(
-						Object.entries(parsed).filter(([k, v]) => {
-							if (typeof k !== 'string') return false;
-							if (typeof v === 'string') return true;
-							if (Array.isArray(v)) {
-								return v.every((x) => typeof x === 'string');
-							}
-							return false;
-						}) as [string, string | string[]][]
-					);
-				}
-			} catch {
-				// Malformed filter JSON — silently drop. The form always sends
-				// valid JSON; bad input here means a client bug or tampering.
-			}
-		}
-		// Picked places, as JSON from the picker; anything that is not a list of
-		// places is dropped like malformed filters above.
-		let search_places: PreferredPlace[] | null = null;
-		const search_places_raw = formData.get('search_places') as string;
-		if (search_places_raw) {
-			try {
-				const parsed = z
-					.array(preferredPlaceSchema)
-					.max(20)
-					.safeParse(JSON.parse(search_places_raw));
-				if (parsed.success && parsed.data.length) search_places = parsed.data;
-			} catch {
-				// Malformed JSON: no places.
-			}
-		}
-		const search_remote_anywhere = formData.get('search_remote_anywhere') === 'true';
-		const is_active = formData.get('is_active') !== 'false';
+		const address = ((formData.get('address') as string) || '').trim();
+		const platformId = parseInt((formData.get('platform_id') as string) || '');
+		if (!address && isNaN(platformId)) return fail(400, { error: 'Pick a job board first.' });
 
-		// Platform data
-		const platformId = formData.get('platform_id') as string;
-		const platformUrl = formData.get('platform_url') as string;
-		const platformName = formData.get('platform_name') as string;
-		const platformIsNew = formData.get('platform_is_new') === 'true';
-		const loginPageUrl = formData.get('login_page_url') as string;
-
-		// Which browser it runs on, and how much of the board it reads.
-		const browserProvider = formData.get('browser_provider') as string;
-		const number = (name: string) => {
-			const value = parseInt((formData.get(name) as string) || '');
-			return isNaN(value) ? null : value;
-		};
-
-		const outcome = await createImportTask(
-			{
-				site: {
-					// NaN for one that is no number, which is refused like any id that
-					// names no site.
-					platformId: platformId ? parseInt(platformId) : null,
-					isNew: platformIsNew,
-					url: platformUrl || null,
-					name: platformName || null,
-					loginPageUrl: loginPageUrl || null
-				},
-				searchUrl: search_url,
-				searchTerm: search_term,
-				searchLocation: search_location,
-				searchPlaces: search_places,
-				searchRemoteAnywhere: search_remote_anywhere,
-				searchFilters: search_filters,
-				note,
-				isActive: is_active,
-				browserProvider: browserProvider || null,
-				deviceId: number('sjsbrowser_api_key'),
-				maxJobs: number('max_jobs'),
-				skipFirst: number('skip_first'),
-				stopAfterDuplicates: number('stop_after_duplicates'),
-				skipExisting: formData.get('skip_existing') === 'true',
-				keepMinimized: formData.get('keep_minimized') !== 'false',
-				scheduleIntervalHours: number('schedule_interval_hours') || null
-			},
-			{ user, profileId }
-		);
+		const outcome = await createQuickTask(address ? { address } : { platformId }, {
+			user,
+			profileId
+		});
 		if (!outcome.ok) return fail(outcome.status, { error: outcome.error });
 
 		return { success: true, taskId: outcome.taskId };

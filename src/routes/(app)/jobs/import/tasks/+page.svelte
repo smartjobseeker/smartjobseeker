@@ -395,10 +395,8 @@
 	{#if showAddForm}
 		<SimplifiedAddTaskForm
 			platforms={data.importablePlatforms}
+			tasks={searchTasks}
 			allowCustom={!data.isDemo}
-			defaultMaxJobs={data.defaultMaxJobs}
-			{preferredDevice}
-			deviceStatusChecked={desktopStatusChecked}
 			onCancel={resetAddForm}
 		/>
 	{/if}
