@@ -134,10 +134,10 @@ export interface LegacyProfileFields {
 	pypi_profile?: unknown;
 }
 
-/** Those fields took any text, a bare username too. */
+/** Those fields took any text, a bare username too, with or without its `~` or `@`. */
 function fromSite(base: string, value: unknown): string {
 	const raw = text(value);
-	return raw && !/[./]/.test(raw) ? base + raw : raw;
+	return raw && !/[./]/.test(raw) ? base + raw.replace(/^[~@]/, '') : raw;
 }
 
 /** The profiles of an export, from the list or from the fields older ones have. */

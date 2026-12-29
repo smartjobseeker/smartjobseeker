@@ -129,6 +129,12 @@ describe('importedOtherProfiles', () => {
 		]);
 	});
 
+	it('puts one ~ before an npm name, typed with one or without', () => {
+		expect(importedOtherProfiles({ npm_profile: '~alex' })).toMatchObject([
+			{ name: 'npm', url: 'https://www.npmjs.com/~alex' }
+		]);
+	});
+
 	it('reads the list of a newer one', () => {
 		const other_profiles = [{ name: 'GitLab', url: 'https://gitlab.com/alex' }];
 		expect(importedOtherProfiles({ other_profiles })).toMatchObject(other_profiles);
