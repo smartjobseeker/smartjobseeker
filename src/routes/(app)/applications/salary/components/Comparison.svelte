@@ -12,6 +12,7 @@
 	import type { EmployedSettings, FreelanceSettings } from '#lib/salary/settings.ts';
 	import { compareAsks } from '#lib/salary/take-home.ts';
 	import BreakdownBar, { type BarSegment } from './BreakdownBar.svelte';
+	import CopyAmount from './CopyAmount.svelte';
 	import { periodLabel, unitLabel } from './salary-ui';
 
 	interface Props {
@@ -101,9 +102,15 @@
 				{#if differencePct < 1}
 					They come out about the same.
 				{:else if difference > 0}
-					Freelancing keeps you <strong>{salaryMoney(difference)}</strong> a month more (+{differencePct}%).
+					Freelancing keeps you <strong>
+						<CopyAmount amount={difference} currency={employed.currency} />
+					</strong>
+					a month more (+{differencePct}%).
 				{:else}
-					Employment keeps you <strong>{salaryMoney(-difference)}</strong> a month more (+{differencePct}%).
+					Employment keeps you <strong>
+						<CopyAmount amount={-difference} currency={employed.currency} />
+					</strong>
+					a month more (+{differencePct}%).
 				{/if}
 			</p>
 		{/if}
@@ -115,17 +122,23 @@
 					segments={bars.employedSegments}
 					scale={bars.scale}
 					currency={employed.currency}
-					caption="Keeps {salaryMoney(c.employed.kept)} of {salaryMoney(bars.employedTotal)} a year"
-				/>
+				>
+					{#snippet caption()}
+						Keeps <CopyAmount amount={c.employed.kept} currency={employed.currency} /> of
+						<CopyAmount amount={bars.employedTotal} currency={employed.currency} /> a year
+					{/snippet}
+				</BreakdownBar>
 				<BreakdownBar
 					label="Freelance"
 					segments={bars.freelanceSegments}
 					scale={bars.scale}
 					currency={employed.currency}
-					caption="Keeps {salaryMoney(c.freelanceKept ?? 0)} of {salaryMoney(
-						bars.freelanceTotal
-					)} a year"
-				/>
+				>
+					{#snippet caption()}
+						Keeps <CopyAmount amount={c.freelanceKept ?? 0} currency={employed.currency} /> of
+						<CopyAmount amount={bars.freelanceTotal} currency={employed.currency} /> a year
+					{/snippet}
+				</BreakdownBar>
 			</div>
 			<ul
 				class="salary-breakdown mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--dash-text-secondary)]"
@@ -153,14 +166,20 @@
 				<li>
 					{salaryMoney(employed.amount)}
 					{periodLabel(employed.period)} employed is worth
-					<strong>{rateMoney(c.breakEvenRate)} {unitLabel(freelance.unit)}</strong> freelance.
+					<strong>
+						<CopyAmount amount={c.breakEvenRate} currency={freelance.currency} />
+						{unitLabel(freelance.unit)}
+					</strong> freelance.
 				</li>
 			{/if}
 			{#if c.equivalentSalary != null}
 				<li>
 					{rateMoney(freelance.amount)}
 					{unitLabel(freelance.unit)} freelance is worth
-					<strong>{salaryMoney(c.equivalentSalary)} {periodLabel(employed.period)}</strong> employed.
+					<strong>
+						<CopyAmount amount={c.equivalentSalary} currency={employed.currency} />
+						{periodLabel(employed.period)}
+					</strong> employed.
 				</li>
 			{/if}
 		</ul>

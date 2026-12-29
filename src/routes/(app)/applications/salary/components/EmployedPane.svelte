@@ -6,7 +6,7 @@
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import type { SaveStatus } from '#lib/components/auto-save.svelte.ts';
 	import { employedLines } from '#lib/salary/calculation.ts';
-	import { formatCurrency, type FxRates } from '#lib/salary/conversion.ts';
+	import type { FxRates } from '#lib/salary/conversion.ts';
 	import type { EmployedPeriod, EmployedSettings } from '#lib/salary/settings.ts';
 	import { employedYear, grossPayPerYear } from '#lib/salary/take-home.ts';
 	import AskInput from './AskInput.svelte';
@@ -25,7 +25,6 @@
 	let { settings = $bindable(), fxRates, save, onremove }: Props = $props();
 
 	const year = $derived(employedYear(settings));
-	const money = (n: number) => formatCurrency(Math.round(n), settings.currency);
 	const monthly = $derived(settings.period === 'month');
 
 	/** Same gross pay in the new period, so switching never changes what they ask. */
@@ -78,7 +77,7 @@
 	<TakeHome
 		takeHome={year?.takeHome ?? null}
 		lines={employedLines(settings)}
-		{money}
+		currency={settings.currency}
 		onchange={(setting, value) => (settings[setting] = value)}
 	/>
 	{#if !year}

@@ -96,7 +96,7 @@
 	<TakeHome
 		takeHome={year?.takeHome ?? null}
 		lines={freelanceLines(settings)}
-		{money}
+		currency={settings.currency}
 		onchange={(setting, value) => (settings[setting] = value)}
 	/>
 	{#if !year}

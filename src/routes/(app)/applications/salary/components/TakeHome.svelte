@@ -9,17 +9,18 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faChevronRight } from '@fortawesome/free-solid-svg-icons';
 	import type { CalculationLine } from '#lib/salary/calculation.ts';
+	import CopyAmount from './CopyAmount.svelte';
 	import { numberOrNull } from './salary-ui';
 
 	interface Props {
 		/** Take-home pay a year, or null without an ask. */
 		takeHome: number | null;
 		lines: CalculationLine<K>[];
-		money: (n: number) => string;
+		currency: string;
 		onchange: (setting: K, value: number) => void;
 	}
 
-	let { takeHome, lines, money, onchange }: Props = $props();
+	let { takeHome, lines, currency, onchange }: Props = $props();
 </script>
 
 <div class="mt-4 rounded-lg bg-[var(--dash-bg-inset)] px-4 py-3">
@@ -27,11 +28,13 @@
 		<span class="text-sm text-[var(--dash-text-secondary)]">Take-home</span>
 		<span class="text-right">
 			<span class="text-xl font-semibold text-[var(--dash-text)]">
-				{takeHome == null ? '–' : money(takeHome / 12)}
+				{#if takeHome == null}–{:else}<CopyAmount amount={takeHome / 12} {currency} />{/if}
 			</span>
 			<span class="text-xs text-[var(--dash-text-muted)]">a month</span>
 			{#if takeHome != null}
-				<span class="block text-xs text-[var(--dash-text-muted)]">{money(takeHome)} a year</span>
+				<span class="block text-xs text-[var(--dash-text-muted)]">
+					<CopyAmount amount={takeHome} {currency} /> a year
+				</span>
 			{/if}
 		</span>
 	</div>
@@ -47,7 +50,10 @@
 					/>
 					<span class="min-w-0 flex-1">{line.label}</span>
 					<span class="whitespace-nowrap text-[var(--dash-text-secondary)] tabular-nums">
-						{#if line.amount == null}–{:else}{line.minus ? '− ' : ''}{money(line.amount)} a year{/if}
+						{#if line.amount == null}–{:else}{line.minus ? '− ' : ''}<CopyAmount
+								amount={line.amount}
+								{currency}
+							/> a year{/if}
 					</span>
 				</summary>
 				<div class="pb-2 pl-4 leading-5 text-[var(--dash-text-secondary)]">
@@ -78,7 +84,9 @@
 								{/if}
 							</p>
 							{#if detail.amount != null}
-								<span class="whitespace-nowrap tabular-nums">{money(detail.amount)}</span>
+								<span class="whitespace-nowrap tabular-nums">
+									<CopyAmount amount={detail.amount} {currency} />
+								</span>
 							{/if}
 						</div>
 					{/each}

@@ -20,6 +20,7 @@
 	 * The colour classes are global so the legend beside the bars can use them;
 	 * they only resolve inside `.salary-breakdown`, which carries the colours.
 	 */
+	import type { Snippet } from 'svelte';
 	import { formatCurrency } from '#lib/salary/conversion.ts';
 
 	interface Props {
@@ -28,7 +29,7 @@
 		/** The longer bar's total, so both share one scale. */
 		scale: number;
 		currency: string;
-		caption: string;
+		caption: Snippet;
 	}
 
 	let { label, segments, scale, currency, caption }: Props = $props();
@@ -58,7 +59,7 @@
 		{/each}
 	</div>
 	<span></span>
-	<span class="text-xs text-[var(--dash-text-muted)]">{caption}</span>
+	<span class="text-xs text-[var(--dash-text-muted)]">{@render caption()}</span>
 </div>
 
 <style>
