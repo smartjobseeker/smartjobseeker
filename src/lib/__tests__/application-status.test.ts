@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	acceptedStages,
+	appendRound,
 	canEndUnsent,
 	currentRoundIndex,
 	describeNextStep,
@@ -10,9 +11,11 @@ import {
 	getStepperPhase,
 	isComparedStatus,
 	isFinishedStatus,
+	markCurrentRound,
 	nextStep,
 	parseRounds,
 	roundKindValues,
+	roundName,
 	roundState,
 	sameRounds,
 	stageLabel,
@@ -267,7 +270,7 @@ describe('nextStep', () => {
 	it('asks you to book a round you were invited to', () => {
 		const rounds = [round({ kind: 'Intro', date: '2026-09-20' }), round({ kind: 'Technical' })];
 		expect(nextStep({ status: 'interviewing', interview_rounds: rounds }, TODAY)).toMatchObject({
-			label: 'Schedule round 2',
+			label: 'Schedule technical interview',
 			waiting: false
 		});
 		expect(nextStep({ status: 'interviewing', interview_rounds: [] }, TODAY)?.label).toBe(
@@ -344,6 +347,76 @@ describe('parseRounds', () => {
 	it('accepts a kind of their own, since only the assistant is held to the list', () => {
 		expect(roundKindValues).not.toContain('Coffee with the CTO');
 		expect(parseRounds([{ kind: 'Coffee with the CTO' }])).toMatchObject({ ok: true });
+	});
+});
+
+describe('rounds planned ahead', () => {
+	const intro = round({ kind: 'Intro' });
+	const technical = round({ kind: 'Technical' });
+	const team = round({ kind: 'Team' });
+	const planned = [{ ...intro, current: true as const }, technical, team];
+
+	it('stay ahead of the round marked as the current one', () => {
+		expect(currentRoundIndex(planned, TODAY)).toBe(0);
+		expect(planned.map((_, i) => roundState(planned, i, TODAY))).toEqual([
+			'unscheduled',
+			'unscheduled',
+			'unscheduled'
+		]);
+		const later = markCurrentRound(planned, 1);
+		expect(currentRoundIndex(later, TODAY)).toBe(1);
+		expect(roundState(later, 0, TODAY)).toBe('done');
+		expect(later.filter((r) => r.current)).toHaveLength(1);
+	});
+
+	it('wait for a result once the current one is done, until the next is booked', () => {
+		const done = [{ ...planned[0], done: true as const }, technical, team];
+		const app = (interview_rounds: InterviewRound[]) => ({
+			status: 'interviewing',
+			interview_rounds
+		});
+		expect(nextStep(app(done), TODAY)).toMatchObject({ label: 'Awaiting result', waiting: true });
+		const booked = [done[0], { ...technical, date: '2026-10-08' }, team];
+		expect(currentRoundIndex(booked, TODAY)).toBe(1);
+		// The day after, it waits for that one, not for the team round nobody booked.
+		expect(currentRoundIndex(booked, '2026-10-09')).toBe(1);
+		expect(nextStep(app(booked), '2026-10-09')?.label).toBe('Awaiting result');
+	});
+
+	it('are added behind a round still to come, and are the next thing behind one that is done', () => {
+		expect(currentRoundIndex(appendRound([intro], technical, { on: TODAY }), TODAY)).toBe(0);
+		const past = { ...intro, date: '2026-09-20' };
+		expect(appendRound([past], technical, { on: TODAY })).toEqual([past, technical]);
+		expect(currentRoundIndex([past, technical], TODAY)).toBe(1);
+		expect(appendRound([intro], technical, { movesOn: true, on: TODAY })).toEqual([
+			intro,
+			technical
+		]);
+	});
+
+	it('keep the marker through the gate, on one round only', () => {
+		expect(parseRounds([planned[0], { ...technical, current: true, done: true }])).toEqual({
+			ok: true,
+			rounds: [planned[0], { ...technical, done: true }]
+		});
+		expect(sameRounds(planned, markCurrentRound(planned, 1))).toBe(false);
+	});
+});
+
+describe('roundName', () => {
+	it('is the kind in full, their own words, or the number when nobody said', () => {
+		const rounds = [
+			round({ kind: 'Technical' }),
+			round({ kind: 'Coffee with Robin' }),
+			round(),
+			round({ kind: 'Technical' })
+		];
+		expect(rounds.map((_, i) => roundName(rounds, i))).toEqual([
+			'Technical interview',
+			'Coffee with Robin',
+			'Round 3',
+			'Technical interview 2'
+		]);
 	});
 });
 

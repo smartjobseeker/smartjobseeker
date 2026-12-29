@@ -118,7 +118,7 @@ Every interview, assignment or other round the entry says is still to come: one 
 
 Each round is an object:
 
-- "kind": one of Intro (getting to know each other: background, motivation, the role), Screening (a recruiter, HR or automated check before the real rounds), Technical (a technical interview, live coding or a system design), Assignment (a take-home, case study, coding challenge or test), Team (meeting the people they would work with), Final (the last round before a decision), References (they call the applicant's references). Null when the entry does not say what kind it is.
+- "kind": one of Intro (getting to know each other: background, motivation, the role), Screening (a recruiter, HR or automated check before the real rounds), Hiring manager (the person they would report to, about the work and the team), Technical (a technical interview, live coding or a system design), Assignment (a take-home, case study, coding challenge or test), Presentation (they present: past work, a case or their assignment), Team (meeting the people they would work with), Culture (how they work and what they value, nothing technical), In person (meeting face to face, usually at the office, nothing technical), Final (the last round before a decision), References (they call the applicant's references). Null when the entry does not say what kind it is.
 - "date": the day it is booked for, as YYYY-MM-DD. Null until a day is set.
 - "time": the time that day, as HH:MM on a 24-hour clock. Null when none is set.
 - "with": who runs it, as the entry says: their name, their title, their organisation and how they relate to the employer ("Jane Doe, a partner at the fund that backs them"). Null when nobody is named or described.

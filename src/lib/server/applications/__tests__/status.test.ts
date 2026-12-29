@@ -232,6 +232,29 @@ describe('writeApplicationStatus', () => {
 		expect(result).toMatchObject({ logId: null });
 	});
 
+	it('writes no row for a round planned ahead, and one when it is reached', async () => {
+		const intro = { kind: 'Intro', date: null, time: null, with: null };
+		const team = { ...intro, kind: 'Team' };
+		applicationRow = {
+			...applicationRow,
+			status: 'interviewing',
+			status_step: null,
+			interview_rounds: [intro]
+		};
+		const planned = [{ ...intro, current: true as const }, team];
+		await writeApplicationStatus(APP, PROFILE, move({ rounds: planned }));
+		expect(written()?.interview_rounds).toEqual(planned);
+		expect(inserts).toHaveLength(0);
+
+		applicationRow = { ...applicationRow, interview_rounds: planned };
+		await writeApplicationStatus(
+			APP,
+			PROFILE,
+			move({ rounds: [intro, { ...team, current: true }] })
+		);
+		expect(logged()).toMatchObject({ step: 'Round 2 · Team' });
+	});
+
 	it('writes a row for a reschedule, carrying the new day', async () => {
 		applicationRow = {
 			...applicationRow,

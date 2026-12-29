@@ -3,7 +3,8 @@
 	 * Where an application is, drawn as a track: applied, each interview round,
 	 * the offer, and the result where it ended.
 	 *
-	 * Rounds are added as they happen, so the track has no fixed length. While
+	 * Rounds are added as they happen or planned ahead, so the track has no fixed
+	 * length. While
 	 * the application is interviewing, a dashed node after the last round adds
 	 * the next one, unless that round was the final one, after which the next
 	 * thing is an offer. Every state shown is worked out from the rounds' dates
@@ -12,7 +13,7 @@
 	 * Each step is a button that opens it for editing (StatusStepPanel.svelte).
 	 */
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faCheck, faPencil, faPlus, faXmark } from '@fortawesome/free-solid-svg-icons';
+	import { faCheck, faPlus, faXmark } from '@fortawesome/free-solid-svg-icons';
 	import {
 		FINAL_ROUND_KIND,
 		currentRoundIndex,
@@ -20,6 +21,7 @@
 		getStatusLabel,
 		getStepperPhase,
 		MAX_ROUNDS,
+		roundName,
 		roundState,
 		type InterviewRound
 	} from '#lib/application-status.ts';
@@ -98,23 +100,31 @@
 			list.push({ key: 'add', title: 'Interviews', lines: [], mark: 'ahead', badge: null });
 		} else {
 			const interviewing = phase === 'interviewing';
-			const at = interviewing ? currentRoundIndex(rounds, today) : -1;
+			const at = currentRoundIndex(rounds, today);
+			// Past the interviews, the rounds planned after the last one held never came.
+			const planned = rounds.some((round) => round.current);
 			rounds.forEach((round, i) => {
 				const state = roundState(rounds, i, today);
-				const lines = [round.kind, formatRoundWhen(round.date, round.time, timeFormat)];
-				if (i === at && state === 'unscheduled') lines.push('To schedule');
-				if (i === at && state === 'done') lines.push('Awaiting result');
+				const lines = [formatRoundWhen(round.date, round.time, timeFormat)];
+				if (interviewing && i === at && state === 'done') lines.push('Awaiting result');
+				const skipped = !interviewing && planned && i > at;
 				list.push({
 					key: `round-${i}`,
-					title: `Round ${i + 1}`,
-					lines: lines.filter((line): line is string => !!line),
+					title: roundName(rounds, i),
+					lines: lines.filter((line) => line !== ''),
 					// Past the interviews every round is behind them, whatever its date.
-					mark: !interviewing || i < at ? 'done' : i === at ? 'current' : 'ahead',
-					badge: !interviewing || i < at ? 'check' : i + 1
+					mark: skipped
+						? 'missed'
+						: !interviewing || i < at
+							? 'done'
+							: i === at
+								? 'current'
+								: 'ahead',
+					badge: skipped ? null : !interviewing || i < at ? 'check' : i + 1
 				});
 			});
 			if (interviewing && rounds.length < MAX_ROUNDS && rounds.at(-1)?.kind !== FINAL_ROUND_KIND) {
-				list.push({ key: 'add', title: 'Next round', lines: [], mark: 'ahead', badge: 'add' });
+				list.push({ key: 'add', title: 'Add round', lines: [], mark: 'ahead', badge: 'add' });
 			}
 		}
 
@@ -224,7 +234,7 @@
 					</span>
 					<!-- Drawn as a small button: a bare label did not look like one. -->
 					<span
-						class="mt-2 mb-0.5 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors group-hover:border-[var(--dash-primary)] group-hover:text-[var(--dash-primary)] {open ===
+						class="mt-2 mb-0.5 rounded-md border px-1.5 py-0.5 text-xs leading-tight font-medium transition-colors group-hover:border-[var(--dash-primary)] group-hover:text-[var(--dash-primary)] {open ===
 						point.key
 							? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
 							: point.mark === 'ahead' || point.mark === 'missed'
@@ -232,9 +242,6 @@
 								: 'border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text)]'}"
 					>
 						{point.title}
-						{#if point.mark !== 'ahead'}
-							<FontAwesomeIcon icon={faPencil} class="h-2.5 w-2.5 opacity-50" />
-						{/if}
 					</span>
 					{#each point.lines as line, j (j)}
 						<span class="text-[11px] leading-snug text-[var(--dash-text-muted)]">{line}</span>

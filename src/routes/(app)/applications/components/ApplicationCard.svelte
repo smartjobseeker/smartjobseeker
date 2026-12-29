@@ -32,7 +32,7 @@
 		getStatusDotColor,
 		getStatusLabel,
 		nextStep,
-		stageLabel
+		stageName
 	} from '#lib/application-status.ts';
 	import { daysIdle, daysQuiet, isFollowUpDue, isIdle } from '#lib/application-ranking.ts';
 	import { describeSnooze, isSnoozed } from '#lib/application-snooze.ts';
@@ -68,7 +68,7 @@
 	const jobTypes = $derived(asStringArray(job?.job_types));
 	const experienceLevels = $derived(asStringArray(job?.experience_levels));
 	const followUp = $derived(isFollowUpDue(app, today));
-	const stage = $derived(stageLabel(app, today));
+	const stage = $derived(stageName(app, today));
 	const next = $derived(nextStep(app, today));
 	const rounds = $derived(app.status === 'interviewing' ? (app.interview_rounds ?? []) : []);
 	const roundAt = $derived(currentRoundIndex(rounds, today));
