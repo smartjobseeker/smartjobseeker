@@ -11,12 +11,14 @@ import { eq } from 'drizzle-orm';
 import { ai_chats, profiles, search_tasks } from '#lib/server/db/schema.ts';
 import { tokensToCost } from '#lib/server/billing/credits.ts';
 import { estimateProviderCostUsd } from '#lib/server/billing/provider-costs.ts';
+import type { TokenUsage } from '#lib/server/llm/index.ts';
 import {
 	isOversize,
 	systemOne,
 	type SystemOneRequest,
 	type SystemOneResponse
 } from '#lib/server/llm/typesafe.ts';
+import { failedAttemptCounter } from '#lib/server/llm/failed-attempts.ts';
 import { recordedTraceId, traceGeneration } from '#lib/server/monitoring/telemetry.ts';
 import {
 	MATCH_PROFILE_LEAVES_OUT,
@@ -243,7 +245,9 @@ export async function createJobMatchingAiChat<T>(
  *
  * Throws on any failure, a state still over the limit included, so the caller
  * can fall back to the prompt. A failed call keeps its error on the row and is
- * charged nothing.
+ * charged nothing. An answer `read` refuses was billed all the same: the row
+ * keeps its tokens, and it counts against the owner's daily limit for failed
+ * calls (llm/failed-attempts.ts).
  */
 async function recordDecision<T>(decision: {
 	profileId: number;
@@ -286,7 +290,7 @@ async function recordDecision<T>(decision: {
 		estimateProviderCostUsd('typesafe', model, input, output);
 	const started = performance.now();
 	let answered = 0;
-	let response: SystemOneResponse;
+	let response: SystemOneResponse | undefined;
 	let read: { value: T; recorded: unknown };
 	try {
 		for (;;) {
@@ -312,19 +316,32 @@ async function recordDecision<T>(decision: {
 		}
 		read = decision.read(response);
 	} catch (error) {
+		const spent = response && tokensOf(response);
 		await db
 			.update(ai_chats)
 			.set({
 				error: error instanceof Error ? error.message : String(error),
-				duration_ms: Math.round(performance.now() - started)
+				duration_ms: Math.round(performance.now() - started),
+				...(spent
+					? {
+							input_tokens: spent.inputTokens,
+							output_tokens: spent.outputTokens,
+							total_tokens: spent.totalTokens
+						}
+					: {})
 			})
 			.where(eq(ai_chats.id, aiChatId));
+		if (spent && decision.charge !== false) {
+			// Whether that reached the limit is for the caller's next call to find out.
+			await failedAttemptCounter(
+				await ownerOf(profileId),
+				promptKey
+			)?.({ provider: 'typesafe', model, usage: spent });
+		}
 		throw error;
 	}
 
-	const inputTokens = response.usage.input_tokens;
-	const outputTokens = response.usage.output_tokens;
-	const totalTokens = inputTokens + outputTokens;
+	const { inputTokens, outputTokens, totalTokens } = tokensOf(response);
 	const credits = decision.charge === false ? 0 : tokensToCost(totalTokens, 'typesafe', model);
 	await db
 		.update(ai_chats)
@@ -340,29 +357,40 @@ async function recordDecision<T>(decision: {
 		.where(eq(ai_chats.id, aiChatId));
 
 	if (credits > 0) {
-		const owner = await db.query.profiles.findFirst({
-			where: eq(profiles.id, profileId),
-			columns: { user_id: true }
-		});
-		if (owner?.user_id) {
+		const owner = await ownerOf(profileId);
+		if (owner) {
 			const { chargeCredits } = await import('#lib/server/billing/credits.ts');
-			await chargeCredits(
-				owner.user_id,
-				credits,
-				'ai_generation',
-				`${promptKey} (${totalTokens} tokens)`,
-				{
-					aiChatId,
-					promptKey,
-					tokens: { inputTokens, outputTokens, totalTokens },
-					provider: 'typesafe',
-					model,
-					providerCostUsd: costOf(inputTokens, outputTokens)
-				}
-			);
+			await chargeCredits(owner, credits, 'ai_generation', `${promptKey} (${totalTokens} tokens)`, {
+				aiChatId,
+				promptKey,
+				tokens: { inputTokens, outputTokens, totalTokens },
+				provider: 'typesafe',
+				model,
+				providerCostUsd: costOf(inputTokens, outputTokens)
+			});
 		}
 	}
 	return { value: read.value, aiChatId };
+}
+
+/** What a System One answer used. */
+function tokensOf({ usage }: SystemOneResponse): TokenUsage {
+	return {
+		inputTokens: usage.input_tokens,
+		outputTokens: usage.output_tokens,
+		totalTokens: usage.input_tokens + usage.output_tokens,
+		cachedInputTokens: 0,
+		reasoningTokens: 0
+	};
+}
+
+/** The account that pays for a profile's calls. */
+async function ownerOf(profileId: number): Promise<string | null> {
+	const profile = await db.query.profiles.findFirst({
+		where: eq(profiles.id, profileId),
+		columns: { user_id: true }
+	});
+	return profile?.user_id ?? null;
 }
 
 /**
