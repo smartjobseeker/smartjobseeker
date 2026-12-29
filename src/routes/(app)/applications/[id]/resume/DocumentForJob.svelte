@@ -94,6 +94,22 @@
 		choice
 	);
 
+	const sending = $derived(
+		choice.recorded
+			? {
+					label: choice.recordedLabel,
+					anonymous: !!app.cv_version_sent && anonymousSlugs.includes(app.cv_version_sent),
+					fromLibrary: !!app.cv_version_sent && !choice.choseTailored
+				}
+			: null
+	);
+	/** Marked anonymous, and going out with their name. A home town alone is no verdict. */
+	const stillNamed = $derived(
+		!!app.anonymous &&
+			!!sending &&
+			(!sending.anonymous || (anonymityHits ?? []).some((hit) => hit.kind !== 'hometown'))
+	);
+
 	/**
 	 * Which view of the contents is showing. Everything by default, because that
 	 * is where the switches are; a run that has just finished opens on what it
@@ -124,8 +140,8 @@
 			{hasJob}
 			{templates}
 			{availableLocales}
-			{anonymousSlugs}
 			{anonymityHits}
+			{sending}
 			{specWarning}
 		/>
 
@@ -147,6 +163,7 @@
 				{wordings}
 				{jobWords}
 				{lastRun}
+				{stillNamed}
 			/>
 		{/if}
 	</div>

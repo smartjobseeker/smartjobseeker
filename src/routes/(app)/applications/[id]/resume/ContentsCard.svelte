@@ -2,11 +2,12 @@
 	/**
 	 * The third section: what is on the version built for this job, or what
 	 * would be. The host page must expose what `TailoredActions`,
-	 * `TailoredDetails` and `ItemPicker` ask for.
+	 * `TailoredDetails`, `ItemPicker` and `AnonymousSwitch` ask for.
 	 */
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faLayerGroup } from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../components/Card.svelte';
+	import AnonymousSwitch from './AnonymousSwitch.svelte';
 	import ItemPicker from './ItemPicker.svelte';
 	import TailoredActions from './TailoredActions.svelte';
 	import TailoredDetails from './TailoredDetails.svelte';
@@ -25,7 +26,8 @@
 		items,
 		wordings,
 		jobWords,
-		lastRun
+		lastRun,
+		stillNamed
 	}: Pick<
 		DocumentForJobData,
 		| 'app'
@@ -42,6 +44,8 @@
 		choice: DocumentChoice;
 		/** Which view of the contents is showing; the card above decides when it changes by itself. */
 		contentsView: 'everything' | 'changes';
+		/** Whether it goes out anonymously and names the applicant all the same. */
+		stillNamed: boolean;
 	} = $props();
 
 	const { docType, docLabel, nameOf, recordedLabel, choseTailored, pickerBase } = $derived(choice);
@@ -149,5 +153,10 @@
 				Nothing on this {docLabel} to list yet.
 			</p>
 		{/if}
+	</div>
+
+	<!-- Last, because few employers ask for it. -->
+	<div class="mt-4 border-t border-[var(--dash-border)] pt-4">
+		<AnonymousSwitch anonymous={!!app.anonymous} {stillNamed} />
 	</div>
 </Card>

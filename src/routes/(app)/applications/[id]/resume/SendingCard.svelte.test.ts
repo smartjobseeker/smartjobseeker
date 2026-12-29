@@ -109,3 +109,50 @@ describe('what the sending section leads with', () => {
 		expect(screen.queryByRole('button', { name: 'Clear this record' })).toBeNull();
 	});
 });
+
+describe('an application read without names', () => {
+	const sent = { cv_type_sent: 'resume', cv_version_sent: 'app-25' };
+	const box = () => screen.queryByRole('checkbox', { name: /Anonymous application/ });
+	const leak = { kind: 'name' as const, term: 'Alex Morgan', context: 'by Alex Morgan, 2024' };
+
+	test('is set at the end of the contents, so not before there are any', () => {
+		const { unmount } = mount();
+		expect(box()).toBeNull();
+		unmount();
+		mount({ tailored: TAILORED, app: sent });
+		expect(box()).not.toBeNull();
+		expect(screen.queryByRole('link', { name: 'See where' })).toBeNull();
+	});
+
+	test('says beside the document that the PDF is clean', () => {
+		const { container } = mount({
+			tailored: TAILORED,
+			app: { ...sent, anonymous: true },
+			anonymousSlugs: ['app-25'],
+			anonymityHits: []
+		});
+		expect(container.querySelector('#anonymous-check')?.textContent).toContain('names you');
+		expect(screen.queryByRole('link', { name: 'See where' })).toBeNull();
+	});
+
+	test('says where the PDF still names them, and points there from the switch', () => {
+		const { container } = mount({
+			tailored: TAILORED,
+			app: { ...sent, anonymous: true },
+			anonymousSlugs: ['app-25'],
+			anonymityHits: [leak]
+		});
+		expect(container.querySelector('#anonymous-check')?.textContent).toContain('Alex Morgan');
+		expect(screen.getByRole('link', { name: 'See where' }).getAttribute('href')).toBe(
+			'#anonymous-check'
+		);
+	});
+
+	test('warns when what goes out is a general version that prints the name', () => {
+		const { container } = mount({
+			app: { cv_type_sent: 'resume', cv_version_sent: 'backend', anonymous: true },
+			items: []
+		});
+		expect(container.querySelector('#anonymous-check')?.textContent).toContain('prints your name');
+	});
+});

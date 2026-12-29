@@ -11,7 +11,7 @@
 	import { faPaperPlane, faXmark } from '@fortawesome/free-solid-svg-icons';
 	import type { DocType } from '#lib/utils/profile-doc-url.ts';
 	import Card from '../../../components/Card.svelte';
-	import AnonymousSwitch from './AnonymousSwitch.svelte';
+	import AnonymousCheck from './AnonymousCheck.svelte';
 	import type { TailorBase } from './tailor-base.svelte.ts';
 	import type { DocumentChoice } from './document-choice.svelte.ts';
 	import type { DocumentForJobData } from './document-for-job';
@@ -19,6 +19,7 @@
 	import RecordedDocument from './RecordedDocument.svelte';
 	import SectionHeading from './SectionHeading.svelte';
 	import TailorOffer from './TailorOffer.svelte';
+	import type { SendingDocument } from './types';
 	import VersionPicker from './VersionPicker.svelte';
 
 	let {
@@ -33,8 +34,8 @@
 		hasJob,
 		templates,
 		availableLocales,
-		anonymousSlugs,
 		anonymityHits,
+		sending,
 		specWarning
 	}: Pick<
 		DocumentForJobData,
@@ -47,13 +48,16 @@
 		| 'hasJob'
 		| 'templates'
 		| 'availableLocales'
-		| 'anonymousSlugs'
 		| 'anonymityHits'
 		| 'specWarning'
-	> & { choice: DocumentChoice; base: TailorBase } = $props();
+	> & {
+		choice: DocumentChoice;
+		base: TailorBase;
+		/** What is recorded as going out; null when nothing is. */
+		sending: SendingDocument | null;
+	} = $props();
 
-	const { docType, recorded, recordedLabel, choseTailored, picking, pickerOpen, handleClear } =
-		$derived(choice);
+	const { docType, recorded, recordedLabel, picking, pickerOpen, handleClear } = $derived(choice);
 
 	const DOC_TYPES: { value: DocType; label: string }[] = [
 		{ value: 'resume', label: 'Resume' },
@@ -169,19 +173,9 @@
 			{/if}
 		</div>
 	{/if}
-	<!-- Beside what is being sent, because it is a fact about who reads it:
-	     the employer's procedure, true whichever document goes. -->
-	<div class="mt-4 border-t border-[var(--dash-border)] pt-3">
-		<AnonymousSwitch
-			anonymous={!!app.anonymous}
-			sending={recorded
-				? {
-						label: recordedLabel,
-						anonymous: !!app.cv_version_sent && anonymousSlugs.includes(app.cv_version_sent),
-						fromLibrary: !!app.cv_version_sent && !choseTailored
-					}
-				: null}
-			hits={anonymityHits}
-		/>
-	</div>
+	{#if app.anonymous && sending}
+		<div id="anonymous-check" class="mt-3 scroll-mt-20">
+			<AnonymousCheck {sending} hits={anonymityHits} />
+		</div>
+	{/if}
 </Card>
