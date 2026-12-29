@@ -1212,6 +1212,13 @@
       "when": 1798557290492,
       "tag": "0172_old_account_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1798561288559,
+      "tag": "0173_record_tailored_versions",
+      "breakpoints": true
     }
   ]
 }
