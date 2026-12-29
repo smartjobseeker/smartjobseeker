@@ -585,7 +585,8 @@ export function getQuickStatusActions(status: string, step: string | null): Quic
 		tone: 'negative'
 	};
 	// The applicant stopping, at any point before it ends. This is how one is
-	// set aside: there is no archive besides it, and Reopen undoes it.
+	// set aside: there is no archive besides it, and the status editor
+	// (Edit) takes it back.
 	const discontinued: QuickStatusAction = {
 		label: 'Discontinued',
 		status: 'withdrawn',

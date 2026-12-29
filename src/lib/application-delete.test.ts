@@ -8,7 +8,13 @@ describe('holdsNothing', () => {
 				application_letters: [],
 				application_questions: [],
 				application_records: [],
-				file: null
+				application_status_logs: [{}],
+				interview_rounds: [],
+				file: null,
+				cv_type_sent: null,
+				salary_expectation: null,
+				offer_terms: null,
+				people: []
 			})
 		).toBe(true);
 	});
@@ -18,6 +24,16 @@ describe('holdsNothing', () => {
 		expect(holdsNothing({ application_questions: [{}] })).toBe(false);
 		expect(holdsNothing({ application_records: [{}] })).toBe(false);
 		expect(holdsNothing({ file: { id: 'f' } })).toBe(false);
+		expect(holdsNothing({ people: [{}] })).toBe(false);
+		expect(holdsNothing({ interview_rounds: [{}] })).toBe(false);
+		expect(holdsNothing({ cv_type_sent: 'pdf' })).toBe(false);
+		expect(holdsNothing({ salary_expectation: '60000.00' })).toBe(false);
+		expect(holdsNothing({ offer_terms: { base: 60000 } })).toBe(false);
+	});
+
+	it('counts a status change past the first, not the one it started with', () => {
+		expect(holdsNothing({ application_status_logs: [{}] })).toBe(true);
+		expect(holdsNothing({ application_status_logs: [{}, {}] })).toBe(false);
 	});
 });
 
