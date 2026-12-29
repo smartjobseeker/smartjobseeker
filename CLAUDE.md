@@ -190,8 +190,9 @@ re-running eslint file by file.
 it: `sjs-ops/scripts/install-hooks.sh`, the same one that installs `commit-msg`.
 It runs eslint, prettier and the unit tests that reach a changed file
 (`vitest related`). The type check and the full suite are CI's: a type error can
-appear in a file the change never opened, so run `npm run check` yourself when
-you change a type others use.
+appear in a file the change never opened, so when you change a type others use,
+run `npm run check` yourself: once, when the work is settled, in the background.
+Don't run any of these after each edit while a feature is still taking shape.
 It fails open when the dev stack is down, and `git push --no-verify` skips it.
 
 Nothing remains. The last ten went on 2026-09-22: eight were fixable, and three
