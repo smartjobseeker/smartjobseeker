@@ -220,7 +220,7 @@
 							{#if next}
 								{@const scheduled = !!next.date}
 								<p
-									class="flex items-center justify-center gap-1.5 text-sm font-medium text-balance {next.waiting
+									class="text-sm font-medium text-balance {next.waiting
 										? 'text-[var(--dash-text-muted)]'
 										: scheduled
 											? 'text-[var(--dash-success)]'
@@ -229,7 +229,7 @@
 									{#key next.label}
 										<FontAwesomeIcon
 											icon={next.waiting ? faClock : scheduled ? faCalendarCheck : faHandPointRight}
-											class="h-3.5 w-3.5"
+											class="mr-1 inline h-3.5 w-3.5"
 										/>
 									{/key}
 									{describeNextStep(app, data.today, data.timeFormat)}
