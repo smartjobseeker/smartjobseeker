@@ -3,8 +3,9 @@
 	 * What an ask leaves a month, and the lines that lead to it. Each line opens
 	 * to how it is calculated, with the setting it runs on as an input.
 	 *
-	 * Clearing an input changes nothing, and leaving it blank puts the number
-	 * back, so a half-typed value never turns into a 0 the sum then runs on.
+	 * Clearing an input changes nothing, and leaving it puts the number the sum
+	 * runs on back, so a half-typed value never turns into a 0. A number out of
+	 * range counts as the nearest one in it, which is what the server stores.
 	 */
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faChevronRight } from '@fortawesome/free-solid-svg-icons';
@@ -80,11 +81,11 @@
 										aria-label={input.name}
 										oninput={(e) => {
 											const n = numberOrNull(e.currentTarget.value);
-											if (n != null) onchange(input.setting, n);
+											if (n != null)
+												onchange(input.setting, Math.min(Math.max(n, 0), input.max ?? Infinity));
 										}}
 										onblur={(e) => {
-											if (numberOrNull(e.currentTarget.value) == null)
-												e.currentTarget.value = String(input.value);
+											e.currentTarget.value = String(input.value);
 										}}
 										style:width="calc({Math.max(String(input.value).length, 2)}ch + 0.75rem)"
 										class="inline-number"

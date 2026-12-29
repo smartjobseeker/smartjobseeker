@@ -71,8 +71,7 @@ describe('freelanceLines', () => {
 		['day', 650, 'Invoiced over 210 billed days', '€650 × 210 days, from', 'billableHours'],
 		['month', 11_000, 'Invoiced, 20 unpaid days off', '€11,000 × 11.08 months, after', 'unpaidDays']
 	] as const)('adds up for a rate per %s', (unit, amount, label, before, setting) => {
-		// Set after normalizing, which rounds: the page holds cents as typed.
-		const settings = { ...normalizeFreelance({ unit }), amount };
+		const settings = normalizeFreelance({ unit, amount });
 		const lines = freelanceLines(settings);
 		expect(lines[0].label).toBe(label);
 		expect(lines[0].details[0].before).toBe(before);

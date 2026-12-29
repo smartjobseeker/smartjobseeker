@@ -126,10 +126,12 @@ function clampedNumber(raw: unknown, fallback: number, min: number, max: number)
 	return Math.min(Math.max(n, min), max);
 }
 
-/** A positive whole amount, or null for blank, zero and anything unreadable. */
+/** A positive amount to the cent, or null for blank, zero and anything unreadable. */
 function amountOrNull(raw: unknown): number | null {
 	const n = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
-	return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+	if (typeof n !== 'number' || !Number.isFinite(n)) return null;
+	const cents = Math.round(n * 100) / 100;
+	return cents > 0 ? cents : null;
 }
 
 function currencyOr(raw: unknown, fallback: string): string {
