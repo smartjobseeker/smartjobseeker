@@ -118,9 +118,29 @@ describe('ConversationTimeline dates', () => {
 	});
 });
 
+describe('ConversationTimeline version text', () => {
+	it('is there with the page, formatted, without the editor', () => {
+		const { container } = renderTimeline([
+			turn({
+				type: 'manual_edit',
+				content:
+					'I moved **billing**.\n\n| Asked | Have |\n|---|---|\n| React | Yes |\n\nKind regards,\nAlex'
+			})
+		]);
+
+		// Nothing awaited: the text used to wait for the editor to be fetched.
+		const text = container.querySelector('.version-text');
+		expect(text?.querySelector('strong')?.textContent).toBe('billing');
+		// The editor shows a line break in a paragraph, so this does too.
+		expect(text?.lastElementChild?.innerHTML).toBe('Kind regards,<br>Alex');
+		// And a table, which the editor has no node for and leaves out.
+		expect(text?.querySelector('td')?.textContent).toBe('React');
+		expect(container.querySelector('.ProseMirror')).toBeNull();
+	});
+});
+
 describe('ConversationTimeline changes view', () => {
-	// The diff is marked `data-diff`, formatted or as source; the text itself
-	// goes through the editor, which renders none.
+	// The diff is marked `data-diff`; the text itself is not.
 	const diff = () => document.querySelector('[data-diff]');
 
 	it('shows the newest version as its text until "Show changes" is clicked', async () => {

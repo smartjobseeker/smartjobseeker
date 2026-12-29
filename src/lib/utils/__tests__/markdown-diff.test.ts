@@ -77,6 +77,11 @@ describe('markdownDiff', () => {
 		expect(html).not.toMatch(/[\uE000-\uE003]/);
 	});
 
+	it('keeps a line break inside a paragraph, as the version itself shows it', () => {
+		const { html } = markdownDiff('Kind regards,\nAlex', 'Best regards,\nAlex');
+		expect(html).toMatch(/regards,<br>Alex/);
+	});
+
 	it('reports a change in line breaks alone as nothing marked', () => {
 		const { marked } = markdownDiff('One. Two.', 'One.\n\nTwo.');
 		expect(marked).toBe(false);

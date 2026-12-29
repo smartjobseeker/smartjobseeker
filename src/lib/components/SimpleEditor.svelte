@@ -27,6 +27,14 @@
 	 * scrolled down was thrown up it ("Hide changes" on a version).
 	 */
 	let tiptap: TipTap | null = null;
+
+	/**
+	 * Fetch the editor ahead of time, on a page where one can be opened. A failure
+	 * is left to the editor itself, which tries again and says so.
+	 */
+	export async function preloadEditor() {
+		tiptap ??= await loadTipTap().catch(() => null);
+	}
 </script>
 
 <script lang="ts">
