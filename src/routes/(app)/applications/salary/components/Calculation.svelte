@@ -7,7 +7,7 @@
 	 * back, so a half-typed value never turns into a 0 the sum then runs on.
 	 */
 	import type { CalculationStep } from '#lib/salary/calculation.ts';
-	import { INPUT_CLASS, numberOrNull } from './salary-ui';
+	import { numberOrNull } from './salary-ui';
 
 	interface Props {
 		steps: CalculationStep<K>[];
@@ -39,14 +39,13 @@
 						? 'border-t border-[var(--dash-border)] text-[var(--dash-text)] first:border-t-0'
 						: 'text-[var(--dash-text-secondary)]'}
 				>
-					<th scope="row" class="py-1.5 pr-4 text-left {total ? 'font-medium' : 'font-normal'}">
+					<th scope="row" class="py-1 pr-4 text-left {total ? 'font-medium' : 'font-normal'}">
 						{step.label}
 						{#if step.how || input}
-							<span
-								class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs font-normal text-[var(--dash-text-muted)]"
-							>
-								{#if step.how}<span>{step.how}</span>{/if}
+							<span class="block text-xs leading-5 font-normal text-[var(--dash-text-muted)]">
+								{step.how}
 								{#if input}
+									<!-- No space before a "%", one before a word. -->
 									<input
 										type="number"
 										min={0}
@@ -62,20 +61,17 @@
 											if (numberOrNull(e.currentTarget.value) == null)
 												e.currentTarget.value = String(input.value);
 										}}
-										class="{INPUT_CLASS} w-24 text-right"
-									/>
-									<span>{input.unit}</span>
+										style:width="calc({Math.max(String(input.value).length, 2)}ch + 0.75rem)"
+										class="inline-number"
+									/>{input.unit.startsWith('%') ? '' : ' '}{input.unit}{step.hint
+										? ` · ${step.hint}`
+										: ''}
 								{/if}
-							</span>
-						{/if}
-						{#if step.hint}
-							<span class="mt-0.5 block text-xs font-normal text-[var(--dash-text-muted)]">
-								{step.hint}
 							</span>
 						{/if}
 					</th>
 					<td
-						class="py-1.5 text-right align-top whitespace-nowrap tabular-nums {total
+						class="py-1 text-right align-top whitespace-nowrap tabular-nums {total
 							? 'font-medium'
 							: ''}"
 					>
@@ -90,3 +86,30 @@
 		the comparison with the other kind of work uses.
 	</p>
 </details>
+
+<style>
+	/* Part of the sentence it stands in: its text size, as wide as its number. */
+	.inline-number {
+		box-sizing: border-box;
+		padding: 0 0.3rem;
+		margin-right: 0.125rem;
+		border: 1px solid var(--dash-border-input);
+		border-radius: 0.25rem;
+		background: var(--dash-card);
+		color: var(--dash-text);
+		font: inherit;
+		font-variant-numeric: tabular-nums;
+		line-height: 1.125rem;
+		text-align: center;
+		appearance: textfield;
+	}
+	.inline-number::-webkit-inner-spin-button,
+	.inline-number::-webkit-outer-spin-button {
+		appearance: none;
+		margin: 0;
+	}
+	.inline-number:focus {
+		border-color: var(--dash-primary);
+		outline: 1px solid var(--dash-primary);
+	}
+</style>

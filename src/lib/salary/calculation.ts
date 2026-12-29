@@ -22,7 +22,7 @@ export type CalculationStep<K extends string = string> = {
 	/** How the amount is reached. Reads on into the input when there is one. */
 	how?: string;
 	input?: StepInput<K>;
-	/** What the number covers, where that is not obvious. */
+	/** What the number covers, where that is not obvious. Ends the input's line. */
 	hint?: string;
 	/** Null until there is an ask to calculate with. */
 	amount: number | null;
@@ -73,7 +73,6 @@ export function employedSteps(s: EmployedSettings): CalculationStep<EmployedSett
 					max: 100,
 					step: 0.1
 				},
-				hint: '8 is Dutch holiday pay; a 13th month adds 8.3.',
 				amount: year.grossPay - salary,
 				sign: '+'
 			}
@@ -84,7 +83,7 @@ export function employedSteps(s: EmployedSettings): CalculationStep<EmployedSett
 		{
 			label: 'Tax',
 			input: { setting: 'taxPct', value: s.taxPct, unit: '% of gross pay', max: 100, step: 0.5 },
-			hint: 'Income tax and employee contributions',
+			hint: 'income tax and employee contributions',
 			amount: year.tax,
 			sign: '-'
 		},
@@ -109,7 +108,7 @@ export function employedSteps(s: EmployedSettings): CalculationStep<EmployedSett
 				unit: `${s.currency} a year`,
 				step: 100
 			},
-			hint: 'Lease car, allowances, bonus',
+			hint: 'lease car, allowances, bonus',
 			amount: year.benefits,
 			sign: '+'
 		},
@@ -130,7 +129,7 @@ function invoiced(
 		max: 8760,
 		step: 10
 	} as const;
-	const hint = 'Leave, holidays, sick days and finding work come off; 1,680 hours is 210 days.';
+	const hint = 'what is left after leave, holidays, sick days and finding work';
 	switch (s.unit) {
 		case 'hour':
 			return { how: `${rate} ×`, input: { ...billableHours, unit: 'billed hours' }, hint };
@@ -144,7 +143,7 @@ function invoiced(
 			return {
 				how: `${rate} × ${units} paid months, after`,
 				input: { setting: 'unpaidDays', value: s.unpaidDays, unit: 'unpaid days off', max: 261 },
-				hint: 'Working days the fee does not pay for: leave beyond what the contract pays.'
+				hint: 'leave beyond what the contract pays'
 			};
 	}
 }
@@ -161,7 +160,7 @@ export function freelanceSteps(s: FreelanceSettings): CalculationStep<FreelanceS
 				unit: `${s.currency} a year`,
 				step: 100
 			},
-			hint: 'Disability cover, an accountant, equipment',
+			hint: 'disability cover, an accountant, equipment',
 			amount: year.costs,
 			sign: '-'
 		},
@@ -187,7 +186,7 @@ export function freelanceSteps(s: FreelanceSettings): CalculationStep<FreelanceS
 				max: 100,
 				step: 0.5
 			},
-			hint: 'Income tax and contributions',
+			hint: 'income tax and contributions',
 			amount: year.tax,
 			sign: '-'
 		},
