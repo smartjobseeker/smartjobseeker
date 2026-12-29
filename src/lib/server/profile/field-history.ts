@@ -292,7 +292,8 @@ export async function clearFieldHistory(item: HistoryItem, field: string): Promi
 	});
 }
 
-export type PrunableRow = LoggedRow & Pick<typeof capability_edits.$inferSelect, 'capability' | 'target'>;
+export type PrunableRow = LoggedRow &
+	Pick<typeof capability_edits.$inferSelect, 'capability' | 'target'>;
 
 /** The entity an edit belongs to, or null for an action that is not an edit of one. */
 function editedEntity(action: string): HistoryEntity | null {
