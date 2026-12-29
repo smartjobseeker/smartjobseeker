@@ -7,6 +7,11 @@
 	 *
 	 * From "system" the first click goes to the scheme the visitor is NOT
 	 * seeing, so every click but the last changes what is on screen.
+	 *
+	 * The document pages (routes/p/[slug]/(document)) use it too, `quiet`:
+	 * smaller and faded until pointed at, so it doesn't compete with the
+	 * resume. Its glass colours come from --pf-glass and --pf-glass-light,
+	 * which the page sets.
 	 */
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faCircleHalfStroke, faMoon, faSun } from '@fortawesome/free-solid-svg-icons';
@@ -17,9 +22,11 @@
 		/** What "auto" resolves to right now. */
 		system: 'light' | 'dark';
 		onchange: (next: SchemePreference) => void;
+		/** Smaller and faded until hovered or focused. */
+		quiet?: boolean;
 	}
 
-	let { preference, system, onchange }: Props = $props();
+	let { preference, system, onchange, quiet = false }: Props = $props();
 
 	let showLabel = $state(false);
 	let fadeTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -56,7 +63,13 @@
 	);
 </script>
 
-<div class="fixed top-4 right-4 z-50 print:hidden">
+<div
+	class={[
+		'fixed top-4 right-4 z-50 print:hidden',
+		quiet &&
+			'origin-top-right scale-75 opacity-50 transition-opacity focus-within:opacity-100 hover:opacity-100'
+	]}
+>
 	<div
 		class="absolute top-1/2 right-14 flex -translate-y-1/2 items-center gap-2 overflow-hidden rounded-lg border border-(--pf-glass) bg-(--pf-glass-light) px-3 py-2 shadow-lg backdrop-blur-md transition-all duration-300 ease-out"
 		class:opacity-0={!showLabel}

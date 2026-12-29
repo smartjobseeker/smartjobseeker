@@ -21,12 +21,23 @@ export async function pdfsUnpaid(userId: string): Promise<string | null> {
 	return balance.available < 1 ? outOfCreditsMessage(balance) : null;
 }
 
+/**
+ * Prints a credit was charged for. Asking again while a print waits for a
+ * browser gets that same print back (generate-version-pdfs.ts), and it is paid
+ * for once: by whoever asked for it first.
+ */
+const paidFor = new WeakSet<Promise<boolean>>();
+
 /** True once the files are made, false when there is no page to print; throws when it fails. */
 export async function generateChargedVersionPdfs(
 	userId: string,
 	...version: Parameters<typeof generateVersionPdfs>
 ): Promise<boolean> {
-	if (!(await generateVersionPdfs(...version))) return false;
+	const print = generateVersionPdfs(...version);
+	const joined = paidFor.has(print);
+	paidFor.add(print);
+	if (!(await print)) return false;
+	if (joined) return true;
 	try {
 		await chargeCredits(userId, 1, 'pdf_export', 'PDF export');
 	} catch (err) {

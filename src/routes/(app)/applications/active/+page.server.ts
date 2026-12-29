@@ -2,7 +2,6 @@ import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and, inArray, desc } from 'drizzle-orm';
-import { pruneUnlinkedPeople } from '#lib/server/applications/people.ts';
 import { applications, application_records, job_platforms } from '#lib/server/db/schema.ts';
 import {
 	applicationStatusError,
@@ -307,39 +306,6 @@ export const actions: Actions = {
 
 		const written = await writeApplicationSnooze(id, profileId, { until: null });
 		if (!written) return fail(404, { error: 'Application not found' });
-
-		return { success: true };
-	},
-
-	delete: async ({ request, locals, cookies }) => {
-		const user = locals.user;
-		if (!user) {
-			return fail(401, { error: 'Not authenticated' });
-		}
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) {
-			return fail(400, { error: 'No profile selected' });
-		}
-
-		const formData = await request.formData();
-		const id = parseInt(formData.get('id') as string);
-
-		if (isNaN(id)) {
-			return fail(400, { error: 'Invalid application ID' });
-		}
-
-		const existing = await db.query.applications.findFirst({
-			where: and(eq(applications.id, id), eq(applications.profile_id, profileId))
-		});
-
-		if (!existing) {
-			return fail(404, { error: 'Application not found' });
-		}
-
-		await db.delete(applications).where(eq(applications.id, id));
-		// The people who were on it alone go with it (applications/people.ts).
-		await pruneUnlinkedPeople(profileId);
 
 		return { success: true };
 	}

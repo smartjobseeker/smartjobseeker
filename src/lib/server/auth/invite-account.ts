@@ -61,7 +61,10 @@ export async function createOrLinkAccount(params: {
 	flags?: InviteAccountFlags;
 	mailboxProven?: boolean;
 }): Promise<{ userId: string }> {
-	const { email, password, name, flags, mailboxProven = false } = params;
+	const { password, name, flags, mailboxProven = false } = params;
+	// better-auth stores an address lowercased: looked up as typed, `Alex@acme.io`
+	// misses the account of `alex@acme.io`, and its signup answers with a made-up user.
+	const email = params.email.trim().toLowerCase();
 
 	const existingUser = await db.query.users.findFirst({
 		where: eq(users.email, email)
