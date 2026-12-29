@@ -5,13 +5,13 @@
 	import Card from '../../../components/Card.svelte';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import type { SaveStatus } from '#lib/components/auto-save.svelte.ts';
-	import { employedSteps } from '#lib/salary/calculation.ts';
+	import { employedLines } from '#lib/salary/calculation.ts';
 	import { formatCurrency, type FxRates } from '#lib/salary/conversion.ts';
 	import type { EmployedPeriod, EmployedSettings } from '#lib/salary/settings.ts';
 	import { employedYear, grossPayPerYear } from '#lib/salary/take-home.ts';
 	import AskInput from './AskInput.svelte';
-	import Calculation from './Calculation.svelte';
 	import RegionAsks from './RegionAsks.svelte';
+	import TakeHome from './TakeHome.svelte';
 	import { periodLabel, PERIODS } from './salary-ui';
 
 	interface Props {
@@ -75,49 +75,17 @@
 		onper={setPeriod}
 	/>
 
-	{#if year}
-		<div class="mt-4 rounded-lg bg-[var(--dash-bg-inset)] px-4 py-3">
-			<div class="flex items-baseline justify-between gap-2">
-				<span class="text-sm text-[var(--dash-text-secondary)]">Take-home</span>
-				<span>
-					<span class="text-xl font-semibold text-[var(--dash-text)]">
-						{money(year.takeHome / 12)}
-					</span>
-					<span class="text-xs text-[var(--dash-text-muted)]">a month</span>
-				</span>
-			</div>
-			<dl class="mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-xs">
-				<dt class="text-[var(--dash-text-muted)]">
-					Gross pay{monthly && settings.extraPayPct > 0
-						? `, ${settings.extraPayPct}% holiday pay included`
-						: ''}
-				</dt>
-				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.grossPay)} a year</dd>
-				<dt class="text-[var(--dash-text-muted)]">Tax, {settings.taxPct}%</dt>
-				<dd class="text-right text-[var(--dash-text-secondary)]">− {money(year.tax)} a year</dd>
-				<dt class="text-[var(--dash-text-muted)]">
-					Pension on top, {settings.pensionPct}%, paid by the employer
-				</dt>
-				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.pension)} a year</dd>
-				{#if year.benefits > 0}
-					<dt class="text-[var(--dash-text-muted)]">Other benefits</dt>
-					<dd class="text-right text-[var(--dash-text-secondary)]">
-						{money(year.benefits)} a year
-					</dd>
-				{/if}
-			</dl>
-		</div>
-	{:else}
-		<p class="mt-4 text-sm text-[var(--dash-text-muted)]">
-			Enter a salary to see what it leaves you.
-		</p>
-	{/if}
-
-	<Calculation
-		steps={employedSteps(settings)}
+	<TakeHome
+		takeHome={year?.takeHome ?? null}
+		lines={employedLines(settings)}
 		{money}
 		onchange={(setting, value) => (settings[setting] = value)}
 	/>
+	{#if !year}
+		<p class="mt-2 text-sm text-[var(--dash-text-muted)]">
+			Enter a salary to see what it leaves you.
+		</p>
+	{/if}
 
 	<details class="mt-3" open={regionCount > 0}>
 		<summary

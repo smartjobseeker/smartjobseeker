@@ -1,33 +1,41 @@
 /**
- * The steps behind an ask's take-home pay, for showing the sum in full and
- * changing it in place. The amounts come from `take-home.ts`; this only puts
- * them in order, says how each one is reached, and names the setting it runs on.
+ * The lines behind an ask's take-home pay. Each opens to how its amount is
+ * reached, with the setting it runs on as an input in that sentence. The
+ * amounts come from `take-home.ts`; this only puts them into words.
  */
 
+import { formatCurrency } from './conversion';
 import type { EmployedSettings, FreelanceSettings } from './settings';
 import { employedYear, freelanceYear, unitsPerYear } from './take-home';
 
-/** The number a step runs on, for an input in the middle of its line. */
-export type StepInput<K extends string> = {
+/** The number a line runs on, for an input in the middle of its sentence. */
+export type CalculationInput<K extends string> = {
 	setting: K;
+	/** What the input is called, for a screen reader. */
+	name: string;
 	value: number;
-	/** What the number is in and of, right after the input: "% of gross pay". */
-	unit: string;
 	max?: number;
 	step?: number;
 };
 
-export type CalculationStep<K extends string = string> = {
+/** One sentence: `before`, the input, `after`. */
+export type CalculationDetail<K extends string = string> = {
+	before?: string;
+	input?: CalculationInput<K>;
+	after?: string;
+	/** What this part comes to, where the line adds up more than one. */
+	amount?: number | null;
+};
+
+export type CalculationLine<K extends string = string> = {
+	/** Stays the same while the label follows the settings. */
+	key: string;
 	label: string;
-	/** How the amount is reached. Reads on into the input when there is one. */
-	how?: string;
-	input?: StepInput<K>;
-	/** What the number covers, where that is not obvious. Ends the input's line. */
-	hint?: string;
 	/** Null until there is an ask to calculate with. */
 	amount: number | null;
-	/** What the step does to the sum: adds, takes off, or states where it stands. */
-	sign: '+' | '-' | '=';
+	/** Comes off the take-home pay. */
+	minus?: boolean;
+	details: CalculationDetail<K>[];
 };
 
 export type EmployedSetting = 'extraPayPct' | 'pensionPct' | 'benefitsPerYear' | 'taxPct';
@@ -46,158 +54,182 @@ const ask = (amount: number, currency: string) =>
 		maximumFractionDigits: 2
 	}).format(amount);
 
-/** Without an ask the steps still show, so their settings can be changed, but no amounts. */
-function withoutAmounts<K extends string>(steps: CalculationStep<K>[]): CalculationStep<K>[] {
-	return steps.map((step) => ({ ...step, amount: null }));
+export function employedLines(s: EmployedSettings): CalculationLine<EmployedSetting>[] {
+	const year = employedYear(s);
+	const monthly = s.period === 'month';
+	const salary = s.amount == null ? null : s.amount * 12;
+	const gross = year ? `${formatCurrency(year.grossPay, s.currency)} gross pay` : 'gross pay';
+
+	return [
+		{
+			key: 'gross',
+			label:
+				monthly && s.extraPayPct > 0
+					? `Gross pay, ${plain(s.extraPayPct)}% holiday pay included`
+					: 'Gross pay',
+			amount: year?.grossPay ?? null,
+			details: monthly
+				? [
+						{
+							before: `${s.amount == null ? 'Your salary' : ask(s.amount, s.currency)} × 12 months`,
+							amount: salary
+						},
+						{
+							input: {
+								setting: 'extraPayPct',
+								name: 'Holiday pay and extra months, %',
+								value: s.extraPayPct,
+								max: 100,
+								step: 0.1
+							},
+							after: '% holiday pay and extra months',
+							amount: year && salary != null ? year.grossPay - salary : null
+						}
+					]
+				: [{ before: 'The salary you ask, holiday pay and extra months included' }]
+		},
+		{
+			key: 'tax',
+			label: `Tax, ${plain(s.taxPct)}%`,
+			amount: year?.tax ?? null,
+			minus: true,
+			details: [
+				{
+					input: { setting: 'taxPct', name: 'Tax, %', value: s.taxPct, max: 100, step: 0.5 },
+					after: `% of ${gross}: income tax and employee contributions`
+				}
+			]
+		},
+		{
+			key: 'pension',
+			label: `Pension on top, ${plain(s.pensionPct)}%, paid by the employer`,
+			amount: year?.pension ?? null,
+			details: [
+				{
+					input: {
+						setting: 'pensionPct',
+						name: 'Pension the employer pays, %',
+						value: s.pensionPct,
+						max: 100,
+						step: 0.5
+					},
+					after: `% of ${gross}. Not in the take-home, but counted when compared with freelancing.`
+				}
+			]
+		},
+		{
+			key: 'benefits',
+			label: 'Other benefits on top',
+			amount: year?.benefits ?? null,
+			details: [
+				{
+					input: {
+						setting: 'benefitsPerYear',
+						name: `Other benefits, ${s.currency} a year`,
+						value: s.benefitsPerYear,
+						step: 100
+					},
+					after: `${s.currency} a year: lease car, allowances, bonus. Counted like the pension.`
+				}
+			]
+		}
+	];
 }
 
-export function employedSteps(s: EmployedSettings): CalculationStep<EmployedSetting>[] {
-	const year = employedYear(s, s.amount ?? 0)!;
-	const steps: CalculationStep<EmployedSetting>[] = [];
-
-	if (s.period === 'month') {
-		const salary = (s.amount ?? 0) * 12;
-		steps.push(
-			{
-				label: 'Salary',
-				how: `${s.amount == null ? 'Your salary' : ask(s.amount, s.currency)} × 12 months`,
-				amount: salary,
-				sign: '='
-			},
-			{
-				label: 'Holiday pay and extra months',
-				input: {
-					setting: 'extraPayPct',
-					value: s.extraPayPct,
-					unit: '% of the salary',
-					max: 100,
-					step: 0.1
-				},
-				amount: year.grossPay - salary,
-				sign: '+'
-			}
-		);
-	}
-	steps.push(
-		{ label: 'Gross pay', amount: year.grossPay, sign: '=' },
-		{
-			label: 'Tax',
-			input: { setting: 'taxPct', value: s.taxPct, unit: '% of gross pay', max: 100, step: 0.5 },
-			hint: 'income tax and employee contributions',
-			amount: year.tax,
-			sign: '-'
-		},
-		{ label: 'Take-home', amount: year.takeHome, sign: '=' },
-		{
-			label: 'Pension the employer pays',
-			input: {
-				setting: 'pensionPct',
-				value: s.pensionPct,
-				unit: '% of gross pay, on top of it',
-				max: 100,
-				step: 0.5
-			},
-			amount: year.pension,
-			sign: '+'
-		},
-		{
-			label: 'Other benefits',
-			input: {
-				setting: 'benefitsPerYear',
-				value: s.benefitsPerYear,
-				unit: `${s.currency} a year`,
-				step: 100
-			},
-			hint: 'lease car, allowances, bonus',
-			amount: year.benefits,
-			sign: '+'
-		},
-		{ label: 'What you keep', amount: year.kept, sign: '=' }
-	);
-	return s.amount == null ? withoutAmounts(steps) : steps;
-}
-
-/** The first line: the rate times what a year pays for, which each unit sets its own way. */
+/** What a year pays for, which each unit sets its own way. */
 function invoiced(
 	s: FreelanceSettings
-): Pick<CalculationStep<FreelanceSetting>, 'how' | 'input' | 'hint'> {
+): Pick<CalculationLine<FreelanceSetting>, 'label' | 'details'> {
 	const rate = s.amount == null ? 'Your rate' : ask(s.amount, s.currency);
 	const units = plain(unitsPerYear(s, s.unit));
-	const billableHours = {
-		setting: 'billableHours',
-		value: s.billableHours,
-		max: 8760,
-		step: 10
-	} as const;
-	const hint = 'what is left after leave, holidays, sick days and finding work';
-	switch (s.unit) {
-		case 'hour':
-			return { how: `${rate} ×`, input: { ...billableHours, unit: 'billed hours' }, hint };
-		case 'day':
-			return {
-				how: `${rate} × ${units} billed days, from`,
-				input: { ...billableHours, unit: 'billed hours' },
-				hint
-			};
-		case 'month':
-			return {
-				how: `${rate} × ${units} paid months, after`,
-				input: { setting: 'unpaidDays', value: s.unpaidDays, unit: 'unpaid days off', max: 261 },
-				hint: 'leave beyond what the contract pays'
-			};
+	if (s.unit === 'month') {
+		return {
+			label: `Invoiced, ${plain(s.unpaidDays)} unpaid days off`,
+			details: [
+				{
+					before: `${rate} × ${units} months, after`,
+					input: { setting: 'unpaidDays', name: 'Unpaid days off', value: s.unpaidDays, max: 261 },
+					after: 'unpaid days off: leave beyond what the contract pays'
+				}
+			]
+		};
 	}
+	const daily = s.unit === 'day';
+	return {
+		label: `Invoiced over ${units} billed ${daily ? 'days' : 'hours'}`,
+		details: [
+			{
+				before: daily ? `${rate} × ${units} days, from` : `${rate} ×`,
+				input: {
+					setting: 'billableHours',
+					name: 'Billed hours a year',
+					value: s.billableHours,
+					max: 8760,
+					step: 10
+				},
+				after: 'billed hours: what is left after leave, holidays, sick days and finding work'
+			}
+		]
+	};
 }
 
-export function freelanceSteps(s: FreelanceSettings): CalculationStep<FreelanceSetting>[] {
-	const year = freelanceYear(s, s.amount ?? 0)!;
-	const steps: CalculationStep<FreelanceSetting>[] = [
-		{ label: 'Invoiced', ...invoiced(s), amount: year.revenue, sign: '=' },
+export function freelanceLines(s: FreelanceSettings): CalculationLine<FreelanceSetting>[] {
+	const year = freelanceYear(s);
+	const profit = year ? year.revenue - year.costs : null;
+	const money = (n: number) => formatCurrency(n, s.currency);
+
+	return [
+		{ key: 'invoiced', ...invoiced(s), amount: year?.revenue ?? null },
 		{
+			key: 'costs',
 			label: 'Costs and insurance',
-			input: {
-				setting: 'costsPerYear',
-				value: s.costsPerYear,
-				unit: `${s.currency} a year`,
-				step: 100
-			},
-			hint: 'disability cover, an accountant, equipment',
-			amount: year.costs,
-			sign: '-'
-		},
-		{ label: 'Profit', amount: year.revenue - year.costs, sign: '=' },
-		{
-			label: 'Pension you put aside',
-			input: {
-				setting: 'pensionPct',
-				value: s.pensionPct,
-				unit: '% of profit',
-				max: 100,
-				step: 0.5
-			},
-			amount: year.pension,
-			sign: '-'
+			amount: year?.costs ?? null,
+			minus: true,
+			details: [
+				{
+					input: {
+						setting: 'costsPerYear',
+						name: `Costs and insurance, ${s.currency} a year`,
+						value: s.costsPerYear,
+						step: 100
+					},
+					after: `${s.currency} a year: disability cover, an accountant, equipment`
+				}
+			]
 		},
 		{
-			label: 'Tax',
-			input: {
-				setting: 'taxPct',
-				value: s.taxPct,
-				unit: '% of profit after pension',
-				max: 100,
-				step: 0.5
-			},
-			hint: 'income tax and contributions',
-			amount: year.tax,
-			sign: '-'
+			key: 'pension',
+			label: `Pension you put aside, ${plain(s.pensionPct)}%`,
+			amount: year?.pension ?? null,
+			minus: true,
+			details: [
+				{
+					input: {
+						setting: 'pensionPct',
+						name: 'Pension you put aside, %',
+						value: s.pensionPct,
+						max: 100,
+						step: 0.5
+					},
+					after: `% of ${profit == null ? 'profit' : `${money(profit)} profit`}, before tax. Still yours, so counted when compared with a job.`
+				}
+			]
 		},
-		{ label: 'Take-home', amount: year.takeHome, sign: '=' },
 		{
-			label: 'Pension you put aside',
-			how: 'Added back, since it is still yours',
-			amount: year.pension,
-			sign: '+'
-		},
-		{ label: 'What you keep', amount: year.kept, sign: '=' }
+			key: 'tax',
+			label: `Tax, ${plain(s.taxPct)}%`,
+			amount: year?.tax ?? null,
+			minus: true,
+			details: [
+				{
+					input: { setting: 'taxPct', name: 'Tax, %', value: s.taxPct, max: 100, step: 0.5 },
+					after: `% of ${
+						year && profit != null
+							? `the ${money(profit - year.pension)} left after costs and pension`
+							: 'what is left after costs and pension'
+					}: income tax and contributions`
+				}
+			]
+		}
 	];
-	return s.amount == null ? withoutAmounts(steps) : steps;
 }

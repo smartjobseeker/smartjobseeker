@@ -5,13 +5,13 @@
 	import Card from '../../../components/Card.svelte';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import type { SaveStatus } from '#lib/components/auto-save.svelte.ts';
-	import { freelanceSteps } from '#lib/salary/calculation.ts';
+	import { freelanceLines } from '#lib/salary/calculation.ts';
 	import { formatCurrency, type FxRates } from '#lib/salary/conversion.ts';
 	import type { FreelanceSettings, FreelanceUnit } from '#lib/salary/settings.ts';
 	import { freelanceYear, unitsPerYear } from '#lib/salary/take-home.ts';
 	import AskInput from './AskInput.svelte';
-	import Calculation from './Calculation.svelte';
 	import RegionAsks from './RegionAsks.svelte';
+	import TakeHome from './TakeHome.svelte';
 	import { unitLabel, UNITS } from './salary-ui';
 
 	interface Props {
@@ -27,7 +27,6 @@
 	const year = $derived(freelanceYear(settings));
 	const money = (n: number) => formatCurrency(Math.round(n), settings.currency);
 	const fee = $derived(settings.unit === 'month');
-	const billedDays = $derived(Math.round(settings.billableHours / 8));
 
 	/** Same yearly revenue in the new unit, so switching never changes what they ask. */
 	function setUnit(unit: FreelanceUnit) {
@@ -94,45 +93,17 @@
 		<p class="mt-1.5 text-xs text-[var(--dash-text-muted)]">That is {alsoAs}.</p>
 	{/if}
 
-	{#if year}
-		<div class="mt-4 rounded-lg bg-[var(--dash-bg-inset)] px-4 py-3">
-			<div class="flex items-baseline justify-between gap-2">
-				<span class="text-sm text-[var(--dash-text-secondary)]">Take-home</span>
-				<span>
-					<span class="text-xl font-semibold text-[var(--dash-text)]">
-						{money(year.takeHome / 12)}
-					</span>
-					<span class="text-xs text-[var(--dash-text-muted)]">a month</span>
-				</span>
-			</div>
-			<dl class="mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-xs">
-				<dt class="text-[var(--dash-text-muted)]">
-					Invoiced{fee
-						? `, ${settings.unpaidDays} unpaid days off`
-						: settings.unit === 'day'
-							? ` over ${billedDays} billed days`
-							: ` over ${settings.billableHours.toLocaleString('en-US')} billed hours`}
-				</dt>
-				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.revenue)} a year</dd>
-				<dt class="text-[var(--dash-text-muted)]">Costs and insurance</dt>
-				<dd class="text-right text-[var(--dash-text-secondary)]">− {money(year.costs)} a year</dd>
-				<dt class="text-[var(--dash-text-muted)]">Pension you put aside, {settings.pensionPct}%</dt>
-				<dd class="text-right text-[var(--dash-text-secondary)]">− {money(year.pension)} a year</dd>
-				<dt class="text-[var(--dash-text-muted)]">Tax, {settings.taxPct}%</dt>
-				<dd class="text-right text-[var(--dash-text-secondary)]">− {money(year.tax)} a year</dd>
-			</dl>
-		</div>
-	{:else}
-		<p class="mt-4 text-sm text-[var(--dash-text-muted)]">
-			Enter a rate to see what it leaves you.
-		</p>
-	{/if}
-
-	<Calculation
-		steps={freelanceSteps(settings)}
+	<TakeHome
+		takeHome={year?.takeHome ?? null}
+		lines={freelanceLines(settings)}
 		{money}
 		onchange={(setting, value) => (settings[setting] = value)}
 	/>
+	{#if !year}
+		<p class="mt-2 text-sm text-[var(--dash-text-muted)]">
+			Enter a rate to see what it leaves you.
+		</p>
+	{/if}
 
 	<details class="mt-3" open={regionCount > 0}>
 		<summary
