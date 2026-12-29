@@ -54,6 +54,13 @@ const ask = (amount: number, currency: string) =>
 		maximumFractionDigits: 2
 	}).format(amount);
 
+/**
+ * Real tax rises in brackets and the page takes one percentage, so it has to be
+ * the average: someone who types their top bracket sees far too little left.
+ */
+const averageRate = (of: string) =>
+	`Use your average rate, the tax you pay in a year as a share of your ${of}, not your top bracket.`;
+
 export function employedLines(s: EmployedSettings): CalculationLine<EmployedSetting>[] {
 	const year = employedYear(s);
 	const monthly = s.period === 'month';
@@ -97,7 +104,8 @@ export function employedLines(s: EmployedSettings): CalculationLine<EmployedSett
 				{
 					input: { setting: 'taxPct', name: 'Tax, %', value: s.taxPct, max: 100, step: 0.5 },
 					after: `% of ${gross}: income tax and employee contributions`
-				}
+				},
+				{ before: averageRate('gross pay') }
 			]
 		},
 		{
@@ -228,7 +236,8 @@ export function freelanceLines(s: FreelanceSettings): CalculationLine<FreelanceS
 							? `the ${money(profit - year.pension)} left after costs and pension`
 							: 'what is left after costs and pension'
 					}: income tax and contributions`
-				}
+				},
+				{ before: averageRate('profit') }
 			]
 		}
 	];

@@ -52,6 +52,19 @@ describe('employedLines', () => {
 	});
 });
 
+describe('the tax lines', () => {
+	it('say to use the average rate, since one percentage stands in for the brackets', () => {
+		for (const lines of [
+			employedLines(normalizeEmployed({ amount: 5000 })),
+			freelanceLines(normalizeFreelance({ amount: 85 }))
+		] as CalculationLine[][]) {
+			const tax = line(lines, 'tax');
+			expect(tax.details.at(-1)?.before).toMatch(/^Use your average rate/);
+			expect(tax.details.at(-1)?.input).toBeUndefined();
+		}
+	});
+});
+
 describe('freelanceLines', () => {
 	it.each([
 		['hour', 82.5, 'Invoiced over 1,680 billed hours', '€82.50 ×', 'billableHours'],

@@ -190,8 +190,4 @@
 			)}
 		{/if}
 	</div>
-
-	<p class="text-xs text-[var(--dash-text-muted)]">
-		Flat estimates from the numbers above, not tax advice.
-	</p>
 </div>
