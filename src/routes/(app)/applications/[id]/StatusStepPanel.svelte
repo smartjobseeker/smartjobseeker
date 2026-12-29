@@ -10,7 +10,9 @@
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
+		faCalendar,
 		faCalendarCheck,
+		faCheck,
 		faClock,
 		faMugHot,
 		faBackwardStep,
@@ -108,6 +110,9 @@
 	const actions = untrack(() =>
 		current ? stepActions(app, { sent, on: today }) : { next: [], previous: null }
 	);
+	// The one that finishes what is to do now stands beside it, the others below.
+	const finish = actions.next.find((action) => action.completes);
+	const others = actions.next.filter((action) => action !== finish);
 	const next = untrack(() => (current ? nextStep(app, today) : null));
 	const nextLine = untrack(() => (current ? describeNextStep(app, today, timeFormat) : null));
 	const isRound = start.index !== -1 || untrack(() => stepKey) === 'add';
@@ -141,7 +146,7 @@
 	let appliedOnOpen = $state(false);
 	let editing = $derived(kindOpen || detailsOpen || stageOpen || appliedOnOpen);
 
-	// The day they applied. "Mark as applied" fills in today without asking, and
+	// The day they applied. "Done" with sending it fills in today without asking, and
 	// this is where it is put right by whoever minds.
 	const appliedOn = untrack(() => app.application_sent_date ?? null);
 	const showsAppliedOn = untrack(() => stepKey === 'applied' && sent);
@@ -224,6 +229,8 @@
 	const labelClass = 'mb-1 block text-xs text-[var(--dash-text-muted)]';
 	const primaryClass =
 		'rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50';
+	const finishClass =
+		'rounded-lg bg-[var(--dash-primary)] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50';
 	// Back is quieter than on: it is there for a mistake.
 	const backClass =
 		'rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-sm text-[var(--dash-text-muted)] transition-colors hover:border-[var(--dash-text-muted)] hover:text-[var(--dash-text)] disabled:opacity-50';
@@ -246,15 +253,22 @@
 {/snippet}
 
 <!-- A way on or back from the step it is at: one that writes, or one that opens something. -->
-{#snippet label(text: string, back: boolean)}
-	{#if back}<FontAwesomeIcon icon={faBackwardStep} class="mr-1 inline h-3 w-3" />{/if}
-	{text}
+{#snippet label(action: StepAction, back: boolean)}
+	{@const icon = back
+		? faBackwardStep
+		: !action.completes
+			? null
+			: 'edit' in action
+				? faCalendar
+				: faCheck}
+	{#if icon}<FontAwesomeIcon {icon} class="mr-1 inline h-3 w-3" />{/if}
+	{action.label}
 {/snippet}
 
 {#snippet act(action: StepAction, look: string, back = false)}
 	{#if 'move' in action}
 		<button type="submit" value={action.label} disabled={saving} class={look}>
-			{@render label(action.label, back)}
+			{@render label(action, back)}
 		</button>
 	{:else}
 		<button
@@ -262,7 +276,7 @@
 			onclick={() => ('open' in action ? onopen(action.open) : (detailsOpen = true))}
 			class={look}
 		>
-			{@render label(action.label, back)}
+			{@render label(action, back)}
 		</button>
 	{/if}
 {/snippet}
@@ -309,25 +323,30 @@
 				{title}
 			</h3>
 			{#if next && nextLine}
-				<p
-					class="text-sm font-medium {next.waiting
-						? 'text-[var(--dash-text-muted)]'
-						: next.date
-							? 'text-[var(--dash-success)]'
-							: 'text-[var(--dash-primary)]'}"
-				>
-					{#if nextLine.lead && !snoozed}
-						<span class="mr-0.5 font-semibold text-[var(--dash-text)]">{nextLine.lead}:</span>
+				<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+					<p
+						class="text-sm font-medium {next.waiting
+							? 'text-[var(--dash-text-muted)]'
+							: next.date
+								? 'text-[var(--dash-success)]'
+								: 'text-[var(--dash-primary)]'}"
+					>
+						{#if nextLine.lead && !snoozed}
+							<span class="mr-0.5 font-semibold text-[var(--dash-text)]">{nextLine.lead}:</span>
+						{/if}
+						<!-- What is up to them, or booked, has its icon. Your own move has "Now:". -->
+						{#if next.waiting || next.date}
+							<FontAwesomeIcon
+								icon={next.waiting ? faClock : faCalendarCheck}
+								class="mr-1 inline h-3.5 w-3.5"
+							/>
+						{/if}
+						{nextLine.text}
+					</p>
+					{#if finish && !editing && !removing}
+						{@render act(finish, finishClass)}
 					{/if}
-					<!-- What is up to them, or booked, has its icon. Your own move has "Now:". -->
-					{#if next.waiting || next.date}
-						<FontAwesomeIcon
-							icon={next.waiting ? faClock : faCalendarCheck}
-							class="mr-1 inline h-3.5 w-3.5"
-						/>
-					{/if}
-					{nextLine.text}
-				</p>
+				</div>
 			{/if}
 			{#if facts.length > 0 && !detailsOpen && !appliedOnOpen}
 				<p class="text-xs text-[var(--dash-text-muted)]">{facts.join(' · ')}</p>
@@ -504,8 +523,8 @@
 			<button type="button" onclick={() => (removing = false)} class={plainClass}>Keep</button>
 		{:else}
 			{#if !editing}
-				{#each actions.next as action, i (action.label)}
-					{@render act(action, i === 0 ? primaryClass : plainClass)}
+				{#each others as action, i (action.label)}
+					{@render act(action, i === 0 && !finish ? primaryClass : plainClass)}
 				{/each}
 				{#if actions.previous}
 					{@render act(actions.previous, backClass, true)}

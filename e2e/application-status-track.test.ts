@@ -61,7 +61,7 @@ describe('the status track of an application', () => {
 	});
 
 	it('marks it as applied, and goes on to the first interview', async () => {
-		await press(await at('Preparing'), 'Mark as applied');
+		await press(await at('Preparing'), 'Done');
 		expect(stored()).toMatchObject({ status: 'applying', step: 'Applied' });
 		await press(await at('Applied'), 'Invited to an interview');
 		await (await at('Add a round')).getByRole('button', { name: 'Close' }).click();
@@ -83,7 +83,7 @@ describe('the status track of an application', () => {
 
 		await press(panel, 'Not sent yet after all');
 		expect(appliedOn()).toBe('none');
-		await press(await at('Preparing'), 'Mark as applied');
+		await press(await at('Preparing'), 'Done');
 	});
 
 	it('plans rounds ahead with only a kind, and stays at the first', async () => {

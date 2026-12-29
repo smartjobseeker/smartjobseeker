@@ -146,7 +146,7 @@ export const actions: Actions = {
 		return { success: true };
 	},
 
-	/** Put right the day they applied, which "Mark as applied" fills in as today. */
+	/** Put right the day they applied, which "Done" with sending it fills in as today. */
 	updateAppliedDate: async ({ request, locals, cookies, params }) => {
 		const user = locals.user;
 		if (!user) return fail(401, { error: 'Not authenticated' });
