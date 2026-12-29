@@ -327,6 +327,9 @@ describe.each(PROFILE_TEXTS)('a $noun written with the assistant', (text) => {
 		await b.page.getByRole('button', { name: 'Delete version' }).click();
 		await b.page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
 		await expect.poll(holds).toBe('');
+		// On the page as well, which refreshes a moment later: a story's fields
+		// follow it, over what the next test types there.
+		await main().getByRole('button', { name: 'Delete version' }).waitFor({ state: 'detached' });
 	});
 
 	it('saves what the user writes themselves as a version', async () => {
