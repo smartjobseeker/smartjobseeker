@@ -7,8 +7,25 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import type { IconDefinition } from '@fortawesome/free-solid-svg-icons';
 
+/** How a run that brought in nothing, without an error, ends. */
+export const NO_NEW_JOBS = 'No new jobs found';
+
+/**
+ * The status to show. A run that found nothing new is stored as `partial`,
+ * because it can also mean the page could not be read and the site's record
+ * must not count it as a success (`import-tasks/site-record.ts`). For the user
+ * it is an ordinary result, not a warning.
+ */
+export function shownStatus<S extends string | null>(
+	status: S,
+	message: string | null | undefined
+): S | 'success' {
+	return status === 'partial' && message?.startsWith(NO_NEW_JOBS) ? 'success' : status;
+}
+
 interface SearchTaskStatusInput {
 	status: string | null;
+	status_message?: string | null;
 	last_run: Date | string | null;
 }
 
@@ -31,6 +48,7 @@ export type TaskAttention = (typeof TASK_ATTENTIONS)[number];
 
 interface AttentionInput {
 	status: string | null;
+	status_message: string | null;
 	is_active: boolean;
 	/** Set when the app switched the task off after weeks of failed logins. */
 	auto_disabled_at: Date | string | null;
@@ -50,7 +68,7 @@ export function searchTaskAttention(task: AttentionInput): TaskAttention | null 
 		return task.auto_disabled_at && !task.user_paused_at ? 'blocked' : null;
 	}
 	if (task.status === 'error') return 'failing';
-	if (task.status === 'partial') return 'partial';
+	if (shownStatus(task.status, task.status_message) === 'partial') return 'partial';
 	return null;
 }
 
@@ -91,6 +109,7 @@ export function attentionFilter(
 }
 
 export function getSearchTaskStatusIcon(task: SearchTaskStatusInput): SearchTaskStatusResult {
+	const status = shownStatus(task.status, task.status_message);
 	if (task.status === 'running' || task.status === 'queued') {
 		return {
 			icon: faCircle, // unused — spinner template branch renders <Spinner>
@@ -107,7 +126,7 @@ export function getSearchTaskStatusIcon(task: SearchTaskStatusInput): SearchTask
 			spinner: true
 		};
 	}
-	if (task.status === 'success') {
+	if (status === 'success') {
 		return {
 			icon: faCheck,
 			colorClass: 'text-[var(--dash-success)]',
@@ -123,7 +142,7 @@ export function getSearchTaskStatusIcon(task: SearchTaskStatusInput): SearchTask
 			spinner: false
 		};
 	}
-	if (task.status === 'blocked' || task.status === 'partial') {
+	if (status === 'blocked' || status === 'partial') {
 		return {
 			icon: faExclamationTriangle,
 			colorClass: 'text-yellow-500',

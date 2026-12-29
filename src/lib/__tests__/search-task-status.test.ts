@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	getSearchTaskStatusIcon,
 	attentionFilter,
 	searchTaskAttention,
 	summarizeSearchTasks
@@ -8,6 +9,7 @@ import {
 const task = (status: string | null, is_active = true) => ({
 	status,
 	is_active,
+	status_message: null as string | null,
 	auto_disabled_at: null as Date | null,
 	user_paused_at: null as Date | null
 });
@@ -41,6 +43,15 @@ describe('searchTaskAttention', () => {
 	it('leaves alone a task the user paused', () => {
 		expect(searchTaskAttention({ ...switchedOff, user_paused_at: new Date() })).toBeNull();
 		expect(searchTaskAttention(task('error', false))).toBeNull();
+	});
+
+	it('has no warning for a run that found nothing new', () => {
+		const nothing = { ...task('partial'), status_message: 'No new jobs found' };
+		expect(searchTaskAttention(nothing)).toBeNull();
+		expect(getSearchTaskStatusIcon({ ...nothing, last_run: null }).colorClass).toContain('success');
+		expect(
+			searchTaskAttention({ ...nothing, status_message: 'Searched without your location' })
+		).toBe('partial');
 	});
 
 	it('says nothing while a switched-off task is being run by hand', () => {

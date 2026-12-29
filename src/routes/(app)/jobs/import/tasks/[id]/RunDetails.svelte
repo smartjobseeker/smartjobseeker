@@ -7,6 +7,7 @@
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { resolve } from '$app/paths';
 	import { formatTime as fmtTime } from '#lib/format-date.ts';
+	import { missedFiltersNote } from '#lib/import-tasks/filter-outcome.ts';
 	import { getLogLevelColor, type Run } from './run-format';
 	import type { PageData } from './$types';
 	import type { TaskRuns } from './task-runs.svelte';
@@ -29,6 +30,7 @@
 	} = $props();
 
 	const { tf, tz } = $derived(time);
+	const filtersNote = $derived(missedFiltersNote(run.filter_outcome));
 
 	/** The settings the run went with, which may not be the task's any more. */
 	const ranWith = $derived.by(() => {
@@ -234,6 +236,14 @@
 				</div>
 			{/if}
 		</div>
+	{/if}
+
+	{#if filtersNote}
+		<p
+			class="border-t border-[var(--dash-border)] px-4 py-2 text-xs text-[var(--dash-text-secondary)]"
+		>
+			{filtersNote}
+		</p>
 	{/if}
 
 	<!-- What to name when asking about this run, and what it went with. -->

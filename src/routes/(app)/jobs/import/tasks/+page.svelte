@@ -18,6 +18,7 @@
 		attentionFilter,
 		getSearchTaskStatusIcon,
 		searchTaskAttention,
+		shownStatus,
 		summarizeSearchTasks
 	} from '#lib/search-task-status.ts';
 	import { formatDateTime as fmtDateTime } from '#lib/format-date.ts';
@@ -236,11 +237,12 @@
 			return 'bg-blue-500/10';
 		}
 		if (search.status === 'stopping') return 'bg-orange-500/10';
-		if (search.status === 'blocked' || search.status === 'partial') {
+		const status = shownStatus(search.status, search.status_message);
+		if (status === 'blocked' || status === 'partial') {
 			return 'bg-yellow-500/10';
 		}
 		if (search.status === 'error') return 'bg-red-500/10';
-		if (search.status === 'success') return 'bg-green-500/10';
+		if (status === 'success') return 'bg-green-500/10';
 		if (search.last_run) return 'bg-green-500/10';
 		return 'bg-[var(--dash-bg)]';
 	}
@@ -623,7 +625,7 @@
 										/>
 										<span class="text-[var(--dash-error)]">{search.status_message}</span>
 									</div>
-								{:else if search.status === 'partial'}
+								{:else if shownStatus(search.status, search.status_message) === 'partial'}
 									<div class="flex items-center gap-1.5 text-[var(--dash-text-secondary)]">
 										<FontAwesomeIcon
 											icon={statusIcon.icon}

@@ -3,10 +3,11 @@ import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, sql } from 'drizzle-orm';
 import { job_platform_changes, job_platforms } from '#lib/server/db/schema.ts';
+import { readFilterMisses } from '#lib/server/import-runs/filter-outcome.ts';
 import { adminActions, adminLoad } from '#lib/server/auth/guards.ts';
 
 export const load: PageServerLoad = adminLoad(async () => {
-	const [platforms, changeCounts] = await Promise.all([
+	const [platforms, changeCounts, filterMisses] = await Promise.all([
 		db
 			.select({
 				id: job_platforms.id,
@@ -35,12 +36,14 @@ export const load: PageServerLoad = adminLoad(async () => {
 				count: sql<number>`count(*)::int`
 			})
 			.from(job_platform_changes)
-			.groupBy(job_platform_changes.platform_id)
+			.groupBy(job_platform_changes.platform_id),
+		readFilterMisses()
 	]);
 
 	const changeByPlatform = new Map(changeCounts.map((r) => [r.platform_id, r.count]));
 
 	return {
+		filterMisses,
 		platforms: platforms.map((p) => ({
 			...p,
 			change_count: changeByPlatform.get(p.id) ?? 0

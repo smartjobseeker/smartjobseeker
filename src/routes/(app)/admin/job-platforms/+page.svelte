@@ -4,6 +4,7 @@
 	import type { ActionData, PageData } from './$types';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
+	import { filterLabel } from '#lib/import-tasks/filter-outcome.ts';
 	import { PLATFORM_STATUSES, PLATFORM_TYPES } from '#lib/job-platforms/taxonomy.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
@@ -94,6 +95,33 @@
 			Feeds
 		</a>.
 	</p>
+
+	{#if data.filterMisses.length > 0}
+		<section class="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-4">
+			<h3 class="text-sm font-medium text-[var(--dash-text)]">Filters that could not be set</h3>
+			<p class="mt-1 text-xs text-[var(--dash-text-secondary)]">
+				Missed by the latest run that asked for them. Fix the search form, or list the filter as
+				unsupported on the site's page when the site has none.
+			</p>
+			<ul class="mt-3 space-y-1.5 text-sm">
+				{#each data.filterMisses as miss (`${miss.platformId}:${miss.selection}`)}
+					<li class="flex flex-wrap gap-x-3">
+						<a
+							href={resolve('/(app)/admin/job-platforms/[id]', { id: String(miss.platformId) })}
+							class="font-medium text-[var(--dash-primary)] hover:underline"
+						>
+							{miss.platformName}
+						</a>
+						<span class="text-[var(--dash-text)]">{filterLabel(miss.selection)}</span>
+						<span class="text-[var(--dash-text-secondary)]">
+							missed in {miss.missed} of the last {miss.runs}
+							{miss.runs === 1 ? 'run' : 'runs'}
+						</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	{#if form?.error}
 		<div

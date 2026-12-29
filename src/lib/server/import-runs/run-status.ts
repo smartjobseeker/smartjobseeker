@@ -10,6 +10,7 @@
 import { and, dbDirect, eq, notInArray, sql } from '#lib/server/db/index.ts';
 import { job_platforms, search_task_runs, search_tasks } from '#lib/server/db/schema.ts';
 import { clearAuthBlock, evaluateAuthBlock } from '#lib/server/import-tasks/auth-block.ts';
+import { NO_NEW_JOBS } from '#lib/search-task-status.ts';
 import type { FailureKind } from '#lib/import-tasks/failure-kinds.ts';
 import {
 	LLMAuthenticationError,
@@ -52,7 +53,7 @@ export const IMPORT_ERROR_MESSAGES = {
 } as const;
 
 export const IMPORT_PARTIAL_MESSAGES = {
-	noJobsFound: 'No new jobs found',
+	noJobsFound: NO_NEW_JOBS,
 	someJobsFailed: 'Completed with some errors'
 } as const;
 
@@ -220,7 +221,10 @@ export function importOutcomeStatus(
 		}
 		return {
 			status: 'partial',
-			status_message: IMPORT_PARTIAL_MESSAGES.noJobsFound,
+			status_message:
+				jobsFailed > 0
+					? IMPORT_PARTIAL_MESSAGES.someJobsFailed
+					: IMPORT_PARTIAL_MESSAGES.noJobsFound,
 			last_run_jobs_found: 0,
 			last_run: new Date()
 		};

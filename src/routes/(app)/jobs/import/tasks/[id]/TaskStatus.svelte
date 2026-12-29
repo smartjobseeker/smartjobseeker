@@ -5,6 +5,7 @@
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { formatRunTime, relativeTime } from './run-format';
+	import { shownStatus } from '#lib/search-task-status.ts';
 	import type { PageData } from './$types';
 	import {
 		faCheck,
@@ -44,6 +45,8 @@
 		showForceStop: boolean;
 		forceStop: () => void;
 	} = $props();
+
+	const status = $derived(shownStatus(searchTask.status, searchTask.status_message));
 
 	// The run's jobs load after the page, and the task holds the count until then.
 	const brought = $derived(
@@ -184,7 +187,7 @@
 				</button>
 			{/if}
 		</div>
-	{:else if searchTask.status === 'success'}
+	{:else if status === 'success'}
 		<div
 			class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--dash-success-light)]"
 		>
@@ -194,7 +197,7 @@
 			<p class="font-medium text-[var(--dash-text)]">Completed</p>
 			{@render ended([brought ?? 'No new jobs'])}
 		</div>
-	{:else if searchTask.status === 'partial'}
+	{:else if status === 'partial'}
 		<div
 			class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--dash-warning-light)]"
 		>

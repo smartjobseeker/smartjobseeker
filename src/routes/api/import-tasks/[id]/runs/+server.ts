@@ -49,6 +49,7 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 				jobs_found: true,
 				error_message: true,
 				failure_kind: true,
+				filter_outcome: true,
 				triggered_by: true,
 				user_response: true,
 				settings: true
