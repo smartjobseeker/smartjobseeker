@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	blockNoticeNeeded,
 	signInHelp,
 	signInNoticeForNewTask,
 	signInStateOn,
@@ -119,11 +120,10 @@ describe('signInStep', () => {
 });
 
 describe('signInStepCopy', () => {
-	const first = { platformName: 'LinkedIn', hasRun: false, scheduled: false, opened: false };
+	const first = { platformName: 'LinkedIn', scheduled: false, opened: false };
 
-	it('speaks of the first run only until there has been one', () => {
-		expect(signInStepCopy(first).title).toBe('Sign in to LinkedIn before the first run');
-		expect(signInStepCopy({ ...first, hasRun: true }).title).toMatch(/before the next run/);
+	it('says what the sign-in is for', () => {
+		expect(signInStepCopy(first).title).toBe('Sign in to LinkedIn to import jobs');
 	});
 
 	it('says what happens otherwise, which differs for a scheduled run', () => {
@@ -140,5 +140,38 @@ describe('signInStepCopy', () => {
 	it('says what is next once the page is open', () => {
 		const opened = signInStepCopy({ ...first, platformName: null, opened: true });
 		expect(opened.detail).toMatch(/^This site's sign-in page is open.*press Start\.$/);
+	});
+});
+
+describe('blockNoticeNeeded', () => {
+	const block = {
+		kind: 'auth_password',
+		switchedOff: false,
+		checking: false,
+		step: null,
+		state: null
+	};
+
+	it('leaves a missing sign-in to the step that asks for it', () => {
+		expect(blockNoticeNeeded({ ...block, step: 'now' })).toBe(false);
+		expect(blockNoticeNeeded({ ...block, step: 'after_device' })).toBe(false);
+	});
+
+	it('is quiet once the user signed in, and while the device is looked up', () => {
+		expect(blockNoticeNeeded({ ...block, state: 'signed_in' })).toBe(false);
+		expect(blockNoticeNeeded({ ...block, checking: true })).toBe(false);
+	});
+
+	it('explains the sign-in where no step asks for it', () => {
+		expect(blockNoticeNeeded(block)).toBe(true);
+	});
+
+	it('always explains another cause, and a task that was switched off', () => {
+		expect(blockNoticeNeeded({ ...block, kind: 'auth_captcha', step: 'now' })).toBe(true);
+		expect(blockNoticeNeeded({ ...block, switchedOff: true, step: 'now' })).toBe(true);
+	});
+
+	it('has nothing to explain without a block', () => {
+		expect(blockNoticeNeeded({ ...block, kind: null })).toBe(false);
 	});
 });

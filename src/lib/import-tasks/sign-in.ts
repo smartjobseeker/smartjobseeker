@@ -103,7 +103,6 @@ export function signInStep(input: {
 /** What the task's page says when `signInStep` asks for a sign-in. */
 export function signInStepCopy(input: {
 	platformName?: string | null;
-	hasRun: boolean;
 	scheduled: boolean;
 	/** The sign-in page was just opened for them. */
 	opened: boolean;
@@ -111,7 +110,7 @@ export function signInStepCopy(input: {
 	desktopApp?: boolean;
 }): { title: string; detail: string } {
 	const site = input.platformName?.trim() || 'this site';
-	const title = `Sign in to ${site} before the ${input.hasRun ? 'next' : 'first'} run`;
+	const title = `Sign in to ${site} to import jobs`;
 	if (input.opened) {
 		return {
 			title,
@@ -131,4 +130,25 @@ export function signInStepCopy(input: {
 		title,
 		detail: `Imports use the browser on your device, which stays signed in for later runs. Your password never leaves it. ${otherwise}`
 	};
+}
+
+/**
+ * Whether the task's page still has to explain a login block next to its
+ * status. Not when the block is only a sign-in: `signInStep` asks for that at
+ * the top of the page, with the button for it, and once it is done there is
+ * nothing left to say. The other kinds have a cause the page names nowhere
+ * else, and a task that was switched off has to say so.
+ */
+export function blockNoticeNeeded(input: {
+	/** The task's `auth_block_kind`. */
+	kind: string | null | undefined;
+	switchedOff: boolean;
+	/** The device is still being looked up, so `step` is not known yet. */
+	checking: boolean;
+	step: SignInStep;
+	state: SignInState;
+}): boolean {
+	if (!input.kind) return false;
+	if (input.kind !== 'auth_password' || input.switchedOff) return true;
+	return !input.checking && input.step === null && input.state !== 'signed_in';
 }

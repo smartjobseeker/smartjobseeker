@@ -6,7 +6,7 @@ const onSignIn = vi.fn();
 const props = {
 	blockers: [],
 	signIn: 'now' as const,
-	signInCopy: { title: 'Sign in to Acme Jobs before the first run', detail: 'Why.' },
+	signInCopy: { title: 'Sign in to Acme Jobs to import jobs', detail: 'Why.' },
 	platformName: 'Acme Jobs',
 	signInOpened: false,
 	isOpeningBrowser: false,
