@@ -68,6 +68,7 @@
 	let quickActions = $derived(getQuickStatusActions(app.status, app.status_step));
 	let rounds = $derived(app.interview_rounds ?? []);
 	let next = $derived(nextStep(app, data.today));
+	let nextLine = $derived(describeNextStep(app, data.today, data.timeFormat));
 	// Out of applying, or applying and waiting on a reply: either way it went out.
 	// A `draft` is the old column default for one that has not. An ending that
 	// can come before sending (`canEndUnsent`) says neither, so there it is the
@@ -217,7 +218,7 @@
 								{getStatusLabel(app.status)}
 							</p>
 							<!-- What to do or wait for. The stage is on the track below. -->
-							{#if next}
+							{#if next && nextLine}
 								{@const scheduled = !!next.date}
 								<p
 									class="text-sm font-medium text-balance {next.waiting
@@ -232,7 +233,10 @@
 											class="mr-1 inline h-3.5 w-3.5"
 										/>
 									{/key}
-									{describeNextStep(app, data.today, data.timeFormat)}
+									{#if nextLine.lead}
+										<span class="font-normal text-[var(--dash-text-muted)]">{nextLine.lead}:</span>
+									{/if}
+									{nextLine.text}
 								</p>
 							{/if}
 						</div>

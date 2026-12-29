@@ -556,20 +556,22 @@ function formatClock(time: string, timeFormat: TimeFormat): string {
  * The next step as one line that stands by itself: "To do: Send application"
  * when the move is the applicant's, "Awaiting response" when it is not, and
  * "Round 2 scheduled for Thu, Oct 8, 15:30" for a booked round, which names the
- * round because nothing beside it does.
+ * round because nothing beside it does. The "To do" comes apart as `lead`, so a
+ * page can set it off from the step itself.
  */
 export function describeNextStep(
 	app: StatusFacts,
 	on: string = today(),
 	timeFormat: TimeFormat = '24h'
-): string | null {
+): { lead: string | null; text: string } | null {
 	const next = nextStep(app, on);
 	if (!next) return null;
 	if (next.date) {
 		const index = currentRoundIndex(app.interview_rounds ?? [], on);
-		return `Round ${index + 1} scheduled for ${formatRoundWhen(next.date, next.time, timeFormat)}`;
+		const when = formatRoundWhen(next.date, next.time, timeFormat);
+		return { lead: null, text: `Round ${index + 1} scheduled for ${when}` };
 	}
-	return next.waiting ? next.label : `To do: ${next.label}`;
+	return { lead: next.waiting ? null : 'To do', text: next.label };
 }
 
 // --- Quick actions ---

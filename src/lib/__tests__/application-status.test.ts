@@ -369,19 +369,22 @@ describe('formatRoundWhen and describeNextStep', () => {
 	});
 
 	it('say whose move it is, and which round is booked', () => {
-		expect(describeNextStep({ status: 'applying', status_step: 'Preparing' }, TODAY)).toBe(
-			'To do: Send application'
-		);
-		expect(describeNextStep({ status: 'applying', status_step: 'Applied' }, TODAY)).toBe(
-			'Awaiting response'
-		);
+		expect(describeNextStep({ status: 'applying', status_step: 'Preparing' }, TODAY)).toEqual({
+			lead: 'To do',
+			text: 'Send application'
+		});
+		expect(describeNextStep({ status: 'applying', status_step: 'Applied' }, TODAY)).toEqual({
+			lead: null,
+			text: 'Awaiting response'
+		});
 		const interview_rounds = [
 			round({ date: '2026-09-20' }),
 			round({ date: '2026-10-08', time: '15:30' })
 		];
-		expect(describeNextStep({ status: 'interviewing', interview_rounds }, TODAY)).toBe(
-			'Round 2 scheduled for Thu, Oct 8, 15:30'
-		);
+		expect(describeNextStep({ status: 'interviewing', interview_rounds }, TODAY)).toEqual({
+			lead: null,
+			text: 'Round 2 scheduled for Thu, Oct 8, 15:30'
+		});
 		expect(describeNextStep({ status: 'rejected' }, TODAY)).toBeNull();
 	});
 });
