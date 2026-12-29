@@ -25,6 +25,12 @@
 
 	const { docType, docLabel, working, track } = $derived(choice);
 	const { baseSlug, baseName, baseWhy, showBasePicker, reachLabel } = $derived(base);
+
+	/**
+	 * One template of their own is an exception to the standard one, not a choice
+	 * to make on every job, so the offer doesn't ask. The version picker does.
+	 */
+	const offeredTemplates = $derived(templates.length > 1 ? templates : []);
 </script>
 
 <!-- The offer. One button, and the base stated under it rather than
@@ -32,11 +38,6 @@
 <form method="POST" action="?/tailorVersion" use:enhance={track}>
 	<input type="hidden" name="doc_type" value={docType} />
 	<input type="hidden" name="base_slug" value={baseSlug} />
-	<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
-		Build a {docLabel} for this job: it picks what to <em>show</em> from everything on your profile —
-		which achievements, which side projects, and any skill this job requires that your document would
-		otherwise hide. It never rewrites your words.
-	</p>
 	{#if specWarning}
 		<!-- Before the button, not after the result: every pass below keys off
 	     the job's required skills, and with none it quietly does less and
@@ -47,7 +48,7 @@
 			{specWarning.message}
 		</p>
 	{/if}
-	<PresentationControls {choice} {templates} {availableLocales} />
+	<PresentationControls {choice} templates={offeredTemplates} {availableLocales} />
 	<button
 		type="submit"
 		disabled={working}
@@ -112,6 +113,6 @@
 		onclick={() => (choice.picking = true)}
 		class="text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
 	>
-		Or send one of my versions as it is →
+		Use an existing version
 	</button>
 </div>
