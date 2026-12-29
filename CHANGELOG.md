@@ -5,7 +5,54 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-27 commits since v0.73.0.
+## [0.75.0] - 2026-12-29
+
+90 commits since v0.74.0.
+
+### Added
+
+- Set up a job site you added yourself from its import task, and see whether the site needs a sign-in and which filters it has.
+- The import page shows whether a site is signed in, instead of asking you how.
+- Delete an application from the top of any tab, with a short confirm, including one you just started.
+- Discontinued is offered as a quick update before you end an application.
+- Resume document pages get a light and dark switch, and the built-in sheet shows dark in dark mode.
+- Admins can check whether a job site asks for a sign-in and which filters it has, and keep what the check found.
+
+### Changed
+
+- The Skills page has one set of Show switches.
+- Profile tabs mark the ones to fill in first, and all tabs are drawn alike.
+- The scraper no longer signs in to job sites for you.
+- Match explanations speak to you rather than about you, and so does the assistant's labels.
+- The plan page says the beta is free, and the front page shows a price line only for paid plans.
+- A failed AI call counts against its own daily limit instead of being charged.
+- A failed run's saved jobs count against the run's limit in its status.
+
+### Fixed
+
+- A job site's limits are kept when its import task is deleted, and its setup is removed a day later, along with the account.
+- An invite for a mixed-case address finds the account.
+- An invited account signs in without confirming its address, and only a mailed invite confirms one.
+- An invite sent twice counts once, and a mail domain counts when an address is confirmed.
+- A print asked for twice while it waited costs one credit.
+- A share link opens only the document it was made for.
+- The applications list says an application holds nothing only when it does.
+- A deleted account's grace period is taken from where it is set, and the account says it is being deleted once you delete it.
+- Starting a hand-made profile uses the account's name, and the profile-create page says once where the export goes.
+- Create Profile stays clear of the corner buttons, and the first questions' place field is labelled.
+- A long resume title wraps on a phone, and a shared resume shows at a phone's width.
+- A saved time zone the list doesn't have is still shown in Settings.
+- The cursor goes into the name of a skill just added.
+- Job Matches opens on the Top matches tab.
+- Import keeps what to apply after importing search settings, and says that signing in can bring better fitting jobs.
+- Screen readers name the header's icon buttons, the file pickers, the assistant and feedback boxes, the phone's add buttons, and the search boxes.
+- The posts page points at where stories are now.
+- The plans' buttons line up at the foot of their cards.
+
+### Removed
+
+- The debug API endpoints and their keys are removed.
+- Unused source files, fonts, packages and npm scripts are removed, so the app loads less.
 
 ## [0.74.0] - 2026-12-28
 

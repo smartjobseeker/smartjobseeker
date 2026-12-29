@@ -160,7 +160,7 @@
 			</p>
 			<div class="flex gap-2">
 				<DeleteApplication
-					{app}
+					app={{ ...app, people: data.people }}
 					label="Delete it"
 					icon={false}
 					class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/20"

@@ -2,11 +2,11 @@
  * Starting the setup of a site that a user added, and what came of it. The worker
  * does the looking (cloud `search-form-probe/`) and saves what it found.
  */
-import { and, count, desc, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { SITE_SETUPS_A_DAY, type SiteSetup } from '#lib/import-tasks/site-setup.ts';
 import { getBalance, outOfCreditsMessage } from '#lib/server/billing/credits.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { search_form_probe_runs, search_tasks } from '#lib/server/db/schema.ts';
+import { search_form_probe_runs, search_tasks, users } from '#lib/server/db/schema.ts';
 import { isTheirsAlone } from '#lib/server/job-platforms/own-draft.ts';
 import { isPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { addSearchFormProbeJob } from '#lib/server/queue/search-form-probe-queue.ts';
@@ -45,6 +45,11 @@ export async function startSiteSetup(
 	if (!device || blockers.length > 0) {
 		return refuse(400, blockers.map((b) => b.detail).join(' ') || 'Connect a device first');
 	}
+	// A setup writes no device run, so a shared device's limits on runs would not
+	// hold for it: it opens a page in the owner's browser on the owner's line.
+	if (device.isShared) {
+		return refuse(403, 'A site can only be set up on a browser of your own');
+	}
 
 	const isStaff = !!user.is_staff || !!user.is_admin;
 	if (!isStaff) {
@@ -55,9 +60,11 @@ export async function startSiteSetup(
 	// Counted and added in one go, or two clicks at once would both be let in.
 	const run = await db.transaction(async (tx) => {
 		await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`site-setup:${user.id}`}))`);
+		// By who and what, not by task: the rows outlive a deleted task, so
+		// deleting one neither resets the day's count nor frees the one running.
 		const theirs = and(
 			eq(search_form_probe_runs.triggered_by_user_id, user.id),
-			isNotNull(search_form_probe_runs.search_task_id)
+			eq(search_form_probe_runs.kind, 'site_check')
 		);
 		const [busy] = await tx
 			.select({ id: search_form_probe_runs.id })
@@ -148,4 +155,24 @@ export async function lastSiteSetup(taskId: number, platformId: number): Promise
 		message: (run.status === 'error' && run.error) || 'It stopped before it was done.',
 		check: null
 	};
+}
+
+/**
+ * Delete a user's setups whose import task was deleted, once they no longer
+ * count toward the day's limit. They stay past the task only for that, and they
+ * say who looked at which site. An admin's checks have no task by design and
+ * are kept.
+ */
+export async function pruneOrphanedSiteSetups(now = new Date()): Promise<number> {
+	const res = await db
+		.delete(search_form_probe_runs)
+		.where(
+			and(
+				eq(search_form_probe_runs.kind, 'site_check'),
+				isNull(search_form_probe_runs.search_task_id),
+				lt(search_form_probe_runs.started_at, new Date(now.getTime() - DAY_MS)),
+				sql`not exists (select 1 from ${users} where ${users.id} = ${search_form_probe_runs.triggered_by_user_id} and ${users.is_admin})`
+			)
+		);
+	return res.rowCount ?? 0;
 }
