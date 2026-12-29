@@ -11,7 +11,6 @@
 		faArrowRight,
 		faBuilding,
 		faCalendar,
-		faChevronDown,
 		faClipboardList,
 		faExternalLinkAlt,
 		faCalendarCheck,
@@ -23,11 +22,10 @@
 		faPencil,
 		faPlay,
 		faMoneyBillWave,
-		faTrash,
 		faUser
 	} from '@fortawesome/free-solid-svg-icons';
-	import ConfirmModal from '../../profile/components/ConfirmModal.svelte';
 	import Card from '../../components/Card.svelte';
+	import DeleteApplication from './DeleteApplication.svelte';
 	import CategoryPill from '#lib/components/CategoryPill.svelte';
 	import {
 		canEndUnsent,
@@ -139,8 +137,6 @@
 	let statusLogCount = $derived(app.application_status_logs?.length || 0);
 	let recentStatusLog = $derived(app.application_status_logs?.slice(0, 5) || []);
 
-	let showDeleteConfirm = $state(false);
-	let showMore = $state(false);
 	// Just made by Start Application on a job (`?started`). Read once and taken
 	// out of the address, so Back or a reload doesn't bring the notice back.
 	let justStarted = $state(false);
@@ -171,13 +167,12 @@
 				Application started. Didn't mean to? You can delete it.
 			</p>
 			<div class="flex gap-2">
-				<button
-					type="button"
-					onclick={() => (showDeleteConfirm = true)}
+				<DeleteApplication
+					{app}
+					label="Delete it"
+					icon={false}
 					class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/20"
-				>
-					Delete it
-				</button>
+				/>
 				<button
 					type="button"
 					onclick={() => (startedNoticeClosed = true)}
@@ -710,50 +705,7 @@
 			{/if}
 		</div>
 	</Card>
-
-	<!-- More (collapsible) -->
-	<div>
-		<button
-			type="button"
-			onclick={() => (showMore = !showMore)}
-			class="flex items-center gap-2 text-sm text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text-secondary)]"
-		>
-			<FontAwesomeIcon
-				icon={faChevronDown}
-				class="h-3 w-3 transition-transform {showMore ? 'rotate-180' : ''}"
-			/>
-			More
-		</button>
-		{#if showMore}
-			<div class="mt-4">
-				<button
-					type="button"
-					onclick={() => (showDeleteConfirm = true)}
-					class="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-500 transition-colors hover:border-red-500/50 hover:bg-red-500/20"
-				>
-					<FontAwesomeIcon icon={faTrash} class="h-3 w-3" />
-					Delete Application
-				</button>
-			</div>
-		{/if}
-	</div>
 </div>
-
-<ConfirmModal
-	isOpen={showDeleteConfirm}
-	title="Delete Application"
-	message="Are you sure you want to permanently delete this application? All texts, documents, and timeline history will be removed. This action cannot be undone."
-	confirmLabel="Delete"
-	onCancel={() => (showDeleteConfirm = false)}
-	onConfirm={() => {
-		showDeleteConfirm = false;
-		const form = document.createElement('form');
-		form.method = 'POST';
-		form.action = '?/delete';
-		document.body.appendChild(form);
-		form.submit();
-	}}
-/>
 
 <!-- Status Picker Modal -->
 {#if statusPickerOpen}
