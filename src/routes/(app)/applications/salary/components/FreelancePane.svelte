@@ -52,16 +52,6 @@
 		return null;
 	});
 
-	const summary = $derived(
-		[
-			fee
-				? `${settings.unpaidDays} unpaid days`
-				: `${settings.billableHours.toLocaleString('en-US')} billed hours`,
-			`${money(settings.costsPerYear)} costs`,
-			`${settings.pensionPct}% pension`,
-			`${settings.taxPct}% tax`
-		].join(' · ')
-	);
 	const regionCount = $derived(Object.keys(settings.regions).length);
 </script>
 
@@ -125,11 +115,11 @@
 				</dt>
 				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.revenue)} a year</dd>
 				<dt class="text-[var(--dash-text-muted)]">Costs and insurance</dt>
-				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.costs)} a year</dd>
-				<dt class="text-[var(--dash-text-muted)]">Pension you put aside</dt>
-				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.pension)} a year</dd>
-				<dt class="text-[var(--dash-text-muted)]">Tax</dt>
-				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.tax)} a year</dd>
+				<dd class="text-right text-[var(--dash-text-secondary)]">− {money(year.costs)} a year</dd>
+				<dt class="text-[var(--dash-text-muted)]">Pension you put aside, {settings.pensionPct}%</dt>
+				<dd class="text-right text-[var(--dash-text-secondary)]">− {money(year.pension)} a year</dd>
+				<dt class="text-[var(--dash-text-muted)]">Tax, {settings.taxPct}%</dt>
+				<dd class="text-right text-[var(--dash-text-secondary)]">− {money(year.tax)} a year</dd>
 			</dl>
 		</div>
 	{:else}
@@ -140,7 +130,6 @@
 
 	<Calculation
 		steps={freelanceSteps(settings)}
-		{summary}
 		{money}
 		onchange={(setting, value) => (settings[setting] = value)}
 	/>

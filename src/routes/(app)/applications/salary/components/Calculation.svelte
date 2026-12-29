@@ -11,13 +11,11 @@
 
 	interface Props {
 		steps: CalculationStep<K>[];
-		/** The settings in short, readable while this is closed. */
-		summary: string;
 		money: (n: number) => string;
 		onchange: (setting: K, value: number) => void;
 	}
 
-	let { steps, summary, money, onchange }: Props = $props();
+	let { steps, money, onchange }: Props = $props();
 	const SIGNS = { '+': '+ ', '-': '− ', '=': '' };
 </script>
 
@@ -26,7 +24,6 @@
 		class="cursor-pointer text-sm text-[var(--dash-text-secondary)] select-none hover:text-[var(--dash-text)]"
 	>
 		See and adjust the calculation
-		<span class="ml-1 text-xs text-[var(--dash-text-muted)]">{summary}</span>
 	</summary>
 	<table class="mt-3 w-full text-sm">
 		<caption class="sr-only">The calculation for one year</caption>

@@ -40,16 +40,6 @@
 		settings.period = period;
 	}
 
-	const summary = $derived(
-		[
-			monthly ? `${settings.extraPayPct}% holiday pay` : null,
-			`${settings.pensionPct}% pension`,
-			settings.benefitsPerYear > 0 ? `${money(settings.benefitsPerYear)} benefits` : null,
-			`${settings.taxPct}% tax`
-		]
-			.filter(Boolean)
-			.join(' · ')
-	);
 	const regionCount = $derived(Object.keys(settings.regions).length);
 </script>
 
@@ -98,12 +88,16 @@
 			</div>
 			<dl class="mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-xs">
 				<dt class="text-[var(--dash-text-muted)]">
-					Gross pay{monthly && settings.extraPayPct > 0 ? ', holiday pay included' : ''}
+					Gross pay{monthly && settings.extraPayPct > 0
+						? `, ${settings.extraPayPct}% holiday pay included`
+						: ''}
 				</dt>
 				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.grossPay)} a year</dd>
-				<dt class="text-[var(--dash-text-muted)]">Tax</dt>
-				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.tax)} a year</dd>
-				<dt class="text-[var(--dash-text-muted)]">Pension on top, paid by the employer</dt>
+				<dt class="text-[var(--dash-text-muted)]">Tax, {settings.taxPct}%</dt>
+				<dd class="text-right text-[var(--dash-text-secondary)]">− {money(year.tax)} a year</dd>
+				<dt class="text-[var(--dash-text-muted)]">
+					Pension on top, {settings.pensionPct}%, paid by the employer
+				</dt>
 				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.pension)} a year</dd>
 				{#if year.benefits > 0}
 					<dt class="text-[var(--dash-text-muted)]">Other benefits</dt>
@@ -121,7 +115,6 @@
 
 	<Calculation
 		steps={employedSteps(settings)}
-		{summary}
 		{money}
 		onchange={(setting, value) => (settings[setting] = value)}
 	/>
