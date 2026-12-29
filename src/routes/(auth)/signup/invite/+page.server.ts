@@ -110,7 +110,9 @@ export const actions: Actions = {
 					is_approved: data.is_approved,
 					is_staff: data.is_staff,
 					is_admin: data.is_admin
-				}
+				},
+				// The invite went to this address and its token came back from it.
+				mailboxProven: true
 			}));
 		} catch (e: unknown) {
 			const message = e instanceof Error ? e.message : 'Failed to set up account';

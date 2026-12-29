@@ -140,6 +140,16 @@ async function domainHasRoom(address: string): Promise<boolean> {
 }
 
 /**
+ * Count an address that was confirmed without a link toward its domain's number
+ * for the day: one an admin's invite was mailed to (`/signup/invite`). Its
+ * account is never held back for it, since the admin chose that person; the
+ * count is so that strangers on the same domain still meet the number.
+ */
+export async function countInvitedAddress(address: string): Promise<void> {
+	await domainHasRoom(address);
+}
+
+/**
  * Whether an account may be made for this mailbox, and which one is in the way.
  * Holds the mailbox for a moment, so that two requests at once get one account
  * between them. `forUserId`: the account that is moving there.

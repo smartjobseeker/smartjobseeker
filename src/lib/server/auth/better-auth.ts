@@ -19,6 +19,7 @@ import { passwordResetMail, signupNotice, welcomeMail } from '#lib/server/auth/a
 import { isReservedAddress } from '#lib/server/email/reserved-address.ts';
 import { claimRequestsFor } from '#lib/server/contacts.ts';
 import { emailChangeNotice, verificationMail } from '#lib/server/auth/verification-email.ts';
+import { signupMailHeld } from '#lib/server/auth/signup-mail.ts';
 import {
 	approvesOnSignup,
 	confirmEmailChange,
@@ -256,6 +257,8 @@ export const auth = betterAuth({
 		// Both signup verification and an email change arrive here; the stored
 		// address is what tells them apart. See verification-email.ts.
 		sendVerificationEmail: async ({ user, url }) => {
+			// An invite that was taken up proved the mailbox already (signup-mail.ts).
+			if (signupMailHeld()) return;
 			const stored = await db.query.users.findFirst({
 				where: eq(users.id, user.id),
 				columns: { email: true }

@@ -355,6 +355,23 @@ describe('the number of accounts a mail domain has for a day', () => {
 	});
 });
 
+describe('the mail that asks to confirm an address', () => {
+	const signUpInProcess = (email: string) =>
+		auth.api.signUpEmail({ body: { email, password: PASSWORD, name: 'Alex Morgan' } });
+
+	it('is not sent for a signup made while an invite is taken up', async () => {
+		const { withoutSignupMail } = await import('../signup-mail');
+		await withoutSignupMail(() => signUpInProcess('alex@acme.io'));
+		await signUpInProcess('sam@acme.io');
+
+		await mailedLink('verification', 'sam@acme.io');
+		const confirmations = mocks.sendEmail.mock.calls
+			.map(([mail]) => mail)
+			.filter((m) => m.type === 'verification');
+		expect(confirmations.map((m) => m.to)).toEqual(['sam@acme.io']);
+	});
+});
+
 describe('the link that changes the address', () => {
 	/** Ask for a change and answer the path of the link that was mailed for it. */
 	async function linkFor(cookie: string, newEmail = 'new@acme.io'): Promise<string> {
