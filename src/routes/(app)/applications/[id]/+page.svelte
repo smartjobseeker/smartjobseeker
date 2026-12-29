@@ -12,9 +12,7 @@
 		faClipboardList,
 		faCalendarCheck,
 		faClock,
-		faHandPointRight,
 		faMugHot,
-		faPencil,
 		faPlay
 	} from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../components/Card.svelte';
@@ -29,10 +27,10 @@
 		getStatusColor,
 		getQuickStatusActions,
 		getStepperPhase,
-		nextStep,
-		stageLabel
+		isFinishedStatus,
+		nextStep
 	} from '#lib/application-status.ts';
-	import StatusStepper from './StatusStepper.svelte';
+	import StatusStepPanel from './StatusStepPanel.svelte';
 	import StatusTrack from './StatusTrack.svelte';
 	import ActivitySummaryCard from './ActivitySummaryCard.svelte';
 	import OfferCard from './OfferCard.svelte';
@@ -48,7 +46,7 @@
 		snoozeUntil
 	} from '#lib/application-snooze.ts';
 	import { formatDate as fmtDate } from '#lib/format-date.ts';
-	import { portalToBody } from '#lib/actions/portal.ts';
+	import { currentStepKey, type StepKey } from '#lib/status-steps.ts';
 	// The first use of Kit's typed route resolution in this codebase. Every other
 	// internal link here is a template string and sits in the lint baseline; new
 	// ones may as well be checked at build time, which is what the rule wants.
@@ -60,16 +58,13 @@
 	let job = $derived(app.job);
 
 	// Status widget
-	let statusPickerOpen = $state(false);
-	// Whether the editor opens with a new round ready, for "Invited to interview",
-	// "Next round" and the track's dashed node.
-	let statusPickerAddsRound = $state(false);
-	let statusSaving = $state(false);
+	// The step of the track that is open for editing under it.
+	let openStep = $state<StepKey | null>(null);
 	let quickSaving = $state(false);
 	let quickActions = $derived(getQuickStatusActions(app.status, app.status_step));
 	let rounds = $derived(app.interview_rounds ?? []);
-	let stage = $derived(stageLabel(app, data.today));
 	let next = $derived(nextStep(app, data.today));
+	let nextLine = $derived(describeNextStep(app, data.today, data.timeFormat));
 	// Out of applying, or applying and waiting on a reply: either way it went out.
 	// A `draft` is the old column default for one that has not. An ending that
 	// can come before sending (`canEndUnsent`) says neither, so there it is the
@@ -81,9 +76,8 @@
 				: getStepperPhase(app.status) !== 'applying' || !!next?.waiting)
 	);
 
-	function openStatusPicker(addRound = false) {
-		statusPickerAddsRound = addRound;
-		statusPickerOpen = true;
+	function toggleStep(key: StepKey) {
+		openStep = openStep === key ? null : key;
 	}
 
 	// Snooze. Beside the status rather than inside it: pausing your own work on
@@ -91,6 +85,11 @@
 	let snoozed = $derived(isSnoozed(app, data.today));
 	let snoozeOpen = $state(false);
 	let snoozeSaving = $state(false);
+	// Which quick update the snooze button goes before: the first that ends it. An
+	// application that is over has nothing left to put off, so none there.
+	let snoozeAt = $derived(
+		isFinishedStatus(app.status) ? -1 : quickActions.findIndex((qa) => qa.tone === 'negative')
+	);
 	let customUntil = $state('');
 	let snoozeReason = $state('');
 
@@ -177,6 +176,72 @@
 	{/if}
 </div>
 
+{#snippet snoozeForm()}
+	<form
+		method="POST"
+		action="?/updateSnooze"
+		use:enhance={snoozeSubmit}
+		class="mt-3 space-y-3 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] p-3"
+	>
+		<div class="flex flex-wrap gap-2">
+			{#each snoozePresets as preset (preset.value)}
+				<button
+					type="button"
+					onclick={() => (customUntil = snoozeUntil(preset.days, data.today))}
+					class="rounded-lg border px-3 py-1.5 text-sm transition-colors {customUntil ===
+					snoozeUntil(preset.days, data.today)
+						? 'border-[var(--dash-primary)] text-[var(--dash-primary)]'
+						: 'border-[var(--dash-border)] text-[var(--dash-text-secondary)] hover:border-[var(--dash-text-muted)]'}"
+				>
+					{preset.label}
+				</button>
+			{/each}
+		</div>
+
+		<div class="flex flex-wrap items-end gap-3">
+			<label class="flex flex-col gap-1 text-xs text-[var(--dash-text-muted)]">
+				Comes back on
+				<input
+					type="date"
+					name="until"
+					bind:value={customUntil}
+					min={snoozeUntil(1, data.today)}
+					required
+					class="rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1.5 text-sm text-[var(--dash-text)]"
+				/>
+			</label>
+			<label class="flex min-w-[180px] flex-1 flex-col gap-1 text-xs text-[var(--dash-text-muted)]">
+				Why (optional)
+				<input
+					type="text"
+					name="reason"
+					bind:value={snoozeReason}
+					maxlength="255"
+					placeholder="Too many in flight right now"
+					class="rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1.5 text-sm text-[var(--dash-text)]"
+				/>
+			</label>
+		</div>
+
+		<div class="flex items-center gap-2">
+			<button
+				type="submit"
+				disabled={snoozeSaving || !customUntil}
+				class="rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50"
+			>
+				{snoozed ? 'Update snooze' : 'Snooze'}
+			</button>
+			<button
+				type="button"
+				onclick={closeSnooze}
+				class="px-2 py-1.5 text-sm text-[var(--dash-text-muted)] hover:text-[var(--dash-text-secondary)]"
+			>
+				Cancel
+			</button>
+		</div>
+	</form>
+{/snippet}
+
 <div class="space-y-6 pb-8">
 	<JobHeading {job} />
 
@@ -187,9 +252,8 @@
 	     would be a half-width card holding one line. -->
 	<div class="grid grid-cols-1 gap-6 {job ? 'md:grid-cols-2' : ''}">
 		<!-- Status Widget (top of page) -->
-		<!-- Usually the shorter of the two, so its indicator grows to the height
-		     the job card gives the row, and snoozing sits in a footer level with the
-		     job card's. -->
+		<!-- Usually the shorter of the two, so its indicator grows until the two
+		     end level. -->
 		<Card padding="lg" class="flex flex-col">
 			<div class="mb-5 flex items-center gap-2">
 				<FontAwesomeIcon icon={faClipboardList} class="h-4 w-4 text-[var(--dash-text-secondary)]" />
@@ -199,64 +263,53 @@
 			</div>
 
 			<div class="flex grow flex-col gap-6">
-				<!-- One indicator in two equal halves: the status in words, which opens
-				     the editor, and the same drawn as a track. It takes the height the
-				     job card leaves over. -->
+				<!-- One indicator in two equal halves: the status in words, and the
+				     same drawn as a track. A click on a step opens it below them, and one
+				     on the status opens the step it is at. It takes the height the job
+				     card leaves over. -->
 				<div
-					class="grid grow grid-rows-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] transition-colors has-[>button:hover]:border-[var(--dash-primary)]"
+					class="grid grow grid-rows-[1fr_1fr_auto] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] transition-colors has-[>button:hover]:border-[var(--dash-primary)]"
 				>
 					<button
 						type="button"
-						onclick={() => openStatusPicker()}
-						class="group relative flex flex-col items-center justify-center rounded-t-lg px-4 pt-6 pb-3 text-center"
+						aria-expanded={openStep === currentStepKey(app, data.today)}
+						onclick={() => toggleStep(currentStepKey(app, data.today))}
+						class="flex flex-col items-center justify-center rounded-t-lg px-4 pt-6 pb-3 text-center"
 					>
 						<div class="min-w-0 space-y-2">
 							<p
-								class="px-10 text-lg font-semibold tracking-wide uppercase {getStatusDotColor(
+								class="text-lg font-semibold tracking-wide uppercase {getStatusDotColor(
 									app.status
 								)}"
 							>
 								{getStatusLabel(app.status)}
 							</p>
-							<!-- One line while there is room for it, so the two read as one. -->
-							{#if stage || next}
-								<div
-									class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm font-medium"
+							<!-- What to do or wait for. The stage is on the track below. -->
+							{#if next && nextLine}
+								{@const scheduled = !!next.date}
+								<p
+									class="text-sm font-medium text-balance {next.waiting
+										? 'text-[var(--dash-text-muted)]'
+										: scheduled
+											? 'text-[var(--dash-success)]'
+											: 'text-[var(--dash-primary)]'}"
 								>
-									{#if stage}
-										<p class="text-[var(--dash-text-secondary)]">{stage}</p>
+									{#if nextLine.lead && !snoozed}
+										<span class="mr-0.5 font-semibold text-[var(--dash-text)]">
+											{nextLine.lead}:
+										</span>
 									{/if}
-									{#if next}
-										{@const scheduled = !!next.date}
-										<p
-											class="flex items-center justify-center gap-1.5 {next.waiting
-												? 'text-[var(--dash-text-muted)]'
-												: scheduled
-													? 'text-[var(--dash-success)]'
-													: 'text-[var(--dash-primary)]'}"
-										>
-											{#key next.label}
-												<FontAwesomeIcon
-													icon={next.waiting
-														? faClock
-														: scheduled
-															? faCalendarCheck
-															: faHandPointRight}
-													class="h-3.5 w-3.5"
-												/>
-											{/key}
-											{describeNextStep(next, data.timeFormat)}
-										</p>
+									<!-- What is up to them, or booked, has its icon. Your own move has "Now:". -->
+									{#if next.waiting || scheduled}
+										<FontAwesomeIcon
+											icon={next.waiting ? faClock : faCalendarCheck}
+											class="mr-1 inline h-3.5 w-3.5"
+										/>
 									{/if}
-								</div>
+									{nextLine.text}
+								</p>
 							{/if}
 						</div>
-						<span
-							class="absolute top-3 right-3 inline-flex items-center gap-1.5 text-xs text-[var(--dash-text-muted)] transition-colors group-hover:text-[var(--dash-primary)]"
-						>
-							<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
-							Edit
-						</span>
 					</button>
 
 					<!-- Where it stands, drawn: applied, each round, the offer. -->
@@ -268,9 +321,15 @@
 							{sent}
 							today={data.today}
 							timeFormat={data.timeFormat}
-							onaddround={() => openStatusPicker(true)}
+							open={openStep}
+							onselect={toggleStep}
 						/>
 					</div>
+					{#if openStep}
+						{#key openStep}
+							<StatusStepPanel {app} stepKey={openStep} {sent} onclose={() => (openStep = null)} />
+						{/key}
+					{/if}
 				</div>
 
 				<!-- Quick update: one-tap transitions for the current phase -->
@@ -278,11 +337,27 @@
 					<div>
 						<p class="mb-2.5 text-xs text-[var(--dash-text-muted)]">Quick update</p>
 						<div class="flex flex-wrap gap-2">
-							{#each quickActions as qa (qa.label)}
+							{#each quickActions as qa, i (qa.label)}
+								<!-- Between the ways forward and the ways to stop. It parks your own
+							     work and leaves the status alone. -->
+								{#if i === snoozeAt && !snoozed}
+									<button
+										type="button"
+										aria-expanded={snoozeOpen}
+										onclick={() => (snoozeOpen = !snoozeOpen)}
+										class="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors {snoozeOpen
+											? quickToneClass.advance
+											: quickToneClass.negative}"
+									>
+										<FontAwesomeIcon icon={faMugHot} class="h-3 w-3" />
+										Snooze
+									</button>
+								{/if}
 								{#if qa.addsRound}
 									<button
 										type="button"
-										onclick={() => openStatusPicker(true)}
+										aria-expanded={openStep === 'add'}
+										onclick={() => toggleStep('add')}
 										class="rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors {quickToneClass[
 											qa.tone
 										]}"
@@ -298,6 +373,7 @@
 											return async ({ update }) => {
 												await update();
 												quickSaving = false;
+												openStep = null;
 											};
 										}}
 									>
@@ -316,14 +392,16 @@
 								{/if}
 							{/each}
 						</div>
+						{#if snoozeOpen && !snoozed}
+							{@render snoozeForm()}
+						{/if}
 					</div>
 				{/if}
 			</div>
 
-			<!-- Snooze: parking your own work on this, which is a different axis from
-				     the status above and so does not touch it. -->
-			<div class="-mx-6 mt-6 -mb-6 border-t border-[var(--dash-border)] px-6 py-3">
-				{#if snoozed && app.snoozed_until}
+			<!-- Shown only while it is parked. Snoozing itself is one of the quick updates. -->
+			{#if snoozed && app.snoozed_until}
+				<div class="-mx-6 mt-6 -mb-6 border-t border-[var(--dash-border)] px-6 py-3">
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<div class="min-w-0">
 							<p
@@ -362,85 +440,12 @@
 							</button>
 						</div>
 					</div>
-				{:else}
-					<button
-						type="button"
-						onclick={() => (snoozeOpen = !snoozeOpen)}
-						class="flex items-center gap-1.5 text-xs text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text-secondary)]"
-					>
-						<FontAwesomeIcon icon={faMugHot} class="h-3 w-3" />
-						Snooze this application
-					</button>
-				{/if}
 
-				{#if snoozeOpen}
-					<form
-						method="POST"
-						action="?/updateSnooze"
-						use:enhance={snoozeSubmit}
-						class="mt-3 space-y-3 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] p-3"
-					>
-						<div class="flex flex-wrap gap-2">
-							{#each snoozePresets as preset (preset.value)}
-								<button
-									type="button"
-									onclick={() => (customUntil = snoozeUntil(preset.days, data.today))}
-									class="rounded-lg border px-3 py-1.5 text-sm transition-colors {customUntil ===
-									snoozeUntil(preset.days, data.today)
-										? 'border-[var(--dash-primary)] text-[var(--dash-primary)]'
-										: 'border-[var(--dash-border)] text-[var(--dash-text-secondary)] hover:border-[var(--dash-text-muted)]'}"
-								>
-									{preset.label}
-								</button>
-							{/each}
-						</div>
-
-						<div class="flex flex-wrap items-end gap-3">
-							<label class="flex flex-col gap-1 text-xs text-[var(--dash-text-muted)]">
-								Comes back on
-								<input
-									type="date"
-									name="until"
-									bind:value={customUntil}
-									min={snoozeUntil(1, data.today)}
-									required
-									class="rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1.5 text-sm text-[var(--dash-text)]"
-								/>
-							</label>
-							<label
-								class="flex min-w-[180px] flex-1 flex-col gap-1 text-xs text-[var(--dash-text-muted)]"
-							>
-								Why (optional)
-								<input
-									type="text"
-									name="reason"
-									bind:value={snoozeReason}
-									maxlength="255"
-									placeholder="Too many in flight right now"
-									class="rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1.5 text-sm text-[var(--dash-text)]"
-								/>
-							</label>
-						</div>
-
-						<div class="flex items-center gap-2">
-							<button
-								type="submit"
-								disabled={snoozeSaving || !customUntil}
-								class="rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50"
-							>
-								{snoozed ? 'Update snooze' : 'Snooze'}
-							</button>
-							<button
-								type="button"
-								onclick={closeSnooze}
-								class="px-2 py-1.5 text-sm text-[var(--dash-text-muted)] hover:text-[var(--dash-text-secondary)]"
-							>
-								Cancel
-							</button>
-						</div>
-					</form>
-				{/if}
-			</div>
+					{#if snoozeOpen}
+						{@render snoozeForm()}
+					{/if}
+				</div>
+			{/if}
 		</Card>
 
 		<JobCard {job} matchedSkills={data.matchedSkills} canEditJob={data.canEditJob} />
@@ -579,45 +584,3 @@
 		</div>
 	</Card>
 </div>
-
-<!-- Status Picker Modal -->
-{#if statusPickerOpen}
-	<!-- Backdrop: a click outside the card closes, as Escape does. -->
-	<button
-		type="button"
-		use:portalToBody
-		class="fixed inset-0 z-40 bg-black/50"
-		onclick={() => (statusPickerOpen = false)}
-		tabindex="-1"
-		aria-label="Close status picker"
-	></button>
-	<div
-		use:portalToBody={{ onClose: () => (statusPickerOpen = false) }}
-		class="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4"
-		role="dialog"
-		aria-modal="true"
-		aria-labelledby="status-picker-title"
-	>
-		<!-- Scrolls inside itself: a few rounds in, the editor is taller than a laptop screen. -->
-		<div
-			class="pointer-events-auto max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-xl bg-[var(--dash-card)] p-6 shadow-lg"
-		>
-			<h3 id="status-picker-title" class="mb-4 text-lg font-semibold text-[var(--dash-text)]">
-				Update Status
-			</h3>
-
-			{#key app.status + (app.status_step || '') + JSON.stringify(rounds) + statusPickerAddsRound}
-				<StatusStepper
-					status={app.status}
-					statusStep={app.status_step}
-					{rounds}
-					addRound={statusPickerAddsRound}
-					timeFormat={data.timeFormat}
-					bind:saving={statusSaving}
-					oncancel={() => (statusPickerOpen = false)}
-					onsave={() => (statusPickerOpen = false)}
-				/>
-			{/key}
-		</div>
-	</div>
-{/if}

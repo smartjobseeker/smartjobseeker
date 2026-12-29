@@ -202,25 +202,15 @@
 <div class="space-y-6">
 	<SectionHeader title="Basic Info" icon={faUser} />
 
-	<!-- Photo and name -->
+	<!-- Name and photo -->
 	<Card padding="lg">
 		<h2 class="mb-4 flex items-center gap-2 text-lg font-semibold text-[var(--dash-text)]">
 			<FontAwesomeIcon icon={faUser} class="h-5 w-5 text-[var(--dash-primary)]" />
 			Personal Information
 		</h2>
 
-		<MediaUpload
-			entityType="profile"
-			entityId={profile.id}
-			field="photo"
-			currentUrl={photoUrl}
-			label="Profile Photo"
-			onUpload={(url) => (photoUrl = url)}
-			onDelete={() => (photoUrl = null)}
-		/>
-
-		<div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2" use:armOn={personalInfoField.arm}>
-			<div>
+		<div class="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-4">
+			<div use:armOn={personalInfoField.arm}>
 				<label for="name" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
 					Full Name <span class="text-[var(--dash-error)]">*</span>
 				</label>
@@ -232,11 +222,20 @@
 					required
 					class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 				/>
+				<div class="mt-2 flex justify-end">
+					<AutoSaveIndicator field={personalInfoField} />
+				</div>
 			</div>
-		</div>
 
-		<div class="mt-4 flex justify-end">
-			<AutoSaveIndicator field={personalInfoField} />
+			<MediaUpload
+				entityType="profile"
+				entityId={profile.id}
+				field="photo"
+				currentUrl={photoUrl}
+				label="Profile Photo"
+				onUpload={(url) => (photoUrl = url)}
+				onDelete={() => (photoUrl = null)}
+			/>
 		</div>
 	</Card>
 

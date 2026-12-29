@@ -8,6 +8,8 @@
 	 * the next one, unless that round was the final one, after which the next
 	 * thing is an offer. Every state shown is worked out from the rounds' dates
 	 * by `roundState`, so a round turns from booked to behind them on its own.
+	 *
+	 * Each step is a button that opens it for editing (StatusStepPanel.svelte).
 	 */
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faCheck, faPlus, faXmark } from '@fortawesome/free-solid-svg-icons';
@@ -17,10 +19,12 @@
 		formatRoundWhen,
 		getStatusLabel,
 		getStepperPhase,
+		MAX_ROUNDS,
 		roundState,
 		type InterviewRound
 	} from '#lib/application-status.ts';
 	import type { TimeFormat } from '#lib/format-date.ts';
+	import type { StepKey } from '#lib/status-steps.ts';
 
 	let {
 		status,
@@ -29,7 +33,8 @@
 		sent,
 		today,
 		timeFormat = '24h',
-		onaddround
+		open = null,
+		onselect
 	}: {
 		status: string;
 		step: string | null;
@@ -38,8 +43,10 @@
 		sent: boolean;
 		today: string;
 		timeFormat?: TimeFormat;
-		/** The dashed next-round node calls this. Without it there is no such node. */
-		onaddround?: () => void;
+		/** The step whose panel is open. */
+		open?: StepKey | null;
+		/** Every step is a button that calls this with the step to open. */
+		onselect: (key: StepKey) => void;
 	} = $props();
 
 	/**
@@ -50,7 +57,8 @@
 	type Mark = 'done' | 'current' | 'ahead' | 'missed' | 'ended' | 'won';
 
 	interface Point {
-		key: string;
+		/** Also the step it opens. */
+		key: StepKey;
 		title: string;
 		lines: string[];
 		mark: Mark;
@@ -65,7 +73,14 @@
 
 		list.push(
 			sent
-				? { key: 'applied', title: 'Applied', lines: [], mark: 'done', badge: 'check' }
+				? {
+						key: 'applied',
+						title: 'Applied',
+						// A stage in their own words: nothing else on the page shows it.
+						lines: phase === 'applying' && step && step !== 'Applied' ? [step] : [],
+						mark: 'done',
+						badge: 'check'
+					}
 				: phase === 'applying'
 					? {
 							key: 'applied',
@@ -79,7 +94,8 @@
 		);
 
 		if (phase === 'applying') {
-			list.push({ key: 'rounds', title: 'Interviews', lines: [], mark: 'ahead', badge: null });
+			// Opening it is being invited to the first one.
+			list.push({ key: 'add', title: 'Interviews', lines: [], mark: 'ahead', badge: null });
 		} else {
 			const interviewing = phase === 'interviewing';
 			const at = interviewing ? currentRoundIndex(rounds, today) : -1;
@@ -97,7 +113,7 @@
 					badge: !interviewing || i < at ? 'check' : i + 1
 				});
 			});
-			if (interviewing && onaddround && rounds.at(-1)?.kind !== FINAL_ROUND_KIND) {
+			if (interviewing && rounds.length < MAX_ROUNDS && rounds.at(-1)?.kind !== FINAL_ROUND_KIND) {
 				list.push({ key: 'add', title: 'Next round', lines: [], mark: 'ahead', badge: 'add' });
 			}
 		}
@@ -182,22 +198,23 @@
 							: 'bg-[var(--dash-border)]'}"
 					></span>
 				{/if}
-				{#if point.badge === 'add'}
-					<button
-						type="button"
-						onclick={onaddround}
-						class="relative z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 border-dashed border-[var(--dash-primary)] bg-[var(--dash-card)] text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-primary)]/10"
-						aria-label="Add the next round"
-					>
-						<FontAwesomeIcon icon={faPlus} class="h-3 w-3" />
-					</button>
-				{:else}
+				<button
+					type="button"
+					aria-expanded={open === point.key}
+					onclick={() => onselect(point.key)}
+					class="group flex w-full flex-col items-center rounded-lg pb-1"
+				>
+					<!-- Hidden, or a round reads as "2 Round 2". -->
 					<span
-						class="relative z-10 flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold {circle[
-							point.mark
-						]}"
+						aria-hidden="true"
+						class="relative z-10 flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold transition-shadow group-hover:ring-4 group-hover:ring-[var(--dash-primary)]/15 {point.badge ===
+						'add'
+							? 'border-2 border-dashed border-[var(--dash-primary)] bg-[var(--dash-card)] text-[var(--dash-primary)]'
+							: circle[point.mark]}"
 					>
-						{#if point.badge === 'check'}
+						{#if point.badge === 'add'}
+							<FontAwesomeIcon icon={faPlus} class="h-3 w-3" />
+						{:else if point.badge === 'check'}
 							<FontAwesomeIcon icon={faCheck} class="h-3 w-3" />
 						{:else if point.badge === 'cross'}
 							<FontAwesomeIcon icon={faXmark} class="h-3 w-3" />
@@ -205,18 +222,21 @@
 							{point.badge}
 						{/if}
 					</span>
-				{/if}
-				<span
-					class="mt-1.5 text-xs font-medium {point.mark === 'ahead' || point.mark === 'missed'
-						? 'text-[var(--dash-text-muted)]'
-						: 'text-[var(--dash-text)]'}"
-				>
-					{point.title}
-				</span>
-				{#each point.lines as line, j (j)}
-					<span class="text-[11px] leading-snug text-[var(--dash-text-muted)]">{line}</span>
-				{/each}
-				<span class="sr-only">({spoken[point.mark]})</span>
+					<span
+						class="mt-1.5 text-xs font-medium group-hover:text-[var(--dash-primary)] {open ===
+						point.key
+							? 'text-[var(--dash-primary)] underline underline-offset-4'
+							: point.mark === 'ahead' || point.mark === 'missed'
+								? 'text-[var(--dash-text-muted)]'
+								: 'text-[var(--dash-text)]'}"
+					>
+						{point.title}
+					</span>
+					{#each point.lines as line, j (j)}
+						<span class="text-[11px] leading-snug text-[var(--dash-text-muted)]">{line}</span>
+					{/each}
+					<span class="sr-only">({spoken[point.mark]})</span>
+				</button>
 			</li>
 		{/each}
 	</ol>

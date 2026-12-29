@@ -35,13 +35,6 @@ export function getStatusLabel(status: string): string {
 
 // --- Stepper ---
 
-export const stepperPhases = [
-	{ value: 'applying', label: 'Applying' },
-	{ value: 'interviewing', label: 'Interviewing' },
-	{ value: 'negotiating', label: 'Negotiating' },
-	{ value: 'result', label: 'Result' }
-] as const;
-
 /**
  * How an application can end.
  *
@@ -552,16 +545,32 @@ function formatClock(time: string, timeFormat: TimeFormat): string {
 	return `${hours % 12 || 12}:${String(minutes).padStart(2, '0')} ${hours < 12 ? 'AM' : 'PM'}`;
 }
 
-/** The next step as one line: "Scheduled for Thu, Oct 8, 15:30", or just its label. */
-export function describeNextStep(next: NextStep, timeFormat: TimeFormat = '24h'): string {
-	return next.date
-		? `${next.label} for ${formatRoundWhen(next.date, next.time, timeFormat)}`
-		: next.label;
+/**
+ * The next step as one line that stands by itself: "Now: Send application"
+ * when the move is the applicant's, "Awaiting response" when it is not, and
+ * "Round 2 scheduled for Thu, Oct 8, 15:30" for a booked round, which names the
+ * round because nothing beside it does. The "Now" comes apart as `lead`, so a
+ * page can set it off from the step, and leave it out while the application is
+ * snoozed. It is meant to press: what can wait is what snoozing is for.
+ */
+export function describeNextStep(
+	app: StatusFacts,
+	on: string = today(),
+	timeFormat: TimeFormat = '24h'
+): { lead: string | null; text: string } | null {
+	const next = nextStep(app, on);
+	if (!next) return null;
+	if (next.date) {
+		const index = currentRoundIndex(app.interview_rounds ?? [], on);
+		const when = formatRoundWhen(next.date, next.time, timeFormat);
+		return { lead: null, text: `Round ${index + 1} scheduled for ${when}` };
+	}
+	return { lead: next.waiting ? null : 'Now', text: next.label };
 }
 
 // --- Quick actions ---
 // One-tap status transitions surfaced directly on the application page, so users
-// can advance a pending application without opening the full status editor.
+// can advance a pending application without opening a step of the track.
 
 export type QuickStatusAction = {
 	label: string;
@@ -585,8 +594,8 @@ export function getQuickStatusActions(status: string, step: string | null): Quic
 		tone: 'negative'
 	};
 	// The applicant stopping, at any point before it ends. This is how one is
-	// set aside: there is no archive besides it, and the status editor
-	// (Edit) takes it back.
+	// set aside: there is no archive besides it, and an earlier step of the
+	// track takes it back.
 	const discontinued: QuickStatusAction = {
 		label: 'Discontinued',
 		status: 'withdrawn',
