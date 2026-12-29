@@ -7,12 +7,14 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faLayerGroup } from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../components/Card.svelte';
+	import AnonymousCheck from './AnonymousCheck.svelte';
 	import AnonymousSwitch from './AnonymousSwitch.svelte';
 	import ItemPicker from './ItemPicker.svelte';
 	import TailoredActions from './TailoredActions.svelte';
 	import TailoredDetails from './TailoredDetails.svelte';
 	import type { DocumentChoice } from './document-choice.svelte.ts';
 	import type { DocumentForJobData } from './document-for-job';
+	import type { SendingDocument } from './types';
 
 	let {
 		choice,
@@ -27,7 +29,8 @@
 		wordings,
 		jobWords,
 		lastRun,
-		stillNamed
+		sending,
+		anonymityHits
 	}: Pick<
 		DocumentForJobData,
 		| 'app'
@@ -40,12 +43,13 @@
 		| 'wordings'
 		| 'jobWords'
 		| 'lastRun'
+		| 'anonymityHits'
 	> & {
 		choice: DocumentChoice;
 		/** Which view of the contents is showing; the card above decides when it changes by itself. */
 		contentsView: 'everything' | 'changes';
-		/** Whether it goes out anonymously and names the applicant all the same. */
-		stillNamed: boolean;
+		/** What is recorded as going out; null when nothing is. */
+		sending: SendingDocument | null;
 	} = $props();
 
 	const { docType, docLabel, nameOf, recordedLabel, choseTailored, pickerBase } = $derived(choice);
@@ -157,6 +161,11 @@
 
 	<!-- Last, because few employers ask for it. -->
 	<div class="mt-4 border-t border-[var(--dash-border)] pt-4">
-		<AnonymousSwitch anonymous={!!app.anonymous} {stillNamed} />
+		<AnonymousSwitch anonymous={!!app.anonymous} />
+		{#if app.anonymous && sending}
+			<div id="anonymous-check" class="mt-2 scroll-mt-20 pl-6">
+				<AnonymousCheck {sending} hits={anonymityHits} />
+			</div>
+		{/if}
 	</div>
 </Card>

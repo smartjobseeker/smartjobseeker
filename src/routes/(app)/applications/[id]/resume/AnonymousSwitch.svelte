@@ -2,10 +2,10 @@
 	/**
 	 * Whether this application is read without the applicant's name.
 	 *
-	 * Saved the moment it changes, because saving is what makes the stored PDF
-	 * anonymous: the action takes down the files that name them and renders this
-	 * application's version again (see `setAnonymous`). The spinner stays up for
-	 * that whole render.
+	 * Asked about before it is saved, either way, because saving replaces the
+	 * stored PDF and a checkbox is easily clicked by accident: the action takes
+	 * down the files that name them and renders this application's version again
+	 * (see `setAnonymous`). The spinner stays up for that whole render.
 	 */
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -13,16 +13,15 @@
 	import { ANONYMOUS_DESCRIPTION } from '#lib/resume-anonymity.ts';
 
 	let {
-		anonymous,
-		stillNamed
+		anonymous
 	}: {
 		/** Whether this application is marked as read without names. */
 		anonymous: boolean;
-		/** Whether the document going out names them all the same; see AnonymousCheck. */
-		stillNamed: boolean;
 	} = $props();
 
 	let saving = $state(false);
+	/** What the box was put on, until it is confirmed or taken back. */
+	let wanted = $state<boolean | null>(null);
 </script>
 
 <form
@@ -33,6 +32,7 @@
 		return async ({ update }) => {
 			await update({ reset: false });
 			saving = false;
+			wanted = null;
 		};
 	}}
 >
@@ -40,9 +40,12 @@
 		<input
 			type="checkbox"
 			name="anonymous"
-			checked={anonymous}
+			checked={wanted ?? anonymous}
 			disabled={saving}
-			onchange={(e) => e.currentTarget.form?.requestSubmit()}
+			onchange={(e) => {
+				const on = e.currentTarget.checked;
+				wanted = on === anonymous ? null : on;
+			}}
 			class="mt-0.5 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
 		/>
 		<span>
@@ -61,10 +64,24 @@
 			</span>
 		</span>
 	</label>
+	{#if wanted !== null && !saving}
+		<div class="mt-2 flex flex-wrap items-center gap-3 pl-6 text-xs">
+			<span class="text-[var(--dash-text)]">
+				{wanted ? 'Make the PDF again without your name?' : 'Make the PDF again with your name?'}
+			</span>
+			<button
+				type="submit"
+				class="rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
+			>
+				{wanted ? 'Make it anonymous' : 'Put my name back'}
+			</button>
+			<button
+				type="button"
+				onclick={() => (wanted = null)}
+				class="text-[var(--dash-text-secondary)] hover:underline"
+			>
+				Cancel
+			</button>
+		</div>
+	{/if}
 </form>
-{#if stillNamed && !saving}
-	<!-- The switch is a screen or more below what the check found. -->
-	<p class="mt-1 pl-6 text-xs text-amber-600">
-		It still names you. <a href="#anonymous-check" class="underline">See where</a>
-	</p>
-{/if}

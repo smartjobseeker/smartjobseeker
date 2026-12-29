@@ -11,7 +11,6 @@
 	import { faPaperPlane, faXmark } from '@fortawesome/free-solid-svg-icons';
 	import type { DocType } from '#lib/utils/profile-doc-url.ts';
 	import Card from '../../../components/Card.svelte';
-	import AnonymousCheck from './AnonymousCheck.svelte';
 	import type { TailorBase } from './tailor-base.svelte.ts';
 	import type { DocumentChoice } from './document-choice.svelte.ts';
 	import type { DocumentForJobData } from './document-for-job';
@@ -19,7 +18,6 @@
 	import RecordedDocument from './RecordedDocument.svelte';
 	import SectionHeading from './SectionHeading.svelte';
 	import TailorOffer from './TailorOffer.svelte';
-	import type { SendingDocument } from './types';
 	import VersionPicker from './VersionPicker.svelte';
 
 	let {
@@ -34,8 +32,7 @@
 		hasJob,
 		templates,
 		availableLocales,
-		anonymityHits,
-		sending,
+		stillNamed,
 		specWarning
 	}: Pick<
 		DocumentForJobData,
@@ -48,13 +45,12 @@
 		| 'hasJob'
 		| 'templates'
 		| 'availableLocales'
-		| 'anonymityHits'
 		| 'specWarning'
 	> & {
 		choice: DocumentChoice;
 		base: TailorBase;
-		/** What is recorded as going out; null when nothing is. */
-		sending: SendingDocument | null;
+		/** Whether it goes out anonymously and names the applicant all the same. */
+		stillNamed: boolean;
 	} = $props();
 
 	const { docType, recorded, recordedLabel, picking, pickerOpen, handleClear } = $derived(choice);
@@ -173,9 +169,11 @@
 			{/if}
 		</div>
 	{/if}
-	{#if app.anonymous && sending}
-		<div id="anonymous-check" class="mt-3 scroll-mt-20">
-			<AnonymousCheck {sending} hits={anonymityHits} />
-		</div>
+	{#if stillNamed}
+		<!-- Only the bad news: it has to be seen before the document is sent, and
+		     the check itself is at the end of the contents. -->
+		<p class="mt-3 text-xs text-amber-600">
+			This still names you. <a href="#anonymous-check" class="underline">See where</a>
+		</p>
 	{/if}
 </Card>

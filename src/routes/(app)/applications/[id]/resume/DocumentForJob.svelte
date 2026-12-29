@@ -140,8 +140,7 @@
 			{hasJob}
 			{templates}
 			{availableLocales}
-			{anonymityHits}
-			{sending}
+			{stillNamed}
 			{specWarning}
 		/>
 
@@ -163,7 +162,8 @@
 				{wordings}
 				{jobWords}
 				{lastRun}
-				{stillNamed}
+				{sending}
+				{anonymityHits}
 			/>
 		{/if}
 	</div>

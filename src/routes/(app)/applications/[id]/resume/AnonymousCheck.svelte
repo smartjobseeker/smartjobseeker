@@ -1,9 +1,8 @@
 <script lang="ts">
 	/**
 	 * Whether the document going out still says who the applicant is, for an
-	 * application marked as read without names. Beside the document rather than
-	 * beside the switch, which sits at the end of the contents: a PDF that still
-	 * names them has to be seen before it is sent.
+	 * application marked as read without names. Under the switch that marks it,
+	 * at the end of the contents; the card above says so too when it does.
 	 */
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faCircleCheck, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';

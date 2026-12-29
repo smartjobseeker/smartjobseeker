@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import type { ItemGroup } from '#lib/tailoring.ts';
 import type { DocumentForJobProps } from './document-for-job';
 
 vi.mock('$app/forms', () => ({ enhance: () => ({ destroy: () => {} }) }));
@@ -10,6 +11,17 @@ const { default: DocumentForJob } = await import('./DocumentForJob.svelte');
  * What the first section leads with. Mounted through the card, so that the
  * choice the parts share is the real one.
  */
+/** Enough for the contents to be listed. */
+const EDUCATION: ItemGroup = {
+	key: 'education',
+	section: 'education',
+	entityType: null,
+	entityId: null,
+	title: 'Education',
+	subtitle: null,
+	on: true,
+	rows: []
+};
 const TAILORED = { id: 9, slug: 'app-25', name: 'Code Reviewer', baseSlug: 'backend' };
 
 function mount(over: Partial<DocumentForJobProps> = {}) {
@@ -124,7 +136,7 @@ describe('an application read without names', () => {
 		expect(screen.queryByRole('link', { name: 'See where' })).toBeNull();
 	});
 
-	test('says beside the document that the PDF is clean', () => {
+	test('says under the switch, and only there, that the PDF is clean', () => {
 		const { container } = mount({
 			tailored: TAILORED,
 			app: { ...sent, anonymous: true },
@@ -135,7 +147,7 @@ describe('an application read without names', () => {
 		expect(screen.queryByRole('link', { name: 'See where' })).toBeNull();
 	});
 
-	test('says where the PDF still names them, and points there from the switch', () => {
+	test('says where the PDF still names them, and points there from the top', () => {
 		const { container } = mount({
 			tailored: TAILORED,
 			app: { ...sent, anonymous: true },
@@ -151,7 +163,7 @@ describe('an application read without names', () => {
 	test('warns when what goes out is a general version that prints the name', () => {
 		const { container } = mount({
 			app: { cv_type_sent: 'resume', cv_version_sent: 'backend', anonymous: true },
-			items: []
+			items: [EDUCATION]
 		});
 		expect(container.querySelector('#anonymous-check')?.textContent).toContain('prints your name');
 	});
