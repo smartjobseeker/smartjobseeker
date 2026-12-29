@@ -69,6 +69,8 @@ const FLAG_USES: Record<string, string> = {
 	'(app)/data/(transfer)/profile-import/+page.server.ts': HANDLER,
 
 	// The viewer's own data, with more detail shown.
+	'(app)/applications/[id]/+page.server.ts':
+		'whether their own application offers to add the text of its job',
 	'(app)/applications/[id]/texts/[letterId]/+page.server.ts':
 		'the retrieval record under the viewer own text',
 	'(app)/applications/[id]/texts/questions/[qid]/+page.server.ts':
