@@ -1,8 +1,10 @@
 <script lang="ts">
 	/**
-	 * The version built for this job, while it isn't the one recorded: the
-	 * answer on offer when nothing is, and the alternative when something else
-	 * is. The contents section edits THAT version either way, and says so.
+	 * The version built for this job, while another one is recorded. The
+	 * contents section edits THAT version either way, and says so.
+	 *
+	 * Nothing recorded at all is rare: every way of making the version records
+	 * it. An import of an old export can still bring one in.
 	 *
 	 * The host page must expose `setCvSent`.
 	 */
@@ -108,7 +110,7 @@
 					spin={saving}
 					class="h-2.5 w-2.5"
 				/>
-				{recorded ? 'Send this one instead' : 'Send this one'}
+				{recorded ? 'Use this one instead' : 'Use this one'}
 			</button>
 		</form>
 	</div>

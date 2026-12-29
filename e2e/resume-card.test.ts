@@ -80,22 +80,6 @@ describe('resume page', () => {
 	});
 
 	it('states what is being sent instead of re-asking', async () => {
-		// Re-runnable: back to "a tailored version exists, nothing recorded".
-		if (await b.page.getByRole('button', { name: /Clear this record/ }).count()) {
-			await b.page.getByRole('button', { name: /Clear this record/ }).click();
-			await b.page.getByRole('button', { name: /^Clear$/ }).click();
-			await b.page.waitForLoadState('networkidle');
-		}
-
-		// Nothing recorded: the sending section offers the version built for this
-		// job by name, rather than leaving it to be found in a dropdown.
-		const sendThis = b.page.getByRole('button', { name: /^Send this one$/ });
-		await sendThis.waitFor({ state: 'visible' });
-		expect(await b.page.getByLabel('Version to send').count()).toBe(0);
-
-		await sendThis.click();
-		await sendThis.waitFor({ state: 'detached' });
-
 		// Recorded: a statement, and no picker left open asking the same question.
 		// Waited for rather than snapshotted — `isVisible()` does not retry, and
 		// the network goes idle a beat before the enhance-driven re-render lands.
@@ -104,7 +88,9 @@ describe('resume page', () => {
 			'tailored for this job'
 		);
 		expect(await b.page.getByLabel('Version to send').count()).toBe(0);
-		expect(await b.page.getByRole('button', { name: /^Send this one/ }).count()).toBe(0);
+		expect(await b.page.getByRole('button', { name: /^Use this one/ }).count()).toBe(0);
+		// Nothing to go back to while a tailored version exists.
+		expect(await b.page.getByRole('button', { name: /Clear this record/ }).count()).toBe(0);
 	});
 
 	it('keeps the library one click away, and quiet', async () => {
@@ -128,7 +114,7 @@ describe('resume page', () => {
 		await b.page.getByLabel('Version to send').selectOption({ index: 1 });
 		await commitPickedVersion(b.page);
 
-		const instead = b.page.getByRole('button', { name: /^Send this one instead$/ });
+		const instead = b.page.getByRole('button', { name: /^Use this one instead$/ });
 		await instead.waitFor({ state: 'visible' });
 		expect(await b.page.getByText('· tailored for this job').count()).toBe(1);
 		expect(await b.page.getByText(/which you aren't sending right now/).count()).toBe(1);

@@ -49,7 +49,7 @@ describe('what the sending section leads with', () => {
 
 	test('the tailored version once there is one, not the general ones', () => {
 		mount({ tailored: TAILORED });
-		expect(screen.getByRole('button', { name: 'Send this one' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Use this one' })).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Tailor a resume for this job' })).toBeNull();
 		expect(picker()).toBeNull();
 	});
@@ -76,7 +76,16 @@ describe('what the sending section leads with', () => {
 			tailored: TAILORED,
 			app: { cv_type_sent: 'resume', cv_version_sent: 'backend' }
 		});
-		expect(screen.getByRole('button', { name: 'Send this one instead' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Use this one instead' })).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Use a general version' })).toBeNull();
+	});
+
+	test('a record can be cleared only when nothing is tailored', () => {
+		const app = { cv_type_sent: 'resume', cv_version_sent: 'backend' };
+		const { unmount } = mount({ app });
+		expect(screen.getByRole('button', { name: 'Clear this record' })).toBeTruthy();
+		unmount();
+		mount({ app, tailored: TAILORED });
+		expect(screen.queryByRole('button', { name: 'Clear this record' })).toBeNull();
 	});
 });

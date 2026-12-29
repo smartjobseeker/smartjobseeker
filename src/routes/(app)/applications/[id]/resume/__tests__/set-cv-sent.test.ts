@@ -42,6 +42,13 @@ function send(slug: string) {
 	} as never);
 }
 
+const clear = () =>
+	documentActions.clearCvSent({
+		locals: { user: { id: 'user-1' } },
+		cookies: {},
+		params: { id: '5' }
+	} as never);
+
 beforeEach(() => vi.resetAllMocks());
 
 describe('setCvSent', () => {
@@ -60,5 +67,18 @@ describe('setCvSent', () => {
 	it('still records that none was sent', async () => {
 		expect(await send('')).toMatchObject({ success: true });
 		expect(mocks.print).not.toHaveBeenCalled();
+	});
+});
+
+describe('clearCvSent', () => {
+	it('clears the record', async () => {
+		expect(await clear()).toMatchObject({ success: true });
+		expect(mocks.saved).toHaveBeenCalledWith(expect.objectContaining({ cv_type_sent: null }));
+	});
+
+	it('leaves it when the job has a version of its own', async () => {
+		mocks.version.mockResolvedValue({ id: 7 });
+		expect(await clear()).toMatchObject({ status: 400 });
+		expect(mocks.saved).not.toHaveBeenCalled();
 	});
 });

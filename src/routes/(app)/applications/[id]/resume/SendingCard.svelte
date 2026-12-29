@@ -133,7 +133,10 @@
 		<TailoredUnsent {app} {choice} {tailored} {profileSlug} {pdfKeys} />
 	{/if}
 
-	{#if recorded}
+	<!-- Not with a version tailored for this job: that is the one in use unless
+	     another is, so there is no "nothing" to go back to. Change picks another,
+	     and deleting it clears the record with it. -->
+	{#if recorded && !tailored}
 		<div class="mt-4">
 			{#if confirmingClear}
 				<div class="inline-flex flex-wrap items-center gap-2">

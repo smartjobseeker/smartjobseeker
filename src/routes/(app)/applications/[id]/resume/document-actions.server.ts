@@ -23,6 +23,9 @@ export const documentActions = {
 	 * "no version" saves as "sent the plain resume" and the card is decided
 	 * forever after. Recording something you did not do is a worse failure than
 	 * recording nothing, and there was no way back.
+	 *
+	 * Refused while the job has a version of its own, which is the one in use
+	 * unless another is. The page offers no button then; an open tab may still.
 	 */
 	clearCvSent: async ({ locals, cookies, params }) => {
 		const user = locals.user;
@@ -33,6 +36,19 @@ export const documentActions = {
 
 		const appId = parseInt(params.id);
 		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
+
+		const own = await db.query.profile_versions.findFirst({
+			where: and(
+				eq(profile_versions.profile_id, profileId),
+				eq(profile_versions.application_id, appId)
+			),
+			columns: { id: true }
+		});
+		if (own) {
+			return fail(400, {
+				error: 'This job has a tailored version. Pick another one, or delete it.'
+			});
+		}
 
 		await db
 			.update(applications)
