@@ -1,5 +1,5 @@
 /**
- * Closing several applications at once, and taking it back.
+ * Closing applications from the list, and taking it back.
  *
  * For the ones that went quiet (`isIdle`): by the time there are a dozen,
  * opening each to set its ending is the work that kept them from being closed.
@@ -25,6 +25,30 @@ export interface ClosedApplication {
 	updated: string | null;
 	/** When it was closed, ISO. What was changed after that is newer than `updated`. */
 	closedAt: string;
+}
+
+/** What an undo needs to know of one before it is closed. */
+const CLOSED_FROM = { id: true, status: true, status_step: true, date_updated: true } as const;
+
+/** Close one, answering with what it was, or null when it is gone. */
+async function closeOne(
+	row: { id: number; status: string; status_step: string | null; date_updated: Date | null },
+	profileId: number,
+	status: string
+): Promise<ClosedApplication | null> {
+	const written = await writeApplicationStatus(row.id, profileId, {
+		status,
+		step: null,
+		description: null
+	});
+	if (!written) return null;
+	return {
+		id: row.id,
+		status: row.status,
+		step: row.status_step,
+		updated: row.date_updated?.toISOString() ?? null,
+		closedAt: new Date().toISOString()
+	};
 }
 
 /** A sane bound on one request; a profile's applications number in the tens. */
@@ -58,14 +82,11 @@ export async function closeApplications(
 			eq(applications.profile_id, profileId)
 		),
 		columns: {
-			id: true,
-			status: true,
-			status_step: true,
+			...CLOSED_FROM,
 			interview_rounds: true,
 			snoozed_until: true,
 			application_sent_date: true,
-			date_created: true,
-			date_updated: true
+			date_created: true
 		}
 	});
 
@@ -73,26 +94,31 @@ export async function closeApplications(
 	for (const row of await attachLastActivity(rows)) {
 		if (!isIdle(row)) continue;
 		try {
-			const written = await writeApplicationStatus(row.id, profileId, {
-				status,
-				step: null,
-				description: null
-			});
-			if (!written) continue;
+			const was = await closeOne(row, profileId, status);
+			if (was) closed.push(was);
 		} catch (err) {
 			if (closed.length === 0) throw err;
 			console.error('[close-applications] stopped at', row.id, err);
 			break;
 		}
-		closed.push({
-			id: row.id,
-			status: row.status,
-			step: row.status_step,
-			updated: row.date_updated?.toISOString() ?? null,
-			closedAt: new Date().toISOString()
-		});
 	}
 	return closed;
+}
+
+/**
+ * Discontinue one from its menu in the list, gone quiet or not. Null when it is
+ * not this profile's or already has an ending, which this must not overwrite.
+ */
+export async function discontinueApplication(
+	id: number,
+	profileId: number
+): Promise<ClosedApplication | null> {
+	const row = await db.query.applications.findFirst({
+		where: and(eq(applications.id, id), eq(applications.profile_id, profileId)),
+		columns: CLOSED_FROM
+	});
+	if (!row || isFinishedStatus(row.status)) return null;
+	return closeOne(row, profileId, 'withdrawn');
 }
 
 /** Read back what `closeApplications` answered, or null when it is not that. */

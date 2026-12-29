@@ -5,6 +5,15 @@ on:
     branches: [main]
   push:
     branches: [main, dev]
+    # A push that changes nothing but these skips the run. Not `**.md`: the
+    # guide in src/lib/guide/ is part of the app. And not on pull_request:
+    # `test` is a required check there, and one that never starts blocks the
+    # merge. That run is also what still checks these files' formatting.
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+      - 'drizzle/README.md'
+      - LICENSE
   workflow_dispatch:
 
 permissions:

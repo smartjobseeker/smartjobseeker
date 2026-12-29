@@ -34,6 +34,7 @@ import {
 	textOverlap,
 	type PostingIdentity
 } from '#lib/server/jobs/same-posting.ts';
+import { fitPlaces, MAX_NAME_LENGTH } from '#lib/server/jobs/fit-places.ts';
 import { triggerMatchForImport } from '#lib/server/job/match-trigger.ts';
 import { classifyRegion } from '#lib/data/job-taxonomy.ts';
 import {
@@ -335,14 +336,14 @@ export async function upsertJob(
 	}
 
 	// Determine job_poster (fallback to platform name)
-	let effectiveJobPoster = jobData.job_poster?.trim() || null;
+	let effectiveJobPoster = jobData.job_poster?.trim().slice(0, MAX_NAME_LENGTH) || null;
 	if (!effectiveJobPoster && platformName) {
 		effectiveJobPoster = platformName;
 		logDebug(`      Using platform name as job_poster: ${platformName}`);
 	}
 
 	// Validate required fields for uniqueness
-	const title = jobData.title?.trim();
+	const title = jobData.title?.trim().slice(0, MAX_NAME_LENGTH);
 	if (!title || !effectiveJobPoster) {
 		return {
 			skipped: true,
@@ -357,7 +358,7 @@ export async function upsertJob(
 
 	// Normalize location for matching (empty string → null)
 	// Strip work arrangement terms (remote, hybrid, etc.) — these aren't real locations
-	const rawLocation = jobData.location?.trim() || null;
+	const rawLocation = fitPlaces(jobData.location?.trim() ?? '') || null;
 	// When the location IS a work arrangement ("Remote", "Worldwide", "Werk van
 	// thuis"), that is worth keeping rather than only detecting. This used to be
 	// computed purely to decide whether to null the location, and the answer was
@@ -368,7 +369,7 @@ export async function upsertJob(
 	const locationForMatching = locationAsWorkArrangement ? null : rawLocation;
 
 	// Strip company if it's just the platform name (recruitment sites show their own name, not the hiring company)
-	const rawCompany = jobData.company?.trim() || null;
+	const rawCompany = jobData.company?.trim().slice(0, MAX_NAME_LENGTH) || null;
 	const effectiveCompany =
 		rawCompany && platformName && rawCompany.toLowerCase() === platformName.toLowerCase()
 			? null

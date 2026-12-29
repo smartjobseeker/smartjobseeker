@@ -5,7 +5,7 @@
 	the shortlist on the dashboard reads the same as the list it links to.
 
 	The card is one link. Anything that acts on the application (the list's
-	snooze menu) has to sit outside it, so the caller positions that over the
+	actions menu) has to sit outside it, so the caller positions that over the
 	card; `pr-9` on the title keeps the text clear of it.
 -->
 <script lang="ts">

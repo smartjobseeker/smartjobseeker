@@ -2,7 +2,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
-import { pruneUnlinkedPeople } from '#lib/server/applications/people.ts';
+import { deleteApplication } from '#lib/server/applications/delete.ts';
 import { application_records, applications, job_matches } from '#lib/server/db/schema.ts';
 import {
 	applicationStatusError,
@@ -256,14 +256,9 @@ export const actions: Actions = {
 		const appId = parseInt(params.id);
 		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
 
-		const existing = await db.query.applications.findFirst({
-			where: and(eq(applications.id, appId), eq(applications.profile_id, profileId))
-		});
-		if (!existing) return fail(404, { error: 'Application not found' });
-
-		await db.delete(applications).where(eq(applications.id, appId));
-		// The people who were on it alone go with it (applications/people.ts).
-		await pruneUnlinkedPeople(profileId);
+		if (!(await deleteApplication(appId, profileId))) {
+			return fail(404, { error: 'Application not found' });
+		}
 
 		redirect(303, '/applications/active');
 	}
