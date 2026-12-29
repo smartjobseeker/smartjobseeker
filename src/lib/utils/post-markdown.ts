@@ -12,7 +12,7 @@
  * - **Headings start at h2.** The post's title is the page's h1.
  */
 import { Marked, type Tokens } from 'marked';
-import { escapeHtml, isRenditionPath, safeUrl } from './safe-markdown';
+import { escapeHtml, isRenditionPath, safeText, safeUrl } from './safe-markdown';
 
 function instance(indexable: boolean): Marked {
 	const rel = indexable ? 'ugc noopener' : 'ugc nofollow noopener';
@@ -22,6 +22,7 @@ function instance(indexable: boolean): Marked {
 				const raw = typeof token === 'string' ? token : (token.raw ?? token.text ?? '');
 				return escapeHtml(raw);
 			},
+			text: safeText,
 			heading(token: Tokens.Heading) {
 				const level = Math.min(6, token.depth + 1);
 				return `<h${level}>${this.parser.parseInline(token.tokens)}</h${level}>\n`;

@@ -5,14 +5,15 @@
  * `marked`'s default renderer passes raw HTML through verbatim, so feeding its
  * output straight into `{@html}` is an XSS sink. This module uses an isolated
  * `Marked` instance (so other `marked()` call sites are unaffected) that:
- *   - escapes any raw HTML tokens to inert text,
+ *   - escapes any raw HTML tokens to inert text, and what `marked` takes for
+ *     the inside of one (`safeText`),
  *   - allowlists URL schemes on links (http/https/mailto only), and
  *   - renders an image only when it is one of the app's own pictures: the
  *     reader's browser fetches an image signed in, and at once (SEC-068).
  *
  * Markdown formatting (bold, lists, code, http(s) links) still renders.
  */
-import { Marked, type Tokens } from 'marked';
+import { Marked, type RendererObject, type Tokens } from 'marked';
 
 export function escapeHtml(value: unknown): string {
 	return String(value)
@@ -21,6 +22,17 @@ export function escapeHtml(value: unknown): string {
 		.replace(/>/g, '&gt;')
 		.replace(/"/g, '&quot;');
 }
+
+/**
+ * Text as `marked` escapes it, for every text. After a `<pre>`, `<code>`, `<kbd>`
+ * or `<script>` it takes what follows as raw HTML and hands it over unescaped, so
+ * an unfinished tag there came out as a live one (SEC-094). An entity that is
+ * already written out stays as it is.
+ */
+export const safeText: NonNullable<RendererObject['text']> = function (token) {
+	if ('tokens' in token && token.tokens) return this.parser.parseInline(token.tokens);
+	return escapeHtml(token.text).replace(/&amp;(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);/g, '&$1;');
+};
 
 /** A picture as the public route serves it. */
 const RENDITION_PATH = /^\/assets\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -41,8 +53,11 @@ export function safeUrl(href: string | null | undefined): string | null {
 	// becomes "javascript:..." in the browser). Strip those control chars first,
 	// then resolve and allowlist the protocol. Resolving against a base keeps
 	// relative links ("/jobs/12", "#section") and protocol-relative URLs working.
+	// Private-use characters go too: markdown-diff.ts marks changed words with
+	// them and takes them out afterwards, and one in front of `javascript:` made
+	// it read as a relative link here (SEC-094).
 	// eslint-disable-next-line no-control-regex -- stripping control chars is the point
-	const cleaned = href.replace(/[\x00-\x1f\x7f]/g, '').trim();
+	const cleaned = href.replace(/[\x00-\x1f\x7f\uE000-\uF8FF]/g, '').trim();
 	if (!cleaned) return null;
 	let url: URL;
 	try {
@@ -61,6 +76,7 @@ const md = new Marked({
 			const raw = typeof token === 'string' ? token : (token.raw ?? token.text ?? '');
 			return escapeHtml(raw);
 		},
+		text: safeText,
 		link(token: Tokens.Link) {
 			const href = safeUrl(token.href);
 			// Render the link's inner content through this same instance so any raw
