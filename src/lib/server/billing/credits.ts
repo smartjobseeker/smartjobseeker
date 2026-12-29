@@ -57,9 +57,15 @@ export interface CreditBalance {
 	dayEnd: Date;
 	/** Credits of failed calls since 00:00 UTC, which cost nothing. */
 	failedToday: number;
-	/** The most failed calls may count in one day; 0 means no limit. */
-	failedLimit: number;
+	/**
+	 * What today's failed calls have paused: everything, only matching and imports,
+	 * or nothing. The middle one is answered only to a caller that asked for
+	 * background work, whose `available` it sets to 0.
+	 */
+	failedPause: FailedPause;
 }
+
+export type FailedPause = 'all' | 'background' | null;
 
 /**
  * About what matching one job costs, in credits, or null where credits are not
@@ -68,8 +74,14 @@ export interface CreditBalance {
  */
 export const MATCH_CREDITS_ESTIMATE: number | null = null;
 
-/** Get the user's current credit balance — always unlimited in OSS. */
-export async function getBalance(_userId: string): Promise<CreditBalance> {
+/**
+ * Get the user's current credit balance — always unlimited in OSS. `background`
+ * asks for matching, imports and relayed mail (llm/background-work.ts).
+ */
+export async function getBalance(
+	_userId: string,
+	_opts: { background?: boolean } = {}
+): Promise<CreditBalance> {
 	const now = new Date();
 	const periodEnd = new Date(now.getTime() + 30 * 86400000);
 	return {
@@ -87,7 +99,7 @@ export async function getBalance(_userId: string): Promise<CreditBalance> {
 		dailyLimit: 0,
 		dayEnd: periodEnd,
 		failedToday: 0,
-		failedLimit: 0
+		failedPause: null
 	};
 }
 
@@ -111,9 +123,16 @@ export async function chargeCredits(
 	// No-op: no credit tracking in OSS
 }
 
-/** Count failed model calls against a daily limit — no-op in OSS. */
-export async function countFailedCredits(_userId: string, _amount: number): Promise<void> {
-	// No-op: no credit tracking in OSS
+/**
+ * Count failed model calls against a daily limit, and answer whether it is
+ * reached — no-op in OSS.
+ */
+export async function countFailedCredits(
+	_userId: string,
+	_amount: number,
+	_opts: { background?: boolean } = {}
+): Promise<boolean> {
+	return false;
 }
 
 /** Cloud records the Stripe payment and fills the wallet here; OSS has no payments. */

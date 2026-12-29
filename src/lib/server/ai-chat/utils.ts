@@ -18,6 +18,7 @@ import {
 	writingFallback,
 	z
 } from '#lib/server/llm/index.ts';
+import { isBackgroundWork } from '#lib/server/llm/background-work.ts';
 import { CreditHoldError } from '#lib/server/llm/credit-hold.ts';
 import { getSchemaForPrompt } from '#lib/server/schemas/ai-prompt-schemas.ts';
 import { describeSpendBlock, getSpendEligibility } from '#lib/server/account/spend-eligibility.ts';
@@ -343,7 +344,7 @@ export async function spendBlock(
 	}
 	if (opts.charge === false) return null;
 	const { getBalance, outOfCreditsMessage } = await import('#lib/server/billing/credits.ts');
-	const balance = await getBalance(profile.user_id);
+	const balance = await getBalance(profile.user_id, { background: isBackgroundWork() });
 	if (balance.available <= 0) return outOfCreditsMessage(balance);
 	return null;
 }
@@ -503,7 +504,7 @@ async function generateAiChat(
 			capabilityRecord: options?.capabilityRecord ?? null,
 			historyMessages,
 			charge: options?.charge,
-			call: () =>
+			call: (counting) =>
 				generateChatCompletionTracked(
 					[
 						{ role: 'system', content: interpolatedSystemPrompt },
@@ -521,7 +522,8 @@ async function generateAiChat(
 						// A writing prompt runs because someone asked for a text, and asking
 						// again means they want a different one, not the cached copy. See
 						// ChatCompletionOptions.cache.
-						cache: !isWritingPrompt
+						cache: !isWritingPrompt,
+						...counting
 					}
 				),
 			// A structured answer is kept as the JSON it parsed to, or as it came

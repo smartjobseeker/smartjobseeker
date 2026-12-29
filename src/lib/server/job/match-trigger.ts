@@ -11,6 +11,7 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { job_matches, match_config } from '#lib/server/db/schema.ts';
 import { enqueueMatchJob } from '#lib/server/queue/match-queue.ts';
+import { unscorableJobIds } from '#lib/server/worker/unscorable-jobs.ts';
 
 export async function triggerMatchForImport(
 	profileId: number,
@@ -29,6 +30,8 @@ export async function triggerMatchForImport(
 			})
 		]);
 		if (existingMatch || !hasConfig) return;
+		// Each import that meets the posting again would pay for another try.
+		if ((await unscorableJobIds(profileId)).includes(jobId)) return;
 		await enqueueMatchJob({ profileId, jobId, triggeredBy: 'system', ...opts });
 	} catch (err) {
 		console.warn(`[match-trigger] failed for profile=${profileId} job=${jobId}:`, err);

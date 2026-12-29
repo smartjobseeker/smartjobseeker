@@ -153,6 +153,12 @@ export interface ChatCompletionOptions {
 	 * that has reached its cap: the model is told so and cannot call again.
 	 */
 	toolChoice?: 'auto' | 'none';
+	/**
+	 * Told of each attempt that was billed and came to nothing, as it happens.
+	 * True ends the call there, with neither another try nor the fallback: whoever
+	 * pays for it has had its failures for today (llm/failed-attempts.ts).
+	 */
+	onFailedAttempt?: (attempt: FailedAttempt) => Promise<boolean>;
 }
 
 /**
@@ -272,12 +278,6 @@ export interface CompletionResult {
 	 * gemini-2.5-pro charges unpriced.
 	 */
 	fallbackUsed?: { provider: string; model: string };
-	/**
-	 * The attempts before this answer that were billed and came to nothing. A
-	 * call that throws carries them on its error, under the same name. Whoever
-	 * charges the call charges these too (llm/failed-attempts.ts).
-	 */
-	failedAttempts?: FailedAttempt[];
 	/**
 	 * The Langfuse generation this answer came from, when its trace is being
 	 * recorded (llm/trace.ts): the `ai_chats` row keeps it, so what the applicant

@@ -185,7 +185,7 @@ async function startDueTask(searchTask: ScheduledTask, options: SchedulerOptions
 			return;
 		}
 
-		const balance = await getBalance(userId);
+		const balance = await getBalance(userId, { background: true });
 		if (balance.available < 15) {
 			console.log(
 				`⏭️  [Scheduler] Skipping task ${searchTask.id}: insufficient credits (${balance.available} available)`

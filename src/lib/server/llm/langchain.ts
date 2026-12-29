@@ -63,7 +63,8 @@ function generateCacheKey(messages: ChatMessage[], options: ChatCompletionOption
 	// existed. Dropping it leaves the key byte-identical for every existing
 	// caller, because the remaining keys keep their insertion order.
 	// `promptKey` and `promptFingerprint` are excluded for the same reason: they
-	// name the call, they do not change what is asked. So is `cache`, which says
+	// name the call, they do not change what is asked. So is `onFailedAttempt`,
+	// which counts what fails, and `cache`, which says
 	// whether to look here at all: a call that passes `cache: true` shares its
 	// entries with one that leaves it out.
 	const cacheable = { ...options };
@@ -71,6 +72,7 @@ function generateCacheKey(messages: ChatMessage[], options: ChatCompletionOption
 	delete cacheable.promptKey;
 	delete cacheable.promptFingerprint;
 	delete cacheable.cache;
+	delete cacheable.onFailedAttempt;
 	return JSON.stringify({ messages, options: cacheable });
 }
 
@@ -125,7 +127,7 @@ function refuseSchemaEcho(
 	throw Object.assign(failure, { usage: result.usage });
 }
 
-/** The error with the billed attempts on it, for whoever charges the call. */
+/** The error with the billed attempts on it: worker/unscorable-jobs.ts reads them. */
 function withFailedAttempts(error: unknown, failedAttempts: FailedAttempt[]): unknown {
 	if (failedAttempts.length === 0 || typeof error !== 'object' || error === null) return error;
 	return Object.assign(error, { failedAttempts });
@@ -183,8 +185,10 @@ async function completeTracked(
 		throw new LLMQuotaExceededError(error.message, provider || config.llmProvider, model);
 	}
 
-	// Billed and answered nothing. The caller charges for them (failed-attempts.ts).
+	// Billed and answered nothing, each reported as it happens. Whoever counts them
+	// may end the call there (ChatCompletionOptions.onFailedAttempt).
 	const failedAttempts: FailedAttempt[] = [];
+	let stopped = false;
 
 	const attempt = (activeProvider: string | undefined, activeModel: string) =>
 		traceAttempt(
@@ -203,8 +207,11 @@ async function completeTracked(
 				// Tallied per attempt, failures included: a provider bills a generation
 				// that failed validation, and the retry pays again (llm/spend-limit.ts).
 				const ranOn = activeProvider || config.llmProvider;
-				const noteFailure = (usage: TokenUsage | null | undefined) => {
-					if (usage) failedAttempts.push({ provider: ranOn, model: activeModel, usage });
+				const noteFailure = async (usage: TokenUsage | null | undefined) => {
+					if (!usage) return;
+					const failed = { provider: ranOn, model: activeModel, usage };
+					failedAttempts.push(failed);
+					if (await options.onFailedAttempt?.(failed)) stopped = true;
 				};
 				let result: CompletionResult;
 				try {
@@ -219,7 +226,7 @@ async function completeTracked(
 					);
 				} catch (error) {
 					const usage = (error as { usage?: TokenUsage | null })?.usage;
-					noteFailure(usage);
+					await noteFailure(usage);
 					if (usage) await recordSpend(ranOn, activeModel, usage);
 					throw error;
 				}
@@ -228,7 +235,7 @@ async function completeTracked(
 					try {
 						refuseSchemaEcho(result, structuredOutput.name, ranOn, activeModel);
 					} catch (error) {
-						noteFailure(result.usage);
+						await noteFailure(result.usage);
 						throw error;
 					}
 				}
@@ -243,11 +250,11 @@ async function completeTracked(
 			maxAttempts: config.retryMaxAttempts,
 			initialDelay: config.retryInitialDelay,
 			maxDelay: config.retryMaxDelay,
-			shouldRetry: isRetryableError
+			shouldRetry: (error) => !stopped && isRetryableError(error)
 		});
 	} catch (primaryError) {
 		const fallback = usableFallback(options.fallback, provider || config.llmProvider, model);
-		if (!fallback || !isFallbackEligible(primaryError)) {
+		if (stopped || !fallback || !isFallbackEligible(primaryError)) {
 			throw withFailedAttempts(primaryError, failedAttempts);
 		}
 
@@ -257,9 +264,9 @@ async function completeTracked(
 		 * with one provider/model on it, and what that row ends up holding is
 		 * whatever ANSWERED. So the row of a call that failed over under-reports its
 		 * tokens by whatever the primary burned. A second row for a call the user
-		 * made once would corrupt every count that groups by prompt. The charge for
-		 * them (failed-attempts.ts) and this log line are where that spend is
-		 * visible.
+		 * made once would corrupt every count that groups by prompt. The account's
+		 * count of failed calls (failed-attempts.ts) and this log line are where
+		 * that spend is visible.
 		 */
 		errorTracker.logWarning('LLM primary failed; trying the fallback provider', {
 			operation: 'generateChatCompletionTracked',
@@ -298,7 +305,6 @@ async function completeTracked(
 			throw withFailedAttempts(primaryError, failedAttempts);
 		}
 	}
-	if (failedAttempts.length > 0) result = { ...result, failedAttempts };
 
 	// Cache the raw content. Keyed on the model that was ASKED for, including
 	// when the fallback answered: the next identical request asks for the primary

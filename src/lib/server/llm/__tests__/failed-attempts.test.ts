@@ -9,6 +9,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AIMessage } from '@langchain/core/messages';
+import { z } from 'zod';
 
 vi.mock('#lib/tools/get-env.ts', () => ({ getEnv: vi.fn(() => 'test-api-key') }));
 vi.mock('#lib/server/config.ts', () => ({
@@ -49,6 +50,7 @@ vi.mock('#lib/server/billing/credits.ts', async (importOriginal) => ({
 	countFailedCredits
 }));
 
+import { asBackgroundWork } from '../background-work';
 import { generateChatCompletionCharged } from '../charged';
 
 /** What LangChain hands back for a structured call: the reply, and the reply read. */
@@ -71,6 +73,17 @@ const call = (userId: string | null = 'alex') =>
 		promptKey: 'translate_fields'
 	});
 
+/** An answer to a structured call that is retried: the schema's type names. */
+const echoed = () => billed('{"cause":"string"}');
+const structuredCall = () =>
+	generateChatCompletionCharged('alex', [{ role: 'user', content: 'why' }], {
+		provider: 'gemini',
+		model: 'gemini-3.8-flash',
+		fallback: { provider: 'gemini', model: 'gemini-2.5-flash' },
+		cache: false,
+		structuredOutput: { name: 'cause', schema: z.object({ cause: z.string() }) }
+	});
+
 const charges = () =>
 	chargeCredits.mock.calls.map(([userId, credits, operation]) => ({ userId, credits, operation }));
 const counted = () =>
@@ -79,7 +92,7 @@ const counted = () =>
 beforeEach(() => {
 	invoke.mockReset();
 	chargeCredits.mockReset().mockResolvedValue(undefined);
-	countFailedCredits.mockReset().mockResolvedValue(undefined);
+	countFailedCredits.mockReset().mockResolvedValue(false);
 });
 
 describe('a call that comes to nothing', () => {
@@ -92,6 +105,37 @@ describe('a call that comes to nothing', () => {
 		);
 		expect(counted()[0].credits).toBeGreaterThan(0);
 		expect(chargeCredits).not.toHaveBeenCalled();
+	});
+
+	// SEC-090: counted after the call, those sent together all ran out their retries.
+	it('counts each attempt before the next one starts', async () => {
+		const order: string[] = [];
+		invoke.mockImplementation(async () => {
+			order.push('attempt');
+			return echoed();
+		});
+		countFailedCredits.mockImplementation(async () => {
+			order.push('counted');
+			return false;
+		});
+		await expect(structuredCall()).rejects.toThrow();
+		expect(order).toEqual(['attempt', 'counted', 'attempt', 'counted', 'attempt', 'counted']);
+	});
+
+	it('stops at the daily limit: no other try, and no fallback', async () => {
+		invoke.mockImplementation(async () => echoed());
+		countFailedCredits.mockResolvedValue(true);
+		await expect(structuredCall()).rejects.toThrow();
+		expect(invoke).toHaveBeenCalledOnce();
+	});
+
+	it('counts apart what fails while matching or importing', async () => {
+		invoke.mockImplementation(async () => useless());
+		await expect(call()).rejects.toThrow();
+		await expect(asBackgroundWork(() => call())).rejects.toThrow();
+		const kinds = countFailedCredits.mock.calls.map(([, , opts]) => opts);
+		expect(kinds[0]).toEqual({ background: false });
+		expect(kinds.at(-1)).toEqual({ background: true });
 	});
 
 	it('counts nothing when the provider is down', async () => {
@@ -127,31 +171,10 @@ describe('a call that is answered at last', () => {
 });
 
 describe('a structured answer', () => {
-	it('counts each useless draw, the echoed schema before the answer', async () => {
-		const { generateChatCompletionTracked } = await import('../langchain');
-		const { countFailedAttempts, failedAttemptsOf } = await import('../failed-attempts');
-		const { z } = await import('zod');
-		invoke
-			.mockResolvedValueOnce(billed('{"cause":"string"}'))
-			.mockResolvedValue(billed('{"cause":"captcha"}'));
-
-		const result = await generateChatCompletionTracked([{ role: 'user', content: 'why' }], {
-			provider: 'gemini',
-			model: 'gemini-3.8-flash',
-			cache: false,
-			structuredOutput: { name: 'cause', schema: z.object({ cause: z.string() }) }
-		});
-
-		expect(JSON.parse(result.content)).toEqual({ cause: 'captcha' });
-		expect(failedAttemptsOf(result)).toEqual([
-			{
-				provider: 'gemini',
-				model: 'gemini-3.8-flash',
-				usage: expect.objectContaining({ totalTokens: 12000 })
-			}
-		]);
-		expect(await countFailedAttempts('alex', result, 'cause')).toBeGreaterThan(0);
+	it('counts the useless draw before it, and charges the answer alone', async () => {
+		invoke.mockResolvedValueOnce(echoed()).mockResolvedValue(billed('{"cause":"captcha"}'));
+		expect(await structuredCall()).toEqual({ cause: 'captcha' });
 		expect(counted()).toHaveLength(1);
-		expect(chargeCredits).not.toHaveBeenCalled();
+		expect(charges()).toHaveLength(1);
 	});
 });

@@ -24,7 +24,7 @@ type NoticeBalance = Pick<
 	CreditBalance,
 	'used' | 'allowance' | 'extra' | 'period' | 'periodEnd' | 'usedToday' | 'dailyLimit' | 'dayEnd'
 > &
-	Partial<Pick<CreditBalance, 'failedToday' | 'failedLimit'>>;
+	Partial<Pick<CreditBalance, 'failedPause'>>;
 
 export interface OutOfCreditsNotice {
 	/** Redis key marking this notice as sent, one per limit and period. */
@@ -41,10 +41,10 @@ export interface OutOfCreditsNotice {
  * (billing/credits.ts), which answers the same question for a refused request.
  */
 export function outOfCreditsNotice(userId: string, balance: NoticeBalance): OutOfCreditsNotice {
-	// Failed model calls have a daily limit of their own (billing/credits.ts),
-	// and past it nothing runs, whatever the plan holds.
-	const failedLimit = balance.failedLimit ?? 0;
-	if (failedLimit > 0 && (balance.failedToday ?? 0) >= failedLimit) {
+	// Failed model calls have a daily limit of their own, and matching and imports
+	// a share of it (billing/credits.ts). Past either these stop, whatever the plan
+	// holds.
+	if (balance.failedPause) {
 		return {
 			key: `credits-notice:${userId}:failed:${balance.dayEnd.toISOString().slice(0, 10)}`,
 			liftsAt: balance.dayEnd,

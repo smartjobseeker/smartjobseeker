@@ -28,7 +28,8 @@ about €8 all in.
 cover letter costs 10 to 20 cents. It needs at least 5 cents left to start. A
 try that fails costs nothing. If many fail in one day, everything that uses your
 plan pauses until midnight UTC, searches and matching too, and your allowance is
-untouched.
+untouched. If they fail while jobs are imported or matched, only importing and
+matching pause.
 
 **PDF export**: 1 cent per document.
 

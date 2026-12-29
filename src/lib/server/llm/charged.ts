@@ -13,7 +13,7 @@ import { chargeCredits, tokensToCost } from '#lib/server/billing/credits.ts';
 import { estimateProviderCostUsd } from '#lib/server/billing/provider-costs.ts';
 import { config } from '#lib/server/config.ts';
 import { errorTracker } from '#lib/server/monitoring/error-tracker.ts';
-import { countFailedAttempts } from './failed-attempts';
+import { failedAttemptCounter } from './failed-attempts';
 import {
 	completionOutput,
 	generateChatCompletionTracked,
@@ -56,14 +56,10 @@ export async function generateChatCompletionCharged(
 	messages: ChatMessage[],
 	options: ChatCompletionOptions = {}
 ): Promise<string> {
-	let result: CompletionResult;
-	try {
-		result = await generateChatCompletionTracked(messages, options);
-	} catch (error) {
-		await countFailedAttempts(userId, error, options.promptKey);
-		throw error;
-	}
-	await countFailedAttempts(userId, result, options.promptKey);
+	const result = await generateChatCompletionTracked(messages, {
+		...options,
+		onFailedAttempt: failedAttemptCounter(userId, options.promptKey)
+	});
 	if (userId) await chargeCompletion(userId, result, options);
 	return completionOutput(result, options);
 }

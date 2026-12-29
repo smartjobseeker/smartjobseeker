@@ -121,6 +121,31 @@ describeDb('an unused invite to an account that exists', () => {
 			return thrown;
 		}
 	};
+	/** The link taken up while another save holds the account, and commits after it. */
+	const takeUpDuring = async (token: string, [holds, ...rest]: string[]) => {
+		const save = new pg.Client({ connectionString: urlFor(SCRATCH) });
+		await save.connect();
+		try {
+			await save.query('BEGIN');
+			await save.query(holds);
+			const taking = takeUp(token);
+			await vi.waitFor(
+				async () => {
+					const { rows } = await client.query(
+						`SELECT 1 FROM pg_stat_activity
+						 WHERE datname = current_database() AND wait_event_type = 'Lock'`
+					);
+					expect(rows).toHaveLength(1);
+				},
+				{ timeout: 5000 }
+			);
+			for (const query of rest) await save.query(query);
+			await save.query('COMMIT');
+			return await taking;
+		} finally {
+			await save.end();
+		}
+	};
 	const ALL = { is_approved: 'on', is_staff: 'on', is_admin: 'on' };
 
 	it('is taken up by the account, which keeps what it has', async () => {
@@ -185,30 +210,22 @@ describeDb('an unused invite to an account that exists', () => {
 				JSON.stringify({ token: 'typed', is_approved: true, is_staff: true, is_admin: true })
 			]
 		);
-		// The admin's save, open: it holds the account until it is committed.
-		const save = new pg.Client({ connectionString: urlFor(SCRATCH) });
-		await save.connect();
-		try {
-			await save.query('BEGIN');
-			await save.query(`UPDATE users SET is_admin = false WHERE id = 'user-1'`);
-			const taking = takeUp('typed');
-			await vi.waitFor(
-				async () => {
-					const { rows } = await client.query(
-						`SELECT 1 FROM pg_stat_activity
-						 WHERE datname = current_database() AND wait_event_type = 'Lock'`
-					);
-					expect(rows).toHaveLength(1);
-				},
-				{ timeout: 5000 }
-			);
-			await save.query('DELETE FROM verifications');
-			await save.query('COMMIT');
-			expect(await taking).toMatchObject({ status: 400 });
-		} finally {
-			await save.end();
-		}
+		const taken = await takeUpDuring('typed', [
+			`UPDATE users SET is_admin = false WHERE id = 'user-1'`,
+			'DELETE FROM verifications'
+		]);
+		expect(taken).toMatchObject({ status: 400 });
 		expect(await user()).toMatchObject({ is_admin: false });
+		expect((await client.query('SELECT 1 FROM accounts')).rows).toEqual([]);
+	});
+
+	it('opens nothing when the address changes while it is taken up', async () => {
+		await act('send_invite');
+		const [{ token }] = await storedInvites();
+		const taken = await takeUpDuring(token, [
+			`UPDATE users SET email = 'alex@example.org' WHERE id = 'user-1'`
+		]);
+		expect(taken).toMatchObject({ status: 400 });
 		expect((await client.query('SELECT 1 FROM accounts')).rows).toEqual([]);
 	});
 
@@ -256,14 +273,14 @@ describeDb('an unused invite to an account that exists', () => {
 	it.each([
 		['the address the account had, stored with capitals', 'Alex.Morgan@Example.com', ADDRESS],
 		['the address it gets', ADDRESS, 'alex@example.org']
-	])('is gone after a withdrawal, for %s', async (_what, had, gets) => {
+	])('is gone after a withdrawal, for %s', async (_what, had, invited) => {
 		await client.query('UPDATE users SET email = $1', [had]);
 		await client.query(
 			`INSERT INTO verifications (id, identifier, value, "expiresAt")
 			 VALUES ('typed', $1, '{"token":"t","is_admin":true}', now() + interval '1 day')`,
-			[`invite:${gets}`]
+			[`invite:${invited}`]
 		);
-		await act('update', { email: gets, is_approved: 'on' });
+		await act('update', { email: 'alex@example.org', is_approved: 'on' });
 		expect(await storedInvites()).toEqual([]);
 	});
 

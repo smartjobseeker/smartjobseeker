@@ -20,6 +20,7 @@ import {
 import { getEnv } from '#lib/tools/get-env.ts';
 import { isDemoAccount } from '#lib/server/utils/api-helpers.ts';
 import { loggedSender } from './logged-recipient';
+import { asBackgroundWork } from '#lib/server/llm/background-work.ts';
 import { parseVerificationEmail } from './verification-parser';
 
 /**
@@ -249,7 +250,9 @@ export async function processInboundEmail(params: {
 	// the scrape itself is charged to the task's owner. With no run, to the
 	// owner of the address.
 	const chargeTo = blockedRun?.taskOwnerId ?? verifyAddr.profile?.user_id ?? null;
-	const parsed = await parseVerificationEmail(subject, bodyText, bodyHtml, chargeTo);
+	const parsed = await asBackgroundWork(() =>
+		parseVerificationEmail(subject, bodyText, bodyHtml, chargeTo)
+	);
 
 	// The import opens the link, and a demo's imports run in somebody else's
 	// browser. Whoever has the address can mail it any link, so for a demo only a

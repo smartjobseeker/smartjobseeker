@@ -62,7 +62,7 @@ export async function startImportRun(
 
 	const isStaff = !!user.is_staff || !!user.is_admin;
 	if (!isStaff) {
-		const balance = await getBalance(user.id);
+		const balance = await getBalance(user.id, { background: true });
 		if (balance.available < MIN_RUN_CREDITS) return refuse(403, outOfCreditsMessage(balance));
 	}
 
