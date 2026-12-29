@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, tick, type Snippet } from 'svelte';
 	import type { ActionData, PageData } from './$types';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
@@ -24,6 +24,7 @@
 	import FilterTabs from '../../../components/FilterTabs.svelte';
 	import ConfirmModal from '../../../profile/components/ConfirmModal.svelte';
 	import ReorderableList from '../../../profile/components/ReorderableList.svelte';
+	import ReorderButtons from '../../../profile/components/ReorderButtons.svelte';
 	import ItemCard from '../../../profile/components/ItemCard.svelte';
 	import EntryMeta from '../../../profile/components/EntryMeta.svelte';
 	import { LETTER_TYPE_LABELS, letterLabel } from '#lib/texts/letter-label.ts';
@@ -44,6 +45,8 @@
 	let showAddQuestion = $state(false);
 	let showAddMenu = $state(false);
 	let reorderMode = $state(false);
+	let reorderSaving = $state(false);
+	let reorderList = $state<{ save: () => Promise<void> }>();
 
 	// The order being dragged is built from `data`.
 	reloadOnAppliedChange(() => reorderMode);
@@ -313,6 +316,110 @@
 
 <svelte:window onclick={handleClickOutside} />
 
+<!-- One card for the list and for reordering it, which only adds the grip. -->
+{#snippet textCard(item: Item, grip?: Snippet)}
+	{@const isLetter = item.itemType === 'letter'}
+
+	{#if isLetter}
+		{@const letterItem = item as LetterItem}
+		{@const versions = letterItem.letter_versions || []}
+		{@const versionCount = versions.filter((v: { content: string | null }) => v.content).length}
+		{@const firstContentVersion = versions.find((v: { content: string | null }) => v.content)}
+		{@const isAiStarted = firstContentVersion
+			? firstContentVersion.source === 'ai_generation'
+			: !!letterItem.ai_chat_id}
+		{@const status = textStatus(letterItem.content, versions)}
+		<ItemCard
+			id={item.id}
+			href={resolve('/(app)/applications/[id]/texts/[letterId]', {
+				id: String(app.id),
+				letterId: String(item.id)
+			})}
+			icon={faEnvelope}
+			iconColor="text-blue-600"
+			{grip}
+		>
+			{#snippet title()}
+				{letterLabel(letterItem.letter_type, letterItem.title)}
+			{/snippet}
+
+			{#snippet badges()}
+				{#if status !== 'empty' && letterHasMarks(letterItem.letter_type)}
+					<span class="ml-2"><TextStatus {status} /></span>
+				{/if}
+			{/snippet}
+
+			{#snippet subtitle()}
+				{#if item.date_updated || item.date_created}
+					<span>{formatDate(item.date_updated || item.date_created)}</span>
+				{/if}
+				{#if status !== 'empty'}
+					<span class="inline-flex items-center gap-1">
+						<FontAwesomeIcon icon={isAiStarted ? faRobot : faPen} class="h-3 w-3" />
+						{isAiStarted ? 'AI assisted' : 'Self-written'}
+					</span>
+					{#if versionCount > 1}
+						<span>{versionCount} versions</span>
+					{/if}
+				{/if}
+			{/snippet}
+
+			{#snippet meta()}
+				<EntryMeta counts={[]} missing={status === 'empty' ? 'Not written yet' : null} />
+			{/snippet}
+		</ItemCard>
+	{:else}
+		{@const answer = (item as QuestionItem).answer}
+		{@const status = textStatus(answer, (item as QuestionItem).question_versions)}
+		<div
+			id="question-{item.id}"
+			class="rounded-lg ring-[var(--dash-primary)] transition-shadow duration-500 {justAdded.includes(
+				item.id
+			)
+				? 'ring-2'
+				: 'ring-0'}"
+		>
+			<ItemCard
+				id={item.id}
+				href={resolve('/(app)/applications/[id]/texts/questions/[qid]', {
+					id: String(app.id),
+					qid: String(item.id)
+				})}
+				icon={faQuestionCircle}
+				iconColor="text-purple-600"
+				{grip}
+			>
+				{#snippet title()}
+					{(item as QuestionItem).question}
+				{/snippet}
+
+				{#snippet subtitle()}
+					<span>{formatDate(item.date_updated || item.date_created)}</span>
+					{#if status !== 'empty'}<TextStatus {status} />{/if}
+				{/snippet}
+
+				{#snippet meta()}
+					<EntryMeta counts={[]} missing={answer ? null : 'Not answered yet'} />
+				{/snippet}
+
+				{#snippet headerActions()}
+					{#if answer}
+						<CopyButton text={copyText(answer)} size="sm" title="Copy the answer" />
+					{/if}
+					<button
+						type="button"
+						onclick={() => (deleteItem = { id: item.id, type: 'question' })}
+						class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-red-500"
+						aria-label="Delete question"
+					>
+						<FontAwesomeIcon icon={faTrash} class="h-4 w-4" />
+					</button>
+				{/snippet}
+			</ItemCard>
+		</div>
+	{/if}
+{/snippet}
+
 <div class="space-y-6">
 	{#if form?.error}
 		<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-4">
@@ -331,55 +438,82 @@
 		</div>
 		{#if letters.length > 0 || questions.length > 0}
 			<div class="flex items-center gap-2">
-				<div class="relative" data-add-menu>
+				{#if reorderMode}
 					<button
 						type="button"
-						onclick={() => (showAddMenu = !showAddMenu)}
-						class="flex items-center justify-center gap-2 rounded-lg bg-[var(--dash-primary)] p-3 text-white transition-colors hover:bg-[var(--dash-primary-hover)] sm:px-4 sm:py-2"
+						onclick={() => (reorderMode = false)}
+						disabled={reorderSaving}
+						class="rounded-lg border border-[var(--dash-border)] px-4 py-2.5 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)] disabled:opacity-70 sm:py-2"
 					>
-						<FontAwesomeIcon icon={faPlus} class="h-5 w-5 sm:h-4 sm:w-4" />
-						<span class="hidden sm:inline">Add</span>
+						Cancel
 					</button>
-					{#if showAddMenu}
-						<div
-							class="absolute top-full right-0 z-20 mt-1 min-w-[220px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
-						>
-							{#each Object.entries(letterTypes) as [value, label] (value)}
-								<a
-									href="{resolve('/(app)/applications/[id]/texts/[letterId]', {
-										id: String(app.id),
-										letterId: 'new'
-									})}?type={value}"
-									class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-									onclick={() => (showAddMenu = false)}
-								>
-									<FontAwesomeIcon icon={faEnvelope} class="h-3.5 w-3.5 opacity-50" />
-									{label}
-								</a>
-							{/each}
-							<div class="my-1 border-t border-[var(--dash-border)]"></div>
-							<button
-								type="button"
-								onclick={() => {
-									showAddQuestion = true;
-									showAddMenu = false;
-								}}
-								class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-							>
-								<FontAwesomeIcon icon={faQuestionCircle} class="h-3.5 w-3.5 opacity-50" />
-								Application Question
-							</button>
-							<button
-								type="button"
-								onclick={openPaste}
-								class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-							>
-								<FontAwesomeIcon icon={faPaste} class="h-3.5 w-3.5 opacity-50" />
-								Paste questions (and answers)
-							</button>
-						</div>
+					<button
+						type="button"
+						onclick={() => reorderList?.save()}
+						disabled={reorderSaving}
+						class="rounded-lg bg-[var(--dash-primary)] px-4 py-2.5 text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-70 sm:py-2"
+					>
+						{reorderSaving ? 'Saving…' : 'Save order'}
+					</button>
+				{:else}
+					{#if items.length > 1 && !showAddQuestion && !showPaste}
+						<ReorderButtons
+							{ordering}
+							onReorder={() => (reorderMode = true)}
+							resetTitle="Discard the manual order: letters newest first, then questions in the order you added them"
+							compact
+						/>
 					{/if}
-				</div>
+					<div class="relative" data-add-menu>
+						<button
+							type="button"
+							onclick={() => (showAddMenu = !showAddMenu)}
+							class="flex items-center justify-center gap-2 rounded-lg bg-[var(--dash-primary)] p-3 text-white transition-colors hover:bg-[var(--dash-primary-hover)] sm:px-4 sm:py-2"
+						>
+							<FontAwesomeIcon icon={faPlus} class="h-5 w-5 sm:h-4 sm:w-4" />
+							<span class="hidden sm:inline">Add</span>
+						</button>
+						{#if showAddMenu}
+							<div
+								class="absolute top-full right-0 z-20 mt-1 min-w-[220px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
+							>
+								{#each Object.entries(letterTypes) as [value, label] (value)}
+									<a
+										href="{resolve('/(app)/applications/[id]/texts/[letterId]', {
+											id: String(app.id),
+											letterId: 'new'
+										})}?type={value}"
+										class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
+										onclick={() => (showAddMenu = false)}
+									>
+										<FontAwesomeIcon icon={faEnvelope} class="h-3.5 w-3.5 opacity-50" />
+										{label}
+									</a>
+								{/each}
+								<div class="my-1 border-t border-[var(--dash-border)]"></div>
+								<button
+									type="button"
+									onclick={() => {
+										showAddQuestion = true;
+										showAddMenu = false;
+									}}
+									class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
+								>
+									<FontAwesomeIcon icon={faQuestionCircle} class="h-3.5 w-3.5 opacity-50" />
+									Application Question
+								</button>
+								<button
+									type="button"
+									onclick={openPaste}
+									class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
+								>
+									<FontAwesomeIcon icon={faPaste} class="h-3.5 w-3.5 opacity-50" />
+									Paste questions (and answers)
+								</button>
+							</div>
+						{/if}
+					</div>
+				{/if}
 			</div>
 		{/if}
 	</div>
@@ -718,133 +852,22 @@
 		</div>
 	{:else}
 		<ReorderableList
+			bind:this={reorderList}
 			bind:reorderMode
+			bind:saving={reorderSaving}
 			{items}
 			{ordering}
 			itemKey={textKey}
 			type="application-texts"
 			label="texts"
-			resetTitle="Discard the manual order: letters newest first, then questions in the order you added them"
-			disabled={showAddQuestion || showPaste}
-		>
-			{#snippet row(item)}
-				<FontAwesomeIcon
-					icon={item.itemType === 'letter' ? faEnvelope : faQuestionCircle}
-					class="h-4 w-4 flex-shrink-0 {item.itemType === 'letter'
-						? 'text-blue-600'
-						: 'text-purple-600'}"
-				/>
-				<h3 class="truncate font-medium text-[var(--dash-text)]">
-					{item.itemType === 'letter' ? letterLabel(item.letter_type, item.title) : item.question}
-				</h3>
-			{/snippet}
-		</ReorderableList>
+			toolbar={false}
+			card={textCard}
+		/>
 
 		{#if !reorderMode}
 			<div class="space-y-3">
 				{#each items as item (textKey(item))}
-					{@const isLetter = item.itemType === 'letter'}
-
-					{#if isLetter}
-						{@const letterItem = item as LetterItem}
-						{@const versions = letterItem.letter_versions || []}
-						{@const versionCount = versions.filter(
-							(v: { content: string | null }) => v.content
-						).length}
-						{@const firstContentVersion = versions.find(
-							(v: { content: string | null }) => v.content
-						)}
-						{@const isAiStarted = firstContentVersion
-							? firstContentVersion.source === 'ai_generation'
-							: !!letterItem.ai_chat_id}
-						{@const status = textStatus(letterItem.content, versions)}
-						<ItemCard
-							id={item.id}
-							href={resolve('/(app)/applications/[id]/texts/[letterId]', {
-								id: String(app.id),
-								letterId: String(item.id)
-							})}
-							icon={faEnvelope}
-							iconColor="text-blue-600"
-						>
-							{#snippet title()}
-								{letterLabel(letterItem.letter_type, letterItem.title)}
-							{/snippet}
-
-							{#snippet badges()}
-								{#if status !== 'empty' && letterHasMarks(letterItem.letter_type)}
-									<span class="ml-2"><TextStatus {status} /></span>
-								{/if}
-							{/snippet}
-
-							{#snippet subtitle()}
-								{#if item.date_updated || item.date_created}
-									<span>{formatDate(item.date_updated || item.date_created)}</span>
-								{/if}
-								{#if status !== 'empty'}
-									<span class="inline-flex items-center gap-1">
-										<FontAwesomeIcon icon={isAiStarted ? faRobot : faPen} class="h-3 w-3" />
-										{isAiStarted ? 'AI assisted' : 'Self-written'}
-									</span>
-									{#if versionCount > 1}
-										<span>{versionCount} versions</span>
-									{/if}
-								{/if}
-							{/snippet}
-
-							{#snippet meta()}
-								<EntryMeta counts={[]} missing={status === 'empty' ? 'Not written yet' : null} />
-							{/snippet}
-						</ItemCard>
-					{:else}
-						{@const answer = (item as QuestionItem).answer}
-						{@const status = textStatus(answer, (item as QuestionItem).question_versions)}
-						<div
-							id="question-{item.id}"
-							class="rounded-lg ring-[var(--dash-primary)] transition-shadow duration-500 {justAdded.includes(
-								item.id
-							)
-								? 'ring-2'
-								: 'ring-0'}"
-						>
-							<ItemCard
-								id={item.id}
-								href={resolve('/(app)/applications/[id]/texts/questions/[qid]', {
-									id: String(app.id),
-									qid: String(item.id)
-								})}
-								icon={faQuestionCircle}
-								iconColor="text-purple-600"
-							>
-								{#snippet title()}
-									{(item as QuestionItem).question}
-								{/snippet}
-
-								{#snippet subtitle()}
-									<span>{formatDate(item.date_updated || item.date_created)}</span>
-									{#if status !== 'empty'}<TextStatus {status} />{/if}
-								{/snippet}
-
-								{#snippet meta()}
-									<EntryMeta counts={[]} missing={answer ? null : 'Not answered yet'} />
-								{/snippet}
-
-								{#snippet headerActions()}
-									{#if answer}
-										<CopyButton text={copyText(answer)} size="sm" title="Copy the answer" />
-									{/if}
-									<button
-										type="button"
-										onclick={() => (deleteItem = { id: item.id, type: 'question' })}
-										class="cursor-pointer p-1.5 text-[var(--dash-text-secondary)] transition-colors hover:text-red-500"
-										aria-label="Delete question"
-									>
-										<FontAwesomeIcon icon={faTrash} class="h-4 w-4" />
-									</button>
-								{/snippet}
-							</ItemCard>
-						</div>
-					{/if}
+					{@render textCard(item)}
 				{/each}
 			</div>
 		{/if}

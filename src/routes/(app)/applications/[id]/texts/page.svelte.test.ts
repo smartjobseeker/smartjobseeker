@@ -111,4 +111,51 @@ describe('application texts page', () => {
 		await addQuestion(rerender);
 		await waitFor(() => expect(scrolledTo).toEqual(['question-3']));
 	});
+
+	describe('reordering', () => {
+		const texts = () => props([question(1, 5), question(2, 6)]);
+		const titles = () =>
+			screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent?.trim());
+		const reorder = () => fireEvent.click(screen.getByRole('button', { name: 'Reorder' }));
+
+		test('keeps the same cards, with a grip and no links', async () => {
+			render(TextsPage, { props: texts() });
+			const before = titles();
+			await reorder();
+			expect(titles()).toEqual(before);
+			expect(screen.getAllByLabelText('Drag to reorder')).toHaveLength(4);
+			expect(screen.queryByRole('link', { name: /Question 1/ })).toBeNull();
+		});
+
+		test('puts Cancel and Save order in place of Add, and Cancel goes back', async () => {
+			render(TextsPage, { props: texts() });
+			await reorder();
+			expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
+			expect(screen.getAllByRole('button', { name: /^(Cancel|Save order)$/ })).toHaveLength(2);
+			await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+			expect(screen.queryByLabelText('Drag to reorder')).toBeNull();
+			expect(screen.getByRole('button', { name: 'Add' })).toBeTruthy();
+		});
+
+		test('Save order posts the texts in the order shown, and leaves the mode', async () => {
+			const post = vi.fn().mockResolvedValue(new Response());
+			vi.stubGlobal('fetch', post);
+			try {
+				render(TextsPage, { props: texts() });
+				await reorder();
+				await fireEvent.click(screen.getByRole('button', { name: 'Save order' }));
+				await waitFor(() => expect(screen.queryByLabelText('Drag to reorder')).toBeNull());
+				const [url, init] = post.mock.calls[0];
+				expect(url).toBe('?/reorder');
+				expect(JSON.parse(init.body.get('order'))).toEqual([
+					'letter:2',
+					'letter:1',
+					'question:1',
+					'question:2'
+				]);
+			} finally {
+				vi.unstubAllGlobals();
+			}
+		});
+	});
 });
