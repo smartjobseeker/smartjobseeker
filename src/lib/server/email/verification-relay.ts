@@ -247,11 +247,14 @@ export async function processInboundEmail(params: {
 	// 3. Parse the email. When that takes the model, its tokens are charged to
 	// whoever's run the email unblocks: through a demo that is the demo
 	// running the task, not the owner whose inbox received it, just as
-	// the scrape itself is charged to the task's owner. With no run, to the
-	// owner of the address.
+	// the scrape itself is charged to the task's owner. With no run the model is
+	// not asked: nothing would use its answer, and anybody who has the address
+	// could spend its owner's credits a mail at a time (SEC-092).
 	const chargeTo = blockedRun?.taskOwnerId ?? verifyAddr.profile?.user_id ?? null;
 	const parsed = await asBackgroundWork(() =>
-		parseVerificationEmail(subject, bodyText, bodyHtml, chargeTo)
+		parseVerificationEmail(subject, bodyText, bodyHtml, chargeTo, {
+			askModel: blockedRun !== null
+		})
 	);
 
 	// The import opens the link, and a demo's imports run in somebody else's

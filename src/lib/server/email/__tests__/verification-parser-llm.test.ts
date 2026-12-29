@@ -64,6 +64,15 @@ describe('parseVerificationEmail: the model fallback', () => {
 		expect(mockCharged.mock.calls[0][0]).toBeNull();
 	});
 
+	it('is not asked when the caller says so, and the patterns still read', async () => {
+		const patternsOnly = { askModel: false };
+		expect(await parseVerificationEmail(subject, body, null, 'user-7', patternsOnly)).toBeNull();
+		expect(
+			await parseVerificationEmail(null, 'Your code is: 123456', null, 'user-7', patternsOnly)
+		).toMatchObject({ code: '123456' });
+		expect(mockCharged).not.toHaveBeenCalled();
+	});
+
 	it('never reaches the model when a pattern matches', async () => {
 		await parseVerificationEmail(null, 'Your verification code is: 123456', null, 'user-7');
 		expect(mockCharged).not.toHaveBeenCalled();

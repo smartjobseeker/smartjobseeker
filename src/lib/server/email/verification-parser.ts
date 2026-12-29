@@ -124,16 +124,19 @@ const CODE_PATTERNS = [
 /**
  * Extract verification data from email content.
  * Tries pattern matching first (fast), then LLM fallback (slower but handles unknown formats).
+ * Without `askModel` only the patterns read it, which costs nothing.
  */
 export async function parseVerificationEmail(
 	subject: string | null,
 	bodyText: string | null,
 	bodyHtml: string | null,
-	chargeTo: string | null = null
+	chargeTo: string | null = null,
+	{ askModel = true }: { askModel?: boolean } = {}
 ): Promise<ParsedVerification | null> {
 	// Strategy 1: Pattern matching (fast, no cost)
 	const patternResult = parseWithPatterns(subject, bodyText, bodyHtml);
 	if (patternResult) return patternResult;
+	if (!askModel) return null;
 
 	// Strategy 2: LLM extraction fallback (handles unknown email formats).
 	// Its tokens are charged to `chargeTo`.
