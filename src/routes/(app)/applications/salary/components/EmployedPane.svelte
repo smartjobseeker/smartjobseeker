@@ -5,10 +5,12 @@
 	import Card from '../../../components/Card.svelte';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import type { SaveStatus } from '#lib/components/auto-save.svelte.ts';
+	import { employedSteps } from '#lib/salary/calculation.ts';
 	import { formatCurrency, type FxRates } from '#lib/salary/conversion.ts';
 	import type { EmployedPeriod, EmployedSettings } from '#lib/salary/settings.ts';
 	import { employedYear, grossPayPerYear } from '#lib/salary/take-home.ts';
 	import AskInput from './AskInput.svelte';
+	import Calculation from './Calculation.svelte';
 	import NumberField from './NumberField.svelte';
 	import RegionAsks from './RegionAsks.svelte';
 	import { periodLabel, PERIODS } from './salary-ui';
@@ -100,7 +102,9 @@
 					Gross pay{monthly && settings.extraPayPct > 0 ? ', holiday pay included' : ''}
 				</dt>
 				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.grossPay)} a year</dd>
-				<dt class="text-[var(--dash-text-muted)]">Pension, paid by the employer</dt>
+				<dt class="text-[var(--dash-text-muted)]">Tax</dt>
+				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.tax)} a year</dd>
+				<dt class="text-[var(--dash-text-muted)]">Pension on top, paid by the employer</dt>
 				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.pension)} a year</dd>
 				{#if year.benefits > 0}
 					<dt class="text-[var(--dash-text-muted)]">Other benefits</dt>
@@ -108,21 +112,20 @@
 						{money(year.benefits)} a year
 					</dd>
 				{/if}
-				<dt class="text-[var(--dash-text-muted)]">Tax</dt>
-				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.tax)} a year</dd>
 			</dl>
 		</div>
+		<Calculation steps={employedSteps(settings)} {money} />
 	{:else}
 		<p class="mt-4 text-sm text-[var(--dash-text-muted)]">
 			Enter a salary to see what it leaves you.
 		</p>
 	{/if}
 
-	<details class="group mt-4">
+	<details class="mt-3">
 		<summary
 			class="cursor-pointer text-sm text-[var(--dash-text-secondary)] select-none hover:text-[var(--dash-text)]"
 		>
-			What comes with it
+			Adjust the calculation
 			<span class="ml-1 text-xs text-[var(--dash-text-muted)]">{summary}</span>
 		</summary>
 		<div class="mt-3 space-y-3">

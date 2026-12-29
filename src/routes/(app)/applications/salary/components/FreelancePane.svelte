@@ -5,10 +5,12 @@
 	import Card from '../../../components/Card.svelte';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import type { SaveStatus } from '#lib/components/auto-save.svelte.ts';
+	import { freelanceSteps } from '#lib/salary/calculation.ts';
 	import { formatCurrency, type FxRates } from '#lib/salary/conversion.ts';
 	import type { FreelanceSettings, FreelanceUnit } from '#lib/salary/settings.ts';
 	import { freelanceYear, unitsPerYear } from '#lib/salary/take-home.ts';
 	import AskInput from './AskInput.svelte';
+	import Calculation from './Calculation.svelte';
 	import NumberField from './NumberField.svelte';
 	import RegionAsks from './RegionAsks.svelte';
 	import { unitLabel, UNITS } from './salary-ui';
@@ -131,17 +133,18 @@
 				<dd class="text-right text-[var(--dash-text-secondary)]">{money(year.tax)} a year</dd>
 			</dl>
 		</div>
+		<Calculation steps={freelanceSteps(settings)} {money} />
 	{:else}
 		<p class="mt-4 text-sm text-[var(--dash-text-muted)]">
 			Enter a rate to see what it leaves you.
 		</p>
 	{/if}
 
-	<details class="mt-4">
+	<details class="mt-3">
 		<summary
 			class="cursor-pointer text-sm text-[var(--dash-text-secondary)] select-none hover:text-[var(--dash-text)]"
 		>
-			What it costs you
+			Adjust the calculation
 			<span class="ml-1 text-xs text-[var(--dash-text-muted)]">{summary}</span>
 		</summary>
 		<div class="mt-3 space-y-3">
