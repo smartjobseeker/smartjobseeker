@@ -196,7 +196,8 @@ describe('texts composer — deleting a turn', () => {
 		await b.page.getByRole('button', { name: 'Delete version' }).click();
 		// A version is going, so it says so rather than acting on the click.
 		expect(await b.page.getByText(/removes 1 version/i).isVisible()).toBe(true);
-		await b.page.getByRole('button', { name: /^Delete$/ }).click();
+		// In the dialog: the page has a Delete of its own, for the application.
+		await b.page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
 		await b.page.waitForLoadState('networkidle');
 		await b.page.waitForTimeout(600);
 

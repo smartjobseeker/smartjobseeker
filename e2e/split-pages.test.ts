@@ -162,7 +162,8 @@ describe("an application's activity", () => {
 
 	it('deletes the entry it asked about, and only that one', async () => {
 		await card('E2E note').getByLabel('Actions').click();
-		await b.page.getByRole('button', { name: 'Delete', exact: true }).click();
+		// In the card: the page has a Delete of its own, for the application.
+		await card('E2E note').getByRole('button', { name: 'Delete', exact: true }).click();
 		await b.page.getByText('Delete "E2E note"?').waitFor();
 		await b.page.getByRole('button', { name: 'Confirm' }).click();
 		await expect.poll(() => card('E2E note').count(), { timeout: 10000 }).toBe(0);
