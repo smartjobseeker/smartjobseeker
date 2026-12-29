@@ -33,8 +33,7 @@
 		type ApplicationAsk
 	} from '#lib/salary/application-pay.ts';
 	import type { SalaryMode } from '#lib/salary/settings.ts';
-	import { rateAsSalary, salaryAsRate } from '#lib/salary/take-home.ts';
-	import { canonicalJobTypes, postedPayKind } from '#lib/salary/pay-fit.ts';
+	import { canonicalJobTypes } from '#lib/salary/pay-fit.ts';
 	import { formatOfferAmount, hasOfferContent } from '#lib/application-offer.ts';
 	import { getStepperPhase } from '#lib/application-status.ts';
 	import { REGIONS, buildDisplayMap } from '#lib/data/job-taxonomy.ts';
@@ -87,7 +86,7 @@
 		bad: 'font-medium text-[var(--dash-error)]'
 	};
 	const sourceLink =
-		'inline-flex items-center gap-1 text-xs text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-primary)]';
+		'inline-flex items-center gap-1 text-sm text-[var(--dash-primary)] hover:underline';
 	const outlineButton =
 		'inline-flex items-center gap-2 rounded-lg border border-[var(--dash-border)] px-3 py-2 text-sm text-[var(--dash-text)] transition-colors hover:border-[var(--dash-primary)] hover:text-[var(--dash-primary)]';
 	const cancelButton =
@@ -185,50 +184,6 @@
 		return max != null ? `Up to ${money(max)}` : '';
 	});
 
-	/**
-	 * The posting's pay as the other kind of work, by their Salary Prep numbers:
-	 * a contract's rate as the salary that keeps the same, or a job's salary as
-	 * the rate that does. Needs both asks set up, since it uses the assumptions
-	 * of each.
-	 */
-	const postedAsOther = $derived.by(() => {
-		if (!job || !data.employed || !data.freelance) return null;
-		const period = normalizeSalaryPeriod(job.salary_period);
-		const currency = job.salary_currency || 'EUR';
-		const values = [job.salary_min, job.salary_max].filter((v): v is number => v != null);
-		if (values.length === 0) return null;
-		const e = data.employed;
-		const f = data.freelance;
-
-		// A rate or a fee, a salary, or neither: see `postedPayKind`.
-		const kind = postedPayKind(period, jobTypes);
-
-		let converted: (number | null)[];
-		let currencyOut: string;
-		let perOther: string;
-		if (kind === 'freelance' && (period === 'hour' || period === 'day' || period === 'month')) {
-			converted = values.map((amount) =>
-				rateAsSalary(e, f, { amount, unit: period, currency }, data.fxRates)
-			);
-			currencyOut = e.currency;
-			perOther = `${perLabel[e.period]} as a salary`;
-		} else if (kind === 'employed' && (period === 'month' || period === 'year')) {
-			converted = values.map((amount) =>
-				salaryAsRate(e, f, { amount, period, currency }, data.fxRates)
-			);
-			currencyOut = f.currency;
-			perOther = `${perLabel[f.unit]} freelance`;
-		} else {
-			return null;
-		}
-		if (converted.some((v) => v == null)) return null;
-		const amounts = [...new Set(converted.map((v) => Math.round(v as number)))];
-		return {
-			range: amounts.map((v) => formatCurrency(v, currencyOut)).join(' \u2013 '),
-			per: perOther
-		};
-	});
-
 	/** How the ask sits against the posting's pay, compared per the posting's own period. */
 	const fit = $derived.by(() => {
 		if (!ask || !job || !jobHasSalary) return 'unknown' as const;
@@ -317,9 +272,6 @@
 				job.salary_currency || 'EUR'
 			)}
 		{@render detail(hourly ? `${weeks}, ≈ ${hourly} / hour` : weeks)}
-	{/if}
-	{#if postedAsOther}
-		{@render detail(`≈ ${postedAsOther.range} ${postedAsOther.per}`)}
 	{/if}
 {/snippet}
 

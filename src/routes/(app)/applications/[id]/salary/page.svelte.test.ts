@@ -81,6 +81,8 @@ describe('application salary page', () => {
 		show({}, posted);
 		expect(box('You ask').textContent).toContain('Above their range');
 		expect(box('They pay').textContent).toContain('Job posting');
+		// Only what they say they pay, not what that would be as a freelance rate.
+		expect(box('They pay').textContent).not.toMatch(/freelance/i);
 		expect(screen.queryByRole('button', { name: 'Edit: They pay' })).toBeNull();
 	});
 

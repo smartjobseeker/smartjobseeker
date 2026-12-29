@@ -165,7 +165,7 @@
 			<a
 				href={activityHref}
 				title="Read by AI from your activity"
-				class="inline-flex items-center gap-1 text-xs text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-primary)]"
+				class="inline-flex items-center gap-1 text-sm text-[var(--dash-primary)] hover:underline"
 			>
 				From Activity{extractedAt ? `, ${timeAgo(extractedAt)}` : ''}
 				<FontAwesomeIcon icon={faChevronRight} class="h-2.5 w-2.5" />
