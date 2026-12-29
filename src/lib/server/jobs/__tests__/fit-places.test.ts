@@ -21,6 +21,12 @@ describe('fitPlaces', () => {
 		expect(fitPlaces('Paris; Rome; Oslo', 11)).toBe('Paris; Rome');
 	});
 
+	it('does not cut off nearly all of it at an early separator', () => {
+		expect(fitPlaces('Remote | Amsterdam, Rotterdam, Utrecht', 30)).toBe(
+			'Remote | Amsterdam, Rotterdam'
+		);
+	});
+
 	it('cuts at a comma, then at a word, where there is nothing better', () => {
 		expect(fitPlaces('Paris, Rome, Oslo', 14)).toBe('Paris, Rome');
 		expect(fitPlaces('Somewhere in the north', 15)).toBe('Somewhere in');
