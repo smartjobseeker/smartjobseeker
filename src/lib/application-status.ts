@@ -35,13 +35,6 @@ export function getStatusLabel(status: string): string {
 
 // --- Stepper ---
 
-export const stepperPhases = [
-	{ value: 'applying', label: 'Applying' },
-	{ value: 'interviewing', label: 'Interviewing' },
-	{ value: 'negotiating', label: 'Negotiating' },
-	{ value: 'result', label: 'Result' }
-] as const;
-
 /**
  * How an application can end.
  *
@@ -577,7 +570,7 @@ export function describeNextStep(
 
 // --- Quick actions ---
 // One-tap status transitions surfaced directly on the application page, so users
-// can advance a pending application without opening the full status editor.
+// can advance a pending application without opening a step of the track.
 
 export type QuickStatusAction = {
 	label: string;
@@ -601,8 +594,8 @@ export function getQuickStatusActions(status: string, step: string | null): Quic
 		tone: 'negative'
 	};
 	// The applicant stopping, at any point before it ends. This is how one is
-	// set aside: there is no archive besides it, and the status editor
-	// (Edit) takes it back.
+	// set aside: there is no archive besides it, and an earlier step of the
+	// track takes it back.
 	const discontinued: QuickStatusAction = {
 		label: 'Discontinued',
 		status: 'withdrawn',

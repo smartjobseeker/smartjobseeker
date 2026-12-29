@@ -12,9 +12,7 @@
 		faClipboardList,
 		faCalendarCheck,
 		faClock,
-		faHandPointRight,
 		faMugHot,
-		faPencil,
 		faPlay
 	} from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../components/Card.svelte';
@@ -32,7 +30,7 @@
 		isFinishedStatus,
 		nextStep
 	} from '#lib/application-status.ts';
-	import StatusStepper from './StatusStepper.svelte';
+	import StatusStepPanel from './StatusStepPanel.svelte';
 	import StatusTrack from './StatusTrack.svelte';
 	import ActivitySummaryCard from './ActivitySummaryCard.svelte';
 	import OfferCard from './OfferCard.svelte';
@@ -48,7 +46,7 @@
 		snoozeUntil
 	} from '#lib/application-snooze.ts';
 	import { formatDate as fmtDate } from '#lib/format-date.ts';
-	import { portalToBody } from '#lib/actions/portal.ts';
+	import { currentStepKey, type StepKey } from '#lib/status-steps.ts';
 	// The first use of Kit's typed route resolution in this codebase. Every other
 	// internal link here is a template string and sits in the lint baseline; new
 	// ones may as well be checked at build time, which is what the rule wants.
@@ -60,11 +58,8 @@
 	let job = $derived(app.job);
 
 	// Status widget
-	let statusPickerOpen = $state(false);
-	// Whether the editor opens with a new round ready, for "Invited to interview",
-	// "Next round" and the track's dashed node.
-	let statusPickerAddsRound = $state(false);
-	let statusSaving = $state(false);
+	// The step of the track that is open for editing under it.
+	let openStep = $state<StepKey | null>(null);
 	let quickSaving = $state(false);
 	let quickActions = $derived(getQuickStatusActions(app.status, app.status_step));
 	let rounds = $derived(app.interview_rounds ?? []);
@@ -81,9 +76,8 @@
 				: getStepperPhase(app.status) !== 'applying' || !!next?.waiting)
 	);
 
-	function openStatusPicker(addRound = false) {
-		statusPickerAddsRound = addRound;
-		statusPickerOpen = true;
+	function toggleStep(key: StepKey) {
+		openStep = openStep === key ? null : key;
 	}
 
 	// Snooze. Beside the status rather than inside it: pausing your own work on
@@ -269,20 +263,22 @@
 			</div>
 
 			<div class="flex grow flex-col gap-6">
-				<!-- One indicator in two equal halves: the status in words, which opens
-				     the editor, and the same drawn as a track. It takes the height the
-				     job card leaves over. -->
+				<!-- One indicator in two equal halves: the status in words, and the
+				     same drawn as a track. A click on a step opens it below them, and one
+				     on the status opens the step it is at. It takes the height the job
+				     card leaves over. -->
 				<div
-					class="grid grow grid-rows-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] transition-colors has-[>button:hover]:border-[var(--dash-primary)]"
+					class="grid grow grid-rows-[1fr_1fr_auto] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] transition-colors has-[>button:hover]:border-[var(--dash-primary)]"
 				>
 					<button
 						type="button"
-						onclick={() => openStatusPicker()}
-						class="group relative flex flex-col items-center justify-center rounded-t-lg px-4 pt-6 pb-3 text-center"
+						aria-expanded={openStep === currentStepKey(app, data.today)}
+						onclick={() => toggleStep(currentStepKey(app, data.today))}
+						class="flex flex-col items-center justify-center rounded-t-lg px-4 pt-6 pb-3 text-center"
 					>
 						<div class="min-w-0 space-y-2">
 							<p
-								class="px-10 text-lg font-semibold tracking-wide uppercase {getStatusDotColor(
+								class="text-lg font-semibold tracking-wide uppercase {getStatusDotColor(
 									app.status
 								)}"
 							>
@@ -303,22 +299,17 @@
 											{nextLine.lead}:
 										</span>
 									{/if}
-									{#key next.label}
+									<!-- What is up to them, or booked, has its icon. Your own move has "Now:". -->
+									{#if next.waiting || scheduled}
 										<FontAwesomeIcon
-											icon={next.waiting ? faClock : scheduled ? faCalendarCheck : faHandPointRight}
+											icon={next.waiting ? faClock : faCalendarCheck}
 											class="mr-1 inline h-3.5 w-3.5"
 										/>
-									{/key}
+									{/if}
 									{nextLine.text}
 								</p>
 							{/if}
 						</div>
-						<span
-							class="absolute top-3 right-3 inline-flex items-center gap-1.5 text-xs text-[var(--dash-text-muted)] transition-colors group-hover:text-[var(--dash-primary)]"
-						>
-							<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
-							Edit
-						</span>
 					</button>
 
 					<!-- Where it stands, drawn: applied, each round, the offer. -->
@@ -330,9 +321,15 @@
 							{sent}
 							today={data.today}
 							timeFormat={data.timeFormat}
-							onaddround={() => openStatusPicker(true)}
+							open={openStep}
+							onselect={toggleStep}
 						/>
 					</div>
+					{#if openStep}
+						{#key openStep}
+							<StatusStepPanel {app} stepKey={openStep} {sent} onclose={() => (openStep = null)} />
+						{/key}
+					{/if}
 				</div>
 
 				<!-- Quick update: one-tap transitions for the current phase -->
@@ -359,7 +356,8 @@
 								{#if qa.addsRound}
 									<button
 										type="button"
-										onclick={() => openStatusPicker(true)}
+										aria-expanded={openStep === 'add'}
+										onclick={() => toggleStep('add')}
 										class="rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors {quickToneClass[
 											qa.tone
 										]}"
@@ -375,6 +373,7 @@
 											return async ({ update }) => {
 												await update();
 												quickSaving = false;
+												openStep = null;
 											};
 										}}
 									>
@@ -585,45 +584,3 @@
 		</div>
 	</Card>
 </div>
-
-<!-- Status Picker Modal -->
-{#if statusPickerOpen}
-	<!-- Backdrop: a click outside the card closes, as Escape does. -->
-	<button
-		type="button"
-		use:portalToBody
-		class="fixed inset-0 z-40 bg-black/50"
-		onclick={() => (statusPickerOpen = false)}
-		tabindex="-1"
-		aria-label="Close status picker"
-	></button>
-	<div
-		use:portalToBody={{ onClose: () => (statusPickerOpen = false) }}
-		class="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4"
-		role="dialog"
-		aria-modal="true"
-		aria-labelledby="status-picker-title"
-	>
-		<!-- Scrolls inside itself: a few rounds in, the editor is taller than a laptop screen. -->
-		<div
-			class="pointer-events-auto max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-xl bg-[var(--dash-card)] p-6 shadow-lg"
-		>
-			<h3 id="status-picker-title" class="mb-4 text-lg font-semibold text-[var(--dash-text)]">
-				Update Status
-			</h3>
-
-			{#key app.status + (app.status_step || '') + JSON.stringify(rounds) + statusPickerAddsRound}
-				<StatusStepper
-					status={app.status}
-					statusStep={app.status_step}
-					{rounds}
-					addRound={statusPickerAddsRound}
-					timeFormat={data.timeFormat}
-					bind:saving={statusSaving}
-					oncancel={() => (statusPickerOpen = false)}
-					onsave={() => (statusPickerOpen = false)}
-				/>
-			{/key}
-		</div>
-	</div>
-{/if}
