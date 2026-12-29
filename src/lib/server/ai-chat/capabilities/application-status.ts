@@ -7,10 +7,10 @@ import { applications } from '#lib/server/db/schema.ts';
 import { describeFieldChanges } from '../field-changes';
 import { today } from '#lib/application-records.ts';
 import {
-	appendRound,
-	blankRound,
+	changedRound,
 	currentRoundIndex,
 	formatRoundWhen,
+	inviteToRound,
 	getStatusLabel,
 	getStepperPhase,
 	isFinishedStatus,
@@ -122,9 +122,8 @@ function nextStatusFields(
 		}
 		const at = currentRoundIndex(rounds, today());
 		if (fields.new_round === true || at === -1) {
-			// "They invited me to the next one" is having passed this one.
-			rounds = appendRound(rounds, { ...blankRound(), ...patch }, { movesOn: true });
-		} else rounds[at] = { ...rounds[at], ...patch };
+			rounds = inviteToRound(rounds, patch);
+		} else rounds[at] = changedRound(rounds[at], { ...rounds[at], ...patch });
 	}
 
 	const settled = settleStatusChange({ status, step, rounds });

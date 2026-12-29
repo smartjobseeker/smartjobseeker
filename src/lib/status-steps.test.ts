@@ -152,6 +152,25 @@ describe('which round they are at', () => {
 		]);
 	});
 
+	it('is open again when a round marked as done gets a new day', () => {
+		const held = round({ kind: 'Intro', current: true, done: true });
+		const app = { status: 'interviewing', interview_rounds: [held] };
+		const moved = saveRound(app, 0, { ...held, date: '2026-10-08' }, false, TODAY);
+		expect(moved.rounds).toEqual([round({ kind: 'Intro', date: '2026-10-08', current: true })]);
+	});
+
+	it('does not open the round before again when the current one is removed', () => {
+		const app = {
+			status: 'interviewing',
+			interview_rounds: [round({ kind: 'Intro' }), round({ kind: 'Technical', current: true })]
+		} as StatusFacts;
+		const left = removeRound(app, 1, TODAY).rounds;
+		expect(left).toEqual([round({ kind: 'Intro', current: true, done: true })]);
+		expect(stepActions({ ...app, interview_rounds: left }, { sent: true, on: TODAY }).next).toEqual(
+			expect.arrayContaining([expect.objectContaining({ label: 'Invited to a next round' })])
+		);
+	});
+
 	it('goes to the one before when the current one is removed', () => {
 		const app = { status: 'interviewing', interview_rounds: [first, { ...second, current: true }] };
 		expect(removeRound(app as StatusFacts, 1).rounds).toEqual([{ ...first, current: true }]);

@@ -1101,6 +1101,25 @@ describe('update_application_status', () => {
 		]);
 	});
 
+	it('fills in the round planned for it when they are invited to that one', async () => {
+		const planned = { kind: 'Technical', date: null, time: null, with: null };
+		await apply(
+			{ new_round: true, round_kind: 'Technical', round_date: '2099-01-13' },
+			{ ...INTERVIEWING, interview_rounds: [{ ...pastIntro, current: true }, planned] }
+		);
+
+		expect(writtenRounds()).toEqual([pastIntro, { ...planned, date: '2099-01-13', current: true }]);
+	});
+
+	it('opens a round marked as done when it is moved to a day to come', async () => {
+		await apply(
+			{ round_date: '2099-01-09' },
+			{ ...INTERVIEWING, interview_rounds: [{ ...pastIntro, done: true }] }
+		);
+
+		expect(writtenRounds()).toEqual([{ ...pastIntro, date: '2099-01-09' }]);
+	});
+
 	it('changes the nearer of two booked rounds, the one it is at', async () => {
 		const team = { kind: 'Team', date: '2099-01-10', time: null, with: null };
 		await apply({ round_time: '11:00' }, { ...INTERVIEWING, interview_rounds: [intro, team] });
