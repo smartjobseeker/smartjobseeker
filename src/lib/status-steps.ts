@@ -5,10 +5,17 @@
 
 import { today } from '#lib/application-records.ts';
 import {
+	acceptedStages,
 	appendRound,
 	currentRoundIndex,
+	defaultStepByStatus,
+	FINAL_ROUND_KIND,
 	getStepperPhase,
 	markCurrentRound,
+	MAX_ROUNDS,
+	nextStep,
+	roundName,
+	roundState,
 	type InterviewRound,
 	type StatusFacts
 } from '#lib/application-status.ts';
@@ -155,4 +162,115 @@ export function removeRound(app: StatusFacts, index: number): StatusMove {
 		step: app.status_step ?? null,
 		rounds: before[index]?.current ? markCurrentRound(left, Math.max(0, index - 1)) : left
 	};
+}
+
+/**
+ * One thing to do from where the application is. It writes a `move`, opens
+ * another step to say more there first, or opens the date of this round.
+ */
+export type StepAction = { label: string } & (
+	{ move: StatusMove } | { open: StepKey } | { edit: 'date' }
+);
+
+export interface StepActions {
+	/** What logically comes next, the likeliest first. */
+	next: StepAction[];
+	/** One step back, for a move made by mistake. */
+	previous: StepAction | null;
+}
+
+/**
+ * What can be done from the step the application is at. Stopping or pausing it is
+ * not in here (`endingsFrom`), and anything further away is on the track.
+ */
+export function stepActions(
+	app: StatusFacts,
+	{ sent, on = today() }: { sent: boolean; on?: string }
+): StepActions {
+	const rounds = app.interview_rounds ?? [];
+	const at = currentRoundIndex(rounds, on);
+	const back = (index: number): StepAction =>
+		index === -1
+			? { label: sent ? 'Back to applied' : 'Back to applying', open: 'applied' }
+			: { label: `Back to ${roundName(rounds, index)}`, open: `round-${index}` };
+	const stage = (label: string, status: string, step: string | null): StepAction => ({
+		label,
+		move: moveToStage(app, status, step)
+	});
+
+	switch (phaseOf(app.status)) {
+		case 'applying':
+			return nextStep(app, on)?.waiting
+				? {
+						next: [{ label: 'Invited to an interview', open: 'add' }],
+						previous: stage('Not sent yet after all', 'applying', 'Preparing')
+					}
+				: { next: [stage('Mark as applied', 'applying', 'Applied')], previous: null };
+
+		case 'interviewing': {
+			// Without a round, the step it is at is the form to add one.
+			if (at === -1) return { next: [], previous: null };
+			const round = rounds[at];
+			const state = roundState(rounds, at, on);
+			// Not to a round it would skip past again, the next one being booked.
+			const previous = at === 0 || canMarkCurrent(rounds, at - 1, on) ? back(at - 1) : null;
+			if (state !== 'done') {
+				const done: StepAction = {
+					label: "It's done",
+					move: saveRound(app, at, { ...round, done: true }, true)
+				};
+				return {
+					next: state === 'unscheduled' ? [{ label: 'Set a date', edit: 'date' }, done] : [done],
+					previous
+				};
+			}
+			const offer = stage('Got an offer', 'negotiating', defaultStepByStatus.negotiating);
+			const onward: StepAction[] = rounds[at + 1]
+				? [
+						{
+							label: `On to ${roundName(rounds, at + 1)}`,
+							move: goToRound(app, at + 1, rounds[at + 1])
+						}
+					]
+				: round.kind !== FINAL_ROUND_KIND && rounds.length < MAX_ROUNDS
+					? [{ label: 'Invited to a next round', open: 'add' }]
+					: [];
+			return {
+				next: [...onward, offer],
+				previous: round.done ? { label: 'Not done yet', move: goToRound(app, at, round) } : previous
+			};
+		}
+
+		case 'negotiating': {
+			const accept = stage('I accepted it', 'accepted', null);
+			const next: Record<string, StepAction[]> = {
+				'Offer received': [
+					accept,
+					stage('I made a counter-offer', 'negotiating', 'Counter-offer sent')
+				],
+				'Counter-offer sent': [
+					stage('They revised it', 'negotiating', 'Revised offer received'),
+					accept
+				],
+				'Revised offer received': [
+					accept,
+					stage('I made a counter-offer', 'negotiating', 'Counter-offer sent')
+				]
+			};
+			return { next: next[app.status_step ?? ''] ?? [accept], previous: back(at) };
+		}
+
+		default: {
+			if (app.status !== 'accepted') return { next: [], previous: back(at) };
+			const { started, ended } = acceptedStages;
+			return {
+				next: [
+					app.status_step === started
+						? stage('It ended', 'accepted', ended)
+						: stage(app.status_step === ended ? 'Started again' : 'I started', 'accepted', started)
+				],
+				previous: { label: 'Back to the offer', open: 'offer' }
+			};
+		}
+	}
 }

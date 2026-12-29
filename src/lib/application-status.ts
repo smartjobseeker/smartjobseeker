@@ -674,12 +674,12 @@ function formatClock(time: string, timeFormat: TimeFormat): string {
 }
 
 /**
- * The next step as one line that stands by itself: "Now: Send application"
- * when the move is the applicant's, "Awaiting response" when it is not, and
- * "Intro call scheduled for Thu, Oct 8, 15:30" for a booked round, which names the
- * round because nothing beside it does. The "Now" comes apart as `lead`, so a
- * page can set it off from the step, and leave it out while the application is
- * snoozed. It is meant to press: what can wait is what snoozing is for.
+ * The next step as one line under the stage it belongs to: "Now: Send
+ * application" when the move is the applicant's, "Awaiting response" when it is
+ * not, and "Scheduled for Thu, Oct 8, 15:30" for a booked round. The "Now" comes
+ * apart as `lead`, so a page can set it off from the step, and leave it out while
+ * the application is snoozed. It is meant to press: what can wait is what
+ * snoozing is for.
  */
 export function describeNextStep(
 	app: StatusFacts,
@@ -689,10 +689,10 @@ export function describeNextStep(
 	const next = nextStep(app, on);
 	if (!next) return null;
 	if (next.date) {
-		const rounds = app.interview_rounds ?? [];
-		const name = roundName(rounds, currentRoundIndex(rounds, on));
-		const when = formatRoundWhen(next.date, next.time, timeFormat);
-		return { lead: null, text: `${name} scheduled for ${when}` };
+		return {
+			lead: null,
+			text: `Scheduled for ${formatRoundWhen(next.date, next.time, timeFormat)}`
+		};
 	}
 	return { lead: next.waiting ? null : 'Now', text: next.label };
 }

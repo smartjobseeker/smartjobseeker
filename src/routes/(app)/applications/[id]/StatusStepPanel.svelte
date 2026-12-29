@@ -1,26 +1,35 @@
 <script lang="ts">
 	/*
-	 * One step of the status track, open for editing under it. Holds only what
-	 * can be said about that step: that it was sent, one round, a stage, or which
-	 * ending it was. The step the application is at also has the ways to stop or
-	 * pause it. What a button writes is worked out in status-steps.ts.
+	 * One step of the status track, below it. The step the application is at
+	 * shows its stage, what to do now, the ways on and back (`stepActions`) and
+	 * the ways to stop or pause it, with its fields behind links. Another step
+	 * shows what can be said about it. What a button writes is worked out in
+	 * status-steps.ts.
 	 */
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faMugHot, faXmark } from '@fortawesome/free-solid-svg-icons';
+	import {
+		faArrowLeft,
+		faCalendarCheck,
+		faClock,
+		faMugHot,
+		faXmark
+	} from '@fortawesome/free-solid-svg-icons';
 	import {
 		blankRound,
-		currentRoundIndex,
 		defaultStepByStatus,
+		describeNextStep,
 		endingsFrom,
+		formatRoundWhen,
 		getStatusLabel,
 		isFinishedStatus,
+		nextStep,
 		resultOptions,
 		roundKinds,
 		roundKindValues,
 		roundName,
-		roundState,
+		stageName,
 		stepsFor,
 		type InterviewRound,
 		type StatusFacts
@@ -34,26 +43,37 @@
 		removeRound,
 		roundOf,
 		saveRound,
+		stepActions,
 		stepPlace,
+		type StepAction,
 		type StatusMove,
 		type StepKey
 	} from '#lib/status-steps.ts';
+	import type { TimeFormat } from '#lib/format-date.ts';
 
 	let {
 		app,
 		stepKey,
 		sent,
+		snoozed,
 		today,
+		timeFormat,
 		onsnooze,
+		onopen,
 		onclose
 	}: {
 		app: StatusFacts;
 		stepKey: StepKey;
 		/** Whether the application has gone out. */
 		sent: boolean;
+		snoozed: boolean;
 		today: string;
-		/** Opens the snooze form. Without it, one that is snoozed already, there is no such button. */
-		onsnooze?: () => void;
+		timeFormat: TimeFormat;
+		/** Opens the snooze form. */
+		onsnooze: () => void;
+		/** Shows another step. */
+		onopen: (key: StepKey) => void;
+		/** Back to the step the application is at, after a save or without one. */
 		onclose: () => void;
 	} = $props();
 	// Links the labels to their controls.
@@ -61,8 +81,8 @@
 
 	const CUSTOM = '__custom__';
 
-	// The page mounts a fresh panel for every step it opens and closes it after a
-	// save, so the inputs start from what was there and are the applicant's after.
+	// The page mounts a fresh panel for every step it shows, and after a save or a
+	// change from elsewhere, so the inputs start from what was there and are the applicant's after.
 	const start = untrack(() => {
 		const index = roundOf(stepKey);
 		const round = app.interview_rounds?.[index] ?? blankRound();
@@ -78,13 +98,17 @@
 			status: status ?? '',
 			step: place === 'here' ? (app.status_step ?? '') : (defaultStepByStatus[status ?? ''] ?? ''),
 			rounds: app.interview_rounds?.length ?? 0,
-			// Where this round stands, which decides what can be said of it.
-			atRound: index !== -1 && currentRoundIndex(app.interview_rounds ?? [], today) === index,
-			state: index === -1 ? null : roundState(app.interview_rounds ?? [], index, today),
 			canBeAt: index !== -1 && canMarkCurrent(app.interview_rounds ?? [], index, today),
 			name: index === -1 ? '' : roundName(app.interview_rounds ?? [], index)
 		};
 	});
+	// Adding a round is a form, whether or not that is the step it is at.
+	const current = untrack(() => stepKey !== 'add' && stepKey === currentStepKey(app, today));
+	const actions = untrack(() =>
+		current ? stepActions(app, { sent, on: today }) : { next: [], previous: null }
+	);
+	const next = untrack(() => (current ? nextStep(app, today) : null));
+	const nextLine = untrack(() => (current ? describeNextStep(app, today, timeFormat) : null));
 	const isRound = start.index !== -1 || untrack(() => stepKey) === 'add';
 
 	let result = $state(isFinishedStatus(start.status) ? start.status : '');
@@ -107,10 +131,13 @@
 		...(start.round.current ? { current: true } : {}),
 		...(start.round.done ? { done: true } : {})
 	});
-	// Picked once, so out of the way after that.
-	let kindOpen = $state(start.index === -1 || startKind === '');
-	// Optional, so out of the way until there is something in them.
-	let detailsOpen = $state(!!(start.round.date || start.round.time || start.round.with));
+	// The fields of a step, each behind a link until they want to change it.
+	let kindOpen = $state(untrack(() => stepKey) === 'add');
+	let detailsOpen = $state(false);
+	let stageOpen = $state(
+		!current && (start.status === 'negotiating' || untrack(() => stepKey) === 'result')
+	);
+	let editing = $derived(kindOpen || detailsOpen || stageOpen);
 	let kindHint = $derived(roundKinds.find((k) => k.value === kind)?.hint);
 
 	// Stopping or pausing it is said on the step it is at.
@@ -120,17 +147,34 @@
 
 	let noteOpen = $state(false);
 	let removing = $state(false);
-	// A round with nothing open to edit has nothing to save, only things to say of it.
-	let canSave = $derived(start.index === -1 || kindOpen || detailsOpen || noteOpen);
-	let saving = $state(false);
+	// A step with nothing open to edit has nothing to save, only things to say of it.
+	let canSave = $derived(editing || (noteOpen && (current || start.index !== -1)));
+	// Off until the page runs: a press before that would post an empty form.
+	let saving = $state(true);
+	onMount(() => {
+		saving = false;
+	});
 
-	let title = $derived(
-		isRound
-			? start.name || 'Add a round'
-			: { applied: sent ? 'Applied' : 'Applying', offer: 'Offer', result: 'Result' }[
-					stepKey as string
-				]
-	);
+	const title = untrack(() => {
+		if (stepKey === 'add') return 'Add a round';
+		if (start.name) return start.name;
+		// Where it is, by its stage. An ending without one is named above the track.
+		if (current && stepKey !== 'result')
+			return stageName(app, today) ?? (sent ? 'Applied' : 'Preparing');
+		if (current)
+			return app.status === 'accepted' ? (app.status_step ?? 'You took it') : 'This one is over';
+		return { applied: sent ? 'Applied' : 'Applying', offer: 'Offer', result: 'Result' }[
+			stepKey as string
+		];
+	});
+	/** When a round is and with whom, which its own fields only show once opened. */
+	const roundFacts = [
+		// The line under the stage says when, for the round they are at.
+		next?.date
+			? ''
+			: untrack(() => formatRoundWhen(start.round.date, start.round.time, timeFormat)),
+		start.round.with ? `With ${start.round.with}` : ''
+	].filter((fact) => fact !== '');
 
 	/** What each button of the form writes. */
 	let moves = $derived<Record<string, () => StatusMove>>({
@@ -141,15 +185,14 @@
 					? addRound(app, round)
 					: moveToStage(app, stageStatus, step),
 		here: () => goToRound(app, start.index, round),
-		done: () => saveRound(app, start.index, { ...round, done: true }, true),
-		undone: () => {
-			const { done: _, ...rest } = round;
-			return saveRound(app, start.index, rest);
-		},
 		applied: () => moveToStage(app, 'applying', 'Applied'),
 		preparing: () => moveToStage(app, 'applying', 'Preparing'),
 		remove: () => removeRound(app, start.index),
-		accepted: () => moveToStage(app, 'accepted', null),
+		...Object.fromEntries(
+			[...actions.next, actions.previous].flatMap((action) =>
+				action && 'move' in action ? [[action.label, () => action.move]] : []
+			)
+		),
 		...Object.fromEntries(endings.map((status) => [status, () => moveToStage(app, status, null)]))
 	});
 
@@ -164,6 +207,9 @@
 	const labelClass = 'mb-1 block text-xs text-[var(--dash-text-muted)]';
 	const primaryClass =
 		'rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50';
+	// Back is quieter than on: it is there for a mistake.
+	const backClass =
+		'px-1 py-1.5 text-sm text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)] disabled:opacity-50';
 	const plainClass =
 		'rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-sm text-[var(--dash-text)] transition-colors hover:border-[var(--dash-text-muted)] disabled:opacity-50';
 </script>
@@ -182,6 +228,28 @@
 	</button>
 {/snippet}
 
+<!-- A way on or back from the step it is at: one that writes, or one that opens something. -->
+{#snippet label(text: string, back: boolean)}
+	{#if back}<FontAwesomeIcon icon={faArrowLeft} class="mr-1 inline h-3 w-3" />{/if}
+	{text}
+{/snippet}
+
+{#snippet act(action: StepAction, look: string, back = false)}
+	{#if 'move' in action}
+		<button type="submit" value={action.label} disabled={saving} class={look}>
+			{@render label(action.label, back)}
+		</button>
+	{:else}
+		<button
+			type="button"
+			onclick={() => ('open' in action ? onopen(action.open) : (detailsOpen = true))}
+			class={look}
+		>
+			{@render label(action.label, back)}
+		</button>
+	{/if}
+{/snippet}
+
 {#snippet quiet(label: string, onclick: () => void)}
 	<button
 		type="button"
@@ -192,7 +260,9 @@
 	</button>
 {/snippet}
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
+<svelte:window
+	onkeydown={(e) => e.key === 'Escape' && (!current || editing || noteOpen) && onclose()}
+/>
 
 <form
 	method="POST"
@@ -212,16 +282,46 @@
 		};
 	}}
 >
-	<div class="flex items-center justify-between">
-		<h3 class="text-sm font-semibold text-[var(--dash-text)]">{title}</h3>
-		<button
-			type="button"
-			onclick={onclose}
-			class="flex h-6 w-6 items-center justify-center rounded text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
-			aria-label="Close"
-		>
-			<FontAwesomeIcon icon={faXmark} class="h-3.5 w-3.5" />
-		</button>
+	<div class="flex items-start justify-between gap-2">
+		<div class="min-w-0 space-y-0.5">
+			<h3 class="font-semibold text-[var(--dash-text)] {current ? 'text-base' : 'text-sm'}">
+				{title}
+			</h3>
+			{#if next && nextLine}
+				<p
+					class="text-sm font-medium {next.waiting
+						? 'text-[var(--dash-text-muted)]'
+						: next.date
+							? 'text-[var(--dash-success)]'
+							: 'text-[var(--dash-primary)]'}"
+				>
+					{#if nextLine.lead && !snoozed}
+						<span class="mr-0.5 font-semibold text-[var(--dash-text)]">{nextLine.lead}:</span>
+					{/if}
+					<!-- What is up to them, or booked, has its icon. Your own move has "Now:". -->
+					{#if next.waiting || next.date}
+						<FontAwesomeIcon
+							icon={next.waiting ? faClock : faCalendarCheck}
+							class="mr-1 inline h-3.5 w-3.5"
+						/>
+					{/if}
+					{nextLine.text}
+				</p>
+			{/if}
+			{#if roundFacts.length > 0 && !detailsOpen}
+				<p class="text-xs text-[var(--dash-text-muted)]">{roundFacts.join(' · ')}</p>
+			{/if}
+		</div>
+		{#if !current || editing || noteOpen}
+			<button
+				type="button"
+				onclick={onclose}
+				class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
+				aria-label="Close"
+			>
+				<FontAwesomeIcon icon={faXmark} class="h-3.5 w-3.5" />
+			</button>
+		{/if}
 	</div>
 
 	{#if isRound}
@@ -279,7 +379,7 @@
 		{/if}
 	{/if}
 
-	{#if stepKey === 'result'}
+	{#if stepKey === 'result' && stageOpen}
 		<div role="group" aria-label="How it ended" class="grid grid-cols-2 gap-2">
 			{#each resultOptions as option (option.value)}
 				<button
@@ -297,7 +397,7 @@
 		</div>
 	{/if}
 
-	{#if !isRound && stepKey !== 'applied' && stages.length > 0}
+	{#if stageOpen && stages.length > 0}
 		<div>
 			<label for="{uid}-step" class={labelClass}>Stage</label>
 			<select
@@ -329,7 +429,7 @@
 		</div>
 	{/if}
 
-	{#if stepKey === 'applied' && start.rounds > 0}
+	{#if stepKey === 'applied' && !current && start.rounds > 0}
 		<p class="text-xs text-[var(--dash-warning)]">
 			Moving back here removes {start.rounds === 1
 				? 'the interview round'
@@ -355,91 +455,68 @@
 			<button type="submit" value="remove" disabled={saving} class={primaryClass}>Remove</button>
 			<button type="button" onclick={() => (removing = false)} class={plainClass}>Keep</button>
 		{:else}
-			{#if stepKey === 'applied'}
-				{#if start.place === 'back'}
-					<button
-						type="submit"
-						value={sent ? 'applied' : 'preparing'}
-						disabled={saving}
-						class={primaryClass}
-					>
-						Move back to here
-					</button>
-				{:else if sent}
-					<button type="submit" value="preparing" disabled={saving} class={plainClass}>
-						Not sent yet after all
-					</button>
-				{:else}
-					<button type="submit" value="applied" disabled={saving} class={primaryClass}>
-						Mark as applied
-					</button>
+			{#if !editing}
+				{#each actions.next as action, i (action.label)}
+					{@render act(action, i === 0 ? primaryClass : plainClass)}
+				{/each}
+				{#if actions.previous}
+					{@render act(actions.previous, backClass, true)}
 				{/if}
+			{/if}
+			{#if stepKey === 'applied' && !current}
+				<button
+					type="submit"
+					value={sent ? 'applied' : 'preparing'}
+					disabled={saving}
+					class={primaryClass}
+				>
+					Move back to here
+				</button>
 			{:else if canSave}
-				<button type="submit" value="save" disabled={saving} class={primaryClass}>
-					{#if start.index !== -1}
-						Save
-					{:else if stepKey === 'add'}
+				<button
+					type="submit"
+					value="save"
+					disabled={saving}
+					class={editing ? primaryClass : plainClass}
+				>
+					{#if stepKey === 'add'}
 						Add round
+					{:else if !editing}
+						Save note
+					{:else if start.index !== -1 || current}
+						Save
 					{:else}
 						{{ here: 'Save', ahead: 'Move to here', back: 'Move back to here' }[start.place]}
 					{/if}
 				</button>
 			{/if}
-			{#if stepKey === 'offer' && start.place === 'here'}
+			{#if start.index !== -1 && !current && (start.place === 'back' || start.canBeAt)}
 				<button
 					type="submit"
-					value="accepted"
+					value="here"
 					disabled={saving}
-					class="rounded-lg border border-green-400 px-3 py-1.5 text-sm font-medium text-green-600 transition-colors hover:bg-green-500/10 disabled:opacity-50"
+					class={canSave ? plainClass : primaryClass}
 				>
-					I accepted it
+					{start.place === 'back' ? 'Move back to here' : "I'm at this round now"}
 				</button>
-			{/if}
-			{#if start.index !== -1}
-				{#if start.place === 'back'}
-					<button
-						type="submit"
-						value="here"
-						disabled={saving}
-						class={canSave ? plainClass : primaryClass}
-					>
-						Move back to here
-					</button>
-				{:else if start.canBeAt}
-					<button
-						type="submit"
-						value="here"
-						disabled={saving}
-						class={canSave ? plainClass : primaryClass}
-					>
-						I'm at this round now
-					</button>
-				{:else if start.atRound && start.round.done}
-					<button
-						type="submit"
-						value="undone"
-						disabled={saving}
-						class={canSave ? plainClass : primaryClass}
-					>
-						Not done yet
-					</button>
-				{:else if start.atRound && start.state !== 'done'}
-					<button
-						type="submit"
-						value="done"
-						disabled={saving}
-						class={canSave ? plainClass : primaryClass}
-					>
-						It's done
-					</button>
-				{/if}
 			{/if}
 			<span class="ml-auto flex flex-wrap items-center gap-3">
 				{#if isRound && !kindOpen}
-					{@render quiet('Change kind', () => (kindOpen = true))}
+					{@render quiet(startKind ? 'Change kind' : 'Choose kind', () => (kindOpen = true))}
 				{/if}
-				{#if isRound && !detailsOpen}
-					{@render quiet('+ Date, time, who', () => (detailsOpen = true))}
+				{#if isRound && !detailsOpen && !actions.next.some((action) => 'edit' in action)}
+					{@render quiet(
+						start.round.date || start.round.time || start.round.with
+							? 'Change date, time, who'
+							: '+ Date, time, who',
+						() => (detailsOpen = true)
+					)}
+				{/if}
+				{#if current && !stageOpen && (stepKey === 'offer' || stepKey === 'result')}
+					{@render quiet(
+						stepKey === 'offer' ? 'Change stage' : 'Change result',
+						() => (stageOpen = true)
+					)}
 				{/if}
 				{#if !noteOpen}
 					{@render quiet('+ Note', () => (noteOpen = true))}
@@ -451,9 +528,9 @@
 		{/if}
 	</div>
 
-	{#if endings.length > 0 && !removing}
+	{#if endings.length > 0 && !removing && !(current && editing)}
 		<div class="flex flex-wrap gap-2 border-t border-[var(--dash-border)] pt-3">
-			{#if onsnooze}
+			{#if !snoozed}
 				<button type="button" onclick={onsnooze} class="flex items-center gap-1.5 {plainClass}">
 					<FontAwesomeIcon icon={faMugHot} class="h-3 w-3" />
 					Snooze

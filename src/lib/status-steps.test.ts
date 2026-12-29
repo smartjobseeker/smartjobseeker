@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { InterviewRound, StatusFacts } from './application-status.ts';
+import {
+	stepsByStatus,
+	stepsFor,
+	type InterviewRound,
+	type StatusFacts
+} from './application-status.ts';
 import {
 	addRound,
 	canMarkCurrent,
@@ -9,7 +14,9 @@ import {
 	removeRound,
 	roundOf,
 	saveRound,
-	stepPlace
+	stepActions,
+	stepPlace,
+	type StatusMove
 } from './status-steps.ts';
 
 const TODAY = '2026-10-02';
@@ -154,4 +161,84 @@ describe('which round they are at', () => {
 it('roundOf reads the index out of a round, and only out of a round', () => {
 	expect(roundOf('round-3')).toBe(3);
 	expect(roundOf('add')).toBe(-1);
+});
+
+describe('stepActions', () => {
+	const labels = (app: StatusFacts, sent = true) => {
+		const { next, previous } = stepActions(app, { sent, on: TODAY });
+		return [next.map((a) => a.label), previous?.label ?? null];
+	};
+	const at = (...interview_rounds: InterviewRound[]): StatusFacts => ({
+		status: 'interviewing',
+		interview_rounds
+	});
+
+	it('goes from sending it to being invited', () => {
+		expect(labels({ status: 'applying', status_step: 'Preparing' }, false)).toEqual([
+			['Mark as applied'],
+			null
+		]);
+		expect(labels({ status: 'applying', status_step: 'Applied' })).toEqual([
+			['Invited to an interview'],
+			'Not sent yet after all'
+		]);
+	});
+
+	it('books a round, then says it is done, then where it led', () => {
+		const intro = round({ kind: 'Intro' });
+		expect(labels(at(intro))).toEqual([['Set a date', "It's done"], 'Back to applied']);
+		expect(labels(at({ ...intro, date: '2026-10-08' }))[0]).toEqual(["It's done"]);
+		expect(labels(at({ ...intro, done: true }))).toEqual([
+			['Invited to a next round', 'Got an offer'],
+			'Not done yet'
+		]);
+		expect(labels(at({ ...intro, kind: 'Final', done: true }))[0]).toEqual(['Got an offer']);
+	});
+
+	it('goes on to the round planned next, and there', () => {
+		const app = at(round({ kind: 'Intro', current: true, done: true }), round({ kind: 'Team' }));
+		const [onward] = stepActions(app, { sent: true, on: TODAY }).next;
+		expect(onward.label).toBe('On to Team interview');
+		const { status, rounds } = (onward as { move: StatusMove }).move;
+		expect(currentStepKey({ status, interview_rounds: rounds }, TODAY)).toBe('round-1');
+	});
+
+	it('goes back a round only where that would hold', () => {
+		expect(labels(at(round({ kind: 'Intro' }), round({ kind: 'Team', current: true })))[1]).toBe(
+			'Back to Intro call'
+		);
+		// Booked for the second, the first would be skipped past again.
+		expect(labels(interviewing)[1]).toBeNull();
+	});
+
+	it('answers an offer by its stage', () => {
+		const offer = (status_step: string) => labels({ ...offered, status_step });
+		expect(offer('Offer received')).toEqual([
+			['I accepted it', 'I made a counter-offer'],
+			'Back to Technical interview'
+		]);
+		expect(offer('Counter-offer sent')[0]).toEqual(['They revised it', 'I accepted it']);
+		expect(offer('In their own words')[0]).toEqual(['I accepted it']);
+	});
+
+	it('follows a job they took, and takes back an ending', () => {
+		const taken = (status_step: string | null) => labels({ status: 'accepted', status_step });
+		expect(taken(null)).toEqual([['I started'], 'Back to the offer']);
+		expect(taken('Started')[0]).toEqual(['It ended']);
+		expect(taken('Ended')[0]).toEqual(['Started again']);
+		expect(labels({ status: 'rejected' })).toEqual([[], 'Back to applied']);
+		expect(labels({ status: 'withdrawn' }, false)).toEqual([[], 'Back to applying']);
+	});
+
+	it('writes only stages the status has', () => {
+		for (const [status, steps] of Object.entries(stepsByStatus)) {
+			for (const status_step of [null, ...steps]) {
+				const { next, previous } = stepActions({ status, status_step }, { sent: true, on: TODAY });
+				for (const action of [...next, previous]) {
+					if (!action || !('move' in action) || !action.move.step) continue;
+					expect(stepsFor(action.move.status), action.label).toContain(action.move.step);
+				}
+			}
+		}
+	});
 });

@@ -1,7 +1,7 @@
 /**
- * Browser E2E: an application's status is edited on its track. A step opens
- * under the track with what belongs to it, and saving it moves or corrects the
- * application.
+ * Browser E2E: an application's status is edited on its track. The step it
+ * is at shows below the track with the ways on from there, and another step shows
+ * there when it is picked.
  *
  * Self-contained: it adds one application and deletes it.
  *
@@ -32,10 +32,18 @@ describe('the status track of an application', () => {
 		await panel.waitFor();
 		return panel;
 	};
+	/** What is below the track without picking anything. */
+	const at = async (title: string) => {
+		const panel = b.page.getByRole('form', { name: title, exact: true });
+		await panel.waitFor();
+		return panel;
+	};
 	const step = (name: RegExp) => track().getByRole('button', { name }).innerText();
 	const press = async (panel: Awaited<ReturnType<typeof open>>, name: string) => {
-		await panel.getByRole('button', { name, exact: true }).click();
-		await panel.waitFor({ state: 'detached' });
+		const button = panel.getByRole('button', { name, exact: true });
+		await button.click();
+		// What was saved is no longer offered. The panel itself can stay.
+		await button.waitFor({ state: 'detached' });
 	};
 
 	beforeAll(async () => {
@@ -52,10 +60,12 @@ describe('the status track of an application', () => {
 		if (id) sql(`DELETE FROM applications WHERE id = ${id}`);
 	});
 
-	it('marks it as applied', async () => {
-		const panel = await open(/^Applying/, 'Applying');
-		await press(panel, 'Mark as applied');
+	it('marks it as applied, and goes on to the first interview', async () => {
+		await press(await at('Preparing'), 'Mark as applied');
 		expect(stored()).toMatchObject({ status: 'applying', step: 'Applied' });
+		await press(await at('Applied'), 'Invited to an interview');
+		await (await at('Add a round')).getByRole('button', { name: 'Close' }).click();
+		await at('Applied');
 	});
 
 	it('plans rounds ahead with only a kind, and stays at the first', async () => {
@@ -76,19 +86,35 @@ describe('the status track of an application', () => {
 		expect(await step(/^Intro call/)).toContain('(current)');
 	});
 
-	it('says a round is done, and which one they are at now', async () => {
-		await press(await open(/^Intro call/, 'Intro call'), "It's done");
-		expect(await step(/^Intro call/)).toContain('Awaiting result');
-		await press(await open(/^Technical interview/, 'Technical interview'), "I'm at this round now");
+	it('says a round is done, and goes on to the next', async () => {
+		const panel = await at('Intro call');
+		await panel.getByRole('button', { name: "It's done" }).click();
+		await panel.getByText('Awaiting result').waitFor();
+		await press(panel, 'On to Technical interview');
+		await at('Technical interview');
 		expect(await step(/^Technical interview/)).toContain('(current)');
 		expect(await step(/^Intro call/)).toContain('(done)');
 	});
 
+	it('says which round they are at now', async () => {
+		await press(await open(/^Team interview/, 'Team interview'), "I'm at this round now");
+		expect(await step(/^Team interview/)).toContain('(current)');
+		await press(await at('Team interview'), 'Back to Technical interview');
+		await (
+			await at('Technical interview')
+		)
+			.getByRole('button', { name: "I'm at this round now" })
+			.click();
+		await b.page.getByRole('button', { name: 'Set a date' }).waitFor();
+		expect(await step(/^Technical interview/)).toContain('(current)');
+	});
+
 	it('takes a date for a round, and leaves the others alone', async () => {
-		const panel = await open(/^Technical interview/, 'Technical interview');
-		await panel.getByRole('button', { name: '+ Date, time, who' }).click();
+		const panel = await at('Technical interview');
+		await panel.getByRole('button', { name: 'Set a date' }).click();
 		await panel.getByLabel('Date').fill('2090-01-06');
-		await press(panel, 'Save');
+		await panel.getByRole('button', { name: 'Save', exact: true }).click();
+		await panel.getByText('Scheduled for Fri, Jan 6').waitFor();
 		expect(stored().rounds.map((r) => r.date)).toEqual([null, '2090-01-06', null]);
 	});
 
@@ -111,17 +137,16 @@ describe('the status track of an application', () => {
 	});
 
 	it('is snoozed from the step it is at, and brought back', async () => {
-		let panel = await open(/^Intro call/, 'Intro call');
+		const panel = await at('Intro call');
 		await panel.getByRole('button', { name: 'Snooze' }).click();
 		await panel.waitFor({ state: 'detached' });
 		await b.page.getByRole('button', { name: '1 week' }).click();
 		await b.page.getByRole('button', { name: 'Snooze', exact: true }).click();
 		await b.page.getByText('Snoozed until').waitFor();
-		panel = await open(/^Intro call/, 'Intro call');
+		await panel.waitFor();
 		expect(await panel.getByRole('button', { name: 'Snooze' }).count()).toBe(0);
 		await b.page.getByRole('button', { name: 'Resume now' }).click();
 		await b.page.getByText('Snoozed until').waitFor({ state: 'detached' });
-		await panel.getByRole('button', { name: 'Close' }).click();
 	});
 
 	it('ends from the step it is at, and only from there', async () => {
@@ -133,9 +158,11 @@ describe('the status track of an application', () => {
 	});
 
 	it('changes which ending it was', async () => {
-		const panel = await open(/^Not selected/, 'Result');
+		const panel = await at('This one is over');
+		await panel.getByRole('button', { name: 'Change result' }).click();
 		await panel.getByRole('button', { name: 'Position closed' }).click();
-		await press(panel, 'Save');
+		await panel.getByRole('button', { name: 'Save', exact: true }).click();
+		await panel.getByRole('button', { name: 'Change result' }).waitFor();
 		expect(stored()).toMatchObject({ status: 'position_closed' });
 	});
 
