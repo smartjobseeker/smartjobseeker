@@ -17,13 +17,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const USER = 'user-1';
-const CONTACT = 'contact-7';
 const DEVICE = 9;
 
 const mockPlatformFindFirst = vi.fn();
-const mockCredentialFindFirst = vi.fn();
-const mockPlatformProfileFindFirst = vi.fn();
-const mockApiKeyFindFirst = vi.fn();
 const mockHasDeviceAccess = vi.fn();
 /** Every site there is, as the lookup by address reads them. */
 const mockPlatforms = vi.fn((): Record<string, unknown>[] => []);
@@ -35,9 +31,6 @@ vi.mock('#lib/server/db/index.ts', () => {
 	const handle = {
 		query: {
 			job_platforms: { findFirst: (...a: unknown[]) => mockPlatformFindFirst(...a) },
-			platform_credentials: { findFirst: (...a: unknown[]) => mockCredentialFindFirst(...a) },
-			platform_profiles: { findFirst: (...a: unknown[]) => mockPlatformProfileFindFirst(...a) },
-			api_keys: { findFirst: (...a: unknown[]) => mockApiKeyFindFirst(...a) },
 			users: { findFirst: async () => ({ timezone: 'Europe/Amsterdam' }) }
 		},
 		select: () => ({ from: () => Promise.resolve(mockPlatforms()) }),
@@ -59,15 +52,6 @@ vi.mock('drizzle-orm', () => ({
 vi.mock('#lib/server/db/schema.ts', () => ({
 	api_keys: { id: 'api_keys.id' },
 	job_platforms: { id: 'job_platforms.id' },
-	platform_credentials: {
-		id: 'platform_credentials.id',
-		platform_id: 'platform_credentials.platform_id'
-	},
-	platform_profiles: {
-		id: 'platform_profiles.id',
-		profile_id: 'platform_profiles.profile_id',
-		platform_credential_id: 'platform_profiles.platform_credential_id'
-	},
 	profiles: { id: 'profiles.id' },
 	search_tasks: {},
 	users: { id: 'users.id' }
@@ -81,9 +65,6 @@ const mockPlatformOpen = vi.fn();
 vi.mock('#lib/server/job-platforms/access.ts', () => ({
 	platformOpenTo: (...a: unknown[]) => mockPlatformOpen(...a)
 }));
-vi.mock('#lib/server/credential-shares.ts', () => ({
-	hasCredentialAccess: () => Promise.resolve(true)
-}));
 vi.mock('#lib/server/device-shares.ts', () => ({
 	hasDeviceAccess: (...a: unknown[]) => mockHasDeviceAccess(...a),
 	listSharedWithMe: vi.fn()
@@ -96,11 +77,10 @@ import { actions } from '../+page.server';
 
 type CreateEvent = Parameters<NonNullable<typeof actions.create>>[0];
 
-/** A create on an existing platform with credential 40 and device 9 picked. */
+/** A create on an existing platform with device 9 picked. */
 function createEvent(over: Record<string, string> = {}, user: object = {}): CreateEvent {
 	const fd = new FormData();
 	fd.set('platform_id', '7');
-	fd.set('credential_id', '40');
 	fd.set('sjsbrowser_api_key', String(DEVICE));
 	for (const [name, value] of Object.entries(over)) fd.set(name, value);
 	return {
@@ -110,62 +90,28 @@ function createEvent(over: Record<string, string> = {}, user: object = {}): Crea
 	} as unknown as CreateEvent;
 }
 
-/** Whose credential the task's platform_profiles row points at. */
-function credentialOwnedBy(userId: string) {
-	mockPlatformProfileFindFirst.mockResolvedValue({
-		id: 55,
-		platform_credential: { user_id: userId }
-	});
-}
-
 /** The device the task was saved with. */
 function savedDevice() {
 	expect(mockValues).toHaveBeenCalledTimes(1);
 	return mockValues.mock.calls[0][0].sjsbrowser_api_key;
 }
 
-describe('create action: device paired with a credential', () => {
+describe('create action: the device a task runs on', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		mockPlatformFindFirst.mockResolvedValue({
-			id: 7,
-			name: 'LinkedIn',
-			search_page_url: 'https://www.linkedin.com/jobs/',
-			login_page_url: null,
-			created_by_user_id: null
-		});
-		mockCredentialFindFirst.mockResolvedValue({ id: 40 });
-		mockHasDeviceAccess.mockResolvedValue(true);
+		mockPlatformFindFirst.mockResolvedValue({ id: 7, name: 'LinkedIn', login_page_url: null });
 		mockPlatformOpen.mockResolvedValue(true);
 	});
 
-	it('keeps a device that the shared credential’s owner owns', async () => {
-		credentialOwnedBy(CONTACT);
-		mockApiKeyFindFirst.mockResolvedValue({ id: DEVICE, user_id: CONTACT });
-
-		const result = await actions.create!(createEvent());
-
-		expect(result).toEqual({ success: true, taskId: 501 });
-		expect(savedDevice()).toBe(DEVICE);
-	});
-
-	it('drops a device the shared credential’s owner does not own, and still saves', async () => {
-		credentialOwnedBy(CONTACT);
-		mockApiKeyFindFirst.mockResolvedValue({ id: DEVICE, user_id: USER });
-
-		const result = await actions.create!(createEvent());
-
-		expect(result).toEqual({ success: true, taskId: 501 });
-		expect(savedDevice()).toBeNull();
-	});
-
-	it('keeps any reachable device with the user’s own credential, without an owner lookup', async () => {
-		credentialOwnedBy(USER);
-
+	it('is one the user may use, and otherwise left open', async () => {
+		mockHasDeviceAccess.mockResolvedValue(true);
 		await actions.create!(createEvent());
-
 		expect(savedDevice()).toBe(DEVICE);
-		expect(mockApiKeyFindFirst).not.toHaveBeenCalled();
+
+		mockValues.mockClear();
+		mockHasDeviceAccess.mockResolvedValue(false);
+		await actions.create!(createEvent());
+		expect(savedDevice()).toBeNull();
 	});
 });
 
@@ -197,7 +143,6 @@ describe('create action: a site this account may not pick', () => {
 			login_page_url: null,
 			created_by_user_id: 'someone-else'
 		});
-		mockCredentialFindFirst.mockResolvedValue({ id: 40 });
 		mockHasDeviceAccess.mockResolvedValue(true);
 	});
 
@@ -255,6 +200,7 @@ describe('create action: a site added by its address', () => {
 
 		expect(platform).toMatchObject({
 			login_page_url: 'https://jobs.example.com/login',
+			sign_in_first: true,
 			created_by_user_id: USER
 		});
 		expect(task.platform_id).not.toBe(70);
@@ -290,10 +236,8 @@ describe('an address of a demo’s own', () => {
 			login_page_url: null,
 			created_by_user_id: null
 		});
-		mockCredentialFindFirst.mockResolvedValue({ id: 40 });
 		mockHasDeviceAccess.mockResolvedValue(true);
 		mockPlatformOpen.mockResolvedValue(true);
-		credentialOwnedBy(USER);
 	});
 
 	const demo = { is_demo: true };

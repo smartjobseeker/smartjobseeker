@@ -2,9 +2,9 @@
  * Tests for PATCH /api/platforms/[id]
  *
  * The rule under test is who may rewrite `job_platforms.login_page_url`. The
- * row is global and the column is where "auto" mode types every account's
- * stored password, so the question is not "is this user allowed to edit
- * platforms" but "could this edit redirect someone else's credentials".
+ * row is global and the column is where every account's browser is
+ * sent to sign in, so the question is not "is this user allowed to edit
+ * platforms" but "could this edit send someone else to a page of the editor's".
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -169,6 +169,26 @@ describe('PATCH /api/platforms/[id]', () => {
 		const res = await PATCH(patchEvent({ login_page_url: null }));
 		expect(await res.json()).toEqual({ ok: true });
 		expect(mocks.updateSet).toHaveBeenCalledWith(expect.objectContaining({ login_page_url: null }));
+	});
+
+	it.each([
+		['adding the page', null, GOOD_URL.login_page_url, { sign_in_first: true }],
+		['taking it away', 'https://x.example/l', null, { sign_in_first: false }]
+	])('says whether the site is signed in to first on %s', async (_what, was, now, first) => {
+		mocks.platformsFindFirst.mockResolvedValueOnce({ ...mine, login_page_url: was });
+		await PATCH(patchEvent({ login_page_url: now }));
+		expect(mocks.updateSet).toHaveBeenCalledWith(expect.objectContaining(first));
+	});
+
+	it('leaves that alone when the page is only corrected', async () => {
+		mocks.platformsFindFirst.mockResolvedValueOnce({
+			...mine,
+			login_page_url: 'https://x.example'
+		});
+		await PATCH(patchEvent(GOOD_URL));
+		expect(mocks.updateSet).toHaveBeenCalledWith(
+			expect.not.objectContaining({ sign_in_first: expect.anything() })
+		);
 	});
 
 	it('lets staff edit a curated platform', async () => {

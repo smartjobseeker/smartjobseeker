@@ -104,6 +104,7 @@
 			</p>
 			<FilterEditor
 				taskId={searchTask.id}
+				site={searchTask.job_platform}
 				initial={(searchTask.search_filters as Record<string, string | string[]>) ?? {}}
 				onSaved={(saved) => {
 					onChange({ search_filters: saved });

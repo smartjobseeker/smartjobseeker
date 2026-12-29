@@ -18,7 +18,6 @@ export interface RescrapeJobData {
 	platformId: number;
 	triggeredBy: 'user';
 	/** Browser session overrides (same fields as normal scraper) */
-	credentialId?: number;
 	browserProvider?: string;
 	keepMinimized?: boolean;
 	rescrapeRunId?: number;

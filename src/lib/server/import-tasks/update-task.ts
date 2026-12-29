@@ -5,15 +5,13 @@
 import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { platform_credentials, search_tasks } from '#lib/server/db/schema.ts';
+import { search_tasks } from '#lib/server/db/schema.ts';
 import { config } from '#lib/server/config.ts';
-import { hasCredentialAccess } from '#lib/server/credential-shares.ts';
 import { hasDeviceAccess } from '#lib/server/device-shares.ts';
 import { platformOpenTo } from '#lib/server/job-platforms/access.ts';
 import { checkPublicHttpUrl } from '#lib/server/net/public-url.ts';
 import { DEMO_ADDRESS_REFUSED, isDemoAccount } from '#lib/server/utils/demo-account.ts';
 import type { searchTaskUpdateSchema } from '#lib/server/validation/api-schemas.ts';
-import { addAccount, bindAccountToProfile, deviceFitsAccount } from './accounts.ts';
 import { type ImportTaskUser, type Refused, refuse } from './outcome.ts';
 import { DEFAULT_SCHEDULE_HOUR, firstScheduledRun } from './schedule.ts';
 import { lockTask, type TaskCondition, type Tx, unfinishedRuns } from './task-lock.ts';
@@ -114,7 +112,6 @@ export async function updateImportTask(
 		data.stop_after_duplicates = body.stop_after_duplicates;
 	}
 	if (body.skip_first !== undefined) data.skip_first = body.skip_first;
-	if (body.login_mode !== undefined) data.login_mode = body.login_mode;
 	if (body.browser_provider !== undefined) {
 		// searchTaskUpdateSchema has already limited this to
 		// TASK_BROWSER_PROVIDERS (or null). "local" is the dev Docker Chrome,
@@ -167,52 +164,6 @@ export async function updateImportTask(
 			hour,
 			searchTask.job_platform?.fetch_mode
 		);
-	}
-
-	// The account to sign in with: one typed here, one picked, or none.
-	if (body.new_credential && searchTask.platform_id) {
-		const added = await addAccount(user.id, searchTask.platform_id, body.new_credential.username);
-		data.platform_profile_id = await bindAccountToProfile(
-			searchTask.profile_id,
-			searchTask.platform_id,
-			added
-		);
-	} else if (body.platform_credential_id === null) {
-		data.platform_profile_id = null;
-	} else if (body.platform_credential_id !== undefined) {
-		const cred = await db.query.platform_credentials.findFirst({
-			where: eq(platform_credentials.id, body.platform_credential_id),
-			columns: { id: true, platform_id: true, user_id: true }
-		});
-		if (!cred) return refuse(404, 'Credential not found');
-		if (searchTask.platform_id && cred.platform_id !== searchTask.platform_id) {
-			return refuse(400, 'Credential is for a different platform');
-		}
-		if (!(await hasCredentialAccess(cred.id, user.id))) {
-			return refuse(403, "You don't have access to this credential");
-		}
-		data.platform_profile_id = await bindAccountToProfile(
-			searchTask.profile_id,
-			searchTask.platform_id,
-			cred.id
-		);
-	}
-
-	// Asked of the task as it will be, whichever of the two changed.
-	const fit = await deviceFitsAccount(
-		(data.platform_profile_id !== undefined
-			? data.platform_profile_id
-			: searchTask.platform_profile_id) ?? null,
-		(data.sjsbrowser_api_key !== undefined
-			? data.sjsbrowser_api_key
-			: searchTask.sjsbrowser_api_key) ?? null,
-		user.id
-	);
-	if (fit === 'needs_device') {
-		return refuse(400, 'Shared credentials require a device owned by the credential owner');
-	}
-	if (fit === 'wrong_device') {
-		return refuse(400, "This credential can only be used with the owner's devices");
 	}
 
 	if (Object.keys(data).length > 0) {

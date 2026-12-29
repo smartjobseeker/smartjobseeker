@@ -74,16 +74,84 @@ describeDb('site sign-ins', () => {
 		await client.query('DELETE FROM search_tasks');
 	});
 
+	const signedInOn = async (profile: number, site = SITE) =>
+		(await signIns.signInsFound(profile, site))
+			.filter((one) => one.signedIn)
+			.map((one) => one.apiKeyId)
+			.sort();
+
 	it('keeps each profile and device apart', async () => {
 		const here = { profileId: PROFILE, platformId: SITE, apiKeyId: NAS };
 		await signIns.noteSignIn(here, true);
 		await signIns.noteSignIn(here, true);
 		await signIns.noteSignIn({ ...here, apiKeyId: LAPTOP }, true);
-		expect((await signIns.signedInDevices(PROFILE, SITE)).sort()).toEqual([NAS, LAPTOP]);
-		expect(await signIns.signedInDevices(OTHER_PROFILE, SITE)).toEqual([]);
+		expect(await signedInOn(PROFILE)).toEqual([NAS, LAPTOP]);
+		expect(await signIns.signInsFound(OTHER_PROFILE, SITE)).toEqual([]);
+	});
 
+	it('remembers that a device was signed out, which is not the same as never looked at', async () => {
+		const here = { profileId: PROFILE, platformId: SITE, apiKeyId: NAS };
+		await signIns.noteSignIn(here, true);
 		await signIns.noteSignIn(here, false);
-		expect(await signIns.signedInDevices(PROFILE, SITE)).toEqual([LAPTOP]);
+		expect(await signIns.signInsFound(PROFILE, SITE)).toEqual([{ apiKeyId: NAS, signedIn: false }]);
+	});
+
+	it('knows a site that asked for an emailed code, whether or not the run got in', async () => {
+		await client.query(
+			`INSERT INTO search_tasks (id, profile_id, platform_id) VALUES (7, ${PROFILE}, ${SITE})`
+		);
+		const run = async (status: string, kind: string | null) =>
+			(
+				await client.query(
+					`INSERT INTO search_task_runs (search_task_id, status, failure_kind, triggered_by)
+					 VALUES (7, $1, $2, 'user') RETURNING id`,
+					[status, kind]
+				)
+			).rows[0].id;
+		const asked = () => signIns.hasAskedForCode(PROFILE, SITE);
+
+		const gotIn = await run('success', null);
+		await run('error', 'auth_password');
+		expect(await asked()).toBe(false);
+
+		await client.query(
+			`INSERT INTO inbound_emails (recipient, handler, from_address, run_id)
+			 VALUES ('verify-1@example.com', 'verification-relay', 'a@example.com', ${gotIn})`
+		);
+		expect(await asked()).toBe(true);
+		await client.query('DELETE FROM inbound_emails');
+		await run('error', 'auth_verification');
+		expect(await asked()).toBe(true);
+		expect(await signIns.hasAskedForCode(OTHER_PROFILE, SITE)).toBe(false);
+		expect(await signIns.hasAskedForCode(PROFILE, PUBLIC_SITE)).toBe(false);
+	});
+
+	describe('which sites are signed in to first', () => {
+		const backfill = readFileSync(resolve(MIGRATIONS, '0165_site_sign_in_first.sql'), 'utf8')
+			.split('--> statement-breakpoint')
+			.at(-1)!;
+		const afterTasks = async (...modes: string[]) => {
+			await client.query('UPDATE job_platforms SET sign_in_first = false');
+			for (const mode of modes) {
+				await client.query(
+					`INSERT INTO search_tasks (profile_id, platform_id, login_mode) VALUES
+					 (${PROFILE}, ${SITE}, $1), (${PROFILE}, ${PUBLIC_SITE}, $1)`,
+					[mode]
+				);
+			}
+			await client.query(backfill);
+			const { rows } = await client.query('SELECT id FROM job_platforms WHERE sign_in_first');
+			return rows.map((row) => row.id);
+		};
+
+		it('are those with a sign-in page', async () => {
+			expect(await afterTasks()).toEqual([SITE]);
+			expect(await afterTasks('manual', 'none')).toEqual([SITE]);
+		});
+
+		it('are not those every task went into without signing in', async () => {
+			expect(await afterTasks('none', 'none')).toEqual([]);
+		});
 	});
 
 	describe('read out of earlier runs', () => {
@@ -108,7 +176,7 @@ describeDb('site sign-ins', () => {
 				);
 			}
 			await client.query(backfill);
-			return signIns.signedInDevices(PROFILE, site);
+			return signedInOn(PROFILE, site);
 		}
 
 		it('counts a device whose last run got in', async () => {

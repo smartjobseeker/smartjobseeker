@@ -30,9 +30,9 @@ export async function sitesOffered(userId: string, profileId: number) {
 			url: job_platforms.url,
 			status: job_platforms.status,
 			search_page_url: job_platforms.search_page_url,
-			// Whether the site asks for a sign-in, which decides a new task's
-			// login mode.
+			// Whether a run signs in first, and where.
 			login_page_url: job_platforms.login_page_url,
+			sign_in_first: job_platforms.sign_in_first,
 			// `feed` sites search the worker's ATS corpus: no browser, device or
 			// sign-in.
 			fetch_mode: job_platforms.fetch_mode,

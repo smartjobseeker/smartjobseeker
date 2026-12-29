@@ -1,21 +1,40 @@
 /** Ending a share closes what the person has open on the device. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ endDeviceUse: vi.fn(), removed: 1 }));
+const mocks = vi.hoisted(() => ({
+	endDeviceUse: vi.fn(),
+	removed: 1,
+	/** Each user's devices, in the order they are asked for. */
+	owned: [] as { id: number }[][]
+}));
 
 vi.mock('#lib/server/db/index.ts', () => ({
 	db: {
-		query: { api_keys: { findFirst: async () => ({ id: 12 }) } },
-		delete: () => ({ where: async () => ({ rowCount: mocks.removed }) }),
+		query: {
+			api_keys: {
+				findFirst: async () => ({ id: 12 }),
+				findMany: async () => mocks.owned.shift()
+			}
+		},
+		delete: () => ({
+			where: (ids: { apiKeyId: number }[]) =>
+				Object.assign(Promise.resolve({ rowCount: mocks.removed }), {
+					returning: async () => ids
+				})
+		}),
 		execute: async () => ({ rowCount: 0 })
 	}
 }));
+vi.mock('drizzle-orm', async (importOriginal) => ({
+	...(await importOriginal<typeof import('drizzle-orm')>()),
+	inArray: (_column: unknown, ids: number[]) => ids.map((apiKeyId) => ({ apiKeyId })),
+	and: (first: unknown) => first
+}));
 vi.mock('#lib/server/contacts.ts', () => ({}));
 vi.mock('#lib/server/notifications.ts', () => ({}));
-vi.mock('#lib/server/credential-shares.ts', () => ({ revokeOrphanedCredentialShares: vi.fn() }));
 vi.mock('#lib/server/device-use.ts', () => ({ endDeviceUse: mocks.endDeviceUse }));
 
-import { unshareDevice } from '../device-shares';
+import { revokeAllSharesBetweenContacts, unshareDevice } from '../device-shares';
 
 beforeEach(() => {
 	mocks.endDeviceUse.mockReset();
@@ -32,5 +51,16 @@ describe('unshareDevice', () => {
 		mocks.removed = 0;
 		expect(await unshareDevice(12, 'owner', 'friend')).toBe(false);
 		expect(mocks.endDeviceUse).not.toHaveBeenCalled();
+	});
+});
+
+describe('revokeAllSharesBetweenContacts', () => {
+	it('cuts each of the two off the other’s devices', async () => {
+		mocks.owned = [[{ id: 11 }], [{ id: 22 }]];
+		await revokeAllSharesBetweenContacts('alex', 'robin');
+		expect(mocks.endDeviceUse.mock.calls).toEqual([
+			[11, 'robin'],
+			[22, 'alex']
+		]);
 	});
 });

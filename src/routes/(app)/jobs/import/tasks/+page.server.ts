@@ -12,7 +12,6 @@ import { deleteImportTask } from '#lib/server/import-tasks/delete-task.ts';
 import { sitesOffered } from '#lib/server/import-tasks/sites-offered.ts';
 import { SITE_COLUMNS } from '#lib/server/job-platforms/columns.ts';
 import { isDemoAccount } from '#lib/server/utils/api-helpers.ts';
-import { toLoginMode } from '#lib/import-tasks/sign-in.ts';
 import { z } from 'zod';
 import { preferredPlaceSchema } from '#lib/server/validation/api-schemas.ts';
 import type { PreferredPlace } from '#lib/data/places.ts';
@@ -31,8 +30,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 		db.query.search_tasks.findMany({
 			where: eq(search_tasks.profile_id, profileId),
 			with: {
-				job_platform: { columns: SITE_COLUMNS },
-				platform_profile: true
+				job_platform: { columns: SITE_COLUMNS }
 			},
 			orderBy: desc(search_tasks.date_created)
 		}),
@@ -54,8 +52,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 	// Devices for the new-task browser-control picker: own keys + devices a
 	// contact has shared with this user. Mirrors the edit page so the add form
 	// shows shared devices too. owner_user_id is null for own devices and the
-	// device-owner's user id for shared devices, used to enforce the
-	// credential/device-owner coupling at create time.
+	// device-owner's user id for shared devices.
 	interface DeviceOption {
 		apiKeyId: number;
 		apiKeyName: string;
@@ -88,13 +85,14 @@ export const load: PageServerLoad = async ({ parent }) => {
 	// to be here: a curated-listing site's landing page *is* the job list, and the
 	// scraper falls back to `url` for it.
 	const importablePlatforms = (await sitesOffered(user.id, profileId)).map(
-		({ id, key, name, url, search_page_url, login_page_url, fetch_mode }) => ({
+		({ id, key, name, url, search_page_url, login_page_url, sign_in_first, fetch_mode }) => ({
 			id,
 			key,
 			name,
 			url,
 			search_page_url,
 			login_page_url,
+			sign_in_first,
 			fetch_mode
 		})
 	);
@@ -178,10 +176,6 @@ export const actions: Actions = {
 		const platformIsNew = formData.get('platform_is_new') === 'true';
 		const loginPageUrl = formData.get('login_page_url') as string;
 
-		// Account on the platform (a username, never a password)
-		const credentialId = formData.get('credential_id') as string;
-		const newCredUsername = formData.get('new_credential_username') as string;
-
 		// Which browser it runs on, and how much of the board it reads.
 		const browserProvider = formData.get('browser_provider') as string;
 		const number = (name: string) => {
@@ -208,11 +202,6 @@ export const actions: Actions = {
 				searchFilters: search_filters,
 				note,
 				isActive: is_active,
-				loginMode: toLoginMode(formData.get('login_mode')),
-				account: {
-					credentialId: number('credential_id'),
-					newUsername: credentialId === 'new' ? newCredUsername || null : null
-				},
 				browserProvider: browserProvider || null,
 				deviceId: number('sjsbrowser_api_key'),
 				maxJobs: number('max_jobs'),

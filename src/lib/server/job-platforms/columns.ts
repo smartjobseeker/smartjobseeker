@@ -10,5 +10,7 @@ export const SITE_COLUMNS = {
 	status: true,
 	search_page_url: true,
 	login_page_url: true,
+	sign_in_first: true,
+	unsupported_filters: true,
 	fetch_mode: true
 } as const;

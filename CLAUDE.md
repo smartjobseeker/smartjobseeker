@@ -248,9 +248,8 @@ Five rules are worth reading rather than counting:
   http/https/mailto (stripping control characters first, so `java\tscript:`
   cannot slip through); `highlightHtml` escapes all five entities before it
   injects its own `<span>`s, which is what makes rendering imported page HTML
-  safe; `linkify` escapes before wrapping http(s) matches. A new hit is an
-  unreviewed HTML sink, not backlog, and `/p/[slug]` renders user-authored
-  content publicly.
+  safe. A new hit is an unreviewed HTML sink, not backlog, and `/p/[slug]`
+  renders user-authored content publicly.
 
 - **`svelte/require-each-key`** — an unkeyed `{#each}` mismatches component
   state when a list reorders, and this UI has drag-reordering throughout. Nearly

@@ -13,7 +13,6 @@ const ready: ImportTaskReadinessInput = {
 	platformName: 'SvelteJobs',
 	taskSearchUrl: null,
 	platformSearchPageUrl: 'https://sveltejobs.com/jobs',
-	platformLoginPageUrl: null,
 	browserProvider: 'local',
 	serverBrowserProvider: 'local',
 	deviceConnected: false,
@@ -191,8 +190,7 @@ describe('computeImportTaskBlockers', () => {
 
 	it('never blocks a gated platform on a saved login', () => {
 		const gated = {
-			...ready,
-			platformLoginPageUrl: 'https://linkedin.com/login'
+			...ready
 		};
 		expect(keys(gated)).toEqual([]);
 		expect(

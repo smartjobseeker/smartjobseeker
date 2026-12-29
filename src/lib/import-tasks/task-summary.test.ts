@@ -4,8 +4,7 @@ import {
 	runProgress,
 	runResult,
 	scheduleSummary,
-	searchSummary,
-	signInSummary
+	searchSummary
 } from './task-summary.ts';
 
 const browser = { isFeed: false, usesPlace: true };
@@ -68,13 +67,6 @@ it('says how much a run takes', () => {
 	expect(amountSummary({ stop_after_duplicates: 5, skip_first: 10 })).toBe(
 		'Up to 100 jobs · updates jobs you have · stops after 5 in a row · skips the first 10'
 	);
-});
-
-it('says whether anybody has to sign in', () => {
-	const job_platform = { login_page_url: 'https://jobs.example.com/login' };
-	expect(signInSummary({ login_mode: 'none', job_platform })).toBe('Runs without signing in');
-	expect(signInSummary({ login_mode: 'manual', job_platform })).toBe('You sign in, in the browser');
-	expect(signInSummary({ login_mode: 'manual', job_platform: null })).toBe('Not needed');
 });
 
 describe('a run', () => {

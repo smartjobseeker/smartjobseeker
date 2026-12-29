@@ -10,15 +10,18 @@
 	import { faCheck, faXmark } from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import type { SearchFilterValue } from '#lib/job-platforms/search-filters.ts';
+	import type { ComponentProps } from 'svelte';
 	import FilterPicker from './FilterPicker.svelte';
 
 	interface Props {
 		taskId: number;
 		initial: Record<string, SearchFilterValue>;
+		/** The task's site, to say which choices it has no filter for. */
+		site?: ComponentProps<typeof FilterPicker>['site'];
 		onSaved?: (saved: Record<string, SearchFilterValue>) => void;
 	}
 
-	let { taskId, initial, onSaved }: Props = $props();
+	let { taskId, initial, site = null, onSaved }: Props = $props();
 
 	// Deep clone so the picker's mutations don't immediately flip "dirty".
 	// `initial` is a Svelte 5 proxy when passed from a $state'd parent —
@@ -72,7 +75,7 @@
 </script>
 
 <div class="space-y-3">
-	<FilterPicker bind:filters />
+	<FilterPicker bind:filters {site} />
 
 	{#if error}
 		<p class="text-xs text-red-600 dark:text-red-400">{error}</p>

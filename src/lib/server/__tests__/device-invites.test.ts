@@ -83,10 +83,6 @@ vi.mock('#lib/server/notifications.ts', () => ({
 	createNotification: (...a: unknown[]) => mockCreateNotification(...a)
 }));
 
-vi.mock('#lib/server/credential-shares.ts', () => ({
-	revokeOrphanedCredentialShares: vi.fn()
-}));
-
 vi.mock('node:crypto', () => ({
 	randomBytes: vi.fn(() => ({ toString: () => 'deadbeef' }))
 }));

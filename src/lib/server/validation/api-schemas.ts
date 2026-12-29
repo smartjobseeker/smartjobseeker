@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { FEATURED_RESULT_MAX, FEATURED_SUMMARY_MAX } from '#lib/featured-card.ts';
 import { MAX_JOBS_PER_RUN } from '#lib/import-tasks/limits.ts';
-import { LOGIN_MODES } from '#lib/import-tasks/sign-in.ts';
 import { TASK_BROWSER_PROVIDERS } from '#lib/import-tasks/readiness.ts';
 import { MAX_BELOW_ASK_TOLERANCE_PCT } from '#lib/salary/pay-fit.ts';
 import { MAX_CORPUS_PICKS_PER_DAY } from '#lib/server/job/match-preferences.ts';
@@ -249,17 +248,6 @@ export const platformCreateSchema = z.object({
 	loginPageUrl: optionalTrimmedString(2048)
 });
 
-// Platform credentials
-
-// Only the username: the server stopped storing platform passwords and
-// security answers on 2026-11-14 (migration 0111). A client still sending
-// them gets them stripped, never stored.
-export const platformCredentialsSchema = z.object({
-	profileId: z.union([positiveInt(), z.string().regex(/^\d+$/).transform(Number)]),
-	credentialId: z.union([positiveInt(), z.string().regex(/^\d+$/).transform(Number)]).optional(),
-	username: optionalTrimmedString()
-});
-
 // Browser info
 
 export const browserInfoSchema = z.object({
@@ -269,10 +257,6 @@ export const browserInfoSchema = z.object({
 });
 
 // Job search update
-
-const newCredentialSchema = z.object({
-	username: requiredTrimmedString('Username')
-});
 
 const jobsPerRun = z
 	.number()
@@ -316,14 +300,6 @@ export const searchTaskUpdateSchema = z.object({
 				.pipe(z.number().int().min(1, 'skip_first must be at least 1'))
 		])
 		.optional(),
-	new_credential: newCredentialSchema.optional(),
-	/** ID of a `platform_credentials` row (user-wide). Null clears the
-	 *  credential on the task. The endpoint resolves a per-profile
-	 *  `platform_profiles` runtime row from this id. */
-	platform_credential_id: z
-		.union([z.null(), z.number().int(), z.string().regex(/^\d+$/).transform(Number)])
-		.optional(),
-	login_mode: z.enum(LOGIN_MODES).optional(),
 	browser_provider: z.enum(TASK_BROWSER_PROVIDERS).optional().nullable(),
 	sjsbrowser_api_key: z.union([z.null(), z.number().int()]).optional(),
 	keep_minimized: z.boolean().optional(),

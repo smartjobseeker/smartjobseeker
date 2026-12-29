@@ -78,7 +78,7 @@ export async function resolveSite(
 		if (isOwnDraft(row, createdByUserId) && !row.login_page_url && loginPageUrl) {
 			await db
 				.update(job_platforms)
-				.set({ login_page_url: loginPageUrl })
+				.set({ login_page_url: loginPageUrl, sign_in_first: true })
 				.where(ownDraft(id, createdByUserId));
 		}
 		return {
@@ -138,12 +138,17 @@ export async function resolveSite(
 		// lines down stored it, so whether it survived depended on nothing the
 		// user could see.
 		const isOwn = isOwnDraft(existing, createdByUserId);
-		const fill: Partial<{ search_page_url: string; login_page_url: string }> = {};
+		const fill: Partial<{
+			search_page_url: string;
+			login_page_url: string;
+			sign_in_first: boolean;
+		}> = {};
 		if (isOwn && !existing.search_page_url && searchPageUrl) {
 			fill.search_page_url = searchPageUrl;
 		}
 		if (isOwn && !existing.login_page_url && loginPageUrl) {
 			fill.login_page_url = loginPageUrl;
+			fill.sign_in_first = true;
 		}
 		if (Object.keys(fill).length > 0) {
 			await db.update(job_platforms).set(fill).where(ownDraft(existing.id, createdByUserId));
@@ -169,6 +174,8 @@ export async function resolveSite(
 			url: platformUrl,
 			key: `${key}-${Date.now().toString(36)}`, // Ensure unique key
 			login_page_url: loginPageUrl || null,
+			// Somebody who names the page has met it on the way to the jobs.
+			sign_in_first: !!loginPageUrl,
 			// The page the scraper drives the search form on. Setting it here is
 			// what lets a user-added site take keywords at all: with it empty,
 			// configureSearchViaForm has nowhere to type and the task can only

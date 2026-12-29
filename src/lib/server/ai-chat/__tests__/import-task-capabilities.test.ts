@@ -178,7 +178,6 @@ describe('add_import_task', () => {
 			searchFilters: { work_location: ['remote', 'hybrid'], time_posted: 'week' },
 			isActive: false,
 			scheduleIntervalHours: null,
-			loginMode: 'manual',
 			browserProvider: 'tunnel',
 			deviceId: 9
 		});
@@ -197,8 +196,7 @@ describe('add_import_task', () => {
 			searchPlaces: [HAARLEM, GHENT],
 			searchRemoteAnywhere: true,
 			deviceId: null,
-			browserProvider: null,
-			loginMode: 'none'
+			browserProvider: null
 		});
 	});
 
