@@ -8,7 +8,6 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faArrowRight,
-		faBuilding,
 		faCalendar,
 		faClipboardList,
 		faCalendarCheck,
@@ -38,6 +37,7 @@
 	import ActivitySummaryCard from './ActivitySummaryCard.svelte';
 	import OfferCard from './OfferCard.svelte';
 	import JobCard from './JobCard.svelte';
+	import JobHeading from './JobHeading.svelte';
 	import KeyFactsCard from './KeyFactsCard.svelte';
 	import PeopleCard from './PeopleCard.svelte';
 	import { hasOfferContent } from '#lib/application-offer.ts';
@@ -178,18 +178,7 @@
 </div>
 
 <div class="space-y-6 pb-8">
-	<!-- Title -->
-	<div>
-		<h2 class="text-2xl font-bold text-[var(--dash-text)]">
-			{job?.title || 'Untitled Position'}
-		</h2>
-		{#if job?.company}
-			<p class="mt-1 flex items-center gap-1.5 text-base text-[var(--dash-text-secondary)]">
-				<FontAwesomeIcon icon={faBuilding} class="h-3.5 w-3.5 text-[var(--dash-text-muted)]" />
-				{job.company}
-			</p>
-		{/if}
-	</div>
+	<JobHeading {job} />
 
 	<!-- Status and the job it is for, side by side when there is room. Both are
 	     short and each filled under half of a full-width row, and the job used
@@ -432,12 +421,7 @@
 			</div>
 		</Card>
 
-		<JobCard
-			{job}
-			match={data.jobMatch}
-			thinProfile={data.thinProfile}
-			canEditJob={data.canEditJob}
-		/>
+		<JobCard {job} canEditJob={data.canEditJob} />
 	</div>
 
 	<!-- Offer: above everything else it competes with, because a response

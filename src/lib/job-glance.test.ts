@@ -1,37 +1,51 @@
 import { describe, expect, it } from 'vitest';
-import { lacksPosting, linkSite, scoredMatch, skillGlance } from './job-glance.ts';
+import { lacksPosting, linkSite, roleExcerpt, skillGlance } from './job-glance.ts';
 
-describe('scoredMatch', () => {
-	it('keeps a scored match', () => {
-		const match = { score: 82, skip_reason: null };
-		expect(scoredMatch(match)).toBe(match);
-	});
-
-	it('drops one that was filtered out before scoring, and a missing one', () => {
-		expect(scoredMatch({ score: 0, skip_reason: 'filtered_out' })).toBeNull();
-		expect(scoredMatch(undefined)).toBeNull();
-	});
-});
+const ROLE =
+	'As a lead engineer you build the tools our support teams work in every day, from idea to release.';
+const EMPLOYER =
+	'Acme Corp makes accounting software for small hotels and restaurants, in more than 20 countries.';
 
 describe('skillGlance', () => {
-	it('puts the matched skills first and counts them', () => {
-		const glance = skillGlance(['Go', 'Python', 'Helm', 'SQL'], ['SQL', 'Python', 'CSS']);
-		expect(glance.shown.map((s) => s.name)).toEqual(['Python', 'SQL', 'Go', 'Helm']);
-		expect(glance).toMatchObject({ matched: 2, total: 4, more: 0 });
-	});
-
-	it('counts the ones past the limit, matched or not', () => {
-		const glance = skillGlance(['Go', 'Python', 'Helm'], ['Go', 'Python', 'Helm'], 2);
-		expect(glance.shown).toHaveLength(2);
-		expect(glance).toMatchObject({ matched: 3, total: 3, more: 1 });
-	});
-
-	it('names a skill the posting lists twice once', () => {
-		expect(skillGlance(['Go', 'Go'], []).total).toBe(1);
+	it('keeps the order of the posting and counts the ones past the limit', () => {
+		expect(skillGlance(['Go', 'Python', 'Go', 'Helm'], 2)).toEqual({
+			shown: ['Go', 'Python'],
+			more: 1
+		});
 	});
 
 	it('reads a job without skills as none', () => {
-		expect(skillGlance(null, null)).toEqual({ shown: [], more: 0, matched: 0, total: 0 });
+		expect(skillGlance(null)).toEqual({ shown: [], more: 0 });
+	});
+});
+
+describe('roleExcerpt', () => {
+	it('starts at the first full sentences, past headings, labels and lists', () => {
+		const posting = `# Lead Engineer\nLocation: Remote\n- ${EMPLOYER}\n\n**Your role**\n${ROLE}`;
+		expect(roleExcerpt(posting)).toBe(ROLE);
+	});
+
+	it('passes over what is said about the employer', () => {
+		expect(roleExcerpt(`About us\n${EMPLOYER}\nThe role\n${ROLE}`)).toBe(ROLE);
+		expect(roleExcerpt(`${EMPLOYER}\n${ROLE}`, EMPLOYER)).toBe(ROLE);
+	});
+
+	it('falls back to the employer only when the card does not show it already', () => {
+		expect(roleExcerpt(`About us\n${EMPLOYER}`)).toBe(EMPLOYER);
+		expect(roleExcerpt(`About us\n${EMPLOYER}`, EMPLOYER)).toBeNull();
+	});
+
+	it('skips half a sentence', () => {
+		expect(roleExcerpt(`and ${ROLE}\n${ROLE}`)).toBe(ROLE);
+	});
+
+	it('stops after about a paragraph', () => {
+		expect(roleExcerpt(Array(10).fill(ROLE).join('\n'))!.length).toBeLessThan(330);
+	});
+
+	it('is null for a posting without prose, or without text', () => {
+		expect(roleExcerpt('Senior Engineer\n- Go\n- Python')).toBeNull();
+		expect(roleExcerpt(null)).toBeNull();
 	});
 });
 
