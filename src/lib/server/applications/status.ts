@@ -354,8 +354,13 @@ export async function writeApplicationStatus(
 	// timezone and can land a day either side of the one meant.
 	const appliedDateSet = !existing.application_sent_date && saysSent(after) ? today() : null;
 
+	// Only for a move to it: a note on one that was at Preparing, or that has no
+	// stage at all, says nothing about the day.
 	const notSentAfterAll =
-		opts.clearAppliedDate && after.status === 'applying' && !saysSent(after)
+		opts.clearAppliedDate &&
+		after.status === 'applying' &&
+		after.step === 'Preparing' &&
+		before.step !== 'Preparing'
 			? existing.application_sent_date
 			: null;
 

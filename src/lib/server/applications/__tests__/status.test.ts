@@ -335,6 +335,24 @@ describe('writeApplicationStatus', () => {
 		expect(written()).not.toHaveProperty('application_sent_date');
 	});
 
+	it('keeps the date when only a note is added, sent by its stage or not', async () => {
+		moveTextsSent.mockClear();
+		for (const step of ['Preparing', null]) {
+			updates.length = 0;
+			applicationRow = { ...applicationRow, status: 'applying', status_step: step };
+			const note = move({ status: 'applying', step, rounds: [], description: 'Called them' });
+			await writeApplicationStatus(APP, PROFILE, note, { clearAppliedDate: true });
+			expect(written()).not.toHaveProperty('application_sent_date');
+		}
+		expect(moveTextsSent).not.toHaveBeenCalled();
+
+		// Without a stage, saying it was not sent still takes the date back.
+		updates.length = 0;
+		const unsent = move({ status: 'applying', step: 'Preparing', rounds: [] });
+		await writeApplicationStatus(APP, PROFILE, unsent, { clearAppliedDate: true });
+		expect(written()?.application_sent_date).toBeNull();
+	});
+
 	it('does not date an application that ended before it went out', async () => {
 		// The date is the only thing telling "closed before I applied" from
 		// "closed after", so filling it in here would erase the difference.
