@@ -175,8 +175,8 @@ describe('deleteVersion', () => {
 	it('keeps a version anonymous that was so only through it', async () => {
 		const anonymity = (child: boolean) =>
 			new Map([
-				[8, { slug: 'child', anonymous: child }],
-				[9, { slug: 'other', anonymous: false }]
+				[8, { slug: 'child', anonymous: child, hidden: [] }],
+				[9, { slug: 'other', anonymous: false, hidden: [] }]
 			]);
 		mockAnonymity
 			.mockImplementationOnce(async () => {
@@ -192,6 +192,36 @@ describe('deleteVersion', () => {
 
 		const changed = writes.filter((w) => w.op === 'update' && w.table === 'profile_versions');
 		expect(changed.map((w) => w.values)).toEqual([{ toggles: ['nationality', 'anonymous'] }]);
+	});
+
+	it('keeps hidden what a version hid only through it', async () => {
+		const names = (hidden: string[]) => ({ slug: null, anonymous: false, hidden });
+		mockAnonymity
+			.mockResolvedValueOnce(
+				new Map([
+					[7, names(['hide:phone', 'hide:email', 'remote-without-place'])],
+					[8, names(['hide:email', 'hide:phone', 'remote-without-place'])],
+					[9, names(['hide:phone'])]
+				])
+			)
+			// Without the base, a nationality it printed is not printed any more either.
+			.mockResolvedValueOnce(
+				new Map([
+					[8, names(['hide:email', 'nationality'])],
+					[9, names(['hide:phone'])]
+				])
+			);
+		mockFindFirst
+			.mockResolvedValueOnce(frontend)
+			.mockResolvedValueOnce({ toggles: ['hide:email'] });
+
+		await deleteVersion(1, 7);
+
+		// The one that hides it by itself is left as it was.
+		const changed = writes.filter((w) => w.op === 'update' && w.table === 'profile_versions');
+		expect(changed.map((w) => w.values)).toEqual([
+			{ toggles: ['hide:email', 'hide:phone', 'remote-without-place'] }
+		]);
 	});
 
 	it('unpublishes it, unlinks it, and retires its slug into the version named', async () => {
