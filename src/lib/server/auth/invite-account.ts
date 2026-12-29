@@ -102,7 +102,7 @@ export async function createOrLinkAccount(params: {
 		throw new Error('Failed to create account');
 	}
 
-	await db
+	const updated = await db
 		.update(users)
 		.set({
 			is_approved: flags?.is_approved ?? false,
@@ -110,9 +110,12 @@ export async function createOrLinkAccount(params: {
 			is_admin: flags?.is_admin ?? false,
 			...(mailboxProven ? { emailVerified: true } : {})
 		})
-		.where(eq(users.id, result.user.id));
+		.where(eq(users.id, result.user.id))
+		.returning({ id: users.id });
 
-	if (mailboxProven) await countDomain(email);
+	// better-auth answers a signup for a taken address with a made-up user, which
+	// matches no row: a second submit of the same invite. Count the address once.
+	if (mailboxProven && updated.length > 0) await countDomain(email);
 	return { userId: result.user.id };
 }
 

@@ -87,6 +87,8 @@ describe('a new account from a device invite', () => {
 		expect(mockCreate).toHaveBeenCalledWith(
 			expect.objectContaining({ flags: { is_approved: true } })
 		);
+		// The address was typed here, so its own link confirms it.
+		expect(mockCreate.mock.calls[0][0]).not.toHaveProperty('mailboxProven');
 		expect(mockShare).toHaveBeenCalledWith(expect.objectContaining({ apiKeyId: 3 }), 'new-user');
 		expect(putBack).not.toHaveBeenCalled();
 	});

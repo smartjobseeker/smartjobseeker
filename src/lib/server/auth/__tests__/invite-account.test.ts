@@ -11,7 +11,8 @@ const mocks = vi.hoisted(() => ({
 	set: vi.fn(),
 	signUpEmail: vi.fn(),
 	mailHeldAtSignup: undefined as boolean | undefined,
-	countInvitedAddress: vi.fn()
+	countInvitedAddress: vi.fn(),
+	updatedRows: [{ id: 'u1' }] as { id: string }[]
 }));
 
 vi.mock('#lib/server/db/index.ts', () => {
@@ -22,7 +23,8 @@ vi.mock('#lib/server/db/index.ts', () => {
 		update: () => ({
 			set: (values: Record<string, unknown>) => {
 				mocks.set(values);
-				return { where: async () => undefined };
+				const done = Promise.resolve(undefined);
+				return { where: () => Object.assign(done, { returning: async () => mocks.updatedRows }) };
 			}
 		})
 	};
@@ -56,6 +58,7 @@ beforeEach(() => {
 	mocks.signUpEmail.mockReset().mockResolvedValue({ user: { id: 'u1' } });
 	mocks.mailHeldAtSignup = undefined;
 	mocks.countInvitedAddress.mockReset().mockResolvedValue(undefined);
+	mocks.updatedRows = [{ id: 'u1' }];
 });
 
 describe('an address the invite was mailed to', () => {
@@ -71,6 +74,12 @@ describe('an address the invite was mailed to', () => {
 		await createOrLinkAccount({ ...invite, mailboxProven: true, flags: { is_approved: true } });
 		expect(mocks.countInvitedAddress).toHaveBeenCalledWith('alex@acme.io');
 		expect(written()).toMatchObject({ is_approved: true });
+	});
+
+	it('is not counted again by a second submit, which makes no account', async () => {
+		mocks.updatedRows = [];
+		await createOrLinkAccount({ ...invite, mailboxProven: true });
+		expect(mocks.countInvitedAddress).not.toHaveBeenCalled();
 	});
 
 	it('still makes the account when the count fails', async () => {
@@ -97,7 +106,7 @@ describe('an address the invite was mailed to', () => {
 });
 
 describe('an address somebody typed', () => {
-	it('stays unconfirmed, gets the mail to confirm it, and is counted when it is', async () => {
+	it('stays unconfirmed and gets the mail to confirm it; its link does the counting', async () => {
 		await createOrLinkAccount({ ...invite, flags: { is_approved: true } });
 		expect(mocks.mailHeldAtSignup).toBe(false);
 		expect(written()).not.toHaveProperty('emailVerified');
