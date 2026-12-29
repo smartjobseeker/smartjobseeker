@@ -208,36 +208,47 @@
 					<button
 						type="button"
 						onclick={() => openStatusPicker()}
-						class="group relative flex flex-col items-center justify-center rounded-t-lg px-14 pt-6 pb-3 text-center"
+						class="group relative flex flex-col items-center justify-center rounded-t-lg px-4 pt-6 pb-3 text-center"
 					>
-						<div class="min-w-0 space-y-1.5">
+						<div class="min-w-0 space-y-2">
 							<p
-								class="text-lg font-semibold tracking-wide uppercase {getStatusDotColor(
+								class="px-10 text-lg font-semibold tracking-wide uppercase {getStatusDotColor(
 									app.status
 								)}"
 							>
 								{getStatusLabel(app.status)}
 							</p>
-							{#if stage}
-								<p class="text-sm text-[var(--dash-text-secondary)] italic">{stage}</p>
-							{/if}
-							{#if next}
-								{@const scheduled = !!next.date}
-								<p
-									class="flex items-center justify-center gap-1.5 text-sm font-medium {next.waiting
-										? 'text-[var(--dash-text-muted)]'
-										: scheduled
-											? 'text-[var(--dash-success)]'
-											: 'text-[var(--dash-primary)]'}"
+							<!-- One line while there is room for it, so the two read as one. -->
+							{#if stage || next}
+								<div
+									class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm font-medium"
 								>
-									{#key next.label}
-										<FontAwesomeIcon
-											icon={next.waiting ? faClock : scheduled ? faCalendarCheck : faHandPointRight}
-											class="h-3.5 w-3.5"
-										/>
-									{/key}
-									{describeNextStep(next, data.timeFormat)}
-								</p>
+									{#if stage}
+										<p class="text-[var(--dash-text-secondary)]">{stage}</p>
+									{/if}
+									{#if next}
+										{@const scheduled = !!next.date}
+										<p
+											class="flex items-center justify-center gap-1.5 {next.waiting
+												? 'text-[var(--dash-text-muted)]'
+												: scheduled
+													? 'text-[var(--dash-success)]'
+													: 'text-[var(--dash-primary)]'}"
+										>
+											{#key next.label}
+												<FontAwesomeIcon
+													icon={next.waiting
+														? faClock
+														: scheduled
+															? faCalendarCheck
+															: faHandPointRight}
+													class="h-3.5 w-3.5"
+												/>
+											{/key}
+											{describeNextStep(next, data.timeFormat)}
+										</p>
+									{/if}
+								</div>
 							{/if}
 						</div>
 						<span
