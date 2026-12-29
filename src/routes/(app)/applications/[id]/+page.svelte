@@ -187,8 +187,8 @@
 	     would be a half-width card holding one line. -->
 	<div class="grid grid-cols-1 gap-6 {job ? 'md:grid-cols-2' : ''}">
 		<!-- Status Widget (top of page) -->
-		<!-- Usually the shorter of the two, so its parts spread over the height the
-		     job card gives the row, and snoozing sits in a footer level with the
+		<!-- Usually the shorter of the two, so its indicator grows to the height
+		     the job card gives the row, and snoozing sits in a footer level with the
 		     job card's. -->
 		<Card padding="lg" class="flex flex-col">
 			<div class="mb-5 flex items-center gap-2">
@@ -198,60 +198,68 @@
 				</h2>
 			</div>
 
-			<div class="flex grow flex-col justify-between gap-6">
-				<button
-					type="button"
-					onclick={() => openStatusPicker()}
-					class="flex w-full items-center gap-5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] p-5 text-left transition-colors hover:border-[var(--dash-primary)]"
+			<div class="flex grow flex-col gap-6">
+				<!-- One indicator in two equal halves: the status in words, which opens
+				     the editor, and the same drawn as a track. It takes the height the
+				     job card leaves over. -->
+				<div
+					class="grid grow grid-rows-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] transition-colors has-[>button:hover]:border-[var(--dash-primary)]"
 				>
-					<div class="min-w-0 flex-1 space-y-1.5">
-						<p
-							class="text-sm font-semibold tracking-wide uppercase {getStatusDotColor(app.status)}"
-						>
-							{getStatusLabel(app.status)}
-						</p>
-						{#if stage}
-							<p class="text-sm text-[var(--dash-text-secondary)] italic">{stage}</p>
-						{/if}
-						{#if next}
-							{@const scheduled = !!next.date}
-							<p
-								class="flex items-center gap-1.5 text-sm font-medium {next.waiting
-									? 'text-[var(--dash-text-muted)]'
-									: scheduled
-										? 'text-[var(--dash-success)]'
-										: 'text-[var(--dash-primary)]'}"
-							>
-								{#key next.label}
-									<FontAwesomeIcon
-										icon={next.waiting ? faClock : scheduled ? faCalendarCheck : faHandPointRight}
-										class="h-3.5 w-3.5"
-									/>
-								{/key}
-								{describeNextStep(next, data.timeFormat)}
-							</p>
-						{/if}
-					</div>
-					<span
-						class="inline-flex flex-shrink-0 items-center gap-1.5 text-xs text-[var(--dash-text-muted)]"
+					<button
+						type="button"
+						onclick={() => openStatusPicker()}
+						class="group relative flex flex-col items-center justify-center rounded-t-lg px-14 pt-6 pb-3 text-center"
 					>
-						<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
-						Edit
-					</span>
-				</button>
+						<div class="min-w-0 space-y-1.5">
+							<p
+								class="text-lg font-semibold tracking-wide uppercase {getStatusDotColor(
+									app.status
+								)}"
+							>
+								{getStatusLabel(app.status)}
+							</p>
+							{#if stage}
+								<p class="text-sm text-[var(--dash-text-secondary)] italic">{stage}</p>
+							{/if}
+							{#if next}
+								{@const scheduled = !!next.date}
+								<p
+									class="flex items-center justify-center gap-1.5 text-sm font-medium {next.waiting
+										? 'text-[var(--dash-text-muted)]'
+										: scheduled
+											? 'text-[var(--dash-success)]'
+											: 'text-[var(--dash-primary)]'}"
+								>
+									{#key next.label}
+										<FontAwesomeIcon
+											icon={next.waiting ? faClock : scheduled ? faCalendarCheck : faHandPointRight}
+											class="h-3.5 w-3.5"
+										/>
+									{/key}
+									{describeNextStep(next, data.timeFormat)}
+								</p>
+							{/if}
+						</div>
+						<span
+							class="absolute top-3 right-3 inline-flex items-center gap-1.5 text-xs text-[var(--dash-text-muted)] transition-colors group-hover:text-[var(--dash-primary)]"
+						>
+							<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
+							Edit
+						</span>
+					</button>
 
-				<!-- Where it stands, drawn: applied, each round, the offer. Centred in
-				     the room left, also where no quick update follows it. -->
-				<div class="my-auto">
-					<StatusTrack
-						status={app.status}
-						step={app.status_step}
-						{rounds}
-						{sent}
-						today={data.today}
-						timeFormat={data.timeFormat}
-						onaddround={() => openStatusPicker(true)}
-					/>
+					<!-- Where it stands, drawn: applied, each round, the offer. -->
+					<div class="flex min-w-0 flex-col justify-center px-3 pt-3 pb-6">
+						<StatusTrack
+							status={app.status}
+							step={app.status_step}
+							{rounds}
+							{sent}
+							today={data.today}
+							timeFormat={data.timeFormat}
+							onaddround={() => openStatusPicker(true)}
+						/>
+					</div>
 				</div>
 
 				<!-- Quick update: one-tap transitions for the current phase -->
