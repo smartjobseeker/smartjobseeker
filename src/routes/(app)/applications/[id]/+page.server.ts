@@ -1,9 +1,9 @@
-import type { Actions } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
 import { pruneUnlinkedPeople } from '#lib/server/applications/people.ts';
-import { application_records, applications } from '#lib/server/db/schema.ts';
+import { application_records, applications, job_matches } from '#lib/server/db/schema.ts';
 import {
 	applicationStatusError,
 	entryStage,
@@ -21,6 +21,9 @@ import { snoozeError } from '#lib/application-snooze.ts';
 import { clampRecordTitle, deriveRecordTitle, today } from '#lib/application-records.ts';
 import { deriveRecordMetadata } from '#lib/server/ai-chat/record-derivation.ts';
 import { summarizeApplication } from '#lib/server/ai-chat/application-summary.ts';
+import { isStaffViewer } from '#lib/server/auth/guards.ts';
+import { canEditJobContent } from '#lib/server/jobs/edit-job.ts';
+import { isThinProfile } from '#lib/server/profile/thin-profile.ts';
 import { getSelectedProfileId } from '../../profile/utils';
 
 /**
@@ -60,6 +63,29 @@ async function addNoteEntry(
 	});
 	await summarizeApplication(app.id, profileId);
 }
+
+/** What the job card says beyond the job itself: how it fits, and whether its text can be added. */
+export const load: PageServerLoad = async ({ parent, locals }) => {
+	const { application, profileId } = await parent();
+	const job = application.job;
+	if (!job) return { jobMatch: null, thinProfile: false, canEditJob: false };
+
+	const [jobMatch, thinProfile, canEditJob] = await Promise.all([
+		db.query.job_matches.findFirst({
+			where: and(eq(job_matches.job_id, job.id), eq(job_matches.profile_id, profileId)),
+			columns: {
+				score: true,
+				skip_reason: true,
+				matched_skills: true,
+				requirement_misses: true
+			}
+		}),
+		isThinProfile(profileId),
+		canEditJobContent(job.id, profileId, job.created_manually, isStaffViewer(locals))
+	]);
+
+	return { jobMatch: jobMatch ?? null, thinProfile, canEditJob };
+};
 
 export const actions: Actions = {
 	updateStatus: async ({ request, locals, cookies, params }) => {

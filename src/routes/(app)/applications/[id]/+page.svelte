@@ -1,5 +1,4 @@
 <script lang="ts">
-	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import type { ActionData, PageData } from './$types';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
@@ -12,21 +11,15 @@
 		faBuilding,
 		faCalendar,
 		faClipboardList,
-		faExternalLinkAlt,
 		faCalendarCheck,
 		faClock,
-		faGlobe,
 		faHandPointRight,
-		faMapMarkerAlt,
 		faMugHot,
 		faPencil,
-		faPlay,
-		faMoneyBillWave,
-		faUser
+		faPlay
 	} from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../components/Card.svelte';
 	import DeleteApplication from './DeleteApplication.svelte';
-	import CategoryPill from '#lib/components/CategoryPill.svelte';
 	import {
 		canEndUnsent,
 		describeNextStep,
@@ -44,6 +37,7 @@
 	import StatusTrack from './StatusTrack.svelte';
 	import ActivitySummaryCard from './ActivitySummaryCard.svelte';
 	import OfferCard from './OfferCard.svelte';
+	import JobCard from './JobCard.svelte';
 	import KeyFactsCard from './KeyFactsCard.svelte';
 	import PeopleCard from './PeopleCard.svelte';
 	import { hasOfferContent } from '#lib/application-offer.ts';
@@ -53,7 +47,6 @@
 		snoozePresets,
 		snoozeUntil
 	} from '#lib/application-snooze.ts';
-	import { formatSalaryRange, jobRecruiter, timeAgo } from '#lib/format.ts';
 	import { formatDate as fmtDate } from '#lib/format-date.ts';
 	import { portalToBody } from '#lib/actions/portal.ts';
 	// The first use of Kit's typed route resolution in this codebase. Every other
@@ -65,7 +58,6 @@
 
 	let app = $derived(data.application);
 	let job = $derived(app.job);
-	let recruiter = $derived(job ? jobRecruiter(job) : null);
 
 	// Status widget
 	let statusPickerOpen = $state(false);
@@ -440,137 +432,12 @@
 			</div>
 		</Card>
 
-		<!-- Job Details. A column whose details grow, so the footer stays at the
-		     bottom when the row stretches this card to the status card's height. -->
-		<Card padding="lg" class="flex flex-col">
-			{#if job}
-				<!-- Tags -->
-				{#if job.job_types || job.work_location || job.experience_levels}
-					<div class="mb-3 flex flex-wrap gap-2">
-						{#if job.job_types && Array.isArray(job.job_types)}
-							{#each job.job_types as type, i (i)}
-								<CategoryPill category="job_type" value={type} />
-							{/each}
-						{/if}
-						{#if job.work_location && Array.isArray(job.work_location)}
-							{#each job.work_location as loc, i (i)}
-								<CategoryPill category="work_location" value={loc} />
-							{/each}
-						{/if}
-						{#if job.experience_levels && Array.isArray(job.experience_levels)}
-							{#each job.experience_levels as level, i (i)}
-								<CategoryPill category="experience_level" value={level} />
-							{/each}
-						{/if}
-					</div>
-				{/if}
-
-				<!-- Details -->
-				<div class="flex grow flex-col gap-2 text-sm">
-					{#if job.company}
-						<div class="flex items-center gap-1.5">
-							<FontAwesomeIcon
-								icon={faBuilding}
-								class="h-3.5 w-3.5 text-[var(--dash-text-muted)]"
-							/>
-							<span class="text-[var(--dash-text-muted)]">Company</span>
-							<span class="text-[var(--dash-text)]">{job.company}</span>
-						</div>
-					{/if}
-					{#if recruiter}
-						<div class="flex items-center gap-1.5">
-							<FontAwesomeIcon icon={faUser} class="h-3.5 w-3.5 text-[var(--dash-text-muted)]" />
-							<span class="text-[var(--dash-text-muted)]">Recruiter</span>
-							<span class="text-[var(--dash-text)]">{recruiter}</span>
-						</div>
-					{/if}
-					{#if job.office_location}
-						<div class="flex items-center gap-1.5">
-							<FontAwesomeIcon
-								icon={faMapMarkerAlt}
-								class="h-3.5 w-3.5 text-[var(--dash-text-muted)]"
-							/>
-							<span class="text-[var(--dash-text-muted)]">Location</span>
-							<span class="text-[var(--dash-text)]">{job.office_location}</span>
-						</div>
-					{/if}
-					{#if job.salary_min || job.salary_max}
-						<div class="flex items-center gap-1.5">
-							<FontAwesomeIcon
-								icon={faMoneyBillWave}
-								class="h-3.5 w-3.5 text-[var(--dash-text-muted)]"
-							/>
-							<span class="text-[var(--dash-text-muted)]">Salary</span>
-							<span class="text-[var(--dash-text)]">
-								{formatSalaryRange(
-									job.salary_min,
-									job.salary_max,
-									job.salary_currency,
-									job.salary_period
-								)}
-							</span>
-						</div>
-					{/if}
-					<div class="flex items-center gap-1.5">
-						<FontAwesomeIcon icon={faCalendar} class="h-3.5 w-3.5 text-[var(--dash-text-muted)]" />
-						<span class="text-[var(--dash-text-muted)]">Posted</span>
-						<span class="text-[var(--dash-text)]">
-							{timeAgo(job.date_posted || job.date_created)}
-						</span>
-						<span class="text-[var(--dash-text-muted)]/50">
-							{formatDate(job.date_posted || job.date_created)}
-						</span>
-					</div>
-					{#if job.job_platform}
-						<div class="flex items-center gap-1.5">
-							<FontAwesomeIcon icon={faGlobe} class="h-3.5 w-3.5 text-[var(--dash-text-muted)]" />
-							<span class="text-[var(--dash-text-muted)]">Platform</span>
-							<span class="text-[var(--dash-text)]">{job.job_platform.name}</span>
-						</div>
-					{:else if job.created_manually}
-						<div class="flex items-center gap-1.5">
-							<FontAwesomeIcon icon={faGlobe} class="h-3.5 w-3.5 text-[var(--dash-text-muted)]" />
-							<span class="text-[var(--dash-text-muted)]">Source</span>
-							<span class="text-[var(--dash-text)]">Added manually</span>
-						</div>
-					{/if}
-					{#if job.source_url}
-						<div class="flex items-center gap-1.5">
-							<FontAwesomeIcon
-								icon={faExternalLinkAlt}
-								class="h-3.5 w-3.5 text-[var(--dash-text-muted)]"
-							/>
-							<span class="text-[var(--dash-text-muted)]">Source</span>
-							<ExternalLink
-								href={job.source_url}
-								target="_blank"
-								rel="noopener"
-								class="truncate text-[var(--dash-primary)] transition-colors hover:text-[var(--dash-primary-hover)]"
-							>
-								{job.source_url.replace(/^https?:\/\/(?:www\.)?/, '')}
-							</ExternalLink>
-						</div>
-					{/if}
-				</div>
-
-				<!-- View Job link (footer) -->
-				{#if job.id}
-					<div
-						class="-mx-6 mt-4 -mb-6 flex items-center border-t border-[var(--dash-border)] px-6 py-3"
-					>
-						<a
-							href={resolve('/(app)/jobs/[id]', { id: String(job.id) })}
-							class="inline-flex items-center gap-1.5 text-xs text-[var(--dash-primary)] hover:underline"
-						>
-							View Job Details
-							<FontAwesomeIcon icon={faArrowRight} class="h-3 w-3" />
-						</a>
-					</div>
-				{/if}
-			{:else}
-				<p class="text-sm text-[var(--dash-text-muted)]">No job linked to this application.</p>
-			{/if}
-		</Card>
+		<JobCard
+			{job}
+			match={data.jobMatch}
+			thinProfile={data.thinProfile}
+			canEditJob={data.canEditJob}
+		/>
 	</div>
 
 	<!-- Offer: above everything else it competes with, because a response
