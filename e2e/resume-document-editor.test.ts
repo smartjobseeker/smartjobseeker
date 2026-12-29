@@ -19,7 +19,6 @@ import { commitPickedVersion, loginViaUI, useBrowser } from './browser';
 import type { Page } from 'patchright';
 
 const APP_ID = 16;
-const HIDDEN_ROLE = 'Its role is hidden';
 
 /** What can be clicked, by what a click on it does. */
 const toHide = (page: Page, tag = '') =>
@@ -105,10 +104,12 @@ describe('changing the document for this job', () => {
 		await byKey(b.page, role, false).waitFor({ state: 'visible' });
 
 		await b.page.locator(`[data-off] [data-switch="${moved}"]`).hover();
-		await b.page.getByText(HIDDEN_ROLE).waitFor({ state: 'visible' });
+		await b.page.getByText('Shows its role too').waitFor({ state: 'visible' });
 
-		await byKey(b.page, role, false).click();
+		// What is in a hidden role brings the role back with it.
+		await byKey(b.page, moved, false).click();
 		await byKey(b.page, role, true).waitFor({ state: 'visible' });
+		await byKey(b.page, moved, true).waitFor({ state: 'visible' });
 	});
 
 	// A run never reaches a skill the job doesn't require, and hiding one used to

@@ -117,6 +117,8 @@
 		}
 		return map;
 	});
+	/** Whether it prints: what is in a hidden role or group doesn't, whatever its own state. */
+	const prints = (target: Target) => target.on && target.parent?.on !== false;
 	const targetOf = (entityType: string, row: object): Target | undefined => {
 		const id = rowId(row);
 		return id === undefined ? undefined : targets.get(keyOf(entityType, id));
@@ -158,8 +160,8 @@
 				'data-pending': pending === key ? '' : undefined,
 				role: 'button',
 				tabindex: 0,
-				'aria-pressed': target.on,
-				'aria-label': `${target.on ? 'Hide' : 'Show'} ${target.label}`
+				'aria-pressed': prints(target),
+				'aria-label': `${prints(target) ? 'Hide' : 'Show'} ${target.label}`
 			};
 		},
 		group: (entityType, row) => (targetOf(entityType, row)?.on === false ? OFF : {}),
@@ -286,7 +288,14 @@
 	let failed = $state('');
 	let stateForm = $state<HTMLFormElement>();
 	let wordForm = $state<HTMLFormElement>();
-	let sent = $state({ entityType: '', entityId: '', on: '', wordId: '' });
+	let sent = $state({
+		entityType: '',
+		entityId: '',
+		on: '',
+		withinType: '',
+		withinId: '',
+		wordId: ''
+	});
 
 	async function flip(key: string) {
 		const target = targets.get(key);
@@ -295,15 +304,21 @@
 		failed = '';
 		// Kept under the pointer, where it then says how to undo it.
 		if (tip?.held || (target.on && !showLeftOut)) tip = null;
+		// In a role or group that is hidden, a click shows that along with it.
+		const hidden = target.parent?.on === false ? target.parent : null;
+		// Of itself it is shown already, or it is a word, which has no such state.
+		const alone = hidden && target.on;
 		const at = key.lastIndexOf(':');
 		sent = {
-			entityType: key.slice(0, at),
-			entityId: key.slice(at + 1),
-			on: target.on ? '0' : '1',
+			entityType: alone ? (hidden.entityType as string) : key.slice(0, at),
+			entityId: alone ? String(hidden.entityId) : key.slice(at + 1),
+			on: prints(target) ? '0' : '1',
+			withinType: hidden && !alone ? (hidden.entityType as string) : '',
+			withinId: hidden && !alone ? String(hidden.entityId) : '',
 			wordId: String(target.word?.id ?? '')
 		};
 		await tick();
-		(target.word ? wordForm : stateForm)?.requestSubmit();
+		(target.word && !hidden ? wordForm : stateForm)?.requestSubmit();
 	}
 	const saving = () => {
 		return async ({
@@ -414,6 +429,8 @@
 		<input type="hidden" name="doc_type" value={docType} />
 		<input type="hidden" name="base_slug" value={baseSlug} />
 		<input type="hidden" name="on" value={sent.on} />
+		<input type="hidden" name="within_type" value={sent.withinType} />
+		<input type="hidden" name="within_id" value={sent.withinId} />
 	</form>
 	<form hidden method="POST" action="?/removeSkillWord" bind:this={wordForm} use:enhance={saving}>
 		<input type="hidden" name="word_id" value={sent.wordId} />
@@ -440,7 +457,7 @@
 				: 'pointer-events-none'}"
 		>
 			{#snippet what(target: Target)}
-				{target.on ? 'Hide' : 'Show'}{target.noun ? ` this ${target.noun}` : ''}
+				{prints(target) ? 'Hide' : 'Show'}{target.noun ? ` this ${target.noun}` : ''}
 			{/snippet}
 			{#if tip.held}
 				{@const key = tip.key}
@@ -454,12 +471,13 @@
 			{:else}
 				<span class="font-medium">{@render what(tipTarget)}</span>
 			{/if}
-			{#if tipTarget.reason}
+			<!-- Why it is shown is no answer while its role keeps it off the page. -->
+			{#if tipTarget.reason && prints(tipTarget) === tipTarget.on}
 				<span class="block text-[var(--dash-text-secondary)]">{tipTarget.reason}</span>
 			{/if}
 			{#if tipTarget.parent && !tipTarget.parent.on}
 				<span class="block text-[var(--dash-text-secondary)]">
-					{tipTarget.parent.section === 'skills' ? 'Its group' : 'Its role'} is hidden
+					Shows its {tipTarget.parent.section === 'skills' ? 'group' : 'role'} too
 				</span>
 			{/if}
 		</div>

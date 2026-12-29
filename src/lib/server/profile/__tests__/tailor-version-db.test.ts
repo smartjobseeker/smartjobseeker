@@ -644,6 +644,25 @@ describe('setItemStateForApplication', () => {
 		expect(inserts[0].values).toMatchObject({ action: 'include', source: 'user' });
 	});
 
+	it('shows the hidden role an item is in along with it', async () => {
+		const within = { entityType: OVERRIDE_ENTITIES.workExperience, entityId: 1 };
+		await toggle({ entityId: 11, on: true, within });
+
+		expect(inserts).toHaveLength(1);
+		expect(inserts[0].values).toMatchObject([
+			{ entity_type: OVERRIDE_ENTITIES.workExperience, entity_id: 1, action: 'include' },
+			{ entity_type: OVERRIDE_ENTITIES.achievement, entity_id: 11, action: 'include' }
+		]);
+
+		// Hiding an item says nothing about its role.
+		await toggle({ entityId: 11, on: false, within });
+		expect(inserts[1].values).toMatchObject({ entity_id: 11, action: 'exclude' });
+
+		await expect(toggle({ within: { ...within, entityId: 999 } })).rejects.toThrow(
+			'Item not found'
+		);
+	});
+
 	// A hand toggle replaces whatever the run decided, ordering included: the
 	// sort a relevance pass chose is not a statement the applicant made.
 	it('overwrites a previous decision about the same item, clearing its order', async () => {

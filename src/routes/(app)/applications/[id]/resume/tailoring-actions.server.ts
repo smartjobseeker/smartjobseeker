@@ -235,6 +235,11 @@ export const tailoringActions = {
 		const docType = (formData.get('doc_type') as string) === 'cv' ? 'cv' : 'resume';
 		const baseSlug = ((formData.get('base_slug') as string) || '').trim();
 		const on = (formData.get('on') as string) === '1';
+		const withinType = (formData.get('within_type') as string) || '';
+		const withinId = parseInt((formData.get('within_id') as string) || '');
+		if (withinType && (!isOverrideEntity(withinType) || isNaN(withinId))) {
+			return fail(400, { error: 'Invalid item' });
+		}
 
 		try {
 			const result = await setItemStateForApplication({
@@ -243,7 +248,8 @@ export const tailoringActions = {
 				baseSlug,
 				entityType,
 				entityId,
-				on
+				on,
+				within: withinType ? { entityType: withinType, entityId: withinId } : null
 			});
 			refreshPdfs(profileId, appId, result.versionSlug);
 

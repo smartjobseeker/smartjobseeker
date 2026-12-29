@@ -94,8 +94,11 @@ export async function setItemStateForApplication(opts: {
 	entityType: string;
 	entityId: number;
 	on: boolean;
+	/** The hidden role or group it is in, shown along with it: it can't print without. */
+	within?: { entityType: string; entityId: number } | null;
 }): Promise<{ versionSlug: string; created: boolean }> {
 	const { profileId, applicationId, baseSlug, entityType, entityId, on } = opts;
+	const within = on ? (opts.within ?? null) : null;
 
 	// A wording is the one entity here that is not reachable from the profile
 	// tree below, so it is checked on its own. Picks made from the version page
@@ -114,6 +117,9 @@ export async function setItemStateForApplication(opts: {
 		entityType !== OVERRIDE_ENTITIES.fieldVariant &&
 		!profileHoldsItem(profile, entityType, entityId)
 	) {
+		throw new Error('Item not found');
+	}
+	if (within && !profileHoldsItem(profile, within.entityType, within.entityId)) {
 		throw new Error('Item not found');
 	}
 
@@ -145,18 +151,20 @@ export async function setItemStateForApplication(opts: {
 	const now = new Date();
 	const action = on ? 'include' : 'exclude';
 	const reason = on ? 'you chose to show this' : 'you chose to hide this';
+	const row = (type: string, id: number) => ({
+		version_id: versionId,
+		entity_type: type,
+		entity_id: id,
+		action,
+		reason,
+		source: 'user',
+		date_created: now,
+		date_updated: now
+	});
+	const item = row(entityType, entityId);
 	await db
 		.insert(profile_version_overrides)
-		.values({
-			version_id: versionId,
-			entity_type: entityType,
-			entity_id: entityId,
-			action,
-			reason,
-			source: 'user',
-			date_created: now,
-			date_updated: now
-		})
+		.values(within ? [row(within.entityType, within.entityId), item] : item)
 		.onConflictDoUpdate({
 			target: [
 				profile_version_overrides.version_id,

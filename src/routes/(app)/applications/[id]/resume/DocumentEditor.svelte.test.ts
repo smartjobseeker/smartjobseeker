@@ -158,8 +158,29 @@ describe.each([
 			entity_id: '2',
 			doc_type: 'resume',
 			base_slug: 'backend',
-			on: '1'
+			on: '1',
+			within_type: '',
+			within_id: ''
 		});
+	});
+
+	// Its own state changed and the page didn't, since the role stayed hidden.
+	test.each([
+		[
+			'a hidden item, with the role',
+			'Show Held the meetings',
+			'work_experience_achievement:2',
+			'work_experience:9'
+		],
+		['an item shown of itself, by the role alone', 'Show Built the thing', 'work_experience:9', ':']
+	])('shows %s it is in', async (_, name, item, within) => {
+		const { container } = mount(template, { items: [{ ...ITEMS[0], on: false }, ITEMS[1]] });
+		await fireEvent.click(button(name)!);
+		await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce());
+		const sent = posted(container, '?/setItemState');
+		expect(sent.on).toBe('1');
+		expect(`${sent.entity_type}:${sent.entity_id}`).toBe(item);
+		expect(`${sent.within_type}:${sent.within_id}`).toBe(within);
 	});
 
 	test('takes off a word of this job, which is no skill to hide', async () => {
