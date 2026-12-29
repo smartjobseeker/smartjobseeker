@@ -75,7 +75,7 @@ describe('the status track of an application', () => {
 			)[0][0];
 		const panel = await at('Applied');
 		expect(appliedOn()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-		await panel.getByRole('button', { name: 'Change date' }).click();
+		await panel.getByRole('button', { name: 'Edit' }).click();
 		await panel.getByLabel('The day you applied').fill('2026-01-05');
 		await press(panel, 'Save');
 		await panel.getByText('Applied on Jan 5, 2026').waitFor();
@@ -89,6 +89,7 @@ describe('the status track of an application', () => {
 	it('plans rounds ahead with only a kind, and stays at the first', async () => {
 		let panel = await open(/^Interviews/, 'Add a round');
 		expect(await panel.getByLabel('Date').count()).toBe(0);
+		expect(await panel.getByRole('button', { name: '+ Date, time, who' }).count()).toBe(1);
 		await panel.getByRole('button', { name: 'Intro call' }).click();
 		await press(panel, 'Add round');
 		for (const kind of ['Technical interview', 'Team interview']) {
@@ -138,7 +139,8 @@ describe('the status track of an application', () => {
 
 	it('removes a round only after asking', async () => {
 		const panel = await open(/^Team interview/, 'Team interview');
-		await panel.getByRole('button', { name: 'Remove', exact: true }).click();
+		await panel.getByRole('button', { name: 'Edit' }).click();
+		await panel.getByRole('button', { name: 'Remove round' }).click();
 		expect(stored().rounds).toHaveLength(3);
 		await press(panel, 'Remove');
 		expect(stored().rounds).toHaveLength(2);
@@ -177,10 +179,10 @@ describe('the status track of an application', () => {
 
 	it('changes which ending it was', async () => {
 		const panel = await at('This one is over');
-		await panel.getByRole('button', { name: 'Change result' }).click();
+		await panel.getByRole('button', { name: 'Edit' }).click();
 		await panel.getByRole('button', { name: 'Position closed' }).click();
 		await panel.getByRole('button', { name: 'Save', exact: true }).click();
-		await panel.getByRole('button', { name: 'Change result' }).waitFor();
+		await panel.getByRole('button', { name: 'Edit' }).waitFor();
 		expect(stored()).toMatchObject({ status: 'position_closed' });
 	});
 

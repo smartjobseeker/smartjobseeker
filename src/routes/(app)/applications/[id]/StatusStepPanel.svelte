@@ -14,6 +14,7 @@
 		faClock,
 		faMugHot,
 		faBackwardStep,
+		faPencil,
 		faXmark
 	} from '@fortawesome/free-solid-svg-icons';
 	import {
@@ -151,8 +152,17 @@
 		stepKey === currentStepKey(app, today) ? endingsFrom(app.status, app.status_step ?? null) : []
 	);
 
+	/** Opens every field of this step. */
+	function edit() {
+		kindOpen = detailsOpen = isRound;
+		stageOpen = stepKey === 'offer' || stepKey === 'result';
+		appliedOnOpen = showsAppliedOn;
+	}
+
 	let noteOpen = $state(false);
 	let removing = $state(false);
+	// Not beside an open note on "Applied": its date is saved without one.
+	let canEdit = $derived(!editing && (stepKey !== 'applied' || (showsAppliedOn && !noteOpen)));
 	// A step with nothing open to edit has nothing to save, only things to say of it.
 	let canSave = $derived(editing || (noteOpen && (current || start.index !== -1)));
 	// Off until the page runs: a press before that would post an empty form.
@@ -323,16 +333,28 @@
 				<p class="text-xs text-[var(--dash-text-muted)]">{facts.join(' · ')}</p>
 			{/if}
 		</div>
-		{#if !current || editing || noteOpen}
-			<button
-				type="button"
-				onclick={onclose}
-				class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
-				aria-label="Close"
-			>
-				<FontAwesomeIcon icon={faXmark} class="h-3.5 w-3.5" />
-			</button>
-		{/if}
+		<div class="flex shrink-0 items-center gap-2">
+			{#if canEdit}
+				<button
+					type="button"
+					onclick={edit}
+					class="flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] px-2 py-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:border-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
+				>
+					<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
+					Edit
+				</button>
+			{/if}
+			{#if !current || editing || noteOpen}
+				<button
+					type="button"
+					onclick={onclose}
+					class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)]"
+					aria-label="Close"
+				>
+					<FontAwesomeIcon icon={faXmark} class="h-3.5 w-3.5" />
+				</button>
+			{/if}
+		</div>
 	</div>
 
 	{#if isRound}
@@ -537,34 +559,14 @@
 				</button>
 			{/if}
 			<span class="ml-auto flex flex-wrap items-center gap-3">
-				{#if isRound && !kindOpen}
-					{@render quiet(startKind ? 'Change kind' : 'Choose kind', () => (kindOpen = true))}
-				{/if}
-				{#if isRound && !detailsOpen && !actions.next.some((action) => 'edit' in action)}
-					{@render quiet(
-						start.round.date || start.round.time || start.round.with
-							? 'Change date, time, who'
-							: '+ Date, time, who',
-						() => (detailsOpen = true)
-					)}
-				{/if}
-				{#if current && !stageOpen && (stepKey === 'offer' || stepKey === 'result')}
-					{@render quiet(
-						stepKey === 'offer' ? 'Change stage' : 'Change result',
-						() => (stageOpen = true)
-					)}
-				{/if}
-				{#if showsAppliedOn && !appliedOnOpen && !noteOpen}
-					{@render quiet(
-						appliedOn ? 'Change date' : '+ Date applied',
-						() => (appliedOnOpen = true)
-					)}
+				{#if stepKey === 'add' && !detailsOpen}
+					{@render quiet('+ Date, time, who', () => (detailsOpen = true))}
 				{/if}
 				{#if !noteOpen && !appliedOnOpen}
 					{@render quiet('+ Note', () => (noteOpen = true))}
 				{/if}
-				{#if start.index !== -1 && start.rounds > 1}
-					{@render quiet('Remove', () => (removing = true))}
+				{#if editing && start.index !== -1 && start.rounds > 1}
+					{@render quiet('Remove round', () => (removing = true))}
 				{/if}
 			</span>
 		{/if}
