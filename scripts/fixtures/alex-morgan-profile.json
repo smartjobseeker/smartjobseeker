@@ -9,7 +9,12 @@
 		"personal_website": "https://alexmorgan.dev",
 		"linkedin_profile": "https://www.linkedin.com/in/alexmorgan",
 		"github_profile": "https://github.com/alexmorgan-dev",
-		"stackoverflow_profile": "https://stackoverflow.com/users/123456/alex-morgan",
+		"other_profiles": [
+			{
+				"name": "Stack Overflow",
+				"url": "https://stackoverflow.com/users/123456/alex-morgan"
+			}
+		],
 		"subtitle": "Building scalable web applications with modern JavaScript",
 		"core_stack": "React, TypeScript, Node.js, PostgreSQL, AWS",
 		"headline": "Full stack engineer passionate about clean code and user experience",

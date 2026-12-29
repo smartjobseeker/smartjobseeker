@@ -5,6 +5,7 @@
 
 import type { ResumeData } from './types';
 import { liftWorkMode } from './work-mode-from-location';
+import { asOtherProfiles } from '#lib/other-profiles.ts';
 
 /**
  * JSON Resume Schema interface (based on https://jsonresume.org/schema/)
@@ -105,10 +106,12 @@ export function mapJsonResumeToInternal(jsonResume: JsonResumeSchema): ResumeDat
 	const github = jsonResume.basics.profiles?.find(
 		(p) => p.network?.toLowerCase() === 'github'
 	)?.url;
-	const stackoverflow = jsonResume.basics.profiles?.find(
-		(p) =>
-			p.network?.toLowerCase() === 'stackoverflow' || p.network?.toLowerCase() === 'stack overflow'
-	)?.url;
+	// Every other network under the name the file gives it.
+	const otherProfiles = asOtherProfiles(
+		jsonResume.basics.profiles
+			?.filter((p) => !['linkedin', 'github'].includes(p.network?.toLowerCase() ?? ''))
+			.map((p) => ({ name: p.network, url: p.url }))
+	);
 
 	// Map to internal format
 	const resumeData: ResumeData = {
@@ -129,7 +132,7 @@ export function mapJsonResumeToInternal(jsonResume: JsonResumeSchema): ResumeDat
 			website: jsonResume.basics.url,
 			linkedin,
 			github,
-			stackoverflow
+			otherProfiles: otherProfiles.length ? otherProfiles : undefined
 		},
 		// JSON Resume has no field for remote work, so it is read out of the
 		// location, as from a CV.

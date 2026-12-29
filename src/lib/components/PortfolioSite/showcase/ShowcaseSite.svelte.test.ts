@@ -246,6 +246,23 @@ describe('ShowcaseSite', () => {
 		expect(hrefs.some((h) => h?.startsWith('javascript:'))).toBe(false);
 	});
 
+	test('lists the other profiles by the names the applicant gave them, two alike included', () => {
+		const c = site({
+			other_profiles: [
+				{ name: 'Code', url: 'https://gitlab.com/a' },
+				{ name: 'Code', url: 'https://codeberg.org/a' },
+				{ name: 'Bad', url: 'javascript:alert(1)' }
+			]
+		});
+		const links = [...c.querySelectorAll('footer li a')].map((a) => [
+			a.textContent?.trim(),
+			a.getAttribute('href')
+		]);
+		expect(links).toContainEqual(['Code', 'https://gitlab.com/a']);
+		expect(links).toContainEqual(['Code', 'https://codeberg.org/a']);
+		expect(links.some(([name]) => name === 'Bad')).toBe(false);
+	});
+
 	test('offers the contact button without printing any details', () => {
 		const c = site();
 		expect(c.textContent).toContain('Get in touch');

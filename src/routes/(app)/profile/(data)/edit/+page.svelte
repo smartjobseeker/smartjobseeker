@@ -10,13 +10,7 @@
 		faPhone,
 		faUser
 	} from '@fortawesome/free-solid-svg-icons';
-	import {
-		faGithub,
-		faLinkedin,
-		faNpm,
-		faPython,
-		faStackOverflow
-	} from '@fortawesome/free-brands-svg-icons';
+	import { faGithub, faLinkedin } from '@fortawesome/free-brands-svg-icons';
 	import SectionHeader from '../../components/SectionHeader.svelte';
 	import Card from '../../../components/Card.svelte';
 	import MediaUpload from '#lib/components/MediaUpload.svelte';
@@ -27,7 +21,9 @@
 	import PlacePicker from '#lib/components/PlacePicker.svelte';
 	import type { Place } from '#lib/data/places.ts';
 	import { getProfilePhotoUrl } from '#lib/utils/profile-photo-url.ts';
-	import { saveProfileFields, textsOf } from '../profile-card.ts';
+	import { asOtherProfiles, type OtherProfile } from '#lib/other-profiles.ts';
+	import { patchProfile, saveProfileFields, textsOf } from '../profile-card.ts';
+	import OtherProfiles from './OtherProfiles.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -50,13 +46,7 @@
 		'country_code',
 		'personal_website'
 	] as const;
-	const SOCIAL = [
-		'linkedin_profile',
-		'github_profile',
-		'stackoverflow_profile',
-		'npm_profile',
-		'pypi_profile'
-	] as const;
+	const SOCIAL = ['linkedin_profile', 'github_profile'] as const;
 
 	// Form values - Personal Information
 	const loadedPersonal = textsOf(PERSONAL, loaded);
@@ -76,9 +66,6 @@
 	const loadedSocial = textsOf(SOCIAL, loaded);
 	let linkedin_profile = $state(loadedSocial.linkedin_profile);
 	let github_profile = $state(loadedSocial.github_profile);
-	let stackoverflow_profile = $state(loadedSocial.stackoverflow_profile);
-	let npm_profile = $state(loadedSocial.npm_profile);
-	let pypi_profile = $state(loadedSocial.pypi_profile);
 
 	const saveSection = (fields: Record<string, string>, prev: Record<string, string>) =>
 		saveProfileFields(profile.id, fields, prev);
@@ -144,17 +131,7 @@
 		armOnInteraction: true,
 		initial: placeOf(loaded),
 		follow: () => placeOf(data.profile),
-		save: async (v) => {
-			const response = await fetch(`/api/profile/${profile.id}`, {
-				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ place: v })
-			});
-			if (!response.ok) {
-				const error = await response.json().catch(() => ({}));
-				throw new Error(error.message || error.error || `Save failed (${response.status})`);
-			}
-		},
+		save: (v) => patchProfile(profile.id, { place: v }),
 		onSaved: (v) => (place = v),
 		equal: (a, b) => (a?.id ?? null) === (b?.id ?? null)
 	});
@@ -177,22 +154,28 @@
 		onSaved: (v) => {
 			linkedin_profile = v.linkedin_profile;
 			github_profile = v.github_profile;
-			stackoverflow_profile = v.stackoverflow_profile;
-			npm_profile = v.npm_profile;
-			pypi_profile = v.pypi_profile;
 		},
 		equal: recordsEqual,
 		debounceMs: 700
 	});
-	$effect(() =>
-		socialField.set({
-			linkedin_profile,
-			github_profile,
-			stackoverflow_profile,
-			npm_profile,
-			pypi_profile
-		})
-	);
+	$effect(() => socialField.set({ linkedin_profile, github_profile }));
+
+	// Profiles on any other site: a list, saved whole.
+	const othersOf = (p: PageData['profile']) => asOtherProfiles(p?.other_profiles);
+	const sameList = (a: OtherProfile[], b: OtherProfile[]) =>
+		JSON.stringify(a) === JSON.stringify(b);
+	let otherProfiles = $state<ReturnType<typeof OtherProfiles>>();
+	const otherField = autoSaveField<OtherProfile[]>({
+		initial: othersOf(loaded),
+		follow: () => othersOf(data.profile),
+		save: (v) => patchProfile(profile.id, { other_profiles: v }),
+		onSaved: (v) => {
+			// An older save landing under newer typing is not something to show.
+			if (sameList(v, otherField.value)) otherProfiles?.show(v);
+		},
+		equal: sameList,
+		debounceMs: 700
+	});
 </script>
 
 <svelte:head>
@@ -442,58 +425,24 @@
 					class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
 				/>
 			</div>
-
-			<div>
-				<label
-					for="stackoverflow_profile"
-					class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-				>
-					<FontAwesomeIcon icon={faStackOverflow} class="mr-1 h-4 w-4 text-[#F48024]" />
-					Stack Overflow
-				</label>
-				<input
-					type="url"
-					id="stackoverflow_profile"
-					bind:value={stackoverflow_profile}
-					autocomplete="off"
-					placeholder="https://stackoverflow.com/users/123456"
-					class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-				/>
-			</div>
-
-			<div>
-				<label for="npm_profile" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					<FontAwesomeIcon icon={faNpm} class="mr-1 h-4 w-4 text-[#CB3837]" />
-					npm
-				</label>
-				<input
-					type="url"
-					id="npm_profile"
-					bind:value={npm_profile}
-					autocomplete="off"
-					placeholder="https://npmjs.com/~yourusername"
-					class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-				/>
-			</div>
-
-			<div>
-				<label for="pypi_profile" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					<FontAwesomeIcon icon={faPython} class="mr-1 h-4 w-4 text-[#3776AB]" />
-					PyPI
-				</label>
-				<input
-					type="url"
-					id="pypi_profile"
-					bind:value={pypi_profile}
-					autocomplete="off"
-					placeholder="https://pypi.org/user/yourusername"
-					class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-				/>
-			</div>
 		</div>
 
 		<div class="mt-4 flex justify-end">
 			<AutoSaveIndicator field={socialField} />
+		</div>
+
+		<h3 class="mb-1 text-sm font-medium text-[var(--dash-text)]">Other profiles</h3>
+		<p class="mb-3 text-sm text-[var(--dash-text-secondary)]">
+			Any other site you have a profile on. They show on your portfolio site and in your complete
+			profile, under the name you give them here. Your resumes and CVs don't print them.
+		</p>
+		<OtherProfiles
+			bind:this={otherProfiles}
+			initial={othersOf(loaded)}
+			onchange={(value) => value && otherField.set(value)}
+		/>
+		<div class="mt-4 flex justify-end">
+			<AutoSaveIndicator field={otherField} />
 		</div>
 	</Card>
 </div>

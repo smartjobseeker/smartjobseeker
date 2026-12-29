@@ -17,11 +17,18 @@ export async function saveProfileFields(
 ): Promise<void> {
 	const changed = diffPayload(fields, prev);
 	if (Object.keys(changed).length === 0) return;
+	await patchProfile(profileId, changed);
+}
 
+/** Save columns of the profile row; throws what the server said when it refuses. */
+export async function patchProfile(
+	profileId: number,
+	fields: Record<string, unknown>
+): Promise<void> {
 	const response = await fetch(`/api/profile/${profileId}`, {
 		method: 'PATCH',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify(changed)
+		body: JSON.stringify(fields)
 	});
 	if (!response.ok) {
 		const error = await response.json().catch(() => ({}));

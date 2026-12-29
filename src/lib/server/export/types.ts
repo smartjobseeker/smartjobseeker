@@ -9,6 +9,7 @@ import type {
 } from '#lib/salary/settings.ts';
 import type { Place } from '#lib/data/places.ts';
 import type { SettingsExportData } from './settings-types';
+import type { OtherProfile } from '#lib/other-profiles.ts';
 
 // Export scope options
 export type ExportScope = 'profile' | 'full';
@@ -338,6 +339,8 @@ export interface ExportedProfileData {
 	// Social profiles
 	linkedin_profile?: string;
 	github_profile?: string;
+	other_profiles?: OtherProfile[];
+	/** One field per site, in exports made before 2026-12-29. */
 	stackoverflow_profile?: string;
 	npm_profile?: string;
 	pypi_profile?: string;

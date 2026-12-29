@@ -35,6 +35,7 @@ import type {
 } from './types';
 import { withinProfileLimit } from '#lib/server/profile/quota.ts';
 import { asWorkMode } from '#lib/work-mode.ts';
+import { asOtherProfiles } from '#lib/other-profiles.ts';
 
 /**
  * Resume importer dates come as ISO-ish strings; destination columns are
@@ -101,7 +102,7 @@ export async function createProfileFromResume(
 				core_stack: data.basics.coreStack || null,
 				linkedin_profile: data.basics.linkedin || null,
 				github_profile: data.basics.github || null,
-				stackoverflow_profile: data.basics.stackoverflow || null,
+				other_profiles: asOtherProfiles(data.basics.otherProfiles),
 				headline: data.basics.headline || null,
 				summary: data.basics.summary || null,
 				source_cv: sourceFileId || null,

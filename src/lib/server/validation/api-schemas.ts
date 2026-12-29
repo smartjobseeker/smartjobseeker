@@ -6,6 +6,7 @@ import { MAX_BELOW_ASK_TOLERANCE_PCT } from '#lib/salary/pay-fit.ts';
 import { MAX_CORPUS_PICKS_PER_DAY } from '#lib/server/job/match-preferences.ts';
 import { WORK_MODES } from '#lib/work-mode.ts';
 import { error as httpError } from '@sveltejs/kit';
+import { MAX_OTHER_PROFILES, MAX_PROFILE_NAME, profileUrl } from '#lib/other-profiles.ts';
 
 const trimmedString = (maxLen = 255) => z.string().trim().max(maxLen);
 
@@ -187,6 +188,17 @@ export const techSkillUpdateSchema = z.object({
 
 // Job preferences
 
+/** A profile on a site of the applicant's choosing (lib/other-profiles.ts). */
+const otherProfileSchema = z.object({
+	name: z.string().trim().min(1).max(MAX_PROFILE_NAME),
+	url: z.string().transform((value, ctx) => {
+		const url = profileUrl(value);
+		if (url) return url;
+		ctx.addIssue({ code: 'custom', message: 'Not a web address' });
+		return z.NEVER;
+	})
+});
+
 /** A place as the picker hands it over (`Place`, `#lib/data/places.ts`). */
 export const placeSchema = z.object({
 	id: z.number().int(),
@@ -354,9 +366,7 @@ export const profileUpdateSchema = z.object({
 	location_timezone: optionalTrimmedString(),
 	linkedin_profile: optionalTrimmedString(),
 	github_profile: optionalTrimmedString(),
-	stackoverflow_profile: optionalTrimmedString(),
-	npm_profile: optionalTrimmedString(),
-	pypi_profile: optionalTrimmedString(),
+	other_profiles: z.array(otherProfileSchema).max(MAX_OTHER_PROFILES).optional(),
 	country_code: optionalTrimmedString(10),
 	// The applicant's own business, edited on the Business tab. Lengths are the
 	// columns'; the activity description is a few sentences in a register, so

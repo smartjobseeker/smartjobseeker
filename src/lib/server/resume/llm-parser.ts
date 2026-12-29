@@ -108,8 +108,7 @@ const ResumeBasicsSchema = z.object({
 	location: nullableString,
 	website: nullableString,
 	linkedin: nullableString,
-	github: nullableString,
-	stackoverflow: nullableString
+	github: nullableString
 });
 
 const WorkExperienceSchema = z.object({

@@ -49,7 +49,9 @@ function profile() {
 		personal_website: 'https://www.alexmorgan.dev/',
 		linkedin_profile: 'https://www.linkedin.com/in/alex-morgan-eng',
 		github_profile: 'https://github.com/amorgan77',
-		stackoverflow_profile: 'https://stackoverflow.com/users/123456/amorgan77',
+		other_profiles: [
+			{ name: 'Stack Overflow', url: 'https://stackoverflow.com/users/123456/amorgan77' }
+		],
 		nationality: 'Dutch',
 		profile_photo_id: '7e1c2a9b-4d3f-4a8e-9b6c-1f2e3d4c5b6a',
 		summary: 'Engineer with ten years of experience.',
@@ -127,7 +129,12 @@ describe('identityOf', () => {
 		const identity = identityOf(profile());
 		expect(identity.name).toBe('Alex Morgan');
 		expect(identity.companyName).toBe('Morgan Digital');
-		expect(identity.linkMarks.sort()).toEqual(['alex-morgan-eng', 'alexmorgan.dev', 'amorgan77']);
+		expect(identity.linkMarks.sort()).toEqual([
+			'alex-morgan-eng',
+			'alexmorgan.dev',
+			'amorgan77',
+			'stackoverflow.com/users/123456/amorgan77'
+		]);
 	});
 });
 
@@ -158,6 +165,34 @@ describe('leadsToApplicant', () => {
 	});
 });
 
+describe('identityOf — profiles on any site', () => {
+	const marks = (url: string) =>
+		identityOf({ other_profiles: [{ name: 'Site', url }] }).linkMarks.sort();
+
+	it('takes the handle and the whole address', () => {
+		expect(marks('https://www.gitlab.com/Amorgan-Dev/')).toEqual([
+			'amorgan-dev',
+			'gitlab.com/amorgan-dev'
+		]);
+		expect(marks('https://social.example/@amorgan/about')).toEqual([
+			'amorgan',
+			'social.example/@amorgan/about'
+		]);
+	});
+
+	it('does not take a page name for a handle, which would match unrelated links', () => {
+		expect(marks('https://scholar.example.com/citations?user=aBc123')).toEqual([
+			'scholar.example.com/citations?user=abc123'
+		]);
+		expect(marks('https://design.example/amorgan/projects')).toContain('amorgan');
+		expect(marks('https://design.example/amorgan/projects')).not.toContain('projects');
+	});
+
+	it('uses the host of a profile that has a domain to itself', () => {
+		expect(marks('https://alexmorgan.blog.example/')).toEqual(['alexmorgan.blog.example']);
+	});
+});
+
 describe('anonymiseTree', () => {
 	function anonymised(locale: string | null = 'nl') {
 		const source = profile();
@@ -177,7 +212,7 @@ describe('anonymiseTree', () => {
 			'personal_website',
 			'linkedin_profile',
 			'github_profile',
-			'stackoverflow_profile',
+			'other_profiles',
 			'nationality',
 			'profile_photo_id'
 		]) {
@@ -364,7 +399,7 @@ describe('anonymiseProfileData', () => {
 			personal_website: source.personal_website,
 			linkedin_profile: source.linkedin_profile,
 			github_profile: source.github_profile,
-			stackoverflow_profile: source.stackoverflow_profile,
+			other_profiles: source.other_profiles,
 			references: source.references,
 			highlights: [{ text: 'Shipped the checkout rewrite' }],
 			work_experiences: source.work_experiences,
@@ -379,6 +414,7 @@ describe('anonymiseProfileData', () => {
 			'phone_number',
 			'location',
 			'nationality',
+			'other_profiles',
 			'looking_for_text'
 		]) {
 			expect(data, key).not.toHaveProperty(key);

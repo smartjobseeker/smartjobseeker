@@ -43,7 +43,7 @@ const PROFILE_SNAPSHOT_COLUMNS = {
 	core_stack: true,
 	linkedin_profile: true,
 	github_profile: true,
-	stackoverflow_profile: true,
+	other_profiles: true,
 	headline: true,
 	summary: true,
 	about_me_text: true,

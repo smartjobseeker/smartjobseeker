@@ -5,6 +5,7 @@
 
 import type { ResumeData } from '#lib/server/resume/types.ts';
 import type { ExportedProfile } from '#lib/server/profile/export-profile-json.ts';
+import { importedOtherProfiles } from '#lib/other-profiles.ts';
 import { asWorkMode } from '#lib/work-mode.ts';
 
 const validLevels = ['expert', 'proficient', 'intermediate', 'beginner'] as const;
@@ -31,6 +32,7 @@ function dateToString(value: Date | string | null | undefined): string | undefin
 
 export function convertExportToResumeData(exported: ExportedProfile): ResumeData {
 	const p = exported.profile;
+	const otherProfiles = importedOtherProfiles(p);
 
 	return {
 		basics: {
@@ -43,7 +45,7 @@ export function convertExportToResumeData(exported: ExportedProfile): ResumeData
 			website: p.personal_website,
 			linkedin: p.linkedin_profile,
 			github: p.github_profile,
-			stackoverflow: p.stackoverflow_profile,
+			otherProfiles: otherProfiles.length ? otherProfiles : undefined,
 			headline: p.headline,
 			subtitle: p.subtitle,
 			coreStack: p.core_stack

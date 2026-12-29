@@ -124,7 +124,9 @@ describe('mapJsonResumeToInternal', () => {
 		expect(result.basics.location).toBe('San Francisco, California, US');
 		expect(result.basics.linkedin).toBe('https://linkedin.com/in/johndoe');
 		expect(result.basics.github).toBe('https://github.com/johndoe');
-		expect(result.basics.stackoverflow).toBe('https://stackoverflow.com/users/123456');
+		expect(result.basics.otherProfiles).toEqual([
+			{ name: 'Stack Overflow', url: 'https://stackoverflow.com/users/123456' }
+		]);
 	});
 
 	it('should map location fields correctly with partial data', async () => {
@@ -350,7 +352,9 @@ describe('mapJsonResumeToInternal', () => {
 					{
 						network: 'stackoverflow',
 						url: 'https://stackoverflow.com/users/123'
-					}
+					},
+					{ network: 'Mastodon', url: 'https://mastodon.example/@john' },
+					{ network: 'Broken', url: 'javascript:alert(1)' }
 				]
 			}
 		};
@@ -359,7 +363,10 @@ describe('mapJsonResumeToInternal', () => {
 
 		expect(result.basics.linkedin).toBe('https://linkedin.com/in/john');
 		expect(result.basics.github).toBe('https://github.com/john');
-		expect(result.basics.stackoverflow).toBe('https://stackoverflow.com/users/123');
+		expect(result.basics.otherProfiles).toEqual([
+			{ name: 'stackoverflow', url: 'https://stackoverflow.com/users/123' },
+			{ name: 'Mastodon', url: 'https://mastodon.example/@john' }
+		]);
 	});
 
 	it('should handle empty arrays gracefully', async () => {
