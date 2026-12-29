@@ -25,29 +25,69 @@ interface SearchTaskStatusResult {
 	spinner: boolean;
 }
 
+/** What can ask for the user's attention on a task, most urgent first. */
+export const TASK_ATTENTIONS = ['blocked', 'failing', 'partial'] as const;
+export type TaskAttention = (typeof TASK_ATTENTIONS)[number];
+
+interface AttentionInput {
+	status: string | null;
+	is_active: boolean;
+	/** Set when the app switched the task off after weeks of failed logins. */
+	auto_disabled_at: Date | string | null;
+	/** Set when the user paused the task. */
+	user_paused_at: Date | string | null;
+}
+
+/**
+ * Why a task needs a look, or null. The overview's counts and the filter on the
+ * import tasks page both go by this, so a count always matches its list.
+ */
+export function searchTaskAttention(task: AttentionInput): TaskAttention | null {
+	if (task.status === 'blocked') return 'blocked';
+	if (['running', 'queued', 'stopping'].includes(task.status ?? '')) return null;
+	if (!task.is_active) {
+		// Switched off by the app, not by the user: nothing happens until they act.
+		return task.auto_disabled_at && !task.user_paused_at ? 'blocked' : null;
+	}
+	if (task.status === 'error') return 'failing';
+	if (task.status === 'partial') return 'partial';
+	return null;
+}
+
 /** What the overview says about all of a profile's search tasks in one line. */
 export interface SearchTaskSummary {
 	total: number;
 	active: number;
 	/** The last run failed, and the task is still switched on. */
 	failing: number;
-	/** The run is stopped until the user does something, switched on or not. */
+	/** Nothing happens until the user acts: a stopped run, or a task the app switched off. */
 	blocked: number;
 	/** The last run finished with something left undone, and the task is on. */
 	partial: number;
 }
 
-export function summarizeSearchTasks(
-	tasks: readonly { status: string | null; is_active: boolean }[]
-): SearchTaskSummary {
-	const active = tasks.filter((t) => t.is_active);
+export function summarizeSearchTasks(tasks: readonly AttentionInput[]): SearchTaskSummary {
+	const count = (kind: TaskAttention) =>
+		tasks.filter((t) => searchTaskAttention(t) === kind).length;
 	return {
 		total: tasks.length,
-		active: active.length,
-		failing: active.filter((t) => t.status === 'error').length,
-		blocked: tasks.filter((t) => t.status === 'blocked').length,
-		partial: active.filter((t) => t.status === 'partial').length
+		active: tasks.filter((t) => t.is_active).length,
+		failing: count('failing'),
+		blocked: count('blocked'),
+		partial: count('partial')
 	};
+}
+
+/**
+ * The filter a `?show=` asks for. Null for an unknown one, and for one with no
+ * tasks left, so an old link or the last task fixed shows the whole list.
+ */
+export function attentionFilter(
+	show: string | null,
+	summary: SearchTaskSummary
+): TaskAttention | null {
+	const kind = TASK_ATTENTIONS.find((k) => k === show);
+	return kind && summary[kind] > 0 ? kind : null;
 }
 
 export function getSearchTaskStatusIcon(task: SearchTaskStatusInput): SearchTaskStatusResult {

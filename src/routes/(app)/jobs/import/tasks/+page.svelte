@@ -14,11 +14,17 @@
 		faSortAmountDown,
 		faTimes
 	} from '@fortawesome/free-solid-svg-icons';
-	import { getSearchTaskStatusIcon } from '#lib/search-task-status.ts';
+	import {
+		attentionFilter,
+		getSearchTaskStatusIcon,
+		searchTaskAttention,
+		summarizeSearchTasks
+	} from '#lib/search-task-status.ts';
 	import { formatDateTime as fmtDateTime } from '#lib/format-date.ts';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import PlatformLogo from '#lib/components/PlatformLogo.svelte';
 	import { connectedSharedDevices } from './shared-devices.ts';
+	import SearchTaskCounts from '../../../components/SearchTaskCounts.svelte';
 	import SimplifiedAddTaskForm from '../components/SimplifiedAddTaskForm.svelte';
 	import ImportTaskBlockerBadge from '../components/ImportTaskBlockerBadge.svelte';
 	import AuthBlockNotice from '../components/AuthBlockNotice.svelte';
@@ -73,8 +79,17 @@
 		}
 	}
 
+	// What needs a look, with the toggles as they stand on screen. A count in the
+	// line at the top, or on the overview, links here with `?show=`.
+	let liveTasks = $derived(searchTasks.map((s) => ({ ...s, is_active: isActive(s) })));
+	let summary = $derived(summarizeSearchTasks(liveTasks));
+	let needsLook = $derived(summary.blocked + summary.failing + summary.partial > 0);
+	let filter = $derived(attentionFilter(page.url.searchParams.get('show'), summary));
+
 	let sortedSearchTasks = $derived.by(() => {
-		const tasks = [...searchTasks];
+		const tasks = filter
+			? liveTasks.filter((s) => searchTaskAttention(s) === filter)
+			: [...liveTasks];
 		switch (sortBy) {
 			case 'alpha':
 				return tasks.sort((a, b) => {
@@ -283,6 +298,28 @@
 </svelte:head>
 
 <div class="space-y-4">
+	{#if !showAddForm && needsLook}
+		<div
+			class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-2 text-sm"
+		>
+			<FontAwesomeIcon
+				icon={faExclamationTriangle}
+				class="h-3.5 w-3.5 {summary.failing > 0
+					? 'text-[var(--dash-error)]'
+					: 'text-[var(--dash-warning)]'}"
+			/>
+			<SearchTaskCounts {summary} current={filter} />
+			{#if filter}
+				<a
+					href={resolve('jobs/import/tasks')}
+					class="ml-auto text-[var(--dash-primary)] hover:underline"
+				>
+					Show all {summary.total}
+				</a>
+			{/if}
+		</div>
+	{/if}
+
 	{#if !showAddForm && searchTasks.length > 0}
 		<div class="flex flex-wrap items-center gap-4">
 			{#if desktopStatusChecked && (anyTaskUsesDesktop || desktopConnected)}
