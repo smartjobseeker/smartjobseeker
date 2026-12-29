@@ -35,6 +35,7 @@
 	// For the module augmentation that adds getMarkdown() to Editor.
 	import type {} from '@tiptap/markdown';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
+	import Spinner from '#lib/components/Spinner.svelte';
 	import { decodeMarkdownEntities } from '#lib/utils/markdown-entities.ts';
 	import {
 		faBold,
@@ -72,16 +73,24 @@
 	let chars = $state(0);
 
 	let destroyed = false;
+	let loadFailed = $state(false);
 
 	onMount(() => {
 		if (tiptap) {
 			build(tiptap);
 			return;
 		}
-		void loadTipTap().then((loaded) => {
-			tiptap = loaded;
-			if (!destroyed) build(loaded);
-		});
+		void loadTipTap().then(
+			(loaded) => {
+				tiptap = loaded;
+				if (!destroyed) build(loaded);
+			},
+			(error) => {
+				loadFailed = true;
+				// Still reported like any other error of the page.
+				throw error;
+			}
+		);
 	});
 
 	function build({ Editor, StarterKit, Placeholder, Link, BubbleMenu, Markdown }: TipTap) {
@@ -314,6 +323,23 @@
 			>
 				<FontAwesomeIcon icon={faRedo} class="h-3.5 w-3.5" />
 			</button>
+		</div>
+	{/if}
+
+	<!-- As high as the empty editor it makes room for, so what is below stays put. -->
+	{#if !editor}
+		<div
+			role="status"
+			class="flex items-start gap-2 text-sm text-[var(--dash-text-muted)] {editable
+				? 'min-h-[178px] px-3 py-2'
+				: ''}"
+		>
+			{#if loadFailed}
+				The text could not be loaded. Reload the page to try again.
+			{:else}
+				<Spinner size="w-4 h-4" class="mt-0.5" color="var(--dash-primary)" />
+				Loading text…
+			{/if}
 		</div>
 	{/if}
 

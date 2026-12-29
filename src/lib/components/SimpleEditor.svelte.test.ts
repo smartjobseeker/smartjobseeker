@@ -80,6 +80,19 @@ describe('SimpleEditor markdown output', () => {
 });
 
 describe('SimpleEditor mounting', () => {
+	// First in the file to mount one: TipTap is only waited for once.
+	it('says it is loading until its text is there', async () => {
+		const { container } = render(SimpleEditor, {
+			content: 'The text.',
+			editable: false,
+			markdown: true
+		});
+		expect(container.querySelector('[role="status"]')?.textContent).toContain('Loading text');
+
+		await waitFor(() => expect(container.textContent).toContain('The text.'));
+		expect(container.querySelector('[role="status"]')).toBeNull();
+	});
+
 	it('holds its text as soon as it mounts, once one has been shown', async () => {
 		const show = (content: string) =>
 			render(SimpleEditor, { content, editable: false, markdown: true }).container;
