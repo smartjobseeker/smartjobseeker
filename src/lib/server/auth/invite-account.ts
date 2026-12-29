@@ -36,6 +36,16 @@ export interface InviteAccountFlags {
 }
 
 /**
+ * The account an invite was sent to, or null once its address is another. The
+ * link went to the old mailbox, which says nothing about the account any more.
+ */
+export async function invitedAccount(accountId: string, invitedAddress: string) {
+	const user = await db.query.users.findFirst({ where: eq(users.id, accountId) });
+	const same = user?.email?.toLowerCase() === invitedAddress.trim().toLowerCase();
+	return user && same ? user : null;
+}
+
+/**
  * Create or re-key an account for an invited email and apply permission flags.
  *
  * - **Existing user** (invite sent after the user already existed): wipe their
@@ -51,6 +61,10 @@ export interface InviteAccountFlags {
  * domain's number for the day without being held back by it. Not for an
  * address somebody typed (a device invite): that one is confirmed by its link.
  *
+ * `accountId`: the account the invite was sent to, when it existed by then. Only
+ * that account is re-keyed, and only while it has the invite's address: no other
+ * account that has the address now, and never a new one (SEC-089).
+ *
  * Returns the user id so callers can act on the account (e.g. grant a device
  * share). Throws on failure — callers should surface a form error.
  */
@@ -60,15 +74,19 @@ export async function createOrLinkAccount(params: {
 	name?: string;
 	flags?: InviteAccountFlags;
 	mailboxProven?: boolean;
+	accountId?: string;
 }): Promise<{ userId: string }> {
-	const { password, name, flags, mailboxProven = false } = params;
+	const { password, name, flags, mailboxProven = false, accountId } = params;
 	// better-auth stores an address lowercased: looked up as typed, `Alex@acme.io`
 	// misses the account of `alex@acme.io`, and its signup answers with a made-up user.
 	const email = params.email.trim().toLowerCase();
 
-	const existingUser = await db.query.users.findFirst({
-		where: eq(users.email, email)
-	});
+	const existingUser = accountId
+		? await invitedAccount(accountId, email)
+		: await db.query.users.findFirst({ where: eq(users.email, email) });
+	if (accountId && !existingUser) {
+		throw new Error('This invitation link is invalid or has expired.');
+	}
 
 	if (existingUser) {
 		await db.delete(sessions).where(eq(sessions.userId, existingUser.id));

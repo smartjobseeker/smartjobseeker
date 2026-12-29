@@ -4,7 +4,7 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { and, gt, like } from 'drizzle-orm';
 import { eq } from 'drizzle-orm';
 import { verifications } from '#lib/server/db/schema.ts';
-import { createOrLinkAccount } from '#lib/server/auth/invite-account.ts';
+import { createOrLinkAccount, invitedAccount } from '#lib/server/auth/invite-account.ts';
 import { acceptedTermsField, recordTermsAcceptance } from '#lib/server/legal/record.ts';
 import { termsVersion } from '#lib/server/legal/texts.ts';
 import { applyInviteGrants, grantsFromInvitePayload } from '#lib/server/auth/invite-grants.ts';
@@ -48,6 +48,13 @@ export const load: PageServerLoad = async (event) => {
 
 	const data = JSON.parse(invite.value);
 	const email = invite.identifier.replace('invite:', '');
+
+	if (data.accountId && !(await invitedAccount(data.accountId, email))) {
+		return {
+			valid: false as const,
+			error: 'This invitation link is invalid or has expired.'
+		};
+	}
 
 	return {
 		valid: true as const,
@@ -112,7 +119,8 @@ export const actions: Actions = {
 					is_admin: data.is_admin
 				},
 				// The invite went to this address and its token came back from it.
-				mailboxProven: true
+				mailboxProven: true,
+				accountId: data.accountId
 			}));
 		} catch (e: unknown) {
 			const message = e instanceof Error ? e.message : 'Failed to set up account';

@@ -21,7 +21,8 @@ vi.mock('#lib/server/db/index.ts', () => {
 			set: (values: object) => ({
 				where: () => ({ returning: async () => [{ id: 'user-1', ...values }] })
 			})
-		})
+		}),
+		delete: () => ({ where: async () => undefined })
 	};
 	return {
 		dbDirect: { transaction: (run: (t: typeof tx) => unknown) => run(tx) },

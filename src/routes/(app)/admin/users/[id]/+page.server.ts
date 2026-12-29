@@ -46,6 +46,15 @@ import { adminLoad } from '#lib/server/auth/guards.ts';
 /** How long an invite to an account that exists can be taken up. */
 const INVITE_DAYS = 7;
 
+/**
+ * Drop the unused invite to an address. Its link confirms the address, and an
+ * invite made before the account was carries rights as well, so one left behind
+ * gives back what an admin takes away (SEC-089).
+ */
+async function dropInvite(conn: Pick<typeof db, 'delete'>, address: string) {
+	await conn.delete(verifications).where(eq(verifications.identifier, `invite:${address}`));
+}
+
 export const load: PageServerLoad = adminLoad(async ({ params, parent }) => {
 	await parent();
 
@@ -121,7 +130,12 @@ export const actions: Actions = {
 		// can't both find the account unapproved and both send its mail.
 		const saved = await db.transaction(async (tx) => {
 			const [before] = await tx
-				.select({ is_approved: usersTable.is_approved })
+				.select({
+					email: usersTable.email,
+					is_approved: usersTable.is_approved,
+					is_staff: usersTable.is_staff,
+					is_admin: usersTable.is_admin
+				})
 				.from(usersTable)
 				.where(eq(usersTable.id, params.id))
 				.for('update');
@@ -138,6 +152,11 @@ export const actions: Actions = {
 				})
 				.where(eq(usersTable.id, params.id))
 				.returning();
+			const withdrawn =
+				(before.is_approved && !is_approved) ||
+				(before.is_staff && !is_staff) ||
+				(before.is_admin && !is_admin);
+			if (withdrawn || before.email !== user.email) await dropInvite(tx, before.email);
 			return {
 				user,
 				approvedNow: is_approved && !before.is_approved,
@@ -217,10 +236,12 @@ export const actions: Actions = {
 		if (params.id === locals.user.id) {
 			return fail(400, { error: 'Cannot unverify your own address' });
 		}
-		await db
+		const [user] = await db
 			.update(usersTable)
 			.set({ emailVerified: false, updatedAt: new Date() })
-			.where(eq(usersTable.id, params.id));
+			.where(eq(usersTable.id, params.id))
+			.returning({ email: usersTable.email });
+		if (user) await dropInvite(db, user.email);
 		return { success: true, message: 'Email address marked as unverified.' };
 	},
 
@@ -408,16 +429,12 @@ export const actions: Actions = {
 			return fail(404, { error: 'User not found' });
 		}
 
-		await db.delete(verifications).where(eq(verifications.identifier, `invite:${user.email}`));
+		await dropInvite(db, user.email);
 
+		// The account by its id and none of its rights: what it may do is what the
+		// account says when the link is taken up, not what it said today (SEC-089).
 		const token = crypto.randomUUID();
-		const inviteData = JSON.stringify({
-			token,
-			name: user.name || '',
-			is_approved: user.is_approved,
-			is_staff: user.is_staff,
-			is_admin: user.is_admin
-		});
+		const inviteData = JSON.stringify({ token, name: user.name || '', accountId: user.id });
 
 		await db.insert(verifications).values({
 			id: crypto.randomUUID(),
@@ -430,7 +447,7 @@ export const actions: Actions = {
 		try {
 			await sendEmail(inviteMail({ to: user.email, token, days: INVITE_DAYS, userId: user.id }));
 		} catch (e: unknown) {
-			await db.delete(verifications).where(eq(verifications.identifier, `invite:${user.email}`));
+			await dropInvite(db, user.email);
 			const message = e instanceof Error ? e.message : 'Failed to send email';
 			return fail(500, { error: `Invite email failed: ${message}` });
 		}
