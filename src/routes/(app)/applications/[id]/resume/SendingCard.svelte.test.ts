@@ -272,9 +272,8 @@ describe('the contents', () => {
 		unmount();
 
 		mount({ tailored: TAILORED, app: sent, items: [SKILLS], profileMovedOn: true });
-		const button = screen.getByRole('button', { name: 'Out of date: tailor again' });
+		const button = screen.getByRole('button', { name: 'Your profile changed: tailor again' });
 		expect(button.closest('form')?.getAttribute('action')).toBe('?/tailorVersion');
-		expect(button.title).toContain('Your profile changed');
 		expect(screen.queryByRole('button', { name: 'Tailor again' })).toBeNull();
 	});
 

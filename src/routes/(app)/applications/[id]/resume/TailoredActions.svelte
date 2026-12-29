@@ -109,15 +109,13 @@
 			<button
 				type="submit"
 				disabled={working}
-				title="{profileMovedOn
-					? 'Your profile changed after this was tailored. '
-					: ''}Chooses what fits this job again and makes a new PDF. Your own choices stay as they are."
+				title="Chooses what fits this job again and makes a new PDF. Your own choices stay as they are."
 				class="inline-flex items-center gap-1.5 text-xs disabled:opacity-70 {profileMovedOn
 					? 'rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400'
 					: 'text-[var(--dash-primary)] hover:underline'}"
 			>
 				<FontAwesomeIcon icon={working ? faCircleNotch : faRotate} spin={working} class="h-3 w-3" />
-				{profileMovedOn ? 'Out of date: tailor again' : 'Tailor again'}
+				{profileMovedOn ? 'Your profile changed: tailor again' : 'Tailor again'}
 			</button>
 		</form>
 
