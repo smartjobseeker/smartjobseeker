@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { sets, state } = vi.hoisted(() => ({
 	sets: new Map<string, Map<string, number>>(),
-	state: { redisDown: false, available: 0, balanceReads: 0 }
+	state: { redisDown: false, available: 0, background: 0, balanceReads: 0 }
 }));
 
 vi.mock('#lib/server/queue/redis-fail-open.ts', () => {
@@ -32,13 +32,14 @@ vi.mock('#lib/server/queue/redis-fail-open.ts', () => {
 	};
 });
 vi.mock('#lib/server/billing/credits.ts', () => ({
-	getBalance: async () => {
+	getBalance: async (_userId: string, opts: { background?: boolean } = {}) => {
 		state.balanceReads++;
-		return { available: state.available };
+		return { available: opts.background ? state.background : state.available };
 	}
 }));
 
-import { CreditHoldError, HOLD_CREDITS, withCreditHold } from '../credit-hold';
+import { asBackgroundWork } from '../background-work';
+import { CreditHoldError, HOLD_CREDITS, MAX_AHEAD, withCreditHold } from '../credit-hold';
 
 /** Start `n` calls that each take a second and cost `cost`. */
 async function burst(n: number, { userId = 'u1' as string | null, cost = 0, takes = 1000 } = {}) {
@@ -89,7 +90,28 @@ describe('withCreditHold', () => {
 
 	it('holds nobody up when the credits are there', async () => {
 		state.available = 1000;
-		expect(await burst(20)).toEqual({ ran: 20, atOnce: 20, refused: 0 });
+		expect(await burst(MAX_AHEAD + 1)).toEqual({ ran: 11, atOnce: 11, refused: 0 });
+	});
+
+	// SEC-090: what failed is counted while the calls run, so they must not all start at once.
+	it('runs no more than eleven at once however many credits there are', async () => {
+		state.available = 100_000;
+		expect(await burst(30)).toEqual({ ran: 30, atOnce: MAX_AHEAD + 1, refused: 0 });
+	});
+
+	it('refuses those still waiting when the calls before them used up the day', async () => {
+		state.available = 1000;
+		expect(await burst(30, { cost: 100 })).toEqual({ ran: 11, atOnce: 11, refused: 19 });
+	});
+
+	it('asks for the balance of the kind of work it holds for', async () => {
+		state.available = 1000;
+		state.background = 0;
+		void withCreditHold('u1', () => new Promise(() => {}));
+		await expect(withCreditHold('u1', async () => 'letter')).resolves.toBe('letter');
+		await expect(
+			asBackgroundWork(() => withCreditHold('u1', async () => 'match'))
+		).rejects.toBeInstanceOf(CreditHoldError);
 	});
 
 	it('gives up on a wait that takes too long, and on a line that is too long', async () => {

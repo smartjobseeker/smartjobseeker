@@ -285,7 +285,9 @@
 				switchedOff: !!searchTask.auto_disabled_at,
 				checking: isTunnelMode && !desktop.checked,
 				step: signInAsked,
-				state: signInStateOn(deviceId, data.signIns)
+				stepHidden: blockers.length > 0 && !blockers.some((blocker) => blocker.key === 'device'),
+				deviceId: isTunnelMode ? deviceId : null,
+				found: data.signIns
 			})
 	);
 	// A run uses that browser and closes its pages, so the page is not open after it.

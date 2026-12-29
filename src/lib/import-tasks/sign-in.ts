@@ -146,9 +146,16 @@ export function blockNoticeNeeded(input: {
 	/** The device is still being looked up, so `step` is not known yet. */
 	checking: boolean;
 	step: SignInStep;
-	state: SignInState;
+	/** Other setup is open, which the page shows instead of `step`. */
+	stepHidden: boolean;
+	/** The device a run would use, or null when it uses none or none is known. */
+	deviceId: number | null;
+	found: readonly DeviceSignIn[];
 }): boolean {
 	if (!input.kind) return false;
 	if (input.kind !== 'auth_password' || input.switchedOff) return true;
-	return !input.checking && input.step === null && input.state !== 'signed_in';
+	if (input.checking) return false;
+	if (input.step !== null) return input.stepHidden;
+	// Another device being signed in says nothing about this task's runs.
+	return input.deviceId === null || signInStateOn(input.deviceId, input.found) !== 'signed_in';
 }

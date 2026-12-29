@@ -38,7 +38,7 @@ export async function queuedMatchBlock(
 	if (!eligibility.allowed) return describeSpendBlock(eligibility.reason);
 	if (opts.houseCharge) return null;
 
-	const balance = await getBalance(profile.user_id);
+	const balance = await getBalance(profile.user_id, { background: true });
 	if (balance.available >= MIN_MATCH_CREDITS) return null;
 	await notifyOutOfCredits(profile.user_id, balance);
 	return outOfCreditsMessage(balance);

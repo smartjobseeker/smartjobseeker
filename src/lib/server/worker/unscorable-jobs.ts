@@ -3,10 +3,11 @@
  *
  * The matcher's own count of a job's failures (matcher-decisions.ts) is in
  * memory and forgotten within the hour, so that an outage bans nothing. But an
- * answer that was cut off or did not fit its schema is billed, and charged to
- * the account (llm/failed-attempts.ts): a posting that can never be scored would
- * take credits every hour for as long as there are any. So those failures are
- * kept in Redis as well, for a day, where a restart does not forget them.
+ * answer that was cut off or did not fit its schema is billed, and counts against
+ * the account's daily limit for failed calls (llm/failed-attempts.ts): a posting
+ * that can never be scored would use that up every day. So those failures are
+ * kept in Redis as well, for a day, where a restart does not forget them, and
+ * the match queue counts and asks here too (job/match-trigger.ts).
  *
  * Without Redis this answers nothing, and the count in memory is what is left.
  */

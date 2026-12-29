@@ -15,36 +15,38 @@
 
 import { countFailedCredits, tokensToCost } from '#lib/server/billing/credits.ts';
 import { errorTracker } from '#lib/server/monitoring/error-tracker.ts';
+import { isBackgroundWork } from './background-work';
 import type { FailedAttempt } from './langchain/types.js';
 
-/** The failed attempts a call's result or its error carries. */
-export function failedAttemptsOf(outcome: unknown): FailedAttempt[] {
-	const attempts = (outcome as { failedAttempts?: FailedAttempt[] } | null)?.failedAttempts;
+/** The failed attempts a call's error carries. */
+export function failedAttemptsOf(error: unknown): FailedAttempt[] {
+	const attempts = (error as { failedAttempts?: FailedAttempt[] } | null)?.failedAttempts;
 	return Array.isArray(attempts) ? attempts : [];
 }
 
 /**
- * Count the failed attempts of a call against `userId`'s daily limit for them,
- * given its result or the error it threw. Answers the credits counted, which
- * were not charged. Never throws: the caller has an answer or an error of its
- * own to hand on.
+ * The `onFailedAttempt` of a call `userId` pays for (ChatCompletionOptions):
+ * counts each failed attempt against their daily limit when it happens, and
+ * answers whether the call has to stop there. Counted only once a call had ended,
+ * calls sent together all ran out their retries on a count that stood at zero
+ * (SEC-090).
+ *
+ * `userId` null counts for nobody. Never throws: the call has an error of its own
+ * to hand on.
  */
-export async function countFailedAttempts(
+export function failedAttemptCounter(
 	userId: string | null,
-	outcome: unknown,
 	promptKey: string | null | undefined
-): Promise<number> {
-	if (!userId) return 0;
-	let counted = 0;
-	for (const { provider, model, usage } of failedAttemptsOf(outcome)) {
+): ((attempt: FailedAttempt) => Promise<boolean>) | undefined {
+	if (!userId) return undefined;
+	return async ({ provider, model, usage }) => {
 		const credits = tokensToCost(usage.totalTokens, provider, model);
-		if (credits <= 0) continue;
+		if (credits <= 0) return false;
 		try {
-			await countFailedCredits(userId, credits);
-			counted += credits;
+			return await countFailedCredits(userId, credits, { background: isBackgroundWork() });
 		} catch (error) {
 			errorTracker.logWarning('Could not count a failed model call for its user', {
-				operation: 'countFailedAttempts',
+				operation: 'failedAttemptCounter',
 				metadata: {
 					userId,
 					promptKey,
@@ -52,7 +54,7 @@ export async function countFailedAttempts(
 					error: error instanceof Error ? error.message : String(error)
 				}
 			});
+			return false;
 		}
-	}
-	return counted;
+	};
 }

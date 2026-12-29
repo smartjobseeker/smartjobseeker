@@ -297,7 +297,8 @@
 	/>
 
 	<p class="-mt-2 text-sm text-[var(--dash-text-secondary)]">
-		A version decides which parts of your profile a document prints — it is not a separate copy.
+		A general version isn't tied to one job. It decides which parts of your profile print, and is
+		not a separate copy.
 		<a
 			href={resolve('/(site)/guide/[slug]', { slug: 'resumes-and-cvs' })}
 			class="text-[var(--dash-primary)] hover:underline"
@@ -506,8 +507,8 @@
 	{#if versions.length === 0 && !showAddForm}
 		<EmptyState
 			icon={faFileAlt}
-			title="No resume versions yet"
-			description="Create different versions of your resume for different job types or industries. Each version can be customized and exported."
+			title="No general versions yet"
+			description="Make one for each kind of job you go for, like &quot;Backend Engineer&quot;. You can send it to any job, or tailor it to one."
 			actionLabel="Add First Version"
 			onAction={() => (showAddForm = true)}
 		/>

@@ -72,6 +72,12 @@ function environment({
 }
 
 /**
+ * A LinkedIn import took 2.2 GB on a NAS (measured 2026-12-29). With less than
+ * that the system kills the page it is reading, which 2G did.
+ */
+const MEMORY_LIMIT = '4G';
+
+/**
  * TrueNAS takes a compose file as it is. The one difference is the pull
  * policy: there is no `docker compose pull` to run there, so the app fetches
  * the image itself whenever it is deployed again.
@@ -94,7 +100,7 @@ function composeFile(install: DockerInstall, { alwaysPull }: { alwaysPull: boole
 		'    deploy:',
 		'      resources:',
 		'        limits:',
-		'          memory: 2G',
+		`          memory: ${MEMORY_LIMIT}`,
 		'          cpus: "2"',
 		...(updateImage
 			? [

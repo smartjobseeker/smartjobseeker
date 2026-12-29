@@ -422,6 +422,21 @@ describe('createFollowupAiChat', () => {
 			expect(result.aiChat?.profile_id).toBe(123);
 		});
 
+		// The routes answer with this result as it is, and the error names the model.
+		it('says why a generation failed without the error itself', async () => {
+			findFirst(db.query.ai_chats).mockResolvedValueOnce(mockParentAiChat);
+			vi.mocked(createAndGenerateAiChat).mockResolvedValueOnce({
+				success: false,
+				message: 'Please try again.',
+				cause: Object.assign(new Error('cut off'), { model: 'a-model' })
+			});
+
+			const result = await createFollowupAiChat(1, 'Refine');
+
+			expect(result).toEqual({ success: false, message: 'Please try again.' });
+			expect(result).not.toHaveProperty('cause');
+		});
+
 		it('should not return aiChat on failure', async () => {
 			findFirst(db.query.ai_chats).mockResolvedValueOnce(null);
 

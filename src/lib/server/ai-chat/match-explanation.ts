@@ -16,6 +16,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { job_matches, jobs, match_config } from '#lib/server/db/schema.ts';
 import { relevantSupportingEvidence } from '#lib/server/documents/retrieval.ts';
+import { withoutQuotedAnswer } from '#lib/server/monitoring/quoted-answers.ts';
 import { runProfileAiChat } from './job-utils';
 import { factorVerdicts, type ScoreFactors } from './match-decisions';
 import { type MatchPreferences, matchPromptVariables } from './match-variables';
@@ -163,9 +164,11 @@ async function explain(profileId: number, jobId: number): Promise<MatchExplanati
 		{ profileDataExclude: NON_FIT_FIELDS }
 	);
 	if (!result.success || !result.response) {
-		throw new Error(`Could not write the match explanation: ${result.message}`, {
-			cause: result.cause
-		});
+		// Without the cause: callers log this error whole, and what is under it can
+		// quote what the model wrote about the applicant.
+		throw new Error(
+			`Could not write the match explanation: ${withoutQuotedAnswer(result.message)}`
+		);
 	}
 	const explanation: MatchExplanation = {
 		summary: String(result.response.summary ?? '').trim(),

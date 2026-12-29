@@ -6,6 +6,7 @@
 	import { faLink, faTimes, faUserMinus } from '@fortawesome/free-solid-svg-icons';
 	import CopyButton from '../../../components/CopyButton.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
+	import { initials } from '#lib/initials.ts';
 	import { portalToBody } from '#lib/actions/portal.ts';
 	import type { DeviceConnections } from './device-connections.svelte';
 	import { ownerOnlyNote } from './device-format';
@@ -83,9 +84,9 @@
 										>
 											<div class="flex items-center gap-2">
 												<div
-													class="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--dash-primary)]/20 text-xs font-medium text-[var(--dash-primary)]"
+													class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--dash-primary)]/20 text-[10px] font-medium text-[var(--dash-primary)]"
 												>
-													{(share.user.name || share.user.email)[0].toUpperCase()}
+													{initials(share.user)}
 												</div>
 												<span class="text-sm text-[var(--dash-text)]">
 													{share.user.name || share.user.email}
@@ -122,9 +123,9 @@
 											class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-[var(--dash-bg)]"
 										>
 											<div
-												class="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--dash-text-muted)]/20 text-xs font-medium text-[var(--dash-text-muted)]"
+												class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--dash-text-muted)]/20 text-[10px] font-medium text-[var(--dash-text-muted)]"
 											>
-												{(contact.name || contact.email)[0].toUpperCase()}
+												{initials(contact)}
 											</div>
 											<span class="text-sm text-[var(--dash-text)]">
 												{contact.name || contact.email}

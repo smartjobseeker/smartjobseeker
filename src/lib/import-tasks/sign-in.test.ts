@@ -149,7 +149,9 @@ describe('blockNoticeNeeded', () => {
 		switchedOff: false,
 		checking: false,
 		step: null,
-		state: null
+		stepHidden: false,
+		deviceId: 50,
+		found: []
 	};
 
 	it('leaves a missing sign-in to the step that asks for it', () => {
@@ -158,12 +160,22 @@ describe('blockNoticeNeeded', () => {
 	});
 
 	it('is quiet once the user signed in, and while the device is looked up', () => {
-		expect(blockNoticeNeeded({ ...block, state: 'signed_in' })).toBe(false);
+		expect(blockNoticeNeeded({ ...block, found: [found(50, true)] })).toBe(false);
 		expect(blockNoticeNeeded({ ...block, checking: true })).toBe(false);
 	});
 
 	it('explains the sign-in where no step asks for it', () => {
 		expect(blockNoticeNeeded(block)).toBe(true);
+	});
+
+	it('explains it while other setup takes the place of the step', () => {
+		expect(blockNoticeNeeded({ ...block, step: 'now', stepHidden: true })).toBe(true);
+	});
+
+	it('does not take another device for the one that is signed in', () => {
+		const other = [found(51, true)];
+		expect(blockNoticeNeeded({ ...block, found: other })).toBe(true);
+		expect(blockNoticeNeeded({ ...block, deviceId: null, found: other })).toBe(true);
 	});
 
 	it('always explains another cause, and a task that was switched off', () => {

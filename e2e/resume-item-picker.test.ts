@@ -51,7 +51,8 @@ describe('what is on it', () => {
 		// deleting the job's version takes the record with it. Waiting on
 		// `networkidle` found "Clear this record" still on screen, clicked it as
 		// the re-render removed it, and timed out every test after this one.
-		const del = b.page.getByRole('button', { name: /^Delete$/ });
+		// By its title: the page header has a Delete too, for the whole application.
+		const del = b.page.getByTitle('Delete this tailored version');
 		if (await del.count()) {
 			await del.click();
 			await b.page.getByRole('button', { name: /Delete it/ }).click();
@@ -69,7 +70,7 @@ describe('what is on it', () => {
 	});
 
 	it('describes the library version you record', async () => {
-		await b.page.getByRole('button', { name: /Or send one of my versions as it is/ }).click();
+		await b.page.getByRole('button', { name: /Use a general version/ }).click();
 		await b.page.getByLabel('Version to send').selectOption({ index: 1 });
 		await commitPickedVersion(b.page);
 

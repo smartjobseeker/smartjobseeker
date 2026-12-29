@@ -140,11 +140,11 @@
 			<button
 				type="submit"
 				disabled={working}
-				title="Keep this as one of your own versions, decisions and all"
+				title="Save it under Resumes &amp; CVs, to send to other jobs too"
 				class="inline-flex items-center gap-1.5 text-xs text-[var(--dash-text-secondary)] hover:text-[var(--dash-primary)] disabled:opacity-70"
 			>
 				<FontAwesomeIcon icon={faBoxArchive} class="h-3 w-3" />
-				Keep in my versions
+				Keep as a general version
 			</button>
 		</form>
 
@@ -166,8 +166,8 @@
 		>
 			<p class="flex-1 text-xs text-[var(--dash-text)]">
 				Delete this version and its {changeCount}
-				{changeCount === 1 ? 'change' : 'changes'}? Your own versions and your profile stay as they
-				are{recordedHere ? ", but the record of what you're sending clears with it" : ''}.
+				{changeCount === 1 ? 'change' : 'changes'}? Your general versions and your profile stay as
+				they are{recordedHere ? ", but the record of what you're sending clears with it" : ''}.
 			</p>
 			<form
 				method="POST"

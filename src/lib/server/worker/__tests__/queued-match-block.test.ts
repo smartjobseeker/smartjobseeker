@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
 	checkEligibility: vi.fn(),
 	upsertJobMatch: vi.fn(),
 	notifyOutOfCredits: vi.fn(),
+	noteUnscorable: vi.fn(),
+	background: false,
 	release: vi.fn()
 }));
 
@@ -76,8 +78,13 @@ vi.mock('#lib/server/billing/credits.ts', () => ({
 	getBalance: mocks.getBalance,
 	outOfCreditsMessage: () => "You've used up your plan"
 }));
+vi.mock('../unscorable-jobs.ts', async (original) => ({
+	...(await original<typeof import('../unscorable-jobs.ts')>()),
+	noteUnscorable: mocks.noteUnscorable
+}));
 vi.mock('../out-of-credits-notice.ts', () => ({ notifyOutOfCredits: mocks.notifyOutOfCredits }));
 
+import { isBackgroundWork } from '#lib/server/llm/background-work.ts';
 import { createMatchWorker } from '../matcher-loop';
 
 const run = (data: Record<string, unknown> = {}) =>
@@ -111,6 +118,27 @@ describe('the match queue', () => {
 		expect(mocks.upsertJobMatch).not.toHaveBeenCalled();
 		expect(mocks.notifyOutOfCredits).toHaveBeenCalledOnce();
 		expect(mocks.release).toHaveBeenCalledOnce();
+	});
+
+	it('asks for the balance of background work, and scores as such', async () => {
+		mocks.calculateMatch.mockImplementation(async () => {
+			mocks.background = isBackgroundWork();
+			return { score: 70, skip_reason: null };
+		});
+		await run();
+		expect(mocks.getBalance).toHaveBeenCalledWith('u1', { background: true });
+		expect(mocks.background).toBe(true);
+	});
+
+	it('remembers a posting whose scoring failed and was billed, and only that', async () => {
+		mocks.calculateMatch.mockRejectedValueOnce(new Error('503 Service Unavailable'));
+		await expect(run()).rejects.toThrow('503');
+		expect(mocks.noteUnscorable).not.toHaveBeenCalled();
+
+		const billed = Object.assign(new Error('cut off'), { failedAttempts: [{}] });
+		mocks.calculateMatch.mockRejectedValueOnce(new Error('not scored', { cause: billed }));
+		await expect(run()).rejects.toThrow('not scored');
+		expect(mocks.noteUnscorable).toHaveBeenCalledExactlyOnceWith(12, 5);
 	});
 
 	it('does not score for an account that may not spend, and never reads its balance', async () => {

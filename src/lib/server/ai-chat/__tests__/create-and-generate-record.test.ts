@@ -82,9 +82,12 @@ vi.mock('#lib/server/billing/credits.ts', async (importOriginal) => ({
 	},
 	countFailedCredits: async (userId: string, credits: number) => {
 		counted.push({ userId, credits });
+		return false;
 	}
 }));
 
+import { wasBilled } from '#lib/server/worker/unscorable-jobs.ts';
+import { runProfileAiChat } from '../job-utils';
 import { createAndGenerateAiChat } from '../utils';
 import { loadProfileData } from '../profile-data';
 import { LOOKING_FOR_NOTE } from '../profile-fields';
@@ -129,33 +132,55 @@ describe('createAndGenerateAiChat: the record of the call', () => {
 	});
 
 	describe('the attempts a provider billed and that answered nothing (SEC-010)', () => {
-		const failedAttempts = [
-			{
-				provider: 'groq',
-				model: 'openai/gpt-oss-120b',
-				usage: {
-					inputTokens: 9000,
-					outputTokens: 3000,
-					totalTokens: 12000,
-					cachedInputTokens: 0,
-					reasoningTokens: 0
-				}
+		const failedAttempt = {
+			provider: 'groq',
+			model: 'openai/gpt-oss-120b',
+			usage: {
+				inputTokens: 9000,
+				outputTokens: 3000,
+				totalTokens: 12000,
+				cachedInputTokens: 0,
+				reasoningTokens: 0
 			}
-		];
+		};
+		type Options = { onFailedAttempt?: (attempt: unknown) => Promise<boolean> };
+		/** A model call whose first attempt fails, and that then ends in `outcome`. */
+		const failsOnce = (outcome: () => unknown) => async (_messages: unknown, options: Options) => {
+			await options.onFailedAttempt?.(failedAttempt);
+			return outcome();
+		};
+		const cutOff = () => {
+			throw new Error('cut off');
+		};
 
 		it('count against the owner’s daily limit and charge nothing when the call fails', async () => {
 			owner.user_id = 'u1';
-			mockGenerate.mockRejectedValue(Object.assign(new Error('cut off'), { failedAttempts }));
+			mockGenerate.mockImplementation(failsOnce(cutOff));
 			await run().catch(() => undefined);
 			expect(counted).toEqual([{ userId: 'u1', credits: expect.any(Number) }]);
 			expect(charges).toEqual([]);
 			expect(updates.find((row) => row.error)).toMatchObject({ credits_charged: null });
 		});
 
+		// The matcher stops asking about a posting by this (worker/unscorable-jobs.ts).
+		it.each([
+			'Failed to generate JSON matching score_job_match: no answer',
+			'Model output was cut off'
+		])('are still on what the matcher gets back, after "%s"', async (message) => {
+			mockGenerate.mockRejectedValue(
+				Object.assign(new Error(message), { failedAttempts: [failedAttempt] })
+			);
+			const result = await runProfileAiChat(1, 'compact_job_description', {
+				jobDescription: 'A long posting'
+			});
+			expect(result.success).toBe(false);
+			expect(wasBilled(new Error('not scored', { cause: result.cause }))).toBe(true);
+		});
+
 		it('count beside the answer that came after them, which alone is charged', async () => {
 			owner.user_id = 'u1';
 			const answer = await mockGenerate();
-			mockGenerate.mockResolvedValue({ ...answer, failedAttempts });
+			mockGenerate.mockImplementation(failsOnce(() => answer));
 			await run();
 			expect(counted).toHaveLength(1);
 			expect(charges).toHaveLength(1);
@@ -166,7 +191,7 @@ describe('createAndGenerateAiChat: the record of the call', () => {
 			owner.user_id = 'u1';
 			mockGenerate.mockRejectedValueOnce(new Error('503 Service Unavailable'));
 			await run().catch(() => undefined);
-			mockGenerate.mockRejectedValueOnce(Object.assign(new Error('cut off'), { failedAttempts }));
+			mockGenerate.mockImplementationOnce(failsOnce(cutOff));
 			await createAndGenerateAiChat(
 				1,
 				'compact_job_description',

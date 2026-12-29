@@ -126,9 +126,9 @@
 	{#if versions.length === 0}
 		<EmptyState
 			icon={faLink}
-			title="No resume versions available"
-			description="Create a resume version first before creating private links. Share links allow you to share your resume with specific people and track views."
-			actionLabel="Create Resume Version"
+			title="No general versions yet"
+			description="Create a general version first before creating private links. Share links allow you to share your resume with specific people and track views."
+			actionLabel="Create General Version"
 			onAction={() => {
 				window.location.href = '/profile/resume';
 			}}
@@ -300,7 +300,7 @@
 			<EmptyState
 				icon={faLink}
 				title="No private links yet"
-				description="Create shareable links for your resume versions. Track who views your resume and set expiration dates or view limits."
+				description="Create shareable links for your general versions. Track who views your resume and set expiration dates or view limits."
 				actionLabel="Create First Link"
 				onAction={() => (showAddForm = true)}
 			/>

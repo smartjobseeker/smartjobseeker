@@ -1,7 +1,8 @@
 <script lang="ts">
 	/**
 	 * The first section: what is being sent. The record when there is one, and
-	 * otherwise the offer to tailor or the version picker. The host page must
+	 * otherwise the version tailored for this job, or the offer to make one, with
+	 * the version picker a click away. The host page must
 	 * expose `clearCvSent`, and what the parts below ask for.
 	 */
 	import { enhance } from '$app/forms';
@@ -95,9 +96,7 @@
 			{/each}
 		</div>
 
-		{#if !pickerOpen}
-			<TailorOffer {choice} {base} {versions} {templates} {availableLocales} {specWarning} />
-		{:else}
+		{#if pickerOpen}
 			<VersionPicker
 				{app}
 				{choice}
@@ -110,10 +109,27 @@
 				{templates}
 				{availableLocales}
 			/>
+		{:else}
+			{#if tailored}
+				<TailoredUnsent {app} {choice} {tailored} {profileSlug} {pdfKeys} />
+			{:else}
+				<TailorOffer {choice} {base} {versions} {templates} {availableLocales} {specWarning} />
+			{/if}
+			<!-- The other case, kept quiet: a job that isn't really in here, or
+			     one that doesn't need its own document. -->
+			<div class="mt-4 border-t border-[var(--dash-border)] pt-3">
+				<button
+					type="button"
+					onclick={() => (choice.picking = true)}
+					class="text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
+				>
+					Use a general version
+				</button>
+			</div>
 		{/if}
 	{/if}
 
-	{#if tailored && !choseTailored && !picking}
+	{#if recorded && tailored && !choseTailored && !picking}
 		<TailoredUnsent {app} {choice} {tailored} {profileSlug} {pdfKeys} />
 	{/if}
 

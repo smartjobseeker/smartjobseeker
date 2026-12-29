@@ -1,8 +1,8 @@
 # Resumes & CVs
 
-You keep **one profile** and a set of **versions**, each deciding which parts of
-it to print. Fix a typo in a role once and every version that shows it is fixed.
-Your versions live at **[Resumes & CVs](/profile/resume)**.
+You keep **one profile** and a set of **general versions**, each deciding which
+parts of it to print. Fix a typo in a role once and every version that shows it
+is fixed. They live at **[Resumes & CVs](/profile/resume)**.
 
 ## Resume or CV
 
@@ -10,11 +10,13 @@ Every version renders as both. The **CV** is the longer form: on the standard
 template it adds references and fuller dates on your education. You pick which
 of the two to send on each application.
 
-## Versions
+## General versions
 
-Make a version for each kind of job you go for, like "Backend Engineer" or
-"Short one-pager". A version can **extend** another and adjust it, so a
-near-copy doesn't have to be built by hand.
+A general version isn't tied to one job. Make one for each kind of job you go
+for, like "Backend Engineer" or "Short one-pager". A version made for a single
+job is a **tailored** one, and lives on that application (see below). A version
+can **extend** another and adjust it, so a near-copy doesn't have to be built by
+hand.
 
 ## Deciding what goes on it
 
@@ -38,7 +40,8 @@ build a version aimed at that posting. It picks what to **show** from your profi
 achievements, which projects, which of the skills the job asks for. **It never
 rewrites your words.** It tells you how much of what the job asks for each
 version would print, and lists what it held back so you can put it back in one
-click.
+click. **Keep as a general version** saves it with the others, to send to more
+jobs. To skip tailoring, press **Use a general version**.
 
 A **resume** is cut to one or two pages, in the language you send it in, so the
 lines that say least to this job go. A **CV** has no page limit: it keeps

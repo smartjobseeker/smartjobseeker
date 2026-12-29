@@ -318,7 +318,7 @@ export function assistantTurnDeps(): AssistantTurnDeps<TurnInput, TurnOutcome, A
 				// The first row's full prompt is the turn's as it started; a later
 				// row's shows the rounds so far, with the message among them.
 				historyMessages: first ? prepared.history : call.messages.slice(1),
-				call: () =>
+				call: (counting) =>
 					generateChatCompletionTracked(call.messages, {
 						tools: prepared.tools,
 						toolChoice: call.toolChoice,
@@ -327,7 +327,8 @@ export function assistantTurnDeps(): AssistantTurnDeps<TurnInput, TurnOutcome, A
 						fallback: assembled.fallback,
 						temperature: assembled.template.temperature,
 						promptKey: ASSISTANT_AGENT_PROMPT,
-						cache: false
+						cache: false,
+						...counting
 					})
 			});
 			return { aiChatId, result };

@@ -69,10 +69,8 @@ export interface JobScrapingAiChatResult<T> {
 	 * classified as a platform login failure: the enhanced auth message
 	 * contains the words "Authentication failed".
 	 *
-	 * Set only on the throwing path — a `{ success: false }` returned by
-	 * `createAndGenerateAiChat` itself carries no error object, so this stays
-	 * undefined and the caller is right back to the message. That is a real
-	 * limit of this field, not an oversight.
+	 * Undefined when no call was made: a prompt that does not exist, or an
+	 * account that may not spend.
 	 */
 	cause?: unknown;
 }

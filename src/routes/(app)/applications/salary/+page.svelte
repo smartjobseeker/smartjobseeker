@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * Salary Prep: a salary ask and a freelance rate, each in its own unit with
-	 * its own assumptions, and what one is worth as the other. See
+	 * its own assumptions, and what it leaves a month. See
 	 * lib/salary/settings.ts for why they are two asks and not one hourly rate.
 	 */
 	import { untrack } from 'svelte';
@@ -169,7 +169,7 @@
 			{@render addPane(
 				'Employed',
 				faBuilding,
-				'Your match settings look for freelance work only. Add a salary to see what a job would have to pay to match your rate.',
+				'Your match settings look for freelance work only. Add a salary to see what it leaves you a month.',
 				'Add a salary ask',
 				() => (employedOn = true),
 				employedField
@@ -187,7 +187,7 @@
 			{@render addPane(
 				'Freelance',
 				faLaptop,
-				'Your match settings look for employment only. Add a rate to see what freelancing would have to pay to match your salary.',
+				'Your match settings look for employment only. Add a rate to see what it leaves you a month.',
 				'Add a freelance rate',
 				() => (freelanceOn = true),
 				freelanceField

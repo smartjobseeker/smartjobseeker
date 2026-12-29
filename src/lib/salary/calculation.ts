@@ -121,7 +121,7 @@ export function employedLines(s: EmployedSettings): CalculationLine<EmployedSett
 						max: 100,
 						step: 0.5
 					},
-					after: `% of ${gross}. Not in the take-home, but counted when compared with freelancing.`
+					after: `% of ${gross}. Not in the take-home, but counted when an application's Salary tab compares it with freelancing.`
 				}
 			]
 		},
@@ -219,7 +219,7 @@ export function freelanceLines(s: FreelanceSettings): CalculationLine<FreelanceS
 						max: 100,
 						step: 0.5
 					},
-					after: `% of ${profit == null ? 'profit' : `${money(profit)} profit`}, before tax. Still yours, so counted when compared with a job.`
+					after: `% of ${profit == null ? 'profit' : `${money(profit)} profit`}, before tax. Still yours, so counted when an application's Salary tab compares it with a job.`
 				}
 			]
 		},

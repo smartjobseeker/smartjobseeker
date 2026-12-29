@@ -112,7 +112,7 @@
 		{#if tailored}
 			<span class="font-medium text-[var(--dash-text)]">{tailored.name}</span>, the {docLabel}
 			tailored for this job{#if !choseTailored}, which you aren't sending right now{/if}. Changes
-			here apply to this job only; your versions and your profile stay as they are.
+			here apply to this job only; your general versions and your profile stay as they are.
 		{:else}
 			<span class="font-medium text-[var(--dash-text)]">{recordedLabel}</span>. Changing anything
 			here makes a version of it just for this job, and {recordedLabel} itself stays as it is.

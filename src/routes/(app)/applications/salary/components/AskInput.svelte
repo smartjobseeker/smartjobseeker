@@ -40,7 +40,7 @@
 			{id}
 			type="number"
 			min="0"
-			step="1"
+			step="any"
 			value={amount ?? ''}
 			{placeholder}
 			oninput={(e) => onamount(numberOrNull(e.currentTarget.value))}

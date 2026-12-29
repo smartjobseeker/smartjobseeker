@@ -27,6 +27,14 @@ describe('normalizeEmployed', () => {
 		expect(normalizeEmployed({ amount: 'lots' }).amount).toBeNull();
 	});
 
+	it('keeps the cents of an ask, which the page calculates with', () => {
+		expect(normalizeEmployed({ amount: 7500.5 }).amount).toBe(7500.5);
+		expect(normalizeFreelance({ amount: '85.505' }).amount).toBe(85.51);
+		expect(normalizeFreelance({ amount: 0.001 }).amount).toBeNull();
+		const regions = { us: { amount: 92.75 } };
+		expect(normalizeFreelance({ regions }).regions.us.amount).toBe(92.75);
+	});
+
 	it('clamps percentages and keeps a yearly period', () => {
 		const s = normalizeEmployed({ period: 'year', taxPct: 140, pensionPct: -3 });
 		expect(s.period).toBe('year');

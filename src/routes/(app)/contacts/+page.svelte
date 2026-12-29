@@ -13,6 +13,7 @@
 		faUserPlus
 	} from '@fortawesome/free-solid-svg-icons';
 
+	import { initials } from '#lib/initials.ts';
 	import Card from '../components/Card.svelte';
 
 	let { data }: { data: PageData } = $props();
@@ -213,7 +214,7 @@
 							<div
 								class="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--dash-primary)]/20 text-sm font-medium text-[var(--dash-primary)]"
 							>
-								{(contact.user.name || contact.user.email)[0].toUpperCase()}
+								{initials(contact.user)}
 							</div>
 							<div>
 								<p class="text-sm font-medium text-[var(--dash-text)]">
@@ -278,7 +279,7 @@
 							<div
 								class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--dash-primary)]/20 text-sm font-medium text-[var(--dash-primary)]"
 							>
-								{(contact.user.name || contact.user.email)[0].toUpperCase()}
+								{initials(contact.user)}
 							</div>
 							<div class="min-w-0">
 								<p class="text-sm font-medium text-[var(--dash-text)]">
@@ -336,7 +337,7 @@
 							<div
 								class="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--dash-text-muted)]/20 text-sm font-medium text-[var(--dash-text-muted)]"
 							>
-								{(contact.user.name || contact.user.email)[0].toUpperCase()}
+								{initials(contact.user)}
 							</div>
 							<div>
 								<p class="text-sm font-medium text-[var(--dash-text)]">

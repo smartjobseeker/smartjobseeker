@@ -43,7 +43,7 @@ export async function cancelUnpaidRun(runId: number): Promise<boolean> {
 		.where(eq(search_task_runs.id, runId));
 	if (!run || run.status !== 'queued' || run.isStaff || run.isAdmin) return false;
 
-	const balance = await getBalance(run.userId);
+	const balance = await getBalance(run.userId, { background: true });
 	if (balance.available >= MIN_RUN_CREDITS) return false;
 
 	const [kept] = await db

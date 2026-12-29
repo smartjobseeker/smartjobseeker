@@ -5,7 +5,9 @@
  * requests sent together all read the same balance and all pass. This lines an
  * account's calls up, and one whose credits may be used up by those before it
  * waits for them to finish (SEC-023). It is refused when they did use them up,
- * or when the wait gets too long.
+ * or when the wait gets too long. However many credits there are, no more than
+ * eleven of its calls run at once: what a call costs when it fails is known only
+ * once it did, and by then every call beside it has started (SEC-090).
  *
  * A call with no other before it is never refused here: whether an account may
  * start at all is asked by its caller (`requireCredits`, `spendBlock`).
@@ -18,6 +20,7 @@
 import { randomUUID } from 'node:crypto';
 import { getBalance } from '#lib/server/billing/credits.ts';
 import { failOpen } from '#lib/server/queue/redis-fail-open.ts';
+import { isBackgroundWork } from './background-work';
 
 /** What one running call is taken to cost: what the writing routes ask for. */
 export const HOLD_CREDITS = 5;
@@ -29,8 +32,11 @@ const HOLD_TTL_MS = 10 * 60 * 1000;
 const MAX_WAIT_MS = 20_000;
 const POLL_MS = 500;
 
-/** With more calls than this before it, a call is refused rather than left waiting. */
-const MAX_AHEAD = 10;
+/**
+ * With more calls than this before it, a call waits whatever the credits left,
+ * and is refused rather than left waiting when those are short as well.
+ */
+export const MAX_AHEAD = 10;
 
 /**
  * Join the line and say how many are before you. On Redis's own clock and in
@@ -79,7 +85,7 @@ export async function withCreditHold<T>(userId: string | null, call: () => Promi
 	}
 }
 
-/** Returns once the credits left cover the calls before this one; throws when they won't. */
+/** Returns once few enough calls are before this one, and the credits left cover them. */
 async function waitForCredits(
 	userId: string,
 	key: string,
@@ -89,9 +95,12 @@ async function waitForCredits(
 	const deadline = Date.now() + MAX_WAIT_MS;
 	for (;;) {
 		// Read after the place in line: a call that left it since is charged by now.
-		const { available } = await getBalance(userId);
-		if (available > ahead * HOLD_CREDITS) return;
-		if (available <= 0 || ahead > MAX_AHEAD || Date.now() >= deadline) throw new CreditHoldError();
+		const { available } = await getBalance(userId, { background: isBackgroundWork() });
+		const covered = available > ahead * HOLD_CREDITS;
+		if (covered && ahead <= MAX_AHEAD) return;
+		if (available <= 0 || (!covered && ahead > MAX_AHEAD) || Date.now() >= deadline) {
+			throw new CreditHoldError();
+		}
 		// The balance takes several queries, so it is read again only when a call
 		// before this one is done.
 		let rank: number | null;

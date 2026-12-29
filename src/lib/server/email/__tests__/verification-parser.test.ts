@@ -1,4 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// The patterns are what is tested here; the model has verification-parser-llm.test.ts.
+vi.mock('#lib/server/llm/charged.ts', () => ({
+	generateChatCompletionCharged: async () => '{"code": null, "link": null}'
+}));
+
 import { parseVerificationEmail } from '../verification-parser';
 
 describe('parseVerificationEmail', () => {

@@ -194,19 +194,40 @@ function hostOf(url: string | null): string | null {
 const PAGE_SEGMENTS = new Set([
 	'about',
 	'account',
+	'activity',
+	'answers',
+	'articles',
 	'author',
 	'authors',
+	'badges',
+	'channel',
 	'citations',
+	'code',
+	'community',
+	'company',
+	'competitions',
+	'datasets',
+	'details',
+	'developer',
+	'developers',
+	'discussion',
+	'followers',
+	'following',
 	'home',
 	'index.html',
 	'member',
 	'members',
+	'models',
+	'notebooks',
 	'overview',
+	'packages',
 	'people',
 	'posts',
 	'profile',
 	'profiles',
 	'projects',
+	'public',
+	'questions',
 	'repositories',
 	'user',
 	'users'
@@ -217,6 +238,8 @@ const PAGE_SEGMENTS = new Set([
  * handle in it when one can be told. Any site means any shape of path, and a
  * word that is no handle ("projects") would take unrelated links with it, so a
  * segment marked as a handle (`@alex`, `~alex`) wins and page names don't count.
+ * Of what is left, the first and the last: a handle has pages behind it on one
+ * site (`/alex/reviews`) and stands behind a section on another (`/makers/alex`).
  */
 function otherMarks(url: string): Array<string | null> {
 	const { hostname, pathname, search } = new URL(url);
@@ -224,11 +247,10 @@ function otherMarks(url: string): Array<string | null> {
 		.toLowerCase()
 		.replace(/\/+$/, '');
 	const segments = pathname.toLowerCase().split('/').filter(Boolean);
-	const handle =
-		segments.find((s) => /^[@~]./.test(s))?.slice(1) ??
-		segments.filter((s) => !/^\d+$/.test(s) && !PAGE_SEGMENTS.has(s)).at(-1) ??
-		null;
-	return [address, handle];
+	const marked = segments.find((s) => /^[@~]./.test(s))?.slice(1);
+	if (marked) return [address, marked];
+	const words = segments.filter((s) => s.length >= 4 && !/^\d+$/.test(s) && !PAGE_SEGMENTS.has(s));
+	return [address, words[0] ?? null, words.at(-1) ?? null];
 }
 
 export function identityOf(profile: object): Identity {
@@ -271,8 +293,16 @@ export function isOwnBusiness(employer: unknown, identity: Identity): boolean {
 
 /** Whether a link leads to the applicant: it carries one of their handles or their own host. */
 export function leadsToApplicant(url: unknown, identity: Identity): boolean {
-	const link = text(url)?.toLowerCase();
-	return !!link && identity.linkMarks.some((mark) => link.includes(mark));
+	const typed = text(url);
+	if (!typed) return false;
+	const links = [typed, encodedLink(typed)].map((link) => link.toLowerCase());
+	return identity.linkMarks.some((mark) => links.some((link) => link.includes(mark)));
+}
+
+/** A link as the marks are written, which come out of `URL`: `é` is `%C3%A9` there. */
+function encodedLink(link: string): string {
+	const address = /^[a-z][a-z0-9+.-]*:/i.test(link) ? link : `https://${link}`;
+	return URL.canParse(address) ? new URL(address).href : link;
 }
 
 /**

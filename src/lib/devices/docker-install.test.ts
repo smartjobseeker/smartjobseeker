@@ -31,6 +31,11 @@ describe('dockerInstallText', () => {
 		);
 	});
 
+	test.each(['compose', 'truenas'] as const)('%s: a heavy site fits in the memory', (method) => {
+		const [, limit] = dockerInstallText(method, install).match(/memory: (\d+)G/)!;
+		expect(Number(limit)).toBeGreaterThanOrEqual(4);
+	});
+
 	test('TrueNAS gets the compose file plus a pull policy', () => {
 		const compose = dockerInstallText('compose', install);
 		const truenas = dockerInstallText('truenas', install);

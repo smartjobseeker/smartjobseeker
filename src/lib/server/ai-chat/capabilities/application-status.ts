@@ -7,10 +7,10 @@ import { applications } from '#lib/server/db/schema.ts';
 import { describeFieldChanges } from '../field-changes';
 import { today } from '#lib/application-records.ts';
 import {
-	appendRound,
-	blankRound,
+	changedRound,
 	currentRoundIndex,
 	formatRoundWhen,
+	inviteToRound,
 	getStatusLabel,
 	getStepperPhase,
 	isFinishedStatus,
@@ -122,9 +122,8 @@ function nextStatusFields(
 		}
 		const at = currentRoundIndex(rounds, today());
 		if (fields.new_round === true || at === -1) {
-			// "They invited me to the next one" is having passed this one.
-			rounds = appendRound(rounds, { ...blankRound(), ...patch }, { movesOn: true });
-		} else rounds[at] = { ...rounds[at], ...patch };
+			rounds = inviteToRound(rounds, patch);
+		} else rounds[at] = changedRound(rounds[at], { ...rounds[at], ...patch });
 	}
 
 	const settled = settleStatusChange({ status, step, rounds });
@@ -287,7 +286,7 @@ export const updateApplicationStatus: CapabilityDef = {
 		];
 	},
 	contract: `Where this application stands, which moves it between the user's lists.
-Propose it when they say something HAPPENED, not what they hope or plan to do.
+Propose it when they say something HAPPENED, not what they hope or plan.
 
 - "status" is exactly one of: ${settableStatuses.join(', ')}.
   "rejected" is the employer saying no, "withdrawn" the applicant stopping,
@@ -303,13 +302,13 @@ Propose it when they say something HAPPENED, not what they hope or plan to do.
 - Interview rounds are numbered in order. "new_round": true starts the next
   one; without it the round fields change the round it is at (a reschedule).
   Moving into interviewing starts round 1. "round_kind" is one of the kinds
-  below, "round_date" YYYY-MM-DD and "round_time" HH:MM once booked (leave both
-  out until then), "round_with" who it is with, as they said it ("Anna,
-  CTO"). A round behind them needs nothing: the day after, it reads as waiting
-  for the result on its own.
+  below (a first non-technical talk: "Intro"), "round_date" YYYY-MM-DD and
+  "round_time" HH:MM once booked (leave both out until then), "round_with" who
+  it is with, as they said it ("Anna, CTO"). A round behind them needs nothing:
+  the next day it reads as waiting for the result.
 - "status_note" is one short line saying why it moved, shown on the timeline
-  beside it ("recruiter called after the technical"). It goes WITH a move; on
-  its own it is refused. Anything longer is an activity entry instead.
+  ("recruiter called after the technical"). It goes WITH a move; on its own it
+  is refused. Anything longer is an activity entry.
 
 Changing the status clears the stage unless you send a new one: a stage belongs
 to the status it was reached in. The rounds stay.

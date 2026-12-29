@@ -124,16 +124,19 @@ const CODE_PATTERNS = [
 /**
  * Extract verification data from email content.
  * Tries pattern matching first (fast), then LLM fallback (slower but handles unknown formats).
+ * Without `askModel` only the patterns read it, which costs nothing.
  */
 export async function parseVerificationEmail(
 	subject: string | null,
 	bodyText: string | null,
 	bodyHtml: string | null,
-	chargeTo: string | null = null
+	chargeTo: string | null = null,
+	{ askModel = true }: { askModel?: boolean } = {}
 ): Promise<ParsedVerification | null> {
 	// Strategy 1: Pattern matching (fast, no cost)
 	const patternResult = parseWithPatterns(subject, bodyText, bodyHtml);
 	if (patternResult) return patternResult;
+	if (!askModel) return null;
 
 	// Strategy 2: LLM extraction fallback (handles unknown email formats).
 	// Its tokens are charged to `chargeTo`.
@@ -169,6 +172,18 @@ function parseWithPatterns(
 }
 
 /**
+ * Whether a mail may cost this account a model call. Anybody can mail a relay
+ * address, so this asks what an import asks before it starts (SEC-091). Without
+ * it the patterns above still read the mail, for nothing.
+ */
+async function maySpendOnMail(userId: string): Promise<boolean> {
+	const { getSpendEligibility } = await import('#lib/server/account/spend-eligibility.ts');
+	if (!(await getSpendEligibility(userId)).allowed) return false;
+	const { getBalance } = await import('#lib/server/billing/credits.ts');
+	return (await getBalance(userId, { background: true })).available > 0;
+}
+
+/**
  * LLM-based extraction fallback.
  * Sends email content to a fast model to extract verification codes/links.
  */
@@ -188,6 +203,12 @@ async function parseWithLLM(
 			emailContent = stripHtml(bodyHtml.slice(0, MAX_HTML_CHARS));
 		}
 		if (!emailContent) return null;
+		if (chargeTo && !(await maySpendOnMail(chargeTo))) {
+			console.warn(
+				`[verification-parser] No pattern matched, and user ${chargeTo} may not spend on a model call now`
+			);
+			return null;
+		}
 
 		// Truncate to avoid large token usage
 		const maxLen = 2000;
@@ -208,6 +229,8 @@ Subject: ${subject || '(none)'}
 Email body:
 ${emailContent}`;
 
+		// Without a credit hold: one waits or refuses while other calls run, and a
+		// mail that is not read now is not read again.
 		const response = await generateChatCompletionCharged(
 			chargeTo,
 			[
