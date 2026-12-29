@@ -5,7 +5,7 @@ import { eq, and } from 'drizzle-orm';
 import { profiles, applications } from '#lib/server/db/schema.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import { getFxRates } from '#lib/server/salary/fx.ts';
-import { normalizeAdjustments, storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
+import { storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
 
 export const load: PageServerLoad = async ({ parent }) => {
 	const layoutData = await parent();
@@ -14,7 +14,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 	const [profile, fxRates] = await Promise.all([
 		db.query.profiles.findFirst({
 			where: eq(profiles.id, profileId),
-			columns: { salary_employed: true, salary_freelance: true, salary_adjustments: true }
+			columns: { salary_employed: true, salary_freelance: true }
 		}),
 		getFxRates()
 	]);
@@ -22,7 +22,6 @@ export const load: PageServerLoad = async ({ parent }) => {
 	return {
 		employed: storedEmployed(profile?.salary_employed),
 		freelance: storedFreelance(profile?.salary_freelance),
-		adjustments: normalizeAdjustments(profile?.salary_adjustments),
 		fxRates
 	};
 };

@@ -17,11 +17,9 @@ With both set, you see them side by side: the freelance rate your salary is
 worth, and the salary your rate is worth. That last one is handy when a
 recruiter asks for a salary expectation and you've been quoting day rates.
 
-## Regions and adjustments
+## Regions
 
 Set a different ask, in its own currency, for a region where pay is different.
-Adjust it by a percentage for on-site work, the kind of company, part-time and
-so on.
 
 ## On an application
 

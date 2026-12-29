@@ -3,7 +3,7 @@
  *
  * The ratio is worked out in TypeScript by `payFit` and stored, rather than
  * worked out in SQL where it is read. The rules (which ask, region asks,
- * adjustments, holiday pay, billable hours, exchange rates, what counts as a
+ * holiday pay, billable hours, exchange rates, what counts as a
  * misread) would otherwise need a second copy in SQL, and two copies of a rule
  * drift: the two eligibility gates did, and scored the same job differently
  * depending on which queue it came through. Stored, the job list, Home and the
@@ -23,7 +23,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { queryRawDirect, sqlJoin } from '#lib/server/db/index.ts';
 import { getFxRates } from './fx';
 import { payFit, payFloor, type Asks } from '#lib/salary/pay-fit.ts';
-import { normalizeAdjustments, storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
+import { storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
 
 /** Which matches to work out again. */
 export type PayFitScope =
@@ -39,7 +39,6 @@ type MatchPayRow = {
 	salary_currency: string | null;
 	salary_period: string | null;
 	job_types: unknown;
-	work_location: unknown;
 	region: string | null;
 };
 
@@ -47,7 +46,6 @@ type AskRow = {
 	id: number;
 	salary_employed: unknown;
 	salary_freelance: unknown;
-	salary_adjustments: unknown;
 };
 
 /** Rows per UPDATE: three parameters each, far under Postgres's 65,535. */
@@ -63,8 +61,7 @@ function scopeClause(scope: PayFitScope): SQL {
 function asksFrom(row: AskRow): Asks {
 	return {
 		employed: storedEmployed(row.salary_employed),
-		freelance: storedFreelance(row.salary_freelance),
-		adjustments: normalizeAdjustments(row.salary_adjustments)
+		freelance: storedFreelance(row.salary_freelance)
 	};
 }
 
@@ -85,7 +82,7 @@ export async function refreshPayFit(
 	const rows = await queryRawDirect<MatchPayRow>(sql`
 		SELECT jm.id, jm.profile_id, jm.pay_ratio, jm.pay_ask,
 			j.salary_min, j.salary_max, j.salary_currency, j.salary_period,
-			j.job_types, j.work_location, j.region
+			j.job_types, j.region
 		FROM job_matches jm
 		JOIN jobs j ON j.id = jm.job_id
 		JOIN profiles p ON p.id = jm.profile_id
@@ -104,7 +101,7 @@ export async function refreshPayFit(
 	const profileIds = [...new Set(rows.map((r) => r.profile_id))];
 	const [askRows, rates] = await Promise.all([
 		queryRawDirect<AskRow>(sql`
-			SELECT id, salary_employed, salary_freelance, salary_adjustments
+			SELECT id, salary_employed, salary_freelance
 			FROM profiles
 			WHERE id IN (${sqlJoin(profileIds)})
 		`),

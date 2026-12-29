@@ -66,11 +66,10 @@ export type FreelanceSettings = {
 };
 
 /**
- * Percentages that move an ask by what a job is. Those that match a job are
- * added up and applied to the ask the job is priced in: `work_arrangement` and
- * `company_type` to either, `employment_type` (part-time, internship) to the
- * salary only. Contract and freelance are not adjustments any more: they are
- * the freelance ask.
+ * Percentages that used to move an ask by what a job is. Nothing applies them
+ * any more: the section on Salary Prep went on 2026-12-29, as too many settings
+ * for a small correction. What people had saved is still stored and exported,
+ * so it can come back, until the column is dropped.
  */
 export type SalaryAdjustments = {
 	employment_type?: Record<string, number>;
@@ -258,64 +257,31 @@ export function wantedModes(canonicalTypes: readonly string[]): Record<SalaryMod
 	};
 }
 
-/** What a job is, as far as the adjustments care. Canonical taxonomy values. */
-export type JobContext = {
-	employment_type?: string;
-	work_arrangement?: string;
-	company_type?: string;
-	region?: string;
-};
-
-export type AppliedAdjustment = {
-	group: keyof SalaryAdjustments;
-	option: string;
-	pct: number;
-};
-
 export type JobAsk = {
 	amount: number;
 	currency: string;
 	/** The region whose ask replaced the main one, if any. */
 	region: string | null;
-	applied: AppliedAdjustment[];
 };
 
 /**
- * The ask for one job in one mode: the region's ask when they set one for the
- * job's region, moved by every adjustment that matches the job, added up.
+ * The ask for one job: the region's when they set one for the job's region,
+ * else the main one.
  *
  * A region row whose amount is still blank does not count. It used to: the old
  * calculation took the row's 0 as the rate, and a job in that region was then
  * offered a suggested ask of nothing.
  */
 export function askForJob(
-	mode: SalaryMode,
 	settings: EmployedSettings | FreelanceSettings,
-	adjustments: SalaryAdjustments,
-	job: JobContext
+	region: string | null | undefined
 ): JobAsk | null {
-	const regional = job.region ? settings.regions[job.region] : undefined;
-	const useRegion = regional != null && regional.amount > 0;
-	const amount = useRegion ? regional.amount : settings.amount;
-	if (amount == null) return null;
-
-	const applied: AppliedAdjustment[] = [];
-	const add = (group: keyof SalaryAdjustments, option: string | undefined) => {
-		if (option == null) return;
-		const pct = adjustments[group]?.[option];
-		if (pct != null && pct !== 0) applied.push({ group, option, pct });
-	};
-	if (mode === 'employed') add('employment_type', job.employment_type);
-	add('work_arrangement', job.work_arrangement);
-	add('company_type', job.company_type);
-
-	const total = applied.reduce((sum, a) => sum + a.pct, 0);
-	return {
-		amount: Math.round((amount * (100 + total)) / 100),
-		currency: useRegion ? regional.currency : settings.currency,
-		region: useRegion ? (job.region ?? null) : null,
-		applied
-	};
+	const regional = region ? settings.regions[region] : undefined;
+	if (region && regional && regional.amount > 0) {
+		return { amount: regional.amount, currency: regional.currency, region };
+	}
+	if (settings.amount == null) return null;
+	return { amount: settings.amount, currency: settings.currency, region: null };
 }
 
 /** The columns the old model stored, as a full or settings export still carries them. */

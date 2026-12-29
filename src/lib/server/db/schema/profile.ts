@@ -362,7 +362,7 @@ export const profiles = pgTable(
 		 */
 		salary_employed: jsonb(),
 		salary_freelance: jsonb(),
-		/** Percentages by kind of job, applied to either ask (`SalaryAdjustments`). */
+		/** Percentages by kind of job. Not applied since 2026-12-29 (`SalaryAdjustments`). */
 		salary_adjustments: json(),
 		email_digest_enabled: boolean().default(false),
 		email_digest_frequency_days: integer().default(7),

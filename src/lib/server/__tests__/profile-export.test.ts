@@ -132,8 +132,8 @@ describe('exportProfile', () => {
 			salary_keeping_the_same_as_this_rate: 9145,
 			rate_above_that_by_pct: 5
 		});
-		// The old contract premium is the freelance ask now; it must not be applied twice.
-		expect(written.salary_adjustments.employment_type).toBeUndefined();
+		// Saved percentages apply to nothing any more, so the assistant is not told of them.
+		expect(Object.keys(written.salary_adjustments)).toEqual(['note']);
 		expect(written.salary_adjustments.note).toMatch(/salary_employed/);
 	});
 

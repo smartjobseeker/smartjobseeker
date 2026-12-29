@@ -113,52 +113,26 @@ describe('askForJob', () => {
 		amount: 7000,
 		regions: { us: { amount: 9000, currency: 'USD' }, uk: { amount: 0, currency: 'GBP' } }
 	});
-	const freelance = normalizeFreelance({ amount: 90 });
-	const adjustments = normalizeAdjustments({
-		employment_type: { part_time: 10 },
-		work_arrangement: { onsite: 15, hybrid: 5 },
-		company_type: { startup: -10 }
-	});
 
-	it('adds up every adjustment that matches and applies it to the ask', () => {
-		const ask = askForJob('employed', employed, adjustments, {
-			employment_type: 'part_time',
-			work_arrangement: 'onsite',
-			company_type: 'startup'
-		});
-		expect(ask).toEqual({
-			amount: 8050,
-			currency: 'EUR',
-			region: null,
-			applied: [
-				{ group: 'employment_type', option: 'part_time', pct: 10 },
-				{ group: 'work_arrangement', option: 'onsite', pct: 15 },
-				{ group: 'company_type', option: 'startup', pct: -10 }
-			]
-		});
-	});
-
-	it('moves a freelance rate by where and for whom, never by the employment type', () => {
-		const ask = askForJob('freelance', freelance, adjustments, {
-			employment_type: 'part_time',
-			work_arrangement: 'hybrid'
-		});
-		expect(ask?.amount).toBe(95);
-		expect(ask?.applied.map((a) => a.option)).toEqual(['hybrid']);
+	it('is the main ask where no region has its own', () => {
+		expect(askForJob(employed, null)).toEqual({ amount: 7000, currency: 'EUR', region: null });
+		expect(askForJob(employed, 'eu')).toMatchObject({ amount: 7000, region: null });
 	});
 
 	it("uses the region's ask and currency in its place", () => {
-		const ask = askForJob('employed', employed, adjustments, { region: 'us' });
-		expect(ask).toMatchObject({ amount: 9000, currency: 'USD', region: 'us' });
+		expect(askForJob(employed, 'us')).toEqual({ amount: 9000, currency: 'USD', region: 'us' });
 	});
 
 	it('ignores a region row still left blank instead of asking nothing', () => {
-		const ask = askForJob('employed', employed, adjustments, { region: 'uk' });
-		expect(ask).toMatchObject({ amount: 7000, currency: 'EUR', region: null });
+		expect(askForJob(employed, 'uk')).toMatchObject({
+			amount: 7000,
+			currency: 'EUR',
+			region: null
+		});
 	});
 
 	it('has nothing to offer before an ask is set', () => {
-		expect(askForJob('employed', DEFAULT_EMPLOYED, adjustments, {})).toBeNull();
+		expect(askForJob(DEFAULT_EMPLOYED, null)).toBeNull();
 	});
 });
 

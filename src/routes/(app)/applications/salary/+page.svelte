@@ -15,13 +15,11 @@
 	import { autoSaveField, type AutoSaveField } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import {
-		normalizeAdjustments,
 		normalizeEmployed,
 		normalizeFreelance,
 		type EmployedSettings,
 		type FreelanceSettings
 	} from '#lib/salary/settings.ts';
-	import AdjustmentsCard from './components/AdjustmentsCard.svelte';
 	import Comparison from './components/Comparison.svelte';
 	import EmployedPane from './components/EmployedPane.svelte';
 	import FreelancePane from './components/FreelancePane.svelte';
@@ -45,7 +43,6 @@
 	// that kind of work. The other one waits behind a button.
 	let employedOn = $state(loaded.employed != null || loaded.wanted.employed);
 	let freelanceOn = $state(loaded.freelance != null || loaded.wanted.freelance);
-	let adjustments = $state(loaded.adjustments);
 
 	async function postAction(action: string, settings: string) {
 		const formData = new FormData();
@@ -104,16 +101,6 @@
 		}
 	);
 	$effect(() => freelanceField.set(freelanceOn ? JSON.stringify(freelance) : 'null'));
-
-	const adjustmentsField = askField(
-		'saveAdjustments',
-		JSON.stringify(loaded.adjustments),
-		(saved) => {
-			if (saved !== JSON.stringify(adjustments))
-				adjustments = normalizeAdjustments(JSON.parse(saved));
-		}
-	);
-	$effect(() => adjustmentsField.set(JSON.stringify(adjustments)));
 </script>
 
 <svelte:head>
@@ -152,7 +139,6 @@
 	use:armOn={() => {
 		employedField.arm();
 		freelanceField.arm();
-		adjustmentsField.arm();
 	}}
 >
 	<SectionHeader title="Salary Prep" icon={faMoneyBillWave} />
@@ -209,11 +195,4 @@
 	{#if employedOn && freelanceOn}
 		<Comparison {employed} {freelance} fxRates={data.fxRates} />
 	{/if}
-
-	<AdjustmentsCard
-		bind:adjustments
-		employed={employedOn ? employed : null}
-		freelance={freelanceOn ? freelance : null}
-		save={adjustmentsField}
-	/>
 </div>

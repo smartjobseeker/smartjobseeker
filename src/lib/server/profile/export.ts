@@ -7,12 +7,7 @@ import { db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { collected_data, profiles } from '#lib/server/db/schema.ts';
 import { isHiddenFromDocuments, PROFILE_ONLY_FLAG } from '#lib/profile-visibility.ts';
-import {
-	normalizeAdjustments,
-	storedEmployed,
-	storedFreelance,
-	type RegionAsks
-} from '#lib/salary/settings.ts';
+import { storedEmployed, storedFreelance, type RegionAsks } from '#lib/salary/settings.ts';
 import { compareAsks, employedYear, freelanceYear } from '#lib/salary/take-home.ts';
 import { getFxRates } from '#lib/server/salary/fx.ts';
 
@@ -296,12 +291,13 @@ function buildSchemaNode(
 /**
  * How to read the salary columns, shipped beside them.
  *
- * A model handed `{"contract": 65}` read it as a rate rather than an uplift, and
- * the cost of that kind of misreading is a wrong number quoted to an employer.
- * The asks now say their own units, but the adjustments still need saying, and
- * so does what the yearly figures mean.
+ * The asks say their own units, but not what the yearly figures mean, and the
+ * cost of misreading one is a wrong number quoted to an employer.
  *
- * It rides inside `salary_adjustments` rather than in a key of its own because
+ * It is all `salary_adjustments` still carries: the percentages the column is
+ * named after apply to nothing since 2026-12-29. The key stays until the column
+ * goes, because NON_SKILL_FIELDS names it and the skill pass is fingerprinted on
+ * that list. It is not a key of its own because
  * `ExportedProfileKey` is `keyof PROFILE_SNAPSHOT_COLUMNS`, and that union
  * being exactly the real columns is what stops a field list asking for
  * something the snapshot never writes. Enriching a value keeps the key honest.
@@ -313,12 +309,8 @@ const SALARY_NOTE =
 	'its unit (a month means a fixed monthly fee). per_year is what each comes to ' +
 	'in a year by their own assumptions; "kept" is take-home pay plus pension (and ' +
 	"a job's benefits), the figure the two are compared on, and compared_with_salary " +
-	'says which rate keeps the same as the salary and the reverse. The percentages ' +
-	'below are added up across whichever of work_arrangement and company_type a job ' +
-	'matches (employment_type only for a salary) and applied to that ask: ' +
-	'ask * (1 + total / 100). A regions entry replaces the ask and its currency for ' +
-	'jobs in that region, before the percentages. Quote these numbers rather than ' +
-	'working your own, and show the multiplication when you adjust one.';
+	'says which rate keeps the same as the salary and the reverse. A regions entry replaces the ask and its currency for ' +
+	'jobs in that region. Quote these numbers rather than working your own.';
 
 const roundOrNull = (n: number | null) => (n == null ? null : Math.round(n));
 
@@ -388,10 +380,7 @@ async function withSalary<T extends Record<string, unknown>>(profile: T): Promis
 			})
 		};
 	}
-	copy.salary_adjustments = {
-		note: SALARY_NOTE,
-		...normalizeAdjustments(profile.salary_adjustments)
-	};
+	copy.salary_adjustments = { note: SALARY_NOTE };
 	return copy as T;
 }
 

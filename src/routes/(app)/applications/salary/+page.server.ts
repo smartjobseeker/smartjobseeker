@@ -8,7 +8,6 @@ import { getFxRates } from '#lib/server/salary/fx.ts';
 import { refreshPayFitQuietly } from '#lib/server/salary/pay-fit-store.ts';
 import { buildNormalizeMap, JOB_TYPES } from '#lib/data/job-taxonomy.ts';
 import {
-	normalizeAdjustments,
 	normalizeEmployed,
 	normalizeFreelance,
 	storedEmployed,
@@ -29,7 +28,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 	const [profile, configs, fxRates] = await Promise.all([
 		db.query.profiles.findFirst({
 			where: eq(profiles.id, profileId),
-			columns: { salary_employed: true, salary_freelance: true, salary_adjustments: true }
+			columns: { salary_employed: true, salary_freelance: true }
 		}),
 		db.query.match_config.findMany({
 			where: eq(match_config.profile_id, profileId),
@@ -53,7 +52,6 @@ export const load: PageServerLoad = async ({ parent }) => {
 	return {
 		employed: storedEmployed(profile?.salary_employed),
 		freelance: storedFreelance(profile?.salary_freelance),
-		adjustments: normalizeAdjustments(profile?.salary_adjustments),
 		wanted: wantedModes(jobTypes),
 		fxRates
 	};
@@ -107,21 +105,6 @@ export const actions: Actions = {
 			.set({ salary_freelance: settings.value, date_updated: new Date() })
 			.where(eq(profiles.id, profileId));
 		await refreshPayFitQuietly({ profileId }, 'a freelance rate save');
-		return { success: true };
-	},
-
-	saveAdjustments: async ({ request, locals, cookies }) => {
-		const profileId = await profileFor(locals, cookies);
-		if (!profileId) return fail(401, { error: 'Not signed in to a profile' });
-
-		const settings = await readSettings(request, normalizeAdjustments);
-		if (!settings.ok) return fail(400, { error: 'Invalid adjustments' });
-
-		await db
-			.update(profiles)
-			.set({ salary_adjustments: settings.value ?? {}, date_updated: new Date() })
-			.where(eq(profiles.id, profileId));
-		await refreshPayFitQuietly({ profileId }, 'an adjustments save');
 		return { success: true };
 	}
 };
