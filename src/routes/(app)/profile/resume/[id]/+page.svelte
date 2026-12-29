@@ -43,8 +43,9 @@
 	let editBaseCv = $derived(data.baseCvVersionId === data.version.id);
 	let slugManual = $state(false);
 
+	const contactFields = $derived([...CONTACT_FIELDS, ...data.otherContacts]);
 	const contactVisibility = (toggles: unknown) =>
-		Object.fromEntries(CONTACT_FIELDS.map((f) => [f.key, !isContactHidden(f.key, toggles)]));
+		Object.fromEntries(contactFields.map((f) => [f.key, !isContactHidden(f.key, toggles)]));
 	// Deep `$state`, built inside a function: the checkboxes write one key at a
 	// time, which a bare `$derived` would not notice.
 	function contactState(toggles: unknown) {
@@ -344,10 +345,17 @@
 					</h3>
 					<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
 						Uncheck a field to hide it on this version's resume &amp; CV. Fields you leave empty on
-						your profile never appear regardless.
+						your profile never appear regardless. Your profiles on other sites are listed here once
+						you tick them for resumes &amp; CVs on
+						<a href={resolve('profile/edit')} class="text-[var(--dash-primary)] hover:underline">
+							Basic Info
+						</a>.
 					</p>
 					<div class="flex flex-wrap gap-x-4 gap-y-2">
-						{#each CONTACT_FIELDS as field (field.key)}
+						{#each data.otherContacts as field (field.key)}
+							<input type="hidden" name="contactOffered" value={field.key} />
+						{/each}
+						{#each contactFields as field (field.key)}
 							<label
 								class="flex cursor-pointer items-center gap-1.5 text-sm text-[var(--dash-text)]"
 							>

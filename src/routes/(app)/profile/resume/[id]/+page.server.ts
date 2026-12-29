@@ -22,7 +22,8 @@ import {
 } from '#lib/server/profile/anonymity.ts';
 import { versionDeleteImpact } from '#lib/server/profile/version-tags.ts';
 import { deleteVersion, renameVersion, VersionError } from '#lib/server/profile/versions.ts';
-import { buildToggles } from '#lib/resume-contact-fields.ts';
+import { buildToggles, otherContactFields, otherContactKey } from '#lib/resume-contact-fields.ts';
+import { asOtherProfiles } from '#lib/other-profiles.ts';
 import { withAnonymous } from '#lib/resume-anonymity.ts';
 import { isTailoredSlug } from '#lib/version-overrides.ts';
 import { withRemotePlaceHidden } from '#lib/work-mode.ts';
@@ -63,6 +64,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const profile = await db.query.profiles.findFirst({
 		where: eq(profiles.id, layoutData.selectedProfile.id),
 		columns: {
+			other_profiles: true,
 			public_resume_version_id: true,
 			public_cv_version_id: true,
 			base_resume_version_id: true,
@@ -146,6 +148,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 			extendsIds: exts?.map((e) => e.extended_id).filter((id): id is number => id !== null) ?? []
 		},
 		wordings,
+		otherContacts: otherContactFields(profile?.other_profiles),
 		allVersions,
 		deleteImpact,
 		anonymousThrough: inheritedAnonymity,
@@ -220,9 +223,19 @@ export const actions: Actions = {
 		// left checked. buildToggles() turns the rest into `hide:<key>` tokens and
 		// preserves any non-contact toggles (e.g. "nationality") already stored.
 		const visibleContacts = formData.getAll('contactVisible').map(String);
+		// Which of the other profiles had a checkbox: one ticked on the profile since
+		// this page loaded is not in the form, and that is not a wish to hide it.
+		const links = await db.query.profiles.findFirst({
+			where: eq(profiles.id, profileId),
+			columns: { other_profiles: true }
+		});
+		const others = {
+			offered: formData.getAll('contactOffered').map(String),
+			all: asOtherProfiles(links?.other_profiles).map(({ id }) => otherContactKey(id))
+		};
 		const anonymous = formData.get('anonymous') === 'on';
 		const toggles = withRemotePlaceHidden(
-			withAnonymous(buildToggles(visibleContacts, existing.toggles), anonymous),
+			withAnonymous(buildToggles(visibleContacts, existing.toggles, others), anonymous),
 			formData.get('remoteWithoutPlace') === 'on'
 		);
 

@@ -29,7 +29,7 @@
 
 import { createProfileFilter } from '#lib/components/ProfileDisplay/profile-filter.ts';
 import { isAnonymous } from '#lib/resume-anonymity.ts';
-import { isContactHidden } from '#lib/resume-contact-fields.ts';
+import { isContactHidden, printedOtherProfiles } from '#lib/resume-contact-fields.ts';
 import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 import { anonymiseTree, identityOf } from '#lib/server/profile/anonymity.ts';
 import { withoutFieldVariants } from '#lib/server/profile/field-variants.ts';
@@ -305,6 +305,7 @@ function documentRows(
 	for (const [key, columns] of Object.entries(CONTACT_COLUMNS)) {
 		if (isContactHidden(key, toggles)) for (const column of columns) page[column] = null;
 	}
+	page.other_profiles = printedOtherProfiles(page.other_profiles, toggles);
 	if (!toggles.includes('nationality')) page.nationality = null;
 }
 

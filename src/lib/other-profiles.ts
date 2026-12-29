@@ -7,8 +7,15 @@
  */
 
 export interface OtherProfile {
+	/**
+	 * Stays with the entry when its name or address changes: a resume version
+	 * that hides it names it by this (`otherContactKey`, resume-contact-fields.ts).
+	 */
+	id: string;
 	name: string;
 	url: string;
+	/** Print it on resumes and CVs. Off unless the applicant ticks it. */
+	documents: boolean;
 }
 
 export const MAX_OTHER_PROFILES = 20;
@@ -57,24 +64,52 @@ export function suggestedProfileName(value: unknown): string {
 	return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-/** The usable entries of a stored, imported or posted list; anything else is dropped. */
-export function asOtherProfiles(value: unknown): OtherProfile[] {
-	if (!Array.isArray(value)) return [];
-	return value
-		.flatMap((item): OtherProfile[] => {
-			const url = profileUrl(item?.url);
-			if (!url) return [];
-			const name = (text(item.name) || suggestedProfileName(url)).slice(0, MAX_PROFILE_NAME);
-			return [{ name, url }];
-		})
-		.slice(0, MAX_OTHER_PROFILES);
-}
-
 const addressKey = (url: string) =>
 	url
 		.toLowerCase()
 		.replace(/^https?:\/\/(www\.)?/, '')
 		.replace(/\/+$/, '');
+
+const ID = /^[a-z0-9]{1,32}$/;
+
+/**
+ * The id of an entry that was stored without one: always the same for the same
+ * address, so a version can name it before the list is next saved, which
+ * stores the id. FNV-1a.
+ */
+function idFromAddress(url: string): string {
+	let hash = 0x811c9dc5;
+	for (const char of addressKey(url)) {
+		hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193) >>> 0;
+	}
+	return hash.toString(36);
+}
+
+/** An id for a new entry. Not `crypto.randomUUID`, which a page on plain http lacks. */
+export function newProfileId(): string {
+	return `n${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/**
+ * The usable entries of a stored, imported or posted list, each with an id no
+ * other one has; anything else is dropped.
+ */
+export function asOtherProfiles(value: unknown): OtherProfile[] {
+	if (!Array.isArray(value)) return [];
+	const ids = new Set<string>();
+	return value
+		.flatMap((item): OtherProfile[] => {
+			const url = profileUrl(item?.url);
+			if (!url) return [];
+			const name = (text(item.name) || suggestedProfileName(url)).slice(0, MAX_PROFILE_NAME);
+			const own = ID.test(text(item.id)) ? text(item.id) : idFromAddress(url);
+			let id = own;
+			for (let n = 2; ids.has(id); n++) id = `${own.slice(0, 28)}x${n}`;
+			ids.add(id);
+			return [{ id, name, url, documents: item.documents === true }];
+		})
+		.slice(0, MAX_OTHER_PROFILES);
+}
 
 /** The first list with the second's new addresses after it. */
 export function mergeOtherProfiles(
@@ -82,12 +117,14 @@ export function mergeOtherProfiles(
 	incoming: OtherProfile[]
 ): OtherProfile[] {
 	const seen = new Set<string>();
-	return [...current, ...incoming].filter(({ url }) => {
+	const merged = [...current, ...incoming].filter(({ url }) => {
 		const key = addressKey(url);
 		if (seen.has(key)) return false;
 		seen.add(key);
 		return true;
 	});
+	// Again, because the two can hold one id for different addresses.
+	return asOtherProfiles(merged);
 }
 
 /** What an export made before 2026-12-29 holds instead of the list: a field per site. */
@@ -122,7 +159,8 @@ export function importedOtherProfiles(
 
 /**
  * The list as text, one "Name: address" a line: how the import's review shows
- * it, whose fields are all strings, and what it sends back.
+ * it, whose fields are all strings, and what it sends back. Only what is new in
+ * it counts then: ids and what prints are not in the text.
  */
 export function formatOtherProfiles(list: OtherProfile[] | undefined): string | undefined {
 	return list?.length ? list.map(({ name, url }) => `${name}: ${url}`).join('\n') : undefined;

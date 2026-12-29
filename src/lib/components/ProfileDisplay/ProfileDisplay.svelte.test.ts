@@ -349,3 +349,33 @@ describe('ProfileDisplay — page breaks', () => {
 		expect(container.querySelectorAll('section br')).toHaveLength(0);
 	});
 });
+
+describe('ProfileDisplay — profiles on other sites', () => {
+	const others = [
+		{ id: 'a1', name: 'Code', url: 'https://gitlab.com/alex', documents: true },
+		{ id: 'b1', name: 'npm', url: 'https://www.npmjs.com/~alex', documents: false },
+		{ id: 'c1', name: 'Blog', url: 'https://alex.example.com', documents: true }
+	];
+
+	test('prints the ticked ones its version does not hide, by name', () => {
+		render(ProfileDisplay, {
+			props: {
+				type: 'cv',
+				versionId: 5,
+				profile: {
+					...profile(),
+					other_profiles: others,
+					profile_versions: [
+						{ id: 5, slug: 'senior', toggles: ['hide:other:c1'], extension_links: [] }
+					]
+				}
+			}
+		});
+		expect(screen.getByText('Code:', { exact: false })).toBeTruthy();
+		expect(screen.getByText('https://gitlab.com/alex').getAttribute('href')).toBe(
+			'https://gitlab.com/alex'
+		);
+		expect(screen.queryByText('https://www.npmjs.com/~alex')).toBeNull();
+		expect(screen.queryByText('https://alex.example.com')).toBeNull();
+	});
+});

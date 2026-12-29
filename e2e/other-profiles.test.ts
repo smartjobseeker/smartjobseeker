@@ -3,7 +3,8 @@
  *
  * An address typed without https:// is saved under a name from its domain, a
  * half-typed one is held back without touching the ones that are saved, and
- * Undo puts a removed one back.
+ * Undo puts a removed one back. Ticked for resumes it prints on the CV, until
+ * the version hides it.
  *
  * Puts the test user's own list back afterwards.
  *
@@ -15,8 +16,18 @@ import { loginViaUI, useBrowser } from './browser';
 import { literal, sql } from './db';
 
 const PROFILE_ID = 12;
-const own = { name: 'Stack Overflow', url: 'https://stackoverflow.com/users/123456/e2e' };
-const added = { name: 'Gitlab', url: 'https://gitlab.com/e2e-probe' };
+const own = {
+	id: 'e2eown',
+	name: 'Stack Overflow',
+	url: 'https://stackoverflow.com/users/123456/e2e',
+	documents: false
+};
+const added = {
+	id: expect.any(String),
+	name: 'Gitlab',
+	url: 'https://gitlab.com/e2e-probe',
+	documents: false
+};
 
 const stored = () =>
 	JSON.parse(sql(`SELECT other_profiles FROM profiles WHERE id = ${PROFILE_ID}`)[0][0]);
@@ -81,5 +92,48 @@ describe('other profiles', () => {
 		await page.getByRole('button', { name: 'Undo' }).click();
 		await expect.poll(stored).toEqual([own, added]);
 		await expect.poll(() => addresses.count()).toBe(2);
+	});
+
+	it('prints on the CV once ticked, and not on a version that hides it', async () => {
+		const page = b.page;
+		sql(
+			`UPDATE profiles SET other_profiles = ${literal(JSON.stringify([own]))}::jsonb WHERE id = ${PROFILE_ID}`
+		);
+		const [versionId, slug, toggles] = sql(
+			`SELECT id, slug, coalesce(toggles::text, 'null') FROM profile_versions
+			 WHERE profile_id = ${PROFILE_ID} AND application_id IS NULL ORDER BY id LIMIT 1`
+		)[0];
+		const profileSlug = sql(`SELECT slug FROM profiles WHERE id = ${PROFILE_ID}`)[0][0];
+		const onCv = async () => {
+			await page.goto(`/p/${profileSlug}/cv?version=${slug}`);
+			await page.waitForLoadState('networkidle');
+			return page.locator(`a[href="${own.url}"]`).count();
+		};
+		try {
+			expect(await onCv()).toBe(0);
+
+			await page.goto('/profile/edit');
+			await page.waitForLoadState('networkidle');
+			await page.getByLabel('Show on resumes and CVs').first().check();
+			await expect.poll(stored).toEqual([{ ...own, documents: true }]);
+			expect(await onCv()).toBe(1);
+
+			await page.goto(`/profile/resume/${versionId}`);
+			await page.waitForLoadState('networkidle');
+			const box = page.locator('input[name="contactVisible"][value="other:e2eown"]');
+			expect(await box.isChecked()).toBe(true);
+			await box.uncheck();
+			if (process.env.SJS_E2E_SHOT) {
+				await page.screenshot({ path: `${process.env.SJS_E2E_SHOT}.version.png` });
+			}
+			await page.locator('form', { has: box }).locator('button[type="submit"]').first().click();
+			await expect
+				.poll(() => sql(`SELECT toggles FROM profile_versions WHERE id = ${versionId}`)[0][0])
+				.toContain('hide:other:e2eown');
+			expect(await onCv()).toBe(0);
+		} finally {
+			const value = toggles === 'null' ? 'NULL' : `${literal(toggles)}::json`;
+			sql(`UPDATE profile_versions SET toggles = ${value} WHERE id = ${versionId}`);
+		}
 	});
 });
