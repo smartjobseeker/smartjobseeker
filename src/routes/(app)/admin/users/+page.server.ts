@@ -201,17 +201,19 @@ export const actions: Actions = {
 
 		const formData = await request.formData();
 		const name = formData.get('name') as string;
-		const email = formData.get('email') as string;
+		// Lowercased as better-auth stores it, so the account and the invite are
+		// found under the same address however it was typed.
+		const email = ((formData.get('email') as string | null) ?? '').trim().toLowerCase();
 		const is_approved = formData.get('is_approved') === 'on';
 		const is_staff = formData.get('is_staff') === 'on';
 		const is_admin = formData.get('is_admin') === 'on';
 
-		if (!email?.trim()) {
+		if (!email) {
 			return fail(400, { error: 'Email is required' });
 		}
 
 		const existing = await db.query.users.findFirst({
-			where: eq(usersTable.email, email.trim())
+			where: eq(usersTable.email, email)
 		});
 		if (existing) {
 			return fail(400, { error: 'A user with this email already exists' });
@@ -225,7 +227,7 @@ export const actions: Actions = {
 		}
 
 		// Delete any existing invite for this email
-		await db.delete(verifications).where(eq(verifications.identifier, `invite:${email.trim()}`));
+		await db.delete(verifications).where(eq(verifications.identifier, `invite:${email}`));
 
 		const token = crypto.randomUUID();
 		const inviteData = JSON.stringify({
@@ -239,7 +241,7 @@ export const actions: Actions = {
 
 		await db.insert(verifications).values({
 			id: crypto.randomUUID(),
-			identifier: `invite:${email.trim()}`,
+			identifier: `invite:${email}`,
 			value: inviteData,
 			expiresAt: new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000),
 			createdAt: new Date()
@@ -249,7 +251,7 @@ export const actions: Actions = {
 		try {
 			await sendEmail(
 				inviteMail({
-					to: email.trim(),
+					to: email,
 					token,
 					days: INVITE_DAYS,
 					plan: parsed.grants.plan
@@ -266,7 +268,7 @@ export const actions: Actions = {
 			);
 		} catch (e: unknown) {
 			// Clean up the verification record if email fails
-			await db.delete(verifications).where(eq(verifications.identifier, `invite:${email.trim()}`));
+			await db.delete(verifications).where(eq(verifications.identifier, `invite:${email}`));
 			const message = e instanceof Error ? e.message : 'Failed to send email';
 			return fail(500, { error: `Invite email failed: ${message}` });
 		}

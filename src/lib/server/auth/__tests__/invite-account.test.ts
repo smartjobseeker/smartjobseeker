@@ -12,12 +12,26 @@ const mocks = vi.hoisted(() => ({
 	signUpEmail: vi.fn(),
 	mailHeldAtSignup: undefined as boolean | undefined,
 	countInvitedAddress: vi.fn(),
-	updatedRows: [{ id: 'u1' }] as { id: string }[]
+	updatedRows: [{ id: 'u1' }] as { id: string }[],
+	lookedUp: [] as unknown[]
+}));
+
+// What an account is looked up by, readable without a database.
+vi.mock('drizzle-orm', async (original) => ({
+	...(await original<typeof import('drizzle-orm')>()),
+	eq: (_column: unknown, value: unknown) => ({ eq: value })
 }));
 
 vi.mock('#lib/server/db/index.ts', () => {
 	const db = {
-		query: { users: { findFirst: async () => mocks.existing } },
+		query: {
+			users: {
+				findFirst: async ({ where }: { where: unknown }) => {
+					mocks.lookedUp.push(where);
+					return mocks.existing;
+				}
+			}
+		},
 		delete: () => ({ where: async () => undefined }),
 		insert: () => ({ values: async () => undefined }),
 		update: () => ({
@@ -59,6 +73,7 @@ beforeEach(() => {
 	mocks.mailHeldAtSignup = undefined;
 	mocks.countInvitedAddress.mockReset().mockResolvedValue(undefined);
 	mocks.updatedRows = [{ id: 'u1' }];
+	mocks.lookedUp = [];
 });
 
 describe('an address the invite was mailed to', () => {
@@ -111,5 +126,24 @@ describe('an address somebody typed', () => {
 		expect(mocks.mailHeldAtSignup).toBe(false);
 		expect(written()).not.toHaveProperty('emailVerified');
 		expect(mocks.countInvitedAddress).not.toHaveBeenCalled();
+	});
+});
+
+describe('an address typed with capitals', () => {
+	const typed = { ...invite, email: ' Alex@Acme.io ' };
+
+	it('finds the account that is there, which better-auth stored lowercased', async () => {
+		mocks.existing = { id: 'u0', emailVerified: true, is_approved: true };
+		expect(await createOrLinkAccount(typed)).toEqual({ userId: 'u0' });
+		expect(mocks.lookedUp).toEqual([{ eq: 'alex@acme.io' }]);
+		expect(mocks.signUpEmail).not.toHaveBeenCalled();
+	});
+
+	it('makes a new account under the lowercased address, and counts that one', async () => {
+		await createOrLinkAccount({ ...typed, mailboxProven: true });
+		expect(mocks.signUpEmail).toHaveBeenCalledWith({
+			body: expect.objectContaining({ email: 'alex@acme.io' })
+		});
+		expect(mocks.countInvitedAddress).toHaveBeenCalledWith('alex@acme.io');
 	});
 });
