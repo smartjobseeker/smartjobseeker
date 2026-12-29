@@ -13,6 +13,7 @@ import {
 	MIN_SKILLS_FOR_MATCHING,
 	isProfileReadyForMatching,
 	isSkillReachLow,
+	profileTabAttention,
 	rankProfileGaps,
 	type GapRole,
 	type ProfileGapInput
@@ -282,5 +283,60 @@ describe('rankProfileGaps', () => {
 		const before = structuredClone(input);
 		rankProfileGaps(input);
 		expect(input).toEqual(before);
+	});
+});
+
+describe('profileTabAttention', () => {
+	const ready = {
+		hasName: true,
+		skillCount: MIN_SKILLS_FOR_MATCHING,
+		hasWorkExperience: true,
+		hasEducation: false
+	};
+
+	it('marks nothing on a profile that is ready for matching and has a name', () => {
+		expect(profileTabAttention(ready)).toEqual({});
+	});
+
+	it('goes out exactly where Getting Started calls the profile ready', () => {
+		for (const skillCount of [0, MIN_SKILLS_FOR_MATCHING - 1, MIN_SKILLS_FOR_MATCHING]) {
+			for (const hasWorkExperience of [false, true]) {
+				for (const hasEducation of [false, true]) {
+					const input = { ...ready, skillCount, hasWorkExperience, hasEducation };
+					const readyForMatching = isProfileReadyForMatching({
+						hasSkills: skillCount > 0,
+						skillCount,
+						hasMatchConfig: true,
+						hasWorkExperience,
+						hasEducation,
+						hasExperienceOrEducation: hasWorkExperience || hasEducation
+					});
+					expect(Object.keys(profileTabAttention(input)).length === 0).toBe(readyForMatching);
+				}
+			}
+		}
+	});
+
+	it('marks Basic Info when the profile has no name', () => {
+		expect(Object.keys(profileTabAttention({ ...ready, hasName: false }))).toEqual([
+			'/profile/edit'
+		]);
+	});
+
+	it('says how many skills there are against the floor', () => {
+		expect(profileTabAttention({ ...ready, skillCount: 0 })['/profile/skills']).toBe(
+			`No skills yet: matching needs at least ${MIN_SKILLS_FOR_MATCHING}`
+		);
+		expect(profileTabAttention({ ...ready, skillCount: 5 })['/profile/skills']).toBe(
+			`5 of the ${MIN_SKILLS_FOR_MATCHING} skills matching needs`
+		);
+	});
+
+	it('marks Experience alone when there is neither a role nor an education entry', () => {
+		const marks = profileTabAttention({ ...ready, hasWorkExperience: false });
+		expect(Object.keys(marks)).toEqual(['/profile/work-experience']);
+		expect(profileTabAttention({ ...ready, hasWorkExperience: false, hasEducation: true })).toEqual(
+			{}
+		);
 	});
 });

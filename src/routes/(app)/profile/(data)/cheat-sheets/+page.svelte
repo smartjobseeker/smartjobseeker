@@ -192,8 +192,9 @@
 	</div>
 
 	<p class="text-sm text-[var(--dash-text-secondary)]">
-		Cheat sheets for every interview: your intro, strengths and weaknesses, your pitch. A cheat
-		sheet for one application goes on that application.
+		Cheat sheets for every interview: your intro, strengths and weaknesses, your pitch. They are for
+		you and never print on a resume or CV. A cheat sheet for one application goes on that
+		application.
 		<a
 			href={resolve('/(site)/guide/[slug]', { slug: 'interview-prep' })}
 			class="text-[var(--dash-primary)] hover:underline"

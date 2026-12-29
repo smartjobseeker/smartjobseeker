@@ -18,29 +18,30 @@
 		faWrench
 	} from '@fortawesome/free-solid-svg-icons';
 	import TabNav from '../../components/TabNav.svelte';
+	import type { LayoutData } from './$types';
 
-	let { children }: { children: Snippet } = $props();
+	let { children, data }: { children: Snippet; data: LayoutData } = $props();
 
-	const tabs = [
-		{ label: 'Basic Info', href: '/profile/edit', icon: faUser },
-		{ label: 'About You', href: '/profile/about', icon: faAlignLeft },
-		{ label: 'Skills', href: '/profile/skills', icon: faWrench },
-		{ label: 'Experience', href: '/profile/work-experience', icon: faBriefcase },
-		{ label: 'Side Projects', href: '/profile/side-projects', icon: faCode },
-		{ label: 'Education', href: '/profile/education', icon: faGraduationCap },
-		{ label: 'Certificates', href: '/profile/certificates', icon: faCertificate },
-		{ label: 'Languages', href: '/profile/languages', icon: faGlobe },
-		{ label: 'References', href: '/profile/references', icon: faUserFriends },
-		// The tabs above are the CV's sections. These two never print: interview
-		// notes, and the company details an invoice or a platform asks for.
-		{
-			label: 'Cheat Sheets',
-			href: '/profile/cheat-sheets',
-			icon: faStickyNote,
-			apart: 'Not on your CV'
-		},
-		{ label: 'Business', href: '/profile/business', icon: faBuilding, apart: 'Not on your CV' }
-	];
+	// A dot on the sections to fill in first (profileTabAttention).
+	const tabs = $derived(
+		[
+			{ label: 'Basic Info', href: '/profile/edit', icon: faUser },
+			{ label: 'About You', href: '/profile/about', icon: faAlignLeft },
+			{ label: 'Skills', href: '/profile/skills', icon: faWrench },
+			{ label: 'Experience', href: '/profile/work-experience', icon: faBriefcase },
+			{ label: 'Side Projects', href: '/profile/side-projects', icon: faCode },
+			{ label: 'Education', href: '/profile/education', icon: faGraduationCap },
+			{ label: 'Certificates', href: '/profile/certificates', icon: faCertificate },
+			{ label: 'Languages', href: '/profile/languages', icon: faGlobe },
+			{ label: 'References', href: '/profile/references', icon: faUserFriends },
+			// These two never print, and each page says so. Until 2026-12-29 their
+			// tabs were dashed and grey for it, which read as disabled; and whether
+			// a section prints is no way to pick a tab, since entries on the others
+			// can be kept off a CV too.
+			{ label: 'Cheat Sheets', href: '/profile/cheat-sheets', icon: faStickyNote },
+			{ label: 'Business', href: '/profile/business', icon: faBuilding }
+		].map((tab) => ({ ...tab, attention: data.tabAttention[tab.href] }))
+	);
 
 	function isTabActive(href: string): boolean {
 		return page.url.pathname.startsWith(href);
