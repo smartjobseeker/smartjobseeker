@@ -1,0 +1,85 @@
+/**
+ * Browser E2E: profiles on any other site, on Basic Info.
+ *
+ * An address typed without https:// is saved under a name from its domain, a
+ * half-typed one is held back without touching the ones that are saved, and
+ * Undo puts a removed one back.
+ *
+ * Puts the test user's own list back afterwards.
+ *
+ * Prerequisites: dev stack running, test user seeded (see browser.test.ts).
+ */
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loginViaUI, useBrowser } from './browser';
+import { literal, sql } from './db';
+
+const PROFILE_ID = 12;
+const own = { name: 'Stack Overflow', url: 'https://stackoverflow.com/users/123456/e2e' };
+const added = { name: 'Gitlab', url: 'https://gitlab.com/e2e-probe' };
+
+const stored = () =>
+	JSON.parse(sql(`SELECT other_profiles FROM profiles WHERE id = ${PROFILE_ID}`)[0][0]);
+
+describe('other profiles', () => {
+	const b = useBrowser();
+	let before = '';
+
+	beforeAll(async () => {
+		before = sql(
+			`SELECT coalesce(other_profiles::text, 'null') FROM profiles WHERE id = ${PROFILE_ID}`
+		)[0][0];
+		sql(
+			`UPDATE profiles SET other_profiles = ${literal(JSON.stringify([own]))}::jsonb WHERE id = ${PROFILE_ID}`
+		);
+		await loginViaUI(b.page);
+	});
+
+	afterAll(() => {
+		if (!before) return;
+		const value = before === 'null' ? 'NULL' : `${literal(before)}::jsonb`;
+		sql(`UPDATE profiles SET other_profiles = ${value} WHERE id = ${PROFILE_ID}`);
+	});
+
+	it('adds one, holds a half-typed one, and undoes a removal', async () => {
+		const page = b.page;
+		await page.goto('/profile/edit');
+		await page.waitForLoadState('networkidle');
+
+		const addresses = page.getByLabel('Address of your profile');
+		const names = page.getByLabel('Name of the site');
+		// An unhydrated button is a silent no-op, so retry until the row is there.
+		for (let attempt = 1; attempt <= 3 && (await addresses.count()) < 2; attempt++) {
+			await page.getByRole('button', { name: 'Add profile' }).click();
+			await addresses
+				.nth(1)
+				.waitFor({ timeout: 5000 })
+				.catch(() => {});
+		}
+		await addresses.nth(1).fill('gitlab.com/e2e-probe');
+		await addresses.nth(1).blur();
+		expect(await names.nth(1).inputValue()).toBe('Gitlab');
+		await expect.poll(stored).toEqual([own, added]);
+
+		// Half typed: said on the page, and what was saved stays saved.
+		await addresses.nth(1).fill('https://git');
+		await addresses.nth(1).blur();
+		await page.getByText("It isn't saved yet").waitFor();
+		await page.waitForTimeout(1200);
+		expect(stored()).toEqual([own, added]);
+		await addresses.nth(1).fill(added.url);
+		await addresses.nth(1).blur();
+
+		if (process.env.SJS_E2E_SHOT) {
+			await page.waitForTimeout(1500);
+			await addresses.nth(1).scrollIntoViewIfNeeded();
+			await page.screenshot({ path: process.env.SJS_E2E_SHOT, fullPage: true });
+		}
+
+		await page.getByRole('button', { name: 'Remove Stack Overflow' }).click();
+		await expect.poll(stored).toEqual([added]);
+		await page.getByRole('button', { name: 'Undo' }).click();
+		await expect.poll(stored).toEqual([own, added]);
+		await expect.poll(() => addresses.count()).toBe(2);
+	});
+});

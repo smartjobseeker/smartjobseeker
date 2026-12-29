@@ -36,6 +36,7 @@ import { deleteProfileTranslations } from '../import-translations';
 import { deleteProfilePresentationTemplates } from '../import-templates';
 import { detachDocuments } from './kept-work';
 import type { ExportData, ExportedProfileData } from '../types';
+import { importedOtherProfiles } from '#lib/other-profiles.ts';
 
 /**
  * Generate a unique profile name by appending a number suffix if needed.
@@ -250,9 +251,7 @@ export function buildProfileUpdateData(p: ExportedProfileData, name: string) {
 		personal_website: p.personal_website || null,
 		linkedin_profile: p.linkedin_profile || null,
 		github_profile: p.github_profile || null,
-		stackoverflow_profile: p.stackoverflow_profile || null,
-		npm_profile: p.npm_profile || null,
-		pypi_profile: p.pypi_profile || null,
+		other_profiles: importedOtherProfiles(p),
 		signal_profile: p.signal_profile || null,
 		whatsapp_number: p.whatsapp_number || null,
 		telegram_username: p.telegram_username || null,

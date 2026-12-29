@@ -32,7 +32,7 @@ interface ExportedProfile {
 		core_stack?: string;
 		linkedin_profile?: string;
 		github_profile?: string;
-		stackoverflow_profile?: string;
+		other_profiles?: unknown[];
 		headline?: string;
 		summary?: string;
 		nationality?: string;
@@ -278,7 +278,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 			core_stack: baseProfile.core_stack || undefined,
 			linkedin_profile: baseProfile.linkedin_profile || undefined,
 			github_profile: baseProfile.github_profile || undefined,
-			stackoverflow_profile: baseProfile.stackoverflow_profile || undefined,
+			other_profiles: baseProfile.other_profiles ?? undefined,
 			headline: baseProfile.headline || undefined,
 			summary: baseProfile.summary || undefined,
 			nationality: baseProfile.nationality || undefined,

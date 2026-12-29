@@ -42,6 +42,7 @@ import {
 	certificateFilesByName,
 	restoreCertificateFiles
 } from '#lib/server/profile/certificate-file.ts';
+import { importedOtherProfiles } from '#lib/other-profiles.ts';
 
 interface ImportOptions {
 	overwriteProfileId?: number;
@@ -233,9 +234,7 @@ async function importInTransaction(
 				personal_website: p.personal_website || null,
 				linkedin_profile: p.linkedin_profile || null,
 				github_profile: p.github_profile || null,
-				stackoverflow_profile: p.stackoverflow_profile || null,
-				npm_profile: p.npm_profile || null,
-				pypi_profile: p.pypi_profile || null,
+				other_profiles: importedOtherProfiles(p),
 				signal_profile: p.signal_profile || null,
 				whatsapp_number: p.whatsapp_number || null,
 				telegram_username: p.telegram_username || null,
@@ -300,9 +299,7 @@ async function importInTransaction(
 				personal_website: p.personal_website || null,
 				linkedin_profile: p.linkedin_profile || null,
 				github_profile: p.github_profile || null,
-				stackoverflow_profile: p.stackoverflow_profile || null,
-				npm_profile: p.npm_profile || null,
-				pypi_profile: p.pypi_profile || null,
+				other_profiles: importedOtherProfiles(p),
 				signal_profile: p.signal_profile || null,
 				whatsapp_number: p.whatsapp_number || null,
 				telegram_username: p.telegram_username || null,

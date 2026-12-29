@@ -170,11 +170,11 @@ export const NON_SKILL_FIELDS: ExportedProfileKey[] = [
 	'looking_for_text',
 	'name',
 	'nationality',
+	'other_profiles',
 	'personal_website',
 	'phone_number',
 	'references',
 	'salary_adjustments',
 	'salary_employed',
-	'salary_freelance',
-	'stackoverflow_profile'
+	'salary_freelance'
 ];

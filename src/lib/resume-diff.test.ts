@@ -109,3 +109,27 @@ describe('diffResumeData — a role’s work mode', () => {
 		expect(diff.work[0].type).toBe('unchanged');
 	});
 });
+
+describe('diffResumeData — other profiles', () => {
+	const gitlab = { name: 'GitLab', url: 'https://gitlab.com/alex' };
+	const npm = { name: 'npm', url: 'https://www.npmjs.com/~alex' };
+	const field = (current: (typeof npm)[] | undefined, incoming: (typeof npm)[] | undefined) =>
+		diffResumeData(
+			{ basics: { name: 'Alex Morgan', otherProfiles: current } },
+			{ basics: { name: 'Alex Morgan', otherProfiles: incoming } }
+		).basics.find((f) => f.field === 'otherProfiles');
+
+	it('adds what the source has and keeps what it does not mention', () => {
+		expect(field([gitlab], [npm])).toMatchObject({
+			changed: true,
+			incoming: 'GitLab: https://gitlab.com/alex\nnpm: https://www.npmjs.com/~alex'
+		});
+	});
+
+	it('is no change when the source has none, or the same ones', () => {
+		expect(field([gitlab], undefined)?.changed).toBe(false);
+		expect(field([gitlab], [{ name: 'gitlab', url: 'http://gitlab.com/alex/' }])?.changed).toBe(
+			false
+		);
+	});
+});

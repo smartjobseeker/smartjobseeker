@@ -118,3 +118,15 @@ describe('numeric fields arriving as strings', () => {
 		expect(written('graduation_year')).toBe(2015);
 	});
 });
+
+describe('other profiles, which the review sends back as text', () => {
+	it('writes the list', async () => {
+		await applyDiffToProfile(1, 'user-1', {
+			basics: { otherProfiles: 'GitLab: https://gitlab.com/alex\nnpm: https://npmjs.com/~alex' }
+		} as never);
+		expect(written('other_profiles')).toEqual([
+			{ name: 'GitLab', url: 'https://gitlab.com/alex' },
+			{ name: 'npm', url: 'https://npmjs.com/~alex' }
+		]);
+	});
+});
