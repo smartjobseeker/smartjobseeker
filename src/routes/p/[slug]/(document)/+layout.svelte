@@ -41,6 +41,13 @@
 		:global(html) {
 			background: #e9e9ec;
 		}
+		/* Darker than the dark sheet (DocumentSheet), so the page still stands
+		   out. Only under that sheet: a template's stays white on its gray desk.
+		   The template's stylesheet loads with the plain resume too and sets
+		   that desk with !important, hence the !important here. */
+		:global(html.theme-dark:has(.document-sheet)) {
+			background: #0e1114 !important;
+		}
 		/*
 		 * The fit: the screen's width over the widest sheet, a template's 210mm
 		 * (794px), with 16px of desk on each side. `zoom` takes a number and
