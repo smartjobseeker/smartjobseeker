@@ -73,6 +73,7 @@ import {
 	markApplicationTextsSent,
 	markLoggedEmailSent,
 	markVersion,
+	moveApplicationTextsSent,
 	sentMarksToMake,
 	storedSentMarks,
 	unmarkApplicationTextsSent,
@@ -346,5 +347,27 @@ describe('unuseVersion', () => {
 		trails = { letter_versions: trail };
 		await expect(unuseVersion(LETTER_VERSIONS, 3, 2, 'letter')).rejects.toThrow(message);
 		expect(updates).toEqual([]);
+	});
+});
+
+describe('moveApplicationTextsSent', () => {
+	beforeEach(() => {
+		letters = [{ id: 3, text: 'v1' }];
+		answers = [{ id: 7, text: 'v5' }];
+		trails = {
+			letter_versions: [version(1, { sent_on: '2026-12-24' })],
+			question_versions: [version(5, { sent_on: '2026-12-01' })]
+		};
+	});
+
+	it('takes along the texts sent that day, not one with a day of its own', async () => {
+		await moveApplicationTextsSent(16, '2026-12-24', '2026-12-20');
+		expect(updates).toEqual([{ table: 'letter_versions', values: { sent_on: '2026-12-20' } }]);
+		expect(engine.syncLiveText).toHaveBeenCalledExactlyOnceWith(LETTER_VERSIONS, 3);
+	});
+
+	it('takes the mark off when it did not go out', async () => {
+		await moveApplicationTextsSent(16, '2026-12-24', null);
+		expect(updates).toEqual([{ table: 'letter_versions', values: { sent_on: null } }]);
 	});
 });

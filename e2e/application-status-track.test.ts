@@ -68,6 +68,24 @@ describe('the status track of an application', () => {
 		await at('Applied');
 	});
 
+	it('fills in the day they applied, which can be put right', async () => {
+		const appliedOn = () =>
+			sql(
+				`SELECT coalesce(application_sent_date::text, 'none') FROM applications WHERE id = ${id}`
+			)[0][0];
+		const panel = await at('Applied');
+		expect(appliedOn()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		await panel.getByRole('button', { name: 'Change date' }).click();
+		await panel.getByLabel('The day you applied').fill('2026-01-05');
+		await press(panel, 'Save');
+		await panel.getByText('Applied on Jan 5, 2026').waitFor();
+		expect(appliedOn()).toBe('2026-01-05');
+
+		await press(panel, 'Not sent yet after all');
+		expect(appliedOn()).toBe('none');
+		await press(await at('Preparing'), 'Mark as applied');
+	});
+
 	it('plans rounds ahead with only a kind, and stays at the first', async () => {
 		let panel = await open(/^Interviews/, 'Add a round');
 		expect(await panel.getByLabel('Date').count()).toBe(0);

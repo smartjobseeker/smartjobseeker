@@ -5,10 +5,12 @@ import { and, eq } from 'drizzle-orm';
 import { deleteApplication } from '#lib/server/applications/delete.ts';
 import { application_records, applications, job_matches } from '#lib/server/db/schema.ts';
 import {
+	appliedDateError,
 	applicationStatusError,
 	entryStage,
 	STAGE_COLUMNS,
-	writeApplicationStatus
+	writeApplicationStatus,
+	writeAppliedDate
 } from '#lib/server/applications/status.ts';
 import {
 	parseRounds,
@@ -137,8 +139,29 @@ export const actions: Actions = {
 			// The editor is the one caller that may still be correcting the entry
 			// the New Application form made a minute ago, rather than recording a
 			// move — see the option's own note.
-			{ collapseInitialEntry: true }
+			{ collapseInitialEntry: true, clearAppliedDate: true }
 		);
+		if (!written) return fail(404, { error: 'Application not found' });
+
+		return { success: true };
+	},
+
+	/** Put right the day they applied, which "Mark as applied" fills in as today. */
+	updateAppliedDate: async ({ request, locals, cookies, params }) => {
+		const user = locals.user;
+		if (!user) return fail(401, { error: 'Not authenticated' });
+
+		const profileId = await getSelectedProfileId(cookies, user.id);
+		if (!profileId) return fail(400, { error: 'No profile selected' });
+
+		const appId = parseInt(params.id);
+		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
+
+		const on = ((await request.formData()).get('applied_on') as string) ?? '';
+		const problem = appliedDateError(on);
+		if (problem) return fail(400, { error: problem });
+
+		const written = await writeAppliedDate(appId, profileId, on);
 		if (!written) return fail(404, { error: 'Application not found' });
 
 		return { success: true };

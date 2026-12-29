@@ -10,10 +10,10 @@
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
-		faArrowLeft,
 		faCalendarCheck,
 		faClock,
 		faMugHot,
+		faBackwardStep,
 		faXmark
 	} from '@fortawesome/free-solid-svg-icons';
 	import {
@@ -49,7 +49,7 @@
 		type StatusMove,
 		type StepKey
 	} from '#lib/status-steps.ts';
-	import type { TimeFormat } from '#lib/format-date.ts';
+	import { formatDate, type TimeFormat } from '#lib/format-date.ts';
 
 	let {
 		app,
@@ -137,7 +137,13 @@
 	let stageOpen = $state(
 		!current && (start.status === 'negotiating' || untrack(() => stepKey) === 'result')
 	);
-	let editing = $derived(kindOpen || detailsOpen || stageOpen);
+	let appliedOnOpen = $state(false);
+	let editing = $derived(kindOpen || detailsOpen || stageOpen || appliedOnOpen);
+
+	// The day they applied. "Mark as applied" fills in today without asking, and
+	// this is where it is put right by whoever minds.
+	const appliedOn = untrack(() => app.application_sent_date ?? null);
+	const showsAppliedOn = untrack(() => stepKey === 'applied' && sent);
 	let kindHint = $derived(roundKinds.find((k) => k.value === kind)?.hint);
 
 	// Stopping or pausing it is said on the step it is at.
@@ -167,8 +173,9 @@
 			stepKey as string
 		];
 	});
-	/** When a round is and with whom, which its own fields only show once opened. */
-	const roundFacts = [
+	/** The day they applied, or when a round is and with whom: what the fields behind a link hold. */
+	const facts = [
+		showsAppliedOn && appliedOn ? `Applied on ${formatDate(appliedOn, { timezone: 'UTC' })}` : '',
 		// The line under the stage says when, for the round they are at.
 		next?.date
 			? ''
@@ -209,7 +216,7 @@
 		'rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50';
 	// Back is quieter than on: it is there for a mistake.
 	const backClass =
-		'px-1 py-1.5 text-sm text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-text)] disabled:opacity-50';
+		'rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-sm text-[var(--dash-text-muted)] transition-colors hover:border-[var(--dash-text-muted)] hover:text-[var(--dash-text)] disabled:opacity-50';
 	const plainClass =
 		'rounded-lg border border-[var(--dash-border)] px-3 py-1.5 text-sm text-[var(--dash-text)] transition-colors hover:border-[var(--dash-text-muted)] disabled:opacity-50';
 </script>
@@ -230,7 +237,7 @@
 
 <!-- A way on or back from the step it is at: one that writes, or one that opens something. -->
 {#snippet label(text: string, back: boolean)}
-	{#if back}<FontAwesomeIcon icon={faArrowLeft} class="mr-1 inline h-3 w-3" />{/if}
+	{#if back}<FontAwesomeIcon icon={faBackwardStep} class="mr-1 inline h-3 w-3" />{/if}
 	{text}
 {/snippet}
 
@@ -270,10 +277,14 @@
 	aria-label={title}
 	class="space-y-3 border-t border-[var(--dash-border)] p-4"
 	use:enhance={({ formData, submitter }) => {
-		const move = moves[(submitter as HTMLButtonElement | null)?.value ?? 'save']();
-		formData.set('status', move.status);
-		formData.set('step', move.step ?? '');
-		formData.set('rounds', JSON.stringify(move.rounds));
+		const pressed = (submitter as HTMLButtonElement | null)?.value ?? 'save';
+		// The day they applied goes to an action of its own (`formaction`).
+		if (pressed !== 'applied-on') {
+			const move = moves[pressed]();
+			formData.set('status', move.status);
+			formData.set('step', move.step ?? '');
+			formData.set('rounds', JSON.stringify(move.rounds));
+		}
 		saving = true;
 		return async ({ result: outcome, update }) => {
 			await update({ reset: false });
@@ -308,8 +319,8 @@
 					{nextLine.text}
 				</p>
 			{/if}
-			{#if roundFacts.length > 0 && !detailsOpen}
-				<p class="text-xs text-[var(--dash-text-muted)]">{roundFacts.join(' · ')}</p>
+			{#if facts.length > 0 && !detailsOpen && !appliedOnOpen}
+				<p class="text-xs text-[var(--dash-text-muted)]">{facts.join(' · ')}</p>
 			{/if}
 		</div>
 		{#if !current || editing || noteOpen}
@@ -379,6 +390,21 @@
 		{/if}
 	{/if}
 
+	{#if appliedOnOpen}
+		<div>
+			<label for="{uid}-applied-on" class={labelClass}>The day you applied</label>
+			<input
+				id="{uid}-applied-on"
+				type="date"
+				name="applied_on"
+				value={appliedOn ?? ''}
+				max={today}
+				required
+				class={inputClass}
+			/>
+		</div>
+	{/if}
+
 	{#if stepKey === 'result' && stageOpen}
 		<div role="group" aria-label="How it ended" class="grid grid-cols-2 gap-2">
 			{#each resultOptions as option (option.value)}
@@ -429,7 +455,7 @@
 		</div>
 	{/if}
 
-	{#if stepKey === 'applied' && !current && start.rounds > 0}
+	{#if stepKey === 'applied' && !current && !appliedOnOpen && start.rounds > 0}
 		<p class="text-xs text-[var(--dash-warning)]">
 			Moving back here removes {start.rounds === 1
 				? 'the interview round'
@@ -463,7 +489,17 @@
 					{@render act(actions.previous, backClass, true)}
 				{/if}
 			{/if}
-			{#if stepKey === 'applied' && !current}
+			{#if appliedOnOpen}
+				<button
+					type="submit"
+					formaction="?/updateAppliedDate"
+					value="applied-on"
+					disabled={saving}
+					class={primaryClass}
+				>
+					Save
+				</button>
+			{:else if stepKey === 'applied' && !current}
 				<button
 					type="submit"
 					value={sent ? 'applied' : 'preparing'}
@@ -518,7 +554,13 @@
 						() => (stageOpen = true)
 					)}
 				{/if}
-				{#if !noteOpen}
+				{#if showsAppliedOn && !appliedOnOpen && !noteOpen}
+					{@render quiet(
+						appliedOn ? 'Change date' : '+ Date applied',
+						() => (appliedOnOpen = true)
+					)}
+				{/if}
+				{#if !noteOpen && !appliedOnOpen}
 					{@render quiet('+ Note', () => (noteOpen = true))}
 				{/if}
 				{#if start.index !== -1 && start.rounds > 1}
