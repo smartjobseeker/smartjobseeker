@@ -368,12 +368,21 @@ describe('formatRoundWhen and describeNextStep', () => {
 		expect(formatRoundWhen(null, '15:30')).toBe('');
 	});
 
-	it('put the booking after the label, and leave a label without one alone', () => {
-		const booked = { label: 'Scheduled', waiting: false, date: '2026-10-08', time: '15:30' };
-		expect(describeNextStep(booked)).toBe('Scheduled for Thu, Oct 8, 15:30');
-		expect(
-			describeNextStep({ label: 'Awaiting result', waiting: true, date: null, time: null })
-		).toBe('Awaiting result');
+	it('say whose move it is, and which round is booked', () => {
+		expect(describeNextStep({ status: 'applying', status_step: 'Preparing' }, TODAY)).toBe(
+			'To do: Send application'
+		);
+		expect(describeNextStep({ status: 'applying', status_step: 'Applied' }, TODAY)).toBe(
+			'Awaiting response'
+		);
+		const interview_rounds = [
+			round({ date: '2026-09-20' }),
+			round({ date: '2026-10-08', time: '15:30' })
+		];
+		expect(describeNextStep({ status: 'interviewing', interview_rounds }, TODAY)).toBe(
+			'Round 2 scheduled for Thu, Oct 8, 15:30'
+		);
+		expect(describeNextStep({ status: 'rejected' }, TODAY)).toBeNull();
 	});
 });
 

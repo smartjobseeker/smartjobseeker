@@ -552,11 +552,24 @@ function formatClock(time: string, timeFormat: TimeFormat): string {
 	return `${hours % 12 || 12}:${String(minutes).padStart(2, '0')} ${hours < 12 ? 'AM' : 'PM'}`;
 }
 
-/** The next step as one line: "Scheduled for Thu, Oct 8, 15:30", or just its label. */
-export function describeNextStep(next: NextStep, timeFormat: TimeFormat = '24h'): string {
-	return next.date
-		? `${next.label} for ${formatRoundWhen(next.date, next.time, timeFormat)}`
-		: next.label;
+/**
+ * The next step as one line that stands by itself: "To do: Send application"
+ * when the move is the applicant's, "Awaiting response" when it is not, and
+ * "Round 2 scheduled for Thu, Oct 8, 15:30" for a booked round, which names the
+ * round because nothing beside it does.
+ */
+export function describeNextStep(
+	app: StatusFacts,
+	on: string = today(),
+	timeFormat: TimeFormat = '24h'
+): string | null {
+	const next = nextStep(app, on);
+	if (!next) return null;
+	if (next.date) {
+		const index = currentRoundIndex(app.interview_rounds ?? [], on);
+		return `Round ${index + 1} scheduled for ${formatRoundWhen(next.date, next.time, timeFormat)}`;
+	}
+	return next.waiting ? next.label : `To do: ${next.label}`;
 }
 
 // --- Quick actions ---

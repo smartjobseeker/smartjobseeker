@@ -65,7 +65,14 @@
 
 		list.push(
 			sent
-				? { key: 'applied', title: 'Applied', lines: [], mark: 'done', badge: 'check' }
+				? {
+						key: 'applied',
+						title: 'Applied',
+						// A stage in their own words: nothing else on the page shows it.
+						lines: phase === 'applying' && step && step !== 'Applied' ? [step] : [],
+						mark: 'done',
+						badge: 'check'
+					}
 				: phase === 'applying'
 					? {
 							key: 'applied',
