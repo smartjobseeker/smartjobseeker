@@ -98,6 +98,35 @@ describe('stripHtmlForLlm', () => {
 		expect(result).not.toContain('name="email"');
 	});
 
+	it('keeps what is in a form that holds the page, without its fields', () => {
+		const html = `<body>
+			<form action="search.aspx">
+				<input name="q"><select><option>${'Any sector '.repeat(40)}</option></select>
+				<ul><li><a href="/job/1">Programme Manager</a> Nairobi</li></ul>
+			</form>
+			<p>About us</p>
+		</body>`;
+
+		const result = stripHtmlForLlm(html);
+
+		expect(result).toContain('<a href="/job/1">Programme Manager</a>');
+		expect(result).not.toMatch(/<(form|input|select|option)/);
+		expect(result).not.toContain('Any sector');
+	});
+
+	it('removes a form beside the content, however many options it has', () => {
+		const html = `<body>
+			<form><span>Filter by sector</span>
+				<select><option>${'Any sector '.repeat(40)}</option></select></form>
+			<ul><li><a href="/job/1">Programme Manager</a> Nairobi, Kenya</li></ul>
+		</body>`;
+
+		const result = stripHtmlForLlm(html);
+
+		expect(result).toContain('Programme Manager');
+		expect(result).not.toContain('Filter by sector');
+	});
+
 	it('should remove empty elements', () => {
 		const html = `
       <html>
