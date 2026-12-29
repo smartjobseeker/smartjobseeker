@@ -120,8 +120,8 @@ describe('API endpoints', () => {
 	});
 
 	it('GET /api/matcher/status returns data', async () => {
-		// Need a profileId — get it from the dashboard first
-		const res = await request('/api/platforms?profileId=12');
+		// The test user's profile. (It asked /api/platforms until that list went.)
+		const res = await request('/api/matcher/status?profileId=12');
 		// 200 or 400 (if profile doesn't exist) — either is fine, not 401/500
 		expect([200, 400]).toContain(res.status);
 	});

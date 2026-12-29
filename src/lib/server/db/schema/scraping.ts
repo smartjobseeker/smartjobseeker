@@ -381,7 +381,9 @@ export const search_form_probe_runs = pgTable(
 		 *  reads the page (lib/job-platforms/site-check.ts). */
 		kind: varchar({ length: 20 }).$type<RunKind>().notNull().default('form_test'),
 		/** The import task whose owner set up the site they added. Null for a run by
-		 *  an admin. Gone with the task, since it says who looked at which site. */
+		 *  an admin, and for a user's setup whose task was deleted: that one stays a
+		 *  day, to count toward the day's setups, and then goes, since it says who
+		 *  looked at which site (pruneOrphanedSiteSetups in site-setup.ts). */
 		search_task_id: integer(),
 		/** Snapshot of the platform's URL at the moment the run was queued. */
 		target_url: text().notNull(),
@@ -447,7 +449,9 @@ export const search_form_probe_runs = pgTable(
 			columns: [table.search_task_id],
 			foreignColumns: [search_tasks.id],
 			name: 'search_form_probe_runs_search_task_id_fkey'
-		}).onDelete('cascade'),
+			// Not cascade: a user's setups are counted by these rows, and deleting
+			// the task would let the next one start at once (site-setup.ts).
+		}).onDelete('set null'),
 		index('search_form_probe_runs_search_task_id_idx').on(table.search_task_id)
 	]
 );

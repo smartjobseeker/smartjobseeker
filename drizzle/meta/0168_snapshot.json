@@ -1,5 +1,5 @@
 {
-  "id": "8957e736-8a87-4028-8553-76f262e6035c",
+  "id": "d628aad7-a0ee-41b0-953c-91ee53c78e3d",
   "prevId": "19509c5b-cd88-44ba-8cc3-6021ca8a6c1d",
   "version": "7",
   "dialect": "postgresql",
@@ -10725,7 +10725,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -10968,12 +10968,6 @@
         },
         "pending_action": {
           "name": "pending_action",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "filter_outcome": {
-          "name": "filter_outcome",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false

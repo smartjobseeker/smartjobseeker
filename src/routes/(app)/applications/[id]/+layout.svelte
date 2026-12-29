@@ -102,7 +102,7 @@
 					<FontAwesomeIcon icon={faArrowLeft} class="h-4 w-4" />
 					<span class="text-sm">All Applications</span>
 				</a>
-				<DeleteApplication {app} />
+				<DeleteApplication app={{ ...app, people: data.people }} />
 			</div>
 			{#if app.job?.title || app.job?.company}
 				<!-- Title and company on one line: the title alone doesn't say which

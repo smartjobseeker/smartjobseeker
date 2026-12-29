@@ -42,6 +42,7 @@ import {
 	notifications,
 	profiles,
 	purchase_withdrawals,
+	search_form_probe_runs,
 	search_tasks,
 	sent_emails,
 	sessions,
@@ -302,6 +303,11 @@ export async function eraseAccount(
 	await db.delete(import_logs).where(eq(import_logs.user_id, userId));
 	await db.delete(notifications).where(eq(notifications.user_id, userId));
 	await db.delete(sent_emails).where(eq(sent_emails.user_id, userId));
+	// Which sites the account set up: a run outlives its import task, to count
+	// toward the day's limit (import-tasks/site-setup.ts).
+	await db
+		.delete(search_form_probe_runs)
+		.where(eq(search_form_probe_runs.triggered_by_user_id, userId));
 	// user_feedback cascades to feedback_replies, user_feedback_subscribers and
 	// user_feedback_files by FK; the file rows those pointed at are picked up by
 	// the reap below.
