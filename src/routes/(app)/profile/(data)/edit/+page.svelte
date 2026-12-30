@@ -24,7 +24,8 @@
 	import { getProfilePhotoUrl } from '#lib/utils/profile-photo-url.ts';
 	import { fieldHistory } from '#lib/stores/field-history.svelte.ts';
 	import { asOtherProfiles, type OtherProfile } from '#lib/other-profiles.ts';
-	import { patchProfile, saveProfileFields, textsOf } from '../profile-card.ts';
+	import { patchProfile, savableAddress, saveProfileFields, textsOf } from '../profile-card.ts';
+	import AddressField from './AddressField.svelte';
 	import OtherProfiles from './OtherProfiles.svelte';
 
 	let { data }: { data: PageData } = $props();
@@ -72,6 +73,9 @@
 	const saveSection = (fields: Record<string, string>, prev: Record<string, string>) =>
 		saveProfileFields(profile.id, fields, prev);
 
+	/** What an address field saves: the stored one while the box holds no address. */
+	const addressOf = (typed: string, stored: string) => (savableAddress(typed) ? typed : stored);
+
 	const saved = () => fieldHistory.saved('profile', profile.id);
 
 	// Enable a card's auto-save only once the user actually interacts with it.
@@ -110,7 +114,7 @@
 			location_url = v.location_url;
 			location_timezone = v.location_timezone;
 			country_code = v.country_code;
-			personal_website = v.personal_website;
+			if (savableAddress(personal_website)) personal_website = v.personal_website;
 		},
 		equal: recordsEqual,
 		debounceMs: 700
@@ -123,7 +127,7 @@
 			location_url,
 			location_timezone,
 			country_code,
-			personal_website
+			personal_website: addressOf(personal_website, contactField.saved.personal_website)
 		})
 	);
 
@@ -159,13 +163,18 @@
 		save: saveSection,
 		onSaved: (v) => {
 			saved();
-			linkedin_profile = v.linkedin_profile;
-			github_profile = v.github_profile;
+			if (savableAddress(linkedin_profile)) linkedin_profile = v.linkedin_profile;
+			if (savableAddress(github_profile)) github_profile = v.github_profile;
 		},
 		equal: recordsEqual,
 		debounceMs: 700
 	});
-	$effect(() => socialField.set({ linkedin_profile, github_profile }));
+	$effect(() =>
+		socialField.set({
+			linkedin_profile: addressOf(linkedin_profile, socialField.saved.linkedin_profile),
+			github_profile: addressOf(github_profile, socialField.saved.github_profile)
+		})
+	);
 
 	// Profiles on any other site: a list, saved whole.
 	const othersOf = (p: PageData['profile']) => asOtherProfiles(p?.other_profiles);
@@ -414,32 +423,15 @@
 				/>
 			</div>
 
-			<div class="group/field">
-				<div class="mb-1 flex items-center justify-between gap-2">
-					<label for="personal_website" class="block text-sm font-medium text-[var(--dash-text)]">
-						<FontAwesomeIcon
-							icon={faGlobe}
-							class="mr-1 h-4 w-4 text-[var(--dash-text-secondary)]"
-						/>
-						Personal Website
-					</label>
-					<FieldHistory
-						entity="profile"
-						id={profile.id}
-						field="personal_website"
-						label="Personal Website"
-						onrestore={(v) => (personal_website = v)}
-					/>
-				</div>
-				<input
-					type="url"
-					id="personal_website"
-					bind:value={personal_website}
-					autocomplete="off"
-					placeholder="https://yourwebsite.com"
-					class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-				/>
-			</div>
+			<AddressField
+				profileId={profile.id}
+				field="personal_website"
+				label="Personal Website"
+				icon={faGlobe}
+				placeholder="https://yourwebsite.com"
+				bind:value={personal_website}
+				saved={contactField.saved.personal_website}
+			/>
 		</div>
 
 		<div class="mt-4 flex justify-end">
@@ -455,53 +447,27 @@
 		</h2>
 
 		<div class="grid grid-cols-1 gap-4 md:grid-cols-2" use:armOn={socialField.arm}>
-			<div class="group/field">
-				<div class="mb-1 flex items-center justify-between gap-2">
-					<label for="linkedin_profile" class="block text-sm font-medium text-[var(--dash-text)]">
-						<FontAwesomeIcon icon={faLinkedin} class="mr-1 h-4 w-4 text-[#0A66C2]" />
-						LinkedIn
-					</label>
-					<FieldHistory
-						entity="profile"
-						id={profile.id}
-						field="linkedin_profile"
-						label="LinkedIn"
-						onrestore={(v) => (linkedin_profile = v)}
-					/>
-				</div>
-				<input
-					type="url"
-					id="linkedin_profile"
-					bind:value={linkedin_profile}
-					autocomplete="off"
-					placeholder="https://linkedin.com/in/yourprofile"
-					class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-				/>
-			</div>
+			<AddressField
+				profileId={profile.id}
+				field="linkedin_profile"
+				label="LinkedIn"
+				icon={faLinkedin}
+				iconClass="text-[#0A66C2]"
+				placeholder="https://linkedin.com/in/yourprofile"
+				bind:value={linkedin_profile}
+				saved={socialField.saved.linkedin_profile}
+			/>
 
-			<div class="group/field">
-				<div class="mb-1 flex items-center justify-between gap-2">
-					<label for="github_profile" class="block text-sm font-medium text-[var(--dash-text)]">
-						<FontAwesomeIcon icon={faGithub} class="mr-1 h-4 w-4 text-[var(--dash-text)]" />
-						GitHub
-					</label>
-					<FieldHistory
-						entity="profile"
-						id={profile.id}
-						field="github_profile"
-						label="GitHub"
-						onrestore={(v) => (github_profile = v)}
-					/>
-				</div>
-				<input
-					type="url"
-					id="github_profile"
-					bind:value={github_profile}
-					autocomplete="off"
-					placeholder="https://github.com/yourusername"
-					class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-				/>
-			</div>
+			<AddressField
+				profileId={profile.id}
+				field="github_profile"
+				label="GitHub"
+				icon={faGithub}
+				iconClass="text-[var(--dash-text)]"
+				placeholder="https://github.com/yourusername"
+				bind:value={github_profile}
+				saved={socialField.saved.github_profile}
+			/>
 		</div>
 
 		<div class="mt-4 flex justify-end">

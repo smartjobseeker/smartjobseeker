@@ -320,11 +320,12 @@ describe('field history', () => {
 		const page = b.page;
 		const original = 'https://github.com/history-probe';
 		const [[before]] = sql(
-			`SELECT json_build_object('github', github_profile) FROM profiles WHERE id = 12`
+			`SELECT json_build_object('github', github_profile, 'linkedin', linkedin_profile) FROM profiles WHERE id = 12`
 		);
 		const [[lastEdit]] = sql(`SELECT coalesce(max(id), 0) FROM capability_edits`);
 		sql(`UPDATE profiles SET github_profile = ${literal(original)} WHERE id = 12`);
-		const stored = () => sql(`SELECT github_profile FROM profiles WHERE id = 12`)[0][0];
+		const stored = () =>
+			sql(`SELECT coalesce(nullif(github_profile, ''), 'none') FROM profiles WHERE id = 12`)[0][0];
 
 		try {
 			await page.goto('/profile/edit');
@@ -341,11 +342,43 @@ describe('field history', () => {
 			await list.getByRole('button', { name: 'Restore' }).first().click();
 			await expect.poll(stored, { timeout: 10000 }).toBe(original);
 			expect(await github.inputValue()).toBe(original);
+
+			// What is no address stays in the box, and the link stays stored.
+			await github.click();
+			await github.fill('`');
+			await github.blur();
+			await page.getByText("so it isn't saved yet").waitFor();
+			await page.waitForTimeout(1500);
+			expect(stored()).toBe(original);
+			expect(await github.inputValue()).toBe('`');
+			if (process.env.SJS_E2E_SHOT) {
+				await page.screenshot({ path: process.env.SJS_E2E_SHOT.replace('.png', '-wrong.png') });
+			}
+
+			// Its neighbour still saves, and leaves the box as it is.
+			const linkedin = page.locator('#linkedin_profile');
+			await linkedin.click();
+			await linkedin.fill('linkedin.com/in/history-probe');
+			await linkedin.blur();
+			const neighbour = () => sql(`SELECT linkedin_profile FROM profiles WHERE id = 12`)[0][0];
+			await expect
+				.poll(neighbour, { timeout: 10000 })
+				.toBe('https://linkedin.com/in/history-probe');
+			expect(await github.inputValue()).toBe('`');
+
+			await page.getByRole('button', { name: 'Put the saved one back' }).click();
+			expect(await github.inputValue()).toBe(original);
+
+			// Emptying one is a choice.
+			await github.click();
+			await github.fill('');
+			await expect.poll(stored, { timeout: 10000 }).toBe('none');
 		} finally {
-			sql(`UPDATE profiles SET github_profile = ${literal(before)}::json->>'github' WHERE id = 12`);
+			sql(`UPDATE profiles SET github_profile = ${literal(before)}::json->>'github',
+				 linkedin_profile = ${literal(before)}::json->>'linkedin' WHERE id = 12`);
 			sql(
 				`DELETE FROM capability_edits WHERE profile_id = 12 AND id > ${lastEdit}
-				 AND previous ? 'github_profile'`
+				 AND (previous ? 'github_profile' OR previous ? 'linkedin_profile')`
 			);
 		}
 	}, 90000);
