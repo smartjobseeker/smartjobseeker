@@ -1,4 +1,6 @@
 <script lang="ts">
+	import FieldHistory from '#lib/components/FieldHistory.svelte';
+
 	/**
 	 * A project's two links and its dates, for both project editors.
 	 *
@@ -27,6 +29,8 @@
 		endDate: string;
 		/** A field was left: for a page that saves on blur. */
 		onblur?: () => void;
+		/** The project, for the links' older versions. Dates have none. */
+		history?: { entity: string; id: number };
 	}
 
 	let {
@@ -35,16 +39,22 @@
 		repoUrl = $bindable(),
 		startDate = $bindable(),
 		endDate = $bindable(),
-		onblur
+		onblur,
+		history
 	}: Props = $props();
 
 	const inputClass =
 		'w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none';
-	const labelClass = 'mb-1 block text-sm font-medium text-[var(--dash-text)]';
+	const labelClass = 'block text-sm font-medium text-[var(--dash-text)]';
 </script>
 
-<div>
-	<label for="{idPrefix}-url" class={labelClass}>Website URL</label>
+<div class="group/field">
+	<div class="mb-1 flex items-center justify-between gap-2">
+		<label for="{idPrefix}-url" class={labelClass}>Website URL</label>
+		{#if history}
+			<FieldHistory {...history} field="url" label="Website URL" onrestore={(v) => (url = v)} />
+		{/if}
+	</div>
 	<input
 		id="{idPrefix}-url"
 		type="url"
@@ -55,8 +65,18 @@
 		class={inputClass}
 	/>
 </div>
-<div>
-	<label for="{idPrefix}-repo" class={labelClass}>Repo URL</label>
+<div class="group/field">
+	<div class="mb-1 flex items-center justify-between gap-2">
+		<label for="{idPrefix}-repo" class={labelClass}>Repo URL</label>
+		{#if history}
+			<FieldHistory
+				{...history}
+				field="repo_url"
+				label="Repo URL"
+				onrestore={(v) => (repoUrl = v)}
+			/>
+		{/if}
+	</div>
 	<input
 		id="{idPrefix}-repo"
 		type="url"
@@ -68,7 +88,7 @@
 	/>
 </div>
 <div>
-	<label for="{idPrefix}-start" class={labelClass}>Start date</label>
+	<label for="{idPrefix}-start" class="mb-1 {labelClass}">Start date</label>
 	<input
 		id="{idPrefix}-start"
 		type="date"
@@ -79,7 +99,7 @@
 	/>
 </div>
 <div>
-	<label for="{idPrefix}-end" class={labelClass}>End date</label>
+	<label for="{idPrefix}-end" class="mb-1 {labelClass}">End date</label>
 	<input
 		id="{idPrefix}-end"
 		type="date"

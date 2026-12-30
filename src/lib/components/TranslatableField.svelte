@@ -44,6 +44,7 @@
 		faWandMagicSparkles
 	} from '@fortawesome/free-solid-svg-icons';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
+	import FieldHistory from '#lib/components/FieldHistory.svelte';
 	import LocaleTabs from '#lib/components/LocaleTabs.svelte';
 	import { BASE_LOCALE } from '#lib/resume-translations.ts';
 	import { translations } from '#lib/stores/translations.svelte.ts';
@@ -95,6 +96,11 @@
 		 * (a quick-add row, say) turns it off.
 		 */
 		wordings?: boolean;
+		/**
+		 * Offer the field's older versions (FieldHistory.svelte). For a page that
+		 * saves as you type; it reports its saves to `fieldHistory`.
+		 */
+		history?: boolean;
 		/** Shown under the field's own text only: it is about that text. */
 		children?: Snippet;
 	}
@@ -115,6 +121,7 @@
 		onkeydown,
 		onblur,
 		wordings: offerWordings = true,
+		history = false,
 		children
 	}: Props = $props();
 	/** The text box's id, so the field's label names it. One box shows at a time. */
@@ -298,7 +305,7 @@
 	days after it was added below. A control repeated once per field needs to be
 	addressable by that field.
 -->
-<div data-field-variants={canWord ? field : undefined}>
+<div class="group/field" data-field-variants={canWord ? field : undefined}>
 	<div class="mb-1 flex items-center justify-between gap-2">
 		{#if label}
 			<label for={boxId} class="block text-sm font-medium text-[var(--dash-text)]">
@@ -340,6 +347,10 @@
 				>
 					<FontAwesomeIcon icon={faWandMagicSparkles} class="h-3 w-3" />
 				</button>
+			{/if}
+			<!-- Of the field's own text, so only while that is what the box holds. -->
+			{#if history && canTranslate && onBase && !current}
+				<FieldHistory {entity} {id} {field} {label} onrestore={(v) => (value = v)} />
 			{/if}
 			{#if canTranslate}
 				<LocaleTabs fieldSettings={canWord ? wordingSettings : undefined} />

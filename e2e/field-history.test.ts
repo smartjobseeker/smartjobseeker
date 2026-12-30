@@ -1,0 +1,89 @@
+/**
+ * Browser E2E: a text field's older versions, on a role project.
+ *
+ * The clock appears once a save has replaced something, lists what was there,
+ * and Restore saves it back as if it had been typed. Clear deletes it.
+ *
+ * Self-contained: makes a project of its own and deletes it, with its history.
+ *
+ * Prerequisites: dev stack running, test user seeded (see browser.test.ts).
+ */
+
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loginViaUI, useBrowser } from './browser';
+import { sql } from './db';
+
+const ORIGINAL =
+	'Moved the billing service to a queue, so a slow provider no longer blocked orders.';
+
+describe('field history', () => {
+	const b = useBrowser();
+
+	beforeAll(async () => {
+		await loginViaUI(b.page);
+	});
+
+	it('restores a text that a stray key replaced', async () => {
+		const page = b.page;
+		const [[role]] = sql(`SELECT id FROM work_experiences WHERE profile_id = 12 LIMIT 1`);
+		const [[id]] = sql(
+			`INSERT INTO work_experience_projects (work_experience_id, name, description, url)
+			 VALUES (${role}, 'History probe', '${ORIGINAL}', 'https://example.com/billing') RETURNING id`
+		);
+		const stored = () =>
+			sql(`SELECT description FROM work_experience_projects WHERE id = ${id}`)[0][0];
+
+		try {
+			await page.goto(`/profile/work-experience/${role}/projects/${id}`);
+			await page.waitForLoadState('networkidle');
+			const description = page.getByPlaceholder('What was the project, and what did you do on it?');
+			const clock = page.getByRole('button', { name: 'Older versions of Description' });
+			await description.waitFor({ timeout: 15000 });
+			expect(await clock.count()).toBe(0);
+
+			await description.click();
+			await description.fill('`');
+			await expect.poll(stored, { timeout: 10000 }).toBe('`');
+
+			await clock.waitFor({ timeout: 10000 });
+			await clock.click();
+			const list = page.getByRole('dialog', { name: 'Older versions of Description' });
+			await list.getByText(ORIGINAL).waitFor();
+			if (process.env.SJS_E2E_SHOT) await page.screenshot({ path: process.env.SJS_E2E_SHOT });
+
+			await list.getByRole('button', { name: 'Restore' }).click();
+			expect(await description.inputValue()).toBe(ORIGINAL);
+			await expect.poll(stored, { timeout: 10000 }).toBe(ORIGINAL);
+			await list.waitFor({ state: 'detached' });
+
+			// On a phone, and cleared for good.
+			await page.setViewportSize({ width: 390, height: 844 });
+			await description.fill('Moved the billing service to a queue.');
+			await clock.waitFor({ timeout: 10000 });
+			await clock.click();
+			await list.getByText(ORIGINAL).waitFor();
+			const box = await list.boundingBox();
+			expect(box && box.x >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844).toBe(true);
+			if (process.env.SJS_E2E_SHOT) {
+				await page.screenshot({ path: process.env.SJS_E2E_SHOT.replace('.png', '-phone.png') });
+			}
+			// The page's menu button floats in the same corner.
+			await list.getByRole('button', { name: 'Restore' }).click({ trial: true, timeout: 3000 });
+			page.once('dialog', (dialog) => void dialog.accept());
+			await list.getByRole('button', { name: 'Clear history' }).click();
+			await list.waitFor({ state: 'detached' });
+			await clock.waitFor({ state: 'detached' });
+			expect(
+				sql(
+					`SELECT count(*) FROM capability_edits WHERE profile_id = 12
+					 AND target->>'id' = '${id}' AND previous ? 'description'`
+				)[0][0]
+			).toBe('0');
+		} finally {
+			sql(`DELETE FROM work_experience_projects WHERE id = ${id}`);
+			sql(
+				`DELETE FROM capability_edits WHERE profile_id = 12 AND capability LIKE '%\\_work\\_experience\\_project' AND target->>'id' = '${id}'`
+			);
+		}
+	}, 90000);
+});
