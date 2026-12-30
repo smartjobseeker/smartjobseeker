@@ -169,6 +169,51 @@ describe('isSamePosting', () => {
 	});
 });
 
+describe('a posting put up twice', () => {
+	const words = (from: string, n: number) =>
+		Array.from({ length: n }, (_, i) => `${from}${i}`).join(' ');
+	const page = (own: string) => `<main><p>${words('page', 1000)}</p><p>${own}</p></main>`;
+	const listed = (number: number, over = {}) => ({
+		source_url: `https://board.example.com/jobs/${number}`,
+		title: 'Country Consultant',
+		company: 'Acme',
+		office_location: null,
+		// The model's wording of one page: a third of it is the same.
+		job_description: `${words('page', 20)} ${words(`wording${number}x`, 40)}`,
+		source_html_stripped: page(words(`footer${number}x`, 5)),
+		...over
+	});
+	const first = listed(1255605);
+
+	it('is known by its page, whatever the summaries say', () => {
+		expect(isSamePosting(first, listed(1255587))).toBe(true);
+	});
+
+	it('is two when a part of the page is about something else', () => {
+		const other = page(words('another', 60));
+		expect(isSamePosting(first, listed(1255587, { source_html_stripped: other }))).toBe(false);
+	});
+
+	it('is two when the title, the company or the place is another one', () => {
+		const here = { ...first, office_location: 'Havana' };
+		expect(isSamePosting(here, listed(1255587, { office_location: 'Panama' }))).toBe(false);
+		expect(isSamePosting(first, listed(1255587, { title: 'Consultant' }))).toBe(false);
+		expect(isSamePosting(first, listed(1255587, { company: 'Globex' }))).toBe(false);
+	});
+
+	it('does not go by two pages that did not load', () => {
+		const blank = { job_description: null, source_html_stripped: '<p>Just a moment</p>' };
+		expect(isSamePosting({ ...first, ...blank }, listed(1255587, blank))).toBe(false);
+	});
+
+	it('is known by a number it had before', () => {
+		const known = { ...first, other_posting_keys: ['board.example.com/1255587'] };
+		const again = listed(1255587, { job_description: null, source_html_stripped: null });
+		expect(isSamePosting(known, again)).toBe(true);
+		expect(isSamePosting(first, again)).toBe(false);
+	});
+});
+
 describe('namesAnotherPlace', () => {
 	const at = (office_location: string | null) => ({ office_location });
 	it.each([

@@ -618,6 +618,8 @@ export const JOB_COLUMNS = {
 	soft_skills: true,
 	// Travels by the platform's name (`platform`), looked up on the other side.
 	job_platform_id: false,
+	// For the imports of this instance, which read the sites.
+	other_posting_keys: false,
 	// The import marks every job it makes as one, whoever made the original:
 	// a row from a file is the account's own and never a live scrape.
 	created_manually: false,

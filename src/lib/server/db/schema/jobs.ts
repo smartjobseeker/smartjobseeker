@@ -325,6 +325,12 @@ export const jobs = pgTable(
 		date_created: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
 		date_updated: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
 		source_url: varchar({ length: 2048 }),
+		/**
+		 * What else the site knows this posting by, as `postingKey` gives it
+		 * (jobs/same-posting.ts): a posting put up again gets a new number, and
+		 * without the numbers it had an import opens the same one every time.
+		 */
+		other_posting_keys: text().array().default([]).notNull(),
 		title: varchar({ length: 255 }),
 		job_description: text(),
 		job_poster: varchar({ length: 255 }),

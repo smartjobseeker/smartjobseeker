@@ -1,0 +1,1 @@
+ALTER TABLE "jobs" ADD COLUMN "other_posting_keys" text[] DEFAULT '{}' NOT NULL;

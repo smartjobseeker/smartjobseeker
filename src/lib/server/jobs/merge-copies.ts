@@ -31,6 +31,8 @@ import {
 	namesAnotherPlace,
 	postingAddress,
 	postingId,
+	postingKey,
+	postingKeys,
 	sharesId,
 	type PostingIdentity
 } from '#lib/server/jobs/same-posting.ts';
@@ -78,6 +80,8 @@ export interface CopyGroup {
 	drop: StoredCopy[];
 	date_posted: string | null;
 	source_url: string | null;
+	/** What the site knew the copies by, besides that address. */
+	other_posting_keys: string[];
 	status: string;
 	/** The copy whose text the job takes over, if its own is no good. */
 	text_from: StoredCopy | null;
@@ -143,6 +147,9 @@ function groupOf(copies: StoredCopy[]): CopyGroup {
 		drop: byAge.filter((c) => c !== keep),
 		date_posted: byAge.find((c) => c.date_posted)?.date_posted ?? null,
 		source_url: url,
+		other_posting_keys: [...new Set(byAge.flatMap(postingKeys))].filter(
+			(key) => key !== postingKey(url)
+		),
 		status: newestFirst[0].status,
 		...betterReading(keep, newestFirst),
 		facts_from
@@ -199,6 +206,10 @@ const filled = (column: string) =>
 export async function findCopies(): Promise<CopyGroup[]> {
 	const rows = await queryRawDirect<StoredCopy>(sql`
     SELECT j.id, j.title, j.company, j.office_location, j.job_description, j.source_url,
+      j.other_posting_keys,
+      -- Only where there is another to compare it with: a page is 40 KB.
+      CASE WHEN count(*) OVER (PARTITION BY j.job_platform_id, lower(j.title), lower(j.company)) > 1
+        THEN j.source_html_stripped END AS source_html_stripped,
       j.job_platform_id, p.name AS platform, j.date_posted::text AS date_posted,
       coalesce((
         SELECT string_agg(h.profile_id::text, ',' ORDER BY h.profile_id) FROM (
@@ -283,6 +294,7 @@ export async function mergeCopies(group: CopyGroup): Promise<void> {
       UPDATE jobs SET
         date_posted = ${group.date_posted},
         source_url = ${group.source_url},
+        other_posting_keys = ${sql.param(group.other_posting_keys)}::text[],
         status = ${group.status},
         scrape_count = totals.reads,
         last_scraped = totals.last_read

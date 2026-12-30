@@ -1240,6 +1240,13 @@
       "when": 1798616300512,
       "tag": "0176_preference_fit",
       "breakpoints": true
+    },
+    {
+      "idx": 177,
+      "version": "7",
+      "when": 1798637642031,
+      "tag": "0177_flowery_gauntlet",
+      "breakpoints": true
     }
   ]
 }
