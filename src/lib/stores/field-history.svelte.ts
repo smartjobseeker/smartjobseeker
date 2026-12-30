@@ -47,9 +47,14 @@ class FieldHistoryStore {
 		})());
 	}
 
-	/** The item was saved, so a field may have its first older version now. */
+	/**
+	 * The item was saved, so a field may have its first older version now.
+	 * Nothing to do for an item no button has asked about, like a row of a list
+	 * whose popup was never opened.
+	 */
 	saved(entity: string, id: number): void {
 		const key = `${entity}:${id}`;
+		if (!(key in this.#loading)) return;
 		clearTimeout(this.#timers[key]);
 		this.#timers[key] = setTimeout(() => void this.load(entity, id), AFTER_SAVE_MS);
 	}

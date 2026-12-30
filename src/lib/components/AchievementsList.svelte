@@ -554,6 +554,7 @@
 						field="description"
 						autocomplete="off"
 						label="Description"
+						history={live}
 						multiline
 						rows={3}
 						bind:value={() => editDescription, setEditDescription}

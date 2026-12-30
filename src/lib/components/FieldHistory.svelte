@@ -90,9 +90,12 @@
 	}
 </script>
 
+<!-- In the capture phase, so Escape closes this list and not the popup it is in. -->
 <svelte:window
-	onkeydown={(e) => {
-		if (open && e.key === 'Escape') open = false;
+	onkeydowncapture={(e) => {
+		if (!open || e.key !== 'Escape') return;
+		e.stopPropagation();
+		open = false;
 	}}
 />
 

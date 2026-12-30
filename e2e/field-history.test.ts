@@ -125,4 +125,46 @@ describe('field history', () => {
 			);
 		}
 	}, 90000);
+
+	it('has a clock in the popup of an achievement, where Escape closes the list alone', async () => {
+		const page = b.page;
+		const [[role]] = sql(`SELECT id FROM work_experiences WHERE profile_id = 12 LIMIT 1`);
+		const [[id]] = sql(
+			`INSERT INTO work_experience_achievements (work_experience_id, description)
+			 VALUES (${role}, 'History probe: cut the nightly import to twenty minutes.') RETURNING id`
+		);
+		const stored = () =>
+			sql(`SELECT description FROM work_experience_achievements WHERE id = ${id}`)[0][0];
+		const original = stored();
+
+		try {
+			await page.goto(`/profile/work-experience/${role}`);
+			await page.waitForLoadState('networkidle');
+			await page.getByText(original).click();
+			const text = page.getByPlaceholder('Describe your achievement...');
+			await text.click();
+			await text.fill('q');
+			await expect.poll(stored, { timeout: 10000 }).toBe('q');
+
+			const clock = page
+				.locator('.app-modal-portaled')
+				.getByRole('button', { name: 'Older versions of Description' });
+			const list = page.getByRole('dialog', { name: 'Older versions of Description' });
+			await clock.click();
+			await list.getByText(original).waitFor();
+			await page.keyboard.press('Escape');
+			await list.waitFor({ state: 'detached' });
+			expect(await text.isVisible()).toBe(true);
+
+			await clock.click();
+			await list.getByRole('button', { name: 'Restore' }).click();
+			await expect.poll(stored, { timeout: 10000 }).toBe(original);
+			expect(await text.inputValue()).toBe(original);
+		} finally {
+			sql(`DELETE FROM work_experience_achievements WHERE id = ${id}`);
+			sql(
+				`DELETE FROM capability_edits WHERE profile_id = 12 AND capability LIKE '%\\_work\\_experience\\_achievement' AND target->>'id' = '${id}'`
+			);
+		}
+	}, 90000);
 });

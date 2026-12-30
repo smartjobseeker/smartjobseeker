@@ -42,6 +42,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { autoSaveField, type AutoSaveField, type SaveStatus } from './auto-save.svelte';
 import { remountOnAppliedChange } from './applied-change-editors.ts';
+import { fieldHistory } from '#lib/stores/field-history.svelte.ts';
 
 /** One row, its server identity, and the save that keeps them in step. */
 export interface SectionRow<T> {
@@ -271,6 +272,7 @@ export function sectionRows<T extends Record<string, unknown>, R extends { id: n
 			})
 		});
 		if (!response.ok) throw await failure(response);
+		fieldHistory.saved(opts.resource, entry.id);
 		opts.onChanged?.();
 	}
 
