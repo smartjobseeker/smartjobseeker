@@ -23,7 +23,7 @@
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import { loginViaUI, useBrowser } from './browser';
+import { deleteFromPage, loginViaUI, useBrowser } from './browser';
 
 const DESCRIPTION = 'What was the project, and what did you do on it?';
 
@@ -83,10 +83,9 @@ describe('a project detail tab round trip', () => {
 			await back.waitFor({ timeout: 15000 });
 			await expect.poll(() => back.inputValue(), { timeout: 10000 }).toBe(typed);
 		} finally {
-			await page.request.fetch(
-				`${projectUrl.origin}/api/profile-section/work_experience_project/${projectId}`,
-				{ method: 'DELETE' }
-			);
+			expect(
+				await deleteFromPage(page, `/api/profile-section/work_experience_project/${projectId}`)
+			).toBe(200);
 		}
 	}, 90000);
 });

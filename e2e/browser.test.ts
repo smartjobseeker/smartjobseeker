@@ -605,10 +605,12 @@ describe('job detail page', () => {
 		await b.page.goto('/jobs');
 		await b.page.waitForLoadState('networkidle');
 
-		// The first job's own link, by its card: the page's Match Config link
-		// starts with /jobs/ too.
-		const jobLink = b.page.locator('main [data-job-id] a[href^="/jobs/"]').first();
-		expect(await jobLink.isVisible()).toBe(true);
+		// The first job's own link: the page and each card's score link to the
+		// Match Config too, which also starts with /jobs/.
+		const jobLink = b.page
+			.locator('main [data-job-id] a[href^="/jobs/"]:not([href^="/jobs/import/"])')
+			.first();
+		await jobLink.waitFor({ timeout: 15000 });
 
 		const href = await jobLink.getAttribute('href');
 		await jobLink.click();

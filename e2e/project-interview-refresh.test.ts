@@ -16,7 +16,7 @@
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import { loginViaUI, useBrowser } from './browser';
+import { deleteFromPage, loginViaUI, useBrowser } from './browser';
 
 const QUESTION = 'What did the team need from this project?';
 
@@ -86,10 +86,9 @@ describe('a project interview across a refresh', () => {
 			await again.waitFor({ timeout: 15000 });
 			await expect.poll(() => again.inputValue(), { timeout: 10000 }).toBe(typed);
 		} finally {
-			await page.request.fetch(
-				`${projectUrl.origin}/api/profile-section/work_experience_project/${projectId}`,
-				{ method: 'DELETE' }
-			);
+			expect(
+				await deleteFromPage(page, `/api/profile-section/work_experience_project/${projectId}`)
+			).toBe(200);
 		}
 	}, 90000);
 });

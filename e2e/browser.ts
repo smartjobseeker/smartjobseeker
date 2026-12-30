@@ -244,3 +244,10 @@ export async function useGeneralVersion(page: Page) {
 /** The versions in that list, without the plain document, which has no slug. */
 export const generalVersions = (page: Page) =>
 	page.locator('button[name="version_slug"]:not([value=""])');
+
+/**
+ * Delete something a test made, asked from inside the page. `page.request` asks
+ * from the host, which cannot reach the app's container under rootless Docker.
+ */
+export const deleteFromPage = (page: Page, path: string): Promise<number> =>
+	page.evaluate(async (p) => (await fetch(p, { method: 'DELETE' })).status, path);
