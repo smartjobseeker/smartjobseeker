@@ -98,9 +98,11 @@
 		wordings?: boolean;
 		/**
 		 * Offer the field's older versions (FieldHistory.svelte). For a page that
-		 * saves as you type; it reports its saves to `fieldHistory`.
+		 * saves as you type; it reports its saves to `fieldHistory`. `staged` is for
+		 * a form with a Save button, and `entity` for a section whose translations
+		 * are stored under another name than its history.
 		 */
-		history?: boolean;
+		history?: boolean | { entity?: string; staged?: boolean };
 		/** Shown under the field's own text only: it is about that text. */
 		children?: Snippet;
 	}
@@ -350,7 +352,14 @@
 			{/if}
 			<!-- Of the field's own text, so only while that is what the box holds. -->
 			{#if history && canTranslate && onBase && !current}
-				<FieldHistory {entity} {id} {field} {label} onrestore={(v) => (value = v)} />
+				<FieldHistory
+					{entity}
+					{id}
+					{field}
+					{label}
+					{...typeof history === 'object' ? history : {}}
+					onrestore={(v) => (value = v)}
+				/>
 			{/if}
 			{#if canTranslate}
 				<LocaleTabs fieldSettings={canWord ? wordingSettings : undefined} />

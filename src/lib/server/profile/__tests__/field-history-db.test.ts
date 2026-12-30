@@ -25,6 +25,7 @@ describeDb('field history', () => {
 	let history: typeof import('../field-history.ts');
 	let rowHistory: typeof import('../profile-row-history.ts');
 	let editLog: typeof import('#lib/server/ai-chat/edit-log.ts');
+	let updateRow: typeof import('../write.ts').updateRow;
 	const item = { entity: 'profile' as const, id: PROFILE, profileId: PROFILE };
 
 	const log = async () =>
@@ -71,6 +72,7 @@ describeDb('field history', () => {
 		history = await import('../field-history.ts');
 		rowHistory = await import('../profile-row-history.ts');
 		editLog = await import('#lib/server/ai-chat/edit-log.ts');
+		({ updateRow } = await import('../write.ts'));
 	}, 60_000);
 
 	beforeEach(async () => {
@@ -169,6 +171,41 @@ describeDb('field history', () => {
 		await save({ summary: `${first} Sails boats.` });
 		expect(await values()).toEqual([first, `${first} Sails.`]);
 		expect(await history.keepBeforeRestore(item, 'summary', 'Never written')).toBe(false);
+	});
+
+	it('lists a restore once, however different the text', async () => {
+		await save({ summary: 'Teaches sailing.' });
+		expect(await history.keepBeforeRestore(item, 'summary', 'First summary of Alex.')).toBe(true);
+		await save({ summary: 'First summary of Alex.' });
+		expect((await log()).flatMap((row) => Object.values(row.fields))).toEqual([
+			'Teaches sailing.',
+			'First summary of Alex.'
+		]);
+	});
+
+	it('keeps every press on Save, where a field that saves itself keeps a session', async () => {
+		const { rows } = await client.query(
+			`insert into highlights (profile_id, text) values ($1, 'Ten years of maps') returning id`,
+			[PROFILE]
+		);
+		const highlight = { entity: 'highlight' as const, id: rows[0].id, profileId: PROFILE };
+		const actor = { profileId: PROFILE, source: 'ui' as const };
+		const write = (text: string, saved?: boolean) =>
+			updateRow('highlight', actor, highlight.id, { text }, { saved });
+		const versions = async () =>
+			(await history.readFieldHistory(highlight, 'text')).map((v) => v.value);
+
+		await write('Ten years of maps, a');
+		await write('Ten years of maps, and boats');
+		expect(await versions()).toEqual(['Ten years of maps']);
+
+		await write('Ten years of maps, and sails', true);
+		await write('Ten years of maps, and masts', true);
+		expect(await versions()).toEqual([
+			'Ten years of maps, and sails',
+			'Ten years of maps, and boats',
+			'Ten years of maps'
+		]);
 	});
 
 	it('records two saves at once as one session', async () => {

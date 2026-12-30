@@ -19,7 +19,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { BASIC_INFO_COLUMNS, PROFILE_ROW } from './basic-info';
 import { lockChangeLog, recordRestore, type EditSource } from './change-log';
-import { replacedMost, withinSession } from './edit-session';
+import { replacedMost, standsApart, withinSession } from './edit-session';
 import { EDIT_BASIC_INFO, PROFILE_DETAIL_COLUMNS, profileRowEdits } from './profile-row-history';
 import { PROFILE_RESOURCES, type ProfileResourceName } from './resources';
 import { actorForRow, readOwnedRow } from './write';
@@ -133,7 +133,7 @@ function sessionStarts<T extends LoggedRow>(rows: T[], entity: HistoryEntity, fi
 		const own = row.source === 'ui' && !row.reverted_at;
 		const joins =
 			own &&
-			!row.target.restored &&
+			!standsApart(row.target) &&
 			session !== null &&
 			withinSession(session, row.date_created) &&
 			!replacedMost(before, valueOf(row.fields, entity, field));

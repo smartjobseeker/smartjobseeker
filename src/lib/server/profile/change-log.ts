@@ -38,7 +38,7 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { capability_edits } from '#lib/server/db/schema.ts';
-import { replacedMost, withinSession } from './edit-session';
+import { replacedMost, standsApart, withinSession } from './edit-session';
 
 /**
  * Which surface made a write.
@@ -59,7 +59,8 @@ export interface RecordedChange {
 	 * reading side resolves it to a title and, where there is one, an undo.
 	 */
 	action: string;
-	target: { id: number; label: string; restored?: boolean };
+	/** `restored` and `saved` are the two that never join a session: see `standsApart`. */
+	target: { id: number; label: string; restored?: boolean; saved?: boolean };
 	fields: Record<string, unknown>;
 	previous: Record<string, unknown>;
 }
@@ -147,7 +148,7 @@ async function recordSessionEdit(change: RecordedChange): Promise<void> {
 			.limit(1);
 
 		const joins =
-			!change.target.restored &&
+			!standsApart(change.target) &&
 			last?.source === 'ui' &&
 			last.capability === change.action &&
 			!last.reverted_at &&
@@ -155,7 +156,12 @@ async function recordSessionEdit(change: RecordedChange): Promise<void> {
 				{ startedAt: last.date_created, lastAt: last.date_updated ?? last.date_created },
 				now
 			) &&
-			!Object.keys(edit.fields).some((key) => replacedMost(edit.previous[key], edit.fields[key]));
+			!Object.keys(edit.fields).some(
+				(key) =>
+					replacedMost(edit.previous[key], edit.fields[key]) &&
+					// The save a restore leads to: the restore has it on record.
+					!(last.target.restored && sameLogged(last.fields[key], edit.fields[key]))
+			);
 
 		if (!joins) {
 			await tx.insert(capability_edits).values({

@@ -49,3 +49,13 @@ export function withinSession(session: { startedAt: Date; lastAt: Date }, at: Da
 		at.getTime() - session.startedAt.getTime() < SESSION_MAX_MS
 	);
 }
+
+/**
+ * Whether a save is a step of its own, however soon it follows another.
+ *
+ * A restore is, and so is a press on Save: a form without auto-save writes when
+ * the user says so, so what it replaced was finished and not half typed.
+ */
+export function standsApart(target: { restored?: boolean; saved?: boolean }): boolean {
+	return Boolean(target.restored || target.saved);
+}

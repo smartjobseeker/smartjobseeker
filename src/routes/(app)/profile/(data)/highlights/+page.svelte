@@ -13,6 +13,7 @@
 		faTrash
 	} from '@fortawesome/free-solid-svg-icons';
 	import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
+	import FieldHistory from '#lib/components/FieldHistory.svelte';
 	import { iconFor } from '#lib/components/PortfolioSite/showcase/icons.ts';
 	import SectionHeader from '../../components/SectionHeader.svelte';
 	import EmptyState from '../../components/EmptyState.svelte';
@@ -187,13 +188,23 @@
 					<form method="POST" action="?/update" use:enhance={handleEditSubmit}>
 						<input type="hidden" name="id" value={highlight.id} />
 						<div class="grid grid-cols-1 gap-4 md:grid-cols-4">
-							<div class="md:col-span-3">
-								<label
-									for="edit-text-{highlight.id}"
-									class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-								>
-									Text <span class="text-[var(--dash-error)]">*</span>
-								</label>
+							<div class="group/field md:col-span-3">
+								<div class="mb-1 flex items-center justify-between gap-2">
+									<label
+										for="edit-text-{highlight.id}"
+										class="block text-sm font-medium text-[var(--dash-text)]"
+									>
+										Text <span class="text-[var(--dash-error)]">*</span>
+									</label>
+									<FieldHistory
+										entity="highlight"
+										id={highlight.id}
+										field="text"
+										label="Text"
+										staged
+										onrestore={(v) => (editText = v)}
+									/>
+								</div>
 								<input
 									type="text"
 									id="edit-text-{highlight.id}"
@@ -204,13 +215,23 @@
 								/>
 							</div>
 
-							<div>
-								<label
-									for="edit-icon-{highlight.id}"
-									class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-								>
-									Icon Name
-								</label>
+							<div class="group/field">
+								<div class="mb-1 flex items-center justify-between gap-2">
+									<label
+										for="edit-icon-{highlight.id}"
+										class="block text-sm font-medium text-[var(--dash-text)]"
+									>
+										Icon Name
+									</label>
+									<FieldHistory
+										entity="highlight"
+										id={highlight.id}
+										field="icon_name"
+										label="Icon Name"
+										staged
+										onrestore={(v) => (editIconName = v)}
+									/>
+								</div>
 								<input
 									type="text"
 									id="edit-icon-{highlight.id}"

@@ -167,4 +167,78 @@ describe('field history', () => {
 			);
 		}
 	}, 90000);
+
+	it('fills a form that has a Save button, and leaves saving to that', async () => {
+		const page = b.page;
+		const [[id]] = sql(
+			`INSERT INTO highlights (profile_id, text) VALUES (12, 'History probe: maps of harbours') RETURNING id`
+		);
+		const stored = () => sql(`SELECT text FROM highlights WHERE id = ${id}`)[0][0];
+		const original = stored();
+
+		try {
+			await page.goto('/profile/highlights');
+			await page.waitForLoadState('networkidle');
+			const text = page.locator(`#edit-text-${id}`);
+			const save = page.getByRole('button', { name: 'Save', exact: true });
+			const edit = () =>
+				page
+					.getByText(stored(), { exact: true })
+					.locator('xpath=ancestor::div[.//button[@aria-label="Edit"]][1]')
+					.getByRole('button', { name: 'Edit' })
+					.click();
+
+			await edit();
+			await text.fill('History probe: boats');
+			await save.click();
+			await expect.poll(stored, { timeout: 10000 }).toBe('History probe: boats');
+			await text.waitFor({ state: 'detached' });
+
+			await edit();
+			await page.getByRole('button', { name: 'Older versions of Text' }).click();
+			await page
+				.getByRole('dialog', { name: 'Older versions of Text' })
+				.getByRole('button', { name: 'Restore' })
+				.click();
+			expect(await text.inputValue()).toBe(original);
+			await page.waitForTimeout(1500);
+			expect(stored()).toBe('History probe: boats');
+			await save.click();
+			await expect.poll(stored, { timeout: 10000 }).toBe(original);
+		} finally {
+			sql(`DELETE FROM highlights WHERE id = ${id}`);
+			sql(
+				`DELETE FROM capability_edits WHERE profile_id = 12 AND capability LIKE '%\\_highlight' AND target->>'id' = '${id}'`
+			);
+		}
+	}, 90000);
+
+	it('has a clock on the name of a language', async () => {
+		const page = b.page;
+		const [[id]] = sql(
+			`INSERT INTO languages (profile_id, name) VALUES (12, 'Harbour Creole') RETURNING id`
+		);
+		const stored = () => sql(`SELECT name FROM languages WHERE id = ${id}`)[0][0];
+
+		try {
+			await page.goto('/profile/languages');
+			await page.waitForLoadState('networkidle');
+			const name = page.getByRole('textbox', { name: 'Language', exact: true }).last();
+			expect(await name.inputValue()).toBe('Harbour Creole');
+			await name.click();
+			await name.fill('zz');
+			await expect.poll(stored, { timeout: 10000 }).toBe('zz');
+			await page.getByRole('button', { name: 'Older versions of Language' }).click();
+			await page
+				.getByRole('dialog', { name: 'Older versions of Language' })
+				.getByRole('button', { name: 'Restore' })
+				.click();
+			await expect.poll(stored, { timeout: 10000 }).toBe('Harbour Creole');
+		} finally {
+			sql(`DELETE FROM languages WHERE id = ${id}`);
+			sql(
+				`DELETE FROM capability_edits WHERE profile_id = 12 AND capability LIKE '%\\_language' AND target->>'id' = '${id}'`
+			);
+		}
+	}, 90000);
 });

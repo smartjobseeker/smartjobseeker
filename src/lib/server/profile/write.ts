@@ -211,13 +211,16 @@ export async function createRow(
  * baseline and nothing to be stale about, and requiring one would make every
  * such write invent a value it does not have. A caller that omits it gets
  * exactly the old behaviour; a caller that sends it cannot clobber.
+ *
+ * `saved` is for a form with a Save button: each save is a version of its own in
+ * the history, where the saves of a field that saves as you type are grouped.
  */
 export async function updateRow(
 	name: ProfileResourceName,
 	actor: ProfileActor,
 	id: number,
 	input: Record<string, unknown>,
-	opts: { expected?: Record<string, unknown> } = {}
+	opts: { expected?: Record<string, unknown>; saved?: boolean } = {}
 ): Promise<WriteResult<{ previous: Record<string, unknown> }>> {
 	const resource = resourceFor(name);
 
@@ -285,7 +288,7 @@ export async function updateRow(
 	await logChange(
 		actor,
 		`edit_${name}`,
-		{ id, label: resource.rowLabel(found.row) },
+		{ id, label: resource.rowLabel(found.row), ...(opts.saved && { saved: true }) },
 		checked.values,
 		previous
 	);

@@ -9,6 +9,9 @@
 	this list whatever its age. Then `onrestore` puts the old text in the field as
 	if it were typed, and the field's own save does the rest.
 
+	In a form with a Save button, pass `staged`: restoring only fills the field,
+	and Save or Cancel decides, as for anything typed there.
+
 	After a save, the page says so with `fieldHistory.saved(entity, id)`, which is
 	what makes the clock appear on a field's first change.
 -->
@@ -26,10 +29,12 @@
 		field: string;
 		/** The field's name on the page. */
 		label?: string;
+		/** The field is saved by a button and not as you type. */
+		staged?: boolean;
 		onrestore: (value: string) => void;
 	}
 
-	let { entity, id, field, label = 'this field', onrestore }: Props = $props();
+	let { entity, id, field, label = 'this field', staged = false, onrestore }: Props = $props();
 
 	$effect(() => {
 		if (id > 0) void fieldHistory.load(entity, id);
@@ -61,10 +66,24 @@
 		}
 	}
 
+	/**
+	 * It opens to the left of the clock, where a field near the edge has no room.
+	 * The page's `main` runs on under the sidebar, with padding to keep clear of it.
+	 */
+	function keepOnPage(node: HTMLElement) {
+		if (getComputedStyle(node).position !== 'absolute') return;
+		const main = node.closest('main');
+		const edge = main
+			? main.getBoundingClientRect().left + parseFloat(getComputedStyle(main).paddingLeft)
+			: 8;
+		const over = edge - node.getBoundingClientRect().left;
+		if (over > 0) node.style.transform = `translateX(${over}px)`;
+	}
+
 	async function restore(version: FieldVersion) {
 		error = '';
 		try {
-			await fieldHistory.keepBeforeRestore(entity, id, field, version.value);
+			if (!staged) await fieldHistory.keepBeforeRestore(entity, id, field, version.value);
 			onrestore(version.value);
 			open = false;
 		} catch (e) {
@@ -107,7 +126,7 @@
 			aria-label={`Older versions of ${label}`}
 			aria-expanded={open}
 			title="Older versions"
-			class="rounded p-1 transition hover:text-[var(--dash-primary)] focus-visible:opacity-100 [@media(hover:none)]:opacity-100
+			class="-my-1 flex rounded p-1 transition hover:text-[var(--dash-primary)] focus-visible:opacity-100 [@media(hover:none)]:opacity-100
 				{open
 				? 'text-[var(--dash-primary)]'
 				: 'text-[var(--dash-text-muted)] opacity-0 group-focus-within/field:opacity-100 group-hover/field:opacity-100'}"
@@ -117,6 +136,7 @@
 
 		{#if open}
 			<div
+				{@attach keepOnPage}
 				class="fixed inset-x-2 bottom-2 z-50 rounded-md border border-[var(--dash-border)] bg-[var(--dash-card)] p-3 shadow-lg sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:bottom-auto sm:z-30 sm:mt-1 sm:w-88"
 				role="dialog"
 				aria-label={`Older versions of ${label}`}

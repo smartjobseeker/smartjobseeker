@@ -131,7 +131,8 @@ export function sectionActions(
 				resource,
 				resolved.actor,
 				id,
-				fieldsFromForm(resource, formData)
+				fieldsFromForm(resource, formData),
+				{ saved: true }
 			);
 			if (!result.ok) return failWrite(result.reason, result.error);
 

@@ -11,9 +11,11 @@
 	import { faEllipsis, faGlobe, faLanguage, faTrash } from '@fortawesome/free-solid-svg-icons';
 	import { autoSaveField, patchBody, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
+	import FieldHistory from '#lib/components/FieldHistory.svelte';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import { clickOutside, keepInView } from '#lib/actions/popover.ts';
 	import { armOn } from '#lib/actions/arm-on.ts';
+	import { fieldHistory } from '#lib/stores/field-history.svelte.ts';
 	import Card from '../../../components/Card.svelte';
 
 	interface Props {
@@ -58,6 +60,7 @@
 				const failed = await response.json().catch(() => ({}));
 				throw new Error(failed.message || failed.error || `Save failed (${response.status})`);
 			}
+			fieldHistory.saved('language', loaded.id);
 		},
 		equal: recordsEqual,
 		debounceMs: 700
@@ -73,14 +76,23 @@
 			<FontAwesomeIcon icon={faGlobe} class="h-5 w-5 text-[var(--dash-primary)]" />
 		</div>
 
-		<input
-			type="text"
-			bind:value={name}
-			required
-			aria-label="Language"
-			placeholder="Language"
-			class="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1.5 font-medium text-[var(--dash-text)] transition-colors hover:border-[var(--dash-border)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-		/>
+		<div class="group/field flex min-w-0 flex-1 items-center gap-1">
+			<input
+				type="text"
+				bind:value={name}
+				required
+				aria-label="Language"
+				placeholder="Language"
+				class="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1.5 font-medium text-[var(--dash-text)] transition-colors hover:border-[var(--dash-border)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
+			/>
+			<FieldHistory
+				entity="language"
+				id={loaded.id}
+				field="name"
+				label="Language"
+				onrestore={(v) => (name = v)}
+			/>
+		</div>
 
 		<select
 			bind:value={proficiency}
