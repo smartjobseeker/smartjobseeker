@@ -55,6 +55,11 @@ Running a job search, matching the jobs it finds, AI writing and PDF exports.
 Everything else is free. When your plan runs out you can add extra usage. See
 **[Usage & costs](/guide/usage)**.
 
+## I changed something in my profile by accident
+
+Click **Undo** if you're still on the page. Otherwise the clock above the field
+has its older versions: see **[Your data](/guide/your-data)**.
+
 ## Can I delete my account?
 
 Yes, from [Delete Account](/data/delete). Access stops at once and your data is
