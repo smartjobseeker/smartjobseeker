@@ -296,7 +296,7 @@
 					Pick at least one — an empty selection isn't saved.
 				</span>
 			</div>
-		{:else if jobTypesField.status !== 'idle'}
+		{:else if jobTypesField.status !== 'idle' || jobTypesField.canUndo}
 			<div class="mt-3">
 				<AutoSaveIndicator field={jobTypesField} />
 			</div>
@@ -347,7 +347,7 @@
 					Pick at least one — an empty selection isn't saved.
 				</span>
 			</div>
-		{:else if workLocationField.status !== 'idle'}
+		{:else if workLocationField.status !== 'idle' || workLocationField.canUndo}
 			<div class="mt-3">
 				<AutoSaveIndicator field={workLocationField} />
 			</div>
@@ -359,7 +359,7 @@
 					label="Include remote jobs limited to other countries"
 					description="Many remote jobs are only open to people in one country or region, like “Remote (Canada)” or “US only”. Off, those score lower, and the jobs found for you leave them out. Turn it on if you work as a contractor for companies abroad."
 				/>
-				{#if remoteAbroadField.status !== 'idle'}
+				{#if remoteAbroadField.status !== 'idle' || remoteAbroadField.canUndo}
 					<div class="mt-3">
 						<AutoSaveIndicator field={remoteAbroadField} />
 					</div>
@@ -418,7 +418,7 @@
 				label="Add a preferred location"
 			/>
 
-			{#if placesField.status !== 'idle'}
+			{#if placesField.status !== 'idle' || placesField.canUndo}
 				<div class="mt-3">
 					<AutoSaveIndicator field={placesField} />
 				</div>
@@ -462,7 +462,7 @@
 				</button>
 			{/each}
 		</div>
-		{#if experienceLevelsField.status !== 'idle'}
+		{#if experienceLevelsField.status !== 'idle' || experienceLevelsField.canUndo}
 			<div class="mt-3">
 				<AutoSaveIndicator field={experienceLevelsField} />
 			</div>
@@ -509,7 +509,7 @@
 				</p>
 			</div>
 		{/if}
-		{#if picksField.status !== 'idle'}
+		{#if picksField.status !== 'idle' || picksField.canUndo}
 			<div class="mt-3">
 				<AutoSaveIndicator field={picksField} />
 			</div>
@@ -574,7 +574,7 @@
 				{/if}
 			</div>
 		{/if}
-		{#if payField.status !== 'idle'}
+		{#if payField.status !== 'idle' || payField.canUndo}
 			<div class="mt-3">
 				<AutoSaveIndicator field={payField} />
 			</div>

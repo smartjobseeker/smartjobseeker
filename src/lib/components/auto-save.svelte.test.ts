@@ -77,7 +77,7 @@ describe('autoSaveField', () => {
 		field.destroy();
 	});
 
-	it('offers undo for the flash window, then posts the previous value back', async () => {
+	it('offers undo, then posts the previous value back', async () => {
 		const save = vi.fn().mockResolvedValue(undefined);
 		const onSaved = vi.fn();
 		const field = autoSaveField({
@@ -114,6 +114,65 @@ describe('autoSaveField', () => {
 
 		await vi.advanceTimersByTimeAsync(5000);
 		expect(field.status).toBe('idle');
+
+		field.destroy();
+	});
+
+	it('still offers undo after the flash window', async () => {
+		const save = vi.fn().mockResolvedValue(undefined);
+		const field = autoSaveField({ initial: 'a', save, savedFlashMs: 5000 });
+
+		field.set('b');
+		await settle();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(field.status).toBe('idle');
+		expect(field.canUndo).toBe(true);
+
+		field.undo();
+		await settle();
+		expect(field.saved).toBe('a');
+
+		field.destroy();
+	});
+
+	it('offers no undo while an edit is unsaved, which it would take back too', async () => {
+		const save = vi.fn().mockResolvedValue(undefined);
+		const field = autoSaveField({ initial: 'a', save, debounceMs: 700 });
+
+		field.set('b');
+		await vi.advanceTimersByTimeAsync(700);
+		field.set('bc');
+		expect(field.canUndo).toBe(false);
+		field.undo();
+		expect(field.value).toBe('bc');
+
+		await vi.advanceTimersByTimeAsync(700);
+		expect(field.canUndo).toBe(true);
+		field.undo();
+		await settle();
+		expect(field.saved).toBe('b');
+
+		field.destroy();
+	});
+
+	it('keeps what is typed during a save when onSaved writes to the input', async () => {
+		const first = deferred();
+		const save = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined);
+		const field = autoSaveField<string>({
+			initial: 'a',
+			save,
+			debounceMs: 700,
+			// What a page does: the bound input changes, and its effect calls set().
+			onSaved: (v) => field.set(v)
+		});
+
+		field.set('ab');
+		await vi.advanceTimersByTimeAsync(700);
+		field.set('abc');
+		first.resolve();
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(field.value).toBe('abc');
+		expect(field.saved).toBe('abc');
 
 		field.destroy();
 	});

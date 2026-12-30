@@ -11,7 +11,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loginViaUI, useBrowser } from './browser';
-import { sql } from './db';
+import { literal, sql } from './db';
 
 const ORIGINAL =
 	'Moved the billing service to a queue, so a slow provider no longer blocked orders.';
@@ -272,6 +272,46 @@ describe('field history', () => {
 			sql(`DELETE FROM tech_skills WHERE id = ${id}`);
 			sql(
 				`DELETE FROM capability_edits WHERE profile_id = 12 AND capability LIKE '%\\_skill' AND target->>'id' = '${id}'`
+			);
+		}
+	}, 90000);
+
+	it('undoes one text of About You, long after its save, and leaves the others', async () => {
+		const page = b.page;
+		const stored = (field: string) =>
+			sql(`SELECT coalesce(${field}, '') FROM profiles WHERE id = 12`)[0][0];
+		const original = stored('headline');
+		// As JSON: a line break or an empty column comes back as it was.
+		const [[before]] = sql(
+			`SELECT json_build_object('headline', headline, 'subtitle', subtitle) FROM profiles WHERE id = 12`
+		);
+		const [[lastEdit]] = sql(`SELECT coalesce(max(id), 0) FROM capability_edits`);
+
+		try {
+			await page.goto('/profile/about');
+			await page.waitForLoadState('networkidle');
+			const field = (name: string) => page.locator(`[data-field-variants="${name}"]`);
+			for (const name of ['subtitle', 'headline']) {
+				const box = field(name).getByRole('textbox');
+				await box.click();
+				await box.fill(`Undo probe ${name}`);
+				await expect.poll(() => stored(name), { timeout: 10000 }).toBe(`Undo probe ${name}`);
+			}
+
+			await field('headline').getByText('Changed').waitFor({ timeout: 10000 });
+			if (process.env.SJS_E2E_SHOT) await page.screenshot({ path: process.env.SJS_E2E_SHOT });
+			await field('headline').getByRole('button', { name: 'Undo' }).click();
+			await expect.poll(() => stored('headline'), { timeout: 10000 }).toBe(original);
+			expect(await field('headline').getByRole('textbox').inputValue()).toBe(original);
+			expect(stored('subtitle')).toBe('Undo probe subtitle');
+		} finally {
+			sql(
+				`UPDATE profiles SET headline = b.j->>'headline', subtitle = b.j->>'subtitle'
+				 FROM (SELECT ${literal(before)}::json AS j) b WHERE id = 12`
+			);
+			sql(
+				`DELETE FROM capability_edits WHERE profile_id = 12 AND id > ${lastEdit}
+				 AND (previous ? 'profile.headline' OR previous ? 'profile.subtitle')`
 			);
 		}
 	}, 90000);

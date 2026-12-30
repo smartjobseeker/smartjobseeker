@@ -561,7 +561,7 @@
 					<span class="text-xs text-[var(--dash-error)]">
 						Pick a timezone — nothing is saved while this is empty.
 					</span>
-				{:else if displayField.status !== 'idle'}
+				{:else if displayField.status !== 'idle' || displayField.canUndo}
 					<AutoSaveIndicator field={displayField} />
 				{/if}
 			</div>

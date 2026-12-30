@@ -4,7 +4,7 @@ import { remountOnAppliedChange } from './applied-change-editors.ts';
 /**
  * Auto-save state machine for a single form field (or group of fields treated
  * as one). Replaces the manual "show Save/Cancel when dirty" pattern with
- * "save immediately, offer Undo briefly".
+ * "save immediately, offer Undo".
  *
  * Usage:
  *   const note = autoSaveField({
@@ -25,8 +25,9 @@ import { remountOnAppliedChange } from './applied-change-editors.ts';
  *    saved. Wire arm() to a real input/pointer/key event.
  *  - One save at a time. An edit made during one goes out when it is done, so
  *    it names what that save wrote as the value it replaces.
- *  - On success, status flashes "saved" for a few seconds and undo() is
- *    available — undo posts the previous saved value through the same save fn.
+ *  - On success, status flashes "saved" for a few seconds. undo() stays
+ *    available after that, until the next edit or until the field goes away. It
+ *    posts the previous saved value through the same save fn.
  *  - On failure, the user's value stays put (no snap-back) and retry() re-runs
  *    the save. The next set() also clears the error.
  *  - Pending debounced saves survive navigation: the dashboard layout flushes
@@ -77,8 +78,8 @@ export interface AutoSaveOptions<T> {
 	/** Wait this long after the most recent set() before saving. Default 0
 	 *  (save immediately on change). Use ~700ms for free-text inputs. */
 	debounceMs?: number;
-	/** How long to keep the "Saved · Undo" state visible after a successful
-	 *  save before fading to idle. Default 5000ms. */
+	/** How long the status says "saved" after a successful save before it goes
+	 *  back to idle. Undo outlasts it. Default 5000ms. */
 	savedFlashMs?: number;
 	/**
 	 * Hold saves until the first arm() call. While disarmed, set() absorbs its
@@ -108,8 +109,8 @@ export interface AutoSaveField<T> {
 	readonly status: AutoSaveStatus;
 	/** Last error message, cleared on the next set/retry. */
 	readonly error: string | null;
-	/** True for the savedFlashMs window after a successful save, while a
-	 *  previous value is still recoverable. */
+	/** True from a successful save on, for as long as the field lives. Not while
+	 *  an edit is unsaved: Undo would then take back that one and the last save. */
 	readonly canUndo: boolean;
 	/** Update the value and schedule a save. */
 	set: (value: T) => void;
@@ -364,7 +365,9 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 		running = false;
 		if (failed === null) saved = sending;
 
-		const next = again && !equal(value, sending);
+		// Typed meanwhile, whether or not its pause is over: save that too before
+		// onSaved, which puts what was sent in the inputs.
+		const next = (again || !destroyed) && !equal(value, sending);
 		again = false;
 		if (next) {
 			clearDebounce();
@@ -388,9 +391,6 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 			flashTimer = null;
 			if (status === 'saved') status = 'idle';
 		}, savedFlashMs);
-		// If the user changed the value while this save was in flight, run
-		// again so the server catches up to what's on screen.
-		if (!equal(value, saved)) scheduleSave();
 	}
 
 	const field: AutoSaveField<T> = {
@@ -410,7 +410,7 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 			return error;
 		},
 		get canUndo() {
-			return canUndo;
+			return canUndo && !dirty;
 		},
 		get armed() {
 			return armed;
@@ -454,7 +454,7 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 			if (!untrack(() => equal(value, saved))) void runSave();
 		},
 		undo() {
-			if (!canUndo) return;
+			if (!field.canUndo) return;
 			// Bump the seq so any in-flight saved-flash teardown is a no-op, then
 			// post the previous value back through the same save fn.
 			const target = previousSaved;

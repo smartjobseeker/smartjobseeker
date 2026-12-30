@@ -35,6 +35,8 @@
 	application, and what it prints is decided on that application's page.
 -->
 <script lang="ts">
+	import type { SaveStatus } from '#lib/components/auto-save.svelte.ts';
+	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
 	import type { Snippet } from 'svelte';
 	import {
@@ -102,6 +104,8 @@
 		 * a section whose translations are stored under another name than its history.
 		 */
 		history?: boolean | { entity: string };
+		/** How saving the field's own text goes, shown under it with its Undo. */
+		save?: SaveStatus;
 		/** Shown under the field's own text only: it is about that text. */
 		children?: Snippet;
 	}
@@ -123,6 +127,7 @@
 		onblur,
 		wordings: offerWordings = true,
 		history = false,
+		save,
 		children
 	}: Props = $props();
 	/** The text box's id, so the field's label names it. One box shows at a time. */
@@ -314,6 +319,17 @@
 			</label>
 		{/if}
 		<div class="ml-auto flex min-w-0 items-center gap-1.5">
+			<!-- Of the field's own text, so only while that is what the box holds. -->
+			{#if history && canTranslate && onBase && !current}
+				<FieldHistory
+					{entity}
+					{id}
+					{field}
+					{label}
+					{...typeof history === 'object' ? history : {}}
+					onrestore={(v) => (value = v)}
+				/>
+			{/if}
 			{#if alternatives.length > 0}
 				<select
 					aria-label={label ? `${label}: wording` : 'Wording'}
@@ -348,17 +364,6 @@
 				>
 					<FontAwesomeIcon icon={faWandMagicSparkles} class="h-3 w-3" />
 				</button>
-			{/if}
-			<!-- Of the field's own text, so only while that is what the box holds. -->
-			{#if history && canTranslate && onBase && !current}
-				<FieldHistory
-					{entity}
-					{id}
-					{field}
-					{label}
-					{...typeof history === 'object' ? history : {}}
-					onrestore={(v) => (value = v)}
-				/>
 			{/if}
 			{#if canTranslate}
 				<LocaleTabs fieldSettings={canWord ? wordingSettings : undefined} />
@@ -413,8 +418,13 @@
 	{/if}
 
 	<!-- Same in every language, so a switch does not change the field's height. -->
-	{#if hint && !current}
-		<p class="mt-1 truncate text-xs text-[var(--dash-text-muted)]">{hint}</p>
+	{#if (hint || save) && !current}
+		<div class="mt-1 flex min-h-4 items-center justify-between gap-3">
+			<p class="min-w-0 truncate text-xs text-[var(--dash-text-muted)]">{hint}</p>
+			{#if save && onBase}
+				<AutoSaveIndicator field={save} />
+			{/if}
+		</div>
 	{/if}
 
 	{#if current && draft}

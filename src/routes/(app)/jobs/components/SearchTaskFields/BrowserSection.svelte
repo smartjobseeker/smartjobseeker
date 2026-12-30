@@ -44,7 +44,7 @@
 		{localBrowserAllowed}
 		{devices}
 	/>
-	{#if browserConfigField.status !== 'idle'}
+	{#if browserConfigField.status !== 'idle' || browserConfigField.canUndo}
 		<AutoSaveIndicator field={browserConfigField} />
 	{/if}
 

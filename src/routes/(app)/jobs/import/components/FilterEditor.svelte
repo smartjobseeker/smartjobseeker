@@ -53,7 +53,7 @@
 
 <div class="space-y-3" use:armOn={field.arm}>
 	<FilterPicker bind:filters {site} />
-	{#if field.status !== 'idle'}
+	{#if field.status !== 'idle' || field.canUndo}
 		<AutoSaveIndicator {field} />
 	{/if}
 </div>

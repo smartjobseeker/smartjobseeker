@@ -138,7 +138,7 @@
 			site does by default.
 		</p>
 	{/if}
-	{#if field.status !== 'idle'}
+	{#if field.status !== 'idle' || field.canUndo}
 		<div class="mt-2">
 			<AutoSaveIndicator {field} />
 		</div>
