@@ -11,7 +11,7 @@
  * that save is logged like any other. `keepBeforeRestore` first makes a version
  * of the text it replaces.
  */
-import { and, asc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import {
@@ -383,7 +383,6 @@ export async function clearFieldHistory(item: HistoryItem, field: string): Promi
 				and(
 					inArray(agent_message_proposals.capability, asked),
 					sql`${agent_message_proposals.target}->>'id' = ${targetId}`,
-					isNull(agent_message_proposals.applied_at),
 					inArray(
 						agent_message_proposals.message_id,
 						tx

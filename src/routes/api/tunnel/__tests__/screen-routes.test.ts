@@ -47,6 +47,11 @@ describe('POST /api/tunnel/vnc/[apiKeyId]', () => {
 		]);
 	});
 
+	it('says so when it is only to watch, which opens nothing', async () => {
+		await openVnc(event({ taskId: 7, watch: true }));
+		expect(mocks.tunnel.mock.calls[0][1]).toBe('/vnc-token/12?watch=1');
+	});
+
 	it("refuses somebody else's task, and a request without one", async () => {
 		mocks.findTask.mockResolvedValue({ profile_id: 9, profile: { user_id: 'user-2' } });
 		await expect(openVnc(event({ taskId: 7 }))).rejects.toMatchObject({ status: 404 });
