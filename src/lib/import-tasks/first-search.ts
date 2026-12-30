@@ -18,6 +18,10 @@ export interface FirstSearchInput {
 	/** Keywords of the profile's tasks, newest first. */
 	earlierKeywords: (string | null)[];
 	profileTitle: string | null;
+	/** A site the user adds by its address, so one we know nothing of. */
+	newSite: boolean;
+	/** The names of the profile's skills. */
+	skills: string[];
 	/** From the match settings: "Remote", "Hybrid", "On-site". */
 	workLocation: string[];
 	remoteOnly: boolean;
@@ -38,9 +42,38 @@ const WORK_LOCATION_KEYS: Record<string, string> = {
 	'On-site': 'onsite'
 };
 
-/** A title as something to type in a search box: "Backend Developer | Python" is its first part. */
+/** A title as something to type in a search box: "Backend Developer | Python" is its
+ *  first part. A "," or a "/" inside words belongs to it: "VP, Engineering", "UI/UX Designer". */
 function titleKeywords(title: string | null): string | null {
-	return title?.split(/\s*[|•·,/]\s*|\s+[-–—]\s+/)[0].trim() || null;
+	return title?.split(/\s*[|•·]\s*|\s+[-–—/]\s+/)[0].trim() || null;
+}
+
+/**
+ * The skill that comes first in the keywords: "full-stack developer Python
+ * React" is "Python". A site somebody adds is often a small one, where a whole
+ * line of keywords finds next to nothing.
+ */
+function firstSkillIn(keywords: string, skills: string[]): string | null {
+	const line = keywords.toLowerCase();
+	// "Python-Entwickler" is about Python; "Go-to-Market" and "C-level" are not
+	// about Go and C.
+	const isWord = (char: string | undefined, name: string) =>
+		!!char && (name.length > 2 ? /[\p{L}\p{N}+#]/u : /[\p{L}\p{N}+#-]/u).test(char);
+	let first: { at: number; name: string } | null = null;
+	for (const skill of skills) {
+		const name = skill.trim();
+		if (!name) continue;
+		let at = line.indexOf(name.toLowerCase());
+		while (at !== -1 && (isWord(line[at - 1], name) || isWord(line[at + name.length], name))) {
+			at = line.indexOf(name.toLowerCase(), at + 1);
+		}
+		if (at === -1) continue;
+		// "React Native" over "React", which starts at the same place.
+		if (!first || at < first.at || (at === first.at && name.length > first.name.length)) {
+			first = { at, name };
+		}
+	}
+	return first?.name ?? null;
 }
 
 export function firstSearch(input: FirstSearchInput): FirstSearch {
@@ -53,10 +86,11 @@ export function firstSearch(input: FirstSearchInput): FirstSearch {
 		};
 	}
 
-	const keywords = input.siteInUse
+	const usual = input.siteInUse
 		? null
 		: input.earlierKeywords.map((term) => term?.trim()).find(Boolean) ||
 			titleKeywords(input.profileTitle);
+	const keywords = (input.newSite && usual && firstSkillIn(usual, input.skills)) || usual;
 
 	const modes = input.remoteOnly
 		? ['remote']

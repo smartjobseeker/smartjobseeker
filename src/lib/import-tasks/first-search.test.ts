@@ -11,6 +11,8 @@ const search = (over: Partial<FirstSearchInput> = {}) =>
 		siteInUse: false,
 		earlierKeywords: [],
 		profileTitle: null,
+		newSite: false,
+		skills: [],
 		workLocation: [],
 		remoteOnly: false,
 		places: [],
@@ -32,11 +34,44 @@ describe('the keywords of a new task', () => {
 		expect(search({ profileTitle: 'Full-stack Engineer - Fintech' }).keywords).toBe(
 			'Full-stack Engineer'
 		);
+		expect(search({ profileTitle: 'Designer / Illustrator' }).keywords).toBe('Designer');
+	});
+
+	it('keep a title whole that has a slash or a comma in it', () => {
+		for (const title of ['UI/UX Designer', 'VP, Engineering'])
+			expect(search({ profileTitle: title }).keywords).toBe(title);
 	});
 
 	it('are left to the user for a second task on a site, or with nothing to go on', () => {
 		expect(search({ siteInUse: true, earlierKeywords: ['react'] }).keywords).toBeNull();
 		expect(search().keywords).toBeNull();
+	});
+});
+
+describe('the keywords for a site the user adds', () => {
+	const skills = ['React', 'Go', 'Python', 'React Native', 'C'];
+	const onNewSite = (term: string, over: Partial<FirstSearchInput> = {}) =>
+		search({ newSite: true, skills, earlierKeywords: [term], ...over }).keywords;
+
+	it('are the first skill in the usual ones', () => {
+		expect(onNewSite('full-stack developer python React')).toBe('Python');
+		expect(onNewSite('react native developer')).toBe('React Native');
+	});
+
+	it('are the usual ones when those name no skill, not even inside a word', () => {
+		expect(onNewSite('Django developer, C#')).toBe('Django developer, C#');
+		expect(onNewSite('project manager')).toBe('project manager');
+	});
+
+	it('take no short skill out of a longer word', () => {
+		const skills = ['Go', 'Python'];
+		expect(onNewSite('Go-to-Market Manager', { skills })).toBe('Go-to-Market Manager');
+		expect(onNewSite('Python-Entwickler', { skills })).toBe('Python');
+		expect(onNewSite('Go developer', { skills })).toBe('Go');
+	});
+
+	it('are the usual ones on a site we know', () => {
+		expect(onNewSite('developer Python React', { newSite: false })).toBe('developer Python React');
 	});
 });
 

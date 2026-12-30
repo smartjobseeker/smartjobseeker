@@ -7,7 +7,13 @@ import { desc, eq } from 'drizzle-orm';
 import { firstSearch } from '#lib/import-tasks/first-search.ts';
 import { config } from '#lib/server/config.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { job_platforms, profiles, search_tasks } from '#lib/server/db/schema.ts';
+import {
+	job_platforms,
+	profiles,
+	search_tasks,
+	tech_skill_categories,
+	tech_skills
+} from '#lib/server/db/schema.ts';
 import { readMatchPreferences } from '#lib/server/job/match-preferences.ts';
 import { getPreferredDevice } from '#lib/server/sjs-browser-status.ts';
 import { createImportTask, type NewImportTask } from './create-task.ts';
@@ -34,7 +40,7 @@ export async function createQuickTask(
 	}
 
 	const platformId = 'platformId' in site ? site.platformId : null;
-	const [platform, profile, tasks, preferences, device] = await Promise.all([
+	const [platform, profile, tasks, preferences, device, skills] = await Promise.all([
 		platformId === null
 			? undefined
 			: db.query.job_platforms.findFirst({
@@ -51,7 +57,14 @@ export async function createQuickTask(
 			orderBy: desc(search_tasks.date_created)
 		}),
 		readMatchPreferences(profileId),
-		getPreferredDevice(user.id)
+		getPreferredDevice(user.id),
+		address
+			? db
+					.select({ name: tech_skills.name })
+					.from(tech_skills)
+					.innerJoin(tech_skill_categories, eq(tech_skills.category_id, tech_skill_categories.id))
+					.where(eq(tech_skill_categories.profile_id, profileId))
+			: []
 	]);
 
 	const isFeed = platform?.fetch_mode === 'feed';
@@ -63,6 +76,8 @@ export async function createQuickTask(
 		siteInUse: platformId !== null && tasks.some((task) => task.platform_id === platformId),
 		earlierKeywords: tasks.map((task) => task.search_term),
 		profileTitle: profile?.title ?? null,
+		newSite: address !== null,
+		skills: skills.flatMap((skill) => skill.name ?? []),
 		workLocation: preferences.work_location,
 		remoteOnly: preferences.remote_only,
 		places: preferences.places

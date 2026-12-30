@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const platform = vi.fn();
 const device = vi.fn();
 const createImportTask = vi.fn();
+const skills = vi.fn();
 
 vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: {
+		select: () => ({ from: () => ({ innerJoin: () => ({ where: () => skills() }) }) }),
 		query: {
 			job_platforms: { findFirst: () => platform() },
 			profiles: { findFirst: async () => ({ title: 'Backend Developer' }) },
@@ -30,6 +32,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	platform.mockResolvedValue({ search_page_url: 'https://jobs.example/search', fetch_mode: null });
 	device.mockResolvedValue({ apiKeyId: 9 });
+	skills.mockResolvedValue([]);
 	createImportTask.mockResolvedValue({ ok: true, taskId: 1 });
 });
 
@@ -63,6 +66,12 @@ describe('a task from an address', () => {
 			status: 400
 		});
 		expect(createImportTask).not.toHaveBeenCalled();
+	});
+
+	it('searches a site we do not know with one skill', async () => {
+		skills.mockResolvedValue([{ name: 'Backend' }, { name: null }]);
+		await createQuickTask({ address: 'https://acme.example/jobs' }, who);
+		expect(made().searchTerm).toBe('Backend');
 	});
 
 	it('leaves a search somebody pasted as it is', async () => {
