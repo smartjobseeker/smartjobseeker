@@ -12,9 +12,10 @@
  * pay nobody would accept. Each part is a share from 0 to 1 the same way, so
  * two problems cost more than one.
  *
- * A part the posting says nothing about is null and costs nothing. About half
- * of all postings state no pay, and holding that against them would bury good
- * jobs for the poster's silence.
+ * A part the posting says nothing about is null and costs a little
+ * (`UNKNOWN_FIT`), so of two equal jobs the one that says it pays the ask
+ * stands above the one that keeps quiet. Only a little: about half of all
+ * postings state no pay, and a real misfit has to cost far more than silence.
  */
 
 import { payFloor } from '#lib/salary/pay-fit.ts';
@@ -23,9 +24,13 @@ export type PreferenceKey = 'pay' | 'location' | 'work_mode' | 'job_type' | 'lev
 
 export interface PreferencePart {
 	key: PreferenceKey;
-	/** 1 fits, lower costs the total that share, null when the posting does not say. */
+	/** 1 fits, lower costs the total that share, null when the posting does not say (`UNKNOWN_FIT`). */
 	fit: number | null;
-	/** Why, in a few words ("Pays 29% of your ask"); null when there is nothing to add. */
+	/**
+	 * Why, in a few words ("Pays 29% of your ask"); null when there is nothing to
+	 * add. A location's note names the place itself, so it stands alone; the
+	 * others go beside the job's own value.
+	 */
 	note: string | null;
 }
 
@@ -35,6 +40,15 @@ export const PREFERENCE_LABELS: Record<PreferenceKey, string> = {
 	work_mode: 'Work mode',
 	job_type: 'Job type',
 	level: 'Level'
+};
+
+/** What a part the posting does not state leaves of the total: pay is the one worth knowing most. */
+export const UNKNOWN_FIT: Record<PreferenceKey, number> = {
+	pay: 0.9,
+	location: 0.95,
+	work_mode: 0.95,
+	job_type: 0.98,
+	level: 0.98
 };
 
 /** The least a job with a score keeps, so a bad fit sinks it and never empties it. */
@@ -71,15 +85,21 @@ export function payPart(ratio: number | null, tolerancePct: number): PreferenceP
 	const note = `Pays ${Math.min(99, Math.round(ratio * 100))}% of your ask`;
 	const floor = payFloor(tolerancePct);
 	if (ratio >= floor) return { key: 'pay', fit: 1, note };
-	return { key: 'pay', fit: Math.max(LOWEST_PAY, (ratio / floor) ** PAY_POWER), note };
+	const fit = Math.max(LOWEST_PAY, (ratio / floor) ** PAY_POWER);
+	return { key: 'pay', fit: Math.round(fit * 100) / 100, note };
 }
 
-/** All parts as one number from 10 to 100, or null when none of them is known. */
+/** All parts as one number from 10 to 100, or null for someone who set no preferences. */
 export function combinePreferences(parts: PreferencePart[]): number | null {
-	const known = parts.filter((p) => p.fit !== null);
-	if (known.length === 0) return null;
-	const product = known.reduce((fit, p) => fit * p.fit!, 1);
+	if (parts.length === 0) return null;
+	const product = parts.reduce((fit, p) => fit * (p.fit ?? UNKNOWN_FIT[p.key]), 1);
 	return Math.max(LOWEST_FIT, Math.round(product * 100));
+}
+
+/** What fits first, then what does not, then what the posting leaves out. */
+export function inReadingOrder(parts: PreferencePart[]): PreferencePart[] {
+	const rank = (p: PreferencePart) => (p.fit === null ? 2 : p.fit < 1 ? 1 : 0);
+	return [...parts].sort((a, b) => rank(a) - rank(b));
 }
 
 /** Whether two stored lists of parts say the same. jsonb does not keep key order. */

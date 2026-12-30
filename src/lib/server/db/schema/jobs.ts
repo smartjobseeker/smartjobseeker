@@ -211,7 +211,7 @@ export const job_matches = pgTable(
 		 * written, when the asks or a job's pay change, and by the worker every
 		 * few hours. The tolerance is NOT in here: Match Config's
 		 * `below_ask_tolerance_pct` is applied when reading, so changing it
-		 * needs no rewrite. Never part of the score.
+		 * needs no rewrite. Never part of `score`; `preference_fit` reads it.
 		 */
 		pay_ratio: doublePrecision(),
 		pay_ask: varchar({ length: 16 }).$type<SalaryMode>(),
@@ -237,7 +237,7 @@ export const job_matches = pgTable(
 		/**
 		 * How well the job fits what the applicant wants, 10 to 100: pay, place,
 		 * work mode, job type and level (`#lib/preference-fit.ts`). Null when the
-		 * posting or the profile says nothing about any of them. `preference_parts`
+		 * profile has no preference set. `preference_parts`
 		 * is what it is made of, for the page to show.
 		 *
 		 * Worked out in code, never by a model, and kept current by

@@ -4,6 +4,7 @@
  *
  * Call it while a component sets up: it owns an effect.
  */
+import type { PreferencePart } from '#lib/preference-fit.ts';
 import { adjacentFor, provenanceFor } from '#lib/match-provenance.ts';
 import { payBadge } from '#lib/salary/pay-fit.ts';
 import type { PageData } from './$types';
@@ -126,6 +127,9 @@ export function jobList(data: () => PageData, buildUrl: () => string) {
 			pay: payBadge(m.pay_ratio, m.pay_ask, data().pay.tolerancePct),
 			id: m.id,
 			score: m.score,
+			total_score: m.total_score as number,
+			preference_fit: m.preference_fit as number | null,
+			preference_parts: m.preference_parts as PreferencePart[] | null,
 			skill_match_percentage: m.skill_match_percentage,
 			matched_skills: m.matched_skills as string[] | null,
 			matched_skill_details: m.matched_skill_details,

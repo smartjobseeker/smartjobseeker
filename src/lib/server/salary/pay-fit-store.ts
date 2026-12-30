@@ -21,6 +21,7 @@
 
 import { sql, type SQL } from 'drizzle-orm';
 import { queryRawDirect, sqlJoin } from '#lib/server/db/index.ts';
+import { refreshPreferenceFitQuietly } from '#lib/server/job/preference-fit-store.ts';
 import { getFxRates } from './fx';
 import { payFit, payFloor, type Asks } from '#lib/salary/pay-fit.ts';
 import { storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
@@ -141,6 +142,9 @@ export async function refreshPayFit(
  * `refreshPayFit` for a caller that must not fail because of it: a match that
  * was scored, an ask that was saved. The row keeps its old ratio, and the
  * worker's next full run puts it right.
+ *
+ * Pay is part of the preference fit, so that follows here: whatever changes
+ * whether a job pays also changes its total score.
  */
 export async function refreshPayFitQuietly(scope: PayFitScope, context: string): Promise<void> {
 	try {
@@ -151,6 +155,7 @@ export async function refreshPayFitQuietly(scope: PayFitScope, context: string):
 			err instanceof Error ? err.message : String(err)
 		);
 	}
+	await refreshPreferenceFitQuietly(scope, context);
 }
 
 /**

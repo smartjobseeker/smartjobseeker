@@ -1,5 +1,6 @@
 <script lang="ts">
 	import JobCard from './JobCard.svelte';
+	import type { PreferencePart } from '#lib/preference-fit.ts';
 	import type { PayBadge } from '#lib/salary/pay-fit.ts';
 
 	interface Job {
@@ -23,6 +24,9 @@
 	interface Match {
 		id: number;
 		score: number;
+		total_score: number;
+		preference_fit?: number | null;
+		preference_parts?: PreferencePart[] | null;
 		skill_match_percentage: number | null;
 		matched_skills?: string[] | null;
 		matched_skill_details?: unknown;
@@ -35,6 +39,9 @@
 	interface MatchItem {
 		id: number;
 		score: number;
+		total_score: number;
+		preference_fit?: number | null;
+		preference_parts?: PreferencePart[] | null;
 		status?: string;
 		match_summary: string | null;
 		matched_skills: unknown;
@@ -121,6 +128,9 @@
 		return {
 			id: item.id,
 			score: item.score,
+			total_score: item.total_score,
+			preference_fit: item.preference_fit,
+			preference_parts: item.preference_parts,
 			skill_match_percentage: item.skill_match_percentage,
 			matched_skills: item.matched_skills as string[] | null,
 			matched_skill_details: item.matched_skill_details,

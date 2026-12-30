@@ -17,7 +17,7 @@
 		faUser
 	} from '@fortawesome/free-solid-svg-icons';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
-	import ScoreBadge from '../components/ScoreBadge.svelte';
+	import ScoreButton from '../components/ScoreButton.svelte';
 	import Card from '../../components/Card.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import JobFieldsForm, {
@@ -125,7 +125,7 @@
 <Card padding="lg">
 	<!-- Score badge (floated) -->
 	<div class="float-right mb-2 ml-4">
-		<ScoreBadge score={match?.score ?? null} matched={!!match} size="xl" early={thinProfile} />
+		<ScoreButton {job} {match} matched={!!match} size="xl" early={thinProfile} />
 	</div>
 
 	<!-- Header fields: view, or the whole block as one form -->

@@ -357,7 +357,7 @@
 				<ToggleSwitch
 					bind:checked={remoteAbroad}
 					label="Include remote jobs limited to other countries"
-					description="Many remote jobs are only open to people in one country or region, like “Remote (Canada)” or “US only”. Off, the jobs found for you leave those out. Turn it on if you work as a contractor for companies abroad."
+					description="Many remote jobs are only open to people in one country or region, like “Remote (Canada)” or “US only”. Off, those score lower, and the jobs found for you leave them out. Turn it on if you work as a contractor for companies abroad."
 				/>
 				{#if remoteAbroadField.status !== 'idle'}
 					<div class="mt-3">

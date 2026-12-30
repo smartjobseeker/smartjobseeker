@@ -27,5 +27,6 @@ below the posting's range, across currencies and periods, and offers the ask
 worked out for that job in one click. Your asks can also hide jobs that pay
 below them ([Matching & alerts](/guide/matching#pay)).
 
-> **Salary never affects your match scores.** Matching only looks at whether you
-> fit the work.
+> **A job that pays below your ask gets a lower match score.** One that doesn't
+> state its pay loses a little. See [what the score is made
+> of](/guide/matching#what-the-score-is-made-of).
