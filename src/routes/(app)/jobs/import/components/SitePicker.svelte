@@ -29,6 +29,7 @@
 	import { resolve } from '$app/paths';
 	import PlatformLogo from '#lib/components/PlatformLogo.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
+	import NewSiteCard from './NewSiteCard.svelte';
 
 	interface Props {
 		platforms: SitePlatform[];
@@ -108,6 +109,12 @@
 	);
 	const canAdd = $derived(!picked && (!!known || !!address));
 
+	/**
+	 * A web address that is not simply one of our boards: a site we don't have,
+	 * or a page of one we do, which is then imported as it is.
+	 */
+	const newSite = $derived(allowCustom && !known ? address : null);
+
 	function addTyped() {
 		if (!canAdd) return;
 		if (known) {
@@ -137,36 +144,33 @@
 				? "Paste the address of a job board's search page, or pick a board below."
 				: 'Search the job boards below.'}
 		</label>
-		<div class="flex gap-2">
-			<input
-				{id}
-				type="text"
-				autocomplete="off"
-				bind:value={query}
-				onkeydown={onKeydown}
-				class="w-full min-w-0 flex-1 rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1.5 text-sm text-[var(--dash-text)]"
+		<input
+			{id}
+			type="text"
+			autocomplete="off"
+			bind:value={query}
+			onkeydown={onKeydown}
+			class="w-full rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1.5 text-sm text-[var(--dash-text)]"
+		/>
+		{#if newSite}
+			<NewSiteCard
+				address={newSite}
+				host={host(newSite.href)}
+				inList={matches.find((p) => host(p.url) === host(newSite.href))?.name}
+				adding={!!picked && 'address' in picked}
+				disabled={!!picked}
+				onAdd={addTyped}
 			/>
-			{#if allowCustom}
-				<button
-					type="button"
-					onclick={addTyped}
-					disabled={!canAdd}
-					class="flex shrink-0 items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-1.5 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-60"
-				>
-					{#if picked && 'address' in picked}<Spinner size="w-4 h-4" />{/if}
-					Add
-				</button>
-			{/if}
-		</div>
+		{/if}
 	</div>
 
 	{@render group('Job boards we can search', searchable)}
 	{@render group('Listing pages (imported as-is)', listingOnly)}
 	{@render group('Already importing from', inUse)}
-	{#if matches.length === 0 && typed}
+	{#if matches.length === 0 && typed && !newSite}
 		<p class="text-sm text-[var(--dash-text-muted)]">
 			None of our job boards match “{typed}”.
-			{#if allowCustom && !address}Paste its web address to add it.{/if}
+			{#if allowCustom}Paste its web address to add it.{/if}
 		</p>
 	{/if}
 </div>

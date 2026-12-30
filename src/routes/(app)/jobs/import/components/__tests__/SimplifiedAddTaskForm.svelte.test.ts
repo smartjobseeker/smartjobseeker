@@ -67,7 +67,7 @@ describe('SimplifiedAddTaskForm', () => {
 	test('a name we do not know cannot be added, and says what is needed', async () => {
 		renderForm();
 		await type('Acme Careers');
-		expect(addButton().disabled).toBe(true);
+		expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
 		expect(screen.getByText(/Paste its web address/)).toBeDefined();
 	});
 

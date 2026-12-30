@@ -29,7 +29,7 @@ describe('import task site picker', () => {
 	it('is ready to type in, with the boards in sight', async () => {
 		expect(await field().evaluate((node) => node === document.activeElement)).toBe(true);
 		expect(await board(/LinkedIn/).isVisible()).toBe(true);
-		expect(await add().isDisabled()).toBe(true);
+		expect(await add().count()).toBe(0);
 	});
 
 	it('narrows the boards by what is typed, a web address too', async () => {
@@ -42,6 +42,6 @@ describe('import task site picker', () => {
 
 	it('takes the address of a site we do not have', async () => {
 		await field().fill('acme.example.com');
-		await expect.poll(() => add().isEnabled()).toBe(true);
+		await expect.poll(() => add().count()).toBe(1);
 	});
 });

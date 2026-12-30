@@ -405,6 +405,16 @@ export const digestSendNowRateLimiter = new RateLimiter({
 });
 
 /**
+ * Sites looked up before they are added as a job site, keyed on the account.
+ * Each makes our server open an address the user typed (`net/site-preview.ts`).
+ */
+export const sitePreviewRateLimiter = new RateLimiter({
+	name: 'site_preview',
+	maxTokens: 20,
+	refillRate: 0.2
+});
+
+/**
  * Files a user sends in, keyed on the account: a CV to read, profile
  * documents, a certificate, pictures, an activity attachment, screenshots on
  * feedback, an archive to import, and a file put through an MCP upload link.
