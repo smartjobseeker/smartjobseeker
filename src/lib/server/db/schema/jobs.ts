@@ -24,6 +24,7 @@ import type { SkipReason } from '../../../match-recommendation';
 import type { SalaryMode } from '../../../salary/settings';
 import type { PreferredPlace } from '../../../data/places';
 import type { JobRequirement, RequirementMiss } from '../../../job-requirements';
+import type { PreferencePart } from '../../../preference-fit';
 import { profiles } from './profile';
 import { ai_chats } from './assistant';
 import { files } from './files';
@@ -232,11 +233,36 @@ export const job_matches = pgTable(
 		 * row scored before requirements were judged; `score` is then the
 		 * uncapped score too.
 		 */
-		score_uncapped: integer()
+		score_uncapped: integer(),
+		/**
+		 * How well the job fits what the applicant wants, 10 to 100: pay, place,
+		 * work mode, job type and level (`#lib/preference-fit.ts`). Null when the
+		 * posting or the profile says nothing about any of them. `preference_parts`
+		 * is what it is made of, for the page to show.
+		 *
+		 * Worked out in code, never by a model, and kept current by
+		 * `refreshPreferenceFit` (server/job/preference-fit-store.ts): when a match
+		 * is written, when the preferences or the asks change, and by the worker
+		 * every few hours.
+		 */
+		preference_fit: integer(),
+		preference_parts: jsonb().$type<PreferencePart[]>(),
+		/**
+		 * The number a list shows and sorts on: `score` (how well the profile fits
+		 * the job) times `preference_fit` (how well the job fits the applicant).
+		 * Generated, so no writer of either can leave it behind. 0 only when
+		 * `score` is, since 0 means "not a match" wherever it is read.
+		 */
+		total_score: integer()
+			.generatedAlwaysAs(
+				sql`CASE WHEN score <= 0 THEN 0 ELSE GREATEST(1, ROUND(score * COALESCE(preference_fit, 100) / 100.0))::integer END`
+			)
+			.notNull()
 	},
 	(table) => [
 		index('job_matches_ai_chat_scoring_idx').on(table.ai_chat_scoring),
 		index('job_matches_profile_score_idx').on(table.profile_id, table.score.desc()),
+		index('job_matches_profile_total_score_idx').on(table.profile_id, table.total_score.desc()),
 		// One row per profile and job. Unique since 2026-12-05: until then two
 		// scorers racing on a pair could each insert a row, and nothing below the
 		// application stopped it (see job/match-claim.ts for the
