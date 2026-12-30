@@ -67,8 +67,12 @@ const PAY_POWER = 2.5;
 
 /** What each kind of misfit leaves of the total. */
 export const LOCATION_FIT = {
-	/** Remote, but listed for a country out of reach. Often only the office, so half. */
-	remoteAbroad: 0.5,
+	/**
+	 * Remote, but listed for a country out of reach. Often only the office, so a
+	 * little: choosing between pairs of real jobs, a job seeker took one over a
+	 * job within reach with a lower match score far more often than not.
+	 */
+	remoteAbroad: 0.85,
 	/** Hybrid or on-site in the right country, outside the radius. */
 	tooFar: 0.4,
 	/** Hybrid or on-site in a country out of reach. */

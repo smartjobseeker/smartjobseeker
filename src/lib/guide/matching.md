@@ -23,7 +23,7 @@ of what you ask ends up low. What a posting doesn't say costs a little, so a job
 that states it pays your ask comes above one that says nothing. Change your
 preferences or your ask, and every score follows at once.
 
-A remote job listed for another country counts for half on location, since many
+A remote job listed for another country loses a little on location, since some
 of those only hire there. If you do work for companies abroad, turn on **Include
 remote jobs limited to other countries** in Match Config.
 

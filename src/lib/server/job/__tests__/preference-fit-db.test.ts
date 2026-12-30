@@ -27,7 +27,7 @@ const PROFILE = 402;
 const JOBS = [
 	{ id: 1, score: 100, pay: 0.3, place: 'Utrecht, Netherlands' },
 	{ id: 2, score: 95, pay: 1.2, place: 'Lisbon, Portugal' },
-	{ id: 3, score: 90, pay: null, place: 'Utrecht, Netherlands' },
+	{ id: 3, score: 92, pay: null, place: 'Utrecht, Netherlands' },
 	{ id: 4, score: 88, pay: 1, place: 'Utrecht, Netherlands' },
 	{ id: 5, score: 0, pay: 0.3, place: 'Lisbon, Portugal' }
 ];
@@ -107,16 +107,16 @@ describeDb('the preference fit of a match', () => {
 	}
 
 	it('is the profile score until the fit is worked out', async () => {
-		expect(await totals()).toEqual({ 1: 100, 2: 95, 3: 90, 4: 88, 5: 0 });
+		expect(await totals()).toEqual({ 1: 100, 2: 95, 3: 92, 4: 88, 5: 0 });
 	});
 
 	it('weighs the score, and ranks and filters the list on the result', async () => {
 		const run = await store.refreshPreferenceFit({ all: true });
 		expect(run).toEqual({ checked: 5, changed: 5 });
-		// Pay at 30% of the ask; half for abroad; 10% for silence; all as wanted.
-		expect(await totals()).toEqual({ 1: 15, 2: 48, 3: 81, 4: 88, 5: 0 });
+		// Pay at 30% of the ask; 85% for abroad; 10% for silence; all as wanted.
+		expect(await totals()).toEqual({ 1: 15, 2: 81, 3: 83, 4: 88, 5: 0 });
 		expect(await top()).toEqual([4, 3, 2, 1]);
-		expect(await top('80')).toEqual([4, 3]);
+		expect(await top('82')).toEqual([4, 3]);
 	});
 
 	it('writes nothing when nothing changed', async () => {

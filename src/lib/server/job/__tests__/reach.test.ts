@@ -27,7 +27,7 @@ describe('locationPart', () => {
 		const lisbon = job({ office_location: 'Lisbon, Portugal' });
 		expect(locationPart(lisbon, reach, null)).toEqual({
 			key: 'location',
-			fit: 0.5,
+			fit: 0.85,
 			note: 'Remote, but listed for Lisbon, Portugal'
 		});
 		expect(locationPart(lisbon, { ...reach, remoteAbroad: true }, null).fit).toBe(1);
@@ -54,7 +54,7 @@ describe('locationPart', () => {
 		});
 		expect(needsOffice(gig, reach)).toBe(false);
 		// A company that names itself lists its own country.
-		expect(locationPart({ ...gig, company: 'Acme Corp' }, reach, null).fit).toBe(0.5);
+		expect(locationPart({ ...gig, company: 'Acme Corp' }, reach, null).fit).toBe(0.85);
 	});
 
 	it('costs an office abroad the most', () => {
