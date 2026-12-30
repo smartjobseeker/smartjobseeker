@@ -66,6 +66,7 @@ export { promoteToLibrary } from './tailor-version/library';
 export { outOfReachByVersion } from './tailor-version/reach';
 export { versionItemStates } from './tailor-version/item-states';
 export {
+	setContactForApplication,
 	setItemStateForApplication,
 	setWordingForApplication,
 	addSkillWordForApplication,

@@ -1,7 +1,8 @@
 <script lang="ts">
 	/**
 	 * Which version goes to this job, and how it goes out: the one tailored for
-	 * it, when there is one, or a general one. The host page must expose
+	 * it, when there is one, or a general one. Under Options only how: which one
+	 * is chosen on the page itself (UseGeneral). The host page must expose
 	 * `setCvSent`.
 	 */
 	import { enhance } from '$app/forms';
@@ -23,7 +24,8 @@
 		profileSlug,
 		hasJob,
 		templates,
-		availableLocales
+		availableLocales,
+		onlyHow = false
 	}: Pick<
 		DocumentForJobData,
 		| 'app'
@@ -35,7 +37,7 @@
 		| 'hasJob'
 		| 'templates'
 		| 'availableLocales'
-	> & { choice: DocumentChoice } = $props();
+	> & { choice: DocumentChoice; onlyHow?: boolean } = $props();
 
 	const {
 		docType,
@@ -146,21 +148,25 @@
 		</p>
 	{/if}
 	<div class="flex flex-col gap-2 sm:flex-row">
-		<select
-			name="version_slug"
-			bind:value={choice.versionSlug}
-			aria-label="Version to send"
-			class="flex-1 rounded-md border border-[var(--dash-border)] px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-		>
-			{#if tailored}
-				<option value={tailored.slug}>Tailored for this job{covLabel(tailored.slug)}</option>
-				<optgroup label="General versions">
+		{#if onlyHow}
+			<input type="hidden" name="version_slug" value={versionSlug} />
+		{:else}
+			<select
+				name="version_slug"
+				bind:value={choice.versionSlug}
+				aria-label="Version to send"
+				class="flex-1 rounded-md border border-[var(--dash-border)] px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
+			>
+				{#if tailored}
+					<option value={tailored.slug}>Tailored for this job{covLabel(tailored.slug)}</option>
+					<optgroup label="General versions">
+						{@render general()}
+					</optgroup>
+				{:else}
 					{@render general()}
-				</optgroup>
-			{:else}
-				{@render general()}
-			{/if}
-		</select>
+				{/if}
+			</select>
+		{/if}
 		<!-- The label says when the save is also a render. Exports are
 	     keyed by version, template and language together, so a
 	     combination nobody has exported yet has no PDF — and the save

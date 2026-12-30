@@ -5,6 +5,7 @@ import type { ComponentProps } from 'svelte';
 import type PublicDocument from '#lib/components/PublicDocument/PublicDocument.svelte';
 import type { LeakHit } from '#lib/resume-anonymity.ts';
 import type { ItemGroup } from '#lib/tailoring.ts';
+import type { ContactState } from '#lib/resume-contact-fields.ts';
 import type { WordingState } from '#lib/field-variants.ts';
 import type { VersionCoverage } from '#lib/version-coverage.ts';
 import type { TailoringRun } from '#lib/tailoring/run.ts';
@@ -31,6 +32,8 @@ export interface DocumentForJobProps {
 	profileMovedOn: boolean;
 	/** Everything the document being sent could print — see DocumentEditor. */
 	items: ItemGroup[];
+	/** Its contact details, and which of them print; empty where it is only shown. */
+	contacts?: ContactState[];
 	/** What it says for each field that can be worded more than one way — see JobWording. */
 	wordings: WordingState[];
 	coverage: Record<string, VersionCoverage>;

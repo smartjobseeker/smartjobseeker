@@ -8,6 +8,8 @@ import { DEFAULT_TEMPLATE_ID, templateForStorage } from '#lib/resume-templates.t
 import { getResumeTemplatesForProfile } from '#lib/server/profile/resume-templates.ts';
 import { BASE_LOCALE, isKnownLocale } from '#lib/resume-translations.ts';
 import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
+import { printAgain } from '#lib/server/profile/print-again.ts';
+import { removeStoredPdfs, storedPdfs } from '#lib/server/profile/stored-version-pdfs.ts';
 import type { LeakHit } from '#lib/resume-anonymity.ts';
 import { checkStoredPdf } from '#lib/server/profile/anonymity-check.ts';
 
@@ -88,6 +90,20 @@ export function refreshPdfs(
 	Promise.resolve(as ?? sentAs(profileId, appId))
 		.then(({ template, locale }) => generateVersionPdfs(profileId, slug, template, locale))
 		.catch((err) => console.error('[tailor-version] PDF refresh failed for', slug, err));
+}
+
+/**
+ * After a contact detail was hidden: every PDF stored for the version is made
+ * again, in the other templates and languages too. When one can't be, they all
+ * go, since a file left behind would still show it.
+ */
+export function refreshPdfsWithout(profileId: number, appId: number, slug: string): void {
+	refreshPdfs(profileId, appId, slug);
+	storedPdfs(profileId, [slug])
+		.then(async (stored) => {
+			if (!(await printAgain(profileId, stored))) await removeStoredPdfs(profileId, [slug]);
+		})
+		.catch((err) => console.error('[tailor-version] PDFs not made again for', slug, err));
 }
 
 /**

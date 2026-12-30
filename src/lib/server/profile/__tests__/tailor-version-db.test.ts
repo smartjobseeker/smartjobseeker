@@ -189,6 +189,7 @@ import {
 	removeSkillWordForApplication,
 	retagVersionSlug,
 	scoreCandidates,
+	setContactForApplication,
 	setItemStateForApplication,
 	setWordingForApplication,
 	versionDeleteImpact,
@@ -735,6 +736,86 @@ describe('setItemStateForApplication', () => {
 
 		await toggle({ entityId: 10, on: false });
 		expect(mockRemoveNamed).toHaveBeenCalledExactlyOnceWith(1);
+	});
+});
+
+describe('setContactForApplication', () => {
+	const own = (toggles: string[] | null) => ({
+		id: 5,
+		toggles,
+		extension_links: [{ extended_id: 3 }]
+	});
+	const base = { id: 3, toggles: ['hide:phone'], extension_links: [] };
+
+	const set = (key: string, on: boolean) =>
+		setContactForApplication({ profileId: 1, applicationId: 12, baseSlug: 'base', key, on });
+	const saved = () => updates.filter((u) => u.table === profile_versions);
+
+	beforeEach(() => {
+		mockGetProfile.mockResolvedValue({
+			...profileFixture({ profile_versions: [version(3, 'base')] }),
+			other_profiles: [
+				{ id: 'g1', name: 'GitLab', url: 'https://gitlab.com/alex', documents: true },
+				{ id: 'n1', name: 'npm', url: 'https://www.npmjs.com/~alex', documents: false }
+			]
+		});
+		find.applications.findFirst.mockResolvedValue({
+			id: 12,
+			job: { title: 'Backend Engineer', company: 'Acme' }
+		});
+		find.profile_versions.findFirst.mockResolvedValue({ id: 5, slug: 'app-12' });
+		find.profile_versions.findMany.mockResolvedValue([own(['anonymous']), base]);
+	});
+
+	it('hides a detail on this job’s version alone', async () => {
+		expect(await set('email', false)).toEqual({ versionSlug: 'app-12', created: false });
+		expect(saved()).toHaveLength(1);
+		expect(saved()[0].set).toEqual({ toggles: ['anonymous', 'hide:email'] });
+		expect(render(saved()[0].where!).params).toEqual([5]);
+	});
+
+	it('shows what its general version hides, and leaves that one as it is', async () => {
+		await set('phone', true);
+		expect(saved()).toHaveLength(1);
+		expect(saved()[0].set).toEqual({ toggles: ['anonymous', 'show:phone'] });
+		expect(render(saved()[0].where!).params).toEqual([5]);
+	});
+
+	it('takes a ticked profile on another site, and nothing a document does not print', async () => {
+		await set('other:g1', false);
+		expect(saved()[0].set).toEqual({ toggles: ['anonymous', 'hide:other:g1'] });
+
+		for (const key of ['other:n1', 'nationality', '']) {
+			await expect(set(key, false)).rejects.toThrow('Contact detail not found');
+		}
+		expect(saved()).toHaveLength(1);
+	});
+
+	it('refuses without a profile or an application', async () => {
+		find.applications.findFirst.mockResolvedValue(undefined);
+		await expect(set('email', false)).rejects.toThrow('Application not found');
+		mockGetProfile.mockResolvedValue(null);
+		await expect(set('email', false)).rejects.toThrow('Profile not found');
+		expect(updates).toEqual([]);
+	});
+
+	it('holds the versions before it reads one', async () => {
+		vi.mocked(holdVersions).mockImplementationOnce(async () => {
+			expect(state.inTransaction).toBe(true);
+			expect(find.profile_versions.findFirst).not.toHaveBeenCalled();
+		});
+		await set('email', false);
+		expect(holdVersions).toHaveBeenCalledWith(1, 'update');
+	});
+
+	it('creates the version on demand, and says that it did', async () => {
+		find.profile_versions.findFirst.mockResolvedValue(undefined);
+		returning.set(profile_versions, [{ id: 5 }]);
+		find.profile_versions.findMany.mockResolvedValue([own(null), base]);
+
+		expect(await set('email', false)).toEqual({ versionSlug: 'app-12', created: true });
+		expect(inserts.some((i) => i.table === profile_versions)).toBe(true);
+		expect(saved()[0].set).toEqual({ toggles: ['hide:email'] });
 	});
 });
 

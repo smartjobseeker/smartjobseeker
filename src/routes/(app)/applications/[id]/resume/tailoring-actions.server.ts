@@ -16,6 +16,7 @@ import {
 	promoteToLibrary,
 	removeSkillWordForApplication,
 	retagVersionSlug,
+	setContactForApplication,
 	setItemStateForApplication,
 	setWordingForApplication,
 	tailorVersionForApplication,
@@ -23,7 +24,7 @@ import {
 } from '#lib/server/profile/tailor-version.ts';
 import { isOverrideEntity } from '#lib/version-overrides.ts';
 import { isVariantEntity } from '#lib/field-variants.ts';
-import { readSentAs, refreshPdfs } from './sent-document.server';
+import { readSentAs, refreshPdfs, refreshPdfsWithout } from './sent-document.server';
 import { wordingStatesFor } from '#lib/server/profile/field-variants.ts';
 import { startTailoringRun } from '#lib/server/profile/tailoring-run.ts';
 import { runChanges, type DocumentContents, type RunChanges } from '#lib/tailoring/run.ts';
@@ -397,6 +398,49 @@ export const tailoringActions = {
 		} catch (error) {
 			return fail(400, {
 				error: error instanceof Error ? error.message : 'Could not add that word.'
+			});
+		}
+	},
+
+	/** Show or hide one contact detail on this job's document. */
+	setContact: async ({ request, locals, cookies, params }) => {
+		const user = locals.user;
+		if (!user) return fail(401, { error: 'Not authenticated' });
+
+		const profileId = await getSelectedProfileId(cookies, user.id);
+		if (!profileId) return fail(400, { error: 'No profile selected' });
+
+		const appId = parseInt(params.id);
+		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
+
+		const formData = await request.formData();
+		const docType = (formData.get('doc_type') as string) === 'cv' ? 'cv' : 'resume';
+		const on = (formData.get('on') as string) === '1';
+
+		try {
+			const { versionSlug, created } = await setContactForApplication({
+				profileId,
+				applicationId: appId,
+				baseSlug: ((formData.get('base_slug') as string) || '').trim(),
+				key: (formData.get('contact') as string) || '',
+				on
+			});
+			(on ? refreshPdfs : refreshPdfsWithout)(profileId, appId, versionSlug);
+
+			if (created) {
+				await db
+					.update(applications)
+					.set({
+						cv_version_sent: versionSlug,
+						cv_type_sent: docType,
+						date_updated: new Date()
+					})
+					.where(and(eq(applications.id, appId), eq(applications.profile_id, profileId)));
+			}
+			return { success: true };
+		} catch (error) {
+			return fail(400, {
+				error: error instanceof Error ? error.message : 'Could not change that detail.'
 			});
 		}
 	},

@@ -29,7 +29,11 @@
 
 import { createProfileFilter } from '#lib/components/ProfileDisplay/profile-filter.ts';
 import { isAnonymous } from '#lib/resume-anonymity.ts';
-import { isContactHidden, printedOtherProfiles } from '#lib/resume-contact-fields.ts';
+import {
+	CONTACT_ENTITY,
+	isContactHidden,
+	printedOtherProfiles
+} from '#lib/resume-contact-fields.ts';
 import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 import { anonymiseTree, identityOf } from '#lib/server/profile/anonymity.ts';
 import { withoutFieldVariants } from '#lib/server/profile/field-variants.ts';
@@ -236,7 +240,7 @@ export type PageDocument = 'resume' | 'cv';
 type Row = Record<string, unknown>;
 
 /** Rows to carry, or not, whatever the document prints: see createProfileFilter. */
-export type RowDecision = (entityType: string, id: number) => boolean | undefined;
+export type RowDecision = (entityType: string, id: number | string) => boolean | undefined;
 
 const rows = (value: unknown): Row[] => (Array.isArray(value) ? (value as Row[]) : []);
 
@@ -308,9 +312,10 @@ function documentRows(
 
 	// What the version hides in the document stays off the page's data (SEC-012).
 	for (const [key, columns] of Object.entries(CONTACT_COLUMNS)) {
-		if (isContactHidden(key, toggles)) for (const column of columns) page[column] = null;
+		const carried = decide?.(CONTACT_ENTITY, key) ?? !isContactHidden(key, toggles);
+		if (!carried) for (const column of columns) page[column] = null;
 	}
-	page.other_profiles = printedOtherProfiles(page.other_profiles, toggles);
+	page.other_profiles = printedOtherProfiles(page.other_profiles, toggles, decide);
 	if (!toggles.includes('nationality')) page.nationality = null;
 }
 

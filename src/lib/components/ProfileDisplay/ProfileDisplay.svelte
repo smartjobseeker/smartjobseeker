@@ -15,7 +15,12 @@
 	} from '#lib/resume-template-labels.ts';
 	import ContactItem from './ContactItem.svelte';
 	import { createProfileFilter } from './profile-filter';
-	import { isContactHidden, printedOtherProfiles } from '#lib/resume-contact-fields.ts';
+	import {
+		CONTACT_ENTITY,
+		isContactHidden,
+		otherContactKey,
+		printedOtherProfiles
+	} from '#lib/resume-contact-fields.ts';
 	import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 	import { getDocumentEditing } from '#lib/components/document-editing.ts';
 	import { resumeDocumentDescription, resumeDocumentTitle } from '#lib/resume-head.ts';
@@ -190,7 +195,8 @@
 
 	// Contact fields show when set and not hidden by a `hide:<key>` version toggle.
 	const showContact = (key: string, value: string | null | undefined) =>
-		!!value && !isContactHidden(key, toggles);
+		!!value && (edit?.decide(CONTACT_ENTITY, key) ?? !isContactHidden(key, toggles));
+	const contactItem = (key: string) => edit?.item(CONTACT_ENTITY, { id: key });
 	const contactVisible = $derived({
 		email: showContact('email', profile.email_address),
 		phone: showContact('phone', profile.phone_number),
@@ -199,7 +205,9 @@
 		linkedin: showContact('linkedin', profile.linkedin_profile),
 		github: showContact('github', profile.github_profile)
 	});
-	const otherProfiles = $derived(printedOtherProfiles(profile.other_profiles, toggles));
+	const otherProfiles = $derived(
+		printedOtherProfiles(profile.other_profiles, toggles, edit?.decide)
+	);
 	const anyContact = $derived(
 		Object.values(contactVisible).some(Boolean) || otherProfiles.length > 0
 	);
@@ -260,7 +268,7 @@
 		<section class="mt-1 mb-5">
 			<ul class={SHEET_LIST}>
 				{#if contactVisible.email}
-					<li>
+					<li {...contactItem('email')}>
 						<ContactItem
 							label={t('contactEmail')}
 							href={profile.email_address}
@@ -271,7 +279,7 @@
 				{/if}
 
 				{#if contactVisible.phone}
-					<li>
+					<li {...contactItem('phone')}>
 						<ContactItem
 							label={t('contactPhone')}
 							href={profile.phone_number}
@@ -282,7 +290,7 @@
 				{/if}
 
 				{#if contactVisible.location}
-					<li>
+					<li {...contactItem('location')}>
 						<ContactItem
 							label={t('contactLocation')}
 							href={profile.location_url}
@@ -296,7 +304,7 @@
 				{/if}
 
 				{#if contactVisible.website}
-					<li>
+					<li {...contactItem('website')}>
 						<ContactItem
 							label={t('contactWebsite')}
 							href={profile.personal_website}
@@ -306,7 +314,7 @@
 				{/if}
 
 				{#if contactVisible.linkedin}
-					<li>
+					<li {...contactItem('linkedin')}>
 						<ContactItem
 							label="LinkedIn"
 							href={profile.linkedin_profile}
@@ -316,7 +324,7 @@
 				{/if}
 
 				{#if contactVisible.github}
-					<li>
+					<li {...contactItem('github')}>
 						<ContactItem
 							label="GitHub"
 							href={profile.github_profile}
@@ -326,7 +334,7 @@
 				{/if}
 
 				{#each otherProfiles as other (other.id)}
-					<li>
+					<li {...contactItem(otherContactKey(other.id))}>
 						<ContactItem label={other.name} href={other.url} content={other.url} />
 					</li>
 				{/each}

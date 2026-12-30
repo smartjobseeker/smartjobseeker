@@ -11,6 +11,7 @@
 	import type { DocumentForJobData } from './document-for-job';
 	import type { TailoringRun } from './tailoring-run.svelte.ts';
 	import TailorOffer from './TailorOffer.svelte';
+	import UseGeneral from './UseGeneral.svelte';
 	import VersionPicker from './VersionPicker.svelte';
 
 	let {
@@ -66,13 +67,7 @@
 		<!-- The other case, kept quiet: a job that isn't really in here, or
 		     one that doesn't need its own document. -->
 		<div class="mt-4 border-t border-[var(--dash-border)] pt-3">
-			<button
-				type="button"
-				onclick={() => (choice.picking = true)}
-				class="text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-			>
-				Use a general version
-			</button>
+			<UseGeneral {choice} {versions} {defaultBase} disabled={run.working} />
 		</div>
 	{/if}
 </Card>
