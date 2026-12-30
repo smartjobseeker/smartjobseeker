@@ -51,10 +51,7 @@ export function documentChoice(
 
 	let cvSaved = $state(false);
 
-	/**
-	 * The options, or the general versions while there is no document yet. Closed,
-	 * the page states an answer instead of asking a question on every visit.
-	 */
+	/** The options. Closed, the page states an answer instead of asking a question on every visit. */
 	let picking = $state(false);
 	/**
 	 * Where the picker opens: on what is recorded, else on this job's own
@@ -113,11 +110,8 @@ export function documentChoice(
 		!pickedSlug || pdfKeys.includes(exportKey(docType, pickedSlug, templateSlug, localeCode))
 	);
 
-	/**
-	 * The picker also stands in when there is nothing else to offer: no version
-	 * tailored for this job, and no job to tailor one against.
-	 */
-	const pickerOpen = $derived(!tailored && (picking || !hasJob));
+	/** The picker stands in when there is no version tailored and no job to tailor one against. */
+	const pickerOpen = $derived(!tailored && !hasJob);
 
 	/**
 	 * What the record currently claims, in the SAVED values rather than the

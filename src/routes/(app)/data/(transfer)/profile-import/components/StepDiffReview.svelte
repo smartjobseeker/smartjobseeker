@@ -149,7 +149,7 @@
 	{#if diff.stats.totalChanges === 0 && !isPartial}
 		<Card padding="responsive">
 			<div class="py-8 text-center">
-				<FontAwesomeIcon icon={faCheck} class="mx-auto mb-3 h-12 w-12 text-green-500" />
+				<FontAwesomeIcon icon={faCheck} class="mx-auto mb-3 h-12 w-12 text-[var(--dash-success)]" />
 				<h3 class="mb-1 font-semibold text-[var(--dash-text)]">No differences found</h3>
 				<p class="text-sm text-[var(--dash-text-secondary)]">
 					The imported data matches your current profile.
@@ -159,7 +159,7 @@
 	{:else if diff.stats.totalChanges === 0 && isPartial}
 		<Card padding="responsive">
 			<div class="py-4 text-center">
-				<FontAwesomeIcon icon={faCheck} class="mx-auto mb-2 h-10 w-10 text-green-500" />
+				<FontAwesomeIcon icon={faCheck} class="mx-auto mb-2 h-10 w-10 text-[var(--dash-success)]" />
 				<h3 class="mb-1 font-semibold text-[var(--dash-text)]">All data already matches</h3>
 				<p class="text-sm text-[var(--dash-text-secondary)]">
 					The parsed data from this document is already in your profile.

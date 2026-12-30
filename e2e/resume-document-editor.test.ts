@@ -15,14 +15,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { commitPickedVersion, loginViaUI, useBrowser } from './browser';
+import { loginViaUI, useBrowser, useGeneralVersion } from './browser';
 import type { Page } from 'patchright';
 
 const APP_ID = 16;
 
-/** What can be clicked, by what a click on it does. */
-const toHide = (page: Page, tag = '') =>
-	page.locator(`${tag}[data-switch][aria-pressed="true"]`).first();
+/** The first achievement, which a click hides. The first item of all is a contact detail. */
+const toHide = (page: Page) =>
+	page.locator('[data-switch^="work_experience_achievement:"][aria-pressed="true"]').first();
 const byKey = (page: Page, key: string | null, on: boolean) =>
 	page.locator(`[data-switch="${key}"][aria-pressed="${on}"]`);
 
@@ -47,13 +47,14 @@ describe('changing the document for this job', () => {
 		const options = b.page.getByRole('button', { name: 'Options' });
 		if (await options.count()) {
 			await options.click();
-			await b.page.getByLabel('Version to send').waitFor({ state: 'visible' });
 			const del = b.page.getByRole('button', { name: 'Delete the tailored version' });
+			const clear = b.page.getByRole('button', { name: 'Clear this record' });
+			await del.or(clear).waitFor({ state: 'visible' });
 			if (await del.count()) {
 				await del.click();
 				await b.page.getByRole('button', { name: 'Delete it' }).click();
 			} else {
-				await b.page.getByRole('button', { name: 'Clear this record' }).click();
+				await clear.click();
 				await b.page.getByRole('button', { name: 'Clear', exact: true }).click();
 			}
 			await options.waitFor({ state: 'detached' });
@@ -63,16 +64,14 @@ describe('changing the document for this job', () => {
 	});
 
 	it('shows the general version you pick, with everything on it clickable', async () => {
-		await b.page.getByRole('button', { name: 'Use a general version' }).click();
-		await b.page.getByLabel('Version to send').selectOption({ index: 1 });
-		await commitPickedVersion(b.page);
+		await useGeneralVersion(b.page);
 
-		await toHide(b.page, 'li').waitFor({ state: 'visible' });
+		await toHide(b.page).waitFor({ state: 'visible' });
 		expect(await b.page.getByText('Click on anything you want to change').isVisible()).toBe(true);
 	});
 
 	it("makes the version this job's own on the first change", async () => {
-		moved = await toHide(b.page, 'li').getAttribute('data-switch');
+		moved = await toHide(b.page).getAttribute('data-switch');
 		await byKey(b.page, moved, true).click();
 
 		// Changing what a document shows for one job IS tailoring it, so the
@@ -126,6 +125,17 @@ describe('changing the document for this job', () => {
 		await byKey(b.page, skill, true).waitFor({ state: 'visible' });
 	});
 
+	it('hides and shows a contact detail', async () => {
+		const contact = await b.page
+			.locator('[data-switch^="contact:"][aria-pressed="true"]')
+			.first()
+			.getAttribute('data-switch');
+		await byKey(b.page, contact, true).click();
+		await byKey(b.page, contact, false).waitFor({ state: 'visible' });
+		await byKey(b.page, contact, false).click();
+		await byKey(b.page, contact, true).waitFor({ state: 'visible' });
+	});
+
 	it('keeps a summary typed on the page, for this job only', async () => {
 		summary = (await summaryField().innerText()).trim();
 		await summaryField().click();
@@ -158,9 +168,12 @@ describe('changing the document for this job', () => {
 	});
 
 	it('leaves nothing behind for the next file', async () => {
-		await b.page.getByRole('button', { name: 'Options' }).click();
+		const options = b.page.getByRole('button', { name: 'Options' });
+		await options.click();
 		await b.page.getByRole('button', { name: 'Delete the tailored version' }).click();
 		await b.page.getByRole('button', { name: 'Delete it' }).click();
+		// The tailored version has a "Use a general version" too, which goes with it.
+		await options.waitFor({ state: 'detached' });
 		await b.page.getByRole('button', { name: 'Use a general version' }).waitFor({
 			state: 'visible'
 		});

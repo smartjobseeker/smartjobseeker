@@ -66,6 +66,7 @@
 	document={data.document ?? null}
 	profileMovedOn={data.profileMovedOn ?? false}
 	items={data.items ?? []}
+	contacts={data.contacts ?? []}
 	wordings={data.wordings ?? []}
 	coverage={data.coverage ?? {}}
 	creditedNotNamed={data.creditedNotNamed ?? []}

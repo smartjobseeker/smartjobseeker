@@ -31,6 +31,7 @@ import {
 	REFERENCE_TAGS,
 	tagSlug
 } from '#lib/profile-visibility.ts';
+import { chainToggles } from '#lib/resume-contact-fields.ts';
 import {
 	indexOverrides,
 	OVERRIDE_ENTITIES,
@@ -116,12 +117,7 @@ export function createProfileFilter(
 	const versionObjs = getAllVersionObjs(rootVersion);
 	const versionSlugs = versionObjs.map((v) => v?.slug).filter(Boolean) as string[];
 
-	const toggles: string[] = [];
-	versionObjs.forEach((vo) => {
-		if (Array.isArray(vo?.toggles) && vo.toggles.length) {
-			(vo.toggles as string[]).forEach((t) => toggles.push(t));
-		}
-	});
+	const toggles = chainToggles(versionObjs.map((vo) => vo?.toggles));
 
 	// Chain order is root-first (the version being viewed, then what it extends),
 	// and indexOverrides lets the first writer win — so a tailored version's own

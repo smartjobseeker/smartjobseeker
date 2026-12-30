@@ -116,16 +116,30 @@ describe('what the page leads with', () => {
 		expect(picker()).toBeNull();
 	});
 
-	test('the general versions a click away, on the one usually sent', async () => {
+	test('the general versions a click away, each sent by a click on it', async () => {
 		mount();
 		await fireEvent.click(useGeneral());
-		expect(picker()?.value).toBe('backend');
+		const version = screen.getByRole<HTMLButtonElement>('button', { name: 'Backend Engineer' });
+		expect([version.type, version.name, version.value]).toEqual([
+			'submit',
+			'version_slug',
+			'backend'
+		]);
+		expect(version.closest('form')?.getAttribute('action')).toBe('?/setCvSent');
 
-		// Cancelled and opened again, it is on the same one, not on none.
-		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-		expect(picker()).toBeNull();
+		// A second click closes it.
 		await fireEvent.click(useGeneral());
-		expect(picker()?.value).toBe('backend');
+		expect(screen.queryByRole('button', { name: 'Backend Engineer' })).toBeNull();
+	});
+
+	test('the plain document among them only where it can be sent', async () => {
+		const { unmount } = mount();
+		await fireEvent.click(useGeneral());
+		expect(screen.queryByRole('button', { name: /Your plain resume/ })).toBeNull();
+		unmount();
+		mount({ defaultBase: { resume: '', cv: '' } });
+		await fireEvent.click(useGeneral());
+		expect(screen.getByRole('button', { name: /Your plain resume/ })).toBeTruthy();
 	});
 
 	test('the picker, with no job to tailor against', () => {
@@ -141,7 +155,7 @@ describe('what the page leads with', () => {
 		expect(screen.getByRole('heading', { name: 'Tailor your CV' })).toBeTruthy();
 	});
 
-	test('the tailored version, with the general ones behind Options', async () => {
+	test('the tailored version, with how it goes out behind Options', async () => {
 		const { container } = mount({
 			tailored: TAILORED,
 			app: { cv_type_sent: 'resume', cv_version_sent: 'app-25' },
@@ -152,18 +166,31 @@ describe('what the page leads with', () => {
 		expect(picker()).toBeNull();
 		expect(screen.queryByText('Backend Engineer')).toBeNull();
 
+		const template = () => screen.queryByLabelText<HTMLSelectElement>('Template');
 		await fireEvent.click(options());
-		expect(picker()?.value).toBe('app-25');
-		expect(screen.getByLabelText('Template')).toBeTruthy();
-		await fireEvent.change(picker()!, { target: { value: 'backend' } });
+		await fireEvent.change(template()!, { target: { value: 'citrus' } });
+		// How it goes out, not which: that is chosen on the page itself.
+		expect(picker()).toBeNull();
 		const form = container.querySelector<HTMLFormElement>('form[action="?/setCvSent"]');
-		expect(new FormData(form!).get('version_slug')).toBe('backend');
+		const sent = new FormData(form!);
+		expect([sent.get('version_slug'), sent.get('template')]).toEqual(['app-25', 'citrus']);
 
 		// Closed without saving, it opens on what goes out, not on the last look.
 		await fireEvent.click(options());
-		expect(picker()).toBeNull();
+		expect(template()).toBeNull();
 		await fireEvent.click(options());
-		expect(picker()?.value).toBe('app-25');
+		expect(template()?.value).toBe('default');
+	});
+
+	test('a general version instead of the tailored one, in the same template', async () => {
+		mount({
+			tailored: TAILORED,
+			app: { cv_type_sent: 'resume', cv_version_sent: 'app-25', cv_template_sent: 'citrus' },
+			templates: [{ slug: 'citrus', name: 'Citrus' }]
+		});
+		await fireEvent.click(useGeneral());
+		const form = screen.getByRole('button', { name: 'Backend Engineer' }).closest('form');
+		expect(new FormData(form!).get('template')).toBe('citrus');
 	});
 
 	test('a general version that goes out instead, and the way back', () => {
@@ -198,8 +225,9 @@ describe('what the page leads with', () => {
 	});
 
 	test('a tailored version nothing records yet, with its options open', () => {
-		mount({ tailored: TAILORED });
-		expect(picker()?.value).toBe('app-25');
+		const { container } = mount({ tailored: TAILORED });
+		const form = container.querySelector<HTMLFormElement>('form[action="?/setCvSent"]');
+		expect(new FormData(form!).get('version_slug')).toBe('app-25');
 	});
 
 	test('the general versions again, once the tailored one is deleted', async () => {
@@ -209,7 +237,7 @@ describe('what the page leads with', () => {
 		});
 		await rerender({ tailored: null, app: { cv_type_sent: null, cv_version_sent: null } });
 		await fireEvent.click(useGeneral());
-		expect(picker()?.value).toBe('backend');
+		expect(screen.getByRole('button', { name: 'Backend Engineer' })).toBeTruthy();
 	});
 
 	test('a record can be cleared only when nothing is tailored', async () => {
@@ -357,6 +385,20 @@ describe('the contents', () => {
 		expect(screen.getByText('Your profile changed')).toBeTruthy();
 		const button = screen.getByRole('button', { name: 'Tailor again' });
 		expect(button.closest('form')?.getAttribute('action')).toBe('?/tailorVersion');
+	});
+
+	test('turn into a spinner while it runs', async () => {
+		const { rerender } = mount({
+			tailored: TAILORED,
+			app: sent,
+			items: [SKILLS],
+			document: DOCUMENT
+		});
+		const icon = () => screen.getByRole('button', { name: /^Tailor/ }).querySelector('svg');
+		expect(icon()?.getAttribute('data-icon')).toBe('rotate');
+		await rerender({ tailoringNow: 'resume' });
+		expect(icon()?.getAttribute('data-icon')).toBe('circle-notch');
+		expect(icon()?.classList.contains('fa-spin')).toBe(true);
 	});
 
 	test('say when the last run fell short, and nothing when it did not', () => {

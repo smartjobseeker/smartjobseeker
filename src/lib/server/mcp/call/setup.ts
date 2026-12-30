@@ -210,7 +210,7 @@ export async function requestJobsUpload(args: Args, key: VerifiedMcpKey): Promis
  * stable release is promoted, and an image without `enrol.sh` cannot start
  * from a token. Back to `:latest`, the tag the My Devices page names, then.
  */
-const SJS_BROWSER_IMAGE = 'gitaarik036/sjs-browser:beta';
+const SJS_BROWSER_IMAGE = 'ghcr.io/smartjobseeker/sjs-browser:beta';
 
 /** Single-quoted for a POSIX shell, so a device name cannot break the command. */
 function shellQuote(value: string): string {

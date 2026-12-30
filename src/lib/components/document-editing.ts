@@ -17,7 +17,7 @@ export interface DocumentEditing {
 	 * own rules: something left out is drawn too, faded. Undefined leaves it to
 	 * the rules (createProfileFilter).
 	 */
-	decide: (entityType: string, id: number) => boolean | undefined;
+	decide: (entityType: string, id: number | string) => boolean | undefined;
 	/** For the element that switches an item, a whole role or a skill group. */
 	item: (entityType: string, row: object) => EditAttributes;
 	/** For the element around a role or a group: faded as a whole when it is off. */
@@ -45,7 +45,8 @@ export function getDocumentEditing(): DocumentEditing | undefined {
 	return getContext<DocumentEditing | undefined>(KEY);
 }
 
-export const rowId = (row: object): number | undefined => {
+/** A contact detail has no row: it goes by its key (CONTACT_ENTITY). */
+export const rowId = (row: object): number | string | undefined => {
 	const id = (row as { id?: unknown }).id;
-	return typeof id === 'number' ? id : undefined;
+	return typeof id === 'number' || typeof id === 'string' ? id : undefined;
 };

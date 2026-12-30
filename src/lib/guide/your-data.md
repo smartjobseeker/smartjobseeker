@@ -20,15 +20,16 @@ The text the field has now stays.
 
 ## Exporting
 
-[Export](/data/profile-export) writes your profile, or your whole account, to a
-file you keep. Your match and email settings export separately, handy for
-setting up a second profile the same way.
+[Export](/data/profile-export) downloads everything in the selected profile as
+one file. You can also export only the profile, or only your search settings,
+which is handy for setting up a second profile the same way.
 
 ## Importing
 
-[Import](/data/profile-import) reads an archive back in and shows you what would
-change first. It can create a **new profile**, the safe default, or **replace**
-the selected one.
+[Import](/data/profile-import) takes your CV or any file you exported here, and
+works out which it is. From a CV you pick what to add to your profile. An export
+becomes a **new profile**, the safe default, or you **add** its CV content to the
+selected one. A ZIP export can also **replace** the selected one.
 
 > **Replace can't be undone.** If you're restoring a backup because something
 > went wrong, import it as a new profile and compare the two before you delete

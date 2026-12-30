@@ -19,7 +19,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { commitPickedVersion, loginViaUI, useBrowser } from './browser';
+import { generalVersions, loginViaUI, useBrowser, useGeneralVersion } from './browser';
 import type { Page } from 'patchright';
 
 const APP_ID = 16;
@@ -28,9 +28,7 @@ async function ensureTailored(page: Page) {
 	if (await page.getByRole('button', { name: 'Tailor again' }).count()) return;
 
 	if (!(await page.getByRole('button', { name: 'Options' }).count())) {
-		await page.getByRole('button', { name: 'Use a general version' }).click();
-		await page.getByLabel('Version to send').selectOption({ index: 1 });
-		await commitPickedVersion(page);
+		await useGeneralVersion(page);
 	}
 	await page.locator('li[data-switch][aria-pressed="true"]').first().click();
 	await page.getByText('tailored for this job').waitFor({ state: 'visible', timeout: 20000 });
@@ -54,10 +52,11 @@ describe('resume page', () => {
 	});
 
 	it('keeps what is rarely changed behind Options', async () => {
-		expect(await b.page.getByLabel('Version to send').count()).toBe(0);
+		const remove = b.page.getByRole('button', { name: 'Delete the tailored version' });
+		expect(await remove.count()).toBe(0);
 
 		await b.page.getByRole('button', { name: 'Options' }).click();
-		await b.page.getByLabel('Version to send').waitFor({ state: 'visible' });
+		await remove.waitFor({ state: 'visible' });
 		for (const name of ['Keep as a general version', 'Delete the tailored version']) {
 			expect(await b.page.getByRole('button', { name }).isVisible()).toBe(true);
 		}
@@ -65,15 +64,18 @@ describe('resume page', () => {
 		expect(await b.page.getByRole('button', { name: 'Clear this record' }).count()).toBe(0);
 
 		await b.page.getByRole('button', { name: 'Cancel', exact: true }).click();
-		await b.page.getByLabel('Version to send').waitFor({ state: 'detached' });
+		await remove.waitFor({ state: 'detached' });
 	});
 
 	it('goes back to the offer once the tailored version is deleted', async () => {
-		await b.page.getByRole('button', { name: 'Options' }).click();
+		const options = b.page.getByRole('button', { name: 'Options' });
+		await options.click();
 		await b.page.getByRole('button', { name: 'Delete the tailored version' }).click();
 		await b.page.getByRole('button', { name: 'Delete it' }).click();
+		// The tailored version has a "Use a general version" too, which goes with it.
+		await options.waitFor({ state: 'detached' });
 
 		await b.page.getByRole('button', { name: 'Use a general version' }).click();
-		await b.page.getByLabel('Version to send').waitFor({ state: 'visible' });
+		await generalVersions(b.page).first().waitFor({ state: 'visible' });
 	});
 });

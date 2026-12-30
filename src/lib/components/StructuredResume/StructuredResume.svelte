@@ -13,7 +13,11 @@
 	import { formatCertificateYears, formatDateRangeCompact } from '#lib/tools/date-utils.ts';
 	import { createProfileFilter } from '../ProfileDisplay/profile-filter';
 	import type { VersionObj } from '../ProfileDisplay/profile-filter';
-	import { isContactHidden, printedOtherProfiles } from '#lib/resume-contact-fields.ts';
+	import {
+		CONTACT_ENTITY,
+		isContactHidden,
+		printedOtherProfiles
+	} from '#lib/resume-contact-fields.ts';
 	import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 	import { getDocumentEditing } from '#lib/components/document-editing.ts';
 	import { assetUrl, documentSections, type ResumeTemplateConfig } from '#lib/resume-templates.ts';
@@ -229,12 +233,16 @@
 				text: contactText('linkedin', profile.linkedin_profile)
 			},
 			{ icon: 'github', key: 'github', text: contactText('github', profile.github_profile) },
-			...printedOtherProfiles(profile.other_profiles, toggles, type).map(({ id, url }) => ({
-				icon: 'link',
-				key: `other:${id}`,
-				text: url
-			}))
-		].filter((c) => !!c.text && !isContactHidden(c.key, toggles))
+			...printedOtherProfiles(profile.other_profiles, toggles, type, edit?.decide).map(
+				({ id, url }) => ({
+					icon: 'link',
+					key: `other:${id}`,
+					text: url
+				})
+			)
+		].filter(
+			(c) => !!c.text && (edit?.decide(CONTACT_ENTITY, c.key) ?? !isContactHidden(c.key, toggles))
+		)
 	);
 
 	// Share-link preview (LinkedIn, Slack, WhatsApp) is built from these two.
@@ -348,9 +356,16 @@
 						<aside class="sidebar">
 							{#if contacts.length > 0}
 								<div class="block">
-									<h2>{templateLabel('contactDetails', locale)}</h2>
+									<h2
+										{...edit?.section(
+											CONTACT_ENTITY,
+											contacts.map((c) => ({ id: c.key }))
+										)}
+									>
+										{templateLabel('contactDetails', locale)}
+									</h2>
 									{#each contacts as c (c.key)}
-										<div class="contact-row">
+										<div class="contact-row" {...edit?.item(CONTACT_ENTITY, { id: c.key })}>
 											<span class="ci">{@render icon(c.icon)}</span>
 											<span>{c.text}</span>
 										</div>

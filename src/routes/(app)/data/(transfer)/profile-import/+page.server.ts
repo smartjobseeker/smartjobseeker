@@ -261,6 +261,9 @@ export const actions: Actions = {
 					if (validateExportData(data)) {
 						// v2.0 format
 						const exported = data as ExportData;
+						if (formData.get('jobs') === 'applied' && exported.scope === 'full') {
+							exported.jobs = [];
+						}
 						const result = await restoring(user.id, overwriteProfileId, () =>
 							importExportData(exported, user.id, {
 								overwriteProfileId
@@ -434,8 +437,7 @@ export const actions: Actions = {
 	/**
 	 * Search settings on their own (the settings-only export), applied to the
 	 * selected profile. Until 2026-12-20 a page of its own, /data/settings-import.
-	 * Its results use keys of their own, so the archive form above does not
-	 * show this one's error as its own.
+	 * Its results use keys of their own, apart from the import of a profile.
 	 */
 	importSettings: async ({ request, locals, cookies }) => {
 		const user = locals.user;
@@ -454,8 +456,7 @@ export const actions: Actions = {
 		}
 		if (file.size > MAX_SMALL_JSON_BYTES) {
 			return fail(400, {
-				settingsError:
-					'File is too large for a settings export, which is 1MB at most. A profile archive goes in the form above.'
+				settingsError: 'File is too large for a settings export, which is 1MB at most.'
 			});
 		}
 
@@ -467,9 +468,7 @@ export const actions: Actions = {
 		}
 
 		if (!validateSettingsExport(parsed)) {
-			return fail(400, {
-				settingsError: 'Not a settings export. A profile archive goes in the form above.'
-			});
+			return fail(400, { settingsError: 'Not a settings export.' });
 		}
 
 		let summary: SettingsImportSummary;

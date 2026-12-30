@@ -21,15 +21,19 @@
 	import type { DocumentForJobData } from './document-for-job';
 	import type { TailoringRun } from './tailoring-run.svelte.ts';
 	import type { SendingDocument } from './types';
+	import UseGeneral from './UseGeneral.svelte';
 
 	let {
 		run,
 		choice,
 		app,
+		versions,
+		defaultBase,
 		tailored,
 		document,
 		profileMovedOn,
 		items,
+		contacts,
 		wordings,
 		coverage,
 		creditedNotNamed,
@@ -44,10 +48,13 @@
 	}: Pick<
 		DocumentForJobData,
 		| 'app'
+		| 'versions'
+		| 'defaultBase'
 		| 'tailored'
 		| 'document'
 		| 'profileMovedOn'
 		| 'items'
+		| 'contacts'
 		| 'wordings'
 		| 'coverage'
 		| 'creditedNotNamed'
@@ -88,6 +95,16 @@
 	});
 </script>
 
+{#snippet switcher()}
+	<UseGeneral
+		{choice}
+		{versions}
+		{defaultBase}
+		current={recorded && !choseTailored ? (app.cv_version_sent ?? '') : null}
+		disabled={run.working}
+	/>
+{/snippet}
+
 <Card padding="lg">
 	<DocumentHeader {app} {choice} {tailored} {profileSlug} {templates} {availableLocales} />
 	{#if stillNamed}
@@ -99,19 +116,22 @@
 	{/if}
 
 	{#if tailored && setAside}
-		<form method="POST" action="?/setCvSent" use:enhance={handleCvSubmit} class="mt-3">
-			<input type="hidden" name="version_slug" value={tailored.slug} />
-			<input type="hidden" name="cv_type_sent" value={app.cv_type_sent} />
-			<input type="hidden" name="template" value={app.cv_template_sent ?? ''} />
-			<input type="hidden" name="locale" value={app.cv_locale_sent ?? ''} />
-			<button
-				type="submit"
-				disabled={saving}
-				class="text-xs text-[var(--dash-primary)] hover:underline disabled:opacity-70"
-			>
-				Back to the tailored {docLabel}
-			</button>
-		</form>
+		<div class="mt-3 flex flex-wrap items-center gap-2">
+			<form method="POST" action="?/setCvSent" use:enhance={handleCvSubmit}>
+				<input type="hidden" name="version_slug" value={tailored.slug} />
+				<input type="hidden" name="cv_type_sent" value={app.cv_type_sent} />
+				<input type="hidden" name="template" value={app.cv_template_sent ?? ''} />
+				<input type="hidden" name="locale" value={app.cv_locale_sent ?? ''} />
+				<button
+					type="submit"
+					disabled={saving}
+					class="rounded-lg border border-[var(--dash-border)] px-2.5 py-1 text-xs text-[var(--dash-primary)] transition-colors hover:border-[var(--dash-primary)]/60 disabled:opacity-70"
+				>
+					Back to the tailored {docLabel}
+				</button>
+			</form>
+			{@render switcher()}
+		</div>
 	{:else if hasJob}
 		<TailorAgain
 			{run}
@@ -121,14 +141,23 @@
 			profileMovedOn={!!tailored && profileMovedOn}
 			template={app.cv_template_sent}
 			locale={app.cv_locale_sent}
+			beside={switcher}
 		/>
+	{:else}
+		<div class="mt-3">{@render switcher()}</div>
 	{/if}
 
 	{#if document}
 		<div class="mt-4 border-t border-[var(--dash-border)] pt-4">
+			{#if setAside}
+				<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
+					To change things for this job, go back to the tailored {docLabel}.
+				</p>
+			{/if}
 			<DocumentEditor
 				{document}
 				items={setAside ? [] : items}
+				contacts={setAside ? [] : contacts}
 				{wordings}
 				suggestions={setAside ? [] : suggestions}
 				{docType}

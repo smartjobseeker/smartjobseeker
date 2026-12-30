@@ -13,10 +13,10 @@
 	 * It works before a tailored version exists: the first change on a general
 	 * version makes one that builds on it.
 	 *
-	 * Without `items` the document is only shown.
+	 * Without `items` or `contacts` the document is only shown.
 	 *
-	 * The host page must expose `setItemState`, `addSkillWord`, `removeSkillWord`
-	 * and `setWording`.
+	 * The host page must expose `setItemState`, `setContact`, `addSkillWord`,
+	 * `removeSkillWord` and `setWording`.
 	 */
 	import { tick, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
@@ -29,6 +29,7 @@
 		type EditAttributes
 	} from '#lib/components/document-editing.ts';
 	import PublicDocument from '#lib/components/PublicDocument/PublicDocument.svelte';
+	import { CONTACT_ENTITY, type ContactState } from '#lib/resume-contact-fields.ts';
 	import { variantTargetKey, type WordingState } from '#lib/field-variants.ts';
 	import type { ItemGroup, ItemRow, SkillWordRow } from '#lib/tailoring.ts';
 	import type { DocType } from '#lib/utils/profile-doc-url.ts';
@@ -39,6 +40,7 @@
 	let {
 		document: doc,
 		items,
+		contacts = [],
 		wordings = [],
 		suggestions = [],
 		docType,
@@ -47,6 +49,7 @@
 		/** The document as its own page gets it, with the rows it leaves out. */
 		document: ComponentProps<typeof PublicDocument>;
 		items: ItemGroup[];
+		contacts?: ContactState[];
 		wordings?: WordingState[];
 		/** The job's words for skills they have under another name, not on it yet. */
 		suggestions?: {
@@ -77,12 +80,15 @@
 		row?: ItemRow;
 		word?: SkillWordRow;
 	}
-	const keyOf = (entityType: string, id: number) => `${entityType}:${id}`;
+	const keyOf = (entityType: string, id: number | string) => `${entityType}:${id}`;
 
 	const targets = $derived.by(() => {
 		// Built and handed over whole, so it needs no reactivity of its own.
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const map = new Map<string, Target>();
+		for (const { key, label, on } of contacts) {
+			map.set(keyOf(CONTACT_ENTITY, key), { on, label, reason: '' });
+		}
 		for (const group of items) {
 			const parent = group.entityType && group.entityId !== null ? group : undefined;
 			if (parent) {
@@ -139,7 +145,7 @@
 	);
 	const wordingFor = (entity: string, row: object, field: string) => {
 		const id = rowId(row);
-		return id === undefined ? undefined : wordingOf.get(variantTargetKey(entity, id, field));
+		return typeof id === 'number' ? wordingOf.get(variantTargetKey(entity, id, field)) : undefined;
 	};
 
 	const OFF: EditAttributes = { 'data-off': '' };
@@ -153,7 +159,7 @@
 			const target = targetOf(entityType, row);
 			if (!target) return {};
 			if (target.word?.inherited) return { title: target.reason };
-			const key = keyOf(entityType, rowId(row) as number);
+			const key = keyOf(entityType, rowId(row) as number | string);
 			return {
 				...(target.on ? {} : OFF),
 				'data-switch': key,
@@ -287,6 +293,7 @@
 	let pending = $state<string | null>(null);
 	let failed = $state('');
 	let stateForm = $state<HTMLFormElement>();
+	let contactForm = $state<HTMLFormElement>();
 	let wordForm = $state<HTMLFormElement>();
 	let sent = $state({
 		entityType: '',
@@ -308,7 +315,8 @@
 		const hidden = target.parent?.on === false ? target.parent : null;
 		// Of itself it is shown already, or it is a word, which has no such state.
 		const alone = hidden && target.on;
-		const at = key.lastIndexOf(':');
+		// The first: the key of a profile on another site has one of its own.
+		const at = key.indexOf(':');
 		sent = {
 			entityType: alone ? (hidden.entityType as string) : key.slice(0, at),
 			entityId: alone ? String(hidden.entityId) : key.slice(at + 1),
@@ -318,7 +326,13 @@
 			wordId: String(target.word?.id ?? '')
 		};
 		await tick();
-		(target.word && !hidden ? wordForm : stateForm)?.requestSubmit();
+		const form =
+			sent.entityType === CONTACT_ENTITY
+				? contactForm
+				: target.word && !hidden
+					? wordForm
+					: stateForm;
+		form?.requestSubmit();
 	}
 	const saving = () => {
 		return async ({
@@ -413,7 +427,7 @@
 	</div>
 {/snippet}
 
-{#if items.length > 0}
+{#if items.length > 0 || contacts.length > 0}
 	<div
 		class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-[var(--dash-text-secondary)]"
 	>
@@ -431,6 +445,12 @@
 		<input type="hidden" name="on" value={sent.on} />
 		<input type="hidden" name="within_type" value={sent.withinType} />
 		<input type="hidden" name="within_id" value={sent.withinId} />
+	</form>
+	<form hidden method="POST" action="?/setContact" bind:this={contactForm} use:enhance={saving}>
+		<input type="hidden" name="contact" value={sent.entityId} />
+		<input type="hidden" name="doc_type" value={docType} />
+		<input type="hidden" name="base_slug" value={baseSlug} />
+		<input type="hidden" name="on" value={sent.on} />
 	</form>
 	<form hidden method="POST" action="?/removeSkillWord" bind:this={wordForm} use:enhance={saving}>
 		<input type="hidden" name="word_id" value={sent.wordId} />

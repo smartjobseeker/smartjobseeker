@@ -335,11 +335,23 @@ describe('ConversationTimeline with and without the assistant', () => {
 			'Send to AI',
 			'AI review',
 			'Write a version from this advice',
-			'Delete response'
+			'Delete response',
+			// "Edit" on the version does this.
+			'Write my own'
 		])
 			expect(button(name), name).toBeNull();
-		for (const name of ['Review with assistant', 'Ask for changes', 'Write my own', 'Delete turn'])
-			expect(button(name), name).toBeTruthy();
+		// Once each: a second one below would be the same button again.
+		for (const name of ['Review with assistant', 'Ask for changes', 'Edit', 'Delete turn'])
+			expect(screen.getAllByRole('button', { name }), name).toHaveLength(1);
+	});
+
+	it('offers to write it yourself while there is no version', () => {
+		renderTimeline(trail().slice(1), {
+			onAskAssistant: async () => {},
+			onOpenAssistant: async () => {}
+		});
+		expect(button('Write my own')).toBeTruthy();
+		expect(button('Edit')).toBeNull();
 	});
 
 	it('does not ask for a review of an edit that was not saved', async () => {

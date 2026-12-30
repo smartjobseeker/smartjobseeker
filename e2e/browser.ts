@@ -227,27 +227,20 @@ async function acceptTerms(page: Page) {
 }
 
 /**
- * Commit the version chosen in "Use a general version".
+ * Send a general version, the first with a name, from "Use a general version".
  *
- * The commit button is labelled
- * `{recorded ? 'Save' : 'Set'}{pickedHasPdf ? '' : ' & make the PDF'}` in
- * VersionPicker.svelte, so it answers to a plain "Set" only while the picked
- * version already has a rendered PDF. Pick one that does not — the normal case,
- * since the button's whole job there is to offer the render — and an exact
- * `/^Set$/` stops matching. That is what hung seven resume tests on a button
- * sitting right there under a different name, so match the family instead.
- *
- * Clicking may then start that render, which is not an in-flight request the
- * whole time and so can slip past `networkidle`; wait for the button to stop
- * saying it is working before treating the write as done.
+ * A click on one sends it. That may render its PDF first, which is not an
+ * in-flight request the whole time and so can slip past `networkidle`; the list
+ * closes once it is saved, so wait for that before treating the write as done.
  */
-export async function commitPickedVersion(page: Page) {
-	await page.getByRole('button', { name: /^(Set|Save)( & make the PDF)?$/ }).click();
-	await page
-		.getByRole('button', { name: /^(Making the PDF…|Saving…)$/ })
-		.waitFor({ state: 'detached', timeout: 60000 })
-		.catch(() => {
-			/* already finished before we looked — the common case */
-		});
+export async function useGeneralVersion(page: Page) {
+	await page.getByRole('button', { name: 'Use a general version' }).click();
+	const version = generalVersions(page).first();
+	await version.click();
+	await version.waitFor({ state: 'detached', timeout: 60000 });
 	await page.waitForLoadState('networkidle');
 }
+
+/** The versions in that list, without the plain document, which has no slug. */
+export const generalVersions = (page: Page) =>
+	page.locator('button[name="version_slug"]:not([value=""])');

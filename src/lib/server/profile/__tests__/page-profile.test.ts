@@ -285,6 +285,16 @@ describe('the contact details a page carries (SEC-012)', () => {
 		});
 	});
 
+	it('are back on the document of a version that shows what its base hides', () => {
+		const page = pageProfile(
+			withToggles(['hide:phone', 'hide:location'], ['show:phone']),
+			11,
+			null,
+			'cv'
+		);
+		expect(page).toMatchObject({ phone_number: CONTACT.phone_number, location: null });
+	});
+
 	it('include a profile on another site only on its own documents, where the version shows it', () => {
 		const other = (id: string, documents: string[]) => ({
 			id,

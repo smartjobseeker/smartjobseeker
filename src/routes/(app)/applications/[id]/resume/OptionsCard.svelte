@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
-	 * What is rarely changed about the document: which version goes out and in
-	 * what form, and what can be done with it as a whole. Behind the Options
+	 * What is rarely changed about the document: the form it goes out in, and
+	 * what can be done with it as a whole. Behind the Options
 	 * button, so that the page is about what is on it.
 	 *
 	 * The host page must expose `setCvSent`, `clearCvSent`, `generatePdfs`,
@@ -74,6 +74,7 @@
 <Card padding="lg">
 	<DocTypeSwitch {choice} />
 	<VersionPicker
+		onlyHow
 		{app}
 		{choice}
 		{versions}

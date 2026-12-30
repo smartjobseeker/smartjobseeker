@@ -50,6 +50,8 @@ const {
 	mockRewriteText,
 	mockDeleteText,
 	mockRemoveNamed,
+	mockStoredPdfs,
+	mockRemoveStored,
 	state
 } = vi.hoisted(() => {
 	const find = {
@@ -126,6 +128,8 @@ const {
 		mockRewriteText: vi.fn(),
 		mockDeleteText: vi.fn(),
 		mockRemoveNamed: vi.fn(),
+		mockStoredPdfs: vi.fn(),
+		mockRemoveStored: vi.fn(),
 		state: { inTransaction: false }
 	};
 });
@@ -148,7 +152,11 @@ vi.mock('#lib/server/profile/anonymity.ts', async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	holdVersions: vi.fn()
 }));
-vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({ removeNamedPdfs: mockRemoveNamed }));
+vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({
+	removeNamedPdfs: mockRemoveNamed,
+	storedPdfs: mockStoredPdfs,
+	removeStoredPdfs: mockRemoveStored
+}));
 vi.mock('#lib/server/profile/default.ts', () => ({
 	PROFILE_INCLUDE: {},
 	getProfileByIdentifier: (...args: unknown[]) => mockGetProfile(...args)
@@ -189,6 +197,7 @@ import {
 	removeSkillWordForApplication,
 	retagVersionSlug,
 	scoreCandidates,
+	setContactForApplication,
 	setItemStateForApplication,
 	setWordingForApplication,
 	versionDeleteImpact,
@@ -735,6 +744,107 @@ describe('setItemStateForApplication', () => {
 
 		await toggle({ entityId: 10, on: false });
 		expect(mockRemoveNamed).toHaveBeenCalledExactlyOnceWith(1);
+	});
+});
+
+describe('setContactForApplication', () => {
+	const own = (toggles: string[] | null) => ({
+		id: 5,
+		toggles,
+		extension_links: [{ extended_id: 3 }]
+	});
+	const base = { id: 3, toggles: ['hide:phone'], extension_links: [] };
+
+	const set = (key: string, on: boolean) =>
+		setContactForApplication({ profileId: 1, applicationId: 12, baseSlug: 'base', key, on });
+	const saved = () => updates.filter((u) => u.table === profile_versions);
+
+	beforeEach(() => {
+		mockGetProfile.mockResolvedValue({
+			...profileFixture({ profile_versions: [version(3, 'base')] }),
+			other_profiles: [
+				{ id: 'g1', name: 'GitLab', url: 'https://gitlab.com/alex', documents: ['resume', 'cv'] },
+				{ id: 'n1', name: 'npm', url: 'https://www.npmjs.com/~alex', documents: [] }
+			]
+		});
+		find.applications.findFirst.mockResolvedValue({
+			id: 12,
+			job: { title: 'Backend Engineer', company: 'Acme' }
+		});
+		find.profile_versions.findFirst.mockResolvedValue({ id: 5, slug: 'app-12' });
+		find.profile_versions.findMany.mockResolvedValue([own(['anonymous']), base]);
+		mockStoredPdfs.mockResolvedValue([]);
+		mockRemoveStored.mockReset();
+	});
+
+	it('hides a detail on this job’s version alone', async () => {
+		expect(await set('email', false)).toMatchObject({ versionSlug: 'app-12', created: false });
+		expect(saved()).toHaveLength(1);
+		expect(saved()[0].set).toEqual({ toggles: ['anonymous', 'hide:email'] });
+		expect(render(saved()[0].where!).params).toEqual([5]);
+	});
+
+	it('shows what its general version hides, and leaves that one as it is', async () => {
+		await set('phone', true);
+		expect(saved()).toHaveLength(1);
+		expect(saved()[0].set).toEqual({ toggles: ['anonymous', 'show:phone'] });
+		expect(render(saved()[0].where!).params).toEqual([5]);
+	});
+
+	it('takes a ticked profile on another site, and nothing a document does not print', async () => {
+		await set('other:g1', false);
+		expect(saved()[0].set).toEqual({ toggles: ['anonymous', 'hide:other:g1'] });
+
+		for (const key of ['other:n1', 'nationality', '']) {
+			await expect(set(key, false)).rejects.toThrow('Contact detail not found');
+		}
+		expect(saved()).toHaveLength(1);
+	});
+
+	it('refuses without a profile or an application', async () => {
+		find.applications.findFirst.mockResolvedValue(undefined);
+		await expect(set('email', false)).rejects.toThrow('Application not found');
+		mockGetProfile.mockResolvedValue(null);
+		await expect(set('email', false)).rejects.toThrow('Profile not found');
+		expect(updates).toEqual([]);
+	});
+
+	it('holds the versions before it reads one', async () => {
+		vi.mocked(holdVersions).mockImplementationOnce(async () => {
+			expect(state.inTransaction).toBe(true);
+			expect(find.profile_versions.findFirst).not.toHaveBeenCalled();
+		});
+		await set('email', false);
+		expect(holdVersions).toHaveBeenCalledWith(1, 'update');
+	});
+
+	it('creates the version on demand, and says that it did', async () => {
+		find.profile_versions.findFirst.mockResolvedValue(undefined);
+		returning.set(profile_versions, [{ id: 5 }]);
+		find.profile_versions.findMany.mockResolvedValue([own(null), base]);
+
+		expect(await set('email', false)).toMatchObject({ versionSlug: 'app-12', created: true });
+		expect(inserts.some((i) => i.table === profile_versions)).toBe(true);
+		expect(saved()[0].set).toEqual({ toggles: ['hide:email'] });
+	});
+
+	// They still show the detail, and the PDF links serve whatever is stored.
+	it('takes the stored PDFs down in the step that hides a detail, or hides nothing', async () => {
+		const pdfs = [{ slug: 'app-12', template: 'citrus', locale: 'nl' }];
+		mockStoredPdfs.mockResolvedValue(pdfs);
+		mockRemoveStored.mockImplementation(async () => {
+			expect(state.inTransaction).toBe(true);
+		});
+		expect(await set('email', false)).toMatchObject({ takenDown: pdfs });
+		expect(mockRemoveStored).toHaveBeenCalledExactlyOnceWith(1, ['app-12']);
+
+		mockRemoveStored.mockRejectedValue(new Error('database gone'));
+		await expect(set('email', false)).rejects.toThrow('database gone');
+	});
+
+	it('leaves them for a detail that is shown', async () => {
+		expect(await set('phone', true)).toMatchObject({ takenDown: [] });
+		expect(mockRemoveStored).not.toHaveBeenCalled();
 	});
 });
 

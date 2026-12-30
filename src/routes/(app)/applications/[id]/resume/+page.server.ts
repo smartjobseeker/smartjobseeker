@@ -301,7 +301,7 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 				wordingStatesFor(layoutData.selectedProfile.id, shownId)
 			])
 		: [[], []];
-	const document =
+	const shown =
 		shownSlug === null
 			? null
 			: await documentToEdit({
@@ -310,14 +310,16 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 					versionId: shownId,
 					templateSlug: application?.cv_template_sent ?? null,
 					lang: application?.cv_locale_sent ?? null,
-					items
+					items,
+					editable
 				});
 
 	return {
 		versions: usable
 			.filter((v) => v.application_id === null)
 			.map(({ slug, name }) => ({ slug, name })),
-		document,
+		document: shown?.document ?? null,
+		contacts: shown?.contacts ?? [],
 		items,
 		wordings,
 		tailored,

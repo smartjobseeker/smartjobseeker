@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Running sjs-browser as a Docker container, with this instance's address filled in.
-	import { DEVICE_KEY_PLACEHOLDER } from '#lib/devices/docker-install.ts';
+	import { DEVICE_KEY_PLACEHOLDER, SJS_BROWSER_IMAGE } from '#lib/devices/docker-install.ts';
 	import DockerInstallText from './DockerInstallText.svelte';
 	import type { DeviceSetup } from './device-setup.svelte';
 
@@ -54,7 +54,7 @@
 			{:else}
 				Every month or two, run
 				<code class="rounded bg-[var(--dash-bg)] px-1">
-					docker pull gitaarik036/sjs-browser:latest
+					docker pull {SJS_BROWSER_IMAGE}
 				</code>, remove the container and run the command above again, or tick the box above. The
 				volume keeps your sign-ins.
 			{/if}

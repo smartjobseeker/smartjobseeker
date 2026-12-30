@@ -183,6 +183,52 @@ describe.each([
 		expect(`${sent.within_type}:${sent.within_id}`).toBe(within);
 	});
 
+	test('shows and hides the contact details', async () => {
+		const gitlab = {
+			id: 'g1',
+			name: 'GitLab',
+			url: 'https://gitlab.com/alex',
+			documents: ['resume', 'cv']
+		};
+		const { container } = mount(template, {
+			document: {
+				profile: {
+					...profile,
+					email_address: 'alex@example.com',
+					phone_number: '+31 6 0000 0000',
+					other_profiles: [gitlab]
+				},
+				template,
+				type: 'resume',
+				versionId: null,
+				locale: 'en'
+			} as never,
+			contacts: [
+				{ key: 'email', label: 'Email', on: true },
+				{ key: 'phone', label: 'Phone', on: false },
+				{ key: 'website', label: 'Website', on: true },
+				{ key: 'other:g1', label: 'GitLab', on: true }
+			]
+		});
+		expect(button('Hide Email')?.hasAttribute('data-off')).toBe(false);
+		expect(button('Show Phone')?.hasAttribute('data-off')).toBe(true);
+		// The profile has none to print.
+		expect(button('Hide Website')).toBeNull();
+
+		await fireEvent.click(button('Hide GitLab')!);
+		await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce());
+		expect(posted(container, '?/setContact')).toEqual({
+			contact: 'other:g1',
+			doc_type: 'resume',
+			base_slug: 'backend',
+			on: '0'
+		});
+
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Show hidden items' }));
+		expect(screen.queryByText('+31 6 0000 0000')).toBeNull();
+		expect(button('Hide Email')).toBeTruthy();
+	});
+
 	test('takes off a word of this job, which is no skill to hide', async () => {
 		const { container } = mount(template);
 		await fireEvent.click(button('Hide Monitoring')!);

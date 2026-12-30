@@ -32,7 +32,7 @@
 			{#if diff.changed}
 				<div class="space-y-0.5">
 					{#if diff.current}
-						<div class="text-sm break-words text-[var(--dash-text-muted)] line-through">
+						<div class="text-sm break-words text-[var(--dash-text-secondary)] line-through">
 							{diff.current}
 						</div>
 					{/if}

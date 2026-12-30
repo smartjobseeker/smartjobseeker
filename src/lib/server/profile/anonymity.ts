@@ -25,6 +25,7 @@ import type { PortfolioTheme, PortfolioThemeConfig } from '#lib/portfolio-themes
 import { REMOTE_WITHOUT_PLACE_TOGGLE } from '#lib/work-mode.ts';
 import { versionChain } from '#lib/server/profile/skill-words.ts';
 import { asOtherProfiles } from '#lib/other-profiles.ts';
+import { chainToggles } from '#lib/resume-contact-fields.ts';
 
 interface ChainVersion {
 	id: number;
@@ -116,10 +117,9 @@ export async function versionAnonymity(profileId: number): Promise<Map<number, V
 /** What the documents of a version keep back, through itself or one it builds on. */
 function hiddenInChain(versions: ReadonlyArray<ChainVersion>, versionId: number): string[] {
 	const byId = new Map(versions.map((version) => [version.id, version]));
-	const toggles = versionChain(versions, versionId).flatMap((id) => {
-		const own = byId.get(id)?.toggles;
-		return Array.isArray(own) ? own.map(String) : [];
-	});
+	const toggles = chainToggles(
+		versionChain(versions, versionId).map((id) => byId.get(id)?.toggles)
+	);
 	const hidden = toggles.filter(
 		(toggle) => toggle.startsWith('hide:') || toggle === REMOTE_WITHOUT_PLACE_TOGGLE
 	);

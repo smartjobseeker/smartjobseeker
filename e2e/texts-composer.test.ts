@@ -177,13 +177,17 @@ describe('texts composer — deleting a turn', () => {
 		questionId = Number(b.page.url().split('/').pop());
 		expect(questionId).toBeGreaterThan(0);
 
-		for (const version of [V1, V2]) {
-			await b.page.getByRole('button', { name: 'Write my own' }).click();
-			await b.page.locator('[contenteditable="true"]').last().fill(version);
-			await b.page.getByRole('button', { name: /Save my version/i }).click();
-			await b.page.waitForLoadState('networkidle');
-			await b.page.waitForTimeout(400);
-		}
+		await b.page.getByRole('button', { name: 'Write my own' }).click();
+		await b.page.locator('[contenteditable="true"]').last().fill(V1);
+		await b.page.getByRole('button', { name: /Save my version/i }).click();
+
+		// From then on "Edit" on the version is the way to write one.
+		await b.page.getByRole('button', { name: 'Edit', exact: true }).click();
+		expect(await b.page.getByRole('button', { name: 'Write my own' }).count()).toBe(0);
+		await b.page.locator('[contenteditable="true"]').first().fill(V2);
+		await b.page.getByRole('button', { name: 'Save as version 2' }).click();
+		await b.page.waitForLoadState('networkidle');
+		await b.page.waitForTimeout(400);
 
 		expect(sql(`SELECT count(*) FROM question_versions WHERE question = ${questionId}`)).toBe('2');
 		expect(sql(`SELECT answer FROM application_questions WHERE id = ${questionId}`)).toBe(V2);

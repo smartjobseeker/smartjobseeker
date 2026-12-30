@@ -43,8 +43,8 @@
 					</span>
 					<span
 						class="rounded px-2 py-0.5 text-xs {isPartial
-							? 'border border-amber-500/30 bg-amber-500/15 text-amber-700'
-							: 'border border-emerald-500/30 bg-emerald-500/15 text-emerald-700'}"
+							? 'border border-[var(--dash-warning-border)] bg-[var(--dash-warning-light)] text-[var(--dash-warning)]'
+							: 'border border-[var(--dash-success)]/30 bg-[var(--dash-success-light)] text-[var(--dash-success)]'}"
 					>
 						{isPartial ? 'Partial' : 'Full'}
 					</span>
@@ -60,7 +60,7 @@
 							{#if section.name === 'Basics'}
 								<span
 									class="rounded border px-2 py-0.5 text-xs {(section.fields ?? 0) > 1
-										? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700'
+										? 'border-[var(--dash-success)]/30 bg-[var(--dash-success-light)] text-[var(--dash-success)]'
 										: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text-muted)]'}"
 								>
 									{section.name}: {section.fields}/{section.total} fields
@@ -69,7 +69,7 @@
 								<span
 									class="rounded border px-2 py-0.5 text-xs {section.present &&
 									(section.count ?? 0) > 0
-										? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700'
+										? 'border-[var(--dash-success)]/30 bg-[var(--dash-success-light)] text-[var(--dash-success)]'
 										: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text-muted)]'}"
 								>
 									{section.name}: {section.present ? section.count : 'absent'}

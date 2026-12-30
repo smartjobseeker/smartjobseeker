@@ -2,7 +2,7 @@
  * The applicant's own changes to an application's version.
  */
 import { and, eq } from 'drizzle-orm';
-import { dbDirect as db } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import {
 	applications,
 	profile_version_overrides,
@@ -26,6 +26,19 @@ import {
 	ownFieldText,
 	setVersionWording
 } from '#lib/server/profile/field-variants.ts';
+import {
+	chainToggles,
+	CONTACT_FIELDS,
+	otherContactFields,
+	withContact
+} from '#lib/resume-contact-fields.ts';
+import { holdVersions } from '#lib/server/profile/anonymity.ts';
+import {
+	removeStoredPdfs,
+	storedPdfs,
+	type StoredPdfs
+} from '#lib/server/profile/stored-version-pdfs.ts';
+import { versionChain } from '#lib/server/profile/skill-words.ts';
 import { provenanceFor } from '#lib/match-provenance.ts';
 import { type ProfileRow, text, asStringArray } from './shared';
 import { upsertTailoredVersion, defaultBaseSlug } from './store';
@@ -175,6 +188,75 @@ export async function setItemStateForApplication(opts: {
 	});
 
 	return { versionSlug, created: !existing };
+}
+
+/**
+ * Show or hide one contact detail on this application's version, creating that
+ * version if it does not exist yet, as a toggle does.
+ *
+ * Kept in the version's `toggles`, as on a general version
+ * (resume-contact-fields.ts), and not stamped on it: `date_updated` says when a
+ * run last decided this document.
+ *
+ * Hiding one takes down every PDF stored for the version in the same step, since
+ * they still show it. They come back as `takenDown`, for the caller to make again.
+ */
+export async function setContactForApplication(opts: {
+	profileId: number;
+	applicationId: number;
+	baseSlug: string;
+	key: string;
+	on: boolean;
+}): Promise<{ versionSlug: string; created: boolean; takenDown: StoredPdfs[] }> {
+	const { profileId, applicationId, baseSlug, key, on } = opts;
+	const profile = await getProfileByIdentifier(profileId);
+	if (!profile) throw new Error('Profile not found');
+	const known = [...CONTACT_FIELDS, ...otherContactFields(profile.other_profiles)];
+	if (!known.some((field) => field.key === key)) throw new Error('Contact detail not found');
+
+	const application = await db.query.applications.findFirst({
+		where: and(eq(applications.id, applicationId), eq(applications.profile_id, profileId)),
+		with: { job: { columns: { title: true, company: true } } }
+	});
+	if (!application) throw new Error('Application not found');
+
+	return inDirectTransaction(async () => {
+		// A PDF being stored waits for this, or sees it.
+		await holdVersions(profileId, 'update');
+		const existing = await db.query.profile_versions.findFirst({
+			where: and(
+				eq(profile_versions.profile_id, profileId),
+				eq(profile_versions.application_id, applicationId)
+			),
+			columns: { id: true, slug: true }
+		});
+		const versionId =
+			existing?.id ??
+			(await upsertTailoredVersion({
+				profileId,
+				applicationId,
+				baseSlug,
+				jobTitle: text(application.job?.title),
+				company: text(application.job?.company)
+			}));
+
+		const versions = await db.query.profile_versions.findMany({
+			where: eq(profile_versions.profile_id, profileId),
+			columns: { id: true, toggles: true },
+			with: { extension_links: { columns: { extended_id: true } } }
+		});
+		const togglesOf = (id: number) => versions.find((version) => version.id === id)?.toggles;
+		const inherited = chainToggles(versionChain(versions, versionId).slice(1).map(togglesOf));
+		await db
+			.update(profile_versions)
+			.set({ toggles: withContact(togglesOf(versionId), key, on, inherited) })
+			.where(eq(profile_versions.id, versionId));
+
+		const versionSlug = existing?.slug ?? tailoredSlugFor(applicationId);
+		const takenDown = on ? [] : await storedPdfs(profileId, [versionSlug]);
+		if (!on) await removeStoredPdfs(profileId, [versionSlug]);
+		return { versionSlug, created: !existing, takenDown };
+	});
 }
 
 /**

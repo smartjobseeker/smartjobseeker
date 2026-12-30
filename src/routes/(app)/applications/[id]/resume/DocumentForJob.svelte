@@ -29,6 +29,7 @@
 		document = null,
 		profileMovedOn,
 		items,
+		contacts = [],
 		wordings,
 		coverage,
 		creditedNotNamed,
@@ -144,10 +145,13 @@
 				{run}
 				{choice}
 				{app}
+				{versions}
+				{defaultBase}
 				{tailored}
 				{document}
 				{profileMovedOn}
 				{items}
+				{contacts}
 				{wordings}
 				{coverage}
 				{creditedNotNamed}
