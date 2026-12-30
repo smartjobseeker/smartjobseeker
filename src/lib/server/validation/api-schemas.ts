@@ -6,7 +6,12 @@ import { MAX_BELOW_ASK_TOLERANCE_PCT } from '#lib/salary/pay-fit.ts';
 import { MAX_CORPUS_PICKS_PER_DAY } from '#lib/server/job/match-preferences.ts';
 import { WORK_MODES } from '#lib/work-mode.ts';
 import { error as httpError } from '@sveltejs/kit';
-import { MAX_OTHER_PROFILES, MAX_PROFILE_NAME, profileUrl } from '#lib/other-profiles.ts';
+import {
+	MAX_OTHER_PROFILES,
+	MAX_PROFILE_NAME,
+	PROFILE_DOCUMENTS,
+	profileUrl
+} from '#lib/other-profiles.ts';
 
 const trimmedString = (maxLen = 255) => z.string().trim().max(maxLen);
 
@@ -184,7 +189,7 @@ export const techSkillUpdateSchema = z.object({
 /** A profile on a site of the applicant's choosing (lib/other-profiles.ts). */
 const otherProfileSchema = z.object({
 	id: z.string().max(32).optional(),
-	documents: z.boolean().optional(),
+	documents: z.array(z.enum(PROFILE_DOCUMENTS)).optional(),
 	name: z.string().trim().min(1).max(MAX_PROFILE_NAME),
 	url: z.string().transform((value, ctx) => {
 		const url = profileUrl(value);

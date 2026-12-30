@@ -3,8 +3,8 @@
  *
  * An address typed without https:// is saved under a name from its domain, a
  * half-typed one is held back without touching the ones that are saved, and
- * Undo puts a removed one back. Ticked for resumes it prints on the CV, until
- * the version hides it.
+ * Undo puts a removed one back. Put on the CV it prints there and not on the
+ * resume, until the version hides it.
  *
  * Puts the test user's own list back afterwards.
  *
@@ -20,13 +20,13 @@ const own = {
 	id: 'e2eown',
 	name: 'Stack Overflow',
 	url: 'https://stackoverflow.com/users/123456/e2e',
-	documents: false
+	documents: []
 };
 const added = {
 	id: expect.any(String),
 	name: 'Gitlab',
 	url: 'https://gitlab.com/e2e-probe',
-	documents: false
+	documents: ['cv']
 };
 
 const stored = () =>
@@ -94,7 +94,7 @@ describe('other profiles', () => {
 		await expect.poll(() => addresses.count()).toBe(2);
 	});
 
-	it('prints on the CV once ticked, and not on a version that hides it', async () => {
+	it('prints on the CV alone once put there, and not on a version that hides it', async () => {
 		const page = b.page;
 		sql(
 			`UPDATE profiles SET other_profiles = ${literal(JSON.stringify([own]))}::jsonb WHERE id = ${PROFILE_ID}`
@@ -104,19 +104,20 @@ describe('other profiles', () => {
 			 WHERE profile_id = ${PROFILE_ID} AND application_id IS NULL ORDER BY id LIMIT 1`
 		)[0];
 		const profileSlug = sql(`SELECT slug FROM profiles WHERE id = ${PROFILE_ID}`)[0][0];
-		const onCv = async () => {
-			await page.goto(`/p/${profileSlug}/cv?version=${slug}`);
+		const printed = async (document: 'cv' | 'resume') => {
+			await page.goto(`/p/${profileSlug}/${document}?version=${slug}`);
 			await page.waitForLoadState('networkidle');
 			return page.locator(`a[href="${own.url}"]`).count();
 		};
 		try {
-			expect(await onCv()).toBe(0);
+			expect(await printed('cv')).toBe(0);
 
 			await page.goto('/profile/edit');
 			await page.waitForLoadState('networkidle');
-			await page.getByLabel('Show on resumes and CVs').first().check();
-			await expect.poll(stored).toEqual([{ ...own, documents: true }]);
-			expect(await onCv()).toBe(1);
+			await page.getByLabel('Documents that show Stack Overflow').selectOption('cv');
+			await expect.poll(stored).toEqual([{ ...own, documents: ['cv'] }]);
+			expect(await printed('cv')).toBe(1);
+			expect(await printed('resume')).toBe(0);
 
 			await page.goto(`/profile/resume/${versionId}`);
 			await page.waitForLoadState('networkidle');
@@ -130,7 +131,7 @@ describe('other profiles', () => {
 			await expect
 				.poll(() => sql(`SELECT toggles FROM profile_versions WHERE id = ${versionId}`)[0][0])
 				.toContain('hide:other:e2eown');
-			expect(await onCv()).toBe(0);
+			expect(await printed('cv')).toBe(0);
 		} finally {
 			const value = toggles === 'null' ? 'NULL' : `${literal(toggles)}::json`;
 			sql(`UPDATE profile_versions SET toggles = ${value} WHERE id = ${versionId}`);

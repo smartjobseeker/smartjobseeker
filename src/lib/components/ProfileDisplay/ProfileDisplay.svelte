@@ -199,7 +199,7 @@
 		linkedin: showContact('linkedin', profile.linkedin_profile),
 		github: showContact('github', profile.github_profile)
 	});
-	const otherProfiles = $derived(printedOtherProfiles(profile.other_profiles, toggles));
+	const otherProfiles = $derived(printedOtherProfiles(profile.other_profiles, toggles, type));
 	const anyContact = $derived(
 		Object.values(contactVisible).some(Boolean) || otherProfiles.length > 0
 	);

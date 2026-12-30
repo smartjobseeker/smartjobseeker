@@ -5,7 +5,7 @@
 
 import type { ResumeData } from './types';
 import { liftWorkMode } from './work-mode-from-location';
-import { asOtherProfiles } from '#lib/other-profiles.ts';
+import { asOtherProfiles, NEW_PROFILE_DOCUMENTS } from '#lib/other-profiles.ts';
 
 /**
  * JSON Resume Schema interface (based on https://jsonresume.org/schema/)
@@ -110,7 +110,7 @@ export function mapJsonResumeToInternal(jsonResume: JsonResumeSchema): ResumeDat
 	const otherProfiles = asOtherProfiles(
 		jsonResume.basics.profiles
 			?.filter((p) => !['linkedin', 'github'].includes(p.network?.toLowerCase() ?? ''))
-			.map((p) => ({ name: p.network, url: p.url }))
+			.map((p) => ({ name: p.network, url: p.url, documents: NEW_PROFILE_DOCUMENTS }))
 	);
 
 	// Map to internal format

@@ -14,11 +14,14 @@
 	import {
 		MAX_OTHER_PROFILES,
 		MAX_PROFILE_NAME,
+		NEW_PROFILE_DOCUMENTS,
 		newProfileId,
 		profileHost,
 		profileUrl,
 		suggestedProfileName,
-		type OtherProfile
+		PROFILE_DOCUMENTS,
+		type OtherProfile,
+		type ProfileDocument
 	} from '#lib/other-profiles.ts';
 
 	interface Props {
@@ -32,7 +35,7 @@
 		id: string;
 		name: string;
 		url: string;
-		documents: boolean;
+		documents: ProfileDocument[];
 		/** The host whose icon shows: set on leaving the field, not per keystroke. */
 		host: string | null;
 		noIcon: boolean;
@@ -104,8 +107,15 @@
 		changed();
 	}
 
+	function showOn(row: Row, documents: ProfileDocument[]) {
+		row.documents = documents;
+		changed();
+	}
+
 	function add() {
-		rows.push(rowOf({ id: newProfileId(), name: '', url: '', documents: false }));
+		rows.push(
+			rowOf({ id: newProfileId(), name: '', url: '', documents: [...NEW_PROFILE_DOCUMENTS] })
+		);
 	}
 
 	function remove(row: Row) {
@@ -134,7 +144,7 @@
 						<FontAwesomeIcon icon={faGlobe} class="h-4 w-4 text-[var(--dash-text-muted)]" />
 					{/if}
 				</span>
-				<div class="grid min-w-0 flex-1 grid-cols-1 gap-2 md:grid-cols-[2fr_1fr]">
+				<div class="grid min-w-0 flex-1 grid-cols-1 gap-2 md:grid-cols-[2fr_1fr_11rem]">
 					<div>
 						<input
 							type="url"
@@ -165,17 +175,25 @@
 						placeholder={suggestedProfileName(row.url) || 'Name'}
 						class={inputClass}
 					/>
-					<label
-						class="flex cursor-pointer items-center gap-1.5 text-sm text-[var(--dash-text)] md:col-span-2"
+					<select
+						value={row.documents.length > 1 ? 'both' : (row.documents[0] ?? 'none')}
+						onchange={(e) => {
+							const picked = e.currentTarget.value;
+							showOn(
+								row,
+								PROFILE_DOCUMENTS.filter((d) => picked === 'both' || picked === d)
+							);
+						}}
+						aria-label="Documents that show {row.name.trim() || 'this profile'}"
+						class="{inputClass} {row.documents.length > 0
+							? 'text-[var(--dash-text)]'
+							: 'text-[var(--dash-text-muted)]'}"
 					>
-						<input
-							type="checkbox"
-							bind:checked={row.documents}
-							onchange={changed}
-							class="rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
-						/>
-						Show on resumes and CVs
-					</label>
+						<option value="none">Not on resume/CV</option>
+						<option value="both">Resume and CV</option>
+						<option value="resume">Resume only</option>
+						<option value="cv">CV only</option>
+					</select>
 				</div>
 				<button
 					type="button"

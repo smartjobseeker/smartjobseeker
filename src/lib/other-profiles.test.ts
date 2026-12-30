@@ -104,15 +104,14 @@ describe('the id an entry is known by', () => {
 	});
 });
 
-it('prints on documents only when that was asked for', () => {
+it('prints on the documents that were asked for, and on none without a choice', () => {
 	const documents = (value?: unknown) =>
 		asOtherProfiles([{ url: 'https://gitlab.com/alex', documents: value }])[0].documents;
-	expect([documents(), documents('yes'), documents(false), documents(true)]).toEqual([
-		false,
-		false,
-		false,
-		true
-	]);
+	expect([documents(), documents('cv'), documents(['letter'])]).toEqual([[], [], []]);
+	expect(documents(['cv'])).toEqual(['cv']);
+	expect(documents(['cv', 'resume', 'cv'])).toEqual(['resume', 'cv']);
+	// How it was stored at first: one yes or no for both.
+	expect([documents(false), documents(true)]).toEqual([[], ['resume', 'cv']]);
 });
 
 describe('importedOtherProfiles', () => {
@@ -143,8 +142,8 @@ describe('importedOtherProfiles', () => {
 
 it('comes back the same from the text a review shows', () => {
 	const list = asOtherProfiles([
-		{ name: 'Work: code', url: 'https://gitlab.com/alex' },
-		{ name: 'npm', url: 'https://www.npmjs.com/~alex' }
+		{ name: 'Work: code', url: 'https://gitlab.com/alex', documents: ['cv'] },
+		{ name: 'npm', url: 'https://www.npmjs.com/~alex', documents: ['cv'] }
 	]);
 	expect(parseOtherProfiles(formatOtherProfiles(list))).toEqual(list);
 	expect(formatOtherProfiles([])).toBeUndefined();

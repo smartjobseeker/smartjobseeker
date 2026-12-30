@@ -6,6 +6,16 @@
  * is the site's own (`/api/site-logo/<host>`).
  */
 
+export const PROFILE_DOCUMENTS = ['resume', 'cv'] as const;
+export type ProfileDocument = (typeof PROFILE_DOCUMENTS)[number];
+
+/**
+ * Where a newly added profile prints: the CV, which is the fuller document, as
+ * with references. One stored without a choice prints on neither: it was there
+ * before there was one, and must not turn up on a CV that is already public.
+ */
+export const NEW_PROFILE_DOCUMENTS: readonly ProfileDocument[] = ['cv'];
+
 export interface OtherProfile {
 	/**
 	 * Stays with the entry when its name or address changes: a resume version
@@ -14,8 +24,8 @@ export interface OtherProfile {
 	id: string;
 	name: string;
 	url: string;
-	/** Print it on resumes and CVs. Off unless the applicant ticks it. */
-	documents: boolean;
+	/** The documents that print it. */
+	documents: ProfileDocument[];
 }
 
 export const MAX_OTHER_PROFILES = 20;
@@ -90,6 +100,12 @@ export function newProfileId(): string {
 	return `n${Math.random().toString(36).slice(2, 12)}`;
 }
 
+/** A stored choice of documents. It was one yes or no at first: `true` is both. */
+function documentsOf(value: unknown): ProfileDocument[] {
+	if (value === true) return [...PROFILE_DOCUMENTS];
+	return Array.isArray(value) ? PROFILE_DOCUMENTS.filter((d) => value.includes(d)) : [];
+}
+
 /**
  * The usable entries of a stored, imported or posted list, each with an id no
  * other one has; anything else is dropped.
@@ -106,7 +122,7 @@ export function asOtherProfiles(value: unknown): OtherProfile[] {
 			let id = own;
 			for (let n = 2; ids.has(id); n++) id = `${own.slice(0, 28)}x${n}`;
 			ids.add(id);
-			return [{ id, name, url, documents: item.documents === true }];
+			return [{ id, name, url, documents: documentsOf(item.documents) }];
 		})
 		.slice(0, MAX_OTHER_PROFILES);
 }
@@ -172,7 +188,7 @@ export function parseOtherProfiles(value: unknown): OtherProfile[] {
 			.split('\n')
 			.map((line) => {
 				const match = /^(.*): (\S+)$/.exec(line.trim());
-				return match ? { name: match[1], url: match[2] } : null;
+				return match ? { name: match[1], url: match[2], documents: NEW_PROFILE_DOCUMENTS } : null;
 			})
 			.filter(Boolean)
 	);

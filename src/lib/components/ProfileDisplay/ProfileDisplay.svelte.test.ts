@@ -352,12 +352,12 @@ describe('ProfileDisplay — page breaks', () => {
 
 describe('ProfileDisplay — profiles on other sites', () => {
 	const others = [
-		{ id: 'a1', name: 'Code', url: 'https://gitlab.com/alex', documents: true },
-		{ id: 'b1', name: 'npm', url: 'https://www.npmjs.com/~alex', documents: false },
-		{ id: 'c1', name: 'Blog', url: 'https://alex.example.com', documents: true }
+		{ id: 'a1', name: 'Code', url: 'https://gitlab.com/alex', documents: ['cv'] },
+		{ id: 'b1', name: 'npm', url: 'https://www.npmjs.com/~alex', documents: ['resume'] },
+		{ id: 'c1', name: 'Blog', url: 'https://alex.example.com', documents: ['cv'] }
 	];
 
-	test('prints the ticked ones its version does not hide, by name', () => {
+	test('prints the ones on this document its version does not hide, by name', () => {
 		render(ProfileDisplay, {
 			props: {
 				type: 'cv',

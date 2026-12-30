@@ -310,7 +310,7 @@ function documentRows(
 	for (const [key, columns] of Object.entries(CONTACT_COLUMNS)) {
 		if (isContactHidden(key, toggles)) for (const column of columns) page[column] = null;
 	}
-	page.other_profiles = printedOtherProfiles(page.other_profiles, toggles);
+	page.other_profiles = printedOtherProfiles(page.other_profiles, toggles, document);
 	if (!toggles.includes('nationality')) page.nationality = null;
 }
 

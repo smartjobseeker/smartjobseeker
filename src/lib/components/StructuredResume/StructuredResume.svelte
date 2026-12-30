@@ -229,7 +229,7 @@
 				text: contactText('linkedin', profile.linkedin_profile)
 			},
 			{ icon: 'github', key: 'github', text: contactText('github', profile.github_profile) },
-			...printedOtherProfiles(profile.other_profiles, toggles).map(({ id, url }) => ({
+			...printedOtherProfiles(profile.other_profiles, toggles, type).map(({ id, url }) => ({
 				icon: 'link',
 				key: `other:${id}`,
 				text: url

@@ -27,6 +27,7 @@
  * fields as well, one each, under `other:<id>`. They are the profile's, not
  * this registry's, and one prints only once the applicant ticked it there.
  */
+import { normalizeTemplateType } from './profile-visibility.ts';
 import { asOtherProfiles, type OtherProfile } from './other-profiles.ts';
 
 export interface ContactFieldDef {
@@ -53,18 +54,31 @@ export function isContactHidden(key: string, toggles: string[] | unknown): boole
 /** The contact key of a profile on another site. */
 export const otherContactKey = (id: string): string => `other:${id}`;
 
-/** The other profiles a document prints: ticked by the applicant, not hidden by its version. */
-export function printedOtherProfiles(stored: unknown, toggles: string[] | unknown): OtherProfile[] {
+/**
+ * The other profiles a document prints: the ones the applicant put on that kind
+ * of document (`type`), not hidden by its version.
+ */
+export function printedOtherProfiles(
+	stored: unknown,
+	toggles: string[] | unknown,
+	type: string | null | undefined
+): OtherProfile[] {
+	const document = normalizeTemplateType(type);
 	return asOtherProfiles(stored).filter(
-		({ id, documents }) => documents && !isContactHidden(otherContactKey(id), toggles)
+		({ id, documents }) =>
+			documents.some((d) => d === document) && !isContactHidden(otherContactKey(id), toggles)
 	);
 }
 
 /** The other profiles a version can hide: the ones the applicant ticked for documents. */
 export function otherContactFields(stored: unknown): ContactFieldDef[] {
 	return asOtherProfiles(stored)
-		.filter(({ documents }) => documents)
-		.map(({ id, name }) => ({ key: otherContactKey(id), label: name }));
+		.filter(({ documents }) => documents.length > 0)
+		.map(({ id, name, documents }) => ({
+			key: otherContactKey(id),
+			label:
+				documents.length > 1 ? name : `${name} (${documents[0] === 'cv' ? 'CV' : 'resume'} only)`
+		}));
 }
 
 /**

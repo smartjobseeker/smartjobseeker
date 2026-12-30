@@ -6,19 +6,31 @@ import {
 	printedOtherProfiles
 } from './resume-contact-fields';
 
-const gitlab = { id: 'g1', name: 'GitLab', url: 'https://gitlab.com/alex', documents: true };
-const npm = { id: 'n1', name: 'npm', url: 'https://www.npmjs.com/~alex', documents: false };
+const gitlab = {
+	id: 'g1',
+	name: 'GitLab',
+	url: 'https://gitlab.com/alex',
+	documents: ['resume', 'cv']
+};
+const blog = { id: 'b1', name: 'Blog', url: 'https://alex.example.com', documents: ['cv'] };
+const npm = { id: 'n1', name: 'npm', url: 'https://www.npmjs.com/~alex', documents: [] };
 const standard = CONTACT_FIELDS.map((f) => f.key);
 
 describe('the profiles on other sites a document prints', () => {
-	it('are the ticked ones its version does not hide', () => {
-		expect(printedOtherProfiles([gitlab, npm], [])).toEqual([gitlab]);
-		expect(printedOtherProfiles([gitlab, npm], ['hide:other:g1'])).toEqual([]);
-		expect(printedOtherProfiles(null, [])).toEqual([]);
+	it('are the ones on that kind of document, which its version does not hide', () => {
+		const all = [gitlab, npm, blog];
+		expect(printedOtherProfiles(all, [], 'cv')).toEqual([gitlab, blog]);
+		expect(printedOtherProfiles(all, [], 'resume')).toEqual([gitlab]);
+		expect(printedOtherProfiles(all, [], undefined)).toEqual([gitlab]);
+		expect(printedOtherProfiles(all, ['hide:other:g1'], 'cv')).toEqual([blog]);
+		expect(printedOtherProfiles(null, [], 'cv')).toEqual([]);
 	});
 
-	it('are the ones a version offers to hide, under the names the applicant gave', () => {
-		expect(otherContactFields([gitlab, npm])).toEqual([{ key: 'other:g1', label: 'GitLab' }]);
+	it('are the ones a version offers to hide, saying so when only one document has it', () => {
+		expect(otherContactFields([gitlab, npm, blog])).toEqual([
+			{ key: 'other:g1', label: 'GitLab' },
+			{ key: 'other:b1', label: 'Blog (CV only)' }
+		]);
 	});
 });
 

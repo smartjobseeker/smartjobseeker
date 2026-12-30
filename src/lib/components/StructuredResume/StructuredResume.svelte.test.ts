@@ -485,12 +485,12 @@ describe('StructuredResume — the entries the PDF export keeps whole', () => {
 
 describe('StructuredResume — profiles on other sites', () => {
 	const others = [
-		{ id: 'a1', name: 'Code', url: 'https://gitlab.com/alex', documents: true },
-		{ id: 'b1', name: 'npm', url: 'https://www.npmjs.com/~alex', documents: false },
-		{ id: 'c1', name: 'Blog', url: 'https://alex.example.com', documents: true }
+		{ id: 'a1', name: 'Code', url: 'https://gitlab.com/alex', documents: ['resume'] },
+		{ id: 'b1', name: 'npm', url: 'https://www.npmjs.com/~alex', documents: ['cv'] },
+		{ id: 'c1', name: 'Blog', url: 'https://alex.example.com', documents: ['resume', 'cv'] }
 	];
 
-	test('prints every ticked one in the contact block', () => {
+	test('prints every one on this document in the contact block', () => {
 		render(StructuredResume, {
 			props: { config: {}, profile: { ...profile([]), other_profiles: others } }
 		});
