@@ -585,7 +585,6 @@
 									id={skill.id ?? 0}
 									field="name"
 									label="Name"
-									staged={!live}
 									onrestore={(v) => (skills[index].name = v)}
 								/>
 							</div>

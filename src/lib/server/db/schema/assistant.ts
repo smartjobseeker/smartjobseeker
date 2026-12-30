@@ -446,14 +446,7 @@ export const capability_edits = pgTable(
 		 * `profile/change-log.ts`).
 		 */
 		target: jsonb()
-			.$type<{
-				id: number;
-				label: string;
-				match?: string;
-				path?: string;
-				restored?: boolean;
-				saved?: boolean;
-			}>()
+			.$type<{ id: number; label: string; match?: string; path?: string; restored?: boolean }>()
 			.notNull(),
 		/** What was written. */
 		fields: jsonb().$type<Record<string, unknown>>().notNull(),

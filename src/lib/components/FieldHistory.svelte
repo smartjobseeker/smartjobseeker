@@ -9,9 +9,6 @@
 	this list whatever its age. Then `onrestore` puts the old text in the field as
 	if it were typed, and the field's own save does the rest.
 
-	In a form with a Save button, pass `staged`: restoring only fills the field,
-	and Save or Cancel decides, as for anything typed there.
-
 	After a save, the page says so with `fieldHistory.saved(entity, id)`, which is
 	what makes the clock appear on a field's first change.
 -->
@@ -29,12 +26,10 @@
 		field: string;
 		/** The field's name on the page. */
 		label?: string;
-		/** The field is saved by a button and not as you type. */
-		staged?: boolean;
 		onrestore: (value: string) => void;
 	}
 
-	let { entity, id, field, label = 'this field', staged = false, onrestore }: Props = $props();
+	let { entity, id, field, label = 'this field', onrestore }: Props = $props();
 
 	$effect(() => {
 		if (id > 0) void fieldHistory.load(entity, id);
@@ -83,7 +78,7 @@
 	async function restore(version: FieldVersion) {
 		error = '';
 		try {
-			if (!staged) await fieldHistory.keepBeforeRestore(entity, id, field, version.value);
+			await fieldHistory.keepBeforeRestore(entity, id, field, version.value);
 			onrestore(version.value);
 			open = false;
 		} catch (e) {

@@ -415,7 +415,7 @@
 				entity="tech_skill_category"
 				id={catId}
 				field="name"
-				history={{ entity: 'skill_category', staged: !live }}
+				history={{ entity: 'skill_category' }}
 				bind:value={category.name}
 				placeholder="Category name"
 				onblur={() => saves.flush(category)}
@@ -441,7 +441,6 @@
 					id={catId}
 					field="note"
 					label="Note"
-					staged={!live}
 					onrestore={(v) => (category.note = v)}
 				/>
 			</div>

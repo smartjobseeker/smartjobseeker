@@ -63,6 +63,14 @@
 		</p>
 	</div>
 
+	<!-- Texts of the site alone, so their page has no tab under Profile Data. -->
+	<p class="mb-6 text-sm text-[var(--dash-text-secondary)]">
+		Two short lists are only for this site: your highlights, and the services you offer.
+		<a href={resolve('/(app)/profile/highlights')} class="text-[var(--dash-primary)] underline">
+			Edit highlights and services
+		</a>
+	</p>
+
 	<!-- Private link: the other way out, and it belongs where links live. -->
 	<p class="mb-6 text-sm text-[var(--dash-text-secondary)]">
 		Want to show it to one person instead of the world? Mint a

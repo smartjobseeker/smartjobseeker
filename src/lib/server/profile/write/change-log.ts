@@ -18,7 +18,7 @@ import type { ProfileActor } from './types';
 export async function logChange(
 	actor: ProfileActor,
 	action: string,
-	target: { id: number; label: string; saved?: boolean },
+	target: { id: number; label: string },
 	fields: Record<string, unknown>,
 	previous: Record<string, unknown>
 ): Promise<void> {

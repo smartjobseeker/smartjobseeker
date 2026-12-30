@@ -168,43 +168,43 @@ describe('field history', () => {
 		}
 	}, 90000);
 
-	it('fills a form that has a Save button, and leaves saving to that', async () => {
+	it('has a clock on a highlight, which saves as you type', async () => {
 		const page = b.page;
+		const original = 'History probe: maps of harbours';
 		const [[id]] = sql(
-			`INSERT INTO highlights (profile_id, text) VALUES (12, 'History probe: maps of harbours') RETURNING id`
+			`INSERT INTO highlights (profile_id, text) VALUES (12, '${original}') RETURNING id`
 		);
 		const stored = () => sql(`SELECT text FROM highlights WHERE id = ${id}`)[0][0];
-		const original = stored();
 
 		try {
-			await page.goto('/profile/highlights');
+			// The one way there: it has no tab.
+			await page.goto('/profile/portfolio');
 			await page.waitForLoadState('networkidle');
+			if (process.env.SJS_E2E_SHOT) await page.screenshot({ path: process.env.SJS_E2E_SHOT });
+			await page.getByRole('link', { name: 'Edit highlights and services' }).click();
+			await page.waitForURL('**/profile/highlights');
+			await page.waitForLoadState('networkidle');
+			await page
+				.getByText(original, { exact: true })
+				.locator('xpath=ancestor::div[.//button[@aria-label="Edit"]][1]')
+				.getByRole('button', { name: 'Edit' })
+				.click();
 			const text = page.locator(`#edit-text-${id}`);
-			const save = page.getByRole('button', { name: 'Save', exact: true });
-			const edit = () =>
-				page
-					.getByText(stored(), { exact: true })
-					.locator('xpath=ancestor::div[.//button[@aria-label="Edit"]][1]')
-					.getByRole('button', { name: 'Edit' })
-					.click();
+			await text.click();
+			await text.fill('zz');
+			await expect.poll(stored, { timeout: 10000 }).toBe('zz');
 
-			await edit();
-			await text.fill('History probe: boats');
-			await save.click();
-			await expect.poll(stored, { timeout: 10000 }).toBe('History probe: boats');
-			await text.waitFor({ state: 'detached' });
-
-			await edit();
+			if (process.env.SJS_E2E_SHOT) {
+				await page.screenshot({ path: process.env.SJS_E2E_SHOT.replace('.png', '-edit.png') });
+			}
 			await page.getByRole('button', { name: 'Older versions of Text' }).click();
 			await page
 				.getByRole('dialog', { name: 'Older versions of Text' })
 				.getByRole('button', { name: 'Restore' })
 				.click();
-			expect(await text.inputValue()).toBe(original);
-			await page.waitForTimeout(1500);
-			expect(stored()).toBe('History probe: boats');
-			await save.click();
 			await expect.poll(stored, { timeout: 10000 }).toBe(original);
+			await page.getByRole('button', { name: 'Done' }).click();
+			await page.getByText(original, { exact: true }).waitFor();
 		} finally {
 			sql(`DELETE FROM highlights WHERE id = ${id}`);
 			sql(

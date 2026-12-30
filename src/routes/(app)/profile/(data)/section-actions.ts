@@ -28,7 +28,6 @@ import {
 	reorderRows,
 	resetRowOrder,
 	resourceFor,
-	updateRow,
 	type ProfileActor,
 	type WriteRefusal
 } from '#lib/server/profile/write.ts';
@@ -90,7 +89,7 @@ export interface SectionActionOptions {
 	/** Where a successful create sends the browser; omit to stay on the list. */
 	createdPath?: (id: number) => string;
 	/** The actions this section exposes. */
-	include: ReadonlyArray<'create' | 'update' | 'delete' | 'reorder' | 'resetOrder'>;
+	include: ReadonlyArray<'create' | 'delete' | 'reorder' | 'resetOrder'>;
 }
 
 export function sectionActions(
@@ -115,28 +114,6 @@ export function sectionActions(
 			// certificate's skills are posted once there is a certificate to hang
 			// them from.
 			return { success: true, id: result.id };
-		};
-	}
-
-	if (wanted.has('update')) {
-		actions.update = async ({ request, locals, cookies }: ActionEvent) => {
-			const resolved = await resolveActor(locals, cookies);
-			if ('failure' in resolved) return resolved.failure;
-
-			const formData = await request.formData();
-			const id = parseId(formData);
-			if (id === null) return fail(400, { error: `Invalid ${label} ID` });
-
-			const result = await updateRow(
-				resource,
-				resolved.actor,
-				id,
-				fieldsFromForm(resource, formData),
-				{ saved: true }
-			);
-			if (!result.ok) return failWrite(result.reason, result.error);
-
-			return { success: true };
 		};
 	}
 

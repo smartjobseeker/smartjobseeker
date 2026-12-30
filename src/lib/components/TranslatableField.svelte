@@ -98,11 +98,10 @@
 		wordings?: boolean;
 		/**
 		 * Offer the field's older versions (FieldHistory.svelte). For a page that
-		 * saves as you type; it reports its saves to `fieldHistory`. `staged` is for
-		 * a form with a Save button, and `entity` for a section whose translations
-		 * are stored under another name than its history.
+		 * saves as you type; it reports its saves to `fieldHistory`. `entity` is for
+		 * a section whose translations are stored under another name than its history.
 		 */
-		history?: boolean | { entity?: string; staged?: boolean };
+		history?: boolean | { entity: string };
 		/** Shown under the field's own text only: it is about that text. */
 		children?: Snippet;
 	}
