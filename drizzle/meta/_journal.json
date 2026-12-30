@@ -1247,6 +1247,13 @@
       "when": 1798637642031,
       "tag": "0177_flowery_gauntlet",
       "breakpoints": true
+    },
+    {
+      "idx": 178,
+      "version": "7",
+      "when": 1798673186158,
+      "tag": "0178_digest_minimum_for_total_score",
+      "breakpoints": true
     }
   ]
 }
