@@ -116,6 +116,12 @@ const JOB_PRUNE_BATCHES_PER_PASS = 10;
 // is on: the adopted retention policy does not cover them yet.
 const JOB_RETENTION_FEED = process.env.SJS_JOB_RETENTION_FEED === 'on';
 
+// The applicant's own edits in the change log. 0 disables.
+const FIELD_HISTORY_RETENTION_DAYS = parseInt(
+	process.env.SJS_FIELD_HISTORY_RETENTION_DAYS || String(FIELD_HISTORY_DAYS),
+	10
+);
+
 // Reap expired/revoked demo links hourly: cut off access (logout, unshare
 // devices, de-approve) so a demo can't outlive its link. Idempotent.
 export async function startDemoCleanup(rt: WorkerRuntime): Promise<void> {
@@ -445,16 +451,20 @@ export async function startFailedCvUploadPrune(rt: WorkerRuntime): Promise<void>
 
 /** The applicant's own edits, past the window and not among a field's last versions. */
 export async function startFieldHistoryPrune(rt: WorkerRuntime): Promise<void> {
+	if (FIELD_HISTORY_RETENTION_DAYS <= 0) {
+		console.log('🧹 [Field history] Retention disabled (SJS_FIELD_HISTORY_RETENTION_DAYS=0)');
+		return;
+	}
 	await rt.periodicJobs.start({
 		name: 'Field history prune',
 		intervalMs: 24 * 60 * 60 * 1000,
 		runAtStart: true,
 		run: async (failed) => {
 			try {
-				const deleted = await pruneFieldHistory();
+				const deleted = await pruneFieldHistory(FIELD_HISTORY_RETENTION_DAYS);
 				if (deleted > 0) {
 					console.log(
-						`🧹 [Field history] Deleted ${deleted} edit(s) older than ${FIELD_HISTORY_DAYS} days`
+						`🧹 [Field history] Deleted ${deleted} edit(s) older than ${FIELD_HISTORY_RETENTION_DAYS} days`
 					);
 				}
 			} catch (e) {

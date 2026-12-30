@@ -303,9 +303,22 @@ function editedEntity(action: string): HistoryEntity | null {
 	return isHistoryEntity(entity) ? entity : null;
 }
 
+/** Whether a row is an edit that replaced a text. */
+function replacedText(row: PrunableRow): boolean {
+	const entity = editedEntity(row.capability);
+	return (
+		entity !== null &&
+		historyFields(entity).some((field) => valueOf(row.previous, entity, field) !== undefined)
+	);
+}
+
 /**
- * The rows of one profile that can go: the applicant's own, past the cutoff, and
- * holding none of the newest versions of any field. `rows` is oldest first.
+ * The rows of one profile that can go: the applicant's own edits of a text, past
+ * the cutoff, and holding none of the newest versions of any field. `rows` is
+ * oldest first.
+ *
+ * Every other change stays. The row of a deletion holds the only copy of what
+ * was deleted.
  *
  * An edit of something deleted that long ago keeps nothing, since there is no
  * field left to restore it in. Agents' rows always stay: approvals and answers
@@ -340,7 +353,10 @@ export function prunableEdits(rows: PrunableRow[], cutoff: Date): number[] {
 	return rows
 		.filter(
 			(row) =>
-				row.source === 'ui' && (row.date_updated ?? row.date_created) < cutoff && !kept.has(row.id)
+				row.source === 'ui' &&
+				(row.date_updated ?? row.date_created) < cutoff &&
+				!kept.has(row.id) &&
+				replacedText(row)
 		)
 		.map((row) => row.id);
 }
