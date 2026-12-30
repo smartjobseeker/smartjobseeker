@@ -72,6 +72,6 @@ describe('dockerInstallText', () => {
 	test('the run command continues on every line but the last, which is the image', () => {
 		const lines = dockerInstallText('run', { ...install, env: {} }).split('\n');
 		expect(lines.slice(0, -1).every((line) => line.endsWith(' \\'))).toBe(true);
-		expect(lines.at(-1)?.trim()).toBe('gitaarik036/sjs-browser:latest');
+		expect(lines.at(-1)?.trim()).toBe('ghcr.io/smartjobseeker/sjs-browser:latest');
 	});
 });
