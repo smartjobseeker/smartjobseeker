@@ -315,4 +315,38 @@ describe('field history', () => {
 			);
 		}
 	}, 90000);
+
+	it('has a clock on the links of Basic Info', async () => {
+		const page = b.page;
+		const original = 'https://github.com/history-probe';
+		const [[before]] = sql(
+			`SELECT json_build_object('github', github_profile) FROM profiles WHERE id = 12`
+		);
+		const [[lastEdit]] = sql(`SELECT coalesce(max(id), 0) FROM capability_edits`);
+		sql(`UPDATE profiles SET github_profile = ${literal(original)} WHERE id = 12`);
+		const stored = () => sql(`SELECT github_profile FROM profiles WHERE id = 12`)[0][0];
+
+		try {
+			await page.goto('/profile/edit');
+			await page.waitForLoadState('networkidle');
+			const github = page.locator('#github_profile');
+			await github.click();
+			await github.fill('https://github.com/zz');
+			await expect.poll(stored, { timeout: 10000 }).toBe('https://github.com/zz');
+
+			await page.getByRole('button', { name: 'Older versions of GitHub' }).click();
+			const list = page.getByRole('dialog', { name: 'Older versions of GitHub' });
+			await list.getByText(original).waitFor();
+			if (process.env.SJS_E2E_SHOT) await page.screenshot({ path: process.env.SJS_E2E_SHOT });
+			await list.getByRole('button', { name: 'Restore' }).first().click();
+			await expect.poll(stored, { timeout: 10000 }).toBe(original);
+			expect(await github.inputValue()).toBe(original);
+		} finally {
+			sql(`UPDATE profiles SET github_profile = ${literal(before)}::json->>'github' WHERE id = 12`);
+			sql(
+				`DELETE FROM capability_edits WHERE profile_id = 12 AND id > ${lastEdit}
+				 AND previous ? 'github_profile'`
+			);
+		}
+	}, 90000);
 });

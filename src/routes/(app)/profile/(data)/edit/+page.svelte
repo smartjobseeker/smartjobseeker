@@ -16,11 +16,13 @@
 	import MediaUpload from '#lib/components/MediaUpload.svelte';
 	import { autoSaveField, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
+	import FieldHistory from '#lib/components/FieldHistory.svelte';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import CountrySelect from '../../../jobs/components/CountrySelect.svelte';
 	import PlacePicker from '#lib/components/PlacePicker.svelte';
 	import type { Place } from '#lib/data/places.ts';
 	import { getProfilePhotoUrl } from '#lib/utils/profile-photo-url.ts';
+	import { fieldHistory } from '#lib/stores/field-history.svelte.ts';
 	import { asOtherProfiles, type OtherProfile } from '#lib/other-profiles.ts';
 	import { patchProfile, saveProfileFields, textsOf } from '../profile-card.ts';
 	import OtherProfiles from './OtherProfiles.svelte';
@@ -70,6 +72,8 @@
 	const saveSection = (fields: Record<string, string>, prev: Record<string, string>) =>
 		saveProfileFields(profile.id, fields, prev);
 
+	const saved = () => fieldHistory.saved('profile', profile.id);
+
 	// Enable a card's auto-save only once the user actually interacts with it.
 	// A dev full-reload or browser autofill can repopulate the bound inputs with
 	// no keystroke behind them; without this the debounced save would persist
@@ -85,6 +89,7 @@
 		follow: () => textsOf(PERSONAL, data.profile),
 		save: saveSection,
 		onSaved: (v) => {
+			saved();
 			name = v.name;
 		},
 		equal: recordsEqual,
@@ -98,6 +103,7 @@
 		follow: () => textsOf(CONTACT, data.profile),
 		save: saveSection,
 		onSaved: (v) => {
+			saved();
 			email_address = v.email_address;
 			phone_number = v.phone_number;
 			location = v.location;
@@ -152,6 +158,7 @@
 		follow: () => textsOf(SOCIAL, data.profile),
 		save: saveSection,
 		onSaved: (v) => {
+			saved();
 			linkedin_profile = v.linkedin_profile;
 			github_profile = v.github_profile;
 		},
@@ -193,10 +200,19 @@
 		</h2>
 
 		<div class="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-4">
-			<div use:armOn={personalInfoField.arm}>
-				<label for="name" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					Full Name <span class="text-[var(--dash-error)]">*</span>
-				</label>
+			<div class="group/field" use:armOn={personalInfoField.arm}>
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="name" class="block text-sm font-medium text-[var(--dash-text)]">
+						Full Name <span class="text-[var(--dash-error)]">*</span>
+					</label>
+					<FieldHistory
+						entity="profile"
+						id={profile.id}
+						field="name"
+						label="Full Name"
+						onrestore={(v) => (name = v)}
+					/>
+				</div>
 				<input
 					type="text"
 					id="name"
@@ -236,14 +252,23 @@
 				placeField.arm();
 			}}
 		>
-			<div>
-				<label for="email_address" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					<FontAwesomeIcon
-						icon={faEnvelope}
-						class="mr-1 h-4 w-4 text-[var(--dash-text-secondary)]"
+			<div class="group/field">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="email_address" class="block text-sm font-medium text-[var(--dash-text)]">
+						<FontAwesomeIcon
+							icon={faEnvelope}
+							class="mr-1 h-4 w-4 text-[var(--dash-text-secondary)]"
+						/>
+						Email Address
+					</label>
+					<FieldHistory
+						entity="profile"
+						id={profile.id}
+						field="email_address"
+						label="Email Address"
+						onrestore={(v) => (email_address = v)}
 					/>
-					Email Address
-				</label>
+				</div>
 				<input
 					type="email"
 					id="email_address"
@@ -254,11 +279,23 @@
 				/>
 			</div>
 
-			<div>
-				<label for="phone_number" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					<FontAwesomeIcon icon={faPhone} class="mr-1 h-4 w-4 text-[var(--dash-text-secondary)]" />
-					Phone Number
-				</label>
+			<div class="group/field">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="phone_number" class="block text-sm font-medium text-[var(--dash-text)]">
+						<FontAwesomeIcon
+							icon={faPhone}
+							class="mr-1 h-4 w-4 text-[var(--dash-text-secondary)]"
+						/>
+						Phone Number
+					</label>
+					<FieldHistory
+						entity="profile"
+						id={profile.id}
+						field="phone_number"
+						label="Phone Number"
+						onrestore={(v) => (phone_number = v)}
+					/>
+				</div>
 				<input
 					type="tel"
 					id="phone_number"
@@ -274,6 +311,7 @@
 					entity="profile"
 					id={profile.id}
 					field="location"
+					history
 					autocomplete="off"
 					label="Location"
 					bind:value={location}
@@ -299,19 +337,28 @@
 					What job matching reads. Picking one fills Location and Country; your resume prints
 					Location, so you can still word it your own way.
 				</p>
-				{#if placeField.status !== 'idle'}
+				{#if placeField.status !== 'idle' || placeField.canUndo}
 					<div class="mt-1"><AutoSaveIndicator field={placeField} /></div>
 				{/if}
 			</div>
 
-			<div>
-				<label for="location_url" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					<FontAwesomeIcon
-						icon={faMapMarkerAlt}
-						class="mr-1 h-4 w-4 text-[var(--dash-text-secondary)]"
+			<div class="group/field">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="location_url" class="block text-sm font-medium text-[var(--dash-text)]">
+						<FontAwesomeIcon
+							icon={faMapMarkerAlt}
+							class="mr-1 h-4 w-4 text-[var(--dash-text-secondary)]"
+						/>
+						Location URL
+					</label>
+					<FieldHistory
+						entity="profile"
+						id={profile.id}
+						field="location_url"
+						label="Location URL"
+						onrestore={(v) => (location_url = v)}
 					/>
-					Location URL
-				</label>
+				</div>
 				<input
 					type="url"
 					id="location_url"
@@ -325,17 +372,23 @@
 				</p>
 			</div>
 
-			<div>
-				<label
-					for="location_timezone"
-					class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-				>
-					<FontAwesomeIcon
-						icon={faMapMarkerAlt}
-						class="mr-1 h-4 w-4 text-[var(--dash-text-secondary)]"
+			<div class="group/field">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="location_timezone" class="block text-sm font-medium text-[var(--dash-text)]">
+						<FontAwesomeIcon
+							icon={faMapMarkerAlt}
+							class="mr-1 h-4 w-4 text-[var(--dash-text-secondary)]"
+						/>
+						Timezone
+					</label>
+					<FieldHistory
+						entity="profile"
+						id={profile.id}
+						field="location_timezone"
+						label="Timezone"
+						onrestore={(v) => (location_timezone = v)}
 					/>
-					Timezone
-				</label>
+				</div>
 				<input
 					type="text"
 					id="location_timezone"
@@ -361,14 +414,23 @@
 				/>
 			</div>
 
-			<div>
-				<label
-					for="personal_website"
-					class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-				>
-					<FontAwesomeIcon icon={faGlobe} class="mr-1 h-4 w-4 text-[var(--dash-text-secondary)]" />
-					Personal Website
-				</label>
+			<div class="group/field">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="personal_website" class="block text-sm font-medium text-[var(--dash-text)]">
+						<FontAwesomeIcon
+							icon={faGlobe}
+							class="mr-1 h-4 w-4 text-[var(--dash-text-secondary)]"
+						/>
+						Personal Website
+					</label>
+					<FieldHistory
+						entity="profile"
+						id={profile.id}
+						field="personal_website"
+						label="Personal Website"
+						onrestore={(v) => (personal_website = v)}
+					/>
+				</div>
 				<input
 					type="url"
 					id="personal_website"
@@ -393,14 +455,20 @@
 		</h2>
 
 		<div class="grid grid-cols-1 gap-4 md:grid-cols-2" use:armOn={socialField.arm}>
-			<div>
-				<label
-					for="linkedin_profile"
-					class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-				>
-					<FontAwesomeIcon icon={faLinkedin} class="mr-1 h-4 w-4 text-[#0A66C2]" />
-					LinkedIn
-				</label>
+			<div class="group/field">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="linkedin_profile" class="block text-sm font-medium text-[var(--dash-text)]">
+						<FontAwesomeIcon icon={faLinkedin} class="mr-1 h-4 w-4 text-[#0A66C2]" />
+						LinkedIn
+					</label>
+					<FieldHistory
+						entity="profile"
+						id={profile.id}
+						field="linkedin_profile"
+						label="LinkedIn"
+						onrestore={(v) => (linkedin_profile = v)}
+					/>
+				</div>
 				<input
 					type="url"
 					id="linkedin_profile"
@@ -411,11 +479,20 @@
 				/>
 			</div>
 
-			<div>
-				<label for="github_profile" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					<FontAwesomeIcon icon={faGithub} class="mr-1 h-4 w-4 text-[var(--dash-text)]" />
-					GitHub
-				</label>
+			<div class="group/field">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="github_profile" class="block text-sm font-medium text-[var(--dash-text)]">
+						<FontAwesomeIcon icon={faGithub} class="mr-1 h-4 w-4 text-[var(--dash-text)]" />
+						GitHub
+					</label>
+					<FieldHistory
+						entity="profile"
+						id={profile.id}
+						field="github_profile"
+						label="GitHub"
+						onrestore={(v) => (github_profile = v)}
+					/>
+				</div>
 				<input
 					type="url"
 					id="github_profile"
