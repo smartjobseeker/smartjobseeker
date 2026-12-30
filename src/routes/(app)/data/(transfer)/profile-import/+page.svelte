@@ -15,7 +15,6 @@
 
 	import StepUpload from './components/StepUpload.svelte';
 	import StepDiffReview from './components/StepDiffReview.svelte';
-	import SettingsImportCard from './components/SettingsImportCard.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -26,11 +25,9 @@
 	// A failed submit comes back through `use:enhance` as a new `form`, so the
 	// error follows it; the handlers below set it themselves in between. It was a
 	// copy of `form` taken at mount, and the failure never reached the screen.
-	let error = $derived<string | null>(form?.error || null);
-	// The settings-only form's result, which has keys of its own.
-	const settingsForm = $derived(
-		form && ('summary' in form || 'settingsError' in form) ? form : null
-	);
+	// The settings import answers under keys of its own.
+	let error = $derived<string | null>(form?.error || form?.settingsError || null);
+	let settingsSummary = $derived(form?.summary ?? null);
 
 	// Current profile data from server (fall back to empty for diff)
 	const emptyProfile: ResumeData = { basics: { name: '' } };
@@ -48,8 +45,13 @@
 		error = null;
 	}
 
-	function handleError(msg: string) {
+	function handleError(msg: string | null) {
 		error = msg;
+	}
+
+	function handleNewFile() {
+		error = null;
+		settingsSummary = null;
 	}
 
 	function handleLoadingChange(loading: boolean) {
@@ -183,30 +185,20 @@
 		<StepUpload
 			{isLoading}
 			{error}
-			selectedProfileName={data.selectedProfileName}
-			hasProfile={data.selectedProfileId != null}
+			profileName={data.selectedProfileId == null ? null : data.selectedProfileName}
+			{settingsSummary}
 			onParsed={handleParsed}
 			onError={handleError}
+			onNewFile={handleNewFile}
 			onLoadingChange={handleLoadingChange}
 		/>
 
-		{#if data.selectedProfileId == null}
+		{#if data.selectedProfileId != null && !data.currentProfileData}
 			<div class="rounded-lg border border-amber-200 bg-amber-50 p-4">
 				<p class="text-sm text-amber-800">
-					You have no profile yet. Restore an export archive (.zip) here, or start one from a CV on
-					<a href={resolve('/(app)/profile/create')} class="underline">Create profile</a>.
+					We couldn't load your current profile, so everything in a CV will show as new.
 				</p>
 			</div>
-		{:else if !data.currentProfileData}
-			<div class="rounded-lg border border-amber-200 bg-amber-50 p-4">
-				<p class="text-sm text-amber-800">
-					No profile is currently selected. Import will compare against an empty profile.
-				</p>
-			</div>
-		{/if}
-
-		{#if data.selectedProfileId != null}
-			<SettingsImportCard form={settingsForm} />
 		{/if}
 	{/if}
 

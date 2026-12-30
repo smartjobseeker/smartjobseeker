@@ -3,13 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and, count, desc, sum } from 'drizzle-orm';
-import {
-	match_config,
-	media_items,
-	profile_document_projects,
-	profile_exports,
-	search_tasks
-} from '#lib/server/db/schema.ts';
+import { profile_document_projects, profile_exports, search_tasks } from '#lib/server/db/schema.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import {
 	createProfileExport,
@@ -26,47 +20,33 @@ import {
 	type ExportScope
 } from '#lib/server/export/index.ts';
 import { countExportableJobs } from '#lib/server/export/export-jobs.ts';
-import { MATCH_CREDITS_ESTIMATE } from '#lib/server/billing/credits.ts';
 import type { ExportJobsChoice } from '#lib/server/export/types.ts';
 
 const JOBS_CHOICES: readonly ExportJobsChoice[] = ['applied', 'kept', 'all'];
 
 /**
- * What the archive will actually contain, so the page can say so before the
- * user clicks. An absent category is invisible otherwise — which is how
- * uploaded documents went unnoticed as a gap in the export for so long.
+ * How much there is of what the page lets the person leave out. What a job
+ * costs to match is said on the import page, where it is spent.
  */
 async function summarizeExportContents(profileId: number) {
-	const [documents, library, jobs, tasks, matchConfig] = await Promise.all([
+	const [documents, jobs, tasks] = await Promise.all([
 		db
 			.select({ value: count(), bytes: sum(profile_document_projects.total_bytes) })
 			.from(profile_document_projects)
 			.where(eq(profile_document_projects.profile_id, profileId)),
-		// The media library: every picture in it travels, original and all.
-		db.select({ value: count() }).from(media_items).where(eq(media_items.profile_id, profileId)),
 		// The jobs beside the applied ones, under each choice the page offers.
 		countExportableJobs(profileId),
 		// The search settings (ExportEnvelope.settings).
-		db.select({ value: count() }).from(search_tasks).where(eq(search_tasks.profile_id, profileId)),
-		db.query.match_config.findFirst({
-			where: eq(match_config.profile_id, profileId),
-			columns: { id: true }
-		})
+		db.select({ value: count() }).from(search_tasks).where(eq(search_tasks.profile_id, profileId))
 	]);
 
 	return {
-		mediaCount: library[0]?.value ?? 0,
 		documentCount: documents[0]?.value ?? 0,
 		// Extracted text bytes — the uncompressed size documents add to the ZIP.
 		documentBytes: Number(documents[0]?.bytes ?? 0),
-		appliedJobCount: jobs.applied,
 		keptJobCount: jobs.kept,
 		allJobCount: jobs.all,
-		taskCount: tasks[0]?.value ?? 0,
-		hasMatchConfig: !!matchConfig,
-		// What matching one job costs where the archive is imported, as far as
-		// this instance knows; null where credits are not counted.
-		matchCredits: MATCH_CREDITS_ESTIMATE
+		taskCount: tasks[0]?.value ?? 0
 	};
 }
 
@@ -175,7 +155,7 @@ export const actions: Actions = {
 					? ' (data only)'
 					: ` (${exportData.media_library?.items.length ?? 0} media, ${exportData.documents?.length ?? 0} documents)`;
 
-			await createProfileExport({
+			const exportId = await createProfileExport({
 				profileId,
 				fileBuffer: buffer,
 				filename,
@@ -190,7 +170,8 @@ export const actions: Actions = {
 				console.error('Could not remove older exports:', err)
 			);
 
-			return { success: true };
+			// The page downloads it at once.
+			return { exportId };
 		} catch (error) {
 			console.error('Export failed:', error);
 			return fail(500, {

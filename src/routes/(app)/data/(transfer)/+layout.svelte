@@ -7,8 +7,8 @@
 
 	let { children }: { children: Snippet } = $props();
 
-	// Search settings travel in the archive and have a card of their own on
-	// each page; until 2026-12-20 they had two tabs of their own as well.
+	// Search settings travel in the archive or on their own, from the same form on
+	// each page; until 2026-12-20 they had two tabs of their own.
 	const tabs = [
 		{ label: 'Import', href: '/data/profile-import', icon: faFileImport },
 		{ label: 'Export', href: '/data/profile-export', icon: faDownload }
