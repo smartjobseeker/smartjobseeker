@@ -6,6 +6,7 @@
 	import { resolve } from '$app/paths';
 	import { autoSaveField, patchBody, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
+	import { fieldHistory } from '#lib/stores/field-history.svelte.ts';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import { projectDetailDep } from '#lib/project-detail.ts';
 	import { SITE_TEMPLATE_TAGS } from '#lib/profile-visibility.ts';
@@ -135,6 +136,7 @@
 			}
 		},
 		onSaved: (v) => {
+			fieldHistory.saved('side_project', project.id);
 			editName = v.name;
 			editRole = v.role;
 			editUrl = v.url;
@@ -219,6 +221,7 @@
 			<TranslatableField
 				entity="side_project"
 				id={project.id}
+				history
 				field="name"
 				label="Project name"
 				required
@@ -228,6 +231,7 @@
 			<TranslatableField
 				entity="side_project"
 				id={project.id}
+				history
 				field="project_role"
 				label="Your role"
 				bind:value={editRole}
@@ -237,6 +241,7 @@
 
 			<ProjectLinkFields
 				idPrefix="edit"
+				history={{ entity: 'side_project', id: project.id }}
 				bind:url={editUrl}
 				bind:repoUrl={editRepoUrl}
 				bind:startDate={editStartDate}
@@ -261,6 +266,7 @@
 			<TranslatableField
 				entity="side_project"
 				id={project.id}
+				history
 				field="summary"
 				label="Summary"
 				multiline
@@ -274,6 +280,7 @@
 			<TranslatableField
 				entity="side_project"
 				id={project.id}
+				history
 				field="description"
 				label="Description"
 				multiline
@@ -286,6 +293,7 @@
 			<TranslatableField
 				entity="side_project"
 				id={project.id}
+				history
 				field="outcome"
 				label="Outcome"
 				multiline

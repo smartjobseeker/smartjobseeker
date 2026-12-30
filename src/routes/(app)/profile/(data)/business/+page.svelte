@@ -9,6 +9,8 @@
 	import CopyButton from '../../../components/CopyButton.svelte';
 	import { autoSaveField, diffPayload, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
+	import FieldHistory from '#lib/components/FieldHistory.svelte';
+	import { fieldHistory } from '#lib/stores/field-history.svelte.ts';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import { BASE_LOCALE } from '#lib/resume-translations.ts';
 	import { translations } from '#lib/stores/translations.svelte.ts';
@@ -71,6 +73,7 @@
 		initial: { ...loadedCompany },
 		save: saveSection,
 		onSaved: (v) => {
+			fieldHistory.saved('profile', profileId);
 			company_name = v.company_name;
 			kvk_number = v.kvk_number;
 			vat_id = v.vat_id;
@@ -86,6 +89,7 @@
 		initial: { ...loadedAddress },
 		save: saveSection,
 		onSaved: (v) => {
+			fieldHistory.saved('profile', profileId);
 			street_address = v.street_address;
 			postal_code = v.postal_code;
 			city = v.city;
@@ -123,10 +127,19 @@
 		</h2>
 
 		<div class="grid grid-cols-1 gap-4 md:grid-cols-2" use:armOn={companyField.arm}>
-			<div class="md:col-span-2">
-				<label for="company_name" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					Company Name
-				</label>
+			<div class="group/field md:col-span-2">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="company_name" class="block text-sm font-medium text-[var(--dash-text)]">
+						Company Name
+					</label>
+					<FieldHistory
+						entity="profile"
+						id={profileId}
+						field="company_name"
+						label="Company Name"
+						onrestore={(v) => (company_name = v)}
+					/>
+				</div>
 				<input
 					type="text"
 					id="company_name"
@@ -137,10 +150,19 @@
 				/>
 			</div>
 
-			<div>
-				<label for="kvk_number" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					Registration Number
-				</label>
+			<div class="group/field">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="kvk_number" class="block text-sm font-medium text-[var(--dash-text)]">
+						Registration Number
+					</label>
+					<FieldHistory
+						entity="profile"
+						id={profileId}
+						field="kvk_number"
+						label="Registration Number"
+						onrestore={(v) => (kvk_number = v)}
+					/>
+				</div>
 				<input
 					type="text"
 					id="kvk_number"
@@ -154,10 +176,19 @@
 				</p>
 			</div>
 
-			<div>
-				<label for="vat_id" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					VAT ID
-				</label>
+			<div class="group/field">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="vat_id" class="block text-sm font-medium text-[var(--dash-text)]">
+						VAT ID
+					</label>
+					<FieldHistory
+						entity="profile"
+						id={profileId}
+						field="vat_id"
+						label="VAT ID"
+						onrestore={(v) => (vat_id = v)}
+					/>
+				</div>
 				<input
 					type="text"
 					id="vat_id"
@@ -177,6 +208,7 @@
 				<TranslatableField
 					entity="profile"
 					id={profileId}
+					history
 					field="business_activities"
 					autocomplete="off"
 					label="Business Activities"
@@ -213,10 +245,19 @@
 		</h2>
 
 		<div class="grid grid-cols-1 gap-4 md:grid-cols-2" use:armOn={addressField.arm}>
-			<div class="md:col-span-2">
-				<label for="street_address" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					Street Address
-				</label>
+			<div class="group/field md:col-span-2">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="street_address" class="block text-sm font-medium text-[var(--dash-text)]">
+						Street Address
+					</label>
+					<FieldHistory
+						entity="profile"
+						id={profileId}
+						field="street_address"
+						label="Street Address"
+						onrestore={(v) => (street_address = v)}
+					/>
+				</div>
 				<input
 					type="text"
 					id="street_address"
@@ -227,10 +268,19 @@
 				/>
 			</div>
 
-			<div>
-				<label for="postal_code" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					Postal Code
-				</label>
+			<div class="group/field">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="postal_code" class="block text-sm font-medium text-[var(--dash-text)]">
+						Postal Code
+					</label>
+					<FieldHistory
+						entity="profile"
+						id={profileId}
+						field="postal_code"
+						label="Postal Code"
+						onrestore={(v) => (postal_code = v)}
+					/>
+				</div>
 				<input
 					type="text"
 					id="postal_code"
@@ -241,10 +291,17 @@
 				/>
 			</div>
 
-			<div>
-				<label for="city" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					City
-				</label>
+			<div class="group/field">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="city" class="block text-sm font-medium text-[var(--dash-text)]"> City </label>
+					<FieldHistory
+						entity="profile"
+						id={profileId}
+						field="city"
+						label="City"
+						onrestore={(v) => (city = v)}
+					/>
+				</div>
 				<input
 					type="text"
 					id="city"

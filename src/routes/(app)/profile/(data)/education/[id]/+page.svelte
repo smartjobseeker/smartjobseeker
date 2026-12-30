@@ -8,6 +8,8 @@
 	import MediaUpload from '#lib/components/MediaUpload.svelte';
 	import { autoSaveField, patchBody, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
+	import FieldHistory from '#lib/components/FieldHistory.svelte';
+	import { fieldHistory } from '#lib/stores/field-history.svelte.ts';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import VersionTags from '#lib/components/VersionTags.svelte';
 	import ConfirmModal from '../../../components/ConfirmModal.svelte';
@@ -117,6 +119,7 @@
 			}
 		},
 		onSaved: (v) => {
+			fieldHistory.saved('education', education.id);
 			editInstitution = v.institution;
 			editArea = v.area;
 			editStudyType = v.studyType;
@@ -205,13 +208,19 @@
 		<h2 class="mb-4 text-lg font-semibold text-[var(--dash-text)]">Basic Information</h2>
 		<div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
 			<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-				<div>
-					<label
-						for="edit-institution"
-						class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-					>
-						Institution <span class="text-[var(--dash-error)]">*</span>
-					</label>
+				<div class="group/field">
+					<div class="mb-1 flex items-center justify-between gap-2">
+						<label for="edit-institution" class="block text-sm font-medium text-[var(--dash-text)]">
+							Institution <span class="text-[var(--dash-error)]">*</span>
+						</label>
+						<FieldHistory
+							entity="education"
+							id={education.id}
+							field="institution"
+							label="Institution"
+							onrestore={(v) => (editInstitution = v)}
+						/>
+					</div>
 					<input
 						type="text"
 						id="edit-institution"
@@ -224,6 +233,7 @@
 				<TranslatableField
 					entity="education"
 					id={education.id}
+					history
 					field="area"
 					label="Field of Study"
 					bind:value={editArea}
@@ -232,6 +242,7 @@
 				<TranslatableField
 					entity="education"
 					id={education.id}
+					history
 					field="study_type"
 					label="Degree Type"
 					bind:value={editStudyType}
@@ -262,10 +273,19 @@
 					</p>
 				</div>
 
-				<div>
-					<label for="edit-location" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-						Location
-					</label>
+				<div class="group/field">
+					<div class="mb-1 flex items-center justify-between gap-2">
+						<label for="edit-location" class="block text-sm font-medium text-[var(--dash-text)]">
+							Location
+						</label>
+						<FieldHistory
+							entity="education"
+							id={education.id}
+							field="location"
+							label="Location"
+							onrestore={(v) => (editLocation = v)}
+						/>
+					</div>
 					<input
 						type="text"
 						id="edit-location"
@@ -274,10 +294,19 @@
 					/>
 				</div>
 
-				<div>
-					<label for="edit-url" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-						Website URL
-					</label>
+				<div class="group/field">
+					<div class="mb-1 flex items-center justify-between gap-2">
+						<label for="edit-url" class="block text-sm font-medium text-[var(--dash-text)]">
+							Website URL
+						</label>
+						<FieldHistory
+							entity="education"
+							id={education.id}
+							field="url"
+							label="Website URL"
+							onrestore={(v) => (editUrl = v)}
+						/>
+					</div>
 					<input
 						type="url"
 						id="edit-url"
@@ -336,6 +365,7 @@
 			<TranslatableField
 				entity="education"
 				id={education.id}
+				history
 				field="summary"
 				label="Summary"
 				multiline

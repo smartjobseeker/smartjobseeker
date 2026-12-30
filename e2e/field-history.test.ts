@@ -56,6 +56,11 @@ describe('field history', () => {
 			await expect.poll(stored, { timeout: 10000 }).toBe(ORIGINAL);
 			await list.waitFor({ state: 'detached' });
 
+			// What it replaced is in the list now, although both were seconds apart.
+			await clock.click();
+			await list.getByRole('button', { name: '`', exact: true }).waitFor();
+			await page.keyboard.press('Escape');
+
 			// On a phone, and cleared for good.
 			await page.setViewportSize({ width: 390, height: 844 });
 			await description.fill('Moved the billing service to a queue.');
@@ -68,7 +73,10 @@ describe('field history', () => {
 				await page.screenshot({ path: process.env.SJS_E2E_SHOT.replace('.png', '-phone.png') });
 			}
 			// The page's menu button floats in the same corner.
-			await list.getByRole('button', { name: 'Restore' }).click({ trial: true, timeout: 3000 });
+			await list
+				.getByRole('button', { name: 'Restore' })
+				.first()
+				.click({ trial: true, timeout: 3000 });
 			page.once('dialog', (dialog) => void dialog.accept());
 			await list.getByRole('button', { name: 'Clear history' }).click();
 			await list.waitFor({ state: 'detached' });
@@ -83,6 +91,37 @@ describe('field history', () => {
 			sql(`DELETE FROM work_experience_projects WHERE id = ${id}`);
 			sql(
 				`DELETE FROM capability_edits WHERE profile_id = 12 AND capability LIKE '%\\_work\\_experience\\_project' AND target->>'id' = '${id}'`
+			);
+		}
+	}, 90000);
+
+	it('has a clock on a plain field too: the company of a role', async () => {
+		const page = b.page;
+		const [[id]] = sql(
+			`INSERT INTO work_experiences (profile_id, name, position, location, description, summary, start_date)
+			 VALUES (12, 'Harbour office of Lisbon', 'History probe', 'Lisbon', 'Port', '', '2020-01-01') RETURNING id`
+		);
+		const stored = () => sql(`SELECT name FROM work_experiences WHERE id = ${id}`)[0][0];
+
+		try {
+			await page.setViewportSize({ width: 1280, height: 900 });
+			await page.goto(`/profile/work-experience/${id}`);
+			await page.waitForLoadState('networkidle');
+			const company = page.locator('#edit-name');
+			await company.click();
+			await company.fill('zz');
+			await expect.poll(stored, { timeout: 10000 }).toBe('zz');
+
+			await page.getByRole('button', { name: 'Older versions of Company name' }).click();
+			await page
+				.getByRole('dialog', { name: 'Older versions of Company name' })
+				.getByRole('button', { name: 'Restore' })
+				.click();
+			await expect.poll(stored, { timeout: 10000 }).toBe('Harbour office of Lisbon');
+		} finally {
+			sql(`DELETE FROM work_experiences WHERE id = ${id}`);
+			sql(
+				`DELETE FROM capability_edits WHERE profile_id = 12 AND capability LIKE '%\\_work\\_experience' AND target->>'id' = '${id}'`
 			);
 		}
 	}, 90000);

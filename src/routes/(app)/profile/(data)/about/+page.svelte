@@ -8,6 +8,7 @@
 	import CopyButton from '../../../components/CopyButton.svelte';
 	import { autoSaveField, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
+	import { fieldHistory } from '#lib/stores/field-history.svelte.ts';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import AutoTranslateProfile from '#lib/components/AutoTranslateProfile.svelte';
 	import { BASE_LOCALE } from '#lib/resume-translations.ts';
@@ -43,6 +44,7 @@
 		follow: () => textsOf(TEXTS, data.profile),
 		save: (fields, prev) => saveProfileFields(profile.id, fields, prev),
 		onSaved: (v) => {
+			fieldHistory.saved('profile', profile.id);
 			title = v.title;
 			subtitle = v.subtitle;
 			headline = v.headline;
@@ -89,6 +91,7 @@
 			<TranslatableField
 				entity="profile"
 				id={profile.id}
+				history
 				field="title"
 				autocomplete="off"
 				label="Professional Title"
@@ -100,6 +103,7 @@
 			<TranslatableField
 				entity="profile"
 				id={profile.id}
+				history
 				field="subtitle"
 				autocomplete="off"
 				label="Subtitle"
@@ -113,6 +117,7 @@
 			<TranslatableField
 				entity="profile"
 				id={profile.id}
+				history
 				field="headline"
 				autocomplete="off"
 				label="Headline"
@@ -126,6 +131,7 @@
 			<TranslatableField
 				entity="profile"
 				id={profile.id}
+				history
 				field="summary"
 				autocomplete="off"
 				label="Professional Summary"
@@ -139,6 +145,7 @@
 			<TranslatableField
 				entity="profile"
 				id={profile.id}
+				history
 				field="about_me_text"
 				autocomplete="off"
 				label="About Me"
@@ -155,6 +162,7 @@
 			<TranslatableField
 				entity="profile"
 				id={profile.id}
+				history
 				field="looking_for_text"
 				autocomplete="off"
 				label="Looking For"
