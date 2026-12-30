@@ -104,10 +104,13 @@
 	}
 
 	const eventColors: Record<string, string> = {
-		parse: 'bg-blue-500/15 text-blue-700 border-blue-500/30',
-		apply: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30',
-		parse_error: 'bg-red-500/15 text-red-700 border-red-500/30',
-		apply_error: 'bg-red-500/15 text-red-700 border-red-500/30'
+		parse: 'bg-[var(--dash-info-light)] text-[var(--dash-info)] border-[var(--dash-info)]/30',
+		apply:
+			'bg-[var(--dash-success-light)] text-[var(--dash-success)] border-[var(--dash-success)]/30',
+		parse_error:
+			'bg-[var(--dash-error-light)] text-[var(--dash-error)] border-[var(--dash-error)]/30',
+		apply_error:
+			'bg-[var(--dash-error-light)] text-[var(--dash-error)] border-[var(--dash-error)]/30'
 	};
 
 	const sectionLabels: Record<string, string> = {
@@ -194,8 +197,10 @@
 		/>
 
 		{#if data.selectedProfileId != null && !data.currentProfileData}
-			<div class="rounded-lg border border-amber-200 bg-amber-50 p-4">
-				<p class="text-sm text-amber-800">
+			<div
+				class="rounded-lg border border-[var(--dash-warning-border)] bg-[var(--dash-warning-light)] p-4"
+			>
+				<p class="text-sm text-[var(--dash-text)]">
 					We couldn't load your current profile, so everything in a CV will show as new.
 				</p>
 			</div>
@@ -259,8 +264,8 @@
 								{#if log.doc_type}
 									<span
 										class="shrink-0 rounded px-1 py-0.5 text-[10px] {log.doc_type === 'partial'
-											? 'bg-amber-500/10 text-amber-600'
-											: 'bg-emerald-500/10 text-emerald-600'}"
+											? 'bg-[var(--dash-warning-light)] text-[var(--dash-warning)]'
+											: 'bg-[var(--dash-success-light)] text-[var(--dash-success)]'}"
 									>
 										{log.doc_type}
 									</span>
@@ -281,7 +286,7 @@
 									</span>
 								{/if}
 								{#if log.error}
-									<span class="text-[10px] break-all text-red-600">
+									<span class="text-[10px] break-all text-[var(--dash-error)]">
 										{log.error}
 									</span>
 								{/if}
@@ -295,7 +300,7 @@
 										<div class="flex flex-wrap items-center gap-3">
 											<a
 												href="{resolve('api/resume/reparse')}?logId={log.id}"
-												class="inline-flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 hover:underline"
+												class="inline-flex items-center gap-1.5 text-xs text-[var(--dash-info)] hover:underline"
 											>
 												<FontAwesomeIcon icon={faDownload} class="h-3 w-3" />
 												Download
@@ -304,7 +309,7 @@
 												type="button"
 												onclick={() => reparseFromLog(log.id)}
 												disabled={reparseLogId === log.id}
-												class="inline-flex items-center gap-1.5 text-xs text-emerald-600 hover:text-emerald-800 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+												class="inline-flex items-center gap-1.5 text-xs text-[var(--dash-success)] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
 											>
 												<FontAwesomeIcon
 													icon={faRotateRight}
@@ -326,7 +331,7 @@
 											<div class="flex flex-wrap gap-1.5">
 												{#each Object.entries(log.sections as Record<string, number>) as [name, count] (name)}
 													<span
-														class="rounded border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-700"
+														class="rounded border border-[var(--dash-success)]/30 bg-[var(--dash-success-light)] px-2 py-0.5 text-xs text-[var(--dash-success)]"
 													>
 														{sectionLabels[name] || name}: {count}
 													</span>
@@ -356,7 +361,7 @@
 											<div class="flex flex-wrap gap-1.5">
 												{#each Object.entries(log.changes as Record<string, Record<string, number>>) as [section, counts] (section)}
 													<span
-														class="rounded border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-700"
+														class="rounded border border-[var(--dash-success)]/30 bg-[var(--dash-success-light)] px-2 py-0.5 text-xs text-[var(--dash-success)]"
 													>
 														{sectionLabels[section] || section}:
 														{#each Object.entries(counts) as [op, n], i (op)}

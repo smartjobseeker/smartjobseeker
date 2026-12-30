@@ -126,7 +126,9 @@
 	{/if}
 
 	{#if target === 'overwrite'}
-		<div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+		<div
+			class="rounded-lg border border-[var(--dash-warning-border)] bg-[var(--dash-warning-light)] p-3 text-xs text-[var(--dash-text)]"
+		>
 			<p class="font-medium">This can't be undone.</p>
 			<ul class="mt-1 list-inside list-disc space-y-0.5">
 				<li>Experience, projects, skills and CV versions are deleted and replaced.</li>

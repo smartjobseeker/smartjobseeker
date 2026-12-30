@@ -44,18 +44,22 @@
 
 	const borderClass = $derived(
 		type === 'added'
-			? 'border-l-2 border-l-green-500'
+			? 'border-l-2 border-l-[var(--dash-success)]'
 			: type === 'removed'
-				? 'border-l-2 border-l-red-400'
+				? 'border-l-2 border-l-[var(--dash-error)]'
 				: type === 'modified'
-					? 'border-l-2 border-l-amber-500'
+					? 'border-l-2 border-l-[var(--dash-warning)]'
 					: ''
 	);
 
 	const typeIcon = $derived(type === 'added' ? faPlus : type === 'removed' ? faMinus : faPen);
 
 	const typeColor = $derived(
-		type === 'added' ? 'text-green-600' : type === 'removed' ? 'text-red-500' : 'text-amber-600'
+		type === 'added'
+			? 'text-[var(--dash-success)]'
+			: type === 'removed'
+				? 'text-[var(--dash-error)]'
+				: 'text-[var(--dash-warning)]'
 	);
 
 	const changedFields = $derived(fieldDiffs?.filter((d) => d.changed) ?? []);
@@ -148,15 +152,17 @@
 							{#if nested.added.length > 0}
 								<div class="space-y-1">
 									{#each nested.added as item, i (i)}
-										<div class="flex items-center gap-2 rounded bg-green-50 px-2 py-1 text-sm">
+										<div
+											class="flex items-center gap-2 rounded bg-[var(--dash-success-light)] px-2 py-1 text-sm"
+										>
 											<label class="flex-shrink-0">
 												<input
 													type="checkbox"
 													bind:checked={nestedDiffs[ni].addedEnabled[i]}
-													class="rounded border-[var(--dash-border)] text-green-600 focus:ring-green-500"
+													class="rounded border-[var(--dash-border)] text-[var(--dash-success)] focus:ring-[var(--dash-success)]"
 												/>
 											</label>
-											<FontAwesomeIcon icon={faPlus} class="h-3 w-3 text-green-600" />
+											<FontAwesomeIcon icon={faPlus} class="h-3 w-3 text-[var(--dash-success)]" />
 											<span class="text-[var(--dash-text)]">{item}</span>
 										</div>
 									{/each}
@@ -165,16 +171,18 @@
 							{#if nested.removed.length > 0}
 								<div class="mt-1 space-y-1">
 									{#each nested.removed as item, i (i)}
-										<div class="flex items-center gap-2 rounded bg-red-50 px-2 py-1 text-sm">
+										<div
+											class="flex items-center gap-2 rounded bg-[var(--dash-error-light)] px-2 py-1 text-sm"
+										>
 											<label class="flex-shrink-0">
 												<input
 													type="checkbox"
 													bind:checked={nestedDiffs[ni].removedEnabled[i]}
-													class="rounded border-[var(--dash-border)] text-red-600 focus:ring-red-500"
+													class="rounded border-[var(--dash-border)] text-[var(--dash-error)] focus:ring-[var(--dash-error)]"
 												/>
 											</label>
-											<FontAwesomeIcon icon={faMinus} class="h-3 w-3 text-red-500" />
-											<span class="text-[var(--dash-text-muted)] line-through">{item}</span>
+											<FontAwesomeIcon icon={faMinus} class="h-3 w-3 text-[var(--dash-error)]" />
+											<span class="text-[var(--dash-text-secondary)] line-through">{item}</span>
 										</div>
 									{/each}
 								</div>

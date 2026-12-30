@@ -29,7 +29,7 @@
 {#if total > 0}
 	<div
 		class="space-y-2 rounded-lg border p-3 {overBalance
-			? 'border-amber-200 bg-amber-50'
+			? 'border-[var(--dash-warning-border)] bg-[var(--dash-warning-light)]'
 			: 'border-[var(--dash-border)] bg-[var(--dash-bg)]'}"
 	>
 		{#if counts.other > 0}
@@ -46,7 +46,11 @@
 				</span>
 			</label>
 		{/if}
-		<p class="text-xs {overBalance ? 'text-amber-800' : 'text-[var(--dash-text-secondary)]'}">
+		<p
+			class="text-xs {overBalance
+				? 'text-[var(--dash-text)]'
+				: 'text-[var(--dash-text-secondary)]'}"
+		>
 			{#if cost == null}
 				{plural(matched, 'job')} will be matched against this profile.
 			{:else}
