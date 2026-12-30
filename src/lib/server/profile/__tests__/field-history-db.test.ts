@@ -43,11 +43,12 @@ describeDb('field history', () => {
 		await rowHistory.recordProfileRowEdit(PROFILE, values, before);
 	}
 
-	const ago = (minutes: number) =>
+	/** Move the whole log back in time. */
+	const ago = (seconds: number) =>
 		client.query(
-			`update capability_edits set date_created = date_created - make_interval(mins => $1),
-				date_updated = date_updated - make_interval(mins => $1)`,
-			[minutes]
+			`update capability_edits set date_created = date_created - make_interval(secs => $1),
+				date_updated = date_updated - make_interval(secs => $1)`,
+			[seconds]
 		);
 
 	beforeAll(async () => {
@@ -106,6 +107,18 @@ describeDb('field history', () => {
 		expect(versions.map((v) => v.value)).toEqual([`${OLD}-new`, OLD]);
 	});
 
+	it('keeps a text that was typed over with one as long, a moment later', async () => {
+		await save({ summary: 'Builds maps of harbours.' });
+		await save({ summary: 'Teaches' });
+		await save({ summary: 'Teaches sailing to kids.' });
+
+		const versions = await history.readFieldHistory(item, 'summary');
+		expect(versions.map((v) => v.value)).toEqual([
+			'Builds maps of harbours.',
+			'First summary of Alex.'
+		]);
+	});
+
 	it('leaves nothing behind when a session ends where it began', async () => {
 		await save({ name: 'Alex Morgana' });
 		await save({ name: 'Alex Morgan' });
@@ -114,10 +127,27 @@ describeDb('field history', () => {
 
 	it('starts a new session after a pause', async () => {
 		await save({ name: 'Alex Morgan One' });
-		await ago(11);
+		await ago(16);
 		await save({ name: 'Alex Morgan Two' });
 		const versions = await history.readFieldHistory(item, 'name');
 		expect(versions.map((v) => v.value)).toEqual(['Alex Morgan One', 'Alex Morgan']);
+	});
+
+	it('keeps a small change made after a pause, and a step for every minute without one', async () => {
+		await save({ summary: 'Builds maps of harbours.' });
+		await ago(16);
+		await save({ summary: 'Builds maps of rivers.' });
+		for (let i = 1; i <= 7; i++) {
+			await ago(10);
+			await save({ summary: `Builds maps of rivers. ${'x'.repeat(i)}` });
+		}
+
+		const versions = await history.readFieldHistory(item, 'summary');
+		expect(versions.map((v) => v.value)).toEqual([
+			'Builds maps of rivers. xxxxx',
+			'Builds maps of harbours.',
+			'First summary of Alex.'
+		]);
 	});
 
 	it('records two saves at once as one session', async () => {
@@ -172,21 +202,17 @@ describeDb('field history', () => {
 		expect(await history.fieldsWithHistory(item)).toEqual(['title']);
 	});
 
-	it('keeps the last five versions past the window, and deletes the rest', async () => {
-		for (let i = 1; i <= 8; i++) {
+	it('keeps the last ten versions past the window, and deletes the rest', async () => {
+		for (let i = 1; i <= 13; i++) {
 			await save({ name: `Alex Morgan ${i}` });
 			await ago(60);
 		}
 		expect(await history.pruneFieldHistory(90)).toBe(0);
-		await ago(91 * 24 * 60);
+		await ago(91 * 24 * 60 * 60);
 		expect(await history.pruneFieldHistory(90)).toBe(3);
-		expect((await history.readFieldHistory(item, 'name')).map((v) => v.value)).toEqual([
-			'Alex Morgan 7',
-			'Alex Morgan 6',
-			'Alex Morgan 5',
-			'Alex Morgan 4',
-			'Alex Morgan 3'
-		]);
+		expect((await history.readFieldHistory(item, 'name')).map((v) => v.value)).toEqual(
+			[12, 11, 10, 9, 8, 7, 6, 5, 4, 3].map((i) => `Alex Morgan ${i}`)
+		);
 	});
 
 	it("is nobody else's to read", async () => {

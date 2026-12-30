@@ -163,7 +163,9 @@ async function recordSessionEdit(change: RecordedChange): Promise<void> {
 				capability: change.action,
 				target: change.target,
 				fields: edit.fields,
-				previous: edit.previous
+				previous: edit.previous,
+				// The clock the next save is measured with.
+				date_created: now
 			});
 			return;
 		}

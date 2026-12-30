@@ -27,8 +27,8 @@ const edits = (count: number, more = {}) =>
 	Array.from({ length: count }, (_, i) => row('edit_side_project', { summary: `Text ${i}` }, more));
 
 describe('prunableEdits', () => {
-	it('takes the old edits of a text, but not the last five', () => {
-		const rows = edits(7);
+	it('takes the old edits of a text, but not the last ten', () => {
+		const rows = edits(12);
 		expect(prunableEdits(rows, CUTOFF)).toEqual([rows[0].id, rows[1].id]);
 	});
 
@@ -49,8 +49,8 @@ describe('prunableEdits', () => {
 	});
 
 	it("leaves the assistant's edits, and recent ones", () => {
-		const agent = edits(7, { source: 'chat' });
-		const recent = edits(7, { date_created: new Date('2026-06-02T00:00:00Z') });
+		const agent = edits(12, { source: 'chat' });
+		const recent = edits(12, { date_created: new Date('2026-06-02T00:00:00Z') });
 		expect(prunableEdits(agent, CUTOFF)).toEqual([]);
 		expect(prunableEdits(recent, CUTOFF)).toEqual([]);
 	});

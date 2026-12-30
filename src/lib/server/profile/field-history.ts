@@ -47,7 +47,7 @@ type LoggedRow = Pick<
 
 export const FIELD_HISTORY_DAYS = 90;
 /** Kept whatever their age, so a mistake noticed late can still be put right. */
-export const VERSIONS_ALWAYS_KEPT = 5;
+export const VERSIONS_ALWAYS_KEPT = 10;
 
 export function isHistoryEntity(value: string): value is HistoryEntity {
 	return value === PROFILE_ROW || Object.hasOwn(PROFILE_RESOURCES, value);
