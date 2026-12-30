@@ -5,16 +5,13 @@
 	import { faArrowsUpDown, faCode } from '@fortawesome/free-solid-svg-icons';
 	import SectionHeader from '../../components/SectionHeader.svelte';
 	import SkillCategoriesEditor from '../../../components/SkillCategoriesEditor.svelte';
-	import type { CategoryItem } from '../../../components/SkillCategoriesEditor.svelte';
-	import type { SkillItem } from '../../../components/SkillTagsEditor.svelte';
-
-	interface DbCategoryItem extends CategoryItem {
-		id: number;
-	}
-
-	interface DbSkillItem extends SkillItem {
-		id: number;
-	}
+	import type {
+		CategoryItem,
+		CategoryValue
+	} from '../../../components/SkillCategoriesEditor.svelte';
+	import type { SkillItem, SkillValue } from '../../../components/SkillTagsEditor.svelte';
+	import { settleSaves } from '#lib/components/auto-save.svelte.ts';
+	import { settled, writeRow } from './row-writes.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -31,12 +28,12 @@
 			.catch(() => {});
 	});
 
-	function mapSkills(dbSkills: (typeof data.categories)[0]['tech_skills']): DbSkillItem[] {
+	function mapSkills(dbSkills: (typeof data.categories)[0]['tech_skills']): SkillItem[] {
 		return dbSkills.map((s) => ({
 			id: s.id,
 			name: s.name || '',
 			level: s.level || undefined,
-			yearsExperience: s.years_experience || undefined,
+			yearsExperience: s.years_experience ?? undefined,
 			tags: Array.isArray(s.tags) ? (s.tags as string[]) : null
 		}));
 	}
@@ -58,7 +55,7 @@
 	 * (profile/create's review step) already binds real `$state`. This is the
 	 * one caller that did not.
 	 */
-	function mapCategories(cats: typeof data.categories): DbCategoryItem[] {
+	function mapCategories(cats: typeof data.categories): CategoryItem[] {
 		const mapped = $state(
 			cats.map((c) => ({
 				id: c.id,
@@ -90,7 +87,7 @@
 	 * compared equal to the row. Re-wrapping keeps the rows that already are
 	 * proxies as they are and proxies only the new one.
 	 */
-	function adoptCategories(cats: DbCategoryItem[]) {
+	function adoptCategories(cats: CategoryItem[]) {
 		const adopted = $state(cats);
 		mappedCategories = adopted;
 	}
@@ -102,6 +99,8 @@
 		for (const [key, value] of Object.entries(data)) {
 			formData.append(key, value);
 		}
+		// The reload takes over the whole list, so what was typed goes first.
+		await settleSaves(5000);
 		const res = await fetch(`?/${action}`, { method: 'POST', body: formData });
 		await refreshAll();
 		return res.ok;
@@ -124,122 +123,80 @@
 		}
 	}
 
-	function handleCategoryCreate(category: CategoryItem) {
-		if (!category.name.trim()) return;
-		postAction('createCategory', {
-			name: category.name,
-			note: category.note ?? ''
+	const categoryBody = (value: CategoryValue) => ({
+		name: value.name.trim(),
+		note: value.note.trim() || null
+	});
+
+	function saveCategory(category: CategoryItem, value: CategoryValue, previous: CategoryValue) {
+		return writeRow(category, {
+			resource: 'skill_category',
+			body: categoryBody(value),
+			previous: categoryBody(previous),
+			owner: { profile_id: data.profileId }
 		});
 	}
 
-	function handleCategoryRename(category: CategoryItem) {
-		const dbCat = category as DbCategoryItem;
-		if (!dbCat.id || !category.name.trim()) return;
-		postAction('updateCategory', {
-			id: String(dbCat.id),
-			name: category.name,
-			note: category.note ?? ''
+	const skillBody = (value: SkillValue) => ({
+		name: value.name.trim(),
+		level: value.level,
+		years_experience: value.yearsExperience,
+		tags: value.tags
+	});
+
+	function saveSkill(
+		category: CategoryItem,
+		skill: SkillItem,
+		value: SkillValue,
+		previous: SkillValue
+	) {
+		return writeRow(skill, {
+			resource: 'skill',
+			body: skillBody(value),
+			previous: skillBody(previous),
+			owner: { category_id: category.id },
+			// An imported skill can hold a level that is not on the list.
+			checkable: (field, old) =>
+				field !== 'level' || old === null || data.levelOptions.some((o) => o.value === old)
 		});
 	}
 
-	function handleCategoryRemove(category: CategoryItem) {
-		const dbCat = category as DbCategoryItem;
-		if (!dbCat.id) return;
-		postAction('deleteCategory', { id: String(dbCat.id) });
+	async function handleCategoryRemove(category: CategoryItem) {
+		await settled(category);
+		if (category.id) await postAction('deleteCategory', { id: String(category.id) });
 	}
 
 	function handleCategoryTags(category: CategoryItem) {
-		const dbCat = category as DbCategoryItem;
-		if (!dbCat.id) return;
+		if (!category.id) return;
 		postAction('updateCategoryTags', {
-			id: String(dbCat.id),
+			id: String(category.id),
 			tags: JSON.stringify(category.tags || [])
 		});
 	}
 
 	function handleCategoryClone(category: CategoryItem) {
-		const dbCat = category as DbCategoryItem;
-		if (!dbCat.id) return;
-		postAction('cloneCategory', { id: String(dbCat.id) });
+		if (category.id) postAction('cloneCategory', { id: String(category.id) });
 	}
 
-	function handleSkillCreate(category: CategoryItem, skill: SkillItem) {
-		const dbCat = category as DbCategoryItem;
-		if (!dbCat.id) return;
-		postAction('createSkill', {
-			categoryId: String(dbCat.id),
-			name: skill.name,
-			level: skill.level || '',
-			years_experience: skill.yearsExperience?.toString() || '',
-			tags: JSON.stringify(skill.tags || [])
+	async function handleSkillRemove(category: CategoryItem, skill: SkillItem) {
+		await settled(skill);
+		if (skill.id) await postAction('deleteSkill', { id: String(skill.id) });
+	}
+
+	async function handleSkillReorder(category: CategoryItem, skills: SkillItem[]) {
+		if (!category.id) return;
+		// One just added gets its id from its first save.
+		await settleSaves(5000);
+		await saveOrder('reorderSkills', {
+			categoryId: String(category.id),
+			order: JSON.stringify(skills.map((s) => s.id).filter(Boolean))
 		});
 	}
 
-	function handleSkillUpdate(category: CategoryItem, skill: SkillItem) {
-		const dbSkill = skill as DbSkillItem;
-		if (!dbSkill.id) return;
-		postAction('updateSkill', {
-			id: String(dbSkill.id),
-			name: skill.name,
-			level: skill.level || '',
-			years_experience: skill.yearsExperience?.toString() || '',
-			tags: JSON.stringify(skill.tags || [])
-		});
-	}
-
-	function handleSkillRemove(category: CategoryItem, skill: SkillItem) {
-		const dbSkill = skill as DbSkillItem;
-		if (!dbSkill.id) return;
-		postAction('deleteSkill', { id: String(dbSkill.id) });
-	}
-
-	/**
-	 * Write one skill's Show-on switches, immediately.
-	 *
-	 * Deliberately not `postAction`: that reloads the page data through
-	 * `refreshAll()`, and this write happens with the editor popup OPEN. A
-	 * reload there rebuilds every category object underneath the popup that is
-	 * bound to them, which is the whole page's state swapped out mid-edit. The
-	 * local array already carries the change (the editor wrote it before calling
-	 * this), so there is nothing a reload would add.
-	 *
-	 * Throws on failure rather than returning false, because that is what
-	 * `autoSaveField` reads: a rejection is what puts the error and its Retry in
-	 * front of the applicant instead of leaving a switch showing a state the
-	 * server never accepted.
-	 */
-	async function handleSkillShownOn(
-		category: CategoryItem,
-		skill: SkillItem,
-		shownOn: string[]
-	): Promise<void> {
-		const dbSkill = skill as DbSkillItem;
-		if (!dbSkill.id) return;
-		const res = await fetch('/api/profile-skills', {
-			method: 'PATCH',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ id: dbSkill.id, base_templates: shownOn })
-		});
-		if (!res.ok) {
-			const body = await res.json().catch(() => null);
-			throw new Error(body?.error ?? 'Could not save that');
-		}
-	}
-
-	function handleSkillReorder(category: CategoryItem, skills: SkillItem[]) {
-		const dbCat = category as DbCategoryItem;
-		if (!dbCat.id) return;
-		const ids = skills.map((s) => (s as DbSkillItem).id).filter(Boolean);
-		return saveOrder('reorderSkills', {
-			categoryId: String(dbCat.id),
-			order: JSON.stringify(ids)
-		});
-	}
-
-	function handleCategoryReorder(cats: CategoryItem[]) {
-		const ids = cats.map((c) => (c as DbCategoryItem).id).filter(Boolean);
-		return saveOrder('reorderCategories', {
-			order: JSON.stringify(ids)
+	async function handleCategoryReorder(cats: CategoryItem[]) {
+		await settleSaves(5000);
+		await saveOrder('reorderCategories', {
+			order: JSON.stringify(cats.map((c) => c.id).filter(Boolean))
 		});
 	}
 </script>
@@ -277,15 +234,12 @@
 			bind:canCategoryReorder
 			levelOptions={data.levelOptions}
 			{versionSlugs}
-			oncreate={handleCategoryCreate}
-			onrename={handleCategoryRename}
+			onsave={saveCategory}
 			onremove={handleCategoryRemove}
 			oncategorytags={handleCategoryTags}
 			onclone={handleCategoryClone}
-			onskillcreate={handleSkillCreate}
-			onskillupdate={handleSkillUpdate}
+			onskillsave={saveSkill}
 			onskillremove={handleSkillRemove}
-			onskillshownon={handleSkillShownOn}
 			onskillreorder={handleSkillReorder}
 			oncategoryreorder={handleCategoryReorder}
 		/>

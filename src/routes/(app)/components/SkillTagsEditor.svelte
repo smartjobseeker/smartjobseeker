@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faCheck,
@@ -13,24 +13,29 @@
 	import { dndzone } from 'svelte-dnd-action';
 	import { flip } from 'svelte/animate';
 	import { clickOutside, keepInView } from '#lib/actions/popover.ts';
-	import { arraysEqual, autoSaveField } from '#lib/components/auto-save.svelte.ts';
+	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
+	import FieldHistory from '#lib/components/FieldHistory.svelte';
 	import ShowOnSwitches from '#lib/components/ShowOnSwitches.svelte';
 	import VersionTagPicker from '#lib/components/VersionTagPicker.svelte';
 	import VisibilityMark from '#lib/components/VisibilityMark.svelte';
-	import {
-		BASE_TEMPLATE_TAGS,
-		isHiddenFromDocuments,
-		setBaseTemplates,
-		setShownOn,
-		shownTemplates,
-		versionTagsOf
-	} from '#lib/profile-visibility.ts';
+	import { isHiddenFromDocuments, setShownOn, versionTagsOf } from '#lib/profile-visibility.ts';
+	import { NamedRows } from './named-rows.svelte.ts';
 
 	export interface SkillItem {
+		/** Absent until it is stored. */
+		id?: number;
 		name: string;
 		level?: string;
 		yearsExperience?: number;
 		tags?: string[] | null;
+	}
+
+	/** What is saved of a skill, with null for what is not filled in. */
+	export interface SkillValue {
+		name: string;
+		level: string | null;
+		yearsExperience: number | null;
+		tags: string[] | null;
 	}
 
 	export interface LevelOption {
@@ -61,24 +66,16 @@
 		 * the switches were the same three settings in every category anyway.
 		 */
 		viewSwitches?: boolean;
-		onupdate?: (skill: SkillItem) => void;
-		oncreate?: (skill: SkillItem) => void;
+		/**
+		 * Store one skill, new or not, and throw if it fails. Giving it makes the
+		 * popup save as you type: Done only closes it. Without it (the
+		 * profile-create wizard, where nothing is stored yet) the popup has a Save
+		 * and a Cancel.
+		 */
+		onsave?: (skill: SkillItem, value: SkillValue, previous: SkillValue) => Promise<void>;
 		onremove?: (skill: SkillItem) => void;
 		/** Awaited: reorder mode stays open, spinning, until the write lands. */
 		onreorder?: (skills: SkillItem[]) => void | Promise<void>;
-		/**
-		 * Persist one existing skill's base templates, now, and throw if it fails.
-		 *
-		 * Supplying it is what makes the three Show-on switches save themselves
-		 * instead of waiting for the popup's Save. It takes the whole set rather
-		 * than the switch that moved, because that is the only unambiguous way to
-		 * state visibility — see `setBaseTemplates`.
-		 *
-		 * Optional because the other caller is the profile-create wizard, where no
-		 * skill has been written yet and there is nothing to patch. Without it the
-		 * switches behave as they always did: local until Save.
-		 */
-		onshownon?: (skill: SkillItem, shownOn: string[]) => Promise<void>;
 	}
 
 	let {
@@ -92,11 +89,9 @@
 		showExperience = $bindable(false),
 		showVersionTags = $bindable(false),
 		viewSwitches = true,
-		onupdate,
-		oncreate,
+		onsave,
 		onremove,
-		onreorder,
-		onshownon
+		onreorder
 	}: Props = $props();
 	// Links the edit popover's labels to its fields.
 	const uid = $props.id();
@@ -127,7 +122,8 @@
 
 	function startReorder() {
 		if (editingIndex !== null) confirmEditing();
-		reorderSnapshot = skills.map((s) => ({ ...s }));
+		// The order alone: the skills stay the same objects, which their saves are kept by.
+		reorderSnapshot = [...skills];
 		reorderMode = true;
 	}
 
@@ -159,68 +155,63 @@
 
 	let editingSkillTags = $derived(editingIndex === null ? [] : (skills[editingIndex]?.tags ?? []));
 
-	/**
-	 * The skill the visibility field is currently saving for.
-	 *
-	 * Held apart from `editingIndex` because the two answer different questions:
-	 * the index says which popup is open now, and a save in flight belongs to
-	 * whichever skill was open when it started. Plain, not `$state` — nothing
-	 * renders from it.
-	 */
-	let shownOnTarget: SkillItem | null = null;
+	/** Whether the popup saves as you type, or waits for its Save button. */
+	const live = $derived(onsave !== undefined);
 
-	/**
-	 * The Show-on switches, saving themselves.
-	 *
-	 * No debounce: a switch is a decision the moment it moves, and there is no
-	 * half-flipped state worth waiting out. The value is the whole shown-on set
-	 * rather than the switch that changed, which is what the endpoint wants and
-	 * what makes a concurrent edit converge instead of racing.
-	 *
-	 * The popup's Save and Cancel still govern the name, level, years and the
-	 * version chips; only these three are out from under them.
-	 */
-	const visibility = autoSaveField<string[]>({
-		initial: [],
-		equal: arraysEqual,
-		save: async (shownOn) => {
-			const target = shownOnTarget;
-			if (!target || !onshownon) return;
-			await onshownon(target, shownOn);
+	const saves = new NamedRows<SkillItem, SkillValue>({
+		read: (skill) => ({
+			name: skill.name,
+			level: skill.level || null,
+			yearsExperience: skill.yearsExperience ?? null,
+			tags: skill.tags?.length ? [...skill.tags] : null
+		}),
+		write: (skill, value) => {
+			skill.name = value.name;
+			skill.level = value.level ?? undefined;
+			skill.yearsExperience = value.yearsExperience ?? undefined;
+			skill.tags = value.tags;
 		},
-		onSaved: (shownOn) => {
-			// The switches follow what was written, which for a click they already
-			// show and for the indicator's Undo they do not: undo posts the
-			// previous set straight through this field without going back through
-			// toggleTemplate, so without this the server moves and the switches
-			// stay put. Applied to the row's own tags, so a version chip added in
-			// the meantime survives.
-			if (shownOnTarget) {
-				const next = setBaseTemplates(shownOnTarget.tags, shownOn);
-				shownOnTarget.tags = next.length > 0 ? next : null;
-			}
-			// Move the Cancel snapshot forward over the base templates only. A
-			// switch that has already been written is not something Cancel should
-			// offer to take back — it would put the UI back over a server that has
-			// moved on. The version chips are untouched, so Cancel still reverts
-			// those, which is the edit it is actually there for.
-			if (editingSnapshot) {
-				const next = setBaseTemplates(editingSnapshot.tags, shownOn);
-				editingSnapshot.tags = next.length > 0 ? next : null;
-			}
-		}
+		save: async (skill, value, previous) => onsave?.(skill, value, previous)
 	});
 
-	/** Whether the switches in the open popup write on their own. */
-	let autoSavesVisibility = $derived(!!onshownon && !editingIsNew);
+	/** The skill in the open popup, when that saves as you type. */
+	let liveSkill = $state.raw<SkillItem | null>(null);
+
+	$effect(() => {
+		if (liveSkill) saves.changed(liveSkill);
+	});
+
+	// A reload puts new objects in the list. The popup goes on with the new one of
+	// the same skill, or closes when it is gone.
+	$effect(() => {
+		const rows = [...skills];
+		untrack(() => {
+			if (liveSkill && !rows.includes(liveSkill)) {
+				const id = liveSkill.id;
+				const index = id === undefined ? -1 : rows.findIndex((s) => s.id === id);
+				if (index >= 0) {
+					editingIndex = index;
+					liveSkill = rows[index];
+					saves.open(liveSkill);
+				} else {
+					editingIndex = null;
+					liveSkill = null;
+					popEditHistory();
+				}
+			}
+			saves.keepOnly(rows);
+		});
+	});
+
+	/** A click on a switch or a chip is saved right away, not after a pause. */
+	function saveNow() {
+		if (!liveSkill) return;
+		saves.changed(liveSkill);
+		saves.flush(liveSkill);
+	}
 
 	function toggleTemplate(type: string, shown: boolean) {
-		if (editingIndex === null) return;
-		const next = setShownOn(editingSkillTags, type, shown);
-		skills[editingIndex].tags = next.length > 0 ? next : null;
-		// Not for a skill that does not exist on the server yet: its tags ride
-		// along with the create on Save, and patching by id needs an id.
-		if (!editingIsNew && onshownon) visibility.set(shownTemplates(next));
+		changeTags(setShownOn(editingSkillTags, type, shown));
 	}
 
 	/** Version tags worth badging on the pill — the switches cover the rest. */
@@ -228,35 +219,17 @@
 		return versionTagsOf(tags).length;
 	}
 
-	/** The version picker's chips, which wait for Save like the name and level do. */
-	function changeVersionTags(tags: string[]) {
+	function changeTags(tags: string[]) {
 		if (editingIndex === null) return;
 		skills[editingIndex].tags = tags.length > 0 ? tags : null;
+		saveNow();
 	}
-
-	interface DndSkillItem extends SkillItem {
-		_dndId: string;
-		[key: string]: unknown;
-	}
-
-	let dndItems = $derived<DndSkillItem[]>(
-		skills.map((s, i) => ({
-			...s,
-			_dndId: (s as unknown as Record<string, unknown>).id
-				? String((s as unknown as Record<string, unknown>).id)
-				: `new-${i}`
-		}))
-	);
 
 	// Reactive wrapper for dndzone (needs id field). Assignable, because the drag
 	// handlers below write the in-flight order straight back into it; a change to
 	// `skills` re-derives it, which is what ends a drag.
-	let dndWrapped = $derived<{ id: string; skill: SkillItem; index: number }[]>(
-		dndItems.map((s, i) => ({
-			id: s._dndId,
-			skill: s,
-			index: i
-		}))
+	let dndWrapped = $derived<{ id: string; skill: SkillItem }[]>(
+		skills.map((skill, i) => ({ id: skill.id ? String(skill.id) : `new-${i}`, skill }))
 	);
 
 	const flipDurationMs = 150;
@@ -317,16 +290,17 @@
 		};
 		editingIsNew = false;
 		editingIndex = index;
-		// Re-seed rather than create one field per skill: only one popup is open
-		// at a time, so one field serves them all. reset() also invalidates an
-		// in-flight save's commit step, which is what stops a slow write for the
-		// last skill from reporting itself on this one.
-		shownOnTarget = skills[index];
-		visibility.reset(shownTemplates(skills[index].tags));
+		startSaving();
 		// Auto-expand only for tags the section actually lists — a profile-only
 		// skill's exclusion pair lives on the switch, not in here.
 		showVersionTags_popup = versionTagCount(skills[index].tags) > 0;
 		pushEditHistory();
+	}
+
+	function startSaving() {
+		if (!live || editingIndex === null) return;
+		liveSkill = skills[editingIndex];
+		saves.open(liveSkill);
 	}
 
 	/** A skill just added has no name yet: the popup's first job is to get one. */
@@ -339,28 +313,27 @@
 		editingIndex = skills.length - 1;
 		editingSnapshot = null;
 		editingIsNew = true;
-		shownOnTarget = null;
-		visibility.reset(BASE_TEMPLATE_TAGS);
+		startSaving();
 		showVersionTags_popup = false;
 		pushEditHistory();
 	}
 
+	/** Save, Done, Enter and a click outside. */
 	function confirmEditing() {
 		if (editingIndex === null) return;
-		const s = skills[editingIndex];
-		if (!s.name.trim()) {
-			skills = skills.filter((_, i) => i !== editingIndex);
-		} else if (editingIsNew) {
-			oncreate?.(s);
-		} else {
-			onupdate?.(s);
+		const skill = skills[editingIndex];
+		liveSkill = null;
+		if (live ? !saves.close(skill) : !skill.name.trim()) {
+			skills = skills.filter((s) => s !== skill);
 		}
 		editingIndex = null;
 		editingSnapshot = null;
 		popEditHistory();
 	}
 
+	/** Cancel and Escape. What saves as you type is saved already, so that only closes. */
 	function cancelEditing() {
+		if (live) return confirmEditing();
 		if (editingIndex === null) return;
 		if (editingIsNew) {
 			skills = skills.filter((_, i) => i !== editingIndex);
@@ -375,6 +348,8 @@
 	function removeSkill(index: number) {
 		if (!confirm('Remove this skill?')) return;
 		const removed = skills[index];
+		saves.forget(removed);
+		if (liveSkill === removed) liveSkill = null;
 		skills = skills.filter((_, i) => i !== index);
 		if (editingIndex === index) {
 			editingIndex = null;
@@ -546,17 +521,21 @@
 	<div class="flex flex-wrap gap-2">
 		{#each skills as skill, index (index)}
 			{@const profileOnly = isHiddenFromDocuments(skill.tags)}
+			{@const saveError = saves.status(skill)?.error}
 			<div class="relative">
 				<button
 					type="button"
 					onclick={() => startEditing(index)}
+					title={saveError ?? undefined}
 					class="
             flex items-center gap-1.5 rounded-lg border border-[var(--dash-primary)]/20 bg-[var(--dash-primary)]/5 px-3.5 py-1.5 text-sm transition-colors hover:border-[var(--dash-primary)]/40 {profileOnly
 						? 'opacity-60'
 						: ''}
           "
 				>
-					<span class="text-[var(--dash-text)]">{skill.name || 'new skill'}</span>
+					<span class={saveError ? 'text-[var(--dash-error)]' : 'text-[var(--dash-text)]'}>
+						{skill.name || 'new skill'}
+					</span>
 					<VisibilityMark tags={skill.tags} />
 					{#if showLevel && skill.level}
 						<span
@@ -593,18 +572,29 @@
 						use:keepInView
 						class="absolute top-full left-0 z-50 mt-1 w-64 space-y-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-3 shadow-lg"
 					>
-						<div>
-							<label
-								for="{uid}-{index}-name"
-								class="mb-1 block text-[10px] tracking-wide text-[var(--dash-text-muted)] uppercase"
-							>
-								Name
-							</label>
+						<div class="group/field">
+							<div class="mb-1 flex items-center justify-between gap-2">
+								<label
+									for="{uid}-{index}-name"
+									class="block text-[10px] tracking-wide text-[var(--dash-text-muted)] uppercase"
+								>
+									Name
+								</label>
+								<FieldHistory
+									entity="skill"
+									id={skill.id ?? 0}
+									field="name"
+									label="Name"
+									staged={!live}
+									onrestore={(v) => (skills[index].name = v)}
+								/>
+							</div>
 							<input
 								id="{uid}-{index}-name"
 								type="text"
 								bind:value={skills[index].name}
 								placeholder="Skill name"
+								onblur={saveNow}
 								{@attach focusWhenNew}
 								class="w-full rounded border border-[var(--dash-border)] bg-transparent px-2 py-1.5 text-sm text-[var(--dash-text)] focus:ring-1 focus:ring-[var(--dash-primary)] focus:outline-none"
 								onkeydown={(e) => {
@@ -648,18 +638,23 @@
 								class="w-full rounded border border-[var(--dash-border)] bg-transparent px-2 py-1.5 text-sm text-[var(--dash-text)] focus:ring-1 focus:ring-[var(--dash-primary)] focus:outline-none"
 							/>
 						</div>
-						<ShowOnSwitches
-							tags={editingSkillTags}
-							ontoggle={toggleTemplate}
-							field={autoSavesVisibility ? visibility : undefined}
-						/>
+						<ShowOnSwitches tags={editingSkillTags} ontoggle={toggleTemplate} />
 
 						<VersionTagPicker
 							tags={editingSkillTags}
 							{versionSlugs}
-							onchange={changeVersionTags}
+							onchange={changeTags}
 							bind:expanded={showVersionTags_popup}
 						/>
+
+						{#if live}
+							{@const status = saves.status(skill)}
+							<div class="min-h-[1rem] pt-1">
+								{#if status}
+									<AutoSaveIndicator field={status} idleLabel="Saves as you type" />
+								{/if}
+							</div>
+						{/if}
 
 						<div class="flex items-center justify-between pt-1">
 							<button
@@ -672,23 +667,25 @@
 								Delete
 							</button>
 							<div class="flex gap-1.5">
-								<button
-									type="button"
-									onclick={() => cancelEditing()}
-									class="flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:border-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
-									aria-label="Cancel"
-								>
-									<FontAwesomeIcon icon={faXmark} class="h-3 w-3" />
-									Cancel
-								</button>
+								{#if !live}
+									<button
+										type="button"
+										onclick={() => cancelEditing()}
+										class="flex items-center gap-1.5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-bg)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)] transition-colors hover:border-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
+										aria-label="Cancel"
+									>
+										<FontAwesomeIcon icon={faXmark} class="h-3 w-3" />
+										Cancel
+									</button>
+								{/if}
 								<button
 									type="button"
 									onclick={() => confirmEditing()}
 									class="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-600 transition-colors hover:border-emerald-500/50 hover:bg-emerald-500/20 hover:text-emerald-700"
-									aria-label="Confirm"
+									aria-label={live ? 'Done' : 'Confirm'}
 								>
 									<FontAwesomeIcon icon={faCheck} class="h-3 w-3" />
-									Save
+									{live ? 'Done' : 'Save'}
 								</button>
 							</div>
 						</div>

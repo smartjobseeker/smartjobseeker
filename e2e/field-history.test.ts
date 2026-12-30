@@ -241,4 +241,38 @@ describe('field history', () => {
 			);
 		}
 	}, 90000);
+
+	it('has a clock on a skill, which saves as you type', async () => {
+		const page = b.page;
+		const [[category]] = sql(
+			`SELECT id FROM tech_skill_categories WHERE profile_id = 12 ORDER BY sort LIMIT 1`
+		);
+		const [[id]] = sql(
+			`INSERT INTO tech_skills (category_id, name, sort) VALUES (${category}, 'Harbourmark', 999) RETURNING id`
+		);
+		const stored = () => sql(`SELECT name FROM tech_skills WHERE id = ${id}`)[0][0];
+
+		try {
+			await page.goto('/profile/skills');
+			await page.waitForLoadState('networkidle');
+			await page.getByRole('button', { name: 'Harbourmark' }).click();
+			const name = page.getByPlaceholder('Skill name');
+			await name.click();
+			await name.fill('zz');
+			await expect.poll(stored, { timeout: 10000 }).toBe('zz');
+			await page.getByRole('button', { name: 'Older versions of Name' }).click();
+			await page
+				.getByRole('dialog', { name: 'Older versions of Name' })
+				.getByRole('button', { name: 'Restore' })
+				.click();
+			await expect.poll(stored, { timeout: 10000 }).toBe('Harbourmark');
+			await page.getByRole('button', { name: 'Done' }).click();
+			await name.waitFor({ state: 'detached' });
+		} finally {
+			sql(`DELETE FROM tech_skills WHERE id = ${id}`);
+			sql(
+				`DELETE FROM capability_edits WHERE profile_id = 12 AND capability LIKE '%\\_skill' AND target->>'id' = '${id}'`
+			);
+		}
+	}, 90000);
 });
