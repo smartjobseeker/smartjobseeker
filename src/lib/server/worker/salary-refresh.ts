@@ -4,6 +4,7 @@
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { fx_rates as fxRatesTable } from '#lib/server/db/schema.ts';
 import { refreshPayFit } from '#lib/server/salary/pay-fit-store.ts';
+import { refreshPreferenceFit } from '#lib/server/job/preference-fit-store.ts';
 import { refreshRequirementFit } from '#lib/server/jobs/requirement-fit.ts';
 import type { ReportFailure } from './periodic-jobs.ts';
 import type { WorkerRuntime } from './runtime.ts';
@@ -89,6 +90,25 @@ async function refreshAllPayFit(failed: ReportFailure): Promise<void> {
 	}
 }
 
+/**
+ * Then every match's preference fit (`job_matches.preference_fit`, see
+ * job/preference-fit-store.ts), which reads the pay ratio. This run is also
+ * how a deploy backfills the column, and how a moved home address or a
+ * re-scraped posting reaches the total.
+ */
+async function refreshAllPreferenceFit(failed: ReportFailure): Promise<void> {
+	try {
+		const { checked, changed } = await refreshPreferenceFit({ all: true });
+		console.log(`🧭 [Preference fit] Checked ${checked} match(es), updated ${changed}`);
+	} catch (err) {
+		failed(err);
+		console.error(
+			'❌ [Preference fit] Refresh failed; totals keep their last values:',
+			err instanceof Error ? err.message : String(err)
+		);
+	}
+}
+
 export async function startFxRefresh(rt: WorkerRuntime): Promise<void> {
 	console.log(`💱 [FX Rates] Starting (refresh: ${FX_REFRESH_HOURS}h)`);
 
@@ -102,6 +122,7 @@ export async function startFxRefresh(rt: WorkerRuntime): Promise<void> {
 		run: async (failed) => {
 			await refreshFxRates();
 			await refreshAllPayFit(failed);
+			await refreshAllPreferenceFit(failed);
 		}
 	});
 }

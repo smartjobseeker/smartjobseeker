@@ -16,7 +16,8 @@ import { applyFieldVariants, loadFieldVariants } from '#lib/server/profile/field
 import {
 	pageIsAnonymous,
 	pageProfile,
-	type PageDocument
+	type PageDocument,
+	type RowDecision
 } from '#lib/server/profile/page-profile.ts';
 import { anonymousTemplate } from '#lib/server/profile/anonymity.ts';
 import {
@@ -80,9 +81,47 @@ export async function loadPublicDocument(
 		}
 	}
 
-	// Resolve the selected presentation template (a DB-backed template config),
-	// or null for the built-in default renderer.
-	const templateSlug = url.searchParams.get('template');
+	const { profile: page, ...rendered } = await renderDocument(profile, {
+		document,
+		versionId,
+		versionSlug: url.searchParams.get('version'),
+		templateSlug: url.searchParams.get('template'),
+		lang: url.searchParams.get('lang')
+	});
+	locals.documentLocale = rendered.locale;
+
+	return { ...rendered, profile: page, accessType: accessResult.accessType };
+}
+
+type LoadedProfile = NonNullable<Awaited<ReturnType<typeof getProfileForPublicPage>>>;
+
+/**
+ * A loaded profile as one document prints it: in its template and language,
+ * with its version's wordings and words, and only the rows it prints. Changes
+ * the tree it is given.
+ */
+export async function renderDocument(
+	profile: LoadedProfile,
+	{
+		document,
+		versionId,
+		versionSlug = null,
+		templateSlug,
+		lang,
+		decide
+	}: {
+		document: PageDocument;
+		versionId: number | null | undefined;
+		/** The version the renderer falls back to when there is no id. */
+		versionSlug?: string | null;
+		templateSlug: string | null | undefined;
+		lang: string | null | undefined;
+		/** Rows to carry that the document leaves out: see pageProfile. */
+		decide?: RowDecision;
+	}
+) {
+	// The selected presentation template (a DB-backed template config), or null
+	// for the built-in default renderer.
 	const template =
 		templateSlug && templateSlug !== DEFAULT_TEMPLATE_ID
 			? await getResumeTemplate(profile.id, templateSlug)
@@ -90,10 +129,8 @@ export async function loadPublicDocument(
 
 	// Overlay non-English translations onto the profile tree (in place) so the
 	// render components stay language-agnostic. Base/unknown locale is a no-op.
-	const langParam = url.searchParams.get('lang');
-	const translator = await loadTranslator(profile.id, isKnownLocale(langParam) ? langParam : null);
+	const translator = await loadTranslator(profile.id, isKnownLocale(lang) ? lang : null);
 	applyTranslations(profile, translator);
-	locals.documentLocale = translator.locale;
 
 	// Then the wording this document prints for the fields that have
 	// alternatives — the profile's title and summary, a role's position — if
@@ -109,7 +146,7 @@ export async function loadPublicDocument(
 	// the profile holds under another name, printed on this document only. See
 	// server/profile/skill-words.ts. Asked of the version the renderer will
 	// apply, which falls back to `?version=` when the load resolved none.
-	const shownVersionId = renderedVersionId(profile, versionId, url.searchParams.get('version'));
+	const shownVersionId = renderedVersionId(profile, versionId, versionSlug);
 	applySkillWords(
 		profile,
 		await loadDocumentSkillWords(profile, shownVersionId),
@@ -120,14 +157,13 @@ export async function loadPublicDocument(
 	// Only what the page renders: the tree is serialised into it, and the rest
 	// of it is private, the rows this document leaves out included. See
 	// server/profile/page-profile.ts.
-	const page = pageProfile(profile, shownVersionId, translator.locale, document);
+	const page = pageProfile(profile, shownVersionId, translator.locale, document, decide);
 
 	return {
 		document,
 		profile: page,
 		locale: translator.locale,
 		versionId,
-		accessType: accessResult.accessType,
 		// Without the brand's contact points when the document is anonymous:
 		// they stand in for the applicant's own and name them too.
 		template: pageIsAnonymous(page) ? anonymousTemplate(template) : template

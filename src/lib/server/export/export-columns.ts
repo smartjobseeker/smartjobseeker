@@ -415,7 +415,10 @@ export const FIELD_VARIANT_COLUMNS = {
 	label: true,
 	value: true,
 	note: true,
-	sort: true
+	sort: true,
+	// Null on these: text written for one version goes with that version
+	// (VERSION_TEXT_COLUMNS).
+	version_id: false
 } as const satisfies Decided<typeof profile_field_variants>;
 
 export const REFERENCE_COLUMNS = {
@@ -880,6 +883,22 @@ export const VERSION_DECISION_COLUMNS = {
 	reason: true,
 	source: true
 } as const satisfies Decided<typeof profile_version_overrides>;
+
+/** Text written for one version alone, in the table of the profile's wordings. */
+export const VERSION_TEXT_COLUMNS = {
+	...STAMPS,
+	id: false,
+	profile_id: false,
+	version_id: false,
+	// The row whose field it is, by its position in the profile (`target`).
+	entity_type: false,
+	entity_id: false,
+	field: true,
+	label: true,
+	value: true,
+	note: true,
+	sort: true
+} as const satisfies Decided<typeof profile_field_variants>;
 
 /** A word the job uses for a skill, added to one group of one version. */
 export const VERSION_SKILL_WORD_COLUMNS = {

@@ -3,7 +3,9 @@
  * Dashboard is independent from portfolio colors in app.css
  */
 
-:root {
+/* .theme-light also on an element inside a dark page: a sheet that stays white. */
+:root,
+.theme-light {
 	/* Primary (interactive elements, buttons, links) */
 	--dash-primary: #4f46e5; /* indigo-600 */
 	--dash-primary-hover: #4338ca; /* indigo-700 */

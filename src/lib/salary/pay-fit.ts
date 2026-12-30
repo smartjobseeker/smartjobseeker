@@ -6,7 +6,8 @@
  * fit at a third of someone's rate at the top of their list. This is the other
  * half: one number per match, the top of the posted pay as a share of the ask
  * that applies to it. The job list, the home page and the email digest filter
- * on it, and the job card shows it. It never feeds the score.
+ * on it, and the job card shows it. It never feeds the match score, only the
+ * preference fit beside it (lib/preference-fit.ts), and through that the total.
  *
  * A posting is read the way the application's Salary tab reads it, and the
  * rules live here so the two cannot drift: a rate or a fee is compared with the

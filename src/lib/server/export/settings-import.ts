@@ -34,6 +34,7 @@ import { isTaskBrowserProvider } from '#lib/import-tasks/readiness.ts';
 import { deviceLocaleFor } from '#lib/server/sjs-browser-locale.ts';
 import { nextSlotAtHour } from '#lib/server/utils/zoned-hour.ts';
 import { spreadRunSlot } from '#lib/import-tasks/run-spread.ts';
+import { refreshPreferenceFitQuietly } from '#lib/server/job/preference-fit-store.ts';
 import { refreshPayFitQuietly } from '#lib/server/salary/pay-fit-store.ts';
 
 /** A file's `match_config.places`, held to what the settings page could have saved. */
@@ -446,8 +447,12 @@ export async function importSettings(
 	});
 
 	// After the commit: the refresh reads through its own connection, and new
-	// asks change whether every match pays them.
+	// asks change whether every match pays them. That run does the preference fit
+	// too; new match settings alone need only the second.
 	if (summary.salaryUpdated) await refreshPayFitQuietly({ profileId }, 'a settings import');
+	else if (summary.matchConfigUpdated) {
+		await refreshPreferenceFitQuietly({ profileId }, 'a settings import');
+	}
 
 	return summary;
 }

@@ -184,37 +184,3 @@ export function compareAsks(
 		rateVsBreakEven: breakEvenRate ? f.amount / breakEvenRate - 1 : null
 	};
 }
-
-/**
- * A rate someone else quoted (a posting's), as the salary that keeps the same
- * by these assumptions: per `e.period`, in `e.currency`. The rate is converted
- * into the freelance currency first, since the costs are counted in it.
- */
-export function rateAsSalary(
-	e: EmployedSettings,
-	f: FreelanceSettings,
-	rate: { amount: number; unit: FreelanceUnit; currency: string },
-	rates: FxRates
-): number | null {
-	const amount = convertCurrency(rate.amount, rate.currency, f.currency, rates);
-	const year = amount == null ? null : freelanceYear(f, amount, rate.unit);
-	const kept = year == null ? null : convertCurrency(year.kept, f.currency, e.currency, rates);
-	return kept == null ? null : salaryKeeping(e, kept);
-}
-
-/**
- * A salary someone else quoted (a posting's), as the rate that keeps the same
- * by these assumptions: per `f.unit`, in `f.currency`. The salary is converted
- * into the salary currency first, since the benefits are counted in it.
- */
-export function salaryAsRate(
-	e: EmployedSettings,
-	f: FreelanceSettings,
-	salary: { amount: number; period: EmployedPeriod; currency: string },
-	rates: FxRates
-): number | null {
-	const amount = convertCurrency(salary.amount, salary.currency, e.currency, rates);
-	const year = amount == null ? null : employedYear({ ...e, period: salary.period }, amount);
-	const kept = year == null ? null : convertCurrency(year.kept, e.currency, f.currency, rates);
-	return kept == null ? null : rateKeeping(f, kept);
-}

@@ -77,6 +77,25 @@ describe('markdownDiff', () => {
 		expect(html).not.toMatch(/[\uE000-\uE003]/);
 	});
 
+	it.each([
+		['[x]( ', '[x]( javascript:alert(1) )'],
+		['[x][1]\n\n[1]:', '[x][1]\n\n[1]: javascript:alert(1)']
+	])('makes no link of a script address that is new (SEC-094)', (before, after) => {
+		const { html } = markdownDiff(before, after);
+		expect(html).not.toContain('<a');
+	});
+
+	it('keeps a link whose address is new', () => {
+		expect(markdownDiff('[x]( ', '[x]( https://example.com )').html).toContain(
+			'href="https://example.com"'
+		);
+	});
+
+	it('keeps a line break inside a paragraph, as the version itself shows it', () => {
+		const { html } = markdownDiff('Kind regards,\nAlex', 'Best regards,\nAlex');
+		expect(html).toMatch(/regards,<br>Alex/);
+	});
+
 	it('reports a change in line breaks alone as nothing marked', () => {
 		const { marked } = markdownDiff('One. Two.', 'One.\n\nTwo.');
 		expect(marked).toBe(false);

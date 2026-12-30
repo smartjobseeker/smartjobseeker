@@ -1,0 +1,3 @@
+ALTER TABLE "profile_field_variants" ADD COLUMN "version_id" integer;--> statement-breakpoint
+ALTER TABLE "profile_field_variants" ADD CONSTRAINT "profile_field_variants_version_foreign" FOREIGN KEY ("version_id") REFERENCES "public"."profile_versions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "profile_field_variants_version_idx" ON "profile_field_variants" USING btree ("version_id");

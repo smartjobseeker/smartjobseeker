@@ -205,10 +205,10 @@ describe('copyJobMatches', () => {
 
 		const { sql } = renderSql(mockQueryRawDirect.mock.calls[0][0]);
 		expect(sql).toMatch(
-			/rescore_requested_at,\s*pay_ratio,\s*pay_ask,\s*requirement_misses,\s*score_uncapped\s*\)/
+			/rescore_requested_at,\s*pay_ratio,\s*pay_ask,\s*requirement_misses,\s*score_uncapped,\s*preference_fit,\s*preference_parts\s*\)/
 		);
 		expect(sql).toMatch(
-			/src\.pay_ratio,\s*src\.pay_ask,\s*src\.requirement_misses,\s*src\.score_uncapped\s*FROM job_matches src/
+			/src\.pay_ratio,\s*src\.pay_ask,\s*src\.requirement_misses,\s*src\.score_uncapped,\s*src\.preference_fit,\s*src\.preference_parts\s*FROM job_matches src/
 		);
 	});
 

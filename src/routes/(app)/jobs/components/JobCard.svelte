@@ -16,13 +16,14 @@
 	import { faStar as faStarRegular } from '@fortawesome/free-regular-svg-icons';
 	import type { Snippet } from 'svelte';
 	import CategoryPill from '#lib/components/CategoryPill.svelte';
-	import ScoreBadge from './ScoreBadge.svelte';
+	import ScoreButton from './ScoreButton.svelte';
 	import SkillPill from './SkillPill.svelte';
 	import { formatSalaryRange, timeAgo } from '#lib/format.ts';
 	import { formatMonthDay } from '#lib/format-date.ts';
 	import { jobClosing } from '#lib/job-closing.ts';
 	import { adjacentFor, provenanceFor } from '#lib/match-provenance.ts';
 	import { PAY_VERDICT_LABELS, type PayBadge, type PayVerdict } from '#lib/salary/pay-fit.ts';
+	import type { PreferencePart } from '#lib/preference-fit.ts';
 	import { missYours, type RequirementMiss } from '#lib/job-requirements.ts';
 
 	interface Job {
@@ -48,7 +49,12 @@
 
 	interface Match {
 		id: number;
+		/** How well the profile fits the job. */
 		score: number;
+		/** The number shown: `score` times the preference fit. */
+		total_score: number;
+		preference_fit?: number | null;
+		preference_parts?: PreferencePart[] | null;
 		skill_match_percentage: number | null;
 		matched_skills?: string[] | null;
 		matched_skill_details?: unknown;
@@ -211,7 +217,7 @@
 		<div class="flex items-start gap-3">
 			<!-- Desktop: Score Badge on the left -->
 			<div class="hidden flex-shrink-0 md:flex">
-				<ScoreBadge score={match?.score ?? null} {matched} size="lg" early={earlyScore} />
+				<ScoreButton {job} {match} {matched} size="lg" early={earlyScore} />
 			</div>
 
 			<!-- Clickable area for expand/collapse -->
@@ -269,7 +275,7 @@
 						{#if foundForYou}
 							<span
 								class="rounded-full bg-[var(--dash-primary)]/10 px-2 py-0.5 text-[var(--dash-primary)]"
-								title="Picked from company career sites because it fits your title, skills and preferences. The match score says how well your profile shows you fit it."
+								title="Picked from company career sites because it fits your title, skills and preferences. The Profile score says how well your profile shows you fit it."
 							>
 								Fits your search
 							</span>
@@ -334,13 +340,9 @@
 			</button>
 
 			<!-- Mobile: Score on the right, below chevron -->
-			<button
-				type="button"
-				onclick={() => onToggleExpand?.()}
-				class="flex-shrink-0 self-end md:hidden"
-			>
-				<ScoreBadge score={match?.score ?? null} {matched} size="lg" early={earlyScore} />
-			</button>
+			<div class="flex-shrink-0 self-end md:hidden">
+				<ScoreButton {job} {match} {matched} size="lg" early={earlyScore} />
+			</div>
 		</div>
 	</div>
 

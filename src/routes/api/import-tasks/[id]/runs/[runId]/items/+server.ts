@@ -106,13 +106,15 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 					where: and(eq(job_matches.profile_id, profileId), inArray(job_matches.job_id, jobIds)),
 					columns: {
 						job_id: true,
-						score: true,
+						total_score: true,
 						matched_skills: true,
 						matched_skill_details: true,
 						adjacent_skills: true
 					}
 				});
-	const matchByJobId = new Map(matches.map((m) => [m.job_id, m]));
+	const matchByJobId = new Map(
+		matches.map(({ total_score, ...m }) => [m.job_id, { ...m, score: total_score }])
+	);
 	const itemsWithMatch = items.map((item) => {
 		const mayPoint = item.job_id !== null && visible.has(item.job_id);
 		return {

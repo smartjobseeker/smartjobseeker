@@ -28,7 +28,7 @@ export async function loadDigestMatches(
 	// row alone is not a pass, and an email cannot be taken back.
 	const recent = and(
 		eq(job_matches.profile_id, profileId),
-		gte(job_matches.score, opts.minScore),
+		gte(job_matches.total_score, opts.minScore),
 		gte(job_matches.date_created, opts.since),
 		jobVisibleTo(profileId, sql`${job_matches.job_id}`)
 	);
@@ -36,7 +36,7 @@ export async function loadDigestMatches(
 	const rows = await db
 		.select({
 			job_id: job_matches.job_id,
-			score: job_matches.score,
+			score: job_matches.total_score,
 			matched_skills: job_matches.matched_skills,
 			pay_ratio: job_matches.pay_ratio,
 			title: jobs.title,
@@ -59,7 +59,7 @@ export async function loadDigestMatches(
 		.innerJoin(jobs, eq(job_matches.job_id, jobs.id))
 		.leftJoin(job_platforms, eq(jobs.job_platform_id, job_platforms.id))
 		.where(and(recent, payFilterSql(mode, pay.tolerancePct, ratio)))
-		.orderBy(desc(job_matches.score))
+		.orderBy(desc(job_matches.total_score))
 		.limit(opts.limit);
 
 	let belowAsk = 0;

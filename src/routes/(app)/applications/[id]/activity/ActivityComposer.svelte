@@ -127,7 +127,7 @@
 			// The entry is already written and on screen. Reading the file is a
 			// second request so a large PDF never holds the composer open — see the
 			// create action.
-			// The stream already shows the entry with "Reading the file…", because
+			// The timeline already shows the entry with "Reading the file…", because
 			// the row exists with extraction_status "pending" — no separate spinner
 			// state is needed here.
 			if (result.data?.needsExtraction && result.data?.createdId) {
@@ -143,7 +143,7 @@
 <svelte:window onpaste={onWindowPaste} />
 
 <!--
-  The composer sits at the TOP because the stream is newest-first — what you
+  The composer sits at the TOP because the timeline is newest-first — what you
   just added should appear directly beneath it. There is no type picker, no
   stage picker, no date field and no title field: every one of those is
   derived and stays editable afterwards.
@@ -180,43 +180,26 @@
 		/>
 
 		{#if !composerOpen}
-			<div class="grid gap-2 p-2 sm:grid-cols-2">
+			<div class="flex flex-wrap items-center gap-1 p-1.5">
 				<button
 					type="button"
 					onclick={() => fileInput?.click()}
-					class="flex items-center gap-3 rounded-md border border-dashed px-3 py-3 text-left transition-colors hover:border-[var(--dash-primary)] hover:bg-[var(--dash-primary)]/5 {dragging
-						? 'border-[var(--dash-primary)]'
-						: 'border-[var(--dash-border)]'}"
+					class="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-primary)]/5 hover:text-[var(--dash-primary)]"
 				>
-					<FontAwesomeIcon
-						icon={faFileArrowUp}
-						class="h-5 w-5 shrink-0 text-[var(--dash-primary)]"
-					/>
-					<span class="min-w-0">
-						<span class="block text-sm font-medium text-[var(--dash-text)]">
-							{dragging ? 'Drop to add it' : 'Add a file'}
-						</span>
-						<span class="block text-xs text-[var(--dash-text-muted)]">
-							A transcript, contract, email or screenshot. Drop or paste it here.
-						</span>
-					</span>
+					<FontAwesomeIcon icon={faFileArrowUp} class="h-4 w-4 text-[var(--dash-primary)]" />
+					Add a file
 				</button>
 				<button
 					type="button"
 					onclick={() => openNote()}
-					class="flex items-center gap-3 rounded-md border border-dashed border-[var(--dash-border)] px-3 py-3 text-left transition-colors hover:border-[var(--dash-primary)] hover:bg-[var(--dash-primary)]/5"
+					class="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-primary)]/5 hover:text-[var(--dash-primary)]"
 				>
-					<FontAwesomeIcon
-						icon={faPenToSquare}
-						class="h-5 w-5 shrink-0 text-[var(--dash-primary)]"
-					/>
-					<span class="min-w-0">
-						<span class="block text-sm font-medium text-[var(--dash-text)]">Write a note</span>
-						<span class="block text-xs text-[var(--dash-text-muted)]">
-							An update in your own words, or a pasted message.
-						</span>
-					</span>
+					<FontAwesomeIcon icon={faPenToSquare} class="h-4 w-4 text-[var(--dash-primary)]" />
+					Write a note
 				</button>
+				<span class="ml-auto hidden px-2 text-xs text-[var(--dash-text-muted)] sm:inline">
+					{dragging ? 'Drop to add it' : 'Or drop a file here, or paste an email or message'}
+				</span>
 			</div>
 		{:else}
 			{#if stagedFile}

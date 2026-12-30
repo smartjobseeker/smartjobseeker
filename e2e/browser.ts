@@ -13,7 +13,7 @@
  * like `app`, which would force HTTPS on an HTTP-only service.
  */
 
-import { chromium, type Browser, type BrowserContext, type Page } from 'patchright';
+import { chromium, errors, type Browser, type BrowserContext, type Page } from 'patchright';
 import { execSync } from 'child_process';
 import { beforeAll, afterAll, afterEach, expect } from 'vitest';
 
@@ -70,6 +70,30 @@ async function watchPageErrors(context: BrowserContext, page: Page, found: strin
 	await cdp.send('Runtime.enable');
 }
 
+/** How long a page may take to go quiet. Well under a test's 30 seconds. */
+const QUIET_MS = 10_000;
+
+/**
+ * Let `waitForLoadState('networkidle')` go on after a while instead of failing.
+ *
+ * Now and then the driver never hears the end of a request that Chrome made
+ * twice around a navigation, and then the network never counts as quiet, on a
+ * page that is complete (2026-12-29, twice in some 30 runs of one file). The wait is
+ * only there to give the page time. What the test looks for next says whether
+ * it loaded, so a page that did not still fails, on that.
+ */
+function goOnWhenNeverQuiet(page: Page) {
+	const wait = page.waitForLoadState.bind(page);
+	page.waitForLoadState = async (state, options) => {
+		if (state !== 'networkidle') return wait(state, options);
+		try {
+			await wait(state, { timeout: QUIET_MS, ...options });
+		} catch (err) {
+			if (!(err instanceof errors.TimeoutError)) throw err;
+		}
+	};
+}
+
 let browser: Browser | null = null;
 let appUrl: string | null = null;
 
@@ -103,6 +127,7 @@ export function useBrowser() {
 			viewport: { width: 1280, height: 720 }
 		});
 		page = await context.newPage();
+		goOnWhenNeverQuiet(page);
 		await watchPagePolicy(context, page, policyViolations);
 		await watchPageErrors(context, page, pageErrors);
 		// A page a test opens itself (a link in a new tab) is watched too.

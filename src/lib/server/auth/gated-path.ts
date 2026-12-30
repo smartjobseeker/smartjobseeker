@@ -71,7 +71,6 @@ export const MODEL_ROUTES = [
 	'/api/project-suggestions',
 	'/api/project-interview',
 	'/api/project-repo/[kind]/[id]/import',
-	'/api/project-sources/[kind]/[id]/from-record',
 	'/api/profile/[id]/documents/[docId]/reparse'
 ];
 

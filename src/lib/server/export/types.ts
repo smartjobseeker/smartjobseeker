@@ -923,6 +923,18 @@ export interface ExportedVersionDecision {
 	source?: string;
 }
 
+/** Text written for this version alone: what it says in place of one field. */
+export interface ExportedVersionText {
+	target: EntityPosition;
+	field?: string;
+	label?: string;
+	value?: string;
+	note?: string;
+	sort?: number;
+	/** That it prints the text. Absent for one it has and does not print. */
+	decision?: Omit<ExportedVersionDecision, 'target'>;
+}
+
 /** A word the job uses for a skill, added to one group of the version. */
 export interface ExportedVersionSkillWord {
 	category_index: number;
@@ -946,6 +958,7 @@ export interface ExportedTailoredVersion {
 	/** The library versions it is built on, by slug. */
 	extends_from?: string[];
 	decisions?: ExportedVersionDecision[];
+	texts?: ExportedVersionText[];
 	skill_words?: ExportedVersionSkillWord[];
 }
 

@@ -87,7 +87,8 @@ export function markdownDiff(oldText: string, newText: string): MarkdownDiff {
 	// line break, which is where markdown decides its blocks.
 	source = source.replace(/\uE001([ \t]+)\uE000/g, '$1').replace(/\uE003([ \t]+)\uE002/g, '$1');
 
-	return markRuns(renderSafeMarkdown(source));
+	// `breaks` as in the version's own text (VersionBox), where a line break shows.
+	return markRuns(renderSafeMarkdown(source, { breaks: true }));
 }
 
 /**

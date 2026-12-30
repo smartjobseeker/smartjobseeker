@@ -4,11 +4,13 @@
 	 */
 	import { formatDate } from '#lib/format-date.ts';
 	import { markdownDiff } from '#lib/utils/markdown-diff.ts';
+	import { renderSafeMarkdown } from '#lib/utils/safe-markdown.ts';
 	import { sameText } from '#lib/utils/same-text.ts';
 	import SimpleEditor from '#lib/components/SimpleEditor.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import DraftStatus from './DraftStatus.svelte';
 	import VersionActions from './VersionActions.svelte';
+	import VersionText from './VersionText.svelte';
 	import VersionTools from './VersionTools.svelte';
 	import { formatEntryDate, isLongText } from './entry-format';
 	import type { ConversationEntry } from '#lib/server/ai-chat/entity-versions.ts';
@@ -146,16 +148,9 @@
 				Compared with version {versionNum - 1}{#if !diff.marked}: no words changed, only line breaks
 					or spacing{/if}
 			</p>
-			<!-- `tiptap` for the editor's own text styles (SimpleEditor), so the -->
-			<!-- changes read like the version they are of. -->
-			<div data-diff class="tiptap prose prose-sm max-w-none text-[var(--dash-text)]">
-				<!-- renderSafeMarkdown's output (raw HTML escaped, link schemes allowlisted) -->
-				<!-- with only fixed-class <span>s added around text runs: see markdown-diff.ts. -->
-				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-				{@html diff.html}
-			</div>
+			<VersionText data-diff html={diff.html} />
 		{:else}
-			<SimpleEditor content={entry.content || ''} editable={false} markdown={true} />
+			<VersionText html={renderSafeMarkdown(entry.content || '', { breaks: true })} />
 		{/if}
 		{#if isEditingThis}
 			<div class="mt-2 flex flex-wrap items-center gap-1.5">

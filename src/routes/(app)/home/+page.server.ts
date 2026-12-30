@@ -29,7 +29,8 @@ import { getSelectedProfileId } from '../profile/utils';
 import { payFilterSql } from '#lib/server/salary/pay-fit-store.ts';
 import { payBadge } from '#lib/salary/pay-fit.ts';
 
-// Top Matches ranking: the stored jm.score is pure relevance and ignores how
+// Top Matches ranking: the stored jm.total_score (how well the
+// profile fits the job, times how well the job fits their preferences) ignores how
 // old a posting is, so without a decay a 90-day-old job outranks a fresher,
 // nearly-as-good one. We rank by score decayed against job age and drop
 // likely-dead listings past a hard floor.
@@ -150,9 +151,9 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 			getMatchCounts(profileId),
 			queryRaw<{ strong80: bigint; fresh80: bigint; fresh70: bigint }>(sql`
         SELECT
-          COUNT(*) FILTER (WHERE jm.score >= 80 AND COALESCE(js.status, 'new') != 'rejected' AND ${payShown}) as strong80,
-          COUNT(*) FILTER (WHERE jm.score >= 80 AND COALESCE(js.status, 'new') != 'rejected' AND ${payShown} AND j.date_posted >= ${freshSince}) as fresh80,
-          COUNT(*) FILTER (WHERE jm.score >= 70 AND COALESCE(js.status, 'new') != 'rejected' AND ${payShown} AND j.date_posted >= ${freshSince}) as fresh70
+          COUNT(*) FILTER (WHERE jm.total_score >= 80 AND COALESCE(js.status, 'new') != 'rejected' AND ${payShown}) as strong80,
+          COUNT(*) FILTER (WHERE jm.total_score >= 80 AND COALESCE(js.status, 'new') != 'rejected' AND ${payShown} AND j.date_posted >= ${freshSince}) as fresh80,
+          COUNT(*) FILTER (WHERE jm.total_score >= 70 AND COALESCE(js.status, 'new') != 'rejected' AND ${payShown} AND j.date_posted >= ${freshSince}) as fresh70
         FROM job_matches jm
         JOIN jobs j ON j.id = jm.job_id
         LEFT JOIN job_statuses js ON js.profile_id = jm.profile_id AND js.job_id = jm.job_id
@@ -181,13 +182,13 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
       SELECT id FROM (
         SELECT
           jm.id AS id,
-          jm.score AS score,
+          jm.total_score AS score,
           GREATEST(0, EXTRACT(epoch FROM now() - COALESCE(j.date_posted::timestamptz, j.date_created)) / 86400.0) AS age_days
         FROM job_matches jm
         JOIN jobs j ON j.id = jm.job_id
         LEFT JOIN job_statuses js ON js.profile_id = jm.profile_id AND js.job_id = jm.job_id
         WHERE jm.profile_id = ${profileId}
-        AND jm.score >= 70
+        AND jm.total_score >= 70
         AND COALESCE(js.status, 'new') != 'rejected'
         AND NOT EXISTS (
           SELECT 1 FROM applications a WHERE a.job_id = jm.job_id AND a.profile_id = ${profileId}
@@ -324,6 +325,9 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		.map((m) => ({
 			id: m.id,
 			score: m.score,
+			total_score: m.total_score,
+			preference_fit: m.preference_fit,
+			preference_parts: m.preference_parts,
 			match_summary: m.match_summary,
 			matched_skills: m.matched_skills,
 			skill_match_percentage: m.skill_match_percentage,

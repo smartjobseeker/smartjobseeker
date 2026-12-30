@@ -47,6 +47,8 @@ const {
 	mockListVariants,
 	mockCreateVariant,
 	mockSetVersionWording,
+	mockRewriteText,
+	mockDeleteText,
 	mockRemoveNamed,
 	state
 } = vi.hoisted(() => {
@@ -121,6 +123,8 @@ const {
 		mockListVariants: vi.fn(),
 		mockCreateVariant: vi.fn(),
 		mockSetVersionWording: vi.fn(),
+		mockRewriteText: vi.fn(),
+		mockDeleteText: vi.fn(),
 		mockRemoveNamed: vi.fn(),
 		state: { inTransaction: false }
 	};
@@ -157,7 +161,9 @@ vi.mock('#lib/server/profile/field-variants.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/profile/field-variants.ts')>()),
 	listFieldVariants: (...args: unknown[]) => mockListVariants(...args),
 	createFieldVariant: (...args: unknown[]) => mockCreateVariant(...args),
-	setVersionWording: (...args: unknown[]) => mockSetVersionWording(...args)
+	setVersionWording: (...args: unknown[]) => mockSetVersionWording(...args),
+	rewriteVersionText: (...args: unknown[]) => mockRewriteText(...args),
+	deleteVersionText: (...args: unknown[]) => mockDeleteText(...args)
 }));
 vi.mock('#lib/server/documents/content-embeddings.ts', () => ({
 	semanticScoreUnits: (...args: unknown[]) => mockSemantic(...args),
@@ -638,6 +644,25 @@ describe('setItemStateForApplication', () => {
 		expect(inserts[0].values).toMatchObject({ action: 'include', source: 'user' });
 	});
 
+	it('shows the hidden role an item is in along with it', async () => {
+		const within = { entityType: OVERRIDE_ENTITIES.workExperience, entityId: 1 };
+		await toggle({ entityId: 11, on: true, within });
+
+		expect(inserts).toHaveLength(1);
+		expect(inserts[0].values).toMatchObject([
+			{ entity_type: OVERRIDE_ENTITIES.workExperience, entity_id: 1, action: 'include' },
+			{ entity_type: OVERRIDE_ENTITIES.achievement, entity_id: 11, action: 'include' }
+		]);
+
+		// Hiding an item says nothing about its role.
+		await toggle({ entityId: 11, on: false, within });
+		expect(inserts[1].values).toMatchObject({ entity_id: 11, action: 'exclude' });
+
+		await expect(toggle({ within: { ...within, entityId: 999 } })).rejects.toThrow(
+			'Item not found'
+		);
+	});
+
 	// A hand toggle replaces whatever the run decided, ordering included: the
 	// sort a relevance pass chose is not a statement the applicant made.
 	it('overwrites a previous decision about the same item, clearing its order', async () => {
@@ -809,9 +834,9 @@ describe('setWordingForApplication', () => {
 		expect(mockCreateVariant).not.toHaveBeenCalled();
 	});
 
-	// The reason this is on the job's page: the title an agency asks for, typed
-	// once, lands on the document AND in the role's list for the next job.
-	it('saves written text as a wording of that field and picks it', async () => {
+	// The title an agency asks for is that job's: it belongs to the version, so
+	// no other job is offered it or tailored with it.
+	it('saves written text for this version alone and picks it', async () => {
 		mockCreateVariant.mockResolvedValue(wording(7, 'Python Tech Lead'));
 		await setTitle({ text: '  Python Tech Lead ' });
 
@@ -820,11 +845,9 @@ describe('setWordingForApplication', () => {
 			entity: 'work_experience',
 			entityId: 9,
 			field: 'position',
-			// Named after who it was written for, and filed under the kind of job:
-			// all that is known about when it applies, and what a later run matches.
 			label: 'Gemeente',
 			value: 'Python Tech Lead',
-			note: 'roles like Senior Python Developer'
+			versionId: 5
 		});
 		expect(lastSet()).toMatchObject({
 			variantId: 7,
@@ -840,15 +863,28 @@ describe('setWordingForApplication', () => {
 		mockCreateVariant.mockResolvedValue(wording(7, 'Python Tech Lead'));
 		await setTitle({ text: 'Python Tech Lead' });
 		expect(mockCreateVariant.mock.calls[0][0]).toMatchObject({
-			label: 'Senior Python Developer',
-			note: 'roles like Senior Python Developer'
+			label: 'Senior Python Developer'
 		});
 	});
 
-	// A title typed again for another job, with a capital moved, is the same
-	// title. The list should not grow a second entry for it.
+	it('rewrites the text of this job instead of adding another', async () => {
+		mockListVariants.mockResolvedValue([{ ...wording(7, 'Python Tech Lead'), version_id: 5 }]);
+		await setTitle({ text: 'Python Team Lead' });
+		expect(mockCreateVariant).not.toHaveBeenCalled();
+		expect(mockRewriteText).toHaveBeenCalledWith(7, 'Python Team Lead');
+		expect(mockDeleteText).not.toHaveBeenCalled();
+		expect(lastSet()).toMatchObject({ variantId: 7 });
+	});
+
+	it('drops the text of this job when it goes back to the profile’s own', async () => {
+		mockListVariants.mockResolvedValue([{ ...wording(7, 'Python Tech Lead'), version_id: 5 }]);
+		await setTitle(null);
+		expect(lastSet()).toMatchObject({ variantId: null });
+		expect(mockDeleteText).toHaveBeenCalledWith(7);
+	});
+
 	it('picks the existing wording when the written text is one already', async () => {
-		await setTitle({ text: 'senior  python engineer' });
+		await setTitle({ text: 'Senior Python Engineer' });
 		expect(mockCreateVariant).not.toHaveBeenCalled();
 		expect(lastSet()).toMatchObject({
 			variantId: 1,
@@ -857,9 +893,16 @@ describe('setWordingForApplication', () => {
 	});
 
 	it('picks nothing when the written text is the profile’s own title', async () => {
-		await setTitle({ text: 'lead engineer' });
+		await setTitle({ text: 'Lead Engineer' });
 		expect(mockCreateVariant).not.toHaveBeenCalled();
 		expect(lastSet()).toMatchObject({ variantId: null });
+	});
+
+	// Typed on the page itself, where a capital put right has to stick.
+	it('takes a change of capitals as a change', async () => {
+		mockCreateVariant.mockResolvedValue(wording(7, 'lead engineer'));
+		await setTitle({ text: 'lead engineer' });
+		expect(mockCreateVariant).toHaveBeenCalledOnce();
 	});
 
 	it('works for the profile’s own title too', async () => {

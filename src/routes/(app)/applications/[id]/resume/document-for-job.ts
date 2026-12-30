@@ -1,11 +1,14 @@
 /**
  * What the "Document for this job" card is given: the shape its parts share.
  */
+import type { ComponentProps } from 'svelte';
+import type PublicDocument from '#lib/components/PublicDocument/PublicDocument.svelte';
 import type { LeakHit } from '#lib/resume-anonymity.ts';
 import type { ItemGroup } from '#lib/tailoring.ts';
 import type { WordingState } from '#lib/field-variants.ts';
 import type { VersionCoverage } from '#lib/version-coverage.ts';
-import type { LastRun } from './types';
+import type { TailoringRun } from '#lib/tailoring/run.ts';
+import type { DocType } from '#lib/utils/profile-doc-url.ts';
 
 export interface DocumentForJobProps {
 	app: {
@@ -22,9 +25,11 @@ export interface DocumentForJobProps {
 	versions: { slug: string; name: string }[];
 	/** This application's tailored version, if one has been generated. */
 	tailored: { id: number; slug: string; name: string; baseSlug?: string | null } | null;
+	/** The document going out, as its own page draws it; null when there is none. */
+	document?: ComponentProps<typeof PublicDocument> | null;
 	/** Whether the profile changed since a run last decided that version. */
 	profileMovedOn: boolean;
-	/** Everything the document being sent could print — see ItemPicker. */
+	/** Everything the document being sent could print — see DocumentEditor. */
 	items: ItemGroup[];
 	/** What it says for each field that can be worded more than one way — see JobWording. */
 	wordings: WordingState[];
@@ -75,7 +80,11 @@ export interface DocumentForJobProps {
 	anonymousSlugs?: string[];
 	/** What the recorded PDF still says about who they are; null when unread. */
 	anonymityHits?: LeakHit[] | null;
-	lastRun?: LastRun | null;
+	/** The document type being tailored right now, by a run this page may not have started. */
+	tailoringNow?: DocType | null;
+	/** The run this page just did, and why it failed when it did. */
+	lastRun?: TailoringRun | null;
+	tailoringError?: string | null;
 	/** Said when the job's own spec is too thin to tailor against. */
 	specWarning?: { kind: 'empty' | 'thin'; message: string } | null;
 }

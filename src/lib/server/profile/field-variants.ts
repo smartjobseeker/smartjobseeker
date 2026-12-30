@@ -27,7 +27,7 @@
  */
 
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import {
 	presentation_templates,
 	profile_field_variant_templates,
@@ -87,15 +87,31 @@ const VARIANT_COLUMNS = {
 	label: profile_field_variants.label,
 	value: profile_field_variants.value,
 	note: profile_field_variants.note,
-	sort: profile_field_variants.sort
+	sort: profile_field_variants.sort,
+	version_id: profile_field_variants.version_id
 };
 
-/** Every variant a profile holds, in editor order. */
-export async function listFieldVariants(profileId: number): Promise<FieldVariant[]> {
+/**
+ * The wordings a profile holds, in editor order: the ones any version can pick,
+ * and with `ofVersions` also the text written for those versions alone. Without
+ * it that text would be offered to, and picked for, jobs it was not written for.
+ */
+export async function listFieldVariants(
+	profileId: number,
+	{ ofVersions = [] }: { ofVersions?: number[] } = {}
+): Promise<FieldVariant[]> {
+	const shared = isNull(profile_field_variants.version_id);
 	const rows = await db
 		.select(VARIANT_COLUMNS)
 		.from(profile_field_variants)
-		.where(eq(profile_field_variants.profile_id, profileId))
+		.where(
+			and(
+				eq(profile_field_variants.profile_id, profileId),
+				ofVersions.length > 0
+					? or(shared, inArray(profile_field_variants.version_id, ofVersions))
+					: shared
+			)
+		)
 		.orderBy(asc(profile_field_variants.sort), asc(profile_field_variants.id));
 	return rows.map(toFieldVariant);
 }
@@ -362,13 +378,13 @@ export async function wordingStatesFor(
 	profileId: number,
 	versionId: number | null
 ): Promise<WordingState[]> {
+	const chain = versionId ? await versionChainFor(profileId, versionId) : [];
 	const [profile, variants] = await Promise.all([
 		db.query.profiles.findFirst({ where: eq(profiles.id, profileId), with: PROFILE_INCLUDE }),
-		listFieldVariants(profileId)
+		listFieldVariants(profileId, { ofVersions: chain })
 	]);
 	if (!profile) return [];
 
-	const chain = versionId ? await versionChainFor(profileId, versionId) : [];
 	const rows = await wordingRowsFor(chain);
 	// Only the versions it builds on need a name, to say where an inherited pick
 	// comes from; a version that builds on nothing skips the query.
@@ -528,6 +544,8 @@ export async function createFieldVariant(opts: {
 	label: string;
 	value: string;
 	note?: string | null;
+	/** Set for text that belongs to one version alone. */
+	versionId?: number;
 }): Promise<FieldVariant> {
 	const { profileId, entity, entityId, field } = opts;
 	const siblings = variantsForTarget(await listFieldVariants(profileId), entity, entityId, field);
@@ -545,11 +563,29 @@ export async function createFieldVariant(opts: {
 			value: opts.value.trim(),
 			note: opts.note?.trim() || null,
 			sort: nextSort,
+			version_id: opts.versionId ?? null,
 			date_created: now,
 			date_updated: now
 		})
 		.returning(VARIANT_COLUMNS);
 	return toFieldVariant(row);
+}
+
+/** Change the text written for one version: editing it again is not another wording. */
+export async function rewriteVersionText(variantId: number, value: string): Promise<void> {
+	await db
+		.update(profile_field_variants)
+		.set({ value: value.trim(), date_updated: new Date() })
+		.where(eq(profile_field_variants.id, variantId));
+}
+
+/** Drop the text written for one version; its picks go with it, by trigger. */
+export async function deleteVersionText(variantId: number): Promise<void> {
+	await db
+		.delete(profile_field_variants)
+		.where(
+			and(eq(profile_field_variants.id, variantId), isNotNull(profile_field_variants.version_id))
+		);
 }
 
 /**
@@ -588,7 +624,7 @@ export async function setVersionWording(opts: {
 	const { profileId, versionId, entity, entityId, field, variantId } = opts;
 
 	const targetVariants = variantsForTarget(
-		await listFieldVariants(profileId),
+		await listFieldVariants(profileId, { ofVersions: [versionId] }),
 		entity,
 		entityId,
 		field

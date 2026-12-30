@@ -18,11 +18,82 @@ import {
 	retagVersionSlug,
 	setItemStateForApplication,
 	setWordingForApplication,
-	tailorVersionForApplication
+	tailorVersionForApplication,
+	versionItemStates
 } from '#lib/server/profile/tailor-version.ts';
 import { isOverrideEntity } from '#lib/version-overrides.ts';
 import { isVariantEntity } from '#lib/field-variants.ts';
 import { readSentAs, refreshPdfs } from './sent-document.server';
+import { wordingStatesFor } from '#lib/server/profile/field-variants.ts';
+import { startTailoringRun } from '#lib/server/profile/tailoring-run.ts';
+import { runChanges, type DocumentContents, type RunChanges } from '#lib/tailoring/run.ts';
+
+/** A run that did not happen or did not work, told apart from the page's other forms. */
+const refused = (status: number, error: string) => fail(status, { error, tailoringFailed: true });
+
+async function contentsOf(
+	profileId: number,
+	applicationId: number,
+	docType: string,
+	version: { id: number; slug: string }
+): Promise<DocumentContents> {
+	const [items, wordings] = await Promise.all([
+		versionItemStates({ profileId, applicationId, docType, versionSlug: version.slug }),
+		wordingStatesFor(profileId, version.id)
+	]);
+	return { items, wordings };
+}
+
+/**
+ * What the document says before a run: this job's own version, else the general
+ * one it starts from. Null when there is neither, and when it can't be read:
+ * the count is a courtesy and never costs anyone the run.
+ */
+async function contentsBefore(
+	profileId: number,
+	applicationId: number,
+	docType: string,
+	baseSlug: string
+): Promise<DocumentContents | null> {
+	try {
+		const versions = await db.query.profile_versions.findMany({
+			where: and(
+				eq(profile_versions.profile_id, profileId),
+				or(eq(profile_versions.application_id, applicationId), eq(profile_versions.slug, baseSlug))
+			),
+			columns: { id: true, slug: true, application_id: true }
+		});
+		const version = versions.find((v) => v.application_id === applicationId) ?? versions[0];
+		if (!version?.slug) return null;
+		return await contentsOf(profileId, applicationId, docType, {
+			id: version.id,
+			slug: version.slug
+		});
+	} catch (error) {
+		console.warn('[tailor-version] could not read the document before the run:', error);
+		return null;
+	}
+}
+
+async function changesSince(
+	before: DocumentContents | null,
+	profileId: number,
+	applicationId: number,
+	docType: string,
+	made: { versionId: number; versionSlug: string }
+): Promise<RunChanges | null> {
+	if (!before) return null;
+	try {
+		const after = await contentsOf(profileId, applicationId, docType, {
+			id: made.versionId,
+			slug: made.versionSlug
+		});
+		return runChanges(before, after);
+	} catch (error) {
+		console.warn('[tailor-version] could not count what the run changed:', error);
+		return null;
+	}
+}
 
 export const tailoringActions = {
 	/**
@@ -36,13 +107,13 @@ export const tailoringActions = {
 	 */
 	tailorVersion: async ({ request, locals, cookies, params }) => {
 		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
+		if (!user) return refused(401, 'Not authenticated');
 
 		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
+		if (!profileId) return refused(400, 'No profile selected');
 
 		const appId = parseInt(params.id);
-		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
+		if (isNaN(appId)) return refused(400, 'Invalid application ID');
 
 		const formData = await request.formData();
 		const docType = (formData.get('doc_type') as string) === 'cv' ? 'cv' : 'resume';
@@ -52,7 +123,11 @@ export const tailoringActions = {
 		// ask for means the first thing they open is the wrong document.
 		const as = await readSentAs(profileId, formData);
 
+		const run = await startTailoringRun(profileId, appId, docType);
+		if (!run) return refused(409, 'This is being tailored already.');
+
 		try {
+			const before = await contentsBefore(profileId, appId, docType, baseSlug);
 			const result = await tailorVersionForApplication({
 				profileId,
 				applicationId: appId,
@@ -83,11 +158,18 @@ export const tailoringActions = {
 				})
 				.where(and(eq(applications.id, appId), eq(applications.profile_id, profileId)));
 
-			return { success: true, tailored: result };
+			const tailored = {
+				ranker: result.ranker,
+				targetPages: result.targetPages,
+				pages: result.pages,
+				changes: await changesSince(before, profileId, appId, docType, result)
+			};
+			await run.finish({ run: tailored });
+			return { success: true, tailored };
 		} catch (error) {
-			return fail(400, {
-				error: error instanceof Error ? error.message : 'Could not tailor a version.'
-			});
+			const message = error instanceof Error ? error.message : 'Could not tailor a version.';
+			await run.finish({ error: message });
+			return refused(400, message);
 		}
 	},
 
@@ -153,6 +235,11 @@ export const tailoringActions = {
 		const docType = (formData.get('doc_type') as string) === 'cv' ? 'cv' : 'resume';
 		const baseSlug = ((formData.get('base_slug') as string) || '').trim();
 		const on = (formData.get('on') as string) === '1';
+		const withinType = (formData.get('within_type') as string) || '';
+		const withinId = parseInt((formData.get('within_id') as string) || '');
+		if (withinType && (!isOverrideEntity(withinType) || isNaN(withinId))) {
+			return fail(400, { error: 'Invalid item' });
+		}
 
 		try {
 			const result = await setItemStateForApplication({
@@ -161,7 +248,8 @@ export const tailoringActions = {
 				baseSlug,
 				entityType,
 				entityId,
-				on
+				on,
+				within: withinType ? { entityType: withinType, entityId: withinId } : null
 			});
 			refreshPdfs(profileId, appId, result.versionSlug);
 

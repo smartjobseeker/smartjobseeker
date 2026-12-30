@@ -67,5 +67,26 @@ export const actions: Actions = {
 			.where(eq(applications.id, appId));
 
 		return { success: true };
+	},
+
+	/** Drop the ask set for this application, so Salary Prep's applies again. */
+	clearSalary: async ({ locals, cookies, params }) => {
+		const user = locals.user;
+		if (!user) return fail(401, { error: 'Not authenticated' });
+
+		const profileId = await getSelectedProfileId(cookies, user.id);
+		if (!profileId) return fail(400, { error: 'No profile selected' });
+
+		const appId = parseInt(params.id);
+		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
+
+		const cleared = await db
+			.update(applications)
+			.set({ salary_expectation: null, salary_period: null, date_updated: new Date() })
+			.where(and(eq(applications.id, appId), eq(applications.profile_id, profileId)))
+			.returning({ id: applications.id });
+		if (cleared.length === 0) return fail(404, { error: 'Application not found' });
+
+		return { success: true };
 	}
 };

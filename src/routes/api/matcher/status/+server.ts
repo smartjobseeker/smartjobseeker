@@ -70,7 +70,7 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 			columns: {
 				id: true,
 				job_id: true,
-				score: true,
+				total_score: true,
 				skip_reason: true,
 				date_created: true,
 				skill_match_percentage: true
@@ -95,9 +95,10 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 		eligibleUnmatched,
 		matcherState,
 		matcherAlive,
-		recentMatches: recentMatches.map(({ skip_reason, ...match }) => ({
+		recentMatches: recentMatches.map(({ skip_reason, total_score, ...match }) => ({
 			...match,
-			recommendation: recommendationOf({ score: match.score, skip_reason })
+			score: total_score,
+			recommendation: recommendationOf({ score: total_score, skip_reason })
 		}))
 	});
 };

@@ -27,9 +27,11 @@
 	 * A page that can go from one text to another without leaving puts this in a
 	 * `{#key}` on the text, or the draft of the one would be typed into the other.
 	 */
+	import { onMount } from 'svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faChevronDown, faChevronUp } from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../routes/(app)/components/Card.svelte';
+	import { preloadEditor } from '#lib/components/SimpleEditor.svelte';
 	import GenerationStatus from '#lib/components/GenerationStatus.svelte';
 	import ConfirmModal from '../../../routes/(app)/profile/components/ConfirmModal.svelte';
 	import AssistantStart from './AssistantStart.svelte';
@@ -130,6 +132,9 @@
 		}
 	});
 	const { versions, turns, view, editing, deletes } = timeline;
+
+	// The versions are readable without it, so it comes after them, before "Edit".
+	onMount(() => void preloadEditor());
 
 	/** What the page scrolls to. */
 	function holdLastEntry(el: HTMLElement) {

@@ -163,7 +163,15 @@ const rows = {
 	}),
 	version: fullRow(schema.profile_versions, { id: 60, slug: `app-${APP_ID}` }),
 	decision: fullRow(schema.profile_version_overrides, { entity_type: 'tech_skill', entity_id: 30 }),
-	word: fullRow(schema.profile_version_skill_words, { category_id: 20, before_skill_id: 30 })
+	word: fullRow(schema.profile_version_skill_words, { category_id: 20, before_skill_id: 30 }),
+	// Written on this job's document, about the second role in the profile.
+	text: fullRow(schema.profile_field_variants, {
+		id: 70,
+		version_id: 60,
+		entity_type: 'work_experience',
+		entity_id: 41,
+		field: 'position'
+	})
 };
 
 beforeEach(() => {
@@ -191,6 +199,7 @@ async function roundTrip(withFiles = true) {
 	const positions = emptyTranslationIndexMaps(1);
 	positions.techSkillCategory.set(20, 0);
 	positions.techSkill.set(30, { category_index: 0, skill_index: 2 });
+	positions.workExperience.set(41, 1);
 
 	const { applications, files } = await buildApplicationExport(1, positions, {
 		withFiles,
@@ -204,6 +213,7 @@ async function roundTrip(withFiles = true) {
 	const created = emptyCreatedTranslationIds(2);
 	created.techSkillCategoryIdByIndex[0] = 200;
 	created.techSkillIdByIndex.set('0:2', 300);
+	created.workExperienceIdByIndex[1] = 410;
 
 	const id = await importApplication(payload, 99, {
 		profileId: 2,
@@ -323,6 +333,44 @@ describe('an application, exported and imported again', () => {
 		});
 	});
 
+	it('brings back the text written for that version alone, still printed on it', async () => {
+		const chosen = { ...rows.decision, entity_type: 'profile_field_variant', entity_id: 70 };
+		stored.set('profile_field_variants', [rows.text]);
+		stored.set('profile_version_overrides', [rows.decision, chosen]);
+		await roundTrip();
+
+		const version = inserted.find((row) => row.table === 'profile_versions')!;
+		const text = inserted.find((row) => row.table === 'profile_field_variants')!;
+		expectCarried(schema.profile_field_variants, lists.VERSION_TEXT_COLUMNS, rows.text);
+		expect(text.values).toMatchObject({
+			profile_id: 2,
+			version_id: version.id,
+			entity_type: 'work_experience',
+			entity_id: 410
+		});
+		const decisions = inserted.filter((row) => row.table === 'profile_version_overrides');
+		expect(decisions.map(({ values }) => values)).toMatchObject([
+			{ version_id: version.id, entity_type: 'tech_skill', entity_id: 300 },
+			{
+				version_id: version.id,
+				entity_type: 'profile_field_variant',
+				entity_id: text.id,
+				action: rows.decision.action,
+				reason: rows.decision.reason,
+				source: rows.decision.source
+			}
+		]);
+	});
+
+	it('keeps a text the version does not print, and drops one whose row is not there', async () => {
+		stored.set('profile_field_variants', [rows.text, { ...rows.text, id: 71, entity_id: 42 }]);
+		const { payload } = await roundTrip();
+		expect(payload.cv_versions[0].texts).toHaveLength(1);
+		expect(only(schema.profile_field_variants)).toMatchObject({ value: rows.text.value });
+		// The decision about the skill, and none about the text.
+		expect(only(schema.profile_version_overrides).entity_type).toBe('tech_skill');
+	});
+
 	it('leaves out a decision about a row the payload does not carry', async () => {
 		stored.set('profile_version_overrides', [{ ...rows.decision, entity_id: 31 }]);
 		const { payload } = await roundTrip();
@@ -379,6 +427,13 @@ describe('a payload someone wrote by hand', () => {
 								target: { kind: 'work_experience', work_experience_index: 'length' },
 								action: 'exclude'
 							}
+						],
+						texts: [
+							'Backend engineer',
+							{ target: { kind: 'profile' }, field: 'title' },
+							{ target: { kind: 'profile' }, field: 'user_id', value: '1' },
+							{ target: { kind: 'tech_skill' }, field: 'title', value: 'Engineer' },
+							{ target: { kind: 'profile' }, field: 'title', value: 'Engineer', version_id: 3 }
 						]
 					}
 				]
@@ -396,6 +451,12 @@ describe('a payload someone wrote by hand', () => {
 		expect(only(schema.application_records)).toMatchObject({ title: 'Call', contacts: [] });
 		// "length" is not a place in a list, so the decision names no row.
 		expect(inserted.filter((row) => row.table === 'profile_version_overrides')).toEqual([]);
+		// One text has a value, on a field that can be worded for a job.
+		expect(only(schema.profile_field_variants)).toMatchObject({
+			profile_id: 2,
+			version_id: inserted.find((row) => row.table === 'profile_versions')!.id,
+			value: 'Engineer'
+		});
 	});
 
 	it('reads an export from before applications carried their timeline', async () => {

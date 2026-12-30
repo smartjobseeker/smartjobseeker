@@ -787,7 +787,7 @@ export async function loadPipelineRows(
 			where: eq(job_matches.profile_id, profileId),
 			columns: {
 				job_id: true,
-				score: true,
+				total_score: true,
 				skip_reason: true
 			}
 		}),
@@ -874,8 +874,11 @@ export async function loadPipelineRows(
 	for (const [i, a] of live.entries()) {
 		const m = a.job_id != null ? scoreByJob.get(a.job_id) : undefined;
 		if (m) {
-			built[i].matchScore = m.score;
-			built[i].matchRecommendation = recommendationOf(m);
+			built[i].matchScore = m.total_score;
+			built[i].matchRecommendation = recommendationOf({
+				score: m.total_score,
+				skip_reason: m.skip_reason
+			});
 		}
 	}
 

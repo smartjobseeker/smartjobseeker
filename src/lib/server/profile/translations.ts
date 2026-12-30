@@ -509,7 +509,8 @@ export function collectTranslatable(profile: TreeNode | null | undefined): Trans
 	forEachTextField(profile, ({ entity, id, field, context }) =>
 		contextOf.set(translationKey(entity, id, field), context)
 	);
-	const allVariants = childrenOf(profile, 'field_variants');
+	// Not the text written for one job: it is in the language that document is in.
+	const allVariants = childrenOf(profile, 'field_variants').filter((v) => !v.version_id);
 	const listed = allVariants
 		.filter((v) => v.id !== undefined)
 		.map((v) => ({

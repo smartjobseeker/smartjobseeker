@@ -148,8 +148,8 @@
 				</ul>
 				{#if scoreCap !== null && match.score_uncapped !== null}
 					<p class="mt-2 text-xs text-[var(--dash-text-secondary)]">
-						Score capped at {scoreCap} (it was {match.score_uncapped}). If your profile is missing
-						it, add it and the score comes back.
+						Profile match capped at {scoreCap} (it was {match.score_uncapped}). If your profile is
+						missing it, add it and it goes back up.
 					</p>
 				{/if}
 			</div>

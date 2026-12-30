@@ -134,6 +134,9 @@ describe("an application's activity", () => {
 		sql(`insert into application_records (application_id, record_type, title, content, extraction_status)
 			values (${APP_ID}, 'interview_recap', 'E2E note', 'Something to remember.', 'none'),
 				(${APP_ID}, 'message', 'E2E email', 'Thanks for applying.', 'none')`);
+		// The type filter is there from ten entries on.
+		sql(`insert into application_records (application_id, record_type, title, content, extraction_status)
+			select ${APP_ID}, 'note', 'E2E filler ' || n, 'Nothing much.', 'none' from generate_series(1, 9) n`);
 		await loginViaUI(b.page);
 		await b.page.goto(`/applications/${APP_ID}/activity`);
 		await b.page.waitForLoadState('networkidle');
@@ -143,7 +146,9 @@ describe("an application's activity", () => {
 	});
 
 	it('keeps an edit open while the list is filtered', async () => {
-		await card('E2E email').getByLabel('Actions').click();
+		await card('E2E email')
+			.getByRole('button', { name: /E2E email/ })
+			.click();
 		await b.page.getByRole('button', { name: 'Edit', exact: true }).click();
 		const title = b.page.locator('input[name="title"]');
 		expect(await title.inputValue()).toBe('E2E email');
@@ -159,7 +164,10 @@ describe("an application's activity", () => {
 	});
 
 	it('deletes the entry it asked about, and only that one', async () => {
-		await card('E2E note').getByLabel('Actions').click();
+		await card('E2E note')
+			.getByRole('button', { name: /E2E note/ })
+			.click();
+		// In the card: the page has a Delete of its own, for the application.
 		await card('E2E note').getByRole('button', { name: 'Delete', exact: true }).click();
 		await b.page.getByText('Delete "E2E note"?').waitFor();
 		await b.page.getByRole('button', { name: 'Confirm' }).click();

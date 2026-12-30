@@ -15,6 +15,7 @@
 	import type { VersionObj } from '../ProfileDisplay/profile-filter';
 	import { isContactHidden, printedOtherProfiles } from '#lib/resume-contact-fields.ts';
 	import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
+	import { getDocumentEditing } from '#lib/components/document-editing.ts';
 	import { assetUrl, documentSections, type ResumeTemplateConfig } from '#lib/resume-templates.ts';
 	import { templateColour, templateFont } from '#lib/presentation-templates.ts';
 	import { templateLabel } from '#lib/resume-template-labels.ts';
@@ -105,6 +106,9 @@
 	}
 	let { profile, config, type = null, versionId = null, locale = null }: Props = $props();
 
+	// Only on the page that edits the document; undefined wherever it is shown.
+	const edit = getDocumentEditing();
+
 	// --- template config → local branding values ---
 	// Everything that reads the props is derived from them, so the document
 	// renders whatever profile and template it is given rather than the first.
@@ -137,7 +141,7 @@
 
 	const versionFromUrl = $derived(page.url.searchParams.get('version') || '');
 	const { filterOnTags, filterReferences, filterSkillCategories, toggles } = $derived(
-		createProfileFilter(profile.profile_versions, type, versionId, versionFromUrl)
+		createProfileFilter(profile.profile_versions, type, versionId, versionFromUrl, edit?.decide)
 	);
 
 	const skills = $derived(filterSkillCategories(profile.tech_skill_categories ?? []));
@@ -172,12 +176,12 @@
 			return headlineWithPlace(base, job, locale, { hideRemotePlace: hidesRemotePlace(toggles) });
 		return base.endsWith('.') ? base : base + '.';
 	}
-	function tech(job: WorkExperience): string {
-		if (!sections.technologies) return '';
-		return filterOnTags(job.work_experience_technologies ?? [], OVERRIDE_ENTITIES.technology)
-			.map((t) => t.name ?? '')
-			.filter(Boolean)
-			.join(', ');
+	function tech(job: WorkExperience) {
+		if (!sections.technologies) return [];
+		return filterOnTags(
+			job.work_experience_technologies ?? [],
+			OVERRIDE_ENTITIES.technology
+		).filter((t) => t.name);
 	}
 	// A role's projects, under the role, on a template that prints them.
 	function roleProjects(job: WorkExperience): DocumentRoleProject[] {
@@ -239,10 +243,12 @@
 </script>
 
 <svelte:head>
-	<title>{headTitle}</title>
-	<meta name="description" content={headDescription} />
-	<meta property="og:title" content={headTitle} />
-	<meta property="og:description" content={headDescription} />
+	{#if !edit}
+		<title>{headTitle}</title>
+		<meta name="description" content={headDescription} />
+		<meta property="og:title" content={headTitle} />
+		<meta property="og:description" content={headDescription} />
+	{/if}
 </svelte:head>
 {#snippet icon(name: string)}
 	{@const def = (
@@ -257,6 +263,13 @@
 		} as Record<string, IconDefinition>
 	)[name]}
 	{#if def}<FontAwesomeIcon icon={def} />{/if}
+{/snippet}
+
+<!-- A line of names, each one its own switch. Only where the document is edited. -->
+{#snippet names(list: Array<{ name: string | null }>, entity: string)}
+	{#each list as entry, ni (ni)}{ni > 0 ? ', ' : ''}<span {...edit?.item(entity, entry)}>
+			{entry.name}
+		</span>{/each}
 {/snippet}
 
 <div class="resume" style={rootStyle}>
@@ -289,29 +302,46 @@
 					<!-- An anonymous document has no name to lead with (server/profile/
 					     anonymity.ts), so the title takes its place rather than leaving
 					     the heading empty. -->
-					<h1>{profile.name || profile.title}</h1>
-					{#if profile.name && profile.title}<div class="subtitle">{profile.title}</div>{/if}
+					<h1 {...profile.name ? undefined : edit?.wording('profile', profile, 'title')}>
+						{profile.name || profile.title}
+					</h1>
+					{#if profile.name && (profile.title || edit?.offers('profile', profile, 'title'))}
+						<div class="subtitle" {...edit?.wording('profile', profile, 'title')}>
+							{profile.title}
+						</div>
+					{/if}
 					{#if dividerUrl}<div class="wave"><img src={dividerUrl} alt="" /></div>{/if}
 
-					{#if profile.summary}
-						<p class="summary">{profile.summary}</p>
+					{#if profile.summary || edit?.offers('profile', profile, 'summary')}
+						<p class="summary" {...edit?.wording('profile', profile, 'summary')}>
+							{profile.summary}
+						</p>
 					{/if}
 
 					{#if skills.length > 0}
 						<h2>{templateLabel('skills', locale)}</h2>
 						<div class="skills">
-							{#each skills as cat (cat.name)}
-								<div class="skill">
-									<h3>{cat.name}</h3>
+							{#each skills as cat, ci (ci)}
+								<div class="skill" {...edit?.group(OVERRIDE_ENTITIES.skillCategory, cat)}>
+									<h3 {...edit?.item(OVERRIDE_ENTITIES.skillCategory, cat)}>{cat.name}</h3>
 									<p>
-										{cat.tech_skills
-											.map((s) => s.name ?? '')
-											.filter(Boolean)
-											.join(', ')}
+										{#if edit}
+											{@render names(
+												cat.tech_skills.filter((s) => s.name),
+												OVERRIDE_ENTITIES.skill
+											)}
+											{@render edit.skillsEnd?.(cat)}
+										{:else}
+											{cat.tech_skills
+												.map((s) => s.name ?? '')
+												.filter(Boolean)
+												.join(', ')}
+										{/if}
 									</p>
 								</div>
 							{/each}
 						</div>
+						{@render edit?.afterSkills?.()}
 					{/if}
 
 					<div class="exp">
@@ -328,10 +358,10 @@
 								</div>
 							{/if}
 							{#if education.length > 0}
-								<div class="block">
+								<div class="block" {...edit?.section(OVERRIDE_ENTITIES.education, education)}>
 									<h2>{templateLabel('education', locale)}</h2>
-									{#each education as e (eduLine(e))}
-										<div class="edu-item">
+									{#each education as e, ei (ei)}
+										<div class="edu-item" {...edit?.item(OVERRIDE_ENTITIES.education, e)}>
 											<span class="tl"><span class="ydot"></span><span class="tline"></span></span>
 											<p>{eduLine(e)}</p>
 										</div>
@@ -361,10 +391,21 @@
 								{@const techLine = tech(job)}
 								<!-- The PDF export moves a role a page break splits onto the next
 								     page when that costs nothing (server/profile/page-breaks.ts). -->
-								<div class="job" data-keep-whole>
+								<div
+									class="job"
+									data-keep-whole
+									{...edit?.group(OVERRIDE_ENTITIES.workExperience, job)}
+								>
 									<div class="job-meta">
-										<div class="job-title">{job.position}</div>
-										<div class="job-co">{job.name}</div>
+										<div
+											class="job-title"
+											{...edit?.wording(OVERRIDE_ENTITIES.workExperience, job, 'position')}
+										>
+											{job.position}
+										</div>
+										<div class="job-co" {...edit?.item(OVERRIDE_ENTITIES.workExperience, job)}>
+											{job.name}
+										</div>
 										<div class="job-date">
 											{formatDateRangeCompact(
 												job.start_date,
@@ -378,16 +419,26 @@
 										{#if achievements.length > 0}
 											<ul>
 												{#each achievements as a, ai (ai)}
-													<li>{a.description}</li>
+													<li {...edit?.item(OVERRIDE_ENTITIES.achievement, a)}>{a.description}</li>
 												{/each}
 											</ul>
 										{/if}
-										{#if techLine}
-											<p class="tech"><span>TECH:</span> {techLine}</p>
+										{#if techLine.length > 0}
+											<p class="tech">
+												<span class="tech-label">TECH:</span>
+												{#if edit}
+													{@render names(techLine, OVERRIDE_ENTITIES.technology)}
+												{:else}
+													{techLine.map((t) => t.name).join(', ')}
+												{/if}
+											</p>
 										{/if}
 										{#each roleProjects(job) as project, rpi (rpi)}
 											{@const summary = roleProjectSummary(project)}
-											<div class="role-project">
+											<div
+												class="role-project"
+												{...edit?.item(OVERRIDE_ENTITIES.roleProject, project)}
+											>
 												<h3>{roleProjectLine(project, templateLabel('present', locale))}</h3>
 												{#if summary}<p>{summary}</p>{/if}
 											</div>
@@ -402,7 +453,7 @@
 					<!-- Laid out as a role is, the project in the role's place: what the
 					     default layout prints of one, in this template's dress. -->
 					{#if projects.length > 0}
-						<div class="projects">
+						<div class="projects" {...edit?.section(OVERRIDE_ENTITIES.sideProject, projects)}>
 							<h2>{templateLabel('sideProjects', locale)}</h2>
 							{#each projects as project, pi (pi)}
 								{@const dates = formatDateRangeCompact(
@@ -410,7 +461,7 @@
 									project.end_date,
 									templateLabel('present', locale)
 								)}
-								<div class="job">
+								<div class="job" {...edit?.item(OVERRIDE_ENTITIES.sideProject, project)}>
 									<div class="job-meta">
 										<div class="job-title">{project.name}</div>
 										{#if project.project_role}<div class="job-co">{project.project_role}</div>{/if}
@@ -427,10 +478,10 @@
 					{/if}
 
 					{#if references.length > 0}
-						<div class="refs">
+						<div class="refs" {...edit?.section(OVERRIDE_ENTITIES.reference, references)}>
 							<h2>{templateLabel('references', locale)}</h2>
 							{#each references as r, ri (ri)}
-								<div class="ref">
+								<div class="ref" {...edit?.item(OVERRIDE_ENTITIES.reference, r)}>
 									<h3>{refLine(r)}</h3>
 									{#if r.text}<p>“{r.text}”</p>{/if}
 								</div>
@@ -472,12 +523,13 @@
 	}
 
 	/* White canvas (dark-mode safe) on <html>; body stays transparent so it
-     doesn't paint over the background layer below. */
-	:global(html) {
+     doesn't paint over the background layer below. On the document's own page
+     only: the app draws this too, and its stylesheet stays loaded after. */
+	:global(html:has(.document-page)) {
 		background: #fff !important;
 		margin: 0;
 	}
-	:global(body) {
+	:global(html:has(.document-page) body) {
 		background: transparent !important;
 		margin: 0;
 	}
@@ -717,7 +769,7 @@
 		break-before: avoid;
 		break-inside: avoid;
 	}
-	.tech span {
+	.tech-label {
 		font-weight: 700;
 		color: #111;
 	}
@@ -787,7 +839,7 @@
 
 	/* Media overrides last so they win over the base rules above. */
 	@media screen {
-		:global(html) {
+		:global(html:has(.document-page)) {
 			background: #e9e9ec !important;
 		}
 		.resume {

@@ -72,21 +72,21 @@ export interface JobListResult {
 
 export const JOB_LIST_PAGE_SIZE = 20;
 
-// Freshness-decayed score ranking for sort=top. Mirrors the home top-matches
+// Freshness-decayed ranking on the total score for sort=top. Mirrors the home top-matches
 // widget (grace window, then exponential decay) so "View all" shows more of the
 // same ordering. No hard age floor here — older matches just sink, they aren't
 // hidden, so you can still scroll to them.
 const TOP_GRACE_DAYS = 14;
 const TOP_HALFLIFE_DAYS = 21;
 const TOP_ORDER = sql`
-  jm.score * exp(
+  jm.total_score * exp(
     -GREATEST(
       0,
       EXTRACT(epoch FROM now() - COALESCE(j.date_posted::timestamptz, j.date_created)) / 86400.0
         - ${TOP_GRACE_DAYS}
     ) / ${TOP_HALFLIFE_DAYS}
   ) DESC,
-  jm.score DESC,
+  jm.total_score DESC,
   j.date_posted DESC NULLS LAST
 `;
 const DATE_ORDER = sql`j.date_posted DESC NULLS LAST, j.date_created DESC`;
@@ -147,7 +147,7 @@ export function buildScoreFilter(minScore: string): {
 	if (minScore.includes('-')) {
 		const [min, max] = minScore.split('-').map(Number);
 		return {
-			filter: sql`jm.score BETWEEN ${min} AND ${max}`,
+			filter: sql`jm.total_score BETWEEN ${min} AND ${max}`,
 			isActive: true,
 			isUnmatched: false
 		};
@@ -155,7 +155,7 @@ export function buildScoreFilter(minScore: string): {
 	const val = parseInt(minScore);
 	if (val > 0) {
 		return {
-			filter: sql`jm.score >= ${val}`,
+			filter: sql`jm.total_score >= ${val}`,
 			isActive: true,
 			isUnmatched: false
 		};
@@ -399,6 +399,9 @@ export async function listJobs(
 						id: m.id,
 						job: m.job_id,
 						score: m.score,
+						total_score: m.total_score,
+						preference_fit: m.preference_fit,
+						preference_parts: m.preference_parts,
 						skill_match_percentage: m.skill_match_percentage,
 						matched_skills: m.matched_skills,
 						matched_skill_details: m.matched_skill_details,
@@ -462,6 +465,9 @@ export async function listJobs(
 					id: true,
 					job_id: true,
 					score: true,
+					total_score: true,
+					preference_fit: true,
+					preference_parts: true,
 					skill_match_percentage: true,
 					matched_skills: true,
 					matched_skill_details: true,

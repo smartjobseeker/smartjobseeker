@@ -1,39 +1,50 @@
 <script lang="ts">
 	import type { ActionData, PageData } from './$types';
+	import type { IconDefinition } from '@fortawesome/fontawesome-common-types';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faArrowDown,
 		faArrowUp,
+		faBuilding,
+		faChevronRight,
 		faEquals,
-		faExternalLinkAlt,
-		faInfoCircle,
-		faMoneyBillWave,
-		faPencil
+		faPencil,
+		faPlus,
+		faSliders,
+		faUser
 	} from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../components/Card.svelte';
+	import AmountFields from '../AmountFields.svelte';
+	import PayForm from '../PayForm.svelte';
 	import {
 		formatCurrency,
-		formatSalaryPeriod,
 		normalizeSalaryPeriod,
 		projectToHourly,
 		compareSalary,
 		type SalaryPeriod
 	} from '#lib/salary/conversion.ts';
 	import {
-		askForJob,
-		modesForJobTypes,
-		type EmployedSettings,
-		type FreelanceSettings,
-		type JobAsk,
-		type SalaryMode
-	} from '#lib/salary/settings.ts';
-	import { grossPayPerYear, rateAsSalary, salaryAsRate } from '#lib/salary/take-home.ts';
-	import { canonicalJobTypes, postedPayKind } from '#lib/salary/pay-fit.ts';
-	import { isSalarySingleValue } from '#lib/format.ts';
+		askPer,
+		offerGap,
+		payMode,
+		prepAsk,
+		type ApplicationAsk
+	} from '#lib/salary/application-pay.ts';
+	import type { SalaryMode } from '#lib/salary/settings.ts';
+	import { canonicalJobTypes } from '#lib/salary/pay-fit.ts';
+	import { formatOfferAmount, hasOfferContent } from '#lib/application-offer.ts';
+	import { getStepperPhase } from '#lib/application-status.ts';
 	import { REGIONS, buildDisplayMap } from '#lib/data/job-taxonomy.ts';
 
+	/**
+	 * Both sides of this job's pay, in a box each. "They pay" comes first: their
+	 * offer, or what was agreed once the job is accepted, and what the posting
+	 * says. "You ask" answers it, from Salary Prep unless an ask was set for this
+	 * job. Salary Prep holds for every job, so it is linked to, not edited here.
+	 * Each box is changed in place, and says how it sits against the other.
+	 */
 	const regionDisplayMap = buildDisplayMap(REGIONS);
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -46,37 +57,100 @@
 	let editCurrency = $state('EUR');
 	let editPeriod = $state('month');
 
-	const currencies = [
-		{ value: 'EUR', label: 'EUR', symbol: '\u20AC' },
-		{ value: 'USD', label: 'USD', symbol: '$' },
-		{ value: 'GBP', label: 'GBP', symbol: '\u00A3' },
-		{ value: 'CHF', label: 'CHF', symbol: 'CHF' },
-		{ value: 'CAD', label: 'CAD', symbol: 'CA$' }
-	];
+	const perLabel: Record<SalaryPeriod, string> = {
+		hour: '/ hour',
+		day: '/ day',
+		week: '/ week',
+		month: '/ month',
+		year: '/ year',
+		project: 'fixed price'
+	};
+	/** "/ month", or what was written when it is no period the app knows. */
+	const per = (raw: string | null | undefined) => {
+		const period = normalizeSalaryPeriod(raw);
+		return period ? perLabel[period] : raw ? `/ ${raw}` : '';
+	};
 
-	const periods = [
-		{ value: 'hour', label: 'Hour' },
-		{ value: 'day', label: 'Day' },
-		{ value: 'week', label: 'Week' },
-		{ value: 'month', label: 'Month' },
-		{ value: 'year', label: 'Year' }
-	];
+	/** The job's types as canonical values (`contract`, `full_time`, ...). */
+	const jobTypes = $derived(canonicalJobTypes(job?.job_types));
+	const asks = $derived({ employed: data.employed, freelance: data.freelance });
 
-	function getPeriodLabel(period: string | null | undefined): string {
-		if (!period) return '';
-		const formatted = formatSalaryPeriod(period);
-		return formatted || period;
-	}
+	// ---------------------------------------------------------------------
+	// What they offer
+	// ---------------------------------------------------------------------
+
+	const tones: Record<string, string> = {
+		plain: 'text-[var(--dash-text-secondary)]',
+		good: 'font-medium text-[var(--dash-success)]',
+		warn: 'font-medium text-[var(--dash-warning)]',
+		bad: 'font-medium text-[var(--dash-error)]'
+	};
+	const sourceLink =
+		'inline-flex items-center gap-1 text-sm text-[var(--dash-primary)] hover:underline';
+	const outlineButton =
+		'inline-flex items-center gap-2 rounded-lg border border-[var(--dash-border)] px-3 py-2 text-sm text-[var(--dash-text)] transition-colors hover:border-[var(--dash-primary)] hover:text-[var(--dash-primary)]';
+	const cancelButton =
+		'rounded-lg border border-[var(--dash-border)] px-4 py-2 text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)] disabled:opacity-50';
+	const saveButton =
+		'rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50';
+
+	const accepted = $derived(app.status === 'accepted');
+	/** Far enough along for an amount of theirs to exist, so there is one to add. */
+	const canHaveOffer = $derived(accepted || getStepperPhase(app.status) === 'negotiating');
+	let editingPay = $state(false);
+	const offer = $derived(app.offer_terms?.base != null ? app.offer_terms : null);
+	const offerAmount = $derived(offer ? formatOfferAmount({ ...offer, period: null }) : null);
+	const offerExtras = $derived(
+		offer
+			? [
+					{ label: 'Bonus', value: offer.bonus },
+					{ label: 'Equity', value: offer.equity }
+				].filter((t) => !!t.value)
+			: []
+	);
+
+	// ---------------------------------------------------------------------
+	// What the applicant asks
+	// ---------------------------------------------------------------------
+
+	const kind = $derived(payMode(jobTypes, offer?.period, job?.salary_period));
+	/** Their own pick, on a job that doesn't say which kind it is. */
+	let picked = $state<SalaryMode | null>(null);
+	const prep = $derived({
+		employed: prepAsk(asks, 'employed', job?.region),
+		freelance: prepAsk(asks, 'freelance', job?.region)
+	});
+	const otherMode = (mode: SalaryMode): SalaryMode =>
+		mode === 'employed' ? 'freelance' : 'employed';
+	const mode = $derived(kind.known ? kind.mode : (picked ?? kind.mode));
+	const canSwitch = $derived(!kind.known && !!prep.employed && !!prep.freelance);
+
+	const ask = $derived.by((): ApplicationAsk | null => {
+		if (app.salary_expectation) {
+			return {
+				amount: Number(app.salary_expectation),
+				currency: app.salary_currency || 'EUR',
+				period: normalizeSalaryPeriod(app.salary_period) ?? 'month',
+				source: 'saved',
+				region: null,
+				also: null
+			};
+		}
+		// On a job that doesn't say, the ask they have set up will do.
+		return prep[mode] ?? (kind.known ? null : prep[otherMode(mode)]);
+	});
+
+	const alsoNote = $derived(
+		(data.employed?.extraPayPct ?? 0) > 0
+			? { year: ' incl. holiday pay', month: ' excl. holiday pay' }
+			: { year: '', month: '' }
+	);
 
 	function startEdit() {
-		editAmount = app.salary_expectation ? String(app.salary_expectation) : '';
-		editCurrency = app.salary_currency || suggestions[0]?.ask.currency || 'EUR';
-		editPeriod = app.salary_period || 'month';
+		editAmount = ask ? String(ask.amount) : '';
+		editCurrency = ask?.currency ?? 'EUR';
+		editPeriod = ask?.period ?? 'month';
 		editing = true;
-	}
-
-	function cancelEdit() {
-		editing = false;
 	}
 
 	function handleSubmit() {
@@ -92,171 +166,34 @@
 		};
 	}
 
-	/** The job's types as canonical values (`contract`, `full_time`, ...). */
-	const jobTypes = $derived(canonicalJobTypes(job?.job_types));
-	/** Which asks this job is priced in, most likely first. */
-	const modes = $derived(modesForJobTypes(jobTypes));
+	const gap = $derived(offer ? offerGap(offer, ask, asks, data.fxRates) : null);
 
-	type AskOption = { period: SalaryPeriod; label: string; amount: number };
-	type Suggestion = {
-		mode: SalaryMode;
-		title: string;
-		/** What the ask started from: the main one, or the job's region's. */
-		base: string;
-		ask: JobAsk;
-		options: AskOption[];
-	};
+	// ---------------------------------------------------------------------
+	// What the posting says
+	// ---------------------------------------------------------------------
 
-	function employedOptions(e: EmployedSettings, amount: number): AskOption[] {
-		if (e.period === 'year') {
-			// The same split Salary Prep makes when the period is switched: a yearly
-			// figure includes the holiday pay a monthly one is quoted before.
-			return [
-				{ period: 'year', label: 'Yearly', amount },
-				{
-					period: 'month',
-					label: e.extraPayPct > 0 ? 'Monthly, before holiday pay' : 'Monthly',
-					amount: Math.round(amount / grossPayPerYear(e, 1, 'month'))
-				}
-			];
+	const jobHasSalary = $derived(!!job && (job.salary_min != null || job.salary_max != null));
+	const jobRange = $derived.by(() => {
+		if (!job) return '';
+		const { salary_min: min, salary_max: max } = job;
+		const money = (v: number) => formatCurrency(v, job.salary_currency || 'EUR');
+		if (min != null && max != null) {
+			return min === max ? money(min) : `${money(min)} \u2013 ${money(max)}`;
 		}
-		const yearly = Math.round(grossPayPerYear(e, amount, 'month'));
-		return [
-			{ period: 'month', label: 'Monthly', amount },
-			{
-				period: 'year',
-				label: e.extraPayPct > 0 ? 'Yearly, holiday pay included' : 'Yearly',
-				amount: yearly
-			}
-		];
-	}
-
-	function freelanceOptions(f: FreelanceSettings, amount: number): AskOption[] {
-		if (f.unit === 'hour') {
-			return [
-				{ period: 'hour', label: 'Hourly', amount },
-				{ period: 'day', label: 'Daily', amount: amount * 8 }
-			];
-		}
-		if (f.unit === 'day') {
-			return [
-				{ period: 'day', label: 'Daily', amount },
-				{ period: 'hour', label: 'Hourly', amount: Math.round(amount / 8) }
-			];
-		}
-		return [{ period: 'month', label: 'Monthly fee', amount }];
-	}
-
-	const perLabel: Record<string, string> = {
-		hour: 'an hour',
-		day: 'a day',
-		month: 'a month',
-		year: 'a year'
-	};
-
-	function baseLabel(settings: EmployedSettings | FreelanceSettings, ask: JobAsk, per: string) {
-		if (ask.region) {
-			const region = regionDisplayMap.get(ask.region) ?? ask.region;
-			const regional = settings.regions[ask.region];
-			return `Your ${region} ask, ${formatCurrency(regional.amount, regional.currency)} ${per}`;
-		}
-		return `Your ask, ${formatCurrency(settings.amount, settings.currency)} ${per}`;
-	}
-
-	/** The ask Salary Prep works out for this job, per kind of work the job could be. */
-	const suggestions = $derived.by(() => {
-		const out: Suggestion[] = [];
-		for (const mode of modes) {
-			if (mode === 'employed' && data.employed?.amount != null) {
-				const ask = askForJob(data.employed, job?.region);
-				if (ask) {
-					out.push({
-						mode,
-						title: 'As a salary',
-						base: baseLabel(data.employed, ask, perLabel[data.employed.period]),
-						ask,
-						options: employedOptions(data.employed, ask.amount)
-					});
-				}
-			}
-			if (mode === 'freelance' && data.freelance?.amount != null) {
-				const ask = askForJob(data.freelance, job?.region);
-				if (ask) {
-					out.push({
-						mode,
-						title: 'As a freelance rate',
-						base: baseLabel(data.freelance, ask, perLabel[data.freelance.unit]),
-						ask,
-						options: freelanceOptions(data.freelance, ask.amount)
-					});
-				}
-			}
-		}
-		return out;
+		if (min != null) return `From ${money(min)}`;
+		return max != null ? `Up to ${money(max)}` : '';
 	});
 
-	// Apply suggested rate to the salary form
-	function useSuggested(option: AskOption, currency: string) {
-		editAmount = String(option.amount);
-		editCurrency = currency;
-		editPeriod = option.period;
-		editing = true;
-	}
-
-	/**
-	 * The posting's pay as the other kind of work, by their Salary Prep numbers:
-	 * a contract's rate as the salary that keeps the same, or a job's salary as
-	 * the rate that does. Needs both asks set up, since it uses the assumptions
-	 * of each.
-	 */
-	const postedAsOther = $derived.by(() => {
-		if (!job || !data.employed || !data.freelance) return null;
+	/** How the ask sits against the posting's pay, compared per the posting's own period. */
+	const fit = $derived.by(() => {
+		if (!ask || !job || !jobHasSalary) return 'unknown' as const;
 		const period = normalizeSalaryPeriod(job.salary_period);
-		const currency = job.salary_currency || 'EUR';
-		const values = [job.salary_min, job.salary_max].filter((v): v is number => v != null);
-		if (values.length === 0) return null;
-		const e = data.employed;
-		const f = data.freelance;
-
-		// A rate or a fee, a salary, or neither: see `postedPayKind`.
-		const kind = postedPayKind(period, jobTypes);
-
-		let converted: (number | null)[];
-		let currencyOut: string;
-		let per: string;
-		if (kind === 'freelance' && (period === 'hour' || period === 'day' || period === 'month')) {
-			converted = values.map((amount) =>
-				rateAsSalary(e, f, { amount, unit: period, currency }, data.fxRates)
-			);
-			currencyOut = e.currency;
-			per = `${perLabel[e.period]} as a salary`;
-		} else if (kind === 'employed' && (period === 'month' || period === 'year')) {
-			converted = values.map((amount) =>
-				salaryAsRate(e, f, { amount, period, currency }, data.fxRates)
-			);
-			currencyOut = f.currency;
-			per = `${perLabel[f.unit]} freelance`;
-		} else {
-			return null;
-		}
-		if (converted.some((v) => v == null)) return null;
-		const amounts = [...new Set(converted.map((v) => Math.round(v as number)))];
-		return {
-			range: amounts.map((v) => formatCurrency(v, currencyOut)).join(' \u2013 '),
-			per
-		};
-	});
-
-	// Salary comparison
-	let jobHasSalary = $derived(job && (job.salary_min != null || job.salary_max != null));
-
-	let salaryComparison = $derived.by(() => {
-		if (!app.salary_expectation || !job) return 'unknown' as const;
-		if (job.salary_min == null && job.salary_max == null) return 'unknown' as const;
+		const same =
+			(period && askPer(ask, period, job.salary_currency || 'EUR', asks, data.fxRates)) ?? ask;
 		return compareSalary(
-			Number(app.salary_expectation),
-			app.salary_currency || 'EUR',
-			(app.salary_period || 'month') as SalaryPeriod,
+			same.amount,
+			same.currency,
+			same.period,
 			job.salary_min,
 			job.salary_max,
 			job.salary_currency,
@@ -267,323 +204,235 @@
 	});
 </script>
 
-<div class="space-y-6">
+{#snippet amountLine(amount: string, unit: string, large: boolean)}
+	<p class="text-[var(--dash-text)]">
+		<span class={large ? 'text-2xl font-bold' : 'text-lg font-semibold'}>{amount}</span>
+		<span class="text-sm text-[var(--dash-text-secondary)]">{unit}</span>
+	</p>
+{/snippet}
+
+{#snippet boxHead(icon: IconDefinition, title: string, edit: (() => void) | null)}
+	<div class="mb-4 flex items-center gap-2">
+		<FontAwesomeIcon {icon} class="h-4 w-4 text-[var(--dash-primary)]" />
+		<h2 class="flex-1 text-base font-semibold text-[var(--dash-text)]">{title}</h2>
+		{#if edit}
+			<button
+				type="button"
+				onclick={edit}
+				class="-m-2 rounded-md p-2 text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-primary)]"
+				aria-label="Edit: {title}"
+				title="Edit"
+			>
+				<FontAwesomeIcon icon={faPencil} class="h-4 w-4" />
+			</button>
+		{/if}
+	</div>
+{/snippet}
+
+<!-- A line under an amount. An icon and a colour only for how it compares. -->
+{#snippet detail(text: string, tone = 'plain', icon: IconDefinition | null = null)}
+	<p class="flex items-center gap-1.5 text-sm {tones[tone]}">
+		{#if icon}<FontAwesomeIcon {icon} class="h-3 w-3 shrink-0" />{/if}
+		{text}
+	</p>
+{/snippet}
+
+{#snippet offerBelow()}
+	{#each offerExtras as extra (extra.label)}
+		{@render detail(`${extra.label}: ${extra.value}`)}
+	{/each}
+	{#if gap}
+		{#if gap.amount === 0}
+			{@render detail('Your ask', 'good', faEquals)}
+		{:else}
+			{@render detail(
+				`${formatCurrency(Math.abs(gap.amount), gap.currency)} ${per(gap.period)} ${gap.amount < 0 ? 'below' : 'above'} your ask`,
+				accepted ? 'plain' : gap.amount < 0 ? 'bad' : 'good',
+				gap.amount < 0 ? faArrowDown : faArrowUp
+			)}
+		{/if}
+	{/if}
+	<a
+		href={resolve('/(app)/applications/[id]/activity', { id: String(app.id) })}
+		title="Read by AI from your activity"
+		class={sourceLink}
+	>
+		From Activity
+		<FontAwesomeIcon icon={faChevronRight} class="h-2.5 w-2.5" />
+	</a>
+{/snippet}
+
+{#snippet jobBelow()}
+	{#if normalizeSalaryPeriod(job?.salary_period) === 'project' && job?.salary_duration_weeks}
+		{@const weeks = `${job.salary_duration_weeks} week${job.salary_duration_weeks === 1 ? '' : 's'}`}
+		{@const hourly =
+			job.salary_min &&
+			formatCurrency(
+				Math.round(projectToHourly(job.salary_min, job.salary_duration_weeks)),
+				job.salary_currency || 'EUR'
+			)}
+		{@render detail(hourly ? `${weeks}, ≈ ${hourly} / hour` : weeks)}
+	{/if}
+{/snippet}
+
+{#snippet askBelow(ask: ApplicationAsk)}
+	{#if ask.also}
+		{@render detail(
+			`${formatCurrency(ask.also.amount, ask.also.currency)} ${per(ask.also.period)}${
+				ask.also.period === 'year'
+					? alsoNote.year
+					: ask.also.period === 'month'
+						? alsoNote.month
+						: ''
+			}`
+		)}
+	{/if}
+	{#if fit === 'above'}
+		{@render detail('Above their range', 'bad', faArrowUp)}
+	{:else if fit === 'below'}
+		{@render detail('Below their range', 'warn', faArrowDown)}
+	{:else if fit === 'within'}
+		{@render detail('In their range', 'good', faEquals)}
+	{/if}
+	{#if ask.source === 'saved'}
+		{@render detail('This job only')}
+	{/if}
+	<a
+		href={resolve('applications/salary')}
+		class="inline-flex items-center gap-1.5 pt-1 text-sm text-[var(--dash-primary)] hover:underline"
+	>
+		<FontAwesomeIcon icon={faSliders} class="h-3.5 w-3.5" />
+		{ask.source === 'saved' ? 'Salary Prep' : 'From Salary Prep'}{ask.region
+			? `: ${regionDisplayMap.get(ask.region) ?? ask.region}`
+			: ''}
+	</a>
+{/snippet}
+
+<!-- For a job that doesn't say which kind of work it is. -->
+{#snippet kindSwitch()}
+	<div
+		class="mb-3 grid grid-cols-2 rounded-lg bg-[var(--dash-bg)] p-1 text-sm"
+		role="group"
+		aria-label="Kind of work"
+	>
+		{#each [{ value: 'employed', label: 'Salary' }, { value: 'freelance', label: 'Freelance' }] as const as option (option.value)}
+			<button
+				type="button"
+				aria-pressed={mode === option.value}
+				onclick={() => (picked = option.value)}
+				class="rounded-md px-3 py-1 transition-colors {mode === option.value
+					? 'bg-[var(--dash-card)] font-medium text-[var(--dash-text)] shadow-sm'
+					: 'text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'}"
+			>
+				{option.label}
+			</button>
+		{/each}
+	</div>
+{/snippet}
+
+{#snippet editForm()}
+	<form method="POST" action="?/updateSalary" use:enhance={handleSubmit} class="space-y-3">
+		<p class="text-sm text-[var(--dash-text-muted)]">This job only</p>
+		<AmountFields
+			names={{ amount: 'salary_expectation', currency: 'salary_currency', period: 'salary_period' }}
+			bind:amount={editAmount}
+			bind:currency={editCurrency}
+			bind:period={editPeriod}
+		/>
+		<div class="flex flex-wrap items-center justify-end gap-2">
+			{#if ask?.source === 'saved'}
+				<button
+					type="submit"
+					formaction="?/clearSalary"
+					formnovalidate
+					class="mr-auto flex items-center gap-1.5 rounded-lg px-2 py-2 text-sm text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg)] hover:text-[var(--dash-primary)]"
+				>
+					<FontAwesomeIcon icon={faSliders} class="h-3.5 w-3.5" />
+					Use Salary Prep
+				</button>
+			{/if}
+			<button type="button" onclick={() => (editing = false)} class={cancelButton}>Cancel</button>
+			<button type="submit" class={saveButton}>Save</button>
+		</div>
+	</form>
+{/snippet}
+
+<div class="space-y-4">
 	{#if form?.error}
 		<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-4">
 			<p class="text-sm text-[var(--dash-error)]">{form.error}</p>
 		</div>
 	{/if}
 
-	<!-- Section 1: Job's Salary Info -->
-	{#if jobHasSalary}
-		<div>
-			<div class="mb-3 flex items-center gap-2">
-				<FontAwesomeIcon icon={faInfoCircle} class="h-5 w-5 text-[var(--dash-primary)]" />
-				<h2 class="text-lg font-semibold text-[var(--dash-text)]">
-					{isSalarySingleValue(job?.salary_min ?? null, job?.salary_max ?? null)
-						? 'Salary Indication'
-						: "Job's Salary Range"}
-				</h2>
-			</div>
-
-			<Card padding="lg">
-				<div class="flex flex-col gap-4 sm:flex-row sm:items-center">
-					<div class="flex-1">
-						<div class="flex flex-wrap items-baseline gap-2">
-							{#if job?.salary_min != null && job?.salary_max != null && job.salary_min === job.salary_max}
-								<p class="text-2xl font-bold text-[var(--dash-text)]">
-									{formatCurrency(job.salary_min, job.salary_currency || 'EUR')}
-								</p>
-							{:else if job?.salary_min != null && job?.salary_max != null}
-								<p class="text-2xl font-bold text-[var(--dash-text)]">
-									{formatCurrency(job.salary_min, job.salary_currency || 'EUR')} &ndash; {formatCurrency(
-										job.salary_max,
-										job.salary_currency || 'EUR'
-									)}
-								</p>
-							{:else if job?.salary_min != null}
-								<p class="text-2xl font-bold text-[var(--dash-text)]">
-									From {formatCurrency(job.salary_min, job.salary_currency || 'EUR')}
-								</p>
-							{:else if job?.salary_max != null}
-								<p class="text-2xl font-bold text-[var(--dash-text)]">
-									Up to {formatCurrency(job.salary_max, job.salary_currency || 'EUR')}
-								</p>
+	<div class="grid items-start gap-4 md:grid-cols-2">
+		{#if offer || canHaveOffer || jobHasSalary}
+			<Card padding="responsive">
+				{@render boxHead(
+					faBuilding,
+					'They pay',
+					offer && !editingPay ? () => (editingPay = true) : null
+				)}
+				<div class="space-y-4">
+					{#if offer || canHaveOffer}
+						<div>
+							<p class="mb-1 text-sm text-[var(--dash-text-muted)]">
+								{accepted ? 'Agreed' : 'Offer'}
+							</p>
+							{#if editingPay}
+								<PayForm
+									applicationId={app.id}
+									offer={hasOfferContent(app.offer_terms) ? app.offer_terms : null}
+									{accepted}
+									postedCurrency={job?.salary_currency ?? null}
+									postedPeriod={job?.salary_period ?? null}
+									onclose={() => (editingPay = false)}
+								/>
+							{:else if offer}
+								{@render amountLine(offerAmount ?? '', per(offer.period), true)}
+								<div class="mt-2 space-y-1">
+									{@render offerBelow()}
+								</div>
+							{:else}
+								<button type="button" onclick={() => (editingPay = true)} class={outlineButton}>
+									<FontAwesomeIcon icon={faPlus} class="h-3.5 w-3.5" />
+									Add amount
+								</button>
 							{/if}
 						</div>
-						<p class="mt-1 text-sm text-[var(--dash-text-secondary)]">
-							{#if job?.salary_period}
-								{normalizeSalaryPeriod(job.salary_period) === 'project'
-									? 'fixed price'
-									: `per ${getPeriodLabel(job.salary_period)?.toLowerCase()}`}
-							{/if}
-							{#if job?.salary_duration_weeks}
-								<span class="mx-1">&middot;</span>
-								{job.salary_duration_weeks} week{job.salary_duration_weeks === 1 ? '' : 's'}
-							{/if}
-							{#if job?.salary_currency}
-								<span class="mx-1">&middot;</span>
-								{job.salary_currency}
-							{/if}
-						</p>
-						{#if normalizeSalaryPeriod(job?.salary_period) === 'project' && job?.salary_duration_weeks && job?.salary_min}
-							{@const equivHourly = projectToHourly(job.salary_min, job.salary_duration_weeks)}
-							<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-								≈ {formatCurrency(Math.round(equivHourly), job.salary_currency || 'EUR')}/hr
-								equivalent
-							</p>
-						{/if}
-						{#if postedAsOther}
-							<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-								By your Salary Prep numbers, about {postedAsOther.range}
-								{postedAsOther.per}.
-							</p>
-						{/if}
-					</div>
-
-					{#if app.salary_expectation && salaryComparison !== 'unknown'}
-						<div class="flex-shrink-0">
-							{#if salaryComparison === 'within'}
-								<div
-									class="flex items-center gap-2 rounded-lg bg-[var(--dash-success-light)] px-3 py-2 text-[var(--dash-success)]"
-								>
-									<FontAwesomeIcon icon={faEquals} class="h-4 w-4" />
-									<span class="text-sm font-medium">Your ask is within range</span>
-								</div>
-							{:else if salaryComparison === 'above'}
-								<div
-									class="flex items-center gap-2 rounded-lg bg-[var(--dash-error-light)] px-3 py-2 text-[var(--dash-error)]"
-								>
-									<FontAwesomeIcon icon={faArrowUp} class="h-4 w-4" />
-									<span class="text-sm font-medium">Your ask is above range</span>
-								</div>
-							{:else if salaryComparison === 'below'}
-								<div
-									class="flex items-center gap-2 rounded-lg bg-[var(--dash-warning-light)] px-3 py-2 text-[var(--dash-warning)]"
-								>
-									<FontAwesomeIcon icon={faArrowDown} class="h-4 w-4" />
-									<span class="text-sm font-medium">Your ask is below range</span>
-								</div>
-							{/if}
+					{/if}
+					{#if jobHasSalary}
+						<div class={offer || canHaveOffer ? 'border-t border-[var(--dash-border)] pt-4' : ''}>
+							<p class="mb-1 text-sm text-[var(--dash-text-muted)]">Job posting</p>
+							{@render amountLine(jobRange, per(job?.salary_period), !offer && !canHaveOffer)}
+							<div class="mt-1 space-y-1 empty:hidden">
+								{@render jobBelow()}
+							</div>
 						</div>
 					{/if}
 				</div>
 			</Card>
-		</div>
-	{/if}
+		{/if}
 
-	<!-- Section 2: Your Ask -->
-	<div>
-		<div class="mb-3 flex items-center justify-between">
-			<div class="flex items-center gap-2">
-				<FontAwesomeIcon icon={faMoneyBillWave} class="h-5 w-5 text-[var(--dash-primary)]" />
-				<h2 class="text-lg font-semibold text-[var(--dash-text)]">Your Ask</h2>
-			</div>
-			<a
-				href={resolve('applications/salary')}
-				class="flex items-center gap-1 text-xs text-[var(--dash-text-muted)] transition-colors hover:text-[var(--dash-primary)]"
-			>
-				Salary Prep
-				<FontAwesomeIcon icon={faExternalLinkAlt} class="h-2.5 w-2.5" />
-			</a>
-		</div>
-
-		<Card padding="lg">
+		<Card padding="responsive">
+			{@render boxHead(faUser, 'You ask', ask && !editing ? startEdit : null)}
 			{#if editing}
-				<!-- Edit form -->
-				<form method="POST" action="?/updateSalary" use:enhance={handleSubmit}>
-					<div class="space-y-4">
-						<div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-							<div>
-								<label
-									for="salary-amount"
-									class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-								>
-									Amount <span class="text-[var(--dash-error)]">*</span>
-								</label>
-								<input
-									type="number"
-									id="salary-amount"
-									name="salary_expectation"
-									bind:value={editAmount}
-									step="0.01"
-									min="0"
-									required
-									placeholder="0.00"
-									class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-								/>
-							</div>
-							<div>
-								<label
-									for="salary-currency"
-									class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-								>
-									Currency <span class="text-[var(--dash-error)]">*</span>
-								</label>
-								<select
-									id="salary-currency"
-									name="salary_currency"
-									bind:value={editCurrency}
-									required
-									class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-								>
-									{#each currencies as curr (curr.value)}
-										<option value={curr.value}>{curr.label} ({curr.symbol})</option>
-									{/each}
-								</select>
-							</div>
-							<div>
-								<label
-									for="salary-period"
-									class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-								>
-									Period <span class="text-[var(--dash-error)]">*</span>
-								</label>
-								<select
-									id="salary-period"
-									name="salary_period"
-									bind:value={editPeriod}
-									required
-									class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-								>
-									{#each periods as period (period.value)}
-										<option value={period.value}>{period.label}</option>
-									{/each}
-								</select>
-							</div>
-						</div>
-
-						{#if suggestions.length > 0}
-							<div class="space-y-2 border-t border-[var(--dash-border)] pt-3">
-								<p class="text-xs text-[var(--dash-text-muted)]">Use what Salary Prep works out:</p>
-								{#each suggestions as suggestion (suggestion.mode)}
-									<div class="flex flex-wrap items-center gap-2">
-										<span class="w-36 text-xs text-[var(--dash-text-secondary)]">
-											{suggestion.title}
-										</span>
-										{#each suggestion.options as option (option.period)}
-											<button
-												type="button"
-												onclick={() => useSuggested(option, suggestion.ask.currency)}
-												class="rounded-md border border-[var(--dash-border)] px-3 py-1.5 text-xs transition-colors hover:border-[var(--dash-primary)] hover:text-[var(--dash-primary)] {editPeriod ===
-													option.period && editAmount === String(option.amount)
-													? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/5 text-[var(--dash-primary)]'
-													: 'text-[var(--dash-text-secondary)]'}"
-											>
-												{option.label}: {formatCurrency(option.amount, suggestion.ask.currency)}
-											</button>
-										{/each}
-									</div>
-								{/each}
-							</div>
-						{/if}
-
-						<div class="flex justify-end gap-2">
-							<button
-								type="button"
-								onclick={cancelEdit}
-								class="rounded-lg border border-[var(--dash-border)] px-4 py-2 text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-							>
-								Cancel
-							</button>
-							<button
-								type="submit"
-								class="rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
-							>
-								Save
-							</button>
-						</div>
-					</div>
-				</form>
-			{:else if app.salary_expectation}
-				<!-- Display current ask -->
-				<div class="flex items-center justify-between">
-					<div>
-						<p class="text-3xl font-bold text-[var(--dash-text)]">
-							{formatCurrency(Number(app.salary_expectation), app.salary_currency || 'EUR')}
-						</p>
-						<p class="mt-1 text-sm text-[var(--dash-text-secondary)]">
-							per {getPeriodLabel(app.salary_period)?.toLowerCase() || 'month'}
-							<span class="mx-1">&middot;</span>
-							{app.salary_currency || 'EUR'}
-						</p>
-					</div>
-					<button
-						type="button"
-						onclick={startEdit}
-						class="p-2 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-						aria-label="Edit salary"
-					>
-						<FontAwesomeIcon icon={faPencil} class="h-4 w-4" />
-					</button>
-				</div>
+				{@render editForm()}
 			{:else}
-				<!-- Empty state: show calculated rates to pick from, or prompt to set manually -->
-				{#if suggestions.length > 0}
-					<div class="space-y-4">
-						<p class="text-sm text-[var(--dash-text-secondary)]">
-							Choose what Salary Prep works out for this job, or <button
-								type="button"
-								onclick={startEdit}
-								class="text-[var(--dash-primary)] hover:underline"
-							>
-								enter your own
-							</button>.
-						</p>
-						{#each suggestions as suggestion (suggestion.mode)}
-							<div>
-								<p
-									class="text-xs font-medium tracking-wide text-[var(--dash-text-muted)] uppercase"
-								>
-									{suggestion.title}
-								</p>
-								<p class="mt-0.5 mb-2 text-xs text-[var(--dash-text-muted)]">
-									{suggestion.base}.
-								</p>
-								<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-									{#each suggestion.options as option (option.period)}
-										<button
-											type="button"
-											onclick={() => useSuggested(option, suggestion.ask.currency)}
-											class="group rounded-lg border border-[var(--dash-border)] p-3 text-left transition-colors hover:border-[var(--dash-primary)] hover:bg-[var(--dash-primary)]/5"
-										>
-											<p class="mb-1 text-xs text-[var(--dash-text-muted)]">{option.label}</p>
-											<p
-												class="text-lg font-semibold text-[var(--dash-text)] group-hover:text-[var(--dash-primary)]"
-											>
-												{formatCurrency(option.amount, suggestion.ask.currency)}
-											</p>
-										</button>
-									{/each}
-								</div>
-							</div>
-						{/each}
-					</div>
+				{#if canSwitch && ask?.source === 'prep'}
+					{@render kindSwitch()}
+				{/if}
+				{#if ask}
+					{@render amountLine(formatCurrency(ask.amount, ask.currency), per(ask.period), true)}
+					<div class="mt-2 space-y-1">{@render askBelow(ask)}</div>
 				{:else}
-					<div class="py-4 text-center">
-						<div
-							class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--dash-bg)]"
-						>
-							<FontAwesomeIcon
-								icon={faMoneyBillWave}
-								class="h-6 w-6 text-[var(--dash-text-muted)]"
-							/>
-						</div>
-						<p class="mb-3 text-[var(--dash-text-secondary)]">
-							No ask recorded yet.
-							<a
-								href={resolve('applications/salary')}
-								class="text-[var(--dash-primary)] hover:underline"
-							>
-								Set up Salary Prep
-							</a> to get one worked out for each job, or enter it yourself.
-						</p>
-						<button
-							type="button"
-							onclick={startEdit}
-							class="rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
-						>
-							Set
+					<div class="flex flex-wrap gap-2">
+						<a href={resolve('applications/salary')} class={outlineButton}>
+							<FontAwesomeIcon icon={faSliders} class="h-3.5 w-3.5" />
+							Set up Salary Prep
+						</a>
+						<button type="button" onclick={startEdit} class={outlineButton}>
+							<FontAwesomeIcon icon={faPlus} class="h-3.5 w-3.5" />
+							Add amount
 						</button>
 					</div>
 				{/if}

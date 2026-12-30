@@ -304,6 +304,8 @@ export interface FieldVariant {
 	/** When to use it, in the applicant's words. What the tailoring run matches. */
 	note?: string | null;
 	sort?: number | null;
+	/** The one version it was written for; null for a wording any version can pick. */
+	version_id?: number | null;
 }
 
 /** A variant as the table holds it, and as the loaded profile tree carries it. */
@@ -317,6 +319,7 @@ export interface FieldVariantRow {
 	value: string;
 	note?: string | null;
 	sort?: number | null;
+	version_id?: number | null;
 }
 
 export function toFieldVariant(row: FieldVariantRow): FieldVariant {
@@ -328,7 +331,8 @@ export function toFieldVariant(row: FieldVariantRow): FieldVariant {
 		label: row.label,
 		value: row.value,
 		note: row.note ?? null,
-		sort: row.sort ?? null
+		sort: row.sort ?? null,
+		...(row.version_id ? { version_id: row.version_id } : {})
 	};
 }
 
@@ -568,6 +572,8 @@ export interface WordingOption {
 	note: string | null;
 	/** The templates that use it by default, by name. */
 	templates: string[];
+	/** Written for this version alone, so no choice to offer beside the others. */
+	onlyHere?: boolean;
 }
 
 /**
@@ -689,7 +695,8 @@ export function describeWordings(input: {
 				label: wordingName(v, variants),
 				value: v.value,
 				note: v.note ?? null,
-				templates: templatesOf(v.id)
+				templates: templatesOf(v.id),
+				...(v.version_id ? { onlyHere: true } : {})
 			})),
 			pickedId: pick?.variant.id ?? null,
 			from: !pick ? 'own' : pick.versionId === versionId ? 'this' : 'inherited',

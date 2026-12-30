@@ -35,18 +35,28 @@ contact details it prints, and whether it's the one behind your public link
 
 ## Tailored to a job
 
-On an application's **Resume** tab, the **Document for this job** card can
-build a version aimed at that posting. It picks what to **show** from your profile: which
-achievements, which projects, which of the skills the job asks for. **It never
-rewrites your words.** **What's on it** lists everything your profile holds, with
-what's on the document ticked: tick or untick anything, for this job only. Under
-its skills are words the job uses for something you have under another name, like
-"Monitoring" when you list Sentry. Click one to add it.
+On an application's **Resume** tab you can build a version aimed at that
+posting. It picks what to **show** from your profile: which achievements, which
+projects, which of the skills the job asks for. **It never rewrites your words.**
 
-**Keep as a general version** saves it with the others, to send to more jobs. To
-skip tailoring, press **Use a general version**. Once a job has a tailored
-version, that is the one it uses: **Format** sets its template and language, and
-deleting it lets you use a general version again.
+The page then shows the document itself, and you change it right there. All of it
+is for this job only:
+
+- **Click an item to hide it.** What's left out stays on the page, faded: click
+  it to show it. Untick **Show hidden items** to see the document as it goes out.
+- **Click your title, summary or a role's position to rewrite it.** Clicking away
+  saves it and Escape leaves it as it was. To go back to the text on your
+  profile, click it again and press **Use default**.
+- **Also in the job**, under your skills, lists words the job uses for something
+  you have under another name, like "Monitoring" when you list Sentry. Click one
+  to add it.
+
+Added something to your profile since? **Tailor again** chooses once more and
+leaves your own choices as they are.
+
+To skip tailoring, press **Use a general version**. **Options** has the rest:
+another version, the template and language, **Keep as a general version** to send
+it to more jobs, and deleting it.
 
 A **resume** is cut to one or two pages, in the language you send it in, so the
 lines that say least to this job go. A **CV** has no page limit: it keeps

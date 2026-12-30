@@ -1,0 +1,194 @@
+/**
+ * `job_matches.preference_fit` and `preference_parts`: how well each matched
+ * job fits what the applicant wants, kept current. `total_score`, which the
+ * lists show and sort on, is generated from it and the match score.
+ *
+ * Worked out in code (`#lib/preference-fit.ts`) from Match Config, the stored
+ * pay ratio, the profile's address and the posting, so a changed preference
+ * reorders the list at once and costs no model call. The same shape as
+ * pay-fit-store.ts, for the same reasons.
+ */
+
+import { sql, type SQL } from 'drizzle-orm';
+import { queryRawDirect, sqlJoin } from '#lib/server/db/index.ts';
+import type { Place, PreferredPlace } from '#lib/data/places.ts';
+import {
+	combinePreferences,
+	MISS_FIT,
+	payPart,
+	sameParts,
+	type PreferencePart
+} from '#lib/preference-fit.ts';
+import { resolvePlaceText } from '#lib/server/places.ts';
+import { preferenceChecks } from './preference-checks.ts';
+import {
+	homeCountry,
+	locationPart,
+	modesFrom,
+	needsOffice,
+	preferredCircles,
+	preferredCountries,
+	type JobPlace,
+	type Reach
+} from './reach.ts';
+
+/** Which matches to work out again. */
+export type PreferenceFitScope =
+	{ profileId: number } | { jobId: number } | { matchIds: number[] } | { all: true };
+
+type MatchRow = JobPlace & {
+	id: number;
+	profile_id: number;
+	pay_ratio: number | null;
+	preference_fit: number | null;
+	preference_parts: PreferencePart[] | null;
+	experience_levels: unknown;
+};
+
+type WantsRow = {
+	profile_id: number;
+	location: string | null;
+	place: Place | null;
+	has_asks: boolean;
+	job_types: string[] | null;
+	experience_levels: string[] | null;
+	work_location: string[] | null;
+	locations: string[] | null;
+	places: PreferredPlace[] | null;
+	remote_abroad: boolean | null;
+	below_ask_tolerance_pct: number | null;
+};
+
+/** Rows per UPDATE. */
+const UPDATE_CHUNK = 500;
+
+function scopeClause(scope: PreferenceFitScope): SQL {
+	if ('profileId' in scope) return sql`jm.profile_id = ${scope.profileId}`;
+	if ('jobId' in scope) return sql`jm.job_id = ${scope.jobId}`;
+	if ('matchIds' in scope) return sql`jm.id IN (${sqlJoin(scope.matchIds)})`;
+	return sql`TRUE`;
+}
+
+async function readWants(profileIds: number[]): Promise<Map<number, WantsRow>> {
+	const rows = await queryRawDirect<WantsRow>(sql`
+		SELECT p.id AS profile_id, p.location, p.place,
+			COALESCE(p.salary_employed->>'amount', p.salary_freelance->>'amount') IS NOT NULL
+				AS has_asks,
+			mc.job_types, mc.experience_levels, mc.work_location, mc.locations, mc.places,
+			mc.remote_abroad, mc.below_ask_tolerance_pct
+		FROM profiles p
+		LEFT JOIN LATERAL (
+			SELECT * FROM match_config WHERE profile_id = p.id ORDER BY id LIMIT 1
+		) mc ON TRUE
+		WHERE p.id IN (${sqlJoin(profileIds)})
+	`);
+	return new Map(rows.map((row) => [row.profile_id, row]));
+}
+
+/** Where a profile can work. No place picked means where it lives, as for the job picks. */
+function reachOf(wants: WantsRow): Reach {
+	const picked = preferredCountries(wants);
+	const home = homeCountry(wants);
+	return {
+		countries: picked.length ? picked : home ? [home] : [],
+		workModes: modesFrom(wants.work_location),
+		remoteAbroad: wants.remote_abroad ?? false,
+		...preferredCircles(wants, wants.place)
+	};
+}
+
+/**
+ * Work the fit out again for the matches in `scope` and write the ones that
+ * changed. A job skipped before scoring has no score to weigh, so it is left
+ * out.
+ */
+export async function refreshPreferenceFit(
+	scope: PreferenceFitScope
+): Promise<{ checked: number; changed: number }> {
+	if ('matchIds' in scope && scope.matchIds.length === 0) return { checked: 0, changed: 0 };
+
+	const rows = await queryRawDirect<MatchRow>(sql`
+		SELECT jm.id, jm.profile_id, jm.pay_ratio, jm.preference_fit, jm.preference_parts,
+			j.title, j.company, j.office_location, j.work_location, j.job_types,
+			j.experience_levels
+		FROM job_matches jm
+		JOIN jobs j ON j.id = jm.job_id
+		WHERE ${scopeClause(scope)}
+		AND jm.skip_reason IS NULL
+	`);
+	if (rows.length === 0) return { checked: 0, changed: 0 };
+
+	const wantsByProfile = await readWants([...new Set(rows.map((r) => r.profile_id))]);
+	const reachByProfile = new Map(
+		[...wantsByProfile].map(([profileId, wants]) => [profileId, reachOf(wants)])
+	);
+
+	// One lookup per location text and run: many postings share an office.
+	const offices = new Map<string, Place | null>();
+	async function officeOf(row: MatchRow, reach: Reach): Promise<Place | null> {
+		if (!needsOffice(row, reach)) return null;
+		const text = row.office_location!;
+		if (!offices.has(text)) offices.set(text, (await resolvePlaceText(text)).place);
+		return offices.get(text) ?? null;
+	}
+
+	const changes: { id: number; fit: number | null; parts: PreferencePart[] }[] = [];
+	for (const row of rows) {
+		const wants = wantsByProfile.get(row.profile_id);
+		const reach = reachByProfile.get(row.profile_id);
+		if (!wants || !reach) continue;
+
+		const parts: PreferencePart[] = [];
+		if (wants.has_asks) parts.push(payPart(row.pay_ratio, wants.below_ask_tolerance_pct ?? 10));
+		if (reach.countries.length) {
+			parts.push(locationPart(row, reach, await officeOf(row, reach)));
+		}
+		for (const check of preferenceChecks(row as Parameters<typeof preferenceChecks>[0], wants)) {
+			parts.push({
+				key: check.key,
+				fit: check.misses === null ? null : check.misses ? MISS_FIT : 1,
+				note: check.misses ? `You want ${check.wants.join(' or ')}` : null
+			});
+		}
+
+		const fit = combinePreferences(parts);
+		if (row.preference_fit === fit && sameParts(row.preference_parts, parts)) continue;
+		changes.push({ id: row.id, fit, parts });
+	}
+
+	for (let i = 0; i < changes.length; i += UPDATE_CHUNK) {
+		const values = sql.join(
+			changes
+				.slice(i, i + UPDATE_CHUNK)
+				.map((c) => sql`(${c.id}::integer, ${c.fit}::integer, ${JSON.stringify(c.parts)}::jsonb)`),
+			sql`, `
+		);
+		await queryRawDirect(sql`
+			UPDATE job_matches AS jm
+			SET preference_fit = v.fit, preference_parts = v.parts
+			FROM (VALUES ${values}) AS v(id, fit, parts)
+			WHERE jm.id = v.id
+		`);
+	}
+
+	return { checked: rows.length, changed: changes.length };
+}
+
+/**
+ * `refreshPreferenceFit` for a caller that must not fail because of it: a
+ * saved preference, a scored match. The row keeps its old fit, and the
+ * worker's next full run puts it right.
+ */
+export async function refreshPreferenceFitQuietly(
+	scope: PreferenceFitScope,
+	context: string
+): Promise<void> {
+	try {
+		await refreshPreferenceFit(scope);
+	} catch (err) {
+		console.error(
+			`[preference-fit] refresh after ${context} failed:`,
+			err instanceof Error ? err.message : String(err)
+		);
+	}
+}
