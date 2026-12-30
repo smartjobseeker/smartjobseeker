@@ -33,6 +33,11 @@ import {
 	withContact
 } from '#lib/resume-contact-fields.ts';
 import { holdVersions } from '#lib/server/profile/anonymity.ts';
+import {
+	removeStoredPdfs,
+	storedPdfs,
+	type StoredPdfs
+} from '#lib/server/profile/stored-version-pdfs.ts';
 import { versionChain } from '#lib/server/profile/skill-words.ts';
 import { provenanceFor } from '#lib/match-provenance.ts';
 import { type ProfileRow, text, asStringArray } from './shared';
@@ -192,6 +197,9 @@ export async function setItemStateForApplication(opts: {
  * Kept in the version's `toggles`, as on a general version
  * (resume-contact-fields.ts), and not stamped on it: `date_updated` says when a
  * run last decided this document.
+ *
+ * Hiding one takes down every PDF stored for the version in the same step, since
+ * they still show it. They come back as `takenDown`, for the caller to make again.
  */
 export async function setContactForApplication(opts: {
 	profileId: number;
@@ -199,7 +207,7 @@ export async function setContactForApplication(opts: {
 	baseSlug: string;
 	key: string;
 	on: boolean;
-}): Promise<{ versionSlug: string; created: boolean }> {
+}): Promise<{ versionSlug: string; created: boolean; takenDown: StoredPdfs[] }> {
 	const { profileId, applicationId, baseSlug, key, on } = opts;
 	const profile = await getProfileByIdentifier(profileId);
 	if (!profile) throw new Error('Profile not found');
@@ -244,7 +252,10 @@ export async function setContactForApplication(opts: {
 			.set({ toggles: withContact(togglesOf(versionId), key, on, inherited) })
 			.where(eq(profile_versions.id, versionId));
 
-		return { versionSlug: existing?.slug ?? tailoredSlugFor(applicationId), created: !existing };
+		const versionSlug = existing?.slug ?? tailoredSlugFor(applicationId);
+		const takenDown = on ? [] : await storedPdfs(profileId, [versionSlug]);
+		if (!on) await removeStoredPdfs(profileId, [versionSlug]);
+		return { versionSlug, created: !existing, takenDown };
 	});
 }
 

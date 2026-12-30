@@ -24,7 +24,8 @@ import {
 } from '#lib/server/profile/tailor-version.ts';
 import { isOverrideEntity } from '#lib/version-overrides.ts';
 import { isVariantEntity } from '#lib/field-variants.ts';
-import { readSentAs, refreshPdfs, refreshPdfsWithout } from './sent-document.server';
+import { readSentAs, refreshPdfs } from './sent-document.server';
+import { printAgain } from '#lib/server/profile/print-again.ts';
 import { wordingStatesFor } from '#lib/server/profile/field-variants.ts';
 import { startTailoringRun } from '#lib/server/profile/tailoring-run.ts';
 import { runChanges, type DocumentContents, type RunChanges } from '#lib/tailoring/run.ts';
@@ -418,14 +419,17 @@ export const tailoringActions = {
 		const on = (formData.get('on') as string) === '1';
 
 		try {
-			const { versionSlug, created } = await setContactForApplication({
+			const { versionSlug, created, takenDown } = await setContactForApplication({
 				profileId,
 				applicationId: appId,
 				baseSlug: ((formData.get('base_slug') as string) || '').trim(),
 				key: (formData.get('contact') as string) || '',
 				on
 			});
-			(on ? refreshPdfs : refreshPdfsWithout)(profileId, appId, versionSlug);
+			refreshPdfs(profileId, appId, versionSlug);
+			// The other templates and languages too. One that fails is logged, and
+			// has no file until the next time it is made.
+			void printAgain(profileId, takenDown);
 
 			if (created) {
 				await db

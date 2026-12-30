@@ -1,14 +1,12 @@
 /**
- * Showing or hiding a contact detail for one job. A PDF stored before a detail
- * was hidden still shows it, so none may be left behind.
+ * Showing or hiding a contact detail for one job, and the PDFs made after it.
+ * Taking the old ones down is setContactForApplication's (tailor-version-db.test.ts).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
 	setContact: vi.fn(),
 	generate: vi.fn(),
-	stored: vi.fn(),
-	remove: vi.fn(),
 	print: vi.fn(),
 	recorded: vi.fn()
 }));
@@ -38,10 +36,6 @@ vi.mock('#lib/server/profile/anonymity-check.ts', () => ({ checkStoredPdf: vi.fn
 vi.mock('#lib/server/profile/generate-version-pdfs.ts', () => ({
 	generateVersionPdfs: mocks.generate
 }));
-vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({
-	storedPdfs: mocks.stored,
-	removeStoredPdfs: mocks.remove
-}));
 vi.mock('#lib/server/profile/print-again.ts', () => ({ printAgain: mocks.print }));
 
 import { tailoringActions } from '../tailoring-actions.server';
@@ -67,15 +61,14 @@ function set(contact: string, on: boolean, user: unknown = { id: 'user-1' }) {
 
 beforeEach(() => {
 	vi.resetAllMocks();
-	mocks.setContact.mockResolvedValue({ versionSlug: 'app-5', created: false });
+	mocks.setContact.mockResolvedValue({ versionSlug: 'app-5', created: false, takenDown: [] });
 	mocks.generate.mockResolvedValue(undefined);
-	mocks.stored.mockResolvedValue(pdfs);
 	mocks.print.mockResolvedValue(true);
-	mocks.remove.mockResolvedValue(undefined);
 });
 
 describe('setContact', () => {
-	it('makes every stored PDF again when a detail is hidden', async () => {
+	it('makes every PDF again that was taken down', async () => {
+		mocks.setContact.mockResolvedValue({ versionSlug: 'app-5', created: false, takenDown: pdfs });
 		expect(await set('phone', false)).toEqual({ success: true });
 		expect(mocks.setContact).toHaveBeenCalledWith({
 			profileId: 12,
@@ -84,30 +77,21 @@ describe('setContact', () => {
 			key: 'phone',
 			on: false
 		});
-		await vi.waitFor(() => expect(mocks.print).toHaveBeenCalledWith(12, pdfs));
-		expect(mocks.stored).toHaveBeenCalledWith(12, ['app-5']);
-		expect(mocks.remove).not.toHaveBeenCalled();
+		expect(mocks.print).toHaveBeenCalledWith(12, pdfs);
 	});
 
-	it('takes them all down when one of them could not be made', async () => {
-		mocks.print.mockResolvedValue(false);
-		await set('phone', false);
-		await vi.waitFor(() => expect(mocks.remove).toHaveBeenCalledWith(12, ['app-5']));
-	});
-
-	it('makes only the one that goes out when a detail is shown', async () => {
+	it('makes the one that goes out, stored before or not', async () => {
 		await set('phone', true);
 		await vi.waitFor(() =>
 			expect(mocks.generate).toHaveBeenCalledWith(12, 'app-5', 'citrus', 'nl')
 		);
-		expect(mocks.stored).not.toHaveBeenCalled();
 	});
 
 	it('records the version it had to make as the one that goes out', async () => {
 		await set('phone', false);
 		expect(mocks.recorded).not.toHaveBeenCalled();
 
-		mocks.setContact.mockResolvedValue({ versionSlug: 'app-5', created: true });
+		mocks.setContact.mockResolvedValue({ versionSlug: 'app-5', created: true, takenDown: [] });
 		await set('phone', false);
 		expect(mocks.recorded).toHaveBeenCalledExactlyOnceWith(
 			expect.objectContaining({ cv_version_sent: 'app-5', cv_type_sent: 'cv' })
@@ -121,7 +105,7 @@ describe('setContact', () => {
 			status: 400,
 			data: { error: 'Contact detail not found' }
 		});
-		expect(mocks.stored).not.toHaveBeenCalled();
+		expect(mocks.print).not.toHaveBeenCalled();
 		expect(mocks.generate).not.toHaveBeenCalled();
 	});
 });
