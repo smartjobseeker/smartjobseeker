@@ -59,7 +59,7 @@ export interface RecordedChange {
 	 * reading side resolves it to a title and, where there is one, an undo.
 	 */
 	action: string;
-	target: { id: number; label: string };
+	target: { id: number; label: string; restored?: boolean };
 	fields: Record<string, unknown>;
 	previous: Record<string, unknown>;
 }
@@ -147,6 +147,7 @@ async function recordSessionEdit(change: RecordedChange): Promise<void> {
 			.limit(1);
 
 		const joins =
+			!change.target.restored &&
 			last?.source === 'ui' &&
 			last.capability === change.action &&
 			!last.reverted_at &&
@@ -181,13 +182,27 @@ async function recordSessionEdit(change: RecordedChange): Promise<void> {
 		await tx
 			.update(capability_edits)
 			.set({
-				target: change.target,
+				target: { ...change.target, ...(last.target.restored && { restored: true }) },
 				fields: session.fields,
 				previous: session.previous,
 				date_updated: now
 			})
 			.where(eq(capability_edits.id, last.id));
 	});
+}
+
+/**
+ * Record that an older version is about to be put back, on a row of its own.
+ *
+ * The field saves the old text like any other edit, and that save would join the
+ * session it interrupts: the text it replaced was in no version, and a restore
+ * of the text the session began with even took the session's row away. The save
+ * that follows joins this row instead, and changes nothing in it.
+ *
+ * Throws, so that a text is never replaced without having been kept.
+ */
+export async function recordRestore(change: RecordedChange): Promise<void> {
+	await recordSessionEdit({ ...change, target: { ...change.target, restored: true } });
 }
 
 /**

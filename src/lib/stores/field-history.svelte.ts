@@ -61,6 +61,16 @@ class FieldHistoryStore {
 		return (await res.json()).versions;
 	}
 
+	/** Keep what the field holds now, before `value` replaces it. Throws when it did not work. */
+	async keepBeforeRestore(entity: string, id: number, field: string, value: string) {
+		const res = await fetch(this.#url(entity, id, field), {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ value })
+		});
+		if (!res.ok) throw new Error('Could not restore this version. Nothing was changed.');
+	}
+
 	/** Throws when it did not work. */
 	async clear(entity: string, id: number, field: string): Promise<void> {
 		const res = await fetch(this.#url(entity, id, field), { method: 'DELETE' });

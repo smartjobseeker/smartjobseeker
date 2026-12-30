@@ -441,8 +441,13 @@ export const capability_edits = pgTable(
 		 * and what a type naming only `id` and `label` hid from the reader that
 		 * wanted it. No migration: the column was always jsonb and always held
 		 * this.
+		 *
+		 * `restored` marks an older version put back (`recordRestore` in
+		 * `profile/change-log.ts`).
 		 */
-		target: jsonb().$type<{ id: number; label: string; match?: string; path?: string }>().notNull(),
+		target: jsonb()
+			.$type<{ id: number; label: string; match?: string; path?: string; restored?: boolean }>()
+			.notNull(),
 		/** What was written. */
 		fields: jsonb().$type<Record<string, unknown>>().notNull(),
 		/**

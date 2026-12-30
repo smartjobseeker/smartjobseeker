@@ -150,6 +150,27 @@ describeDb('field history', () => {
 		]);
 	});
 
+	it('keeps the text that a restore replaces, however new it is', async () => {
+		const first = 'First summary of Alex.';
+		const values = async () =>
+			(await history.readFieldHistory(item, 'summary')).map((v) => v.value);
+		const restore = async (value: string) => {
+			expect(await history.keepBeforeRestore(item, 'summary', value)).toBe(true);
+			await save({ summary: value });
+		};
+		await save({ summary: `${first} Sails.` });
+
+		await restore(first);
+		expect(await values()).toEqual([`${first} Sails.`]);
+		await restore(`${first} Sails.`);
+		expect(await values()).toEqual([first]);
+
+		// Typing on right after it loses neither text.
+		await save({ summary: `${first} Sails boats.` });
+		expect(await values()).toEqual([first, `${first} Sails.`]);
+		expect(await history.keepBeforeRestore(item, 'summary', 'Never written')).toBe(false);
+	});
+
 	it('records two saves at once as one session', async () => {
 		await Promise.all([save({ name: 'Alex Morgan B' }), save({ summary: 'First summary of A' })]);
 		await Promise.all([save({ name: 'Alex Morgan BC' }), save({ name: 'Alex Morgan BCD' })]);

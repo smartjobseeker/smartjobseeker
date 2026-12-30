@@ -6,7 +6,8 @@
  * shows them by field. So a mistake made on one device is there on another.
  *
  * Restoring is not here. The field saves the old text as if it were typed, and
- * that save is logged like any other.
+ * that save is logged like any other. `keepBeforeRestore` first makes a version
+ * of the text it replaces.
  */
 import { and, asc, eq, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
@@ -17,9 +18,9 @@ import {
 	profiles
 } from '#lib/server/db/schema.ts';
 import { BASIC_INFO_COLUMNS, PROFILE_ROW } from './basic-info';
-import { lockChangeLog, type EditSource } from './change-log';
+import { lockChangeLog, recordRestore, type EditSource } from './change-log';
 import { replacedMost, withinSession } from './edit-session';
-import { EDIT_BASIC_INFO, PROFILE_DETAIL_COLUMNS } from './profile-row-history';
+import { EDIT_BASIC_INFO, PROFILE_DETAIL_COLUMNS, profileRowEdits } from './profile-row-history';
 import { PROFILE_RESOURCES, type ProfileResourceName } from './resources';
 import { actorForRow, readOwnedRow } from './write';
 
@@ -42,7 +43,14 @@ export interface HistoryItem {
 
 type LoggedRow = Pick<
 	typeof capability_edits.$inferSelect,
-	'id' | 'source' | 'fields' | 'previous' | 'reverted_at' | 'date_created' | 'date_updated'
+	| 'id'
+	| 'source'
+	| 'target'
+	| 'fields'
+	| 'previous'
+	| 'reverted_at'
+	| 'date_created'
+	| 'date_updated'
 >;
 
 export const FIELD_HISTORY_DAYS = 90;
@@ -125,6 +133,7 @@ function sessionStarts<T extends LoggedRow>(rows: T[], entity: HistoryEntity, fi
 		const own = row.source === 'ui' && !row.reverted_at;
 		const joins =
 			own &&
+			!row.target.restored &&
 			session !== null &&
 			withinSession(session, row.date_created) &&
 			!replacedMost(before, valueOf(row.fields, entity, field));
@@ -206,6 +215,38 @@ export async function fieldsWithHistory(item: HistoryItem): Promise<string[]> {
 export async function readFieldHistory(item: HistoryItem, field: string): Promise<FieldVersion[]> {
 	const { rows, current } = await readItem(item);
 	return versionsOf(rows, item.entity, field, current[field]);
+}
+
+/**
+ * Keep the text a field holds now, before `value` is put back in its place.
+ * False when `value` is not one of the field's older versions.
+ */
+export async function keepBeforeRestore(
+	item: HistoryItem,
+	field: string,
+	value: string
+): Promise<boolean> {
+	const { rows, current } = await readItem(item);
+	if (current[field] === value) return true;
+	const versions = versionsOf(rows, item.entity, field, current[field]);
+	if (!versions.some((version) => version.value === value)) return false;
+
+	const { profileId, entity, id } = item;
+	if (entity === PROFILE_ROW) {
+		for (const edit of profileRowEdits(profileId, { [field]: value }, current)) {
+			await recordRestore(edit);
+		}
+		return true;
+	}
+	await recordRestore({
+		profileId,
+		source: 'ui',
+		action: `edit_${entity}`,
+		target: { id, label: PROFILE_RESOURCES[entity].rowLabel(current) },
+		fields: { [field]: value },
+		previous: { [field]: current[field] ?? null }
+	});
+	return true;
 }
 
 /**
@@ -292,8 +333,7 @@ export async function clearFieldHistory(item: HistoryItem, field: string): Promi
 	});
 }
 
-export type PrunableRow = LoggedRow &
-	Pick<typeof capability_edits.$inferSelect, 'capability' | 'target'>;
+export type PrunableRow = LoggedRow & Pick<typeof capability_edits.$inferSelect, 'capability'>;
 
 /** The entity an edit belongs to, or null for an action that is not an edit of one. */
 function editedEntity(action: string): HistoryEntity | null {

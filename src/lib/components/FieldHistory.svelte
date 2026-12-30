@@ -5,9 +5,9 @@
 	shows when the field is hovered or focused, and always on a touch screen: put
 	it inside an element with the class `group/field`.
 
-	Restoring hands the old text to `onrestore`, which puts it in the field as if
-	it were typed. So the field's own save does the rest, and the text it replaced
-	joins this list.
+	Restoring first has the server keep the text the field holds, so that one joins
+	this list whatever its age. Then `onrestore` puts the old text in the field as
+	if it were typed, and the field's own save does the rest.
 
 	After a save, the page says so with `fieldHistory.saved(entity, id)`, which is
 	what makes the clock appear on a field's first change.
@@ -35,7 +35,12 @@
 		if (id > 0) void fieldHistory.load(entity, id);
 	});
 
-	const WHO = { ui: 'by you', chat: 'by the assistant', mcp: 'by a connected app' };
+	/** Said only when it was not the user, who knows their own edits. */
+	const REPLACED_BY = {
+		ui: '',
+		chat: ' · replaced by the assistant',
+		mcp: ' · replaced by a connected app'
+	};
 
 	let open = $state(false);
 	let versions = $state<FieldVersion[] | null>(null);
@@ -56,15 +61,21 @@
 		}
 	}
 
-	function restore(version: FieldVersion) {
-		onrestore(version.value);
-		open = false;
+	async function restore(version: FieldVersion) {
+		error = '';
+		try {
+			await fieldHistory.keepBeforeRestore(entity, id, field, version.value);
+			onrestore(version.value);
+			open = false;
+		} catch (e) {
+			error = e instanceof Error ? e.message : 'Could not restore this version.';
+		}
 	}
 
 	async function clear() {
 		if (
 			!confirm(
-				`Delete the older versions of ${label} for good? Changes to it by the assistant or a connected app can then no longer be undone.`
+				`Delete all older versions of ${label}? You can't get them back. The current text stays.`
 			)
 		) {
 			return;
@@ -132,13 +143,12 @@
 							<li class="py-2 first:pt-0 last:pb-0">
 								<div class="flex items-baseline justify-between gap-3 text-[11px]">
 									<span class="text-[var(--dash-text-muted)]">
-										Replaced <time
+										<time
 											datetime={version.replacedAt}
 											title={new Date(version.replacedAt).toLocaleString()}
 										>
 											{timeAgo(version.replacedAt)}
-										</time>
-										{WHO[version.replacedBy]}
+										</time>{REPLACED_BY[version.replacedBy]}
 									</span>
 									<button
 										type="button"

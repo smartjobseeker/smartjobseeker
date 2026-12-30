@@ -16,7 +16,7 @@ import { and, eq, ne } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { profiles } from '#lib/server/db/schema.ts';
 import { isBasicInfoColumn, PROFILE_ROW } from './basic-info';
-import { recordChangeQuietly } from './change-log';
+import { recordChangeQuietly, type RecordedChange } from './change-log';
 
 export const EDIT_BASIC_INFO = 'edit_basic_info';
 
@@ -50,31 +50,45 @@ export function isDetailColumn(column: string): column is DetailColumn {
 	return (PROFILE_DETAIL_COLUMNS as readonly string[]).includes(column);
 }
 
+/** A save of the profile row as the changes it is logged as: its texts, and its details. */
+export function profileRowEdits(
+	profileId: number,
+	written: Record<string, unknown>,
+	before: Record<string, unknown>
+): RecordedChange[] {
+	const edit = (action: string, label: string, columns: string[], prefix: string) => {
+		const pick = (from: Record<string, unknown>) =>
+			Object.fromEntries(columns.map((column) => [`${prefix}${column}`, from[column] ?? null]));
+		return {
+			profileId,
+			source: 'ui' as const,
+			action,
+			target: { id: profileId, label },
+			fields: pick(written),
+			previous: pick(before)
+		};
+	};
+	const columns = Object.keys(written);
+	return [
+		edit(
+			'edit_profile',
+			'your profile texts',
+			columns.filter(isBasicInfoColumn),
+			`${PROFILE_ROW}.`
+		),
+		edit(EDIT_BASIC_INFO, 'your details', columns.filter(isDetailColumn), '')
+	].filter((change) => Object.keys(change.fields).length > 0);
+}
+
 /** Record a save of the profile row. `before` is the row as it was. */
 export async function recordProfileRowEdit(
 	profileId: number,
 	written: Record<string, unknown>,
 	before: Record<string, unknown>
 ): Promise<void> {
-	const texts = Object.keys(written).filter(isBasicInfoColumn);
-	const details = Object.keys(written).filter(isDetailColumn);
-
-	const record = async (action: string, label: string, columns: string[], prefix: string) => {
-		if (columns.length === 0) return;
-		const pick = (from: Record<string, unknown>) =>
-			Object.fromEntries(columns.map((column) => [`${prefix}${column}`, from[column] ?? null]));
-		await recordChangeQuietly({
-			profileId,
-			source: 'ui',
-			action,
-			target: { id: profileId, label },
-			fields: pick(written),
-			previous: pick(before)
-		});
-	};
-
-	await record('edit_profile', 'your profile texts', texts, `${PROFILE_ROW}.`);
-	await record(EDIT_BASIC_INFO, 'your details', details, '');
+	for (const change of profileRowEdits(profileId, written, before)) {
+		await recordChangeQuietly(change);
+	}
 }
 
 /** Put the details a change replaced back. Throws with a sentence for the applicant. */

@@ -3,11 +3,13 @@
  *
  *  - `GET` says which fields of the item have any: `{ fields: ['summary'] }`
  *  - `GET ?field=summary` lists them, newest first
+ *  - `POST ?field=summary` with `{ value }`, an older version, keeps the text the
+ *    field holds now, so that version can be put back over it
  *  - `DELETE ?field=summary` removes them for good
  *
  * `entity` is a profile section, or `profile` for the profile's own texts and
- * details, whose id is the profile's. Restoring goes through the field's own
- * save, so there is no verb for it here.
+ * details, whose id is the profile's. Restoring itself goes through the field's
+ * own save.
  */
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
@@ -17,6 +19,7 @@ import {
 	fieldsWithHistory,
 	historyFields,
 	isHistoryEntity,
+	keepBeforeRestore,
 	ownedHistoryItem,
 	readFieldHistory,
 	type HistoryItem
@@ -45,6 +48,17 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 	const field = url.searchParams.get('field');
 	if (field === null) return json({ fields: await fieldsWithHistory(item) });
 	return json({ versions: await readFieldHistory(item, requireField(item, field)) });
+};
+
+export const POST: RequestHandler = async ({ params, url, locals, request }) => {
+	const item = await requireItem(params, locals);
+	const field = requireField(item, url.searchParams.get('field'));
+	const body = await request.json().catch(() => null);
+	if (typeof body?.value !== 'string') error(400, 'Say which version to put back');
+	if (!(await keepBeforeRestore(item, field, body.value))) {
+		error(404, 'That version is no longer there');
+	}
+	return json({ success: true });
 };
 
 export const DELETE: RequestHandler = async ({ params, url, locals }) => {
