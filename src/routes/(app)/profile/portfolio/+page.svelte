@@ -66,7 +66,10 @@
 	<!-- Texts of the site alone, so their page has no tab under Profile Data. -->
 	<p class="mb-6 text-sm text-[var(--dash-text-secondary)]">
 		Two short lists are only for this site: your highlights, and the services you offer.
-		<a href={resolve('/(app)/profile/highlights')} class="text-[var(--dash-primary)] underline">
+		<a
+			href={resolve('/(app)/profile/(data)/highlights')}
+			class="text-[var(--dash-primary)] underline"
+		>
 			Edit highlights and services
 		</a>
 	</p>
